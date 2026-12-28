@@ -1,0 +1,108 @@
+'use strict';
+/**
+ * WHAT A TEAM ASKS THE PERSON FOR, ONCE (row B-5418; 主开发 r18278 / r18279, lane bl-design). ORCH.
+ *   folder    a member shall work in a folder that is not the lead's own and that nobody allowed yet (src/team-opening.js folderFits)
+ *   settings  the folder brings settings of its own to the program that is opened there, and somebody of ANOTHER program in the team can change those files with nobody asked (src/server/team-line-read.js)
+ * One card each in For you, filed under the conversation that asked, so its chat draws it too. A second ask for the same thing meets the card that is open. THE ANSWER IS THE PERSON'S (src/routes/teams.js). «Allow» is
+ * written into the team's record and not asked again: a folder for good, settings as they stood when the card was drawn. «Deny» holds for an hour, then the same may be asked anew. Whoever asked is told at its next turn, at
+ * no cost: a press starts no turn. The card is the only record of an open ask, so a restart of VibeSpace loses none.
+ */
+const crypto = require('crypto');
+const PT = require('../peer-text.js');
+const SB = require('./stored-by.js');
+const TR = require('../team-record.js');
+const CN = require('../foryou-actions.js');
+const OF = require('./owner-facts.js');
+const errWord = (e) => String((e && (e.code || e.name)) || 'an error');
+
+/** `i18nKey` = the extractor's marker for a declared human-visible string */
+const i18nKey = (s) => s;
+/** what the page says to the answer */
+const SAY = Object.freeze({ folder: i18nKey('Allowed. You are not asked about this folder again.'), settings: i18nKey('Allowed. You are asked again if these settings change.'), denied: i18nKey('Not allowed. The agent is told at its next turn.'),
+  lost: i18nKey('Allowed this time. The standing permission could not be saved, so you will be asked again next time.') });
+const TYPE = 'team-ask', FROM_NAME = 'VibeSpace teams';   // src/notification-senders.js lists it (the stash's sender prefix law)
+const SAID_NO_MS = 60 * 60 * 1000;
+const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
+const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] !== undefined ? String(l.params[k]) : m));
+
+/** the card of an ask → its lines as { key, params } */
+function wordsOf({ what, folder, team, agent, line, others }) {
+  const T = { key: i18nKey('Team: {team}'), params: { team } };
+  if (what === 'folder') return { text: { key: i18nKey('Wants to open members in {folder}'), params: { folder } }, detail: [T, { key: i18nKey('The lead does not work in this folder itself. If you allow it, members may work there and in every folder inside it, and you are not asked again.') }] };
+  return { text: { key: i18nKey('Wants to open {agent} in {folder}, which has settings of its own'), params: { agent, folder } },
+    detail: [T, ...(line.rules ? [{ key: i18nKey('Rules there that are never asked about: {n}'), params: { n: line.rules } }] : []), ...(line.names.length ? [{ key: i18nKey('Also set there: {names}'), params: { names: line.names.join(', ') } }] : []),
+      ...line.files.map((file) => ({ key: i18nKey('File: {file}'), params: { file } })), { key: i18nKey('Another agent of this team can change these files without asking you: {others}. You are asked again if they change.'), params: { others } }] };
+}
+
+/**
+ * @param {object} o
+ * @param {() => object|null} o.tasks       the Task Group store
+ * @param {() => object|null} o.userTodos   For you
+ * @param {object} o.deliver                the stash of an agent's next turn (src/server/deliver.js stashFor)
+ * @param {(list: object[]) => object[]} o.namesNow   what a conversation is called now (src/server/groups-hold.js)
+ * @param {(agent: string) => string} o.labelOf       a program by the name a person knows
+ */
+function create({ tasks, userTodos, deliver = null, namesNow = null, labelOf = (a) => a, now = Date.now, log = () => { } } = {}) {
+  const idOf = ({ T, what, folder, agent = '', is = '' }) => `team-${crypto.createHash('sha256').update(JSON.stringify([T, what, folder, agent, is])).digest('hex').slice(0, 24)}`;
+  const mine = (it) => !!it && !!it.action && it.action.type === TYPE;
+  const todos = () => { const u = userTodos(); return u && !u.isHeldUnread?.() ? u : null; };
+
+  /** ASK FOR IT, or say how the ask for it stands → always a refusal of what was wanted: { ok: false, code, why, asked: 'now' | 'open' | 'refused' | 'not' }.
+   *  `by`: { key, name } the conversation it is filed under; `line`, `others`: of settings (src/server/team-line-read.js, and the programs that can change them) */
+  function ask({ T, team, by, what, folder, agent = '', line = null, others = [] }) {
+    const askId = idOf({ T, what, folder, agent, is: line ? line.is : '' }), u = todos(), at = PT.toAgentText(String(folder), { kind: 'line', max: 300 });
+    const why = what === 'folder' ? `${at} is not the lead's own folder nor below it, and the person has not allowed it for this team` : `${at} has settings of its own that give ${labelOf(agent)} more than this team does, and ${others.map(labelOf).join(', ')} in this team can change them without asking`;
+    const say = (asked, then) => no(what === 'folder' ? 'folder_not_allowed' : 'settings_not_allowed', `${why}. ${then}`, { folder, asked, ...(asked === 'not' ? {} : { askId }) });
+    if (!u) return say('not', 'The person could not be asked now, for the list For you is not read yet: ask again in a moment');
+    const of = u.idsWhere((it) => mine(it) && it.action.askId === askId).map((id) => u.get(id)), open = of.find((it) => it.status === 'open'), refused = of.find((it) => it.resolvedBy === 'denied' && now() - (it.resolvedAt || 0) < SAID_NO_MS);
+    if (open) return say('open', 'The person was asked and has not answered yet. You are told at your next turn: do not ask again before that');
+    if (refused) return say('refused', 'The person said no to it within the last hour, so it is not asked again now. Work where the team may, or say in your own words what it is needed for');
+    const w = wordsOf({ what, folder, team: String(team || '').slice(0, 200), agent: labelOf(agent), line, others: others.map(labelOf).join(', ') });
+    try {
+      const it = u.add(by.key, { origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: by.name || null, text: fill(w.text), detail: w.detail.map(fill).join('\n'), i18n: w, action: { type: TYPE, askId, team: T, what, folder, ...(agent ? { agent } : {}), ...(line ? { is: line.is } : {}) } });
+      log(`${T}: ${by.key} asks the person for ${what === 'folder' ? 'a folder' : `the settings of a folder (${agent})`}`);
+      return say('now', `${CN.filedLine(TYPE, it.id, OF.tray())}. You are told the answer at your next turn: ask again then`);
+    } catch (e) { const cause = errWord(e); log(`${T}: the person could not be asked (${cause})`); return say('not', 'The person could not be asked now: ask again in a moment'); }
+  }
+
+  /** whoever asked hears it at its next turn (the stash, never a wake), by what that conversation is called now */
+  function tell(it, text) {
+    const key = String(it.sessionKey || ''), cid = key.slice(key.indexOf(':') + 1); if (!cid || !deliver || typeof deliver.stashFor !== 'function') return;
+    const filed = { id: cid, at: Number(it.createdAt) || 0 }, to = SB.leftFor(SB.doersNow(namesNow, [filed])[0], filed, now());
+    try {
+      const st = deliver.stashFor(to.conv, { ...to.stands, source: 'agent', kind: 'notification', fromName: FROM_NAME, ref: `${it.id}:answer`, text: PT.toAgentText(text) });
+      if (st && st.stored === false) log(`${it.action.team}: the answer waits for ${key} in memory only (${st.why || 'not on disk'})`);
+    } catch (e) { const cause = errWord(e); log(`${it.action.team}: the answer was not left for ${key} (${cause})`); }
+  }
+  const close = (it, end, person = false) => { const u = todos(); if (u) u.resolveAnswered([it.id], end, person ? { decidedBy: 'person', decidedAt: now() } : null); };
+  /** is what it asks for still a question: its team is there and at work, and nobody allowed it meanwhile */
+  const stands = (it) => {
+    const tk = tasks(), a = it.action; if (!tk || tk.isHeldUnread()) return true;
+    const team = tk.ledOf(a.team), raw = team ? tk.get(a.team) : null; if (!team || raw.archived) return false;
+    return a.what === 'folder' ? !team.folders.includes(a.folder) : !TR.sawSettings(team, a.agent, a.folder, a.is);
+  };
+
+  /** THE PERSON'S ANSWER (the caller has judged that it is one) → { ok, outcome, say } | { ok: false, code } */
+  async function answer(askId, choice) {
+    if (!['allow', 'deny'].includes(choice)) return no('bad_answer', 'the answer is allow or deny');
+    const u = todos(), tk = tasks(); if (!u || !tk || tk.isHeldUnread()) return no('not_ready', 'VibeSpace is still reading its lists: nothing was changed, press again in a moment');
+    const it = u.idsWhere((i) => mine(i) && i.action.askId === askId && i.status === 'open').map((id) => u.get(id))[0]; if (!it) return no('ask_unknown', 'that question is not open any more');
+    const a = it.action; if (!stands(it)) { close(it, 'ask-over'); return no('ask_unknown', 'that question is not open any more'); }
+    const isFolder = a.what === 'folder', what = isFolder ? `members may work in ${a.folder}` : `${labelOf(a.agent)} may be opened in ${a.folder} with the settings that stood there`;
+    if (choice === 'allow') {
+      try { tk.writeLed(a.team, 'what the person allowed a team', (led) => (isFolder ? TR.withFolder(led, a.folder) : TR.withSettings(led, { agent: a.agent, folder: a.folder, is: a.is }, now()))); }
+      catch (e) { const cause = errWord(e); log(`${a.team}: an answer was not written (${cause})`); return no((e && e.code) || 'failed', 'it could not be written down: nothing was changed, press again'); }
+    }
+    close(it, choice === 'allow' ? 'allowed' : 'denied', true); log(`${a.team}: the person ${choice === 'allow' ? 'allowed' : 'refused'} ${isFolder ? 'a folder' : 'the settings of a folder'}`);
+    tell(it, choice === 'allow' ? `The person allowed it: ${what}. Ask for the member again.` : `The person said no: ${isFolder ? `no member works in ${a.folder}` : `${labelOf(a.agent)} is not opened in ${a.folder} as its settings stand`}. Work where the team may.`);
+    const kept = choice !== 'allow' || await tk.persisted();   // (the card is closed by then: of two devices the first press is the answer)
+    return { ok: true, outcome: choice === 'allow' ? 'allowed' : 'denied', say: { key: choice !== 'allow' ? SAY.denied : !kept ? SAY.lost : isFolder ? SAY.folder : SAY.settings }, ...(kept ? {} : { notOnDisk: true }) };
+  }
+
+  /** a card whose question is none any more goes: its team ended or was put away, or it was allowed on another road. Asked with each change of the session list */
+  function sweep() { const u = todos(); if (!u) return; for (const id of u.idsWhere((it) => mine(it) && it.status === 'open' && !stands(it))) close(u.get(id), 'ask-over'); }
+
+  return { ask, answer, sweep };
+}
+
+module.exports = { create, TYPE, FROM_NAME, SAID_NO_MS };

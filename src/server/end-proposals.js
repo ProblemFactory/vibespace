@@ -101,7 +101,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     const seq0 = pressSeq.get(proposerKey) || 0;
     const snap = await listFacts.list();
     const rows = Array.isArray(snap && snap.conversations) ? snap.conversations : [];
-    let team = null;   // a worker of a team: only its lead and the person say that it ends
+    let team = null;   // a member of a team: only whoever may in it and the person say that it ends
     const unseen = [], held = [], unread = [], gone = [], ended = [], keyless = [], drawn = [];
     for (const target of t.targets) {
       const r = rowFor(rows, target);
@@ -109,7 +109,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       const cid = r.key ? r.key.slice(r.key.indexOf(':') + 1) : null;
       let v = null; try { v = r.state === 'ended' && cid ? reach({ conversationId: cid, webuiId: null, ...endedFacts(cid, r), ...require('./groups-hold.js').fact() }) : reach({ conversationId: cid, webuiId: r.id || null, groups: Array.isArray(r.groups) ? r.groups : [], ...lineageFacts(r.groupsUnreadable === true ? null : (Array.isArray(r.groups) ? r.groups : [])), ...require('./groups-hold.js').fact() }); } catch { v = null; }   // the hold's fact: a grant «… except G» never draws G's conversation while the store is held   // lane lg-group-parents (restack 415): + the row's ancestors (a grant «… except P» never draws P's child's conversation)
       if (v && v.code === 'groups_unreadable') { held.push(target); unread.push(v.unread || { cause: 'the Task Groups could not be read just now', again: 'try again in a moment' }); continue; }   // the store HELD: refused BY NAME below, never «outside what your key reaches»
-      if (v && v.code === 'team_worker') { team = team || { ok: false, code: v.code, why: `${v.why}. Nothing was proposed`, targets: [target] }; continue; }
+      if (v && v.code === 'team_member') { team = team || { ok: false, code: v.code, why: `${v.why}. Nothing was proposed`, targets: [target] }; continue; }
       if (!(v && v.ok)) { unseen.push(target); continue; }
       if (!r.key) { keyless.push(target); continue; }   // law 2: a row's identity cannot alias — no conversation id yet, no row
       if (r.state === 'ended') { ended.push(line(r.name || r.key)); continue; }

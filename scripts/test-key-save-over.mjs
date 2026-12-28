@@ -14,8 +14,8 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { keysWorld, onDisk } from './automation-keys-world.mjs';
 import { trackedFiles } from './tracked-files.mjs';
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-const LF = 'src/list-stamp.js', PURE = 'src/automation-keys.js', EF = 'src/server/automation-engine.js', RF = 'src/routes/automation.js', TRF = 'src/routes/teams.js', FORM = 'src/lib/vault-automation.js';
-const LS = require('../src/list-stamp.js'), A = require('../src/automation-keys.js'), DOORS = require('../src/routes/automation.js'), TL = require('../src/team-line.js'), GS = require('../src/server/grants-store.js');
+const LF = 'src/list-stamp.js', PURE = 'src/automation-keys.js', EF = 'src/server/automation-engine.js', RF = 'src/routes/automation.js', FORM = 'src/lib/vault-automation.js';
+const LS = require('../src/list-stamp.js'), A = require('../src/automation-keys.js'), DOORS = require('../src/routes/automation.js'), GS = require('../src/server/grants-store.js');
 const { ok, report } = checker(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const TMP = scratch('save-over-key'); fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });
@@ -37,10 +37,8 @@ console.log('① the stamp');
   const still = { 'its name': key({}, { name: 'two' }), 'its last use': key({}, { lastUsedAt: 5 }), 'the order it was ticked in': key({}, { scopes: [...VERBS].reverse() }) };
   ok(Object.values(still).every((k) => mark(k) === base), 'its name, its last use and the order of a list do not: nobody\'s Save is refused for them', Object.entries(still).filter(([, k]) => mark(k) !== base).map(([w]) => w));
   ok(LS.stampOf([['a', 'b']]) !== LS.stampOf([['a'], ['b']]) && LS.stampOf([['a', 'b,c']]) !== LS.stampOf([['a', 'b', 'c']]) && LS.stampOf([['a\nb']]) !== LS.stampOf([['a'], ['b']]), 'two different lists never have one stamp, whatever signs their names hold');
-  const line = { agent: 'claude', folder: IN, how: 'read', mode: 'default' }, pub = A.publicKey(key());
-  const team = (rows) => key({}, { team: 'T-1', plan: rows });
-  ok(mark(team([line])) !== mark(team([])) && mark(team([{ ...line, mode: 'plan' }])) !== mark(team([line])), 'the lines of a team\'s key are of its stamp', A.keyFacts(team([line])));
-  ok(!/agents|running|line/.test(base), 'a key with neither bound and no line has the stamp it had before they were known: a page that was open across the update saves', base);
+  const pub = A.publicKey(key());
+  ok(!/agents|running/.test(base), 'a key with neither bound has the stamp it had before they were known: a page that was open across the update saves', base);
   ok(typeof pub.stamp === 'string' && !('digest' in pub) && !pub.stamp.includes('d'.repeat(64)), 'the stamp goes to the page with the key, and holds nothing of the key\'s value', Object.keys(pub));
 }
 
@@ -63,12 +61,6 @@ console.log('② what a save would give');
   const verbs = (a, b) => A.keyGives(key({}, { scopes: a }), key({}, { scopes: b }), {});
   ok(same(verbs(['conversations.open'], VERBS), ['verb conversations.rename']) && same(verbs(VERBS, ['conversations.open']), []) && same(verbs(['conversations.open'], ['conversations.rename']), ['verb conversations.rename']), 'a verb is given by its name; one taken away gives nothing, and one in the place of another is given');
   ok(same(gives({ cwdRoots: [IN] }, { cwdRoots: [SUB] }, {}), [`cwdRoots ${SUB}`]), 'a folder whose real path nobody read is given, also where its name stands below a standing one');
-  // the lines of a team's key: the nearest folder's line answers (src/team-line.js planVerdict), so one that is gone leaves its folder to the line above it
-  const row = (folder, mode = 'default') => ({ agent: 'claude', how: 'read', folder, mode, layer: null, own: [] }), ofTeam = (rows) => key({}, { team: 'T-1', plan: rows }), lines = (a, b, M = A) => M.keyGives(ofTeam(a), ofTeam(b), {});
-  const starts = (rows) => TL.planVerdict(rows, { agent: 'claude', how: 'read', folder: SUB, mode: 'default', layer: null, own: [] }).ok, both = [row(IN), row(SUB, 'plan')], L = [lines(both, [row(IN)]), lines([row(IN), row(OUT)], [row(IN)]), lines(both, []), lines([row(IN)], both), lines(both, [row(IN), { ...row(SUB), agent: 'codex' }]), lines([row(SUB)], [row(SUB)])];
-  ok(starts([row(IN)]) && !starts(both) && same(L, [['line claude'], [], [], ['line claude'], ['line codex', 'line claude'], []]), 'a line of a team\'s key taken away gives where another of that agent stays for a folder above it: the start refused under it goes on under that one', { over: starts([row(IN)]), under: starts(both), L });
-  const lost = without(PURE, 'if (l.folder && !stay.has(lineText(l)) && lines.some((o) => lineAbove(l, o)))', 'if (false)', 'a-line-gone-gives-nothing');
-  ok(same(lines(both, [row(IN)], lost), []), 'RED (a line that is gone is not asked): the save passes as if it only took away', lines(both, [row(IN)], lost));
   // the reach of a grant: `out` = somebody is left out of it. Another kind of reach carries that over to nobody
   const held = (reach, out = false) => { const r = A.reachRowFor(reach); return A.grantOf({ id: 'ag-000000000001', keyId: 'ak-000000000001', subject: 'group:g-1', mode: 'always', at: 1, by: 'user', reach: undefined, reachRow: r ? { door: 'automation-key-reach', resource: 'ag-000000000001', to: r.to, except: out ? [{ kind: 'conversation', key: 'claude:conv-9' }] : [] } : null }); };
   const EV = require('../src/grant-model.js').principalKey({ kind: 'everyone' }), ONE = { taskGroups: ['g-1'] }, TWO = { taskGroups: ['g-1', 'g-2'] }, RT = [
@@ -243,13 +235,12 @@ console.log('⑧ who may write a key\'s lists');
   const WRITES = /\b(?:engine|automation|ctx\.engine)\??\.(edit|editLanded|save|setReach|setOnly|setExcept|grant|grantLanded|mint|mintLanded|answer)\(/;
   const census = (read = text) => {
     const files = trackedFiles(REPO, 'src', 'data/bin').filter((f) => !/\.(css|svg|json|md)$/.test(f)), holds = files.filter((f) => f !== EF && /automation-engine\.js'\)|\bautomation\.(?:edit|editLanded|save|setReach|setOnly|setExcept|grant|grantLanded|mint|mintLanded|answer)\(/.test(read(f))), out = [];
-    for (const f of [...new Set([...holds, RF, TRF, 'src/server/team-act.js', 'src/server/conversation-ops.js', 'src/agent-routes.js', 'src/server/delivery-wake.js'])]) for (const [i, l] of read(f).split('\n').entries()) if (WRITES.test(l) && !/^\s*(?:\/\/|\*)/.test(l)) out.push({ f, line: i + 1, act: WRITES.exec(l)[1], person: /, person\(/.test(l) });
+    for (const f of [...new Set([...holds, RF, 'src/server/conversation-ops.js', 'src/agent-routes.js', 'src/server/delivery-wake.js'])]) for (const [i, l] of read(f).split('\n').entries()) if (WRITES.test(l) && !/^\s*(?:\/\/|\*)/.test(l)) out.push({ f, line: i + 1, act: WRITES.exec(l)[1], person: /, person\(/.test(l) });
     return out;
   };
-  const ofTeam = census().filter((r) => r.f === 'src/server/team-act.js').map((r) => r.act).sort(); ok(same(ofTeam, ['editLanded', 'grantLanded', 'mintLanded']), 'a team\'s key is made, given and confirmed by the three that answer behind the disk, and by nothing else (row B-574d)', ofTeam);
-  const rows = census(), stray = rows.filter((r) => !(r.f === RF && r.person) && r.f !== 'src/server/team-act.js');
-  const doors = text(TRF).split('\n').filter((l) => /teams\.(?:make|renew)\(/.test(l)), human = /const person = \(\w+\) => async \(req, res\) => \{\s+res\.set\([^\n]*\n\s+const v = personVerdict\(req\);\s+if \(!v\.ok\) return /;
-  ok(rows.filter((r) => r.f === RF).length >= 6 && !stray.length && doors.length === 2 && doors.every((l) => /, person\(/.test(l)) && human.test(text(RF)) && human.test(text(TRF)), `the lists of a key are written behind the person's own page alone (${rows.length} calls: the key's own doors, and a team's key by a person's confirm); an agent's token has no door to one`, { stray, doors });
+  const rows = census(), stray = rows.filter((r) => !(r.f === RF && r.person));
+  const human = /const person = \(\w+\) => async \(req, res\) => \{\s+res\.set\([^\n]*\n\s+const v = personVerdict\(req\);\s+if \(!v\.ok\) return /;
+  ok(rows.filter((r) => r.f === RF).length >= 6 && !stray.length && human.test(text(RF)), `the lists of a key are written behind the person's own page alone (${rows.length} calls: the key's own doors); an agent's token has no door to one`, { stray });
   const hands = [...text(RF).matchAll(/engine\.(save|setReach|setOnly)\([^\n]*\bbase: body\(req\)\.base \}/g)].map((m) => m[1]);
   ok(same([...new Set(hands)].sort(), ['save', 'setOnly', 'setReach']), 'each of its doors that writes a whole value hands on what the page read', hands);
   const planted = census((f) => (f === 'src/server/conversation-ops.js' ? `${text(f)}\nconst widen = (id) => automation.setReach(id, 'instance');\nconst give = (id, who) => automation.grantLanded(id, [who]);\n` : text(f))).filter((r) => r.f === 'src/server/conversation-ops.js');

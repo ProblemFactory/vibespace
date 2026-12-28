@@ -194,4 +194,4 @@ const jobDoor = (adapters) => (s) => {
   return { code: KEPT, error: `${did} Run the same command again and ask to leave the sandbox for it: your person is asked in this chat, and with a yes the job is made.${JOB_YES}${turn} If nobody is asked, tell ${person}.` };
 };
 
-module.exports = { REACHES, SANDBOX_REACH, REFUSED, KEPT, codexSaid, codexHears, modeReach, reachOfSession, noteCommand, shownCalls, behindYes, yesBeside, isReminder, nothingSays, folderSays, modeRefusal, fenceOf, modeDoor, folderDoor, jobSaidYes, jobDoor };
+module.exports = { REACHES, SANDBOX_REACH, REFUSED, KEPT, codexSaid, codexHears, codexRuns, modeReach, reachOfSession, noteCommand, shownCalls, behindYes, yesBeside, isReminder, nothingSays, folderSays, modeRefusal, fenceOf, modeDoor, folderDoor, jobSaidYes, jobDoor };

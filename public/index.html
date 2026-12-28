@@ -205,6 +205,8 @@
         <button class="dialog-close">✕</button>
       </div>
       <div class="dialog-body ns-body">
+        <span class="ns-seg ns-what" id="ns-what" role="group" aria-label="What to start" data-i18n-attr="aria-label"><button type="button" data-what="conv" data-i18n>One conversation</button><button type="button" data-what="team" data-i18n>A team</button></span>
+        <div class="ns-leads hidden" id="ns-leads" role="note"></div>
         <div class="ns-cols">
           <section class="ns-col ns-left" aria-label="Where and how it runs" data-i18n-attr="aria-label">
             <div class="ns-col-h"><b data-i18n>Where and how it runs</b><span id="ns-left-sub"></span></div>
@@ -213,6 +215,7 @@
               <label id="row-host" data-fold="host"><span data-i18n>Host</span><select id="input-host"><option value="">Local</option></select></label>
               <label id="row-session-name"><span class="ns-lab"><span data-i18n>Session Name</span><span class="ns-lab-hint" data-i18n>also the name the folder suggestions are built from</span></span><input type="text" id="input-session-name" placeholder="My Project" data-i18n-attr="placeholder" autocomplete="off"></label>
               <div class="ns-row ns-tg-row hidden" id="row-task-groups"></div>
+              <div id="row-team"></div>
               <label id="row-cwd"><span class="ns-lab"><span data-i18n>Working Directory</span><span class="ns-lab-hint" data-i18n>an absolute path, ~/…, a relative path or a few letters</span></span>
                 <div class="autocomplete-wrapper">
                   <input type="text" id="input-cwd" placeholder="/home/user/project" autocomplete="off">
@@ -241,6 +244,7 @@
               <button type="button" class="ns-more-toggle" id="ns-more-toggle" aria-expanded="false"><span class="ns-chev" aria-hidden="true">›</span><b data-i18n>More options</b><span class="ns-more-names" id="ns-more-names"></span></button>
               <div class="ns-more-body" id="ns-more-body"></div>
             </div>
+            <div class="ns-more ns-team-limits" id="ns-team-limits"></div>
             <label id="row-mode" class="ns-backing-row"><span data-i18n>Mode</span><select id="input-mode"><option value="terminal" data-i18n>Terminal</option><option value="chat" data-i18n>Chat</option></select></label>
           </section>
           <section class="ns-col ns-right" id="ns-right" aria-label="What it may use" data-i18n-attr="aria-label">

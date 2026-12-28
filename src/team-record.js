@@ -1,0 +1,218 @@
+'use strict';
+// THE TEAM'S RECORD (row B-5418; 主开发 r18278 / r18279, lane bl-design). PURE.
+//
+// A team is ONE Task Group with one more field, `led`: who leads it, what the person allows it, and what is said of each member. There is no key and no second group behind it.
+//   lead      the conversation that leads, by the name the group's list has for it, or null: nobody
+//   limits    the person's: `most` members, `alone` (how far a member may go by itself), and a row an agent program (agentRow)
+//   members   one row a member: `for` (the lead's words, a line a person reads), `by` (who opened it; null: the person put it in), `mode` (the last permission mode an agent
+//             of the team gave it, `modeAt`), `at`, and `goneOn`: its window was cleared and goes on as that conversation, which has its place now
+//   manage    rows of who may do what to whom: src/team-rights.js reads them, and unit 3 is the first that writes one. `by`: who gave it; null: it was given from the lead's place, by
+//             whoever led then or by the person, and stays when another leads
+//   folders   the folders the person allowed when somebody of the team asked for them
+//   seen      the settings that stood in a folder when the person allowed a program to be opened there: [{ agent, folder, is, at }], `is` = their mark (src/team-line.js). Others standing there are asked about anew
+//   making    true from the first write of a new team until its lead is there
+// WHO IS IN IT is the group's own list (`sessions`) and nothing here. A row of one who is not on that list describes nobody, and a lead who is not on it leads nobody.
+// The field is not called `team`: a hub of 2.369.462 takes a group with `team` for the hidden second group of its day and refuses or hides it. It passes over `led`.
+//
+// WHAT CANNOT BE READ COUNTS FOR LESS, NEVER FOR MORE. A field that is not there has its usual value; one that is there and is not of its form allows nothing.
+// A WRITER CHANGES WHAT IT NAMES. The rest stays as it stands, also what a newer hub wrote beside it. Every function here answers a new record and leaves its argument alone, or
+// answers that very argument where nothing changes, so a caller knows by `===` that there is nothing to write.
+const { sameConversation, conversationOf } = require('./task-membership.js');
+
+const MOST = Object.freeze({ least: 1, most: 50, usual: 5 });
+const ROWS_MAX = 400, LIST_MAX = 40, WORDS_MAX = 300, FOLDERS_MAX = 200, SEEN_MAX = 200;
+/** how far a member may go by itself: as far as its lead, or no step without the person */
+const ALONE = Object.freeze(['lead', 'ask']);
+/** the highest effort a member may run at; no word = no such bound. The strictest stands last */
+const EFFORTS = Object.freeze(['high', 'medium']);
+/** the accounts an opening may name: only what the person's settings give it anyway, the subscriptions, or also those that bill by use */
+const ACCOUNTS = Object.freeze(['default', 'subscription', 'billed']);
+/** the two lists of models an agent has, one of them in force: all but `not`, or none but `only`. Each keeps its entries while the other is in force */
+const MODELS_BY = Object.freeze(['not', 'only']);
+/** the rights to manage, each given by itself */
+const ACTS = Object.freeze(['open', 'end', 'set', 'give', 'context', 'words', 'counts']);
+/** the ones that are done to nobody: one has them or not, and `over` says nothing there */
+const TO_NOBODY = Object.freeze(['open']);
+
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const keyOk = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200;
+const agentOk = (v) => /^[a-z][a-z0-9-]{0,39}$/.test(String(v));
+const modelOk = (v) => typeof v === 'string' && /^[\w][\w.:/ [\]-]{0,79}$/.test(v);
+const folderOk = (v) => typeof v === 'string' && v.startsWith('/') && v.length <= 4096;
+const listOk = (v) => Array.isArray(v) && v.length <= LIST_MAX && v.every(modelOk);
+const wholeMost = (v) => Number.isInteger(v) && v >= MOST.least && v <= MOST.most;
+/** one of `words`; `usual` where nothing is said, `strict` where what is said is none of them */
+const word = (v, words, usual, strict) => (v === undefined || v === null ? usual : words.includes(v) ? v : strict);
+const line = (v, max = WORDS_MAX) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+
+/** is this group a team? A `led` that cannot be read is a team that nobody leads, never an ordinary group */
+const isTeam = (t) => !!t && typeof t === 'object' && t.led !== undefined && t.led !== null;
+
+/** WHAT ONE AGENT PROGRAM MAY BE USED FOR. No row: all of it (so an agent that VibeSpace learns later is in). A list in force that cannot be read: nothing of it */
+function agentRow(raw) {
+  if (raw !== undefined && !isObj(raw)) return { on: false, by: 'only', not: [], only: [], effort: EFFORTS[EFFORTS.length - 1], accounts: 'subscription' };
+  const r = raw || {}, by = word(r.by, MODELS_BY, 'not', 'only'), has = (l) => (listOk(r[l]) ? [...new Set(r[l])] : []);
+  return { on: (r.on === undefined || r.on === true) && (r[by] === undefined || listOk(r[by])), by, not: has('not'), only: has('only'), effort: word(r.effort, EFFORTS, null, EFFORTS[EFFORTS.length - 1]), accounts: word(r.accounts, ACCOUNTS, 'default', 'subscription') };
+}
+/** THE LIMITS AS THEY HOLD → { most, alone, agents: { program: its row } }. Limits that cannot be read, or a table of programs that cannot: nobody more is opened (most 0) */
+function limitsOf(raw) {
+  const l = isObj(raw) ? raw : {}, torn = (raw !== undefined && !isObj(raw)) || (l.agents !== undefined && !isObj(l.agents));
+  return { most: torn ? 0 : l.most === undefined ? MOST.usual : wholeMost(l.most) ? l.most : 0, alone: word(l.alone, ALONE, 'lead', 'ask'), agents: Object.fromEntries(Object.entries(isObj(l.agents) ? l.agents : {}).filter(([a]) => agentOk(a)).map(([a, r]) => [a, agentRow(r)])) };
+}
+/** the row of one program, of limits as limitsOf answers them */
+const agentLimits = (limits, agent) => (Object.prototype.hasOwnProperty.call(limits.agents, agent) ? limits.agents[agent] : agentRow());
+
+/** LIMITS AS A FORM SENDS THEM: taken as they were said or refused by the name of what is wrong, never set right in silence → { ok, limits } | { ok: false, code, why } */
+function limitsPlan(raw) {
+  const no = (why) => ({ ok: false, code: 'bad_args', why }), stray = (o, known) => Object.keys(o).find((k) => !known.includes(k));
+  if (!isObj(raw)) return no('the limits of a team are most, alone and agents');
+  const odd = stray(raw, ['most', 'alone', 'agents']); if (odd) return no(`"${odd.slice(0, 40)}" is no limit of a team`);
+  if (raw.most !== undefined && !wholeMost(raw.most)) return no(`most is a whole number from ${MOST.least} to ${MOST.most}`);
+  if (raw.alone !== undefined && !ALONE.includes(raw.alone)) return no(`alone is one of ${ALONE.join(', ')}`);
+  if (raw.agents !== undefined && !isObj(raw.agents)) return no('agents names each agent program with its row');
+  for (const [a, r] of Object.entries(raw.agents || {})) {
+    if (!agentOk(a) || !isObj(r)) return no(`"${a.slice(0, 40)}" is no agent program with its row`);
+    const extra = stray(r, ['on', 'by', 'not', 'only', 'effort', 'accounts']); if (extra) return no(`${a}: "${extra.slice(0, 40)}" is no limit of an agent program`);
+    if (r.on !== undefined && typeof r.on !== 'boolean') return no(`${a}: on is true or false`);
+    if (r.by !== undefined && !MODELS_BY.includes(r.by)) return no(`${a}: by is one of ${MODELS_BY.join(', ')}`);
+    for (const l of MODELS_BY) if (r[l] !== undefined && !listOk(r[l])) return no(`${a}: ${l} is a list of at most ${LIST_MAX} models`);
+    if (r.effort !== undefined && r.effort !== null && !EFFORTS.includes(r.effort)) return no(`${a}: effort is one of ${EFFORTS.join(', ')}, or null for no such bound`);
+    if (r.accounts !== undefined && !ACCOUNTS.includes(r.accounts)) return no(`${a}: accounts is one of ${ACCOUNTS.join(', ')}`);
+  }
+  return { ok: true, limits: limitsOf(raw) };
+}
+
+/** THE LIMITS AS FACTS, one a line, for the stamp of a save (src/list-stamp.js). A row that says no more than no row is none */
+const limitsFacts = (limits) => [['most', String(limits.most)], ['alone', limits.alone], ...Object.entries(limits.agents).filter(([, r]) => JSON.stringify(r) !== JSON.stringify(agentRow())).flatMap(([a, r]) => [...['on', 'by', 'effort', 'accounts'].map((k) => [a, k, String(r[k])]), ...MODELS_BY.flatMap((l) => r[l].map((m) => [a, l, m]))])];
+
+/** a row of `members` as it holds, or null: it names nobody */
+const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(keyOk(r.goneOn) ? { goneOn: r.goneOn } : {}) } : null);
+/** a row of `manage` as it holds, or null. `over`: the whole `team`, whom one opened oneself (`own`), or a list of names. One that cannot be read gives nothing */
+function manageRow(r) {
+  if (!isObj(r) || !keyOk(r.to) || !(r.by === null || keyOk(r.by)) || !ACTS.includes(r.act)) return null;
+  const over = r.over === 'team' || r.over === 'own' ? r.over : Array.isArray(r.over) ? [...new Set(r.over.filter(keyOk))] : null;
+  return over ? { to: r.to, act: r.act, over, pass: r.pass === true, by: r.by, at: Number(r.at) || 0 } : null;
+}
+/** a row of `seen` as it holds, or null: it allows nothing */
+const seenRow = (r) => (isObj(r) && agentOk(r.agent) && folderOk(r.folder) && typeof r.is === 'string' && r.is ? { agent: r.agent, folder: r.folder, is: r.is, at: Number(r.at) || 0 } : null);
+const rows = (v, one) => (Array.isArray(v) ? v.map(one).filter(Boolean) : []);
+const onList = (sessions, key) => Array.isArray(sessions) && sessions.some((s) => sameConversation(s, key));
+/** THE RECORD AS IT HOLDS. `sessions`: the group's own list. The rows of members are all of them, of those who left too (`isIn` says who is here) */
+function read(raw, sessions = []) {
+  const r = isObj(raw) ? raw : {};
+  return { lead: keyOk(r.lead) && onList(sessions, r.lead) ? r.lead : null, limits: limitsOf(isObj(raw) ? r.limits : null), members: rows(r.members, memberRow), manage: rows(r.manage, manageRow), folders: Array.isArray(r.folders) ? r.folders.filter(folderOk) : [], seen: rows(r.seen, seenRow), ...(r.making === true ? { making: true } : {}) };
+}
+
+/** a new team's record: nobody leads it yet. `limits`: as limitsPlan answered them */
+const fresh = ({ limits = null, making = true } = {}) => ({ lead: null, ...(limits ? { limits } : {}), members: [], ...(making ? { making: true } : {}) });
+const over = (raw) => (isObj(raw) ? raw : {});
+/** who leads from now on, or nobody (null). What it was given before goes: whoever led and leads no more has what the next lead gives, not what stood there once */
+function withLead(raw, key) {
+  if ((over(raw).lead || null) === (key || null) && isObj(raw)) return raw;
+  const mine = (r) => isObj(r) && keyOk(r.to) && !!key && sameConversation(r.to, key), list = over(raw).manage;
+  return { ...over(raw), lead: key || null, ...(Array.isArray(list) && list.some(mine) ? { manage: list.filter((r) => !mine(r)) } : {}) };
+}
+const withLimits = (raw, limits) => ({ ...over(raw), limits });
+/** the team is whole: its lead is there */
+const whole = (raw) => { if (!over(raw).making) return raw; const { making: _, ...rest } = raw; return rest; };
+/** a folder the person allowed; the oldest goes where there are too many, and is asked for again */
+const withFolder = (raw, folder) => { const had = Array.isArray(over(raw).folders) ? raw.folders : []; return !folderOk(folder) || had.includes(folder) ? raw : { ...over(raw), folders: [...had, folder].slice(-FOLDERS_MAX) }; };
+/** …and taken back: whoever is there goes on, and the next opening asks again */
+const withoutFolder = (raw, folder) => (Array.isArray(over(raw).folders) && raw.folders.includes(folder) ? { ...raw, folders: raw.folders.filter((f) => f !== folder) } : raw);
+/** WHAT THE PERSON ALLOWED OF A FOLDER'S OWN SETTINGS: that program, there, with what stood there then (`is`). One row a program and folder: the later one goes over the one before */
+const isSeen = (agent, folder) => (r) => isObj(r) && r.agent === agent && r.folder === folder;
+const sawSettings = (team, agent, folder, is) => team.seen.some((r) => isSeen(agent, folder)(r) && r.is === is);
+function withSettings(raw, { agent, folder, is }, at = 0) { const row = seenRow({ agent, folder, is, at }), had = Array.isArray(over(raw).seen) ? raw.seen : []; return !row || had.some((r) => isSeen(agent, folder)(r) && r.is === is) ? raw : { ...over(raw), seen: [...had.filter((r) => !isSeen(agent, folder)(r)), row].slice(-SEEN_MAX) }; }
+const withoutSettings = (raw, agent, folder) => (Array.isArray(over(raw).seen) && raw.seen.some(isSeen(agent, folder)) ? { ...raw, seen: raw.seen.filter((r) => !isSeen(agent, folder)(r)) } : raw);
+/** what is said of a member: `patch` over the row that stands, or a new one */
+function withMember(raw, key, patch = {}, at = 0) {
+  if (!keyOk(key)) return raw;
+  const list = Array.isArray(over(raw).members) ? raw.members : [], i = list.findIndex((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, key)), had = i < 0 ? { key, at } : list[i];
+  const next = { ...had, ...Object.fromEntries(Object.entries(patch).filter(([k]) => ['for', 'by', 'mode', 'goneOn'].includes(k)).map(([k, v]) => [k, k === 'for' ? line(v) : v || null])), ...(patch.mode ? { modeAt: at } : {}) };
+  if (i >= 0 && Object.keys(next).every((k) => next[k] === had[k])) return raw;
+  return { ...over(raw), members: i < 0 ? [...list, next] : list.map((r, j) => (j === i ? next : r)) };
+}
+
+/** WHERE A ROW NAMES A CONVERSATION. Whoever adds a list of rows adds it here: an id that changes would else leave its old name standing in it */
+const NAMED = Object.freeze({ members: ['key', 'by', 'goneOn'], manage: ['to', 'by', 'over'] });
+/** A CONVERSATION'S ID CHANGED: every place of the record that names it. Two rows of one member become one: the later one, with what the other alone says */
+function renamed(raw, from, to) {
+  if (!isObj(raw) || !from || !to || from === to) return raw;
+  const is = (v) => (Array.isArray(v) ? v.some((x) => x === from) : v === from), now = (v) => (Array.isArray(v) ? [...new Set(v.map((x) => (x === from ? to : x)))] : v === from ? to : v);
+  let next = raw.lead === from ? { ...raw, lead: to } : raw;
+  for (const [field, names] of Object.entries(NAMED)) {
+    const list = raw[field]; if (!Array.isArray(list) || !list.some((r) => isObj(r) && names.some((n) => is(r[n])))) continue;
+    let out = list.map((r) => (isObj(r) ? { ...r, ...Object.fromEntries(names.filter((n) => r[n] !== undefined).map((n) => [n, now(r[n])])) } : r));
+    if (field === 'members') { const mine = out.filter((r) => isObj(r) && r.key === to).sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0)); if (mine.length > 1) { const one = Object.assign({}, ...mine.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== '')))), first = out.findIndex((r) => mine.includes(r)); out = out.filter((r, i) => i === first || !mine.includes(r)).map((r) => (mine.includes(r) ? one : r)); } }
+    next = { ...next, [field]: out };
+  }
+  return next;
+}
+/** A CHAT WAS CLEARED (主开发 r18288): its window goes on as the conversation `to`, and the place in the team goes along: who leads, the row, the rights and what hangs on them. Whoever clears a chat wants a
+ *  fresh head and not a team without a lead. The old conversation stays on the list as an ordinary member; `goneOn` says where its place went, so it takes none of the places there are while it does not run */
+function movedOn(raw, from, to, at = 0) {
+  if (!isObj(raw) || !keyOk(from) || !keyOk(to) || from === to) return raw;
+  const had = rows(raw.members, memberRow).find((r) => sameConversation(r.key, from)), here = raw.lead && sameConversation(raw.lead, from) ? raw.lead : had ? had.key : from;
+  const next = withMember(renamed(raw, here, to), from, { for: had ? had.for : '', goneOn: to }, at);
+  return next.members.some((r) => isObj(r) && r.key === to && r.goneOn) ? withMember(next, to, { goneOn: null }) : next;   // (one that had given its place away before has one again)
+}
+/** WHO TAKES A PLACE: `sessions` = the group's list; `runs(key)` = does it run now. The lead takes none; one whose place went on with its window takes one only while it runs → [key] */
+const takesPlace = (raw, sessions, runs = () => false) => { const r = read(raw, sessions), gone = new Set(r.members.filter((m) => m.goneOn).map((m) => conversationOf(m.key))); return (Array.isArray(sessions) ? sessions : []).filter((k) => !(r.lead && sameConversation(k, r.lead)) && (!gone.has(conversationOf(k)) || runs(k))); };
+/** WHAT HOLDS AT EVERY WRITE OF THE GROUPS, whichever road it takes: whoever left the list leads no more, so that coming back gives nothing back; and the rows have an end: past it
+ *  those who left go first, the oldest of them, and never one that is here */
+function kept(raw, sessions) {
+  if (!isObj(raw)) return raw;
+  let next = raw; if (raw.lead !== undefined && raw.lead !== null && !(keyOk(raw.lead) && onList(sessions, raw.lead))) next = { ...next, lead: null };
+  const list = Array.isArray(raw.members) ? raw.members : [], many = list.length - ROWS_MAX;
+  if (many > 0) { const gone = new Set(list.filter((r) => !isObj(r) || !keyOk(r.key) || !onList(sessions, r.key)).sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0)).slice(0, many)); if (gone.size) next = { ...next, members: list.filter((r) => !gone.has(r)) }; }
+  return next;
+}
+/** A RECORD OF ANOTHER INSTANCE (a backup a person brings in): the names and the limits come along. The folders do not, nor what stood in them: a path may be another thing here, so it is asked for */
+const fromOutside = (raw) => { const { folders: _, seen: ___, making: __, ...r } = read(raw, [over(raw).lead].filter(keyOk)); return r; };
+
+/**
+ * THE TEAMS OF 2.369.462, WHOSE HALF HAD NO PAGE (src/server/migrations.js 2026-12-team-record): a hidden second group M (`team: { of, key }`) held the one who leads, and a key in the
+ * vault gave the right. → { led: { group id: its record }, gone: [the ids of the hidden groups], above: { group id: [the teams it stood under] } }, nothing written: a team is nobody's parent.
+ *   `keys`    data/automation-keys.json as it stands: { keys, opened }, null where there is none     `known`: the agent programs of this VibeSpace
+ * Whoever led leads on only where the team's key still stood: one that the person took back gives nothing now either. A team that was never made whole becomes an ordinary group.
+ * What the key allowed is what the limits allow, or less.
+ */
+function fromOld(tasks, keys, { known = [] } = {}) {
+  const out = { led: {}, gone: [], above: {} }, all = isObj(keys) && Array.isArray(keys.keys) ? keys.keys.filter(isObj) : [], opened = isObj(keys) && Array.isArray(keys.opened) ? keys.opened.filter(isObj) : [];
+  for (const [id, m] of Object.entries(tasks)) {
+    if (!isObj(m) || !m.team) continue;
+    out.gone.push(id);
+    const T = isObj(m.team) && keyOk(m.team.of) && Object.prototype.hasOwnProperty.call(tasks, m.team.of) ? tasks[m.team.of] : null; if (!isObj(T) || T.team || isTeam(T) || m.team.making) continue;
+    const here = Array.isArray(T.sessions) ? T.sessions : [], named = (bare) => (bare ? here.find((k) => conversationOf(k) === bare) || null : null), mine = new Set(all.filter((k) => k.team === T.id).map((k) => k.id));
+    const key = all.find((k) => k.id === m.team.key && k.team === T.id && !k.revokedAt), led = key && Array.isArray(m.sessions) && m.sessions.length === 1 && onList(here, m.sessions[0]) ? m.sessions[0] : null, L = key && isObj(key.limits) ? key.limits : {};
+    let rec = withLead(fresh({ making: false }), led);
+    for (const o of opened) { const k = mine.has(o.keyId) ? named(o.conversationId) : null; if (k && k !== led) rec = withMember(rec, k, { by: named(o.asker) }, Number(o.at) || 0); }
+    if (key) {
+      const only = Array.isArray(L.models) ? L.models.filter((x) => x !== 'default' && modelOk(x)).slice(0, LIST_MAX) : null, accounts = L.accounts === 'any' ? 'billed' : Array.isArray(L.accounts) && L.accounts.every((a) => a === 'subscription') ? 'subscription' : 'default';
+      const agents = Object.fromEntries([...new Set([...known, ...(Array.isArray(L.agents) ? L.agents : [])])].filter(agentOk).map((a) => [a, { on: !Array.isArray(L.agents) || L.agents.includes(a), ...(only ? { by: 'only', only } : {}), accounts }]));
+      rec = withLimits(rec, limitsOf({ ...(wholeMost(L.running) ? { most: L.running } : {}), agents }));
+      for (const f of Array.isArray(L.cwdRoots) ? L.cwdRoots : []) rec = withFolder(rec, f);
+    }
+    out.led[T.id] = rec;
+  }
+  for (const [id, t] of Object.entries(tasks)) { const up = isObj(t) && Array.isArray(t.parents) && !out.gone.includes(id) ? t.parents.filter((p) => typeof p === 'string' && Object.hasOwn(out.led, p)) : []; if (up.length) out.above[id] = up; }
+  return out;
+}
+
+/** does any group stand here that is such a hidden one */
+const hasOld = (tasks) => Object.values(tasks).some((t) => isObj(t) && !!t.team);
+/** the groups with what fromOld answered laid into them */
+const laid = (tasks, { led, gone, above = {} }, at) => Object.fromEntries(Object.entries(tasks).filter(([id]) => !gone.includes(id)).map(([id, t]) => [id, led[id] || above[id] ? { ...t, ...(led[id] ? { led: led[id] } : {}), ...(above[id] ? { parents: t.parents.filter((p) => !above[id].includes(p)) } : {}), updatedAt: at } : t]));
+
+/** what is refused of a team by name. `{team}` = its title, as it may be told */
+const REFUSALS = Object.freeze({
+  no_team: '«{team}» is no team',
+  team_member: 'that conversation is of the team «{team}»: whoever may in that team acts on it, with vibespace-team, and the person. No key does',
+  team_open: '{team} is a team: whoever may in it opens its members, with vibespace-team, and the person puts a conversation in. No key does',
+  led_by_person_only: '«{team}» is a team: who is in it, how it is set and what it is told is no other agent\'s to change. The person does it on the team\'s page, and its lead with vibespace-team',
+  in_other_team: 'that conversation is of the team «{team}», and a conversation is of one team alone: take it out of there first',
+  members_elsewhere: '«{team}» stays where it is: some of its conversations are of another team by now, and a conversation is of one team alone. Take them out of here, or out of there, first',
+  team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
+});
+
+module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, isTeam, read, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

@@ -337,7 +337,7 @@ console.log('⑥ B-06de: a Task Group folder row matches conversations of ITS OW
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const COPIES = mutantCopies('tg-b06de', ROOT);
   let rel = anchored(read('src/task-groups.js'), '      g.paths = this.memberFoldersOf(g.t);', '      g.paths = this.foldersOf(g.t);', 'the index rows');
-  rel = anchored(rel, 'memberRowOf(t, () => this.memberFoldersOf(t))', 'memberRowOf(t, () => this.foldersOf(t))', 'the walk rows');
+  rel = anchored(rel, 'memberRowOf(t, () => this.memberFoldersOf(t), ', 'memberRowOf(t, () => this.foldersOf(t), ', 'the walk rows');
   // row B-34bd: the machine check stands once now, in THE ONE QUESTION both ask (task-membership isMemberOf)
   const anyHost = COPIES.write('src/task-membership.js', anchored(read('src/task-membership.js'), 'g.dirs().some((f) => folderOnHost(f, hostId) && ', 'g.dirs().some((f) => ', 'the machine check'), 'any-host');
   rel = anchored(rel, "require('./task-membership.js')", `require(${JSON.stringify(anyHost)})`, 'the one question of the copy');
@@ -370,7 +370,7 @@ console.log('⑥ B-06de: a Task Group folder row matches conversations of ITS OW
   // THE PAGE'S WRITE DOORS write the machine's row for another machine's folder, and a New Session from a group opens on its row's machine
   const FE = read('src/lib/file-explorer-ops.js'), SR = read('src/lib/sidebar-render.js'), ST = read('src/lib/sidebar-tasks.js');
   ok(gateOf(/const fullPath = this\.currentPath \+ '\/' \+ dataset\.name;\n *const fullHost = this\._host \|\| '';/.test(FE)) && gateOf(/_taskAddFolder\(t\.id, fullHost \? `\$\{fullHost\}::\$\{fullPath\}` : fullPath\)/.test(FE))
-    && gateOf(/folderHost = e\.dataTransfer\.getData\('application\/x-file-host'\)/.test(ST)) && gateOf(/this\._taskAddFolder\(task\.id, folderHost \? `\$\{folderHost\}::\$\{folderPath\}` : folderPath\)/.test(ST))
+    && gateOf(/folderHost = e\.dataTransfer\.getData\('application\/x-file-host'\)/.test(ST)) && gateOf(/this\._taskAddFolder\(id, folderHost \? `\$\{folderHost\}::\$\{folderPath\}` : folderPath\)/.test(ST))
     && gateOf(/const groupHost = hosts\.size === 1 \? \[\.\.\.hosts\]\[0\] : '';/.test(SR)) && verdictOf(/const linkPath = groupHost \? `\$\{groupHost\}::\$\{stripCwdHostLabel\(cwd\)\}` : cwd;/.test(SR)),
     'the write doors: Files «Add to task» (the machine taken WITH the path), a folder dragged from another machine\'s Files, the sidebar folder-group link (another machine\'s row only when EVERY session of the group is that machine\'s — a shared home\'s hub group stays the hub\'s)');
   // B-06de cure (主开发 08:04Z MUST 1): every New Session opened FROM a group goes through ONE door, sidebar-tasks _openGroupSession —
@@ -657,7 +657,7 @@ console.log('⑥ lane lg-group-parents: THE LINEAGE — parents[] by the ONE wri
     let threw = false; try { sm.update(a.id, { parents: [b.id] }); } catch { threw = true; }
     ok(!threw && verdictOf(same(sm.get(a.id).parents, [b.id])), 'CONTROL: a store without the cycle check WRITES the cycle — ⑥ «refused parent_cycle» would be red');
     // CONTROL (A): an answer that omits an empty list (the unit's own spelling) lets the merged copy keep the removed parent
-    const OUT = '  _out(t) { return { ...t, left: leftOutOf(t.left), parents: Array.isArray(t.parents) ? [...t.parents] : [] }; }';
+    const OUT = '  _out(t) { return { ...t, left: leftOutOf(t.left), parents: Array.isArray(t.parents) ? [...t.parents] : [], ...(TR.isTeam(t) ? { led: TR.read(t.led, t.sessions) } : {}) }; }';
     ok(src.split(OUT).length === 2, 'CONTROL setup: the answer\'s list line is found exactly once');
     const MO = MZ.load('src/task-groups.js', anchored(src, OUT, '  _out(t) { return Array.isArray(t.parents) ? { ...t, left: leftOutOf(t.left), parents: [...t.parents] } : { ...t, left: leftOutOf(t.left) }; }', 'answer-omits-empty'), 'answer-omits-empty').TaskGroupManager;   // stale-pins: kept (the mutant restores the unit's own answer line)
     const dmo = path.join(SCR, 'data-mut-out'); fs.mkdirSync(dmo, { recursive: true });

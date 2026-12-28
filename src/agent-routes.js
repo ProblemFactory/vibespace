@@ -55,6 +55,7 @@ const { VIBESPACE_NOTICE_HEAD, stashKindOf, withoutNoticeHead } = require('./not
 const { toAgentText: agentText } = require('./peer-text.js');
 const { hooksLateStale } = require('./hooks-late.js'); // lane hooks-create: a late-hooks note queued for another process of the conversation is dropped unread (PURE)
 const SEEN = require('./seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks, persisted when an injection is SENT
+const { ANEW: TOLD_ANEW } = require('./team-told.js'); // row B-5418: the mark of a place in a team that was told and is forgotten
 const TC = require('./turn-carry.js'); // lane report-mark-on-ack: every hook-route mark moves when the turn CARRIED the answer (stage → the caller's confirm)
 // r4 (acceptance r3, item 2b): no failure inside the carry empties or fails a hook answer — open's own throw falls back to the legacy answer
 const openCarry = (s, o) => { try { return TC.open(s, o); } catch (e) { return TC.legacyCarry({ owner: o.owner, route: o.route, why: `open: ${(e && e.message) || e}` }); } };
@@ -743,7 +744,8 @@ const membershipReadingWords = (groups, s, want = null) => {
   if (groups && groups.unread) return `${who} could not be read now (its folder or a folder row is still being read) — try again`;   // B-55dc's flag: the deciding door's bound passed with a read in flight
   return null;
 };
-function resolveAgentGroup(hit, req, res) {
+/** `writes`: that group is told what this one writes (its log, its list). Of a team that is no Group manager's either (row B-5418) */
+function resolveAgentGroup(hit, req, res, { writes = false } = {}) {
   // THE STORE HELD UNREAD (lane bl-windows): task-groups.json could not be read — the request is refused BY NAME, never
   // «no Task Group» (the store is held, not empty: an agent's progress line or a parked row must not vanish in silence)
   const held = typeof tasks.unreadRefusal === 'function' ? tasks.unreadRefusal('this request') : null;
@@ -760,8 +762,8 @@ function resolveAgentGroup(hit, req, res) {
     // so a manager can log progress / park backlog / read `show` anywhere.
     const mgr = isManagerSession(key);
     if (mgr) {
-      try { tasks.get(want); return want; }
-      catch { res.status(404).json({ error: `no Task Group ${want} (run \`vibespace-task group-list\`)` }); return null; }
+      try { tasks.get(want); if (writes) tasks.notByAgent?.(want); return want; }
+      catch (e) { if (e && e.code === 'led_by_person_only') { res.status(403).json({ error: e.message, code: e.code }); return null; } res.status(404).json({ error: `no Task Group ${want} (run \`vibespace-task group-list\`)` }); return null; }
     }
     if (mgr === null) { res.status(503).json({ error: MANAGER_UNKNOWN, code: 'store_unread' }); return null; }   // B-225b R3: by name, never «does not belong»
     const readingNamed = membershipReadingWords(groups, s, want);   // r14859 unit two
@@ -775,9 +777,8 @@ function resolveAgentGroup(hit, req, res) {
     res.status(403).json({ error: 'this session is not in any Task Group' + (isManagerSession(key) ? ' — as a Group manager, target one explicitly: --group <id> (see `vibespace-task group-list`)' : '') });
     return null;
   }
-  const team = typeof tasks.teamOf === 'function' ? groups.filter((g) => !tasks.teamOf(g.id)) : groups, own = team.length ? team : groups;   // row B-5418: whoever leads a team is of its group and of the lead's place, a part of the team where nothing is written: that place is no choice to make
-  if (own.length === 1) return own[0].id;
-  res.status(400).json({ error: `this session belongs to ${own.length} Task Groups — pass --group <id> (one of: ${own.map((g) => g.id).join(', ')})` });
+  if (groups.length === 1) return groups[0].id;
+  res.status(400).json({ error: `this session belongs to ${groups.length} Task Groups — pass --group <id> (one of: ${groups.map((g) => g.id).join(', ')})` });
   return null;
 }
 // A designated GROUP MANAGER (2.132.0 double gate: global setting + the
@@ -787,6 +788,12 @@ function resolveAgentGroup(hit, req, res) {
 // (serverSetting / persistence readUserState), so per-prompt calls are cheap.
 // A webui:<id> key (backend id not yet adopted) is never a manager — the
 // toggle is stored under the backend:backendSessionId form.
+/** row B-5418: WHAT IS TO BE TOLD OF ITS PLACE IN A TEAM now → { mark, text } | null: nothing. `anew`: its program starts and holds nothing of what it was told; else only where the place became another one. The groups' own switches do
+ *  not reach it: whoever leads and does not know it leads nobody */
+function teamPlace(s, id, anew = false) {
+  let p = null; try { p = require('./server/conversation-ops.js').teamTold(s, id); } catch (e) { console.warn(`[inject] ${id}: its place in a team was not told (${(e && e.code) || 'an error'}): asked again at its next turn`); }
+  return p && (p.mark !== (s._teamTold || '') || (anew && p.mark)) ? p : null;
+}
 const MANAGER_UNKNOWN = 'whether this session is a Group manager is not known yet — the conversation list could not be read (nothing is written over it); ask again once it is read';
 function isManagerSession(key) {
   if (!serverSetting('agents.allowGroupManagement')) return false;
@@ -913,6 +920,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) { inTurn(
     // a job result left their stores into a 7.6 KB answer nobody read, four cards shown, the wrapper's honoured first
     // prompt found nothing. Nothing is rendered, drained, stamped or consumed here for such a harness — its first
     // prompt-context call IS its delivery (a codex sub-agent thread's SessionStart is the same call).
+    if (!honoursSessionStart(s) && s._teamTold && s._teamTold !== TOLD_ANEW) { s._teamTold = TOLD_ANEW; persistSeenMarks(s, sessionStatusKey(s, id)); }   // row B-5418: its program begins anew, or was compacted: its place in a team, or that it is in none any more, is told again with its next message
     if (!honoursSessionStart(s)) return res.json({ success: true, context: '' });
     // row B-0848: 'own' · 'start' (the next conversation of this window, before its first prompt: told what the window's start gave, and nothing drained: its first prompt has the rest) · a program inside this one
     // is taught our tools and nothing of the window's · a window that is nobody hears why its tools are off, at every session start (a compaction drops it)
@@ -938,6 +946,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) { inTurn(
     // context's too) and it rides at the head, before the drains — no cap cuts it, and it cuts nothing
     let dl = '';
     try { if (deliver && !start) dl = dropLineFor(deliver, waitsUnder(s, id, jobsCaller(s, id).conversationId), carry); } catch { dl = ''; }
+    const place = start ? null : teamPlace(s, id, true); if (place) { dl = dl ? `${dl}\n\n${place.text}` : place.text; carry.stage('team-place', () => { s._teamTold = place.mark; }); }   // row B-5418: whom it works for, or whom it leads, at EVERY start of its program (a compaction drops it): at the head beside the drop line, its room held with it
     const dlRoom = dl ? B(dl) + 2 : 0;
     // r7: a once-per-session teaching rides only when it fits WHOLE beside what is committed (the pending preamble
     // rides above it) — else it waits for the first prompt-context and is NOT stamped seen
@@ -1111,6 +1120,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     // r10175 (3): a drop at the stash's cap — ONE line at the HEAD, among the heads: parts.join counts it in every fit and drain below
     let dl = '';
     try { if (deliver) dl = dropLineFor(deliver, waitsUnder(s, id, jobsCaller(s, id).conversationId), carry); } catch { dl = ''; }
+    const place = waitingOnly ? null : teamPlace(s, id); if (place) { dl = dl ? `${dl}\n\n${place.text}` : place.text; carry.stage('team-place', () => { s._teamTold = place.mark; }); }   // row B-5418: its place in a team is another one than it was told
     if (dl) parts.unshift(dl);
     const toolFlags = toolsFor(s, id);   // lane channels-teach: + `channels` (the session's reach), asked once per call
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
@@ -1733,7 +1743,7 @@ app.post('/api/agent/task-progress', function taskProgressRoute(req, res) {
   if (!hit) return;
   if (!toolOn('Task')) return toolDisabled(res, 'vibespace-task progress');
   if (readMembership(req, res, taskProgressRoute, hit[0], hit[1])) return;   // B-55dc: an agent's right to its group, decided on a READ answer
-  const gid = resolveAgentGroup(hit, req, res);
+  const gid = resolveAgentGroup(hit, req, res, { writes: true });
   if (!gid) return;
   try {
     const t = tasks.addProgress(gid, { note: req.body?.note, detail: req.body?.detail, session: sessionStatusKey(hit[0], hit[1]) });
@@ -1745,7 +1755,7 @@ app.post('/api/agent/task-progress', function taskProgressRoute(req, res) {
     // (task-groups _queueMirror) — when that copy is behind (a write slower than its bound, or failed), the answer says so
     const mirror = tasks.mirrorStateOf ? tasks.mirrorStateOf(gid) : null;
     answerOnDisk(res, { success: true, progress: t.progress.slice(-3).map(taskEntryAnswer), entry: taskEntryAnswer(t.progress[t.progress.length - 1] || null), ...(kept ? { chars: cliText.chars(kept.note), ...(kept.detail ? { detailChars: cliText.chars(kept.detail) } : {}) } : {}), ...(mirror && mirror.behind ? { mirror: { behind: true, since: mirror.since, why: mirror.why } } : {}) });   // verify r4 F1: the last three entries are other sessions' too
-  } catch (e) { res.status(400).json({ error: e.message, ...(e.teamId ? { code: e.code } : {}) }); }   // (row B-5418: the lead's place takes no line)
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 // `vibespace-task progress-redact <P-id|at>` ("Clear content…", 2026-09-28): an
 // Activity-log entry THIS session wrote keeps its time and place, its words
@@ -1758,7 +1768,7 @@ app.post('/api/agent/task/progress-redact', async function taskRedactRoute(req, 
   if (!hit) return;
   if (!toolOn('Task')) return toolDisabled(res, 'vibespace-task progress-redact');
   if (readMembership(req, res, taskRedactRoute, hit[0], hit[1])) return;   // B-55dc: an agent's right to its group, decided on a READ answer
-  const gid = resolveAgentGroup(hit, req, res);
+  const gid = resolveAgentGroup(hit, req, res, { writes: true });
   if (!gid) return;
   const ref = String(req.body?.ref ?? req.body?.id ?? req.body?.at ?? '').trim();
   if (!ref) return res.status(400).json({ error: 'pass the entry: its P- id (vibespace-task show prints your own) or its time in ms', code: 'bad_items' });
@@ -1785,7 +1795,8 @@ app.post('/api/agent/task-backlog', function taskBacklogRoute(req, res) {
   if (!hit) return;
   if (!toolOn('Task')) return toolDisabled(res, 'vibespace-task backlog');
   if (readMembership(req, res, taskBacklogRoute, hit[0], hit[1])) return;   // B-55dc: an agent's right to its group, decided on a READ answer
-  const gid = resolveAgentGroup(hit, req, res);
+  const shows = ['string', 'number'].includes(typeof (req.body || {}).show);   // (one item is looked at and nothing is written: a Group manager may, of a team too, row B-5418)
+  const gid = resolveAgentGroup(hit, req, res, { writes: !shows });
   if (!gid) return;
   try {
     const t = tasks.get(gid);
@@ -1832,7 +1843,7 @@ app.post('/api/agent/task-backlog', function taskBacklogRoute(req, res) {
       if (matches.length === 1) return matches[0][1];
       return { err: matches.length ? 'ambiguous item — use its id or number from `vibespace-task backlog`' : 'no matching backlog item' };
     };
-    if (typeof show === 'string' || typeof show === 'number') {
+    if (shows) {
       const r = findIdx(show, { openOnly: false });
       if (typeof r !== 'number') return res.status(404).json({ error: r.err });
       return res.json({ success: true, item: taskItemAnswer(backlog[r]) }); // read-only — no update; verify r4 F1: through the belt
@@ -1942,7 +1953,7 @@ app.post('/api/agent/task-backlog', function taskBacklogRoute(req, res) {
       ...(detailEdit ? { detailEdit } : {}),   // B-6edc: what the edit did to the detail, in characters (the CLI says it)
       ...(nudge ? { nudge } : {}),
     });
-  } catch (e) { res.status(400).json({ error: e.message, ...(e.teamId ? { code: e.code } : {}) }); }   // (row B-5418: the lead's place takes no row)
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 // ── Task Group ADMIN for designated MANAGER sessions (2.132.0, issue #21 —
@@ -2012,7 +2023,7 @@ app.post('/api/agent/group-admin', (req, res) => {
       if (update.contextDir !== undefined) patch.contextDir = update.contextDir ? checkPath(update.contextDir, 'contextDir') : null;
       if (update.folders !== undefined) patch.folders = sanitizeFolders(update.folders);
       if (!Object.keys(patch).length) throw new Error('nothing to update — send title/objective/contextDir/folders/color/archived');
-      tasks.update(update.id, patch, { bearer: true });   // row B-5418: an agent's act, said to the store (a team is put away and brought back by a person alone)
+      tasks.update(update.id, patch, { bearer: true });   // row B-5418: an agent's act, said to the store (no other agent acts on a team)
       audit(update.id, `[group-admin] ${Object.keys(patch).join('+')} updated by manager agent`);
       return answerOnDisk(res, { success: true, group: brief(tasks.view(update.id)) });   // the U4/U5 cure: may narrow access — durable before its answer
     }
@@ -2134,7 +2145,7 @@ function findVisible(jm, caller, ref) { return findVisibleIn([...jm.jobs.values(
 // COORDINATION boundary, not a security one (same-OS-user agents could always
 // reach the raw CLI sockets); it exists so groups stay quiet by default.
 const msgAcl = require('./msg-acl.js');
-const { groupIdsFor, reachedIn } = require('./server/roster-pass.js');
+const { groupIdsFor, reachedIn, speaksInFor } = require('./server/roster-pass.js');
 const _msgRate = new Map(); // senderCid|targetKey → {ts, h}
 // the identical-text floor compares a DIGEST (lane-redact verify r9): the map kept the last message's TEXT per pair — a group
 // message's words in the server's memory, pruned only past 500 pairs, that "Clear content…" of the message never reaches
@@ -2174,7 +2185,7 @@ function _msgEndpoints(exceptId) {
     const cid = addressableId(t);
     if (!cid) continue;
     const groups = reachedIn(groupIdsFor(tasks, { sessionKey: sessionStatusKey(t, tid), cwd: t.cwd, hostId: t.host || null, initialGroupId: t._initialGroupId, initialGroupIds: t._initialGroupIds }));   // row B-96a4: marked ones too — whoever asks «the same group» asks the model (sharesGroup, livingOf)
-    out.push({ id: tid, t, cid, groups, reachability: t._msgReachability || null, get inherited() { try { return tasks.grantGroupsOf(groups).inherited; } catch { return null; } } });   // row B-96a4: the groups above these (above one its start still owes: still being read, as that one), one walk up for each level that is asked; a throw = not read (null)
+    out.push({ id: tid, t, cid, groups, reachability: t._msgReachability || null, speaksIn: speaksInFor(tasks, cid), get inherited() { try { return tasks.grantGroupsOf(groups).inherited; } catch { return null; } } });   // row B-96a4: the groups above these (above one its start still owes: still being read, as that one), one walk up for each level that is asked; a throw = not read (null)
   }
   return out;
 }
@@ -2189,7 +2200,7 @@ app.get('/api/agent/msg/peers', (req, res) => {
   const peers = [];
   for (const ep of _msgEndpoints(id)) {
     if (ep.cid === (who.now || who.cid)) continue;   // itself (a job: the conversation it speaks for, by the id that one has now)
-    const lv = msgAcl.levelFor(ep, myGroups, _groupExtVis);
+    const lv = msgAcl.levelFor(ep, myGroups, _groupExtVis, who.speaksIn);
     if (!msgAcl.canSee(lv)) continue;
     const st = sessionStatus.get(sessionStatusKey(ep.t, ep.id)) || sessionStatus.get(`webui:${ep.id}`) || {};
     peers.push(msgPeerRow(ep, st, lv));   // lane peer-census verify r1: a peer's name and its own status reason take the belt
@@ -2248,7 +2259,7 @@ function msgCaller(req, res, ref = null) {
     let s = null, id = null; const now = require('./server/groups-hold.js').ownerNow(job);   // row B-34bd: what that conversation is called now (the grants of a channel go by it; its message groups by `cid`)
     // verify r4: a PENDING FORK carrying the owner's id is never the session lent (its groups are the fork's)
     if (now) for (const [tid, t] of activeSessions) if ((t.claudeSessionId || t.backendSessionId) === now && !liveForkPending(t)) { s = t; id = tid; break; }
-    const who = { job, cid, now, s, id, myGroups: s ? _myGroupIds(s, id) : [] };
+    const who = { job, cid, now, s, id, myGroups: s ? _myGroupIds(s, id) : [], speaksIn: s ? speaksInFor(tasks, now) : [] };
     askedBy.set(res, who); return who;
   }
   const hit = agentSession(req, res);
@@ -2259,7 +2270,7 @@ function msgCaller(req, res, ref = null) {
   // woke the parent — a billed turn on the wrong conversation, for good) and asked for reach as the parent. `cid` is
   // null while the id is borrowed; `cidWhy` is the sentence every verb that needs it answers with (409 bad-member).
   const own = ownConversationIdOf(s);
-  return { job: null, cid: own.cid, cidWhy: own.why, s, id, myGroups: _myGroupIds(s, id) };
+  return { job: null, cid: own.cid, cidWhy: own.why, s, id, myGroups: _myGroupIds(s, id), speaksIn: speaksInFor(tasks, own.cid) };
 }
 /** The refusal a verb that needs the session's CONVERSATION ID gives before it exists (verify r2: channels reply / compose / withdraw share `msg send`'s sentence). */
 const NO_CID_YET = 'this session has no conversation id yet — try again after its first turn';
@@ -2391,7 +2402,7 @@ app.post('/api/agent/msg/send', async (req, res) => {
   // resolve name-or-cid among MESSAGEABLE endpoints only — an unknown or
   // merely-invisible target gets ONE uniform error (no existence oracle)
   const matches = _msgEndpoints(id).filter((ep) => ep.cid === to || (ep.t.name && ep.t.name === to));
-  const reachable = matches.filter((ep) => msgAcl.canMessage(msgAcl.levelFor(ep, myGroups, _groupExtVis)));
+  const reachable = matches.filter((ep) => msgAcl.canMessage(msgAcl.levelFor(ep, myGroups, _groupExtVis, who.speaksIn)));
   if (!reachable.length) { if (heldReach(res)) return; return res.status(404).json({ error: `no messageable session by that name/id (not found, not visible to you, or visible-only) — vibespace-msg list shows your reach${readingBeside(res, { messages: true })}` }); }
   if (reachable.length > 1) return res.status(400).json({ error: `ambiguous name — ${reachable.length} sessions match; use the conversation id from vibespace-msg list` });
   const target = reachable[0];
@@ -2586,7 +2597,7 @@ function channelPrincipal(s, id) {
     msgLevelFor: (targetCid) => {
       if ((!cid && !copy) || targetCid === cid) return 'none';   // (a copy: by its Task Groups, as before)
       const ep = (endpoints || (endpoints = _msgEndpoints(id))).find((e) => e.cid === targetCid);
-      return ep ? msgAcl.levelFor(ep, myGroups, _groupExtVis) : 'none';
+      return ep ? msgAcl.levelFor(ep, myGroups, _groupExtVis, copy ? [] : speaksInFor(tasks, cid)) : 'none';
     },
   };
 }
@@ -2613,7 +2624,7 @@ const channelsTaughtFor = (s, id, { fresh = false } = {}) => {
   try { x = v === 'read' && typeof eng.signinExpiredFor === 'function' ? eng.signinExpiredFor(channelPrincipal(s, id)) : []; } catch { x = []; }
   return { at: t, v, x };
 };
-const toolsFor = (s, id, o) => { const m = channelsTaughtFor(s, id, o); return { ...enabledTools(), channels: m ? m.v : false, ...(m && m.x && m.x.length ? { channelsExpired: m.x } : {}) }; };
+const toolsFor = (s, id, o) => { const m = channelsTaughtFor(s, id, o); return { ...enabledTools(), channels: m ? m.v : false, ...(s._teamTold ? { team: true } : {}), ...(m && m.x && m.x.length ? { channelsExpired: m.x } : {}) }; };
 // lane stash-pending-live: a member's OWN TURN carries what its channel watchers parked while none of the group ran (the
 // free road only: the engine queues each carry on the conversation's chain, into this session's stash — it rides this
 // member's next injection; at SessionStart that is its first prompt). Asked at the stash drain; never a timer.

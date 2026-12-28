@@ -347,13 +347,13 @@ function stay(session, p, why) {
  * `first` = in front of them all: a mode known to be narrower than what stands and than every one on its way.
  * `each` (a mode, a model, an effort) = it takes no place of an older one that has lines behind it which wait (`followed`), and none of the two is given up while they do: without it they, or what is typed next, would run in what stood before the pick.
  * Written, a later one ends every older one of its kind: sent anew, that would undo it.
- * `what` = its value (`onItsWay`).
+ * `what` = its value (`onItsWay`). `hand` = a person picked it (`handOnItsWay`).
  */
-function sendPress(session, line, road, { sessionId, slot, id = null, byId = false, still = null, keeps = false, inPlace = false, ahead = null, first = false, each = false, what = null, ...told }) {
+function sendPress(session, line, road, { sessionId, slot, id = null, byId = false, still = null, keeps = false, inPlace = false, ahead = null, first = false, each = false, what = null, hand = false, ...told }) {
   if (!presses.has(session)) presses.set(session, new Map());
   const all = presses.get(session), older = all.get(slot), { ptyQuietSince } = road, kept = each && !first ? [...all.values()].filter((o) => o.of === slot && followed(session, o, road)) : [];
   const no = older && inPlace && !kept.includes(older) ? older.no : ahead && all.get(ahead) ? all.get(ahead).no - 0.5 : ++given;
-  const p = { line, slot, of: slot, what, no, keeps, into: undefined, id: id == null ? null : String(id), byId: !!byId && id != null, still, told, at: 0, healed: false, read: false, said: false,
+  const p = { line, slot, of: slot, what, hand, no, keeps, into: undefined, id: id == null ? null : String(id), byId: !!byId && id != null, still, told, at: 0, healed: false, read: false, said: false,
     after: first ? 0 : unsent(session, ptyQuietSince),   // typed lines this bridge has not forwarded were given before it: it follows them (`free`, `between`, `heard`)
     gone: () => end(session, p, 'gone'), lost: (why) => (why !== 'process-ended' && (keeps || (each && !cutOff(session) && (behind(session, p, road) || olders().length > 0))) ? stay(session, p, why) : end(session, p, 'lost', why)) };
   const olders = () => [...all.values()].filter((o) => o !== p && o.of === slot && o.no < p.no);
@@ -396,6 +396,15 @@ function sendPress(session, line, road, { sessionId, slot, id = null, byId = fal
 
 /** What was pressed of this slot and is on its way: the value of each. */
 const onItsWay = (session, slot) => [...(presses.get(session)?.values() || [])].filter((p) => p.of === slot).map((p) => p.what);
+/** A mode that a person picked and that waits behind a long message (src/server/user-input.js `behind`) → what takes it off again, a step after it went: by then the press itself is noted */
+const handHeld = new WeakMap(), HAND_ASKED_MS = 120000;
+function handWaits(session, mode) { const all = handHeld.get(session) || new Set(), p = { mode }; handHeld.set(session, all.add(p)); return () => { setImmediate(() => all.delete(p)); }; }
+/** THE MODE A PERSON PICKED THAT IS STILL ON ITS WAY, the last one, '' = none (row B-5418): behind a message, on its road, or not answered by the program yet. Until that it is saved nowhere, and it counts all the same: nothing that
+ *  is no person's goes over it. One that no program answered in two minutes is none any more */
+function handOnItsWay(session) {
+  const held = [...(handHeld.get(session) || [])].pop(), road = [...(presses.get(session)?.values() || [])].filter((p) => p.of === 'mode' && p.hand).pop(), asked = [...(session?._pendingModeReqs?.values() || [])].filter((p) => p.person === true && Date.now() - p.ts <= HAND_ASKED_MS).pop();
+  return String((held && held.mode) || (road && road.what) || (asked && asked.mode) || '');
+}
 /** Was a line typed behind `p` that no bridge has taken? …while this bridge was not given `p` either? */
 const behind = (session, p, { ptyQuietSince }) => unsent(session, ptyQuietSince) > p.after;
 const followed = (session, p, road) => p.into !== session.pty && behind(session, p, road);
@@ -480,4 +489,4 @@ function giveUp(session, why) {
   inOrder(session, () => { for (const a of l) tell(a.lost, why); });
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, STARTS_MS, SAYS_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, starts, isStarting, whenReads, leaves, saysWaits, writtenBlind, unrepeated, written, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, nthAct, modeSwitched, switchedSince, sendPress, dropPress, onItsWay, pending, release, forwarded, takenOff, typedOf, heldEnds, unanswered, typedBehind, acked, heard, between, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, STARTS_MS, SAYS_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, starts, isStarting, whenReads, leaves, saysWaits, writtenBlind, unrepeated, written, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, nthAct, modeSwitched, switchedSince, sendPress, dropPress, onItsWay, handWaits, handOnItsWay, pending, release, forwarded, takenOff, typedOf, heldEnds, unanswered, typedBehind, acked, heard, between, giveUp };

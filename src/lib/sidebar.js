@@ -12,6 +12,7 @@ import { isSignInRow } from '../day-one.js'; // lane door-day-one-landing: a sig
 import { installSidebarWorkbench } from './sidebar-workbench.js';
 import { installSidebarColumn } from './sidebar-column.js'; // lane duo-build-1: the regular class's list column (one stream of rows)
 import { installSidebarTasks, SESSION_STATE_META } from './sidebar-tasks.js';
+import { installSidebarTeam } from './sidebar-team.js'; // row B-5418: a team in the list of Task Groups
 import { openRefreshLive, REFRESH_ICON } from './refresh-live.js'; // lane refresh-live-sessions: the list's ⋯ menu entry 「刷新所有活着的会话」
 import { isStoppedBy, filterWords as stoppedFilterWords, stillWalled } from '../stopped-by.js'; // lane auto-resume-bulk: the «因限额/过载停止 (N)» filter + the menu's count
 import { locateVerdict } from '../locate-verdict.js'; // B-b842: the sessions list's ONE filter predicate — the list draws what it shows, Locate names what drops a row
@@ -515,6 +516,7 @@ class Sidebar {
     this._sessionDigest = '';
     app.ws.onGlobal((msg) => {
       if (msg.type === 'active-sessions') { this._webuiSessions = msg.sessions; this._mergeAndRender(); patchStashHints(this.listEl, msg.sessions); try { this._followPins(msg.sessions); } catch { } try { this.app?._followResumed?.(msg.sessions); } catch { } }   // the "N waiting" hint: patched in place, never a re-render; the manager design's piece 4: an ENDED window turns live in its row when its conversation runs again (session-lifecycle _followResumed)
+      if (msg.type === 'active-sessions') this._teamsNow?.();   // row B-5418: a member that begins or ends its turn is said on its lead's card, where no list is drawn anew
     });
     this._poll();
   }
@@ -622,6 +624,7 @@ class Sidebar {
    *  folder's cards built (highlightSession's jump and «Locate in sidebar» share it — lane think-tools-phone). → true when a folder
    *  of the list holds it. */
   _openFolderOf(sessionId) {
+    if (this._openTeamOf(sessionId)) return true;   // row B-5418: in a team, whose cards are no folder's
     for (const group of this.listEl.querySelectorAll('.folder-group')) {
       const sessionsDiv = group.querySelector('.folder-sessions');
       const items = sessionsDiv?._lazyItems;
@@ -1065,6 +1068,10 @@ class Sidebar {
       // Remember explicit expansion so huge folders don't re-auto-collapse
       this._expandedFolders.add(key);
     }
+    this._keepFolds();
+  }
+  /** …both sets, as this browser remembers them (a team's fold too: sidebar-team.js) */
+  _keepFolds() {
     localStorage.setItem('collapsedFolders', JSON.stringify([...this._collapsedFolders]));
     localStorage.setItem('expandedFolders', JSON.stringify([...this._expandedFolders]));
   }
@@ -1426,11 +1433,14 @@ class Sidebar {
     this._allSessions = unified;
   }
 
+  /** row B-5418: `fn()` behind each new list of conversations, one that a poll brought too → the end of it. No message of the hub says that a stopped conversation is on the list: a page that draws one waits for this */
+  hearList(fn) { (this._listHears ||= new Set()).add(fn); return () => this._listHears.delete(fn); }
   _mergeAndRender() {
     this._merge();
     this.app?.layoutManager?.paintOfferDoors?.({ judge: true }); // the resume-all door's count follows the list; its merges alone judge a door off the page (B-6352)
     this._standRows = standRowsOf(this._allSessions);   // row B-0848: the few live rows another card's line asks about
     for (const v of this.app?.sessions?.values?.() || []) { try { v?._refreshResumeNote?.(); } catch { } }   // B-882d (主开发 r7701 (3)): an ended window's bar says its row's sentence once the row arrives
+    for (const fn of this._listHears || []) { try { fn(); } catch { } }
     try { this.app?.paintStandings?.(); } catch { }   // row B-0848: the bar of a terminal whose program went on
     // Task ⚠ badges depend on the session list (folder auto-include + blocked
     // key resolution) — re-evaluate; signature-guarded, so usually a no-op
@@ -1754,7 +1764,7 @@ class Sidebar {
             const task = this._taskById(dd.key);
             if (task) {
               const taskSessions = [...this._membersOf(task, sessions).values()].map((m) => m.s).filter(Boolean);
-              if (taskSessions.length || this._startedOlder(task, sessions).length) { this._renderMobileTaskDetail(task.title, taskSessions, sessions, task.id); return; }
+              if (taskSessions.length || this._startedOlder(task, sessions).length || this._teamsIn(task).length) { this._renderMobileTaskDetail(task.title, taskSessions, sessions, task.id); return; }
             }
           }
         }
@@ -1786,4 +1796,5 @@ installSidebarRail(Sidebar);
 installSidebarWorkbench(Sidebar);
 installSidebarColumn(Sidebar);
 installSidebarTasks(Sidebar);
+installSidebarTeam(Sidebar);
 export { Sidebar };

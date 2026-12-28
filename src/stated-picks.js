@@ -114,6 +114,8 @@ function owedNow(p) {
   return { ...rest, over, ...(p.at ? { at } : {}), ...(leaving || undone ? {} : { modes: withAct(p.modes, { plan: true, at: when || 0, wall: true, ...(markOf(p) ? { hand: true } : {}) }) }) };
 }
 const owes = (s) => !!(s && s._picks && typeof s._picks === 'object' && s._picks.saved !== true);
+/** …and the mode in it that a person picked by hand: of a conversation with no id yet, or that the list has not taken (row B-5418), '' = none */
+const handOwed = (s) => { const p = owes(s) ? owedNow(s._picks) : null, plan = p && Array.isArray(p.modes) ? p.modes.find((a) => a && a.plan) : null; return !p ? '' : plan ? (plan.hand ? PLAN : '') : markOf(p); };
 
 /** A HAND CHANGE THE STORE COULD NOT TAKE (③), a rename too: owed as it was made — over the pick before, an empty one (it was taken away) as
  *  a removal; `at` = when it was made, kept a field till it lands (a word of a page made since is the later one). `ran` = the conversation that ran then, where the window holds another one
@@ -433,4 +435,4 @@ const LEFT_HERE = '{name}: {picked} is a model of another account than the one t
 const LEFT_HERE_459 = '{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.';
 const LEFT_GONE = '{name}: an account that the conversation it was forked from ran on was removed, so the fork was started without asking for that conversation’s model, {picked}.';
 
-module.exports = { pressedOf, waitsFor, ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, wordNote, noteOf, thereModelOf, knobsIn, handsKept, placesKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, modeOwed, owedNow, handConfig, lateName, nameAlong, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, waitsOn, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, SAVED_PIN, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, LEFT_HERE_459, SAVED };
+module.exports = { pressedOf, waitsFor, ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, wordNote, noteOf, thereModelOf, knobsIn, handsKept, placesKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, modeOwed, owedNow, handConfig, lateName, nameAlong, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, waitsOn, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, SAVED_PIN, owes, handOwed, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, LEFT_HERE_459, SAVED };

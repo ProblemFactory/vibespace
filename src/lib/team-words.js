@@ -1,0 +1,38 @@
+// WHAT THE PAGE SAYS ABOUT A TEAM (row B-5418; 主开发 r18278 / r18288, lane bl-design): the hub answers with a code, and here is its sentence. A code this page does not know is said with the hub's own words.
+import { t } from './i18n.js';
+import { getBackendMeta } from './agent-meta.js';
+
+/** an agent program by its name */
+export const uiName = (agent) => getBackendMeta(agent).label;
+
+/** why a conversation, or a new one of that program, cannot lead (src/server/team-press.js CANNOT_LEAD) */
+const CANNOT_LEAD = {
+  not_running: () => t('it does not run now: start it first'),
+  elsewhere: () => t('it runs on another machine, and a team works on this one'),
+  copy_waits: () => t('this copy has no conversation of its own yet: send it one message first'),
+  not_told: () => t('its agent is told nothing by VibeSpace'),
+  no_messages: () => t('its agent takes no message while it runs'),
+  in_other_team: (r) => t('it is of another team ({team})', { team: r.team || r.teamId || '' }),
+};
+/** `r`: a row of GET /api/teams/leaders, or a refusal; '' = it may */
+export const cannotLead = (r) => (r && Object.hasOwn(CANNOT_LEAD, r.reason) ? CANNOT_LEAD[r.reason](r) : '');
+
+const NO = {
+  title_missing: () => t('Give the team a name first'),
+  cannot_lead: (r) => t('That conversation cannot lead: {why}', { why: cannotLead(r) || r.error || '' }),
+  in_other_team: (r) => t('That conversation is of the team “{team}”, and a conversation is of one team alone. Take it out of there first.', { team: r.team || '' }),
+  members_elsewhere: () => t('This team stays where it is: some of its conversations are of another team by now. Take them out of here, or out of there, first.'),
+  team_no_parent: () => t('Nothing is put under a team. Put the team into a Task Group instead.'),
+  no_team: () => t('This team is not there any more'),
+  team_away: () => t('This team is archived: bring it back first'),
+  team_whole: () => t('This team is made: it ends where a Task Group is deleted'),
+  unknown_parent: () => t('That Task Group is not there any more'),
+  list_changed: () => t('The limits were changed elsewhere since: they are shown as they stand now, and yours were not saved'),
+  lead_changed: () => t('Another conversation leads by now: nothing was changed'),
+  TASK_GROUPS_UNREAD: () => t('Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.'),
+  not_ready: () => t('VibeSpace is still starting. Try again in a moment.'),
+};
+/** does this page have words of its own for that code */
+export const knowsNo = (code) => typeof code === 'string' && Object.hasOwn(NO, code);
+/** …what was not done, and why, of an answer of /api/teams (or null: the server did not answer) */
+export const teamNo = (r) => (r && knowsNo(r.code) ? NO[r.code](r) : t('Not done — {reason}', { reason: String((r && (r.error || r.code)) || t('server unreachable')) }));

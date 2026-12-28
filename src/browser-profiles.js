@@ -2854,7 +2854,7 @@ function stopVerdict({ live = null, holders = null, kind = null, takenOver = nul
   // round wztkervx5 (a): a holder the grant EXCEPTS is refused in the exception's own words (the reach's), as the neighbouring doors say it
   const exc = known.find((h) => h.granted !== true && h.excepted && typeof h.excepted.why === 'string' && h.excepted.why);
   if (exc) return { ...no('excepted', exc.excepted.why), ...(exc.excepted.reach ? { reach: exc.excepted.reach } : {}) };
-  { const w = known.find((h) => h.granted !== true && h.team); if (w) return no('team_worker', w.team); }   // row B-5418: a worker of a team, whose lead alone acts on it
+  { const w = known.find((h) => h.granted !== true && h.team); if (w) return no('team_member', w.team); }   // row B-5418: a member of a team: no key acts on it
   if (known.some((h) => h.granted !== true && h.unreadable !== true)) return no('not_granted', 'it is not yours: a conversation outside this key\'s reach holds it');
   // piece 6 meets the hold laws: a holder whose Task Groups could not be read is UNKNOWN by name — never «it is not yours»
   if (known.some((h) => h.unreadable === true)) return no('groups_unreadable', 'the Task Groups of a conversation holding it could not be read just now, so whether it is yours to stop is unknown — try again in a moment');

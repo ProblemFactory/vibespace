@@ -611,10 +611,11 @@ export function installSidebarWorkbench(Sidebar) {
         showToast(tr('Nothing to apply — {n} marked session(s) could no longer be found', { n: skipped }), { type: 'error' });
         return;
       }
+      const about = tr('About to {what}. Terminating kills the running agent process.', { what: parts.join(' + ') })
+          + (skipped ? ' ' + tr('{n} marked session(s) will be skipped — they are no longer in the list.', { n: skipped }) : ''), lost = this._teamsLedBy?.(archList) || [];   // row B-5418: a team that loses its lead by it is named
       const ok = await showConfirmDialog({
         title: tr('Apply batch actions'),
-        message: tr('About to {what}. Terminating kills the running agent process.', { what: parts.join(' + ') })
-          + (skipped ? ' ' + tr('{n} marked session(s) will be skipped — they are no longer in the list.', { n: skipped }) : ''),
+        message: lost.length ? [about, ...this._leadAwayWords(lost)] : about,
         confirmText: tr('Apply'), danger: true,
       });
       if (!ok) return;

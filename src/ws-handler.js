@@ -1252,6 +1252,7 @@ function registerWsHandler(wss, ctx) {
     keepBegun: (s) => { if (s.sockName) writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), begunId: s._begunId }, { durable: true }); },
     keepStart: (s, facts, id) => void patchSessionMeta(s.sockName, facts, { owner: id, durable: true }),   // row B-16eb: what a start owes its groups, and what is known of whose conversation the window shows (the store tries again and says so)
     listChanged: broadcastActiveSessions,   // …an answer landed: the list's ONE notify point runs the birth pass, then tells the pages
+    hubPress: (data, o) => hubPress(data, o),   // row B-5418: a model, an effort, a mode and a stop that no page sends
     rename: (data) => ConversationOps.renameSession({ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey }, data),
   };
   ConversationOps.provide(convOpsOwn); // the routes' and the automation engine's seams reach THIS server's create / rename / end
@@ -1523,130 +1524,9 @@ function registerWsHandler(wss, ctx) {
   }
   try { require('./server/layout-sync-door.js').set(applyLayoutSync); } catch (e) { console.warn('[layout-sync] the route\'s door not set:', e.message); }
 
-  wss.on('connection', (ws, req) => {
-    // lane device-act-audit: WHO this socket is (a browser sign-in's handle, never the cookie) — an act it starts on a
-    // device (a session's setup, its teardown) names it (src/device-audit.js byOfReq)
-    try { ws._actBy = req ? require('./device-audit.js').byOfReq(req) : null; } catch { ws._actBy = null; }
-    try { ws._personPage = require('./server/rewind-requests.js').personOfUpgrade(req); } catch { ws._personPage = false; } // B-437e: a person on this page, proven at the handshake
-    ws._isAlive = true;
-    ws.on('pong', () => { ws._isAlive = true; });
-    require('./server/live-socket.js').holdSocket(ws, 'a page\'s socket');   // row B-e351 (主开发 r10134): a receiver fault (a message over the bound, a broken frame, bad UTF-8) ends THIS socket, said once — never the hub
-    measurePageLife(ws);   // row B-b025: how this connection ends and how long it lived, one number at its close
-    // loop-day-report M5: the hour's page-socket messages out — every send to this page counted where it leaves (one add)
-    { const send0 = ws.send.bind(ws); ws.send = (d, o, cb) => { LC.inc('wsOut'); return send0(d, o, cb); }; }   // fixed arity: no array per frame
-    const attachedSessions = new Set();
-    // A server notice nobody was connected to hear is re-asked for the client
-    // that just arrived (agent-browser P0 r5; the hook is a no-op once it was
-    // delivered — see ws-create's `onClientConnected`).
-    try { handleCreate.onClientConnected?.(); } catch { }
-
-    // Send current active sessions on connect — THE SAME payload builder as
-    // broadcastActiveSessions (a second hardcoded field list here silently
-    // dropped every later-added field — auth/account/todo badges were dead
-    // after a server-restart reconnect until the next organic broadcast).
-    ws.send(JSON.stringify({ type: 'active-sessions', sessions: activeSessionsPayload() }));
-
-    ws.on('message', async (raw) => {
-      LC.inc('wsIn');   // loop-day-report M5: the hour's page-socket messages in (R2: the module bound once, at load)
-      let data;
-      try { data = JSON.parse(raw); } catch { return; }
-      try {
-        if (refusedUnread(data)) return;   // r3749: a listed conversation whose record could not be read takes only Stop (and its attach's own refusal)
-        if (refusedMoving(data)) return;   // r11718 U2 (L1): a conversation being moved takes nothing that reaches its CLI
-        // «big message» (B-574d): a message over 64 KB has its file written off the loop BEFORE its case runs, and what the person sends
-        // after it waits behind it (src/server/user-input.js landing: null = nothing to wait for, the case runs in this very step)
-        const landing = data && data.type === 'chat-input' && sendUserInput && typeof sendUserInput.landing === 'function' ? sendUserInput.landing(data.sessionId, data.text, { msgId: data.msgId, steer: data.steer === true }) : null;
-        const held = landing ? activeSessions.get(data.sessionId) : null;
-        if (held) {   // its page is told that the hub holds it (r15279 (3)); one closed or reloaded meanwhile changes nothing here: the message goes
-          data.answered = null; sendHeld(held, ws, data.sessionId, data.msgId);
-          await landing;
-        }
-        // row B-b79a: …and what the person PICKS behind it does too: in front of it, a message would run in what was picked after it was typed. A narrower mode waits for nothing
-        const nth = data?.type === 'set-permission-mode' ? require('./server/input-road.js').nthAct() : undefined;   // …its place among the person's acts, once and here: a card answered while it waits is the later one
-        // (…a goal and a review as well, row B-fea9: they open a turn of their own, and the message typed before them comes first)
-        const pick = data && (PICKS.has(data.type) || (data.type === 'set-goal' && data.action !== 'status') || data.type === 'review-start') && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth } : {}) : null;
-        if (pick && (!(await pick) || refusedUnread(data) || refusedMoving(data) || refusedOver(data))) return;   // a narrower mode went ahead of it, a card switched the mode after it, or the conversation takes nothing any more
-        try { await handleMessage(data, nth); }
-        finally { if (held) sendHeldEnds(held, ws, data.sessionId, data.msgId, data.answered); }   // …and what became of it, wherever its page stands now — a send that threw waits no more either
-      } catch (err) {
-        // A malformed/unexpected client message must never crash the server
-        // (observed: array extraArgs → .trim() TypeError killed the process).
-        console.error('[ws] message handler error:', err.message, '| type:', data?.type);
-        try { ws.send(JSON.stringify({ type: 'error', message: 'Internal error handling ' + (data?.type || 'message'), sessionId: data?.sessionId, reqId: data?.reqId })); } catch {} // the request it answers is named (r5: a create that throws ends its own wait, never every pending one)
-      }
-    });
-
-    // r3749: a LISTED conversation whose record could not be read — the person's acts other than Stop are refused BY NAME (each would change memory only)
-    function refusedUnread(data) {
-      const id = data && (typeof data.sessionId === 'string' ? data.sessionId : typeof data.webuiId === 'string' ? data.webuiId : null);   // (r3920: a rename names its row by webuiId)
-      const s = id && activeSessions ? activeSessions.get(id) : null;
-      if (!s || !s._metaUnread || META_UNREAD_PASSES.has(data.type)) return false;
-      const nm = s._metaUnread.sock, files = s._metaUnread.why === 'files', w = files ? filesWords(FILES_PENDING_ACT, s._metaUnread) : { key: META_UNREAD_ACT, params: { name: nm }, text: META_UNREAD_ACT.replace('{name}', nm) };
-      try { ws.send(JSON.stringify({ type: 'error', sessionId: id, reqId: data.reqId, code: 'session-meta-unread', why: s._metaUnread.why || null, message: `${nm}: ${files ? 'its files are still being read' : 'its record could not be read'} — ${String(data.type).slice(0, 40)} is refused (it would change memory only); Stop ends it` })); } catch { }
-      try { ws.send(JSON.stringify({ type: 'server-notice', key: `meta-unread-act:${nm}:${Date.now()}`, text: w.text, level: 2, i18n: { key: w.key, params: w.params } })); } catch { }   // r3920: the asking page SHOWS it (a bare error has no page handler)
-      return true;
-    }
-    // r11718 U2 (L1): refused BY NAME with the press's own handles echoed — its msgId (the page puts the words back in the box), its reqId
-    // (a model press is answered), its id (a queue row ends) — never handed to a wrapper that is ending, never lost in silence
-    function refusedMoving(data) {
-      const id = data && typeof data.sessionId === 'string' ? data.sessionId : null;
-      const s = id && activeSessions ? activeSessions.get(id) : null;
-      if (!s || !s._moveHold || !MOVE_HELD.has(data.type)) return false;
-      try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-moving', scope: 'action', sessionId: id, msgId: data.msgId ?? null, reqId: data.reqId ?? null, id: typeof data.id === 'string' ? data.id : null, of: String(data.type).slice(0, 40), error: MOVING_WORDS, message: MOVING_WORDS })); } catch { }
-      return true;
-    }
-    // row B-b79a: …and one that waited behind a long message until its conversation was gone, or is being ended: said by name to the page that picked it
-    function refusedOver(data) {
-      const s = activeSessions.get(data.sessionId); if (s && !s._ending && !s._endState) return false;
-      try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-over', scope: 'action', sessionId: data.sessionId, reqId: data.reqId ?? null, of: data.type, error: OVER_WORDS, message: OVER_WORDS })); } catch { }
-      return true;
-    }
-    // row B-8656: A RESTART PRESSED ON A PAGE THAT HAS NOT HEARD YET that this window went on with another conversation (it slept through a clear, or is of the release before, which asks nobody first) names the one that was let go: nothing is
-    // ended, and it is told once. A page sends a press as two frames, and the second is sent again where its socket died: it says which conversation the press was for (`saw`); one of the release before says nothing there, and is known by its press.
-    // A plain Terminate names none in either, and ends what the window runs
-    function pressedOnLeft(data) {
-      const s = activeSessions.get(data.sessionId), press = typeof data.press === 'string' ? data.press.slice(0, 16) : '', heard = !!press && leftPresses.has(press);
-      const named = data.backendSessionId || data.saw, WS = require('./window-standing.js');
-      if (!s || !(heard || WS.hasLeft(s, named) || (named && named === WS.heldIdOf(s) && require('./server/window-standing.js').current().goesYet(data.sessionId, s)))) return false;   // (or the one it still holds, while the hub knows already that its program runs another)
-      if (!heard) {
-        if (press) { leftPresses.add(press); if (leftPresses.size > 64) leftPresses.delete(leftPresses.values().next().value); }
-        const words = s.mode === 'chat' ? CHAT_WENT_ON : TERMINAL_WENT_ON;
-        console.log(`[session] ${data.sessionId}: a restart that names a conversation this window has let go ended nothing`);
-        try { ws.send(JSON.stringify({ type: 'server-notice', key: `went-on-act:${data.sessionId}:${Date.now()}`, text: words, level: 2, i18n: { key: words, params: {} } })); } catch { }
-      }
-      try { ws.send(JSON.stringify({ type: 'killed', sessionId: data.sessionId, resolvedId: data.sessionId, ok: false, reason: 'went-on' })); } catch { }
-      return true;
-    }
-    async function handleMessage(data, nth) {
-      // B-cd4b: a restored survivor whose batched attach still waits (src/server/boot-restore.js) is attached at its first use —
-      // every message below may read or write its pty (input, an interrupt, a resize, an attach)
-      if (data && typeof data.sessionId === 'string' && activeSessions) { const s = activeSessions.get(data.sessionId); if (s && !s.pty && !s._ending && typeof s._attachPending === 'function') s._attachPending(); }   // B-318f: never under an end that is under way
+  /** THE MODEL AND THE EFFORT OF A CONVERSATION THAT RUNS: the one body, for a page's press and for a team's lead (row B-5418, `hubPress`). `ws` = who hears a refusal */
+  function pressKnob(ws, data) {
       switch (data.type) {
-        case 'create': {
-          await convOps.openConversation(data, byOfWs(ws), { ws, attachedSessions }); // lane automation-verbs: THE seam — a ws caller runs its own create, byte-identical
-          break;
-        }
-        case 'resume-pays': require('./server/fork-start.js').resumePays(ws, data, { activeSessions, accounts }); break;   // row B-a2bc: the Resume bar asks whose account an ended conversation goes on, before anything starts
-        case 'model-goes': require('./server/fork-start.js').modelGoes(ws, data, { activeSessions, adapterRegistry, accounts, poolChooser }); break;   // row B-206b: Session Properties and the card's settings ask what an account they are about to save does with the conversation's model
-        case 'fork-start': require('./server/fork-start.js').answer(ws, data, { activeSessions, adapterRegistry, hosts, accounts }); break;   // row B-a545: the Fork dialog asks what its create would start in, before it closes
-        case 'set-permission-mode': {   // its road to the program, what settles it, and what a lost one says: src/server/press-road.js
-          const session = activeSessions.get(data.sessionId);
-          require('./server/press-road.js').pressMode(session, data.sessionId, session && adapterRegistry.get(session.backend), data.mode, data.by, { person: ws._personPage === true, nth });
-          break;
-        }
-
-        // lane artifacts-model: the user's own save in an editor window linked to this chat (`from`) — the owning
-        // conversation's deliverable row gets by:user edits+1 (its card patched) and ONE next-turn note (the stash, free)
-        // lane door-signin-fixes: the page that started a Claude sign-in HOLDS its run (src/server/claude-signin.js) — this
-        // socket's close releases it; a run nobody holds again within SIGNIN_ORPHAN_MS is cancelled, not left to its TTL
-        case 'claude-signin-hold': {
-          try { require('./server/claude-signin.js').socketHold(ws, data); } catch { }
-          break;
-        }
-        case 'artifact-touch': {
-          try { require('./server/artifact-registry.js').touch({ sessionId: data.sessionId, host: data.host || '', path: data.path, summary: String(data.summary || '').slice(0, 300) }); } catch (e) { console.warn('[artifacts] touch failed:', e.message); }
-          break;
-        }
         case 'set-model': {
           // THE DOOR (lane fable-52-cli-321 r5): a model a frame names is a string, trimmed, bounded, id-shaped — anything else and
           // the frame is refused WHOLE (nothing changes, nothing reaches the CLI) and its sender is told. A frame that names no model
@@ -1770,6 +1650,157 @@ function registerWsHandler(wss, ctx) {
           }
           break;
         }
+
+        // LIVE RESPONSE STYLE, and all else that a page sends: handleMessage, below
+      }
+  }
+  /** …AND A PRESS THAT NO PAGE SENDS (row B-5418: a member of a team, changed or stopped by whoever may). The gates of a page's press stand before it, and what a page would be told comes back as the answer
+   *  → { ok: true } | { ok: false, code, why }. It is no person's: a mode is not saved as picked by hand, and a stopped turn is not the person's stop. `holds`: asked where it waited behind a message, for what it was judged by may be
+   *  another by then → null | a refusal, and nothing is sent */
+  async function hubPress(data, { lost = null, holds = null } = {}) {
+    const no = (code, why) => ({ ok: false, code, why }), over = () => { const s = activeSessions.get(data.sessionId); return !s || s._ending || s._endState ? no('not_running', 'it does not run any more: nothing was changed') : s._metaUnread ? no('session-meta-unread', 'its record could not be read, so the change would be lost at its next start: nothing was changed') : s._moveHold ? no('conversation-moving', 'it is being moved to another account just now: ask again once it runs there') : null; };
+    let gone = over(); if (gone) return gone;
+    const s = activeSessions.get(data.sessionId), adapter = adapterRegistry.get(s.backend), PRESS = require('./server/press-road.js');
+    if (!s.pty && typeof s._attachPending === 'function') s._attachPending();
+    if (data.type === 'interrupt') {
+      if (sendUserInput && typeof sendUserInput.stopAsked === 'function') sendUserInput.stopAsked(data.sessionId);
+      PRESS.pressStop(s, data.sessionId, adapter, { origin: 'team', say: (w) => { try { ctx.serverNotice?.(`interrupt-second-step:${data.sessionId}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }, lost: (why, runs) => { if (runs) lost?.(); } });
+      return { ok: true };
+    }
+    const mode = data.type === 'set-permission-mode', nth = mode ? require('./server/input-road.js').nthAct() : undefined;
+    const behind = sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, mode ? { mode: data.mode, nth } : {}) : null;   // (what was typed before it goes first)
+    if (behind) { const went = await behind; gone = over(); if (gone) return gone; if (!went) return no('not_changed', 'something that was picked after it came first: nothing was changed'); const not = holds ? await holds() : null; gone = not || over(); if (gone) return gone; }
+    if (mode) { PRESS.pressMode(s, data.sessionId, adapter, data.mode, undefined, { person: false, nth }); return { ok: true }; }
+    if (!PRESS.takesWish(s) || !(data.type === 'set-model' ? adapter?.formatSetModel : adapter?.formatSetEffort)) return no('not_changeable', `the ${data.type === 'set-model' ? 'model' : 'effort'} of a running ${s.backend} conversation cannot be changed here`);
+    let refused = null; pressKnob({ send: (frame) => { let m = null; try { m = JSON.parse(String(frame)); } catch { } if (m && m.type === 'error' && !refused) refused = m; } }, data);   // (what is told later, that its record is not on the disk yet, is the journal's)
+    return refused ? no(String(refused.code || 'not_changed'), String(refused.message || refused.error || 'it was not changed')) : { ok: true };
+  }
+
+  wss.on('connection', (ws, req) => {
+    // lane device-act-audit: WHO this socket is (a browser sign-in's handle, never the cookie) — an act it starts on a
+    // device (a session's setup, its teardown) names it (src/device-audit.js byOfReq)
+    try { ws._actBy = req ? require('./device-audit.js').byOfReq(req) : null; } catch { ws._actBy = null; }
+    try { ws._personPage = require('./server/rewind-requests.js').personOfUpgrade(req); } catch { ws._personPage = false; } // B-437e: a person on this page, proven at the handshake
+    ws._isAlive = true;
+    ws.on('pong', () => { ws._isAlive = true; });
+    require('./server/live-socket.js').holdSocket(ws, 'a page\'s socket');   // row B-e351 (主开发 r10134): a receiver fault (a message over the bound, a broken frame, bad UTF-8) ends THIS socket, said once — never the hub
+    measurePageLife(ws);   // row B-b025: how this connection ends and how long it lived, one number at its close
+    // loop-day-report M5: the hour's page-socket messages out — every send to this page counted where it leaves (one add)
+    { const send0 = ws.send.bind(ws); ws.send = (d, o, cb) => { LC.inc('wsOut'); return send0(d, o, cb); }; }   // fixed arity: no array per frame
+    const attachedSessions = new Set();
+    // A server notice nobody was connected to hear is re-asked for the client
+    // that just arrived (agent-browser P0 r5; the hook is a no-op once it was
+    // delivered — see ws-create's `onClientConnected`).
+    try { handleCreate.onClientConnected?.(); } catch { }
+
+    // Send current active sessions on connect — THE SAME payload builder as
+    // broadcastActiveSessions (a second hardcoded field list here silently
+    // dropped every later-added field — auth/account/todo badges were dead
+    // after a server-restart reconnect until the next organic broadcast).
+    ws.send(JSON.stringify({ type: 'active-sessions', sessions: activeSessionsPayload() }));
+
+    ws.on('message', async (raw) => {
+      LC.inc('wsIn');   // loop-day-report M5: the hour's page-socket messages in (R2: the module bound once, at load)
+      let data;
+      try { data = JSON.parse(raw); } catch { return; }
+      try {
+        if (refusedUnread(data)) return;   // r3749: a listed conversation whose record could not be read takes only Stop (and its attach's own refusal)
+        if (refusedMoving(data)) return;   // r11718 U2 (L1): a conversation being moved takes nothing that reaches its CLI
+        // «big message» (B-574d): a message over 64 KB has its file written off the loop BEFORE its case runs, and what the person sends
+        // after it waits behind it (src/server/user-input.js landing: null = nothing to wait for, the case runs in this very step)
+        const landing = data && data.type === 'chat-input' && sendUserInput && typeof sendUserInput.landing === 'function' ? sendUserInput.landing(data.sessionId, data.text, { msgId: data.msgId, steer: data.steer === true }) : null;
+        const held = landing ? activeSessions.get(data.sessionId) : null;
+        if (held) {   // its page is told that the hub holds it (r15279 (3)); one closed or reloaded meanwhile changes nothing here: the message goes
+          data.answered = null; sendHeld(held, ws, data.sessionId, data.msgId);
+          await landing;
+        }
+        // row B-b79a: …and what the person PICKS behind it does too: in front of it, a message would run in what was picked after it was typed. A narrower mode waits for nothing
+        const nth = data?.type === 'set-permission-mode' ? require('./server/input-road.js').nthAct() : undefined;   // …its place among the person's acts, once and here: a card answered while it waits is the later one
+        // (…a goal and a review as well, row B-fea9: they open a turn of their own, and the message typed before them comes first)
+        const pick = data && (PICKS.has(data.type) || (data.type === 'set-goal' && data.action !== 'status') || data.type === 'review-start') && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth, person: ws._personPage === true } : {}) : null;
+        if (pick && (!(await pick) || refusedUnread(data) || refusedMoving(data) || refusedOver(data))) return;   // a narrower mode went ahead of it, a card switched the mode after it, or the conversation takes nothing any more
+        try { await handleMessage(data, nth); }
+        finally { if (held) sendHeldEnds(held, ws, data.sessionId, data.msgId, data.answered); }   // …and what became of it, wherever its page stands now — a send that threw waits no more either
+      } catch (err) {
+        // A malformed/unexpected client message must never crash the server
+        // (observed: array extraArgs → .trim() TypeError killed the process).
+        console.error('[ws] message handler error:', err.message, '| type:', data?.type);
+        try { ws.send(JSON.stringify({ type: 'error', message: 'Internal error handling ' + (data?.type || 'message'), sessionId: data?.sessionId, reqId: data?.reqId })); } catch {} // the request it answers is named (r5: a create that throws ends its own wait, never every pending one)
+      }
+    });
+
+    // r3749: a LISTED conversation whose record could not be read — the person's acts other than Stop are refused BY NAME (each would change memory only)
+    function refusedUnread(data) {
+      const id = data && (typeof data.sessionId === 'string' ? data.sessionId : typeof data.webuiId === 'string' ? data.webuiId : null);   // (r3920: a rename names its row by webuiId)
+      const s = id && activeSessions ? activeSessions.get(id) : null;
+      if (!s || !s._metaUnread || META_UNREAD_PASSES.has(data.type)) return false;
+      const nm = s._metaUnread.sock, files = s._metaUnread.why === 'files', w = files ? filesWords(FILES_PENDING_ACT, s._metaUnread) : { key: META_UNREAD_ACT, params: { name: nm }, text: META_UNREAD_ACT.replace('{name}', nm) };
+      try { ws.send(JSON.stringify({ type: 'error', sessionId: id, reqId: data.reqId, code: 'session-meta-unread', why: s._metaUnread.why || null, message: `${nm}: ${files ? 'its files are still being read' : 'its record could not be read'} — ${String(data.type).slice(0, 40)} is refused (it would change memory only); Stop ends it` })); } catch { }
+      try { ws.send(JSON.stringify({ type: 'server-notice', key: `meta-unread-act:${nm}:${Date.now()}`, text: w.text, level: 2, i18n: { key: w.key, params: w.params } })); } catch { }   // r3920: the asking page SHOWS it (a bare error has no page handler)
+      return true;
+    }
+    // r11718 U2 (L1): refused BY NAME with the press's own handles echoed — its msgId (the page puts the words back in the box), its reqId
+    // (a model press is answered), its id (a queue row ends) — never handed to a wrapper that is ending, never lost in silence
+    function refusedMoving(data) {
+      const id = data && typeof data.sessionId === 'string' ? data.sessionId : null;
+      const s = id && activeSessions ? activeSessions.get(id) : null;
+      if (!s || !s._moveHold || !MOVE_HELD.has(data.type)) return false;
+      try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-moving', scope: 'action', sessionId: id, msgId: data.msgId ?? null, reqId: data.reqId ?? null, id: typeof data.id === 'string' ? data.id : null, of: String(data.type).slice(0, 40), error: MOVING_WORDS, message: MOVING_WORDS })); } catch { }
+      return true;
+    }
+    // row B-b79a: …and one that waited behind a long message until its conversation was gone, or is being ended: said by name to the page that picked it
+    function refusedOver(data) {
+      const s = activeSessions.get(data.sessionId); if (s && !s._ending && !s._endState) return false;
+      try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-over', scope: 'action', sessionId: data.sessionId, reqId: data.reqId ?? null, of: data.type, error: OVER_WORDS, message: OVER_WORDS })); } catch { }
+      return true;
+    }
+    // row B-8656: A RESTART PRESSED ON A PAGE THAT HAS NOT HEARD YET that this window went on with another conversation (it slept through a clear, or is of the release before, which asks nobody first) names the one that was let go: nothing is
+    // ended, and it is told once. A page sends a press as two frames, and the second is sent again where its socket died: it says which conversation the press was for (`saw`); one of the release before says nothing there, and is known by its press.
+    // A plain Terminate names none in either, and ends what the window runs
+    function pressedOnLeft(data) {
+      const s = activeSessions.get(data.sessionId), press = typeof data.press === 'string' ? data.press.slice(0, 16) : '', heard = !!press && leftPresses.has(press);
+      const named = data.backendSessionId || data.saw, WS = require('./window-standing.js');
+      if (!s || !(heard || WS.hasLeft(s, named) || (named && named === WS.heldIdOf(s) && require('./server/window-standing.js').current().goesYet(data.sessionId, s)))) return false;   // (or the one it still holds, while the hub knows already that its program runs another)
+      if (!heard) {
+        if (press) { leftPresses.add(press); if (leftPresses.size > 64) leftPresses.delete(leftPresses.values().next().value); }
+        const words = s.mode === 'chat' ? CHAT_WENT_ON : TERMINAL_WENT_ON;
+        console.log(`[session] ${data.sessionId}: a restart that names a conversation this window has let go ended nothing`);
+        try { ws.send(JSON.stringify({ type: 'server-notice', key: `went-on-act:${data.sessionId}:${Date.now()}`, text: words, level: 2, i18n: { key: words, params: {} } })); } catch { }
+      }
+      try { ws.send(JSON.stringify({ type: 'killed', sessionId: data.sessionId, resolvedId: data.sessionId, ok: false, reason: 'went-on' })); } catch { }
+      return true;
+    }
+    async function handleMessage(data, nth) {
+      // B-cd4b: a restored survivor whose batched attach still waits (src/server/boot-restore.js) is attached at its first use —
+      // every message below may read or write its pty (input, an interrupt, a resize, an attach)
+      if (data && typeof data.sessionId === 'string' && activeSessions) { const s = activeSessions.get(data.sessionId); if (s && !s.pty && !s._ending && typeof s._attachPending === 'function') s._attachPending(); }   // B-318f: never under an end that is under way
+      switch (data.type) {
+        case 'create': {
+          await convOps.openConversation(data, byOfWs(ws), { ws, attachedSessions }); // lane automation-verbs: THE seam — a ws caller runs its own create, byte-identical
+          break;
+        }
+        case 'resume-pays': require('./server/fork-start.js').resumePays(ws, data, { activeSessions, accounts }); break;   // row B-a2bc: the Resume bar asks whose account an ended conversation goes on, before anything starts
+        case 'model-goes': require('./server/fork-start.js').modelGoes(ws, data, { activeSessions, adapterRegistry, accounts, poolChooser }); break;   // row B-206b: Session Properties and the card's settings ask what an account they are about to save does with the conversation's model
+        case 'fork-start': require('./server/fork-start.js').answer(ws, data, { activeSessions, adapterRegistry, hosts, accounts }); break;   // row B-a545: the Fork dialog asks what its create would start in, before it closes
+        case 'set-permission-mode': {   // its road to the program, what settles it, and what a lost one says: src/server/press-road.js
+          const session = activeSessions.get(data.sessionId);
+          require('./server/press-road.js').pressMode(session, data.sessionId, session && adapterRegistry.get(session.backend), data.mode, data.by, { person: ws._personPage === true, nth });
+          break;
+        }
+
+        // lane artifacts-model: the user's own save in an editor window linked to this chat (`from`) — the owning
+        // conversation's deliverable row gets by:user edits+1 (its card patched) and ONE next-turn note (the stash, free)
+        // lane door-signin-fixes: the page that started a Claude sign-in HOLDS its run (src/server/claude-signin.js) — this
+        // socket's close releases it; a run nobody holds again within SIGNIN_ORPHAN_MS is cancelled, not left to its TTL
+        case 'claude-signin-hold': {
+          try { require('./server/claude-signin.js').socketHold(ws, data); } catch { }
+          break;
+        }
+        case 'artifact-touch': {
+          try { require('./server/artifact-registry.js').touch({ sessionId: data.sessionId, host: data.host || '', path: data.path, summary: String(data.summary || '').slice(0, 300) }); } catch (e) { console.warn('[artifacts] touch failed:', e.message); }
+          break;
+        }
+        case 'set-model': case 'set-effort': pressKnob(ws, data); break;
 
         // LIVE RESPONSE STYLE (2.369.58). The per-session `outputStyle` slot is
         // harness-neutral; WHEN it can be applied is not, and that verdict lives

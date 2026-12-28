@@ -65,7 +65,7 @@ const path = require('path');
 const { wrapperCaps } = require('./wrapper-files.js');
 const { capsOf, sendDoors, doorCapsOf } = require('../backend-caps.js');
 const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText, activityCode } = require('../turn-state.js'); // PURE: a request's send instant — the prompt cache's in-flight fact (lane cache-warmth-tiles r4)
-const { watchStdin, nthAct, whenReads, leaves } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
+const { watchStdin, nthAct, whenReads, leaves, handWaits } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
 const { dropStop, narrows, undone, notReached, BY_A_CARD } = require('./press-road.js');
 const { droppedRecordFor } = require('../queue-putback.js');
 /** WHO TYPES THROUGH THIS DOOR, and what each does with a line that a Stop took back before any connection had it (row B-b4bf, `heldBack` below; pinned: scripts/test-stop-held-askers.mjs). `box`: a person's words, they go back into the
@@ -204,8 +204,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
    *    null      — nothing stands in the line: the pick goes now, as it always did.
    *    a promise — wait for it: true, its turn has come, in that very step; false, it is not sent: a narrower mode picked after it went ahead of it (that pick is the one the pages show), or a switch was accepted on a card after it (then every window is told).
    *  A MODE KNOWN TO BE NARROWER than what stands, and than each that waits here, waits for nothing (src/server/press-road.js narrows), and the modes that still wait are not sent after it: the last one picked is the one that holds.
-   *  `nth` = the pick's place among the person's acts, taken as it came in (src/ws-handler.js): the same one goes with it to the program (`pressMode`). */
-  function behind(sessionId, { mode = null, by, nth = nthAct() } = {}) {
+   *  `nth` = the pick's place among the person's acts, taken as it came in (src/ws-handler.js): the same one goes with it to the program (`pressMode`). `person`: one picked it by hand. */
+  function behind(sessionId, { mode = null, by, nth = nthAct(), person = false } = {}) {
     const session = activeSessions.get(sessionId), line = session && LINES.get(session);
     if (!line) return null;
     const wait = line.q.filter((T) => T.mode && T !== line.at);
@@ -214,7 +214,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       for (const T of wait) T.go(false);
       return null;
     }
-    return new Promise((res) => { line.q.push({ pick: true, mode, ready: true, go: (its = true) => { const off = its && undone(session, mode, nth); if (off) notReached(session, sessionId, mode, by, BY_A_CARD); res(its && !off); } }); });
+    const goes = mode && person ? handWaits(session, mode) : null;   // (a person's own: it counts from here on, row B-5418)
+    return new Promise((res) => { line.q.push({ pick: true, mode, ready: true, go: (its = true) => { goes?.(); const off = its && undone(session, mode, nth); if (off) notReached(session, sessionId, mode, by, BY_A_CARD); res(its && !off); } }); });
   }
   /** A STOP TAKES BACK WHAT THE HUB STILL HOLDS (row B-b4bf; src/server/press-road.js pressStop, a person's and the product's own): lines typed behind a pick that is still on its way, or while no bridge stands. No bridge was
    *  given them, so none of them runs any more: the Stop wins over what waits, wherever it waits. A person's go back into the box by the one record and the one writer; any other goes to its asker (`ASKERS`).

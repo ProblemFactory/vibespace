@@ -236,8 +236,7 @@ export function lineageOf(taskIds = [], tasks = [], mark = null) {
  *  conversation's grant names one that exists, never this one. `admits(grant, facts)` = THE grant model's verdict over the
  *  grant's listed row (handed in — this file imports nothing); none given ⇒ nothing is reached (fail closed: a tick, never a lock).
  *  r5943: a grant whose 「除了」 names a GROUP is never a lock — the conversation may join that group by its folder, which the page
- *  cannot judge — but `maybe` (its source and 「除了」): a tick with its words. `taskIds` = the groups the hub will count (liveGroupIds). A ready-made team's key is a row only
- *  where it reaches the conversation already (row B-5418). */
+ *  cannot judge — but `maybe` (its source and 「除了」): a tick with its words. `taskIds` = the groups the hub will count (liveGroupIds). */
 export function keyRows(keys = [], taskIds = [], inherited = [], admits = null) {
   const F = { conversationKeys: [NEW_CONVERSATION], groupIds: (Array.isArray(taskIds) ? taskIds : []).map(String), inheritedGroupIds: (Array.isArray(inherited) ? inherited : []).map(String) };
   const out = [];
@@ -258,7 +257,6 @@ export function keyRows(keys = [], taskIds = [], inherited = [], admits = null) 
         if (!via || (via.kind === 'everyone' && here.kind === 'group')) { via = here; except = exc; }
       } else if (v && v.code === 'excepted' && !left) left = v.entry && v.entry.kind ? { ...v.entry } : { kind: 'conversation' };
     }
-    if (k.team && !via) continue;   // row B-5418: a ready-made team's key is given on the team's page alone, never by a tick
     out.push({ id: String(k.id), name: String(k.name || k.id), scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [], reached: !!via, via, except, left: via ? null : left, maybe: via ? null : maybe });
   }
   return out;
@@ -278,7 +276,6 @@ export function keyRowsOfView(keys = [], rows = []) {
     const ok = ofKey.filter((r) => r.state === 'ok');
     const own = ok.filter((r) => r.via === 'self').map((r) => String(r.resource));
     const g = own.length ? null : ok.find((r) => r.via === 'group') || ok.find((r) => r.via === 'everyone') || null;
-    if (k.team && !own.length && !g) continue;   // (as in keyRows)
     const lg = g ? (Array.isArray(k.grants) ? k.grants : []).find((x) => x && String(x.id) === String(g.resource)) : null;
     const waits = !own.length && !g && ofKey.some((r) => r.state === 'closed' && r.code === 'fork_pending');
     const ex = own.length || g || waits ? null : ofKey.find((r) => r.state === 'excepted') || null;
@@ -433,6 +430,8 @@ export function folderOnCommit(folder, info) {
   if (folder && !FOLLOWS.has(folder.origin) && folder.value === text) return folder;
   return folderOnEdit(folder, text);
 }
+/** Does it follow the groups (and the machine), or is it the person's own? */
+export const folderFollows = (folder) => !folder || FOLLOWS.has(folder.origin);
 /** The person left the field: an emptied folder takes what the groups give again. */
 export function folderOnLeave(folder, groups = [], host = '') {
   return !folder || folder.origin === 'empty' ? groupFolder(groups, host) : folder;

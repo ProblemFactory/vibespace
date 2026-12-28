@@ -1,5 +1,5 @@
 'use strict';
-// WHAT CODEX MAY DO WITHOUT ASKING, BY ITS PERMISSION MODE: THE ONE TABLE (the ready-made team's M4, 主开发 r16113 / r16127, lane bl-design).
+// WHAT CODEX MAY DO WITHOUT ASKING, BY ITS PERMISSION MODE: THE ONE TABLE (row B-5418, 主开发 r16113 / r16127, lane bl-design).
 // It stood three times: the adapter (a terminal's flags), the chat wrapper (what thread/start and turn/start really carry) and the New Session form's
 // mirror; one check compared two of the three, and nothing the third, which is the one a chat conversation runs under. A line that tells a person «it
 // writes in the folder without asking» is only as true as the table it is read from, so the three read this one:

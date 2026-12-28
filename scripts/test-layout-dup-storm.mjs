@@ -1231,6 +1231,8 @@ const CLOSE_FENCE = {
   'session-props.js::openSessionProps': [2, 'the properties window\'s Escape (requestClose; closeWindow for a wm without it)'],
   'task-detail.js::render': [1, 'a task deleted elsewhere: its detail window'],
   'task-log.js::onGone': [1, 'a task log whose task is gone'],
+  'team-window.js::read': [1, 'row B-5418: the window of a team that the hub does not have (any more)'],
+  'team-window.js::draw': [1, 'row B-5418: a team deleted elsewhere: its window'],
   // ── not a VibeSpace window: xpra\'s protocol (an X window of a desktop app) ──
   'xpra-client.js::closeMain': [1, 'xpra\'s close packet for an X window'],
   'xpra-client.js::closeFront': [1, 'xpra\'s close packet for an X window'],

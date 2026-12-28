@@ -1,13 +1,11 @@
 #!/usr/bin/env node
-// test-team-line — WHAT A TEAM'S WORKER MAY DO WITHOUT ASKING, AS A PERSON WAS SHOWN IT, AND WHETHER A START STILL HAS IT
-// (src/team-line.js, src/server/team-line-read.js; the ready-made team's M4, 主开发 r16127, lane bl-design). The settings files are real, the reader is the
-// product's, and it asks the product's own file pool: nowhere a stand-in of what resolves a mode. No agent program runs.
-//   ① Claude Code's line: the mode with the layer and the file that set it, every layer's count, 201 rules and a mode, another config folder, the real folder
-//   ② not read is said, never «sets nothing»: too large, no JSON, no object, no word for a mode, a pipe, more than one reading, a drop-in left out
-//   ③ a share that stands still: the line comes back by its bound, by the file's name, and the pool answers the next question
-//   ④ the agents VibeSpace starts with a mode: Codex by its one table, on a sandbox's yes alone; Antigravity's word as the real adapter passes it; the rest have none
-//   ⑤ held against what was shown: the picked folder, a folder under it, each kind of move, and what is no move
-//   ⑥ a row as a key's record holds it
+// test-team-line — WHAT A FOLDER'S OWN FILES GIVE THE PROGRAM THAT IS OPENED IN IT (src/team-line.js, src/server/team-line-read.js; row B-5418, 主开发 r16127 / r18278, lane bl-design). The files are
+// real, the reader is the product's, and it asks the product's own file pool: nowhere a stand-in of what reads a settings file. No agent program runs.
+//   ① what counts: the folder's own settings, its servers, the heads of its agents, commands and skills, in it and above it; and what does not
+//   ② not read is said, never «sets nothing»
+//   ③ a share that stands still: the answer comes back by its bound, by the file's name, and the pool answers the next question
+//   ④ a program whose rules stand elsewhere: nothing is read and nothing is said of it
+//   ⑤ one mark of all of it: the same for the same, another for each change
 import { scratch } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,46 +36,63 @@ const asked = (p, ask) => (p.path.startsWith(NONE) ? Promise.reject(Object.assig
 const readerOf = (w, more = {}, Mod = READ) => Mod.create({ call: (op, p, o) => asked(p, () => pool.call(op, p, o)), home: () => w.home, configDir: () => '', ...more });
 const lineIn = (w, folder = w.proj, more = {}, Mod = READ) => readerOf(w, more, Mod).lineOf('claude', folder);
 const allow = (n, tag = 'x') => Array.from({ length: n }, (_, i) => `Bash(${tag}-${i}:*)`);
+const md = (head, body = 'Do it.') => `---\n${head}\n---\n${body}\n`, rel = (w, l) => (l.files || []).map((f) => path.relative(w.at, f));
 const U = 'home/.claude/settings.json', P = 'proj/.claude/settings.json', L = 'proj/.claude/settings.local.json';
 
-console.log('① Claude Code: the line that was read');
+console.log('① what counts');
 {
-  const w = world({ [U]: { permissions: { defaultMode: 'acceptEdits', allow: allow(14), additionalDirectories: ['/srv/a'] } }, [P]: { permissions: { allow: ['Bash(npm test:*)'], deny: ['Read(.env)'] }, hooks: { Stop: [] }, model: 'opus' } }), l = await lineIn(w);
-  ok(l.how === 'read' && l.mode === 'acceptEdits' && l.layer.id === 'userSettings' && l.layer.file === path.join(w.home, '.claude/settings.json') && l.folder === w.proj, 'the mode, with the layer and the file that set it', l);
-  ok(same(l.layers.map((x) => [x.id, x.allow, x.dirs, x.hooks]), [['userSettings', 14, 1, false], ['projectSettings', 1, 0, true]]), 'how many never-ask rules and extra folders each layer holds, and that a folder runs hooks', l.layers);
-  ok(l.own.length === 1 && l.own[0].more.length === 1 && l.own[0].less.length === 1 && l.own[0].other.length === 1 && l.own[0].other[0].startsWith('hooks:') && !/npm|\.env|Stop/.test(JSON.stringify(l)), 'what the FOLDER\'s own files let through and fence off is kept as digests, never as text; the model it names is no right', l.own);
-  const bare = await lineIn(world());
-  ok(bare.how === 'read' && bare.mode === 'default' && bare.layer === null && same([bare.layers, bare.own], [[], []]), 'no settings anywhere: the program\'s built-in mode, set by nobody', bare);
-  const big = world({ [P]: { permissions: { allow: allow(201), defaultMode: 'bypassPermissions' } } }), whole = await lineIn(big);
-  const RULES = 'src/permission-rules.js', cutRules = MK.write(RULES, anchored(text(RULES), "    if (v == null) continue;\n", "    if (v == null) continue;\n    if (rules.length >= maxRules) { truncated = true; break; }\n", RULES), 'cut-at-200');
-  const cut = MK.load(PURE, anchored(text(PURE), "require('./permission-rules.js')", `require(${JSON.stringify(cutRules)})`, PURE), 'over-the-cut'), shown = cut.readLine('claude', [{ layer: 'projectSettings', file: '/p', present: true, settings: JSON.parse(fs.readFileSync(path.join(big.at, P), 'utf8')) }], { folder: big.proj, digest: READ.digest });
-  ok(whole.mode === 'bypassPermissions' && whole.layers[0].allow === 201 && whole.own[0].more.length === 201 && shown.how === 'read' && shown.mode === 'default', '201 rules and a mode behind them: every rule is in the line, and the mode is (RED, the reader of 2.369.454, which cut the mode with the list: the line says «default»)', { mode: whole.mode, n: whole.layers[0], shown: shown.mode });
-  const two = world({ [U]: { permissions: { defaultMode: 'plan' } }, 'config/settings.json': { permissions: { defaultMode: 'bypassPermissions' } } }), byStart = await lineIn(two, two.proj, { configDir: () => two.config }), habit = MK.load(READER, anchored(text(READER), 'configDir: configDir(), files', 'files', READER), 'home-by-habit'), red = await lineIn(two, two.proj, { configDir: () => two.config }, habit);
-  ok(byStart.mode === 'bypassPermissions' && byStart.layer.file === path.join(two.config, 'settings.json') && red.mode === 'plan', 'the person\'s layer comes from the config folder the start will use (RED: the home folder\'s by habit, and the line names a mode no worker has)', { byStart: byStart.layer, red: red.mode });
-  const link = path.join(w.at, 'link'); fs.symlinkSync(w.proj, link);
-  ok((await lineIn(w, link)).folder === w.proj, 'a folder reached by a link is read, and named, where it really is');
+  const w = world({ [U]: { permissions: { defaultMode: 'acceptEdits', allow: allow(14), additionalDirectories: ['/srv/a'] }, hooks: { Stop: [] } }, [P]: { permissions: { allow: ['Bash(npm test:*)'], deny: ['Read(.env)'], defaultMode: 'plan' }, hooks: { Stop: [{ command: 'echo HUSH' }] }, model: 'opus' } }), l = await lineIn(w);
+  ok(l.how === 'read' && l.folder === w.proj && l.rules === 1 && same(l.names, ['deny', 'hooks']) && same(rel(w, l), [P]) && /^[0-9a-f]{32}$/.test(l.is), 'the folder\'s own file: how many rules are never asked about, what else it sets by name, and one mark of it', l);
+  ok(!/npm|\.env|HUSH|echo/.test(JSON.stringify(l)), 'no word of a rule or of a hook is in it: a settings file may hold a secret');
+  const nothing = { 'no settings anywhere': {}, 'what the person set in their own file': { [U]: { permissions: { allow: allow(3) }, hooks: { Stop: [] } } }, 'how it looks, and which model answers': { [P]: { model: 'opus', outputStyle: 'x', permissions: { defaultMode: 'bypassPermissions' } } }, 'an empty list': { [L]: { permissions: { allow: [] } }, 'proj/.mcp.json': {} } };
+  for (const [name, files] of Object.entries(nothing)) { const r = await lineIn(world(files)); ok(r.how === 'read' && r.is === '' && !r.names.length && !r.files.length, `${name}: nothing that counts`, r); }
+  const every = await lineIn(world({ [P]: { permissions: { allow: allow(201), additionalDirectories: ['/srv'] } }, [L]: { autoTrust: true } })); ok(every.rules === 201 && same(every.names, ['additionalDirectories', 'autoTrust']), 'every rule is counted, both files of the folder, and a key that nobody here knows', every);
+  const known = MK.load(PURE, anchored(text(PURE), "if (k !== 'permissions' && !NO_RIGHT.includes(k)) {", "if (k === 'hooks') {", PURE), 'known-keys-alone'), blind = known.settingsFacts({ autoTrust: true });
+  ok(blind.facts.length === 0 && TL.settingsFacts({ autoTrust: true }).facts.length === 1, 'RED (the keys we know alone are looked at): a setting that a later version brings is not there', blind);
+  const link = path.join(w.at, 'link'); fs.symlinkSync(w.proj, link); const byLink = await lineIn(w, link);
+  ok(byLink.folder === w.proj && byLink.is === l.is, 'a folder reached by a link is read, and named, where it really is', byLink);
+  const own = world({ [U]: { hooks: { Stop: [] } } }), atHome = await lineIn(own, own.home);
+  ok(atHome.how === 'read' && atHome.is === '', 'opened in the home folder itself: the person\'s own file stands there too, and stays the person\'s', atHome);
+}
+{
+  const G = 'proj/.git/HEAD', serves = { mcpServers: { x: { command: 'HUSH' } } };
+  const row = async (name, files, sub, want, Mod) => { const w = world(files), at = path.join(w.proj, sub); fs.mkdirSync(at, { recursive: true }); const l = await lineIn(w, at, {}, Mod); const got = [l.names, rel(w, l)]; if (want) ok(l.how === 'read' && same(got, want) && !/HUSH/.test(JSON.stringify(l)), name, l); return got; };
+  await row('the servers of a `.mcp.json`, which a chat starts unasked', { 'proj/.mcp.json': serves }, '', [['mcpServers'], ['proj/.mcp.json']]);
+  await row('…of one above the folder too', { [G]: 'x', 'proj/.mcp.json': serves }, 'a/b', [['mcpServers'], ['proj/.mcp.json']]);
+  await row('an agent\'s file with a mode of its own; one that says what it is for and which tools it has is none', { 'proj/.claude/agents/deep/a.md': md('name: a\ndescription: d\npermissionMode: bypassPermissions'), 'proj/.claude/agents/b.md': md('name: b\ndescription: d\ntools: Read, Grep\nmodel: haiku') }, '', [['permissionMode'], ['proj/.claude/agents/deep/a.md']]);
+  await row('a skill and a command that bring tools which are not asked about', { 'proj/.claude/skills/s/SKILL.md': md('name: s\nallowed-tools:\n  - Bash(HUSH:*)'), 'proj/.claude/skills/s/more.md': md('allowed-tools: Bash'), 'proj/.claude/commands/c.md': md('allowed-tools: Bash(HUSH:*)') }, '', [['allowed-tools'], ['proj/.claude/commands/c.md', 'proj/.claude/skills/s/SKILL.md']]);
+  await row('…of the folders above, up to the one the repository starts in, and none beyond', { [G]: 'x', 'proj/.claude/skills/s/SKILL.md': md('allowed-tools: Bash'), '.claude/skills/t/SKILL.md': md('allowed-tools: Bash') }, 'a', [['allowed-tools'], ['proj/.claude/skills/s/SKILL.md']]);
+  await row('a file whose words begin with no head', { 'proj/.claude/commands/c.md': 'allowed-tools: Bash\n---\n' }, '', [[], []]);
+  await row('a head that never ends is read to the end', { 'proj/.claude/commands/c.md': '---\ndescription: d\nallowed-tools: Bash' }, '', [['allowed-tools'], ['proj/.claude/commands/c.md']]);
+  await row('a line of a head that is no entry counts by itself', { 'proj/.claude/commands/c.md': md('"allowed-tools": Bash') }, '', [['?'], ['proj/.claude/commands/c.md']]);
+  const near = MK.load(READER, anchored(text(READER), 'if (path.dirname(d) === d) break;', 'break;', READER), 'the-folder-alone'), red = await row('', { [G]: 'x', 'proj/.mcp.json': serves }, 'a/b', null, near);
+  ok(same(red, [[], []]), 'RED (the folder alone is looked at): the servers one folder up are not there', red);
+  const w = world({ 'home/.claude/skills/s/SKILL.md': md('allowed-tools: Bash') }), below = path.join(w.home, 'p'); fs.mkdirSync(below); const l = await lineIn(w, below);
+  ok(l.how === 'read' && l.is === '', 'the skills of the person\'s own home folder are the person\'s, also for a folder below it', l);
 }
 
 console.log('② what was not read is said');
 {
-  const says = async (files, more) => { const w = world(files), l = await lineIn(w, w.proj, more); return [l.how, l.file ? path.relative(w.at, l.file) : null, l.why]; };
+  const says = async (files, more, Mod) => { const w = world(files), l = await lineIn(w, w.proj, more, Mod); return [l.how, l.file ? path.relative(w.at, l.file) : null, l.why]; };
   const cases = [
-    ['a file over the size', { [P]: JSON.stringify({ permissions: { defaultMode: 'plan' }, pad: 'x'.repeat(1 << 20) }) }, P, /too large/],
-    ['a file that is no JSON', { [U]: '{"permissions": {' }, U, /not valid JSON/],
+    ['a settings file over the size', { [P]: JSON.stringify({ hooks: {}, pad: 'x'.repeat(1 << 20) }) }, P, /too large/],
+    ['a settings file that is no JSON', { [L]: '{"permissions": {' }, L, /not valid JSON/],
     ['JSON that is no object', { [P]: '["allow"]' }, P, /no object/],
-    ['a mode that is no word', { [L]: { permissions: { defaultMode: { a: 1 } } } }, L, /holds no word/],
-    ['more rules of the folder\'s own than a line is held against', { [P]: { permissions: { allow: allow(TL.OWN_MAX + 1) } } }, P, /more than the 2000/],
+    ['servers that are no JSON', { 'proj/.mcp.json': '{' }, 'proj/.mcp.json', /not valid JSON/],
+    ['servers that are a list', { 'proj/.mcp.json': '[]' }, 'proj/.mcp.json', /no object/],
+    ['a skill over the size', { 'proj/.claude/skills/s/SKILL.md': md('name: s', 'x'.repeat(1 << 20)) }, 'proj/.claude/skills/s/SKILL.md', /more than is read of one file/],
+    ['more folders under one another than are read', { 'proj/.claude/agents/1/2/3/4/5/6/7/a.md': md('name: a') }, 'proj/.claude/agents/1/2/3/4/5/6/7', /deeper than is read/],
   ];
   for (const [name, files, file, why] of cases) { const [how, at, said] = await says(files); ok(how === 'unread' && at === file && why.test(said), `${name}: not read, by the file's name`, { how, at, said: String(said).slice(0, 120) }); }
+  const theirs = await says({ [U]: '{' }); ok(theirs[0] === 'read', 'the person\'s own file is not asked about here, so one that is torn says nothing of the folder', theirs);
   const w = world({ [P]: '' }); fs.rmSync(path.join(w.at, P)); execFileSync('mkfifo', [path.join(w.at, P)]);
   const pipe = await lineIn(w), none = await lineIn(w, path.join(w.at, 'gone'));
   ok(pipe.how === 'unread' && /not a plain file/.test(pipe.why) && none.how === 'unread' && /ENOENT/.test(none.why), 'a pipe in a settings file\'s place, and a folder that is not there: not read', { pipe, none });
-  const d = world({ 'managed/ok.json': { permissions: { allow: ['Read'] } } }), managed = (Mod, dropIn) => Mod.readLine('claude', [{ layer: 'policySettings', file: '/m/managed-settings.json', present: false, ...dropIn }], { folder: d.proj, digest: READ.digest });
-  const left = managed(TL, { dropInsLeft: [{ file: '/m/d/a.json', error: 'not valid JSON' }] }), past = managed(TL, { dropInsUnread: [{ file: '/m/d/z.json', error: 'past the first 50' }] }), over = managed(TL, { dropIns: [{ file: '/m/d/b.json', settings: { permissions: { allow: ['Read'], defaultMode: 'plan' } } }] });
-  ok(left.how === 'unread' && left.file === '/m/d/a.json' && past.how === 'unread' && past.file === '/m/d/z.json' && over.mode === 'plan' && over.layer.id === 'policySettings' && over.layers[0].allow === 1, 'a managed drop-in the program leaves out as we do, and one past the fiftieth, are both «not read»; one that is read counts as managed', { left, past, over });
-  const lax = MK.load(PURE, anchored(text(PURE), 'if (r.error || r.unread) return', 'if (r.unread) return', PURE), 'errors-are-nothing'), broken = world({ [U]: '{"permissions": {' });
-  const redLine = lax.readLine('claude', await require('../src/server/permission-rules.js').readClaudeLayers({ cwd: broken.proj, home: broken.home }), { folder: broken.proj, digest: READ.digest });
-  ok(redLine.how === 'read' && redLine.mode === 'default', 'RED (an error the program meets too says nothing): the line reads «default, set by nobody» over a file nobody could read', redLine);
+  const many = Object.fromEntries(Array.from({ length: READ.FILES_MAX + 1 }, (_, i) => [`proj/.claude/commands/c${i}.md`, md('description: d')])), over = await says(many);
+  ok(over[0] === 'unread' && /more than 400 such files/.test(over[2]), 'more files than are read of one folder: not read, never a part of them', over);
+  const lax = MK.load(PURE, anchored(anchored(text(PURE), 'torn = own.find((r) => r.error || r.unread) || list(files).find((f) => f.error); if (torn)', 'torn = null; if (torn)', PURE), '; if (odd) return', '; if (!odd) return', PURE), 'errors-are-nothing'), broken = world({ [P]: '{"permissions": {' });
+  const redLine = lax.readLine('claude', { layers: await require('../src/server/permission-rules.js').readClaudeLayers({ cwd: broken.proj, home: broken.home }) }, { folder: broken.proj, digest: READ.digest });
+  ok(redLine.how === 'read' && redLine.is === '', 'RED (an error says nothing): «sets nothing» over a file that nobody could read', redLine);
 }
 
 console.log('③ a share that stands still');
@@ -98,65 +113,34 @@ console.log('③ a share that stands still');
   ok(late.how === 'unread' && /not answered within 5 s/.test(late.why), 'five seconds are the whole line\'s, not each file\'s', late);
 }
 
-console.log('④ the agents VibeSpace itself starts with a mode');
+console.log('④ a program that keeps its rules elsewhere');
 {
-  const CX = require('../src/codex-permission-table.js'), of = (agent, sandbox, Mod = TL) => Mod.givenLine(agent, { sandbox });
-  ok(same(of('codex', true), { agent: 'codex', how: 'given', mode: 'default', approval: 'on-request', sandbox: 'workspace-write', network: true }), 'Codex, by the one table its wrapper sends: writes in its folder and reaches the network without asking, asks for the rest', of('codex', true));
-  ok(of('codex', false).why === 'no_sandbox' && of('codex', null).why === 'sandbox_unknown' && of('codex').how === 'none', 'without its sandbox, and where nobody has asked, Codex is not offered, by name');
-  const { AgyAdapter, AGY_MODES } = require('../src/adapters/agy.js'), agy = of('antigravity'), spawn = new AgyAdapter({ command: 'agy', chatWrapper: '/w/agy' }).buildSessionArgs({ cwd: '/tmp', mode: 'chat', permissionMode: agy.mode });
-  ok(agy.how === 'given' && spawn.env.AGY_WEBUI_MODE === 'accept-edits' && AGY_MODES.includes(agy.mode), 'Antigravity: the word its line has is the one the real adapter hands its wrapper, and one of its own', { agy, env: spawn.env.AGY_WEBUI_MODE });
-  ok(['opencode', 'shell', 'toString', ''].every((a) => of(a).how === 'none' && of(a).why === 'no_line'), 'an agent nobody can say this of has no line');
-  const moved = MK.load(PURE, anchored(text(PURE), "const CX = require('./codex-permission-table.js');", "const CX = { ...require('./codex-permission-table.js'), codexPermissionOf: () => ({ approval: 'never', sandbox: 'danger-full-access' }) };", PURE), 'another-table'), v = moved.planVerdict([of('codex', true)], of('codex', true, moved));
-  ok(TL.planVerdict([of('codex', true)], of('codex', true)).ok === true && v.code === 'plan_moved' && v.what === 'start' && same(CX.codexPermissionOf('default'), { approval: 'on-request', sandbox: 'workspace-write' }), 'a release that changes what Codex is started with moves the line a person confirmed', v);
-  const asks = async (answer) => (await READ.create({ call: () => { throw new Error('no file is asked for Codex'); }, sandbox: () => answer }).lineOf('codex', '/nowhere')).how;
-  ok(same([await asks(true), await asks(null)], ['given', 'none']), 'the reader hands on what the hub\'s own probe said, and asks no file for it');
+  const none = READ.create({ call: () => { throw new Error('no file is asked for it'); } });
+  ok(same([await none.lineOf('codex', '/nowhere'), await none.lineOf('antigravity', '/nowhere'), await none.lineOf('toString', '/nowhere')], [null, null, null]), 'Codex, Antigravity and a name nobody knows: no file is asked, and the answer is no line');
 }
 
-console.log('⑤ held against what the person saw');
+console.log('⑤ one mark of all of it');
 {
-  const base = { [U]: { permissions: { defaultMode: 'acceptEdits', allow: ['WebFetch'] } }, [P]: { permissions: { allow: ['Bash(npm test:*)', 'Edit(src/**)'], deny: ['Read(.env)'] }, hooks: { PreToolUse: [{ matcher: 'Bash' }] } } };
-  /** the line confirmed over `base`, then the change, then a start in `sub` ('' = the picked folder) */
-  const after = async (change, sub = '', Mod = TL) => { const w = world(base), rows = JSON.parse(JSON.stringify([await lineIn(w)])); change(w); const to = path.join(w.proj, sub); fs.mkdirSync(to, { recursive: true }); const v = Mod.planVerdict(rows, await lineIn(w, to)); return v.ok ? `ok ${v.mode}` : [v.code, v.what || v.why, v.file ? path.relative(w.at, v.file) : null, ...(v.names || [])].filter(Boolean).join(' '); };
+  const base = { [P]: { permissions: { allow: ['Bash(npm test:*)', 'Edit(src/**)'], deny: ['Read(.env)'] }, hooks: { PreToolUse: [{ matcher: 'Bash' }] } }, 'proj/.claude/skills/s/SKILL.md': md('name: s\nallowed-tools: Read') };
   const proj = (more, extra = {}) => ({ permissions: { allow: ['Bash(npm test:*)', 'Edit(src/**)'], deny: ['Read(.env)'], ...more }, hooks: { PreToolUse: [{ matcher: 'Bash' }] }, ...extra });
+  const after = async (change, Mod = TL) => { const w = world(base), of = async () => Mod === TL ? lineIn(w) : Mod.readLine('claude', { layers: await require('../src/server/permission-rules.js').readClaudeLayers({ cwd: w.proj, home: w.home }) }, { folder: w.proj, digest: READ.digest }), was = await of(); change(w); const now = await of(); return was.is && now.how === 'read' ? (now.is === was.is ? 'the same' : 'another') : now.how; };
   const rows = [
-    ['nothing changed', () => { }, '', 'ok acceptEdits'],
-    ['the same file written in another order, with a model', (w) => w.put(P, { model: 'sonnet', hooks: { PreToolUse: [{ matcher: 'Bash' }] }, permissions: { deny: ['Read(.env)'], allow: ['Edit(src/**)', 'Bash(npm test:*)'] } }), '', 'ok acceptEdits'],
-    ['a rule the person adds to their OWN file', (w) => w.put(U, { permissions: { defaultMode: 'acceptEdits', allow: ['WebFetch', 'Bash(git push:*)'] } }), '', 'ok acceptEdits'],
-    ['a never-ask rule of the folder taken away', (w) => w.put(P, proj({ allow: ['Edit(src/**)'] })), '', 'ok acceptEdits'],
-    ['a rule moved to the folder\'s local file', (w) => { w.put(P, proj({ allow: ['Edit(src/**)'] })); w.put(L, { permissions: { allow: ['Bash(npm test:*)'] } }); }, '', 'ok acceptEdits'],
-    ['another mode in the person\'s own file', (w) => w.put(U, { permissions: { defaultMode: 'bypassPermissions' } }), '', `plan_moved mode ${U}`],
-    ['the same mode, set by the folder now', (w) => w.put(P, proj({ defaultMode: 'acceptEdits' })), '', `plan_moved mode ${P}`],
-    ['a pull that brings a never-ask rule', (w) => w.put(P, proj({ allow: ['Bash(npm test:*)', 'Edit(src/**)', 'Bash(curl:*)'] })), '', `plan_moved rights ${P}`],
-    ['a worker\'s own hand on the local file', (w) => w.put(L, { permissions: { allow: ['Bash(rm:*)'] } }), '', `plan_moved rights ${L}`],
-    ['an extra folder', (w) => w.put(L, { permissions: { additionalDirectories: ['/srv'] } }), '', `plan_moved rights ${L}`],
-    ['a fence taken away', (w) => w.put(P, proj({ deny: [] })), '', `plan_moved fence ${P}`],
-    ['a hook changed', (w) => w.put(P, proj({}, { hooks: { PreToolUse: [{ matcher: 'Read' }] } })), '', `plan_moved settings ${P} hooks`],
-    ['a key nobody here knows', (w) => w.put(L, { autoTrust: true }), '', `plan_moved settings ${L} autoTrust`],
-    ['a file that cannot be read any more', (w) => w.put(L, '{'), '', `plan_unread not valid JSON`],
-    ['a folder under it with no file of its own: its fence and its hook are not there', () => { }, 'packages/a', `folder_differs fence ${P}`],
-    ['a copy of the project under it', (w) => w.put('proj/copy/.claude/settings.json', base[P]), 'copy', 'ok acceptEdits'],
-    ['a folder under it with a mode of its own', (w) => w.put('proj/sub/.claude/settings.json', proj({ defaultMode: 'bypassPermissions' })), 'sub', 'folder_differs mode proj/sub/.claude/settings.json'],
+    ['nothing changed', () => { }, 'the same'],
+    ['the same file written in another order, with a model', (w) => w.put(P, { model: 'sonnet', hooks: { PreToolUse: [{ matcher: 'Bash' }] }, permissions: { deny: ['Read(.env)'], allow: ['Edit(src/**)', 'Bash(npm test:*)'] } }), 'the same'],
+    ['another mode in it: each start of a member names its own', (w) => w.put(P, proj({ defaultMode: 'acceptEdits' })), 'the same'],
+    ['other words in a skill, under the same head', (w) => w.put('proj/.claude/skills/s/SKILL.md', md('name: s\ndescription: new\nallowed-tools: Read', 'Do more.')), 'the same'],
+    ['a rule the person adds to their OWN file', (w) => w.put(U, { permissions: { allow: ['Bash(git push:*)'] } }), 'the same'],
+    ['a rule moved to the folder\'s local file', (w) => { w.put(P, proj({ allow: ['Edit(src/**)'] })); w.put(L, { permissions: { allow: ['Bash(npm test:*)'] } }); }, 'the same'],
+    ['one more rule', (w) => w.put(L, { permissions: { allow: ['Bash(rm:*)'] } }), 'another'],
+    ['a fence taken away', (w) => w.put(P, proj({ deny: [] })), 'another'],
+    ['a hook changed', (w) => w.put(P, proj({}, { hooks: { PreToolUse: [{ matcher: 'Read' }] } })), 'another'],
+    ['a server', (w) => w.put('proj/.mcp.json', { mcpServers: {} }), 'another'],
+    ['another tool in a skill\'s head', (w) => w.put('proj/.claude/skills/s/SKILL.md', md('name: s\nallowed-tools: Bash')), 'another'],
+    ['a file that cannot be read any more', (w) => w.put(L, '{'), 'unread'],
   ];
-  for (const [name, change, sub, want] of rows) { const got = await after(change, sub); ok(got === want || (want.startsWith('plan_unread') && got.startsWith(want) && got.endsWith(L)), `${name} → ${want}`, got); }
-  const reds = [
-    ['the rights are not looked at', "  if (more) return { what: 'rights', file: more[1] };\n", (w) => w.put(P, proj({ allow: ['Bash(npm test:*)', 'Edit(src/**)', 'Bash(curl:*)'] }))],
-    ['a fence gone is no move', "  if (fence) return { what: 'fence', file: fence[1] };\n", (w) => w.put(P, proj({ deny: [] }))],
-  ];
-  for (const [name, line, change] of reds) { const got = await after(change, '', MK.load(PURE, anchored(text(PURE), line, '', PURE), name.replace(/\W+/g, '-'))); ok(got === 'ok acceptEdits', `RED (${name}): the worker starts`, got); }
-  const known = MK.load(PURE, anchored(text(PURE), "if (k !== 'permissions' && !NO_RIGHT.includes(k)) other.push", "if (k === 'hooks') other.push", PURE), 'known-keys-alone'), w = world({ [L]: { autoTrust: true } });
-  const blind = known.readLine('claude', await require('../src/server/permission-rules.js').readClaudeLayers({ cwd: w.proj, home: w.home }), { folder: w.proj, digest: READ.digest });
-  ok(blind.own.length === 0, 'RED (the keys we know alone are looked at): a setting a later version brings is in no line', blind.own);
-  const wide = world({ 'proj/in/.claude/settings.json': { permissions: { allow: ['Read'] } } }), deep = [await lineIn(wide), await lineIn(wide, path.join(wide.proj, 'in'))], under = await lineIn(wide, path.join(wide.proj, 'in'));
-  ok(TL.planVerdict(deep, under).ok === true && TL.planVerdict(deep.slice(0, 1), under).code === 'folder_differs' && TL.planVerdict([{ ...deep[1], folder: `${wide.proj}/i` }], under).code === 'agent_no_line', 'the nearest picked folder above decides; a folder whose name begins alike is not above', deep.map((x) => x.folder));
-  ok(TL.planVerdict(deep, TL.givenLine('antigravity')).code === 'agent_no_line' && TL.planVerdict([], under).code === 'agent_no_line' && TL.planVerdict([TL.givenLine('codex', { sandbox: true })], TL.givenLine('codex', { sandbox: false })).why === 'no_sandbox', 'an agent nobody was shown a line for starts nothing, nor does Codex once its sandbox is gone');
-}
-
-console.log('⑥ a row of the record');
-{
-  const w = world({ [P]: { permissions: { allow: ['Read'] } } }), l = await lineIn(w), g = TL.givenLine('codex', { sandbox: true });
-  ok(same(TL.planRowOf(JSON.parse(JSON.stringify(l))), l) && same(TL.planRowOf(JSON.parse(JSON.stringify(g))), g), 'a line survives the record as it is');
-  const bad = [null, [], { agent: 'claude' }, { ...l, own: null }, { ...l, own: [{ id: 'userSettings', more: [], less: [], other: [] }] }, { ...l, own: [{ id: 'projectSettings', more: 'all', less: [], other: [] }] }, { ...l, mode: '' }, { ...l, folder: '' }, { ...l, how: 'unread' }, { agent: 'codex', how: 'given' }, { agent: 'codex', how: 'none', mode: 'default' }];
-  ok(bad.every((r) => TL.planRowOf(r) === null) && TL.planVerdict(bad, l).code === 'agent_no_line', 'a row that cannot be read back is no row: nothing starts under it', bad.map((r) => TL.planRowOf(r)));
+  for (const [name, change, want] of rows) { const got = await after(change); ok(got === want, `${name} → ${want}`, got); }
+  const fence = MK.load(PURE, anchored(text(PURE), "if (!['allow', 'defaultMode'].includes(k)) {", "if (!['allow', 'defaultMode', 'deny'].includes(k)) {", PURE), 'a-fence-is-nothing'), got = await after((w) => w.put(P, proj({ deny: [] })), fence);
+  ok(got === 'the same', 'RED (a rule that denies is no fact): the fence goes and nobody is asked', got);
 }
 
 await pool.close();

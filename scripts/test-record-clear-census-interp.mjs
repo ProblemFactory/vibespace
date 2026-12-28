@@ -414,6 +414,9 @@ const I_RECV = {
   'data/bin/interactive-wrapper.js|e': ['error', 'row B-1c52 (lane bl-scratch, r18338): the log of an interactive conversation\'s wrapper — what could not be written, read or started, by the error\'s CODE, else its class NAME; never its message'],
   'src/server/dial-holds.js|e': ['error', 'B-fb3d (lane bl-paired-term): the held terminals\' journal — what could not be read, asked or recorded, by the error\'s CODE, else its class NAME; never its message'],
   'src/rate-limit-capture.js|e': ['error', 'r13008 (2): the capture\'s catch — its error field, which the engine\'s lane and demotion lines and the weekly-lanes unfold\'s report print'],
+  'src/routes/team-agent.js|e.constructor': ['error', 'row B-5418: an act of an agent in its team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
+  'src/routes/teams.js|e.constructor': ['error', 'row B-5418: an act of the person on a team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
+  'src/server/mounts-plugins-wiring.js|e.constructor': ['error', 'row B-5418: the members of a team that were not put under its lead, in the journal by the error\'s CODE, else its class NAME; never its message'],
   'src/server/after-turn-read.js|e': ['error', 'r13008 (3): the after-turn read\'s «failed» journal line'],
   'src/server/stream-wall.js|e': ['error', 'r13008 (3): the wall re-check\'s «failed» journal line'],
   'src/server/browser-stream.js|e': ['error', 'r15455: a tap that threw when it was told its relay moved to another driver — the journal line names the error by its CODE, else its class NAME, never its message'],
@@ -604,6 +607,8 @@ const I_RECV = {
   'src/lib/terminal.js|this.winInfo': ['session', 'row B-6cfa: the window\'s own name, before the words of a refused act'], 'src/lib/terminal.js|msg': ['words', 'row B-6cfa: an error frame\'s own sentence by its key and parameters: the refusal of one act, no text of a record'],
   'src/lib/session-lifecycle.js|a': ['account', 'an account'], 'src/lib/session-props.js|s0': ['session', 'the session\'s own name'],
   'src/lib/session-props.js|a': ['account', 'B-4373 unit C (r7362): the Billing «Pool» row\'s toast names the account the conversation stays on (the billing identity\'s name)'],
+  'src/lib/new-session-team.js|no': ['team press', 'row B-5418 (lane bl-design): why no team can be made of this form yet: a sentence of the page\'s own (src/lib/new-session-team.js cannot()), a program\'s name in it at most; never a record\'s words'],
+  'src/lib/sidebar-team.js|e': ['error', 'row B-5418 (lane bl-design): a member\'s card that could not be drawn: telemetry has the error\'s class NAME, never its message'],
   'src/lib/task-detail.js|info': ['path', 'lane task-group-context: the path field\'s commit (src/lib/path-field.js `info.text`) — the path the person typed into a Context row; never a record\'s words'],
   // 主开发 r2068 (the block's hosted run): four receivers other lanes' lines added, each read at its sink — none carries a record's words
   'src/lib/task-detail.js|vd': ['path', 'B-5736 (block line 155): the path field\'s own verdict (src/lib/path-field.js pathField().verdict().text — «… is not a folder», built from the path the person typed into the export box); never a record\'s words'],
@@ -705,6 +710,7 @@ const I_RECV = {
   'src/server/helper-asks.js|session': ['session', 'a session\'s name'], 'src/server/integration-store.js|row': ['integration', 'an integration row label'], 'src/server/login-expiry-watch.js|a': ['account', 'an account'],
   'src/server/mounts-plugins-wiring.js|session': ['session', 'a session\'s name'], 'src/server/path-mounts.js|p': ['mount', 'a path mount\'s name'], 'src/server/plugin-install.js|a': ['plugin', 'a release asset'], 'src/server/plugin-install.js|asset': ['plugin', 'a release asset'],
   // B-574d (主开发 r15568 (2)): the spend ledger's own refusal — the first held turn's conversation in the episode's one For-you item, and the auto-resume's re-ask at the landing
+  'src/server/team-asks.js|a': ['words', 'row B-5418: what a team\'s card asks for (`what`), one of the two words «folder» and «settings» that the hub itself wrote on it, compared and never printed; the journal line names the team by its id'],
   'src/server/spend-guard.js|a': ['session', 'the conversation whose turn waits for the spend ledger\'s write — its own name in the one For-you item of the episode, as every other refusal of the guard names it'],
   // B-54e3 c3a: the one For-you item while what the hub knows of who pays is too old — the turn that has waited longest, and its refusal
   'src/server/spend-guard.js|p': ['session', 'the conversation whose turn waits for what the hub knows of who pays, read again — its own name, as every other refusal of the guard names it'],
@@ -856,11 +862,6 @@ const I_RECV = {
   'src/server/automation-engine.js|plan.record': ['host', 'a key\'s NAME in the mint refusal sentence (a second live key of that name) — the owner\'s own words'],
   'src/server/automation-engine.js|key': ['host', 'an automation key\'s NAME on its first-use card — the owner\'s own words, never a record\'s text; its log line names the key by its id (B-ae8c, 主开发 r11969)'],
   'src/server/automation-engine.js|pick.works': ['host', 'B-3190 follow-up: the KEY granted to the caller now (its id and NAME) in the pick\'s «Task Groups unreadable» sentence — an automation key\'s name, the owner\'s own words, never a record\'s text'],
-  // row B-5418 (lane bl-design): a ready-made team's key
-  'src/server/automation-engine.js|k': ['host', 'an automation key\'s NAME in a refusal of its own doors (a team\'s key is changed by the team\'s door alone) — the owner\'s own words, never a record\'s text'],
-  'src/server/automation-engine.js|has': ['host', 'the NAME of the key a team has already, in the refusal of a second one — the owner\'s own words'],
-  'src/team-key.js|key': ['host', 'the NAME of the key in use, in the refusal of a target it does not reach — the owner\'s own words'],
-  'src/team-line.js|v': ['words', 'why the line of a team\'s worker was not read or has moved: a file\'s name, an error\'s code, a mode (PURE refusedWords) — the reader\'s own words, never a setting\'s text and never a record\'s'],
   // ── lane vault-window-v2 (design q-047 §3.4) ──
   'src/server/vault-hooks.js|blockedItemWords(summary)': ['host', 'the vault\'s LOCKED item\'s words (B-627b, PURE blockedItemWords over the lock epoch\'s blocked list): a head line, then ONE LINE A WAITER — a waiter\'s NAME (a conversation\'s, a background job\'s label, a machine\'s, a channel account\'s, a sealed file\'s) as text, a count — the source of the lock\'s own For-you record, never a copy of one'],
   'src/server/vault-hooks.js|w': ['host', 'the vault\'s DAILY FAILING card\'s words (PURE failingCardWords over the engine\'s card): a caller\'s NAME (a conversation\'s, a background job\'s label, an automation key\'s, an address) as text, an entry\'s name, a code, a count — the source of the card\'s own For-you record, never a copy of one'],

@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+// test-team-rights — MAY ONE MEMBER OF A TEAM DO THIS TO ANOTHER? (row B-5418, 主开发 r18273 / r18276 / r18278, lane bl-design; src/team-rights.js over src/team-record.js).
+//   ① the lead may do each act to each member and has it from nobody; a member that was given nothing may do nothing
+//   ② a row gives its one act over whom it says: the team, those one opened oneself, or by name
+//   ③ along a road the reach only gets smaller; two roads to one member add up; only what may be passed on goes on
+//   ④ a right stands while a road leads back to its source: a circle holds up nothing, and what hung on a right that is gone is gone
+//   ⑤ nobody acts on the lead, nobody on itself, and nobody who is not in the team acts or is acted on
+//   ⑥ another lead: what was given from the lead's place stands, what the new one was given before is gone, and the one before keeps nothing
+//   ⑦ drawn teams, circles and all: the verdict equals a second reading of the rule written another way, and it ends
+// Run: node scripts/test-team-rights.mjs
+import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { anchored } from './scratch.mjs';
+const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const { ok, report } = checker(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const RIGHTS = 'src/team-rights.js', RECORD = 'src/team-record.js', R = require('../' + RIGHTS), TR = require('../' + RECORD);
+const MK = mutantCopies('team-rights', REPO), without = (anchor, to, name, file = RIGHTS) => MK.load(file, anchored(text(file), anchor, to, name), name);
+
+const L = 'claude:c-lead', A = 'claude:c-a', B = 'codex:c-b', C = 'claude:c-c', D = 'codex:c-d', E = 'claude:c-e', OUT = 'claude:c-out', HERE = [L, A, B, C, D, E], REST = [A, B, C, D, E];
+/** a team as the store hands it out: `rows` [to, act, over, by = the lead's place, may it be passed on], `opened` [who, by whom] */
+const team = (rows = [], { opened = [], lead = L, here = HERE, rec = TR } = {}) => rec.read({ lead, members: opened.map(([key, by]) => ({ key, by })), manage: rows.map(([to, act, over, by = null, pass = false]) => ({ to, act, over, by, pass })) }, here);
+/** whom `by` may do `act` to, asked one by one of the verdict itself */
+const reach = (rights, t, act, by, here = HERE) => here.filter((on) => rights.may(t, here, { act, by, on }).ok);
+const code = (t, ask, rights = R, here = HERE) => { const r = rights.may(t, here, ask); return r.ok ? 'yes' : r.code; };
+
+// ── ① the lead ────────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const t = team(), each = TR.ACTS.filter((a) => a !== 'open');
+  ok(TR.ACTS.length === 7 && each.every((act) => same(reach(R, t, act, L), REST)) && code(t, { act: 'open', by: L }) === 'yes', '① the lead may do each act to each member, with no row that says so', each.map((act) => [act, reach(R, t, act, L).length]));
+  ok(TR.ACTS.every((act) => REST.every((by) => !R.may(t, HERE, { act, by, on: by === A ? B : A }).ok)) && same(R.rightsOf(t, HERE, A), []), '① a member that was given nothing may do nothing');
+  ok(Object.keys(R.DOES).length === TR.ACTS.length && TR.ACTS.every((a) => R.DOES[a]), '① each act has its words in a refusal');
+  const none = team([[A, 'end', 'team']], { lead: null });
+  ok(same([L, A].map((by) => code(none, { act: 'end', by, on: B })), ['nobody_leads', 'nobody_leads']) && code(null, { act: 'end', by: L, on: A }) === 'no_team' && code(t, { act: 'delete', by: L, on: A }) === 'bad_args', '① nobody leads: nobody has a right, also by a row that stands; a group that is no team and an act nobody has are refused by name');
+}
+
+// ── ② what a row gives ────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const opened = [[C, A], [D, B], [E, A], [B, L]], t = team([[A, 'end', 'own'], [B, 'set', 'team'], [C, 'words', [D, E, OUT]], [D, 'open', 'own']], { opened });
+  const all = (rights) => [reach(rights, t, 'end', A), reach(rights, t, 'set', B), reach(rights, t, 'words', C), code(t, { act: 'open', by: D }, rights)];
+  ok(same(all(R), [[C, E], [A, C, D, E], [D, E], 'yes']), '② over those one opened oneself, over the team, over whom it names; and to open members', all(R));
+  ok(!reach(R, t, 'set', A).length && !reach(R, t, 'end', B).length && code(t, { act: 'open', by: A }) === 'no_right', '② one act is not another: who may stop may not change, and who opened a member may do nothing to it by that alone');
+  const wide = without("r.over === 'own' ? opened.get(to) || []", "r.over === 'own' ? all", 'its-own-is-everybody'); ok(same(reach(wide, t, 'end', A), [B, C, D, E]), '② red: a copy that takes «its own» for the whole team');
+  ok(same(R.rightsOf(t, HERE, A), [{ act: 'end', over: [C, E], pass: [] }]) && same(R.rightsOf(t, HERE, D), [{ act: 'open', over: [], pass: false }]) && same(R.whoMay(t, HERE, 'end', C), [L, A]) && same(R.whoMay(t, HERE, 'end', L), []), '② the same told for a page: what one may do, and who may do it to a member', [R.rightsOf(t, HERE, A), R.whoMay(t, HERE, 'end', C)]);
+}
+
+// ── ③ the reach along a road ──────────────────────────────────────────────────────────────────────────────────────────
+{
+  const t = team([[A, 'end', [B, C], null, true], [D, 'end', 'team', A, true], [E, 'end', 'team', D]]);
+  const wider = without('const reach = r.over.filter((k) => from.pass.has(k));', 'const reach = r.over;', 'a-row-gives-what-it-says');
+  ok(same([A, D, E].map((k) => reach(R, t, 'end', k)), [[B, C], [B, C], [B, C]]) && same(reach(wider, t, 'end', E), [A, B, C, D]), '③ who may do it to two and passes it on «over the team» gives those two (red: a copy that gives what the row says)', [A, D, E].map((k) => reach(R, t, 'end', k)));
+  const two = team([[A, 'end', [B], null, true], [C, 'end', [D], null, true], [E, 'end', 'team', A], [E, 'end', 'team', C]]); ok(same(reach(R, two, 'end', E), [B, D]), '③ two roads to one member add up', reach(R, two, 'end', E));
+  const late = team([[E, 'end', 'team', D], [D, 'end', 'team', A, true], [A, 'end', [B], null, true], [A, 'end', [C], null, true]]); ok(same(reach(R, late, 'end', E), [B, C]), '③ the order of the rows is nothing: what a member gets later goes on along the same road', reach(R, late, 'end', E));
+  const held = team([[A, 'end', 'team'], [B, 'end', [C], A], [D, 'end', 'team', null, true], [D, 'end', [E]]]), passes = without('r.pass ? reach : [], r.pass)', 'reach, true)', 'each-right-is-passed-on');
+  ok(!reach(R, held, 'end', B).length && same(reach(passes, held, 'end', B), [C]), '③ a right given without «may be passed on» goes no further (red: a copy that passes each on)');
+  const some = team([[A, 'end', 'team'], [A, 'end', [C], null, true], [B, 'end', 'team', A]]); ok(same(reach(R, some, 'end', A), [B, C, D, E]) && same(reach(R, some, 'end', B), [C]), '③ over everybody for oneself and over one to pass on: one is what goes on', [reach(R, some, 'end', A), reach(R, some, 'end', B)]);
+  const open = team([[A, 'open', 'own', null, true], [B, 'open', 'own', A], [C, 'open', 'own', B]]); ok(same([A, B, C].map((by) => code(open, { act: 'open', by })), ['yes', 'yes', 'no_right']), '③ to open members goes on in the same way, though it reaches nobody');
+}
+
+// ── ④ the source ──────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const circle = [[A, 'end', 'team', B, true], [B, 'end', 'team', A, true]], alone = team(circle), fed = team([[A, 'end', [C, D], null, true], ...circle]);
+  const rowsAlone = without('const next = lead ? ACTS.map((act) => { add(lead, act, all, all, true); return `${lead} ${act}`; }) : [];', 'const next = lead ? HERE_ALL() : []; function HERE_ALL() { const out = []; for (const k of here) for (const act of ACTS) { add(k, act, k === lead ? all : [], all, true); out.push(`${k} ${act}`); } return out; }', 'each-giver-is-a-source');
+  ok(!reach(R, alone, 'end', A).length && !reach(R, alone, 'end', B).length && same(reach(rowsAlone, alone, 'end', A), [B, C, D, E]), '④ two who gave a right to each other hold up nothing (red: a copy where each giver is a source)', [reach(R, alone, 'end', A), reach(rowsAlone, alone, 'end', A)]);
+  ok(same([A, B].map((k) => reach(R, fed, 'end', k)), [[C, D], [C, D]]), '④ fed from the lead, the same circle carries what it was fed and no more', [A, B].map((k) => reach(R, fed, 'end', k)));
+  const each = team([[A, 'end', [B]], [B, 'end', [A]]]); ok(same([A, B].map((k) => reach(R, each, 'end', k)), [[B], [A]]), '④ two may manage each other, where the lead said so');
+  const rows = [[A, 'end', 'team', null, true], [B, 'end', 'team', A, true], [C, 'end', 'team', B]], cut = (i) => reach(R, team(rows.filter((_, j) => j !== i)), 'end', C).length;
+  ok(reach(R, team(rows), 'end', C).length === 4 && cut(0) === 0 && cut(1) === 0, '④ a row taken back anywhere on the road takes what hung on it, though the rows behind it still lie there');
+  ok(!reach(R, team(rows, { here: HERE.filter((k) => k !== B) }), 'end', C, HERE.filter((k) => k !== B)).length, '④ …and so does a member that left the team');
+}
+
+// ── ⑤ whom nobody touches ─────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const each = TR.ACTS.filter((a) => a !== 'open'), t = team(each.flatMap((act) => [[A, act, 'team', null, true], [B, act, [L, A, B, C], null, true]])), touch = (rights) => each.filter((act) => [A, B].some((by) => rights.may(t, HERE, { act, by, on: L }).ok || rights.may(t, HERE, { act, by, on: by }).ok)).length;
+  const noLead = without("if (to && to === s.lead) return no('on_lead'", "if (to && to === 7) return no('on_lead'", 'the-lead-by-its-name');
+  ok(touch(R) === 0 && each.every((act) => code(t, { act, by: A, on: L }) === 'on_lead' && code(t, { act, by: A, on: A }) === 'on_oneself' && code(t, { act, by: L, on: L }) === 'on_oneself'), '⑤ no act on the lead and none on oneself, by whatever row, and the lead does none to itself');
+  ok(touch(noLead) === 0 && code(t, { act: 'end', by: B, on: L }, noLead) === 'no_right', '⑤ …and beside the refusal by name no row reaches the lead either');
+  const self = without("if (to && to === who) return no('on_oneself'", "if (to && to === 7) return no('on_oneself'", 'a-member-ends-itself'); ok(self.may(t, HERE, { act: 'end', by: A, on: A }).ok, '⑤ red: a copy without that question lets a member of the whole team\'s rights act on itself');
+  ok(code(t, { act: 'end', by: OUT, on: A }) === 'not_in_team' && code(t, { act: 'end', by: A, on: OUT }) === 'no_member' && code(t, { act: 'end', by: A }) === 'no_member' && code(t, { act: 'open', by: '' }) === 'not_in_team', '⑤ who is not in the team neither acts nor is acted on, and an act names its member');
+  const r = R.may(team(), HERE, { act: 'end', by: A, on: B }); ok(r.ask === L && r.why.includes('stop'), '⑤ a refusal says what was asked for and whom to ask', r);
+  const bare = team([['c-a', 'end', ['webui:c-b']]]); ok(same(reach(R, bare, 'end', A), [B]) && code(bare, { act: 'end', by: 'c-a', on: 'c-b' }) === 'yes', '⑤ one conversation by another spelling of its name is that one, in a row and in the question', reach(R, bare, 'end', A));
+}
+
+// ── ⑥ another lead ────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const raw = { lead: L, members: [], manage: [{ to: A, act: 'end', over: 'team', by: null, pass: true }, { to: B, act: 'end', over: [C], by: A }, { to: C, act: 'set', over: [D], by: null }, { to: C, act: 'words', over: 'team', by: L }] }, was = JSON.stringify(raw);
+  const next = TR.withLead(raw, A), t = TR.read(next, HERE), back = TR.read(TR.withLead(next, L), HERE);
+  ok(same([reach(R, t, 'end', A).length, reach(R, t, 'end', B), reach(R, t, 'set', C), reach(R, t, 'end', L), reach(R, t, 'words', C)], [5, [C], [D], [], []]) && JSON.stringify(raw) === was, '⑥ a member leads: what was given from the lead\'s place stands, and whoever led before keeps nothing, nor does what it gave in its own name', [reach(R, t, 'end', A), reach(R, t, 'end', B), reach(R, t, 'set', C), reach(R, t, 'end', L)]);
+  ok(!reach(R, back, 'end', A).length && !reach(R, back, 'end', B).length && same(reach(R, back, 'set', C), [D]), '⑥ it leads no more: what it had been given before it led does not come back', back.manage);
+  const keeps = without('...(Array.isArray(list) && list.some(mine) ? { manage: list.filter((r) => !mine(r)) } : {})', '', 'a-new-lead-keeps-its-rows', RECORD), red = keeps.read(keeps.withLead(keeps.withLead(raw, A), L), HERE);
+  ok(reach(R, red, 'end', A).length === 4, '⑥ red: a copy that leaves those rows gives them back with the next change', red.manage.length);
+  const odd = TR.read({ lead: L, manage: [{ to: A, act: 'end', over: 'team' }, { to: A, act: 'end', over: 'team', by: '' }, { to: A, act: 'end', over: 'team', by: 7 }] }, HERE);
+  ok(!odd.manage.length, '⑥ a row that does not say who gave it is not taken for the lead\'s', odd.manage);
+}
+
+// ── ⑦ drawn teams ─────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  let seed = 5418; const draw = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  /** the rule read from the other end: `k` may do it to `on` (to pass on: `p`) when a row says so and its giver may pass it on over `on`; `seen` = givers on this road, for a road that comes back to one adds nothing */
+  const byHand = (t, act, k, on, p, seen = []) => (k === t.lead ? true : t.manage.some((r) => r.act === act && r.to === k && (!p || r.pass) && (r.over === 'team' || (r.over === 'own' ? t.members.some((m) => m.key === on && m.by === k) : r.over.includes(on))) && !seen.includes(r.by === null ? t.lead : r.by) && byHand(t, act, r.by === null ? t.lead : r.by, on, true, [...seen, k])));
+  let asked = 0, yes = 0; const wrong = [];
+  for (let i = 0; i < 400; i++) {
+    const rows = Array.from({ length: 4 + draw(9) }, () => [REST[draw(5)], 'end', ['team', 'own', [REST[draw(5)], REST[draw(5)]], [REST[draw(5)]]][draw(4)], draw(3) ? REST[draw(5)] : null, draw(3) > 0]), t = team(rows, { opened: REST.map((k) => [k, HERE[draw(6)]]) });
+    for (const by of REST) for (const on of REST) if (by !== on) { asked++; const v = R.may(t, HERE, { act: 'end', by, on }).ok; if (v) yes++; if (v !== byHand(t, 'end', by, on, false)) wrong.push([i, by, on, v]); }
+  }
+  ok(!wrong.length && yes > asked / 20 && yes < asked * 0.95, '⑦ over 400 drawn teams the verdict equals the rule read from the other end', { asked, yes, wrong: wrong.slice(0, 3) });
+  const many = Array.from({ length: 50 }, (_, i) => `claude:m-${i}`), ring = team(many.map((k, i) => [k, 'end', 'team', i ? many[i - 1] : null, true]).concat([[many[0], 'end', 'team', many[49], true]]), { here: [L, ...many] });
+  ok(reach(R, ring, 'end', many[49], [L, ...many]).length === 49, '⑦ a ring of fifty ends, and the last of it has what the first was given');
+}
+report();

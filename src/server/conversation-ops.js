@@ -83,7 +83,7 @@ function callOp(op, ...args) {
 }
 const refusal = (code, why, extra = {}) => ({ ok: false, code, why, ...extra });
 /** The group's activity line of an automation's bind — conversations.bind's and an --task open's (lane open-task-binds) ONE spelling. */
-const boundNote = (session, by) => `[automation] session ${session} bound by ${by.name} (key ${by.key})`;
+const boundNote = (session, by) => (by.key ? `[automation] session ${session} bound by ${by.name} (key ${by.key})` : `[team] session ${session} opened by ${by.name}`);   // (no key: a member of a team, row B-5418)
 
 /** RENAME — the ws `rename-session` case's body, unchanged (it moved here so the automation door renames through it too). */
 function renameSession(deps, data) {
@@ -293,13 +293,13 @@ function opsOver(getDeps) {
    *  handler's very first refusal carries no reqId); the sink leaves the new session's clients the moment it answers, so
    *  nothing the session prints is ever queued for it. Defined as an arrow (`= async (`) so the spend census counts its
    *  ONE call site (below, under the authorizer), never its definition. */
-  const createHeadless = async (spec, by, birthBy = null, { unattended = false, modeNamed = true, ofTeam = false } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
+  const createHeadless = async (spec, by, birthBy = null, { unattended = false, modeNamed = true, pick = null } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
     const reqId = 'auto-' + crypto.randomBytes(6).toString('hex');
     let answer = null, settle = null;
     const answered = new Promise((res) => { settle = res; });
     const sink = {
       readyState: D().WS_OPEN === undefined ? 1 : D().WS_OPEN,
-      _actBy: SPEC.actByOf(by), _headless: true, ...(ofTeam ? { _ofTeam: true } : {}), _byKey: !!(by && by.kind === 'automation'),   // 主开发 r16359: a key's run says so for its restarts (ws-create)
+      _actBy: SPEC.actByOf(by), _headless: true, ...(by && by.kind === 'team' ? { _ofTeam: true } : {}), _byKey: !!(by && SPEC.UNPRESSED.includes(by.kind)),   // 主开发 r16359: a key's run says so for its restarts (ws-create), and so does one a team opened (row B-5418)
       send(frame) {
         if (answer) return;
         let m = null;
@@ -315,7 +315,7 @@ function opsOver(getDeps) {
       },
       on() { }, once() { }, off() { }, removeListener() { }, close() { }, terminate() { }, ping() { },
     };
-    const frame = { type: 'create', ...SPEC.wireOf(spec, { modeNamed }), cols: 120, rows: 30, reqId, ...(unattended ? { unattended: true } : {}) };   // B-4373 unit B: a create nobody pressed (ws-create refuses it into a pool whose every account is at its limit) — set AFTER the spec's own fields, so no spec unsets it
+    const frame = { type: 'create', ...SPEC.wireOf(spec, { modeNamed }), ...(pick ? { tools: pick } : {}), cols: 120, rows: 30, reqId, ...(unattended ? { unattended: true } : {}) };   // B-4373 unit B: a create nobody pressed (ws-create refuses it into a pool whose every account is at its limit) — set AFTER the spec's own fields, so no spec unsets it
     let timer = null;
     const ran = Promise.resolve()
       .then(() => D().handleCreate(sink, frame, new Set()))
@@ -343,15 +343,14 @@ function opsOver(getDeps) {
   }
   /** OPEN A CONVERSATION. A ws caller: its own create, byte-identical. No ws: only an automation (a person opens from a
    *  window), its spec judged, the spend guard asked before anything spawns. */
-  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null, modeNamed = true, ofTeam = false } = {}) {   // `ofTeam` (row B-5418): a ready-made team's key opens it, in the mode of its line
+  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null, modeNamed = true, pick = null } = {}) {   // `pick` (row B-5418): the sandbox and the approval that a mode of a team's member is picked with (src/team-ceiling.js), never an argument of a verb
     if (ws) return D().handleCreate(ws, spec, attachedSessions);
     const b = SPEC.byVerdict(by);
     if (!b.ok) return b;
-    if (b.by.kind !== 'automation') return refusal('needs_a_window', 'a person or an agent opens a conversation from a window (the New session dialog); this door is an automation key\'s');
+    if (!SPEC.UNPRESSED.includes(b.by.kind)) return refusal('needs_a_window', 'a person or an agent opens a conversation from a window (the New session dialog); this door is an automation key\'s, and a team\'s');
     const v = SPEC.openSpecVerdict(spec, typeof D().specTables === 'function' ? D().specTables() : specTables()); // a provider may hand its own tables (the gate's fakes)
     if (!v.ok) return v;
     if (typeof D().handleCreate !== 'function') return refusal('not_ready', 'the server has not wired its create path yet');
-    { const g = startGroupsOf(v.spec, D().tasks); if (g.refused) return refusal(g.refused.code, g.refused.message); }   // row B-5418: the lead's place of a team, before the guard is asked (the create asks it for every road)
     const identity = SPEC.spendIdentityOf(b.by);
     const spendGuard = D().spendGuard;
     if (!spendGuard || typeof spendGuard.authorize !== 'function') return refusal('spend_refused', 'the spend guard is not wired — an automation spends nothing unguarded', { bucket: 'no-guard' });
@@ -361,7 +360,7 @@ function opsOver(getDeps) {
     const g = await require('./spend-guard.js').askAtLandings(askSpend);
     if (!g || !g.ok) return refusal('spend_refused', agentSpendWords(g) || 'the spend guard refused', { bucket: (g && g.why) || 'unknown', retryAfter: (g && g.retryAfter) || 0 });
     let r;
-    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true, modeNamed, ofTeam }); }   // B-4373 unit C (r7362): an automation key's open — NOBODY PRESSED, named here at its caller
+    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true, modeNamed, pick }); }   // B-4373 unit C (r7362): an automation key's open, or a team's — NOBODY PRESSED, named here at its caller
     catch (e) { try { spendGuard.release({ hold: g.hold }); } catch { } throw e; }
     const settled = (opened) => { try { if (opened) spendGuard.note({ reason: OPEN_REASON, identity, hold: g.hold }); else spendGuard.release({ hold: g.hold }); } catch { } };
     // B-574d (主开发 r16329): NOT ANSWERED IN TIME IS NOT «NOT OPENED» — the create is still out, and what it opens is a turn: its place in the
@@ -369,8 +368,8 @@ function opsOver(getDeps) {
     if (r.later) { const done = keepOpenHold(spendGuard, g.hold); r.later.then((late) => settled(!!late && late.type === 'created')).finally(done); }
     else settled(r.ok);
     // …and its one word: the key was told «no answer», so the open that comes after all is said here alone (主开发 r16628)
-    if (r.later) r.later.then((late) => { if (late && late.type === 'created') console.log(`[automation] opened ${late.sessionId} ${v.spec.mode}/${v.spec.backend} for ${b.by.subject} (key ${b.by.key}) after its ${OPEN_TIMEOUT_MS / 1000} s — the key was told «no answer»`); });
-    if (r.ok) console.log(`[automation] opened ${r.sessionId} ${v.spec.mode}/${v.spec.backend} for ${b.by.subject} (key ${b.by.key})`);   // B-ae8c (主开发 r11943): the conversation by its id alone — the name the spec gave it is not journaled
+    if (r.later) r.later.then((late) => { if (late && late.type === 'created') console.log(`[automation] opened ${late.sessionId} ${v.spec.mode}/${v.spec.backend} for ${SPEC.askedBy(b.by)} after its ${OPEN_TIMEOUT_MS / 1000} s — who asked was told «no answer»`); });
+    if (r.ok) console.log(`[automation] opened ${r.sessionId} ${v.spec.mode}/${v.spec.backend} for ${SPEC.askedBy(b.by)}`);   // B-ae8c (主开发 r11943): the conversation by its id alone — the name the spec gave it is not journaled
     return r;
   }
 
@@ -378,7 +377,7 @@ function opsOver(getDeps) {
    *  an automation's target and name are judged first and a target that is not live is named. */
   function renameConversation(target, name, by) {
     if (typeof D().rename !== 'function') return refusal('not_ready', 'the rename path is not wired yet');
-    if (by && by.kind === 'automation') {
+    if (by && SPEC.UNPRESSED.includes(by.kind)) {
       const t = SPEC.targetVerdict(target); if (!t.ok) return t;
       const n = SPEC.nameVerdict(name); if (!n.ok) return n;
       if (!liveOf(t.target)) return refusal('not_found', 'no live conversation by that id');
@@ -406,12 +405,14 @@ function opsOver(getDeps) {
    *  which puts back nobody a person took out. `start` (a number: that start's time, or null when nobody knows it) = the add a START in the
    *  group owes, landing late: it puts back nobody a person took out, and nobody who was taken out after that start. Held ⇒ the store throws
    *  `taken_out`, nothing written. */
-  function bindConversation(target, taskId, by, { note = null, noteSession = null, start } = {}) {
+  function bindConversation(target, taskId, by, { note = null, noteSession = null, start, says = null } = {}) {   // `says` (row B-5418): what a team's record says of its new member, in the same write
     const tasks = D().tasks;
     if (!tasks || typeof tasks.bind !== 'function') { const e = new Error('the task store is not wired yet'); e.code = 'not_ready'; throw e; }
     const key = bindKeyOf(target);
     const own = !by || by.kind === 'human';
-    const task = tasks.bind(taskId, key, start === undefined ? { by: own ? 'person' : 'agent' } : { by: 'start', since: start });
+    const team = typeof tasks.ledOf === 'function' && !!tasks.ledOf(taskId);   // row B-5418: a conversation is of one team alone, and what its start owes it counts, before any list shows it
+    if (team && start === undefined) for (const [id, s] of D().activeSessions?.entries?.() || []) if (s && s._birthBind && (key === `webui:${id}` || sameConversation(key, addressableId(s)))) tasks.oneTeamWith(taskId, s._birthBind.groupIds || [s._birthBind.groupId]);
+    const task = tasks.bind(taskId, key, start === undefined ? { by: own ? 'person' : 'agent' } : { by: 'start', since: start, ...(says ? { says } : {}) }); if (team) modeNews();   // (…and it does no more than its lead may, from here on)
     if (start === undefined) for (const [id, s] of D().activeSessions?.entries?.() || []) if (s && s._birthBind && (key === `webui:${id}` || sameConversation(key, addressableId(s)))) startEnds(s, id, taskId);   // row B-16eb: somebody put it there: its start owes that add no more
     if (note) { try { tasks.addProgress(taskId, { note, session: noteSession }); } catch { } }
     return task;
@@ -649,7 +650,7 @@ function opsOver(getDeps) {
     if (heard && (said ? said.permission : '') !== s.is.permission && inOrder(program, s.is.permission || s.blank || '', data.permissionMode || '') < 0) {
       data.permissionMode = s.is.permission || s.blank || undefined; data.spawnOriginHint = { ...(data.spawnOriginHint || {}), permissionByHand: !!s.hand }; if (said) { said.permission = s.is.permission; data.savedPicks = { ...data.savedPicks, ...said }; if (a && !a.wall) a.at.permission = s.now; }
     }
-    const ended = Number((data.savedPicks || {}).ended) || 0; if (!s.plan || (ended > 0 && ended >= s.plan.at)) return;
+    const ended = Number((data.savedPicks || {}).ended) || 0; if (data._planJudged === true || !s.plan || (ended > 0 && ended >= s.plan.at)) return;   // (`_planJudged`, row B-5418: a member of a team that its lead's mode does not let be in that plan; src/server/inbox-reopen.js)
     planNamed(s, said, data); if (!none && ![PLAN, '', s.is.permission].includes(data.permissionMode || '')) return;
     if (none && said && said.permission !== s.is.permission) { said.permission = s.is.permission; data.savedPicks = said; if (a && !a.wall) a.at.permission = s.now; }
     knewTo(a, s.plan); layPlan(s.plan, data);
@@ -739,10 +740,12 @@ function opsOver(getDeps) {
   /** IT BEGINS (src/server/stdout/claude-stream-json.js), `t` = when. One pressed in a plan goes on from what was before that one */
   function planBegan(s, { laid = false, t = Date.now() } = {}) { const was = s._beforePlan; s._beforePlan = { mode: s._permissionMode === PLAN ? (was ? was.mode : null) : s._permissionMode || 'default', ...stamp(t), laid }; }
   /** A MODE THAT WAS PRESSED IN THIS WINDOW, as its program says yes to it (`press`: its note, {mode, ts, person}), before the run is said to be in it. «Plan» begins one; any other mode ends the one it is in, and what was before that is over */
-  function modePressed(s, press) { const t = Number(press.ts) || Date.now(), again = s._permissionMode === PLAN && !!s._beforePlan && s._beforePlan.laid === true; if (press.mode === PLAN) planBegan(s, { laid: true, t }); else s._beforePlan = null; return handPick(s, PICKS.pressedMode(press), { t, again }); }   // (`again`: in the very plan that the list has)
+  const modeNews = () => { if (typeof D().modeWasSet === 'function') setImmediate(() => { try { D().modeWasSet(); } catch { } }); };   // row B-5418: whom it leads may do no more than it from here on (heard once the run says that mode)
+  function modePressed(s, press) { modeNews(); const t = Number(press.ts) || Date.now(), again = s._permissionMode === PLAN && !!s._beforePlan && s._beforePlan.laid === true; if (press.mode === PLAN) planBegan(s, { laid: true, t }); else s._beforePlan = null; return handPick(s, PICKS.pressedMode(press), { t, again }); }   // (`again`: in the very plan that the list has)
   /** …AND IT ENDS, the run goes on in `mode`. `t` = when a person said yes, 0 = nobody did: the run left it by itself, and what the list has stands. A run that had begun in a page's own «plan» lands on that one at its next start (the note names no mode).
    *  Allowed as it was before: the plan is taken away in the list, and the saved mode was never touched (one that lay over another plan with no mode beneath leaves the run's there: src/saved-mode.js `over`). Allowed INTO ANOTHER MODE, or by a mode card that a person accepted (`card`): the run's note keeps the yes and its time; it is said to the list only of a plan that is the list's (主开发 r17747: the agent's own, and a card, speak of this run) */
   function planEnds(s, mode, { t = 0, card = false } = {}) {
+    modeNews();
     const was = s._beforePlan, now = t ? stamp(t) : null, since = was && { since: was.at, ...(was.wall ? { sinceWall: true } : {}) }; s._beforePlan = null;
     if (!t) { if (was && was.mode === null && !was.laid) noteIs(s, { permission: null }); return; }
     if (was && was.mode === mode && !card) { if (was.laid) sayMode(s, { asWas: true, mode, ...now, ...since }); return; }
@@ -912,10 +915,13 @@ function opsOver(getDeps) {
       for (const g of asked) if (!v.groupIds.includes(g)) { try { D().tasks.leaveStart?.(g, key); } catch { } }   // row B-34bd
       for (const groupId of v.groupIds) {   // int346: every group the create named (new-session-form's taskIds), the same writer each
         try {
-          bindConversation({ webuiId: id }, groupId, by ? { kind: 'automation', key: by.key } : { kind: 'human', actBy: null },
-            { start: first ? first.asked : startAskedAt(s), ...(by ? { note: boundNote(s.backendSessionId || s.claudeSessionId, by), noteSession: by.session || null } : {}) });
+          bindConversation({ webuiId: id }, groupId, by ? { kind: by.key ? 'automation' : 'team', key: by.key } : { kind: 'human', actBy: null },
+            { start: first ? first.asked : startAskedAt(s), ...(by ? { note: boundNote(s.backendSessionId || s.claudeSessionId, by), noteSession: by.session || null } : {}), ...(by && by.says ? { says: { ...by.says, by: by.session || null } } : {}) });
           n++;
-        } catch (e) { if (e.code !== 'taken_out') console.warn(`[tasks] ${id}: its group ${groupId} was not bound — ${e.message}`); }
+        } catch (e) {
+          if (e.code !== 'taken_out') console.warn(`[tasks] ${id}: its group ${groupId} was not bound — ${e.message}`);
+          if (e.code === 'in_other_team') { try { D().tasks.leaveStart?.(groupId, key); } catch { } }   // row B-5418: it is of another team by now, so it was not started in this one either: else both count it
+        }
       }
       keepStart(s, id);
     }
@@ -963,7 +969,7 @@ function opsOver(getDeps) {
     const tasks = D().tasks;
     if (typeof tasks.leftFollows !== 'function' || typeof tasks.earlyKeys !== 'function') return;
     // row B-3a0a: a fork whose window ended while it waited is no conversation, and none will come of it: its own name leaves the lists (one this hub has not seen wait stays: a start restores its windows one by one)
-    const waited = WAITED.get(active); WAITED.set(active, new Set([...active].filter(([, s]) => liveForkPending(s)).map(([id]) => id)));
+    const waited = WAITED.get(active); WAITED.set(active, new Set([...active].filter(([id, s]) => liveForkPending(s) || (!(s.backendSessionId || s.claudeSessionId) && !!tasks.teamsWith?.(`webui:${id}`).length)).map(([id]) => id)));   // (row B-5418: …and so does one of a team that ends before its first message, its lead too: a name that nobody has any more would lead)
     for (const early of [...tasks.earlyKeys()]) {
       if (waited && waited.has(early.slice('webui:'.length)) && !active.has(early.slice('webui:'.length))) { tasks.dropEarly(early); continue; }
       const id = early.slice('webui:'.length), s = active.get(id), own = s && !liveForkPending(s) ? s.backendSessionId || s.claudeSessionId : null;
@@ -996,6 +1002,7 @@ function opsOver(getDeps) {
     // B-87fd, the pool's restart (主开发 r5961): the hub's own end before its resume is a RESTART's record — never a person's Terminate, so a
     // start after it offers the conversation and a delivery may wake it if its resume never came
     if (by && by.kind === 'pool') return { kind: 'restart', actorId: 'pool-restart', name: null };
+    if (by && by.kind === 'team') return { kind: 'agent', actorId: by.sessionKey || null, name: by.name || null, ...(by.forced === true ? { forced: true } : {}) };   // row B-5418: whoever may in its team ended it, never the person: so the team may bring it back
     if (!(by && by.kind === 'automation')) return { kind: 'person', actorId: null, name: null, ...(by && by.proposedBy && by.proposedBy.key ? { proposedBy: { key: String(by.proposedBy.key).slice(0, 200), name: by.proposedBy.name ? String(by.proposedBy.name).slice(0, 120) : null } } : {}) };   // a person's sign-in handle is never stored as the actor's id (must 5); lane login-request-card (the cure's law 12): the proposal card's press names its proposer beside the person
     let name = null; try { name = typeof D().keyNameOf === 'function' ? D().keyNameOf(by.key) || null : null; } catch { name = null; }
     return { kind: 'agent', actorId: by.key || null, name, ...(by.forced === true ? { forced: true } : {}) };   // forced: «ended mid-task by …»
@@ -1034,7 +1041,7 @@ function opsOver(getDeps) {
   // archive); an automation key's own kill frame never asks it (the verb decides: the archive verb does, the end verb does not)
   async function endConversation(target, by, { reply = null, endTree = false, keepFiles = false } = {}) {   // keepFiles: r11718 U2 — a move's end (its judge removes them)
     if (typeof D().endSession !== 'function') return refusal('not_ready', 'the end path is not wired yet');
-    if (by && by.kind === 'automation') {
+    if (by && SPEC.UNPRESSED.includes(by.kind)) {
       const t = SPEC.targetVerdict(target); if (!t.ok) return t;
       const hit = liveOf(t.target);
       if (!hit) return refusal('not_found', 'no live conversation by that id');
@@ -1325,18 +1332,6 @@ const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
 function forDeps(own) { return opsOver(() => ({ ...shared, ...(own || {}) })); }
 
-/** row B-5418 (M1, 主开发 r16113): THE GROUPS A START NAMES, judged before anything of it starts. The lead's place of a team holds the team's key, and the person alone says who is in it,
- *  on the team's page. A NEW conversation that names it is refused whole; one that is brought BACK, or a copy, goes ahead without it, and the journal says so (`dropped`).
- *  `data` = a create frame or an opening's spec → { refused: Error|null, dropped: [ids], names: what the start may name, in the frame's own fields (a fork's `joinIds` too) } */
-function startGroupsOf(data, tasks = shared.tasks) {
-  const d = data && typeof data === 'object' ? data : {}, own = spawnGroupIds(d), joins = d.fork && Array.isArray(d.joinIds) ? spawnGroupIds({ taskIds: d.joinIds }) : [], ids = [...new Set([...own, ...joins])];
-  const team = (id) => (tasks && typeof tasks.teamOf === 'function' ? tasks.teamOf(id) : null), dropped = ids.filter((id) => team(id));
-  if (!dropped.length) return { refused: null, dropped, names: null };
-  if (!(d.fork || (d.resume && d.resumeId))) return { refused: tasks._teamNo('team_by_person_only', dropped[0]), dropped, names: null };
-  const kept = (list) => list.filter((id) => !dropped.includes(id));
-  return { refused: null, dropped, names: { ...(Array.isArray(d.taskIds) ? { taskIds: kept(own) } : { taskId: kept(own)[0] }), ...(joins.length ? { joinIds: kept(joins) } : {}) } };
-}
-
 /**
  * THE WIRED AUTOMATION VERBS (src/server/automation-engine.js `verbs`). Each resolves its TARGET conversation and asks the
  * engine's `reach` — ONE PURE rule (src/automation-keys.js reachVerdict, lane conversations-archive-verb): the key OPENED
@@ -1405,7 +1400,8 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     for (const [id, s] of activeSessions) { const cid = idOf(s); if (cid && (cid === t || `${s.backend || 'claude'}:${cid}` === t)) return [s, id]; }
     return null;
   }
-  const byOf = (caller, keyId) => ({ kind: 'automation', key: keyId, subject: `session:${caller.conversationId}`, cid: caller.conversationId, sessionKey: caller.sessionKey || `claude:${caller.conversationId}`, name: caller.name || null });
+  // `team` (row B-5418): the act is a team's (src/server/team-acts.js), done with no key: its caller is of that team, and what it opens is charged to it
+  const byOf = (caller, keyId, team = null) => ({ ...(team ? { kind: 'team', team, title: caller.teamTitle || null } : { kind: 'automation', key: keyId, subject: `session:${caller.conversationId}` }), cid: caller.conversationId, sessionKey: caller.sessionKey || `claude:${caller.conversationId}`, name: caller.name || null });
   // ONE GATE for every verb that ends a LIVE conversation — conversations.end and conversations.archive (lane end-obeys-verdict,
   // majordomo piece 3; 主开发's must 1): force only for a conversation the key OPENED, or the caller itself (a conversation is its own);
   // then a conversation the hub cannot judge is a person's to end; then THE verdict over the list builder's own row. The two
@@ -1416,11 +1412,12 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // words as conversation-facts refusalOf; a scratch copy of this file carries no sibling, so they are spelled here too)
   const doorOf = (propose) => ENDED_DOOR + (propose === true ? ' Or propose it to the person: vibespace-api conversations propose <target> --why "…" (one card; you read the answer at your next turn).' : propose === false ? ' The owner can add the verb conversations.propose to this key — then you can propose it to the person.' : '');
   const REACH_WORDS = { grant: 'through a grant of this key', instance: 'through the instance grant (every conversation here)', groups: 'through a Task Group grant' };
-  const RECIPE = { opener: ' This key opened it: pass force (--force) to end it anyway.', self: ' It is this conversation itself: pass force (--force) to end it anyway.' };
-  function endGate(t, args, label, { discountAsks = false, propose = null } = {}) {
+  const RECIPE = { opener: ' This key opened it: pass force (--force) to end it anyway.', self: ' It is this conversation itself: pass force (--force) to end it anyway.',
+    team: ' To end it all the same, in the middle of that: --force. To stop the turn that runs and nothing else: vibespace-team stop <member> --turn.' };
+  function endGate(t, args, label, { discountAsks = false, propose = null, team = null } = {}) {
     const own = t.by === 'opener' || t.by === 'self';
     if (args.force) return own ? null : { ok: false, code: 'force_not_yours', why: `force is honoured only for a conversation this key opened (or the calling conversation itself); this one is reached ${REACH_WORDS[t.by] || 'by another rule'} — nothing was stopped. ${doorOf(propose)}`, noticeName: label };
-    const teach = own ? RECIPE[t.by] : '';
+    const teach = team ? RECIPE.team : own ? RECIPE[t.by] : '';
     // only a chat conversation whose harness row keeps every sidecar fact can ever be judged idle by the hub — the SAME caps the
     // list builder reads (listFacts.capsOf): anything else is the person's to end, said, so a manager does not retry
     const caps = listFacts && typeof listFacts.capsOf === 'function' ? listFacts.capsOf(t.s.backend || 'claude') : (() => { try { return require('../backend-caps.js').capsOf(t.s.backend || 'claude'); } catch { return null; } })();   // a list that hands none: the builder's own default source (sourcesFrom capsOf)
@@ -1498,15 +1495,15 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     return { ok: true, s, id, by: (v && v.by) || null };   // lane end-obeys-verdict: how the key reached it (`opener` = it opened it)
   }
   return {
-    'conversations.open': async (args, { caller, keyId, team = null, opened = null, modeNamed = true, keeps = null, over = null }) => {
+    'conversations.open': async (args, { caller, keyId, team = null, says = null, pick = null, opened = null, modeNamed = true, keeps = null, over = null }) => {   // `says`, `pick` (row B-5418): what a team's record says of its new member; the sandbox and the approval its mode is picked with
       const spec = { cwd: args.cwd };
       for (const [from, to] of [['backend', 'backend'], ['mode', 'mode'], ['name', 'name'], ['model', 'model'], ['effort', 'effort'], ['permission', 'permissionMode'], ['task', 'taskId'], ['pool', 'accountId']]) if (args[from] != null) spec[to] = args[from];
       // --task: the Task Group is one the CALLER belongs to — conversations.bind's own rule (lane open-task-binds: the open now
       // writes the same membership a bind does, so it asks what a bind asks)
       if (spec.taskId) { const held = O().tasksUnread ? O().tasksUnread('opening a conversation in a Task Group') : null; if (held) return { ok: false, code: 'TASK_GROUPS_UNREAD', why: held }; }   // THE STORE HELD UNREAD (lane bl-windows): by its name, never «not in that Task Group»
       if (spec.taskId && !livingOf(caller.groups).includes(spec.taskId)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };   // B-3190 follow-up r2: its own cause on the For-you card (no grant cures it)
-      const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null } : null;
-      const r = await O().openConversation(spec, byOf(caller, keyId), { birthBy, modeNamed, ...(team ? { ofTeam: true } : {}) });
+      const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null, ...(team ? { says: says || {} } : {}) } : null;
+      const r = await O().openConversation(spec, byOf(caller, keyId, team), { birthBy, modeNamed, pick: team ? pick : null });
       if (r && !r.ok && r.later) {   // row B-5418: no answer in time, and its create goes on: its place is its own until that has ended, and what it opened after all has its opener's row
         if (typeof keeps === 'function') keeps();
         r.later.then((late) => { const wid = late && late.type === 'created' && late.sessionId; if (wid && typeof opened === 'function') opened(wid); }).finally(() => { if (typeof over === 'function') over(); }).catch((e) => console.warn(`[automation] an opening that answered late could not be written down: ${(e && e.code) || 'an error'}`));
@@ -1568,11 +1565,11 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (!t.ok) return t;
       const label = t.s.name || args.target || null;
       const propose = Array.isArray(ctx.scopes) ? ctx.scopes.includes('conversations.propose') : null;   // the cure's law 9: teach the propose door only to a key that holds it
-      const gate = endGate(t, args, label, { propose });
+      const gate = endGate(t, args, label, { propose, team: ctx.team });
       if (gate) return gate;
       // «forced» only when the gate WOULD have refused it — an idle own worker ended with the force word is no «ended mid-task»
       const cut = !!args.force && !!endGate(t, { ...args, force: false }, label);
-      const r = await O().endConversation({ webuiId: t.id }, { ...byOf(ctx.caller, ctx.keyId), ...(cut ? { forced: true } : {}) });
+      const r = await O().endConversation({ webuiId: t.id }, { ...byOf(ctx.caller, ctx.keyId, ctx.team), ...(cut ? { forced: true } : {}) });
       const key = keyOf(t.s);
       return r && r.ok ? { ok: true, target: idOf(t.s) || t.id, ...(key ? { link: 'vibespace://conversation/' + key } : {}), ...(r.unconfirmed ? { unconfirmed: true, why: r.why } : {}) } : r;
     },
@@ -1603,18 +1600,18 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       // it is in that list already: no open ask keeps it out (the sidebar's 归档 asks for none), and nothing here is «not archived». One whose un-archive is not on the disk yet is not: `archive` below would write it anew
       const inList = () => { const a = isArchived(f.sessionKey); return a === true ? !unarchiveOwed(f.sessionKey) : a; };
       let listed = inList();
-      const openAsks = () => (asksOf(f.sessionKey) || []).filter((i) => i && i.id), idsOf = (l) => l.map((i) => i.id), by = `automation:${keyId}`;
+      const openAsks = () => (asksOf(f.sessionKey) || []).filter((i) => i && i.id), idsOf = (l) => l.map((i) => i.id), by = ctx.team ? `team:${ctx.team}` : `automation:${keyId}`;
       const again = `archive it again as ${f.sessionKey}`;   // …the name every refusal over an ended conversation gives
-      const closes = ctx.team ? 'the person answers them' : 'the owner answers them, or pass resolveAsks';   // row B-5418: a team's lead dismisses no ask
+      const closes = ctx.team ? 'the person answers them' : 'the owner answers them, or pass resolveAsks';   // row B-5418: what a member asks the person is the person's to answer
       const asksWords = (ids) => `${ids.length} open For-you ask${ids.length === 1 ? '' : 's'} of that conversation (${ids.join(', ')})`;
       let open; try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: 'the For you list could not be read, so nothing was ended or archived', noticeName: label }; throw e; }   // B-44f3: For you held unread — its asks are unknown, never «none»
       if (open.length && !args.resolveAsks && (f.s || !listed)) return { ok: false, code: 'asks_open', why: `${asksWords(idsOf(open))} — ${closes}${f.s ? '' : `; then ${again}`}`, asks: idsOf(open), ...(f.s ? {} : { ended: true, sessionKey: f.sessionKey }), noticeName: label };
       const discountAsks = !!args.resolveAsks;   // the archive's recipe: the asks it resolves are no reason to refuse
-      if (f.s) { const gate = endGate({ s: f.s, id: f.id, by: v.by }, args, label, { discountAsks, propose: Array.isArray(ctx.scopes) ? ctx.scopes.includes('conversations.propose') : null }); if (gate) return gate; }   // the ONE end gate (lane end-obeys-verdict: must 1)
+      if (f.s) { const gate = endGate({ s: f.s, id: f.id, by: v.by }, args, label, { discountAsks, propose: Array.isArray(ctx.scopes) ? ctx.scopes.includes('conversations.propose') : null, team: ctx.team }); if (gate) return gate; }   // the ONE end gate (lane end-obeys-verdict: must 1)
       const cutA = !!(f.s && args.force && endGate({ s: f.s, id: f.id, by: v.by }, { ...args, force: false }, label, { discountAsks }));
       let ended = false, went = false, doubt = {}, tail = '';   // `doubt`: its machine did not confirm that its program is gone; `tail`: the same, at the end of a refusal's words
       if (f.s) {
-        const r = await O().endConversation({ webuiId: f.id }, { ...byOf(caller, keyId), ...(cutA ? { forced: true } : {}) }, { endTree: true });   // B-c134 cure: an archive ends the background tree
+        const r = await O().endConversation({ webuiId: f.id }, { ...byOf(caller, keyId, ctx.team), ...(cutA ? { forced: true } : {}) }, { endTree: true });   // B-c134 cure: an archive ends the background tree
         went = !!r && r.code === 'not_found';   // it had ended by itself meanwhile: archived as an ended one…
         if (went && (findSession(f.id) || [])[0] === f.s) return { ok: false, code: 'failed', why: 'the conversation could not be ended: it still runs, so no ask was dismissed and nothing was archived', noticeName: label };   // …only where its row is gone (round 690)
         if (!went && r && r.code === 'not_proven_gone') return { ok: false, code: r.code, why: `${r.why}; ${again} once they are gone`, ended: true, sessionKey: f.sessionKey, noticeName: label };
@@ -1724,7 +1721,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (no && no.away === true && unlisted) return { ok: false, code: 'store_unread', why: 'it may still run on a paired machine, and the conversation list, which says where it would start, could not be read — ask again once it is read', noticeName: label };
       if (no) return { ok: false, code: no.code, why: renamedWords(no), noticeName: label };
       // MAY IT COME BACK AT ALL: asked now, and once more when its turn in the line comes, over its record as it is then
-      const byPerson = (f) => (ctx.team ? require('../team-key.js').resumeOfTeam(require('../delivery-wake.js').endedHow(f && f.kept ? f : null), { mode: f && f.mode, code: f && f.byItself ? f.byItself.code : null }) : null);   // row B-5418 M3: what a person ended a team's key does not bring back
+      const byPerson = (f) => (ctx.team ? require('../team-opening.js').broughtBack(require('../delivery-wake.js').endedHow(f && f.kept ? f : null), { mode: f && f.mode, code: f && f.byItself ? f.byItself.code : null }) : null);   // row B-5418: what a person ended only the person brings back
       const stays = (f) => {
         const no = byPerson(f); if (no) return no;
         let archived = null; try { archived = isArchived(d.sessionKey); } catch { archived = null; }
@@ -1761,16 +1758,16 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         let f = null, unread = false; try { f = (await resumeFactsOf(d.sessionKey)) || null; unread = !!(f && f.unread); } catch { unread = true; }
         const no = stays(f); if (no) return unread && no.code !== 'archived' ? { ok: false, code: 'store_unread', why: 'its kept record could not be read' } : no;   // (what an unread record does not say ends nothing)
         if (rested && f && f.run && facts && !facts.unread && f.run.id !== (facts.run || {}).id) return { ok: false, code: 'not_ended', why: 'it has run since this resume was asked for, and ended again: who wants it back asks again' };   // (what was asked for is over: nobody asked for a start after that run's end)
-        const s = savedNow(); return s.no || ctx.still({ ranIn: ranIn(f), saved: s.saved, ...(rested ? { target: targetNow } : {}) });
+        const s = savedNow(); return s.no || ctx.still({ ranIn: ranIn(f), saved: s.saved, cwd: (f && f.cwd) || at.cwd, ...(rested ? { target: targetNow } : {}) });
       };
       // WHO WAS TOLD «QUEUED» IS TOLD ONCE THAT IT DID NOT START (主开发 r16921 (2)): it asked `status` for nothing until now, and only the journal knew. At its next turn, at no cost; a start says nothing, for `status` answers it.
       // ONCE AN ASKER, however often it asked while that waited (r17863; «asking again keeps its place» invites it): the last ask says it (`tells`), and one that has joined the start itself says it in its answer
       let mine = null; const asked = async () => { mine = await yet(); return mine; };   // (of several who asked for the same one, each hears its own reason)
       const slot = `${asker.id} ${d.sessionKey}`, before = tells.get(slot) || null;
       const ended = (r) => { if (tells.get(slot) !== asked) return; tells.delete(slot); if (!owed || r.ok !== false) return; const no = mine || r; try { tellAsker(asker, { key: d.sessionKey, code: no.code || null, why: (no.away || RENAMED[no.code] ? renamedWords(no) : no.why) || null }); } catch { /* the journal has the end, with its reason */ } };
-      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true } : {}) }, byKey: true, yet: asked, over: (r) => { rested = true; if (typeof ctx.over === 'function') ctx.over(); if (r) ended(r); else mine = null; }, still: (at) => { const n = goneOn(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
+      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.team ? `team:${ctx.team}` : ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf(ctx.team ? byOf(ctx.caller, null, ctx.team) : { kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true, ...(mode.pick === undefined ? {} : { tools: mode.pick }) } : {}) }, byKey: true, yet: asked, over: (r) => { rested = true; if (typeof ctx.over === 'function') ctx.over(); if (r) ended(r); else mine = null; }, still: (at) => { const n = goneOn(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
       waits = !!(q.ok && q.position > 0);
-      if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
+      if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this ${ctx.team ? 'team' : 'key'}'s resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       if (typeof ctx.keeps === 'function') ctx.keeps();   // the line says when its start has ended (`over`), also past the bound of this answer
       const base = { target: d.conversationId, sessionKey: d.sessionKey, link: `vibespace://conversation/${d.sessionKey}`, desktop: (() => { try { return rowDesktopOf(d.sessionKey) || null; } catch { return null; } })(), note };
       const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)
@@ -1779,7 +1776,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const r = await q.result; if (before && r && r.rests && tells.get(slot) === asked) tells.set(slot, before);   // (it rests on: whoever was to tell its end still is)
       if (r && !r.ok && (r.away || RENAMED[r.code])) return { ok: false, code: r.code, why: renamedWords(r), noticeName: label };
       if (r && r.rests) return { ok: false, code: r.code, why: `${r.why}. The resume that was asked for before this one waits in the line and is looked at again each minute`, noticeName: label };   // (joined to one whose turn had just come)
-      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD, 'key_revoked', 'not_ended', ...require('../team-key.js').TEAM_CODES, ...Object.values(require('../automation-keys.js').LIMIT_CODES)].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
+      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD, 'key_revoked', 'not_ended', ...(ctx.team ? require('../team-opening.js').START_CODES : ['team_member']), ...Object.values(require('../automation-keys.js').LIMIT_CODES)].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
       return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : q.joined || !r.permission ? ran : { permission: r.permission }), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },
     // B-2083 unit A (主开发 r5167 / r5180): set or clear the target's POOL PIN through the person's pin road's ONE writer (the `pin` its
@@ -1827,7 +1824,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         let v = null; try { v = ctx.reach(targetOf({ conversationId: idOf(s), webuiId: h.sessionId, groups: gl, ...require('./groups-hold.js').fact() }, glr === null ? null : lineageOfIds(gl))); } catch { v = null; }   // the stop's reach (as the end verb's)
         return { turn: h && h.turn !== undefined ? h.turn : null, granted: !!(v && v.ok), ...(v && v.code === 'groups_unreadable' ? { unreadable: true } : {}),
           ...(h && (h.job === 'running' || h.job === 'unknown') ? { job: h.job } : {}),   // r14986 C2: a running job's handle is «in use»
-          ...(v && v.code === 'team_worker' ? { team: String(v.why || 'a conversation holding it is a worker of a team') } : {}),   // row B-5418: said as it is, for no wider reach would cure it
+          ...(v && v.code === 'team_member' ? { team: String(v.why || 'a conversation holding it is a member of a team') } : {}),   // row B-5418: said as it is, for no wider reach would cure it
           ...(v && v.code === 'excepted' ? { excepted: { why: String(v.why || 'the owner left that conversation out of this grant\'s reach'), ...(v.reach ? { reach: v.reach } : {}) } } : {}) };   // round wztkervx5 (a): the exception's own words
       });
       const v = require('../browser-profiles.js').stopVerdict({ live: true, holders, kind: row.kind || null, takenOver: typeof row.takenOver === 'boolean' ? row.takenOver : null,
@@ -1945,6 +1942,31 @@ const ticksKept = (session) => (shared.ticks ? shared.ticks.kept(session) : sess
 function stillOwed(key, owes) { const { ticked = null, ...rest } = owes || {}, on = (ticked && shared.ticks && shared.ticks.goesOn(key, ticked)) || null; return rest.mark || on ? { ...rest, ...(on ? { ticked: on } : {}) } : null; }
 /** …and a create's own ticks, judged once as it is heard (PURE askedOf): `ws._personPage`, the proof its socket has, for a grant is a person's → { ok, said, rows } | a refusal by name */
 const ticksAsked = (raw, ws) => TICKS.askedOf(raw, { person: !!ws && ws._personPage === true, nameOf: (kind, id) => (shared.ticks ? shared.ticks.nameOf(kind, id) : '') });
+/** row B-5418: A START THAT SHALL LEAD A TEAM (`leads`: that group, `leadsFrom`: who led it as the page showed, for one that is made; src/server/team-press.js) is judged before anything runs, and once its window stands it leads → { ok } | a refusal by name; the second: null where none was asked */
+const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs): the page words it with t()
+const TWO_TEAMS = i18nKey('A conversation is of one team alone, and this start names two: “{a}” and “{b}”. Take one of them out, then press again.');
+const leadsAsked = (data, ws) => twoTeams(data) || (data.leads === undefined || data.leads === null ? { ok: true } : shared.teamPress.mayStart(data, { person: !!ws && ws._personPage === true }));
+/** …and one that names two teams starts nothing: a conversation is of one alone → a refusal by name | null */
+function twoTeams(data) {
+  const tk = shared.tasks, of = tk && typeof tk.ledOf === 'function' ? spawnGroupIds(data).filter((id) => tk.ledOf(id) && !tk.get(id).archived) : []; if (of.length < 2) return null;
+  const [a, b] = of.map((id) => String(tk.get(id).title || id).slice(0, 80)); return { ok: false, code: 'in_other_team', message: `a conversation is of one team alone, and this start names two: «${a}» and «${b}». Nothing was started`, i18n: { key: TWO_TEAMS, params: { a, b } } };
+}
+/** …A MEMBER OF A TEAM THAT A PERSON BRINGS BACK, or starts again, from its own window: what its create goes by is put into `data`, or it stays as it stands. It does no more unasked than its lead may now, as by every other road (src/server/team-acts.js atStart); a mode
+ *  that they picked for it by hand stands, the one this press names too (`person`: the page's socket has the proof). Where nobody can say what it may do it asks before each step: the person sits before it, so nothing is refused. A program
+ *  that has no such mode starts as it stands, and the team's page names it */
+async function teamResumes(data, { person = false, adapter = null } = {}) {
+  if (typeof shared.teamStart !== 'function' || data._typedHere || data.heldSid || data.keeperSid || (person === true && data.spawnOriginHint && data.spawnOriginHint.permissionByHand === true)) return;
+  const key = `${data.backend || 'claude'}:${data.resumeId}`; let f = null, t = null, saved = null, unsaid = false;
+  try { const k = await require('./boot-restore.js').keptRecordOf(key); f = k && k.meta ? require('./resume-line.js').keptFacts({ meta: k.meta }) : null; } catch { f = null; }
+  try { saved = require('../saved-mode.js').savedMode(sharedOps.savedWith(key)) || null; } catch { unsaid = true; }   // (…held just now: of no team, it starts as ever)
+  try { t = await shared.teamStart(key, { pressed: true, hostId: data.hostId || null, ranIn: f ? f.permission : null, saved, ofTeam: !!f && f.ofTeam }); } catch { t = { ok: false }; }
+  if (t && unsaid) t = { ok: false };
+  if (t && !t.ok) { const C = require('../team-ceiling.js'), c = C.ceiling({ agent: data.backend || 'claude', bounds: [C.ASK], alone: 'ask', fence: require('./hand-mode.js').fenceAt(adapter, data.hostId) }); t = c.ok ? { mode: c.mode, ...(c.pick ? { pick: c.pick } : {}) } : null; }
+  if (t && !t.byHand) Object.assign(data, { permissionMode: t.mode, extraArgs: undefined, ...(t.pick !== undefined ? { tools: t.pick || undefined } : {}), ...(t.mode !== PLAN ? { _planJudged: true } : {}) });
+}
+const leadBegins = (data, id) => (data.leads ? shared.teamPress.begins(data.leads, id, data.leadsFrom) : null);
+/** …what the conversation of window `id` is told of its place in a team, as it stands now (src/server/team-acts.js told) → { mark, text } | null: nothing can be said now */
+const teamTold = (s, id) => (shared.teamActs ? shared.teamActs.told(s, id) : null);
 /** A TERMINAL THAT IS NOBODY (row B-0848) owes what its start gave to the conversation it held, until that one is proven left: it is read as the terminal of that one, whose beginning is judged as ever. One that a Restart began owes it to
  *  its first, proven begun there and not taken yet (`_outOwed`: what a person left the one before out of waits to be written for it) */
 const heldAs = (s) => {
@@ -2022,6 +2044,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
-  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, startGroupsOf, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
+  OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
+  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

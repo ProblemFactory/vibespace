@@ -696,7 +696,7 @@ const idCaptureFailures = (panel, tasks, props) => {
   const bad = [];
   if (!/if \(el\) \{ const id = i\.id, key = i\.sessionKey; el\.style\.cursor = 'pointer'; el\.onclick = \(\) => jump\(key, byId\(id\)\); \}/.test(panel) || /jump\(i\.sessionKey, i\)/.test(panel)) bad.push('the arrival toast\'s click keeps the item, not its id');
   if (!/const gid = g\.id;\s*bar\.onclick = \(e\) => \{ e\.stopPropagation\(\); this\.app\.openTaskDetail\(gid\); \};/.test(tasks) || !/this\._showTaskContextMenu\(e\.clientX, e\.clientY, gid\);/.test(tasks)) bad.push('the Task View bars keep the group, not its id');
-  if (!/const gid = g\.id;\s*cb\.onchange = \(\) => \{ cb\.checked \? sidebar\._taskBind\(gid, s\) : sidebar\._taskUnbind\(gid, s\); \};/.test(props)) bad.push('Session Properties\' Task Group toggles keep the group, not its id');
+  if (!/const gid = g\.id;\s*cb\.onchange = \(\) => tickBack\(cb, cb\.checked \? sidebar\._taskBind\(gid, s\) : sidebar\._taskUnbind\(gid, s\)\);/.test(props)) bad.push('Session Properties\' Task Group toggles keep the group, not its id');
   return bad;
 };
 {

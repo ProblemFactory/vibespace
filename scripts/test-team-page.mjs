@@ -1,0 +1,243 @@
+#!/usr/bin/env node
+// test-team-page — A TEAM ON THE PAGE, WHAT CAN BE JUDGED WITHOUT ONE (row B-5418, 主开发 r18278 / r18288, lane bl-design; src/lib/team-model.js, team-words.js, sidebar-team.js, team-window.js).
+//   ① where a team is drawn: inside the first group above it that is at work, else as a block of its own; one that is being made nowhere
+//   ② what a member does now, and what its team's line says of all of them
+//   ③ the limits as a form holds them: what the page sends the hub takes, and says the same; the two lists of models each keep their entries
+//   ④ a choice in a list of models means to the hub what it says on the page
+//   ⑤ what still misses before a team can be made · ⑥ every answer of the hub's doors has its sentence, in each language
+//   ⑦ before a lead is archived, or taken out by hand, its team is named; a yes never undoes what another page did meanwhile · ⑧ who of a team is on the list, and which of them leads · ⑨ every press of the team's window does something
+//   ⑩ what the lead's card says of the members follows them, with no redraw of the list · ⑪ the form's press: an answer that is late lets another form be, a start that is refused leaves what was entered
+//   ⑫ looked at as a team and turned back, a form has its machine again · ⑬ of one team alone · ⑭ a tick that the hub refused goes back
+// Run: node scripts/test-team-page.mjs   (the page itself, with its windows: test-team-page-chrome)
+import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { anchored } from './scratch.mjs';
+import { dictEntries } from './i18n-extract.mjs';
+const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), href = (f) => pathToFileURL(f).href;
+const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b), MK = mutantCopies('team-page', REPO);
+const MODEL = 'src/lib/team-model.js', WORDS = 'src/lib/team-words.js', SIDE = 'src/lib/sidebar-team.js', WINDOW = 'src/lib/team-window.js', FORM = 'src/lib/new-session-team.js';
+const without = async (f, from, to, name) => import(href(MK.write(f, anchored(text(f), from, to, name), name, { esm: true })));
+/** a module of the page over this suite's own answers, words and questions (`globalThis.__page`), `pairs` changed in it besides */
+const stand = async (f, line, name, ...pairs) => import(href(MK.write(f, pairs.reduce((s, [from, to]) => anchored(s, from, to, name), anchored(text(f), line, 'const { fetchJson, showToast, showConfirmDialog } = globalThis.__page, escHtml = String;', name)), name, { esm: true })));
+const turn = () => new Promise((done) => setImmediate(done));
+globalThis.__page = { fetchJson: (...a) => globalThis.__page.hub(...a), showToast: (...a) => globalThis.__page.say(...a), showConfirmDialog: (...a) => globalThis.__page.question(...a) };
+const TM = await import(href(path.join(REPO, MODEL))), TW = await import(href(path.join(REPO, WORDS))), TS = await import(href(path.join(REPO, SIDE)));
+const TR = require('../src/team-record.js'), TO = require('../src/team-opening.js'), PRESS = require('../src/server/team-press.js'), STAMP = require('../src/list-stamp.js');
+
+const led = (more = {}) => ({ lead: 'claude:l', limits: TR.limitsOf({}), members: [], ...more });
+console.log('① where a team is drawn');
+{
+  const list = [{ id: 'g1' }, { id: 't1', led: led(), parents: ['g1'] }, { id: 'g2', archived: true }, { id: 't2', led: led(), parents: ['g2'] }, { id: 't3', led: led(), parents: ['g2', 'g1'] }, { id: 't4', led: led() }, { id: 't5', led: led({ lead: null, making: true }), parents: ['g1'] }, { id: 't6', led: led(), archived: true, parents: ['g1'] }, { id: 't7', led: led(), parents: ['g-elsewhere'] }];
+  const at = (M) => { const r = M.blocksOf(list); return { blocks: r.blocks.map((g) => g.id), inside: [...r.inside].map(([k, v]) => [k, v.map((g) => g.id)]) }; }, want = { blocks: ['g1', 'g2', 't2', 't4', 't6', 't7'], inside: [['g1', ['t1', 't3']]] };
+  ok(same(at(TM), want), 'in the block of the first group above it that is at work, else by itself; what is put away and what is being made stand as such', at(TM));
+  ok(same(TM.parentsFor(list).map((g) => g.id), ['g1']), 'a new team may belong to a group that is at work, never to a team', TM.parentsFor(list).map((g) => g.id));
+  const R1 = await without(MODEL, 'if (isMaking(g)) continue;', '', 'draws-what-is-being-made'), R2 = await without(MODEL, 'return up && !up.archived && !isTeam(up);', 'return !!up;', 'inside-what-is-put-away');
+  ok(at(R1).inside[0][1].includes('t5'), 'RED (a team that is being made is drawn): it stands there without a lead', at(R1)); ok(at(R2).inside.some(([k]) => k === 'g2'), 'RED (inside whatever is above it): it is drawn in a group that is put away, where nobody looks', at(R2));
+}
+
+console.log('② what a member does');
+{
+  const table = (M) => [{ runs: true, turn: 'running' }, { runs: true, turn: 'waiting' }, { runs: true, turn: 'idle' }, { runs: true }, { runs: true, turn: 'idle', state: 'needs-input' }, { runs: true, turn: 'running', asks: 1 }, { runs: false, asks: 2 }, { runs: false, state: 'needs-input' }, { runs: false, turn: 'running' }, {}].map((x) => M.doesNow(x));
+  const want = ['works', 'waits', 'rests', 'rests', 'waits', 'waits', 'waits', null, null, null]; ok(same(table(TM), want), 'it works while its turn runs, it waits where it asked the person, a question in For you stands without it, and what it declared ends with it', table(TM));
+  ok(same(TM.lineOf(table(TM)), { n: 10, busy: 1, waits: 4 }), 'the line counts them all, the ones at work and the ones that wait', TM.lineOf(table(TM)));
+  const R = await without(MODEL, "if (asks > 0) return 'waits'; if (!runs) return null;", "if (asks > 0) return 'waits';", 'a-state-outlives-its-run'); ok(R.doesNow({ runs: false, state: 'needs-input' }) === 'waits', 'RED (an end is not asked for): one that is stopped waits for ever');
+  // a terminal's turn is followed by nobody, and the hub's list says «idle» of it whatever it does
+  const term = (M) => [{ mode: 'terminal', turn: 'idle' }, { mode: 'terminal', turn: 'idle', state: 'working' }, { mode: 'terminal', turn: 'idle', state: 'done' }, { mode: 'terminal', turn: 'idle', state: 'blocked' }, { mode: 'chat', turn: 'idle', state: 'working' }, { mode: 'chat', turn: 'running' }, { mode: 'chat' }, null].map((w) => M.doesNow({ runs: true, turn: M.turnOf(w), state: w && w.state }));
+  const R2 = await without(MODEL, "(!w ? '' : w.mode === 'chat' ? w.turn || 'idle' : null)", "((w && w.turn) || 'idle')", 'a-terminal-is-idle'), R3 = await without(MODEL, "(!w ? '' : w.mode", "(!w ? null : w.mode", 'what-is-not-known-is-a-terminal');
+  ok(same(term(TM), ['runs', 'works', 'runs', 'waits', 'rests', 'works', 'rests', 'on']) && term(R2)[0] === 'rests' && term(R2)[1] === 'rests' && term(R3)[7] === 'runs', 'of one in a terminal it says what that one declared, and else that it runs, never that it has nothing to do; one that is not on the list yet runs, and nobody calls it a terminal. RED (the list\'s «idle» is taken for its word): it has, in the middle of its work. RED (what is not known is a terminal): so says the page of a chat that has just begun', { now: term(TM), red: term(R2), new: term(R3) });
+  ok(/rests: \(\) => t\('has nothing to do'\), runs: \(\) => t\('runs in a terminal'\), on: \(\) => t\('Running'\) \}/.test(text(WINDOW)) && text(WINDOW).includes('turn: turnOf(') && text(SIDE).includes('turn: turnOf('), 'its page has a word for that, and both places ask the same');
+  // who stopped is on no list until a poll brings it, and no message of the hub says so: the page hears each new list. (Driven by presses: test-team-page-chrome, «stopped, its row offers to bring it back»)
+  { const hears = (w, s) => { const m = s.slice(s.indexOf('\n  _mergeAndRender() {'), s.indexOf('this._sessionDigest', s.indexOf('\n  _mergeAndRender() {'))); return /unhear = sidebar\.hearList\(look\);/.test(w) && /offGlobal\(heard\); unhear\(\);/.test(w) && m.indexOf('this._merge();') > 0 && m.indexOf('of this._listHears || []') > m.indexOf('this._merge();'); }, S = text('src/lib/sidebar.js');
+    ok(hears(text(WINDOW), S) && !hears(text(WINDOW), S.replace('for (const fn of this._listHears || [])', 'for (const fn of [])')) && !hears(text(WINDOW).replace('sidebar.hearList(look)', '() => {}'), S), 'its page looks again behind each new list, and stops with its window; RED: a list that tells nobody, and a page that does not ask'); }
+}
+
+console.log('③ the limits, as a form holds them');
+{
+  const AG = ['claude', 'codex'], hub = (form) => { const p = TR.limitsPlan(JSON.parse(J(TM.limitsFrom(form)))); return p.ok ? p.limits : p.code; }, given = TR.limitsOf({ most: 9, alone: 'ask', agents: { claude: { by: 'only', only: ['opus'], not: ['haiku'], effort: 'high' }, codex: { on: false }, 'a-later-one': { accounts: 'billed' } } });
+  ok(same(TR.limitsFacts(hub(TM.formOf(null, AG))), TR.limitsFacts(TR.limitsOf({}))) && same(TM.limitsFrom(TM.formOf(null, AG)).agents, {}), 'a form nobody touched says the usual, and no program has a row of its own', hub(TM.formOf(null, AG)));
+  ok(same(TR.limitsFacts(hub(TM.formOf(given, AG))), TR.limitsFacts(given)), '…what stands comes back as it stood, a program this page does not show among it', { got: hub(TM.formOf(given, AG)), given });
+  const f = TM.formOf(given, AG); f.agents.claude.by = 'not'; const back = hub(f); ok(same([back.agents.claude.by, back.agents.claude.not, back.agents.claude.only], ['not', ['haiku'], ['opus']]), 'the two lists each keep their entries, whichever is in force', back.agents.claude);
+  f.agents.claude.not.push('sonnet'); ok(!given.agents.claude.not.includes('sonnet'), 'a form is a copy: what is pressed there changes nothing that was read');
+  ok(same([' 7 ', '0', '1', '50', '51', '', '2.5', 'ten', '-3', '1e1'].map(TM.mostFrom), [7, null, 1, 50, null, null, null, null, null, null]), 'a number of members is a whole one in its bounds', [' 7 ', '0', '1', '50', '51', '', '2.5', 'ten', '-3', '1e1'].map(TM.mostFrom));
+  ok(same(TM.sumOf(TM.formOf(given, AG), AG), { most: 9, alone: 'ask', off: ['codex'], models: [{ agent: 'claude', by: 'only', list: ['opus'] }] }), 'a closed fold says what differs from the usual', TM.sumOf(TM.formOf(given, AG), AG));
+  const R = await without(MODEL, 'const l = limitsOf(limits || {});', 'const l = limits;', 'the-form-is-what-was-read'), g2 = R.formOf(given, AG); let wrote = false; try { g2.agents.claude.only.push('sonnet'); wrote = given.agents.claude.only.includes('sonnet'); } catch { wrote = true; }
+  ok(wrote, 'RED (no copy): a press in the form reaches into what the hub said, or cannot be made at all');
+}
+
+console.log('④ a choice in a list of models');
+{
+  const MENU = [{ id: 'default', label: 'Default' }, { id: 'opus', label: 'Opus' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'sonnet', label: 'Sonnet' }, { id: 'house-model', label: 'House' }], all = TM.modelChoices(MENU), rows = MENU.map((m) => ({ id: m.id }));
+  ok(same(all, [{ value: 'opus', label: 'Opus' }, { value: 'sonnet', label: 'Sonnet' }, { value: 'house-model', label: 'House' }]), 'a family once, by its one word, and by itself what belongs to none', all);
+  ok(same(TM.modelChoices(MENU, ['opus']).map((c) => c.value), ['sonnet', 'house-model']), 'what stands in the list is not offered again');
+  const asks = (by, list, model) => { const r = TO.opening({ limits: TR.limitsOf({ agents: { claude: { by, [by]: list } } }), agent: 'claude', model, rows }); return r.ok ? 'may' : r.code; }, table = all.flatMap((c) => [[c.value, asks('not', [c.value], c.value === 'opus' ? 'claude-opus-5-5' : c.value), asks('only', [c.value], c.value === 'opus' ? 'claude-opus-5-5' : c.value), asks('only', [c.value], c.value === 'sonnet' ? 'opus' : 'sonnet')]]);
+  ok(table.every(([, not, only, other]) => not !== 'may' && only === 'may' && other !== 'may'), 'left out, the hub opens none of it; allowed alone, it opens that and nothing else; a family names its newer ones too', table);
+  ok(TM.modelName(MENU, 'opus') === 'Opus' && TM.modelName(MENU, 'claude-opus-5-5') === 'Opus 5.5' && TM.modelName(MENU, 'gone-model') === 'gone-model', 'an entry is called as the menu calls it, a family by its word, and one the menu has no more by its own name', [TM.modelName(MENU, 'opus'), TM.modelName(MENU, 'claude-opus-5-5')]);
+}
+
+console.log('⑤ what still misses');
+{
+  const agents = [{ id: 'claude' }, { id: 'opencode', reason: 'no_messages' }], at = (o, M = TM) => { const r = M.missing({ title: 'Harbour', agent: 'claude', agents, ...o }); return r ? `${r.row}:${r.why}` : null; };
+  const got = [at({}), at({ title: '  ' }), at({ most: '60' }), at({ agent: 'opencode' }), at({ agent: 'opencode', lead: 'claude:c' }), at({ agent: 'opencode', agents: null }), at({ title: '', agent: 'opencode' })];
+  ok(same(got, [null, 'name:name', 'team-limits:most', 'backend:no_messages', null, null, 'name:name']), 'a name, a number, a program that can lead; one that runs already is no question of a program; what the hub did not answer yet holds nobody up', got);
+}
+
+console.log('⑥ what the page says');
+{
+  const press = text('src/server/team-press.js'), codes = [...new Set([...press.matchAll(/\bno\((?:err\.code \|\| )?'([a-zA-Z_]+)'/g)].map((m) => m[1]).concat(Object.keys(TR.REFUSALS), 'list_changed', 'lead_changed', 'unknown_parent'))];
+  // the page sends no such thing, or the sentence of another door says it: what is torn or not said, a fault, and an agent's own refusals
+  const OTHER = { bad_args: 'the page sends whole answers', failed: 'a fault: its own words', team_member: 'an automation key', team_open: 'an automation key', led_by_person_only: 'an agent' }, wordless = codes.filter((c) => !TW.knowsNo(c) && !(c in OTHER));
+  ok(codes.length > 10 && wordless.length === 0 && Object.keys(OTHER).every((c) => codes.includes(c) && !TW.knowsNo(c)), `every refusal of the person's doors has its sentence here (${codes.length} codes)`, wordless);
+  ok(Object.keys(PRESS.CANNOT_LEAD).every((r) => TW.cannotLead({ reason: r }) !== '') && TW.cannotLead({ reason: 'in_other_team', team: 'Quay' }).includes('Quay') && TW.cannotLead({}) === '' && TW.cannotLead(null) === '', 'why a conversation cannot lead: each of the hub\'s reasons', Object.keys(PRESS.CANNOT_LEAD));
+  ok(TW.teamNo({ code: 'nobody_knows', error: 'the hub\'s own words' }).includes('the hub\'s own words') && TW.teamNo(null).length > 10 && !TW.knowsNo('constructor') && TW.teamNo({ code: 'constructor' }).length > 0, 'a code this page does not know is said in the hub\'s words, and no answer is said as such', TW.teamNo(null));
+  ok(codes.includes(STAMP.LIST_CHANGED) && TW.knowsNo(STAMP.LIST_CHANGED), 'the limits that were changed elsewhere meanwhile are one of them');
+  const keys = [...new Set([MODEL, WORDS, SIDE, WINDOW, FORM, 'src/lib/team-limits.js'].flatMap((f) => [...text(f).matchAll(/\b(?:t|tr)\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, '\'')).concat([...text(f).matchAll(/\btc\('([^']+)', '((?:[^'\\]|\\.)+)'/g)].map((m) => `${m[1]}::${m[2]}`))))];
+  for (const d of ['zh', 'ja']) { const has = new Set(dictEntries(text(`src/lib/i18n-${d}.js`)).map((e) => e.key)), none = keys.filter((k) => !has.has(k)); ok(keys.length > 80 && none.length === 0, `each of the page's ${keys.length} sentences about a team stands in ${d}`, none); }
+}
+
+/** the list's half of it, over a stand-in for the rest of the sidebar */
+const sideOf = (M, { tasks, sessions, gone = [] }) => { class Side { } M.installSidebarTeam(Side); return Object.assign(new Side(), { _tasks: tasks, _allSessions: sessions, isArchived: (r) => gone.includes(typeof r === 'object' ? r.sessionKey : r), _memberKey: (s) => s.sessionKey, _getSessionStateKey: (k) => k, _membersOf: (g, rows) => new Map((g.sessions || []).map((k) => [k, { s: rows.find((r) => r.sessionKey === k) || null }])) }); };
+console.log('⑦ before a lead is archived');
+{
+  const sessions = ['a', 'b', 'c', 'd'].map((x) => ({ sessionKey: `claude:${x}` })), [a, b, c, d] = sessions, tasks = [{ id: 'T1', title: 'Harbour', led: led({ lead: 'claude:a' }), sessions: ['claude:a', 'claude:b'] }, { id: 'T2', title: 'Quay', archived: true, led: led({ lead: 'claude:c' }), sessions: ['claude:c'] }, { id: 'G', title: 'Everything', sessions: ['claude:d'] }, { id: 'T3', title: 'Pier', led: led({ lead: null }), sessions: ['claude:b'] }];
+  const x = sideOf(TS, { tasks, sessions }), named = (rows, o = x) => o._teamsLedBy(rows).map((g) => g.title), ran = []; for (const r of [b, c, d]) x._archiveAsks([r], () => ran.push(r.sessionKey));
+  ok(same(named([a]), ['Harbour']) && same(named(['claude:a']), ['Harbour']) && same(named([b, c, d]), []) && same(named([d, a, b]), ['Harbour']), 'the team that loses its lead by it is named, by the row or by its key; a member, the lead of a team that is put away and any other conversation name none', [named([a]), named([b, c, d])]);
+  ok(same(ran, ['claude:b', 'claude:c', 'claude:d']) && same(named([a], sideOf(TS, { tasks, sessions, gone: ['claude:a'] })), []), 'whoever leads nobody is archived at once, and one that is archived already is brought back without a question', ran);
+  ok(x._leadAwayWords(x._teamsLedBy([a])).length === 1 && x._leadAwayWords(x._teamsLedBy([a]))[0].includes('Harbour'), 'the question says which team, and that it is without a lead from then on', x._leadAwayWords(x._teamsLedBy([a])));
+  const doors = text('src/lib/sidebar-state.js'), DOORS = ['toggleArchive', 'archiveProject', 'archiveSessions'];
+  ok(DOORS.every((n) => new RegExp(`proto\\.${n} = function\\([^\\n]{0,60}\\{[^\\n]{0,240}this\\._archiveAsks`).test(doors)) && text('src/lib/sidebar-workbench.js').includes('lost = this._teamsLedBy?.(archList)'), 'every door that archives asks it: a card, a project, a folder\'s many, the marks of the manage mode');
+  const adds = ['src/lib/sidebar-state.js', 'src/lib/sidebar-workbench.js'].flatMap((f) => text(f).split('\n').filter((l) => /_archivedIds\.add\(/.test(l)).map(() => f)); ok(adds.length === 5, 'and no other line of the page archives one: a new one has to ask too', adds);
+}
+
+console.log('⑦ …or taken out of its team by hand, and a yes that comes late');
+{
+  const ASKS = "import { showConfirmDialog, showToast } from './utils.js';", tasksOf = (await import(href(path.join(REPO, 'src/lib/sidebar-tasks.js')))).installSidebarTasks, sessions = ['a', 'b'].map((x) => ({ sessionKey: `claude:${x}` })), tasks = [{ id: 'T1', title: 'Harbour', led: led({ lead: 'claude:a' }), sessions: ['claude:a', 'claude:b'] }, { id: 'G', title: 'Everything', sessions: ['claude:a'] }];
+  const out = async (install, side, id, s, answer) => {
+    class Side { } install(Side); side.installSidebarTeam(Side); const sent = [], asked = []; globalThis.__page.question = async (q) => { asked.push(q); return answer; };
+    const x = Object.assign(new Side(), { _tasks: tasks, isArchived: () => false, _memberKey: (r) => r.sessionKey, _getSessionStateKey: (r) => (typeof r === 'object' ? r.sessionKey : r), _taskApi: async (m, url) => { sent.push(url); return { ok: true }; } }), p = x._taskUnbind(id, s), atOnce = sent.length; return { r: await p, sent: sent.length, atOnce, asked: asked.map((q) => q.message.join(' ')) };
+  };
+  const side = await stand(SIDE, ASKS, 'asks-a-stand-in'), no = await out(tasksOf, side, 'T1', sessions[0], false), yes = await out(tasksOf, side, 'T1', sessions[0], true), member = await out(tasksOf, side, 'T1', sessions[1], false), elsewhere = await out(tasksOf, side, 'G', sessions[0], false);
+  ok(no.r === false && no.sent === 0 && no.asked.length === 1 && no.asked[0].includes('Harbour') && yes.sent === 1 && yes.r.ok, 'the lead of a team is taken out of it after a yes that names the team, and a No leaves it there and says so to the tick that was pressed', { no, yes });
+  ok(member.atOnce === 1 && member.asked.length === 0 && elsewhere.atOnce === 1 && elsewhere.asked.length === 0, 'a member goes at once, and so does the lead out of any other group', { member, elsewhere });
+  const R = await without('src/lib/sidebar-tasks.js', 'return asks ? asks.then((yes) => (yes ? go() : false)) : go();', 'return go();', 'takes-the-lead-out-unasked'), red = await out(R.installSidebarTasks, side, 'T1', sessions[0], false); ok(red.sent === 1, 'RED (the question is not waited for): a No takes the lead out all the same', red);
+
+  const STATE = 'src/lib/sidebar-state.js', late = async (M) => { class Side { } M.installSidebarState(Side); const gone = new Set(); let go = null; const x = Object.assign(new Side(), { isArchived: (k) => gone.has(k), _toggleArchive: (k) => (gone.has(k) ? gone.delete(k) : gone.add(k)), _archiveAsks: (rows, then) => { go = then; } }); x.toggleArchive('claude:a'); const before = gone.size; gone.add('claude:a'); go(); return { before, gone: [...gone] }; };
+  const was = await late(await import(href(path.join(REPO, STATE)))), R2 = await late(await without(STATE, 'if (!this.isArchived(sessionOrKey)) this._toggleArchive(sessionOrKey);', 'this._toggleArchive(sessionOrKey);', 'a-yes-turns-it-round'));
+  ok(was.before === 0 && same(was.gone, ['claude:a']), 'a yes archives, also where another page archived it while the question stood', was); ok(R2.gone.length === 0, 'RED (the yes turns round whatever stands by then): it brings the conversation back', R2);
+}
+
+console.log('⑧ who of a team is on the list');
+{
+  const sessions = ['a', 'b', 'c'].map((x) => ({ sessionKey: `claude:${x}` })), team = { id: 'T', led: led({ lead: 'claude:b' }), sessions: ['claude:a', 'claude:b', 'claude:away'] }, x = sideOf(TS, { tasks: [team], sessions }), f = x._teamFaces(team, sessions), g = x._teamFaces({ ...team, led: led({ lead: 'claude:away' }) }, sessions);
+  ok(f.lead === sessions[1] && same(f.members.map((s) => s.sessionKey), ['claude:a']) && f.all.length === 2, 'its lead, wherever it stands on the list, and the others', { lead: f.lead, members: f.members });
+  ok(g.lead === null && g.members.length === 2 && g.names.includes('claude:away'), 'a lead that is not on this list makes nobody else the lead, and is counted as one that is drawn', g.names);
+}
+
+console.log('⑨ every press of the team\'s window');
+{
+  const src = text(WINDOW), drawn = new Set([...src.matchAll(/press\('([a-z]+)'/g)].map((m) => m[1]).concat([...src.matchAll(/data-act="([a-z]+)"/g)].map((m) => m[1]))), body = src.slice(src.indexOf('async function act('), src.indexOf("root.addEventListener('click'")), does = (a) => body.includes(`name === '${a}'`) || new RegExp(`COMMAND = \\{[^}]*\\b${a}: '`).test(src);
+  const idle = [...drawn].filter((a) => !does(a)); ok(drawn.size >= 10 && idle.length === 0, `each of the ${drawn.size} buttons it draws is answered`, idle);
+  const cards = text('src/lib/session-card.js'), used = [...src.matchAll(/'(session\.[a-zA-Z]+)'/g)].map((m) => m[1]); ok(used.length >= 5 && used.every((id) => cards.includes(`id: '${id}'`)), 'and does with a member what its card does, by the card\'s own commands', used);
+}
+
+/** as little of a page as these modules touch */
+const thing = (cls = '') => ({ className: cls, textContent: '', dataset: {}, kids: [], up: null, value: '', options: [], on: new Set(), classList: null, setAttribute() { }, addEventListener() { }, dispatchEvent() { return true; }, append(...k) { k.forEach((x) => this.appendChild(x)); }, appendChild(k) { this.kids.push(k); k.up = this; return k; }, after(k) { const all = this.up.kids; all.splice(all.indexOf(this) + 1, 0, k); k.up = this.up; }, remove() { this.up.kids = this.up.kids.filter((k) => k !== this); } });
+const element = (cls) => { const e = thing(cls); e.classList = { add: (c) => e.on.add(c), remove: (c) => e.on.delete(c), contains: (c) => e.on.has(c) }; return e; };
+const under = (e, cls) => e.kids.flatMap((k) => [...(k.className.includes(cls) ? [k] : []), ...under(k, cls)]);
+
+console.log('⑩ what the lead\'s card says follows its members');
+{
+  const card = (M) => {
+    const rows = ['l', 'a', 'b'].map((x) => ({ sessionKey: `claude:${x}`, status: 'live', webuiId: `w-${x}`, sessionId: x })), at = { turn: {}, asks: {} }, main = element(), lines = element(), lead = Object.assign(element('card'), { querySelector: (s) => (s.includes('main') ? main : lines) }); globalThis.document = { createElement: () => element() };
+    class Side { } M.installSidebarTeam(Side); const x = Object.assign(new Side(), { _expandedFolders: new Set(), _webuiSessions: [], app: { sessionAsks: { count: (s) => at.asks[s.sessionId] || 0 } }, getSessionStatus: () => null, _buildSessionCard: () => lead }), turns = (o) => { x._webuiSessions = rows.map((r) => ({ id: r.webuiId, mode: 'chat', turn: o[r.sessionId] || 'idle' })); };
+    turns({}); const el = x._teamBlock({ team: { id: 'T', title: 'Harbour', led: led() }, lead: rows[0], members: rows.slice(1) }); x.listEl = { querySelectorAll: () => [el] };
+    const says = () => ({ fold: under(lines, 'team-fold')[0].textContent, waits: under(lines, 'badge-team-waits').map((c) => c.dataset.tip) }), saw = [says()]; if (main.kids.length || under(lines, 'badge-team-lead').length !== 1) saw.push('a mark stands beside the name, or the lead has none');
+    turns({ a: 'running' }); x._teamsNow(); saw.push(says()); at.asks.b = 1; x._teamsNow(); saw.push(says()); at.asks.a = 1; x._teamsNow(); saw.push(says()); at.asks = {}; turns({}); x._teamsNow(); saw.push(says()); return saw;
+  };
+  const saw = card(TS), quiet = { fold: 'Members: 2', waits: [] }; ok(same(saw[0], quiet) && same(saw[1], { fold: 'Members: 2, at work: 1', waits: [] }) && saw[2].waits.length === 1 && saw[2].waits[0].includes('1') && saw[3].waits.length === 1 && saw[3].waits[0].includes('2') && same(saw[4], quiet), 'a turn that begins, a question that is left and one that is answered are said on it without a new list, one mark however many wait', saw);
+  const R = card(await without(SIDE, 'el._teamNow?.(); };', '{ } };', 'the-card-says-what-was')); ok(R.every((s) => same(s, quiet)), 'RED (the card is written once): it goes on saying that nobody works and nobody waits', R);
+  ok(text('src/lib/sidebar.js').includes("if (msg.type === 'active-sessions') this._teamsNow?.();") && text('src/lib/user-todos-panel.js').includes('app.sidebar?._teamsNow?.()'), 'both of its sources ask for it: the hub\'s list of what runs, and the For you items');
+}
+
+const HUB = "import { escHtml, fetchJson, showToast } from './utils.js';";
+/** the form, as far as its team half goes, over a hub that answers when this suite says so */
+const formOn = (M, groups = []) => {
+  const el = Object.fromEntries(['dialog-new-session', 'input-session-name', 'input-host', 'input-account', 'input-cwd', 'input-backend'].map((id) => [id, element()])), dlg = el['dialog-new-session'], log = { said: [], asked: [], opened: [], starts: [], forms: [], kinds: [] }; el['input-backend'].options = [{ value: 'claude' }]; el['input-backend'].value = 'claude';
+  globalThis.document = { getElementById: (id) => el[id] || null }; globalThis.__page.say = (words, o = {}) => log.said.push({ words, press: o.action ? o.action.label : null, run: o.action && o.action.run });
+  globalThis.__page.hub = (url, o = {}) => new Promise((answer) => log.asked.push({ what: `${o.method || 'GET'} ${url}`, body: o.body ? JSON.parse(o.body) : null, answer }));
+  class App { } M.installNewSessionTeam(App);
+  const app = Object.assign(new App(), { _nsTurn: 0, _nsKept: null, sidebar: { _taskBoardOrder: () => groups, _taskById: (id) => groups.find((g) => g.id === id) || null }, _nsTaskIds() { return [...this._ns.taskIds]; }, _nsSetGroups(ids) { this._ns.taskIds = ids; }, _nsPaintFoot() { }, _nsPaintTeam() { }, _nsCwdState() { }, openTeam: (id) => log.opened.push(id), showNewSessionDialog: (o) => log.forms.push(o), _nsKind: (k) => { log.kinds.push(k); el['input-backend'].value = 'claude'; }, createSession: (o) => log.starts.push(o) });
+  const shut = (keep = false) => { app._nsKept = keep ? { at: 1 } : null; app._nsTurn++; dlg.classList.add('hidden'); }; app.hideDialogs = () => shut();
+  return { app, el, log, shut, isOpen: () => !dlg.classList.contains('hidden'), again: () => { app._nsTurn++; dlg.classList.remove('hidden'); }, begin: (title, { lead = null, team = true } = {}) => { app._nsTurn++; dlg.classList.remove('hidden'); el['input-session-name'].value = title; app._ns = { taskIds: [], folder: null, team: team ? { about: '', lead, form: TM.formOf(null, ['claude']), who: null } : null }; } };
+};
+const FM = await stand(FORM, HUB, 'the-form-as-it-is'), said = (x) => x.log.said.map((s) => s.words), posts = (x) => x.log.asked.filter((a) => a.what === 'POST /api/teams');
+console.log('⑪ the form\'s press');
+{
+  const late = async (M, other) => { const x = formOn(M); x.begin('Harbour', { lead: 'claude:l' }); x.app._nsTeamPress(); if (other) { x.shut(); x.begin('Quay'); } x.log.asked[0].answer({ ok: true, team: 'T1', lead: 'claude:l' }); await turn(); return x; };
+  const own = await late(FM, false), x = await late(FM, true); ok(!own.isOpen() && same(own.log.opened, ['T1']) && own.log.said.length === 0, 'the team is made: its form closes and its own page opens', own.log);
+  ok(x.isOpen() && x.log.opened.length === 0 && said(x).length === 1 && said(x)[0].includes('Harbour') && !!x.log.said[0].press, 'the answer comes after another form was begun: that one stands, and it is said which team was made, with a press to it', x.log);
+  const R = await late(await stand(FORM, HUB, 'closes-whatever-stands', ['mine = this._ns === ns; if (mine && shut)', 'mine = true; if (mine && shut)'], ['&& turn === (this._nsTurn || 0)) { this.hideDialogs()', ') { this.hideDialogs()']), true); ok(!R.isOpen(), 'RED (whichever form stands is taken for its own): the late answer closes what the person writes now', R.log);
+  const two = (M) => { const y = formOn(M); y.begin('Harbour'); y.app._nsTeamStart({ name: 'Harbour' }); y.shut(); y.begin('Quay'); y.app._nsTeamStart({ name: 'Quay' }); return posts(y).map((p) => p.body.title); };
+  ok(same(two(FM), ['Harbour', 'Quay']), 'a form begun while another\'s team is still being made is pressed as any other', two(FM));
+  const R2 = two(await stand(FORM, HUB, 'one-press-for-all-forms', ['(ns.teamBusy && (lead || ns.teamBusy === press))', 'App.prototype.pressed'], ['ns.teamBusy = press;', 'App.prototype.pressed = true;'])); ok(same(R2, ['Harbour']), 'RED (one press for every form): the second form\'s Create does nothing, and nobody says so', R2);
+  const z = formOn(FM); z.begin('Harbour'); z.app._nsTeamStart({ name: 'Harbour' }); z.app._nsTeamStart({ name: 'Harbour' }); const once = posts(z).length; z.shut(true); z.again(); z.app._nsTeamStart({ name: 'Harbour' }); const [first, second] = posts(z); first.answer({ ok: true, team: 'T1', making: true }); await turn(); second.answer({ ok: true, team: 'T2', making: true }); await turn();
+  ok(once === 1 && z.log.asked.some((a) => a.what === 'DELETE /api/teams/T1') && z.log.starts.length === 1 && z.log.starts[0].leads === 'T2', 'pressed twice it is one; closed meanwhile, opened again as it was and pressed anew, the first team goes and the second has the lead', { once, asked: z.log.asked.map((a) => a.what), starts: z.log.starts.map((s) => s.leads) });
+
+  // the very same form, closed and opened again, while the hub has not answered
+  const reopened = async (M) => { const y = formOn(M); y.begin('Harbour', { lead: 'claude:l' }); y.app._nsTeamPress(); y.shut(true); y.again(); y.app._nsTeamPress(); const twice = { sent: posts(y).length, said: said(y).length }; posts(y)[0].answer({ ok: true, team: 'T1', lead: 'claude:l' }); await turn(); return { twice, open: y.isOpen(), pages: y.log.opened, said: said(y) }; };
+  const o1 = await reopened(FM), o2 = await reopened(await stand(FORM, HUB, 'the-first-answer-ends-it', ['mine && !shut && turn === (this._nsTurn || 0)', 'mine && !shut'])), o3 = await reopened(await stand(FORM, HUB, 'a-press-that-says-nothing', ["if (team && ns.teamBusy !== press) showToast(t('This team is being made already')); return null;", 'return null;']));
+  ok(same(o1.twice, { sent: 1, said: 1 }) && o1.open && o1.pages.length === 0 && o1.said.length === 2 && o1.said[1].includes('Harbour'), 'opened again and pressed again it is one team: the press hears that it is being made, and once it is made that is said, over a form that stands', o1);
+  ok(!o2.open && same(o3.twice, { sent: 1, said: 0 }), 'RED (the answer goes by the form alone): it closes what was opened again. RED (that press says nothing): the person waits for something that never comes', { o2, o3 });
+  // …and closed before a team with a new lead is made: nothing is started, and that is news where the form was kept
+  const closed = async (M, keep, more = () => { }) => { const y = formOn(M); y.begin('Harbour'); y.app._nsPress = `form ${y.app._nsTurn}`; const p = y.app._nsTeamStart({ name: 'Harbour' }); y.shut(keep); more(y); posts(y)[0].answer({ ok: true, team: 'T1', making: true }); await p; return { starts: y.log.starts.length, gone: y.log.asked.some((a) => a.what === 'DELETE /api/teams/T1'), said: said(y) }; };
+  const c1 = await closed(FM, true), c2 = await closed(FM, false), c3 = await closed(FM, true, (y) => { y.again(); y.app._nsPress = `form ${y.app._nsTurn}`; }), c4 = await closed(await stand(FORM, HUB, 'dropped-without-a-word', ["if (this._nsKept && this._nsPress === press) showToast(t('Nothing was started — the form was closed before the team was made'), { type: 'error' }); return null;", 'return null;']), true);
+  ok([c1, c2, c3].every((c) => c.starts === 0 && c.gone) && c1.said.length === 1 && c1.said[0].includes('Nothing was started') && !c2.said.length && !c3.said.length && !c4.said.length, 'closed by a press beside it, it is said that nothing was started; not after a Cancel, nor where Create was pressed again since. RED: the team is dropped without a word', { c1, c2, c3, c4 });
+
+  const refused = async (M, other) => { const y = formOn(M); y.begin('Harbour'); const p = y.app._nsTeamStart({ name: 'Harbour' }); posts(y)[0].answer({ ok: true, team: 'T1', making: true }); await p; y.app.hideDialogs(); if (other) y.begin('Quay'); y.log.starts[0].onCreateEnd('refused', {}); return { kept: !!y.app._nsKept, gone: y.log.asked.some((a) => a.what === 'DELETE /api/teams/T1'), said: y.log.said, open: y.isOpen() }; };
+  const back = await refused(FM, false), busy = await refused(FM, true); ok(back.kept && back.gone && back.said.length === 1 && back.said[0].words.includes('Harbour') && back.said[0].words.includes('What you entered was kept.') && !!back.said[0].press, 'its lead is refused: the team goes, what was entered stands for the next press, and both are said', back);
+  ok(!busy.kept && busy.open && busy.said.length === 1 && busy.said[0].words.includes('Harbour') && !busy.said[0].words.includes('kept') && !busy.said[0].press, 'with another form begun since, that one is let be, and only what became of the team is said', busy);
+  const R3 = await refused(await stand(FORM, HUB, 'a-refusal-without-a-word', ["this._nsLeadRefused(ns, t('The team “{team}” was not made: its lead could not be started.', { team: title })); return; }", 'return; }']), false); ok(R3.gone && !R3.kept && R3.said.length === 0, 'RED (the refusal is the start\'s alone): what was entered is gone, and nobody says that there is no team', R3);
+  const led2 = { id: 'T1', title: 'Harbour', led: led({ lead: 'claude:now' }) }, w = formOn(FM, [led2]); w.begin('Master', { team: false }); w.app._ns.leads = { id: 'T1', title: 'Harbour', from: 'claude:l' }; const send = w.app._nsLeadSend(); w.shut(); send.onCreateEnd('refused', {}); ok(send.leads === 'T1' && send.leadsFrom === 'claude:l' && !!w.app._nsKept && said(w).length === 1 && said(w)[0].includes('Harbour') && said(w)[0].includes('as it was'), 'the same for a new lead of a team that stands: that team is as it was', { said: said(w), kept: w.app._nsKept });
+  w.log.said[0].run(); led2.archived = true; w.log.said[0].run(); ok(same(w.log.forms, [{ taskIds: ['T1'], leads: { id: 'T1', title: 'Harbour', from: 'claude:now' } }, {}]), 'its press opens the form over whoever leads by then, for another one may have taken the place meanwhile: a start over the former one is refused each time. The team is put away: an ordinary form', w.log.forms);
+  // …and that kept form is asked for by a door that names no team
+  const plain = async (M) => { const y = formOn(M, [{ id: 'g' }, led2]); y.begin('Master', { team: false }); Object.assign(y.app._ns, { taskIds: ['T1', 'g'], leads: { id: 'T1', title: 'Harbour', from: 'claude:l' } }); y.shut(true); y.again(); y.app._nsLeadOut(); return { leads: y.app._nsLeads(), groups: y.app._ns.taskIds, sends: y.app._nsLeadSend(), name: y.el['input-session-name'].value }; };
+  const p1 = await plain(FM), p2 = await plain(await stand(FORM, HUB, 'once-a-lead-always-one', ['if (!l) return; this._ns.leads = null; ', 'if (!l) return; '])); ok(same(p1, { leads: null, groups: ['g'], sends: {}, name: 'Master' }) && p2.sends.leads === 'T1', 'a form that was kept for a new lead, asked for as an ordinary one: it leads nobody and is not of that team, and what was entered stands. RED (what it was for stays): the next plain conversation takes the lead\'s place', { p1, p2: p2.sends.leads });
+  // …or held a login shell, which leads nobody and is led by nobody
+  const shell = async (M, how) => { const y = formOn(M, [{ id: 'g' }, led2]); y.begin('', { team: false }); y.el['input-backend'].value = 'shell'; if (how === 'team') y.app._nsTeamFor(['g']); else y.app._nsLeadIn({ id: 'T1', title: 'Harbour', from: null }); return [y.log.kinds, y.el['input-backend'].value]; };
+  const s1 = [await shell(FM, 'team'), await shell(FM, 'lead')], s2 = await shell(await stand(FORM, HUB, 'a-shell-leads', ["this._nsAgentOn(); this._nsWhat('team');", "this._nsWhat('team');"]), 'team'); ok(same(s1, [[['chat'], 'claude'], [['chat'], 'claude']]) && s2[1] === 'shell', 'a kept form that was to open a login shell turns to an agent program first, for a team and for a lead. RED: Create opens the shell', { s1, s2 });
+}
+
+console.log('⑫ there and back');
+{
+  const G = [{ id: 'g1' }, { id: 'g2' }, { id: 'T', led: led() }], trip = (M, folder) => {
+    const x = formOn(M, G), at = (id) => x.el[id].value; x.begin('Pilot', { team: false }); x.el['input-host'].options = [{ value: '' }, { value: 'm2' }]; x.el['input-host'].value = 'm2'; x.el['input-account'].options = [{ value: '' }, { value: 'a1' }]; x.el['input-account'].value = 'a1'; x.el['input-cwd'].value = '/srv/quay'; x.app._ns.folder = folder; x.app._ns.taskIds = ['g2'];
+    x.el['input-host'].dispatchEvent = () => { x.el['input-account'].value = ''; return true; }; x.app._nsWhat('team'); const there = { host: at('input-host'), folder: x.app._ns.folder }; x.el['input-cwd'].value = '/home/other'; x.app._nsWhat('conv'); return { there, back: [at('input-host'), at('input-account'), at('input-cwd'), x.app._ns.folder && x.app._ns.folder.value], groups: x.app._ns.taskIds };
+  }, typed = { value: '/srv/quay', origin: 'typed', from: null }, r = trip(FM, typed);
+  ok(same(r.there, { host: '', folder: null }) && same(r.back, ['m2', 'a1', '/srv/quay', '/srv/quay']) && same(r.groups, ['g2']), 'looked at as a team, a form is on this machine without the other one\'s folder; turned back, it has its machine, its account and its folder again', r);
+  const f = trip(FM, { value: '/srv/quay', origin: 'derived-group', from: 'g2' }); ok(f.back[0] === 'm2' && f.back[3] === null, 'a folder that its group gave is read of the group again', f);
+  const R = trip(await stand(FORM, HUB, 'no-way-back', ['ns.team = null; this._nsHostBack(); ', 'ns.team = null; ']), typed); ok(R.back[0] === '', 'RED (nothing is put away): the conversation would be started on this machine, and nobody chose that', R);
+  const x = formOn(FM, G); x.begin('Pilot', { team: false }); x.app._ns.taskIds = ['g1']; x.app._nsTeamFor(['g2']); const conv = [!!x.app._ns.team, x.app._ns.taskIds]; x.app._nsSetGroups(['g1']); x.app._nsTeamFor(['g2']); ok(same(conv, [true, ['g2']]) && same(x.app._ns.taskIds, ['g2']), 'asked for from a group\'s menu, a form that was kept turns to a team of that group, whatever it held', { conv, now: x.app._ns.taskIds });
+  ok(text('src/lib/app.js').includes('if (leads) this._nsLeadIn?.(leads); else { this._nsLeadOut?.(); if (team) this._nsTeamFor?.(taskIds || [taskId]); } return; }'), 'and that is what the door of a kept form does');
+}
+
+console.log('⑭ a tick that did not hold');
+{
+  const PI = 'src/lib/person-input.js', after = async (M, on, r) => { const box = { checked: on }; await M.tickBack(box, r); return box.checked; }, table = async (M) => Promise.all([[true, null], [false, null], [false, false], [true, { ok: true }], [false, { ok: true }], [true, undefined], [true, Promise.resolve(null)]].map(([on, r]) => after(M, on, r)));
+  const now = await table(await import(href(path.join(REPO, PI)))), red = await table(await without(PI, 'if (r === false || r === null)', 'if (r === false)', 'a-refusal-keeps-its-tick'));
+  ok(same(now, [false, true, true, true, false, true, false]) && red[0] === true, 'the hub refused the one team or the other: the box says again how it stands; done, it stays as it was pressed. RED (a refusal is not asked for): ticked, and it is of no such team', { now, red });
+  ok(text('src/lib/sidebar-tasks.js').includes('tickBack(cb, onToggleFn(t, cb.checked, pop));') && text('src/lib/session-props.js').includes('tickBack(cb, cb.checked ? sidebar._taskBind(gid, s) : sidebar._taskUnbind(gid, s));') && text('src/lib/session-card.js').includes('(task, checked) => (checked ? state._taskBind(task.id, sessionRef) : state._taskUnbind(task.id, sessionRef))'), 'both lists of groups with ticks ask it, and the card hands on what its press answered');
+}
+
+console.log('⑬ of one team alone');
+{
+  const teams = new Set(['T1', 'T2', 'T3']), at = (M, ...a) => M.oneTeam(a[0], a[1], (id) => teams.has(id), a[2]), table = (M) => [at(M, ['g', 'T1', 'T2'], 'T2'), at(M, ['T1', 'g'], 'g'), at(M, ['T1', 'g'], 'T1'), at(M, ['g', 'T1'], 'T2'), at(M, ['T1', 'T2'], 'T2', 'T1'), at(M, ['T2'], 'T2', 'T1')];
+  const want = [{ ids: ['g', 'T2'], out: 'T1' }, { ids: ['T1', 'g'], out: null }, { ids: ['T1', 'g'], out: null }, { ids: ['g', 'T1'], out: null }, { ids: ['T1'], out: 'T2' }, { ids: ['T2'], out: null }]; ok(same(table(TM), want), 'a second team takes the first one\'s place in the form, a group beside it stays, and the team that the conversation is to lead gives way to none', table(TM));
+  const x = formOn(FM, [{ id: 'g' }, { id: 'T1', led: led() }, { id: 'T2', led: led() }]); x.begin('Master', { team: false }); x.app._ns.taskIds = ['T2', 'g']; ok(same(x.app._nsWithTeam('T1'), ['T1', 'g']), 'a kept form that shall lead a team leaves the other one', x.app._nsWithTeam('T1'));
+  const R = await without(MODEL, 'out = ids.filter((id) => id !== stays && teamIs(id));', 'out = [];', 'two-teams-at-once'); ok(same(at(R, ['g', 'T1', 'T2'], 'T2').ids, ['g', 'T1', 'T2']), 'RED (nobody looks): the form sends two, and the hub refuses the start', at(R, ['g', 'T1', 'T2'], 'T2'));
+  ok(text('src/lib/new-session-form.js').includes("oneTeam(toggleGroup(this._nsTaskIds(), b.dataset.tg), b.dataset.tg,"), 'the list of groups asks it at each press');
+}
+report();

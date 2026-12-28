@@ -55,7 +55,7 @@ const ROWS = {
   'data/bin/vibespace-api': { not: TOOL }, 'data/bin/vibespace-app': { not: TOOL }, 'data/bin/vibespace-ask': { not: TOOL }, 'data/bin/vibespace-browser': { not: TOOL },
   'data/bin/vibespace-channels': { not: TOOL }, 'data/bin/vibespace-connection': { not: TOOL }, 'data/bin/vibespace-design': { not: TOOL }, 'data/bin/vibespace-docs': { not: TOOL },
   'data/bin/vibespace-exit': { not: TOOL }, 'data/bin/vibespace-feedback': { not: TOOL }, 'data/bin/vibespace-job': { not: TOOL }, 'data/bin/vibespace-msg': { not: TOOL },
-  'data/bin/vibespace-page': { not: TOOL }, 'data/bin/vibespace-remote': { not: TOOL }, 'data/bin/vibespace-task': { not: TOOL }, 'data/bin/vibespace-vault': { not: TOOL },
+  'data/bin/vibespace-page': { not: TOOL }, 'data/bin/vibespace-remote': { not: TOOL }, 'data/bin/vibespace-task': { not: TOOL }, 'data/bin/vibespace-team': { not: TOOL }, 'data/bin/vibespace-vault': { not: TOOL },
   'data/bin/vibespace-window': { not: TOOL },
   'src/interface/main.js': { not: 'the front of the hub\'s address: it listens; its links are socket files and pipes, and a sign-in asks the vendor' },
   'src/claude-oat-probe.js': { not: 'a measurement\'s own child: it asks the listener it opened itself, and ends' },

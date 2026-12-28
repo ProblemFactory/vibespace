@@ -203,7 +203,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     reserved.refund = (m, o) => { if (typeof mayWake === 'function' && typeof mayWake.refund === 'function') mayWake.refund(m, o); };
     const noWake = () => ({ reason: verdict.why });
     let post = null;
-    try { post = await ge.sendToAgent({ from, to: cid, text, wake: wakeNow, create: true, mayWake: wakeNow ? reserved : noWake, consent }); }
+    try { post = await ge.sendToAgent({ from, to: cid, text, wake: wakeNow, create: true, mayWake: wakeNow ? reserved : noWake, consent, handed: true }); }   // (`handed`: the log does not say it, and a team counts it by itself, row B-5418)
     catch (e) { post = { ok: false, code: 'error', error: 'dispatch send failed: ' + (e && e.message) }; }
     if (!post || !post.ok) {
       if (owedHere) owedCompactions.delete(key);   // nothing posted: nothing owed

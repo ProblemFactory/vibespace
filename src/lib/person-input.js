@@ -80,6 +80,9 @@ export function personAct(box) { const st = box && BOX.get(box); if (st) st.act(
 /** Is the box's value now one a person may commit — not the one a fill left? (a box never handed to personInput: true) */
 export function personPut(box) { const st = box && BOX.get(box); return !st || st.fill === null || st.fill !== box.value; }
 
+/** A TICK THAT DID NOT HOLD GOES BACK (row B-5418). `done`: what the tick's own act answered: false, the person thought better of it; null, it was not done, and that was said; anything else leaves the tick as it is */
+export function tickBack(box, done) { const on = box.checked; return Promise.resolve(done).then((r) => { if (r === false || r === null) box.checked = !on; }); }
+
 /** Was the box's text left by a fill (a draft's capture reads it)? */
 export function fillHeld(box) { return !personPut(box); }
 

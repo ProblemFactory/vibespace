@@ -1,0 +1,59 @@
+'use strict';
+/**
+ * THE AGENT'S DOOR OF ITS TEAM (row B-5418, 主开发 r18278, lane bl-design): POST /api/agent/team/:verb, the body = what the verb takes. The command is data/bin/vibespace-team, the acts and every judgement of
+ * them src/server/team-acts.js; the person's own doors are src/routes/teams.js.
+ *   WHO ASKS IS THE TOKEN'S CONVERSATION, never anything the body says; a background job acts for nobody here.
+ *   WHAT A VERB DOES NOT KNOW IS REFUSED BY ITS NAME, nothing done: a word that is dropped in silence would open a member that is not the one asked for.
+ * Every refusal carries its code, and `error` in words; a refusal about a part of what was asked names in `did` what stands.
+ */
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
+
+/** what each verb takes, and what of it is a yes or a no */
+const TAKES = Object.freeze({
+  show: Object.freeze({ member: 'text' }),
+  open: Object.freeze({ name: 'text', for: 'text', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' }),
+  set: Object.freeze({ member: 'text', for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text' }),
+  stop: Object.freeze({ member: 'text', turn: 'yes', force: 'yes' }),
+  resume: Object.freeze({ member: 'text' }),
+  archive: Object.freeze({ member: 'text', force: 'yes' }),
+});
+const TEXT_MAX = 4096;
+const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, no_verb: 404, bad_args: 400, name_missing: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, no_member: 404, TASK_GROUPS_UNREAD: 503, not_ready: 503, failed: 500 });
+
+/** a body as its verb takes it → { ok, args } | a refusal. One that is null is one that was not said */
+function argsOf(verb, body) {
+  const takes = TAKES[verb], args = {}, no = (why) => ({ ok: false, code: 'bad_args', why: `${why}: nothing was done` });
+  for (const [k, v] of Object.entries(body)) {
+    if (!Object.hasOwn(takes, k)) return no(`${verb} takes no "${k.slice(0, 40)}" (it takes ${Object.keys(takes).join(', ')})`);
+    if (v === null) continue;
+    if (typeof v !== (takes[k] === 'yes' ? 'boolean' : 'string')) return no(`${k} is ${takes[k] === 'yes' ? 'true or false' : 'text'}`);
+    if (typeof v === 'string' && v.length > TEXT_MAX) return no(`${k} is at most ${TEXT_MAX} characters`);
+    args[k] = v;
+  }
+  return { ok: true, args };
+}
+
+/**
+ * @param {object} o
+ * @param {object} o.acts        src/server/team-acts.js
+ * @param {(token: string) => object|null} o.callerOf   a conversation's token → who it is, read now
+ * @param {() => string[]} o.programs   the agent programs that VibeSpace can open in a chat here: `show` says what the person allows of each
+ */
+function registerTeamAgentRoutes(app, { acts, callerOf, programs = () => [] }) {
+  app.post('/api/agent/team/:verb', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const verb = String((req.params && req.params.verb) || ''), token = agentTokenOf(req, { body: false });
+    const act = async () => {
+      if (token.startsWith('jbt_')) return { ok: false, code: 'session_only', why: 'only a conversation acts in a team, and a background job is none: nothing was done' };
+      const caller = token.startsWith('vsst_') ? callerOf(token) : null; if (!caller) return { ok: false, code: 'unauthorized', why: 'missing or unknown session token' };
+      if (!Object.hasOwn(TAKES, verb)) return { ok: false, code: 'no_verb', why: `there is no "${verb.slice(0, 40)}": ${Object.keys(TAKES).join(', ')}` };
+      const a = argsOf(verb, req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}); if (!a.ok) return a;
+      return verb === 'show' ? acts.show(a.args, caller, { agents: programs() }) : acts[verb](a.args, caller);
+    };
+    let r = null; try { r = await act(); } catch (e) { console.warn(`[team] ${verb.slice(0, 40)} of an agent failed (${(e && (e.code || (e.constructor && e.constructor.name))) || 'an error'})`); }
+    if (r && r.ok) return res.json(r);
+    const code = (r && r.code) || 'failed';
+    res.status(STATUS[code] || 409).json({ ...r, ok: false, code, error: (r && r.why) || 'the server could not do that, and it is not known how far it came: look with vibespace-team show' });
+  });
+}
+module.exports = { registerTeamAgentRoutes, TAKES, argsOf, STATUS };

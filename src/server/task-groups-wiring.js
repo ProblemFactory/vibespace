@@ -311,8 +311,8 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   // r3691 — THE ACT WHOSE WRITE MET THE FILE: the store started with no task-groups.json and its first landing found one (HELD «appeared»,
   // adopted at the lift): this change did NOT land and is not kept — said by the held code, never «kept, the writer retries»
   const onDisk = (res, body, notYet = null) => { if (typeof tasks.persisted !== 'function') { res.json(body); return; } tasks.persisted((saved) => { try { require('../store-writer.js').identityAtExit(res); const a = require('../task-groups.js').landingAnswerOf(tasks, saved, body, notYet); if (a.status !== 200) res.status(a.status); res.json(a.body); } catch { } }); };
-  // row B-5418: a ready-made team's refusals (TEAM_REFUSALS), on every road here: by their code, with the team's id. What only a person does is 403, what stands in the way 409
-  const teamRefused = (res, e) => { if (!e || !Object.prototype.hasOwnProperty.call(require('../task-groups.js').TEAM_REFUSALS, String(e.code))) return false; res.status(/_by_person_only$/.test(e.code) ? 403 : 409).json({ error: e.message, code: e.code, ...(e.teamId ? { teamId: e.teamId } : {}) }); return true; };
+  // row B-5418: what is refused of a team (src/team-record.js REFUSALS), on every road here: by its code, with the team's id. What only a person does is 403, what stands in the way 409
+  const teamRefused = (res, e) => { if (!e || !Object.prototype.hasOwnProperty.call(require('../team-record.js').REFUSALS, String(e.code))) return false; res.status(/_by_person_only$/.test(e.code) ? 403 : 409).json({ error: e.message, code: e.code, ...(e.teamId ? { teamId: e.teamId } : {}), ...(e.members ? { members: e.members } : {}) }); return true; };
   app.post('/api/tasks', (req, res) => {
     try { onDisk(res, { success: true, task: tasks.create(req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }) }); }
     catch (e) { if (teamRefused(res, e)) return; res.status(e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(require('../task-groups.js').PARENT_REFUSALS.includes(e.code) ? { code: e.code } : {}) }); }
@@ -341,7 +341,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     // loop's; the answer comes from the removal's own (the writer's synchronous road: inside the exit's flush at a stop)
     const refused = (e) => { require('../store-writer.js').identityAtExit(res); if (teamRefused(res, e)) return; const held = !!e && e.code === 'TASK_GROUPS_UNREAD'; const rights = !!e && !!require('../task-groups.js').RIGHTS_REFUSALS[e.code]; res.status(e && e.code === 'EVSARCHIVEBUSY' ? 409 : held || rights ? 503 : 404).json({ error: e.message, ...(e && (e.code === 'EVSARCHIVEBUSY' || held || rights) ? { code: e.code } : {}), ...(rights ? { why: e.why, ...(e.cause ? { cause: e.cause } : {}) } : {}), ...(held ? { unread: tasks.unreadState() } : {}) }); };   // r12380: a hold begun inside the wait — the guard's own answer (503 TASK_GROUPS_UNREAD)   // B-0248 step 3 (c) follow: an archive append still on its way — refused by name, the group stays
     const removed = () => onDisk(res, { success: true }, { code: 'group-delete-not-on-disk' });   // the moved2 cure 2, row B-96a4: gone here, its removal lands by itself; a restart before then brings the group back WITHOUT what it was allowed — its own words on the page
-    const by = { who: require('../auth.js').Auth.signInHandle(req), ip: String(req.ip || '').replace(/^::ffff:/, '') || null };   // row B-96a4: the vault's record of its codes names who, as the code's own ✕ does
+    const by = { who: require('../auth.js').Auth.signInHandle(req), ip: String(req.ip || '').replace(/^::ffff:/, '') || null, bearer: !!require('../write-origin.js').pressBearer(req.headers) };   // row B-96a4: the vault's record of its codes names who, as the code's own ✕ does
     try {
       let heard = false;
       const v = tasks.remove(req.params.id, { by, answer: (err) => { heard = true; try { if (err) refused(err); else removed(); } catch { } } });
@@ -373,7 +373,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   /** …such a post for group `g`, where the window's start stands (it still owes its groups an add, or ended as «older»): → 'pending' (the hub adds it, or says on the row why not) · 'older' (no add: whoever
    *  pressed it needs the page of today) · null: nothing stands, it is taken as it always was. An older page posts a fork's OTHER groups this way, those its create could not carry: they join what is owed */
   const startAdd = ({ s, id, key }, g) => {
-    if (!s || tasks.teamOf(g)) return null;   // (the lead's place of a team is no start's: taken as it always was, it is refused by name, row B-5418)
+    if (!s) return null;
     const owed = s._birthBind ? s._birthBind.groupIds || [s._birthBind.groupId] : [], not = begunNotOf(s), older = !!not && not.is === 'older' && (not.groups.length > 0 || (not.put || []).length > 0);
     if (owed.includes(g)) return 'pending';
     if (owed.length && s._forkSourceId) { tasks.get(g); convOps.startGains(s, id, g); return 'pending'; }
@@ -394,7 +394,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     catch (e) { pressRefused(res, e); }
   });
   app.post('/api/tasks/:id/progress', (req, res) => {
-    try { onDisk(res, { success: true, task: tasks.addProgress(req.params.id, req.body || {}) }); }
+    try { if (require('../write-origin.js').pressBearer(req.headers)) tasks.notByAgent(req.params.id); onDisk(res, { success: true, task: tasks.addProgress(req.params.id, req.body || {}) }); }
     catch (e) { if (teamRefused(res, e)) return; res.status(e.message === 'task not found' ? 404 : 400).json({ error: e.message }); }
   });
   // OLDER ACTIVITY (2.369.204): one page of a group's Activity log older than ?before=<ms> (≤ ?limit=200) — the live
@@ -429,7 +429,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     // r13005): that settle AWAITED, never the loop's (importArchiveSettled), the file read and applied in the same turn of the loop as its
     // answer (importFromFile checks the archive again at its use), answered once its groups landed (onDisk); ONE IMPORT AT A TIME — this
     // import acts in its TURN, behind a configuration import still landing (a stop answers it waiting NOT LANDED, EVSIMPORTSTOPPED)
-    const refuse = (e) => { if (res.headersSent) return; const ar = !!e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING'); exitSafe(res); res.status(ar ? (e.code === 'EVSARCHIVEFAILING' ? 503 : 409) : 400).json({ error: (e && e.message) || String(e), ...(ar ? { code: e.code } : {}) }); };
+    const refuse = (e) => { if (res.headersSent) return; if (e && e.code === 'led_by_person_only') { exitSafe(res); teamRefused(res, e); return; } const ar = !!e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING'); exitSafe(res); res.status(ar ? (e.code === 'EVSARCHIVEFAILING' ? 503 : 409) : 400).json({ error: (e && e.message) || String(e), ...(ar ? { code: e.code } : {}) }); };
     // 主开发 r13320: the turn's handle (a continuation of a stopped turn applies nothing and answers nothing) and what this import applied
     let turn = { applied: false, stopped: false }, appliedNow = [];
     const run = (done, t) => {
@@ -442,7 +442,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
         // would stay open): a throw there is answered 500 by its words, with what was applied, and the turn ends
         const go = () => {
           if (turn.stopped) return undefined;
-          let task; try { task = tasks.importFromFile(req.body?.path); } catch (e) { return refuse(e); }
+          let task; try { task = tasks.importFromFile(req.body?.path, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }); } catch (e) { return refuse(e); }
           turn.applied = true; appliedNow = [String((task && task.title) || 'the imported Task Group')];   // its name as a person reads it, never an id
           const body = { success: true, task };
           if (typeof tasks.persisted !== 'function') { exitSafe(res); res.json(body); return undefined; }

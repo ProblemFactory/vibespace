@@ -188,7 +188,7 @@ const BY_THE_LIST = {
   'src/server/jobs-wiring.js': [1, 'a stopped conversation as a reader of jobs: by its key alone; its folder and its start are not known there, so it is shown less, never more'],
   'src/server/migrations.js': [3, 'the one-shot repairs of the lists themselves'],
   'src/server/mounts-plugins-wiring.js': [1, 'which program a bare id belongs to: the name a list holds it by'],
-  'src/server/team-act.js': [1, 'the workers a team\'s page lists: whom the team\'s key opened, among those on the list of its group; one that a person took out is none'],
+  'src/server/team-acts.js': [2, 'whom a team has: its places, the ones it still owes among them. Who is in a team is on its list, and nobody is by a folder; one opened there and not on it yet is counted beside'],
   'src/task-delta.js': [2, 'the page\'s copy of the list, one change taken over'],
 };
 const LISTED = /\b(?:g|t|task|group)\.sessions\b|\b(?:tasks|taskGroups|tm)\b.*\.sessions\b/;
@@ -654,10 +654,10 @@ function pageOf(src, sent = []) {
   ok(JSON.stringify(now) === JSON.stringify({ board: want, card: want }), '⑬ the page says the same of each, on the board and on the conversation\'s own card', now);
   const bare = seen(anchored(pageSrc, "    if (!Array.isArray(left) || !left.length) return new Map();\n", '    return new Map();\n', 'the page does not read who was taken out'), told);
   ok(bare.board[0] === true && bare.card[0] === true, '⑬ RED (a page that reads its folders alone): the person sees it in the group while every right says out', bare);
-  // the lead's place of a ready-made team (row B-5418) as the hub sends it: whoever is on its list, and nobody by a folder
-  const leads = (src) => { const place = { ...told, team: { of: 'T-team' }, sessions: [rows[0].sessionKey], left: [] }, p = pageOf(src); p._tasks = [place]; const keys = p._getTaskSessionKeys(place, rows.slice(0, 3)); return JSON.stringify(rows.slice(0, 3).map((r) => [keys.has(p._memberKey(r)), p._getSessionTaskGroups(r).length === 1])); };
-  const mine = leads(pageSrc), byFolder = leads(anchored(pageSrc, 'team: !!(task && task.team), ', '', 'the page does not read the mark of a team'));
-  ok(mine === '[[true,true],[false,false],[false,false]]' && byFolder === '[[true,true],[true,true],[true,true]]', '⑬ the lead\'s place of a team: the page shows whoever is on its list, and nobody by a folder (RED, its mark is not read: everyone in the folder is shown as leading)', { mine, byFolder });
+  // a team (row B-5418) as the hub sends it: whoever is on its list, and nobody by a folder
+  const leads = (src) => { const place = { ...told, led: { lead: null }, sessions: [rows[0].sessionKey], left: [] }, p = pageOf(src); p._tasks = [place]; const keys = p._getTaskSessionKeys(place, rows.slice(0, 3)); return JSON.stringify(rows.slice(0, 3).map((r) => [keys.has(p._memberKey(r)), p._getSessionTaskGroups(r).length === 1])); };
+  const mine = leads(pageSrc), byFolder = leads(anchored(pageSrc, 'team: !!(task && task.led), ', '', 'the page does not read the mark of a team'));
+  ok(mine === '[[true,true],[false,false],[false,false]]' && byFolder === '[[true,true],[true,true],[true,true]]', '⑬ a team: the page shows whoever is on its list, and nobody by a folder (RED, its mark is not read: everyone in the folder is shown as a member)', { mine, byFolder });
   // the page's other two: one added before it had an id is under its row, not under a name nobody has; and one of another machine that was taken out is no loss of the folder rule
   const p = pageOf(pageSrc), early2 = { ...told, sessions: ['webui:sess-first'], left: [] }; p._tasks = [early2];
   const farAway = (left) => p._lostByMachine({ ...told, left }, [far]).reduce((n, o) => n + o.n, 0);
@@ -935,7 +935,7 @@ async function byTheIdTheyShare() {
 async function dropped() {
   const card = text('src/lib/session-card.js'), a = card.indexOf("    e.dataTransfer.setData('application/x-session-id', s.sessionId);"), take = card.slice(a, card.indexOf('    e.dataTransfer.effectAllowed', a)), b = pageSrc.indexOf("          const sessionKey = e.dataTransfer.getData('application/x-session-key');"), end = 'getData(\'application/x-waiting-fork\') } } : sessionId);', drop = pageSrc.slice(b, pageSrc.indexOf(end, b) + end.length);
   const scene = async (tag, words) => { const w = world(tag), src = w.conv('s9', 'The source', { into: [w.gid] }); w.ops.settleBirthGroups(); w.tg.unbind(w.gid, keyOf(src, 's9')); const row = liveRow(w.forkOf(src, 'sess-f9'), 'sess-f9'), d = new Map(), e = { dataTransfer: { setData: (k, v) => d.set(k, String(v)), getData: (k) => d.get(k) || '' } };
-    new Function('s', 'e', 'getSessionKey', take)(row, e, (s) => s.sessionKey); w.active.delete('sess-f9'); let ref = null; new Function('e', 'task', 'folderPath', 'folderHost', words).call({ _taskBind: (id, r) => { ref = r; }, _taskAddFolder() { } }, e, { id: w.gid }, '', '');
+    new Function('s', 'e', 'getSessionKey', take)(row, e, (s) => s.sessionKey); w.active.delete('sess-f9'); let ref = null; new Function('e', 'id', 'folderPath', 'folderHost', words).call({ _taskBind: (id, r) => { ref = r; }, _taskAddFolder() { } }, e, w.gid, '', '');
     const r = await pressRow(w, '_taskBind', ref); return { code: r.code, name: r.out.code || null, source: inOf(w, src, 's9') }; };
   const now = await scene('dropped', drop), red = await scene('dropped-red', anchored(drop, ", early: { fork: !!e.dataTransfer.getData('application/x-waiting-fork') } }", ' }', 'the drop keeps it to itself'));
   ok(JSON.stringify(now) === '{"code":409,"name":"row_ended","source":false}' && red.code === 200 && red.source === true, '⑮ a fork dragged on to a group, ended on the way: refused by name (RED: a drop that does not say it is a fork puts its source in, whom a person had taken out)', { now, red });

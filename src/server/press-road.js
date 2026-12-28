@@ -176,7 +176,7 @@ function pressMode(session, sessionId, adapter, mode, by, { person = false, nth 
     notReached(session, sessionId, mode, by, why);
   };
   if (unreachable(session, deps.road)) { undelivered(ending(session) ? 'process-ended' : 'no connection'); return; }
-  sendPress(session, line, deps.road, { sessionId, slot: 'mode', what: mode, first, each: true, id, byId: id != null && namesLines(session, sessionId), went, lost: undelivered, waits: (why) => sayWaits(session, sessionId, WISHES.mode, why),
+  sendPress(session, line, deps.road, { sessionId, slot: 'mode', hand: person === true, what: mode, first, each: true, id, byId: id != null && namesLines(session, sessionId), went, lost: undelivered, waits: (why) => sayWaits(session, sessionId, WISHES.mode, why),
     replaced: (written) => { if (!written) pend?.delete(id); },   // an older press that never went: the last one wins
     still: () => !undone(session, mode, nth), gone: () => undelivered(BY_A_CARD) });
 }

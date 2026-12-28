@@ -640,7 +640,7 @@ const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* 
   forgetLateStart: (cid, entry) => { if (deliver && typeof deliver.forgetLateStart === 'function') deliver.forgetLateStart(cid, entry); },   // B-0ec4: a late start with no hand-over to run
   // rule 3 (every wake is SEEN): the resumed session carries the line its window shows (./delivery-wake-line.js: what takes it away)
   noteResumed: (sid, line) => { const s = activeSessions && activeSessions.get(sid); if (!s) return; s._resumedBy = require('./delivery-wake-line.js').next(s._resumedBy, line); if (typeof broadcastActiveSessions === 'function') broadcastActiveSessions(); },
-  placeOf: (cid, facts) => automation.placeOfWake(cid, facts),   // row B-5418: the bound of the key that opened it
+  placeOf: (cid) => automation.placeOfWake(cid),   // row B-5418: the bound of the key that opened it
   isArchived: isArchivedKey, rowOf: resumeRowOf, reopen: (item, o) => (typeof resumeRoad.reopen === 'function' ? reopenRoads(item, o) : Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' })) };   // the two roads' one seam
 // THE MANAGER DESIGN'S PIECE 7 — DELIVERIES RESUME THEIR ADDRESSEE (the owner, narrowed 2026-11-17: a conversation a RESTART ended;
 // one ended on purpose only for the jobs and schedules the person kept at the ending). A wake owed to an ENDED conversation is a rung of the ladder's retry park; the park hands it here, and this puts it on the
@@ -689,7 +689,7 @@ const endProposals = require('./end-proposals.js').create({ userTodos, deliver, 
   log: (m) => console.log(`[end-proposals] ${m}`) });
 // the sweep rides THE session list's one notify point through conversation-ops (server.js broadcastActiveSessions calls its
 // settleBirthGroups there) — no line of its own in the server file (主开发's cure, must 3: at the cap, code moves OUT of server.js)
-require('./conversation-ops.js').provide({ onSessionList: () => { endProposals.sweep().catch(() => { }); automation.openedLive(activeSessions); } });   // + the rows of the conversations a key opened follow what runs now
+require('./conversation-ops.js').provide({ onSessionList: () => { endProposals.sweep().catch(() => { }); automation.openedLive(activeSessions); teamActs.tighten().catch(() => { }); teamAsks.sweep(); }, modeWasSet: () => { teamActs.tighten().catch(() => { }); } });   // + the rows of the conversations a key opened follow what runs now
 require('./conversation-ops.js').provide({ savePicks: (rows) => (persistenceRouter && typeof persistenceRouter.savePicks === 'function' ? persistenceRouter.savePicks(rows) : null), picksLanded: () => (persistenceRouter && typeof persistenceRouter.picksLanded === 'function' ? persistenceRouter.picksLanded() : true) });   // 主开发 r15027: a conversation's stated picks (src/stated-picks.js) — the one store, and its landing
 require('./conversation-ops.js').provide({ forYou: (key, item) => (userTodos ? userTodos.whenRead(() => userTodos.add(key, { ...item, origin: 'login' }), 'the word which account gave way') : null) });   // row B-a2bc: a start nobody pressed says in For you which account gave way; a list that is not read yet has it once it is
 require('./conversation-ops.js').provide({ userState: () => (persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() });   // row B-a545: what is saved with a conversation, as it stands now (savedWith); a list held unread throws
@@ -699,22 +699,22 @@ if (typeof persistenceRouter.onUserStateLift === 'function') persistenceRouter.o
 if (jobsWiring && typeof jobsWiring.setProposalDoor === 'function') jobsWiring.setProposalDoor((caller, a) => endProposals.proposeWakeGrant(caller, a));   // piece 7's job tool ends here
 require('../routes/end-proposals.js').registerEndProposalRoutes(app, { proposals: endProposals });
 const openedNamesNow = require('./groups-hold.js').namesOver({ getTasks, begun: whenRoadsKnown });   // the roads are known after the one-shot repair of the member lists has begun (server.js: the migrations, then the restore)
-const teamLines = require('./team-wiring.js').linesOver({ app, adapterRegistry });   // row B-5418: what a team's worker may do without asking, read for one agent and folder
+let convVerbs = null;   // …the verbs that act on a conversation, for a team too (row B-5418, below)
 const automation = require('./automation-engine.js').create({ dataDir: path.join(rootDir, 'data'), vault, userTodos, attention: vaultAttention, told: () => vault.contentsChanged('keys'), groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; }, groupsNow: (ids, who) => { const tk = getTasks && getTasks(); if (!tk) throw new Error('the Task Group store is not ready'); return tk.grantGroupsOf(ids, who); }, log: (m) => console.log(`[automation] ${m}`),
   // the conversations set aside, by their bare ids, less what runs now (the opened rows' bound: a row goes with an archived one alone); a list that cannot be read throws: none is let go
   archivedIds: () => require('../automation-keys.js').asideIds((persistenceRouter.readUserState() || {}).archivedSessions, [...activeSessions.values()].map((s) => require('../claude-lock-capture.js').addressableId(s))),
   // …and what the conversations of those rows are called by now (groups-hold namesOver): asked once a start
   namesNow: openedNamesNow.names,
   // …nothing of those rows is written before this start's migrations have landed; and whether a window shows the conversation its own start began is asked where the facts live
-  // row B-5418: which ready-made teams stand, who leads, whom a person took out: asked of the Task Group store at each call
-  teams: require('./team-facts.js').over(() => getTasks && getTasks()),
+  // row B-5418: is it of a team, where no key acts: asked of the Task Group store at each call
+  teamOf: require('./team-facts.js').teamOfOver(() => getTasks && getTasks()),
   liveSessions: () => (adoptedAll ? activeSessions : null),
   rowsStand: openedNamesNow.begun, askBegun: (id, s) => require('./conversation-ops.js').settleBegun(id, s),
   // lane feedback-handled-verb: + feedback.handled / feedback.list over THE feedback store (the owner's PATCH's own call)
   // lane conversations-archive-verb: the archive verb's seams on conversation-ops' automationVerbs — the sidebar's own archived-list
   // write, the For-you store's open asks of a conversation (its own: by agent, not a notice) and their dismissal, the turn fact, and
   // an ENDED conversation's facts (its session key from the stores that still name it — the sidebar's names, the Task Groups — else its row of the list or its kept record, else claude:<id> by a guess)
-  verbs: { ...require('./conversation-ops.js').automationVerbs({ activeSessions, groupsOf: automationGroupsStrict, lineageOf: (ids) => { const tk = getTasks && getTasks(); if (!tk) throw new Error('the Task Group store is not ready'); return tk.grantGroupsOf(ids).inherited; },
+  verbs: { ...(convVerbs = require('./conversation-ops.js').automationVerbs({ activeSessions, groupsOf: automationGroupsStrict, lineageOf: (ids) => { const tk = getTasks && getTasks(); if (!tk) throw new Error('the Task Group store is not ready'); return tk.grantGroupsOf(ids).inherited; },
     archive: (key) => persistenceRouter.archiveSession(key),
     nameLanded: (key, name) => (persistenceRouter && typeof persistenceRouter.nameLanded === 'function' ? persistenceRouter.nameLanded(key, name) : Promise.resolve(true)),   // B-0248 (c) r1054 (7): the rename verb's «renamed» once the list is on disk
     asksOf: (key) => { if (userTodos.isHeldUnread?.()) throw Object.assign(new Error(userTodos.unreadRefusal('archiving a conversation (its open asks are unread)')), { code: 'todos-unread' }); try { return userTodos.forSession([key]).filter((i) => i && i.by === 'agent' && i.kind !== 'notice' && i.kind !== 'page' && !onScreen(i)); } catch { return []; } },   // B-44f3: held ⇒ refused by name (never «no open asks»)
@@ -732,14 +732,13 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     // lane conversation-facts (majordomo piece 2): conversations.list's ONE builder over the hub's in-memory facts
     listFacts, proposals: endProposals, endedGroups: (cid, owner) => endedGroupsOf(getTasks && getTasks(), cid, owner),
     // lane browsers-stop (majordomo piece 6): the keeper's running rows and its manager stop (the keeper is built later — read at call time)
-    browsers: { rows: () => (browserKeeper && typeof browserKeeper.stopRows === 'function' ? browserKeeper.stopRows() : null), stop: (id) => browserKeeper.managerStop(id) } }),
+    browsers: { rows: () => (browserKeeper && typeof browserKeeper.stopRows === 'function' ? browserKeeper.stopRows() : null), stop: (id) => browserKeeper.managerStop(id) } })),
     // the manager design's piece 7: jobs.wakeGrant — a key holding it sets a job's grant to resume an on-purpose-ended conversation
     ...require('./delivery-wake.js').automationVerbs({ jobs: () => (deliveryWakeDeps().jobs || (() => null))(), ownerListed, ownerFactsOf: ({ now, record = null }) => { const live = liveFactsOf(now, record && record.sessionId); if (live) return live; const k = endedKeyOf(now, record); return k ? { groups: Array.isArray(k.groups) ? k.groups : [], inherited: k.inherited, ...(k.inherited === null || k.groupsUnreadable === true ? { groupsUnreadable: true } : {}), ...(k.folderUnknown ? { folderUnknown: k.folderUnknown } : {}), ...(k.askAnew ? { askAnew: true } : {}) } : null; }, keyNameOf: (id) => { const L = automation.list(); const arr = Array.isArray(L) ? L : (L && L.keys) || []; const k = arr.find((x) => x && x.id === id); return (k && k.name) || null; } }), ...require('./feedback-store.js').automationVerbs({ store: feedback }) },
   openFacts: { defaults: (backend) => require('./conversation-ops.js').openDefaults(backend, { accounts: getAccounts(), ...automationSettings }),
     // lane automation-open-permission-resolve (q-049 M2): the CLI's own permission mode for the judged folder (its project layer follows it)
     permissionDefault: (cwd, backend) => require('./permission-rules.js').resolveDefaultMode({ backend, cwd }),
     // row B-73e4: what a mode really runs as on this machine, by its harness's own adapter (null: as it is named)
-    teamLine: (rows, agent, folder) => teamLines.mayStart(rows, agent, folder),   // row B-5418: a team's worker starts under the line its person confirmed
     permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; },
     // 2.369.359 (userW): the folder judge's real paths come from the SafeFs worker, bounded — the loop never waits on a storage mount
     realpathAsync: async (p) => { const sf = app.locals && app.locals.safeFs; if (!sf) throw Object.assign(new Error('the SafeFs pool is not up'), { code: 'safefs_down' }); const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; } } });
@@ -748,7 +747,34 @@ openedNamesNow.first(() => automation.openedLive(activeSessions));   // the pass
 require('./groups-hold.js').setNames(openedNamesNow);   // row B-8e40: …for whose a draft in the Outbox is now (the channels engine is built after this)
 if (jobsWiring && typeof jobsWiring.setNames === 'function') jobsWiring.setNames(openedNamesNow);   // …and the background jobs' records: whose they are, who subscribed, whose notices wait
 if (deliver && typeof deliver.setNames === 'function') deliver.setNames(openedNamesNow);   // …and what waits for a conversation: its messages, the deliveries tried again, the wakes it is owed (row B-8893)
-require('./conversation-ops.js').provide({ keyNameOf: (id) => automation.keyNameOf(id), teamStart: (id, facts) => automation.teamStart(id, facts), openedMoved: (from, to) => automation.openedMoved(from, to), keyOpened: (q) => automation.keyOpened(q) }); // lane end-obeys-verdict: the end record names the key that ended it; an adopted id change moves the opened rows (task-groups-wiring followIdChange); 主开发 r16359: a restart asks whether a key opened the run it names, where that run's note does not say
+// row B-5418: WHAT A TEAM ASKS THE PERSON FOR, once: a folder that is not the lead's, and the settings a folder brings along (src/server/team-asks.js); the folder's files are read in the hub's file pool
+const teamAsks = require('./team-asks.js').create({ tasks: () => getTasks && getTasks(), userTodos: () => userTodos, deliver, namesNow: (list) => openedNamesNow.owners(list), labelOf: (a) => { const H = require('../harnesses'); return (H.has(a) && H.get(a).label) || a; }, log: (m) => console.log(`[team] ${m}`) });
+const teamLine = require('./team-line-read.js').create({ call: (op, p, o) => { const sf = app.locals && app.locals.safeFs; return sf ? sf.call(op, p, o) : Promise.reject(Object.assign(new Error('the hub\'s file pool is not up'), { code: 'not_ready' })); } });
+// row B-5418: WHAT AN AGENT DOES IN ITS TEAM, by the verbs that a key's calls go through; and in which mode a member comes back when nobody pressed (src/server/inbox-reopen.js asks `teamStart`)
+const teamActs = (() => {
+  const TA = require('./team-acts.js'), OPS = require('./conversation-ops.js'), cidOf = require('../claude-lock-capture.js').addressableId, SM = require('../saved-mode.js'), parts = () => OPS.provide({});
+  const saved = () => (persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}, rowIn = (list, key) => { const m = list || {}, id = String(key).slice(String(key).indexOf(':') + 1); return Object.hasOwn(m, key) ? m[key] : Object.hasOwn(m, id) ? m[id] : null; };   // (a list that is held unread throws)
+  return TA.create({ tasks: () => getTasks && getTasks(), verbs: convVerbs, sessions: () => activeSessions, keyOf: (s) => { const c = cidOf(s); return c ? `${s.backend || 'claude'}:${c}` : null; },
+    agentFacts: TA.factsOver({ accounts: getAccounts, defaults: (agent) => OPS.openDefaults(agent, { accounts: getAccounts(), ...automationSettings }), catalog: OPS.catalogRows }),
+    realpath: async (p) => { const sf = app.locals && app.locals.safeFs; if (!sf || !p) return null; const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; },
+    fence: async () => { const c = ((adapterRegistry && adapterRegistry.get('codex')) || {}).config || {}; await c.codexSandboxAsked; return c.codexSandboxAnswer === true; },
+    kept: resumeFactsOf, picks: (key) => { const c = rowIn(saved().sessionConfigs, key); return { byHand: SM.byHandOf(c), tools: (c && c.tools) || null, mode: SM.savedMode(c) || null, beneath: SM.modeBeneath(c) || null }; }, nameOf: (key) => { try { return rowIn(saved().customNames, key) || null; } catch { return null; } },
+    rowOf: (id) => listFacts.rowOf(id), press: (frame, o) => (parts().hubPress ? parts().hubPress(frame, o) : { ok: false, code: 'not_ready', why: 'the hub is still starting: nothing was changed' }), modelOf: (s) => require('./stream-wall.js').ownModelOf(s),
+    lineOf: teamLine.lineOf, ask: teamAsks.ask, talk: (T, here) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.talkIn(T, here) : null; }, belt: (text, max) => require('../peer-text.js').toAgentText(text, { kind: 'line', max }), log: (m) => console.log(`[team] ${m}`) });
+})();
+require('./conversation-ops.js').provide({ teamStart: (key, facts) => teamActs.atStart(key, facts), teamActs });
+// …and what the person does with one: makes it, sets its limits, says who leads (src/server/team-press.js)
+const teamPress = (() => {
+  const LOCK = require('../claude-lock-capture.js'), OPS = require('./conversation-ops.js'), H = require('../harnesses'), names = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).customNames || {};
+  return require('./team-press.js').create({ tasks: () => getTasks && getTasks(), sessions: () => activeSessions, keyOf: (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, copyWaits: LOCK.liveForkPending,
+    program: (agent) => ({ caps: require('../backend-caps.js').capsOf(agent), told: H.has(agent) && !!H.get(agent).inject }), programs: () => H.chatHarnessIds(), wider: (id) => teamActs.wider(id), beside: (id) => teamActs.beside(id), tighten: (id) => { teamActs.tighten(id).catch((e) => console.warn(`[team] ${id}: its members were not put under its lead (${(e && (e.code || (e.constructor && e.constructor.name))) || 'an error'})`)); },
+    nameOf: (key) => { try { const l = names(); return l[key] || l[key.slice(key.indexOf(':') + 1)] || null; } catch { return null; } },
+    bindWindow: (key, team) => OPS.bindConversation({ sessionKey: key }, team, { kind: 'human', actBy: null }), log: (m) => console.log(`[team] ${m}`) });
+})();
+require('./conversation-ops.js').provide({ teamPress });
+require('../routes/teams.js').registerTeamRoutes(app, { teams: teamPress, asks: teamAsks });
+require('../routes/team-agent.js').registerTeamAgentRoutes(app, { acts: teamActs, callerOf: (token) => sessionCallerOf(token), programs: () => require('../harnesses').chatHarnessIds() });   // …and the door of whoever is in one (data/bin/vibespace-team)
+require('./conversation-ops.js').provide({ keyNameOf: (id) => automation.keyNameOf(id), openedMoved: (from, to) => automation.openedMoved(from, to), keyOpened: (q) => automation.keyOpened(q) }); // lane end-obeys-verdict: the end record names the key that ended it; an adopted id change moves the opened rows (task-groups-wiring followIdChange); 主开发 r16359: a restart asks whether a key opened the run it names, where that run's note does not say
 // row B-604a: WHAT A PERSON TICKED IN THE NEW SESSION FORM is owed by the hub and paid here, where both stores of its grants stand (src/server/start-ticks.js); a person's act in either store's own window ends that debt
 const startTicks = (() => {
   const TK = require('./start-ticks.js'), OPS = require('./conversation-ops.js'), cidOf = require('../claude-lock-capture.js').addressableId, parts = () => OPS.provide({});   // (read at each call: more of them are provided later)
@@ -765,9 +791,7 @@ const startTicks = (() => {
 { const GE = require('./gone-entries.js'), store = () => require('./grants-store.js').store(), records = () => { const R = require('./session-records.js').recordsOf(path.join(rootDir, 'data', 'session-meta')); return R.filling() ? null : R.read(); };
   GE.create({ grants: store, judges: (program) => { const l = (mayUseDoors ? mayUseDoors() || {} : {}).liveness; return !!l && typeof l.judges === 'function' && l.judges(program); }, files: async () => { const l = (mayUseDoors ? mayUseDoors() || {} : {}).liveness; return l && typeof l.files === 'function' ? l.files() : null; }, endGrants: (ids) => automation.endGrants(ids),
     awaited: () => GE.awaitedOf({ sessions: [...activeSessions.values()], records, owed: () => store().leftOutOwed().map((to) => ({ to, ...store().leftOutWaits(to) })) }) }).start(); }
-// row B-5418: a ready-made team is made, changed and ended here, by the person alone; and at a start a team's key that was never given whole is revoked
-require('./team-wiring.js').mount({ app, getTasks, engine: automation, lines: teamLines, activeSessions, sessionStatusKey, groupsRead: automationGroupsRead, defaultsOf: (backend) => require('./conversation-ops.js').openDefaults(backend, { accounts: getAccounts(), ...automationSettings }),
-  first: (fn) => openedNamesNow.first(fn), who: (req) => require('../auth.js').Auth.signInHandle(req) });
+openedNamesNow.first(() => { const tk = getTasks(); if (tk && tk.oldTeamsStand() === false) automation.endOldTeams(); teamPress.clear({ all: true }); });   // row B-5418: the keys of the teams of 2.369.462, once the migration that reads them has landed (where it could not run at this start, the next one reads them still), and the teams whose making a stop of the hub cut short
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
   limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers
   permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd() }),   // q-049 M2: the picker's 「CLI 自己的设置（现在是 X）」 — the key's first folder, else the hub's own

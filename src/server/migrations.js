@@ -1243,6 +1243,26 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
       note: "A HUB THAT SAYS HOW THE ACCOUNTS' READINGS STAND HAS RUN HERE (row B-574d U2b, 主开发 r16135). It changes nothing: its row is the fact. data/hub-run.json carries the field `readings` from this version on, so at a later start a record that is gone or cannot be read is no older version's, and every account is held to one automatic turn at a time until its program has stated overage (src/server/readings-mark.js, which reads this row before the migrations run).",
       run() { return { noted: true }; },
     },
+    {
+      id: '2026-12-team-record',
+      note: "A TEAM IS ONE TASK GROUP WITH ITS OWN RECORD (row B-5418, 主开发 r18278). 2.369.462 carried a first half of teams, with doors and no page: a hidden second group held the one who leads, and a key in the vault gave the right. Each such team gets its record in its own group (the lead where its key still stood, whom that key opened, its folders, and limits no wider than the key's), and the hidden group goes, set aside first in archive/ready-made-teams.json: one write holds both. A team that was never made whole becomes an ordinary group. The key itself is revoked at the start (src/server/automation-engine.js endOldTeams): no key acts on a team any more. The list of the keys that could not be read is no «there was no key»: it is read before anything moves, a failure is thrown by name, and the next start tries again.",
+      run() {
+        const TR = require('../team-record.js'), tm = typeof tasks === 'function' ? tasks() : tasks, live = !!tm && typeof tm.oldTeams === 'function';
+        { const held = tm && typeof tm.unreadRefusal === 'function' ? tm.unreadRefusal('this migration') : null; if (held) throw new Error(held); }
+        const known = require('../harnesses').chatHarnessIds(), keys = () => MR.readJson(path.join(dataDir, 'automation-keys.json'), 'automation-keys.json');
+        const aside = (gone) => membersAside(path.join(archiveDir, 'ready-made-teams.json'), Object.fromEntries(Object.entries(gone).map(([id, t]) => [id, [t]])));   // each whole, as a list of one
+        let rep = null;
+        if (live) rep = { ...tm.oldTeams({ keys, known, aside }), via: 'store' };
+        else {   // a run with no hub: the file itself
+          const f = path.join(dataDir, 'task-groups.json'), doc = MR.readJson(f); if (!(doc && doc.tasks) || !TR.hasOld(doc.tasks)) return { teams: 0, gone: 0, via: 'file' };
+          const r = TR.fromOld(doc.tasks, keys(), { known }); aside(Object.fromEntries(r.gone.map((id) => [id, doc.tasks[id]])));
+          replaceSynced(f + '.tmp', f, JSON.stringify({ ...doc, tasks: TR.laid(doc.tasks, r, Date.now()) }, null, 2));
+          rep = { teams: Object.keys(r.led).length, gone: r.gone.length, ...(Object.keys(r.above).length ? { unlinked: Object.keys(r.above) } : {}), via: 'file' };
+        }
+        if (rep.gone) console.log('[migrate] team-record:', JSON.stringify(rep));
+        return rep;
+      },
+    },
   ];
   /** 2026-12-kept-seeds-gone, its pass: sixteen files at a time, said in one line with their size (no folder: nothing is said) */
   async function keptSeedsGone(dir) {

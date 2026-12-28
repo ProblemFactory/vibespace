@@ -1,0 +1,44 @@
+// A STAND-IN `claude` FOR THE SUITES THAT DRIVE A TEAM WITH REAL PRESSES (row B-5418, lane bl-design): test-team-page-chrome and test-team-rooms-chrome put it behind the real wrapper, and data/bin's commands are run in its name.
+//   · an id of its own, or the one it goes on (`--resume`); one line a start in <dir>/starts.log; its sign-in at the hub in <dir>/env-<id>.json
+//   · its record beside the program's own (~/.claude/projects), from the first word that is said to it on, as the program does: one that was never spoken to leaves none
+//   · THE INBOX that the program registers once it runs (~/.claude/sessions/<pid>.json, a served socket, a key beside it): without it nobody's message reaches it, a task of its lead's neither
+//   · a word is answered at once; one that names LONG-TASK is worked on until <dir>/end-<id> is there, which it takes away
+export const FINE = 'I looked. Nothing stands in the way.', DONE = 'The long one is done.';
+const J = JSON.stringify;
+/** @param {{dir: string, sid: string}} o  `sid`: a fixture id's first 24 characters → the program's text */
+export const teamStandIn = ({ dir, sid }) => `#!${process.execPath}
+const fs = require('fs'), path = require('path'), net = require('net'), crypto = require('crypto'), args = process.argv.slice(2), DIR = ${J(dir)};
+if (args.includes('--version')) { console.log('2.1.281 (Claude Code) stub'); process.exit(0); }
+if (args.includes('--help')) { console.log('Usage: claude [options]'); process.exit(0); }
+const at = args.indexOf('--resume'), had = at >= 0 ? args[at + 1] : null, SID = had || ${J(sid)} + process.pid.toString(16).padStart(12, '0');
+fs.appendFileSync(DIR + '/starts.log', JSON.stringify({ sid: SID, resumed: !!had }) + '\\n');
+fs.writeFileSync(DIR + '/env-' + SID + '.json', JSON.stringify({ api: process.env.VIBESPACE_API, token: process.env.VIBESPACE_SESSION_TOKEN }), { mode: 0o600 });
+const mine = path.join(process.env.HOME, '.claude'), kept = path.join(mine, 'projects', process.cwd().replace(/[/._]/g, '-')), usage = { input_tokens: 1, output_tokens: 1 }; let n = 0;
+const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+const keep = (o) => { fs.mkdirSync(kept, { recursive: true }); fs.appendFileSync(path.join(kept, SID + '.jsonl'), JSON.stringify({ uuid: 'r-' + process.pid + '-' + ++n, timestamp: new Date().toISOString(), sessionId: SID, cwd: process.cwd(), ...o }) + '\\n'); };
+out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-fable-5', cwd: process.cwd(), tools: ['Bash'], mcp_servers: [], permissionMode: 'default', claude_code_version: '2.1.281', apiKeySource: 'none' });
+/** a reader of lines: each that is JSON goes to \`fn\` */
+const lines = (fn) => { let buf = ''; return (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); let m = null; try { m = JSON.parse(line); } catch { } if (m) fn(m); } }; };
+process.stdin.on('end', () => process.exit(0)); process.stdin.on('data', lines((m) => { if (m.type === 'control_request') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } }); else if (m.type === 'user') take(m); }));
+{
+  const key = crypto.randomBytes(16).toString('hex'), sock = DIR + '/in-' + process.pid + '.sock', reg = path.join(mine, 'sessions'), st = fs.readFileSync('/proc/self/stat', 'utf8'), procStart = st.slice(st.lastIndexOf(')') + 2).split(' ')[19];
+  net.createServer((c) => { let known = false; c.on('error', () => { }); c.on('data', lines((m) => { if (m.type === 'auth') known = m.token === key; else if (m.type === 'user' && known) take(m); })); }).listen(sock, () => {
+    fs.mkdirSync(reg, { recursive: true }); fs.writeFileSync(path.join(reg, process.pid + '.' + crypto.createHash('sha256').update(key).digest('hex').slice(0, 16) + '.key'), key, { mode: 0o600 });
+    fs.writeFileSync(path.join(reg, process.pid + '.json'), JSON.stringify({ pid: process.pid, sessionId: SID, cwd: process.cwd(), messagingSocketPath: sock, procStart, startedAt: Date.now() }));
+  });
+}
+function say(words, last) {
+  const message = { id: 'msg_' + process.pid + '_' + n, type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: words }], stop_reason: last ? 'end_turn' : null, usage };
+  out({ type: 'assistant', message, session_id: SID, uuid: 'a-' + process.pid + '-' + n }); keep({ type: 'assistant', message });
+  if (last) { out({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, num_turns: 1, result: words, session_id: SID, total_cost_usd: 0, usage }); turn('idle'); }
+}
+/** the program's own word on its turn, as the real one says it at both ends: nothing else tells the hub of a turn that a message of the inbox began */
+function turn(state) {
+  out({ type: 'system', subtype: 'session_state_changed', state, uuid: 's-' + process.pid + '-' + ++n, session_id: SID });
+  if (state === 'running') out({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: Math.floor(Date.now() / 1000) + 7200, rateLimitType: 'five_hour' }, uuid: 'l-' + process.pid + '-' + n, session_id: SID });   // …and what it says of its account at the beginning of an answer: the next turn nobody typed on that account waits for it (src/server/spend-guard.js, one at a time)
+}
+function take(m) {
+  turn('running'); keep({ type: 'user', message: m.message }); if (!JSON.stringify(m.message).includes('LONG-TASK')) return say('I looked. **Nothing** stands in the way.', true); say('I am at it.', false);
+  const end = DIR + '/end-' + SID, look = setInterval(() => { if (!fs.existsSync(end)) return; clearInterval(look); fs.unlinkSync(end); say(${J(DONE)}, true); }, 100);
+}
+`;

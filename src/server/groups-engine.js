@@ -73,6 +73,7 @@ const crypto = require('crypto');
 const { isPress } = require('../write-origin.js');   // lane owner-press-attended r2: the owner's wake is attended only on its door's press
 const OF = require('./owner-facts.js'); // lane agent-context-owner-facts (B-7960): a time the owner or an agent reads is in the owner's zone, named
 const G = require('../channel-groups.js');
+const TALK = require('../team-talk.js');   // PURE (row B-5418): how much the members of a team write to each other
 const GC = require('../group-card.js');
 const GT = require('../group-tails.js');   // the newest records of each group's log, kept in memory
 const UNCONFIRMED_MS = require('../turn-carry.js').LIMITS.claimBoundMs;   // B-0ec4: how long an answer nobody confirmed may still be
@@ -172,6 +173,7 @@ function create({
   // lane paced-wake-retry (P12): the For-you door. Sign-in off, the owner holds «sent when the window ends» too, and has no conversation to be told in
   userTodos = null,
   idChanges = null,   // row B-f2a0: the list of the conversations' changed ids (src/server/id-changes-store.js)
+  teamOf = () => null,   // row B-5418: the living team a conversation is of (the Task Groups' store), for the counts of who writes to whom in it (src/team-talk.js)
 } = {}) {
   if (!store || !store.groups) throw new Error('groups-engine: a channel store with the groups family is required');
   const A = G.GROUP_ADAPTER_ID;
@@ -223,7 +225,7 @@ function create({
     if (!target) return 'none';
     if (by === G.OWNER) return 'messageable';
     const sender = sessionOf(by);
-    return msgAcl.levelFor({ cid: target.cid, groups: target.groupsIn || target.groups || [], reachability: target.reachability || null, inherited: target.inherited }, sender ? sender.groups || [] : [], groupSetting);   // shown by the groups its start has settled (row B-16eb); the groups above all of its groups show nobody, and leave out (row B-96a4)
+    return msgAcl.levelFor({ cid: target.cid, groups: target.groupsIn || target.groups || [], reachability: target.reachability || null, inherited: target.inherited, speaksIn: target.speaksIn }, sender ? sender.groups || [] : [], groupSetting, sender ? sender.speaksIn || [] : []);   // shown by the groups its start has settled (row B-16eb); the groups above all of its groups show nobody, and leave out (row B-96a4)
   }
   /** verify r1 ④ (lane worker-dispatch): `by` and `to` BOTH belong to one Task Group — a compaction of another
    *  conversation is a Task-Group act (the owner put them in one group as co-workers), never an opened-reach one
@@ -1718,7 +1720,7 @@ function create({
    *  words do not already @ is written in front; `mentions` = the places the
    *  owner's @-picker chose by id; `wake:true` (`--wake`) @mentions every OTHER
    *  member — an explicit act, each one a billed turn through the ladder. */
-  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null } = {}) {
+  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null, handed = false } = {}) {
     const since = tails.now();   // (its wakes ask a log anew that failed before this: logsReady)
     const given = String(text == null ? '' : text);
     if (!given.trim()) return { ok: false, code: 'bad-request', error: 'an empty message' };
@@ -1778,6 +1780,7 @@ function create({
       const asks = !!awaits && from !== G.OWNER;
       rec = await appendIn(g, { author: from, text: words, mentions, raw: asks ? (at) => ({ kind: 'message', await: { by: from, at, until: at + G.AWAIT_MS } }) : { kind: 'message' } });
       if (asks) { g.awaits = pruneAwaits(g.awaits, rec.at); g.awaits[rec.vendorId] = { ...rec.raw.await }; }
+      countTalk(g, rec, mentions, handed);
       if (from === G.OWNER) ownerSaw(gr, g);
       for (const [by, [vid, e]] of openAwaits(g, from, rec.at)) if (rec.at <= Number(e.until)) answers.push({ gid: g.id, by, from: Number(e.at), to: rec.at, vid });
       for (const a of answers) answering.add(a);
@@ -1794,6 +1797,16 @@ function create({
     } finally { for (const a of answers) answering.delete(a); }
     return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, woke: w.woke, refused: w.refused, later: w.later, queued: w.queued, awaited: aw, ...(w.jump ? { jump: w.jump } : {}) };
   }
+  /** row B-5418: one more of its kind between two of a team, in the group's own record and in this very write. A count that fails takes no message with it */
+  function countTalk(g, rec, mentions, handed) {
+    const from = rec.author.id; if (from === G.OWNER) return;
+    try {
+      const others = g.members.map((m) => m.member).filter((id) => id !== from), named = !g.pair && mentions.length > 0;
+      const talk = TALK.withMessage(g.talk, { from, to: named ? mentions.map((m) => m.id) : others, kind: handed ? 'handed' : g.pair ? 'direct' : named ? 'named' : 'group', at: rec.at, teamOf }); if (talk) g.talk = talk;
+    } catch (e) { const cause = (e && (e.code || e.name)) || 'an error'; (log.warn || log.log || (() => {})).call(log, `[groups] ${g.id}: a message between two of a team was not counted (${cause})`); }
+  }
+  /** who of that team wrote to whom in the last seven days (src/team-talk.js pairsOf), each under the id it has now. `here(id)`: is it in the team still */
+  const talkIn = (team, here) => TALK.pairsOf(Object.values(all()), { team, at: now(), here, nowOf: (g, id) => (g.members.find((m) => m.member === id || G.wasOf(m).some(([was]) => was === id)) || { member: id }).member });
   /** an await entry is kept a day past its `until` (read's clause), then dropped on the next write */
   function pruneAwaits(awaits, at) {
     const out = {};
@@ -2080,7 +2093,7 @@ function create({
    *  otherwise or the sender passes `wake` (= an @, a billed turn).
    *  `create:false` (a Background Work job posting as its owner conversation)
    *  posts only into a pair that ALREADY exists — a job never makes a group. */
-  async function sendToAgent({ from, to, text, wake: w = false, create = true, mayWake = null, consent = null, at = [], awaitReply: aw = false, jump = null } = {}) {
+  async function sendToAgent({ from, to, text, wake: w = false, create = true, mayWake = null, consent = null, at = [], awaitReply: aw = false, jump = null, handed = false } = {}) {
     const ended = endedOf(to) ? endedRefusal(to, from) : null;
     if (ended) return ended;
     const r = resolveMember(to, from);
@@ -2097,7 +2110,7 @@ function create({
     if (!pair.ok) return pair;
     while (moving) await moving;   // B-3a0a: either of the two may have gone on under another id while the pair was written
     const now2 = (id) => nowOf(pair.group.id, id, pair.place);
-    const p = await post({ group: pair.group.id, from: now2(from), text, wake: w || !!jump, mayWake, consent, at, awaitReply: aw, ...(jump ? { jump, jumpFor: now2(r.cid) } : {}) });   // B-60a0: a jump is always a wake
+    const p = await post({ group: pair.group.id, from: now2(from), text, wake: w || !!jump, mayWake, consent, at, awaitReply: aw, handed, ...(jump ? { jump, jumpFor: now2(r.cid) } : {}) });   // B-60a0: a jump is always a wake
     return p.ok ? { ...p, pairCreated: pair.created } : p;
   }
   /** `send <agent>` to a conversation that ENDED is refused BY NAME (lane pair-group-fate) — only an agent `by` shared
@@ -3007,6 +3020,7 @@ function create({
     clearMessages: ['refused', 'async', 'a log rewrite and a groups.json write'],
     takeBack: ['refused', 'async', 'a message its sender takes back: a groups.json write over marks nobody read'],
     ownUnread: ['refused', 'async', 'how many of a sender’s messages wait unread — a count over marks nobody read; the answer to a send then names none'],
+    talkIn: ['refused', 'sync', 'how much the members of a team write to each other — «nothing» over records nobody read'],
     takenBackWhole: ['refused', 'sync', 'whether a message was taken back from everybody — «no» or «yes» over marks nobody read'],
     reportsNotSent: ['allow', 'sync', 'a composed report that did not go: the engine’s own memory, no family'],
     clearedCopies: ['refused', 'sync', 'what was cleared — «nothing» over a list nobody read would un-redact; the search worker asks again'],
@@ -3026,7 +3040,7 @@ function create({
     list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
-    rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, takeBack, ownUnread, takenBackWhole, clearMessages, clearedCopies, clearedCopiesAsync,
+    rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,
     reportsForTurn, reportsNotSent, reportStarts, turnBegan, commitReports,
     WAKE_BUDGET, TURN_BUDGET, MIN_REPORT_ROOM,
   }, GROUP_HELD_DOORS, { held: groupsPaused, error: groupsPausedError, answer: groupsPausedAnswer, say: sayPausedDoor });

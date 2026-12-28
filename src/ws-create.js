@@ -329,6 +329,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // row B-604a: WHAT A PERSON TICKED IN THE FORM FOR THIS ONE CONVERSATION (channel accounts, automation keys) is owed by the hub: judged once, before anything starts, for a grant is a person's
           const ticks = require('./server/conversation-ops.js').ticksAsked(data.ticked, ws);
           if (!ticks.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: ticks.code, message: ticks.message, i18n: ticks.i18n })); break; }
+          { const v = require('./server/conversation-ops.js').leadsAsked(data, ws); if (!v.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: v.code, message: v.message, i18n: v.i18n })); break; } }   // row B-5418: a start that shall lead a new team
           // row B-0848: A PERSON'S RESTART OF A TERMINAL THAT IS NOBODY (`startsOver`: the window it ended) begins a NEW conversation there: what that window was started with goes over what the page filled in. Of one
           // that an earlier release opened the note is made of what its run is known to have; what nobody knows takes the narrower road, as a restart's carry does (WINDOWS.startOver), and is said (below)
           let over = null;   // { left: started without the instance's arguments that name a mode, as that window was (row B-4492), byKey, after: the conversation this one comes after, ran: what it is left out with, unknown, ticksHere: what was ticked for that window (row B-604a) }
@@ -363,10 +364,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             for (const k of ['model', 'lockModel']) if (data[k] != null && data[k] !== '') { const named = MP.namedModel(data[k]); if (!named) console.warn(`[create] ${k} is not a model id — dropped, the default spawns`); data[k] = named || undefined; } }
           { const m = data.restartOf && data.restartOf.modelOf; if (m && typeof m === 'object') m.saved = require('./model-providers.js').namedModel(m.saved) || ''; }   // r15131: …and the saved model a restart may go back to
           if (data.restartOf && data.restartOf.modelSaved !== undefined) data.restartOf.modelSaved = require('./model-providers.js').namedModel(data.restartOf.modelSaved) || '';   // r15186: …and the one saved beside a move back
-          // row B-5418: THE LEAD'S PLACE OF A TEAM is named by no start: a new conversation is refused whole, before anything of it; one brought back, or a copy, goes on without it
-          { const g = require('./server/conversation-ops.js').startGroupsOf(data);
-            if (g.refused) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: g.refused.code, i18n: { key: i18nKey('Nothing was started: only you say who leads the team “{team}”, on the team\'s page. For a worker, pick the team itself.'), params: { team: g.refused.team } }, message: `${g.refused.message}. Nothing was started` })); break; }
-            if (g.names) { Object.assign(data, g.names); console.log(`[session] ${data.fork ? 'a fork' : 'a conversation brought back'} goes on without ${g.dropped.join(', ')}: the lead's place of a team is given by the person alone`); } }
           // An ACP harness whose executable is not on this machine (S8) is refused by THE ONE verdict below
           // (cliCmds.forSpawn's cli-missing, lane cli-shell-truth) — one road for every harness, before any spawn.
           // Writer-sweep options per backend (P1 codex double-writer, see
@@ -564,7 +561,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             }
           }
           if (data._hostFound) {
-            { const no = require('./team-line.js').elsewhere(ws, machineNameOf(owners[0])); if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; } }   // row B-5418
+            { const no = require('./team-opening.js').elsewhere(ws, machineNameOf(owners[0])); if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; } }   // row B-5418
             // the same rule as with the machine named (asksRun): a CHAT alone goes into a run there. A terminal's start asks for itself (src/spawn/dial.js: this look handed it the run as
             // one to go into, its own look was passed over, and its sweep ENDED that chat); a press that asked for the end goes into nothing
             if (data.mode === 'chat' && asksRun(data, { press: pressed(ws, data) })) {
@@ -987,9 +984,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             console.log(`[session] a fork of ${backend} ${String(data.resumeId).slice(0, 8)}: permission=${b.runs || '∅'}(${b.from})${b.keeps ? ' and what of its tools narrows' : ''}`);
           }
           // ROW B-4492 (主开发 r16952 / r16957): A STRICTER MODE A PERSON PICKED BY HAND WINS OVER THE INSTANCE'S «Default extra args», at every road that starts a conversation or starts it again: they end here
-          else Object.assign(data, require('./server/hand-mode.js').atStart(data, { before: from, person: ws._personPage === true, strictest: SP.strictestPermission || '', adapter, ownArgs: () => {
+          else { if (data.resume && data.resumeId && !ws._headless) await require('./server/conversation-ops.js').teamResumes(data, { person: ws._personPage === true, adapter });   // row B-5418: a team's member does no more unasked than its lead may
+          Object.assign(data, require('./server/hand-mode.js').atStart(data, { before: from, person: ws._personPage === true, strictest: SP.strictestPermission || '', adapter, ownArgs: () => {
             try { return settingsHeldNow() ? null : harnessDeclares(backend, 'defaultExtraArgs') ? String(harnessSetting(backend, 'defaultExtraArgs') ?? '') : ''; } catch { return null; }
-          } }));
+          } })); }
           const startRan = WINDOWS.startAsRan(startAsked, data);   // row B-0848: …and as these rules left it
           if (data._argsLeft) console.log(`[session] a start of ${backend} leaves out the default extra arguments that name another permission mode than ${data.permissionMode || '∅'}`);
           // Shell-style tokenization: quoted segments stay one argument (plain split broke e.g. --append-system-prompt "two words") —
@@ -2498,6 +2496,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (typedHere) require('./server/conversation-ops.js').typedRun.begins(session, nameTyped);   // row B-eccc: where a folder was mistyped beside the flag, this run says nothing of that conversation's last one
           activeSessions.set(id, session);
           require('./server/boot-restore.js').windowStands(session);   // row B-1137: a window of this conversation that a silent machine kept from coming back at this hub's start comes back no more: what it held is judged now
+          const led = OPS.leadBegins(data, id);   // row B-5418: the team of this press has its lead from here on
           if (chainOpen) require('./server/conversation-ops.js').typedRun.notes(session, chainOpen);   // (behind the window: whatever becomes of that note, a program that runs has one)
           // row B-a2bc: THE ACCOUNT A PERSON NAMED FOR THIS START IS SAVED HERE, by the hub, and the answer says so: the page saved it only where it heard that the start stands, and a socket that drops for two seconds was enough to lose it. Only where this run is on that very account
           // (one it went into that ran already: as far as is known of that one, `_valuesNotKnown`; a pool of one-account conversations: the account of it that holds this one); on another one nothing is saved, by nobody (''). null: not asked, or the list takes nothing now, and the page saves it alone, as before
@@ -2965,6 +2964,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
           ws.send(JSON.stringify({
             type: 'created', sessionId: id, name: session.name, cwd, mode: sessionMode, ...(third ? { form: session.form } : {}), ...(data._formLeft === true ? { formLeft: true } : {}), reqId: data.reqId || undefined,
+            ...(led ? { leads: led.ok ? data.leads : null } : {}),   // row B-5418: which team it leads; null: it runs and leads none, and the page says so
             ...(nameFilled ? { nameFilled } : {}),   // row B-eccc: a conversation that a typed flag brought back is not named after the folder the form sent for a blank name
             ...(sessionMode === 'chat' ? { shownWord: true } : {}),   // C2 (stage C): this hub reads the page's view-shown frames
             // POST-FACTO billing truth (B-f531): what the spawn ACTUALLY

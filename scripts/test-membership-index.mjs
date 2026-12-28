@@ -365,8 +365,8 @@ const PATCHES = {
   'cache-256': ["if (this._mresCache.size > Math.max(256, 2 * Object.keys(this._state.tasks || {}).length + 64)) this._mresCache.clear();", "if (this._mresCache.size > 256) this._mresCache.clear();", 'cache-cliff', 'the resolver\'s cache back at a fixed 256 cleared whole'],
   'hub-real-for-remote': ["    if (!onOtherMachine(hostId)) return this._realOf(cwd, realCwd);", "    return this._realOf(cwd, realCwd);", 'other-machine', 'another machine\'s path resolved by the hub\'s realpath (the checkpoint as it was, B-df5f)'],
   // row B-34bd: who was taken out — read by the index as by the walk, part of what membership reads, and of the answer's key
-  'marks-not-in-index': ["...memberRowOf(t, () => g.paths), rows:", '...memberRowOf(t, () => g.paths), left: new Map(), rows:', 'equality', 'the index built without who was taken out (the walk alone reads it)'],
-  'marks-not-signed': ["t.sessions ?? null, t.left ?? null, t.ctx ?? null, !!t.team]", 't.sessions ?? null, null, t.ctx ?? null, !!t.team]', 'marks', 'a mark written alone moves nothing the index is judged by'],
+  'marks-not-in-index': ["...memberRowOf(t, () => g.paths, () => g.teams || (g.teams = this._teamsUnder(t.id))), teams:", '...memberRowOf(t, () => g.paths), left: new Map(), teams:', 'equality', 'the index built without who was taken out (the walk alone reads it)'],
+  'marks-not-signed': ["t.sessions ?? null, t.left ?? null, t.ctx ?? null, TR.isTeam(t), t.parents", 't.sessions ?? null, null, t.ctx ?? null, TR.isTeam(t), t.parents', 'marks', 'a mark written alone moves nothing the index is judged by'],
   // row B-96a4: the archived groups, answered apart
   'archived-dropped': ["archived: ix.archived.filter(inIt) }", 'archived: [] }', 'equality', 'the index answers no archived group (the walk alone does)'],
   'archived-folders-stale': ["    for (const g of [...ix.groups, ...ix.archived]) {\n      if (!g.rows) continue;", "    for (const g of ix.groups) {\n      if (!g.rows) continue;", 'equality', 'the folders of an archived group are never derived'],

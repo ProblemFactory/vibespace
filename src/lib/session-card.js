@@ -307,7 +307,7 @@ function renderDetailGroups(container, sessionRef, clickToCopy, state) {
     const taskIds = new Set(state._getSessionTasks(sessionRef).map(t => t.id));
     state._showTaskBindPopover(btn,
       (task) => taskIds.has(task.id),
-      (task, checked) => { if (checked) state._taskBind(task.id, sessionRef); else state._taskUnbind(task.id, sessionRef); });
+      (task, checked) => (checked ? state._taskBind(task.id, sessionRef) : state._taskUnbind(task.id, sessionRef)));
   };
   row.appendChild(btn);
   container.appendChild(row);
@@ -332,6 +332,11 @@ function renderDetailGroups(container, sessionRef, clickToCopy, state) {
 function heldRowOf(app, s) {
   const be = s.backend || 'claude', id = s.backendSessionId || s.sessionId;
   return (app?.sidebar?._allSessions || []).find((x) => (x.backend || 'claude') === be && (x.backendSessionId || x.sessionId) === id) || null;
+}
+/** what a command of a conversation (session.*) is handed, for a row that is pressed elsewhere than on its card (row B-5418: a team's page) */
+export function rowContext(app, s) {
+  const state = app.sidebar, customName = state.getCustomName(s), originalName = sessionDisplayName(s, '');
+  return { app, state, settings: app.settings, s, displayName: customName || originalName, customName, originalName, onRename: (x, name) => state.renameSession(x, name), agentOpts: agentOptsOf(s), heldBy: heldAccountOfRow(app, s) };
 }
 /** r11177 K1: the account a conversation of an account-bound harness on THIS machine lives under (its row's holder) → id | undefined */
 function heldAccountOfRow(app, s) {

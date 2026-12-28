@@ -106,7 +106,7 @@ console.log('— §5 wiring: the line, the event and the tomb are built from exi
   const QC_REQ = "require(path.join(__dirname, '..', '..', 'src', 'queue-chips.js'))";
   ok(transportPure(read('src/queue-chips.js').replace(/\/\*[\s\S]*?\*\//g, '')) && (codexSrc.match(/'src', 'queue-chips\.js'/g) || []).length === 1 && /\n  if \(op === 'steer-all'\) \{\n[\s\S]{0,2000}?\n    let gate = null; try \{ gate = require\(path\.join\(__dirname, '\.\.', '\.\.', 'src', 'queue-chips\.js'\)\)\.queueRowSteerable; \} catch \{ gate = null; \}\n/.test(codexSrc),
     'codex-chat-wrapper.js\'s steer gate (src/queue-chips.js, B-f3d9) is PURE (no require / import) and is required once, GUARDED, inside its «steer-all» branch');
-  // the ready-made team's M4 (主开发 r16113, lane bl-design): what each permission mode is comes from the ONE table, src/codex-permission-table.js, read by the
+  // row B-5418 (主开发 r16113, lane bl-design): what each permission mode is comes from the ONE table, src/codex-permission-table.js, read by the
   // adapter and the page too. Admitted on the same terms: PURE (no require / import), required ONCE at codex's wrapper's start (top level), GUARDED
   const PT_REQ = "require(path.join(__dirname, '..', '..', 'src', 'codex-permission-table.js'))";
   ok(transportPure(read('src/codex-permission-table.js').replace(/\/\*[\s\S]*?\*\//g, '')) && /^let CP = null; try \{ CP = require\(path\.join\(__dirname, '\.\.', '\.\.', 'src', 'codex-permission-table\.js'\)\);/m.test(codexSrc),

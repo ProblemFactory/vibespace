@@ -325,6 +325,7 @@
   "/api/tasks/:id/progress",
   "/api/tasks/:id/rights",
   "/api/teams/:id",
+  "/api/teams/leaders",
   "/api/telemetry/central-summary",
   "/api/telemetry/summary",
   "/api/usage",

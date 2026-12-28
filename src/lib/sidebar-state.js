@@ -441,7 +441,8 @@ export function installSidebarState(SidebarClass) {
 
   proto.isStarred = function(sessionOrKey) { return this._stateSetHas(this._starredIds, sessionOrKey); };
 
-  proto.toggleArchive = function(sessionOrKey) {
+  proto.toggleArchive = function(sessionOrKey) { if (this.isArchived(sessionOrKey) || !this._archiveAsks) return this._toggleArchive(sessionOrKey); return this._archiveAsks([sessionOrKey], () => { if (!this.isArchived(sessionOrKey)) this._toggleArchive(sessionOrKey); }); };   // row B-5418: a lead's team is named first; a yes archives, also where another page did so meanwhile
+  proto._toggleArchive = function(sessionOrKey) {
     const stateKey = this._getSessionStateKey(sessionOrKey);
     if (this._stateSetHas(this._archivedIds, sessionOrKey)) {
       this._archivedIds.delete(stateKey);
@@ -501,7 +502,8 @@ export function installSidebarState(SidebarClass) {
 
   // Archive a whole project: record the FOLDER (future sessions start archived)
   // + archive every current session under it individually.
-  proto.archiveProject = function(cwd, sessions, host) {
+  proto.archiveProject = function(cwd, sessions, host) { const go = () => this._archiveProject(cwd, sessions, host); return this._archiveAsks ? this._archiveAsks(sessions || [], go) : go(); };   // row B-5418
+  proto._archiveProject = function(cwd, sessions, host) {
     const fkey = this._archiveFolderKey(cwd, host);
     if (fkey) this._archivedFolders.add(fkey);
     let n = 0;
@@ -531,7 +533,8 @@ export function installSidebarState(SidebarClass) {
 
   // Bulk archive (folder header context menu) — one state push + render for
   // the whole batch instead of per-session toggles.
-  proto.archiveSessions = function(sessions) {
+  proto.archiveSessions = function(sessions) { const go = () => this._archiveSessions(sessions); return this._archiveAsks ? this._archiveAsks(sessions || [], go) : go(); };   // row B-5418
+  proto._archiveSessions = function(sessions) {
     let n = 0;
     for (const s of sessions || []) {
       const stateKey = this._getSessionStateKey(s);

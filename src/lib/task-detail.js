@@ -10,7 +10,7 @@ import { overlayLastRuns } from './mounts-live.js'; // B-06de: a fresh machines 
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { pathField } from './path-field.js'; // lane path-field's component — the Context table's path cells, the export file
 import { personChange, fillHeld, holdFill, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
-import { KEY_FILES } from '../task-context.js'; // PURE: the Context table's default key files (the store's rules)
+import { KEY_FILES, ridesDown } from '../task-context.js'; // PURE: the Context table's default key files (the store's rules); which rows ride to a group below
 import { principalPicker, rosterFromApp } from './principal-picker.js'; // lane grants-unify: the «除了» row of the visibility
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, pickToRow, exceptSaved } from './principal-picker-model.js';
@@ -380,7 +380,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     chip('readonly', t('Agents may not change it'), tags.includes('readonly')).onclick = () => toggle('readonly');
     // lane lg-group-parents U5a: 含子组 — the row rides READ-ONLY to every child group (a child of a child too); drawn BEFORE the share
     // chip so the share's Read-only / Read-write switch stays beside its own chip (the U5a read, 7)
-    const kids = chip('children', t('Child groups see it'), r.children === true, { title: t('Every child Task Group (and theirs) is told this row, read-only') });
+    const kids = chip('children', t('Child groups see it'), r.children === true, { title: r.children === true ? t('Every child Task Group (and theirs) is told this row, read-only') : t('A team in this group is told every row. Press to tell every other child Task Group this one too, read-only') });
     kids.onclick = () => { const rows = rowsOf(); rows[i] = { ...rows[i], children: r.children !== true }; writeRows(rows); };
     const share = chip('share', t('Other groups may reference it'), !!r.share, { title: t('Another Task Group can take this row into its own Context table') });
     share.onclick = () => { const rows = rowsOf(); rows[i] = { ...rows[i], share: r.share ? null : 'ro' }; writeRows(rows); };
@@ -711,7 +711,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // parent's win, as the injection tells them (src/task-groups.js _toldRows)
     // r600 (1): the «seen» set is scoped to its own function — a closure of THIS paint holding it would keep the parents' row paths
     const inhRows = ((seenAt) => (Array.isArray(task.ancestors) ? task.ancestors : []).map((id) => groupNow(id)).filter(Boolean)
-      .map((g) => ({ g, rows: (g.ctx || []).map((o, k) => ({ o, at: ((g.ctxRes || [])[k] || {}).abs || (o && o.path) })).filter(({ o, at }) => o && !o.ref && o.children === true && !seenAt.has(at) && (seenAt.add(at), true)) }))
+      .map((g) => ({ g, rows: (g.ctx || []).map((o, k) => ({ o, at: ((g.ctxRes || [])[k] || {}).abs || (o && o.path) })).filter(({ o, at }) => ridesDown(o, !!task.led) && !seenAt.has(at) && (seenAt.add(at), true)) }))
       .filter((x) => x.rows.length))(new Set((task.ctx || []).map((o, k) => ((task.ctxRes || [])[k] || {}).abs || (o && o.path)).filter(Boolean)));
     if (inhRows.length) {
       const box = document.createElement('div'); box.className = 'task-inherited task-inherited-rows';

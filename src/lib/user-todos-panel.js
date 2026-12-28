@@ -907,7 +907,7 @@ export function installUserTodos(app) {
     },
   };
   // after the panel's own listener stored the snapshot (registered below — a microtask later every listener has run)
-  model.on('todos', () => queueMicrotask(() => { for (const el of document.querySelectorAll('.ut-sess-mark')) paintMark(el); }));
+  model.on('todos', () => queueMicrotask(() => { for (const el of document.querySelectorAll('.ut-sess-mark')) paintMark(el); app.sidebar?._teamsNow?.(); }));   // (row B-5418: …and what a team's card says of members that wait)
 
   const togglePopup = (anchor) => {
     notePopupHide('button'); // its own button again (an open popup only: an open says nothing)

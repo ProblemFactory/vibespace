@@ -22,7 +22,7 @@ const PER_ASKER_MAX = 10;   // one asker's WAITING resumes beyond this are refus
 const START_BOUND_MS = 180 * 1000;   // ONE start's bound: twice the create's own known bound (conversation-ops OPEN_TIMEOUT_MS, 90 s) — the discovery read before it, then the create
 
 const AGAIN_MS = 60 * 1000;   // …and one that could not be judged at its turn is judged again after this, as a held wake is
-const UNREAD_CODES = Object.freeze(['store_unread', 'TASK_GROUPS_UNREAD', 'not_ready', 'plan_unread']);
+const UNREAD_CODES = Object.freeze(['store_unread', 'TASK_GROUPS_UNREAD', 'not_ready']);
 /** does this refusal say no more than that something could not be read now? */
 const unreadNow = (r) => !!r && r.ok === false && UNREAD_CODES.includes(r.code);
 /** does it rest in line? Not known now, or (`rests`) what it had given back while it rested is another's by now */
@@ -137,7 +137,7 @@ function rowDesktopOf(layouts, sessionKey) {
  *  back with none named and its program has not said the mode since: it may be in one nobody wrote down.
  *  `named`: what this start names; `again`: it resumes or forks a conversation, whose fact is `prior`. A start that names a mode is a new beginning, except where it names the
  *  opening's own word (a key's resume does).
- *  `ofTeam: true` = a READY-MADE TEAM'S KEY opened it (row B-5418). Said at its opening, it stands on every later start; a fork is another conversation, and none of the team's */
+ *  `ofTeam: true` = whoever may in a TEAM opened it (row B-5418). Said at its opening, it stands on every later start; a fork is another conversation, and none of the team's */
 function openedAs({ named = null, again = false, prior = null, ofTeam = false, fork = false } = {}) {
   const f = openedFact({ named, again, prior }); return ofTeam || (again && !fork && prior && prior.ofTeam === true) ? { ...f, ofTeam: true } : f;
 }
@@ -168,7 +168,7 @@ const attachRefusal = (creator, machine) => (creator && creator._byKey === true
  *  person's own, started by hand outside VibeSpace, in the middle of a turn: nobody is behind an automation's start who could say that it may go. So that start's sweep is a look, which signals nobody
  *  (src/writer-sweep.js `look`; src/ws-create.js), and whoever the sweep would have ended refuses it, by the word above. `block` = sweepBlock's answer to a person, `r` = the look's own (`stands`: the ones
  *  it is sure of; the others may write it, and could not be judged) → that answer as it is for a person's start, or the agent's */
-const endsNone = (creator) => !!creator && (typeof creator._endsNone === 'boolean' ? creator._endsNone : creator._byKey === true);   // `_endsNone`: the hub's own reopen says it for each start (src/server/inbox-reopen.js): a key's and a wake's end nobody; a person's reply does, to a worker of a team too, which goes on as a key's run (`_byKey`) whoever starts it
+const endsNone = (creator) => !!creator && (typeof creator._endsNone === 'boolean' ? creator._endsNone : creator._byKey === true);   // `_endsNone`: the hub's own reopen says it for each start (src/server/inbox-reopen.js): a key's and a wake's end nobody; a person's reply does, to a member of a team too, which goes on as a key's run (`_byKey`) whoever starts it
 function strangerRefusal(creator, block, r) {
   if (!block || !endsNone(creator)) return block;
   const { pid, machine } = block.i18n.params, sure = ((r && r.stands) || []).includes(pid);

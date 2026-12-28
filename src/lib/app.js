@@ -46,6 +46,7 @@ import { installSetupFlows } from './setup-flows.js';
 import { MobileNav } from './mobile-nav.js';
 import { installMobileBack } from './mobile-back.js'; // lane mobile-back-guard: the phone's back gesture closes the open panel first
 import { pathField, appGroups } from './path-field.js'; // lane path-field: THE path field at every door (src/path-candidates.js ranks)
+import { installNewSessionTeam } from './new-session-team.js'; // row B-5418: the form's other side, a new team
 import { installNewSessionForm } from './new-session-form.js'; // lane new-session-form: the two columns, the fold, the right column, the footer
 import { createPlan, untouchedRows, modelsState } from './new-session-model.js'; // PURE: what Create sends (lane new-session-layout-v3-build: Agent | Terminal + the harness's own terminal UI → the road + the v2 payload)
 import { getAvailableFonts } from './terminal.js';
@@ -67,6 +68,7 @@ import { installDesktopAppLauncher } from './desktop-app-launcher.js';
 import { installOpenWith } from './open-with.js'; // §7.9: app.openWithDesktopApp (the ONE door) + the file-changed relay
 import { openBrowserLive as openBrowserLiveFn, openBrowserLiveBeside as openBrowserLiveBesideFn, installBrowserLive } from './browser-live-window.js'; // agent browser P2 (§4.4): the live view window; P7 (§4.6): auto-bind
 import { openTaskDetail as openTaskDetailFn } from './task-detail.js';
+import { openTeam as openTeamFn } from './team-window.js'; // row B-5418: a team's own page
 import { openTaskLog as openTaskLogFn } from './task-log.js';
 import { openUsageWindow } from './usage-window.js';
 import { openJobsWindow, openInteractWindow } from './jobs-panel.js';
@@ -1775,6 +1777,7 @@ class App {
       const createBtn = ev.currentTarget;
       const turn = 'form ' + (this._nsTurn || 0);
       if (createBtn.dataset.busy === turn) return; // Enter + click racing the async check (a press of a form closed since is no press of this one)
+      if (this._nsTeamPress?.()) return;   // row B-5418: a team that has no name yet, or is led by a conversation that runs
       const formNow = () => [document.getElementById('input-backend')?.value || 'claude', document.getElementById('input-host')?.value || ''].join(' @ '), pressed = formNow();
       const openAt = this._openStartNow?.();   // B-c87d r871: the create's start is this press, read before the path's commit and the folder's ensure
       const backend = document.getElementById('input-backend').value || 'claude';
@@ -1831,7 +1834,7 @@ class App {
       // empty name is the folder's own.
       const val = (id) => document.getElementById(id)?.value;
       const plan = createPlan({
-        noAgent: terminalOnly(backend), backend, hostId, cwd, tui: !!document.getElementById('input-tui')?.checked,
+        noAgent: terminalOnly(backend), backend, hostId, cwd, tui: !!document.getElementById('input-tui')?.checked && !this._nsLeading?.(),
         name: val('input-session-name'), model: val('input-model'), modelCustom: val('input-model-custom'),
         permission: val('input-permission'), effort: val('input-effort'), extraArgs: val('input-extra-args'),
         taskIds: this._nsTaskIds?.() || [], tools: this._nsToolPick?.() || undefined, accountId: val('input-account'),
@@ -1857,7 +1860,9 @@ class App {
       if (document.querySelector('#row-model .ns-models-none:not(.hidden)')) { showToast(t('This account’s provider has no models — set them up first'), { type: 'error' }); return; }
       const ticked = { channels: (this._nsChannelTicks?.() || []).map((a) => a.id), keys: (this._nsKeyTicks?.() || []).map((k) => k.id) };   // (sent with none ticked too: the hub then keeps the tools' pick itself, and knows this page for one that writes nothing later)
       const named = this._nsNamedThere?.(); if (named) plan.payload.defaultTold = named;   // …as it reads now: the start runs on the login the line names, or is refused by name
-      this.createSession({ ...plan.payload, ticked, openAt });
+      if (this._nsLeads?.()) this.createSession({ ...plan.payload, ticked, openAt, ...this._nsLeadSend() });   // row B-5418: this conversation leads a team that is made
+      else if (this._nsTeam?.()) { if (!(await this._nsTeamStart({ ...plan.payload, openAt }))) return; }   // …or a new one, which is made first
+      else this.createSession({ ...plan.payload, ticked, openAt });
       this.hideDialogs();
     });
 
@@ -2347,11 +2352,11 @@ class App {
     announceModal(overlay); // lane dialog-keys: the static overlay says it opened too (a live view you drive judges who opened it)
   }
 
-  showNewSessionDialog({ cwd, backend, hostId, taskId, taskIds } = {}) {
+  showNewSessionDialog({ cwd, backend, hostId, taskId, taskIds, team = false, leads = null } = {}) {   // row B-5418: `team`: it opens on its other side, a new team; `leads` { id, title, from }: this conversation shall lead a team that is made
     if (this.isMobile) this.sidebar.toggle(false); // close sidebar so dialog is visible
     if (this._accounts?.answered === false) this.refreshAccounts();   // the accounts could not be read: opening the form asks again
     // r5746: a form a road KEPT comes back as it was — nothing reset; one line says so and offers «Start empty» (this open's own values)
-    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); this._nsFollowAccounts?.({ press: true }); if (this._modelsState() !== 'ok') this._refreshModelMenu(); return; }
+    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds, team, leads }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); this._nsFollowAccounts?.({ press: true }); if (this._modelsState() !== 'ok') this._refreshModelMenu(); if (leads) this._nsLeadIn?.(leads); else { this._nsLeadOut?.(); if (team) this._nsTeamFor?.(taskIds || [taskId]); } return; }
     this._nsKeptShow?.(null);
     this._nsTurn = (this._nsTurn || 0) + 1;   // begun anew («Start empty» in the open form too): a press still under way was the form's before
     this._showDialog('dialog-new-session');
@@ -2596,6 +2601,7 @@ class App {
     this._nsFolderOpen(cwd || '');
     this._cwdHostHint(hostId || '');
     this._nsRender?.();
+    if (leads) this._nsLeadIn?.(leads); else if (team) this._nsWhat?.('team');
     // the name comes first now (lane new-session-form: 会话名称 above 工作目录 — it feeds the folder's 由名字 rows)
     (this.isMobile ? null : document.getElementById('input-session-name'))?.focus();
   }
@@ -2837,6 +2843,7 @@ class App {
   openBrowserLiveBeside(win, sessionId) { return openBrowserLiveBesideFn(this, win, sessionId); } // lane I: the window menu's live view — bound beside `win`, open-or-focus
 
   openTaskDetail(taskId, opts) { return openTaskDetailFn(this, taskId, opts); }
+  openTeam(teamId, opts) { return openTeamFn(this, teamId, opts); }
   openTaskLog(taskId, opts) { return openTaskLogFn(this, taskId, opts); }
   openUsage(opts) { return openUsageWindow(this, opts || {}); }
   openJobs(opts) { return openJobsWindow(this, opts || {}); }
@@ -3418,6 +3425,7 @@ installSetupFlows(App);
 installBrowserProfilePicker(App);
 installBrowserTakeovers(App);
 installNewSessionForm(App); // lane new-session-form
+installNewSessionTeam(App);
 installBrowserLive(App); // agent browser P7 (§4.6): onBrowserDigestChanged → the live view born beside its session
 installBrowserSwitcher(App);
 installBrowserTrace(App);

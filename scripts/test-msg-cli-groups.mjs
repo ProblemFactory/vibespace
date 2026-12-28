@@ -552,7 +552,7 @@ console.log('§2 the routes over the REAL engine + store + ladder');
     ok(fk.send === '409:bad-member' && gateOf(/a fork that has not announced its own conversation id yet/.test(fk.sentence)) && fk.groups === 0 && fk.wokeBySend === 0 && fk.askedBySend === 0 && fk.list === '409:bad-member',
       `a PENDING fork's \`send --wake\` ⇒ 409 bad-member by name; no pair, nobody woken, the authorizer never asked; its \`groups\` list is refused the same way (${fk.send}; the target's own later message to the parent by id is its own act: ${fk.reply})`, JSON.stringify(fk));
     const arsrc = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf-8');
-    const LINE = "  const own = ownConversationIdOf(s);\n  return { job: null, cid: own.cid, cidWhy: own.why, s, id, myGroups: _myGroupIds(s, id) };";
+    const LINE = "  const own = ownConversationIdOf(s);\n  return { job: null, cid: own.cid, cidWhy: own.why, s, id, myGroups: _myGroupIds(s, id), speaksIn: speaksInFor(tasks, own.cid) };";
     ok(arsrc.split(LINE).length === 2, 'the own-id line of msgCaller is present once (the control answers the raw, possibly borrowed, id)');
     const ARc = M.load('src/agent-routes.js', editAnchor(arsrc, LINE, "  return { job: null, cid: s.claudeSessionId || s.backendSessionId || null, s, id, myGroups: _myGroupIds(s, id) };", "src/agent-routes.js"), 'msgcaller-raw-id');
     const fkc = await forkLeg(ARc, 'fork-ctl');

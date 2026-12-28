@@ -44,7 +44,7 @@
  *                              nobody could name] } (the one-shot repair and every write of a list).
  *   WHO WAS TAKEN OUT (row B-34bd) — a group's `left` list, [{ k, by, at, was? }], and the ONE verdict that reads it (below).
  *   isMemberOf(g, ask)         «is this conversation of this group?» — the store's index, its walk, the page and any other list ask this one. `g.team`: the group
- *                              is the lead's place of a ready-made team (row B-5418): its list alone makes a member.
+ *                              is a team (row B-5418): its list and a start in it make a member, never a folder.
  *   startAnswer(word)          row B-16eb: DOES A START COUNT for the conversation its window shows (begun there, older, being asked, not to be known) — the hub's and the page's one answer;
  *                              startFact = what a page is told of it, begunNotKept = what a record keeps of it.
  *   earlyFact(s, fork)         what the hub tells a page of a live conversation that has no id of its own yet: is it a fork that still shows its
@@ -493,14 +493,12 @@ function memberVerdict({ listed = false, left = null, started = false, inFolder 
  *  whoever needs the answer for a group the two leave out (an archived one). `g` = { id, sessions: Set of names, left: leftIndex's Map, dirs: () =>
  *  memberFolders' rows }; the ask = { keys: the names the conversation is known by, own: its live session's name while its id is a borrowed one
  *  (askedAs), started: Set of the groups it was started in, cwds: its folders, hostId: its machine }. PURE */
-function isMemberOf(g, { keys = [], own = null, started = null, cwds = [], hostId = null } = {}) {
-  // THE LEAD'S PLACE OF A READY-MADE TEAM (row B-5418 M1, 主开发 r16113): the LIST ALONE makes a member — never the group a conversation was started in, never a folder,
-  // and a fork that still shows its source's name has not its source's place: whoever is in it holds the team's key, and only a person puts somebody there (task-groups setLead)
-  if (g.team) return (own ? [own] : keys).some((k) => g.sessions.has(k));
-  const { names, marks } = askedAs(g, keys, own);
+function isMemberOf(g, ask = {}) {
+  const { keys = [], own = null, started = null, cwds = [], hostId = null } = ask;
+  const { names, marks } = askedAs(g, g.team && own ? [own] : keys, own);   // (row B-5418: a fork of a team's member that still shows its source's name has not its source's place: what is shared in a team is its members' alone)
   let left = null; if (g.left.size) for (const k of marks) { const by = g.left.get(k); if (by && LEFT_BY.indexOf(by) > LEFT_BY.indexOf(left)) left = by; }   // the strongest of its names' marks
   return memberVerdict({ listed: names.some((k) => g.sessions.has(k)), left, started: !!started && started.has(g.id),
-    inFolder: () => cwds.length > 0 && g.dirs().some((f) => folderOnHost(f, hostId) && cwds.some((c) => insideFolder(c, f))) });
+    inFolder: () => !g.team && cwds.length > 0 && g.dirs().some((f) => folderOnHost(f, hostId) && cwds.some((c) => insideFolder(c, f))) && !(typeof g.below === 'function' ? g.below() : []).some((b) => isMemberOf(b, ask)) });   // `below` (row B-5418): the living teams under this group. Whoever is of one belongs here by that team, and not by its folder besides: what is kept from it in the team would reach it so
 }
 
 // ── THE LISTS WRITTEN BEFORE THIS (row B-34bd, 主开发 r15938): the one-shot repair, PURE (src/server/migrations.js 2026-12-task-group-member-names)

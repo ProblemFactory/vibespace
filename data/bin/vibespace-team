@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+// vibespace-team — THIS CONVERSATION'S TEAM, for whoever leads it and for its members (row B-5418, 主开发 r18278). The hub judges every call: who may do it, what the person allows in this team, and that no
+// member does more without asking than its lead may (src/routes/team-agent.js, src/server/team-acts.js). A refusal names what is open instead.
+//   vibespace-team show [<member>]                         who is here, what each is for and does, what the person allows
+//   vibespace-team open "<name>" --for "<one line>" …      a new member; --say "<text>" sends it its first task
+//   vibespace-team set | stop | resume | archive <member> …
+// THE FIRST TASK IS A MESSAGE LIKE ANY OTHER: sent behind the opening through the door of `vibespace-msg send --wake`, so its pace and the spend ceiling hold for it. The member stands also where that message does not go out, and both
+// are said.
+const CC = (() => {
+  try { return require('node:fs').existsSync(require('node:path').join(__dirname, '..', '..', 'server.js')) ? require('../../src/cli-call.js') : require('./cli-call.js'); } catch { }
+  try { return require('./cli-call.js'); } catch { return null; }
+})();
+const TOOL = 'vibespace-team';
+
+const USAGE = `usage: this conversation's team (the person says who leads it; vibespace-docs team = the manual)
+  vibespace-team show [<member>] [--json]
+  vibespace-team open "<name>" --for "<one line: what it is for>" [--say "<its first task>" | --say-file <path>]
+        [--cwd <folder>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
+        what you do not say is as it is for you: your folder, your program, the model of the settings, a mode of at most yours
+  vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
+  vibespace-team stop <member> [--turn] [--force]     ends its program, and it can be brought back; --turn: only the turn that runs; --force: though it works
+  vibespace-team resume <member>
+  vibespace-team archive <member> [--force]           ends it and puts it away
+  <member>: its name, its id or the beginning of its id
+  its other messages: vibespace-msg send <its id> "…"`;
+
+/** each verb: its words in order, and its flags ('text', 'yes', or 'file': the text that stands in a file) */
+const VERBS = Object.freeze({
+  show: { words: ['member'], need: 0, flags: { json: 'yes' } },
+  open: { words: ['name'], need: 1, flags: { for: 'text', say: 'text', 'say-file': 'file', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' } },
+  set: { words: ['member'], need: 1, flags: { for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text' } },
+  stop: { words: ['member'], need: 1, flags: { turn: 'yes', force: 'yes' } },
+  resume: { words: ['member'], need: 1, flags: {} },
+  archive: { words: ['member'], need: 1, flags: { force: 'yes' } },
+});
+/** a command line → { verb, args, say, json } | { error } | { help: true }: nothing was sent before this is whole */
+function parse(argv, { read = (p) => require('node:fs').readFileSync(p, 'utf8') } = {}) {
+  const [verb, ...rest] = argv; if (!verb || ['help', '-h', '--help'].includes(verb)) return { help: true };
+  const row = Object.hasOwn(VERBS, verb) ? VERBS[verb] : null; if (!row) return { error: `there is no "${verb}"` };
+  const args = {}, words = []; let say = null, json = false;
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]; if (!a.startsWith('--')) { words.push(a); continue; }
+    const eq = a.indexOf('='), k = a.slice(2, eq < 0 ? undefined : eq), kind = Object.hasOwn(row.flags, k) ? row.flags[k] : null; if (!kind) return { error: `${verb} takes no --${k}` };
+    if (k in args || (k === 'json' && json) || (/^say/.test(k) && say !== null)) return { error: `--${k} is said twice` };
+    if (kind === 'yes') { if (eq >= 0) return { error: `--${k} takes no value` }; if (k === 'json') json = true; else args[k] = true; continue; }
+    const v = eq >= 0 ? a.slice(eq + 1) : rest[++i]; if (v === undefined || (eq < 0 && v.startsWith('--'))) return { error: `--${k} needs a value (a value that begins with two dashes: --${k}=…)` };
+    if (kind === 'file') { try { say = read(v); } catch (e) { return { error: `${v} could not be read (${(e && e.code) || 'error'})` }; } } else if (k === 'say') say = v; else args[k] = v;
+  }
+  if (words.length < row.need) return { error: `${verb} needs <${row.words[0]}>` };
+  if (words.length > row.words.length) return { error: `one word too many: "${words[row.words.length]}" (a name or a line of several words stands in quotes)` };
+  if (say !== null && !say.trim()) return { error: 'the first task has no words in it' };
+  words.forEach((w, i) => { args[row.words[i]] = w; });
+  return { verb, args, say, json };
+}
+
+const list = (l) => (Array.isArray(l) ? l : []), said = (...parts) => parts.filter(Boolean).join(' · ');
+/** what `show` answers, as an agent reads it */
+function showWords(r) {
+  const t = r.team || {}, may = list(r.you && r.you.may), out = [`team "${t.title}" (${t.id}): ${t.taken} of at most ${t.most} members${t.lead ? '' : '. NOBODY LEADS IT NOW: the person says who does'}`];
+  const DOES = { open: 'open members', end: 'stop, bring back and archive', set: 'change the model, the effort and the mode of', give: 'give rights to', context: 'say what is told to', words: 'rewrite the words about', counts: 'see the counts' };
+  const everybody = list(r.members).filter((m) => m.role !== 'lead' && !m.you && m.key && !String(m.key).startsWith('webui:')).length;
+  out.push(`you: ${r.you && r.you.role === 'lead' ? 'its lead' : 'a member'}${may.length ? `. You may ${may.map((x) => `${DOES[x.act] || x.act}${x.over ? ` ${x.over.length >= everybody ? 'every member' : x.over.join(', ')}` : ''}`).join('; ')}` : ', with no right over the others: ask its lead'}`);
+  out.push('the person allows:', ...list(t.limits).map((l) => `  ${l}`), '');
+  for (const m of list(r.members)) {
+    out.push(`${m.role === 'lead' ? '*' : '-'} "${m.name}" (${m.key})${m.you ? ', this conversation' : ''}: ${said(m.role === 'lead' ? 'leads' : null, m.state, m.goneOn ? `went on as ${m.goneOn}` : null)}`);
+    if (m.for) out.push(`    for: ${m.for}`);
+    const runs = said(m.agent, m.model, m.effort && `effort ${m.effort}`, m.mode && `mode ${m.mode}`, m.cwd); if (runs) out.push(`    ${runs}`);
+  }
+  if (r.talk === null) out.push('', 'how much they write to each other could not be read now');
+  const called = (key) => { const m = list(r.members).find((x) => x.key === key); return m ? `"${m.name}"` : key; };
+  if (list(r.talk).length) out.push('', 'who wrote to whom in the last seven days, the most first:', ...list(r.talk).map((x) => `  ${called(x.a)} and ${called(x.b)}: ${said(x.direct && `${x.direct} between the two`, x.named && `${x.named} by name in a group`, x.handed && `${x.handed} task${x.handed === 1 ? '' : 's'} handed over`, x.group && `${x.group} to a whole group`)}; the last at ${String(x.last).slice(0, 16)}Z`));
+  if (!list(r.members).some((m) => m.role !== 'lead')) out.push('no members yet: vibespace-team open "<name>" --for "<one line>" --say "<its first task>"');
+  return out.join('\n');
+}
+const idOf = (key) => String(key || '').slice(String(key || '').indexOf(':') + 1);
+/** what an act that was done answers */
+const doneWords = {
+  open: (r) => `opened "${r.name}" (${r.sessionKey || 'no id yet'}): ${said(r.agent, r.model || 'the model of the settings', r.effort && `effort ${r.effort}${r.effortPicked ? ' (the most the person allows)' : ''}`, `mode ${r.mode}${r.modePicked ? ' (the widest that fits under its lead)' : ''}`, r.cwd)}`,
+  set: (r) => `${r.target}: ${['name', 'for', 'model', 'effort', 'mode'].filter((k) => r[k]).map((k) => `${k} ${k === 'mode' && r.next ? `${r[k]} from its next start on` : k === 'mode' && r.waits ? `${r[k]}, which its program has not taken yet (vibespace-team show says in which it runs)` : r[k]}`).join('; ')}`,
+  stop: (r) => (r.turn ? `the turn of ${r.target} was told to stop; it goes on running` : `stopped ${r.target}: vibespace-team resume brings it back`),
+  resume: (r) => (r.already ? `${r.sessionKey} runs already` : r.queued ? `it waits in the line of resumes${Number.isFinite(r.position) ? `, at place ${r.position}` : ''}: vibespace-team show says when it runs` : `brought back ${r.sessionKey || r.target || ''}. It waits for a message: vibespace-msg send <its id> "…" --wake`),
+  archive: (r) => `archived ${r.sessionKey || r.target || ''}`,
+};
+/** what became of the first task: the answer of the message door, in one line */
+function sayWords(r) {
+  const why = list(r.refused).map((x) => x.reason).filter(Boolean).join('; ');
+  if (list(r.woke).length) return 'its first task is with it: it works now (one billed turn)';
+  if (list(r.queued).length) return 'its first task waits for the turn that runs there';
+  if (list(r.refused).some((x) => x.parked)) return `its first task is held and goes out by itself: ${why}`;
+  return `its first task was posted and nobody was woken${why ? ` (${why})` : ''}: it reads it at its next turn. vibespace-msg send <its id> "…" --wake wakes it`;
+}
+
+/** THE WHOLE RUN. `call(method, route, body, opts)` → { ok, data } | { ok: false, unanswered } ; → the exit code */
+async function run(argv, { call, out, err, read }) {
+  const c = parse(argv, read ? { read } : {}); if (c.help) { out(USAGE); return argv.length ? 0 : 1; } if (c.error) { err(`${TOOL}: ${c.error}; nothing was sent\n${USAGE}`); return 2; }
+  const slow = ['open', 'resume', 'stop', 'archive'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : {});
+  if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${c.verb === 'show' ? 'ask again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
+  const d = r.data || {}; if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}${d.did ? `\n  done before that: ${Object.entries(d.did).map(([k, v]) => `${k} ${v}`).join('; ')}` : ''}`); return 1; }
+  if (c.verb === 'show') { out(c.json ? JSON.stringify(d, null, 2) : showWords(d)); return 0; }
+  out(doneWords[c.verb](d)); if (d.notOnDisk) out('  it stands, and is not on the disk yet: VibeSpace writes it by itself');
+  if (c.verb !== 'open') return 0;
+  if (c.say === null) { out(`  it waits for its first task: vibespace-msg send ${d.sessionKey ? idOf(d.sessionKey) : `"${d.name}"`} "…" --wake`); return 0; }
+  if (!d.sessionKey) { err(`${TOOL}: it has no id yet, so its first task was NOT sent. In a moment: vibespace-msg send "${d.name}" "…" --wake`); return 1; }
+  const m = await call('POST', '/api/agent/msg/send', { to: idOf(d.sessionKey), text: c.say, wake: true }, { cls: 'wake' });
+  if (m.unanswered) { err(`${TOOL}: the member is open; whether its first task went out is not known (${m.unanswered}): vibespace-msg read says so`); return m.expired ? 124 : 3; }
+  if (!m.data || !m.data.posted) { err(`${TOOL}: the member is open, and its first task was NOT sent: ${(m.data && m.data.error) || 'no reason was given'}. vibespace-msg send ${idOf(d.sessionKey)} "…" --wake`); return 1; }
+  out(`  ${sayWords(m.data)}`); return 0;
+}
+
+if (require.main === module) {
+  if (!CC) { console.error(`${TOOL}: refused: this command's call helper (cli-call.js) is missing beside it, so it could not bound its wait; nothing was sent. Ask the user to reinstall the agent tools (Manage agents → the machine → Install)`); process.exit(2); }
+  CC.cliStart({ tool: 'vibespace-team', flags: ['--call-timeout'] });
+  const api = process.env.VIBESPACE_API, token = process.env.VIBESPACE_SESSION_TOKEN;
+  const needsHub = !!process.argv[2] && !['help', '-h', '--help'].includes(process.argv[2]);
+  if (needsHub && (!api || !token)) { console.error(process.env.VIBESPACE_JOB_TOKEN ? `${TOOL}: only a conversation acts in a team, and a background job is none` : `${TOOL}: not running inside a VibeSpace conversation (missing env)`); process.exit(2); }
+  const call = async (method, route, body, opts = {}) => {
+    try {
+      const res = await CC.call(api + route, { ...opts, method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body), onExpiry: 'throw' }), data = await res.json().catch(() => null);
+      return data && typeof data === 'object' ? { ok: res.ok, data } : { ok: false, unanswered: `HTTP ${res.status}, and no answer of VibeSpace's` };
+    } catch (e) { const expired = !!(e && e.code === 'CLI_CALL_EXPIRED'); return { ok: false, expired, unanswered: (expired && e.line) || (e && e.code) || 'no answer' }; }
+  };
+  run(process.argv.slice(2), { call, out: (t) => console.log(t), err: (t) => console.error(t) }).then((code) => process.exit(code), (e) => { console.error(`${TOOL}: ${(e && e.message) || e}`); process.exit(1); });
+}
+module.exports = { parse, run, showWords, sayWords, VERBS, USAGE };

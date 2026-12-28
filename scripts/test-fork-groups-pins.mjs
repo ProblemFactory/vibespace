@@ -58,7 +58,7 @@ console.log('④ WIRING + census');
     'no text claims a VIBESPACE_TASK_ID spawn env (its producer left in the Task refactor P2)');
   ok(/import \{ forkGroupPlan \} from '\.\/fork-groups\.js';/.test(lifeSrc), 'its consumer imports the ONE pure module');
   ok(!/^import|require\(/m.test(fs.readFileSync(FG_PATH, 'utf8')), 'fork-groups.js imports nothing (PURE)');
-  ok(/if \(back\) \{\n[\s\S]{0,360}this\._notify\(id\);/.test(rd('src/task-groups.js')),   // lane task-group-fanout: it names the group (the delta's)
+  ok(/if \(back \|\| led !== t\.led\) \{\n[\s\S]{0,360}this\._notify\(this\._withAbove\(t\)\);/.test(rd('src/task-groups.js')),   // lane task-group-fanout: it names the group (the delta's)
     'multi-client: a bind goes through the store\'s bind(), which notifies (tasks-updated broadcast) — nothing new needed');
 }
 

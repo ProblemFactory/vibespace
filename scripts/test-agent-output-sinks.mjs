@@ -438,6 +438,7 @@ console.log('§5 THE BIN CENSUS — every agent CLI that can carry text to a sin
     'vibespace-app': 'no agent-text store sink: app manifests/state are structured, not an agent’s prose',
     'vibespace-vault': 'no agent-text sink: it prints only receipts (design D3 ①; P0-c)',
     'vibespace-api': 'no agent-text store sink: an api call’s card words come from the spec',
+    'vibespace-team': 'sink: the words about a member in the team\'s record, which whoever is in the team reads — belted where they are told (src/server/team-acts.js show / told); a member\'s first task goes through the door of vibespace-msg',
     'vibespace-docs': 'no sink: it only reads the manuals',
   };
   const census = (bins) => bins.filter((b) => !(b in CLASS));
@@ -446,9 +447,9 @@ console.log('§5 THE BIN CENSUS — every agent CLI that can carry text to a sin
   ok(census(universe).length === 0, `every agent CLI bin is classified (sink or sink-free)${census(universe).length ? ' — unclassified: ' + census(universe).join(', ') : ''}`);
   // MUTANT 2: one more bin the census does not know ⇒ RED
   ok(census([...universe, 'vibespace-ghost']).length === 1, 'MUTANT 2: a registry with one more bin not in the census is RED');
-  // the five sink writers are all present and classified as sinks
+  // the six sink writers are all present and classified as sinks
   const sinks = Object.entries(CLASS).filter(([, v]) => v.startsWith('sink:')).map(([k]) => k);
-  ok(sinks.length === 5 && verdictOf(sinks.every((b) => universe.includes(b))), `the five sink writers are named and present (${sinks.join(', ')})`);
+  ok(sinks.length === 6 && verdictOf(sinks.every((b) => universe.includes(b))), `the six sink writers are named and present (${sinks.join(', ')})`);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

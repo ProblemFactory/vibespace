@@ -58,7 +58,7 @@ const HUB = ((wiring) => `const getTasks = () => tasks, getJobs = null, tokenOf 
   const { windowScope } = require('../window-standing.js');
   ${cut(read('src/routes/vault.js'), '  function runCallerOf(req) {\n', '\n  }\n')}
   ${cut(read('src/server/vault-run-door.js'), '  const itself = (caller) =>', '\n')}
-  const channelPrincipal = ((require) => { const _myGroupIds = (s, id) => [...tasks.memberIds({ sessionKey: sessionStatusKey(s, id) })], _msgEndpoints = () => tasks.endpoints || [], msgAcl = require('./msg-acl.js'), _groupExtVis = () => [];
+  const channelPrincipal = ((require) => { const _myGroupIds = (s, id) => [...tasks.memberIds({ sessionKey: sessionStatusKey(s, id) })], _msgEndpoints = () => tasks.endpoints || [], msgAcl = require('./msg-acl.js'), _groupExtVis = () => [], speaksInFor = () => [];
     ${cut(read(AR), 'function channelPrincipal(s, id) {\n', '\n}\n')} return channelPrincipal; })(requireOfAgents);
   return { runCaller: () => itself(runCallerOf({ token: '${TOKEN}' })), vaultUseFacts, keyCaller: () => sessionCallerOf('${TOKEN}'), keyNow, channelPrincipal };`)(read(MP));
 const { sameToken } = R('src/pairing-token.js');

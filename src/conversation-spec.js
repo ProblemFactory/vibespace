@@ -24,7 +24,9 @@ const NAME_MAX = 60;
 const CWD_MAX = 4096;
 const MODES = Object.freeze(['chat', 'terminal']);
 const FIELDS = Object.freeze(['backend', 'mode', 'cwd', 'name', 'model', 'effort', 'permissionMode', 'taskId', 'accountId']);
-const BY_KINDS = Object.freeze(['human', 'agent', 'automation']);
+const BY_KINDS = Object.freeze(['human', 'agent', 'automation', 'team']);
+/** the callers behind whom no person pressed: an automation key, and whoever may open and end in a team (row B-5418, src/server/team-acts.js) */
+const UNPRESSED = Object.freeze(['automation', 'team']);
 const SUBJECT_RE = /^(?:session:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|group:T-[A-Za-z0-9][A-Za-z0-9-]{0,95}|external)$/;
 const EFFORT_RE = /^[a-z][a-z0-9-]{0,23}$/;
 const TASK_RE = /^T-[A-Za-z0-9][A-Za-z0-9-]{0,95}$/;
@@ -168,6 +170,7 @@ function byVerdict(by) {
   if (!b || !BY_KINDS.includes(b.kind)) return no('bad_by', 'by', `the caller is one of ${BY_KINDS.join(', ')}`);
   if (b.kind === 'human') return { ok: true, by: { kind: 'human', actBy: isStr(b.actBy) && /^human:/.test(b.actBy) ? b.actBy : null } };
   if (b.kind === 'agent') return isStr(b.cid) && CID_RE.test(b.cid) ? { ok: true, by: { kind: 'agent', cid: b.cid } } : no('bad_by', 'cid', "an agent caller names its conversation id");
+  if (b.kind === 'team') return isStr(b.team) && TASK_RE.test(b.team) && isStr(b.sessionKey) && KEY_RE.test(b.sessionKey) ? { ok: true, by: { kind: 'team', team: b.team, sessionKey: b.sessionKey, name: isStr(b.name) && b.name && !HIDDEN_RE.test(b.name) ? b.name.slice(0, 80) : null, ...(isStr(b.title) && b.title && !HIDDEN_RE.test(b.title) ? { title: b.title.slice(0, 80) } : {}) } } : no('bad_by', 'team', 'a caller of a team names the team and its own conversation');
   if (!isStr(b.key) || !ID_RE.test(b.key)) return no('bad_by', 'key', 'an automation caller names the key it uses');
   if (!isStr(b.subject) || !SUBJECT_RE.test(b.subject)) return no('bad_by', 'subject', 'an automation subject is session:<id>, group:<taskId> or external');
   const out = { kind: 'automation', key: b.key, keyName: isStr(b.keyName) && b.keyName && !HIDDEN_RE.test(b.keyName) ? b.keyName.slice(0, 80) : null, subject: b.subject };
@@ -183,11 +186,15 @@ function actByOf(by) {
   if (by.kind === 'human') return isStr(by.actBy) ? by.actBy : null;
   if (by.kind === 'pool') return 'pool-restart';   // B-87fd r5961: the hub's own end before a pool's restart resumes it (its one asker)
   if (by.kind === 'agent') return isStr(by.cid) && by.cid ? `agent:claude:${by.cid}` : null;
+  if (by.kind === 'team') return isStr(by.sessionKey) && by.sessionKey ? `agent:${by.sessionKey}` : null;
   if (by.kind === 'automation') return isStr(by.sessionKey) && by.sessionKey ? `agent:${by.sessionKey}` : (isStr(by.key) ? `system:automation-${by.key}` : null);
   return null;
 }
-/** The identity a billed automation verb is charged to — the KEY (design §1 summary 7: 身份 = 持有授权的 key). */
+/** …the same caller in a line of the journal, by ids alone */
+const askedBy = (by) => (by && by.kind === 'team' ? `${by.sessionKey} of the team ${by.team}` : `${by && by.subject} (key ${by && by.key})`);
+/** The identity a billed automation verb is charged to — the KEY (design §1 summary 7: 身份 = 持有授权的 key); what a team opens is charged to the team */
 function spendIdentityOf(by) {
+  if (by && by.kind === 'team') return isStr(by.team) && by.team ? { key: `team:${by.team}`, name: by.title ? `the team «${by.title}»` : `the team ${by.team}` } : null;
   if (!by || by.kind !== 'automation' || !isStr(by.key) || !by.key) return null;
   return { key: `automation:${by.key}`, name: by.keyName ? `automation key «${by.keyName}»` : `automation key ${by.key}` };
 }
@@ -196,7 +203,7 @@ function spendIdentityOf(by) {
  *  automation-open-permission-resolve: as `name` it was ignored, and the worker opened as «Session N» until a separate
  *  rename); the conversation then carries it from its create (session.name, nameExplicit, the `created` answer).
  *  `modeNamed` false (主开发 r16851): the opening named no permission mode, and the one in the spec is what its key's limits judged: it is sent by name, never as chosen, so it is nobody's pick
- *  (a worker of a ready-made team opens so every time, row B-5418: the mode is its LINE's, and each start reads the line as it is then) */
+ *  (a member of a team opens so every time, row B-5418: its mode is held against its lead's at each start, src/team-ceiling.js) */
 function wireOf(spec, { modeNamed = true } = {}) {
   const s = spec || {};
   const w = { backend: s.backend, mode: s.mode, cwd: s.cwd };
@@ -212,6 +219,6 @@ function wireOf(spec, { modeNamed = true } = {}) {
 }
 
 module.exports = {
-  NAME_MAX, MODES, FIELDS, BY_KINDS, MEMBERS_MAX,
+  NAME_MAX, MODES, FIELDS, BY_KINDS, UNPRESSED, askedBy, MEMBERS_MAX,
   openSpecVerdict, nameVerdict, boundName, forkNameOf, nameRoom, taskIdVerdict, groupVerdict, targetVerdict, membersVerdict, byVerdict, actByOf, spendIdentityOf, wireOf,
 };

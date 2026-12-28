@@ -110,7 +110,7 @@ function limitsParts(limits, data) {
     return span;
   };
   const said = (field, words) => { const s = el('span', 'vw-ak-lim', words); s.dataset.field = field; return s; };
-  // row B-5418: which agents, and how many run at a time, are said where they are set (a team's key; the form has no field for them yet); a key without them reads as before
+  // row B-5418: which agents, and how many run at a time, are said where they are set (the form has no field for them yet); a key without them reads as before
   return [
     said('cwdRoots', `${t('Folders')}: ${folderWords(limits.cwdRoots || [])}`), ...(Array.isArray(limits.agents) ? [part('agents', t('Agents'), limits.agents, agentIds(ch), agentWord)] : []), part('accounts', t('Accounts'), limits.accounts, tables.accounts, acct), part('permissionModes', t('Permission modes'), limits.permissionModes, tables.permissionModes, perm),
     part('models', t('Models'), limits.models, tables.models, limitWords(ch).models), part('modes', t('Modes'), limits.modes, ['chat', 'terminal'], limitWords(ch).modes),

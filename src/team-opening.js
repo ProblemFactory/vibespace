@@ -1,0 +1,110 @@
+'use strict';
+// DO THE PERSON'S LIMITS LET THIS BE OPENED IN THIS TEAM? (row B-5418; 主开发 r18278 / r18279, lane bl-design). PURE.
+//
+// The limits are the person's (src/team-record.js): how many members, and for each agent program whether it may be used, which models, how high an effort and whose account. Asked at an
+// opening and at each change of a member's model or effort. In which permission mode a member may run is not asked here (src/team-ceiling.js). In which folder: folderFits, below.
+//   WHAT IS NOT SAID IS JUDGED TOO. An opening that names no model runs on the one the settings give; where a list stands and nobody can say which that is, the model has to be named.
+//   A MODEL NOBODY CAN PLACE is refused in both kinds of list: it may be the very one that is left out, by another name.
+//   AN ALLOW LIST WITH NOTHING IN IT OPENS NOBODY, and says so.
+//   AN EFFORT THAT IS BOUND AND NOT NAMED runs at the bound: what a program does by itself may lie above it, and changes with its releases.
+// Every refusal says what would be let through, so whoever asked can ask again.
+// Below it, what is asked of a member that ended: who may bring it back, and why one is not started by itself.
+const { agentLimits } = require('./team-record.js');
+const { familyOfModel } = require('./model-family.js');
+
+const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
+/** a model's name without what does not tell models apart */
+const core = (m) => String(m || '').toLowerCase().trim().replace(/^claude-/, '').replace(/\s*\[1m\]$/, '');
+const isFamily = (e) => familyOfModel(e) === core(e);
+/** Claude's name for «one to plan with, another to do the work» */
+const PAIR = Object.freeze({ opusplan: Object.freeze(['opus', 'sonnet']) });
+
+/** WHICH MODEL A NAME MEANS → { names, families, one } | null: nobody can say. `rows`: the agent's own list as the menus read it ([{ id, resolves? }]), null where it was not read.
+ *  `one`: the name means one model and not «the newest of a family» */
+function placeOf(model, rows = null) {
+  const row = (rows || []).find((r) => r && r.id === model) || null, names = [...new Set([model, row && row.resolves].filter(Boolean).map(core))], pair = Object.prototype.hasOwnProperty.call(PAIR, names[0]) ? PAIR[names[0]] : null;
+  const families = pair ? [...pair] : [...new Set(names.map(familyOfModel).filter(Boolean))], one = !pair && (families.length ? names.some((n) => /\d/.test(n)) : !!row);
+  return families.length || one ? { names, families, one } : null;
+}
+/** does this entry of a list name that model → true, false, or null: nobody can say */
+function names(entry, place) {
+  if (!place) return null;
+  if (place.names.includes(core(entry))) return true;
+  const family = familyOfModel(entry); if (isFamily(entry)) return place.families.length ? place.families.includes(family) : place.one ? false : null;
+  if (family && place.families.length && !place.families.includes(family)) return false;
+  return place.one ? false : null;
+}
+/** the levels an effort may have under each bound; a word that stands in none of them is above */
+const UNDER = Object.freeze({ high: Object.freeze(['minimal', 'low', 'medium', 'high']), medium: Object.freeze(['minimal', 'low', 'medium']) });
+
+const listed = (l) => l.map((x) => `"${x}"`).join(', ');
+/** one agent's models, in words */
+const modelsSaid = (row) => (row.by === 'only' ? (row.only.length ? `only ${listed(row.only)}` : 'none: the person has not chosen one yet') : row.not.length ? `all but ${listed(row.not)}` : 'all');
+const accountsSaid = (row) => ({ default: 'the one the settings give', subscription: 'subscriptions alone', billed: 'any, those that bill by use too' })[row.accounts];
+
+/** may a member of this agent run on that model → { ok: true } | a refusal. `model` '' or null: none was named and nobody knows which one it would be */
+function modelFits(row, agent, model, rows = null) {
+  const list = row[row.by]; if (row.by === 'not' && !list.length) return { ok: true };
+  if (row.by === 'only' && !list.length) return no('no_model_allowed', `the person allows only chosen models for ${agent} in this team and has chosen none yet, so no member of ${agent} can be opened. The person chooses on the team's page`);
+  const may = `Allowed for ${agent}: ${modelsSaid(row)}`; if (!model) return no('model_not_said', `the person limits the models of ${agent} in this team, and which one it would run on by itself is not known here: name one. ${may}`);
+  const place = placeOf(model, rows), said = list.map((e) => names(e, place));
+  // a name for two models goes only where both may: each family by its own word, or the name itself
+  const both = place && place.families.length > 1, may2 = both && (list.some((e) => core(e) === place.names[0]) || place.families.every((f) => list.some((e) => isFamily(e) && familyOfModel(e) === f)));
+  if (row.by === 'only') return (both ? may2 : said.includes(true)) ? { ok: true } : no(place ? 'model_left_out' : 'model_not_placed', `"${model}" is not among the models the person allows in this team. ${may}`);
+  if (said.includes(true)) return no('model_left_out', `the person leaves "${model}" out in this team. ${may}`);
+  return said.every((s) => s === false) ? { ok: true } : no('model_not_placed', `which model "${model}" is cannot be told here, and the person leaves some out in this team: name another. ${may}`);
+}
+/** at which effort → { ok: true, effort: a level to name, or null: say nothing } | a refusal. `takes`: the levels this agent takes with that model ([] = none), null where they were not read; `fixed`: the
+ *  level the model's own name carries */
+function effortFits(row, agent, effort, { takes = null, fixed = null } = {}) {
+  const top = row.effort, may = top ? UNDER[top] : null; if (!top) return { ok: true, effort: effort || null };
+  if (fixed) return may.includes(fixed) ? { ok: true, effort: null } : no('effort_too_high', `that model runs at "${fixed}" by its name, and the person allows at most "${top}" for ${agent} in this team`);
+  if (effort) return may.includes(effort) ? { ok: true, effort } : no('effort_too_high', `the person allows at most "${top}" for ${agent} in this team`);
+  if (Array.isArray(takes) && !takes.length) return { ok: true, effort: null };
+  const most = Array.isArray(takes) ? [...may].reverse().find((l) => takes.includes(l)) || null : top;
+  return most ? { ok: true, effort: most, picked: true } : no('effort_too_high', `no effort that ${agent} takes lies at or under "${top}", the most the person allows in this team`);
+}
+/** on whose account. `named`: the opening named one; `type`: 'subscription' | 'billed' | null, not known: of the named one, else of the one the settings give */
+function accountFits(row, agent, { named = false, type = null } = {}) {
+  if (row.accounts === 'billed') return { ok: true };
+  if (row.accounts === 'default') return named ? no('account_not_allowed', `in this team ${agent} runs on the account the settings give: name none`) : { ok: true };
+  return type === 'subscription' ? { ok: true } : no('account_not_allowed', `the person allows only subscriptions for ${agent} in this team, and ${named ? 'that account' : 'the account the settings give'} ${type ? 'bills by use' : 'is not known to be one'}`);
+}
+
+/**
+ * THE VERDICT over one opening. `limits` as src/team-record.js read them; `members`: how many there are (an archived one does not count, a stopped one does), null for a change of one that is there.
+ *   `rows`, `takes`, `fixed`   what is known of the agent's models and of that model's efforts (placeOf, effortFits)
+ *   `account`                  { named, type }, null for a change
+ * → { ok: true, effort, effortPicked } | a refusal
+ */
+function opening({ limits, agent, model = null, effort = null, account = null, members = null, rows = null, takes = null, fixed = null } = {}) {
+  const row = agentLimits(limits, agent);
+  if (members !== null && members >= limits.most) return no('team_full', limits.most ? `the person allows at most ${limits.most} member${limits.most === 1 ? '' : 's'} in this team, and ${members} ${members === 1 ? 'is' : 'are'} there: archive one first. One that is stopped still counts` : 'the limits of this team cannot be read, so nobody more is opened: the person sets them anew on the team\'s page', { most: limits.most, members });
+  if (!row.on) return no('agent_off', `the person does not allow ${agent} in this team`);
+  const m = modelFits(row, agent, model, rows); if (!m.ok) return m;
+  const e = effortFits(row, agent, effort, { takes, fixed }); if (!e.ok) return e;
+  const a = account ? accountFits(row, agent, account) : { ok: true }; if (!a.ok) return a;
+  return { ok: true, effort: e.effort, effortPicked: !!e.picked };
+}
+/** MAY A MEMBER WORK IN THIS FOLDER? In the lead's own or below it, or in one that the person allowed for this team. Whoever may do everything without asking is asked nothing about folders (`free`). All of them
+ *  as they really lie: a link in the lead's folder that leads out of it is out of it */
+const within = (p, dir) => !!dir && (p === dir || p.startsWith(dir.endsWith('/') ? dir : `${dir}/`));
+const folderFits = ({ cwd, home = null, allowed = [], free = false }) => !!cwd && (free || within(cwd, home) || allowed.some((dir) => within(cwd, dir)));
+/** the limits as an agent is told them, one line an agent program. `agents`: the ones this VibeSpace can start */
+const limitsSaid = (limits, agents) => [`at most ${limits.most} members`, ...(limits.alone === 'ask' ? ['every member asks the person before each step'] : []), ...agents.map((a) => { const r = agentLimits(limits, a); return !r.on ? `${a}: not allowed` : `${a}: models ${modelsSaid(r)}${r.effort ? `; effort at most ${r.effort}` : ''}; account: ${accountsSaid(r)}`; })];
+
+// ── A MEMBER THAT ENDED, AND THE STARTS NOBODY PRESSED ──
+/** WHAT A PERSON ENDED ONLY THE PERSON BRINGS BACK (row B-5418) → null: whoever may in the team may bring it back | a refusal. `how`: src/server/delivery-wake.js endedHow. How it ended is not known: it may have
+ *  been the person. A terminal that ended by itself without a fault was left by its own exit, which a person may have typed */
+function broughtBack(how, { mode = null, code = null } = {}) {
+  if (how && how.kind === 'person') return no('ended_by_person', 'the person ended that member: only the person brings it back. Open another one if the work needs it');
+  const unknown = !how || how.kind === 'unknown' || how.kind === 'on_purpose' || (how.kind === 'by_itself' && mode === 'terminal' && code === 0);
+  return unknown ? no('ended_by_person', 'how that member ended is not known, so it may have been the person: only the person brings it back. Open another one if the work needs it') : null;
+}
+/** why a member is not started by a wake or by a person's reply (src/server/team-acts.js atStart; `elsewhere` below) */
+const START_CODES = Object.freeze(['mode_not_known', 'no_mode_fits', 'agent_off', 'team_here_only', 'not_ready', 'settings_not_allowed', 'settings_unread']);
+/** A TEAM RUNS ON VIBESPACE'S OWN MACHINE: its modes are held against what that machine starts. A resume that names no machine may find its conversation on a paired one (src/ws-create.js), and whoever starts it
+ *  says by `_lineHere` that it was judged for this one (src/server/inbox-reopen.js) → null | what the create's error frame carries */
+const elsewhere = (creator, machine) => (creator && creator._lineHere === true ? { code: 'team_here_only', message: `it was last seen on ${machine}, and a team runs on VibeSpace's own machine alone: nothing was started there` } : null);
+
+module.exports = { UNDER, placeOf, names, modelFits, effortFits, accountFits, opening, folderFits, limitsSaid, broughtBack, START_CODES, elsewhere };

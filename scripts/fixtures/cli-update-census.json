@@ -33,6 +33,56 @@
    "sites": 1
   },
   {
+   "id": "team-opening-1m",
+   "file": "src/team-opening.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "the person's list of models for a team is held against a name without its claude- prefix and its [1m] suffix, which tell no two models apart: no model is named, every id passes",
+   "suite": "test-team-opening",
+   "match": "one-m-suffix",
+   "sites": 1
+  },
+  {
+   "id": "team-page-1m",
+   "file": "src/lib/team-model.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "the page's list of models for a team holds an entry against the menu's by a name without its claude- prefix and its [1m] suffix, as the hub does (src/team-opening.js): no model is named, every id passes",
+   "suite": "test-team-page",
+   "match": "one-m-suffix",
+   "sites": 1
+  },
+  {
+   "id": "team-page-family",
+   "file": "src/lib/team-model.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "the menu's models are offered by their family's one word, by src/model-family.js: a model of a family that file does not know yet is offered by itself, by its own id",
+   "suite": "test-team-page",
+   "match": "family-of",
+   "sites": 2
+  },
+  {
+   "id": "team-opening-family",
+   "file": "src/team-opening.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "an entry of the person's list that is a family's word takes every model of it, by src/model-family.js: a model of a new family is «cannot be told» there and refused by name, with what is allowed (the safe side), until that file knows the family",
+   "suite": "test-team-opening",
+   "match": "family-of",
+   "sites": 3
+  },
+  {
+   "id": "team-opening-pair",
+   "file": "src/team-opening.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "the program's one name for two models (one to plan with, one to work with) counts as both; another such name of a later build has no family and is refused by name where a list stands (the safe side), never let through",
+   "suite": "test-team-opening",
+   "match": "family-key",
+   "sites": 1
+  },
+  {
    "id": "lock-context-1m",
    "file": "src/lock-context.js",
    "keyedOn": "model",

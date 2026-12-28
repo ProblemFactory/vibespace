@@ -1147,7 +1147,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** THE PERSON'S WORD for that whole line («Let them go on now», 主开发 r18702): the account goes at the common pace from here on, though nobody knows of it what its program has not said → was it held */
   const letGoOn = (key) => overageStated(lineOf(String(key)));
   const goesInLine = (reason) => waitsAsked(reason) && reason !== 'codex-reset-credit';
-  const NO_ACCOUNT = /^(?:automation:|host:|__unattributed__$|__no-identity__$)/;   // the key an automation is billed under, the buckets of a conversation another machine runs
+  const NO_ACCOUNT = /^(?:automation:|team:|host:|__unattributed__$|__no-identity__$)/;   // the key an automation is billed under, the team a member is opened for (row B-5418), the buckets of a conversation another machine runs
   const lastYes = new Map();    // account → [{ mark: when, on two clocks (src/kept-age.js), hold, who: its conversation's names, turn: false = this yes starts none, spoke, brief: a minute is all it counts, minted: a press's, whose turn is not sent yet }], the newest last: a conversation may have two out (its next message, a retry), and one of them given back says nothing for the other
   const isOut = (y, key) => !y.spoke && AGE.ageOf(y.mark) < (y.brief ? FIRST_WORD_MS : wordMs(key));   // the turn of that yes has not said its word yet, and its time is not over
   const ofOne = (y, names) => [...y.who].some((n) => names.has(n));

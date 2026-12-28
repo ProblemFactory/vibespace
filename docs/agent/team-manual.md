@@ -1,0 +1,107 @@
+# This conversation's team — `vibespace-team`
+
+A team is a few conversations that work on one thing: one **leads**, the others are its **members**. The person makes it,
+says who leads, and sets what it may use. Whoever leads opens the members and tells each what it is for. You are told your
+place when your program starts, and again when it changed. `vibespace-team show` always says how it stands now.
+
+```
+vibespace-team show [<member>] [--json]
+vibespace-team open "<name>" --for "<one line>" [--say "<its first task>" | --say-file <path>]
+      [--cwd <folder>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
+vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
+vibespace-team stop <member> [--turn] [--force]
+vibespace-team resume <member>
+vibespace-team archive <member> [--force]
+```
+
+`<member>` is its name, its id, or the first six characters of its id or more. Exit code 0 = done, 1 = refused, 2 = the
+command itself was wrong and nothing was sent, 3 = the hub did not answer, 124 = it did not answer in time.
+
+## Who may do what
+
+- **The lead** may do all of the above to every member.
+- **A member** may `show`. Everything else needs a right, and `show` names the ones you have. Without it the refusal is
+  `no_right` and says whom to ask.
+- **Nobody acts on the lead, and nobody on itself** (`on_lead`, `on_oneself`). Who leads is the person's word alone.
+- While nobody leads (`nobody_leads`) nobody has a right in the team until the person says who does.
+
+Whoever leads also reads in `show` who wrote to whom in the last seven days: how many messages between the two, by name in a
+group, as a task handed over (`vibespace-msg dispatch`), or to a whole group, and when the last one went. Counts, no words of any
+message. Two members that should work together and are not in the list do not talk yet.
+
+## Opening a member
+
+`--for` is one line on what this member is for. The person reads it on the team's page, and the member is told it as its
+part, so write it for both. What you do not say is as it is for you: your folder, your program, the model the settings give,
+and a permission mode of at most yours.
+
+`--say` is its first task: an ordinary message, sent once the member stands, and one billed turn. Opening and sending are two
+steps and the answer says how each went: where the message did not go out the member is open and waits, and
+`vibespace-msg send <its id> "…" --wake` sends it. A long first task goes in a file: `--say-file`.
+
+**What a member may do without asking is at most what the lead may.** `--mode` can only be stricter (`mode_too_wide` names
+what fits). A Codex member under a lead in Claude's Auto reads, and asks before it changes anything: neither program's
+check stands in for the other's.
+
+**Some things the person is asked for once**, in their tray, with your team's name on it. The act is refused then; do not
+ask again. You are told the answer, and open the member again when it is yes.
+
+- `folder_not_allowed`: a folder that is not in the lead's own.
+- `settings_not_allowed`: a folder with settings that run commands or allow some, where a member of another program could
+  change them without asking.
+
+## What the person allows
+
+`show` lists it: how many members, and for each program whether it may be used, which models, how high an effort, whose
+account. A refusal says what is open instead:
+
+| Code | What to do |
+|---|---|
+| `team_full` | archive a member that is done; one that is only stopped still takes its place |
+| `agent_off`, `agent_unknown` | open it with another program. A member whose program the person allows no more (`resume`): only the person starts it |
+| `model_left_out`, `model_not_placed`, `no_model_allowed` | name a model that is allowed |
+| `model_not_said` | name the model: the person limits them, and which one the settings give is not known |
+| `effort_too_high` | name less |
+| `account_not_allowed` | leave `--account` out, or name one that is allowed |
+
+You cannot change these limits, and there is no need to work around one: tell the person what you need and why.
+
+## Its other messages
+
+Talk to a member, and to your lead, with `vibespace-msg send <its id> "…"` (`vibespace-docs msg`). It is read at the next
+turn there; `--wake` starts one now, which is billed. A member answers in the same way.
+
+**Outside the team its lead speaks for it.** The conversations of the Task Group that the team stands in can write to the lead,
+and the lead to them; so can the leads of two teams in one group. A member reaches its team. What it needs from outside goes
+through its lead.
+
+**What you are told of the group above:** all it has in its Context table, read only, and its standing rules.
+
+## Stopping, bringing back, putting away
+
+- `stop` ends its program. The conversation stays, takes its place still, and can be brought back. `--turn` stops only the
+  turn that runs.
+- A member in the middle of a turn, with a background task or a question to the person is not ended (`subject_busy`).
+  `--force` ends it all the same: what it was doing is lost.
+- `resume` brings it back, in at most what the lead may do by now, and it waits for a message. **What the person ended only
+  the person brings back** (`ended_by_person`). `mode_not_known`, `no_mode_fits`: nothing says what it may do without asking
+  here, and nothing was started; the person says so by picking a mode for it.
+- `archive` ends it and puts it away, and its place is free. It waits while the member has an open question to the person
+  (`asks_open`).
+
+Archive a member whose work is done. Stop one that will be needed again.
+
+## Changing a member
+
+`set` changes what it is for, its name, its model, its effort and its mode, each within the limits. A mode the person picked
+for it by hand stands (`set_by_person`). Of a member that is stopped only `--for` and `--mode` change, for its next start.
+Where a part of what you asked for failed, the answer names what was done before that.
+
+A mode counts once the member's program says that it runs in it. "Which its program has not taken yet" beside it: look with `show`
+before you rely on it. `mode_not_taken`: it runs as before. `mode_at_start`: its program takes that one only as it starts. For
+both: `stop` it, `set` the mode, `resume` it.
+
+## When something is not known
+
+`TASK_GROUPS_UNREAD` and `not_ready` say that VibeSpace cannot tell now who is in which team, or what whoever leads it may do;
+never that you are in none. Nothing was started or changed but for what the answer names as done: ask again in a moment. Where the hub did not answer, look with `show` before you open or stop anything a second time.

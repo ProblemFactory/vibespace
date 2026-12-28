@@ -52,6 +52,7 @@ import { formArgsSay } from './mode-args-said.js'; // row B-4492: the additional
 
 import { defaultOnHost, machineLoginWords, machineLoginKey } from '../resume-account.js'; // PURE (B-a69b): what «Default» means on another machine, the start's own rule
 import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
+import { isTeam, oneTeam } from './team-model.js'; // PURE (row B-5418): a conversation is of one team alone
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 
 const FOLD_KEY = 'vs.newSession.moreOpen';   // a per-device UI pref: '1' = the fold is open
@@ -155,7 +156,7 @@ export function installNewSessionForm(App) {
   App.prototype._nsOpen = function ({ taskIds = [] } = {}) {
     this._nsSetup();
     const known = new Set((this.sidebar?._tasks || []).map((g) => g.id));
-    this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
+    this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null, team: null, teamKept: null, convIds: null, leads: null, there: null, teamBusy: null };
     this._nsAdmits = null; this._nsAdmitsAsk = null; // the profiles' admission is asked again on every open (their lists may have changed since)
     this._nsLiveOwed = false; this._nsHold?.drop(); // B-a858: nothing owed or held from an earlier open
     const more = $('ns-more-toggle');
@@ -294,7 +295,7 @@ export function installNewSessionForm(App) {
     if (!this._ns) return;
     this._ns.cwd = v || null;
     const name = $('input-session-name');
-    if (name) name.placeholder = (v && v.status === 'ok' && nameHint(v.path)) || t('My Project');
+    if (name && !this._nsTeam?.()) name.placeholder = (v && v.status === 'ok' && nameHint(v.path)) || t('My Project');
     if (v && v.status === 'ok') this._nsProbeGit(v.path);
     this._nsPaintFoot();
   };
@@ -337,7 +338,7 @@ export function installNewSessionForm(App) {
     }
     // THE ONE MODE DOOR: Agent (a harness) | Terminal (a login shell); the harness's own terminal UI is the fold's tick
     const mode = $('input-mode');
-    if (mode) mode.value = shell || $('input-tui')?.checked ? 'terminal' : 'chat';
+    if (mode) mode.value = shell || ($('input-tui')?.checked && !this._nsLeading?.()) ? 'terminal' : 'chat';   // (row B-5418: who leads a team is a chat)
     for (const b of document.querySelectorAll('#ns-kind-seg button')) {
       const on = (b.dataset.kind === 'terminal') === shell;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
@@ -347,6 +348,7 @@ export function installNewSessionForm(App) {
     $('ns-card-backend')?.classList.toggle('hidden', shell); $('ns-card-backend-h')?.classList.toggle('hidden', shell);   // 终端: the card is not drawn
     $('row-model')?.closest('.ns-pair')?.classList.toggle('hidden', shell);
     this._nsPaintGroups();
+    this._nsPaintTeam?.();
     this._nsPaintTools();
     this._nsPaintModeArgs();
     this._nsPaintFence();
@@ -447,9 +449,9 @@ export function installNewSessionForm(App) {
   App.prototype._nsPresentRows = function () {
     const be = $('input-backend')?.value || 'claude';
     const shell = terminalOnly(be);
-    const present = ['host'];
+    const team = !shell && !!this._nsLeading?.(), present = team ? [] : ['host'];   // (row B-5418: a team works on this machine, and a chat leads it)
     const acct = $('row-account'); if (acct && acct.style.display !== 'none') present.push('account');
-    if (!shell) present.push('args', 'tui');   // the harness's own terminal UI: Agent mode only (a login shell IS a terminal)
+    if (!shell) present.push('args', ...(team ? [] : ['tui']));   // the harness's own terminal UI: Agent mode only (a login shell IS a terminal)
     if (!shell && worktreeCapsFor(be).supported) present.push('worktree');
     return present;
   };
@@ -489,7 +491,7 @@ export function installNewSessionForm(App) {
   };
   /** A footer chip's press: its row, unfolded when it is folded, scrolled to, its control focused. */
   App.prototype._nsReveal = function (k) {
-    const ids = { backend: narrow() ? 'ns-be-phone' : 'ns-be-seg', model: 'input-model', effort: 'input-effort', permission: 'input-permission', tools: 'row-tools', kind: 'ns-kind-seg', host: 'input-host', account: 'input-account', args: 'input-extra-args', worktree: 'input-worktree', tui: 'input-tui', cwd: 'input-cwd' };
+    const ids = { backend: narrow() ? 'ns-be-phone' : 'ns-be-seg', model: 'input-model', effort: 'input-effort', permission: 'input-permission', tools: 'row-tools', kind: 'ns-kind-seg', host: 'input-host', account: 'input-account', args: 'input-extra-args', worktree: 'input-worktree', tui: 'input-tui', cwd: 'input-cwd', name: 'input-session-name', 'team-limits': 'ns-team-limits' };
     const target = k === 'groups' ? document.querySelector('#row-task-groups [data-tg-add]') : (terminalOnly($('input-backend')?.value || 'claude') && k === 'backend' ? $('ns-kind-seg') : $(ids[k]));
     if (!target) return;
     if ((this._ns.folded || []).includes(k)) { $('ns-more-toggle')?.setAttribute('aria-expanded', 'true'); }
@@ -547,6 +549,7 @@ export function installNewSessionForm(App) {
 
   // ── FOOTER ──────────────────────────────────────────────────────────────────
   App.prototype._nsRefusal = function () {
+    const team = this._nsTeamHolds?.(); if (team !== undefined) return team;   // row B-5418
     const here = $('row-account')?.style.display === 'none' ? '' : $('input-account')?.selectedOptions?.[0]?.dataset.here || '';   // «Default» stands and its account cannot run on the machine picked
     if (here) return { row: 'account', text: here, key: null };
     const be = $('input-backend')?.value || 'claude';
@@ -557,7 +560,7 @@ export function installNewSessionForm(App) {
     this._nsPaintThere?.();
     const no = this._nsRefusal();
     if (no) { box.innerHTML = `<span class="ns-refuse" role="status">✕ ${escHtml(t('Cannot create yet: {why}', { why: no.text || t(no.key) }))}</span>${no.row === 'account' && no.text ? `<button type="button" class="ns-chip" data-chip="account">${escHtml(t('Change this'))}</button>` : ''}`; box.dataset.refused = no.row; return; }   // an account that cannot be used: the way to its row
-    box.dataset.refused = '';
+    box.dataset.refused = ''; if (this._nsTeam?.()?.lead) { box.textContent = ''; return; }   // (a conversation that runs leads: nothing of this form is started)
     const be = $('input-backend')?.value || 'claude';
     const shell = terminalOnly(be);
     const sel = $('input-backend'); const modelSel = $('input-model');
@@ -568,8 +571,8 @@ export function installNewSessionForm(App) {
     const row = toolAllowlistFor(be);
     const chips = footerChips({
       backend: be, backendLabel: sel?.selectedOptions[0]?.textContent || be, shell, model, effortRow: !$('row-effort')?.classList.contains('hidden'), effort: $('input-effort')?.value || '',
-      permission: $('input-permission')?.value || '', tools: shell ? '' : toolChipText(row, this._nsToolPick()), tui: !shell && !!$('input-tui')?.checked,
-      hostRow: true, hostName: hostSel && hostSel.value ? (hostSel.selectedOptions[0]?.textContent || '').replace(/\s*\(.*$/, '') : '',
+      permission: $('input-permission')?.value || '', tools: shell ? '' : toolChipText(row, this._nsToolPick()), tui: !shell && !this._nsLeading?.() && !!$('input-tui')?.checked,
+      hostRow: !this._nsLeading?.(), hostName: hostSel && hostSel.value ? (hostSel.selectedOptions[0]?.textContent || '').replace(/\s*\(.*$/, '') : '',
       accountRow: !!acctRow && acctRow.style.display !== 'none', account: acctOpt?.disabled && acctWhy.length ? [acctName.slice(0, 32), ...acctWhy].join(' — ') : (acctOpt?.textContent || '').slice(0, 32),
       argsRow: !shell, args: $('input-extra-args')?.value.trim() || '', worktreeRow: !shell && worktreeCapsFor(be).supported, worktree: !!$('input-worktree')?.checked,
     }, this._ns.folded || []);
@@ -726,7 +729,8 @@ export function installNewSessionForm(App) {
     menu.addEventListener('click', (e) => {
       if (e.target.closest('[data-tg-done]')) { close(); return; }
       const b = e.target.closest('[data-tg]'); if (!b) return;
-      this._nsSetGroups(toggleGroup(this._nsTaskIds(), b.dataset.tg), { why: 'pick' }); draw();
+      const next = oneTeam(toggleGroup(this._nsTaskIds(), b.dataset.tg), b.dataset.tg, (id) => isTeam(this.sidebar?._taskById?.(id)), this._nsLeads?.()?.id); this._nsSetGroups(next.ids, { why: 'pick' }); draw();
+      if (next.out) showToast(t('A conversation is of one team alone, so “{team}” is not picked', { team: groupName(this.sidebar._taskById(next.out)) }));   // row B-5418
     });
     if (sheet) {
       scrim = document.createElement('div'); scrim.className = 'ns-tg-scrim';

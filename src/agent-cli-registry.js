@@ -65,7 +65,7 @@ const STANDING_RULES = Object.freeze([
   },
 ]);
 
-const GATES = Object.freeze(['status', 'ask', 'task', 'jobs', 'channels', 'connections', 'always']);   // connections: row B-2565 U3 — open with Connections' switch
+const GATES = Object.freeze(['status', 'ask', 'task', 'jobs', 'channels', 'connections', 'team', 'always']);   // connections: row B-2565 U3 — open with Connections' switch · team: row B-5418, open for a conversation that was told its place in one
 /** the byte caps test-cli-registry holds the rendered teaching to (every gate open, the widest shape; RED past them):
  *  · sessionStart — the section with its trailer, measured 2 561 B (three groups, read reach) + the 164 B test-prompt-budget
  *    ③ leaves that shape under its 7 168 B: a paragraph past it is the budget's red too, named here first; lane
@@ -188,6 +188,11 @@ const ROWS = Object.freeze([
     // user by itself; every refusal names its code), so no injected surface pays for it
     name: 'vibespace-api', topic: 'api', manual: 'automation-manual.md', gate: 'always', teach: null,
     summary: 'VibeSpace\'s own automation verbs (rename a conversation, …) through keys the user GRANTED this conversation — never a key\'s value',
+  },
+  {
+    // row B-5418: this conversation's team — INDEX-ONLY: whoever is in one is told its place in three lines with the commands (src/team-told.js), and nobody else pays for it, nor is pointed at its manual
+    name: 'vibespace-team', topic: 'team', manual: 'team-manual.md', gate: 'team', teach: null,
+    summary: 'the team this conversation leads or works in: who is here, open a member with its first task, stop, bring back, set, archive',
   },
   {
     name: 'vibespace-docs', topic: 'index', manual: 'index-manual.md', gate: 'always',

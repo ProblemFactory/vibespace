@@ -1,41 +1,38 @@
 'use strict';
 /**
- * THE DOORS OF A READY-MADE TEAM (row B-5418; src/server/team-act.js does it, docs/kb-api.md «Teams» tells it). Making a team gives a right: a conversation may open and end others
- * by itself. So every door here is THE PERSON'S, on this instance's own page (src/routes/vault.js personVerdict): a bearer of any kind is refused by name, nothing done.
- *   POST   /api/teams/plan        { folders, agents, accounts?, models?, lead?, team? } → what such a team's key would hold, and the line of each agent and folder. Nothing is written
- *   POST   /api/teams             { title, objective?, words?, lead, folders, agents, accounts?, models?, lines } → { ok, team, place, key, lead }. `lines`: the plan's, as the page drew them
- *   GET    /api/teams/:id         the team's parts by name: who leads, its key with limits, lines and its `stamp`, its workers
- *   POST   /api/teams/:id/key     { folders, agents, accounts?, models?, lines, base? } → its key confirmed anew, or made where it has none. `base`: the `stamp` of the key the page read;
- *                                 another one stands = `list_changed`, none said and it would give = `base_needed`, that key revoked since = `key_revoked` (row B-acf4)
- *   POST   /api/teams/:id/lead    { lead: '<session key>' | null, out? } → who leads; null = nobody, and `out` = the former lead leaves the team's group too
- *   POST   /api/teams/:id/words   { words } → what whoever leads is told
- *   DELETE /api/teams/:id         its key, the lead's place and its Task Group go; the conversations and the files stay
+ * THE PERSON'S DOORS OF A TEAM (row B-5418; src/server/team-press.js does it, docs/kb-api.md «Teams» tells it). Whoever leads a team opens and ends conversations by itself, so who leads and what is
+ * allowed is THE PERSON'S, on this instance's own page (src/routes/vault.js personVerdict): a bearer of any kind is refused by name, nothing done.
+ *   POST   /api/teams              { title, objective?, parents?, limits?, lead? } → { ok, team, lead } | { ok, team, making }: without `lead` the page starts a new conversation with `leads: <team>`
+ *   GET    /api/teams/leaders?team= who runs here and may lead that team, or a new one, and why another may not
+ *   GET    /api/teams/:id          who leads, the limits with their `stamp`, the members
+ *   POST   /api/teams/:id/limits   { limits, base } → { ok, limits, stamp }; another stamp stands = `list_changed`, none said = `base_needed`
+ *   POST   /api/teams/:id/lead     { lead: '<session key>' | null, from } → { ok, lead, was }; another one leads than `from` = `lead_changed`
+ *   DELETE /api/teams/:id/folders  { folder, agent? } → { ok, folders, seen }: what a person allowed there is taken back; with `agent`, the settings of that folder for that program
+ *   POST   /api/teams/asks/:askId  { answer: 'allow' | 'deny' } → { ok, outcome, say }: what the team asked for in For you (src/server/team-asks.js); a question that is over = `ask_unknown`
+ *   DELETE /api/teams/:id          a team whose lead never started. One that is made ends by DELETE /api/tasks/:id; its name, its parents and what it is about are that group's own
  * Every refusal carries its code, and `error` in words.
  */
 const { personVerdict } = require('./vault.js');
-const { STATUS: OF_KEYS } = require('./automation.js');
-const { TEAM_REFUSALS } = require('../task-groups.js');
 
-const STATUS = Object.freeze({ ...OF_KEYS, ...Object.fromEntries(Object.keys(TEAM_REFUSALS).map((c) => [c, OF_KEYS[c] || 409])), team_none: 404, not_found: 404, cannot_lead: 409, plan_unseen: 409, team_unfinished: 409, not_on_disk: 503, not_written: 503 });
+const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, no_team: 404, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
-function registerTeamRoutes(app, { teams, who = () => null }) {
-  const byOf = (req) => { try { const h = who(req); return h ? `user:${String(h).slice(0, 24)}` : 'user'; } catch { return 'user'; } };
+function registerTeamRoutes(app, { teams, asks }) {
   const person = (act) => async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const v = personVerdict(req);
-    if (!v.ok) return res.status(403).json({ ok: false, code: v.code, error: 'only the person makes, changes or ends a team, on this instance\'s own page' });
+    const v = personVerdict(req); if (!v.ok) return res.status(403).json({ ok: false, code: v.code, error: 'only the person makes or sets a team, on this instance\'s own page' });
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-    let r = null; try { r = await act(String((req.params && req.params.id) || ''), body, { by: byOf(req) }); } catch (e) { r = { ok: false, code: 'failed', why: (e && e.code) || 'an error' }; }
+    let r = null; try { r = await act(String((req.params && req.params.id) || ''), body, req); } catch (e) { console.warn(`[team] ${req.method} /api/teams failed (${(e && (e.code || (e.constructor && e.constructor.name))) || 'an error'})`); r = null; }
     if (r && r.ok) return res.json(r);
     const code = (r && r.code) || 'failed';
-    res.status(STATUS[code] || (code === 'failed' ? 500 : 409)).json({ ...r, ok: false, code, error: (r && r.why) || require('../list-stamp.js').WORDS[code] || code });
+    res.status(STATUS[code] || 409).json({ ...r, ok: false, code, error: (r && r.why) || 'the server could not do that: nothing is known to be changed' });
   };
-  app.post('/api/teams/plan', person((_, b) => teams.plan(b)));
-  app.post('/api/teams', person((_, b, o) => teams.make(b, o)));
+  app.post('/api/teams', person((_, b) => teams.make(b)));
+  app.get('/api/teams/leaders', person((_, __, req) => teams.leaders(typeof req.query.team === 'string' && req.query.team ? req.query.team : null)));   // (before «:id»)
+  app.post('/api/teams/asks/:askId', person((_, b, req) => asks.answer(String(req.params.askId || ''), b.answer)));   // (…and before «:id/…»)
   app.get('/api/teams/:id', person((id) => teams.state(id)));
-  app.post('/api/teams/:id/key', person((id, b, o) => teams.renew(id, b, o)));
-  app.post('/api/teams/:id/lead', person((id, b) => (b.lead === null || typeof b.lead === 'string' ? teams.lead(id, b.lead, { out: b.out === true }) : { ok: false, code: 'bad_args', why: 'say who leads, or null for nobody' })));
-  app.post('/api/teams/:id/words', person((id, b) => (typeof b.words === 'string' ? teams.words(id, b.words) : { ok: false, code: 'bad_args', why: 'say what the lead is told' })));
-  app.delete('/api/teams/:id', person((id, _, o) => teams.drop(id, o)));
+  app.post('/api/teams/:id/limits', person((id, b) => teams.limits(id, b)));
+  app.post('/api/teams/:id/lead', person((id, b) => teams.lead(id, b)));
+  app.delete('/api/teams/:id/folders', person((id, b) => teams.takeBack(id, b)));
+  app.delete('/api/teams/:id', person((id) => teams.drop(id)));
 }
 module.exports = { registerTeamRoutes, STATUS };

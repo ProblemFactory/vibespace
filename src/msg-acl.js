@@ -35,12 +35,13 @@ function normLevel(v, dflt = 'none') {
 
 /**
  * Effective level of `target` as seen by a sender.
- * @param target {{ cid, groups: string[], inherited?: string[]|null, reachability?: string }} — `inherited` = the groups above (null: not read)
+ * @param target {{ cid, groups: string[], inherited?: string[]|null, reachability?: string, speaksIn?: string[] }} — `inherited` = the groups above (null: not read); `speaksIn` = the groups where it speaks for a team it leads (src/server/roster-pass.js speaksInFor)
  * @param senderGroups string[] — the sender's group ids ([] = ungrouped)
  * @param groupSettingFor (gid) => 'none'|'visible'|'messageable' (group's externalVisibility)
+ * @param senderSpeaksIn string[] — …of the sender, as `target.speaksIn`
  * @returns 'none'|'visible'|'messageable'
  */
-function levelFor(target, senderGroups, groupSettingFor) {
+function levelFor(target, senderGroups, groupSettingFor, senderSpeaksIn = []) {
   // the target as the caller its groups' visibility rows judge (THE ONE ADMISSION — src/grant-model.js admits)
   // row B-96a4: with the groups ABOVE its own (`target.inherited`): a row that leaves one of them out leaves this member out too, and a null
   // (they could not be read) is not known, never «none». Rule ④ stands in the model: a group above never SHOWS its descendants at this door
@@ -48,6 +49,9 @@ function levelFor(target, senderGroups, groupSettingFor) {
   const facts = { conversationKeys: target.cid ? [String(target.cid)] : [], groupIds: (target.groups || []).filter(Boolean), inheritedGroupIds: Array.isArray(above) ? above : [], groupsUnreadable: above === null };
   // same group ⇒ full mutual reach (the default the whole model hangs off)
   if (GM.sharesGroup(facts.groupIds, senderGroups)) return 'messageable';
+  // row B-5418: OUTSIDE ITS TEAM A TEAM IS SPOKEN FOR BY ITS LEAD ALONE: the lead and the conversations of a group its team stands in reach each other, and so do the leads of two teams of one group. Nobody else of the team gets anything of it
+  const its = target.speaksIn || [], mine = senderSpeaksIn || [];
+  if (GM.sharesGroup(facts.groupIds, mine) || GM.sharesGroup(its, senderGroups) || GM.sharesGroup(its, mine)) return 'messageable';
   let best = 'none';
   const bump = (lv) => { if (RANK[lv] > RANK[best]) best = lv; };
   for (const g of facts.groupIds) {

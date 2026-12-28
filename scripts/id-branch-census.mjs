@@ -83,6 +83,7 @@ export const EXEMPT = [
   // tables its rows had never counted are declared here (the ratchet's baseline fell to 0 for both: `--lower`)
   { family: 'harness', file: 'src/lib/app.js', table: /^const BACKEND_SESSION_OPTIONS\s*=/m, reason: 'the per-harness session options (models / effort) the New Session dialog offers — one declared row per chat harness' },
   { family: 'harness', file: 'src/start-ticks.js', table: /^const BRINGS_BACK\s*=/m, reason: 'row B-604a: the words that bring an older conversation back, for the New Session form alone, one row per program that has such words; the start asks the adapter itself, and test-start-ticks holds this table to every registered adapter\'s own answer' },
+  { family: 'harness', file: 'src/team-ceiling.js', table: /^const MODES\s*=/m, reason: 'row B-5418: what each permission mode lets run with nobody asked, by the vendor\'s own words — one declared row per program, the one without an agent too; no line of the rule asks which it is' },
   { family: 'harness', file: 'src/lib/permission-mode-labels.js', reason: 'the permission-mode WORDS per harness (the values a CLI takes, in plain words) — each harness\'s vocabulary is declared here, not branched on' },
 ];
 

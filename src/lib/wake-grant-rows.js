@@ -135,8 +135,12 @@ export function refusalWords(code, x = null) {   // `x` = the answer's own facts
                       : code === 'inbox_gone' ? t('it ended again before its agent opened its inbox')
                       : code === 'inbox_not_open' ? t('its agent did not open its inbox in time — the words wait for its next turn')   // place-8: resumed, its CLI never answered to its inbox
                       : code === 'running_full' ? t('as many conversations of its key run as that key may have at a time — the words wait for its next turn')   // row B-5418
-                      : code === 'plan_unread' ? t('it is a worker of a team, and what it may do without asking could not be read — resume it yourself')   // …and its line (src/team-line.js LINE_CODES)
-                      : code === 'plan_moved' || code === 'folder_differs' || code === 'agent_no_line' ? t('it is a worker of a team, and what it may do without asking is no longer what you confirmed — resume it yourself')
+                      : code === 'mode_not_known' ? t('it is a member of a team, and what its lead may do without asking is not known now — resume it yourself')   // …and what a team lets be started (src/team-opening.js START_CODES)
+                      : code === 'no_mode_fits' ? t('it is a member of a team, and no permission mode of its agent fits what you allow there — resume it yourself')
+                      : code === 'agent_off' ? t('it is a member of a team, and you do not allow its agent there any more — resume it yourself')
+                      : code === 'team_here_only' ? t('it is a member of a team and was last seen on another machine, and a team runs on VibeSpace\'s own machine alone — resume it yourself')
+                      : code === 'settings_not_allowed' ? t('it is a member of a team, and its folder has settings that you have not allowed for this team yet — the question is in For you')
+                      : code === 'settings_unread' ? t('it is a member of a team, and the settings in its folder could not be read — resume it yourself')
                       : code === 'handover_failed' ? t('the hand-over did not land')
                       : code === 'no-member' ? t('it has no account — place it in pool «{pool}»: Manage Agents → «Members & placement…»', { pool: String((x && x.pool) || '?').slice(0, 80) })   // B-87fd (3) (A) follow's cure (主开发 r6490): no resume was tried — its pool and its door
                         : t('the resume failed');

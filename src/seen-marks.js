@@ -95,6 +95,7 @@ function marksOf(s, version, key) {
     mgrIntro: s && s._mgrIntroSeen ? String(version || '') : null,
     jobsTs: finiteOrNull(s && s._jobsEventsSeenTs),
     ...(s && shortStr(s._compactionHeard, 200) ? { compacted: s._compactionHeard } : {}),
+    ...(s && isSigDigest(s._teamTold) ? { team: s._teamTold } : {}),   // row B-5418: its place in a team as it was told (src/team-told.js)
   };
 }
 
@@ -122,6 +123,7 @@ function restoreMarks(raw, version) {
     _toolsIntroSeen: !!v && raw.toolsIntro === v,
     _mgrIntroSeen: !!v && raw.mgrIntro === v,
     _jobsEventsSeenTs: finiteOrNull(raw.jobsTs) || undefined,
+    ...(isSigDigest(raw.team) ? { _teamTold: raw.team } : {}),
     _marksRestored: Object.keys(groupSeenAt).length > 0,
     ...(shortStr(raw.compacted, 200) ? { _compactionHeard: raw.compacted } : {}),
   };

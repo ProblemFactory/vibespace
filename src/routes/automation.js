@@ -61,11 +61,7 @@ const WORDS = Object.freeze({
   session_only: 'only a conversation uses automation keys (a job does not, yet)',
   'todos-unread': 'For you is held unread',   // B-44f3: a verb For you held refuses (conversations.archive / .propose)
   taken_out: 'that conversation was taken out of the Task Group',   // row B-34bd: `why` says by whom
-  team_by_person_only: 'that Task Group is the lead\'s place of a team: only the person says who leads it, on the team\'s page',   // row B-5418: `why` names the team
-  team_no_key: 'that team has no key now', say_which: 'two keys of this conversation open conversations: say which one with --key', team_key: 'that key is a team\'s: its lead alone uses it',
-  team_key_only: 'a team\'s key and a team\'s work go together', team_worker: 'that conversation is a worker of a team', team_resting: 'that team is put away', team_gone: 'the team of that key is gone',
-  ended_by_person: 'a person ended that conversation', effort_by_person: 'a worker\'s effort is the person\'s to set', permission_by_person: 'what a worker may do without asking is the person\'s to set', asks_by_person: 'a worker\'s open question is the person\'s to answer',   // (src/team-key.js: `why` says the way that is open)
-  plan_moved: 'what a worker may do there without asking is not what the person confirmed', folder_differs: 'that folder has settings of its own', agent_no_line: 'the team has no such worker there', plan_unread: 'what a worker may do there without asking could not be read',   // (src/team-line.js)
+  team_member: 'that conversation is of a team, where no key acts', team_open: 'that Task Group is a team, which no key opens a conversation into',   // row B-5418 (src/team-record.js REFUSALS: `why` says whose it is)
   TASK_GROUPS_UNREAD: 'the Task Groups could not be read just now',
   fork_pending: 'this conversation is a copy, and until this copy\'s own conversation is known it uses no automation key: nothing was done. It becomes known by itself: try again in a moment',   // row B-f7b2
   // the manager design's piece 4 (conversations.resume) — the answer's `why` says which and the door

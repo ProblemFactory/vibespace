@@ -164,6 +164,7 @@ function keptMetaOfSession(s, id) {
     createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}),   // THE NAME LADDER: the record says whether its name was GIVEN
     ...(s._spawnModel === undefined ? {} : { spawnModel: s._spawnModel || null, pickedModel: s._pickedModel || null }), ...(s._modelLeft ? { modelLeft: s._modelLeft } : {}), ...(require('../provider-ids.js').isThirdPartyAccount(s._heldPoolMember) ? { heldPoolMember: s._heldPoolMember } : {}),   // rows B-a2bc, B-206b: what model it was on, by the names its live record has them, the one its start left behind, and the provider a pool's run was held on
     ...(s._hintsSeen ? { hintsSeen: s._hintsSeen } : {}),   // row B-5e94: what its person has put away beside its box: the next run of it asks (./hints-seen.js carry)
+    ...(s._toolPick && typeof s._toolPick === 'object' ? { toolPick: s._toolPick } : {}),   // …and the sandbox, the approval or the tools it was started with beside its mode, by the name its live record has them (row B-5418: a team's member comes back under them)
     ...require('../resume-continuity.js').keptRunFacts(s),   // 主开发 r16359: what a restart of this very run reads, where this hub is gone by then
     ...forkFactsOf(s) };
 }

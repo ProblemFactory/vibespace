@@ -250,10 +250,13 @@ function sharedRows(rows) {
     .map((r) => ({ path: r.path, note: r.note, tell: r.tell, tags: r.share === 'rw' ? [] : ['readonly'], share: null, ...(r.keys ? { keys: r.keys } : {}) }));
 }
 
+/** DOES A ROW RIDE TO A GROUP BELOW: to a team every one (row B-5418: it has the context of the group it stands in), to every other child group those that are ticked. A row that takes in another group's table stays its own group's */
+const ridesDown = (r, toTeam = false) => !!r && !r.ref && (toTeam === true || r.children === true);
+
 /** lane lg-group-parents: the rows a PARENT gives its descendant groups — those it marked 含子组 (`children`), always READ-ONLY
  *  there (a child never writes its parent's folder); each keeps its own tell / keys; its discover / notes verbs stay its own. */
-function childRows(rows) {
-  return (rows || []).filter((r) => r && !r.ref && r.children === true)
+function childRows(rows, { toTeam = false } = {}) {
+  return (rows || []).filter((r) => ridesDown(r, toTeam))
     .map((r) => ({ path: r.path, note: r.note, tell: r.tell, tags: ['readonly'], share: null, ...(r.keys ? { keys: r.keys } : {}) }));
 }
 
@@ -318,6 +321,6 @@ function applyLegacyPatch(rows, res, { folders, contextDir } = {}) {
 
 module.exports = {
   TELL, TAGS, SHARES, KEY_FILES, DEFAULT_BUDGET, MAX_ROWS, LIMITS, GROUP_ID_RE,
-  sanitizeRow, sanitizeRows, resolveRows, discoverFolders, notesDir, chosenTell, stepDown, planRows, sharedRows, childRows,
+  sanitizeRow, sanitizeRows, resolveRows, discoverFolders, notesDir, chosenTell, stepDown, planRows, sharedRows, ridesDown, childRows,
   rowsFromLegacy, applyLegacyPatch, isRemote, parentOf, relativeCandidates,
 };

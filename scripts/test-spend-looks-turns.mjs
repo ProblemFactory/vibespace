@@ -70,10 +70,12 @@ console.log('⑤ one at a time on one account: the next yes needs that account r
 { // whom it does not hold
   const t = await talks(2), [a, b] = t.all, o = { probe: word(ask(t.g, a)), a: t.yes(a) }, own = { session: null, sessionId: null };
   o.press = word(ask(t.g, b, { reason: 'outbox-wake-now' })); o.credit = t.yes(b, { ...own, reason: 'codex-reset-credit', identity: { key: t.a.id.B, name: 'B' } }); o.same = t.yes(a, { reason: 'peer-message' });
-  o.automation = [0, 1].map(() => t.yes(b, { ...own, reason: 'automation-open', identity: { key: 'automation:made-up', name: 'Made Up' } })).join(' '); o.b = t.yes(b); await t.spoke(a); o.after = t.yes(a); t.h.off();
+  const opened = (T, key) => [0, 1].map(() => T.yes(T.all[1], { ...own, reason: 'automation-open', identity: { key, name: 'Made Up' } })).join(' '); o.automation = opened(t, 'automation:made-up'); o.team = opened(t, 'team:T-made-up'); o.b = t.yes(b); await t.spoke(a); o.after = t.yes(a); t.h.off();
   const u = await talks(2); o.creditFirst = `${u.yes(u.all[0], { ...own, reason: 'codex-reset-credit', identity: { key: u.a.id.B, name: 'B' } })} ${u.yes(u.all[1])}`; u.h.off();
   const w = await talks(2); ask(w.g, w.all[0]); o.probeFirst = w.yes(w.all[1]); w.h.off();
-  ok(o.a === 'goes' && o.press === 'goes' && o.credit === 'goes' && o.same === 'goes' && o.automation === 'goes goes' && o.b === 'picture-next' && o.after === 'picture-next', 'not held behind a turn on its account: a person\'s press, a stored reset credit, the same conversation while its own turn is out, and what bills no account of this hub; its next turn is', o);
+  ok(o.a === 'goes' && o.press === 'goes' && o.credit === 'goes' && o.same === 'goes' && o.automation === 'goes goes' && o.team === 'goes goes' && o.b === 'picture-next' && o.after === 'picture-next', 'not held behind a turn on its account: a person\'s press, a stored reset credit, the same conversation while its own turn is out, and what bills no account of this hub (a key\'s openings, a team\'s: a lead opens two members one behind the other); its next turn is', o);
+  const z = await talks(2, { G: guardWith('automation:|team:|host:', 'automation:|host:', 'a team held as an account') }); const held = opened(z, 'team:T-made-up'); z.h.off();
+  ok(held === 'goes picture-next', 'RED (a team is taken for an account): its second member is refused', { held });
   ok(o.probe === 'goes' && o.probeFirst === 'goes' && o.creditFirst === 'goes goes', 'a question that holds nothing is no yes, and neither is a stored reset credit', o);
 }
 { // the account is not read again in all that time

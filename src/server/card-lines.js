@@ -541,6 +541,7 @@ const SESSION_NO_CARD = [
   ["_taskList", "task numbers to task text and status"],
   ["_taskRecords", "tool_use ids to raw task records"],
   ["_taskRecordsTimer", "a timer handle"],
+  ["_teamTold", "a digest of its place in a team"],
   ["_todoSig", "a digest of the task list"],
   ["_todos", "todo counts and current text"],
   ["_toolPick", "tool allow and deny names"],

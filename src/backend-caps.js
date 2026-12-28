@@ -338,13 +338,6 @@ const AGY_MODE_REACH = Object.freeze({
   nothing: Object.freeze({ plan: Object.freeze(['Plan only', ANOTHER_MODE]) }),
 });
 
-// teamStart (row B-5418, a ready-made team) — for a harness whose rules VibeSpace does not read (permissionRules.source is no settings file): the mode VibeSpace itself starts a
-// team's worker with, which is then the line a person confirms (src/team-line.js givenLine). null = no such mode is known, so it is offered to no team.
-//   `fence`: the mode rests on the harness's own sandbox on this machine: offered on a yes of its check alone (src/server/cli-env.js), and what the mode is
-//   comes from the one table of its modes (src/codex-permission-table.js)
-const CODEX_TEAM_START = Object.freeze({ mode: 'default', fence: true });
-const AGY_TEAM_START = Object.freeze({ mode: 'accept-edits', fence: false });
-
 // permissionRules names WHERE this harness's permission rules can be READ from
 // and at which SCOPE — the read-only "where does this rule come from" view
 // (owner ruling 10 of design-harness-features §5.1) gates on THIS row, never
@@ -542,7 +535,6 @@ const BACKEND_CAPS = {
     // (gemini 0.33.2 does NOT: 0 hits in the package, correcting an earlier
     // draft; codex/opencode have no per-session worktree flag).
     worktree: CLAUDE_WORKTREE,
-    teamStart: null, // its settings files say what a team's worker may do (permissionRules.source)
     toolAllowlist: CLAUDE_TOOL_ALLOWLIST, // --allowedTools / --disallowedTools (essay at CLAUDE_TOOL_ALLOWLIST)
     modeReach: CLAUDE_MODE_REACH,
     modeOrder: 'plan < dontAsk < default = manual < acceptEdits < auto < bypassPermissions', // THE ORDER of its permission modes, the one place it is written (read as `spawn.permissionOrder` on the hub, src/harnesses/index.js): plan proposes before it edits (a command that its own check lets through can still change files: row B-11ef) · dontAsk refuses what default asks about · auto lets a check of its own say yes
@@ -635,7 +627,6 @@ const BACKEND_CAPS = {
     // instance'`; test-vendor-whitelist asserts THIS row and that entry agree,
     // so re-enabling it without re-measuring fails the build.
     permissionRules: { source: 'config-read', session: true, instance: false, liveVerb: true },
-    teamStart: CODEX_TEAM_START, // the mode a team's worker starts with (essay at CODEX_TEAM_START)
     toolAllowlist: CODEX_TOOL_ALLOWLIST, // --sandbox + --ask-for-approval over the permission mode's default
     modeReach: CODEX_MODE_REACH,
     // DECLARED (主开发 r18488): a typed «/clear» is no command in a chat of this program. Its wrapper serves the commands of its own closed list (SLASH_COMMANDS, data/bin/codex-chat-wrapper.js) and hands every other line on as a
@@ -667,7 +658,6 @@ const BACKEND_CAPS = {
     responseStyle: { live: false, closed: true, values: [] }, // terminal-only: no agent to style
     worktree: NO_WORKTREE,
     permissionRules: { source: null, session: false, instance: false, liveVerb: false }, // no agent ⇒ no rules
-    teamStart: null, // no agent
     toolAllowlist: null, // no agent ⇒ no tools to switch
     modeReach: null, // …and no permission mode
     modeOrder: null, modeArgs: null,
@@ -723,7 +713,6 @@ const BACKEND_CAPS = {
     // OpenCode does not give. liveVerb:false — the wrapper is not the source
     // (it answers 'unsupported-by-protocol'; the serve is).
     permissionRules: { source: 'serve-config', session: false, instance: true, liveVerb: false },
-    teamStart: null, // no mode of its own is known for a worker: offered to no team
     toolAllowlist: null, // the serve holds one config for every session — no per-session tool flag
     modeReach: OPENCODE_MODE_REACH,
     modeOrder: 'plan < build', // of its agent modes: «plan» reads and proposes, «build» makes changes; a mode of the person's own config is in no order
@@ -773,7 +762,6 @@ const BACKEND_CAPS = {
     responseStyle: { live: false, closed: true, values: [] },
     worktree: NO_WORKTREE,
     permissionRules: { source: null, session: false, instance: false, liveVerb: false },
-    teamStart: AGY_TEAM_START, // the mode a team's worker starts with (essay at CODEX_TEAM_START)
     toolAllowlist: null, // agy has no per-session tool flag
     modeReach: AGY_MODE_REACH,
     chatClear: 'text',   // as codex's row: «/clear» is not in its closed list (AGY_SLASH_COMMANDS, src/harnesses/antigravity-slash.js), so its wrapper hands the word on as a message
@@ -804,7 +792,7 @@ const BACKEND_CAPS = {
 function deriveMemberBound(row) { return !!(row && row.pool === true && row.accountBound === true); }
 for (const row of Object.values(BACKEND_CAPS)) { row.inputModes = deriveInputModes(row.inputModes); row.memberBound = deriveMemberBound(row); }
 
-const NO_CAPS = Object.freeze({ memberBound: false, resumeContinues: 'unread', sidecarFacts: NO_SIDECAR_FACTS, modelFacts: false, terminalOnly: false, oauthUsage: false, globalUsageKey: null, subagents: 'none', pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, checkpoints: NO_CHECKPOINTS, review: false, renameWriteback: false, titleRecord: null, streamProtocol: null, worktree: NO_WORKTREE, peerDelivery: 'stash-only', compactEnd: null, inputModes: deriveInputModes({ queue: false, queueVerbs: [] }), turnState: null, inProgressTools: false, permissionRules: Object.freeze({ source: null, session: false, instance: false, liveVerb: false }), responseStyle: Object.freeze({ live: false, closed: true, values: Object.freeze([]) }), autoResume: NO_AUTO_RESUME, toolAllowlist: null, modeReach: null, modeOrder: null, modeArgs: null, teamStart: null });
+const NO_CAPS = Object.freeze({ memberBound: false, resumeContinues: 'unread', sidecarFacts: NO_SIDECAR_FACTS, modelFacts: false, terminalOnly: false, oauthUsage: false, globalUsageKey: null, subagents: 'none', pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, checkpoints: NO_CHECKPOINTS, review: false, renameWriteback: false, titleRecord: null, streamProtocol: null, worktree: NO_WORKTREE, peerDelivery: 'stash-only', compactEnd: null, inputModes: deriveInputModes({ queue: false, queueVerbs: [] }), turnState: null, inProgressTools: false, permissionRules: Object.freeze({ source: null, session: false, instance: false, liveVerb: false }), responseStyle: Object.freeze({ live: false, closed: true, values: Object.freeze([]) }), autoResume: NO_AUTO_RESUME, toolAllowlist: null, modeReach: null, modeOrder: null, modeArgs: null });
 
 // A CONTRIBUTED harness's row (src/harnesses/index.js register(), lane
 // dc-ws-create): the shipped table above stays the built-in truth; a register()ed

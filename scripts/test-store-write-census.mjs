@@ -948,7 +948,8 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
     ['src/ws-create.js', 'createWsCreateHandler > createBody', 0, 1, 'a conversation\'s record as its start left it — paced: its first version landed before anything was started (主开发 r15710 (3), landFirstRecord), and this call\'s answer is waited for by no one'],
     ['src/ws-handler.js', 'registerWsHandler > keepBegun', 1, 0, 'round 572 (lane bl-design): the id of the conversation this window\'s own start began — a binding (without it a restart asks again)'],
     ['src/ws-handler.js', 'registerWsHandler > keepStart', 1, 0, 'row B-16eb (lane lg-providers): what a window\'s start still owes its Task Groups, and the kept answer that its conversation is older — a binding, patched off the loop'],
-    ['src/ws-handler.js', 'registerWsHandler > handleMessage', 7, 1, 'durable: the model pick, the lock, the lock\'s target, effort, the response style, the goal, the effort a model change sets back to automatic (lane lg-providers, r5749: a binding, cleared before the new model reaches the CLI — no one waits for it) — the lock, its target and the style answered after the disk; the pick, effort and the goal told to the CLI at once, a failed write said by the not-durable error frame (round 3: the pick\'s promise had been dropped) · paced: a stale editor record\'s clear'],
+    ['src/ws-handler.js', 'registerWsHandler > handleMessage', 2, 1, 'durable: the response style, the goal — the style answered after the disk; the goal told to the CLI at once, a failed write said by the not-durable error frame · paced: a stale editor record\'s clear'],
+    ['src/ws-handler.js', 'registerWsHandler > pressKnob', 5, 0, 'the model and the effort of one that runs, for a page\'s press and for a team\'s lead (row B-5418). Durable: the model pick, the lock, the lock\'s target, effort, the effort a model change sets back to automatic (lane lg-providers, r5749: a binding, cleared before the new model reaches the CLI — no one waits for it) — the lock and its target answered after the disk; the pick and effort told to the CLI at once, a failed write said by the not-durable error frame (round 3: the pick\'s promise had been dropped)'],
   ];
   const AC2 = require(path.join(REPO, 'node_modules/acorn'));
   const META_FILES = [...new Set([...censusFiles(REPO), 'src/ws-handler.js', 'src/ws-create.js', 'src/agent-routes.js', ...fs.readdirSync(path.join(REPO, 'src/server/stdout')).map((f) => 'src/server/stdout/' + f), ...['src/agent-routes', 'src/mount-providers'].flatMap((d) => fs.existsSync(path.join(REPO, d)) ? fs.readdirSync(path.join(REPO, d)).filter((f) => f.endsWith('.js')).map((f) => d + '/' + f) : []), ...fs.readdirSync(path.join(REPO, 'src/routes')).filter((f) => f.endsWith('.js')).map((f) => 'src/routes/' + f)])].filter((f) => fs.existsSync(path.join(REPO, f)));
@@ -1043,7 +1044,8 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
     'src/routes/editor.js|registerEditorRoutes > route:POST /api/editor/open': [1, 'the editor opens after the disk'],
     'src/ws-handler.js|registerWsHandler > keepBegun': [0, 'round 572: a binding — no one waits (a failed write is said by writeSessionMeta\'s own warning, and a restart asks again)'],
     'src/ws-handler.js|registerWsHandler > keepStart': [0, 'row B-16eb: a binding — no one waits (a failed write is said by the record\'s own warning; the group\'s list holds who came in, and a restart asks the rest again)'],
-    'src/ws-handler.js|registerWsHandler > handleMessage': [6, 'the lock, its target and the response style answered after the disk; the model pick, effort and the goal told to the CLI at once, a failed write said by the not-durable error frame'],
+    'src/ws-handler.js|registerWsHandler > handleMessage': [2, 'the response style answered after the disk; the goal told to the CLI at once, a failed write said by the not-durable error frame'],
+    'src/ws-handler.js|registerWsHandler > pressKnob': [4, 'the lock and its target answered after the disk; the model pick and effort told to the CLI at once, a failed write said by the not-durable error frame'],
     'src/server/session-stdout.js|create > liftMeta': [0, 'r3137: the changes that waited, saved at the read — no one waits on it (a failure said by writeSessionMeta)'],
     'src/server/stdout/acp-events.js|create > attach > noteMode': [1, 'the permission mode — the ack after the disk'],
     'src/server/stdout/claude-stream-json.js|create > attach': [2, 'the person\'s permission mode — the ack after the disk; the mode the CLI says it runs in — where its bare word left «plan» the pages hear it after the disk (r15788), an init\'s own record tells them; the ids it adopts are bindings no one waits for'],
@@ -1080,20 +1082,20 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
     const ctl5 = dropped.slice(); dropped = [];
     ok(gateOf(ctl5.some((x) => /«zzUnusedBinding»/.test(x))) && verdictOfGuard(ctl5.some((x) => /«zzEmptyCatch»/.test(x))), `CONTROL (round 5): \`const _unused = writeSessionMeta(…, {durable: true})\` and \`….catch(() => {})\` after the answer are red by name (${ctl5.filter((x) => /zz/.test(x)).join(', ') || 'nothing flagged'})`);
     // ROUND 6 (smaller 3): the verifier's plants — an empty .then, a .then that answers without reading the value, a
-    // .catch(() => null) — and its mutant M1 inside the classed handleMessage scope (the pick's `.then((ok) => {` made
+    // .catch(() => null) — and its mutant M1 inside the classed pressKnob scope (the pick's `.then((ok) => {` made
     // `.then(() => {}, (ok) => {`: the person never hears ok === false) are each red by name
     dropped = []; metaSites({ 'src/ws-handler.js': WH0 + "\nfunction zzEmptyThen(sock, m) { writeSessionMeta(sock, m, { durable: true }).then(() => {}); }\nfunction zzThenIgnores(sock, m, res) { writeSessionMeta(sock, m, { durable: true }).then(() => res.json({ ok: true })); }\nfunction zzCatchNull(sock, m, ws) { ws.send('{}'); writeSessionMeta(sock, m, { durable: true }).catch(() => null); }\nfunction zzThenPass(sock, m) { writeSessionMeta(sock, m, { durable: true }).then((ok) => ok); }\nfunction zzFinally(sock, m, ws) { writeSessionMeta(sock, m, { durable: true }).finally(() => { ws.send('{}'); }); }\nfunction zzThenRest(sock, m) { writeSessionMeta(sock, m, { durable: true }).then((...ok) => {}); }\nfunction zzThenReads(sock, m, ws) { writeSessionMeta(sock, m, { durable: true }).then((ok) => { if (!ok) ws.send('{}'); }); }\nfunction zzThenPassKept(sock, m) { return writeSessionMeta(sock, m, { durable: true }).then((ok) => ok); }\n" });
     const ctl6 = dropped.slice(); dropped = [];
     const M1 = "modelOrigin: s2._modelOrigin || null }, { durable: true }).then((ok) => {";
     dropped = []; if (WH0.includes(M1)) metaSites({ 'src/ws-handler.js': WH0.replace(M1, "modelOrigin: s2._modelOrigin || null }, { durable: true }).then(() => {}, (ok) => {") });
     const ctlM1 = dropped.slice(); dropped = [];
-    ok(gateOf(['zzEmptyThen', 'zzThenIgnores', 'zzCatchNull', 'zzThenPass', 'zzFinally', 'zzThenRest'].every((n) => ctl6.some((x) => x.includes(`«${n}»`)))) && !ctl6.some((x) => /«zzThenReads»|«zzThenPassKept»/.test(x)) && gateOf(WH0.includes(M1)) && verdictOfGuard(ctlM1.some((x) => /«registerWsHandler > handleMessage»/.test(x))),
-      `CONTROL (round 6 + its amend): \`.then(() => {})\`, \`.then(() => res.json(…))\`, \`.catch(() => null)\`, \`.then((ok) => ok);\` dropped, a \`.finally\` with a body, \`.then((...ok) => {})\` and the verifier's M1 in handleMessage (\`.then(() => {}, (ok) => …)\`) are red by name — a .then that READS the value and \`return ….then((ok) => ok)\` are not (${[...ctl6, ...ctlM1].filter((x) => /zz|handleMessage/.test(x)).join(', ') || 'nothing flagged'})`); }
+    ok(gateOf(['zzEmptyThen', 'zzThenIgnores', 'zzCatchNull', 'zzThenPass', 'zzFinally', 'zzThenRest'].every((n) => ctl6.some((x) => x.includes(`«${n}»`)))) && !ctl6.some((x) => /«zzThenReads»|«zzThenPassKept»/.test(x)) && gateOf(WH0.includes(M1)) && verdictOfGuard(ctlM1.some((x) => /«registerWsHandler > pressKnob»/.test(x))),
+      `CONTROL (round 6 + its amend): \`.then(() => {})\`, \`.then(() => res.json(…))\`, \`.catch(() => null)\`, \`.then((ok) => ok);\` dropped, a \`.finally\` with a body, \`.then((...ok) => {})\` and the verifier's M1 in pressKnob (\`.then(() => {}, (ok) => …)\`) are red by name — a .then that READS the value and \`return ….then((ok) => ok)\` are not (${[...ctl6, ...ctlM1].filter((x) => /zz|pressKnob/.test(x)).join(', ') || 'nothing flagged'})`); }
   const sumM = (i) => M.reduce((n, r) => n + r[i], 0);
   ok(!pm.length, `session-meta: ${gm.size} scopes — ${sumM(2)} writes durable before the answer (bindings, a person's acts), ${sumM(3)} paced (stamps, caches, rings, a first version written synchronously)`, pm);
   const WH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   const lockW = "modelLocked: session._modelLocked, lockedModel: session._lockedModel, lockedContext: session._lockedContext }, { durable: true })";   // B-6c55: the fact rides the same durable write
-  ok(gateOf(WH.includes(lockW)) && verdictOfGuard(judgeM(metaSites({ 'src/ws-handler.js': WH.replace(lockW, "modelLocked: session._modelLocked, lockedModel: session._lockedModel, lockedContext: session._lockedContext })") })).some((x) => x.startsWith('MOVED: src/ws-handler.js|registerWsHandler > handleMessage'))),
+  ok(gateOf(WH.includes(lockW)) && verdictOfGuard(judgeM(metaSites({ 'src/ws-handler.js': WH.replace(lockW, "modelLocked: session._modelLocked, lockedModel: session._lockedModel, lockedContext: session._lockedContext })") })).some((x) => x.startsWith('MOVED: src/ws-handler.js|registerWsHandler > pressKnob'))),
     'CONTROL: the model lock without `durable` (a person\'s act paced) is red by name');
   const SS = fs.readFileSync(path.join(REPO, 'src/agent-routes/status.js'), 'utf8');
   ok((SS.match(/sessionStatus\.persisted\(\)/g) || []).length === 2 && verdictOfGuard(/persisted\(\) \{/.test(fs.readFileSync(path.join(REPO, 'src/session-status.js'), 'utf8'))),
@@ -1463,7 +1465,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
       ok(!m2.unreadState() && m2.list().length === 0 && gateOf(fs.existsSync(w2.file)) && JS(Object.keys(JSON.parse(fs.readFileSync(w2.file, 'utf8')).tasks)) === '[]', '⑨ an ABSENT file alone: an empty store, written (nothing was there to keep)');
     }
     // the agent routes ask the hold FIRST (never «no Task Group» for a store that is held, not empty)
-    ok(verdictOfGuard(/function resolveAgentGroup\(hit, req, res\) \{[\s\S]{0,400}?tasks\.unreadRefusal\('this request'\)[\s\S]{0,200}?res\.status\(503\)\.json\(\{ error: held, code: 'TASK_GROUPS_UNREAD' \}\); return null; \}/.test(readSrc('src/agent-routes.js'))), '⑨ the agent routes\' group resolution answers a held store BY NAME (503, TASK_GROUPS_UNREAD) before it looks for the group');
+    ok(verdictOfGuard(/function resolveAgentGroup\(hit, req, res, \{ writes = false \} = \{\}\) \{[\s\S]{0,400}?tasks\.unreadRefusal\('this request'\)[\s\S]{0,200}?res\.status\(503\)\.json\(\{ error: held, code: 'TASK_GROUPS_UNREAD' \}\); return null; \}/.test(readSrc('src/agent-routes.js'))), '⑨ the agent routes\' group resolution answers a held store BY NAME (503, TASK_GROUPS_UNREAD) before it looks for the group');
     // THE MOVED LINE'S MUST 1 (主开发 2026-11-19 22:38Z): a write QUEUED before the hold came back never lands the held, EMPTY store.
     // The legacy hold (task-groups.json absent, tasks.json unreadable at the boot): a read again answers the old file, its migration
     // forward QUEUES a save, then the load throws — the catch restores the hold and empties the state. The writer then lands what
@@ -1528,7 +1530,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
       ok(gateOf(/app\.use\('\/api\/tasks', \(req, res, next\) => \{[^\n]*tasks\.unreadRefusal\?\.\('this request'\)[^\n]*res\.status\(503\)/.test(WR)) && verdictOfGuard(/unread \? \{ unread \} : \{\}/.test(WR)), '⑨ every Task Groups route but the list answers a held store BY NAME (503) before it reads a group; the list says `unread`');
       ok((PS.match(/unreadRefusal\?\.\('a backup of Task Groups'\)|unreadRefusal\?\.\('an import of Task Groups'\)/g) || []).length === 2, '⑨ the backup\'s export and import ask the hold before anything (an import refused WHOLE, before any section is applied)');
       ok(gateOf(/if \(D\(\)\.tasks\.unreadState\?\.\(\)\) return 0;/.test(CO)) && gateOf(/O\(\)\.tasksUnread\('adding a conversation to a Task Group'\)/.test(CO)) && verdictOfGuard(/const tasksUnread = \(act\) => \{ const t = D\(\)\.tasks;/.test(CO)), '⑨ the birth binds WAIT for the lift (never consumed); the automation bind answers the hold by its name');
-      ok((MG.match(/unreadRefusal\('this migration'\) : null; if \(held\) throw new Error\(held\);/g) || []).length === 3, '⑨ the three migrations that touch the store refuse while it is held (never marked done over an empty or held store)');
+      ok((MG.match(/unreadRefusal\('this migration'\) : null; if \(held\) throw new Error\(held\);/g) || []).length === 4, '⑨ the four migrations that touch the store refuse while it is held (never marked done over an empty or held store)');
       ok(verdictOfGuard(/app\.post\('\/api\/agent\/group-admin'[\s\S]{0,200}?tasks\.unreadRefusal\('this request'\)/.test(AR)), '⑨ group-admin answers a held store by its name (never an empty list)');
     }
     // ── THE CURE (主开发's verdict «NOT TAKEN YET»: three musts + the smalls) — the readers of a held store answer UNKNOWN ──
@@ -1618,7 +1620,6 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           jobOwner: 'a jobs caller: its groups judge a job\'s group VIEW (only narrows) and become a new job\'s groupsSnapshot — made while held it stays EMPTY for good, only its owner sees it: the STATED remainder of the hold (a refusal blocked every `vibespace-job run`)',
         };
         const BROWS = [
-          ["src/server/automation-engine.js", "{ sessionKey: who.sessionKey || null, group: v0.ar", 1, "narrows"],   // row B-5418: the team's facts (src/server/team-facts.js says «not read» itself); the groups only let a member read its team's name
           ["src/agent-routes.js", "{ name: ep.t.name ? agentText(ep.t.name, { kind: '", 1, "answer"],
           ["src/agent-routes.js", "{ success: true, groups: tasks.list().map(brief) }", 1, "answer"],
           ["src/agent-routes.js", "{ conversationId: own.cid, borrowed: own.cid ? nul", 1, "jobOwner"],
@@ -1638,6 +1639,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/routes/vault.js", "{ sessions: [], groups: [] }", 1, "answer"],
           ["src/routes/vault.js", "{ conversationId: caller.conversationId, groups: c", 1, "narrows"],
           ["src/server/automation-engine.js", "{ type: 'automation-ask', askId, keyId: key.id, ke", 1, "answer"],
+          ["src/server/automation-engine.js", "{ conversationId: t.conversationId || null, webuiI", 1, "narrows"],   // row B-5418: is it of a team (src/server/team-facts.js says «not read» itself, and then no key acts); the groups only make it one
           ["src/server/automation-engine.js", "{ maintainer: true, name: A.MAINTAINER_NAME, conve", 1, "fixed"],
           ["src/server/browser-keeper.js", "{ taskIds }", 1, "named"],
           ["src/server/browser-keeper.js", "{ taskIds: formGroups }", 1, "named"],
@@ -1658,8 +1660,6 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/conversation-ops.js", "{ ...r, groups: livingOf(r.groups) }", 1, "answer"],   // row B-96a4: a list's row as it is SHOWN, without the archived groups' marks
           ["src/server/conversation-ops.js", "{ grant: 'through a grant of this key', instance: ", 1, "other"],   // the reach's WORDS by kind (`groups` = the words of a Task Group grant): no ids
           ["src/server/conversation-ops.js", "{ s, id, conversationId: idOf(s), sessionKey: keyO", 1, "roster"],
-          ["src/server/conversation-ops.js", "{ taskIds: kept(own) }", 1, "named"],   // row B-5418: the Task Groups a start names, without a team's lead's place
-          ["src/server/conversation-ops.js", "{ taskIds: d.joinIds }", 1, "named"],   // …and the ones a copy joins, beside them
           ["src/server/conversation-ops.js", "{ s: null, id: null, conversationId: d.conversatio", 1, "roster"],
           // row B-16eb: what a session's record keeps of its start — what it owes, what was found of the conversation it shows (asked while the store is READ: the birth pass waits for a held one)
           ["src/server/conversation-ops.js", "{ ...(begunNotOf(s) || { is: word, why: 'before' }", 1, "record"],
@@ -1696,7 +1696,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/spend-guard.js", "{ ok: false, why: list.length ? (nmU ? 'no-member'", 1, "other"],
           ["src/server/spend-guard.js", "{ reason, groups: [...byKey.values()], state, limi", 2, "other"],
           ["src/server/task-groups-wiring.js", "{ resources: [], groups: new Set() }", 1, "named"],   // row B-96a4: a delete's batch for one signal — the DELETED groups' ids beside the resources they left, never a caller
-          ["src/server/team-act.js", "{ conversationId: 'a-worker', groups: of.ids, inhe", 1, "afterHold"],   // row B-5418: what a worker of this team would hold besides, for the plan a person reads; the store's reader throws while held
+          ["src/server/team-acts.js", "{ ...caller, groups: [w.T], teamTitle: w.raw.title", 1, "afterHold"],   // row B-5418: the act of whoever may in its team, handed to the verbs: `where` has answered the hold by its name before, and the one group is that team
           ["src/server/usage-pool-engine.js", "{ at: 0, groups: null, building: false }", 1, "other"],
           ["src/server/usage-pool-engine.js", "{ accounts: () => accounts, todos: () => getUserTo", 1, "other"],
           ["src/server/window-standing.js", "{ is: 'older', why: n.resumed ? 'resumed' : 'befor", 1, "record"],   // row B-0848: a conversation a window brought back is older than the window: its start's groups are not its own (named as none, never read from the held store)

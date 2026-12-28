@@ -679,7 +679,7 @@ console.log('— the bundle and the export —');
   const ArchByName = SyncLand.load('src/task-groups.js', anchored(tgSrc, SETTLE, "if (this._archOwed.delete(k)) { if (", 'the landing settles by generation'), 'arch-byname');
   const gsN = await gateScene(ArchByName.TaskGroupManager, 'red-byname');
   ok('CONTROL (a copy that settles by NAME): the older landing takes the newer unbind\'s key out of the owed set while it is not on disk (red)', !gsN.afterOld.owed, gsN);
-  const REBOUND = "{ t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); this._leadFollows(t.id); }";
+  const REBOUND = "{ t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }";
   const ArchNoRebound = SyncLand.load('src/task-groups.js', anchored(tgSrc, REBOUND, "{ t.sessions = members; this._setLeft(t, membersLeft); }", 'a whole members write re-adds'), 'arch-norebound');
   const gsR = await gateScene(ArchNoRebound.TaskGroupManager, 'red-norebound');
   ok('CONTROL (a copy whose whole members write does not count as a re-add): the next pass unbinds the person\'s re-add again (red)', !gsR.afterReadd.member, gsR);

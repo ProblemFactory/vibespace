@@ -204,11 +204,11 @@ say('— ⑤ A START FOR WHAT WAS SENT TO AN ENDED CONVERSATION (a wake): it end
   ok(every(red, (x) => x.ok && !x.lives && x.starts === 1), 'RED, the reopen does not hand that on: on each of the three that program is ended for a message', red);
   const REPLY = { by: 'human:me' }, met = await bring('the laptop', [WAKE, REPLY]);
   ok(met.says[0].code === 'still_runs_there' && met.says[1].ok && met.starts === 1 && !met.m.lives, '…a person\'s reply that met it on its way asks for itself, and is a person\'s press', met.says);
-  // a worker of a ready-made team goes on as a key's run whoever starts it: that mark alone says nothing of who asks
+  // a member of a team goes on as a key's run whoever starts it: that mark alone says nothing of who asks
   const TEAM = { teamStart: async () => ({ ok: true, mode: 'default' }) }, HERE = ['this machine'], ofTeam = async (o) => [(await each(REPLY, { ...TEAM, ...o }, HERE))[HERE[0]], (await each(WAKE, { ...TEAM, ...o }, HERE))[HERE[0]]];
   const BYMARK = M.load(IRF, anchored(read(IRF), '_endsNone: endsNone, frames,', '...(endsNone ? { _endsNone: true } : {}), frames,', 'the mark of a key\'s run answers for a reply'), 'reply-as-a-key'), t = await ofTeam(), tRed = await ofTeam({ reopen: BYMARK });
-  ok(t[0].ok && !t[0].lives && t[0].starts === 1 && t[1].code === 'still_runs_there' && t[1].lives && t[1].starts === 0, 'a worker of a team: a person\'s reply to it is a person\'s press, a wake ends nobody', t);
-  ok(!tRed[0].ok && tRed[0].lives && tRed[0].starts === 0, 'RED (it is read by the mark of a key\'s run): a person\'s reply to a worker is refused as an automation\'s start', tRed);
+  ok(t[0].ok && !t[0].lives && t[0].starts === 1 && t[1].code === 'still_runs_there' && t[1].lives && t[1].starts === 0, 'a member of a team: a person\'s reply to it is a person\'s press, a wake ends nobody', t);
+  ok(!tRed[0].ok && tRed[0].lives && tRed[0].starts === 0, 'RED (it is read by the mark of a key\'s run): a person\'s reply to a member is refused as an automation\'s start', tRed);
   // the wakes' own road: it asks for such a start, gives its claim on the words back, and stays owed
   const DWF = 'src/server/delivery-wake.js', road = async (by, no) => {
     const claims = [], asked = [], o = by.create({ resumeLine: load('src/server/resume-line.js').createResumeLine({ start: (e) => e.payload.run(e), log() { } }), getStashHandover: () => ({ heldWhyOfWake: () => null, claimForWake: () => { claims.push('claimed'); return { ok: true }; }, releaseWake: () => { claims.push('given back'); } }), log() { },

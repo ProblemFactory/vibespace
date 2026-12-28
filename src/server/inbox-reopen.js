@@ -22,19 +22,20 @@ const MUTE = 'keeper-probe-failed';   // the look for a run of VibeSpace's own t
 
 const WS_OPEN = 1;
 const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs): the page words it with t()
-/** a person's reply to a worker of a team that is not started: what they can do (the full cause is in `why`) */
-const TEAM_SAYS = {
-  moved: i18nKey('Your reply was not sent. This conversation is a worker of a team, and what it may do there without asking is no longer what you confirmed for that team. To go on with it yourself, resume it from its own window.'),
-  unread: i18nKey('Your reply was not sent. This conversation is a worker of a team, and what it may do there without asking could not be read. To go on with it yourself, resume it from its own window.'),
-  soon: i18nKey('Your reply was not sent: VibeSpace cannot tell yet whether this conversation is a worker of a team. Try again in a moment.'),
-};
-const teamSays = (code) => TEAM_SAYS[code === 'plan_unread' ? 'unread' : code === 'not_ready' || code === 'store_unread' ? 'soon' : 'moved'];   // (a store that could not be read says nothing of the line: «try again in a moment», never «no longer what you confirmed»)
-
-/** A creator socket nobody holds: the create's frames land in `frames`; `open` false once it answered. */
+/** a person's reply to a member of a team that is not started: what they can do (the full cause is in `why`; the codes: src/team-opening.js START_CODES) */
+const TEAM_SAYS = Object.freeze({
+  mode_not_known: i18nKey('Your reply was not sent. This conversation is a member of a team, and what its lead may do without asking is not known now, so nothing was started that might do more. To go on with it yourself, resume it from its own window.'),
+  no_mode_fits: i18nKey('Your reply was not sent. This conversation is a member of a team, and no permission mode of its agent fits what you allow there. To go on with it yourself, resume it from its own window.'),
+  agent_off: i18nKey('Your reply was not sent. This conversation is a member of a team, and you do not allow its agent there any more. To go on with it yourself, resume it from its own window.'),
+  team_here_only: i18nKey('Your reply was not sent. This conversation is a member of a team and was last seen on another machine, and a team runs on VibeSpace\'s own machine alone. To go on with it yourself, resume it from its own window.'),
+  settings_not_allowed: i18nKey('Your reply was not sent. This conversation is a member of a team, and its folder has settings that you have not allowed for this team yet: the question is in For you. To go on with it yourself, resume it from its own window.'),
+  settings_unread: i18nKey('Your reply was not sent. This conversation is a member of a team, and the settings in its folder could not be read, so nothing was started that might do more than its lead. To go on with it yourself, resume it from its own window.'),
+  not_ready: i18nKey('Your reply was not sent: VibeSpace cannot tell yet whether this conversation is a member of a team. Try again in a moment.'),
+});
 function headlessCreator(by = null, byKey = false, ranGone = '', reply = false, lineHere = false, endsNone = false) {
   const frames = [];
   const sock = {
-    readyState: WS_OPEN, _actBy: by, _headless: true, ...(byKey ? { _byKey: true } : {}), ...(lineHere ? { _lineHere: true } : {}), ...(ranGone ? { _ranGone: String(ranGone) } : {}), ...(reply ? { _forReply: true } : {}), _endsNone: endsNone, frames,   // `_byKey`: an automation key's resume (主开发 r16359: ws-create) · `_lineHere`: a worker of a team, on this machine alone (src/team-line.js elsewhere) · `_ranGone`: a wake was judged on another account than the conversation's last, which was removed (row B-a2bc: ws-create says it)
+    readyState: WS_OPEN, _actBy: by, _headless: true, ...(byKey ? { _byKey: true } : {}), ...(lineHere ? { _lineHere: true } : {}), ...(ranGone ? { _ranGone: String(ranGone) } : {}), ...(reply ? { _forReply: true } : {}), _endsNone: endsNone, frames,   // `_byKey`: an automation key's resume (主开发 r16359: ws-create) · `_lineHere`: a member of a team, on this machine alone (src/team-opening.js elsewhere) · `_ranGone`: a wake was judged on another account than the conversation's last, which was removed (row B-a2bc: ws-create says it)
     send(s) { try { frames.push(typeof s === 'string' ? JSON.parse(s) : s); } catch { } },
     on() { }, once() { }, ping() { }, terminate() { }, close() { },
   };
@@ -110,25 +111,26 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     // arguments: a «skip every question» flag among them goes before any mode, and no opening of a key carries them. A person's reopen has no `judged`
     if (judged) {
       // …AND A STRICTER ONE A PERSON PICKED BY HAND FOR IT HOLDS (row B-4492, 主开发 r16957 (2)): the judging lies a wait back, in the resume line, and a pick may have come since. The stricter of the two, never a wider. A plan that stands beside the saved mode holds whoever's press it was (row B-4e07): every start is in it, and the answer names the mode it started in
-      const caps = require('../backend-caps.js').capsOf(conv.backend), mode = require('../mode-args.js').stricterOf(caps.modeOrder, judged.permission, require('../saved-mode.js').planOf(stateOf(us.sessionConfigs, key)) ? 'plan' : require('../stated-picks.js').byHandOf(stateOf(us.sessionConfigs, key)));
+      const caps = require('../backend-caps.js').capsOf(conv.backend), mode = require('../mode-args.js').stricterOf(caps.modeOrder, judged.permission, !judged.here && require('../saved-mode.js').planOf(stateOf(us.sessionConfigs, key)) ? 'plan' : require('../stated-picks.js').byHandOf(stateOf(us.sessionConfigs, key)));
       // …and a sandbox or an approval a person picked by hand for it goes over EVERY mode (Codex, the one harness of that kind): it rides where it keeps within the mode judged
       // (r16227 (3)); a looser one would run in place of what was judged, so it is refused, never dropped
-      const tp = require('../backend-caps.js').toolAllowlistArgs({ backend: conv.backend, pick: spec.data.tools });
+      if (judged.tools !== undefined) spec.data.tools = judged.tools || undefined;   // (row B-5418: the pick that was judged WITH the mode, for a team's member)
+      const tp = judged.tools ? {} : require('../backend-caps.js').toolAllowlistArgs({ backend: conv.backend, pick: spec.data.tools });
       if (tp.kind === 'sandbox' && tp.dirty && !require('../codex-permission-table.js').codexPickWithin(mode, tp)) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that may be looser than the permission mode ${mode || 'default'} it would come back in` };
-      spec.data.permissionMode = mode || undefined; spec.data.extraArgs = undefined; startsIn = mode;
+      spec.data.permissionMode = mode || undefined; spec.data.extraArgs = undefined; startsIn = mode; if (judged.here && mode !== 'plan') spec.data._planJudged = true;
     }
-    // A WORKER OF A READY-MADE TEAM STARTS UNDER ITS LINE ON THESE ROADS TOO (row B-5418 M4): a wake, or a person's reply. What its agent may do in its folder without asking is read
-    // now and held against what the person confirmed; the mode of that line is named, or the one a person set for it by hand, and nothing of the instance's own settings rides. A
-    // run that the pool ended to start it again goes on with what that run had (r16359): the same conversation, moments later
+    // A MEMBER OF A TEAM DOES NO MORE UNASKED THAN ITS LEAD MAY, ON THESE ROADS TOO (row B-5418; src/server/team-acts.js atStart): a wake, or a person's reply. In which mode it comes back is asked now,
+    // over what its lead may do now; the one a person set for it by hand is the person's word and stands. Nothing of the instance's own settings rides. A run that the pool ended to start it
+    // again goes on with what that run had (r16359): the same conversation, moments later
     let team = null;
     if (!judged && by !== 'pool-restart' && typeof teamStart === 'function') {
       const saved = stateOf(us.sessionConfigs, key), own = require('./conversation-ops.js').specTables().byBackend[conv.backend] || {};
-      team = await teamStart(conv.id, { builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, backend: conv.backend, cwd: spec.data.cwd || null, hostId: spec.data.hostId || null, saved: require('../saved-mode.js').savedMode(saved) || null /* (row B-4e07: in the plan, while one stands beside that mode) */, ofTeam: !!kept && require('./resume-line.js').keptFacts({ meta: kept }).ofTeam });
-      if (team && !team.ok) { log(`[inbox-reopen] ${key}: not started, a worker of a team (${team.code})`); return { ok: false, code: team.code, why: team.why, i18n: { key: teamSays(team.code) } }; }
-      if (team) { spec.data.permissionMode = team.mode || undefined; spec.data.extraArgs = undefined; if (spec.data.restartOf) spec.data.restartOf.states = [...spec.data.restartOf.states, 'permission']; }
+      team = await teamStart(key, { cwd: spec.data.cwd || null, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, backend: conv.backend, hostId: spec.data.hostId || null, ranIn: kept ? require('./resume-line.js').keptFacts({ meta: kept }).permission : null, saved: require('../saved-mode.js').savedMode(saved) || null /* (row B-4e07: in the plan, while one stands beside that mode) */, ofTeam: !!kept && require('./resume-line.js').keptFacts({ meta: kept }).ofTeam });
+      if (team && !team.ok) { log(`[inbox-reopen] ${key}: not started, a member of a team (${team.code})`); return { ok: false, code: team.code, why: team.why, i18n: { key: TEAM_SAYS[team.code] || TEAM_SAYS.mode_not_known } }; }
+      if (team) { if (!team.byHand && team.mode !== 'plan') spec.data._planJudged = true; spec.data.permissionMode = team.mode || undefined; spec.data.extraArgs = undefined; if (team.pick !== undefined) spec.data.tools = team.pick || undefined; if (spec.data.restartOf) spec.data.restartOf.states = [...spec.data.restartOf.states, 'permission']; }
     }
     { const no = typeof still === 'function' ? still({ hostId: spec.data.hostId || null }) : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). It is told on which machine this start will be, by the conversation's own row: the record it judged by may name another (row B-7c5e). That asker's alone: whoever joined asks for itself (`reopen` below)
-    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', !!team || !!(judged && judged.here), byKey || endsNone);   // (…and a later restart of a team's worker adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
+    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', !!team || !!(judged && judged.here), byKey || endsNone);   // (…and a later restart of a team's member adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
     try { await open(spec.data, { kind: 'human', actBy: typeof by === 'string' ? by : null }, { ws: sock, attachedSessions: new Set() }); }
@@ -152,7 +154,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     if (err && err.code === require('../resume-line.js').STILL_RUNS) return { ok: false, code: err.code, why };
     if (err && (byKey || endsNone) && (err.look === true || err.code === MUTE)) return { ok: false, code: require('../resume-line.js').LOOK_UNREAD, look: true, why };   // …nobody could look: the sweep's look, or the look for a run of VibeSpace's own before it (`MUTE`)
     if (err && byKey && err.code === require('../resume-line.js').LOOK_UNREAD) return { ok: false, code: err.code, why };   // what is saved for it could not be read
-    if (err && err.code === 'plan_unread') return { ok: false, code: err.code, why, i18n: { key: teamSays(err.code) } };   // (a worker of a team that was last seen on another machine)
+    if (err && err.code === 'team_here_only') return { ok: false, code: err.code, why, i18n: { key: TEAM_SAYS.team_here_only } };   // (a member of a team that was last seen on another machine)
     return { ok: false, why, ...(err && require('../window-standing.js').WAITS_FOR_WINDOW.includes(err.code) ? { code: err.code, ...(err.inId ? { inId: err.inId } : {}) } : {}), ...(err && err.i18n && err.i18n.key ? { i18n: err.i18n } : {}) };   // B-a5a4 follow-up r2: a sentence with a name keeps its key + params
   }
 
@@ -173,4 +175,4 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
   return { reopen, inflightCount: () => inflight.size };
 }
 
-module.exports = { create, headlessCreator };
+module.exports = { create, headlessCreator, TEAM_SAYS };

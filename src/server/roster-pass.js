@@ -35,6 +35,9 @@ const groupIdsFor = (tasks, a) => (typeof tasks.memberIds === 'function' ? tasks
  *  «Not known yet» is the model's inner word: the one who asks reads the door's one sentence for everybody who is not reached, never «ask again» (主开发 r16918) */
 const reachedIn = (ids) => (Array.isArray(ids.asking) ? ids.map((g) => (ids.asking.includes(g) ? markReading(g) : g)) : [...ids]);
 
+/** row B-5418 — WHERE THIS CONVERSATION SPEAKS FOR A TEAM THAT IT LEADS, for the roster and the agent routes: the Task Groups the team stands in (the store's speaksIn). A store that cannot say, or a suite's stand-in: nowhere */
+const speaksInFor = (tasks, key) => { try { return key && typeof tasks.speaksIn === 'function' ? tasks.speaksIn(key) : []; } catch { return []; } };
+
 function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
   const heads = () => {
     const out = [];
@@ -58,7 +61,8 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
     // lane lg-group-parents U3c: the ancestors of those groups (the ONE reader) — the channel doors' lineage; `groups` stays own
     // (msg-acl's «the same group» reads own groups only, `groupsIn` where there is one, and nothing above ever SHOWS a member — rule ④; a row of who sees the group that leaves out one above leaves the member out: row B-96a4)
     try { const tk = tasks(); inherited = tk && typeof tk.grantGroupsOf === 'function' ? tk.grantGroupsOf(groups).inherited : []; } catch { inherited = null; }   // the restack's cure: a read that throws is UNKNOWN (null ⇒ groupsUnreadable downstream), never «no parents»
-    return { cid, name: s.name || null, groups, ...(into ? { groupsIn: into } : {}), inherited, webuiId: id, reachability: s._msgReachability || null, ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}) };
+    const speaks = speaksInFor(tasks(), cid);
+    return { cid, name: s.name || null, groups, ...(into ? { groupsIn: into } : {}), inherited, ...(speaks.length ? { speaksIn: speaks } : {}), webuiId: id, reachability: s._msgReachability || null, ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}) };
   });
   /** B-43bc — THE DECIDING DOOR FOR THE ROSTER: before a channels delivery judges a member (a wake, a recall note, a reaction
    *  digest), the live conversations (`cids`, or all) whose membership facts were never read are READ — the Task Groups'
@@ -88,7 +92,9 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
     }
     return fp;
   };
-  return { build, fingerprint, readUnread };
+  /** row B-5418: the living team a conversation is of (one at the most), or null; a store that cannot say: null */
+  const teamOf = (cid) => { try { const tk = tasks(); return (tk && typeof tk.teamsWith === 'function' && tk.teamsWith(cid)[0]) || null; } catch { return null; } };
+  return { build, fingerprint, readUnread, teamOf };
 }
 
 function createRosterPass(build, { fingerprint = null } = {}) {
@@ -97,6 +103,7 @@ function createRosterPass(build, { fingerprint = null } = {}) {
   let builds = 0;
   const freeze = (e) => {
     if (!e || typeof e !== 'object') return e;
+    if (Array.isArray(e.speaksIn)) Object.freeze(e.speaksIn);
     if (Array.isArray(e.groups)) Object.freeze(e.groups);
     if (Array.isArray(e.inherited)) Object.freeze(e.inherited);   // lane lg-group-parents U3c
     if (Array.isArray(e.groupsIn)) Object.freeze(e.groupsIn);
@@ -131,4 +138,4 @@ function createRosterPass(build, { fingerprint = null } = {}) {
   return { read, sessionOf, pass, invalidate, builds: () => builds };
 }
 
-module.exports = { createRosterPass, sessionRoster, groupIdsFor, reachedIn };
+module.exports = { createRosterPass, sessionRoster, groupIdsFor, reachedIn, speaksInFor };

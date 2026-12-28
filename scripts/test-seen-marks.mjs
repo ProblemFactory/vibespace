@@ -355,6 +355,7 @@ console.log('§7 confirm, then mark (lane report-mark-on-ack): the census, the d
     [/if \(!u\.text\) s\._jobsEventsSeenTs = u\.lastTs;/g, 'the jobs marker with nothing to say'],
     [/else s\._marksRestored = false;   \/\/ nothing told/g, 'the restart flag when no unchanged line rides'],
     [/for \(const k of \[sessionStatusKey\(s0, id0\), `webui:\$\{id0\}`\]\) sessionStatus\.consumeNotices\(k\);/g, 'integration OFF: consumed AND dropped by design (a stale notice is never injected)'],
+    [/if \(!honoursSessionStart\(s\) && s\._teamTold && s\._teamTold !== TOLD_ANEW\) \{ s\._teamTold = TOLD_ANEW;/g, 'row B-5418: a place in a team that was told is FORGOTTEN here, to be told anew with the next message — nothing told'],
     [/if \(stage\) STAGED; else sessionObj\._preambleSeen = hash;/g, 'the helper called with NO stage (a direct caller; both hook routes pass theirs — pinned below)'],
   ];
   const WRITE = /\bs\._\w+(?:\[[^\]\n]*\])? = (?!=)|sessionStatus\.consumeNotices\(|\.drainStash\(|\.takeDroppedAgent\(|\.drainNotifs\(|\.retryTake\(|\.commitReports\(|sessionObj\._preambleSeen = /g;

@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..'
 const { ok, report } = checker({ log: console.log.bind(console), err: console.error.bind(console) });   // (the world keeps the hub's journal out of these lines)
 process.env.HOME = scratchHome('interactive-start-home'); for (const k of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', VAR]) delete process.env[k];   // a person's own ~/.claude is never read
 const W = runWorld('interactive-start'), M = mutantCopies('interactive-start', REPO), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-const BR = require('../src/server/boot-restore.js'), RC = require('../src/resume-continuity.js'), TP = require('../src/team-plan.js'), { capsOf } = require('../src/backend-caps.js');
+const BR = require('../src/server/boot-restore.js'), RC = require('../src/resume-continuity.js'), PRESS = require('../src/server/team-press.js'), { capsOf } = require('../src/backend-caps.js');
 
 /** one create by the real handler: `on` = the hub's switch, `person` = the page proved one → what was sent, what started, what was written */
 async function go(frame, { on = false, person = true, mod } = {}) {
@@ -48,5 +48,7 @@ if (third.session) { Object.assign(third.session, { claudeSessionId: 'ab5eed00-0
   ok(meta.form === 'interactive' && back.run && back.run.form === 'interactive' && !('form' in was), '③ the record kept of the ended run says its form, and a restart reads it there; a terminal’s has none', { kept: meta.form, back });
   const lost = M.load('src/resume-continuity.js', anchored(read('src/resume-continuity.js'), ' ...(v.form ? { form: v.form } : {}), ...(v.beforePlan', ' ...(v.beforePlan', 'the record does not say the form'), 'kept-without-form'), { form, ...rest } = meta; ok(!!form && !('form' in lost.keptRunFacts(third.session)) && !RC.keptRunValues(rest, { id: third.id }).run.form, 'RED: a record without it: the conversation comes back as a plain terminal, and nobody says so', lost.keptRunFacts(third.session)); }
 
-{ const may = (more) => TP.noLead({ mode: 'terminal', elsewhere: false, ...more }, capsOf('claude'), true); ok(typeof may({ form: 'interactive' }) === 'string' && may({}) === null, '④ it leads no team, for what others tell it waits for its person; the same terminal without that form may', [may({ form: 'interactive' }), may({})]); }
+{ const why = async (s, P = PRESS) => (await P.create({ tasks: () => ({ isHeldUnread: () => false, teamsWith: () => [] }), sessions: () => new Map([['w-1', { backend: 'claude', name: 'Made', ...s }]]), keyOf: () => 'claude:c-1', program: () => ({ caps: capsOf('claude'), told: true }) }).leaders()).leaders[0].reason || 'it may';
+  const third1 = { mode: 'terminal', form: 'interactive' }, all = [await why(third1), await why({ mode: 'terminal' }), await why({ mode: 'chat' })], red = await why(third1, M.load('src/server/team-press.js', anchored(read('src/server/team-press.js'), "mode !== 'chat' ? 'in_terminal' : ", '', 'a terminal may lead'), 'a-terminal-leads'));
+  ok(J(all) === J(['in_terminal', 'in_terminal', 'it may']), '④ it leads no team: only a chat does, and it has the mode of a terminal, where what others tell it waits for its person', all); ok(red === 'it may', 'RED: nobody asks for the mode, and it is offered as a lead', red); }
 report();

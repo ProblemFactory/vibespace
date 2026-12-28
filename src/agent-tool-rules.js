@@ -111,6 +111,7 @@ const AGENT_TOOL_RULES = Object.freeze([
   Object.freeze({ tool: 'vibespace-feedback', verbs: null, why: 'tells the maintainers what felt wrong — one text row on this instance (the user reads it in ⚙), nothing runs' }), // lane agent-feedback
   Object.freeze({ tool: 'vibespace-vault', verbs: null, why: 'reads the vault\'s state or LOCKS it — unlocking is the user\'s door only (an agent token is refused human_only); a LOCKED vault has already told the user what waits on it, so the agent never asks them to unlock (a person unlocks it on this instance\'s page)' }), // lane vault-e2e-password; lane vault-locked-refusal-notice: the told clause
   Object.freeze({ tool: 'vibespace-api', verbs: null, why: 'calls VibeSpace\'s own automation verbs through keys the user GRANTED this conversation — the hub judges each use — grant × verb × the vault — and audits it; no key value ever reaches the agent' }), // design q-046
+  Object.freeze({ tool: 'vibespace-team', verbs: null, why: 'acts in the one team the person put this conversation into, or lets it lead: the hub judges each act by who may do it there, by the person\'s limits, and by what the lead may do without asking; what it opens is under the spend ceiling' }), // row B-5418
   Object.freeze({ tool: 'vibespace-msg', verbs: null, why: 'messages other agents — a wake is a billed turn under the spend ceiling' }),
   Object.freeze({ tool: 'vibespace-window', verbs: null, why: 'drives a desktop-app window under a lease the user can take over' }),
   Object.freeze({ tool: 'vibespace-channels', verbs: null, why: 'reads channels; a reply is a PROPOSAL the outbox policy decides; withdraw only takes back the agent\'s own undecided proposal (never a send); `api` calls an account or a storage the user GRANTED this conversation, each change judged by that grant; a file it brings is saved on this machine, and a storage\'s download outside its own folder, the temp folder and ~/Downloads counts as a change' }), // the last clause: B-b9e9
@@ -656,6 +657,14 @@ function toolStep(tool, args) {
     case 'vibespace-feedback': return verb === 'list' ? S(i18nKey('Read the feedback it sent')) : S(i18nKey('Send feedback on VibeSpace to the maintainers'));
     case 'vibespace-vault': return verb === 'lock' ? S(i18nKey('Lock the vault')) : S(i18nKey('Check whether the vault is locked'));
     case 'vibespace-api': return verb === 'call' ? S(i18nKey('Use an automation key you granted it')) : S(i18nKey('List its automation keys or their audit'));
+    case 'vibespace-team': switch (verb) {
+      case 'open': return S(i18nKey('Open a member in its team'));
+      case 'set': return S(i18nKey('Change a member of its team'));
+      case 'stop': return S(i18nKey('Stop a member of its team'));
+      case 'resume': return S(i18nKey('Bring back a member of its team'));
+      case 'archive': return S(i18nKey('Archive a member of its team'));
+      default: return S(i18nKey('Look at its team'));
+    }
     case 'vibespace-msg': return verb === 'send' ? S(i18nKey('Message another agent')) : S(i18nKey('Read or manage agent messages'));
     case 'vibespace-window': return S(i18nKey('Use a desktop app window'));
     case 'vibespace-channels': return verb === 'withdraw' ? S(i18nKey('Take back one of its proposed replies')) : S(i18nKey('Read a channel or propose a reply'));

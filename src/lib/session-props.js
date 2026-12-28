@@ -17,6 +17,7 @@ import { poolMarkRefusalWords, boundPickWords, poolSelectChange } from './accoun
 import { registerOpenAction } from './window-types.js';
 import { asksByItself, owe, owesAsk } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
 import { notLookedWords } from './reader-words.js';
+import { tickBack } from './person-input.js'; // row B-5418: a tick that the hub refused goes back
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): did a tasks-updated delta move anything but a log
 import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs this conversation owns, attention first
 import { liveIdOf } from '../task-membership.js'; // PURE (row B-34bd): a row's live session
@@ -1056,7 +1057,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
       // the handler keeps the group's ID, never the group (lane-redact verify r5, a heap snapshot: under the select guard
       // this section outlives a broadcast, and a closure over `g` kept its whole record — Activity notes included)
       const gid = g.id;
-      cb.onchange = () => { cb.checked ? sidebar._taskBind(gid, s) : sidebar._taskUnbind(gid, s); };
+      cb.onchange = () => tickBack(cb, cb.checked ? sidebar._taskBind(gid, s) : sidebar._taskUnbind(gid, s));   // (it leads that team and the person kept it there, or the hub refused: the tick says again how it stands)
       const txt = document.createElement('span');
       txt.textContent = g.title + (viaFolder ? t(' (folder)') : '');
       {
