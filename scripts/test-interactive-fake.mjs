@@ -32,10 +32,12 @@ const T0 = Date.now(), parts = [], part = (n) => parts.push(`${n} ${Date.now() -
 
 // ── ① ──
 console.log('① every recorded scene, played on the stand-in');
+/** widths was typed while the row about the effort stood (it goes ten seconds behind the start). Where a slow machine loses that row in the middle of the typing, the row of the box is drawn anew in one go, and the blanks that each wide sign had left behind it stand together in one place: so it stays there */
+const FAULTS = { widths: { effortGoes: 1e6 } };
 const names = Object.keys(RECORDED), printed = new Map(), waiting = [...names], leaning = [], text = (n) => fs.readFileSync(path.join(FIXTURES, `${n}.txt`), 'utf8');
 async function player() {
   for (let name; (name = waiting.shift());) {
-    const began = Date.now(), p = await playScene(name, { root: path.join(ROOT, name), pace: PACE }); printed.set(name, p.bytes);
+    const began = Date.now(), p = await playScene(name, { root: path.join(ROOT, name), pace: PACE, faults: FAULTS[name] }); printed.set(name, p.bytes);
     ok(p.faults.length === 0, `${name}: it plays to its end (${Date.now() - began} ms)`, left(p.faults));
     ok(p.recorded !== null && p.differs.length === 0, `${name}: ${p.recorded ? `${p.recorded.screens.length} screens, ${p.recorded.screens.reduce((n, s) => n + s.calls.length, 0)} calls${p.recorded.verdicts.length ? `, ${p.recorded.verdicts.length} points of the walk` : ''} as recorded` : 'no recording'}`, left(p.differs));
     if (p.assumed.length) leaning.push(`${name}: ${p.assumed.join(', ')}`);
