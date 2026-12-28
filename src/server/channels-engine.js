@@ -15294,7 +15294,7 @@ function create(deps = {}) {
     expireSweep: ['paused', 'async', 'ticks minute sweep: transition to expired + receipt + pointerSync channels-outbound.js:2313'],
     pointerSync: ['paused', 'async', 'internal: an index read channels-outbound.js:2340 — held peek null ⇒ returns; else userTodos.add + index update :2367, 2379'],
     receipt: ['paused', 'async', 'internal follow-on reject :1259, expireSweep :2321, no src caller of .receipt : outbox write channels-outbound.js:2212 + receiptNow index peek/update :2237, 2304'],
-    filesSweep: ['paused', 'async', 'ticks minute sweep: OF.sweep deletes files + an outbox write attachmentsGoneAt channels-outbound.js:586-588; no index'],
+    filesSweep: ['paused', 'async', 'ticks minute sweep, one at a time, off the loop: OF.sweep deletes files behind an outbox write attachmentsGoneAt (channels-outbound.js filesSweep); no index'],
     outboxAttachment: ['refused', 'async', 'refused while paused (no allow row): outbox snapshot + OF.verify of the stored file, no index channels-outbound.js:574'],
     withdrawProposal: ['refused', 'async', 'not declared async, always a Promise; agent door → withdrawNow outbox write + pointerSync channels-outbound.js:1310, 1364'],
     resendRest: ['refused', 'async', 'the onProposal promise → resendRestNow → propose = a vendor send channels-outbound.js:1343'],

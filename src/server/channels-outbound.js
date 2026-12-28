@@ -463,7 +463,7 @@ function create(engineCtx) {
     });
     // design 005 §2.B retention: an UNSENT end (rejected / withdrawn / expired) takes the proposal's files at once
     if (verdict.ok && linkedOf) { try { notifyOutbox(linkedOf); } catch { } }
-    if (verdict.ok && OF.UNSENT_ENDS.includes(to)) { try { OF.remove(store.dir, id); } catch (err) { log.warn(`[channels] ${id}: its attachments could not be removed now (${(err && err.message) || err}) — the sweep tries again`); } }
+    if (verdict.ok && OF.UNSENT_ENDS.includes(to) && !(await OF.remove(store.dir, id))) log.warn(`[channels] ${id}: its attachments could not be removed now — the sweep tries again`);
     return verdict;
   }
   /** One audit line of a proposal's step, taken as the proposal stands at the ask. B-574d (主开发 r15483): WAITED for — written before the
@@ -710,19 +710,32 @@ function create(engineCtx) {
     const p = store.outbox.snapshot().proposals[String(id)];
     const m = p ? P.storedAttachments(p).find((a) => String(a.n) === String(n)) : null;
     if (!m) return { ok: false, code: 'not-found', error: 'no such attachment' };
-    const file = OF.fileOf(store.dir, p.id, m.n);
-    if (!file) return { ok: false, code: 'not-found', error: 'the file is no longer kept' };
+    if (!(await OF.fileOf(store.dir, p.id, m.n))) return { ok: false, code: 'not-found', error: 'the file is no longer kept' };
     const v = await OF.verify(store.dir, p.id, [m]);
     if (!v.ok) return { ok: false, code: 'attachment-changed', error: `${v.why} — it is not shown, and an Approve would refuse to send it` };
     return { ok: true, data: v.files[0].data, meta: m };
   }
   /** design 005 §2.B retention (once a minute, beside the expiry sweep): a sent / failed proposal's files 7 days after
-   *  it ended, a folder whose record is gone, a stage a crash left; the record keeps name, size and sha256 */
+   *  it ended, a folder whose record is gone, a stage a crash left; the record keeps name, size and sha256.
+   *  ONE AT A TIME (row B-e5ba, 主开发 r18763): the drive may hold its first call for as long as it is away. The clock asks every minute; while one is out the next is none, so it costs one call of
+   *  the hub's pool and never one a minute */
+  let sweepOut = false;
   async function filesSweep() {
-    if (store.wallHeld && store.wallHeld('filesSweep')) return [];   // B-f276 wall: a held outbox reads as no proposal — no folder is an orphan then
-    const removed = OF.sweep(store.dir, store.outbox.snapshot().proposals, now());
-    if (removed.length) await store.outbox.update((ob) => { for (const id of removed) { const q = ob.proposals[id]; if (q && !q.attachmentsGoneAt) q.attachmentsGoneAt = now(); } });
-    return removed;
+    if (sweepOut) return [];
+    sweepOut = true;
+    try { return await OF.sweep(store.dir, { records: sweptRecords, ends: markFilesGone, now }); } finally { sweepOut = false; }
+  }
+  /** the proposals as they stand now, asked in the step before anything goes; null = nobody can say */
+  function sweptRecords() {
+    if (store.wallHeld && store.wallHeld('filesSweep')) return null;   // B-f276 wall: a held outbox reads as no proposal — no folder is an orphan then
+    return store.outbox.snapshot().proposals;
+  }
+  /** …and those whose files go now say so first, on the disk → which of them: judged again in the write */
+  async function markFilesGone(ids) {
+    const all = sweptRecords(); if (!all) return [];
+    const said = ids.filter((id) => all[id] && all[id].attachmentsGoneAt && OF.isOver(all[id], now())), fresh = ids.filter((id) => !said.includes(id)), done = [...said];
+    if (fresh.length) await store.outbox.update((ob) => { const t = now(); for (const id of fresh) { const q = ob.proposals[id]; if (OF.isOver(q, t)) { q.attachmentsGoneAt = q.attachmentsGoneAt || t; done.push(id); } } });
+    return done;
   }
 
   /** Slack «send directly» (主开发 r11837 M1): does this proposal ask for the AUDIENCE READ AT THE SEND? — the adapter's row names

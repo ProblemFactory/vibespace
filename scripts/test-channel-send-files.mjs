@@ -515,7 +515,7 @@ async function aloneOwnerJudge(ENGm, larkMod = lark) {
     const c1 = calls.length;
     const pr = await eng.propose({ kind: 'user' }, 'la', conv, { text: '', attachments: [{ name: 'a.png', data: PNG.toString('base64') }] });
     const pq = pr.ok ? eng.store.outbox.snapshot().proposals[pr.proposal.id] : null;
-    if (!(pq && pq.state === 'awaiting-approval' && pq.text === '' && pq.attachments.length === 1 && pq.attachments[0].kind === 'image' && OF.fileOf(eng.store.dir, pq.id, 0) && calls.slice(c1).every((c) => c.method === 'GET'))) out.push(`propose: the reply with its file is not held in the outbox untouched (${pq ? pq.state : JSON.stringify(pr).slice(0, 140)})`);
+    if (!(pq && pq.state === 'awaiting-approval' && pq.text === '' && pq.attachments.length === 1 && pq.attachments[0].kind === 'image' && !!(await OF.fileOf(eng.store.dir, pq.id, 0)) && calls.slice(c1).every((c) => c.method === 'GET'))) out.push(`propose: the reply with its file is not held in the outbox untouched (${pq ? pq.state : JSON.stringify(pr).slice(0, 140)})`);
     if (pq) {
       const c2 = calls.length;
       await eng.approve(pq.id, { shown: P.shownDigest((eng.outboxView().proposals || []).find((p) => p.id === pq.id)) });
@@ -527,10 +527,10 @@ async function aloneOwnerJudge(ENGm, larkMod = lark) {
     const c3 = calls.length;
     const rj = await eng.propose({ kind: 'user' }, 'la', conv, { text: '', attachments: pdf() });
     const rid = rj.ok ? rj.proposal.id : null;
-    const kept = rid ? !!OF.fileOf(eng.store.dir, rid, 0) : false;
+    const kept = rid ? !!(await OF.fileOf(eng.store.dir, rid, 0)) : false;
     if (rid) await eng.reject(rid, { reason: 'not this one' });
-    const rq = rid ? eng.store.outbox.snapshot().proposals[rid] : null;
-    if (!(kept && rq && rq.state === 'rejected' && !OF.fileOf(eng.store.dir, rid, 0) && calls.slice(c3).every((c) => c.method === 'GET'))) out.push(`reject: the file was not dropped with the proposal (${rq && rq.state}, kept before ${kept}, after ${rid ? !!OF.fileOf(eng.store.dir, rid, 0) : '?'})`);
+    const rq = rid ? eng.store.outbox.snapshot().proposals[rid] : null, left = rid ? !!(await OF.fileOf(eng.store.dir, rid, 0)) : false;
+    if (!(kept && rq && rq.state === 'rejected' && !left && calls.slice(c3).every((c) => c.method === 'GET'))) out.push(`reject: the file was not dropped with the proposal (${rq && rq.state}, kept before ${kept}, after ${left})`);
   } finally { stopScene(dataDir); fs.rmSync(dataDir, { recursive: true, force: true }); }
   return out;
 }

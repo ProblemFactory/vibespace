@@ -95,6 +95,7 @@ function pureLegs(Pm, tag = '') {
 }
 let clock = Date.UTC(2026, 9, 3, 12, 0, 0);
 const now = () => clock;
+const passes = (ms) => { clock += ms; };
 const settings = { 'channels.guardAttachmentsReview': true };
 function sendWorld(kind, { row = { maxCount: 10, maxTotalBytes: 25e6, withText: true }, why, audience = false } = {}) {
   const W = { sent: [], composed: [] };
@@ -228,6 +229,37 @@ async function retentionLegs(R, ids) {
   const gone = await R.eng.filesSweep();
   const qs = R.eng.store.outbox.snapshot().proposals[ids.sent];
   r.push(['the sweep past 7 days: the sent and the failed proposals\' files are removed, the records keep the facts', gone.includes(ids.sent) && gone.includes(ids.failed) && !fs.existsSync(path.join(R.filesDir, ids.sent)) && !!qs.attachmentsGoneAt && qs.attachments.length === 2, JSON.stringify(gone)]);
+  return r;
+}
+/** THE DRIVE WITH THE DATA FOLDER IS AWAY (row B-e5ba, 主开发 r18763). The engine's own clock asks for the attachments' folder once a minute: that listing waits in the scene's hand here, and every call of this folder that stands
+ *  on the loop is written down: one such call held every page of a hub until its drive came back */
+async function awayLegs(R) {
+  const r = [], C = R.pick('acc'), raw = { readdir: fs.promises.readdir, rm: fs.promises.rm, writeFile: fs.promises.writeFile }, SYNC = ['readdirSync', 'statSync', 'lstatSync', 'existsSync', 'readFileSync', 'rmSync', 'openSync'], real = Object.fromEntries(SYNC.map((n) => [n, fs[n]]));
+  const folder = (id) => path.join(R.filesDir, id), rec = (id) => R.eng.store.outbox.snapshot().proposals[id], gate = () => { let open; const p = new Promise((res) => { open = res; }); return { p, open }; }, turns = async () => { for (let i = 0; i < 20; i++) await new Promise((res) => setImmediate(res)); };
+  const drafts = (text) => R.eng.propose(null, 'acc', C, { text, attachments: [att('a.png', PNG)] }).catch((e) => ({ ok: false, error: e.code || e.message }));
+  let away = null, listings = 0, said = null, sent = null, writes = null;
+  fs.promises.readdir = async function (p, ...a) { if (String(p) === R.filesDir) { listings++; if (away) await away.p; } return raw.readdir.call(this, p, ...a); };
+  fs.promises.rm = async function (p, ...a) { if (sent && String(p) === folder(sent)) said = !!rec(sent).attachmentsGoneAt && real.existsSync(folder(sent)); return raw.rm.call(this, p, ...a); };
+  fs.promises.writeFile = async function (p, ...a) { if (writes && String(p).includes('.stage-')) await writes.p; return raw.writeFile.call(this, p, ...a); };
+  /** a minute of the engine's clock → the calls of this folder that stood on the loop in it */
+  const minute = () => { const stood = []; for (const n of SYNC) fs[n] = Object.assign(function (...a) { if (String(a[0]).startsWith(R.filesDir)) stood.push(n); return real[n].apply(fs, a); }, real[n]); try { passes(61e3); R.eng.tick(); } finally { for (const n of SYNC) fs[n] = real[n]; } return stood; };
+  try {
+    const p = (await drafts('sent long ago')).proposal; await R.eng.approve(p.id, { shown: P.shownDigest(view(R.eng, p.id) || p) }); sent = p.id; const was = rec(sent).state;
+    passes(8 * 24 * 3600e3); fs.mkdirSync(folder('p-orphan-a')); await R.eng.settleWakes(); listings = 0; away = gate();
+    const stood = []; for (let i = 0; i < 3; i++) { stood.push(...minute()); await turns(); }
+    const made = await drafts('drafted meanwhile'), asks = listings, first = { orphan: fs.existsSync(folder('p-orphan-a')), sent: fs.existsSync(folder(sent)) };
+    r.push(['AWAY 1: the folder does not answer: three minutes of the engine\'s clock ask for it once, nothing of it stands on the loop, and a message with a file is drafted meanwhile', was === 'sent' && stood.length === 0 && asks === 1 && !!made.ok && first.orphan && first.sent, JSON.stringify({ was, stood, asks, made: made.ok || made.error, first })]);
+    away.open(); away = null; await R.eng.settleWakes();
+    const stays = made.ok && fs.existsSync(path.join(folder(made.proposal.id), '0')), then = { orphan: fs.existsSync(folder('p-orphan-a')), sent: fs.existsSync(folder(sent)), said, gone: !!rec(sent).attachmentsGoneAt, stays };
+    r.push(['AWAY 2: it answers: what has had its time goes, its record said so before; the folder of the one drafted meanwhile stays', !then.orphan && !then.sent && then.said === true && then.gone && stays === true, JSON.stringify(then)]);
+    fs.mkdirSync(folder('p-orphan-b')); away = gate(); minute(); await turns(); const wall = R.eng.store.wallHeld; R.eng.store.wallHeld = () => true; away.open(); away = null; await R.eng.settleWakes();
+    const held = fs.existsSync(folder('p-orphan-b')); R.eng.store.wallHeld = wall; minute(); await R.eng.settleWakes();
+    r.push(['AWAY 3: the outbox could not be read by the time the listing came: no folder is anybody\'s leftover then; read again, it is', held && !fs.existsSync(folder('p-orphan-b')), JSON.stringify({ held, after: fs.existsSync(folder('p-orphan-b')) })]);
+    writes = gate(); const slow = drafts('written for two hours'), stage = () => R.onDisk().find((n) => n.startsWith('.stage-')); for (let i = 0; i < 400 && !stage(); i++) await new Promise((res) => setTimeout(res, 5));
+    const at = stage(), old = new Date(clock - 2 * 3600e3); if (at) fs.utimesSync(folder(at), old, old); minute(); await turns(); for (let i = 0; i < 40 && at && fs.existsSync(folder(at)); i++) await new Promise((res) => setTimeout(res, 5));
+    writes.open(); writes = null; const done = await slow; await R.eng.settleWakes();
+    r.push(['AWAY 4: the files of a message are written for longer than an hour, for the drive is slow: they are no crash\'s, and the message stands', !!at && !!done.ok && fs.existsSync(path.join(folder(done.proposal.id), '0')), JSON.stringify({ at: !!at, done: done.ok || done.error })]);
+  } finally { Object.assign(fs.promises, raw); if (away) away.open(); if (writes) writes.open(); }
   return r;
 }
 const goes = async (dirOf, ms) => { for (let i = 0; i < ms / 20 && fs.existsSync(dirOf); i++) await new Promise((r) => setTimeout(r, 20)); return !fs.existsSync(dirOf); };
@@ -557,4 +589,4 @@ async function offLoopLegs(R, rx = /./) {
 }
 /** those legs in a rig of their own */
 const judged = async (name, opts, rx) => offLoopLegs(await rig(name, { ...opts, bare: true }), rx);
-export { require, REPO, pass, ok, P, CH, GM, CC0, STORE, SRC, ROOT, quiet, PNG, pureLegs, clock, now, sendWorld, rig, engineLegs, retentionLegs, goes, routeLegs, registryLegs, gmailLegs, cliLegs, r1PureLegs, r1EngineLegs, r1CliLeg, BLOCKED, lupRig, lupLegs, judged, fail };
+export { require, REPO, pass, ok, P, CH, GM, CC0, STORE, SRC, ROOT, quiet, PNG, pureLegs, clock, now, passes, sendWorld, rig, engineLegs, retentionLegs, awayLegs, goes, routeLegs, registryLegs, gmailLegs, cliLegs, r1PureLegs, r1EngineLegs, r1CliLeg, BLOCKED, lupRig, lupLegs, judged, fail };

@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { require, REPO, pass, ok, P, CH, GM, CC0, STORE, SRC, ROOT, quiet, PNG, pureLegs, clock, now, sendWorld, rig, engineLegs, retentionLegs, goes, routeLegs, registryLegs, gmailLegs, cliLegs, r1PureLegs, r1EngineLegs, r1CliLeg, BLOCKED, lupRig, lupLegs, judged, fail } from './channel-attach-world.mjs';
+import { require, REPO, pass, ok, P, CH, GM, CC0, STORE, SRC, ROOT, quiet, PNG, pureLegs, clock, now, sendWorld, rig, engineLegs, retentionLegs, awayLegs, goes, routeLegs, registryLegs, gmailLegs, cliLegs, r1PureLegs, r1EngineLegs, r1CliLeg, BLOCKED, lupRig, lupLegs, judged, fail } from './channel-attach-world.mjs';
 
 // ═══ ① PURE ═══════════════════════════════════════════════════════════════
 console.log('① PURE: bounds, names, types, the row, the digest, the decision, the receipt');
@@ -108,14 +108,14 @@ for (const [n, p, d] of await r1EngineLegs(R1)) ok(verdictOf(p), n, d);
 for (const [n, p, d] of await r1CliLeg(path.join(REPO, 'data/bin/vibespace-channels'))) ok(verdictOf(p), n, d);
 // V10, pinned three ways: the outbox-files module's every fs path, the agent's two doors, the engine's attachment functions
 const fsFirstArgs = (src) => [...src.matchAll(/\bfs(?:\.promises)?\.(\w+)\(/g)].map((m) => { let i = m.index + m[0].length, d = 0, s = ''; for (; i < src.length; i++) { const ch = src[i]; if ((ch === ',' || ch === ')') && d === 0) break; if ('([{'.includes(ch)) d++; if (')]}'.includes(ch)) d--; s += ch; } return `${m[1]}(${s.trim()})`; });
-const OF_PATHS = ['rmSync(dir)', 'rm(dir)', 'mkdir(filesRoot(root))', "mkdtemp(path.join(filesRoot(root), '.stage-'))", 'writeFile(path.join(dir, String(f.n)))', 'rename(dir)', 'statSync(f)', 'readFile(f)', 'existsSync(dir)', 'readdirSync(filesRoot(root))', 'statSync(full)'];
+const OF_PATHS = ['rm(dir)', 'mkdir(filesRoot(root))', "mkdtemp(path.join(filesRoot(root), '.stage-'))", 'writeFile(path.join(dir, String(f.n)))', 'rename(dir)', 'stat(f)', 'readFile(f)', 'readdir(filesRoot(root))', 'stat(full)'];
 const ofOdd = (src) => fsFirstArgs(src).filter((x) => !OF_PATHS.includes(x));
 const doorOf = (src, route) => { const a = src.indexOf(`app.post('${route}'`); if (a < 0) return null; const b = src.indexOf('\napp.', a + 10); return src.slice(a, b < 0 ? undefined : b); };
 const doorsReading = (src) => ['/api/agent/channels/reply', '/api/agent/channels/compose'].filter((r) => { const d = doorOf(src, r); return d === null || /\bfs\.|readFile|createReadStream|openSync|require\('fs'\)/.test(d); });
 const engReading = (src) => ['attachPrepare', 'outboxAttachment', 'filesSweep'].filter((n) => { const a = src.indexOf(`function ${n}(`); if (a < 0) return true; return /\bfs\.|readFile|createReadStream/.test(src.slice(a, src.indexOf('\n  }\n', a))); });
 {
   const OFS = SRC('src/channel-outbox-files.js'), ARS = SRC('src/agent-routes.js'), ENS = engineSource(REPO);
-  ok(!ofOdd(OFS).length && fsFirstArgs(OFS).length >= 10, 'V10: every fs call in src/channel-outbox-files.js takes a PINNED path (the channels dir + the proposal id + the index) — a new one is red until reviewed', JSON.stringify(ofOdd(OFS)));
+  ok(!ofOdd(OFS).length && fsFirstArgs(OFS).length >= 9, 'V10: every fs call in src/channel-outbox-files.js takes a PINNED path (the channels dir + the proposal id + the index) — a new one is red until reviewed', JSON.stringify(ofOdd(OFS)));
   ok(!doorsReading(ARS).length, 'V10: the agent\'s reply / compose doors read no file — the bytes come IN the body', JSON.stringify(doorsReading(ARS)));
   ok(!engReading(ENS).length, 'V10: the engine\'s attachPrepare / outboxAttachment / filesSweep touch the disk only through src/channel-outbox-files.js', JSON.stringify(engReading(ENS)));
   const anchor = (src, from, tag) => { if (!src.includes(from)) throw new Error(`r1 control ${tag}: anchor missing`); return src.replace(from, (m) => m); };
@@ -146,6 +146,9 @@ console.log('⑫ B-574d: the files are written off the loop; who may send is ask
 {
   for (const [n, p, d] of [...await judged('off-loop', {}, /^O/), ...await judged('off-loop-seen', { audience: true }, /^A/)]) ok(verdictOf(p), n, d);
 }
+// ═══ ⑬ row B-e5ba: the drive with the data folder is away ═══════════════════
+console.log('⑬ row B-e5ba (主开发 r18763): the drive with the data folder does not answer: the minute\'s look at this folder holds nobody, and what its late answer removes is judged by what stands then');
+for (const [n, p, d] of await awayLegs(await rig('away', { bare: true }))) ok(verdictOf(p), n, d);
 R1.server.close();
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);

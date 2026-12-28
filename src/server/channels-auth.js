@@ -1424,7 +1424,7 @@ function create(engineCtx) {
     if (!purgesOnRemove(rec)) return { purged: false };
     const ended = [];
     await store.outbox.update((ob) => { for (const [id, q] of Object.entries(ob.proposals)) if (q && q.adapterId === rec.id && P.isTerminal(q.state)) { ended.push(id); delete ob.proposals[id]; } });
-    for (const id of ended) { try { OF.remove(store.dir, id); } catch { /* the sweep takes it */ } }
+    for (const id of ended) await OF.remove(store.dir, id);   // (what the disk keeps, the sweep takes)
     const r = await store.purgeAccount(rec.id);   // B-92fc: off the loop, the account's own folder too
     // B-360d unit 1 (law 11): A PURGE LEAVES NO BYTE — the rows left index.json in removeRecord's fold (B-f37d A3); their older
     // journal lines leave with the compaction it owes: it LANDS before the removal says done

@@ -237,7 +237,7 @@ async function aloneEngineJudge(ENGm) {
     // PROPOSE mode (POST …/propose): the owner's files ride the proposal — stored, held by the guard, re-hashed at the send
     const pr = await eng.propose({ kind: 'user' }, 'fa', fa, { text: '', attachments: one() });
     const pq = pr.ok ? eng.store.outbox.snapshot().proposals[pr.proposal.id] : null;
-    const file = pq ? OF.fileOf(eng.store.dir, pq.id, 0) : null;
+    const file = pq ? await OF.fileOf(eng.store.dir, pq.id, 0) : null;
     const sha = require('node:crypto').createHash('sha256').update(PDF).digest('hex');
     if (!(pq && pq.state === 'awaiting-approval' && pq.draftedBy.kind === 'user' && pq.attachments[0].sha256 === sha && file && fs.readFileSync(file).equals(PDF))) out.push(`propose mode: the file does not ride the proposal store (${JSON.stringify(pr).slice(0, 140)})`);
     if (pq) {

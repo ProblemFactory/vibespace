@@ -9,7 +9,7 @@ import path from 'node:path';
 import { mutantCopies } from './mutant-copy.mjs';
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf } from './lib/check.mjs';
-import { require, REPO, pass, ok, STORE, SRC, ROOT, quiet, PNG, pureLegs, clock, now, sendWorld, rig, engineLegs, retentionLegs, goes, routeLegs, gmailLegs, r1PureLegs, r1EngineLegs, r1CliLeg, lupRig, lupLegs, judged, fail } from './channel-attach-world.mjs';
+import { require, REPO, pass, ok, STORE, SRC, ROOT, quiet, PNG, pureLegs, clock, now, sendWorld, rig, engineLegs, retentionLegs, awayLegs, goes, routeLegs, gmailLegs, r1PureLegs, r1EngineLegs, r1CliLeg, lupRig, lupLegs, judged, fail } from './channel-attach-world.mjs';
 
 const M = mutantCopies('chan-attach-send', REPO);
 // ═══ ⑨ patched-copy controls ═══════════════════════════════════════════════
@@ -33,7 +33,7 @@ function engCopy(tag, from, to) {   // `from`: a piece of the engine's text, or 
   ok(verdictOf(legRed(legs, /V1:/)), 'control: an engine that does not re-hash at the send sends a rewritten file (V1 red)');
   ok(verdictOf(legRed(legs, /T1 \(B-574d\)/)), 'control (B-574d): an engine that does not re-hash at the send sends a TORN file\'s partial bytes (T1 red)');
   Rv.server.close();
-  const Rr = await rig('ctl-noremove', { engineMod: engCopy('no-remove', "if (verdict.ok && OF.UNSENT_ENDS.includes(to)) { try { OF.remove(store.dir, id); }", 'if (false) { try { OF.remove(store.dir, id); }') });
+  const Rr = await rig('ctl-noremove', { engineMod: engCopy('no-remove', 'if (verdict.ok && OF.UNSENT_ENDS.includes(to) && !(await OF.remove(store.dir, id)))', 'if (false)') });
   const E = await engineLegs(Rr, 'C ');
   ok(verdictOf(legRed(await retentionLegs(Rr, E.ids), /reject ⇒/)), 'control: an engine whose transitions keep the files leaves a rejected proposal\'s folder');
   Rr.server.close();
@@ -145,6 +145,21 @@ ok(verdictOf(legRed(r1PureLegs(polCopy('no-held', '  if (held + adding <= ATTACH
   await redIn('off-any-row', 'const newer = readAt(enBy.convCaps) > seenAt;', 'const newer = JSON.stringify(enBy.convCaps) !== JSON.stringify(enNow.convCaps);', /^A4:/, 'control: an engine that takes any change of the row for a reading sends on an audience that nobody read (A4 red)');
   await redIn('off-seen', 'if (heard) seenAt = readAt(fresh);', 'if (heard) seenAt = readAt(convFor(adapterId, convId).en.convCaps);', /^A5:/, 'control: an engine that takes what lies there for what it heard sends on the older of two readings (A5 red)');
   await redIn('off-unread', '!readAnew && !audienceRead && readWanted(recBy, enBy, by);', 'false;', /^A2:/, 'control: an engine that takes the kept audience for a policy that became direct meanwhile sends on it (A2 red)');
+}
+// ⑬ row B-e5ba: the drive with the data folder is away
+{
+  const OF_WAS = "const OF = require('../channel-outbox-files.js');", OFSRC = SRC('src/channel-outbox-files.js'), files = (tag, from, to) => engCopy(tag, OF_WAS, `const OF = require(${JSON.stringify(M.write('src/channel-outbox-files.js', anchored(OFSRC, from, to, tag), tag))});`);
+  const away = async (tag, engineMod) => Object.fromEntries((await awayLegs(await rig('away-' + tag, { engineMod, bare: true }))).map(([n, p, d]) => [n.slice(5, 6), { p, d: JSON.parse(d) }]));
+  const loop = await away('loop', files('away-loop', 'names = await fs.promises.readdir(filesRoot(root));', 'names = fs.readdirSync(filesRoot(root));'));
+  ok(!loop[1].p && loop[1].d.stood.length === 3, 'control: the listing as the release makes it: it stands on the loop at each of the three minutes, and every page of the hub with it', JSON.stringify(loop[1]));
+  const each = await away('each', engCopy('away-each', '    if (sweepOut) return [];\n', ''));
+  ok(!each[1].p && each[1].d.asks === 3, 'control: a sweep that does not ask whether one is out: a listing a minute waits for that drive', JSON.stringify(each[1]));
+  const then = await away('then', engCopy('away-then', 'records: sweptRecords,', 'records: ((was) => () => was)(sweptRecords()),'));
+  ok(then[1].p && !then[2].p && then[2].d.stays === false && !then[3].p, 'control: a sweep that judges by the proposals as they stood when it asked takes the files of the message drafted meanwhile, and every folder of an outbox that could not be read', JSON.stringify([then[2], then[3]]));
+  const unsaid = await away('unsaid', files('away-unsaid', 'gone = due.length ? await ends(due) : []', 'gone = due'));
+  ok(!unsaid[2].p && unsaid[2].d.said === false, 'control: files that go before their record says so', JSON.stringify(unsaid[2]));
+  const stage = await away('stage', files('away-stage', ' && !staging.has(full)', ''));
+  ok(!stage[4].p && stage[4].d.done !== true, 'control: a sweep that knows no stage of its own process takes the files of a message that is still being written', JSON.stringify(stage[4]));
 }
 ok(verdictOf(legRed(await pathCli, /D4:/)), 'control: a CLI that reads the PATH after looking hangs on a FIFO swapped in (D4 red)');
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
