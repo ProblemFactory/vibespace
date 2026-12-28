@@ -4,7 +4,9 @@
  * re-exports it) by row B-98ea commit 3 (lane lg-vault-file, 主开发 r7818 (2)): ONE list of the ranges no public destination lives
  * in, for the fence (a resolved address) and for a linked VibeSpace's command table (src/browser-peer-verbs.js — PURE, so it
  * may not require the fence, which loads dns / http / https). `v4n` (dotted IPv4 → number), `v6groups` (IPv6 → 8 groups) and
- * `addressVerdict` (null = public; else the reason).
+ * `addressVerdict` (null = public; else the reason). Beside the ranges (主开发 r18608): the few SINGLE addresses that mean the machine
+ * itself or its cloud though no range says so (METADATA, TS_SERVICE), one list for the tailnet door (src/tailnet-reach.js) and a
+ * machine's network door (src/agentd/socks-door.js); and `carriedV4`, the IPv4s that an IPv6 address carries.
  */
 const v4n = (s) => { const p = String(s).split('.').map(Number); return p.length === 4 && p.every((x) => Number.isInteger(x) && x >= 0 && x <= 255) ? ((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3] : null; };
 const V4_PRIVATE = [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]];
@@ -46,4 +48,17 @@ function addressVerdict(ip) {
   return null;
 }
 
-module.exports = { v4n, v6groups, addressVerdict, V4_PRIVATE };
+/** where a cloud tells a machine about itself, its credentials among it: the common address, one cloud's IPv6 one, another's inside the shared range, and a third's, which is public by its range */
+const METADATA = Object.freeze(['169.254.169.254', 'fd00:ec2::254', '100.100.100.200', '168.63.129.16']);
+/** Tailscale's own service on the very machine that asks */
+const TS_SERVICE = Object.freeze(['100.100.100.100', 'fd7a:115c:a1e0::53']);
+
+/** every IPv4 an IPv6 address carries, by the families that the verdict above unwraps (mapped, NAT64, SIIT, 6to4, and Teredo's two) → [dotted]; none: [] */
+function carriedV4(ip) {
+  const g = v4n(ip) == null ? v6groups(ip) : null, at = (hi, lo) => `${hi >>> 8}.${hi & 255}.${lo >>> 8}.${lo & 255}`, none = (from, to) => g.slice(from, to).every((x) => x === 0); if (!g) return [];
+  if ((none(0, 5) && g[5] === 0xffff) || (none(0, 4) && g[4] === 0xffff && g[5] === 0) || (g[0] === 0x64 && g[1] === 0xff9b && none(2, 6))) return [at(g[6], g[7])];
+  if (g[0] === 0x2002) return [at(g[1], g[2])];
+  return g[0] === 0x2001 && g[1] === 0 ? [at(g[2], g[3]), at(~g[6] & 0xffff, ~g[7] & 0xffff)] : [];
+}
+
+module.exports = { v4n, v6groups, addressVerdict, carriedV4, V4_PRIVATE, METADATA, TS_SERVICE };

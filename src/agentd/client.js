@@ -153,7 +153,7 @@ function killAnswerOf(m) {
   return { ok: false, why: String((m && m.why) || 'error'), ...(pid ? { pid } : {}), ...(m && m.differs === true ? { differs: true } : {}) };
 }
 function replyError(m) {
-  return Object.assign(new Error(m.error), typeof m.code === 'string' && /^discovery-/.test(m.code) ? { code: m.code } : {}, m.code === 'collector-stuck' ? { code: m.code, ...(m.state && typeof m.state === 'object' ? { state: m.state } : {}) } : {} /* r2974: the folder collector's refusal by name — the hub takes the release's road */, m.code === 'answer-too-large' ? { code: m.code, bytes: m.bytes, cap: m.cap, op: m.op, params: { op: m.op, size: AC.sizeOf(m.bytes), cap: AC.sizeOf(m.cap) } } : {}, m.linkLost ? { code: 'link_lost' } : {}, m.op === 'op-refused' ? { code: m.code, flag: m.flag, remedy: m.remedy } : {}, typeof m.refused === 'string' ? { refused: m.refused } : {});
+  return Object.assign(new Error(m.error), typeof m.code === 'string' && /^discovery-/.test(m.code) ? { code: m.code } : {}, m.code === 'bad-reach' || m.code === 'no-interfaces' ? { code: m.code } : {} /* row B-1c15: why a machine opened no narrow network door (src/agentd/socks-door.js) */, m.code === 'collector-stuck' ? { code: m.code, ...(m.state && typeof m.state === 'object' ? { state: m.state } : {}) } : {} /* r2974: the folder collector's refusal by name — the hub takes the release's road */, m.code === 'answer-too-large' ? { code: m.code, bytes: m.bytes, cap: m.cap, op: m.op, params: { op: m.op, size: AC.sizeOf(m.bytes), cap: AC.sizeOf(m.cap) } } : {}, m.linkLost ? { code: 'link_lost' } : {}, m.op === 'op-refused' ? { code: m.code, flag: m.flag, remedy: m.remedy } : {}, typeof m.refused === 'string' ? { refused: m.refused } : {});
 }
 /** B-5e0d: the quota-refresh op's own reason, by name (a reply or the error of one) — 'long-lived' | 'no-valid-login' | null */
 const quotaReasonOf = (x) => (x && (x.refused === 'long-lived' || x.refused === 'no-valid-login') ? x.refused : null);
@@ -2686,11 +2686,12 @@ class DeviceManager {
   // on-demand egress: the device serves a SOCKS5 proxy on its loopback, the
   // server reaches it via tcpForward (the exit-proxy shape). CONNECT only.
   /** `reach` (row B-1c15; src/agentd/socks-door.js REACHES): how far that proxy goes, 'public' or 'network'; none said: whatever the machine reaches. An agent that does not know the word would drop it and serve the open one, so it is
-   *  never told one, and one that does not say it back is closed again: no proxy wider than was asked for is ever handed on */
+   *  never told one, and one that does not say it back is closed again: no proxy wider than was asked for is ever handed on. Whatever is said is a word, an empty one too: the agent refuses what it does not know (`bad-reach`;
+   *  `no-interfaces`: it cannot say what is the machine's own) */
   async serveSocks({ by, consent = false, reach = null } = {}) {
-    if (reach && !(await this.connect()).info?.capabilities?.includes?.('socks-reach')) throw Object.assign(new Error('this machine\'s agent cannot keep its network to the public addresses (capabilities gate)'), { code: 'host_needs_daemon' });
-    const r = await this._request({ op: 'serve-socks', by, ...(reach ? { reach } : {}) }, { consent });
-    if (reach && r.reach !== reach) { await this.unserveSocks(r.port).catch(() => { }); throw Object.assign(new Error('this machine\'s agent did not say how far its proxy goes, so it was closed'), { code: 'host_needs_daemon' }); }
+    if (reach !== null && !(await this.connect()).info?.capabilities?.includes?.('socks-reach')) throw Object.assign(new Error('this machine\'s agent cannot keep its network to the public addresses (capabilities gate)'), { code: 'host_needs_daemon' });
+    const r = await this._request({ op: 'serve-socks', by, ...(reach === null ? {} : { reach: String(reach) }) }, { consent });
+    if (reach !== null && r.reach !== reach) { await this.unserveSocks(r.port).catch(() => { }); throw Object.assign(new Error('this machine\'s agent did not say how far its proxy goes, so it was closed'), { code: 'host_needs_daemon' }); }
     return r;
   }
   unserveSocks(port) { return this._request({ op: 'unserve-socks', port }); }

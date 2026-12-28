@@ -7,7 +7,8 @@
  *     agent runs for weeks: a laptop that travelled since would say the zone it left. The runtime's own rule finds it on every system
  *     (the link behind /etc/localtime, the registry on Windows).
  *   · THE LANGUAGE is the machine's setting: on a Mac the first of its languages (a program started without a login's variables is told
- *     none), on Windows the runtime's own answer, elsewhere the variables of a login or the system's file. «C» and «POSIX» are no language.
+ *     none), on Windows the runtime's own answer, elsewhere the system's file, and where that names none the variables this agent was started
+ *     with: those may be another machine's (an agent that a hub started over ssh has the hub's). «C» and «POSIX» are no language.
  * What is not known is null, never a guess: UTC because nothing was found is not said apart from UTC that is set, for a container has both.
  * The hub judges both again before a browser is told either (src/browser-environment.js).
  */
@@ -38,9 +39,9 @@ async function localeNow({ env = {}, platform = process.platform, node = process
   const timezone = typeof said.z === 'string' && said.z && said.z.length <= 64 ? said.z : null;
   if (platform === 'win32') return { timezone, language: tagOf(said.l) };
   if (platform === 'darwin') return { timezone, language: macTag(await run('/usr/bin/defaults', ['read', '-g', 'AppleLanguages'], { env, timeout: ASK_MS })) };
-  let language = tagOf(env.LC_ALL || env.LC_MESSAGES || env.LANG);
+  let language = null;
   for (const f of FILES) { if (language) break; try { language = fileTag(await read(f)); } catch { /* not this system's file */ } }
-  return { timezone, language };
+  return { timezone, language: language || tagOf(env.LC_ALL || env.LC_MESSAGES || env.LANG) };
 }
 
 module.exports = { localeNow, tagOf, fileTag, macTag };

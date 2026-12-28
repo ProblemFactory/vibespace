@@ -35,7 +35,7 @@
 // PAC is ignored. An http://127.0.0.1 PAC url is comma-free and rides every road (the driver's line, the attach argv); in
 // kernel mode it sends the devices' names to the hub's loopback door (src/server/tailnet-door.js), which resolves them here.
 // Its path carries the door's random token (`/tailnet-<token>.pac`): the device list is never on a guessable URL.
-// Imports nothing.
+// Imports the PURE address lists alone (src/address-verdict.js).
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const TS_DOMAIN = 'ts.net';
@@ -64,8 +64,7 @@ const inTsV6 = (h) => /^fd7a:115c:a1e0:/i.test(h);
 const isAddress = (h) => IPV4_RE.test(h) || h.includes(':');
 const isLoopback = (h) => h === 'localhost' || h.endsWith('.localhost') || /^127\./.test(h) || h === '::1';
 // a door's target is never a way back into this machine (nor its cloud's metadata service, nor Tailscale's own 100.100.100.100)
-const METADATA = Object.freeze(['169.254.169.254', 'fd00:ec2::254', '100.100.100.200']);
-const TS_SERVICE = Object.freeze(['100.100.100.100', 'fd7a:115c:a1e0::53']);
+const { METADATA, TS_SERVICE } = require('./address-verdict.js');   // (one list, read by a machine's network door too: 主开发 r18608)
 const bareAddr = (a) => { const s = String(a == null ? '' : a).trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, ''); const m = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(s); return m ? m[1] : s; };
 /** why `addr` is never a door's target, null when it may be dialled: `own` = this hub's own interface addresses (never for a
  *  name — Self is reached by its DEVICE road, at its tailnet address, as every peer reaches it); `device` = a table address

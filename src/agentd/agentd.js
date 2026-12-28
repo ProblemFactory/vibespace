@@ -2350,13 +2350,13 @@ function unpinWindow(rec) {
 }
 function serveSocks(mux, msg) {
   const reach = msg.reach == null ? null : String(msg.reach);   // row B-1c15: how far it goes, said by the hub and said back below (a word this agent does not know is refused by name, never served as the open one)
-  let srv; try { srv = require('./socks-door.js').create({ reach, log }); } catch (e) { mux.control({ op: 'serve-socks-result', id: msg.id, error: e.message, code: e.code }); return; }
+  let srv; try { srv = require('./socks-door.js').create({ reach, log }); } catch (e) { log(`serve-socks: not opened (${(e && e.code) || 'an error'})`); mux.control({ op: 'serve-socks-result', id: msg.id, error: e.message, code: e.code }); return; }
   srv.on('error', (e) => { try { mux.control({ op: 'serve-socks-result', id: msg.id, error: e.message }); } catch { } });
   srv.listen(0, '127.0.0.1', () => {
     const port = srv.address().port;
     socksServers.set(port, { server: srv, owner: mux });
-    log(`serve-socks (SOCKS5 egress${reach ? `, ${reach} addresses` : ''}) on 127.0.0.1:${port}`);
-    mux.control({ op: 'serve-socks-result', id: msg.id, port, ...(reach ? { reach } : {}) });
+    log(`serve-socks (SOCKS5 egress${reach === null ? '' : `, ${reach} addresses`}) on 127.0.0.1:${port}`);
+    mux.control({ op: 'serve-socks-result', id: msg.id, port, ...(reach === null ? {} : { reach }) });
   });
 }
 
