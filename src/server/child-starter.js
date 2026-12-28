@@ -42,6 +42,9 @@
  *    and the job's MARK admitted by name in its whole env (JOB_MARKS: VIBESPACE_JOB_ID, the /proc mark the hub's walks read —
  *    scoped to the request that built it). A VAULT job keeps the direct start (its values ride the hub's own pipe on fd 3): the
  *    jobs engine notes each such start (`noteDirect`), counted in `directJobs` — the hourly line says how many an hour.
+ *  · THE EARLY END (row B-44c1, 主开发 r18703): `signal` (an AbortSignal) — its site learned that the child must not go on (a git that writes
+ *    past what its package may hold): the starter ends the child of THIS request, as it does at the bound (SIGKILL; a session child's group), and
+ *    the answer is that child's own end. On both roads; a request without one is as it was.
  */
 const fs = require('fs');
 const path = require('path');
@@ -50,6 +53,7 @@ const { serviceEnv, SECRET_SHAPE } = require('../agent-env');
 
 const STARTER_SCRIPT = path.join(__dirname, 'child-starter-proc.js');
 const GUARD_MS = 2000;            // a request's answer may come this long after its own bound (the starter's turn, the pipe)
+const BYE_MS = 500;               // a faulted starter's own time to end the children it holds, before it is ended itself
 const NO_BOUND_MS = 60000;        // a request with no bound of its own is answered `unknown` past this
 const REARM_MS = 60 * 60000;      // the old road is not for the process's life: a fresh starter is tried again AT MOST once an hour (a fault after a re-arm falls back for the hour)
 const SECRET_NAME = SECRET_SHAPE;   // its read (S): THE one secret shape (src/agent-env.js), never a second, weaker copy
@@ -106,7 +110,9 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
   function fault(why) {
     stats.faults++;
     const p = proc; proc = null;
-    if (p) { try { p.kill('SIGKILL'); } catch { } }   // the ONE we spawned and hold — by identity
+    // the ONE we spawned and hold — by identity. Row B-44c1: the end of its pipe first (its own `bye` ends the children it holds: a git that still writes has no
+    // other bound left), the signal for one that does not hear it
+    if (p) { try { if (!p.stdin.listenerCount('error')) p.stdin.on('error', () => { }); p.stdin.end(); } catch { } const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch { } }, BYE_MS); t.unref?.(); }
     // 主开发 r10792 R4: a child that timed out and was still awaited (its late exit) is LOST with the starter — its end can no longer be heard.
     // `onLost(why)` tells the caller so (a mark that waited for that end ends: it never says «still not ended» of a tool that is gone);
     // `onLateExit` stays the word of a child that really ended, never said here
@@ -117,7 +123,7 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
       if (!said) { said = true; try { log.warn?.(`[child-starter] the starter failed twice (${why}) — the timer sites start their programs from the hub's process again (the old road)`); } catch { } }
     }
   }
-  /** run(cmd, args, {timeoutMs, maxBuffer, capture, env, envAdd, onLateExit, session, termFirst}) → {started, timedOut, overflow, unknown, code, signal, stdout, stderr, error} (overflow: the output passed maxBuffer and the child was ended, as execFile did).
+  /** run(cmd, args, {timeoutMs, maxBuffer, capture, env, envAdd, onLateExit, session, termFirst, signal}) → {started, timedOut, overflow, unknown, code, signal, stdout, stderr, error} (overflow: the output passed maxBuffer and the child was ended, as execFile did).
    *  `input` (r15278): a string the child reads on its stdin, whole, then its end: a list too long for an argument (128 KiB); none ⇒ no stdin.
    *  `env` is read ONLY with `wholeEnv` (below); `envAdd` the names it sets, the only ones sent to the starter, on both roads —
    *  or, with `wholeEnv: true`, `env` IS the child's whole env (built through serviceEnv), sent whole (B-323e). */
@@ -145,6 +151,7 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
         ? { op: 'detach', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), log: String(o.detach.log || ''), ...(o.detach.quiet ? { quiet: true } : {}) }   // B-323e: never held there; a job's start: no log
         : { op: 'run', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), ...(o.session ? { session: { cwd: typeof o.session.cwd === 'string' ? o.session.cwd : '' } } : {}), ...(typeof o.input === 'string' ? { input: o.input } : {}), timeoutMs: o.timeoutMs > 0 ? o.timeoutMs : 0, maxBuffer: o.maxBuffer || 1048576, capture: !!o.capture, ...(o.handCut ? { handCut: true } : {}), ...(o.termFirst > 0 ? { termFirst: Number(o.termFirst) } : {}) }) + '\n'); }   // r11921 (R1): `handCut` — a cut child's output handed to the caller that ASKS for it (the walk alone)
       catch { fault('the pipe to the starter broke'); }
+      if (o.signal && !o.detach) onAbort(o.signal, () => { if (!q.settled && proc === p) { try { p.stdin.write(JSON.stringify({ op: 'end', id }) + '\n'); } catch { } } });   // row B-44c1: the early end
     });
   }
   /** THE OLD ROAD's env (主开发 05:18Z, B-323e left): exactly what the starter's road gives — a whole env as its site built it
@@ -181,6 +188,7 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
       // the error listener FIRST, as the starter's own (ckpt61): a start that fails at once has no pipes and its 'error' queued
       c.on('error', (e) => { if (t) clearTimeout(t); if (!done) { done = true; resolve({ started: false, code: null, error: String((e && e.code) || e), stdout: out, stderr: err }); } });
       if (c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(o.input); }   // as the starter's own
+      if (o.signal) onAbort(o.signal, () => { if (done) return; try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); });   // row B-44c1: the early end, as the starter's own
       if (o.session && c) { c.vsSession = true; c.on('exit', (code, signal) => { endOwnGroup(c); if (t) { clearTimeout(t); t = null; } setTimeout(() => setImmediate(() => { if (done) return; done = true; try { c.stdout?.destroy(); c.stderr?.destroy(); } catch { } resolve({ started: true, timedOut, overflow, code, signal, stdout: out, stderr: err }); }), SESSION_DRAIN_MS); }); }   // B-323e's remainder (r2689 / r2862): as the starter's own session branch — the group ended once, the run answered at the exit
       if (o.capture && c.stdout && c.stderr) { c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8'); c.stdout.on('data', (d) => { if (out.length < max) out += d; outN += Buffer.byteLength(d); if (outN > max) over(); }); c.stderr.on('data', (d) => { if (err.length < max) err += d; errN += Buffer.byteLength(d); if (errN > max) over(); }); }
       // 主开发 r6233 (1): the time-out is judged ONE TURN later, as the starter's own road does (its read S) — a child that ended while
@@ -203,6 +211,8 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
  *  (started detached: its pid is its group's id) — ended by its own handle, ONCE (`vsSession` cleared in the same step: nothing is sent to
  *  that number again after the child's exit); never a name, never a pattern */
 function endOwnGroup(c) { if (c && c.vsSession && Number.isInteger(c.pid) && c.pid > 1) { c.vsSession = false; try { process.kill(-c.pid, 'SIGKILL'); } catch { } } }
+/** once, now or when it comes */
+const onAbort = (signal, fn) => { if (signal.aborted) fn(); else signal.addEventListener('abort', fn, { once: true }); };
 const EXITED_GRACE_MS = 100;   // 主开发 r6233 (lane nl-mounts): the old road's grace for a child that EXITED at its time-out — its own close answers (its pipes close at the end of that turn); a pipe a grandchild still holds answers «timed out» as before, this much later — never no answer
 const SESSION_DRAIN_MS = 100;   // r2917: then ONE more turn of the loop before the pipes close (bytes already in a pipe are read first); r2862: a session child's run ends at its exit after this drain, its pipes then closed (the starter's own rule)
 /** B-323e's remainder (lane bl-chat-b, r2689): the MARKS a whole env may carry under the hub's own prefixes — a word a person's rc

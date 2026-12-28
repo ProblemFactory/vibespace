@@ -241,13 +241,14 @@ export function installPluginsUI(App) {
     });
     /** draw the rows again, where the person stands: never under an open «⋯» (its presses and its focus belong to the rows that are drawn now: once it is
      *  shut), and with the keyboard's focus back on the same control of the same plugin */
+    const inHand = () => !!(document.querySelector('.context-menu') || body.querySelector('button:active, label:active'));   // an open menu, a press that is on its way
     const follow = () => {
       clearTimeout(redraw);
       redraw = setTimeout(async () => {
         if (!body.isConnected) return;
-        if (document.querySelector('.context-menu')) { follow(); return; }
+        if (inHand()) { follow(); return; }
         const a = document.activeElement, row = a && body.contains(a) ? a.closest('.plugin-row') : null, at = row ? { id: row.dataset.plugin, cls: a.className } : null;
-        await render();
+        await render({ pushed: true });
         if (!at || (document.activeElement && document.activeElement !== document.body)) return;
         const again = [...body.querySelectorAll('.plugin-row')].find((x) => x.dataset.plugin === at.id);
         [...(again ? again.querySelectorAll('button, input') : [])].find((x) => x.className === at.cls)?.focus({ preventScroll: true });
@@ -258,11 +259,17 @@ export function installPluginsUI(App) {
     const paintGoing = (id) => { const b = updates.get(id); if (!b) return; if (updateGoing(id)) { b.disabled = true; b.title = t('Updating {id}…', { id: b.dataset.of }); } else { b.disabled = false; b.title = ''; } };
     offGoing = onUpdateGoing((id) => { if (body.isConnected) paintGoing(id); else offGoing?.(); });
 
-    const render = async () => {
-      const mine = ++turn;   // two pushes close together: the later drawing alone is drawn, never one list under the other
-      const r = await fetchJson('/api/plugins');
-      if (mine !== turn) return;
+    let drawn = null, owed = false;   // what the list on the page was drawn from: {facts, look, head}; a press's own drawing that is not done yet (its switch may stand where nothing is so)
+    /** BOTH ANSWERS FIRST, THEN ONE REPLACEMENT: the list never stands empty under a person's hand, and stays where it was scrolled to. `pushed` = the hub said that
+     *  something moved: rows whose facts are the same are not drawn again (a look that only began or ended changes the head's words alone) */
+    const render = async ({ pushed = false } = {}) => {
+      if (!pushed) owed = true;
+      const mine = ++turn;   // two pushes close together: the later answer alone is drawn, never the older one over it
+      const [r, m] = await Promise.all([fetchJson('/api/plugins'), fetchJson('/api/plugins/manifests')]);
+      const teach = (r?.plugins || []).some((p) => p.configured && provides(p, 'dictation')) ? await fetchJson('/api/voice/teach') : null, waiting = Array.isArray(teach?.proposals) ? teach.proposals.length : 0;
+      if (mine !== turn || (pushed && drawn && !owed && !(r?.plugins && m?.plugins))) return;   // (a push whose question got no answer: what stands is left)
       if (!r?.plugins) {
+        drawn = null; owed = false;
         // dead end otherwise: the panel stays on this line until the user
         // navigates away and back (fetchJson can't throw, so nothing retries)
         body.innerHTML = `<div class="empty-hint">${escHtml(r?.error || t('Could not load plugins — the server did not answer.'))}</div>`;
@@ -272,12 +279,15 @@ export function installPluginsUI(App) {
         body.appendChild(again);
         return;
       }
-      body.innerHTML = '';
+      const { look = null, ...rest } = m || {}, facts = JSON.stringify([r, rest, waiting, [...(this.pluginClient?.errors || [])]], (k, v) => (k === 'news' && v && !v.code ? { ...v, at: 0 } : v));   // (when a row was looked at is said only where the look failed)
+      if (pushed && inHand()) { follow(); return; }   // pressed or opened while the hub answered
+      if (pushed && drawn && !owed && drawn.facts === facts) { if (drawn.head && drawn.look !== JSON.stringify(look)) { drawn.look = JSON.stringify(look); drawn.head.replaceChildren(...newsHead(look).children); } return; }
+      const parts = []; updates.clear();
       // B-f276 family unit 1: plugins.json HELD (it could not be read) — every row below reads as off because its record is unread
-      if (typeof r.torn === 'string' && r.torn) body.appendChild(Object.assign(document.createElement('div'), { className: 'empty-hint empty-hint-inline plugins-torn-hint', textContent: t('VibeSpace could not use its plugins’ settings (the file was damaged), so every plugin started off. The old bytes are kept beside it as {name}.', { name: r.torn }) }));   // round wom600meg (4)
-      if (r.unread) body.appendChild(Object.assign(document.createElement('div'), { className: 'empty-hint empty-hint-inline plugins-held-hint', textContent: t('VibeSpace cannot read its plugins’ settings right now, so every plugin shows as off. Nothing is lost: VibeSpace starts none of them and changes wait until the settings read (it tries again every few minutes).') }));
+      if (typeof r.torn === 'string' && r.torn) parts.push(Object.assign(document.createElement('div'), { className: 'empty-hint empty-hint-inline plugins-torn-hint', textContent: t('VibeSpace could not use its plugins’ settings (the file was damaged), so every plugin started off. The old bytes are kept beside it as {name}.', { name: r.torn }) }));   // round wom600meg (4)
+      if (r.unread) parts.push(Object.assign(document.createElement('div'), { className: 'empty-hint empty-hint-inline plugins-held-hint', textContent: t('VibeSpace cannot read its plugins’ settings right now, so every plugin shows as off. Nothing is lost: VibeSpace starts none of them and changes wait until the settings read (it tries again every few minutes).') }));
       const list = document.createElement('div'); list.className = 'plugin-list';
-      body.appendChild(list);
+      parts.push(list);
       for (const p of r.plugins) {
         // the row follows the plugin's DECLARED capability (src/plugins/<id>.js `provides`), never its id
         const running = !!p.running;
@@ -302,8 +312,6 @@ export function installPluginsUI(App) {
           fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact' }); fact.dataset.decisionToday = '1';
           liveDecisionLine(fact, (x) => paintDecisionLine(fact, x, 'short'), { first: p });   // patched in place every 60 s while drawn
         } else if (isDictation) {
-          let waiting = 0;
-          if (p.configured) { const v = await fetchJson('/api/voice/teach'); waiting = (v && Array.isArray(v.proposals)) ? v.proposals.length : 0; }
           // lane dropline-connect-door (a fleet user's report 2026-10-18): with no key and no sign-in the chip is THE DOOR — the
           // verb, like Tailscale's 「Log in…」, never a status sentence nobody guesses opens a sign-in; the sheet it opens is the same
           // lane vault-e2e-password-fix-r2: a sign-in the LOCKED vault keeps closed — the vault's door, never "connect"
@@ -442,7 +450,10 @@ export function installPluginsUI(App) {
           sw: makeSwitch(swOn, { disabled: swDisabled, label: t('Turn {name} on or off', { name: t(p.label) }), onChange: (on, cb) => onSwitch(on, cb) }),
           install, fact, gear: this._pluginGear(p.id, t(p.label)) }));
       }
-      await renderManifestPlugins(body, mine);
+      const installed = renderManifestPlugins(m); parts.push(installed.sec); drawn = { facts, look: JSON.stringify(look), head: installed.look };
+      const at = []; for (let x = body; x; x = x.parentElement) if (x.scrollTop) at.push([x, x.scrollTop]);
+      body.replaceChildren(...parts); owed = false;
+      for (const [x, top] of at) x.scrollTop = top;
     };
     // ── MANIFEST PLUGINS (Plugin Ph2 2.369.24; Ph4 2.369.30 consent / install / update / uninstall) ──
     /** `trusted` = what the consent dialog resolved to: the hash of the surface it showed (else true) */
@@ -454,10 +465,9 @@ export function installPluginsUI(App) {
       this.pluginClient?.refresh?.();
       render();
     };
-    const renderManifestPlugins = async (parent, mine) => {
-      const r = await fetchJson('/api/plugins/manifests');
-      if (mine !== turn) return;
-      const list = r?.plugins || [];
+    /** the section of the installed plugins from the hub's answer → {sec, look: its head's words about new versions | null} */
+    const renderManifestPlugins = (r) => {
+      const list = r?.plugins || [], look = list.some((p) => p.install) ? newsHead(r?.look) : null;
       const sec = document.createElement('div');
       sec.className = 'plugin-manifests';
       const head = document.createElement('div');
@@ -472,7 +482,7 @@ export function installPluginsUI(App) {
       reload.onclick = async () => { const rr = await fetchJson('/api/plugins/manifests/reload', { method: 'POST' }); if (rr?.error) showToast(heldWordsOf(rr) || rr.error, { type: 'error' }); this.pluginClient?.refresh?.(); render(); };
       head.append(installBtn, reload);
       sec.appendChild(head);
-      if (list.some((p) => p.install)) sec.appendChild(newsHead(r?.look));   // row B-44c1
+      if (look) sec.appendChild(look);   // row B-44c1
       // lane engine-distribution: the CLUSTER's plugin (fleet.json browserEngine) whose install failed — said here, by name; lane
       // fleet-plugin-catalog: + a pin that is not a commit sha, a new kernel waiting for the next browser start
       const fleetLine = r?.fleet ? fleetPluginWords(null, r.fleet, t).line : null;
@@ -551,13 +561,13 @@ export function installPluginsUI(App) {
         let fact = null;
         const fleetFact = fleetPluginWords(p, r?.fleet || null, t, (ms) => when(ms)).fact; // lane fleet-plugin-catalog: «Updated by the cluster · <old> → <new> · <when>»; r2: «waiting for your consent — its kernel is not fetched»
         if (fleetFact) { fact = document.createElement('div'); fact.className = p.trustedBy === 'fleet' ? 'plugin-row-fact plugin-fleet-trusted' : 'plugin-row-fact plugin-fleet-consent'; fact.textContent = fleetFact; }
-        else if (newsLine(p)) { const n = newsLine(p); fact = document.createElement('div'); fact.className = `plugin-row-fact plugin-news-line${n.tone ? ` is-${n.tone}` : ''}`; fact.textContent = n.text; if (n.title) fact.title = n.title; }
+        else if (newsLine(p, r?.look)) { const n = newsLine(p, r?.look); fact = document.createElement('div'); fact.className = `plugin-row-fact plugin-news-line${n.tone ? ` is-${n.tone}` : ''}`; fact.textContent = n.text; if (n.title) fact.title = n.title; }
         else if (!p.install || p.install.source === 'zip') { fact = document.createElement('div'); fact.className = 'plugin-row-fact plugin-update-how'; fact.textContent = p.install ? t('Installed from an uploaded file — upload the new .vsp through Install plugin…') : t('Placed by hand — reinstall it through Install plugin… to make it updatable'); }
         const from = p.install && p.install.source === 'git' ? [p.install.ref ? `@${p.install.ref}` : '', p.install.sha ? p.install.sha.slice(0, 12) : ''].filter(Boolean).join(' ') : '';
         rows.appendChild(pluginRow({ id: p.id, label: p.label || p.id, idTip: p.label && p.label !== p.id ? p.id : '', description: p.description || '', tone, chip, chipTitle: [p.version, from, why].filter(Boolean).join(' · '), onChip, // lane ui-plain-words plugins-integrations-4: the name on the face, its id on hover
           open: inOpen, sw, install: actions, gear: this._pluginGear(p.id, p.label || p.id), fact, installed: true }));
       }
-      parent.appendChild(sec);
+      return { sec, look };
     };
     await render();
     askLook('open');   // row B-44c1: the list opened; the hub looks when its last look is over an hour old, and the rows follow by its push

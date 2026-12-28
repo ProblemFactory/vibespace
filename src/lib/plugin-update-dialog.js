@@ -34,12 +34,12 @@ export function updateWords(f) {
   const n = f.notes || { kind: 'none', entries: [], more: 0 }, before = [];
   const title = !fresh ? t('You already have what its source holds.')
     : n.kind === 'none' || !n.entries.length ? t('This plugin gives no notes about what changed.')
-      : n.kind === 'commits' ? t('This plugin gives no notes. The titles of the changes since yours:') : t('What its author wrote about it');
+      : n.kind === 'commits' ? (n.since ? t('This plugin gives no notes. The titles of the changes since yours:') : t('This plugin gives no notes. The titles of its newest changes:')) : t('What its author wrote about it');
   if (fresh && !f.tooOld) {
     const caps = f.rights.length ? f.rights : f.consent ? f.asks : [];
     if (caps.length) before.push({ tone: 'warn', caps, warn: capsRisky(caps) ? riskWords() : '',
       title: !f.rights.length ? t('What it may do has changed. It asks for:') : f.rights.length === 1 ? t('It asks for one more right') : t('It asks for {n} more rights', { n: f.rights.length }),
-      text: f.consent || f.enabled ? '' : t('It is turned off now. You are asked to agree when you turn it on.') });
+      text: f.consent || f.enabled ? '' : f.asked ? t('It is turned off now. You are asked to agree when you turn it on.') : t('It is turned off now.') });
     const k = f.kernel;
     if (k && k.same) before.push({ tone: '', title: t('The browser kernel stays the same'), text: t('Nothing large is downloaded, and browsers that run now go on.') });
     else if (k) {
@@ -74,7 +74,7 @@ export async function openPluginUpdateDialog(app, id) {
     if (!body.isConnected) return;   // closed while it was read
     if (!f || f.error) {
       const said = el('div', 'plugin-cfg-warn', f ? t('Could not read what changed: {why}', { why: why(f) }) : SILENT); said.setAttribute('role', 'alert');
-      const over = !!f && (f.code === 'plugin_gone' || f.code === 'no_update_here');   // asked again it says the same
+      const over = !!f && ['plugin_gone', 'no_update_here', 'updated_by_cluster'].includes(f.code);   // asked again it says the same
       body.replaceChildren(said, actions(button('mounts-btn', t('Close'), () => close()), ...(over ? [] : [button('mounts-btn mounts-btn-primary', t('Try again'), () => load())])));
       return;
     }
@@ -112,13 +112,18 @@ export async function openPluginUpdateDialog(app, id) {
     if (w.go) bs.push(button('mounts-btn mounts-btn-primary plugin-update-go', w.go.label, () => go(f, w)));
     const acts = () => bs.filter((b) => b !== cancel), busy = () => { for (const b of acts()) b.disabled = true; }, free = () => { for (const b of acts()) b.disabled = false; };   // while a press is on its way
     const say = (text, bad = false) => { said.className = `plugin-update-said${bad ? ' plugin-cfg-warn' : ' plugin-cfg-hint'}`; said.textContent = text; };
+    /** …and one whose record could not be saved says so: the agreement holds until VibeSpace starts again (B-574d: a write that failed is never silent) */
+    const updated = (r) => {
+      const v = { id: name, version: r.plugin?.version || f.version };
+      if (r.unsaved) showToast(t('{id} is at {version} now, but the plugin list could not be saved on the server. After its next start VibeSpace may ask you to agree again.', v), { type: 'error' }); else showToast(t('Updated {id} to {version}', v));
+    };
     const go = async () => {
       busy(); say(t('Updating {id}…', { id: name })); cancel.textContent = t('Close');   // closed: the update goes on, its end is a toast
       setGoing(id, true);
       const r = await post('update', { expect: f.print, consent: w.go.consent });
       setGoing(id, false);
       const gone = !body.isConnected;
-      if (r && !r.error) { app.pluginClient?.refresh?.(); if (!gone) close(); showToast(t('Updated {id} to {version}', { id: name, version: r.plugin?.version || f.version })); return; }
+      if (r && !r.error) { app.pluginClient?.refresh?.(); if (!gone) close(); updated(r); return; }
       if (r?.code === 'plugin_moved_on' && !gone) { load(true); return; }
       const text = !r ? t('VibeSpace did not say how the update ended. Look at the plugin’s row.') : `${t('Could not update: {why}', { why: why(r) })}${r?.kept ? ` ${t('The version you have was not touched and goes on.')}` : ''}`;
       if (gone) { showToast(text, { type: 'error' }); return; }

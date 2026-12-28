@@ -8,13 +8,14 @@
  *     hour old; on a press. ONE look at a time (a press during one waits for it), one plugin after another. The setting plugins.lookForUpdates
  *     off, or settings that cannot be read: no look by itself, a press still looks.
  *   WHAT IT COSTS. Git: one `ls-remote`, nothing fetched. A release: GitHub's list, once. A folder: its manifest. Only an answer that is new
- *     here is followed by ONE read of that package (staged, judged, thrown away): the person is told a version, never a commit.
+ *     here is followed by ONE read of that package (staged, judged, thrown away): the person is told a version, never a commit. A package that was
+ *     read and REFUSED (too large, no manifest, another plugin) is remembered by its commit or tag and by this VibeSpace's version, and not fetched again.
  *   A LOOK THAT FAILS is written on that plugin and said on its row, nowhere else; what an earlier look found stays. For a LOCKED VAULT alone
  *     (every start locks it) the look runs again when the vault opens: once, a few minutes later, those plugins one after another.
  *   «FOR YOU» hears of a new version ONCE (`told`; src/server/plugin-for-you.js), and of its end. Other content under the same number, a version
  *     that needs a newer VibeSpace, a look that failed: the row alone. A person who closed the item is not asked again about that version.
  *   THE RECORD is `news` of data/plugin-registry.json (the loader's store, its hold and its writer): {nextAt, at, by: {id: {at, code, why, have,
- *     found, skip, told}}}. Of the package it holds the version, and in `why` what a refusal said of it: the notes are read when the dialog opens. `have` is the package the
+ *     found, refused, skip, told}}}. Of the package it holds the version, and in `why` what a refusal said of it: the notes are read when the dialog opens. `have` is the package the
  *     look compared with: once another one is installed, what was found is nothing.
  */
 const N = require('../plugin-news.js');
@@ -24,7 +25,7 @@ const START_MS = 12 * 60e3, START_SPAN = 8 * 60e3;   // the first look after a s
 const VAULT_MS = 2 * 60e3, VAULT_SPAN = 3 * 60e3;    // …and after the vault opened
 const LOCKED = 'vault-locked';
 
-function create({ news, save, held = () => false, ids, installed, asks, on = () => true, changed = () => { }, items = null, hostTooOld = () => false, more = async () => ({}), log = console, now = Date.now, rand = Math.random,
+function create({ news, save, held = () => false, ids, installed, asks, on = () => true, changed = () => { }, items = null, hostTooOld = () => false, hostVersion = null, more = async () => ({}), log = console, now = Date.now, rand = Math.random,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, clearTimer = clearTimeout } = {}) {
   let running = null, timer = null, vaultTimer = null, stopped = false;
   const entry = (id) => { const by = news().by; return Object.prototype.hasOwnProperty.call(by, id) ? by[id] : null; };
@@ -33,29 +34,44 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
   const idOf = (pkg) => pkg.contentHash || pkg.sha || pkg.version;
   const said = (have) => (have.broken ? '?' : have.version);
 
+  /** what `key` (a commit, a release's file) names is fetched and judged ONCE: a package that was refused is refused again from the record, by the same words */
+  async function readOnce(id, have, was, key, inst) {
+    const no = was && was.have === have.id && was.refused; if (no && no.key === key && no.by === hostVersion) throw Object.assign(new Error(no.why), { code: no.code, refused: no });
+    try {
+      const pkg = await asks.read(inst);
+      if (pkg.id !== id) throw Object.assign(another(pkg, id), { unfit: true });
+      return pkg;
+    } catch (e) { throw e && e.unfit ? Object.assign(e, { refused: { key, by: hostVersion, code: codeOf(e), why: whyOf(e) } }) : e; }
+  }
+  const another = (pkg, id) => Object.assign(new Error(`the package at its source is "${pkg.id}" now, not "${id}"`), { code: 'another_plugin' });
+  const codeOf = (e) => (e && e.whyCode === LOCKED ? LOCKED : String((e && e.code) || 'failed').slice(0, 60)), whyOf = (e) => String((e && e.message) || e).slice(0, 300);
+  /** a source that gave no answer, or a package that was refused → what is written down: why, and what an earlier look found and refused stays */
+  function failedOf(e, id, have) {
+    const was = entry(id), same = was && was.have === have.id ? was : {}, refused = (e && e.refused) || same.refused;
+    return { at: now(), code: codeOf(e), why: whyOf(e), found: same.found || null, ...(refused ? { refused } : {}) };
+  }
+
   /** ONE plugin's source asked → what is to be written down of it: {found} | {found: null} | throws the refusal, by its code */
   async function ask(id, have, was) {
-    const own = (pkg) => { if (pkg.id !== id) throw Object.assign(new Error(`the package at its source is "${pkg.id}" now, not "${id}"`), { code: 'another_plugin' }); return pkg; };
     const { inst } = have, plan = N.lookOf(inst, have); if (!plan.ask) return null;
     const known = (key) => (was && was.found && was.found.key === key && was.have === have.id ? was.found : null);   // the same answer as last time: nothing is read again
     const told = (key, pkg, more) => ({ key, id: idOf(pkg), version: pkg.version, needs: pkg.needs || null, ...more });
-    if (plan.ask === 'path') { const m = own(await asks.manifestAt(inst.value)); return N.standing({ version: have.version, id: null }, { version: m.version, id: 'folder' }) === 'new' ? { key: m.version, id: 'folder ' + m.version, version: m.version, needs: m.needs || null } : null; }
+    if (plan.ask === 'path') { const m = await asks.manifestAt(inst.value); if (m.id !== id) throw another(m, id); return N.folderNews(have, m); }
     if (plan.ask === 'git') {
       const n = N.refNews(inst, N.parseRefs(await asks.refs(inst, N.refPatterns(inst.ref))));
       if (n.gone) throw Object.assign(new Error(`the repository has no ${inst.ref ? `ref ${inst.ref}` : 'default branch'} any more`), { code: 'plugin_git_ref_missing' });
       if (!n.to) return null;
       const old = known(n.to.sha); if (old) return old;
-      const pkg = own(await asks.read({ ...inst, ref: n.to.ref })); return told(pkg.sha || n.to.sha, pkg, { ref: n.to.ref });   // (its own commit: the branch may have moved on in between)
+      const pkg = await readOnce(id, have, was, n.to.sha, { ...inst, ref: n.to.ref }); return told(pkg.sha || n.to.sha, pkg, { ref: n.to.ref });   // (its own commit: the branch may have moved on in between)
     }
     const m = /^([^@]+)@(.+)$/.exec(inst.value), r = m ? N.newerRelease(await asks.releases(m[1]), m[2]) : null;
-    return r ? known(r.tag_name) || told(r.tag_name, own(await asks.read({ ...inst, value: `${m[1]}@${r.tag_name}` })), { tag: r.tag_name }) : null;
+    return r ? known(r.tag_name) || told(r.tag_name, await readOnce(id, have, was, N.releaseKey(r), { ...inst, value: `${m[1]}@${r.tag_name}` }), { tag: r.tag_name }) : null;
   }
   async function lookAt(id) {
     const have = haveOf(id); if (!have || !N.lookOf(have.inst, have).ask) return null;
-    const was = entry(id), kept = was && was.have === have.id ? was.found || null : null;
     let next;
-    try { next = { at: now(), found: await ask(id, have, was) }; }
-    catch (e) { next = { at: now(), code: e && e.whyCode === LOCKED ? LOCKED : String((e && e.code) || 'failed').slice(0, 60), why: String((e && e.message) || e).slice(0, 300), found: kept }; }
+    try { next = { at: now(), found: await ask(id, have, entry(id)) }; }
+    catch (e) { next = failedOf(e, id, have); }
     const still = haveOf(id); if (stopped || held() || !still || still.id !== have.id) return null;   // installed anew or removed meanwhile: this answer is about another package
     write(id, have, next); return next;
   }
@@ -94,12 +110,12 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
   function arm(floor = 0) {
     if (stopped) return;
     if (timer) clearTimer(timer);
-    const at = Number(news().nextAt) || 0, wait = Math.max(floor, at > 0 ? at - now() : 0, 60e3);
+    const at = Number(news().nextAt) || 0, wait = Math.max(floor, N.lookDue(at, now()) ? 0 : at - now(), 60e3);
     timer = setTimer(() => { timer = null; tick(); }, Math.min(wait, 6 * 3600e3));   // (at most six hours asleep: a machine that slept, a clock that was set)
   }
   function tick() {
     if (held() || !on()) return arm(30 * 60e3);
-    if ((Number(news().nextAt) || 0) > now()) return arm();
+    if (!N.lookDue(Number(news().nextAt) || 0, now())) return arm();
     look().catch(() => { });
   }
   /** the boot: nothing is asked before its own work is done */
@@ -131,11 +147,11 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
    *  → {id, name, have, version, state, unchanged, key, print, needs, tooOld, notes, source, …the loader's `more`}; throws the refusal, by its code */
   async function open(id, { lang = 'en' } = {}) {
     const have = haveOf(id); if (!have) throw Object.assign(new Error(`unknown plugin "${id}"`), { status: 404, code: 'plugin_gone' });
-    const none = N.lookOf(have.inst, have).none; if (none && none !== 'commit') throw Object.assign(new Error('this plugin takes no update from here'), { status: 409, code: 'no_update_here' });
+    const none = N.lookOf(have.inst, have).none; if (none && none !== 'commit') throw Object.assign(new Error(none === 'cluster' ? 'the cluster updates this plugin' : 'this plugin takes no update from here'), { status: 409, code: none === 'cluster' ? 'updated_by_cluster' : 'no_update_here' });
     const { inst } = have, pkg = await asks.open(inst, { from: { version: have.version, ref: inst.ref, sha: inst.sha }, lang });
     if (pkg.id !== id) throw Object.assign(new Error(`the package is "${pkg.id}" now, not "${id}"`), { status: 409, code: 'another_plugin' });
     const key = pkg.sha || pkg.tag || pkg.version, found = { key, id: idOf(pkg), version: pkg.version, needs: pkg.needs || null }, state = N.standing(have, found), still = haveOf(id);
-    if (!none && !held() && still && still.id === have.id) { write(id, have, { at: now(), found: state === 'none' ? null : found }); save(); changed(); }
+    if (!none && !held() && still && still.id === have.id) { write(id, have, { at: now(), found: state === 'none' ? null : inst.source === 'path' ? N.folderNews(have, pkg) : found }); save(); changed(); }
     return { id, name: have.name, have: said(have), version: pkg.version, state, unchanged: inst.source === 'git' ? !!pkg.sha && pkg.sha === inst.sha : !!pkg.contentHash && pkg.contentHash === inst.contentHash, key, print: pkg.contentHash, needs: pkg.needs, tooOld: !!pkg.needs && hostTooOld(pkg.needs), skipped: (rowOf(id) || {}).state === 'skipped', ...(await more(id, pkg)), notes: pkg.notes, source: [String(inst.source === 'github-release' ? inst.value.split('@')[0] : inst.value).replace(/^https?:\/\//, '').replace(/#.*$/, '').replace(/\.git$/, ''), pkg.ref || pkg.tag, pkg.sha && pkg.sha !== pkg.ref ? pkg.sha.slice(0, 12) : null].filter(Boolean).join(' · ') };
   }
   const head = () => ({ at: Number(news().at) || null, looking: !!running, on: !!on() });

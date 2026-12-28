@@ -138,7 +138,7 @@ function classifyExit(tail, code, signal) {
 }
 
 function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...process.env }), agentAuth = () => null, log = console, hostVersion = null, binDir = null, autoStart = true, instanceUrl = null, telemetry = null,
-  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined, lookForUpdates = () => true, newsItems = null, kernelOf = async () => null, newsClock = {} } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
+  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined, lookForUpdates = () => true, newsItems = null, kernelOf = async () => null, newsClock = {}, packageBounds = {} } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
   const pluginsDir = path.join(rootDir, 'data', 'plugins');
   const stateDir = path.join(rootDir, 'data', 'plugins-state');
   const registryFile = path.join(rootDir, 'data', 'plugin-registry.json');
@@ -147,7 +147,7 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   // implicit grants — plugin dir + data/plugins-state/<id> — are inside data/
   // but are added by us, never declared).
   const forbiddenRoots = [{ path: path.resolve(rootDir), label: 'the VibeSpace install dir' }, { path: path.join(path.resolve(rootDir), 'data'), label: 'the VibeSpace data dir' }];
-  const installer = require('./plugin-install.js').create({ rootDir, hostVersion, forbiddenRoots, log, integrations, gitBin, gitTimeoutMs, filePool: () => (app && app.locals && app.locals.safeFs) || null });
+  const installer = require('./plugin-install.js').create({ rootDir, hostVersion, forbiddenRoots, log, integrations, gitBin, gitTimeoutMs, bounds: packageBounds, filePool: () => (app && app.locals && app.locals.safeFs) || null });
   const plugins = new Map(); // id → { id, dir, manifest, errors, warnings, enabled, child, state, crashes:[], pending:Map, nextId, themes:{}, notice, errTail }
   // B-f276 family (主开发 r3305; the store census's «37 more stores judged», item 3): THE STORE-READ LAW for data/plugin-registry.json
   // (src/store-read-hold.js). The release read ANY failure — a read that failed, bytes that do not parse — as EMPTY: every plugin read
@@ -197,6 +197,7 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   const hashOf = (rec) => (rec?.manifest ? capabilitiesHash(rec.manifest) : null);
   /** The fleet's engine fact now: `{plugin, ref}` (D2 reads only these two). */
   const fleetNamed = () => { try { const f = fleetEngine(); return f && typeof f.plugin === 'string' ? { plugin: f.plugin, ref: f.source && typeof f.source.ref === 'string' ? f.source.ref : '' } : null; } catch { return null; } };
+  const byCluster = (id) => { const f = fleetNamed(); return !!f && f.plugin === id; };   // row B-44c1: it follows its pin, no look and no Update… of a person
   /** D2: a fleet trust holds for THIS id, THIS sha, THIS package only (see the header). */
   const fleetTrustHolds = (id, t) => {
     const f = fleetNamed(), inst = registry.installs[id];
@@ -205,12 +206,12 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   const isTrusted = (rec) => { if (hold.held()) return false; const t = registry.trust[rec.id]; return !!(t && t.trusted && rec.manifest && t.capabilitiesHash === hashOf(rec) && (t.by !== 'fleet' || fleetTrustHolds(rec.id, t))); };
 
   // row B-44c1: which of them have a new version. Asked by itself once a day, by a page that opens the list, by a press; said on the row (`news`)
-  const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), items: newsItems, hostTooOld: (v) => !!hostVersion && compareVersions(hostVersion, v) < 0, more: (id, pkg) => newsMore(id, pkg), log, ...newsClock,
-    ids: () => [...plugins.keys()], installed: (id) => { const r = plugins.get(id), f = fleetNamed(); const inst = registry.installs[id] || null; if (!r || (!r.manifest && !inst)) return null;
-      return { inst, version: r.manifest ? r.manifest.version : '0.0.0', broken: !r.manifest, name: (r.manifest && r.manifest.label) || id, cluster: !!f && f.plugin === id }; } });   // (one whose manifest does not read is looked for too: its next version may be the cure)
+  const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), items: newsItems, hostTooOld: (v) => !!hostVersion && compareVersions(hostVersion, v) < 0, hostVersion, more: (id, pkg) => newsMore(id, pkg), log, ...newsClock,
+    ids: () => [...plugins.keys()], installed: (id) => { const r = plugins.get(id), inst = registry.installs[id] || null; if (!r || (!r.manifest && !inst)) return null;
+      return { inst, version: r.manifest ? r.manifest.version : '0.0.0', broken: !r.manifest, name: (r.manifest && r.manifest.label) || id, cluster: byCluster(id) }; } });   // (one whose manifest does not read is looked for too: its next version may be the cure)
 
   /** what the Update dialog says of a package beside the installed one: `rights` it asks for that the installed one did not (the consent dialog's words, by the
-   *  one function), `asks` = all of them, `consent` = the press is an agreement (an enabled plugin whose agreed surface changes), the kernel it brings, whether
+   *  one function), `asks` = all of them, `consent` = the press is an agreement (an enabled plugin whose agreed surface changes), `asked` = turning it on would ask for one, the kernel it brings, whether
    *  the plugin's program runs now (it is ended for the move) */
   async function newsMore(id, pkg) {
     const rec = plugins.get(id), on = !!registry.enabled[id], had = new Map(capabilitySummary(rec && rec.manifest).map((i) => [i.id, i.params]));
@@ -219,7 +220,7 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
     const agreed = capabilitiesHash(pkg.manifest) === ((registry.trust[id] || {}).capabilitiesHash || null);   // (a manifest that does not read names no rights: what was agreed to is no new one)
     const asks = capabilitySummary(pkg.manifest), rights = agreed ? [] : asks.filter((i) => i.id !== 'none' && more(i));
     let kernel = null; try { kernel = pkg.kernel ? await kernelOf(id, pkg.kernel) : null; } catch (e) { log.warn?.(`[plugins] ${id}: what its new kernel weighs could not be told (${(e && e.code) || 'error'})`); }
-    return { rights, asks, enabled: on, consent: on && asksConsent(id, pkg.manifest), kernel, runs: !!(rec && rec.child) };
+    return { rights, asks, enabled: on, consent: on && asksConsent(id, pkg.manifest), asked: asksConsent(id, pkg.manifest), kernel, runs: !!(rec && rec.child) };
   }
   /** is what this manifest asks for another surface than the one agreed to? (the drift check's own question) */
   const asksConsent = (id, m) => needsConsent(m) && capabilitiesHash(m) !== ((registry.trust[id] || {}).capabilitiesHash || null);
@@ -478,7 +479,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   function get(id) { return plugins.get(id) || null; }
 
   /** the code a refusal is answered by (its words on the page) */
-  const codeOf = (e) => (e.payload && e.payload.code) || (e.whyCode === 'vault-locked' ? 'vault-locked' : e.code) || null;
+  const codeOf = (e) => (e.whyCode === 'vault-locked' ? 'vault-locked' : (e.payload && e.payload.code) || e.code) || null;   // (a locked vault first: its refusal carries the credential's code too)
   /** the manifest that stands on the disk now | null */
   const manifestOf = (id) => { try { return validateManifest(JSON.parse(fs.readFileSync(path.join(pluginsDir, id, 'vibespace-plugin.json'), 'utf-8')), { hostVersion, folderName: id, homeDir: os.homedir(), forbiddenRoots }).manifest; } catch { return null; } };
   async function install({ source, value, file, ref = null, credential = null, by = 'user' } = {}) {
@@ -560,6 +561,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     if (!rec) throw httpErr(404, `unknown plugin "${id}"`);
     const inst = registry.installs[id];
     if (!inst) throw httpErr(400, `"${id}" has no recorded install source (it was placed by hand) — reinstall it through Install plugin… to make it updatable`);
+    if (byCluster(id)) throw httpErr(409, `"${id}" follows the version your cluster names; the cluster updates it`, { code: 'updated_by_cluster' });
     if (inst.source === 'zip') throw httpErr(400, `"${id}" was installed from an uploaded file — upload the new .vsp through Install plugin… (it replaces the installed copy)`);
     let stopped = false;
     const onReady = async (pkg) => {
@@ -583,15 +585,16 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     // surface still trips the discovery drift check). The new fingerprint must
     // be recorded, or a later reinstall would compare against a stale one.
     registry.installs[id] = { ...inst, value: r.value, contentHash: r.contentHash || null, updatedAt: Date.now(), ...(inst.source === 'git' ? { ref: r.ref || null, sha: r.sha || null } : {}) };
-    if (expect && consent && registry.enabled[id]) { const m = manifestOf(id); if (m && asksConsent(id, m)) { registry.trust[id] = { trusted: true, trustedAt: Date.now(), capabilitiesHash: capabilitiesHash(m) }; tele('plugin-trusted', id); } }
-    saveRegistry();
+    let agreed = false;
+    if (expect && consent && registry.enabled[id]) { const m = manifestOf(id); if (m && asksConsent(id, m)) { registry.trust[id] = { trusted: true, trustedAt: Date.now(), capabilitiesHash: capabilitiesHash(m) }; agreed = true; } }
+    const saved = saveRegistry(); if (agreed && saved) tele('plugin-trusted', id);   // B-574d's law: counted once it is on the disk; a write that failed is said in the answer (`unsaved`)
     discover();
     const fresh = plugins.get(id);
     if (fresh?.enabled) { fresh.crashes = []; startChild(fresh); }
     news.settle(id); syncShims(); notify();
     if (inst.source === 'git') gitTestWaitsMoved();
     tele('plugin-update', `${inst.source} ${id}@${r.version}`);
-    return { plugin: list().find((p) => p.id === id), previous: r.previous, warnings: r.warnings, unchanged };
+    return { plugin: list().find((p) => p.id === id), previous: r.previous, warnings: r.warnings, unchanged, ...(saved ? {} : { unsaved: true }) };
   }
 
   // ── routes ──
@@ -730,7 +733,11 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   }
 
   discover();
-  if (autoStart) { for (const rec of plugins.values()) if (rec.enabled) startChild(rec); news.start(); }
+  if (autoStart) {
+    for (const rec of plugins.values()) if (rec.enabled) startChild(rec);
+    installer.putBack().then((ids) => { if (ids.length) reload(); }).catch((e) => log.warn?.(`[plugins] the trash could not be read for an update that was cut short (${(e && e.code) || 'error'})`));   // row B-44c1
+    news.start();
+  }
   syncShims();
   // lane engine-distribution: the Plugin Git credential's Test — `git ls-remote` of a repository this instance knows on the
   // credential's host (the fleet's source, else a recorded git install) — a human's click through the integration store
@@ -757,7 +764,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   } catch (e) { log.warn?.(`[plugins] the Plugin Git credential's Test is not registered (${e && e.message})`); }
   /** The install record of an id (the boot job compares it — source, value, ref — and never re-pulls the same). */
   const installRecord = (id) => (registry.installs[id] ? { ...registry.installs[id] } : null);
-  return { list, get, setEnabled, reload, shutdown, discover, syncShims, shimNames, install, uninstall, update, askRoute, installRecord, news, isTrusted: (id) => { if (hold.held()) return null; const r = plugins.get(id); return !!r && isTrusted(r); },
+  return { list, get, setEnabled, reload, shutdown, discover, syncShims, shimNames, install, uninstall, update, askRoute, installRecord, news, count: () => plugins.size, isTrusted: (id) => { if (hold.held()) return null; const r = plugins.get(id); return !!r && isTrusted(r); },
     held: () => hold.held(), heldWords: () => hold.words(), onLift: (fn) => { if (typeof fn === 'function' && hold.held()) liftWaiters.add(fn); }, SANDBOX_CSP, pluginsDir, shimDir, trashDir: installer.trashDir };
 }
 

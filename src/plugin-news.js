@@ -10,7 +10,8 @@
  *   standing    — the package found beside the installed one, by their manifests' versions: 'new' | 'same' (other content under the same
  *                 number) | 'lower' | 'none'.
  *   silenced    — «skip this version»: it, and everything not above it, is not told again; other content under the same number is.
- *   nextLook / openDue — once a day at a wandering hour; a page that opens looks again when the last look is over an hour old.
+ *   folderNews  — a folder goes by its number alone: a look reads its manifest, never all of it.
+ *   nextLook / lookDue / openDue — once a day at a wandering hour; a page that opens looks again when the last look is over an hour old.
  *   cutNotes / releaseNotes / titleNotes — what changed, from the package's CHANGELOG, else the releases' own texts, else the commits' titles. It is
  *                 ANOTHER PERSON'S TEXT: cleaned to plain words (no control sign, no sign that turns the reading direction, no link, no HTML
  *                 comment), at most NOTES_ENTRIES entries and NOTES_BYTES bytes, and `more` says how many entries are not shown.
@@ -26,6 +27,8 @@ function releaseAsset(rel) {
   const l = Array.isArray(rel && rel.assets) ? rel.assets : [], zips = l.filter((a) => /\.zip$/i.test(a.name || ''));
   return l.find((a) => /\.vsp$/i.test(a.name || '')) || (zips.length === 1 ? zips[0] : null);
 }
+/** what tells one release's package from another: its tag, and the file it holds now (an author may put another file under the same tag) */
+const releaseKey = (rel) => { const a = releaseAsset(rel) || {}; return [rel.tag_name, a.id, a.updated_at].filter(Boolean).join(' '); };
 /** the names that can be asked for and written down again: a git ref (a tag, a branch or a full sha: no leading `-`, no `..`, no `@{`), a release's tag.
  *  The installer refuses any other, so a source that names one is passed over */
 const REF_OK = /^(?!-)(?!.*\.\.)(?!.*@\{)[A-Za-z0-9._\/-]{1,100}$/, RELEASE_OK = /^[A-Za-z0-9._\/+@-]{1,200}$/;
@@ -96,6 +99,9 @@ function standing(have, found) {
   const o = releaseOrder(found.version, have.version);
   return o === null ? 'same' : o > 0 ? 'new' : o < 0 ? 'lower' : 'same';
 }
+/** what a folder's manifest ({version, needs}) says beside the installed package → what is written down of it | null: no higher number. The Update dialog, which reads
+ *  the whole folder, writes the same: other content under the same number is said in the dialog, never on the row for an hour and then gone */
+const folderNews = (have, m) => (standing({ version: have.version, id: null }, { version: m.version, id: 'folder' }) === 'new' ? { key: m.version, id: `folder ${m.version}`, version: m.version, needs: m.needs || null } : null);
 /** «Skip this version»: `skip` = {version, id} of what was skipped */
 function silenced(skip, kind, found) {
   if (!skip || !found) return false;
@@ -106,6 +112,8 @@ function silenced(skip, kind, found) {
 
 /** the next daily look: 20 to 28 hours after this one, drawn anew each time */
 const nextLook = (now, rand = Math.random) => now + DAY_FROM + Math.floor(rand() * DAY_SPAN);
+/** has that hour come? One further ahead than a look is ever put was written under a clock that stood wrong: it has */
+const lookDue = (nextAt, now) => !(nextAt > now) || nextAt - now > DAY_FROM + DAY_SPAN;
 /** the plugin list opens: is the last look over an hour old? (a time ahead of the clock counts as old) */
 const openDue = (at, now) => !(at > 0) || now - at > OPEN_MS || at > now;
 
@@ -161,4 +169,4 @@ function titleNotes(titles, total = titles.length) {
   return { entries: shown.length ? [{ version: '', head: '', body: shown.map((s) => `- ${s.replace(/^[-*]\s+/, '')}`).join('\n') }] : [], more: Math.max(0, total - shown.length) };
 }
 
-module.exports = { REF_OK, NOTES_ENTRIES, NOTES_BYTES, plainText, cutNotes, releaseNotes, titleNotes, SHA, releaseAsset, tagVersion, newerRelease, lookOf, refPatterns, parseRefs, refNews, standing, silenced, nextLook, openDue };
+module.exports = { REF_OK, NOTES_ENTRIES, NOTES_BYTES, plainText, cutNotes, releaseNotes, titleNotes, SHA, releaseAsset, releaseKey, tagVersion, newerRelease, lookOf, refPatterns, parseRefs, refNews, standing, folderNews, silenced, nextLook, lookDue, openDue };

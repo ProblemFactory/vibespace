@@ -6,16 +6,20 @@ import { t } from './i18n.js';
 import { ago, stampAt } from './page-time.js';
 
 const JSON_HDR = { 'Content-Type': 'application/json' };
-/** why its source could not be read, in the reader's words, by the hub's code | '' (no word for it); `stored` = a saved credential goes with it */
-export function whyWords(code, stored = false) {
+/** why its source could not be read, in the reader's words, by the hub's code | '' (no word for it); `stored` = a saved credential goes with it, `again` = VibeSpace
+ *  itself looks again when the vault opens (a row that its look has met; not while that is switched off, nor for a dialog) */
+export function whyWords(code, stored = false, again = false) {
   switch (code) {
-    case 'vault-locked': return t('the vault is locked; VibeSpace looks again once it is open');
+    case 'vault-locked': return again ? t('the vault is locked; VibeSpace looks again once it is open') : t('the vault is locked — For you names what waits on it; Unlock… there');
     case 'plugin_git_auth': return stored ? t('the host did not accept the saved credential') : t('the host lets nobody in without a credential');
     case 'plugin_git_credential': return t('the saved Plugin Git credential cannot be used');
     case 'plugin_git_hostkey': return t('the host showed another key than the saved one');
     case 'plugin_git_timeout': return t('the host did not answer in time');
     case 'plugin_git_ref_missing': return t('what it was installed from is not there any more');
     case 'plugin_gone': return t('this plugin is not installed any more');
+    case 'plugin_too_large': return t('the package is larger than a plugin may be');
+    case 'plugin_git_sent_on': return t('the host sent VibeSpace on to another one, and the saved credential is not given there');
+    case 'updated_by_cluster': return t('the cluster updates this plugin');
     case 'no_update_here': return t('there is no source to update it from');
     case 'another_plugin': return t('its source holds another plugin now');
     case 'plugin_moved_on': return t('its source has changed since you looked');
@@ -23,14 +27,14 @@ export function whyWords(code, stored = false) {
   }
 }
 /** …of a look that failed; one without a word: the general one, the hub's own sentence on hover */
-const failWords = (p) => whyWords(p.news.code, !!(p.install && p.install.credential)) || t('its source gave no usable answer');
-/** the line under a plugin's name → {text, tone: 'new' | 'warn' | '', title} | null (nothing to say) */
-export function newsLine(p) {
+const failWords = (p, look) => whyWords(p.news.code, !!(p.install && p.install.credential), !!(look && look.on)) || t('its source gave no usable answer');
+/** the line under a plugin's name (`look` = the list's own: does it look by itself?) → {text, tone: 'new' | 'warn' | '', title} | null (nothing to say) */
+export function newsLine(p, look = null) {
   const n = p && p.news; if (!n) return null;
   const at = n.version ? { version: n.version, have: p.version || '?', needs: n.needs || '' } : null;
   if (n.state === 'new') return { text: t('New version {version}, you have {have}', at), tone: 'new', title: '' };
   if (n.state === 'same') return { text: t('New content, still {version}', at), tone: 'new', title: '' };
-  if (n.code) return { text: t('Could not look for a new version: {why} ({when})', { why: failWords(p), when: stampAt(n.at, { words: true }) }), tone: 'warn', title: n.why || '' };
+  if (n.code) return { text: t('Could not look for a new version: {why} ({when})', { why: failWords(p, look), when: stampAt(n.at, { words: true }) }), tone: 'warn', title: n.why || '' };
   if (n.state === 'needs') return { text: t('Version {version} needs VibeSpace {needs} or later', at), tone: '', title: '' };
   if (n.state === 'skipped') return { text: t('{version} is skipped; you will hear of a higher one', at), tone: '', title: '' };
   if (n.state === 'cluster') return { text: t('Updated by the cluster, not offered here'), tone: '', title: '' };

@@ -118,7 +118,7 @@ export const ROWS = Object.freeze([
   ['src/server/oat-mint.js', 'file', 'press', 1, 'a long-lived token minted (a PTY)'],
   ['src/server/ops-routes.js', "'bash'", 'long', 1, 'the self-update'],
   ['src/server/permission-rules.js', 'cmd', 'press', 1, 'a local oracle asked'],
-  ['src/server/plugin-install.js', 'cmd', 'press', 1, 'a plugin\'s unzip'], ['src/server/plugin-install.js', 'gitBin', 'press', 1, 'a plugin\'s git install / Test'],
+  // a plugin's git and unzip (an install, its Test, and since row B-44c1 the daily look for a new version): through the starter — both rows struck
   ['src/server/plugin-loader.js', "path.join(rec.dir, 'server.js')", 'long', 1, 'an enabled plugin\'s process'],
   ['src/server/session-stdout.js', 'DTACH_CMD', 'long', 2, 'a conversation\'s attach / heal (bridge-watch\'s tick, ≤3 per hour)'],
   ['src/server/stdout/claude-stream-json.js', "'git'", 'start', 1, 'a local claude chat\'s init with the worktree flag'],

@@ -1011,10 +1011,11 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
   /** Row B-44c1: the kernel that a package which is NOT installed names (its kernel.json, read as text for the Update dialog — nothing is fetched, landed or run by
    *  it), beside the one in its place → {same: true, version} (that one, or the one that is downloaded and waits: nothing large is fetched) | {same: false, version,
    *  bytes, free, enough, first, inUse} | null: none, or one this computer cannot have (the download's refusals say those). `enough` = the download's own disk
-   *  rule; `first` = no kernel is in its place yet */
+   *  rule; `first` = no kernel is in its place yet. A plugin that runs the program its owner names takes no kernel: null */
   async function kernelOf(id, doc) {
     await ready;
-    const sid = String(id || ''), rec = record.engines[sid], have = rec && rec.kernel, plan = planOf(sid);
+    const sid = String(id || ''); if (userSourced(sid)) return null;
+    const rec = record.engines[sid], have = rec && rec.kernel, plan = planOf(sid);
     const m = EK.kernelManifestVerdict(doc, { tag: plan.tag, fleet: fleetKernelFor(sid), id: sid, label: labelOf(sid) });
     if (!m.ok) return null;
     if ([have, rec && rec.next].some((k) => k && k.sha256 === m.sha256)) return { same: true, version: m.version };

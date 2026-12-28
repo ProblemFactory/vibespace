@@ -340,6 +340,9 @@ await step('⑨', async () => {
     return { vw: innerWidth, vh: innerHeight, box: R(d), head: d.querySelector('.ucl-head').textContent, presses: [...d.querySelectorAll('.plugin-update-actions button')].map((b) => ({ text: b.textContent.trim(), ...R(b) })), list: { h: list.clientHeight, all: list.scrollHeight }, text: { h: text.clientHeight, all: text.scrollHeight }, clear: Math.round(foot.top - last.bottom), under: Math.round(d.getBoundingClientRect().bottom - foot.bottom), right: (d.querySelector('.plugin-update-facts li.is-warn') || {}).textContent || null,
       wide: [...d.querySelectorAll('.dialog-body, .dialog-body *')].filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).map((e) => (e.className || e.tagName) + ' ' + e.scrollWidth + '>' + e.clientWidth).slice(0, 5) }; })()`;
   const laid = (m) => !!m && m.box.l >= 0 && m.box.t >= 0 && m.box.r <= m.vw && m.box.b <= m.vh && m.presses.every((b) => b.l >= m.box.l && b.r <= m.box.r && b.t >= m.box.t && b.b <= m.box.b) && m.wide.length === 0 && m.clear >= 6 && m.under <= 16 && m.text.all <= m.text.h + 1 && m.list.h >= 96 && m.list.all > m.list.h;
+  /** the dialog has come to rest: laid out the same on three looks in a row */
+  const still11 = async () => { let was = null, n = 0; return until11(async () => { const now = J(await evalJs(LAID)); n = now === was && now !== 'null' ? n + 1 : 0; was = now; return n >= 2; }); };
+  const until11 = async (is, ms = 8000) => { const end = Date.now() + ms; for (;;) { if (await is()) return true; if (Date.now() > end) return false; await evalJs('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))'); } };
   const w11 = await evalJs(LAID); await shot('update-wide');
   check(`⑪ the Update dialog at 1000 × 600: inside the viewport, its presses in view and clear of the text, nothing wider than its box, the notes scroll in their own (${J(w11 && { box: w11.box, list: w11.list, text: w11.text, clear: w11.clear, under: w11.under, wide: w11.wide })})`, on11 === true && drawn11 && laid(w11), w11);
   check(`⑪ it says the two versions, the one right that is new, and that the press agrees to it (${J(w11 && [w11.head, w11.presses.map((b) => b.text)])})`, !!w11 && w11.head === '0.1.0 → 0.2.0有可用更新' && verdictOf(/它多要一项权限/.test(w11.right || '')) && verdictOf(/子进程/.test(w11.right || '')) && J(w11.presses.map((b) => b.text)) === J(['跳过这个版本', '取消', '同意并更新到 0.2.0']), w11);
@@ -354,11 +357,11 @@ await step('⑨', async () => {
   const reopened = await realClick(`${hrow} .plugin-update`), again11 = await waitFor(`(() => { const d = document.querySelector('#plugin-update-dialog'); return !!d && !!d.querySelector('.plugin-update-go'); })()`, 20000);
   check('⑪ a real press on it opens the dialog', !!reopened && verdictOf(again11), { reopened, miss: realClick.lastMiss });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
-  await waitFor(`innerWidth === 390`, 4000); await sleep(400);
+  await waitFor(`innerWidth === 390`, 4000); await still11();
   const p11 = await evalJs(LAID); await shot('update-phone');
   check(`⑪ …at a phone's 390 × 780 the same (${J(p11 && { box: p11.box, presses: p11.presses, list: p11.list, text: p11.text, clear: p11.clear, under: p11.under, wide: p11.wide })})`, laid(p11), p11);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1000, height: 600, deviceScaleFactor: 1, mobile: false });
-  await waitFor(`innerWidth === 1000`, 4000); await sleep(400);
+  await waitFor(`innerWidth === 1000`, 4000); await still11();
   const sk11 = await realClick('#plugin-update-dialog .plugin-update-skip'), skipped11 = await waitFor(SHUT, 8000);
   await evalJs('app.openPluginsDialog(); true');   // the window that was a phone's for a moment stands without its panel: opened again, as a person does
   const back11 = await waitFor(`(() => { const r = document.querySelector('${hrow}'), m = r && r.querySelector('.rail-row-more'); return !!m && m.getClientRects().length > 0 && r.textContent.includes('0.2.0') && ![...r.querySelectorAll('button')].some((b) => b.textContent.trim() === '更新…' && b.getClientRects().length); })()`, 15000);
@@ -366,7 +369,7 @@ await step('⑨', async () => {
 
   // ⑩ B-6944's round ① — THE FIRST FOCUS IS THE FIRST STOP: an update HELD in flight (its POST paused at the page's door, its dialog closed: Update…
   // is off while it runs and says why), the «⋯» opened by Enter — the focus on the OFF «更新…» (never on «卸载…» behind it)
-  // what the dialog reads redraws the plugin list (render(): two requests, the body cleared between them) — wait for the NEW row
+  // what the dialog of ⑪ read, and its «跳过这个版本», drew the row anew — wait for the NEW row
   const NEWROW = `(() => { const r = document.querySelector('${hrow}'); return !!r && !r.dataset.k10old && !!r.querySelector('.rail-row-more'); })()`;
   check('⑩ the plugin list redrawn after ⑨\'s dialog (a new row, not the one it was pressed on)', verdictOf(await waitFor(NEWROW, 15000)));
   try {

@@ -3,7 +3,7 @@
 // §3.2 "打包/分发/版本", docs/plugins.md). Four ways a plugin package reaches
 // data/plugins/<id>/, ONE staging pipeline:
 //   path            copy a local directory holding vibespace-plugin.json
-//   git             `git clone --depth 1` (execFile, 60s, https/ssh forms only — no shell)
+//   git             one ref fetched at depth 1 (60 s and a bound in bytes, https/ssh forms only — no shell)
 //   zip             a `.vsp` (= zip) upload, extracted with the system `unzip`
 //                   (the same tool src/routes/files.js archive ops use), Zip-Slip-proof
 //   github-release  owner/repo[@tag] → the release's *.vsp asset via the public
@@ -44,10 +44,10 @@ const fsp = require('fs/promises');
 const crypto = require('crypto');
 const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
 const { validateManifest } = require('../plugin-manifest');
 const { SafeFs } = require('../safe-fs.js');   // a folder moved across disks is copied by the file pool's worker (moveDir)
 const { serviceEnv } = require('../agent-env.js');
+const { childStarter } = require('./child-starter.js');
 const { shredFile } = require('../secret-file.js');
 const { readExact } = require('../read-exact.js');   // THE counted reader (test-positional-read-census)
 const IR = require('../integration-registry.js'); // PURE: the credential's `why` in words (a locked vault, none set)
@@ -56,6 +56,7 @@ const N = require('../plugin-news.js'); // PURE: which release or tag an Update 
 const SKF = require('../ssh-key-format.js'); // PURE: the known_hosts lines of the pin (lane lg-remote-hardening)
 
 const MANIFEST = 'vibespace-plugin.json';
+const MOVING = 'moving';                      // in a trash copy: this one was taken from its place, and no other stands there yet
 const MAX_ZIP_BYTES = 50 * 1024 * 1024;       // upload / release asset cap
 const MAX_PACKAGE_BYTES = 200 * 1024 * 1024;  // unpacked cap (path/git/zip)
 const MAX_PACKAGE_FILES = 20000;
@@ -63,6 +64,9 @@ const MAX_MANIFEST_BYTES = 1024 * 1024;
 const TITLES_DEPTH = 60;                      // the history read for a plugin that keeps no notes: its commits' titles
 const MAX_PACKAGE_DEPTH = 32;                 // a bounded walk (symlinks are refused, but depth is still capped)
 const GIT_TIMEOUT_MS = 60000;
+const TITLES_BYTES = 16 * 1024 * 1024;        // …and what that history may weigh (a host may send the files with it all the same)
+const MEASURE_MS = 1000;                      // a git child's folder is measured this often while it writes
+const SAID_MAX = 8 * 1024 * 1024;             // what a program may say
 const MAX_VERSION_LENGTH = 100;
 const GH_SPEC_RE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?:@([A-Za-z0-9._\/+@-]{1,200}))?$/;   // (a tag may be «kit@0.2.0» or «v1.0.0+b1»: the record of an install names it)
 /** lane engine-distribution: a git ref — a tag, a branch or a full sha (no leading `-`, no `..`, no `@{`); the ONE grammar, src/plugin-news.js */
@@ -71,15 +75,47 @@ const GIT_SHA_RE = /^[0-9a-f]{40}$/;
 /** The ONE integration row a private repository's credential is kept in (src/integration-registry.js). */
 const GIT_CREDENTIAL_ROW = 'plugin-git';
 /** Every named refusal of a git install (the route answers `{error, code}`; the panel and the boot notice say them). */
-const GIT_CODES = Object.freeze(['plugin_git_spec', 'plugin_git_auth', 'plugin_git_ref_missing', 'plugin_git_timeout', 'plugin_git_credential', 'plugin_git_failed', 'plugin_tree_rejected', 'plugin_git_hostkey']);
+const GIT_CODES = Object.freeze(['plugin_git_spec', 'plugin_git_auth', 'plugin_git_ref_missing', 'plugin_git_timeout', 'plugin_git_credential', 'plugin_git_failed', 'plugin_tree_rejected', 'plugin_git_hostkey', 'plugin_too_large', 'plugin_git_sent_on']);
 const codedErr = (status, code, msg) => Object.assign(httpErr(status, msg), { code, payload: { code } });
 
-const run = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
-  execFile(cmd, args, { maxBuffer: 8 * 1024 * 1024, ...opts }, (err, stdout, stderr) => {
-    if (err) { const e = new Error((String(stderr || '').trim() || err.message).split('\n')[0].slice(0, 300)); e.code = err.code; return reject(e); }
-    resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
-  });
-});
+/** a refusal that is about the package itself: read again, the same one is refused again, so a look remembers it (row B-44c1) */
+const unfit = (status, msg) => Object.assign(codedErr(status, status === 413 ? 'plugin_too_large' : 'plugin_tree_rejected', msg), { unfit: true });
+const sizeOf = (b) => (b >= 1048576 ? `${Math.round(b / 1048576)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+/** GIT AND UNZIP RIDE THE HUB'S STARTER (src/server/child-starter.js; row B-44c1, 主开发 r18703): the look for a new version runs by itself each day, and a
+ *  program started from here forks the whole hub and holds everybody. `env` = the child's whole env → the starter's answer */
+const runProgram = (cmd, args, { env, timeout, ...more }) => childStarter().run(cmd, args, { wholeEnv: true, env, timeoutMs: timeout, maxBuffer: SAID_MAX, capture: true, ...more });
+const ended = (r) => !!r && r.code === 0 && !r.unknown && !r.timedOut && !r.overflow;
+/** why it did not end well, where it said nothing itself */
+const endWords = (cmd, r) => (!r || r.unknown ? `VibeSpace's helper that starts programs gave no answer about ${cmd}` : r.timedOut ? `${cmd} did not finish in time` : r.overflow ? `${cmd} said more than ${sizeOf(SAID_MAX)}` : r.error ? `${cmd} could not be started (${r.error})` : `${cmd} ended with ${r.signal || `code ${r.code}`}`);
+/** unzip. `own` = what it refused is the archive itself, by its exit code (never a full disk, 50, nor memory, 4 to 7) */
+const ARCHIVE_FAULTS = [2, 3, 9, 11, 51, 81, 82];
+async function run(cmd, args, { timeout = 30000 } = {}) {
+  const r = await runProgram(cmd, args, { env: serviceEnv(process.env), timeout }); if (ended(r)) return r;
+  throw Object.assign(new Error((String((r && r.stderr) || '').trim() || endWords(cmd, r)).split('\n')[0].slice(0, 300)), { code: r ? r.code : null, own: !!r && !r.timedOut && ARCHIVE_FAULTS.includes(r.code) });
+}
+
+/** what a folder takes of the disk, in bytes, counted no further than past `most`: a small file takes its whole block (a file that goes meanwhile is nothing) */
+async function bytesIn(dir, most) {
+  let n = 0;
+  const walk = async (d) => {
+    for (const e of await fsp.readdir(d, { withFileTypes: true }).catch(() => [])) {
+      if (n > most) return;
+      const p = path.join(d, e.name); if (e.isDirectory()) await walk(p); else n += await fsp.lstat(p).then((st) => Math.max(st.size, (st.blocks || 0) * 512), () => 0);
+    }
+  };
+  await walk(dir); return n;
+}
+/** WHAT A GIT CHILD MAY WRITE (row B-44c1: the look fetches with nobody there, onto the disk where every store lies, and git knows no such bound): `dir` is measured
+ *  while `act` runs, and once when it has ended; past `most` bytes it is ended there and then, by a name of its own. `act` gets the signal that ends it */
+async function within(dir, { most, everyMs = MEASURE_MS, cap = most }, act) {
+  const end = new AbortController(); let over = false, done = false, timer = null;
+  const look = async () => { const n = await bytesIn(dir, most); if (done) return; if (n > most) { over = true; end.abort(); } else timer = setTimeout(look, everyMs); };
+  timer = setTimeout(look, everyMs);
+  const r = await act(end.signal).then((v) => ({ v }), (e) => ({ e })); done = true; clearTimeout(timer);
+  if (over || (await bytesIn(dir, most)) > most) throw unfit(413, `git: the package is larger than ${sizeOf(cap)}, the most a plugin may hold — nothing of it was kept`);
+  if (r.e) throw r.e; return r.v;
+}
 
 const httpErr = (status, msg) => Object.assign(new Error(msg), { status });
 
@@ -97,16 +133,16 @@ async function auditTree(root, { maxFiles = MAX_PACKAGE_FILES, maxBytes = MAX_PA
   let files = 0, bytes = 0;
   const entries = [];
   const walk = async (dir, depth) => {
-    if (depth > maxDepth) throw httpErr(400, `package nests deeper than ${maxDepth} directories`);
+    if (depth > maxDepth) throw unfit(400, `package nests deeper than ${maxDepth} directories`);
     for (const d of await fsp.readdir(dir, { withFileTypes: true })) {
       const p = path.join(dir, d.name);
-      if (d.isSymbolicLink()) throw httpErr(400, `package contains a symlink (${path.relative(root, p)}) — symlinks are refused in plugin packages`);
+      if (d.isSymbolicLink()) throw unfit(400, `package contains a symlink (${path.relative(root, p)}) — symlinks are refused in plugin packages`);
       if (d.isDirectory()) { await walk(p, depth + 1); continue; }
-      if (!d.isFile()) throw httpErr(400, `package contains a non-regular file (${path.relative(root, p)})`);
+      if (!d.isFile()) throw unfit(400, `package contains a non-regular file (${path.relative(root, p)})`);
       const st = await fsp.stat(p);
       files++; bytes += st.size;
-      if (files > maxFiles) throw httpErr(413, `package has more than ${maxFiles} files`);
-      if (bytes > maxBytes) throw httpErr(413, `package is larger than ${Math.round(maxBytes / 1048576)} MB`);
+      if (files > maxFiles) throw unfit(413, `package has more than ${maxFiles} files`);
+      if (bytes > maxBytes) throw unfit(413, `package is larger than ${sizeOf(maxBytes)}`);
       entries.push({ rel: path.relative(root, p), size: st.size, abs: p });
     }
   };
@@ -133,14 +169,16 @@ function hashFile(p) {
 
 /** Does it stand? — existsSync's answer, off the loop (B-574d: every look and every write of a stage, a move and the trash). */
 const stands = (p) => fsp.stat(p).then(() => true, () => false);
+/** …of a file that a package must have: only «there is none» is the package's fault (a disk or a file table in trouble is no answer) */
+const holds = (p) => fsp.stat(p).then(() => true, (e) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; });
 
 /** The directory inside `stage` that holds the manifest: the root, or a single
  *  top-level folder (GitHub zips / cp of a folder wrap the package once). */
 async function findPackageRoot(stage) {
-  if (await stands(path.join(stage, MANIFEST))) return stage;
+  if (await holds(path.join(stage, MANIFEST))) return stage;
   const entries = (await fsp.readdir(stage, { withFileTypes: true })).filter((d) => !d.name.startsWith('.') && d.name !== '__MACOSX');
-  if (entries.length === 1 && entries[0].isDirectory() && await stands(path.join(stage, entries[0].name, MANIFEST))) return path.join(stage, entries[0].name);
-  throw httpErr(400, `no ${MANIFEST} at the package root`);
+  if (entries.length === 1 && entries[0].isDirectory() && await holds(path.join(stage, entries[0].name, MANIFEST))) return path.join(stage, entries[0].name);
+  throw unfit(400, `no ${MANIFEST} at the package root`);
 }
 
 function expandTilde(p) { return p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p; }
@@ -213,14 +251,13 @@ const shq = (p) => `'${String(p).replace(/'/g, `'\\''`)}'`;
  *  (GIT_CONFIG_NOSYSTEM), no HOME / XDG file (GIT_CONFIG_GLOBAL=/dev/null) — the URL git dials is the URL credentialFor
  *  judged. A TLS-inspecting egress's trust root therefore rides the egress door's GIT_SSL_CAINFO / GIT_SSL_CAPATH (round 3:
  *  a HOME `http.sslCAInfo` is never read, and a git on libcurl-GnuTLS ignores SSL_CERT_FILE). → {stdout, stderr} | throws
- *  {killed, stderr}. */
-function gitRun(gitBin, args, { add = {}, timeout = GIT_TIMEOUT_MS } = {}) {
-  return new Promise((resolve, reject) => {
-    execFile(gitBin, args, { timeout, maxBuffer: 8 * 1024 * 1024, env: serviceEnv(process.env, { egress: true, add: { GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes', ...add } }) }, (err, stdout, stderr) => {
-      if (err) return reject(Object.assign(new Error(String(stderr || err.message || '').trim().slice(0, 600) || 'git failed'), { killed: !!err.killed || err.signal === 'SIGTERM', exit: err.code }));
-      resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
-    });
-  });
+ *  {killed, exit}. */
+async function gitRun(gitBin, args, { add = {}, timeout = GIT_TIMEOUT_MS, net = false, signal = null } = {}) {
+  const env = serviceEnv(process.env, { egress: true, add: { GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes', ...add } });
+  const r = await runProgram(gitBin, args, { env, timeout, ...(net ? { session: {} } : {}), ...(signal ? { signal } : {}) });   // `net`: the programs it starts for the road end with it
+  if (ended(r)) return { stdout: r.stdout, stderr: r.stderr };
+  if (!r || r.unknown) throw codedErr(503, 'plugin_git_failed', `git: ${endWords('git', r)} — try again in a moment`);
+  throw Object.assign(new Error(String(r.stderr || '').trim().slice(0, 600) || endWords('git', r)), { killed: !!r.timedOut || r.signal === 'SIGTERM', exit: r.code });
 }
 /** A git failure → its NAMED code + the owner's words (the first line of git's own, never a value). */
 function gitFailure(e, { url, ref, cred, timeout = GIT_TIMEOUT_MS }) {
@@ -249,6 +286,8 @@ function gitFailure(e, { url, ref, cred, timeout = GIT_TIMEOUT_MS }) {
     return codedErr(400, 'plugin_git_hostkey', `git: ${host} ${what} — nothing was fetched; compare the keys the host publishes${fp ? ` (it showed ${fp[1]})` : ''}, then ${door} (${said.slice(0, 160)})`);
   }
   if (e && e.killed) return codedErr(504, 'plugin_git_timeout', `git: ${gitHostOf(url) || 'the host'} did not finish within ${+(timeout / 1000).toFixed(1)} s (its limit) — nothing was installed`);
+  const asked = cred && cred.kind === 'token' ? /could not read (?:Username|Password) for 'https?:\/\/(?:[^@'\/]*@)?([^'\/]+)/i.exec(t) : null;   // whom git asked for: the credential answers its own host alone (credentialFiles)
+  if (asked && asked[1].toLowerCase().replace(/:443$/, '') !== cred.host) return codedErr(400, 'plugin_git_sent_on', `git: ${cred.host} sent git on to ${asked[1].slice(0, 100)}, and the Plugin Git credential is for ${cred.host} alone — if the repository has moved, install the plugin from its new address`);
   if (/could not read (?:Username|Password)|Authentication failed|terminal prompts disabled|Permission denied \(publickey|HTTP Basic: Access denied|Invalid username or password|\b40[13]\b|not authorized|access denied|Repository not found|repository '.*' not found|Host key verification failed/i.test(t))
     return codedErr(400, 'plugin_git_auth', `git: ${gitHostOf(url) || 'the host'} refused ${cred ? `the ${cred.kind === 'key' ? 'deploy key' : 'token'} of the Plugin Git credential (${cred.host})` : 'an anonymous clone'} — ${cred ? 'check that it can read this repository' : 'a private repository needs the Plugin Git credential (Integrations → Plugins, or the cluster\'s preset)'} (${line.slice(0, 160)})`);
   if (/couldn't find remote ref|not our ref|no such remote ref|unknown revision|Could not find remote branch|invalid refspec|did not match any|no matching remote head/i.test(t))
@@ -268,7 +307,10 @@ async function credentialFiles(stage, cred, { writeFile = fsp.writeFile } = {}) 
     if (cred.kind === 'token') {
       const tok = await put('token', cred.token, 0o600);
       const usr = await put('user', cred.username, 0o600);
-      const ask = await put('askpass', `#!/bin/sh\ncase "$1" in\n  [Uu]sername*) cat ${shq(usr)} ;;\n  *) cat ${shq(tok)} ;;\nesac\n`, 0o700);
+      // git's question ENDS with the host that asks («Username for 'https://host': », «Password for 'https://user@host': »). A host may send git on to another
+      // one, which then asks: only the credential's own host is answered, over https (row B-44c1: a look asks each day, with nobody there)
+      const own = [cred.host, ...(/:\d+$/.test(cred.host) ? [] : [`${cred.host}:443`])].flatMap((h) => [`*${shq(` for 'https://${h}': .`)}`, `*${shq(" for 'https://")}*${shq(`@${h}': .`)}`]).join('|');
+      const ask = await put('askpass', `#!/bin/sh\ncase "$(printf '%s.' "$1" | tr '[:upper:]' '[:lower:]')" in\n  ${own}) ;;\n  *) exit 1 ;;\nesac\ncase "$1" in\n  [Uu]sername*) cat ${shq(usr)} ;;\n  *) cat ${shq(tok)} ;;\nesac\n`, 0o700);
       return { dir, files, add: { GIT_ASKPASS: ask } };
     }
     const key = await put('key', cred.key.endsWith('\n') ? cred.key : cred.key + '\n', 0o600);
@@ -287,9 +329,11 @@ async function shredCredentials(c) {
   await fsp.rm(c.dir, { recursive: true, force: true }).catch(() => {});
   return gone && !(await stands(c.dir));
 }
+/** a tree that could not be read is refused by the tree's name; one that was judged keeps its own */
+const rejected = (e) => (e.unfit ? e : Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }));
 /** THE CLONE: an empty repository, ONE ref fetched at depth 1 (the remote's HEAD when none is named; a tag, a branch or a full
  *  sha otherwise), checked out detached; the sha recorded (a named sha must be what arrived); `.git` removed. */
-async function stageFromGit(value, stage, { ref: refIn = null, cred = null, gitBin = 'git', timeout = GIT_TIMEOUT_MS } = {}) {
+async function stageFromGit(value, stage, { ref: refIn = null, cred = null, gitBin = 'git', timeout = GIT_TIMEOUT_MS, bytes = MAX_PACKAGE_BYTES, everyMs = MEASURE_MS } = {}) {
   const spec = gitSpecOf(value, refIn);
   const dest = path.join(stage, 'pkg');
   let c = null, sha = null;
@@ -297,15 +341,16 @@ async function stageFromGit(value, stage, { ref: refIn = null, cred = null, gitB
     if (cred) c = await credentialFiles(stage, cred);
     const add = c ? c.add : {};
     await gitRun(gitBin, ['init', '--quiet', dest]);
-    await gitRun(gitBin, ['-C', dest, '-c', 'credential.helper=', 'fetch', '--depth', '1', '--quiet', '--no-tags', '--', spec.url, spec.ref || 'HEAD'], { add, timeout });
-    await gitRun(gitBin, ['-C', dest, 'checkout', '--quiet', '--detach', 'FETCH_HEAD']);
+    // the pack (about as large as the files are, at most), then the files beside it, each up to a block larger on the disk than it says
+    await within(dest, { most: bytes * 1.1, cap: bytes, everyMs }, (signal) => gitRun(gitBin, ['-C', dest, '-c', 'credential.helper=', 'fetch', '--depth', '1', '--quiet', '--no-tags', '--', spec.url, spec.ref || 'HEAD'], { add, timeout, net: true, signal }));
+    await within(dest, { most: bytes * 2.2 + MAX_PACKAGE_FILES * 4096, cap: bytes, everyMs }, (signal) => gitRun(gitBin, ['-C', dest, 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], { signal }));
     sha = (await gitRun(gitBin, ['-C', dest, 'rev-parse', 'HEAD'])).stdout.trim();
   } catch (e) { throw e && e.code && GIT_CODES.includes(e.code) ? e : gitFailure(e, { url: spec.url, ref: spec.ref, cred, timeout }); }
   finally { await shredCredentials(c); }
   if (!GIT_SHA_RE.test(sha || '')) throw codedErr(400, 'plugin_git_failed', 'git: the clone names no commit');
   if (spec.ref && GIT_SHA_RE.test(spec.ref) && sha !== spec.ref) throw codedErr(400, 'plugin_git_ref_missing', `git: asked for ${spec.ref}, the repository answered ${sha}`);
   await fsp.rm(path.join(dest, '.git'), { recursive: true, force: true }).catch(() => {});
-  try { await auditTree(dest, { hash: false }); } catch (e) { throw Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }); }
+  try { await auditTree(dest, { hash: false, maxBytes: bytes }); } catch (e) { throw rejected(e); }
   return { dir: dest, ref: spec.ref, sha, url: spec.url };
 }
 /** ONE `git ls-remote <url> <patterns>` with the credential (the same files, the same shredding): the credential row's Test asks for HEAD, the
@@ -317,7 +362,7 @@ async function lsRemote(url, { patterns = ['HEAD'], cred = null, gitBin = 'git',
   let c = null;
   try {
     if (cred) c = await credentialFiles(stage, cred);
-    const r = await gitRun(gitBin, ['-c', 'credential.helper=', 'ls-remote', '--', spec.url, ...patterns], { add: c ? c.add : {}, timeout });
+    const r = await gitRun(gitBin, ['-c', 'credential.helper=', 'ls-remote', '--', spec.url, ...patterns], { add: c ? c.add : {}, timeout, net: true });
     const head = (r.stdout.split('\n')[0] || '').split(/\s+/)[0];
     return { ok: true, host: spec.host, head: GIT_SHA_RE.test(head) ? head : null, text: r.stdout };
   } catch (e) { throw e && e.code && GIT_CODES.includes(e.code) ? e : gitFailure(e, { url: spec.url, ref: null, cred }); }
@@ -329,23 +374,23 @@ async function lsRemote(url, { patterns = ['HEAD'], cred = null, gitBin = 'git',
  *  recent versions, but a listing pass is cheap and version-proof). */
 async function stageFromZip(zipPath, stage) {
   let st; try { st = await fsp.stat(zipPath); } catch { throw httpErr(400, 'zip: file missing'); }
-  if (st.size > MAX_ZIP_BYTES) throw httpErr(413, `zip: larger than ${Math.round(MAX_ZIP_BYTES / 1048576)} MB`);
+  if (st.size > MAX_ZIP_BYTES) throw unfit(413, `zip: larger than ${Math.round(MAX_ZIP_BYTES / 1048576)} MB`);
   let listing;
   try { listing = (await run('unzip', ['-Z1', zipPath], { timeout: 30000 })).stdout; }
-  catch (e) { throw httpErr(400, `not a readable .vsp/.zip archive: ${e.message}`); }
+  catch (e) { throw (e.own ? unfit : httpErr)(400, `not a readable .vsp/.zip archive: ${e.message}`); }
   // what it says it unpacks to is read before a byte is written (its archive is small, its files may not be)
   const total = /, (\d+) bytes uncompressed/.exec((await run('unzip', ['-Zt', zipPath], { timeout: 30000 }).catch(() => ({ stdout: '' }))).stdout || '');
-  if (total && Number(total[1]) > MAX_PACKAGE_BYTES) throw httpErr(413, `zip: it unpacks to more than ${Math.round(MAX_PACKAGE_BYTES / 1048576)} MB`);
+  if (total && Number(total[1]) > MAX_PACKAGE_BYTES) throw unfit(413, `zip: it unpacks to more than ${Math.round(MAX_PACKAGE_BYTES / 1048576)} MB`);
   const names = listing.split('\n').filter(Boolean);
-  if (!names.length) throw httpErr(400, 'zip: archive is empty');
-  if (names.length > MAX_PACKAGE_FILES) throw httpErr(413, `zip: more than ${MAX_PACKAGE_FILES} entries`);
+  if (!names.length) throw unfit(400, 'zip: archive is empty');
+  if (names.length > MAX_PACKAGE_FILES) throw unfit(413, `zip: more than ${MAX_PACKAGE_FILES} entries`);
   for (const n of names) {
-    if (n.startsWith('/') || n.includes('\\') || n.split('/').some((seg) => seg === '..')) throw httpErr(400, `zip: refused entry "${n.slice(0, 80)}" (path traversal)`);
+    if (n.startsWith('/') || n.includes('\\') || n.split('/').some((seg) => seg === '..')) throw unfit(400, `zip: refused entry "${n.slice(0, 80)}" (path traversal)`);
   }
   const dest = path.join(stage, 'pkg');
   await fsp.mkdir(dest, { recursive: true });
   try { await run('unzip', ['-q', '-o', zipPath, '-d', dest], { timeout: 120000 }); }
-  catch (e) { if (!(e.code === 1)) throw httpErr(400, `unzip failed: ${e.message}`); } // exit 1 = warnings only
+  catch (e) { if (!(e.code === 1)) throw (e.own ? unfit : httpErr)(400, `unzip failed: ${e.message}`); } // exit 1 = warnings only
   await auditTree(dest, { hash: false });
   return dest;
 }
@@ -382,13 +427,14 @@ async function stageFromGithubRelease(value, stage, { newest = false } = {}) {
   const rel = (newest && tag ? N.newerRelease(await askGithub(value, LISTED), tag) : null) || await askGithub(value, tag ? '/tags/' + encodeURIComponent(tag) : '/latest');
   const assets = Array.isArray(rel.assets) ? rel.assets : [], asset = N.releaseAsset(rel);
   if (!asset) throw httpErr(400, `github-release: release ${rel.tag_name || ''} has no *.vsp asset (assets: ${assets.map((a) => a.name).join(', ') || 'none'})`);
-  if (Number(asset.size) > MAX_ZIP_BYTES) throw httpErr(413, `github-release: asset ${asset.name} is larger than ${Math.round(MAX_ZIP_BYTES / 1048576)} MB`);
+  if (Number(asset.size) > MAX_ZIP_BYTES) throw unfit(413, `github-release: asset ${asset.name} is larger than ${Math.round(MAX_ZIP_BYTES / 1048576)} MB`);
   const zipPath = path.join(stage, 'asset.vsp');
   try {
     const r = await fetchWithTimeout(asset.browser_download_url, { headers: { 'user-agent': GH_HEADERS['user-agent'] } }, 120000);
     if (!r.ok) throw new Error(`download answered ${r.status}`);
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_ZIP_BYTES) throw new Error('asset exceeds the size cap');
+    if (Number.isFinite(asset.size) && buf.length !== asset.size) throw new Error(`the download of ${asset.name} is not the file that was released (${buf.length} bytes, GitHub names ${asset.size})`);   // (a proxy's own page in its place: no fault of the package)
     await fsp.writeFile(zipPath, buf);
   } catch (e) { throw httpErr(400, `github-release: ${e.message}`); }
   const dir = await stageFromZip(zipPath, stage);
@@ -412,7 +458,7 @@ async function moveDir(from, to) {
   await fsp.rm(from, { recursive: true, force: true }); // only after the copy succeeded — a move, never a delete
 }
 
-function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = console, integrations = () => null, gitBin = 'git', gitTimeoutMs = GIT_TIMEOUT_MS, filePool = () => null } = {}) {
+function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = console, integrations = () => null, gitBin = 'git', gitTimeoutMs = GIT_TIMEOUT_MS, filePool = () => null, bounds = {} } = {}) {   // `bounds` = {bytes, everyMs}: a suite's small package cap
   const pluginsDir = path.join(rootDir, 'data', 'plugins');
   const stateDir = path.join(rootDir, 'data', 'plugins-state');
   const stagingDir = path.join(rootDir, 'data', 'plugins-staging');
@@ -463,6 +509,22 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     }
   })().catch((e) => log.warn?.(`[plugins] the staging folder could not be swept (${(e && e.code) || 'error'})`));
 
+  /** A STOP IN THE MIDDLE OF AN UPDATE: the old folder was taken from its place and the new one was not there yet (its trash copy still holds the mark of that move).
+   *  At the next start the old one is put back → the ids */
+  async function putBack() {
+    const back = [];
+    for (const n of await fsp.readdir(trashDir).catch(() => [])) {
+      const mark = path.join(trashDir, n, MOVING), old = path.join(trashDir, n, 'plugin'), id = await fsp.readFile(mark, 'utf8').then((x) => path.basename(x), () => null);
+      if (!id || moving.has(id)) continue;
+      try {
+        const place = path.join(pluginsDir, id);
+        if (!(await stands(place)) && await stands(old)) { await holdFor(id, () => moveDir(old, place)); back.push(id); log.warn?.(`[plugins] ${id}: VibeSpace stopped in the middle of its update — the version before is back in its place`); }
+        await fsp.rm(mark, { force: true });
+      } catch (e) { log.warn?.(`[plugins] ESPECIAL: ${id}: an update was cut short and the version before could not be put back (${(e && e.code) || 'error'}) — it is in ${old}`); }
+    }
+    return back;
+  }
+
   // ONE MOVE A PLUGIN AT A TIME: a move across disks takes seconds with the loop free, and a second act on the same plugin in between would
   // meet a folder half gone (its removal's last step would take away what an install had just put there)
   const moving = new Set();
@@ -479,6 +541,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     if (!hasDir && !hasState) return null;
     const dest = path.join(trashDir, `${id}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
     await fsp.mkdir(dest, { recursive: true });
+    if (hasDir && reason !== 'uninstall') await fsp.writeFile(path.join(dest, MOVING), id);   // until the new package stands: a stop in between is put right by the next start (putBack)
     if (hasDir) await moveDir(pdir, path.join(dest, 'plugin'));
     if (reason === 'uninstall' && hasState) await moveDir(sdir, path.join(dest, 'state'));
     try { await fsp.writeFile(path.join(dest, 'why.json'), JSON.stringify({ id, reason, at: new Date().toISOString() }, null, 2)); } catch { }
@@ -493,29 +556,29 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
       const spec = gitSpecOf(value, ref), cred = credentialFor(spec, credential);
       // an Update of a plugin at a tag that names a version: the highest version tag above it, as its row says
       const above = newest && spec.ref && N.tagVersion(spec.ref) ? N.refNews({ ref: spec.ref }, N.parseRefs((await lsRemote(value, { patterns: N.refPatterns(spec.ref), cred, gitBin, scratch: stagingDir })).text)).to : null;
-      const g = await stageFromGit(spec.url, stage, { ref: above ? above.ref : spec.ref, cred, gitBin, timeout: gitTimeoutMs });
+      const g = await stageFromGit(spec.url, stage, { ref: above ? above.ref : spec.ref, cred, gitBin, timeout: gitTimeoutMs, ...bounds });
       pkgDir = g.dir; out = { value: g.url, ref: g.ref, sha: g.sha };
     } else if (source === 'zip') {
       if (!file) throw httpErr(400, 'zip: upload the .vsp file as the multipart field "file"');
       pkgDir = await stageFromZip(file, stage);
       out.value = path.basename(String(value || file));
     } else { const r = await stageFromGithubRelease(value, stage, { newest }); pkgDir = r.dir; out.value = r.resolvedValue; }
-    try { return { ...out, root: await findPackageRoot(pkgDir) }; } catch (e) { throw codedErr(400, 'plugin_tree_rejected', e.message); }
+    try { return { ...out, root: await findPackageRoot(pkgDir) }; } catch (e) { throw rejected(e); }
   }
   /** a package's manifest, judged (`host` null: a package that wants a newer VibeSpace is judged too, and says what it needs) → the verdict | throws */
-  const judge = (raw, host) => { const v = validateManifest(raw, { hostVersion: host, homeDir: os.homedir(), forbiddenRoots }); if (!v.ok) throw codedErr(400, 'plugin_tree_rejected', `invalid manifest: ${v.errors.join('; ')}`); if (v.manifest.version.length > MAX_VERSION_LENGTH) throw codedErr(400, 'plugin_tree_rejected', `invalid manifest: its version is longer than ${MAX_VERSION_LENGTH} characters`); return v; };
+  const judge = (raw, host) => { const v = validateManifest(raw, { hostVersion: host, homeDir: os.homedir(), forbiddenRoots }); if (!v.ok) throw unfit(400, `invalid manifest: ${v.errors.join('; ')}`); if (v.manifest.version.length > MAX_VERSION_LENGTH) throw unfit(400, `invalid manifest: its version is longer than ${MAX_VERSION_LENGTH} characters`); return v; };
   async function judged(root, host) {
     let raw;
     try {
       const file = path.join(root, MANIFEST), { size } = await fsp.stat(file); if (size > MAX_MANIFEST_BYTES) throw new Error(`it is larger than ${Math.round(MAX_MANIFEST_BYTES / 1024)} KB`);
       raw = JSON.parse(await fsp.readFile(file, 'utf-8'));
-    } catch (e) { throw codedErr(400, 'plugin_tree_rejected', `${MANIFEST}: ${e.message}`); }
+    } catch (e) { const said = `${MANIFEST}: ${e.message}`; throw e.code ? codedErr(400, 'plugin_tree_rejected', said) : unfit(400, said); }   // (`code`: the read failed, not the text)
     const v = judge(raw, host), m = v.manifest;
     // the files it names: without one of them the loader calls the installed plugin invalid. Refused here, the installed version stays and the look says why
-    for (const [says, file] of [['server: true', m.server ? 'server.js' : null], ['client: module', m.client === 'module' ? m.clientEntry : null]]) if (file && !(await stands(path.join(root, file)))) throw codedErr(400, 'plugin_tree_rejected', `manifest says ${says} but the package has no ${file}`);
+    for (const [says, file] of [['server: true', m.server ? 'server.js' : null], ['client: module', m.client === 'module' ? m.clientEntry : null]]) if (file && !(await holds(path.join(root, file)))) throw unfit(400, `manifest says ${says} but the package has no ${file}`);
     return v;
   }
-  const printOf = async (root) => { try { return (await auditTree(root)).contentHash; } catch (e) { throw Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }); } };
+  const printOf = async (root) => { try { return (await auditTree(root)).contentHash; } catch (e) { throw rejected(e); } };
 
   /**
    * Install (or replace) from a source. `expectId` (update) refuses a package
@@ -558,6 +621,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
             if (prev && !(await stands(target))) await moveDir(path.join(prev, 'plugin'), target).catch((x) => log.warn?.(`[plugins] ESPECIAL: ${id}: the new package could not take its place, and the one before could not be put back (${(x && x.code) || 'error'}) — it is in ${prev}`));
             throw e;
           }
+          if (prev) await fsp.rm(path.join(prev, MOVING), { force: true }).catch(() => { });
           // r15384 (2) a: the new package stands, and the loader has not judged its consent yet. The stage and the upload go UNDER THE HOLD, so nothing is
           // awaited between the hold's end and the loader's registry row: another package under a trusted id is never reached as the trusted one
           await dropStage();
@@ -583,7 +647,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     manifestAt: async (value) => {
       const file = path.join(path.resolve(expandTilde(String(value || '').trim())), MANIFEST), hub = filePool(), pool = hub || new SafeFs({ name: 'plugin-look', poolSize: 1 });
       let text; try { text = (await pool.call('readText', { path: file, maxSize: MAX_MANIFEST_BYTES })).content; } finally { if (!hub) pool.close(); }
-      let raw; try { raw = JSON.parse(text); } catch (e) { throw codedErr(400, 'plugin_tree_rejected', `${MANIFEST}: ${e.message}`); }
+      let raw; try { raw = JSON.parse(text); } catch (e) { throw unfit(400, `${MANIFEST}: ${e.message}`); }
       return factsOf(judge(raw, null));
     },
     /** ONE package read, as an install reads it, and thrown away → {id, version, needs, contentHash, sha, ref} */
@@ -625,15 +689,15 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
       const cred = credentialFor(spec, inst.credential || null); if (cred) c = await credentialFiles(stage, cred);
       const add = c ? c.add : {};
       await gitRun(gitBin, ['init', '--quiet', '--bare', dir]);
-      await gitRun(gitBin, ['-C', dir, '-c', 'credential.helper=', 'fetch', '--depth', String(TITLES_DEPTH), '--filter=tree:0', '--quiet', '--no-tags', '--', spec.url, s.ref || 'HEAD'], { add, timeout: 20000 });
+      await within(dir, { most: Math.min(bounds.bytes || TITLES_BYTES, TITLES_BYTES), everyMs: bounds.everyMs }, (signal) => gitRun(gitBin, ['-C', dir, '-c', 'credential.helper=', 'fetch', '--depth', String(TITLES_DEPTH), '--filter=tree:0', '--quiet', '--no-tags', '--', spec.url, s.ref || 'HEAD'], { add, timeout: 20000, net: true, signal }));
       const l = (await gitRun(gitBin, ['-C', dir, 'log', '--format=%H %s', `--max-count=${TITLES_DEPTH}`, 'FETCH_HEAD'])).stdout.split('\n').filter(Boolean), at = l.findIndex((x) => x.startsWith(since));
-      return N.titleNotes((at >= 0 ? l.slice(0, at) : l).map((x) => x.slice(41)));
+      return { ...N.titleNotes((at >= 0 ? l.slice(0, at) : l).map((x) => x.slice(41))), since: at >= 0 };   // `since`: the installed commit is among them, so these are the changes since it
     } catch (e) { log.log?.(`[plugins] the titles of ${spec.host}'s commits were not given (${(e && e.code) || 'error'})`); return { entries: [], more: 0 }; }
     finally { await shredCredentials(c); }
   }
   const factsOf = (v) => ({ id: v.manifest.id, version: v.manifest.version, needs: (v.manifest.engines && v.manifest.engines.vibespace) || null });
 
-  return { install, asks, trash, moving: (id) => moving.has(id), testCredential, pluginsDir, stateDir, trashDir, stagingDir };
+  return { install, asks, trash, putBack, moving: (id) => moving.has(id), testCredential, pluginsDir, stateDir, trashDir, stagingDir };
 }
 
 module.exports = { create, auditTree, findPackageRoot, stageFromZip, GH_SPEC_RE, MAX_ZIP_BYTES, MANIFEST,

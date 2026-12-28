@@ -87,6 +87,28 @@ console.log('A. the program runs on until its new package lies ready');
   const gSaid = await g.w.press(); await g.w.up(); const gHas = await g.w.has();
   ok(same(gSaid, { version: '0.2.0', unchanged: false }) && same(gHas, RUNS('0.2.0')), 'A a good update: the new package stands and its own program runs', { gSaid, gHas });
 
+  // A PROGRAM THAT DOES NOT END when it is told to: it is ended, and only then its folder is moved. (It looks at its own file all the time, and writes down when
+  // another one lies there, or none; the hub's own end of it comes after 400 ms here; in the red copy after its three seconds, so that the program has the time to see it)
+  const stubborn = (at, version) => { pack(at, version); fs.appendFileSync(path.join(at, 'server.js'), `process.removeAllListeners('message'); process.on('message', () => { }); process.on('SIGTERM', () => { });\nconst fs = require('fs'), mine = () => { try { return fs.statSync(__filename).ino; } catch { return 0; } }, was = mine(); setInterval(() => { if (mine() !== was) { try { fs.writeFileSync(process.env.VIBESPACE_PLUGIN_DATA + '/moved-from-under-me', ''); } catch { } } }, 10);\n`); return at; };
+  const SOON = ['} catch { } }, 3000);\n    killer.unref?.();', '} catch { } }, 400);\n    killer.unref?.();'];
+  const ends_ = async (tag, load) => {
+    const at = stubborn(path.join(root, 'src-' + tag), '0.1.0'), w = await world(copyOf(tag, { load }), { source: 'path', value: at }); pack(at, '0.2.0'); const said = await w.press(); await w.up();
+    return { said, has: await w.has(), under: await wait(() => fs.existsSync(path.join(w.dir, 'data/plugins-state/acme.kit/moved-from-under-me')), load === SOON ? 0 : 2500) };
+  };
+  const e1 = await ends_('waits-for-its-end', SOON), e2 = await ends_('moves-at-once', ['stopChild(rec); await childEnded(child);', 'stopChild(rec);']);
+  ok(same(e1.said, { version: '0.2.0', unchanged: false }) && same(e1.has, RUNS('0.2.0')) && e1.under === false && e2.under === true, 'A a program that does not end: its folder is moved when it has been ended, never from under it (RED CONTROL, no wait: it saw its file go)', { e1, e2 });
+
+  // TWO UPDATES OF ONE PLUGIN AT ONCE: one lands, the other is refused, and nothing is started from a folder that is on the move (which waits here for that refusal)
+  const HOLDS = ['try { await moveDir(root, target); }', 'await globalThis.__puHold; try { await moveDir(root, target); }'];
+  const twice = async (tag, load) => {
+    const { at, w } = await from(real); w.L.shutdown(); const L = copyOf(tag, { inst: [HOLDS], load })({ rootDir: w.dir, app: null, hostVersion: '2.369.463', log: quiet, agentEnv: () => ({ PATH: process.env.PATH }) }); ends.push(() => L.shutdown());
+    const row = () => L.list().find((p) => p.id === 'acme.kit'), up = () => L.update('acme.kit').then((r) => r.plugin.version, (e) => String(e.message)); let free; globalThis.__puHold = new Promise((r) => { free = r; });
+    await wait(() => row()?.state === 'running'); pack(at, '0.2.0'); const both = [up(), up()]; await Promise.race([...both, new Promise((r) => setTimeout(r, 15000))]); const away = await wait(() => !fs.existsSync(path.join(w.dir, 'data/plugins/acme.kit'))), meanwhile = row()?.state;
+    free(); const said = await Promise.all(both); await wait(() => row()?.state === 'running'); return { said: said.sort(), away, meanwhile, has: await L.askRoute('acme.kit', { method: 'GET', path: '/v' }, 3000).then((r) => r.body?.version, (e) => String(e.message)) };
+  };
+  const t1 = await twice('two-at-once', null), t2 = await twice('started-on-the-move', ['|| !rec.enabled || installer.moving(rec.id)) return;', '|| !rec.enabled) return;']);
+  ok(t1.said[0] === '0.2.0' && /being moved right now/.test(t1.said[1]) && t1.away && t1.meanwhile === 'stopped' && t1.has === '0.2.0' && t2.away && t2.meanwhile !== 'stopped', 'A two updates at once: one lands, the other is told that the plugin is on the move, and its program starts from the new folder alone (RED CONTROL: started while the folder is away)', { t1, t2 });
+
   // THE MOVE ITSELF FAILS: the old folder is in the trash already, and the new one cannot take its place
   const FAIL = ['try { await moveDir(root, target); }', "try { throw new Error('no space left on device'); }"], BACK = ["if (prev && !(await stands(target)))", 'if (false)'];
   const [back, lost] = [copyOf('move-fails', { inst: [FAIL] }), copyOf('not-put-back', { inst: [FAIL, BACK] })];

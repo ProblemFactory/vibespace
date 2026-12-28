@@ -76,6 +76,7 @@ process.env.GIT_SSL_CAINFO = CAFILE;
 const PAT = ['fx', 'gh', 'pat', crypto.randomBytes(6).toString('hex'), 'Zq9'].join('_'); // built at runtime: never one literal
 const seen = [];
 const srv = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(crt) }, (req, res) => {
+  if (req.url.startsWith('/moved.git/')) { res.writeHead(302, { Location: `https://127.0.0.1:${EVIL_PORT}${req.url}` }); return res.end(); }
   const auth = String(req.headers.authorization || '');
   const m = /^Basic\s+(.+)$/.exec(auth);
   const [user, pw] = m ? Buffer.from(m[1], 'base64').toString('utf8').split(':') : [null, null];
@@ -99,8 +100,8 @@ const srv = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSyn
 });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const PORT = srv.address().port;
-// round 2: a SECOND host on loopback — what a HOME url.insteadOf would rewrite the repository to; it asks for credentials and
-// records every one it is handed
+// round 2: a SECOND host on loopback — what a HOME url.insteadOf would rewrite the repository to, and (row B-44c1) what the first
+// host sends git on to for `/moved.git`; it asks for credentials and records every one it is handed
 const evilSeen = [];
 const evil = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(crt) }, (req, res) => {
   const m = /^Basic\s+(.+)$/.exec(String(req.headers.authorization || ''));
@@ -172,10 +173,17 @@ try {
   const SRC = fs.readFileSync(path.join(REPO, 'src/server/plugin-install.js'), 'utf8');
   const anchor = "GIT_CONFIG_GLOBAL: '/dev/null', ";
   const MC = mutantCopies('plugin-git-clone', REPO);
-  const insR = MC.load('src/server/plugin-install.js', editAnchor(SRC, anchor, '', "src/server/plugin-install.js"), 'home-config').create({ rootDir: IR, log: { log() {}, warn() {} }, integrations: () => store, gitBin: GIT, gitTimeoutMs: 30000 });
+  // (row B-44c1: the askpass answers its own host alone, so the copy that shows where the token would go answers whoever asks, as it did)
+  const ANY = '*) exit 1 ;;', anyHost = (t) => editAnchor(t, ANY, '*) ;;', "src/server/plugin-install.js");
+  const insR = MC.load('src/server/plugin-install.js', anyHost(editAnchor(SRC, anchor, '', "src/server/plugin-install.js")), 'home-config').create({ rootDir: IR, log: { log() {}, warn() {} }, integrations: () => store, gitBin: GIT, gitTimeoutMs: 30000 });
   const r = await swept(insR.install({ source: 'git', value: URL_H, ref: 'v2', credential: 'plugin-git' }));
   ok(gateOf(SRC.includes(anchor)) && gateOf(r.err) && r.err.code === 'plugin_git_auth' && verdictOf(evilSeen.some((x) => x.token)), 'control: a copy WITHOUT GIT_CONFIG_GLOBAL follows the HOME rewrite and its askpass HANDS THE TOKEN to the other host (it answered 401, git asked, the token went) — RED', { err: r.err && r.err.code, evil: evilSeen.map((x) => ({ user: x.user, token: x.token })) });
   homeConfig();
+  // ⑥b row B-44c1 (主开发 r18703): THE HOST ITSELF SENDS GIT ON to the second one, which asks for a sign-in: it gets none, and the refusal names both
+  const URL_M = `https://127.0.0.1:${PORT}/moved.git`, sentOn = async (one) => { evilSeen.length = 0; const x = await swept(one.install({ source: 'git', value: URL_M, ref: 'v2', credential: 'plugin-git' })); return { code: x.err && x.err.code, says: x.err && x.err.message, asked: evilSeen.length, token: evilSeen.some((y) => y.token) }; };
+  const insA = MC.load('src/server/plugin-install.js', anyHost(SRC), 'any-host').create({ rootDir: IR, log: { log() {}, warn() {} }, integrations: () => store, gitBin: GIT, gitTimeoutMs: 30000 });
+  const s1 = await sentOn(ins), s2 = await sentOn(insA);
+  ok(s1.code === 'plugin_git_sent_on' && gateOf(s1.asked > 0) && s1.token === false && s1.says.includes(`127.0.0.1:${EVIL_PORT}`) && s2.token === true, 'the repository\'s own host sends git on to another one that asks for a sign-in: no token goes there, and the refusal names both hosts (RED CONTROL, an askpass that answers whoever asks: the token went)', { s1, s2 });
   // ⑦ ROUND 3: the CA named ONLY in the HOME config (`http.sslCAInfo`) is not read — the clone fails on the certificate; through
   // the egress door (the hub's GIT_SSL_CAINFO, ②–⑥ above) it is trusted; a copy whose door lacks the name fails the same way: RED
   homeConfig(`[http]\n\tsslCAInfo = ${CAFILE}\n`);

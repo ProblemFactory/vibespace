@@ -42,6 +42,7 @@ function handle(line) {
   let m; try { m = JSON.parse(line); } catch { return; }
   if (!m || typeof m !== 'object') return;
   if (m.op === 'detach') { detach(m); return; }   // B-323e: never held (below)
+  if (m.op === 'end') { const c = held.get(m.id); if (c) { try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); } return; }   // row B-44c1: the early end of the child this process holds for that request; its exit is the answer
   if (m.op !== 'run') return;
   const id = m.id, max = Number(m.maxBuffer) > 0 ? Number(m.maxBuffer) : 1048576, capture = !!m.capture, handCut = capture && !!m.handCut;   // r11921 (R1): a cut child's output only to a caller that asks
   const cmd = String(m.cmd || ''), args = Array.isArray(m.args) ? m.args.map(String) : [];
