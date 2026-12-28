@@ -15,7 +15,7 @@ const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, pres
   'blur-commit.js': [["left(input, () => commit('blur')); });", "afterPointerUp(() => commit('blur')); });"], ['export function left(input, fn) {\n', 'export function left(input, fn) {\n  if (fn) { afterPointerUp(fn); return; }\n']],   // every «blur» a leaving
   'task-detail.js': [NO_TYPE, ["from './task-log.js';", "from './task-log-before.js';"], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();'],
     ['if (await writeRows(rows)) return;', 'await writeRows(rows); if (rows) return;'], ["add.value = keyTyped.get(rk) || '';", '']],
-  'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (!r || r.error) {', 'if (r && r.error) {'], ['state.noteEnds?.(); ', '']],
+  'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (!r || r.error) {', 'if (r && r.error) {'], ['state.noteEnds?.(); parkEnds(); ', '']],
 }, late: {   // r18889: «is it drawn» asked too late, behind the press that hides its pane
   'blur-commit.js': [['if (inUse(input) || !drawn(input)) return;', 'if (inUse(input)) return;'], ['if (input.isConnected !== false) afterPointerUp(', 'if (input.isConnected !== false && drawn(input)) afterPointerUp(']],
   'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-late.js';"]],
@@ -167,6 +167,11 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
   ok(holds(() => N.behindTheTab === 'refused behind the tab' && O.behindTheTab === ''), 'refused as another tab of the window was pressed: the words stand in the box when that tab is opened again; RED: they are gone', [N.behindTheTab, O.behindTheTab]);
   ok(holds(() => J(N.untouched) === J(['back in the box', 'back in the box', 'back in the box']) && J(O.untouched) === J(['', '', ''])), 'refused, the words back in the box: they stand there over another tab of the window and over ✕, the box not touched; RED: they are gone', [N.untouched, O.untouched]);
   ok(holds(() => J(N.notes2) === J(['back in the box']) && N.after2 === ''), '…then left in earnest: sent once, and the box is empty', [N.notes2, N.after2]);
+  const [E, F] = await scene('two notes refused one behind the other:', async (s, now) => {
+    const id = await group(now ? 'order-now' : 'order-before'), at = `POST /api/tasks/${id}/progress`; await line(id, 'the first', 'one'); await openLog(now, id); await run(`__ts.on[${J(at)}] = { status: 503, error: 'the scene refuses' }; __ts.hold = ${J(at)}`);
+    await press(BOX); await type('one'); await key('Enter', 13); await type('two'); await key('Enter', 13); await type('three'); s.held = await evalJs('__ts.held.length'); await run('__ts.go()'); await sleep(500); s.words = await val(BOX); await run(`document.querySelector('${BOX}').value = ''`);
+  });
+  ok(holds(() => E.held === 2 && F.held === 2 && E.words === 'one two three' && F.words === 'three'), 'two notes refused one behind the other come back in the order they were written, before what was typed since; RED: both are gone', [E, F]);
   ok(holds(() => O.words === '' && O.words2 === '' && O.said.includes(SAVED) && O.said2.includes(SAVED)), 'refused, or no hub: RED: the words are gone, and the page says «Saved…»', O);
 }
 // ── the other boxes that save as they are left ──
@@ -184,11 +189,28 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
   ok(holds(() => N.words === NAME && N.said.includes('nothing was recorded') && N.drawn === true && N.overADraw === NAME && N.taken === true && N.empty === ''), 'a Context row\'s key file: refused, the name comes back, stands over a draw, and Enter writes it', N);
   ok(holds(() => O.words === '' && O.drawn === true && O.overADraw === ''), 'a Context row\'s key file: RED: refused, it is gone', O);
 
+  const [Q1, R1] = await scene('two Context rows with key files:', async (s, now) => {
+    const id = await group(now ? 'rows-now' : 'rows-before'), ctx = (await rowOf(id)).ctx, second = (await rowOf(await group(now ? 'rows-two-now' : 'rows-two-before'))).ctx[0].path, two = [{ ...ctx[0], tell: 'index' }, { path: second, note: '', tags: [], tell: 'index' }]; await change(id, { ctx: two }); await sleep(400); await openGroup(now, id, 'settings'); s.boxes = await until(`document.querySelectorAll('${KEY}').length === 2`, 8000);
+    await run(`document.querySelectorAll('${KEY}')[1].id = 'ts-second'; document.getElementById('ts-second').scrollIntoView({ block: 'center' })`); await sleep(200); await press('#ts-second'); await type('A.md'); await key('Enter', 13); await until(`!document.getElementById('ts-second')`, 5000); await sleep(400);
+    s.caret = await evalJs(`[...document.querySelectorAll('${KEY}')].indexOf(document.activeElement)`); await type('sub/B.md'); await key('Enter', 13); await sleep(300); s.slash = await evalJs(`document.querySelectorAll('${KEY}')[1].value`); s.said = await toasts();
+    s.keys = (await rowOf(id)).ctx.map((c) => (c.keys || []).filter((x) => /A\.md|B\.md/.test(x))); await press('.window:has(.task-detail-tabs) .win-close'); await sleep(300); await openGroup(now, id, 'settings'); await until(`document.querySelectorAll('${KEY}').length === 2`, 8000); await sleep(300); s.again = await evalJs(`document.querySelectorAll('${KEY}')[1].value`); await run(`for (const b of document.querySelectorAll('${KEY}')) { b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); }`);
+  });
+  ok(holds(() => Q1.boxes && R1.boxes && J(Q1.keys) === J([[], ['A.md']]) && Q1.caret === 1), 'two Context rows with key files: Enter in the second writes its row, and the caret is in that box again', Q1);
+  ok(holds(() => Q1.slash === 'sub/B.md' && Q1.said.includes('without its folder') && Q1.again === 'sub/B.md'), 'two Context rows: a name with a folder is not written, it is said, and it stands in its box, over the window\'s own end as well', Q1);
+
   const [P, Q] = await scene('the Backlog\'s «+ Park an item»:', async (s, now) => {
     const id = await group(now ? 'park-now' : 'park-before'), parked = async () => ((await rowOf(id)).backlog || []).map((b) => b.text); await openLog(now, id, 'backlog'); await half(PARK);
     const a = await away(PARK); s.heard = a.heard; s.away = await parked(); await a.back(); if (now) { await type('tence'); await press(FIND); await sleep(700); s.left = await parked(); }
   });
   ok(holds(() => P.heard && Q.heard), 'the Backlog\'s «+ Park an item»: premise, both: the box heard «blur» as another tab came in front', [P, Q]);
   ok(holds(() => P.away.length === 0 && J(P.left) === J(['half a sentence']) && J(Q.away) === J([HALF])), 'the Backlog\'s «+ Park an item»: half an item is not parked as the page goes to the back; left in earnest it is, once; RED: the half one is parked', [P, Q]);
+
+  const [P2, Q2] = await scene('the Backlog\'s «+ Park an item», over its window:', async (s, now) => {
+    const id = await group(now ? 'park2-now' : 'park2-before'), at = `PATCH /api/tasks/${id}`, parked = async () => ((await rowOf(id)).backlog || []).map((b) => b.text), back = async () => { await until(`!!document.querySelector('${PARK}')`); await sleep(300); return val(PARK); }; await openGroup(now, id, 'backlog'); await back();
+    await run(`__ts.on[${J(at)}] = { status: 503, error: 'the scene refuses' }`); await press(PARK); await type('refused behind the tab'); await press(TAB('members')); await sleep(600); await press(TAB('backlog')); s.words = [await back()]; await press('.window:has(.task-detail-tabs) .win-close'); await sleep(500); await openGroup(now, id, 'backlog'); s.words.push(await back());
+    await run(`delete __ts.on[${J(at)}]`); if (now) { await press(PARK); await press(TAB('members')); await sleep(700); s.parked = await parked(); await press(TAB('backlog')); s.after = await back(); }
+  });
+  ok(holds(() => J(P2.words) === J(['refused behind the tab', 'refused behind the tab']) && J(Q2.words) === J(['', ''])), 'the Backlog\'s «+ Park an item»: refused as another tab of the window was pressed, the words stand there when it is opened again, and over ✕; RED: they are gone', [P2, Q2]);
+  ok(holds(() => J(P2.parked) === J(['refused behind the tab']) && P2.after === ''), '…then left by a press on another tab: parked once, and the box is empty behind it', P2);
 }
 end();

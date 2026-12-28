@@ -31,6 +31,7 @@ import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the bo
 // A NOTE NOT SENT OUTLIVES ITS BOX (r18884): another tab of the window and ✕ end a viewer, and the note box with it. The person's own words, this page's memory
 const OWED = new Set();   // { task, words, next } = what a box handed on as it ended; `next` = the box that showed it
 const STANDS = new Map();   // Task Group id → its note box made last
+const PARK = new Map();   // Task Group id → { add, again, next } = what stood in «+ Park an item» as its viewer ended; `next` = the viewer that showed it
 
 export function openTaskLog(app, taskId, { tab, syncId } = {}) {
   const sidebar = app.sidebar;
@@ -153,7 +154,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const progAdd = document.createElement('input');
     progAdd.className = 'task-detail-input task-log-add task-log-progadd';
     progAdd.placeholder = t('+ Add activity note (Enter)');
-    let ended = false, kept = null;   // its viewer is over · what it handed on then
+    let ended = false, kept = null, sent = 0, back = null;   // its viewer is over · what it handed on then · the note sent last, and the one that came back last { no, words }
     const joined = (...words) => words.filter(Boolean).join(' '), handOn = (words) => { kept = { task: taskId, words, next: null }; OWED.add(kept); };
     for (const o of [...OWED]) if (o.task === taskId) { OWED.delete(o); o.next = progAdd; progAdd.value = joined(progAdd.value, o.words); }
     STANDS.set(taskId, progAdd);
@@ -164,16 +165,32 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       if (!note) return;
       progAdd.value = '';
       if (kept) { OWED.delete(kept); if (kept.next) kept.next.value = kept.next.value.replace(kept.words, () => '').trim(); kept = null; }   // sent after all, behind the release of the press that ended its viewer: it stands in no other box
-      const r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { note });
+      const no = ++sent, r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { note });
       if (!r || r.error) {   // refused, or nobody answered (_taskApi said why): it comes back before what was typed since; its viewer over by now, into the box that stands, else into the next one
         const box = ended ? STANDS.get(taskId) : progAdd;
-        if (box) box.value = joined(note, box.value); else handOn(note);
+        // (two refused one behind the other stand in the order they were written)
+        const behind = box && back && back.no < no && box.value.startsWith(back.words) ? back.words : '', words = joined(behind, note);
+        if (box) box.value = joined(words, box.value.slice(behind.length).trim()); else handOn(note);
+        back = { no, words };
         return;
       }
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
     });
     return progAdd;
   };
+  // «+ PARK AN ITEM» OVER ITS VIEWERS (r18889): another tab of the Task Group window and ✕ end a viewer. Its words are handed to the next one of that group on this page, and
+  // leave it again where the hub took them after all (the add of a press that ended the viewer answers later); refused, they stand there
+  const parkEnds = () => { captureBacklogDraft(); const a = state.blAdd; if (!a || !(a.text || a.detail)) return; state.parked = { add: a, again: state.blAddTry, next: null }; PARK.set(taskId, state.parked); };
+  const parkHad = PARK.get(taskId);
+  if (parkHad) {
+    PARK.delete(taskId); state.blAdd = parkHad.add; state.blAddTry = parkHad.again;   // (the same words sent again carry the same stamp)
+    const less = (now, gone) => (now === gone ? '' : now);
+    parkHad.next = { parked: () => state.parked, took: (text, detail) => {
+      captureBacklogDraft(); const a = state.blAdd; if (!a || a.text !== text) return;
+      state.blAdd = { ...a, text: '', detail: less(a.detail, detail), open: false };
+      const box = root.querySelector('.task-log-addwrap .task-log-add'), boxD = root.querySelector('.task-log-addwrap .task-log-edit-detail'); if (box) box.value = ''; if (boxD) boxD.value = less(boxD.value, detail);
+    } };
+  }
   const render = () => {
     captureBacklogDraft();
     state.rerendering = true; queueMicrotask(() => { state.rerendering = false; });   // the rebuild below removes the boxes: their blur is no press
@@ -868,6 +885,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       if (cur && cur.value === typed) cur.value = '';
       if (curD && curD.value === typedDetail) curD.value = '';
       if (state.blAdd) state.blAdd = { text: state.blAdd.text === typed ? '' : state.blAdd.text, detail: state.blAdd.detail === typedDetail ? '' : state.blAdd.detail, open: false };
+      for (let o = state.parked; o; o = o.next && o.next.parked()) { if (PARK.get(taskId) === o && o.add.text === typed) PARK.delete(taskId); if (o.next) o.next.took(typed, typedDetail); }   // its viewer over by now: out of the boxes that showed the words since
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
     };
     // blur commits (lane task-group-context): leaving the box saves it like Enter; the detail box keeps it open while typed into.
@@ -1052,7 +1070,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
   };
   const onTasksMsg = (msg) => { if (msg.type === 'tasks-updated' && touches(msg, taskId)) refresh(); };   // lane task-group-fanout: another group's write repaints nothing here
   app.ws.onGlobal(onTasksMsg);
-  return { setTab, render, destroy: () => { state.noteEnds?.(); app.ws.offGlobal(onTasksMsg); ctl.abort(); } };
+  return { setTab, render, destroy: () => { state.noteEnds?.(); parkEnds(); app.ws.offGlobal(onTasksMsg); ctl.abort(); } };
 }
 
 // ── openSpec ACTION REGISTRATION (Plugin Ph1) ── opens a 'task'-kind window (kind owned by task-detail.js)

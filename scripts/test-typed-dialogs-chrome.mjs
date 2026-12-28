@@ -12,6 +12,7 @@
 // Run: node scripts/test-typed-dialogs-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import fs from 'node:fs';
 import path from 'node:path';
+import './scratch.mjs';
 import { typedPage, NO_TYPE } from './lib/typed-page.mjs';
 
 const { ok, end, J, sleep, GROUPS, evalJs, until, run, shot, press, type, key, val, text, inUse, over, sent, sends, scene, all, group, line, missed } = await typedPage('typed-dialogs', { synced: true, copies: { before: {

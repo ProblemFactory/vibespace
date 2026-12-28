@@ -15998,6 +15998,7 @@ export default {
   "Long-lived token in its folder: claude {cli} prints no quota lines for it — refreshes when a session uses it": "長期トークンはフォルダー内にあります：claude {cli} はこれについて使用量を表示しません——セッションが使ったときに更新されます",
   "The field this picker was for is gone — the picker closed and nothing was written": "このピッカーの入力欄はもうありません — ピッカーを閉じました。何も書き込まれていません",
   "The row {path} is gone — {picked} was not written": "「{path}」の行はもうありません — {picked} は書き込まれていません",
+  "A key file is named without its folder: {name} was not added": "キーファイルはフォルダーを付けずに書きます：{name} は追加されていません",
   "This reach is for the grants you add — pick whom to grant the key to (All agents is the first row), or change an existing grant's reach on its chip": "この対象範囲は今回追加する付与だけに使われます——まず付与先を選んでください（最初の行が「すべてのエージェント」）。既存の付与の対象範囲は、そのチップで変えられます",
   // the chain's cure (B): a key refused by a «仅本组» entry — its card's line
   "The key is granted to this conversation's parent Task Group \"{group}\" as \"this group only\" — its child groups are not included. Change that entry on the key's row in the Vault window.": "このキーはこの会話の親タスクグループ「{group}」に「このグループのみ」として許可されています——子グループは含まれません。保管庫ウィンドウのキーの行でこの項目を変更してください。",

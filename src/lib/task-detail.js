@@ -38,6 +38,7 @@ const SWATCHES = [
   '#c678dd', '#d33682', '#e56399', '#a0522d', '#8a919e', '#5c6370',
 ];
 const TABS = ['settings', 'backlog', 'activity', 'members'];
+const KEYS_TYPED = new Map();   // Task Group id → its rows' key-file names typed and not taken yet (this page's memory)
 const foldOpen = new Map();   // taskId → the 更多选项 fold was left open (this page's memory)
 const kb = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1).replace(/\.0$/, '')} KB`);
 const tilde = (p, home) => (home && p && (p === home || p.startsWith(home + '/')) ? '~' + p.slice(home.length) : p);
@@ -117,7 +118,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   // a pick in the first wrote nothing, in silence — measured on 37c1b566); a field whose row is gone is destroyed (its picker closes, said)
   let byRow = new Map();
   const unresolved = new Map(); // row key → the typed text that did not take (it stays in its box, saying 未生效)
-  const keyTyped = new Map(); // row key → a key file's name typed and not taken yet (it stands over a repaint, and comes back when the hub refuses it)
+  const keyTyped = KEYS_TYPED.get(taskId) || new Map(); KEYS_TYPED.set(taskId, keyTyped); // row key → a key file's name typed and not taken yet (it stands over a repaint and the window's own end, and comes back when the hub refuses it)
   const unresolvedFill = new Map(); // B-b589: row key → the text a browser's FILL left in its box (a repaint that refills that text keeps it a fill's: never committed when left)
   let preview = null;         // the last GET /api/tasks/:id/context answer
   let lostNow = [];           // B-06de cure (MUST 2): this paint's conversations on another machine in a hub row's folder, not gathered
@@ -330,9 +331,13 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       add.placeholder = t('+ file name'); add.dataset.keysOf = rk; add.value = keyTyped.get(rk) || '';
       blurCommits(add, async () => {
         const v = add.value.trim();
+        if (v.includes('/')) { showToast(t('A key file is named without its folder: {name} was not added', { name: v }), { type: 'error' }); return; }   // it stands in its box
         add.value = ''; keyTyped.delete(rk);
-        if (!v || v.includes('/')) return;
-        const rows = rowsOf(); rows[i] = { ...rows[i], keys: [...keys.filter((k) => k !== v), v] };
+        if (!v) return;
+        // the row AS IT IS NOW, by its key (a draw held back while this box was in use; a file taken off its list meanwhile stays off)
+        const rows = rowsOf(), j = rowKeysOf(rows).indexOf(rk);
+        if (j < 0) { showToast(t('The row {path} is gone — {picked} was not written', { path: r.path, picked: v }), { type: 'error' }); return; }
+        rows[j] = { ...rows[j], keys: [...(rows[j].keys || KEY_FILES).filter((k) => k !== v), v] };
         if (await writeRows(rows)) return;
         // refused, or nobody answered (the write said why): it comes back, before what was typed since, in the box that stands there now
         keyTyped.set(rk, [v, keyTyped.get(rk)].filter(Boolean).join(' '));
@@ -559,7 +564,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const typing = body.contains(_ae) && /^(INPUT|TEXTAREA)$/.test(_ae.tagName) && _ae.value;
     if (typing) { settingsDirty = true; fetchPreview(); return; }   // never clobber a box being typed in — repainted when it is left
     settingsDirty = false;
-    const refocus = body.contains(_ae) && /^(INPUT|TEXTAREA)$/.test(_ae.tagName) ? (_ae.dataset.rowKey ? `[data-row-key="${CSS.escape(_ae.dataset.rowKey)}"]` : _ae.placeholder ? `[placeholder="${CSS.escape(_ae.placeholder)}"]` : null) : null;
+    const refocus = body.contains(_ae) && /^(INPUT|TEXTAREA)$/.test(_ae.tagName) ? (_ae.dataset.rowKey ? `[data-row-key="${CSS.escape(_ae.dataset.rowKey)}"]` : _ae.dataset.keysOf ? `[data-keys-of="${CSS.escape(_ae.dataset.keysOf)}"]` : _ae.placeholder ? `[placeholder="${CSS.escape(_ae.placeholder)}"]` : null) : null;
     const scrollTop = body.scrollTop;
     const was = byRow; byRow = new Map(); fields = [];   // r5: each row's field is carried over by its key; the rest are destroyed below
     body.innerHTML = '';
