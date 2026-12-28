@@ -18,6 +18,7 @@ export const STORES = [
   ['src/codex-session-store.js', 'WITNESS_ARMED PROGRAMS_OPENED', 'window', "a Codex window's witness of its own program"],
   ['src/server/after-turn-read.js', 'turnOf', 'turn', 'the account the running turn started on'],
   ['src/server/auto-resume.js', 'armed fires wfOf wfNotReadSaid deferredAt flying _refuseNotified _armNotifyTimers goneHeld ledgerWaits', 'released', 'the armed continue, and what it waits for at the spend guard: left standing it types the words owed to the one that was left into the next one, billed'],
+  ['src/server/auto-resume.js', 'offAt', 'window', "when a person last switched auto-continue off there: the switch is the window's, and the instant is read only against a wait that began before it"],
   ['src/server/auto-resume.js', 'wfPending wfHungSaid heldSaid gateHeld', 'released', 'the same arm: a read of its workflow on its way, what was said once of it, and the hold of a bulk resume on its gate', 'by hand'],
   ['src/server/boot-restore.js', 'factsInFlight factsCutSaid keptInFlight keptUnread retireSaid pendingProbes keepsUnsettled asking restoredSidecars deferredSocks retireSockets', 'window', "the restore's and the end's reads, one a socket"],
   ['src/server/boot-restore.js', 'billingRead', 'run', "which login the run pays with, as this start read it off its ring"],

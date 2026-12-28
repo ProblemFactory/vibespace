@@ -368,10 +368,17 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   function noteWritten(n, text, { replace = false, held = false } = {}) {
     if (typeof n !== 'string' || typeof text !== 'string') return;
     const o = owing.get(n);
-    if (!held) { readOk(n); unreadable.delete(n); }   // a text of ours is in the file now (a person set an unreadable one aside)
+    if (!held) {   // a text of ours is in the file now
+      const waits = skipped.has(n) && o && o.out == null && isReading(n) ? parsed(o.text) : null, base = waits ? parsed(text) : null;
+      readOk(n); unreadable.delete(n);
+      if (base) {   // a person has set an unreadable file aside, and it starts again: what the hub had heard and could not write there is laid over that start
+        const next = JSON.stringify(OTHER.onBase(base, waits, { ...(told.get(n) || {}), now: now() })); missed.delete(n); hold(n, next); if (own) own.set(n, { text: next, replace: true });
+        owing.set(n, { text: next, disk: text, since: now(), code: null }); hand(n); return;
+      }
+    }
     if (W && (held || (o && o.out != null))) {   // B-574d U2b: a text that is on its way to the disk, or one put there by hand while an older one of ours was
       const disk = held ? (o ? o.disk : n.endsWith('.json') ? diskOf(n) : null) : text;
-      noteWords(n, text, textOf(n)); missed.delete(n); hold(n, text);
+      noteWords(n, text, textOf(n), replace); missed.delete(n); hold(n, text);
       if (own) own.set(n, { text, replace: true });   // a pass that is out began before it: it judges nothing of this file
       const code = held && o ? o.code : null, since = held && o ? o.since : now();
       if (held && text === disk && !(o && o.out != null)) { owing.delete(n); return; }   // the file says it already

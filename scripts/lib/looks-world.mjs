@@ -90,7 +90,7 @@ async function talks(n, { G = GUARD, E = ENGINE, backend = 'claude', own = false
   const H = own ? null : handed(a, { G }), g = own ? a.eng.spendGuard : H.g, h = heard(), name = (p) => 'abcdef'[all.findIndex((c) => p === `look:${c.sid}`)] || '';
   if (own) await until(() => ask(g, a).ok);
   const yes = (c, { kept = true, ...o } = {}) => { const v = ask(g, c, { hold: true, ...o }); if (kept) keeps(v, G); if (v.ok && o.sent !== false) g.note({ reason: o.reason || 'job-notification', session: c.s, identity: v.identity, hold: v.hold }); return o.sent === false ? v : word(v); };
-  return { all, H, g, a, h, yes, next: () => h.places.map(name).join(''), spoke: async (c) => { g.turnSpoke(c.s); await sleep(3); }, paid: () => paidOn(g, a),
+  return { all, H, g, G, a, h, yes, next: () => h.places.map(name).join(''), spoke: async (c) => { g.turnSpoke(c.s); await sleep(3); }, paid: () => paidOn(g, a),
     again: () => anew(a, H, backend === 'codex' ? a.id.A : a.id.B) };
 }
 

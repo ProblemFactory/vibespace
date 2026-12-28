@@ -114,6 +114,7 @@ console.log('③ a look inside a look');
   const outer = KP.known(() => { RR.readlink(at('a')); inner = KP.known(() => { RR.readlink(at('a')); RR.readlink(at('b')); said(() => RR.readlink(at('c'))); return 'in'; }); return 'out'; });
   ok(same(n, { a: 1, b: 1, c: 1 }) && inner.value === 'in' && inner.ages.link === 50e3 && outer.ages.link === 50e3, 'one answer a question for both, and the outer one is as old as the oldest of both', { n, inner, outer });
   ok(inner.missing.length === 1 && outer.missing.length === 1 && outer.missing[0].key === 'c', 'what the inner one missed, the outer one missed');
+  let own = null; const goesOn = KP.known(() => { RR.readlink(at('a')); own = KP.known(() => { said(() => RR.readlink(at('c'))); return 'in'; }, { apart: true }); return 'out'; }); ok(own.missing.length === 1 && own.missing[0].key === 'c' && !goesOn.missing.length && goesOn.value === 'out' && RR.onPicture() === false, 'one that stands apart says what it missed itself: the outer look is not short of it', { own, goesOn });
   let short = null; const long = KP.known(() => { short = KP.known(() => said(() => RR.readlink(at('b'))), { mostMs: 20e3 }); return RR.readlink(at('b')); });
   ok(short.missing[0] && short.missing[0].why === 'old' && long.value === 'b' && !long.missing.length, 'the shorter bound is the inner one\'s alone', { short, long });
   off();

@@ -15,7 +15,7 @@
 const fs = require('fs'), path = require('path');
 const RP = require('../readings-proof.js');
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs)
-const ITEM = 'readings-unproven', TYPE = 'readings-unproven', RECORD_ITEM = 'readings-record', UNSAVED_ITEM = 'readings-not-saved', UNSAVED_MS = 60 * 1000;
+const TYPE = 'readings-unproven', ITEM = 'readings-unproven', RECORD_ITEM = 'readings-record', UNSAVED_ITEM = 'readings-not-saved', UNSAVED_MS = 60 * 1000;
 const WORDS = Object.freeze({
   text: i18nKey('Automatic turns go one at a time on {account}: whether paid overage is in use on it is not known'),
   ended: i18nKey('VibeSpace was ended before this account\'s newest usage reading was saved.'),
@@ -58,7 +58,7 @@ function create({ dataDir, hubMemory, folder, guard, accounts, knownOf = () => t
     return null;
   };
   const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] != null ? String(l.params[k]) : m));
-  const file = (t, key, text, lines, action = null) => t.add(key, { origin: 'server', kind: action ? 'action' : 'notice', urgency: 'normal', by: 'agent', sessionName: 'Usage', text: fill(text), detail: lines.map(fill).join('\n\n'), ...(action ? { action } : {}), itemKey: action ? `${action.type}:${action.account}` : key, i18n: { text, detail: lines, sessionName: { key: WORDS.source } } });
+  const file = (t, key, text, lines, { action = null } = {}) => t.add(key, { origin: 'server', kind: action ? 'action' : 'notice', urgency: 'normal', by: 'agent', sessionName: 'Usage', text: fill(text), detail: lines.map(fill).join('\n\n'), ...(action ? { action } : {}), itemKey: action ? `${action.type}:${action.account}` : key, i18n: { text, detail: lines, sessionName: { key: WORDS.source } } });
   /** ONE ITEM AN ACCOUNT that a turn waits for: filed, or closed. One that a person has put away is not filed again · and one for a record that did not land */
   function say() {
     if (!begun) return false;   // another process keeps the ledger: the items are its own
@@ -67,7 +67,7 @@ function create({ dataDir, hubMemory, folder, guard, accounts, knownOf = () => t
       for (const i of t.idsWhere((x) => x.sessionKey === ITEM && x.status === 'open' && !(x.action && ids.includes(x.action.account)))) t.setStatus(i, 'done', 'agent');   // …one of an earlier run among them
       for (const id of [...shown]) if (!ids.includes(id)) shown.delete(id);
       for (const id of ids) if (!shown.has(id)) {
-        file(t, ITEM, { key: WORDS.text, params: { account: String(labelOf(id) || 'an account') } }, [{ key: begun.unlanded ? WORDS.record : WORDS.ended }, { key: WORDS.detail }, { key: WORDS.press }, { key: WORDS.closes }], { type: TYPE, account: id }); shown.add(id);
+        file(t, ITEM, { key: WORDS.text, params: { account: String(labelOf(id) || 'an account') } }, [{ key: begun.unlanded ? WORDS.record : WORDS.ended }, { key: WORDS.detail }, { key: WORDS.press }, { key: WORDS.closes }], { action: { type: TYPE, account: id } }); shown.add(id);
       }
       const disk = !!begun.unlanded && guard.unproven().length > 0; if (disk === diskSaid) return true;
       if (disk) file(t, RECORD_ITEM, { key: WORDS.textDisk }, [{ key: WORDS.disk }, { key: WORDS.closes }]);

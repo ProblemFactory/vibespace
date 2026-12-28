@@ -167,9 +167,11 @@ console.log('⑥ a file that cannot be read, and torn bytes');
 }
 
 {
-  const blocked = async () => { const w = world(), text = fs.readFileSync(w.file, 'utf8'); w.hang(); w.write({ overage: { status: 'allowed', isUsingOverage: true } }); await w.inHand(); fs.unlinkSync(w.file); fs.mkdirSync(w.file); w.lift(); await until(() => w.reader.kept(NAME).unread, 'the landing to find a file that cannot be read'); return { w, text }; };
+  const blocked = async (by = F) => { const w = world({ by }), text = fs.readFileSync(w.file, 'utf8'); w.hang(); w.write({ overage: { status: 'allowed', isUsingOverage: true } }); await w.inHand(); fs.unlinkSync(w.file); fs.mkdirSync(w.file); w.lift(); await until(() => w.reader.kept(NAME).unread, 'the landing to find a file that cannot be read'); return { w, text }; };
   const a = (await blocked()).w, press = quiet(() => W.setAsideReading({ cacheDir: a.dir, key: KEY, backend: 'claude' })), next = a.write({ fiveHour: { utilization: 0.61, resetsAt: FIVE } }); await a.over();
-  ok(press.ok && press.state === 'pass' && next.ok && !a.reader.kept(NAME).unread && lane(a.disk(), 'plan:5h') === 61 && a.same(), '⑥ a person sets that file aside: the account is known again at once, and the next reading lands', { press, next, disk: a.disk() });
+  ok(press.ok && press.state === 'pass' && next.ok && !a.reader.kept(NAME).unread && inUse(a.disk()) && lane(a.disk(), 'plan:5h') === 61 && a.same(), '⑥ a person sets that file aside: the account is known again at once; what the hub had heard and could not write lands with the next reading', { press, next, disk: a.disk() });
+  const x = (await blocked(M.load('src/usage-cache-folder.js', anchored(fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), '      if (base) {   // a person', '      if (false) {   // a person', 'start-alone'), 'start-alone'))).w; quiet(() => W.setAsideReading({ cacheDir: x.dir, key: KEY, backend: 'claude' })); await x.over();
+  ok(!inUse(x.disk()) && !inUse(x.held()), '⑥ RED (the start stands alone): «paid overage in use» is in no file, and nobody holds it', x.disk());
   const { w, text } = await blocked(); fs.rmdirSync(w.file); fs.writeFileSync(w.file, text); quiet(() => { w.sw.beginExit(); w.sw.exitFlush({ only: 'rank0' }); w.sw.exitFlush({}); });
   ok(inUse(w.disk()) && w.reader.notLanded().length === 0, '⑥ …and a stop tries once more: the file reads again, what was held is on the disk', { disk: w.disk(), left: w.reader.notLanded() });
 }

@@ -215,6 +215,7 @@ const REFUSED_KEYS = Object.freeze({
   'day-cap': 'its account used its turns nobody typed today',
   'instance-cap': 'this VibeSpace used its turns nobody typed today',
   'payer-unknown': 'which account it would be billed to cannot be told now',   // B-b189
+  'overage-unproven': 'whether paid overage is in use on its account is not known, and its pool lets no turn go by itself that bills',   // B-574d U2b
 });
 /** …the same refusals with the ACCOUNT named (form two — 主开发 2026-11-18 16:20Z: «B is billing paid overage»). */
 const REFUSED_NAMED_KEYS = Object.freeze({

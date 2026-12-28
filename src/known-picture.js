@@ -14,7 +14,8 @@
  *     it), and `fn` is one synchronous run: one that hands back a promise is refused. The readers a look asks write nothing in it (step three):
  *     no account marked, lifted or written (usage-cache-write.js readReading), no stamp, no lapse and no removal's mark taken down
  *     (usage-pool-engine.js, accounts.js): RR.onPicture() tells them.
- * A look inside a look shares its answers; each hears of the questions asked while it ran, the inner one's told to both.
+ * A look inside a look shares its answers; each hears of the questions asked while it ran, the inner one's told to both. But one that stands `apart` (a fact of somebody
+ * else's, that this look goes on without) tells the outer one nothing of what it missed: it says so in its own answer.
  *
  * `decided(facts, act)` (row B-f8f8, 主开发 r18220) IS THE SECOND DOOR, FOR A DECISION THAT ACTS: a look may not write, and the pools' pass reads, moves and
  * reads again. So `facts` is a look that asks everything the pass will ask, and `act` is that pass, in the same step, on the answers of that look:
@@ -113,12 +114,12 @@ function miss(what, key, why) { if (!open) throw new TypeError('no look runs'); 
 
 /** RUN `fn` ON WHAT IS KNOWN. → { value, ages: { link, signIn, reading … }: the oldest of each kind it stood on, in ms, missing: [{ what, key, why:
  *  'never' | 'old' | the keeper's own word, code, age }] }. An error of `fn` is thrown, unless something is missing: then that is the answer */
-function known(fn, { mostMs = MOST_MS } = {}) {
-  return look(fn, mostMs, open ? open.memo : new Map());
+function known(fn, { mostMs = MOST_MS, apart = false } = {}) {
+  return look(fn, mostMs, open ? open.memo : new Map(), apart);
 }
-function look(fn, mostMs, memo) {
+function look(fn, mostMs, memo, apart = false) {
   const scope = { mostMs, ages: {}, missing: new Map() }, outer = open;
-  open = { memo, scopes: outer ? [...outer.scopes, scope] : [scope] };
+  open = { memo, scopes: outer && !apart ? [...outer.scopes, scope] : [scope] };
   const was = RR.answeredBy(answer);
   let value, threw = null, failed = false;
   try { value = fn(); } catch (e) { failed = true; threw = e; } finally { open = outer; RR.answeredBy(was); }

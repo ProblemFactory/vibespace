@@ -4939,7 +4939,7 @@ console.log('\n§5d five deliveries dispatched in one pass cannot outrun the cei
     const m = mutantModule('src/server/spend-guard.js', [[
       `    if (v.ok && key && takeHold) {
       const hold = letGo(identity, now); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
-      hasAsked(whose);
+      waitedOut(whose); hasAsked(whose);
       return { ...v, hold };
     }
 `, '']]);

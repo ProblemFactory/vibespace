@@ -945,7 +945,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   function stopBatch(batchId, by = 'the person') {
     const b = batches.get(String(batchId));
     if (!b) return null;
-    if (!b.done && !b.stopAsked) {
+    if (b.done ? b.waiting.length : !b.stopAsked) {   // …and once its own round is over: those of it that still stand in line
       b.stopAsked = { at: Date.now(), by: String(by).slice(0, 80) };
       log(`[auto-resume] bulk resume ${b.batchId}: stop asked (${b.stopAsked.by}) — nothing more is started`);
       let gone = 0; for (const x of b.waiting.splice(0)) { const a = armed.get(x.id); if (a && a.ofPress === b.batchId && !a.fired) { armed.delete(x.id); ledgerWaits.delete(x.id); gone++; b.stopped.push({ id: x.id, name: x.name, kind: x.kind, at: x.at }); emit(x.id); } } if (gone) save();   // …nor those of it that stand in line
@@ -1235,6 +1235,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           if (ACCOUNT_REFUSALS.has(why)) { skip('account-refused', null, why, (bill && (bill.name || bill.key)) || null); continue; }
           skip(moved ? 'moved-refused' : 'refused', null, why); continue;
         }
+        if (many && e.kind === 'pool-waits' && Array.isArray(v2.later) && v2.later.length) { skip('refused', null, 'overage-unproven'); continue; }   // its pool lets no turn go by itself that bills: no line would ever let it go. A press on it alone does
         if (many && Array.isArray(v2.later) && v2.later.length) { if (noteDelivered) { try { noteDelivered(e.id, false, 'in-line'); } catch { } } if (e.id === tryId) tryEnded('in-line'); standInLine(e, session, bill, batchId); rec.waiting.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, member: (bill && (bill.name || bill.key)) || null }); continue; }   // N9 (主开发 r18262): it goes by itself, behind the turn that is out on its account
         h = v2.holds[0]; holdOf.set(e.id, h); open.set(e.id, h);
         if (moved) log(`[auto-resume] ${e.id}: the gate moved it onto ${journalWordOf(ident2.key)} — re-authorized there for the bulk resume`);
@@ -1311,7 +1312,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  it stands whether or not the conversation continues by itself (`mayGoOn`), and the switch turned off, a prompt of the person's or a Stop ends it as any other wait.
    *  It is counted as the automatic turn it then is */
   function standInLine(e, session, bill, batchId) {
-    const at = Date.now(), was = armed.get(e.id); if (was && was.ofPress && !was.fired && mayGoOn(e.id, session)) return;   // pressed again: it keeps its place
+    const at = Date.now(), was = armed.get(e.id); if (was && was.ofPress && !was.fired && was.stopAt === e.at && mayGoOn(e.id, session)) return;   // pressed again: it keeps its place
     _cancelArmNotify(e.id); ledgerWaits.delete(e.id);
     armed.set(e.id, { at, resetsAt: at, reason: 'resumed with others, one at a time on its account', cid: session.claudeSessionId || null, fired: false, lane: null, bucket: null, scopedName: null, watch: false, cause: null, ofPress: batchId, stopAt: e.at, stop: e.kind === 'overload' ? 'overload' : 'quota' });
     save(); emit(e.id); log(`[auto-resume] ${e.id}: of the bulk resume ${batchId}, waits behind the turn before it on ${journalWordOf(bill && bill.key)} — goes by itself`);
@@ -1323,7 +1324,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  nothing to wait FOR, so we do not pretend. */
   function armIfEnabled(id, session, resetsAtMs, reason, opts = {}) {
     if (!id || !session) return null;
-    if (!enabledFor(session)) return null;
+    const held = armed.get(id), itsPress = held && !held.fired && held.ofPress && mayGoOn(id, session, held) && !outlived(session, held) ? { ofPress: held.ofPress, stopAt: held.stopAt, stop: held.stop } : null;   // B-574d U2b: a wait of a person's press on that very stop, met by its account's wall: it stays the press's. A turn that ran since ended it, and what stopped that one is a stop of its own
+    if (!enabledFor(session) && !itsPress) return null;
     // THE HARNESS MUST BE ABLE TO CONTINUE THIS CONVERSATION. A promise we
     // cannot keep is worse than none: the chip would say "waiting", the wait
     // would survive restarts, and the fire would find no verb. shell lands
@@ -1348,7 +1350,6 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // release exists to remove, re-introduced one function later. A caller that
     // KNOWS it is a different wall says so and overrides; saying nothing means
     // "the same wall, re-verdicted".
-    const held = armed.get(id);
     const inherit = held && !held.fired ? held : null;
     const lane = opts.lane != null ? String(opts.lane) : (inherit ? inherit.lane || null : null);
     const bucket = opts.bucket != null ? String(opts.bucket) : (inherit ? inherit.bucket || null : null);
@@ -1380,8 +1381,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         try { notify(id, session, bucket ? `用量已达上限，最近的重置在 ${new Date(resets).toLocaleString()}（约${hrs}小时后），超过自动等待上限（${Math.round(MAX_WAIT_MS / 3600000)}h），不会按时间自动续跑；但配额一旦提前恢复会自动继续。也可切换账号或手动继续。` : `用量已达上限，最近的重置在 ${new Date(resets).toLocaleString()}（约${hrs}小时后），超过自动等待上限（${Math.round(MAX_WAIT_MS / 3600000)}h），这次不会自动继续（看不出是哪个额度）。可切换账号或手动继续。`); } catch { }
       }
     }
-    if (inherit && inherit.resetsAt === resets) return inherit; // idempotent
-    const rec = { at, resetsAt: resets, reason: reason || 'usage limit', cid: session.claudeSessionId || null, fired: false, lane, bucket, scopedName, watch, cause };
+    if (inherit && inherit.resetsAt === resets && !!inherit.ofPress === !!itsPress) return inherit; // idempotent
+    const rec = { at, resetsAt: resets, reason: reason || 'usage limit', cid: session.claudeSessionId || null, fired: false, lane, bucket, scopedName, watch, cause, ...itsPress };
     armed.set(id, rec);
     save();
     if (hold.held() && !heldSaid.has('arm:' + id)) { heldSaid.add('arm:' + id); try { if (notify) notify(id, session, '自动继续暂时读不到它的记录，在读到之前不会自动继续这个任务；VibeSpace 每隔几分钟会重新读取，也不会覆盖它。'); } catch { } }   // r3004: said once where the person meets it
@@ -1466,7 +1467,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     emit(id);
   }
 
-  function forget(id) { flying.delete(id); ledgerWaits.delete(id); const had = fires.delete(id); if (armed.delete(id) || had) { save(); } }   // r11646: a record in flight is the conversation's no more
+  function forget(id) { flying.delete(id); ledgerWaits.delete(id); offAt.delete(id); const had = fires.delete(id); if (armed.delete(id) || had) { save(); } }   // r11646: a record in flight is the conversation's no more
 
   // ── THE LOOP BREAKER ──────────────────────────────────────────────────────
   /** The identity a fire would land on: the credential SLOT the session's CLI
