@@ -29,7 +29,7 @@ console.log('① the word «press» presses nothing');
 {
   const DRAFT = { kind: 'peer', spendReason: 'peer-message', fromName: 'Tester', heldMeans: 'press' };   // src/channels/agents.js hands it on every send, a draft that policy sent among them
   const sent = async (G, opts = DRAFT) => { const t = await talks(2, { G }), [a, b] = t.all, R = wakeRig(a, t.H, { live: true }); t.yes(b); const r = await shortly(() => R.deliver.deliverToConversation(R.cid, 'a made-up draft', opts)); t.h.off(); return { says: r.ok ? 'goes' : r.why, posts: R.posts.length, paid: t.paid() }; };
-  const WORD = guardWith('owed = false, byHand = false, inLine = false, now = Date.now() } = {}) {', "owed = false, byHand = owed === 'press', inLine = false, now = Date.now() } = {}) {", 'the word is a press');
+  const WORD = guardWith('owed = false, byHand = false, inLine: later = false, now = Date.now() } = {}) {', "owed = false, byHand = owed === 'press', inLine: later = false, now = Date.now() } = {}) {", 'the word is a press');
   const g = await sent(GUARD), x = await sent(WORD), p = await sent(GUARD, { kind: 'peer', spendReason: 'owner-channel-send', fromName: 'You', heldMeans: 'press' });
   ok(g.says === 'picture-next' && g.posts === 0 && g.paid === 'B 1', 'a draft an agent wrote and policy sent, while another automatic turn is out on that account: it waits for that turn, and fails by that name where the wait outlasts its call', g);
   ok(x.says === 'goes' && x.posts === 1, 'RED (the word taken for a press): it goes beside the other turn, on the same look', x);

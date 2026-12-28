@@ -13697,7 +13697,9 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
       // nowhere: the stop fact the card reads (kind 'pool-waits': why, and the way on — a pin, «Members & placement…»), no continue armed (an
       // armed one is outlived: its stop is no usage limit), the link left as it is; a person's press — a pin, a message of theirs — moves it on
       if (waits || (d && d.waitsBySetting)) {
-        try { noteStoppedBy(s, { kind: 'pool-waits', at: now, memberId: fromId, said: null }); } catch { }
+        // …and a pass that finds it stopped there already renews that stop: one stop keeps its first moment, by which a person's press knows it (主开发 r18788)
+        const f0 = s._stoppedBy ? stoppedBy.normalizeStoppedBy(s._stoppedBy) : null, same = f0 && f0.memberId === fromId ? f0 : null;
+        try { if (!same || same.kind !== 'pool-waits') noteStoppedBy(s, { kind: 'pool-waits', at: same ? same.at : now, memberId: fromId, said: null }); } catch { }
         out.stopped = true;
         if (now - (_removedSaidAt.get(k) || 0) > 60 * 60e3) { _removedSaidAt.set(k, now); console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} — every member that could take it bills; STOPPED after its turn, parked nowhere (the pool's own setting)`); holdNotice(poolId, sid, s, fromId, waits ? 'waits-nowhere' : 'removed-waits'); }
         return out;

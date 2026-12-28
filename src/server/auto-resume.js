@@ -1325,12 +1325,12 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const b = batches.get(a.ofPress), i = b ? b.waiting.findIndex((x) => x.id === id) : -1; if (i >= 0) { const [x] = b.waiting.splice(i, 1); b.resumed.push({ id: x.id, name: x.name, kind: x.kind, at: x.at, member: x.member || null }); }
     try { if (noteBatchSpend) noteBatchSpend(id, session, identity, hold, reasonOf(null, a).spendReason, a.ofPress); if (notePressEnd && !(b && !b.done)) notePressEnd(a.ofPress, 0, 1); } catch (e) { log(`[auto-resume] spend accounting failed: ${(e && (e.code || e.name)) || 'an error'}`); }
   }
-  /** …or its account refuses it by name (paid overage in use, a sign-in that cannot serve, a spend control reached): the press would have left it stopped, and so does its wait.
+  /** …or its account refuses it by name (paid overage in use, a sign-in that cannot serve, a spend control reached), or it has none any more: the press would have left it stopped, and so does its wait.
    *  Where the conversation continues by itself it waits on, as its own */
-  function pressRefused(id, session, a, why) {
-    if (!a || !a.ofPress || !ACCOUNT_REFUSALS.has(why) || armed.get(id) !== a) return;
-    const b = batches.get(a.ofPress), i = b ? b.waiting.findIndex((x) => x.id === id) : -1; if (i >= 0) { const [x] = b.waiting.splice(i, 1); b.skipped.push({ id: x.id, name: x.name, kind: x.kind, at: x.at, why: 'account-refused', until: null, reason: why, member: x.member || null }); }
-    log(`[auto-resume] ${id}: of the bulk resume ${a.ofPress}, its account refuses it now (${why}) — ${enabledFor(session) ? 'it waits as its own from here' : 'left stopped'}`);
+  function pressRefused(id, session, a, { refusedFor: why = null, pool = null } = {}) {
+    const none = why === 'no-member'; if (!a || !a.ofPress || !(none || ACCOUNT_REFUSALS.has(why)) || armed.get(id) !== a) return;
+    const b = batches.get(a.ofPress), i = b ? b.waiting.findIndex((x) => x.id === id) : -1; if (i >= 0) { const [x] = b.waiting.splice(i, 1); b.skipped.push({ id: x.id, name: x.name, kind: x.kind, at: x.at, until: null, ...(none ? { why, pool } : { why: 'account-refused', reason: why, member: x.member || null }) }); }
+    log(`[auto-resume] ${id}: of the bulk resume ${a.ofPress}, ${none ? 'it has no account any more' : `its account refuses it now (${why})`} — ${enabledFor(session) ? 'it waits as its own from here' : 'left stopped'}`);
     if (enabledFor(session)) { delete a.ofPress; delete a.stopAt; delete a.stop; } else armed.delete(id);
     save(); emit(id);
   }
@@ -1795,7 +1795,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // gives it back
     if (out && v && v.hold) out.hold = v.hold;
     if (!v || v.ok !== false) return true;
-    if (out) { out.refusedFor = v.why || null; out.unsaid = v.payerCause || null; out.places = v.places || null; }
+    if (out) { out.refusedFor = v.why || null; out.unsaid = v.payerCause || null; out.places = v.places || null; out.pool = v.pool || null; }
     log(`[auto-resume] ${id}: refused ${kind === 'now' ? 'an immediate' : 'a timed'} continue onto ${journalWordOf(ident && ident.key)} (spend budget: ${v.why})`);
     return false;
   }
@@ -1950,7 +1950,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (pressed && !pressSpend(id, session, ident, pressPaid, out)) return false;   // B-9a24 U1: the press's test asks the attended door
     const asFired = { kind, why, cause, origin, whyJournal, requeue, anew };   // what the ledger's landing asks again (waitForLedger)
     const probe = {};
-    if (!pressed) { if (!spendOk(id, session, ident, kind, probe, { hold: false, arm: a })) { waitForLedger(id, probe, asFired); pressRefused(id, session, a, probe.refusedFor); return false; } }
+    if (!pressed) { if (!spendOk(id, session, ident, kind, probe, { hold: false, arm: a })) { waitForLedger(id, probe, asFired); pressRefused(id, session, a, probe); return false; } }
     if (pressPaid && notePress) { try { notePress(pressId, 1, pressPaid.spendReason); pressNoted = true; } catch (e) { log('[auto-resume] recording the press failed: ' + e.message); } }
     // 主开发 r9062 (6): a hand-off that stops short of the delivery tells it as the delivery's no — a reset mark's try the gate let go ends at
     // once, «not tried», its spent fact given back (as the batch's skip tells it), never only at its hold's end
@@ -1997,7 +1997,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // round-2 pin measures the distance from `moved` to `continueNoticeFor`.
       const charge = {};
       if (pressPaid && on && key2 !== on) { log(`[auto-resume] ${id}: the press's test is not sent — it would land on another account than the marked one`); return false; }   // r5474: never spent on another member
-      if (pressPaid ? !pressSpend(id, session, ident2, pressPaid, out) : !spendOk(id, session, ident2, kind, charge, { hold: true, arm: a2 })) { waitForLedger(id, charge, asFired); if (!pressPaid) pressRefused(id, session, a2, charge.refusedFor); return declined(); }
+      if (pressPaid ? !pressSpend(id, session, ident2, pressPaid, out) : !spendOk(id, session, ident2, kind, charge, { hold: true, arm: a2 })) { waitForLedger(id, charge, asFired); if (!pressPaid) pressRefused(id, session, a2, charge); return declined(); }
       // AUTHORIZED, NOT SPENT (r5): from here on, EVERY exit that does not
       // deliver gives the reservation back. The arm survives each of them, so
       // this session is going to ask again — a hold left booked would keep

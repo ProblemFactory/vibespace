@@ -831,10 +831,10 @@ console.log('§9 ROUND 2 — a slot is of ONE ledger and ONE price table, read a
     && gateOf(/^STOOD DOWN at /.test(hoursBasis)) && verdictOf(/^STOOD DOWN at /.test(darkBasis)),
     `ROUND 3: every stand-down is SAID once — the hour sums («${(said.find((m) => /hour sums/.test(m)) || '').slice(8, 90)}…»), the dark-host index, the log's names restart — an event each, and the census rows read «${hoursBasis.slice(0, 40)}…» / «${darkBasis.slice(0, 40)}…»`, { said, events, hoursBasis, darkBasis });
   // the owed rates: the stop path flushes them, the slot backfill reads after a flush
-  const server = read('server.js'), sd = server.slice(server.indexOf('function shutdown'), server.indexOf("process.on('SIGTERM', shutdown)")), bf = read('src/ledger-slot-backfill.js');
+  const server = read('server.js'), sd = server.slice(server.indexOf('function shutdown()'), server.indexOf('bootTrace.mainEnd();')), bf = read('src/ledger-slot-backfill.js');
   const bi = bf.indexOf('_readJson(ratesFp)');
   const est = read('src/usage-estimator.js');
-  ok(gateOf(/storeWriter\(\)\.dirty\(fp, \{ name: 'usage-rates\.write'/.test(est)) && gateOf(/beginExit|exitFlush/.test(server)) && !/flushRatesIn/.test(sd) && bi > 0 && gateOf(/\n {8}est\.flushRates\(\);/.test(bf)) && !/typeof est\.flushRates/.test(bf), 'ROUND 3 ON THE STORE WRITER: rates.json is a store of the writer — the stop path\'s exit flush writes what it owes (no flush of ours); the slot backfill\'s pass ends with its rates on disk (est.flushRates(), no typeof guard)');
+  ok(gateOf(/storeWriter\(\)\.dirty\(fp, \{ name: 'usage-rates\.write'/.test(est)) && gateOf(/beginExit|exitFlush/.test(server)) && gateOf(/exitFlush/.test(sd)) && !/flushRatesIn/.test(sd) && bi > 0 && gateOf(/\n {8}est\.flushRates\(\);/.test(bf)) && !/typeof est\.flushRates/.test(bf), 'ROUND 3 ON THE STORE WRITER: rates.json is a store of the writer — the stop path\'s exit flush writes what it owes (no flush of ours); the slot backfill\'s pass ends with its rates on disk (est.flushRates(), no typeof guard)');
   // a pinned ask whose load throws while the ledger is loading answers master's «partial»; a whole ledger's throw stays a throw
   const w = world(REPO, { seed: 42, rows: 2000 }), realLoad = w.uh._loadEvents, realLoading = w.uh.ledgerLoading;
   w.uh._loadEvents = () => { throw new Error('EIO injected'); };

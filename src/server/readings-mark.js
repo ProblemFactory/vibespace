@@ -100,7 +100,7 @@ function create({ dataDir, hubMemory, folder, guard, accounts, knownOf = () => t
     if (!hooked) { hooked = true; guard.onTaken(() => begin({ taken: true })); guard.onProven(() => { say(); }); folder.onSaved(() => { if (begun) hubMemory.again(); }); }
     if (begun && !taken) return null;   // …taken over anew: what the other process learned meanwhile may be lost with it
     if (!guard.keepsLedger()) { hubMemory.leave(); return null; }
-    const landing = () => { if (begun && begun.unlanded) { begun.unlanded = null; guard.overageStated(guard.unproven().filter((id) => guard.unprovenWhy(id) === 'record')); say(); } };   // a kill is known from here on: nobody is held for the record any more
+    const landing = () => { if (!begun) return; const was = begun.unlanded, ids = guard.unproven().filter((id) => guard.unprovenWhy(id) === 'record'); begun.unlanded = null; if (ids.length) guard.overageStated(ids); if (was || ids.length) say(); };   // a kill is known from here on: nobody is held for the record any more, whichever of two beginnings held them
     const { prev, landed: on } = hubMemory.begin({ word, ...(taken ? { waitMs: 0 } : {}), onLanded: landing }), landed = on || taken, want = RP.toProve(prev, { row: rowStands() });
     begun = { unlanded: landed ? null : 'not-landed' };
     const all = kept(), of = (w) => RP.unprovenOf(w, all, { states: statesOverage, modeOf }), ids = of(landed ? want : 'all');

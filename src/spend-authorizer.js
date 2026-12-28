@@ -924,7 +924,8 @@ function authorizeUnattendedSpend({
   // ATTENDED (lane owner-press-attended): a person's per-occurrence press — the BUDGET neither refuses nor counts it.
   // Answered BEFORE the caps (a full hour of stamps does not refuse it) and with no hold (spend-guard reads `attended`).
   // B-574d U2b (N9): …but for one of a press of many that is asked for later on (spend-guard `inLine`: it alone hands the line's word): the account's own line, never a ceiling
-  if (isAttended(reason) && pictureNext) return no('overage-unproven', unprovenDetail(pictureNext.waits, pictureNext.cause), 0, null, { payerWaits: pictureNext.waits || 'lift' });
+  const behind = () => no(pictureNext.unproven ? 'overage-unproven' : 'picture-next', (pictureNext.unproven ? unprovenDetail : pictureNextDetail)(pictureNext.waits, pictureNext.cause), 0, null, { payerWaits: pictureNext.waits || 'lift' });
+  if (isAttended(reason) && pictureNext) return behind();
   const elsewhere = inLine && !!ledger && !!(ledger.held || ledger.lockUnwritable || ledger.lockUnreadable);   // …and refused below by its own name where this process keeps no record
   if (isAttended(reason) && !elsewhere) return { ok: true, attended: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
   // r3136 (主开发 r3146 (3)) — THE ACCOUNT's USAGE READING CANNOT BE TOLD: its file could not be read, or after torn bytes its overage
@@ -975,7 +976,7 @@ function authorizeUnattendedSpend({
   // cap, a wall, a hold keeps its own refusal; a person's press was answered above. Its words name the write's code, never a file
   if (ledger && Number.isFinite(ledger.free) && ledger.free < nAll) return no('ledger-unwritten', `the record of unattended turns is not on disk yet${ledger.code ? ` (its last write failed: ${String(ledger.code).slice(0, 60)})` : ''} — a turn started now could be lost from the count, so none starts until it is written${asks(nAll)}`);
   // M4 (r16118 (A)): …and the last of all: what a cap, a wall or a hold refuses keeps its own name; only a turn that would go now waits for the one before it
-  if (pictureNext) return no(pictureNext.unproven ? 'overage-unproven' : 'picture-next', (pictureNext.unproven ? unprovenDetail : pictureNextDetail)(pictureNext.waits, pictureNext.cause), 0, null, { payerWaits: pictureNext.waits || 'lift' });
+  if (pictureNext) return behind();
   return { ok: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
 }
 

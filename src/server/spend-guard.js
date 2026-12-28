@@ -1055,7 +1055,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     return { pu, identity, key, overage: overageFor(key), credential: credentialFor(key), spendControl: spendControlFor(key),
       noMember: (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : noMemberFact(session),   // B-ca30 (r13566): the pressed restart is the same restart — the same exception. B-87fd (3) (A): refused by name before any identity is asked — EXCEPT the pool's restart, judged under the member it HANDS: the landing member of that moment (r6716 / r6721: the move's target, else the conversation's live link; its resume is carried there). Nothing lands ⇒ the restart is never asked here: it waits by name before the guard (r6742)
       poolWaits: waitsAsked(reason) && poolWaitsOf(session, identity),   // B-87fd (1), the pool's own setting (r5584 P2): of the member named above, after its reading and sign-in were read — no other file
-      next: inLine ? (heldAs(key) ? nextFact(key, place) : null) : goesInLine(reason) ? nextFact(key, place) : null,   // M4: what this turn waits for behind the last yes on that account (one of a person's press: on an account not proven yet alone)
+      next: inLine || goesInLine(reason) ? nextFact(key, place) : null,   // M4: what this turn waits for behind the last yes on that account (the rest of a person's press too, proven or not: one after another, 主开发 r18788)
     };
   }
   const UNKEPT = new Set(['no-keeper', 'not-kept']);
@@ -1088,7 +1088,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   // AFTER that yes (the read began after it; the hub's own write of a reading is no read), and (2) that turn's first word: its limits stated by its harness, or its end
   // (turnSpoke), or that it never became a turn (release) — FIRST_WORD_MS at the most. What waits here waits quietly ('picture-next': no item, no word to a sender) and
   // in line: the lifted one has PICTURE_LOOK_MS to ask before the next one is let go.
-  // NOT HELD BY IT: a person's press; the same conversation while its own turn is out (its next message joins that turn, or waits behind it); what names no account of
+  // NOT HELD BY IT: a person's press (the rest of a press of many stands in it, `inLine`); the same conversation while its own turn is out (its next message joins that turn, or waits behind it); what names no account of
   // this hub (NO_ACCOUNT); the press of a stored reset credit, which starts no turn, costs none and is passed over where it would have to wait (goesInLine: no yes of its either). A probe (`hold: false`) is judged by it and is no yes. In memory alone: a start reads every account anew before its first yes, and which
   // turns went is on disk before they go (B-574d: `issued`), so a kill forgets the word of one turn an account and the count of none
   const FIRST_WORD_MS = 60 * 1000;
@@ -1293,7 +1293,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** r5584 P2: the fact is ASKED only where the verdict can read it — a declared turn nobody typed; never at a person's press (answered
    *  before it), never for a reason the verdict refuses unread */
   const waitsAsked = (reason) => !!(reason && Object.prototype.hasOwnProperty.call(A.SPEND_REASONS, reason) && A.SPEND_REASONS[reason].attended !== true);
-  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, byHand = false, inLine = false, now = Date.now() } = {}) {   // `inLine` (N9): one of a press of many that is asked for later on, under the press's own reason: no ceiling and no named hold, the line of an account not proven yet alone
+  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, byHand = false, inLine: later = false, now = Date.now() } = {}) {   // `inLine` (N9): one of a press of many that is asked for later on, under the press's own reason: no ceiling and no named hold, its account's line alone
+    const inLine = later === true && pressed(reason, false);   // …for a reason that a person's press selects, and no other
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
     const asker = identityHint && typeof identityHint.again === 'function' ? identityHint : null, unsaid = asker && asker.missing ? asker : null;   // M2: what its asker missed (looked, above) is missing here
@@ -1326,7 +1327,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     // `note()` turns it into the attended tally, never a stamp
     if (v.ok && v.attended) {
       if (!inLine || !takeHold) return v;
-      const hold = heldAs(key) ? pressYes({ key, reason, names: namesOf(session, cid, sessionId) }) : null;
+      const hold = key ? pressYes({ key, reason, names: namesOf(session, cid, sessionId) }) : null;
       waitedOut(whose); hasAsked(whose);
       return hold ? { ...v, hold } : v;
     }
@@ -1576,10 +1577,10 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     // B-574d: a hold ANOTHER process gave — a turn a stop cut, told by the name it was let go under: the stamp the start made of that hold
     // is this turn (settled), or this one carries the name and the count of the open slots passes it (countLeft)
     const theirs = hold && !String(hold).endsWith(`-${myToken}`) ? String(hold) : null;
-    if (identity && heldAs(identity.key) && session && A.isAttended(reason) && A.SPEND_REASONS[reason].turn !== false) {   // N9: a turn a person pressed is the one before the next in that line
+    if (identity && session && A.isAttended(reason) && A.SPEND_REASONS[reason].turn !== false) {   // N9: a turn a person pressed is the one before the next in that line
       const names = namesOf(session), had = mintedOf(identity.key, names);
       if (had) Object.assign(had, { minted: false, brief: false, mark: AGE.stamp() });
-      else if (!(hold && (lastYes.get(identity.key) || []).some((y) => y.hold === hold))) saidYes({ key: identity.key, hold: null, reason, names });
+      else if (heldAs(identity.key) && !(hold && (lastYes.get(identity.key) || []).some((y) => y.hold === hold))) saidYes({ key: identity.key, hold: null, reason, names });
     }
     const r = A.noteUnattendedSpend(state, { identity, at: now, limits: limits(), reason, rid: reservation, hid: theirs, carried: !!carried, drain: !!drain, ended: !!ended, behind, press });
     state = r.state;
