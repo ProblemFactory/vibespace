@@ -8,7 +8,7 @@
 // wrapper beat the timer the same way for every line said in its last seconds.
 // THE CURE: between two whole rewrites every line the wrapper SAYS is APPENDED to the file first — `add` as it joins the ring,
 // `flush` once per input (ONE write: a chunk of the CLI's output, a chunk of stdin) BEFORE the lines go out on stdout. The whole
-// rewrite (the ring's trim, a held copy's edit, the lines that are never said) stays on its timer and REPLACES the file:
+// rewrite (the ring's trim, a held copy's edit) stays on its timer, now and then (below), and REPLACES the file:
 // `rewritten()` after its rename forgets the descriptor (it names the file the rename replaced) and the lines that rewrite carried.
 // Never an append onto a previous life's file: until the wrapper's first whole rewrite, a flush asks for that rewrite instead
 // (`rewrite`). A failed append is SAID (the wrapper's log) and the timer stays the fallback: nothing here throws. Its follow (主开发
@@ -22,6 +22,10 @@
 // restore, its catch-up and its fence, an end's tail and a person's CLI all go by lines and places). So `stands()` keeps the timer still:
 // the whole file is written once REWRITE_AFTER bytes stand behind it (the ring's trim), at an orderly end, where an append failed, and
 // where the wrapper changed a line of its ring in its place.
+// AT A TURN'S END THE FILE IS LET GO (主开发 r18963): the timer's whole write also closed the file and opened it by its name each second. On a
+// network folder a close is what brings the lines to the server, and a file that was taken away under a living wrapper was made again.
+// `rest()` closes it (no sync), and until a turn runs each append opens it by its name and closes it again. An open asks whether it is the
+// file that the append before it wrote; where it is not, or is none, the whole file is written.
 // THE FENCE (the restore's last gap — src/server/session-stdout.js): `_fence` is the one record a wrapper says ONLY when a hub asks
 // for it (`webui_fence`, written once its attach is connected). It is in the file AT ITS PLACE before it is said, so the restore
 // reads exactly what was said between its catch-up and its connect (dtach dropped it) and nothing the live stream also brings.
@@ -32,6 +36,7 @@ const { closeWritten } = require('./fd-close.js');
 
 const APPEND_BUDGET = 4 * 1024 * 1024;   // bytes appended since the last whole rewrite, at most (the follow r1236)
 const REWRITE_AFTER = 256 * 1024;   // …and from here on the timer writes the whole file again: it holds the ring and at most this much more
+const BEHIND = FS.constants.O_WRONLY | FS.constants.O_APPEND;   // an append makes no file: only a whole rewrite does
 const FENCE_TYPE = '_fence';
 const FENCE_VERSION = 1;   // a wrapper's sidecar adverts `caps.fence` = this: the hub asks a fence of no other
 /** the fence record a wrapper says for a hub's ask (its id bounded: an ask's id is the hub's own random word) */
@@ -56,12 +61,17 @@ function answerIn(text, fed = '') {
 
 function create({ file, rewrite = null, say = () => { }, fs = FS, budget = APPEND_BUDGET } = {}) {   // fs: a leg's own (open / write only; a close is fd-close's)
   let fd = null, pending = '', armed = false, armTried = false, failedSaid = false, since = 0, overSaid = false;
+  let mine = null, goneSaid = false, runs = null, ends = false;   // mine: which file it appends to (its number on the disk) · runs: since a turn's end, whether one runs again (`rest`) · ends: that turn's last lines are still to come
   const where = 'the said journal';
   const tell = (line) => { try { say(line); } catch { /* a sink that throws says nothing more */ } };
   const fail = (e) => {   // the episode: closed, DISARMED until a whole rewrite succeeds (a torn record is never appended to)
     fd = closeWritten(fd, where, say); armed = false;
     if (!failedSaid) { failedSaid = true; tell(`${where} could not append to the history file (${(e && e.code) || (e && e.message) || e}) — nothing more is appended until a whole rewrite succeeds; the timer's rewrite carries every line`); }
   };
+  /** the whole file, now: the ring holds what was pending. Where it is refused the timer's rewrite carries it */
+  const whole = () => { if (typeof rewrite === 'function') { try { rewrite(); } catch (e) { fail(e); } } if (!armed) pending = ''; return armed; };
+  /** let go between turns; a close that fails is a failed append (on a network folder that is where a write that did not land is told): the whole file */
+  const letGo = () => { let bad = false; fd = closeWritten(fd, where, (l) => { bad = true; tell(l); }); if (bad) { armed = false; whole(); } };
   return {
     /** a line the wrapper is about to SAY joined its ring: it goes to the file at the next flush */
     add(text) { if (file && text) pending += text; },
@@ -69,9 +79,9 @@ function create({ file, rewrite = null, say = () => { }, fs = FS, budget = APPEN
     flush() {
       if (!pending) return true;
       if (!armed) {   // the file may still be a previous life's: the first flush makes it the ring (a whole rewrite)
-        if (!armTried && typeof rewrite === 'function') { armTried = true; try { rewrite(); } catch (e) { fail(e); } }
-        if (!armed) pending = '';   // the ring holds them: the timer's rewrite carries them
-        return armed;
+        if (!armTried) { armTried = true; return whole(); }
+        pending = '';   // the ring holds them: the timer's rewrite carries them
+        return false;
       }
       const b = Buffer.from(pending, 'utf8'); pending = '';
       if (since + b.length > budget) {   // the budget: the whole rewrite has not succeeded for this many bytes — stop, said
@@ -80,18 +90,30 @@ function create({ file, rewrite = null, say = () => { }, fs = FS, budget = APPEN
         return false;
       }
       try {
-        if (fd === null) fd = fs.openSync(file, 'a');
+        if (fd === null) {
+          let here = null;
+          try { fd = fs.openSync(file, BEHIND); const s = FS.fstatSync(fd); here = `${s.dev}:${s.ino}`; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+          if (here === null || (mine !== null && here !== mine)) {   // taken away, or another file under its name: a line behind it would stand alone
+            fd = closeWritten(fd, where, say); armed = false;
+            if (!goneSaid) { goneSaid = true; tell(`${where}: the history file was taken away or replaced`); }
+            return whole();
+          }
+          mine = here;
+        }
         let off = 0;
         while (off < b.length) off += fs.writeSync(fd, b, off, b.length - off);   // O_APPEND: at the end the last rewrite left
         since += b.length;
-        return true;
+        if (runs) { const on = !ends && runs(); ends = false; if (on) runs = null; else letGo(); }
+        return armed;
       } catch (e) { fail(e); return false; }
     },
     /** every line that was added is in the file, or goes there with the next flush, and little stands behind the last whole one: no whole rewrite is due */
     stands() { return armed && since + pending.length < REWRITE_AFTER; },
     /** the wrapper's whole rewrite RENAMED its ring over the file: the descriptor names the replaced file — forgotten; armed, its
      *  budget and its episodes begun again */
-    rewritten() { pending = ''; armed = true; since = 0; failedSaid = false; overSaid = false; fd = closeWritten(fd, where, say); },
+    rewritten() { pending = ''; armed = true; since = 0; failedSaid = false; overSaid = false; mine = null; fd = closeWritten(fd, where, say); },
+    /** A TURN HAS ENDED: the file is let go, behind what is pending. `turnRuns` is asked at each later append: until it says yes, each lets go again */
+    rest(turnRuns) { runs = turnRuns; ends = !!pending; if (!ends && fd !== null) letGo(); },
     /** the wrapper ends (its last whole rewrite done or not): the descriptor closed once */
     close() { fd = closeWritten(fd, where, say); },
     get armed() { return armed; },
@@ -243,21 +265,23 @@ function exitGap(cu, live, fed = '') {
 
 // THE PIECES OF AN ANSWER ARE JOINED (row B-f955, 主开发 r18792 / r18805). A program writes its answer in up to a hundred pieces a second, and each was a line of its own, in the file and to the hub, whose one thread reads
 // them for every conversation that writes. The first goes at once; what comes in the PIECE_MS behind it is held and goes as ONE line of the same form, with more letters. Nothing else may stand before a held piece that was
-// said before it: the wrapper asks `now()` in front of every other line, and where it ends.
+// said before it: the wrapper asks `now()` in front of every other line, and where it ends. And a held piece keeps the TIME at which its last
+// letters came: the line that sends it took its own time before, and Codex's history is ordered by time, the place in the file counts for equal
+// ones alone (mergeCodexRecords). Written with the time at which it goes out, the end of an answer stood behind the whole answer and began a second card.
 const PIECE_MS = 100;
 const PIECES_MOST = 64 * 1024;   // …or that many letters: a command that pours out its output stays many lines, of which the ring can let go one by one
-/** `write(record)` puts one line down and says it · `add(key, text, make)`: a piece of the text `key`, `make(text)` its line · `alone`: a piece of another text sends what is held first (where the order between two texts says
+/** `write(record)` puts one line down and says it · `add(key, text, make)`: a piece of the text `key`, `make(text, at)` its line, `at` = `clock()` when its last letters came · `alone`: a piece of another text sends what is held first (where the order between two texts says
  *  something: ACP, whose thought closes the text before it) */
-function createPieces({ write, ms = PIECE_MS, alone = false } = {}) {
+function createPieces({ write, ms = PIECE_MS, alone = false, clock = Date.now } = {}) {
   const held = new Map(); let t = null;
-  const now = () => { if (!held.size) return; const all = [...held.values()]; held.clear(); for (const h of all) write(h.make(h.text)); };
+  const now = () => { if (!held.size) return; const all = [...held.values()]; held.clear(); for (const h of all) write(h.make(h.text, h.at)); };
   const wait = () => { t = setTimeout(() => { t = null; if (held.size) { now(); wait(); } }, ms); };
   return {
     now,
     add(key, text, make) {
       if (alone && held.size && !held.has(key)) now();
-      const h = held.get(key);
-      if (h) { h.text += text; if (h.text.length >= PIECES_MOST) now(); } else if (t) held.set(key, { text, make }); else { write(make(text)); wait(); }
+      const h = held.get(key), at = clock();
+      if (h) { h.text += text; h.at = at; if (h.text.length >= PIECES_MOST) now(); } else if (t) held.set(key, { text, make, at }); else { write(make(text, at)); wait(); }
     },
   };
 }

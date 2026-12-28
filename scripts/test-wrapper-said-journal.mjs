@@ -195,16 +195,16 @@ try {
       await step(TEXT('W-ARM'), (r) => r.message && r.message.id === 'msg-W-ARM');
       const a2 = await step(TEXT('W-APPENDED'), (r) => r.message && r.message.id === 'msg-W-APPENDED');   // an append: the descriptor opened
       const ino0 = inoOf(c.buf);
-      await step(RESULT, (r) => r.type === 'result'); const still = inoOf(c.buf) === ino0;   // a turn's end: appended like any other line, no whole file for it
-      await step(BIG, isBig); await until(() => inoOf(c.buf) !== ino0, 5000);   // the ring renamed over the file
+      await step(BIG, isBig); await until(() => inoOf(c.buf) !== ino0, 5000);   // the ring renamed over the file, in the middle of a turn: behind a turn's end no descriptor is kept
       const ino1 = inoOf(c.buf);
       const b = await step(TEXT('W-AFTER'), (r) => r.message && r.message.id === 'msg-W-AFTER');
+      await step(RESULT, (r) => r.type === 'result'); const still = inoOf(c.buf) === ino1;   // a turn's end: appended like any other line, no whole file for it
       await c.end();
       return { appended: !!(a2 && a2.inFile), still, renamed: ino0 !== ino1, after: !!(b && b.inFile) };
     };
     const g = await life(mirror('quick', { [CW]: QUICK }));
-    const r = await life(mirror('keeps-fd', { [CW]: QUICK, 'src/said-journal.js': anchored(sjSrc, "overSaid = false; fd = closeWritten(fd, where, say); },", "overSaid = false; },", 'the descriptor kept') }));
-    ok(g.appended && g.still && g.renamed && g.after, 'a line appended, a turn\'s end appended too, then the ring renamed over the file (256 KB stood behind it), a line said after it — in the NEW file the moment it is said', g);
+    const r = await life(mirror('keeps-fd', { [CW]: QUICK, 'src/said-journal.js': anchored(sjSrc, "overSaid = false; mine = null; fd = closeWritten(fd, where, say); },", "overSaid = false; mine = null; },", 'the descriptor kept') }));
+    ok(g.appended && g.still && g.renamed && g.after, 'a line appended, then the ring renamed over the file (256 KB stood behind it), a line said after it — in the NEW file the moment it is said; a turn\'s end appended like any other line', g);
     ok(r.renamed && !r.after, 'RED: the descriptor kept across the rename ⇒ the line said after it went to the replaced file', r);
   }
 
@@ -836,7 +836,7 @@ setInterval(() => { }, 1e3);
   const OLDER = anchored(splice(splice(awSrc, "let buffer = '';\nlet writeTimer = null;\n", '// replaced, never rewritten in place (ci358-reds item 7)', cutIn(REL_AW, "let buffer = '';", '\n}\n'), 'the ACP ring and its file'),
     'function writeRecord(rec) {', 'function record(kind', cutIn(REL_AW, 'function writeRecord(rec) {', '\n}\n'), 'the ACP writer'), "      if (msg && typeof msg === 'object' && msg.type === 'webui_fence') { if (JOURNAL) sayFence(msg.id); continue; }", '      ', 'the ACP fence verb');
   // (…and nothing of row B-f955: its timer runs at each line, its pieces are a line each)
-  const byHand = (src) => anchored(anchored(anchored(src, '? 250 : 1000); }', '? 250 : 60000); }', 'the ACP timer'), 'if (!edited && JOURNAL && JOURNAL.stands()) return; ', '', 'the timer at each line'), 'const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, alone: true }) : null;', 'const PIECES = null;', 'each piece a line') + "\nprocess.on('SIGUSR2', () => persistBuffer());\n";
+  const byHand = (src) => anchored(anchored(anchored(src, '? 250 : 1000); }', '? 250 : 60000); }', 'the ACP timer'), 'if (!edited && JOURNAL?.stands?.()) return; ', '', 'the timer at each line'), 'const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, alone: true, clock: now }) : null;', 'const PIECES = null;', 'each piece a line') + "\nprocess.on('SIGUSR2', () => persistBuffer());\n";
   const olderRoot = mirror('acp-older', { [AW]: byHand(OLDER) });
   const REL_AG = frozen('data/bin/agy-wrapper.js'), olderAgy = mirror('agy-older', { [AG]: byHand(anchored(splice(splice(agSrc, "let buffer = '', writeTimer = null, metaTimer = null;\n", '// THE SIDECAR IS REPLACED, NEVER REWRITTEN IN PLACE', cutIn(REL_AG, "let buffer = '',", 'catch { } }\n'), 'the Antigravity ring and its file'),
     'function writeRecord(rec) {', 'function record(kind', cutIn(REL_AG, 'function writeRecord(rec) {', '\n}\n'), 'the Antigravity writer'), "      if (msg && typeof msg === 'object' && msg.type === 'webui_fence') { if (JOURNAL) sayFence(msg.id); continue; }", '      ', 'the Antigravity fence verb')) });

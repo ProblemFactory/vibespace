@@ -771,7 +771,7 @@ function persistBuffer() {
 
 /** the whole file, soon: where a line of the ring was `edited` in its place, or the journal does not stand (src/said-journal.js `stands`: a line that was appended is in the file already; row B-f955) */
 function schedulePersist(edited = false) {
-  if (!edited && !ringEdited && JOURNAL && JOURNAL.stands()) return;
+  if (!edited && !ringEdited && JOURNAL?.stands?.()) return;   // (an older src/said-journal.js, in the middle of an update, knows no such word: its timer writes)
   if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 2000);   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
 }
 /** THE RECEIPTS ROAD (lane human-cli r3): a receipt is the WRITER's, never a replayed record — the buffer is what a
@@ -1473,7 +1473,7 @@ const owedOnStop = (f) => { if (handedAfterStop) stopOwed.push(f); else f(); };
 /** what joined the ring is in the file: the journal's append. Where that fails (or there is none) the whole file is written, at once for a line that changes what the conversation is (`must`), by the timer for any other;
  *  such a line also carries a copy that was changed in its place */
 function onDisk(must = false) {
-  const stood = !!JOURNAL && JOURNAL.flush();
+  const stood = !!JOURNAL && JOURNAL.flush() && JOURNAL.armed;   // a journal that was refused an append says «nothing is pending» too
   if (must && (!stood || ringEdited)) { trimBuffer(); persistNow(); } else if (!stood) schedulePersist();
 }
 /** a line that is never said and that the next life draws from (a held message's copy, a frame's body, an answer to a permission): behind the file like any other */
@@ -2647,6 +2647,7 @@ function endKilledTurn() {
   if (stateProven) record('system', { subtype: 'session_state_changed', state: 'idle', session_id: convId, webui_jump: mark });
   meta.streaming = false; scheduleMeta();
   durable();
+  JOURNAL?.rest?.(() => turnBusy);   // …as at any turn's end
 }
 /** r13973 J3: THE TURN GATE STAYS SHUT THROUGH THE RESTART — a person's frame is held (the jump's message runs first), a hand-over is
  *  refused (notSteerable: 'restarting'), a line for the CLI waits for the new one (sendChild) — and opens at the new CLI's spawn: nothing
@@ -3131,6 +3132,7 @@ function processLine(line) {
   // (B-cd4b); for these the whole file is written instead where that append fails, for a line that only fills a turn the timer does it.
   buffer += line + '\n';
   if (JOURNAL) JOURNAL.add(line + '\n');   // B-cd4b: EVERY line the CLI says is in the file before it is said (a permission ask among them)
+  if (msg && msg.type === 'result') JOURNAL?.rest?.(() => turnBusy);   // the file is let go between turns (row B-f955); a helper's lines behind a result are no turn
   if (msg && (msg.type === 'result' || (msg.type === 'system' && (msg.subtype === 'init' || msg.subtype === 'session_state_changed' || msg.subtype === 'compact_boundary')))) durable();
   say(line);
   if (alongOwed) { const ids = alongOwed; alongOwed = null; if (ids.length) record('input_handover', { state: 'along', msg_ids: ids }); }

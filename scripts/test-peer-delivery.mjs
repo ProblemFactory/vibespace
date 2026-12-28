@@ -474,7 +474,7 @@ ok('wrapperCaps surfaces peerMessage (stateless, negative verdicts never cached)
   const wsrc = read('data/bin/agy-wrapper.js');
   const ADVERT = 'caps: { frameFile: true, peerMessage: true, notificationSteer: false,';
   const RED = path.join(D, 'red', 'data', 'bin', 'agy-wrapper.js');
-  fs.writeFileSync(RED, editAnchor(wsrc, ADVERT, 'caps: { frameFile: true, peerMessage: false,', "data/bin/agy-wrapper.js"));
+  fs.writeFileSync(RED, editAnchor(editAnchor(wsrc, ADVERT, 'caps: { frameFile: true, peerMessage: false,', "data/bin/agy-wrapper.js"), 'if (text === metaText) return;', '', 'data/bin/agy-wrapper.js'));   // …and ④ asks for a write of its side file, which a wrapper whose facts stand does not owe (row B-f955): these copies write it at each ask
   // …and the same red copy with the PRE-.358 sidecar write (in place: truncate, then the bytes) — ④'s negative control
   const ATOMIC = "renameSynced(tmp, metaFile, text, { where: 'the session meta sidecar', say: log });";   // B-bcb8 unit B: the sidecar's write is the synced helper's now
   fs.mkdirSync(path.join(D, 'inplace', 'data', 'bin'), { recursive: true });

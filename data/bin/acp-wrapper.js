@@ -233,7 +233,7 @@ function persistMeta() {
   try { fs.mkdirSync(path.dirname(metaFile), { recursive: true }); renameSynced(tmp, metaFile, text, { where: 'the session meta sidecar', say: log }); metaText = text; } catch { try { fs.unlinkSync(tmp); } catch {} }   // B-bcb8 unit B: synced before its name
 }
 /** the whole file, soon: where a line of the ring was `edited`, or the journal does not stand (src/said-journal.js `stands`: a line that was appended is in the file already) */
-function schedulePersist(edited = false) { if (!edited && JOURNAL && JOURNAL.stands()) return; if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000); }   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
+function schedulePersist(edited = false) { if (!edited && JOURNAL?.stands?.()) return; if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000); }   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
 /** THE RECEIPTS ROAD (lane human-cli r3): a receipt is the WRITER's, never a replayed record — the buffer is what a
  *  conversation replays to a person. The ack a frame asked for (`webui_receipt`: the person's CLI never stays attached)
  *  and a torn line's nack go to <id>.receipts beside the buffer (the last 50, rewritten whole; removed when this wrapper
@@ -254,13 +254,14 @@ function scheduleMeta() { if (!metaTimer) metaTimer = setTimeout(persistMeta, 20
 /** B-b79a: who waits is in the file the moment it changes (`left`, below): this process may be ended from outside the next */
 function writeMetaNow() { if (metaTimer) clearTimeout(metaTimer); persistMeta(); }
 
-const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, alone: true }) : null;   // a text that grows, joined for a tenth of a second (row B-f955)
+const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, alone: true, clock: now }) : null;   // a text that grows, joined for a tenth of a second (row B-f955)
 /** a line of its own: what is held of a text goes first, so the order stays the agent's */
 function writeRecord(rec) { if (PIECES) PIECES.now(); putRecord(rec); }
 function putRecord(rec) {
   const line = JSON.stringify(rec);
   buffer += `${line}\n`;
   if (JOURNAL) { JOURNAL.add(`${line}\n`); JOURNAL.flush(); }   // B-54e3: in the file (the said journal's append) before it is said
+  if (rec.kind === 'prompt_end') JOURNAL?.rest?.(() => meta.streaming);   // the file is let go between turns (row B-f955)
   if (buffer.length > MAX_BUFFER) {
     const idx = buffer.indexOf('\n', buffer.length - MAX_BUFFER);
     if (idx > 0) buffer = buffer.slice(idx + 1);
@@ -1063,7 +1064,7 @@ function handleUpdate(params) {
   const kind = update.sessionUpdate;
   const behind = kind === 'config_option_update' || (kind === 'current_mode_update' && !!update.modeId);   // a `config` record follows, with what the window shows (B-b79a: these are the agent's own words)
   const of = { sessionId: params?.sessionId || meta.sessionId }, more = replaying ? { replay: true } : {}, piece = PIECES ? pieceOf(update) : null;
-  if (piece) PIECES.add(`${piece}\n${of.sessionId}\n${!!replaying}`, update.content.text, (text) => ({ ts: now(), type: 'acp', kind: 'update', ...of, update: { ...update, content: { type: 'text', text } }, ...more }));
+  if (piece) PIECES.add(`${piece}\n${of.sessionId}\n${!!replaying}`, update.content.text, (text, came) => ({ ts: came, type: 'acp', kind: 'update', ...of, update: { ...update, content: { type: 'text', text } }, ...more }));
   else record('update', { ...of, update, ...more, ...(behind ? { configBehind: true } : {}) });
   if (kind === 'plan') {
     meta.todos = asArray(update.entries).map((e) => ({ content: String(e?.content || ''), status: e?.status === 'in_progress' ? 'in_progress' : e?.status === 'completed' ? 'completed' : 'pending', priority: e?.priority || null })).filter((t) => t.content);

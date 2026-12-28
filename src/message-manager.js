@@ -2467,9 +2467,9 @@ class MessageManager extends MessageWindow {
     // hit's batch, in this order:
     //   1. the turn's init (`user_message_uuids`, 2.1.307 on): every stamp the turn consumed, in order;
     //   2. else the record's own `mergedSendUuids` (measured on 2.1.308 and 2.1.312: the merged record names the members
-    //      before it) — the CLI's transcript, there when the init is not: the init rides stdout only and the wrapper
-    //      persists its buffer every 2 s, so a hub restart inside that window rebuilds with no init (r8 drew the batch's
-    //      earlier frame twice);
+    //      before it) — the CLI's transcript, there when the init is not: the init rides stdout only, and a wrapper from
+    //      before B-cd4b put it into its file up to 2 s after it was said, so a hub restart inside that window rebuilds
+    //      with no init (r8 drew the batch's earlier frame twice);
     //   3. else the hand-over order (`input_handover`, every build — the only witness before 2.1.307): a frame the wrapper
     //      wrote to the CLI, in the order it was written.
     // A named witness is the whole batch: a stamped copy it does not name stays out. A copy WITHOUT a stamp (an older

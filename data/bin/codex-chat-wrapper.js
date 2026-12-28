@@ -509,7 +509,7 @@ let writeTimer = null;
 let SJ = null; try { SJ = require(path.join(__dirname, '..', '..', 'src', 'said-journal.js')); } catch { SJ = null; }
 const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => { if (writeTimer) { clearTimeout(writeTimer); } persistBuffer(); }, say: log }) : null;
 if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this wrapper's fence (session-stdout's gate)
-const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord }) : null;   // a text that grows, joined for a tenth of a second (row B-f955)
+const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, clock: now }) : null;   // a text that grows, joined for a tenth of a second (row B-f955)
 // B-60a0 U4 (主开发 r14060): A MESSAGE THAT JUMPS THE QUEUE — the agent's head line, the words and the one kill road are src/jump-kill.js
 // (PURE, every wrapper's); the advert names the levels this wrapper serves (U2's contract: the hub reads it). None on a paired machine's
 // transport, and none rides that road: the hub's door refuses a jump to that machine (r14768).
@@ -576,7 +576,7 @@ function persistMeta() {
 
 /** the whole file, soon: where a line of the ring was `edited`, or the journal does not stand (src/said-journal.js `stands`: a line that was appended is in the file already) */
 function schedulePersist(edited = false) {
-  if (!edited && JOURNAL && JOURNAL.stands()) return;
+  if (!edited && JOURNAL?.stands?.()) return;   // (an older src/said-journal.js, in the middle of an update, knows no such word: its timer writes)
   if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000);   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
 }
 /** THE RECEIPTS ROAD (lane human-cli r3): a receipt is the WRITER's, never a replayed record — the buffer is what a
@@ -885,12 +885,13 @@ function noteTurnEffort(next, why) {
 const historyWord = () => meta.historyMode || 'unsaid', TURN_ENDS = new Set(['task_complete', 'turn_aborted', 'task_failed']);
 function emitTaskEvent(type, payload = {}) {
   record('event_msg', { type, ...payload, ...(TURN_ENDS.has(type) ? { webui_history_mode: historyWord() } : {}) });
+  if (TURN_ENDS.has(type)) { JOURNAL?.rest?.(() => !!meta.activeTurnId); schedulePersist(); }   // the file is let go between turns (row B-f955); where that was refused, and the whole write behind it too, the timer writes
 }
 
 /** a piece of a text that grows (an answer, its thinking, a command's output): `at` = the item it is of. Joined with those right behind it (src/said-journal.js createPieces) */
 function emitPiece(type, at, delta) {
-  const make = (text) => ({ timestamp: now(), type: 'event_msg', payload: { type, ...at, delta: text } });
-  if (PIECES) PIECES.add(`${type}\n${Object.values(at)[0]}`, delta, make); else writeRecord(make(delta));
+  const make = (text, came) => ({ timestamp: came, type: 'event_msg', payload: { type, ...at, delta: text } });
+  if (PIECES) PIECES.add(`${type}\n${Object.values(at)[0]}`, delta, make); else writeRecord(make(delta, now()));
 }
 
 function trackTask(callId, patch) {
@@ -5311,7 +5312,8 @@ function handleStdoutLine(line) {
  *  `then()`. A paired machine's child is the TRANSPORT: the program there is its keeper's, and the next Resume's writer sweep ends a
  *  program still holding the thread's history open (src/harnesses/codex.js codexWriterSweep) — so `then()` at once. */
 let childEnding = false;
-function endChildThen(then) {
+function endChildThen(ended) {
+  const then = () => { if (PIECES) PIECES.now(); ended(); };   // what the program said while it was being ended is held no longer (row B-f955)
   if (REMOTE_SID || !child || childExit || childEnding) { then(); return; }
   childEnding = true;
   let done = false; const finish = () => { if (done) return; done = true; then(); };

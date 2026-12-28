@@ -424,7 +424,7 @@ console.log('§7 round 4 — the follower keys on identity, the baseline before 
     // A WHOLE WRITE IS A NEW FILE under the name (tmp + rename), an append keeps the inode. The leg holds a descriptor on the file while it waits: that inode cannot be freed, so no whole write comes back on its number (主开发 r2958)
     const src7 = fs.readFileSync(path.join(REPO, 'data/bin/chat-wrapper.js'), 'utf8');
     const copy7 = (tag, from, to) => { const d = path.join(R4, 'wrapper-' + tag), f = path.join(d, 'data', 'bin', 'chat-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.symlinkSync(path.join(REPO, 'src'), path.join(d, 'src')); fs.writeFileSync(f, anchored(src7, from, to, '§7d ' + tag)); return f; };
-    const NO_JOURNAL = copy7('no-journal', 'const JOURNAL = SJ ? SJ.create(', 'const JOURNAL = false ? SJ.create('), AS_IT_WAS = copy7('as-it-was', '  if (!edited && !ringEdited && JOURNAL && JOURNAL.stands()) return;\n', '');
+    const NO_JOURNAL = copy7('no-journal', 'const JOURNAL = SJ ? SJ.create(', 'const JOURNAL = false ? SJ.create('), AS_IT_WAS = copy7('as-it-was', '  if (!edited && !ringEdited && JOURNAL?.stands?.()) return;', '');
     const window7 = async (tag, wrapper) => {
       const id = 'sess-r4-pw' + tag, buf = path.join(BUFS7, id + '.buf'), meta = path.join(BUFS7, id + '.json');
       const w = spawn(process.execPath, [wrapper, buf, meta, process.execPath, path.join(REPO, 'scripts/fixtures/claude-stand-in-cli.cjs')], { cwd: R4, env: { PATH: process.env.PATH, HOME: R4, VIBESPACE_SKIP_AGENT_HOOKS: '1', STAND_IN_LONG_MS: '2500' }, stdio: ['pipe', 'ignore', 'ignore'] });

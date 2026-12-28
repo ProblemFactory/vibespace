@@ -9116,7 +9116,7 @@ function reopenRevivedReadFirst(session, idemKey, { readFailed = false } = {}) {
  *  the stub app-server). r9 ② takes the wrapper's push / `skipped` when it REACHES the new engine, which needs the restart
  *  to be shorter than the wrapper's wait (its push ≤ 20 s after the press, its go-wait 25 s). A longer restart — most real
  *  ones — the wrapper wrote them to stdout while NO server was attached (dtach replays nothing; the repaint goes to clients
- *  and skips chat) and to its own buffer file (every record it emits, a 1-s debounce). So at the ATTACH (the stdout
+ *  and skips chat) and to its own buffer file (every record it emits, there before it is said). So at the ATTACH (the stdout
  *  consumer, before its first live byte) the file's tail is read ONCE for the keyed records of THIS session's attempts
  *  that are still open or revived unknown, and each is fed through the ONE entry (recordCodexQuotaSignal) at ITS OWN
  *  instant (`asOf`: a reading is stamped when it was taken, never at the attach — a pre-consume read stamped NOW would
@@ -9125,7 +9125,7 @@ function reopenRevivedReadFirst(session, idemKey, { readFailed = false } = {}) {
  *  a READING older than LATE_MS is dropped (a late record is not a live fact); a keyed `reset_credit_sent` /
  *  `reset_credit_result` is always taken (a fact about a request WE sent). Bounded: the last RESET_CATCHUP_TAIL_BYTES of a
  *  LOCAL file (a remote wrapper's file is on its machine), nothing at all when no attempt of this session is open. The
- *  window that remains: a record emitted inside the file's 1-s debounce right before the attach is in neither the file
+ *  window that remains: a record emitted between this read and the first live byte is in neither what was read
  *  nor the live stream — the orphan path (the floor, then a reading settles it) covers it. A re-attach (a bridge heal)
  *  reads the file again: every keyed record is idempotent on its record (a repeated `skipped` / `reset` / `sent` changes
  *  nothing; a repeated push is told no, «answered», and nothing at all where a restart revived the press with its go on

@@ -617,7 +617,7 @@ console.log('§WHAT OUR OWN WRAPPER WRITES (B-b79a): the table names every field
   };
   const written = (src) => {
     const all = [], unread = [], line = (i) => src.slice(0, i).split('\n').length;
-    for (const m of src.matchAll(/(?<!function )(emitTaskEvent\(|record\('event_msg', )/g)) {
+    for (const m of src.matchAll(/(?<!function )(emitTaskEvent\(|emitPiece\(|record\('event_msg', )/g)) {
       if (/^\s*(?:\/\/|\*)/.test(src.slice(src.lastIndexOf('\n', m.index) + 1, m.index))) continue;   // a comment's
       const at = m.index + m[0].length, own = m[0][0] === 'e', head = (own ? /^'(\w+)'(?:, (?=\{)|(?=\)))/ : /^(?=\{\s*type: '(\w+)')/).exec(src.slice(at, at + 200));
       if (!head) { unread.push(line(at)); continue; }
