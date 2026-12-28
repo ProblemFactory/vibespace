@@ -777,7 +777,7 @@ export function rowWhyText(r) {
 }
 function rowStateWhy(x, closed, age) {
   switch (x.state) {
-    case 'held': { const n = Number(x.held) || 0; return n === 1 ? t('its browser is stopped; 1 conversation holds it — its next command starts it again') : t('its browser is stopped; {n} conversations hold it — their next command starts it again', { n }); }   // r14992
+    case 'held': { const n = Number(x.held) || 0; return x.buildMissing && x.buildMissing.code === 'browser_engine_older' ? t('its browser is stopped, and does not start until you choose another build for it (Change build…)') : n === 1 ? t('its browser is stopped; 1 conversation holds it — its next command starts it again') : t('its browser is stopped; {n} conversations hold it — their next command starts it again', { n }); }   // r14992
     case 'in-use': { const n = Number(x.held) || 0; const head = n === 1 ? t('1 conversation uses it') : t('{n} conversations use it', { n }); return closed ? `${head} · ${closed}` : head; }
     case 'live': return closed || t('its browser is running');
     case 'recent': return t('written {ago}; it may still be in use', { ago: agoText(age) });

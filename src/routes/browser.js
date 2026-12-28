@@ -348,7 +348,8 @@ function fail(res, e) {
     ...(e?.endable === true ? { endable: true } : {}), ...(e?.mine === true ? { mine: true } : {}),   // row B-456e U1's follow: whether the row offers the End, and whose
     // the rebuilt switch dialog: a switch whose target did not START carries its rollback facts (whatever the code) —
     // the dialog words the answer by them first: `restored` (the profile is back as it was), `from`, `to`
-    ...(typeof e?.restored === 'boolean' ? { restored: e.restored, from: e.from || null, to: e.to || null, ...(e.stays === true ? { stays: true, wrote: e.wrote } : {}) } : {}),   // row B-e523: `stays` = the new build stays chosen, for the one before is too old for the folder that it opened
+    ...(typeof e?.restored === 'boolean' ? { restored: e.restored, from: e.from || null, to: e.to || null } : {}),
+    ...(e?.stays === true ? { stays: true, wrote: e.wrote } : e?.none === true ? { none: true, wrote: e.wrote } : {}),   // row B-e523: the one before is too old for the folder: the new build stays chosen, or neither can open it
     // lane browser-profile-clone: a refused copy names its source, the size it measured and the fs code a failed copy hit
     ...(typeof e?.source === 'string' ? { source: e.source } : {}), ...(Number.isFinite(e?.bytes) ? { bytes: e.bytes } : {}), ...(e?.fsCode ? { fsCode: e.fsCode } : {}),
     // B-9584 (round wyx4vuerd 2): a mismatched engine echo names WHICH of the three settings differ — the page's sentence names them

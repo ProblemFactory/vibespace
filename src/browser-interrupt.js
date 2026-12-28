@@ -217,12 +217,14 @@ function relaunchText({ label = null, from = '', to = '', n = 0, verbs = [], out
   // <the new build>" to a conversation whose browser runs the old one or none
   // verify r2 (B5): the SECOND message after a "changed" — the new build closed within seconds of starting, so the browser
   // fell back to the build it replaced (`fell-back`), or neither runs (`fell-down`)
-  // row B-e523 (`fell-stays`, `down-stays`): the new one had opened the profile's folder by then (Chromium `wrote`), where the one before is too old now: the new one stays chosen
-  const stays = `: it had opened the profile by then (Chromium ${wrote}), and ${from || 'its previous build'} is too old for it now, so ${to || 'the new build'} stays chosen. It is not running now; your next browser command tries it again.`;
+  // row B-e523 (`fell-stays`, `down-stays`): the one before is too old for the profile by now (Chromium `wrote` was the last to open it), so the new one stays chosen; `none-opens`: both are
+  const stays = `: Chromium ${wrote} was the last to open the profile, and ${from || 'its previous build'} is too old for it, so ${to || 'the new build'} stays chosen. It is not running now; your next browser command tries it again.`;
   const head = outcome === 'fell-stays'
     ? `${to || 'The new Chrome build'} — the build the user just chose for ${who} — closed within seconds of starting, and nothing was put back${stays}`
     : outcome === 'down-stays'
       ? `The user tried to change the Chrome build of ${who}${from && to ? ` from ${from} to ${to}` : ''}; ${to || 'the new build'} did not start, and nothing was put back${stays}`
+      : outcome === 'none-opens'
+      ? `The user tried to change the Chrome build of ${who}${from && to ? ` from ${from} to ${to}` : ''}; both are older than Chromium ${wrote}, which was the last to open the profile, and an older one would damage its sign-ins. It is not running, and your browser commands on it are refused until the user picks version ${wrote} or newer for it (Change build… in the Agent browser panel).`
       : outcome === 'fell-back'
     ? `${to || 'The new Chrome build'} — the build the user just chose for ${who} — closed within seconds of starting, so it restarted on ${from || 'its previous build'} again and your tab reopened at its last address.`
     : outcome === 'fell-down'

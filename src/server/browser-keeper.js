@@ -7020,7 +7020,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   }
   /** row B-e523: AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROTE, asked at EVERY start on this computer, right before it: a saved profile's and a conversation's own, on an engine whose program went back
    *  to an earlier version, on a build that was changed by hand, on the automatic Chrome. `major`: the program's, where its caller knows it; else `exe` says its version (programOf). What is not known
-   *  refuses nothing. While a build is being changed no notice is filed: that press, or its way back, says what came of it (src/server/browser-builds-keeper.js wayBack). Refused by name; its row says why and has the way out: Change build… for a saved profile, the press of its own row for a conversation's */
+   *  refuses nothing. While a build is being changed no notice is filed: that press, or its way back, says what came of it (src/server/browser-builds-keeper.js wayBack); nor behind a wait in which another one was chosen. Refused by name; its row says why and has the way out: Change build… for a saved profile, the press of its own row for a conversation's */
   async function noOlder(p, c, { major = null, exe = null, engine = null, fail = null } = {}) {
     if (p.host || !p.dir) return;
     const f = await installs.api.folderFact(p.dir), dirMajor = f ? f.major : null, recordedMajor = Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null;
@@ -7029,7 +7029,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (!o) { if (p.buildMissing && p.buildMissing.code === 'browser_engine_older') missingOver(p, 'new-enough-again'); return; }
     if (p.buildMissing && p.buildMissing.code !== 'browser_engine_older') missingOver(p, 'here-again-and-older');   // (its program was missing, and is here now)
     const text = BB.olderStartText({ label: p.label, name: engineNameFor(p, c), ...o });
-    if (!isEph(p)) { if (!switching.has(p.id)) noteBuildMissing(p, c || { kind: 'default' }, { code: 'browser_engine_older', error: text, ...o }, engine); const words = `${text}; choose version ${o.wrote} or newer for it: Change build… on its row in the Agent browser panel`; throw Object.assign(fail ? fail('browser_engine_older', words) : namedError('browser_engine_older', words), { wrote: o.wrote, major: o.major }); }
+    if (!isEph(p)) { if (!switching.has(p.id) && profile(p.id) === p && BB.sameChoice(c, p.browser)) noteBuildMissing(p, c || { kind: 'default' }, { code: 'browser_engine_older', error: text, ...o }, engine); const words = `${text}; choose version ${o.wrote} or newer for it: Change build… on its row in the Agent browser panel`; throw Object.assign(fail ? fail('browser_engine_older', words) : namedError('browser_engine_older', words), { wrote: o.wrote, major: o.major }); }
     // another engine is the way out where it can open that folder, as it is now; else only an emptied one starts
     const want = defaultEngineNow().value, other = own ? 'default' : want === 'default' ? null : want, there = own ? await chromeFor(p, null, o.wrote) : other ? await installs.api.engineSoon(ENG.choiceOfDefault(other).id) : null, way = there && (own ? there.major : ENG.majorOfVersion(there.measuredVersion || there.version)) >= o.wrote ? other : null;
     throw namedError('browser_engine_older', text + ENG.ownRowDoor(`${way ? `Use ${engineNameFor(null, ENG.choiceOfDefault(way))}` : `Start empty on ${engineNameFor(p, c)}`}…`), { wrote: o.wrote, major: o.major, way });
@@ -7041,7 +7041,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (!exe) return null;
     const at = String(exe), b = BB.BUILD_DIR_RE.exec(path.basename(path.dirname(at))); if (b) return asVersion(b[1]);
     const from = now() - PROGRAM_KEPT_MS, v = await cliVersionAt(at, { since: Math.max(from, since) }).catch(() => null), last = (cliVersions.get(at) || {}).said;
-    return asVersion(v || (last && last.at >= from ? last.version : null));
+    return asVersion(v || (last && last.at >= from && last.at <= now() ? last.version : null));   // (one that lies ahead of the clock was said before the clock was set back)
   }
   /** …held against the major that `wrote` a folder. A WORD THAT WAS KEPT IS NEVER WHAT REFUSES: where it says «older», the program is asked once more → { version, major } | null: not known */
   async function programOf(exe, wrote = null) {
@@ -7061,7 +7061,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       if (c.kind === 'plugin') { const r = await installs.api.engineSoon(c.id); await noOlder(p, c, { major: ENG.majorOfVersion(r.measuredVersion || r.version) }); }
       else await noOlder(p, c, { exe: () => (c.kind === 'path' ? c.path : c.kind === 'build' ? (buildsHere().builds || []).filter((b) => b.version === c.version).map((b) => b.path)[0] : automaticOf((userConfigRead().user || {}).executablePath)) });
       return null;
-    } catch (e) { return { code: e.code, error: e.message }; }
+    } catch (e) { return { code: e.code, error: e.message, wrote: e.wrote || null }; }
   }
   /** which program the driver starts for the automatic choice: the one that a config names, the newest build here, else a Chrome on the PATH */
   const automaticOf = (named) => (typeof named === 'string' && named.startsWith('/') ? named : (installs.api.newestHere() || {}).path || ATL.chromeExecutable({ PATH: (env() || {}).PATH || '' }));
@@ -9050,8 +9050,12 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (B.isLoopbackCdpUrl(rec.cdpUrl)) return rec.cdpUrl;
     const p = profile(profileId);
     if (!p || !isLocalRec(rec) || pidVerdictOf(rec) !== 'ours') return null;
-    const closed = !asked && !rec.browser && !!(rec.closed || rec.browserLost);   // row B-e523: a driver whose browser is closed opens it again to answer this (`asked`: the heal has looked)
-    if (closed) { const older = await olderAgain(p); if (older || reg.browsers[profileId] !== rec) return null; }
+    const closed = !asked && !recaptureBrowser(rec, 'an ask for its address') && !!(rec.closed || rec.browserLost);   // row B-e523: a driver whose browser is closed opens it again to answer this (`asked`: the heal has looked)
+    if (closed) {
+      const older = await olderAgain(p);
+      if (reg.browsers[profileId] !== rec || rec.state !== 'ready' || starting.has(profileId) || stopping.has(profileId)) return null;   // …and a person may have stopped it behind that look
+      if (older) { if (setClosed(rec, older, { retry: true })) commit(); return null; }
+    }
     const c = await rt.cdpUrl(rec.ns, { dir: p.dir, extraEnv: rec.launchEnv || { AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' } }); // the launch's own view (a different one restarts the daemon)
     if (!(c.ok && B.isLoopbackCdpUrl(c.url)) || reg.browsers[profileId] !== rec) return null;
     rec.cdpUrl = c.url;
@@ -9917,8 +9921,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the kept tabs, and who stands in its folder by now
       // The CLI's own stop first — it owns the daemon and chromium. A managed
       // ephemeral browser is asked under its session's pairs (its socket dir).
+      const none = !isEph(p) && !rec.browser && !!(rec.closed || rec.browserLost);   // row B-e523: a saved profile's browser that is closed has nothing to close, and a close asked of its driver has it open one first (B-a756), which may be older than its folder by now
       if (other || there) { /* its session is that driver's: a close would reach it; or nothing of this record is there to close (what is left of its browser, and a session of its own beside it, are ended by their numbers) */ }
-      else if (bare) { /* row B-a756: no browser is behind its driver, seen a moment ago */ }
+      else if (bare || none) { /* row B-a756: no browser is behind its driver, seen a moment ago */ }
       else if (isEph(p)) await rt.closeAll(null, { extraEnv: pairsEnv(pairsOf(profileId) || [`AGENT_BROWSER_SESSION=${rec.ns}`, `AGENT_BROWSER_NAMESPACE=${rec.ns}`]) });
       else { try { await rt.closeAll(rec.ns, { dir: p ? p.dir : null, extraEnv: rec.launchEnv || { AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' } }); } catch (e) { log.warn?.(`[browser] ${profileId}: the CLI's close-all failed (${(e && e.code) || ''} ${(e && e.message) || e}) — the stop goes on to its ladder`); } } // naive study 2: the launch's own view // B-8b87 round 3: a close-all that fails never aborts the stop
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the CLI's close
@@ -9926,7 +9931,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       // never ends an attached browser — measured) — ended by its identity now, then its display session goes with it
       if (rec.launch === 'attach') { await endProcess(rec.pid, rec.starttime, { termMs: STOP_GRACE_MS, site: 'the keeper: its stop', heldNow });   /* r11604 F1 */ if (heldNow()) return heldStop(LIVE_OWED); await endDisplay(rec, `its browser stopped (${why})`); if (heldNow()) return heldStop(LIVE_OWED); }   // r11584 R8
       let left = null, leftOf = null;   // r9923 (i): the clause, and the process it names (its number and start)
-      const until = now() + (bare ? 0 : STOP_GRACE_MS);
+      const until = now() + (bare || none ? 0 : STOP_GRACE_MS);
       while (now() < until && rec.pid && F.pidAlive(rec.pid)) await sleep(100);
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the wait for its own exit
       if (rec.pid && F.pidAlive(rec.pid)) {
@@ -12378,7 +12383,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   // rv-browser F7 (lane dc-browser-installs): the slot is src/server/browser-installs.js and each installable is a row its
   // own file declares (browser-cli-install.js, browser-builds-keeper.js — one INSTALLERS line
   // each); this keeper hands them what they read (its later consts and its reassigned lets at call time) and names no kind.
-  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, defaultEngineNow, engineFactFor, engineFactOf, engineNameFor, engineValue, ownNextOf, ownCannot, chromeFor, engineIds: () => engineTable().map((x) => x.id), engineRowsView, ensuring, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, onKeptDir, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
+  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, olderAgain, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, defaultEngineNow, engineFactFor, engineFactOf, engineNameFor, engineValue, ownNextOf, ownCannot, chromeFor, engineIds: () => engineTable().map((x) => x.id), engineRowsView, ensuring, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, onKeptDir, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
     get cliPrefix() { return cliPrefix; }, get cliWitnessOf() { return cliWitnessOf; }, get isMusl() { return isMusl; }, get inputsView() { return inputsView; },
     get reg() { return reg; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, get inFlightReader() { return inFlightReader; },
     get cliGen() { return cliGen; }, set cliGen(v) { cliGen = v; }, get cliMemo() { return cliMemo; }, set cliMemo(v) { cliMemo = v; } });
@@ -12529,7 +12534,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const id = (await fileFactOf(p)).id;
     if (!id) { cliVersions.delete(p); return null; }
     const m = cliVersions.get(p);
-    if (m && m.id === id && (m.at || 0) >= since && (m.version || now() - (m.at || 0) < CLI_FRESH_MS)) return m.version; // B-7a30: a silent answer is remembered for 10 s
+    if (m && m.id === id && (!since || ((m.at || 0) >= since && m.at <= now())) && (m.version || now() - (m.at || 0) < CLI_FRESH_MS)) return m.version; // B-7a30: a silent answer is remembered for 10 s
     // B-323e (lane bl-keys-misc, 主开发 r1351 (6)): the ask rides the hub's starter — the keeper's 5 s tick re-asks a binary that says
     // no version every CLI_FRESH_MS, never a fork of the hub; the child gets the service env + the PATH its site gave (the probe
     // needs no more). The starter's answer read as the probe table reads execFile's: missing ⇒ null, no answer / timed out ⇒ ''

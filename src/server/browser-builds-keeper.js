@@ -414,7 +414,7 @@ function create(ctx, slot) {
     return { browserKey: l.browserKey, n: inFlight.length, verbs, ev };
   }
   /** verify r1 (F9): THEN TELL IT WHAT HAPPENED — after the restart's outcome (`changed` | `restored`: the new build did not
-   *  start, the old one runs again | `down`: neither started | `down-stays`: wayBack, with the major that `wrote` its folder); the card + the notice said "restarted on <the new build>,
+   *  start, the old one runs again | `down`: neither started | `down-stays`, `none-opens`: wayBack, with the major that `wrote` its folder); the card + the notice said "restarted on <the new build>,
    *  your tab reopened" before the stop, true or not. → the told rows (`{browserKey, n, verbs, outcome}`). */
   function tellRelaunch(pre, outcome, more = {}) {
     return pre.map(({ ev, ...row }) => {
@@ -462,15 +462,18 @@ function create(ctx, slot) {
   async function machineBuilds(hostId = null, { named = false, act = null } = {}) { const listing = { ...(await buildsFor(hostId || null, { act })), engines: await engineRowsView({ host: hostId || null, named }) }; return { host: hostId || null, listing, installCommand: installCommandFor(hostId || null), download: downloadOffer(hostId || null), ready: hostId && listing && listing.ready ? listing.ready : null }; } // lane engine-plugin: the listing carries the engines (New profile…)
   /** a saved profile's choice; what stood in the way of the one before is over, and its notice */
   function setChoice(p, x, by) { if (!x || x.kind === 'default') delete p.browser; else p.browser = { ...x }; missingOver(p, by); }
-  /** THE WAY BACK of a change whose new build did not stay up (row B-e523): the one before is started again. Where the new one has opened the folder by then, the one before may not (the keeper's noOlder): THE NEW ONE STAYS CHOSEN,
-   *  for it alone can open it, and the next command tries it again → null: the one before runs again | the refusal of its start, with `stays` (and the major that `wrote` there) where the new one stays */
-  async function wayBack(p, was, how, { opened = true } = {}) {   // `opened`: the new one was let at the folder
+  /** THE WAY BACK of a change whose new build did not stay up (row B-e523): the one before is started again. Where that one is too old for the folder by now (the new one has opened it, or it was so before), it may not (the
+   *  keeper's noOlder): THE NEW ONE STAYS CHOSEN, for it can open it, and the next command tries it again. `may`: false = the new one was refused as too old as well, so neither can, and the one before is put back
+   *  → null: the one before runs again | { message, stays?, none?, wrote? }: why it does not */
+  async function wayBack(p, was, how, { may = true } = {}) {
     const chosen = p.browser ? { ...p.browser } : null;
     setChoice(p, was, 'put-back'); commit();
     try { await start(p.id, how); return null; } catch (e) {
-      if (!e || e.code !== 'browser_engine_older' || !opened) return e || namedError('launch_failed', 'it did not start');
-      setChoice(p, chosen, 'the-newer-one-stays'); const rec = ctx.reg.browsers[p.id]; if (rec && rec.state === 'failed') rec.lastError = BB.newerStaysText({ to: BB.buildWords(BB.choiceView(chosen)), wrote: e.wrote });
-      return Object.assign(e, { stays: true });
+      const older = e && e.code === 'browser_engine_older' ? e : await ctx.olderAgain(p), left = { message: String((e && e.message) || e) };   // (it may have failed by something else before it was held against its folder)
+      if (!older || older.code !== 'browser_engine_older') return left;
+      if (!may) return { ...left, none: true, wrote: older.wrote };
+      setChoice(p, chosen, 'the-newer-one-stays'); const rec = ctx.reg.browsers[p.id]; if (rec && rec.state === 'failed') rec.lastError = BB.newerStaysText({ to: BB.buildWords(BB.choiceView(chosen)), wrote: older.wrote });
+      return { ...left, stays: true, wrote: older.wrote };
     }
   }
   /**
@@ -515,7 +518,7 @@ function create(ctx, slot) {
     const wasLive = B.isLiveBrowser(rec0);
     const leases = ctx.reg.leases.filter((l) => l.profileId === p.id);
     switching.add(p.id);
-    let told = [];
+    let told = [], none = false;
     try {
       if (!wasLive) {
         setChoice(p, c, 'another-build'); commit();
@@ -528,12 +531,12 @@ function create(ctx, slot) {
       let browser;
       try { browser = await start(p.id, { why: `build ${BB.buildWords(from)} → ${BB.buildWords(to)}`, act }); }
       catch (e) {
-        const left = await wayBack(p, was, { why: 'build change rolled back', act }, { opened: !(e && e.code === 'browser_engine_older') }), restored = !left, stays = !!left && left.stays === true;
+        const left = await wayBack(p, was, { why: 'build change rolled back', act }, { may: !(e && e.code === 'browser_engine_older') }), restored = !left, stays = !!left && left.stays === true; none = !!left && left.none === true;
         if (left) log.warn?.(`[browser] ${p.id}: the build change did not start (${e && e.code}) and the roll back to ${BB.buildWords(from)} did not start either — ${left.message}`);
         if (restored) await reopenLeaseTabs(p, leases);
-        told = tellRelaunch(pre, restored ? 'restored' : stays ? 'down-stays' : 'down', stays ? { wrote: left.wrote } : {}); // verify r1 (F9): said as it happened
-        log.log?.(`[browser] ${p.id}: the build change ${BB.buildWords(from)} → ${BB.buildWords(to)} did not start (${e && e.code}: ${String(e && e.message).slice(0, 160)}) — ${stays ? `it stays chosen: Chromium ${left.wrote} has opened the folder` : `put back${restored ? ' and started again' : ' (not started)'}`}`);
-        const how = { restored, ...(stays ? { stays, wrote: left.wrote } : {}) };
+        told = tellRelaunch(pre, restored ? 'restored' : stays ? 'down-stays' : none ? 'none-opens' : 'down', stays || none ? { wrote: left.wrote } : {}); // verify r1 (F9): said as it happened
+        log.log?.(`[browser] ${p.id}: the build change ${BB.buildWords(from)} → ${BB.buildWords(to)} did not start (${e && e.code}: ${String(e && e.message).slice(0, 160)}) — ${stays ? `it stays chosen: Chromium ${left.wrote} wrote the folder last` : `put back${restored ? ' and started again' : ' (not started)'}`}`);
+        const how = { restored, ...(stays ? { stays, wrote: left.wrote } : none ? { none, wrote: left.wrote } : {}) };
         if (e && typeof e === 'object') throw Object.assign(e, how);
         throw namedError('launch_failed', String(e), how);
       }
@@ -545,7 +548,7 @@ function create(ctx, slot) {
       commit();
       log.log?.(`[browser] ${p.id}: Chrome build ${BB.buildWords(from)} → ${BB.buildWords(to)} by the user — restarted, ${told.length} conversation(s) told, ${reopened.filter((r) => r.ok).length}/${reopened.length} tab(s) reopened${browser && browser.runningBuild ? ', running ' + browser.runningBuild : ''}`);
       return { ok: true, profile: pview(p), from, to, restarted: true, told, reopened, browser };
-    } finally { switching.delete(p.id); commit(); }
+    } finally { switching.delete(p.id); if (none) await ctx.olderAgain(p); /* its row and For you say again why it does not start */ commit(); }
   }
   // ── row B-e523: A CONVERSATION's OWN BROWSER (the temporary one) ONTO ANOTHER ENGINE. Change build… is a named profile's; this is one press on its row ──
   const FOLDER_MS = 5000, notThere = (e) => { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return null; throw e; };
@@ -572,7 +575,7 @@ function create(ctx, slot) {
     if (!ENG.isDefaultEngineValue(engine)) throw namedError('browser_choice_invalid', 'an engine is "default" (Chrome) or "plugin:<id>"');
     const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? fact || await (soon ? engineSoon(to.id) : engineFactOf(to.id)) : null, label: p.label });
     if (!v.ok) throw namedError(v.code, v.error, { engine: to.id, ...(v.failed ? { failed: v.failed } : {}) });
-    const folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir), here = to.kind === 'default' ? (top === undefined ? await ctx.chromeFor(p, pairs, folder.major) : top) : v;
+    const folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir), here = to.kind === 'default' ? (top === undefined ? await ctx.chromeFor(p, pairs, Math.max(folder.major || 0, p.lastChromiumMajor || 0) || null) : top) : v;
     return { p, to, folder, version: here ? here.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: here && Number.isInteger(here.major) ? here.major : null }) };
   }
   /** an engine asked at a start: its plugin has a few seconds, for the browser that the start may go on with waits meanwhile */
@@ -780,7 +783,7 @@ function create(ctx, slot) {
         if (left) log.warn?.(`[browser] ${p.id}: the fall back to ${BB.buildWords(bc.from)} did not start either — ${left.message}`);
         const reopened = restored ? await reopenLeaseTabs(p, leases) : [];
         const toldFb = tellRelaunch(pre, restored ? 'fell-back' : stays ? 'fell-stays' : 'fell-down', stays ? { wrote: left.wrote } : {});
-        log.log?.(`[browser] ${p.id}: ${stays ? `${BB.buildWords(bc.to)} stays chosen: Chromium ${left.wrote} has opened the folder — nothing runs` : `fell back to ${BB.buildWords(bc.from)} — ${restored ? 'started' : 'NOT started'}`}, ${toldFb.length} conversation(s) told, ${reopened.filter((x) => x.ok).length}/${reopened.length} tab(s) reopened`);
+        log.log?.(`[browser] ${p.id}: ${stays ? `${BB.buildWords(bc.to)} stays chosen: Chromium ${left.wrote} wrote the folder last — nothing runs` : `fell back to ${BB.buildWords(bc.from)} — ${restored ? 'started' : 'NOT started'}`}, ${toldFb.length} conversation(s) told, ${reopened.filter((x) => x.ok).length}/${reopened.length} tab(s) reopened`);
         if (userTodos && typeof userTodos.add === 'function') {
           const text = `Agent browser "${p.label}": ${BB.buildWords(bc.to)} closed within seconds of starting — ${restored ? `it is back on ${BB.buildWords(bc.from)}` : `${BB.buildWords(bc.from)} did not start again either; it is not running (the next browser command starts it on ${BB.buildWords(bc.from)})`}`;
           const n = stays ? BB.newerStaysNotice({ label: p.label, wrote: left.wrote }) : null;

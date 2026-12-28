@@ -430,8 +430,9 @@ export function environmentSettingsWords(settings, t) {
 /** A refused change / create, in the device's words by the server's CODE. null = the caller adds the server's sentence. */
 /** lane ui-needs-a-button: a refusal whose cure is a plugin turned on has a door — the Plugins list (the caller draws pluginsDoor) */
 export function buildRefusalDoorOf(r) { return r && r.code === 'browser_engine_missing' ? 'plugins' : null; }
-/** row B-e523: …and what became of a change whose new build had opened the profile before it failed (the answer's `stays`) */
-export const newerStaysWords = (r, t) => t(i18nKey('It had opened this profile by then (Chromium {version}), and the browser before it is too old for that now, so the new choice stays. Nothing runs now: the next browser command tries it again, or pick version {version} or newer here.'), { version: String((r && r.wrote) || '') });
+/** row B-e523: …and what became of a change that failed where the one before is too old for the profile by now: the new one stays (the answer's `stays`), or it is too old as well (`none`) */
+export const newerStaysWords = (r, t) => (r && r.none === true ? t(i18nKey('The one before is too old for this profile as well, which Chromium {version} opened last. Nothing runs: pick version {version} or newer.'), { version: String(r.wrote || '') })
+  : t(i18nKey('The browser before it is too old for this profile, which Chromium {version} opened last, so the new choice stays. Nothing runs now: the next browser command tries it again, or pick version {version} or newer here.'), { version: String((r && r.wrote) || '') }));
 export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r13425 (4): a door that knows its profile's label hands it (a route's failure carries the why, not always the label)
   if (r && r.failed) { const fw = engineFailedWords(r.failed, String(r.failed.label || ''), t); if (fw) return fw; } // B-a470: an engine plugin's OWN error, quoted at every door
   switch (String((r && r.code) || '')) {

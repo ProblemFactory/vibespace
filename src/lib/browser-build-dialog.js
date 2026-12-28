@@ -121,7 +121,7 @@ export async function openBuildDialog(app, profileId, { label = '', onDone = nul
     if (!r || r.error) {
       if (r && r.code === 'downgrade_unknown') confirmRow.style.display = '';
       const w = buildRefusalWords(r, t);
-      if (r && r.stays === true) say((w || r.error) + ' ' + newerStaysWords(r, t));
+      if (r && (r.stays === true || r.none === true)) say((w || r.error) + ' ' + newerStaysWords(r, t));
       else say((w || (t('Could not change the build') + ' — ' + ((r && r.error) || t('server unreachable')))) + (r && r.restored === false ? ' ' + t('The browser did not start again — its next command starts it.') : ''));
       if (buildRefusalDoorOf(r) === 'plugins') { const d = pluginsDoor(app, { kind: 'secondary' }); if (d) refusal.append(' ', needDoorButton(d)); }
       return;

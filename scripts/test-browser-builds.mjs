@@ -497,21 +497,24 @@ console.log('— ⑨ a conversation\'s own browser onto another engine: the verd
   ok(line10(BB.missingView(older10), null).text === 'Chrome here is older than the browser that last opened this profile, so it does not start: pick a newer one (Change build…).' && line10(BB.missingView(older10), null).warn === true && gateOf(/here is older than the browser/.test(line10(BB.missingView(older10), x10).text)) && BB.missingView(null) === null && !('noticeId' in BB.missingView(older10)) && read('src/routes/browser-trace.js').includes("r.buildMissing = require('../browser-builds.js').missingView(p && p.buildMissing);")
     && gateOf(/is no longer on this computer/.test(line10(noCode(BB.missingView(older10)), x10).text)) && !line10(noCode(BB.missingView(older10)), null).warn, 'the panel\'s row says that it is older, on the automatic Chrome and on an engine, by the mark as its route sends it. RED: without the code an engine is «no longer on this computer», and Chrome says nothing', [line10(BB.missingView(older10), null), line10(noCode(BB.missingView(older10)), x10)]);
   // a change whose new build opened the profile and did not stay up
-  const INT9 = require('../src/browser-interrupt.js'), told = (outcome) => INT9.relaunchText({ label: 'Work', from: 'Chrome 153.0.1.1', to: 'Chrome 159.0.1.1', outcome, wrote: 159 }), S10 = BB.newerStaysNotice({ label: 'Work', wrote: 159 }), stay10 = [null, zh9, ja9].map((d) => BM9.newerStaysWords({ wrote: 159 }, said(d)));
-  ok(['fell-stays', 'down-stays'].every((o) => /it had opened the profile by then \(Chromium 159\), and Chrome 153\.0\.1\.1 is too old for it now, so Chrome 159\.0\.1\.1 stays chosen\. It is not running now; your next browser command tries it again\./.test(told(o)) && !/starts it on Chrome 153/.test(told(o))) && gateOf(/closed within seconds/.test(told('fell-stays'))) && gateOf(/did not start, and nothing was put back/.test(told('down-stays'))), 'the conversations on it hear that the new one stays and why, never that the older one starts', [told('fell-stays'), told('down-stays')]);
-  ok(S10.i18n.text.params.task === 'Work' && gateOf(/pick version 159 or newer/.test(S10.detail)) && verdictOf([zh9, ja9].every((d) => d[S10.i18n.text.key] && d[S10.i18n.detail[0].key])) && new Set(stay10).size === 3 && stay10.every((s) => s.includes('159') && !s.includes('{')) && read('src/lib/browser-build-dialog.js').includes("if (r && r.stays === true) say((w || r.error) + ' ' + newerStaysWords(r, t));") && read('src/routes/browser.js').includes('...(e.stays === true ? { stays: true, wrote: e.wrote } : {})'), '…and the person reads it in For you and in the dialog, in three languages', { S10, stay10 });
+  const INT9 = require('../src/browser-interrupt.js'), told = (outcome) => INT9.relaunchText({ label: 'Work', from: 'Chrome 153.0.1.1', to: 'Chrome 159.0.1.1', outcome, wrote: 159 }), S10 = BB.newerStaysNotice({ label: 'Work', wrote: 159 }), stay10 = [null, zh9, ja9].flatMap((d) => [{ stays: true }, { none: true }].map((r) => BM9.newerStaysWords({ ...r, wrote: 159 }, said(d))));
+  ok(['fell-stays', 'down-stays'].every((o) => /Chromium 159 was the last to open the profile, and Chrome 153\.0\.1\.1 is too old for it, so Chrome 159\.0\.1\.1 stays chosen\. It is not running now; your next browser command tries it again\./.test(told(o)) && !/starts it on Chrome 153/.test(told(o))) && gateOf(/closed within seconds/.test(told('fell-stays'))) && gateOf(/did not start, and nothing was put back/.test(told('down-stays'))) && gateOf(/refused until the user picks version 159 or newer/.test(told('none-opens'))) && !/next browser command/.test(told('none-opens')), 'the conversations on it hear that the new one stays and why, never that the older one starts; where both are too old, that nothing starts', [told('fell-stays'), told('down-stays'), told('none-opens')]);
+  ok(S10.i18n.text.params.task === 'Work' && gateOf(/pick version 159 or newer/.test(S10.detail)) && verdictOf([zh9, ja9].every((d) => d[S10.i18n.text.key] && d[S10.i18n.detail[0].key])) && new Set(stay10).size === 6 && !/tries it again/.test(stay10[1]) && stay10.every((s) => s.includes('159') && !s.includes('{')) && read('src/lib/browser-build-dialog.js').includes("if (r && (r.stays === true || r.none === true)) say((w || r.error) + ' ' + newerStaysWords(r, t));") && read('src/routes/browser.js').includes('...(e?.stays === true ? { stays: true, wrote: e.wrote } : e?.none === true ? { none: true, wrote: e.wrote } : {}),'), '…and the person reads it in For you and in the dialog, in three languages', { S10, stay10 });
 }
 
 // ═══ ⑩ row B-e523: EVERY ROAD THAT OPENS A BROWSER ON A FOLDER ASKS FIRST whether it is older than what wrote there (the look itself: test-browser-own-engine ⑩) ═══
 console.log('— ⑩ every road in the keeper that opens a browser stands behind the look (src/server/browser-keeper.js)');
 {
   const acorn = require('acorn'), KEEP = read('src/server/browser-keeper.js'), LOOKS = ['noOlder', 'olderAgain'];
-  // the driver's launch · the Chrome that the attach road starts · the driver's word of its address, for which it opens a closed browser again · the program that an engine hands over
-  const OPENS = ['rt.launch', 'ATL.spawnChrome', 'rt.cdpUrl', 'engs().launchOptions'];
+  // the driver's launch · the Chrome that the attach road starts · the driver's word of its address and its close, for which it opens a closed browser first · the program that an engine hands over
+  const OPENS = ['rt.launch', 'ATL.spawnChrome', 'rt.cdpUrl', 'rt.closeAll', 'engs().launchOptions'];
+  // …and any other command of the driver that names a folder (one without a folder speaks to a browser that runs, by its address)
+  const onFolder = (callee, args) => callee === 'rt.exec' && /\bdir:/.test(args);
   // a look that stands under a condition, and why the other case needs none
-  const UNDER = { asked: 'a provider that takes no build is not asked; an engine was, as its program was handed over', '!ec': 'an engine was asked as its program was handed over', closed: 'its browser runs, so nothing is opened' };
+  const UNDER = { asked: 'a provider that takes no build is not asked; an engine was, as its program was handed over', '!ec': 'an engine was asked as its program was handed over', closed: 'its browser runs, or nobody saw it close: nothing is opened; or the heal has looked itself' };
   // a road that asks nothing, and why
-  const ROWS = { withCdpUrl: 'a conversation\'s own driver, which opens its browser again by itself: its program was fixed when the conversation started' };
+  const ROWS = { withCdpUrl: 'NOT ASKED, a limit (docs/kb-file-structure.md): a conversation\'s own driver, which opens its closed browser again by itself for any word that is asked of it',
+    stop: 'the end of it: a saved profile\'s driver whose browser is closed is sent no close at all (test-browser-own-engine ⑩); a conversation\'s own is the limit above' };
   const isFn = (n) => /Function/.test(n.type), kids = (n) => Object.entries(n).filter(([k]) => k !== 'type').flatMap(([, v]) => (Array.isArray(v) ? v : [v])).filter((v) => v && typeof v.type === 'string');
   /** src → the roads that open and do not ask, by the function they stand in; how many were read; and the text of the functions that they stand in, for the reds (the whole file is parsed once) */
   function unasked(src) {
@@ -521,18 +524,21 @@ console.log('— ⑩ every road in the keeper that opens a browser stands behind
     const asks = (s) => (!s || isFn(s) || ['ConditionalExpression', 'LogicalExpression', 'TryStatement', 'ForStatement', 'ForOfStatement', 'WhileStatement', 'SwitchStatement'].includes(s.type) ? false : s.type === 'IfStatement' ? !s.alternate && at(s.test) in UNDER && asks(s.consequent) : s.type === 'AwaitExpression' && s.argument.type === 'CallExpression' && LOOKS.includes(at(s.argument.callee)) ? true : kids(s).some(asks));
     const behind = ({ n, up }) => up.some((b, i) => b.type === 'BlockStatement' && b.body.slice(0, b.body.indexOf(up[i + 1] || n)).some(asks));
     // the function a call stands in: the nearest one that has a name of its own
-    const fnOf = (up) => up.filter((x) => x.type === 'FunctionDeclaration').at(-1) || null, inside = (up) => { const f = fnOf(up); return f ? f.id.name : '(no function)'; }, met = new Set();
-    const opens = calls.filter((c) => OPENS.includes(at(c.n.callee))), left = [], seen = new Set();
+    // (one that stands in the keeper's own body, `const x = async () => …`, is that statement, by its name)
+    const fnOf = (up) => { const i = up.findLastIndex((x) => x.type === 'FunctionDeclaration'); return i < 0 ? null : up[i].id.name === 'create' ? up[i + 2] || null : up[i]; }, met = new Set();
+    const inside = (up) => { const f = fnOf(up); return !f ? '(no function)' : f.id ? f.id.name : f.declarations && f.declarations[0].id.name ? f.declarations[0].id.name : '(no name)'; };
+    const opens = calls.filter((c) => OPENS.includes(at(c.n.callee)) || onFolder(at(c.n.callee), c.n.arguments.map(at).join(', '))), left = [], seen = new Set();
     const look = (c, via) => {
-      met.add(fnOf(c.up)); if (behind(c)) return; const f = inside(c.up); if (f in ROWS) return;
-      const callers = f === '(no function)' || seen.has(f) ? [] : calls.filter((x) => x.n.callee.type === 'Identifier' && x.n.callee.name === f);
+      const f = inside(c.up), callers = f === '(no function)' || f in ROWS || seen.has(f) ? [] : calls.filter((x) => x.n.callee.type === 'Identifier' && x.n.callee.name === f);
+      for (const x of [c, ...callers]) met.add(fnOf(x.up));   // (whoever calls it belongs to the text of the reds, also where it asks by itself today)
+      if (behind(c) || f in ROWS) return;
       if (!callers.length || via.length > 3) { left.push([...via, f].join(' ← ')); return; }
-      for (const x of callers) if (met.add(fnOf(x.up)) && !behind(x)) left.push([...via, f, inside(x.up)].join(' ← '));
+      for (const x of callers) if (!behind(x)) left.push([...via, f, inside(x.up)].join(' ← '));
     };
     for (const c of opens) look(c, [at(c.n.callee)]);
     // …and whoever tells the address ask that the look was done stands behind it
     for (const c of calls) if (at(c.n.callee) === 'leaseCdpUrl' && /asked: true/.test(at(c.n)) && met.add(fnOf(c.up)) && !behind(c)) left.push(`leaseCdpUrl (asked) ← ${inside(c.up)}`);
-    return { left, opens: OPENS.map((o) => opens.filter((c) => at(c.n.callee) === o).length), text: [...met].filter(Boolean).map((f) => (src.slice(src.lastIndexOf('\n', f.start) + 1, f.start).trim() ? '' : '  ') + at(f)).join('\n') };
+    return { left, opens: OPENS.map((o) => opens.filter((c) => at(c.n.callee) === o).length), text: [...met].filter((f) => f && ![...met].some((g) => g && g !== f && g.start <= f.start && f.end <= g.end)).map((f) => (src.slice(src.lastIndexOf('\n', f.start) + 1, f.start).trim() ? '' : '  ') + at(f)).join('\n') };
   }
   const now10 = unasked(KEEP), again = unasked(now10.text), without = (from, to = '') => unasked(editAnchor(now10.text, from, to, 'src/server/browser-keeper.js')).left;
   ok(now10.left.length === 0 && now10.opens.every((n) => n > 0) && again.left.length === 0 && JSON.stringify(again.opens) === JSON.stringify(now10.opens), `each of them asks, or is called behind one that does (${OPENS.map((o, i) => `${o} ${now10.opens[i]}`).join(' · ')})`, { left: now10.left, opens: now10.opens, again: again.left, chars: now10.text.length });
@@ -544,8 +550,9 @@ console.log('— ⑩ every road in the keeper that opens a browser stands behind
     heal: without('{ const o = await olderAgain(p); if (reg', '{ const o = null; if (reg'),
     address: without('const older = await olderAgain(p);', 'const older = null;'),
     under: without('      if (!ec) await noOlder(p, null,', '      if (facts.proxied) await noOlder(p, null,'),
-    anew: without('  async function leaseCdpUrl(profileId, {', '  async function openQuick(p) { return rt.launch(nsOf(p.id), { dir: p.dir }); }\n  async function leaseCdpUrl(profileId, {') };
-  ok(Object.values(cuts).every((l) => l.length > 0) && cuts.driver.some((x) => x.startsWith('rt.launch')) && cuts.display.some((x) => x.startsWith('ATL.spawnChrome ← attachStart')) && cuts.engine.some((x) => x.startsWith('engs().launchOptions')) && cuts.heal.some((x) => x.startsWith('leaseCdpUrl (asked) ← healBrowser')) && cuts.anew.join() === 'rt.launch ← openQuick', 'RED each: the look taken out of one road, put under a condition that has no reason here, and a new road that does not ask', cuts);
+    anew: without('  async function leaseCdpUrl(profileId, {', '  async function openQuick(p) { return rt.launch(nsOf(p.id), { dir: p.dir }); }\n  async function leaseCdpUrl(profileId, {'),
+    word: without('  async function leaseCdpUrl(profileId, {', '  async function goTo(p, url) { return rt.exec(nsOf(p.id), [\'open\', url], { dir: p.dir }); }\n  async function leaseCdpUrl(profileId, {') };
+  ok(Object.values(cuts).every((l) => l.length > 0) && cuts.driver.some((x) => x.startsWith('rt.launch')) && cuts.display.some((x) => x.startsWith('ATL.spawnChrome ← attachStart')) && cuts.engine.some((x) => x.startsWith('engs().launchOptions')) && cuts.heal.some((x) => x.startsWith('leaseCdpUrl (asked) ← healBrowser')) && cuts.anew.join() === 'rt.launch ← openQuick' && cuts.word.join() === 'rt.exec ← goTo', 'RED each: the look taken out of one road, put under a condition that has no reason here, and a new road that does not ask', cuts);
 }
 
 // ── §T THE TWIN HOLDS THE KEEPER'S LEGS (B-7e49: a leg cannot fall between the two files) ──────────────────────────────────────

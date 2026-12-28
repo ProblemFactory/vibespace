@@ -289,13 +289,14 @@ function olderThanFolder({ major = null, recordedMajor = null, dirMajor = null }
 /** …what is said of it: to whoever asked for the start, and once in For you for a saved profile (keys the client says in its language) */
 const olderStartText = ({ label, name, major, wrote }) => `"${label}" was not started: ${name} here is Chromium ${major}, and Chromium ${wrote} was the last to write its folder. An older browser damages what a newer one left there`;
 const folderNotice = (words, { label, wrote }) => { const params = { task: String(label), wrote: String(wrote) }; return { text: fillKey(words.text, params), detail: fillKey(words.detail, params), i18n: { text: { key: words.text, params }, detail: [{ key: words.detail, params }] } }; };
-/** Row B-e523: CHANGE BUILD… ONTO ONE THAT DID NOT STAY UP and had opened the folder by then: the one before may not open it any more, so the new one stays chosen (src/server/browser-builds-keeper.js wayBack). For you, and the record's own line */
+/** Row B-e523: CHANGE BUILD… ONTO ONE THAT DID NOT STAY UP, and the one before is too old for the folder by now: the new one stays chosen (src/server/browser-builds-keeper.js wayBack). For you, which tells what happened and not what
+ *  runs, for the next command may start it; and the record's own line */
 const NEWER_STAYS_WORDS = Object.freeze({
-  text: '"{task}" is not running: the browser just chosen for it closed again at once',
-  detail: 'It had opened the profile by then (Chromium {wrote}), and an older browser would damage the sign-ins, so the one before was not put back. The new choice stays: the next browser command tries it again. In the Agent browser panel, Change build… on "{task}" has others: pick version {wrote} or newer.',
+  text: '"{task}": the browser just chosen for it closed again at once, and the one before was not put back',
+  detail: 'Chromium {wrote} was the last to open this profile, and an older browser would damage its sign-ins. The new choice stays: the next browser command tries it again. In the Agent browser panel, Change build… on "{task}" has others: pick version {wrote} or newer.',
 });
 const newerStaysNotice = ({ label, wrote }) => folderNotice(NEWER_STAYS_WORDS, { label, wrote });
-const newerStaysText = ({ to, wrote }) => `Chromium ${wrote} has opened this profile, so the browser before it is not put back: ${to} stays chosen, and the next command tries it again`;
+const newerStaysText = ({ to, wrote }) => `${to} stays chosen: Chromium ${wrote} was the last to open this profile, and the browser before it is older. The next command tries it again`;
 /** a mark as the panel's row gets it: `code` says which of its sentences holds */
 const missingView = (m) => (m ? { what: m.what, kind: m.kind, code: m.code || null, at: m.at } : null);
 const OLDER_NOTICE_WORDS = Object.freeze({

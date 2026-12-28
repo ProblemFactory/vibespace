@@ -184,7 +184,7 @@ let kk;
     'the old build does not start either ⇒ "fell-down": not running, the lease kept, the next command starts it on 156 — said to the conversation and the user', fd);
   // row B-e523: the new build had written in the folder by then, so the older one is not let at it: the new one stays chosen, and nobody hears that the older one starts
   const fs9 = await fallBackLeg(K, { stamps: '157.0.1.1' });
-  ok(fs9.events.map((e) => e.outcome).join() === 'changed,fell-stays' && fs9.events[1].wrote === 157 && fs9.choice === '157.0.1.1' && !fs9.live && fs9.leases === 1 && fs9.launches.join() === 'chrome-156.0.1.1,chrome-157.0.1.1' && fs9.todos.length === 1 && gateOf(/^"Settling" is not running: the browser just chosen for it closed again at once$/.test(fs9.todos[0])) && verdictOf(/Chrome 157\.0\.1\.1 stays chosen/.test(INT5.relaunchText({ label: 'S', ...fs9.events[1] }))),
+  ok(fs9.events.map((e) => e.outcome).join() === 'changed,fell-stays' && fs9.events[1].wrote === 157 && fs9.choice === '157.0.1.1' && !fs9.live && fs9.leases === 1 && fs9.launches.join() === 'chrome-156.0.1.1,chrome-157.0.1.1' && fs9.todos.length === 1 && gateOf(/^"Settling": the browser just chosen for it closed again at once, and the one before was not put back$/.test(fs9.todos[0])) && verdictOf(/Chrome 157\.0\.1\.1 stays chosen/.test(INT5.relaunchText({ label: 'S', ...fs9.events[1] }))),
     'the new build had opened the folder ⇒ "fell-stays": the older one is not started on it, the new one stays chosen — said to the conversation and, once, to the user', fs9);
   const fa = await fallBackLeg(K, { aged: true });
   ok(fa.events.map((e) => e.outcome).join() === 'changed' && fa.choice === '157.0.1.1' && fa.todos.length === 0, 'a browser lost PAST the settle window is no fall-back — the choice stays (the ordinary heal decides)', fa);
@@ -401,7 +401,7 @@ console.log('— ⑤ controls: patched copies the gates above must turn red');
   ok(fj.events.map((e) => e.outcome).join() === 'changed' && fj.choice === '157.0.1.1' && fj.todos.length === 0, 'control (j): …the conversation heard only "changed" and the choice stayed on the build that closed — exactly what ②\'s fall-back leg catches', fj);
   // verify r1 (F9): a keeper that tells the holders BEFORE the stop, "changed", whatever happens (the pre-fix order)
   const early = kbk.replace("      const pre = leases.map((l) => interruptForRelaunch(p, l, { from, to })); // what each holder had in flight is cut NOW, before the stop\n", "      const pre = leases.map((l) => interruptForRelaunch(p, l, { from, to })); told = tellRelaunch(pre, 'changed');\n")
-    .replace("        told = tellRelaunch(pre, restored ? 'restored' : 'down'); // verify r1 (F9): said as it happened\n", '')
+    .replace("        told = tellRelaunch(pre, restored ? 'restored' : stays ? 'down-stays' : none ? 'none-opens' : 'down', stays || none ? { wrote: left.wrote } : {}); // verify r1 (F9): said as it happened\n", '')
     .replace("      told = tellRelaunch(pre, 'changed'); // verify r1 (F9): said once the new build runs\n", '');
   ok(early !== kbk && early.split("told = tellRelaunch(pre,").length === 2, 'control (g): the patch (holders told "changed" before the stop, whatever the outcome) applies');
   const eg = await relaunchOutcomeLeg(keeperWithInstalls(MUT, REPO, { [CBK]: early }, 'tell-early'));
@@ -1279,8 +1279,10 @@ const ENGRU = require('../src/server/browser-engines.js').create({ loader: LDRU,
   // install (the download door answers 409 for it), never the path; the item carries its i18n (the client says it in zh / ja)
   const PNW = BB.PROGRAM_NOTICE_WORDS || {}, PWW = BB.PROGRAM_WHY_WORDS || {};
   const progNoticeOk = (n, plugin) => !!n && /cannot start/.test(String(n.text)) && String(n.text).includes(`⚙ → Plugins → ${plugin} → Program file`) && String(n.detail).includes(`⚙ → Plugins → ${plugin} → Program file`) && !/kernel|install|download/i.test(`${n.text} ${n.detail}`) && !`${n.text} ${n.detail}`.includes(UD) && !!(n.i18n && n.i18n.text && Object.values(PNW).includes(n.i18n.text.key) && Array.isArray(n.i18n.detail) && n.i18n.detail[0].key === PNW.detail);
-  const tdU = todos.filter((x) => /"Owner program"/.test(String(x.text)));
-  ok(tdU.length === 1 && gateOf(progNoticeOk(tdU[0], 'Fixture User Engine')) && gateOf(/the program you named for Fixture User Engine cannot be run \(it is not there\)/.test(tdU[0].text)) && (tdU[0].i18n.text.params.why || {}).key === PWW.missing,
+  const tdU = todos.filter((x) => /"Owner program"/.test(String(x.text))), overU = tdU.map((x) => todoDone.some((d) => d.id === 'u' + (todos.indexOf(x) + 1)));
+  // row B-e523: V2 is another reason than V1, so its own item stands and V1's is over: never two open for one profile, nor one that says a reason of before
+  ok(tdU.length === 2 && JSON.stringify(overU) === '[true,false]' && tdU[1].text !== tdU[0].text && /"Owner program" cannot start/.test(tdU[1].text), 'refused for another reason at the next start: the notice of the first is over, and the one that is open says the second', { said: tdU.map((x) => x.text), overU });
+  ok(gateOf(progNoticeOk(tdU[0], 'Fixture User Engine')) && gateOf(/the program you named for Fixture User Engine cannot be run \(it is not there\)/.test(tdU[0].text)) && (tdU[0].i18n.text.params.why || {}).key === PWW.missing,
     'L1b r2 MAJOR 2, the REAL keeper\'s road: the V1 refusal\'s For-you item names the plugin\'s Program file row and why («cannot be run (it is not there)») — no kernel / install / download word, no path; its i18n keys are the program words', tdU.map((x) => x.text));
   // V6: BOTH sources ⇒ refused by name; the download door ⇒ 409 engine_source_user
   const KJU = path.join(UROOT, 'data', 'plugins', UID, 'kernel.json');

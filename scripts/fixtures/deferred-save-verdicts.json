@@ -765,9 +765,9 @@
   "stops": "the person's «done»: it says it finishes on landing"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > launchBuildOf · dirty = true",
+  "key": "browser-keeper · src/server/browser-keeper.js · create > missingOver · dirty = true",
   "verdict": "none",
-  "why": "build mark re-judged every launch"
+  "why": "judged again at the next start"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > launchEngineOf · dirty = true",
@@ -793,11 +793,6 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > noteEngineLive · commit()",
   "verdict": "none",
   "why": "kernel mark re-judged next answer"
- },
- {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > noOlder · dirty = true",
-  "verdict": "none",
-  "why": "the next start asks again"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > noteRunning · commit()",
