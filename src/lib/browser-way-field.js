@@ -3,13 +3,14 @@
 import { t } from './i18n.js';
 import { btn, el } from './channel-chrome.js';
 import { mountProxyField } from './browser-proxy-field.js';
-import { computerLine, computerWho } from './browser-way-words.js';
+import { computerLine, computerWho, leftOutWords } from './browser-way-words.js';
 import { agentUpdateDoor, openMachinesTab } from './agent-update-door.js';
 import { openExitAccessDialog } from './exit-access-dialog.js';
 
 let fields = 0;   // each field's radios are a group of their own
-/** → { el, read(): Promise<{ ok, proxy, proxyCredential, exitVia } | { ok: false, code, … }>, focus(), isDirty() } */
-export function mountWayField(container, { app = null, proxy = '', credential = '', exitVia = null, fetchJson } = {}) {
+/** `who()`: whose profile it is, for the line that names whom a computer leaves out → { profileId }, or { use } with the list that a new one is about to get, or null (nobody chosen yet) · → { el, read(): Promise<{ ok, proxy, proxyCredential, exitVia } | { ok: false, code, … }>, whoChanged(),
+ *  focus(), isDirty() } */
+export function mountWayField(container, { app = null, proxy = '', credential = '', exitVia = null, who = () => null, fetchJson } = {}) {
   const group = `bway-${++fields}`, first = { way: exitVia ? 'computer' : proxy ? 'proxy' : 'here', host: exitVia ? String(exitVia.host || '') : '', wide: !!exitVia && exitVia.reach === 'network' };
   let way = first.way, host = first.host, wide = first.wide, rows = null, failed = false;
   const wrap = el('div', 'bnew-section bway-field'); wrap.appendChild(el('div', 'bnew-section-head', t('Goes out by')));
@@ -42,7 +43,15 @@ export function mountWayField(container, { app = null, proxy = '', credential = 
     const mine = rows.find((r) => r.id === host); if (!mine) return;
     const tick = el('label', 'bwho-answer bway-wide'), box2 = document.createElement('input'), text = el('span', 'bwho-answer-text'); box2.type = 'checkbox'; box2.checked = wide; box2.onchange = () => { wide = box2.checked; };
     text.append(el('span', 'bwho-answer-head', t('Its own network too')), el('span', 'bwho-answer-sub', t('Pages and agents in this browser can then also reach the printers, the router and any company network of that computer. Without it, only public sites open. Tick it as well if a VPN or proxy program on that computer gives sites addresses of its own: no site would open otherwise.'))); tick.append(box2, text);
-    box.append(tick, el('div', 'bnew-hint bway-who', computerWho(mine, t)), btn(t('Who can use its network…'), () => openExitAccessDialog(app || globalThis.app, { hostId: mine.id, name: mine.name }), 'bway-list'));
+    out = el('div', 'bnew-hint bway-left-out', leftOut.host === host ? leftOut.text : ''); sayLeftOut();
+    box.append(tick, el('div', 'bnew-hint bway-who', computerWho(mine, t)), out, btn(t('Who can use its network…'), () => openExitAccessDialog(app || globalThis.app, { hostId: mine.id, name: mine.name }), 'bway-list'));
+  }
+  /** whom the chosen computer leaves out: asked as it is chosen, and again as its list, or the profile's in the same form, changes */
+  let out = null, leftOut = { host: '', text: '' }, turn = 0;
+  const showLeftOut = () => { if (out) { out.textContent = leftOut.host === host ? leftOut.text : ''; out.style.display = out.textContent ? '' : 'none'; } };
+  function sayLeftOut() {
+    const w = who(), mine = (rows || []).find((r) => r.id === host), my = ++turn; showLeftOut(); if (!mine || !w) { leftOut = { host, text: '' }; showLeftOut(); return; }
+    Promise.resolve(fetchJson('/api/browser/exit-computers/left-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: mine.id, ...w }), byItself: true })).then((r) => { if (my !== turn) return; leftOut = { host: mine.id, text: r && r.ok ? leftOutWords(r, mine.name, t) : '' }; showLeftOut(); }, () => { /* the refusal at its first command says it */ });
   }
   function draw() {
     for (const [k, w] of Object.entries(ways)) w.input.checked = k === way;
@@ -62,5 +71,5 @@ export function mountWayField(container, { app = null, proxy = '', credential = 
     const v = await proxyField.read(); if (!v.ok) return v;
     return v.proxy ? { ...v, exitVia: null } : { ok: false, code: 'bad_proxy', focus: proxyBox.querySelector('input') };
   }
-  return { el: wrap, read, stop: () => { try { ws?.offGlobal?.(heard); } catch { /* none */ } }, focus: () => (way === 'proxy' ? proxyField.focus() : ways[way].input.focus()), isDirty: () => way !== first.way || (way === 'proxy' && proxyField.isDirty()) || (way === 'computer' && (host !== first.host || wide !== first.wide)) };
+  return { el: wrap, read, whoChanged: () => { if (way === 'computer' && host && rows) sayLeftOut(); }, stop: () => { try { ws?.offGlobal?.(heard); } catch { /* none */ } }, focus: () => (way === 'proxy' ? proxyField.focus() : ways[way].input.focus()), isDirty: () => way !== first.way || (way === 'proxy' && proxyField.isDirty()) || (way === 'computer' && (host !== first.host || wide !== first.wide)) };
 }

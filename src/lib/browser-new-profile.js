@@ -16,7 +16,7 @@ import { fetchJson, showToast, createModalShell, copyText } from './utils.js';
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { principalPicker } from './principal-picker.js';
 import { folderTail } from './principal-picker-model.js';
-import { pickerRows, draftWho, EVERYONE_KEY, allAgentsSentence, refusalWords as whoRefusalWords } from './browser-who-model.js';   // + the who list's own refusals (主开发 05:42Z (4): the Task Groups hold in the page's words)
+import { pickerRows, draftWho, draftUse, EVERYONE_KEY, allAgentsSentence, refusalWords as whoRefusalWords } from './browser-who-model.js';   // + the who list's own refusals (主开发 05:42Z (4): the Task Groups hold in the page's words)
 import { nameHelpers } from './browser-who-dialog.js';
 import { providerNeedsOf, providerChoices, machineChoices, createBody, createRefusalWords, adoptFormOf, cloneSourceChoices, cloneMachineVerdict } from './browser-new-profile-model.js';
 import { providerRowsShown, roadOfChoice, copyLeftOutWords } from './browser-new-profile-model.js'; // lane ui-controls-and-bugs: a row nobody can pick here is not drawn; B-19a9: the chosen provider's road
@@ -130,7 +130,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
     placeholder: t('Add a conversation or Task Group…'), label: t('Who can use it'),
     emptyText: t('No conversation is running and there is no Task Group to pick'),
     everyone: { key: EVERYONE_KEY },
-    onChange: () => syncWho() });
+    onChange: () => { syncWho(); proxyField.whoChanged(); } });
   pickWrap.appendChild(picker.el);
   body.append(pickWrap, copyNote);
   const whoMode = () => (picker.selected().includes(EVERYONE_KEY) ? 'all' : 'only');
@@ -145,7 +145,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
   // ── B-8b87: THE PROXY — the address alone and its login from the vault; offered for a browser THIS machine starts (a paired
   //    machine's, or one VibeSpace only connects to, takes none — the server refuses it by name too) ──
   const proxyWrap = el('div', 'bnew-proxy');
-  const proxyField = mountWayField(proxyWrap, { app, fetchJson });
+  const proxyField = mountWayField(proxyWrap, { app, who: () => { const use = draftUse(picker.selected(), model && model.wire); return use ? { use } : null; }, fetchJson });
   body.appendChild(proxyWrap);
   const proxyOffered = () => adopt !== 'keep' && !st.host && st.provider !== 'cdp' && !/^cloud:/.test(String(st.provider || ''));   // B-8b87 cure: a cloud browser runs at its vendor
   const syncProxy = () => { proxyWrap.style.display = proxyOffered() ? '' : 'none'; };

@@ -832,6 +832,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
   // job_folder_unknown, conversation_list_unread) stays itself; anything else is yes / no. Never flattened to true on a job's door.
   const unreadMark = (u) => (typeof u === 'string' && u ? u : !!u);
   const mayAttachL = (p, f) => { const l = lineOf(f && f.taskIds), linked = !!f && f.peer !== null && f.peer !== undefined; return viaMay(p, f, l, linked, B.mayAttach(p, { ...f, forkOf: linked ? null : (f && f.forkOf) || forkOfKey(f && f.browserKey), inheritedTaskIds: l.inherited, groupsUnreadable: (f && f.groupsUnreadable) || l.unreadable,   /* UNIT B (r12441 B4): its cause kept (a job's partial road), never flattened */ nameOf: groupNameOf })); };
+  const LEFT_OUT_NAMES = 5;
   // ── row B-1c15 (主开发 r18555): A PROFILE THAT GOES OUT BY A PAIRED COMPUTER (`exitVia`). Who drives it uses that computer's network, so whoever may use the profile is asked for that right as well: the machine's own «who can use it», by the same
   //    facts, at every door that asks mayAttachL (a start, an attach, each command, the re-judge, the list an agent is shown). A linked VibeSpace's conversation stands in no machine's list: refused
   const exitsOf = () => { try { return (typeof exits === 'function' ? exits() : exits) || null; } catch { return null; } };
@@ -845,10 +846,18 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
   }
   /** one of them asked → null (it may) or the refusal */
   function viaAsk(p, via, f, line, linked) {
-    const x = exitsOf(), keys = (f && f.conversationKeys && f.conversationKeys.length ? f.conversationKeys : [String((f && f.browserKey) || '')]).filter(Boolean), no = { ok: false, code: 'exit_not_allowed', error: `"${p.label}" goes out by the paired computer "${viaName(via)}", and this conversation may not use that computer's network — the user decides who may, under «Who can use it?» on that machine` };
+    const x = exitsOf(), keys = (f && f.conversationKeys && f.conversationKeys.length ? f.conversationKeys : [String((f && f.browserKey) || '')]).filter(Boolean), no = { ok: false, code: 'exit_not_allowed', error: `this conversation may use the profile "${p.label}" and not the network of the paired computer "${viaName(via)}", by which it goes out — the user decides who may, under «Who can use it?» on that machine` };
     if (linked || !x) return no;
     const v = x.useVerdictFor(via.host, { conversationKeys: keys.length ? keys : ['unknown-caller'] /* (one that does not exist yet: «all agents» admits it, as the profile's own list does) */, groupIds: (f && f.taskIds) || [], inheritedGroupIds: line.inherited || [], groupsUnreadable: !!((f && f.groupsUnreadable) || line.unreadable), forkOf: (f && f.forkOf) || forkOfKey(f && f.browserKey) || null });
     return v.ok ? null : v.code === 'groups_unreadable' ? { ok: false, code: 'groups_unreadable', error: `"${p.label}" goes out by the paired computer "${viaName(via)}", whose list names a Task Group, and the Task Groups could not be read just now — run the command again in a moment` } : no;
+  }
+  /** WHO IS LEFT OUT, said where a person chooses the computer (主开发 r18683 (b)): of the conversations handed in, those that may use the profile (`profileId`; or the list that a new one is about to get, `use` with its `knownKeys`, a create's) and
+   *  may not use that computer's network → { n, names }, the first few by name. Asked of the one judge of every door (mayAttachL), over the profile as it would be with that computer chosen; nothing is changed, and choosing the computer puts nobody on its list. One whose groups cannot be read just now is not named */
+  function exitLeavesOut({ host = '', profileId = null, use = null, knownKeys = null, conversations = [] } = {}) {
+    ensureLoaded(); const kept = profileId ? profile(String(profileId)) : null; if (profileId && !kept) throw namedError('not-found', `no profile ${profileId}`);
+    const p = { ...(kept || { label: '', grantUse: use ? rowFromUse(use, { knownKeys }) : { to: [{ kind: 'everyone' }], except: [] } }), id: 'bp-00000000' /* (no browser of its own runs: what one runs by now is not the question) */, exitVia: { host: String(host), reach: 'public' } };
+    const out = (Array.isArray(conversations) ? conversations : []).filter((f) => { const v = mayAttachL(p, f); return !v.ok && v.code === 'exit_not_allowed'; });
+    return { n: out.length, names: out.slice(0, LEFT_OUT_NAMES).map((f) => String(f.name || '').slice(0, 80)) };
   }
   /** A CONVERSATION ON ANOTHER MACHINE (identity verify r2, 2026-09-28): the wiring names the keys live remote sessions
    *  carry; `remote` = the caller's own knowledge (ws-create's spawn, before the session is registered). Never throws. */
@@ -14429,6 +14438,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     exitsRejudged, // row B-1c15: a machine's list changed: whoever drives a browser that goes out by it
     exitMoved, goesOutBy: (id) => viasOf(profile(String(id || ''))).length > 0,
     exitRefuses: (id, f = {}) => { const p = profile(String(id || '')), v = p && viasOf(p).length ? mayAttachL(p, { browserKey: f.browserKey, conversationKeys: f.conversationKeys || keysOfKey(f.browserKey), taskIds: f.taskIds || [], groupsUnreadable: !!f.groupsUnreadable, forkOf: f.forkOf || null }) : null; return !!v && v.code === 'exit_not_allowed'; },   // …for the list an agent is shown
+    exitLeavesOut,   // …and whom one of them leaves out
     exitOffers: (o) => { const x = exitsOf(); return x ? x.offers(o) : Promise.resolve([]); }, // …the computers that a person's «Goes out by» offers
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog
     // P6 (§6.2 / §6.5): is `sharing:"instance"` a value here; the proxy (the routes ask it nothing directly)

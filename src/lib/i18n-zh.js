@@ -17658,6 +17658,9 @@ export default {
   "Its own network too": "也能访问它的局域网",
   "Pages and agents in this browser can then also reach the printers, the router and any company network of that computer. Without it, only public sites open. Tick it as well if a VPN or proxy program on that computer gives sites addresses of its own: no site would open otherwise.": "打勾后，这个浏览器里的网页和 Agent 也能碰到那台电脑旁边的打印机、路由器，以及它所在的公司内网。不打勾，只能打开公网上的网站。如果那台电脑上的 VPN 或代理软件会给网站分配它自己的地址，也需要打勾，否则一个网站都打不开。",
   "Who can use its network…": "谁能使用它的网络…",
+  "{names} may use this profile and not the network of {computer}, by which it goes out. Its first browser command is refused.": "{names} 可以使用这个配置，但不能使用它所经过的电脑「{computer}」的网络。它的第一条浏览器命令会被拒绝。", // row B-1c15
+  "{names} may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.": "{names} 可以使用这个配置，但不能使用它所经过的电脑「{computer}」的网络。它们各自的第一条浏览器命令会被拒绝。", // row B-1c15
+  "{names} and {n} more may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.": "{names} 等，另外还有 {n} 个对话，可以使用这个配置，但不能使用它所经过的电脑「{computer}」的网络。它们各自的第一条浏览器命令会被拒绝。", // row B-1c15
   "Proxy…": "代理…", // B-8b87: a browser profile's proxy and its login
   "Applied at the browser's next start.": "浏览器下次启动时生效。", // B-8b87: a browser profile's proxy and its login
   "{label} goes through its proxy from its next start": "{label} 从下次启动起经它的代理上网", // B-8b87: a browser profile's proxy and its login

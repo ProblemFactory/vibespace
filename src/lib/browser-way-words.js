@@ -42,6 +42,13 @@ export function computerWho(row, t) {
   if (u.mode === 'only' && u.n > 0) return u.n === 1 ? t('Only what its own list names may use its network: 1 entry. Any other conversation is refused this browser.') : t('Only what its own list names may use its network: {n} entries. Any other conversation is refused this browser.', { n: u.n });
   return t('No conversation may use its network yet, so only you can drive this browser.');
 }
+/** WHOM IT LEAVES OUT, as it is chosen (POST /api/browser/exit-computers/left-out: { n, names }) → the sentence, or '' where it is nobody: the ones that may use the profile and not that computer's network, by name up to a few and then by number. The same that each of them
+ *  reads at its first command. */
+export function leftOutWords(r, computer, t) {
+  const names = ((r && Array.isArray(r.names) && r.names) || []).map((x) => `«${String(x)}»`), n = (r && Number(r.n)) || 0, more = n - names.length, v = { names: names.join(', '), computer: String(computer || ''), n: more }; if (!names.length) return '';
+  if (more > 0) return t('{names} and {n} more may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.', v);
+  return n === 1 ? t('{names} may use this profile and not the network of {computer}, by which it goes out. Its first browser command is refused.', v) : t('{names} may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.', v);
+}
 /** THE CARD'S CHIP for a profile that goes out by a paired computer, or whose running browser still does (the keeper's row: `exitVia`, `exitName`, `exitLive`) → { text, title, warn } or null */
 export function viaChip(r, t) {
   const via = r && r.exitVia, live = r && r.exitLive, name = String((r && r.exitName) || (live && live.name) || ''), by = name ? t('goes out by {computer}', { computer: name }) : t('goes out by a paired computer');

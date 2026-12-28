@@ -877,6 +877,21 @@ router.get('/api/browser/exit-computers', async (req, res) => {
   if (typeof k.exitOffers !== 'function') return res.status(503).json({ error: 'this server lends no paired computer\'s network', code: 'unavailable' });
   try { return res.json({ ok: true, computers: await k.exitOffers({ by: pressOfReq(req) }) }); } catch (e) { return fail(res, e); }
 });
+// …and WHOM a computer would leave out, asked as it is chosen (主开发 r18683 (b)): `{host, profileId}`, or `{host, use}` with the list that a new profile is about to get (the create's shape) → {ok, n, names}: the conversations that run here, may use the
+// profile and may not use that computer's network. It writes nothing: a picked conversation is named by its own id, and gets no browser key for being looked at
+router.post('/api/browser/exit-computers/left-out', async (req, res) => {
+  if (refuseHost(req, res) || refuseAgentBearer(req, res, EXIT_VIA_IS_USERS)) return;
+  const k = keeperOr503(res); if (!k) return;
+  if (typeof k.exitLeavesOut !== 'function') return res.status(503).json({ error: 'this server lends no paired computer\'s network', code: 'unavailable' });
+  const b = req.body && typeof req.body === 'object' ? req.body : {}, profileId = b.profileId ? String(b.profileId) : null;
+  if (typeof b.host !== 'string' || !b.host || (profileId && !ID_RE.test(profileId))) return res.status(400).json({ error: 'which computer, and which profile', code: 'bad-request' });
+  try {
+    let u = { use: null, knownKeys: [] };
+    if (!profileId && b.use) { const sv = require('../browser-profiles.js').useShapeVerdict(b.use); if (!sv.ok) return res.status(STATUS[sv.code] || 400).json({ error: sv.error, code: sv.code }); u = await require('../who-rows.js').resolveWhoRows(sv, { keyForPickedSession: exceptKeyForPicked, exceptKeyForPicked, status: STATUS }); if (!u.ok) return res.status(u.status).json(u.body); }
+    const conversations = [...(ctx?.activeSessions || new Map())].filter(([, s]) => s && s.agentToken).map(([id]) => sessionFacts(id)).filter((f) => f && !f.remote).map((f) => ({ name: String(f.session.webuiName || f.session.name || f.sessionId), ...agentFactsOf(f) }));
+    return res.json({ ok: true, ...k.exitLeavesOut({ host: b.host, profileId, use: u.use, knownKeys: u.knownKeys, conversations }) });
+  } catch (e) { return fail(res, e); }
+});
 // row B-1c15 (the owner 2026-12-28 «D», 主开发 r18630): THIS SERVER'S OWN EXIT, for the browsers without a proxy (src/server/server-exit.js) — what is kept and why, a person's check, a person's word (typed · confirmed · cleared · handed back to
 // VibeSpace). What VibeSpace asks by itself has no route: nobody can make it ask. No agent's token, no CLI verb, no automation verb
 const SERVER_EXIT_IS_USERS = 'where this server goes out is the user\'s to look at, check and set — an agent\'s token cannot';

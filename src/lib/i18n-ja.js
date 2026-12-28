@@ -17657,6 +17657,9 @@ export default {
   "Its own network too": "そのコンピューターのネットワーク内にも接続",
   "Pages and agents in this browser can then also reach the printers, the router and any company network of that computer. Without it, only public sites open. Tick it as well if a VPN or proxy program on that computer gives sites addresses of its own: no site would open otherwise.": "オンにすると、このブラウザのページとエージェントが、そのコンピューターの近くにあるプリンターやルーター、社内ネットワークにも接続できます。オフのままなら、開けるのは公開サイトだけです。そのコンピューターの VPN やプロキシソフトがサイトに独自のアドレスを割り当てる場合もオンにしてください。オフではどのサイトも開けません。",
   "Who can use its network…": "ネットワークを使える会話…",
+  "{names} may use this profile and not the network of {computer}, by which it goes out. Its first browser command is refused.": "{names} はこのプロファイルを使えますが、出口になるパソコン「{computer}」のネットワークは使えません。最初のブラウザ操作は断られます。", // row B-1c15
+  "{names} may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.": "{names} はこのプロファイルを使えますが、出口になるパソコン「{computer}」のネットワークは使えません。それぞれの最初のブラウザ操作は断られます。", // row B-1c15
+  "{names} and {n} more may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.": "{names} とほか {n} 件の会話はこのプロファイルを使えますが、出口になるパソコン「{computer}」のネットワークは使えません。それぞれの最初のブラウザ操作は断られます。", // row B-1c15
   "Proxy…": "プロキシ…", // B-8b87: a browser profile's proxy and its login
   "Applied at the browser's next start.": "ブラウザの次回起動時に反映されます。", // B-8b87: a browser profile's proxy and its login
   "{label} goes through its proxy from its next start": "{label} は次回の起動からプロキシ経由になります", // B-8b87: a browser profile's proxy and its login

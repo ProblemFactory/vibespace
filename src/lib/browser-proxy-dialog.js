@@ -27,7 +27,7 @@ export function openProxyDialog(app, r, { onDone = null, onClose = null } = {}) 
     const movePress = btn(t('Move the password to the vault'), () => doMove(), 'bproxy-move');
     shell.body.append(legacy, movePress);
   }
-  field = mountWayField(shell.body, { app, exitVia: r.exitVia || null, proxy: r.proxyPasswordInProfile ? '' : String(r.proxy || ''), credential: String(r.proxyCredential || ''), fetchJson });
+  field = mountWayField(shell.body, { app, who: () => ({ profileId: r.id }), exitVia: r.exitVia || null, proxy: r.proxyPasswordInProfile ? '' : String(r.proxy || ''), credential: String(r.proxyCredential || ''), fetchJson });
   shell.body.appendChild(el('div', 'bnew-hint', t('Applied at the browser\'s next start.')));
   const refusal = noteLine('bwho-refusal bnew-refusal', '', { warn: true });
   refusal.style.display = 'none';
