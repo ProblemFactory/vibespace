@@ -101,6 +101,7 @@
   "/api/archive/list",
   "/api/artifacts",
   "/api/automation/keys",
+  "/api/automation/keys/:id/asks",
   "/api/automation/keys/:id/audit",
   "/api/available-models",
   "/api/backend-status",

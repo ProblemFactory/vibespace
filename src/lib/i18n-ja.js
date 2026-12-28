@@ -13499,6 +13499,9 @@ export default {
   "Audit…": "監査ログ…", // lane automation-open-limits
   "What the conversations it opens may use": "開く会話が使えるもの", // lane automation-open-limits
   "A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.": "どのモードでも、フォルダー自身の許可ルールとフックはそのまま有効です。すべてを許可している場合、会話は何も確認しません。このキーが再開する会話は、あなたがその会話に保存したモード、なければ実行していたモードで始まります。そのモードがここで選ばれている場合に限ります。", // lane bl-design (r16199)
+  "In a chat {agent} has no way to ask you: a step it would ask you about is left out.": "チャットでは {agent} はあなたに確認できません。確認が必要な操作は飛ばされます。",
+  "No file in the folders saved for this key lets a conversation go on without asking you. A folder inside them may bring files of its own.": "このキーに保存されたフォルダーには、会話を確認なしで進めさせるファイルはありません。その中のフォルダーに別のファイルがある可能性はあります。",
+  "A folder inside them may bring files of its own: each start says what it found.": "その中のフォルダーに別のファイルがある可能性があります。開始するたびに、見つかった内容が示されます。",
   "Where no permission mode is named, {agent} runs by its own setting, which may do more without asking you.": "権限モードを指定しない場合、{agent} は自身の設定で動き、確認なしで行うことが多くなる可能性があります。",
   "it did not answer in time": "時間内に応答がありませんでした",
   "it is too large": "大きすぎます",
@@ -13511,7 +13514,6 @@ export default {
   "Not looked at: the folders themselves, for this key may open in any. Only the files that count in all of them were read.": "フォルダーごとの確認はしていません。このキーはどのフォルダーでも開けるためです。すべてのフォルダーに効くファイルだけを読み取りました。",
   "Reading what the files in its folders allow…": "このキーのフォルダーにあるファイルが何を許可しているか読み取っています…",
   "An automation key started this conversation. Files here let some steps go on without asking you, whatever its permission mode says.": "この会話は自動化キーが開始しました。権限モードにかかわらず、ここにあるファイルが一部の操作を確認なしで進めさせます。",
-  "No file in the folders saved for this key lets a conversation go on without asking you. A folder below them may bring files of its own.": "このキーに保存されたフォルダーには、会話を確認なしで進めさせるファイルはありません。下のフォルダーに別のファイルがある可能性はあります。",
   "What the files in the folders saved for this key change about that": "このキーに保存されたフォルダーにあるファイルによる違い",
   "{n} more of this kind.": "この種類があと {n} 件あります。",
   "{file} allows every command without asking you ({rule}).": "{file} は、すべてのコマンドを確認なしで許可しています（{rule}）。", // row B-36ef (lane bl-tests-chrome): what of the files answers in the person's place
@@ -13532,7 +13534,6 @@ export default {
   "Not looked at: {file} ({why}).": "未確認：{file}（{why}）。",
   "Not looked at: this conversation runs on another machine, and what its files there allow is not known here.": "未確認：この会話は別のマシンで動いており、そこのファイルが何を許可しているかはここでは分かりません。",
   "Not looked at: which files let {agent} go on without asking is not known here.": "未確認：どのファイルが {agent} に確認なしの続行を許すかは、ここでは分かりません。",
-  "In a chat {agent} has no way to ask you: a step that needs your yes is left out.": "チャットでは {agent} はあなたに確認できません。同意が必要な操作は飛ばされます。",
   "{agent} runs by its own setting: it asks you only where its own configuration says so.": "{agent} は自身の設定で動きます。自身の設定で求められている場合にだけ確認します。",
   "{n} more under Edit…": "あと {n} 件（「編集…」）",
   "What the files in its folders allow could not be read.": "このキーのフォルダーにあるファイルが何を許可しているか、読み取れませんでした。",
@@ -13540,7 +13541,6 @@ export default {
   "Not looked at: {n} more of its folders.": "未確認：このキーのほかのフォルダー {n} 個。",
   "1 rule there allows a single command or tool.": "そこには、1 つのコマンドまたはツールだけを許可するルールが 1 件あります。",
   "{n} rules there allow a single command or tool each.": "そこには、それぞれ 1 つのコマンドまたはツールだけを許可するルールが {n} 件あります。",
-  "A folder below them may bring files of its own: each start says what it found.": "下のフォルダーに別のファイルがある可能性があります。開始するたびに、見つかった内容が示されます。",
   "waiting for the relay admin to register it": "リレー管理者の登録待ち", // lane relay-token-per-instance
   "the relay holds another token — send the registration line again": "リレーには別のトークンが登録されています — 登録行をもう一度送ってください", // lane relay-token-per-instance
   "the relay revoked it — mint a new token": "リレーが取り消しました — 新しいトークンを発行してください", // lane relay-token-per-instance

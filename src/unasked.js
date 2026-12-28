@@ -21,7 +21,7 @@
 //                and count where the folder is trusted. A hook runs once the person has trusted it by its hash
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), list = (v) => (Array.isArray(v) ? v : []);
 /** narrow rules, counted by their file */
-const tally = () => { const of = new Map(); return { add: (file, n = 1) => { if (n) of.set(file, (of.get(file) || 0) + n); }, rows: () => [...of].map(([file, n]) => ({ file, n })) }; };
+const tally = () => { const of = new Map(); return { count: (file, n = 1) => { if (n) of.set(file, (of.get(file) || 0) + n); }, rows: () => [...of].map(([file, n]) => ({ file, n })) }; };
 const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
 /** VibeSpace's own hook, by the name of its file (src/harness-config.js HOOK_MARKER): it notes and it denies, it never answers «allow». It is ours in the person's own file alone, where VibeSpace registers it: anybody may write that name into a file of a folder */
 const OUR_HOOK = 'vibespace-hook.mjs';
@@ -103,7 +103,7 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null } = {}) {
   const held = holdsBack(rules.flatMap((p) => [...perm(p, 'deny'), ...perm(p, 'ask')]));
   const allows = [], may = [], narrow = tally();
   for (const p of rules) for (const rule of new Set(perm(p, 'allow'))) {
-    const w = wideRule(rule); if (w === undefined) continue; if (!w) { narrow.add(p.file); continue; }
+    const w = wideRule(rule); if (w === undefined) continue; if (!w) { narrow.count(p.file); continue; }
     if (held(w) || (mode === 'acceptEdits' && w.of === 'edits')) continue;
     allows.push({ file: p.file, of: w.of, rule: short(rule), ...(w.name ? { name: short(w.name) } : {}), ...(p.layer === 'projectSettings' ? { trust: true } : {}) });
   }
@@ -114,7 +114,7 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null } = {}) {
   for (const p of hooked) for (const h of hooksIn(p.s.hooks, { ours: p.layer === 'userSettings' })) if (!may.some((x) => x.file === p.file && x.on === h.on)) may.push({ file: p.file, by: 'hook', on: h.on });
   if (!ofAdmin) {   // a plugin is on or off by the strongest file that names it
     const on = new Map(); for (const p of parts) for (const [id, v] of Object.entries(isObj(p.s.enabledPlugins) ? p.s.enabledPlugins : {})) on.set(id, v === true || (Array.isArray(v) && v.length > 0) ? p.file : null);
-    const by = tally(); for (const file of on.values()) if (file) by.add(file); for (const x of by.rows()) may.push({ file: x.file, by: 'plugins', n: x.n });
+    const by = tally(); for (const file of on.values()) if (file) by.count(file); for (const x of by.rows()) may.push({ file: x.file, by: 'plugins', n: x.n });
   }
   for (const h of list(heads)) {
     if (h.error) { unread.push({ file: h.file, why: h.error }); continue; }
@@ -124,7 +124,7 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null } = {}) {
       else if (e.key === 'allowed-tools' && value.length > HEAD_MAX) unread.push({ file: h.file, why: 'its list of allowed tools is longer than is read' });
       else if (e.key === 'allowed-tools') {
         const all = rulesIn(value).map((rule) => [rule, wideRule(rule)]), wide = [...new Set(all.filter(([, w]) => w && !held(w)).map(([rule]) => short(rule)))];
-        if (wide.length) may.push({ file: h.file, by: 'skill', on: short(wide.join(', '), 160) }); narrow.add(h.file, all.filter(([, w]) => w === null).length);
+        if (wide.length) may.push({ file: h.file, by: 'skill', on: short(wide.join(', '), 160) }); narrow.count(h.file, all.filter(([, w]) => w === null).length);
       }
       else if (e.key === '?') { if (!unread.some((x) => x.file === h.file)) unread.push({ file: h.file, why: 'its head is not read here' }); }
       else if (e.key === 'permissionMode' && !['default', 'manual', 'plan', ''].includes(value.trim().replace(/^["']|["']$/g, ''))) may.push({ file: h.file, by: 'helper', on: value.trim().slice(0, 40) });
@@ -206,7 +206,7 @@ function codexAnswers({ configs = [], rules = [], hooks = [] }, { root = null } 
     if (e.path.length === 1 && head === 'approvals_reviewer' && typeof e.value === 'string' && e.value !== 'user') allows.push({ file: e.file, of: 'reviewer', rule: 'approvals_reviewer' });
     if (!['mcp_servers', 'apps'].includes(head) || e.value !== 'approve' || off(head, name)) continue;
     if (e.path.length === 3 && key === 'default_tools_approval_mode') allows.push({ file: e.file, of: 'server', name: short(name), rule: 'default_tools_approval_mode' });
-    if (e.path.length === 5 && key === 'tools' && deep === 'approval_mode') narrow.add(e.file);
+    if (e.path.length === 5 && key === 'tools' && deep === 'approval_mode') narrow.count(e.file);
   }
   // the strictest of the rules that match has its way, so one that asks about, or forbids, the beginning of a command holds back whatever allows more of it
   const read = rules.filter(here).filter(keep).map((f) => ({ f, ...codexRules(f.text) })), id = (words) => JSON.stringify(words), strict = new Set(read.flatMap((x) => x.rules).filter((r) => ['prompt', 'forbidden'].includes(r.decision)).map((r) => id(r.words)));
@@ -214,7 +214,7 @@ function codexAnswers({ configs = [], rules = [], hooks = [] }, { root = null } 
   for (const { f, rules: all, odd } of read) {
     if (odd) miss(f.file, 'it holds more than plain rules');
     const let1 = all.filter((r) => r.decision === 'allow' && !heldBack(r.words)), any = (r) => r.words.length > 0 && runsWhatFollows(r.words[0]) && r.words.slice(1).every((w) => w.startsWith('-')), wide = f.base === 'home' && PRESSED.test(f.file) ? let1.filter(any) : let1;
-    narrow.add(f.file, let1.length - wide.length + all.filter((r) => r.decision === 'network allow').length);   // (a rule for the network is one host)
+    narrow.count(f.file, let1.length - wide.length + all.filter((r) => r.decision === 'network allow').length);   // (a rule for the network is one host)
     if (wide.length) allows.push({ file: f.file, of: 'outside', rule: 'prefix_rule', names: [...new Set(wide.map((r) => shownWords(r.words)))].slice(0, 3), n: wide.length });
   }
   // a hook of the person's or of a folder runs once the person has trusted it; an administrator's runs as it is
@@ -224,7 +224,7 @@ function codexAnswers({ configs = [], rules = [], hooks = [] }, { root = null } 
     if (at.length && !(c.base === 'home' && run.length && run.every((e) => String(e.value).includes(OUR_HOOK)))) hook(c, on);
   }
   for (const f of hooks.filter(here).filter(keep)) for (const h of hooksIn(isObj(f.json) ? f.json.hooks : null, { ours: f.base === 'home' })) hook(f, h.on);
-  const by = tally(); for (const p of plugins.values()) if (p.on) by.add(p.file); for (const x of by.rows()) may.push({ file: x.file, by: 'plugins', n: x.n });
+  const by = tally(); for (const p of plugins.values()) if (p.on) by.count(p.file); for (const x of by.rows()) may.push({ file: x.file, by: 'plugins', n: x.n });
   return { allows, may, narrow: narrow.rows(), unread };
 }
 
@@ -260,7 +260,7 @@ const S = Object.freeze({
   elsewhere: i18nKey('Not looked at: this conversation runs on another machine, and what its files there allow is not known here.'),
   unknown: i18nKey('Not looked at: which files let {agent} go on without asking is not known here.'),
   setting: i18nKey('Where no permission mode is named, {agent} runs by its own setting, which may do more without asking you.'),
-  skips: i18nKey('In a chat {agent} has no way to ask you: a step that needs your yes is left out.'),
+  skips: i18nKey('In a chat {agent} has no way to ask you: a step it would ask you about is left out.'),
   own: i18nKey('{agent} runs by its own setting: it asks you only where its own configuration says so.'),
 });
 /** the head of VibeSpace's card in a chat that a key opened; the lines of what a file allows stand under it (src/server/asks-said.js; the page draws it as text, by this key: src/lib/notice-words.js asksCardWords) */

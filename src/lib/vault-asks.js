@@ -40,13 +40,13 @@ export function asksOnPage(key) {
   return box(key, 'vw-ak-asks vw-ak-asks-page', (rows) => {
     if (rows.failed) return [line('vw-ak-asks-not', t('What the files in its folders allow could not be read.'))];
     const of = (f) => [...new Set(rows.flatMap((r) => r[f]).map(words))], allows = of('allows'), may = of('may'), not = of('not'), narrow = rows.reduce((n, r) => n + r.narrow, 0), left = Math.max(0, ...rows.map((r) => r.left));
-    if (!allows.length && !may.length && !not.length && !narrow && !left) return rows.length ? [line('vw-ak-hint', t('No file in the folders saved for this key lets a conversation go on without asking you. A folder below them may bring files of its own.'))] : [];
+    if (!allows.length && !may.length && !not.length && !narrow && !left) return rows.length ? [line('vw-ak-hint', t('No file in the folders saved for this key lets a conversation go on without asking you. A folder inside them may bring files of its own.'))] : [];
     return [
       el('div', 'vw-ak-asks-head', t('What the files in the folders saved for this key change about that')),
       ...allows.map((x) => line('vw-ak-asks-allows', x)), ...may.map((x) => line('vw-ak-asks-may', x)), ...not.map((x) => line('vw-ak-asks-not', x)),
       ...(left ? [line('vw-ak-asks-not', left === 1 ? t('Not looked at: 1 more of its folders.') : t('Not looked at: {n} more of its folders.', { n: left }))] : []),
       ...(narrow ? [line('vw-ak-hint', narrow === 1 ? t('1 rule there allows a single command or tool.') : t('{n} rules there allow a single command or tool each.', { n: narrow }))] : []),
-      line('vw-ak-hint', t('A folder below them may bring files of its own: each start says what it found.')),
+      line('vw-ak-hint', t('A folder inside them may bring files of its own: each start says what it found.')),
     ];
   }, () => line('vw-ak-hint', t('Reading what the files in its folders allow…')));
 }

@@ -88,10 +88,11 @@ const STATUS = Object.freeze({ ...A.CODES, automation_unread: 503, feedback_unre
  * @param {() => {sessions: object[], groups: object[]}} [o.subjects]  the grant picker's choices (live conversations + Task Groups)
  * @param {() => {accounts: object[], permissionModes: object[], models: object[]}} [o.limitChoices]  the limit pickers' choices
  * @param {(cwd: string|null) => Promise<object|null>} [o.permissionNow]  q-049 M2: the CLI's own permission mode resolved for a folder (null = the hub's own folder)
+ * @param {() => {agent: string, lines: object[]}[]} [o.itself]  row B-36ef: what a program says of its own asking, said where a key's permission modes are picked
  * @param {() => object} [o.conversationNames]  lane vault-key-row-compact: { <conversation id>: the name the sidebar kept } (an ended grant's words)
  * @param {(req) => string|null} [o.who]  the sign-in handle (the `by` of a person's act)
  */
-function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ sessions: [], groups: [] }), limitChoices = () => ({ accounts: [], permissionModes: [], models: [] }), permissionNow = null, conversationNames = () => ({}), who = () => null }) {
+function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ sessions: [], groups: [] }), limitChoices = () => ({ accounts: [], permissionModes: [], models: [] }), permissionNow = null, itself = () => [], conversationNames = () => ({}), who = () => null }) {
   // r3285 (9): while the list is HELD every door's failure IS the hold's — answered by its code and the family's status (503), its
   // words the engine's own; a road that THROWS the hold (its code) is answered the same, never 500 and the generic «failed»
   const heldNow = () => { try { return typeof engine.held === 'function' ? engine.held() : null; } catch { return null; } };
@@ -125,7 +126,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
     // lane vault-key-row-compact: an ENDED grant says so (dim, 已结束) and carries the conversation's name when the sidebar kept one
     let names = null;
     for (const k of l.keys) for (const g of k.grants) if (A.grantEnded(g, live)) { g.ended = true; if (!names) { try { names = conversationNames() || {}; } catch { names = {}; } } const n = names[String(g.subject).slice(8)]; if (n) g.name = String(n).slice(0, 120); }
-    return { ...l, verbs: A.SCOPES.map((s) => ({ verb: s.verb, label: s.label, billed: s.billed })), subjects: subj, limitChoices: { ...limitChoices(), permissionNow: await nowOf(null) } };
+    return { ...l, verbs: A.SCOPES.map((s) => ({ verb: s.verb, label: s.label, billed: s.billed })), subjects: subj, limitChoices: { ...limitChoices(), permissionNow: await nowOf(null), itself: itself() } };
   }));
   app.post('/api/automation/keys', person((req) => engine.mint({ name: body(req).name, scopes: body(req).scopes, limits: body(req).limits, by: byOf(req) })));
   app.post('/api/automation/keys/:id/edit', person((req) => engine.save(String(req.params.id), { scopes: body(req).scopes, limits: body(req).limits }, { by: byOf(req), base: body(req).base })));

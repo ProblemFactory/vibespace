@@ -13500,6 +13500,9 @@ export default {
   "Audit…": "审计…", // lane automation-open-limits
   "What the conversations it opens may use": "它开的对话能用什么", // lane automation-open-limits
   "A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.": "不管哪种模式，文件夹自己的允许规则和钩子都照样生效：它们要是允许一切，对话就什么都不问。这把 key 恢复一个对话时，按你为那个对话保存的模式启动，没有保存过就按它原来的模式，前提是这里勾选了那种模式。", // lane bl-design (r16199)
+  "In a chat {agent} has no way to ask you: a step it would ask you about is left out.": "在聊天里 {agent} 没有办法问你：本来要问你的步骤会被跳过。",
+  "No file in the folders saved for this key lets a conversation go on without asking you. A folder inside them may bring files of its own.": "这把 key 已保存的文件夹里没有哪个文件让对话不问你就继续。里面的子文件夹可能另有自己的文件。",
+  "A folder inside them may bring files of its own: each start says what it found.": "里面的子文件夹可能另有自己的文件：每次启动都会说明查到了什么。",
   "Where no permission mode is named, {agent} runs by its own setting, which may do more without asking you.": "没有指定权限模式时，{agent} 按它自己的设置运行，不问你就做的事可能更多。",
   "it did not answer in time": "没有及时回应",
   "it is too large": "太大了",
@@ -13512,7 +13515,6 @@ export default {
   "Not looked at: the folders themselves, for this key may open in any. Only the files that count in all of them were read.": "没有查看各个文件夹：这把 key 可以在任何文件夹里开对话。只读了对所有文件夹都生效的那些文件。",
   "Reading what the files in its folders allow…": "正在读它那些文件夹里的文件允许什么…",
   "An automation key started this conversation. Files here let some steps go on without asking you, whatever its permission mode says.": "这个对话是一把自动化 key 开的。不管权限模式怎么写，这里有文件让一些步骤不问你就继续。",
-  "No file in the folders saved for this key lets a conversation go on without asking you. A folder below them may bring files of its own.": "这把 key 已保存的文件夹里没有哪个文件让对话不问你就继续。下面的子文件夹可能另有自己的文件。",
   "What the files in the folders saved for this key change about that": "这把 key 已保存的文件夹里的文件对此有什么影响",
   "{n} more of this kind.": "这一类还有 {n} 条。",
   "{file} allows every command without asking you ({rule}).": "{file} 允许不问你就运行任何命令（{rule}）。", // row B-36ef (lane bl-tests-chrome): what of the files answers in the person's place
@@ -13533,7 +13535,6 @@ export default {
   "Not looked at: {file} ({why}).": "没有查看：{file}（{why}）。",
   "Not looked at: this conversation runs on another machine, and what its files there allow is not known here.": "没有查看：这个对话在另一台机器上运行，那里的文件允许什么，这边不知道。",
   "Not looked at: which files let {agent} go on without asking is not known here.": "没有查看：哪些文件会让 {agent} 不问就继续，这边不知道。",
-  "In a chat {agent} has no way to ask you: a step that needs your yes is left out.": "在聊天里 {agent} 没有办法问你：需要你同意的步骤会被跳过。",
   "{agent} runs by its own setting: it asks you only where its own configuration says so.": "{agent} 按它自己的设置运行：只有它自己的配置要求问的时候才会问你。",
   "{n} more under Edit…": "还有 {n} 条，见“编辑…”",
   "What the files in its folders allow could not be read.": "没能读到它那些文件夹里的文件允许什么。",
@@ -13541,7 +13542,6 @@ export default {
   "Not looked at: {n} more of its folders.": "没有查看：它的另外 {n} 个文件夹。",
   "1 rule there allows a single command or tool.": "那里有 1 条规则，只允许某一个命令或工具。",
   "{n} rules there allow a single command or tool each.": "那里有 {n} 条规则，每条只允许某一个命令或工具。",
-  "A folder below them may bring files of its own: each start says what it found.": "下面的子文件夹可能另有自己的文件：每次启动都会说明查到了什么。",
   "waiting for the relay admin to register it": "等待中继管理员登记", // lane relay-token-per-instance
   "the relay holds another token — send the registration line again": "中继上登记的是另一个 token——把登记行再发给管理员", // lane relay-token-per-instance
   "the relay revoked it — mint a new token": "中继已吊销它——铸造一个新 token", // lane relay-token-per-instance

@@ -839,6 +839,7 @@ const CATALOG = {
   'src/server/mounts-plugins-wiring.js:vaultTotp': { kind: 'eval', why: 'the two-step codes, real over the scratch vault' },
   'src/server/mounts-plugins-wiring.js:browserLogins': { kind: 'eval', why: 'the website logins, real over the scratch vault' },
   'src/server/mounts-plugins-wiring.js:browserProxyLogins': { kind: 'eval', why: 'B-8b87: a browser proxy\'s logins, real over the scratch vault (names only; its one reader is the keeper\'s forwarder, absent here) — no timer, no process, no network' },
+  'src/server/mounts-plugins-wiring.js:asksSaid': { kind: 'eval', why: 'row B-36ef: what of the files answers in the person\'s place (asks-said.js), real: it reads nothing until a key starts a conversation or a person looks at a key, and no census call opens one' },
   'src/server/mounts-plugins-wiring.js:automation': { kind: 'eval', why: 'THE automation keys engine, real over the scratch vault' },
   'src/server/mounts-plugins-wiring.js:openedNamesNow': { kind: 'eval', why: 'what the opened rows\' conversations are called now (groups-hold namesOver), real over the census\'s Task Groups store: no timer, no process' },
   'src/server/mounts-plugins-wiring.js:vaultUseGrants': { kind: 'eval', why: 'the vault\'s use grants, real over THE grants store' },

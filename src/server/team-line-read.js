@@ -134,7 +134,7 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
     for (let d = real; d; d = path.dirname(d)) {
       if (d !== person) await headsUnder(path.join(d, '.claude'), files, r, false);
       try { await files.stat(path.join(d, '.git')); break; } catch (e) { r.torn(path.join(d, '.git'), e); if (!absent(e)) break; }
-      if (path.dirname(d) === d) break;
+      if (d === path.dirname(d)) break;
     }
     return r.out;
   }

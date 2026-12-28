@@ -749,9 +749,8 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
   openFacts: { defaults: (backend) => require('./conversation-ops.js').openDefaults(backend, { accounts: getAccounts(), ...automationSettings }),
     // lane automation-open-permission-resolve (q-049 M2): the CLI's own permission mode for the judged folder (its project layer follows it)
     permissionDefault: (cwd, backend) => require('./permission-rules.js').resolveDefaultMode({ backend, cwd }),
-    // row B-73e4: what a mode really runs as on this machine, by its harness's own adapter (null: as it is named)
-    permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; },
-    asks: asksSaid,   // row B-36ef
+    // row B-73e4: what a mode really runs as on this machine, by its harness's own adapter (null: as it is named); and what of the files there answers in the person's place (row B-36ef)
+    permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; }, asks: asksSaid,
     // 2.369.359 (userW): the folder judge's real paths come from the SafeFs worker, bounded — the loop never waits on a storage mount
     realpathAsync: async (p) => { const sf = app.locals && app.locals.safeFs; if (!sf) throw Object.assign(new Error('the SafeFs pool is not up'), { code: 'safefs_down' }); const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; } } });
 process.once('exit', () => { try { automation.stop(); } catch { } });   // behind the store writer's last pass: the audit lines that reached no disk, told once
@@ -815,8 +814,8 @@ const startTicks = (() => {
     awaited: () => GE.awaitedOf({ sessions: [...activeSessions.values()], records, owed: () => store().leftOutOwed().map((to) => ({ to, ...store().leftOutWaits(to) })) }) }).start(); }
 openedNamesNow.first(() => { const tk = getTasks(); if (tk && tk.oldTeamsStand() === false) automation.endOldTeams(); teamPress.clear({ all: true }); });   // row B-5418: the keys of the teams of 2.369.462, once the migration that reads them has landed (where it could not run at this start, the next one reads them still), and the teams whose making a stop of the hub cut short
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
-  limitChoices: () => ({ ...require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }), itself: asksSaid.ofPrograms() }),   // (`itself`, row B-36ef: what a program says of its own asking)
-    // lane automation-open-limits: the limit pickers
+  itself: () => asksSaid.ofPrograms(),   // row B-36ef: what a program says of its own asking, beside the pickers
+  limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers
   permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd() }),   // q-049 M2: the picker's 「CLI 自己的设置（现在是 X）」 — the key's first folder, else the hub's own
   callerOf: sessionCallerOf, subjects: conversationSubjects,
   // lane vault-key-row-compact: an ended grant's words — the names the sidebar kept (user-state customNames, keyed <backend>:<id>)
