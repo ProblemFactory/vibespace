@@ -76,7 +76,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   const task = () => { const g = sidebar._taskById(id); return g && isTeam(g) ? g : null; };
 
   const openSpec = { action: 'openTeam', teamId: id }; let at = TABS.includes(tab) ? tab : TABS[0]; if (at !== TABS[0]) openSpec.tab = at;
-  const win = app.wm.createWindow({ title: task()?.title || t('Team'), type: 'team', syncId, openSpec, width: 760, height: 620 }); win._teamId = id;
+  const win = app.wm.createWindow({ title: task()?.title || t('Team'), type: 'team', syncId, openSpec, width: 900, height: 760 }); win._teamId = id;
   const root = document.createElement('div'); root.className = 'team-w';
   root.innerHTML = '<div class="team-w-head"></div><div class="sidebar-subtabs team-w-tabs" role="tablist"></div><div class="team-w-body"></div>'; win.content.appendChild(root);
   const head = root.querySelector('.team-w-head'), tabs = root.querySelector('.team-w-tabs'), body = root.querySelector('.team-w-body');

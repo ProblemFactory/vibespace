@@ -1303,10 +1303,11 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
         // codex first-prompt path), or a turn with a group that is late or was the turn before (主开发 r18319: a start gives the ones that
         // were read, the first prompt the others). Else a partial set (groups bound mid-session) renders per-group, as ever,
         // but where those texts have no room together (`together`, taken below once the room is known; 主开发 r18346).
+        // (one alone that is all there is to tell says how many the session is in, as a start does: 主开发 r19015)
         const layered = firstGroups.length > 1 && (firstGroups.length === injectGroups.length || [...turnFacts.values()].some((f) => f.stale || f.waited));
         const one = (cap) => tasks.renderMultiContext(firstGroups.map((g) => g.id), { of: groups.length, lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) });
         const fits1 = layered ? [one]
-          : firstGroups.map((g) => (cap) => tasks.renderContext(g.id, { multi, late: turnFacts.get(g.id).late, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) }));
+          : firstGroups.map((g) => (cap) => tasks.renderContext(g.id, { multi, of: firstGroups.length === injectGroups.length ? groups.length : 0, late: turnFacts.get(g.id).late, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) }));
         const fulls = [];
         for (const fit of fits1) { const ctx = fit(0); if (ctx) { fulls.push(ctx); fullFits.push(fit); } }
         if (fulls.length) {

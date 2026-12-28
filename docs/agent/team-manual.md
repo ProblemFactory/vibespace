@@ -267,7 +267,8 @@ vibespace-team set "Pictures" --context all
 - With `none` it hears nothing of the material unless it asks. It still gets messages, and is told its place and who leads.
 - This says what a member is told, not what it may read: `vibespace-task --group <the team's id> show --full` gives it all of the table when it asks. What it
   must not have is no matter for this: keep that out of the table.
-- It counts from the member's next turn on. The person can choose the same on the team's page, and the later word stands. The lead is told everything.
+- A member hears all of the team's material at its first start: it can be chosen for once it runs and `show` has its id (`member_starting` before that).
+  A choice counts from its next turn on, and at every later start. The person can choose the same on the team's page, and the later word stands. The lead is told everything.
 - `no_such_row` names the rows there are, `row_unclear` the ones that word could mean.
 
 ## When something is not known

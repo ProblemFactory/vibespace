@@ -32,12 +32,13 @@ function create({ where, memberOf, called, belt = (t) => String(t), now = () => 
   function look({ member } = {}, caller) {
     const w = where(caller); if (!w.ok) return w; const m = memberOf(w, member); if (!m.ok) return m; return { ok: true, member: m.key, ...state(w, m.key) };
   }
-  const state = (w, key) => { const choice = choiceNow(w, key), rows = rowsOf(w); return { rows, choice, stamp: stampOf(choice, goneOn(w, key)) }; };
+  /** (the choice by the keys its rows have now; the stamp is of what is kept) */
+  const state = (w, key) => { const choice = choiceNow(w, key), rows = rowsOf(w); return { rows, choice: MATERIAL.standing(choice, () => rows), stamp: stampOf(choice, goneOn(w, key)) }; };
   /** …saved: `choice` = null, { off: true } or { only: [keys] } */
   function save({ member, choice, base } = {}, caller) {
     const w = where(caller); if (!w.ok) return w; const m = memberOf(w, member); if (!m.ok) return m; if (w.team.lead && m.key === w.team.lead) return no('on_lead', 'that conversation leads the team and is told all of it: there is nothing to choose');
     const c = choice === null ? null : TR.toldRow(choice); if (choice !== null && (!choice || typeof choice !== 'object' || Object.keys(choice).length !== 1 || JSON.stringify(c) !== JSON.stringify(c.off ? { off: choice.off } : { only: choice.only }))) return no('bad_args', 'choice is null (all of it), { off: true } or { only: [rows] }');
-    const has = new Set(rowsOf(w).map((r) => r.k)), had = choiceNow(w, m.key), on = goneOn(w, m.key), stands = stampOf(had, on), asks = c && c.only ? { only: c.only.filter((k) => has.has(k)) } : c, said = (more) => ({ ok: true, member: m.key, ...more, ...state(w, m.key) });   // (a row that went while the form was open drops out, as it does where it stands)
+    const had = choiceNow(w, m.key), on = goneOn(w, m.key), stands = stampOf(had, on), asks = c && c.only ? { only: MATERIAL.keysOf(c, rowsOf(w)) } : c, said = (more) => ({ ok: true, member: m.key, ...more, ...state(w, m.key) });   // (a row that went while the form was open drops out, as it does where it stands, and one that moved to another table is meant by its key of now)
     if (on && typeof base === 'string' && !base.split('\n').includes(JSON.stringify(['went', on]))) return no('went_on', 'its window was cleared meanwhile and goes on as another conversation of this team: nothing was saved, choose it for that one', { goneOn: on });
     if (stampOf(asks, on) === stands) return said({ already: true });   // (the second press of one, or its answer was lost)
     const v = STAMP.baseVerdict({ base, now: stands, gives: () => ['choice'] }); if (!v.ok) return no(v.code, STAMP.WORDS[v.code], state(w, m.key));

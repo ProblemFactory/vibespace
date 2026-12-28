@@ -1572,7 +1572,7 @@ class TaskGroupManager {
     // it, at the bytes left then (a contents walk stops reading past them and answers what it WOULD need)
     const items = told.map((it) => {
       if (it.head || it.gone) {
-        const line = this._rowHead(it.row, null, { from: it.from }) + (it.gone ? ' — that group no longer exists' : it.row.parent ? ` — ${it.n} row${it.n === 1 ? '' : 's'} it gives its child groups, below:` : it.n ? ` — ${it.n} row${it.n === 1 ? '' : 's'} it shares, below:` : ' — it shares no rows yet');
+        const line = this._rowHead(it.row, null, { from: it.from }) + (it.gone ? ' — that group no longer exists' : it.part ? ` — ${it.n} row${it.n === 1 ? '' : 's'} of it, below:` : it.row.parent ? ` — ${it.n} row${it.n === 1 ? '' : 's'} it gives its child groups, below:` : it.n ? ` — ${it.n} row${it.n === 1 ? '' : 's'} it shares, below:` : ' — it shares no rows yet');
         return { it, kind: 'ref', chosen: 'note', shown: null, cache: new Map([['note', { lines: [line], bytes: Buffer.byteLength(line, 'utf-8') + 1 }]]) };
       }
       const shown = this._shown(it.x, ctxBase, notesAbs);
@@ -2516,6 +2516,7 @@ class TaskGroupManager {
       const less = [], table = this._choiceOf(t) ? new Set(this._whole(() => this._toldRows(t)).map((it) => it.k)) : null;   // (row B-5418: a row that stands, and that this member is told no more)
       for (const r of snap.ctxRows) if (!now.has(r.k)) {
         if (table && table.has(r.k)) { if (!(/^[@^]/.test(r.k) && this._state.tasks[r.k.slice(1)])) less.push(agentLine(r.path)); continue; }   // (a group's own line goes with its last row)
+        if (table && keys.some((x) => x.path === r.path && !was.has(x.k))) continue;   // (it moved to another table, and is told below where it stands now)
         // lane lg-group-parents (the U4 read, 6): an inherited row's removal says where it came from, never a raw key
         const m = /^\^([^:]+)(?::(.*))?$/.exec(String(r.k || ''));
         if (m && m[2] === undefined) ch.push(`- No Context rows are inherited from the parent Task Group ${agentLine(m[1])} any more`);

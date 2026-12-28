@@ -20960,7 +20960,7 @@ export default {
   "no row of the table": "表里一条都不给",
   "It holds from its next message on.": "从它的下一条消息起生效。",
   "It is not told the team’s material automatically.": "小组的资料都不自动给它看。",
-  "It is told only a part of the team’s material automatically.": "小组的资料只自动给它看一部分。",
+  "Of the team’s Context table it is told automatically only the rows that were picked.": "小组的上下文表里，只有挑出来的几条会自动给它看。",
   "Its window was cleared meanwhile and goes on as another conversation of this team. Nothing was saved: choose it there.": "它的窗口刚才清空过，现在是这个小组的另一个对话。没有保存：请到那个对话那里去定。",
   "It leads the team by now, and the lead is told everything. Nothing was saved.": "它现在是组长，组长能看到全部资料。没有保存。",
   "Who had it through this member has it no more: {names}": "从它那里分到的也一起没有了：{names}",
@@ -21012,5 +21012,8 @@ export default {
   "The lead may manage everybody. It has an arrow to whom it writes with, and to whom nobody else manages.": "组长能管所有人：箭头只画到它直接打交道的，和没有别人管的。",
   "This was changed somewhere else meanwhile: the form shows now what stands.": "这里刚在别处改过了：表单现在显示的是最新的内容。",
   "Press a card or a line for more.": "点人或线看详情。",
+  "Show the whole team": "看全组",
+  "Back to the lead": "回到组长",
+  "Back to the middle": "回到中间",
   "Only the lead is here now. Tell it what you want done: it brings in others, and they come up here by themselves.": "现在只有组长。跟它说要做什么，它会找人来，这里会自己长出来。",
 };

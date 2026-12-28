@@ -16,6 +16,7 @@ const EDGE = 24, ROUND = 10;              // …around the whole picture, and be
 const NEAR = 140, TALK = 190, MANAGED = 315, APART = 430;   // the wished distances: next to each other for those who talk most, a right alone, nothing at all
 const WIDE = 1.3;                         // a picture is wider than it is high
 const BUDGET = 1000000, STARTS = 60, ROUNDS = 120, ON = 80, STRIDE = 90, STILL = 8, NEWS = 1 / 7, MANY = 100;
+const SMALL = 0.6, READ = 0.8;            // no picture that shows everybody is drawn smaller than SMALL of its size; READ: where it does not show them all, so large that it is read with ease
 const WAYS = 400000, ROUND_MOST = 12, CROSS_MOST = 300;   // …steps for the lines; so many cards one line is led round; crossings are counted among so many lines
 /** the rights that are had over somebody and show as an arrow: the others change nothing about whom they are over */
 const ARROWS = Object.freeze(['end', 'set', 'give', 'context']);
@@ -164,6 +165,15 @@ function inView({ x, w, view, pos = null, z = 1, to = z, mid = x + w / 2, see = 
   s = L <= view ? Math.max(0, Math.min(view - L, s)) : Math.max(view - L, Math.min(0, s)); return { pos: s - x * to, off: Math.max(0, s), scroll: Math.max(0, -s) };
 }
 
+/**
+ * THE FIRST LOOK SHOWS THE WHOLE TEAM (主开发 r19010), for whoever sees a part does not know that it is one. As large as it can be with everybody in it, down to SMALL; there the room around the picture gives way before a card does. Where that is not
+ * enough it is `whole: false`: it opens on whoever leads. `box`: the frame; `view`: { w, h }, what the window shows → { whole, zoom }
+ */
+function firstLook(box, view) {
+  const fit = (edge) => Math.min(view.w / Math.max(1, box.w - 2 * edge), view.h / Math.max(1, box.h - 2 * edge)), z = Math.min(1, fit(0));
+  return z >= SMALL ? { whole: true, zoom: z } : fit(EDGE) >= SMALL ? { whole: true, zoom: SMALL } : { whole: false, zoom: READ };
+}
+
 /** WHAT THE PAGE SAYS WHERE NOBODY DEALS WITH ANYBODY YET: 'lead' (whoever leads is here alone) · 'nobody' · null: there is a picture, also of one member that nobody leads. `n` = who stands on it */
 const few = (n, led) => (led ? (n < 2 ? 'lead' : null) : n ? null : 'nobody');
 
@@ -179,4 +189,4 @@ function asker({ ask, seen, later }) {
   return { read, heard, wakes() { if (on && owed && !asks && !back && seen()) read(); }, shown(yes) { if (on === yes) return; on = yes; if (on) read(); else stop(); } };
 }
 
-module.exports = { W, H, GAP_X, GAP_Y, EDGE, BUDGET, WAYS, STRIDE, STILL, ARROWS, linesOf, layout, road, hits, inView, few, asker };
+module.exports = { W, H, GAP_X, GAP_Y, EDGE, BUDGET, WAYS, STRIDE, STILL, ARROWS, linesOf, layout, road, hits, inView, firstLook, few, asker };

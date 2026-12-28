@@ -147,6 +147,13 @@ function withTold(raw, key, choice, at = 0) {
   const led = had ? raw : withMember(raw, key, {}, at); return { ...over(led), members: led.members.map((r) => { if (!isObj(r) || !keyOk(r.key) || !sameConversation(r.key, key)) return r; const { told: _, ...rest } = r; return next ? { ...rest, told: next } : rest; }) };
 }
 /** …as facts, one a line, for the stamp of a save (src/list-stamp.js) */
+const pathIn = (k) => String(k).replace(/^[@^][^:]*:/, ''), FROM_ROOT = /^(?:\/|~(?:\/|$)|[a-z][a-z0-9+.-]*:)/i;
+/** WHICH ROWS OF A TABLE A CHOICE OF ROWS MEANS NOW, by their keys (`rows`: [{ k, path }]). A key says from which table its row comes: one that moved between the team's own and that of a group above it, or of one it names, has another
+ *  key there, and is known by its path. A path that hangs on the folder of its own group (README.md) is another file there, and is not */
+function keysOf(choice, rows) {
+  if (!choice || choice.off) return []; const here = new Set(rows.map((r) => r.k)), out = new Set();
+  for (const k of choice.only) { const path = pathIn(k), moved = here.has(k) || !FROM_ROOT.test(path) ? null : rows.find((r) => r.path === path); if (here.has(k) || moved) out.add(moved ? moved.k : k); } return [...out];
+}
 const toldFacts = (choice) => (!choice ? [] : choice.off ? [['off']] : [['only'], ...choice.only.map((k) => ['row', k])]);
 /** a new team's record: nobody leads it yet. `limits`: as limitsPlan answered them */
 const fresh = ({ limits = null, making = true } = {}) => ({ lead: null, ...(limits ? { limits } : {}), members: [], ...(making ? { making: true } : {}) });
@@ -339,4 +346,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, keysOf, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

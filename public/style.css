@@ -5493,11 +5493,13 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-c-legend > span { display: inline-flex; align-items: center; gap: 7px; }
 .team-c-legend svg { flex: none; }
 .team-c-no { color: var(--yellow, #e5c07b); }
-.team-c-no:empty, .team-c-note:empty { display: none; }
+.team-c-no:empty, .team-c-note:empty, .team-c-first:empty { display: none; }
+.team-c-first { margin-left: auto; }
 .team-c-note { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px; border-bottom: 1px solid var(--border); color: var(--yellow, #e5c07b); }
 .team-c-dim, .team-c-legend > .team-c-dim { color: var(--text-dim); }
 .team-c-view { position: relative; flex: 1; min-height: 0; display: flex; }
 .team-c-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
+.team-c-scroll.whole { overflow: hidden; }
 .team-c-size { position: relative; }
 .team-c-plane { position: absolute; transform-origin: 0 0; }
 .team-c-plane > svg { position: absolute; inset: 0; width: 100%; height: 100%; }

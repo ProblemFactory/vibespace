@@ -3,18 +3,22 @@
 //
 // The material of a team is the Context table of its Task Group: its own rows, those of the groups it names, those of the groups it stands in. Every member is told all of it, at its start and in its turns. The person, whoever leads and
 // whoever was given the right `context` over a member pick for that one: all of it, these rows alone, or nothing by itself. The choice stands in the team's record, in the member's row (src/team-record.js `told`).
-//   A ROW IS NAMED BY THE KEY src/task-groups.js HAS IT BY (`k`). One that comes to the table later is not told to a member with a choice of rows: nobody chose it. One that goes drops out by itself.
+//   A ROW IS NAMED BY THE KEY src/task-groups.js HAS IT BY (`k`), which says from which table it comes, AND IT IS ITS PATH: one that moves between the team's own table and that of a group above it, or of one it names, has another key there and
+//   stays chosen (src/team-record.js `keysOf`, which the page asks as well). One that comes to the table later is not told to a member with a choice of rows: nobody chose it. One that goes drops out by itself.
 //   IT SAYS WHAT IS TOLD, NEVER WHAT MAY BE READ. A member that looks for itself (`vibespace-task show`) finds the whole table.
 //   NOTHING BY ITSELF takes the group out of the starts and the turns of that one: its table, what it is about, its log. Its place in the team is told by another road (src/team-told.js), and so are its messages.
 //   A CHOICE THAT CHANGED IS TOLD AT THE NEXT TURN like a table that changed: the mark of the choice (`markOf`) stands in the signature that a conversation keeps of what it was told.
 const { createHash } = require('node:crypto');
+const { keysOf } = require('./team-record.js');
 
 /** the rows a table can be picked by, of `items` (src/task-groups.js _toldRows): each with its key, how its table writes it, where it points and from which group it comes */
 const choices = (items) => items.filter((it) => !it.head && !it.gone && it.row && it.row.path).map((it) => ({ k: it.k, path: it.row.path, at: (it.x && it.x.abs) || null, note: it.row.note || '', from: it.from ? { id: it.from.id, title: it.from.title } : null }));
-/** those of `items` that `choice` leaves: a group's line stands while one of its rows does, and says how many */
+/** a choice as it stands on the table of now (`rows()` is asked for a choice of rows alone) */
+const standing = (choice, rows) => (!choice || choice.off ? choice || null : { only: keysOf(choice, rows()) });
+/** those of `items` that `choice` leaves: a group's line stands while one of its rows does, and says how many; `part`: that group has more */
 function narrowed(items, choice) {
-  if (!choice) return items; const only = new Set(choice.off ? [] : choice.only), out = []; let head = null, its = [];
-  const end = () => { if (its.length) out.push({ ...head, n: its.length }, ...its); head = null; its = []; };
+  if (!choice) return items; const only = new Set(keysOf(choice, choices(items))), out = []; let head = null, its = [];
+  const end = () => { if (its.length) out.push({ ...head, n: its.length, ...(its.length < head.n ? { part: true } : {}) }, ...its); head = null; its = []; };
   for (const it of items) { if (it.head) { end(); head = it; } else if (head && it.from) { if (only.has(it.k)) its.push(it); } else { end(); if (only.has(it.k)) out.push(it); } }
   end(); return out;
 }
@@ -40,6 +44,6 @@ function choiceFrom(text, rows) {
   return got.length ? { ok: true, choice: { only: got.map((r) => r.k) }, rows: got } : no('what_missing', `say what it is told: all, none, or rows of the team's Context table with commas between them (${has})`);
 }
 /** …what a choice comes to on the table of now → 'all' | 'none' | [the rows, as the table writes them] */
-const saidOf = (choice, rows) => (!choice ? 'all' : choice.off ? 'none' : rows.filter((r) => choice.only.includes(r.k)).map((r) => r.path));
+const saidOf = (choice, rows) => { if (!choice) return 'all'; if (choice.off) return 'none'; const keys = keysOf(choice, rows); return rows.filter((r) => keys.includes(r.k)).map((r) => r.path); };
 
-module.exports = { choices, narrowed, markOf, marked, markIn, unmarked, choiceFrom, saidOf };
+module.exports = { choices, keysOf, standing, narrowed, markOf, marked, markIn, unmarked, choiceFrom, saidOf };

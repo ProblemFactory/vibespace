@@ -20959,7 +20959,7 @@ export default {
   "no row of the table": "表の行は伝えない",
   "It holds from its next message on.": "次のメッセージから有効です。",
   "It is not told the team’s material automatically.": "チームの資料は自動では何も伝えていません。",
-  "It is told only a part of the team’s material automatically.": "チームの資料の一部だけを自動で伝えています。",
+  "Of the team’s Context table it is told automatically only the rows that were picked.": "チームの Context 表のうち、選ばれた行だけを自動で伝えます。",
   "Its window was cleared meanwhile and goes on as another conversation of this team. Nothing was saved: choose it there.": "その間にウィンドウが消去され、このチームの別の会話として続いています。保存していません。そちらで決めてください。",
   "It leads the team by now, and the lead is told everything. Nothing was saved.": "今はこの会話がリーダーで、リーダーにはすべて伝えます。保存していません。",
   "Who had it through this member has it no more: {names}": "このメンバーから受け取っていた人も、もう持っていません：{names}",
@@ -21011,5 +21011,8 @@ export default {
   "The lead may manage everybody. It has an arrow to whom it writes with, and to whom nobody else manages.": "リーダーは全員を管理できます。矢印は、やり取りする相手と、ほかに管理する人がいない相手に向けて描いています。",
   "This was changed somewhere else meanwhile: the form shows now what stands.": "その間に別の場所で変更されました。フォームには現在の内容を表示しています。",
   "Press a card or a line for more.": "カードか線を押すと詳しく見られます。",
+  "Show the whole team": "チーム全体を見る",
+  "Back to the lead": "リーダーに戻る",
+  "Back to the middle": "中央に戻る",
   "Only the lead is here now. Tell it what you want done: it brings in others, and they come up here by themselves.": "今はリーダーだけです。頼みたいことを伝えると、必要なメンバーを集め、ここに自然に増えていきます。",
 };

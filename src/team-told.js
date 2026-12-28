@@ -11,7 +11,7 @@
 const { sigDigest, TOLD_ANEW: ANEW } = require('./seen-marks.js');
 
 /** WHAT ONE MAY DO TO THE OTHERS, as it reads it: each a piece of a sentence that ends (src/team-rights.js DOES has the words of a refusal, which go on with whom) */
-const MAY = Object.freeze({ open: 'open new members', end: 'stop, bring back and archive others', set: 'change the model, the effort and the mode of others', give: 'keep things from others, and take back what they were let use or do', words: 'rewrite the names of others and the lines about them', context: 'say what the others are told by themselves', counts: 'see how much the others write to each other' });
+const MAY = Object.freeze({ open: 'open new members', end: 'stop, bring back and archive others', set: 'change the model, the effort and the mode of others', give: 'keep things from others, and take back what they were let use or do', words: 'rewrite the names of others and the lines about them', context: 'choose which of the team\'s material is told to others', counts: 'see how much the others write to each other' });
 
 /** the limits in one line; of a long list as much as three lines may hold, and where the rest stands */
 const ALLOWED_MAX = 700;
@@ -26,7 +26,7 @@ const NONE = Object.freeze({ mark: '', text: block(['This conversation is in no 
  * @param {boolean} o.leads         this conversation leads it
  * @param {{key: string, name: string}|null} [o.lead]  who does, for a member
  * @param {string|null} [o.line]    what this member is here for
- * @param {object|null} [o.material]   of the team's material it is told nothing by itself ({ off }), or some rows ({ only }); null: all of it (src/team-material.js)
+ * @param {object|null} [o.material]   of the team's material it is told nothing by itself ({ off }), or the rows that were picked and that the table still has ({ only }); null: all of it (src/team-material.js standing)
  * @param {string[]} [o.allowed]    what the person allows, for whoever leads (src/team-opening.js limitsSaid)
  * @param {string[]} [o.may]        what a member may do in the team (src/team-rights.js rightsOf): the rights, not over whom, which `show` has; the right `report` is told with how to report
  * @param {Array<{id: string, title: string}>} [o.above]   for whoever leads: the groups the team stands in, where it speaks for the team (src/msg-acl.js levelFor)
@@ -41,7 +41,7 @@ function told({ id, title, leads, lead = null, line = null, material = null, all
     `What the person allows: ${inShort(allowed)}. A refusal says what is open instead. Manual: \`vibespace-docs team\`.`]) };
   return { mark, text: block([
     lead ? `You are a member of ${T}, and "${lead.name}" (${lead.key}) leads it: that conversation gives you your work.` : `You are a member of ${T}. Nobody leads it now: the person says who does.`,
-    [line ? `What you are here for: ${line}` : null, material ? `${material.off ? 'The team\'s material is not told to you automatically' : material.only.length ? 'Only some rows of the team\'s Context table are told to you automatically' : 'No row of the team\'s Context table is told to you automatically'}: \`vibespace-task --group ${id} show --full\` has all of it.` : null].filter(Boolean).join(line && /[.!?。！？]$/.test(line) ? ' ' : '. ') || null,
+    [line ? `What you are here for: ${line}` : null, material ? `${material.off ? 'The team\'s material is not told to you automatically' : material.only.length ? 'Of the team\'s Context table only the rows that were picked for you are told to you automatically' : 'No row of the team\'s Context table is told to you automatically'}: \`vibespace-task --group ${id} show --full\` has all of it.` : null].filter(Boolean).join(line && /[.!?。！？]$/.test(line) ? ' ' : '. ') || null,
     `${lead ? `Report to your lead with \`vibespace-msg send ${lead.key.slice(lead.key.indexOf(':') + 1)} "…"\`. ` : ''}${reports ? 'You may speak to the user unasked: `vibespace-team report team "…"`, or `report user` to the user alone. ' : ''}${acts.length ? `You may do this here as well: ${acts.map((a) => MAY[a]).join('; ')}. ` : ''}Who else is here and what each is for${acts.length ? ', and to whom you may do it' : ''}: \`vibespace-team show\`. Manual: \`vibespace-docs team\`.`]) };
 }
 

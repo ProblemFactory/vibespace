@@ -14,6 +14,7 @@
  * It writes the team's record through the store's one writer and keeps nothing itself but the openings that are under way.
  */
 const TR = require('../team-record.js');
+const MATERIAL = require('../team-material.js');
 const RIGHTS = require('../team-rights.js');
 const OPENING = require('../team-opening.js');
 const CEILING = require('../team-ceiling.js');
@@ -249,7 +250,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   }
 
   /** WHAT IS SAID OF A MEMBER, WHAT IT IS TOLD BY ITSELF, AND WHAT IT RUNS IN. The words are one right, the team's material another (src/server/team-tells.js), the model, the effort and the mode a third. All that was asked for is judged before any of it is done, and once more before each part: a change waits
-   *  for what was typed before it, and the person may have taken the right back meanwhile. Where a later part fails, `did` names what stands. `waits`: its program has not said yet that it runs in that mode, so the team's record does not
+   *  for what was typed before it, and the person may have taken the right back meanwhile. What waits for nothing goes first: the choice of the material, or a later one of the person's would be written over by the older word. Where a later part fails, `did` names what stands. `waits`: its program has not said yet that it runs in that mode, so the team's record does not
    *  name it: if it takes it later, its own record says so, and that is what its next start goes by (comesBackIn) */
   async function set({ member, for: line = null, name = null, model = null, effort = null, mode = null, context = null } = {}, caller) {
     const words = line === null ? null : partOf(line), says = line !== null || name !== null, runs = !!(model || effort || mode); if (!says && !runs && context === null) return no('nothing_to_set', 'say what to change: --for, --name, --model, --effort, --mode or --context');
@@ -275,17 +276,17 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     let v = fits(); if (!v.ok) return v; const again = () => { w = still(); if (!w.ok) return w; v = fits(); return v.ok ? locked() : v; };   // (…and the person may have locked it since)
     // …it may have waited behind a message, and its lead may do less by then, or the person picked one there
     const holds = async () => { const n = still(); if (!n.ok) return n; const b = await boundsFor(n), m = still(); if (!m.ok) return m; const x = CEILING.ceiling({ agent, want: mode, bounds: b, alone: m.team.limits.alone, fence: fenced }); return byPerson() || (!x.ok ? x : x.mode !== c.mode ? no('mode_moved', 'it would run in another permission mode than when this was asked for: ask again') : null); };
+    if (material) did.context = tells.choose(w, key, material);
     if (mode) {
-      if (hit) { const r = await press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode }, { holds }), how = r.ok ? await took(hit.s, c.mode) : null; if (!r.ok) return r; if (how === 'waits') did.waits = true;
-        if (how === 'refused') return no('mode_not_taken', `the program of ${called(key)} did not take "${c.word}": it runs in "${hit.s._permissionMode || 'default'}" as before. Stop it, set the mode, bring it back`);
+      if (hit) { const r = await press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode }, { holds }), how = r.ok ? await took(hit.s, c.mode) : null; if (!r.ok) return part(r); if (how === 'waits') did.waits = true;
+        if (how === 'refused') return part(no('mode_not_taken', `the program of ${called(key)} did not take "${c.word}": it runs in "${hit.s._permissionMode || 'default'}" as before. Stop it, set the mode, bring it back`));
         const n = still(); if (!n.ok) { did.mode = c.word; return { ...n, did, why: `the mode was changed, and the team's record does not say so. Then: ${n.why}` }; } w = n; }   // (its program took a while: the right may be gone by now, or the member)
       if (!did.waits) w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word }, Date.now())); did.mode = c.word; if (!hit) did.next = true;
     }
     if (F) { const n = again(); if (n) return part(n); }
     if (model) { const r = await press({ type: 'set-model', sessionId: hit.id, model }, { holds: () => again() }); if (!r.ok) return part(r); did.model = model; const n = again(); if (n) return part(n); }
     const level = v.effort || null; if (level && level !== (hit.s._effort || null)) { const r = await press({ type: 'set-effort', sessionId: hit.id, effort: level }, { holds: () => again() }); if (!r.ok) return part(r); did.effort = level; } else if (effort) did.effort = effort;
-    if (says || material) { w = still(); if (!w.ok) return part(w); }
-    if (material) did.context = tells.choose(w, key, material);
+    if (says) { w = still(); if (!w.ok) return part(w); }
     if (words) { w.tk.writeLed(T, 'the words about a member', (led) => TR.withMember(led, key, { for: words }, Date.now())); did.for = words; }
     if (name !== null) { const r = (await verbs['conversations.rename']({ target: hit.id, name }, ctxOf(caller, w, 'words', key))) || no('failed', 'the rename gave no answer'); if (!r.ok) return part(r); did.name = r.name; }
     const landed = mode || words || material ? await w.tk.persisted() : true; return { ok: true, target: key, ...did, ...(landed ? {} : { notOnDisk: true }) };
@@ -354,7 +355,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const T = on || (b && (Array.isArray(b.groupIds) ? b.groupIds : [b.groupId]).find((g) => tk.ledOf(g) && !tk.get(g).archived)) || null; if (!T) return TOLD.NONE;
     const raw = tk.get(T), team = tk.ledOf(T), leads = !!team.lead && is(team.lead), line = on ? (team.members.find((m) => is(m.key)) || {}).for : b.by && b.by.says && b.by.says.for;
     const agents = leads ? [...new Set(TR.limitsFacts(team.limits).map(([a]) => a))].filter((a) => Object.hasOwn(team.limits.agents, a)) : [];   // (of the others there is nothing to say: all is allowed)
-    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: team.lead ? { key: team.lead, name: belt(nameNow(team.lead) || team.lead, 80) } : null, line: line ? belt(line, TR.WORDS_MAX) : null, material: on && !leads ? TR.toldOf(raw.led, raw.sessions, mine) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [], may: leads || !on ? [] : RIGHTS.rightsOf(team, raw.sessions || [], (raw.sessions || []).find(is)).map((r) => r.act) });
+    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: team.lead ? { key: team.lead, name: belt(nameNow(team.lead) || team.lead, 80) } : null, line: line ? belt(line, TR.WORDS_MAX) : null, material: on && !leads ? MATERIAL.standing(TR.toldOf(raw.led, raw.sessions, mine), () => tk.materialOf(T)) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [], may: leads || !on ? [] : RIGHTS.rightsOf(team, raw.sessions || [], (raw.sessions || []).find(is)).map((r) => r.act) });
   }
 
   // ── A MEMBER IS STARTED AND NOBODY PRESSED ──
