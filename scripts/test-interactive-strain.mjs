@@ -6,7 +6,8 @@
 //     nobody looks at the screen: a plan plays to its end, and that of a flood stops because nobody can say what stands
 //   ② a hub that stands still while the program calls: nothing stops, nothing is lost below the bounds, and past them the lost lines are named
 //   ③ the screen a key was pressed on: replaced a moment ago it goes in, replaced long ago it does not; who looked away and looks again
-//   ④ the wrapper itself stands still (its machine slept): a plan whose words came meanwhile is done, a key on the old screen is not
+//   ④ the wrapper itself stands still (its machine slept): a plan whose words came meanwhile is done, a key on the old screen is not; nor where it stands still in
+//     the middle of a look at its terminal (first try of a hosted run, 12-28: a key of the screen of before went in), nor is a plan's
 //     pressed, nor is a plan's because a call has ended meanwhile; a call and the end of the one before it keep their order
 //   ⑤ its journal taken away while it runs, or not to be written for a while; a big frame whose file is not there
 //   ⑥ RED: a wrapper whose clock alone ends the time of a step
@@ -19,7 +20,7 @@ import { openBench } from './lib/interactive-bench.mjs';
 import { WRAPPER, wrapped } from './lib/interactive-wrapped.mjs';
 const require = createRequire(import.meta.url), HUB = require('../src/server/interactive-session.js'), { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-strain'); endScratchAtExit(ROOT); const T0 = Date.now(), J = JSON.stringify;
 
-const program = path.join(ROOT, 'program.mjs'); fs.writeFileSync(program, `import http from 'node:http';
+const program = path.join(ROOT, 'program.mjs'); fs.writeFileSync(program, `import http from 'node:http'; import fs from 'node:fs';
 const door = process.argv[2], T = process.env.VIBESPACE_INTERACTIVE_TOKEN, say = (l) => process.stdout.write(l + '\\r\\n'); process.stdin.setRawMode(true); let made = 0, timer = null, flood = false;
 const call = (name, o, done = () => {}) => { const body = JSON.stringify(o), q = http.request(door + '/call/' + name, { method: 'POST', headers: { authorization: 'Bearer ' + T, 'content-length': Buffer.byteLength(body) } }, (s) => { s.resume(); s.on('end', done); }); q.on('error', () => {}); q.end(body); return q; };
 const noted = (o) => new Promise((r) => call('Note', o, r)), CHUNK = ('x'.repeat(100) + '\\r\\n').repeat(640), SLOW = ('\\x1b[2J\\x1b[H' + 'x'.repeat(240) + '\\r\\n').repeat(16);   // (what clears 400 rows again and again is read more slowly than it is printed)
@@ -28,6 +29,7 @@ const DO = {
   d: () => { timer = setInterval(() => say('dense ' + ++made), 1); }, f: () => { flood = true; const go = () => { if (!flood) return; process.stdout.write(CHUNK + 'flood ' + ++made + '\\r\\n'); setImmediate(go); }; go(); }, s: () => { clearInterval(timer); flood = false; say('stopped'); },
   h: () => { flood = true; const go = () => { if (!flood) return; process.stdout.write(SLOW); setImmediate(go); }; go(); },
   m: async () => { for (let i = 0; i < 30; i++) await noted({ i: ++made, text: 'x'.repeat(200 * 1024) }); say('made ' + made); },
+  g: () => { const t = setInterval(() => { if (!fs.existsSync('go')) return; clearInterval(t); say('printed'); fs.writeFileSync('went', ''); }, 10); }, o: () => call('Ask', {}),   // it prints when it is told to by a file, whatever its terminal does
   c: async () => { await Promise.all([noted({}), noted({})]); const q = call('Ask', {}); setTimeout(() => { q.destroy(); call('Last', {}); }, 1500); },
 };
 process.stdin.on('data', (d) => { for (const c of String(d)) if (DO[c]) DO[c](); }); say('ready');
@@ -46,11 +48,29 @@ const wrote = (file, last) => { try { return fs.readFileSync(file, 'latin1').inc
 /** a plan is under way, its words come while the wrapper stands still, longer than its step may take → how it ends */
 const slept = async (a) => { const p = a.t.session.play(waits('printed', ['p'], 1400)); await a.until(() => a.lines('play').length, 'it plays'); await a.sleep(100); a.stop('SIGSTOP'); await a.sleep(2400); a.stop('SIGCONT'); a.r = await p; };
 
+/** the program prints while the wrapper stands still in the middle of a look (behind the look, before it is noted), `ms` long. Nothing here goes by a clock but that: files say who goes on when */
+const within = async (a, ms) => { const { PROJ, t: { journal } } = a, is = (f) => fs.existsSync(f); await a.until(() => is(`${journal}.caught.in`), 'it stands still'); fs.writeFileSync(path.join(PROJ, 'go'), ''); await a.until(() => is(path.join(PROJ, 'went')), 'the program has printed'); await a.sleep(ms); };
+const holds = (a, when) => fs.writeFileSync(`${a.t.journal}.caught`, when), letsGo = (a) => fs.unlinkSync(`${a.t.journal}.caught`);
+const armed = async (a) => { const old = a.t.shown().rev; a.write('g'); await a.until(() => a.lines('pressed').length === 1, 'it is pressed'); return old; };
+const LATER = {
+  /** …while nobody asks anything; then the key comes */
+  key: async (a) => { const old = await armed(a); holds(a, 'any'); await within(a, 3200); const p = a.key('l', old); await a.sleep(50); letsGo(a); a.k = await p; },
+  /** …in the look the key itself waits for */
+  own: async (a) => { const old = await armed(a); holds(a, 'asked'); const p = a.key('l', old); await within(a, 3200); letsGo(a); a.k = await p; },
+  /** …in the look of a plan, behind the end of the call it waited for */
+  plan: async (a) => { await armed(a); a.write('o'); await a.until(() => a.came('Ask').length, 'its call'); const p = a.t.session.play([{ stands: [], write: [], then: [{ calls: 0 }], ms: 60000 }, { stands: [{ row: { end: 1 }, is: 'ready' }], write: ['l'], then: [{ row: { end: 1 }, is: 'line 1' }], ms: 300 }]); await a.until(() => a.lines('play').length, 'it plays'); holds(a, 'plays'); a.came('Ask')[0].letGo(); await within(a, 400); letsGo(a); a.r = await p; },
+};
 /** a hub that waits long for its wrapper: what ends a plan here is the wrapper */
 const patient = { hub: (o) => HUB.create({ ...o, keysMs: 20000 }) };
 const SRC = path.join(path.dirname(WRAPPER), '..', '..', 'src'), place = (w, name) => anchored(w, `require('${name}')`, `require(${J(require.resolve(name))})`, `where ${name} stands`), hasty = path.join(ROOT, 'hasty-wrapper.js'); let code = fs.readFileSync(WRAPPER, 'utf8');
 code = anchored(code, "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder'); code = anchored(code, 'v = W.look(p, view(), held.size, now(), readTo);', 'v = W.look(p, view(), held.size, now());', 'the clock alone');
-code = anchored(code, '  playTimer = setTimeout(() => setImmediate(() => {', '  playTimer = setTimeout(() => ((f) => f())(() => {', 'nothing is read first'); fs.writeFileSync(hasty, place(place(code, 'node-pty'), '@xterm/headless'));
+code = anchored(code, '  playTimer = setTimeout(() => afterLook(() => {', '  playTimer = setTimeout(() => ((f) => f())(() => {', 'nothing is read first'); code = anchored(code, 'else if (playing && stale() && again++ < 10)', 'else if (false)', 'nor again'); fs.writeFileSync(hasty, place(place(code, 'node-pty'), '@xterm/headless'));
+/** a copy of the wrapper that can be held in the middle of a look, where its suite says so; `edits` = one rule taken away */
+const caught = (name, ...edits) => {
+  const file = path.join(ROOT, `${name}-wrapper.js`), look = 'setImmediate(() => setImmediate(() => { if (!unread) readTo'; let w = anchored(fs.readFileSync(WRAPPER, 'utf8'), "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder');
+  w = anchored(w, look, look.replace('{ if', "{ const f = `${journalFile}.caught`; let when = ''; try { when = fs.readFileSync(f, 'utf8'); } catch { } if (when && !fs.existsSync(`${f}.in`) && (when === 'any' || (when === 'asked' ? inbox.length : then !== serve && playing && !held.size))) { fs.writeFileSync(`${f}.in`, ''); while (fs.existsSync(f)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); } if"), 'held in a look');
+  for (const [from, to, why] of edits) w = anchored(w, from, to, why); fs.writeFileSync(file, place(place(w, 'node-pty'), '@xterm/headless')); return { ...patient, wrapper: file };
+};
 
 console.log('① to ⑥ side by side');
 await Promise.all([
@@ -111,6 +131,12 @@ await Promise.all([
     a.write('m'); await a.until(() => a.came('Note').length === 30, 'all of them'); await a.sleep(2300); const lacks = !wrote(a.t.journal, 30); fs.rmdirSync(stands); for (const end = Date.now() + 8000; Date.now() < end && !wrote(a.t.journal, 30);) await a.sleep(20);
     const lines = fs.readFileSync(a.t.journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.type === 'call').map((o) => o.body.i); ok(lacks && J(lines) === J(Array.from({ length: 30 }, (_, i) => i + 1)) && log().length === 1, 'a journal that cannot be written for a while: the calls are heard all the same, it is tried again until it stands, whole, and the log says it once', [lacks, lines, log()]);
   }),
+  world('caught', async (a) => { await LATER.key(a); ok(a.k.code === 'old-screen', 'it stood still in the middle of a look, and the program printed meanwhile: what it had looked at before is not taken for the screen of now, and the key of before does not go in', a.k); }, caught('caught')),
+  world('caught-own', async (a) => { await LATER.own(a); ok(a.k.code === 'old-screen', 'the same in the look the key itself waited for: a look that has grown old is taken again', a.k); }, caught('caught-own')),
+  world('caught-plan', async (a) => { await LATER.plan(a); ok(a.r.state === 'stopped' && a.r.why === 'stands' && a.r.wrote === 0, 'and in the look of a plan: it looks again, one row differs, nothing is pressed', a.r); }, caught('caught-plan')),
+  world('red-caught', async (a) => { await LATER.key(a); ok(a.k.type === 'pressed', 'RED: a look noted by the clock at its end: the screen of before was there «a moment ago», and its key goes in', a.k); }, caught('red-caught', ['readTo = Math.max(readTo, asked)', 'readTo = now()', 'the clock at the end of a look'])),
+  world('red-own', async (a) => { await LATER.own(a); ok(a.k.type === 'pressed', 'RED: an old look is as good as a new one: the key goes in on a screen nobody has looked at', a.k); }, caught('red-own', ['readTo < at || stale()', 'readTo < at', 'an old look for a key'])),
+  world('red-plan', async (a) => { await LATER.plan(a); ok(a.r.wrote === 1, 'RED: …and the plan presses on it', a.r); }, caught('red-plan', ['else if (playing && stale() && again++ < 10)', 'else if (false)', 'an old look for a plan'])),
   world('red', async (a) => { await slept(a); ok(a.r.state === 'stopped' && a.r.why === 'then', 'RED: a wrapper whose clock alone ends the time stops the plan whose words are there', a.r); }, { wrapper: hasty }),
 ]);
 console.log(`  (${Date.now() - T0} ms)`);
