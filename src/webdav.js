@@ -338,10 +338,10 @@ async function landUpload(tmp, target, existed, res, streamFailed = () => null) 
  *  name one second after any upload that did not end well, to take away what it may have left. Here it leaves nothing: an upload lands in a temp file and takes the name only when it is whole. So
  *  that DELETE took away the file that stood here before, and a whole folder where one of that name was made here (its upload is answered 409). Now a name is remembered with its pass while an
  *  upload of it is under way and for two minutes after one failed (`on` how many run, `at` when one failed), and a DELETE of it is refused, not falsely granted: the program does not look at the
- *  answer, and a person who means it is told. One whose connection was gone before this question is a failed one, and nothing will tell its end any more */
+ *  answer, and a person who means it is told. Asked for in the turn in which the request came, before anything is waited for: nothing would tell the end of a connection that has ended by then */
 const SPOILT_MS = 2 * 60e3, spoilt = new Map();
 function uploadOf(key, res) {
-  const u = spoilt.get(key) || { on: 0, at: 0 }; spoilt.delete(key); spoilt.set(key, u); if (res.destroyed) { u.at = Date.now(); return; } u.on++; if (spoilt.size > 2000) for (const [k, v] of spoilt) { if (!v.on) { spoilt.delete(k); break; } }
+  const u = spoilt.get(key) || { on: 0, at: 0 }; spoilt.delete(key); spoilt.set(key, u); u.on++; if (spoilt.size > 2000) for (const [k, v] of spoilt) { if (!v.on) { spoilt.delete(k); break; } }
   res.once?.('close', () => { u.on--; u.at = res.writableFinished && res.statusCode < 300 ? 0 : Date.now(); if (!u.on && !u.at && spoilt.get(key) === u) spoilt.delete(key); });   // it closes however the request ends
 }
 /** …known by the mark; and in the first minutes of this hub, which knows nothing of an upload that its own stop cut off, by the temp file that it left beside the name (one of the last ten minutes:
@@ -385,6 +385,7 @@ function registerWebdav(app, { tokens }) {
     const rel = decodeURIComponent(req.path).replace(/\/+$/, '');
     const target = path.resolve(tok.root, '.' + (rel || '/'));
     if (target !== tok.root && !target.startsWith(tok.root + path.sep)) return res.status(403).end();
+    if (req.method === 'PUT') uploadOf(`${tok.id}\0${target}`, res);   // B-7d92 (主开发 r19027): before the first question that may refuse it: a drive that comes and goes refuses the upload and is back for the DELETE
     if (DOOR.blocked(target)) return res.status(503).type('text/plain').send(DOOR.sentenceFor(target));   // B-afc4: answered, never read
     // B-fcc7 (主开发's small 1): what a WebDAV request ADDS — a PUT, a MKCOL here, a COPY's or a MOVE's destination below — into a
     // machine's pull folder that is not mounted is stranded under the next mount: refused with the row's state (the files route's words)
@@ -472,7 +473,6 @@ function registerWebdav(app, { tokens }) {
           return stream.pipe(res);
         }
         case 'PUT': {
-          uploadOf(`${tok.id}\0${target}`, res);
           let st = null;
           try { st = await fsp.stat(target); } catch { /* new file */ }
           if (st?.isDirectory()) return res.status(409).end();
