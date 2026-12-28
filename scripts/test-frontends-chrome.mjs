@@ -214,10 +214,10 @@ try {
     await pg.shot(`frontends-list-${lang}.png`);
     // ②b r8901 (1): a refused press keeps its answer through the redraw; a failed read is said as not read
     const ROWQ = `document.querySelector('#frontends-dialog .frontend-row[data-id="fe-0a1b2c3d4e5f"]')`;
-    await pg.ev(`(() => { const r = ${ROWQ}; r.__before = true; r.querySelector('.frontend-name-input').value = ''; r.querySelector('.frontend-rename').click(); return true; })()`);
-    await until(() => pg.ev(`(() => { const r = ${ROWQ}; return r && !r.__before ? true : null; })()`), 8000);   // the list's own redraw after the press: a new row node
+    await pg.ev(`(() => { const r = ${ROWQ}; r.querySelector('.frontend-seen').textContent = 'BEFORE'; r.querySelector('.frontend-name-input').value = ''; r.querySelector('.frontend-rename').click(); return true; })()`);
+    await until(() => pg.ev(`(() => { const r = ${ROWQ}; return r && r.querySelector('.frontend-seen').textContent !== 'BEFORE' ? true : null; })()`), 8000);   // the list's own redraw after the press: the row stands (row B-b4ff), its facts are written anew
     await sleep(600);
-    const kept = await pg.ev(`(() => { const r = ${ROWQ}; return { redrawn: !!r && !r.__before, said: (r && r.querySelector('.frontend-said')?.textContent) || '' }; })()`);
+    const kept = await pg.ev(`(() => { const r = ${ROWQ}; return { redrawn: !!r && r.querySelector('.frontend-seen').textContent !== 'BEFORE', said: (r && r.querySelector('.frontend-said')?.textContent) || '' }; })()`);
     check(`${lang}: ②b a REFUSED press keeps its answer on its row through the list's redraw: «${kept && kept.said}» (r8901 (1))`, !!kept && kept.redrawn && kept.said === w.badName, kept);
     await pg.shot(`frontends-refused-kept-${lang}.png`);
     await pg.ev(reopen);

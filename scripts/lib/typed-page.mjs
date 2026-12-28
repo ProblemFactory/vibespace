@@ -77,9 +77,10 @@ export async function typedPage(name, { copies, probe, synced = false }) {
     ts.ears = []; ts.deaf = () => { ts.ears.push(...app.ws.globalHandlers.splice(0)); }; ts.hears = () => { app.ws.globalHandlers.unshift(...ts.ears.splice(0)); };   // (no word of the hub's reaches the page between the two)
     ts.go = () => { ts.hold = null; for (const f of ts.held.splice(0)) f(); };
     window.fetch = (u, o) => {
-      const p = new URL(String((u && u.url) || u), location.origin).pathname, m = (o && o.method) || 'GET', at = m + ' ' + p, on = ts.on[at], a = typeof on === 'function' ? on() : on;   // (what the hub knew as it was asked, however late it answers)
+      const p = new URL(String((u && u.url) || u), location.origin).pathname, m = (o && o.method) || 'GET', at = m + ' ' + p, on = ts.on[at];
       ts.asked[at] = (ts.asked[at] || 0) + 1;
       if (m !== 'GET') { let body = null; try { body = JSON.parse(o.body); } catch { } ts.sent.push({ to: p, body }); }
+      const a = typeof on === 'function' ? on() : on;   // (what the hub knew as it was asked, this ask with it, however late it answers)
       if (ts.gone === at) return Promise.reject(new TypeError('the scene: no hub'));
       if (ts.lost === at) return ts.real(u, o).then(async () => { if (ts.after) await ts.after(); throw new TypeError('the scene: the answer is lost'); });
       const words = a === undefined ? null : JSON.stringify(a);
