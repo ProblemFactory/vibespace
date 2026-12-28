@@ -555,6 +555,7 @@ const SESSION_NO_CARD = [
   ["_turnJumpStop", "a yes or no"],
   ["_turnLedgerHeld", "a time and a reason"],
   ["_turnLive", "a yes or no"],
+  ["_turnOpenLate", "a yes or no"],
   ["_turnOpenSaidAt", "a time"],
   ["_turnOpenedAt", "a time in ms"],
   ["_turnOpenerFaults", "a count"],

@@ -48,6 +48,10 @@ function turnsOf(cards) {
   }
   return out;
 }
+/** THE LAST TURN THAT THE PERSON BEGAN in it, looked for from its end, so a long chat is not read for it. `as`: what a card is read as · `until`: no card that came later → that turn, as turnsOf has it | null: none among the newest `most` cards */
+function lastTurn(cards, { as = (c) => c, until = Infinity, most = 4000 } = {}) {
+  const list = Array.isArray(cards) ? cards : [], by = (c) => !(Number(c && c.ts) > until); for (let i = list.length - 1, n = 0; i >= 0 && n < most; i--, n++) if (by(list[i]) && typedOn(as(list[i]))) return turnsOf(list.slice(i).filter(by).map(as)).pop() || null; return null;
+}
 /** what a hook of the person's own says as the agent stops: a note like VibeSpace's, whatever it asks for */
 const hookSaid = (c) => /^\s*Stop hook feedback:/.test(textOf(c)) && personRow(c).why === 'notification';
 /** THE LAST WORDS OF ONE TURN, by the same rule (src/room-owed.js, for the groups of a team): the newest text of the agent between `since` and `until`, but for what it says behind a note of VibeSpace's, or of a hook of the person's own, that followed words. What somebody writes into the turn after such a note is worked on again, and those words count → { text, ts, id } | null */
@@ -96,4 +100,4 @@ function page({ turns, reports, before = Infinity, person, member }) {
   return { records, more: floor > -Infinity, next: floor > -Infinity ? floor : null };
 }
 
-module.exports = { TURNS_MAX, typedOn, isTalk, turnsOf, lastSaid, wordsIn, stretches, above, looksFor, page };
+module.exports = { TURNS_MAX, typedOn, isTalk, turnsOf, lastTurn, lastSaid, wordsIn, stretches, above, looksFor, page };

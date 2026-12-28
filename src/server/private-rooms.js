@@ -22,7 +22,7 @@ const { addressableId } = require('../claude-lock-capture.js');
 const { NOT_LOOKED } = require('../transcript-service.js');
 const { transcriptFoldsAsync } = require('../adapters/codex.js');
 const { bornHere, takenBack } = require('./card-lines.js');
-const SENT = require('../sent-provenance.js');
+const { handedOver } = require('../sent-provenance.js');
 
 const LOOKED_MAX = 3;          // rows of the map read for each turn that is asked for: some of them are commands, which are no talk
 const AT_ONCE = 6;             // …so many of them at a time: over a link one after the other is a wait a person sees
@@ -37,21 +37,21 @@ const causeOf = (x) => ([x, x.refused].some((y) => y && (y.readerCause === NOT_L
 const no = (code, error, i18n = null) => ({ ok: false, code, error, ...(i18n ? { i18n } : {}) });
 
 /** `aloneAt(ref)` → { id, backend, member, name, spans: [[from, to], …], archived, ended: the conversation is put away, ids: [[conversation id, until], …] the newest first } | null and `read(…)`: the message groups' (src/server/groups-engine.js), `roomsFor(by)` and `roomPage(…)` too · `sessions()`: the live ones · `placeOf(backend, conversation id)` → { cwd, host } | null, of one that ended
- *  · `typeIn()` → the sender of what a person types, `reopen(item, { by })`: the road of a reply in For you */
-function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, typeIn = () => null, reopen = null, textMax = 16 * 1024, warn = () => {}, now = () => Date.now() } = {}) {
+ *  · `typeIn()` → the sender of what a person types, `reopen(item, { by })`: the road of a reply in For you · `seen(group)`: the person has seen what stands there: who writes there has */
+function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, typeIn = () => null, reopen = null, seen = () => {}, textMax = 16 * 1024, warn = () => {}, now = () => Date.now() } = {}) {
   // (by the id it may be called by: a copy that has no conversation of its own yet still shows its source's, and is not that one)
   const theirs = (backend, cid) => [...sessions()].filter(([, s]) => s && !s.isTmuxView && (s.backend || 'claude') === backend && addressableId(s) === cid), liveOf = (backend, cid) => (theirs(backend, cid)[0] || [])[1] || null;
   const failed = (cid, e) => { warn(`[private-room] what was said in ${String(cid).slice(0, 8)} could not be read (${(e && (e.code || e.name)) || 'an error'})`); return { turns: [], first: Infinity, floor: -Infinity, unread: 'unreadable' }; };
   const oldest = (list) => list.reduce((a, x) => { const at = Number(x && x.ts); return at > 0 && at < a ? at : a; }, Infinity);
   const cut = (t) => { const own = clipped(t.text, textMax), said = t.said && clipped(t.said.text, textMax); return { ...t, ...own, said: said ? { ...t.said, ...said } : null }; };
 
-  /** a card of a line that came into a running turn, read back from the file: the messages of a group that the person had handed over stand there like a typed one, and VibeSpace's own record of what it sent says whose they are */
-  const handedOver = (c, conv) => (conv && c && c.midTurn === true && c.typed === true && c.role === 'user' && SENT.kindFor({ conv, at: Number(c.ts), text: (Array.isArray(c.content) ? c.content : []).map((b) => (b && b.type === 'text' && b.text) || '').join('') }) === 'peer' ? { ...c, typed: false, originKind: 'peer-message' } : c);
   /** the newest `limit` turns of some cards, `open` at their time and before `before` → { turns: the newest first, first: the oldest time the source holds, floor } */
   function ofCards(cards, { open, before, limit, conv = null }) {
     const all = ROOM.turnsOf(cards.map((c) => handedOver(c, conv))).filter((t) => open(t.at) && t.at < before).reverse(), turns = all.slice(0, limit);
     return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity };
   }
+  /** …of the list of a chat that runs here: from its end, and no further back than the page needs */
+  function ofLive(cards, q) { for (let n = PIECE; ; n *= 4) { const all = n >= cards.length, got = ofCards(all ? cards : cards.slice(-n), q); if (all || got.floor > -Infinity) return got; } }
   async function ofFile(ref, q) {
     const g = await transcripts.gapInfo(ref, { always: true, press: ref.press }), far = causeOf(g) === NOT_LOOKED ? NOT_LOOKED : g.hostFetchError ? 'machine' : null;
     if (g.refused || g.unreadable) return { turns: [], first: Infinity, floor: -Infinity, unread: causeOf(g) };
@@ -91,7 +91,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     const q = { ...q0, conv: cid };
     const s = liveOf(backend, cid); if (s && s._rebuildPromise) try { await s._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
     let own = { turns: [], first: Infinity, floor: -Infinity };
-    if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = ofCards(s._normalizer.messages, q); if (own.floor > -Infinity || bornHere(s)) return own; if (own.turns.length >= q.limit) return { ...own, floor: own.turns[own.turns.length - 1].at }; }
+    if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = ofLive(s._normalizer.messages, q); if (own.floor > -Infinity || bornHere(s)) return own; if (own.turns.length >= q.limit) return { ...own, floor: own.turns[own.turns.length - 1].at }; }
     try {
       const place = s ? { cwd: s.cwd, host: s.host } : (await placeOf(backend, cid)) || {}, ref = { backend, sessionId: cid, cwd: place.cwd || '', host: place.host && place.host !== 'local' ? place.host : null, by, press, memo: {} };
       const rest = await ofFile(ref, { ...q, before: Math.min(q.before, own.first), limit: q.limit - own.turns.length }); return { ...rest, turns: [...own.turns, ...ROOM.above(own.turns, rest.turns)], first: Math.min(own.first, rest.first), ...(rest.unread === 'no-file' && s ? { unread: null } : {}) }; }   // (one that runs and has no record yet: nothing was said there before)
@@ -134,7 +134,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     }
     const msgId = `${now()}-room`, landing = typeof sendUserInput.landing === 'function' ? sendUserInput.landing(at, words, { msgId, door: 'enter' }) : null; if (landing) await landing;   // (a long one is written to a file first)
     const r = sendUserInput(at, words, { msgId, origin: 'room', door: 'enter' }); if (!r || !r.ok) return { ...no('not-sent', (r && r.error) || 'nothing was sent', (r && r.i18n) || null), ...(started ? { started } : {}) };
-    return { ok: true, msgId: r.msgId || msgId, ...(started ? { started } : {}), ...(ROOM.isTalk(words) ? {} : { aside: true }) };
+    seen(room.id); return { ok: true, msgId: r.msgId || msgId, ...(started ? { started } : {}), ...(ROOM.isTalk(words) ? {} : { aside: true }) };
   }
   return { read, pageFor, say };
 }

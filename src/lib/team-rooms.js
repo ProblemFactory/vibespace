@@ -29,6 +29,8 @@ export function withTyped(list, held) {
 }
 /** …how many lines are new to the person over all of them: what stands on the lead's card. A group the person is not in reminds nobody */
 export const newsOf = ({ rooms }) => rooms.reduce((n, r) => n + (r.away ? 0 : r.news), 0);
+/** THE TALK WITH ONE MEMBER IS ONE TALK, WHEREVER IT IS READ. `cids`: the ids of the chat that the person is at now → the rooms of those talks whose answer is new still, by their ids (what the member reported stands in the room alone) */
+export const answeredIn = ({ alone = [] } = {}, cids) => alone.filter((g) => g && g.answered && !g.archivedAt && (g.members || []).some((m) => cids.includes(m.member))).map((g) => g.id);
 /** the room asked for, by its id, its member's conversation or 'all' → a room | null */
 export const roomBy = ({ rooms, others }, want) => { const list = [...rooms, ...others], w = String(want || ''); return list.find((r) => r.id === w) || (w === 'all' ? list.find((r) => r.kind === 'all') : list.find((r) => r.kind === 'one' && r.cid === cidOf(w))) || null; };
 
@@ -51,10 +53,10 @@ export function waiting(sent, records, { slack = 60e3 } = {}) {
   return sent.filter((s) => { const hit = mine.find((r) => !used.has(r) && r.at >= s.at - slack && r.text.trim().startsWith(s.text.slice(0, 200).trim())); if (hit) used.add(hit); return !hit; });
 }
 /** WHOM A LINE CALLS, as the box says it before it is sent. `w`: what the hub would wake for it (./channel-groups-view.js wakePreview); a member that is set to hear every message (a small group may have one) is called by each, named or not
- * → { how: 'named' | 'all' | 'taker' | 'nobody', names, off: whoever of them is stopped, and starts with the line } */
+ * → { how: 'named' | 'all' | 'taker' | 'nobody', names, off: whoever of them is stopped, and starts with the line, terminal: whoever runs in a terminal, whose last words nobody brings here } */
 export function callsFor(group, w) {
   const all = group.members || [], named = w.filter((x) => x.why === 'mention').map((x) => all.find((m) => m.member === x.member)).filter(Boolean), takes = named.length ? null : all.find((m) => m.member === group.taker), first = takes ? [takes] : named, who = [...first, ...all.filter((m) => m.notify === 'always' && !first.includes(m))];
-  return { how: !who.length ? 'nobody' : who.length === all.length && all.length > 1 ? 'all' : takes && who.length === 1 ? 'taker' : 'named', names: who.map((m) => m.name), off: who.filter((m) => !m.live).map((m) => m.name) };
+  return { how: !who.length ? 'nobody' : who.length === all.length && all.length > 1 ? 'all' : takes && who.length === 1 ? 'taker' : 'named', names: who.map((m) => m.name), off: who.filter((m) => !m.live).map((m) => m.name), terminal: who.filter((m) => m.terminal).map((m) => m.name) };
 }
 /** WHO IS WRITING NOW in it: whoever it waits for (`asked`, not ended), and in a private room its one member, whose turn runs. `runs(cid)`: does its turn run → their names */
 export const writing = (room, runs) => (room.group.members || []).filter((m) => (room.kind === 'one' || (m.asked || []).some((q) => q.took && !q.end)) && runs(m.member)).map((m) => m.name);

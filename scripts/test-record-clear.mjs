@@ -70,6 +70,7 @@ const job = (cid, x = {}) => ({
   createdAt: 1790000000400, ...x,
 });
 const gmsg = (authorId, x = {}) => ({ id: 'groups:g-1:gm-abc-1', convId: 'g-1', adapterId: 'groups', vendorId: 'gm-abc-1', at: 1790000000600, author: { id: authorId, name: 'mail agent', isSelf: false, isBot: false }, text: 'the finance mail says: …', mentions: [{ id: OTHER_CID, name: 'other' }], attachments: [], replyTo: null, threadKey: null, raw: { kind: 'message' }, ...x });
+const gfiles = (authorId) => gmsg(authorId, { vendorId: 'gm-abc-3', raw: { kind: 'message', report: true, filePaths: ['/quay/a.png'], host: 'h-1' } });
 const ginvite = (authorId) => gmsg(authorId, { vendorId: 'gs-abc-2', text: 'A added B', raw: { kind: 'invite', by: authorId, member: OTHER_CID, context: 'read the finance inbox with me', wake: true } });
 
 // ── ① THE VERDICT ──
@@ -158,6 +159,7 @@ const CASES = [
   ['status (a vcs row — the branch name)', vcsRow(), { branch: null }],
   ['job (registry record)', job(MY_CID), { name: RC.CLEARED_TEXT, note: null, context: null, progress: null, 'action.text': RC.CLEARED_TEXT, 'lastNotify.reason': null }],
   ['group-message (a message)', gmsg(OTHER_CID), { text: RC.CLEARED_TEXT }],
+  ['group-message (a report — the files it names)', gfiles(OTHER_CID), { text: RC.CLEARED_TEXT, 'raw.filePaths': null }],
   ['group-message (an invite — its context)', ginvite(OTHER_CID), { text: RC.CLEARED_TEXT, 'raw.context': null }],
 ];
 const kindOf = (label) => label.split(' ')[0];

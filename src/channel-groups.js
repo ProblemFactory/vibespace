@@ -367,6 +367,7 @@ function validateGroup(g) {
   if (!(g.person === undefined || (typeof g.person === 'boolean' && !g.team))) return err('bad-request', 'person says whether the user is in a group that a team made among itself');
   if (!(g.of === undefined || (typeof g.of === 'string' && g.of && (typeof g.person === 'boolean' || outNow(g))))) return err('bad-request', 'of is the id of the Task Group whose members made this group among themselves');
   if (!(g.alone === undefined || (typeof g.alone === 'string' && g.alone && !g.team && !g.pair && g.person === undefined && Array.isArray(g.members) && g.members.length === 1 && Number.isFinite(g.since)))) return err('bad-request', 'alone is the id of a Task Group, one member alone is in such a group, and since says from when on');
+  if (!(g.said === undefined || (g.alone && g.said && Number.isFinite(g.said.at) && Number.isFinite(g.said.of) && (g.said.seen === undefined || g.said.seen === true)))) return err('bad-request', 'said is when the last turn of the talk with that one ended, and which words of it');
   if (!Array.isArray(g.members) || (g.members.length > MEMBER_MAX && !g.team)) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
   const seen = new Set();
   for (const m of g.members) {
@@ -1127,7 +1128,7 @@ function deliveryOf(group, rec, { log = [], liveness = null } = {}) {
     else if (dropped) { row.why = 'dropped'; row.at = Number.isFinite(q.droppedAt) ? q.droppedAt : null; if (q.maybe) row.maybe = true; }   // `maybe` (r18712): a jump of which nobody can say whether it ran
     if (state === 'queued') { row.at = Number.isFinite(q.at) ? q.at : null; row.since = Number.isFinite(q.since) ? q.since : null; }
     if (state === 'waiting' && lv && lv.state === 'stopped') row.stopped = true;
-    const a = handed && Array.isArray(m.asked) ? m.asked.find((x) => x && x.at === at) : null; if (a && (a.aside || a.end)) row.answer = a.aside ? 'aside' : a.end;   // row B-5418: the person's line, read and not answered here (src/room-owed.js)
+    const a = handed && Array.isArray(m.asked) ? m.asked.find((x) => x && x.at === at) : null; if (a && (a.aside || a.end)) row.answer = a.aside === 'terminal' ? 'terminal' : a.aside ? 'aside' : a.end;   // row B-5418: the person's line, read and not answered here (src/room-owed.js)
     if (state === 'waiting' && m.start) row.start = m.start;   // row B-5418: what the person wrote there starts it (src/server/room-starts.js)
     out.push(row);
   }

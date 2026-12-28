@@ -7,23 +7,34 @@
  * WHO WROTE MEANWHILE: the person in the member's own chat too (`_userInputAt`) since the turn before ended. What was typed while a turn ran counts for that one, and for the turn behind it as well unless the turn that ran is seen to have taken it in (src/room-owed.js
  * seenAt); one whose bubble still waits as the turn ends is the next turn's (waitsThere). The last end of each chat is kept here for that, by its conversation, in memory: of a line taken in before this hub began nobody can say it, so it counts as yes.
  * WHICH OF THE TWO CAME FIRST, the turn's end or the next turn's taking of a line, is told by the end's own stamp. Claude Code's end record has none: there the order in which the hub hears of them stands.
+ * A TURN WHOSE BEGINNING THIS HUB DID NOT SEE counts as one that the person began in that chat: the hub began again in the middle of it, or read that record out of a backlog (./turn-facts.js endFacts `opened`). Its words are not known to be for the team, whenever a line of the person's was taken in. WHAT THE HUB'S OWN «CONTINUE» GOES ON WITH is whose the turn before was (`theirs`): one that a limit cut while the person's own words were in it answers those first.
+ * A TURN THAT ITS PROGRAM FAILED is an end like any other, and gives no answer (Codex ends one so: src/server/conversation-deliver.js onTurnFailed).
  * A TURN THAT IS CUT SHORT: its program ended with it, and no record says so (src/server/conversation-deliver.js onProcessGone). Its lines are written as stopped. No later turn's words answer those, but the turn's that the hub's own «continue» began.
  * AN END THAT CAME FIRST. A short turn is over before the hub has written down that its agent took the line in: at its end nothing is owed yet. So the last end of each chat is kept, and asked once more when a line is written as taken in from
  * before it (`takenLate`). What was settled by then is on the row, so nobody is answered twice; and a room that hears of that end after another had its words does not get them as well (`used`).
+ * WHAT THE PERSON SAYS TO THAT MEMBER ALONE stands in its chat, and its answer too; that one came is news in the small room of the two all the same (`talkSaid`, the rule: src/team-room.js isNews).
  */
 const OWED = require('../room-owed.js');
+const { lastTurn } = require('../private-room.js');
+const { isNews } = require('../team-room.js');
+const { handedOver } = require('../sent-provenance.js');
+const { endFacts } = require('./turn-facts.js');
 const ENDS_MAX = 1000;   // chats whose last end is kept
 
-/** `groups()`: all there are · `update(fn)`: the one write of their store · `append(group, line)`: the log's one writer, inside that write · `changed(group ids, lines)`: the pages are told · `held(run)`: true where the store is unread now, and `run` is called once it reads */
-function create({ groups, update, append, changed = () => {}, held = () => false, now = () => Date.now(), textMax = 16 * 1024, warn = () => {} } = {}) {
-  const began = now(), ends = new Map(), turns = new Map(), ranWell = (rec, session) => require('./boot-restore.js').turnRan(rec, session);   // conversation id -> its last end · -> what is being written of it
+/** `groups()`: all there are · `update(fn)`: the one write of their store · `append(group, line)`: the log's one writer, inside that write · `changed(group ids, lines)`: the pages are told · `held(run)`: true where the store is unread now, and `run` is called once it reads · `aloneOf(cid)`: the group where that member of a team reports to the person alone | null */
+function create({ groups, update, append, aloneOf = () => null, changed = () => {}, held = () => false, now = () => Date.now(), textMax = 16 * 1024, warn = () => {} } = {}) {
+  const began = now(), ends = new Map(), turns = new Map(), ranWell = (rec, reason) => require('./boot-restore.js').turnRan(rec, { _promptStopReason: reason });   // conversation id -> its last end · -> what is being written of it
   const listOf = (session) => (session && session._normalizer && session._normalizer.messages) || null, inputOf = (session) => Number(session && session._userInputAt) || 0;
   const old = (rows) => rows.some((r) => OWED.owed(r.m).some((x) => x.took < began));
   /** for the turn that runs now: did the person write in that chat itself? null: nobody knows */
   const typedBy = (cid, input) => { const e = ends.get(cid); return e ? e.carried || input > e.at : input > 0 ? true : null; };
+  /** a turn runs there whose beginning this hub did not see: it may be the person's */
+  const unseen = (s) => !!s && s._isStreaming === true && !(endFacts(s).opened > began);
   /** …`rows`: what waits there */
-  const typedIn = (cid, session, rows = []) => { const t = typedBy(cid, inputOf(session)); return t === null ? old(rows) : t; };
-  const howOf = (rec, session) => (ranWell(rec, session) ? null : (session && (session._turnPersonStop || session._promptStopReason === 'cancelled')) || (rec && rec.payload && rec.payload.type === 'turn_aborted') ? 'stopped' : 'failed');
+  const typedIn = (cid, session, rows = []) => { const t = typedBy(cid, inputOf(session)); return t === true || unseen(session) || (t === null && old(rows)) || goesOnWith(cid, session, now()); };
+  /** does the turn there go on, by the hub's own continue, with one that was the person's? */
+  const goesOnWith = (cid, session, until) => { const e = ends.get(cid); return !!e && e.theirs && OWED.goesOn(listOf(session), e.at, until); };
+  const howOf = (rec, { stopped, reason }) => { const kind = rec && rec.payload && rec.payload.type; return kind !== 'task_failed' && ranWell(rec, reason) ? null : stopped || reason === 'cancelled' || kind === 'turn_aborted' ? 'stopped' : 'failed'; };
   const stampOf = (rec) => { const t = rec && rec.timestamp ? (Number.isFinite(rec.timestamp) ? rec.timestamp : Date.parse(rec.timestamp)) : NaN; return Number.isFinite(t) ? t : null; };
 
   /** one end of a chat after the other, and none asked for before the store reads */
@@ -31,13 +42,21 @@ function create({ groups, update, append, changed = () => {}, held = () => false
     const go = () => { const p = (turns.get(cid) || Promise.resolve()).then(fn).then(after, failed); turns.set(cid, p); p.then(() => { if (turns.get(cid) === p) turns.delete(cid); }); return p; };
     return held(go) ? Promise.resolve(null) : go();
   }
-  /** The end of a turn of `cid` (src/server/conversation-deliver.js onTurnEnd). `rec`: the record that ended it · `facts`: { at, opened, typedAt }, as they stood when it was heard of. A turn after it may have begun by now */
+  /** The end of a turn of `cid` (src/server/conversation-deliver.js onTurnEnd). `rec`: the record that ended it · `facts`: ./turn-facts.js endFacts, as they stood when it was heard of. A turn after it may have begun by now */
   function turnEnded(cid, session, rec = null, facts = null) {
-    const { at = now(), opened = Number(session && session._turnOpenedAt) || 0, typedAt = inputOf(session) } = facts || {}, before = ends.get(cid) || null, how = facts && facts.gone ? 'stopped' : howOf(rec, session);
-    if (facts && facts.gone && before && !(opened > before.at)) return inTurn(cid, () => settleBy(cid, session, { ...before, at, how, endAt: at }));   // (no turn ran by then: what the last one came to stands)
-    const meanwhile = typedAt > Math.max(opened, before ? before.at : 0) && typedAt <= at, end = { at, opened, how, endAt: stampOf(rec), typed: typedBy(cid, typedAt), before: before ? before.at : 0, carried: OWED.waitsThere(listOf(session), at) || (meanwhile && OWED.seenAt(listOf(session), typedAt, at) === null), used: null };
+    const said = { ...endFacts(session || {}, now()), ...facts }, { at, opened, typedAt } = said, before = ends.get(cid) || null, how = said.gone ? 'stopped' : howOf(rec, said);
+    if (said.gone && before && !(opened > before.at)) return inTurn(cid, () => settleBy(cid, session, { ...before, at, how, endAt: at }));   // (no turn ran by then: what the last one came to stands)
+    const meanwhile = typedAt > Math.max(opened, before ? before.at : 0) && typedAt <= at, end = { at, opened, how, endAt: stampOf(rec), typed: typedBy(cid, typedAt), before: before ? before.at : 0, carried: OWED.waitsThere(listOf(session), at) || (meanwhile && OWED.seenAt(listOf(session), typedAt, at) === null), used: null }; end.theirs = end.typed === true || !(opened > began) || goesOnWith(cid, session, at);
     ends.delete(cid); ends.set(cid, end); if (ends.size > ENDS_MAX) ends.delete(ends.keys().next().value);
-    return inTurn(cid, () => settleBy(cid, session, end));
+    const settled = inTurn(cid, () => settleBy(cid, session, end)); if (!how || how === 'failed') inTurn(cid, () => talkSaid(cid, session, at)); return settled;
+  }
+  /** …and where the person began it in that chat: its last words are news in the room of the two. Asked behind what it owed, for a report of that turn stands there by then */
+  async function talkSaid(cid, session, at) {
+    const room = aloneOf(cid); if (!room) return null;
+    if (session && session._rebuildPromise) try { await session._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
+    const turn = lastTurn(listOf(session), { as: (c) => handedOver(c, cid), until: at });   // (by now the next turn may have begun)
+    if (!isNews(room, turn)) return null;
+    return update((gr) => { const g = gr.groups[room.id]; if (!g || g.archivedAt || !isNews(g, turn)) return wrote([]); g.said = { at, of: turn.said.at }; return wrote([g.id]); });
   }
   /** its program ended: a turn that ran by then gives no answer any more */
   const gone = (cid, session) => turnEnded(cid, session, null, { at: now(), gone: true });
@@ -48,7 +67,7 @@ function create({ groups, update, append, changed = () => {}, held = () => false
   }
   async function settleBy(cid, session, end) {
     const { at, opened, before, how, endAt } = end, waits = OWED.rowsOf(groups(), cid, at).filter((r) => OWED.askedOf(r.m).length); if (!waits.length) return null;
-    const typed = end.typed === null ? old(waits) : end.typed, since = Math.max(before, Math.min(...waits.flatMap((r) => OWED.askedOf(r.m).map((x) => (Number.isFinite(x.took) ? x.took : x.at)))));   // (never the words of a turn before: one that was stopped may have left some)
+    const typed = end.theirs || (end.typed === null && old(waits)), since = Math.max(before, Math.min(...waits.flatMap((r) => OWED.askedOf(r.m).map((x) => (Number.isFinite(x.took) ? x.took : x.at)))));   // (never the words of a turn before: one that was stopped may have left some)
     if (session && session._rebuildPromise) try { await session._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
     const list = listOf(session), words = how ? null : OWED.lastWords(list, { since, until: at }) || (session && session._historyLoaded ? null : 'unread'), last = before && OWED.goesOn(list, before, at) ? before : null;
     return update(async (gr) => {
@@ -59,9 +78,10 @@ function create({ groups, update, append, changed = () => {}, held = () => false
         else if (d.to === 'room') { const said = OWED.clipped(words.text, textMax); rec2 = await append(group, { author: m.member, text: said.text, raw: { kind: 'message', words: true, ...(words.id ? { card: words.id } : {}), ...(said.cut ? { cut: true } : {}) } }); lines.push(rec2); end.used = { room: group.id, at: rec2.at }; }
         OWED.apply(m, d, rec2 && rec2.at, at); touched.push(d.id);
       }
-      return { groups: [...new Set(touched)], lines };
+      return wrote([...new Set(touched)], lines);
     });
   }
+  const wrote = (ids, lines = []) => ({ groups: ids, lines });   // (the message groups that were written, and their new lines)
   const after = (r) => { if (r && r.groups.length) changed(r.groups, r.lines); return r; };
   const failed = (e) => { warn(`[groups] the end of a turn was not kept for the rooms that wait for it (${(e && (e.code || e.name)) || 'an error'})`); return null; };
 

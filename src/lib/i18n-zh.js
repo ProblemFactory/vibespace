@@ -20384,6 +20384,8 @@ export default {
   "The last words of its turn": "这一轮最后说的话",
   "The last words of its turn, cut short. The rest is in its chat.": "这一轮最后说的话，太长只留了开头，全文在它自己的对话里。",
   "{name} answered it in its own chat": "{name} 在它自己的对话里回答了",
+  "{name} read it, and runs in a terminal: what it says last stays there": "{name} 读到了；它在终端里运行，最后说的话留在终端里",
+  "Runs in a terminal, so what it says last stays there: {names}": "在终端里运行，最后说的话会留在终端里：{names}",
   "{name} read it, and ended its turn without a word on it": "{name} 读了，但这一轮结束时没有回话",
   "{name} read it, and its turn failed before it answered": "{name} 读了，但还没回答，这一轮就出错中断了",
   "{name} read it, and was stopped before it answered": "{name} 读了，但还没回答就被停下了",

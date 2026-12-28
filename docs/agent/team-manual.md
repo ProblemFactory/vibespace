@@ -53,7 +53,8 @@ vibespace-team report g-1a2b3c4d --text-file notes.md --file out/preview.png
 - Say what came of it, not each step. One report at the end is worth more than five on the way.
 - **Whom the person writes to answers there**, everybody may. If you do not, the last words of that turn go there by themselves,
   marked as such, and only where one place waited for you. A turn that was stopped, failed or said nothing leaves the line open:
-  then only an answer of your own closes it, and no later turn's last words go there.
+  then only an answer of your own closes it, and no later turn's last words go there. In a terminal nothing goes there by itself:
+  answer with `report`.
 - **To speak first is a right.** The lead has it; a member has it where `show` says so. Without it a line in the whole team's
   room that names no member is refused (`no_right`): tell your lead, or name whom it is for with @ (`vibespace-msg send`).
 

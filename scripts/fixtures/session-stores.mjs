@@ -42,6 +42,7 @@ export const STORES = [
   ['src/server/dial-holds.js', 'dark soon next seen left owed', 'window', "one look's own lists of the holders it met"],
   ['src/server/feedback-store.js', 'lastPost', 'window', 'the pace of its reports'],
   ['src/server/goal-sync.js', 'looks', 'begun-again', "the goal's look at a transcript: another id is another file"],
+  ['src/server/groups-engine.js', 'begunIn', 'window', 'the team it was opened in before it had a conversation of its own; gone once that conversation has its room there, or the window is of that team no more (row B-5418)'],
   ['src/server/helper-asks.js', 'syncAtRead perSession forgotten ends waited restored onTheWay', 'chat', "a chat's helpers' questions"],
   ['src/server/history-trim.js', 'slowAt faults looked', 'chat', "a chat's long list, by the look that asks what could go: when a step of its was slow, when its file did not give an older page, the cards looked for in this hour's round"],
   ['src/server/hooks-late.js', 'told', 'window', 'a program that started before the hooks were there is told once', 'by hand'],

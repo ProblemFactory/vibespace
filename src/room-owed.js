@@ -6,7 +6,7 @@
 //   took   its agent took the line in from here on (a report or a wake that a turn carried). Before that nothing is owed
 //   into   it was handed into a turn that ran (Claude Code alone takes a line so). Whether that turn took it in is read off the chat's list (`seenAt`); where it did not, the line opens the turn after it, and what the turn before said last is no answer to it
 //   end    how that turn ended, where it gave no answer: stopped | failed | silent (no word after the line); endedAt: when. Still owed, and answered by a line of its own there alone: a later turn is about something else. But for one, the hub's own «continue» of the turn that was cut (`goesOn`)
-//   aside  more than one place waited for that turn's words, so they stayed in its own chat (`settle`). Nothing is owed any more, and the line says where the answer is
+//   aside  more than one place waited for that turn's words, so they stayed in its own chat (`settle`). Nothing is owed any more, and the line says where the answer is. 'terminal': it runs in one, where nobody hears a turn end (`tookIn`)
 // …and `answers`: how many lines to the person it may still write there because the person wrote to it (ANSWERS_MAX, anew with each line). Whoever has the right to speak first asks nobody (src/server/groups-engine.js).
 // Paid by a line of its own there that names no other member; else by the last words of its turn (src/server/room-answers.js). Such words are no report: `wordsOnly` keeps that, until the agent was told so once, or reported.
 const { OWNER, memberOf, memberNow, ofOneTeam, queuedFor } = require('./channel-groups.js');
@@ -34,8 +34,8 @@ function whomAsks(group, rec) {
 }
 /** …written on their rows with the line itself */
 function note(group, rec) { for (const id of whomAsks(group, rec)) { const m = memberOf(group, id); if (m) { keep(m, [...askedOf(m), { at: rec.at }]); m.answers = ANSWERS_MAX; } } }
-/** A turn carried what stands up to `upTo`; `t`: an instant before the agent could answer it; `into`: it was handed into a turn that ran. What waits in its queue still is not taken in */
-function tookIn(m, upTo, t, into = false) { for (const x of askedOf(m)) if (x.at <= upTo && !Number.isFinite(x.took) && !queuedFor(m, x.at)) { x.took = t; if (into) x.into = true; } }
+/** A turn carried what stands up to `upTo`; `t`: an instant before the agent could answer it; `into`: it was handed into a turn that ran, or may have been · `terminal`: its agent runs in one, so what it says last is heard by nobody here. What waits in its queue still is not taken in */
+function tookIn(m, upTo, t, { into = false, terminal = false } = {}) { for (const x of askedOf(m)) if (x.at <= upTo && !Number.isFinite(x.took) && !queuedFor(m, x.at)) { x.took = t; if (into) x.into = true; if (terminal) x.aside = 'terminal'; } }
 /** A LINE OF ITS OWN in that group: to the person where it names nobody (naming a member it speaks to that one). It answers whatever it took in, and is a report */
 function spoke(m, rec) { if (!m || (Array.isArray(rec.mentions) && rec.mentions.length)) return; keep(m, askedOf(m).filter((x) => !Number.isFinite(x.took))); delete m.wordsOnly; if (m.answers > 1) m.answers -= 1; else delete m.answers; }
 
@@ -93,10 +93,11 @@ function apply(m, { lines, to, end }, at = null, endedAt = null) {
 const letGo = (m) => (owed(m).length ? { ...m, asked: askedOf(m).map((x) => (waits(x) ? { ...x, aside: true } : x)) } : m);
 
 const listed = (rooms) => { const names = rooms.slice(0, NAMED_MAX).map((r) => `"${r.name}" (${r.id})`), more = rooms.length - names.length; return more > 0 ? `${names.join(', ')} and ${more} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || ''; };
-/** WHAT ITS AGENT IS TOLD with the lines, so that what becomes of its last words is no surprise. `rooms`: [{ id, name }] where the person waits by then, `typed`: in its own chat as well, `left`: where a turn of its ended without an answer, so that no turn's last words go there any more. '' : nowhere */
-function tellOwed(rooms, { typed = false, left = [] } = {}) {
+/** WHAT ITS AGENT IS TOLD with the lines, so that what becomes of its last words is no surprise. `rooms`: [{ id, name }] where the person waits by then, `typed`: in its own chat as well, `left`: where a turn of its ended without an answer, so that no turn's last words go there any more · `terminal`: it runs in one. '' : nowhere */
+function tellOwed(rooms, { typed = false, left = [], terminal = false } = {}) {
   if (!rooms.length) return '';
   const old = left.length ? ` In ${listed(left)} a line of the user stands without an answer, since your turn ended before you gave one. Answer it there yourself: vibespace-team report ${left.length === 1 ? left[0].id : '<group>'} "..."` : '';
+  if (terminal) return `The user waits for your answer in ${listed(rooms)}. You run in a terminal, so nothing of what you say here is put there. Answer there yourself: vibespace-team report ${rooms.length === 1 ? rooms[0].id : '<group>'} "..."${old}`;
   if (rooms.length === 1 && !typed) return `The user waits for your answer in ${listed(rooms)}. What you say last in this turn is put there as your last words. To answer there yourself: vibespace-team report ${rooms[0].id} "..."${old}`;
   return `The user waits for your answer in ${listed(rooms)}${typed ? ', and here in your own chat' : ''}. Answer each group there: vibespace-team report <group> "...". What you say last in this turn stays in your own chat alone, since nobody could tell which of them it answers.${old}`;
 }

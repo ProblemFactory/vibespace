@@ -27,6 +27,7 @@ const { vibespaceNoticeText, withoutNoticeHead } = require('../notification-send
 // a pending fork carries its PARENT's id, and the raw lookups below (rung 1.5, the charged identity; the since-removed
 // channel-socket rung 0 was the third) handed the parent's frame to the fork's wrapper and the parent's turn to the fork's credential slot
 const { addressableId } = require('../claude-lock-capture.js');
+const { endFacts } = require('./turn-facts.js');   // PURE (row B-5418): what is known of a turn as its end is heard
 const { jumpHead, jumpLostText } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
 const { linkDownWord, isStarting } = require('./input-road.js');   // r18753: a jump to a machine whose link is down is refused by name
 const { overOf, namesJob } = require('./stash-handover.js');   // B-6b6b: a clear on what is kept of a frame that waits
@@ -1219,7 +1220,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // restarted inside the same millisecond, or under a clock stepped back, minted the previous process's id: its count starts at 1 again)
   const retryRun = require('crypto').randomBytes(4).toString('hex');
   const retryListeners = new Set();
-  const turnEndListeners = new Set();
+  const turnEndListeners = new Set(), turnFailedListeners = new Set();
   const lastPostAt = new Map();   // cid → the last SUCCESSFUL post's instant (the park's own floor)
   const floorDrops = new Map();   // cid → the instant its floor witness was last DROPPED for a backward clock (verify r4: the second within the hour re-bases)
   const floorRebaseSaidAt = new Map();   // cid → when the re-base was last said
@@ -1561,6 +1562,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const r of riders) { try { r(one); } catch (err) { log('[deliver] a landing ride threw — the park\'s copy leaves now:', err && err.message); one(); } }
   }
   function onTurnEnd(fn) { if (typeof fn !== 'function') return () => { }; turnEndListeners.add(fn); return () => turnEndListeners.delete(fn); }
+  function onTurnFailed(fn) { if (typeof fn !== 'function') return () => { }; turnFailedListeners.add(fn); return () => turnFailedListeners.delete(fn); }
   /** The target's turn state as this server knows it: a chat session's authoritative streaming flag; a terminal
    *  session is read busy only by recent output (unknown ⇒ null) — the R2 measurement rides every attempt. */
   function busyOf(cid) {
@@ -3046,12 +3048,20 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     try { cid = session ? addressableId(session) : null; } catch { cid = null; }
     if (!cid) return;
-    const facts = { at: Date.now(), opened: Number(session._turnOpenedAt) || 0, typedAt: Number(session._userInputAt) || 0 };   // row B-5418: read now. By the time a listener is asked the next turn may have begun
+    const facts = endFacts(session);   // row B-5418: read now. By the time a listener is asked the next turn may have begun
     // the listeners FIRST (R3: an armed hand-over carries the parked entries too — ONE frame, ONE authorization; it
     // claims and takes them), then whatever is still parked is posted by itself
     for (const fn of turnEndListeners) { try { await fn(cid, session, rec, facts); } catch (e) { log('[deliver] a turn-end listener threw:', e && e.message); } }
     await runAttempt(cid, 'turn-end');   // ONE frame for everything still parked
     scheduleRetry();
+  }
+  /** ROW B-5418: A TURN THAT ITS PROGRAM FAILED (a Codex turn: no other end record follows it) is told to whoever keeps what a turn owes, and to nobody else: the pool has its own reading of that record, and the park and the hand-over their own steps.
+   *  `rec`: that record, which its reader has judged: of now, and no try of its own follows */
+  function noteTurnFailed(session, rec = null) {
+    let cid = null; try { cid = session ? addressableId(session) : null; } catch { cid = null; }
+    if (!cid) return;
+    const facts = endFacts(session);
+    for (const fn of turnFailedListeners) { try { fn(cid, session, rec, facts); } catch (e) { log('[deliver] a listener for a failed turn threw:', (e && (e.code || e.name)) || 'an error'); } }
   }
   /** the hand-over / a drain took these parked entries (`retryEntries` views or their originals): their holds go
    *  back, they leave the park, the producer hears `delivered` with `via` */
@@ -4222,7 +4232,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, waitOver, wakeBlock, fellOwed, fellOwedPart,
     parkEndedWake, registerEndedWake, endedCaseOf, readoptSettled, noteLateWake, forgetLateStart, endedEntries, endedAnswerOf, refusedAloneCids, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
       // lane paced-wake-retry: a wake the pace refused is owed — parked for the window's end
-    onRetry, onTurnEnd, noteTurnEnd, retryPeek, retryEntries, noteRetryUnanswered, retryTake, registerRetryJudge, holdRetryProducer, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, releaseParkedHolds, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization
+    onRetry, onTurnEnd, noteTurnEnd, onTurnFailed, noteTurnFailed, retryPeek, retryEntries, noteRetryUnanswered, retryTake, registerRetryJudge, holdRetryProducer, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, releaseParkedHolds, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization
     _unsettledCount: (cid) => (unsettled.get(cid) || []).length,
     // exposed for the stash-drain sites: a drained message enters the agent's
     // context invisibly — the drain site emits the same card the live lanes do

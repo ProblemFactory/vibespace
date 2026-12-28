@@ -61,6 +61,10 @@ const plainLine = (words) => String(words || '').slice(0, 800).replace(/^[ \t]*(
 /** where the member `cid` of that team reports to the person alone, or null */
 const aloneOf = (groups, team, cid) => Object.values(groups || {}).find((g) => g && team && g.alone === team && memberOf(g, cid)) || null;
 
+/** WHAT A TURN THAT THE PERSON BEGAN IN THAT TALK CAME TO IS NEWS THERE, like a line in any other room. The words stand in the chat alone; kept is `said`: { at: when that turn ended, of: the instant of its last words, seen?: in that chat itself }, and it is one line that the person has not seen while `at` lies behind the read mark (src/server/groups-engine.js).
+ *  Not where the member reported in that turn, for that line is the news; not of a time in which it was not the team's; and once for the same words, whatever turn ends behind them. `turn`: private-room's lastTurn */
+const isNews = (g, turn) => !!(turn && turn.said && !turn.stopped && turn.until === Infinity) && !(g.said && g.said.of === turn.said.at) && !(g.lastText && (Number(g.lastAt) || 0) >= turn.at) && spansOf(g).some(([a, b]) => turn.at >= a && turn.at < b);
+
 /** A GROUP THAT MEMBERS OF THE TEAM MADE, OR THE PERSON MADE OF THEM (`of`), as the team stands: while somebody in it is of the team no more, or the team is away, it is a group like every other. The person is in it then, as in every one (`joins`: and was not before), and nobody takes a line of the person's that names nobody.
  *  Everybody of the team again: it is the team's again, from then on → { group, … } | null: it stands as it should */
 function settledMade(g, team, { at }) {
@@ -112,4 +116,4 @@ function fits(records, most = Infinity) {
   return records.slice(i);
 }
 
-module.exports = { roomOf, aloneOf, plainLine, nameFor, settled, settledAlone, settledMade, goesAlong, goesOut, spansOf, due, readable, fits };
+module.exports = { roomOf, aloneOf, isNews, plainLine, nameFor, settled, settledAlone, settledMade, goesAlong, goesOut, spansOf, due, readable, fits };

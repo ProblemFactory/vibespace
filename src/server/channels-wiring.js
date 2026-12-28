@@ -276,7 +276,7 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
     accountOf: (id) => { const r = channels.adapterRecords().adapters.find((a) => a.id === id); if (!r) return null; let glyph = null; try { glyph = channels.registry.capsOf(r.kind).glyph || null; } catch { glyph = null; } return { label: r.label || r.id, kind: r.kind || null, glyph }; },
     nameOf: (adapterId, convId) => channels.conversationName(adapterId, convId) });   // B-c127: a touch names its conversation by THE NAME LADDER
   // row B-5418: the person's talk with one member of a team, read from that member's own chat
-  const privateRooms = require('./private-rooms.js').create({ aloneAt: groups.aloneAt, readGroup: groups.readPage, roomsFor: groups.roomsFor, roomPage: groups.roomPage, sessions: () => sessions() || new Map(), placeOf: chatPlaceOf, transcripts: transcriptsOf(), typeIn: typedIn, reopen: reopenAsReply, warn: (m) => console.warn(m) });
+  const privateRooms = require('./private-rooms.js').create({ aloneAt: groups.aloneAt, readGroup: groups.readPage, roomsFor: groups.roomsFor, roomPage: groups.roomPage, sessions: () => sessions() || new Map(), placeOf: chatPlaceOf, transcripts: transcriptsOf(), typeIn: typedIn, reopen: reopenAsReply, seen: (group) => { groups.markRead({ group }).catch((e) => console.warn(`[groups] a room was not marked as seen (${(e && (e.code || e.name)) || 'an error'})`)); }, warn: (m) => console.warn(m) });
   channelsRoutes.setup({ getEngine: () => channels, getGroups: () => groups, getPrivateRooms: () => privateRooms, authEnabled, getTouches: () => touches });
   webhookRoutes.setup({ getEngine: () => channels, dataDir, serverSetting, now });
   app.use(webhookRoutes.router);
@@ -285,7 +285,7 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   // row B-5418: THE ROOMS OF THE TEAMS follow behind each change of a Task Group, and at the start: once for all that changed in one turn, and in the next one, so whatever else hangs on that change (a
   // conversation that goes on under another id) has been told first
   let roomsAsked = false;
-  const roomsFollow = () => { if (roomsAsked) return; roomsAsked = true; setImmediate(() => { roomsAsked = false; Promise.resolve().then(() => groups.settleRooms()).then(() => groups.noteRoster()).catch((e) => console.warn(`[groups] the teams' rooms were not settled (${(e && (e.code || e.name)) || 'error'})`)); }); };
+  const roomsFollow = () => { if (roomsAsked) return; roomsAsked = true; setImmediate(() => { roomsAsked = false; Promise.resolve().then(() => groups.settleRooms()).then((r) => (r && r.none ? null : groups.noteRoster())).catch((e) => console.warn(`[groups] the teams' rooms were not settled (${(e && (e.code || e.name)) || 'error'})`)); }); };
   roomsFollow();
   // B-43bc cure: rosterChanged (the Task Groups' change signal — a read that landed among them) also re-judges the channels
   // engine's KEPT deliveries (membershipChanged → heldPass), and the words the stash's gate kept (row B-96a4: rejudgeKept — the strip is drawn again)

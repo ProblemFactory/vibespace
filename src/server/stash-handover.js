@@ -1470,7 +1470,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const reads = typeof ge.logsReady === 'function' ? ge.logsReady(cid) : null;   // r17942: what waits is read off the loop first where memory does not hold it
       if (reads) { await reads; if (closed) return { ok: false, code: 'restarting', error: 'the server is restarting — the group messages keep waiting for the agent’s next turn' }; }
       let rep = null;
-      try { rep = ge.reportsForTurn(cid, { budget: GROUP_HANDOVER_BYTES, aside: true }); } catch (e) { rep = null; log.warn?.(`[stash] ${cid}: the group report could not be composed — ${(e && e.message) || e}`); }
+      try { rep = ge.reportsForTurn(cid, { budget: GROUP_HANDOVER_BYTES, aside: true, news: true }); } catch (e) { rep = null; log.warn?.(`[stash] ${cid}: the group report could not be composed — ${(e && e.message) || e}`); }
       const marks = rep && Array.isArray(rep.marks) ? rep.marks : [];
       notSent = marks;
       if (!rep || !rep.text) return { ok: false, code: 'nothing_waiting', error: 'no group message is waiting for this conversation' };
@@ -1489,7 +1489,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       let sayHanded = null;
       const handed = new Promise((res) => { sayHanded = res; });
       const pend = { id, at: now(), state: null, said(state) {
-        if (state === 'handed' && !pend.state) { pend.state = 'handed'; ge.commitReports(cid, marks, { handOver: { id, of: n } }).then(() => changed(), (e) => log.warn?.(`[stash] ${cid}: group hand-over ${id} was handed but its marks could not be committed — ${(e && e.message) || e} (the messages may ride the next turn again)`)); sayHanded('handed'); return; }
+        if (state === 'handed' && !pend.state) { pend.state = 'handed'; ge.commitReports(cid, marks, { handOver: { id, of: n }, into: true }).then(() => changed(), (e) => log.warn?.(`[stash] ${cid}: group hand-over ${id} was handed but its marks could not be committed — ${(e && e.message) || e} (the messages may ride the next turn again)`)); sayHanded('handed'); return; }
         if (state === 'own-turn' && pend.state === 'handed') { pend.state = 'own-turn'; try { if (spendGuard && typeof spendGuard.note === 'function') spendGuard.note({ reason: ask.spendReason, session: s, identity: v.identity || null, hold: v.hold || null }); } catch (e) { log.warn?.(`[stash] ${cid}: the attended turn of group hand-over ${id} was not tallied — ${(e && e.message) || e}`); } }
         if (state === 'own-turn' || state === 'landed' || state === 'kept') { if (s._groupHandover === pend) s._groupHandover = null; }
       } };

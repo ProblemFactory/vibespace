@@ -106,7 +106,7 @@ console.log('④ a hand-over of group messages');
 const { pressOf } = require(path.join(REPO, 'src/write-origin.js'));
 const handedOver = async (K, stop, ms) => {
   const v = replaced(K, { sidecar: { ...NAMED, caps: { ...NAMED.caps, inputQueue: true, queueVerbs: ['remove', 'steer'] } } }), did = []; Object.assign(v.s, { _turnLive: true, claudeSessionId: CID, backendSessionId: CID });
-  const ge = { reportsForTurn: () => ({ text: 'the deploy is blocked', marks: [{ cards: [1] }] }), commitReports: async () => did.push('taken as read'), reportsNotSent: () => did.push('wait again') };
+  const ge = { reportsForTurn: (_c, o) => (o.news ? { text: 'the deploy is blocked', marks: [{ cards: [1] }] } : { text: '', marks: [] }), commitReports: async (_c, _m, o) => did.push(o && o.into ? 'taken as read' : 'taken as read, and not that it went into a turn that ran'), reportsNotSent: () => did.push('wait again') };
   const h = require(path.join(REPO, SH)).create({ activeSessions: v.act, getGroups: () => ge, getSendUserInput: () => v.typed.send, getSpendGuard: () => ({ authorize: () => ({ ok: true }) }), groupHandedWaitMs: WAIT, log: { log() { }, warn: (x) => did.push(x) } });
   const answer = answerOf(h.handOverGroups(v.id, { pressed: pressOf({ headers: { 'sec-fetch-site': 'same-origin' } }) })), held = v.lines(), waits = !!v.s._groupHandover;
   if (stop) v.stop(); else { await settled(v, 2); v.s._groupHandover?.said('handed'); }

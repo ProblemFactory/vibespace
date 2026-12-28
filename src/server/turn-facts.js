@@ -50,4 +50,15 @@ function turnDigest(map) {
   return out.sort().join(',');
 }
 
-module.exports = { turnOf, turnKnown, turnDigest };
+/**
+ * WHAT IS KNOWN OF A TURN AS ITS END IS HEARD (row B-5418), read at once: by the time a listener is asked the next one may have begun.
+ * → { at, opened, typedAt, stopped: a person stopped it, reason: how an ACP program says that it ended }. `opened`: when it began; 0 where this hub did not see
+ * it begin: it began again meanwhile, or that record came out of a backlog (`_turnOpenLate`), and who began such a turn is not known here.
+ */
+function endFacts(s, at = Date.now()) {
+  return { at, opened: s._turnOpenLate ? 0 : Number(s._turnOpenedAt) || 0, typedAt: Number(s._userInputAt) || 0, stopped: s._turnPersonStop === true, reason: s._promptStopReason || null };
+}
+/** a turn's beginning was read: is it one of before (`late`)? A turn that begins as it is read leaves no mark */
+function opensLate(s, late) { if (late) s._turnOpenLate = true; else if (s._turnOpenLate) delete s._turnOpenLate; }
+
+module.exports = { turnOf, turnKnown, turnDigest, endFacts, opensLate };

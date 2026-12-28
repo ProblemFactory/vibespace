@@ -9,6 +9,7 @@
 // (lineBuf) lives in the attach closure as before; everything else is on the
 // session object.
 const { acked } = require('../input-road.js');   // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
+const { opensLate } = require('../turn-facts.js');   // PURE (row B-5418): a turn whose beginning came out of a backlog
 const { notSaved } = require('../press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 const { openedSaid } = require('../../resume-line.js');   // PURE: what a conversation was opened with (r16227 (4))
 const SEEN = require('../../seen-marks.js'), { untell } = require('../../turn-carry.js');   // what the agent counts as told, and what of it a compaction takes (row B-c19d)
@@ -239,6 +240,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             // lane queued-is-not-woke (law 1): the turn's start is a fact the ladder says («running since») and the edge a queued
             // frame waits for — PROPERTY ACCESS on the lazy ref, never a call
             session._turnOpenedAt = Date.now();   // not _turnStartedAt (turn-state's request-out instant, its two writers only)
+            opensLate(session, !!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts }));   // row B-5418
             session._turnOpenSaidAt = Date.parse(msg.ts) || null;   // lane queued-is-not-woke laws 2 + 3 (Shape B): the opening AS THE RECORD STATES IT (src/server/wait-watch.js «its turn opened at»); none ⇒ «it is in a turn»
             try { if (session.backendSessionId) deliverRef?.noteTurnStarted?.(session.backendSessionId); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); }
             // a turn of the account runs: its account is kept for the turn, and its owed usage read is dropped (the owner's ruling of 2026-12-01)
