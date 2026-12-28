@@ -9,10 +9,13 @@
 //   ⑤ a list as it holds today, handed to a door's own Save, is refused by the writer
 //   ⑥ while who is in what cannot be read, a door says so, and does not say «no»
 //   ⑦ a browser that somebody HOLDS by its place in the team goes when another leads, and a browser shared in a team is nobody's own
+//   ⑰ a connection that is open through a machine ends as the share is cut, or another one leads
 //   ⑧ one login shared by somebody who may use every login of its site: that login, and no other one
 //   ⑩ an automation key: a share stands in the row of whoever shares it, with that grant's mode and reach, and goes with it
 //   ⑪ a vault entry: the seal is looked at before anything is worked out; hosts and ends only get narrower; an hour's leave is one conversation's; a use is counted for the place
 //   ⑫ NOT FOR THIS ONE, at every door: the team has the thing by its group's own entry and by a share, and the member it is kept from has neither, until the word is taken back; RED: a door whose list of that member does not say it
+//   ⑮ WHAT THE PERSON CLOSED TO ONE OF THEM: a share of the wider thing (an account, every login of a site) reaches no part of it that the person left its member out of, nor the next one by that member; what the person gave by name goes by each list for itself
+//   ⑯ WHO IS WOKEN: a member that has the account by a share, and a chat that the lead keeps from it, or that the person closed to it: no turn, and nobody one link further; the account's other chats wake it. What nobody can say yet waits, and is told once it is known
 //   ⑭ a thing that is gone (a machine, an account, a key, an entry) takes its row with everybody in it: what has its name next starts with nobody
 //   ⑨ the chats: one of them shared by whoever has the whole account, by a rule too; what is said of one chat is what holds there; sending with nobody asked, and a watch, go the same way
 // Run: node scripts/test-team-rights-doors.mjs
@@ -21,6 +24,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { engineSource } from './channels-engine-src.mjs';
+import { readingWorld } from './lib/reading-wakes-world.mjs';
 import { REPO, src, flags, finish, GM, key, WHO, IDS, real, grants, tasks, T, post, share, conv, TEAM, keeps, lets, IN, NO, WAIT, said, ends, exit, PROFILE, bk, keeperOf, keeper, SITE, login, logins, loginAsk, FEED, OPS, NEWS, channels, asker, reads, automation, minted, given, caller, uses, SECRET, API, MORE, U, sealed, facts, runs, seals, saves, DOORS, asked, is, lays, put, places, clears, BOTH } from './team-doors-world.mjs';
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b);
 
@@ -67,6 +72,15 @@ console.log('⑦ a browser that is held');
   const own = (use) => src('browser-stuck.js').siteResetOwn({ use, me: bk('lead'), others: 0 }), to = (l) => { put(DOORS['browser-profile'], l); return own(src('browser-profiles.js').whoMayUse(keeper.profile(PROFILE))); };
   tasks.setTeamLead(T, key(WHO.lead)); { const mine = conv('lead'), alone = to([mine]), shared = to([mine, share('one', 'lead')]); ok(alone === true && shared === false, '⑦ what it has kept of a site is its own to clear while nobody else may use the browser; shared in the team it is not', { alone, shared }); }
 }
+console.log('⑰ a machine\'s exit that is held');
+{
+  // whoever has a connection open through a machine loses it as the share is cut, or another one leads: the sockets go, and nobody else's
+  const HOST = 'host-1', USE = `${HOST}:use`, scene = async (E, act) => { lays('exit', USE, [post, share('one', 'lead'), conv('out')]); const cut = [], sock = (w) => ({ _exitUser: `u-${w}`, destroy: () => cut.push(w) }), holds = ['lead', 'one', 'out'], live1 = { users: new Set(holds.map((w) => `w-${w}`)), creds: new Map(holds.map((w) => [`u-${w}`, { sessionId: `w-${w}`, pass: 'x' }])), bySession: new Map(holds.map((w) => [`w-${w}`, `u-${w}`])), sockets: new Set(holds.map(sock)) };
+    E._live.set(HOST, live1); const still = E.rejudgeAll('a trial').stopped.length; act(); const gone = E.rejudgeAll('task-groups').stopped.map((s) => s.sessionId.slice(2)).sort(), left = [...live1.users].map((u) => u.slice(2)).sort(); E._live.delete(HOST); tasks.setTeamLead(T, key(WHO.lead)); lays('exit', USE, []); return [still, gone, left, cut.sort()]; };
+  const taken = await scene(exit, () => lays('exit', USE, [post, conv('out')])), led = await scene(exit, () => tasks.setTeamLead(T, key(WHO.two))), W = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), WIRE = "grants.onChange(({ door }) => { if (door === 'exit') { try";
+  ok(same(taken, [0, ['one'], ['lead', 'out'], ['one']]) && same(led, [0, ['lead', 'one'], ['out'], ['lead', 'one']]) && W.split(WIRE).length === 2, '⑰ the share is taken back: its connection through the machine is cut, and no other; another one leads: whoever led and whom that one let use it are cut; the hub looks at each change of a machine\'s list', { taken, led });
+  const first = real.heldRows, asWas = real.rowsFor('exit', USE); let kept; try { const stale = [post, share('one', 'lead'), conv('out')]; lays('exit', USE, stale); const then = first('exit', USE); lays('exit', USE, asWas[0] ? asWas[0].to : []); real.heldRows = (d, ...a) => (d === 'exit' && a[0] === USE ? then : first(d, ...a)); kept = await scene(exit, () => lays('exit', USE, [post, conv('out')])); } finally { real.heldRows = first; } ok(same(kept, [0, [], ['lead', 'one', 'out'], []]), '⑰ RED (the list as it held when the connection was opened): it goes on through the machine', kept);
+}
 console.log('⑧ one login of a site');
 {
   const setAt = (res, to) => lays('browser-login', res, to), users = (w) => ['alice', 'bob'].map((u) => loginAsk(w, u)).join(' ');
@@ -105,6 +119,15 @@ console.log('⑨ one chat of an account');
     ok(same([open, shut, back], [['in in', 'in in'], ['no in', 'no in'], ['in in', 'in in']]) && same(lists, [[OPS, NEWS], [NEWS], [NEWS]]) && word.every((x) => x === '? not-found') && other[0] !== '? not-found' && !other[1], '⑫ the account shared with a member, and by that one with the next: the chat that the lead keeps from the first is not there for either, to read, to list or to answer; the others are', { open, shut, back, lists, word, other });
     ok(same(loose, ['no in', 'in in']), '⑫ RED (the account is judged for all its chats at once): whom it is kept from lets the next one into the very chat', loose);
     put(RAW, [conv('lead'), share('one', 'lead')]); const raw = [await RAW.ask('one')]; keeps(WHOLE); raw.push(await RAW.ask('one'), await RAW.ask('lead')); lets(WHOLE); raw.push(await RAW.ask('one')); await clears(RAW); ok(same(raw, [IN, NO, IN, IN]), '⑫ the raw road to the account, shared: kept from the account, that member has none', raw); }
+  // ⑮ …and none that the PERSON closed to the one it is for
+  { const all = async () => [await both('lead'), await both('one'), await both('two')], seen = (w) => [OPS, NEWS].filter((r) => rooms(w).includes(`${FEED}/${r}`)), open = is('in in', 'in in', 'in in'), of = ([lead, one, two]) => is(lead, one, two);
+    at(ACCOUNT, [{ ...conv('lead'), ...send }, { ...share('one', 'lead'), ...send }, { ...share('two', 'one'), ...send }]); const free = of(await all()); lays('channel-reach', CHAT, [], [conv('one')]); const shut = of(await all()), lists = [seen('lead'), seen('one'), seen('two')], doors = [await sent('one'), await sent('two'), (await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] })).code];
+    const first = real.heldRows; real.heldRows = (d, r, w, p) => first(d, r, w, p); let loose; try { loose = of(await all()); } finally { real.heldRows = first; } lays('channel-reach', CHAT, [conv('one')].map((e) => ({ level: 'visible', authority: 'draft', ...e })), [conv('two')]); const named = of(await all());
+    lays('channel-reach', CHAT, []); lays('channel-reach', RULE, [], [conv('one')]); const ruled = of(await all()), byRule1 = [seen('lead'), seen('one'), seen('two')]; lays('channel-reach', RULE, []); lays('channel-reach', CHAT, [], [conv('lead')]); const lead = of(await all()); lays('channel-reach', CHAT, []); const back = of(await all());
+    ok(same([free, shut, back], [open, is('in in', 'no in', 'no in'), open]) && same(lists, [[OPS, NEWS], [NEWS], [NEWS]]) && same(doors, ['? not-found', '? not-found', 'no-access']), '⑮ the account is shared with a member, whom the person left out of one of its chats: that chat is not there for it, nor for the next one by that member, to read, to list, to answer or to be notified of; the others are', { free, shut, back, lists, doors });
+    ok(same([named, ruled, lead], [is('in in', 'in in', 'no in'), is('in in', 'no in', 'no in'), open]), '⑮ …let into that chat by the person\'s own word it is in, and the next one, left out there, is not; left out by a rule it is out of the rule\'s chats; whoever has the account by the person\'s word reads as each list says, as ever', { named, ruled, lead });
+    ok(same(byRule1, [[OPS, NEWS], [NEWS], [NEWS]]), '⑮ …and neither one\'s list of chats names one that the rule closes', byRule1);
+    ok(same(loose, open), '⑮ RED (the nearer lists are not asked): the share of the account opens the very chat', loose); }
   at(ACCOUNT, [conv('lead'), share('one', 'lead')]); const w = await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] }), listed = () => J(channels.accessFor(asker('one'))).includes(FEED);
   ok(w.ok && listed(), '⑨ the member sets its own notification there, and its list of what it may read names the account', w);
   tasks.setTeamLead(T, key(WHO.two)); tasks.unbind(T, key(WHO.lead), { by: 'person' }); const off = await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] }), seen = listed(); tasks.bind(T, key(WHO.lead), { by: 'person' }); tasks.setTeamLead(T, key(WHO.lead));
@@ -167,6 +190,53 @@ console.log('⑭ a thing that is gone');
   ok(same(stays, {}), `⑭ ${Object.keys(goes).join(' · ')}: nobody is left in the row, whoever has it through a team neither`, stays);
   const mute = mutantCopies('team-doors-gone', REPO).load(CF, fs.readFileSync(path.join(REPO, CF), 'utf8').split('removePlaces: true, ').join(''), 'a-row-stays'), red = ['an account of the channels', 'a rule over many chats'].map((w) => goes[w](mute).flatMap((f) => f()).length); ok(same(red, [6, 2]), '⑭ RED (the removal says nothing of the team): both stand in each of its rows, and the next account by that name is theirs', red);
   for (const w of ['an account of the channels', 'a rule over many chats']) goes[w]();
+}
+console.log('⑯ who is woken by a chat of an account that is shared in a team');
+{
+  const W = readingWorld({ name: 'team-rights-wakes', ok }), HUB = engineSource(REPO), hubWith = (from, to, why) => W.M8.load(W.ENGINE, anchored(HUB, from, to, why), why.replace(/[^a-z]+/gi, '-')), LEAD = 'conv-lead', FAR = 'conv-far', NEAR = 'conv-near', CREW = 'T-261228-crew', AWAY = 'T-261228-away', C = (k) => ({ kind: 'conversation', key: k }), S = (k, from) => ({ kind: 'member', team: CREW, key: k, from }), SEEN = { level: 'visible', authority: 'draft' };
+  const CHAT = { door: 'channel-reach', resource: `conversation:${FEED}/${OPS}` }, ACCOUNT = `account:${FEED}`, ROOMS = { chat: { kind: 'conversation', convId: OPS }, account: { kind: 'account' } };
+  /** a row of the account or of a chat, as the person leaves it */
+  const rowIn = (r) => (res, to, except = []) => { const was = r.grants.rowsFor('channel-reach', res)[0] || { to: [], except: [] }, s = r.grants.set('channel-reach', res, { to: to.map((e) => ({ ...e, ...SEEN })), except, removePlaces: was.to.map(GM.principalKey), removeExcept: was.except.map(GM.principalKey) }); if (!s.ok) throw new Error(`NOT FORMED: the row of ${res} (${s.code} ${s.error})`); };
+  /** the lead has the account by its name, shares it with one, and that one with the next: conv-near, conv-far. Each has set its own notification, on the chat or on the account, by that right alone. A message comes there, `then` something changes, and a message comes again → who has been woken after each, «far,near» */
+  const woken = (then, { ENG, at = 'chat', lead = LEAD, all = [C(LEAD), S(NEAR, LEAD), S(FAR, NEAR)] } = {}) => {
+    const nots = new Map(), dark = new Set(), lists = (k) => ({ groups: dark.has(k) ? [] : [CREW, ...(nots.has(k) ? [GM.markNot(CREW, nots.get(k))] : [])], inherited: [], ...(dark.has(k) ? { groupsUnread: true } : {}) });
+    return W.room({ [FAR]: lists(FAR), [NEAR]: lists(NEAR) }, async (r) => {
+      r.grants.setTeams(() => ({ of: (id) => (id === CREW ? { lead, members: [LEAD, NEAR, FAR].map((k) => ({ key: k, keys: [k] })) } : null), facts: (_t, m) => ({ conversationKeys: [m.key], groupIds: lists(m.key).groups, inheritedGroupIds: [], ...(dark.has(m.key) ? { groupsUnreadable: true } : {}) }), kept: () => new Set([...nots.values()].map((x) => GM.thingOf(x.door, x.resource))) }));
+      const row = rowIn(r), land = async (k) => r.landed(k, lists(k)), hears = async (m, where) => { await r.fresh([m], where); return r.counts(); };
+      row(ACCOUNT, all); const s = await r.eng.setGrain(FEED, ROOMS[at], { watchers: [FAR, NEAR].map((id) => ({ principal: { kind: 'agent', id, name: id }, notify: 'wake' })) }); if (!s || !s.ok) throw new Error(`NOT FORMED: their own notifications there (${J(s).slice(0, 300)})`);
+      const out = [await hears(r.last[0])]; await then({ row, all, land, nots, dark }); out.push(await hears(r.last[1])); if (at === 'account') out.push(await hears(r.other[0], NEWS)); if (dark.size) { const who = [...dark]; dark.clear(); for (const k of who) await land(k); await r.look(); out.push(r.counts()); } return out;
+    }, { ENG, to: { kind: 'agent', id: LEAD, name: 'lead' }, watchers: false });
+  };
+  const keep = (k) => async (s) => { s.nots.set(k, CHAT); await s.land(k); }, closed = async (s) => s.row(CHAT.resource, [C(LEAD)], [C(FAR)]), cut = async (s) => s.row(ACCOUNT, [C(LEAD)]), reading = async (s) => { s.row(ACCOUNT, s.all, [{ kind: 'group', id: AWAY }]); s.dark.add(NEAR); await s.land(NEAR); }, besides = async (s) => { s.row(ACCOUNT, [...s.all, { kind: 'group', id: AWAY }]); s.dark.add(NEAR); await s.land(NEAR); }, BY_PLACE = { lead: NEAR, all: [{ kind: 'post', team: CREW }, S(FAR, NEAR)] };
+  const CASES = [
+    ['nothing changes', async () => { }, {}, ['1,1', '2,2']],
+    ['the lead keeps the chat from the first: neither that one nor the next is woken', keep(NEAR), {}, ['1,1', '1,1']],
+    ['…from the second: the first still is', keep(FAR), {}, ['1,1', '1,2']],
+    ['their notifications are the account\'s, and the chat is kept from the first: no turn for it, and one for each by the next chat', keep(NEAR), { at: 'account' }, ['1,1', '1,1', '2,2']],
+    ['the person leaves the second out of the chat', closed, {}, ['1,1', '1,2']],
+    ['the share is taken back', cut, {}, ['1,1', '1,1']],
+    ['the first one\'s Task Groups begin to be read, and the account leaves a group out: neither, until they are read, and then both', reading, {}, ['1,1', '1,1', '2,2']],
+    ['…and their notifications are the account\'s: the same, for each of its chats', reading, { at: 'account' }, ['1,1', '1,1', '1,1', '3,3']],
+    ['…and a group has the account besides: the same', besides, {}, ['1,1', '1,1', '2,2']],
+    ['…and the first one has it as whoever leads: the same', reading, BY_PLACE, ['1,1', '1,1', '2,2']],
+  ];
+  for (const [what, then, more, want] of CASES) { const got = await woken(then, more); ok(same(got, want), `⑯ ${what}`, got); }
+  // …red. A chat that is kept asks nothing: the account's answer is taken for each of its chats, as it was. The judge asked and the account's answer kept (or the other way round) lets nobody through, so both go
+  const ONE_ANSWER = [[' ? at : visibleKeysOf([...(A ? A.scope', ' || true ? at : visibleKeysOf([...(A ? A.scope'], ['CG.hasAnyExcept() || shareAsked(en, grants);', 'CG.hasAnyExcept();'], [', ...rules]) || shareAsked(en));', ', ...rules]));']].reduce((t, [a, b], i) => anchored(t, a, b, `the account speaks for each of its chats, ${i}`), HUB), RED = W.M8.load(W.ENGINE, ONE_ANSWER, 'the-account-speaks'), UNTOLD = hubWith("      else if (p.kind === 'agent' && shareUnjudged(en, p.id)) pks.add(pkOf(p));", '      ', 'what waits is not written down');
+  const red = [await woken(keep(NEAR), { ENG: RED, at: 'account' }), await woken(reading, { ENG: hubWith(': {}, { waiting: true });   // B-1e96', ': {});   // B-1e96', 'a chat row that waits is no row') }), await woken(reading, { ENG: UNTOLD })];   // (a notification on the chat itself is held against that chat\'s own reading: it never went by the account\'s one answer)
+  ok(same(red[0], ['1,1', '2,2', '3,3']), '⑯ RED (the account\'s one answer is taken for each of its chats): both are woken, and billed, with the words of a chat that neither may open', red[0]); ok(same(red[1], ['1,1', '1,1', '1,1']), '⑯ RED (a notification on the chat whose share waits is taken for one that is not in effect): neither hears of it, ever', red[1]); ok(red[2][1] === '1,1' && red[2][2] === '1,2', '⑯ RED (whoever has it by the first one is not written down as waiting): that one never hears of it', red[2]);
+  const GF = 'src/server/channels-grants.js', mute = W.M8.write(GF, anchored(fs.readFileSync(path.join(REPO, GF), 'utf8'), "{ ...GM.bareOf(e), ...(e.kind === 'post' && e.key ? { key: String(e.key) } : {}) }", 'GM.bareOf(e)', 'whose place it is'), 'whose-place'), NOBODYS = W.M8.load(W.ENGINE, anchored(HUB, "require('./channels-grants.js')", `require(${J(mute)})`, 'the lists it asks'), 'whose-place-hub'), led = await woken(reading, { ...BY_PLACE, ENG: NOBODYS }); ok(led[1] === '1,1' && led[2] === '2,1', '⑯ RED (the lead\'s place that is undecided names nobody): whoever leads never hears of it', led);
+  /** the account is shared with the first one, and a rule of it leaves that one out: its list. Then whoever leads has the account, one asker is let in, and another one leads: the very same asker again */
+  const told = (ENG) => { let lead = LEAD; const its = { groups: [CREW], inherited: [] }; return W.room({ [FAR]: its, [NEAR]: its }, async (r) => {
+    r.grants.setTeams(() => ({ of: (id) => (id === CREW ? { lead, members: [LEAD, NEAR, FAR].map((k) => ({ key: k, keys: [k] })) } : null), facts: (_t, m) => ({ conversationKeys: [m.key], groupIds: [CREW], inheritedGroupIds: [] }), kept: () => new Set() }));
+    const row = rowIn(r), ask = (id) => ({ kind: 'agent', id, name: id, groups: [CREW], inheritedGroups: [], msgLevelFor: () => 'none' }), sees = (c) => r.eng.listFor(c).conversations.map((x) => String(x.key)).filter((k) => [OPS, NEWS].some((id) => k === `${FEED}/${id}`)).map((k) => k.slice(FEED.length + 1)).sort(), reads1 = async (c) => (await r.eng.readForAsync(c, FEED, NEWS, {})).ok === true;
+    const rule = await r.eng.setGrain(FEED, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Announcements' }] }, access: [{ principal: { kind: 'agent', id: 'conv-else' }, authority: 'draft' }] }); if (!rule.ok || !rule.grain) throw new Error(`NOT FORMED: a rule (${J(rule).slice(0, 300)})`);
+    row(ACCOUNT, [C(LEAD), S(NEAR, LEAD)]); row(`rule:${rule.grain.id}`, [C('conv-else')], [C(NEAR)]); const list = [sees(ask(NEAR)), await reads1(ask(NEAR))]; row(`rule:${rule.grain.id}`, [C('conv-else')]); const free = [sees(ask(NEAR)), await reads1(ask(NEAR))];
+    row(`rule:${rule.grain.id}`, []); lead = FAR; row(ACCOUNT, [{ kind: 'post', team: CREW }]); await r.eng.membershipChanged(); const c = ask(FAR), first = await reads1(c); lead = LEAD; await r.eng.membershipChanged(); return { list, free, one: [first, await reads1(c), await reads1(ask(FAR))] };
+  }, { ENG, to: { kind: 'agent', id: LEAD, name: 'lead' }, watchers: false }); };
+  const now = await told(), LISTS = await told(hubWith('(CG.keptChats(rec.id).length || ruleLeavesOut(rec.id)) && byShare', 'CG.keptChats(rec.id).length && byShare', 'a rule is not asked')), SAME = await told(hubWith(' || m.teams !== teams', '', 'one asker, one answer'));
+  ok(same(now, { list: [[OPS], false], free: [[NEWS, OPS], true], one: [true, false, false] }), '⑮ the list of a member whom a rule leaves out names no chat of that rule; and one asker that was let in as whoever leads is not, once another one leads', now);
+  ok(same(LISTS.list, [[NEWS, OPS], false]), '⑮ RED (the account\'s one answer is the list\'s): the member reads the name of a chat that it may not open', LISTS.list); ok(same(SAME.one, [true, true, false]), '⑮ RED (its answer is kept while the rows stand still): the one before goes on reading', SAME.one);
 }
 await finish();
 report();

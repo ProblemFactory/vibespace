@@ -10007,7 +10007,7 @@ function create(deps = {}) {
       const cid = cidOfPk(pk);
       if (!en || !pk) return false;
       if (cid === null) return crewWaits(pk);
-      const x = rosterRow(cid);
+      const x = rosterRow(cid); if (shareUnjudged(en, cid) && !stands(pk) && there(pk)) return true;   // (row B-5418: what another one of its team lets it use here, while nobody can say who is in what)
       return beingRead(x) && !stands(pk) && there(pk) && (!endsOf(x) || atAnEnd(pk));
     };
     const look = { stands, waits, there, away: (pk) => { const cid = cidOfPk(pk); return cid !== null && !rosterRow(cid); }, keeps: (pk) => waits(pk) || (!!en && heldFlush.has(`${en.key}|${pk}`) && stays(look, pk, now())) };
@@ -10495,7 +10495,7 @@ function create(deps = {}) {
    *  it was asked to deliver, never a watcher or record more (L3), and that for a member that is away as well (`stays`).
    *  `still` = who is being read NOW: one that began to be read while this batch waited for another is one of them. */
   function holdUnreadWake(rec, convId, en, eff, still, fresh0, owedFor = null) {
-    if ((!still.length && !owedFor) || !Array.isArray(fresh0) || !fresh0.length) return;
+    if ((!still.length && !owedFor && !CG.anyPlace()) || !Array.isArray(fresh0) || !fresh0.length) return;
     let e0 = null; try { e0 = effectiveFor(en); } catch { e0 = null; }
     if (!e0 || !Array.isArray(e0.watchers)) return;
     const given = new Set(eff && Array.isArray(eff.watchers) ? eff.watchers.map((it) => pkOf(it.watcher.principal)) : []);
@@ -10506,6 +10506,7 @@ function create(deps = {}) {
       const w = it && it.watcher, p = w && w.principal;
       if (!p) continue;
       if (p.kind === 'agent' && still.includes(String(p.id)) && (w.via || anyExcept)) pks.add(pkOf(p));
+      else if (p.kind === 'agent' && shareUnjudged(en, p.id)) pks.add(pkOf(p));   // row B-5418: it hears of this chat by what another one of its team lets it use, and nobody can say now whether it may
       else if (p.kind === 'group' && split(w)) for (const c of still) pks.add(pkOf({ kind: 'group', id: p.id, target: c }));
       else if (p.kind === 'everyone' && anyExcept) for (const c of still) pks.add(pkOf({ kind: 'everyone', target: c }));
     }
@@ -14482,7 +14483,7 @@ function create(deps = {}) {
     stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest, directoryLists,
     setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, giveAccount, accountStands, setWatchers, removePattern,
     setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
-    previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, groupDeleted, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
+    previewRule, membersNow, wakeAdmitOf, shareUnjudged, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, groupDeleted, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   } = Object.assign(engineCtx, ChannelsAccess.create(engineCtx));
   const {
     savedMessage, savedUnread, honestyLineFor, proposalsFor, stashAbout, stashGate, outboxView, sendStartsTurn, outboxAttachment, filesSweep, propose, proposeReaction, proposeRecall, compose, composeEach,

@@ -506,12 +506,12 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   function publishReach() { if (!broadcast || reachHold.held()) return; try { broadcast({ type: 'window-reach-updated', reach: reachViews() }); } catch (e) { log.warn?.(`[window] reach broadcast failed: ${e.message}`); } }
   /** row B-5418: a window's list that changes at another door (whoever leads a team, a share in it, what is taken back there): the windows' chips say it, the tick that looks at a lease runs from then on, and whoever held it by that
    *  lets go (letGoByTeam); so it is when a team itself changes, and no list does: another one leads, a member goes, a thing is not for this one */
-  let toSay = null, offGrants = null, offTeams = null, moved = new Set();
-  const soon = (h) => { moved.add(h); if (!toSay) toSay = setImmediate(() => { const all = moved; toSay = null; moved = new Set(); letGoByTeam(all); if (all.size > (all.has(null) ? 1 : 0)) { publishReach(); if (shareHandles().length) ensureTimer(); } }); };
+  let toSay = null, offGrants = null, offTeams = null, moved = new Map();   // the windows whose list changed → did that list name a place in a team, before or after
+  const soon = (h, team = false) => { moved.set(h, team || moved.get(h) === true); if (!toSay) toSay = setImmediate(() => { const all = moved; toSay = null; moved = new Map(); letGoByTeam(all); if (all.size > (all.has(null) ? 1 : 0)) { publishReach(); if (shareHandles().length) ensureTimer(); } }); };
   function hearGrants() {
     if (!offTeams) offTeams = require('./groups-hold.js').onStoreChange(() => { if (keptMoves.length) keptFollows(); if (leases.size) soon(null); });
     const g = offGrants ? null : grantsOf(); if (!g || typeof g.onChange !== 'function') return;
-    offGrants = g.onChange((c) => { if (c && c.door === 'window') soon(String(c.resource)); }) || (() => { });
+    offGrants = g.onChange((c) => { if (c && c.door === 'window') soon(String(c.resource), [c.was, c.row].some((r) => !!r && Array.isArray(r.to) && r.to.some(GM.ofTeam))); }) || (() => { });
   }
   function commitReach() { saveReach(); publishReach(); if (shareHandles().length) ensureTimer(); }
   /** Who the caller IS for reach: every key it answers to + the Task Groups it belongs to RIGHT NOW (D2).
@@ -2085,13 +2085,13 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     return true;
   }
   /** row B-5418: WHOEVER HOLDS A WINDOW BY ITS TEAM LETS GO OF IT when that ends, as at a person's own ✕, and not at its next verb alone: the share is taken back, another one leads, it is out of the team, the lead keeps it from it. `named`: the
-   *  windows whose own list changed; null among them: a team did, and only those are asked that a team gives, or keeps from somebody. What nobody can say now ends nothing */
+   *  windows whose own list changed; null among them: a team did, and only those are asked that a team gives, or keeps from somebody. What nobody can say now ends nothing. The audit names the team only where one had to do with it */
   function letGoByTeam(named) {
     for (const [h, l] of [...leases]) {
       try {
         const rec = l && l.origin !== 'desktop' && sessionLive(l.sessionId) ? liveRecord(h) : null; if (!rec || !(named.has(h) || named.has(null))) continue;
         const v = R.reachFor(heldRecord(rec.id), ctxOf({ sessionId: l.sessionId, session: sessionsMap().get(l.sessionId) })); if (v.level === 'exposed' || v.unreadable || v.unknown) continue;
-        if (named.has(h) || v.kept || reachRecord(rec.id).places) dropUnreached(rec, 'what it had by its team ended', 'team');
+        const team = !!v.kept || named.get(h) === true || !!reachRecord(rec.id).places; if (team) dropUnreached(rec, 'what it had by its team ended', 'team'); else if (named.has(h)) dropUnreached(rec, 'its list was changed, and nobody on it is this one');
       } catch (e) { log.warn?.(`[window] ${h}: whether its holder may use it still was not judged (${(e && (e.code || e.name)) || 'an error'})`); }
     }
   }

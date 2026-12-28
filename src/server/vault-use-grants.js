@@ -391,10 +391,12 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     // stored row as it lies: a card's or a request's word only narrows there, so it is taken; the owner's is not, that one is this Save's own (主开发 r16736)
     const writersOf = (r) => new Map(((r && GM.publicRow(r).to) || []).map((e) => [GM.principalKey(e), new Map(U.scopesOf(e).map((s) => [`${s.kind}\n${s.key}`, s]))]));
     const before = writersOf(verifiedRow(was)), stored = agents ? writersOf(was) : new Map();
+    // row B-5418: «ONLY THIS ONE» STAYS WHERE THE PAGE DOES NOT SAY IT, as at a door that marks nothing (GM.onlyCarried): the vault marks the member anew, so it is laid beside it before that. Read from the row as it lies: the word only narrows
+    const alone = new Set(((was && Array.isArray(was.to)) ? was.to : []).filter((e) => e && e.keeps === true).map((e) => GM.principalKey(e)));
     const saved = v.row.to.map((e) => {
       const pk = GM.principalKey(e), o = before.get(pk) || new Map(), lies = stored.get(pk) || new Map(), narrow = (s) => (s && !U.sharedScope(s) ? s : undefined);
       const sc = U.scopesOf(e).map((s) => { const at0 = `${s.kind}\n${s.key}`, p = o.get(at0) || narrow(lies.get(at0)); return p && ((p.until === s.until && (p.tool || null) === (s.tool || null)) || (agents && !U.sharedScope(p))) ? { ...s, source: p.source, at: p.at } : { ...s, source: 'owner', at: now() }; });
-      return U.scopedMember(e, sc);
+      return U.scopedMember({ ...e, ...(alone.has(pk) ? { keeps: true } : {}) }, sc);
     });
     const rowTo = GM.placesCarried(wasW, saved, Array.isArray(removePlaces) ? removePlaces : []);   // row B-5418: a page's list says nothing of who leads a team or shares in it; what the vault vouches for of that stays, and is marked anew with the row
     const gives = undecided.has(String(id)) || widens(wasW, { to: rowTo, except: v.row.except });

@@ -1093,22 +1093,23 @@ function moveShares(row, team, from, to) {
 // ── a write that did not reach the disk ──────────────────────────────────────
 /** B-574d (主开发 r17398): HOW TWO SETTINGS OF ONE ENTRY MEET — every field of ENTRY_FIELDS, by what it lets the member do. `order`: from
  *  the narrowest up (`absent`: what no word means at its door) · `least`: the smaller number · 'both': what stands in both lists ·
+ *  (`travels`: the most of it that a place in a team may hold, normEntry) ·
  *  'windows': the hours in both, each to its earlier end · 'stays': no right in it (a watcher's pace, who opened a window): the later
  *  word stays, as in every other store. A door whose members carry a mark (`mac`) hands its own meeting (src/vault-use-grant.js
  *  meetMember); asked without it, none of its members stands */
 const MEET = Object.freeze({
   'channel-reach': Object.freeze({ authority: { order: ['draft', 'send'], absent: 'draft' }, level: { order: ['requestable', 'visible'], absent: 'visible' } }),
-  'channel-api': Object.freeze({ tier: { order: ENTRY_FIELDS['channel-api'].tier, absent: 'none' }, perDay: { least: 1000 }, windows: 'windows' }),   // (1000: src/channel-api.js BUDGET_DEFAULT.perDay)
+  'channel-api': Object.freeze({ tier: { order: ENTRY_FIELDS['channel-api'].tier, absent: 'none', travels: 'write-auto' }, perDay: { least: 1000 }, windows: 'windows' }),   // (1000: src/channel-api.js BUDGET_DEFAULT.perDay)
   window: Object.freeze({ origin: 'stays' }),
   'group-visibility': Object.freeze({ level: { order: ['none', 'visible', 'messageable'], absent: 'none' } }),
   'vault-job': Object.freeze({ jobs: 'both', since: 'stays' }),   // (a time of a job that goes, goes with it: normEntry)
   'channel-watch': Object.freeze(Object.fromEntries(Object.keys(ENTRY_FIELDS['channel-watch'] || {}).map((f) => [f, 'stays']))),
 });
-/** WHAT SEVERAL ENTRIES LET ONE DO TOGETHER, each setting at its widest: what a share of it in a team says (row B-5418, src/server/team-gives.js). What is one entry's own (`stays`), and an hour's leave, are not in it → the settings */
+/** WHAT SEVERAL ENTRIES LET ONE DO TOGETHER, each setting at its widest: what a share of it in a team says (row B-5418, src/server/team-gives.js). What is one entry's own (`stays`), and an hour's leave, are not in it; what no place in a team may hold is said as the most that one may (`travels`) → the settings */
 function widestOf(door, entries) {
   const out = {}, all = Array.isArray(entries) ? entries : [];
   for (const [f, how] of all.length ? Object.entries(MEET[door] || {}) : []) {
-    if (how.order) out[f] = how.order[Math.max(...all.map((e) => how.order.indexOf(e[f] === undefined ? how.absent : e[f])))];
+    if (how.order) out[f] = how.order[Math.min(how.travels ? how.order.indexOf(how.travels) : how.order.length, Math.max(...all.map((e) => how.order.indexOf(e[f] === undefined ? how.absent : e[f]))))];
     else if (how.least && all.some((e) => e[f] !== undefined)) out[f] = Math.max(...all.map((e) => (e[f] === undefined ? how.least : e[f])));
   }
   return out;

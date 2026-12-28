@@ -35,7 +35,7 @@ import { vaultSecretForm, secretWord } from './vault-secret-form.js';   // row B
 import { removeAccount, showReauthAccountDialog } from './channel-account-dialogs.js';
 import { passkeyDeleteWords } from './browser-panel-model.js';
 import { namedLiveRows, providerRemoveWords } from './provider-roster.js';   // the Vault window's provider Remove says which conversations run on it (one wording with the roster)
-import { KIND_WORDS, countdownText, CLIPBOARD_CLEAR_MS, PURPOSES, purposeOf, PROVENANCES, provenanceOf, PROVENANCE_FILTERS, stateChipsOf, viewOf, bandItemsOf, bandDoorsOf, SEARCHED_FIELDS } from '../vault-inventory.js'; // PURE: the rows' rules (test-vault-inventory)
+import { KIND_WORDS, countdownText, CLIPBOARD_CLEAR_MS, PURPOSES, purposeOf, PROVENANCES, provenanceOf, PROVENANCE_FILTERS, stateChipsOf, viewOf, bandItemsOf, bandDoorsOf, bandOf, SEARCHED_FIELDS } from '../vault-inventory.js'; // PURE: the rows' rules (test-vault-inventory)
 import { jobExtras } from './vault-job-row.js'; // lane vault-job-approval: the Background jobs an entry is approved for — one chip each, ✕ = take back + stop
 import { useExtras, useSigOf } from './vault-use-row.js'; // lane vault-use-grants: «Who may use it» — the members (hosts, end, uses) + 「Who may use it…」
 import { loadAutomation, automationExtras, showMintDialog } from './vault-automation.js'; // design q-046: «Automation keys» — mint, grant, revoke (never a value)
@@ -46,7 +46,6 @@ import { loadTotp, totpExtras, showTotpAddDialog } from './vault-totp-row.js'; /
 import { totpNote } from './vault-totp-row.js';   // r3275 (4): the two-step grants list's ONE note (its own line: test-vault-kinds-census cuts the line above by its text)
 import { fileExtras, showFileAddDialog, keptLineWords, removeKeptFiles } from './vault-file-row.js'; // lane lg-vault-file (B-0830): a FILE's row — its name, size, kind, the passphrase it needs + Download; 文件…
 import { addOrderOf, familyOf } from '../vault-kinds.js'; // PURE: THE KIND REGISTRY (lane vault-entry-description: familyOf — which kinds carry a name and a description) — which 添加… doors must exist, in its order (scripts/test-vault-kinds-census.mjs)
-import { wordsOf as teamWordsOf } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asks — whom «Always» gives the use to
 import { buttonsOf, savingWords } from '../foryou-actions.js'; // B-ef1b: a band item's DECLARED buttons (the registry's words; runAction runs them)
 import { movedLine, controlKey } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
 import { inboxModel } from './user-todos-actions.js'; // lane vault-window-v2: 「需要你」 = For you's own items (one store, one set of answers)
@@ -737,7 +736,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
 
   // ── 「需要你」 — For you's own open items of origin 'vault' (the same store; answered here = answered there) ──
   const inbox = (() => { try { return inboxModel(app); } catch { return null; } })();
-  function bandDoor(item, door) {
+  function bandDoor(item, { door, words = null, hint = null, alone = false }) {   // (row B-5418: `words`, `alone`: one of a team asks, src/vault-inventory.js bandOf)
     // B-ef1b: a declared button (src/foryou-actions.js buttonsOf) — its own words, run by THE tray's answer (runAction's declared-buttons door)
     if (door.startsWith('btn:')) {
       const answer = door.slice(4), bt = (buttonsOf((item.action && item.action.type) || '') || []).find((x) => x.answer === answer);
@@ -748,13 +747,13 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
       return b;
     }
     const upd = !!(item && item.action && item.action.update);   // B-ab6c (主开发 r5287 must 3): an UPDATE ask says the card's own words — one ask, one set of words
-    const label = door === 'paste' && item && item.action && item.action.kind === 'file' ? t('Choose a file…')   // lane lg-vault-file (B-0830 U2): a FILE ask's door
-      : { allow: t('Allow'), once: t('Allow once'), always: (() => { const w = teamWordsOf(item); return w && w.allow ? t(w.allow.key, w.allow.params) : t('Always for this conversation'); })(), deny: upd ? t('It still works') : t('Deny'), unlock: t('Unlock…'), renew: t('Renew…'), ack: t('Got it'), open: t('Open the row'), paste: upd ? t('Change password') : t('Paste and save…') }[door];
-    const b = btnEl(label, `vw-band-${door}${door === 'once' || door === 'allow' || door === 'unlock' || door === 'paste' ? ' vw-primary' : ''}${door === 'deny' ? ' vw-del' : ''}`);
-    b.dataset.door = door;
+    const label = words ? t(words.key, words.params) : door === 'paste' && item && item.action && item.action.kind === 'file' ? t('Choose a file…')   // lane lg-vault-file (B-0830 U2): a FILE ask's door
+      : { allow: t('Allow'), once: t('Allow once'), always: t('Always for this conversation'), deny: upd ? t('It still works') : t('Deny'), unlock: t('Unlock…'), renew: t('Renew…'), ack: t('Got it'), open: t('Open the row'), paste: upd ? t('Change password') : t('Paste and save…') }[door];
+    const b = btnEl(label, `vw-band-${door}${alone ? '-alone' : ''}${door === 'once' || door === 'allow' || door === 'unlock' || door === 'paste' ? ' vw-primary' : ''}${door === 'deny' ? ' vw-del' : ''}`);
+    b.dataset.door = door; if (hint) b.title = t(hint.key, hint.params);
     const press = async () => {
       if (door === 'paste') { showSecretPasteDialog(inbox, item, { words: inbox.wordsOf(item), detail: inbox.detailOf(item) }); return; }   // lane vault-paste-request: THE paste box (the store resolves the item — the band follows)
-      if (door === 'once' || door === 'always' || door === 'deny' || door === 'allow') { await inbox.runAction(item, door); return; }   // allow: lane vault-entry-description (an agent's proposal of an entry's words)   // THE tray's own answer (src/lib/user-todos-actions.js)
+      if (door === 'once' || door === 'always' || door === 'deny' || door === 'allow') { await inbox.runAction(item, door, alone ? { alone: true } : {}); return; }   // allow: lane vault-entry-description (an agent's proposal of an entry's words)   // THE tray's own answer (src/lib/user-todos-actions.js)
       if (door === 'unlock') { showUnlock(); return; }
       if (door === 'ack') { await inbox.setStatus(item.id, 'done', { shown: item.rowShown || null }); return; }   // r10866: the copy THIS row drew (its closure's)
       const entry = item.action && item.action.entry;
@@ -790,8 +789,8 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
         const rest = failed ? lines.slice(1) : lines;
         if (rest.length) { const more = vwEl('details', 'vw-band-more'); more.append(vwEl('summary', null, t('Details')), vwEl('div', 'vw-band-more-body', rest.join('\n'))); words.append(more); }
         if (savingWords(it, t)) { const s = vwEl('div', 'vw-band-cause', savingWords(it, t)); s.setAttribute('role', 'status'); words.append(s); }   // B-574d
-        const doors = vwEl('span', 'vw-band-doors');
-        for (const d of bandDoorsOf(it)) doors.append(bandDoor(it, d));
+        const doors = vwEl('span', 'vw-band-doors'), its = bandOf(it); if (its.line) words.append(vwEl('div', 'vw-band-cause', t(its.line.key, its.line.params)));
+        for (const d of its.doors) doors.append(bandDoor(it, d));
         el.append(words, doors);
         r = { el, sig: sigB };
         bandEls.set(it.id, r);

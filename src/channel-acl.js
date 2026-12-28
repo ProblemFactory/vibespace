@@ -140,7 +140,7 @@ function applies(ctx, grant, things = null) {
 const thingsFor = (ctx, target) => (target && ctx && ctx.kind === 'agent' && ctx.id && GM.keptAny(factsFor(ctx)) ? GM.channelThings(target) : null);
 /** THE CHATS OF ONE ACCOUNT THAT THE LEAD OF A TEAM KEEPS from this asker (row B-5418) → their keys. For each of them the account's one answer is not its own, as for one a row of its own names */
 const keptKeys = (ctx, adapterId) => (ctx && ctx.kind === 'agent' && ctx.id ? GM.keptUnder(factsFor(ctx), 'channel-reach', `conversation:${adapterId}/`).map((r) => r.slice('conversation:'.length)) : []);
-const keptHere = (ctx, key, adapterId = '') => !!(ctx && ctx.kind === 'agent' && ctx.id) && GM.notForThis(factsFor(ctx), GM.channelThings({ key, adapterId }));
+const keptHere = (ctx, key, adapterId = '') => { const its = thingsFor(ctx, { key, adapterId }); return !!its && GM.notForThis(factsFor(ctx), its); };
 // A CHECK IS A LOOKUP (lane grants-read-is-a-lookup, 主开发 2026-11-16 — the hub's reach walk re-normalised every grant at every
 // check: ~2.5 M normalisations a walk): the grant's one-entry row is normalised ONCE per PRINCIPAL object (the channel door
 // hands the same objects until its store changes — a rule's derived grant is a fresh copy that carries the same principal and

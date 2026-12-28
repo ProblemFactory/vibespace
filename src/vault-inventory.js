@@ -43,6 +43,7 @@ const i18nKey = (s) => s;
  *  below READ it (no second list); scripts/test-vault-kinds-census.mjs checks every surface a family declares. */
 const VK = require('./vault-kinds.js');
 const FA = require('./foryou-actions.js');   // PURE (B-ef1b): a row's DECLARED buttons — the 需要你 band draws them as every surface does
+const TA = require('./team-answer.js');   // PURE (row B-5418): one of a team asks — whom its lasting answer gives the right to
 const VF = require('./vault-file.js');   // PURE (lane lg-vault-file, B-0830): a FILE entry's public facts
 /** The sealed stores, in the window's order — the ids of src/server/vault-engine.js STORE_KEYS `store` (each one key). */
 const STORES = Object.freeze([
@@ -446,6 +447,13 @@ function bandDoorsOf(item) {
   return ['open', 'ack'];
 }
 
+/** …AS THE BAND DRAWS THEM (row B-5418, 主开发 r18803): where one of a team asks, the answer that lasts gives the right to its place in that team, so the one that goes no further stands right behind it and a line says what the first one opens, as on every
+ *  other card (src/team-answer.js wordsOf) → { doors: [{ door, words?, alone?, hint? }], line }, the words as { key, params }; `line` null: nobody of a team asks for what lasts */
+function bandOf(item) {
+  const w = TA.wordsOf(item), last = w ? TA.lastingOf(item) : null, doors = bandDoorsOf(item).flatMap((door) => (w && door === last ? [{ door, words: w.allow }, { door, words: w.alone, hint: w.hint, alone: true }] : [{ door }]));
+  return { doors, line: doors.some((d) => d.alone) ? w.line : null };
+}
+
 // ── THE TWO PRODUCERS' RULES (design q-047 §3.4 — src/server/vault-hooks.js files them, origin 'vault') ──
 /** A use door's refusal → its cause in the card's words (locked / not granted / expired / asks open); anything else is no
  *  failure the owner is told about (a refusal the owner gave — ask_denied, ask_quiet — or a caller's own mistake / retry:
@@ -623,5 +631,5 @@ module.exports = {
   inventoryOf, searchRows, SEARCHED_FIELDS, SORTS, sortRows, REVEAL_MS, REVEAL_PACE_MAX, REVEAL_PACE_CEILING, REVEAL_PACE_MS, CLIPBOARD_CLEAR_MS, PAGE_RE, revealVerdict, paceVerdict, codePaceVerdict, countdownText,
   // lane vault-window-v2 (design q-047 §3): the purposes, the provenance, the state chips, the window's view, the band, the two producers' rules
   ORIGINS, PURPOSES, PURPOSE_IDS, purposeOf, groupByPurpose, PROVENANCES, PROVENANCE_IDS, PROVENANCE_FILTERS, provenanceOf, provenanceFilterOf, EXPIRY_WARN_MS, stateChipsOf, viewOf,
-  BAND_MAX, bandItemsOf, bandDoorsOf, USE_FAIL_CAUSES, USE_FAIL_ONLY, USE_FAIL_NO_MODE, USE_FAIL_MERGE_MS, USE_FAIL_HEADS, USE_FAIL_HEADS_NO_VERB, USE_FAIL_NO_TARGET, USE_FAIL_LINES, USE_FAIL_REACH_LINES, USE_FAIL_NAMELESS, useFailVerdict, useFailCard, rotateCard, keysRevokedCard,
+  BAND_MAX, bandItemsOf, bandDoorsOf, bandOf, USE_FAIL_CAUSES, USE_FAIL_ONLY, USE_FAIL_NO_MODE, USE_FAIL_MERGE_MS, USE_FAIL_HEADS, USE_FAIL_HEADS_NO_VERB, USE_FAIL_NO_TARGET, USE_FAIL_LINES, USE_FAIL_REACH_LINES, USE_FAIL_NAMELESS, useFailVerdict, useFailCard, rotateCard, keysRevokedCard,
 };

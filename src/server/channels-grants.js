@@ -165,7 +165,9 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   const anyPlace = (door = DOORS.reach, res = null) => (res === null ? placedOf(door).size > 0 : placedOf(door).has(String(res)));
   let heldNow = null; const KEPT = Symbol('kept');
   const inRun = () => { if (!heldNow) { const mine = heldNow = new Map(); queueMicrotask(() => { if (heldNow === mine) heldNow = null; }); } return heldNow; };
-  const teamsMoved = () => { heldNow = null; };
+  let teamsGen = 0; const teamsMoved = () => { heldNow = null; teamsGen++; };
+  /** …and whoever keeps an answer beyond such a run (one asker's, of an account: channels-access.js) goes by this beside the rows' generation: another one leads, and no row moved */
+  const teamsAt = () => teamsGen;
   /** WHAT SOME TEAM'S LEAD KEEPS FROM ONE OF IT, as the store says it, read once a run. Where nobody shares anything there is nothing to ask */
   const keptNow = () => { const m = inRun(); if (!m.has(KEPT)) { const s = S(); m.set(KEPT, s && typeof s.keptInTeams === 'function' ? s.keptInTeams() : new Set()); } return m.get(KEPT); };
   /** …this chat? For one that is, the account's one answer is not its own: a share of the account is judged for it by its name */
@@ -174,18 +176,19 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   const keptChats = (adapterId) => { const at = GM.thingOf(DOORS.reach, RES.conversation(`${adapterId}/`)), head = at.length - `${adapterId}/`.length; return anyPlace() ? [...keptNow()].filter((x) => x.startsWith(at)).map((x) => x.slice(head)) : []; };
   /** …the entries that stand in row `res` today by such a place, each by name. One that nobody can work out now stays a place: the channel's judge says «not known now» of it. `wider` = the grains this one lies in, the nearest
    *  first (a rule's, the account's): whoever shares one chat may have it by one of them. `things` = WHAT IS ASKED ABOUT (GM.channelThings: the chat and its account): a share of the account gives a member no chat that is kept from
-   *  it, and none that is kept from whoever shares it. Only those that somebody is kept from count, so a walk over every chat asks a row once */
-  function inTeams(door, res, wider = [], things = []) {
+   *  it, and none that is kept from whoever shares it. Only those that somebody is kept from count, so a walk over every chat asks a row once.
+   *  `nearer` = the grains of that chat that are nearer than this one: whom the person left out of one of them no share of this one reaches. Only those that leave somebody out count, for the same reason */
+  function inTeams(door, res, wider = [], things = [], nearer = []) {
     if (!anyPlace(door, res)) return NO_GRANTS;
-    const m = inRun(), its = things.length && keptNow().size ? things.filter((x) => keptNow().has(GM.thingOf(x.door, x.resource))) : [];
-    const k = [door, res, ...wider, '', ...its.map((x) => x.resource)].join('\u0000'); let v = m.get(k);
-    if (!v) m.set(k, v = S().heldRows(door, String(res), wider, its).flatMap((r) => r.to).filter((e) => GM.ofTeam(e) || (e.worked && e.worked.team)).map((e) => ({ e, principal: GM.toChannelPrincipal(e) || GM.bareOf(e) })));
+    const m = inRun(), its = things.length && keptNow().size ? things.filter((x) => keptNow().has(GM.thingOf(x.door, x.resource))) : [], closer = nearer.filter((r) => rowOf(door, r).except.length);
+    const k = [door, res, ...wider, '', ...its.map((x) => x.resource), '', ...closer].join('\u0000'); let v = m.get(k);
+    if (!v) m.set(k, v = S().heldRows(door, String(res), wider, its, closer).flatMap((r) => r.to).filter((e) => GM.ofTeam(e) || (e.worked && e.worked.team)).map((e) => ({ e, principal: GM.toChannelPrincipal(e) || { ...GM.bareOf(e), ...(e.kind === 'post' && e.key ? { key: String(e.key) } : {}) } })));   // (the lead's place, undecided: who leads now is said beside it)
     return v;
   }
   /** …as reach grants of `scope`, in the shape of grantsOf (`origin` 'team': no line of a list, so nothing that replaces or removes a line touches it) */
-  const teamGrants = (res, scope, wider, things) => inTeams(DOORS.reach, res, wider, things).map(({ e, principal }) => ({ principal, scope, level: e.level === 'requestable' ? 'requestable' : 'visible', origin: 'team', at: e.at || null, by: e.by || null, except: [] }));
+  const teamGrants = (res, scope, wider, things, nearer) => inTeams(DOORS.reach, res, wider, things, nearer).map(({ e, principal }) => ({ principal, scope, level: e.level === 'requestable' ? 'requestable' : 'visible', origin: 'team', at: e.at || null, by: e.by || null, except: [] }));
   /** …as access rows, in the shape of accessOf: may it send with nobody asked */
-  const teamAccess = (res, wider, things) => inTeams(DOORS.reach, res, wider, things).map(({ e, principal }) => ({ principal, authority: e.authority === 'send' ? 'send' : 'draft', createdAt: e.at || null, updatedAt: e.at || null, createdBy: e.by || null, except: [] }));
+  const teamAccess = (res, wider, things, nearer) => inTeams(DOORS.reach, res, wider, things, nearer).map(({ e, principal }) => ({ principal, authority: e.authority === 'send' ? 'send' : 'draft', createdAt: e.at || null, updatedAt: e.at || null, createdBy: e.by || null, except: [] }));
   /** …as the raw-API rows of one credential, in the shape of apiGrants: whoever is kept from the account gets no raw road to it by a share either */
   const teamApi = (cred) => inTeams(DOORS.api, cred, [], GM.channelThings({ adapterId: String(cred) })).filter(({ e }) => e.tier).map(({ e, principal }) => ({ principal, scope: { kind: 'adapter', id: String(cred) }, level: 'hidden', origin: 'team', api: e.tier, ...(e.perDay ? { perDay: e.perDay } : {}), at: e.at || null, by: e.by || null, except: [] }));
   /** …does the credential's list name a place in a team, one of these tiers (none said: any)? Then who may do what there changes with the team, and what was allowed for good by it is judged with every change of one */
@@ -553,7 +556,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     // r5982 (a): an exception ADDED takes access away too (a Task Group's or All agents' member left out) — the window-only entries end
     const storedEx = new Set(rowOf(DOORS.api, cred).except.map((e) => GM.principalKey(e)));
     const exceptGrew = except !== undefined && exceptEntries(except).some((e) => !storedEx.has(GM.principalKey(e)));
-    const othersShrank = exceptGrew || storedTo.some((e) => !(Array.isArray(e.windows) && e.windows.length && !e.tier) && shrank(e));
+    const othersShrank = exceptGrew || storedTo.some((e) => !GM.ofTeam(e) && !(Array.isArray(e.windows) && e.windows.length && !e.tier) && shrank(e));   // (row B-5418: a place in a team is never on the page's list, and stays on this one: nobody's access went)
     const kept = new Map(storedTo.filter((e) => e && Array.isArray(e.windows) && e.windows.length).map((e) => [GM.principalKey(e), e])
       .map(([k, e]) => [k, { e, windows: (e.tier ? shrank(e) : othersShrank) ? [] : e.windows.filter((w) => Number(w.until) > t0) }]));
     const to = nextTo.map((e) => { const k = GM.principalKey(e), w = kept.get(k); if (!w) return e; kept.delete(k); return w.windows.length ? { ...e, windows: w.windows } : e; });
@@ -632,7 +635,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   }
 
   return {
-    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, anyPlace, teamsMoved, keptChat, keptChats, apiPlaced, teamGrants, teamAccess, judgedApi, apiStampOf, watchOf,
+    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, anyPlace, teamsMoved, teamsAt, keptChat, keptChats, apiPlaced, teamGrants, teamAccess, judgedApi, apiStampOf, watchOf,
     watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, grainGives, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S, landing: (fn, then, how) => GS.landing(S(), fn, then, how), onNotSaved: (fn) => { notSaved = fn; },
     notGiven: () => ({ ok: false, code: 'not_written', error: GS.NOT_SAVED.given, grantHalf: 'given' }),   // B-574d: what a door answers for a right that the disk did not take and that is taken back already
     close: () => { if (bound && typeof bound.landNow === 'function') bound.landNow('grants.json, the channels engine stops'); },   // B-574d: a stopped engine leaves no row of its doors in the air (its own files land in its store's close)

@@ -761,7 +761,7 @@ const teamLine = require('./team-line-read.js').create({ call: (op, p, o) => { c
 const teamShares = {
   grants: () => require('./grants-store.js').store(), vault: () => vault, teams: require('./team-facts.js').placesOver({ tasks: () => getTasks && getTasks(), sessions: () => activeSessions, statusKey: (s, id) => sessionStatusKey(s, id), ended: endedGroupsOf }),
   answers: (f) => { if (!mayUseNow) throw Object.assign(new Error('the hub is still starting: nothing was done, ask again in a moment'), { paused: true }); return mayUseNow.answersOf(f); }, groupName: (id) => { const tk = getTasks && getTasks(); return (tk && tk.lineageNameOf(id)) || ''; },
-  doors: { channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, connections: () => (mayUseDoors ? mayUseDoors() || {} : {}).connections || null, vault: () => vaultUseGrants, keyOfGrant: (id) => automation.keyOfGrant(id) },
+  doors: { channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, connections: () => (mayUseDoors ? mayUseDoors() || {} : {}).connections || null, vault: () => vaultUseGrants, keyOfGrant: (id, how) => automation.keyOfGrant(id, how) },
 };
 // row B-5418: WHAT AN AGENT DOES IN ITS TEAM, by the verbs that a key's calls go through; and in which mode a member comes back when nobody pressed (src/server/inbox-reopen.js asks `teamStart`)
 const teamFacts = require('./team-acts.js').factsOver({ accounts: getAccounts, defaults: (agent) => require('./conversation-ops.js').openDefaults(agent, { accounts: getAccounts(), ...automationSettings }), catalog: (agent) => require('./conversation-ops.js').catalogRows(agent),

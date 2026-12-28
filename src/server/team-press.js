@@ -192,7 +192,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   /** who has a thing by a place in a team, by name: for the page of that thing; and one of the places goes */
   const places = ({ door, resource } = {}) => { const h = store('who has it in a team'); if (!h.ok) return h; const r = own.places({ door, resource }); return r.ok ? { ok: true, places: r.places.map((p) => ({ ...p, title: (h.tk.get(p.team) || {}).title || p.team, ...(p.lead ? {} : { toName: nameNow(keyIn(h.tk, p.team, p.to)), fromName: nameNow(keyIn(h.tk, p.team, p.from)) }) })) } : r; };
   const keyIn = (tk, id, cid) => ((tk.get(id) || {}).sessions || []).find((k) => sameConversation(k, cid)) || cid;
-  const cutPlace = async (what = {}) => { const r = await own.cutPlace(what); if (r.ok && !r.already) log(`the person took ${what.door} from a place in a team`); return r; };
+  const cutPlace = async (what = {}) => { const h = store('taking a thing back from a place in a team'); if (!h.ok) return h; const r = await own.cutPlace(what); if (!r.ok || r.already) return r; log(`the person took ${what.door} from a place in a team`); return { ok: true, lost: r.lost.map((k) => nameNow(keyIn(tasks(), r.team, k))), ...(r.unsure ? { unsure: true } : {}) }; };
 
   return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways };
 }

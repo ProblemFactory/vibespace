@@ -57,21 +57,23 @@ vibespace-team take "Web page" browser-profile:bp-0a1b2c3d
   passed on of a key is over.
 - The member is told nothing by this. Write to it what it may use now, and what for.
 - `take` takes back what you gave. The lead takes back whatever was shared with a member. The answer says where the member may
-  use the thing all the same, and by whom.
+  use the thing all the same, and by whom; and who else has it no more, for they had it from there (or that this cannot be told now).
 
 **Not for this one.** `take <member> <what> --not` keeps a thing from one member, whoever shares it and whatever the team has by its
 Task Group. The lead may say that, and a member that has the right to `give` over that one. What the user gave the member by its own
 name stands, and only the user takes that. Whoever said it lifts it with `give`, and so does the lead. `take <member> --no-sharing`:
-that member lets nobody else use what it has; `give <member> --sharing` lifts that.
+that member lets nobody else use what it has; `give <member> --sharing` lifts that. One chat is kept from the member's list and its
+messages; the raw API of the account knows no single chat, so where the member has that, the answer says so.
 
 | Code | What it means |
 |---|---|
 | `no_such_thing` | there is no such thing, or you may not use it: which of the two is not said |
 | `what_unclear` | more than one thing has that name; the answer has the word of each |
-| `yours_alone` | the user gave it to you alone, or a Task Group has it for its own members alone |
+| `yours_alone` | the user gave it to you alone, or to the lead alone |
+| `other_group` | you have it through another Task Group, and the user chose who is in that one: the user gives it to the member |
 | `by_lead` | an automation key: only whoever leads the team lets another one use it |
-| `not_shared` | a login that you stored yourself, or a rule that covers many chats: name one chat |
-| `left_out` | the user left that member out of it by name |
+| `not_shared` | a login or an entry of the vault that you stored yourself, or a rule that covers many chats: name one chat |
+| `left_out` | the user left that member out of it |
 | `kept_from` | «not for this one» stands, and the answer says whose word it is |
 | `no_sharing` | somebody said that you share nothing: ask your lead |
 | `nothing_to_take` | you gave the member nothing of that; the answer says by whom it has it |

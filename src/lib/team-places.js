@@ -1,9 +1,11 @@
 // WHO HAS A THING THROUGH A TEAM, ON THE PAGE OF THAT THING (row B-5418; 主开发 r18278, lane bl-design). Whoever leads a team may have it, and two members may share it. Neither is a line of the list that the page saves (written
 // back from there it would be the person's own word for one conversation), so they stand under that list by themselves, each with the press that takes it back: GET / DELETE /api/teams/places (src/server/team-gives.js `places`,
-// `cutPlace`). Where no team has the thing nothing is drawn; what could not be read is said. Read again when a list of who may use what changes, and when a team that stands here does (another leads, a member goes), for as long as the page stands.
+// `cutPlace`), and who else has it no more by that is said. Where no team has the thing nothing is drawn; what could not be read is said. Read again when a list of who may use what changes, and when a team that stands here does (another leads, a member goes), for as long as the page stands.
 import { fetchJson, showToast, getStateSync } from './utils.js';
 import { t } from './i18n.js';
-import { teamNo } from './team-words.js';
+import { teamNo, lostWords } from './team-words.js';
+import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
+import { reachWord } from './automation-reach.js';
 import { touches } from '../task-delta.js';
 
 const LATER_MS = 300, URL = '/api/teams/places';
@@ -18,9 +20,9 @@ const HINT = {
 
 /** one of them in words: who it is, and by what */
 export function placeWords(p) {
-  if (p.lead) return { who: t('Whoever leads “{team}”', { team: p.title }), by: p.alone ? t('for the lead alone') : t('may let the members use it') };
-  const holds = p.holds === false ? t('it gives nothing now') : p.holds === null ? t('whether it counts cannot be told now') : '', by = t('shared by “{name}”', { name: p.fromName });
-  return { who: t('“{name}” of “{team}”', { name: p.toName, team: p.title }), by: holds ? `${by} · ${holds}` : by };
+  const holds = p.holds === false ? t('it gives nothing now') : p.holds === null ? t('whether it counts cannot be told now') : '', of = (...words) => words.filter(Boolean).join(' · ');
+  if (p.lead) return { who: t('Whoever leads “{team}”', { team: p.title }), by: of(p.alone ? t('for the lead alone') : t('may let the members use it'), p.reach && reachWord(p.reach), holds !== t('it gives nothing now') && Number.isFinite(p.until) && t('until {time}', { time: stampAt(p.until, { now: Date.now(), words: true }) }), holds) };
+  return { who: t('“{name}” of “{team}”', { name: p.toName, team: p.title }), by: of(t('shared by “{name}”', { name: p.fromName }), holds) };
 }
 
 /**
@@ -52,7 +54,7 @@ export function teamPlaces(things, { live = () => true, hint = 'save', on = null
   const busy = new Set();
   async function cut({ key, door, resource, place }) {
     if (busy.has(key)) return; busy.add(key);
-    try { const r = await fetchJson(URL, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ door, resource, place }) }); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); } finally { busy.delete(key); }
+    try { const r = await fetchJson(URL, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ door, resource, place }) }); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); else if (lostWords(r.lost, !!r.unsure)) showToast(lostWords(r.lost, !!r.unsure), { type: 'info', duration: 9000 }); } finally { busy.delete(key); }
     await read();
   }
   const sync = getStateSync(), ws = (sync && sync.ws) || null, ends = () => { try { sync.off('grants', '*', heard); } catch { /* none */ } if (ws) ws.offGlobal(ofTeams); }, heard = () => { if (!live()) { ends(); return; } if (!timer) timer = setTimeout(() => { timer = null; if (live()) read(); }, LATER_MS); };

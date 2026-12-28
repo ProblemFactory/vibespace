@@ -17,7 +17,7 @@ const real = GS.create({ memory: true });
 /** `blind`: the one store answers the row as it is stored to whoever asks for today's; `unread`: the Task Groups are not read; `deaf`: the lists of a caller without the word of its lead */
 const flags = { blind: false, unread: false, deaf: false };
 /** the one store, as every door has it */
-const grants = new Proxy(real, { get: (o, k) => (flags.blind && k === 'heldRows' ? o.rowsFor : flags.blind && k === 'heldOfDoor' ? o.rowsOfDoor : flags.blind && k === 'heldFrom' ? (rs) => rs : o[k]) });
+const grants = new Proxy(real, { get: (o, k) => (flags.blind && k === 'heldRows' ? o.rowsFor : flags.blind && k === 'heldFrom' ? (rs) => rs : o[k]) });
 const tasks = new TaskGroupManager({ dataDir: sub('groups'), homeDir: sub('home'), grants }), T = tasks.createTeam({ title: 'Harbour works' }).id;
 for (const w of ['lead', 'one', 'two']) tasks.bind(T, key(WHO[w])); tasks.setTeamLead(T, key(WHO.lead));
 const statusKey = (s, id) => (s.claudeSessionId ? key(s.claudeSessionId) : `webui:${id}`), READ = new Error('not read');
@@ -113,8 +113,8 @@ const DOORS = {
   },
 };
 const asked = async (d) => { const out = {}; for (const w of IDS) out[w] = await d.ask(w); return out; }, is = (lead, one, two, out = NO) => ({ lead, one, two, out });
-/** a row as a scene wants it, whole: a place in a team that it held before leaves by its name, as no other write takes one away */
-const lays = (door, res, to) => { const r = real.set(door, res, { to, except: [], removePlaces: (real.rowsFor(door, res)[0] || { to: [] }).to.map(GM.principalKey) }); if (!r.ok) throw new Error(`the row of ${door} ${res} is refused: ${r.code} ${r.error}`); };
+/** a row as a scene wants it, whole: a place in a team that it held before, or whom it left out, leaves by its name, as no other write takes one away */
+const lays = (door, res, to, except = []) => { const was = real.rowsFor(door, res)[0] || { to: [], except: [] }, r = real.set(door, res, { to, except, removePlaces: was.to.map(GM.principalKey), removeExcept: was.except.map(GM.principalKey) }); if (!r.ok) throw new Error(`the row of ${door} ${res} is refused: ${r.code} ${r.error}`); };
 const put = (d, to) => { if (d.put) return d.put(to); const [door, res, more] = d.row; lays(door, res, to.map((e) => ({ ...e, ...(more || {}) }))); };
 const places = (d) => (real.rowsFor(d.row[0], d.row[1])[0] || { to: [] }).to.filter(GM.ofTeam).map(GM.principalKey), BOTH = [post, share('one', 'lead')].map(GM.principalKey);
 /** …and a row with nobody in it: the door's own «nobody», and whoever has it through a team by the name of the place (a key's grant goes whole) */

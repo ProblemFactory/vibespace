@@ -2446,9 +2446,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   // very write it makes — another signature ⇒ nothing is written, the card is drawn again with the words of now (redrawRun /
   // redrawRequest: `ask_redrawn`) and the owner answers again (what you approve is what runs).
   // → [{id, kind, key, scope, was, expired}] (one per replaced scope, every entry).
-  function changesOf(conv, ids, write, whom = null) {   // `whom`: whom this press gives it to, else what a card drawn now would
+  function changesOf(conv, ids, write, whom = null) {   // `whom`: whom this press gives it to; else the one that a card drawn now is drawn for
     if (!useGrants || !conv || !write) return [];
-    const principal = write.window ? { kind: 'conversation', key: String(conv) } : holderOf(whom || whomOf(conv));   // (an hour is that conversation's own)
+    const principal = write.window ? { kind: 'conversation', key: String(conv) } : holderOf(whom || drawnFor(conv));   // (an hour is that conversation's own)
     const out = [];
     for (const id of ids) {
       let j = null;
@@ -2460,6 +2460,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   }
   /** row B-5418: WHOM A LASTING ANSWER LETS USE AN ENTRY (src/team-answer.js given): whoever leads, where the lead of a team asked; the conversation itself anywhere else. `for`: that conversation, whose exception the press lifts */
   const whomOf = (conv, who = null, to = null) => (typeof to === 'function' ? to(String(conv), who) : TA.given({ key: conv, name: who, now: placeOf(String(conv)) }));
+  /** …AND WHOM THE CARD OF NOW IS DRAWN FOR (row B-5418, 主开发 r18803): the place in its team that the page shows on it, so what the card says it changes is said of the very entry that its press writes */
+  const drawnFor = (conv, who = null) => { const now = placeOf(String(conv)); return TA.given({ key: conv, name: who, now, place: TA.wordOf(now) }); };
   const holderOf = (whom) => ({ ...whom.to, for: whom.for });
   const changeSigOf = (list) => JSON.stringify((list || []).map((c) => [c.id, c.kind, c.key, c.was, !!c.expired]));
   /** r4 (D): the audit line's record of what a write DID (standOpen's per-entry `changes` from the ONE writer): per entry, the
@@ -2622,7 +2624,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     }
     if (!gh.length && !token) return named('scope_required');
     const who = String(VB.actorName(caller.name, 'a conversation')).slice(0, 80);
-    const principal = holderOf(whomOf(caller.conversationId, who));
+    const principal = holderOf(drawnFor(caller.conversationId, who));
     const grant = { hosts: gh, commands: token ? [token] : null, until: null, tool: tl, source: 'request' };   // r3/r3b: it replaces a member with an end — never widens it
     // r2 (MAJOR 1): THE OWNER'S ROW RULES — the ONE validator setRow / addMember read (useGrants.judgeMember) judges the row this
     // Allow would write BEFORE the card is filed: a row the owner could not save is never asked for, never written

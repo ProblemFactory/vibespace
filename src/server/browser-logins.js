@@ -163,8 +163,8 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   }
 
   const rowsOf = (resource) => { const g = store(); return g ? g.rowsFor(BL.DOOR, resource) : []; };
-  /** …AS THEY HOLD TODAY, for a verdict (row B-5418): every row that may let somebody have the login `resources` names, narrowest first; one shared in a team stands while whoever shared it has it by that row or by a wider one */
-  const heldOf = (resource, all = [resource]) => { const g = store(); return g ? g.heldRows(BL.DOOR, resource, all.slice(all.indexOf(resource) + 1), all) : []; }, heldFor = (resources) => resources.flatMap((r) => heldOf(r, resources) || []);
+  /** …AS THEY HOLD TODAY, for a verdict (row B-5418): every row that may let somebody have the login `resources` names, narrowest first; one shared in a team stands while whoever shared it has it by that row or by a wider one, and the person left the one it is for out of none of them */
+  const heldOf = (resource, all = [resource]) => { const g = store(), i = all.indexOf(resource); return g ? g.heldRows(BL.DOOR, resource, all.slice(i + 1), all, all.slice(0, i)) : []; }, heldFor = (resources) => resources.flatMap((r) => heldOf(r, resources) || []);
   const blocked = (actor, origin) => { try { const host = BL.hostOf(origin); vault.blocked?.(VB.actorOf(actor), host ? VB.wait('web-login', host) : VB.wait('web-login-any')); } catch { /* */ } };   // B-627b follow 2: a kind of wait (the site's host its thing), the caller's name or none — never an English verb or «An agent»
   const use = (name, { conv = null, actor = null, outcome = 'filled', purpose = '', left = false } = {}) => {   // `left`: the value was typed into the page (主开发 r8282 (1): never counted)
     try { return vault.noteUse(name, { by: 'agent', door: BL.DOOR, conv }, { outcome, purpose, actor, ...(left === true ? { left: true } : {}) }) || { receipt: null }; }

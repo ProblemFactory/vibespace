@@ -39,7 +39,7 @@
  *      rowsForPrincipal(facts)       → [{door, resource, ok, via, code, entry}] — every row that ADMITS the principal
  *                                      or EXCEPTS it («what may conversation X reach»; `facts` = admits' facts)
  *      whoMayUse(door, resource)     → {to, except} — «who may use resource Y» (the public row's two lists)
- *      heldRows(door, resource, wider?) → [row] — FOR A JUDGE: the same as it holds today, where the row names a place in a team
+ *      heldRows(door, resource, wider?, parts?, nearer?) → [row] — FOR A JUDGE: the same as it holds today, where the row names a place in a team
  *    `onChange(fn)` → fn({door, resource, row, was, by}) at each change of a row in memory (a door's live re-judge hook), what a failed
  *    write takes back among them (`why: 'not-landed'`).
  */
@@ -145,18 +145,17 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     return out;
   };
   /** THE SAME TWO, AS THEY HOLD TODAY (row B-5418, 主开发 r18278 (4)): where a row names a place in a team, whoever that is now stands in it by name (src/grant-held.js). FOR THE JUDGES ALONE: whoever changes a list, and a page that shows
-   *  one, reads it as stored, above, and a row that was worked out is refused by the write (`worked_out`). `wider`: the resources this one is part of, the nearest first, by which whoever shares it may have it too. While the Task Groups are not read the stored row is answered: it lets nobody in by such a place, and the judge says «not known now» */
-  let places = null; const today = (rs, wider, meet, parts = []) => { if (!places || !rs.some((r) => Array.isArray(r.to) && r.to.some(GM.ofTeam))) return rs; let teams; try { teams = places(); } catch { return rs; } return rs.flatMap((r) => HELD.heldRows(r, teams, { wider, meet, parts })); };
-  api.heldRows = (door, resource, wider = [], parts = []) => {
-    // WHAT IS ASKED ABOUT GOES ALONG TO EACH WIDER ROW: a member the lead keeps from this one chat gets it by no share of the account, and passes it on by none. Each row of the chain is worked out once an asking
-    const chain = [resource, ...wider], all = [...chain, ...parts], done = new Map(), of = (i) => { if (!done.has(i)) done.set(i, today(api.rowsFor(door, chain[i]), () => chain.slice(i + 1).flatMap((_w, j) => of(i + 1 + j)), undefined, all)); return done.get(i); };
-    return of(0);
+   *  one, reads it as stored, above, and a row that was worked out is refused by the write (`worked_out`). `wider`: the resources this one is part of, the nearest first, by which whoever shares it may have it too; `nearer`: those of a part of it that is asked about, whose lists may leave out whom a share is for. While the Task Groups are not read the stored row is answered: it lets nobody in by such a place, and the judge says «not known now» */
+  let places = null; const today = (rs, wider, meet, parts = [], nearer = []) => { if (!places || !rs.some((r) => Array.isArray(r.to) && r.to.some(GM.ofTeam))) return rs; let teams; try { teams = places(); } catch { return rs; } return rs.flatMap((r) => HELD.heldRows(r, teams, { wider, nearer, meet, parts })); };
+  api.heldRows = (door, resource, wider = [], parts = [], nearer = []) => {
+    // WHAT IS ASKED ABOUT GOES ALONG TO EACH WIDER ROW: a member the lead keeps from this one chat gets it by no share of the account, and passes it on by none. So does one whom the person's own list of that chat leaves out. Each row of the chain is worked out once an asking
+    const chain = [...nearer, resource, ...wider], all = [...chain, ...parts], done = new Map(), of = (i) => { if (!done.has(i)) done.set(i, today(api.rowsFor(door, chain[i]), () => chain.slice(i + 1).flatMap((_w, j) => of(i + 1 + j)), undefined, all, () => chain.slice(0, i).flatMap((r) => api.rowsFor(door, r)))); return done.get(i); };
+    return of(nearer.length);
   };
   /** the things (GM.thingOf) that whoever leads a team keeps from one of it: what a judge that asks by a wider thing's row (the chats of an account) must name. Unread: none, for then no place in a team lets anybody in */
   api.keptInTeams = () => { if (!places) return new Set(); try { return places().kept(); } catch { return new Set(); } };
-  api.heldOfDoor = (door) => today(api.rowsOfDoor(door));
   /** …OF ROWS THE JUDGE HAS IN HAND: a door that marks its entries (the vault's) holds the stored row against the marks first, and asks this of what is left. `meet`: how two settings of that door meet along a share */
-  api.heldFrom = (rs, { meet, wider = [], parts = [] } = {}) => today(rs, wider, meet, parts);
+  api.heldFrom = (rs, { meet, wider = [], parts = [], nearer = [] } = {}) => today(rs, wider, meet, parts, nearer);
   /** …the reader of the teams (src/server/team-facts.js placesOver), handed once at the hub's start. None: a place in a team lets nobody in */
   api.setTeams = (fn) => { places = typeof fn === 'function' ? fn : null; };
   /** Every row that admits or excepts this principal — `facts` as `admits` takes them. */

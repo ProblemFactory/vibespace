@@ -23,6 +23,9 @@ export const andThroughTeam = (who) => (who ? t('{who}, and through a team', { w
 /** …and the chip that stands for them in a row of chips */
 export const teamChip = () => ({ name: t('Through a team'), tip: t('Whoever leads a team, or somebody that one of a team lets use it. Where you choose who may use this, each is named.') });
 
+/** WHO ELSE HAS A THING NO MORE, once it was taken back from one of a team: whoever had it from that one (row B-5418, 主开发 r18803). `names` · `unsure`: of somebody it cannot be told now · '' = nobody else */
+export const lostWords = (names, unsure = false) => [Array.isArray(names) && names.length ? t('Taken from {names} too: they had it through that.', { names: names.map((n) => `“${n}”`).join(t(', ')) }) : '', unsure ? t('Whether somebody else had it through that cannot be told right now.') : ''].filter(Boolean).join(' · ');
+
 const NO = {
   title_missing: () => t('Give the team a name first'),
   cannot_lead: (r) => t('That conversation cannot lead: {why}', { why: cannotLead(r) || r.error || '' }),
@@ -46,6 +49,8 @@ const NO = {
   TASK_GROUPS_UNREAD: () => t('Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.'),
   not_ready: () => t('VibeSpace is still starting. Try again in a moment.'),
   teams_not_open: () => t('Teams are not open yet: nothing was made'),
+  cross_site: () => t('Only a press on this page can do that'),
+  human_only: () => t('Only a press on this page can do that'),
 };
 /** does this page have words of its own for that code */
 export const knowsNo = (code) => typeof code === 'string' && Object.hasOwn(NO, code);

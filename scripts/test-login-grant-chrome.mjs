@@ -114,6 +114,7 @@ web.post('/api/vault/web-logins/grants', (req, res) => {
 });
 web.post('/api/vault/web-logins/ungrant', (req, res) => { posted.push({ url: req.url, body: req.body }); res.json({ ok: true, removed: true }); });
 web.post('/api/vault/web-logins/totp', (req, res) => { posted.push({ url: req.url, body: req.body }); res.json({ ok: true, name: req.body.name, totpName: req.body.totpName || null, changed: true }); });
+web.get('/api/teams/places', (req, res) => res.json({ ok: true, places: [] }));   // (row B-5418: nobody has it through a team; any other answer is a look that failed, and is said)
 web.all(/^\/api\//, (req, res) => res.json({}));
 web.get('/', (req, res) => res.type('html').send(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><style>body{margin:0;background:var(--bg-root)}</style></head><body><script src="/ui.js"></script></body></html>`));
 const PORT = await freePort();

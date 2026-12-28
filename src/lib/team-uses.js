@@ -1,11 +1,11 @@
 // WHAT ONE OF A TEAM MAY USE, ON THE TEAM'S OWN PAGE (row B-5418; 主开发 r18278 after the owner's picture, lane bl-design): behind a press on that member, each thing with by whom it has it and one press beside it, what is kept
 // from it, and whether it may share. The hub says all of it (GET /api/teams/:id/uses, src/server/team-gives.js) and does what is pressed (POST …/uses); ./team-window.js draws the rows and hands the presses here.
 //   THE PRESS BESIDE A THING takes away what is the team's: a share is cut, and what the member has by a Task Group is kept from this one alone. What the person gave it by its own name is taken where it was given, so that press
-//   opens the conversation's Properties. Where the member may use the thing all the same, that is said.
+//   opens the conversation's Properties. Where the member may use the thing all the same, that is said, and so is who else has it no more by that press: whoever had it from this one.
 // Read again when the lists of who may use what change, or the team does, while a member stands open.
 import { escHtml, fetchJson, showToast, getStateSync } from './utils.js';
 import { t, resolveLang } from './i18n.js';
-import { teamNo } from './team-words.js';
+import { teamNo, lostWords } from './team-words.js';
 import { GROUP_DOOR_KIND, KIND_NAME } from '../may-use-model.js';
 
 const LATER_MS = 300;
@@ -62,7 +62,8 @@ export function usesOf(teamId, { drawn, props, press, leadOf }) {
     const body = name === 'use-shares' ? { member: key, act: el.checked ? 'shares' : 'shares_nothing' } : { member: key, act: ACTS[name.slice(4)], what };
     try {
       const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (closed) return undefined;
-      if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); else if (body.act !== 'let' && list(r.still).length) showToast(t('It may still use “{thing}”: {by}', { thing: r.thing || what, by: byWords(r.still, leadOf()) }), { type: 'info', duration: 9000 });
+      if (!r || !r.ok) showToast(teamNo(r), { type: 'error' });
+      else { const says = [body.act !== 'let' && list(r.still).length ? t('It may still use “{thing}”: {by}', { thing: r.thing || what, by: byWords(r.still, leadOf()) }) : '', r.raw ? t('It has the raw API of that account, which reaches this chat too.') : '', lostWords(list(r.lost).map((x) => x.name), !!r.unsure)].filter(Boolean); if (says.length) showToast(says.join(' · '), { type: 'info', duration: 9000 }); }
     } finally { st.busy = false; }
     drawn(true); return read(key);
   }

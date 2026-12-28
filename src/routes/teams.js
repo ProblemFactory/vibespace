@@ -9,12 +9,12 @@
  *   POST   /api/teams/:id/lead     { lead: '<session key>' | null, from } → { ok, lead, was }; another one leads than `from` = `lead_changed`
  *   DELETE /api/teams/:id/folders  { folder, agent? } → { ok, folders, seen }: what a person allowed there is taken back; with `agent`, the settings of that folder for that program
  *   GET    /api/teams/:id/uses?member=<session key>   what that one may use, each thing with by whom, what is kept from it, what it shares (src/server/team-gives.js)
- *   POST   /api/teams/:id/uses     { member, act: 'cut' | 'keep' | 'let' | 'shares' | 'shares_nothing', what? } → { ok, …, still }: `still` = by whom it may use the thing all the same
- *   GET    /api/teams/places?door=&resource=   who has that thing by a place in a team; DELETE with { door, resource, place }: one of them goes
+ *   POST   /api/teams/:id/uses     { member, act: 'cut' | 'keep' | 'let' | 'shares' | 'shares_nothing', what? } → { ok, …, still, lost, raw? }: `still` = by whom it may use the thing all the same · `lost` = who else has it no more by that · `raw` = one chat is kept from it, and the raw API of the account reaches it
+ *   GET    /api/teams/places?door=&resource=   who has that thing by a place in a team; DELETE with { door, resource, place }: one of them goes → { ok, lost: the names of those who have it no more by that besides }
  *   POST   /api/teams/asks/:askId  { answer: 'allow' | 'deny' } → { ok, outcome, say }: what the team asked for in For you (src/server/team-asks.js); a question that is over = `ask_unknown`
  *   DELETE /api/teams/:id          a team whose lead never started. One that is made ends by DELETE /api/tasks/:id; its name, its parents and what it is about are that group's own
- * THE TWO LOOKS ARE NO PRESS (as src/routes/browser-peer-links.js, 主开发 r12480 M1): over plain http at a network address a browser says neither of the two headers a press is known by, so the person's own page would be refused its
- * own team. A bearer is refused there too, and a page that says it is another site's; what changes something stays with the strict verdict.
+ * THE FOUR LOOKS ARE NO PRESS (as src/routes/browser-peer-links.js, 主开发 r12480 M1): over plain http at a network address a browser says neither of the two headers a press is known by, so the person's own page would be refused its
+ * own team, and each page of a thing would say «cannot be told right now» also to whoever has none. A bearer is refused there too, and a page that says it is another site's; what changes something stays with the strict verdict.
  * Every refusal carries its code, and `error` in words.
  */
 const { personVerdict } = require('./vault.js');
@@ -40,11 +40,11 @@ function registerTeamRoutes(app, { teams, asks }) {
   const look = (act) => async (req, res) => { res.set('Cache-Control', 'no-store'); const v = looks(req); return v.ok ? does(act, req, res) : res.status(403).json({ ok: false, code: v.code, error: ONLY }); };
   app.post('/api/teams', person((_, b) => teams.make(b)));
   app.get('/api/teams/leaders', look((_, __, req) => teams.leaders(typeof req.query.team === 'string' && req.query.team ? req.query.team : null)));   // (before «:id»)
-  app.get('/api/teams/places', person((_, __, req) => teams.places({ door: req.query.door, resource: req.query.resource })));   // (before «:id», too)
+  app.get('/api/teams/places', look((_, __, req) => teams.places({ door: req.query.door, resource: req.query.resource })));   // (before «:id», too)
   app.delete('/api/teams/places', person((_, b) => teams.cutPlace({ door: b.door, resource: b.resource, place: b.place })));
   app.post('/api/teams/asks/:askId', person((_, b, req) => asks.answer(String(req.params.askId || ''), b.answer)));   // (…and before «:id/…»)
   app.get('/api/teams/:id', look((id) => teams.state(id)));
-  app.get('/api/teams/:id/uses', person((id, _, req) => teams.uses(id, { member: req.query.member })));
+  app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));
   app.post('/api/teams/:id/limits', person((id, b) => teams.limits(id, b)));
   app.post('/api/teams/:id/lead', person((id, b) => teams.lead(id, b)));

@@ -1622,7 +1622,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     for (const g of own) if (cids.some((c) => g.subject === `session:${c}`)) stillOut(g);
     return cids.map((c) => ({ given: has.has(`session:${c}`), left: out.has(String(c)), denied: saidNo.has(`${id} session:${c}`) }));
   };
-  const keyOfGrant = (grantId) => { const g = db && !db.bad ? db.grants.find((x) => x.id === grantId) : null; return g ? g.keyId : null; };
+  const keyOfGrant = (grantId, { lasting = false } = {}) => { const g = db && !db.bad ? db.grants.find((x) => x.id === grantId) : null; return g && (!lasting || g.mode === 'always') ? g.keyId : null; };   // (`lasting`: none that was for one call)
   /** the store's hold (r3104 (a)): { code, why, file } while the record is marked bad, else null — for a road that reads the
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
