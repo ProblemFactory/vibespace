@@ -540,7 +540,8 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
       becomes('152.0.1.2'); x.ahead += 11 * 60e3; out.push(await go());                            // it went back, some minutes ago
       becomes(''); out.push(await go()); x.ahead += 11 * 60e3; out.push(await go());               // it says nothing: its last word holds for ten minutes
       becomes('152.0.1.2'); x.ahead += 60e3; out.push(await go()); becomes('154.0.8012.20'); x.ahead -= 3600e3; out.push(await go());   // the clock is set back an hour behind a word: that word is none
-      const c = await conversation(x, 'Read the news'); becomes('152.0.1.2'); table.off = true; const v1 = await ask(x, c); becomes('154.0.8012.20'); const v2 = await ask(x, c); table.off = false; await setImmediate();
+      const c = await conversation(x, 'Read the news'); becomes('152.0.1.2'); x.ahead += 11 * 60e3; table.off = true;   // (its word of before is over: a browser that went back is seen ten minutes later at the latest)
+      const v1 = await ask(x, c); becomes('154.0.8012.20'); const v2 = await ask(x, c); table.off = false; await setImmediate();
       return { out, press: [v1.is, v1.major, v2.is === 'older', v2.major] };
     } finally { table.off = false; fs.renameSync(AWAY, BUILDS); fs.rmSync(PATHED); }
   };
