@@ -318,7 +318,7 @@ try {
   {
     const M = mutantCopies('exitproxy', REPO);
     const src = fs.readFileSync(path.join(REPO, 'src/exit-proxy.js'), 'utf8');
-    const patched = editAnchor(editAnchor(src, "try { user = await socksAuth(sock, (u, p) => this._credOk(h.id, u, p)); }", "user = 'anon'; try { } ", "src/exit-proxy.js"), "let greeted = false, pend = [];", "let greeted = true, pend = [];", "src/exit-proxy.js");
+    const patched = editAnchor(editAnchor(src, "try { user = await socksAuth(sock, check); }", "user = 'anon'; try { } ", "src/exit-proxy.js"), "let greeted = false, pend = [];", "let greeted = true, pend = [];", "src/exit-proxy.js");
     check('(the control patch applies)', patched !== src);
     const { ExitProxyManager: EPM } = M.load('src/exit-proxy.js', patched, 'noauth');
     const ex2 = new EPM({ hosts, grants, log: () => {}, sessionsMap: () => new Map([['w1', S]]) });

@@ -1342,7 +1342,8 @@ function normalizeProxyCredential(v, proxyUrl) {
  *  is refused at the creation, the edit and the start (the paired machine's three moments) */
 const PROXY_CLOUD_WHY = 'a cloud browser runs at its vendor, where a profile\'s proxy on this machine cannot reach it — clear the proxy, or set one in the vendor\'s own settings';
 const isCloudProfile = (p) => { const row = p && p.provider ? providerRow(p.provider) : null; return !!(row && row.cloud); };
-function proxyLaunchVerdict(p) {
+function proxyLaunchVerdict(p, { via = false } = {}) {
+  if (p && p.exitVia !== undefined && p.exitVia !== null) return exitViaVerdict(p, via);   // row B-1c15: it goes out by a paired computer
   if (!p || !p.proxy) return { ok: true, proxy: null };
   const label = p.label ? `"${p.label}"` : 'this profile';
   const pp = proxyParts(p.proxy);
@@ -1354,6 +1355,27 @@ function proxyLaunchVerdict(p) {
   const c = normalizeProxyCredential(p.proxyCredential, p.proxy);
   if (!c.ok) return { ok: false, code: c.code, error: `${label}: ${c.error}` };
   return { ok: true, proxy: { scheme: pp.scheme, host: pp.host, port: pp.port, credential: c.value } };
+}
+// ── A PAIRED COMPUTER AS A PROFILE'S EXIT (row B-1c15, 主开发 r18555): `exitVia` = { host: the computer's id, reach } — beside `proxy`, one of the two at a time. The browser stays on this machine, its requests leave by that computer
+// (src/exit-proxy.js lendProfile). `reach`: 'public' = public sites alone (what a new one gets), 'network' = that computer's own network too, by a person's tick
+const EXIT_REACHES = Object.freeze(['public', 'network']);
+/** as the form, the API or the file give it → { ok, value: null | { host, reach } } | { ok: false, code, error } */
+function normalizeExitVia(v) {
+  if (v === undefined || v === null || v === '') return { ok: true, value: null };
+  const o = typeof v === 'object' && !Array.isArray(v) ? v : {}, host = typeof o.host === 'string' ? o.host.trim() : '', reach = o.reach === undefined ? 'public' : o.reach;
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(host) || host === 'local') return { ok: false, code: 'exit_unusable', error: 'a profile\'s exit names a paired computer by its id' };
+  if (!EXIT_REACHES.includes(reach)) return { ok: false, code: 'exit_unusable', error: `how far an exit goes is one of ${EXIT_REACHES.join(', ')}` };
+  return { ok: true, value: { host, reach } };
+}
+/** …AT A LAUNCH → { ok: true, proxy: null, via: { host, reach } } | { ok: false, code, error }. NEVER «no proxy» FOR A PROFILE THAT NAMES A COMPUTER: whoever asks and does not say that it knows this road (`via`) is refused, and so is a value
+ *  that cannot be read, or that stands beside a proxy; for each of them would send the browser out by this machine, which nobody chose */
+function exitViaVerdict(p, knows) {
+  const label = p.label ? `"${p.label}"` : 'this profile', x = normalizeExitVia(p.exitVia), no = (code, error) => ({ ok: false, code, error: `${label}: ${error}` });
+  if (!x.ok || !x.value) return no('exit_unusable', 'the computer it goes out by cannot be read — edit the profile and choose its exit again');
+  if (p.proxy) return no('exit_unusable', 'it names a proxy and a computer to go out by — edit the profile and choose one');
+  if (p.host) return no('exit_off_machine', 'it runs on another machine — a paired computer is an exit for browsers on this machine only, for now');
+  if (isCloudProfile(p)) return no('exit_cloud_browser', 'a cloud browser runs at its vendor, where a paired computer cannot reach it — choose no exit for it');
+  return knows === true ? { ok: true, proxy: null, via: x.value } : no('exit_by_computer', 'it goes out by a paired computer, and this cannot be done for it');
 }
 /** THE PROXY ROAD OF A LAUNCH — the ONE ranking (B-8b87). Chromium ranks a PAC above --proxy-server and both above the env, so
  *  the keeper adds exactly ONE: the profile's own proxy > the proxy the person's own browser config names > the proxy the
@@ -4092,7 +4114,7 @@ module.exports = {
   FLOOR_VERSION, cmpVersion, parseVersion, floorVerdict, floorNotice, floorNoticeDetail, // B-0b8c: + the settled-unknown notice's detail
   // P1 (§3.3–§3.5): the registry, the lease and the keeper's verdicts
   PROFILE_ID_RE, mintProfileId, isProfileId, profileDirName, PROVIDERS, OWNER_KINDS, LABEL_MAX, cleanLabel,
-  normalizeProxy, proxyPublicView, proxyParts, proxyLoginName, parseProxyLoginName, normalizeProxyCredential, proxyLaunchVerdict, isCloudProfile, PROXY_CLOUD_WHY, proxyRoadOf, profileProxyVerdict, PROXY_SCHEMES, PROXY_LOGIN_RE, validateProfileInput, newProfileRecord, normalizeRegistry, normalizeLoginFenceState, findProfile, publicProfileView,
+  normalizeProxy, proxyPublicView, proxyParts, proxyLoginName, parseProxyLoginName, normalizeProxyCredential, proxyLaunchVerdict, normalizeExitVia, EXIT_REACHES, isCloudProfile, PROXY_CLOUD_WHY, proxyRoadOf, profileProxyVerdict, PROXY_SCHEMES, PROXY_LOGIN_RE, validateProfileInput, newProfileRecord, normalizeRegistry, normalizeLoginFenceState, findProfile, publicProfileView,
   SHARING_VALUES, sharingVerdict, isMediatedProfile, isEphemeralProfile, ephemeralLabel, holderRows, ephemeralPairsVerdict, pairsIdleMs, ephemeralDirOf, mayAttach, peerFactsOf, leasePeerOf, CHILD_KEY_RE, isChildKey, parentKeyOf, findLease, decideAttach, decideDetach, leasesOf, keyCarried,
   LEASE_DROP_GRACE_MS, reconcileLeases,
   LIVE_BROWSER_STATES, isLiveBrowser, browserIdle, ceilingVerdict,

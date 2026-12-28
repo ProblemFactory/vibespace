@@ -941,7 +941,23 @@ function migrateExitAccess(h, { now = Date.now() } = {}) {
   return { kind: on ? 'converted' : 'defaulted', exit: { use: { mode }, run: { mode, ask: false }, updatedAt: Number(now) || Date.now(), updatedBy: 'migration' } };
 }
 
+/** row B-1c15: WHY A BROWSER PROFILE THAT GOES OUT BY A PAIRED COMPUTER DOES NOT GO OUT, a closed list, and the sentence of each: its browser is never sent out another way, so its pages, its row and the agent that drives it read why */
+const PROFILE_EXIT_WHY = Object.freeze(['exit_asleep', 'exit_taken', 'exit_unpaired', 'exit_old_agent', 'exit_unsure', 'exit_failed', 'exit_not_open']);
+function profileExitText(code, { machine = '' } = {}) {
+  const M = machine ? q(machine) : 'its computer';
+  switch (code) {
+    case 'exit_asleep': return `${M} is not connected — this browser profile goes out only by it, so nothing loads until it is back`;
+    case 'exit_taken': return `${M} no longer lends its network to whoever drives this browser — the user can open it again under "Who can use it" on ${M} (Remote tab)`;
+    case 'exit_unpaired': return 'the computer this browser profile goes out by is no longer paired — the user chooses another exit for the profile';
+    case 'exit_old_agent': return `the VibeSpace agent on ${M} cannot keep its network to what was chosen here — the user updates it first (Remote tab)`;
+    case 'exit_unsure': return `${M} could not say which network addresses are its own, so it does not lend its network to a browser`;
+    case 'exit_failed': return `the connection through ${M} could not be opened — start the browser again in a moment`;
+    default: return `this browser profile's exit by ${M} is not open — start the browser again`;
+  }
+}
+
 module.exports = { renamedFrom, formerHoldersOf,
+  PROFILE_EXIT_WHY, profileExitText,   // row B-1c15
   agentVersionOf, reinstallStep,
   GRANTS, MODES, HUB_MODES, WHO_MAX, REFUSALS, EXIT_RUN_TIMEOUT_MS, ASK_TTL_MS, CMD_MAX, LAST_RUN_CMD_MAX, ASK_STATES, WAY_OUT,
   OUTPUT_HEAD_BYTES, RUNS_DEFAULT, RUNS_MAX, RUN_SHELL_CAP, CMD_FOLD_LINES, CMD_FOLD_CHARS,

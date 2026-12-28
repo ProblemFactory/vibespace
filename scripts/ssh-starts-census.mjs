@@ -82,7 +82,7 @@ const DIAL = "transport === 'dial'";
 export const CONNECTS = {
   'src/codex-session-store.js': { counted: ['linked', 'let dm = null; try { dm = deviceOf(); }'] },
   'src/ctx-sync.js': { offline: 'hub' },
-  'src/exit-proxy.js': { stop: 'hub' },
+  'src/exit-proxy.js': { _closeDoor: 'hub' },
   'src/hosts.js': { _hostShell: ['paired', DIAL], homeDir: ['paired', DIAL], test: ['paired', DIAL], copyIsOfAnother: 'hub', opencodeOp: 'hub', discoverSessions: 'hub' },
   'src/machine-mounts.js': { _releaseTunnel: 'hub', _healLinked: 'hub', _healthSweep: 'hub' },
   'src/port-forward.js': { _start: 'carries' },
