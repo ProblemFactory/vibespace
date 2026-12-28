@@ -921,6 +921,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     if (c === 'not_kept') return t('nothing is kept for this browser');
     if (c === 'child_not_kept') return t('a helper’s browser is not kept');
     if (c === 'resume_adopted') return t('it became the profile “{label}” — attach that profile instead', { label: String((r && r.label) || '') });
+    if (c === 'folder_leaving') return t('its folder is being removed — try again in a moment');
     if (c === 'no_live_session') return t('the conversation is not running — resume it first');
     return String((r && r.error) || t('server unreachable'));
   }

@@ -112,7 +112,7 @@ const SET_ASIDE_NOT_ON_DISK = Object.freeze({ notOnDisk: true, code: 'set-aside-
 const DELETE_NOT_ON_DISK = Object.freeze({ notOnDisk: true, code: 'delete-not-on-disk' });
 const SCOPE_RE = /^(bp-[0-9a-f]{8}|ephemeral)$/;
 
-function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null, serverSetting = () => undefined, broadcast = null, log = console, now = Date.now,
+function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null, serverSetting = () => undefined, serverNotice = null, broadcast = null, log = console, now = Date.now,
   execFileImpl = execFile, sweepEveryMs = SWEEP_EVERY_MS, runtime = null,
   // B-574d «browser-trace»: the store writer — the ledger and the index's rewrite land through it (a suite hands its own; production none)
   storeWriter = null,
@@ -1405,8 +1405,9 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     loadForgotten().push(row);
     return { row, landing: saveForgotten() };
   }
-  /** verify r9 (T1 ④): the lineage entry follows a Forget BEFORE the rename — re-keyed and SAVED by the keeper; a refused write is a
-   *  refused Forget (`forget_failed`, nothing moved, the cause named). → the keeper's `{ok, moved, key}` (no keeper / no lineage ⇒ a no-op). */
+  /** verify r9 (T1 ④): the lineage entry follows a Forget BEFORE the rename — re-keyed by the keeper and handed to its writer; the rename
+   *  rides that landing (主开发 r18896). A registry that is held is a refused Forget (`forget_failed`, nothing moved, the cause named).
+   *  → the keeper's `{ok, moved, key}` (no keeper / no lineage ⇒ a no-op). */
   function moveLineageFirst(lineageKey, to, what) {
     if (!lineageKey || !keeper || typeof keeper.moveDirLineage !== 'function') return { ok: true, moved: false, key: null };
     let mv = null; try { mv = keeper.moveDirLineage(lineageKey, to); } catch (e) { mv = { ok: false, moved: false, key: null, error: e && e.message }; }
@@ -1415,8 +1416,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   }
   /** the folder of a browser that is being removed, on its way aside (the keeper's `goesAside`): no leftover of anybody's yet */
   const isGoing = (dir) => !!(keeper && typeof keeper.goesAside === 'function' && keeper.goesAside(dir));
-  /** `forget` a registry profile: verdict → the lineage WRITTEN under the new name → RENAME the directory beside itself → ledger row → the record goes. */
-  async function forgetProfile(id, { unpin = false, keeps = undefined, act = null } = {}) {   // `act` (row B-1bcc): the person whose press it is, for the folder on a paired machine
+  /** `forget` a registry profile: verdict → the lineage under the new name and the record out, in ONE write → at its landing the directory RENAMED beside
+   *  itself and its ledger row. Nobody waits for the drive in place (主开发 r18896): the reply comes within `replyMs`, «it finishes by itself» where the drive
+   *  has not answered; the panel shows the folder as on its way (going), and what became of it once the drive did. */
+  async function forgetProfile(id, { unpin = false, keeps = undefined, act = null, replyMs = 2000 } = {}) {   // `act` (row B-1bcc): the person whose press it is, for the folder on a paired machine
     if (!keeper) throw namedError('unavailable', 'no keeper');
     loadForgotten(); fgHold.refuse('setting this browser aside');   // r3008: the ledger HELD — refused by name before anything moves
     { const ph = keeper && typeof keeper.passkeyHeldNow === 'function' ? keeper.passkeyHeldNow() : null; if (ph) throw namedError('passkeys_unread', `this browser was not set aside: its passkeys could not be read (${ph.code || 'unread'}), and removing it now would drop them from a store that could not be read — nothing was moved; VibeSpace reads them again by itself, then it can be set aside`); }   // r3632 MUST 1: the passkeys HELD — refused before the unwatch and the lineage's move
@@ -1440,9 +1443,9 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     // THE RECORD LANDS FIRST, THE RENAME AFTER (the census cure's hunt, finding 6 — 主开发 19:44Z; older than the chain, its window
     // widened by the writer): the profile's data is never renamed while the record that names it is not on disk (a kill there left the
     // registry naming a path that no longer exists, an empty Chrome at the next start). A folder whose parent refuses a write is refused
-    // FIRST, nothing removed; the lineage is written under the new name next (verify r9 (T1 ④): a registry that refuses that write
-    // refuses the Forget — nothing moved, the record kept); then the record leaves and lands (bounded); then the rename — riding the
-    // record's landing when it is not on disk yet. A rename that fails AFTER the record is gone leaves the folder where it was, its
+    // FIRST, nothing removed; the lineage goes under the new name (a registry that is held refuses the Forget — nothing moved, the
+    // record kept) and the record leaves, in ONE write of the registry (主开发 r18896: the lineage's own write was waited for in place,
+    // up to thirty seconds for everybody); then the rename — riding that landing. A rename that fails AFTER the record is gone leaves the folder where it was, its
     // lineage moved back, said (Housekeeping lists it) — nothing else is undone.
     if (exists) { try { fs.accessSync(path.dirname(p.dir), fs.constants.W_OK); } catch (e) { throw namedError('forget_failed', `could not move ${p.dir} aside (${(e && (e.code || e.message)) || e}) — nothing was removed`); } }
     const dest = exists ? T.forgottenDirName(p.dir, now()) : null;
@@ -1461,25 +1464,27 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const why = m ? (m.removed ? `deleted by the user (its folder ${m.dir} on ${m.host} deleted there)` : m.left ? `deleted by the user — ${m.left}` : `deleted by the user (its folder on ${m.host} was already gone)`)
       : exists ? 'forgotten by the user (directory moved aside, never deleted by itself)' : 'forgotten by the user (its directory was already gone)';
     // row B-10dd: the folder goes aside IN THE STEP of the record's landing (`aside`; a hub that stops lands it in its last write): nothing comes between the two
-    let row = null, left = null, rowLanding = null, went = false;
+    let row = null, left = null, rowLanding = null, went = false, late = false;   // `late`: the reply went out before the drive answered
     const moveAside = () => {
       if (went) return; went = true;
       if (exists) {
-        try { fs.renameSync(p.dir, dest); to = dest; }
-        catch (e) { if (mv && mv.moved) { try { keeper.moveDirLineage(mv.key, p.dir); } catch { /* said by the keeper */ } } left = `its folder could not be moved aside (${(e && e.message) || e}) — it stays at ${p.dir}; Housekeeping lists it`; }
+        try { if (late && typeof keeper.folderHeld === 'function' && keeper.folderHeld(p.dir)) throw new Error('a browser that runs uses it by now'); fs.renameSync(p.dir, dest); to = dest; }
+        catch (e) { putBack(); left = `its folder could not be moved aside (${(e && e.message) || e}) — it stays at ${p.dir}; Housekeeping lists it`; if (late) staysAfterAll('Deleted {label}, but its folder could not be set aside — it stays at {path}', p.label, p.dir, id); }
       }
       ({ row, landing: rowLanding } = fileForgotten({ profileId: id, label: p.label, dir: p.dir, to, bytes, why: left ? `forgotten by the user — ${left}` : why }));
       log.log?.(`[browser-trace] profile ${id} forgotten: ${p.dir} → ${to || '(no directory)'} (ledger ${row.id})`);
       bc({ type: 'browser-housekeeping-updated', forgotten: row });
     };
-    const r = r0 || keeper.removeProfile(id, { unpin, replyMs: 20000, lineageMoved: exists, aside: moveAside });
+    const putBack = () => { if (mv && mv.moved) { try { keeper.moveDirLineage(mv.key, p.dir); } catch { /* said by the keeper */ } } };
+    let r = r0; if (!r) { try { r = keeper.removeProfile(id, { unpin, replyMs, lineageMoved: exists, aside: moveAside }); } catch (e) { putBack(); throw e; } }   // refused after all: the folder stays, its lineage under the name it has
     if (!r0 && !(r && r.landing) && typeof keeper.landNow === 'function') { try { keeper.landNow(); } catch { /* said by the reply below */ } }   // (a stand-in's: the keeper's own removal answers its landing, awaited below)
     const L = L0 || (r && r.landing ? await r.landing : null);
+    if (L && !L.landed && !r0) { late = true; bc({ type: 'browser-housekeeping-updated' }); }   // the panels show it on its way
     if (!L || L.landed) moveAside();   // (a paired machine's, and a stand-in keeper's, here and in the line below: a folder of this machine has gone aside in the keeper's own landing, by `aside`)
     else if (typeof keeper.whenLanded === 'function') keeper.whenLanded({ timeoutMs: null }).then((L2) => { if (L2 && L2.landed) { try { moveAside(); } catch (e) { log.warn?.(`[browser-trace] profile ${id}: its folder was not moved aside at the record's landing (${(e && e.message) || e})`); } } });
     // B-574d «browser-trace»: the move ran now ⇒ its row's landing is awaited (bounded) — not landed ⇒ said by its code, never «done» alone
     const rowLanded = rowLanding ? await rowLanding : true;
-    return { ok: true, removed: r.removed, from: p.dir, to, ledger: row, ...(left ? { left } : {}), ...(m ? { machine: m } : {}), ...(L && !L.landed ? { notOnDisk: true, code: 'finishes-on-landing' } : rowLanded ? {} : SET_ASIDE_NOT_ON_DISK) };   // never «done» said for a removal still queued (the move's hunt, C)
+    return { ok: true, removed: r.removed, from: p.dir, to, ledger: row, ...(left ? { left } : {}), ...(m ? { machine: m } : {}), ...(L && !L.landed ? { notOnDisk: true, code: r0 ? 'finishes-on-landing' : 'removal-not-on-disk' } : rowLanded ? {} : SET_ASIDE_NOT_ON_DISK) };   // never «done» said for a removal still queued (the move's hunt, C)
   }
   /** B-574d «browser-trace» follow (主开发 r14083 (2)): A SET-ASIDE FOLDER NO ROW NAMES IS LISTED AGAIN. A crash between a Forget's move
    *  aside and its row's landing leaves a `.forgotten-` folder the ledger never names — and the orphan list skips that name, so nothing
@@ -1503,11 +1508,16 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (n) bc({ type: 'browser-housekeeping-updated' });
     return n;
   }
+  /** 主开发 r18896: the press was answered long ago («it finishes by itself») and the folder stays after all: said to the person by the hub's
+   *  own notice, whichever window is open by then (`key` = its sentence, worded by each page) */
+  function staysAfterAll(key, label, dir, id) {
+    try { serverNotice?.(`browser-folder-stays:${id}:${now()}`, key.replace('{label}', () => String(label)).replace('{path}', () => dir), { level: 'warn', keep: false, i18n: { key, params: { label: String(label), path: dir } } }); } catch { /* the journal has it */ }
+  }
   /** the B-f276 remainder (bl-jobs): while the profile registry is HELD (unread) nothing here may read its emptiness as «no profile
    *  names this folder» — Housekeeping listed EVERY named profile's folder as an orphan, Forget moved it aside, Delete removed it */
   const refuseIfKeeperHeld = () => { if (keeper && typeof keeper.held === 'function' && keeper.held()) throw namedError('store_unread', keeper.heldWords()); };
   /** `forget` an orphan directory (no record): verdict on the path → rename → ledger (its landing awaited, bounded — B-574d «browser-trace»). */
-  async function forgetOrphan(dir) {
+  async function forgetOrphan(dir, { replyMs = 2000 } = {}) {
     refuseIfKeeperHeld();
     loadForgotten(); fgHold.refuse('setting this folder aside');   // r3008: the ledger HELD — refused by name before anything moves
     const v = T.orphanPathVerdict({ dir, base: abBase });
@@ -1521,11 +1531,21 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       if (h) throw namedError('held_by_process', `${dir} is in use by a running browser — a folder is never set aside while it runs: stop that browser first, in the VibeSpace that started it`); }   // r10133 (c): no process number in any view
     const to = T.forgottenDirName(dir, now());
     const lineageKey = keeper && typeof keeper.lineageKeyOf === 'function' ? keeper.lineageKeyOf(dir) : ''; // verify r8 (T2 ②): asked while it exists
-    const mv = moveLineageFirst(lineageKey, to, `orphan ${dir}`); // verify r9 (T1 ④): written BEFORE the rename (the orphan path never committed at all)
-    try { fs.renameSync(dir, to); } catch (e) { if (mv.moved) { try { keeper.moveDirLineage(mv.key, dir); } catch { /* said by the keeper */ } } throw namedError('forget_failed', `could not move ${dir} aside (${e.message}) — nothing was removed`); }
-    const { row, landing } = fileForgotten({ profileId: null, label: path.basename(dir), dir, to, bytes: sizeCache.get(dir) ? sizeCache.get(dir).bytes : null, why: 'orphan forgotten by the user (directory moved aside, never deleted by itself)' });
-    log.log?.(`[browser-trace] orphan ${dir} forgotten → ${to} (ledger ${row.id})`);
-    bc({ type: 'browser-housekeeping-updated', forgotten: row });
+    const mv = moveLineageFirst(lineageKey, to, `orphan ${dir}`); // verify r9 (T1 ④): under the new name BEFORE the rename (the orphan path never committed at all)
+    let late = false;   // the reply went out before the drive answered: what became of it is told by the broadcast
+    const goAside = () => {
+      try { if (late && typeof keeper.folderHeld === 'function' && (keeper.folderHeld(real) || keeper.folderHeld(dir))) throw new Error('a browser that runs uses it by now'); fs.renameSync(dir, to); }   // asked again: the drive took its time, and somebody may have opened it
+      catch (e) { if (mv.moved) { try { keeper.moveDirLineage(mv.key, dir); } catch { /* said by the keeper */ } } if (late) { bc({ type: 'browser-housekeeping-updated' }); staysAfterAll('{label} could not be set aside. It stays at {path}', path.basename(dir), dir, 'leftover'); } throw namedError('forget_failed', `could not move ${dir} aside (${e.message}) — nothing was removed`); }
+      const f = fileForgotten({ profileId: null, label: path.basename(dir), dir, to, bytes: sizeCache.get(dir) ? sizeCache.get(dir).bytes : null, why: 'orphan forgotten by the user (directory moved aside, never deleted by itself)' });
+      log.log?.(`[browser-trace] orphan ${dir} forgotten → ${to} (ledger ${f.row.id})`);
+      bc({ type: 'browser-housekeeping-updated', forgotten: f.row });
+      return f;
+    };
+    // 主开发 r18896: a folder with a lineage goes aside at the registry's landing (its new name on the disk first), one without at once
+    const L = mv.moved && typeof keeper.setsAside === 'function' ? await keeper.setsAside(dir, goAside, { label: path.basename(dir), replyMs }) : { landed: true, value: goAside() };
+    if (L.error) throw L.error;
+    if (!L.landed) { late = true; bc({ type: 'browser-housekeeping-updated' }); return { ok: true, from: dir, to: null, ledger: null, notOnDisk: true, code: 'removal-not-on-disk' }; }
+    const { row, landing } = L.value;
     const landed = await landing;
     return { ok: true, from: dir, to, ledger: row, ...(landed ? {} : SET_ASIDE_NOT_ON_DISK) };
   }
@@ -1637,7 +1657,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const ks = keeper && typeof keeper.keptStore === 'function' ? keeper.keptStore() : null;
     let kept = [], keptLimits = null, keptSweep = null, keptUnread = null, keptRecovered = null, bindingsUnread = null, bindingsRecovered = null;
     if (ks) { try { kept = ks.list(); keptLimits = ks.limits(); keptSweep = ks.lastSweep(); keptUnread = typeof ks.heldFacts === 'function' ? ks.heldFacts() : null; keptRecovered = typeof ks.recoveredFacts === 'function' ? ks.recoveredFacts() : null; bindingsUnread = typeof ks.bindingsHeld === 'function' ? ks.bindingsHeld() : null; bindingsRecovered = typeof ks.bindingsRecovered === 'function' ? ks.bindingsRecovered() : null; } catch (e) { log.warn?.(`[browser-trace] the kept browsers could not be listed: ${e && e.message}`); } }
-    return { profiles: rows, ephemeral: eph, ephemeralBrowsers, ...(unprovenBrowsers.length ? { unprovenBrowsers } : {}), kept, keptSweep, ...(keptUnread ? { keptUnread } : {}), ...(keptRecovered ? { keptRecovered } : {}), ...(bindingsUnread ? { bindingsUnread } : {}), ...(bindingsRecovered ? { bindingsRecovered } : {}), orphans: o.orphans, orphansBase: o.base, orphansWhy: o.why || null, forgotten: loadForgotten().slice().reverse(), ...(fgHold.held() ? { forgottenUnread: { file: 'browser-forgotten.json', code: fgHold.held().code, since: fgHold.held().since } } : {}), ...(fgDamaged ? { forgottenDamaged: { ...fgDamaged } } : {}), sweep: lastSweep,
+    return { profiles: rows, ephemeral: eph, ephemeralBrowsers, ...(unprovenBrowsers.length ? { unprovenBrowsers } : {}), kept, keptSweep, ...(keptUnread ? { keptUnread } : {}), ...(keptRecovered ? { keptRecovered } : {}), ...(bindingsUnread ? { bindingsUnread } : {}), ...(bindingsRecovered ? { bindingsRecovered } : {}), orphans: o.orphans, orphansBase: o.base, orphansWhy: o.why || null, forgotten: loadForgotten().slice().reverse(), going: keeper && typeof keeper.goingAsideRows === 'function' ? keeper.goingAsideRows() : [], ...(fgHold.held() ? { forgottenUnread: { file: 'browser-forgotten.json', code: fgHold.held().code, since: fgHold.held().since } } : {}), ...(fgDamaged ? { forgottenDamaged: { ...fgDamaged } } : {}), sweep: lastSweep,
       limits: { bytesPerProfile: bytesLimit(), ...(boundUnread() ? { settingsUnread: { code: 'browser_settings_unread' } } : {}), bytesDefault: T.TRACE_BYTES_PER_PROFILE, bytesFloor: T.TRACE_BYTES_FLOOR, recordingRetentionMs: RR.RECORDING_RETENTION_MS, recordingBytesPerProfile: RR.RECORDING_BYTES_PER_PROFILE, staleDays: T.STALE_PROFILE_DAYS, graceMs: T.INFLIGHT_GRACE_MS, recordingFloor: T.RECORDING_FLOOR, ...(keptLimits ? { keptOn: keptLimits.on, keptPerConversation: keptLimits.perConversation, keptTotal: keptLimits.total, ...(keptLimits.unread ? { keptUnread: { code: keptLimits.code } } : {}) } : {}) },
       traceOn: enabled(), ...(traceHeld() ? { traceUnread: traceHeld() } : {}), taps: [...taps.values()].map((tp) => ({ sessionId: tp.sessionId, profileId: tp.profileId, entries: tp.entries, pending: tp.pending.size })), version: keeper && keeper._facts ? keeper._facts.lastVersion() ?? null : null };
   }

@@ -687,13 +687,6 @@
   "stops": "the import's other stores (the import stops, said)"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > saveNow · save()",
-  "verdict": "sync",
-  "why": "save() is landed at once by landNow() (a bounded named wait; a held write refuses the caller by name) - its one caller (moveDirLineage) lets the Forget rename the directory only on a landed save.",
-  "branch": "return save() && landNow();",
-  "stops": "answers its landing to the lineage move"
- },
- {
   "key": "browser-keeper · src/server/browser-keeper.js · create > commit · save()",
   "verdict": "none",
   "why": "generic; each caller judged per row"
@@ -905,19 +898,16 @@
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > moveDirLineage · dirty = true",
-  "verdict": "sync",
-  "why": "The re-key mark is landed by saveNow() on the next statement (the Forget renames only on ok); the roll-back mark after a refusal is followed by nothing - the directory is not moved.",
-  "branch": "if (!saveNow()) { reg.dirHosts = before;",
-  "stops": "the directory's move",
-  "at": "src/server/browser-keeper.js:function saveNow() { return save() && landNow(); }"
+  "verdict": "none",
+  "why": "handed over by save() just below"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > moveDirLineage · saveNow()",
-  "verdict": "sync",
-  "why": "Bounded synchronous landing before the caller renames the directory; a held or deferred write refuses the Forget by name (nothing moved).",
-  "branch": "if (!saveNow()) { reg.dirHosts = before;",
-  "stops": "the directory's move",
-  "at": "src/server/browser-keeper.js:function saveNow() { return save() && landNow(); }"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > moveDirLineage · save()",
+  "verdict": "rides",
+  "why": "The folder's rename follows the lineage's landing: in removeProfile's step (the record and the lineage in one write), or in setsAside's for a folder no record names (主开发 r18896).",
+  "at": "src/server/browser-keeper.js:return rideLanding(() => { goingAside.delete(dir); return step(); }, { what: 'a folder set aside'",
+  "crash": "nothing moved: the disk names the old path, the folder's own",
+  "readers": "the folder is on its way (goesAside): nothing takes it"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > takeRebound · commit()",

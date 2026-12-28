@@ -9047,6 +9047,8 @@ label.chan-cap-row { cursor: default; }
 .bprof-row { display: grid; grid-template-columns: minmax(160px, 1.4fr) minmax(120px, 1fr) 90px minmax(120px, 1fr) minmax(120px, 1fr) auto; gap: 8px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); }
 .bprof-row.bprof-orphan { grid-template-columns: minmax(200px, 2fr) 90px minmax(120px, 1fr) auto auto; }
 .bprof-row.bprof-forgotten { grid-template-columns: minmax(200px, 2fr) 90px minmax(120px, 1fr) auto; }
+.bprof-row.bprof-going { grid-template-columns: minmax(200px, 1fr) minmax(200px, 1.4fr); } /* a folder on its way aside: the drive has not answered yet */
+.bprof-going > .bprof-going-why { white-space: normal; overflow-wrap: anywhere; } /* its sentence whole: whether the drive is silent or refused stands at its end */
 .bprof-row.bprof-ephemeral-browser { grid-template-columns: minmax(160px, 1.3fr) minmax(170px, 1.7fr) minmax(90px, .7fr) minmax(100px, .7fr) auto; } /* takeover C3: the managed ephemeral browsers */
 .bprof-own-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .bprof-own-next, .bprof-own-cannot { white-space: normal; font-size: 11px; color: var(--text-dim); }   /* row B-e523: where it stands to the default; why its engine cannot run here */
@@ -9321,7 +9323,7 @@ label.chan-cap-row { cursor: default; }
 .bprof-row.deleted { opacity: .6; }
 .bprof-empty, .bprof-sweep { padding: 6px 4px; font-size: 11px; }
 .bprof-error { padding: 12px; color: var(--red, #e55); }
-@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .bprof-row, .bprof-row.bprof-orphan, .bprof-row.bprof-forgotten, .bprof-row.bprof-kept, .bprof-row.bprof-ephemeral-browser { grid-template-columns: 1fr 1fr; } .bprof-row:not(.bprof-profile) > .bprof-ident { grid-column: 1 / -1; } } /* design 015: a profile row is the table's subgrid (or the stacked re-flow) — never this two-column fallback */
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .bprof-row, .bprof-row.bprof-orphan, .bprof-row.bprof-forgotten, .bprof-row.bprof-going, .bprof-row.bprof-kept, .bprof-row.bprof-ephemeral-browser { grid-template-columns: 1fr 1fr; } .bprof-row:not(.bprof-profile) > .bprof-ident, .bprof-going > .bprof-going-why { grid-column: 1 / -1; } } /* design 015: a profile row is the table's subgrid (or the stacked re-flow) — never this two-column fallback */
 
 /* ── TAB CHAIN SPLIT (agent browser P7, docs/design-agent-browser-v2.md §4.6) ──
    A split is a RENDERING of the chain: the host's element becomes a grid — the

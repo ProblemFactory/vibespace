@@ -582,5 +582,15 @@ console.log('— row B-ae8c (主开发 r12154 (2), r12523): the sites a profile\
     'the view names the list\'s setting from the Settings window\'s own schema, and draws where it is changed as a need line with the house\'s settings door');
 }
 
+{ // 主开发 r18896: a folder on its way aside while the data drive has not answered: its words, and what became of it
+  const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && k in p ? String(p[k]) : m)), clock = (ms) => `at ${ms}`, g = { dir: '/b/one', kind: 'profile', label: 'Shop', since: 50, why: 'no answer' };
+  const quiet = M.goingWords(g, { t: fill, clock }), no = M.goingWords({ ...g, why: 'refused', code: 'ENOSPC' }, { t: fill, clock });
+  ok(quiet.line === 'Being removed since at 50. The data drive has not answered yet; it finishes by itself.' && no.line === 'Being removed since at 50. The data drive refused the change (ENOSPC); it is tried again by itself.' && quiet.title === no.title && quiet.title === 'Until then its folder stays where it is.', 'on its way aside: since when, and which of the two cases, no answer yet or the drive\'s own no', { quiet, no });
+  const two = { dir: '/b/two', kind: 'folder', label: 'two', since: 60, why: 'no answer' }, three = { ...two, dir: '/b/three', label: 'three' };
+  const view = { going: [three], forgotten: [{ from: '/b/one', dir: '/b/one.forgotten-9', at: 90 }, { from: '/b/two', dir: '/b/two.forgotten-1', at: 1 }] };
+  ok(JSON.stringify(M.goingEnded([g, two, three], view)) === JSON.stringify([{ label: 'Shop', to: '/b/one.forgotten-9' }]) && M.goingEnded(undefined, view).length === 0 && M.goingEnded([g], null).length === 0,
+    'the drive answered: each that was shown and lies aside now, with where; not one still on its way, and not one with no new place (it stayed, or VibeSpace ended first: an older set-aside of the same folder is not its own)', M.goingEnded([g, two, three], view));
+}
+
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

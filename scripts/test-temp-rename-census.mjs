@@ -255,7 +255,7 @@ const ROWS = [
   ["src/server/browser-keeper.js", "move", "move", "", "create > adoptScratch"],
   ["src/server/browser-kept.js", "move", "move", "", "create > moveAside"],   // the sweep's fail-closed law (lane bl-windows, 主开发 r3006): the load renames nothing (a store that could not be read stays where it is)
   // B-574d «browser-trace» (lane lg-store-writes, 主开发 r14078): src/server/browser-trace.js's two «store» sites gone — the ledger of the browsers set aside (its own writeJsonAtomic) and the index's sweep rewrite (create > rewriteIndexAsync) are the store writer's (its thread syncs the temp before the rename): OWED_MAX −2
-  ["src/server/browser-trace.js", "move", "move", "", "create > forgetProfile > moveAside", "create > forgetOrphan"],
+  ["src/server/browser-trace.js", "move", "move", "", "create > forgetProfile > moveAside", "create > forgetOrphan > goAside"],
   // B-574d family 2's train form (lane card-door-in-chat, 主开发 r11498): src/server/channel-api.js «create > audit» (a move, no owed family — OWED_MAX unchanged) gone — the audit ring's roll is the store writer's thread's (src/device-audit.js journal)
   ["src/server/channel-api.js", "synced", "self-synced", "a raw-API proposal's body file (data/channels/api-bodies/<id>.body, 'wx' 0600): its handle written, SYNCED and closed before the rename, off the loop — a close or a sync that fails fails the keep, the temp removed (r5729, lane hub-loop-stalls)", "create > keepBody"],
   ["src/server/cli-update.js", "move", "move", "the person's own CLI link (主开发 r5805 / r5854): a new symlink to the chosen copy's own file, renamed over the link — a symlink swap, no file bytes written", "create > use"],

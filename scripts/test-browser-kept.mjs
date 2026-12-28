@@ -1179,10 +1179,10 @@ async function envSweepLeg(BEmod, tag) {
   const RRm = await adoptRouteLeg(Rm, 'control');
   ok(RRm.viaLink[0] === 200 && verdictOf(RRm.victimRegistered), 'CONTROL: a route that judges the path as typed registers another conversation\'s kept logins through a symlink — the ROUTE leg catches it', RRm);
   const kSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  const kCut = ' && (B.sameDir(p.dir, dir) || F.sameRealDir(p.dir, dir) !== false)); },';
-  const aCut = ' && (B.sameDir(x.dir, d) || F.sameRealDir(x.dir, d) !== false));';
+  const kCut = '.some((p) => B.sameDir(p.dir, dir) || F.sameRealDir(p.dir, dir) !== false); },';
+  const aCut = '.find((x) => (B.sameDir(x.dir, d) || F.sameRealDir(x.dir, d) !== false));';
   ok(gateOf(kSrc.includes(kCut)) && verdictOf(kSrc.includes(aCut)), 'control setup: the keeper\'s two identity compares are where the control cuts');
-  const Km = M.load('src/server/browser-keeper.js', editAnchor(editAnchor(kSrc, kCut, ' && B.sameDir(p.dir, dir)); },', "src/server/browser-keeper.js"), aCut, ' && B.sameDir(x.dir, d));', "src/server/browser-keeper.js"), 'lexical-keeper');
+  const Km = M.load('src/server/browser-keeper.js', editAnchor(editAnchor(kSrc, kCut, '.some((p) => B.sameDir(p.dir, dir)); },', "src/server/browser-keeper.js"), aCut, '.find((x) => B.sameDir(x.dir, d));', "src/server/browser-keeper.js"), 'lexical-keeper');
   const KKm = await keeperIdentityLeg(Km, 'control');
   ok(KKm.registeredSlashes === false && KKm.resume !== 'resume_adopted' && KKm.forget === 'deleted' && !KKm.dirStays, 'CONTROL: a keeper comparing strings deletes a registered profile\'s directory on Forget and lets Resume relaunch over it — the KEEPER leg catches it', KKm);
   const eSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');

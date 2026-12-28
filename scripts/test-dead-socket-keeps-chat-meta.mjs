@@ -262,6 +262,40 @@ await section('§4 THE RE-PROBE takes the same road — a socket the boot could 
   } finally { if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
 });
 
+await section('§4b THE DATA DRIVE HANGS (主开发 r18896) — the late retire of a paired machine\'s run is not begun and nobody waits; it is asked on until the drive answers', async () => {
+  const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), own = SW.longestOutMs, BR = 'src/server/boot-restore.js', LAST = 120000, cap0 = process.env.VIBESPACE_PROBE_CAP_MS;
+  // four worlds side by side, one storage: `reads` = the dead run's own file does not answer either
+  const M4 = mutantCopies('dsk-drive-hangs', REPO), S4 = read(BR), bin = world('reprobe-hangs-bin'), flag = path.join(bin.d, 'dead-now'), readOwn = fs.promises.readFile, mine = new Set(); let lift = () => { }; const hung = new Promise((r) => { lift = r; });
+  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin.bin, b), `#!/bin/sh\nif [ -f "${flag}" ]; then\n${NONE_BODY}\nfi\nexec sleep 3\n`, { mode: 0o755 });
+  const make = (tag, BRx = BRm, { reads = false } = {}) => {
+    const W = world('reprobe-hangs-' + tag), notes = [], active = new Map(), A = api(W, { notes, active, BRx, more: { deadFactsBoundMs: 60 } });
+    const far = W.add(1, { name: 'There', cwd: '/srv/r', backend: 'claude', mode: 'chat', claudeSessionId: CID(5), host: 'h-1' }), here = reads ? null : W.add(2, { ...AGY_META, backendSessionId: UUID(5), name: 'Here' });
+    if (reads) mine.add(path.join(W.BUF, W.json(far + '.json').webuiSessionId + '.json'));
+    const look = () => ({ far: ['.json', '.json.orphan'].filter((x) => W.json(far + x)).join(), asked: A.probePending().has(far), here: here ? ['.json', '.json.stopped'].filter((x) => W.json(here + x)).join() : '', active: active.size });
+    return { A, look, out: {}, gaveUp: () => notes.filter((l) => /gave up/.test(l)).length };
+  };
+  const worlds = { g: make('now'), r: make('red', M4.load(BR, anchored(S4, '&& !dm.orphanedAt && driveHangs()) {', '&& !dm.orphanedAt && false) {', 'the drive not asked'), 'drive-not-asked')), rw: make('reads', BRm, { reads: true }), rr: make('reads-red', M4.load(BR, anchored(S4, 'if (f === null) { factsCut = true; p.cut = true; p.held = driveHangs();', 'if (f === null) { factsCut = true; p.cut = true;', 'a cut read is not held'), 'cut-read-not-held'), { reads: true }) };
+  const each = (fn) => withPath(bin, () => quiet(() => Promise.all(Object.values(worlds).map(fn)))), pass = async (w) => { await w.A.reprobePending(); await w.A.stoppedSettled(); };
+  /** one world's pass by itself → how often it armed the ladder's longest wait */
+  const armed = async (w) => { let n = 0; const st = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...a) => { if (ms === LAST) n++; return st(fn, ms, ...a); }; try { await withPath(bin, () => quiet(() => pass(w))); } finally { globalThis.setTimeout = st; } return n; };
+  process.env.VIBESPACE_PROBE_CAP_MS = '400';
+  try {
+    await each(async (w) => { await w.A.probeSockets(); w.A.restoreSessions(); });
+    fs.promises.readFile = (f, ...a) => (mine.has(path.resolve(String(f))) ? hung.then(() => readOwn.call(fs.promises, f, ...a)) : readOwn.call(fs.promises, f, ...a));
+    fs.writeFileSync(flag, ''); SW.longestOutMs = () => 1000;
+    await each(async (w) => { await pass(w); w.out.held = w.look(); for (let i = 0; i < 4; i++) await pass(w); });   // the ladder's five tries
+    for (const w of Object.values(worlds)) { const n = await armed(w); w.out.on = { ...w.look(), armed: n }; }
+    SW.longestOutMs = () => 999; lift(); for (const w of Object.values(worlds)) { const n = await armed(w); w.out.back = { ...w.look(), armed: n }; w.out.gaveUp = w.gaveUp(); }
+  } finally { SW.longestOutMs = own; fs.promises.readFile = readOwn; lift(); if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
+  const [g, r, rw, rr] = Object.values(worlds).map((w) => w.out);
+  const HELD = { far: '.json', asked: true, here: '.json.stopped', active: 1 }, WANT = { held: HELD, on: { ...HELD, armed: 1 }, back: { far: '.json.orphan', asked: false, here: '.json.stopped', active: 0, armed: 0 }, gaveUp: 0 };
+  ok(J(g) === J(WANT), '§4b a write has had no answer for a second: the paired machine\'s run stays as it is and is asked on, past the last try, nothing given up; one of this computer is retired all the same; and once the drive answers it is kept for its machine as ever', g);
+  ok(r.held.far === '.json.orphan' && !r.held.asked, '§4b RED CONTROL (the writer not asked): its record is written and renamed in place while the drive hangs', r);
+  const RD = { ...HELD, here: '' };
+  ok(J(rw) === J({ held: RD, on: { ...RD, armed: 1 }, back: { ...WANT.back, here: '' }, gaveUp: 0 }), '§4b the drive answers no read either, so nothing is known of how the run ended: asked on as long as that lasts, then kept for its machine', rw);
+  ok(rr.on.armed === 0 && rr.gaveUp === 1, '§4b RED CONTROL (a read that was cut is given up): after the last try nobody asks again, though the drive comes back', rr);
+});
+
 await section('§5 THE MERGE — routes/sessions mergeKeptStopped (PURE): the kept meta over a harness\'s own rows', async () => {
   const { mergeKeptStopped } = require(path.join(REPO, 'src/routes/sessions.js'));
   const kept = []; // one push per row (a literal array of backend-keyed rows reads as a harness table to test-harness-add-census)

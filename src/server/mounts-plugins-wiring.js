@@ -2298,7 +2298,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       let bindings = null; try { bindings = require('./browser-bindings').create({ dataDir: path.join(rootDir, 'data') }); } catch (e) { console.warn('[browser-trace] bindings reader unavailable — ' + (e && e.message)); }
       const { partsOf } = require('./browser-goes-on.js');   // row B-8656: a mark of the one before (its browser went along) is no card of the conversation begun in its window
       const onSession = (m, how) => { for (const [, s] of activeSessions) { if (s && s._browserKey === m.browserKey) { try { if (require('../browser-goes-on.js').inParts(partsOf({ session: s, bindings }).parts, m.browserKey, m.at)) N.feedBrowserCard(s, cardOfMarker(m), how); } catch (e) { console.warn('[browser-trace] session card not shown — ' + (e && e.message)); } } } };
-      browserTrace = require('./browser-trace').create({ dataDir: path.join(rootDir, 'data'), keeper: browserKeeper, bridge: browserStream, serverSetting, broadcast: (m) => bcastAll(m), onSession });
+      browserTrace = require('./browser-trace').create({ dataDir: path.join(rootDir, 'data'), keeper: browserKeeper, bridge: browserStream, serverSetting, serverNotice, broadcast: (m) => bcastAll(m), onSession });
       browserTrace.install();
       browserTrace.readRecord();   // 主开发 r15273 (4): every browser's list and session marks, read off the loop from here on (its own errors said by itself)
       const { router: traceRouter, setup: setupTraceRoutes } = require('../routes/browser-trace');

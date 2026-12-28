@@ -64,7 +64,7 @@ import { sessionOfEntry, sessionOrdinals } from '../browser-sessions.js'; // 202
 import { humanStateLine, humanRefusalText } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the row's "You are browsing it" line (PURE)
 import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */, noPictureText, recordText } from './browser-session-words.js'; // the words every session surface shares
 import { displayFactText } from './browser-display-words.js';
-import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf, stateLines, deleteRequest, deleteRefusal, refusedWhere, standsText, useHereConfirm, useHereRefusal, pressUseHere } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
+import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf, stateLines, deleteRequest, deleteRefusal, refusedWhere, standsText, useHereConfirm, useHereRefusal, pressUseHere, goingWords, goingEnded } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
 import { createPasskeysSection, isPhoneWidth } from './browser-passkeys-view.js'; // lane passkey-ui: a profile's Passkeys table
 import { barLayout, chipLineLayout } from './live-bar-layout.js'; // design 015 §2b: a cell's line never wraps — what does not fit folds by width (the bar-fold rule) // lane headless-fallback: a browser that runs headless because the machine has no desktop session says so
 import { createTakeoverSection, takeoverWindowTitle } from './browser-takeover-queue.js'; // lane browser-takeover-queue: «Waiting for you» — the takeover requests, above Profiles
@@ -1317,7 +1317,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       // the moved line's must 3's should (主开发 2026-11-19 22:38Z): a Forget that only partly happened is SAID — a removal not on disk
       // yet was said by fetchJson (it finishes by itself: no «deleted» on top of it); a record removed whose folder could not be set
       // aside says so, naming the folder's path (主开发's cure read wis993v2b: «the unregistered directories» was false for a profile adopted from a folder outside the browser's own base)
-      else if (res && res.notOnDisk) { /* said by fetchJson's sayNotOnDisk (finishes-on-landing) */ }
+      else if (res && res.notOnDisk) { /* said by fetchJson's sayNotOnDisk */ }
       else if (res && res.left) showToast(t('Deleted {label}, but its folder could not be set aside — it stays at {path}', { label: String(r.label || r.id), path: String(res.from || '') }), { type: 'warn', duration: 12000 });
       else if (res) showToast(t('Deleted {label} — kept aside until you delete it permanently', { label: String(r.label || r.id) }) + (res.detached || res.unpinned ? ' · ' + t('{n} conversation(s) no longer use it', { n: Math.max(Number(res.detached) || 0, Number(res.unpinned) || 0) }) : ''), { duration: 7000 });
       load();
@@ -1480,6 +1480,13 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     row.append(adopt, aside);
     return row;
   }
+  /** 主开发 r18896: on its way aside, the data drive has not answered yet (goingWords) — no press: it finishes by itself */
+  function goingRow(g) {
+    const w = goingWords(g, { t, clock: clockOf }), row = el('div', 'bprof-row bprof-going'); row.title = w.title;
+    const ident = el('div', 'bprof-ident'); ident.appendChild(el('span', 'bprof-label', String(g.label || ''))); ident.appendChild(el('span', 'bprof-mono chat-status-dim', String(g.dir || ''))); row.appendChild(ident);
+    cell(row, 'bprof-going-why', w.line);
+    return row;
+  }
   function forgottenRow(f) {
     const row = el('div', 'bprof-row bprof-forgotten' + (f.deletedAt ? ' deleted' : ''));
     const ident = el('div', 'bprof-ident'); ident.appendChild(el('span', 'bprof-label', String(f.label || f.name || f.from || ''))); ident.appendChild(el('span', 'bprof-mono chat-status-dim', String(f.dir || f.to || ''))); ident.title = `${String(f.from || '')} → ${String(f.dir || f.to || '')}`; row.appendChild(ident);
@@ -1585,7 +1592,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     const fg = section(t('Deleted profiles (kept aside)'), t('never deleted by themselves — only «Delete permanently» deletes one'));
     if (v.forgottenUnread) fg.appendChild(el('div', 'bprof-empty chat-status-dim', t('The list of browsers set aside could not be read — VibeSpace reads it again every few minutes. Nothing set aside is lost; setting a browser aside or deleting one waits until it reads.')));   // r3008: HELD, never «Nothing set aside»
     else if (v.forgottenDamaged) { fg.appendChild(el('div', 'bprof-empty chat-status-dim', t("The list of browsers set aside was damaged, so it starts again empty. The browsers it listed are still in their folders: mend the list by hand and restart VibeSpace to see them here again, or delete those folders by hand."))); const fd = techFold([t("Its damaged bytes are kept beside it as: {name}", { name: String(v.forgottenDamaged.copy || '') }), t("The folders it listed: {path}", { path: '~/.agent-browser/…' + '.forgotten-…' })], { mono: true }); if (fd) fg.appendChild(fd); }   // r3104: a torn list lifted empty — said in place, never «restore that copy»
-    if (!v.forgottenUnread && !(v.forgotten || []).length && !v.forgottenDamaged) fg.appendChild(el('div', 'bprof-empty chat-status-dim', t('Nothing set aside.')));
+    for (const g of v.going || []) fg.appendChild(goingRow(g));
+    if (!v.forgottenUnread && !(v.forgotten || []).length && !v.forgottenDamaged && !(v.going || []).length) fg.appendChild(el('div', 'bprof-empty chat-status-dim', t('Nothing set aside.')));
     for (const f of v.forgotten || []) fg.appendChild(forgottenRow(f));
     // design 015 (c): MAINTENANCE — the Browser CLI row, the last sweep + Sweep now, the retention text in full
     // row B-98ea lane A, the pictures' follow's find F-a (test-browser-who-ui ⑪ S3 / S4, run 11cf484ef-20261202053759h-box): «Linked VibeSpaces» is built ONCE
@@ -1668,7 +1676,9 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     const r = await fetchJson('/api/browser/housekeeping');
     if (st.closed) return;
     if (!r || r.error) { st.error = (r && r.error) || t('server unreachable'); render(); return; }
+    const ended = goingEnded(st.view && st.view.going, r);
     st.error = null; st.view = r; render();
+    for (const e of ended) showToast(t('Deleted {label} — kept aside until you delete it permanently', { label: String(e.label) }), { duration: 9000 });   // the drive answered (one that stayed after all: the hub's notice)
   }
   /** r14992 (the owner: «after pressing Stop the row still shows running»): THE PRESS's OWN ANSWER IS ITS ROW's AT ONCE — a stop
    *  the keeper answered as done (its record, never `failed`) leaves the row not live; a conversation's lease still standing makes it

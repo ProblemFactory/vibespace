@@ -30,6 +30,8 @@
 //      at the first (RED); a file whose writes fail for a minute is one, a file whose store could not make its bytes is none; the listener hears it when
 //      «no answer» becomes «refused», with the storage's code, which no door's bound takes away; a removal that hangs begins it too; not counted is what
 //      nobody loses by, nor a write that has ended while this loop stood still (RED each)
+//   F11 (主开发 r18896) A DOOR ASKS BEFORE IT WOULD WAIT: longestOutMs() says for how long the longest write out has had no answer, at once: on
+//      the queue of the whole writes, on the answer queue, and set aside (RED: one queue asked; what is set aside not asked)
 // Run: node scripts/test-store-writer-edges.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import fs from 'node:fs';
@@ -578,6 +580,29 @@ process.exit(0);   // the witness's own beat would hold the child open; its last
     const stale = writerCopy('taken-stale', [['    s.failingSince = null; s.failingCode = null;   // landed, or nothing to write: what is on disk is this\n', '']]), [h, hr] = await Promise.all([healed(SW, 'healed'), stale ? healed(stale, 'healed-red', true) : null]);
     ok(J(h) === J({ during: [], wrote: 'w' }), 'F10 a file that failed once and then had nothing to write is no failing file at its next change', h);
     ok(gateOf(hr) && hr.during.length > 0 && hr.during[0].since === 1000, 'F10 RED CONTROL (its failure remembered): its next change is told as not taken since that failure', hr);
+  }
+  console.log('F11 a door asks before it would wait: for how long has the longest write out had no answer');
+  {
+    const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs'));
+    const asks = async (SWm, tag) => {
+      const dir = path.join(T, 'out-' + tag), S = STAND.make(path.join(dir, 'ctl')), c = { t: 1000, runs: 0 }, at = (n) => path.join(dir, n), w = SWm.create({ log: quiet, workerPath: S.path, now: () => c.t + (c.runs ? Date.now() - c.runs : 0), takenMs: null });   // its clock stands, but for the door's own wait (runs): a flush ends by its bound, not by the stand-in's minute
+      const put = (n, o = {}) => w.dirty(at(n), { name: 'f11.' + n, produce: () => n, debounceMs: 0, ...o }), done = (n) => until(() => !w.pending(at(n)), 5000);
+      const held = async (n, o) => { S.holdUntil(n); put(n, o); return until(() => S.applied(n).length, 5000); };
+      try {
+        put('other'); put('told', { answers: true }); await done('other'); await done('told');
+        const out = { calm: w.longestOutMs() }; await held('whole'); c.t += 400; out.young = w.longestOutMs(); c.t += 600; out.old = w.longestOutMs();
+        S.unhold('whole'); await done('whole'); out.back = w.longestOutMs();
+        await held('told', { answers: true }); c.t += 1000; out.answer = w.longestOutMs();
+        put('next', { answers: true }); c.runs = Date.now(); w.flushSync([at('next')], { budgetMs: 5000 }); c.runs = 0; out.next = w.pending(at('next')); out.aside = w.longestOutMs();   // another file's door meets it, a second old: it goes aside, the answer queue goes on
+        S.unhold('told'); await done('told'); out.end = w.longestOutMs();
+        return out;
+      } finally { try { w.stop(); } catch { } }
+    };
+    const want = { calm: 0, young: 400, old: 1000, back: 0, answer: 1000, next: false, aside: 1000, end: 0 }, g = await asks(SW, 'now');
+    ok(J(g) === J(want), 'F11 a write that hangs is told by its age, on either queue and set aside; none is told once it landed', g);
+    const ALL = '...LANES.flatMap((l) => [l, ...(l.sidelined || [])]).filter((c) => c.S && c.inflight && Atomics', one = writerCopy('out-one-queue', [[ALL, '...[LW].flatMap((l) => [l, ...(l.sidelined || [])]).filter((c) => c.S && c.inflight && Atomics']]), noSide = writerCopy('out-no-aside', [[ALL, '...LANES.flatMap((l) => [l]).filter((c) => c.S && c.inflight && Atomics']]);
+    const [r1, r2] = await Promise.all([one ? asks(one, 'one-queue') : null, noSide ? asks(noSide, 'no-aside') : null]);
+    ok(gateOf(r1) && J(r1) === J({ ...want, answer: 0, aside: 0 }) && gateOf(r2) && J(r2) === J({ ...want, aside: 0 }), 'F11 RED CONTROL (the answer queue not asked; what is set aside not asked): a drive that hangs is taken for one that answers', { r1, r2 });
   }
 } finally { try { fs.rmSync(T, { recursive: true, force: true }); } catch { } }
 

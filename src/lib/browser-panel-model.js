@@ -358,6 +358,22 @@ export function rowFold(r, x = {}) {
 }
 
 /** Unregistered directories, the largest first (an unmeasured one last), then by name. */
+/** 主开发 r18896 (PURE): A FOLDER ON ITS WAY ASIDE while the data drive has not answered (the hub's `going` rows, browser-keeper.js
+ *  goingAsideRows) → its row's words: since when, and which of the two cases it is — no answer yet, or the drive's own no, tried again */
+export function goingWords(g, { t = (s) => s, clock = String } = {}) {
+  const p = { time: clock(Number(g && g.since) || 0), code: String((g && g.code) || '?') };
+  return { line: g && g.why === 'refused' ? t('Being removed since {time}. The data drive refused the change ({code}); it is tried again by itself.', p) : t('Being removed since {time}. The data drive has not answered yet; it finishes by itself.', p),
+    title: t('Until then its folder stays where it is.') };
+}
+/** …and those of a panel's rows that went aside since: `{label, to}`, by the list of what lies aside. One that stayed after all is said by the
+ *  hub's own notice (browser-trace.js staysAfterAll), whichever window is open. `before` = the rows shown, `view` = the answer read now */
+export function goingEnded(before, view) {
+  const still = new Set((view && Array.isArray(view.going) ? view.going : []).map((g) => g && g.dir)), aside = view && Array.isArray(view.forgotten) ? view.forgotten : [];
+  return (Array.isArray(before) ? before : []).filter((g) => g && !still.has(g.dir)).map((g) => {
+    const row = aside.find((f) => f && f.dir && f.from === g.dir && Number(f.at) >= Number(g.since));
+    return row ? { label: g.label, to: row.dir } : null;
+  }).filter(Boolean);
+}
 export function orphanOrder(list) {
   const n = (o) => (o && Number.isFinite(Number(o.bytes)) && o.bytes !== null ? Number(o.bytes) : -1);
   return (Array.isArray(list) ? list : []).slice().sort((a, b) => n(b) - n(a) || String((a && a.name) || '').localeCompare(String((b && b.name) || '')));

@@ -808,27 +808,29 @@ await section('⑤ U5b', async () => {
   const r = await scene(SyncK, 'red');
   ok(gateOf(r.writtenAtChange) && !r.owed, 'U5b CONTROL: the old synchronous save ⇒ browser-profiles.json is written on the main thread at the change — the first check above would be red', { written: r.writtenAtChange });
   try { a.k5.shutdown(); r.k5.shutdown(); } catch { }
-  // the U5b cure (keeper reader 3's should): «WRITTEN BEFORE THE MOVE», behaviourally — a lineage moved through moveDirLineage is
-  // ON DISK when the call returns (nothing owed for the registry, the file names the new key, not the old); RED: the move's
-  // saveNow() back to save() (a mutant copy) leaves it owed — an in-process restart could not see that (the next keeper's load
-  // lands what the writer owes), so the leg asks the writer and the file at the move's return
+  // the U5b cure (keeper reader 3's should): «WRITTEN BEFORE THE MOVE», behaviourally — and nobody waits for the disk in place (主开发 r18896):
+  // moveDirLineage hands the change to the writer and returns; what follows it (setsAside's step, a folder's rename) runs with the
+  // lineage ON DISK under the new key, not the old. RED: the change not handed over (a mutant copy) — the step runs while the disk
+  // names the old path. The folder is on its way meanwhile (goingAsideRows), and no longer once the step ran
   const moveLeg = async (Kmod, tag) => {
     const { k5 } = await scene(Kmod, 'mv-' + tag);
     SWb.storeWriter().flushSync([path.resolve(k5.storeFile)]);   // the scene's own create landed: only the move is owed below
     const from = path.join(ROOT, 'u5b-lineage-' + tag), to = from + '.forgotten-1';
     k5._reg().dirHosts = { ...(k5._reg().dirHosts || {}), [from]: { hosts: ['host-u5b'], at: 1 } };
-    const mv = k5.moveDirLineage(from, to);
-    const owed = SWb.storeWriter().pending(path.resolve(k5.storeFile));
-    let disk = {}; try { disk = JSON.parse(fs.readFileSync(k5.storeFile, 'utf8')).dirHosts || {}; } catch { }
+    const disk = () => { try { return JSON.parse(fs.readFileSync(k5.storeFile, 'utf8')).dirHosts || {}; } catch { return {}; } };
+    const mv = k5.moveDirLineage(from, to), atReturn = !!(mv && mv.key && disk()[mv.key]); let at = null, going = null;
+    const L = k5.setsAside(from, () => { const d = disk(); at = { neu: !!(mv && mv.key && d[mv.key]), old: !!d[from] }; }, { replyMs: 10000 });
+    going = k5.goingAsideRows().map((g) => [g.dir === from, g.kind, g.why].join(' ')).join();
+    const landed = (await L).landed, after = k5.goingAsideRows().length;
     try { k5.shutdown(); } catch { }
-    return { mv, owed, onDiskNew: !!(mv && mv.key && disk[mv.key]), onDiskOld: !!disk[from] };
+    return { moved: !!(mv && mv.ok && mv.moved), atReturn, going, landed, at, after };
   };
   const mvOk = await moveLeg(K, 'moved');
-  ok(gateOf(mvOk.mv) && gateOf(mvOk.mv.ok) && gateOf(mvOk.mv.moved) && !mvOk.owed && gateOf(mvOk.onDiskNew) && !mvOk.onDiskOld, 'U5b «written before the move», behaviourally: moveDirLineage returns with the lineage ON DISK under the new key (nothing owed for the registry)', mvOk);
-  const aMv = 'if (!saveNow()) { reg.dirHosts = before;';
-  const NoWaitK = mutantCopies('browser-pin-u5b-mv', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')).load('src/server/browser-keeper.js', anchored(kSrc, aMv, 'if (!save()) { reg.dirHosts = before;', 'the move waits on saveNow()'), 'move-no-wait');   // stale-pins: kept — the mutant's PLANTED text (save() for saveNow()), absent from the product on purpose
+  ok(JSON.stringify(mvOk) === JSON.stringify({ moved: true, atReturn: false, going: 'true folder no answer', landed: true, at: { neu: true, old: false }, after: 0 }), 'U5b «written before the move», behaviourally: the move is handed to the writer and returns at once; the step behind it runs with the lineage ON DISK under the new key, the folder on its way until then', mvOk);
+  const aMv = 'if (!save()) { reg.dirHosts = before;';
+  const NoWaitK = mutantCopies('browser-pin-u5b-mv', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')).load('src/server/browser-keeper.js', anchored(kSrc, aMv, 'if (false) { reg.dirHosts = before;', 'the move hands its change over'), 'move-not-handed');
   const mvRed = await moveLeg(NoWaitK, 'red');
-  ok(gateOf(mvRed.mv) && gateOf(mvRed.mv.moved) && gateOf(mvRed.owed) && !mvRed.onDiskNew, 'U5b CONTROL: the move\'s saveNow() back to save() ⇒ the lineage is owed, NOT on disk when the move returns — the check above would be red', mvRed);
+  ok(mvRed.moved && mvRed.at && !mvRed.at.neu, 'U5b CONTROL: the change not handed to the writer ⇒ the step runs while the disk names no new path — the check above would be red', mvRed);
   // THE MOVED2 CURE 2 (主开发's ruling — THE STEP THAT CANNOT BE UNDONE RIDES THE LANDING; its must 2: no half-taken removal): a
   // profile's removal is TAKEN at once (out of the registry in memory, its store marked); its passkeys, grant row, marked config,
   // drop listeners and the machine's folder go only once the registry has LANDED — the reply waits its bound and says «not yet»,

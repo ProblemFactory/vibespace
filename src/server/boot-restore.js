@@ -890,7 +890,12 @@ async function deadFactsWithin(wid, ms = DEAD_FACTS_BOUND_MS) {
   try { return await Promise.race([read, new Promise((r) => { t = setTimeout(() => r(null), ms); })]); }
   finally { clearTimeout(t); }
 }
-const factsCutSaid = new Set();   // said once per socket: a read its bound cut
+const factsCutSaid = new Set();   // said once per socket: a read its bound cut, or a drive that hangs
+/** 主开发 r18896: the retire of a PAIRED machine's run writes its record and renames the file in one step, waiting for that write in place. Late, while
+ *  the hub serves, it asks the writer first: a write that has been out for a second and more says that the data drive hangs, and the retire
+ *  is not begun ('waits': the re-probe asks again for as long as that lasts) — nobody waits. Its marks are read back from that file at once
+ *  (orphanSays), so it cannot ride the landing */
+const driveHangs = () => { try { return require('../store-writer.js').storeWriter().longestOutMs() >= 1000; } catch { return false; } };
 /** B-882d's wider gap (主开发 r9145 line 5, r9147 (2)) — THE RECORD THIS HUB ITSELF KEPT FOR A SOCKET AT RUN TIME: the re-attach ladder's
  *  «process-gone» (keepGoneStopped leaves the socket file and the live record for the next boot), or a teardown's «exited-by-itself» (a
  *  belt: its socket is gone by then). Read OFF the loop — one fs.promises read of that socket's own `<sock>.json.stopped` — by the probe
@@ -1089,6 +1094,10 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
     // r3137 (2): an UNREAD record is a LIVE conversation to every sweep — its dead socket's record is KEPT as it is (never deleted,
     // never written over as stopped from nothing): its read answers off the loop, and the next start judges it whole
     if (require('./session-meta-verdict.js').isUnread(dm)) { deadTally.kept.push(sockFile); console.log(`    ↳ ${sockFile}: its record could not be read — kept as it is (nothing removed or written over)`); return; }
+    if (facts !== undefined && (dm.host || dm.dialDeviceId) && !dm.orphanedAt && driveHangs()) {   // the late road alone (its facts are the probe's), before anything of this run is touched: its socket and its record stay
+      socketRides = true; if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); console.log(`    ↳ ${sockFile}: the data drive does not answer — its record is kept as it is, asked again until it does`); }
+      return 'waits';
+    }
     require('./browser-goes-on.js').current().followed(dm);   // row B-8656: whose browser is whose by now, by the steps its record names (a hub that ended between that write and the bindings')
     // B-b79a: what waited with its wrapper goes into its box, on each of the roads below (a paired machine's too: its wrapper ran here); the next run of its conversation takes that box over (B-cf46)
     const f = facts !== undefined ? facts : (deadFactsNow && deadFactsNow.has(sockFile) ? deadFactsNow.get(sockFile) : (widOf(dm) ? { unread: 'not read by the probe' } : { missing: true }));
@@ -2057,8 +2066,8 @@ const unadopt = (id, s) => {
   loadLeaves(s, id);
 };
 function armReprobe() {
-  if (reprobeTimer || reprobing || !pendingProbes.size || reprobeTries >= REPROBE_MS.length) return;
-  reprobeTimer = setTimeout(() => { reprobeTimer = null; reprobePending().catch((e) => console.warn('[boot-restore] re-probe failed:', e.message)); }, REPROBE_MS[reprobeTries]);
+  if (reprobeTimer || reprobing || !pendingProbes.size || (reprobeTries >= REPROBE_MS.length && ![...pendingProbes.values()].some((p) => p.held))) return;   // `held`: found ended while the data drive hangs — asked until it answers
+  reprobeTimer = setTimeout(() => { reprobeTimer = null; reprobePending().catch((e) => console.warn('[boot-restore] re-probe failed:', e.message)); }, REPROBE_MS[Math.min(reprobeTries, REPROBE_MS.length - 1)]);
   if (reprobeTimer.unref) reprobeTimer.unref();
 }
 /** One pass of the ladder (the timer's, or a caller's now — it takes the scheduled one's place; one pass at a time). */
@@ -2081,7 +2090,7 @@ async function reprobePass(onlyKeys = null) {
     if (p.q.has('alive')) asks.push(async () => {
       const v = await ownedP(p.socketPath, true, () => { }, own, starterP, { missingFirst: true });   // r10987: a first rung not there lets the second rung answer
       if (v === true) p.q.delete('alive');
-      else if (v === false && activeSessions.get(p.id) === p.session) { if (factsCut && !factsInFlight.has(p.wid)) { p.cut = true; return; } const f = await deadFactsWithin(p.wid); if (f === null) { factsCut = true; p.cut = true; if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); say(`${sockFile}: its run's own wrapper file did not answer within ${DEAD_FACTS_BOUND_MS / 1000} s — it stays waiting (asked again at the next try; never retired on a read that did not answer)`); } return; } p.cut = false; const rk = await runKeptWithin(sockFile); if (activeSessions.get(p.id) !== p.session) return; retireDeadSocket(sockFile, p.socketPath, f, rk); unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
+      else if (v === false && activeSessions.get(p.id) === p.session) { if (factsCut && !factsInFlight.has(p.wid)) { p.cut = true; p.held = driveHangs(); return; } const f = await deadFactsWithin(p.wid); if (f === null) { factsCut = true; p.cut = true; p.held = driveHangs(); if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); say(`${sockFile}: its run's own wrapper file did not answer within ${DEAD_FACTS_BOUND_MS / 1000} s — it stays waiting (asked again at the next try; never retired on a read that did not answer)`); } return; } p.cut = false; const rk = await runKeptWithin(sockFile); if (activeSessions.get(p.id) !== p.session) return; p.held = retireDeadSocket(sockFile, p.socketPath, f, rk) === 'waits'; if (p.held) return; unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
     });
   }
   const drain = async () => { for (let a; (a = asks.shift());) { try { await a(); } catch { } } };
@@ -2122,7 +2131,8 @@ async function reprobePass(onlyKeys = null) {
   for (const [sockFile, p] of [...pendingProbes]) { if (p.q.size) tally.open.push(sockFile); else { pendingProbes.delete(sockFile); tally.alive.push(sockFile); } }
   say(`re-probe ${reprobeTries}/${REPROBE_MS.length}: ${tally.alive.length} alive, ${tally.dead.length} dead (retired), ${tally.duplicate.length} duplicate (retired), ${tally.open.length} still unanswered`);
   sayDead(` (re-probe ${reprobeTries})`); // the same road as the boot's: what its dead ones became
-  if (tally.open.length && reprobeTries === REPROBE_MS.length) say(`re-probe gave up after ${reprobeTries} tries: ${tally.open.map((s) => (pendingProbes.get(s) && pendingProbes.get(s).cut ? `${s} (found ended — its run's own file did not answer)` : s)).join(', ')} kept alive — a non-answer is never a kill`);
+  const over = reprobeTries === REPROBE_MS.length ? tally.open.filter((s) => !(pendingProbes.get(s) || {}).held) : [];   // (one that waits for the data drive is asked on)
+  if (over.length) say(`re-probe gave up after ${reprobeTries} tries: ${over.map((s) => (pendingProbes.get(s) && pendingProbes.get(s).cut ? `${s} (found ended — its run's own file did not answer)` : s)).join(', ')} kept alive — a non-answer is never a kill`);
   return tally;
 }
 

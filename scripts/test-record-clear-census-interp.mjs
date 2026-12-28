@@ -564,6 +564,8 @@ const I_RECV = {
   'src/lib/browser-trace-view.js|wordsOf()': ['words', 'a PURE refusal sentence by its code (B-53df restartRefusalWords: the row\'s label at most)'],
   'src/fleet-accept-plan.js|wordsOf()': ['words', 'row B-079b unit 4: the acceptance kit\'s own cut of a sentence it prints on the owner\'s terminal and in the owner\'s report file — a cluster command\'s error or a fixed sentence, a token masked, control characters gone, a length at most; the kit runs apart from the hub and reads no record'],
   'src/lib/browser-trace-view.js|res.profile': ['browser profile', 'a profile label'], 'src/lib/browser-trace-view.js|res': ['browser profile', 'the profile adopted from'], 'src/lib/browser-trace-view.js|r': ['browser profile', 'a profile label'],
+  'src/server/browser-trace.js|p': ['browser profile', 'a profile label (staysAfterAll: a removed profile\'s folder that stayed after all, said to the person — 主开发 r18896)'],
+  'src/lib/browser-trace-view.js|e': ['browser profile', 'a browser profile or a browser folder that was being removed, by its label, and what became of it (goingEnded — 主开发 r18896)'],
   'src/lib/browser-trace-view.js|k': ['browser profile', 'a kept conversation browser\'s label (the session name it was kept for — lane browser-resume §3.9)'], 
   'src/lib/browser-who-dialog.js|r.profile': ['browser profile', 'a profile label'],
   'src/lib/browser-profile-picker.js|s': ['session', 'the conversation a person picks a profile for: its own name in the toast that says its browser is not ready yet (r18282)'],
