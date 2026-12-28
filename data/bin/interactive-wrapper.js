@@ -33,7 +33,7 @@ let marks = Array.isArray(START.marks) ? START.marks.filter((m) => plain(m) && t
 const MB = 1024 * 1024, HOLD_MAX = 24 * 3600e3, BODY_MAX = 8 * MB, FIELD_MAX = 256 * 1024, LINE_MAX = 8 * MB, RING_LINES = 4000, RING_BYTES = 8 * MB, DRAW_MS = 40, STOOD_ROWS = 40;
 const OLD_MS = 3000;            // a key pressed on a screen that was replaced longer ago than this is not pressed
 const STALE_MS = 250;           // nothing is pressed on a look at the terminal that is older than this: it is looked at again first
-const QUIET_MS = 5, FULL = 48 * 1024, FULL_MS = 200;   // a terminal gives some 4 KB at a time, and the next piece a moment later: a look that finds nothing right behind a piece has seen no end. It holds some 64 KB: who printed so much in one go may have been stopped by it, and goes on when its machine has time for it
+const QUIET_MS = 5, FULL = 4000, FULL_MS = 200;   // a terminal gives some 4 KB at a time, and the next piece a moment later: a look that finds nothing right behind a piece has seen no end. It holds some 12 KB, and who prints more is stopped by it and goes on when its machine has time for it: behind a full piece the silence is longer
 const FLOW_MS = 250;            // for so long every look found more to read: it prints without a pause, and no key waits for one
 const READ_MS = 1000, FLOOD_MS = 3000;   // so long are looks that grow old before they are over taken again for a frame · so long over its time does a plan wait for a program that prints without a pause; both in time this one ran (`run`)
 const now = () => performance.now();   // a clock nobody sets, and which stands while the machine sleeps
@@ -153,7 +153,7 @@ function onBytes(bytes) {
  *  ASKED, not of the moment it is over: this program may stand still anywhere, for seconds under load, and what is printed meanwhile lies there unread */
 const afterLook = (then) => {
   let asked = 0, had = null; const over = (whole) => { if (whole) { clear = true; heap = 0; readTo = Math.max(readTo, asked); vain = null; } else vain ??= run(); then(); };
-  const look = () => { asked = now(); setImmediate(() => { had ??= reads; setImmediate(() => { const quiet = came + (heap > FULL ? FULL_MS : QUIET_MS) - now(); if (unread || reads !== had) over(false); else if (quiet > 0) setTimeout(look, quiet); else over(true); }); }); }; look();
+  const look = () => { asked = now(); setImmediate(() => { had ??= reads; setImmediate(() => { const quiet = came + (heap >= FULL ? FULL_MS : QUIET_MS) - now(); if (unread || reads !== had) over(false); else if (quiet > 0) setTimeout(look, quiet); else over(true); }); }); }; look();
 };
 /** one look for all who wait for one; what came while it was under way asks for the next */
 let looking = false, anew = false; const round = () => { if (looking) { anew = true; return; } looking = true; anew = false; afterLook(() => { looking = false; if (anew) round(); if (playing) play(); serve(); }); };
