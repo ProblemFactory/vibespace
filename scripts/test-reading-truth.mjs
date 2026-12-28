@@ -1833,7 +1833,7 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
   const d = await legD(realEng);
   ok('TURN-WALL (d) a switch while the request was out: the 5-hour refusal is booked on NO account (neither the member the request left on nor the one the link names now), and said',
     !d.MA && !d.MB && d.ls.some((l) => new RegExp('rejection is marked on no account — the conversation\'s link moved \\(' + d.W.MA + ' → ' + d.W.MB + ' at ').test(l)) && !!(d.W.session._turnLedgerHeld && d.W.session._turnLedgerHeld.unknown), J({ MA: d.MA, MB: d.MB, ls: d.ls.filter((l) => /\[wall\]/.test(l)) }));
-  const mD = mutTW('  const st = rejectionStampFor(session), w = wallSlotFor(session);', '  const st = null, w = wallSlotFor(session);   /* RED (d): the link at arrival names it */', 'tw-no-stamp');
+  const mD = mutTW('  const w = wallSlotFor(session), st = rejectionStampFor(session, Date.now(), w);', '  const w = wallSlotFor(session), st = null;   /* RED (d): the link at arrival names it */', 'tw-no-stamp');
   ok('TURN-WALL (d) RED CONTROL: the patch hit the engine', !!mD);
   if (mD) { const r = await legD(mD); ok('TURN-WALL (d) RED CONTROL: without the stamp the link at arrival books the member the pool moved TO', r.MB && !r.MA, J({ MA: r.MA, MB: r.MB })); }
   if (READING_TRUTH_TURN_WALL) {   // the rest of this law's legs: the heavy twin test-reading-truth-turn-wall (moved verbatim, never re-indented)

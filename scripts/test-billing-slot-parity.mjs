@@ -233,7 +233,7 @@ export const ROWS = Object.freeze([
   ['_wallScope', 'src/server/usage-pool-engine.js', 'beforeAutoResumeFire', 'spend', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'beforeClaimFire', 'spend', 1],   // B-9a24 U1: the press's own gate
   ['_wallScope', 'src/server/usage-pool-engine.js', 'gateOnFiled', 'spend', 1],   // r5798: the offer road's gate on the filed reading (no read)
-  ['_wallScope', 'src/server/usage-pool-engine.js', 'parked', 'pool', 1],
+  ['_wallScope', 'src/server/usage-pool-engine.js', 'armOwed', 'pool', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'onWalledTurn', 'readings', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'sessionWallVerdict', 'readings', 1],
   ['authorizeSpendBatch', 'src/server/auto-resume.js', 'resumeBatch', 'spend', 2],
@@ -761,7 +761,7 @@ export const CONSUMERS = Object.freeze({
   "ownLanded": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: notePoolAuthFailure's second half, run where the conversation's own link has landed: is the default still on the member whose sign-in failed; returns nothing."},
   "conversations": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: memberRemoved's own second half, run where the default has landed: evicts the conversations off the removed members into its report; returns nothing."},
   "off": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: holdRemoved's restart onto the parked default, asked at its landing; heldPoolMemberFor only says that the process still holds the member it left; returns nothing."},
-  "parked": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: what holdRemoved tells and arms where the parking has landed; _wallScope only names whose limit the armed continue waits for; returns nothing."},
+  "armOwed": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: the one continue holdRemoved owes a conversation that ran, armed where the parking has landed or another move took its place; _wallScope only names whose limit the armed continue waits for; returns nothing."},
   "wakeWaiting": {"file": "src/server/usage-pool-engine.js", "fields": ["member", "pools", "skipped"], "why": "Half two of the member wake (row B-f8f8: behind a decision that was owed): fireIdentityFor decides which armed continues fire; it fills and hands back onMemberReadingFresh's own report."},
   "behindSwitch": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: the credit rung behind the pool's switch; poolDefaultOf is only compared before and after it; returns nothing."},
   "memberRemoved": {"file": "src/server/usage-pool-engine.js", "fields": ["pool", "removed", "moved", "stayed", "held", "defaultMoved"], "why": "Evicts conversations off removed members; its report echoes each one's member (moved[].from, stayed[].on, held[].on) for the route and suites."},

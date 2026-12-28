@@ -23,6 +23,7 @@
  *   - `act` MAY WRITE. A write of this process under a kept folder drops the answers, and the keepers, told of it by who wrote, are asked again;
  *   - A QUESTION THE FACTS DID NOT NAME IS ASKED OF THE DISK, on the loop, and counted by kind (`decidedAsks`): a file never passes for «not there».
  *     What the pools' pass asks of the disk is none: test-pass-known counts the calls themselves;
+ *   - A KEPT SIGN-IN TEXT HAS NO TOKEN IN IT: nothing compares one here; whether it is another one than before is the keeper's to say (`anotherSince`);
  *   - what a reader writes down as it reads (a lapse that is over, a stamp, a mark) stays with the readers of the disk, as in a look: the pools' round of
  *     thirty seconds is one. `known` inside `act` is a look as ever: strict, and it shares the answers.
  *

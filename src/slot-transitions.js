@@ -210,7 +210,7 @@ class SlotTransitions {
     const st = this._st;
     if (st.held) throw heldError(st.held);   // HELD: refused by name, never a synchronous read a call (its ladder reads it again off the loop)
     if (st.rows) { this._lookMaybe(); return st.rows; }   // from memory: no stat, no read (the backstop's look is off the loop)
-    if (KP.running()) { this._readAgain(); KP.miss('moves', null, 'not-read'); }   // B-54e3 c3a: no rows kept, and a look asks: they are missing, and read off the loop for the next one
+    if (KP.running() && !KP.acting()) { this._readAgain(); KP.miss('moves', null, 'not-read'); }   // B-54e3 c3a: no rows kept, and a look asks: they are missing, and read off the loop for the next one. A decision that acts asks the file (B-f8f8), so no move is unknown to who paid
     const rows = [];
     let bytes = -1, clean = true, lines = null, failed = null;
     const owed = owedLines(st), queued = new Set(owed);   // a line not known on disk yet may stand there already: read ONCE, from the queue

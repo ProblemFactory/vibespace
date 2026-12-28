@@ -606,7 +606,7 @@ app.patch('/api/accounts/pool/:id', async (req, res) => {
     // …and the keys, their switch and the bound move: each of them came with the order while a save sent it always (B-6f71), and asked the pass so
     if (['priority', 'billedLastResort', 'crossProvider', 'fallbackProviders', 'boundMove'].some((k) => req.body?.[k] !== undefined) && typeof engine.maybePoolAutoSwitchForPool === 'function') { try { engine.maybePoolAutoSwitchForPool(id, { force: true }); } catch { } }
     // row B-f8f8 (主开发 r18220 (7)): the links it moved are on their way to the disk: the answer says what has landed, 5 s at most (none on its way: in this step)
-    const lands = typeof engine.editLands === 'function' ? engine.editLands(id, evicted) : null; if (lands) await lands;
+    const lands = typeof engine.editLands === 'function' ? engine.editLands(id, evicted) : null; if (lands) await lands; toPage.over = true;
     const after = accounts.poolCurrent(id);
     const affected = [];
     // WHO THIS ANSWER HANDS TO THE CLIENT FOR A RESTART (verify r1, money): the FOLLOWERS of the
@@ -896,7 +896,7 @@ app.post('/api/accounts/:poolId/pin', async (req, res) => {
     if (s._accountId !== poolId) return res.status(400).json({ error: 'this conversation does not bill this pool', code: 'not_on_pool' });
     const memberId = req.body?.memberId == null || req.body.memberId === '' ? null : String(req.body.memberId);
     const press = require('../write-origin.js').pressOf(req), handed = { poolId: null, affected: [] }, toPage = (m) => { try { const x = JSON.parse(m); handed.poolId = handed.poolId || x.poolId || null; handed.affected.push(...(x.affected || [])); } catch { } };   // B-ca30 (r13566 (6), (8)): this door keeps what it admits — a program's pin gets no press (pressOf answers null for any bearer) and stays counted; a person's cross pin hands its restart to THIS page
-    const r = engine.setConversationPin(sid, memberId, { by: 'user', pressed: press, toPage }); if (r && r.landing) await engine.whenMoved(r);   // row B-f8f8: «placed» at the landing of its link, 5 s at most
+    const r = engine.setConversationPin(sid, memberId, { by: 'user', pressed: press, toPage }); if (r && r.landing) await engine.whenMoved(r); toPage.over = true;   // row B-f8f8: «placed» at the landing of its link, 5 s at most
     if (!r || !r.ok) return res.status((r && r.status) || 400).json({ error: (r && r.error) || 'refused', code: (r && r.code) || 'refused' });
     try { broadcastActiveSessions(); } catch { }
     res.json({ success: true, pinned: r.pinned, placed: r.placed, reason: r.reason, code: r.code || null, current: r.current || null, restart: handed.affected.length ? handed : null });   // restart: the cross pin's restart handed to THIS page (it runs it)

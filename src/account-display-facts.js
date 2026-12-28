@@ -21,6 +21,9 @@
  *                            snapshot the parse reads, at the landing → { email, seat, orgId } | null. Kept in memory beside the
  *                            facts, never in get()'s answer nor in the «changed» test (no row shows it); an unreadable or dropped
  *                            folder has none. Its one reader is the decision road (AccountManager.identityRecordOf)
+ *   anotherSince(folder, print, since) — whether the folder holds ANOTHER sign-in than the one of `print` (src/login-tie.js signInPrint), by a
+ *                            read that BEGAN after `since`; what is not known is «no» (row B-f8f8, 主开发 r18581). Same or not the same: that
+ *                            is all these facts say of a token
  *   drop(folder)           — forgets (a switch, a removal, a sign-in the hub wrote: the writer drops in the same step)
  *   stale(folder, maxAgeMs)— a kept read older than the stated age (the list then asks a bounded re-read; it never waits)
  *
@@ -37,6 +40,7 @@
  */
 
 const AGE = require('./kept-age.js');
+const { signInPrint } = require('./login-tie.js');
 
 const KEPT = '[kept]';
 const SECRET_KEY = /(token|secret|password|passwd|apikey|api_key|private|key)$/i;
@@ -95,7 +99,7 @@ function create({ safeFs = () => null, timeoutMs = 5000, maxSize = 16 << 20, onL
   /** a file's STAMP (its kind, size and time, or its error code) — the same stamp ⇒ the kept facts still hold */
   const stampOf = (x) => (x ? (x.ok ? `${x.isFile ? 'f' : 'd'}:${x.size}:${x.mtimeMs}` : `!${x.code}`) : null);
   const NO_TOKEN = (o) => { if (!o || typeof o !== 'object') return o; const out = {}; for (const [k, v] of Object.entries(o)) if (!/token$/i.test(k)) out[k] = v; return out; };
-  const slot = (folder) => { let f = kept.get(folder); if (!f) { f = { state: 'unread', at: 0, from: 0, files: null, auth: null, identity: null, target: null, reason: null, inflight: null, startedAt: 0, sig: null, seen: null }; kept.set(folder, f); } return f; };
+  const slot = (folder) => { let f = kept.get(folder); if (!f) { f = { state: 'unread', at: 0, from: 0, files: null, auth: null, print: null, identity: null, target: null, reason: null, inflight: null, startedAt: 0, sig: null, seen: null }; kept.set(folder, f); } return f; };
   /** WHAT IS KEPT of a file after the parse (round wldn7whag): `keep(path)` (the harness's displayKeep) → null = no text at all
    *  (its stamp only), or a picker (obj) → the part its list-time readers read; none given = the whole text. What is kept is
    *  SCRUBBED either way. */
@@ -111,14 +115,14 @@ function create({ safeFs = () => null, timeoutMs = 5000, maxSize = 16 << 20, onL
    *  rewrite of a file nothing keeps (a CLI rewrites its settings at every start: no broadcast). → whether the kept facts changed */
   function land(f, out, parse, target, from, keep, identity, seen) {
     const raw = readerOf(out, 'raw');   // ONE reader over the raw texts: the parse and the identity read share its parses
-    let auth = null;
-    if (typeof parse === 'function') { try { auth = NO_TOKEN(parse(raw)); } catch { auth = { loggedIn: false }; } }
+    let auth = null, print = null;
+    if (typeof parse === 'function') { try { const said = parse(raw); print = signInPrint(said && said.accessToken); auth = NO_TOKEN(said); } catch { auth = { loggedIn: false }; } }
     let ident = null;   // who the folder is signed in as — read over the raw texts BEFORE only what is kept stays (identityOf)
     if (typeof identity === 'function') { try { ident = identity(raw) || null; } catch { ident = null; } }
     for (const [p, x] of out) if (x.ok && x.isFile && x.raw != null) { const t = keptTextOf(p, x.raw, keep); x.text = t.text; x.torn = !!t.torn; delete x.raw; }
     const sig = JSON.stringify([auth, target, [...out].map(([p, x]) => [p, x.ok ? (x.text != null ? [x.text, x.mtimeMs] : 'ok') : '!' + x.code])]);
     const changed = f.state !== 'read' || sig !== f.sig;
-    f.files = out; f.auth = auth; f.identity = ident; f.target = target; f.state = 'read'; f.reason = null; f.at = now(); f.from = from; f.seen = seen; f.sig = sig;
+    f.files = out; f.auth = auth; f.print = print; f.identity = ident; f.target = target; f.state = 'read'; f.reason = null; f.at = now(); f.from = from; f.seen = seen; f.sig = sig;
     return changed;
   }
   /** A WRITER THAT KNOWS THE FACTS SETS THEM IN ITS OWN STEP (主开发 r1217): a person's own sign-in, re-authorisation or switch
@@ -134,7 +138,7 @@ function create({ safeFs = () => null, timeoutMs = 5000, maxSize = 16 << 20, onL
       } catch (e) {
         const code = (e && e.code) || 'error';
         seen = begun(rd, s, seen);
-        if (code !== 'ENOENT') { const changed = f.state !== 'unreadable' || f.reason !== code; f.state = 'unreadable'; f.reason = code; f.at = now(); f.from = from; f.seen = seen; f.files = null; f.auth = null; f.identity = null; f.sig = null; return changed; }
+        if (code !== 'ENOENT') { const changed = f.state !== 'unreadable' || f.reason !== code; f.state = 'unreadable'; f.reason = code; f.at = now(); f.from = from; f.seen = seen; f.files = null; f.auth = null; f.print = null; f.identity = null; f.sig = null; return changed; }
         out.set(s.path, { ok: false, code: 'ENOENT' });
       }
       seen = begun(rd, s, seen);
@@ -179,7 +183,7 @@ function create({ safeFs = () => null, timeoutMs = 5000, maxSize = 16 << 20, onL
         if (kept.get(folder) !== f || f.from > from) return f;
         const reason = e && (e.safeFsTimeout || e.code === 'ETIMEDOUT' || /not responding|timed? ?out/i.test(String(e.message))) ? 'timeout' : (e && e.code) || 'error';
         const changed = f.state !== 'unreadable' || f.reason !== reason;
-        f.state = 'unreadable'; f.reason = reason; f.at = now(); f.from = from; f.seen = seen; f.files = null; f.auth = null; f.identity = null; f.sig = null;
+        f.state = 'unreadable'; f.reason = reason; f.at = now(); f.from = from; f.seen = seen; f.files = null; f.auth = null; f.print = null; f.identity = null; f.sig = null;
         if (changed) { try { onLanded(folder); } catch { } }
       } finally { release(); f.inflight = null; }
       return f;
@@ -238,9 +242,10 @@ function create({ safeFs = () => null, timeoutMs = 5000, maxSize = 16 << 20, onL
   const drop = (folder) => { kept.delete(folder); };
   /** who the folder is signed in as (the harness's folderIdentityOf at its last landing) — only while its facts are read */
   const identityOf = (folder) => { const f = kept.get(folder); return f && f.state === 'read' && f.files ? f.identity || null : null; };
+  const anotherSince = (folder, print, since) => { const f = kept.get(folder); return !!(print && since && f && f.state === 'read' && f.print && f.seen && f.seen.steady > since.steady && f.print !== print); };   // a refusal that had no fingerprint of its own (a Codex account's) is never answered «another»
   /** every read in flight landed — a read CHAINED after one (an ask that came while an older read was in flight) included */
   const settled = async () => { for (let i = 0; i < 64; i++) { const p = [...kept.values()].map((f) => f.inflight).filter(Boolean); if (!p.length) return; await Promise.all(p); } };
-  return { refresh, ensure, seed, get, answer, identityOf, stale, askedSince, drop, settled, clock, size: () => kept.size };
+  return { refresh, ensure, seed, get, answer, identityOf, anotherSince, stale, askedSince, drop, settled, clock, size: () => kept.size };
 }
 
 module.exports = { create, scrub, KEPT };

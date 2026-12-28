@@ -11,7 +11,7 @@
 //   ⑨ a member taken out, the pool changed, a person's pick, a write of the hub's own, while a move is out: it is judged by where it goes, and the continue or the restart that follows it is asked once, where the link comes to
 //     rest, never into a person's running turn
 //   ⑩ a person holds the conversation on the account it is just leaving, or on the one it is on its way to
-//   ⑪ a sign-in that failed moves the default only where that still stands on the account that failed
+//   (⑪, ⑭ and ⑮ are test-pass-late: a sign-in that failed, one that stays refused, and what else a late landing meets)
 //   ⑫ a press of a person waits five seconds for its files, all its waits together
 //   ⑬ a decision that was left owed is settled by the next one made, and by its pool's end
 //   ⑧ the census: every write of a pool's link by the engine goes by the one road, but the two that are named
@@ -19,54 +19,14 @@
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { REPO, read, sleep, until, quietly, ENG, diskBack, scene } from './lib/payer-world.mjs';   // the world of the who-pays suites
-import { awake, engineOf, ENGINE, engText, onTheLoop, NEVER, OLD, JUST, sec } from './lib/looks-world.mjs';   // …with the hub's three keepers awake
+import { REPO, read, sleep, until, quietly, ENG, scene } from './lib/payer-world.mjs';   // the world of the who-pays suites
+import { engineOf, ENGINE, engText, onTheLoop, NEVER, OLD, JUST } from './lib/looks-world.mjs';   // …with the hub's three keepers awake
+import { engineWith, disk, times, gate, WALL, split, told, talk, three, leaving, passDiskBack } from './lib/pass-world.mjs';   // …and a conversation in it, its disk in the leg's hand
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify;
 const INPUT = 'src/server/user-input.js', MU = mutantCopies('pass-known', REPO);
-const engineWith = (from, to, tag) => engineOf(anchored(engText, from, to, tag), tag.replace(/\W+/g, '-'));
-
-// ── THE DISK: a move's rename onto a link of a scene waits in the leg's hand, or is refused
-const rename = fs.promises.rename, disk = { hold: new Map(), fail: new Set(), out: new Set() };
-fs.promises.rename = async function (from, to, ...a) {
-  const p = String(to); if (disk.hold.has(p)) { disk.out.add(p); await disk.hold.get(p).p; disk.out.delete(p); }
-  if (disk.fail.has(p)) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' });
-  return rename.call(this, from, to, ...a);
-};
-const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
-
-// ── WHAT A MET LIMIT STILL ASKS ITS DISK ON THE LOOP: the reading's own writer looks at the file it writes over (that road leaves the loop with unit U2). Not counted at all: a module's first
-// load, an account's window file (read once, then kept in memory) and the learned rates (once in ten minutes an account)
-const WRITERS = /^at [^(]*\(src\/(?:usage-cache-write|rate-limit-capture)\.js/, UNCOUNTED = /^realpathSync \S+\.js$|^\w+ \.window-|^\w+ rates\.json$/;
-const split = (...looks) => { const o = { left: [], writer: [] }; for (const x of looks) x.asked.forEach((a, i) => { if (!UNCOUNTED.test(a)) (WRITERS.test(x.where[i]) ? o.writer : o.left).push(`${a} ← ${x.where[i]}`); }); return o; };
-const told = (word, list) => { if (list.length) console.log(`    ${word}:\n` + list.map((l) => '      ' + l).join('\n')); };   // in full: a leg's own facts are cut short
-
-// ── THE CONVERSATION of the world: its own link names B; A is well inside its plan
-/** the vendor refuses a request: B's five hours are spent */
-const WALL = () => ({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: sec() + 7200, resets_at: sec() + 7200, overageStatus: 'rejected', isUsingOverage: false } });
-async function talk({ E = ENGINE, more = {} } = {}) {
-  const booked = [], sc = await awake({ E, more }), { am, eng, s, sid, P, id, own } = sc;
-  const w = { ...sc, booked,
-    /** a turn runs: its request went out a moment ago */
-    begins: async () => { s._isStreaming = true; s._turnState = 'running'; s._turnStartedAt = s._lastRequestOutAt = Date.now(); await sleep(3); },
-    meets: () => quietly(() => eng.recordRateLimitEvent(s, WALL())),
-    over: () => { s._isStreaming = false; s._turnState = 'idle'; },
-    /** B's reading says its five hours are spent, and the hub has read it: the next pass leaves B */
-    spent: async () => { const f = path.join(sc.cacheDir, id.B + '.json'), v = JSON.parse(fs.readFileSync(f, 'utf8')); v.fiveHour.utilization = 1; v.fetchedAt = Date.now(); fs.writeFileSync(f, J(v)); await eng.usageFolder.refresh(); await sleep(3); },
-    /** …and stops: the pass of its end */
-    stops: () => { w.over(); return quietly(() => eng.maybePoolAutoSwitch(s, { stop: true })); },
-    hold: () => { const g = gate(); disk.hold.set(own, g); return () => { disk.hold.delete(own); g.open(); }; },
-    asked: () => until(() => disk.out.has(own)),
-    landed: async () => { await until(() => !am.linkMoving(P, sid)); await sleep(3); },
-    on: () => sc.name(path.basename(fs.readlinkSync(own))),
-    rows: () => am.slotTransitions.all().filter((r) => r.sessionId === sid && r.why !== 'spawn').map((r) => `${sc.name(r.from)}>${sc.name(r.to)} ${r.why}`),
-    says: () => ({ on: w.on(), rows: w.rows().join(), told: sc.notices.length }),
-  };
-  return w;
-}
-
 console.log('① A LIMIT MET, AND THE TURN\'S END: decided on what is kept, told at the landing');
 {
   const end = async (E) => {
@@ -142,6 +102,20 @@ console.log('④ WHO PAID, in the seconds of a move: the request, its reading an
   ok(g.after.request === 'B' && g.after.reading === 'B' && (g.after.refusal.unknown || g.after.refusal.on === 'B'), '…and the landing behind it changes nothing of that turn: its request and its reading are B\'s, and a refusal of it is never booked on A', g);
   const b = await paid({ behind: true });
   ok(b.out === 'A' && J([b.after.request, b.after.reading, b.after.refusal]) === J(['A', 'A', { on: 'A', unknown: false }]), 'CONTROL (it begins behind the landing): A, by all three', b);
+  /** the link is renamed onto A, and A's sign-in file has not been given its time yet: the disk says A, and nobody has been told. The turn began on B before all that, and its refusal comes now. `follows`: a conversation with no link of its own, and the default's move */
+  const between = async (E, { follows = false } = {}) => {
+    const w = await talk({ E }), c = follows ? await scene('default', { w: w.W }) : w, creds = path.join(w.am.subDir(w.id.A), '.credentials.json'), g = gate(); if (follows) { quietly(() => w.am.setPoolTarget(w.P, w.id.B)); await sleep(3); }
+    c.s._isStreaming = true; c.s._turnState = 'running'; c.s._turnStartedAt = c.s._lastRequestOutAt = Date.now(); await sleep(3); times.set(creds, g); w.am.moveLink(w.P, follows ? null : w.sid, w.id.A, { why: 'pool-switch' }); await until(() => g.met);
+    const link = follows ? w.am._poolLinkDir(w.am.get(w.P)) : w.own, disk = w.name(path.basename(fs.readlinkSync(link))), told = w.rows().length, slot = (f) => { const r = quietly(() => f(c.s)); return r && { on: w.name(r.key), unknown: !!r.unknown }; };
+    const o = { disk, told, request: slot(w.eng.requestSlotFor).on, reading: slot(w.eng.readingSlotFor).on, refusal: slot(w.eng.rejectionSlotFor) }, readingOfA = () => JSON.parse(fs.readFileSync(path.join(w.cacheDir, w.id.A + '.json'), 'utf8')).fiveHour.utilization;
+    quietly(() => w.eng.recordRateLimitEvent(c.s, WALL())); await sleep(3); o.ofA = readingOfA(); times.delete(creds); g.open(); await until(() => !w.am.linkMoving(w.P, w.sid) && !w.am.linkMoving(w.P)); await sleep(3); c.s._turnReadingSlot = null; c.s._turnWallSigs = []; o.after = { request: slot(w.eng.requestSlotFor).on, refusal: slot(w.eng.rejectionSlotFor).unknown }; return o;
+  };
+  const DISKS = (t) => anchored(anchored(t, 'if (from && w.key !== from) return { from, unknown:', 'if (false) return { from, unknown:', 'the disk is believed'), 'stood && stood !== w.key ? stood : null', 'null', 'the disk is believed');
+  const n = await between(ENGINE), nx = await between(engineOf(DISKS(engText), 'the-disk-is-believed')), f = await between(ENGINE, { follows: true });
+  ok(n.disk === 'A' && n.told === 0 && J([n.request, n.reading, n.refusal]) === J(['B', 'B', { on: 'B', unknown: true }]) && n.ofA === 0.1, 'between the rename and the landing the disk names A already: the request and its reading are B\'s, the refusal is stamped unknown, and A\'s reading stays as it was', n);
+  ok(J(n.after) === J({ request: 'B', refusal: true }), '…and behind the landing the row says the same', n);
+  ok(nx.disk === 'A' && nx.request === 'A' && nx.refusal.on === 'A' && nx.ofA > 0.1, 'RED CONTROL (the disk is believed): all of it is A\'s, which has not answered anything yet, and A is marked spent', nx);
+  ok(f.disk === 'A' && f.request === 'B' && f.refusal.on === 'B' && f.refusal.unknown, 'so it is for one that follows the default, while that is on its way', f);
 }
 
 console.log('⑤ A PERSON\'S MESSAGE GOES OUT BEHIND THE LANDING');
@@ -182,11 +156,13 @@ console.log('⑥ A CONTINUE NOBODY PRESSED GOES OUT BEHIND THE LANDING');
 {
   const fires = async (E) => {
     const w = await talk({ E }), open = w.hold(); await w.begins(); w.meets(); w.stops(); await w.asked(); const o = { answer: 'waits' };
-    const p = quietly(() => w.eng.beforeAutoResumeFire(w.sid, w.s)).then((v) => { o.answer = v; o.on = w.on(); }); await sleep(60); const before = o.answer; open(); await Promise.race([p, sleep(4000)]); await w.landed();
+    const p = quietly(() => w.eng.beforeAutoResumeFire(w.sid, w.s)).then((v) => { o.answer = v; o.on = w.on(); }); await until(() => o.answer !== 'waits', E === ENGINE ? 12 : 400); const before = o.answer; open(); await Promise.race([p, sleep(4000)]); await w.landed();
     return { before, after: o.answer, on: o.on };
   };
   const g = await fires(ENGINE);
   ok(g.before === 'waits' && g.after !== 'waits' && g.on === 'A', 'the gate of a timed continue, while the link is on its way: it answers behind the landing, on the account the link then names', g);
+  const x = await fires(engineWith('  if (!linkMoves(poolId, sid) && !linkMoves(poolId)) return Promise.resolve(true);', '  if (true) return Promise.resolve(true);', 'a timed continue waits for nobody'));
+  ok(x.before !== 'waits', 'RED CONTROL (it waits for nobody): the gate has answered while the link is on its way', x);
 }
 
 console.log('⑦ THE MOVE FAILS: nobody is told of one');
@@ -194,20 +170,6 @@ console.log('⑦ THE MOVE FAILS: nobody is told of one');
   const w = await talk(); await w.begins(); w.meets(); const told = w.notices.length; disk.fail.add(w.own); w.stops(); await w.landed(); disk.fail.delete(w.own);
   ok(w.on() === 'B' && w.rows().length === 0 && w.notices.length === told, 'the disk refuses the rename: the link stands at B, no row, no notice', w.says());
 }
-
-// ── THREE ACCOUNTS: C beside A and B, as well inside its plan as A; an armed conversation, whose continues are written down (`fired`: the account its link names then)
-async function three({ E = ENGINE, hot = true, more = {} } = {}) {
-  const fired = [], at = { w: null }, ar = { armIfEnabled: () => true, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, armStamp: () => 1, fireNow: (id) => { fired.push(at.w.where(id)); return true; } };
-  const w = await talk({ E, more: { getAutoResume: () => ar, offerTiming: { paceMs: 1, gateWaitMs: 50, pollMs: 2 }, ...more } }), C = w.am.createSubscription({ name: 'acct-c' }).id; at.w = w;
-  for (const f of ['.credentials.json']) fs.writeFileSync(path.join(w.am.subDir(C), f), fs.readFileSync(path.join(w.am.subDir(w.id.A), f), 'utf8').replaceAll(w.id.A, C), { mode: 0o600 });
-  fs.writeFileSync(path.join(w.cacheDir, C + '.json'), fs.readFileSync(path.join(w.cacheDir, w.id.A + '.json'))); w.am.updatePool(w.P, { members: [w.id.A, w.id.B, C], hot });
-  w.am.displayRefresh(C); await w.am.displaySettled(); await w.eng.usageFolder.refresh(); await sleep(3);
-  const nm = (x) => (x === C ? 'C' : w.name(x)), on = (l) => nm(path.basename(fs.readlinkSync(l))), dflt = w.am._poolLinkDir(w.am.get(w.P));
-  return Object.assign(w, { C, nm, fired, on: () => on(w.own), dflt: () => on(dflt), where: (id) => { try { return on(w.am.sessionPoolLinkPath(w.P, id)); } catch { return on(dflt); } }, all: { A: w.id.A, B: w.id.B, C }, rows: () => w.am.slotTransitions.all().filter((r) => r.sessionId === w.sid && r.why !== 'spawn').map((r) => `${nm(r.from)}>${nm(r.to)} ${r.why}`),
-    goes: () => nm(w.am.linkGoesTo(w.P, w.sid)), quiet3: async () => { await w.landed(); await w.eng._poolRoundsSettled(); await sleep(3); await w.landed(); await until(() => !w.am.linkMoving(w.P)); await sleep(3); } });
-}
-/** …B met at its limit, the turn over, and the move to the one the pass chose is at its rename */
-async function leaving(E, hot = true, more = {}) { const w = await three({ E, hot, more }), open = w.hold(); await w.begins(); w.meets(); w.stops(); await w.asked(); const to = w.goes(); return { w, open, to, other: to === 'A' ? 'C' : 'A' }; }
 
 console.log('⑨ THE POOL IS CHANGED WHILE A MOVE IS OUT');
 {
@@ -277,14 +239,32 @@ console.log('⑨ THE POOL IS CHANGED WHILE A MOVE IS OUT');
 }
 {
   // a pool that cannot switch in place; it was edited while the move was out, so the restart waits for its pass; meanwhile a person's message runs
-  const writes = async (E) => {
-    const { w, open, to, other } = await leaving(E, false), was = console.log, during = [], after = []; let kept = 0; quietly(() => w.am.updatePool(w.P, { priority: [w.all[to], w.all[other]] })); await w.begins();
-    console.log = (...a) => { const l = a.join(' '); if (l.startsWith(`[pool] restart ${w.P}/${w.sid}: `)) { if (/ a turn runs /.test(l)) kept++; else (w.s._isStreaming ? during : after).push(l); } was(...a); };
+  const writes = async (E, edited = true, writesNow = true) => {
+    const { w, open, to, other } = await leaving(E, false), was = console.log, during = [], after = []; let kept = 0; if (edited) quietly(() => w.am.updatePool(w.P, { priority: [w.all[to], w.all[other]] })); if (!edited) quietly(() => w.eng.noteTurnStopped(w.s)); if (writesNow) await w.begins();   // (the harness says that the turn before it has ended)
+    console.log = (...a) => { const l = a.join(' '); if (l.startsWith(`[pool] restart ${w.P}/${w.sid}: `)) { if (/ a turn (?:runs|began) /.test(l)) kept++; else (w.s._isStreaming ? during : after).push(l); } was(...a); };
     open(); await w.landed(); await w.quiet3(); await sleep(20); const runs = { during: during.length, kept }; w.over(); w.eng.maybePoolAutoSwitch(w.s, { stop: true }); await w.quiet3(); await until(() => after.length > 0, E === ENGINE ? 400 : 12); console.log = was; return { ...runs, after: after.length };
   };
   const g = await writes(ENGINE), x = await writes(engineWith('const inTurn = late ? list.filter(', 'const inTurn = false ? list.filter(', 'nobody asks whether a turn runs'));
   ok(J(g) === J({ during: 0, kept: 1, after: 1 }), 'a person\'s message runs when the restart that waited for the pool\'s own pass comes: that turn is not cut, the restart is asked when it is over', g);
   ok(x.during > 0, 'RED CONTROL (it is asked all the same): the answer the person waits for is cut', x);
+  const GIVES = 'if (turns && inTurnOf(s) && turnMark(s) !== turns.get(t.serverId)) {', CUT = engineWith(GIVES, 'if (false) {', 'the landing asks nobody');
+  const d = await writes(ENGINE, false), dx = await writes(CUT, false), r = await writes(ENGINE, false, false);
+  ok(J(d) === J({ during: 0, kept: 1, after: 1 }), 'the pool was not touched, the move alone took long: at its landing a turn runs that began after it was decided. It is not cut either', d);
+  ok(dx.during > 0, 'RED CONTROL (the landing asks nobody): the answer the person waits for is cut', dx);
+  ok(r.kept === 0 && r.after + r.during > 0, 'nobody wrote: the restart is asked at the landing, as ever', r);
+  // the restart that a refused sign-in asks for, at its own landing: `turn`: 'its own' = the turn in which it was refused still runs, 'another' = the person wrote again meanwhile
+  const refused = async (E, turn) => {
+    const w = await three({ E, hot: false }); quietly(() => w.am.setPoolTarget(w.P, w.id.B)); await sleep(3); const was = console.log; let asked = 0, kept = 0; const open = w.hold(); await w.begins();
+    quietly(() => w.eng.notePoolAuthFailure(w.s, w.sid, { status: 403, message: 'API Error: 403 permission_error' })); await w.asked(); if (turn === 'another') { w.over(); quietly(() => w.eng.noteTurnStopped(w.s)); await w.begins(); }
+    console.log = (...a) => { const l = a.join(' '); if (l.startsWith(`[pool] restart ${w.P}/${w.sid}: `)) { if (/ a turn began /.test(l)) kept++; else if (w.s._isStreaming) asked++; } was(...a); };
+    open(); await w.landed(); await until(() => !w.am.linkMoving(w.P)); await sleep(10); console.log = was; return { asked, kept };
+  };
+  const a = await refused(ENGINE, 'another'), ax = await refused(CUT, 'another'), o = await refused(ENGINE, 'its own');
+  ok(J(a) === J({ asked: 0, kept: 1 }) && ax.asked > 0, 'a refused sign-in moves its conversation: a turn begun while that was out is not cut; RED CONTROL (the landing asks nobody): it is', { a, ax });
+  ok(o.asked > 0 && o.kept === 0, 'the turn in which the sign-in was refused is restarted as ever', o);
+  // THE CENSUS: whoever asks for a restart at a landing says which turn each was in as it was decided; the others ask in their own step
+  const asks = engText.split('\n').filter((l) => /(?:^|[^\w.])sendColdRestart\(poolId, /.test(l) && !/^\s*(?:\/\/|\*)|^function /.test(l)), LANDS = asks.filter((l) => /\bturns\b/.test(l)).length;
+  ok(LANDS === 5 && asks.length === 9, 'five of the engine\'s nine asks for a restart stand at a landing, and each hands on the turns of the decision', { LANDS, all: asks.length });
 }
 {
   // who paid: the log of the conversations' accounts says the instant of the rename, as the slot record does
@@ -308,23 +288,6 @@ console.log('⑩ A PERSON HOLDS THE CONVERSATION WHILE ITS LINK MOVES');
   ok(J(a) === J({ then: { placed: false, pending: true }, placed: true, on: 'A', rows: ['B>A per-session-switch'] }), 'on the one it is on its way to: «placed» is said where that lands, and it is one move', a);
   const x = await holds(engineOf(anchored(anchored(engText, 'current = goesTo(poolId, sid) || servedMemberOf(s && s._webuiId', 'current = servedMemberOf(s && s._webuiId', 'where it goes'), '(payerUnknownNow(s) || moves)) d.to', 'payerUnknownNow(s)) d.to', 'what moves'), 'held-by-the-link'), 'B');
   ok(x.then.placed && x.on === 'A', 'RED CONTROL (judged by what the link still says): «placed» at once, and the older move takes the conversation away', x);
-}
-
-console.log('⑪ A SIGN-IN FAILED, AND THE DEFAULT WAS MOVED MEANWHILE');
-{
-  const fails = async (E, meanwhile = true) => { const w = await three({ E }); quietly(() => w.am.setPoolTarget(w.P, w.id.B)); await sleep(3); const open = w.hold(); await w.begins(); quietly(() => w.eng.notePoolAuthFailure(w.s, w.sid, { status: 403, message: 'API Error: 403 permission_error' })); await w.asked(); const to = w.goes(), other = to === 'A' ? 'C' : 'A'; if (meanwhile) quietly(() => w.am.setPoolTarget(w.P, w.all[other])); open(); await w.landed(); await until(() => !w.am.linkMoving(w.P)); await sleep(3); return { on: w.on() === to, dflt: w.dflt() === other ? 'where the person put it' : w.dflt() === to ? 'with the conversation' : w.dflt() }; };
-  const g = await fails(ENGINE), c = await fails(ENGINE, false), x = await fails(engineWith("      if (defaultMoved && hasOwnLink) defaultMoved =", "      if (false) defaultMoved =", 'the default is not looked at again'));
-  ok(g.on && g.dflt === 'where the person put it', 'the conversation leaves the account whose sign-in failed; the default, which a person moved while that was out, stays', g);
-  ok(c.on && c.dflt === 'with the conversation', 'CONTROL (nobody moved it): the default leaves that account behind the conversation', c);
-  ok(x.dflt === 'with the conversation', 'RED CONTROL (it is not asked again): the person\'s choice is written over', x);
-  // the default lands a while behind the conversation's own link: the cost's log is told of the link's rename
-  const dated = async (E) => { const at = [], w = await three({ E, more: { recordUsageAttribution: (m, o) => { at.push(o && o.at); } } }), g = gate(), dflt = w.am._poolLinkDir(w.am.get(w.P)); quietly(() => w.am.setPoolTarget(w.P, w.id.B)); await sleep(3); await w.begins(); disk.hold.set(dflt, g); quietly(() => w.eng.notePoolAuthFailure(w.s, w.sid, { status: 403, message: 'API Error: 403 permission_error' })); await until(() => disk.out.has(dflt)); const t0 = Date.now(); await until(() => Date.now() > t0 + 2); disk.hold.delete(dflt); g.open(); await until(() => !w.am.linkMoving(w.P)); await sleep(3); const row = w.am.slotTransitions.all().filter((r) => r.sessionId === w.sid && r.why === 'auth-failure').pop(); return { said: at.length, same: !!row && at.length > 0 && at.every((t) => t === row.at) }; };
-  const a = await dated(ENGINE), b = await dated(engineWith('landed: (y) => moved(x || y), failed })', 'landed: moved, failed })', 'the default says when')); ok(a.same, 'the default lands behind the conversation\'s own link: the cost\'s log is told the instant of its own link\'s rename', a); ok(b.said > 0 && !b.same, 'RED CONTROL (the default\'s): what the program asked for between the two is booked on the account it had left', b);
-  // a conversation that follows the default fails on B while the default is on its way to A: the notice says where it lands
-  const says = async (E) => { const w = await three({ E }), f = await scene('default', { w: w.W }), g = gate(); quietly(() => w.am.setPoolTarget(w.P, w.id.B)); await sleep(3); disk.hold.set(f.dflt, g); w.am.moveLink(w.P, null, w.id.A, { why: 'pool-switch' }); await until(() => disk.out.has(f.dflt)); const told = w.notices.length; quietly(() => w.eng.notePoolAuthFailure(f.s, f.sid, { status: 403, message: 'API Error: 403 permission_error' })); const words = w.notices.slice(told).join(' '); disk.hold.delete(f.dflt); g.open(); await until(() => !w.am.linkMoving(w.P)); return { words, on: w.dflt() }; };
-  const s = await says(ENGINE), t = await says(engineWith('defaultMoved ? to : goesTo(poolId) || linkId;', 'defaultMoved ? to : linkId;', 'where the link still points'));
-  ok(/acct-b/.test(s.words) && /acct-a/.test(s.words) && s.on === 'A', 'one that follows the default fails on the account the default is just leaving: its notice names the account it lands on', s);
-  ok(t.words.length > 0 && !/acct-a/.test(t.words), 'RED CONTROL (it names what the link still says): «moved» onto the account that failed', t);
 }
 
 console.log('⑫ ONE PRESS, FIVE SECONDS');
@@ -373,5 +336,5 @@ console.log('⑧ THE CENSUS OF THE ONE ROAD');
   const roads = lines.filter((l) => /[^\w.]moveLink\(/.test(l) && !/^\s*(?:\/\/|\*)/.test(l) && !/^function moveLink\(/.test(l));
   ok(roads.length >= 15 && roads.every((l) => /why/.test(l)), '…and each that takes it says why', roads.length);
 }
-fs.promises.rename = rename; diskBack();
+passDiskBack();
 report();

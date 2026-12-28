@@ -74,14 +74,14 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
   const fnBody = (src, name) => { const i = src.indexOf(`\nfunction ${name}(`); const j = i < 0 ? -1 : src.indexOf('\nfunction ', i + 1); return i < 0 ? '' : src.slice(i, j < 0 ? undefined : j); };
   const WALL_READERS = [
     ['wallKeyFor', /function wallKeyFor\(session\) \{ return wallSlotFor\(session\)\.key; \}/],
-    ['rejectionSlotFor', /if \(first\) return \{ key: first\.key, slotOk: !!first\.slot, slotReason: 'turn-pinned' \};[\s\S]{0,900}const st = rejectionStampFor\(session\), w = wallSlotFor\(session\);[^\n]*\n  return st && st\.unknown \? \{ \.\.\.w, unknown: st\.unknown \} : w;/],   // the turn-wall unit (主开发 r8297; r8387 MUST 2: ONE read): the stamp's verdict rides the same fallback
+    ['rejectionSlotFor', /if \(first\) return \{ key: first\.key, slotOk: !!first\.slot, slotReason: 'turn-pinned' \};[\s\S]{0,900}const w = wallSlotFor\(session\), st = rejectionStampFor\(session, Date\.now\(\), w\);[^\n]*\n  if \(st && st\.from\) return \{ \.\.\.w, key: st\.from, slotOk: false, slotReason: 'moving', unknown: st\.unknown \};[^\n]*\n  return st && st\.unknown \? \{ \.\.\.w, unknown: st\.unknown \} : w;/],   // the turn-wall unit (主开发 r8297; r8387 MUST 2: ONE read): the stamp's verdict rides the same fallback
     ['guardReadingTarget', /if \(d\.action === 'refile' && noRefile && session && slot && slot\.movedAt && d\.key\) \{\n    let linkNow = null; try \{ linkNow = wallSlotFor\(session\)\.key; \} catch \{ \}/],   // r8298 (B) (r8387 MUST 2): the link now, once per moved reading
     ['readingSlotFor', /const fresh = wallSlotFor\(session\);/],
     ['liveQuotaKeyFor', /key = heldPoolMemberFor\(session, key\) \|\| \(unplacedOfSession\(session, key\) \? null : wallSlotFor\(session\)\.key\);/],
     ['noteOatFileGen', /const key = wallSlotFor\(session\)\.key;/],
     ['requestSlotFor', /if \(!poolId \|\| accounts\.get\(poolId\)\?\.type !== 'pooled'\) \{ const w = wallSlotFor\(session\); return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \}; \}/],
     ['requestSlotFor', /if \(heldPoolMemberFor\(session, poolId\)\) \{ const w = wallSlotFor\(session\); return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \}; \}/],
-    ['requestSlotFor', /\n    const w = wallSlotFor\(session, \{ login \}\);\n    return \{ key: w\.key, slotOk: w\.slotOk === null \? null : !!w\.slotOk, reqAt: t \};/],   // `login` (B-54e3, 主开发 r17942 (b)): an answer of the model asks the name alone
+    ['requestSlotFor', /\n    const w = first \? null : wallSlotFor\(session, \{ login \}\), stood = [^\n]*\n[\s\S]{0,600}\n    return \{ key: w\.key, slotOk: w\.slotOk === null \? null : !!w\.slotOk, reqAt: t \};/],   // `login` (B-54e3, 主开发 r17942 (b)): an answer of the model asks the name alone
   ];
   const wallReaders = (src) => {
     const want = {}; for (const [n] of WALL_READERS) want[n] = (want[n] || 0) + 1;

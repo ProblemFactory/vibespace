@@ -926,6 +926,10 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       ck(`B-ca30 (r13566 (8)) a pressed restart AT THE CAP is handed to the PRESSING page (${got.length} message), attended: the count does not move (${c0} → ${countOfKey(w, w.id.Q)}); the message is the restart and nothing else (no text to send, no turn)`,
         out.sent === true && out.page.length === 1 && out.hub.length === 0 && got.length === 1 && !!msg && msg.type === 'pool-auto-switched' && msg.affected.length === 1 && msg.affected[0].serverId === sid
         && Object.keys(msg).sort().join() === 'affected,poolId,type' && !('text' in msg.affected[0]) && !('message' in msg.affected[0]) && countOfKey(w, w.id.Q) === c0, { out, got }); }
+    // row B-f8f8: the door's answer has gone (a move that landed later than the five seconds it waits): nothing is put into it any more
+    { const w = cold(engMod), sid = 'sess-press-answered'; conv(w, sid); const got = [], page = Object.assign((m) => got.push(m), { over: true });
+      const out = quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }), Date.now(), { pressed: mintPress(), toPage: page }));
+      ck(`B-f8f8 the answer of the pressing page has gone: the restart is not written into it (${got.length}), it waits by name (${JSON.stringify(out.waits)})`, got.length === 0 && out.page.length === 0 && out.waits.length === 1 && out.waits[0].why === 'press-no-page', { out, got }); }
     // (r13566 (4)) A PERSON's MEMBERS EDIT IS A PRESS: the removed member's conversation restarts at the cap, the count unmoved; RED — the
     // same removal with NO press (the pool's own stale-link sweep takes this road) at the cap is refused and asks no page
     { const run = (withPress) => { const w = cold(engMod), sid = 'sess-press-removed-' + (withPress ? 'p' : 'n'), p = page(); conv(w, sid, { page: p });

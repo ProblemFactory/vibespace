@@ -323,7 +323,7 @@ console.log('⑦ a look writes nothing');
   const lf = await late(null), lc = await late(byCount);
   ok(same([lf.first, lf.dropped], [none, none]) && same([lf.next, lf.again], [there, there]), 'the same where the disk takes longer: each look behind the answer has its rows', lf);
   ok(same([lc.next, lc.again], [none, none]), 'RED (a wait of 400 turns, as this suite had): the turns are over before the read is, and a right product is read as a wrong one', lc);
-  const rr = await record(redOf(STF, "    if (KP.running()) { this._readAgain(); KP.miss('moves', null, 'not-read'); }", '', 'a-look-reads-the-record'), 'slots-red');
+  const rr = await record(redOf(STF, "    if (KP.running() && !KP.acting()) { this._readAgain(); KP.miss('moves', null, 'not-read'); }", '', 'a-look-reads-the-record'), 'slots-red');
   ok(rr.first.disk > 0, `RED (read where it is asked): the look reads the whole record on the loop (${rr.first.disk} asks)`, rr);
   const bad = await (async () => { const was = console.warn; console.warn = () => { }; try { return await record(ST, 'slots-bad', (d) => fs.writeFileSync(path.join(d, 'archive'), 'no folder')); } finally { console.warn = was; } })();
   ok(same(bad.first, none) && bad.next.got === 'ELEDGERHELD' && !bad.next.missing.length, 'a read that fails holds the record, by its own word, as a read on the loop does', bad);

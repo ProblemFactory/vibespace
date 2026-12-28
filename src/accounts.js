@@ -3836,6 +3836,8 @@ class AccountManager {
   /** …and what such a look missed, read again now, off the loop: a link by its place («pool/conversation»; a pool's default: «pool»), a sign-in by its
    *  account; a read that is out already is the one waited for → settles with it */
   readLinkAgain(place) { const [poolId, name = ''] = String(place).split('/'); if (this.linkMoving(poolId, name || null)) return this.moveSettled(poolId, name || null); return this._linkAsks.get(`${poolId}|${name}`) || this._askLink(poolId, name || null); }
+  /** does this account's folder hold another sign-in than the refused one, by what the hub read of it since (memory alone; what is not known is «no») */
+  signInMadeSince(id, print, since) { const a = this.get(id); return !!a && this._display.anotherSince(this._acctDir(this._acctBackend(a), id), print, since); }
   readSignInAgain(id) { const a = this.get(id); return a ? this._displayRead(a, { after: this._display.clock() }) : Promise.resolve(null); }   // …a read that begins now
   _askLink(poolId, sessKey) {
     const key = `${poolId}|${this._linkName(sessKey)}`, p = Promise.resolve().then(() => (this._linkReader ? this._linkReader(poolId, sessKey) : null)).catch(() => null).then(() => { if (this._linkAsks.get(key) === p) this._linkAsks.delete(key); });
