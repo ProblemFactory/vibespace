@@ -5,7 +5,8 @@
 //   ① 1280 px: the window opens as Terminal, with the switch in its title bar; a press shows the cards of the conversation
 //   ② a call stands as «no result yet»; its result lands ON THAT CARD while the reader is scrolled up, and what they read stays where it was
 //   ③ keys, a text by an input method and a paste on the Cards face go nowhere; the press under the cards gives the terminal its keys; no change of face sent it a byte or a size
-//   ④ /clear inside the terminal: the cards of the new conversation, and no word of the old one; nothing of the view that was replaced stays behind in the window
+//   ④ /clear inside the terminal: the cards of the new conversation, and no word of the old one; nothing of the view that was replaced stays behind in the window. And the lines a window has
+//      above its screen, whoever draws them, stand above the cards, however many, and can be pressed
 //   ⑤ in a group of tabs its own switch is not drawn and its tab has the door; and the page loaded again: the window keeps its face
 //   ⑥ 390 px, a phone, in Chinese: the top bar has the door while the Terminal face is on show and the magnifier while the cards are; the line under the cards leads back; nothing runs off the screen
 //   ⑦ the program ends: the cards stay, and the window says that they are all
@@ -156,6 +157,11 @@ try {
   ok(cleared && !/harbour keep its lights|Answer \d/.test(two.text) && two.now === 'live' && await evalJs(`${TERM}.winInfo.content.querySelectorAll('.chat-view').length`) === 1, 'the cards are the new conversation\'s, and no word of the old one stands among them', { cleared, two, told: said('told') });
   const heldTwo = await evalJs('window.__held.size'); ok(heldOne > 0 && heldTwo === heldOne, 'the view of the first is let go: nothing of it waits for the window\'s close', { heldOne, heldTwo });
   await shot('cleared-1280');
+  // the lines above the screen: one, a second one, one that grows, another module's at the very top; and none again
+  const LINES = `(() => { const c = ${C}, box = c.winInfo.content, b = [...box.children].filter((x) => x.classList.contains('term-standing-bar')).map((x) => x.getBoundingClientRect()), end = Math.max(box.getBoundingClientRect().top, ...b.map((r) => r.bottom)), p = c.pane.getBoundingClientRect(); return { n: box.querySelectorAll(':scope > [id^="made-line-"]').length, high: Math.round(end - box.getBoundingClientRect().top), off: Math.round(Math.abs(p.top - end)), end: Math.round(box.getBoundingClientRect().bottom - p.bottom), free: b.every((r) => !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.term-standing-bar')) }; })()`;
+  const lines = [await evalJs(LINES)], step = async (js) => { await evalJs(`(() => { const c = ${C}, box = c.winInfo.content, line = (id, words) => { const e = document.createElement('div'); e.className = 'term-standing-bar'; e.id = id; e.textContent = words; return e; }; ${js}; return true; })()`); await sleep(250); lines.push(await evalJs(LINES)); };
+  await step(`box.insertBefore(line('made-line-1', 'One line.'), box.firstChild)`); await step(`document.getElementById('made-line-1').after(line('made-line-2', 'A second line.'))`); await step(`document.getElementById('made-line-2').textContent = 'It has more to say now. '.repeat(30)`); await step(`box.insertBefore(line('made-line-3', 'Another module, at the very top.'), box.firstChild)`); await step(`for (const e of box.querySelectorAll('[id^="made-line-"]')) e.remove()`);
+  ok(lines.map((x) => x.n).join() === '0,1,2,2,3,0' && lines.every((x) => x.off <= 1 && x.end === 0 && x.free) && lines[1].high > lines[0].high && lines[2].high > lines[1].high && lines[3].high > lines[2].high + 20 && lines[4].high > lines[3].high && lines[5].high === lines[0].high, 'the cards begin below every line the window has above its screen, also one that grew, and each of them can be pressed; with none they have the whole room again', lines);
 
   console.log('⑤ in a group, and loaded again');
   await evalJs(`(() => { const wm = app.wm, a = ${TERM}.winInfo, b = wm.createWindow({ title: 'Beside', type: 'files', x: 40, y: 40, width: 500, height: 400 }); window.__beside = b.id; wm.createTabChain(a, b); wm.switchTab(a._tabChain, 0); return true; })()`); await sleep(500);

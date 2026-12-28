@@ -135,16 +135,13 @@ export class TerminalCards {
     pane.addEventListener('keydown', (e) => { if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && e.key === 'f' && this.view?._search) { e.preventDefault(); this.view._search.open(); } });
     pane.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; }); pane.addEventListener('drop', (e) => e.preventDefault());
     this.winInfo.content.append(pane);
-    // it covers the terminal and what stands in it, and begins below the window's own line about its conversation (window-standing-view.js)
+    // it covers the terminal and what stands in it, and begins where the terminal's screen begins: below every line the window has above it, however many and whoever draws them (what the window says of its conversation, what waits
+    // for the one before: window-standing-view.js). Each of them takes its room from the screen, so the screen's own size tells that one came, grew or went
     this._ro = new ResizeObserver(() => this._place()); this._mo = new MutationObserver(() => { if (this.face === 'cards') this._cover(); this._paint(); });
     this._mo.observe(this.winInfo.content, { childList: true });
-    const screen = this.winInfo.content.querySelector('.terminal-container'); if (screen) this._mo.observe(screen, { childList: true });   // (what lies over the screen while an editor is open goes with the editor's word, also where its pane stays: external-editor.js)
+    const screen = this._screen = this.winInfo.content.querySelector('.terminal-container'); if (screen) this._ro.observe(screen); if (screen) this._mo.observe(screen, { childList: true });   // (what lies over the screen while an editor is open goes with the editor's word, also where its pane stays: external-editor.js)
   }
-  _place() {
-    const bar = this.term._standingEl || null;
-    if (bar !== this._bar) { if (this._bar) this._ro.unobserve(this._bar); this._bar = bar; if (bar) this._ro.observe(bar); }
-    const top = `${bar?.offsetHeight || 0}px`; if (this.pane.style.top !== top) this.pane.style.top = top;
-  }
+  _place() { const top = `${this._screen?.offsetTop || 0}px`; if (this.pane.style.top !== top) this.pane.style.top = top; }
   /** everything beneath the pane takes no key, no press and no paste, whatever comes into the window later */
   _cover() { for (const x of this.winInfo.content.children) if (x !== this.pane && !x.inert && !x.matches('.term-standing-bar, .window-fill-panel')) { x.inert = true; this._inert.add(x); } }
   _uncover() { for (const x of this._inert) x.inert = false; this._inert.clear(); }

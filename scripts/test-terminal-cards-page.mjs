@@ -38,7 +38,7 @@ class El {
   get inert() { return this._inert; } set inert(v) { this._inert = v; settleFocus(); }
   get hidden() { return this._hidden; } set hidden(v) { this._hidden = v; settleFocus(); }
   get isConnected() { return inside(this, (x) => x === document.body); }
-  get offsetHeight() { return this.h || 0; }
+  get offsetHeight() { return this.h || 0; } get offsetTop() { const k = this.up ? this.up.children : []; return k.slice(0, Math.max(0, k.indexOf(this))).reduce((n, x) => n + x.offsetHeight, 0); }   // (one under the other)
   _put(els, at) { for (const e of els) { e.remove(); e.up = this; } this.children.splice(at, 0, ...els); for (const f of document.kids) f(this); }
   append(...els) { this._put(els, this.children.length); } prepend(...els) { this._put(els, 0); }
   remove() { if (!this.up) return; const up = this.up; up.children.splice(up.children.indexOf(this), 1); this.up = null; settleFocus(); for (const f of document.kids) f(up); }
@@ -58,7 +58,8 @@ globalThis.document = { visibilityState: 'visible', kids: new Set(), body: null,
 document.body = document.activeElement = new El('body');
 globalThis.window = globalThis.window || globalThis; globalThis.addEventListener = () => { }; globalThis.removeEventListener = () => { };   // (the page's modules listen to the window as they load)
 globalThis.localStorage = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: (k) => { kept.delete(k); } };
-globalThis.ResizeObserver = class { observe() { } unobserve() { } disconnect() { } };
+const sized = new Set(), resized = (...els) => { for (const o of [...sized]) if (els.some((x) => o.of.has(x))) o.f(); };
+globalThis.ResizeObserver = class { constructor(f) { this.f = f; this.of = new Set(); sized.add(this); } observe(x) { this.of.add(x); } unobserve(x) { this.of.delete(x); } disconnect() { sized.delete(this); } };
 globalThis.MutationObserver = class { constructor(f) { this.f = f; this.on = []; } observe(el) { const on = (up) => { if (up === el) this.f(); }; this.on.push(on); document.kids.add(on); } disconnect() { for (const x of this.on.splice(0)) document.kids.delete(x); } };
 
 /** in the chat view's place: what it was given, and by which of its doors */
@@ -122,6 +123,17 @@ const settle = async (w) => { await w.c.settle(); await turns(); await w.c.settl
 const onlyAsks = (v) => v.ws.out.every((m) => m.type === 'terminal-cards' && m.terminal === 't1') && v.ws.bad.length === 0;
 
 console.log('§1 WHICH FACE');
+/** the lines a window has above its screen, whoever draws them (主开发 r18596): one, a second under it, one that grows, another module's above them all; and they go, one after the other */
+const above = async (T) => {
+  kept.clear(); const w = world(), C = conv(); begun(w, C); w.term('t1', { conv: C }); const v = windowOf(T, w), r = [], top = () => r.push(v.c.pane.style.top), line = (h) => Object.assign(new El('div'), { className: 'term-standing-bar', h }), a = line(31), b = line(40), c = line(20);
+  v.face('cards'); await settle(w); top(); v.term._standingEl = a; v.content._put([a], 0); top(); v.term._waitsEl = b; v.content._put([b], 1); top(); b.h = 80; resized(b, v.screen); top(); v.content._put([c], 0); top();
+  const free = [a, b, c].every((x) => !x.inert) && v.screen.inert; v.term._standingEl = null; for (const x of [a, c, b]) { x.remove(); top(); } v.close(); return [r.join(), free, sized.size];
+};
+{
+  const ab = await above(REAL), old = await above(await red('one line alone', "_place() { const top = `${this._screen?.offsetTop || 0}px`;", "_place() { const bar = this.term._standingEl || null; if (bar !== this._bar) { if (this._bar) this._ro.unobserve(this._bar); this._bar = bar; if (bar) this._ro.observe(bar); } const top = `${bar?.offsetHeight || 0}px`;")), still = await above(await red('its size is not heard', 'if (screen) this._ro.observe(screen); ', ''));
+  ok(J(ab) === '["0px,31px,71px,111px,131px,100px,80px,0px",true,0]', 'the pane begins below every line the window has above its screen, whoever draws it: one, two, one that grows, a third at the very top; each can be pressed, and as they go the pane goes up again', ab);
+  ok(old[0] === '0px,31px,31px,31px,31px,0px,0px,0px', 'RED (the window\'s word about its conversation alone): what waits for the one before, and a line of another module, lie under the cards', old); ok(still[0].startsWith('0px,31px,71px,71px,'), 'RED (its size is not heard): one that grows is covered', still);
+}
 {
   kept.clear();
   const w = world(), C = conv(), t = begun(w, C), s = w.term('t1', { conv: C }), was = J(s), v = windowOf(REAL, w), r = {};
@@ -131,7 +143,7 @@ console.log('§1 WHICH FACE');
   ok(w.odd(v.view.p, C) === null && v.view.did.join() === 'drawn 5 of 5' && v.view.readOnly === true && J(v.c._ids()) === J({ backend: 'claude', backendSessionId: C, claudeId: C, cwd: '/home/u/shop', host: null }), 'a press on Cards: the cards of its conversation, in a view that only reads, which knows whose they are', { odd: w.odd(v.view.p, C), did: v.view.did, ids: v.c._ids() });
   ok(J(r.before) === J(['You write in the terminal.', 'Loading messages…']) && v.line === 'These cards follow the conversation. You write in the terminal.' && v.note === '' && v.c.againBtn.hidden, 'until they are here it says that they are loading; then one line under them says where to write', { before: r.before, line: v.line, note: v.note });
   ok(document.activeElement === v.view._messageList && v.screen.inert === true, 'the cards have the keys, and the terminal beneath takes none', { on: document.activeElement.tag, inert: v.screen.inert });
-  v.keys.focus(); v.term.terminal.focus(); const late = new El('div'), bar = new El('div'), fill = new El('div'); bar.className = 'term-standing-bar'; bar.h = 31; fill.className = 'window-fill-panel'; v.content.append(late, bar, fill); v.term._standingEl = bar; v.c._place();
+  v.keys.focus(); v.term.terminal.focus(); const late = new El('div'), bar = new El('div'), fill = new El('div'); bar.className = 'term-standing-bar'; bar.h = 31; fill.className = 'window-fill-panel'; v.content.prepend(bar); v.content.append(late, fill);
   ok(document.activeElement === v.view._messageList && late.inert && !bar.inert && !fill.inert && v.c.pane.style.top === '31px', 'nor does what comes into the window later; its line about the conversation stays above the cards, and a panel beside them, both to be pressed');
   await w.write(C, [t.user('Third.'), t.call('toolu_p')]); await w.write(C, [t.result('toolu_p', 'three files')]);
   ok(w.odd(v.view.p, C) === null && v.view.did.length === 1, 'the conversation goes on: each card and each result comes as an edit', { odd: w.odd(v.view.p, C), did: v.view.did });
