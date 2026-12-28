@@ -86,7 +86,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
   // lane chrome-builds-download: the picker opens in the build section (the rows step aside); a landed build comes back picked
   const buildPicker = el('div', 'bbuild-picker'); buildPicker.style.display = 'none'; buildWrap.appendChild(buildPicker);
   let buildPick = null;
-  const openBuildPicker = () => { buildList.style.display = 'none'; buildHint.style.display = 'none'; buildPicker.style.display = ''; buildPick = mountDownloadPicker(buildPicker, { onBack: () => closeBuildPicker(), onDownloaded: (v) => { closeBuildPicker(); st.buildKey = 'v:' + v; st.buildsFor = undefined; loadBuilds(); picked(); } }); };
+  const openBuildPicker = () => { buildList.style.display = 'none'; buildHint.style.display = 'none'; buildPicker.style.display = ''; buildPick = mountDownloadPicker(buildPicker, { onBack: () => closeBuildPicker(), onDownloaded: (v) => { closeBuildPicker(); st.buildKey = 'v:' + v; st.buildsFor = undefined; loadBuilds(); picked(3); } }); };
   const closeBuildPicker = () => { buildPick?.stop(); buildPick = null; buildPicker.replaceChildren(); buildPicker.style.display = 'none'; buildList.style.display = ''; drawBuilds(); };
   let buildPath = null;
   // ── lane browser-profile-clone (B-9669): "Copy logins from" — every named profile on the chosen machine, its state in words;
@@ -162,6 +162,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
   say('');
 
   // ── drawing the two lists (keyed by id: a re-draw after a broadcast patches the rows, the choice stays) ──
+  const lay = (list, order) => { if (order.length !== list.children.length || order.some((n, i) => n !== list.children[i])) list.replaceChildren(...order); };   // nothing moved: a box in use keeps its caret
   function providerRowsNow() {
     const rows = st.host ? (st.hostRows || st.providers) : st.providers;
     return providerRowsShown(providerChoices({ providers: rows, host: st.host, t }), rows, { host: st.host });
@@ -182,7 +183,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (!row) {
         row = el('label', 'bwho-answer bnew-provider'); row.dataset.provider = c.id;
         const input = document.createElement('input'); input.type = 'radio'; input.name = 'bnew-provider'; input.value = c.id; input.className = 'bwho-radio';
-        input.onchange = () => { st.provider = c.id; drawProviders(); drawMachines(); drawBuilds(); picked(); };
+        input.onchange = () => { st.provider = c.id; drawProviders(); drawMachines(); drawBuilds(); picked(0); };
         const text = el('span', 'bwho-answer-text');
         text.append(el('span', 'bwho-answer-head'), el('span', 'bwho-answer-sub bnew-blurb'), el('span', 'bwho-answer-sub bnew-note'));
         row.append(input, text);
@@ -197,7 +198,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       const nt = c.note || ''; if (note.textContent !== nt) note.textContent = nt; note.style.display = nt ? '' : 'none';
       order.push(row);
     }
-    list.replaceChildren(...order);
+    lay(list, order);
     const needsBox = provWrap.querySelector('.bnew-provider-needs');
     if (needsBox) needsBox.replaceChildren(...providerNeedsOf(choices, { chosen: st.provider, t }).map((n) => needLine({ words: n.words, tone: 'need', doors: [n.integration ? integrationDoor(app, n.integration, { label: t('Open Integrations…'), kind: 'secondary' }) : settingsDoor(app, n.setting, { label: t('Turn on…'), kind: 'secondary' })] })));
     portRow.style.display = st.provider === 'cdp' ? '' : 'none';
@@ -217,7 +218,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (!row) {
         row = el('label', 'bwho-answer bnew-machine'); row.dataset.host = key;
         const input = document.createElement('input'); input.type = 'radio'; input.name = 'bnew-machine'; input.value = key; input.className = 'bwho-radio';
-        input.onchange = () => { st.host = m.hostId; st.buildKey = 'default'; drawProviders(); drawMachines(); loadBuilds(); loadClones(); picked(); };
+        input.onchange = () => { st.host = m.hostId; st.buildKey = 'default'; drawProviders(); drawMachines(); loadBuilds(); loadClones(); picked(1); };
         const text = el('span', 'bwho-answer-text'); text.append(el('span', 'bwho-answer-head'), el('span', 'bwho-answer-sub bnew-note'));
         row.append(input, text);
       }
@@ -234,7 +235,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (sp) { sp.style.display = m.step ? '' : 'none'; const code = sp.querySelector('.bnew-step-cmd'); const cmd = m.step ? m.step.command : ''; if (code.textContent !== cmd) code.textContent = cmd; }
       order.push(row);
     }
-    list.replaceChildren(...order);
+    lay(list, order);
     // one machine (this one) says nothing worth a choice — the section is shown only when there is something to pick
     machWrap.style.display = choices.length > 1 ? '' : 'none';
     try { syncWho(); } catch { /* drawn before the picker */ }   // B-19a9 r2669 (3): the provider or the machine changed — the sentence follows ITS road
@@ -262,9 +263,9 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (!row) {
         row = el('label', 'bwho-answer bnew-build'); row.dataset.key = r.key;
         const input = document.createElement('input'); input.type = 'radio'; input.name = 'bnew-build'; input.value = r.key; input.className = 'bwho-radio';
-        input.onchange = () => { st.buildKey = r.key; if (r.kind === 'path' && buildPath) buildPath.focus(); picked(); };
+        input.onchange = () => { st.buildKey = r.key; if (r.kind === 'path' && buildPath) buildPath.focus(); picked(3); };
         const text = el('span', 'bwho-answer-text'); text.append(el('span', 'bwho-answer-head'), el('span', 'bwho-answer-sub bnew-note'));
-        if (r.kind === 'path') { buildPath = document.createElement('input'); buildPath.type = 'text'; buildPath.className = 'bbuild-path'; buildPath.placeholder = '/opt/chrome/chrome'; buildPath.addEventListener('focus', () => { st.buildKey = 'path'; const i = row.querySelector('input[type=radio]'); if (i) i.checked = true; picked(); }); text.appendChild(buildPath); }
+        if (r.kind === 'path') { buildPath = document.createElement('input'); buildPath.type = 'text'; buildPath.className = 'bbuild-path'; buildPath.placeholder = '/opt/chrome/chrome'; buildPath.addEventListener('focus', () => { st.buildKey = 'path'; const i = row.querySelector('input[type=radio]'); if (i) i.checked = true; picked(3); }); text.appendChild(buildPath); }
         row.append(input, text);
       }
       const input = row.querySelector('input[type=radio]');
@@ -275,7 +276,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       const nt = r.note || ''; if (note.textContent !== nt) note.textContent = nt; note.style.display = nt ? '' : 'none';
       order.push(row);
     }
-    buildList.replaceChildren(...order);
+    lay(buildList, order);
     const h = installHint({ command: st.buildHint, local: !st.host, download: st.buildDownload || null }, t) || '';
     if (buildHint.textContent !== h) buildHint.textContent = h;
     buildHint.style.display = h ? '' : 'none';
@@ -294,7 +295,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (!row) {
         row = el('label', 'bwho-answer bnew-clone'); row.dataset.key = r.key;
         const input = document.createElement('input'); input.type = 'radio'; input.name = 'bnew-clone'; input.value = r.key; input.className = 'bwho-radio';
-        input.onchange = () => { st.cloneKey = r.key; drawClones(); picked(); };
+        input.onchange = () => { st.cloneKey = r.key; drawClones(); picked(2); };
         const text = el('span', 'bwho-answer-text'); text.append(el('span', 'bwho-answer-head'), el('span', 'bwho-answer-sub bnew-note'));
         row.append(input, text);
       }
@@ -307,7 +308,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       const nt = r.note || ''; if (note.textContent !== nt) note.textContent = nt; note.style.display = nt ? '' : 'none';
       order.push(row);
     }
-    cloneList.replaceChildren(...order);
+    lay(cloneList, order);
     const src = rows.find((r) => r.key === st.cloneKey && r.id);
     const hint = !mv.ok ? mv.note
       : st.cloneSources === null ? t('Reading the profiles on this machine…')
@@ -369,11 +370,11 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
   const PICKS = [['provider', provWrap, () => st.provider], ['host', machWrap, () => st.host || 'local'], ['key', cloneWrap, () => st.cloneKey], ['key', buildWrap, () => st.buildKey]];
   const picksNow = () => PICKS.map(([attr, wrap, keyOf]) => { const key = keyOf(), row = [...wrap.querySelectorAll('.bwho-answer')].find((n) => n.dataset[attr] === key); return { key, name: row ? row.querySelector('.bwho-answer-head').textContent : key }; });
   let picks = null, lost = null, told = false;   // told: a refused Create names it already (it read the list again)
-  function picked() { picks = picksNow(); if (lost) { lost = null; say(''); } }
+  function picked(at) { picks = picksNow(); if (lost && lost.at === at) { lost = null; say(''); } }   // `at`: the list pressed in; only a press in the list that lost its pick answers it
   function settle() {
     if (!picks || st.closed) return;
     const now = picksNow(), i = now.findIndex((p, k) => p.key !== picks[k].key);   // the first one alone: another machine has other builds and profiles
-    if (i >= 0) { lost = { name: picks[i].name, now: now[i].name }; if (!told) say(t('“{name}” is no longer on offer: “{now}” is chosen now.', lost)); }
+    if (i >= 0) { lost = { at: i, name: picks[i].name, now: now[i].name }; if (!told) say(t('“{name}” is no longer on offer: “{now}” is chosen now.', lost)); }
     picks = now; told = false;
   }
   const onGlobal = (m) => { if (!st.closed && m && m.type === 'browser-profiles-updated') loadFacts(); };

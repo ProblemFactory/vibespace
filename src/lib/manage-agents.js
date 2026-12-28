@@ -3802,8 +3802,9 @@ export function installManageAgents(App, ctx = {}) {
       // ACCORDION card per host, lazily probed on first expand), Instructions
       // (the agent-injection fields, no longer dangling at the bottom). ──
       const tab = ['accounts', 'machines', 'instructions'].includes(localStorage.getItem('vibespace.agentsTab')) ? localStorage.getItem('vibespace.agentsTab') : 'accounts';
-      const stays = tab === 'instructions' && adv.form && adv.form.parentNode === body ? adv.form : null;   // the instructions are on the page: they stay on it
+      const stays = adv.form && adv.form.parentNode === body ? adv.form : null;   // the instructions once drawn stay on the page, hidden under another tab: what is typed in them holds a stale page's reload there too
       for (const n of [...body.childNodes]) if (n !== stays) n.remove();
+      if (stays) stays.style.display = tab === 'instructions' ? '' : 'none';
       const tabs = document.createElement('div');
       tabs.className = 'agents-tabs btn-bar'; // THE BUTTON-BAR RULE: in the 200 px rail every tab keeps its whole word and the strip wraps
       for (const [k, label] of [['accounts', t('Accounts')], ['machines', t('Machines') + (hostsList.length ? ` (${hostsList.length})` : '')], ['instructions', t('Instructions')]]) {
@@ -4080,6 +4081,7 @@ export function installManageAgents(App, ctx = {}) {
           // (markLandedOnSave: true when its own words landed) — one «Not saved» when any did not; ONE answer per press: a later press
           // within the debounce speaks instead (one POST, one toast)
           adv.follow();   // a box nobody touched never sends an older text over a newer one
+          for (const [, box] of [...tas, ...numInputs]) if (box.value !== drawn.get(box)) drawn.delete(box);   // a touched one is the person's until its words land, also when they take them back
           const press = adv.press = (adv.press || 0) + 1;
           const answers = [];
           for (const [key, ta] of tas) { const v = ta.value.trim(); this.settings.set(key, v); answers.push(markLandedOnSave(this.settings, key, ta, v)); }   // released only when the store's POST for the key LANDED with these words
@@ -4102,7 +4104,7 @@ export function installManageAgents(App, ctx = {}) {
           });
         };
         adv.dirty = () => { adv.follow(); return tas.some(([key, ta]) => ta.value.trim() !== String(this.settings.get(key) || '').trim())
-          || tas.some(([key, ta]) => typeof this.settings.saveStateOf === 'function' && this.settings.saveStateOf(key) === 'failed')
+          || [...tas, ...numInputs].some(([key]) => stateIn(key, ['failed']))
           || numInputs.some(([key, inp, schema]) => String(inp.value).trim() !== String(this.settings.get(key) ?? schema.default)); };
         adv.save = () => { save.onclick(); return true; };
         // drawn again: a box nobody touched since it was drawn (or saved) takes the words as they are saved now; a touched one stands

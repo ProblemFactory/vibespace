@@ -169,14 +169,14 @@ execSync('npx esbuild src/doc-editor-entry.js --bundle --outfile=public/doc-edit
 for (const [file, copy, RED] of [
   ['jobs-panel.js', 'jobs-panel-release.js', [
     ["import { registerWindowType } from './window-types.js';\n", 'const registerWindowType = () => {};\n'],   // the tree's own file has named the two window types: a second one of a name is refused, and the whole probe with it
-    ["  for (const j of jobs || []) if (ANSWERS.has(j.id) && ANSWERS.get(j.id).cleared !== clearOf(j)) ANSWERS.delete(j.id);\n", "  { root.textContent = ''; make(root, null); return; }\n"],
+    ["  for (const j of jobs || []) if (ANSWERS.has(j.id) && (j.head || j.pendingPanel === false || ANSWERS.get(j.id).cleared !== clearOf(j))) ANSWERS.delete(j.id);   // cleared since, or it waits for no answer any more\n", "  { root.textContent = ''; make(root, null); return; }\n"],
     ['  ANSWERS.set(jobId, { version, set, asked, cleared });\n', ''],
-    ['  memIn.oninput = () => { BOUNDS.set(job.id, memIn.value); };\n', ''],
+    ["  memIn.oninput = () => { if (memIn.value === memoryFieldValue(job)) BOUNDS.delete(job.id); else BOUNDS.set(job.id, memIn.value); };   // typed back to what is stored: nothing of the person's is left in it\n", ''],
     ['stays = !!is && is === shown;', 'stays = false;'],
     ['const no = noAnswer(r2); if (no) { showToast(no,', 'const no = r2?.error; if (no) { showToast(no,'],
   ]],
   ['manage-agents.js', 'manage-agents-release.js', [
-    ["const stays = tab === 'instructions' && adv.form && adv.form.parentNode === body ? adv.form : null;", 'const stays = null;'],
+    ['const stays = adv.form && adv.form.parentNode === body ? adv.form : null;', 'const stays = null;'],
     ["      if (tab === 'instructions' && adv.form) { adv.follow(); if (!stays) body.appendChild(adv.form); }\n      else if (tab === 'instructions') {", "      if (tab === 'instructions') {"],
     ["        if (stale() || surface.signal.aborted) return;   // a newer pass (another tab, a push) has drawn meanwhile: this one adds nothing under it\n", ''],
   ]],
@@ -188,6 +188,7 @@ for (const [file, copy, RED] of [
   ['browser-new-profile.js', 'browser-new-profile-release.js', [
     ['again = st.cloneFor === h && st.cloneSources;', 'again = null;'],
     ['    if (!picks || st.closed) return;\n', '    return;\n'],
+    ['if (order.length !== list.children.length || order.some((n, i) => n !== list.children[i])) list.replaceChildren(', 'list.replaceChildren('],
   ]],
 ]) {
   let old = fs.readFileSync(path.join(wt, 'src/lib', file), 'utf8');
@@ -1153,6 +1154,9 @@ await step('㉝ i–l', async () => {
     // the memory bound typed, not set yet
     await push(); s.mIn = await press(MEM); await key('End', 'End', 35); await evalJs(`(() => { document.querySelector(${J(MEM)}).select(); return true; })()`); await typeText('8G'); await evalJs('(() => { document.activeElement.blur(); return true; })()'); await push(); s.mWords = await val(MEM);
     s.mGo = await press(BOX + '.jobs-memory .jobs-btn'); await sleep(400); s.mSent = await evalJs('__ty.sent.splice(0)');
+    // …a bound typed and typed back, then another device's: the box shows that one
+    await push(); await press(MEM); await typeText('9'); await key('Backspace', 'Backspace', 8); s.bBack = await val(MEM); await evalJs('(() => { document.activeElement.blur(); return true; })()');
+    await push(`__ty.job = { ...__ty.job, memoryMb: 16384, memoryAskedMb: 16384, memorySource: 'job' }; __ty.jobs = [__ty.job];`); s.bNew = await val(MEM); await push(`__ty.job = { ...__ty.job, memoryMb: 4096, memoryAskedMb: undefined, memorySource: 'default' }; __ty.jobs = [__ty.job];`);
     // …no hub behind the press: it is said, and what was typed stands
     await push(); await press(IN); await typeText('kept'); await evalJs(`(() => { __ty.dead = true; document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); const c = document.getElementById('dy-ty-rail'); __ty.saw = false; new MutationObserver(() => { if (c.textContent.includes('Submitted')) __ty.saw = true; }).observe(c, { childList: true, subtree: true }); return true; })()`);
     s.xGo = await press(GO); await sleep(500); s.x = { words: await val(IN), toasts: await evalJs('__ty.toasts()'), submitted: await evalJs('__ty.saw') };   // (said for a moment: the list is drawn anew behind it)
@@ -1161,6 +1165,10 @@ await step('㉝ i–l', async () => {
     // …a job whose content was cleared once, and that asks again: its answer stands over a push as any other's
     await push(`__ty.job = { ...__ty.job, clearedAt: 1000 }; __ty.jobs = [__ty.job];`); s.oIn = await press(IN); await typeText('after '); s.oPush = await push(); s.oFocus = await focusKept(IN); await typeText('the clear'); s.oWords = await val(IN);
     s.o2Push = await push(`__ty.job = { ...__ty.job, reclearedAt: 2000 }; __ty.jobs = [__ty.job];`); s.o2 = await val(IN);   // cleared once more, with no new words in the record: the later stamp alone says so
+    // …a question that went unanswered, and later one of the same words: its box is empty
+    await press(IN); await typeText('old code'); await evalJs('(() => { document.activeElement.blur(); return true; })()'); const asks = await evalJs('JSON.stringify(__ty.job.interaction)');
+    const drawnWith = async (js, want) => { await evalJs(`(() => { ${js}; __ty.jobs = [__ty.job]; const c = document.getElementById('dy-ty-rail'); if (c._jobsRedraw && ${N}) c._jobsRedraw(); else ${draw}; return true; })()`); const ok = await waitFor(`!!document.querySelector('${BOX}.jobs-card .jobs-meta') && !!document.querySelector(${J(IN)}) === ${want}`, 8000); await sleep(250); return ok; };
+    s.qGone = await drawnWith(`__ty.job = { ...__ty.job, interaction: null, pendingPanel: false }`, false); s.qNew = await drawnWith(`__ty.job = { ...__ty.job, interaction: ${asks}, pendingPanel: true }; __ty.job.interaction.pending.version = 7`, true); s.qWords = await val(IN);
     // a cleared job's words leave the page, also from under the hand
     // …and at once: the clear's news is here, the list has not answered yet
     const words = () => evalJs(`(() => { const x = document.querySelector('#dy-ty-rail').textContent; return { ask: x.includes('the words of the ask'), panel: x.includes('Where to'), cards: document.querySelectorAll('${BOX}.jobs-card').length }; })()`);
@@ -1175,8 +1183,10 @@ await step('㉝ i–l', async () => {
     const WIN = '[data-dy-ty] input:not([type=checkbox])'; await waitFor(`!!document.querySelector(${J(WIN)})`, 8000); s.wIn = await press(WIN); await typeText('the one ');
     await evalJs(`(() => { const n = __ty.answered['/api/jobs/job-ty1']; __ty.was = n; __ty.say({ type: 'jobs-updated', id: 'job-ty1' }); return true; })()`); s.wRead = await waitFor(`__ty.answered['/api/jobs/job-ty1'] > __ty.was`, 5000); await sleep(300); await typeText('upstairs'); s.wWords = await val(WIN);
     // …and the job asks anew (another panel): the words typed under the same label go with it, a tick does not
-    s.wTick = await press('[data-dy-ty] input[type=checkbox]'); await evalJs(`(() => { const j = JSON.parse(JSON.stringify(__ty.job)); j.interaction.pending.version = 2; j.interaction.pending.panel.title = 'Asked again'; __ty.job = j; __ty.say({ type: 'jobs-updated', id: 'job-ty1' }); return true; })()`);
-    s.wAnew = await waitFor(`document.querySelector('[data-dy-ty]').textContent.includes('Asked again')`, 5000); s.w2 = { words: await val(WIN), tick: await evalJs(`document.querySelector('[data-dy-ty] input[type=checkbox]').checked`) };
+    s.wTick = await press('[data-dy-ty] input[type=checkbox]'); await evalJs(`(() => { const j = JSON.parse(JSON.stringify(__ty.job)); j.interaction.pending.version = 2; j.interaction.pending.panel.blocks.unshift({ type: 'checkbox', id: 'more', label: 'Asked again' }); __ty.job = j; __ty.say({ type: 'jobs-updated', id: 'job-ty1' }); return true; })()`);
+    s.wAnew = await waitFor(`document.querySelector('[data-dy-ty]').textContent.includes('Asked again')`, 5000); s.w2 = { words: await val(WIN), tick: await evalJs(`[...document.querySelectorAll('[data-dy-ty] input[type=checkbox]')].some((x) => x.checked)`) };
+    await evalJs(`(() => { const j = JSON.parse(JSON.stringify(__ty.job)); j.interaction.pending.version = 3; j.interaction.pending.panel.title = 'What to delete'; __ty.job = j; __ty.say({ type: 'jobs-updated', id: 'job-ty1' }); return true; })()`);
+    s.wOther = await waitFor(`document.querySelector('[data-dy-ty]').textContent.includes('What to delete')`, 5000); s.w3 = await val(WIN);   // another question under the same label
     await closeForms(); await evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x.element.dataset.dyTy === '1'); if (w) app.wm.closeWindow(w.id); return true; })()`); await sleep(300);
     // ── j: the agents' instructions: an accounts push while they are typed, a look at another tab
     // (the probe's own shell draws a sheet, which closeForms does not see: closed by its ✕, and Discard where it asks)
@@ -1189,7 +1199,7 @@ await step('㉝ i–l', async () => {
     s.jPush = await again(`app.settings.set('agents.stopNudgeExtra', 'said elsewhere'); __ty.agents._agentsRefreshHook({ byItself: true })`); s.jFocus = await focusKept(TA); await typeText('in one line'); s.jWords = await val(TA);
     s.jOther = await evalJs(`[...document.querySelectorAll(${J(TA)})].map((x) => x.value)`);
     if (N) await shot('33j-instructions-stand');
-    s.jAway = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[0].click()`); s.jBack = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[2].click()`); s.jWords2 = await val(TA);
+    s.jAway = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[0].click()`); s.jHidden = await evalJs(`(() => { const t = document.querySelector(${J(TA)}); return { on: !!t, shown: !!t && t.getClientRects().length > 0, holds: app._pageHoldsWork() }; })()`); s.jBack = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[2].click()`); s.jWords2 = await val(TA);
     // …a look at Machines whose read answers only when the instructions are on the page again: nothing of it lands under them
     await evalJs(`(() => { __ty.late = '/api/usage'; return true; })()`); s.jMach = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[1].click()`); s.jMachBack = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[2].click()`);
     s.jLate = await evalJs(`(() => { __ty.late = null; const n = __ty.held.length; for (const f of __ty.held.splice(0)) f(); return n; })()`); await sleep(1500); s.jUnder = await evalJs(`[...document.querySelectorAll('#agents-dialog-overlay .agents-foot, #agents-dialog-overlay .agents-mach-acc')].length`); s.jWords4 = await val(TA);
@@ -1212,6 +1222,10 @@ await step('㉝ i–l', async () => {
       s.jWay = await show() && await evalJs(`${adv('saveStateOf')} === 'saving'`); s.jWay0 = await val(TA); await evalJs(`(() => { __ty.refuse = false; for (const f of __ty.held.splice(0)) f(); return true; })()`); s.jWayNo = await waitFor(`${adv('saveStateOf')} === 'failed'`, 8000);
       await evalJs('(async () => { await app.settings.refetch(); return true; })()'); s.jWay1 = await evalJs(`${adv('get')} || ''`); await again(`document.querySelectorAll('${D}.agents-tab')[0].click()`); await again(`document.querySelectorAll('${D}.agents-tab')[2].click()`); s.jWay2 = await val(TA); await closeAgents();
       await evalJs(`(() => { app.settings.set('agents.injectPreamble', ''); return true; })()`); await waitFor(`${adv('saveStateOf')} === 'saved' && !${adv('serverValue')}`, 8000); await closeAgents();
+      // …a number changed, its Save refused: closing asks for it after a reconnect's read too; typed back to what it was, Save sends what the box says
+      const NUM = D + '.agents-cond-num', num = (k) => `app.settings.${k}('agents.stopNudgeStaleMinutes')`, setNum = async (v) => { await press(NUM); await evalJs(`(() => { document.querySelector(${J(NUM)}).select(); return true; })()`); await typeText(v); };
+      await show(); s.jNum0 = await val(NUM); await setNum('33'); await evalJs(`(() => { __ty.refuse = true; return true; })()`); await press(SAVE); s.jNumNo = await waitFor(`${num('saveStateOf')} === 'failed'`, 8000); await evalJs(`(async () => { __ty.refuse = false; await app.settings.refetch(); document.querySelector('${D}.dialog-close').click(); return true; })()`); await sleep(400);
+      s.jNumAsks = await asked(); await evalJs(`(() => { document.querySelector('${D}.dialog-unsaved-keep')?.click(); return true; })()`); await setNum(s.jNum0); await press(SAVE); s.jNumSaved = await waitFor(`${num('saveStateOf')} === 'saved'`, 8000); s.jNum = { box: await val(NUM), hub: String(await evalJs(num('serverValue'))) }; await closeAgents();
       // …and boxes nobody touched, changed elsewhere while another tab is looked at: closing asks nothing
       await evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'instructions'); __ty.agents._showAgentsDialog({ forceModal: true }); return true; })()`); s.jOpen2 = await waitFor(`document.querySelectorAll(${J(TA)}).length === 3`, 15000);
       await again(`document.querySelectorAll('${D}.agents-tab')[0].click()`); await evalJs(`(() => { app.settings.set('agents.stopNudgeExtra', 'newer elsewhere'); document.querySelector('${D}.dialog-close').click(); return true; })()`); await sleep(400);
@@ -1233,6 +1247,7 @@ await step('㉝ i–l', async () => {
     await waitFor(`!!document.querySelector(${J(CL('p-work'))})`, 8000); s.lIn = await press(CL('p-work')); s.l0 = await picked(); s.lPush = await news(); s.l1 = await picked();
     s.lGo = await press(NP + '.bnew-create'); await sleep(400); s.lSent = await evalJs('__ty.sent.splice(0)');
     await press(CL('p-work')); await news(`__ty.clones = [__ty.clones[1]];`); s.l2 = { picked: await picked(), said: await said() }; if (N) await shot('33l-picked-profile-gone');
+    await press(`${NP}.bnew-provider[data-provider="cdp"] input`); await press(`${NP}.bnew-provider[data-provider="chromium"] input`); s.l2b = await said();   // a press in another list is no answer to it
     await press(NP + '.bnew-create'); await sleep(400); s.l3 = { sent: await evalJs('__ty.sent.splice(0)'), said: await said() };
     await press(NP + '.bnew-create'); await sleep(400); s.l4 = await evalJs('__ty.sent.splice(0)');
     // …the browser itself picked, and gone from the list at the next push
@@ -1242,6 +1257,8 @@ await step('㉝ i–l', async () => {
     s.l6Push = await news(`__ty.machines = [{ hostId: 'local' }, { hostId: 'h-ty', label: 'Lab', agentHeld: true }]; __ty.fresh = [{ hostId: 'local' }, { hostId: 'h-ty', label: 'Lab', connected: true, capabilities: [] }];`);
     await evalJs(`(() => { __ty.was = __ty.answered['/api/desktop/machines']; return true; })()`); s.l6In = await press(`${NP}.bnew-machine[data-host="h-ty"] input`); s.l6Read = await waitFor(`__ty.answered['/api/desktop/machines'] > __ty.was`, 5000); await sleep(400);
     s.l6 = { now: await evalJs(`document.querySelector('${NP}.bnew-machine input:checked')?.value ?? null`), said: await said() }; await press(NP + '.bnew-create'); await sleep(400); s.l6.sent = await evalJs('__ty.sent.splice(0).length');
+    // …a path typed into its box over a push: the caret stays
+    s.l7In = await press(NP + '.bbuild-path'); await typeText('/opt/'); s.l7Push = await news(); await typeText('chrome'); s.l7 = await val(NP + '.bbuild-path');
     await evalJs(`(() => { document.querySelector('${NP}.dialog-close')?.click(); return true; })()`); await closeForms(); await sleep(300);
     console.log(`  ㉝ i–l ${form}: ` + J(s));
   }
@@ -1258,20 +1275,25 @@ await step('㉝ i–l', async () => {
   check('㉝i a clear takes a job\'s words off the page before the list has answered, as the release did', both((s) => s.clearedBefore.panel === true && s.clearedNow.ask === false && s.clearedNow.panel === false && s.clearedNow.cards === 0), { N: [N.clearedBefore, N.clearedNow], O: [O.clearedBefore, O.clearedNow] });
   check('㉝i a cleared job\'s words leave the page also from under the hand (the card in use is not held then)', both((s) => s.cleared.ask === false && s.cleared.panel === false && s.cleared.cards === 1), { N: N.cleared, O: O.cleared });
   check('㉝i the answer in its own window stands over the job\'s own news; RED: the release draws it empty', both((s) => gateOf(s.wIn) && gateOf(s.wRead)) && N.wWords === 'the one upstairs' && O.wWords === '', { N: N.wWords, O: O.wWords });
-  check('㉝i a job that asks anew takes over the words typed under the same label, never a tick', gateOf(N.wTick) && gateOf(N.wAnew) && N.w2.words === 'the one upstairs' && N.w2.tick === false, N.w2);
+  check('㉝i a job that asks the same anew takes over the words typed to it, never a tick; another question under the same label takes none', gateOf(N.wTick) && gateOf(N.wAnew) && N.w2.words === 'the one upstairs' && N.w2.tick === false && gateOf(N.wOther) && N.w3 === '', [N.w2, N.wOther, N.w3]);
+  check('㉝i a question that went unanswered leaves nothing for a later one of the same words', both((s) => gateOf(s.qGone) && gateOf(s.qNew) && s.qWords === ''), { N: [N.qGone, N.qNew, N.qWords], O: [O.qGone, O.qNew, O.qWords] });
+  check('㉝i a memory bound typed and typed back is nobody\'s: the box takes the one another device sets', both((s) => s.bBack === '' && s.bNew === '16G'), { N: [N.bBack, N.bNew], O: [O.bBack, O.bNew] });
   check('㉝j the agents\' instructions stand over an accounts push, still in use, and a box nobody touched takes what was saved elsewhere', both((s) => gateOf(s.jOpen) && gateOf(s.jIn) && gateOf(s.jPush)) && gateOf(N.jFocus) && N.jWords === 'Always answer in one line' && N.jOther[2] === 'said elsewhere', { N: [N.jFocus, N.jWords, N.jOther] });
   check('㉝j …and over a look at another tab; RED: the release loses them at the push', both((s) => gateOf(s.jAway) && gateOf(s.jBack)) && N.jWords2 === 'Always answer in one line' && O.jFocus === false && O.jWords === '' && O.jWords2 === '', { N: N.jWords2, O: [O.jFocus, O.jWords, O.jWords2] });
   check('㉝j a look at Machines whose read answers late draws nothing under the instructions; RED: the release puts the machines\' foot there', both((s) => gateOf(s.jMach) && gateOf(s.jMachBack) && s.jLate >= 1) && N.jUnder === 0 && N.jWords4 === 'Always answer in one line' && O.jUnder >= 1, { N: [N.jMach, N.jMachBack, N.jLate, N.jUnder, N.jWords4], O: [O.jMach, O.jMachBack, O.jLate, O.jUnder] });
   check('㉝j a Save the hub did not take leaves the words the person\'s: they stand over a reconnect\'s read and a look at another tab, and closing from there asks', gateOf(N.jOlder) && gateOf(N.jSave) && gateOf(N.jRefused) && gateOf(N.jAway2) && gateOf(N.jBack2) && N.jServer === 'older words' && N.jWords3 === 'Always answer in one line' && gateOf(N.jAsks) && gateOf(N.jGone), { refused: N.jRefused, server: N.jServer, words: N.jWords3, asks: N.jAsks, gone: N.jGone });
   check('㉝j a form made anew from words the hub refused, a reconnect\'s read behind it, then Save: the hub gets the words, never the older ones with «Saved»', gateOf(N.jAnew) && N.jAnew0 === 'Once more' && N.jAnew1 === 'older words' && gateOf(N.jAnewGo) && gateOf(N.jAnewSaved) && N.jAnew2.box === 'Once more' && N.jAnew2.hub === 'Once more', [N.jAnew0, N.jAnew1, N.jAnewSaved, N.jAnew2]);
   check('㉝j a form drawn while its words are on their way, which the hub then refuses: they stand over a reconnect\'s read as typed ones do', gateOf(N.jWay) && N.jWay0 === 'On its way' && gateOf(N.jWayNo) && N.jWay1 === 'Once more' && N.jWay2 === 'On its way', [N.jWay, N.jWay0, N.jWayNo, N.jWay1, N.jWay2]);
+  check('㉝j under another tab the instructions are hidden, not gone: what is typed in them holds a stale page\'s reload; RED: the release has let go of both', N.jHidden.on === true && N.jHidden.shown === false && gateOf(N.jHidden.holds) && O.jHidden.on === false, { N: N.jHidden, O: O.jHidden });
+  check('㉝j a number whose Save was refused: closing asks for it, and typed back to what it was Save sends that, never the refused one', gateOf(N.jNumNo) && gateOf(N.jNumAsks) && gateOf(N.jNumSaved) && N.jNum.box === N.jNum0 && N.jNum.hub === N.jNum0 && N.jNum0 !== '33', [N.jNum0, N.jNumNo, N.jNumAsks, N.jNumSaved, N.jNum]);
   check('㉝j instructions nobody touched, changed elsewhere meanwhile: closing from another tab asks nothing and writes nothing back', gateOf(N.jOpen2) && N.jQuiet.asked === false && N.jQuiet.open === false && N.jQuiet.stored === 'newer elsewhere', N.jQuiet);
   check('㉝k Add … to VibeSpace: a name and a recipe typed while the machine is read stand, the rest is filled in; RED: the release writes over both', both((s) => gateOf(s.kIn) && gateOf(s.kIn2) && gateOf(s.kAdd) && s.k.variants.some((v) => v[1] === '/opt/x/run')) && N.k.label === 'My tool' && N.k.remove === 'rm -r /opt/mine' && gateOf(N.k.focus) && O.k.label === 'Read by the machine' && O.k.remove === '/opt/x/away', { N: N.k, O: O.k });
   check('㉝k …a variant added meanwhile stands after the machine\'s own, still in use (the first one is what a press on the card opens); RED: the release puts the machine\'s behind it', J(N.k.variants) === J([['Open', '/opt/x/run'], ['Mine', '']]) && J(O.k.variants) === J([['Mine', ''], ['Open', '/opt/x/run']]), { N: N.k.variants, O: O.k.variants });
   check('㉝l New profile: the profile picked to copy from stands over a push, and Create sends it; RED: the release goes back to «Don\'t copy» and sends none', both((s) => gateOf(s.lIn) && gateOf(s.lPush) && gateOf(s.lGo) && s.l0 === 'p-work' && s.lSent.length === 1) && N.l1 === 'p-work' && N.lSent[0].cloneFrom === 'p-work' && O.l1 === 'none' && !O.lSent[0].cloneFrom, { N: [N.l1, N.lSent], O: [O.l1, O.lSent] });
-  check('㉝l a picked profile that has left the list is said by name, Create sends nothing the first time and says so, the second press goes on; RED: the release says nothing and sends', N.l2.picked === 'none' && N.l2.said.includes('“Work” is no longer on offer') && N.l3.sent.length === 0 && N.l3.said.includes('Nothing was created') && N.l4.length === 1 && !N.l4[0].cloneFrom && !O.l2.said.includes('Work') && O.l3.sent.length === 1, { N: [N.l2, N.l3, N.l4], O: [O.l2, O.l3] });
+  check('㉝l a picked profile that has left the list is said by name, Create sends nothing the first time and says so, the second press goes on; RED: the release says nothing and sends', N.l2.picked === 'none' && N.l2.said.includes('“Work” is no longer on offer') && N.l2b.includes('“Work” is no longer on offer') && N.l3.sent.length === 0 && N.l3.said.includes('Nothing was created') && N.l4.length === 1 && !N.l4[0].cloneFrom && !O.l2.said.includes('Work') && O.l3.sent.length === 1, { N: [N.l2, N.l3, N.l4], O: [O.l2, O.l3] });
   check('㉝l a picked browser that has left the list is said by name as well, and Create sends nothing the first time; RED: the release says nothing and sends', both((s) => gateOf(s.l5In) && gateOf(s.l5Push) && s.l5.name.length > 0 && s.l5.now === 'chromium') && N.l5.said.includes(`“${N.l5.name}” is no longer on offer`) && N.l5.sent === 0 && !O.l5.said.includes('no longer on offer') && O.l5.sent === 1, { N: N.l5, O: O.l5 });
   check('㉝l a picked machine that cannot run a browser after all: said by name, Create makes nothing on this computer in its place; RED: the release says nothing and sends', both((s) => gateOf(s.l6Push) && gateOf(s.l6In) && gateOf(s.l6Read) && s.l6.now === 'local') && N.l6.said.includes('“Lab” is no longer on offer') && N.l6.sent === 0 && !O.l6.said.includes('no longer on offer') && O.l6.sent === 1, { N: N.l6, O: O.l6 });
+  check('㉝l a path being typed keeps its caret over a push; RED: the release takes the box out and in again', both((s) => gateOf(s.l7In) && gateOf(s.l7Push)) && N.l7 === '/opt/chrome' && O.l7 === '/opt/', { N: N.l7, O: O.l7 });
   await evalJs(`(() => { window.fetch = __ty.real; delete window.__ty; return true; })()`);
 });
 

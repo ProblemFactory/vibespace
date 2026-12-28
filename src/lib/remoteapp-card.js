@@ -146,13 +146,15 @@ export function openRemoteappSettings(app, m) {
     drawFacts(); tech();
   }
   async function doSave() {
-    const patch = { user: fu.i.value, domain: fd.i.value };
+    const patch = {};   // only what the person changed: a name saved on another device, or one not read yet, is not written over
+    if (fu.i.value !== (fu.was || '')) patch.user = fu.i.value;
+    if (fd.i.value !== (fd.was || '')) patch.domain = fd.i.value;
     if (fp.i.value) patch.password = fp.i.value;
     save.disabled = true;
     const r = await post('/api/desktop/machine-desktop/remoteapp/setup', { host: m.hostId, ...patch });
     save.disabled = false;
     if (!r || r.error) { showToast(remoteappCardRefusal(r, machine), { type: 'error' }); return; }
-    fu.was = patch.user; fd.was = patch.domain; if (fp.i.value === patch.password) fp.i.value = '';   // typed on meanwhile: it stands
+    if ('user' in patch) fu.was = patch.user; if ('domain' in patch) fd.was = patch.domain; if (fp.i.value === patch.password) fp.i.value = '';   // typed on meanwhile: it stands
     setup = { ...r.setup, refused: setup && setup.refused }; drawSetup();
     showToast(t('Saved {machine}’s sign-in', { machine }));
   }

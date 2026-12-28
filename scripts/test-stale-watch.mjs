@@ -428,7 +428,7 @@ console.log('⑩ A SAVE RELEASES ONLY WHEN IT LANDED — every release site read
     ['Manage agents says «Saved» only when every key\'s OWN words landed', 'src/lib/manage-agents.js', "if (got.every((a) => a === 'landed')) showToast(t('Saved — new/updated sessions receive it on their next turn'));", ''],
     ['Manage agents says «Not saved — the server did not answer» only for a FAILED POST', 'src/lib/manage-agents.js', "else if (got.includes('failed')) showToast(t('Not saved — the server did not answer; press Save again'), { type: 'error' });", "else showToast(t('Not saved — the server did not answer; press Save again'), { type: 'error' });"],
     ['the long-text row\'s write door hands back its POST\'s answer (the learn card\'s toast speaks from it)', 'src/lib/settings-ui.js', 'return { ok: true, landed };', 'return { ok: true };'],   // stale-pins: kept (the release's / a regressed form, absent on purpose — this red plants it)
-    ['Manage agents\' close guard asks after a failed save', 'src/lib/manage-agents.js', "|| tas.some(([key, ta]) => typeof this.settings.saveStateOf === 'function' && this.settings.saveStateOf(key) === 'failed')", ''],
+    ['Manage agents\' close guard asks after a failed save, of a number too', 'src/lib/manage-agents.js', "|| [...tas, ...numInputs].some(([key]) => stateIn(key, ['failed']))", ''],
   ];
   const sitesOk = (files) => SITES.filter(([, f, line]) => !files[f].includes(line)).map(([n]) => n);
   const missing = sitesOk(FILES);

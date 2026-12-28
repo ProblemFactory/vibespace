@@ -112,8 +112,9 @@ const anchor = '  const takeover = el(\'p\', \'ra-takeover\', consoleTakeoverWor
 ok(cardSrc.split(anchor).length === 2, 'the control\'s anchor is found once in the card');
 // r18451: the same control card also writes an answer over what is typed, as the release did
 const OVER = [["    follow(fu, v.user || '');\n    follow(fd, v.domain || '');\n", "    if (document.activeElement !== fu.i) fu.i.value = v.user || '';\n    if (document.activeElement !== fd.i) fd.i.value = v.domain || '';\n    fp.i.value = '';\n"],
-  ["    save.disabled = false;\n    if (!r || r.error) {", "    save.disabled = false;\n    fp.i.value = '';\n    if (!r || r.error) {"]];
-ok(OVER.every(([from]) => cardSrc.split(from).length === 2), 'the control\'s two anchors of what is typed are found once in the card');
+  ["    save.disabled = false;\n    if (!r || r.error) {", "    save.disabled = false;\n    fp.i.value = '';\n    if (!r || r.error) {"],
+  ["    if (fu.i.value !== (fu.was || '')) patch.user = fu.i.value;\n    if (fd.i.value !== (fd.was || '')) patch.domain = fd.i.value;\n", '    patch.user = fu.i.value; patch.domain = fd.i.value;\n']];
+ok(OVER.every(([from]) => cardSrc.split(from).length === 2), 'the control\'s three anchors of what is typed are found once in the card');
 const mutCard = OVER.reduce((src, [from, to]) => src.replace(from, () => to), cardSrc).replace(anchor, "  const takeover = el('p', 'ra-takeover-gone', '');").replace('export function openRemoteappSettings(', 'export function openRemoteappSettingsMut(');
 const entry = `import { showMachineDesktopDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
 import { openRemoteappSettings } from ${JSON.stringify(path.join(REPO, 'src/lib/remoteapp-card.js'))};
@@ -286,7 +287,7 @@ console.log('§6 the phone, en, the PNGs');
 }
 
 // ── §7 (主开发 r18451) what a person typed before the saved sign-in was read stands, and a refused Save keeps it: by real typing ──
-const PW2 = ['Nw', crypto.randomBytes(6).toString('hex'), '-t#2'].join(''), PW3 = ['Th', crypto.randomBytes(6).toString('hex'), '-t#3'].join('');
+const PW2 = ['Nw', crypto.randomBytes(6).toString('hex'), '-t#2'].join(''), PW3 = ['Th', crypto.randomBytes(6).toString('hex'), '-t#3'].join(''), PW4 = ['Fo', crypto.randomBytes(6).toString('hex'), '-t#4'].join('');
 /** Type a name, a domain and a new password while the saved sign-in is still being read; let it land; Save (refused once); Save again. */
 async function typedFirst(pg, fn, { user, domain, pw }) {
   const box = async (n) => pg.ev(`${CARD}.querySelector('input[name="${n}"]').value`), all = async () => ({ user: await box('user'), domain: await box('domain'), password: (await box('password')) === pw });
@@ -302,6 +303,15 @@ async function typedFirst(pg, fn, { user, domain, pw }) {
   const sent2 = await save(toastHas(`/${z('Saved {machine}’s sign-in', { machine: 'Lab PC' })}/`));
   return { before, after, sent1, refused, sent2, end: await all(), kept: store.resolveMachine('remoteapp', HOST).values };
 }
+/** A new password alone, saved before the saved sign-in was read: what is sent, and what the store holds then. */
+async function passwordAlone(pg, fn, pw) {
+  await pg.ev(`(() => { ${CARD}?.closest('.dialog')?.querySelector('.dialog-close').click(); return !${CARD}; })()`);   // the card before it: its own close, or the open below raises it and reads nothing
+  holdSetup = []; await pg.ev(`window.${fn}(${JSON.stringify(ROW)})`); await until(() => holdSetup.length || null);
+  await pg.ev(`${CARD}.querySelector('input[name="password"]').focus()`); await pg.cdp('Input.insertText', { text: pw });
+  const was = saves.length; await pg.ev(`${CARD}.querySelector('.ra-save').click()`); await until(() => saves.length > was || null); await pg.waitFor(`!${CARD}.querySelector('.ra-save').disabled`);
+  for (const n of holdSetup.splice(0)) n(); holdSetup = null; const v = store.resolveMachine('remoteapp', HOST).values;
+  return { sent: saves[saves.length - 1], user: v.user || '', domain: v.domain || '', password: v.password === pw };
+}
 console.log('§7 typed before the saved sign-in was read');
 {
   const q = await page(1100, 1000, 'zh');
@@ -310,11 +320,15 @@ console.log('§7 typed before the saved sign-in was read');
   ok(JSON.stringify(r.before) === JSON.stringify(typed) && JSON.stringify(r.after) === JSON.stringify(typed), 'the saved sign-in arrives over what is typed ⇒ the name, the domain and the password stand', say);
   ok(gateOf(r.sent1.includes('password')) && JSON.stringify(r.refused) === JSON.stringify(typed) && verdictOf(r.sent2.includes('password')), 'a refused Save keeps all three, and the next press sends the password again', say);
   ok(r.kept.user === 'other' && r.kept.domain === 'LAB' && r.kept.password === PW2 && r.end.user === 'other' && r.end.domain === 'LAB' && (await q.ev(`${CARD}.querySelector('input[name="password"]').value`)) === '', 'saved: the store holds what was typed, and the password has left the page', say);
+  const alone = await passwordAlone(q, '__openCard', PW4);
+  ok(JSON.stringify(alone.sent) === JSON.stringify(['host', 'password']) && alone.user === 'other' && alone.domain === 'LAB' && gateOf(alone.password), 'a new password saved before the saved name was read: the password alone goes out, the name and the domain stay', alone);
   q.close();
   const o = await page(1100, 1000, 'zh', { mut: true });
   const w = await typedFirst(o, '__openCardMut', { user: 'third', domain: 'ELSE', pw: PW3 });
-  ok(w.before.user === 'third' && w.before.password === true && w.after.user === 'other' && w.after.domain === 'LAB' && w.after.password === false && w.sent1.includes('password') && w.refused.password === false && !w.sent2.includes('password') && w.kept.password === PW2,
-    'RED, the release\'s form: the answer writes over all three; the password typed again is gone with the refused Save, the next press sends none and says «saved», the old one stays', { ...w, kept: { user: w.kept.user, password: w.kept.password === PW2 ? 'the old one' : 'another' } });
+  ok(w.before.user === 'third' && w.before.password === true && w.after.user === 'other' && w.after.domain === 'LAB' && w.after.password === false && w.sent1.includes('password') && w.refused.password === false && !w.sent2.includes('password') && w.kept.password === PW4,
+    'RED, the release\'s form: the answer writes over all three; the password typed again is gone with the refused Save, the next press sends none and says «saved», the old one stays', { ...w, kept: { user: w.kept.user, password: w.kept.password === PW4 ? 'the old one' : 'another' } });
+  const gone = await passwordAlone(o, '__openCardMut', PW3);
+  ok(JSON.stringify(gone.sent) === JSON.stringify(['domain', 'host', 'password', 'user']) && gone.user === '' && gone.domain === '', 'RED, the release\'s form: the same press sends both boxes empty and the saved name is gone', gone);
   o.close();
 }
 
