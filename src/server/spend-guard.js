@@ -1126,11 +1126,15 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   }
   const tellProven = () => { for (const k of unprovenWaits) if (!unproven.has(k)) unprovenWaits.delete(k); for (const fn of provenHooks) { try { fn(); } catch { } } };
   /** N9 (主开发 r18262): A PERSON'S PRESS OF MANY passes the ceilings and the named holds, not this line: on an account nobody has proven the first of them goes and the
-   *  others wait their turn. `items` = [{ identity }] in the press's order → those that wait (a turn is out there, or one of them goes before) */
+   *  others wait their turn. `items` = [{ identity, session, sessionId }] in the press's order → those that wait (a turn is out there, or one of them goes before) */
   function laterOf(items) {
-    const first = new Set(), out = (key) => lineOf(key).some((k) => (lastYes.get(k) || []).some((y) => !y.spoke && AGE.ageOf(y.mark) < PROVE_MS)) || runsThere(key, '');
-    return items.filter((it) => { const k = lineOf(it.identity.key).find((x) => unproven.has(x)) || it.identity.key; if (!unproven.has(k)) return false; if (out(k) || first.has(k)) return true; first.add(k); return false; });
+    const first = new Set(), out = (key, it) => lineOf(key).some((k) => (lastYes.get(k) || []).some((y) => !y.spoke && AGE.ageOf(y.mark) < PROVE_MS)) || runsThere(key, String((it.session && it.session._webuiId) || it.sessionId || ''));
+    return items.filter((it) => { const k = lineOf(it.identity.key).find((x) => unproven.has(x)) || it.identity.key; if (!unproven.has(k)) return false; if (out(k, it) || first.has(k)) return true; first.add(k); return false; });
   }
+  /** …asked for one conversation of a press that wakes many (a connection's approval, 主开发 r18702): would it have to wait there now */
+  const linesUp = (session) => { if (!unproven.size || !session) return false; const identity = identityFor(session, null); return !!(identity && identity.key) && laterOf([{ identity, session }]).length > 0; };
+  /** THE PERSON'S WORD for that whole line («Let them go on now», 主开发 r18702): the account goes at the common pace from here on, though nobody knows of it what its program has not said → was it held */
+  const letGoOn = (key) => overageStated(lineOf(String(key)));
   const goesInLine = (reason) => waitsAsked(reason) && reason !== 'codex-reset-credit';
   const NO_ACCOUNT = /^(?:automation:|host:|__unattributed__$|__no-identity__$)/;   // the key an automation is billed under, the buckets of a conversation another machine runs
   const lastYes = new Map();    // account → [{ mark: when, on two clocks (src/kept-age.js), hold, who: its conversation's names, turn: false = this yes starts none, spoke }], the newest last: a conversation may have two out (its next message, a retry), and one of them given back says nothing for the other
@@ -1882,7 +1886,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     // r1648 (d): the ledger's lock state for the usage meter's note — 'unlocked' (kept without it since boot) | 'refused' (turns nobody
     // typed held: the lock cannot be written) | null
     ledgerNotice: () => (heldBy && heldBy.lockUnwritable ? { state: 'refused', error: heldBy.lockUnwritable, since: heldBy.since } : heldBy && heldBy.lockUnreadable ? { state: 'unreadable', error: heldBy.lockUnreadable, since: heldBy.since } : lockUnmade ? { state: 'unlocked', error: lockUnmade.error, since: lockUnmade.since } : null),
-    looked, authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, turnSpoke, yesStands, prove, overageStated, unproven: ({ waited = false } = {}) => [...(waited ? unprovenWaits : unproven)], onProven(fn) { provenHooks.add(fn); return () => provenHooks.delete(fn); }, keepsLedger: () => !heldBy, onTaken(fn) { takenHooks.add(fn); return () => takenHooks.delete(fn); }, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
+    looked, authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, turnSpoke, yesStands, prove, overageStated, linesUp, letGoOn, unproven: ({ waited = false } = {}) => [...(waited ? unprovenWaits : unproven)], onProven(fn) { provenHooks.add(fn); return () => provenHooks.delete(fn); }, keepsLedger: () => !heldBy, onTaken(fn) { takenHooks.add(fn); return () => takenHooks.delete(fn); }, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
     reservationState: (rid) => A.reservationState(state, rid),   // lane queued-is-not-woke round 3: 'converted' | 'reserved' | null
     // B-0a33 round 1: queued-wakes ends the ones no live entry holds. B-0a33 (2): the answer also carries `overCap` (read
     // lazily) — the waiting reservations no cap holds now: server.js wires this ONE function into the ladder, so the

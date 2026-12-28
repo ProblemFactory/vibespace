@@ -122,7 +122,7 @@ const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-sende
 // cannot name. It is charged to a NAMED bucket (`host:<id>` / `unattributed`)
 // rather than guessed at or waved through — the instance/day ceiling still
 // applies to it, and the name says what we do not know.
-function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, spendStands = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, getAccounts = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
+function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, spendStands = null, linesUp = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, getAccounts = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
   const stashFile = path.join(dataDir, 'msg-stash.json');
   // ROW B-0848: every lookup of a program's inbox in this file passes over a terminal whose program has gone on (src/server/window-standing.js inboxes): the registry names what a program runs NOW, and nothing
   // is posted into a window that is nobody. `inTerminal`: an open terminal may be running it and no window holds it as its own (a terminal of a paired machine too, whose machine has an inbox for it); its words wait and its wake stays owed, asked again each minute, until that
@@ -4159,6 +4159,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return !(v && v.ok === false && SA.isPictureWhy(v.why));
   }
 
+  /** a press that wakes many (a connection's approval): does this one have to wait on its account for the turn before it (spend-guard `linesUp`)? One nobody can judge does not */
+  const waitsInLine = (cid) => { const s = typeof linesUp === 'function' ? localSessionFor(cid) : null; try { return !!s && linesUp(s) === true; } catch { return false; } };
+
   /** …AND AS THEY REACH IT: when it was entered goes along, for the park and for what its caller files when it misses (missOf) */
   async function deliverDated(cid, text, { owesLift = false, ...opts } = {}) {
     const since = follows.stamp(cid, clock.now()), wall = follows.stamp(cid, Date.now()); let r = null;
@@ -4171,7 +4174,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
 
   return {
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
-    deliverToConversation: deliverDated, whenItsTurn, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
+    deliverToConversation: deliverDated, whenItsTurn, waitsInLine, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     takeTold,   // B-574d: what a record of delivery names leaves the list at a start
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     noteLoadGone,   // r13238 (2): a Codex load that ENDED without landing (its cause; the session's end on each road) — its frames' entries given back now

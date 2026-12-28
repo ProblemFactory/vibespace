@@ -7,8 +7,8 @@
 //   ② a kill holds the accounts that can bill, a stop in order holds none, a stop whose reading did not land holds that one; an account not proven at a stop stays held
 //      (RED: a record that says nothing of the readings: nobody is held after a kill)
 //   ③ no record: a first start holds nobody, a later one everybody · another process keeps the ledger: the word is left as it stands, and is taken up at the takeover
-//   ④ the notice: only of an account a turn has waited for, worded by name, closed by its proof; the record that does not land is said at once; and a disk that takes no
-//      reading for a minute, by its code, until it takes them
+//   ④ the notices: one an account that a turn has waited for, by its name, with one press that lets its line go, closed by its proof; the record that does not land is said at
+//      once; and a disk that takes no reading for a minute, by its code, until it takes them
 //   ⑤ the line on such an account: one turn at a time; limits alone lift nothing, a turn's end lets one more go, ten minutes do, the word that states overage lets all of them
 //      go on (RED: a limit report that says nothing of overage lifts; the minute of the common line)
 //   ⑥ the engine: a report of a turn that states overage proves the account it was booked to, one that is silent on it does not
@@ -28,7 +28,7 @@ import { talks, anew, joins, handed, guardWith, later, now, sec } from './lib/lo
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), ROOT = scratch('readings-proof');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
-const RP = require(path.join(REPO, 'src/readings-proof.js')), RM = require(path.join(REPO, 'src/server/readings-mark.js')), HM = require(path.join(REPO, 'src/server/hub-memory.js')), HARNESS = require(path.join(REPO, 'src/harnesses'));
+const RP = require(path.join(REPO, 'src/readings-proof.js')), RM = require(path.join(REPO, 'src/server/readings-mark.js')), HM = require(path.join(REPO, 'src/server/hub-memory.js')), HARNESS = require(path.join(REPO, 'src/harnesses')), FA = require(path.join(REPO, 'src/foryou-actions.js'));
 const W = require(path.join(REPO, 'src/usage-cache-write.js')), F = require(path.join(REPO, 'src/usage-cache-folder.js')), SW = require(path.join(REPO, 'src/store-writer.js')), STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs'));
 const { ok, report } = checker(), OPEN = setInterval(() => { }, 1 << 30), M = mutantCopies('readings-proof', REPO), J = JSON.stringify, silent = { log() { }, warn() { }, error() { } };
 
@@ -58,21 +58,21 @@ function hub({ after = null, ledger = true, keeps = true, begin = true, refuse =
     put(GONE, plan({ overage: { status: 'allowed', inUse: false, asOf: Date.now() } }), 'claude'); fs.writeFileSync(path.join(dir, '__models__.json'), J([{ id: 'a-model' }]));   // an account that was removed, and the list of models beside the readings
   }
   if (ledger) fs.writeFileSync(path.join(home, 'migrations.json'), J({ applied: { [RP.ROW]: { at: '2026-12-28T00:00:00.000Z' } } }));
-  const S = STAND.make(path.join(home, 'stand')), sw = SW.create({ log: silent, workerPath: S.path }), folder = F.forDir(dir, { writer: sw, log() { } }), items = [], lines = [];
+  const S = STAND.make(path.join(home, 'stand')), sw = SW.create({ log: silent, workerPath: S.path }), folder = F.forDir(dir, { writer: sw, log() { } }), items = [], lines = [], routes = {};
   if (refuse) S.failOn('hub-run.json', true);
   const todos = { items, idsWhere: (p) => items.filter(p).map((i) => i.id), get: (id) => items.find((i) => i.id === id), setStatus: (id, s) => { items.find((i) => i.id === id).status = s; }, add: (key, i) => { const was = items.find((x) => x.itemKey === i.itemKey), it = Object.assign(was || { id: `i${items.length + 1}` }, i, { sessionKey: key, status: 'open' }); if (!was) items.push(it); return it; } };
   const memory = HM.create({ dataDir: home, writer: () => sw, log: silent, procFacts: async () => ({ pid: 1, starttime: 1, bootId: 'made-up' }), getUserTodos: () => todos, throwaway: true });
   const g = { held: new Set(), waited: new Set(), on: [], taken: [], keeps }, tell = () => { for (const f of g.on) f(); };   // the guard's own door, as src/server/spend-guard.js keeps it (its line: ⑤)
-  const guard = { prove: (ids) => { for (const id of ids) g.held.add(id); }, unproven: ({ waited = false } = {}) => [...(waited ? g.waited : g.held)], overageStated: (ids) => { for (const id of ids) { g.held.delete(id); g.waited.delete(id); } tell(); }, onProven: (f) => g.on.push(f), keepsLedger: () => g.keeps, onTaken: (f) => g.taken.push(f) };
+  const guard = { prove: (ids) => { for (const id of ids) g.held.add(id); }, unproven: ({ waited = false } = {}) => [...(waited ? g.waited : g.held)], overageStated: (ids) => { for (const id of ids) { g.held.delete(id); g.waited.delete(id); } tell(); }, letGoOn: (id) => { const had = g.held.has(id); g.held.delete(id); g.waited.delete(id); if (had) tell(); return had; }, onProven: (f) => g.on.push(f), keepsLedger: () => g.keeps, onTaken: (f) => g.taken.push(f) };
   const rows = [[OPUS, 'claude'], [BARRED, 'claude'], [CODEX, 'codex'], ...(fresh ? [[NEW, 'claude']] : [])].map(([id, backend]) => ({ id, backend, type: 'subscription', name: `the account ${id.slice(0, 8)}` }));
   const accounts = { rows, get: (id) => (listHeld ? null : accounts.rows.find((a) => a.id === id) || null), list: () => ({ accounts: listHeld ? [] : accounts.rows }), held: () => listHeld };
-  const mark = by.create({ dataDir: home, hubMemory: memory, folder, guard, accounts, getUserTodos: () => todos, log: (l) => lines.push(l), now: () => Date.now() + ahead, every: 0, });
-  const h = { home, dir, rec, S, sw, folder, memory, mark, g, accounts, items, lines, begun: begin ? mark.begin() : null };
+  const mark = by.create({ dataDir: home, hubMemory: memory, folder, guard, accounts, knownOf: (id) => accounts.rows.some((x) => x.id === id), labelOf: (id) => `the account ${id.slice(0, 8)}`, app: { post: (at, fn) => { routes[at] = fn; } }, getUserTodos: () => todos, log: (l) => lines.push(l), now: () => Date.now() + ahead, every: 0, });
+  const h = { home, dir, rec, S, sw, folder, memory, mark, g, accounts, routes, items, lines, begun: begin ? mark.begin() : null };
   h.held = () => [...g.held].sort().join(); h.word = () => { try { return JSON.parse(fs.readFileSync(rec, 'utf8')).readings; } catch { return 'no record'; } };
   h.waits = (id) => { g.waited.add(id); tell(); }; h.proves = (id) => { g.held.delete(id); g.waited.delete(id); tell(); }; h.takes = () => { g.keeps = true; for (const f of [...g.taken]) f(); };
   h.reads = (p, x = {}) => quietly(() => { const obj = { ...(W.baseOf(dir, OPUS) || {}), fetchedAt: Date.now(), fiveHour: { utilization: p, resetsAt: FIVE() }, ...x }; delete obj.limits; return W.writeCacheObject({ cacheDir: dir, key: OPUS, obj, source: 'on-demand', backend: 'claude' }); });
   h.stop = () => { memory.stop(); sw.beginExit(); sw.exitFlush({ only: 'rank0' }); h.first = h.word(); sw.exitFlush({}); return h; };
-  h.open = (key = RM.ITEM) => items.filter((i) => i.itemKey === key && i.status === 'open'); h.landed = (f = rec) => until(() => !sw.pending(f), 'the record to be on the disk');
+  h.open = (key = RM.ITEM) => items.filter((i) => i.sessionKey === key && i.status === 'open'); h.landed = (f = rec) => until(() => !sw.pending(f), 'the record to be on the disk');
   made.push(h); return h;
 }
 
@@ -104,16 +104,22 @@ console.log('③ no record, and another process');
   second.proves(OPUS); second.stop(); ok(second.word() === 'clean', '③ its stop says how the readings stand', second.word());
 }
 
-console.log('④ the notice');
+console.log('④ the notices');
 {
-  const a = hub(), k = hub({ after: a }); k.mark.say(); ok(k.held() === OPUS && k.open().length === 0, '④ an account is held and no turn waits for it: nobody is told');
-  k.waits(OPUS); const it = k.open()[0]; ok(k.open().length === 1 && !!it && it.kind === 'notice' && it.text === RM.WORDS.text && it.detail.includes('the account sub-aaaa') && it.i18n.detail[0].params.names === 'the account sub-aaaa', '④ a turn nobody typed waits for it: one item, which names the account', it);
+  const a = hub(), k = hub({ after: a }); k.mark.say(); ok(k.held() === OPUS && k.items.length === 0, '④ an account is held and no turn waits for it: nobody is told');
+  k.waits(OPUS); const it = k.open()[0]; ok(k.open().length === 1 && !!it && it.kind === 'action' && J(it.action) === J({ type: RM.TYPE, account: OPUS }) && it.text.includes('the account sub-aaaa') && it.i18n.text.params.account === 'the account sub-aaaa' && it.i18n.detail.some((x) => x.key === RM.WORDS.ended) && it.i18n.detail.some((x) => x.key === RM.WORDS.press), '④ a turn nobody typed waits for it: one item, which names the account, says what is not known and has one press', it);
   k.waits(OPUS); ok(k.items.length === 1, '④ …one, however many wait'); k.proves(OPUS); ok(k.open().length === 0, '④ …closed by its proof');
-  const p = hub({ after: a, fresh: true }); p.waits(OPUS); p.open()[0].status = 'done'; p.waits(OPUS); const quietly1 = p.open().length; p.waits(NEW); ok(quietly1 === 0 && p.open().length === 1 && p.open()[0].detail.includes('the account sub-dddd'), '④ a person has put it away: it comes back for an account it has not named, for no other', p.items);
-  p.accounts.rows = p.accounts.rows.filter((x) => x.id === OPUS); p.mark.watch(); ok(p.held() === OPUS, '④ an account that is removed is held no longer'); p.accounts.rows = []; p.mark.watch(); ok(p.held() === '' && p.open().length === 0, '④ …and no notice waits for its word');
-  const l = hub({ after: a }); l.items.push({ id: 'old', itemKey: RM.ITEM, sessionKey: RM.ITEM, status: 'open' }); l.mark.say(); ok(l.open().length === 0, '④ an item an earlier run left is closed by a start for which no turn waits');
-  const r = hub({ after: a, refuse: true }); r.mark.say(); const t = r.open()[0]; ok(r.begun.landed === false && r.held() === OPUS && !!t && t.text === RM.WORDS.textDisk && t.i18n.detail.some((x) => x.key === RM.WORDS.disk), '④ the disk does not take the record of this start: every account that can bill is held, and it is said at once', t);
-  r.S.failOn('hub-run.json', false); await r.landed(); ok(r.word() === 'running' && r.open().length === 0 && r.held() === OPUS, '④ …until the record lands: the notice goes, the accounts wait for their word', { word: r.word(), held: r.held() });
+  const p = hub({ after: a, fresh: true }); p.waits(OPUS); p.open()[0].status = 'done'; p.waits(OPUS); const again = p.open().length; p.waits(NEW); ok(again === 0 && p.open().length === 1 && p.open()[0].action.account === NEW, '④ one that a person has put away does not come back; another account has its own', p.items);
+  p.accounts.rows = p.accounts.rows.filter((x) => x.id === OPUS); p.mark.watch(); ok(p.held() === OPUS && p.open().length === 0, '④ an account that is removed is held no longer, and its notice goes');
+  // the press
+  const row = FA.ROW_OF[RM.TYPE], g = hub({ after: a }), door = async (account, headers) => { const out = {}; await g.routes[row.checkRoute.replace('{account}', ':account')]({ params: { account }, headers, get: (n) => headers[n.toLowerCase()] }, { status(c) { out.code = c; return this; }, json(b) { out.body = b; } }); return { code: out.code || 200, state: out.body.state, ok: out.body.ok }; }, OWN = { 'sec-fetch-site': 'same-origin' };
+  g.waits(OPUS); const bearer = await door(OPUS, { authorization: 'Bearer made-up' }), stays = g.held(), press = await door(OPUS, OWN), after = { held: g.held(), open: g.open().length }, twice = await door(OPUS, OWN);
+  ok(bearer.code === 403 && bearer.ok === false && stays === OPUS, '④ «Let them go on now» is a person\'s press on the page of this hub: a bearer is refused', bearer);
+  ok(press.ok === true && press.state === 'pass' && after.held === '' && after.open === 0 && twice.state === 'none' && row.checkLabel === 'Let them go on now' && !!row.checkSaid.none, '④ …it takes the account off the list and closes the item; a second one finds nothing to do', { press, after, twice });
+  const l = hub({ after: a }); l.items.push({ id: 'old', itemKey: `${RM.TYPE}:${OPUS}`, sessionKey: RM.ITEM, action: { type: RM.TYPE, account: OPUS }, status: 'open' }); l.mark.say(); ok(l.open().length === 0, '④ an item an earlier run left is closed by a start for which no turn waits');
+  const REC = RM.RECORD_ITEM, r = hub({ after: a, refuse: true }); r.mark.say(); const t = r.open(REC)[0]; ok(r.begun.landed === false && r.held() === OPUS && !!t && t.kind === 'notice' && t.text === RM.WORDS.textDisk && r.open().length === 0, '④ the disk does not take the record of this start: every account that can bill is held, and that is said at once', t);
+  r.waits(OPUS); ok(r.open().length === 1 && r.open()[0].i18n.detail.some((x) => x.key === RM.WORDS.record), '④ …and a turn that waits then says why it does', r.open()[0]);
+  r.S.failOn('hub-run.json', false); await r.landed(); ok(r.word() === 'running' && r.open(REC).length === 0 && r.held() === OPUS, '④ …until the record lands: its notice goes, the accounts wait for their word', { word: r.word(), held: r.held() });
   const u = hub(), U = RM.UNSAVED_ITEM; u.items.push({ id: 'old', itemKey: U, sessionKey: U, status: 'open' }); u.mark.watch(); const swept = u.open(U).length;
   u.S.failOn(`${OPUS}.json`, true); u.reads(0.5); await until(() => u.folder.unsaved().size === 1, 'the refusal'); u.mark.watch(); const early = u.open(U).length; ahead = 61e3; u.mark.watch(); u.mark.watch(); const n = u.open(U)[0];
   ok(swept === 0 && early === 0 && u.open(U).length === 1 && !!n && n.text.includes('(EIO)') && n.i18n.text.params.code === 'EIO' && !n.detail.includes(OPUS), '④ a reading the disk has refused for a minute: one item with its code, not before', { swept, early, n });
@@ -150,6 +156,8 @@ const HOW = { limits: (t, c) => t.g.turnSpoke(c.s, { ended: false }), ends: (t, 
   ok(mp.a === 'goes', '⑤ …not on a proven account', mp); ok(ml.a === 'overage-unproven' && ml.late === 'goes', '⑤ …and ten minutes at the most', ml); ok(mx.a === 'goes', 'RED (nobody looks who runs there): a second turn goes beside it', mx);
   const q = await talks(2), [qa, qb] = q.all; q.g.prove([q.a.id.B]); const two = `${q.yes(qa)} ${q.yes(qa, { reason: 'peer-message' })} ${q.yes(qb)}`; await q.spoke(qa); await q.again(); const once = q.next(); await q.spoke(qa); await q.again(); const twice = q.next(); q.h.off();
   ok(two === 'goes goes overage-unproven' && once === '' && twice === 'b', '⑤ two turns of one conversation, one behind the other: the next account\'s turn waits for the end of both', { two, once, twice });
+  const e = await talks(3), [ea, eb, ec] = e.all; e.g.prove([e.a.id.B]); const line3 = `${e.yes(ea)} ${e.yes(eb)} ${e.yes(ec)}`, up = [ea, eb].map((x) => quietly(() => e.g.linesUp(x.s))).join(), did = quietly(() => e.g.letGoOn(e.a.id.B)); await e.spoke(ea); await e.again(); const nx = e.next(), goes2 = `${e.yes(eb)} ${e.yes(ec)}`; e.h.off();
+  ok(line3 === 'goes overage-unproven overage-unproven' && did === true && e.g.unproven().length === 0 && nx === 'b' && goes2 === 'goes picture-next', '⑤ a person lets that line go on: the account goes at the common pace from there', { line3, nx, goes2 }); ok(up === 'false,true', '⑤ one of a press that wakes many is asked for whether it would have to wait: not for its own turn', up);
   const w = await talks(2), H2 = handed(w.a, { more: { twinsOf: () => [w.a.id.A, w.a.id.B] } }), asks = (x, o = {}) => { const v = quietly(() => H2.g.authorize({ reason: 'job-notification', session: x ? x.s : null, sessionId: x ? x.sid : null, hold: true, ...o })); return v.ok ? 'goes' : v.why; };
   H2.g.prove([w.a.id.B]); const pair = `${asks(null, { identity: { key: w.a.id.A, name: 'A' } })} ${asks(w.all[0])}`; w.h.off(); ok(pair === 'goes overage-unproven', '⑤ two rows of one sign-in stand in one line', pair);
   const t = await talks(2), [a, b] = t.all; t.g.prove([t.a.id.B]); const press = quietly(() => t.g.authorize({ reason: 'outbox-wake-now', session: b.s, sessionId: b.sid, hold: true })); t.yes(a);

@@ -7,6 +7,7 @@
 //   ② three waiters on two accounts: the one whose account is free waits behind nobody; two of one account go one after the other, each behind the turn before it
 //   ③ the bound of that wait: past it the wake goes to the ladder, which keeps its words for the lift
 //   ④ a person's own press: its result is written and its card closed before anybody waits for one who began to wait after it (主开发 r18241); a card that another request opened in that wait stays
+//      a press wakes many: on an account nobody has proven since a sudden end the first goes by the press, the others behind it, each at its turn (主开发 r18702)
 //   ⑤ the spend ledger's own write is waited for the same way (B-574d, 主开发 r16329): its waiter still on the list on disk, also where the hub is told to stop
 //   ⑥ never delivered twice (r11274 (g)): a leaving that cannot be written delivers nothing and is counted with that cause (⑧ of test-connection-wake until it stood at ten seconds; so is ⑦)
 //   ⑦ a leaving whose write is held past its bound: the conversation waits again, and the file holds it (B-8ab4 F6, 主开发 r12573 / r12712)
@@ -45,13 +46,14 @@ const engine = (mod, L, more = {}) => mod.create({ store, userTodos: { items: []
 let folders = 0;
 /** a reading says signed in while `cs` wait. `on`: which account each is on; `out`: the accounts a turn is out on. A delivery is a turn out on its account until `lift` says it is over.
  *  `shown`: it is a person's own sign-in instead, those are what its button counted — pressed at the door's own mint, in a chain of its own, its program a stand-in that ends well */
-async function scene(mod, { cs, on = () => 'x', out = ['x'], shown = null, more = {} }) {
+async function scene(mod, { cs, on = () => 'x', out = ['x'], shown = null, unproven = null, more = {} }) {   // `unproven`: the accounts nobody has proven
   waitOn(cs);
   const H = ledgerHold(path.join(ROOT, `l${++folders}`)), busy = new Set(out), calls = [], asked = [], stashed = []; let waits = [];
   const L = {
     whenItsTurn: (cid, reason, ms) => { asked.push(`${cid} ${reason}`); const free = () => !busy.has(on(cid)); if (free() || ms <= 0) return Promise.resolve(free()); return new Promise((r) => { waits.push(() => r(free())); }); },
     deliverToConversation: async (cid, text, o) => { calls.push(`${cid} ${o.spendReason}`); if (busy.has(on(cid))) return { ok: false, refused: 'spend', why: 'picture-next' }; busy.add(on(cid)); return { ok: true, lane: 'stand-in' }; },
     stashFor: (cid) => { stashed.push(cid); return { stored: true }; },
+    ...(unproven ? { waitsInLine: (cid) => unproven.includes(on(cid)) && busy.has(on(cid)) } : {}),
   };
   const E = engine(mod, L, more);
   if (!shown) await E.read(id, 'person');
@@ -94,17 +96,24 @@ console.log('③ the bound');
 console.log('④ the person\'s own press beside one who began to wait after it (主开发 r18241)');
 {
   /** conv-a is what the button counted and its account is free; conv-b came later, another turn is out on its account → what the person sees while conv-b still waits, and after */
-  const pressed = async (mod, asks = false) => {
+  const pressed = async (mod, asks = false, sc = {}, lifts = 1) => {   // `sc`: another list, `lifts`: how many turns end one after another
     const items = [], tray = { items, add: (k, it) => { const r = { ...it, id: `ut${items.length + 1}`, status: 'open' }; items.push(r); return r; }, redrawItem: (is, f) => { const it = items.find(is); if (it) Object.assign(it, f); return { ok: !!it }; }, idsWhere: (is) => items.filter(is).map((i) => i.id), get: (i) => items.find((x) => x.id === i) || null, setStatus: (i, st) => { const it = items.find((x) => x.id === i); if (it) it.status = st; return { ok: !!it }; }, whenRead: (fn) => fn() };
     const was = J(store.get(id).lastWake || null), child = Object.assign(new EventEmitter(), { stdout: null, stderr: null, kill() { } });
-    const s = await scene(mod, { cs: ['conv-a', 'conv-b'], on: (c) => (c === 'conv-a' ? 'y' : 'x'), shown: ['conv-a'], more: { child, userTodos: tray, childProcess: { spawn: () => child } } });
+    const s = await scene(mod, { cs: ['conv-a', 'conv-b'], on: (c) => (c === 'conv-a' ? 'y' : 'x'), shown: ['conv-a'], ...sc, more: { child, userTodos: tray, childProcess: { spawn: () => child } } });
     const says = () => { const lw = store.get(id).lastWake || null; return `${J(lw) === was ? 'no result' : `woken ${lw.woken} later ${lw.later}`}, card ${items.map((i) => i.status).join()}`; }, o = { calls: s.calls.join(), waits: s.waiting(), now: says() };
     if (asks) tray.add('made-up', { ...items[0], action: { ...items[0].action, phase: 'needed' } });   // an agent asks for that connection while conv-b still waits
-    await s.lift(); return { ...o, then: says(), all: s.calls.join(), phases: items.map((i) => i.action.phase).join() };
+    const steps = []; for (let i = 0; i < lifts; i++) { await s.lift(); steps.push(s.went()); } return { ...o, steps, then: says(), all: s.calls.join(), phases: items.map((i) => i.action.phase).join() };
   };
   const g = await pressed(CE), x = await pressed(copyOf([['res.later = later.length; keep(); told(res);', 'res.later = later.length; if (!later.length) { keep(); told(res); }'], ['keep(); told(res, true);', 'keep(); told(res);']], 'the-result-last'));
   ok(g.calls === 'conv-a connection-approved' && g.waits === 'conv-b' && g.now === 'woken 1 later 1, card done', 'its result is written and its card is closed while the later one still waits for its account', g);
   ok(g.then === 'woken 2 later 1, card done' && g.all === 'conv-a connection-approved,conv-b connection-approved-auto', 'that one is woken at its own turn, by the gated twin, and is counted then', g);
+  // one press, three wait for that connection, all on one account; nobody has proven it since a sudden end of the hub
+  const MANY = { cs: ['conv-a', 'conv-b', 'conv-c'], on: () => 'x', out: [], shown: ['conv-a', 'conv-b', 'conv-c'] };
+  const m = await pressed(CE, false, { ...MANY, unproven: ['x'] }, 2), p = await pressed(CE, false, { ...MANY, on: (c) => c, unproven: [] }), mx = await pressed(copyOf([['if (many && d.waitsInLine(c)) behind.push(was); else tally', 'tally']], 'all-at-once'), false, { ...MANY, unproven: ['x'] });
+  ok(m.calls === 'conv-a connection-approved' && m.waits === 'conv-b,conv-c' && m.now === 'woken 1 later 2, card done', 'a press that wakes three on an account nobody has proven: the first goes, its result is there, the others stay on the list on disk', m);
+  ok(J(m.steps) === J(['conv-a,conv-b', 'conv-a,conv-b,conv-c']) && m.all.endsWith('conv-b connection-approved-auto,conv-c connection-approved-auto') && m.then === 'woken 3 later 2, card done', '…each behind the end of the one before it, by the gated twin', m);
+  ok(p.calls === 'conv-a connection-approved,conv-b connection-approved,conv-c connection-approved', '…and all of them at once where there is no such account', p.calls);
+  ok(mx.calls === 'conv-a connection-approved,conv-b connection-approved,conv-c connection-approved', 'RED (the press passes the line): three turns at once on that account', mx.calls);
   const a = await pressed(CE, true), ax = await pressed(copyOf([["if (it && it.action && it.action.phase !== 'woken') return;", '']], 'closes-any'), true);
   ok(a.then === 'woken 2 later 1, card done,open' && a.phases.endsWith(',needed'), 'a request that came in that wait has a card of its own: the last word of the press before it leaves it open', a);
   ok(ax.then === 'woken 2 later 1, card done,done', 'RED (the last word closes any card): the new request is closed, and nobody saw it', ax);

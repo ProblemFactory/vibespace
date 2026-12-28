@@ -489,10 +489,13 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const res = freshResult(false), asNow = () => { l.wakeSet = [...new Set((l.wakeSet || []).map((c) => isNow(c, l.wakeMark)))]; l.wakeMark = markNow(); return l.wakeMark; }, m0 = asNow();   // row B-f271: the set is one of conversations, not of ids
     const set = (l.wakeSet || []).filter((c) => row.waiters.includes(c));   // r11266 (a): at the delivery, those of them still waiting
     res.dropped = l.droppedAtPress || 0;
-    for (const was of set) { const c = isNow(was, m0); if (!(await answered(id, c, readers))) tally(res, await wakeOne(row, c, pressed)); }
+    // B-574d U2b (主开发 r18702): one press, and the person cannot see how many wait behind it. On an account nobody has proven since a sudden end of the hub the first goes, and
+    // the others behind it, each at its turn, by the gated twin below
+    const d = (() => { try { return getDeliver(); } catch { return null; } })(), behind = [], many = set.length > 1 && d && typeof d.waitsInLine === 'function';
+    for (const was of set) { const c = isNow(was, m0); if (await answered(id, c, readers)) continue; if (many && d.waitsInLine(c)) behind.push(was); else tally(res, await wakeOne(row, c, pressed)); }
     // r11263 (1): a conversation that began to wait after the press (or one the button did not show) is never woken as attended
     const now0 = store.get(id), m1 = asNow();
-    const later = now0 ? now0.waiters.filter((c) => !(l.wakeSet || []).includes(c)) : [];
+    const theirs = new Set(behind.map((was) => isNow(was, m0))), later = now0 ? now0.waiters.filter((c) => theirs.has(c) || !(l.wakeSet || []).includes(c)) : [];
     const keep = () => { try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${(e && (e.code || e.name)) || 'error'}`); } };
     res.later = later.length; keep(); told(res);   // the person's own press has its result, and its card its end, before anybody waits for the later ones: each of those waits for its account, 75 seconds at most (主开发 r18241)
     if (later.length) { await wakeBeside(now0, later, m1, readers, res); if (still(id, l)) { keep(); told(res, true); } }   // (another press meanwhile: the result and the card are that one's)

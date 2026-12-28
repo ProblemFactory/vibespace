@@ -4,8 +4,8 @@
  *
  * `begin()`, once at the start, before a conversation is taken up and a reading heard: the record of the run before is read and written back «at work»
  * (src/server/hub-memory.js `begin`: one synchronous write, waited for a moment), and the accounts it leaves unproven are handed to the spend guard, which lets turns
- * nobody typed go on each of them one at a time until the account's program states overage. Once such a turn has had to wait for one ONE For-you item names the
- * account; it closes by itself.
+ * nobody typed go on each of them one at a time until the account's program states overage. Once such a turn has had to wait for an account ONE For-you item names it,
+ * with one press, «Let them go on now» (主开发 r18702): the whole line of that account goes then, by the person's word, and the item says beside it what is not known. It closes by itself.
  * Only the hub that keeps the spend ledger does this: another process on the same folder leaves the word as it stands and starts no such turn. One that takes the
  * ledger over later begins then, and does not stand still for its record: it is the store writer's to land.
  * The record that does not land at a start: a kill of this hub would leave the word of the run before, so every account is held and the item says it at once, until it lands.
@@ -15,35 +15,37 @@
 const fs = require('fs'), path = require('path');
 const RP = require('../readings-proof.js');
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs)
-const ITEM = 'readings-unproven', UNSAVED_ITEM = 'readings-not-saved', UNSAVED_MS = 60 * 1000;
+const ITEM = 'readings-unproven', TYPE = 'readings-unproven', RECORD_ITEM = 'readings-record', UNSAVED_ITEM = 'readings-not-saved', UNSAVED_MS = 60 * 1000;
 const WORDS = Object.freeze({
-  text: i18nKey('Automatic turns go one at a time on some accounts: VibeSpace was ended before their newest usage readings were saved'),
-  textDisk: i18nKey('Automatic turns go one at a time on each account: the disk did not take VibeSpace\'s own record at this start'),
-  detail: i18nKey('Whether paid overage is in use is not known for: {names}. Until an account\'s program has said so in a turn, turns nobody typed go one at a time on it: each waits until the one before it has ended, ten minutes at the most. Turns you type go at once.'),
-  disk: i18nKey('That record tells the next start whether VibeSpace was stopped or was ended suddenly. It is written again until the disk takes it.'),
+  text: i18nKey('Automatic turns go one at a time on {account}: whether paid overage is in use on it is not known'),
+  ended: i18nKey('VibeSpace was ended before this account\'s newest usage reading was saved.'),
+  record: i18nKey('The disk did not take VibeSpace\'s own record at this start, so a sudden end of VibeSpace would not be known at the next one.'),
+  detail: i18nKey('Until its program has said so in a turn, each turn nobody typed waits until the one before it has ended, ten minutes at the most. Turns you type go at once.'),
+  press: i18nKey('«Let them go on now» lets the turns that wait go on as on any other account. If paid overage is in use on it, they are billed.'),
   closes: i18nKey('This notice closes by itself.'),
+  textDisk: i18nKey('The disk did not take VibeSpace\'s own record at this start: automatic turns go one at a time on each account until its program has said whether paid overage is in use'),
+  disk: i18nKey('That record tells the next start whether VibeSpace was stopped or was ended suddenly. It is written again until the disk takes it.'),
   unsaved: i18nKey('VibeSpace cannot save the accounts\' usage readings: the disk of its data folder does not take them ({code})'),
   unsavedDetail: i18nKey('It goes by what it holds and tries again by itself. If VibeSpace is ended now, the next start does not know what was learned since: automatic turns would go one at a time on each account until its program has said whether paid overage is in use. Check that this disk has room and can be written.'),
   source: i18nKey('Usage'),
 });
 
-/** WHOSE READING IT IS, by the accounts list (`accounts`: get, list, held) and the harnesses' rows. A name that is no account's (a list of models, a file left behind by an account
- *  that was removed) is nobody's, unless the list itself could not be read */
-function ownersOf(accounts, harnessOf) {
-  const held = () => { try { return !!accounts.held(); } catch { return true; } }, machine = (id) => /^(?:__global(?:_\w+)?__$|host-)/.test(id), backendOf = (r) => require('../usage-cache-write.js').backendOfCacheObject(r);
-  const backend = (id, r) => { const a = accounts.get(id), own = machine(id); if (!a && !own && !held()) return null; return r ? backendOf(r) : a ? a.backend || 'claude' : /^__global_\w+__$/.test(id) ? id.slice(9, -2) : 'claude'; };
-  const statesOverage = (id, r) => { const b = backend(id, r); return !!b && harnessOf(b).quota?.statesOverage === true; };
+/** WHOSE READING IT IS, by the accounts list (`accounts`: get, list, held), the engine's own test of a file's name (`knownOf`: true · false · a word where that cannot be told) and
+ *  the harnesses' rows. A name that is no account's (a list of models, a file left behind by an account that was removed) is nobody's, unless the list itself could not be read */
+function ownersOf(accounts, knownOf, harnessOf) {
+  const held = () => { try { return !!accounts.held(); } catch { return true; } }, nobodys = (id) => { try { return knownOf(id) === false && !held(); } catch { return false; } };
+  const backend = (id, r) => { if (nobodys(id)) return null; const a = accounts.get(id); return r ? require('../usage-cache-write.js').backendOfCacheObject(r) : a ? a.backend || 'claude' : /^__global_\w+__$/.test(id) ? id.slice(9, -2) : 'claude'; };
   return {
-    statesOverage, isGone: (id) => !accounts.get(id) && !machine(id) && !held(), nameOf: (id) => accounts.get(id)?.name || (machine(id) ? (id.startsWith('host-') ? "another machine's own login" : "this machine's own login") : id),
+    statesOverage: (id, r) => { const b = backend(id, r); return !!b && harnessOf(b).quota?.statesOverage === true; }, isGone: nobodys,
     /** the sign-ins that can bill overage though no reading of them is on the disk */
     accountIds: () => (accounts.list().accounts || []).filter((a) => a && a.type === 'subscription').map((a) => a.id),
   };
 }
 
-function create({ dataDir, hubMemory, folder, guard, accounts, harnessOf = (b) => require('../harnesses').get(b), modeOf = (r) => require('../spend-authorizer.js').overageState(r).mode, getUserTodos = () => null, log = console.log, now = Date.now, every = 30 * 1000,
+function create({ dataDir, hubMemory, folder, guard, accounts, knownOf = () => true, labelOf = (id) => id, harnessOf = (b) => require('../harnesses').get(b), modeOf = (r) => require('../spend-authorizer.js').overageState(r).mode, getUserTodos = () => null, app = null, log = console.log, now = Date.now, every = 30 * 1000,
   readLedger = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'migrations.json'), 'utf8')) } = {}) {
-  const { statesOverage, isGone, nameOf, accountIds } = ownersOf(accounts, harnessOf);
-  let begun = null, hooked = false, shown = new Set();   // `shown`: the accounts the item has named
+  const { statesOverage, isGone, accountIds } = ownersOf(accounts, knownOf, harnessOf);
+  let begun = null, hooked = false, diskSaid = null; const shown = new Set();   // `shown`: the accounts that have, or had, an item since they are waited for · `diskSaid`: the record's notice stands (null: not looked yet)
   const rowStands = () => { try { const l = readLedger(); return !!(l && l.applied && l.applied[RP.ROW]); } catch (e) { return !(e && e.code === 'ENOENT'); } };   // no ledger: a first start · one that cannot be read may hold the row
   const idOf = (n) => n.slice(0, -5), files = () => folder.names().filter((n) => folder.isReading(n)).map((n) => { const k = folder.kept(n); try { return [idOf(n), typeof k.text === 'string' ? JSON.parse(k.text) : null]; } catch { return [idOf(n), null]; } });
   const kept = () => { const f = files(), has = new Set(f.map(([id]) => id)); let more = []; try { more = accountIds(); } catch { more = []; } return [...f, ...more.filter((id) => !has.has(id)).map((id) => [id, null])]; };   // …and an account whose first reading may have been lost with the hub: no file of it
@@ -56,20 +58,30 @@ function create({ dataDir, hubMemory, folder, guard, accounts, harnessOf = (b) =
     return null;
   };
   const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] != null ? String(l.params[k]) : m));
-  const file = (t, key, text, lines) => t.add(key, { origin: 'server', kind: 'notice', urgency: 'normal', by: 'agent', sessionName: 'Usage', text: fill(text), detail: lines.map(fill).join('\n\n'), itemKey: key, i18n: { text, detail: lines, sessionName: { key: WORDS.source } } });
-  /** the one item: filed, worded anew, or closed. A person who has put it away hears of it again only for an account it has not named */
+  const file = (t, key, text, lines, action = null) => t.add(key, { origin: 'server', kind: action ? 'action' : 'notice', urgency: 'normal', by: 'agent', sessionName: 'Usage', text: fill(text), detail: lines.map(fill).join('\n\n'), ...(action ? { action } : {}), itemKey: action ? `${action.type}:${action.account}` : key, i18n: { text, detail: lines, sessionName: { key: WORDS.source } } });
+  /** ONE ITEM AN ACCOUNT that a turn waits for: filed, or closed. One that a person has put away is not filed again · and one for a record that did not land */
   function say() {
-    if (!begun) return false;   // another process keeps the ledger: the item is its own
-    const code = begun.unlanded, ids = guard.unproven({ waited: !code }), t = todos(say); if (!t) return false;
+    if (!begun) return false;   // another process keeps the ledger: the items are its own
+    const ids = guard.unproven({ waited: true }), t = todos(say); if (!t) return false;
     try {
-      const open = t.idsWhere((i) => i.sessionKey === ITEM && i.status === 'open');
-      if (!ids.length) { for (const id of open) t.setStatus(id, 'done', 'agent'); shown.clear(); return true; }   // …one of an earlier run among them
-      if (!open.length && ids.every((id) => shown.has(id))) return true;
-      const names = ids.map((id) => { try { return String(nameOf(id) || id); } catch { return id; } }).slice(0, 12).join(', ');
-      file(t, ITEM, { key: code ? WORDS.textDisk : WORDS.text }, [{ key: WORDS.detail, params: { names } }, ...(code ? [{ key: WORDS.disk }] : []), { key: WORDS.closes }]);
-      shown = new Set([...shown, ...ids]); return true;
+      for (const i of t.idsWhere((x) => x.sessionKey === ITEM && x.status === 'open' && !(x.action && ids.includes(x.action.account)))) t.setStatus(i, 'done', 'agent');   // …one of an earlier run among them
+      for (const id of [...shown]) if (!ids.includes(id)) shown.delete(id);
+      for (const id of ids) if (!shown.has(id)) {
+        file(t, ITEM, { key: WORDS.text, params: { account: String(labelOf(id) || 'an account') } }, [{ key: begun.unlanded ? WORDS.record : WORDS.ended }, { key: WORDS.detail }, { key: WORDS.press }, { key: WORDS.closes }], { type: TYPE, account: id }); shown.add(id);
+      }
+      const disk = !!begun.unlanded && guard.unproven().length > 0; if (disk === diskSaid) return true;
+      if (disk) file(t, RECORD_ITEM, { key: WORDS.textDisk }, [{ key: WORDS.disk }, { key: WORDS.closes }]);
+      else for (const i of t.idsWhere((x) => x.sessionKey === RECORD_ITEM && x.status === 'open')) t.setStatus(i, 'done', 'agent');
+      diskSaid = disk; return true;
     } catch (e) { log(`[usage] the notice of the accounts not proven yet was not filed: ${(e && e.code) || 'an error'}`); return false; }
   }
+  /** THE PRESS «Let them go on now» (a person's, on the page of its own: the route below) → { ok, state: 'pass' | 'none' (its program has said it meanwhile, or the account is gone) } */
+  const goOn = (account) => ({ ok: true, state: guard.unproven().includes(String(account)) && guard.letGoOn(account) ? 'pass' : 'none' });
+  if (app && typeof app.post === 'function') app.post('/api/usage-reading/:account/go-on', (req, res) => {
+    const w = require('../write-origin.js').ownerPageWhy(req);
+    if (w) { const why = `the turns that wait on an account are let go only by a person's press on this VibeSpace's own page; ${w === 'bearer' ? 'a request carrying a bearer token' : 'a request with no mark of that page'} cannot`; return res.status(403).json({ ok: false, why, error: why }); }
+    const r = goOn(req.params && req.params.account); if (r.state === 'pass') log('[usage] an account not proven yet goes on by a person\'s press'); res.json(r);
+  });
   let told = null;   // the code its open item says · null: not looked yet (an earlier run may have left one) · '': none
   function watch() {
     if (!begun) return; const gone = guard.unproven().filter((id) => { try { return isGone(id); } catch { return false; } }); if (gone.length) guard.overageStated(gone);   // an account that was removed bills nobody any more
@@ -87,7 +99,7 @@ function create({ dataDir, hubMemory, folder, guard, accounts, harnessOf = (b) =
     if (!hooked) { hooked = true; guard.onTaken(() => begin({ taken: true })); guard.onProven(() => { say(); }); folder.onSaved(() => { if (begun) hubMemory.again(); }); }
     if (begun && !taken) return null;   // …taken over anew: what the other process learned meanwhile may be lost with it
     if (!guard.keepsLedger()) { hubMemory.leave(); return null; }
-    const landing = () => { if (begun && begun.unlanded) { begun.unlanded = null; shown.clear(); say(); } };
+    const landing = () => { if (begun && begun.unlanded) { begun.unlanded = null; say(); } };
     const { prev, landed: on } = hubMemory.begin({ word, ...(taken ? { waitMs: 0 } : {}), onLanded: landing }), landed = on || taken, want = RP.toProve(prev, { row: rowStands() });
     begun = { unlanded: landed ? null : 'not-landed' };
     const ids = RP.unprovenOf(landed ? want : 'all', kept(), { states: statesOverage, modeOf });
@@ -96,6 +108,6 @@ function create({ dataDir, hubMemory, folder, guard, accounts, harnessOf = (b) =
     if (taken) say();
     return { ids, landed };
   }
-  return { begin, say, word, watch };
+  return { begin, say, word, watch, goOn };
 }
-module.exports = { create, ITEM, UNSAVED_ITEM, WORDS };
+module.exports = { create, ITEM, TYPE, RECORD_ITEM, UNSAVED_ITEM, WORDS };
