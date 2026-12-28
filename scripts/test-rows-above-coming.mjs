@@ -19,8 +19,8 @@ v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc');
 
 await section('§1 WHILE THEY ARE ON THEIR WAY', async () => {
   const id35 = (w) => `${w.sid}:u:${RECS[35].uuid}`, open = (S) => hubOf(S ? MUT.load(SOCKET, changed(SOCKET, [["require('./server/short-load.js')", `require(${J(S)})`]], 'its-own-load'), 'its-own-load') : undefined, { setting: (k) => (k === 'history.trimWindow' ? world.on : undefined) })({ person: true }), DOOR = open();
-  /** a list whose rows wait for `go()` */
-  const waits = async (S = LOAD, make = short) => { let on; door.hold = new Promise((x) => { on = x; }); const w = await make(); Object.assign(w.session, { _fileCheckpoints: true, _fileCheckpointsFacts: { on: true, at: when(600) } }); await answered(w, { S }); const way = S.onWay(w.mm()); return { w, way, go: async () => { door.hold = null; on(); return way; } }; };
+  /** a list whose rows wait for `go()`: their ask stands at the reader's door by then, however long it took to come there (a machine under load: it came after the 40 ms that a leg gave it, and was counted as one more) */
+  const waits = async (S = LOAD, make = short) => { const n = door.seen.length; let on; door.hold = new Promise((x) => { on = x; }); const w = await make(); Object.assign(w.session, { _fileCheckpoints: true, _fileCheckpointsFacts: { on: true, at: when(600) } }); await answered(w, { S }); const way = S.onWay(w.mm()); await until(() => door.seen.slice(n).some((q) => q.kind === 'rows')); return { w, way, go: async () => { door.hold = null; on(); return way; } }; };
   /** …and a press on its line 35: the frame goes out, its answer comes when it comes */
   const pressed = (w, page = DOOR, type = 'rewind') => { const reqId = `rq-${uid()}`; page.say({ type, sessionId: w.sid, msgId: id35(w), reqId, dryRun: true, lastSeenUuid: SEEN }); const answer = () => page.frames.find((f) => f.type === `${type}-result` && f.reqId === reqId) || null; return { answer, came: () => until(answer) }; };
   const some = () => new Promise((r) => setTimeout(r, 40)), whole = able(await loaded(RECS, { live: false })), full = dry(whole, 35);

@@ -420,10 +420,20 @@ console.log('§9 what the index has already');
     d.x.noteLive(c.s); const over = await d.over([c]); return { over, shares: (await d.told('appendMessages')).map((t) => t.mids.length).join(), asked: (await d.x.call('asked', {})).map((a) => a.length).join() };
   }, { turnClock: () => words });
   ok(J(slowly) === J({ over: true, shares: '5,5,5,5', asked: '20,15,10,5' }), 'a share ends by its milliseconds as well', slowly);
-  // …and another conversation waits for one share, not for all of them
-  const lined = (Mod) => door({ cards: 100, chars: 10000 }, async (d) => { const long = chat('a', many(60, () => ({ text: 'y'.repeat(1000) }))), one = chat('b', many(1)); d.x.noteLive(long.s); d.x.noteLive(one.s); const over = await d.over([long, one]); return { over, order: (await d.told('appendMessages')).map((t) => t.sid).join('') }; }, { Mod }), line = await lined(SI), first_ = await lined(red('a-share-keeps-its-place', ['      if (walks.delete(session)) walks.set(session, w);   // behind the others for its next one\n', '']));
+  // …and another conversation waits for one share, not for all of them. Each begins its walk by a timer of its own (`liveDebounceMs`, a millisecond here): `due` holds this thread till both are over, so that both stand in
+  // the line before any answer of the worker's is heard. On a slow machine the second one's came one to three shares later, and it went behind the share that was out by then (r19024)
+  const due = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+  const lined = (Mod) => door({ cards: 100, chars: 10000 }, async (d) => { const long = chat('a', many(60, () => ({ text: 'y'.repeat(1000) }))), one = chat('b', many(1)); d.x.noteLive(long.s); d.x.noteLive(one.s); due(); const over = await d.over([long, one]); return { over, order: (await d.told('appendMessages')).map((t) => t.sid).join('') }; }, { Mod }), line = await lined(SI), first_ = await lined(red('a-share-keeps-its-place', ['      if (walks.delete(session)) walks.set(session, w);   // behind the others for its next one\n', '']));
   ok(J(line) === J({ over: true, order: 'abaaaaa' }), 'a conversation whose sixty messages are all missing, and another with one: that one goes behind the first share', line);
   ok(J(first_) === J({ over: true, order: 'aaaaaab' }), 'RED (it keeps its place in the line): the other waits for all of them', first_);
+  // …whenever it comes: once it stands in the line, one share of the long one's at most is begun before its own. `stood` = how many were begun as it was first seen there
+  const midway = (Mod) => door({ cards: 100, chars: 10000 }, async (d) => {
+    const long = chat('a', many(60, () => ({ text: 'y'.repeat(1000) }))), one = chat('b', many(1)); let asked = false, stood = null; d.x.noteLive(long.s);
+    const over = await d.over([long, one], { each: (st) => { if (!asked && st.portions >= 2) { asked = true; d.x.noteLive(one.s); due(); } else if (asked && stood === null && st.liveWalks === 2) stood = st.portions; } });
+    const order = (await d.told('appendMessages')).map((t) => t.sid).join(''); return { over, order, stood, before: order.indexOf('b') - stood };
+  }, { Mod }), mid = await midway(SI), midLast = await midway(red('a-share-keeps-its-place-midway', ['      if (walks.delete(session)) walks.set(session, w);   // behind the others for its next one\n', '']));
+  ok(mid.over && mid.order.length === 7 && mid.stood >= 2 && mid.before <= 1, 'one that comes while the long one is half through: the same, one share at most is begun before its own', mid);
+  ok(midLast.over && midLast.order === 'aaaaaab' && midLast.before > 1, 'RED (it keeps its place in the line): behind all of them', midLast);
   // how far the list was handed over, said while the one portion's question is out; and a card that leaves meanwhile
   const during = (Mod, leave = false) => { let c = null; return door({ cards: 100 }, async (d) => {
     c = chat('a', many(40)); const said = new Set(); let done = false; await d.slow(4); d.x.noteLive(c.s);
