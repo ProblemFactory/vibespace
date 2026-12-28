@@ -6973,6 +6973,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (created) log.log?.(`[browser] ${bk}${sessionId ? ' (' + sessionId + ')' : ''}: managed ephemeral browser ${p.id} recorded (rung ${variant || '?'}, ns vs-${bk})`);
     const rec0 = reg.browsers[p.id] || null;
     const wasReady = !!(rec0 && rec0.state === 'ready');
+    if (!B.isLiveBrowser(rec0) && !starting.has(p.id) && onKeptDir(p)) { const by = folderTakenBy(bk); if (by) throw namedError('resume_adopted', `this conversation's own browser became the profile "${by}": its folder, with its logins, is that profile's now — use that profile (vibespace-browser use "${by}")`); }
     // lane browser-resume B: what the conversation KEPT, read BEFORE the start (its start moves the kept tabs aside)
     const ks = B.isBrowserKey(bk) ? keptStore() : null;
     // r3786 (hold 5, LAW 5): THE START's GATE — a conversation's own browser that STARTS on its kept folder first has the folder's NOTE
@@ -7097,6 +7098,12 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // verify F1: by the directory's REAL identity (a `//` / symlink spelling of the kept dir is the same directory), fail
     // CLOSED — a profile whose directory cannot be resolved counts (a Resume never relaunches over a profile's logins)
     try { const d = keptDirFor(bk); const p = named().find((x) => x.dir && !x.host && (B.sameDir(x.dir, d) || F.sameRealDir(x.dir, d) !== false)); return p ? p.label : null; } catch { return null; }
+  }
+  /** …asked at a START of that browser too (主开发 r18748), a command's: two browsers of two records on one folder would each write the other's logins. By the folder's own name first (its conversation's key), so that no other profile's folder is
+   *  looked at: at each start of a conversation's browser a folder that does not answer must hold nobody up */
+  function folderTakenBy(bk) {
+    const d = keptDirFor(bk), p = named().find((x) => x.dir && !x.host && path.basename(String(x.dir)) === path.basename(d) && (B.sameDir(x.dir, d) || F.sameRealDir(x.dir, d) === true));
+    return p ? String(p.label) : null;
   }
   /**
    * lane browser-resume B (§3.9, the owner's ruling 2): RESUME a conversation's OWN browser — the Resume button (live view,

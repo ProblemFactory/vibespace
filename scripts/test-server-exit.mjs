@@ -224,6 +224,17 @@ if (here('④b')) {
   const red = await copies('copies-red', MUT.load('src/server/browser-keeper.js', anchored(KSRC, '!legacy && (dir == null || follows === true) && leavesHere(', '!legacy && leavesHere(', '④ RED copies'), 'k-copies'));
   ok(J(red) === J({ oldCopy: JA, taken: JA }), 'RED: a create that does not look whether the folder is new moves the logins of an old profile to another place at once', red);
 
+  // the folder of a conversation's own browser, taken in as a profile: whose it is from then on (主开发 r18748)
+  const whose = async (tag, mod) => {
+    const key = 'bk-00000d51', kt = mkK(tag, { live: [key], asks: false }, mod), own = path.join(ROOT, `data-${tag}`, 'browser-profiles', key), cfg = path.join(ROOT, `${tag}.json`), out = {}; fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(cfg, J({ profile: own }));
+    const go = async () => { try { return await kt.ensureEphemeral({ browserKey: key, sessionId: 's-w', envPairs: [...B.browserEnvFor({ browserKey: key, variant: B.VARIANTS.N, idleMs: 600000 }), `AGENT_BROWSER_CONFIG=${cfg}`], sessionName: 'W', variant: 'N' }); } catch (e) { return { code: e.code, says: String(e.message) }; } };
+    const x = await go(); out.folder = recOf(kt, x.profile.id).dir === own; const a = kt.adoptDirectory({ label: 'Taken', dir: own }); out.made = a.created === true; const n = fake.launches().length; out.runs = ((await go()).profile || {}).id === x.profile.id && fake.launches().length === n;
+    await kt.stop(x.profile.id, { why: 'user' }); const m = fake.launches().length, no = await go(); out.next = no.code || 'started'; out.says = String(no.says || '').includes('vibespace-browser use "Taken"'); out.begun = fake.launches().length - m; if (!no.code) { await kt.stop(x.profile.id, { why: 'user' }); return out; }
+    await kt.start(a.profile.id, { why: 'user' }); out.its = kt._reg().browsers[a.profile.id].state; await kt.stop(a.profile.id, { why: 'user' }); return out;
+  };
+  const wh = await whose('whose'), whRed = await whose('whose-red', MUT.load('src/server/browser-keeper.js', anchored(KSRC, "const by = folderTakenBy(bk); if (by) throw namedError('resume_adopted',", "const by = null; if (by) throw namedError('resume_adopted',", '④ RED whose folder'), 'k-whose'));
+  ok(J(wh) === J({ folder: true, made: true, runs: true, next: 'resume_adopted', says: true, begun: 0, its: 'ready' }) && whRed.next === 'started' && whRed.begun === 1, 'the conversation\'s own browser goes on while it runs; its next start is refused by name and says which profile to use, and that profile starts on the folder. RED: a second browser on the same logins', { wh, whRed });
+
   // «This machine's», saved on a profile that has a proxy, lasts
   const saved = async (tag, mod) => { const k = mkK(tag, { asks: false }, mod), p = k.createProfile({ label: 'Behind a proxy', proxy: 'http://127.0.0.1:9' }); flush(); const r = await k.setEnvironment(p.id, { environment: { timezone: null, language: null } }); flush(); const d = JSON.parse(read0(path.join(ROOT, `data-${tag}`, 'browser-profiles.json'))).profiles.find((x) => x.id === p.id); return [r.ok, r.changed, d.followsServer === true]; };
   const sv = await saved('proxied-save'), svRed = await saved('proxied-save-red', MUT.load('src/server/browser-keeper.js', anchored(KSRC, 'if (moved) commit(); return { ok: true, changed: moved,', 'return { ok: true, changed: moved,', '④ RED proxied save'), 'k-proxied'));

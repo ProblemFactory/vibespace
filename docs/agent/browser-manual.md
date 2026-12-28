@@ -781,7 +781,9 @@ vibespace-browser blocked --url <u> [--why <code>] [--evidence <text>] [--tier 2
   browser.
 * **`--profile` takes a handle (an alias or a `bp-…` id), never a directory.**
   A path is refused `profile_path_refused` with the one command that turns a
-  directory into a profile (`new <label> --adopt <dir>`).
+  directory into a profile (`new <label> --adopt <dir>`). The directory of your
+  own temporary browser belongs to that profile from then on: go on with
+  `use <label>`, a bare command is refused `resume_adopted`.
 * **Other providers and machines.** `providers` says, for each row that cannot
   be used, WHY. `new <label> --host <machine>` runs the profile's browser on a
   paired machine; `new <label> --provider cdp --cdp-port <n>` reaches a browser
