@@ -169,6 +169,7 @@ const importRoad = async (Pmod, tag, scene, extra = {}) => {   // extra: more of
   tg.addProgress(g.id, { note: 'one more' }); W.take(path.join(archDir(w), '2026-09.ndjson'));   // an append ON ITS WAY: the import's settle waits for it
   const asks = []; const s0 = tg.importArchiveSettled.bind(tg); tg.importArchiveSettled = (a) => { asks.push(order); return s0(a); };   // when each import's settle is asked (by answers so far)
   const out = await scene({ tg, W, call, fileOf, asks, D, settled: () => new Promise((r) => setImmediate(r)) });
+  await Pmod.router.settingsSettled('language');   // a change of the settings is in force once it is on the disk (row B-574d): what an import applied is read behind its landing, never in the step before it
   const again = await call('/api/config/export', { sections: ['settings'] });
   return { ...out, language: again.body && again.body.sections && again.body.sections.settings && again.body.sections.settings.language };
 };
