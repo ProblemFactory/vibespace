@@ -17,7 +17,8 @@ fs.writeFileSync(DIR + '/env-' + SID + '.json', JSON.stringify({ api: process.en
 const mine = path.join(process.env.HOME, '.claude'), kept = path.join(mine, 'projects', process.cwd().replace(/[/._]/g, '-')), usage = { input_tokens: 1, output_tokens: 1 }; let n = 0;
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const keep = (o) => { fs.mkdirSync(kept, { recursive: true }); fs.appendFileSync(path.join(kept, SID + '.jsonl'), JSON.stringify({ uuid: 'r-' + process.pid + '-' + ++n, timestamp: new Date().toISOString(), sessionId: SID, cwd: process.cwd(), ...o }) + '\\n'); };
-out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-fable-5', cwd: process.cwd(), tools: ['Bash'], mcp_servers: [], permissionMode: 'default', claude_code_version: '2.1.281', apiKeySource: 'none' });
+/** the program says it at its start and again as each turn begins: that is when the hub has a turn opened */
+const init = () => out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-fable-5', cwd: process.cwd(), tools: ['Bash'], mcp_servers: [], permissionMode: 'default', claude_code_version: '2.1.281', apiKeySource: 'none' }); init();
 /** a reader of lines: each that is JSON goes to \`fn\` */
 const lines = (fn) => { let buf = ''; return (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); let m = null; try { m = JSON.parse(line); } catch { } if (m) fn(m); } }; };
 process.stdin.on('end', () => process.exit(0)); process.stdin.on('data', lines((m) => { if (m.type === 'control_request') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } }); else if (m.type === 'user') take(m); }));
@@ -40,7 +41,7 @@ function turn(state) {
 }
 const wordsOf = (c) => (Array.isArray(c) ? c.map((b) => (b && b.text) || '').join('\\n') : String(c));
 function take(m, peer = false) {
-  const asked = JSON.stringify(m.message); turn('running'); keep(peer ? { type: 'user', isMeta: true, origin: { kind: 'peer', from: 'unknown' }, promptSource: 'system', turnOrigin: 'peer', message: { role: 'user', content: 'Another Claude session sent a message:\\n' + wordsOf(m.message.content) + '\\n\\nThis came from another Claude session — not typed by your user, but very likely working on their behalf.' } } : { type: 'user', message: m.message }); if (asked.includes('TABLE-TASK')) return say(${J(TABLE)}, true); if (asked.includes('ESSAY-TASK')) return say(${J(ESSAY)}.repeat(1000), true); if (!asked.includes('LONG-TASK')) return say('I looked. **Nothing** stands in the way.', true); say('I am at it.', false);
+  const asked = JSON.stringify(m.message); init(); turn('running'); keep(peer ? { type: 'user', isMeta: true, origin: { kind: 'peer', from: 'unknown' }, promptSource: 'system', turnOrigin: 'peer', message: { role: 'user', content: 'Another Claude session sent a message:\\n' + wordsOf(m.message.content) + '\\n\\nThis came from another Claude session — not typed by your user, but very likely working on their behalf.' } } : { type: 'user', message: m.message }); if (asked.includes('TABLE-TASK')) return say(${J(TABLE)}, true); if (asked.includes('ESSAY-TASK')) return say(${J(ESSAY)}.repeat(1000), true); if (!asked.includes('LONG-TASK')) return say('I looked. **Nothing** stands in the way.', true); say('I am at it.', false);
   const end = DIR + '/end-' + SID, look = setInterval(() => { if (!fs.existsSync(end)) return; clearInterval(look); fs.unlinkSync(end); say(${J(DONE)}, true); }, 100);
 }
 `;

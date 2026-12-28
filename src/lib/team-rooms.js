@@ -5,6 +5,7 @@ const at = (g) => Number(g.lastAt) || Number(g.createdAt) || 0;
 
 /**
  * → { rooms, others }: those the person is in, and the groups its members made among themselves. A room: { id, kind: 'all' | 'one' | 'few' | 'pair', group, cid: the member of a private one, lead: it is the lead's, news, away: put away, out: the person is not in it }.
+ * TWO MEMBERS' OWN TALK is a group of the team like a small one (`of`), and stands once, as a pair; also where one of the two has left since. One that is older than the team is told by who is in it.
  * THE ORDER STANDS STILL: the whole team, the lead, each member in the order of the team, then the small groups, the newest first. A private room is there for every member, whether something was said in it or not: the list costs no look into a chat, so it
  * cannot know. Of one that is archived it stays where it reported, for that alone is kept outside its chat.
  */
@@ -14,8 +15,8 @@ export function roomsOf({ groups = [], alone = [] } = {}, team) {
   const row = (g, kind, more) => ({ id: g.id, kind, group: g, news: Number(g.unread) || 0, away: !!g.archivedAt, out: false, cid: null, lead: false, ...more });
   const all = groups.filter((g) => g && g.team === team.id).map((g) => row(g, 'all')).slice(0, 1);
   const ones = alone.filter((g) => g && g.alone === team.id && g.members && g.members[0]).map((g) => row(g, 'one', { cid: g.members[0].member, lead: g.members[0].member === lead })).filter((r) => !r.away || r.group.lastText).sort((a, b) => a.away - b.away || rank(a.cid) - rank(b.cid) || at(b.group) - at(a.group));
-  const few = groups.filter((g) => g && !g.team && g.of === team.id).map((g) => row(g, 'few', { out: g.person === false })).sort((a, b) => at(b.group) - at(a.group));
-  const pairs = groups.filter((g) => g && Array.isArray(g.pair) && g.members.length > 1 && g.members.every((m) => here.has(m.member))).map((g) => row(g, 'pair', { out: true })).sort((a, b) => at(b.group) - at(a.group));
+  const two = (g) => Array.isArray(g.pair), few = groups.filter((g) => g && !g.team && !two(g) && g.of === team.id).map((g) => row(g, 'few', { out: g.person === false })).sort((a, b) => at(b.group) - at(a.group));
+  const pairs = groups.filter((g) => g && two(g) && g.members.length > 1 && (g.of === team.id || g.members.every((m) => here.has(m.member)))).map((g) => row(g, 'pair', { out: true })).sort((a, b) => at(b.group) - at(a.group));
   return { rooms: [...all, ...ones, ...few.filter((r) => !r.out && !r.away)], others: [...few.filter((r) => r.out || r.away), ...pairs] };
 }
 /**

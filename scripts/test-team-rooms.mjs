@@ -27,7 +27,7 @@ const g = (id, more = {}) => ({ id, name: id, members: [L, A, B].map((c) => m(c)
 const small = (id, c, more = {}) => g(id, { alone: 'T-1', members: [m(c, { notify: 'mute' })], ...more });
 const world = () => ({
   groups: [g('few-old', { of: 'T-1', person: true, lastAt: 5, unread: 2 }), g('outside', { members: [L, OUT].map((c) => m(c)), unread: 9 }), g('few-new', { of: 'T-1', person: true, lastAt: 8 }), g('whole', { team: 'T-1', unread: 1 }), g('without-me', { of: 'T-1', person: false, unread: 4, lastAt: 3 }),
-    g('pair', { pair: [L, A], members: [m(L), m(A)], person: false, lastAt: 7 }), g('pair-out', { pair: [L, OUT], members: [m(L), m(OUT)] }), g('put-away', { of: 'T-1', person: true, archivedAt: 9, unread: 3, lastAt: 9 }), g('other-team', { team: 'T-2' })],
+    g('pair', { of: 'T-1', pair: [L, A], members: [m(L), m(A)], person: false, lastAt: 7 }), g('pair-before', { pair: [L, B], members: [m(L), m(B)], lastAt: 6 }), g('pair-left', { of: 'T-1', pair: [L, C], members: [m(L), m(C)], person: false, lastAt: 2 }), g('pair-out', { pair: [L, OUT], members: [m(L), m(OUT)] }), g('put-away', { of: 'T-1', person: true, archivedAt: 9, unread: 3, lastAt: 9 }), g('other-team', { team: 'T-2' })],
   alone: [small('one-b', B, { unread: 5 }), small('one-gone', C, { archivedAt: 4, lastText: 'the last of it', unread: 7 }), small('one-lead', L), small('one-a', A), small('one-mute', OUT, { archivedAt: 4 }), small('one-elsewhere', A, { alone: 'T-2' })],
 });
 
@@ -35,10 +35,11 @@ console.log('① which rooms, in which order');
 {
   const r = TR.roomsOf(world(), team), ids = (l) => l.map((x) => x.id);
   ok(same(ids(r.rooms), ['whole', 'one-lead', 'one-a', 'one-b', 'one-gone', 'few-new', 'few-old']), 'the whole team, the lead, each member in the team\'s own order, one that has left where it had said something, then the small groups, the newest first', ids(r.rooms));
-  ok(same(ids(r.others), ['put-away', 'without-me', 'pair']) && r.others.filter((x) => x.out).map((x) => x.id).join() === 'without-me,pair', 'apart from them the groups the person is not in, those of two members, and the ones that are put away', r.others.map((x) => [x.id, x.out, x.away]));
+  ok(same(ids(r.others), ['put-away', 'without-me', 'pair', 'pair-before', 'pair-left']) && r.others.filter((x) => x.out).map((x) => x.id).join() === 'without-me,pair,pair-before,pair-left', 'apart from them the groups the person is not in, those of two members, each once, and the ones that are put away', r.others.map((x) => [x.id, x.kind, x.out, x.away]));
+  const twice = ids((await without(ROOMS, '!g.team && !two(g) && g.of === team.id', '!g.team && g.of === team.id', 'a-pair-is-a-small-group-too')).roomsOf(world(), team).others); ok(twice.filter((x) => x === 'pair').length === 2, 'RED (a pair counts as a small group as well): it stands in the list twice', twice);
   ok(r.rooms[1].lead && !r.rooms[2].lead && r.rooms[2].cid === A && r.rooms[4].away && same(TR.roomsOf({}, team), { rooms: [], others: [] }) && same(TR.roomsOf(world(), { id: 'T-1' }), { rooms: [], others: [] }), 'each says whose it is; before anything is read there is none, nor for a Task Group that is no team');
   const swapped = TR.roomsOf(world(), { ...team, led: { ...team.led, lead: key(B) } }); ok(same(ids(swapped.rooms).slice(0, 4), ['whole', 'one-b', 'one-lead', 'one-a']), 'another leads: its room comes first', ids(swapped.rooms));
-  const R = await without(ROOMS, 'g.members.length > 1 && g.members.every((m) => here.has(m.member))', 'g.members.length > 1', 'any-pair-of-any-member'); ok(ids(R.roomsOf(world(), team).others).includes('pair-out'), 'RED (it is not asked who is in it): what the lead says to somebody outside stands among the team\'s');
+  const R = await without(ROOMS, '(g.of === team.id || g.members.every((m) => here.has(m.member)))', 'true', 'any-pair-of-any-member'); ok(ids(R.roomsOf(world(), team).others).includes('pair-out'), 'RED (it is not asked who is in it): what the lead says to somebody outside stands among the team\'s');
   const R2 = await without(ROOMS, 'filter((r) => !r.away || r.group.lastText)', 'filter(() => true)', 'every-room-there-ever-was'); ok(ids(R2.roomsOf(world(), team).rooms).includes('one-mute'), 'RED (an empty room of one that left stays): the list fills with rooms where nothing ever was');
 }
 

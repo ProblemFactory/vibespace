@@ -35,7 +35,7 @@ export function openTeamTalk(app, id, { syncId, room = null } = {}) {
   const leadCid = () => { const k = team()?.led.lead || ''; return k.slice(k.indexOf(':') + 1); };
   const seenAs = (cid) => stands(app, keyFor(cid)), forOf = (cid) => (team()?.led.members || []).find((m) => m.key === keyFor(cid))?.for || '';
   const named = (m) => nameOf(app, { key: keyFor(m.member), name: m.name }), chatOf = (cid, name) => openChatOf(app, keyFor(cid), name);
-  const nameOfRoom = (r) => (r.kind === 'all' ? t('Whole team') : r.kind === 'one' ? named(r.group.members[0]) : r.kind === 'pair' ? r.group.members.map(named).join(t(', ')) : r.group.name);
+  const nameOfRoom = (r) => (r.kind === 'all' ? t('Whole team') : r.kind === 'one' ? named(r.group.members[0]) : r.kind === 'pair' ? r.group.members.map(named).join(' · ') : r.group.name);
   const roomNow = (rid) => roomBy(list, rid);
 
   // ── the rooms ──
