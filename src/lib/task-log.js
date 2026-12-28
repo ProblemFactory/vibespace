@@ -160,28 +160,34 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     progAdd.className = 'task-detail-input task-log-add task-log-progadd';
     progAdd.placeholder = t('+ Add activity note (Enter)');
     // (the hub took it though its answer was lost: the log has it by its mark)
-    const heard = () => { const has = new Set(((sidebar._taskById(taskId) || {}).progress || []).map((p) => p.id)), out = here.back.filter((o) => !o.id || !has.has(o.id)); if (out.length < here.back.length) layBack(here, out); };
+    const heard = () => { const log = new Map(((sidebar._taskById(taskId) || {}).progress || []).map((p) => [p.id, p])), isIn = (o) => { const p = o.id && log.get(o.id); return !!p && (isCleared(p) || p.note === o.words); }; if (here.back.some(isIn)) layBack(here, here.back.filter((o) => !isIn(o))); };
     const here = { task: taskId, box: progAdd, back: [], heard }, waits = [...OWED].filter((o) => o.task === taskId);
     let ended = false, kept = [];   // its viewer is over · what it handed on then
     for (const o of waits) { OWED.delete(o); o.next = here; }
     layBack(here, waits); STANDS.add(here); state.noteHeard = heard;
-    progAdd.addEventListener('input', () => { const h = headOf(here); if (h && progAdd.value !== h && !progAdd.value.startsWith(`${h} `)) here.back = []; });   // written over: the person's own words now, laid between by nothing
+    // written over: the person's own words now, laid between by nothing
+    progAdd.addEventListener('beforeinput', () => { if (progAdd.selectionStart < headOf(here).length) here.back = []; });
+    progAdd.addEventListener('input', () => { const h = headOf(here); if (h && progAdd.value !== h && !progAdd.value.startsWith(`${h} `)) here.back = []; });
     state.noteEnds = () => {
       ended = true; STANDS.delete(here); if (!progAdd.value.trim() || !personPut(progAdd)) return;
-      const since = sinceIn(here); kept = since ? [...here.back, { task: taskId, no: ++SENT, words: since }] : here.back;
+      const since = sinceIn(here); kept = [...here.back, ...(since ? [{ task: taskId, no: ++SENT, words: since }] : [])];
       for (const o of kept) { o.next = null; OWED.add(o); }
     };
     personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)
     blurCommits(progAdd, async (how) => {
       const note = progAdd.value.trim();
       if (!note) return;
-      const id = here.back.length === 1 && here.back[0].id && here.back[0].words === note ? here.back[0].id : noteMark();   // sent again as it came back: the hub takes it once
+      // left again as they came back: each goes as the note it was, under its own mark (the hub takes it once); anything else is one note
+      const parts = here.back.length && here.back.every((o) => o.id) && headOf(here) === note ? here.back : [{ task: taskId, id: noteMark(), no: ++SENT, words: note }];
       progAdd.value = ''; here.back = [];
       for (const o of kept.splice(0)) { OWED.delete(o); if (o.next) layBack(o.next, o.next.back.filter((b) => b !== o)); }   // sent after all, behind the release of the press that ended its viewer: it stands in no other box
-      const no = ++SENT, r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { id, note });
-      if (!r || r.error) {   // refused, or nobody answered (_taskApi said why): it comes back before what was typed since; its viewer over by now, into the box that stands, else into the next one
-        const o = { task: taskId, id, no, words: note, next: null }, to = ended ? [...STANDS].filter((x) => x.task === taskId).pop() : here;
-        if (to) { layBack(to, [...to.back, o]); to.heard(); } else OWED.add(o);
+      for (let i = 0; i < parts.length; i++) {
+        const { id, words } = parts[i], r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { id, note: words });
+        if (r && !r.error) continue;
+        // refused, or nobody answered (_taskApi said why): it comes back before what was typed since; its viewer over by now, into the box that stands, else into the next one
+        const to = ended ? [...STANDS].filter((x) => x.task === taskId).pop() : here;
+        for (const o of parts.slice(i)) { o.next = null; if (!to) OWED.add(o); }
+        if (to) { layBack(to, [...to.back, ...parts.slice(i)]); to.heard(); }
         return;
       }
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
