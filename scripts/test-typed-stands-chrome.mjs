@@ -6,6 +6,7 @@
 //     and at the first line of its own log; the same window while the groups cannot be read. It stands, and NOTHING IS SENT.
 //   NOBODY LEFT IT: the page goes to the back (another tab in front), the window is closed on another device. Nothing is sent; back, then left: sent, once.
 //   REFUSED, or no hub: the words come back and it is said why; «Saved…» stands behind a yes alone.
+//   TAKEN, its answer lost: the note stands in the group once, also when it is left again.
 //   (seen in a picture of it) A LINE the page hears behind the hub's answer is one row.
 //   …and the other boxes that save as they are left: a Context row's key file, the Backlog's «+ Park an item».
 // Run: node scripts/test-typed-stands-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
@@ -20,7 +21,9 @@ const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, pres
 }, late: {   // r18889: «is it drawn» asked too late, behind the press that hides its pane
   'blur-commit.js': [['if (inUse(input) || !drawn(input)) return;', 'if (inUse(input)) return;'], ['if (input.isConnected !== false) afterPointerUp(', 'if (input.isConnected !== false && drawn(input)) afterPointerUp(']],
   'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-late.js';"]],
-} }, probe: `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js'; export { openTaskLog as logLate } from './src/lib/task-log-late.js';` });
+}, twice: {   // r18915: a note, and an item, know nothing of what the hub took behind a lost answer
+  'task-log.js': [NO_ACTION, ['here.back[0].words === note ? here.back[0].id : noteMark();', 'here.back[0].words === note ? noteMark() : noteMark();'], ['if (out.length < here.back.length) layBack(here, out);', ''], ['if (!sent || state.blAdding || !now) return;', 'return;']],
+} }, probe: `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js'; export { openTaskLog as logLate } from './src/lib/task-log-late.js'; export { openTaskLog as logTwice } from './src/lib/task-log-twice.js';` });
 const toasts = () => evalJs(`[...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent).join(' | ')`);
 /** what a box's words were sent as since the last look: a note, a Backlog row, a row's key files */
 const sentWords = async () => (await sent()).map((x) => x.body?.note || x.body?.backlogAdd?.text || (x.body?.ctx && x.body.ctx.flatMap((c) => c.keys || []).join())).filter(Boolean);
@@ -181,6 +184,22 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     await press(BOX); await type('one'); await key('Enter', 13); await type('two'); await key('Enter', 13); await type('three'); s.held = await evalJs('__ts.held.length'); await run('__ts.go()'); await sleep(500); s.words = await val(BOX); await run(`document.querySelector('${BOX}').value = ''`);
   });
   ok(holds(() => E.held === 2 && F.held === 2 && E.words === 'one two three' && F.words === 'three'), 'two notes refused one behind the other come back in the order they were written, before what was typed since; RED: both are gone', [E, F]);
+  const [T1, U1] = await scene('taken by the hub, its answer lost:', async (s, now) => {
+    const id = await group(now ? 'taken-now' : 'taken-twice'), at = `POST /api/tasks/${id}/progress`, count = async (x) => (await notesOf(id)).filter((n) => n === x).length, leave = async () => { await press(BOX); await press(FIND); await sleep(700); }; await line(id, 'the first', 'one'); await openLog(now, id, 'activity', 'logTwice');
+    const deaf = () => run(`__ts.deaf(); __ts.lost = ${J(at)}`), hears = () => run('__ts.hears(); __ts.lost = null; app.sidebar._fetchTasks()');
+    // the page has not heard of it either: it is left again as it came back
+    await deaf(); await press(BOX); await type('left again'); await press(FIND); await sleep(700); s.back = await val(BOX); s.said = await toasts(); await run('__ts.lost = null'); await leave(); s.empty = await val(BOX); s.again = await count('left again'); await hears(); await sleep(400);
+    // …typed on behind it, then the page hears the log
+    await deaf(); await press(BOX); await type('heard later'); await press(FIND); await sleep(700); await press(BOX); await key('End', 35); await type(' and more'); s.both = await val(BOX); await hears(); s.rest = await until(`document.querySelector('${BOX}').value === 'and more'`, 4000); await press(FIND); await sleep(700); s.notes = (await notesOf(id)).filter((n) => /heard later|and more/.test(n)).reverse(); await run(`document.querySelector('${BOX}').value = ''`);
+    // …the page hears it before it knows that the answer is lost
+    await run(`__ts.lost = ${J(at)}`); await press(BOX); await type('heard at once'); await press(FIND); await sleep(900); s.atOnce = await val(BOX); await run(`__ts.lost = null; document.querySelector('${BOX}').value = ''`);
+    // …an item of the Backlog
+    await run(`for (const w of [...app.wm.windows.values()]) app.wm.closeWindow(w.id)`); await until(`!document.querySelector('.task-log')`, 3000); await openLog(now, id, 'backlog', 'logTwice'); await run(`__ts.lost = 'PATCH /api/tasks/${id}'`); await press(PARK); await type('parked at once'); await press(FIND); await sleep(900); s.item = await val(PARK); s.items = ((await rowOf(id)).backlog || []).map((b) => b.text); await run(`__ts.lost = null; document.querySelector('${PARK}').value = ''`);
+  }, 'twice');
+  ok(holds(() => all([T1, U1], (s) => s.back === 'left again' && s.said.includes('server unreachable') && s.empty === '' && s.both === 'heard later and more' && J(s.items) === J(['parked at once']))), 'taken by the hub, its answer lost: premise, both: the words came back and it was said; the hub has the item once', [T1, U1]);
+  ok(holds(() => T1.again === 1 && U1.again === 2), '…left again as it came back, it is in the group once; RED, no mark of its own: twice', [T1.again, U1.again]);
+  ok(holds(() => T1.rest === true && J(T1.notes) === J(['heard later', 'and more']) && J(U1.notes) === J(['heard later', 'heard later and more'])), '…typed on behind it: as the page hears the log, the note that is in goes out of the box and what was typed since stays; RED: it is sent again with it', [T1, U1]);
+  ok(holds(() => T1.atOnce === '' && T1.item === '' && U1.atOnce === 'heard at once' && U1.item === 'parked at once'), '…a note and an item the page sees in the log and the list do not stay in their boxes; RED: they stand there still', [T1, U1]);
   const [W1] = await scene('refused as no box stands, and one written over:', async (s, now) => {
     const id = await group(now ? 'order2-now' : 'order2-before'), at = `POST /api/tasks/${id}/progress`, hold = () => run(`__ts.on[${J(at)}] = { status: 503, error: 'the scene refuses' }; __ts.hold = ${J(at)}`); await line(id, 'the first', 'one'); await openLog(now, id); await hold();
     await press(BOX); await type('one'); await key('Enter', 13); await type('two'); await run(`for (const w of [...app.wm.windows.values()]) app.wm.closeWindow(w.id)`); s.closed = await until(`!document.querySelector('${BOX}')`, 3000); s.held = await evalJs('__ts.held.length'); await run('__ts.go()'); await sleep(500); await openLog(now, id); s.words = await val(BOX);

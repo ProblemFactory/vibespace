@@ -29,10 +29,11 @@ import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the bo
  */
 
 // A NOTE NOT SENT OUTLIVES ITS BOX (r18884): another tab of the window and ✕ end a viewer, and the note box with it. The person's own words, this page's memory
-const OWED = new Set();   // { task, no, words, next } = the notes no box shows; `no` = their place in the order they were written, `next` = the box that showed one then
+const OWED = new Set();   // { task, id, no, words, next } = the notes no box shows; `id` = the mark one was sent with, `no` = its place in the order they were written, `next` = the box that showed it then
 const STANDS = new Set();   // { task, box, back } = the note boxes that stand; `back` = the notes at its head that came back into it, in their order
 let SENT = 0;
 const PARK = new Set();   // { task, add, hold, next } = what stood in «+ Park an item» as its viewer ended, where no box shows it; `next` = told of an answer that comes later
+const noteMark = () => { const a = new Uint8Array(3); crypto.getRandomValues(a); return `P-${Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('')}`; };   // (the log's own form of an id)
 const joined = (...words) => words.filter(Boolean).join(' '), headOf = (h) => joined(...h.back.map((o) => o.words)), sinceIn = (h) => h.box.value.slice(headOf(h).length).replace(/^ /, '');
 /** the notes that came back stand at their box's head, in the order they were written, and what was typed since behind them */
 const layBack = (h, back) => { const since = sinceIn(h); h.back = back.sort((a, b) => a.no - b.no); h.box.value = joined(headOf(h), since); };
@@ -158,10 +159,12 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const progAdd = document.createElement('input');
     progAdd.className = 'task-detail-input task-log-add task-log-progadd';
     progAdd.placeholder = t('+ Add activity note (Enter)');
-    const here = { task: taskId, box: progAdd, back: [] }, waits = [...OWED].filter((o) => o.task === taskId);
+    // (the hub took it though its answer was lost: the log has it by its mark)
+    const heard = () => { const has = new Set(((sidebar._taskById(taskId) || {}).progress || []).map((p) => p.id)), out = here.back.filter((o) => !o.id || !has.has(o.id)); if (out.length < here.back.length) layBack(here, out); };
+    const here = { task: taskId, box: progAdd, back: [], heard }, waits = [...OWED].filter((o) => o.task === taskId);
     let ended = false, kept = [];   // its viewer is over · what it handed on then
     for (const o of waits) { OWED.delete(o); o.next = here; }
-    layBack(here, waits); STANDS.add(here);
+    layBack(here, waits); STANDS.add(here); state.noteHeard = heard;
     progAdd.addEventListener('input', () => { const h = headOf(here); if (h && progAdd.value !== h && !progAdd.value.startsWith(`${h} `)) here.back = []; });   // written over: the person's own words now, laid between by nothing
     state.noteEnds = () => {
       ended = true; STANDS.delete(here); if (!progAdd.value.trim() || !personPut(progAdd)) return;
@@ -172,12 +175,13 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     blurCommits(progAdd, async (how) => {
       const note = progAdd.value.trim();
       if (!note) return;
+      const id = here.back.length === 1 && here.back[0].id && here.back[0].words === note ? here.back[0].id : noteMark();   // sent again as it came back: the hub takes it once
       progAdd.value = ''; here.back = [];
       for (const o of kept.splice(0)) { OWED.delete(o); if (o.next) layBack(o.next, o.next.back.filter((b) => b !== o)); }   // sent after all, behind the release of the press that ended its viewer: it stands in no other box
-      const no = ++SENT, r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { note });
+      const no = ++SENT, r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { id, note });
       if (!r || r.error) {   // refused, or nobody answered (_taskApi said why): it comes back before what was typed since; its viewer over by now, into the box that stands, else into the next one
-        const o = { task: taskId, no, words: note, next: null }, to = ended ? [...STANDS].filter((x) => x.task === taskId).pop() : here;
-        if (to) layBack(to, [...to.back, o]); else OWED.add(o);
+        const o = { task: taskId, id, no, words: note, next: null }, to = ended ? [...STANDS].filter((x) => x.task === taskId).pop() : here;
+        if (to) { layBack(to, [...to.back, o]); to.heard(); } else OWED.add(o);
         return;
       }
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
@@ -211,6 +215,12 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     if (cur && cur.value === text) cur.value = '';
     if (curD && curD.value === detail) curD.value = '';
     if (cur && curD && fillAdd(cur, curD) && [cur, curD].includes(document.activeElement)) holdFill(cur);   // laid under a caret that stood in the empty box: leaving it sends nothing, Enter or a letter more does
+  };
+  /** what the hub took though its answer was lost, seen in the log or the list by its own mark: out of the boxes, as behind a yes */
+  const heardAll = () => {
+    state.noteHeard?.();
+    const sent = state.blHold.sent, now = sidebar._taskById(taskId); if (!sent || state.blAdding || !now) return;
+    if ((now.backlog || []).some((b) => b && b.addedBy === 'user' && b.addedAt === sent.addedAt && String(b.text).trim() === sent.typed.trim())) { state.blHold.sent = null; parkTook(sent.typed, sent.detail); }
   };
   const render = () => {
     captureBacklogDraft();
@@ -323,6 +333,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
 
     root.dataset.sessKeys = [...new Set((task.progress || []).map((p) => p.session).filter(Boolean))].sort().join('\u0000');
     if (hadFocus) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
+    heardAll();
     const newScrollEl = root.querySelector('.task-log-body');
     if (newScrollEl) newScrollEl.scrollTop = scrollTop;
   };
@@ -901,7 +912,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       state.blAdding = true;
       let took = false;
       try { took = tookRow(await sidebar._taskUpdate(taskId, { backlogAdd: item })); } finally { state.blAdding = false; }   // one row, appended to the LIVE list
-      if (!took) return;
+      if (!took) { heardAll(); return; }
       if (hold.sent === mine) hold.sent = null;
       parkTook(typed, typedDetail);
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
@@ -1061,6 +1072,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       if (moved.length) older.list = older.list.concat(moved);
       // a clear reached the archive: the archive rows this window holds are read again (patched in place by key)
       if ((task.archiveClearedAt || 0) !== older.clearedAt) { older.clearedAt = task.archiveClearedAt || 0; older.gen++; if (older.list.length) loadOlder(older.list.length); }
+      heardAll();
     }
     const body = root.querySelector('.task-log-body');
     // r10466 (row B, the Backlog tab keyed): a broadcast PATCHES the Backlog tab's rows by their id — never emptied; one that changes

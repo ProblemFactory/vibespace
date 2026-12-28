@@ -4404,7 +4404,8 @@ class TaskGroupManager {
   // detail = optional full context, retrieved on demand (TASK.md, show --full,
   // the board's expandable rows). Keeping them separate is what lets the
   // injected Activity log stay dense without losing information.
-  addProgress(id, { note, detail, session } = {}) {
+  // `id` in the body = the mark a page gives a note it sends (r18915): sent again after a lost answer it is the note that is in already.
+  addProgress(id, { note, detail, session, id: mark } = {}) {
     this._refuseUnread('an activity-log line'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     const t = this.get(id);
     if (t.team) throw this._teamNo('team_part', id);   // row B-5418: what a team did is written in the team
@@ -4412,8 +4413,10 @@ class TaskGroupManager {
     const clean = belt.maskForSink(String(note || '').trim(), { dataDir, message: true }).slice(0, CAPS.note);   // agent-output-sinks: mask BEFORE it lands
     if (!clean) throw new Error('note required');
     const cleanDetail = typeof detail === 'string' && detail.trim() ? belt.maskForSink(detail.trim(), { dataDir, message: true }).slice(0, CAPS.detail) : null;
+    const asked = typeof mark === 'string' && PROGRESS_ID_RE.test(mark) ? mark : null, had = asked && t.progress.find((p) => p && p.id === asked);
+    if (had && (had.clearedAt || had.note === clean)) return { ...t };
     const taken = new Set((t.progress || []).map((p) => p && p.id).filter(Boolean));
-    t.progress.push({ id: mintProgressId(taken), at: Date.now(), note: clean, ...(cleanDetail ? { detail: cleanDetail } : {}), session: typeof session === 'string' ? session.slice(0, 200) : null });
+    t.progress.push({ id: asked && !had ? asked : mintProgressId(taken), at: Date.now(), note: clean, ...(cleanDetail ? { detail: cleanDetail } : {}), session: typeof session === 'string' ? session.slice(0, 200) : null });
     t.progress = this._keepLive(id, t.progress);
     t.updatedAt = Date.now();
     t.contentUpdatedAt = t.updatedAt; // progress is injected content
