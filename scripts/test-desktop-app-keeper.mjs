@@ -81,6 +81,15 @@ const S = { ...require('../src/server/desktop-stream.js'), ...require('../src/se
 const M = require('../src/desktop-apps.js');
 const ident = require('../src/cli-identity.js');
 const alive = (p) => D.pidAlive(p);
+/** THE STOP NAMED NOTHING OF ITS OWN. A stop looks last through every process of this user, and one that stood in an uninterruptible sleep or inside an exec at each of its
+ *  looks is «not read»: the record says that something of it MAY still run. On a machine others work on that is a stranger's (first try of run e0886f953-20261228023113-box), and
+ *  the product is right to say it. So a leg here takes that one sentence, said out loud, and asks for its OWN processes itself, in the check beside it or the next one. Any other
+ *  word is an error: a process that survived, a look that failed, was cut or ended at its bound */
+const NOT_READ = /^something of it may still run: \d+ process(?:es)? of ours \(in uninterruptible sleep, inside an exec, or not dumpable\) not read$/;
+const noErrorOfItsOwn = (r) => { const w = r.lastError ?? null, strangers = w !== null && NOT_READ.test(w); if (strangers) console.log(`  (a process of this machine could not be read: ${w})`); return w === null || strangers; };
+{ const said = `something of it may still run: ${require('../src/proc-identity.js').walkWords({ unreadable: 2, others: 1, ending: 0 }).unread} not read`, survived = 'a process survived SIGKILL — check app.log';
+  const read = [null, said, survived, `${survived}; ${said}`, 'something of it may still run: the look failed (EIO)', `${said}; the look was cut at 9 of 12 processes`].map((lastError) => noErrorOfItsOwn({ lastError }));
+  ok(read.join() === 'true,true,false,false,false,false', 'a stop\'s words: none, or the product\'s own sentence for a process it could not read, is no error of the app\'s; a survivor, a failed look and a cut one are (each alone and beside it)', { said, read }); }
 
 // P8-2 (2026-09-21): xpra is WIRED and, when installed, wins the ladder (DA1). The vnc-display legs below PIN their
 // rung through the instance preference (settings `desktop.backendPrefs`, a REORDER — nothing falls, so fallbackWhy
@@ -317,7 +326,7 @@ console.log('§1 launch → listening → handshake → record → stop clean');
   ok(during.length >= 2, `census while running: ${during.length} process(es) name this keeper's dir (X + x11vnc at least)`);
   const pids = [ready.pids.x, ready.pids.server, ready.pids.app];
   const stopped = await k.stop(rec.id);
-  ok(stopped.state === 'exited' && stopped.stoppedBy === 'user' && stopped.lastError === null, 'stop ⇒ exited, by user, no error', stopped);
+  ok(stopped.state === 'exited' && stopped.stoppedBy === 'user' && noErrorOfItsOwn(stopped), 'stop ⇒ exited, by user, no error', stopped);
   ok(verdictOf(pids.every((p) => !alive(p))), 'every recorded pid is gone after stop (app → server → X, each verified)');
   const after = procCensus(k.logRoot);
   ok(after.length === before.length, `/proc census equal before (${before.length}) and after (${after.length}) — no orphan X server or picture server`);
@@ -822,7 +831,7 @@ setInterval(() => {}, 1000);
   const adopted = k2.get(rec.id);
   ok(gateOf(adopted) && adopted.state === 'ready' && adopted.adoptedAt > 0 && adopted.pids.x === ready.pids.x && adopted.pids.server === ready.pids.x, 'a second keeper ADOPTS the one-pid record (the server === x branch of adoptAll)', adopted);
   const stopped = await k2.stop(rec.id);
-  ok(stopped.state === 'exited' && stopped.lastError === null, 'stop through the adopting keeper ⇒ exited, clean (the server === x branch of teardown signals the one pid once)', stopped);
+  ok(stopped.state === 'exited' && noErrorOfItsOwn(stopped), 'stop through the adopting keeper ⇒ exited, clean (the server === x branch of teardown signals the one pid once)', stopped);
   await sleep(400);
   ok(!alive(ready.pids.x) && !alive(ready.pids.app), 'the shim and the app are gone');
   const after = procCensus(k.logRoot);
@@ -873,7 +882,7 @@ console.log('§8 r2 — the round-1 verifier\'s findings, each reproduced on the
   ok(verdictOf(D.environHas(child, `${K.SESSION_ENV}=${rec.id}`)), 'the child INHERITED the session marker VIBESPACE_DESKTOP_APP=<id> — the identity a straggler is recognised by');
   const s = await k.stop(rec.id);
   await sleep(300); ident.resetProcTables();
-  ok(s.state === 'exited' && s.lastError === null, 'stop ⇒ exited, clean');
+  ok(s.state === 'exited' && noErrorOfItsOwn(s), 'stop ⇒ exited, clean');
   ok(ident.sessionMembers(sid).length === 0 && !alive(child), `the whole session is gone after stop — the forked child too (pid ${child})`);
   k.shutdown();
   // NEGATIVE CONTROL: the round-1 teardown (recorded pids only) on the same shape leaves the child running
@@ -892,7 +901,7 @@ console.log('§8 r2 — the round-1 verifier\'s findings, each reproduced on the
   const child1 = ident.sessionMembers(k1.get(rec1.id).pids.app).find((p) => p !== k1.get(rec1.id).pids.app);
   const s1 = await k1.stop(rec1.id);
   await sleep(300);
-  ok(s1.state === 'exited' && s1.lastError === null && verdictOf(alive(child1)), `CONTROL: the pre-fix teardown reports "exited, clean" while the forked child ${child1} is STILL RUNNING (the round-1 orphan)`);
+  ok(s1.state === 'exited' && noErrorOfItsOwn(s1) && verdictOf(alive(child1)), `CONTROL: the pre-fix teardown reports "exited, clean" while the forked child ${child1} is STILL RUNNING (the round-1 orphan)`);
   try { process.kill(child1, 'SIGKILL'); } catch {}
   k1.shutdown();
 }
@@ -1331,7 +1340,7 @@ async function stopBetweenParts(Kmod, dataDir, at, label) {
   const s = await k.stop(rec.id);
   await sleep(1500);
   const after = markerPids(rec.id);
-  ok(s.state === 'exited' && s.lastError == null && after.length === 0 && verdictOf(escaped.every((p) => !alive(p))), 'stop() ⇒ exited, lastError null, and 1.5 s later NOTHING carries the marker — the setsid\'d worker included (the verifier measured it alive)', { state: s.state, lastError: s.lastError, after });
+  ok(s.state === 'exited' && noErrorOfItsOwn(s) && after.length === 0 && verdictOf(escaped.every((p) => !alive(p))), 'stop() ⇒ exited, lastError null, and 1.5 s later NOTHING carries the marker — the setsid\'d worker included (the verifier measured it alive)', { state: s.state, lastError: s.lastError, after });
   ok(verdictOf(warned.some((m) => new RegExp(`${rec.id}: 1 process\\(es\\) still carry its marker after the session teardown .*${escaped[0]} — reaping`).test(m))), 'and the teardown SAID so, naming the pid it found outside every session', warned.filter((m) => /marker/.test(m)));
   // the SAME class through a terminal path that is NOT stop(): the app exits after daemonising a worker
   const rec2 = await k.launch({ exec: 'sh', args: ['-c', `setsid sh ${REC_EXEC} sleep 3600 </dev/null >/dev/null 2>&1 & sleep 1; exit 0`], label: 'exit-after-daemonising' });   // B-1279: the escaping child records itself
@@ -1349,7 +1358,7 @@ async function stopBetweenParts(Kmod, dataDir, at, label) {
   const sc = await kb.stop(c.id);
   await sleep(1500);
   const leftover = markerPids(c.id);
-  ok(sc.state === 'exited' && sc.lastError == null && leftover.length === 1 && verdictOf(alive(leftover[0])), `CONTROL: with the marker belt removed the same stop answers exited/lastError null and the setsid'd worker (${leftover.join(', ')}) still carries the marker 1.5 s later`, { state: sc.state, leftover });
+  ok(sc.state === 'exited' && noErrorOfItsOwn(sc) && leftover.length === 1 && verdictOf(alive(leftover[0])), `CONTROL: with the marker belt removed the same stop answers exited/lastError null and the setsid'd worker (${leftover.join(', ')}) still carries the marker 1.5 s later`, { state: sc.state, leftover });
   kb.shutdown();
   const k3 = K.create({ ...PINNED, dataDir, env: baseEnv, broadcast: () => {}, log: { log() {}, warn() {}, error() {} } }); keepers.push(k3);
   await k3.adoptAll(); await sleep(300);
@@ -1500,7 +1509,7 @@ console.log('§12 THE XPRA RUNG (P8-2): the default ladder picks it, one xpra pe
     ok(xa.state === 'ready' && xa.adoptedAt > 0 && xa.backend === 'xpra' && xa.pids.x === r1.pids.x && xa.starts.x === r1.starts.x && xa.port === r1.port, 'the xpra record is ADOPTED after a rebuild: same pid + starttime, its HTTP port answering (the probe kind is the record\'s own)', { state: xa.state, lastError: xa.lastError });
     // (e) stop: app → xpra (+ its Xvfb), verified; nothing carries the marker, the xpra pid is gone
     const stopped = await k2.stop(rec.id, { why: 'user' });
-    ok(stopped.state === 'exited' && stopped.stoppedBy === 'user' && stopped.lastError === null, `stop ⇒ exited, clean (${stopped.lastError})`);
+    ok(stopped.state === 'exited' && stopped.stoppedBy === 'user' && noErrorOfItsOwn(stopped), `stop ⇒ exited, clean (${stopped.lastError})`);
     await sleep(300);
     ok(!D.pidAlive(r1.pids.x) && !D.pidAlive(r1.pids.app) && gateOf(members.every((p) => !D.pidAlive(p))) && markerPids(rec.id).length === 0, 'the xpra pid, its Xvfb and the app are gone; nothing carries the marker');
     await kv2.stop(vrec.id); kv2.shutdown(); k2.shutdown();
