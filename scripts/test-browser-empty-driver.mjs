@@ -10,7 +10,7 @@
 //   RED beside each, by a changed copy of the line it stands on.
 // Run: node scripts/test-browser-empty-driver.mjs
 import './scratch.mjs';   // FIRST: the re-home before any of this suite's code
-import { BS, DRV, EARLY, EV, K, OPEN, WAIT, alive, at, copyOf, finish, gate, goesDark, hub, lap, launched, logs, ok, program, ran, reached, runs, send, since, sleep } from './lib/empty-driver-world.mjs';
+import { BS, DRV, EARLY, EV, K, OPEN, WAIT, alive, at, copyOf, finish, gate, goesDark, goesWrong, hub, lap, launched, logs, metBy, ok, program, ran, reached, runs, send, since } from './lib/empty-driver-world.mjs';
 
 // ── ① ──
 lap('① the rules');
@@ -32,7 +32,7 @@ lap('② an open right behind a close, with a live view that asks again');
 const behindClose = async (Kmod, tag, { view = false, saidMs = 1, aloneMs = 4000 } = {}) => {
   const w = hub(Kmod, tag, { closeWait: { ...WAIT, saidMs, aloneMs } }) /* a driver that is only slow to go is not taken for one that lives on */, first = await w.agent(OPEN), d1 = w.drv(), end = gate(); at.browserEnds = end.p;
   const closed = await w.agent(['close']), n = EV.length, looks = view ? [w.kk.streamPortFor(w.target()), w.kk.setViewportFor(w.target(), { width: 900, height: 700 })] : [];   // it cut the view's stream off: the view connects again, and fits
-  const p = w.agent(OPEN); await sleep(150);   // the time a copy that does not wait needs to go wrong: nothing is judged by it
+  const p = w.agent(OPEN); await goesWrong(Kmod, n, p);
   const before = since(n).length; end.open(); const second = await p; for (const x of looks) await x.catch(() => null);
   const d2 = w.drv(), out = { formed: first.ok === true && closed.ok === true && !!d1, met: first.refused || closed.refused || null, ok: second.ok === true, waited: second.waited, reached: reached(n), before, drivers: launched, fresh: !!d2 && d2 !== d1, browser: !!d2 && !!d2.browser, ran: ran(n), empties: logs.splice(0).filter((l) => l.includes('no browser behind it')).length }; w.end(); return out; };
 const NOWAIT = ['const c = closings.get(profileId), from = Date.now(); if (!c) return Promise.resolve(0);', 'return Promise.resolve(0);'];
@@ -45,14 +45,14 @@ const A3 = await behindClose(K, 'with a live view', { view: true }), a3 = await 
 ok(A3.formed && A3.ok && !A3.reached.length && A3.before === 0 && A3.browser && A3.empties === 0, 'a live view was on it as the close came, and asks for its port and its size again at once: neither reaches the ending driver nor starts one, and the open runs', A3);
 ok(a3.formed && a3.reached.some((v) => v === 'stream status' || v === 'set viewport' || v === 'get cdp-url'), 'RED, the view\'s own calls not held back: they reach the driver that is ending', a3);
 /** what the hub itself asks for the answer to a close (its recorder takes its place, its dialog watch the browser's address) is asked before the close goes */
-const itself = async (Kmod, tag) => { const w = hub(Kmod, tag, { armWaitMs: 100, closeWait: { ...WAIT, boundMs: 300 } }); await w.agent(OPEN); const n = EV.length; let its = null; w.kk.onLease((ev) => (ev.kind === 'verb' ? (its = w.kk.streamPortFor(w.target()).then((r) => ({ ok: r.ok, before: !since(n).some((e) => e.ask === 'close') }))) : null)); const closed = await w.agent(['close']), port = await its; const out = { closed: closed.ok === true, port }; w.end(); return out; };
+const itself = async (Kmod, tag) => { const w = hub(Kmod, tag, { armWaitMs: 700, closeWait: { ...WAIT, boundMs: 3000 } }); await w.agent(OPEN); const n = EV.length; let its = null; w.kk.onLease((ev) => (ev.kind === 'verb' ? (its = w.kk.streamPortFor(w.target()).then((r) => ({ ok: r.ok, before: !since(n).some((e) => e.ask === 'close') }))) : null)); const closed = await w.agent(['close']), port = await its; const out = { closed: closed.ok === true, port }; w.end(); return out; };
 const A4 = await itself(K, 'its own answer'), a4 = await itself(copyOf('begins-early', [['    // lane H: a verb on a browser that was ALREADY live (no browser-ready this\n', '    closeBegins(p.id);\n    // lane H: a verb on a browser that was ALREADY live (no browser-ready this\n']]), 'its own answer, red');
 ok(A4.closed && !!A4.port && A4.port.ok === true && A4.port.before, 'what the hub asks for the answer to a close does not wait for that very close', A4); ok(a4.closed && !!a4.port && !a4.port.before, 'RED, the close begun before its answer has left: the hub waits for itself', a4);
 
 // ── ③ ──
 lap('③ a driver that lives on after its close, and a browser that is slow to end');
 const livesOn = async (Kmod, tag) => { const w = hub(Kmod, tag); await w.agent(OPEN); const d1 = w.drv(); at.livesOn = true; const closed = await w.agent(['close']); at.livesOn = false; const n = EV.length, r = await w.agent(OPEN), d2 = w.drv();
-  const out = { formed: closed.ok === true, ok: r.ok === true, again: r.again === true, gone: !runs(d1), fresh: !!d2 && d2 !== d1, met: since(n).filter((e) => e.ask && e.of === 1).length, drivers: launched, ran: ran(n) }; w.end(); return out; };
+  const out = { formed: closed.ok === true, ok: r.ok === true, again: r.again === true, gone: !runs(d1), fresh: !!d2 && d2 !== d1, met: metBy(n, 1), drivers: launched, ran: ran(n) }; w.end(); return out; };
 const B1 = await livesOn(K, 'lives on'), b1 = await livesOn(copyOf('left-alone', [["=== 'none' && mine()) await takeEmpty(c.rec, p, 'it had answered its close and lived on');", "=== 'never') { /* */ }"]]), 'lives on, red');
 ok(B1.formed && B1.ok && B1.gone && B1.fresh && B1.met === 0 && B1.drivers === 2 && JSON.stringify(B1.ran) === JSON.stringify(['open@2', 'open@2']), 'the driver answered its close, its browser went and it did not: it is taken away, and the open runs once on a new one, behind the hub\'s own', B1);
 ok(b1.formed && b1.met > 0, 'RED, left alone: the open meets it', b1);
@@ -104,7 +104,7 @@ ok(D1.ok && D1.drivers === 2 && D1.left === 1, 'the first browser ended as it st
 const never = async () => { const w = hub(K, 'it never comes up'); at.dark = () => true; const r = await w.agent(OPEN), out = { refused: r.refused || null, said: String(r.said || ''), drivers: launched, left: [...DRV.values()].filter(runs).length }; w.end(); return out; };
 const D3 = await never(); ok(D3.refused === 'launch_failed' && D3.drivers === 2 && D3.left === 0 && D3.said.includes('a second try ended as it started too'), 'its own start is tried twice and no more, says so, and leaves no driver standing', D3);
 const unnamed = async (Kmod, tag) => { const w = hub(Kmod, tag), env = Object.fromEntries(w.target().envPairs.map((kv) => kv.split('='))); at.dark = (n) => n === 1; await program(['stream', 'status'], env); const d1 = w.drv(), n = EV.length, r = await w.agent(OPEN), d2 = w.drv();
-  const out = { ok: r.ok === true, again: r.again === true, gone: !runs(d1), fresh: !!d2 && d2 !== d1, met: since(n).filter((e) => e.ask && e.of === 1).length }; w.end(); return out; };
+  const out = { ok: r.ok === true, again: r.again === true, gone: !runs(d1), fresh: !!d2 && d2 !== d1, met: metBy(n, 1) }; w.end(); return out; };
 const D2 = await unnamed(K, 'unnamed'), d2 = await unnamed(copyOf('joined', [['&& await endsEmptyAt(rec, p, info, !!again)) info =', '&& false) info =']]), 'unnamed, red');
 ok(D2.ok && D2.gone && D2.fresh && D2.met === 0, 'a driver with no browser that a view\'s own call started: the start does not join it, it is ended and the hub launches its own', D2); ok(d2.met > 0, 'RED, joined: the command meets it', d2);
 

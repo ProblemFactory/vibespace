@@ -270,6 +270,10 @@ function pidAlive(pid) {
     return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0] !== 'Z';
   } catch { return true; }
 }
+/** Is ANYTHING of that process left? One that was ended goes thread by thread: its first thread reads as a zombie (`pidAlive`: nobody is there to be asked) while the others still hold
+ *  its files, its port and its socket open, for a moment on a quiet machine and longer on a slow one (field 20 counts them). Whoever ENDS a process and puts the next one in its place waits
+ *  for this one (row B-a756, 主开发 r18837). With no /proc it is pidAlive's answer */
+function pidThere(pid) { if (pidAlive(pid)) return true; const r = PI.statRest(pid); return !!r && r[0] === 'Z' && Number(r[17]) > 1; }
 /** /proc/<pid>/stat field 22 (starttime, clock ticks since boot) — the half
  *  of a process identity a recycled pid cannot forge. null = no /proc or the
  *  process is gone; a null is NEVER "the same process". */
@@ -879,7 +883,7 @@ function makeBrowserTmpDir({ dataDir, log = null, mountinfo = null, shortBase = 
   return v.dir;
 }
 
-module.exports = { makeBrowserTmpDir, daemonRows, driverTies, whoServes /* 主开发 r15887 */, versionFromProbe, probeWhy, PROBE_TIMEOUT_MS, PROBE_RETRY_MS, cliPinReader, createBrowserFacts, binaryResolver, sanitizeProbeEnv, VERSION_TTL_MS, createBrowserRuntime, pidAlive, procStart, sameProcess, treeUsage,
+module.exports = { makeBrowserTmpDir, pidThere, daemonRows, driverTies, whoServes /* 主开发 r15887 */, versionFromProbe, probeWhy, PROBE_TIMEOUT_MS, PROBE_RETRY_MS, cliPinReader, createBrowserFacts, binaryResolver, sanitizeProbeEnv, VERSION_TTL_MS, createBrowserRuntime, pidAlive, procStart, sameProcess, treeUsage,
   // lane headless-fallback: the display this machine has now (probed at every launch where the browser runs)
   probeDisplay,
   // lane H verify r2 (M1): the browser a daemon launched, and who holds a profile directory's lock

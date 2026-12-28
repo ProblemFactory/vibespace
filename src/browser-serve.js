@@ -710,6 +710,7 @@ async function runOp(bs, action, params, own) {
     const until = Date.now() + graceOf(bs);
     while (Date.now() < until && F.pidAlive(before.pid)) await sleep(100);
     if (F.pidAlive(before.pid)) left = `daemon pid ${before.pid} is still alive after close --all`;
+    else if (daemon) await wholeEnd(daemon.pid, daemon.starttime);   // a Restart, and a press on the folder, start the next one right behind this answer
   }
   return { ok: !!r.ok || !(before.active || noAnswer(before)), closed: before.active ? 1 : 0, left, ...(p.facts === true ? stopFactsOf({ before, daemon, closed: r, daemonAlive: !!left, lockFacts: lockFactsOf(bs, dir), dir, mark: place.id, hostname: hostnameOf(bs) }) : {}),   /* B-e799 round wvdrkjdvx (4): the fields ONLY when asked — a person's stop keeps its road; the lock read AFTER the grace on every branch (2) */ ...(r.ok ? {} : { code: 'stop_failed', error: (r.stderr || r.error || '').trim().slice(0, 300) || 'close --all failed' }) };
 }
@@ -749,15 +750,19 @@ async function daemonFactsOf(bs, pid) {
   const d = require('./browser-orphans.js').daemonsFromRows(await (typeof bs.daemonRows === 'function' ? bs : F).daemonRows()).find((x) => x.pid === pid);
   return d ? { pid: d.pid, starttime: d.starttime, startedAt: d.startedAt, chrome: d.chrome.length > 0, xvfb: d.xvfb } : null;
 }
+/** Row B-a756: an end is said once nothing of the process is left, as the hub's own keeper says it (3 s at most): its first thread is gone first, and what the others hold the next start here would meet. */
+async function wholeEnd(pid, starttime) { for (let i = 0; i < 60 && F.pidThere(pid) && F.procStart(pid) === starttime; i++) await sleep(50); }
 /** SIGTERM, then SIGKILL after 5 s — each only while pid + starttime still name the process. */
 async function endByIdentity(pid, starttime) {
   const same = () => F.pidAlive(pid) && F.procStart(pid) === starttime;
-  if (!F.pidAlive(pid)) return 'gone';
+  if (!F.pidAlive(pid)) { await wholeEnd(pid, starttime); return 'gone'; }
   if (!same()) return 'unproven';
   try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ }
   for (let i = 0; i < 50 && same(); i++) await sleep(100);
   if (same()) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } for (let i = 0; i < 10 && same(); i++) await sleep(50); }
-  return same() ? 'survived' : 'ended';
+  if (same()) return 'survived';
+  await wholeEnd(pid, starttime);
+  return 'ended';
 }
 function dirExists(d) { try { return fs.statSync(d).isDirectory(); } catch { return false; } }
 

@@ -5,11 +5,13 @@
 //   ⑫ THE LAST LOOK, right before the signal: a browser that another command brings up behind a driver that was seen empty is ended by nobody, on both roads; a person's press ends such a driver at once
 //   ⑬ what could not be read is no «none»: a process table that gives no answer, a number that is no driver's, a driver of another conversation
 //   ⑭ the second of two commands; a Restart behind a Stop; one error of two that waited; a Restart that could not end it; how long the product waits
+//   ⑮ AN END IS SAID ONCE NOTHING IS LEFT (主开发 r18837): a driver whose first thread is gone while another still holds its socket is waited for, by whoever ends it, by an open right behind a close, by a start
+//     over the record of one that ended by itself, and by a paired machine's agent; past the wait's bound it counts as gone
 //   RED beside each, by a changed copy of the line it stands on.
 // Run: node scripts/test-browser-empty-driver-meanwhile.mjs
 import './scratch.mjs';   // FIRST: the re-home before any of this suite's code
 import { spawn } from 'node:child_process';
-import { ALL, BORN, EV, F, K, OPEN, SID, WAIT, alive, at, comesUp, copyOf, finish, gate, goesDark, hub, lap, launched, logs, ok, program, reached, runs, send, since, sleep, standing, table } from './lib/empty-driver-world.mjs';
+import { SLOWLY, ALL, BORN, EV, F, HOME, K, OPEN, SERVE, SID, WAIT, alive, at, comesUp, copyOf, endBrowser, finish, gate, goesDark, goesWrong, hub, lap, launched, logs, ok, program, reached, runs, send, serveCopy, since, sleep, standing, table, until } from './lib/empty-driver-world.mjs';
 
 const TABS = [{ url: 'https://example.com/', active: true }], TAB = 'A'.repeat(32);
 const LONG = Object.freeze({ ...WAIT, aloneMs: 4000 });   // a driver that is only slow to go is not taken for one that lives on
@@ -20,7 +22,7 @@ lap('⑪ right behind the agent\'s own close');
 const behind = async (Kmod, tag, act, { keeps = false, earlier = false, before = null } = {}) => {
   const w = hub(Kmod, tag, { keeps, closeWait: LONG }); await w.agent(OPEN); if (keeps) w.store().noteTabs(w.key, TABS); if (earlier) { await w.agent(['close']); await w.agent(['snapshot']); }
   const waits = keeps ? (((w.store().get(w.key) || {}).waiting || {}).tabs || []).length : null; if (before) before(w);
-  const end = gate(); at.browserEnds = end.p; const closed = await w.agent(['close']); at.browserEnds = null; const n = EV.length, p = Promise.resolve(act(w)).catch((e) => ({ code: e.code || String(e.message) })); await sleep(150);   // the time a copy that does not wait needs to go wrong: nothing is judged by it
+  const end = gate(); at.browserEnds = end.p; const closed = await w.agent(['close']); at.browserEnds = null; const n = EV.length, p = Promise.resolve(act(w)).catch((e) => ({ code: e.code || String(e.message) })); await goesWrong(Kmod, n, p);
   const early = since(n).length; end.open(); const r = await p, d = w.drv(), out = { formed: closed.ok === true, waits, early, reached: reached(n), status: r.status || null, code: r.code || null, already: r.already, opened: r.restored ? r.restored.opened : null, note: r.waitedNote || null, browser: !!d && !!d.browser }; w.end(); if (keeps) w.store().shutdown(); return out; };
 const resume = (w) => w.door('/api/agent/browser/resume', {}), NORESUME = [['const waited = own ? await closeSettled(own.profileId, \'a resume\') : 0, e00', 'const waited = 0, e00']];
 const J1 = await behind(K, 'a resume', resume, { keeps: true }), j1 = await behind(copyOf('resume-asks', NORESUME), 'a resume, red', resume, { keeps: true });
@@ -96,4 +98,39 @@ ok(P3.every((x) => x.refused === 'launch_failed' && x.times === 1), 'two command
   ok(its.boundMs === 8000 && its.aloneMs === 3000 && its.saidMs === 2000, 'the product waits at most eight seconds behind a close, three for a driver whose browser is gone, and says it from two on', its); ok(ours.boundMs !== 8000 && ours.aloneMs !== 3000 && ours.saidMs !== 2000, 'CONTROL: they are read from the hub: one that was handed others says those', ours); }
 logs.length = 0;
 
-finish(15);
+// ── ⑮ ──
+lap('⑮ an end is said once nothing is left');
+const HOLD = 300, HELD = 2000;   // a scene goes on when that thread ends by itself; a red copy meets what is left, and that ends it at once, however late a slow machine brings it there
+/** a program of its own that goes slowly → its handle, up */
+const slowOne = async (ms) => { const c = spawn('python3', ['-c', SLOWLY(ms)], { argv0: 'agent-browser', stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { PATH: process.env.PATH, AGENT_BROWSER_DAEMON: '1' } }); BORN.add(c.pid, 'a program that goes slowly'); ALL.add(c.pid); await new Promise((r) => { c.once('message', r); c.once('exit', r); }); return c; };
+{ const c = await slowOne(HELD), up = F.pidAlive(c.pid) && F.pidThere(c.pid); c.kill('SIGTERM'); const first = await until(() => !F.pidAlive(c.pid)), left = F.pidThere(c.pid); c.kill('SIGKILL'); const all = await until(() => !F.pidThere(c.pid));
+  ok(up && first && left && all && !F.pidThere(0) && !F.pidThere(null), 'a program that was ended, its first thread gone and another not yet: nobody is there to be asked, and something of it is left; a moment later nothing is', { up, first, left, all }); }
+const GOES_ON = ['      if (prev && !F.pidAlive(prev.pid)) await wholeEnd(prev.pid, prev.starttime);', ''];   // the start's own look, which waits for one that nobody waited for: taken out where a copy shows what the wait before it is for
+/** the first driver goes slowly; `late`: what met it on its way out, though the hub had been told that it had ended (`died`: it ended by itself, and nobody waited for it yet) */
+const goesSlowly = async (Kmod, tag, how, ms = HOLD) => { const w = hub(Kmod, tag, { closeWait: LONG }); at.slowly = (n) => (n === 1 ? ms : 0); let formed = true;
+  if (how) { at.apart = true; const first = await w.agent(OPEN); at.apart = false; formed = first.ok === true; const d = w.drv();
+    if (how === 'closed') formed = (await w.agent(['close'])).ok === true && formed; else if (how === 'empty') await goesDark(w); else { await endBrowser(d); d.c.kill('SIGTERM'); formed = await until(() => !F.pidAlive(d.pid)) && formed; } } else at.dark = (n) => n === 1;
+  const r = await w.agent(OPEN), one = EV.find((e) => e.driver === 1), d2 = w.drv(), out = { formed: formed && !!one && one.up, drivers: launched, ok: r.ok === true, refused: r.refused || null, late: EV.filter((e) => e.late).map((e) => e.late), first: !!one && alive(one.pid), named: !!d2 && w.rec().pid === d2.pid }; w.end(); return out; };
+/** `met`: the second start is answered by what is left of the first driver. What comes of it then is chance: the command runs on a driver that no record names, or the start is refused, for the number it was told is gone as it is read (seen on one processor) */
+const waited = (x) => x.formed && x.ok && x.drivers === 2 && !x.late.length && !x.first && x.named, met = (x) => x.formed && x.late.length > 0;
+const S1 = await goesSlowly(K, 'its start, slowly'), s1 = await goesSlowly(copyOf('ended-early', [["F.sameProcess(pid, starttime) ? 'survived' : over('ended');", "F.sameProcess(pid, starttime) ? 'survived' : 'ended';"], GOES_ON]), 'its start, slowly, red', null, HELD);
+ok(waited(S1), 'the first browser ended as it started and its driver goes slowly: the second start waits until nothing of it is left, and the command runs on a driver that the record names', S1); ok(met(s1), 'RED, said as its first thread is gone: the second start meets what is left of it', s1);
+const S2 = await goesSlowly(K, 'a close, slowly', 'closed'), s2 = await goesSlowly(copyOf('closed-early', [['const b = c.browsers.some(standsAtAll), t = Date.now(); if (b) seen = t;\n      if (!b && !standsAtAll(c.driver)) break;', 'const b = c.browsers.some(standsStill), t = Date.now(); if (b) seen = t;\n      if (!b && !standsStill(c.driver)) break;'], GOES_ON]), 'a close, slowly, red', 'closed', HELD);
+ok(waited(S2), 'an open right behind a close whose driver goes slowly waits in the same way', S2); ok(met(s2), 'RED: it meets what is left of it', s2);
+const S3 = await goesSlowly(K, 'met, slowly', 'empty'), s3 = await goesSlowly(copyOf('stopped-early', [['        await wholeEnd(rec.pid, rec.starttime);   // row B-a756\n', ''], GOES_ON]), 'met, slowly, red', 'empty', HELD);
+ok(waited(S3), '…and so does the second run of a command that met an empty driver, where the hub has that one ended', S3); ok(met(s3), 'RED: it meets what is left of it', s3);
+const S4 = await goesSlowly(K, 'by itself, slowly', 'died'), s4 = await goesSlowly(copyOf('joined-dying', [GOES_ON]), 'by itself, slowly, red', 'died', HELD);
+ok(waited(S4), 'a driver that ended by itself a moment before the command: the start over its record waits for the rest of it, and joins nothing', S4); ok(met(s4), 'RED, not waited for: the start asks for a driver and is answered by that one', s4);
+/** the wait's bound is over, and a thread of that driver still hangs: a person presses a tab */
+const hangs = async (Kmod, tag) => { const w = hub(Kmod, tag, { closeWait: { ...WAIT, aloneMs: 20 } }); at.slowly = (n) => (n === 1 ? HELD : 0); at.apart = true; const first = await w.agent(OPEN), d = w.drv(); at.apart = false; const closed = await w.agent(['close']), left = await until(() => !F.pidAlive(d.pid)) && F.pidThere(d.pid), n = EV.length;
+  const r = await press(w).catch((e) => ({ code: e.code || String(e.message) })), out = { formed: first.ok === true && closed.ok === true && left, code: r.code || null, asked: since(n).filter((e) => e.ask).map((e) => e.ask), drivers: launched }; d.c.kill('SIGKILL'); await until(() => !F.pidThere(d.pid)); w.end(); return out; };
+const S5 = await hangs(K, 'past the bound'), s5 = await hangs(copyOf('stands-dying', [['        if (!standsStill(c.driver) && !c.browsers.some(standsStill)) break;', '']]), 'past the bound, red');
+ok(S5.formed && S5.code === 'browser_stopped' && !S5.asked.length && S5.drivers === 1, 'a thread of it hangs past the bound of that wait: it counts as gone, a press on a tab is told that the browser does not run, and its program is asked nothing', S5); ok(s5.formed && s5.asked.length > 0 && s5.drivers === 2, 'RED, left on the record: the press goes to its program, which starts a driver that no record names', s5);
+/** a paired machine's agent ends a driver, or closes one: is anything of it left as it answers? */
+const there = async (Smod, op, ms) => { const c = await slowOne(ms), starttime = F.procStart(c.pid), bs = { homeDir: HOME, daemonRows: table, runtime: { info: async () => ({ ok: true, active: true, pid: c.pid }), closeAll: async () => { c.kill('SIGTERM'); return { ok: true }; } } };
+  const r = await Smod.runBrowserServeOp(bs, op, { profileId: 'bp-0000000a', pid: c.pid, starttime }), out = { formed: r.ok === true && starttime != null && !F.pidAlive(c.pid) && !r.left, said: r.result || null, left: F.pidThere(c.pid) }; c.kill('SIGKILL'); await until(() => !F.pidThere(c.pid)); return out; };
+const EARLY_THERE = serveCopy('agent-early', 'async function wholeEnd(pid, starttime) { for (let i = 0; i < 60 &&', 'async function wholeEnd(pid, starttime) { for (let i = 0; i < 0 &&');
+for (const [op, what] of [['end-daemon', 'ends a driver that has no browser'], ['stop', 'closes a profile\'s browser']]) { const S6 = await there(SERVE, op, HOLD), s6 = await there(EARLY_THERE, op, HELD);
+  ok(S6.formed && !S6.left, `a paired machine's agent ${what}: nothing of the driver is left as it answers`, S6); ok(s6.formed && s6.left, 'RED, answered as its first thread is gone: something of it is left', s6); }
+
+finish(21);

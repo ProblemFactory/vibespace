@@ -5743,13 +5743,17 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (rec.browserLost) { const p = profile(profileId); return { code: 'browser_closed', error: `"${p ? p.label : profileId}"'s browser was closed (its window or process ended) — the next browser command starts it again, and a live view reconnects then`, holderPid: null }; }
     return null;
   }
+  /** row B-a756 (主开发 r18837): A PROCESS THAT WAS ENDED IS WAITED FOR UNTIL NOTHING OF IT IS LEFT, 3 s at most. Its first thread is gone first; the others hold its socket and its folder's files a moment
+   *  longer, on a slow machine long enough for the next start in its place to meet them (F.pidThere). Asked by its number and start; it signals nobody. `until`: a caller's own bound, which it does not pass */
+  async function wholeEnd(pid, starttime, until = Infinity) { for (let i = 0; i < 60 && Date.now() < until && F.pidThere(pid) && F.sameProcess(pid, starttime); i++) await sleep(50); }
   /** SIGTERM, then SIGKILL — each only while the pid is STILL the process (pid + starttime). Real time, never the
    *  injectable clock (a stuck fake clock must not spin this). → 'ended' | 'gone' | 'unproven' | 'survived' | 'held'.
    *  主开发 r11604 F1: A SIGNAL SEQUENCE STOPS AT THE HOLD — `heldNow` (the caller's own ask of the judge): asked before each signal; a
    *  record that became held during the grace gets no further signal ('held') */
-  async function endProcess(pid, starttime, { termMs = 1500, site = 'the keeper', heldNow = null, hard = false, first = null } = {}) {   // `hard` (主开发 r15887): no soft signal first — a replaced driver, whose soft end takes the present one's files   // first: said once, behind the last look and before the first signal: what that look refused names no act (r16149 (b))
+  async function endProcess(pid, starttime, { termMs = 1500, site = 'the keeper', heldNow = null, hard = false, first = null, until } = {}) {   // `hard` (主开发 r15887): no soft signal first — a replaced driver, whose soft end takes the present one's files   // first: said once, behind the last look and before the first signal: what that look refused names no act (r16149 (b))
     const same = () => F.pidAlive(pid) && F.sameProcess(pid, starttime);
-    if (!F.pidAlive(pid)) return 'gone';
+    const over = async (how) => { await wholeEnd(pid, starttime, until); return how; };
+    if (!F.pidAlive(pid)) return over('gone');
     if (!same()) return 'unproven';
     if (heldNow && heldNow()) return 'held';
     if (first) first();
@@ -5759,7 +5763,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       if (heldNow && same() && heldNow()) return 'held';
     }
     if (same()) { try { process.kill(pid, 'SIGKILL'); SL.noteSignal(pid, site, 'SIGKILL', now(), starttime); } catch { /* gone */ } for (let i = 0; i < (hard ? 60 : 10) && F.pidAlive(pid); i++) await sleep(50); }   // (r15887: the hard signal alone is waited for up to three seconds — on a loaded machine half a second is no proof that it stayed)
-    return F.pidAlive(pid) && F.sameProcess(pid, starttime) ? 'survived' : 'ended';
+    return F.pidAlive(pid) && F.sameProcess(pid, starttime) ? 'survived' : over('ended');
   }
   /** End the browser a record's (gone) daemon launched — tracked per profile, single flight. The RECORDED browser first
    *  (while it is still that process naming its directory); then (verify r3 M1 b) the LOCK of each directory the keeper
@@ -6553,10 +6557,10 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         if (!d) out = { what: 'found', pid: a.pid, starttime: a.starttime, ownFolder, theirs };
         else {
           if (!theirs) noteDoor(rec.profileId, 'a failed start: the daemon its own open started', d.pid);   // named BEFORE it acts
-          const r = theirs ? 'theirs' : await endProcess(d.pid, d.starttime, { termMs: soft(1500), site: 'the keeper: a failed start (the daemon its own open started)' });
+          const r = theirs ? 'theirs' : await endProcess(d.pid, d.starttime, { termMs: soft(1500), site: 'the keeper: a failed start (the daemon its own open started)', until: deadline - 1000 /* row B-a756: what is left of the driver is waited for inside this bound, and leaves its Chrome's end the last second */ });
           if (r === 'ended' || r === 'gone') {
             let chromeLeft = 0;
-            for (const x of ((row && row.chrome) || [])) { if (!x || x.starttime == null) continue; if (left() > 0) await endProcess(x.pid, x.starttime, { termMs: soft(1000), site: 'the keeper: a failed start (its daemon\'s Chrome)' }); else chromeLeft++; }
+            for (const x of ((row && row.chrome) || [])) { if (!x || x.starttime == null) continue; if (left() > 0) await endProcess(x.pid, x.starttime, { termMs: soft(1000), site: 'the keeper: a failed start (its daemon\'s Chrome)', until: deadline }); else chromeLeft++; }
             out = { what: 'ended', pid: d.pid, chromeUnread: !tableRead, chromeNotFound: tableRead && !row, chromeLeft };   // r10382 (3): answered, no row ⇒ not found
           } else out = { what: 'found', pid: d.pid, starttime: d.starttime, ownFolder: true, survived: r === 'survived', theirs };
         }
@@ -6607,6 +6611,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   const takings = new Map();       // profile id → the taking away that is on its way: whoever meets the same empty driver has its answer
   const asEmpty = new WeakMap();   // the record whose driver was seen empty a moment ago: the stop that takes it away reads no tabs and sends no close, for the driver's program would start a browser first in order to close it; its last look before the signal says here why it stays (`stays`: 'browser' | 'unread')
   const standsStill = (x) => !!x && x.starttime != null && F.pidAlive(x.pid) && F.sameProcess(x.pid, x.starttime);
+  const standsAtAll = (x) => !!x && x.starttime != null && F.pidThere(x.pid) && F.sameProcess(x.pid, x.starttime);   // …or is on its way out, thread by thread
   /** Does a person drive this browser? A conversation's own one has no lease of a window to ask: its takeover stands under the conversation's key alone (browser-takeover.js inputKeyFor) */
   const heldByPerson = (p) => userDrivesAnyWindowOf(p.id) || (isEph(p) && (inputs.get(inputKey(p.owner.id, null)) || {}).input === 'user');
   /** The process table, for the look at one driver → its rows | null: not read */
@@ -6662,10 +6667,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   async function settleClose(profileId, c, seenBy) {
     const from = Date.now(), mine = () => closings.get(profileId) === c && reg.browsers[profileId] === c.rec; let seen = 0;   // when its browser was last seen standing: the driver's own time begins there
     for (;;) {
-      const b = c.browsers.some(standsStill), t = Date.now(); if (b) seen = t;
-      if (!b && !standsStill(c.driver)) break;
+      const b = c.browsers.some(standsAtAll), t = Date.now(); if (b) seen = t;
+      if (!b && !standsAtAll(c.driver)) break;
       if (!mine()) return;
       if (t - from >= CLOSE_BOUND_MS || (!c.answered && t - c.begun >= CLOSE_BOUND_MS /* it never went out, or nobody told: the first command after that waits no more */) || (!b && c.answered && t - Math.max(c.answered, seen) >= CLOSE_ALONE_MS)) {
+        if (!standsStill(c.driver) && !c.browsers.some(standsStill)) break;   // only threads of them are left: past the bound that is gone too, or a view's next ask would have the driver's program start one that no record names
         const p = profile(profileId);
         if (c.answered && p && await behindDriver(c.rec, p) === 'none' && mine()) await takeEmpty(c.rec, p, 'it had answered its close and lived on');
         return;
@@ -6824,6 +6830,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       rec.socketRoot = startRootE;   // r9757 (2): its calls carry the root this start's look decided (its pairs' own root still wins)
       commit();
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } } // r2 M1: a dead daemon's browser is ended first
+      if (prev && !F.pidAlive(prev.pid)) await wholeEnd(prev.pid, prev.starttime);   // row B-a756: one that ended by itself a moment ago: its number is still answered to the ask below, and would be taken for a driver to join
       let info = null;
       const askedAt = now();   // r9766 (d): the wait is counted from the ask (its bound is part of it), never from its refusal
       try { info = await rt.info(null, { extraEnv: env0 }); } catch { info = null; }
@@ -9871,6 +9878,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       // VERIFY r2 M1: the daemon is gone (its own close, or the SIGKILL above) — its browser must be too: a moment to
       // exit by itself, then the recorded identity is ended (a SIGKILLed daemon leaves its Chrome holding the lock)
       if (!left) {
+        await wholeEnd(rec.pid, rec.starttime);   // row B-a756
         // a moment for it to exit by itself (the recorded browser, or — verify r3 — whatever holds a minted directory's lock)
         const holderAlive = () => (rec.browser && F.pidAlive(rec.browser.pid)) || [rec.browser && rec.browser.dir, p && p.dir].filter(Boolean).some((d) => { const l = F.readSingletonLock(d); return !!(l && l.host === os.hostname() && F.pidAlive(l.pid)); });
         for (let i = 0; i < 15 && holderAlive(); i++) await sleep(100);
