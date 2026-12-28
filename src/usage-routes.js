@@ -988,12 +988,14 @@ async function refreshViaCliPanel(key) {
   // AND a window sidecar keyed to an id that no longer names anything. FALSE,
   // not true: no reading was recorded, and the caller's backoff is the right
   // response to a panel whose subject vanished.
-  if (!isGlobal && !(accounts.list().accounts || []).some((x) => x.id === key)) {
+  const rowGone = () => {
+    if (isGlobal || (accounts.list().accounts || []).some((x) => x.id === key)) return false;
     if (typeof accounts.held === 'function' && accounts.held()) console.log(`[usage] the /usage panel for ${key} answered while the accounts list could not be read — the reading is not filed`);   // r3044 (5)
     else console.log(`[usage] the /usage panel for ${key} answered after the account was removed — discarding the reading`);
     logProbe('account-removed');
-    return false;
-  }
+    return true;
+  };
+  if (rowGone()) return false;
   const paused = [_onDemandUsageAt[key], _onDemandUsageBy[key]]; _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'panel';
   // WHEN WAS IT TOLD, AND TO WHOM (主开发 r18190 / r18193, src/server/usage-answer.js): refused by the vendor, the program prints its stored
   // figures, up to an hour old, without a word of it. That holds for the machine's own sign-in: its store is the home's, shared with every
@@ -1001,6 +1003,8 @@ async function refreshViaCliPanel(key) {
   // the row's identity, its window, its holds and its claims are left as they are
   const told = await usageAsks().tell(ask, { reading: cliPanel });
   probeRec.told = told;
+  // …and once more behind that wait, which may take a second: from here to the write nothing else is awaited
+  if (rowGone()) { [_onDemandUsageAt[key], _onDemandUsageBy[key]] = paused; return false; }
   // NOBODY WAS ASKED: under a minute old, the program answers out of its store, and that figure is another row's, or may be. No old answer of
   // this row's: it leaves no mark and starts no pause; the row can be read when that minute is over
   // (one that has passed the minute since may have been asked for: that is the other case)
@@ -1507,6 +1511,8 @@ app.post('/api/usage/refresh', async (req, res) => {
   if (panelFirst) skipped.push({ sessionId: null, why: 'the last answer was one the program already held — the panel first' });
   /** the chat's rung → did it answer the press. `behind` = asked after a panel that could ask nobody */
   const askChat = async (behind = false) => {
+    // nor is the chat of a row on its way asked (as the panel, r18363): its program reads that same folder, and answers for whoever is signed in there
+    if (typeof accounts.leavingOf === 'function' && accounts.leavingOf(key)) return false;
     try {
       const viaSession = await probeUsageForAccountKey(key, { detailed: true, waited: behind && noTurn, ownRoad: async () => !behind && key !== '__global__' && await ownPanel() });
       if (viaSession && Array.isArray(viaSession.skipped)) skipped = [...skipped, ...viaSession.skipped];

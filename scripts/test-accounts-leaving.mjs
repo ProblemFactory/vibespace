@@ -97,11 +97,11 @@ console.log('E. the pool\'s dialog');
 console.log('F. the usage read');
 {
   const UF = 'src/usage-routes.js', URTEXT = fs.readFileSync(path.join(REPO, UF), 'utf8'), UR = require(path.join(REPO, UF));
-  const reads = async (mod) => { const x = await poolOf(AccountManager), dir = x.L.d, count = path.join(dir, 'starts.log'), bin = path.join(dir, 'claude'), routes = {}, data = path.join(dir, 'data');
+  const reads = async (mod, { chat = async () => false } = {}) => { const x = await poolOf(AccountManager), dir = x.L.d, count = path.join(dir, 'starts.log'), bin = path.join(dir, 'claude'), routes = {}, data = path.join(dir, 'data');
     fs.writeFileSync(bin, `#!/bin/sh\necho start >> '${count}'\nprintf 'Current session: 3%% used\\n'\n`, { mode: 0o755 }); const starts = () => { try { return fs.readFileSync(count, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
     const app = { get() { }, post(p, ...h) { routes[p] = h[h.length - 1]; }, put() { }, delete() { }, use() { }, locals: {} };
     const u = hush(() => mod.setupUsage({ app, accounts: x.am, hosts: null, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), USAGE_CACHE_FILE: path.join(data, 'usage-cache.json'), USAGE_CACHE_DIR: path.join(data, 'usage-cache'),
-      CODEX_SESSIONS_DIR: path.join(dir, 'codex-sessions'), META_DIR: path.join(data, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(data, 'session-buffers'), probeUsageForAccountKey: async () => false, onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin }));
+      CODEX_SESSIONS_DIR: path.join(dir, 'codex-sessions'), META_DIR: path.join(data, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(data, 'session-buffers'), probeUsageForAccountKey: chat, onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin }));
     const press = () => new Promise((done) => { const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { done({ code: this.code, body: b }); return this; } }; Promise.resolve(hush(() => routes['/api/usage/refresh']({ headers: {}, body: { account: x.own } }, res))).catch((e) => done({ code: 'threw', body: String(e && e.message) })); });
     const each = {}; for (const how of ['elsewhere', 'unproven', 'removed']) { const back = how === 'removed' ? x.am.going(x.own) : (x.am._leaves(x.own, how), () => x.am._stays(x.own)), n = starts(), read = await hush(() => u.refreshViaCliPanel(x.own)), v = u.panelVerdictFor(x.own) || {}, said = await press(); each[how] = { read, outcome: v.outcome, why: v.wallWhy, said: said.body && said.body.wall, code: said.body && said.body.code, starts: starts() - n }; back(); }
     const n = starts(); await hush(() => u.refreshViaCliPanel(x.own)); return { each, free: starts() - n }; };
@@ -109,6 +109,26 @@ console.log('F. the usage read');
   ok(all(r).length === 3 && all(r).every(([how, v]) => v.read === false && v.outcome === 'not-probed' && v.starts === 0 && (v.said || {}).code === 'leaving' && v.said.how === how) && r.free === 1, 'F no usage read starts on a row that is on its way: recorded as not probed, and the person\'s press is told which way; behind it the read starts as ever', r);
   const rx = await reads(MUT.load(UF, anchored(URTEXT, "const how = typeof accounts.leavingOf === 'function' ? accounts.leavingOf(key) : null;", 'const how = null;', 'the read never asks'), 'read-never-asks'));
   ok(all(rx).every(([, v]) => v.starts >= 1), 'RED CONTROL (the read never asks): the program starts on another account\'s sign-in, and its numbers are filed as this row\'s', rx);
+  // THE RUNNING CHAT OF SUCH A ROW reads the same folder: a press does not ask it either (first, or behind the panel's refusal)
+  const CHAT = "    if (typeof accounts.leavingOf === 'function' && accounts.leavingOf(key)) return false;\n    try {\n";
+  const chatted = async (mod) => { let asks = 0; const v = await reads(mod, { chat: async () => { asks++; return { parsed: { ok: 1 }, target: 'row', identityVerified: false, sessionId: 's1' }; } }); return { asks, said: all(v).map(([, e]) => (e.said || {}).code || e.code || null) }; };
+  const c1 = await chatted(UR), c2 = await chatted(MUT.load(UF, anchored(URTEXT, CHAT, '    try {\n', 'the chat is asked'), 'chat-is-asked'));
+  ok(c1.asks === 0 && c1.said.every((s) => s === 'leaving') && c2.asks >= 1 && c2.said[0] !== 'leaving', 'F a press on a row that is on its way asks the running chat of that row nothing: the refusal says which way (RED CONTROL, the chat asked: its answer is shown as this row\'s)', { c1, c2 });
+  // THE ROW GOES WHILE THE ANSWER'S TIME IS LOOKED FOR: nothing is written of it
+  const goes = async (mod) => {
+    let seen = 0; const real = AccountManager.prototype.list, v = await poolOf(AccountManager);
+    const dir = v.L.d, data = path.join(dir, 'data-goes'), started = path.join(dir, 'goes.log'), bin = path.join(dir, 'claude-goes');
+    fs.writeFileSync(bin, `#!/bin/sh\necho start >> '${started}'\nprintf 'Current session: 3%% used\\n'\n`, { mode: 0o755 });
+    v.am.list = function (...a) { const l = real.apply(this, a); if (!fs.existsSync(started)) return l; if (seen++ === 0) return l; return { ...l, accounts: (l.accounts || []).filter((r) => r.id !== v.own) }; };   // it stands at the first look behind the program, and is gone at the next
+    const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
+    const u = hush(() => mod.setupUsage({ app, accounts: v.am, hosts: null, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), USAGE_CACHE_FILE: path.join(data, 'usage-cache.json'), USAGE_CACHE_DIR: path.join(data, 'usage-cache'),
+      CODEX_SESSIONS_DIR: path.join(dir, 'codex-sessions'), META_DIR: path.join(data, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(data, 'session-buffers'), probeUsageForAccountKey: async () => false, onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin }));
+    const answered = await hush(() => u.refreshViaCliPanel(v.own));
+    const files = (() => { try { return fs.readdirSync(path.join(data, 'usage-cache')).filter((f) => f.startsWith(v.own)); } catch { return []; } })();
+    return { answered, looks: seen, files: files.length };
+  };
+  const g1 = await goes(UR), g2 = await goes(MUT.load(UF, anchored(URTEXT, '  if (rowGone()) { [_onDemandUsageAt[key], _onDemandUsageBy[key]] = paused; return false; }\n', '', 'not asked again'), 'not-asked-again'));
+  ok(g1.answered === false && g1.files === 0 && g1.looks === 2 && g2.files > 0, 'F a row that goes while the time of its answer is looked for: nothing is written of it (RED CONTROL, the list not asked again: a usage file of an account that is gone)', { g1, g2 });
 }
 stop();
 report('test-accounts-leaving');
