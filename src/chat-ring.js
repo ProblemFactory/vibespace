@@ -90,6 +90,21 @@ function owedOf(records) {
   return owed;
 }
 
+/** WHAT IS STILL OWED OF THE RECORDS THAT ARE LEFT OUT, by the words of all of them: `gone` = those that go, `kept` = those that stay (null: a line that is none of these) → the places in `gone` of a message's own records and its
+ *  'handed' word, and of the queue's last word where `kept` has none and it lists any item. For the trim below, and for a chat's list drawn from its clear on (row B-8656: src/window-conversation.js sinceCleared) */
+function owedIn(gone, kept) {
+  const owed = owedOf([...gone, ...kept]), lastQueue = kept.some((r) => r && r.type === 'queue_changed') ? -1 : gone.findLastIndex((r) => !!r && r.type === 'queue_changed'), pick = [];
+  for (let i = 0; i < gone.length; i++) {
+    const r = gone[i];
+    if (!r) continue;
+    const own = ownIdOf(r);
+    if (own && owed.has(own)) pick.push(i);
+    else if (i === lastQueue && itemsOf(r).length) pick.push(i);   // the strip's record: any item (a frame VibeSpace typed has no msgId)
+    else if (r.type === 'input_handover' && r.state === 'handed' && idsOf(r.msg_ids).some((id) => owed.has(id))) pick.push(i);
+  }
+  return pick;
+}
+
 /** → { buffer, cut, carried, carriedChars, dropped, droppedIds } — the ring after its trim (the same string when the text that
  *  is not owed is within `max`). `owedChars` = what the last trim of this ring carried (the caller's memory, trimRing below). */
 function trimRingOf(buffer, { max = RING_MAX, keep = RING_KEEP, owedMax = OWED_MAX, owedChars = 0 } = {}) {
@@ -103,19 +118,7 @@ function trimRingOf(buffer, { max = RING_MAX, keep = RING_KEEP, owedMax = OWED_M
   goneLines.pop();   // what follows the cut part's last newline is the start of the kept tail's first line (or nothing)
   const goneRecs = goneLines.map((l) => (marked(l) ? parse(l) : null));
   const tailRecs = MARKS.some((m) => tail.includes(m)) ? tail.split('\n').filter(marked).map(parse) : [];
-  const owed = owedOf([...goneRecs, ...tailRecs]);
-  const tailHasQueue = tailRecs.some((r) => r && r.type === 'queue_changed');
-  let lastQueue = -1;
-  if (!tailHasQueue) for (let i = goneRecs.length - 1; i >= 0; i--) if (goneRecs[i] && goneRecs[i].type === 'queue_changed') { lastQueue = i; break; }
-  const pick = [];
-  for (let i = 0; i < goneRecs.length; i++) {
-    const r = goneRecs[i];
-    if (!r) continue;
-    const own = ownIdOf(r);
-    if (own && owed.has(own)) pick.push(i);
-    else if (i === lastQueue && itemsOf(r).length) pick.push(i);   // the strip's record: any item (a frame VibeSpace typed has no msgId)
-    else if (r.type === 'input_handover' && r.state === 'handed' && idsOf(r.msg_ids).some((id) => owed.has(id))) pick.push(i);
-  }
+  const pick = owedIn(goneRecs, tailRecs);
   // THE LAST GUARD (OWED_MAX): the newest first; what does not fit goes — and is SAID (trimRing), never silently
   const keepIdx = new Set(), droppedIds = [], droppedKinds = { message: 0, queue: 0, handover: 0 };
   let size = 0;
@@ -155,4 +158,4 @@ function trimRing(buffer, session = null, id = null, opts = {}) {
   return r.buffer;
 }
 
-module.exports = { RING_MAX, RING_KEEP, OWED_MAX, MARKS, owedOf, trimRingOf, trimRing };
+module.exports = { RING_MAX, RING_KEEP, OWED_MAX, MARKS, owedOf, owedIn, trimRingOf, trimRing };

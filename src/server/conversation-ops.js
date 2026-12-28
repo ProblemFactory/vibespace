@@ -1905,7 +1905,7 @@ const typedRun = { begins: (s, name = '') => { const id = s.backendSessionId || 
   none: (s) => (typedRuns.get(s) || {}).none === true,   // (…and it was said)
   is: (s) => { const id = (typedRuns.get(s) || {}).id; return !!id && (s.backendSessionId === id || s.claudeSessionId === id); }, unproven: (s) => typedRun.is(s) && !muchOf(s) };   // (a window that shows another conversation by now is that one's)
 function noteEnd(activeSessions, id, session) {
-  const unread = session ? session._metaUnread : null, own = session && activeSessions.get(id) === session ? (unread ? unread.conv : addressableId(session)) : null; if (!own) return;
+  const unread = session ? session._metaUnread : null, own = session && activeSessions.get(id) === session ? (unread ? unread.conv : addressableId(session)) || require('../window-standing.js').endsIn(session) : null; if (!own) return;   // (row B-8656: a chat that is nobody for the moment ends in the one its clear began, and a Resume of that one finds this run's box)
   let ends = lastEnds.get(activeSessions);
   if (!ends) lastEnds.set(activeSessions, ends = new Map());
   const k = endKey((unread || session).backend, own), chats = ends.get(k)?.chats || new Map();

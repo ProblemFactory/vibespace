@@ -387,6 +387,10 @@ await section('⑥ the end of a run, and a Resume', async () => {
   // …and a run that nobody can resume ends with what it had
   const last = hub.conv('run-2'); last.stop([last.send('before', B)]); await hub.pics.idle(); const had = last.rows().length, end = hub.putback.atEnd(last.s, 'run-2', leftOf([last.send('it waited', C)]), null); await new Promise((r) => setImmediate(r)); await hub.pics.idle();
   ok(had === 1 && end.lost === true && last.rows().length === 0 && is(hub.files(), [`${sha(A)}.png`]), 'a run without a conversation of its own: nobody can resume it, and its pictures end with it', { end, files: hub.files() });
+  // …but one whose next conversation, begun by a clear, was not taken as its own yet can be: that one is there (主开发 r18599)
+  const cleared = async (put, more = {}) => { const h = hubOn(undefined, put ? { put } : {}), e = h.conv('run-1'); Object.assign(e.s, { _nobody: { was: 'c0000000-0000-4000-8000-000000000002', named: CID, left: true, why: 'left-out' } }, more); const said = h.putback.atEnd(e.s, 'run-1', leftOf([e.send('it waited', A)])); await h.pics.idle(); return [said.lost === true, e.rows().length, e.box().startsWith('it waited')]; };
+  const goes = await cleared(), term = await cleared(undefined, { mode: 'terminal' }), rn = await cleared(red(PUT_REL, 'conv = addressableId(session) || endsIn(session))', 'conv = addressableId(session))', 'nobody ends in no conversation'));
+  ok(is(goes, [false, 1, true]) && is(term, [true, 0, true]) && is(rn, [true, 0, true]), 'a chat that ended before its next conversation was taken gives its waiting message back with its picture (RED, the id it holds alone: told as lost, and the picture is gone)', { goes, term, rn });
 });
 
 await section('⑦ the door', async () => {

@@ -193,6 +193,10 @@ say('— ③ who keeps or takes nothing —');
   const n1 = notes(OPS), n2 = notes(M.load(PARTS.ops, anchored(read(PARTS.ops), "?.chats.get(host || '')", '?.chats.values().next().value', 'the machine is not asked'), 'any-machine'));
   ok(n1.here === null && n1.there === 'there' && n1.after === null, 'a run is found by its own machine\'s conversation: never by a copy\'s elsewhere, another harness\'s, a terminal, or a run that is no longer the listed one', n1);
   ok(n2.here === 'there', `RED (the machine not asked): the copy's run is taken for this one's — ${J(n2)}`);
+  // a chat that ended while its next conversation, begun by a clear, was not taken as its own yet (主开发 r18599): a Resume of that one finds the box; a terminal's hook is no such word
+  const next = (O) => { const live = new Map(), [was, named] = [CID(), CID()], end = (mode) => { const x = { mode, backend: 'claude', claudeSessionId: null, backendSessionId: null, _nobody: { was, named, left: true, why: 'left-out' } }; live.set(mode, x); O.noteRun(live, mode, x); live.delete(mode); return [O.lastChatOf(live, 'claude', null, named), (O.endedPlaceOf(live, `claude:${named}`) || {}).at > 0]; }; return [end('terminal'), end('chat')]; };
+  const x1 = next(OPS), x2 = next(M.load(PARTS.ops, anchored(read(PARTS.ops), " || require('../window-standing.js').endsIn(session) : null;", ' : null;', 'nobody ends in no conversation'), 'nobody-ends'));
+  ok(J(x1) === J([[null, false], ['chat', true]]) && J(x2) === J([[null, false], [null, false]]), 'a chat that is nobody for the moment ends in the conversation its clear began, a terminal does not (RED, the id it holds alone: no Resume finds what it left)', { x1, x2 });
 }
 
 say('— ④ the hub restarted in between —');

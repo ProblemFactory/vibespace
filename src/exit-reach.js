@@ -87,7 +87,7 @@ const JOB_REFUSALS = Object.freeze(['job_not_running', 'job_no_owner', 'owner_no
  * verdict on the machine is the owner's own (exitVerdict over its ctxFor), at every call — so a job whose CONVERSATION runs on a
  * paired machine meets exactly that conversation's verdict (主开发 r5918 (1): `run` as it may, use / pull / push refused
  * remote_session as for the conversation itself), never a refusal of its own. A conversation idle between turns or waiting out a usage wall is running; one that ended, or came back from a
- * restart as history only, is not. → { ok: true } | { ok: false, code }
+ * restart as history only, or whose window went on with a new one (row B-8656), is not. → { ok: true } | { ok: false, code }
  */
 function jobCallerVerdict({ running = false, ownerId = null, ownerLive = false, jobHost = null } = {}) {
   if (!running) return { ok: false, code: 'job_not_running' };
@@ -870,7 +870,7 @@ function refusalWords(code, { machine = '', grant = 'run', has = {}, cmd = '', e
     // B-36d1 (主开发 r5861 (3)–(5)): a BACKGROUND JOB's own refusals — each says what a person does
     case 'job_not_running': return "this background job is not running — only a running job may use a machine's exit (as its conversation may)";
     case 'job_no_owner': return "this background job belongs to no conversation — a job uses a machine's exit only through its conversation's grant; the user creates it from a conversation the machine is open to (Who can use it, on the machine's row in the Remote tab)";
-    case 'owner_not_running': return `this job's conversation${owner ? ' ' + q(owner) : ''} is not running (it ended or was archived, or came back from a VibeSpace restart as history only) — a job uses a machine's exit only while its conversation runs; the user resumes that conversation (out of the archive, if it was archived), and the job's next call is judged again`;
+    case 'owner_not_running': return `this job's conversation${owner ? ' ' + q(owner) : ''} is not running (it ended or was archived, or came back from a VibeSpace restart as history only, or its window went on with a new conversation: a /clear, for one) — a job uses a machine's exit only while its conversation runs; the user resumes that conversation (out of the archive, if it was archived), and the job's next call is judged again`;
     case 'job_elsewhere': return `a background job uses a machine's exit only when it runs on the VibeSpace machine — this job is tied to ${where ? q(where) : 'another machine'}; nothing was sent — its conversation runs the command itself (vibespace-exit run)`;
     case 'ask_needs_person': return `commands on ${M} ask the user each time, and a background job cannot wait for an answer — nothing ran; the user can let this job's conversation run commands there without asking (${M}'s row → Who can use it → "Ask me each time" off), or the conversation runs it itself`;
     // lane machine-card-fold: an -EncodedCommand whose script cannot be SHOWN (not base64 / not UTF-16LE / over 64 KiB) never runs unread

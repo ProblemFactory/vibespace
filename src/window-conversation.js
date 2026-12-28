@@ -38,13 +38,16 @@ function wentOnIn(s) { const held = heldBy(s), now = runsNow(s).id; return held 
 
 /** A CHAT THAT WENT ON (row B-8656) HOLDS THE NEXT ONE, while what its program and its wrapper keep of their own is the program's: what they said before the clear is of the conversation before.
  *  `sinceCleared`: the records of its output ring (`recs`) that belong to the one it holds: those behind the clear's own line, wherever that stands in it. What asks a person something, and its answer,
- *  stays whenever it was said, for the program waits for it; and so does its word of what runs in the background, which it says again only when that changes. (A ring cut above that line holds nothing older.) */
+ *  stays whenever it was said, for the program waits for it; and so does its word of what runs in the background, which it says again only when that changes. (A ring cut above that line holds nothing older.)
+ *  A MESSAGE THAT STILL WAITS belongs to the one it will run in, though it was typed before the clear: `owedIn(gone, kept)`, the rule by which that ring keeps what is owed (src/chat-ring.js; handed in, for this file loads nothing), says which of its records those are */
 const ASKS = new Set(['control_request', 'control_response', 'control_cancel_request']), runsOn = (r) => r.type === 'system' && r.subtype === 'background_tasks_changed';
-function sinceCleared(recs, s) {
+function sinceCleared(recs, s, owedIn = null) {
   const last = recs.findLastIndex((r) => !!r && r.type === 'conversation_reset'); if (last < 0) return recs;   // (first of all: who reads a ring with no clear in it asks for no conversation's name)
   const now = heldBy(s) || (s && s._nobody && id(s._nobody.named)) || null; if (!now) return recs;
   const at = recs.findLastIndex((r, i) => i <= last && !!r && r.type === 'conversation_reset' && r.new_conversation_id === now);
-  return at < 0 ? recs : [...recs.slice(0, at).filter((r) => r && (ASKS.has(r.type) || runsOn(r))), ...recs.slice(at + 1)];
+  if (at < 0) return recs;
+  const gone = recs.slice(0, at), since = recs.slice(at + 1), waits = new Set(owedIn ? owedIn(gone, since) : []);
+  return [...gone.filter((r, i) => r && (ASKS.has(r.type) || runsOn(r) || waits.has(i))), ...since];
 }
 /** `sideSince`: the wrapper's own side file (`w`), without the goal and the list of steps of the conversation the window let go at `letGoAt`. A wrapper that heard the clear has put them down itself (`clearedAt`), and one that began
  *  since never had them; an older one still holds them, and of its goal it says when it was set */

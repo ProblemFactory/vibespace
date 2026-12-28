@@ -15,7 +15,7 @@ const PI = require('./proc-identity.js');   // B-55ac: the start a running row c
 // process-tree facts this sweep used to buy with one child process per item.
 const { isCliProcess, hasProcfs, readPpid, readChildPids } = require('./cli-identity.js');
 const { readJsonlTail } = require('./adapters/codex');
-const { wentOnIn, sinceCleared, sideSince } = require('./window-conversation.js');   // row B-8c35: a window's program can run another conversation than the window holds
+const { wentOnIn, sinceCleared, sideSince } = require('./window-conversation.js'), { owedIn } = require('./chat-ring.js');   // row B-8c35: a window's program can run another conversation than the window holds
 // A test suite's synthetic transcript is never a conversation (see the essay
 // in src/fixture-guard.js — one declaration, shared with the usage walk).
 const { isFixtureProjectDir, isFixtureSid } = require('./fixture-guard.js');
@@ -1971,7 +1971,7 @@ class SessionMessages {
       if (hitU !== undefined || !msg.message?.id) return hitU;
       return this._everyPlace ? jsonlPos.idx('m:' + msg.message.id) : jsonlPos.placeFrom('m:' + msg.message.id, begin, passed);
     };
-    const parsed = sinceCleared(bufferRecordsOf(session, buffer, kept, (rec) => KC.resolveRecord(rec, kept, (m) => console.warn(`[kept] ${this._sessionId || 'a session'}: ${m}`))), session);   // (row B-8656: a chat that was cleared: from the clear on)
+    const parsed = sinceCleared(bufferRecordsOf(session, buffer, kept, (rec) => KC.resolveRecord(rec, kept, (m) => console.warn(`[kept] ${this._sessionId || 'a session'}: ${m}`))), session, owedIn);   // (row B-8656: a chat that was cleared: from the clear on, and what still waits)
     // A ROTATED buffer can start with unmatched stdout-only records from mid-
     // history; anchor those just before the first matched record (not at the
     // very start) — much closer to their true position.

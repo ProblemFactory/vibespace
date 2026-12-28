@@ -430,7 +430,7 @@ let cliBase = D.base;
   ok(Object.keys(want).every((id) => got[id][0] === 409 && got[id][1] === want[id]), '⑨ refused by name, 409: owner not running (C) · a pending fork carrying the owner\'s id is never lent (D) · the job not running · no owner · the job record tied to a paired machine', got);
   const r8 = await D.call('GET', '/api/agent/exit', null, tok.j8);
   ok(r8.status === 200 && Array.isArray(r8.j.exits) && r8.j.exits.length === 0, '⑨ a job whose conversation runs on a paired machine passes the door (r5918 (1)) — its list is that conversation\'s (here: nothing granted)', r8);
-  ok(/it ended or was archived, or came back from a VibeSpace restart as history only/.test(got.j3[2]) && /the user resumes that conversation/.test(got.j3[2]) && /"Build Box"/.test(got.j7[2]) && /this job is tied to "Build Box"/.test(got.j7[2]),
+  ok(/it ended or was archived, or came back from a VibeSpace restart as history only, or its window went on with a new conversation: a \/clear, for one/.test(got.j3[2]) && /the user resumes that conversation/.test(got.j3[2]) && /"Build Box"/.test(got.j7[2]) && /this job is tied to "Build Box"/.test(got.j7[2]),
     '⑨ …each refusal says what a person does (resume the conversation; run it from the conversation) and names the machine', got);
   const un = await D.call('GET', '/api/agent/exit', null, 'jbt_nobody_' + 'z'.repeat(20));
   eq([un.status, un.j.code, un.j.error], [401, 'session_token_required', 'unknown job token'], '⑨ an unknown job token ⇒ 401');

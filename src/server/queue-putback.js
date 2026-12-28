@@ -27,7 +27,7 @@ const fs = require('fs');
 const path = require('path');
 const { queueDroppedOf, leftWaitingOf, leftMark, putbackNotice, mergeDraft, noteBelt, draftGoesOn, lateDraft, frontOf, standsAt, beltSwap, PUTBACK_SEP } = require('../queue-putback.js');
 const { waitsWithWrapper } = require('../queue-chips.js');   // PURE: a row that waits with the wrapper
-const { addressableId } = require('../claude-lock-capture.js');   // a fork that still carries its parent's id is no run of that conversation
+const { addressableId } = require('../claude-lock-capture.js'), { endsIn } = require('../window-standing.js');   // a fork that still carries its parent's id is no run of that conversation
 
 const SEEN_MAX = 32, FILE_READ_MS = 2000;   // the wrapper's own file, on this machine's disk: an end does not wait longer for it
 /** what the wrapper of run `id` says waits with it, read off the loop from its file in `dir` → the record; null: nothing waited, or there is no file; { unread }: nobody knows, and why */
@@ -109,9 +109,9 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
   /** the person's rows that waited with the wrapper as it published them last; none where its record at the end was read, and none whose start had gone out (`waits`) */
   const waitedAt = (session) => ((session._putbackSeen || []).some((x) => /-end-\d+$/.test(x)) ? [] : ((session._normalizer && session._normalizer._queue) || []).filter((r) => waitsWithWrapper(r) && r.kind === 'user' && r.waits !== false));
   /** THE RUN `id` ENDED. `left` = what waited with its wrapper by the wrapper's own file (leftOnFile), given back here where its own record was not read (one id for both); `conv` = the conversation
-   *  it was, none where it had no id of its own yet: nobody can resume it. → that put-back's facts for the `exited` frame (putbackNotice; `lost`: nothing brings the words back), or null:
+   *  it was, none where it had no id of its own yet: nobody can resume it (a chat whose next one is not taken yet ends in that one: row B-8656). → that put-back's facts for the `exited` frame (putbackNotice; `lost`: nothing brings the words back), or null:
    *  nothing waited, or its record said it already */
-  function atEnd(session, id, left = null, conv = addressableId(session)) {
+  function atEnd(session, id, left = null, conv = addressableId(session) || endsIn(session)) {
     if (!session || !id) return null;
     let facts = null, gone = [];
     try {
