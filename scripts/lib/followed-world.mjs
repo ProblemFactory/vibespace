@@ -65,7 +65,7 @@ export const worldIn = (DIR) => function world(T = HUB, { limitBytes = 1 << 20, 
     if (w.breaks) throw Object.assign(new Error('made up'), { code: 'EIO' });
     const { rows, offset, ino } = rowsOf(a.file), mm = listOf(a.id, rows, true), follow = mm.followRow.bind(mm);   // (the one file it was handed)
     mm.followRow = (r) => { w.told.push(w.turn); c.pass(w.costs); return follow(r); };
-    return { mm, at: rows.length ? { ino: w.other ? ino + 1 : ino, offset } : null, empty: !rows.length, stamp: { ino, byte: 0 }, facts: { chatStatus: null, historyNotLoaded: a.held ? 'transcript_reader_restarting' : null } };
+    return { mm, waiting: require(path.join(REPO, 'src/waiting-words.js')).of(rows), at: rows.length ? { ino: w.other ? ino + 1 : ino, offset } : null, empty: !rows.length, stamp: { ino, byte: 0 }, facts: { chatStatus: null, historyNotLoaded: a.held ? 'transcript_reader_restarting' : null } };
   })());
   const find = (f, { wide = false } = {}) => track((async () => (w.looks.push(wide), fs.existsSync(w.file(f.conv)) ? w.file(f.conv) : wide && fs.existsSync(w.elsewhere(f.conv)) ? w.elsewhere(f.conv) : null))());
   const tail = (file, o) => { const t = tailOf(file, o), p = Object.create(t); p.read = () => (!w.stuck ? track(t.read()) : w.stuck === true ? new Promise(() => { }) : w.stuck.then(() => track(t.read()))); return p; };   // (`stuck`: a disk that gives no answer · a promise: it answers then)

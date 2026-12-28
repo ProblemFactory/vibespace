@@ -412,6 +412,7 @@ const I_RECV = {
   // (the house form); never its message, which quotes the reading file's path (the key's file spelling)
   'src/dial-session-bridge.js|e': ['error', 'B-fb3d (lane bl-paired-term): a caught Error in the journal (the word of a new program, a port taken, a window\'s going) by its CODE, else its class NAME — never its message'],
   'data/bin/interactive-wrapper.js|e': ['error', 'row B-1c52 (lane bl-scratch, r18338): the log of an interactive conversation\'s wrapper — what could not be written, read or started, by the error\'s CODE, else its class NAME; never its message'],
+  'src/server/interactive-hand.js|e': ['error', 'row B-1c52 (lane bl-scratch, r18840): an act of a person in an interactive conversation that broke — the journal names the error by its CODE, else its class NAME; never its message, never a word of the person'],
   'src/server/dial-holds.js|e': ['error', 'B-fb3d (lane bl-paired-term): the held terminals\' journal — what could not be read, asked or recorded, by the error\'s CODE, else its class NAME; never its message'],
   'src/rate-limit-capture.js|e': ['error', 'r13008 (2): the capture\'s catch — its error field, which the engine\'s lane and demotion lines and the weekly-lanes unfold\'s report print'],
   'src/server/channels-wiring.js|e': ['error', 'row B-5418: the teams\' rooms that were not settled, in the journal by the error\'s CODE, else its NAME; never its message'],

@@ -87,6 +87,13 @@ function create({ sessionId, write, journal, told = () => { }, log = () => { }, 
     }
     return out.reverse();
   }
+  /** THE WHOLE OF ONE CALL, as the program made it: what the pages have of it may be cut. It stands in the journal for as long as it is held → its line, or null */
+  async function callOf(id) {
+    let b; try { b = await inTime(read(journal), diskMs); } catch (e) { log(`the journal could not be read: ${(e && (e.code || e.name)) || 'an error'}`); return null; }
+    const its = `,"type":"call","id":${Number(id)},`;
+    for (let at = b.lastIndexOf(its); at >= 0; at = at ? b.lastIndexOf(its, at - 1) : -1) { const from = at ? b.lastIndexOf(10, at - 1) + 1 : 0, to = b.indexOf(10, at); if (/^\{"n":\d+$/.test(b.toString('latin1', from, at)) && to > 0) try { return JSON.parse(b.toString('utf8', from, to)); } catch { return null; } }
+    return null;
+  }
   function lose(to) { const missing = { type: 'missing', from: last + 1, to }, count = to - last; lost += count; last = to; log(`${Number(count)} lines of the wrapper are in no journal any more`); tell(missing); }
   function one(o, final = here) {
     if (o.n <= last) return;   // told already, by the journal or by the stream
@@ -128,9 +135,10 @@ function create({ sessionId, write, journal, told = () => { }, log = () => { }, 
     if (o.n === undefined && Object.prototype.hasOwnProperty.call(W.ASKS, o.type)) return;   // a frame of our own: until the wrapper stands, its terminal gives back what comes
     if (!Number.isInteger(o.n) || !Object.prototype.hasOwnProperty.call(W.TOLD, o.type)) { log('the wrapper says something nobody knows'); return; }
     if (o.type === 'now') { clearTimeout(helloTimer); helloTimer = null; met = true; inOrder(async () => { const is = whoOf(o.facts); if (o.n < last || (who && is && is !== who)) { log(`another wrapper than the one that was heard up to ${Number(last)}`); last = 0; } who = is || who; await catchUp(o.n); now = { n: o.n, facts: o.facts, playing: o.playing, held: (o.held || []).map(({ body, ...more }) => more) }; tell(o); }); return; }
-    if (!W.TOLD[o.type].kept && o.type !== 'upto') { log('a line of the wrapper has a head nobody knows'); return; }
+    if (!W.TOLD[o.type].kept && o.type !== 'upto' && o.type !== 'line') { log('a line of the wrapper has a head nobody knows'); return; }
     if (!met) return;                                                  // whose lines these are is not known yet: they stand in the journal, and its answer to «hello» says up to where
     if (o.type === 'upto') { inOrder(async () => { await catchUp(o.n); if (Number.isInteger(o.rev) && o.rev !== shown && pages.size) astray(); }); return; }
+    if (o.type === 'line') { inOrder(async () => { await catchUp(o.n); if (same()) tell(o); }); return; }   // as it stands now, kept nowhere
     inOrder(async () => { if (o.n > last + 1) await catchUp(o.n - 1); one(o, same()); });
   }
 
@@ -159,9 +167,10 @@ function create({ sessionId, write, journal, told = () => { }, log = () => { }, 
      *  what is left of it is called off: it presses nothing when nobody waits for it any more */
     play(steps, id = newId()) { const wrong = W.wrongSteps(steps); return wrong ? Promise.resolve({ type: 'refused', id, asked: 'play', code: 'wrong-plan', why: wrong }) : ask({ type: 'play', id, steps }, W.longest(steps) + keysMs).then((r) => { if (r.type === 'silent') hand({ type: 'halt', id }); return r; }); },
     halt(id) { return hand({ type: 'halt', id }); },
-    /** a PERSON's keys: whoever calls this has proven one (ws-handler, `ws._personPage`). `seen` = the number of the screen they were pressed on */
-    keys(bytes, { seen, id = newId() } = {}) { return ask({ type: 'keys', id, bytes, ...(seen === undefined ? {} : { seen }) }, keysMs); },
+    /** a PERSON's keys: whoever calls this has proven one (ws-handler, `ws._personPage`). `seen` = the number of the screen they were pressed on · `now` = no look at the screen first: a Stop, which is wanted just where a program prints on and the machine has no time. It is wanted for as long as whoever pressed waits, and not at a turn behind that. (A wrapper that does not know the two words gets a key as any other) */
+    keys(bytes, { seen, now: atOnce, id = newId() } = {}) { return ask({ type: 'keys', id, bytes, ...(seen === undefined ? {} : { seen }), ...(atOnce === true && ((now && now.facts && now.facts.caps && now.facts.caps.keys) || []).includes('until') ? { now: true, until: Date.now() + keysMs } : {}) }, keysMs); },
     answer(call, body) { return hand(body === undefined ? { type: 'let-go', call } : { type: 'answer', call, body }); },
+    callOf,
     state: () => ({ heard: last, who, lost, over, looking: pages.size, now }),
     settled: () => queue,
   };

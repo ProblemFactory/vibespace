@@ -653,7 +653,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             let kept = null; try { kept = (await require('./server/boot-restore.js').keptRecordOf(`${backend}:${data.resumeId}`))?.meta || null; } catch { kept = null; }
             if (kept && typeof kept.name === 'string' && kept.name.trim()) { data.sessionName = kept.name.trim(); keptGiven = kept.nameExplicit === true; }
           }
-          const goesOnHere = () => data.mode === 'chat' && !!data.resume && !!data.resumeId && !data.fork;   // row B-cf46: the same conversation going on in a chat, whoever started it — never a fork, never a terminal
+          const goesOnHere = () => (data.mode === 'chat' || third) && !!data.resume && !!data.resumeId && !data.fork;   // row B-cf46: the same conversation going on in a chat, whoever started it — never a fork, never a terminal (one of the third mode has a box: row B-1c52)
           const keptChat = goesOnHere() && !OPS.lastChatOf(activeSessions, backend, data.hostId, data.resumeId) ? await OPS.keptChatOf(backend, String(data.resumeId)) : null;   // asked only where this hub's memory knows nothing
           // A RESUME THAT STATES NO ACCOUNT GOES TO THE ACCOUNT ITS CONVERSATION IS HELD ON (lane dead-socket-keeps-chat-meta
           // r2 — the ONE seam every door crosses: the page's Resume, the For-you reply reopen, an automation's open): the

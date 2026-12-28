@@ -686,7 +686,8 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // exited overlay) and lands as a telemetry event the admin collector
     // groups fleet-wide. TAIL-scan only — the buffer rotates and an old error
     // hours back must not label a normal exit.
-    const death = classifyCliDeath((session.buffer || '').slice(-4096), childCode);
+    const third = INTERACTIVE.isInteractive(session) ? INTERACTIVE.lastOf(session) : null, lastOut = third ? third.words : (session.buffer || '').slice(-4096);   // row B-1c52: the third mode keeps no output here, its wrapper says the last rows
+    const death = classifyCliDeath(lastOut, childCode);
     const exitReason = death?.reason;
     // Unresumable-conversation stamp (2.207.1): the CLI's canned error means
     // the transcript does not exist on this session's machine — arm the
@@ -694,7 +695,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // Tested INDEPENDENTLY of the classifier's first-match precedence (review
     // finding: another pattern winning must not skip arming the breaker).
     // …and not by a run that a TYPED flag began (row B-eccc, conversation-ops `typedRun`): it states its folder itself. Where nothing says that its program had that conversation, its end is kept as nobody's last run either (`neverHad`, below), or the next Resume would go by that folder and that account
-    const { typedRun } = require('./conversation-ops.js'), saysNone = exitReason === 'no_conversation' || /No conversation found with session ID/.test((session.buffer || '').slice(-4096));
+    const { typedRun } = require('./conversation-ops.js'), saysNone = exitReason === 'no_conversation' || /No conversation found with session ID/.test(lastOut);
     const lost = saysNone && typedRun.lost(session), neverHad = lost || typedRun.unproven(session);   // (`lost`: its program knows no such conversation; what its start had to note goes)
     if (saysNone && !lost && !typedRun.is(session)) {
       const cid = session.claudeSessionId || session.backendSessionId;
@@ -785,7 +786,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // row B-eccc: …nobody's last run (`neverHad`), but where its program did not say that it knows no such conversation, no waiting message starts that one behind it either.
     // One that ended with an error code of its own, almost nothing written and no screen drawn (a flag it does not know, typed beside that one), was left by nobody: that record stands as it was. (A code above 127 says a signal: an interrupt is a person leaving. So is «No, exit» at a
     // program's first question, with whatever code: it hid the cursor, or took the keys, to ask. How long it ran is not asked: a quiet run that breaks later is no person leaving either)
-    const out = String(session.buffer || ''), stumbled = !!byItself && byItself.code > 0 && byItself.code < 128 && !afterError && out.length <= 2048 && !/\x1b\[\?(?:25l|1049h|2004h)/.test(out);
+    const out = third && !third.never ? null : String(third ? third.words : session.buffer || ''), stumbled = out !== null && !!byItself && byItself.code > 0 && byItself.code < 128 && !afterError && out.length <= 2048 && !/\x1b\[\?(?:25l|1049h|2004h)/.test(out);
     if (neverHad && byItself && !saysNone && !stumbled) require('./boot-restore.js').keepEndOnOlderNow(`${session.backend || 'claude'}:${session.claudeSessionId || session.backendSessionId}`, afterError, byItself).then((kept) => { if (kept) broadcastActiveSessions(); }, (e) => console.warn(`[exit] ${id}: its end was not written on the record that stands of its conversation (${(e && e.code) || 'an error'})`));
     // B-f698: an UNEXPECTED exit while working is resumed ONCE by itself (no continue, no bill) + one For-you item;
     // a second one only notifies. The rule is PURE (exit-facts unexpectedExitVerdict) over the facts the line printed.
@@ -1752,7 +1753,9 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
 }
 
 // On startup, reconnect to existing dtach sockets
-  INTERACTIVE.wire({ dir: BUFFERS_DIR, toPages: broadcastToSession, moved: () => broadcastActiveSessions(), patch: (session, id, fields) => { if (session.sockName) patchSessionMeta(session.sockName, fields, { owner: id }); } });   // row B-1c52
+  INTERACTIVE.wire({ dir: BUFFERS_DIR, toPages: broadcastToSession, moved: () => broadcastActiveSessions(), patch: (session, id, fields) => { if (session.sockName) patchSessionMeta(session.sockName, fields, { owner: id }); },
+    words: (session, id) => require('./interactive-hand.js').takeOver(session, (texts) => putback.back(session, id, texts, { once: true })),
+    left: (session, id) => { void require('./terminal-cards.js').leftWaiting(session, id).then(({ left, conv }) => { if (left) { putback.atEnd(session, id, left, conv); keepMark(session, id); } }).catch((e) => console.warn(`[interactive] ${id}: what waited in its program was not given back: ${(e && (e.code || e.name)) || 'error'}`)); } });   // row B-1c52
   return { setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,

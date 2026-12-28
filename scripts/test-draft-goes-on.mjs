@@ -183,15 +183,25 @@ say('— ③ who keeps or takes nothing —');
   ok(f2.fork === BOTH && f2.next === null, `RED (a fork as well): the fork has them, the conversation has not — ${J(f2)}`);
   // a terminal in between has no box
   const term = async (mods) => { const hub = hubOn(folders(), { mods }), A = await hub.page(), cid = CID(), one = await typedAndEnded(hub, cid, A), t = await start(hub, cid, { mode: 'terminal' }), own = { terminal: box(hub, t), old: box(hub, one) }; await ends(hub, t); const two = await start(hub, cid); return { ...own, next: box(hub, two) }; };
-  const t1 = await term({}), t2 = await term(RED('create', "data.mode === 'chat' && !!data.resume", '!!data.resume', 'a terminal takes them along'));
+  const t1 = await term({}), t2 = await term(RED('create', "(data.mode === 'chat' || third) && !!data.resume", '!!data.resume', 'a terminal takes them along'));
   ok(t1.terminal === null && t1.old === BOTH && t1.next === BOTH, 'a terminal takes nothing and is no «last run»: the next chat finds the words', t1);
   ok(t2.terminal === BOTH && t2.next === null, `RED (a terminal as well): the words stand where no box is — ${J(t2)}`);
   // the same conversation's copy on another machine, and a run whose shown id is its source's
   const notes = (O) => { const live = new Map(), id = CID(), S = (o) => ({ mode: 'chat', backend: 'claude', claudeSessionId: id, ...o }), note = (k, x) => { live.set(k, x); O.noteRun(live, k, x); live.delete(k); };
     note('there', S({ host: 'm-1' })); const here = O.lastChatOf(live, 'claude', null, id), there = O.lastChatOf(live, 'claude', 'm-1', id); note('codex', S({ backend: 'codex' })); note('waits', S({ _forkRequested: true, _forkSourceId: id, claudeSessionId: id })); note('term', S({ mode: 'terminal' }));
-    O.noteRun(live, 'stale', S({})); return { here, there, after: O.lastChatOf(live, 'claude', null, id) }; };
+    O.noteRun(live, 'stale', S({})); const after = O.lastChatOf(live, 'claude', null, id); note('third', S({ mode: 'terminal', form: 'interactive' })); return { here, there, after, third: O.lastChatOf(live, 'claude', null, id) }; };
   const n1 = notes(OPS), n2 = notes(M.load(PARTS.ops, anchored(read(PARTS.ops), "?.chats.get(host || '')", '?.chats.values().next().value', 'the machine is not asked'), 'any-machine'));
   ok(n1.here === null && n1.there === 'there' && n1.after === null, 'a run is found by its own machine\'s conversation: never by a copy\'s elsewhere, another harness\'s, a terminal, or a run that is no longer the listed one', n1);
+  // …one of the third mode, Chat (interactive), has a box (row B-1c52): it takes the words along, and the next run of either kind finds them
+  const form = async (mods) => {
+    const hub = hubOn(folders(), { mods }), A = await hub.page(), cid = CID(); await typedAndEnded(hub, cid, A); const before = new Set(hub.active.keys()), errs = []; process.env.VIBESPACE_CHAT_INTERACTIVE = '1';
+    try { await quiet(() => hub.H.handle({ readyState: 1, _personPage: true, send: (t) => { const m = JSON.parse(t); if (m.type === 'error') errs.push(m.code || m.message); } }, { type: 'create', reqId: 'r' + (++seq), backend: 'claude', cwd: CWD, mode: 'terminal', form: 'interactive', resume: true, resumeId: cid, accountId: 'sub-a1', sessionName: 'Made up' })); } finally { delete process.env.VIBESPACE_CHAT_INTERACTIVE; }
+    const id = [...hub.active.keys()].find((k) => !before.has(k)); if (!id || hub.active.get(id).form !== 'interactive') throw new Error('the scene does not form: ' + (errs.join(' | ') || 'no such run'));
+    const own = hub.store.get('chat:' + id) ?? null; await ends(hub, { id, pty: hub.ptys.at(-1) }); const two = await start(hub, cid); return { own, next: box(hub, two) };
+  };
+  const i1 = await form({}), i2 = await form(RED('create', "(data.mode === 'chat' || third)", "data.mode === 'chat'", 'the third mode has no box')), n3 = notes(M.load(PARTS.ops, anchored(read(PARTS.ops), "(session.mode === 'chat' || session.form === 'interactive')", "session.mode === 'chat'", 'its end is no last run'), 'third-no-last-run'));
+  ok(n1.third === 'third' && i1.own === BOTH && i1.next === BOTH, 'one of the third mode has a box: the words go on into it, and from it into the next chat', { i1, third: n1.third });
+  ok(i2.own === null && i2.next === null && n3.third === null, `RED (as a terminal): it does not have them, and the next chat finds an empty box; its end is no «last run» — ${J([i2, n3.third])}`);
   ok(n2.here === 'there', `RED (the machine not asked): the copy's run is taken for this one's — ${J(n2)}`);
   // a chat that ended while its next conversation, begun by a clear, was not taken as its own yet (主开发 r18599): a Resume of that one finds the box; a terminal's hook is no such word
   const next = (O) => { const live = new Map(), [was, named] = [CID(), CID()], end = (mode) => { const x = { mode, backend: 'claude', claudeSessionId: null, backendSessionId: null, _nobody: { was, named, left: true, why: 'left-out' } }; live.set(mode, x); O.noteRun(live, mode, x); live.delete(mode); return [O.lastChatOf(live, 'claude', null, named), (O.endedPlaceOf(live, `claude:${named}`) || {}).at > 0]; }; return [end('terminal'), end('chat')]; };

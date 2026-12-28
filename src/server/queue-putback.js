@@ -23,6 +23,8 @@
 // ITS THIRD ACT (row B-b79a): atEnd — WHAT WAITED WITH A WRAPPER THAT WAS ENDED FROM OUTSIDE. One that ends says the person's words itself (the record above); one that is killed cannot, so its
 // own file says at any moment what that record would hold (PURE leftWaitingOf). Each end reads it (leftOnFile): the program's exit, the re-attach ladder's end, Terminate, a socket found dead at
 // the hub's start, a second run of one conversation that is retired. The words go into the ended run's box, as that record's would, and on from there by goesOn.
+// ITS FOURTH ACT (row B-1c52): back — WORDS OF A PERSON THAT ONE PROGRAM DID NOT TAKE, OR GAVE BACK, in the third mode, Chat (interactive), where the program has its own list of what waits
+// (src/server/interactive-hand.js). Not from a record of a wrapper: whole, however long. What still waited as that program ended comes by atEnd, off its conversation's own file.
 const fs = require('fs');
 const path = require('path');
 const { queueDroppedOf, leftWaitingOf, leftMark, putbackNotice, mergeDraft, noteBelt, draftGoesOn, lateDraft, frontOf, standsAt, beltSwap, PUTBACK_SEP } = require('../queue-putback.js');
@@ -61,7 +63,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
   }
   /** a record's words in front of what the box `key` holds; `run`: the run whose box it is, for the belt (none: it has ended) */
   function land(run, key, d, store) {
-    const id = key.slice(5), put = d.by === 'stop' ? 'Stop put' : `the wrapper (${d.by}) put`;   // B-4f35: whose put-back it is
+    const id = key.slice(5), put = d.by === 'hand' ? 'the hand of a person put' : d.by === 'stop' ? 'Stop put' : `the wrapper (${d.by}) put`;   // B-4f35: whose put-back it is
     const { text, count, prepended } = mergeDraft(store.get(key), d.items);
     const note = (version, prefix) => { if (run) run._putbackBelt = noteBelt(run._putbackBelt, { version, prefix }); };
     // lane lg-recovery (主开发 r3890): the drafts cannot be read — the words go to the open pages (each keeps them as typed text) or,
@@ -146,6 +148,11 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
     } catch (e) { log(`[queue-putback] ${id}: what waited with it was not given back: ${(e && (e.code || e.name)) || 'error'}`); }
     return facts;
   }
+  /** `texts`, the oldest first, in front of the box of the run `id`, or of the one its conversation went on in → do they stand there. No store of drafts: whoever asked keeps them. `once`: from the record of a hub before this one; a page may have laid them there itself */
+  function back(session, id, texts, { once = false } = {}) {
+    const store = draftsOf(), items = texts.map((text) => ({ text })); if (!store || !id || !session) return false;
+    try { const to = boxNow(store, id), run = to === 'chat:' + id ? session : activeSessions.get(to.slice(5)); if (once && standsAt(String(store.get(to) || ''), texts.join(PUTBACK_SEP))) return true; land(run, to, { by: 'hand', dropId: 'none', items, omitted: 0 }, store); keepBelt(store, to.slice(5), run && run._putbackBelt); return true; } catch (e) { log(`[queue-putback] ${id}: words were not put back: ${(e && (e.code || e.name)) || 'error'}`); return false; }
+  }
   /** the mark of what `atEnd` gave back to this run, once the drafts are on the disk. null: nothing was, or the disk does not have them yet: words that come back twice are better than words that never do */
   async function keptBack(session) {
     const store = session && session._waitedBack ? draftsOf() : null;
@@ -185,7 +192,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
     };
     try { store.whenRead(begin); } catch (e) { log(`[draft] ${id}: the box of the ended run ${from} did not go on: ${(e && (e.code || e.name)) || 'error'}`); }
   }
-  return { onLiveRecord, goesOn, atEnd, keptBack };
+  return { onLiveRecord, goesOn, atEnd, back, keptBack };
 }
 
 module.exports = { create, leftOnFile, endedBelt, SEEN_MAX };

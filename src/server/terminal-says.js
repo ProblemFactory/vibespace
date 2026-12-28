@@ -281,7 +281,9 @@ function create({ activeSessions, standing = () => require('./window-standing.js
 
   /** has the program of this terminal said a word of itself so far? One that has says the next ones too */
   const hasTold = (s) => { const k = s && KEPT.get(s); return !!(k && tells(s) && (k.says || k.heard)); };
-  const saysOf = (s) => { const k = s && KEPT.get(s); return k && k.says && (here(s) || tells(s) || (there(s) && k.link === helloOf(s.host))) ? { is: k.says.is, kind: k.says.kind } : before(s); };
+  const saysOf = (s) => { const k = s && KEPT.get(s), h = helperOf(s); return h || (k && k.says && (here(s) || tells(s) || (there(s) && k.link === helloOf(s.host))) ? { is: k.says.is, kind: k.says.kind } : before(s)); };
+  /** …of the third mode: one of its helpers asks for a permission. Its program says and writes nothing of it while VibeSpace holds that call: the window's card is the only place where it stands */
+  const helperOf = (s) => { const v = s && s.form === 'interactive' ? require('./interactive-road.js').rowOf(s) : null; return v && v.waits && v.waits.kind === 'helper' ? { is: 'waiting', kind: 'permission' } : null; };
   /** …of the third mode, where there is no record: a page of its program's own stands before its start (which folder it may trust), or it waits by its own word to its terminal. The list says so; an item is made of a record's word alone */
   const before = (s) => { const v = s && s.form === 'interactive' ? require('./interactive-road.js').rowOf(s) : null; return v && v.waits ? { is: 'waiting', kind: v.waits.kind === 'permission' ? 'permission' : 'input' } : null; };
   function digest() { let out = ''; for (const [id, s] of activeSessions) { const v = saysOf(s); if (v) out += `${id}:${v.is}:${v.kind || ''},`; } return out; }

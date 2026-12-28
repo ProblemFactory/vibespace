@@ -69,7 +69,7 @@ const LATER = {
   /** four keys of a page in a flood, one behind the other as its door sends them, all pressed on the screen of now */
   four: async (a) => { a.write('f'); await a.until(() => a.t.shown().rows.some((x) => /^flood \d/.test(x)), 'its first rows'); await a.sleep(1000); const seen = a.t.shown().rev; a.k = []; for (let i = 0; i < 4; i++) a.k.push(await a.key('z', seen)); await a.key('s'); await a.until(() => a.has(/^stopped$/), 'it stops'); },
   /** every look takes longer than a look may be old (a machine that has no time for it): a key, then a plan; then it has time again */
-  slow: async (a) => { slow(a, true); a.k = await a.key('z', a.t.shown().rev); a.r = await a.t.session.play(waits('line 1', ['l'], 60000)); slow(a, false); await a.t.session.settled(); a.k2 = await a.key('l', a.t.shown().rev); await a.until(() => a.has(/^line \d$/), 'its row'); },
+  slow: async (a) => { slow(a, true); a.k = await a.key('z', a.t.shown().rev); a.kn = await a.t.session.keys('z', { now: true }); a.r = await a.t.session.play(waits('line 1', ['l'], 60000)); slow(a, false); await a.t.session.settled(); a.k2 = await a.key('l', a.t.shown().rev); await a.until(() => a.has(/^line \d$/), 'its row'); },
 };
 /** a hub that waits long for its wrapper: what ends a plan here is the wrapper */
 const waitsFor = (keysMs) => ({ hub: (o) => HUB.create({ ...o, keysMs }) }), patient = waitsFor(20000);

@@ -23,7 +23,7 @@ export function wrapped({ hub = require('../../src/server/interactive-session.js
     const pty = require('node-pty'), journal = path.join(world.ROOT, 'wrapper.journal'), meta = path.join(world.ROOT, 'wrapper.json');
     const start = { calls: calls || Object.fromEntries(events.map((ev) => [ev, { hold: hold[ev] || 0 }])), words: [133, 7501], answers: [{ osc: 7501, ask: '?', say: '?' }], ...more };
     const argv = [process.execPath, wrapper, journal, meta, process.execPath, program || FAKE, ...(program ? ['__VIBESPACE_DOOR__'] : args)], sock = path.join(world.ROOT, 'data', 'sockets', 'one'); let proc = null, gone = false, first = null, greeted = false, late = behind ? [] : null;
-    let shown = null, asked = false, counts = null, keysOut = 0, deaf = false, facts = null, last = Date.now(), lines = 0, half = 0, answers = 0; const open = new Map(), told = [], heard = [], wrote = [];
+    let shown = null, asked = false, counts = null, keysOut = 0, deaf = false, facts = null, last = Date.now(), lines = 0, half = 0, answers = 0; const open = new Map(), over = new Set(), told = [], heard = [], wrote = [];
     /** this hub's own end of it: the wrapper itself, or a client of dtach */
     function join([file, ...rest], more = {}) {
       const p = proc = pty.spawn(file, rest, { ...size, cwd: world.PROJ, env: { ...env, ...more }, name: 'xterm-256color' });
@@ -74,8 +74,11 @@ export function wrapped({ hub = require('../../src/server/interactive-session.js
       if (o.type === 'facts') { facts = o; if (!asked) looks(); if (!greeted) { greeted = true; session.hello(); } }   // the hub greets whoever speaks first, as in the product. (Whoever asked whether all is at rest may have asked for a screen before this line was read: then nobody greeted, and a scene that counts the answers waited for one that could not come. First try of a hosted run, 12-28)
       else if (o.type === 'now') facts = o.facts;
       else if (o.type === 'word') word(o.osc, o.text);
-      else if (o.type === 'call') { const c = called(o.name, o.body, { answer: (j) => { if (o.until) session.answer(o.id, j); }, refuse: () => fault('the wrapper refuses no call'), broken: () => fault('the wrapper breaks no call off') }); open.set(o.id, c); }
-      else if (o.type === 'call-end') { const c = open.get(o.id); open.delete(o.id); if (c && o.by === 'program') c.closed(); }
+      else if (o.type === 'call') {
+        const was = open.get(o.id); if (was && was.open) { was.hands.old = true; was.letGo(); }   // a new hub is told again of a call that stands: it hears it as one of its own, and the one the hub before it had is put away, nobody answered
+        const hands = { answer: (j) => { if (o.until && !over.has(o.id) && !hands.old) session.answer(o.id, j); }, refuse: () => fault('the wrapper refuses no call'), broken: () => fault('the wrapper breaks no call off') }, c = called(o.name, o.body, hands); c.hands = hands; open.set(o.id, c);
+      }
+      else if (o.type === 'call-end') { const c = open.get(o.id); open.delete(o.id); over.add(o.id); if (c && o.by === 'program') c.closed(); else if (c && c.open) c.letGo(); }   // (answered by somebody else than the scene, or its time was over: it is none that waits)
       else if (o.type === 'call-lost') { if (!loses) fault(`a call is lost: ${o.name} ${o.code}`); }
       else if (o.type === 'missing') { if (!loses) fault(`lines of the wrapper are lost: ${o.from} to ${o.to}`); }
       else if (o.type === 'exit') ended({ exitCode: o.code, signal: o.signal ? 1 : 0 });

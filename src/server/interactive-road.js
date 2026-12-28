@@ -13,7 +13,7 @@ const FORM = 'interactive', KIND = 'told', SAID_MS = 60000, AGAIN = 500;
 const journalOf = (dir, id) => path.join(dir, `${id}.${KIND}`);
 const REAL = new WeakMap();   // a terminal → its own write
 let deps = null;
-/** `dir` = where the wrappers keep their files · `toPages(session, id, frame)` · `patch(session, id, fields)` = into its record, off the loop · `moved()` = the list says something else · `make` = another maker of the half (a suite) */
+/** `dir` = where the wrappers keep their files · `toPages(session, id, frame)` · `patch(session, id, fields)` = into its record, off the loop · `moved()` = the list says something else · `left(session, id)` = the conversation is over: what waited in its program goes back into its box · `words(session, id)` = this hub is not the one that had a person's words in its hands: src/server/interactive-hand.js takeOver · `make` = another maker of the half (a suite) */
 function wire(d) { deps = d; }
 
 /** the place behind the one that called, for a log: a file and a line */
@@ -33,32 +33,45 @@ const factsOf = (session) => (session && session._interactive ? F.view(session._
 const openCalls = (session) => (session && session._interactive ? session._interactive.facts.open : []);
 /** the few words of it a list's row carries: never what stands on its screen, never an input. To a credential (an agent's, a job's) that it waits and for which kind: the words name what a person is asked */
 function rowOf(session, { page = true } = {}) { const v = factsOf(session); return v ? { stage: v.stage, waits: v.waits ? { kind: v.waits.kind, ...(page ? { words: v.waits.words } : {}) } : null, calls: v.calls, ...(v.why ? { why: v.why } : {}) } : null; }
-const frameOf = (id, v, now) => ({ type: 'interactive-facts', sessionId: id, stage: v.stage, form: v.form, calls: v.calls, why: v.why || null, says: v.says, waits: v.waits ? { kind: v.waits.kind, words: v.waits.words, ms: Math.round(now - v.waits.since) } : null, open: v.open });
+const frameOf = (id, v, now) => ({ type: 'interactive-facts', sessionId: id, stage: v.stage, form: v.form, calls: v.calls, why: v.why || null, says: v.says, waits: v.waits ? { kind: v.waits.kind, words: v.waits.words, ...(v.waits.own ? { own: true } : {}), ms: Math.round(now - v.waits.since) } : null, turn: v.turn, ends: v.ends, sent: v.sent, again: v.again, open: v.open });
+/** back once `test(facts)` holds → true, or when `ms` are over or the conversation is → false */
+function until(session, test, ms) {
+  const I = session && session._interactive; if (!I) return Promise.resolve(false); if (test(I.facts)) return Promise.resolve(true);
+  return new Promise((done) => { const end = (v) => { clearTimeout(timer); I.waits.delete(look); done(v); }, timer = setTimeout(end, ms, false), look = () => { if (test(I.facts)) end(true); else if (I.facts.ended) end(false); }; timer.unref?.(); I.waits.add(look); });
+}
+/** THE LAST ROWS OF ONE THAT ENDED WITH AN ERROR OF ITS OWN, for whoever looks for the cause of an end: this terminal has no buffer to look in. `never` = it had not begun to run */
+const lastOf = (session) => { const l = session && session._interactive && session._interactive.last; return { words: l ? l.words : '', never: !!l && !l.ran }; };
 /** the state of now to one page that has just come */
 function greet(session, id, send) { const v = factsOf(session); if (v) send(frameOf(id, v, performance.now())); }
 
 /** the conversation's own part: its half and its facts, made once and kept over every terminal to its wrapper */
 function own(session, id) {
   if (session._interactive) return session._interactive;
-  const kept = session._interactiveKept || {}, I = session._interactive = { facts: F.back(kept.facts, performance.now()), timer: null, said: '', listed: '', kept: '', at: Number(kept.heard) || 0, soon: false };
-  delete session._interactiveKept; I.over = () => { if (!I.facts.ended) F.tell(I.facts, { type: 'exit' }, C, performance.now()); moved(); };
+  const kept = session._interactiveKept || {}, I = session._interactive = { id, facts: F.back(kept.facts, performance.now()), timer: null, said: '', listed: '', kept: '', freed: new Set(), waits: new Set(), at: Number(kept.heard) || 0, soon: false, words: (Array.isArray(kept.words) ? kept.words : []).filter((w) => w && Array.isArray(w.texts) && w.texts.every((t) => typeof t === 'string')), wordsKept: '' };
+  delete session._interactiveKept; I.over = () => { if (!I.facts.ended) F.tell(I.facts, { type: 'exit' }, C, performance.now()); for (const w of [...I.waits]) w(); moved(); };
   /** a fact moved, or only time went by: to the pages, the list and the record, each only where it says something else than before */
   function moved() {
     clearTimeout(I.timer); I.timer = null; const now = performance.now(), v = F.view(I.facts, now), frame = frameOf(id, v, now), said = JSON.stringify({ ...frame, waits: frame.waits && { ...frame.waits, ms: 0 } }), listed = JSON.stringify(rowOf(session));
     if (said !== I.said) { I.said = said; deps.toPages(session, id, frame); }
     if (listed !== I.listed) { I.listed = listed; deps.moved(); }
     const s = session.interactive.state(), k = { who: s.who, heard: s.heard, facts: F.keep(I.facts) }, once = JSON.stringify([k.who, ...['form', 'first', 'http', 'listed'].map((x) => k.facts[x])]);
-    if ((once !== I.kept || s.heard - I.at >= AGAIN) && !s.over) { I.kept = once; I.at = s.heard; deps.patch(session, id, { interactive: k }); }   // what happens once in a run, and now and then up to where was heard: all the rest a new hub hears again from the journal, from that number on
+    const words = I.words.map(({ act, texts, key, plan }) => ({ act, texts, key, plan })), way = words.map((w) => w.plan).join();
+    if (((once !== I.kept || s.heard - I.at >= AGAIN) && !s.over) || way !== I.wordsKept) { I.kept = once; I.at = s.heard; I.wordsKept = way; deps.patch(session, id, { interactive: words.length ? { ...k, words } : k }); }   // what happens once in a run, and now and then up to where was heard: all the rest a new hub hears again from the journal, from that number on
+    for (const call of F.loose(I.facts)) if (!I.freed.has(call)) { I.freed.add(call); session.interactive.answer(call); }   // answered in the terminal: nobody else ends our call there
     const ms = F.due(I.facts, now); if (ms !== null) { I.timer = setTimeout(moved, ms + 5); I.timer.unref?.(); }
   }
   session.interactive = (deps.make || create)({
     sessionId: id, journal: journalOf(deps.dir, id), heard: Number(kept.heard) || 0, who: typeof kept.who === 'string' ? kept.who : '',
     write: (text) => { const w = session.pty && REAL.get(session.pty); return w ? (w(text), true) : false; },
-    told: (o) => { F.tell(I.facts, o, C, performance.now()); if (!I.soon) { I.soon = true; setImmediate(() => { I.soon = false; moved(); }); } },   // many lines at once (a new hub that catches up) are one look
+    told: (o) => { if (o.type === 'play' && o.state !== 'begun') for (const w of I.words) if (w.plan === o.id) w.end = o; F.tell(I.facts, o, C, performance.now()); if (o.type === 'exit') I.last = { words: typeof o.last === 'string' ? o.last : '', ran: I.facts.ranAt !== null }; for (const w of [...I.waits]) w(); if (!I.soon) { I.soon = true; setImmediate(() => { I.soon = false; moved(); }); } },   // many lines at once (a new hub that catches up) are one look
     log: (l) => console.warn(`[interactive] ${id}: ${l}`),
   });
-  return I;
+  I.look = moved; if (I.words.length) deps.words?.(session, id); return I;
 }
+/** THE WORDS OF A PERSON THAT ARE ON THEIR WAY stand in the conversation's record for as long as nobody can say where they are: a hub that starts meanwhile finds them there, and by the name of their plan (`w.plan`) in the wrapper's journal what became of them.
+ *  `w` = { act, texts, key, plan } → it, till `arrived` */
+function onWay(session, w) { const I = session._interactive; I.words.push(w); I.look(); return w; }
+function arrived(session, w) { const I = session._interactive; I.words = I.words.filter((x) => x !== w); I.look(); }
 
 /** a (new) terminal to its wrapper: guarded before, fed here. The wrapper is spoken to once dtach has spoken: it takes nothing earlier */
 function attach(session, id, pty) {
@@ -68,6 +81,6 @@ function attach(session, id, pty) {
 /** the terminal broke and another one will come */
 const parted = (session) => { if (session.interactive) session.interactive.parted(); };
 /** the conversation is over: what its wrapper said last is told, then it is over for every page. → when that is done */
-function ended(session) { const I = session._interactive; if (!I || !session.interactive) return Promise.resolve(); return session.interactive.gone().then(I.over, () => { }); }
+function ended(session) { const I = session._interactive; if (!I || !session.interactive) return Promise.resolve(); if (!I.left) { I.left = true; deps.left?.(session, I.id); } return session.interactive.gone().then(I.over, () => { }); }
 
-module.exports = { FORM, KIND, wire, guard, attach, parted, ended, journalOf, factsOf, openCalls, rowOf, greet, isInteractive };
+module.exports = { FORM, KIND, wire, guard, attach, parted, ended, journalOf, factsOf, openCalls, rowOf, greet, until, onWay, arrived, lastOf, isInteractive };

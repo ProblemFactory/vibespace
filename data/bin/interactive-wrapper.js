@@ -6,7 +6,8 @@
 // to the terminal are told, which question gets which answer is data of the start; what a key means comes with each plan.
 //   node interactive-wrapper.js <journal file> <meta file> <command> [args…]
 //   VIBESPACE_INTERACTIVE_START   JSON { calls: { Name: { hold: ms, keep: [fields] } }, words: [osc numbers], answers: [{ osc, ask, say }],
-//                                 marks: [{ name, begins }] a row that begins so is told by its name, once; apart: { after, ms } so far behind a write that ends in `after` the next one goes }
+//                                 marks: [{ name, begins }] a row that begins so is told by its name, once; lines: [{ name, holds: [letters], last }] the lowest row among the last so many
+//                                 that holds all of them is told as it stands, and that it is gone; apart: { after, ms } so far behind a write that ends in `after` the next one goes }
 //   in the arguments __VIBESPACE_DOOR__ becomes the address of this start's door; its token stands in the environment alone
 // To the hub it speaks lines on its stdout, what must not be lost in its journal FIRST (src/said-journal.js); the hub's frames come on stdin,
 // one a line. It runs for weeks beside newer hubs: what it can do and judge it says itself (`facts.caps`), and refuses the rest by name.
@@ -30,6 +31,7 @@ delete process.env.VIBESPACE_INTERACTIVE_START;
 const CALLS = plain(START.calls) ? START.calls : {}, WORDS = Array.isArray(START.words) ? START.words.filter(Number.isInteger) : [], ANSWERS = Array.isArray(START.answers) ? START.answers.filter((a) => plain(a) && Number.isInteger(a.osc)) : [];
 const APART = plain(START.apart) && typeof START.apart.after === 'string' && START.apart.after ? { after: START.apart.after, ms: Math.min(1000, Number(START.apart.ms) || 0) } : null;
 let marks = Array.isArray(START.marks) ? START.marks.filter((m) => plain(m) && typeof m.name === 'string' && typeof m.begins === 'string' && m.begins).slice(0, 8) : [];
+const LINES = Array.isArray(START.lines) ? START.lines.filter((l) => plain(l) && typeof l.name === 'string' && Array.isArray(l.holds) && l.holds.length > 0 && l.holds.every((x) => typeof x === 'string' && x) && Number.isInteger(l.last)).slice(0, 4) : [];
 const MB = 1024 * 1024, HOLD_MAX = 24 * 3600e3, BODY_MAX = 8 * MB, FIELD_MAX = 256 * 1024, LINE_MAX = 8 * MB, RING_LINES = 4000, RING_BYTES = 8 * MB, DRAW_MS = 40, STOOD_ROWS = 40;
 const OLD_MS = 3000;            // a key pressed on a screen that was replaced longer ago than this is not pressed
 const STALE_MS = 250;           // nothing is pressed on a look at the terminal that is older than this: it is looked at again first
@@ -126,6 +128,12 @@ function lookForMarks() {
   if (!marks.length || unread) return; const rest = markedAt + 200 - now(); if (rest > 0) { markTimer ||= setTimeout(() => { markTimer = null; lookForMarks(); }, rest); return; }
   markedAt = now(); const { rows } = view(); marks = marks.filter(({ name, begins }) => { if (!rows.some((r) => r.startsWith(begins))) return true; tell({ type: 'mark', name }); return false; });
 }
+/** a row the start asked for, as it stands now: the program's own word that no mark and no call says (how often it tries again). Told where it says something else than before, five times a second at most, and to a new hub once more; it is in no journal */
+let lineAt = -1e9, lineTimer = null; const lineSaid = new Map();
+function lookForLines() {
+  if (!LINES.length || unread) return; const rest = lineAt + 200 - now(); if (rest > 0) { lineTimer ||= setTimeout(() => { lineTimer = null; lookForLines(); }, rest); return; }
+  lineAt = now(); const { rows } = view(); for (const { name, holds, last } of LINES) { const text = (rows.slice(-last).findLast((r) => holds.every((x) => r.includes(x))) || '').slice(0, 400); if (text !== (lineSaid.get(name) || '')) { lineSaid.set(name, text); tell({ type: 'line', n, name, text }); } }
+}
 /** what changed since the last screen that was told. While the hub does not read, one change waits instead of many; while the program prints on, it is
  *  drawn as soon as what it printed is read */
 function draw(all) {
@@ -146,7 +154,7 @@ const standsStill = (rev) => rev === undefined || (listening && ((rev === told.r
 function onBytes(bytes) {
   const before = came; came = now(); run(); reads++; heap = (came - before > 2 * QUIET_MS ? 0 : heap) + bytes.length; unread++; clear = false; if (!changing) { changing = true; stoodTo = Math.max(readTo, shownTo); } waiting += bytes.length; for (const x of bytes) if (x !== 13) printed++;
   if ((waiting > MB || (owed && now() - owed > READ_MS)) && !paused) { paused = true; child.pause(); }   // a program that prints faster than its screen is drawn waits, as at every terminal
-  const read = () => { run(); unread--; waiting -= bytes.length; dirty = true; if (paused && (owed ? !unread : waiting < 65536)) { paused = false; child.resume(); } if (unread) return; shownTo = before; lookForMarks(); if (listening) { if (owed) draw(); else drawTimer ||= setTimeout(draw, DRAW_MS); } if (wantsSnapshot) { wantsSnapshot = false; snapshot(); } round(); };   // (that all of it is read is no word that nothing more lies there: a terminal gives some 4 KB at a time)
+  const read = () => { run(); unread--; waiting -= bytes.length; dirty = true; if (paused && (owed ? !unread : waiting < 65536)) { paused = false; child.resume(); } if (unread) return; shownTo = before; lookForMarks(); lookForLines(); if (listening) { if (owed) draw(); else drawTimer ||= setTimeout(draw, DRAW_MS); } if (wantsSnapshot) { wantsSnapshot = false; snapshot(); } round(); };   // (that all of it is read is no word that nothing more lies there: a terminal gives some 4 KB at a time)
   try { term.write(bytes, read); } catch (e) { log(`the screen did not take ${bytes.length} bytes: ${whereOf(e)}`); read(); }
 }
 
@@ -224,12 +232,12 @@ const facts = () => ({ version: W.PROTOCOL, caps: W.CAPS, size: { cols: W.COLS, 
 const heldNow = () => { let left = 4 * MB; return [...held].map(([id, c]) => { left -= JSON.stringify(c.body).length; return { id, name: c.name, at: c.at, until: c.until, ...(left > 0 ? { body: c.body } : {}) }; }); };
 const busy = (o) => (playing ? refused(o, 'playing', `the plan ${playing.id} is playing`) : ended ? refused(o, 'ended', 'the program has ended') : false);
 const HANDS = {
-  hello(o) { noLook(); tell({ type: 'now', id: o.id, n, first: gone + 1, facts: facts(), held: heldNow(), playing: playing ? playing.id : null }); },   // `first` = from this number on nothing is missing
+  hello(o) { noLook(); lineSaid.clear(); setImmediate(lookForLines); tell({ type: 'now', id: o.id, n, first: gone + 1, facts: facts(), held: heldNow(), playing: playing ? playing.id : null }); },   // `first` = from this number on nothing is missing
   snapshot() { if (unread) { wantsSnapshot = true; owed ||= now(); } else snapshot(); },   // who begins to look is owed a screen as one who looks is: behind a second the program waits until all is read. Owed no more once it is told, or once nobody looks
   away: noLook,
   play(o) { if (busy(o) !== false) return; playing = W.begin(o.id, o.steps, now()); again = 0; tell({ type: 'play', id: o.id, state: 'begun', steps: o.steps.length }); play(); },
   halt(o) { if (!playing || playing.id !== o.id) return refused(o, 'not-playing', 'this plan is not playing'); const p = playing; playing = null; clearTimeout(playTimer); return tell({ type: 'play', id: p.id, state: 'halted', step: p.k + 1, wrote: p.wrote }); },
-  keys(o) { if (busy(o) !== false) return undefined; if (listening && !owed) draw(true); if (!standsStill(o.seen)) return refused(o, 'old-screen', 'the screen these keys were pressed on is gone'); if (!press(o.bytes)) return refused(o, 'not-written', 'the terminal did not take them'); return tell({ type: 'pressed', id: o.id, by: 'person', count: o.bytes.length }); },
+  keys(o) { if (busy(o) !== false) return undefined; if (o.until !== undefined && Date.now() > o.until) return refused(o, 'too-late', 'nobody waits for these keys any more'); if (listening && !owed) draw(true); if (!standsStill(o.seen)) return refused(o, 'old-screen', 'the screen these keys were pressed on is gone'); if (!press(o.bytes)) return refused(o, 'not-written', 'the terminal did not take them'); return tell({ type: 'pressed', id: o.id, by: 'person', count: o.bytes.length }); },
   answer(o) { if (!endCall(o.call, 'answer', o.body)) refused(o, 'not-held', `the call ${o.call} is not held`); },
   'let-go'(o) { if (!endCall(o.call, 'let-go')) refused(o, 'not-held', `the call ${o.call} is not held`); },
   again(o) { let left = 4 * MB; const lines = ring.filter((l) => l.n >= o.from && l.n <= o.to).filter((l, i) => (left -= l.bytes) > 0 || !i).map((l) => l.text.trimEnd());   // the rest is asked for again; the first one always goes, however long
@@ -254,7 +262,7 @@ function serve() {
   while (inbox.length) {
     const o = inbox[0], { ask, at } = o;
     if ((ask.type === 'keys' || ask.type === 'play') && apart()) { wake(apart()); return; }   // behind an Esc: they and all that follows them, in their order
-    if (LOOKS.has(ask.type) && (!clear || readTo < at || stale()) && !flows()) {
+    if (LOOKS.has(ask.type) && ask.now !== true && (!clear || readTo < at || stale()) && !flows()) {
       if (!clear || run() - o.from < READ_MS) { if (!unread || vain === null) round(); wake(50); return; }
       if (ask.type === 'keys') { inbox.shift(); refused(ask, 'old-screen', 'nobody could look at the screen in time'); continue; }
     }
@@ -281,7 +289,8 @@ function onChildEnd({ exitCode, signal }) {
     if (unread && now() < end) return setTimeout(finish, 5);
     for (const id of [...held.keys()]) endCall(id, 'program');
     if (playing) { clear = true; readTo = now(); play(); } if (playing) breakOff('ended');   // (nothing comes any more: its last words may be the plan's)
-    draw(true); tell({ type: 'exit', code: exitCode ?? null, signal: name }); flush(); log(`the program ended: code ${exitCode} signal ${name}`);
+    draw(true); const last = exitCode && !name ? view().rows.filter((r) => r.trim()).slice(-20).join('\n').slice(-2000) : ''; tell({ type: 'exit', code: exitCode ?? null, signal: name, ...(last ? { last } : {}) });   // (`last`: an end by an error of its own is explained by its last rows and by nothing else)
+    flush(); log(`the program ended: code ${exitCode} signal ${name}`);
     return leave(exitCode || 0, {}, 1000);
   };
   finish();

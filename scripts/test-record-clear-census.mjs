@@ -1037,7 +1037,7 @@ const foldsCarryWords = async (layoutPath) => {
 // runtime leg) or why none can reach it. A new store is RED until it says which; a row the tree no longer has is RED.
 const SERVER_STORES = {
   // key: [class, what it holds + the gate]
-  'sync:drafts': ['owner', 'data/drafts.json — the composer\'s draft per session + (lane doc-comments-synced) a document\'s comment drafts per (host, path) under doc:: what the owner typed and the quote of the markdown text it is about (the only writers are chat-input.js, doc-window-ui.js and utils.js clearDraft, pinned below); declared in CLIENT_EXCEPTIONS'],
+  'sync:drafts': ['owner', 'data/drafts.json — the composer\'s draft per session + (lane doc-comments-synced) a document\'s comment drafts per (host, path) under doc:: what the owner typed and the quote of the markdown text it is about (the only writers are chat-input.js, interactive-box.js, the composer of the third mode (row B-1c52), doc-window-ui.js and utils.js clearDraft, pinned below); declared in CLIENT_EXCEPTIONS'],
   'sync:settings': ['pref', 'data/settings-sync.json — a dormant settings mirror (server code reads data/settings.json); schema keys, values the owner picked or typed'],
   'sync:uploads': ['ids', 'data/uploads-sync.json — the upload history: file names, paths, sizes'],
   'sync:stage': ['ids', 'data/stage-sync.json — the stage\'s hero / slot / grid / per-session workspace: openSpecs (H2: ids), bounds, scroll offsets (stage-manager _captureExtras) — no title'],
@@ -1084,7 +1084,7 @@ const serverStores = (srcs) => {
   ok(verdictOf(Object.values(SERVER_STORES).every(([c, why]) => SERVER_STORE_CLASSES.has(c) && why.length >= 30)), 'H1c every row names its class (owner / pref / ids / guarded / telemetry / declared) and what it holds');
   // the one store the owner TYPES into: nothing but the composer writes a draft
   const drafters = [...libSources()].filter(([, text]) => /\bsaveDraft\(/.test(text.replace(/export function saveDraft\(/, ''))).map(([rel]) => rel);
-  ok(drafters.join() === 'src/lib/chat-input.js,src/lib/doc-window-ui.js,src/lib/utils.js' && gateOf(/saveDraft\('doc', draftId, comments\.length \? comments\.slice\(\) : ''\)/.test(read('src/lib/doc-window-ui.js'))) && verdictOf(/export function clearDraft\(type, id\) \{\s*saveDraft\(type, id, ''\);/.test(read('src/lib/utils.js'))), 'H1c …a draft is written by the composer (chat-input.js; utils.js clearDraft writes \'\') and the Doc window\'s comment strip only (doc-window-ui.js: the owner\'s notes on a markdown file under doc:) — no surface puts a record\'s words into data/drafts.json', drafters);
+  ok(drafters.join() === 'src/lib/chat-input.js,src/lib/doc-window-ui.js,src/lib/interactive-box.js,src/lib/utils.js' && gateOf(/saveDraft\('doc', draftId, comments\.length \? comments\.slice\(\) : ''\)/.test(read('src/lib/doc-window-ui.js'))) && verdictOf(/export function clearDraft\(type, id\) \{\s*saveDraft\(type, id, ''\);/.test(read('src/lib/utils.js'))), 'H1c …a draft is written by the composer (chat-input.js, and interactive-box.js for the third mode; utils.js clearDraft writes \'\') and the Doc window\'s comment strip only (doc-window-ui.js: the owner\'s notes on a markdown file under doc:) — no surface puts a record\'s words into data/drafts.json', drafters);
   // the export leg: the walk's probe exports EVERY section the route offers, after the clear
   const walk = read('scripts/test-record-clear-walk.mjs');
   const secs = rows.filter((r) => r.startsWith('export:')).map((r) => r.slice(7));

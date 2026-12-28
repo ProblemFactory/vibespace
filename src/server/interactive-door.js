@@ -14,6 +14,8 @@ const isInteractive = (session) => !!session && (!!session.interactive || sessio
 const isEnding = (session) => !!(session._ending || session._endState);
 /** …nor while it is being moved to another account: the program behind it is about to end · nor while its record or its files are still being read after a restart */
 const isClosed = (session) => (isEnding(session) ? 'ended' : session._moveHold ? 'moving' : session._metaUnread ? 'unread' : '');
+/** …the same for whoever asks from outside, also of a conversation that is gone from the list → '' or why not */
+const shutOf = (session) => (session ? isClosed(session) : 'no-screen');
 /** it has no screen: because there is none, or because its record is not read yet */
 const noHalf = (session) => (session && session._metaUnread ? 'unread' : 'no-screen');
 
@@ -56,4 +58,4 @@ function refuseOldKeys(ws, session, sessionId) {
 /** a closed socket looks at nothing any more */
 function socketClosed(ws) { for (const half of (ws._screens || new Map()).keys()) half.leave(ws); ws._screens = null; }
 
-module.exports = { watch, keys, socketClosed, isInteractive, refuseOldKeys };
+module.exports = { watch, keys, socketClosed, isInteractive, shutOf, refuseOldKeys };

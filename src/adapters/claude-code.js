@@ -655,6 +655,13 @@ class ClaudeCodeAdapter extends BackendAdapter {
     };
   }
 
+  // row B-1c52: …and the same answer as the reply to a held call (the hook PermissionRequest) of the interactive program: `r` = { allow, input?, updates?, message?, interrupt? }, a
+  // person's (src/interactive-acts.js `answer`, src/server/interactive-hand.js). A plain yes carries no input: only a question's and a plan's is taken back by the program
+  static buildHookDecision(r) {
+    const decision = r.allow === true ? { behavior: 'allow', ...(r.input ? { updatedInput: r.input } : {}), ...(r.updates?.length ? { updatedPermissions: r.updates } : {}) } : { behavior: 'deny', message: String(r.message || '').slice(0, 8000) || 'User denied this action', ...(r.interrupt === true ? { interrupt: true } : {}) };
+    return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } };
+  }
+
   // B-437e: rewind_conversation {target_message_uuid, last_seen_user_message_uuid} under a vsr- id, never interrupt_if_running ⇒ kb-file-structure «rewind-door.js»
   static buildRewind({ targetUuid, lastSeenUuid = null, id = null } = {}) {
     if (typeof targetUuid !== 'string' || !targetUuid) throw new Error('rewind: no target uuid');

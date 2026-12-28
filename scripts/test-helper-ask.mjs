@@ -1935,6 +1935,8 @@ console.log('⑱f (2.1.319 r2) session_writes_lost survives a reload, a hub rest
 // stdin through helper-asks.answerFrame → permission-answer.answerPermission → the adapter's
 // formatPermissionResponse → ClaudeCodeAdapter.buildPermissionResponse: ONE builder, the closed behavior
 // vocabulary {allow, deny, allow-with-updatedPermissions}. A second builder or a hand-written frame is named.
+// Row B-1c52: the third mode's program asks by a held call (the hook PermissionRequest), whose reply is no control_response:
+// ClaudeCodeAdapter.buildHookDecision, beside the other in the one file, and only the hand of a person calls it.
 console.log('⑲ (r5) the answer side: one builder of a control_response frame, the 2.1.281 inbound shape pinned');
 {
   const walk = (dir) => { const out = []; for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) { if (e.name === 'node_modules' || e.name === 'vendor') continue; out.push(...walk(p)); } else if (/\.(js|mjs|cjs)$/.test(e.name)) out.push(p); } return out; };
@@ -1943,7 +1945,7 @@ console.log('⑲ (r5) the answer side: one builder of a control_response frame, 
   const texts = Object.fromEntries(files.map((rel) => [rel, read(rel)]));
   /** PURE over {file: source}: where a control_response frame or a behavior word is BUILT (an object literal), and who calls the builders. */
   function answerCensus(t) {
-    const builders = [], behaviors = [], formatCallers = [], answerCallers = [];
+    const builders = [], behaviors = [], formatCallers = [], answerCallers = [], hookCallers = [];
     for (const [f, src] of Object.entries(t)) {
       src.split('\n').forEach((raw, i) => {
         const line = raw.replace(/\/\/.*$/, '');
@@ -1951,19 +1953,22 @@ console.log('⑲ (r5) the answer side: one builder of a control_response frame, 
         if (/type:\s*['"]control_response['"]/.test(line)) builders.push(`${f}:${i + 1}`);
         if (/behavior:\s*['"](allow|deny)['"]/.test(line)) behaviors.push(`${f}:${i + 1}`);
         if (/\.formatPermissionResponse\(/.test(line)) formatCallers.push(`${f}:${i + 1}`);
+        if (/\.buildHookDecision\(/.test(line)) hookCallers.push(`${f}:${i + 1}`);
         if (/\banswerPermission\(/.test(line) && !/^\s*function answerPermission/.test(line) && !/require\(/.test(line)) answerCallers.push(`${f}:${i + 1}`);
       });
     }
-    return { builders, behaviors, formatCallers, answerCallers };
+    return { builders, behaviors, formatCallers, answerCallers, hookCallers };
   }
   const c = answerCensus(texts);
   const only = (list, file) => list.length >= 1 && list.every((x) => x.startsWith(file + ':'));
-  check(`⑲ ONE builder: every \`type: 'control_response'\` frame and every \`behavior: 'allow' | 'deny'\` literal across ${files.length} files (src/, server.js, data/bin — the generated daemon bundle excluded) is in src/adapters/claude-code.js (buildPermissionResponse)`, gateOf(only(c.builders, 'src/adapters/claude-code.js')) && gateOf(only(c.behaviors, 'src/adapters/claude-code.js')) && c.behaviors.length === 2, c);
+  check(`⑲ ONE builder: every \`type: 'control_response'\` frame and every \`behavior: 'allow' | 'deny'\` literal across ${files.length} files (src/, server.js, data/bin — the generated daemon bundle excluded) is in src/adapters/claude-code.js (buildPermissionResponse; buildHookDecision, the reply to a held call, which only src/server/interactive-hand.js asks for)`, gateOf(only(c.builders, 'src/adapters/claude-code.js')) && gateOf(only(c.behaviors, 'src/adapters/claude-code.js')) && c.behaviors.length === 3 && c.builders.length === 1 && gateOf(only(c.hookCallers, 'src/server/interactive-hand.js')) && c.hookCallers.length === 1, c);
   check('⑲ ONE caller chain: formatPermissionResponse is called only by src/server/permission-answer.js; answerPermission only by src/server/helper-asks.js (answerFrame — the ws case, the sweep, the takeover all reach it there; the For-you reply rung refuses a card item and builds nothing)', gateOf(only(c.formatCallers, 'src/server/permission-answer.js')) && gateOf(only(c.answerCallers, 'src/server/helper-asks.js')) && gateOf(/answerFrame\(data, \{ activeSessions, adapterRegistry, feedLive \}\)/.test(texts['src/ws-handler.js'])) && gateOf(/HA\.answerFrame\(/.test(texts['src/server/mounts-plugins-wiring.js'])) && gateOf(/serverDeny: true/.test(texts['src/server/mounts-plugins-wiring.js'])) && !/answerPermission\(|formatPermissionResponse\(/.test(texts['src/routes/user-todos-reply.js'] + texts['src/inbox-reply.js']), c);
   // CONTROL: a hand-written frame in the engine — the census names the second builder
   const haMut = { ...texts, 'src/server/helper-asks.js': texts['src/server/helper-asks.js'].replace('  const res = answerPermission(', "  target.session.pty.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: data.requestId, response: { behavior: 'allow', updatedInput: {} } } }) + '\\n');\n  const res = answerPermission(") };
   const cm = answerCensus(haMut);
-  check('⑲ CONTROL: a hand-written frame in helper-asks.js is named by the census as a second builder AND a second behavior site', haMut['src/server/helper-asks.js'] !== texts['src/server/helper-asks.js'] && cm.builders.length === 2 && gateOf(cm.builders.some((x) => x.startsWith('src/server/helper-asks.js:'))) && cm.behaviors.length === 3, cm);
+  check('⑲ CONTROL: a hand-written frame in helper-asks.js is named by the census as a second builder AND a second behavior site', haMut['src/server/helper-asks.js'] !== texts['src/server/helper-asks.js'] && cm.builders.length === 2 && gateOf(cm.builders.some((x) => x.startsWith('src/server/helper-asks.js:'))) && cm.behaviors.length === 4, cm);
+  const hm = answerCensus({ ...texts, 'src/server/auto-resume.js': `${texts['src/server/auto-resume.js']}\nconst planted = () => A.buildHookDecision({ allow: true });\n` });
+  check('⑲ CONTROL: another place that asks for the reply to a held call is named', hm.hookCallers.length === 2 && gateOf(hm.hookCallers.some((x) => x.startsWith('src/server/auto-resume.js:'))) && !gateOf(only(hm.hookCallers, 'src/server/interactive-hand.js')), hm.hookCallers);
   // THE WIRE SHAPE (read off the 2.1.281 binary: the control_response envelope `_Y` = {subtype:"success", request_id,
   // response, pending_permission_requests?, pending_user_dialog_requests?}; the can_use_tool result `Fee()` = a union
   // whose error string `Jdn` spells it: "Expected {behavior: 'allow', updatedInput?: object} or {behavior: 'deny',

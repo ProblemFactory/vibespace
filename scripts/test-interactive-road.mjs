@@ -5,39 +5,19 @@
 //   ① from the start to an ask and its answer: what the pages, the list and the record are told, each only where it says something else
 //   ② nobody else writes into this terminal: a line and a size of an old road do nothing, and the hub's log names the place and not a letter
 //   ③ another hub, from the record alone: it knows what the one before knew, and hears what came meanwhile
-//   ④ the end · ⑤ who may start one, and what never comes along
+//   ④ the end; one by an error of its own keeps its last rows, which name the cause · ⑤ who may start one, and what never comes along
 //   RED: a terminal that is not guarded takes the old road's line
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { endScratchAtExit, scratchDir } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { openBench } from './lib/interactive-bench.mjs';
-import { wrapped } from './lib/interactive-wrapped.mjs';
-const require = createRequire(import.meta.url), ROAD = require('../src/server/interactive-road.js'), START = require('../src/server/interactive-start.js'), C = require('../src/interactive-claude.js'), { create } = require('../src/server/interactive-session.js');
+import { hubWorld } from './lib/interactive-hub.mjs';
+const require = createRequire(import.meta.url), ROAD = require('../src/server/interactive-road.js'), START = require('../src/server/interactive-start.js'), { classifyCliDeath } = require('../src/server/agent-tool-generators.js');
 const { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-road'); endScratchAtExit(ROOT);
 const said = [], J = JSON.stringify; { const own = console.warn.bind(console); console.warn = (...a) => { said.push(a.map(String).join(' ')); own(...a); }; }
-const START_DATA = C.wrapperStart();
 
-/** the hub's side of the bench: each hub that comes joins its own terminal by the road; `rec` = the record, `pages` = every frame to the pages */
-function hubs({ guarded = true } = {}) {
-  const H = { rec: {}, pages: [], list: 0, writes: 0, session: null, ptys: [] };
-  H.make = (o) => {
-    const heard = []; H.pty = { write: (t) => o.write(t), resize: () => { H.sized = (H.sized || 0) + 1; }, onData: (cb) => { heard.push(cb); } }; H.ptys.push(H.pty);
-    const session = H.session = { form: ROAD.FORM, mode: 'terminal', name: 'made', pty: H.pty, ...(H.rec.interactive ? { _interactiveKept: JSON.parse(J(H.rec.interactive)) } : {}) };
-    ROAD.wire({ dir: path.dirname(o.journal), toPages: (s, id, f) => H.pages.push(JSON.parse(J(f))), moved: () => { H.list++; }, patch: (s, id, f) => { H.writes++; Object.assign(H.rec, JSON.parse(J(f))); }, make: (p) => create({ ...p, journal: o.journal, told: (l) => { p.told(l); o.told(l); } }) });
-    if (guarded) ROAD.guard(session, 'made', H.pty); else { const w = H.pty.write; ROAD.guard({ ...session }, 'made', H.pty); H.pty.write = w; }
-    ROAD.attach(session, 'made', H.pty);
-    return Object.assign(Object.create(session.interactive), session.interactive, { feed: (d) => { for (const cb of heard) cb(d); }, joined() { }, hello() { } });
-  };
-  H.last = () => H.pages.at(-1); return H;
-}
-async function world(name, scene, drive, how = {}) {
-  const root = path.join(ROOT, name), H = hubs(how); fs.mkdirSync(root, { recursive: true });
-  const a = await openBench({ root, scene, knobs: { pace: 0.1 }, terminal: wrapped({ hub: H.make, hold: {}, more: { marks: START_DATA.marks, apart: START_DATA.apart } }) }); a.t = a.terminal; a.H = H;
-  try { await drive(a, H); } catch (e) { a.faults.push(`${name} broke: ${e.stack}`); } finally { await a.end(); }
-  ok(a.faults.length === 0, `${name}: nothing went wrong beside it`, a.faults); return a;
-}
+async function world(name, scene, drive, how = {}) { const a = await hubWorld(path.join(ROOT, name), scene, drive, how); ok(a.faults.length === 0, `${name}: nothing went wrong beside it`, a.faults); return a; }
 const ASK = { model: ({ u }) => { const m = /go (\w)$/.exec(u); return m ? [{ tool: 'Bash', input: { command: `touch t${m[1]}.txt && echo ran-${m[1]}`, description: 'Make it' } }] : null; } };
 
 console.log('① ② ③ ④');
@@ -56,6 +36,9 @@ for (const go of [
     ok(H.writes <= 6 && H.writes < a.t.told.length / 2, `the record is written for what happens once in a run (${H.writes} times), not with every line (${a.t.told.length})`, [H.writes, a.t.told.length]); ok(!J(H.rec).includes('go Y'), '…and holds no word a person sent', H.rec);
     a.t.kill('SIGTERM'); await a.gone(); const w = H.writes; await ROAD.ended(H.session); ok(H.session.interactive.state().over && ROAD.factsOf(H.session).stage === 'ended' && H.last().stage === 'ended' && H.writes === w, '④ its wrapper is ended: over for every page, and nothing is written into its record any more', H.last());
   }),
+  () => { const file = path.join(ROOT, 'ends.cjs'); fs.writeFileSync(file, "console.log('No conversation found with session ID: 00000000-0000-4000-8000-000000000009'); process.exitCode = 1;\n"); return world('cause', ASK, async (a, H) => {
+    await a.gone(); await ROAD.ended(H.session); const l = ROAD.lastOf(H.session), why = classifyCliDeath(l.words, 1); ok(l.never === true && why?.reason === 'no_conversation' && H.session.buffer === undefined && J(ROAD.lastOf({})) === J({ words: '', never: false }), 'one that ends with an error of its own keeps its last rows: the cause is found in them, for this terminal has no buffer', [l, why]);
+  }, { program: file }); },
   () => world('red', ASK, async (a, H) => { await a.ready(); H.session.pty.write('\n{"type":"resize","id":"r1"}\n'); await a.until(() => a.t.told.some((o) => o.type === 'refused'), 'the wrapper'); ok(true, 'RED: a terminal that is not guarded hands an old road’s line to the wrapper'); }, { guarded: false }),
 ]) await go();
 

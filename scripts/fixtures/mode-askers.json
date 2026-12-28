@@ -54,7 +54,7 @@
   "src/server/cleared-line.js": {"mode: 'chat'": {"form": 1}},
   "src/server/conversation-deliver.js": {"(s.mode === 'chat'": {"form": 1}, "(s.mode !== 'chat'": {"verb": 2}, "s.mode !== 'chat'": {"verb": 1, "form": 1}},
   "src/server/conversation-move.js": {"S.mode !== 'chat'": {"verb": 1}},
-  "src/server/conversation-ops.js": {"session.mode !== 'chat'": {"verb": 1}, "session.mode === 'chat'": {"verb": 1, "form": 1}, "(s.mode !== 'chat'": {"verb": 1}, "s.mode !== 'chat'": {"verb": 2, "form": 1}, "s.mode === 'chat'": {"verb": 1, "form": 1}, "t.s.mode !== 'chat'": {"verb": 3}, "session.mode === 'terminal'": {"form": 1}, "f.mode === 'chat'": {"form": 1}, "(t.s.mode === 'chat'": {"verb": 1}},
+  "src/server/conversation-ops.js": {"session.mode !== 'chat'": {"verb": 1}, "session.mode === 'chat'": {"verb": 1}, "(session.mode === 'chat'": {"form": 1}, "(s.mode !== 'chat'": {"verb": 1}, "s.mode !== 'chat'": {"verb": 2, "form": 1}, "s.mode === 'chat'": {"verb": 1, "form": 1}, "t.s.mode !== 'chat'": {"verb": 3}, "session.mode === 'terminal'": {"form": 1}, "(f.mode === 'chat'": {"form": 1}, "(t.s.mode === 'chat'": {"verb": 1}},
   "src/server/design-engine.js": {"(s.mode === 'chat'": {"window": 1}},
   "src/server/dial-holds.js": {"m.mode === 'terminal'": {"form": 1}, "(s.mode === 'chat'": {"form": 1}, "s.mode !== 'chat'": {"form": 1}},
   "src/server/doc-engine.js": {"(s.mode === 'chat'": {"window": 1}},
@@ -100,6 +100,6 @@
   "src/usage-routes.js": {"(session.mode !== 'chat'": {"form": 1}},
   "src/window-reach.js": {"s.mode === 'terminal'": {"form": 1}, "s.mode === 'chat'": {"form": 1}},
   "src/window-standing.js": {"s.mode === 'chat'": {"window": 1}},
-  "src/ws-create.js": {"data.mode !== 'chat'": {"form": 1}, "(data.mode !== 'chat'": {"form": 2}, "data.mode === 'chat'": {"form": 5}, "(data.mode === 'chat'": {"form": 1}, "data.mode === 'terminal'": {"form": 1}, "sessionMode === 'terminal'": {"form": 3}, "(sessionMode === 'chat'": {"form": 3, "window": 1}, "sessionMode === 'chat'": {"form": 3}, "...(sessionMode === 'terminal'": {"form": 1}, "...(sessionMode === 'chat'": {"window": 1, "form": 1}, "mode !== 'chat'": {"form": 1}},
+  "src/ws-create.js": {"data.mode !== 'chat'": {"form": 1}, "(data.mode !== 'chat'": {"form": 2}, "data.mode === 'chat'": {"form": 4}, "(data.mode === 'chat'": {"form": 2}, "data.mode === 'terminal'": {"form": 1}, "sessionMode === 'terminal'": {"form": 3}, "(sessionMode === 'chat'": {"form": 3, "window": 1}, "sessionMode === 'chat'": {"form": 3}, "...(sessionMode === 'terminal'": {"form": 1}, "...(sessionMode === 'chat'": {"window": 1, "form": 1}, "mode !== 'chat'": {"form": 1}},
   "src/ws-handler.js": {"session.mode === 'chat'": {"window": 1, "verb": 2}, "pre.mode !== 'chat'": {"form": 1}, "(pre.mode === 'chat'": {"verb": 1}, "(session.mode === 'chat'": {"verb": 5, "window": 1}, "(session.mode !== 'chat'": {"form": 1}, "s.mode === 'chat'": {"verb": 1, "window": 1}, "session.mode !== 'chat'": {"verb": 2, "window": 1}, "(session?.mode === 'chat'": {"verb": 1}, "mode: 'chat'": {"window": 5}, "s0.mode === 'chat'": {"verb": 1}, "(s.mode !== 'chat'": {"verb": 1}, "s.mode !== 'chat'": {"verb": 1}}
 }

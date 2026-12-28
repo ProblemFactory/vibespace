@@ -23,9 +23,11 @@ import { capsOf } from '../backend-caps.js';   // which programs keep their conv
 
 const KEPT = 'vibespace.terminalFace', KEPT_MAX = 100;
 const keptIds = () => { try { const ids = JSON.parse(localStorage.getItem(KEPT) || '[]'); return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []; } catch { return []; } };
-export const keptFace = (id) => (keptIds().includes(id) ? 'cards' : 'terminal');
+const OTHER = '|terminal';   // …of a window whose own face is Cards: that its person chose Terminal
+/** `own` = the face of a window nobody chose one for: Terminal, and Cards where one writes under them (src/lib/interactive-window.js) */
+export const keptFace = (id, own = 'terminal') => { const ids = keptIds(); return ids.includes(id) ? 'cards' : own === 'cards' && !ids.includes(id + OTHER) ? 'cards' : 'terminal'; };
 /** the terminals this browser shows as Cards, the newest last: one put back to Terminal leaves the list */
-export function keepFace(id, face) { const ids = keptIds().filter((x) => x !== id); if (face === 'cards') ids.push(id); try { localStorage.setItem(KEPT, JSON.stringify(ids.slice(-KEPT_MAX))); } catch { /* no store here: the face lasts as long as the page */ } }
+export function keepFace(id, face, own = 'terminal') { const ids = keptIds().filter((x) => x !== id && x !== id + OTHER); if (face !== own) ids.push(face === 'cards' ? id : id + OTHER); try { localStorage.setItem(KEPT, JSON.stringify(ids.slice(-KEPT_MAX))); } catch { /* no store here: the face lasts as long as the page */ } }
 
 /** the hub's words that speak of a list this page holds */
 const OF_A_LIST = new Set(['live', 'held', 'away', 'later', 'read', 'fault']);
@@ -33,8 +35,8 @@ const OF_A_LIST = new Set(['live', 'held', 'away', 'later', 'read', 'fault']);
  *  `host`: the machine's name · `time`: when the cards were true last · `cards`: are there any · `off`: this page has no connection · `editor`: the program waits for a text, in an editor under the cards · `fact`: what
  *  the window has to say of its program (src/lib/interactive-window.js). Each is said where the line would only say where to write; one that is `urgent`
  *  (somebody is asked) goes before everything but an end */
-export function faceWords(s, { host = '', time = '', cards = false, off = false, editor = false, fact = '', urgent = false } = {}) {
-  const now = s && s.now;
+export function faceWords(s, { host = '', time = '', cards = false, off = false, editor = false, fact = '', urgent = false, box = false } = {}) {
+  const now = s && s.now; if (box) { const w = faceWords(s, { host, time, cards, off, editor, fact, urgent }), own = [t('You write in the terminal.'), t('These cards follow the conversation. You write in the terminal.')]; return own.includes(w.line) ? { ...w, line: '' } : w; }   // (one writes under these cards)
   const early = !now || s.why === 'starting';   // ('starting': the hub began anew, and this terminal is on its way back)
   const plain = early ? !cards && !now : now === 'live' || (now === 'none' && s.why !== 'gone'), edits = editor && plain;
   if (!off && (edits || (fact && (plain || (urgent && !(now === 'none' && s.why === 'gone')))))) { const w = faceWords(s, { host, time, cards }); return { line: edits ? t('An editor is open in the terminal, and the program waits for it.') : fact, again: w.again, note: w.note }; }
@@ -68,7 +70,7 @@ let asks = 0;   // this page's rising count of asks
 export class TerminalCards {
   constructor(term, app) {
     this.term = term; this.app = app; this.ws = term.ws; this.winInfo = term.winInfo; this.id = term.sessionId;
-    this.face = 'terminal';
+    this.face = 'terminal'; this.own = typeof term.foot === 'function' ? 'cards' : 'terminal';
     this.hidden = new Set();   // what hides the window (src/lib/view-visibility.js), told by the window manager
     this.looking = false; this.askId = null; this.asking = false; this.itself = false; this.due = false;
     this.gap = false; this.trueAt = 0; this.left = false;   // an edit never came, and no whole list since · when these cards were true last · nothing was heard since they were let go
@@ -90,7 +92,7 @@ export class TerminalCards {
   /** a press, or what this browser kept */
   show(face, { press = false } = {}) {
     if (this.over || face === this.face || (face !== 'cards' && face !== 'terminal')) return;
-    this.face = face; if (press) keepFace(this.id, face);
+    this.face = face; if (press) keepFace(this.id, face, this.own);
     if (face === 'cards') { this.app.wm?.syncHiddenViews?.(); if (!this.pane) this._build(); this.pane.hidden = false; this._cover(); this.view?.setHidden('face', false); }
     else { this.view?.setHidden('face', true); this.pane.hidden = true; this._uncover(); }
     this.term.look?.(); this._sync(); this._paint();   // (a screen that is asked for as the cards are: interactive-window.js)
@@ -136,10 +138,10 @@ export class TerminalCards {
     this.againBtn = el('button', 'term-standing-btn secondary', { type: 'button', textContent: t('Look again') }); this.againBtn.onclick = () => { this.ask({ again: true }); };
     this.goBtn = el('button', 'term-standing-btn', { type: 'button', textContent: t('Go to the terminal') }); this.goBtn.onclick = () => this.show('terminal', { press: true });
     this.line.append(this.words, this.againBtn, this.goBtn);
-    pane.append(this.body, this.line);
-    // Ctrl+F searches in the cards wherever in the pane the keys are; a file dropped on it goes nowhere (left to the browser it would open in the page's place)
+    const foot = this.term.foot?.(); if (foot) pane.append(this.body, foot.asks, this.line, foot.box); else pane.append(this.body, this.line);
+    // Ctrl+F searches in the cards wherever in the pane the keys are; a file dropped on it goes nowhere, or by its path into the box under the cards (left to the browser it would open in the page's place)
     pane.addEventListener('keydown', (e) => { if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && e.key === 'f' && this.view?._search) { e.preventDefault(); this.view._search.open(); } });
-    pane.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; }); pane.addEventListener('drop', (e) => e.preventDefault());
+    pane.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; }); pane.addEventListener('drop', (e) => { e.preventDefault(); this.term.drop?.(e); });
     this.winInfo.content.append(pane);
     // it covers the terminal and what stands in it, and begins where the terminal's screen begins: below every line the window has above it, however many and whoever draws them (what the window says of its conversation, what waits
     // for the one before: window-standing-view.js). Each of them takes its room from the screen, so the screen's own size tells that one came, grew or went
@@ -244,7 +246,7 @@ export class TerminalCards {
     this.pane.dataset.now = s?.why === 'unread' ? 'unread' : s?.now || 'asking'; this.pane.classList.toggle('term-cards-none', bare);   // none of a conversation that is not known to run here
     this._keys();
     if (this.words.textContent !== w.line) this.words.textContent = w.line;
-    this.againBtn.hidden = !w.again; if (this.asking) this.againBtn.disabled = true; else this.againBtn.disabled = false;   // (a look that is out)
+    if (this.term.foot) this.line.hidden = !w.line && !w.again; this.againBtn.hidden = !w.again; if (this.asking) this.againBtn.disabled = true; else this.againBtn.disabled = false;   // (a look that is out)
     const old = bare && s.why === 'agent-older' ? s.host || '' : null;   // that machine's old agent: the way to its update
     if (old !== this._old) { this._old = old; this.oldDoor?.remove(); this.oldDoor = old === null ? null : agentUpdateDoor(old, { cls: 'term-standing-btn secondary agent-update-door', app: this.app }); if (this.oldDoor) this.line.append(this.oldDoor); }
     const note = bare || !cards ? w.note || '' : ''; if (this.note.textContent !== note) this.note.textContent = note;
@@ -262,7 +264,7 @@ export class TerminalCards {
 export function giveFaces(term, app, backend) {
   const until = sentTo.get(term.sessionId) || 0; sentTo.delete(term.sessionId);
   if (capsOf(backend).terminalRecord !== true) return;
-  term.cards = new TerminalCards(term, app); if (keptFace(term.sessionId) === 'cards' && !(until > Date.now())) term.cards.show('cards');
+  term.cards = new TerminalCards(term, app); if (keptFace(term.sessionId, term.cards.own) === 'cards' && (!(until > Date.now()) || term.sentToAsk)) term.cards.show('cards'); if (until > Date.now()) term.sentToAsk?.();
   app._mobileNav?.updateTitle?.();
 }
 
@@ -270,7 +272,7 @@ const SENT_MS = 60 * 1000, sentTo = new Map();   // a terminal whose window is n
 /** THE PERSON IS SENT TO WHAT STANDS ON THE TERMINAL'S OWN SCREEN (a For-you item that is answered there: src/lib/user-todos-actions.js jump, by app.landOnTerminal). Its window shows the terminal: now, or as it comes, where it is
  *  opened by that press or stands on a desktop this page has not laid out yet. It is no choice of a face: what this browser keeps for that terminal stays, and stands again the next time its window is opened */
 export function landOnTerminal(app, id) {
-  let here = false; for (const v of app.sessions.values()) if (v && v.sessionId === id) { here = true; v.cards?.show('terminal'); }
+  let here = false; for (const term of app.sessions.values()) if (term && term.sessionId === id) { here = true; if (term.interactive) term.showAsk(); else term.cards?.show('terminal'); }
   if (here) sentTo.delete(id); else sentTo.set(id, Date.now() + SENT_MS);
 }
 

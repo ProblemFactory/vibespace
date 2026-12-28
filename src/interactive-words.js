@@ -70,6 +70,7 @@ function applyChange(prev, ch) {
 //                                                      stands before its first letter. On a full screen the rows that are there count
 //   { cursor: { end: n }, x: n }                       the cursor stands n rows above the last one, on the cell x (cellsOf says how many a sign takes)
 //   { nowhere: letters, how: is | begins | holds }     no row is, begins with, holds these letters
+//   { somewhere: letters, how: is | begins | holds }   some row is, begins with, holds them
 //   { calls: n }                                       so many calls are held
 //   AT = { up: n } above the cursor (0: its own row) | { end: n } above the last row
 const HOWS = { is: (r, t) => r === t, begins: (r, t) => r.startsWith(t), ends: (r, t) => r.endsWith(t), holds: (r, t) => r.includes(t) };
@@ -82,6 +83,7 @@ const KINDS = {
   typed: (c) => only(c, ['typed', 'head']) || (text(c.typed) && c.typed && text(c.head, 80) ? null : '«typed» and its «head» are letters'),
   cursor: (c) => only(c, ['cursor', 'x']) || (plain(c.cursor) && int(c.cursor.end, ROWS) && Object.keys(c.cursor).length === 1 && (c.x === undefined || int(c.x, COLS)) ? null : 'the cursor stands «end» rows above the last one'),
   nowhere: (c) => only(c, ['nowhere', 'how']) || (text(c.nowhere) && c.nowhere && ['is', 'begins', 'holds'].includes(c.how) ? null : '«nowhere» needs letters and a «how»'),
+  somewhere: (c) => only(c, ['somewhere', 'how']) || (text(c.somewhere) && c.somewhere && ['is', 'begins', 'holds'].includes(c.how) ? null : '«somewhere» needs letters and a «how»'),
   calls: (c) => only(c, ['calls']) || (int(c.calls, 1000) ? null : '«calls» is a number'),
 };
 /** a list of conditions somebody sent → null, or what is wrong with it */
@@ -115,6 +117,7 @@ const CHECKS = {
   typed: (c, s) => { const v = typedIn(s.rows, s.cursor.y, c.typed, c.head); return { ok: !!v, y: s.cursor.y, seen: v || undefined }; },
   cursor: (c, s) => { const y = rowAt({ end: c.cursor.end }, s); return { ok: s.cursor.y === y && (c.x === undefined || s.cursor.x === c.x), y: s.cursor.y }; },
   nowhere: (c, s) => { const y = s.rows.findIndex((r) => HOWS[c.how](nfc(r), nfc(c.nowhere))); return { ok: y < 0, y }; },
+  somewhere: (c, s) => ({ ok: s.rows.some((r) => HOWS[c.how](nfc(r), nfc(c.somewhere))) }),
   calls: (c, s, held) => ({ ok: held === c.calls }),
 };
 /** the last row is the last WRITTEN one or the cursor's, whichever is lower */
@@ -183,14 +186,14 @@ const ASKS = Object.freeze({
   snapshot: {},                                                            // somebody looks: the whole screen, then its changes
   away: {},                                                                // nobody looks any more: no screen is told
   play: { id: ID, steps: Array.isArray }, halt: { id: ID },                // a plan
-  keys: { id: ID, bytes: (v) => text(v, KEYS_MAX) && !!v, seen: NUMBER },  // a person's keys; `seen` = the number of the screen they were pressed on
+  keys: { id: ID, bytes: (v) => text(v, KEYS_MAX) && !!v, seen: NUMBER, now: (v) => v === true, until: NUMBER },   // a person's keys; `seen` = the number of the screen they were pressed on · `now` = whatever stands there, and without a look at it first: a Stop · `until` = this computer's clock, ms: behind it nobody waits for them any more, and they are not pressed
   answer: { call: CALL_ID, body: plain }, 'let-go': { call: CALL_ID },     // the reply to a held call, or none
   again: { id: ID, from: NUMBER, to: NUMBER },                             // kept lines once more, where the journal does not have them
   file: { name: (v) => typeof v === 'string' && /^[\w.-]{1,200}$/.test(v), id: ID, call: CALL_ID },   // one frame too big for the terminal, in a file beside the journal; whose it is, for a refusal
 });
-const MAY_LACK = Object.freeze({ keys: ['seen'], file: ['id', 'call'] });
+const MAY_LACK = Object.freeze({ keys: ['seen', 'now', 'until'], file: ['id', 'call'] });
 /** what this wrapper can do and judge: a hub that is newer asks nothing it does not find here */
-const CAPS = Object.freeze({ asks: Object.keys(ASKS), conditions: Object.keys(KINDS), step: STEP_KEYS, limits: { steps: STEPS_MAX, conditions: 40, letters: LETTERS, piece: 4096, pieces: 2000, keys: KEYS_MAX, ms: MS_MAX, gap: 1000 } });
+const CAPS = Object.freeze({ asks: Object.keys(ASKS), keys: MAY_LACK.keys, conditions: Object.keys(KINDS), step: STEP_KEYS, limits: { steps: STEPS_MAX, conditions: 40, letters: LETTERS, piece: 4096, pieces: 2000, keys: KEYS_MAX, ms: MS_MAX, gap: 1000 } });
 /** one line of the hub → { ask } | { refused: { id, asked, code, why } } */
 function readAsk(line) {
   let o = null; try { o = JSON.parse(line); } catch { } const id = o && ID(o.id) ? o.id : null, no = (code, why) => ({ refused: { ...(id ? { id } : {}), asked: o && typeof o.type === 'string' ? o.type.slice(0, 40) : '', code, why } });
@@ -204,7 +207,7 @@ function readAsk(line) {
  *  number `n` say the last kept one: a hub that has heard less has lost a line on the way */
 const TOLD = Object.freeze({
   facts: { kept: true }, call: { kept: true }, 'call-end': { kept: true }, 'call-lost': { kept: true }, word: { kept: true }, mark: { kept: true }, play: { kept: true }, pressed: { kept: true }, refused: { kept: true }, exit: { kept: true },
-  now: { kept: false }, snapshot: { kept: false }, rows: { kept: false }, upto: { kept: false }, again: { kept: false },
+  now: { kept: false }, snapshot: { kept: false }, rows: { kept: false }, upto: { kept: false }, again: { kept: false }, line: { kept: false },   // (`line`: a row the start asked for, as it stands now, by its name)
 });
 
 module.exports = { PROTOCOL, COLS, ROWS, ROW_MAX, SETTLE_MS, KEYS_MAX, WIDTHS, CAPS, cellsOf, clipRow, changeOf, applyChange, wrongConditions, typedIn, standing, wrongSteps, longest, begin, look, overdue, failed, ASKS, TOLD, readAsk };

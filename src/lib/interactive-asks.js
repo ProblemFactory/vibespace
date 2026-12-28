@@ -1,0 +1,109 @@
+// THE CARDS THAT ANSWER IN AN INTERACTIVE CONVERSATION (row B-1c52: the third mode, Chat (interactive)) ⇒ kb-file-structure «THE WRAPPER AND THE SCREEN».
+// One card for each ask the hub HOLDS (src/interactive-facts.js `open`, `held`): a permission, a question, a plan. An ask that is not held has none: the
+// window's line says that it waits in the terminal, in the program's own words, and no button of ours stands there.
+//   · A CARD SAYS WHICH BUTTON WAS PRESSED, never what the program is told: the hub makes the reply of the program's own call.
+//   · NO BUTTON IS CALLED «ALWAYS»: what stands beside yes is what the program itself proposes for this conversation, by its own meaning; the wider mode
+//     stands apart, and says what it is before its button: on a phone whoever sees the button has read it.
+//   · «ALLOWED» IS NOT SAID HERE: a card says that the answer is on its way, and goes when the program has moved on. What it did stands in its conversation.
+//   · WHAT SOMEBODY TYPED INTO A CARD IS NOT LOST WITH IT: where the ask is over before its words went out, they stand in the box below (`words`); and what
+//     became of an answer whose card is gone is said there (`says`).
+//   · Words of an agent are text, never markup; a sign nobody sees is shown by its number, and yes takes a second press then.
+import { t } from './i18n.js';
+import { askKind, offersOf } from '../interactive-acts.js';
+import { hiddenCharsOf } from '../hidden-chars.js';
+import { requestPhrases } from '../command-words.js';
+import { secondPressVerdict } from '../helper-ask.js';
+import { requestPre } from './chat-renderers.js';
+import { pressVerdict } from './press-arm.js';
+import { hidden } from './interactive-screen.js';
+import { attachDictation, voiceField } from './voice-input.js';   // the microphone, as on every message box
+import { whyNot } from './interactive-box.js';
+
+const el = (tag, cls, more = {}, ...kids) => { const e = Object.assign(document.createElement(tag), { className: cls }, more); e.append(...kids.filter(Boolean)); return e; };
+const words = (v) => hidden(String(v ?? ''));
+/** what a request holds, as text: a command as it is, a file by its name and what goes into it, everything else by its fields. PURE */
+export function requestText(tool, input) {
+  const i = input && typeof input === 'object' ? input : {}; if (typeof i.command === 'string') return i.command;
+  const file = i.file_path || i.notebook_path || ''; if (file && typeof i.content === 'string') return `${file}\n\n${i.content}`;
+  if (file && typeof i.new_string === 'string') return `${file}\n\n− ${String(i.old_string ?? '').split('\n').join('\n− ')}\n+ ${i.new_string.split('\n').join('\n+ ')}`;
+  return Object.keys(i).length ? JSON.stringify(i, null, 2) : tool;
+}
+
+/** one card. It is built once for its ask: nothing in it changes under a finger */
+class Ask {
+  constructor(ask, { hand, show, over }) {
+    Object.assign(this, { ask, hand, show, over, since: performance.now(), out: false, gone: false, buttons: [], below: [], fields: [] }); const kind = askKind(ask.tool);
+    this.element = el('section', 'ixa-card'); this.element.dataset.ask = String(ask.id); this.element.tabIndex = -1;
+    this.says = el('div', 'ixa-says'); this.says.setAttribute('role', 'status'); this.actions = el('div', 'chat-permission-actions');
+    if (ask.agentId) this.element.append(el('div', 'ixa-helper', { textContent: ask.agent ? t('A subagent asks ({name}). The terminal does not show this.', { name: words(ask.agent) }) : t('A subagent asks. The terminal does not show this.') }));
+    this[kind](ask); if (ask.cut) this.element.append(el('div', 'ixa-note', { textContent: t('Only a part of it is shown here.') }));
+    const there = ask.agentId ? this._button('secondary', t('Ask me in the terminal instead'), () => this.letGo()) : this._button('secondary', t('Go to the terminal'), () => this.show()); if (ask.agentId) there.title = t('If Claude Code cannot ask there, it counts as No.');
+    this.actions.append(there); this.element.append(this.actions, ...this.below, this.says);
+  }
+  _button(cls, text, press) { const b = el('button', `chat-perm-btn ${cls}`, { type: 'button', textContent: text }); b.addEventListener('click', () => { if (!this.out && pressVerdict({ since: this.since, now: performance.now() }).ok) press(b); }); this.buttons.push(b); return b; }   // (a card that came under a finger is not answered by it)
+
+  permission(ask) {
+    const phrases = requestPhrases(ask.tool, ask.input), odd = hiddenCharsOf(ask.input), offers = offersOf(ask.offers);
+    this.element.append(el('div', 'chat-permission-label', { textContent: t('Permission: {tool}', { tool: words(ask.tool) }) })); if (phrases.length) this.element.append(el('div', 'chat-permission-summary', { textContent: words(phrases.map((p) => t(p.key, p.params)).join(' · ')) }));
+    if (typeof ask.input.description === 'string' && ask.input.description) this.element.append(el('div', 'ixa-note', { textContent: words(ask.input.description) }));
+    this.element.append(requestPre(requestText(ask.tool, ask.input), 'chat-permission-cmd ixa-request')); if (odd.length) this.element.append(el('div', 'chat-permission-hidden', { textContent: t('This request holds {n} hidden character(s) that can make text read differently from what runs: {codes}. Each is shown as ⟦U+…⟧. Allow needs a second press.', { n: odd.length, codes: odd.join(', ') }) }));
+    let armed = 0; const yes = (say) => (b) => { if (odd.length) { const v = secondPressVerdict(armed, Date.now()); if (v === 'arm') { armed = Date.now(); b.textContent = t('Press again to allow'); b.classList.add('armed'); return; } if (v === 'early') return; } this.answer({ say }); };
+    this.actions.append(this._button('chat-perm-allow', t('Allow'), yes('yes')), this._button('chat-perm-deny', t('No'), () => this.answer({ say: 'no' }))); this._why(t('No, and say why…'));
+    if (offers.folder) { const b = this._button('', t('Allow, and this folder for this conversation'), yes('folder')); b.title = `${words(offers.folder.directories.join('\n'))}\n${t('Claude Code still asks before each command.')}`; this.actions.append(b); }
+    if (offers.edits) this.below.push(el('div', 'ixa-wider', {}, el('span', 'ixa-note', { textContent: t('A wider mode: from then on files are changed without asking.') }), this._button('', t('Allow, and accept edits for this conversation'), yes('edits'))));
+  }
+  plan(ask) {
+    this.element.append(el('div', 'chat-permission-label', { textContent: t('Claude has a plan') }), el('div', 'ixa-plan', { textContent: words(ask.input.plan || '') || t('The plan stands in the terminal.') }));
+    this.actions.append(this._button('chat-perm-allow', t('Yes, and ask before each change'), () => this.answer({ say: 'yes', mode: 'default' })), this._button('chat-perm-deny', t('No, keep planning'), () => this.answer({ say: 'no' }))); this._why(t('No, and say why…'));
+    this.below.push(el('div', 'ixa-wider', {}, el('span', 'ixa-note', { textContent: t('A wider mode: from then on files are changed without asking.') }), this._button('', t('Yes, and accept edits for this conversation'), () => this.answer({ say: 'yes', mode: 'acceptEdits' }))));
+  }
+  question(ask) {
+    const qs = Array.isArray(ask.input.questions) ? ask.input.questions : [], picked = qs.map(() => new Set()), own = [];
+    this.element.append(el('div', 'chat-permission-label', { textContent: t('Claude asks') }));
+    for (const [i, q] of qs.entries()) {
+      const options = el('div', 'chat-ask-options'), all = []; options.setAttribute('role', 'group'); options.setAttribute('aria-label', words(q.question));
+      const mark = () => { for (const [n, b] of all.entries()) { b.classList.toggle('selected', picked[i].has(n)); b.setAttribute('aria-pressed', String(picked[i].has(n))); } };
+      const input = own[i] = el('input', 'filter-input chat-ask-custom', { placeholder: t('Or type a custom answer...') }); this.fields.push(input); input.setAttribute('aria-label', t('Or type a custom answer...')); input.addEventListener('input', () => { if (input.value.trim() && !q.multiSelect) { picked[i].clear(); mark(); } });
+      for (const [n, o] of (Array.isArray(q.options) ? q.options : []).entries()) {
+        const b = el('button', 'chat-ask-option', { type: 'button' }, el('strong', '', { textContent: words(o && o.label) }), o && o.description ? el('span', 'chat-ask-desc', { textContent: words(o.description) }) : null); all.push(b); this.buttons.push(b);
+        b.addEventListener('click', () => { if (this.out) return; const on = picked[i].has(n); if (!q.multiSelect) { picked[i].clear(); input.value = ''; } if (on) picked[i].delete(n); else picked[i].add(n); mark(); });
+      }
+      options.append(...all); mark(); this.element.append(el('div', 'chat-ask-header', {}, q.header ? el('span', 'chat-ask-chip', { textContent: words(q.header) }) : null, el('span', '', { textContent: words(q.question) })), options, input);
+    }
+    this.actions.append(this._button('chat-ask-submit', t('Send the answer'), () => this.answer({ say: 'yes', answers: qs.map((_, i) => ({ picks: [...picked[i]], own: own[i].value })) })), this._button('chat-perm-deny', t('No answer'), () => this.answer({ say: 'no' })));
+  }
+  /** «no» with words: they go to Claude as they stand */
+  _why(label) {
+    const text = el('textarea', 'ixa-why', { rows: 2, placeholder: t('What should Claude do instead?') }), go = this._button('chat-perm-deny', t('Send no with these words'), () => { if (text.value.trim()) this.answer({ say: 'no', words: text.value }); else text.focus(); }), box = el('div', 'ixa-why-row', { hidden: true }, voiceField(text, attachDictation(text)), go); text.setAttribute('aria-label', t('What should Claude do instead?'));
+    this.fields.push(text); this.actions.append(this._button('', label, () => { box.hidden = !box.hidden; if (!box.hidden) text.focus(); })); this.below.push(box);
+  }
+  async _do(what, more) {
+    this.out = true; for (const b of this.buttons) b.disabled = true; this.says.textContent = t('Sending your answer…');
+    const r = await this.hand.act(what, { call: this.ask.id, ...more }), { words, answers } = more.press || {}; if (r.ok) { if (words === undefined && !answers) this.over(this.typed()); return; }   // (it goes when the program has moved on; what was typed and did not go with it stands below)
+    if (this.gone) { this.over(this.typed(), r); return; } this.says.textContent = whyNot(r); if (r.code === 'gone' || r.code === 'not-held') return; this.out = false; for (const b of this.buttons) b.disabled = false;
+  }
+  /** what stands in its fields */
+  typed() { return this.fields.map((f) => f.value.trim()).filter(Boolean).join('\n\n'); }
+  /** the ask is over: what was typed goes to the box, but for the words of an answer that is out: what became of them comes with its result */
+  end() { this.gone = true; this.element.remove(); if (!this.out) this.over(this.typed()); }
+  answer(press) { return this._do('answer', { press }); }
+  letGo() { return this._do('let-go', {}); }
+}
+
+/** all of them, the oldest first */
+export class InteractiveAsks {
+  constructor({ hand, show, words = () => { }, says = () => { } }) { Object.assign(this, { hand, show, cards: new Map(), over: (text, r) => { if (text) words(text); if (r) says(r); } }); this.element = el('div', 'ixa'); this.element.hidden = true; }
+  told(facts) {
+    const asks = facts && facts.stage === 'runs' ? (facts.open || []).filter((a) => a.held) : [], ids = new Set(asks.map((a) => a.id));
+    let moved = false; for (const [id, c] of this.cards) if (!ids.has(id)) { moved = true; const had = c.element.contains(document.activeElement); c.end(); this.cards.delete(id); if (had) this.left?.(); }
+    for (const a of asks) if (!this.cards.has(a.id)) { moved = true; const c = new Ask(a, { hand: this.hand, show: this.show, over: this.over }); this.cards.set(a.id, c); this.element.append(c.element); }
+    if (moved) this.slid();   // one came or went
+    this.element.hidden = !this.cards.size;
+  }
+  /** they stand elsewhere now (one of them came or went; what stands below them grew): a press that was meant for something else is none for them */
+  slid() { for (const c of this.cards.values()) c.since = performance.now(); }
+  has(id) { return id === undefined ? this.cards.size > 0 : this.cards.has(id); }
+  /** the person is sent to one of them */
+  go(id) { const c = id === undefined ? [...this.cards.values()][0] : this.cards.get(id); if (!c) return false; c.element.scrollIntoView({ block: 'nearest' }); c.element.focus({ preventScroll: true }); return true; }
+  dispose() { for (const c of this.cards.values()) c.end(); this.cards.clear(); this.element.remove(); }
+}

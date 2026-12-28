@@ -1,0 +1,130 @@
+'use strict';
+// THE HAND OF THE PERSON IN AN INTERACTIVE CONVERSATION (row B-1c52: the third mode, Chat (interactive)): what a page asks to be done, one frame
+// (`interactive-act`), a closed list of acts. What goes in and in which form is src/interactive-acts.js (PURE); here stands who may, when, one
+// act behind the other, and what became of it.
+//   say        a message or a command of the program   { text, as }
+//   stop       the turn that runs, or the ask that stands   { ends }: how many turns had ended as the page showed it: one that is over by now stops no other
+//   take-back  the messages that wait                   { texts }: the words the page shows; they must stand in the program's box letter for letter
+//   answer     one ask                                  { call, press }: which button it was, never what the program is told
+//   let-go     one ask goes to the program's own screen { call }
+// A PERSON'S PAGE ALONE (`_personPage`, proven at the socket's handshake): every other sender is refused by its name, and nothing of the hub calls
+// this by itself: a turn nobody typed is none of its acts.
+// WHAT STANDS WHERE A PLAN STOPPED goes to the page that asked, as the wrapper told it: no row is logged here (an outcome is kept in memory for a while, for a page that asks for it). Nothing is pressed to
+// clean up, and nothing is said to be done that only our own press speaks for.
+// THE WORDS ARE NEVER WITH ONE PAGE ALONE: from its press on they are the hub's. What did not go in, or came out again, is laid in front of the
+// conversation's draft (`back`: the one writer of put-backs, src/server/queue-putback.js), which every page shows, now or when it comes back; the
+// answer to the page that asked says only that it is there. One whose connection went asks what became of its act by the key it gave it
+// (`became`): no act is done a second time. A HUB THAT GOES DOWN LOSES NONE EITHER: for as long as nobody can say where they are they stand in the conversation's record
+// (ROAD.onWay), and the hub that comes finds what became of their plan in the wrapper's journal (`takeOver`).
+const crypto = require('crypto');
+const A = require('../interactive-acts.js'), F = require('../interactive-facts.js'), ROAD = require('./interactive-road.js'), { shutOf } = require('./interactive-door.js'), { ClaudeCodeAdapter } = require('../adapters/claude-code.js');
+
+const START_MS = 20000, STOP_MS = 5000, REPLY_MS = 5000, WAITING_MOST = 5, AGAIN_MS = 30000, KEPT = 32, BACK_MS = 60000;   // a first message waits so long for the program to stand · a Stop the program does not hear is said after this · the wrapper has said what became of a reply · so many acts may wait behind the one that runs · a second Esc for the same turn comes no sooner · so many outcomes are kept for a page that asks · a new hub waits so long for the wrapper to say what became of words that were on their way
+const no = (code, more = {}) => ({ ok: false, code, ...more }), newPlan = () => 'p' + crypto.randomBytes(9).toString('base64url');
+
+/** one act behind the other: a message, and the Stop behind it, never between each other's keys */
+function inTurn(I, f) {
+  if ((I.acts || 0) >= WAITING_MOST) return Promise.resolve(no('busy')); I.acts = (I.acts || 0) + 1;
+  const mine = (I.hand || Promise.resolve()).then(f).finally(() => { I.acts--; }); I.hand = mine.catch(() => { }); return mine;
+}
+/** what a plan that did not come to its end says of the words: nothing went in · part of them, or all, stand in the program's box and were not sent · nobody knows, the sending key was pressed. One whose bound ran out because the program printed without a pause says so (`prints`) */
+function whereOf(r, p) {
+  if (r.type === 'exit') return no('ended'); if (r.type === 'silent') return no('not-known'); if (r.type === 'refused') return no(r.code || 'refused');
+  const stood = { ...(r.stood ? { stood: r.stood } : {}), ...(r.why === 'unread' && r.wrote ? { prints: true } : {}) }; if (r.state === 'halted') return no('not-known');
+  return !r.wrote ? no(r.why === 'stands' ? 'box-taken' : r.why === 'unread' ? 'prints' : 'not-pressed', stood) : no(r.step > p.sends || (r.step === p.sends && r.why !== 'stands') ? 'not-known' : 'left-there', stood);
+}
+/** words of a person that stand in no program and in no box → what the answer says of them: they are in the draft, or (where nobody could lay them there) the page that asked has them */
+const laid = (back, texts) => { const own = texts.filter((t) => t.trim()); return !own.length ? {} : back && back(own) ? { back: true } : { text: own.join('\n\n') }; };
+const EMPTY_BOX = A.EMPTY.length;   // …the first condition of the way back that is none of the box: that something waits
+/** may a key of ours be pressed now → null, or why not: 'starting' | 'page' (one of its own stands before the start) | 'ended' | 'no-form' */
+function shutTo(I) { const v = F.view(I.facts, performance.now()); return v.stage !== 'runs' ? v.stage : F.mayPress(I.facts) ? null : 'no-form'; }
+
+const ACTS = {
+  say: (session, I, { text, as }, back, way) => inTurn(I, async () => {
+    if (shutTo(I) === 'starting') await ROAD.until(session, (x) => x.ranAt !== null, START_MS); const shut = shutTo(I); if (shut) return no(shut); const f = I.facts; if (f.said === 'blocked') return no('asks');
+    const rest = F.atRest(f), p = A.message(text, { rest, as: as === 'text' ? 'text' : '' }); if (p.refuse) return no(p.refuse);
+    const at = f.ends, r = await session.interactive.play(p.steps, way.plan);
+    if (r.type === 'play' && r.state === 'done') { if (rest) I.esc = null; if (!p.command) I.sent = { text: p.text, at, waits: !rest }; return { ok: true, ...(rest ? {} : { waits: true }), ...(p.out ? { out: p.out } : {}) }; }
+    if (p.command && r.state === 'stopped' && r.step === p.page) return { ok: true, page: true };   // it was taken, and a page of the program's own stands where the box was
+    return whereOf(r, p);
+  }),
+  'take-back': (session, I, { texts }, back, way) => inTurn(I, async () => {
+    const shut = shutTo(I); if (shut) return no(shut); if (!texts.length || texts.length > 100) return no('nothing-waits'); if (I.facts.said === 'blocked') return no('asks');
+    const p = A.takeBack(texts); if (p.refuse) return no(p.refuse); let r = await session.interactive.play(p.steps, way.plan), own = texts;
+    if (r.type === 'exit' || r.type === 'silent') return { ...whereOf(r, p), ...laid(back, texts) };   // the arrow up may have gone in: then they stand nowhere else (what the program still held as it ended comes by its file, and not twice: atEnd)
+    if (r.type !== 'play') return whereOf(r, p); if (!r.wrote) return r.why !== 'stands' ? whereOf(r, p) : no(r.at === EMPTY_BOX ? 'nothing-waits' : 'line-taken');
+    if (r.state === 'stopped' && r.step === 1 && !r.stood) return no('on-its-line', { ...(r.why === 'unread' ? { prints: true } : {}), ...laid(back, texts) });   // nobody could look at what came up
+    if (r.state === 'stopped' && r.step === 1) {   // others came up than the page showed: some went in meanwhile, or one came
+      own = A.standing(texts, (r.stood && r.stood.rows) || [], I.sent && I.sent.waits ? I.sent.text : ''); if (!own) return no('on-its-line'); if (!own.length) return no('nothing-waits'); r = await session.interactive.play(A.givenBack(own.join('\n')).steps);
+    }
+    return r.type === 'play' && r.state === 'done' ? { ok: true, ...laid(back, own) } : no('on-its-line', r.wrote || r.type !== 'play' ? laid(back, own) : {});   // (half erased: they are whole in the draft, and it is said that something stands there too)
+  }),
+  async stop(session, I, { ends }, back) {
+    if (I.stopping) return no('stopping'); I.stopping = true;
+    try {
+      const f = I.facts, ask = f.open.find((o) => o.held && !o.agentId && !(I.replies && I.replies.get(o.id)?.out)), at = f.ends, over = (x) => x.ends > at || (x.said !== 'blocked' && F.atRest(x));   // (an ask of a helper stands beside a turn that is over; one whose answer is on its way is no road for a Stop)
+      if (Number.isInteger(ends) && at > ends) return { ok: true };   // the turn that somebody saw run is over: what runs now is another one
+      if (ask) { const r = await replied(session, I, ask, A.answer(ask, { say: 'stop' }).reply); if (r.ok) return await ROAD.until(session, over, STOP_MS) ? { ok: true } : no('did-not-stop'); if (!/^(?:gone|no-answer|not-known)$/.test(r.code)) return r; }   // (somebody answered before, or nobody says what became of it: the turn may run on, and the key stops it)
+      const r = await inTurn(I, async () => {
+        const shut = shutTo(I); if (shut) return no(shut); if (f.ends > at) return { ok: true };   // the turn that was to stop is over: what runs now is another one
+        if (F.atRest(f) && f.said !== 'blocked') return no('at-rest'); const now = performance.now(); if (I.esc && I.esc.ends === f.ends && now - I.esc.at < AGAIN_MS) return null;   // one is on its way: a second one would open a list where the turn has just ended
+        const esc = I.esc = { ends: f.ends, at: now }, k = await session.interactive.keys(A.STOP, { now: true }); if (k.type === 'pressed') return null; if (k.type === 'refused' && I.esc === esc) I.esc = null; return no(k.type === 'exit' ? 'ended' : k.type === 'silent' ? 'not-known' : k.code || 'refused');
+      });
+      if (r) return r; if (!await ROAD.until(session, over, STOP_MS)) return no('did-not-stop'); I.esc = null;
+      // stopped before its first word, the program puts the message back into its own box: it goes back to who wrote it, and stands nowhere else
+      const last = I.sent; I.sent = null; if (!last || f.ends - last.at > 2) return { ok: true };
+      const gives = A.givenBack(last.text); if (gives.refuse) return { ok: true }; const mine = ROAD.onWay(session, { act: 'take-back', texts: [gives.text], key: '', plan: newPlan() }), p = await inTurn(I, () => session.interactive.play(gives.steps, mine.plan)).finally(() => ROAD.arrived(session, mine));
+      return { ok: true, ...(p && (p.state === 'done' || p.wrote) ? laid(back, [gives.text]) : {}), ...(p && p.wrote && p.state !== 'done' ? { left: true } : {}) };
+    } finally { I.stopping = false; }
+  },
+  async answer(session, I, { call, press }) {
+    const f = I.facts, ask = f.open.find((o) => o.id === call); if (!ask) return no('gone'); if (!ask.held) return no('not-held');
+    let whole = ask; if (ask.cut) { const l = await session.interactive.callOf(ask.id), b = l && l.body; if (!b) return no('not-whole'); whole = { tool: b.tool_name, input: b.tool_input, offers: b.permission_suggestions }; }
+    const r = A.answer(whole, press); if (r.refuse) return no(r.refuse);
+    if (!f.open.includes(ask) || !ask.held) return no('gone');   // answered elsewhere while its call was read
+    return replied(session, I, ask, r.reply);
+  },
+  'let-go': async (session, I, { call }) => { const ask = I.facts.open.find((o) => o.id === call); return !ask ? no('gone') : !ask.held ? no('not-held') : replied(session, I, ask); },
+};
+/** the reply is out, and the wrapper has said that this call is over: by us, or before us by somebody else (then it was refused). ONE REPLY AN ASK: of two pages that press at once the second hears that it was answered. One that nobody heard of may be given again; where it was another one than before, nobody can say which of the two counted. No `reply` = let go */
+async function replied(session, I, ask, reply) {
+  const all = (I.replies ||= new Map()), its = all.get(ask.id) || { out: false, said: [] }, text = reply ? JSON.stringify(reply) : ''; if (its.out) return no('gone'); its.out = true; all.set(ask.id, its); if (all.size > KEPT) all.delete(all.keys().next().value);
+  if (!await session.interactive.answer(ask.id, reply && ClaudeCodeAdapter.buildHookDecision(reply))) { its.out = false; return no('no-wrapper'); }
+  its.said.push(text); if (!await ROAD.until(session, (f) => !f.held.includes(ask.id), REPLY_MS)) { its.out = false; return no('no-answer'); }   // (it may be answered again)
+  const e = I.facts.endOf; return e && e.id === ask.id && e.by !== (reply ? 'answer' : 'let-go') ? no('gone') : its.said.some((s) => s !== text) ? no('not-known') : { ok: true };
+}
+
+/** one act of a page → { ok: true, … } | { ok: false, code, … }. `back(texts)` = lay a person's words in front of this conversation's draft → is it done */
+function act(ws, session, data = {}, { back = null } = {}) {
+  if (!ws || ws._personPage !== true) return Promise.resolve(no('not-a-person')); const I = session && session._interactive, kept = I ? (I.outcomes ||= new Map()) : null, key = typeof data.key === 'string' && /^[\w-]{8,64}$/.test(data.key) ? data.key : '';
+  if (data.act === 'became') return (kept && key && kept.get(key)) || Promise.resolve(no('not-known'));   // (another hub, or it never came here)
+  const what = Object.prototype.hasOwnProperty.call(ACTS, data.act) ? ACTS[data.act] : null; if (!what) return Promise.resolve(no('no-such-act')); if (kept && key && kept.has(key)) return kept.get(key);
+  const out = done(session, what, data, back); if (kept && key) { kept.set(key, out); if (kept.size > KEPT) kept.delete(kept.keys().next().value); } return out;
+}
+/** the words of an act that are the hub's from its press on */
+const wordsOf = ({ act: what, text, texts }) => (what === 'say' ? [String(text ?? '')] : what === 'take-back' && Array.isArray(texts) ? texts.filter((t) => typeof t === 'string') : []);
+async function done(session, what, data, back) {
+  const shut = shutOf(session), I = session && session._interactive, runs = !shut && I && !session.interactive.state().over, texts = wordsOf(data), way = { act: data.act, texts, key: typeof data.key === 'string' ? data.key.slice(0, 64) : '', plan: newPlan() }, kept = runs && texts.length > 0 && texts.join('\n').length <= 2 * A.LETTERS_MAX;   // (more than that is refused in this turn, and never on its way)
+  if (kept) ROAD.onWay(session, way); try { return await asked(session, what, { ...data, texts }, back, { shut, I, runs, way }); } finally { if (kept) ROAD.arrived(session, way); }   // (what comes back is laid before they leave the record)
+}
+async function asked(session, what, data, back, { shut, I, runs, way }) {
+  const r = shut ? no(shut) : !runs ? no(I ? 'ended' : 'no-screen') : await what(session, I, data, back, way).catch((e) => { console.error('[interactive] an act was not done:', (e && (e.code || e.name)) || 'an error'); return no('no-answer'); });
+  if (r.ok) session._userInputAt = Date.now();   // (a person works in this conversation, as its keys say it)
+  return !r.ok && data.act === 'say' && session ? { ...r, ...laid(back, data.texts) } : r;
+}
+
+/** THE WORDS THAT WERE ON THEIR WAY AS THE HUB BEFORE THIS ONE WENT DOWN, by the record (I.words). Their wrapper played on. A page that asks by its key hears what became of its act; what did not go in, and what came out, is laid in front of the draft as ever */
+function takeOver(session, back) {
+  const I = session._interactive, kept = (I.outcomes ||= new Map());
+  for (const w of [...I.words]) { const out = became(session, w, back).finally(() => ROAD.arrived(session, w)); if (w.key) kept.set(w.key, out); }
+}
+async function became(session, w, back) {
+  const said = () => { const { now } = session.interactive.state(); return !!w.end || (!!now && now.playing !== w.plan); }, heard = await ROAD.until(session, said, BACK_MS), e = w.end, wrote = !!e && (e.wrote > 0 || e.state === 'done'), take = w.act === 'take-back';
+  if (e && e.state === 'done' && !take) return { ok: true };
+  if (take && heard && !wrote) return no('not-known');   // its plan was never played, or pressed nothing: they wait on
+  return { ...(take ? e && e.state === 'done' ? { ok: true } : no('on-its-line') : e ? whereOf(e, { sends: 1 }) : no('not-known')), ...laid(back, w.texts) };
+}
+/** …and of a conversation whose program is no more: what of them stands in its record → lists of texts */
+const wordsIn = (kept) => (kept && Array.isArray(kept.words) ? kept.words : []).map((w) => (w && Array.isArray(w.texts) ? w.texts.filter((t) => typeof t === 'string' && t.trim()) : [])).filter((l) => l.length);
+
+module.exports = { act, whereOf, takeOver, wordsIn };

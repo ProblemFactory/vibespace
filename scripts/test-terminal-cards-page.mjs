@@ -166,14 +166,19 @@ const above = async (T) => {
   again.face('terminal'); ok(kept.get('vibespace.terminalFace') === '[]', 'and one put back to Terminal is forgotten', [...kept]);
   for (let i = 0; i < 140; i++) REAL.keepFace(`t-${i}`, 'cards');
   ok(JSON.parse(kept.get('vibespace.terminalFace')).length === 100 && REAL.keptFace('t-139') === 'cards' && REAL.keptFace('t-3') === 'terminal', 'a hundred of them are kept, the newest');
-  kept.set('vibespace.terminalFace', '{"no":"list"}'); ok(REAL.keptFace('t1') === 'terminal', 'a store that holds something else is no face'); kept.clear(); again.close(); other.close();
+  kept.set('vibespace.terminalFace', '{"no":"list"}'); ok(REAL.keptFace('t1') === 'terminal', 'a store that holds something else is no face'); kept.clear();
+  // a window under whose cards one writes (src/lib/interactive-window.js) has Cards as its own face
+  const faces = [REAL.keptFace('t1', 'cards')]; REAL.keepFace('t1', 'terminal', 'cards'); faces.push(REAL.keptFace('t1', 'cards'), REAL.keptFace('t1')); REAL.keepFace('t1', 'cards', 'cards'); faces.push(REAL.keptFace('t1', 'cards'), kept.get('vibespace.terminalFace')); kept.clear();
+  ok(J(faces) === J(['cards', 'terminal', 'terminal', 'cards', '[]']), 'where one writes under the cards they are the face until the person chooses the other one, and that choice is what is kept', faces);
+  const here = [{ now: 'live' }, null, { now: 'none', why: 'not-yet' }, { now: 'live', at: 1 }].map((s) => REAL.faceWords(s, { box: true, cards: true }).line), asked = REAL.faceWords({ now: 'live' }, { box: true, cards: true, fact: 'It waits', urgent: true }).line, away = REAL.faceWords({ now: 'live' }, { box: true, cards: true, off: true }).line;
+  ok(here.every((l) => !l.includes('You write in the terminal')) && here[0] === '' && asked === 'It waits' && away.startsWith('Not connected'), 'and nothing says that one writes in the terminal; what is asked, and a lost connection, is said all the same', [here, asked, away]); again.close(); other.close();
   // a press in For you that is answered on the terminal's own screen (src/lib/user-todos-actions.js jump): in a window that stands on Cards, in one that opens by that press, and in one that opens a good while later
   const sent = async (T, { open = false, later = 0 } = {}) => {
     kept.clear(); T.keepFace('t1', 'cards'); const q = world(), Q = conv(), r = [], real = Date.now; begun(q, Q); q.term('t1', { conv: Q }); let z = open ? windowOf(T, q) : null; await settle(q); if (z) r.push(z.c.face);
     T.landOnTerminal(z ? z.app : { sessions: new Map() }, 't1'); if (!z) { Date.now = () => real() + later; try { z = windowOf(T, q); } finally { Date.now = real; } }
     z.term.focus(); await settle(q); r.push(z.c.face, document.activeElement === z.keys && !z.screen.inert, T.keptFace('t1')); z.close(); const next = windowOf(T, q); r.push(next.c.face); next.close(); kept.clear(); return r;
   };
-  const chosen = await red('the press keeps the face it shows', "v.cards?.show('terminal');", "v.cards?.show('terminal', { press: true });"), covered = await red('it opens as it was kept', ' && !(until > Date.now())', '');
+  const chosen = await red('the press keeps the face it shows', "term.cards?.show('terminal');", "term.cards?.show('terminal', { press: true });"), covered = await red('it opens as it was kept', ' && (!(until > Date.now()) || term.sentToAsk)', '');
   const now = [await sent(REAL, { open: true }), await sent(REAL), await sent(REAL, { later: 3600 * 1000 })], reds = [await sent(chosen, { open: true }), await sent(covered)];
   ok(J(now) === J([['cards', 'terminal', true, 'cards', 'cards'], ['terminal', true, 'cards', 'cards'], ['cards', false, 'cards', 'cards']]), 'sent to what stands on the terminal\'s screen: its window turns from Cards to Terminal, or opens so, and the terminal has the keys; the face chosen for it is kept, and stands the next time. One that is opened long after that press opens as it was kept', now);
   ok(J(reds) === J([['cards', 'terminal', true, 'terminal', 'terminal'], ['cards', false, 'cards', 'cards']]), 'RED (a press on the face, a copy): the choice of the person is lost; RED (no word of it to a window that is to be opened, a copy): its cards cover what is asked', reds);

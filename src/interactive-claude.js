@@ -10,6 +10,11 @@ const { mergeLayer } = require('./settings-merge.js');
 const FORM = Object.freeze({ name: 'form', begins: '[Screen Reader Mode: on via ' });
 /** the first rows of its own pages before a start that say no word to the terminal: seen, somebody is asked */
 const PAGE = 'page', PAGES = Object.freeze(['WARNING: Claude Code running in Bypass Permissions mode', 'Settings Error', 'Settings Warning'].map((begins) => Object.freeze({ name: PAGE, begins })));
+/** the marks it prints around a turn (OSC 133): «A» at its beginning, «D» at its end, whatever ended it. In every recording one «D» stands for each end, also where our calls are switched off, at a Stop behind which a waiting
+ *  message goes at once (no word «idle» then), and before a command that runs on in the background (its word goes on saying «working») */
+const TURN = 133, turnOf = (text) => ({ A: 'begins', D: 'ends' }[String(text || '').split(';')[0]] || '');
+/** the row it writes while a request is tried again, with its count: «401 … · retrying in 40s · attempt 7/10». No word, no mark and no call says it */
+const AGAIN = Object.freeze({ name: 'again', holds: Object.freeze([' · retrying in ', ' · attempt ']), last: 12 });
 const WORD = 7501, STATES = ['idle', 'working', 'blocked', 'done', 'error', 'clear'], WORDS_MAX = 2000;
 const textOf = (b64) => { try { return Buffer.from(String(b64), 'base64').toString('utf8').slice(0, WORDS_MAX); } catch { return ''; } };
 /** `state=blocked:app=…:kind=permission:msg=<base64>` → { state, kind, words, id } | null where it is no word we know. `id` = a helper, or a command in the
@@ -20,18 +25,18 @@ function readWord(text) {
 }
 
 // ── its calls ──
-/** what we ask to be told, which fields of it are kept (the words a person sends are not: their record has them), and how many seconds it may wait for
- *  us. None is held: a call that is answered at once changes nothing, and the program asks on its own screen */
+/** what we ask to be told, which fields of it are kept (the words a person sends are not: their record has them), how many seconds it may wait for
+ *  us, and which one the wrapper HOLDS till somebody has answered: the ask. Its dialog stands beside it, and the first answer wins; an hour is what was measured, and our own end of it comes first, so that it is said.
+ *  A turn's end is asked of no call: ours would leave a row of its own behind every reply («1 hooks ran»), and the program says it by itself (TURN) */
 const CALLS = Object.freeze({
   SessionStart: { keep: ['source', 'session_id', 'transcript_path', 'agent_id'], s: 10 },   // the program calls this one by command alone, whatever else is asked
   UserPromptSubmit: { keep: ['session_id'], s: 10 },
-  PermissionRequest: { keep: ['tool_name', 'tool_input', 'agent_id', 'agent_type', 'session_id'], s: 10 },
+  PermissionRequest: { keep: ['tool_name', 'tool_input', 'agent_id', 'agent_type', 'session_id', 'permission_suggestions'], s: 3600, hold: 3590e3 },
   SubagentStop: { keep: ['agent_id', 'session_id'], s: 10 },
-  Stop: { keep: ['session_id'], s: 10 },
   SessionEnd: { keep: ['reason', 'session_id'], s: 5 },   // it waits with its end until we have answered
 });
 const VOCABULARY = Object.freeze({
-  FORM, PAGE, WORD, readWord, FIRST: 'SessionStart', ANEW: ['startup', 'resume', 'clear', 'fork'], ASKS: 'PermissionRequest', TOOL: 'tool_name', INPUT: 'tool_input', AGENT: 'agent_id', HELPER_ENDS: 'SubagentStop',
+  FORM, PAGE, WORD, readWord, FIRST: 'SessionStart', ANEW: ['startup', 'resume', 'clear', 'fork'], ASKS: 'PermissionRequest', TOOL: 'tool_name', INPUT: 'tool_input', AGENT: 'agent_id', AGENT_KIND: 'agent_type', OFFERS: 'permission_suggestions', TURN, turnOf, AGAIN, HELPER_ENDS: 'SubagentStop',
   LISTED: (words) => /^[A-Z][A-Za-z]+ hook failed: HTTP hook blocked: .*\ballowedHttpHookUrls\b/.test(words.split(' · ')[0]),   // its own sentence where a list of the person's stops a call of ours by http: it stands before what it asks about, and a command that names the setting begins otherwise («approve Bash: …»)
 });
 
@@ -52,8 +57,8 @@ const LEFT_OUT = Object.freeze(['CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_DISABLE_A
  *  (it says nothing of itself to a terminal that does not answer), which row is told, and how far an Esc and the next key lie apart to be two keys (30 ms
  *  were one, 80 ms two) */
 const wrapperStart = () => ({
-  calls: Object.fromEntries(Object.entries(CALLS).map(([name, { keep }]) => [name, { hold: 0, keep }])),
-  words: [WORD], answers: [{ osc: WORD, ask: '?', say: '?' }], marks: [FORM, ...PAGES].map((m) => ({ ...m })), apart: { after: '\x1b', ms: 100 },
+  calls: Object.fromEntries(Object.entries(CALLS).map(([name, { keep, hold = 0 }]) => [name, { hold, keep }])),
+  words: [WORD, TURN], lines: [{ ...AGAIN, holds: [...AGAIN.holds] }], answers: [{ osc: WORD, ask: '?', say: '?' }], marks: [FORM, ...PAGES].map((m) => ({ ...m })), apart: { after: '\x1b', ms: 100 },
 });
 /** the line of a start, as the terminal's was built → the same in this form. `spec.args` holds one `--settings` with a JSON object, or none: where a file of
  *  the person's governs, our calls would not stand, and there is no start (`file`) */

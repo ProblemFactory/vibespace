@@ -1408,6 +1408,38 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .term-cards-line [hidden] { display: none; }
 .ixw.terminal-container { padding: 0; }   /* an interactive conversation's screen (src/lib/interactive-window.js) keeps its own room */
 .ixw-line { display: block; overflow-wrap: anywhere; }
+.term-cards-line[hidden] { display: none; }
+/* under the cards of an interactive conversation: the asks that wait for a reply (src/lib/interactive-asks.js), what waits in the program, the box (src/lib/interactive-box.js) */
+.ixa { flex: 0 1 auto; max-height: 60%; overflow-y: auto; border-top: 1px solid var(--border); background: var(--bg-window); }
+.ixa[hidden], .ixb[hidden], .ixb [hidden], .ixa [hidden] { display: none; }
+.ixa-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; font-size: calc(13px * var(--ui-font-scale, 1)); line-height: 1.45; color: var(--text); outline: none; }
+.ixa-card + .ixa-card { border-top: 1px solid var(--border); }
+.ixa-card:focus-visible { box-shadow: inset 3px 0 0 var(--accent); }
+.ixa-helper { font-weight: 600; color: var(--text-secondary); }
+.ixa-note { color: var(--text-secondary); font-size: calc(12px * var(--ui-font-scale, 1)); overflow-wrap: anywhere; }
+.ixa-request, .ixa-plan { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ixa-plan { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); }
+.ixa-wider { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.ixa-why-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.ixa-why { flex: 1 1 240px; min-width: 0; }
+.ixa-why, .ixb-text { font: inherit; color: var(--text); background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 9px; resize: none; }
+.ixa-says:empty { display: none; }
+.ixb { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); background: var(--bg-titlebar); font-size: calc(13px * var(--ui-font-scale, 1)); line-height: 1.4; }
+.ixb-row { display: flex; align-items: flex-end; gap: 6px; }
+.ixb-text { max-height: 220px; overflow-y: auto; }
+.ixb-face { display: none; flex: 0 0 auto; align-items: center; justify-content: center; padding: 0; background: none; border: none; color: var(--text-secondary); cursor: pointer; }
+html[data-vc="compact"] .ixb-face { display: flex; width: 44px; height: 44px; margin-left: -6px; }   /* the way to the program's own screen, where no title bar has it */
+.ixb-face svg { width: 18px; height: 18px; display: block; }
+.ixb-text:focus, .ixa-why:focus { border-color: var(--accent); outline: none; }
+.ixb-send, .ixb-stop { font: inherit; flex: 0 0 auto; padding: 7px 14px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+.ixb-stop { background: transparent; border-color: var(--red); color: var(--red); }
+.ixb-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--text-secondary); }
+.ixb-said { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.ixb-waits { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); }
+.ixb-waits-head { flex: 1 1 220px; min-width: 0; }
+.ixb-waits-list { order: 3; flex: 1 1 100%; margin: 0; padding: 0; list-style: none; max-height: 96px; overflow-y: auto; color: var(--text); }
+.ixb-wait { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .ixb-send, .ixb-stop, .ixa .chat-perm-btn, .ixa .chat-ask-option { min-height: 44px; } .ixb-text, .ixa-why, .ixa .chat-ask-custom { font-size: 16px; } }
 .ixw-line:empty { padding: 0; border-top: 0; }   /* always there, so that a reader of the screen hears its first word */
 /* Full takeover overlay on the smaller client while a larger one owns the size */
 .term-blocked-overlay {

@@ -621,7 +621,7 @@ function registerWsHandler(wss, ctx) {
   const filesWords = (k, mu) => ({ key: k, params: { name: mu.name || mu.sock, sock: mu.sock }, text: k.replace('{name}', mu.name || mu.sock).replace('{sock}', mu.sock) });
   const sayUnreadStop = (s) => { const nm = s._metaUnread.sock, files = s._metaUnread.why === 'files', w = files ? filesWords(s._metaUnread.remote ? FILES_PENDING_STOP_REMOTE : FILES_PENDING_STOP, s._metaUnread) : { key: META_UNREAD_STOP, params: { name: nm }, text: META_UNREAD_STOP.replace('{name}', nm) }; try { ctx.serverNotice?.(`meta-unread-stop:${nm}`, w.text, { level: 2, i18n: { key: w.key, params: w.params }, journal: `${s._metaUnread.why || 'record'}${s._metaUnread.remote ? ' remote' : ''}` }); } catch { } };   // B-ae8c step two (E12): which of the three, by its codes   // r3245 (1) / r3749: a LISTED conversation whose record could not be read — its Stop alone names its socket (its process ended) and its record (the removal remembered for its read), and tells the person what may still run elsewhere
   const META_UNREAD_ACT = i18nKey('“{name}”: its record could not be read — this change is refused, because it would be lost at the next start. Stop ends the conversation.');   // r3920: the words the asking page shows for a refused act (zh / ja rows)
-  const META_UNREAD_PASSES = new Set(['attach', 'kill', 'view-close', 'resize', 'size-override', 'interactive-watch', 'interactive-keys']);   // r3749: what a listed unread conversation takes (the attach refuses by name itself) — ws message types, not a signal's argv (listed so the pid census never reads one as an argv). B-1c52: a look at a screen is one too, asked again every few seconds by a page nobody presses on; and its keys: their own door refuses them by name, in their order
+  const META_UNREAD_PASSES = new Set(['attach', 'kill', 'view-close', 'resize', 'size-override', 'interactive-watch', 'interactive-keys', 'interactive-act']);   // r3749: what a listed unread conversation takes (the attach refuses by name itself) — ws message types, not a signal's argv (listed so the pid census never reads one as an argv). B-1c52: a look at a screen is one too, asked again every few seconds by a page nobody presses on; and its keys: their own door refuses them by name, in their order
   // r11718 U2 (L1): A CONVERSATION BEING MOVED (the move's judge wrote its row and set session._moveHold, src/server/conversation-move.js)
   // TAKES NOTHING THAT REACHES ITS CLI — each act of this ONE LIST (a send, a steer, a queue verb, a setting that restarts the CLI, an
   // interrupt, a rewind, a goal, a review, raw keys, a permission answer, a continue) is refused BY NAME to the page that pressed
@@ -2024,6 +2024,12 @@ function registerWsHandler(wss, ctx) {
           require('./server/interactive-door.js').keys(ws, activeSessions.get(data.sessionId), data)
             .catch((e) => { console.error('[interactive] the keys were not handled:', (e && (e.code || e.name)) || 'an error'); return { ok: false, code: 'no-answer' }; })
             .then((r) => { try { ws.send(JSON.stringify({ type: 'interactive-keys-result', sessionId: data.sessionId, view: data.view ?? null, reqId: data.reqId ?? null, ...r })); } catch { } });
+          break;
+        }
+        case 'interactive-act': {   // …and what a PERSON does in it, by name: a message, a Stop, the answer to an ask (src/server/interactive-hand.js). A press of a page, never of a clock or an agent
+          const its = activeSessions.get(data.sessionId), back = (texts) => require('./server/queue-putback.js').create({ getSyncStore, activeSessions }).back(its, data.sessionId, texts);
+          require('./server/interactive-hand.js').act(ws, its, data, { back })
+            .then((r) => { try { ws.send(JSON.stringify({ type: 'interactive-act-result', sessionId: data.sessionId, reqId: data.reqId ?? null, act: String(data.act || '').slice(0, 40), ...r })); } catch { } });
           break;
         }
 

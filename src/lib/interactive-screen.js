@@ -83,7 +83,7 @@ const LONG_TEXT = 12;                   // a lost text of more letters is typed 
 const ROW = () => [['1', '1'], ['2', '2'], ['3', '3'], ['y', 'y'], ['n', 'n'], ['Enter', '\r'], ['Esc', '\x1b'], ['Tab', '\t'], ['⌫', NAMED.Backspace, t('Backspace'), true],
   ['←', NAMED.ArrowLeft, t('Arrow left'), true], ['↑', NAMED.ArrowUp, t('Arrow up'), true], ['↓', NAMED.ArrowDown, t('Arrow down'), true], ['→', NAMED.ArrowRight, t('Arrow right'), true]];
 /** why nothing was pressed or shown, by the hub's word for it (src/server/interactive-door.js) */
-const WHY = { playing: () => t('VibeSpace is typing right now. Try again in a moment.'), ended: () => t('The program has ended.'), 'not-a-person': () => t('This page may only look: its connection does not carry your sign-in. Reload the page to press keys here.'),
+export const WHY = { playing: () => t('VibeSpace is typing right now. Try again in a moment.'), ended: () => t('The program has ended.'), 'not-a-person': () => t('This page may only look: its connection does not carry your sign-in. Reload the page to press keys here.'),
   'too-long': () => t('That is too long: at most {n} letters go in at once.', { n: KEYS_MAX }), 'no-answer': () => t('It is not known whether this went in. Look at the screen before you press again.'), 'no-screen': () => t('This conversation has no screen to show.'), unread: () => t('This conversation is still being read after a restart. Try again in a moment.'),
   'old-screen': () => t('The screen had changed before your key arrived. Look at it before you press again.'), 'no-wrapper': () => t('VibeSpace is connecting to this program again. Try again in a moment.'),
   moving: () => t('It is being moved to another account — this was not sent to it. Send it again once it runs there.') };

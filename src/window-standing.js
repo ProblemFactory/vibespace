@@ -135,6 +135,7 @@ const START_NOT_KNOWN = Object.freeze({ run: 'not-known', byKey: null, autoResum
 /** `page` = what the page filled in; `strictest` = the program's strictest mode; `byPerson` = is it known that a person started that one: then the instance's own arguments go along, as at any restart */
 function startOver(as, { page = {}, strictest = '', byPerson = false } = {}) {
   const out = Object.fromEntries([...START_KEYS, 'sessionName', 'taskId', 'taskIds', 'poolPin'].map((k) => [k, as[k]])); if (!as.run) return out;
+  if (!out.form && page.form) out.form = page.form;   // row B-1c52: the page still has that window and names its form: a terminal in its place would come in silence
   for (const k of ['model', 'outputStyle', 'fileCheckpoints']) out[k] = as[k] || page[k];
   if (as.run !== 'known') out.permissionMode = strictest || undefined;
   return { ...out, extraArgs: byPerson ? page.extraArgs : undefined, spawnOriginHint: { ...(page.spawnOriginHint || {}), ...(as.spawnOriginHint || {}) } };

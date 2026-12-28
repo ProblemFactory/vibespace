@@ -351,6 +351,7 @@ const TABLE = {
   'src/agentd/client.js :: peerPost(': { rules: ['declared:the hub\'s request to the device op'], pin: null, why: 'transport' },
   'data/bin/vibespace-hook.mjs :: hookSpecificOutput': { rules: ['declared:the hook TRANSPORTS agent-routes\' composed payload verbatim — every peer part judged by its producer row'], pin: /additionalContext: data\.context/, why: 'the hook\'s injection payload' },
   'src/server/agent-tool-generators.js :: hookSpecificOutput': { rules: ['declared:the generated hook template — the same transport'], pin: null, why: 'the shipped hook' },
+  'src/adapters/claude-code.js :: hookSpecificOutput': { rules: ['declared:a PERSON\'s own answer to a permission, a question or a plan (row B-1c52): which button they pressed and their own words, with the program\'s own input back - no peer\'s'], pin: /static buildHookDecision\(r\)/, why: 'the reply to a held call of the interactive program' },
   'src/message-manager.js :: hookSpecificOutput': { rules: ['declared:a READER of the CLI\'s own hook records for the chat — nothing leaves toward an agent here'], pin: null, why: 'not a door' },
   // ── notices and the user's own words ──
   'src/session-status.js :: pushNotice(': { rules: ['declared:the notice queue — each kind\'s renderer (status-override = the agent\'s OWN reason; browser-dialog = src/browser-stuck.js renderDialogNotice, its row; the browser models\' own words)'], pin: null, why: 'the queue' },

@@ -44,6 +44,8 @@ const ROWS = [
   ['channel-outbox.js', 'chan-prop-edit', A, 1, 'an agent\'s drafted reply, edited before it goes'],
   ['design-window.js', 'design-comment-input', A, 1, 'a comment to the agent on a design frame'],
   ['doc-window-ui.js', "ta.placeholder = t('What should change?')", A, 1, 'a comment to the agent on a doc passage'],
+  ['interactive-box.js', "'ixb-text'", A, 1, 'the box of an interactive conversation (row B-1c52)'],
+  ['interactive-asks.js', "'ixa-why'", A, 1, 'no to an ask with words: what Claude should do instead (row B-1c52)'],
   ['chat-status-bar.js', 'chat-design-brief', A, 1, 'the brief for a new design'],
   ['chat-status-bar.js', 'chat-ask-custom', A, 1, 'the goal the agent works toward'],
   ['utils.js', "createElement(multiline ? 'textarea'", A, 1, 'showInputDialog multiline — attached by its caller through `decorate` (Custom review instructions)', 'chat-status-bar.js'],

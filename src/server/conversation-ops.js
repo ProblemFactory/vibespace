@@ -1881,7 +1881,7 @@ const keepsConversations = (backend) => { try { return !!require('../harnesses')
 const valuesOf = (session) => { const v = runValuesOf(session), to = notesGo.get(session); if (v && to && v.ids.includes(to)) v.goesTo = to; return v && v.owes && liveForkPending(session) ? { ...v, owes: null } : v; };
 // A CONVERSATION's LAST END that this hub saw (主开发 r17255: one list for all who ask), by its program and its OWN id (a fork that waits shows its source's, and is nobody's), of the run the hub still lists
 // as it ends: WHERE IT WORKED, on whatever machine (row B-11fa: a run that ends by itself on a paired machine keeps no record, and one from before it would be taken for the last word); and beside it, machine
-// by machine, WHICH CHAT ITS UNSENT WORDS STAND UNDER (row B-cf46, 主开发 r17167: a copy on another machine has a box of its own; a terminal has none, and leaves the chat's as it is). The same list a
+// by machine, WHICH CHAT ITS UNSENT WORDS STAND UNDER (row B-cf46, 主开发 r17167: a copy on another machine has a box of its own; a terminal has none, and leaves the chat's as it is; one of the third mode, Chat (interactive), has one: row B-1c52). The same list a
 // server instance, the same bound. A survivor of a restart whose files are still being read ends as a listing that says WHICH conversation it is and no more (boot-restore filesPending, `conv`): the place noted before
 // it is the last word no longer, and none is said in its stead (主开发 r17296). One whose record could not be read names no conversation: nobody can say whose earlier end it follows. A run that a
 // start of the hub finds dead is asked what it owed alone (`noteOwed`): no end this hub saw, so it moves nothing here
@@ -1915,7 +1915,7 @@ function noteEnd(activeSessions, id, session) {
   let ends = lastEnds.get(activeSessions);
   if (!ends) lastEnds.set(activeSessions, ends = new Map());
   const k = endKey((unread || session).backend, own), chats = ends.get(k)?.chats || new Map();
-  if (!unread && session.mode === 'chat') chats.set(session.host || '', id);
+  if (!unread && (session.mode === 'chat' || session.form === 'interactive')) chats.set(session.host || '', id);
   const before = typedRun.unproven(session) ? ends.get(k) || {} : null;   // (row B-eccc: where it was before)
   ends.delete(k); ends.set(k, unread ? { chats } : before ? { ...before, chats } : { cwd: session.cwd || null, hostId: session.host || null, at: Date.now(), chats });
   if (ends.size > RUNS_KEPT) ends.delete(ends.keys().next().value);
@@ -2030,8 +2030,8 @@ async function runPays(activeSessions, id, { backend, conversationId }) {
 /** …the run, where this hub saw its end; else as the conversation's kept record says it (a hub restarted in between) → its id, or null */
 const lastChatOf = (activeSessions, backend, host, id) => lastEnds.get(activeSessions)?.get(endKey(backend, id))?.chats.get(host || '') || null;
 async function keptChatOf(backend, id) {
-  let f = null; try { f = require('./resume-line.js').keptFacts(await require('./boot-restore.js').keptRecordOf(`${backend}:${id}`)); } catch { f = null; }
-  return f && f.run && f.mode === 'chat' ? { run: f.run.id, host: f.hostId || '' } : null;
+  let f = null, k = null; try { k = await require('./boot-restore.js').keptRecordOf(`${backend}:${id}`); f = require('./resume-line.js').keptFacts(k); } catch { f = null; }
+  return f && f.run && (f.mode === 'chat' || k.meta.form === 'interactive') ? { run: f.run.id, host: f.hostId || '' } : null;
 }
 
 /** …AND WHETHER THAT RUN WAS STARTED WITHOUT those of the instance's arguments that name a mode (row B-4492, 主开发 r17225), by the same word of this hub, also of a record that nobody can match with the run (boot-restore keptRunOf's

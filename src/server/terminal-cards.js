@@ -27,6 +27,7 @@ const { armResume, clientCaps, opRingOf, resumeFor, attachedFrameText, WS_OPEN }
 const { attachWindowOpts } = require('../text-window.js');
 const TAIL = require('./transcript-tail.js');
 const WD = require('../watch-door.js');
+const WAITS = require('../waiting-words.js'), { droppedRecordFor } = require('../queue-putback.js'), { readWhole } = require('../read-exact.js');   // THE counted reader (test-positional-read-census)
 
 const KEEP_MS = 60 * 1000;             // a list nobody looks at
 const PAST_MOST = 500;                 // the terminals whose last conversation is remembered: the ended ones go first
@@ -36,6 +37,7 @@ const GAP_BYTES = 4 * 1024 * 1024;     // more than this at once is read by the 
 const FAR_MS = 5000, FAR_QUIET_MS = 15000, FAR_MOST_MS = 5 * 60 * 1000;   // (the last: how seldom a machine is searched for a file that is not there yet)
 const YES_MS = 1000;                   // a look of the hub's own that is out so long: does it wait for a person's yes?
 const SLOW_MS = 15000;                 // a disk that gives no answer so long is said
+const LEFT_MOST = 4 * 1024 * 1024;     // …what still waited as a program ended is looked for in so much of its file's end
 const APART = 2;                       // so many drawings in a row whose first look found another file
 const FIND_MS = 2000, FIND_MOST_MS = 15000;             // a file that is not there yet
 const AGAIN_MS = Object.freeze([1000, 5000, 15000]);    // a read that failed is tried again so often, then it is said
@@ -78,7 +80,7 @@ const markOf = (f) => `${MARK}${f._normEpoch}`;   // (one of its own for each dr
 
 /** THE NEWEST PART OF ONE FILE (`file`; null: the conversation has none), drawn as a View History window's is (src/ws-handler.js attach, `viewOnly`), in a list that is told more rows later → null: nobody waits for
  *  it any more; else { mm, at: { ino, offset } | null = where its rows end in that file, empty, stamp, facts = what the frame says beside the cards } */
-async function openList({ id, conv, cwd, host, file, held = false }, { createSessionMessages, wanted }) {
+async function openList({ id, conv, cwd, host, file, held = false, since = 0 }, { createSessionMessages, wanted }) {
   const N = require('../normalizers.js'), TS = require('../transcript-service.js');
   if (file && !host) require('../session-store.js').notePlace(conv, file);   // (its older lines are looked for there too)
   const sm = createSessionMessages({ backend: 'claude', backendSessionId: conv, claudeSessionId: conv, agentKind: 'primary', cwd, host: host || '', buffer: '' });
@@ -91,7 +93,7 @@ async function openList({ id, conv, cwd, host, file, held = false }, { createSes
   mm.followFile();
   await TS.gatedRead({ host: host || null, conv }, () => N.convertWithCards(mm, rows, N.browserCardsFor({ conversationId: conv }), { artifacts: N.artifactDeriveOpts({ backend: 'claude', cwd }) }));
   const end = sm.notLoaded ? null : sm.listEnd(), stamp = sm._residentStart || null;
-  return { mm, at: end && stamp ? { ino: Number(stamp.ino), offset: end.at } : null, empty: !rows.length, stamp,
+  return { mm, waiting: WAITS.of(rows, since), at: end && stamp ? { ino: Number(stamp.ino), offset: end.at } : null, empty: !rows.length, stamp,
     facts: { chatStatus: sm.chatStatus(), ...(sm.notFound || !rows.length ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null, ...(require('../copy-stands.js').lineIn(rows) ? { copyStands: true } : {}) } };
 }
 const lookOwn = require('./browser-env-line.js').looks();   // the looks at a conversation's own folder: one out a file, four late at the most (主开发 r18912)
@@ -122,6 +124,17 @@ async function findFile({ conv, cwd }, { wide = false, slowMs = SLOW_MS, find = 
 const changedAt = (fp) => (fp ? fs.promises.stat(fp).then((s) => s.mtimeMs, () => 0) : Promise.resolve(0));
 const hungAt = (fp) => { try { return require('../adapters/codex.js').fileStorageHung(fp); } catch { return false; } };
 
+/** WHAT STILL WAITED IN A PROGRAM THAT IS OVER (row B-1c52: the third mode, Chat (interactive)), by the last LEFT_MOST bytes of its conversation's own file: its end took it along. Off the loop; one that stands under another name than its folder's (a linked folder, a worktree) is looked for wide; a disk that gives no answer has none, and that is said; one that gives less than was asked is an error by its code, which whoever asked says
+ *  → { conv, left: the record src/server/queue-putback.js atEnd gives back, or null: nothing waited } */
+async function leftWaiting(s, id, { conv = convOf(s).conv || null, find = findFile, ms = 3 * SLOW_MS } = {}) {
+  const none = { conv, left: null }, read = async () => {
+    const file = conv ? await find({ conv, cwd: s.cwd || '' }, { wide: true }) : null; if (file === undefined || (file && hungAt(file))) throw Object.assign(new Error('no answer'), { code: 'ETIMEDOUT' }); if (!file) return none; const h = await fs.promises.open(file, 'r').catch(() => null); if (!h) return none; let b; try { const { size } = await h.stat(), n = Math.min(size, LEFT_MOST); b = Buffer.alloc(n); await readWhole(h, b, 0, n, size - n); } finally { await h.close(); }
+    const rows = []; for (let at = b.indexOf('"queue-operation"'), end = 0; at >= 0; at = b.indexOf('"queue-operation"', end)) { end = b.indexOf(10, at); if (end < 0) end = b.length; try { rows.push(JSON.parse(b.toString('utf8', b.lastIndexOf(10, at) + 1, end))); } catch { } }
+    const texts = WAITS.shown(WAITS.of(rows, Number(s.createdAt) || 0)); return texts.length ? { conv, left: { type: 'queue_dropped', ...droppedRecordFor(texts.map((text) => ({ text })), { dropId: `${id}-waited` }), by: 'exit' } } : none;
+  };
+  let t = null; try { return await Promise.race([read(), new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('no answer'), { code: 'ETIMEDOUT' })), ms); })]); } finally { clearTimeout(t); }
+}
+
 function create({ activeSessions, broadcastToSession, createSessionMessages = null, hosts = null, open = openList, find = findFile, noteStamp = (...a) => require('../session-store.js').noteViewStamp(...a), watch = WD.watch, hung = hungAt, tailOf = TAIL.tailOf, blind = blindTo, copiedAt = changedAt, wordOf = () => null,
   now = Date.now, later = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); return t; }, drop = clearTimeout, log = console } = {}) {
   const terms = new Map();     // a terminal's id → { id, lookers: Map(socket → what it asked), key: what it was told last, f: its list, tries: how often it was waited for }
@@ -136,7 +149,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
 
   // ── a list ──
   function begin(t, s, conv, done = false) {
-    const f = { id: `cards-${t.id}-${conv}`, t, conv, cwd: s.cwd || '', host: s.host || null, kind: kindOf(s), clients: new Map(), _normEpoch: 0, _opRing: null, mm: null, facts: null, file: null, tail: null, rows: [], drawn: 0, drawnAt: 0, asOf: 0, saidAt: 0, over: false, done, sure: true, by: null, wide: null, paused: false, pumping: false, reading: false, anewWhy: null, faults: 0, fresh: false, apart: 0, far: 0, bad: null, state: null, timers: new Map(), watcher: null };
+    const f = { id: `cards-${t.id}-${conv}`, t, conv, form: s.form || null, since: Number(s.createdAt) || 0, waiting: [], cwd: s.cwd || '', host: s.host || null, kind: kindOf(s), clients: new Map(), _normEpoch: 0, _opRing: null, mm: null, facts: null, file: null, tail: null, rows: [], drawn: 0, drawnAt: 0, asOf: 0, saidAt: 0, over: false, done, sure: true, by: null, wide: null, paused: false, pumping: false, reading: false, anewWhy: null, faults: 0, fresh: false, apart: 0, far: 0, bad: null, state: null, timers: new Map(), watcher: null };
     lists.set(f.id, f);
     return f;
   }
@@ -174,12 +187,12 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
     f.reading = true; long(f);
     const found = f.host ? copy.file : await find(f, { wide: true }).catch(() => undefined), file = found || null;   // THE ONE FILE: read, and followed
     if (!wanted()) { f.reading = false; noTimer(f, 'long'); return false; }   // (its terminal went on with another conversation meanwhile, or nobody looks: no word of it is owed)
-    try { got = await open({ id: f.id, conv: f.conv, cwd: f.cwd, host: f.host, file, held: !!(copy && copy.held) }, { createSessionMessages, wanted }); } catch (e) { log.warn(`[terminal-cards] ${f.id}: its history could not be drawn (${(e && (e.code || e.name)) || 'an error'})`); }
+    try { got = await open({ id: f.id, conv: f.conv, cwd: f.cwd, host: f.host, file, held: !!(copy && copy.held), since: f.since }, { createSessionMessages, wanted }); } catch (e) { log.warn(`[terminal-cards] ${f.id}: its history could not be drawn (${(e && (e.code || e.name)) || 'an error'})`); }
     f.reading = false; noTimer(f, 'long'); if (!wanted()) return false;
     const asOf = copy && !answered(f, copy) ? await copiedAt(file).catch(() => 0) : 0; if (!wanted()) return false;   // (cards of a copy that could not be brought up to date are from when it was)
     f.drawnAt = now(); if (got) f.saidAt = f.asOf = asOf || f.drawnAt; f._normEpoch = drawings = Math.max(now(), drawings + 1); f._opRing = null;
     if (!got) { f.mm = null; f.facts = null; f.state = { now: 'fault' }; return true; }
-    const mm = f.mm = got.mm; f.facts = got.facts; f.file = file; f.state = stateOf(f, copy);
+    const mm = f.mm = got.mm; f.waiting = got.waiting || []; f.facts = got.facts; f.file = file; f.state = stateOf(f, copy);
     mm.onOp((op) => { if (f.mm === mm && (op.op !== 'meta' || op.subtype === 'rewound')) broadcastToSession(f, f.id, { type: 'msg', sessionId: f.id, ...op }); });   // (of what a chat is told beside its cards, that a message was taken back alone is a card's)
     if (!f.host) { try { noteStamp(f.id, f.conv, got.stamp, null, null); } catch { } }   // its older lines end where this list begins, as a View History window's
     if (got.facts.historyNotLoaded) { if (copy && copy.held && !f.done) onceLet(f); return true; }   // refused by name: its press asks again
@@ -275,10 +288,11 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
         while (i < rows.length && (i === 0 || now() < till)) {
           let raw = null; try { raw = JSON.parse(rows[i++]); } catch { }
           if (!raw || typeof raw !== 'object' || raw.isSidechain || raw.parent_tool_use_id) continue;
+          if (WAITS.take(f.waiting, raw, f.since)) f.waitsNew = true;
           const why = f.mm.followRow(raw);
           if (why) { anew(f, why); return; }
         }
-        f.rows = rows.slice(i);
+        f.rows = rows.slice(i); if (f.waitsNew) { f.waitsNew = false; for (const l of f.t.lookers.values()) if (l.given === markOf(f)) tellWaiting(f, l); }
         if (f.rows.length) await new Promise((r) => setImmediate(r)); else f.mm.restFile(true);
       }
     } finally { f.pumping = false; }
@@ -354,6 +368,8 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
   }
 
   // ── the pages ──
+  /** the messages that wait in the program of a conversation of the third mode: its page shows them as one group and can take them back (src/lib/interactive-box.js). A terminal's page is told nothing of them */
+  const tellWaiting = (f, l) => { if (f.form === 'interactive') send(l.ws, { type: 'terminal-waiting', terminal: f.t.id, conv: f.conv, waiting: WAITS.shown(f.waiting) }); };
   function give(f, l) {
     l.given = markOf(f);
     f.clients.set(l.ws, { caps: l.caps, resumeArmed: false, lagged: null });
@@ -363,6 +379,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
         l.ws.send(attachedFrameText({ type: 'attached', sessionId: f.id, terminal: f.t.id, ...(l.askId != null ? { askId: l.askId } : {}), conv: f.conv, mode: 'chat', viewOnly: true, isStreaming: false, totalCount: mm ? mm.total : 0,
           normEpoch: f._normEpoch, residentMark: markOf(f), host: f.host, kind: f.kind, state: { ...f.state, at: f.asOf } }, resume, () => ({ messages: mm ? mm.tailWindow(attachWindowOpts(l.slab)) : [], ...(f.facts || {}) })));
       } catch { }
+      tellWaiting(f, l);
     }
     armResume(f, l.ws);
   }
@@ -477,4 +494,4 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
 /** ONE a hub: made where the sockets are served (src/ws-handler.js); its readers ask by these */
 let installed = null;
 const install = (one) => { installed = one; return one; };
-module.exports = { create, install, openList, findFile, convOf, blindTo, hasCards, MARK, KEEP_MS, ANEW_MS, GAP_BYTES, FAR_MS, FAR_QUIET_MS, FAR_MOST_MS, SLOW_MS, recheck: () => { if (installed) installed.recheck(); }, listUnder: (id, mark) => (installed ? installed.listUnder(id, mark) : null), counts: () => (installed ? installed.counts() : null) };
+module.exports = { create, install, openList, findFile, leftWaiting, convOf, blindTo, hasCards, MARK, KEEP_MS, ANEW_MS, GAP_BYTES, FAR_MS, FAR_QUIET_MS, FAR_MOST_MS, SLOW_MS, recheck: () => { if (installed) installed.recheck(); }, listUnder: (id, mark) => (installed ? installed.listUnder(id, mark) : null), counts: () => (installed ? installed.counts() : null) };
