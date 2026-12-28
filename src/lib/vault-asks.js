@@ -54,5 +54,5 @@ export function asksOnPage(key) {
 /** `ch`: the choices the hub offers (its `itself`: a program's own words) · `limits`: the key's. Said for each program that this key may open */
 export function itselfLines(ch, limits) {
   const may = (limits && Array.isArray(limits.agents) && limits.agents) || null;
-  return ((ch && ch.itself) || []).filter((x) => !may || may.includes(x.agent)).map((x) => { const n = line('vw-ak-hint vw-ak-itself', x.lines.map(words).join(' ')); n.dataset.agent = x.agent; return n; });
+  return ((ch && ch.itself) || []).filter((x) => !may || may.includes(x.agent)).map((x) => { const n = line('vw-ak-hint vw-ak-itself'); for (const l of x.lines) n.append(el('div', '', words(l))); n.dataset.agent = x.agent; return n; });
 }

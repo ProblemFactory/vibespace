@@ -86,7 +86,7 @@ const root = mintRoot('ak-chrome-wt'), wt = path.join(root, 't'), stubDir = path
 const chromeHome = path.join(root, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });   // rule nine (hub-boot.mjs): the suite's own browser carries a HOME in the root, so the helper ends it before the root goes
 // lane key-grant-everyone: AK_FONT=dejavu ⇒ Chrome under the hosted runner's fontconfig (scratch.mjs runnerFontEnv)
 const fontDir = process.env.AK_FONT === 'dejavu' ? scratch('ak-chrome-font') : null;
-const SHOTS = process.env.AK_SHOTS ? path.resolve(process.env.AK_SHOTS) : '';
+const SHOTS = process.env.AK_SHOTS ? path.resolve(process.env.AK_SHOTS) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-automation-keys-chrome') : '';   // (the kit's --shots too)
 for (const d of [stubDir, fakeHome, CWD, ...(SHOTS ? [SHOTS] : [])]) fs.mkdirSync(d, { recursive: true });
 let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 800) : ''}`); } };
@@ -372,7 +372,8 @@ try {
   check('ticking 恢复一个对话 alone shows the permission modes and no folder, account, model or mode; unticked, nothing', secs0 === '' && secs1 === '权限模式' && modesShown > 0 && secs2 === '', { secs0, secs1, modesShown, secs2 });
   await evalJs(`document.querySelector('#vault-ak-mint input[value="conversations.open"]').click()`);
   const itself = await evalJs(`[...document.querySelectorAll('#vault-ak-mint .vw-ak-permpart .vw-ak-itself')].map((e) => e.dataset.agent + ': ' + e.textContent)`);
-  check('铸造…: under the permission modes the programs that cannot ask, or ask by their own setting alone, say so (row B-36ef)', Array.isArray(itself) && itself.length === 2 && itself[0] === 'antigravity: 没有指定权限模式时，Antigravity 按它自己的设置运行，不问你就做的事可能更多。在聊天里 Antigravity 没有办法问你：本来要问你的步骤会被跳过。' && /^opencode: OpenCode 按它自己的设置运行：只有它自己的配置要求问的时候才会问你。$/.test(itself[1]), itself);
+  check('铸造…: under the permission modes the programs that cannot ask, or ask by their own setting alone, say so (row B-36ef)', Array.isArray(itself) && itself.length === 2 && itself[0] === 'opencode: OpenCode 按它自己的设置运行：只有它自己的配置要求问的时候才会问你。' && itself[1] === 'antigravity: 没有指定权限模式时，Antigravity CLI 按它自己的设置运行，不问你就做的事可能更多。在聊天里 Antigravity CLI 没有办法问你：本来要问你的步骤会被跳过。', itself);
+  await evalJs(`(() => { const e = document.querySelector('#vault-ak-mint .vw-ak-itself'); if (e) e.scrollIntoView({ block: 'center' }); return true; })()`); await shot('ak-9b-mint-itself.png');
   const mintDefaultRow = await until(`(() => { const i = document.querySelector('#vault-ak-mint .vw-ak-perms input[value="default"]'); return i ? { words: i.parentNode.textContent, title: i.parentNode.title, now: i.parentNode.dataset.now } : null; })()`, 5000);
   check('铸造…: the `default` row says what the CLI\'s own setting is NOW for the hub\'s own folder — no settings file there ⇒ 「CLI 自己的设置（现在是 内置默认）」', gateOf(mintDefaultRow) && mintDefaultRow.words === 'CLI 自己的设置（现在是 内置默认）' && mintDefaultRow.now === 'default' && verdictOf(/没有设置文件/.test(mintDefaultRow.title)), mintDefaultRow);
   check('ticking 开一个对话 shows the limits (folders · accounts · permission modes · models · modes; which agents and how many at a time have no field before the team\'s page, row B-5418) — absent before',
