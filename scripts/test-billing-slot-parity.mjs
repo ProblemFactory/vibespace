@@ -33,7 +33,7 @@ export const RESOLVERS = Object.freeze(['fireIdentityFor', 'sessionBillingMember
   // them — a spawn's member, the default's fallback, the spend identity through the guard (its verdict) and auto-resume, the credit's
   // identity, the reading's slot, the billing chip. «name@file» = a generic name read in that file only; «spendGuard.authorize» = the
   // guard's verdict called through its own handle (another handle is the alias gap)
-  'poolDefaultOf', '_resolveHomeSpawn', '_resolveMemberBoundSpawn', 'resolveForSpawn', 'poolChooserForModel', 'fallbackDefaultTarget', 'fallbackBackTarget', 'fallbackBackVerdict', '_wallScope', 'cliTarget', 'identityOf@src/server/spend-guard.js',
+  'poolDefaultOf', '_resolveHomeSpawn', '_resolveMemberBoundSpawn', 'resolveForSpawn', 'resolveForStart', 'poolChooserForModel', 'fallbackDefaultTarget', 'fallbackBackTarget', 'fallbackBackVerdict', '_wallScope', 'cliTarget', 'identityOf@src/server/spend-guard.js',
   'pinLands', 'besidePin',   // B-3fc9: the member a plain restart lands on and is counted on: a person's pin, or the one the pool put it on where the guard refuses that
   'identityFor@src/server/spend-guard.js', 'fireIdentity@src/server/auto-resume.js', 'identityFor@src/server/auto-resume.js', 'setConversationPin', 'resetCreditOffer',
   'writeResetCredit', 'writeCodexReading', 'demoteWalledAccount', 'refreshCodexForPerson', 'resetCreditPreview', 'projectionBillingIndex', 'claudeBillingIdentity',
@@ -215,6 +215,7 @@ export const ROWS = Object.freeze([
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'holdRemoved', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'leavingTo', 'pool', 2],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolFacts', 'pool', 1],
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'startFacts', 'pool', 1],   // B-04b2: what a start's chooser will ask, asked for the files' names (run-reads wouldAsk): the answer goes nowhere
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'decidePool', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'conversations', 'pool', 1],
@@ -297,6 +298,13 @@ export const ROWS = Object.freeze([
   ['resetCreditOffer', 'src/server/auto-resume.js', 'armIfEnabled', 'spend', 1],
   ['resetCreditPreview', 'src/routes/reset-credit.js', 'registerResetCreditRoutes', 'routes', 1],
   ['resetCreditPreview', 'src/server/usage-pool-engine.js', 'consumeResetCreditFor', 'spend', 1],
+  ['resolveForSpawn', 'src/accounts.js', 'step', 'spend', 1],   // B-04b2: resolveForStart's one step
+  ['poolCurrent', 'src/accounts.js', '_startAsks', 'pool', 1],   // B-04b2: asked for the file's name alone (run-reads wouldAsk): nothing is answered
+  ['poolCurrentFor', 'src/accounts.js', '_startAsks', 'pool', 1],
+  ['resolveForStart', 'src/server/cli-models-door.js', 'listOnce', 'readings', 1],
+  ['resolveForStart', 'src/server/cli-usage-door.js', 'readOnce', 'readings', 1],
+  ['resolveForStart', 'src/server/permission-rules.js', 'runOracle', 'spend', 1],
+  ['resolveForStart', 'src/ws-create.js', 'createBody', 'spend', 1],
   ['resolveForSpawn', 'src/server/cli-models-door.js', 'listOnce', 'readings', 1],   // a model-list probe spawned under the account
   ['resolveForSpawn', 'src/server/cli-usage-door.js', 'readOnce', 'readings', 1],   // a usage probe spawned under the account
   ['resolveForSpawn', 'src/server/permission-rules.js', 'runOracle', 'spend', 1],   // the account the permission oracle's billed check runs under
@@ -416,6 +424,7 @@ export const HOME = Object.freeze({
   "_resolveHomeSpawn": ["src/accounts.js"],
   "_resolveMemberBoundSpawn": ["src/accounts.js"],
   "resolveForSpawn": ["src/accounts.js"],
+  "resolveForStart": ["src/accounts.js"],   // B-04b2: the same choice for a start that can wait, its files read beside the loop
   "poolChooserForModel": ["src/server/usage-pool-engine.js"],
   "fallbackDefaultTarget": ["src/server/usage-pool-engine.js"],
   "fallbackBackVerdict": ["src/server/usage-pool-engine.js"],   // B-d578 F3a small (r3338 (2)): the way back's verdict WITH its reason (no first model, family unknown, the default lapsed, no member)
@@ -525,7 +534,7 @@ export function census(files, readOf, names = RESOLVERS) {
           let at = line.indexOf(n + form);
           while (at >= 0) {
             const before = line.slice(0, at);
-            const isDef = form === '(' && (/function\s+$/.test(before) || (new RegExp('^\\s*' + n.replace(/[$]/g, '\\$') + '\\s*\\([^)]*\\)\\s*\\{').test(line) && before.trim() === ''));
+            const isDef = form === '(' && (/function\s+$/.test(before) || (new RegExp('^\\s*(?:async\\s+)?' + n.replace(/[$]/g, '\\$') + '\\s*\\([^)]*\\)\\s*\\{').test(line) && /^\s*(?:async\s+)?$/.test(before)));
             const word = at > 0 && /[\w$]/.test(line[at - 1]);
             if (!isDef && !word) {
               const k = `${e}|${f}|${enclosing(L, i, before)}`;
@@ -665,6 +674,7 @@ console.log('§d THE NET — every function that calls a resolver is classified 
 // roster that only ECHOES it is a CONSUMER with its reason and the fields of its return that carry an account (checked in §e); a
 // resolver's own inner closure (its answer leaves only through that resolver) is INNER. The name filter of §b stays as a second look.
 export const INNER = Object.freeze({
+  "step": {"of": "resolveForStart", "file": "src/accounts.js", "why": "resolveForStart's own closure (B-04b2): the one step its choice runs in, on the files read for it — its answer leaves only through resolveForStart"},
   "activeAlt": {"of": "resolveForSpawn", "file": "src/accounts.js", "why": "resolveForSpawn's own closure: the live member a spawn bills when the current one lapsed — its answer leaves only through resolveForSpawn"},
   "factsOf": {"of": "authorize", "file": "src/server/spend-guard.js", "why": "authorize's own question (B-54e3 c3a), put to what the hub knows and asked again at a lift: whom the turn bills, and that account's facts — its answer leaves only through authorize"},
   "ask": {"of": "payerOf", "file": "src/server/usage-pool-engine.js", "why": "payerOf's own question (B-54e3 c3a), put to what the hub knows and asked again at a lift: its answer leaves only through payerOf"},
@@ -694,6 +704,7 @@ export const CONSUMERS = Object.freeze({
   "hubStart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r5913 the hub's restart inside its place in the resume line: its count (spendGuard.authorize on the identity the door handed, where it lands), then end and resume; payerOf only names the member by its code in the journal; returns {ok, why?} — no account"},
   "(module)": {"file": "src/server/account-usage-routes.js", "fields": [], "why": "module-level route code: poolCurrent before / after, setConversationPin and the default's decide arrow (a conditional arrow the scan files here: it answers, handed to updatePool as chooseMember) go into HTTP answers or the store; nothing returned"},
   "_healPoolsAfterRemoval": {"file": "src/accounts.js", "fields": [], "why": "Re-points pool defaults and session links off a deleted member; poolCurrent only picks a link's fallback target; returns nothing."},
+  "_startAsks": {"file": "src/accounts.js", "fields": [], "why": "B-04b2: names the files a start's choice will ask (run-reads wouldAsk answers none of its questions); returns nothing"},
   "_poolLoginCandidates": {"file": "src/accounts.js", "fields": ["id", "name"], "why": "Returns the pool's login candidates [{id, name}] (members plus poolCurrent's target), a membership set for login and token checks."},
   "activeSessionsPayload": {"file": "server.js", "fields": ["accountId", "accountName", "accountTail", "auth", "poolPin"], "why": "Builds the session list rows for the page (an array); sessionAuth's billing chip rides each row's auth field as display, never a spend's account."},
   "armIfEnabled": {"file": "src/server/auto-resume.js", "fields": ["cause"], "why": "Arms an auto-resume wait; resetCreditOffer only decorates the arm card's notice, and the arm record returned echoes the caller's cause."},
@@ -757,6 +768,7 @@ export const CONSUMERS = Object.freeze({
   "logControlProbe": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Appends one probe-log line whose sessionKey field is resolveUsageKey(session), a journal write; returns nothing."},
   "markLimitBannerNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "The slot resolvers pick which cache file a limit banner's wall mark is written on and the wall signal's key; returns nothing."},
   "decidePool": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Decides and applies a pool's per-conversation and default switches from the resolved current members; returns nothing."},
+  "startFacts": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-04b2: asks what the chooser of a start will ask, for the names of the files alone (run-reads wouldAsk); returns nothing."},
   "poolFacts": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: asks what decidePool will ask, in one look on what the hub keeps, so that a missing fact is written down; returns nothing."},
   "ownLanded": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: notePoolAuthFailure's second half, run where the conversation's own link has landed: is the default still on the member whose sign-in failed; returns nothing."},
   "conversations": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Row B-f8f8: memberRemoved's own second half, run where the default has landed: evicts the conversations off the removed members into its report; returns nothing."},
@@ -851,7 +863,7 @@ export const CONSUMERS = Object.freeze({
   const tw = unclassified(census(scope(ENGF), (f) => (f === ENGF ? read(f) + twinPlant : read(f))));
   ok(CONSUMERS.setup && CONSUMERS.setup.file !== ENGF && tw.length === 1 && tw[0] === `setup (${ENGF})`, 'CONTROL: a consumer\'s name («setup») defined in another file is red by name and file', tw);
   // every unscoped resolver has its home, and each home still defines it
-  const defines = (file, name) => read(file).split('\n').some((l) => { const m = FN.exec(l); if (m && m.slice(1).find(Boolean) === name) return true; for (const d of l.matchAll(DEP)) if (d[1] === name) return true; return false; });
+  const defines = (file, name) => read(file).split('\n').some((l) => { const m = FN.exec(l); if ((m && m.slice(1).find(Boolean) === name) || l.startsWith(`  async ${name}(`)) return true; for (const d of l.matchAll(DEP)) if (d[1] === name) return true; return false; });
   const unscoped = RESOLVERS.filter((e) => !String(e).includes('@') && !String(e).includes('.'));
   const homeless = unscoped.filter((n) => !HOME[n] || !HOME[n].length || !HOME[n].every((f) => defines(f, n)));
   ok(homeless.length === 0 && Object.keys(HOME).every((n) => unscoped.includes(n)), `every resolver not scoped to a file has its HOME, and each home still defines it (${unscoped.length} names)`, homeless);

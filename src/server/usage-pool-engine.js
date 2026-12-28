@@ -443,7 +443,9 @@ function usageIdentityGroupsCached() {
   // question, until the stack ran out (swallowed; every level then built the groups again). While a build is out the last one answers, or none
   if (_identGroupsMemo.building) return _identGroupsMemo.groups || new Map();
   if (!_identGroupsMemo.groups || Date.now() - _identGroupsMemo.at > 30000 || _identGroupsMemo.landed !== landed) {
-    _identGroupsMemo.building = true; try { _identGroupsMemo.groups = usageIdentityGroups(); } finally { _identGroupsMemo.building = false; }
+    let built = null; _identGroupsMemo.building = true; try { built = usageIdentityGroups(); } finally { _identGroupsMemo.building = false; }
+    if (RR.naming()) return built;   // row B-04b2: files are only named, some not read yet: what comes of it is kept for nobody
+    _identGroupsMemo.groups = built;
     _identGroupsMemo.at = Date.now(); _identGroupsMemo.landed = landed;
   }
   return _identGroupsMemo.groups;
@@ -14120,6 +14122,13 @@ function poolFacts(poolId) {
   const login = poolReadLogin(), reading = poolReadReading();
   for (const id of ids) { of(() => login(id)); of(() => reading(id)); of(() => readRawUsageCache(id)); }
 }
+/** WHAT THE CHOOSER OF A START ASKS (row B-04b2): of each member, and of the account its default names, the sign-in and the reading. For its names alone (src/accounts.js
+ *  resolveForStart reads them ahead of the choice, and asks here again on what it has read); no conversation that runs is asked after, as a pass must */
+function startFacts(poolId) {
+  const of = (fn) => { try { return fn(); } catch { return null; } }, login = poolReadLogin(), reading = poolReadReading();
+  for (const id of new Set([of(() => accounts.poolCurrent(poolId)), ...(of(() => accounts.poolMembership(poolId)) || [])])) if (id) { of(() => login(id)); of(() => reading(id)); of(() => readRawUsageCache(id)); }
+}
+if (typeof accounts.setStartAsks === 'function') accounts.setStartAsks(startFacts);
 // ── A MOVE IS TOLD AT ITS LANDING (row B-f8f8, 主开发 r18220 (2) (4) (6)) ──
 /** THE ONE ROAD OF A MOVE of this engine: a conversation's own link (`sid`), or the pool's default (`sid` null), goes to `to`. Where the links have their keeper it
  *  leaves the loop (src/accounts.js moveLink), else it is made in this step, as ever. WHATEVER IS TOLD, BOOKED, ARMED OR RESTARTED BEHIND THE MOVE IS HANDED IN AS

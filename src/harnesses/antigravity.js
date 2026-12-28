@@ -28,6 +28,7 @@ const { HARNESS_SETTINGS } = require('../harness-settings');
 const AS = require('../agy-store');
 const AGY_ARTIFACTS = require('./artifacts-of.js').antigravity; // lane agy-status-bar-facts: reads agy's own write_file/edit_file (abs Path), else the ACP reader
 const AGY_BACKFILL = require('../agy-backfill'); // a sub that ALREADY RAN under an older wrapper: its card from the store
+const RR = require('../run-reads.js'); // one ask per file of the mount per synchronous run
 const SR = require('../store-read.js'); // B-f276 (s1126): a stat that failed is «missing» only when it says ENOENT — never «not there»
 
 /** The model slugs, each with its PROVENANCE. «measured»: `agy models` under a signed-in account on agy 1.5.5, 2026-11-10
@@ -93,8 +94,8 @@ const machineHome = () => os.homedir();
 // it, and it is said once per path and code (the next spawn's seed reads again — the heal). The same calls, no new one on the loop.
 /** → { state: 'there' } | { state: 'missing' } | { state: 'unreadable', code } — whether `p` is there, by the law (stat follows a link,
  *  as existsSync did) */
-function presenceOf(p) {
-  try { fs.statSync(p); return { state: 'there' }; } catch (error) { const a = SR.storeAnswer({ error }); return a.state === 'missing' ? { state: 'missing' } : { state: 'unreadable', code: a.code }; }
+function* presenceOf(p) {
+  try { yield ['stat', p]; return { state: 'there' }; } catch (error) { const a = SR.storeAnswer({ error }); return a.state === 'missing' ? { state: 'missing' } : { state: 'unreadable', code: a.code }; }
 }
 const UNREAD_SAID = new Set();   // `${path}|${code}` said once (bounded: a long outage over many accounts clears it, then says again)
 function saidUnread(p, code, what) {
@@ -107,9 +108,9 @@ function saidUnread(p, code, what) {
 
 /** Mirror `real`'s entries into `dir` as symlinks, `own` excepted. Idempotent (a spawn refreshes it): a link whose
  *  target left is removed, a new entry is linked; a REAL file or dir in `dir` is never touched. */
-function linkFarm(dir, real, own) {
+function* linkFarm(dir, real, own) {
   let names = [];
-  try { names = fs.readdirSync(real); } catch (error) {
+  try { names = yield ['readdir', real]; } catch (error) {
     // B-f276 (s1126): a HOME that could not be LISTED is no empty HOME — the farm is kept as it is (its pass would unlink every link)
     const a = SR.storeAnswer({ error });
     if (a.state !== 'missing') { saidUnread(real, a.code, 'the folder the account mirrors'); return; }
@@ -117,59 +118,79 @@ function linkFarm(dir, real, own) {
   }
   const want = new Set(names.filter((n) => !own.includes(n)));
   let have = [];
-  try { have = fs.readdirSync(dir); } catch { have = []; }
+  try { have = yield ['readdir', dir]; } catch { have = []; }
   for (const n of have) {
     if (own.includes(n) || want.has(n)) continue;
-    try { if (fs.lstatSync(path.join(dir, n)).isSymbolicLink()) fs.unlinkSync(path.join(dir, n)); } catch { }
+    try { if ((yield ['lstat', path.join(dir, n)]).isSymbolicLink()) yield ['unlink', path.join(dir, n)]; } catch { }
   }
   for (const n of want) {
     const p = path.join(dir, n);
-    let st = null; try { st = fs.lstatSync(p); } catch { st = null; }
+    let st = null; try { st = yield ['lstat', p]; } catch { st = null; }
     if (st && !st.isSymbolicLink()) continue;
-    if (st) { try { if (fs.readlinkSync(p) === path.join(real, n)) continue; fs.unlinkSync(p); } catch { continue; } }
-    try { fs.symlinkSync(path.join(real, n), p); } catch { }
+    if (st) { try { if ((yield ['readlink', p]) === path.join(real, n)) continue; yield ['unlink', p]; } catch { continue; } }
+    try { yield ['symlink', path.join(real, n), p]; } catch { }
   }
 }
-const mkdir700 = (d) => { try { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); fs.chmodSync(d, 0o700); } catch { } };
+function* mkdir700(d) { try { yield ['mkdir', d, { recursive: true, mode: 0o700 }]; yield ['chmod', d, 0o700]; } catch { } }
 /** Build (or refresh) an account's HOME root `dir` from the machine's HOME `real`. */
-function seedHomeRoot(dir, real = machineHome()) {
-  mkdir700(dir);
-  { const mark = path.join(dir, ACCOUNT_MARK), m = presenceOf(mark);   // B-f276 (s1126): written only when truly missing
-    if (m.state === 'missing') { try { fs.writeFileSync(mark, 'An Antigravity account home kept by VibeSpace.\n', { mode: 0o600 }); } catch { } }
+function* seedWalk(dir, real) {
+  yield* mkdir700(dir);
+  { const mark = path.join(dir, ACCOUNT_MARK), m = yield* presenceOf(mark);   // B-f276 (s1126): written only when truly missing
+    if (m.state === 'missing') { try { yield ['writeFile', mark, 'An Antigravity account home kept by VibeSpace.\n', { mode: 0o600, flag: 'wx' }]; } catch { } }
     else if (m.state === 'unreadable') saidUnread(mark, m.code, 'the account mark'); }
-  mkdir700(path.join(dir, LOGIN_CWD));
-  linkFarm(dir, real, OWN_TOP);
-  mkdir700(path.join(dir, '.gemini'));
-  mkdir700(path.join(dir, '.config'));
-  linkFarm(path.join(dir, '.gemini'), path.join(real, '.gemini'), OWN_GEMINI);
-  linkFarm(path.join(dir, '.config'), path.join(real, '.config'), OWN_CONFIG);
+  yield* mkdir700(path.join(dir, LOGIN_CWD));
+  yield* linkFarm(dir, real, OWN_TOP);
+  yield* mkdir700(path.join(dir, '.gemini'));
+  yield* mkdir700(path.join(dir, '.config'));
+  yield* linkFarm(path.join(dir, '.gemini'), path.join(real, '.gemini'), OWN_GEMINI);
+  yield* linkFarm(path.join(dir, '.config'), path.join(real, '.config'), OWN_CONFIG);
   const cli = path.join(dir, '.gemini', 'antigravity-cli'), realCli = path.join(real, '.gemini', 'antigravity-cli');
-  mkdir700(cli);
+  yield* mkdir700(cli);
   for (const n of SHARED_CLI) {
     const p = path.join(cli, n), t = path.join(realCli, n);
-    let st = null; try { st = fs.lstatSync(p); } catch { st = null; }
+    let st = null; try { st = yield ['lstat', p]; } catch { st = null; }
     if (st && !st.isSymbolicLink()) continue;
-    const tp = presenceOf(t);   // B-f276 (s1126): the machine's file UNREAD keeps the account's link as it is
+    const tp = yield* presenceOf(t);   // B-f276 (s1126): the machine's file UNREAD keeps the account's link as it is
     if (tp.state === 'unreadable') { saidUnread(t, tp.code, 'a shared Antigravity file'); continue; }
-    if (tp.state === 'missing') { if (st) { try { fs.unlinkSync(p); } catch { } } continue; }
-    if (!st) { try { fs.symlinkSync(t, p); } catch { } }
+    if (tp.state === 'missing') { if (st) { try { yield ['unlink', p]; } catch { } } continue; }
+    if (!st) { try { yield ['symlink', t, p]; } catch { } }
   }
   const sp = path.join(cli, 'settings.json');
-  const spHere = presenceOf(sp);   // B-f276 (s1126): the account's OWN settings (its allow rules) — seeded ONLY when missing (a first run)
+  const spHere = yield* presenceOf(sp);   // B-f276 (s1126): the account's OWN settings (its allow rules) — seeded ONLY when missing (a first run)
   if (spHere.state === 'unreadable') saidUnread(sp, spHere.code, "the account's own Antigravity settings");
   if (spHere.state === 'missing') {
     // B-f276 (s1126, the adversarial read's find): the machine's settings UNREAD is no «the machine has none» — a «{}» seeded then would
     // keep the account off the machine's rules for good (a file there is never seeded again): it is seeded at the next spawn that reads
     let seed = '{}\n', machineUnread = null;
-    try { const raw = fs.readFileSync(path.join(realCli, 'settings.json'), 'utf8'); try { JSON.parse(raw); seed = raw; } catch { } } catch (error) { const a = SR.storeAnswer({ error }); if (a.state !== 'missing') machineUnread = a.code; }
-    if (machineUnread) saidUnread(path.join(realCli, 'settings.json'), machineUnread, "the machine's Antigravity settings (the account's first copy)"); else { try { fs.writeFileSync(sp, seed, { mode: 0o600 }); } catch { } }
+    try { const raw = yield ['readFile', path.join(realCli, 'settings.json'), 'utf8']; try { JSON.parse(raw); seed = raw; } catch { } } catch (error) { const a = SR.storeAnswer({ error }); if (a.state !== 'missing') machineUnread = a.code; }
+    if (machineUnread) saidUnread(path.join(realCli, 'settings.json'), machineUnread, "the machine's Antigravity settings (the account's first copy)"); else { try { yield ['writeFile', sp, seed, { mode: 0o600, flag: 'wx' }]; } catch { } }
   }
+}
+// ONE WALK, RUN TWO WAYS (row B-04b2, lane hub-loop-stalls): a home is made or refreshed at every start of its account, in thirty calls and more. The walk hands each call out and is handed its
+// answer, or its failure where it stands: `NOW` makes it on the spot (a sign-in window's press, a rig), `BESIDE` off the hub's loop (a start that waits: src/accounts.js resolveForStart).
+// (`wx`: the mark and the settings are written where there is none, also when the program itself made one between the look and the write.)
+const NOW = { stat: (p) => fs.statSync(p), lstat: (p) => fs.lstatSync(p), readdir: (p) => fs.readdirSync(p), readlink: (p) => fs.readlinkSync(p), readFile: (p, o) => fs.readFileSync(p, o), mkdir: (p, o) => fs.mkdirSync(p, o),
+  chmod: (p, m) => fs.chmodSync(p, m), symlink: (to, p) => fs.symlinkSync(to, p), unlink: (p) => fs.unlinkSync(p), writeFile: (p, body, o) => fs.writeFileSync(p, body, o) };
+const BESIDE = { stat: (p) => fs.promises.stat(p), lstat: (p) => fs.promises.lstat(p), readdir: (p) => fs.promises.readdir(p), readlink: (p) => fs.promises.readlink(p), readFile: (p, o) => fs.promises.readFile(p, o), mkdir: (p, o) => fs.promises.mkdir(p, o),
+  chmod: (p, m) => fs.promises.chmod(p, m), symlink: (to, p) => fs.promises.symlink(to, p), unlink: (p) => fs.promises.unlink(p), writeFile: (p, body, o) => fs.promises.writeFile(p, body, o) };
+function seedHomeRoot(dir, real = machineHome()) {
+  const walk = seedWalk(dir, real);
+  for (let r = walk.next(); !r.done;) { const [op, ...a] = r.value; let v, err = null; try { v = NOW[op](...a); } catch (e) { err = e; } r = err ? walk.throw(err) : walk.next(v); }
+}
+const seeding = new Map();   // an account's root → its walk while it is out: a second start of that account waits for the first one's
+function seedHomeBeside(dir, real = machineHome()) {
+  const out = seeding.get(dir); if (out) return out;
+  const p = (async () => {
+    const walk = seedWalk(dir, real);
+    for (let r = walk.next(); !r.done;) { const [op, ...a] = r.value; let v, err = null; try { v = await BESIDE[op](...a); } catch (e) { err = e; } r = err ? walk.throw(err) : walk.next(v); }
+  })().finally(() => { seeding.delete(dir); });
+  seeding.set(dir, p); return p;
 }
 /** Signed in? A STAT of the login file — never a read (it is the account's secret). B-f276 (s1126): a MISSING file is said apart
  *  from an unreadable one, as claude's reader says it (`absent`; any other failure carries its code as `unread`) — the accounts
  *  list's kept snapshot already holds an unreadable folder by name (account-display-facts seed) and never asks this then. */
-function parseAgyAuthDir(dir, rd = null) {   // rd: the accounts list's kept snapshot (B-360d); none = the file itself
-  let st = null, failed = null; try { st = rd ? rd.stat(path.join(dir, TOKEN_REL)) : fs.statSync(path.join(dir, TOKEN_REL)); } catch (error) { st = null; failed = SR.storeAnswer({ error }); }
+function parseAgyAuthDir(dir, rd = RR) {   // rd: run-reads (the decision roads: a round or a start finds the file's stat read ahead, B-04b2), or the accounts list's kept snapshot (B-360d)
+  let st = null, failed = null; try { st = rd.stat(path.join(dir, TOKEN_REL)); } catch (error) { st = null; failed = SR.storeAnswer({ error }); }
   if (st && st.isFile() && st.size > 0) return { loggedIn: true, authMode: 'google-login', email: null, subscriptionType: null };
   return failed && failed.state === 'missing' ? { loggedIn: false, absent: true } : failed ? { loggedIn: false, unread: failed.code } : { loggedIn: false };
 }
@@ -264,6 +285,8 @@ const creds = {
   /** The spawn env (accounts._resolveHomeSpawn): refreshes the root's farm, then HOME + the bus disabled. NOT an
    *  `*EnvVar` field: those names are stripped from every agent and job (src/harness-env.js) — HOME never is. */
   spawnEnv(dir) { seedHomeRoot(dir); return spawnEnvOf(dir); },
+  /** …for a start that can wait (row B-04b2): the same two, apart — the env at once, the home made beside the loop, before anything starts in it */
+  spawnEnvBeside(dir) { return { env: spawnEnvOf(dir), home: () => seedHomeBeside(dir) }; },
   /** The login terminal («Add Google account (Antigravity)»): agy's OWN sign-in in its TUI — it prints a link and
    *  reads the code pasted back (the hub never sees a token), on the account's root, in an empty working dir. */
   loginCommand(dir) {
@@ -402,4 +425,5 @@ module.exports.TOKEN_REL = TOKEN_REL;
 module.exports.captureEnvOf = captureEnvOf;   // r11691 S1: the by-hand capture's env — read, never seeded
 module.exports.ACCOUNT_MARK = ACCOUNT_MARK;
 module.exports.seedHomeRoot = seedHomeRoot;
+module.exports.seedHomeBeside = seedHomeBeside;
 module.exports.parseAgyAuthDir = parseAgyAuthDir;

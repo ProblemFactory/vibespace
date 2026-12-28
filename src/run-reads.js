@@ -67,6 +67,7 @@ let run = null;   // Map «kind\0path» → {val, at} | {err, at} — the curren
 const asked = new Map();   // «kind\0path» → when this process last asked it: what a lane's FIRST round reads ahead (READ AHEAD)
 const ASKED_MOST = 4096;
 let recorder = null;   // the lane whose round is running: its asks are what its next round reads ahead
+const forThis = new WeakSet();   // the answers read ahead for a round that is somebody's press (`anew`): a look again in that round has been made by them
 
 function watch(dir, { flat = false } = {}) {
   if (!dir) return;
@@ -97,6 +98,21 @@ function noteAsk(k) {
 let by = null;
 const answeredBy = (f) => { const was = by; by = f; return was; };
 const onPicture = () => !!by;
+/** WHICH FILES `fn` ASKS, from memory alone: every question of it is written down (it runs as a look does: no disk, no effect) → the keys for a lane's round of
+ *  somebody's press (`ahead`'s `keys`). `got`: what that round has read so far; a question of that is answered, for a reader asks its second file only where the first
+ *  one answered (a sign-in that reads as signed out hides that account's readings). What is not read yet is thrown as not known. While it runs `naming()` says so: what a
+ *  reader builds of answers that may not all be there is kept by nobody */
+let names = false;
+function wouldAsk(fn, got = null) {
+  const keys = new Set(), outer = names, was = answeredBy((kind, p) => {
+    const k = kind + '\0' + path.resolve(String(p)), a = got && got.get(k); keys.add(k);
+    if (!a) throw Object.assign(new Error('asked by name alone'), { code: 'EUNKNOWN' });
+    if ('err' in a) throw a.err; return a.val;
+  });
+  names = true; try { fn(); } catch { } finally { names = outer; answeredBy(was); }
+  return [...keys];
+}
+const naming = () => names;
 function ask(kind, p, fn) {
   if (by) return by(kind, p, fn);   // `fn`: this module's own road to the disk, for a decision that meets a question no keeper answers (known-picture.js decided)
   if (!watched(p)) return fn();
@@ -180,7 +196,7 @@ function forget(p) {
   lookAgain();
   if (!run) return;
   const r = path.resolve(p);
-  for (const k of [...run.keys()]) { const kp = k.slice(k.indexOf('\0') + 1); if (kp === r || kp.startsWith(r + path.sep)) run.delete(k); }
+  for (const [k, a] of [...run]) { if (forThis.has(a)) continue; const kp = k.slice(k.indexOf('\0') + 1); if (kp === r || kp.startsWith(r + path.sep)) run.delete(k); }   // (read for this very round, `anew`: it is that look)
 }
 
 // ── BY CONSTRUCTION: any synchronous write under a watched folder drops the run's memo whole ──
@@ -262,16 +278,23 @@ function dropRun(paths = null) {
 //     write of THIS process during the read drops what it can make old (`stale`), which is read again, at most twice more; what
 //     then still has no answer is asked in the run itself. A write by a worker or another process during the read is seen by
 //     some of it, as it was by a synchronous run.
-//   - ONE READ AT A TIME in the whole process, of AT_ONCE calls at most: a disk that does not answer costs that many threads of
-//     the pool (the hub's holds 32: server.js), whatever waits.
+//   - ONE READ AT A TIME for all rounds, of AT_ONCE calls at most: a disk that does not answer costs that many threads of
+//     the pool (the hub's holds 32: server.js), whatever waits. What somebody pressed (a lane with `places`: a start, row B-04b2) stands in no round's line: so many of
+//     it read at once, beside the rounds and beside each other, of AT_ONCE calls each.
 //   - A BOUND: past `waitMs` the round is LEFT OUT (`ran: false`), said once by the lane's word and once when the files answer
 //     again. Nothing is decided on half a picture, and no round waits longer than its bound behind another. What it had read goes with
 //     it (a sign-in file's text is kept no longer than its round), also while a call that never came back is still out.
 const KEEP_MS = 10 * 60e3;
 const ROUND_WAIT_MS = 10e3;
 const AT_ONCE = 4;
-let reading = null;   // the read that is out now: { got: Map «key → answer», now: Set of the keys being read, torn: those of them a write met }
-let line = Promise.resolve();   // one read after another
+const NAMED_MOST = 8;   // how often a round's own naming may bring a file it did not name before
+const readings = new Set();   // the reads that are out now: { got: Map «key → answer», now: Set of the keys being read, torn: those of them a write met }
+/** so many at once, the others in the order they came. → (work) → its end */
+function places(n) {
+  let free = n; const waits = [];
+  return async (work) => { if (free > 0) { free--; await null; } else await new Promise((r) => waits.push(r)); try { return await work(); } finally { const next = waits.shift(); if (next) next(); else free++; } };
+}
+const line = places(1);   // the rounds': one read after another
 
 /** each question's asynchronous form — the same answer and the same error as its synchronous one above */
 const OFF = {
@@ -312,23 +335,27 @@ function stale(k, paths) {
   return false;
 }
 function wroteUnderRead(paths) {
-  if (!reading) return;
-  for (const k of [...reading.got.keys()]) if (stale(k, paths)) reading.got.delete(k);
-  for (const k of reading.now) if (stale(k, paths)) reading.torn.add(k);   // the write is applied after this call: what a call under way sees is not known
+  for (const rd of readings) {
+    for (const k of [...rd.got.keys()]) if (stale(k, paths)) rd.got.delete(k);
+    for (const k of rd.now) if (stale(k, paths)) rd.torn.add(k);   // the write is applied after this call: what a call under way sees is not known
+  }
 }
-/** read `want` off the loop, then `land(answers)` in the SAME synchronous stretch as the last answer; null past the bound */
-function readAhead(want, waitMs, fsp, land) {
+/** read `want` off the loop, then `land(answers)` in the SAME synchronous stretch as the last answer; null past the bound. `want`: the keys, or a function that names
+ *  them anew on what is read so far (wouldAsk), until it names nothing new; `inLine`: whose place it takes */
+function readAhead(want, waitMs, fsp, land, inLine = line) {
   return new Promise((resolve, reject) => {
     let over = false, timer = null, rd = null;
     timer = setTimeout(() => { over = true; if (rd) rd.got.clear(); resolve(null); }, waitMs);
     if (timer && timer.unref) timer.unref();
-    line = line.then(async () => {
+    inLine(async () => {
       if (over) return;
-      rd = reading = { got: new Map(), now: new Set(), torn: new Set() };
+      rd = { got: new Map(), now: new Set(), torn: new Set() }; readings.add(rd); const met = new Set();
       try {
-        for (let again = 0; again < 3; again++) {
-          const todo = want.filter((k) => !rd.got.has(k));
+        for (let named = 0, again = 0; ;) {
+          const todo = (typeof want === 'function' ? want(rd.got) : want).filter((k) => !rd.got.has(k));
           if (!todo.length) break;
+          if (todo.some((k) => !met.has(k))) { if (++named > NAMED_MOST) break; } else if (++again > 2) break;
+          for (const k of todo) met.add(k);
           await Promise.all(Array.from({ length: Math.min(AT_ONCE, todo.length) }, async () => {
             while (todo.length && !over) {
               const k = todo.shift();
@@ -341,38 +368,41 @@ function readAhead(want, waitMs, fsp, land) {
           }));
           if (over) return;
         }
-      } finally { reading = null; }
+      } finally { readings.delete(rd); }
       over = true; clearTimeout(timer);
       resolve({ value: land(rd.got) });
     }).catch((e) => { over = true; clearTimeout(timer); reject(e); });   // what the round threw; the line goes on
   });
 }
-/** is a round's read ahead out now (one at a time for the process)? The beat over the pools' links comes a second later then (src/server/pool-links-beat.js) */
-const readingAhead = () => !!reading;
+/** is a read ahead out now? The beat over the pools' links comes a second later then (src/server/pool-links-beat.js) */
+const readingAhead = () => readings.size > 0;
 /** A LANE of rounds that read ahead (rounds that ask about the same files share one). `ahead(fn)` answers { ran: true, value: fn's
  *  answer } or { ran: false }; what `fn` throws is thrown. `roundWord` is the code's own word for the round in the journal — never a person's word.
- *  `texts` = the round names its files itself: exactly those texts are read ahead, nothing the lane or the process asked before (U1b). */
-function lane(roundWord, { waitMs = ROUND_WAIT_MS, log = (m) => console.warn(m), fsp = fs.promises } = {}) {
+ *  `texts` = the round names its files itself: exactly those texts are read ahead, nothing the lane or the process asked before (U1b). `keys`: the same, of any kind, or a function that names them on what is read so far (wouldAsk).
+ *  `anew`: the round is somebody's press, and its files are read for it: a look again inside it (`forget`) is answered by that read, not by the disk on the loop. `waitMs`: this round's own bound. The lane's `places`: so many of
+ *  its rounds read at once, in no other round's line */
+function lane(roundWord, { waitMs = ROUND_WAIT_MS, log = (m) => console.warn(m), fsp = fs.promises, places: own = 0 } = {}) {
+  const inLine = own ? places(own) : line;
   const mine = new Map();   // «kind\0path» → when a round of this lane last asked it
   const rounds = [];        // when its last three rounds ran
   let missed = 0;
-  async function ahead(fn, { texts = null } = {}) {
+  async function ahead(fn, { texts = null, keys = null, anew = false, waitMs: most = waitMs } = {}) {
     const kept = Date.now() - KEEP_MS, old = Math.min(kept, rounds.length < 3 ? -Infinity : rounds[0]);
     for (const [k, at] of mine) if (at < old) mine.delete(k);
-    const want = texts ? texts.map((p) => 'text\0' + path.resolve(p)) : rounds.length ? [...mine.keys()] : [...asked].filter(([, at]) => at >= kept).map(([k]) => k);
-    const r = await readAhead(want, waitMs, fsp, (got) => {
+    const want = keys || (texts ? texts.map((p) => 'text\0' + path.resolve(p)) : null) || (rounds.length ? [...mine.keys()] : [...asked].filter(([, at]) => at >= kept).map(([k]) => k));
+    const r = await readAhead(want, most, fsp, (got) => {
       if (missed) { log(`[read-ahead] ${roundWord}: its files answer again (rounds left out: ${missed})`); missed = 0; }
       const m = scope();
-      for (const [k, a] of got) if (!m.has(k)) m.set(k, a);
+      for (const [k, a] of got) if (anew || !m.has(k)) { if (anew) forThis.add(a); m.set(k, a); }
       const was = recorder; recorder = mine;
       rounds.push(Date.now()); if (rounds.length > 3) rounds.shift();
       try { return fn(); } finally { recorder = was; }
-    });
+    }, inLine);
     if (r) return { ran: true, value: r.value };
-    if (++missed === 1) log(`[read-ahead] ${roundWord}: its files did not answer within ${Math.round(waitMs / 1000)} s — this round is left out, nothing was decided; said again when a round has its files`);
+    if (++missed === 1) log(`[read-ahead] ${roundWord}: its files did not answer within ${Math.round(most / 1000)} s — this round is left out, nothing was decided; said again when a round has its files`);
     return { ran: false };
   }
   return { ahead, asks: () => [...mine.keys()] };
 }
 
-module.exports = { watch, watched, readText, readlink, entryExists, readdir, facts, stat, signature, begunAt, readingAhead, answeredBy, onPicture, forget, dropRun, lane, WRITES, FD_WRITES };
+module.exports = { watch, watched, wouldAsk, naming, readText, readlink, entryExists, readdir, facts, stat, signature, begunAt, readingAhead, answeredBy, onPicture, forget, dropRun, lane, WRITES, FD_WRITES };

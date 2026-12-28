@@ -31,6 +31,7 @@ const M = mutantCopies('presence-held', REPO);
 
 // ── THE PLACED REFUSALS: a call refused for ONE path (an absolute path → the calls refused there) ──
 const EIO = (p) => Object.assign(new Error(`EIO: i/o error, a placed refusal (${path.basename(String(p))})`), { code: 'EIO' });
+const realP = { stat: fs.promises.stat, readdir: fs.promises.readdir, readFile: fs.promises.readFile };
 const real = { statSync: fs.statSync, existsSync: fs.existsSync, readdirSync: fs.readdirSync, rmSync: fs.rmSync, access: fs.promises.access, readFileSync: fs.readFileSync, writeFileSync: fs.writeFileSync };
 const placed = new Map();
 const hit = (p, call) => { if (typeof p !== 'string') return false; const s = placed.get(path.resolve(p)); return !!(s && s.has(call)); };
@@ -39,6 +40,7 @@ fs.existsSync = function (p) { if (hit(p, 'stat')) return false; return real.exi
 fs.readdirSync = function (p, ...a) { if (hit(p, 'list')) throw EIO(p); return real.readdirSync.call(this, p, ...a); };
 fs.rmSync = function (p, ...a) { if (hit(p, 'rm')) throw EIO(p); return real.rmSync.call(this, p, ...a); };
 fs.promises.access = function (p, ...a) { if (hit(p, 'stat')) return Promise.reject(EIO(p)); return real.access.call(this, p, ...a); };
+for (const [n, call] of [['stat', 'stat'], ['readdir', 'list'], ['readFile', 'read']]) fs.promises[n] = function (p, ...a) { if (hit(p, call)) return Promise.reject(EIO(p)); return realP[n].call(this, p, ...a); };   // the same three asked off the loop
 fs.readFileSync = function (p, ...a) { if (hit(p, 'read')) throw EIO(p); return real.readFileSync.call(this, p, ...a); };
 fs.writeFileSync = function (p, ...a) { if (hit(p, 'write')) throw EIO(p); return real.writeFileSync.call(this, p, ...a); };
 const place = (p, ...calls) => { placed.set(path.resolve(p), new Set(calls)); };
@@ -133,12 +135,13 @@ try {
   ok(absent.loggedIn === false && absent.absent === true && !('unread' in absent), 'THE READER: no login file (ENOENT) ⇒ signed out, said `absent`', absent);
   ok(!!unread && unread.loggedIn === false && unread.unread === 'EIO' && !unread.absent, 'THE READER: a login file whose stat failed ⇒ `unread` with its code, never `absent`', unread);
   ok(signed.loggedIn === true, 'THE READER: a login file there ⇒ signed in, as on the release', signed);
-  const seedText = AGSRC.slice(AGSRC.indexOf('function seedHomeRoot('), AGSRC.indexOf('\n}\n', AGSRC.indexOf('function seedHomeRoot(')));
+  const seedText = AGSRC.slice(AGSRC.indexOf('function* seedWalk('), AGSRC.indexOf('\n}\n', AGSRC.indexOf('function* seedWalk(')));
   ok(seedText.length > 200 && !seedText.includes('existsSync('), 'PIN: seedHomeRoot asks no existsSync (each existence it acts on goes through presenceOf)', seedText.length);
 
   // REDs: the release's lines planted back
-  const PRESENCE = "  try { fs.statSync(p); return { state: 'there' }; } catch (error) { const a = SR.storeAnswer({ error }); return a.state === 'missing' ? { state: 'missing' } : { state: 'unreadable', code: a.code }; }";
-  const AGR = mutA(PRESENCE, "  return fs.existsSync(p) ? { state: 'there' } : { state: 'missing' };", 'the release existsSync');
+  const PRESENCE = "  try { yield ['stat', p]; return { state: 'there' }; } catch (error) { const a = SR.storeAnswer({ error }); return a.state === 'missing' ? { state: 'missing' } : { state: 'unreadable', code: a.code }; }";
+  // (row B-04b2: the first copy is written only where none is, `wx`: the release's write goes back with its look, or the second guard would hold)
+  const AGR = require(M.write(AG_REL, anchored(anchored(AGSRC, PRESENCE, "  return fs.existsSync(p) ? { state: 'there' } : { state: 'missing' };", 'the release existsSync'), "yield ['writeFile', sp, seed, { mode: 0o600, flag: 'wx' }];", "yield ['writeFile', sp, seed, { mode: 0o600 }];", 'the release write'), 'the-release-existsSync'));
   { const r = world('red'); AGR.seedHomeRoot(r.root, r.machine); fs.writeFileSync(r.sp, OWN); place(r.sp, 'stat');
     try { AGR.seedHomeRoot(r.root, r.machine); } finally { lift(); }
     ok(read(r.sp) === MACHINE_SETTINGS, 'RED (the release\'s existsSync planted back): the same placed EIO WRITES the machine\'s settings over the account\'s own — its allow rule lost', read(r.sp)); }
@@ -157,6 +160,28 @@ try {
   { const r = world('redt'); AGT.seedHomeRoot(r.root, r.machine); const ab = AGT.parseAgyAuthDir(r.root); place(r.token, 'stat');
     let un = null; try { un = AGT.parseAgyAuthDir(r.root); } finally { lift(); }
     ok(JSON.stringify(ab) === JSON.stringify(un), 'RED (the release\'s reader): a missing login file and an unreadable one answer the same', { ab, un }); }
+
+  // ── THE SAME HOME, MADE BESIDE THE LOOP (row B-04b2, lane hub-loop-stalls): a start that waits runs the same walk off the hub's loop
+  const treeOf = (w) => { const out = [], walk = (d) => { for (const n of real.readdirSync(d).sort()) { const p = path.join(d, n), st = fs.lstatSync(p), at = path.relative(w.root, p), mode = (st.mode & 0o777).toString(8);
+    if (st.isSymbolicLink()) out.push(`${at} -> ${path.relative(w.machine, fs.readlinkSync(p))}`); else if (st.isDirectory()) { out.push(`${at}/ ${mode}`); walk(p); } else out.push(`${at} ${mode} ${read(p)}`); } }; walk(w.root); return out; };
+  const mset = (w) => path.join(w.machine, '.gemini', 'antigravity-cli', 'settings.json');
+  const SCENES = [
+    ['a first start', () => { }],
+    ['a later one: the machine\'s home gained and lost entries, a link points elsewhere, the account has settings of its own', (w, seed) => { seed(w.root, w.machine); fs.writeFileSync(w.sp, OWN); fs.rmSync(path.join(w.machine, '.gitconfig')); fs.writeFileSync(path.join(w.machine, '.vimrc'), ''); fs.unlinkSync(path.join(w.root, '.ssh')); fs.symlinkSync(path.join(w.machine, 'elsewhere'), path.join(w.root, '.ssh')); fs.writeFileSync(path.join(w.root, '.vimrc'), 'the account\'s own'); fs.rmSync(w.machineHooks); }],
+    ['its mark and its settings unread', (w, seed) => { seed(w.root, w.machine); fs.writeFileSync(w.sp, OWN); place(w.sp, 'stat'); place(w.mark, 'stat'); }],
+    ['the machine\'s home unlisted', (w, seed) => { seed(w.root, w.machine); place(w.machine, 'list'); }],
+    ['the machine\'s settings unread at the first start', (w) => { place(mset(w), 'read'); }],
+    ['the machine\'s hooks unread', (w, seed) => { seed(w.root, w.machine); place(w.machineHooks, 'stat'); }],
+  ];
+  const twice = async (mod, tag) => { const out = []; for (const [i, [name, before]] of SCENES.entries()) { const one = {};
+    for (const how of ['now', 'beside']) { const w = world(`${tag}-${i}-${how}`); before(w, mod.seedHomeRoot); said.length = 0; let threw = null; try { await (how === 'now' ? mod.seedHomeRoot : mod.seedHomeBeside)(w.root, w.machine); } catch (e) { threw = e.message; } finally { lift(); } one[how] = JSON.stringify({ tree: treeOf(w), said: said.map((l) => l.split(path.join(ROOT, `${tag}-${i}-${how}`)).join('')).sort(), threw }); }
+    out.push({ name, same: one.now === one.beside, ...one }); } return out; };
+  const both = await twice(AG, 'both');
+  for (const r of both) ok(r.same && !JSON.parse(r.now).threw && JSON.parse(r.now).tree.length > 5, `BESIDE THE LOOP, ${r.name}: the home is the same, entry by entry, and the same is said`, r.same ? undefined : { now: r.now, beside: r.beside });
+  { const w = world('shared'), x = AG.seedHomeBeside(w.root, w.machine), y = AG.seedHomeBeside(w.root, w.machine); await x;
+    ok(x === y && AG.seedHomeBeside(w.root, w.machine) !== x, 'two starts of one account at once share one walk, and the next start makes its own'); await AG.seedHomeBeside(w.root, w.machine); }
+  const AGF = mutA('v = await BESIDE[op](...a); } catch (e) { err = e; } r = err ? walk.throw(err) : walk.next(v); }', 'v = await BESIDE[op](...a); } catch (e) { err = e; } r = walk.next(v); }', 'a failure off the loop not handed in');
+  { const bad = await twice(AGF, 'badf'); ok(bad.some((r) => !r.same), 'RED (a call that failed off the loop is not handed to the walk as a failure): the two homes differ', bad.map((r) => r.same)); }
 
   log0('— ② data/.agent-hooks-optout: the opt-out mark by the law (src/server/agent-tool-generators.js, server.js)');
   const G_REL = 'src/server/agent-tool-generators.js';
@@ -251,7 +276,7 @@ try {
     'WIRING: server.js asks the mark only through the generators\' answer — a run carries hook rows only on «not» (ENOENT), the health probe returns on anything else; no existsSync of the mark is left there');
   ok(!GSRC.includes('existsSync(HOOK_OPTOUT_FILE)'), 'no existsSync of the mark is left in the generators');   // stale-pins: kept (an absence check)
 } finally {
-  fs.statSync = real.statSync; fs.existsSync = real.existsSync; fs.readdirSync = real.readdirSync; fs.rmSync = real.rmSync; fs.promises.access = real.access; fs.readFileSync = real.readFileSync; fs.writeFileSync = real.writeFileSync;
+  fs.statSync = real.statSync; fs.existsSync = real.existsSync; fs.readdirSync = real.readdirSync; fs.rmSync = real.rmSync; fs.promises.access = real.access; Object.assign(fs.promises, realP); fs.readFileSync = real.readFileSync; fs.writeFileSync = real.writeFileSync;
   console.warn = warn0;
   if (HOME0 === undefined) delete process.env.HOME; else process.env.HOME = HOME0;
   if (FORCE0 === undefined) delete process.env.VIBESPACE_FORCE_AGENT_HOOKS; else process.env.VIBESPACE_FORCE_AGENT_HOOKS = FORCE0;

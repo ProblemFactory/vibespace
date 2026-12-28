@@ -515,9 +515,12 @@ module.exports = {
     permissionOrder: BACKEND_CAPS.claude.modeOrder,
     conversationIdField: 'claudeSessionId', // the resume guard + the session's stamp read it beside backendSessionId
     // a host-less resume of a conversation NOT here is looked for in the remote caches (2.297.0)
-    isLocalConversation: (id) => {
-      const projectsDir = path.join(os.homedir(), '.claude', 'projects');
-      try { return fs.readdirSync(projectsDir).some((d) => fs.existsSync(path.join(projectsDir, d, id + '.jsonl'))); } catch { return false; }
+    // (off the loop, one file after another: row B-04b2; `cwd` = the folder it was started in, asked first)
+    isLocalConversation: async (id, { cwd = '' } = {}) => {
+      const projectsDir = path.join(os.homedir(), '.claude', 'projects'), there = (d) => fs.promises.access(path.join(projectsDir, d, id + '.jsonl')).then(() => true, () => false);
+      if (cwd && await there(store.cwdToProjectDir(cwd))) return true;
+      for (const d of await fs.promises.readdir(projectsDir).catch(() => [])) if (await there(d)) return true;
+      return false;
     },
     hostHeldLogin: true,          // a remote sub- account the host alone holds is rescued through evaluateOnHost (B-f531)
     authAtSpawn: claudeAuthAtSpawn,

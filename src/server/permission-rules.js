@@ -361,7 +361,7 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
    * never at boot — the ONLY caller is the POST route below, which is a
    * button.
    */
-  function runOracle(id, { accountId = null } = {}) {
+  async function runOracle(id, { accountId = null } = {}) {
     const o = oracle(id);
     if (!o) return Promise.resolve({ ok: false, reason: 'unknown-oracle', detail: `no local oracle "${id}"` });
     const got = resolveOracleCmd(o.backend, { codex: codexCmdRef });
@@ -372,7 +372,7 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
       // an ACCOUNT's login only (as cli-usage-door / cli-models-door): a third-party provider's key reaches a conversation's CLI only
       { const h = typeof accounts?.held === 'function' ? accounts.held() : null; if (h) return Promise.resolve({ ok: false, reason: 'account', detail: h.why }); }   // the B-f276 family (r3129 (6)): the hold's words, never «unknown account»
       if (typeof accounts?.get === 'function' && !accounts.get(accountId)) return Promise.resolve({ ok: false, reason: 'account', detail: 'unknown account' });   // lane lg-providers U2 cure
-      try { Object.assign(env, accounts?.resolveForSpawn?.(accountId, o.backend)?.localEnv || {}); }
+      try { Object.assign(env, (await (typeof accounts?.resolveForStart === 'function' ? accounts.resolveForStart(accountId, o.backend) : accounts?.resolveForSpawn?.(accountId, o.backend)))?.localEnv || {}); }   // B-04b2: beside the loop
       catch (e) { return Promise.resolve({ ok: false, reason: 'account', detail: e.message }); }
     }
     return new Promise((resolve) => {

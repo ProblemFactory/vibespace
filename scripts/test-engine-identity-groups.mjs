@@ -553,4 +553,17 @@ for (const red of [false, true]) {
   else ok(!!e && inBuild.deepest === 8, 'RED: a build that asks itself goes down as far as it is let', JSON.stringify({ err: RAgain.err || null, ...inBuild }));
   await W.close(); }
 
+// ── 13. GROUPS BUILT WHILE FILES ARE ONLY NAMED ARE KEPT BY NOBODY (row B-04b2, lane hub-loop-stalls): a start asks what its choice will ask for the names
+// of the files alone, some of them not read yet; groups built of such answers would stand for every pool for thirty seconds. RED: they are kept ──
+for (const red of [false, true]) {
+  const O = org(), RKeeps = red ? redCopy('src/server/usage-pool-engine.js', engSrc, [['    if (RR.naming()) return built;', '    ']], 'groups of a naming are kept (RED)') : null;
+  const W = await world([{ as: { address: `named${red ? '-r' : ''}@example.invalid`, orgId: O }, cache: { ago: 60, u5: 0.1, orgId: O } }], { copies: red && !RKeeps.err ? { m: RKeeps } : {} });
+  const e = red ? W.copy.m && W.copy.m.eng : W.eng;
+  if (e) await e.usageFolder.fresh();   // the folder's reply drops the groups
+  let asked = 0; if (e) require(path.join(REPO, 'src/run-reads.js')).wouldAsk(() => { e.usageIdentityGroupsCached(); asked++; });
+  const kept = e ? e.usageIdentityGroupsMemo() : null, then = e ? e.usageIdentityGroupsCached() : null;
+  if (!red) ok(asked === 1 && kept === null && !!then && then.size === 1 && e.usageIdentityGroupsMemo() === then, '13. groups built while files are only named are kept by nobody: the next question builds them on what the disk says, and those are kept', JSON.stringify({ asked, kept: kept && kept.size, then: then && then.size }));
+  else ok(asked === 1 && kept !== null, 'RED: groups of a naming stand for everybody', JSON.stringify({ err: RKeeps.err || null, asked }));
+  await W.close(); }
+
 report();

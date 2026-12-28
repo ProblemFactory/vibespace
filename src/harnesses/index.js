@@ -114,7 +114,7 @@ const SPAWN_ROWS = Object.freeze({
   permissionOrder: 'string',         // THE ORDER of its permission modes, «a < b = c < d», from the least leave to the most: its capability row's `modeOrder`, the one place it is written (the page reads that row too). src/fork-keeps.js: a branch starts no wider than its source (row B-a545); src/mode-args.js: a stricter mode picked by hand holds (row B-4492)
   ownModes: 'boolean',               // a person's own config may add modes to the program's: one that is not in the order may give less leave than its first or more than its last (src/waits-as-typed.js `byName`)
   conversationIdField: 'string',     // the session field carrying this harness's conversation id BESIDE backendSessionId (claude: claudeSessionId)
-  isLocalConversation: 'function',   // (id) → is the transcript on THIS machine? (absent: no remote-cache host inference)
+  isLocalConversation: 'function',   // (id, {cwd}) → (a promise of) is the transcript on THIS machine? (absent: no remote-cache host inference)
   authAtSpawn: 'function',           // ({hostId, accounts}) → the global-login guess for a spawn with no account
   statusline: 'function',            // (args, command) → args carrying the usage statusline (terminal sessions)
   threadBaseline: 'function',        // ({activeSessions}) → Set of the conversation ids before the spawn; present ⇒ the CLI mints its id AFTER the spawn and the create captures it

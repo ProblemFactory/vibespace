@@ -859,7 +859,7 @@ console.log('⑰ A ROUND\'S FILES ARE READ OFF THE LOOP — the second round of 
   ok(got.length === 3 && gateOf(got.every(Boolean)) && got[2].asks === 0 && got[2].writes.length === 0, `S=12 M=6: once a lane's round has asked its files, a later round of it asks the mount NOTHING on the loop (${got.map((c) => (c ? c.asks : 'left out')).join(' → ')} asks)`, got[2] ? got[2].worst : null);
   const seen = await (async () => { const lane = RR.lane('the leg\'s watcher', { log() { } }); await lane.ahead(() => quiet(() => decide(w))); return lane.asks(); })();
   ok(seen.some((k) => k.startsWith('text\0' + w.cacheDir + path.sep)) && seen.some((k) => k.startsWith('facts\0' + path.join(w.dataDir, 'subs'))) && seen.some((k) => k.startsWith('link\0' + path.join(w.dataDir, 'pool-links'))), `what is read ahead holds the readings, the sign-in files and the conversations' links (${seen.length} questions)`, seen.length);
-  const blind = copyOf('src/run-reads.js', RR_SRC, '      for (const [k, a] of got) if (!m.has(k)) m.set(k, a);\n', '', 'ahead-not-laid');
+  const blind = copyOf('src/run-reads.js', RR_SRC, '      for (const [k, a] of got) if (anew || !m.has(k)) { if (anew) forThis.add(a); m.set(k, a); }\n', '', 'ahead-not-laid');
   const red = await rounds(require(blind), world({ S: 12, M: 6 }));
   ok(!!red[2] && red[2].asks > 0, `RED CONTROL: a copy that reads ahead and lays nothing asks its files on the loop in every round (${red.map((c) => (c ? c.asks : 'left out')).join(' → ')})`);
   // THE SAME DECISIONS: a member with no room left; the round and the synchronous pass over two like worlds place every conversation alike
@@ -999,7 +999,7 @@ const pointAt = (A, to) => { const t = A.link + '.new'; fs.symlinkSync(path.join
   ok(d.ran === true && d.v.a === 'a-new' && d.a === 2 && d.b === 1, 'a write through a descriptor opened before the read began: its file is read again', d); fs.closeSync(fd);
   const F = aheadWorld(); let n = 0; const e = await tornRound(F, null, { always: (p) => { if (p === F.a) fs.writeFileSync(F.a, 'a-' + (++n)); } });
   ok(e.ran === true && e.a === 3 && e.on === 1 && e.v.a === 'a-' + n, `a file written at every read of it: read ${e.a} times, then asked once in the round itself — the newest bytes`, e);
-  const G = aheadWorld('  if (!reading) return;\n', '  return;\n', 'deaf'), g = await tornRound(G, () => fs.writeFileSync(G.a, 'a-two'));
+  const G = aheadWorld('function wroteUnderRead(paths) {\n', 'function wroteUnderRead(paths) {\n  return;\n', 'deaf'), g = await tornRound(G, () => fs.writeFileSync(G.a, 'a-two'));
   ok(g.ran === true && g.v.a === 'a-one', 'RED CONTROL: a copy that hears no write during its read decides on the OLD reading', g);
   const H = aheadWorld('{ if (w === a) return true; continue; }', '{ continue; }', 'by-path-alone'), h = await tornRound(H, () => pointAt(H, 'two'));
   ok(h.ran === true && h.v.through === 'sign-in one', 'RED CONTROL: a copy that judges a write outside the readings by its path alone serves the sign-in file of the member the conversation LEFT', h);

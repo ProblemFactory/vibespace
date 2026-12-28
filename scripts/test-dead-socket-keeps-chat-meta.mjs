@@ -465,7 +465,7 @@ await section('§9 THE HELD ACCOUNT (r2, major 2) — a resume that states no ac
   const registry = createAdapterRegistry({ chatWrapper: '/nonexistent/c.js', codexChatWrapper: '/nonexistent/x.js', acpWrapper: '/nonexistent/a.js', acpCommands: { antigravity: '/nonexistent/agy' }, ptyWrapper: '/nonexistent/p.js', buffersDir: d });
   const asked = [], noop = () => undefined;
   let throwWith = 'probe-stop';
-  const accounts = new Proxy({ resolveForSpawn: (id, b) => { asked.push([id, b]); throw new Error(throwWith); }, get: (id) => ({ id, name: id }) }, { get: (t, k) => (k in t ? t[k] : noop) });   // r2: every account this world names exists (named by its id)
+  const accounts = new Proxy({ async resolveForStart(...a) { return this.resolveForSpawn(...a); }, resolveForSpawn: (id, b) => { asked.push([id, b]); throw new Error(throwWith); }, get: (id) => ({ id, name: id }) }, { get: (t, k) => (k in t ? t[k] : noop) });   // r2: every account this world names exists (named by its id)
   const ctx = new Proxy({ adapterRegistry: registry, activeSessions: new Map(), WS_OPEN: 1, sessionCounterRef: { value: 1 }, hosts: null, accounts, os: require('os'), fs, path,
     SOCKETS_DIR: d, BUFFERS_DIR: path.join(d, 'buffers'), NODE_CMD: process.execPath, cliCmds: { forSpawn: async (b, c) => c }, readSessionMeta: () => null, readLayouts: () => ({}), getSyncStore: () => null,
     integrationEnabled: () => true, harnessDeclares: () => false, harnessSpawnSettings: () => ({}) }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });

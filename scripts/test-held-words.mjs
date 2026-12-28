@@ -78,6 +78,7 @@ function tableOf(src) {
 // NOT A HOLD: a 503 of the tree that is no store held unread — each with its why (a held list's words would be untrue there)
 const NOT_HELD = {
   cleared_lines_unread: 'row B-8656 (lane lg-providers): which conversation a cleared chat came from (src/server/cleared-line.js) could not be read at a start. No route asks that list, so no answer carries the code: a chat is cleared as ever, its line stands in memory till the file reads, and the one sentence is the journal\'s',
+  'accounts-wait': 'row B-04b2 (lane hub-loop-stalls, 主开发 r18354): the disk did not say within 30 s which account a program would run on (src/server/cli-usage-door.js) — not a list VibeSpace keeps: nothing was started, and the read is refused in its own sentence',
   upload_dest_unread: 'B-e0c3 (lane bl-scratch, 主开发 r8402 (2)): an upload\'s start could not read the folder it would place in (an errno of the file call) — not a list VibeSpace keeps: the start is refused in its own coded sentence (the folder and the errno\'s code), nothing sent',
   peer_links_off: 'row B-98ea lane B: the asking side not wired on this hub (src/routes/browser.js peer-run) — not a list VibeSpace keeps; its own sentence',
   'tools-landing': 'B-574d (lane lg-store-writes, 主开发 r11073 law 1): the agent tools are still being written to disk at the wait\'s bound (src/server/exit-routes.js, the tools install on a paired machine) — not a list VibeSpace keeps: nothing is sent, and the page words it by its code in its own sentence (src/lib/manage-agents.js, zh / ja)',

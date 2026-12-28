@@ -81,13 +81,15 @@ const DERIVED = {   // the row's answer IS that resolver's: its wiring, by its o
 const DEFAULT = {   // no conversation: the pool's default, or where a NEW start lands
   poolCurrent: (w) => w.am.poolCurrent(w.P),
   resetCreditPreview: (w) => (w.eng.resetCreditPreview(w.P) || {}).key ?? null,
-  resolveForSpawn: (w) => {   // a Claude start names its member (poolTarget); a codex pool's start names it through the folder its env points at (the pool's own link)
-    const r = w.am.resolveForSpawn(w.P, w.backend, { sessionKey: 'sess-diff-new-' + w.backend }) || {};
-    if (r.poolTarget || r.pinnedMember) return r.poolTarget || r.pinnedMember;
-    for (const v of Object.values(r.localEnv || {})) { try { const id = path.basename(fs.realpathSync(String(v))); if (w.am.get(id)) return id; } catch { } }
-    return null;
-  },
+  resolveForSpawn: (w) => startsOn(w, w.am.resolveForSpawn(w.P, w.backend, { sessionKey: 'sess-diff-new-' + w.backend })),
+  resolveForStart: async (w) => startsOn(w, await w.am.resolveForStart(w.P, w.backend, { sessionKey: 'sess-diff-new2-' + w.backend })),   // row B-04b2: the same choice, its files read beside the loop
 };
+/** the member a start's answer names: a Claude start states it (poolTarget); a codex pool's start through the folder its env points at (the pool's own link) */
+function startsOn(w, r) {
+  if (r && (r.poolTarget || r.pinnedMember)) return r.poolTarget || r.pinnedMember;
+  for (const v of Object.values((r && r.localEnv) || {})) { try { const id = path.basename(fs.realpathSync(String(v))); if (w.am.get(id)) return id; } catch { } }
+  return null;
+}
 const HANDED = {   // the row's site hands something other than the live conversation (resolver|file|fn), with what it hands
   'spendGuard.authorize|src/server/delivery-wake.js|askGuard': 'an ENDED conversation\'s reopen: the payer it builds names the account and no conversation (webuiId null) — so it is the pool\'s default',
   'spendGuard.authorize|src/server/conversation-ops.js|openConversation': 'an automation key\'s NEW conversation: no account and no conversation yet',
@@ -833,7 +835,7 @@ ck('COST (the cure): the line, found or not found, names what the process really
 console.log('THE READINGS STAGE (r6623): the 47 rows against the one answer, scene by scene');
 const READ_ROWS = [];
 for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'readings') READ_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-ck(`the readings stage's rows are read from test-billing-slot-parity's ROWS (${READ_ROWS.length})`, READ_ROWS.length === 49, READ_ROWS.length);   // + U1c's one (a row's cache time: poolMemberOfSession as a list asks it, from memory)   // r9206: linkMemberOf's two rows are servedMemberOf's, and servedMemberOf's own test-world row   // + the turn wall's two (wallSlotFor@guardReadingTarget, heldPoolMemberFor@rejectionStampFor)
+ck(`the readings stage's rows are read from test-billing-slot-parity's ROWS (${READ_ROWS.length})`, READ_ROWS.length === 51, READ_ROWS.length);   // + U1c's one (a row's cache time: poolMemberOfSession as a list asks it, from memory)   // r9206: linkMemberOf's two rows are servedMemberOf's, and servedMemberOf's own test-world row   // + the turn wall's two (wallSlotFor@guardReadingTarget, heldPoolMemberFor@rejectionStampFor)   // + B-04b2's two (resolveForStart: the probes' account read beside the loop)
 const RS = (s) => ({ ...s });   // each probe asks its own copy (readingSlotFor stamps the turn's reading slot on the session it is handed)
 const RUN_R = {
   sessionBillingMember: RUN.sessionBillingMember, creditIdentityFor: RUN.creditIdentityFor, liveQuotaKeyFor: RUN.liveQuotaKeyFor, _wallScope: RUN._wallScope,
@@ -863,6 +865,8 @@ const HANDED_R = {
   'usageCacheKeyFor|startOne': 'an ENDED conversation\'s payer (the delivery wake builds it from the kept record: the account, no conversation) — the limit scope of its gate',
   'resolveForSpawn|listOnce': 'a model-list probe spawned under an ACCOUNT id (never a pool, never a conversation)',
   'resolveForSpawn|readOnce': 'a usage probe spawned under an ACCOUNT id (the account route, a stream wall or an after-turn read hand it)',
+  'resolveForStart|listOnce': 'the same probe, its account read beside the loop (row B-04b2)',
+  'resolveForStart|readOnce': 'the same probe, its account read beside the loop (row B-04b2)',
   'writeCodexReading|onResetCreditHelperDone': 'the reset-credit helper\'s reading, filed under the login it ran on (no conversation)',
   'projectionBillingIndex|projectionRereadFor': 'an ACCOUNT\'s projection (which live conversations bill it): judged through the index row below',
   'linkMemberOf|servedMemberOf': 'an engine made WITHOUT the hub\'s wire (a test world only): the link\'s reading, never reached in the hub — server.js hands memberAnswerFor, pinned below',
@@ -913,7 +917,7 @@ for (const p of [...owedR].sort()) ck(`READINGS known ${p}: still parts`, readPa
 const atZero = Object.values(READ_OUT).filter(({ k, per }) => k !== 'HANDED' && Object.values(per).every((x) => x.v === 'agrees' || x.v === 'abstains'));
 const handedN = Object.values(READ_OUT).filter(({ k }) => k === 'HANDED').length, partingRows = new Set([...readParts].map((p) => p.split('|').slice(0, 2).join('|')));
 const abstainAll = Object.values(READ_OUT).filter(({ k, per }) => k !== 'HANDED' && Object.values(per).every((x) => x.v === 'abstains')).map(({ r }) => `${r.resolver}|${r.fn}`);
-ck(`READINGS: ${atZero.length} rows stand at zero in all nine scenes, ${partingRows.size} part (${[...partingRows].join(', ')}), ${handedN} are handed (not the live conversation); every row is one of the three`, atZero.length + partingRows.size + handedN === READ_ROWS.length && partingRows.size === 0 && handedN === 8,   /* r9206: the cure took the two parting rows to nought; servedMemberOf's own test-world row is the eighth handed */ { atZero: atZero.length, parting: [...partingRows], handedN });
+ck(`READINGS: ${atZero.length} rows stand at zero in all nine scenes, ${partingRows.size} part (${[...partingRows].join(', ')}), ${handedN} are handed (not the live conversation); every row is one of the three`, atZero.length + partingRows.size + handedN === READ_ROWS.length && partingRows.size === 0 && handedN === 10,   /* r9206: the cure took the two parting rows to nought; servedMemberOf's own test-world row is the eighth handed; B-04b2: resolveForStart's two probes, handed as resolveForSpawn's are */ { atZero: atZero.length, parting: [...partingRows], handedN });
 ck(`READINGS: the rows that abstain in every scene are the wall's scope (${abstainAll.join(', ')}): a pool's walls are judged on the pool's own id by design, so they name no member`, abstainAll.length === 2 && abstainAll.every((x) => x.startsWith('_wallScope|')), abstainAll);
 
 // ── THE READINGS STAGE's CURE (主开发 r6701 (b), r9206): the member a conversation's last request went to and the one its next goes to are
@@ -1031,7 +1035,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
 {
   const POOL_ROWS = [];
   for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'pool') POOL_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 112, POOL_ROWS.length);   // B-f8f8: + the default asked again where a refused sign-in's own link has landed (ownLanded), the three asks of poolFacts (a missing fact is written down before the pass decides), the held restart asked again at its landing (off), and the pool's default in memberRemoved's second half (conversations); B-3fc9 (主开发 r17311): + the five of a restart that a person's pin takes, the five that ask where it lands (pinLands), and the own link of a conversation whose process holds a member that was taken out; B-b189: − the held restart's fallback to the pool's default; B-4b27 (主开发 r17021): + the three of who asks a restart again; B-4b27: + the two asks of a restart that was not made, asked again, the two of whether its process is there already, and where its link, or a person's own choice, goes for the line; B-574d (主开发 r16801): + where a restart ahead of a press goes, for the door's words; B-574d: + the two asks of a restart held for the spend ledger, at its landing; + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory); less the start's check of the default links (the first beat makes it: src/server/pool-links-beat.js); the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
+  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 115, POOL_ROWS.length);   // B-04b2: + the two of _startAsks and the one of startFacts (the files a start's choice will ask, named before it chooses); B-f8f8: + the default asked again where a refused sign-in's own link has landed (ownLanded), the three asks of poolFacts (a missing fact is written down before the pass decides), the held restart asked again at its landing (off), and the pool's default in memberRemoved's second half (conversations); B-3fc9 (主开发 r17311): + the five of a restart that a person's pin takes, the five that ask where it lands (pinLands), and the own link of a conversation whose process holds a member that was taken out; B-b189: − the held restart's fallback to the pool's default; B-4b27 (主开发 r17021): + the three of who asks a restart again; B-4b27: + the two asks of a restart that was not made, asked again, the two of whether its process is there already, and where its link, or a person's own choice, goes for the line; B-574d (主开发 r16801): + where a restart ahead of a press goes, for the door's words; B-574d: + the two asks of a restart held for the spend ledger, at its landing; + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory); less the start's check of the default links (the first beat makes it: src/server/pool-links-beat.js); the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
   const accText = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const CHOOSER_P = {   // the row picks a target (a member to move to, a default to set, a way back): it reads no conversation's payer
     fallbackBackVerdict: 'the way back from a fallback: its verdict on the member to return to', fallbackBackTarget: 'the way back\'s target', fallbackDefaultTarget: 'the fallback\'s target for the default',
@@ -1049,6 +1053,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
     // row B-f8f8: the pass is cut in two (poolFacts asks, decidePool decides), and a removal's second half is run where the default has landed (conversations)
     'poolCurrentFor|conversations': 'a removed member\'s links, re-pointed off it',
     'poolCurrentFor|poolFacts': 'B-f8f8: the link asked in one look with everything else the pass will ask, so that a missing fact is written down before it decides: the answer goes nowhere',
+    'poolCurrentFor|_startAsks': 'B-04b2: the link asked for its file\'s name alone, so that it is read before the start chooses (run-reads wouldAsk answers nothing): the answer goes nowhere',
     'poolCurrentFor|sweepNonMemberLinks': 'a link to a member no longer in the pool, swept',
     'linkMemberOf|requestHeldRestart': 'where a held restart LANDS: the new process reads the link (the held member is the one it leaves)',
     'linkMemberOf|pinLands': 'B-3fc9: the place a plain restart has without the pin, to find whose provider that is: the link the new process reads',
@@ -1130,9 +1135,9 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
   // and its next start writes its link's row (resolveForSpawn → ensureSessionPoolLink, why spawn). So no process bills the default under
   // an own row it left: the record answers the ended conversation's last own row, and its start's row from its start on
   { const wsText = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-    const dropCalls = { accounts: (accText.match(/dropSessionPoolLink\(/g) || []).length, engine: (engText.match(/dropSessionPoolLink\(/g) || []).length, wsHandler: (wsText.match(/dropSessionPoolLink\(/g) || []).length };   // its definition, and its one call
+    const dropCalls = { accounts: (accText.match(/dropSessionPoolLink\(/g) || []).length, engine: (engText.match(/dropSessionPoolLink\(/g) || []).length, wsHandler: (wsText.match(/dropSessionPoolLink\(/g) || []).length };   // its definition, and its one call (+1 in accounts, row B-04b2: a start refused behind its link takes it away again, takeStartLink)
     ck('POOL QUESTION r6642 (4): the one drop of an own link is the conversation\'s end (ws-handler\'s finish), and a start writes its link\'s row (resolveForSpawn: ensureSessionPoolLink, why spawn)',
-      wsText.includes('const finish = () => {\n        try { if (session._accountId && accounts?.get?.(session._accountId)?.type === \'pooled\') accounts.dropSessionPoolLink(session._accountId, data.sessionId, (f) => removeOffLoop(f, `${data.sessionId}: its pool link`)); } catch { }') && accText.includes("const link = this.ensureSessionPoolLink(id, opts.sessionKey, member, { why: 'spawn' });") && dropCalls.accounts === 1 && dropCalls.engine === 0 && dropCalls.wsHandler === 1, { dropCalls });
+      wsText.includes('const finish = () => {\n        try { if (session._accountId && accounts?.get?.(session._accountId)?.type === \'pooled\') accounts.dropSessionPoolLink(session._accountId, data.sessionId, (f) => removeOffLoop(f, `${data.sessionId}: its pool link`)); } catch { }') && accText.includes("const link = opts.aside ? this.sessionPoolLinkPath(id, opts.sessionKey) : this.ensureSessionPoolLink(id, opts.sessionKey, member, { why: 'spawn' });") && accText.includes("this.moveLink(l.poolId, l.sessKey, l.member, { why: 'spawn',") && dropCalls.accounts === 2 && dropCalls.engine === 0 && dropCalls.wsHandler === 1, { dropCalls });
     const w = world()(engX); const sid = 'sess-diff-pool-q';
     w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'spawn' }); await tick();   // its own link B, the pool's default A
     const before = (w.am.slotTransitions.latestAt(sid, { poolId: w.P }) || {});

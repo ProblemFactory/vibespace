@@ -646,6 +646,7 @@ console.log('— ⑤ a third-party provider account through the real ws-create h
   const POOLID = 'pool-' + 'd'.repeat(12);
   const amPool = new Proxy(am, { get(t, k) {
     if (k === 'resolveForSpawn') return (id, be, opts) => (id === POOLID ? { ...t.resolveForSpawn(ds.id, be, opts), id: POOLID, pooled: true, kind: 'provider', poolTarget: ds.id } : t.resolveForSpawn(id, be, opts));
+    if (k === 'resolveForStart') return async (...a) => amPool.resolveForSpawn(...a);   // (row B-04b2: the create asks beside the loop; the same stand-in answers)
     if (k === 'get') return (id) => (id === POOLID ? { id: POOLID, type: 'pooled', name: 'Pool D', backend: 'claude' } : t.get(id));
     const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
   } });

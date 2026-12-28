@@ -167,7 +167,7 @@ console.log('⑥ WHO MAY TAKE IT');
     fs.writeFileSync(path.join(w.am.subDir(w.id.C), '.credentials.json'), '{}'); open(); await a.p; await quietly(() => c.p);
     return { w, a: a.said, c: c.said, on: w.on('s1') };
   };
-  const { w, ...r } = await out(AccountManager), { w: _w, ...x } = await out(amWith('          await this._signedInNow(job.memberId);\n', '', 'not-looked-at-again'));
+  const { w, ...r } = await out(AccountManager), { w: _w, ...x } = await out(amWith('          await this._signedInNow(job.memberId, { urgent: job.why === \'spawn\' });\n', '', 'not-looked-at-again'));
   ok(J(r.a) === J(['landed B>A']) && J(r.c) === J(['failed signed-out']) && r.on === 'A', 'a member signed out since the decision takes nothing: it is looked at again right before the write', r);
   ok(x.on === 'C', 'RED CONTROL (no second look): the conversation lands on a member that is signed out', x);
   const going = async (AMC) => {   // its removal is pressed while the move waits: its row stands until that is on the disk

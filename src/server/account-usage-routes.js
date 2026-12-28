@@ -715,6 +715,7 @@ app.post('/api/accounts/pool/:id/gather', (req, res) => {
       for (const sid of plan.move) { try { accounts.ensureSessionPoolLink(id, sid, memberId, { why: 'gather' }); swept++; } catch (e) { console.warn(`[pool] gather ${id}/${sid} failed:`, e.message); } }
       r = { id, current: before, name: before ? (accounts.get(before)?.name || before) : null, swept };
     }
+    accounts.startsAskAgain?.();   // row B-04b2: a conversation that is still starting is in no list here, its link not on the disk yet: it chooses again, on the pool as it is now
     const affected = [];
     for (const [sid, s] of activeSessions) {
       if (s._accountId !== id || s.host || skip.has(sid)) continue;

@@ -11,6 +11,7 @@ import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { REPO, read, until, wakeRig, diskBack } from './lib/payer-world.mjs';
 import { MU } from './lib/looks-world.mjs';
+import { untilFact } from './lib/disk-answers.mjs';
 import { soon, panel, busy, ENGF } from './lib/looks-panel.mjs';
 import { engineSource } from './channels-engine-src.mjs';
 import path from 'node:path';
@@ -76,7 +77,8 @@ console.log('① a person\'s Deliver goes at once');
     ok(g.now === 'waits waits, page waits' && g.then === 'held held' && g.page === 'held' && g.told === 1 && g.keeps === 1 && g.posts === (how === 'nobody answered' ? 1 : 0), `a lift that ends so, ${how}: nothing goes by itself any more, the row and the window say «held», and an open page is told once`, g);
     ok(r.then === 'waits waits' && m.then === 'held held' && m.page === 'waits', `RED (${how}): a row that goes by its mark alone promises what nobody does; an engine that is not told leaves the promise on an open page`, { r, m });
   }
-  let looked = null; const back = await ends(async (s) => { s.R.up.delete(s.R.cid); await s.lift(); await s.R.run(1000); looked = { says: says(s.P.eng.conversationView('im', 'room')), posts: s.R.posts.length }; s.R.up.add(s.R.cid); await s.R.run(30e3); await s.handed(1); await s.P.written(); });
+  let looked = null; const back = await ends(async (s) => { s.R.up.delete(s.R.cid); await s.lift(); await s.R.run(1000); looked = { says: says(s.P.eng.conversationView('im', 'room')), posts: s.R.posts.length }; s.R.up.add(s.R.cid); await s.R.run(30e3); await s.handed(1); await s.P.written();
+    await untilFact(() => row(s.P.page()) === 'nothing', 'the open page to be told that it went'); });   // told behind the hand-over's own record: a page asks for nothing
   ok(looked.says === 'waits waits' && looked.posts === 0 && back.then === 'nothing went' && back.posts === 1 && back.page === 'nothing', 'while its conversation is looked for, it goes by itself: the word stands, and it does', { looked, back });
   const anew = (ENGM) => async (s) => { await s.P.stop(); await s.R.deliver.whenStashOnDisk({ timeoutMs: 5000 }); s.R.view.close(); const R = wakeRig(s.a, s.t.H, { live: true, from: s.R, channels: () => s.at.eng }), P = await panel(R, { cap: 50, from: s.P, ...(ENGM ? { ENGM } : {}) }); s.R = R; s.at.eng = P.eng; return P; };
   const n = await ends(anew(null)), nx = await ends(anew(MARK), { ENGM: MARK });

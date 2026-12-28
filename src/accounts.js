@@ -33,6 +33,7 @@ const ACCOUNTS_TORN_TEXT = 'The accounts file is damaged — its bytes are kept 
 const ACCOUNTS_HELD_TEXT = 'The accounts could not be read — none is shown as gone. Nothing is changed and no conversation starts on another login until they read; VibeSpace reads them again by itself.';   // r3046: ONE notice while the list is unread
 const { tokenTieOf } = require('./login-tie.js'); // the refresh token's fingerprint, kept in MEMORY only (row B-87fd identity unit 3, r2779)
 const accountIdentity = require('./account-identity.js'); // PURE (row B-87fd unit 2): the ONE identity record + the ONE «same account?» comparison
+const START_WAIT_MS = 30e3;   // B-04b2: how long a start waits for the disk to say who pays it (resolveForStart), as long as for its own record
 const MOVES_AT_ONCE = 4;   // B-f8f8: the moves of pools' links that are out at once (moveLink)
 const LAID_BESIDE = /\.swap-[0-9a-f]+$/;   // the name a link has beside the one it goes over, until its rename (src/account-material.js): nobody's link. While a move is with the disk it stands there for as long as that takes
 const LINKS = require('./pool-links-kept.js');   // B-54e3 U1c: the pools' links as this hub knows them, each with its age
@@ -173,6 +174,9 @@ const noMember = (o) => Object.freeze(Object.defineProperty(o, 'member', { get()
 const notThere = () => Object.assign(new Error('not there'), { code: 'ENOENT' });   // a kept link that is not there, as the disk says it
 /** a member that may not carry a pool's link: the words for who asked, the code for the journal (a message may name a person) */
 const refused = (code, text) => Object.assign(new Error(text), { code });
+const DEFAULT_FIRST = new Error('the pool\'s default is set first'), SIGN_IN_WORDS = new Set(['signed-out', 'not-a-subscription']), SLOW_WORDS = new Set(['timeout', 'ENOTREAD']);   // B-04b2: what ends a start's step that must set the default first (_defaultFor); a member that went away meanwhile; a sign-in that did not come in its own bound
+/** …and whom that step's answer runs on, where no link of its own says it: {poolId, member} */
+const whoStarts = (v) => ({ poolId: v.pool ? v.pool.id : v.onMember || v.pinnedMember ? v.id : null, member: v.pinnedMember || v.onMember || v.id });
 /** B-b189: a link reader's «nobody», with its reason for a caller that asks why (see poolCurrentFor's `told`) */
 const nobodyFor = (told, why, e = null, own = false) => { if (told) { told.why = why; told.code = (e && (e.code || e.name)) || null; told.own = own; } return null; };
 class AccountManager {
@@ -199,7 +203,7 @@ class AccountManager {
     this._codexSubsDir = path.join(dataDir, 'codex-subs');
     // B-403e: the folders whose files a pool pass, a record and a broadcast ask — one ask per file per synchronous run (a
     // write this process makes under them drops the run's answers whole)
-    for (const d of [this._subsDir, this._codexSubsDir, path.join(dataDir, 'pool-links')]) RR.watch(d);
+    for (const d of [this._subsDir, this._codexSubsDir, path.join(dataDir, 'agy-subs'), path.join(dataDir, 'pool-links')]) RR.watch(d);
     this._onChange = onChange || (() => {});
     this._onSessionLinks = onSessionLinks || (() => {}); // a per-session link moved (see _notifyLinks)
     this.slotTransitions = new SlotTransitions({ dataDir });
@@ -208,6 +212,7 @@ class AccountManager {
     // `linkClocks`: a suite's; its steady clock starts far ahead of the process's own, so that a reader's landing here never passes for a newer one
     this._links = LINKS.create(linkClocks ? { clocks: linkClocks } : {}); this._linkReader = null;
     this._moves = new Map(); this._movesOut = 0; this._movesWait = [];   // «pool|link» → the move that is out and the one that waits (moveLink); how many are out; who waits for a place
+    this.startWaitMs = START_WAIT_MS; this._startReads = RR.lane('a start asks who pays', { waitMs: START_WAIT_MS, places: 3 }); this._startAsksOf = null; this._startHand = 0;   // B-04b2 (resolveForStart); `_startAsksOf`: what the pools' chooser will ask (setStartAsks); `_startHand`: how often a pool was moved while starts were on their way (startsAskAgain)
     this._linkAsks = new Map();    // «pool|link» → the read a device's word asked for, while it is out (linkSettled)
     this._linkRowed = new Map();   // «pool|link» → the target last compared with the slot record (linkLanded)
     // THE MATERIALIZED LONG-LIVED TOKEN (lane pool-oat-materialize): the hub's CLI
@@ -280,9 +285,16 @@ class AccountManager {
   /** An isolated-home account's spawn env: the descriptor's `creds.spawnEnv(dir)` when it declares one (antigravity:
    *  HOME = the account's root + the bus disabled — a name no `*EnvVar` field may carry, those are stripped from
    *  every agent), else its one `spawnEnvVar` pointed at the dir (codex's CODEX_HOME). */
-  _homeSpawnEnv(be, dir) {
+  _homeSpawnEnv(be, dir, aside = null) {   // `aside`: a start that waits (resolveForStart) makes the home beside the loop, before it goes on
     const c = this._credsOf(be);
+    if (aside && typeof c.spawnEnvBeside === 'function') { const x = c.spawnEnvBeside(dir); aside.home = () => x.home().finally(() => this._homeOfNobody(be, dir)); return x.env; }
     return typeof c.spawnEnv === 'function' ? c.spawnEnv(dir) : { [c.spawnEnvVar]: dir };
+  }
+  /** (row B-04b2) an account removed while its home was being made beside the loop: the walk has laid the wiped folder again, and it goes, as the removal's own wipe took it.
+   *  One whose folder the removal KEPT (keptSignIns: a pool's link still reads it) keeps it */
+  _homeOfNobody(be, dir) {
+    const id = path.basename(dir); if (this.held() || this.get(id) || !(this._gone && this._gone.has(id)) || this._acctDir(be, id) !== dir || (this._state.keptSignIns || []).some((r) => r && r.id === id)) return null;   // removed by this hub, and known to be: a list that could not be read removes nothing
+    return fs.promises.rm(dir, { recursive: true, force: true }).catch((e) => { console.warn('[accounts] the home of an account that was removed while it was made could not be taken away:', (e && e.code) || 'error'); });
   }
   /** B-0444 (主开发 r11531 / r11539 — a NAMED EXCEPTION, lane lg-providers' one public reader in this file): THE CLI HOMES of a harness
    *  whose CLI writes its own files into the home it runs under (codex: one CODEX_HOME an account, the descriptor's `sharedHome()` with no
@@ -1914,6 +1926,7 @@ class AccountManager {
       if (serve.state !== 'lapsed') throw new Error(`unknown serve state: ${serve.state}`);
       const since = Number(serve.since), lastFail = Number(serve.lastFail);
       if (!(since > 0) || !(lastFail > 0)) throw new Error('serve.since and serve.lastFail must be instants');
+      if (!a.serve) this.startsAskAgain();   // row B-04b2: a start on its way to it chooses again
       a.serve = { state: 'lapsed', since, why: String(serve.why || '').slice(0, 200), lastFail, ...(typeof serve.fp === 'string' && serve.fp ? { fp: serve.fp.slice(0, 400) } : {}), ...(typeof serve.todoId === 'string' && serve.todoId && serve.todoId.length <= 80 ? { todoId: serve.todoId } : {}) };
     }
     this._save();
@@ -3458,7 +3471,7 @@ class AccountManager {
       await this._movePlace();
       try {
         if (m.over === undefined) {
-          await this._signedInNow(job.memberId);
+          await this._signedInNow(job.memberId, { urgent: job.why === 'spawn' });
           if (m.over === undefined) r = await require('./account-material.js').repointPoolSymlinkAside(at, job.signIn.dir, job.signIn.bump, { folder: job.sessKey != null, still: () => !job.gone });
         }
       } catch (e) { err = e; } finally { this._movePlaceFree(); }
@@ -3489,9 +3502,9 @@ class AccountManager {
     } catch (e) { console.warn('[pool] a move\'s landing was not written down whole:', (e && (e.code || e.name)) || 'error'); } finally { job.end(err ? 'failed' : 'landed'); }
   }
   /** the sign-in a move is about to name, read again now, off the loop: signed out, not read, or its account on its way out, and the move is not made */
-  async _signedInNow(id) {
+  async _signedInNow(id, { urgent = false } = {}) {   // `urgent`: somebody waits for it, a start
     const a = this.get(id); if (!a) throw refused('not-a-subscription', 'not a subscription: ' + id);
-    await this.readSignInAgain(id);
+    await this.readSignInAgain(id, { urgent });
     const look = PICTURE.known(() => this._readAuthFor(this._acctBackend(a), id));
     if (look.missing.length) throw Object.assign(new Error('the sign-in of the member could not be read'), { code: look.missing[0].code || 'ENOTREAD' });
     if (leavingHow(this, id) || !look.value || !look.value.loggedIn) throw refused('signed-out', 'pool member not logged in: ' + a.name);   // …nor onto one that is on its way out by now, or whose folder holds a sign-in not known to be its own (`_leaving`)
@@ -3838,7 +3851,7 @@ class AccountManager {
   readLinkAgain(place) { const [poolId, name = ''] = String(place).split('/'); if (this.linkMoving(poolId, name || null)) return this.moveSettled(poolId, name || null); return this._linkAsks.get(`${poolId}|${name}`) || this._askLink(poolId, name || null); }
   /** does this account's folder hold another sign-in than the refused one, by what the hub read of it since (memory alone; what is not known is «no») */
   signInMadeSince(id, print, since) { const a = this.get(id); return !!a && this._display.anotherSince(this._acctDir(this._acctBackend(a), id), print, since); }
-  readSignInAgain(id) { const a = this.get(id); return a ? this._displayRead(a, { after: this._display.clock() }) : Promise.resolve(null); }   // …a read that begins now
+  readSignInAgain(id, { urgent = false } = {}) { const a = this.get(id); return a ? this._displayRead(a, { after: this._display.clock(), urgent }) : Promise.resolve(null); }   // …a read that begins now
   _askLink(poolId, sessKey) {
     const key = `${poolId}|${this._linkName(sessKey)}`, p = Promise.resolve().then(() => (this._linkReader ? this._linkReader(poolId, sessKey) : null)).catch(() => null).then(() => { if (this._linkAsks.get(key) === p) this._linkAsks.delete(key); });
     this._linkAsks.set(key, p);
@@ -4073,6 +4086,7 @@ class AccountManager {
   updatePool(id, { members, membersOpened, auto, hot, priority, priorityOpened, crossProvider, fallbackProviders, crossProviderOpened, fallbackProvidersOpened, billedLastResort, billedLastResortOpened, boundMove, boundMoveOpened } = {}, { chooseMember = null } = {}) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'pooled') throw new Error('not a pooled account');
+    this.startsAskAgain();   // row B-04b2: a start that is on its way is judged by what stands here now
     // (B-d578) a third-party provider is never a MEMBER — it is a fallback (below); judged before anything is written
     // (a provider id ALREADY on the record — a save an older hub took — is dropped by this save, never refused: «Exclude from pool»
     // writes the list as it stands less one member; round wokm0ktwv)
@@ -4212,6 +4226,92 @@ class AccountManager {
     return out;
   }
 
+  // ── A START ASKS WHO PAYS BESIDE THE LOOP (row B-04b2, 主开发 r18183 / r18354, lane hub-loop-stalls) ──
+  // `resolveForSpawn` reads the pool's link, every member's sign-in and reading, and writes the conversation's link: up to 78 calls one after another, on the hub's
+  // own loop, and on a slow disk everybody's windows with them. `resolveForStart` is the same choice for a start that can wait:
+  //   - ITS FILES ARE READ FIRST, off the loop, and for this press: never what the hub keeps of them. They are named from memory (`_startAsks`), and again on what was read,
+  //     until nothing new is named: whose readings count is known once the sign-ins are. Then the choice runs on them in ONE step, as it always was. A question nobody named
+  //     is asked of the disk in that step, as ever.
+  //   - THE LINK IS WRITTEN BEHIND THE CHOICE by the one road of a move (moveLink), and the start waits for its landing: choice, link, record, program, as ever. A pool's
+  //     default that no conversation can start on is set first, and then the choice is made anew on what the disk says by then.
+  //   - BEHIND EACH WAIT (the link, an account's own home) IT IS ASKED ONCE MORE, from memory (`_startsStill`): the account is gone or on its way out, held, signed out or out of the
+  //     pool ⇒ the choice is made again, once. A person's hand on a pool meanwhile (every conversation to one account, its members, its settings), or a member whose subscription is
+  //     found lapsed meanwhile (`startsAskAgain`), meets a conversation that is still on its way as it meets one that runs: the choice is made again, as often as that happens.
+  //   - A SIGN-IN THAT THE DISK DID NOT SAY IN TIME FOR ITS LINK is no signed-out account: it is asked again while there is time.
+  //   - NOT WITHIN START_WAIT_MS: refused by name (`accounts-wait`), nothing started and no link of it left: one that lands later is taken away again. (A pool's default that was
+  //     being set stays set: it was right for whoever comes next.)
+  /** → what resolveForSpawn answers; throws what it throws, or `accounts-wait` */
+  async resolveForStart(requested, backend = 'claude', opts = {}) {
+    const by = AGE.stamp(), most = this.startWaitMs, left = () => Math.max(1, most - AGE.ageOf(by));
+    const tooLong = () => Object.assign(new Error('the disk did not say in time which account it runs on'), { code: 'accounts-wait', boundMs: most });
+    const inTime = async (p) => { let t = null; try { return await Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(tooLong()), left()); })]); } finally { clearTimeout(t); } };
+    const slow = (e) => !!e && SLOW_WORDS.has(e.code), pause = () => inTime(new Promise((r) => { setTimeout(r, 100).unref?.(); }));
+    const names = (got) => RR.wouldAsk(() => this._startAsks(requested, backend, opts), got);
+    let last = null, laid = null, first = null;   // `first`: what the pool's default said before this start set it (_hubChose)
+    const takeBack = () => { if (laid) this.takeStartLink(laid.poolId, laid.sessKey); laid = null; };
+    const says = (v) => (first && v && !v.hubChose && !v.pinnedMember && v.kind !== 'provider' ? { ...v, ...this._hubChose(first, v.poolTarget || v.onMember) } : v);
+    try { for (let heals = 0, again = 0; ;) {
+      const aside = { link: null, first: null, home: null, told: null }; let hand = 0;
+      const step = () => { hand = this._startHand; try { return this.resolveForSpawn(requested, backend, { ...opts, aside }); } catch (e) { if (e !== DEFAULT_FIRST) throw e; return null; } };
+      const r = names().length ? await this._startReads.ahead(step, { keys: names, anew: true, waitMs: left() }) : { ran: true, value: step() };
+      if (!r.ran) throw tooLong();
+      if (aside.first) {   // the pool's default first
+        const d = aside.first; let err = null; first = first || aside.told;
+        if (heals > 1) throw last || new Error('the pool’s default could not be set');
+        await inTime(this.moveLink(d.poolId, null, d.to, { why: 'pool-target', failed: (e) => { err = e; }, landed: () => d.said() }));
+        last = err; if (slow(err)) { await pause(); continue; }
+        if (err && !SIGN_IN_WORDS.has(err.code)) throw err;
+        heals++; continue;
+      }
+      if (aside.home) await inTime(aside.home());   // (an account whose program keeps everything in a home of its own: made, or refreshed, before it starts there)
+      const l = aside.link; let err = null, how = 'landed';
+      if (!l) takeBack();
+      else { laid = l; how = await inTime(this.moveLink(l.poolId, l.sessKey, l.member, { why: 'spawn', failed: (e) => { err = e; } })); }
+      if (slow(err)) { last = err; await pause(); continue; }
+      if (err && !SIGN_IN_WORDS.has(err.code)) throw err;
+      if (this._startHand !== hand) { last = err; continue; }
+      if (how === 'landed' && (!(l || aside.home) || this._startsStill(l || whoStarts(r.value)))) return says(r.value);
+      if (again++) throw err || new Error('the account this conversation was to run on went away while it started');
+      last = err;
+    } } catch (e) { takeBack(); throw e; }
+  }
+  /** A QUESTION ABOUT THESE ACCOUNTS that a start asks before its choice (a restart nobody pressed: can the picked one start?): `fn(true)` runs in one step on what their
+   *  files say now, read off the loop; not there in time ⇒ `fn(false)`: nothing is known of them */
+  async besideTheLoop(ids, backend, fn) {
+    const names = (got) => RR.wouldAsk(() => { for (const id of ids) this._startAsks(id, backend, {}); }, got);
+    const r = names().length ? await this._startReads.ahead(() => fn(true), { keys: names, anew: true, waitMs: this.startWaitMs }) : { ran: true, value: fn(true) };
+    return r.ran ? r.value : fn(false);
+  }
+  /** the store's own question, before a start goes on behind what it waited for: may that account still carry it (memory alone). `poolId` null: an account by itself */
+  _startsStill({ poolId, member }) {
+    const a = this.get(member); if (!a || a.reloginAsk || leavingHow(this, member) || this.held()) return false;   // (`leavingHow`: its removal is pressed, or its folder holds a sign-in not known to be its own: row B-574d)
+    return !poolId || (!!this.get(poolId) && this.poolMembership(poolId).includes(member));
+  }
+  /** a pool was moved (a person's hand, or a member's subscription that lapsed): a start that is still on its way makes its choice again before it goes on */
+  startsAskAgain() { this._startHand++; }
+  /** a start that was refused behind its link: the link goes, off the loop, also one that is still on its way */
+  takeStartLink(poolId, sessKey) { this.dropSessionPoolLink(poolId, sessKey, (f) => fs.promises.unlink(f).then(() => ({ removed: true }), (e) => ({ removed: false, why: e && e.code === 'ENOENT' ? 'absent' : (e && e.code) || 'error' }))); }
+  /** the pool's default is set in this step, or, for a start that waits, before the choice is made anew (DEFAULT_FIRST ends its step) */
+  _defaultFor(poolId, to, opts, said = () => { }) {
+    if (opts.aside) { this._defaultLinkTo(poolId, to); opts.aside.first = { poolId, to, said }; throw DEFAULT_FIRST; }
+    this.setPoolTarget(poolId, to); said();
+  }
+  /** what a pool's chooser will ask of the disk, as a function that asks it (src/server/usage-pool-engine.js) */
+  setStartAsks(fn) { this._startAsksOf = typeof fn === 'function' ? fn : null; }
+  /** WHAT THE CHOICE WILL ASK, asked for its names alone, from memory and then on what was read (RR.wouldAsk: nothing is done) */
+  _startAsks(requested, backend, opts) {
+    const of = (fn) => { try { return fn(); } catch { return null; } };
+    const id = requested === 'subscription' ? null : requested || this._state[(this._credsOf(backend) || {}).defaultIdField], a = id && !/^pv-/.test(String(id)) ? this.get(id) : null;
+    if (!a) return;
+    const be = this._acctBackend(a), signIn = (m) => { of(() => this._readAuthFor(be, m)); of(() => this.loginStateOf(m, Date.now(), { slot: true })); };
+    if (this._acctType(a) !== 'pooled') return signIn(id);
+    of(() => this.poolCurrent(id));
+    for (const m of new Set([...(of(() => this.poolMembership(id)) || []), of(() => this.linkShown(id).id)])) if (m) signIn(m);
+    if (!of(() => this.memberBoundPool(a))) signIn(id);   // through the link itself
+    if (opts.sessionKey) of(() => this.poolCurrentFor(id, opts.sessionKey));
+    if (this._startAsksOf) of(() => this._startAsksOf(id));
+  }
+
   resolveForSpawn(requested, backend = 'claude', opts = {}) {
     // A THIRD-PARTY PROVIDER (lane lg-providers, B-d578 U2): `pv-<id>` — asked for, or this harness's default — names a provider
     // RECORD, not an account: its own road (src/server/provider-spawn.js through setProviderSpawn), refused by name when unwired
@@ -4246,6 +4346,7 @@ class AccountManager {
       RR.forget(this._poolLinkDir(a)); // B-403e: the spawn's self-heal looks again before it re-points the pool default
       const told = {};
       let cur = this.poolCurrent(id, { told }); if (told.why === 'absent' && this.unplacedOf(id, null)) told.why = 'unplaced';   // read before the self-heal takes the mark off
+      if (opts.aside) opts.aside.told = told;
       if (cur) RR.forget(this.subDir(cur));
       // SELF-HEAL (2.330.2, real outage: BOTH the pool's target and every
       // per-session link pointed at accounts whose refresh token had aged out
@@ -4303,10 +4404,11 @@ class AccountManager {
           if (refused) waitsRefused = refused;
           pick = refused ? null : (pick || healable[0]);
           const was = cur;
-          if (pick) this.setPoolTarget(id, pick);
+          if (pick) this._defaultFor(id, pick, opts, () => {
+            console.warn(`[pool] ${id}: its target ${was || '(none)'} is signed out — re-pointed to ${pick} so the session can start; re-login the dead account in Manage Agents`);
+            try { global.__vsEvent?.('pool-target-signed-out', { detail: `${was || 'none'}→${pick}` }); } catch { }
+          });
           if (pick) cur = pick;
-          if (pick) console.warn(`[pool] ${id}: its target ${was || '(none)'} is signed out — re-pointed to ${pick} so the session can start; re-login the dead account in Manage Agents`);
-          if (pick) { try { global.__vsEvent?.('pool-target-signed-out', { detail: `${was || 'none'}→${pick}` }); } catch { } }
         }
       }
       // A LAPSED SUBSCRIPTION (verify r2 ①, the dead-login twin): a member whose `serve` record says lapsed is never
@@ -4326,9 +4428,8 @@ class AccountManager {
         const alt = activeAlt();
         if (!alt) throw Object.assign(new Error(`every member of pool "${a.name}" that is signed in has an inactive subscription — renew one and press Re-check on its row in Manage Agents, or add a member`), { code: 'all_lapsed' });
         const was = cur;
-        if (alt !== was) this.setPoolTarget(id, alt);
+        if (alt !== was) this._defaultFor(id, alt, opts, () => { console.warn(`[pool] ${id}: its target ${was} has an inactive subscription — re-pointed to ${alt} so the session can start`); });
         cur = alt;
-        if (alt !== was) console.warn(`[pool] ${id}: its target ${was} has an inactive subscription — re-pointed to ${alt} so the session can start`);
       }
       // No remoteCreds: shipping would copy the symlink's CONTENTS to a fixed
       // remote dir, freezing the pool at spawn time and (on a macOS host)
@@ -4371,7 +4472,8 @@ class AccountManager {
           if (!alt) throw Object.assign(new Error(`"${this.get(member)?.name || member}" was removed from pool "${a.name}" and no other member can take over — sign a member of the pool in, or add one`), { code: 'removed_no_candidate' });
           member = alt;
         }
-        const link = this.ensureSessionPoolLink(id, opts.sessionKey, member, { why: 'spawn' });
+        if (opts.aside) { this._sessionLinkTo(id, member); opts.aside.link = { poolId: id, sessKey: opts.sessionKey, member }; }   // B-04b2: written behind this step, before the start goes on (resolveForStart)
+        const link = opts.aside ? this.sessionPoolLinkPath(id, opts.sessionKey) : this.ensureSessionPoolLink(id, opts.sessionKey, member, { why: 'spawn' });
         // `linkPath` NAMES the credential symlink (2026-09-07 readings-by-slot):
         // it is the SLOT, and a consumer that needs it (the statusline's
         // per-write resolution) must not have to guess which localEnv key holds
@@ -4459,11 +4561,12 @@ class AccountManager {
       RR.forget(this._poolLinkDir(a)); // B-403e: the self-heal looks again before it re-points the pool default
       const told = {};
       let cur = this.poolCurrent(id, { told }); if (told.why === 'absent' && this.unplacedOf(id, null)) told.why = 'unplaced';   // read before the self-heal takes the mark off
+      if (opts.aside) opts.aside.told = told;
       if (cur) RR.forget(this._acctDir(backend, cur));
       if (!cur || !this._readAuthFor(backend, cur).loggedIn) {
         const first = this.poolMembers(id)[0];
         if (!first) throw new Error(`pool "${a.name}" has no logged-in ${this._credsOf(backend).loginLabel} member`);
-        this.setPoolTarget(id, first.id);
+        this._defaultFor(id, first.id, opts);
         cur = first.id;
       }
       // THE CONVERSATION'S PIN (2026-09-28): a codex process HOLDS the member its CODEX_HOME names
@@ -4472,16 +4575,16 @@ class AccountManager {
       // a logged-in member of this pool; else the pool's member, as before (the pin kept)
       let pinned = null;
       try { const m = opts.pinned && opts.chooseMember ? opts.chooseMember(id) : null; if (m && m !== cur && this.poolMembers(id).some((x) => x.id === m) && this._readAuthFor(backend, m).loggedIn) pinned = m; } catch { pinned = null; }
-      if (pinned) return { id: a.id, name: a.name, kind: backend + '-pooled', pinnedMember: pinned, localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, pinned)), secret: null, remoteCreds: null };
+      if (pinned) return { id: a.id, name: a.name, kind: backend + '-pooled', pinnedMember: pinned, localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, pinned), opts.aside), secret: null, remoteCreds: null };
       if (leavingHow(this, cur)) throw leavingRefusal('pool');   // r18363: this one reads the pool's own link, and the removal re-points it
-      return { id: a.id, name: a.name, kind: backend + '-pooled', ...this._hubChose(told, cur), localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, id)), secret: null, remoteCreds: null };
+      return { id: a.id, name: a.name, kind: backend + '-pooled', onMember: cur, ...this._hubChose(told, cur), localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, id), opts.aside), secret: null, remoteCreds: null };
     }
     if (this._acctBackend(a) !== backend) throw new Error('not a ' + harnessOf(backend).label + ' account: ' + a.name);
     const info = this._readAuthFor(backend, id);
     if (!info.loggedIn) throw new Error(backend + ' account not logged in: ' + a.name);
     return {
       id: a.id, name: a.name, kind: backend + '-subscription',
-      localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, id)), secret: null,
+      localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, id), opts.aside), secret: null,
       // REMOTE: ship auth.json to the host's CODEX_HOME copy; sessions/config
       // symlink the host's own ~/.codex (targets ensured first) so threads +
       // settings stay shared on the host, auth isolated per account. A localOnly
@@ -4504,7 +4607,7 @@ class AccountManager {
     const pick = c && typeof c === 'object' && c.boundPick ? c.boundPick : null;
     const m = pick && typeof pick.member === 'string' && (this.poolMembers(a.id) || []).some((x) => x.id === pick.member) ? this.get(pick.member) : null;
     if (!m) throw Object.assign(new Error(`pool "${a.name}" has no signed-in ${label} account to start a conversation on`), { code: 'pool_no_member' });
-    return { id: m.id, name: m.name, kind: backend + '-subscription', pool: { id: a.id, name: a.name, pick }, localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, m.id)), secret: null, remoteCreds: null };
+    return { id: m.id, name: m.name, kind: backend + '-subscription', pool: { id: a.id, name: a.name, pick }, localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, m.id), opts.aside), secret: null, remoteCreds: null };
   }
 
   // ── Add a CONSOLE account (its minted API key) WITHOUT nuking the global

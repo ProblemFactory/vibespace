@@ -257,7 +257,7 @@ console.log('⑤ NEVER ON A TIMER: no turn\'s end, no read — not a tick, not a
   const cu = mutant(F, 'function configure(deps) { road = createAfterTurnRead(deps); return road; }', "function configure(deps) { road = createAfterTurnRead(deps); for (const s of deps.sessions || []) road.onTurnEnd(s, { ts: new Date(deps.now()).toISOString() }); return road; }");
   const H2 = mkAcct('Hub start red'), sh2 = sess(H2);
   const rc = cu.configure({ harnessOf: (id) => harnesses.get(id), door, cacheDir: CACHE, accounts: am, now: () => clock.t, setTimer, clearTimer, log: (l) => logs.push(l), conversationsOf, sessions: [sh2] });
-  void rc; for (let i = 0; i < 50 && runsOf(H2) === 0; i++) await new Promise((res) => setImmediate(res));
+  void rc; for (let i = 0; i < 400 && runsOf(H2) === 0; i++) await new Promise((res) => setTimeout(res, 5));   // (its run, an event: the account is asked beside the loop first, row B-04b2; the bound only ends a wait that fails)
   ok('CONTROL ⑤ (a read with no turn\'s end): a road that arms at the hub\'s start reads an account no turn ended on', runsOf(H2) === 1, String(runsOf(H2)));
 }
 

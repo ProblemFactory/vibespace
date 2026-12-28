@@ -21,7 +21,7 @@ const { spawnGroupIds } = require('./new-session-spec'); // PURE (lane new-sessi
 const { get: harnessOf, rewindFilesRoad } = require('./harnesses'); // S9: store-side fork (opencode serve) before the spawn · B-437e U1: the files road
 const FC = require('./file-checkpoints.js'); // PURE (row B-437e U1): the files switch's plan at a CLI's start
 const { createMessageManager } = require('./normalizers');
-const { cwdToProjectDir, findSessionJsonlPath, warmSessionJsonlAsync } = require('./session-store');
+const { cwdToProjectDir, findSessionJsonlPathAsync, warmSessionJsonlAsync } = require('./session-store');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { spawnFor } = require('./spawn'); // decoupling wave 2b: the per-transport spawn ladders (local / ssh / dial)
@@ -430,13 +430,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // none passed both, and a second window opened on a conversation whose window stood there. One answer (homeOf, at this file's end) for this create and for the Fork dialog that asked before it (row B-22bb).
           // Where the machines list cannot be read, that is said behind the guard: a window of this conversation that stands anywhere is opened first
           let homeless = null, owners = [], unsure = false;
-          const nameless = !!(data.resume && data.resumeId && !data.hostId && !typedHere), findHome = () => {
-            ({ refused: homeless, owners, unsure } = homeOf(data.resumeId, { harness, hosts }));
+          const nameless = !!(data.resume && data.resumeId && !data.hostId && !typedHere), findHome = async () => {   // (row B-04b2: off the loop; the guard below judges and claims in one step behind it, so two that come at once still meet)
+            ({ refused: homeless, owners, unsure } = await homeOf(data.resumeId, { harness, hosts, cwd: data.cwd }));
             if (owners.length !== 1) { if (data._hostFound) { data.hostId = null; data._hostFound = false; } return; }   // (asked again behind a wait, below: another machine was named meanwhile)
             if (data.hostId !== owners[0]) console.log(`[session] resume host inferred: ${String(data.resumeId).slice(0, 8)} → ${owners[0]} (host-less resume of a cached remote conversation)`);
             data.hostId = owners[0]; data._hostFound = true;   // (row B-22bb: a fork's dialog had taken it for a conversation of this machine)
           };
-          if (nameless) findHome();
+          if (nameless) await findHome();
           // THE WINDOW IN WHICH THIS CONVERSATION STANDS on the machine of this start, or on another one where `anywhere(its id, it)` says that it counts → { existing: [its id, the session] | null, waits: a fork of it that waits for its first message | null }
           const standing = (anywhere) => {
             let existing = null, ran = null, waits = null;
@@ -476,7 +476,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // One on its way to ANY machine is waited for, as a window on any is met below (row B-7c5e: over ssh it takes its time, and until its window stands nothing else tells of it)
             const words = () => (nameless ? ['', ...owners] : [data.hostId]).map(flightKey), onWay = () => { for (const [k, way] of resumesInFlight) if (k.startsWith(`${backend}|`) && k.endsWith(`|${data.resumeId}`)) return way; return null; };
             // (behind a wait the machine is asked for again: the one waited for, or a machines list that reads again, may have told it meanwhile)
-            for (const t0 = Date.now(); onWay() && Date.now() - t0 < 60000;) { await Promise.race([onWay(), new Promise((r) => setTimeout(r, 1000))]); if (nameless && !onWay()) findHome(); }
+            for (const t0 = Date.now(); onWay() && Date.now() - t0 < 60000;) { await Promise.race([onWay(), new Promise((r) => setTimeout(r, 1000))]); if (nameless && !onWay()) await findHome(); }
             if (onWay()) {
               ws.send(JSON.stringify({ type: 'error', code: 'resume-in-flight', reqId: data.reqId, message: 'This conversation is already being resumed — its window opens when that finishes.' }));
               break;
@@ -521,7 +521,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // (local project dirs OR the remote-jsonl cache), say the truth —
               // we know it exists, the last attempt looked in the wrong folder
               // — and let the client offer a retry instead of a dead end.
-              const known = (() => { try { return !!findSessionJsonlPath(data.resumeId, data.cwd || ''); } catch { return false; } })();
+              const known = !!(await findSessionJsonlPathAsync(data.resumeId, data.cwd || '').catch(() => null));
               global.__vsEvent?.('resume-refused-no-transcript', known ? 'transcript-exists' : 'transcript-absent');
               ws.send(JSON.stringify({
                 type: 'error', reqId: data.reqId, code: 'no-convo-breaker', resumeId: data.resumeId, transcriptKnown: known, ...(known ? await endNamedSoon() : {}),
@@ -581,7 +581,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // permission, effort, account and name (noted as it ended) go over this create's saved ones; what the press itself chose stands;
           // a value not known takes the narrower road. The rule is PURE src/resume-continuity.js restartCarry (r15096: over a pick saved since that run began it lays nothing); the model's ladder is untouched
           // r15131: can a picked account start one here? A login's own spawn answer (a pool: any member signed in whose subscription still serves; a provider: a model it can start, `held` = the one this start is held to); accounts not read yet are no «cannot»; a paired machine may hold the login itself, so there it is not asked
-          const canStart = (acct, held = '') => { try { const a = accounts.get(acct); if (a && a.type === 'pooled') return accounts.poolMembers(acct).some((m) => (accounts.serveStateOf(m.id) || {}).state !== 'lapsed'); const m = accounts.providerModelFor(acct, backend, held); if (m && !m.ok) return false; accounts.resolveForSpawn(acct, backend); return true; } catch (e) { return !!(e && e.code === 'accounts_unread'); } };
+          let asked = true;   // row B-04b2: did the disk say anything of these accounts in time? If not, that is no «cannot» either: the start itself is refused by name below
+          const canStart = (acct, held = '') => { if (!asked) return true; try { const a = accounts.get(acct); if (a && a.type === 'pooled') return accounts.poolMembers(acct).some((m) => (accounts.serveStateOf(m.id) || {}).state !== 'lapsed'); const m = accounts.providerModelFor(acct, backend, held); if (m && !m.ok) return false; accounts.resolveForSpawn(acct, backend, { aside: {} }); return true; } catch (e) { return !!(e && e.code === 'accounts_unread'); } };
           const serves = (acct, model) => { try { const m = accounts.providerModelFor(acct, backend, model); return m ? !!m.ok : require('./model-family.js').loginModel(model); } catch { return false; } };   // r15186: can a start on that account be commanded with it (a provider answers for its own rows; a login or a pool of them takes the CLI's own words)
           // 主开发 r16359: the run it names is known to this hub, or its kept record says it (a hub restarted in between), or the restart takes the narrower road, said in the line
           const restarts = !!(data.resume && data.resumeId && !data.fork && data.restartOf), OPS = require('./server/conversation-ops.js');
@@ -595,9 +596,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // …AND A PERSON WHO NAMES THE ACCOUNT OF THIS START MEANS IT FOR THE CONVERSATION (the Resume bar, the billing switcher: the page's one door for that, `keepAccount`, with how long ago it was pressed as the start was made, and when by this hub's clock where the page knows it: pressedAt). Saved below, once the start runs on it.
           // A press alone: never a wake's word, a For-you reply's, an automation key's, one of many's or any start's by itself
           const asks = itsKey && data.keepAccount && typeof data.keepAccount === 'object' && data.accountId && pressed(ws, data) && data.bulk !== true && !(ws && ws._byKey === true) ? { account: String(data.accountId), at: pressedAt(data.keepAccount, (held && held.askedAt) || Date.now()) } : null;
-          const carry = restarts
-            ? restartCarry(data, ended, { noted, listed: OPS.accountWith(itsKey), keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
-              canStart: data.hostId ? null : canStart, serves, argsLeft }) : null;
+          const carryOn = (read = true) => { asked = read; return restartCarry(data, ended, { noted, listed: OPS.accountWith(itsKey), keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
+              canStart: data.hostId ? null : canStart, serves, argsLeft }); };
+          // …and `canStart` reads that account's sign-in (a pool: every member's): beside the loop, for the one restart that asks it, one nobody pressed
+          const picked = restarts && data.restartOf.alone === true && !data.hostId && typeof accounts?.besideTheLoop === 'function' ? [...new Set([data.savedPicks && data.savedPicks.account, ended && ended.saved && ended.saved.account, OPS.accountWith(itsKey)])].filter((x) => x && typeof x === 'string') : [];
+          const carry = !restarts ? null : picked.length ? await accounts.besideTheLoop(picked, backend, carryOn) : carryOn();
           if (carry) carry.owes = OPS.stillOwed(itsKey, carry.owes);   // row B-604a: …and of what was ticked for it, only what is offered with it still: a person may have given it, or let it go, since
           let savedSaid = data.savedPicks;   // row B-8604: what the sender says is saved NOW: a pick put off is laid over below as what was saved before it
           if (carry) { Object.assign(data, carry.data); if (carry.unheard) savedSaid = data.savedPicks; data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
@@ -1229,7 +1232,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               data._poolPin = rp ? rp.pin : null;
               data._poolPinPool = rp ? rp.poolId : null;
               // a REMOTE spawn says so (`remote`): a localOnly creds row (antigravity) refuses it by name
-              spawnAccount = accounts.resolveForSpawn(data.accountId, backend, data.hostId ? { remote: true } : {
+              const whoPays = data.hostId ? { remote: true } : {
                 ...(capsOf(backend).planC ? { sessionKey: id } : {}), // a per-session pool link only where the harness DECLARES plan C (caps.planC — claude)
                 // the store hands the chooser THE POOL IT RESOLVED for this spawn (per backend: a codex conversation on
                 // the default bills the CODEX default) — the caller never re-derives it (verify r2: a re-derivation here
@@ -1242,7 +1245,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // 主开发 r7633 (2): ONE id a create, minted at its chooser's first ask and kept on the frame — the reservation binds to THIS create alone (the bind reads data._startProofId)
                 chooseMember: (poolId, how = {}) => poolChooser?.(poolId, { model: data.model || data._placementModelHint || null, hinted: !data.model, forDefault: !!how.forDefault, ...(how.fallbackOnly ? { fallbackOnly: true } : {}), ...(data._poolPin && !how.forDefault ? { pin: data._poolPin.memberId } : {}), ...(data.resumeId && !data.fork ? { resumeOf: String(data.resumeId) } : {}), startProofId: data._startProofId || (data._startProofId = 'sp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8)) }),
                 pinned: !!data._poolPin, // a codex pool spawns straight onto the chooser's answer only for a pinned conversation
-              });
+              };
+              // row B-04b2 (主开发 r18354): the choice reads its files, and lays the conversation's link, beside the loop; the start waits for both, and says so after 3 s. Not there in 30 s:
+              // refused by name below, nothing started and nothing left. (Absent in a rig whose accounts are a stub: the same choice in this step)
+              if (typeof accounts.resolveForStart === 'function') {
+                const say = (o) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, cwd, what: 'account', ...o })); } catch { } };
+                let told = false; const sayAt = setTimeout(() => { told = true; say({ ms: accounts.startWaitMs - 3000 }); }, 3000);
+                try { spawnAccount = await accounts.resolveForStart(data.accountId, backend, whoPays); } finally { clearTimeout(sayAt); if (told) say({ done: true }); }
+                if (spawnAccount && spawnAccount.sessionLink) { const on = spawnAccount.id; held.linkBack = () => accounts.takeStartLink(on, id); }   // until something runs, a refusal below takes the link away again
+              } else spawnAccount = accounts.resolveForSpawn(data.accountId, backend, whoPays);
               // row B-22bb: a fork of nobody's account goes on the default its dialog named: its folder and its settings were looked at since that was compared, and another default by now starts nothing
               if (data.fork && data.forkTold && !data.accountId && String((spawnAccount && spawnAccount.id) || '') !== data.forkTold.on) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'fork_pays_another', resumeId: data.resumeId, i18n: { key: FORK_PAYS_ANOTHER }, message: FORK_PAYS_ANOTHER })); return; }
             }
@@ -1256,6 +1267,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // B-87fd (1), THE OWNER's SETTING (r5472): the pool waits by its own setting and nothing that bills nothing can take the start —
               // refused by name with the way on (a pin, the pool's «Members & placement…»), the conversation and its meta untouched
               if (e && e.code === 'pool_waits') { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'pool_waits', ...(data.resumeId ? { resumeId: data.resumeId } : {}), message: e.message })); return; }
+              // row B-04b2 (主开发 r18354): the disk did not say in time whom this start would bill ⇒ it is no start, on no account by a guess
+              if (e && e.code === 'accounts-wait') {
+                const key = i18nKey('Not started: the disk did not say within {s} s which account this conversation runs on. Nothing is running — start it again in a moment.'), params = { s: Math.round(e.boundMs / 1000) };
+                console.warn(`[session] ${id}: not started — its account could not be read (${params.s} s)`);
+                ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: e.code, slow: true, ...(data.resumeId ? { resumeId: data.resumeId } : {}), message: key.replace('{s}', String(params.s)), i18n: { key, params } }));
+                return;
+              }
               // Host-held subscription (2.199.0): an account whose login lives
               // ONLY on a host has an EMPTY local dir — resolveForSpawn throws
               // "not logged in" before the hostSubs mapping below ever runs
@@ -1612,7 +1630,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           let heldPoolMember = null;
           try {
             const pa = spawnAccount && !data.hostId && accounts ? accounts.get(spawnAccount.id) : null;
-            if (pa && pa.type === 'pooled' && capsOf(backend).hotSwitch !== 'verified') heldPoolMember = spawnAccount.pinnedMember || accounts.poolCurrent(pa.id) || null; // a pinned codex spawn HOLDS its pin (2026-09-28)
+            if (pa && pa.type === 'pooled' && capsOf(backend).hotSwitch !== 'verified') heldPoolMember = spawnAccount.pinnedMember || (spawnAccount.onMember ? accounts.linkShown(pa.id).id || spawnAccount.onMember : accounts.poolCurrent(pa.id)) || null; // a pinned codex spawn HOLDS its pin (2026-09-28); B-04b2: the link as this hub knows it, read for this start a moment ago and told of every write since
             if (pa && pa.type === 'pooled' && spawnAccount.kind === 'provider' && spawnAccount.poolTarget) heldPoolMember = spawnAccount.poolTarget; // B-d578 pool unit (c): a PROVIDER member is held by its process whatever the hot switch (its key rides the env: no link can point at it)
           } catch { heldPoolMember = null; }
           // WHICH LONG-LIVED TOKEN this process carries (lane oat-identity-fix, verify r1 F1): the ENV road holds the
@@ -2423,14 +2441,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 const dm = await hosts.device(null);
                 r6Handle = await dm.openPipeSession({ sid: id, cmd: r6Argv[0], args: r6Argv.slice(1), cwd: spawnCwd, env: r6Env });
                 // kill/terminate + the step-2/3 device streams key on the daemon sid
-                session.agentdSession = true; session.keeperSid = id; held.unstarted = held.takeBack = null;
+                session.agentdSession = true; session.keeperSid = id; held.unstarted = held.takeBack = held.linkBack = null;
               } catch (e) { console.warn('[r6] device session.open failed — dtach fallback:', e.message); r6Handle = null; }
             }
             // (a throw of the starter is read as «nothing was started»: the record goes by that reading, and so does what was laid on the machine)
             if (!r6Handle && !ocPty) createPty = pty.spawn(DTACH_CMD, ['-c', socketPath, '-E', '-r', 'none', ...r6Argv], {
               name: 'xterm-256color', cols: data.cols || 120, rows: data.rows || 30, cwd: spawnCwd, env: r6Env,
             });
-            if (!ocPty) held.unstarted = held.takeBack = null;   // it runs: its record stays (the serve's shell: once the session holds it, below)
+            if (!ocPty) held.unstarted = held.takeBack = null; if (!ocPty) held.linkBack = null;   // it runs: its record stays (the serve's shell: once the session holds it, below)
             // B-318f (主开发 r8919 / r8920): the HOLDER's identity, read in the spawn's own turn (its pid and start, while the hub's own child
             // is surely that process) — the end signals it FIRST by this record (src/ws-handler.js endSessionBody), never by its number alone
             if (createPty) { try { session._holderId = require('./proc-identity').identityOf(createPty.pid); } catch { session._holderId = null; } }
@@ -2475,7 +2493,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const kept = !asks || (keptOn && !OPS.keepAccount(session, itsKey, keptOn, asks.at)) ? null : (keptOn && OPS.accountWith(itsKey)) || keptOn;   // (what stands there now: an account picked since that press, where one was)
           if (carry && (carry.unheard || carry.off) && session._savedAtStart) session._savedAtStart = { ...session._savedAtStart, ...(carry.unheard ? { was: carry.unheard.was } : {}), ...(carry.off ? { off: carry.off } : {}) };   // (`off`, row B-4e07: a picked account that this start put off is news to the next restart still)
           if (takes) OPS.takesSaved(id, session, takes, { stood: due.stood });   // row B-ea64: nobody had spoken to it yet: how the one before it was saved to run is saved with it now
-          held.unstarted = null;
+          held.unstarted = held.linkBack = null;
           // row B-cf46 (主开发 r17167): WHAT A PERSON HAD TYPED GOES ON WITH ITS CONVERSATION — the box of its last ended chat, before any page hears of this run
           if (goesOnHere()) {
             const last = OPS.lastChatOf(activeSessions, backend, session.host, data.resumeId) || (keptChat && keptChat.host === (session.host || '') ? keptChat.run : null);
@@ -3024,10 +3042,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   // the resume-in-flight hold is released however the create ends (created, refused, thrown)
   return Object.assign(async function handleCreate(ws, data, attachedSessions) {
     try { require('./server/loop-counts.js').inc(data && (data.resumeId || data.resume) ? 'resumes' : 'creates'); } catch { }   // loop-day-report M5
-    const held = { release: null, unstarted: null, takeBack: null, askedAt: Date.now() };   // askedAt: when this start was asked (session._startAskedAt, row B-34bd)
+    const held = { release: null, unstarted: null, takeBack: null, linkBack: null, askedAt: Date.now() };   // askedAt: when this start was asked (session._startAskedAt, row B-34bd)
     if (data && typeof data === 'object') { data._contextRefused = null; data._effortSaid = null; data._effortJudged = null; }   // the hub's own fields (B-6c55's block, the effort verdict write them): a client's create frame never sets them
     // (what a ladder laid goes in the loop's next turn: a step that threw is told to the person by the caller, src/ws-handler.js, a moment behind this)
-    try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } try { held.unstarted?.(); } catch { } if (held.takeBack) setImmediate((back) => { Promise.resolve().then(back).catch(() => { }); }, held.takeBack); try { if (data && data._startProofId) markProofStartBind?.(null, { startProofId: data._startProofId, end: true }); } catch { } }   // 主开发 r8899 (3): a reservation this create made and never bound is dropped
+    try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } try { held.unstarted?.(); } catch { } try { held.linkBack?.(); } catch { } if (held.takeBack) setImmediate((back) => { Promise.resolve().then(back).catch(() => { }); }, held.takeBack); try { if (data && data._startProofId) markProofStartBind?.(null, { startProofId: data._startProofId, end: true }); } catch { } }   // 主开发 r8899 (3): a reservation this create made and never bound is dropped
   }, { onClientConnected });
 }
 
@@ -3071,12 +3089,20 @@ function forkMinterHere(data, backend) {
 }
 // WHICH OTHER MACHINE HOLDS A CONVERSATION THAT A PAGE NAMES WITHOUT ONE (2.218.0; an ended conversation's row names none: src/lib/sidebar.js) → {owners: the machines that do, by the transcripts kept here and by the
 // index: one = that one, none = it is here, or nobody knows, more = nobody can tell which, refused: the refusal, or null, unsure: it is not here, and which machine it is on is not known for sure}. The create goes there, and the Fork dialog is told so before it (row B-22bb: judged as a
-// conversation of this machine, its fork was offered on an account that it would not start on)
-function homeOf(resumeId, { harness, hosts }) {
-  const fs = require('fs'), path = require('path'), SP = (harness && harness.spawn) || {}, owners = [];
+// conversation of this machine, its fork was offered on an account that it would not start on).
+// Row B-04b2 (lane hub-loop-stalls): asked OFF THE LOOP, one file after another (it walked every project folder of this machine in one step: a call each); the folder it was started in first (`cwd`),
+// where it nearly always is. A disk that has not said it within `waitMs` ⇒ refused by name: started here by a guess, it would be a second conversation
+async function homeOf(resumeId, { harness, hosts, cwd = '', waitMs = 30e3 }) {
+  const slow = () => ({ owners: [], unsure: true, refused: { code: 'home-wait', message: HOME_WAIT, i18n: { key: HOME_WAIT } } });
+  let t = null; const late = new Promise((r) => { t = setTimeout(() => r(slow()), waitMs); });
+  try { return await Promise.race([homeNow(resumeId, { harness, hosts, cwd }), late]); } finally { clearTimeout(t); }
+}
+const HOME_WAIT = i18nKey('Not started: the disk did not say in time which machine this conversation is on. Open it again in a moment.');
+async function homeNow(resumeId, { harness, hosts, cwd }) {
+  const fsp = require('fs').promises, path = require('path'), SP = (harness && harness.spawn) || {}, owners = [];
   if (!resumeId || typeof SP.isLocalConversation !== 'function' || !hosts || !/^[\w-]+$/.test(resumeId)) return { owners, refused: null, unsure: false };   // (an agent whose descriptor does not say what is here: judged as here)
   try {
-    const local = !!SP.isLocalConversation(resumeId); // the descriptor's answer (claude: ~/.claude/projects/<project>/<id>.jsonl)
+    const local = !!(await SP.isLocalConversation(resumeId, { cwd })); // the descriptor's answer (claude: ~/.claude/projects/<project>/<id>.jsonl)
     if (local) return { owners, refused: null, unsure: false };
     // the B-f276 remainder's cure (主开发 23:20Z, its audit H4): while hosts.json is HELD no paired machine can be named — the
     // conversation is not on this machine, so it is NOT resumed here (the cache scan's get threw into a bare catch and the
@@ -3085,8 +3111,8 @@ function homeOf(resumeId, { harness, hosts }) {
     const cacheRoot = path.join(__dirname, '..', 'data', 'remote-jsonl');
     const cacheRel = harness.store.remoteFind(resumeId).cacheRel; // where hosts.fetchTranscript caches this harness's transcript
     try {
-      for (const hd of fs.readdirSync(cacheRoot)) {
-        try { if (hosts.get(hd) && fs.existsSync(path.join(cacheRoot, hd, cacheRel))) owners.push(hd); } catch { }   // (a folder left of a machine that was removed: hosts.get throws for it, and the others are read on)
+      for (const hd of await fsp.readdir(cacheRoot)) {
+        try { if (hosts.get(hd)) { await fsp.access(path.join(cacheRoot, hd, cacheRel)); owners.push(hd); } } catch { }   // (a folder left of a machine that was removed: hosts.get throws for it, and the others are read on)
       }
     } catch { }
     // conversation-location INDEX (R3 tail, 2.297.0): the

@@ -239,7 +239,7 @@ function createCliModelsDoor({ accounts, harnessOf, cliCmds, dataDir = null, age
     let cwd = homeDir();
     if (key !== MACHINE) {
       let se = null;
-      try { se = accounts.resolveForSpawn(key, be); } catch (e) { return fail('signed-out', e.message); }
+      try { se = await (typeof accounts.resolveForStart === 'function' ? accounts.resolveForStart(key, be) : accounts.resolveForSpawn(key, be)); } catch (e) { return fail(e && e.code === 'accounts-wait' ? 'timeout' : 'signed-out', e.message); }   // B-04b2: its files are read beside the loop; a disk that does not answer is no sign-out
       if (!se || !se.localEnv) return fail('signed-out', 'this account has no sign-in of its own yet');
       env = { ...env, ...se.localEnv };
       cwd = typeof d.cwdOf === 'function' ? d.cwdOf(se.localEnv) : se.localEnv.HOME;
