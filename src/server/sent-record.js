@@ -11,7 +11,8 @@
  * conversation on a paired machine is covered by the hub's send.
  *
  * MEMORY IS AUTHORITATIVE; every change is ONE `dirty()` of the store writer (src/store-writer.js — off the main loop).
- * BOUNDED: the PER_CONV_MAX newest rows of a conversation, the CONV_MAX conversations whose last send is newest. Read ONCE
+ * BOUNDED: the PER_CONV_MAX newest rows of a conversation, and beside them the LATE_MAX newest of the presses that handed group messages to its running turn (`late`, row B-74e3: such a frame names nobody in the program's file,
+ * and a hundred messages later it is still theirs), the CONV_MAX conversations whose last send is newest. Read ONCE
  * at boot; a file that could not be read is never written over in that run; one read but not a record is kept beside it
  * (FILE.bad — a parse failure, or JSON that is not a v1 record) and a fresh record starts. A send re-encodes only its own
  * conversation (the others' JSON is kept). The hub has no conversation deletion: a
@@ -23,10 +24,12 @@ const SP = require('../sent-provenance.js');
 const FILE = 'sent-record.json';
 const STORE_NAME = 'sent-record.write';
 const STORE_NAME_BAD = 'sent-record.bad.write';
-const PER_CONV_MAX = 100;
+const PER_CONV_MAX = 100, LATE_MAX = 40;
 const CONV_MAX = 1000;
 const LINKS_MAX = 8;   // B-9a2e part 2: the ids one conversation was adopted from, kept
 const ID_RE = SP.ID_RE, okRow = SP.okRow;   // the PURE module's one shape of an id and of a row
+/** a conversation's rows within its bounds, the newest kept, in place */
+function bound(list) { let n = 0, late = 0; for (let i = list.length - 1; i >= 0; i--) if (list[i].late === 1 ? ++late > LATE_MAX : ++n > PER_CONV_MAX) list.splice(i, 1); return list; }
 
 function create({ dataDir, writer = null, readFile = null, log = () => { }, now = () => Date.now() } = {}) {
   const file = path.join(dataDir, FILE);
@@ -41,7 +44,7 @@ function create({ dataDir, writer = null, readFile = null, log = () => { }, now 
     const j = JSON.parse(raw);
     if (!j || j.v !== 1 || !j.byConv || typeof j.byConv !== 'object' || Array.isArray(j.byConv)) throw new Error(`not a v1 record (v ${j && j.v})`);   // valid JSON that is not a record is kept aside too (the readers' L2)
     const by = j.byConv;
-    for (const [cid, list] of Object.entries(by)) if (ID_RE.test(cid) && Array.isArray(list)) byConv.set(cid, list.filter(okRow).slice(-PER_CONV_MAX));
+    for (const [cid, list] of Object.entries(by)) if (ID_RE.test(cid) && Array.isArray(list)) byConv.set(cid, bound(list.filter(okRow)));
     while (byConv.size > CONV_MAX) byConv.delete(byConv.keys().next().value);
     if (j.from && typeof j.from === 'object' && !Array.isArray(j.from)) {
       for (const [cid, ids] of Object.entries(j.from)) {
@@ -84,15 +87,15 @@ function create({ dataDir, writer = null, readFile = null, log = () => { }, now 
     catch (e) { log('[sent-record] the record was not handed to the store writer:', e && e.message); }
   }
   /** A send door's note: `conv` the conversation id, `text` what was sent, `kind` one of SP.KINDS. Never throws. */
-  function note({ conv, text, kind, at = null } = {}) {
+  function note({ conv, text, kind, at = null, late = false } = {}) {
     try {
       if (typeof conv !== 'string' || !ID_RE.test(conv)) return null;
-      const row = SP.rowOf(text, kind, at == null ? now() : at);
+      const row = SP.rowOf(text, kind, at == null ? now() : at, { late });
       if (!row) return null;
       const list = byConv.get(conv) || [];
       byConv.delete(conv); enc.delete(conv);
       list.push(row);
-      if (list.length > PER_CONV_MAX) list.splice(0, list.length - PER_CONV_MAX);
+      bound(list);
       byConv.set(conv, list);
       while (byConv.size > CONV_MAX) evictOldest();
       persist();
@@ -112,7 +115,7 @@ function create({ dataDir, writer = null, readFile = null, log = () => { }, now 
       const list = byConv.get(conv) || [];
       byConv.delete(conv); enc.delete(conv);
       for (const r of take) { let i = list.length; while (i > 0 && list[i - 1].at > r.at) i--; list.splice(i, 0, r); }
-      if (list.length > PER_CONV_MAX) list.splice(0, list.length - PER_CONV_MAX);
+      bound(list);
       byConv.set(conv, list);
       while (byConv.size > CONV_MAX) evictOldest();
       persist();
@@ -190,15 +193,15 @@ const early = new WeakMap();     // session → [{ conv, row }] — the rows it 
 const held = new WeakMap();      // session → [row] — sends made before it had any id
 const reported = new WeakMap();  // session → the id its last report named (present = reported at least once)
 /** A send door's note for a SESSION (`kind` one of SP.KINDS): under its conversation now, or held until its first id report. */
-function noteFor(session, { text, kind, at = null } = {}) {
+function noteFor(session, { text, kind, at = null, late = false } = {}) {
   if (!installed || !session || typeof session !== 'object') return null;
   const conv = convOf(session);
   if (!conv) {
-    const row = SP.rowOf(text, kind, at == null ? installed.now() : at);
+    const row = SP.rowOf(text, kind, at == null ? installed.now() : at, { late });
     if (row) { const h = held.get(session) || []; h.push(row); if (h.length > MINE_MAX) h.shift(); held.set(session, h); }
     return null;
   }
-  const row = installed.note({ conv, text, kind, at });
+  const row = installed.note({ conv, text, kind, at, late });
   if (row) installed.place(conv, session.host || '');
   if (row && !reported.has(session)) { const m = early.get(session) || []; m.push({ conv, row }); if (m.length > MINE_MAX) m.shift(); early.set(session, m); }
   return row;
@@ -253,4 +256,4 @@ function restoredFor(session) {
   } catch { return 0; }
 }
 
-module.exports = { create, install, isInstalled, note, noteFor, adoptFor, letGo, restoredFor, rowsFor, convOf, FILE, STORE_NAME, PER_CONV_MAX, CONV_MAX, LINKS_MAX, MINE_MAX };
+module.exports = { create, install, isInstalled, note, noteFor, adoptFor, letGo, restoredFor, rowsFor, convOf, FILE, STORE_NAME, PER_CONV_MAX, LATE_MAX, CONV_MAX, LINKS_MAX, MINE_MAX };

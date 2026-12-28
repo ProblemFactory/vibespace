@@ -258,7 +258,7 @@ function feedGroupCard(session, card) {
   const ring = Array.isArray(session._groupCards) ? session._groupCards : (session._groupCards = []);
   if (GC.ringHas(ring, key)) return false;   // carded before in this conversation — never twice
   const ladder = typeof c.recorded === 'string';
-  const stored = { fromName: c.fromName, text: c.text, group: c.group, shownAt: c.shownAt, ...(ladder ? { recordedHead: GC.recordedHeadOf(c.recorded) } : {}) };
+  const stored = { fromName: c.fromName, text: c.text, group: c.group, shownAt: c.shownAt, ...(c.handOver ? { handOver: c.handOver } : {}), ...(ladder ? { recordedHead: GC.recordedHeadOf(c.recorded) } : {}) };
   GC.ringAdd(ring, { k: key, at: c.shownAt, card: stored });
   if (groupCardPersist) { try { groupCardPersist(session); } catch (e) { console.warn('[normalizer] group card ring not persisted:', e && e.message); } }
   if (ladder) return feedPeerCardNow(session, { ...card, fromName: c.fromName, group: c.group });
@@ -1034,6 +1034,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       const cardsOwed = browserCardsOwed();   // past the bound: drawn without them, given them when the record is home (below)
       // 2026-09-27: the browser-session cards, read from the trace markers NOW and placed by time between the records
       // lane group-report-card: + the group messages this conversation was handed with a turn (the ring's report cards)
+      mm._handOvers = GC.ringHandOvers(session._groupCards);   // row B-74e3: the presses whose group messages the ring lays here, read as the ring is: their frame in the file is no card of its own then
       await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)], { artifacts: artifactsOptsOf(session, sessionId), of: conv, ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
       if (may && !notLoaded && may(session, mm)) { holdQueued(session); return; }   // 主开发 r18345: read from its newest part alone, and that part may not be its list (src/server/short-load.js): NOT loaded, and nothing below is spent on it. Its attach reads the conversation whole
       // lane artifacts-model: the re-derived deliverable rows ∪ the persisted ones (the user's saves) — every card says the merge

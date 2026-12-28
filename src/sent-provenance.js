@@ -16,6 +16,7 @@
  */
 const KINDS = Object.freeze(['typed', 'auto-resume', 'dispatch', 'peer', 'notice']);   // notice: VibeSpace's own notification frame on the rpc road (the batch's readers)
 const WINDOW_MS = 60 * 60 * 1000;   // a send the CLI takes later (queued behind a running turn) is still its own within an hour
+const LATE_MS = 24 * 60 * 60 * 1000;   // …but for the frame of a press that hands group messages to a running turn (`late`, row B-74e3): the program takes it in when its tool call ends, which may be hours, and its number makes its words that press's alone
 const SKEW_MS = 5000;               // the transcript's clock may run a little ahead of the hub's
 
 const fold = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -31,11 +32,11 @@ function digestOf(text) {
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
 /** A send as the store keeps it — never the words. */
-function rowOf(text, kind, at) {
+function rowOf(text, kind, at, { late = false } = {}) {
   if (!KINDS.includes(kind)) return null;
   const f = fold(text);
   if (!f) return null;
-  return { at: Number(at) || 0, n: f.length, h: digestOf(f), k: kind };
+  return { at: Number(at) || 0, n: f.length, h: digestOf(f), k: kind, ...(late === true ? { late: 1 } : {}) };
 }
 /** THE MATCH: the kind of the newest row equal to `text` whose window holds `at`; null = no match (today's answer). */
 function matchKind(rows, { at, text } = {}) {
@@ -47,7 +48,7 @@ function matchKind(rows, { at, text } = {}) {
   let h = null, before = null, after = null;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
-    if (!r || r.n !== f.length || !(t >= r.at - SKEW_MS && t <= r.at + WINDOW_MS)) continue;
+    if (!r || r.n !== f.length || !(t >= r.at - SKEW_MS && t <= r.at + (r.late === 1 ? LATE_MS : WINDOW_MS))) continue;
     if (h === null) h = digestOf(f);
     if (r.h !== h) continue;
     if (r.at <= t) { if (!before || r.at >= before.at) before = r; }   // the newest send at or before the record (a later row of the same instant wins)
@@ -69,7 +70,7 @@ const setSource = (fn) => { source = typeof fn === 'function' ? fn : null; };
 // from its op's own async work (nothing is sent after its ack). An id the read consulted with nothing handed (a fork the hub could not name) is noted in that op's table (`unhanded`):
 // the op's ack names them and the hub may hand them in ONE more ask. Checked row by row, bounded.
 const ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;   // a conversation id (the hub's store keys by the same shape)
-const HAND_IDS_MAX = 16, HAND_ROWS_MAX = 100;
+const HAND_IDS_MAX = 16, HAND_ROWS_MAX = 140;   // all the store keeps of a conversation: its newest sends and, beside them, the newest presses into a running turn (src/server/sent-record.js PER_CONV_MAX + LATE_MAX)
 const okRow = (r) => !!r && Number.isFinite(r.at) && Number.isInteger(r.n) && r.n > 0 && typeof r.h === 'string' && /^[0-9a-f]{16}$/.test(r.h) && KINDS.includes(r.k);
 let scopeOf = null;
 /** THE DEVICE: the getter of the running op's table (holdFor's) — an AsyncLocalStorage's getStore. */
@@ -81,7 +82,7 @@ function holdFor(sent) {
     for (const [id, list] of Object.entries(sent)) {
       if (rows.size >= HAND_IDS_MAX) break;
       if (!ID_RE.test(id) || !Array.isArray(list)) continue;
-      const ok = list.filter(okRow).slice(-HAND_ROWS_MAX).map((r) => ({ at: r.at, n: r.n, h: r.h, k: r.k }));
+      const ok = list.filter(okRow).slice(-HAND_ROWS_MAX).map((r) => ({ at: r.at, n: r.n, h: r.h, k: r.k, ...(r.late === 1 ? { late: 1 } : {}) }));
       if (ok.length) rows.set(id, ok);
     }
   }
@@ -169,4 +170,4 @@ function withRows(rows, fn) {
 /** The rows' signature (a scan's cache key): what changes when a row is added or leaves. */
 const sigOf = (rows) => (Array.isArray(rows) && rows.length ? `${rows.length}:${rows[rows.length - 1].at}:${rows[0].at}` : '');
 
-module.exports = { KINDS, WINDOW_MS, SKEW_MS, ID_RE, HAND_IDS_MAX, HAND_ROWS_MAX, fold, digestOf, rowOf, okRow, matchKind, setSource, setLinks, setPlaces, setScope, setGate, rowsOf, kindFor, withRows, sigOf, holdFor, idsFor, sentFor, mayHandMore };
+module.exports = { KINDS, WINDOW_MS, LATE_MS, SKEW_MS, ID_RE, HAND_IDS_MAX, HAND_ROWS_MAX, fold, digestOf, rowOf, okRow, matchKind, setSource, setLinks, setPlaces, setScope, setGate, rowsOf, kindFor, withRows, sigOf, holdFor, idsFor, sentFor, mayHandMore };

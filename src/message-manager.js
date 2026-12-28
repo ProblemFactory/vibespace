@@ -22,7 +22,7 @@ const { shellSaid } = require('./assistant-note.js'); // PURE: the record of wha
 const { VIBESPACE_NOTICE_HEAD } = require('./notification-senders.js'); // PURE: the head our notifications open with (S3 verify F3: a peer record's PATH, peerOriginOf)
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
-const { groupOf: groupCardOf, readReport, cardOfReport, recordedKeyOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
+const { groupOf: groupCardOf, readReport, cardOfReport, readHandOver, recordedKeyOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
 const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): what a list that passes a record's second place over says of itself
 const { COST_START, costBegins, costFold, costKey, costShown, validCost } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — the restore's too
@@ -296,7 +296,8 @@ const TOLD = Symbol('vibespace: when the history last told of this task');   // 
 function applyPeerOrigin(msg, po, recorded) {
   msg.peerFrom = po.name;
   if (po.via) msg.peerVia = po.via; // S3 verify F3: the rung that named it, never the words
-  const card = po.report ? cardOfReport(po.report, msg.ts) : null;
+  if (po.handOver) msg.handedBy = po.handOver;   // the press that handed it to a running turn (row B-74e3): where the group's own cards of that press stand, the older pages leave this one out (src/server/card-lines.js ownCards)
+  const card = po.report ? cardOfReport(po.report, msg.ts, po.handOver ? 'report' : 'wake') : null;
   if (!card) return msg;
   msg.peerGroup = card.group;
   msg.peerVia = 'peer';
@@ -463,7 +464,26 @@ function userRecordOf(raw) {
     : typed ? { typed: true } : {};
   const said = stamps.originKind === 'peer-message' ? ((raw.message && (typeof content === 'string' ? content : (content || []).map((b) => b.text || '').join('\n'))) || '') : null;
   return { text, stamps, synthetic: !!(raw.isSynthetic || companion), companion, nudge: stop && stop.kind === 'nudge' ? stop : null,
-    peer: said === null ? null : { po: peerOriginOf(raw.origin, sentKind === 'peer' ? jumpHeadOff(said) : said), said } };   // B-60a0 U3: the sender read past a jump's line
+    peer: said === null ? null : { po: sentKind === 'peer' ? sentOriginOf(said, raw.origin) : peerOriginOf(raw.origin, said), said } };
+}
+/** WHO STANDS BEHIND A FRAME THAT VIBESPACE ITSELF WROTE FOR SOMEBODY ELSE (its own record of what it sent says so: never asked of any other text): past a jump's line (B-60a0 U3), or, where a press handed
+ *  the waiting group messages to a running turn, those messages: `reports`, one a group (`report`: where it is one alone), `handOver` its number (row B-74e3) → peerOriginOf's answer */
+function sentOriginOf(said, origin = null) {
+  const h = readHandOver(said);
+  return h ? { name: null, via: 'peer', handOver: h.id, report: h.reports.length === 1 ? h.reports[0] : null, reports: h.reports } : peerOriginOf(origin, jumpHeadOff(said));
+}
+/** THE STAMPS OF A MESSAGE THAT CLAUDE CODE TOOK INTO ITS RUNNING TURN: an attachment (`queued_command`), never a user record (row B-74e3, 主开发 r18758). ONE JUDGE, as userRecordOf is for a turn's own record: the chat, View
+ *  History, the older pages, the search and whatever else reads these records takes its answer. The record names another session (`origin`) or a task's notice; of a frame that came by the program's input it names nobody:
+ *  whose it is says VibeSpace's own record of what it sent, by the same rule as there. No match: a line the person typed, as ever. → { blocks, text, stamps, peer: { po, said } | null } */
+function queuedRecordOf(raw) {
+  const a = raw.attachment || {}, said = typeof a.prompt === 'string' ? [{ type: 'text', text: a.prompt }] : Array.isArray(a.prompt) ? a.prompt : [];
+  const blocks = said.filter((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => ({ type: 'text', text: b.text })), text = blocks.map((b) => b.text).join('');
+  const as = (stamps, po = null) => ({ blocks, text, stamps, peer: po ? { po, said: text } : null });
+  if (/^\s*<task-notification>/.test(text)) return as({ originKind: 'task-notification' });
+  if (a.origin?.kind === 'peer') return as({ originKind: 'peer-message' }, peerOriginOf(a.origin, text));
+  const sent = SP.kindFor({ conv: raw.sessionId, at: Date.parse(raw.timestamp), text });
+  if (sent === 'peer') return as({ originKind: 'peer-message' }, sentOriginOf(text));
+  return as(sent === 'auto-resume' ? { originKind: 'auto-resume', typed: false } : { typed: true });   // (the hub's own continue; else the user's own words — never a notification card)
 }
 /** How many leading blocks of a batched user record (from `off`) are THIS copy's (lane claude-steer-inject r5) — its blocks
  *  in order: each text trim-equal (the CLI joins a batch with a newline), a picture's place a picture or the CLI's line
@@ -2296,12 +2316,7 @@ class MessageManager extends MessageWindow {
       // a queued cross-session message is JSONL-only — attachment/
       // queued_command with origin:{kind:'peer'} and a string prompt; the
       // array-only filter made every one of them invisible)
-      const blocks = typeof a.prompt === 'string'
-        ? (a.prompt.trim() ? [{ type: 'text', text: a.prompt }] : [])
-        : (Array.isArray(a.prompt) ? a.prompt : [])
-          .filter((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text.trim())
-          .map((b) => ({ type: 'text', text: b.text }));
-      const text = blocks.map((b) => b.text).join('');
+      const q = queuedRecordOf(raw), { blocks, text } = q;   // whose it is: the one judge of these records
       // a wrapper's copy of the same mid-turn frame drew it (acceptance r4): this attachment is its record by WITNESS — its
       // source_uuid is the uuid the wrapper stamped on the frame — and its blocks (the image too) are what is drawn
       const fullBlocks = typeof a.prompt === 'string' ? blocks : (Array.isArray(a.prompt) ? a.prompt : []).map((b) => (b && b.type === 'text' && typeof b.text === 'string' ? { type: 'text', text: b.text } : (b && b.type === 'image' ? { type: 'image', mediaType: b.source?.media_type || 'image/png', data: b.source?.data || '' } : null))).filter(Boolean);
@@ -2310,7 +2325,7 @@ class MessageManager extends MessageWindow {
       // Mid-turn task completion (2.368.31): the notification rides THIS
       // attachment when the agent was busy — close the task and render the
       // notification card (provenance law: never a "You" bubble of XML).
-      if (/^\s*<task-notification>/.test(text)) {
+      if (q.stamps.originKind === 'task-notification') {
         this._closeTaskFromNotification(text, emit);
         this.turnIndex++;
         const nmsg = this._create({ role: 'user', status: 'complete', content: blocks, turnIndex: this.turnIndex });
@@ -2325,19 +2340,18 @@ class MessageManager extends MessageWindow {
         if (m.role === 'user' && (m[PEER_RECORDED] || (m.content || []).map((b) => b.text || '').join('')) === text) return;
       }
       if (a.origin?.kind === 'peer' && a.origin.msg_id && this._peerMsgIds.has(a.origin.msg_id)) return; // already rendered (msg_id is authoritative)
-      this.turnIndex++;
-      const msg = this._create({ role: 'user', status: 'complete', content: blocks, turnIndex: this.turnIndex });
-      msg.midTurn = true; // lane touch-chip-cause r2: a message that entered a RUNNING turn (a steer, a mid-turn peer message) — no new turn's note follows it; codex's mark
-      if (a.origin?.kind === 'peer') {
+      const po = q.peer && q.peer.po;
+      if (po && po.handOver && this._handOvers && this._handOvers.has(po.handOver)) return;   // row B-74e3: the group messages of a press, whose own cards stand here as they came
+      for (const one of po && po.reports && po.reports.length > 1 ? po.reports.map((report) => ({ ...po, report })) : [po]) {   // (a press may hand over the messages of several groups: a card each, as they stood live)
+        this.turnIndex++;
+        const msg = this._create({ role: 'user', status: 'complete', content: blocks, turnIndex: this.turnIndex });
+        msg.midTurn = true; // lane touch-chip-cause r2: a message that entered a RUNNING turn (a steer, a mid-turn peer message) — no new turn's note follows it; codex's mark
         // same provenance law as the idle-wake user record — render the
         // peer card, never a "You" bubble of someone else's words
-        msg.originKind = 'peer-message';
-        applyPeerOrigin(msg, peerOriginOf(a.origin, text), text);
-        this._notePeerMsgId(a.origin.msg_id);
-      } else {
-        msg.typed = true; // the user's own words — never a notification card
+        Object.assign(msg, q.stamps);
+        if (one) { applyPeerOrigin(msg, one, text); this._notePeerMsgId(a.origin?.msg_id); }
+        if (emit) this._emit({ op: 'create', message: msg });
       }
-      if (emit) this._emit({ op: 'create', message: msg });
       return;
     }
     if (a.type === 'goal_status') {
@@ -2961,7 +2975,7 @@ class MessageManager extends MessageWindow {
       else if (u.peer) {
         // Cross-session PEER message (2.349.0): its name, its PATH and — a group report — its card
         applyPeerOrigin(msg, u.peer.po, u.peer.said);
-        this._notePeerMsgId(raw.origin.msg_id);
+        this._notePeerMsgId(raw.origin?.msg_id);   // (a frame of VibeSpace's own has no origin)
       }
       if (u.synthetic) msg.synthetic = true;
       if (raw.isCompactSummary === true) msg.summary = true;   // a compaction's summary, by its record and not by its words: no rewind takes it (src/rewind-cut.js isSummary)
@@ -3748,4 +3762,4 @@ const KNOWN_IGNORED_SYSTEM_SUBTYPES = new Set([
   'task_list_statuses',     // {statuses: [{id, status: pending | in_progress | completed}]}: the task list's statuses — card-less: no consumer yet (the chat draws the task tools' calls as calls)
 ]);
 
-module.exports = { notReadBlock, earlierNotHereBlock, copyStandsBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, RECORD_KEY, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };
+module.exports = { notReadBlock, earlierNotHereBlock, copyStandsBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, queuedRecordOf, PEER_RECORDED, RECORD_KEY, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };

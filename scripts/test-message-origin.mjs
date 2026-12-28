@@ -719,7 +719,7 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
   {
     const SPS = read('src/sent-provenance.js'), MMS = read('src/message-manager.js'), CMS = read('src/codex-message-manager.js');
     const cut = (src, from, to, rel, tag) => { if (src.split(from).length !== 2) { ok(`the control's anchor is in ${rel} once: ${from.slice(0, 60)}`, false); return null; } return MUTC.load(rel, editAnchor(src, from, to, "the text handed to cut()"), tag); };
-    const noWin = cut(SPS, '!(t >= r.at - SKEW_MS && t <= r.at + WINDOW_MS)', 'false', 'src/sent-provenance.js', 'nowindow');
+    const noWin = cut(SPS, '!(t >= r.at - SKEW_MS && t <= r.at + (r.late === 1 ? LATE_MS : WINDOW_MS))', 'false', 'src/sent-provenance.js', 'nowindow');
     ok('CONTROL (no window): a send long before the record still names it — bound 1\'s leg goes RED', !!noWin && noWin.matchKind([noWin.rowOf(CONT, 'auto-resume', T0)], { at: T0 + noWin.WINDOW_MS + 60000, text: CONT }) === 'auto-resume');
     const older = cut(SPS, 'r.at >= before.at', 'r.at < before.at', 'src/sent-provenance.js', 'olderwins');
     ok('CONTROL (the older send wins): a typed «continue» right after an automatic one reads as automatic — bound 5\'s leg goes RED', !!older && older.matchKind([older.rowOf('continue', 'auto-resume', T0), older.rowOf('continue', 'typed', T0 + 2000)], { at: T0 + 5000, text: 'continue' }) === 'auto-resume');
@@ -805,7 +805,7 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
   // the send doors (bound 2): only VibeSpace's own — the typed door, the auto-resume continue, the rpc-queue road's peer frame
   const ui = read('src/server/user-input.js'), ar = read('src/server/auto-resume.js'), cd = read('src/server/conversation-deliver.js');
   ok('bound 2: the three send doors note their own sends (typed / dispatch / a group hand-over\'s peer frame at the typed door — B-02a3 at the 2.369.412 restack, auto-resume, peer) — and nothing else writes the record',
-    gateOf(/SENT\.noteFor\(session, \{ text: wordsOfFrame\(text\), kind: handing \? 'peer' : human \? 'typed' : 'dispatch' \}\);/.test(ui)) && gateOf(/noteFor\(s2, \{ text, kind: 'auto-resume' \}\); return sent; \}/.test(ar)) && verdictOf(/noteFor\(rpc\.s, \{ text, kind: kind === 'notification' \? 'notice' : 'peer' \}\);/.test(cd)));   // B-9a2e part 2: through the session (its id may be adopted later); the id reports move a session's own rows and keep links (§5c) — no other door notes a send
+    gateOf(/SENT\.noteFor\(session, \{ text: wordsOfFrame\(text\), kind: handing \? 'peer' : human \? 'typed' : 'dispatch', late: handing \}\);/.test(ui)) && gateOf(/noteFor\(s2, \{ text, kind: 'auto-resume' \}\); return sent; \}/.test(ar)) && verdictOf(/noteFor\(rpc\.s, \{ text, kind: kind === 'notification' \? 'notice' : 'peer' \}\);/.test(cd)));   // B-9a2e part 2: through the session (its id may be adopted later); the id reports move a session's own rows and keep links (§5c) — no other door notes a send
   // B-9a2e — THE TWO REMAINDERS (主开发 r1119; the 11-17 cure's own read left them). PART 1: a stopped conversation read ON ITS
   // PAIRED MACHINE — the device has no record, so the hub hands each transcript op {id: rows} through THE ONE HELPER
   // (sent-provenance sentFor) behind the device's 'sent-rows' capability; the device holds them as that op's own table (holdFor, in the op's async scope).

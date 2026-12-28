@@ -2904,13 +2904,13 @@ function create({
   /** The report was handed out: its CARDS first (lane group-report-card — synchronously, before any await, so they
    *  land in the chat while the hook's answer is composed: under the message that carried them, oldest first,
    *  through THE ladder's card door, which keys each (group, record) once), then the markers. */
-  async function commitReports(cid, marks) {
+  async function commitReports(cid, marks, { handOver = null } = {}) {   // `handOver`: a person's press handed them to a running turn (src/server/stash-handover.js): each card names it (src/group-card.js, row B-74e3)
     const cards = [];
     for (const mk of marks || []) for (const c of (mk && Array.isArray(mk.cards) ? mk.cards : [])) cards.push(c);
     cards.sort((a, b) => a.group.at - b.group.at);
     if (cards.length) cid = nowOf(cards[0].group.id, cid, cards[0].group.at);   // B-3a0a: its id changed as the turn began
     if (cards.length && !(deliver && typeof deliver.emitPeerCard === 'function')) (log.warn || log.log || (() => {})).call(log, `[groups] ${cards.length} group message card(s) for ${String(cid).slice(0, 8)} not drawn — no card door wired`);
-    else for (const c of cards) { try { deliver.emitPeerCard(cid, { fromName: c.fromName, text: c.text, kind: 'group', group: c.group }); } catch (e) { (log.warn || log.log || (() => {})).call(log, '[groups] a group message card failed:', e && e.message); } }
+    else for (const c of cards) { try { deliver.emitPeerCard(cid, { fromName: c.fromName, text: c.text, kind: 'group', group: c.group, ...(handOver ? { handOver } : {}) }); } catch (e) { (log.warn || log.log || (() => {})).call(log, '[groups] a group message card failed:', e && e.message); } }
     for (const mk of marks || []) { try { await markReported(mk.groupId, cid, mk.upTo, mk.from); } finally { turnsEnd(mk.groupId, cid, mk.upTo); } }
   }
 

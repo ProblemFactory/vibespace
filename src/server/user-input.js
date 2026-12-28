@@ -410,7 +410,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // 主开发 r8941 (1) + r9062 (3): a reset mark's start is SENT by a sending that WENT — after the person's words were written to the
     // conversation (never before a write that can still fail), never for a local command that sends no turn (a first message `/model …`)
     if (!wasInFlight && noteTurnSending && !session._lastSendLocal) { const tell = () => { try { noteTurnSending(session); } catch { } }; if (held) begins = tell; else tell(); }   // …and of one that still waits here (row B-b4bf) as it goes: a Stop may take it back
-    SENT.noteFor(session, { text: wordsOfFrame(text), kind: handing ? 'peer' : human ? 'typed' : 'dispatch' });   // B-9a2e: the typed door's own record — a rebuild tells the person's words from a machine's (B-02a3 at the restack: a group hand-over's frame carries other sessions' words — `peer`, never the person's `typed`)
+    SENT.noteFor(session, { text: wordsOfFrame(text), kind: handing ? 'peer' : human ? 'typed' : 'dispatch', late: handing });   // B-9a2e: the typed door's own record — a rebuild tells the person's words from a machine's (B-02a3 at the restack: a group hand-over's frame carries other sessions' words — `peer`, never the person's `typed`)
     if (userMsg && !handing) {   // B-02a3: a group hand-over draws no record of its own — the groups engine's cards do, once it was handed
       // verify r1 ① (lane worker-dispatch): the live record of a frame an AGENT typed carries who typed it — the
       // owner's viewers and the buffer replay see `origin {kind:'dispatch', name}`, never a user turn of their own

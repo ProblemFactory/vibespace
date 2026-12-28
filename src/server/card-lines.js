@@ -159,6 +159,7 @@ const REKEY_HOLDERS = [
   row('mm', '_currentTs', 'cannot', 'the time of the record being converted'),
   row('mm', '_stampTs', 'cannot', 'the time of the last record that carried one'),
   row('mm', '_peerMsgIds', 'stable', 'peer notes\' own msg_ids, never a card id'),
+  row('mm', '_handOvers', 'stable', 'by the number of a press that handed group messages over, never a card id'),
   row('mm', '_queuedMsgIds', 'stable', 'webui msgIds (the bubbles wearing a queued chip)'),
   row('mm', '_latePics', 'stable', 'webui msgIds (the bubbles with a picture that could not be read as they were drawn, row B-3a40)'),
   row('mm', '_cliPlaced', 'stable', 'webui msgIds the CLI\'s record placed'),
@@ -1018,6 +1019,8 @@ function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', go
   if (loading(session) && Array.isArray(cards) && cardUuidOf(backend)) return { messages: cards, ownCards: 'unread' };
   if (!mm) return { messages: cards, ...(wentAway(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
   if (!Array.isArray(cards) || !mm.constructor.CARD_UUID) return { messages: cards };
+  // row B-74e3: the frame of a press whose own cards stand, in the list or on a page, is left out here as it is there; not one that opened a turn (`midTurn`), nor while the hub's own cards of these pages are not placed yet
+  if (session && cards.some((m) => m && m.handedBy) && !duesUnread(mm, end)) { const stand = require('../group-card.js').ringHandOvers(session._groupCards); cards = cards.filter((m) => !(m && m.handedBy && m.midTurn === true && stand.has(m.handedBy))); }
   // …and those that stood across one of its ends: the page beside it lays them, and what the file says of the same fact may stand on this one. Behind its last line alone: a rewind's notice stands on
   // the page that holds its row, whoever draws that page (src/history-pass.js settleRow)
   const lays = (pos) => pos <= to && (pos > from || (pos === 0 && from === 0));

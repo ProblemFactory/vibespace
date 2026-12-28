@@ -95,8 +95,8 @@ function normalizeCard(card, { now = 0 } = {}) {
   const shownAt = Number(card.shownAt) > 0 ? Number(card.shownAt) : Number(now) || 0;
   // the SENDER is the group's own `from` (the ladder's card label is "<sender> · <group>" — for an older client)
   const fromName = group.self ? null : (group.from || oneLine(card.fromName, NAME_MAX) || null);
-  const head = typeof card.recordedHead === 'string' ? card.recordedHead.trim().slice(0, RECORDED_HEAD_MAX) : '';
-  return { fromName, text, group, shownAt, ...(typeof card.recorded === 'string' ? { recorded: card.recorded } : {}), ...(head ? { recordedHead: head } : {}), ...(card.cleared === true ? { cleared: true } : {}) };
+  const head = typeof card.recordedHead === 'string' ? card.recordedHead.trim().slice(0, RECORDED_HEAD_MAX) : '', handOver = handOverOf(card.handOver);
+  return { fromName, text, group, shownAt, ...(typeof card.recorded === 'string' ? { recorded: card.recorded } : {}), ...(head ? { recordedHead: head } : {}), ...(handOver ? { handOver } : {}), ...(card.cleared === true ? { cleared: true } : {}) };
 }
 /** The start of a posted text as the ring keeps it (`recordedHead`) — the rebuild finds the transcript's record by it. */
 function recordedHeadOf(text) { return String(text == null ? '' : text).trim().slice(0, RECORDED_HEAD_MAX); }
@@ -263,16 +263,40 @@ function readReport(text) {
   return out;
 }
 /** A record's report as THE CARD it would have been live: `{fromName, text, group}` (via 'wake' — a recorded post is
- *  always a wake; `at` = the record's instant) or null. The sender = the newest message's (the one that woke it), an
+ *  a wake, but for one that a press handed to a running turn: 'report'; `at` = the record's instant) or null. The sender = the newest message's (the one that woke it), an
  *  invite's inviter when no message rode it. */
-function cardOfReport(rep, at) {
+function cardOfReport(rep, at, via = 'wake') {
   if (!rep || !GROUP_ID_RE.test(String(rep.id || ''))) return null;
   const msgs = rep.lines.filter((l) => l.kind === 'message');
   const rc = reportCardOf(msgs);
   const from = msgs.length ? (msgs[msgs.length - 1].from || null) : (rep.inviter || null);
   const text = rc.text || String(rep.added || '').trim() || rep.lines.map((l) => l.text).filter(Boolean).join('\n');   // an invite: its own line (who, the context)
-  const group = groupOf({ id: rep.id, name: rep.name, at, from, via: 'wake', more: rep.more, cut: rep.cut, authors: rc.authors, authorsMore: rc.authorsMore });
+  const group = groupOf({ id: rep.id, name: rep.name, at, from, via, more: rep.more, cut: rep.cut, authors: rc.authors, authorsMore: rc.authorsMore });
   return group && text.trim() ? { fromName: group.from, text, group } : null;
+}
+
+// ── THE PRESS THAT HANDS THE WAITING GROUP MESSAGES TO A RUNNING TURN (B-02a3), READ BACK FROM THE CONVERSATION'S FILE (row B-74e3, 主开发 r18758) ──
+// Claude Code writes down what it took into its running turn as an attachment that names no sender, so the frame of such a press read like a line the person typed. NO WORD OF A RECORD IS A PROOF: that a frame is ours says
+// VibeSpace's own record of what it sent (src/sent-provenance.js). Only then is the frame read here. Its number is noted on the cards the press made (`handOver`: the number, how many they are), so whoever draws the file's own
+// card knows whether they stand
+const HAND_OVER_RE = /^gh-[0-9a-z]{1,12}-[0-9a-z]{1,8}$/;
+/** the frame's first line, as src/server/stash-handover.js writes it */
+const handOverHead = (id) => `The user handed over, into this turn, the group messages that were waiting for your next turn (group hand-over ${id}). They are messages posted in your groups — not words the user typed to you here:`;
+const [HEAD_FROM, HEAD_TO] = handOverHead('\n').split('\n');
+/** a press as its cards name it → { id, of } | null */
+const handOverOf = (p) => (p && typeof p === 'object' && HAND_OVER_RE.test(String(p.id || '')) && Number.isInteger(p.of) && p.of > 0 ? { id: String(p.id), of: p.of } : null);
+/** our own frame → { id: the press's number, reports: one a group, each that makes a card } | null: it is none */
+function readHandOver(text) {
+  const s = String(text == null ? '' : text).trimStart(), end = s.startsWith(HEAD_FROM) ? s.indexOf(HEAD_TO, HEAD_FROM.length) : -1, id = end < 0 ? '' : s.slice(HEAD_FROM.length, end);
+  if (!HAND_OVER_RE.test(id)) return null;
+  const rows = s.slice(end + HEAD_TO.length).split('\n');
+  return { id, reports: rows.flatMap((r, i) => { const rep = R_HEAD.test(r) ? readReport(rows.slice(i).join('\n')) : null; return rep && cardOfReport(rep, 1) ? [rep] : []; }) };
+}
+/** THE PRESSES EVERY CARD OF WHICH A CONVERSATION'S RING STILL KEEPS → Set of their numbers: each of those cards is laid at a rebuild */
+function ringHandOvers(ring) {
+  const n = new Map(), out = new Set();
+  for (const e of Array.isArray(ring) ? ring : []) { const p = handOverOf(e && e.card && e.card.handOver); if (p) { n.set(p.id, (n.get(p.id) || 0) + 1); if (n.get(p.id) >= p.of) out.add(p.id); } }
+  return out;
 }
 
 /** WHAT A DELIVERY's RECORD MAY BE THE RECORD OF (主开发 r16354; the search index knows a card drawn at the delivery by it): the record's text whole, and what is
@@ -289,4 +313,4 @@ function deliveredForms(text) {
   return [...new Set([whole, framed, words, upTo(words, CONDUCT)])].filter(Boolean);
 }
 
-module.exports = { deliveredForms, AUTHORS_SHOWN, reportCardOf, readReport, cardOfReport, GROUP_ID_RE, NAME_MAX, TEXT_MAX, RECORDED_HEAD_MAX, RING_MAX, PLACE_SLACK_MS, VIAS, groupOf, cardKey, cardId, normalizeCard, recordedHeadOf, recordedKeyOf, holdsRecorded, ringHas, ringAdd, ringCards, ringWakeCards, redactRing, placeAt, isGroupCard, pendingEntry };
+module.exports = { deliveredForms, AUTHORS_SHOWN, reportCardOf, readReport, cardOfReport, handOverHead, readHandOver, ringHandOvers, GROUP_ID_RE, NAME_MAX, TEXT_MAX, RECORDED_HEAD_MAX, RING_MAX, PLACE_SLACK_MS, VIAS, groupOf, cardKey, cardId, normalizeCard, recordedHeadOf, recordedKeyOf, holdsRecorded, ringHas, ringAdd, ringCards, ringWakeCards, redactRing, placeAt, isGroupCard, pendingEntry };

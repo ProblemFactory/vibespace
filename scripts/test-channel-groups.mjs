@@ -1709,9 +1709,9 @@ console.log('§7 the cards: a group message handed to a turn is SEEN in that cha
   // (j) PATCHED-COPY CONTROLS
   const MUT = mutantCopies('chan-groups-cards', REPO);
   const ge = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf-8');
-  const emitLine = "    else for (const c of cards) { try { deliver.emitPeerCard(cid, { fromName: c.fromName, text: c.text, kind: 'group', group: c.group }); }";
+  const emitLine = "    else for (const c of cards) { try { deliver.emitPeerCard(cid, { fromName: c.fromName, text: c.text, kind: 'group', group: c.group, ...(handOver ? { handOver } : {}) }); }";
   if (!ge.includes(emitLine)) throw new Error('mutation anchor missing: the emission');
-  const NoEmit = MUT.load('src/server/groups-engine.js', editAnchor(ge, emitLine, "    else for (const c of []) { try { deliver.emitPeerCard(cid, { fromName: c.fromName, text: c.text, kind: 'group', group: c.group }); }", "src/server/groups-engine.js"), 'no-emit');
+  const NoEmit = MUT.load('src/server/groups-engine.js', editAnchor(ge, emitLine, "    else for (const c of []) { try { deliver.emitPeerCard(cid, { fromName: c.fromName, text: c.text, kind: 'group', group: c.group, ...(handOver ? { handOver } : {}) }); }", "src/server/groups-engine.js"), 'no-emit');
   const fc = fixture('gc-ctl');
   const engC = NoEmit.create({ store: fc.store, deliver: fc.deliver, now: () => Date.now(), roster: () => fc.roster, groupSetting: () => 'none', log: { info() {}, warn() {}, log() {} } });
   const gC = (await engC.create({ by: A, name: 'ctl', members: [B], quiet: true })).group.id;
