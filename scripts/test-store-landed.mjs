@@ -138,7 +138,7 @@ W.serve(parentPort, S, wrap);
   PLANTS.clear(); const fx = await fails(copyW([[FAIL, "    if (err) { globalThis.__swPlant && globalThis.__swPlant('FAIL'); if (land !== undefined) s.landedKey = land; fail(s, since, err); return; }"]], 'a failed write records its key'));
   redIf((PLANTS.get('FAIL') || 0) > 0 && fx.refused, `the copy's failure ran ${PLANTS.get('FAIL') || 0} time(s)`, fx.disk === 0, '(4) RED (a failed write records its key): the retry is answered «equal to the disk» — the change is never written', fx);
   // (4) THE SYNCHRONOUS FLUSH CARRIES THE KEY: written by a flush, then changed back — the next turn writes it
-  const FLUSHKEY = SWsrc.split('\n').find((l) => l.startsWith('        if (key !== undefined) p.landKey = key;'));
+  const FLUSHKEY = SWsrc.split('\n').find((l) => l.startsWith('      if (key !== undefined) p.landKey = key;   // the flush\'s job carries it too'));
   const flushKey = async (SWm) => {
     const d = dirOf('fk'), F = path.join(d, 'fk.json'); fs.writeFileSync(F, '{"v":0}'); const mem = { v: 1 };
     const w = SWm.create({ log: quiet }); const o = { name: 'fk.write', debounceMs: 0, produce: () => JSON.stringify(mem), keyOf: true };

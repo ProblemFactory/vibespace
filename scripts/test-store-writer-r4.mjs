@@ -252,7 +252,7 @@ console.log('⑧ round 4 — true words 2: the exit hands every moved store to t
   };
   const live = run(require(path.join(REPO, 'src/store-writer.js')));
   // the MUTANT: the exit writes on the main thread again (round 2's road) — a copy of the writer with that one swap
-  const src = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8'), FROM = 'const r = writeWaiting(s, p, since, deadline, waitedBy);';
+  const src = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8'), FROM = 'const r = writeWaiting(s, p, since, Math.min(deadline, now() + SIDELINE_AFTER_MS), waitedBy);';
   const mp = path.join(T, 'store-writer-mutant.js');   // outside the tree (a census scanning src/ never sees it): its requires and __dirname made absolute
   let mut = null;
   try {

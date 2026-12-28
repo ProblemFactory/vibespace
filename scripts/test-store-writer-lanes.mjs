@@ -84,7 +84,7 @@ parentPort.on('message', (m) => {
     const M12 = mutantCopies('store-r4-lanes', REPO);
     const ONE_LANE = M12.load('src/store-writer.js', anchored(srcW, 'const laneOf = (p) => (p && p.onS ? LS : p && p.append ? LA : LW);', 'const laneOf = () => LW;', 'the single queue: every job on one lane'), 'one-lane');
     const NO_CHECK = M12.load('src/store-writer.js', anchored(srcW, "    if (!l.inflight) return true;   // the drain's post threw: the job is over, its failure said (fail) — the flush and the EXIT go on (r1388 (2))\n", '', 'the settle reads its job after a drain that ended it'), 'no-check');
-    const ALL_PARKED = M12.load('src/store-writer.js', anchored(srcW, '(!names || names.includes(x.s.file)) && (!only || only(x.s))', '(!names || names.includes(x.s.file))', 'the exit\'s rank-0 pass writes every parked job'), 'all-parked');
+    const ALL_PARKED = M12.load('src/store-writer.js', anchored(srcW, 'l.parked.filter((x) => listed(x.s) && turn(x.s))', 'l.parked.slice()', 'the exit\'s rank-0 pass writes every parked job'), 'all-parked');
     const NO_FENCE = M12.load('src/store-writer.js', anchored(srcW, 'const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file) || (l.sidelined || []).some((x) => x.inflight && x.inflight.name === file)) || null;', 'const holder = () => null;', 'no fence: a file\'s jobs on both lanes at once'), 'no-fence');
 
     // (a) LAW 2
@@ -740,11 +740,11 @@ parentPort.on('message', (m) => {
         return { formed, first, disk: fs.existsSync(hung) ? fs.readFileSync(hung, 'utf8') : null, left: (r.left || []).filter((x) => x.file === hung).map((x) => x.why) };
       } finally { try { w.stop(); } catch { } }
     };
-    const OLD_EXIT = M12.load('src/store-writer.js', anchored(srcW, '      const failedNow = new Set(left.filter((x) => !(x.sidelined && !sideOf(x.file))).map((x) => x.file));', '      const failedNow = new Set(left.map((x) => x.file));', 'the exit\'s last pass with every left entry a failure (this tip)'), 'old-exit');
-    const LATE_FIRST = M12.load('src/store-writer.js', anchored(srcW, '    if (exiting && !exited && !names) {', '    if (false) {', 'the first pass leaves a freed store to the last one'), 'late-first');
+    const OLD_EXIT = M12.load('src/store-writer.js', anchored(srcW, '          if (barred(s)) { name(s, heldWhy(s)); continue; }', '          if (holder(s.file)) { name(s, \'its write is still held by the storage (a sidelined thread)\'); continue; }', 'a store met behind its own older job is left for good'), 'old-exit');
+    const LATE_FIRST = M12.load('src/store-writer.js', anchored(srcW, '      for (const { l, side } of hung) settleEnded(l, side, ended);\n', '      for (const { l, side } of hung) settleEnded(l, side, ended);\n      if (!exited) break;\n', 'the first pass leaves a freed store to the last one'), 'late-first');
     const [x1q, x0q, xrq, xlq] = await Promise.all([sidelinedExit(SW, 'exit'), sidelinedExit(OLD_EXIT, 'old-exit'), sidelinedExit(SW, 'exit-rank0', { rank0: true }), sidelinedExit(LATE_FIRST, 'exit-rank0-red', { rank0: true })]);
     ok(x1q.formed && x1q.disk === '{"hung":2}' && x1q.left.length === 0, `⑫ (q8) r11404 E1 THE EXIT AND A SIDELINED STORE: an answering store changed again while its older job stood sidelined — the exit wrote its NEWEST bytes once that job settled (${x1q.disk}; left ${x1q.left.length})`, x1q);
-    ok(x0q.formed && x0q.disk === '{"hung":1}' && x0q.left.some((y) => /sidelined thread/.test(y)), `⑫ (q8) RED (this tip's last pass): the exit left it — the OLDER bytes on disk (${x0q.disk}), its sidelined line left`, x0q);
+    ok(x0q.formed && x0q.disk === '{"hung":1}' && x0q.left.some((y) => /sidelined thread/.test(y)), `⑫ (q8) RED (a store met behind its own older job left for good): the exit left it — the OLDER bytes on disk (${x0q.disk}), its sidelined line left`, x0q);
     ok(xrq.formed && xrq.first === '{"hung":2}' && xrq.disk === '{"hung":2}' && xrq.left.length === 0, `⑫ (q8) a store of the FIRST RANK: its newest bytes on disk when the rank-0 pass returns (${xrq.first}), before the shutdown's other stores`, xrq);
     ok(xlq.formed && xlq.first === '{"hung":1}' && xlq.disk === '{"hung":2}', `⑫ (q8) RED (the first pass leaves it to the last one): the OLDER bytes on disk between the two passes (${xlq.first}) — a kill there loses what was said last`, xlq);
     // (q3) 主开发 r8158 — THE WRITER's OWN OUTCOME FOR A WRITE HELD PAST ITS BOUND (its callers act on these fields). A store's write, posted
@@ -826,8 +826,8 @@ parentPort.on('message', (m) => {
         return { ...read, releasedBy: fs.existsSync(rel) ? fs.readFileSync(rel, 'utf8') : null };
       } finally { Atomics.store(go, 0, 1); Atomics.notify(go, 0); try { fs.writeFileSync(path.join(dir, 'release'), '1'); } catch { } try { await helper.terminate(); } catch { } try { w.stop(); } catch { } }
     };
-    const EXIT_FIRST = M12.load('src/store-writer.js', anchored(srcW, '    // the jobs MADE and waiting for a lane (their bytes are this turn\'s or older): written next, in the order they were made\n', '    if (exiting) for (const l of LANES) for (const side of [...(l.sidelined || [])]) { if (side.inflight) settleSide(l, side, deadline, waitedBy); }\n    // the jobs MADE and waiting for a lane (their bytes are this turn\'s or older): written next, in the order they were made\n', 'the sidelined jobs settled FIRST at the exit (7e1b1a257)'), 'exit-first');
-    const EXIT_BLIND = M12.load('src/store-writer.js', anchored(srcW, '    if (exiting) for (const l of LANES) for (const side of [...(l.sidelined || [])]) {', '    if (false) for (const l of LANES) for (const side of [...(l.sidelined || [])]) {', 'the exit blind to a sidelined write'), 'exit-blind');
+    const EXIT_FIRST = M12.load('src/store-writer.js', anchored(srcW, '    for (;;) {\n      if (round()) continue;', '    for (const l of LANES) for (const side of [...(l.sidelined || [])]) if (side.inflight) settleSide(l, side, deadline, waitedBy);\n    for (;;) {\n      if (round()) continue;', 'the sidelined jobs settled FIRST at the exit (7e1b1a257)'), 'exit-first');
+    const EXIT_BLIND = M12.load('src/store-writer.js', anchored(srcW, '      if (!hung.length) break;', '      break;', 'the exit blind to a sidelined write'), 'exit-blind');
     // (q5) r8169 (2) — AN UNLINK IS NEVER UNDONE BY A RENAME THAT LANDS AFTER IT: hung.json's store FORGOTTEN by its owner while its write hangs
     // on a sidelined thread; released, the write lands — and the file goes again (on that thread, fenced till then). RED (267f627f1): the
     // landed write leaves the file its owner removed.

@@ -212,7 +212,8 @@ const EXITS = [
   ["catch { l.inflight = null; l.posted--; stores.delete(s.file); schedule(); }", 'an unlink its thread could not take: no made bytes', [/stores\.delete\(s\.file\)/]],
   ["waitSaidOf(f0, now() - w0, waitedBy, true, asked);\n    const f = l.inflight; l.inflight = null;", 'a job settled through its cells (a synchronous flush): finish / fail', [/\bfinish\(|\bfail\(/]],
   ["return 'unposted';", 'a synchronous flush\'s made job, its lane held at the bound: DROPPED «its lane was held» (not posted)', [{ file: /else if \(r === 'unposted'\) \{[^\n]*dropped\(s, since, 'its lane was held'\)/ }]],
-  ["      l.parked.splice(l.parked.indexOf(j), 1);", 'a parked job in a synchronous flush: land() (post / DROPPED «its lane was held») / DROPPED «the bound was spent while it waited» (not posted)', [/dropped\(j\.s, j\.since, 'the bound was spent while it waited'\)/, /land\(j\.s, j\.p, j\.since\)/]],
+  ["          l.parked.splice(l.parked.indexOf(j), 1);\n          if (land(j.s, j.p, j.since)) moved = true;", 'a parked job in a pass of the exit: land() (its lane, or made and parked there again; never dropped)', [{ file: /if \(stuck\.has\(l\) \|\| !free\(l\)\) \{ l\.parked\.push\(\{ s, p, since/ }]],
+  ["      l.parked.splice(l.parked.indexOf(j), 1);\n      if (held.has(l)", 'a parked job in a synchronous flush: land() (post / DROPPED «its lane was held») / DROPPED «the bound was spent while it waited» (not posted)', [/dropped\(j\.s, j\.since, 'the bound was spent while it waited'\)/, /land\(j\.s, j\.p, j\.since\)/]],
   // r12667 (smalls): THE WRITER's OWN END — a suite's stop or the process's end lets go of what is in flight; nobody is told by name (EXEMPT)
   ["function stop() { stopped = true;", 'EXEMPT: the writer\'s own end (stop): a suite\'s or the process\'s; its lanes\' jobs are let go, nobody told — never a road of a live writer', [/w && w\.terminate\(\)/]],
 ];
