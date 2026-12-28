@@ -3,7 +3,7 @@
 // from the profile's kept exit — U1's own resolver and verdict (src/browser-environment.js), never a second copy of their rules.
 //   · location «this machine's» or «blocked» DROPS the list of sites (主开发 r2497 (5)) — the verdict refuses a list beside them by name
 //   · a field left empty in a «value» choice stays empty in the body: the verdict names what is missing, the page never guesses
-import { resolveEnvironment, environmentVerdict, keptExitOf, environmentOf, SITES_MAX } from '../browser-environment.js';
+import { byComputer, resolveEnvironment, environmentVerdict, keptExitOf, environmentOf, SITES_MAX } from '../browser-environment.js';
 
 export const ENV_KEYS = Object.freeze(['timezone', 'language', 'location']);
 /** B-9584, the owner's decision (主开发 r2911 / r2916 / r3795): may the page say «cannot leak»? ONLY the server's own verdict for this
@@ -112,8 +112,12 @@ export function checkOf(f) { return environmentVerdict(bodyOf(f).environment); }
 /** What «Automatic» means RIGHT NOW for the time zone and the language, from the profile's kept exit: { value, from: 'exit' } or
  *  { value: null, said } (nothing to follow: no exit kept, or it lacks what the setting needs — then it acts as this machine's). */
 export function autoSaidOf(r) {
+  if (r && r.engineTakesNoPlace === true) return { timezone: { value: null, said: 'engine_takes_none' }, language: { value: null, said: 'engine_takes_none' } };   // row B-1c15: one on an engine that takes neither is told nothing, whichever way it goes out
+  if (byComputer(r)) {   // row B-1c15: one that goes out by a paired computer follows THAT one, asked as the browser starts: what the running browser took of it, else that it will be asked
+    const live = r.exitLive && r.exitVia && r.exitLive.host === r.exitVia.host ? r.exitLive : null, of = (v) => ({ value: v || null, computer: String(r.exitName || '') || true, ...(live && !v ? { silent: true } : {}) });
+    return { timezone: of(live && live.timezone), language: of(live && live.language) };
+  }
   const res = resolveEnvironment({ timezone: { mode: 'auto' }, language: { mode: 'auto' } }, keptExitOf(r || {}, (r && r.serverExit) || null));
-  if (r && r.engineTakesNoPlace === true) return { timezone: { value: null, said: 'engine_takes_none' }, language: { value: null, said: 'engine_takes_none' } };   // …and one on an engine that takes neither is told nothing
   const server = r && 'serverExit' in r && !r.egress ? { server: true } : {};   // row B-1c15: one that leaves by this server (the keeper says which) follows where that goes out
   const at = (k) => { const x = (res.settings || []).find((y) => y.key === k) || {}; return x.from === 'exit' ? { value: x.value, from: 'exit', ...server } : { value: null, said: x.said || 'no_exit', ...server }; };
   return { timezone: at('timezone'), language: at('language') };

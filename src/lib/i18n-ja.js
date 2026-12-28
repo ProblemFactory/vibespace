@@ -17599,9 +17599,65 @@ export default {
   "Through its proxy {address}": "プロキシ {address} 経由", // B-8b87: a browser profile's proxy and its login
   "Move the password to the vault": "パスワードを保管庫へ移す", // B-8b87: a browser profile's proxy and its login
   "Its proxy address carries its password, which is never used — one press keeps it in the vault as this proxy's login and removes it from the profile": "このプロキシのアドレスにはパスワードが含まれていますが、使われることはありません——ワンタップでこのプロキシのログイン情報として保管庫に保存し、プロファイルからは削除します", // B-8b87: a browser profile's proxy and its login
+  // row B-1c15: which way a browser profile goes out: this server, a proxy, or a paired computer
+  "In the running browser: {value}, from the computer it goes out by": "実行中のブラウザでは {value}（出口のコンピューターに合わせています）",
+  "Automatic follows the computer it goes out by. That computer did not say it, so it acts as this machine's": "「自動」は出口のコンピューターに合わせます。そのコンピューターから答えがなかったため、このマシンと同じになります",
+  "Automatic follows the computer it goes out by. That computer is asked when the browser starts": "「自動」は出口のコンピューターに合わせます。ブラウザの起動時にそのコンピューターへ問い合わせます",
+  "Goes out by…": "出口…",
+  "Which way this profile goes out: this server, a proxy with its login (kept in the vault), or one of your paired computers": "このプロファイルの出口：このサーバー、プロキシ（ログインは保管庫に保存）、またはペアリングしたコンピューター",
+  "Which way {label} goes out": "{label} の出口",
+  "{label} goes out by that computer from its next start": "{label} は次の起動からそのコンピューター経由で接続します",
+  "{label} goes out by this server from its next start": "{label} は次の起動からこのサーバー経由で接続します",
+  "The paired computer that this browser goes out by is not connected. It never goes out another way, so nothing opens until that computer is back.": "このブラウザの出口になっているコンピューターが接続されていません。別の経路を使うことはないため、そのコンピューターが戻るまで何も開けません。",
+  "The computer that this browser went out by is not paired any more. Choose another way out for this profile.": "このブラウザの出口だったコンピューターは、もうペアリングされていません。このプロファイルの出口を選び直してください。",
+  "The VibeSpace agent on that computer is too old to lend its network to a browser. Update that agent first.": "そのコンピューターの VibeSpace エージェントが古く、ブラウザにネットワークを貸せません。先にエージェントを更新してください。",
+  "That computer could not say which addresses are its own, so it lends its network to no browser now. Try again later.": "そのコンピューターは自分のアドレスを確認できなかったため、今はどのブラウザにもネットワークを貸しません。後でもう一度お試しください。",
+  "The way out through that computer could not be opened. Try again in a moment.": "そのコンピューターを経由する出口を開けませんでした。少し待ってからもう一度お試しください。",
+  "That computer does not lend its network to this conversation.": "そのコンピューターは、この会話にネットワークを貸していません。",
+  "Choose the computer that this browser goes out by.": "このブラウザの出口にするコンピューターを選んでください。",
+  "A profile goes out by a proxy or by a paired computer. Choose one of the two.": "プロファイルの出口は、プロキシかペアリングしたコンピューターのどちらか一方です。どちらかを選んでください。",
+  "Which computer this profile goes out by could not be read. Choose it again.": "このプロファイルの出口になっているコンピューターを読み取れません。選び直してください。",
+  "This profile goes out by a paired computer, which this VibeSpace cannot do for it. Choose another way out.": "このプロファイルの出口はペアリングしたコンピューターですが、この VibeSpace では対応できません。別の出口を選んでください。",
+  "Only a browser that runs on this server can go out by a paired computer.": "ペアリングしたコンピューターを出口にできるのは、このサーバーで動くブラウザだけです。",
+  "A cloud browser runs at its vendor and goes out from there. It cannot go out by a paired computer.": "クラウドブラウザは提供元で動作し、そこから接続します。ペアリングしたコンピューターを出口にはできません。",
+  "This profile attaches to a browser that VibeSpace does not start. That browser goes out by its own settings.": "このプロファイルは VibeSpace が起動しないブラウザに接続します。そのブラウザの出口は、ブラウザ自身の設定で決まります。",
+  "Its VibeSpace agent is too old to lend its network to a browser. Update that agent first.": "VibeSpace エージェントが古く、ブラウザにネットワークを貸せません。先にエージェントを更新してください。",
+  "Not connected now. While it is away this browser opens nothing, and it never goes out another way.": "現在は接続されていません。接続されていない間、このブラウザは何も開けず、別の経路を使うこともありません。",
+  "Connected. Time zone {zone}, as that computer says.": "接続中。タイムゾーンは {zone}（そのコンピューターの答え）。",
+  "Connected. It does not say its time zone.": "接続中。タイムゾーンの答えはありません。",
+  "Reached over SSH and not connected now. Whether it can do this shows when the browser starts.": "SSH で接続するコンピューターで、現在は接続されていません。使えるかどうかは、ブラウザの起動時に分かります。",
+  "Every conversation may use its network.": "すべての会話がこのネットワークを使えます。",
+  "Only what its own list names may use its network: 1 entry. Any other conversation is refused this browser.": "このネットワークを使えるのは、そのコンピューターのリストにあるものだけです（1 件）。ほかの会話はこのブラウザを使えません。",
+  "Only what its own list names may use its network: {n} entries. Any other conversation is refused this browser.": "このネットワークを使えるのは、そのコンピューターのリストにあるものだけです（{n} 件）。ほかの会話はこのブラウザを使えません。",
+  "No conversation may use its network yet, so only you can drive this browser.": "このネットワークを使える会話はまだないため、このブラウザを操作できるのはあなただけです。",
+  "goes out by {computer}": "{computer} 経由で接続",
+  "goes out by a paired computer": "ペアリングしたコンピューター経由で接続",
+  "another way out from its next start": "次の起動から別の出口",
+  "The running browser still goes out by {computer}.": "実行中のブラウザは、まだ {computer} 経由で接続しています。",
+  "{way} from its next start": "次の起動から{way}",
+  "The running browser still goes out as it did when it was started.": "実行中のブラウザの出口は、起動したときのままです。",
+  "Its own network is open to this browser too.": "そのコンピューターのネットワーク内にも、このブラウザから接続できます。",
+  "Public sites only.": "公開サイトのみ。",
+  "Time zone in use: {zone}, as that computer said when the browser started.": "使用中のタイムゾーン：{zone}（ブラウザの起動時にそのコンピューターが答えたもの）。",
+  "That computer did not say its time zone, or you set this profile's own.": "そのコンピューターからタイムゾーンの答えがなかったか、このプロファイルに独自の設定があります。",
+  "{computer} is not connected. This browser goes out only by it, so nothing opens until it is back.": "{computer} が接続されていません。このブラウザの出口はそこだけなので、戻るまで何も開けません。",
+  "{computer} does not lend its network to whoever drives this browser now, so nothing opens.": "{computer} は、今このブラウザを操作している会話にネットワークを貸していないため、何も開けません。",
+  "The way out of this browser is not open ({code}).": "このブラウザの出口が開いていません（{code}）。",
+  "goes out by a paired computer that does not lend this conversation its network": "出口のコンピューターが、この会話にネットワークを貸していません",
+  "That computer is set not to lend its network. Only somebody at that computer can change that.": "そのコンピューターは、ネットワークを貸さない設定になっています。変更できるのは、そのコンピューターを操作できる人だけです。",
+  "This server cannot read its list of paired computers now. Try again in a moment.": "このサーバーは今、ペアリングしたコンピューターの一覧を読み取れません。少し待ってからもう一度お試しください。",
+  "Goes out by": "出口",
+  "This server": "このサーバー",
+  "A proxy": "プロキシ",
+  "A paired computer": "ペアリングしたコンピューター",
+  "Sites see that computer's address, as if you were sitting there. The browser itself stays on this server.": "サイトからは、そのコンピューターの前にいるのと同じアドレスに見えます。ブラウザ自体はこのサーバーで動きます。",
+  "Your paired computers could not be read.": "ペアリングしたコンピューターを読み取れませんでした。",
+  "No computer is paired with this VibeSpace yet.": "この VibeSpace とペアリングしたコンピューターはまだありません。",
+  "Pair a computer…": "コンピューターをペアリング…",
+  "Its own network too": "そのコンピューターのネットワーク内にも接続",
+  "Pages and agents in this browser can then also reach the printers, the router and any company network of that computer. Without it, only public sites open. Tick it as well if a VPN or proxy program on that computer gives sites addresses of its own: no site would open otherwise.": "オンにすると、このブラウザのページとエージェントが、そのコンピューターの近くにあるプリンターやルーター、社内ネットワークにも接続できます。オフのままなら、開けるのは公開サイトだけです。そのコンピューターの VPN やプロキシソフトがサイトに独自のアドレスを割り当てる場合もオンにしてください。オフではどのサイトも開けません。",
+  "Who can use its network…": "ネットワークを使える会話…",
   "Proxy…": "プロキシ…", // B-8b87: a browser profile's proxy and its login
-  "This profile's proxy and its login (kept in the vault)": "このプロファイルのプロキシとそのログイン情報（保管庫に保存）", // B-8b87: a browser profile's proxy and its login
-  "Proxy of {label}": "{label} のプロキシ", // B-8b87: a browser profile's proxy and its login
   "Applied at the browser's next start.": "ブラウザの次回起動時に反映されます。", // B-8b87: a browser profile's proxy and its login
   "{label} goes through its proxy from its next start": "{label} は次回の起動からプロキシ経由になります", // B-8b87: a browser profile's proxy and its login
   "{label} has no proxy from its next start": "{label} は次回の起動からプロキシを使いません", // B-8b87: a browser profile's proxy and its login
@@ -17627,15 +17683,15 @@ export default {
   "The vault is locked — press Unlock…, then save.": "保管庫はロックされています——「ロック解除…」を押してから保存してください。", // B-8b87 cure: a proxy's refusals in the page's words
   "The vault is not set up yet — press Set up the vault…, then try again.": "保管庫はまだ設定されていません——「保管庫を設定…」を押してから、もう一度お試しください。", // B-8b87 cure: a proxy's refusals in the page's words
   "A cloud browser runs at its vendor, where a proxy on this machine cannot reach it — clear the proxy, or set one in the vendor's own settings.": "クラウドブラウザはベンダー側で動いており、このマシンのプロキシは届きません——プロキシを空にするか、ベンダー自身の設定でプロキシを設定してください。", // B-8b87 cure: a proxy's refusals in the page's words
-  "Its proxy login is no longer in the vault — choose its login again in Proxy….": "プロキシのログインはもう保管庫にありません——「プロキシ…」でログインを選び直してください。", // B-8b87 cure: a proxy's refusals in the page's words
+  "Its proxy login is no longer in the vault — choose its login again under “Goes out by…”.": "プロキシのログインはもう保管庫にありません——「出口…」でログインを選び直してください。", // B-8b87 cure: a proxy's refusals in the page's words
   "Its proxy login could not be read from the vault ({code}).": "保管庫からプロキシのログインを読み取れませんでした（{code}）。", // B-8b87 cure: a proxy's refusals in the page's words
   "Its proxy address carries its password, which is never used — move it to the vault first.": "プロキシのアドレスにパスワードが含まれており、そのパスワードは使われません——先に保管庫へ移してください。",
   "The proxy password is in the vault now — the profile keeps the address alone": "プロキシのパスワードは保管庫に入りました——プロファイルにはアドレスだけが残ります",
   "Could not open the browser": "ブラウザを開けませんでした",
-  "Its proxy is socks4, which cannot carry a site's name — give an http, https or socks5 proxy in Proxy….": "プロキシが socks4 で、サイトの名前を渡せません——「プロキシ…」で http、https または socks5 のプロキシを指定してください。", // B-8b87 cure: a proxy's refusals in the page's words
+  "Its proxy is socks4, which cannot carry a site's name — give an http, https or socks5 proxy under “Goes out by…”.": "プロキシが socks4 で、サイトの名前を渡せません——「出口…」で http、https または socks5 のプロキシを指定してください。", // B-8b87 cure: a proxy's refusals in the page's words
   "This profile attaches to a browser VibeSpace does not start — that browser keeps its own proxy settings.": "このプロファイルは VibeSpace が起動しないブラウザに接続します——そのブラウザは自身のプロキシ設定を使います。", // B-8b87 cure: a proxy's refusals in the page's words
   "The browser's proxy could not be put in its config — the browser was not started without it.": "ブラウザの設定にプロキシを書き込めませんでした——プロキシなしでブラウザを起動することはしていません。", // B-8b87 cure: a proxy's refusals in the page's words
-  "Its proxy address cannot be read — give it again in Proxy….": "プロキシのアドレスを読み取れません——「プロキシ…」でもう一度指定してください。", // B-8b87 cure: a proxy's refusals in the page's words
+  "Its proxy address cannot be read — give it again under “Goes out by…”.": "プロキシのアドレスを読み取れません——「出口…」でもう一度指定してください。", // B-8b87 cure: a proxy's refusals in the page's words
   "The login is saved in the vault, but the profile could not be written — press «Move the password to the vault» again.": "ログインは保管庫に保存されましたが、プロファイルを書き込めませんでした——もう一度「パスワードを保管庫へ移す」を押してください。", // B-8b87 cure: a proxy's refusals in the page's words
   "A login's user name cannot hold a space or #, and is at most 128 characters.": "ログインのユーザー名には空白や # を含められず、最大 128 文字です。", // B-8b87 cure: a proxy's refusals in the page's words
   "The proxy could not be used ({code}).": "このプロキシを使えませんでした（{code}）。", // B-8b87 cure: a proxy's refusals in the page's words

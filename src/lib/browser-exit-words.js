@@ -32,10 +32,10 @@ export function exitWords(code, t, { kind = '', status = 0, detail = '' } = {}) 
     case 'exit_restart_first': return row(t('This browser runs on another road than its proxy now names (the address or its login changed since it started) — restart it, then check the exit.'));
     case 'proxy_credential_unreadable': return row(t('The proxy\'s login is in the vault, which is locked — a person unlocks it on this instance\'s page (Unlock…), then checks again.'));
     case 'proxy_password_in_profile': return row(t('Its proxy address carries its password, which is never used — move it to the vault first.'), '', 'move');   // its door: the profile's own move (主开发 r2686)
-    case 'proxy_scheme_unsupported': return row(t('Its proxy is socks4, which cannot carry a site\'s name — give an http, https or socks5 proxy in Proxy….'));
+    case 'proxy_scheme_unsupported': return row(t('Its proxy is socks4, which cannot carry a site\'s name — give an http, https or socks5 proxy under “Goes out by…”.'));
     case 'proxy_off_machine': return row(t('A browser profile\'s proxy works for browsers on this machine only, for now.'));
     case 'proxy_cloud_browser': return row(t('A cloud browser runs at its vendor, where a proxy on this machine cannot reach it — clear the proxy, or set one in the vendor\'s own settings.'));
-    case 'proxy_unusable': return row(t('Its proxy address cannot be read — give it again in Proxy….'));
+    case 'proxy_unusable': return row(t('Its proxy address cannot be read — give it again under “Goes out by…”.'));
     case 'bad_proxy_credential': return row(t('That login was saved for another proxy — choose this proxy\'s login, or make a new one.'));
     case 'exit_proxy_timeout': return row(t('The profile\'s proxy did not open the way to the check address in time.'));
     case 'exit_proxy_hung_up': return row(t('The profile\'s proxy closed the connection before the way to the check address was open.'));

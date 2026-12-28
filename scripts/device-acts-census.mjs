@@ -172,6 +172,7 @@ export const HUB_NAMED = [
   ['src/remote-fs.js', 'system:remote-fs', 1, 'no', 'the files\' doors, the model menu and a design\'s reads and knobs name their person (`as`); without one: an agent\'s own routes, a published page\'s ticket, what a page does by itself'],
   ['src/server/apps-engine.js', 'call()', 9, 'no', 'the plans, the lists, the staged files; an agent\'s own app is asked in that agent\'s name'],
   ['src/server/apps-engine.js', 'system:apps', 3, 'no', 'the presser first; the third puts a rebuilt machine\'s apps back at a start'],
+  ['src/server/browser-keeper.js', 'system:browser', 1, 'no', 'row B-1c15: the network of a paired computer that a browser goes out by, and its time zone: whoever pressed the start first (`act`); an agent\'s start, a restart of the hub and a way lent anew are nobody\'s press'],
   ['src/server/browser-keeper.js', 'call()', 1, 'no', 'a start and a removal hand on their presser (`act`); an agent\'s first command there is no press'],
   ['src/server/conversation-deliver.js', 'bySystem()', 1, 'no', 'a message a person sent is that person\'s, an agent\'s names it; the rest are the hub\'s own'],
   ['src/server/delivery-wake.js', 'system:deliveries', 1, 'no', 'an owed message wakes its conversation: nobody presses then'],

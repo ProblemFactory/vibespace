@@ -12,11 +12,11 @@ export const turn = () => new Promise((r) => setImmediate(r)), comes = async (is
 export const target = await new Promise((yes) => { const s = net.createServer((c) => { c.on('error', () => { }); c.on('data', (b) => c.write(Buffer.concat([Buffer.from('site:'), b]))); }); s.listen(0, '127.0.0.1', () => yes({ s, port: s.address().port })); });
 export const ELSE = [{ address: '192.0.2.9', cidr: '192.0.2.9/24' }], EVERYONE = { use: { mode: 'everyone' }, run: { mode: 'nobody', ask: false } };
 
-/** A PAIRED MACHINE: its agent opens the real door, and closes what a link had as that link ends (src/agentd/agentd.js). `sleep` / `wake`: the link goes, another one comes · `fails`: what its agent answers in place of a door */
-export function machine(id, name, { exit = EVERYONE, fails = null } = {}) {
-  const m = { id, name, deviceId: `dev-${id}`, transport: 'dial', online: true, exit, link: { n: 1 }, doors: new Map(), told: [], closed: [], asked: 0, fails, gate: null };
+/** A PAIRED MACHINE: its agent opens the real door, and closes what a link had as that link ends (src/agentd/agentd.js). `sleep` / `wake`: the link goes, another one comes · `place`: the time zone and the language it says (null: an agent that does not know the question) · `fails`: what its agent answers in place of a door · `ssh`: one that is reached over SSH, whose link is found out by asking */
+export function machine(id, name, { exit = EVERYONE, fails = null, ssh = false } = {}) {
+  const m = { id, name, deviceId: `dev-${id}`, transport: ssh ? 'ssh' : 'dial', online: true, exit, link: { n: 1 }, doors: new Map(), told: [], closed: [], asked: 0, fails, gate: null, place: null, caps: ['socks-reach', 'locale-facts'] };
   const device = () => ({
-    async connect() { return m.link; },
+    async connect() { return m.link; }, async localeFacts() { if (!m.place) throw Object.assign(new Error('it does not know the question'), { code: 'host_needs_daemon' }); return { ...m.place }; },
     async serveSocks({ reach = null, by } = {}) {
       m.told.push([reach, by && by.kind ? by.kind : String(by || '')]); if (m.gate) await m.gate; if (m.fails) throw Object.assign(new Error('no door'), { code: m.fails });
       const s = D.create({ reach, lookup: async () => [{ address: '127.0.0.1', family: 4 }], ...(reach === null ? {} : { own: () => ELSE, verdict: () => null, from: async () => '' }), connect: () => net.connect(target.port, '127.0.0.1') }), socks = new Set(); s.on('connection', (c) => { socks.add(c); c.on('close', () => socks.delete(c)); });
@@ -43,7 +43,7 @@ let hubs = 0;
 export function hub(machines, { Of = ExitProxyManager, sessions = new Map() } = {}) {
   const dir = scratch(`exit-profile-${++hubs}`); fs.mkdirSync(dir, { recursive: true }); const grants = GS.create({ dataDir: dir }); grants.seed(GM.rowsOfHosts(machines).rows);
   const h = { machines, held: false, lines: [], outs: new Map() }, rec = (id) => { const m = machines.find((x) => x.id === id); if (!m) throw new Error('host not found'); return m; };
-  const hosts = { list: () => machines.map((m) => ({ id: m.id, name: m.name, transport: m.transport, deviceId: m.deviceId, online: m.online })), get: (id) => { if (h.held) throw Object.assign(new Error('unread'), { code: 'hosts-unread' }); return rec(id); }, held: () => h.held, unreadWords: () => 'the machines cannot be read', dialOnline: (dev) => machines.some((m) => m.deviceId === dev && m.online), deviceBounded: (id) => rec(id).device(), setExitAccess: (id, v) => { rec(id).exit = v; } };
+  const hosts = { list: () => machines.map((m) => ({ id: m.id, name: m.name, transport: m.transport, deviceId: m.deviceId, online: m.online })), get: (id) => { if (h.held) throw Object.assign(new Error('unread'), { code: 'hosts-unread' }); return rec(id); }, held: () => h.held, unreadWords: () => 'the machines cannot be read', dialOnline: (dev) => machines.some((m) => m.deviceId === dev && m.online), deviceBounded: (id) => rec(id).device(), setExitAccess: (id, v) => { rec(id).exit = v; }, connectedDevice: (id) => { const m = rec(id); return m.online ? { status: () => ({ info: { capabilities: m.caps } }) } : null; } };
   h.ex = new Of({ hosts, grants, log: (l) => h.lines.push(l), sessionsMap: () => sessions, dataDir: dir }); h.grants = grants;
   h.gives = (m, who) => h.ex.setAccess(m.id, { use: who ? { mode: 'only', who } : { mode: 'everyone' }, base: E.exitStamp(h.ex.access(m.id)) });   // the person's own change of «who can use it»
   h.lend = (id, m, o = {}) => h.ex.lendProfile(id, { hostId: m.id, reach: 'public', by: 'system:test', ...o }).then((r) => r.reach, (e) => e.code);

@@ -53,6 +53,7 @@ export function nameChips(r, x = {}) {
   else if (r.proxy && liveRoad !== undefined && (bare(liveRoad) !== bare(r.proxy) || String(r.proxyLiveLogin || '') !== String(r.proxyCredential || ''))) out.push({ key: 'proxy', text: t('proxy from its next start'), title: t('Through its proxy {address} from its next start — the running browser still uses {road}', { address: String(r.proxy), road: liveRoad || t('no proxy') }) });
   else if (r.proxy) out.push({ key: 'proxy', text: t('proxy'), title: r.proxyCredential ? t('Through its proxy {address}, with its login from the vault', { address: String(r.proxy) }) : t('Through its proxy {address}', { address: String(r.proxy) }) });
   else if (liveRoad) out.push({ key: 'proxy', text: t('no proxy from its next start'), title: t('The running browser still goes through {road} — no proxy from its next start', { road: liveRoad }) });
+  { const c = W(x, 'way', () => null)(r); if (c) out.push({ key: 'way', text: c.text, title: c.title, ...(c.warn ? { cls: 'bprof-chip bprof-chip-warn' } : {}) }); }   // row B-1c15: the paired computer it goes out by, and the time zone in use
   // the exit check (the owner 2026-11-17): the KEPT exit with its age (the person's view — never an agent's)
   if (r.egress && typeof r.egress === 'object') {
     const e = r.egress, ago = W(x, 'ago', () => ''), where = [e.country, e.timezone].filter(Boolean).join(' · ') || String(e.publicIp || '');
@@ -270,9 +271,9 @@ export function rowMenu(r, x = {}) {
   // B-8b87: the proxy and its login (this machine's own browsers); a password still in the address moves to the vault in one press
   if (ours(r) && !r.host && !notOurs(r)) {
     if (r.proxyPasswordInProfile) out.push({ id: 'proxy-move', label: t('Move the password to the vault'), title: t('Its proxy address carries its password, which is never used — one press keeps it in the vault as this proxy\'s login and removes it from the profile') });
-    out.push({ id: 'proxy', label: t('Proxy…'), title: t('This profile\'s proxy and its login (kept in the vault)') });
+    out.push({ id: 'proxy', label: t('Goes out by…'), title: t('Which way this profile goes out: this server, a proxy with its login (kept in the vault), or one of your paired computers') });
     // the exit check (the owner 2026-11-17): a person's press, through this profile's own proxy
-    out.push({ id: 'exit-check', label: t('Check the exit…'), title: t('Read this profile\'s public address, country and time zone through its own proxy — kept only when you press Keep') });
+    if (!r.exitVia) out.push({ id: 'exit-check', label: t('Check the exit…'), title: t('Read this profile\'s public address, country and time zone through its own proxy — kept only when you press Keep') });
   }
   // B-9584 U3: the profile's environment (time zone, language, location and the sites that may read it) — the person's, at the next start
   if (!notOurs(r)) out.push({ id: 'environment', label: t('Environment…'), title: t('This profile\'s time zone, language and location — what its browser tells the sites it opens; applied at its next start') });

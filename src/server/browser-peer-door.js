@@ -126,7 +126,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     return null;
   }
   /** a conversation's admission to ONE profile by its link's entries (commit 1's rule) — the same answer for unknown and refused */
-  const admitted = (k, profileId, link, key) => { const p = k.profile(String(profileId || '')); return !!p && B.mayAttach(p, { browserKey: null, conversationKeys: [key], peer: link }).ok; };
+  const admitted = (k, profileId, link, key) => { const p = k.profile(String(profileId || '')); return !!p && !p.exitVia && !(typeof k.goesOutBy === 'function' && k.goesOutBy(p.id)) /* row B-1c15: one that goes out by a paired computer, or whose running browser still does: no conversation of a linked VibeSpace stands in that computer's list */ && B.mayAttach(p, { browserKey: null, conversationKeys: [key], peer: link }).ok; };
   /** row B-98ea unit 3 (主开发 r11081 R1): THE ASK NOTED on its link's asked list AFTER its verdict — never awaited, never an input of the
    *  verdict; a list that cannot be kept changes no answer (the engine's own guard, and this one) */
   const noteAsk = (link, conversation, ok) => { try { if (typeof engine.noteAsk === 'function') engine.noteAsk({ link, key: conversation.key, name: conversation.name || '', admitted: !!ok, from: conversation.from || null }); } catch { /* the verdict stands */ } };

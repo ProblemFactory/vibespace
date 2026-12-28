@@ -68,6 +68,7 @@ import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCel
 import { createPasskeysSection, isPhoneWidth } from './browser-passkeys-view.js'; // lane passkey-ui: a profile's Passkeys table
 import { barLayout, chipLineLayout } from './live-bar-layout.js'; // design 015 §2b: a cell's line never wraps — what does not fit folds by width (the bar-fold rule) // lane headless-fallback: a browser that runs headless because the machine has no desktop session says so
 import { createTakeoverSection, takeoverWindowTitle } from './browser-takeover-queue.js'; // lane browser-takeover-queue: «Waiting for you» — the takeover requests, above Profiles
+import { viaChip } from './browser-way-words.js';
 import { openProxyDialog, sayProxyRefusal } from './browser-proxy-dialog.js'; // B-8b87: a profile's proxy and its login (kept in the vault)
 import { PROXY_REFUSALS } from './browser-proxy-model.js'; // B-8b87 cure: a proxy refusal in the page's words (B-7aef: said by browser-proxy-dialog.js's sayProxyRefusal)
 import { openExitDialog } from './browser-exit-dialog.js'; // the exit check (the owner 2026-11-17)
@@ -1121,7 +1122,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   // one-glance fact, `l2` the secondary), a chevron fold for everything else, ONE primary act and ONE ⋯ menu. The words
   // and which acts exist come from the PURE model (src/lib/browser-panel-model.js); the acts themselves stay here (RUN,
   // below). A fold's open state is per row and survives a rebuild (it is not in the row signature).
-  const WORDS = { t, state: stateText, why: rowWhyText, ago: agoText, bytes: bytesText, size: sizeText, memory: memoryText, display: displayFactText, human: humanStateLine, date: cloneDateText,
+  const WORDS = { t, way: (r) => viaChip(r, t) /* row B-1c15: the paired computer a profile goes out by */, state: stateText, why: rowWhyText, ago: agoText, bytes: bytesText, size: sizeText, memory: memoryText, display: displayFactText, human: humanStateLine, date: cloneDateText,
     settingName: (key) => { const row = SETTINGS_SCHEMA[key]; return row ? { label: String(row.label || '') } : null; } };   // row B-ae8c: the refused line names the list's setting as the Settings window does
   const openFolds = new Set();   // profileId → its fold is open
   /** lane browser-disk-sample: a new disk sample PATCHES the kept row (its size cell + the fold's On disk) — never a rebuild */

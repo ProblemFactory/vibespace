@@ -161,6 +161,7 @@ import { claimKeyboard, releaseKeyboard, keyboardOwner, keyboardOwned, keyboardC
 import { onKeyboardChange } from './keyboard-owner.js'; // lane takeover-keyboard verify r2 (H1): another view's claim moving is a transition of this one too
 import { createKeyboardYield, isEditable, sinkBlurVerdict } from './keyboard-yield.js'; // lane takeover-keyboard (userW inc-mum339id-1zsb): YOUR press on a text box outside the view gets the keys; a script's focus never does
 import { dialogFocusTarget } from './keyboard-yield.js'; // lane dialog-keys: where a dialog that took the keys gets them when it focuses nothing itself
+import { wayLine } from './browser-way-words.js'; // row B-1c15: a browser that goes out by a paired computer, while nothing goes out
 import { PROXY_REFUSALS } from './browser-proxy-model.js'; // B-7aef (主开发 r2863): a launch's proxy refusal on this view's roads (Browse yourself, Resume, Restart)
 import { sayProxyRefusal } from './browser-proxy-dialog.js'; // … said with ITS press (the profile's own move, aimed at the id the hub's answer names)
 import { createTraceTimeline } from './browser-trace-view.js'; // agent browser P5 (§4.5 / D35): the Actions pane
@@ -2229,6 +2230,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       if (!said.say) line = '';
     }
     st.paintShown = paintLineNow(); if (st.paintShown) line = st.paintShown; // B-bcf8 (r4256): a still picture is said while it stands
+    { const p = ((app._browserProfiles && app._browserProfiles.profiles) || []).find((x) => x && x.id === pid), w = wayLine(p && p.exitLive, t); if (w) line = w; }   // row B-1c15: the paired computer it goes out by is away, or lends nothing now
     if (displayNote.textContent !== line) displayNote.textContent = line;
     displayNote.style.display = line ? '' : 'none';
     renderFrameFill(pid);   // B-5f2e (r5720 line 6)

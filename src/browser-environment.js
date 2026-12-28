@@ -136,6 +136,7 @@ const SETTINGS = Object.freeze([
     key: 'language', choices: Object.freeze([MODES.MACHINE, MODES.AUTO, MODES.VALUE]), value: languageVerdict,
     auto: (exit) => {
       if (!exit) return { none: 'no_exit' };
+      if (exit.language) { const l = languageVerdict(exit.language); if (l.ok) return { value: l.value }; }   // row B-1c15: a paired computer says its own
       const c = str(exit.country).trim();
       if (!c) return { none: 'exit_no_country' };
       const tag = /^[A-Za-z]{2}$/.test(c) ? languageOfCountry(c.toUpperCase()) : null;
@@ -179,7 +180,8 @@ function environmentVerdict(input) {
 /** has this browser an exit of its own kept («Check the exit…»)? */
 const hasOwnExit = (p) => !!p && typeof p === 'object' && !!p.egress && typeof p.egress === 'object' && !Array.isArray(p.egress);
 /** THE ONE READER of «the kept exit»: the profile's `egress` (kept by «Check the exit…», src/browser-exit.js egressRecordOf) — or null. */
-function keptExitOf(profile, server = null) {   // `server`: this server's own exit (serverExitFor below), for a browser that leaves by it and has none of its own kept
+function keptExitOf(profile, server = null, computer = null) {   // `server`: this server's own exit (serverExitFor below), for a browser that leaves by it and has none of its own kept · `computer`: what the paired computer it leaves by says (computerExitFor)
+  if (byComputer(profile)) { const c = computerExitFor(computer); if (c) return c; }
   if (!hasOwnExit(profile)) return serverExitFor(profile, server);
   const e = profile.egress;
   return { publicIp: str(e.publicIp), country: str(e.country), timezone: str(e.timezone), checkedAt: Number(e.checkedAt) || 0, source: e.source === 'measured' ? 'measured' : 'typed' };
@@ -188,6 +190,10 @@ function keptExitOf(profile, server = null) {   // `server`: this server's own e
 // ── THIS SERVER'S OWN EXIT (row B-1c15; the owner 2026-12-28 «D», 主开发 r18630) ──
 /** does this browser leave by this server's own road, as far as its record says: no proxy, on no paired machine, by no paired computer? (that it is one started here, no vendor's own and none that is only attached to: the keeper's leavesHere) */
 const byThisServer = (p) => !!p && typeof p === 'object' && !p.proxy && !p.host && (p.exitVia === undefined || p.exitVia === null);
+/** …or does it leave by a paired computer? Then «Automatic» follows THAT COMPUTER: its time zone and its language, asked of it as the browser starts and kept for that run (主开发 r18555) */
+const byComputer = (p) => !!p && typeof p === 'object' && p.exitVia !== undefined && p.exitVia !== null;
+/** what it says, { timezone, language, at }, in the shape of a kept exit → or null: it was not asked yet, or said nothing */
+const computerExitFor = (c) => (c && typeof c === 'object' && (c.timezone || c.language) ? { publicIp: '', country: '', timezone: str(c.timezone), language: str(c.language), checkedAt: Number(c.at) || 0, source: 'measured' } : null);
 /** …and then the exit kept for the whole server (src/browser-exit.js serverExitOf's row) in the shape of a profile's own → or null: none is kept, a person cleared it, or this browser goes another way */
 function serverExitFor(profile, server) {
   if (!byThisServer(profile) || !server || typeof server !== 'object' || server.none === true || (!server.timezone && !server.country)) return null;
@@ -195,12 +201,12 @@ function serverExitFor(profile, server) {
 }
 /** WHAT A BROWSER THAT NOBODY SET ANYTHING FOR FOLLOWS: the time zone and the language, «Automatic». */
 const FOLLOWS = Object.freeze({ timezone: Object.freeze({ mode: MODES.AUTO }), language: Object.freeze({ mode: MODES.AUTO }) });
-/** …which are a conversation's own browser, and a profile made since then without a proxy (`followsServer`, written at its creation: one that existed keeps what it has, a copy goes on as its source, a folder that is taken in does not follow, a conversation's browser that is kept goes on as it did). A person's own setting, whatever it is, is no default any more */
-const followsServer = (p) => byThisServer(p) && !p.environment && (p.ephemeral === true ? p.followsServer !== false : p.followsServer === true);
+/** …which are a conversation's own browser, and a profile made since then without a proxy (`followsServer`, written at its creation: one that existed keeps what it has, a copy goes on as its source, a folder that is taken in does not follow, a conversation's browser that is kept goes on as it did). A profile that somebody sends out by a paired computer follows that one, whenever it was made. A person's own setting, whatever it is, is no default any more (`false`) */
+const followsServer = (p) => !!p && !p.environment && (byComputer(p) ? p.followsServer !== false : byThisServer(p) && (p.ephemeral === true ? p.followsServer !== false : p.followsServer === true));
 /** the environment a start resolves → { environment, byDefault }: the person's, or the default above. A default says nothing where there is nothing to follow, and never keeps a browser from starting */
 function environmentOf(p) { const d = followsServer(p); return { environment: d ? FOLLOWS : (p && p.environment) || null, byDefault: d }; }
-/** …which of a resolved environment's settings (resolveEnvironment, over keptExitOf's answer) come from this server's own exit: an «Automatic» of a browser with no exit of its own, a default or a person's */
-const fromServer = (p, resolved) => (hasOwnExit(p) || !resolved || !Array.isArray(resolved.settings) ? [] : resolved.settings.filter((s) => s.from === 'exit').map((s) => s.key));
+/** …which of a resolved environment's settings (resolveEnvironment, over keptExitOf's answer) come from this server's own exit, or from the paired computer it goes out by: an «Automatic» of a browser with no exit that a person kept for it, a default or a person's */
+const fromServer = (p, resolved) => ((hasOwnExit(p) && !byComputer(p)) || !resolved || !Array.isArray(resolved.settings) ? [] : resolved.settings.filter((s) => s.from === 'exit').map((s) => s.key));
 
 /** What each setting IS now → { settings: [{ key, mode, from, value, said }], told, geolocation, unfollowed } (the contract: the head).
  *  `from`: 'machine' (nothing told) · 'value' (the person's) · 'exit' (Automatic, from the kept exit) · 'block' (location blocked).
@@ -403,4 +409,4 @@ function environmentLogView(environment) {
 /** a save that changes nothing of a browser that follows: «Automatic» for both, and no word on its place */
 const isFollows = (env) => !!env && typeof env === 'object' && Object.keys(env).every((k) => !env[k] || (FOLLOWS[k] && env[k].mode === MODES.AUTO)) && Object.keys(FOLLOWS).every((k) => !!env[k]);
 
-module.exports = { languagePairOf, withoutLanguagePair, fromServer, hasOwnExit, isFollows, environmentOf, followsServer, byThisServer, serverExitFor, FOLLOWS, siteVerdict, sitesVerdict, SITES_MAX, stockLaunchOf, machineLanguageTag, canonicalZone, canonicalTag, geoStoredDenial, geoStoredRestore, geoKeptMerge, GEO_BLOCK, withEnvironmentArgs, MODES, PLACE_ACCURACY_M, KERNEL_TAG, LANGUAGE_ROWS, languageOfCountry, SETTINGS, SETTING_KEYS, environmentVerdict, keptExitOf, resolveEnvironment, environmentLogView, languageVerdict, placeVerdict, timezoneVerdict };
+module.exports = { byComputer, computerExitFor, languagePairOf, withoutLanguagePair, fromServer, hasOwnExit, isFollows, environmentOf, followsServer, byThisServer, serverExitFor, FOLLOWS, siteVerdict, sitesVerdict, SITES_MAX, stockLaunchOf, machineLanguageTag, canonicalZone, canonicalTag, geoStoredDenial, geoStoredRestore, geoKeptMerge, GEO_BLOCK, withEnvironmentArgs, MODES, PLACE_ACCURACY_M, KERNEL_TAG, LANGUAGE_ROWS, languageOfCountry, SETTINGS, SETTING_KEYS, environmentVerdict, keptExitOf, resolveEnvironment, environmentLogView, languageVerdict, placeVerdict, timezoneVerdict };

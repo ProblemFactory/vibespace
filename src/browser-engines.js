@@ -240,6 +240,7 @@ function egressRowOf(settings) {
 function egressRowPath(id) { return `plugin.${String(id || '')}.${EGRESS_ROW_KEY}`; }
 // B-8b87 (主开发 14:28Z, the plugin's answer: it returns no WebRTC policy since 0.2.0 and asks the core): THE ONE RULE — a browser pointed
 // at the keeper's forwarder (a profile's proxy, or the allowlist alone) also carries the policy that lets UDP out only through a proxy
+const PROXY_WHOLE_ARG = '--proxy-bypass-list=<-loopback>';   // …by itself, for a stock browser that goes out by a paired computer (row B-1c15)
 function egressArgs(url) { return url ? [`--proxy-server=${String(url)}`, '--proxy-bypass-list=<-loopback>', PROXY_UDP_ARG] : []; }
 /** An engine's launch switches as the KERNEL receives them after the driver's own (the keeper's wrapper on both driver roads, the
  *  attach argv): the plugin's — its part of the split (browser-verbs splitLaunchArgs: one per name, never a control / display /
@@ -556,7 +557,7 @@ module.exports = { placeIsolatedVerdict, ENGINE_CODES, PROTOCOL, ENGINE_ENV_KEYS
   VAULT_FOCUS_PIN_WORD, VAULT_FOCUS_PIN_COMMAND, VAULT_FOCUS_PIN_CODES, VAULT_FOCUS_PIN_RELEASE_CODES, VAULT_FOCUS_PIN_TTL_MAX, PROBE_CAPABILITIES, vaultFocusPinAnswer, vaultFocusPinReleaseAnswer,   // the vault's focus pin (主开发 r7052 / r7070)
   TAB_WATCH_WORD, TAB_WATCH_COMMAND, TAB_WATCH_CODES, TAB_WATCH_LIMIT, PROBE_FLAGS, statesTabWatch, tabWatchAnswer,   // 主开发 r4689 / r4691: a watched tab draws while not in front
   platformOf, engineWords, engineAnswerVerdict, kernelLiveVerdict, KERNEL_FEATURES, unansweredOf, missingOf, RESTARTS, restartsOf, ownRefusalText, ownRowDoor, majorOfVersion, engineChoiceVerdict, engineArgs, engineLaunchEnv, engineWrapperText, choiceOfDefault, isDefaultEngineValue, defaultEngineOf,
-  egressRowOf, egressRowPath, egressArgs, PROXY_ARG_RE, withoutProxyArgs, PROXY_UDP_ARG, PROXY_UDP_RE,
+  egressRowOf, egressRowPath, egressArgs, PROXY_ARG_RE, withoutProxyArgs, PROXY_UDP_ARG, PROXY_WHOLE_ARG, PROXY_UDP_RE,
   BINARY_ROW_KEY, binaryRowOf, binaryRowPath, ENGINE_OWNER_ROW_RE, engineSourceOf, programMagicOk, userBinaryVerdict, // lane engine-spi-egress L1b
   LAUNCHER_SWITCHES, LAUNCHER_ARG_RE, launcherArgsOf, // lane engine-spi-egress L1b r3
   switchFormOf, paddedArgsOf, // lane engine-spi-egress L1b r4

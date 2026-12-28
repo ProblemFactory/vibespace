@@ -24,7 +24,7 @@ import { buildRows, choiceOfRow, installHint, buildRefusalWords, buildRefusalDoo
 import { downloadRow, mountDownloadPicker } from './browser-build-dialog.js'; // lane chrome-builds-download: "Download another build…"
 import { enterSubmits } from './chat-enter-keys.js';
 import { layRows } from './person-input.js';   // a row that stays is never taken out: a box in use keeps its caret
-import { mountProxyField } from './browser-proxy-field.js'; // B-8b87: the proxy and its login (kept in the vault)
+import { mountWayField } from './browser-way-field.js'; // row B-1c15: which way it goes out — this server, a proxy with its login (kept in the vault), or a paired computer
 import { proxyWords, proxyDoor, PROXY_REFUSALS } from './browser-proxy-model.js';
 import { showUnlock, showSetup } from './vault-unlock.js';
 
@@ -44,7 +44,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
   // not the subject: whoBefore — whom the form before this one had picked, { selected, rows } (it is closed by then): the list a person narrowed is never opened anew as everyone
   // not the subject: label — the name a new profile starts with (ONE «New profile» form — asked again it is raised, what was typed kept)
   const shell = createModalShell({ id: DIALOG_ID, key: fromSession ? `adopt:${fromSession.webuiId}` : 'new', opener, title: adopt ? t('New persistent profile') : t('New profile'), dialogClass: 'bwho-dialog bnew-dialog', bodyClass: 'bwho-body bnew-body', escapeToClose: true,
-    onClose: () => { st.closed = true; try { picker.close(); } catch { /* none */ } try { app.ws?.offGlobal?.(onGlobal); } catch { /* none */ } if (!st.created && !st.handoff) { try { onDismissed?.(); } catch { /* none */ } } }, kind: 'form' }); // (verify r3: a handoff to the reopened dialog is no dismissal)
+    onClose: () => { st.closed = true; try { picker.close(); } catch { /* none */ } try { proxyField.stop(); } catch { /* none */ } try { app.ws?.offGlobal?.(onGlobal); } catch { /* none */ } if (!st.created && !st.handoff) { try { onDismissed?.(); } catch { /* none */ } } }, kind: 'form' }); // (verify r3: a handoff to the reopened dialog is no dismissal)
   if (shell.raised) return shell.overlay._newProfile || { shell, close: () => shell.close() };   // raised: the same conversation's (or the plain) New profile, as it was
   const body = shell.body;
 
@@ -145,7 +145,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
   // ── B-8b87: THE PROXY — the address alone and its login from the vault; offered for a browser THIS machine starts (a paired
   //    machine's, or one VibeSpace only connects to, takes none — the server refuses it by name too) ──
   const proxyWrap = el('div', 'bnew-proxy');
-  const proxyField = mountProxyField(proxyWrap, { fetchJson });
+  const proxyField = mountWayField(proxyWrap, { app, fetchJson });
   body.appendChild(proxyWrap);
   const proxyOffered = () => adopt !== 'keep' && !st.host && st.provider !== 'cdp' && !/^cloud:/.test(String(st.provider || ''));   // B-8b87 cure: a cloud browser runs at its vendor
   const syncProxy = () => { proxyWrap.style.display = proxyOffered() ? '' : 'none'; };
@@ -404,10 +404,10 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, who:
     // B-8b87 cure: BUSY before the login is saved — a second press while it is saved sends no second create
     st.busy = true; create.disabled = true;
     const unbusy = () => { st.busy = false; create.disabled = false; };
-    const pv = proxyOffered() ? await proxyField.read() : { ok: true, proxy: null, proxyCredential: null };
+    const pv = proxyOffered() ? await proxyField.read() : { ok: true, proxy: null, proxyCredential: null, exitVia: null };
     if (st.closed) return;
     if (!pv.ok) { unbusy(); say(proxyWords(pv.code, t, pv.error, { act: 'save', word: pv.word }), proxyDoor(pv.code, pv.word)); if (pv.focus) pv.focus.focus(); return; }
-    const c = createBody({ label: nameInput.value, provider: st.provider, host: st.host, cdpPort: portInput.value, mode: whoMode(), who, adopt, browser, cloneFrom, proxy: pv.proxy, proxyCredential: pv.proxyCredential });
+    const c = createBody({ label: nameInput.value, provider: st.provider, host: st.host, cdpPort: portInput.value, mode: whoMode(), who, adopt, browser, cloneFrom, proxy: pv.proxy, proxyCredential: pv.proxyCredential, exitVia: pv.exitVia });
     if (!c.ok) { unbusy(); say(createRefusalWords({ code: c.code }, t)); (c.field === 'label' ? nameInput : c.field === 'cdpPort' ? portInput : picker).focus(); return; }
     st.busy = true; create.disabled = true; cancel.disabled = true; picker.setBusy(true);
     const cloneName = cloneFrom ? String(((st.cloneSources || []).find((x) => x && x.id === cloneFrom) || {}).label || cloneFrom) : '';

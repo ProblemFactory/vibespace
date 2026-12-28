@@ -17600,9 +17600,65 @@ export default {
   "Through its proxy {address}": "经它的代理 {address}", // B-8b87: a browser profile's proxy and its login
   "Move the password to the vault": "把密码移入保险库", // B-8b87: a browser profile's proxy and its login
   "Its proxy address carries its password, which is never used — one press keeps it in the vault as this proxy's login and removes it from the profile": "它的代理地址里带着密码，这个密码从不使用——点一下就把它作为这个代理的登录信息存进保险库，并从配置里删掉", // B-8b87: a browser profile's proxy and its login
+  // row B-1c15: which way a browser profile goes out: this server, a proxy, or a paired computer
+  "In the running browser: {value}, from the computer it goes out by": "正在运行的浏览器里是 {value}，来自它的出口电脑",
+  "Automatic follows the computer it goes out by. That computer did not say it, so it acts as this machine's": "「自动」跟随它的出口电脑。那台电脑没有说明这一项，所以按这台机器的来",
+  "Automatic follows the computer it goes out by. That computer is asked when the browser starts": "「自动」跟随它的出口电脑，浏览器启动时会向那台电脑询问",
+  "Goes out by…": "网络出口…",
+  "Which way this profile goes out: this server, a proxy with its login (kept in the vault), or one of your paired computers": "这个配置从哪里上网：这台服务器、一个代理（登录保存在保险库里），或者你配对的一台电脑",
+  "Which way {label} goes out": "{label} 从哪里上网",
+  "{label} goes out by that computer from its next start": "{label} 下次启动后从那台电脑上网",
+  "{label} goes out by this server from its next start": "{label} 下次启动后从这台服务器上网",
+  "The paired computer that this browser goes out by is not connected. It never goes out another way, so nothing opens until that computer is back.": "这个浏览器的出口电脑没有连接。它绝不会改走别的路，所以在那台电脑回来之前什么都打不开。",
+  "The computer that this browser went out by is not paired any more. Choose another way out for this profile.": "这个浏览器原来的出口电脑已经不再配对。请为这个配置另选一个出口。",
+  "The VibeSpace agent on that computer is too old to lend its network to a browser. Update that agent first.": "那台电脑上的 VibeSpace 代理程序太旧，不能把网络借给浏览器。请先更新它。",
+  "That computer could not say which addresses are its own, so it lends its network to no browser now. Try again later.": "那台电脑说不清哪些地址是它自己的，所以现在不把网络借给任何浏览器。请稍后再试。",
+  "The way out through that computer could not be opened. Try again in a moment.": "没能打开经由那台电脑的出口。请稍后再试。",
+  "That computer does not lend its network to this conversation.": "那台电脑不把网络借给这个对话。",
+  "Choose the computer that this browser goes out by.": "请选择这个浏览器从哪台电脑上网。",
+  "A profile goes out by a proxy or by a paired computer. Choose one of the two.": "一个配置要么走代理，要么走配对的电脑，请只选一种。",
+  "Which computer this profile goes out by could not be read. Choose it again.": "读不出这个配置从哪台电脑上网。请重新选择。",
+  "This profile goes out by a paired computer, which this VibeSpace cannot do for it. Choose another way out.": "这个配置从一台配对的电脑上网，但这个 VibeSpace 做不到。请另选一个出口。",
+  "Only a browser that runs on this server can go out by a paired computer.": "只有在这台服务器上运行的浏览器才能从配对的电脑上网。",
+  "A cloud browser runs at its vendor and goes out from there. It cannot go out by a paired computer.": "云端浏览器在它的服务商那里运行，也从那里上网，不能走配对的电脑。",
+  "This profile attaches to a browser that VibeSpace does not start. That browser goes out by its own settings.": "这个配置连接的是一个不由 VibeSpace 启动的浏览器，那个浏览器按它自己的设置上网。",
+  "Its VibeSpace agent is too old to lend its network to a browser. Update that agent first.": "它的 VibeSpace 代理程序太旧，不能把网络借给浏览器。请先更新它。",
+  "Not connected now. While it is away this browser opens nothing, and it never goes out another way.": "现在没有连接。它不在的时候，这个浏览器什么都打不开，也绝不会改走别的路。",
+  "Connected. Time zone {zone}, as that computer says.": "已连接。时区 {zone}，由那台电脑告知。",
+  "Connected. It does not say its time zone.": "已连接。它没有告知自己的时区。",
+  "Reached over SSH and not connected now. Whether it can do this shows when the browser starts.": "通过 SSH 访问，现在没有连接。能不能这样用，要到浏览器启动时才知道。",
+  "Every conversation may use its network.": "每个对话都可以使用它的网络。",
+  "Only what its own list names may use its network: 1 entry. Any other conversation is refused this browser.": "只有它自己的名单里的才能使用它的网络：1 项。其他对话用不了这个浏览器。",
+  "Only what its own list names may use its network: {n} entries. Any other conversation is refused this browser.": "只有它自己的名单里的才能使用它的网络：{n} 项。其他对话用不了这个浏览器。",
+  "No conversation may use its network yet, so only you can drive this browser.": "还没有任何对话可以使用它的网络，所以这个浏览器只有你自己能操作。",
+  "goes out by {computer}": "从 {computer} 上网",
+  "goes out by a paired computer": "从配对的电脑上网",
+  "another way out from its next start": "下次启动后换一个出口",
+  "The running browser still goes out by {computer}.": "正在运行的浏览器仍然从 {computer} 上网。",
+  "{way} from its next start": "下次启动后{way}",
+  "The running browser still goes out as it did when it was started.": "正在运行的浏览器仍然走它启动时的出口。",
+  "Its own network is open to this browser too.": "它的局域网也对这个浏览器开放。",
+  "Public sites only.": "只能打开公网上的网站。",
+  "Time zone in use: {zone}, as that computer said when the browser started.": "正在使用的时区：{zone}，浏览器启动时由那台电脑告知。",
+  "That computer did not say its time zone, or you set this profile's own.": "那台电脑没有告知时区，或者你为这个配置单独设置了时区。",
+  "{computer} is not connected. This browser goes out only by it, so nothing opens until it is back.": "{computer} 没有连接。这个浏览器只从它上网，所以在它回来之前什么都打不开。",
+  "{computer} does not lend its network to whoever drives this browser now, so nothing opens.": "{computer} 不把网络借给现在操作这个浏览器的对话，所以什么都打不开。",
+  "The way out of this browser is not open ({code}).": "这个浏览器的出口没有打开（{code}）。",
+  "goes out by a paired computer that does not lend this conversation its network": "从一台配对的电脑上网，而那台电脑不把网络借给这个对话",
+  "That computer is set not to lend its network. Only somebody at that computer can change that.": "那台电脑被设置为不借出网络。只有坐在那台电脑前的人才能更改。",
+  "This server cannot read its list of paired computers now. Try again in a moment.": "这台服务器现在读不出配对电脑的列表。请稍后再试。",
+  "Goes out by": "网络出口",
+  "This server": "这台服务器",
+  "A proxy": "代理",
+  "A paired computer": "配对的电脑",
+  "Sites see that computer's address, as if you were sitting there. The browser itself stays on this server.": "网站看到的是那台电脑的地址，就像你坐在它前面一样。浏览器本身仍在这台服务器上运行。",
+  "Your paired computers could not be read.": "读不出你配对的电脑。",
+  "No computer is paired with this VibeSpace yet.": "还没有电脑与这个 VibeSpace 配对。",
+  "Pair a computer…": "配对一台电脑…",
+  "Its own network too": "也能访问它的局域网",
+  "Pages and agents in this browser can then also reach the printers, the router and any company network of that computer. Without it, only public sites open. Tick it as well if a VPN or proxy program on that computer gives sites addresses of its own: no site would open otherwise.": "打勾后，这个浏览器里的网页和 Agent 也能碰到那台电脑旁边的打印机、路由器，以及它所在的公司内网。不打勾，只能打开公网上的网站。如果那台电脑上的 VPN 或代理软件会给网站分配它自己的地址，也需要打勾，否则一个网站都打不开。",
+  "Who can use its network…": "谁能使用它的网络…",
   "Proxy…": "代理…", // B-8b87: a browser profile's proxy and its login
-  "This profile's proxy and its login (kept in the vault)": "这个配置的代理及其登录信息（存在保险库里）", // B-8b87: a browser profile's proxy and its login
-  "Proxy of {label}": "{label} 的代理", // B-8b87: a browser profile's proxy and its login
   "Applied at the browser's next start.": "浏览器下次启动时生效。", // B-8b87: a browser profile's proxy and its login
   "{label} goes through its proxy from its next start": "{label} 从下次启动起经它的代理上网", // B-8b87: a browser profile's proxy and its login
   "{label} has no proxy from its next start": "{label} 从下次启动起不再使用代理", // B-8b87: a browser profile's proxy and its login
@@ -17628,15 +17684,15 @@ export default {
   "The vault is locked — press Unlock…, then save.": "保险库已锁定——请按「解锁…」，然后保存。", // B-8b87 cure: a proxy's refusals in the page's words
   "The vault is not set up yet — press Set up the vault…, then try again.": "保险库还没有设置——请按「设置保险库…」，然后再试一次。", // B-8b87 cure: a proxy's refusals in the page's words
   "A cloud browser runs at its vendor, where a proxy on this machine cannot reach it — clear the proxy, or set one in the vendor's own settings.": "云端浏览器运行在服务商那里，这台机器上的代理够不到它——请清空代理，或在服务商自己的设置里设代理。", // B-8b87 cure: a proxy's refusals in the page's words
-  "Its proxy login is no longer in the vault — choose its login again in Proxy….": "它的代理登录已不在保险库中——请在「代理…」里重新选择登录。", // B-8b87 cure: a proxy's refusals in the page's words
+  "Its proxy login is no longer in the vault — choose its login again under “Goes out by…”.": "它的代理登录已不在保险库中——请在「网络出口…」里重新选择登录。", // B-8b87 cure: a proxy's refusals in the page's words
   "Its proxy login could not be read from the vault ({code}).": "无法从保险库读取它的代理登录（{code}）。", // B-8b87 cure: a proxy's refusals in the page's words
   "Its proxy address carries its password, which is never used — move it to the vault first.": "它的代理地址里带着密码，这个密码从不使用——请先把它移入保险库。",
   "The proxy password is in the vault now — the profile keeps the address alone": "代理密码已存入保险库——配置里只留地址",
   "Could not open the browser": "无法打开浏览器",
-  "Its proxy is socks4, which cannot carry a site's name — give an http, https or socks5 proxy in Proxy….": "它的代理是 socks4，无法传递网站的名称——请在「代理…」里填写 http、https 或 socks5 代理。", // B-8b87 cure: a proxy's refusals in the page's words
+  "Its proxy is socks4, which cannot carry a site's name — give an http, https or socks5 proxy under “Goes out by…”.": "它的代理是 socks4，无法传递网站的名称——请在「网络出口…」里填写 http、https 或 socks5 代理。", // B-8b87 cure: a proxy's refusals in the page's words
   "This profile attaches to a browser VibeSpace does not start — that browser keeps its own proxy settings.": "这个配置连接的是一个不由 VibeSpace 启动的浏览器——那个浏览器保留它自己的代理设置。", // B-8b87 cure: a proxy's refusals in the page's words
   "The browser's proxy could not be put in its config — the browser was not started without it.": "无法把代理写进浏览器的配置——浏览器没有在不走代理的情况下启动。", // B-8b87 cure: a proxy's refusals in the page's words
-  "Its proxy address cannot be read — give it again in Proxy….": "无法读取它的代理地址——请在「代理…」里重新填写。", // B-8b87 cure: a proxy's refusals in the page's words
+  "Its proxy address cannot be read — give it again under “Goes out by…”.": "无法读取它的代理地址——请在「网络出口…」里重新填写。", // B-8b87 cure: a proxy's refusals in the page's words
   "The login is saved in the vault, but the profile could not be written — press «Move the password to the vault» again.": "登录已存入保险库，但配置没能写入——请再按一次「把密码移入保险库」。", // B-8b87 cure: a proxy's refusals in the page's words
   "A login's user name cannot hold a space or #, and is at most 128 characters.": "登录的用户名不能包含空格或 #，最长 128 个字符。", // B-8b87 cure: a proxy's refusals in the page's words
   "The proxy could not be used ({code}).": "无法使用这个代理（{code}）。", // B-8b87 cure: a proxy's refusals in the page's words

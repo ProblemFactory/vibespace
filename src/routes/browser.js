@@ -227,7 +227,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   kept_note_unwritten: 503, kept_note_timeout: 503, kept_note_unreadable: 503,   // r3786: a start that could not be kept AND could not start without its folder (rung C) — refused by name, nothing started
   kept_reconcile_unfinished: 503, kept_records_unfinished: 503,   // r4099: the same for a browser handed past the kept reconcile's bound (r15944: or the conversations' records') — not kept — on rung C
   // row B-1c15: a profile that goes out by a paired computer, each refusal by name
-  exit_not_allowed: 403, exit_taken: 403, exit_and_proxy: 400, exit_unusable: 400, exit_off_machine: 400, exit_cloud_browser: 400, exit_external_browser: 409, exit_by_computer: 409, exit_unpaired: 409, exit_asleep: 409, exit_old_agent: 409, exit_unsure: 409, exit_not_open: 409, exit_failed: 502, op_not_allowed: 403, 'hosts-unread': 503,
+  exit_not_allowed: 403, exit_taken: 403, exit_forbidden: 403, exit_unread: 503, exit_and_proxy: 400, exit_unusable: 400, exit_off_machine: 400, exit_cloud_browser: 400, exit_external_browser: 409, exit_by_computer: 409, exit_unpaired: 409, exit_asleep: 409, exit_old_agent: 409, exit_unsure: 409, exit_not_open: 409, exit_failed: 502, op_not_allowed: 403, 'hosts-unread': 503,
   proxy_cloud_browser: 400, proxy_off_machine: 400, bad_proxy_credential: 400, bad_proxy_inline_credential: 400, proxy_unusable: 409, proxy_password_in_profile: 409, proxy_scheme_unsupported: 409, proxy_external_browser: 409, egress_proxy_missing: 409, proxy_credential_unreadable: 423,
   'bad-size': 400, size_out_of_bounds: 400, not_your_window: 403, // lane launch-picture-size: a fixed picture size refused by name
   source_not_found: 404, source_same_machine_only: 409, source_leased: 409, source_still_running: 409, source_no_folder: 409, clone_too_big: 413, clone_failed: 500, clone_unsupported_platform: 400, clone_agent_too_old: 400,
@@ -360,6 +360,7 @@ function fail(res, e) {
     // B-7aef (主开发 r2863): a password still in a profile's proxy address names THAT profile (an id, never the word) — its press on the
     // person's page is the profile's own move; an agent's route never carries it (the press is the owner's page only: r2686 law 1)
     ...(!agentRoad && e?.code === 'proxy_password_in_profile' && typeof e?.profileId === 'string' && ID_RE.test(e.profileId) ? { profileId: e.profileId } : {}),
+    ...(!agentRoad && e?.code === 'exit_old_agent' && typeof e?.computer === 'string' ? { computer: e.computer } : {}),   // row B-1c15: whose agent is too old: the press beside the words updates that one
     ...(e?.failed && typeof e.failed === 'object' ? { failed: agentRoad ? agentFailed(e.failed) : e.failed } : {}), // B-a470: an engine plugin's OWN error (its code, message, what Node denied it) — every door quotes it; an agent's, without the hub's path
     ...rulingExtras(e), ...(res.locals && res.locals.recipe ? { recipe: res.locals.recipe } : {}) });
 }
@@ -868,6 +869,13 @@ router.post('/api/browser/profiles/:id/egress', async (req, res) => {
   if (typeof k.keepEgress !== 'function') return res.status(503).json({ error: 'the exit check is not available on this server', code: 'unavailable' });
   try { const r = await k.keepEgress(req.params.id, req.body && typeof req.body === 'object' ? req.body : {}); if (r.ok) return answerKept(k, res, r); return res.status(EXIT_STATUS[r.code] || 422).json(r); }
   catch (e) { return res.status(500).json({ error: String((e && e.message) || e), code: 'error' }); }
+});
+// row B-1c15 (主开发 r18555): THE PAIRED COMPUTERS that a profile's «Goes out by» offers, each with whether it can lend its network now, the time zone it says and whose conversations may use that network. The person's alone
+router.get('/api/browser/exit-computers', async (req, res) => {
+  if (refuseHost(req, res) || refuseAgentBearer(req, res, EXIT_VIA_IS_USERS)) return;
+  const k = keeperOr503(res); if (!k) return;
+  if (typeof k.exitOffers !== 'function') return res.status(503).json({ error: 'this server lends no paired computer\'s network', code: 'unavailable' });
+  try { return res.json({ ok: true, computers: await k.exitOffers({ by: pressOfReq(req) }) }); } catch (e) { return fail(res, e); }
 });
 // row B-1c15 (the owner 2026-12-28 «D», 主开发 r18630): THIS SERVER'S OWN EXIT, for the browsers without a proxy (src/server/server-exit.js) — what is kept and why, a person's check, a person's word (typed · confirmed · cleared · handed back to
 // VibeSpace). What VibeSpace asks by itself has no route: nobody can make it ask. No agent's token, no CLI verb, no automation verb
@@ -1976,10 +1984,13 @@ function agentDigest(k, f) {
   const B = require('../browser-profiles.js');
   // identity verify r2 (2026-09-28): the WHOLE digest through the ONE agent view — every profile row through
   // agentProfileView, other conversations' lease / grant / ephemeral / claim rows without their keys and session ids
+  asksExit(k, f);
   return B.agentDigestView(k.list(), agentFactsOf(f), (id) => k.profile(id));
 }
 /** The asking conversation's admission facts (the ONE shape every agent view takes). */
-const agentFactsOf = (f) => ({ browserKey: f.browserKey, taskIds: f.taskIds, inheritedTaskIds: f.inheritedTaskIds || [], groupsUnreadable: f.groupsUnreadable, ...(Array.isArray(f.conversationKeys) ? { conversationKeys: f.conversationKeys } : {}), ...(f.forkOf ? { forkOf: f.forkOf } : {}), ...(typeof f.nameOf === 'function' ? { nameOf: f.nameOf } : {}) });   // lane grants-unify: + the keys the store names it by
+const agentFactsOf = (f) => ({ browserKey: f.browserKey, taskIds: f.taskIds, inheritedTaskIds: f.inheritedTaskIds || [], groupsUnreadable: f.groupsUnreadable, ...(Array.isArray(f.conversationKeys) ? { conversationKeys: f.conversationKeys } : {}), ...(f.forkOf ? { forkOf: f.forkOf } : {}), ...(typeof f.nameOf === 'function' ? { nameOf: f.nameOf } : {}), ...(typeof f.exitNo === 'function' ? { exitNo: f.exitNo } : {}) });   // lane grants-unify: + the keys the store names it by
+/** row B-1c15: …and does the computer that a profile goes out by lend this conversation its network? Asked of the keeper for each profile an agent's view draws */
+const asksExit = (k, f) => { if (typeof k.exitRefuses === 'function') f.exitNo = (id) => k.exitRefuses(id, f); };
 router.get('/api/agent/browser/profiles', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = await agentFacts(req, res); if (!f) return;
@@ -3302,6 +3313,7 @@ router.get('/api/agent/browser/backend', async (req, res) => {
     const B = require('../browser-profiles.js');
     // …and the view's lease / claim rows likewise (identity verify r2, 2026-09-28: they rode whole — another
     // conversation's key + webui session id — for ANY profile named by ref, admitted or not)
+    asksExit(k, f);
     const agent = B.agentDigestView({ leases: v.leases, blocked: v.blocked }, agentFactsOf(f));
     res.json({ ...v, leases: agent.leases, blocked: agent.blocked, profile: B.agentProfileView(p, agentFactsOf(f), { mediated: !!(v.profile && v.profile.mediated) }), attachments: set.attachments.map((a) => ({ ...a, chip: k.chipFor(k.profile(a.profileId) || { provider: 'chromium' }) })), me: f.browserKey });
   } catch (e) { fail(res, e); }

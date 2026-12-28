@@ -4,7 +4,8 @@
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell } from './utils.js';
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
-import { mountProxyField } from './browser-proxy-field.js';
+import { agentUpdateAction } from './agent-update-door.js'; // row B-1c15: that computer's agent is too old to lend its network
+import { mountWayField } from './browser-way-field.js'; // row B-1c15: this server, a proxy, or a paired computer
 import { proxyWords, proxyDoor } from './browser-proxy-model.js';
 import { showUnlock, showSetup, unlockThen, vaultFacts } from './vault-unlock.js';
 import { joinSentences } from './browser-exit-words.js';   // B-7aef r2927: a road's own sentence, then the proxy's
@@ -16,7 +17,7 @@ export function openProxyDialog(app, r, { onDone = null, onClose = null } = {}) 
   let sh = null;   // B-acb9: this call's form, or the live one a raise hands back — 'done' only after one of ITS own saves
   const label = String((r && (r.label || r.id)) || '');
   let field = null;
-  const shell = createModalShell({ id: 'browser-proxy-dialog', key: String(r.id), opener: 'person', title: t('Proxy of {label}', { label }), dialogClass: 'bwho-dialog bproxy-dialog', onClose: () => { try { onClose?.(sh && SAVED.has(sh.overlay) ? 'done' : 'cancelled'); } catch { /* the caller's own */ } },
+  const shell = createModalShell({ id: 'browser-proxy-dialog', key: String(r.id), opener: 'person', title: t('Which way {label} goes out', { label }), dialogClass: 'bwho-dialog bproxy-dialog', onClose: () => { field?.stop(); try { onClose?.(sh && SAVED.has(sh.overlay) ? 'done' : 'cancelled'); } catch { /* the caller's own */ } },
     unsaved: { isDirty: () => !!field && field.isDirty(), save: () => doSave() }, kind: 'form' });
   sh = shell;
   if (shell.raised) return shell;
@@ -26,7 +27,7 @@ export function openProxyDialog(app, r, { onDone = null, onClose = null } = {}) 
     const movePress = btn(t('Move the password to the vault'), () => doMove(), 'bproxy-move');
     shell.body.append(legacy, movePress);
   }
-  field = mountProxyField(shell.body, { proxy: r.proxyPasswordInProfile ? '' : String(r.proxy || ''), credential: String(r.proxyCredential || ''), fetchJson });
+  field = mountWayField(shell.body, { app, exitVia: r.exitVia || null, proxy: r.proxyPasswordInProfile ? '' : String(r.proxy || ''), credential: String(r.proxyCredential || ''), fetchJson });
   shell.body.appendChild(el('div', 'bnew-hint', t('Applied at the browser\'s next start.')));
   const refusal = noteLine('bwho-refusal bnew-refusal', '', { warn: true });
   refusal.style.display = 'none';
@@ -59,11 +60,11 @@ export function openProxyDialog(app, r, { onDone = null, onClose = null } = {}) 
     try {
       const v = await field.read();
       if (!v.ok) { say(proxyWords(v.code, t, v.error, { act: 'save', word: v.word }), proxyDoor(v.code, v.word)); if (v.focus) v.focus.focus(); return; }
-      const res = await fetchJson(`/api/browser/profiles/${encodeURIComponent(r.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proxy: v.proxy || '', proxyCredential: v.proxyCredential || '' }) });
+      const res = await fetchJson(`/api/browser/profiles/${encodeURIComponent(r.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...(v.exitVia ? {} : { proxy: v.proxy || '', proxyCredential: v.proxyCredential || '' }), ...(v.exitVia || r.exitVia ? { exitVia: v.exitVia } : {}) }) });   // (a computer chosen takes the proxy's place by itself)
       if (!res || res.error) { say(proxyWords(res && res.code, t, res && res.error, { act: 'save', word: res && res.word }), proxyDoor(res && res.code, res && res.word)); return; }
       // the exit check (主开发 17:04Z): a kept exit belongs to the road it was kept for — this change forgot it, said in place
       const forgot = !!(res.changed && res.changed.exitForgotten);
-      showToast((v.proxy ? t('{label} goes through its proxy from its next start', { label }) : t('{label} has no proxy from its next start', { label })) + (forgot ? ' — ' + t('its kept exit is forgotten (it belonged to the old proxy); check it again') : ''), { duration: 8000 });
+      showToast(v.exitVia ? t('{label} goes out by that computer from its next start', { label }) : (v.proxy ? t('{label} goes through its proxy from its next start', { label }) : r.exitVia ? t('{label} goes out by this server from its next start', { label }) : t('{label} has no proxy from its next start', { label })) + (forgot ? ' — ' + t('its kept exit is forgotten (it belonged to the old proxy); check it again') : ''), { duration: 8000 });
       SAVED.add(shell.overlay);
       shell.close();
       try { onDone?.(); } catch { /* the panel reloads on its own */ }
@@ -88,7 +89,7 @@ export function sayProxyRefusal(r, what, { act = 'start', said = '' } = {}) {
   const moveId = door === 'move' ? id : '';
   const goesOn = act === 'move' && door === 'unlock' && !!id;
   const reason = proxyWords(r && r.code, t, '', { act, word: r && r.word, goesOn });
-  showToast(said ? joinSentences(said, reason) : t('{what} — {reason}', { what, reason }), { type: 'error', duration: 9000, ...(door === 'move' ? (moveId ? { action: { label: t('Move the password to the vault'), run: () => moveProxyPassword(moveId) } } : {}) : goesOn ? { action: { label: t('Unlock…'), run: () => unlockThen(() => { if ((vaultFacts() || {}).state === 'unlocked') moveProxyPassword(id); }, { here: true }) } } : door ? { action: { label: door === 'setup' ? t('Set up the vault…') : t('Unlock…'), run: () => { try { (door === 'setup' ? showSetup : showUnlock)(); } catch { /* the vault's own window */ } } } } : {}) });
+  showToast(said ? joinSentences(said, reason) : t('{what} — {reason}', { what, reason }), { type: 'error', duration: 9000, ...(door === 'move' ? (moveId ? { action: { label: t('Move the password to the vault'), run: () => moveProxyPassword(moveId) } } : {}) : r && r.code === 'exit_old_agent' ? { action: agentUpdateAction(r.computer || null) } : goesOn ? { action: { label: t('Unlock…'), run: () => unlockThen(() => { if ((vaultFacts() || {}).state === 'unlocked') moveProxyPassword(id); }, { here: true }) } } : door ? { action: { label: door === 'setup' ? t('Set up the vault…') : t('Unlock…'), run: () => { try { (door === 'setup' ? showSetup : showUnlock)(); } catch { /* the vault's own window */ } } } } : {}) });
 }
 const MOVING = new Set();   // B-7aef r2927: one move at a time per profile on the toast roads — a second press while the first is out asks nothing
 /** The press itself (主开发 r2686): the HUB moves the word — this page posts the profile's id ONLY (the word crosses no page, address

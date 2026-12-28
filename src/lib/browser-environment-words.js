@@ -37,6 +37,7 @@ export function placeLeakWords(isolated, t) {
 /** What «Automatic» means right now, for one setting (the form model's autoSaidOf row). */
 export function autoWords(a, t) {
   if (a && a.said === 'engine_takes_none') return t('The browser this profile runs on takes no time zone or language from VibeSpace. With «Automatic» set by you it cannot start: choose «This machine\'s».');
+  if (a && a.computer) return a.value ? t('In the running browser: {value}, from the computer it goes out by', { value: String(a.value) }) : a.silent ? t('Automatic follows the computer it goes out by. That computer did not say it, so it acts as this machine\'s') : t('Automatic follows the computer it goes out by. That computer is asked when the browser starts');   // row B-1c15
   if (a && a.server) return a.value ? t('Automatic now: {value}, from this server\'s exit', { value: String(a.value) }) : t('Automatic follows this server\'s exit. That does not name it yet, so it acts as this machine\'s');   // row B-1c15
   if (a && a.value) return t('Automatic now: {value} — from the kept exit', { value: String(a.value) });
   return t('Automatic follows the kept exit — none is kept yet, so it acts as this machine\'s');

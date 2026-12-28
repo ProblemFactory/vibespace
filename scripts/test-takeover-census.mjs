@@ -86,6 +86,7 @@ export const CENSUS = [
   ['connections-dialog.js', 'textarea', 'text', 'row B-2565 U4: a connection\'s commands after a sign-in, one a line'],
   ['browser-environment-dialog.js', 'textarea', 'text', 'B-9584 U3: the sites that may read the place, one address a line (text: a person\'s)'],
   ['browser-exit-dialog.js', 'input', 'text', 'the exit check: «Check the exit…» — the check address (when none is set), the public address, the country and the time zone read or typed (text: a person\'s, never driven by an agent)'],
+  ['browser-way-field.js', 'input', 'control', 'row B-1c15: «Goes out by» — this server, a proxy or a paired computer, which computer, and its own network too (radios and a box: a person\'s, never driven by an agent)'],
   ['browser-proxy-field.js', 'input', 'text', 'B-8b87: a browser profile\'s proxy — its address, a new login\'s user name and password (text: typed, never driven by an agent; the password goes to the vault\'s own route at once)'],
   ['browser-proxy-field.js', 'select', 'choice', 'B-8b87: the proxy\'s login — No login / a saved login for THAT address / New login… (choice)'],
   ['browser-passkeys-view.js', 'input', 'control', 'the Passkeys table\'s agents-off switch (a checkbox — lane passkey-ui; composed at the 2.369.261 integration)'],

@@ -56,7 +56,7 @@ const UNCUT = Object.freeze(['keys', 'exits', 'windows', 'signin']);
  *  exit-reach session / group / everyone, window-reach session / self-open / group / everyone, the model conversation /
  *  group / everyone). */
 const VIA = Object.freeze({ conversation: 'self', own: 'self', session: 'self', self: 'self', 'self-open': 'self', task: 'group', group: 'group', all: 'everyone', everyone: 'everyone', team: 'team' });   // `team` (row B-5418): by its place in a team, as the lead or by a share; the hub's word, no door's
-const LISTED_REFUSALS = Object.freeze(['excepted', 'groups_unreadable', 'unknown_shape', 'vault_locked', 'not_open', 'vault_use_marks_unread', 'marks_undecided', 'automation_unread', 'window_reach_unread', 'fork_pending']);   // row B-f7b2: + a key a copy that waits may use only once its own conversation is known   // the automation store's next touch: + the keys could not be read (its own row)   // r3205 (2): + an undecided vault-use row (listed as unknown)   // r3104 (a): + the vault-use marks held (listed as unknown, never dropped)
+const LISTED_REFUSALS = Object.freeze(['excepted', 'groups_unreadable', 'unknown_shape', 'vault_locked', 'not_open', 'vault_use_marks_unread', 'marks_undecided', 'automation_unread', 'window_reach_unread', 'fork_pending', 'exit_not_allowed']);   // row B-f7b2: + a key a copy that waits may use only once its own conversation is known   // the automation store's next touch: + the keys could not be read (its own row)   // r3205 (2): + an undecided vault-use row (listed as unknown)   // r3104 (a): + the vault-use marks held (listed as unknown, never dropped)
 const RANK = Object.freeze({ self: 0, team: 0.5, group: 1, everyone: 2 });
 const str = (v) => (v === undefined || v === null ? '' : String(v));
 
@@ -72,6 +72,7 @@ function rowOf(a) {
     return { ...base, state: a.request === true ? 'request' : 'ok', via, ...(via === 'group' && a.groupId ? { groupId: str(a.groupId) } : {}), ...(via === 'team' ? { team: teamWay(a.team) } : {}) };
   }
   if (!LISTED_REFUSALS.includes(a.code)) return null;
+  if (a.code === 'exit_not_allowed') return { ...base, state: 'closed', code: a.code };   // row B-1c15: a browser profile that goes out by a paired computer, whose own list does not have this conversation
   if (a.code === 'fork_pending') return { ...base, state: 'closed', code: a.code };   // row B-f7b2: not now; its words say until when
   if (a.code === 'not_open') return { ...base, state: 'closed' };   // B-e630: a resource this conversation may not use (its grant row names others) — listed with its door
   if (a.code === 'excepted') return { ...base, state: 'excepted', ...(a.except && typeof a.except === 'object' ? { except: { kind: a.except.kind === 'group' ? 'group' : 'conversation', id: str(a.except.id || a.except.key) } } : {}) };

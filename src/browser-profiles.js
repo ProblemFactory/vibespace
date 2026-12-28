@@ -2174,6 +2174,7 @@ function agentProfileView(p, facts = {}, extra = {}) {
   }
   out.scope = scopeOf(p);
   out.use = agentUseOf(p, facts);
+  if (out.use.you && typeof facts.exitNo === 'function' && facts.exitNo(p.id) === true) out.use = { ...out.use, you: false, via: null, computer: true };   // row B-1c15: its own list has this conversation, the computer it goes out by lends it nothing (the keeper's exitRefuses)
   return out;
 }
 /**

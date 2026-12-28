@@ -1,6 +1,8 @@
 // A BROWSER PROFILE'S PROXY, AS THE PERSON TYPES IT (B-8b87, lane cli-update-needs-nothing). PURE — the client's mirror of
 // src/browser-profiles.js normalizeProxy (the server judges again, and its word wins): the address alone (`scheme://host:port` for
 // http, https or socks5), its login a vault entry `proxy-login:<scheme>://<host>:<port>#<user>` saved for THAT proxy.
+import { WAY_REFUSALS, wayWords } from './browser-way-words.js';   // row B-1c15: the other way out, a paired computer
+
 const SCHEMES = Object.freeze(['http', 'https', 'socks5']);
 const DEFAULT_PORT = Object.freeze({ http: 80, https: 443, socks5: 1080 });
 const ADDR_RE = /^(https?|socks4a?|socks5h?):\/\/(?:([^@/\s]+)@)?([A-Za-z0-9.\-_]+|\[[0-9A-Fa-f:.]+\])(?::(\d{1,5}))?\/?$/;
@@ -33,7 +35,7 @@ export function loginNameParts(name) {
 /** a user name the vault entry's name can carry (= src/browser-profiles.js PROXY_LOGIN_RE's user part) */
 export const userNameFits = (u) => !!u && u.length <= 128 && !/[\s#\u0000-\u001f\u007f]/.test(u);
 /** The refusals a person's page says by these words (the start's, the edit's, the creation's — never the server's English). */
-export const PROXY_REFUSALS = Object.freeze(['proxy_cloud_browser', 'proxy_off_machine', 'bad_proxy_credential', 'proxy_unusable', 'proxy_password_in_profile', 'proxy_scheme_unsupported', 'proxy_external_browser', 'egress_proxy_missing', 'proxy_credential_unreadable']);
+export const PROXY_REFUSALS = Object.freeze([...WAY_REFUSALS /* row B-1c15: … and the paired computer's */, 'proxy_cloud_browser', 'proxy_off_machine', 'bad_proxy_credential', 'proxy_unusable', 'proxy_password_in_profile', 'proxy_scheme_unsupported', 'proxy_external_browser', 'egress_proxy_missing', 'proxy_credential_unreadable']);
 /** The press a refusal needs, by its code and the vault's word: 'unlock' (Unlock…) | 'setup' (Set up the vault…) | null */
 export function proxyDoor(code, word = '') {
   const w = String(word || '');
@@ -55,16 +57,16 @@ export function proxyWords(code, t, error = '', { act = 'save', word = '', goesO
     case 'bad_proxy_credential': return t('That login was saved for another proxy — choose this proxy\'s login, or make a new one.');
     case 'proxy_off_machine': return t('A browser profile\'s proxy works for browsers on this machine only, for now.');
     case 'proxy_cloud_browser': return t('A cloud browser runs at its vendor, where a proxy on this machine cannot reach it — clear the proxy, or set one in the vendor\'s own settings.');
-    case 'proxy_credential_unreadable': return /proxy_login_no_entry/.test(String(word || '')) ? t('Its proxy login is no longer in the vault — choose its login again in Proxy….') : t('Its proxy login could not be read from the vault ({code}).', { code: String(word || code) });
+    case 'proxy_credential_unreadable': return /proxy_login_no_entry/.test(String(word || '')) ? t('Its proxy login is no longer in the vault — choose its login again under “Goes out by…”.') : t('Its proxy login could not be read from the vault ({code}).', { code: String(word || code) });
     case 'proxy_password_in_profile': return t('Its proxy address carries its password, which is never used — move it to the vault first.');   // its door: proxyDoor 'move'
-    case 'proxy_scheme_unsupported': return t('Its proxy is socks4, which cannot carry a site\'s name — give an http, https or socks5 proxy in Proxy….');
+    case 'proxy_scheme_unsupported': return t('Its proxy is socks4, which cannot carry a site\'s name — give an http, https or socks5 proxy under “Goes out by…”.');
     case 'proxy_external_browser': return t('This profile attaches to a browser VibeSpace does not start — that browser keeps its own proxy settings.');
     case 'egress_proxy_missing': return t('The browser\'s proxy could not be put in its config — the browser was not started without it.');
-    case 'proxy_unusable': return t('Its proxy address cannot be read — give it again in Proxy….');
+    case 'proxy_unusable': return t('Its proxy address cannot be read — give it again under “Goes out by…”.');
     case 'not_written': return act === 'move' ? t('The login is saved in the vault, but the profile could not be written — press «Move the password to the vault» again.') : t('The proxy could not be saved.');
     case 'login_needs': return t('A new login needs its user name and its password.');
     case 'proxy_user_unusable': return t('A login\'s user name cannot hold a space or #, and is at most 128 characters.');
     case 'nothing_to_move': return t('This profile\'s proxy carries no password.');
-    default: return code ? t('The proxy could not be used ({code}).', { code: String(code) }) : t('server unreachable');
+    default: return wayWords(code, t) || (code ? t('The proxy could not be used ({code}).', { code: String(code) }) : t('server unreachable'));
   }
 }

@@ -58,6 +58,9 @@ function connectUpstream(up, tlsConnect = tls.connect) {   // B-8b87 cure: `tlsC
     ? tlsConnect({ host: up.host, port: up.port, servername: net.isIP(up.host) ? undefined : up.host })
     : net.connect({ host: up.host, port: up.port });
 }
+/** row B-1c15: what a paired computer answered for a browser that goes out by it (`up.computer` = its name; src/agentd/socks-door.js: 2 = it may not be reached from there, 4 = no address for that name), as the page and the agent read it */
+const viaRefusal = (computer, host, port, code) => (code === 2 ? `"${computer}" does not open ${host}: it is that computer itself, or an address inside its own network, and this browser goes to public sites alone. The user can open that network to it ("Its own network too", under "Goes out by…" on the profile's card). A program on that computer that answers every name with an address of its own makes every site look like one`
+  : code === 4 ? `"${computer}" finds no address for ${host}` : `"${computer}" could not reach ${host}:${port} (${code})`);
 /**
  * THROUGH THE PROFILE'S PROXY: a socket to `host:port` dialled via `up` = { scheme: 'http'|'https'|'socks5', host, port,
  * auth?: { user, pass } }. The NAME goes upstream and is never resolved here. Resolves { sock, rest } (`rest` = the bytes
@@ -91,7 +94,7 @@ async function dialVia(up, host, port, { timeoutMs = 10000, tlsConnect = tls.con
         : (() => { const n = Buffer.from(host); if (n.length > 255) throw proxyErr('proxy_refused', 'a host name longer than 255 bytes'); return Buffer.concat([Buffer.from([3, n.length]), n]); })();
       s.write(Buffer.concat([Buffer.from([5, 1, 0]), addr, Buffer.from([port >> 8, port & 255])]));
       const hd = await r.take(4);
-      if (hd[1] !== 0) throw proxyErr('proxy_refused', `the profile's proxy could not reach ${host}:${port} (SOCKS5 reply ${hd[1]})`);
+      if (hd[1] !== 0) throw proxyErr('proxy_refused', up.computer ? viaRefusal(up.computer, host, port, hd[1]) : `the profile's proxy could not reach ${host}:${port} (SOCKS5 reply ${hd[1]})`);
       if (hd[3] !== 1 && hd[3] !== 3 && hd[3] !== 4) throw proxyErr('proxy_refused', `the profile's proxy answered an address type SOCKS5 does not define (${hd[3]})`);
       const alen = hd[3] === 1 ? 4 : hd[3] === 4 ? 16 : (await r.take(1))[0];
       await r.take(alen + 2);

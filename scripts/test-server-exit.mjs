@@ -56,7 +56,7 @@ if (here('②')) {
   const srv = { timezone: 'Asia/Tokyo', country: 'JP', at: T0, by: 'itself', how: 'service', service: 'geojs' }, EPH = { ephemeral: true }, NEW = { followsServer: true }, OLD = {}, SET = { environment: { timezone: { mode: 'value', value: 'Europe/Paris' } }, followsServer: true };
   const of = (m, p, s = srv) => { const e = m.environmentOf(p), r = m.resolveEnvironment(e.environment, m.keptExitOf(p, s)); return `${e.byDefault ? 'default' : 'own'}:${(r.told && r.told.timezone) || '-'}/${(r.told && r.told.language) || '-'}`; };
   const rows = [['a conversation\'s own browser', EPH, 'default:Asia/Tokyo/ja-JP'], ['a profile made since then', NEW, 'default:Asia/Tokyo/ja-JP'], ['one that existed', OLD, 'own:-/-'], ['a person\'s zone', SET, 'own:Europe/Paris/-'],
-    ['with a proxy', { ...NEW, proxy: 'http://p.example:1' }, 'own:-/-'], ['on a paired machine', { ...NEW, host: 'h-1' }, 'own:-/-'], ['by a paired computer', { ...NEW, exitVia: { host: 'h-1', reach: 'public' } }, 'own:-/-'], ['a conversation\'s that a person set back', { ephemeral: true, followsServer: false }, 'own:-/-'],
+    ['with a proxy', { ...NEW, proxy: 'http://p.example:1' }, 'own:-/-'], ['on a paired machine', { ...NEW, host: 'h-1' }, 'own:-/-'], ['by a paired computer: that one, and nothing of this server', { ...NEW, exitVia: { host: 'h-1', reach: 'public' } }, 'default:-/-'], ['a conversation\'s that a person set back', { ephemeral: true, followsServer: false }, 'own:-/-'],
     ['«Automatic» by a person, no proxy', { environment: { timezone: { mode: 'auto' } } }, 'own:Asia/Tokyo/-'], ['«Automatic» with a proxy', { proxy: 'http://p.example:1', environment: { timezone: { mode: 'auto' } } }, 'own:-/-']];
   const got = rows.map(([w, p]) => [w, of(ENV, p)]), want = rows.map(([w, , r]) => [w, r]);
   ok(J(got) === J(want), 'who follows this server\'s exit, and who does not', got);
@@ -165,7 +165,7 @@ if (here('④')) {
   ok(home && k.serverExit.kept().by === 'itself' && k.said.includes('browser-server-exit') && J(told(launchOf('vs-' + p.id))) === J(NONE), 'then it is known, the pages hear it, and the browser that runs is not touched');
   await k.stop(p.id, { why: 'user' }); await k.start(p.id, { why: 'user' }); const second = told(launchOf('vs-' + p.id)), rec = k._reg().browsers[p.id];
   await k.start(pOld.id, { why: 'user' }); await k.start(pSet.id, { why: 'user' });
-  ok(J(second) === J(JA) && rec.environment && rec.environment.byDefault === true && rec.environment.applied.timezone === 'Asia/Tokyo' && J(rec.environment.unfollowed) === '[]' && sv.ok && !('followsServer' in recOf(k, pSet.id)) && J([told(launchOf('vs-' + pOld.id)), told(launchOf('vs-' + pSet.id))]) === J([NONE, NONE]) && seen.length === 1,
+  ok(J(second) === J(JA) && rec.environment && rec.environment.byDefault === true && rec.environment.applied.timezone === 'Asia/Tokyo' && J(rec.environment.unfollowed) === '[]' && sv.ok && recOf(k, pSet.id).followsServer === false && J([told(launchOf('vs-' + pOld.id)), told(launchOf('vs-' + pSet.id))]) === J([NONE, NONE]) && seen.length === 1,
     'its next start has the zone and the language; a profile that existed, and one a person set to «this machine\'s», start as before; three more starts ask nobody', { second, old: told(launchOf('vs-' + pOld.id)), set: told(launchOf('vs-' + pSet.id)), n: seen.length });
   require('../src/store-writer.js').storeWriter().flushSync();
   const disk = JSON.parse(read0(path.join(ROOT, 'data-a', 'browser-profiles.json'))), row = B.normalizeRegistry(disk).serverExit;

@@ -1721,7 +1721,8 @@ async function runOursPage(cls, { r, head, profileId, wantsJson }) {
       const a = mine.get(p.id);
       // "Who can use it" (a list): only whether THIS conversation may, and through what — never the list, never a key
       const u = p.use || {};
-      const usedBy = u.mode !== 'only' ? 'all your conversations'
+      const usedBy = u.computer ? 'not yours: it goes out by a paired computer that does not lend this conversation its network (the user can change that under "Who can use it" on that computer)'
+        : u.mode !== 'only' ? 'all your conversations'
         : u.unreadable ? 'chosen conversations — unknown for yours right now (the Task Group list could not be read)'
           : u.you ? `chosen conversations — yours included${u.via === 'task' ? ` (${u.through || 'through its Task Group'})` : ''}`
             : 'chosen conversations — not yours (the user can add this conversation under "Who can use it" in the Agent browser panel)';

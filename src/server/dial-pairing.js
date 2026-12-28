@@ -100,6 +100,7 @@ function noteDialEvent(deviceId, event, facts = {}) {
   try { r = hosts.noteDial(deviceId, event, facts); } catch (e) { console.warn('[device] dial fact not recorded:', e.message); }
   if (event === 'accepted') { const b = facts && facts.boot ? String(facts.boot) : null; dialBootOf.set(deviceId, b); const s = agentdDials.get(deviceId); if (s) streamBoot.set(s, b); } // unit 4's cure 2: the boot rides its stream (a seat given back gets its own boot back)
   if (event === 'disconnected') { try { machineMounts.onMachineUnlinked(hosts.findByDeviceId(deviceId)?.id); } catch { } } // B-fcc7: its pull mounts unmounted at once (never a zombie FUSE entry)
+  if (event === 'accepted' || event === 'disconnected') { try { const h = hosts.findByDeviceId(deviceId); if (h) hosts.onLinkMoved?.(h.id); } catch { } } // row B-1c15: a browser that goes out by it says so (src/server/browser-keeper.js exitMoved)
   if (!r || event === 'probed') return r;
   const now = Date.now();
   if (r.changed || now - (_dialBcastAt.get(deviceId) || 0) >= 60000) { _dialBcastAt.set(deviceId, now); try { bcastAll({ type: 'hosts-updated' }); } catch { } }

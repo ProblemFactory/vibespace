@@ -96,7 +96,7 @@ for (const [f, saves] of [['src/lib/browser-proxy-dialog.js', 2], ['src/lib/brow
   const facts = {
     set: /\nconst SAVED = new WeakSet\(\);\n/.test(s),
     sig: /export function open(Proxy|Exit)Dialog\(app, r, \{ onDone = null, onClose = null \} = \{\}\) \{/.test(s),
-    hook: /onClose: \(\) => \{ try \{ onClose\?\.\(sh && SAVED\.has\(sh\.overlay\) \? 'done' : 'cancelled'\); \} catch \{ \/\* the caller's own \*\/ \} \}/.test(s),
+    hook: /onClose: \(\) => \{ (?:field\?\.stop\(\); )?try \{ onClose\?\.\(sh && SAVED\.has\(sh\.overlay\) \? 'done' : 'cancelled'\); \} catch \{ \/\* the caller's own \*\/ \} \}/.test(s),
     handed: /\n  sh = shell;\n  if \(shell\.raised\) return shell;\n/.test(s),
     saves: (s.match(/SAVED\.add\(shell\.overlay\);\n\s+shell\.close\(\);\n\s+try \{ onDone\?\.\(\); \}/g) || []).length,
     noLocal: !/let saved\b|saved = true/.test(s),

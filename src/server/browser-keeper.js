@@ -331,7 +331,7 @@ function keeper() { return installed; }
  *                    never admitted, never added to a list (identity verify r2, 2026-09-28); default none
  *   facts / runtime / limits / log / now / tickMs / guardSampleMs — injectable for the gate
  */
-function create({ exits = null /* row B-1c15: the machines' exits (src/exit-proxy.js: lendProfile, profileUpstream, endProfile, useVerdictFor, machineName), or a getter of them */, serverExitBySelf = false /* row B-1c15: may this keeper look for this server's own exit by itself? The hub's own wiring says yes; a keeper that anything else builds, and a throwaway hub, ask nobody */, serverExitSeams = null /* a suite's {lookup, tlsConnect, deadlineMs, now} for the one request of src/server/server-exit.js */, refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tell's pace (a suite's seam) */, unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} of the held registry's read again (a suite's fast clock) */, geoHold = null /* B-9584 U2c: the place hold's maker ({log, now, onEvent}) ⇒ src/server/browser-geo-hold.js create — a suite's stand-in */, dataDir, homeDir = os.homedir(), socketDirBase = null /* B-ae3c: the short socket folder's base (production: B.SOCKET_DIR_BASE; a suite hands its scratch) */, env = () => ({}), broadcast: broadcastIn = null, serverSetting = () => undefined, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js — a profile proxy's login, read by the forwarder alone */,
+function create({ tellEnded = null /* row B-1c15: who lost its browser because a computer's list changed hears it (task-groups-wiring.js tellBrowserEnded) */, exits = null /* row B-1c15: the machines' exits (src/exit-proxy.js: lendProfile, profileUpstream, endProfile, useVerdictFor, machineName, localeOf), or a getter of them */, serverExitBySelf = false /* row B-1c15: may this keeper look for this server's own exit by itself? The hub's own wiring says yes; a keeper that anything else builds, and a throwaway hub, ask nobody */, serverExitSeams = null /* a suite's {lookup, tlsConnect, deadlineMs, now} for the one request of src/server/server-exit.js */, refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tell's pace (a suite's seam) */, unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} of the held registry's read again (a suite's fast clock) */, geoHold = null /* B-9584 U2c: the place hold's maker ({log, now, onEvent}) ⇒ src/server/browser-geo-hold.js create — a suite's stand-in */, dataDir, homeDir = os.homedir(), socketDirBase = null /* B-ae3c: the short socket folder's base (production: B.SOCKET_DIR_BASE; a suite hands its scratch) */, env = () => ({}), broadcast: broadcastIn = null, serverSetting = () => undefined, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js — a profile proxy's login, read by the forwarder alone */,
   // B-7a30 unit 1': the CLI judge's one file check (injectable: the gate PLACES a stall in it), the doors' bound, the re-judge period
   // row B-98ea lane A: THE LINKED HOLDERS' witness (src/server/peer-link-engine.js) — `held(browserKey)` = a linked VibeSpace's holder
   // record names that key (it is never attached without its link's facts); `live(browserKey, facts)` = its link stands, its record
@@ -733,16 +733,22 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
   // the list as keys and ids only (the broadcast — the panel names them from its own rows; the agent's route strips it)
   // BROWSE YOURSELF (B-6ae8, the owner 4): `recordMine` = "Also record my own actions" — an opt-OUT, absent = on
   // B-8b87 cure: the proxy origin the RUNNING browser was launched with (no login, no port of ours) — undefined when none runs
-  const proxyLiveOf = (p) => { const rec = p ? reg.browsers[p.id] : null; if (!B.isLiveBrowser(rec)) return undefined; const e = rec.egress && rec.egress.proxy; return rec.proxyRoad && rec.proxyRoad.origin ? String(rec.proxyRoad.origin) : e && e.scheme ? `${e.scheme}://${e.host}:${e.port}` : null; };
+  const proxyLiveOf = (p) => { const rec = p ? reg.browsers[p.id] : null; if (!B.isLiveBrowser(rec)) return undefined; if (rec.egress && rec.egress.via) return null; const e = rec.egress && rec.egress.proxy; return rec.proxyRoad && rec.proxyRoad.origin ? String(rec.proxyRoad.origin) : e && e.scheme ? `${e.scheme}://${e.host}:${e.port}` : null; };
   // round 3: …and the login's NAME it was launched with (the forwarder keeps the login named at the start until the next start)
   const proxyLiveLoginOf = (p) => { const rec = p ? reg.browsers[p.id] : null; if (!B.isLiveBrowser(rec)) return undefined; const e = rec.egress && rec.egress.proxy; return rec.proxyRoad ? String(rec.proxyRoad.credential || '') : e ? String(e.credential || '') : ''; };
+  /** row B-1c15: the paired computer that a RUNNING browser goes out by, by its name, whether anything goes out now (`open`, else why not, by its code) and the time zone and the language this run took from it → undefined: nothing runs, null: it goes another way */
+  const exitLiveOf = (p) => {
+    const rec = p ? reg.browsers[p.id] : null, v = rec && rec.egress && rec.egress.via, x = v ? exitsOf() : null, a = v && rec.environment && rec.environment.applied; if (!B.isLiveBrowser(rec)) return undefined; if (!v) return null;
+    let r = null; try { r = x && x.profileUpstream(String(p.id)); } catch { r = null; }
+    return { host: v.host, reach: v.reach, name: viaName(v), state: !r ? 'exit_failed' : r.refused ? (r.refused.code === 'exit_not_open' && x.asleep(v.host) ? 'exit_asleep' : r.refused.code) : 'open', timezone: (a && a.timezone) || null, language: (a && a.language) || null };
+  };
   let serverExit = null;   // row B-1c15: made below, beside the exit check
   /** the exit a browser's «Automatic» follows: its profile's own, or this server's where it leaves by this server */
   const leavesHere = (p) => { const row = ENV.byThisServer(p) ? rowOf(p.provider) : null; return !!row && row.starts === true && row.tier === 1; };   // (one that this keeper starts and drives itself: a vendor's own leaves by its vendor, one that is only attached to by its own settings, an application's window is started by the app road)
   /** …does it run on an engine that does not state that it takes a time zone and a language? (its «Automatic» tells it nothing, and the form says so) */
   const engineTakesNoPlace = (p) => { const c = p.browser; if (!c || c.kind !== 'plugin') return false; try { return engs().statesEnvironment(c.id) === false; } catch { return false; } };   // (a plain no: one that is off, or that nobody could ask, says nothing)
-  const exitOf = (p, proxied) => ENV.keptExitOf(p, serverExit && leavesHere(p) ? serverExit.inForce(true, proxied) : null);   // (`proxied`: what a conversation's own browser file says of its road; without it the person's config of today)
-  const pview = (p) => (p ? { ...B.publicProfileView(p), ...(serverExit && leavesHere(p) ? { serverExit: serverExit.inForce(false), ...(engineTakesNoPlace(p) ? { engineTakesNoPlace: true } : {}) } : {}) /* row B-1c15: what its «Automatic» follows, for the person's dialog (no row of the agent's view names it) */, ...((kf) => (kf ? { keepsFolder: kf, ...(kf === 'held' && !(B.providerRow(p.provider) || {}).starts ? { keepsNoFolder: true } : {}) } : {}))(keepsFolderOf(p.id, p)) /* r12690 (1): a provider that no longer starts keeps no folder there — the page names none */, ...(proxyLiveOf(p) !== undefined ? { proxyLive: proxyLiveOf(p), proxyLiveLogin: proxyLiveLoginOf(p) } : {}), mediated: isMediated(p), agentRoad: dialogRoadOf(p).why, scope: B.scopeOf(p), use: B.useDigestOf(p), createdBy: p.createdBy || null, ...(B.isEphemeralProfile(p) ? {} : { recordMine: HM.recordsMine(p), disk: disk.diskOf(p) }) } : null); // (a conversation's own temporary browser is never browsed by the person — no switch of theirs rides its record: verify r1 H1)
+  const exitOf = (p, proxied) => ENV.keptExitOf(p, serverExit && leavesHere(p) ? serverExit.inForce(true, proxied) : null, viaPlace.get(String((p && p.id) || '')) || null);   // (`proxied`: what a conversation's own browser file says of its road; without it the person's config of today)
+  const pview = (p) => (p ? { ...B.publicProfileView(p), ...(serverExit && leavesHere(p) ? { serverExit: serverExit.inForce(false) } : {}), ...((leavesHere(p) || p.exitVia) && engineTakesNoPlace(p) ? { engineTakesNoPlace: true } : {}) /* row B-1c15: what its «Automatic» follows, for the person's dialog (no row of the agent's view names it) */, ...((kf) => (kf ? { keepsFolder: kf, ...(kf === 'held' && !(B.providerRow(p.provider) || {}).starts ? { keepsNoFolder: true } : {}) } : {}))(keepsFolderOf(p.id, p)) /* r12690 (1): a provider that no longer starts keeps no folder there — the page names none */, ...(proxyLiveOf(p) !== undefined ? { proxyLive: proxyLiveOf(p), proxyLiveLogin: proxyLiveLoginOf(p) } : {}), ...(p.exitVia || exitLiveOf(p) ? { exitLive: exitLiveOf(p) } : {}), ...(p.exitVia ? { exitName: viaName(viaOf(p)) } : {}), mediated: isMediated(p), agentRoad: dialogRoadOf(p).why, scope: B.scopeOf(p), use: B.useDigestOf(p), createdBy: p.createdBy || null, ...(B.isEphemeralProfile(p) ? {} : { recordMine: HM.recordsMine(p), disk: disk.diskOf(p) }) } : null); // (a conversation's own temporary browser is never browsed by the person — no switch of theirs rides its record: verify r1 H1)
   // ── lane grants-unify: "Who can use it" = the profile's row of the ONE grants store, mirrored as `p.grantUse` ──
   /** A conversation's browser key for the panel's spelling (null while it has none). */
   // (no resolver wired — a keeper built alone: a browser key IS the conversation key it is judged by, both ways)
@@ -830,13 +836,19 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
   //    facts, at every door that asks mayAttachL (a start, an attach, each command, the re-judge, the list an agent is shown). A linked VibeSpace's conversation stands in no machine's list: refused
   const exitsOf = () => { try { return (typeof exits === 'function' ? exits() : exits) || null; } catch { return null; } };
   const viaOf = (p) => { const x = p && p.exitVia !== undefined && p.exitVia !== null ? B.normalizeExitVia(p.exitVia) : null; return x && x.ok ? x.value : null; };
+  /** …and the one that its RUNNING browser goes out by (it holds until the next start, whatever the profile says since) · both, each computer once: whoever drives it is asked for each */
+  const viaLiveOf = (p) => { const id = String((p && p.id) || ''), rec = reg.browsers[id], e = egressProxies.get(id); if (!B.isLiveBrowser(rec) && !starting.has(id)) return null; const v = (e && e.of && e.of.via) || (rec && rec.egress && rec.egress.via) || null; return v && v.host ? { host: String(v.host), reach: v.reach } : null; };
+  const viasOf = (p) => { const a = viaOf(p), b = viaLiveOf(p); return a && b && a.host !== b.host ? [b, a] : a || b ? [b || a] : []; };
   const viaName = (via) => { const x = exitsOf(); return (via && x && x.machineName(via.host)) || (via ? via.host : ''); };
   function viaMay(p, f, line, linked, own) {
-    const via = own && own.ok ? viaOf(p) : null; if (!via) return own;
-    const x = exitsOf(), no = { ok: false, code: 'exit_not_allowed', error: `"${p.label}" goes out by the paired computer "${viaName(via)}", and this conversation may not use that computer's network — the user decides who may, under «Who can use it?» on that machine` };
+    const vias = own && own.ok ? viasOf(p) : []; for (const via of vias) { const r = viaAsk(p, via, f, line, linked); if (r) return r; } return own;
+  }
+  /** one of them asked → null (it may) or the refusal */
+  function viaAsk(p, via, f, line, linked) {
+    const x = exitsOf(), keys = (f && f.conversationKeys && f.conversationKeys.length ? f.conversationKeys : [String((f && f.browserKey) || '')]).filter(Boolean), no = { ok: false, code: 'exit_not_allowed', error: `"${p.label}" goes out by the paired computer "${viaName(via)}", and this conversation may not use that computer's network — the user decides who may, under «Who can use it?» on that machine` };
     if (linked || !x) return no;
-    const v = x.useVerdictFor(via.host, { conversationKeys: f && f.conversationKeys && f.conversationKeys.length ? f.conversationKeys : [String((f && f.browserKey) || '')].filter(Boolean), groupIds: (f && f.taskIds) || [], inheritedGroupIds: line.inherited || [], groupsUnreadable: !!((f && f.groupsUnreadable) || line.unreadable), forkOf: (f && f.forkOf) || forkOfKey(f && f.browserKey) || null });
-    return v.ok ? own : v.code === 'groups_unreadable' ? { ok: false, code: 'groups_unreadable', error: `"${p.label}" goes out by the paired computer "${viaName(via)}", whose list names a Task Group, and the Task Groups could not be read just now — run the command again in a moment` } : no;
+    const v = x.useVerdictFor(via.host, { conversationKeys: keys.length ? keys : ['unknown-caller'] /* (one that does not exist yet: «all agents» admits it, as the profile's own list does) */, groupIds: (f && f.taskIds) || [], inheritedGroupIds: line.inherited || [], groupsUnreadable: !!((f && f.groupsUnreadable) || line.unreadable), forkOf: (f && f.forkOf) || forkOfKey(f && f.browserKey) || null });
+    return v.ok ? null : v.code === 'groups_unreadable' ? { ok: false, code: 'groups_unreadable', error: `"${p.label}" goes out by the paired computer "${viaName(via)}", whose list names a Task Group, and the Task Groups could not be read just now — run the command again in a moment` } : no;
   }
   /** A CONVERSATION ON ANOTHER MACHINE (identity verify r2, 2026-09-28): the wiring names the keys live remote sessions
    *  carry; `remote` = the caller's own knowledge (ws-create's spawn, before the session is registered). Never throws. */
@@ -1399,7 +1411,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
   function browserView(rec) {
     if (!rec) return null;
     const l = live.get(rec.profileId) || null;
-    return { ...rec, hub: undefined, unproven: undefined, daemonWas: undefined, runWas: undefined, movedFrom: undefined, launchFile: undefined /* row B-456e, row B-3f56: the keeper's own marks of whose the record is (the hub's id, a start not proven, the daemon before, the browser before, the places it moved from, that its start handed out a launch file) — in no view */, standingWas: undefined /* r15769: the start's own, until it ends */, ...strangerNow(rec), held: heldViewOf(rec.held, { record: true, remote: !isLocalRec(rec), take: takeable(rec) }), cdpUrl: undefined, remoteCdpUrl: undefined, envPairs: undefined, tailnet: require('../tailnet-reach.js').stampView(rec.tailnet), live: l ? { ...l } : null, engine: engineFactFor(rec) /* row B-e523 */, runningBuild: BB.runningBuildOf(rec.cdpBrowser), // lane browser-admin 2a: the build the browser itself reports; lane tailnet-names r4: the tailnet stamp's {on, mode, why} — never its arg (the PAC token)
+    return { ...rec, hub: undefined, unproven: undefined, daemonWas: undefined, runWas: undefined, movedFrom: undefined, launchFile: undefined /* row B-456e, row B-3f56: the keeper's own marks of whose the record is (the hub's id, a start not proven, the daemon before, the browser before, the places it moved from, that its start handed out a launch file) — in no view */, standingWas: undefined /* r15769: the start's own, until it ends */, ...(rec.egress && rec.egress.via ? { egress: { ...rec.egress, via: { host: rec.egress.via.host, reach: rec.egress.via.reach } } } : {}) /* row B-1c15: whose start it was is in no view */, ...strangerNow(rec), held: heldViewOf(rec.held, { record: true, remote: !isLocalRec(rec), take: takeable(rec) }), cdpUrl: undefined, remoteCdpUrl: undefined, envPairs: undefined, tailnet: require('../tailnet-reach.js').stampView(rec.tailnet), live: l ? { ...l } : null, engine: engineFactFor(rec) /* row B-e523 */, runningBuild: BB.runningBuildOf(rec.cdpBrowser), // lane browser-admin 2a: the build the browser itself reports; lane tailnet-names r4: the tailnet stamp's {on, mode, why} — never its arg (the PAC token)
       cli: rec.cli ? { ...rec.cli, ...(cliFactOf(rec) || {}) } : null, paint: paintOf(rec.profileId) /* B-bcf8 (r4256): the still tabs, codes and ids only */, framed: framedOf(rec.profileId) /* B-5f2e (r5720 line 6): a frame's sign-in filled — the PERSON's line (never the agent's view) */ }; // verify r2 (H1): the CLI it runs (+ `gone` words when that version left this machine)
   }
   /** verify r1 (F5): a browser record for an AGENT — never its launch view (`launchEnv` carries the executable's path) and
@@ -3029,7 +3041,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
   const userConfigProxy = () => { try { return proxyIn(JSON.parse(fs.readFileSync(path.join(homeDir, B.USER_CONFIG_REL), 'utf8'))); } catch { return false; } };
   async function tailnetFor(p, { engine = false, remote = false, env = rtEnv } = {}) {
     try {
-      const explicit = B.proxyRoadOf({ profileProxy: !!(p && (p.proxy || p.exitVia)), userConfigProxy: userConfigProxy(), envProxy: !!require('../tailnet-reach.js').envProxyOf(env), tailnet: true }).explicit;   // B-8b87: THE ONE ranking (src/browser-profiles.js proxyRoadOf)
+      const explicit = !!(p && p.exitVia) || B.proxyRoadOf({ profileProxy: !!(p && p.proxy), userConfigProxy: userConfigProxy(), envProxy: !!require('../tailnet-reach.js').envProxyOf(env), tailnet: true }).explicit;   // B-8b87: THE ONE ranking (src/browser-profiles.js proxyRoadOf)
       const v = await (tailnet || require('./tailnet-door.js')).launch({ explicit, engine, remote, profileId: (p && p.id) || '' });   // r12722 s4: its console names the profile by its id
       return v ? { arg: v.on && v.arg ? v.arg : null, mode: v.mode || null, why: v.on ? null : v.why || null } : null;
     } catch { return null; }
@@ -3107,6 +3119,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     ensureLoaded();
     const v = B.validateProfileInput(input, { existing: named(), control, mediation: mediationOn() });
     if (!v.ok) throw namedError(v.code, v.error, v.why ? { why: v.why } : {});
+    if (by === 'agent' && v.value.exitVia) throw namedError('agent_forbidden', 'which paired computer a browser profile goes out by is the user\'s choice, on the profile\'s card — an agent cannot make it');   // row B-1c15 (whichever route it came by)
     // lane browser-admin (the New profile… dialog): "Who can use it" is chosen AT the create — the rows the route resolved
     // (a picked live session → its browser key) are judged by THE write's verdict over an empty record, BEFORE anything is
     // minted: a refusal writes nothing, and the record is born with its list (ONE write, never create-then-PATCH)
@@ -3336,11 +3349,11 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     let st = ENV.stockLaunchOf(envR, { languageTold: !!p.languageTold, machineTag: ENV.machineLanguageTag() });
     if (isEph(p) && serverExitTold()) st = ENV.stockLaunchOf(envR, { languageTold: true, machineTag: ENV.machineLanguageTag() });   // (a conversation's record is made anew with each of its lives, its kept folder is not)
     if (st.args.length && namesNoLanguage(set, envR) && namesLanguage()) st = { ...st, args: [], language: null, languageTold: !!p.languageTold };   // (a language in the person's own browser config stands wherever this browser is set to none, over this machine's own said again as well)
-    if (st.language && ENV.fromServer(p, envR).includes('language')) st.languageByServer = true;
+    if (st.language && !ENV.byComputer(p) && ENV.fromServer(p, envR).includes('language')) st.languageByServer = true;
     const geolocation = geoPlanFor(p, envR);   // B-9584 U2c: a place (the stored denial + the hold on top) or «blocked» (the stored denial alone); null ⇒ nothing written, nothing armed — r1707 (4): ONE function for the record and the arm
     const notApplied = !geolocation && !!envR.geolocation;   // an ephemeral or a paired machine's profile: nothing written, no hold — said as not applied, never «blocked» or «fixed»
-    const says = !!p.environment || st.args.length > 0 || !!st.env.TZ;
-    return { ...st, geolocation, environment: says ? { applied: { timezone: st.env.TZ || null, language: st.language, location: geolocation ? (geolocation.kind === 'place' ? 'fixed' : 'blocked') : notApplied ? 'not-applied' : 'machine' }, ...(geolocation && geolocation.kind === 'place' ? { locationSaid: placeSaid(geolocation) } : notApplied ? { locationSaid: NOT_APPLIED_SAID } : {}), confirmed: !notApplied && (!geolocation || geolocation.kind === 'blocked'), by: 'stock', unfollowed: set.byDefault ? [] : envR.unfollowed, ...(set.byDefault && envR.told ? { byDefault: true } : {}) } : null };   // «blocked» = the stored denial, written before its Chrome or the start is refused; a place is confirmed once held
+    const says = !!p.environment || st.args.length > 0 || !!st.env.TZ || (set.byDefault && ENV.byComputer(p));   // (a computer that did not say its time zone: the run says so)
+    return { ...st, geolocation, environment: says ? { applied: { timezone: st.env.TZ || null, language: st.language, location: geolocation ? (geolocation.kind === 'place' ? 'fixed' : 'blocked') : notApplied ? 'not-applied' : 'machine' }, ...(geolocation && geolocation.kind === 'place' ? { locationSaid: placeSaid(geolocation) } : notApplied ? { locationSaid: NOT_APPLIED_SAID } : {}), confirmed: !notApplied && (!geolocation || geolocation.kind === 'blocked'), by: 'stock', unfollowed: set.byDefault && !ENV.byComputer(p) ? [] : envR.unfollowed, ...(set.byDefault && (envR.told || ENV.byComputer(p)) ? { byDefault: true } : {}) } : null };   // «blocked» = the stored denial, written before its Chrome or the start is refused; a place is confirmed once held
   }
   // ── B-9584 U2c — THE PLACE ON THE STOCK BROWSER (road B: src/server/browser-geo-hold.js) ──
   // A stock profile whose location is a place or «blocked» gets the hold on its browser at its start, before the browser is anyone's
@@ -3611,7 +3624,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     const options = () => engs().launchOptions(c.id, { profileId: p.id, binaryPath: v.executablePath, ...(p.dir ? { userDataDir: p.dir } : {}), ...(p.egress && typeof p.egress === 'object' ? { egress: egressHandOf(p.egress) } : {}), ...(envR.told ? { environment: envR.told } : {}) });
     let lo = await options();
     const CANON = { zone: ENV.canonicalZone, tag: ENV.canonicalTag }, tookOther = (x) => !!x.launch.applied && ENG.echoMismatch(envR.told, x.launch.applied, CANON).length > 0;
-    if (ENV.fromServer(p, envR).length && (!lo.ok || tookOther(lo))) { log.log?.(`[browser] ${p.id}: its engine did not take this server's own exit; it is asked to start without it`); envR = ENV.resolveEnvironment(byDefault ? null : p.environment); lo = await options(); }   // row B-1c15: (what a person typed beside it stays, and is refused by its own name where it is not taken)
+    if (ENV.fromServer(p, envR).length && (!lo.ok || tookOther(lo))) { log.log?.(`[browser] ${p.id}: its engine did not take the time zone and language of the place it goes out from; it is asked to start without them`); envR = ENV.resolveEnvironment(byDefault ? null : p.environment); lo = await options(); }   // row B-1c15: (what a person typed beside it stays, and is refused by its own name where it is not taken)
     // a refusal of the profile's ENVIRONMENT is no missing build (no mark, no For-you item of a build): said by its own name
     if (!lo.ok) { if (isEph(p) && lo.code !== ENG.RESTARTS) lo.error = ENG.ownRefusalText(lo.error); if (!['browser_engine_unanswered', 'browser_engine_location_unsupported', 'browser_engine_environment_refused', ENG.RESTARTS].includes(lo.code) && lo.echo !== 'malformed') noteBuildMissing(p, c, lo, engine); throw namedError(lo.code, lo.error, { engine: c.id, ...(lo.failed ? { failed: lo.failed } : {}) }); }
     // r991 MUST 1: «confirmed» means the echo EQUALS what was told — each of the three, the location as its word. A difference refuses
@@ -4334,7 +4347,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
    * its next message through the route's notice); the Task Group list unreadable ⇒ KEPT and reported `undecided`.
    * → `{detached:[{browserKey, sessionId}], undecided:[browserKey]}`.
    */
-  function rejudgeLeases(profileId, why = 'rejudge', { onlyKey = null, facts = null, quietUndecided = false, changed = null } = {}) {
+  function rejudgeLeases(profileId, why = 'rejudge', { onlyKey = null, facts = null, quietUndecided = false, changed = null, viaOnly = false } = {}) {
     const out = { detached: [], undecided: [] };
     const p = profile(profileId);
     if (!p || isEph(p)) return out;
@@ -4354,6 +4367,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
       const may = peerRoad ? (lp ? mayAttachL(p, { browserKey: l.browserKey, conversationKeys: [lp.key], peer: lp.link }) : { ok: false, code: 'not_granted' })   // THE one judge (mayAttachL), its link's entries only
         : (() => { lineRead = lineOf(g.ids || []); lineHint = { ids: g.ids, line: lineRead }; try { return mayAttachL(p, { browserKey: l.browserKey, conversationKeys: g.keys || keysOfKey(l.browserKey), taskIds: g.ids, groupsUnreadable: notNow }); } finally { lineHint = null; } })();
       if (may.ok) { clearUnread(profileId, l.browserKey); continue; }   // row B-a64a: a readable judgement clears the lease's unread clock
+      if (viaOnly && may.code !== 'exit_not_allowed' && may.code !== 'groups_unreadable') continue;   // row B-1c15
       // row B-a64a (r9250 (5)): A THROW IS «NOT READ», NEVER «NO» — a judgement whose keys read threw is marked and kept, never ended
       if (g.keysUnread) { markUnread(p, l.browserKey, l.sessionId || null); out.undecided.push(l.browserKey); continue; }
       if (!peerRoad && may.code === 'not_owner' && owedUse(l.browserKey, profileId)) { out.undecided.push(l.browserKey); continue; }   // row B-8656: its window owes it that profile still (`judgeKey` once that is settled)
@@ -4385,7 +4399,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
       if (isEph(p) || p.legacy) continue;
       // lane grants-unify: a Task Group in the list — or one LEFT OUT under All agents — is what a group change can move
       const row = B.grantRowOf(p);
-      if (!row || !(p.grantUse.places || [...row.to, ...row.except].some((e) => e.kind === 'group') || viaOf(p))) continue;   // (…and who has a place in a team, row B-5418) · row B-1c15: + one that goes out by a machine, whose own list may name a group
+      if (!row || !(p.grantUse.places || [...row.to, ...row.except].some((e) => e.kind === 'group'))) continue;   // (…and who has a place in a team, row B-5418; one that goes out by a machine whose own list names a group is asked again by exitsRejudged, row B-1c15)
       if (!reg.leases.some((l) => l.profileId === p.id)) continue;
       out.profiles++;
       const r = rejudgeLeases(p.id, why, { quietUndecided: true, changed });
@@ -4527,6 +4541,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
         const e = B.exceptEntryOf(p, { browserKey, conversationKeys, taskIds, inheritedTaskIds: lineOf(taskIds).inherited, groupsUnreadable, forkOf: forkOf || forkOfKey(browserKey) });
         out.push({ ...base, ok: false, code: 'excepted', ...(e ? { except: e } : {}) });
       } else if (v.code === 'groups_unreadable') out.push({ ...base, ok: false, code: 'groups_unreadable' });
+      else if (v.code === 'exit_not_allowed') out.push({ ...base, ok: false, code: 'exit_not_allowed' });   // row B-1c15: the computer it goes out by lends this conversation nothing
       else if (v.code === 'not_owner' && (v.unknown || !B.grantRowOf(p))) out.push({ ...base, ok: false, code: 'unknown_shape' });   // B-e630: a row this release cannot read is said as that, never «not open»
       else if (v.code === 'not_owner') out.push({ ...base, ok: false, code: 'not_open' });   // B-e630 (ONE HOME): a profile whose READABLE grant row does not open it to this conversation is listed too — the person's door to it is here
     }
@@ -8847,7 +8862,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
         signinOff }; // r13425: false here — set on the road that spawns, once the fact landed (signinRide)
       // B-8b87: the profile's proxy on THIS road — its forwarder's loopback port, the ONE switch every call carries (the derived config,
       // the attach argv); an engine's launch carries it in its own egress pair (launchEngineOf)
-      rec.proxyRoad = pproxy && !buildEnv.engine ? { arg: `--proxy-server=${await egressUrlFor(p.id, pproxy)}`, ...(pproxy.via ? { origin: viaOrigin(pproxy.via), credential: '' } : { origin: `${pproxy.proxy.scheme}://${pproxy.proxy.host}:${pproxy.proxy.port}`, credential: pproxy.proxy.credential || '' }) } : null;   // round 3: + the login's NAME it was launched with
+      rec.proxyRoad = pproxy && !buildEnv.engine ? { arg: `--proxy-server=${await egressUrlFor(p.id, pproxy)}`, ...(pproxy.via ? { origin: viaOrigin(pproxy.via), credential: '', whole: true /* this server's own addresses too go to the forwarder, which refuses them: Chrome alone would open them from here */ } : { origin: `${pproxy.proxy.scheme}://${pproxy.proxy.host}:${pproxy.proxy.port}`, credential: pproxy.proxy.credential || '' }) } : null;   // round 3: + the login's NAME it was launched with
       rec.tailnet = tn; // lane tailnet-names: the stamp every call reads (displayed / the attach argv) — a different view relaunches
       // r5 LOW 3: the LAUNCH-MARK lineage rides every new record (a refused start too) — a profile once launched with the
       // mark never falls back to the pre-mark rule, whatever record comes next (set again at the launch below)
@@ -9452,6 +9467,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     if (!(await commitKept())) throw await refused('launch_not_on_disk', LAUNCH_NOT_ON_DISK);   // the census cure (finding 6): the stamped lineage on disk before Chrome
     const engineArgs = engineLaunch && Array.isArray(engineLaunch.args) ? ENG.engineArgs(engineLaunch) : []; // lane engine-plugin: the engine's own arguments, censused by the builder (lane engine-spi-egress: + the keeper's proxy arguments when wrapped)
     if (rec.tailnet && rec.tailnet.arg) engineArgs.push(rec.tailnet.arg);
+    if (rec.proxyRoad && rec.proxyRoad.arg && rec.proxyRoad.whole) engineArgs.push(ENG.PROXY_WHOLE_ARG);   // row B-1c15: this server's own addresses too, for one that goes out by a paired computer
     if (rec.proxyRoad && rec.proxyRoad.arg) engineArgs.push(rec.proxyRoad.arg, ENG.PROXY_UDP_ARG); // B-8b87 (+ 14:25Z: the WebRTC policy beside it — UDP only through a proxy): the profile's proxy — its forwarder's loopback port, IN through the builder // lane tailnet-names: the keeper's tailnet PAC (never on an engine's launch) — IN through the builder
     // lane engine-spi-egress L1b r3: the second wall on THIS road (the launch verdict refused them first) — an engine argument that starts
     // another program (src/browser-engines.js LAUNCHER_SWITCHES) never reaches an argv
@@ -10256,7 +10272,8 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     let added = null;
     if (by === 'user') { added = addConversation(p, browserKey, facts); if (added) commit(); }
     const line = lineOf(facts.ids);   // lane lg-group-parents U3b
-    const d = B.decideAttach({ profile: p, leases: reg.leases, browserKey, sessionId, now: now(), taskIds: facts.ids, inheritedTaskIds: line.inherited, groupsUnreadable: facts.unreadable || line.unreadable, conversationKeys: linked ? null : keysOfKey(browserKey), peer: linked ? peer : null, forkOf: linked ? null : forkOfKey(browserKey) });   // lane grants-unify: judged by the keys the store names it by
+    const d0 = B.decideAttach({ profile: p, leases: reg.leases, browserKey, sessionId, now: now(), taskIds: facts.ids, inheritedTaskIds: line.inherited, groupsUnreadable: facts.unreadable || line.unreadable, conversationKeys: linked ? null : keysOfKey(browserKey), peer: linked ? peer : null, forkOf: linked ? null : forkOfKey(browserKey) });   // lane grants-unify: judged by the keys the store names it by
+    const d = viaMay(p, linked ? { browserKey } : { browserKey, conversationKeys: d0.ok ? keysOfKey(browserKey) : [], taskIds: facts.ids, groupsUnreadable: facts.unreadable }, line, linked, d0);   // row B-1c15: … and by the list of the computer it goes out by
     if (!d.ok) {
       // MEMBERSHIP IS JUDGED AT EVERY COMMAND (§2.3; the owner's default 2 — no store subscription): a conversation the
       // list no longer admits (it left the Task Group the profile is kept to, a narrowing it missed) is refused AND the
@@ -10265,7 +10282,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
       // closed groups_unread_bound (it tells the agent to stop asking), never «run the same command again once»
       if (d.code === 'groups_unreadable' && B.findLease(reg.leases, p.id, browserKey)) { markUnread(p, browserKey, sessionId, d.cause || null); const ub = unreadBoundOf(p, browserKey, sessionId); if (ub) throw namedError(ub.code, ub.error, { remedy: ub.remedy }); }
       let closed = false;
-      if (d.code === 'not_owner') {
+      if (d.code === 'not_owner' || d.code === 'exit_not_allowed') {
         const rj = rejudgeLeases(p.id, 'verb-time', { onlyKey: B.parentKeyOf(browserKey), facts });
         closed = rj.detached.length > 0;
         // this refusal IS the telling (its words say the tab closed): the next command is not refused `profile_changed` for it
@@ -10306,12 +10323,15 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     // r4 MAJOR 1: a browser that was closed and could not be started again is refused BY NAME (the user's own browser
     // holds the directory: profile_locked naming its pid; else browser_closed) — never a dead port handed to the agent
     { const cr = closedRefusalOf(p.id); if (cr) throw namedError(cr.code, cr.error, cr.holderPid ? { holderPid: cr.holderPid } : {}); }
+    // row B-1c15: A START MAY TAKE LONG, and a list may have changed under it: judged once more before the lease is taken, by the profile's list and by that of each computer it goes out by
+    { const now2 = linked ? viaMay(p, { browserKey }, line, true, d0) : mayAttachL(p, { browserKey, conversationKeys: keysOfKey(browserKey), taskIds: facts.ids, groupsUnreadable: facts.unreadable }); if (!now2.ok) throw namedError(now2.code, now2.error, now2.remedy ? { remedy: now2.remedy } : {}); }
     // naive study 2: a non-mediated lease reaches the keeper's browser over its CDP url — resolved BEFORE the
     // lease is taken; none ⇒ refused by name (never the directory: a second Chrome on it dies on SingletonLock)
     const leaseCdp = isMediated(p) ? null : await leaseCdpUrl(p.id);
     if (!isMediated(p) && !leaseCdp) throw namedError('browser_no_cdp', noCdpError(p));
     if (d.created) reg.leases.push(d.lease);
     else reg.leases = reg.leases.map((l) => (l.profileId === p.id && l.browserKey === browserKey ? d.lease : l));
+    await viaAgain(p);   // row B-1c15: somebody with the right drives it again
     // verify r2: it is back — its tab is its own again, not an orphan (verify r3: its own statement — r2 had put it between
     // the `if (d.created)` and its `else`, so the else bound to IT: an existing lease was re-carried only without a mark)
     if (reg.leftTabs[p.id] && reg.leftTabs[p.id][browserKey]) { delete reg.leftTabs[p.id][browserKey]; if (!Object.keys(reg.leftTabs[p.id]).length) delete reg.leftTabs[p.id]; }
@@ -12243,7 +12263,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     catch (e) { log.warn?.(`[browser] ${rec.profileId}: the egress notice was not filed (${e && e.message})`); }
   }
   /** A record removed ⇒ its proxy closed (removeProfile). */
-  function dropEgress(profileId) { const k0 = String(profileId || ''), e = egressProxies.get(k0); proxyCreds.delete(k0); viaStarter.delete(k0); viaTried.delete(k0); exitsOf()?.endProfile?.(k0); if (!e) return; egressProxies.delete(k0); e.px.close().catch(() => {}); }   // B-8b87: its login leaves memory with it
+  function dropEgress(profileId) { const k0 = String(profileId || ''), e = egressProxies.get(k0); proxyCreds.delete(k0); viaStarter.delete(k0); viaTried.delete(k0); viaPlace.delete(k0); exitsOf()?.endProfile?.(k0); if (!e) return; egressProxies.delete(k0); e.px.close().catch(() => {}); }   // B-8b87: its login leaves memory with it
   // ── THE EXIT CHECK (the owner 2026-11-17 «A就行» — PURE rules src/browser-exit.js; its one request src/server/browser-exit-check.js).
   // A person presses «Check the exit…»: the profile's proxy EXIT read through ITS OWN forwarder from the owner's check address
   // (`browser.exitCheckUrl`), NOTHING kept until the person confirms (keepEgress); never a timer, never a launch.
@@ -12348,7 +12368,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
       const sites = next && next.location && Array.isArray(next.location.sites) ? next.location.sites : [];
       if (sites.length && engine) return { ok: false, code: 'env_sites_engine', error: 'an engine\'s profile gives its place to every site (its kernel holds it) — a list of sites is kept only on this machine\'s own browser' };
       const wasDefault = ENV.followsServer(p); if (wasDefault && ENV.isFollows(next)) return { ok: true, changed: false, restartNeeded: false, profile: pview(p) };   // (the dialog's own «Automatic», saved as it stood: it goes on by itself)
-      const marked = p.followsServer; if (isEph(p)) p.followsServer = false; else delete p.followsServer;   // row B-1c15: a person's save is no default any more, «this machine's» too (one that keeps «Automatic» says so by itself)
+      const marked = p.followsServer; p.followsServer = false;   // row B-1c15: a person's save is no default any more, «this machine's» too (one that keeps «Automatic» says so by itself)
       if (JSON.stringify(p.environment || null) === JSON.stringify(next) && !wasDefault) { const moved = marked !== p.followsServer; if (moved) commit(); return { ok: true, changed: moved, restartNeeded: false, profile: pview(p) }; }   // (behind a proxy the mark rests, and goes with the save all the same)
       if (next) p.environment = next; else delete p.environment;
       commit();   // r2767 (d): no next step needs it on disk (the browser reads it at its next start) — a person's press on a folder that may sit on a mount
@@ -12375,6 +12395,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
   }
   // ── row B-1c15: THE WAY OUT BY A PAIRED COMPUTER. The profile's forwarder stands as for a proxy; its upstream is this hub's end of the machine's door, with a pair of the profile's own (src/exit-proxy.js lendProfile). It is lent for as long
   //    as somebody with the right drives the browser, and what does not go out is answered by its name: never sent another way ──
+  const viaPlace = new Map();   // profile id → { timezone, language, at }: what the computer said of itself as this browser was started; kept for that run
   const viaStarter = new Map(), viaTried = new Map();   // profile id → the conversation that started it (null: a person) · … → { at, refused }: when the way was asked for again behind a start, and why it was not given
   const viaOrigin = (via) => `exit:${via.host}:${via.reach}`;
   /** does anybody who may use that machine's network drive this browser? A person's hands on it; a lease whose conversation may; while nobody drives, whoever started it. A list that cannot be read takes nothing away here: the keeper's own re-judge
@@ -12383,14 +12404,21 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     const p = profile(profileId), x = exitsOf(); if (!p || !x) return false;
     if (!starting.has(profileId) && !B.isLiveBrowser(reg.browsers[profileId])) return false;   // (no browser: nobody is sent anywhere)
     if (humanOf(profileId)) return true;
-    const keys = [...new Set(reg.leases.filter((l) => l.profileId === profileId && !l.peer).map((l) => B.parentKeyOf(l.browserKey)))], ask = keys.length ? keys : via.by ? [via.by] : [];
-    if (!ask.length) return true;
+    const on = reg.leases.filter((l) => l.profileId === profileId), keys = [...new Set(on.filter((l) => !l.peer).map((l) => B.parentKeyOf(l.browserKey)))], ask = keys.length ? keys : via.by ? [via.by] : [];
+    if (!ask.length) return !on.length;   // (a linked VibeSpace's conversation alone: no)
     return ask.some((bk) => { const g = leaseFactsOf(bk), line = lineOf(g.ids || []), v = x.useVerdictFor(via.host, { conversationKeys: g.keys || keysOfKey(bk), groupIds: g.ids || [], inheritedGroupIds: line.inherited || [], groupsUnreadable: !!(g.unreadable || g.live === false || line.unreadable), forkOf: forkOfKey(bk) }); return v.ok || v.code === 'groups_unreadable' || !!g.keysUnread; });
   }
+  const viaBy = (act) => act || 'system:browser';   // whoever pressed the start; an agent's, a restart of this server and a way lent anew are nobody's press
+  const VIA_CODES = { op_not_allowed: 'exit_forbidden', 'hosts-unread': 'exit_unread' };   // (the machine's own no, and a list of machines that cannot be read, by names of this road: the page has a sentence for each)
   async function viaLend(profileId, via, { act = null, not = '' } = {}) {
     const x = exitsOf(); if (!x) throw namedError('exit_failed', `${not}this server lends no paired computer's network`);
-    try { return await x.lendProfile(String(profileId), { hostId: via.host, reach: via.reach, by: act || 'system:browser', stands: () => viaStands(String(profileId), via) }); }
-    catch (e) { throw namedError((e && e.code) || 'exit_failed', `${not}${(e && e.message) || 'the paired computer could not be reached'}`); }
+    try { return await x.lendProfile(String(profileId), { hostId: via.host, reach: via.reach, by: viaBy(act), stands: () => viaStands(String(profileId), via) }); }
+    catch (e) { const c = (e && e.code) || 'exit_failed'; throw namedError(VIA_CODES[c] || c, `${not}${(e && e.message) || 'the paired computer could not be reached'}`, { computer: via.host }); }
+  }
+  /** …lent anew to a browser that runs and whose way was taken back (whoever drove it lost the right): its first request goes then. What fails is said at that request */
+  async function viaAgain(p) {
+    const e = egressProxies.get(String(p.id)), via = e && e.of && e.of.via, r = via ? exitsOf()?.profileUpstream?.(String(p.id)) : null; if (!r || !r.refused || !['exit_taken', 'exit_not_open'].includes(r.refused.code)) return;
+    try { await viaLend(p.id, via); viaTried.delete(String(p.id)); } catch { /* asked again, and answered by its name, at its next request */ }
   }
   /** …asked at each request. A hub that found the browser running has lent nothing yet: it asks for the way again, at most every few seconds, and this one request is answered with the sentence */
   function viaUpstreamOf(profileId, via) {
@@ -12403,8 +12431,14 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     }
     return had && had.refused ? { refused: had.refused } : r;
   }
+  /** a paired computer came or went: the pages with a browser that goes out by it hear what became of it (its requests are asked one by one, and need no word) */
+  function exitMoved(hostId) { if (!loaded) return false; const on = reg.profiles.some((p) => { const rec = reg.browsers[p.id]; return B.isLiveBrowser(rec) && !!rec.egress && !!rec.egress.via && rec.egress.via.host === String(hostId || ''); }); if (on) notify(); return on; }
   /** a machine's list, a machine or a conversation changed (src/exit-proxy.js onRejudged): whoever drives a browser that goes out by one is judged again, as by a change of the profile's own list */
-  function exitsRejudged() { ensureLoaded(); const out = []; for (const p of reg.profiles) if (!isEph(p) && viaOf(p) && reg.leases.some((l) => l.profileId === p.id)) out.push(...rejudgeLeases(p.id, 'machine-list', { quietUndecided: true }).detached.map((d) => ({ ...d, profileId: p.id }))); return out; }
+  function exitsRejudged() {   // (only what the computer's list decides: what the profile's own does is its own re-judge's, with its words)
+    ensureLoaded(); const out = []; for (const p of reg.profiles) if (!isEph(p) && viasOf(p).length && reg.leases.some((l) => l.profileId === p.id)) out.push(...rejudgeLeases(p.id, 'machine-list', { quietUndecided: true, viaOnly: true }).detached.map((d) => ({ ...d, profileId: p.id })));
+    if (out.length && typeof tellEnded === 'function') { try { tellEnded(out); } catch (e) { log.warn?.(`[browser] who lost a paired computer's network was not told (${(e && e.code) || 'an error'})`); } }   // (each hears it at its next message)
+    return out;
+  }
   /** The forwarder's upstream (asked per request): null | { scheme, host, port, auth? } | { refused } — a forwarder re-bound at a
    *  boot reads the login again (the hub's own use), at most every 30 s while the vault stays locked; meanwhile every request is
    *  answered with the vault's sentence — the browser is never sent direct. */
@@ -12431,6 +12465,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     if (v.via) {   // row B-1c15: by a paired computer
       proxyCreds.delete(String(p.id)); const via = { ...v.via, by: browserKey ? B.parentKeyOf(String(browserKey)) : null };
       await viaLend(p.id, via, { act, not: `"${p.label}" was not started — ` }); viaStarter.set(String(p.id), via.by);
+      viaPlace.delete(String(p.id)); { const set = ENV.environmentOf(p).environment || {}; if (['timezone', 'language'].some((k) => set[k] && set[k].mode === ENV.MODES.AUTO)) { const f = await exitsOf().localeOf(via.host, { by: viaBy(act) }); if (f) viaPlace.set(String(p.id), { ...f, at: now() }); } }   // «Automatic»: one that does not say it in time keeps no browser from starting
       return { label: p.label, via };
     }
     exitsOf()?.endProfile?.(p.id);   // (it went out by a computer before, and does no more)
@@ -13584,7 +13619,7 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     if (prov && !rowOf(prov)) return `its profile names a browser backend this version does not have («${prov.replace(/[^\w:.-]/g, '').slice(0, 40)}»)`;
     const e = rec && rec.egress;
     // B-8b87 cure: a PROFILE PROXY's forwarder (no engine, its proxy readable) is this version's own shape — adopted and re-bound on its port
-    if (e && typeof e === 'object' && !(typeof e.engine === 'string' && e.engine) && !proxyOfRecord(e.proxy) && !viaOfRecord(e.via)) return 'its site-list proxy is a shape this version does not read (no engine names it)';
+    if (e && typeof e === 'object' && !viaOfRecord(e.via) && !(typeof e.engine === 'string' && e.engine) && !proxyOfRecord(e.proxy)) return 'its site-list proxy is a shape this version does not read (no engine names it)';
     return null;
   }
   async function adoptAll(only = null) {   // row B-456e U1: `only` = the profile ids a proven move released (null: every record)
@@ -14392,6 +14427,9 @@ function create({ exits = null /* row B-1c15: the machines' exits (src/exit-prox
     exitCheck, keepEgress, // + the exit check (a person's press; the person's confirm)
     serverExit, spawnEnvArgs,   // row B-1c15
     exitsRejudged, // row B-1c15: a machine's list changed: whoever drives a browser that goes out by it
+    exitMoved, goesOutBy: (id) => viasOf(profile(String(id || ''))).length > 0,
+    exitRefuses: (id, f = {}) => { const p = profile(String(id || '')), v = p && viasOf(p).length ? mayAttachL(p, { browserKey: f.browserKey, conversationKeys: f.conversationKeys || keysOfKey(f.browserKey), taskIds: f.taskIds || [], groupsUnreadable: !!f.groupsUnreadable, forkOf: f.forkOf || null }) : null; return !!v && v.code === 'exit_not_allowed'; },   // …for the list an agent is shown
+    exitOffers: (o) => { const x = exitsOf(); return x ? x.offers(o) : Promise.resolve([]); }, // …the computers that a person's «Goes out by» offers
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog
     // P6 (§6.2 / §6.5): is `sharing:"instance"` a value here; the proxy (the routes ask it nothing directly)
     mediationOn, isMediated, mediator: () => (mediationOn() ? mediator : null),

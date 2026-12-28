@@ -1804,6 +1804,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       homeDir: require('os').homedir(),   // row B-456e U1 (主开发 r9829 (1)): the home HANDED to the keeper — its claim's place (the keeper never reads one)
       ...(testEgressMap.size ? { egressResolve: (h) => testEgressMap.get(String(h || '').toLowerCase()) || h } : {}),
       serverExitBySelf: !process.env.VIBESPACE_SKIP_AGENT_HOOKS,   // row B-1c15: this hub looks for its own exit by itself (the person's switch: browser.serverExitAuto); a throwaway hub (a lane's, a suite's) asks nobody
+      tellEnded: (list) => require('./task-groups-wiring.js').tellBrowserEnded(list, { activeSessions, sessionStatus: () => (getSessionStatus ? getSessionStatus() : null), sessionStatusKey }),   // row B-1c15
       exits: () => { try { return ((typeof mayUseDoors === 'function' ? mayUseDoors() : null) || {}).exitProxy || null; } catch { return null; } },   // row B-1c15: the paired computers a profile may go out by (made after this keeper)
       // lane chrome-builds-download: the same HEAVY-GATE aid for the build download's own fetch — a RESERVED `.test` name only
       // (a real host is never in the map), its url fetched over plain http on loopback at the url's own port

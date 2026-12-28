@@ -119,6 +119,7 @@
   "/api/browser/clone-sources",
   "/api/browser/display",
   "/api/browser/engines",
+  "/api/browser/exit-computers",
   "/api/browser/floor",
   "/api/browser/housekeeping",
   "/api/browser/kept",
