@@ -1,0 +1,207 @@
+{
+ "what": "The calls that the hub makes by itself on its own thread on its data folder (scripts/test-quiet-hub.mjs). Each holds every page for as long as the drive with that folder does not answer. A name stands here with the clocks it comes from, its reason and the day it was written; `rare`: why a run may not meet it. The list is meant to end empty. `again`: who asks the same file again while its last call is out, a thread of the hub's more each time.",
+ "calls": {
+  "server.js › (its own body) › readdirSync": {
+   "why": "every 5 minutes: how many files session-buffers holds, a figure for the machine's health; the commit behind this one takes it off the thread",
+   "by": [
+    "a clock of 300 s, server.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/accounts.js › sessionPoolLinks › readdirSync": {
+   "why": "once behind a start: the first round of the pools, before the links' folder was listed beside the thread",
+   "by": [
+    "a clock of 30 s, src/server/usage-pool-engine.js",
+    "an event"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/browser-facts.js › probeVersion › readFileSync": {
+   "why": "every six hours: which build of the browser's command-line program is pinned; a small file, read before that program is asked for its version",
+   "by": [
+    "a clock of 21600 s, src/ws-create.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/channel-store.js › journal › writeSync": {
+   "why": "every pass of a linked mail or chat account: when it was asked last; the commit behind this one takes it off the thread",
+   "by": [
+    "a clock of 5 s, src/server/channels-engine.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/harnesses/claude.js › parseClaudeAuth › closeSync": {
+   "why": "with the open of the same file",
+   "by": [
+    "a clock of 60 s, src/server/usage-pool-engine.js",
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/harnesses/claude.js › parseClaudeAuth › fstatSync": {
+   "why": "with the open of the same file",
+   "by": [
+    "a clock of 60 s, src/server/usage-pool-engine.js",
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/harnesses/claude.js › parseClaudeAuth › openSync": {
+   "why": "every minute, each member of a pool: does one wait for the hub's check of its program; and the hub's own usage check of one account, 30 to 60 minutes apart: its sign-in",
+   "by": [
+    "a clock of 60 s, src/server/usage-pool-engine.js",
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/harnesses/claude.js › parseClaudeAuth › readFileSync": {
+   "why": "with the open of the same file, and the settings file beside it",
+   "by": [
+    "a clock of 60 s, src/server/usage-pool-engine.js",
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/secret-box.js › holdsCiphertext › readFileSync": {
+   "why": "with the look for the key file, on a hub that has made none yet: does a store hold a sealed value",
+   "by": [
+    "a clock of 5 s, src/server/channels-engine.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/secret-box.js › holdsCiphertext › readdirSync": {
+   "why": "with the look for the key file, on a hub that has made none yet: does a store hold a sealed value",
+   "by": [
+    "a clock of 5 s, src/server/channels-engine.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/secret-box.js › refusal › statSync": {
+   "why": "every 5 seconds on a hub that has made no secret key yet; one that has read its key keeps it and asks nothing",
+   "by": [
+    "a clock of 5 s, src/server/channels-engine.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/server/search-index.js › closeSync › Atomics.wait": {
+   "why": "behind ten idle minutes: the hub waits for the search index's own worker to close its file, on a local disk (start() refuses the data folder and a network drive); bounded",
+   "by": [
+    "a timer, src/server/search-index.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/server/search-index.js › indexDirFor › realpathSync": {
+   "why": "at each start of the search index's worker, a minute behind the hub's and again behind ten idle minutes: where the index lies",
+   "by": [
+    "a timer, src/server/search-index.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/server/search-index.js › listConversations › readFileSync": {
+   "why": "behind a start and with each run of the search index: the list of conversations it works through",
+   "by": [
+    "a timer, src/server/search-index.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/server/usage-pool-engine.js › sessionHasOwnLink › readlinkSync": {
+   "why": "every answer of a pool's conversation: whom it bills; the commit behind this one takes it off the thread",
+   "by": [
+    "an event"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/server/usage-probe-log.js › machineOauthAccount › readFileSync": {
+   "why": "the hub's own usage check of one account, 30 to 60 minutes apart: whom the sign-in names, for its log",
+   "by": [
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/usage-cache-write.js › readCacheJson › readFileSync": {
+   "why": "the hub's own usage check of one account, 30 to 60 minutes apart: the reading before it; the readings' own writer takes it (lane lg-store-writes, 主开发 r18249)",
+   "by": [
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/usage-routes.js › seedProbeConfigDir › mkdirSync": {
+   "why": "the hub's own usage check of one account, 30 to 60 minutes apart: the small home it runs in",
+   "by": [
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/usage-routes.js › seedProbeConfigDir › readFileSync": {
+   "why": "the hub's own usage check of one account, 30 to 60 minutes apart: the account's settings, for that home",
+   "by": [
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/usage-routes.js › seedProbeConfigDir › writeFileSync": {
+   "why": "the hub's own usage check of one account, 30 to 60 minutes apart: the settings of that home",
+   "by": [
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/usage-routes.js › spawnPanelProbe › mkdirSync": {
+   "why": "the hub's own usage check of one account, 30 to 60 minutes apart: the folder it starts in",
+   "by": [
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/usage-routes.js › spawnPanelProbe › the start of a program": {
+   "why": "the hub's own usage check of one account, 30 to 60 minutes apart: the program starts in a folder of that account, and the thread waits until it has gone there",
+   "by": [
+    "a clock of 60 s, src/server/auto-cli-loop.js"
+   ],
+   "since": "2026-12-28"
+  },
+  "src/server/plugin-loader.js › saveRegistry › mkdirSync": {
+   "why": "once a day, behind the look for new versions of the plugins: the list of the plugins and of what each may do is written where it is read back before anything of a plugin is loaded",
+   "by": [
+    "a timer, src/server/plugin-news.js"
+   ],
+   "since": "2026-12-29"
+  },
+  "src/server/plugin-loader.js › writeJsonAtomic › closeSync": {
+   "why": "with the open of the same file, once a day",
+   "by": [
+    "a timer, src/server/plugin-news.js"
+   ],
+   "since": "2026-12-29"
+  },
+  "src/server/plugin-loader.js › writeJsonAtomic › fsyncSync": {
+   "why": "with the open of the same file, once a day",
+   "by": [
+    "a timer, src/server/plugin-news.js"
+   ],
+   "since": "2026-12-29"
+  },
+  "src/server/plugin-loader.js › writeJsonAtomic › openSync": {
+   "why": "once a day, behind the look for new versions of the plugins: the list of the plugins and of what each may do is written where it is read back before anything of a plugin is loaded",
+   "by": [
+    "a timer, src/server/plugin-news.js"
+   ],
+   "since": "2026-12-29"
+  },
+  "src/server/plugin-loader.js › writeJsonAtomic › renameSync": {
+   "why": "with the open of the same file, once a day",
+   "by": [
+    "a timer, src/server/plugin-news.js"
+   ],
+   "since": "2026-12-29"
+  },
+  "src/server/plugin-loader.js › writeJsonAtomic › writeSync": {
+   "why": "with the open of the same file, once a day",
+   "by": [
+    "a timer, src/server/plugin-news.js"
+   ],
+   "since": "2026-12-29"
+  }
+ },
+ "again": {}
+}
