@@ -483,12 +483,14 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
 // backend id — another harness answers `ok: false` (nothing resolved). ONE reader, built on first use (create() spawns
 // nothing). Read-only like everything here.
 let defaultModeReader = null;
-async function resolveDefaultMode({ backend = 'claude', cwd = '', home = os.homedir(), configDir = '', managed = '' } = {}) {
+/** …the version of Claude Code that runs here, as the accounts' store read it ('' = nobody knows it): some files count from a version on */
+function versionHere(accounts) { try { return (accounts && accounts.oatFileCaps().cli) || ''; } catch { return ''; } }
+async function resolveDefaultMode({ backend = 'claude', cwd = '', home = os.homedir(), configDir = '', managed = '', version = '' } = {}) {
   const caps = capsOf(backend).permissionRules || {};
   const scope = cwd ? 'session' : 'instance';
   if (caps.source !== 'settings-files') return PR.claudeDefaultMode(PR.unavailable(backend, 'unsupported-harness', 'this harness keeps no permission settings files to resolve a default mode from', { cwd: cwd || null, scope }));
   defaultModeReader = defaultModeReader || create({});
-  return PR.claudeDefaultMode(await defaultModeReader.readClaudeRules({ cwd: cwd || '', home, configDir, managed, scope, host: null }));
+  return PR.claudeDefaultMode(await defaultModeReader.readClaudeRules({ cwd: cwd || '', home, configDir, managed, scope, host: null }), { version });
 }
 
-module.exports = { create, resolveOracleCmd, resolveDefaultMode, readClaudeLayers, SETTINGS_MAX_BYTES, ORACLE_MAX_BYTES, CODEX_READ_TIMEOUT_MS };
+module.exports = { create, resolveOracleCmd, resolveDefaultMode, versionHere, readClaudeLayers, SETTINGS_MAX_BYTES, ORACLE_MAX_BYTES, CODEX_READ_TIMEOUT_MS };

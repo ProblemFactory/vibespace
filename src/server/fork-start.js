@@ -36,9 +36,9 @@ const OWN_MS = 4000;   // the program's settings files lie in the conversation's
 const reading = new Map();   // …one read a folder at a time: an ask that finds one still out joins it, so a mount that answers nobody holds one thread, not one more a press
 const bounded = (p, ms) => { let h = null; return Promise.race([p, new Promise((r) => { h = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(h)); };
 
-const ownSetting = (backend, cwd) => {
-  const k = `${backend}|${cwd}`, had = reading.get(k); if (had) return had;
-  const p = require('./permission-rules.js').resolveDefaultMode({ backend, cwd }).finally(() => reading.delete(k)); reading.set(k, p); return p;
+const ownSetting = (backend, cwd, version) => {
+  const k = `${backend}|${cwd}|${version}`, had = reading.get(k); if (had) return had;
+  const p = require('./permission-rules.js').resolveDefaultMode({ backend, cwd, version }).finally(() => reading.delete(k)); reading.set(k, p); return p;
 };
 
 /** → { live: the session the source's program runs in now, or null (a terminal that is nobody now, row B-0848, counts for the one it held until that one is proven left, then for the one its lock names; never for a mere claim), and run: that session's id · unread: some run of that program (or of one nobody knows yet) is listed whose conversation the hub cannot name yet · lost: the name such a run is listed under
@@ -150,11 +150,11 @@ function paysAnother(told, pays, hostId = null, found = false) {
 }
 /** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known. Claude's own setting is read as the automation keys read it, for a folder of this machine whose storage answers (src/mount-door.js: asked of
  *  memory, before any read); settings of another machine, or handed over in the start's own arguments, are read by nobody here. Else the word the settings table names for its empty row (Codex: `default`) */
-async function ownModeOf({ harness, backend, hostId, cwd, settings }) {
+async function ownModeOf({ harness, backend, hostId, cwd, settings, accounts = null }) {
   const caps = capsOf(backend);
   if (((caps.permissionRules || {}).source) !== 'settings-files') { const row = ((harness && harness.settings && harness.settings.rows) || []).find((r) => r && r.key === 'defaultPermissionMode'); return word(row && row.apply && row.apply.builtIn) || null; }
   if (hostId || settings || require('../mount-door.js').blocked(word(cwd))) return null;
-  try { const r = await bounded(ownSetting(backend, word(cwd)), OWN_MS); return (r && r.ok && word(r.mode)) || null; } catch { return null; }
+  try { const r = await bounded(ownSetting(backend, word(cwd), require('./permission-rules.js').versionHere(accounts)), OWN_MS); return (r && r.ok && !r.unsure && word(r.mode)) || null; } catch { return null; }   // (`unsure`: a fork that names no mode would run in what an older program takes from a project's file)
 }
 
 /** WHAT OF THE INSTANCE'S ARGUMENTS A BRANCH TAKES (①–④ above; `fence`: hand-mode.js fenceAt; `asks`: the program's ask-first mode) → { words, left: the ones that name a mode, left behind, or null · hand: by ① · all: by ② (the start names what the run is in, no argument lays it) } */
@@ -180,7 +180,7 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null, a
   let saved = null; try { const own = OPS.savedWith(`${backend}:${id}`) || {}; saved = before ? startsBy(own, due.stood ? due.stood.saved : OPS.savedWith(`${backend}:${before}`)) : own; } catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }
   const SP = (harness && harness.spawn) || {}, today = word(ask.permissionMode);
   const less = argsOf(ask, saved, { live, run, unread }, backend, id, { fence: fenceAt(adapter, ask.hostId), asks: SP.strictestPermission }), laid = adapter && typeof adapter.modeOfArgs === 'function' ? adapter.modeOfArgs(less.words) : { mode: null, settings: false };
-  const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings });
+  const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings, accounts });
   const deaf = (s) => !!(adapter && adapter.terminalTakesMode === false && s.mode !== 'chat'), picked = savedMode(saved);
   // (a run that was started with none named and has not said its mode yet is in the program's own; one the instance's arguments lay a mode over is in that one, and so is its branch)
   // (…and one its window went back into, on another machine, and that has not said its mode: started who knows how, so nobody knows, and the branch asks — src/resume-continuity.js, B-a69b)

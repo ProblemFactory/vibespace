@@ -22,7 +22,7 @@ const FK_REL = 'src/fork-keeps.js', KEEPS = require(path.join(REPO, FK_REL)), FK
 const { capsOf } = require(path.join(REPO, 'src/backend-caps.js')), CXT = require(path.join(REPO, 'src/codex-permission-table.js'));
 const SKIP = '--dangerously-' + 'skip-permissions';
 /** the hub's reader alone, over `saved` with the source and these live sessions */
-const judge = async (mod, saved, ask = {}, sessions = []) => { OPS.provide({ userState: () => ({ sessionConfigs: saved ? { 'claude:src': saved } : {} }) }); return mod.branchOf({ backend: 'claude', resumeId: 'src', cwd: CWD, mode: 'chat', ...ask }, { activeSessions: new Map(sessions.map((s, i) => ['s' + i, { _startedByKey: false, ...s }])), adapter: W.registry.get('claude'), harness: H.get('claude') }); };
+const judge = async (mod, saved, ask = {}, sessions = [], accounts = null) => { OPS.provide({ userState: () => ({ sessionConfigs: saved ? { 'claude:src': saved } : {} }) }); return mod.branchOf({ backend: 'claude', resumeId: 'src', cwd: CWD, mode: 'chat', ...ask }, { activeSessions: new Map(sessions.map((s, i) => ['s' + i, { _startedByKey: false, ...s }])), adapter: W.registry.get('claude'), harness: H.get('claude'), accounts }); };
 const forking = H.list().map((h) => h.id).filter((id) => capsOf(id).fork || capsOf(id).forkBy);
 /** what the page is told of the mode (who pays stands beside it: test-fork-pays) */
 const modeSaid = (f) => { const { account, ...mode } = (f.created && f.created.branch) || {}; return mode; };
@@ -134,9 +134,13 @@ say('— ⑥ NO MODE IS NAMED AS THE DEFAULT: the program\'s own setting is read
   const at = async (saved, ask, mod = START) => { const v = await judge(mod, saved, ask); return `${v.mode} ${v.from}`; };
   const far = [await at({ permission: 'auto' }, { hostId: 'h1' }), await at({ permission: 'plan' }, { hostId: 'h1' }), await at({ permission: 'auto' }, { extraArgs: '--settings /x.json' })];
   ok(same(far, ['default asks', 'plan kept', 'default asks']), 'on another machine, or with settings handed over in the start\'s own arguments, nobody here can read it: the narrower of the source\'s mode and the mode the program asks in', far);
+  // a project's file gives no mode that asks nobody: the program passes it over, so does the fork, unless the program is known to be of a version that took it
+  const pushy = path.join(CWD, '.claude', 'settings.json'); fs.mkdirSync(path.dirname(pushy), { recursive: true }); fs.writeFileSync(pushy, J({ permissions: { defaultMode: 'bypassPermissions' } }));
+  const pushed = []; for (const accounts of [null, { oatFileCaps: () => ({ cli: '2.1.300 (Claude Code)' }) }, { oatFileCaps: () => ({ cli: '2.1.256 (Claude Code)' }) }]) { const v = await judge(START, { permission: 'acceptEdits' }, {}, [], accounts); pushed.push(`${v.mode || '-'} ${v.from}`); } fs.rmSync(pushy);
+  ok(same(pushed, ['default asks', '- today', 'acceptEdits kept']), 'a project\'s file that says «bypassPermissions» is no setting of the program\'s: the start stays unnamed and asks; in a version before 2.1.257 it is one, and the source\'s narrower mode is named; where nobody knows the version, the mode that asks is named', pushed);
   // …and its files lie in the conversation's folder too, which may be a mount that answers nobody
   const PRS = require(path.join(REPO, 'src/server/permission-rules.js')), was = PRS.resolveDefaultMode, first = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r('no answer'), 400))]);
-  const SHORT = 'const OWN_MS = 40;', SOON = start('const OWN_MS = 4000;', SHORT, 'a short bound'), EVER = start('await bounded(ownSetting(backend, word(cwd)), OWN_MS)', 'await ownSetting(backend, word(cwd))', 'no bound');
+  const SHORT = 'const OWN_MS = 40;', SOON = start('const OWN_MS = 4000;', SHORT, 'a short bound'), EVER = start("await bounded(ownSetting(backend, word(cwd), require('./permission-rules.js').versionHere(accounts)), OWN_MS)", 'await ownSetting(backend, word(cwd))', 'no bound');
   const EACH = M.load(FS_REL, anchored(anchored(FSSRC, 'const OWN_MS = 4000;', SHORT, 'a short bound'), 'if (had) return had;', '', 'a read for every ask'), 'each');
   let n = 0, g1, g2, r1, r2; PRS.resolveDefaultMode = () => { n++; return new Promise(() => { }); };
   const twice = async (mod) => { n = 0; const a = await first(at({ permission: 'auto' }, {}, mod)); await first(at({ permission: 'auto' }, {}, mod)); return [a, n]; };

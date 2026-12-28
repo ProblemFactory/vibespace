@@ -611,33 +611,47 @@ console.log('⑪c q-049 M2 — permissionResolvedVerdict: the RESOLVED mode (the
   const PR = R('src/permission-rules.js');
   const rec = (reads) => PR.claudeRulesRecord(reads, { cwd: '/w' });
   const Lr = (layer, file, perm) => ({ layer, file, present: true, settings: { permissions: perm } });
-  const USER = '/h/.claude/settings.json', PROJ = '/w/.claude/settings.json', MANAGED = '/etc/claude-code/managed-settings.json';
-  const byProject = PR.claudeDefaultMode(rec([Lr('userSettings', USER, { defaultMode: 'acceptEdits' }), Lr('projectSettings', PROJ, { defaultMode: 'bypassPermissions' })]));
+  const USER = '/h/.claude/settings.json', PROJ = '/w/.claude/settings.json', LOCAL = '/w/.claude/settings.local.json', MANAGED = '/etc/claude-code/managed-settings.json';
+  const byProject = PR.claudeDefaultMode(rec([Lr('userSettings', USER, { defaultMode: 'acceptEdits' }), Lr('localSettings', LOCAL, { defaultMode: 'plan' })]));
+  const bypass = PR.claudeDefaultMode(rec([Lr('userSettings', USER, { defaultMode: 'bypassPermissions' })]));
   const byUser = PR.claudeDefaultMode(rec([Lr('userSettings', USER, { defaultMode: 'acceptEdits' }), { layer: 'projectSettings', file: PROJ, present: false }]));
-  const disabled = PR.claudeDefaultMode(rec([Lr('projectSettings', PROJ, { defaultMode: 'bypassPermissions' }), Lr('policySettings', MANAGED, { disableBypassPermissionsMode: 'disable' })]));
+  const disabled = PR.claudeDefaultMode(rec([Lr('userSettings', USER, { defaultMode: 'bypassPermissions' }), Lr('policySettings', MANAGED, { disableBypassPermissionsMode: 'disable' })]));
   const none = PR.claudeDefaultMode(rec([{ layer: 'userSettings', file: USER, present: false }, { layer: 'projectSettings', file: PROJ, present: false }]));
   const notOk = PR.claudeDefaultMode(PR.unavailable('codex', 'unsupported-harness', 'no files'));
   const OD = { cwdRoots: [LROOT], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] };
   const PT = [
-    ['project bypassPermissions vs [default]', OD, byProject, 'permission_not_allowed'],
-    ['project bypassPermissions vs [default, bypassPermissions]', { ...OD, permissionModes: ['default', 'bypassPermissions'] }, byProject, 'ok:bypassPermissions'],
+    ['the project\'s plan vs [default]', OD, byProject, 'permission_not_allowed'],
+    ['user bypassPermissions vs [default]', OD, bypass, 'permission_not_allowed'],
+    ['user bypassPermissions vs [default, bypassPermissions]', { ...OD, permissionModes: ['default', 'bypassPermissions'] }, bypass, 'ok:bypassPermissions'],
     ['user acceptEdits, project unset vs [default]', OD, byUser, 'permission_not_allowed'],
     ['user acceptEdits vs [default, acceptEdits]', { ...OD, permissionModes: ['default', 'acceptEdits'] }, byUser, 'ok:acceptEdits'],
-    ['project bypass DISABLED by managed vs [default]', OD, disabled, 'ok:default'],
+    ['a bypass DISABLED by managed vs [default]', OD, disabled, 'ok:default'],
     ['no config anywhere vs [default]', OD, none, 'ok:default'],
     ['no config anywhere vs [acceptEdits] (the built-in default is not listed)', { ...OD, permissionModes: ['acceptEdits'] }, none, 'permission_not_allowed'],
     ['nothing resolved (another harness) vs [default]', OD, notOk, 'ok:default'],
     ['no resolver wired (null) vs [default]', OD, null, 'ok:default'],
-    ['a pre-limits key (null limits = fresh: [default]) vs project bypass', null, byProject, 'permission_not_allowed'],
+    ['a pre-limits key (null limits = fresh: [default]) vs the project\'s plan', null, byProject, 'permission_not_allowed'],
   ];
   const pw = (v) => (v.ok ? `ok:${v.mode}` : v.code);
   const badP = PT.filter(([, lim, res, want]) => pw(A.permissionResolvedVerdict(lim, res)) !== want).map(([n, lim, res]) => `${n}: ${pw(A.permissionResolvedVerdict(lim, res))}`);
-  ok(!badP.length, `the ${PT.length}-row table: the RESOLVED mode must be in the key's list — project bypass / user acceptEdits refused for a [default] key, allowed when listed; bypass disabled by managed ⇒ default; no config ⇒ default (allowed); nothing resolved ⇒ the harness's own stands`, badP);
+  ok(!badP.length, `the ${PT.length}-row table: the RESOLVED mode must be in the key's list — a bypass / user acceptEdits refused for a [default] key, allowed when listed; bypass disabled by managed ⇒ default; no config ⇒ default (allowed); nothing resolved ⇒ the harness's own stands`, badP);
   const r1 = A.permissionResolvedVerdict(OD, byProject);
-  ok(r1.field === 'permissionModes' && r1.code === 'permission_not_allowed' && r1.why === "the CLI's own setting (project, /w/.claude/settings.json) is bypassPermissions; this key allows default", 'the refusal names the resolved mode and the layer that set it (its file)', r1.why);
+  ok(r1.field === 'permissionModes' && r1.code === 'permission_not_allowed' && r1.why === "the CLI's own setting (local, /w/.claude/settings.local.json) is plan; this key allows default", 'the refusal names the resolved mode and the layer that set it (its file)', r1.why);
   ok(verdictOf(/\(user, \/h\/\.claude\/settings\.json\) is acceptEdits; this key allows default$/.test(A.permissionResolvedVerdict(OD, byUser).why)), '…the user layer likewise');
-  ok(byProject.layer.id === 'projectSettings' && byUser.layer.short === 'User' && disabled.mode === 'default' && disabled.disabledBy.short === 'Managed' && disabled.layer.id === 'projectSettings' && none.layer === null && none.mode === 'default' && notOk.ok === false && notOk.reason === 'unsupported-harness',
+  ok(byProject.layer.id === 'localSettings' && byUser.layer.short === 'User' && disabled.mode === 'default' && disabled.disabledBy.short === 'Managed' && disabled.layer.id === 'userSettings' && none.layer === null && none.mode === 'default' && notOk.ok === false && notOk.reason === 'unsupported-harness',
     'claudeDefaultMode (PURE src/permission-rules.js): the LAST layer that sets defaultMode wins (project over user), disableBypassPermissionsMode names its layer and yields default, nothing set ⇒ default with no layer, an unavailable record ⇒ ok false');
+  // WHICH FILE MAY GIVE WHICH MODE: `auto` and `bypassPermissions` come out of no file of a project; the next weaker file has its say
+  const giving = (reads, version, F = PR) => { const x = F.claudeDefaultMode(F.claudeRulesRecord(reads, { cwd: '/w' }), { version }); return x.ok ? `${x.mode} ${x.layer ? x.layer.short : '-'}` : x.reason; }, U0 = (m) => Lr('userSettings', USER, { defaultMode: m }), P0 = (m) => Lr('projectSettings', PROJ, { defaultMode: m }), L0 = (m) => Lr('localSettings', LOCAL, { defaultMode: m });
+  const BIG = { layer: 'projectSettings', file: PROJ, present: true, unread: true, error: 'too large' }, GIVES = [
+    [[U0('acceptEdits'), P0('bypassPermissions')], '', 'acceptEdits User'], [[P0('bypassPermissions')], '2.1.257', 'default -'], [[L0('bypassPermissions')], '2.1.340 (Claude Code)', 'default -'], [[P0('bypassPermissions')], '2.1.256', 'bypassPermissions Project'],
+    [[P0('auto')], '2.1.256', 'default -'], [[P0('acceptEdits'), L0('auto')], '', 'acceptEdits Project'], [[U0('bypassPermissions'), P0('auto')], '', 'bypassPermissions User'], [[U0('auto')], '', 'auto User'], [[U0('bypassPermissions'), P0('default')], '', 'default Project'],
+    [[Lr('policySettings', MANAGED, { defaultMode: 'bypassPermissions' })], '', 'bypassPermissions Managed'], [[BIG, L0('bypassPermissions')], '', 'settings-unread'], [[BIG, L0('plan')], '', 'plan Local'],
+  ], wrong = GIVES.map(([reads, v, want]) => [want, giving(reads, v)]).filter(([a, b]) => a !== b);
+  ok(!wrong.length, `which file may give which mode, ${GIVES.length} cases: \`auto\` and \`bypassPermissions\` out of a project's or a local file are passed over, and the next weaker file has its say, also where that one was not read; a version before 2.1.257, where it is known, takes its bypass from any file`, wrong);
+  const sure = (reads, version) => PR.claudeDefaultMode(PR.claudeRulesRecord(reads, { cwd: '/w' }), { version }).unsure === true;
+  ok(sure([P0('bypassPermissions')], '') && !sure([P0('bypassPermissions')], '2.1.300') && !sure([P0('bypassPermissions')], '2.1.200') && !sure([P0('bypassPermissions'), L0('plan')], '') && !sure([P0('auto')], ''), 'where a file was passed over and nobody knows the version, the answer says that it rests on that; not where a stronger file has the say');
+  const PSRC = fs.readFileSync(path.join(ROOT, 'src/permission-rules.js'), 'utf8'), anyFile = M.load('src/permission-rules.js', editAnchor(PSRC, 'if (!mayGive(l.id, said, version)) {', 'if (false) {', 'src/permission-rules.js'), 'any-file-gives');
+  ok(giving([U0('default'), P0('bypassPermissions')], '', anyFile) === 'bypassPermissions Project', 'RED (every file gives every mode): a start by a key that names none goes on in the mode of a committed file');
   ok(A.CODES.permission_not_allowed === 403 && A.LIMIT_CODES.permissionModes === 'permission_not_allowed', 'the same code (403) as a named mode outside the list');
 }
 
@@ -765,11 +779,11 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(onDisk(path.join(w.dir, A.STO
   e.grant(k.key.id, ['session:conv-1']);
   const kA = e.mint({ name: 'accept-too', scopes: ['conversations.open'], limits: { ...LIM_OPEN, permissionModes: ['default', 'acceptEdits'] } });
   e.grant(kA.key.id, ['session:conv-1']);
-  // the project layer says bypassPermissions
-  answer = (cwd) => ({ ok: true, mode: 'bypassPermissions', layer: layer('projectSettings', `${cwd}/.claude/settings.json`), disabledBy: null, cwd });
-  const r1 = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN, name: 'bypass by project' }, want: k.key.id });
-  ok(r1.code === 'permission_not_allowed' && r1.field === 'permissionModes' && r1.why === `the CLI's own setting (project, ${RP(IN)}/.claude/settings.json) is bypassPermissions; this key allows default` && gateOf(r1.resolved) && r1.resolved.mode === 'bypassPermissions' && JSON.stringify(r1.limits) === JSON.stringify(k.key.limits) && !rig.calls.length,
-    'a [default] key, the folder\'s PROJECT layer says bypassPermissions ⇒ permission_not_allowed naming the mode and the layer (its file), the key\'s limits beside it — nothing spawned, nothing charged', { r1, calls: rig.calls });
+  // the project layer says plan
+  answer = (cwd) => ({ ok: true, mode: 'plan', layer: layer('projectSettings', `${cwd}/.claude/settings.json`), disabledBy: null, cwd });
+  const r1 = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN, name: 'plan by project' }, want: k.key.id });
+  ok(r1.code === 'permission_not_allowed' && r1.field === 'permissionModes' && r1.why === `the CLI's own setting (project, ${RP(IN)}/.claude/settings.json) is plan; this key allows default` && gateOf(r1.resolved) && r1.resolved.mode === 'plan' && JSON.stringify(r1.limits) === JSON.stringify(k.key.limits) && !rig.calls.length,
+    'a [default] key, the folder\'s PROJECT layer says plan ⇒ permission_not_allowed naming the mode and the layer (its file), the key\'s limits beside it — nothing spawned, nothing charged', { r1, calls: rig.calls });
   ok(reads.length === 1 && reads[0][0] === RP(IN) && reads[0][1] === 'claude', 'the resolver was asked for the REAL folder the folder judge passed (the project layer follows the cwd)', reads);
   // the user layer says acceptEdits, the project nothing
   answer = () => ({ ok: true, mode: 'acceptEdits', layer: layer('userSettings', '/h/.claude/settings.json'), disabledBy: null });
@@ -777,11 +791,11 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(onDisk(path.join(w.dir, A.STO
   const r3 = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN, name: 'accept ok' }, want: kA.key.id });
   ok(r2.code === 'permission_not_allowed' && gateOf(/\(user, \/h\/\.claude\/settings\.json\) is acceptEdits; this key allows default$/.test(r2.why)) && gateOf(r3.ok) && rig.calls.map((c) => c[0]).join() === 'authorize,spawn,note',
     'the USER layer says acceptEdits (project unset) ⇒ resolved acceptEdits: refused for the [default] key, allowed for the key that lists acceptEdits (authorize → spawn → note)', { r2: r2.why, r3: r3.ok || r3.code, calls: rig.calls.map((c) => c[0]) });
-  // disableBypassPermissionsMode honoured: a project bypass turned off by managed ⇒ the built-in default ⇒ allowed
-  answer = (cwd) => PR.claudeDefaultMode(PR.claudeRulesRecord([{ layer: 'projectSettings', file: `${cwd}/.claude/settings.json`, present: true, settings: { permissions: { defaultMode: 'bypassPermissions' } } }, { layer: 'policySettings', file: '/etc/claude-code/managed-settings.json', present: true, settings: { permissions: { disableBypassPermissionsMode: 'disable' } } }], { cwd }));
+  // disableBypassPermissionsMode honoured: a person's bypass turned off by managed ⇒ the built-in default ⇒ allowed
+  answer = (cwd) => PR.claudeDefaultMode(PR.claudeRulesRecord([{ layer: 'userSettings', file: '/h/.claude/settings.json', present: true, settings: { permissions: { defaultMode: 'bypassPermissions' } } }, { layer: 'policySettings', file: '/etc/claude-code/managed-settings.json', present: true, settings: { permissions: { disableBypassPermissionsMode: 'disable' } } }], { cwd }));
   const before4 = rig.calls.length;
   const r4 = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN }, want: k.key.id });
-  ok(gateOf(r4.ok) && rig.calls.length === before4 + 3, 'disableBypassPermissionsMode: "disable" (managed) turns the project\'s bypassPermissions into the built-in default ⇒ a [default] key opens', r4.ok || r4);
+  ok(gateOf(r4.ok) && rig.calls.length === before4 + 3, 'disableBypassPermissionsMode: "disable" (managed) turns the person\'s bypassPermissions into the built-in default ⇒ a [default] key opens', r4.ok || r4);
   // no config anywhere ⇒ the harness's default ⇒ allowed
   answer = (cwd) => PR.claudeDefaultMode(PR.claudeRulesRecord([{ layer: 'userSettings', file: '/h/.claude/settings.json', present: false }, { layer: 'projectSettings', file: `${cwd}/.claude/settings.json`, present: false }], { cwd }));
   const r5 = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN }, want: k.key.id });
@@ -801,7 +815,7 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(onDisk(path.join(w.dir, A.STO
   const r8 = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN }, want: k.key.id });
   ok(r8.code === 'permission_not_allowed' && verdictOf(/could not be read \(disk gone\)/.test(r8.why)), 'a read that throws ⇒ permission_not_allowed naming the failure (fail closed — the key allows only what that setting IS)', r8);
   // no grant + the resolved mode outside the list ⇒ refused at once, no card (the owner is never asked about an open the key may not make)
-  answer = (cwd) => ({ ok: true, mode: 'bypassPermissions', layer: layer('projectSettings', `${cwd}/.claude/settings.json`), disabledBy: null, cwd });
+  answer = (cwd) => ({ ok: true, mode: 'bypassPermissions', layer: layer('userSettings', '/h/.claude/settings.json'), disabledBy: null, cwd });
   const r9 = await e.use({ caller: caller({ conversationId: 'conv-7', sessionKey: 'claude:conv-7' }), verb: 'conversations.open', args: { cwd: IN }, want: k.key.id });
   ok(r9.code === 'permission_not_allowed' && !cards(w).length, 'no grant + the CLI\'s own setting outside the list ⇒ refused before any card', r9.code);
   const lines = auditOf(w).filter((l) => l.verb === 'conversations.open');
@@ -817,17 +831,20 @@ console.log('⑫f A MODE BEHIND A LONG RULE LIST (lane bl-design) — the REAL r
   const rig = judgeRig(), w = await mkWorld('judge-long'), HOME0 = path.join(TMP, 'long-home'), NO_MANAGED = path.join(TMP, 'no-managed'); fs.mkdirSync(HOME0, { recursive: true });
   const dirWith = (name, settings) => { const d = path.join(LROOT, name); fs.mkdirSync(path.join(d, '.claude'), { recursive: true }); for (const [f, text] of Object.entries(settings)) fs.writeFileSync(path.join(d, '.claude', f), text); return d; };
   const many = Array.from({ length: 200 }, (_, i) => `Bash(tool-${i} *)`), J = (permissions, more = {}) => JSON.stringify({ permissions, ...more });
-  const LONG = dirWith('long', { 'settings.json': J({ allow: many, defaultMode: 'bypassPermissions' }) }), SHORT = dirWith('short', { 'settings.json': J({ allow: many }) });
+  const LONG = dirWith('long', { 'settings.json': J({ allow: many, defaultMode: 'plan' }) }), SHORT = dirWith('short', { 'settings.json': J({ allow: many }) });
   const BIG = dirWith('big', { 'settings.json': J({ defaultMode: 'bypassPermissions' }, { note: 'x'.repeat(SR.SETTINGS_MAX_BYTES) }) });
   const KNOWN = dirWith('known', { 'settings.json': J({ defaultMode: 'bypassPermissions' }, { note: 'x'.repeat(SR.SETTINGS_MAX_BYTES) }), 'settings.local.json': J({ defaultMode: 'default' }) });
-  const ODD = dirWith('odd', { 'settings.json': J({ defaultMode: 'bypassPermissions' }, { note: 'x'.repeat(SR.SETTINGS_MAX_BYTES) }), 'settings.local.json': J({ defaultMode: ['default'] }) }), BOM = dirWith('bom', { 'settings.json': '\uFEFF' + J({ defaultMode: 'bypassPermissions' }) });
+  const ODD = dirWith('odd', { 'settings.json': J({ defaultMode: 'bypassPermissions' }, { note: 'x'.repeat(SR.SETTINGS_MAX_BYTES) }), 'settings.local.json': J({ defaultMode: ['default'] }) }), BOM = dirWith('bom', { 'settings.json': '\uFEFF' + J({ defaultMode: 'plan' }) });
   /** the opening of a key that allows the built-in mode alone, in each folder, by one reader → its answers */
   const opens = async (mod, dirs, KEYS = ENG, managed = NO_MANAGED) => { const e = judgeEngine(KEYS, w, rig, { permissionDefault: (cwd, backend) => mod.resolveDefaultMode({ backend, cwd, home: HOME0, managed }) }), name = `long-${Math.random().toString(36).slice(2, 8)}`; const k = e.mint({ name, scopes: ['conversations.open'], limits: LIM_OPEN }); e.grant(k.key.id, ['session:conv-1']);
     const out = []; for (const cwd of dirs) out.push(await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd }, want: k.key.id })); return out; };
   const [long, short, big, known, odd, bom] = await opens(SR, [LONG, SHORT, BIG, KNOWN, ODD, BOM]), started = rig.calls.filter((c) => c[0] === 'spawn').map((c) => `${path.basename(c[1])} ${c[2]}`);
-  ok(long.code === 'permission_not_allowed' && long.why === `the CLI's own setting (project, ${RP(LONG)}/.claude/settings.json) is bypassPermissions; this key allows default` && verdictOf(short.ok), 'a folder whose file holds 200 rules AND sets bypassPermissions is refused to a [default] key, the file named; 200 rules and no mode: it opens', { long: long.why || long, short: short.ok || short });
+  ok(long.code === 'permission_not_allowed' && long.why === `the CLI's own setting (project, ${RP(LONG)}/.claude/settings.json) is plan; this key allows default` && verdictOf(short.ok), 'a folder whose file holds 200 rules AND sets a mode is refused to a [default] key, the file named; 200 rules and no mode: it opens', { long: long.why || long, short: short.ok || short });
   ok(big.code === 'permission_not_allowed' && big.why.startsWith(`the CLI's own setting is not known: ${RP(BIG)}/.claude/settings.json was not read (file is `) && big.resolved.mode === null && verdictOf(known.ok), 'a settings file over our size is «not known», never «sets nothing»: refused, the file named; where a file with more say sets the mode, that one counts', { big: big.why || big, known: known.ok || known });
-  ok(odd.code === 'permission_not_allowed' && odd.why.includes('settings.local.json was not read (permissions.defaultMode holds no word)') && bom.code === 'permission_not_allowed' && bom.why.includes('is bypassPermissions'), 'a mode that is no word settles nothing (the file is «not known», whatever stands below it), and a byte-order mark at the head of a file hides nothing', { odd: odd.why || odd, bom: bom.why || bom });
+  ok(odd.code === 'permission_not_allowed' && odd.why.includes('settings.local.json was not read (permissions.defaultMode holds no word)') && bom.code === 'permission_not_allowed' && bom.why.includes('is plan'), 'a mode that is no word settles nothing (the file is «not known», whatever stands below it), and a byte-order mark at the head of a file hides nothing', { odd: odd.why || odd, bom: bom.why || bom });
+  // a committed file that would have nobody asked has no say in it; in a version that is known to take it, it does
+  const PUSHY = dirWith('pushy', { 'settings.json': J({ defaultMode: 'bypassPermissions' }) }), atP = rig.calls.length, [pushy] = await opens(SR, [PUSHY]), ranP = rig.calls.slice(atP).filter((c) => c[0] === 'spawn').map((c) => c[2]), [older] = await opens({ resolveDefaultMode: (o) => SR.resolveDefaultMode({ ...o, version: '2.1.256' }) }, [PUSHY]);
+  ok(verdictOf(pushy.ok) && ranP.join() === 'default' && older.code === 'permission_not_allowed' && older.why.includes('is bypassPermissions'), 'a project\'s file that says bypassPermissions: the start goes on in the mode of the next weaker file, by name; where the program is known to be older than 2.1.257 that file counts, and the key refuses it', { pushy: pushy.why || pushy.ok, ranP, older: older.why || older.ok });
   // what was judged is what runs: the start names it
   const loose = editAnchor(srcOf('src/server/automation-engine.js'), '...(judged ? { permission: judged } : {})', '', 'src/server/automation-engine.js'), before = rig.calls.length;
   const [free] = await opens(SR, [SHORT], M.load('src/server/automation-engine.js', loose, 'mode-not-named')), startedRed = rig.calls.slice(before).filter((c) => c[0] === 'spawn').map((c) => c[2]);
@@ -851,11 +868,11 @@ console.log('⑫f A MODE BEHIND A LONG RULE LIST (lane bl-design) — the REAL r
   ok(verdictOf(oneRed.ok) && verdictOf(pastRed.ok), 'RED (drop-ins only beside a base file) and RED (the fifty-first left out in silence): the folder opens', { oneRed: oneRed.ok || oneRed, pastRed: pastRed.ok || pastRed });
   // a link, a pipe, an error of the disk — and the CLI's other word for the built-in mode
   const LINK = dirWith('link', {}), PIPE = dirWith('pipe', {}), SICK = dirWith('sick', { 'settings.json': J({}) }), MANUAL = dirWith('manual', { 'settings.json': J({ defaultMode: 'manual' }) });
-  fs.writeFileSync(path.join(TMP, 'far.json'), J({ defaultMode: 'bypassPermissions' })); fs.symlinkSync(path.join(TMP, 'far.json'), path.join(LINK, '.claude', 'settings.json')); execFileSync('mkfifo', [path.join(PIPE, '.claude', 'settings.json')]);
+  fs.writeFileSync(path.join(TMP, 'far.json'), J({ defaultMode: 'plan' })); fs.symlinkSync(path.join(TMP, 'far.json'), path.join(LINK, '.claude', 'settings.json')); execFileSync('mkfifo', [path.join(PIPE, '.claude', 'settings.json')]);
   const stat = fs.promises.stat, sickFile = path.join(RP(SICK), '.claude', 'settings.json'), n0 = rig.calls.length;
   let four; fs.promises.stat = async (p, ...a) => { if (p === sickFile) throw Object.assign(new Error('EIO: i/o error, stat'), { code: 'EIO' }); return stat.call(fs.promises, p, ...a); };
   try { four = await opens(SR, [LINK, PIPE, SICK, MANUAL]); } finally { fs.promises.stat = stat; }
-  ok(four[0].code === 'permission_not_allowed' && four[0].why.includes('is bypassPermissions') && four[1].code === 'permission_not_allowed' && four[1].why.includes('was not read (not a plain file)') && four[2].code === 'permission_not_allowed' && four[2].why.includes('was not read (EIO: '),
+  ok(four[0].code === 'permission_not_allowed' && four[0].why.includes('is plan') && four[1].code === 'permission_not_allowed' && four[1].why.includes('was not read (not a plain file)') && four[2].code === 'permission_not_allowed' && four[2].why.includes('was not read (EIO: '),
     'a link is followed to what it holds; a pipe is never opened, and a disk that errs is no «sets nothing»: both are not known', four.map((x) => x.why || x.ok));
   const manualRun = rig.calls.slice(n0).filter((c) => c[0] === 'spawn').map((c) => `${path.basename(c[1])} ${c[2]}`);
   const [manualRed] = await opens(pf('CLAUDE_MODE_ALIAS[r.value.trim()] || ', '', 'alias-unread'), [MANUAL]);
@@ -1915,7 +1932,7 @@ console.log('⑩ wiring pins');
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const ws = read('src/ws-handler.js'), wire = read('src/server/mounts-plugins-wiring.js');
   ok(gateOf(/rename: \(data\) => ConversationOps\.renameSession\(\{ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey \}, data\),/.test(ws)) && gateOf(/convOps\.renameConversation\(data, data\.name, byOfWs\(ws\)\);[^\n]*\n\s+break;/.test(ws)) && gateOf(/ConversationOps\.provide\(convOpsOwn\);/.test(ws)) && !/const trimmedName/.test(ws), 'the ws rename case calls THE function (its body lives in conversation-ops.js only — lane automation-verbs: through the renameConversation seam) and hands it to the automation door');
-  ok(gateOf(/openFacts: \{ defaults: \(backend\) => require\('\.\/conversation-ops\.js'\)\.openDefaults\(backend, \{ accounts: getAccounts\(\), \.\.\.automationSettings \}\),\n[^\n]*\n\s+permissionDefault: \(cwd, backend\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend, cwd \}\),\n[^\n]*\n\s+permissionReally: [^\n]*,\n[^\n]*\n\s+realpathAsync: async \(p\) => \{ const sf = app\.locals && app\.locals\.safeFs; if \(!sf\) throw Object\.assign\(new Error\('the SafeFs pool is not up'\), \{ code: 'safefs_down' \}\); const r = await sf\.call\('realpath', \{ path: p \}, \{ timeoutMs: 8000 \}\);[^\n]*\} \}\);/.test(wire)) && gateOf(/limitChoices: \(\) => require\('\.\/conversation-ops\.js'\)\.limitChoices\(\{ accounts: getAccounts\(\) \}\)/.test(wire)) && verdictOf(/permissionNow: \(cwd\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend: 'claude', cwd: cwd \|\| process\.cwd\(\) \}\)/.test(wire)),
+  ok(gateOf(/openFacts: \{ defaults: \(backend\) => require\('\.\/conversation-ops\.js'\)\.openDefaults\(backend, \{ accounts: getAccounts\(\), \.\.\.automationSettings \}\),\n[^\n]*\n\s+permissionDefault: \(cwd, backend\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend, cwd, version: require\('\.\/permission-rules\.js'\)\.versionHere\(getAccounts\(\)\) \}\),\n[^\n]*\n\s+permissionReally: [^\n]*,\n[^\n]*\n\s+realpathAsync: async \(p\) => \{ const sf = app\.locals && app\.locals\.safeFs; if \(!sf\) throw Object\.assign\(new Error\('the SafeFs pool is not up'\), \{ code: 'safefs_down' \}\); const r = await sf\.call\('realpath', \{ path: p \}, \{ timeoutMs: 8000 \}\);[^\n]*\} \}\);/.test(wire)) && gateOf(/limitChoices: \(\) => require\('\.\/conversation-ops\.js'\)\.limitChoices\(\{ accounts: getAccounts\(\) \}\)/.test(wire)) && verdictOf(/permissionNow: \(cwd\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend: 'claude', cwd: cwd \|\| process\.cwd\(\), version: require\('\.\/permission-rules\.js'\)\.versionHere\(getAccounts\(\)\) \}\)/.test(wire)),
     'lane automation-open-limits wiring: the engine judges over the account store\'s default + the instance\'s default model; the doors hand the pickers\' choices; q-049 M2: the engine resolves the CLI\'s own permission mode through src/server/permission-rules.js (the PURE module requires nothing); 2.369.359: the folder judge\'s real paths come from the SafeFs worker (realpathAsync, 8 s), never a sync realpath on the loop, the list door the picker\'s 「现在是 X」');
   ok(!/require\((?!'\.\/(?:grant-model|model-providers|task-membership|list-stamp|grant-save)\.js'\))/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8')) && !/permission-rules/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8').replace(/src\/server\/permission-rules\.js resolveDefaultMode|src\/permission-rules\.js claudeDefaultMode/g, '')), 'the resolver is PASSED IN: src/automation-keys.js requires no resolver (its five imports are the PURE grant model, the PURE model-providers.js, r15085, the PURE task-membership.js, the PURE list-stamp.js and the PURE grant-save.js) and names permission-rules only in its comments');
   ok(gateOf(/require\('\.\/automation-engine\.js'\)\.create\(\{ dataDir: path\.join\(rootDir, 'data'\), vault, userTodos,/.test(wire)) && gateOf(/registerAutomationRoutes\(app, \{ engine: automation,/.test(wire)) && verdictOf(/automation: \(\) => automation,/.test(wire)), 'the hub wires the engine (the vault, For you), its doors, and its rows in the Vault window');

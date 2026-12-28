@@ -749,7 +749,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     ...require('./delivery-wake.js').automationVerbs({ jobs: () => (deliveryWakeDeps().jobs || (() => null))(), ownerListed, ownerFactsOf: ({ now, record = null }) => { const live = liveFactsOf(now, record && record.sessionId); if (live) return live; const k = endedKeyOf(now, record); return k ? { groups: Array.isArray(k.groups) ? k.groups : [], inherited: k.inherited, ...(k.inherited === null || k.groupsUnreadable === true ? { groupsUnreadable: true } : {}), ...(k.folderUnknown ? { folderUnknown: k.folderUnknown } : {}), ...(k.askAnew ? { askAnew: true } : {}) } : null; }, keyNameOf: (id) => { const L = automation.list(); const arr = Array.isArray(L) ? L : (L && L.keys) || []; const k = arr.find((x) => x && x.id === id); return (k && k.name) || null; } }), ...require('./feedback-store.js').automationVerbs({ store: feedback }) },
   openFacts: { defaults: (backend) => require('./conversation-ops.js').openDefaults(backend, { accounts: getAccounts(), ...automationSettings }),
     // lane automation-open-permission-resolve (q-049 M2): the CLI's own permission mode for the judged folder (its project layer follows it)
-    permissionDefault: (cwd, backend) => require('./permission-rules.js').resolveDefaultMode({ backend, cwd }),
+    permissionDefault: (cwd, backend) => require('./permission-rules.js').resolveDefaultMode({ backend, cwd, version: require('./permission-rules.js').versionHere(getAccounts()) }),
     // row B-73e4: what a mode really runs as on this machine, by its harness's own adapter (null: as it is named); and what of the files there answers in the person's place (row B-36ef)
     permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; }, asks: asksSaid,
     // 2.369.359 (userW): the folder judge's real paths come from the SafeFs worker, bounded — the loop never waits on a storage mount
@@ -762,7 +762,7 @@ if (deliver && typeof deliver.setNames === 'function') deliver.setNames(openedNa
 // row B-5418: WHAT A TEAM ASKS THE PERSON FOR, once: a folder that is not the lead's, and the settings a folder brings along (src/server/team-asks.js); the folder's files are read in the hub's file pool
 const teamAsks = require('./team-asks.js').create({ tasks: () => getTasks && getTasks(), userTodos: () => userTodos, deliver, namesNow: (list) => openedNamesNow.owners(list), labelOf: (a) => { const H = require('../harnesses'); return (H.has(a) && H.get(a).label) || a; }, log: (m) => console.log(`[team] ${m}`) });
 const teamLine = require('./team-line-read.js').create({ call: (op, p, o) => { const sf = app.locals && app.locals.safeFs; return sf ? sf.call(op, p, o) : Promise.reject(Object.assign(new Error('the hub\'s file pool is not up'), { code: 'not_ready' })); },
-  cliVersion: () => { const a = getAccounts(); try { return (a && a.oatFileCaps().cli) || ''; } catch { return ''; } } });   // (which version of Claude Code runs here: the accounts' store knows it)
+  cliVersion: () => require('./permission-rules.js').versionHere(getAccounts()) });   // (which version of Claude Code runs here: the accounts' store knows it)
 // row B-5418: …and what one of a team lets another use, or takes back (src/server/team-gives.js): the one store of the grants, who is of a team now, and what the doors say themselves
 const teamShares = {
   grants: () => require('./grants-store.js').store(), vault: () => vault, teams: require('./team-facts.js').placesOver({ tasks: () => getTasks && getTasks(), sessions: () => activeSessions, statusKey: (s, id) => sessionStatusKey(s, id), ended: endedGroupsOf }),
@@ -818,7 +818,7 @@ openedNamesNow.first(() => { const tk = getTasks(); if (tk && tk.oldTeamsStand()
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
   itself: () => asksSaid.ofPrograms(),   // row B-36ef: what a program says of its own asking, beside the pickers
   limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers
-  permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd() }),   // q-049 M2: the picker's 「CLI 自己的设置（现在是 X）」 — the key's first folder, else the hub's own
+  permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd(), version: require('./permission-rules.js').versionHere(getAccounts()) }),   // q-049 M2: the picker's 「CLI 自己的设置（现在是 X）」 — the key's first folder, else the hub's own
   callerOf: sessionCallerOf, subjects: conversationSubjects,
   // lane vault-key-row-compact: an ended grant's words — the names the sidebar kept (user-state customNames, keyed <backend>:<id>)
   conversationNames: () => { let st = {}; try { st = (persistenceRouter && persistenceRouter.readUserState && persistenceRouter.readUserState()) || {}; } catch (e) { if (!(e && e.code === 'store_unread')) throw e; } const out = {}; for (const [k, v] of Object.entries(st.customNames || {})) if (k.includes(':') && v) out[k.slice(k.indexOf(':') + 1)] = String(v); return out; } });

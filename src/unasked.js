@@ -22,6 +22,7 @@
 //                in a folder you've never trusted», and since 2.1.282 not where only an administrator's rules do
 //   Codex        a rule without a decision allows, and what it allows is run «outside the sandbox without prompting»; the strictest of those that match wins. The folder's files stand above the home's, the nearest first,
 //                and count where the folder is trusted. A hook runs once the person has trusted it by its hash
+const { older } = require('./permission-rules.js');   // PURE
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), list = (v) => (Array.isArray(v) ? v : []);
 /** narrow rules, counted by their file */
 const tally = () => { const of = new Map(); return { count: (file, n = 1) => { if (n) of.set(file, (of.get(file) || 0) + n); }, rows: () => [...of].map(([file, n]) => ({ file, n })) }; };
@@ -103,8 +104,6 @@ function rulesIn(text) {
   }
   return out;
 }
-/** is this version of Claude Code older than `than`? null: nobody knows which one runs */
-function older(version, than) { const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(version || '')), t = than.split('.').map(Number); if (!m) return null; for (let i = 0; i < 3; i++) if (Number(m[i + 1]) !== t[i]) return Number(m[i + 1]) < t[i]; return false; }
 
 /** the events whose hook may answer in the person's place: before a tool, at the asking, and where a server asks the person for something */
 const ANSWERING = Object.freeze(['PreToolUse', 'PermissionRequest', 'Elicitation']);

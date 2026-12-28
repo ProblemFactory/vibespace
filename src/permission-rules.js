@@ -586,9 +586,14 @@ function ruleTreeSummary(record, { t } = {}) {
 const CLAUDE_DEFAULT_MODE = 'default';
 /** The CLI's other word for a mode, read as the mode (`manual` is its alias of the built-in one: src/agent-tool-rules.js ASK_RULE_MODES). */
 const CLAUDE_MODE_ALIAS = Object.freeze({ __proto__: null, manual: CLAUDE_DEFAULT_MODE });
-// (NOT KNOWN HERE, row B-36ef: since 2.1.257 the values `auto` and `bypassPermissions` do not count from a project's or a local file (code.claude.com/docs/en/settings-reference, read 2026-12-28). They are taken from any file here, as that
-// program did before. A start by a key that names no mode is judged by this answer and started in it, so such a file still has its say there: never past the key's own list, but wider than the program by itself would run)
-function claudeDefaultMode(record) {
+/** is this version of Claude Code older than `than`? null: nobody knows which one runs */
+function older(version, than) { const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(version || '')), t = than.split('.').map(Number); if (!m) return null; for (let i = 0; i < 3; i++) if (Number(m[i + 1]) !== t[i]) return Number(m[i + 1]) < t[i]; return false; }
+/** WHICH FILE MAY GIVE WHICH MODE (code.claude.com/docs/en/settings-reference `permissions.defaultMode`, read 2026-12-28): «`auto` and `bypassPermissions` don't take effect from project or local settings … Before v2.1.257, `bypassPermissions`
+ *  took effect from any file». Such a value is passed over and the next weaker file has its say. `version`: the program's; one nobody knows is judged like a new one, for whoever names the mode it was told
+ *  starts in the narrower one so. Who names none must hear that it rests on that (`unsure`): an older program would take the value after all */
+const OF_A_PROJECT = Object.freeze(['projectSettings', 'localSettings']);
+const mayGive = (layer, mode, version) => !OF_A_PROJECT.includes(layer) || !(mode === 'auto' || (mode === 'bypassPermissions' && older(version, '2.1.257') !== true));
+function claudeDefaultMode(record, { version = '' } = {}) {
   const rec = isObj(record) ? record : null;
   const base = { backend: rec && rec.backend ? String(rec.backend) : 'claude', cwd: rec && rec.cwd ? rec.cwd : null, mode: CLAUDE_DEFAULT_MODE, layer: null, disabledBy: null };
   if (!rec || rec.ok !== true) return { ok: false, reason: (rec && rec.reason) || 'unknown', ...base };
@@ -598,7 +603,7 @@ function claudeDefaultMode(record) {
   const layers = asArray(rec.layers).filter(isObj);
   if (!layers.length || !layers.every((l) => claudeLayer(l.id))) return { ok: false, reason: 'unsupported-harness', ...base };
   const where = (l) => ({ id: l.id, short: l.short || l.id, label: l.label || l.id, file: l.file || null });
-  let mode = CLAUDE_DEFAULT_MODE, layer = null, disabledBy = null, unread = null;
+  let mode = CLAUDE_DEFAULT_MODE, layer = null, disabledBy = null, unread = null, unsure = false;
   for (const l of layers) {
     if (l.unread) unread = { layer: where(l), note: l.note || null };
     if (!l.present) continue;
@@ -606,13 +611,13 @@ function claudeDefaultMode(record) {
       if (!isObj(r) || r.kind !== 'value') continue;
       // ui-words: why a verdict refuses — said to the agent whose key was refused, drawn on no page
       if (r.odd) { unread = { layer: where(l), note: `${r.key} holds no word` }; continue; }
-      if (r.key === 'permissions.defaultMode' && typeof r.value === 'string' && r.value.trim()) { mode = CLAUDE_MODE_ALIAS[r.value.trim()] || r.value.trim(); layer = where(l); unread = null; }
+      if (r.key === 'permissions.defaultMode' && typeof r.value === 'string' && r.value.trim()) { const said = CLAUDE_MODE_ALIAS[r.value.trim()] || r.value.trim(); if (!mayGive(l.id, said, version)) { unsure = unsure || (said === 'bypassPermissions' && older(version, '2.1.257') === null); continue; } mode = said; layer = where(l); unread = null; unsure = false; }
       if (r.key === 'permissions.disableBypassPermissionsMode' && String(r.value).trim() === 'disable' && !disabledBy) disabledBy = where(l);
     }
   }
   if (unread) return { ok: false, reason: 'settings-unread', ...base, ...unread };
   if (disabledBy && mode === 'bypassPermissions') return { ok: true, ...base, mode: CLAUDE_DEFAULT_MODE, layer, disabledBy };
-  return { ok: true, ...base, mode, layer, disabledBy };
+  return { ok: true, ...base, mode, layer, disabledBy, ...(unsure ? { unsure: true } : {}) };
 }
 
 module.exports = {
@@ -623,5 +628,5 @@ module.exports = {
   joinPath, claudeSettingsPaths, claudeRulesFromSettings, claudeRulesRecord,
   codexLayerLabel, codexRulesRecord, opencodeRulesRecord,
   unavailable, renderRuleTree, ruleTreeSummary, stringifyValue,
-  CLAUDE_DEFAULT_MODE, claudeDefaultMode,   // lane automation-open-permission-resolve (q-049 M2)
+  CLAUDE_DEFAULT_MODE, claudeDefaultMode, older,   // lane automation-open-permission-resolve (q-049 M2)
 };
