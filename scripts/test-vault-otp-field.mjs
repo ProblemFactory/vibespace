@@ -242,7 +242,7 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
       && nb.getAttribute('autocapitalize') === 'off' && nb.getAttribute('autocorrect') === 'off', '⑧l a box wired PROSE wears the prose list; a box wired plainly, the whole list', { prose: pb.attrs, name: nb.attrs }); }
   const SITES = [   // [file, the site's own words, its list] — the 23 boxes, the add box first
     ['src/lib/task-log.js', "personInput(add, PROSE); personInput(addDetail, PROSE);", 'prose ×2: the Backlog add box and its detail'],
-    ['src/lib/task-log.js', "personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)\n      blurCommits(progAdd,", 'prose: the Activity note'],
+    ['src/lib/task-log.js', "personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)\n    blurCommits(progAdd,", 'prose: the Activity note'],
     ['src/lib/task-detail.js', "      blurCommits(add, () => {", 'whole: a Context row\'s key-file name'],
     ['src/lib/task-detail.js', "note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); }, PROSE);", 'prose ×2: the Context notes'],
     ['src/lib/task-detail.js', "patch({ title: title.value.trim() }); }, PROSE);", 'prose: the group\'s Name'],

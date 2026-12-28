@@ -1005,7 +1005,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     app.wm.setTitle(winInfo.id, task.title);
     paintTabs();
     paintFooter();
-    if (!body.children.length || body.querySelector('.empty-hint:only-child')) { mountTab(); return; }
+    if (!body.children.length || body.querySelector(':scope > .empty-hint:only-child')) { mountTab(); return; }   // (this window's own hint: an empty log's «No matching entries» drew the tab anew at any word, half a note in it)
     if (state.tab === 'settings') renderSettings();
     else if (state.tab === 'members') renderMembers();
   };

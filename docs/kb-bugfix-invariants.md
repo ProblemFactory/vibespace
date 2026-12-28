@@ -1321,6 +1321,7 @@
 - (2026-12-28) A HELPER WAS HANDED WHAT WAITED FOR THE PERSON'S CONVERSATION, in a Codex terminal (row B-5d2f): messages and results, confirmed as carried, and gone. 不变量 = who asks is asked first: a hook's call names its helper, and a helper takes nothing by it ⇒ «HANDED TO A HELPER»
 - (2026-12-27) AFTER /clear THE OLD ACCOUNT'S FIVE HOURS WERE TAKEN FOR THE NEW ONE'S (row B-d67f): its refusal there was then kept apart, unseen by the pool. 不变量 = whose a window is, is learnt from where it was HEARD, never from where it is painted ⇒ «A STATUS LINE PAINTED AGAIN»
 - (2026-12-27) A PAIRED MACHINE'S CLOCK RAN FAST, and its row said «just now» for hours while true readings were dropped as older (row B-8119, by reading). 不变量 = what another clock is ahead by is taken off before a time of it is compared; a time ahead of now is no word ⇒ «ITS CLOCK RAN FAST»
+- (2026-12-28) HALF A SENTENCE WENT TO A WHOLE TASK GROUP BY ITSELF (主开发 r18867; by reading, then on a page). 不变量 = a box that a draw takes out was not left: nothing is sent, and what was typed stands ⇒ «TAKEN OUT BY A DRAW IS NOT LEFT»
 
 ## A WINDOW'S ANSWER WAS MADE IN THE TURN OF ITS READING (row B-88e9, 主开发 r18380, lane lg-vault-file, 2026-12-27)
 
@@ -14975,6 +14976,20 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - A test that presses a box looks whether it is ticked before it goes on: else the next step is judged for it.
 
 GATE: test-new-session-form ⑪ (the hold over a made page, with its red copies; the three surfaces ask it) and its B-a858 leg; the heavy test-new-session-dialog ⓛ (the real form, the real answer between a real press and its release, with the red control; «Give it» in Session Properties the same way); test-window-drag §5 (its listeners, named).
+
+## TAKEN OUT BY A DRAW IS NOT LEFT: THE ACTIVITY NOTE THAT SENT ITSELF (主开发 r18797 / r18867, row B-b4ff, lane bl-tests-a, 2026-12-28; found by reading, then seen on a page; no case of it known)
+
+**What a person met.** Half a sentence stood in «+ Add activity note»; nobody pressed anything; the page drew the tab anew, and the half sentence stood in the group as a note, for everybody in it and every agent that reads it. The box was empty, and a line at the foot said «Saved when you left the box».
+
+**Why.** Leaving that box saves it, like Enter (src/lib/blur-commit.js). A browser says «left» also of a box that is taken out of the page while it is in use. Two draws took it out:
+- the log's own (src/lib/task-log.js `render`), in either window: a conversation that writes its first line in the group changes the list of the filter, and the tab was drawn whole.
+- the Task Group window's (src/lib/task-detail.js `render`): it opens its tab anew when its body holds nothing but a hint, and it found the hint of an EMPTY LOG («No matching entries», also under a Find that matches nothing) instead of its own. Any group's name, members or table changing was enough.
+
+**What holds.** The box is made once a window (`makeNoteBox`) and the tab is drawn round it, so it keeps its words, its caret and its focus; a «left» that comes while the page draws sends nothing (`state.rerendering`, as the Backlog's boxes do); the window looks at its own hint alone. Left by the person, by a press elsewhere or by Tab, a note is sent as before. A note the hub refused comes back in front of what was typed since.
+
+**What it does not do.** While the Task Groups cannot be read at all, the Task Group window still puts its words over the tab: the hub refuses the note then (nothing is recorded, and it is said), but the half sentence is gone from the box.
+
+GATE: scripts/test-typed-stands-chrome.mjs, real presses and typing over a scratch hub's own groups, both windows; beside each the same on a copy with the old fault put back, whose half sentence is read IN THE GROUP.
 
 ## DRAWN OVER BY A PUSH: WHAT A PERSON SET IN A DIALOG (主开发 r18451, lane bl-tests-a, 2026-12-27; found by reading, no case of it known)
 

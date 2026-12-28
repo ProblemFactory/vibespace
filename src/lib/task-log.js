@@ -143,6 +143,24 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
   const closeGoneMenu = (items2) => { const m = state.blMenu; if (!m || !m.el || !m.el.isConnected) return; const now = items2.find((x) => x.id === m.id); if (!now || (now.status || 'open') !== m.status) { m.el.remove(); state.blMenu = null; } };
   const blEdits = () => state.blEdits || (state.blEdits = new Map());   // row id → its open editor's draft (opened values + what is typed)
   const clip80 = (v) => { const x = String(v || ''); return x.length > 80 ? x.slice(0, 79) + '…' : x; };
+  // the Activity tab's own note box (it was the detail window's; lane task-group-context: leaving it saves it, like Enter). MADE ONCE a window (row
+  // B-b4ff): a conversation's first line in the group draws the tab whole, and the box went with it, half a sentence in it. Taken out by a draw is not left
+  const makeNoteBox = () => {
+    const progAdd = document.createElement('input');
+    progAdd.className = 'task-detail-input task-log-add task-log-progadd';
+    progAdd.placeholder = t('+ Add activity note (Enter)');
+    personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)
+    blurCommits(progAdd, async (how) => {
+      if (how === 'blur' && state.rerendering) return;
+      const note = progAdd.value.trim();
+      if (!note) return;
+      progAdd.value = '';
+      const r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { note });
+      if (r && r.error) { progAdd.value = [note, progAdd.value].filter(Boolean).join(' '); return; }   // refused: it comes back before what was typed since
+      if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
+    });
+    return progAdd;
+  };
   const render = () => {
     captureBacklogDraft();
     state.rerendering = true; queueMicrotask(() => { state.rerendering = false; });   // the rebuild below removes the boxes: their blur is no press
@@ -161,7 +179,9 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const hadFocus = root.contains(document.activeElement) && document.activeElement.classList.contains('task-log-search');
     const scrollEl = root.querySelector('.task-log-body');
     const scrollTop = scrollEl ? scrollEl.scrollTop : 0;
-    root.innerHTML = '';
+    const noteBox = state.tab === 'activity' ? (state.noteBox || (state.noteBox = makeNoteBox())) : null;
+    for (const c of [...root.children]) if (c !== noteBox) c.remove();   // …and the note box is drawn ROUND, never taken out
+    if (noteBox && noteBox.parentNode !== root) root.appendChild(noteBox);
 
     // ── Header: tabs + search + session filter ──
     const head = document.createElement('div');
@@ -228,33 +248,17 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     copyBtn.title = t('Copy the current (filtered) view as a markdown list');
     copyBtn.onclick = () => { copyMarkdown(); };
     head.appendChild(copyBtn);
-    root.appendChild(head);
+    root.insertBefore(head, noteBox);
 
     // the selection bar (Activity, Select mode): patched in place by paintSelBar on every repaint
     const selBar = document.createElement('div');
     selBar.className = 'task-log-selbar';
     selBar.style.display = state.tab === 'activity' && state.select ? '' : 'none';
-    root.appendChild(selBar);
+    root.insertBefore(selBar, noteBox);
 
     const body = document.createElement('div');
     body.className = 'task-log-body';
-    root.appendChild(body);
-    // the Activity tab's own note box (it was the detail window's; lane task-group-context: leaving it saves it, like Enter)
-    if (state.tab === 'activity') {
-      const progAdd = document.createElement('input');
-      progAdd.className = 'task-detail-input task-log-add task-log-progadd';
-      progAdd.placeholder = t('+ Add activity note (Enter)');
-      personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)
-      blurCommits(progAdd, async (how) => {
-        const note = progAdd.value.trim();
-        if (!note) return;
-        progAdd.value = '';
-        const r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { note });
-        if (r && r.error) { progAdd.value = note; return; }
-        if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
-      });
-      root.appendChild(progAdd);
-    }
+    root.insertBefore(body, noteBox);
 
     const renderBody = () => {
       if (state.tab === 'activity') { paintActivity(body, selBar); return; } // KEYED: rows patched in place, never rebuilt
