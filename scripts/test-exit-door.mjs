@@ -126,7 +126,7 @@ console.log('— ④ what is refused, and the door with no word');
   const d = await open({}), whole = [], N = 4 + 1 + 'localhost'.length + 2; for (let at = 1; at < N; at++) whole.push((await through(d.port, 'localhost', here.port, { cut: at }))[0]); d.s.close(); ok(whole.length === 15 && whole.every((x) => x === 0), 'an ask by name in two pieces, cut at each of its places, is read whole', whole);
   /** a door over connections whose start throws where `host` is asked for → [what each of three asks heard, what its log said, whether this process would have fallen] */
   const BAD = 'throws.example', trips = async (Of, over = {}) => {
-    const log = [], falls = []; const hear = (e) => falls.push(e.code || e.name); process.on('uncaughtException', hear);
+    const log = [], falls = []; const hear = (e) => { falls.push(e.code || e.name); ends.get(x.port)?.destroy(); }; process.on('uncaughtException', hear);   // (a process that fell would have closed it: nobody waits for an answer)
     const x = await open({ log: (l) => log.push(l), connect: (o) => { if (o.host === BAD) throw Object.assign(new Error('no such thing'), { code: 'EODD' }); return net.connect(o); }, ...over }, Of), heard = [await through(x.port, BAD, here.port), await through(x.port, BAD, here.port), await through(x.port, over.reach ? 'home.example' : '127.0.0.1', here.port)];
     x.s.close(); process.removeListener('uncaughtException', hear); return [heard, log, falls];
   };
