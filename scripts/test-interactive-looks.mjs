@@ -7,10 +7,10 @@
 //   RED beside each: the same scene with one rule taken away
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { badDay, inGroups } from './lib/interactive-strained.mjs';
+import { AT_ONCE, badDay, inGroups } from './lib/interactive-strained.mjs';
 const T0 = Date.now(), { ok, report } = checker({ whole: true }), { world, LATER, patient, caught, STALE, OWED, LITTLE, LONGER, FEWER } = badDay('interactive-looks', ok);
 
-console.log('① to ⑥, eight at a time');
+console.log(`① to ⑥, ${AT_ONCE} at a time`);
 await inGroups([
   () => world('red-four', async (a) => { await LATER.four(a); ok(a.k.some((k) => k.code === 'old-screen'), 'RED: each waits a second of its own, and the last ones are too late', a.k); }, caught('red-four', ['run() - vain >= FLOW_MS', 'run() - inbox[0].from >= READ_MS', 'a second for each'])),
   () => world('untold', async (a) => { await LATER.untold(a); ok(a.k.code === 'old-screen', 'the hub reads nothing, so it has not heard that the screen was replaced long ago: a key of that screen does not go in', a.k); }, caught('untold', OWED)),

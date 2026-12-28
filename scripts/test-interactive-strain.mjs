@@ -14,10 +14,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { badDay, inGroups } from './lib/interactive-strained.mjs';
-const T0 = Date.now(), J = JSON.stringify, { ok, report } = checker({ whole: true }), { world, waits, wrote, slept, patient, hasty } = badDay('interactive-strain', ok);
+import { AT_ONCE, badDay, inGroups } from './lib/interactive-strained.mjs';
+const T0 = Date.now(), J = JSON.stringify, { ok, report } = checker({ whole: true }), { world, waits, wrote, says, hears, slept, patient, hasty } = badDay('interactive-strain', ok);
 
-console.log('① to ⑥, eight at a time');
+console.log(`① to ⑥, ${AT_ONCE} at a time`);
 await inGroups([
   () => world('flood', async (a) => {
     a.write('f'); await a.until(() => a.t.shown().rows.some((x) => /^flood \d/.test(x)), 'its first rows'); const was = a.t.shown().rev; await a.until(() => a.t.shown().rev > was + 3, 'more of them'); ok(a.t.shown().rev > was + 3, 'the screen of a flood is seen while it runs', [was, a.t.shown().rev]); const r = await a.t.session.play(waits('never', [], 300)), k = await a.key('s'); await a.until(() => a.has(/^stopped$/), 'it stops');
@@ -46,7 +46,8 @@ await inGroups([
     ok(looked && end > 0 && last > end, 'a held call that was broken off, and the next one, found together: their order stays', [looked, end, last]);
   }),
   () => world('slept-key', async (a) => {
-    const old = a.t.shown().rev; a.write('p'); await a.until(() => a.lines('pressed').length === 1, 'it is pressed'); a.stop('SIGSTOP'); await a.sleep(3600); const p = a.key('l', old); await a.sleep(50); a.stop('SIGCONT'); const k = await p; ok(k.code === 'old-screen', 'a key pressed on the screen of before is not pressed on the one that came meanwhile', k);
+    const old = a.t.shown().rev; a.write('p'); await hears(a, 'got', 'the program has the letter'); a.stop('SIGSTOP'); await a.sleep(3600); await hears(a, 'went', 'it has printed'); const p = a.key('l', old); await a.sleep(50); a.stop('SIGCONT'); const k = await p, had = { got: says(a, 'got'), printed: says(a, 'went') }; await a.until(() => a.has(/^printed$/), 'its row');
+    ok(had.got && had.printed && k.code === 'old-screen' && !a.has(/^line/), 'a key pressed on the screen of before is not pressed on the one that came meanwhile', { answer: k, program: had, was: old, stands: a.t.shown() && { rev: a.t.shown().rev, rows: a.t.screen().slice(-4) } });
   }),
   () => world('title', async (a) => {
     const old = a.t.shown().rev; a.write('t'); await a.until(() => a.lines('pressed').length === 1, 'it is pressed'); await a.sleep(3500); const one = await a.key('l', old); await a.until(() => a.has(/^line 1$/), 'its row'); const two = await a.key('l', old);
@@ -57,7 +58,7 @@ await inGroups([
     const now = a.t.shown().rev, late = await a.key('l', first), right = await a.key('l', now); await a.until(() => a.has(/^line 3$/), 'its row'); await a.sleep(200); ok(soon.type === 'pressed' && now > first && late.code === 'old-screen' && right.type === 'pressed' && !a.has(/^line 4$/), 'a key on the screen of a moment ago goes in; on one that was replaced long ago it does not; on the one that stands it does, however long that stands', [soon, late, right]);
   }),
   () => world('calls', async (a) => {
-    let looked = false, r = null; for (let k = 1; k < 4 && !looked; k++) { a.write('w'); await a.until(() => a.came('Short').length === k, 'the held call'); const n = a.lines('play').length, p = a.t.session.play([{ stands: [{ calls: 0 }, { nowhere: `other ${k}`, how: 'is' }], write: ['l'], then: [{ row: { end: 1 }, begins: 'line' }], ms: 3000 }]); await a.until(() => a.lines('play').length > n, 'it plays'); a.stop('SIGSTOP'); await a.sleep(2800); looked = a.lines('play').length === n + 1; a.stop('SIGCONT'); r = await p; }
+    let looked = false, r = null; for (let k = 1; k < 4 && !looked; k++) { a.write('w'); await a.until(() => a.came('Short').length === k, 'the held call'); const n = a.lines('play').length, p = a.t.session.play([{ stands: [{ calls: 0 }, { nowhere: `other ${k}`, how: 'is' }], write: ['l'], then: [{ row: { end: 1 }, begins: 'line' }], ms: 3000 }]); await a.until(() => a.lines('play').length > n, 'it plays'); a.stop('SIGSTOP'); await a.sleep(2800); await hears(a, `other${k}`, 'it has printed'); looked = a.lines('play').length === n + 1; a.stop('SIGCONT'); r = await p; }
     ok(looked && r.state === 'stopped' && r.why === 'stands' && r.wrote === 0 && a.lines('call-end').every((o) => o.by === 'time') && !a.has(/^line/), 'a call whose time ended while the wrapper stood still: the plan that waited for it meets the screen that stands now', [looked, r, a.lines('call-end')]);
   }),
   () => world('slept', async (a) => {

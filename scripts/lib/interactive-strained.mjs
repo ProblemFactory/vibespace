@@ -2,23 +2,25 @@
 // that stands still; test-interactive-looks, a wrapper held in the middle of a look at its terminal). The program behind it is a small script that prints, waits and
 // calls on a key; `caught` = a copy of the wrapper that can be held, with one rule taken away for a red. No program of a vendor is started.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { anchored, endScratchAtExit, scratchDir } from '../scratch.mjs';
 import { openBench } from './interactive-bench.mjs';
 import { WRAPPER, wrapped } from './interactive-wrapped.mjs';
 const require = createRequire(import.meta.url), HUB = require('../../src/server/interactive-session.js'), J = JSON.stringify;
-/** the scenes eight at a time, in their order (the longest stand first): each is two processes and a hub's half, and all of them at once would try the machine and not the wrapper */
-export async function inGroups(scenes, at = 8) { const waiting = [...scenes]; await Promise.all(Array.from({ length: at }, async () => { for (let go; (go = waiting.shift());) await go(); })); }
+/** so many scenes at a time, in their order (the longest stand first): each is two processes that may work without a pause, and a hub's half. More than the machine has processors for would try the machine and not the wrapper: eight at the most, three on four processors */
+export const AT_ONCE = Math.max(2, Math.min(8, os.availableParallelism() - 1));
+export async function inGroups(scenes, at = AT_ONCE) { const waiting = [...scenes]; await Promise.all(Array.from({ length: at }, async () => { for (let go; (go = waiting.shift());) await go(); })); }
 /** the parts, over a scratch folder of the suite `tag`; `ok` = its checker */
 export function badDay(tag, ok) {
 const ROOT = scratchDir(tag); endScratchAtExit(ROOT);
 const program = path.join(ROOT, 'program.mjs'); fs.writeFileSync(program, `import http from 'node:http'; import fs from 'node:fs';
-const door = process.argv[2], T = process.env.VIBESPACE_INTERACTIVE_TOKEN, say = (l) => process.stdout.write(l + '\\r\\n'); process.stdin.setRawMode(true); let made = 0, timer = null, flood = false;
+const door = process.argv[2], T = process.env.VIBESPACE_INTERACTIVE_TOKEN, say = (l) => process.stdout.write(l + '\\r\\n'); process.stdin.setRawMode(true); const done = (f) => fs.writeFileSync(f, ''); let made = 0, timer = null, flood = false;
 const call = (name, o, done = () => {}) => { const body = JSON.stringify(o), q = http.request(door + '/call/' + name, { method: 'POST', headers: { authorization: 'Bearer ' + T, 'content-length': Buffer.byteLength(body) } }, (s) => { s.resume(); s.on('end', done); }); q.on('error', () => {}); q.end(body); return q; };
 const noted = (o) => new Promise((r) => call('Note', o, r)), CHUNK = ('x'.repeat(100) + '\\r\\n').repeat(640), SLOW = ('\\x1b[2J\\x1b[H' + 'x'.repeat(240) + '\\r\\n').repeat(16);   // (what clears 400 rows again and again is read more slowly than it is printed)
 const DO = {
-  l: () => say('line ' + ++made), p: () => setTimeout(() => say('printed'), 1500), t: () => process.stdout.write('\\x1b]0;made title\\x07'), w: () => { const n = ++made; call('Short', {}); setTimeout(() => say('other ' + n), 2000); },
+  l: () => say('line ' + ++made), p: () => { done('got'); setTimeout(() => { say('printed'); done('went'); }, 1500); }, t: () => process.stdout.write('\\x1b]0;made title\\x07'), w: () => { const n = ++made; call('Short', {}); setTimeout(() => { say('other ' + n); done('other' + n); }, 2000); },
   d: () => { timer = setInterval(() => say('dense ' + ++made), 1); }, f: () => { flood = true; const go = () => { if (!flood) return; process.stdout.write(CHUNK + 'flood ' + ++made + '\\r\\n'); setImmediate(go); }; go(); }, s: () => { clearInterval(timer); flood = false; say('stopped'); },
   h: () => { flood = true; const go = () => { if (!flood) return; process.stdout.write(SLOW); setImmediate(go); }; go(); },
   m: async () => { for (let i = 0; i < 30; i++) await noted({ i: ++made, text: 'x'.repeat(200 * 1024) }); say('made ' + made); },
@@ -41,8 +43,10 @@ async function world(name, drive, how = {}) {
 }
 const waits = (is, write, ms) => [{ stands: write.length ? [{ row: { end: 1 }, is: 'ready' }] : [], write, then: [{ row: { end: 1 }, is }], ms }];
 const wrote = (file, last) => { try { return fs.readFileSync(file, 'latin1').includes(`{"i":${last},`); } catch { return false; } };
+/** WHAT THE PROGRAM SAYS BY A FILE: 'got' = it has the letter, 'went' = it has printed. «pressed» is said when a key is handed over, and a worker thread of node-pty writes it a moment later: a wrapper that is stopped at that word has given its program nothing */
+const says = (a, f) => fs.existsSync(path.join(a.PROJ, f)), hears = (a, f, what) => a.until(() => says(a, f), what);
 /** a plan is under way, its words come while the wrapper stands still, longer than its step may take → how it ends */
-const slept = async (a) => { const p = a.t.session.play(waits('printed', ['p'], 1400)); await a.until(() => a.lines('play').length, 'it plays'); await a.sleep(100); a.stop('SIGSTOP'); await a.sleep(2400); a.stop('SIGCONT'); a.r = await p; };
+const slept = async (a) => { const p = a.t.session.play(waits('printed', ['p'], 1400)); await hears(a, 'got', 'the program has the letter'); a.stop('SIGSTOP'); await a.sleep(2400); await hears(a, 'went', 'it has printed'); a.stop('SIGCONT'); a.r = await p; };
 
 /** the program prints while the wrapper stands still in the middle of a look (behind the look, before it is noted), `ms` long. Nothing here goes by a clock but that: files say who goes on when */
 const within = async (a, ms) => { const { PROJ, t: { journal } } = a, is = (f) => fs.existsSync(f); await a.until(() => is(`${journal}.caught.in`), 'it stands still'); fs.writeFileSync(path.join(PROJ, 'go'), ''); await a.until(() => is(path.join(PROJ, 'went')), 'the program has printed'); await a.sleep(ms); };
@@ -84,5 +88,5 @@ const OWED = ["if (!all && process.stdout.writableLength > 65536) { owed ||= now
 /** a machine with little time: a piece is on the screen before the next one is asked for · fewer looks before it is said that there is no time for one · a longer silence behind a flood */
 const LITTLE = ['try { term.write(bytes, read); }', 'try { term.write(bytes, read); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3); }', 'one piece after the other'];
 const LONGER = ['FULL_MS = 200', 'FULL_MS = 2000', 'a longer silence'], FEWER = [['READ_MS = 1000,', 'READ_MS = 300,', 'a shorter second'], ['again++ < 10', 'again++ < 3', 'three looks']];
-return { ROOT, world, waits, wrote, slept, LATER, patient, hasty, caught, STALE, OWED, LITTLE, LONGER, FEWER };
+return { ROOT, world, waits, wrote, says, hears, slept, LATER, patient, hasty, caught, STALE, OWED, LITTLE, LONGER, FEWER };
 }
