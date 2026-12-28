@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // test-browser-empty-driver.mjs — A DRIVER THAT LIVES AND HAS NO BROWSER (row B-a756, 主开发 r18500, r18504, r18507; lane bl-fleet): what the hub does about it. What was seen and what is proven:
-// scripts/lib/empty-driver-world.mjs, the stand-in driver and the hub over it. The other half, whose browser it is and what a person does: test-browser-empty-driver-whose.
+// scripts/lib/empty-driver-world.mjs, the stand-in driver and the hub over it. The other parts: whose browser it is and what a person does, test-browser-empty-driver-whose; what comes between, -meanwhile.
 //   ① the rules: the driver's own words, a restart's admission, the words a person reads
 //   ② an open right behind a close, and a live view that asks again in between: nothing reaches the driver that is ending
 //   ③ a driver that lives on after its close is taken away once; a browser that is only slow to end is never ended by the wait
@@ -29,8 +29,8 @@ lap('① the rules');
 
 // ── ② ──
 lap('② an open right behind a close, with a live view that asks again');
-const behindClose = async (Kmod, tag, { view = false, saidMs = 1 } = {}) => {
-  const w = hub(Kmod, tag, { closeWait: { ...WAIT, saidMs } }), first = await w.agent(OPEN), d1 = w.drv(), end = gate(); at.browserEnds = end.p;
+const behindClose = async (Kmod, tag, { view = false, saidMs = 1, aloneMs = 4000 } = {}) => {
+  const w = hub(Kmod, tag, { closeWait: { ...WAIT, saidMs, aloneMs } }) /* a driver that is only slow to go is not taken for one that lives on */, first = await w.agent(OPEN), d1 = w.drv(), end = gate(); at.browserEnds = end.p;
   const closed = await w.agent(['close']), n = EV.length, looks = view ? [w.kk.streamPortFor(w.target()), w.kk.setViewportFor(w.target(), { width: 900, height: 700 })] : [];   // it cut the view's stream off: the view connects again, and fits
   const p = w.agent(OPEN); await sleep(150);   // the time a copy that does not wait needs to go wrong: nothing is judged by it
   const before = since(n).length; end.open(); const second = await p; for (const x of looks) await x.catch(() => null);
@@ -41,7 +41,7 @@ ok(A1.formed && A1.ok && A1.before === 0 && !A1.reached.length && A1.fresh && A1
 ok(a1.formed && a1.reached.length > 0, 'RED, no wait: the open reaches the driver that is ending', a1);
 ok(typeof A1.waited === 'string' && /waited \d+ s for the last close of this browser to finish/.test(A1.waited), 'a wait that is felt is said in one line of the answer', A1.waited);
 const A2 = await behindClose(K, 'a short wait', { saidMs: 60000 }); ok(A2.formed && A2.ok && A2.waited === null, 'a wait that nobody feels is not said', A2);
-const A3 = await behindClose(K, 'with a live view', { view: true }), a3 = await behindClose(copyOf('view-asks', [['if (!e || !closings.has(e.profileId)) return true;', 'return true;']]), 'with a live view, red', { view: true });
+const A3 = await behindClose(K, 'with a live view', { view: true }), a3 = await behindClose(copyOf('view-asks', [['if (!e || !closings.has(e.profileId)) return true;', 'return true;']]), 'with a live view, red', { view: true, aloneMs: 120 /* its driver lives on: what it was asked stopped it from going */ });
 ok(A3.formed && A3.ok && !A3.reached.length && A3.before === 0 && A3.browser && A3.empties === 0, 'a live view was on it as the close came, and asks for its port and its size again at once: neither reaches the ending driver nor starts one, and the open runs', A3);
 ok(a3.formed && a3.reached.some((v) => v === 'stream status' || v === 'set viewport' || v === 'get cdp-url'), 'RED, the view\'s own calls not held back: they reach the driver that is ending', a3);
 /** what the hub itself asks for the answer to a close (its recorder takes its place, its dialog watch the browser's address) is asked before the close goes */
@@ -58,7 +58,8 @@ ok(B1.formed && B1.ok && B1.gone && B1.fresh && B1.met === 0 && B1.drivers === 2
 ok(b1.formed && b1.met > 0, 'RED, left alone: the open meets it', b1);
 const slowEnd = async (Kmod, tag) => { const w = hub(Kmod, tag, { closeWait: { ...WAIT, boundMs: 300 } }); await w.agent(OPEN); const d1 = w.drv(), b = d1.browser, end = gate(); at.browserEnds = end.p; await w.agent(['close']); const n = EV.length; await w.kk.streamPortFor(w.target()).catch(() => null);
   const out = { driver: runs(d1), browser: alive(b), state: w.rec().state }; end.open(); w.end(); return { ...out, n }; };
-const B2 = await slowEnd(K, 'slow to end'); ok(B2.driver && B2.browser, 'a browser that has not ended when the wait is over is ended by nobody: its driver and it still stand', B2);
+const B2 = await slowEnd(K, 'slow to end'), b2 = await slowEnd(copyOf('ends-the-slow', [["await behindDriver(c.rec, p) === 'none' && mine()", 'mine()'], ["const came = bare && why !== 'user' && await cameUp(rec);", 'const came = false;']]), 'slow to end, red');
+ok(B2.driver && B2.browser, 'a browser that has not ended when the wait is over is ended by nobody: its driver and it still stand', B2); ok(!b2.driver, 'RED, not asked whether one stands there: its driver is ended over it', b2);
 
 // ── ④ ──
 lap('④ a command that meets an empty driver');
@@ -119,7 +120,7 @@ const paired = async (Kmod, tag, { chrome = false, starts = 1 } = {}) => {
   const out = { state: st && st.state, code: err ? err.code || err.message : null, starts: calls.filter((c) => c === 'start').length, ends: calls.filter((c) => c === 'end-daemon').length, empty: !!(w.far && w.far.empty) }; w.end(); return out; };
 const H1 = await paired(K, 'far'), h1 = await paired(copyOf('far-once', [['if (take || !early(e) ||', 'if (true ||']]), 'far, red');
 ok(H1.state === 'ready' && H1.starts === 2 && H1.ends === 1, 'the browser there ended as it started: its agent says that none stands behind the driver, ends it by its number and start, and is asked once more', H1); ok(h1.code === 'launch_failed' && h1.starts === 1 && h1.ends === 0, 'RED, not asked again: the start fails', h1);
-const H2 = await paired(K, 'far, a browser', { chrome: true }); ok(H2.code === 'launch_failed' && H2.starts === 1 && H2.ends === 0 && H2.empty, 'its agent says that a browser stands there: nothing is ended, and the record keeps what a Restart needs', H2);
-const H3 = await paired(K, 'far, twice', { starts: 9 }); ok(H3.code === 'launch_failed' && H3.starts === 2, 'never a third time', H3);
+const H2 = await paired(K, 'far, a browser', { chrome: true }); ok(H2.code === 'launch_failed' && H2.starts === 1 && H2.ends === 0 && !H2.empty, 'its agent says that a browser stands there: nothing is ended, and the record is not marked as one that has none', H2);
+const H3 = await paired(K, 'far, twice', { starts: 9 }); ok(H3.code === 'launch_failed' && H3.starts === 2 && H3.empty, 'never a third time; and its agent saw that none stood there, so the record keeps what a Restart needs', H3);
 
-finish(13);
+finish(14);

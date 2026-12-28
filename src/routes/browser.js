@@ -272,7 +272,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   driver_not_ours: 409,   // row B-5a6d: a driver not proven VibeSpace's own answers in this profile's session: left as it is (holderPid: the process; `why`: elsewhere = another VibeSpace folder's | unproven; `opened`: the start had sent its browser to an empty page before that was found)
   // lane browser-unresponsive: a browser judged hung (its DevTools endpoint did not answer for a minute while it lives), and an
   // agent's restart of a browser that is answering (only a hung one is the agent's to restart)
-  browser_unresponsive: 503, browser_answering: 409,
+  browser_unresponsive: 503, browser_answering: 409, restart_failed: 409,   // (row B-a756: a driver with no browser that could not be ended)
   // lane remote-profile-start: a paired machine with no browser to run (no agent-browser / no Chrome — `step` names the one
   // command), an agent too old to remove a profile's folder
   browser_cli_missing: 409, browser_missing: 409, remove_unsupported: 409,
@@ -2232,7 +2232,7 @@ router.post('/api/agent/browser/resume', async (req, res) => {
     const r = await k.resumeFor({ browserKey: f.browserKey, sessionId: f.sessionId, envPairs: pairs, sessionName: sessionNameOf(f), variant: f.session._browserVariant || null, by: 'agent' });
     stampActive(f, '');
     ensureBindingOnce(f);
-    res.json({ ok: true, already: !!r.already, ...keptAnswerOf(r.kept) });
+    res.json({ ok: true, already: !!r.already, ...keptAnswerOf(r.kept), ...waitedOf(r) });
   } catch (e) { fail(res, e); }
 });
 /** lane browser-resume C (§3.9, the owner's ruling 3): THE AGENT'S `tab` VERBS on a SHARED profile's browser — its own tabs
@@ -2302,7 +2302,7 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     k.audit({ sessionId: f.sessionId, browserKey: f.browserKey, profileId, verb: req.body?.verb, ok: req.body?.ok !== false });
     // row B-a756: the driver answered this command that the browser it started had ended: one with nothing behind it is taken away here, and the CLI runs the command once more
     let empty = null;
-    if (ephOk && typeof req.body?.earlyExit === 'string' && typeof k.earlyExitMet === 'function') { try { empty = await k.earlyExitMet(profileId, { code: req.body.earlyExit.slice(0, 12), closes: String(req.body?.verb || '') === 'close', since: Number(req.body?.since) || 0 }); } catch (e) { empty = { taken: false, why: 'left' }; console.warn(`[browser] ${profileId}: its empty driver was not judged (${(e && e.code) || 'an error'})`); } }
+    if (ephOk && typeof req.body?.earlyExit === 'string' && typeof k.earlyExitMet === 'function') { try { empty = await k.earlyExitMet(profileId, { code: req.body.earlyExit.slice(0, 12), closes: String(req.body?.verb || '') === 'close', since: Number(req.body?.since) || 0, met: Number(req.body?.met) || 0 }); } catch (e) { empty = { taken: false, why: 'left' }; console.warn(`[browser] ${profileId}: its empty driver was not judged (${(e && e.code) || 'an error'})`); } }
     // lane browser-resume C: an attachment's FIRST command bound a tab of its own — its first tab ROOT (once per lease; bounded)
     // lane browser-surfaces: `answer` / `surfaces` never reach the browser CLI — the root (read through ITS daemon, which a held page holds) waits for a verb that does
     if (profileId && !ephOk && req.body?.ok !== false && !['answer', 'surfaces'].includes(String(req.body?.verb || '')) && typeof k.bootstrapTabRoot === 'function') { try { await k.bootstrapTabRoot(profileId, f.browserKey); } catch { /* the roots are learned at the next tab act */ } }

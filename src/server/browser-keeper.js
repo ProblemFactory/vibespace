@@ -3764,6 +3764,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     for (const [k, v] of Object.entries(reg.pins)) if (v && v.profileId === id) reg.pins[k] = { profileId: null, origin: 'harness', at: now(), cleared: { id, label: p.label, at: now() } }; // lane S2: the cleared MARK (read by the browser fact)
     ephPairs.delete(id); ephSessions.delete(id); humans.delete(id); rung2Refusals.delete(String(id)); delete reg.leftTabs[id]; if (reg.loginFences) delete reg.loginFences[id]; // BROWSE YOURSELF: never outlives its record; verify r5 ②: nor the refusals told at a drive's end; vault-login Shape S: nor its persisted fences
     unusedUnanswered.delete(id); stopJoined.delete(id);   // r15391
+    closings.delete(id); pressed.delete(id); asksAgain.delete(id);   // row B-a756
     displays.dropEngineWrapper(id); // lane engine-args-string r2: its engine wrapper goes with it (removal needs a stopped browser)
     dropEgress(id); // lane engine-spi-egress: its egress proxy never outlives its record (a conversation's browser on a wrapped engine had one each)
     const sweep = sweepIds.has(id);   // read before the commit below (its piece's own id set)
@@ -5423,7 +5424,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // row B-a756: no browser of the conversation's own is there that this could end: what is left goes as the hub takes it away by itself, so its tabs come back with the next command
       if (isEph(p) && (a.why === 'empty' || a.why === 'gone')) {
         const w = a.why === 'gone' ? (waitsOnPurpose(p), judgeEphemeral(p.owner.id, 'a Restart'), 'taken') : await takeEmpty(rec, p, 'its agent asked for a Restart');
-        if (w === 'driven') { const d = BS.restartAdmission({ by: 'agent', humanDriving: true, label: p.label }); throw namedError(d.code, d.error); }
+        if (w === 'driven' || w === 'browser') { const d = BS.restartAdmission({ by: 'agent', humanDriving: w === 'driven', label: p.label }); throw namedError(d.code, d.error); }
         if (w === 'under_way' && stopsNow.has(profileId)) await stopsNow.get(profileId);   // somebody else is ending it
         if (B.isLiveBrowser(reg.browsers[profileId])) throw namedError('restart_failed', `the driver of "${p.label}" has no browser behind it and could not be ended — ask the user to press Stop on it in the Browser panel`);
         log.log?.(`[browser] ${profileId}: restarted by the conversation ${browserKey || 'an agent'} — ${BS.restartWhyText(a.why)}`); return browserView(reg.browsers[profileId]);
@@ -6474,12 +6475,17 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const pressedSince = (id, at) => { const t = pressed.get(id) || 0; return t > at && t <= now(); };
   const asksAgain = new Set();     // the next stop of this browser is the first half of a person's Restart: nobody closed it
   const takings = new Map();       // profile id → the taking away that is on its way: whoever meets the same empty driver has its answer
-  const asEmpty = new WeakSet();   // the record whose driver was seen empty a moment ago: the stop that takes it away reads no tabs and sends no close, for the driver's program would start a browser first in order to close it
+  const asEmpty = new WeakSet();   // the record whose driver was seen empty a moment ago: the stop that takes it away reads no tabs and sends no close, for the driver's program would start a browser first in order to close it; its last look before the signal takes the mark off where a browser came up meanwhile
   const standsStill = (x) => !!x && x.starttime != null && F.pidAlive(x.pid) && F.sameProcess(x.pid, x.starttime);
   /** Does a person drive this browser? A conversation's own one has no lease of a window to ask: its takeover stands under the conversation's key alone (browser-takeover.js inputKeyFor) */
   const heldByPerson = (p) => userDrivesAnyWindowOf(p.id) || (isEph(p) && (inputs.get(inputKey(p.owner.id, null)) || {}).input === 'user');
   /** The process table, for the look at one driver → its rows | null: not read */
   const driverRows = async () => { const t = await boundedRead((daemonTable || F.daemonRows)(), FAILED_OPEN_MS); return t && !t.e && Array.isArray(t.v) && !t.v.unread ? t.v : null; };
+  /** That driver's row there, by its number and start → null: the table was not read, or has no driver of that number and start */
+  const driverRow = async (d) => { const rows = await driverRows(); return (rows && O.daemonsFromRows(rows).find((x) => x.pid === d.pid && String(x.starttime) === String(d.starttime))) || null; };
+  /** THE LAST LOOK, right before the signal to a driver that was seen empty: has a browser come up behind it since (another command may have had it start one, while the question whose driver it is was out)? By the
+   *  table's children alone: nothing is asked of the driver, and a table that is not read now says yes */
+  const cameUp = async (d) => { const row = await driverRow(d); return row ? row.chrome.length > 0 : standsStill(d); };
   /** The process that holds a folder, by its lock, read off the loop → { pid, starttime } | null: no lock, or its process is gone, or it is another machine's, or the number is somebody else's by now (a lock that a
    *  restart of the machine left: a holder's own command line names the folder, profileLockVerdict's rule) | undefined: not read */
   async function folderHolder(dir) {
@@ -6500,7 +6506,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const a = info ? { v: info } : await boundedRead(isEph(p) && Array.isArray(rec.envPairs) ? rt.info(null, { extraEnv: pairsEnv(rec.envPairs) }) : rt.info(rec.ns || nsOf(p.id), { dir: p.dir || null }), FAILED_ASK_MS), i = a && !a.e ? a.v : null;
     if (!i || !i.active || i.silent || i.pid !== rec.pid) return 'unread';   // it does not answer: a command may be starting its browser right now
     if (i.browser === true) return 'browser';
-    const rows = await driverRows(), row = rows ? O.daemonsFromRows(rows).find((d) => d.pid === rec.pid && String(d.starttime) === String(rec.starttime)) : null;
+    const row = await driverRow(rec);
     if (!row || (info && (row.env || {}).AGENT_BROWSER_NAMESPACE !== rec.ns)) return 'unread';   // its number is a driver's by the table alone: the program reads it from a file, and it can be anybody's by now. One no record names is this conversation's by its name
     if (row.chrome.length) return 'browser';
     if (said || i.browser === false) return 'none';
@@ -6524,12 +6530,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     return c.wait.then(() => Date.now() - from);
   }
   async function settleClose(profileId, c, seenBy) {
-    const from = Date.now(), mine = () => closings.get(profileId) === c && reg.browsers[profileId] === c.rec;
+    const from = Date.now(), mine = () => closings.get(profileId) === c && reg.browsers[profileId] === c.rec; let seen = 0;   // when its browser was last seen standing: the driver's own time begins there
     for (;;) {
-      const b = c.browsers.some(standsStill), t = Date.now();
+      const b = c.browsers.some(standsStill), t = Date.now(); if (b) seen = t;
       if (!b && !standsStill(c.driver)) break;
       if (!mine()) return;
-      if (t - from >= CLOSE_BOUND_MS || (!c.answered && t - c.begun >= CLOSE_BOUND_MS /* it never went out, or nobody told: the first command after that waits no more */) || (!b && c.answered && t - c.answered >= CLOSE_ALONE_MS)) {
+      if (t - from >= CLOSE_BOUND_MS || (!c.answered && t - c.begun >= CLOSE_BOUND_MS /* it never went out, or nobody told: the first command after that waits no more */) || (!b && c.answered && t - Math.max(c.answered, seen) >= CLOSE_ALONE_MS)) {
         const p = profile(profileId);
         if (c.answered && p && await behindDriver(c.rec, p) === 'none' && mine()) await takeEmpty(c.rec, p, 'it had answered its close and lived on');
         return;
@@ -6550,7 +6556,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   function waitsOnPurpose(p) {
     try { const e = B.isBrowserKey(p.owner.id) ? keptStore()?.get?.(p.owner.id) : null, was = e && e.stoppedAt == null && !(e.tabs || []).length && e.waiting ? e.waiting.stoppedWhy : null; if (was === 'user' || was === 'agent') keptStore().noteDeliberate(p.owner.id, was); } catch { /* the store says its own */ }
   }
-  /** AN EMPTY DRIVER IS TAKEN AWAY → 'taken': nothing of it stands, and the next start is a fresh one | 'driven' | 'under_way' | 'left'. By the stop's own road (whose it is, its locks, its leftovers, the kept tabs).
+  /** AN EMPTY DRIVER IS TAKEN AWAY → 'taken': nothing of it stands, and the next start is a fresh one | 'driven' | 'under_way' | 'browser': one came up behind it meanwhile, both stay | 'left'. By the stop's own road (whose it is, its locks, its leftovers, the kept tabs).
    *  The caller has just seen that nothing stands behind it; never under a person's hands */
   function takeEmpty(rec, p, why) {
     if (takings.has(p.id)) return takings.get(p.id);
@@ -6561,9 +6567,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (heldByPerson(p)) return 'driven';
     if (reg.browsers[p.id] !== rec || !B.isLiveBrowser(rec) || starting.has(p.id) || stopping.has(p.id) || healing.has(p.id)) return 'under_way';
     waitsOnPurpose(p);
-    asEmpty.add(rec);
+    let came = false; asEmpty.add(rec);
     log.warn?.(`[browser] ${p.id}: its driver (pid ${d.pid}) has no browser behind it — ${why}; ended, and the next start brings a new one`);
-    try { await stop(p.id, { why: 'relaunch' }); /* §54b: the driver is replaced, not ended */ } catch (e) { log.warn?.(`[browser] ${p.id}: that driver could not be ended (${(e && (e.code || e.name)) || 'an error'})`); return 'left'; } finally { asEmpty.delete(rec); }
+    try { await stop(p.id, { why: 'relaunch' }); /* §54b: the driver is replaced, not ended */ came = !asEmpty.has(rec); /* its last look took the mark off */ } catch (e) { log.warn?.(`[browser] ${p.id}: that driver could not be ended (${(e && (e.code || e.name)) || 'an error'})`); return 'left'; } finally { asEmpty.delete(rec); }
+    if (came) return 'browser';
     if (reg.browsers[p.id] === rec && rec.lastError === 'relaunch') { rec.lastError = null; rec.note = 'its driver ran with no browser behind it and was ended — the next command starts a new one'; commit(); }
     return !standsStill(d) && !B.isLiveBrowser(rec) ? 'taken' : 'left';
   }
@@ -6572,7 +6579,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const starttime = await launchStart(info.pid); if (starttime == null) return false;
     rec.pid = info.pid; rec.starttime = starttime;
     try {
-      if (await behindDriver(rec, p, { said, info }) !== 'none' || await letGo(rec)) return false;
+      if (await behindDriver(rec, p, { said, info }) !== 'none' || await letGo(rec) || await cameUp(rec)) return false;
       const hh = heldFor({ profileId: p.id }); if (hh && !hh.kept) return false;   // …and nothing is ended of a record whose hub is in doubt, asked behind the awaits
       noteDoor(p.id, 'a start that found its driver with no browser', info.pid);
       const r = await endProcess(info.pid, starttime, { termMs: 1500, site: 'the keeper: a start (its driver had no browser)' });
@@ -6582,17 +6589,18 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   }
   /** A command of the agent met that driver (its answer: «exited early») → { taken: true: nothing of it stands, run the command once more | false, why }. Never under a person's hands, never while a browser stands behind it
    *  or may be coming up there, never where a person ended it since the command was let through (`since`). `rec.empty` is set where it was SEEN empty, never on the command's word alone */
-  async function earlyExitMet(profileId, { code = null, closes = false, since = 0 } = {}) {   // `closes`: it was the agent's own close, so its tabs do not come back by themselves
+  async function earlyExitMet(profileId, { code = null, closes = false, since = 0, met = 0 } = {}) {   // `closes`: it was the agent's own close, so its tabs do not come back by themselves; `met`: when the browser this command was sent to was started
     const p = profile(profileId), no = (why) => ({ taken: false, why }); if (!p || !isEph(p)) return no('not_own');
     for (let i = 0; i < 100 && stopping.has(profileId) && !stopsNow.has(profileId); i++) await sleep(20);   // one that is being ended is waited for: another command's look, or a person's Stop or Restart, and whose it was is known by then
     if (stopsNow.has(profileId)) await stopsNow.get(profileId);
     const rec = reg.browsers[profileId]; if (!rec || !isLocalRec(rec)) return no('not_own');
     const theirs = () => Number(since) > 0 && pressedSince(profileId, Number(since)), onPurpose = () => { if (closes && B.isBrowserKey(p.owner.id)) { try { keptStore()?.noteDeliberate?.(p.owner.id, 'agent'); } catch { /* the store says its own */ } } else waitsOnPurpose(p); };
+    const newer = !closes && Number(met) > 0 && Number(rec.startedAt) > Number(met);   // the one this command met is gone: another command had it ended, and a new one stands or comes up
     if (theirs()) return no('pressed');
-    if (stopping.has(profileId) || starting.has(profileId) || healing.has(profileId)) return no('under_way');
+    if (stopping.has(profileId) || starting.has(profileId) || healing.has(profileId)) return newer && starting.has(profileId) ? { taken: true } : no('under_way');
     const l = livenessOf(rec), here = B.isLiveBrowser(rec); if (!here || l === 'gone' || l === 'recycled') { onPurpose(); if (here) { markEphemeralGone(rec, 'a command of its agent'); commit(); } return { taken: true }; }
     const v = l === 'ours' ? await behindDriver(rec, p, { said: true }) : 'unread';
-    if (v === 'browser') { if (rec.empty) { delete rec.empty; commit(); } return no(v); }
+    if (v === 'browser') { if (rec.empty) { delete rec.empty; commit(); } return newer ? { taken: true } : no(v); }
     if (takings.has(profileId)) { const w = await takings.get(profileId); return w === 'taken' ? { taken: true } : no(w); }
     if (theirs()) return no('pressed');
     if (reg.browsers[profileId] !== rec || !B.isLiveBrowser(rec)) return { taken: true };   // the one that met it first had it ended while this one looked
@@ -6612,12 +6620,13 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (l === 'gone' || l === 'recycled') return 'gone';
     return l === 'ours' && await behindDriver(rec, p, { said: !!rec.empty }) === 'none' ? 'empty' : false;
   }
-  /** A PAIRED MACHINE'S START that ended so: its own agent says whether a browser stands behind the driver there, and ends only one that has none → true: ask that start once more */
-  async function emptiedThere(p, act) {
+  /** A PAIRED MACHINE'S START that ended so: its own agent says whether a browser stands behind the driver there, and ends only one that has none → true: ask that start once more. `none`: told where it says that none stands */
+  async function emptiedThere(p, act, none) {
     try {
       const st = await machineCall(p.host, 'status', { profileId: p.id }, { act }), d = st && st.active ? st.daemon : null;
-      if (st && !st.active && !st.unread) return true;
+      if (st && !st.active && !st.unread) { none(); return true; }
       if (!d || d.chrome) return false;
+      none();
       const hh = heldFor({ profileId: p.id }); if (hh && !hh.kept) return false;
       const r = await machineCall(p.host, 'end-daemon', { profileId: p.id, pid: d.pid, starttime: d.starttime }, { act });
       log.warn?.(`[browser] ${p.id} on ${p.host}: its driver (pid ${d.pid}) had no browser behind it — ${r && r.ok ? r.result : 'left'}`);
@@ -6933,7 +6942,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     let entry0 = null; try { entry0 = ks ? ks.get(bk) : null; } catch { entry0 = null; }
     // row B-a756 (主开发 r18504 (3)): what a person closed while this command was on its way is not opened again by it
     if (resume !== 'user' && !B.isLiveBrowser(reg.browsers[p.id]) && pressedSince(p.id, begun)) throw namedError('browser_stopped', BS.earlyLeftText('pressed'));
-    let browser; try { browser = await start(p.id, { why: resume === 'user' ? 'resumed by the user' : (created ? 'first verb' : 'verb'), single }); } catch (e) { if (e && waited >= WAIT_SAID_MS) e.message = `${e.message} (${BS.closingWaitText(waited)})`; throw e; }
+    let browser; try { browser = await start(p.id, { why: resume === 'user' ? 'resumed by the user' : (created ? 'first verb' : 'verb'), single }); } catch (e) { if (e && waited >= WAIT_SAID_MS && !e.waitSaid) { e.waitSaid = true; /* once: two commands that waited together have one error */ e.message = `${e.message} (${BS.closingWaitText(waited)})`; } throw e; }
     // lane H: a verb on a browser that was ALREADY live (no browser-ready this
     // time — a server restart adopted it, or its tap ended) still asks the
     // seam's listeners to hold a tap on it before the command runs
@@ -7054,7 +7063,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // B-7a30 r2: an ACT reads its kept folder through the store's door — asked fresh, bounded (5 s), refused by name
     // (`kept_unconfirmed`) past the bound: never «resumed» over a folder nobody confirmed. A user's Resume of a browser that RUNS
     // only reconnects the view (no folder is read), so it is not asked; the agent's reopen of its waiting tabs is.
-    const e00 = ephemeralFor(bk); if (actor === 'user' && e00) pressed.delete(e00.profileId);   // row B-a756: they want it open again, whatever is on its way
+    const own = ephemeralFor(bk); if (actor === 'user' && own) pressed.delete(own.profileId);   // row B-a756: they want it open again, whatever is on its way
+    const waited = own ? await closeSettled(own.profileId, 'a resume') : 0, e00 = ephemeralFor(bk);   // …and behind its own close, before «does it run» is read
     const reconnect = actor === 'user' && !!(e00 && (e00.live || starting.has(e00.profileId)));
     // r3585: the list of kept browsers HELD — a Resume reopens the kept tabs that list holds, so it is refused by name (503 kept_unread),
     // never «nothing kept»; WHO IT STOPS (r3428 law 3): the person's Resume and the agent's `vibespace-browser resume` of a STOPPED
@@ -7091,7 +7101,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (!Array.isArray(envPairs) || !envPairs.length) throw namedError('not_managed', 'this session has no spawn pairs recorded for its own browser — resume the conversation (Terminate → Resume), then its browser');
     const r = await ensureEphemeral({ browserKey: bk, sessionId, envPairs, sessionName, variant, resume: actor });
     log.log?.(`[browser] ${bk}${sessionId ? ' (' + sessionId + ')' : ''}: its own browser RESUMED by the ${actor}${r.kept && r.kept.kind === 'restored' ? ` — ${r.kept.opened} tab(s) reopened` : ''}`);
-    return { ok: true, already: false, browser: r.browser, profile: r.profile, kept: r.kept || null };
+    return { ok: true, already: false, browser: r.browser, profile: r.profile, kept: r.kept || null, ...(waited >= WAIT_SAID_MS ? { waited } : {}) };
   }
   /**
    * lane browser-resume B: RESUME a NAMED profile this conversation LEASES (the live view's Resume on an attachment's
@@ -8068,6 +8078,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const road = followRoadOf(target);
       if (!road.ok) return { ok: false, code: road.code, error: road.error };
       const { bk, eph, p } = road;
+      if (eph && !(await askable({ kind: 'ephemeral', ns: bk }))) return { ok: false, code: 'browser_stopped', error: 'this browser is not running on this machine' };   // row B-a756
       const opts = eph ? { extraEnv: pairsEnv(pairsOf(p.id) || []) } : await leaseCliOpts(p.id, bk), ns = eph ? null : nsOf(p.id);
       if (!opts) return { ok: false, code: 'browser_no_cdp', error: noCdpError(p) };
       const rows = await tabListUnder(ns, { ...opts, timeout: left() });
@@ -8558,8 +8569,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         const ownNow = () => { pressed = false; copyRefused.delete(profileId); if (hub.id) rec.hub = hub.id; delete rec.elsewhere; delete rec.unproven; };
         const startRefused = (e) => { if (e && e.owner && e.owner.state === 'mine') return ownNow(); const w = elsewhereOf(e), at = pressed ? prevRec || {} : rec; if (w) at.elsewhere = w; else if (e && e.owner && e.owner.state === 'none') delete at.elsewhere; /* nobody owns it there now: the other one's time on this record is over */ };
         const startThere = () => machineCall(p.host, 'start', { profileId, idleMs: 0, runsIdle: rec.driverIdle, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}), ...(take ? { take } : {}) }, { act });
-        const early = (e) => BS.earlyExitOf(`${(e && e.said) || ''}\n${(e && e.message) || ''}`);   // row B-a756: …once more there too, behind that machine's own word that nothing is left of the first
-        try { r = await startThere().catch(async (e) => { if (take || !early(e) || stopping.has(profileId) || !(await emptiedThere(p, act)) || stopping.has(profileId)) throw e; return startThere(); }); } catch (e) { startRefused(e); if (early(e)) rec.empty = { at: now(), code: early(e).code }; if (e && JOIN_REFUSED.includes(e.code)) rec.joinRefused = e.code; openThere(rec, e); const row = e && typeof e.said === 'string' && e.said ? `${p.host}: ${B.startSentence(B.maskSignIns(e.said))}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), ofMachine(e, p.host), e && e.step ? { step: { ...e.step, machine: p.host } } : {}, e && e.closed === true ? { closed: true } : {}, e && e.unasked ? { unasked: true } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
+        let none = false; const early = (e) => BS.earlyExitOf(`${(e && e.said) || ''}\n${(e && e.message) || ''}`);   // row B-a756: …once more there too, behind that machine's own word that nothing is left of the first
+        try { r = await startThere().catch(async (e) => { if (take || !early(e) || stopping.has(profileId) || !(await emptiedThere(p, act, () => { none = true; })) || stopping.has(profileId)) throw e; return startThere(); }); } catch (e) { startRefused(e); if (none && early(e)) rec.empty = { at: now(), code: early(e).code }; if (e && JOIN_REFUSED.includes(e.code)) rec.joinRefused = e.code; openThere(rec, e); const row = e && typeof e.said === 'string' && e.said ? `${p.host}: ${B.startSentence(B.maskSignIns(e.said))}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), ofMachine(e, p.host), e && e.step ? { step: { ...e.step, machine: p.host } } : {}, e && e.closed === true ? { closed: true } : {}, e && e.unasked ? { unasked: true } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
         ownNow(); forgetOpen(rec); delete rec.daemonWas; idleRefusedAt.delete(profileId);   // the machine started it for this hub: its record names the daemon from here on
         rec.pid = r.pid; rec.starttime = r.starttime;   // r15335: its driver, with what it runs with (below), before anything after it can fail: a record that names no driver says «not known», and the next start would name none to one that runs with 0
         if (r.joined) rec.driverIdle = Number.isInteger(r.idleMs) ? r.idleMs : null; else { delete rec.driverIdle; delete rec.adoptedAt; }   // r15305
@@ -9440,7 +9451,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     { const hh = heldFor({ profileId }); if (hh && !hh.kept && reg.browsers[profileId]) return browserView(reg.browsers[profileId]); }
     const rec = reg.browsers[profileId];
     if (!rec) throw namedError('not-found', `no browser record for ${profileId}`);
-    closings.delete(profileId); if (why === 'user' && act && !forAgain) pressed.set(profileId, now());   // row B-a756: a stop waits for no close on its way; and a person's is remembered, whatever its record says at this moment
+    closings.delete(profileId); if (forAgain) pressed.delete(profileId); else if (why === 'user' && act) pressed.set(profileId, now());   // row B-a756: a stop waits for no close on its way; and a person's is remembered, whatever its record says at this moment, until they press Restart or Resume
     // 主开发 r11584 R8: THE PERSON's ANSWER TO THE DOUBT CAN NEWLY HOLD A RECORD while this Stop waits (applyStagedNow: a record the staged
     // answer holds, its identity unchanged, is held at the landing — `if (r.held) { if (!rec.held) HMK.holdRecord(…) }` — and a Stop's
     // stopping mark is no guard there). NO ACT LANDS ON A RECORD THAT BECAME HELD: each act after a wait asks the judge again, and a
@@ -9635,17 +9646,18 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // verify r3 M1 (a): BEFORE the first signal the record follows the daemon's in-place relaunch — the browser the
       // SIGKILL below might orphan is the one running NOW, not the one launched
       const yet = standsYet(rec, p), other = await letGo(rec, reads);   // row B-3f56: whose it is, before anything of it is read, closed or signalled
+      const bare = asEmpty.has(rec) || (why === 'user' && !!rec.empty && !other && standsStill(rec) && !(await cameUp(rec)));   // row B-a756: …or a person ends one that was seen empty, and has no child now either: at once, for a close asked of it has it start a browser first
       if (heldNow()) return heldStop(LIVE_OWED);
       recaptureBrowser(rec, 'the stop');
       // lane browser-resume (§3.9): a conversation's own browser's tabs are READ before it closes (bounded; the relay's
       // last list stands when they cannot be) — they are what its kept entry gives back
-      if (isEph(p) && !asEmpty.has(rec)) await captureKeptTabs(p, rec, 'the stop');
+      if (isEph(p) && !bare) await captureKeptTabs(p, rec, 'the stop');
       const there = !other && rec.launch !== 'attach' && F.startsReadable() && daemonSeenGone(rec) ? await endInItsPlace(rec, p, why, heldNow, yet, reads) : null;   // row B-3f56 (主开发 r17946): its own driver has ended (a machine that reads no process starts tells nothing apart: as the release)
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the kept tabs, and who stands in its folder by now
       // The CLI's own stop first — it owns the daemon and chromium. A managed
       // ephemeral browser is asked under its session's pairs (its socket dir).
       if (other || there) { /* its session is that driver's: a close would reach it; or nothing of this record is there to close (what is left of its browser, and a session of its own beside it, are ended by their numbers) */ }
-      else if (asEmpty.has(rec)) { /* row B-a756: no browser is behind its driver, seen a moment ago */ }
+      else if (bare) { /* row B-a756: no browser is behind its driver, seen a moment ago */ }
       else if (isEph(p)) await rt.closeAll(null, { extraEnv: pairsEnv(pairsOf(profileId) || [`AGENT_BROWSER_SESSION=${rec.ns}`, `AGENT_BROWSER_NAMESPACE=${rec.ns}`]) });
       else { try { await rt.closeAll(rec.ns, { dir: p ? p.dir : null, extraEnv: rec.launchEnv || { AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' } }); } catch (e) { log.warn?.(`[browser] ${profileId}: the CLI's close-all failed (${(e && e.code) || ''} ${(e && e.message) || e}) — the stop goes on to its ladder`); } } // naive study 2: the launch's own view // B-8b87 round 3: a close-all that fails never aborts the stop
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the CLI's close
@@ -9653,10 +9665,13 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // never ends an attached browser — measured) — ended by its identity now, then its display session goes with it
       if (rec.launch === 'attach') { await endProcess(rec.pid, rec.starttime, { termMs: STOP_GRACE_MS, site: 'the keeper: its stop', heldNow });   /* r11604 F1 */ if (heldNow()) return heldStop(LIVE_OWED); await endDisplay(rec, `its browser stopped (${why})`); if (heldNow()) return heldStop(LIVE_OWED); }   // r11584 R8
       let left = null, leftOf = null;   // r9923 (i): the clause, and the process it names (its number and start)
-      const until = now() + (asEmpty.has(rec) ? 0 : STOP_GRACE_MS);
+      const until = now() + (bare ? 0 : STOP_GRACE_MS);
       while (now() < until && rec.pid && F.pidAlive(rec.pid)) await sleep(100);
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the wait for its own exit
       if (rec.pid && F.pidAlive(rec.pid)) {
+        const came = bare && why !== 'user' && await cameUp(rec);   // row B-a756: the hub's own taking away ends no browser; a person's press, one that joined it too, ends what stands
+        if (heldNow()) return heldStop(LIVE_OWED);   // …asked again behind that look
+        if (came && !stopJoined.has(profileId)) { asEmpty.delete(rec); delete rec.empty; log.log?.(`[browser] ${profileId}: a browser came up behind its driver (pid ${rec.pid}) as that was to be ended — both stay`); commit(); return browserView(rec); }
         const v = pidVerdictOf(rec);
         if (v === 'ours') {
           recaptureBrowser(rec, 'the stop'); // verify r3: again, right before our own signal
@@ -11308,6 +11323,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const S = require('../browser-stream.js');
       const pairs = Array.isArray(envPairs) ? envPairs : [];
       if (!pairs.length) return { ok: false, code: 'no-browser', error: 'this session has no browser of its own to answer on' };
+      if (!(await askable({ kind: 'ephemeral', ns: String(browserKey || '') }))) { resolvePending({ browserKey, profileId, id: a.id, decision: 'gone' }); return { ok: false, code: 'no_confirmation', error: 'the browser that asked was closed meanwhile — nothing was sent' }; }   // row B-a756
       r = await rt.exec(null, a.argv, { extraEnv: S.pairsToEnv(pairs) });
     }
     const v = T.decisionVerdict(r.json || (r.ok ? { success: true } : { success: false, error: (r.stderr || r.error || 'the browser CLI failed').trim() }));
@@ -13950,7 +13966,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog
     // P6 (§6.2 / §6.5): is `sharing:"instance"` a value here; the proxy (the routes ask it nothing directly)
     mediationOn, isMediated, mediator: () => (mediationOn() ? mediator : null),
-    storeFile, STORE_FILE, uid, _reg: () => reg, _letGo: letGo /* row B-3f56: a suite's seam — whose the driver of a record is, before an end */, _webmcpLaunch: webmcpLaunch /* row B-4112: a suite's seam — the launch's one decision over a record */, _idleHoldersOf: (pid) => { ensureLoaded(); return holdersForIdle(String(pid || "")); } /* 主开发 r14990 (E): a suite's read of the idle clock's holders (the rule's one place) */, _startHealing: (pid) => { ensureLoaded(); return startHealing(String(pid || '')); } /* r15032: a suite's seam — the keeper's own relaunch, as its two roads call it */, _tickArmed: () => !!timer /* row B-a2fc C9: a suite's seam — the real timer armed */, _doorOf: (profileId) => lastDoor.get(String(profileId)) || null /* r16149 (b): a suite's seam — the last door that acted on it */, _reapOrphan: (profileId, seenBy = 'a suite') => { ensureLoaded(); return reapOrphan(reg.browsers[String(profileId || '')], seenBy); } /* row B-a2fc C13: a suite's seam — the keeper's own reap of a record's leftover browser */, _lockKept: () => lockKept, _starting: () => starting /* 主开发 r11816 S4: a suite's seam — a start begun inside an end's grace */, /* r10002 (1): a suite's seam */ _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
+    storeFile, STORE_FILE, uid, _reg: () => reg, _closeWait: () => ({ boundMs: CLOSE_BOUND_MS, aloneMs: CLOSE_ALONE_MS, saidMs: WAIT_SAID_MS }) /* row B-a756: a suite's seam */, _letGo: letGo /* row B-3f56: a suite's seam — whose the driver of a record is, before an end */, _webmcpLaunch: webmcpLaunch /* row B-4112: a suite's seam — the launch's one decision over a record */, _idleHoldersOf: (pid) => { ensureLoaded(); return holdersForIdle(String(pid || "")); } /* 主开发 r14990 (E): a suite's read of the idle clock's holders (the rule's one place) */, _startHealing: (pid) => { ensureLoaded(); return startHealing(String(pid || '')); } /* r15032: a suite's seam — the keeper's own relaunch, as its two roads call it */, _tickArmed: () => !!timer /* row B-a2fc C9: a suite's seam — the real timer armed */, _doorOf: (profileId) => lastDoor.get(String(profileId)) || null /* r16149 (b): a suite's seam — the last door that acted on it */, _reapOrphan: (profileId, seenBy = 'a suite') => { ensureLoaded(); return reapOrphan(reg.browsers[String(profileId || '')], seenBy); } /* row B-a2fc C13: a suite's seam — the keeper's own reap of a record's leftover browser */, _lockKept: () => lockKept, _starting: () => starting /* 主开发 r11816 S4: a suite's seam — a start begun inside an end's grace */, /* r10002 (1): a suite's seam */ _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
     floorFacts, checkFloorNow, // B-0b8c (lane browser-probe-transient): the facts API + the For-you notice's Check again
     detachGrants, // lane lg-store-writes, the moved2 cure 2: a keeper that ends (a migration's private one) answers no grant change
     whenLanded, // lane lg-store-writes, the moved2 cure 2: a reply / a login fill waits (bounded) for the registry as it is now

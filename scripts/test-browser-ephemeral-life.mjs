@@ -370,6 +370,8 @@ ok(lived(Bw), `THE BARE DRIVER (bare): no keeper, the same pairs and window — 
 // keeper. The live view is the hub's own road: the port asked, the stream taken, the picture's size told, and the port asked again as soon as the stream is cut off. World `again` is the
 // product and is judged. World `before` is a changed copy of the keeper without the cures, as the release had it: it is PRINTED and judged by nobody, for whether the crack shows is the
 // machine's affair (seen once, on a machine without a display). MEASURED on the way: how long a driver lives behind the answer of its close
+// LEFT OUT, by name: a world whose DISPLAY names a display that is gone. Every start of this suite goes through the one scrub (driverEnv, B-1279), which takes DISPLAY and WAYLAND_DISPLAY away, so
+// such a world cannot be formed here. The pairs that the agent's door adds are handed to each command as the door does and printed; blank ones and none are the same to the driver (src/browser-display.js)
 const ROUNDS = 10, AGAIN = { again: world('again', {}), before: world('before', {}) }, MC = mutantCopies('ephlife', new URL('..', import.meta.url).pathname);
 AGAIN.again.cures = true; Object.assign(W, AGAIN);   // an early end of this process holds what they started too
 AGAIN.before.Kmod = MC.load('src/server/browser-keeper.js', [
@@ -383,7 +385,8 @@ async function runs(w, argv, once = 0) {
   const closes = argv[0] === 'close', sessionId = 'sess-' + w.tag, since = once || Date.now(); let e;
   try { e = await w.kk.ensureEphemeral({ browserKey: w.key, sessionId, envPairs: w.r.pairs, sessionName: 'life ' + w.tag, variant: w.r.variant, ...(once ? { since, single: true } : {}) }); } catch (x) { return { ok: false, refused: x.code || 'threw', said: String(x && x.message).slice(0, 240) }; }
   if (closes && w.cures) w.kk.closeBegins(w.profileId);   // as the door does when its answer leaves
-  const a = await ab(argv, w, w.built), early = a.ok ? null : BS.earlyExitOf(`${a.out}\n${a.err}`);
+  const shown = (e.browser && e.browser.display && e.browser.display.env) || {}; w.shown = Object.entries(shown).map(([k, v]) => `${k}=${v}`);   // the display pairs of the door's answer
+  const a = await ab(argv, w, { ...w.built, ...shown }), early = a.ok ? null : BS.earlyExitOf(`${a.out}\n${a.err}`);
   w.kk.audit({ sessionId, browserKey: w.key, profileId: w.profileId, verb: argv[0], ok: a.ok });
   if (early && w.cures) { const m = await w.kk.earlyExitMet(w.profileId, { code: early.code, closes, since }); if (m.taken && closes) return { ok: true, early: early.code }; if (m.taken && !once) return { ...(await runs(w, argv, since)), again: true, early: early.code }; }
   return { ok: a.ok, early: early ? early.code : null, waited: e.waited || 0, said: a.ok ? null : a.err.slice(-240) };
@@ -419,14 +422,14 @@ await Promise.all(Object.values(AGAIN).map(async (w) => {
   const ds = O.daemonsFromRows((await census([w])).get(w.tag) || []); w.stands = ds.map((d) => ({ driver: `${d.pid}:${d.starttime}`, browsers: d.chrome.length, displays: d.xvfb.length }));
 }));
 for (const w of Object.values(AGAIN)) {
-  console.log(`[${w.tag}] ${w.r.threw ? 'THREW ' + w.r.threw : `its driver lived ${w.livesOn} ms behind the answer of its close · with a view ${JSON.stringify(w.views)} · without ${JSON.stringify(w.plain)} · an agent's Restart afterwards: ${w.restart} · what stands: ${JSON.stringify(w.stands)}`}`);
+  console.log(`[${w.tag}] ${w.r.threw ? 'THREW ' + w.r.threw : `its driver lived ${w.livesOn} ms behind the answer of its close · with a view ${JSON.stringify(w.views)} · without ${JSON.stringify(w.plain)} · the display pairs of the door: ${JSON.stringify(w.shown || null)} · an agent's Restart afterwards: ${w.restart} · what stands: ${JSON.stringify(w.stands)}`}`);
   console.log(`[${w.tag}]   the keeper's own words: ${JSON.stringify(w.journal.filter((j) => /no browser behind it|ended as it started|did not start|its close/.test(j.m)).map((j) => j.m.slice(0, 200)).slice(0, 12))}`);
 }
 { const w = AGAIN.again, a = w.views || {}, b = w.plain || {}, all = (r) => r.closed === ROUNDS && r.opened === ROUNDS && !(r.failed || []).length;
   ok(!w.r.threw && a.formed === ROUNDS && a.cut >= ROUNDS, `again: the scene formed: a live view stood on the browser at each of the ${ROUNDS} closes, and each close cut it off`, { threw: w.r.threw, a });
   ok(all(a), `THE LAW (again, row B-a756): closed and opened again at once with a live view on it, ${ROUNDS} times: every close answers and every open runs`, a);
   ok(all(b), `…and ${ROUNDS} times without a view`, b);
-  { const o = AGAIN.before, bad = [o.views, o.plain].filter(Boolean).reduce((n, r) => n + r.failed.length + r.early.length, 0); console.log(`BEFORE (not judged): ${o.r.threw ? 'its world did not form' : bad ? `the crack SHOWED on this machine, ${bad} times` : 'the crack did not show on this machine: ten and ten opens ran without the cures too'}`); } }
+  { const o = AGAIN.before, bad = [o.views, o.plain].filter(Boolean).reduce((n, r) => n + r.failed.length + r.early.length, 0); console.log(`BEFORE (not judged): ${o.r.threw ? 'its world did not form' : bad ? `the crack SHOWED on this machine, ${bad} times` : 'NOT SHOWN: ten and ten opens ran on this machine without the cures too, so the green above says that the way works here, not that it was broken here'}`); } }
 
 // ── the end: each keeper stops its browser, the bare driver closes its own, then what the run HOLDS by identity, then the shared end ──
 const { again: Ag, before: Be } = AGAIN;

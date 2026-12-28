@@ -1,5 +1,5 @@
 // scripts/lib/empty-driver-world.mjs — A STAND-IN BROWSER DRIVER WHOSE BROWSERS ARE ITS OWN CHILDREN, AND A HUB OVER IT (row B-a756, 主开发 r18500, r18504, r18507; lane bl-fleet), for
-// test-browser-empty-driver and test-browser-empty-driver-whose: the real keeper and the real routes, one conversation with a browser of its own.
+// test-browser-empty-driver, -whose and -meanwhile: the real keeper and the real routes, one conversation with a browser of its own.
 // Seen on a Linux machine without a display, with the driver VibeSpace installs (0.38.2): an agent closed its browser and opened it again at once, with a live view on it. From then on
 // the driver answered every command with «Chrome exited early», it had no child, and Restart was refused as «answering».
 // WHAT IS PROVEN (the driver's published source, and the raw log of that machine): a closed driver answers and still takes commands for about a tenth of a second; its program starts a new
@@ -44,7 +44,7 @@ process.on('message', (m) => {
 const ALL = new Set(), said1 = (c) => new Promise((r) => { c.once('message', r); c.once('exit', () => r({})); }), send = (d, m) => { if (d.c.connected) d.c.send(m, () => { /* a scene's end ended it meanwhile */ }); };
 const at = {};   // what a leg sets, see fresh()
 let DRV = new Map(), EV = [], seq = 0, launched = 0;
-const fresh = () => { Object.assign(at, { dark: () => false, browserEnds: null, driverEnds: null, livesOn: false, opening: null, name: 'chrome', mute: false, lateLock: null, apart: false, early: null }); DRV = new Map(); EV = []; launched = 0; };
+const fresh = () => { Object.assign(at, { dark: () => false, browserEnds: null, driverEnds: null, livesOn: false, opening: null, name: 'chrome', mute: false, lateLock: null, apart: false, early: null, says: null }); DRV = new Map(); EV = []; launched = 0; };
 const runs = (d) => !!d && d.c.exitCode === null && d.c.signalCode === null;
 const standing = (s) => { const d = DRV.get(s); return runs(d) ? d : null; };
 async function startDriver(s, env, why) {
@@ -56,13 +56,15 @@ const lockOf = (dir) => { try { const m = /-(\d+)$/.exec(fs.readlinkSync(path.jo
 const alive = (pid) => { try { return !/^[ZX]/.test(fs.readFileSync(`/proc/${pid}/stat`, 'latin1').split(') ').pop()); } catch { return false; } };
 const names = (pid, dir) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(DIRARG + dir); } catch { return false; } };
 const EARLY = (code) => `✗ Chrome exited early (exit code: ${code}) without writing DevToolsActivePort`;
+/** a browser comes up as this driver's own child → its number */
+async function bringUp(d, dir) { fs.mkdirSync(dir, { recursive: true }); const up = said1(d.c); send(d, { do: 'browser', name: at.name, dir }); d.browser = (await up).up || null; if (d.browser) { ALL.add(d.browser); EV.push({ browser: d.n }); } return d.browser; }
 /** ONE CALL OF THE DRIVER'S PROGRAM → { rc, text }. As in 0.38.2's source: `session info` starts nothing; `stream status` starts a driver with NO browser; every other command starts both */
 async function program(args, env) {
   const s = env.AGENT_BROWSER_SESSION || 'default', dir = env.AGENT_BROWSER_PROFILE || path.join(ROOT, `tmp-${s}`), words = args.filter((x) => !x.startsWith('--')), v = ['session', 'stream', 'get', 'set'].includes(words[0]) ? words.slice(0, 2).join(' ') : words[0];
   const yes = (data) => ({ rc: 0, text: JSON.stringify({ success: true, data }) }), no = (error) => ({ rc: 1, text: JSON.stringify({ success: false, error }) });
   let d = standing(s);
   if (args[0] === '--version') return { rc: 0, text: 'agent-browser 0.38.2' };
-  if (v === 'session info') return yes({ active: !!d, pid: d ? d.pid : null, session: s, namespace: s, version: '0.38.2', socketDir: `${env.AGENT_BROWSER_SOCKET_DIR || (env.XDG_RUNTIME_DIR ? `${env.XDG_RUNTIME_DIR}/agent-browser` : `${env.HOME}/.agent-browser`)}/namespaces/${env.AGENT_BROWSER_NAMESPACE || s}/run`, runtime: d && !d.busy ? { responding: true, ...(at.mute ? {} : { browserLaunched: !!d.browser }) } : null });
+  if (v === 'session info') { const its = at.says ? at.says(d) : d; return yes({ active: !!its, pid: its ? its.pid : null, session: s, namespace: s, version: '0.38.2', socketDir: `${env.AGENT_BROWSER_SOCKET_DIR || (env.XDG_RUNTIME_DIR ? `${env.XDG_RUNTIME_DIR}/agent-browser` : `${env.HOME}/.agent-browser`)}/namespaces/${env.AGENT_BROWSER_NAMESPACE || s}/run`, runtime: its && !its.busy ? { responding: true, ...(at.mute ? {} : { browserLaunched: !!its.browser }) } : null }); }   // `at.says`: the number comes from a file, which can name anybody
   EV.push({ ask: v, of: d ? d.n : null, closing: !!(d && d.closing) });
   if (d && d.closing) { d.livesOn = d.dark = true; return no(EARLY(1)); }   // what was seen: the command that met it on its way out left it alive, and dark
   if (!d) d = await startDriver(s, env, v);
@@ -74,7 +76,7 @@ async function program(args, env) {
     if (holder && alive(holder) && names(holder, dir)) return no(EARLY(21));   // Chrome's own rule: a number that is another program's by now holds nothing
     if (d.dark) { if (at.early) at.early(d); return no(EARLY(1)); }
     if (at.apart) { const c = spawn('/bin/sh', ['-c', 'read x'], { argv0: at.name, stdio: ['pipe', 'ignore', 'ignore'], env: { PATH: process.env.PATH } }); BORN.add(c.pid, 'a browser that is no child of its driver'); d.browser = c.pid; d.apart = c; EV.push({ ran: v, of: d.n }); return yes({ url: args[1] || null }); }
-    fs.mkdirSync(dir, { recursive: true }); const up = said1(d.c); send(d, { do: 'browser', name: at.name, dir }); d.browser = (await up).up || null; if (!d.browser) return no('the driver went away'); ALL.add(d.browser); EV.push({ browser: d.n });
+    if (!(await bringUp(d, dir))) return no('the driver went away');
   }
   if (v === 'close') { const { browserEnds, driverEnds } = at; d.livesOn = at.livesOn; d.closing = true; (async () => { await browserEnds; await endBrowser(d); await driverEnds; if (d.livesOn) { d.closing = false; d.dark = true; } else if (runs(d)) send(d, { do: 'exit' }); })(); return yes({ closed: true }); }   // it answers first
   EV.push({ ran: v, of: d.n });
@@ -90,12 +92,13 @@ fs.writeFileSync(path.join(BIN, 'agent-browser'), '#!/bin/sh\n[ "$1" = --version
 const ENV = Object.freeze({ PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME });
 const TOKEN = 'vsst_' + 'e'.repeat(24), SID = 'sess-1', SET = { 'browser.idleTimeoutMs': 600000, 'browser.noDisplayMode': 'headless', 'browser.headed': 'no' };
 const logs = [], log = { log: (m) => logs.push(String(m)), warn: (m) => logs.push(String(m)), error: (m) => logs.push(String(m)) };
+const table = () => F.daemonRows({ pids: ALL });   // the real reader, over this run's own processes alone
 const WAIT = Object.freeze({ boundMs: 4000, aloneMs: 120, saidMs: 1 });
 function hub(Kmod, tag, { folder = false, keeps = false, closeWait = WAIT, after = null, ...extra } = {}) {   // `after`: the hub that comes up over the records of that one
   if (!after) { fresh(); BORN.legEnd(`before ${tag}`); } const n = after ? after.n : ++seq, key = `bk-${String(n).padStart(8, '0')}`, dir = after ? after.dir : folder ? path.join(ROOT, `own-${n}`) : null; if (dir && !after) fs.mkdirSync(dir);
   const pairs = [`AGENT_BROWSER_SESSION=vs-${key}`, `AGENT_BROWSER_NAMESPACE=vs-${key}`, 'AGENT_BROWSER_IDLE_TIMEOUT_MS=0', ...(dir ? [`AGENT_BROWSER_PROFILE=${dir}`] : [])];
   let store = null; const dataDir = path.join(ROOT, `data-${n}`), kk = Kmod.create({ ...socketPlaces(), ...(keeps ? { kept: () => store } : {}), dataDir, homeDir: HOME, env: () => ({ ...ENV }), broadcast: () => { }, serverSetting: (x) => SET[x], serverNotice: () => true, getTelemetry: () => ({ record: () => { } }), liveKeys: () => new Set([key]),
-    limits: { ...LIMITS, CONCURRENT_CAP: 9 }, log, now: () => Date.now(), tickMs: 3600e3, install: false, hubSwitchOf: () => null, daemonTable: () => F.daemonRows({ pids: ALL }) /* the real reader, over this run's own processes alone */,
+    limits: { ...LIMITS, CONCURRENT_CAP: 9 }, log, now: () => Date.now(), tickMs: 3600e3, install: false, hubSwitchOf: () => null, daemonTable: table,
     facts: F.createBrowserFacts({ env: ENV, execFileImpl }), runtime: F.createBrowserRuntime({ env: ENV, execFileImpl }), closeWait, ...extra });
   if (keeps) store = KEPT.create({ dataDir, keeper: () => kk, liveKeys: () => new Set([key]), serverSetting: (x) => SET[x], log, sweepEveryMs: 0 });   // the tabs it leaves behind
   const session = { agentToken: TOKEN, _browserKey: key, _browserVariant: dir ? 'C' : 'N', _browserEnv: pairs, name: 'Chat' }; R.setup({ keeper: kk, activeSessions: new Map([[SID, session]]), tasksForSession: () => [], browserEnv: () => null });
@@ -108,7 +111,7 @@ function hub(Kmod, tag, { folder = false, keeps = false, closeWait = WAIT, after
       if (r.status !== 200) return { refused: r.code, said: r.error };
       const x = await program(argv, Object.fromEntries(r.env.map((kv) => [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)]))), early = x.rc ? BS.earlyExitOf(x.text) : null;
       if (between && !rerun) await between();
-      const au = await door('/api/agent/browser/audit', { profile: r.profile.id, verb: argv[0], ok: !x.rc, since: r.at, ...(early ? { earlyExit: early.code } : {}) });
+      const au = await door('/api/agent/browser/audit', { profile: r.profile.id, verb: argv[0], ok: !x.rc, since: r.at, ...(early ? { earlyExit: early.code, met: (r.browser && r.browser.startedAt) || 0 } : {}) });
       if (early && au.empty && au.empty.taken === true && !rerun && argv[0] !== 'close') { if (meanwhile) await meanwhile(); return { ...(await w.agent(argv, { rerun: r.at })), again: true }; }
       return { ok: !x.rc, waited: r.waitedNote || null, empty: au.empty || null, early: early ? early.code : null };
     },
@@ -122,6 +125,9 @@ const OPEN = ['open', 'https://example.com/'], since = (n) => EV.slice(n), reach
 /** its browser ended by itself and the driver brings no other: what every command met on that machine */
 const goesDark = async (w) => { const d = w.drv(); d.dark = true; await endBrowser(d); return d; };
 
+/** …and another command brings one up in that very driver after all */
+const comesUp = (w) => { const d = w.drv(); d.dark = false; return bringUp(d, w.dir || path.join(ROOT, `tmp-${w.sess}`)); };
+
 /** the end of a suite: what each part took, the red copies counted, and whatever still runs ended by its identity */
 function finish(minCopies) {
   HMKE.setRunImpl(null); clearInterval(beat); LAPS.push(['', Date.now()]);
@@ -132,4 +138,4 @@ function finish(minCopies) {
   report();
 }
 
-export { BFX, BORN, BS, DIRARG, DRV, EARLY, EV, K, OPEN, SID, WAIT, alive, at, copyOf, endBrowser, finish, gate, goesDark, hub, lap, launched, lockOf, logs, names, ok, program, ran, reached, runs, send, since, sleep };
+export { ALL, BFX, BORN, BS, DIRARG, DRV, EARLY, EV, F, K, OPEN, SID, WAIT, alive, at, comesUp, copyOf, endBrowser, finish, gate, goesDark, hub, lap, launched, lockOf, logs, names, ok, program, ran, reached, runs, send, since, sleep, standing, table };

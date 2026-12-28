@@ -264,7 +264,7 @@ try {
     const namesDir = await be.resolvedProfileDir(KF) === work.dir;
     rc = await jp('POST', '/api/agent/browser/resolve', { argv: ['open', 'https://work.example/f'], wrapper: true }, as(sF));
     const refused = logOf('refused.log');
-    ok(gateOf(namesDir) && rc.status >= 400 && rc.json.code === 'launch_failed' && refused.length === 1 && refused[0].sess === 'vs-' + KF && refused[0].prof === work.dir && logOf('launches.log').length === L0, `CONTROL: the pre-ruling route re-points conversation 6's config at work's directory and its own browser dies on the lock (the binary: "Chrome exited early (exit code: 21) … SingletonLock: File exists"; the route: ${rc.json && rc.json.code}) — the path-B legs above can go red`, rc.json);
+    ok(gateOf(namesDir) && rc.status >= 400 && rc.json.code === 'launch_failed' && refused.length === 2 && refused.every((x) => x.sess === 'vs-' + KF && x.prof === work.dir) /* row B-a756: a browser that ends as it starts is started once more */ && logOf('launches.log').length === L0, `CONTROL: the pre-ruling route re-points conversation 6's config at work's directory and its own browser dies on the lock (the binary: "Chrome exited early (exit code: 21) … SingletonLock: File exists"; the route: ${rc.json && rc.json.code}) — the path-B legs above can go red`, rc.json);
     await new Promise((res) => s2.close(res));
     // put conversation 6 back the way the ruling's boot conversion does (and prove it) for the legs below
     R.setup(ctxFor(k));
