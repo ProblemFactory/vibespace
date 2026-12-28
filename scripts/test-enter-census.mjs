@@ -515,7 +515,10 @@ const INDEX_HTML = { name: 'public/index.html', src: fs.readFileSync(path.join(R
 // measured there in the BUILT tree the suite runs on (325 = 324 tracked + the build's gitignored src/lib/build-version.js,
 // 177 B), the ratio RE-MEASURED in the same run (3137 selector searches read 122740682 B over 14154772 B parsed = 8.67 B
 // per parsed byte), never copied.
-const COST_BASE = { at: 'a68be1413', files: 325, bytes: 14154772, nodes: 1341791, markupPerByte: 8.67 };
+// RE-DECLARED at the release of 2.369.463, 80c480fcf (主开发 r18720): src/lib's growth since the a68be1413 base (325 files / 14154772 B /
+// 1341791 nodes / 8.67) stood at 1.48 × in bytes, so that the next units of any size would have crossed 1.5 ×. Measured there in the BUILT
+// tree by this suite's own run, as above, the ratio in the same run, never copied.
+const COST_BASE = { at: '80c480fcf', files: 413, bytes: 20969495, nodes: 1778063, markupPerByte: 7.43 };
 const COST_GROWTH = 1.5;      // src/lib may grow by half past the base before it is re-declared (re-measure the ratio then)
 const COST_RATIO_MAX = 15;    // the census's CPU ≤ this × the reference parse scaled to its nodes (measured 4.6–5.5 × on node 24 and 22, idle or beside two busy loops; 3.59–4.55 × at a68be1413 on the test machine)
 const cpuMsOf = (u) => (u.user + u.system) / 1000;
