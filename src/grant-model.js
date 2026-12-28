@@ -1082,6 +1082,14 @@ function withoutShares(row, team, keys) {
   const is = (e) => !!e && e.kind === 'member' && e.team === team && (out.has(e.key) || out.has(e.from)); if (!Array.isArray(row.to) || !row.to.some(is)) return row;
   const next = { ...row, to: row.to.filter((e) => !is(e)) }; return next.to.length || (next.except || []).length || next.rule || (next.blocks && next.blocks.length) || next.cleared ? next : null;
 }
+/** …AND WHOSE CHAT WAS CLEARED TAKES THEM ALONG (主开发 r18288): the shares of `team` that name `from`, as the one who has it or as the one who gave it, name `to`, each with its own settings. MOVED, never added: one that would then name one conversation
+ *  twice goes, and so does one that stands there already. The row of a door whose members carry the vault's mark is the vault's to write (as in moveConversationKey) → { row (null: nothing is left in it), moved } */
+function moveShares(row, team, from, to) {
+  const n = normRow(row), f = str(from), t = str(to), its = (e) => !!e && e.kind === 'member' && e.team === team && (e.key === f || e.from === f); if (!n.ok || f === t || !CONVERSATION_KEY_RE.test(t) || !Array.isArray(row.to) || !row.to.some(its) || Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac')) return { row, moved: 0 };
+  const on = (k) => (k === f ? t : k), seen = new Set(row.to.filter((e) => !its(e)).map(principalKey)), list = []; let moved = 0;
+  for (const e of row.to) { if (!its(e)) { list.push(e); continue; } moved++; const x = { ...e, key: on(e.key), from: on(e.from) }, k = principalKey(x); if (x.key === x.from || seen.has(k)) continue; seen.add(k); list.push(x); }
+  const next = { ...row, to: list }; return { row: list.length || (next.except || []).length || next.rule || (next.blocks && next.blocks.length) || next.cleared ? next : null, moved };
+}
 // ── a write that did not reach the disk ──────────────────────────────────────
 /** B-574d (主开发 r17398): HOW TWO SETTINGS OF ONE ENTRY MEET — every field of ENTRY_FIELDS, by what it lets the member do. `order`: from
  *  the narrowest up (`absent`: what no word means at its door) · `least`: the smaller number · 'both': what stands in both lists ·
@@ -1479,7 +1487,7 @@ const LEGACY = Object.freeze({
 module.exports = {
   LINEAGE_WORDS, KEPT_WORDS, KEPT_LINE, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
   COPY_WORDS, copyWords,   // row B-f7b2
-  markOut, markReading, markNot, notForThis, keptAny, keptUnder, channelThings, groupsAt, thingOf, holdsMark, splitGroups, livingOf, leaversOf, withoutShares, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
+  markOut, markReading, markNot, notForThis, keptAny, keptUnder, channelThings, groupsAt, thingOf, holdsMark, splitGroups, livingOf, leaversOf, withoutShares, moveShares, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
   DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, BY_LEAD, ofTeam, placeOf, WORKED_WORDS, meetEntry, widestOf, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry

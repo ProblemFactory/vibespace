@@ -278,27 +278,35 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
   return { uses, give: told(give), take: told(take), places, cutPlace, waysOf };
 }
 
-/** A CHAT OF THE TEAM WAS CLEARED, AND WHAT IT HAS BY OTHERS OF IT, AND LETS THEM USE, GOES ALONG WITH ITS PLACE (主开发 r18288: a member's rows and rights go with the window). The team's record says what has not followed yet, one row a clear (src/task-groups.js sharesOwed); each share that names the old one, as the one who has it or as the one who gave it, is
- *  written with the new one's name, in the turn that the place goes, and the record is told once that is on the disk. What lies in the vault waits for it to be opened, and is alone by then: whatever the old one is given since, opened again, is its own. Cleared once more it has two rows, and the earlier one goes first: what waits in the vault is of
- *  the first clear. A store that cannot be read is no store without a share: it is owed still. A thing that the person gave to the old one by its name goes along with no window (row B-8656), so a share of it lets nobody in until the new one has it → follow({ opened }): `opened`, the vault was just now → a promise: what could be done is done, as far as the disk */
+/** A CHAT OF THE TEAM WAS CLEARED, AND WHAT IT HAS BY OTHERS OF IT, AND LETS THEM USE, GOES ALONG WITH ITS PLACE (主开发 r18288: a member's rows and rights go with the window). The team's record says what has not followed yet, one row a clear (src/task-groups.js sharesOwed); each share that names the old one, as the one who has it or as the one who gave it, goes
+ *  by the new one's name in the turn that the place goes, and the record is told once that is on the disk. It is a MOVE in the store (grants-store moveShares) and no right given beside one taken, for a write that fails would leave neither. The vault's own list can only be written: there the new one comes in first, and the old one goes once that is on the disk.
+ *  What lies in the vault waits for it to be opened, and is alone by then: whatever the old one is given since, opened again, is its own. Cleared once more it has two rows, and the earlier one goes first: what waits in the vault is of
+ *  the first clear. TWO CHATS OF ONE TEAM cleared at a time have their steps in the vault one behind the other: between the two of them its row holds both names, and the other clear would carry the old one along. A store that cannot be read is no store without a share: it is owed still. A thing that the person gave to the old one by its name goes along with no window (row B-8656), so a share of it lets nobody in until the new one has it → follow({ opened }): `opened`, the vault was just now → a promise: what could be done is done, as far as the disk */
 function followOver({ tasks, grants = () => null, doors = {}, log = () => {} }) {
-  const under = new Map(), shut = new Map(), said = new Set(); let opens = 0;
+  const under = new Map(), shut = new Map(), said = new Set(), inVault = new Map(); let opens = 0;
+  /** `fn` behind what is under way in the vault for that team; at once where nothing is */
+  const behindOthers = (team, fn) => {
+    const before = inVault.get(team), r = before ? before.then(fn) : fn(); if (!r || typeof r.then !== 'function') return r;
+    const end = r.then(() => { }, () => { }).then(() => { if (inVault.get(team) === end) inVault.delete(team); }); inVault.set(team, end); return r;
+  };
   /** one of them. `behind`: the parts of an earlier one that are owed still, for which this one waits → the parts that are owed of this one */
   const one = ({ team, from, to, owed }, behind) => {
     const g = grants(), at = `${team}|${from}|${to}`, f = keyFromSessionKey(from) || String(from), t = keyFromSessionKey(to) || String(to), names = (e) => e.kind === 'member' && e.team === team && (e.key === f || e.from === f), on = (k) => (k === f ? t : k);
     const later = (code) => { const no = `${at} ${code}`; if (!said.has(no)) { said.add(no); log(`${team}: what a cleared chat had by others of its team has not all followed it yet (${code || 'no code'}): asked again at the next change of the session list`); } };
-    const whole = owed !== 'vault', health = typeof g.health === 'function' ? g.health() : null; if (health && !health.readable) { later('store_unread'); return ['open', 'vault']; }
+    const whole = owed !== 'vault', unread = () => { const h = typeof g.health === 'function' ? g.health() : null; return !!h && !h.readable; }; if (unread()) { later('store_unread'); return ['open', 'vault']; }
     const waits = behind.has('vault') || shut.get(at) === opens; if (waits && (!whole || behind.has('open'))) return whole ? ['open', 'vault'] : ['vault'];
     const rowsAt = (d) => g.rowsOfDoor(d).filter((r) => Array.isArray(r.to) && r.to.some(names));
-    /** the entries of a row that name the old one, and what each is from now on: none where the one who gave it and the one who has it are the same by then, or where it stands there already */
+    /** the entries of a row of the vault's that name the old one, and what each is from now on: none where the one who gave it and the one who has it are the same by then, or where it stands there already */
     const goes = (to) => { const here = new Set(to.filter((e) => !names(e)).map(GM.principalKey)); return to.filter(names).map((e) => { const n = { ...e, key: on(e.key), from: on(e.from) }, k = GM.principalKey(n), no = n.key === n.from || here.has(k); here.add(k); return { was: GM.principalKey(e), now: no ? null : n }; }); };
     const all = (list, put) => { for (const x of list) { const w = put(x); if (!w || !w.ok) return w || { ok: false, code: 'failed' }; } return { ok: true }; };
-    const open = !whole ? { ok: true } : behind.has('open') ? { ok: false } : GS.landing(g, () => all(GM.TEAM_DOORS.filter((d) => d !== VAULT).flatMap(rowsAt), (r) => { const l = goes(r.to); return g.set(r.door, r.resource, { to: [...r.to.filter((e) => !names(e)), ...l.map((x) => x.now).filter(Boolean)], except: r.except, removePlaces: l.map((x) => x.was) }, 'team'); }));
+    const open = !whole ? { ok: true } : behind.has('open') ? { ok: false } : GS.landing(g, () => g.moveShares(team, f, t, 'team'));
     // (by the row whose marks hold: a member that the vault never marked is not marked for it here)
-    const sealed = waits ? { ok: false } : GS.landing(g, () => all(rowsAt(VAULT), ({ resource }) => {
+    const vaulted = (act) => GS.landing(g, () => (unread() ? { ok: false, code: 'store_unread' } : all(rowsAt(VAULT), ({ resource }) => {
       const v = typeof doors.vault === 'function' ? doors.vault() : null, [row] = v ? v.rowsOf(resource) : []; if (!v || (row && row.unverifiedLocked)) return { ok: false, code: 'vault_locked' }; if (row && row.unverifiedMarks) return { ok: false, code: 'marks_unread' };
-      return all(goes((row && row.to) || []).flatMap((x) => [...(x.now ? [() => v.share(resource, U.scopedMember({ kind: 'member', team, key: x.now.key, from: x.now.from }, U.scopesOf(x.now)), { by: 'team' })] : []), () => v.revoke(resource, x.was, { by: 'team' })]), (act) => act());
-    })), asked = opens;
+      return all(goes((row && row.to) || []), (x) => act(v, resource, x));
+    })));
+    const gone = [], comes = () => vaulted((v, resource, x) => { gone.push(`${resource}\0${x.was}`); return x.now ? v.share(resource, U.scopedMember({ kind: 'member', team, key: x.now.key, from: x.now.from }, U.scopesOf(x.now)), { by: 'team' }) : { ok: true }; });
+    const leaves = (r) => (r && r.ok && gone.length ? vaulted((v, resource, x) => (gone.includes(`${resource}\0${x.was}`) ? v.revoke(resource, x.was, { by: 'team' }) : { ok: true })) : r), sealed = waits ? { ok: false } : behindOthers(team, () => { const first = comes(); return first && typeof first.then === 'function' ? first.then(leaves) : leaves(first); }), asked = opens;
     return Promise.all([open, sealed]).then(([a, b]) => {
       if (a.ok && (b.ok || whole)) tasks().sharesFollowed(team, { from, to }, b.ok ? null : 'vault');
       if (b.code === 'vault_locked') shut.set(at, asked); const no = !a.ok ? a : b; if (!no.ok && no.code !== 'vault_locked' && !(no === b ? waits : behind.has('open'))) later(no.code);

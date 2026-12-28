@@ -527,21 +527,31 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     for (const [c, was] of m.told) tellOf(c, was);
     return { ok: true, moved: m.changes.map(rowOf), left: m.left };
   };
-  /** the rows go by the new id in memory, and with them every row that is kept aside till a write lands (what the disk has, what is on its way): the disk's own bytes and the list of the changes say the same */
-  function moveAll(from, to, by, forkWaits, only = null) {
-    const m = movesOf(from, to, by, forkWaits, only), its = (k) => !only || (k === only && m.changes.length > 0), told = m.changes.map((c) => [c, rows.get(c.k)]), n = ++seq, on = (r) => (r && GM.normRow(r).ok ? GM.moveConversationKey(r, from, to, { forkWaits }).row : r);
-    for (const c of m.changes) { rows.set(c.k, c.next); if (file) { aside.set(c.k, n); owedLines.push({ k: c.k, line: c.line, move: only ? 'row' : true }); } }
+  /** row B-5418: A CHAT OF A TEAM WAS CLEARED, and the shares of `team` that name `from` name `to` from now on, every door in one step, by the PURE rule GM.moveShares. A MOVE, as a changed id is one, and nobody's giving: written as a right given beside one taken,
+   *  a write that fails would leave neither (takeBack). In memory they are right at once, and they go to the disk with this write or the next one; the team's record owes them till that is told (src/server/team-gives.js followOver), and says it again after a start.
+   *  → {ok:true, moved:[{door, resource}]} | a refusal (nothing moved) */
+  api.moveShares = (team, from, to, by = 'team') => {
+    if (owed) return owedRefusal();
+    if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was moved` };
+    const m = moveAll(from, to, by, false, null, (r) => GM.moveShares(r, String(team), String(from), String(to))); if (m.changes.length) hand();
+    for (const [c, was] of m.told) tellOf(c, was);
+    return { ok: true, moved: m.changes.map(rowOf) };
+  };
+  /** the rows go by the new id in memory, and with them every row that is kept aside till a write lands (what the disk has, what is on its way): the disk's own bytes and the list of the changes say the same. `as`: the rule by which a row does (a cleared chat's shares), else the one of a conversation's id */
+  function moveAll(from, to, by, forkWaits, only = null, as = null) {
+    const goes = as || ((r) => GM.moveConversationKey(r, from, to, { forkWaits })), m = movesOf(from, to, by, goes, only), its = (k) => !only || (k === only && m.changes.length > 0), told = m.changes.map((c) => [c, rows.get(c.k)]), n = ++seq, on = (r) => (r && GM.normRow(r).ok ? goes(r).row : r);
+    for (const c of m.changes) { put(c.k, c.next); if (file) { aside.set(c.k, n); owedLines.push({ k: c.k, line: c.line, move: only || as ? 'row' : true }); } }
     for (const [k, x] of [...open, ...(flying ? flying.rows : []), ...[...doubt].flatMap(([k, l]) => l.map((x) => [k, x])), ...[...asked].flatMap((a) => [...a.keys])]) if (its(k)) Object.assign(x, { was: on(x.was), had: on(x.had) });
     return { ...m, told };
   }
   const rowOf = (c) => ({ door: c.line.door, resource: c.line.resource });
   /** row B-0848: what is still owed to another (`waits`) goes by whichever name a row has now → did one change */
   function owedGoesOn(from, to) { let any = false; for (const w of waits.values()) if (w.from.includes(String(from)) && !w.from.includes(String(to))) { w.from.push(String(to)); any = true; } return any; }
-  function movesOf(from, to, by, forkWaits, only = null) {
+  function movesOf(from, to, by, goes, only = null) {
     const at = now(), changes = [], left = [];
     for (const [k, r] of rows) {
       if ((only && k !== only) || !GM.normRow(r).ok) continue;
-      const m = GM.moveConversationKey(r, from, to, { forkWaits });
+      const m = goes(r);
       if (m.left) left.push({ door: r.door, resource: r.resource });   // r11397 a: K5 left it as it is — the follower says so once
       if (m.moved) changes.push({ k, next: m.row, line: { at, by: String(by), op: 'move', door: r.door, resource: r.resource, from: redactSecrets(String(from)).text, to: redactSecrets(String(to)).text, entries: m.moved, ...(m.stays ? { alsoLeftOut: redactSecrets(String(from)).text } : {}) } });
     }
