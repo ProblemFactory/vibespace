@@ -154,16 +154,16 @@ console.log('§3 a FAILED append: the verbs answer, the writer says it once, the
   } finally { console.warn = cw; }
 }
 
-console.log('§4 the hub\'s ordinary stop writes what is queued (the store writer\'s synchronous flush, as its exit does)');
+console.log('§4 a flush of every store writes what is queued (the store writer\'s synchronous one; the exit\'s own two passes: test-store-writer-exit-hang)');
 {
   const w = await world('wa-stop');
   ok(await w.J.whenWritten(), 'the setup landed');
   const disk0 = textOf(w.file);
   for (let i = 0; i < 20; i++) { w.ho.pause('pc1'); w.ho.resume('pc1'); }
   const queued = w.J.pending().length;
-  const f = SW.storeWriter().flushSync(null, { deadline: Infinity, waitedBy: 'the exit' });   // THE EXIT's OWN FORM (src/store-writer.js exitFlush: every store, no names — the round's should)
+  const f = SW.storeWriter().flushSync(null, { deadline: Infinity, waitedBy: 'the exit' });   // every store, no names (the round's should); this process's one writer goes on, so no stop is begun here
   const onDisk = verbsOf(textOf(w.file).slice(disk0.length));
-  ok(queued === 40 && onDisk.length === 40 && w.J.pending().length === 0 && onDisk.every((v, i) => v === (i % 2 ? 'lease-resume' : 'lease-pause')), `the stop's flush in the exit's own form (every store, no names) writes every queued line (${onDisk.length} of ${queued}), in order, none left queued`, { written: f.written, left: f.left });
+  ok(queued === 40 && onDisk.length === 40 && w.J.pending().length === 0 && onDisk.every((v, i) => v === (i % 2 ? 'lease-resume' : 'lease-pause')), `a flush of every store (no names) writes every queued line (${onDisk.length} of ${queued}), in order, none left queued`, { written: f.written, left: f.left });
   w.end();
 }
 

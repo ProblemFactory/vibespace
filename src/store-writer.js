@@ -323,11 +323,11 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  nobody else writes that file while the first write can still land) and the lane goes on with a fresh thread; exitPass waits for it LAST.
    *  At most EXIT_ASIDE_MAX a lane: a drive wholly gone hangs every write, and there is nothing to go on with. `ended(s, landed)` hears each
    *  store whose write was settled here. → true: the lane is free · false: its thread holds a job that cannot go aside */
-  function freeAtExit(l, deadline, ended) {
+  function freeAtExit(l, ended) {
     if (!l.inflight) return true;
-    const f = l.inflight, s = stores.get(f.name), n0 = s ? s.failures : 0;
-    if (settleInflight(l, Math.min(deadline, Math.max(now(), f.startedAt + SIDELINE_AFTER_MS)), 'the exit')) {
-      if (s && !f.unlink) ended(s, s.failures <= n0 && Atomics.load(l.S, 2) !== 2);   // its failures too (a landing sets them to nought): a piece that could not be sent ends the job with no answer in the cells
+    const f = l.inflight, s = stores.get(f.name), n0 = s ? s.failures : 0, a0 = s && s.appeared, k0 = s && s.unkept;
+    if (settleInflight(l, Math.max(now(), f.startedAt + SIDELINE_AFTER_MS), 'the exit')) {
+      if (s && !f.unlink) ended(s, !(s.failures > n0 || (s.appeared && s.appeared !== a0) || s.unkept !== k0));   // writeWaiting's rule, by the store: its callbacks ran in there, and one may have posted the lane's next job over this one's cells
       return !l.inflight;   // a forgotten file's unlink may have taken the lane
     }
     if ((l.sidelined || []).length >= EXIT_ASIDE_MAX) for (const side of [...(l.sidelined || [])]) settleEnded(l, side, ended);   // one that ended meanwhile gives its place back: no answer is read while this thread is blocked
@@ -342,7 +342,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const c = side || l, f = c.inflight;
     if (!f || !jobEnded(c)) return false;
     const s = stores.get(f.name), landed = Atomics.load(c.S, 2) !== 2;
-    if (side) settleSide(l, side, now()); else settleInflight(l, now(), 'the exit');
+    if (side) settleSide(l, side, now() + SIDELINE_AFTER_MS); else settleInflight(l, now(), 'the exit');   // (it ended: the second is for the unlink of a file its owner let go meanwhile)
     if (s && !f.unlink) ended(s, landed);
     return true;
   }
@@ -669,7 +669,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     l.inflight = { id, name: r.file, since: null, startedAt: now(), size: 0, unlink: true, removal: r };
     l.posted++;
     const fm = folderMsg({ dir: path.dirname(r.file) });   // the writer's own reading of its folder, when a store of it read it: the thread judges it (r9666's law)
-    try { l.worker.postMessage({ ev: 'unlink', id, file: r.file, removal: true, ...(fm ? { folder: fm } : {}) }); }
+    try { l.worker.postMessage({ ev: 'unlink', id, file: r.file, removal: true, ...(fm ? { folder: fm } : {}) }); watchTaken(); }
     catch (e) { l.inflight = null; l.posted--; settleRemoval(r, { removed: false, why: codeOf(e) }); }
   }
   /** at the exit, in its own synchronous run: a removal handed to the thread is settled through the lane's shared cells (bounded) */
@@ -687,8 +687,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     // r10513 F4: «still held by the storage» only of a job its thread BEGAN (the thread's first cell names the job it runs); a thread that
     // never began it (one started at the exit that did not come up, or one still on the job before) says so in its own words
     const side = (l.sidelined || []).find((x) => x.inflight && x.inflight.removal === r);   // 主开发 r18853: set aside by the exit's passes — its own thread, its own cells
-    if (side) { if (!settleSide(l, side, deadline)) settleRemoval(r, { removed: false, why: 'its removal was still held by the storage at the exit' }); return; }
-    if (!waitCells(l.S, l.posted)) { const f = l.inflight, began = !!(l.S && f && f.removal === r && Atomics.load(l.S, 0) === f.id); settleRemoval(r, { removed: false, why: began ? 'its removal was still held by the storage at the exit' : "its thread had not begun it by the exit's bound" }); return; }
+    const notYet = (S, f) => settleRemoval(r, { removed: false, why: S && f && f.removal === r && Atomics.load(S, 0) === f.id ? 'its removal was still held by the storage at the exit' : "its thread had not begun it by the exit's bound" });
+    if (side) { if (!settleSide(l, side, deadline)) notYet(side.S, side.inflight); return; }
+    if (!waitCells(l.S, l.posted)) { notYet(l.S, l.inflight); return; }
     l.inflight = null;
     settleRemoval(r, Atomics.load(l.S, 2) === 2 ? removalOf({ code: jobErrorCode(l) }) : { removed: true, why: null });
   }
@@ -851,7 +852,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const id = ++seq;
     l.inflight = { id, name: s.file, since: null, startedAt: now(), size: 0, unlink: true };
     l.posted++;
-    try { l.worker.postMessage({ ev: 'unlink', id, file: s.file }); } catch { l.inflight = null; l.posted--; stores.delete(s.file); schedule(); }
+    try { l.worker.postMessage({ ev: 'unlink', id, file: s.file }); watchTaken(); } catch { l.inflight = null; l.posted--; stores.delete(s.file); schedule(); }
   }
   function finish(s, err, ms, size, since, onMain = false, append = false, waitedBy = null, as = null, land = undefined) {
     if (err) { driveFailed(s, since, err); return; }   // r6005: a write that FAILED records nothing
@@ -881,44 +882,52 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  at its begin and at its end; `onNotTaken` hears the begin, the end (null), and between them what moved, one look every
    *  NOT_TAKEN_EVERY_MS (`takenMs: null`, a suite's: no look). `why`: «no answer» (a write is out), or «refused» where the storage's own no came back for one of them, with its code
    *  (a full disk is a thing a person can cure): refused goes first. A folder exchanged for another one has its own word (onFolder) and is not counted; the exit has its own line */
-  let untaken = null, takenTimer = null; const takenHooks = new Set();
+  let untaken = null, takenTimer = null, toldTaken = 'null'; const takenHooks = new Set();   // toldTaken: the fact as the listeners heard it last
+  /** what is no loss to tell a person of: gone, not ready yet, made again at the next start, or in a refused folder */
+  const noneOwed = (s) => !s || s.forgotten || s.later || s.rederived || folderHeld(s);
   /** a write the STORAGE failed (never bytes its store could not make, nor a write that is final: refused for its lock or a file that appeared) */
-  function driveFailed(s, since, err) { const n = s.failures; fail(s, since, err); if (s.failures > n && s.failingSince == null && err.code !== 'EBYREF' && err.code !== 'EPIECE') { s.failingSince = now(); watchTaken(); } }
+  function driveFailed(s, since, err) { const n = s.failures; fail(s, since, err); if (s.failures > n && err.code !== 'EBYREF' && err.code !== 'EPIECE') { s.failingCode = codeOf(err); if (s.failingSince == null) { s.failingSince = now(); watchTaken(); } } }
   function onNotTaken(fn) { if (typeof fn === 'function') takenHooks.add(fn); return () => takenHooks.delete(fn); }
   const notTaken = () => {
     if (!untaken || !untaken.files.size) return null;
-    const no = [...untaken.files.keys()].map((f) => stores.get(f)).find((s) => s && s.failingSince != null);
-    return { files: untaken.files.size, sinceMs: untaken.sinceMs, why: no ? 'refused' : 'no answer', ...(no && no.notDurable && no.notDurable.code ? { code: no.notDurable.code } : {}) };
+    // ENOENT comes last, and only where it is every one's: a file whose folder was removed fails for as long as the hub lives, and its reader must be able to tell that from a drive
+    const bad = [...untaken.files.keys()].map((f) => stores.get(f)).filter((s) => s && s.failingSince != null), no = bad.find((s) => s.failingCode !== 'ENOENT') || (bad.length === untaken.files.size ? bad[0] : null);
+    return { files: untaken.files.size, sinceMs: untaken.sinceMs, why: no ? 'refused' : 'no answer', ...(no ? { code: no.failingCode } : {}) };   // the code held beside failingSince: a door's own bound that passes says why IT is not on disk, and takes no code away
   };
   function watchTaken(ms = takenMs ? takenMs.after : 0) { if (!takenMs || takenTimer || stopped || exiting) return; takenTimer = setTimeout(lookTaken, Math.max(1, ms)); takenTimer.unref?.(); }
   function lookTaken() {
     takenTimer = null; if (stopped || exiting) return;
     const t = now(), files = new Set(); let from = Infinity, next = Infinity;
-    const old = (at) => { if (t - at >= takenMs.after) { from = Math.min(from, at); return true; } next = Math.min(next, at + takenMs.after - t); return false; };
+    const old = (at) => { if (t - at >= takenMs.after) return true; next = Math.min(next, at + takenMs.after - t); return false; };
+    const out = (c) => !!c.inflight && !jobEnded(c);   // one that ended in its cells is home: this loop stood still, and its answer is still to be read
+    const add = (at, names) => { for (const n of names) if (!noneOwed(stores.get(n))) { files.add(n); from = Math.min(from, at); } };
     for (const l of LANES) {
-      for (const x of (l.sidelined || [])) if (x.inflight && !x.inflight.unlink && old(x.inflight.startedAt)) files.add(x.inflight.name);
-      if (!l.inflight || !old(l.inflight.startedAt)) continue;
-      if (!l.inflight.unlink) files.add(l.inflight.name);
-      for (const j of l.parked) files.add(j.s.file);
-      for (const s of stores.values()) if (s.dirty && s.produce && laneGuess(s) === l) files.add(s.file);
+      for (const x of (l.sidelined || [])) if (out(x) && !x.inflight.unlink && old(x.inflight.startedAt)) add(x.inflight.startedAt, [x.inflight.name]);
+      if (!out(l) || !old(l.inflight.startedAt)) continue;
+      next = Math.min(next, takenMs.every);   // nothing behind it yet (a removal): what comes behind it is posted nowhere, so nothing else arms this look
+      add(l.inflight.startedAt, [...(l.inflight.unlink ? [] : [l.inflight.name]), ...l.parked.map((j) => j.s.file)]);
+      for (const s of stores.values()) if (s.dirty && s.produce && laneGuess(s) === l) add(l.inflight.startedAt, [s.file]);
     }
-    for (const s of stores.values()) if (s.failingSince != null && (s.dirty || holder(s.file)) && old(s.failingSince)) files.add(s.file);   // its retry out: still one
-    for (const f of [...files]) { const s = stores.get(f); if (!s || s.forgotten || folderHeld(s)) files.delete(f); }
-    const was = JSON.stringify(notTaken()), begins = !untaken && files.size > 0;
+    for (const s of stores.values()) if (s.failingSince != null && (s.dirty || holder(s.file)) && old(s.failingSince)) add(s.failingSince, [s.file]);   // its retry out: still one
+    const begins = !untaken && files.size > 0;
     if (begins) untaken = { began: from, sinceMs: wall() - (t - from), files: new Map(), landed: 0, other: 0 };
     if (untaken) {
       for (const f of files) untaken.files.set(f, stores.get(f).version);
-      for (const [f, v] of untaken.files) { const s = stores.get(f); const landed = !!s && s.writtenVersion >= v; if (landed || !s || s.forgotten || (!s.dirty && !holder(f)) || folderHeld(s)) { untaken.files.delete(f); untaken[landed ? 'landed' : 'other']++; } }
+      for (const [f, v] of untaken.files) { const s = stores.get(f); const landed = !!s && s.writtenVersion >= v; if (landed || noneOwed(s) || (!s.dirty && !holder(f))) { untaken.files.delete(f); untaken[landed ? 'landed' : 'other']++; } }
       const n = untaken.files.size, u = untaken, count = (k) => `${k} file${k === 1 ? '' : 's'}`;
       if (begins) { const names = [...u.files.keys()].map((f) => storeWordOf(stores.get(f))), more = names.length - 3; say(`[store-write] ${count(n)} hold${n === 1 ? 's' : ''} changes the storage has not taken since ${new Date(u.sinceMs).toTimeString().slice(0, 5)} (${names.slice(0, 3).join(', ')}${more > 0 ? ` and ${more} more` : ''}) — kept in memory, written when it answers; a process ended before that loses them`); }
-      if (!n) { untaken = null; say(`[store-write] the storage takes changes again after ${Math.round((t - u.began) / 1000)} s — ${count(u.landed)} it had not taken ${u.landed === 1 ? 'is' : 'are'} on disk${u.other ? `, ${u.other} no longer asked of it (gone, final, or its folder refused)` : ''}`); }
-      if (JSON.stringify(notTaken()) !== was) for (const fn of [...takenHooks]) { try { fn(notTaken()); } catch (e) { say(`[store-write] a listener of what the storage has not taken threw (${(e && e.code) || 'an error without a code'})`); } }
+      if (!n) {   // «again» only where something landed
+        untaken = null; const secs = Math.round((t - u.began) / 1000), gone = 'no longer asked of it (gone, final, or its folder refused)';
+        say(`[store-write] ${u.landed ? `the storage takes changes again after ${secs} s — ${count(u.landed)} it had not taken ${u.landed === 1 ? 'is' : 'are'} on disk${u.other ? `, ${u.other} ${gone}` : ''}` : `nothing waits for the storage any more after ${secs} s — ${count(u.other)} it had not taken ${u.other === 1 ? 'is' : 'are'} ${gone}`}`);
+      }
+      const is = JSON.stringify(notTaken());   // against what was TOLD: why and code are read live, and move between two looks
+      if (is !== toldTaken) { toldTaken = is; for (const fn of [...takenHooks]) { try { fn(notTaken()); } catch (e) { say(`[store-write] a listener of what the storage has not taken threw (${(e && e.code) || 'an error without a code'})`); } } }
     }
     if (untaken) watchTaken(takenMs.every); else if (next < Infinity) watchTaken(next);
   }
   /** the versions up to `v` are on disk: their waiters (durable()) resolve */
   function settled(s, v) {
-    s.failingSince = null;   // landed, or nothing to write: what is on disk is this
+    s.failingSince = null; s.failingCode = null;   // landed, or nothing to write: what is on disk is this
     if (v > s.writtenVersion) s.writtenVersion = v;
     s.notDurable = null; s.droppedRoad = null; s.droppedSaid = null;   // landed: nothing owed to a waiter's caller (nor a drop's road; its line said again in a new episode)
     if (s.waiters.length) {
@@ -1229,7 +1238,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     // failure for any entry of it — the channel store's close, the For-you flush — reads nothing failed) and the owed files are NAMED in
     // `owed` (r12547 F1 8 (a): a reader that must not read «on disk» reads `deferred` or `owed`); every reader is a row of the census
     if (exiting && !exited && names) { const owed = []; for (const f of names) if (pending(f)) { const s0 = stores.get(f); owed.push({ name: s0 ? s0.name : path.basename(f), file: f, why: 'the hub is stopping — the exit\'s flush writes it next', deferred: true }); } return { written, left, owed, ms: 0, budgetMs, deferred: true }; }
-    if (exiting && !names) return exitPass(only, deadline, waitedBy);   // 主开发 r18853: the exit's own two passes
+    if (exiting && !names) return exitPass(only, waitedBy);   // 主开发 r18853: the exit's own two passes
     // r5999 M1: A REFUSED FOLDER IS REFUSED ON THIS ROAD TOO — its stores are left out (nothing of them written, nor a temp made
     // there) and named NOT WRITTEN with the why; their jobs parked before the refusal too (the thread's own check is the second belt)
     const asked = (s) => s.dirty && s.produce && s.file && (!names || names.includes(s.file)) && (!only || only(s));
@@ -1270,7 +1279,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     }
     for (const s of P.exitOrder([...stores.values()].filter(want))) writeOne(s);   // what cannot be re-derived first
     // B-574d SET TWO: a file asked BY NAME whose last write hangs on a sidelined thread, nothing newer owed: not on disk, and never read as such
-    if (names && !exiting) for (const f of names) { const side = sideOf(f), s1 = side && !side.inflight.unlink ? stores.get(f) : null; if (s1 && !left.some((x) => x.file === f)) left.push({ name: s1.name, file: f, why: `its write is still held by the storage (${((now() - side.inflight.startedAt) / 1000).toFixed(1)} s, on a sidelined thread)`, sidelined: true }); }
+    if (names) for (const f of names) { const side = sideOf(f), s1 = side && !side.inflight.unlink ? stores.get(f) : null; if (s1 && !left.some((x) => x.file === f)) left.push({ name: s1.name, file: f, why: `its write is still held by the storage (${((now() - side.inflight.startedAt) / 1000).toFixed(1)} s, on a sidelined thread)`, sidelined: true }); }
     if (!exiting) schedule();
     // r12667 (smalls): a file is named ONCE (a hook that dirtied its store again after a drop must not name it twice)
     const seen = new Set(), leftOnce = left.filter((x) => { const k = x && x.file; if (k == null) return true; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -1288,40 +1297,46 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *    stores (r15284 W12), and a write that never comes back keeps neither those nor the last pass's files waiting for ever. WHILE IT WAITS it
    *    writes the last pass's files on the lanes where nothing hangs (`oneOfTheRest`), ONE at a time: what hung and landed goes before the next.
    *  · A pass that waited says so in ONE line: how long, for which files, what became of each */
-  function exitPass(only, deadline, waitedBy) {
+  function exitPass(only, waitedBy) {
     const t0 = now(), written = [], left = [], begun = new Set(), made = new Map(), stuck = new Set();   // stuck: the lanes whose thread holds a job that could not go aside
-    const until = exited ? deadline : Math.min(deadline, (exitFrom != null ? exitFrom : t0) + syncBound), most = exited ? EXIT_ROUNDS + 1 : 1;
+    const until = exited ? Infinity : (exitFrom != null ? exitFrom : t0) + syncBound, most = exited ? EXIT_ROUNDS + 1 : 1;
     const barred = (s) => folderHeld(s);   // r5999 M1: A REFUSED FOLDER IS REFUSED ON THIS ROAD TOO — named with the why, nothing of it written
     const listed = (s) => !!s && (!only || only(s)), asked = (s) => s.dirty && s.produce && s.file && listed(s), isLeft = (s) => left.some((x) => x.file === s.file);
     const name = (s, why, more = {}) => { if (!isLeft(s)) left.push({ name: s.name, file: s.file, why, ...more }); };
     const failed = (s) => folderHeld(s) || name(s, `the write failed (${(s.notDurable && s.notDurable.code) || 'an error'}; ${s.failures} attempt${s.failures === 1 ? '' : 's'})`, s.notDurable && s.notDurable.forPerson ? { forPerson: s.notDurable.forPerson } : {});   // round 6's amend: its own code (r14791: never its message — that rides forPerson)
     const waited = new Map(); let waitedMs = 0;   // the files this pass waited for → what became of them
     const ended = (s, landed) => { if (waited.has(s.file)) waited.set(s.file, `${s.name} ${landed ? 'landed' : `failed, ${(s.notDurable && s.notDurable.code) || 'an error'}`}`); if (landed) { if (exitBegun.has(s.file)) written.push(s.name); } else if (begun.has(s.file) || (!s.dirty && !s.forgotten)) failed(s); };   // a job settled here. Landed: counted if the stop began it. Failed: named if this pass began it, or if the no is final (its lock names another process, its file appeared: nothing owes it any more); else it is owed and tried once
-    const free = (l) => { const ok = freeAtExit(l, deadline, ended); if (ok) stuck.delete(l); else stuck.add(l); return ok; };
+    const free = (l) => { const ok = freeAtExit(l, ended); if (ok) stuck.delete(l); else stuck.add(l); return ok; };
     const mayMake = (s) => asked(s) && !barred(s) && !isLeft(s) && !holder(s.file) && (made.get(s.file) || 0) < most;
     const land = (s, p, since) => {   // → false: its lane is not free: the job stands made behind it, its file fenced
       const l = laneOf(p);
       if (stuck.has(l) || !free(l)) { l.parked.push({ s, p, since, cls: 'urgent', overdueAt: since }); publishExit(); return false; }   // a stuck lane is tried again by the next round alone, which begins with what cannot be made again
       begun.add(s.file); exitBegun.add(s.file);
-      const r = writeWaiting(s, p, since, Math.min(deadline, now() + SIDELINE_AFTER_MS), waitedBy);
+      const r = writeWaiting(s, p, since, now() + SIDELINE_AFTER_MS, waitedBy);
       if (r === 'failed') failed(s); else if (r !== 'ok') free(l); else if (!(s.dirty && folderHeld(s))) written.push(s.name);   // held for its second: aside, or its lane is stuck; its folder refused meanwhile: the next round names it
       return true;
     };
     const behind = (l) => l.parked.some((j) => listed(j.s) && !barred(j.s)) || [...stores.values()].some((s) => mayMake(s) && laneGuess(s) === l);
+    const actBack = () => LANES.some((l) => [l, ...(l.sidelined || [])].some((c) => c.inflight && !c.inflight.unlink && jobEnded(c) && (stores.get(c.inflight.name) || {}).rank === 0));   // a write of what cannot be made again ended meanwhile
     const round = () => {   // → did anything move
       let moved = false;
+      // 主开发 r18955: what ended ASIDE is settled first, and the lesser half is left as soon as an act of it did: a person's newer answer behind an older write goes out before the next
+      // lesser file, not behind all of them (a storage that is back but slow would not take it in time)
+      for (const l of LANES) for (const side of [...(l.sidelined || [])]) settleEnded(l, side, ended);
       for (const l of LANES) { if (!l.inflight) stuck.delete(l); else if (!l.inflight.unlink || behind(l)) free(l); }   // the write in flight first (its state is older than any owed now), for its second; one mid-pieces sends its rest in this call
       for (const first of [true, false]) {
         const turn = (s) => (s.rank === 0) === first;
         for (const l of LANES) for (const j of l.parked.filter((x) => listed(x.s) && turn(x.s))) {   // the jobs MADE and waiting for a lane, in the order they were made (r1388 (5): the pass's own list only)
           if (barred(j.s)) { name(j.s, heldWhy(j.s)); continue; }   // kept parked, never written here
-          if (stuck.has(l) || now() >= deadline) continue;
+          if (!first && actBack()) return true;
+          if (stuck.has(l)) continue;
           l.parked.splice(l.parked.indexOf(j), 1);
           if (land(j.s, j.p, j.since)) moved = true;
         }
         for (const s of P.exitOrder([...stores.values()].filter((x) => asked(x) && turn(x)))) {
           if (barred(s)) { name(s, heldWhy(s)); continue; }
-          if (!mayMake(s) || now() >= deadline || ((s.lane || s.onS) && stuck.has(laneGuess(s)))) continue;   // a store that wrote nothing yet: its bytes say its lane
+          if (!first && actBack()) return true;
+          if (!mayMake(s) || ((s.lane || s.onS) && stuck.has(laneGuess(s)))) continue;   // a store that wrote nothing yet: its bytes say its lane
           made.set(s.file, (made.get(s.file) || 0) + 1);
           const job = makeNow(s, left);
           if (!job || land(s, job.p, job.since)) moved = true;
@@ -1329,8 +1344,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       }
       return moved;
     };
-    const hungNow = () => [...LANES.flatMap((l) => (l.sidelined || []).filter((x) => x.inflight && listed(stores.get(x.inflight.name))).map((side) => ({ l, side }))),
-      ...LANES.filter((l) => l.inflight && (listed(stores.get(l.inflight.name)) || behind(l))).map((l) => ({ l, side: null }))];
+    const waitsFor = (f) => { const s = stores.get(f.name); return f.unlink ? !!s && asked(s) : listed(s); };   // a removal, or the unlink of a file its store let go, holds no stop unless something is owed behind it
+    const hungNow = () => [...LANES.flatMap((l) => (l.sidelined || []).filter((x) => x.inflight && waitsFor(x.inflight)).map((side) => ({ l, side }))),
+      ...LANES.filter((l) => l.inflight && (waitsFor(l.inflight) || behind(l))).map((l) => ({ l, side: null }))];
     const oneOfTheRest = () => {   // the last pass's (never a store that goes after every other: a kept head's)
       const s = P.exitOrder([...stores.values()].filter((x) => !listed(x) && !x.rederived && !x.exitLast && x.dirty && x.produce && x.file && !barred(x) && !isLeft(x) && !holder(x.file) && !made.has(x.file) && !laneGuess(x).inflight && !(laneGuess(x).sidelined || []).length))[0];
       if (!s) return false;
@@ -1342,22 +1358,22 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       const hung = hungNow(), w0 = now();
       if (!hung.length) break;
       if (!exited && w0 < until && !hung.some(({ l, side }) => jobEnded(side || l)) && oneOfTheRest()) continue;
-      for (const { l, side } of hung) { const s1 = stores.get((side || l).inflight.name); if (s1) waited.set(s1.file, `${s1.name} still held`); }
+      for (const { l, side } of hung) { const f = (side || l).inflight, s1 = f.unlink ? null : stores.get(f.name); if (s1) waited.set(s1.file, `${s1.name} still held`); }
       const came = waitAnyEnds(hung, until); waitedMs += now() - w0;
       if (!came) {
-        for (const { l, side } of hung) { const f = (side || l).inflight, s1 = stores.get(f.name); if (listed(s1)) name(s1, `its write was still held by the storage after ${((now() - f.startedAt) / 1000).toFixed(1)} s${side ? ' (a sidelined thread)' : ''}`, { sidelined: true }); }
+        for (const { l, side } of hung) { const f = (side || l).inflight, s1 = stores.get(f.name); if (listed(s1)) name(s1, `${f.unlink ? 'the removal before it' : 'its write'} was still held by the storage after ${((now() - f.startedAt) / 1000).toFixed(1)} s${side ? ' (a sidelined thread)' : ''}`, { sidelined: true }); }
         break;
       }
       for (const { l, side } of hung) settleEnded(l, side, ended);
     }
     if (waited.size) say(`[store-write] ${exited ? 'the exit\'s last pass' : 'the exit\'s first pass (what cannot be made again)'} waited ${(waitedMs / 1000).toFixed(1)} s for ${waited.size} write${waited.size === 1 ? '' : 's'} that hung: ${[...waited.values()].join(', ')}${exited || ![...waited.values()].some((x) => x.endsWith(' still held')) ? '' : ' — the last pass waits for what is still held'}`);
-    // the last pass leaves nothing unnamed: a store that changed at each of its writes, and (a bound that a suite set) what stands behind a hung write
+    // the last pass leaves nothing unnamed: a store that changed at each of its writes. (`unbegun` has no road today, the last pass has no bound: it stands because a file left behind without a word would be the worse mistake)
     if (exited) {
-      const unbegun = 'its write was not begun: the storage still held its lane at the bound';
+      const unbegun = 'its write was not begun';
       for (const s of stores.values()) if (asked(s)) name(s, (made.get(s.file) || 0) >= most ? `it changed again during the exit's last pass ${most} times — its last change is not written` : unbegun);
       for (const l of LANES) for (const j of l.parked) if (listed(j.s)) name(j.s, unbegun);
     }
-    return { written, left, ms: now() - t0, budgetMs: deadline - t0 };
+    return { written, left, ms: now() - t0, budgetMs: Infinity };
   }
   // ── THE EXIT (round 6, E1 — 主开发's law: NO BOUND OF OURS CUTS AN EXIT THAT IS STILL WRITING). After a stop the ONLY
   // bound is the service manager's: every store owed at the signal — moved or not — is written if its grace allows it,
@@ -1531,7 +1547,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const modeOf = (l) => (l.mainOnly ? 'main' : l.worker ? 'thread' : 'idle');
   const mode = () => modeOf(LW);   // the whole-write lane's (every store's but the appends)
   const modes = () => ({ whole: modeOf(LW), append: modeOf(LA), answer: modeOf(LS) });
-  function stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; for (const l of LANES) { const w = l.worker; l.worker = null; l.feed = null; try { w && w.terminate(); } catch { } for (const x of (l.sidelined || [])) { try { x.worker.removeAllListeners(); x.worker.terminate(); } catch { } } l.sidelined = []; } const k = keeperT; keeperT = null; try { k && k.terminate(); } catch { } }
+  function stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; if (takenTimer) clearTimeout(takenTimer); takenTimer = null; for (const l of LANES) { const w = l.worker; l.worker = null; l.feed = null; try { w && w.terminate(); } catch { } for (const x of (l.sidelined || [])) { try { x.worker.removeAllListeners(); x.worker.terminate(); } catch { } } l.sidelined = []; } const k = keeperT; keeperT = null; try { k && k.terminate(); } catch { } }
   /** suites: a handed buffer's bytes checked at its piece (byRef's promise) — a buffer written into fails its write (EBYREF) */
   const verifyByRefOn = (on = true) => { verify = !!on; };
   if (keeperOn) startKeeper();   // a suite's own writer may ask for one; the server's is started by bootKeeper() at its boot

@@ -48,6 +48,7 @@ export const UNFIRED = Object.freeze({
   'a timer of 570 s, armResetHoldTimer [usage-pool-engine]': 'a later try of a chain whose first is brought: the end of a reset credit\'s hold, ten minutes on: the hold is let go, and the pool\'s next pass is the list\'s',
   'a timer of 6 s, (a callback) [accounts]': 'the bound of a wait, taken off by the answer it waits for: the members\' sign-ins read for a person\'s press',
   'a timer of 60 s, (a callback) [store-writer]': 'the bound of a wait, taken off by the answer it waits for: a write that is asked to be on the disk; the asker is told that it is not yet',
+  'a timer of 60 s, watchTaken [store-writer]': 'the look at what the drive has not taken, a minute behind a write that goes out: it reads the writer\'s own memory, no file, and is not armed again while nothing waits',
   'a timer of 60 s, _walkWait [usage-history]': 'the bound of a wait, taken off by the answer it waits for: one call of the usage walk on a disk; past it the walk says once that it waits',
   'a timer of 600 ms, (a callback) [input-road]': 'a later try of a chain whose first is brought: the second look at a continue nobody said was read; it opens the bridge anew, a terminal this world has not',
   'a timer of 600 ms, schedule [claude-stream-json]': 'a later try of a chain whose first is brought: the same look for the command\'s own record',

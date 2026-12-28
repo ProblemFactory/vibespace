@@ -9,7 +9,7 @@
 //   F2 nothing read or removed in a folder just refused (the piece road's temp sweep)
 //   F3 no folder made, no mode set, on a file system the store does not own — (a) a share over the folder's PARENT; (b) no reading of
 //      its own and a folder that stood as another file system's root
-//   F4 the exit's words are true — «still held by the storage» only of a job its thread began; a thread that never began it says so
+//   F4 the exit's words are true — «still held by the storage» only of a job its thread began; a thread that never began it says so, set aside or not
 //   owed legs: «absent» after a thread that died AFTER its unlink ran (its answer lost); a removal that waits while its lane's thread is
 //      lost and started again; r15881 (8): a removal that failed with no code says the error's name, never its message
 //   F5 (主开发 r14788 / r14791) THE JOURNAL LAW AT THE ONE WRITER — a store's bytes-maker that throws a message naming a path and a person's
@@ -27,7 +27,9 @@
 //      not 38 minutes after it — the real writer by a clock of the leg's own, no wait of it slept (RED: the write's time counted whole)
 //   F10 (主开发 r18853) WHAT THE DRIVE HAS NOT TAKEN: after a write has been out for a minute the writer says how many files hold changes that are
 //      not on disk and since when, those behind it counted, to its listener and in the journal; it is over when the last of them landed, not
-//      at the first (RED); a file whose writes fail for a minute is one, a file whose store could not make its bytes is none
+//      at the first (RED); a file whose writes fail for a minute is one, a file whose store could not make its bytes is none; the listener hears it when
+//      «no answer» becomes «refused», with the storage's code, which no door's bound takes away; a removal that hangs begins it too; not counted is what
+//      nobody loses by, nor a write that has ended while this loop stood still (RED each)
 // Run: node scripts/test-store-writer-edges.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import fs from 'node:fs';
@@ -170,23 +172,27 @@ try {
 
   console.log('F4 the exit\'s words are true: «still held by the storage» only of a job its thread began');
   {
-    const heldRun = async (SWm, tag, mode) => {
+    const heldRun = async (SWm, tag, mode, { owed = false } = {}) => {   // owed: a store waits behind it, so the stop sets the removal aside (its clock ten times the wall's)
       const dir = path.join(T, tag); fs.mkdirSync(dir); const lock = path.join(dir, 'jobs.lock'); fs.writeFileSync(lock, 'pid');
-      const st = standIn(dir, 'hold', mode); const w = SWm.create({ log: quiet, workerPath: st.path, graceMs: 600 }); const ans = [];
+      const st = standIn(dir, 'hold', mode); const w = SWm.create({ log: quiet, workerPath: st.path, graceMs: 600, ...(owed ? { now: () => performance.now() * 10 } : {}) }); const ans = [], file = path.join(dir, 'owed.json');
       try {
         w.removeAfter(lock, { answer: (r) => ans.push(r) });
         const at = await until(mode === 'hold-begun' ? st.begun : () => st.seen() > 0, 4000);   // the fact: the thread holds the job (begun, or not yet)
+        if (owed) { w.beginExit(); w.dirty(file, { name: 'f4.owed', produce: () => 'o', debounceMs: 0 }); }
         w.exitFlush();
-        return { at, why: ans.map((a) => a.why), removed: ans.map((a) => a.removed) };
+        return { at, why: ans.map((a) => a.why), removed: ans.map((a) => a.removed), ...(owed ? { file: fs.existsSync(file) } : {}) };
       } finally { st.release(); try { w.stop(); } catch { } }
     };
     const b1 = await heldRun(SW, 'held-begun', 'hold-begun');
     ok(b1.at && b1.why.length === 1 && b1.why[0] === 'its removal was still held by the storage at the exit' && b1.removed[0] === false, `F4 a job its thread BEGAN and the storage holds past the exit's bound: «${b1.why.join('')}»`, b1);
     const b2 = await heldRun(SW, 'held-not-begun', 'hold-not-begun');
     ok(b2.at && b2.why.length === 1 && b2.why[0] === "its thread had not begun it by the exit's bound" && b2.removed[0] === false, `F4 a job its thread had NOT begun by the bound says so: «${b2.why.join('')}»`, b2);
-    const SWw = writerCopy('words-old', [["began ? 'its removal was still held by the storage at the exit' : \"its thread had not begun it by the exit's bound\"", "'its removal was still held by the storage at the exit'"]]);
+    const SWw = writerCopy('words-old', [["S && f && f.removal === r && Atomics.load(S, 0) === f.id ? 'its removal was still held by the storage at the exit' : \"its thread had not begun it by the exit's bound\"", "'its removal was still held by the storage at the exit'"]]);
     const b2r = SWw ? await heldRun(SWw, 'held-r', 'hold-not-begun') : null;
     ok(gateOf(b2r) && b2r.why[0] === 'its removal was still held by the storage at the exit', 'F4 RED CONTROL (one word for both): a job the thread never began was said «still held by the storage»', b2r);
+    const b3 = await heldRun(SW, 'held-aside', 'hold-not-begun', { owed: true }), b3r = SWw ? await heldRun(SWw, 'held-aside-r', 'hold-not-begun', { owed: true }) : null;
+    ok(b3.at && b3.file && J(b3.why) === J(["its thread had not begun it by the exit's bound"]), 'F4 …and so does one that the stop set aside, for a file owed behind it: the file is written, the word is as true', b3);
+    ok(gateOf(b3r) && b3r.file && b3r.why[0] === 'its removal was still held by the storage at the exit', 'F4 RED CONTROL (one word for both, aside)', b3r);
   }
 
   console.log('the owed legs: «absent» after a thread that died after its unlink; a removal that waits while its thread is lost and started again');
@@ -490,9 +496,9 @@ process.exit(0);   // the witness's own beat would hold the child open; its last
     ok(g.before === null && J(g.first) === J({ files: 4, since: 1000, why: 'no answer' }) && J(g.now) === J(g.first), 'F10 two writes out for a minute, two files behind one of them: four files, since the first went out; a file that landed on its own lane is none', g);
     ok(J(g.mid) === J({ files: 2, since: 1000, why: 'no answer' }) && J(g.last) === J({ over: true, b: 'b', c: 'c' }) && g.after === null, 'F10 the drive back: the count falls, the time stands, and it is over only with the last of them on disk', g);
     ok(g.said.length === 2 && /^\[store-write\] 4 files hold changes the storage has not taken since \d\d:\d\d \(/.test(g.said[0]) && / and 1 more\)/.test(g.said[0]) && /takes changes again after 0 s — 4 files it had not taken are on disk$/.test(g.said[1]), 'F10 the journal says it twice: at its begin, at its end', g.said);
-    const first = writerCopy('taken-first', [['      if (!n) { untaken = null;', '      if (!files.size) { untaken = null;']]), r = first ? await away(first, 'first', 300) : null;
+    const first = writerCopy('taken-first', [['      if (!n) {   // «again» only where something landed', '      if (!files.size) {']]), r = first ? await away(first, 'first', 300) : null;
     ok(gateOf(r) && !!r.mid && r.mid.over === true && r.mid.b === null, 'F10 RED CONTROL (over at the first landing): told «over» while two files still hold their changes', r);
-    const alone = writerCopy('taken-alone', [['      for (const s of stores.values()) if (s.dirty && s.produce && laneGuess(s) === l) files.add(s.file);\n', '']]), r2 = alone ? await away(alone, 'alone', 300) : null;
+    const alone = writerCopy('taken-alone', [['      for (const s of stores.values()) if (s.dirty && s.produce && laneGuess(s) === l) add(l.inflight.startedAt, [s.file]);\n', '']]), r2 = alone ? await away(alone, 'alone', 300) : null;
     ok(gateOf(r2) && J(r2.first) === J({ files: 2, since: 1000, why: 'no answer' }), 'F10 RED CONTROL (the files behind it not counted): two of the four', r2);
     // a drive that answers no: the same fact; a store that cannot make its bytes: none
     const { S, w, heard, c, put, read } = rig(SW, 'fails');
@@ -514,7 +520,62 @@ process.exit(0);   // the witness's own beat would hold the child open; its last
         return { during, wrote: read('healed.json') };
       } finally { try { w.stop(); } catch { } }
     };
-    const stale = writerCopy('taken-stale', [['    s.failingSince = null;   // landed, or nothing to write: what is on disk is this\n', '']]), [h, hr] = await Promise.all([healed(SW, 'healed'), stale ? healed(stale, 'healed-red', true) : null]);
+    // a person's door asks for a file that is refused, and its own bound passes: that says why the DOOR has no landing, and takes no code away from the fact
+    const door = async (SWm, tag) => {
+      const { S, w, heard, c, put } = rig(SWm, tag), file = path.join(path.dirname(S.path), '..', 'bad.json');
+      try { S.failOn('bad.json', true); put('bad.json', 'x'); await until(() => w.stats().every((s) => s.failures === 1), 5000); c.t += 60; await until(() => heard.length >= 1, 5000); const landed = await w.durable(file, { timeoutMs: 5 }), still = w.notTaken(); await sleep(30); return { landed, code: still.code || null, told: heard.length }; } finally { try { w.stop(); } catch { } }
+    };
+    const fromDoor = writerCopy('taken-door', [['...(no ? { code: no.failingCode } : {})', '...(no && no.notDurable && no.notDurable.code ? { code: no.notDurable.code } : {})']]), [dr, drr] = await Promise.all([door(SW, 'door'), fromDoor ? door(fromDoor, 'door-red') : null]);
+    ok(J(dr) === J({ landed: false, code: 'EIO', told: 1 }), 'F10 a door whose own bound passes takes no code away, and nobody is told anew', dr);
+    ok(gateOf(drr) && drr.code === null && drr.told === 2, 'F10 RED CONTROL (the code read where the door writes its own why): it is gone, and told as gone', drr);
+    // a file whose folder was removed fails for as long as the hub lives: its code comes last, and stands only where it is every one's
+    const gone = async (SWm, tag) => {
+      const { S, w, heard, c, put } = rig(SWm, tag);
+      try { put('no-folder/x.json', 'x', { name: 'x.write' }); await until(() => w.stats().every((s) => s.failures === 1), 5000); c.t += 60; await until(() => heard.length >= 1, 5000); S.holdUntil('a.json'); put('a.json', 'a'); await until(() => S.applied('a.json').length, 5000); c.t += 60; await until(() => heard.length >= 2, 5000); return heard.map((h) => `${h.files} ${h.why}`); } finally { S.unhold('a.json'); try { w.stop(); } catch { } }
+    };
+    const anyNo = writerCopy('taken-any-no', [[' || (bad.length === untaken.files.size ? bad[0] : null);', ' || bad[0];']]), [gn, gr] = await Promise.all([gone(SW, 'gone'), anyNo ? gone(anyNo, 'gone-red') : null]);
+    ok(J(gn) === J(['1 refused ENOENT', '2 no answer']), 'F10 the folder of one was removed, and later the drive goes away: «refused ENOENT» alone, then «no answer» for both', gn);
+    ok(gateOf(gr) && gr[1] === '2 refused ENOENT', 'F10 RED CONTROL (whichever no came first): the drive that is away is told as a folder that is gone', gr);
+    // «no answer» becomes «refused»: the drive comes back, and it is full. The count and the time stand; who listens hears the reason, for that is what a person can cure
+    const turns = async (SWm, tag, bound) => {
+      const { S, w, heard, c, put } = rig(SWm, tag); w.onNotTaken(() => { throw new Error('a listener of this suite'); });
+      try {
+        S.holdUntil('turn.json'); put('turn.json', 'x'); await until(() => S.applied('turn.json').length, 5000); c.t += 60; await until(() => heard.length >= 1, 5000);
+        S.failOn('turn.json', true); S.unhold('turn.json'); await until(() => heard.length >= 2, bound); return { heard: heard.slice(), now: w.notTaken().why };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const itself = writerCopy('taken-itself', [["      if (is !== toldTaken) { toldTaken = is; for", "      if (is !== was) { for"], ['    const begins = !untaken && files.size > 0;', '    const was = JSON.stringify(notTaken()), begins = !untaken && files.size > 0;']]);
+    const [tn, tr] = await Promise.all([turns(SW, 'turns', 5000), itself ? turns(itself, 'turns-red', 300) : null]);
+    ok(J(tn.heard) === J([{ files: 1, since: 1000, why: 'no answer' }, { files: 1, since: 1000, why: 'refused EIO' }]), 'F10 the drive answers at last, with a no: the listener hears «refused» and its code, the same file, the same time (and one that throws keeps nobody from hearing)', tn);
+    ok(gateOf(tr) && tr.heard.length === 1 && tr.now === 'refused', 'F10 RED CONTROL (the look compares the fact with itself): it is «refused», and whoever listens goes on with «no answer»', tr);
+    // a removal that hangs is a write nobody answers too, whatever comes behind it and whenever
+    const removal = async (SWm, tag, bound) => {
+      const { S, w, heard, c, put } = rig(SWm, tag), lock = path.join(path.dirname(S.path), '..', 'jobs.lock');
+      try { fs.writeFileSync(lock, 'pid'); S.holdUntil('jobs.lock'); w.removeAfter(lock); await until(() => S.applied('jobs.lock').length, 5000); c.t += 60; await sleep(30); put('behind.json', 'b'); await until(() => heard.length >= 1, bound); return heard.slice(); } finally { S.unhold('jobs.lock'); try { w.stop(); } catch { } }
+    };
+    const unarmed = writerCopy('taken-unarmed', [['...(fm ? { folder: fm } : {}) }); watchTaken(); }', '...(fm ? { folder: fm } : {}) }); }']]), onceOnly = writerCopy('taken-once', [['      next = Math.min(next, takenMs.every);', '']]);
+    const [rm, rm1, rm2] = await Promise.all([removal(SW, 'removal', 5000), unarmed ? removal(unarmed, 'removal-red', 300) : null, onceOnly ? removal(onceOnly, 'removal-red-2', 300) : null]);
+    ok(J(rm) === J([{ files: 1, since: 1000, why: 'no answer' }]), 'F10 a removal hangs, and a file changes behind it a minute later: told, since the removal went out', rm);
+    ok(gateOf(rm1) && rm1.length === 0 && gateOf(rm2) && rm2.length === 0, 'F10 RED CONTROL (a removal arms no look; the look is not taken again while nothing stands behind it): nobody is told', { rm1, rm2 });
+    // what a person loses nothing by: a file whose bytes are not ready, one made again at the next start, one whose write has ended while this loop stood still, one its owner let go
+    const nothing = async (SWm, tag) => {
+      const { S, w, said, heard, c, put, read } = rig(SWm, tag), at = (n) => path.join(path.dirname(S.path), '..', n);
+      try {
+        S.holdUntil('stood.json'); put('stood.json', 's'); await until(() => S.applied('stood.json').length, 5000);
+        await new Promise((r) => setImmediate(() => {   // this loop stands until the write is over. From here the loop's next turn begins with its timers, so the look comes before the answer
+          const Z = new Int32Array(new SharedArrayBuffer(4)), t0 = Date.now(); c.t += 60; S.unhold('stood.json'); while (read('stood.json') !== 's' && Date.now() - t0 < 5000) Atomics.wait(Z, 0, 0, 5); Atomics.wait(Z, 0, 0, 100); r();
+        }));
+        await until(() => !w.pending(at('stood.json')), 5000); const stood = heard.length;
+        w.dirty(at('unready.json'), { name: 'unready.write', produce: () => w.LATER, debounceMs: 0 }); await until(() => w.stats().some((s) => s.name === 'unready.write' && s.later), 5000);
+        S.holdUntil('a.json'); put('a.json', 'a'); await until(() => S.applied('a.json').length, 5000); put('again.json', 'x', { rederived: true }); c.t += 60; await until(() => heard.length > stood, 5000);
+        const one = heard[stood]; w.forget(at('a.json')); await until(() => heard.some((h) => h.over), 5000);
+        return { stood, files: one && one.files, said: said() };
+      } finally { S.unhold('a.json'); try { w.stop(); } catch { } }
+    };
+    const all = writerCopy('taken-all', [["const noneOwed = (s) => !s || s.forgotten || s.later || s.rederived || folderHeld(s);", "const noneOwed = (s) => !s || s.forgotten || folderHeld(s);"], ['const out = (c) => !!c.inflight && !jobEnded(c);', 'const out = (c) => !!c.inflight;']]), [no, na] = await Promise.all([nothing(SW, 'nothing'), all ? nothing(all, 'nothing-red') : null]);
+    ok(no.stood === 0 && no.files === 1 && /nothing waits for the storage any more after 0 s — 1 file it had not taken is no longer asked of it \(gone, final, or its folder refused\)$/.test(no.said[no.said.length - 1]), 'F10 counted are the files a person would lose something of; and «takes changes again» is not said where nothing landed', no);
+    ok(gateOf(na) && na.stood > 0, 'F10 RED CONTROL (each write that is out, each file that is owed): told of a write that had ended', na);
+    const stale = writerCopy('taken-stale', [['    s.failingSince = null; s.failingCode = null;   // landed, or nothing to write: what is on disk is this\n', '']]), [h, hr] = await Promise.all([healed(SW, 'healed'), stale ? healed(stale, 'healed-red', true) : null]);
     ok(J(h) === J({ during: [], wrote: 'w' }), 'F10 a file that failed once and then had nothing to write is no failing file at its next change', h);
     ok(gateOf(hr) && hr.during.length > 0 && hr.during[0].since === 1000, 'F10 RED CONTROL (its failure remembered): its next change is told as not taken since that failure', hr);
   }

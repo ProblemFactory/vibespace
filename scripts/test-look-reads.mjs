@@ -131,7 +131,7 @@ const GROUPS = [
 // ── BY A TIMER, BY A LISTENER ──
 {
   // the second hub of the process answers for every later one: what a module arms once a process stands in its first hub alone, and is a line of ONCE with why
-  const ONCE = {}, seen = new Set();
+  const ONCE = { 'a timer of 60 s, watchTaken [store-writer]': 'the store writer is one for the whole process, and has one such look out at a time: it is armed by the first write of the first hub' }, seen = new Set();
   for (const [name, hub] of [['by a timer, claude, a pool of three', { backend: 'claude' }], ['by a timer, codex, a pool of three', { backend: 'codex' }]]) {
     const lists = [];
     for (let i = 0; i < 2; i++) { const w = await makeHub(hub), c = await converse(w); quietly(() => c.attach()); await settle(w); for (const b of waits(c)) { await quiet(async () => b()); await settle(w); } lists.push(standing()); endHub(w); }
