@@ -114,21 +114,39 @@ console.log('F. the usage read');
   const chatted = async (mod) => { let asks = 0; const v = await reads(mod, { chat: async () => { asks++; return { parsed: { ok: 1 }, target: 'row', identityVerified: false, sessionId: 's1' }; } }); return { asks, said: all(v).map(([, e]) => (e.said || {}).code || e.code || null) }; };
   const c1 = await chatted(UR), c2 = await chatted(MUT.load(UF, anchored(URTEXT, CHAT, '    try {\n', 'the chat is asked'), 'chat-is-asked'));
   ok(c1.asks === 0 && c1.said.every((s) => s === 'leaving') && c2.asks >= 1 && c2.said[0] !== 'leaving', 'F a press on a row that is on its way asks the running chat of that row nothing: the refusal says which way (RED CONTROL, the chat asked: its answer is shown as this row\'s)', { c1, c2 });
-  // THE ROW GOES WHILE THE ANSWER'S TIME IS LOOKED FOR: nothing is written of it
-  const goes = async (mod) => {
-    let seen = 0; const real = AccountManager.prototype.list, v = await poolOf(AccountManager);
-    const dir = v.L.d, data = path.join(dir, 'data-goes'), started = path.join(dir, 'goes.log'), bin = path.join(dir, 'claude-goes');
-    fs.writeFileSync(bin, `#!/bin/sh\necho start >> '${started}'\nprintf 'Current session: 3%% used\\n'\n`, { mode: 0o755 });
-    v.am.list = function (...a) { const l = real.apply(this, a); if (!fs.existsSync(started)) return l; if (seen++ === 0) return l; return { ...l, accounts: (l.accounts || []).filter((r) => r.id !== v.own) }; };   // it stands at the first look behind the program, and is gone at the next
+  // THE ROW GOES WHILE THE ANSWER'S TIME IS LOOKED FOR: nothing is written of it. The read asks the list twice behind its program (rowGone): the row
+  // stands at the first of the two and is gone from there on. WHO asks is known by the caller, never by a count of looks: the manager's own push
+  // (100 ms behind a landing) and the pass over the usage folder look at the list at any moment. `beside` = both of them look while the program runs;
+  // `counted` = the scene as it was, the row gone behind the first look of anybody
+  const goes = async (mod, { beside = false, counted = false } = {}) => {
+    const said = []; let gone = false, others = 0; const real = AccountManager.prototype.list, v = await poolOf(AccountManager);
+    const dir = v.L.d, data = path.join(dir, 'data-goes'), started = path.join(dir, 'goes.log'), go = path.join(dir, 'goes.on'), bin = path.join(dir, 'claude-goes');
+    fs.writeFileSync(bin, `#!/bin/sh\necho start >> '${started}'\n${beside ? `i=0; while [ ! -e '${go}' ] && [ $i -lt 500 ]; do sleep 0.02; i=$((i+1)); done\n` : ''}printf 'Current session: 3%% used\\n'\n`, { mode: 0o755 });
+    v.am.list = function (...a) {
+      const read = /\browGone\b/.test(String(new Error().stack).split('\n')[2]), l = real.apply(this, a), out = gone ? { ...l, accounts: (l.accounts || []).filter((r) => r.id !== v.own) } : l;
+      if (read) said.push((out.accounts || []).some((r) => r.id === v.own) ? 'stands' : 'gone'); else if (!said.length && fs.existsSync(started)) others++;
+      if (read || (counted && fs.existsSync(started))) gone = true;
+      return out;
+    };
     const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
     const u = hush(() => mod.setupUsage({ app, accounts: v.am, hosts: null, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), USAGE_CACHE_FILE: path.join(data, 'usage-cache.json'), USAGE_CACHE_DIR: path.join(data, 'usage-cache'),
       CODEX_SESSIONS_DIR: path.join(dir, 'codex-sessions'), META_DIR: path.join(data, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(data, 'session-buffers'), probeUsageForAccountKey: async () => false, onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin }));
-    const answered = await hush(() => u.refreshViaCliPanel(v.own));
+    const asked = hush(() => u.refreshViaCliPanel(v.own));
+    if (beside) {
+      await until(() => fs.existsSync(started)); let n = others; v.am._notifyRowsSoon(); const pushed = await until(() => others > n);
+      n = others; hush(() => u.ingestPassiveUsage()); beside = pushed && others > n; fs.writeFileSync(go, '');
+    }
+    const answered = await asked;
     const files = (() => { try { return fs.readdirSync(path.join(data, 'usage-cache')).filter((f) => f.startsWith(v.own)); } catch { return []; } })();
-    return { answered, looks: seen, files: files.length };
+    return { answered, said: said.join(' '), files: files.length, beside };
   };
-  const g1 = await goes(UR), g2 = await goes(MUT.load(UF, anchored(URTEXT, '  if (rowGone()) { [_onDemandUsageAt[key], _onDemandUsageBy[key]] = paused; return false; }\n', '', 'not asked again'), 'not-asked-again'));
-  ok(g1.answered === false && g1.files === 0 && g1.looks === 2 && g2.files > 0, 'F a row that goes while the time of its answer is looked for: nothing is written of it (RED CONTROL, the list not asked again: a usage file of an account that is gone)', { g1, g2 });
+  const ONCE = MUT.load(UF, anchored(URTEXT, '  if (rowGone()) { [_onDemandUsageAt[key], _onDemandUsageBy[key]] = paused; return false; }\n', '', 'not asked again'), 'not-asked-again');
+  const kept = (g) => g.said === 'stands gone' && g.answered === false && g.files === 0, wrote = (g) => g.said === 'stands' && g.files > 0;   // each with its premise: the row stood at the first question, and was gone at the second (the copy has none)
+  const g1 = await goes(UR), g2 = await goes(ONCE);
+  ok(kept(g1) && wrote(g2), 'F a row that goes while the time of its answer is looked for: nothing is written of it (RED CONTROL, the list not asked again: a usage file of an account that is gone)', { g1, g2 });
+  const b1 = await goes(UR, { beside: true }), b2 = await goes(ONCE, { beside: true }), b3 = await goes(ONCE, { beside: true, counted: true });
+  ok([b1, b2, b3].every((g) => g.beside) && kept(b1) && wrote(b2), 'F …the same where the manager\'s push and a pass over the usage folder look at the list while the program runs', { b1, b2, b3 });
+  ok(b3.said === 'gone' && b3.files === 0, 'RED CONTROL (the row gone behind the first look of anybody): the read\'s first question finds it gone already, and the copy that never asks again writes nothing', b3);
 }
 stop();
 report('test-accounts-leaving');
