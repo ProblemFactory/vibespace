@@ -1512,7 +1512,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     done({ ok: true, args: ranMode ? { ...v0.args, permission: ranMode } : v0.args }, key.id, asked ? { ask: asked } : {});
     const told = seen ? await seen : ran0 && ran0.ok ? await looked({ agent: asked0.backend || 'claude', folder: asked0.cwd || '', mode: result.already || result.joined ? null : ran0.mode, elsewhere: !!asked0.hostId }) : null;   // (a resume comes back as a chat, whatever it was; one that somebody else had started already runs in a mode not known here)
     if (told) { try { result = { ...result, asks: openFacts.asks.toAgent(told) }; } catch (e) { log(`what the files of a conversation's folder allow could not be worded: ${(e && (e.code || e.name)) || 'an error'}`); } }   // (the conversation stands: nothing here takes its answer away)
-    if (seen && result.sessionId) await tellChat(String(result.sessionId));
+    if (seen && result.sessionId) await tellChat(String(result.sessionId)).catch((e) => log(`the chat could not be told what the files allow: ${(e && (e.code || e.name)) || 'an error'}`));
     return { ok: true, keyId: key.id, key: key.name, verb, result, ms: now() - t0 };
   }
 
