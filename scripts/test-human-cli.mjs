@@ -19,7 +19,7 @@
 //   §7 round 4: the follower keys on RECORD IDENTITY (a line edited in place — claude-steer's copy line — while replies
 //      stream: each reply once, a shown record's edit said «(updated)»); the baseline BEFORE the history (a FROZEN hub's 2 s:
 //      the record persisted meanwhile shown once); the REAL agy-wrapper's receipts (a hub that answers: sent + acked, a torn
-//      line nacked, its receipts file gone with it); the 250 ms persist window only on a receipt asked for
+//      line nacked, its receipts file gone with it); its lines by the append alone, the file whole by a clock (2 s; 250 ms on a receipt asked for) only where no append stands
 //   §8 round 5: ONE clock (a buffer that does not answer is said in 2 s, not two clocks in a row); THE GAP RULE on every
 //      record the follower reports (a reply the transcript history showed, persisted after it, shown once — until a newer
 //      one); its edges (gapFilter); a placeholder uuid is never a record's id (a new reply is never «(updated)»)
@@ -59,7 +59,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, freePort, vncEnv, endRootedProcesses } from './scratch.mjs';
+import { scratch, scratchHome, freePort, vncEnv, endRootedProcesses, anchored } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -418,50 +418,36 @@ console.log('§7 round 4 — the follower keys on identity, the baseline before 
     await until(() => w.exitCode != null || w.signalCode != null, 5000);
     ok('…its receipts file goes with the wrapper; the buffer it leaves holds neither ack nor nack', !fs.existsSync(rcpt) && !/_stdin_ack|_stdin_nack/.test(readOr(buf)), readOr(rcpt));
   }
-  { // §7d THE PERSIST WINDOW — the real chat-wrapper over the stand-in claude, no person's CLI following
-    const id = 'sess-r4-pw', buf = path.join(BUFS7, id + '.buf'), meta = path.join(BUFS7, id + '.json');
-    const w = spawn(process.execPath, [path.join(REPO, 'data/bin/chat-wrapper.js'), buf, meta, process.execPath, path.join(REPO, 'scripts/fixtures/claude-stand-in-cli.cjs')], { cwd: R4, env: { PATH: process.env.PATH, HOME: R4, VIBESPACE_SKIP_AGENT_HOOKS: '1', STAND_IN_LONG_MS: '2500' }, stdio: ['pipe', 'ignore', 'ignore'] });
-    kids.push(w);
-    await until(() => fs.existsSync(meta), 10000);
-    await sleep(2500);   // whatever the boot wrote is persisted (its 2 s cadence)
-    // THE CADENCE IS THE WHOLE REWRITE'S (主开发 r2066, the hosted run's red): since the wrapper's hold (B-cd4b) every line the wrapper
-    // SAYS is APPENDED to its buffer at once — the said journal, on disk before it is said — so the file's size no longer tells the
-    // cadence. The whole rewrite is tmp + rename (chat-wrapper.js persistBuffer): a NEW INODE; an append keeps the inode
-    const st = () => { try { const x = fs.statSync(buf); return { ino: x.ino, size: x.size }; } catch { return { ino: null, size: 0 }; } };
-    // THE REWRITE NAMED BY A NEW FILE, never by a number that can come back (主开发 r2958, the candidate's hosted red: 6012 / 6015 ms,
-    // the wait's own bound): a filesystem that hands a freed inode number to the next new file let a SECOND rewrite land on the number
-    // read before — the reply there, the number «unchanged», nothing more written. The leg holds a descriptor on the buffer's file
-    // while it waits: that inode cannot be freed, so no rewrite can come back on its number; closed after the wait
-    const hold0 = fs.openSync(buf, 'r');
-    const b0 = st(), t0 = Date.now();
-    w.stdin.write('{"type":"user","message":{"role":"user","content":[{"type":"text","text":"torn HCPW\n');   // torn — and no person's CLI follows
-    await until(() => st().size > b0.size, 6000, 20);
-    const appended = st(), appendMs = Date.now() - t0;
-    try { await until(() => st().ino !== b0.ino, 6000, 20); } finally { fs.closeSync(hold0); }
-    const tornMs = Date.now() - t0;
-    ok('…a torn line\'s notice is in the file AT ONCE, by the said journal: an APPEND on the same inode (the wrapper\'s hold), never a rewrite',
-      appended.size > b0.size && appended.ino === b0.ino && appendMs < 1500, `${appendMs} ms, the inode ${b0.ino} → ${appended.ino}`);
-    ok('THE 250 ms WINDOW OPENS ONLY ON A RECEIPT ASKED FOR (round 4): a torn line with no CLI following is REWRITTEN WHOLE at the wrapper\'s 2 s cadence — a new inode (round 3: 250 ms for 2 min — a sync whole-buffer rewrite 8× as often, for nobody)', tornMs >= 1500, `${tornMs} ms`);
-    const hold1 = fs.openSync(buf, 'r');   // the same: the file read before the frame keeps its inode while the leg waits
-    const i1 = st().ino, t1 = Date.now();
-    w.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'followed HCPW' }] }, webui_msg_id: 'vs-cli-pw', webui_receipt: true }) + '\n');
-    // BOTH HALVES, ON A PASS TOO (主开发 r2965): when the reply was first seen in the buffer and when the new file was first seen — the
-    // next strict run settles the residual (a late reply, or a rewrite the test could not see) either way
-    let replySeen = null, fileSeen = null;
-    try {
-      await until(() => {
-        const has = readOr(buf).includes('reply: followed HCPW'), moved = st().ino !== i1, at = Date.now() - t1;
-        if (has && replySeen === null) replySeen = at;
-        if (moved && fileSeen === null) fileSeen = at;
-        return has && moved;
-      }, 6000, 20);   // its reply REWRITTEN WHOLE (a new inode), not only appended
-    } finally { fs.closeSync(hold1); }
-    const followedMs = Date.now() - t1, iNow = st().ino;
-    const halves = `the reply seen at ${replySeen === null ? 'NEVER' : replySeen + ' ms'}, the new file seen at ${fileSeen === null ? 'NEVER' : fileSeen + ' ms'} (the inode ${i1} → ${iNow})`;
-    console.log(`    §7d the followed frame: ${halves}`);
-    ok('…a frame that ASKS for a receipt (a person\'s CLI follows) opens it: the buffer is REWRITTEN WHOLE with its reply (a new inode) well inside the 2 s cadence', followedMs < 1500, `${followedMs} ms — ${halves}`);
-    w.kill('SIGTERM');
-    await until(() => w.exitCode != null || w.signalCode != null, 5000);
+  { // §7d WHEN THE FILE IS WRITTEN WHOLE — the real chat-wrapper over the stand-in claude. Every line it SAYS is appended to its buffer at once (B-cd4b), and while that append stands no timer writes the whole file any more (row
+    // B-f955): a torn line's notice, and the reply a person's CLI waits for, are in the file by the append alone. Where it does not stand (`NO_JOURNAL`: a copy that has none) the whole file is what brings them, by the two clocks of
+    // round 4: 2 s, and 250 ms while a person's CLI follows (a receipt asked for).
+    // A WHOLE WRITE IS A NEW FILE under the name (tmp + rename), an append keeps the inode. The leg holds a descriptor on the file while it waits: that inode cannot be freed, so no whole write comes back on its number (主开发 r2958)
+    const src7 = fs.readFileSync(path.join(REPO, 'data/bin/chat-wrapper.js'), 'utf8');
+    const copy7 = (tag, from, to) => { const d = path.join(R4, 'wrapper-' + tag), f = path.join(d, 'data', 'bin', 'chat-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.symlinkSync(path.join(REPO, 'src'), path.join(d, 'src')); fs.writeFileSync(f, anchored(src7, from, to, '§7d ' + tag)); return f; };
+    const NO_JOURNAL = copy7('no-journal', 'const JOURNAL = SJ ? SJ.create(', 'const JOURNAL = false ? SJ.create('), AS_IT_WAS = copy7('as-it-was', '  if (!edited && !ringEdited && JOURNAL && JOURNAL.stands()) return;\n', '');
+    const window7 = async (tag, wrapper) => {
+      const id = 'sess-r4-pw' + tag, buf = path.join(BUFS7, id + '.buf'), meta = path.join(BUFS7, id + '.json');
+      const w = spawn(process.execPath, [wrapper, buf, meta, process.execPath, path.join(REPO, 'scripts/fixtures/claude-stand-in-cli.cjs')], { cwd: R4, env: { PATH: process.env.PATH, HOME: R4, VIBESPACE_SKIP_AGENT_HOOKS: '1', STAND_IN_LONG_MS: '2500' }, stdio: ['pipe', 'ignore', 'ignore'] });
+      kids.push(w);
+      await until(() => fs.existsSync(meta) && fs.existsSync(buf), 10000);
+      await sleep(2500);   // whatever the boot wrote is in the file (the 2 s clock)
+      /** write one line, then watch the file for `ms`: when it had `text`, when it was another file */
+      const watch = async (line, text, ms) => {
+        const hold = fs.openSync(buf, 'r'), ino = fs.fstatSync(hold).ino, t0 = Date.now(), n0 = readOr(buf).length; let has = null, whole = null; w.stdin.write(line);
+        try { while (Date.now() - t0 < ms) { const at = Date.now() - t0; if (has === null && readOr(buf).slice(text ? 0 : n0).includes(text || '\n')) has = at; try { if (whole === null && fs.statSync(buf).ino !== ino) whole = at; } catch { /* between two names */ } await sleep(20); } } finally { fs.closeSync(hold); }
+        return { has, whole };
+      };
+      const torn = await watch('{"type":"user","message":{"role":"user","content":[{"type":"text","text":"torn HCPW\n', '', 3500);   // torn — and no person's CLI follows
+      const followed = await watch(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'followed HCPW' }] }, webui_msg_id: 'vs-cli-pw' + tag, webui_receipt: true }) + '\n', 'reply: followed HCPW', 3500);
+      w.kill('SIGTERM'); await until(() => w.exitCode != null || w.signalCode != null, 5000);
+      return { torn, followed };
+    };
+    const [real, bare, was] = await Promise.all([window7('', path.join(REPO, 'data/bin/chat-wrapper.js')), window7('-noj', NO_JOURNAL), window7('-was', AS_IT_WAS)]), told = JSON.stringify({ real, bare, was });
+    console.log(`    §7d ${told}`);
+    ok('…a torn line\'s notice is in the file AT ONCE, by the said journal\'s append, and nothing writes the file whole behind it (three and a half seconds)', real.torn.has !== null && real.torn.has < 1500 && real.torn.whole === null, told);
+    ok('…a frame that ASKS for a receipt (a person\'s CLI follows): its reply is in the file at once by the append, and the file is not written whole for it', real.followed.has !== null && real.followed.has < 1500 && real.followed.whole === null, told);
+    ok('RED for both (a copy in which every line arms the clock, as it was): the notice and the reply are in the file as soon, and the file is written whole behind each', was.torn.has !== null && was.torn.has < 1500 && was.torn.whole !== null && was.torn.whole >= 1500 && was.followed.has !== null && was.followed.has < 1500 && was.followed.whole !== null, told);
+    ok('WHERE NO APPEND STANDS the whole file brings them: the notice at the 2 s clock, with nobody following; the reply well inside it while a CLI follows (round 4)', bare.torn.whole !== null && bare.torn.whole >= 1500 && bare.torn.has !== null && bare.followed.has !== null && bare.followed.has < 1500 && bare.followed.whole !== null, told);
   }
   console.log('§8 round 5 — one clock, the gap rule on every record, a placeholder uuid is never a record\'s id');
   { // §8a ONE CLOCK — the buffer does not answer (a FIFO: stat answers, open waits — a file on a mount that stopped)
