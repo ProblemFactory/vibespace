@@ -5,11 +5,12 @@
 //   lead      the conversation that leads, by the name the group's list has for it, or null: nobody
 //   limits    the person's: `most` members, `alone` (how far a member may go by itself), and a row an agent program (agentRow)
 //   members   one row a member: `for` (the lead's words, a line a person reads), `by` (who opened it; null: the person put it in), `mode` (the last permission mode an agent
-//             of the team gave it, `modeAt`), `at`, and `goneOn`: its window was cleared and goes on as that conversation (`goneAt`: since when), which has its place now; `owed`: what it had by others of the team, and let them use, has not followed yet: 'all' of it, or what lies in the 'vault'
+//             of the team gave it, `modeAt`), `at`, and `goneOn`: its window was cleared and goes on as that conversation (`goneAt`: since when), which has its place now
 //   manage    rows of who may do what to whom: src/team-rights.js reads them, and unit 3 is the first that writes one. `by`: who gave it; null: it was given from the lead's place, by
 //             whoever led then or by the person, and stays when another leads
 //   notFor    what a member does not get, though its team has it: { key, door, resource } («not for this one»: one thing, by the name the grants have for it) and { key, shares: false } (it lets nobody else use what it has).
 //             `by`: the member who said so by a right to give; null: it was said from the lead's place. It takes nothing away that the person gave that member by its own name (src/grant-model.js), and nothing from who leads
+//   follows   a cleared chat's shares that have not gone along yet, one row a clear, the earliest first: { from, to, owed, at }, `owed` = 'all' of them, or what lies in the 'vault' (it waits to be opened). src/server/team-gives.js followOver pays them
 //   folders   the folders the person allowed when somebody of the team asked for them
 //   seen      the settings that stood in a folder when the person allowed a program to be opened there: [{ agent, folder, is, at }], `is` = their mark (src/team-line.js). Others standing there are asked about anew
 //   making    true from the first write of a new team until its lead is there
@@ -96,7 +97,9 @@ function limitsPlan(raw) {
 const limitsFacts = (limits) => [['most', String(limits.most)], ['alone', limits.alone], ...Object.entries(limits.agents).filter(([, r]) => JSON.stringify(r) !== JSON.stringify(agentRow())).flatMap(([a, r]) => [...['on', 'by', 'effort', 'accounts'].map((k) => [a, k, String(r[k])]), ...MODELS_BY.flatMap((l) => r[l].map((m) => [a, l, m]))])];
 
 /** a row of `members` as it holds, or null: it names nobody */
-const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(keyOk(r.goneOn) ? { goneOn: r.goneOn, goneAt: Number(r.goneAt) || 0, ...(['all', 'vault'].includes(r.owed) ? { owed: r.owed } : {}) } : {}) } : null);
+const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(keyOk(r.goneOn) ? { goneOn: r.goneOn, goneAt: Number(r.goneAt) || 0 } : {}) } : null);
+/** a row of `follows` as it holds, or null: what `from` had by others of the team, and let them use, is owed to `to`, whole ('all') or what lies in the vault alone */
+const followRow = (r) => (isObj(r) && keyOk(r.from) && keyOk(r.to) && !sameConversation(r.from, r.to) && ['all', 'vault'].includes(r.owed) ? { from: r.from, to: r.to, owed: r.owed, at: Number(r.at) || 0 } : null);
 /** a row of `manage` as it holds, or null. `over`: the whole `team`, whom one opened oneself (`own`), or a list of names. One that cannot be read gives nothing */
 function manageRow(r) {
   if (!isObj(r) || !keyOk(r.to) || !(r.by === null || keyOk(r.by)) || !ACTS.includes(r.act)) return null;
@@ -117,7 +120,7 @@ const onList = (sessions, key) => Array.isArray(sessions) && sessions.some((s) =
 /** THE RECORD AS IT HOLDS. `sessions`: the group's own list. The rows of members are all of them, of those who left too (`isIn` says who is here) */
 function read(raw, sessions = []) {
   const r = isObj(raw) ? raw : {};
-  return { lead: keyOk(r.lead) && onList(sessions, r.lead) ? r.lead : null, limits: limitsOf(isObj(raw) ? r.limits : null), members: rows(r.members, memberRow), manage: rows(r.manage, manageRow), notFor: rows(r.notFor, notRow), folders: Array.isArray(r.folders) ? r.folders.filter(folderOk) : [], seen: rows(r.seen, seenRow), ...(r.making === true ? { making: true } : {}) };
+  return { lead: keyOk(r.lead) && onList(sessions, r.lead) ? r.lead : null, limits: limitsOf(isObj(raw) ? r.limits : null), members: rows(r.members, memberRow), manage: rows(r.manage, manageRow), notFor: rows(r.notFor, notRow), follows: rows(r.follows, followRow), folders: Array.isArray(r.folders) ? r.folders.filter(folderOk) : [], seen: rows(r.seen, seenRow), ...(r.making === true ? { making: true } : {}) };
 }
 
 /** WHAT THIS TEAM KEEPS FROM ONE OF IT, by any of the names it goes by (`keys`) → [{ door, resource } | null: everything]. Asked at every judgment of a live member, so it reads these rows alone. Whoever leads is kept from nothing; a list that is no list keeps everything */
@@ -153,7 +156,7 @@ const withoutSettings = (raw, agent, folder) => (Array.isArray(over(raw).seen) &
 function withMember(raw, key, patch = {}, at = 0) {
   if (!keyOk(key)) return raw;
   const list = Array.isArray(over(raw).members) ? raw.members : [], i = list.findIndex((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, key)), had = i < 0 ? { key, at } : list[i];
-  const next = { ...had, ...Object.fromEntries(Object.entries(patch).filter(([k]) => ['for', 'by', 'mode', 'goneOn', 'owed'].includes(k)).map(([k, v]) => [k, k === 'for' ? line(v) : v || null])), ...(patch.mode ? { modeAt: at } : {}), ...(patch.goneOn ? { goneAt: at } : {}) };
+  const next = { ...had, ...Object.fromEntries(Object.entries(patch).filter(([k]) => ['for', 'by', 'mode', 'goneOn'].includes(k)).map(([k, v]) => [k, k === 'for' ? line(v) : v || null])), ...(patch.mode ? { modeAt: at } : {}), ...(patch.goneOn ? { goneAt: at } : {}) };
   if (i >= 0 && Object.keys(next).every((k) => next[k] === had[k])) return raw;
   return { ...over(raw), members: i < 0 ? [...list, next] : list.map((r, j) => (j === i ? next : r)) };
 }
@@ -169,7 +172,7 @@ function withNot(raw, key, what, { by = null, at = 0 } = {}) {
 const withoutNot = (raw, key, what) => (Array.isArray(over(raw).notFor) && raw.notFor.some((r) => sameNot(r, key, what)) ? { ...raw, notFor: raw.notFor.filter((r) => !sameNot(r, key, what)) } : raw);
 
 /** WHERE A ROW NAMES A CONVERSATION. Whoever adds a list of rows adds it here: an id that changes would else leave its old name standing in it */
-const NAMED = Object.freeze({ members: ['key', 'by', 'goneOn'], manage: ['to', 'by', 'over'], notFor: ['key', 'by'] });
+const NAMED = Object.freeze({ members: ['key', 'by', 'goneOn'], manage: ['to', 'by', 'over'], notFor: ['key', 'by'], follows: ['from', 'to'] });
 /** A CONVERSATION'S ID CHANGED: every place of the record that names it. Two rows of one member become one: the later one, with what the other alone says */
 function renamed(raw, from, to) {
   if (!isObj(raw) || !from || !to || from === to) return raw;
@@ -180,18 +183,36 @@ function renamed(raw, from, to) {
     let out = list.map((r) => (isObj(r) ? { ...r, ...Object.fromEntries(names.filter((n) => r[n] !== undefined).map((n) => [n, now(r[n])])) } : r));
     if (field === 'members') { const mine = out.filter((r) => isObj(r) && r.key === to).sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0)); if (mine.length > 1) { const one = Object.assign({}, ...mine.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== '')))), first = out.findIndex((r) => mine.includes(r)); out = out.filter((r, i) => i === first || !mine.includes(r)).map((r) => (mine.includes(r) ? one : r)); } }
     if (field === 'notFor') { const one = []; for (const r of out) { const at = isObj(r) && r.key === to ? one.findIndex((x) => sameNot(x, to, r)) : -1; if (at < 0) one.push(r); else if (!r.by) one[at] = r; } out = one; }   // (one thing is said of it once, and the lead's word stays)
+    if (field === 'follows') out = out.filter((r) => !isObj(r) || r.from !== r.to);
     next = { ...next, [field]: out };
   }
   return next;
 }
+/** A THING GOES BY ANOTHER NAME (a window that was started again has a new number: src/server/window-targets-engine.js): what is kept from a member is kept from it under the new one */
+function thingRenamed(raw, door, from, to) {
+  const l = over(raw).notFor, is = (r) => isObj(r) && r.door === door && r.resource === from; if (!Array.isArray(l) || !l.some(is)) return raw;
+  const next = []; for (const r of l) { const n = is(r) ? { ...r, resource: to } : r, at = keyOk(n && n.key) && n.door === door && n.resource === to ? next.findIndex((x) => sameNot(x, n.key, n)) : -1; if (at < 0) next.push(n); else if (!n.by) next[at] = n; }
+  return { ...raw, notFor: next };
+}
+/** WHOSE SHARES GO WITH THOSE WHO LEAVE (`keys`), at one door: their own, but for what is still owed to one that stays (it was cleared, and its window's next one has its place); and what is owed to one of them by the name it had before */
+function sharesLeft(raw, keys, door) {
+  const due = rows(over(raw).follows, followRow).filter((d) => d.owed === 'all' || door === 'vault-use'), gone = (k) => keys.some((x) => sameConversation(x, k));
+  return [...new Set([...keys.filter((k) => !due.some((d) => sameConversation(d.from, k) && !gone(d.to))), ...due.filter((d) => gone(d.to)).map((d) => d.from)])];
+}
+/** …and one such debt is paid (`owed` null), or all of it but that */
+function followed(raw, from, to, owed = null) {
+  const l = over(raw).follows, is = (r) => { const d = followRow(r); return !!d && sameConversation(d.from, from) && sameConversation(d.to, to) && d.owed !== owed; }; if (!Array.isArray(l) || !l.some(is)) return raw;
+  const next = l.flatMap((r) => (!is(r) ? [r] : owed ? [{ ...r, owed }] : [])), { follows: _, ...rest } = raw; return next.length ? { ...raw, follows: next } : rest;
+}
 /** A CHAT WAS CLEARED (主开发 r18288): its window goes on as the conversation `to`, and the place in the team goes along: who leads, the row, the rights and what hangs on them. Whoever clears a chat wants a
- *  fresh head and not a team without a lead. The old conversation stays on the list as an ordinary member; `goneOn` says where its place went, so it takes none of the places there are while it does not run */
+ *  fresh head and not a team without a lead. The old conversation stays on the list as an ordinary member; `goneOn` says where its place went, so it takes none of the places there are while it does not run.
+ *  What the grants say of it follows by a row of its own (`follows`): opened again and cleared once more, the old one has two of them, each with whom it is owed to. What was owed to it goes on to the new one */
 function movedOn(raw, from, to, at = 0) {
   if (!isObj(raw) || !keyOk(from) || !keyOk(to) || from === to) return raw;
   const had = rows(raw.members, memberRow).find((r) => sameConversation(r.key, from)), here = raw.lead && sameConversation(raw.lead, from) ? raw.lead : had ? had.key : from;
-  const kept = Array.isArray(raw.notFor) ? raw.notFor.filter((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, here)) : [], along = renamed(raw, here, to);   // (what it does not get is said of both: the old one, brought back, has no more than before)
-  const next = withMember(kept.length ? { ...along, notFor: [...along.notFor, ...kept] } : along, from, { for: had ? had.for : '', goneOn: to, owed: 'all' }, at);
-  return next.members.some((r) => isObj(r) && r.key === to && r.goneOn) ? withMember(next, to, { goneOn: null }) : next;   // (one that had given its place away before has one again)
+  const kept = Array.isArray(raw.notFor) ? raw.notFor.filter((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, here)) : [], { follows, ...rest } = raw, along = renamed(rest, here, to);   // (what it does not get is said of both: the old one, brought back, has no more than before)
+  const next = withMember(kept.length ? { ...along, notFor: [...along.notFor, ...kept] } : along, from, { for: had ? had.for : '', goneOn: to }, at), due = rows(follows, followRow).map((d) => (sameConversation(d.to, here) ? { ...d, to } : d)).filter((d) => !sameConversation(d.from, d.to));
+  return { ...(next.members.some((r) => isObj(r) && r.key === to && r.goneOn) ? withMember(next, to, { goneOn: null }) : next), follows: [...due, { from: here, to, owed: 'all', at }] };   // (one that had given its place away before has one again)
 }
 /** WHO TAKES A PLACE: `sessions` = the group's list; `runs(key)` = does it run now. The lead takes none; one whose place went on with its window takes one only while it runs → [key] */
 const takesPlace = (raw, sessions, runs = () => false) => { const r = read(raw, sessions), gone = new Set(r.members.filter((m) => m.goneOn).map((m) => conversationOf(m.key))); return (Array.isArray(sessions) ? sessions : []).filter((k) => !(r.lead && sameConversation(k, r.lead)) && (!gone.has(conversationOf(k)) || runs(k))); };
@@ -208,7 +229,7 @@ function kept(raw, sessions) {
   return next;
 }
 /** A RECORD OF ANOTHER INSTANCE (a backup a person brings in): the names and the limits come along. The folders do not, nor what stood in them: a path may be another thing here, so it is asked for */
-const fromOutside = (raw) => { const { folders: _, seen: ___, making: __, ...r } = read(raw, [over(raw).lead].filter(keyOk)); return r; };
+const fromOutside = (raw) => { const { folders: _, seen: ___, making: __, follows: ____, ...r } = read(raw, [over(raw).lead].filter(keyOk)); return r; };
 
 /**
  * THE TEAMS OF 2.369.462, WHOSE HALF HAD NO PAGE (src/server/migrations.js 2026-12-team-record): a hidden second group M (`team: { of, key }`) held the one who leads, and a key in the
@@ -255,4 +276,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, isTeam, read, thingsKept, mayShare, notsFull, withNot, withoutNot, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, isTeam, read, thingsKept, mayShare, notsFull, withNot, withoutNot, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, thingRenamed, sharesLeft, followed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

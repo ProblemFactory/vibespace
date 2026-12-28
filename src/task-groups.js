@@ -3941,11 +3941,12 @@ class TaskGroupManager {
     let why = null; try { const r = this._grants().dropGroup(String(id), 'except', 'user'); if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
     if (why) console.warn(`[tasks] ${id} is deleted; the places that leave it out still name it (${why}) — they leave out nobody`);
   }
-  /** row B-5418: whoever was taken out of a team leaves behind what was shared with it there, and what it shared: it gave nothing from then on, and comes back to nothing (one that the archive took out is only away). A store that cannot
+  /** row B-5418: whoever was taken out of a team leaves behind what was shared with it there, and what it shared: it gave nothing from then on, and comes back to nothing (one that the archive took out is only away). What of a cleared chat has not
+   *  followed yet counts as the one's whose place it is by now (team-record sharesLeft): it goes with that one, and stays where the old one alone is taken out. A store that cannot
    *  take it now keeps them, and says so here: they give nothing while that one is out, and the page of the thing names each with its own press */
   _sharesEnd(id, keys) {
-    const t = this._state.tasks[id], out = t && TR.isTeam(t) ? keys.map((k) => GM.keyFromSessionKey(String(k))).filter(Boolean) : []; if (!out.length) return;
-    let why = null; try { const g = this._grants(), r = g ? g.dropShares(String(id), out, 'user') : { ok: true }; if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
+    const t = this._state.tasks[id], out = t && TR.isTeam(t) ? keys.map(String).filter((k) => GM.keyFromSessionKey(k)) : []; if (!out.length) return;
+    let why = null; try { const g = this._grants(), r = g ? g.dropShares(String(id), (door) => TR.sharesLeft(t.led, out, door).map((k) => GM.keyFromSessionKey(k)), 'user') : { ok: true }; if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
     if (why) console.warn(`[tasks] ${id}: what was shared with ${out.length} that left it stays on the lists (${why}) — it gives nothing while they are out`);
   }
   // Granular tag add/remove — atomic server-side so two clients binding
@@ -4055,12 +4056,13 @@ class TaskGroupManager {
   }
   /** A CHAT WAS CLEARED: the window that showed `fromKey` goes on as `toKey` (主开发 r18288; what moves: team-record movedOn). In every living team that has the old one on its list the new one gets the place, in one
    *  write; the old one stays as an ordinary member. A new one that is of another team by its own keeps to that, and is said. ONCE for the two of them, whoever asks again and when (each start of the hub does): what somebody
-   *  changed since stands. Taken out of the team by a person before a word was said to it, the new one stays out, and the place where it was → the group ids */
-  placeMovesOn(fromKey, toKey, { log = (m) => console.log(m) } = {}) {
+   *  changed since stands. Taken out of the team by a person before a word was said to it, the new one stays out, and the place where it was. `clearedAt`: when it was. A place that went on from the old one since (opened
+   *  again elsewhere and cleared there) stays where it went: a start asks for the earlier window too → the group ids */
+  placeMovesOn(fromKey, toKey, { log = (m) => console.log(m), clearedAt = 0 } = {}) {
     this._refuseUnread('a place in a team that goes along with its window');
     const [from] = this._named([String(fromKey || '')]), [to] = this._named([String(toKey || '')]), ids = []; if (!from || !to || sameConversation(from, to)) return ids;
     for (const id of this.teamsWith(from)) {
-      const t = this._state.tasks[id], other = this.teamsWith(to).find((x) => x !== id); if (((t.led && t.led.members) || []).some((m) => m && m.goneOn && sameConversation(m.key, from) && sameConversation(m.goneOn, to))) continue;
+      const t = this._state.tasks[id], other = this.teamsWith(to).find((x) => x !== id); if (((t.led && t.led.members) || []).some((m) => m && m.goneOn && sameConversation(m.key, from) && (sameConversation(m.goneOn, to) || (clearedAt > 0 && Number(m.goneAt) >= clearedAt)))) continue;
       if (other) { log(`[tasks] ${id}: a cleared chat's place stays with the old conversation, for the new one is of the team ${other}`); continue; }
       const back = t.sessions.some((k) => sameConversation(k, to)) ? null : leftWithout(t.left, [to], { by: 'agent' }); if (back && back.held.length) continue; if (back) { t.sessions = [...t.sessions, to]; this._setLeft(t, back); }
       t.led = TR.movedOn(t.led, from, to, Date.now()); t.updatedAt = Date.now(); ids.push(id);
@@ -4068,12 +4070,14 @@ class TaskGroupManager {
     if (ids.length) { this._save(); this._notify([...new Set(ids.flatMap((id) => this._withAbove(this._state.tasks[id])))]); }
     return ids;
   }
-  /** …and what others of the team let it use, and it let them, follows in the grants (src/server/team-gives.js followOver): whose has not yet → [{ team, from, to: whose the place is by now, however often that window was cleared since, owed: 'all' | 'vault' }] */
+  /** …and what others of the team let it use, and it let them, follows in the grants (src/server/team-gives.js followOver): what has not yet, the earliest clear first → [{ team, from, to: whose the place is by now, however often that window was cleared since, owed: 'all' | 'vault', at }] */
   sharesOwed() {
-    return this._unread ? [] : this.teams().flatMap((id) => { const all = this.ledOf(id).members, end = (m) => { const seen = new Set(); for (let n = m; n && n.goneOn && !seen.has(n); n = all.find((x) => sameConversation(x.key, m.goneOn))) { seen.add(n); m = n; } return m.goneOn; }; return all.filter((m) => m.goneOn && m.owed).map((m) => ({ team: id, from: m.key, to: end(m), owed: m.owed })); });
+    return this._unread ? [] : this.teams().flatMap((id) => this.ledOf(id).follows.map((d) => ({ team: id, ...d })));
   }
   /** …it has, or (`owed`) all but that */
-  sharesFollowed(id, key, owed = null) { this.writeLed(id, 'what goes along with a cleared chat', (led) => TR.withMember(led, key, { owed })); }
+  sharesFollowed(id, { from, to }, owed = null) { this.writeLed(id, 'what goes along with a cleared chat', (led) => TR.followed(led, from, to, owed)); }
+  /** A THING HAS ANOTHER NAME FROM NOW ON (a window that was started again): what a team keeps from one of it by the old name is kept by the new one, in every team → how many teams said something of it */
+  thingMovesOn(door, from, to) { this._refuseUnread('what is kept from a member of a team'); return this.teams({ all: true }).filter((id) => this.writeLed(id, 'what a member may use', (led) => TR.thingRenamed(led, String(door), String(from), String(to)))).length; }
   /** is a team of 2.369.462 here still, whose record is to be made of what its key says (the migration below): its key is no waste before that */
   oldTeamsStand() { return this._unread ? null : TR.hasOld(this._state.tasks); }
   /** THE TEAMS OF 2.369.462 GET THEIR RECORD, once (src/server/migrations.js 2026-12-team-record; what of them comes along: team-record fromOld). `aside(gone)` is handed the hidden groups before

@@ -226,6 +226,7 @@ function storesLandedNow(files) { try { const W = writerOf(); const owed = files
  *   serverSetting  — (key) => value (browser.takeoverIdleMs — the SAME idle window as a tab)
  *   broadcast      — (msg) => void (window-leases-updated to every client)
  *   wt / bins      — injectable for the suite (the SHARED module / the input-backend binaries)
+ *   thingMoves     — row B-5418: (from, to) a window has another number, for what the lead of a team keeps from a member by it;
  *   groupsOf       — lane E: (session, webuiId) => [Task Group id] — asked at VERB time (a group joined later reaches)
  *   grants         — lane grants-unify: THE grants store (or a getter; absent ⇒ the instance's installed one) — a window's
  *                    share ROWS live there (door `window`), its share MODE stays in data/window-reach.json
@@ -234,7 +235,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   // takeover r2 (T6): the running app process's own executable — the name a wrapper the human typed execs
   // INTO (x-www-browser → chrome). One readlink; injectable for the suite; null = no evidence
   procExe = (pid) => { try { return fs.readlinkSync(`/proc/${pid}/exe`); } catch { return null; } },
-  groupsOf = null, lineageOf = null, groupNameOf = null, modeProbeMs = MODE_PROBE_MS, grants = null } = {}) {   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)
+  groupsOf = null, lineageOf = null, groupNameOf = null, thingMoves = null, modeProbeMs = MODE_PROBE_MS, grants = null } = {}) {   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)
   if (!keeper) throw new Error('window-targets engine: keeper required');
   const grantsOf = typeof grants === 'function' ? grants : () => grants || GS.forDir(dataDir);
   const leaseFile = path.join(dataDir, LEASE_FILE);
@@ -446,7 +447,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     reach.set(String(h), { ...(reach.get(String(h)) || {}), windowId: String(h), mode: R.MODES.includes(record.mode) ? record.mode : 'auto' });
     commitReach();
   }
-  /** A share follows its window to a relaunch's successor `to` (rows + mode), and leaves `from`. */
+  /** A share follows its window to a relaunch's successor `to` (rows + mode), and leaves `from`. Row B-5418: so does what the lead of a team keeps from a member by the old number (`thingMoves`: src/task-groups.js thingMovesOn); while the Task Groups are not read it waits for them */
   function moveShare(from, to) {
     const g = grantsOf();
     const [r] = rowsOf(from);
@@ -454,7 +455,10 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const m = reach.get(String(from));
     reach.delete(String(from));
     if (m) reach.set(String(to), { ...m, windowId: String(to) });
+    if (thingMoves) { keptMoves.push([String(from), String(to)]); keptFollows(); }
   }
+  const keptMoves = [];
+  function keptFollows() { try { while (keptMoves.length) { thingMoves(...keptMoves[0]); keptMoves.shift(); } } catch (e) { if (!(e && e.code === 'TASK_GROUPS_UNREAD')) { const [was] = keptMoves.shift(); log.warn?.(`[window] what a team keeps from a member did not follow window ${was} to its new number (${(e && (e.code || e.name)) || 'an error'})`); } } }
   /** A share whose window is gone (rows + mode). */
   function dropShare(h) {
     const g = grantsOf();
@@ -500,11 +504,14 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   }
   function reachViews() { loadReach(); return shareHandles().map(reachView); }
   function publishReach() { if (!broadcast || reachHold.held()) return; try { broadcast({ type: 'window-reach-updated', reach: reachViews() }); } catch (e) { log.warn?.(`[window] reach broadcast failed: ${e.message}`); } }
-  /** row B-5418: a window's list that changes at another door (whoever leads a team, a share in it, what is taken back there): the windows' chips say it, and the tick that looks at a lease runs from then on */
-  let toSay = null, offGrants = null;
+  /** row B-5418: a window's list that changes at another door (whoever leads a team, a share in it, what is taken back there): the windows' chips say it, the tick that looks at a lease runs from then on, and whoever held it by that
+   *  lets go (letGoByTeam); so it is when a team itself changes, and no list does: another one leads, a member goes, a thing is not for this one */
+  let toSay = null, offGrants = null, offTeams = null, moved = new Set();
+  const soon = (h) => { moved.add(h); if (!toSay) toSay = setImmediate(() => { const all = moved; toSay = null; moved = new Set(); letGoByTeam(all); if (all.size > (all.has(null) ? 1 : 0)) { publishReach(); if (shareHandles().length) ensureTimer(); } }); };
   function hearGrants() {
+    if (!offTeams) offTeams = require('./groups-hold.js').onStoreChange(() => { if (keptMoves.length) keptFollows(); if (leases.size) soon(null); });
     const g = offGrants ? null : grantsOf(); if (!g || typeof g.onChange !== 'function') return;
-    offGrants = g.onChange((c) => { if (!c || c.door !== 'window' || toSay) return; toSay = setImmediate(() => { toSay = null; publishReach(); if (shareHandles().length) ensureTimer(); }); }) || (() => { });
+    offGrants = g.onChange((c) => { if (c && c.door === 'window') soon(String(c.resource)); }) || (() => { });
   }
   function commitReach() { saveReach(); publishReach(); if (shareHandles().length) ensureTimer(); }
   /** Who the caller IS for reach: every key it answers to + the Task Groups it belongs to RIGHT NOW (D2).
@@ -1567,7 +1574,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   function ensureTimer() { if (!timer) { timer = setInterval(() => { try { tick(); } catch (e) { log.warn?.(`[window] tick failed: ${e && e.message}`); } }, TICK_MS); timer.unref?.(); } }
   /** The boot path (after restoreSessions, so the live-session set is final): load, drop what nobody carries or nothing serves, start the tick. */
   function boot() { hearGrants(); const held = [leasesHeld() && LEASE_FILE, reachHeld() && REACH_FILE].filter(Boolean); enforceConsent(); bootAt = now(); const r = reconcile({ graceMs: 0 }); if (openerLost.size) ensureTimer(); if (leases.size || shareHandles().length) ensureTimer(); return { leases: leases.size, dropped: r.dropped.length, shared: shareHandles().length, pruned: r.pruned || 0, ...(held.length ? { held } : {}) }; }   // B-f276 slice window-targets: a held store is said (`held`), never thrown
-  function shutdown() { if (offGrants) offGrants(); offGrants = null; if (toSay) clearImmediate(toSay); toSay = null; if (timer) clearInterval(timer); timer = null; leaseHold.stop(); reachHold.stop(); }   // B-f276 slice window-targets: + the holds' reads again
+  function shutdown() { if (offGrants) offGrants(); offGrants = null; if (offTeams) offTeams(); offTeams = null; moved = new Set(); if (toSay) clearImmediate(toSay); toSay = null; if (timer) clearInterval(timer); timer = null; leaseHold.stop(); reachHold.stop(); }   // B-f276 slice window-targets: + the holds' reads again
   /** What the session card / status route may publish for ONE session: 'user' while somebody drives a window it holds, 'agent' when it holds one, null when none. */
   function inputSummaryFor(sessionId) {
     load();
@@ -2064,7 +2071,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   }
   function requireWindow(handle) { loadReach(); const rec = liveRecord(handle); if (!rec) throw namedError('not-found', notFoundMsg(handle)); return rec; }   // B-f276 slice window-targets: the share modes read (refused by name) before a share act — the leases are not its (the cure round)
   /** After a revoke / a mode change: the holder that no longer reaches the window loses its lease NOW (by:user). */
-  function dropUnreached(rec, why) {
+  function dropUnreached(rec, why, by = 'user') {
     const l = leases.get(rec.id);
     if (!l || l.origin === 'desktop') return false;
     const s = sessionsMap().get(l.sessionId);
@@ -2073,9 +2080,20 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     // lane E verify r2 (L4): the holder's group membership could not be read — a revoke of ANOTHER principal must not end
     // a lease the holder may still have through its group; the holder's next verb decides (reach_unreadable until then)
     if (v.unreadable) { audit({ sessionId: l.sessionId, handle: rec.id, verb: 'lease-kept', by: 'store', ok: false, code: 'reach_unreadable', why }); return false; }
-    dropLease(rec.id, why, { by: 'user' });
+    dropLease(rec.id, why, { by });
     commit();
     return true;
+  }
+  /** row B-5418: WHOEVER HOLDS A WINDOW BY ITS TEAM LETS GO OF IT when that ends, as at a person's own ✕, and not at its next verb alone: the share is taken back, another one leads, it is out of the team, the lead keeps it from it. `named`: the
+   *  windows whose own list changed; null among them: a team did, and only those are asked that a team gives, or keeps from somebody. What nobody can say now ends nothing */
+  function letGoByTeam(named) {
+    for (const [h, l] of [...leases]) {
+      try {
+        const rec = l && l.origin !== 'desktop' && sessionLive(l.sessionId) ? liveRecord(h) : null; if (!rec || !(named.has(h) || named.has(null))) continue;
+        const v = R.reachFor(heldRecord(rec.id), ctxOf({ sessionId: l.sessionId, session: sessionsMap().get(l.sessionId) })); if (v.level === 'exposed' || v.unreadable || v.unknown) continue;
+        if (named.has(h) || v.kept || reachRecord(rec.id).places) dropUnreached(rec, 'what it had by its team ended', 'team');
+      } catch (e) { log.warn?.(`[window] ${h}: whether its holder may use it still was not judged (${(e && (e.code || e.name)) || 'an error'})`); }
+    }
   }
   /** row B-96a4: A DELETED TASK GROUP LEFT THESE WINDOWS' ROWS (through the grants store's one writer, no act of this engine:
    *  src/server/task-groups-wiring.js followGroupDeletes) — a holder that reached a window by the group alone lets go of it now, as at a
