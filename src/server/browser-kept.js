@@ -63,7 +63,7 @@ const RECONCILE_WAIT_MS = KN.LIST_TIMEOUT_MS + 1000;
 const RECONCILE_CODE = 'kept_reconcile_unfinished';
 // r4099: a browser handed PAST the doors' bound is NOT KEPT too (RECONCILE_CODE) — said by hold 5's own words
 // (r15944: past the reconcile's bound, or the conversations' records' — each its own code, K.isHandedBefore)
-const NOT_KEPT_CODES = Object.freeze(['kept_note_unwritten', 'kept_note_timeout', 'kept_note_unreadable', RECONCILE_CODE, 'kept_records_unfinished']);
+const NOT_KEPT_CODES = Object.freeze(['kept_note_unwritten', 'kept_note_timeout', 'kept_note_unreadable', RECONCILE_CODE, 'kept_records_unfinished', K.FOLDER_TAKEN]);
 
 const namedError = (code, msg, extra = {}) => { const e = new Error(msg); e.code = code; Object.assign(e, extra); return e; };
 
@@ -938,6 +938,8 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     if (!told) KN.markNotKept(k, code);   // the note module's one list (the choke point and the start gate read it)
     setStartNote(k, { code, at: now(), said: false }); changed(); return true;
   }
+  /** 主开发 r18749: the keeper started it without its folder, which is a profile's by now: the agent has it in this start's answer, the card says it while it stands (a later start on a folder of its own takes it away, startGate) */
+  function startedWithout(bk) { const k = String(bk || ''); if (!K.isParentKey(k)) return false; setStartNote(k, { code: K.FOLDER_TAKEN, at: now(), said: true }); changed(); return true; }
   /** r4145 (3): the keeper could not start a browser handed past the bound (rung C: its link IS its folder) — the card says what is true:
    *  not started, and not in this run of the conversation (its next resume gets its own) */
   function startRefused(bk) {
@@ -1008,7 +1010,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   const bindingsRecovered = () => { try { const bb = bindingsOf(); return typeof bb.recoveredFacts === 'function' ? bb.recoveredFacts() : null; } catch { return null; } };
   return { noteStart, noteTabs, noteStop, noteEngine, engineOf /* row B-e523 */, noteDeliberate, latestOf, has, keys, get, brief, list, limits, forget, adopted, sweep, checkThere /* B-7a30 r2: the acts' door */, recheckAll /* B-7a30 r2: the tick's pass */, boot, shutdown, dirOf, file, lastSweep: () => lastSweep, _load: load, _measure: measure,
     heldFacts, heldWords, recoveredFacts, bindingsHeld, bindingsRecovered, _hold: hold, _rebuild: rebuildFromFolders,   // r3585
-    reconcile, reconciled, startOrder, startGate, takeStartNote, noteStartCode, noteRules, startWord, startRefused, keyVerdict, notedKeys, _reconcileState: () => recState,   // r3786 / r3961
+    reconcile, reconciled, startOrder, startGate, takeStartNote, noteStartCode, noteRules, startWord, startRefused, startedWithout, keyVerdict, notedKeys, _reconcileState: () => recState,   // r3786 / r3961
     setRestore, consumeRestore, wentOn, afterReopen, whenWritten /* B-0248 unit 2: the list on disk */ }; // lane B
 }
 

@@ -777,6 +777,7 @@ const I_RECV = {
   'src/server/browser-env.js|f': ['browser profile', 'a pin repoint\'s previous profile'], 'src/server/browser-keeper.js|rec': ['browser profile', 'a browser record\'s label'], 'src/server/browser-builds-keeper.js|p': ['browser profile', 'a profile label (rv-browser F7: Change build… moved out of the keeper)'], 'src/server/browser-builds-keeper.js|bc': ['browser profile', 'verify r2 (B5): a Chrome build change\'s from / to — build words ("Chrome 151.0.7922.34"), never a record\'s text'],
   'src/server/browser-keeper.js|engine': ['plugin', 'lane engine-spi-egress: an engine plugin\'s label (its manifest\'s) — the wrapped engine\'s proxy journal line'],
   'src/browser-builds.js|engine': ['plugin', 'lane engine-spi-egress L1b r2: an engine plugin\'s label (its manifest\'s) — the version ladder\'s sentence for an owner\'s program not measured yet'],
+  'src/server/browser-keeper.js|taken': ['browser profile', '主开发 r18749: the label of the profile that a conversation\'s kept folder became, in the refusal its own agent reads'],
   'src/server/browser-keeper.js|v': ['browser profile', 'a resource verdict\'s reason'], 'src/server/browser-stream.js|next.switched': ['browser profile', 'the browser a view switched from'],
   // B-ae8c (lane nl-mounts): channels-auth's copy-client journal line names the storage by its id, so the receiver choice.fromMount went
   'src/server/channels-engine.js|p1': ['outbox proposal', 'a proposal\'s decision reason'], 'src/server/channels-engine.js|s': ['channel', 'a channel state\'s reason'],

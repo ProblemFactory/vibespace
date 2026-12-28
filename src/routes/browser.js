@@ -225,6 +225,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   takeovers_unread: 503,   // r3261: the takeover requests are held (unread) — the queue, an ask, a Done and a page verb wait for them
   kept_unread: 503,   // r3585 (lane card-door-in-chat): the list of kept browsers is held (unread, or being found again from its folders)
   kept_note_unwritten: 503, kept_note_timeout: 503, kept_note_unreadable: 503,   // r3786: a start that could not be kept AND could not start without its folder (rung C) — refused by name, nothing started
+  kept_folder_taken: 409,   // 主开发 r18749: a browser whose kept folder is a profile's, and which cannot run without one here
   kept_reconcile_unfinished: 503, kept_records_unfinished: 503,   // r4099: the same for a browser handed past the kept reconcile's bound (r15944: or the conversations' records') — not kept — on rung C
   // row B-1c15: a profile that goes out by a paired computer, each refusal by name
   exit_not_allowed: 403, exit_taken: 403, exit_forbidden: 403, exit_unread: 503, exit_and_proxy: 400, exit_unusable: 400, exit_off_machine: 400, exit_cloud_browser: 400, exit_external_browser: 409, exit_by_computer: 409, exit_unpaired: 409, exit_asleep: 409, exit_old_agent: 409, exit_unsure: 409, exit_not_open: 409, exit_failed: 502, op_not_allowed: 403, 'hosts-unread': 503,

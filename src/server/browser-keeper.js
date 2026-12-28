@@ -7295,7 +7295,9 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     if (created) log.log?.(`[browser] ${bk}${sessionId ? ' (' + sessionId + ')' : ''}: managed ephemeral browser ${p.id} recorded (rung ${variant || '?'}, ns vs-${bk})`);
     const rec0 = reg.browsers[p.id] || null;
     const wasReady = !!(rec0 && rec0.state === 'ready');
-    if (!B.isLiveBrowser(rec0) && !starting.has(p.id) && onKeptDir(p)) { refuseLeaving(bk); const by = folderTakenBy(bk); if (by) throw namedError('resume_adopted', `this conversation's own browser became the profile "${by}": its folder, with its logins, is that profile's now — use that profile (vibespace-browser use "${by}")`); }
+    if (!B.isLiveBrowser(rec0) && !starting.has(p.id) && onKeptDir(p)) refuseLeaving(bk);
+    const taken = !B.isLiveBrowser(rec0) && !starting.has(p.id) && onKeptDir(p) ? folderTakenBy(bk) : null, without = !!taken && shutOutOf(taken, bk);
+    if (taken && !without) throw namedError('resume_adopted', `this conversation's own browser became the profile "${taken.label}": its folder, with its logins, is that profile's now — use that profile (vibespace-browser use "${taken.label}")`);
     // lane browser-resume B: what the conversation KEPT, read BEFORE the start (its start moves the kept tabs aside)
     const ks = B.isBrowserKey(bk) ? keptStore() : null;
     // r3786 (hold 5, LAW 5): THE START's GATE — a conversation's own browser that STARTS on its kept folder first has the folder's NOTE
@@ -7303,6 +7305,13 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     // loses its kept `profile` before the start (the binary's own temporary folder); rung C's link IS the folder, so that start is refused
     // by name — nothing starts on an unprotected folder. Told: the agent in this answer, the person on the conversation's browser card
     let notKept = null;
+    // 主开发 r18749: its folder is a profile's that it may not use: it has no other browser, so it starts on none that is kept, by the road below, and hears it once. (Its next run is asked again: the profile may be open to it by then)
+    if (without) {
+      const cfg = S0.pairsToEnv(v.pairs)[VERBS.CONFIG_KEY], link = v.pairs.some((s) => typeof s === 'string' && s.startsWith('AGENT_BROWSER_PROFILE='));
+      const u = !link && typeof cfg === 'string' && cfg.startsWith('/') ? await require('./browser-kept-note.js').unkeepConfig(cfg, keptDirFor(bk)) : { ok: false, why: 'its link is its folder' };
+      if (!u.ok) throw namedError(KB.FOLDER_TAKEN, `${KB.startNoteText(KB.FOLDER_TAKEN)} — and on this machine it cannot run without a kept folder (${u.why}), so it was not started`);
+      p.dir = null; commit(); notKept = KB.FOLDER_TAKEN; try { ks?.startedWithout?.(bk); } catch { /* the store says its own; the agent has it in this answer */ }
+    }
     // r4145 (5): a key handed PAST the kept reconcile's bound is not kept even in a process with NO live kept store (the note module's mark)
     const notKeptMark = B.isBrowserKey(bk) ? require('./browser-kept-note.js').notKeptCode(bk) : null;
     if (((ks && typeof ks.startGate === 'function') || notKeptMark) && !B.isLiveBrowser(rec0) && !starting.has(p.id) && onKeptDir(p)) {
@@ -7434,7 +7443,13 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
    *  looked at: at each start of a conversation's browser a folder that does not answer must hold nobody up */
   function folderTakenBy(bk) {
     const d = keptDirFor(bk), p = foldersTaken().find((x) => path.basename(String(x.dir)) === path.basename(d) && (B.sameDir(x.dir, d) || F.sameRealDir(x.dir, d) === true));
-    return p ? String(p.label) : null;
+    return p || null;
+  }
+  /** …and may this conversation certainly not use it (主开发 r18749)? A list, a key or a Task Group that cannot be read now is no «no» */
+  function shutOutOf(p, bk) {
+    if (!p.id) return false;   // (one that is on its way out: refuseLeaving, before this, has said so)
+    const g = groupsOfKey(bk), v = mayAttachL(p, { browserKey: bk, conversationKeys: g.keys || keysOfKey(bk), taskIds: g.ids, groupsUnreadable: !!g.unreadable });
+    return !v.ok && !v.unknown && !g.keysUnread && ['not_owner', 'excepted', 'exit_not_allowed'].includes(v.code);
   }
   /**
    * lane browser-resume B (§3.9, the owner's ruling 2): RESUME a conversation's OWN browser — the Resume button (live view,
