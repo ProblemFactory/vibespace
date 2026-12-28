@@ -2,7 +2,7 @@
 // leave by that computer, and never another way. LAW, as the proxy's: every sentence a person reads is the PAGE's, chosen by the answer's CODE; the server's own English is an agent's.
 
 /** Why such a browser does not start or does not go out (src/exit-reach.js PROFILE_EXIT_WHY, src/browser-profiles.js exitViaFits, src/server/browser-keeper.js), and what a save is refused by. */
-export const WAY_REFUSALS = Object.freeze(['exit_asleep', 'exit_unpaired', 'exit_old_agent', 'exit_unsure', 'exit_failed', 'exit_not_open', 'exit_taken', 'exit_not_allowed', 'exit_forbidden', 'exit_unread', 'exit_and_proxy', 'exit_unusable', 'exit_off_machine', 'exit_cloud_browser', 'exit_external_browser', 'exit_by_computer']);
+export const WAY_REFUSALS = Object.freeze(['exit_asleep', 'exit_unpaired', 'exit_old_agent', 'exit_unsure', 'exit_failed', 'exit_not_open', 'exit_opening', 'exit_taken', 'exit_not_allowed', 'exit_forbidden', 'exit_unread', 'exit_and_proxy', 'exit_unusable', 'exit_off_machine', 'exit_cloud_browser', 'exit_external_browser', 'exit_by_computer']);
 /** → the page's sentence, or '' for a code that is not of this list. */
 export function wayWords(code, t) {
   switch (code) {
@@ -12,6 +12,7 @@ export function wayWords(code, t) {
     case 'exit_unsure': return t('That computer could not say which addresses are its own, so it lends its network to no browser now. Try again later.');
     case 'exit_failed':
     case 'exit_not_open': return t('The way out through that computer could not be opened. Try again in a moment.');
+    case 'exit_opening': return t('The way out through that computer is being opened. Try again in a moment.');
     case 'exit_taken':
     case 'exit_not_allowed': return t('That computer does not lend its network to this conversation.');
     case 'exit_forbidden': return t('That computer is set not to lend its network. Only somebody at that computer can change that.');
@@ -58,7 +59,7 @@ export function viaChip(r, t) {
   if (live === null || (live && (live.host !== via.host || live.reach !== via.reach))) return { text: t('{way} from its next start', { way: by }), title: t('The running browser still goes out as it did when it was started.'), warn: false };
   const how = via.reach === 'network' ? t('Its own network is open to this browser too.') : t('Public sites only.');
   if (!live) return { text: by, title: how, warn: false };
-  if (live.state !== 'open') return { text: by, title: wayLine(live, t), warn: true };
+  if (live.state !== 'open') return { text: by, title: wayLine(live, t), warn: live.state !== 'exit_opening' };
   if (live.timezone && live.from && live.from.timezone === 'value') return { text: `${by} · ${live.timezone}`, title: `${t('Time zone in use: {zone}, set by you for this profile.', { zone: live.timezone })} ${how}`, warn: false };
   return { text: live.timezone ? `${by} · ${live.timezone}` : by, title: `${live.timezone ? t('Time zone in use: {zone}, as that computer said when the browser started.', { zone: live.timezone }) : t('That computer did not say its time zone, or you set this profile\'s own.')} ${how}`, warn: false };
 }

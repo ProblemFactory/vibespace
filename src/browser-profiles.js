@@ -2164,6 +2164,8 @@ function agentRowValue(k, v) {
   const shape = typeof v === 'object' && Object.prototype.hasOwnProperty.call(AGENT_VIEW_SHAPES, k) ? AGENT_VIEW_SHAPES[k] : null;
   return shape ? shape(v) : undefined;
 }
+/** row B-1c15: a profile's row for whoever is not the person, on a route that is the person's (a server without a sign-in answers an agent's token there): without the paired computer that it goes out by, its name and whether it is there */
+const withoutExit = (p) => { if (!p || typeof p !== 'object') return p; const out = { ...p }; for (const k of ['exitVia', 'exitName', 'exitLive']) delete out[k]; return out; };
 /** A digest row as an agent may see it: ONLY the rows of AGENT_VIEW_ROWS, from the record's public view and the digest's own
  *  derived fields (`extra`: mediated), each through its shape (one level down), PLUS `scope` and `use` for the asking conversation. */
 function agentProfileView(p, facts = {}, extra = {}) {
@@ -4136,7 +4138,7 @@ module.exports = {
   FLOOR_VERSION, cmpVersion, parseVersion, floorVerdict, floorNotice, floorNoticeDetail, // B-0b8c: + the settled-unknown notice's detail
   // P1 (§3.3–§3.5): the registry, the lease and the keeper's verdicts
   PROFILE_ID_RE, mintProfileId, isProfileId, profileDirName, PROVIDERS, OWNER_KINDS, LABEL_MAX, cleanLabel,
-  forDisk, EXIT_VIA_WORD, normalizeProxy, proxyPublicView, proxyParts, proxyLoginName, parseProxyLoginName, normalizeProxyCredential, proxyLaunchVerdict, normalizeExitVia, exitViaFits, EXIT_REACHES, isCloudProfile, PROXY_CLOUD_WHY, proxyRoadOf, profileProxyVerdict, PROXY_SCHEMES, PROXY_LOGIN_RE, validateProfileInput, newProfileRecord, normalizeRegistry, normalizeLoginFenceState, findProfile, publicProfileView,
+  forDisk, withoutExit, EXIT_VIA_WORD, normalizeProxy, proxyPublicView, proxyParts, proxyLoginName, parseProxyLoginName, normalizeProxyCredential, proxyLaunchVerdict, normalizeExitVia, exitViaFits, EXIT_REACHES, isCloudProfile, PROXY_CLOUD_WHY, proxyRoadOf, profileProxyVerdict, PROXY_SCHEMES, PROXY_LOGIN_RE, validateProfileInput, newProfileRecord, normalizeRegistry, normalizeLoginFenceState, findProfile, publicProfileView,
   SHARING_VALUES, sharingVerdict, isMediatedProfile, isEphemeralProfile, ephemeralLabel, holderRows, ephemeralPairsVerdict, pairsIdleMs, ephemeralDirOf, mayAttach, peerFactsOf, leasePeerOf, CHILD_KEY_RE, isChildKey, parentKeyOf, findLease, decideAttach, decideDetach, leasesOf, keyCarried,
   LEASE_DROP_GRACE_MS, reconcileLeases,
   LIVE_BROWSER_STATES, isLiveBrowser, browserIdle, ceilingVerdict,

@@ -669,7 +669,7 @@ router.get('/api/browser/profiles', (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
   if (!isAgentBearer(req) && !pressBearer(req.headers) && typeof k.personLook === 'function') k.personLook();   // r12862 W3: a person's own look files the doubt again; an agent's or an automation key's read files nothing
-  try { const all = k.list(); if (notThePerson(req)) all.profiles = (all.profiles || []).map(({ exitVia, exitName, exitLive, ...p }) => p);   // row B-1c15: which paired computer one goes out by is the person's to read here (an agent's own list: agentProfileView) // eslint-disable-line no-unused-vars
+  try { const all = k.list(); if (notThePerson(req)) all.profiles = (all.profiles || []).map(require('../browser-profiles.js').withoutExit);   // row B-1c15: which paired computer one goes out by is the person's to read here (an agent's own list: agentProfileView)
     res.json(notThePerson(req) ? { ...all, browsers: Object.fromEntries(Object.entries(all.browsers || {}).map(([id, b]) => [id, browserFor(req, b)])) } : all); } catch (e) { fail(res, e); }
 });
 /** lane new-session-form: THE NEW SESSION FORM'S 浏览器 ROW — which profiles a conversation that does not exist yet may use
@@ -776,7 +776,7 @@ router.get('/api/browser/profiles/:id', (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   const p = k.profile(req.params.id);
   if (!p) return res.status(404).json({ error: `no profile ${req.params.id}`, code: 'not-found' });
-  const answer = (a) => res.json({ ...a, browser: browserFor(req, a.browser) });
+  const answer = (a) => res.json({ ...a, ...(notThePerson(req) ? { profile: require('../browser-profiles.js').withoutExit(a.profile) } : {}), browser: browserFor(req, a.browser) });
   answer({ profile: require('../browser-profiles.js').publicProfileView(p), leases: k.leasesOn(p.id), browser: k.browserOf(p.id) ? { ...k.browserOf(p.id), cdpUrl: undefined, tailnet: require('../tailnet-reach.js').stampView(k.browserOf(p.id).tailnet) } : null }); // lane tailnet-names r4: the stamp's {on, mode, why} — never its arg (the PAC token)
 });
 router.delete('/api/browser/profiles/:id', async (req, res) => {
@@ -1079,7 +1079,8 @@ router.post('/api/browser/attach', async (req, res) => {
     const r = await k.attach({ profile: req.body?.profile, browserKey: f.browserKey, sessionId: f.sessionId, taskIds: f.taskIds, groupsUnreadable: f.groupsUnreadable, alias: req.body?.alias, by: 'user', act: pressOfReq(req) });
     const set = k.setFor(f.browserKey);
     if (r.created) noteChange(f, { kind: 'browser-profile', was, now: spellSet(set), handles: set.handles.map((h) => h.handle) });
-    const a = attachAnswer(r); res.json({ ...a, ...(a.browser ? { browser: browserFor(req, a.browser) } : {}), attachments: set.attachments, handles: set.handles, defaultId: set.defaultId });
+    const a = attachAnswer(r); if (a.profile && notThePerson(req)) a.profile = require('../browser-profiles.js').withoutExit(a.profile);   // row B-1c15
+    res.json({ ...a, ...(a.browser ? { browser: browserFor(req, a.browser) } : {}), attachments: set.attachments, handles: set.handles, defaultId: set.defaultId });
   } catch (e) { fail(res, e); }
 });
 router.post('/api/browser/detach', async (req, res) => {
@@ -1182,6 +1183,8 @@ router.post('/api/browser/adopt', async (req, res) => {
       // rung D with keeping off / a fenced one (no directory of its own), N, none, H:
       // the honest form is an EMPTY profile, said plainly (§3.2.5)
       const { sessionId: _s, use: _u, label: _l, form: _f, ...fields } = req.body || {}; // (verify r2: `form` is the dialog's, never a profile field)
+      // row B-1c15: by a paired computer that does not lend its network to this very conversation, for which the profile is made: refused BEFORE it is made (the pick below refuses too, and by then a profile stood that nobody was told of, and whose name was taken)
+      if (fields.exitVia != null && typeof k.exitRefusal === 'function') { const no = k.exitRefusal({ label: req.body?.label, exitVia: fields.exitVia }, f); if (no) throw Object.assign(new Error(no.error), { code: no.code }); }
       profile = k.createProfile({ ...fields, label: req.body?.label }, { ...all, ...useOpts });
       note = 'this session\'s browser had no directory of its own to adopt (rung ' + (variant || 'none') + '), so an EMPTY persistent profile was created — the login you just completed was NOT saved; the next browser command opens the new profile and you log in once more';
     }
@@ -1227,6 +1230,7 @@ router.get('/api/browser/session/:sessionId', async (req, res) => {
     const jm = typeof ctx.getJobs === 'function' ? ctx.getJobs() : null;
     const nameOf = require('../job-model.js').labelVia(jm);   // the NAME through the engine's ONE accessor (lane job-notify-user r5)
     for (const c of (st.children || [])) if (c && c.job) { const j = jm && jm.jobs && typeof jm.jobs.get === 'function' ? jm.jobs.get(c.job) : null; jobNames[c.handle] = (j && !j.clearedAt && nameOf(j).trim().slice(0, 40)) || String(c.job); }
+    if (notThePerson(req)) st.leases = (st.leases || []).map((l) => (l && l.browser ? { ...l, browser: browserFor(req, l.browser) } : l));   // row B-1c15: the road of each browser names the computer
     res.json({ ...st, helperNames: require('../server/browser-helpers.js').namesOf(f.session), jobNames, backend: f.session.backend || null });
   } catch (e) { fail(res, e); }
 });
@@ -2003,13 +2007,12 @@ function agentDigest(k, f) {
   const B = require('../browser-profiles.js');
   // identity verify r2 (2026-09-28): the WHOLE digest through the ONE agent view — every profile row through
   // agentProfileView, other conversations' lease / grant / ephemeral / claim rows without their keys and session ids
-  asksExit(k, f);
   return B.agentDigestView(k.list(), agentFactsOf(f), (id) => k.profile(id));
 }
 /** The asking conversation's admission facts (the ONE shape every agent view takes). */
-const agentFactsOf = (f) => ({ browserKey: f.browserKey, taskIds: f.taskIds, inheritedTaskIds: f.inheritedTaskIds || [], groupsUnreadable: f.groupsUnreadable, ...(Array.isArray(f.conversationKeys) ? { conversationKeys: f.conversationKeys } : {}), ...(f.forkOf ? { forkOf: f.forkOf } : {}), ...(typeof f.nameOf === 'function' ? { nameOf: f.nameOf } : {}), ...(typeof f.exitNo === 'function' ? { exitNo: f.exitNo } : {}) });   // lane grants-unify: + the keys the store names it by
-/** row B-1c15: …and does the computer that a profile goes out by lend this conversation its network? Asked of the keeper for each profile an agent's view draws */
-const asksExit = (k, f) => { if (typeof k.exitRefuses === 'function') f.exitNo = (id) => k.exitRefuses(id, f); };
+const agentFactsOf = (f) => ({ browserKey: f.browserKey, taskIds: f.taskIds, inheritedTaskIds: f.inheritedTaskIds || [], groupsUnreadable: f.groupsUnreadable, ...(Array.isArray(f.conversationKeys) ? { conversationKeys: f.conversationKeys } : {}), ...(f.forkOf ? { forkOf: f.forkOf } : {}), ...(typeof f.nameOf === 'function' ? { nameOf: f.nameOf } : {}), exitNo: exitNoOf(f) });   // lane grants-unify: + the keys the store names it by
+/** row B-1c15: …and does the computer that a profile goes out by lend this conversation its network? Asked of the keeper for each profile an agent's view draws, whichever answer draws it (agentProfileView) */
+const exitNoOf = (f) => (id) => { const k = ctx?.keeper; return k && typeof k.exitRefuses === 'function' ? k.exitRefuses(id, f) : false; };
 router.get('/api/agent/browser/profiles', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = await agentFacts(req, res); if (!f) return;
@@ -3332,7 +3335,6 @@ router.get('/api/agent/browser/backend', async (req, res) => {
     const B = require('../browser-profiles.js');
     // …and the view's lease / claim rows likewise (identity verify r2, 2026-09-28: they rode whole — another
     // conversation's key + webui session id — for ANY profile named by ref, admitted or not)
-    asksExit(k, f);
     const agent = B.agentDigestView({ leases: v.leases, blocked: v.blocked }, agentFactsOf(f));
     res.json({ ...v, leases: agent.leases, blocked: agent.blocked, profile: B.agentProfileView(p, agentFactsOf(f), { mediated: !!(v.profile && v.profile.mediated) }), attachments: set.attachments.map((a) => ({ ...a, chip: k.chipFor(k.profile(a.profileId) || { provider: 'chromium' }) })), me: f.browserKey });
   } catch (e) { fail(res, e); }

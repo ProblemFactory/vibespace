@@ -17614,6 +17614,8 @@ export default {
   "The VibeSpace agent on that computer is too old to lend its network to a browser. Update that agent first.": "那台电脑上的 VibeSpace 代理程序太旧，不能把网络借给浏览器。请先更新它。",
   "That computer could not say which addresses are its own, so it lends its network to no browser now. Try again later.": "那台电脑说不清哪些地址是它自己的，所以现在不把网络借给任何浏览器。请稍后再试。",
   "The way out through that computer could not be opened. Try again in a moment.": "没能打开经由那台电脑的出口。请稍后再试。",
+  "The way out through that computer is being opened. Try again in a moment.": "正在打开经由那台电脑的出口。请稍后再试。",
+  "Which conversations this computer leaves out is not known right now.": "现在还不知道这台电脑会排除哪些对话。",
   "That computer does not lend its network to this conversation.": "那台电脑不把网络借给这个对话。",
   "Choose the computer that this browser goes out by.": "请选择这个浏览器从哪台电脑上网。",
   "A profile goes out by a proxy or by a paired computer. Choose one of the two.": "一个配置要么走代理，要么走配对的电脑，请只选一种。",

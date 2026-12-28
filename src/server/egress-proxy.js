@@ -71,9 +71,9 @@ const viaLate = (computer, host, port, ms) => proxyErr('proxy_unreachable', `"${
  * that followed the proxy's answer); rejects with a coded error (proxy_auth_refused / proxy_refused / proxy_unreachable).
  */
 async function dialVia(up, host, port, { timeoutMs = 10000, tlsConnect = tls.connect } = {}) {
-  const s = connectUpstream(up, tlsConnect), t0 = Date.now(); let asked = false;   // `asked`: the computer has the site's name by now
+  const s = connectUpstream(up, tlsConnect); let asked = false, late = false;   // `asked`: the computer has the site's name by now · `late`: the time below ran out (said by the timer itself: a clock read beside it may show less)
   const r = socketReader(s);
-  const timer = setTimeout(() => { try { s.destroy(proxyErr('proxy_unreachable', `the profile's proxy ${up.host}:${up.port} did not answer in ${Math.round(timeoutMs / 1000)} s`)); } catch { /* gone */ } }, timeoutMs);
+  const timer = setTimeout(() => { late = true; try { s.destroy(proxyErr('proxy_unreachable', `the profile's proxy ${up.host}:${up.port} did not answer in ${Math.round(timeoutMs / 1000)} s`)); } catch { /* gone */ } }, timeoutMs);
   try {
     await new Promise((res, rej) => { s.once(up.scheme === 'https' ? 'secureConnect' : 'connect', res); s.once('error', (e) => rej(proxyErr('proxy_unreachable', `the profile's proxy ${up.host}:${up.port} cannot be reached — ${e.message}`))); });
     if (up.scheme === 'socks5') {
@@ -113,7 +113,7 @@ async function dialVia(up, host, port, { timeoutMs = 10000, tlsConnect = tls.con
     }
     clearTimeout(timer);
     return { sock: s, rest: r.rest() };
-  } catch (e) { clearTimeout(timer); try { s.destroy(); } catch { /* gone */ } if (up.computer && e.code !== 'proxy_refused') throw asked && Date.now() - t0 >= timeoutMs ? viaLate(up.computer, host, port, timeoutMs) : viaBroke(up.computer); throw e.code ? e : proxyErr('proxy_unreachable', `the profile's proxy ${up.host}:${up.port} failed — ${e.message}`); }
+  } catch (e) { clearTimeout(timer); try { s.destroy(); } catch { /* gone */ } if (up.computer && e.code !== 'proxy_refused') throw asked && late ? viaLate(up.computer, host, port, timeoutMs) : viaBroke(up.computer); throw e.code ? e : proxyErr('proxy_unreachable', `the profile's proxy ${up.host}:${up.port} failed — ${e.message}`); }
 }
 /** the 16 bytes of an IPv6 literal (`::` expanded) */
 function ipv6Bytes(h) {

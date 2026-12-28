@@ -368,6 +368,9 @@ console.log('THE FIELD «GOES OUT BY» (row B-1c15): its three choices, what it 
   /** one computer is chosen and its answer is slow, another one is chosen meanwhile */
   const slow = async (Of) => { let go = null; const b = field(Of, (host) => (host === 'mac' ? new Promise((y) => { go = () => y({ ok: true, n: 1, names: ['One'] }); }) : Promise.resolve({ ok: true, n: 1, names: ['Two'] }))); await b.pick('computer'); await b.pick('mac'); await b.pick('box'); const first = b.says(); go(); await tick(10); const then = b.says(); b.over(); return [first, then]; };
   const s = await slow(W), r = await slow(late); ok(s[0].startsWith('«Two» may use this profile and not the network of Box') && s[1] === s[0], 'whom the chosen computer leaves out stays said, though the answer for the one before comes later', s); ok(r[1] !== r[0], 'RED control: the last answer that comes wins, and the line for the chosen one is gone', r);
+  /** whom it leaves out cannot be said: refused by its name, or no answer at all */
+  const dark = async (left) => { const b = field(W, left); await b.pick('computer'); await b.pick('mac'); const r = b.says(); b.over(); return r; }, held = [await dark(async () => ({ error: 'the machines cannot be read', code: 'exit_unread' })), await dark(async () => null), await dark(() => Promise.reject(new Error('x'))), await dark(async () => ({ ok: true, n: 0, names: [] }))];
+  ok(held.slice(0, 3).every((x) => x === 'Which conversations this computer leaves out is not known right now.') && held[3] === '', 'where the server cannot say whom it leaves out, the field says that it is not known, never an empty line', held);
   /** the card's dialog: what its Save sends */
   const sends = async (row, ...picks) => {
     const before = new Set(DOC.body.children), seen = new Set(DOC.body.querySelectorAll('.global-toast-body')), bodies = [], leg = stray('the field');

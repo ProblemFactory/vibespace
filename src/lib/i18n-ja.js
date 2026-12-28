@@ -17613,6 +17613,8 @@ export default {
   "The VibeSpace agent on that computer is too old to lend its network to a browser. Update that agent first.": "そのコンピューターの VibeSpace エージェントが古く、ブラウザにネットワークを貸せません。先にエージェントを更新してください。",
   "That computer could not say which addresses are its own, so it lends its network to no browser now. Try again later.": "そのコンピューターは自分のアドレスを確認できなかったため、今はどのブラウザにもネットワークを貸しません。後でもう一度お試しください。",
   "The way out through that computer could not be opened. Try again in a moment.": "そのコンピューターを経由する出口を開けませんでした。少し待ってからもう一度お試しください。",
+  "The way out through that computer is being opened. Try again in a moment.": "そのコンピューターを経由する出口を開いています。少し待ってからもう一度お試しください。",
+  "Which conversations this computer leaves out is not known right now.": "このコンピューターがどの会話を除外するかは、今は分かりません。",
   "That computer does not lend its network to this conversation.": "そのコンピューターは、この会話にネットワークを貸していません。",
   "Choose the computer that this browser goes out by.": "このブラウザの出口にするコンピューターを選んでください。",
   "A profile goes out by a proxy or by a paired computer. Choose one of the two.": "プロファイルの出口は、プロキシかペアリングしたコンピューターのどちらか一方です。どちらかを選んでください。",

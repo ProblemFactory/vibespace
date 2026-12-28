@@ -740,7 +740,8 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
   const exitLiveOf = (p) => {
     const rec = p ? reg.browsers[p.id] : null, v = rec && rec.egress && rec.egress.via, x = v ? exitsOf() : null, a = v && rec.environment && rec.environment.applied; if (!B.isLiveBrowser(rec)) return undefined; if (!v) return null;
     let r = null; try { r = x && x.profileUpstream(String(p.id)); } catch { r = null; }
-    const tried = viaTried.get(String(p.id)), shut = r && r.refused ? (r.refused.code !== 'exit_not_open' ? r.refused.code : x.asleep(v.host) ? 'exit_asleep' : (tried && tried.refused && tried.refused.code !== 'exit_asleep' && tried.refused.code) || 'exit_not_open') : null;   // (a server that started again asked for the way and met a no: that one, by its name)
+    const word = () => { const c = viaMet(String(p.id), true); return c && c !== 'exit_asleep' ? c : 'exit_not_open'; };   // (a server that started again asks for the way: it is being opened, or was refused, by its name)
+    const shut = r && r.refused ? (r.refused.code !== 'exit_not_open' ? r.refused.code : x.asleep(v.host) ? 'exit_asleep' : word()) : null;
     return { host: v.host, reach: v.reach, name: viaName(v), state: !r ? 'exit_failed' : shut || 'open', timezone: (a && a.timezone) || null, language: (a && a.language) || null, from: (rec.environment && rec.environment.from) || null };
   };
   let serverExit = null;   // row B-1c15: made below, beside the exit check
@@ -3957,6 +3958,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     closings.delete(id); pressed.delete(id); asksAgain.delete(id);   // row B-a756
     displays.dropEngineWrapper(id); // lane engine-args-string r2: its engine wrapper goes with it (removal needs a stopped browser)
     dropEgress(id); // lane engine-spi-egress: its egress proxy never outlives its record (a conversation's browser on a wrapped engine had one each)
+    viaRuns.delete(id);   // row B-1c15
     const sweep = sweepIds.has(id);   // read before the commit below (its piece's own id set)
     if (sweepIds.has(id)) sweepDirty = true; else commit(); // keeper-sweep-yields F5: the walk's own removal is written and broadcast with its PIECE (retireInSteps)
     for (const fn of [...profileDropNowListeners]) { try { fn(id); } catch { /* best effort */ } }   // r221: a credential's MEMORY goes at the press — never behind the write
@@ -4096,6 +4098,8 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     if (held) throw namedError('leased', `"${p.label}" is attached by ${held} session(s) — their environment names the kind of attachment; detach them first`);
     return sv;
   }
+  /** whose leases a save kept because something could not be read, by what it was (row B-1c15: a computer's list, or the list of machines, is no Task Group's) */
+  const keptWords = (undecided, machines) => { const rest = undecided.filter((x) => !machines.includes(x)); return (rest.length ? ` (kept, undecided — the Task Group list could not be read: ${rest.join(', ')})` : '') + (machines.length ? ` (kept, undecided — the list of paired machines could not be read: ${[...new Set(machines)].join(', ')})` : ''); };
   function updateProfileNow(id, patch = {}, opts = {}) {
     ensureLoaded();
     const p = profile(id);
@@ -4117,7 +4121,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     // body would leave half a write on disk
     if (keys.includes('use') && keys.some((k) => k !== 'use' && k !== 'base' && k !== 'removeExcept')) throw namedError('bad-request', '`use` is saved on its own — send the other fields in another request');
     const changed = {};
-    let detached = [], undecided = [], added = [];
+    let detached = [], undecided = [], added = []; const machinesUnread = [];
     if (keys.includes('use')) {
       // THE WHOLE-LIST RULE (mirror-193), asked HERE — after every await the route made resolving the picked sessions: a
       // list that moved since the dialog read it is never overwritten (409 list-changed, nothing written)
@@ -4143,7 +4147,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
         // takeover ends with it, its tab closes); a conversation whose Task Groups cannot be read is KEPT and reported
         // `undecided`. A widening detaches nobody (every lease it admitted before, it admits now).
         const rj = rejudgeLeases(id, 'narrowed');
-        detached = rj.detached; undecided = rj.undecided;
+        detached = rj.detached; undecided = rj.undecided; machinesUnread.push(...(rj.machinesUnread || []));
       }
     }
     const way = waySaved(p, patch, keys), share = keys.includes('sharing') ? sharingSaved(p, patch) : null;   // THE WHOLE SAVE IS JUDGED FIRST: one that is refused leaves the record as it was, in memory too (a refused proxy had taken the computer away by then, and the next start would have gone out by this server)
@@ -4159,11 +4163,12 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     // kept for, as for a proxy
     if (keys.includes('exitVia')) {
       const nv = way.nv, was = viaOf(p) || (p.exitVia ? { host: '', reach: '' } : null);   // (one that cannot be read is one all the same: choosing again cures it)
-      if (JSON.stringify(was) !== JSON.stringify(nv.value)) {
+      const other = JSON.stringify(was) !== JSON.stringify(nv.value);
+      if (other || (nv.value && p.proxy)) {   // (a record that holds both, from a server that went back and forward again: the same computer chosen once more takes the proxy away)
         if (nv.value) p.exitVia = nv.value; else delete p.exitVia;
-        changed.exitVia = { was: was && was.host ? was : null, now: nv.value, applies: 'at the next start' }; if (p.egress) { delete p.egress; changed.exitForgotten = true; }
+        if (other) changed.exitVia = { was: was && was.host ? was : null, now: nv.value, applies: 'at the next start' }; if (p.egress) { delete p.egress; changed.exitForgotten = true; }
         if (nv.value && p.proxy) { changed.proxy = { was: B.proxyPublicView(p.proxy), now: null, credential: null, applies: 'at the next start' }; p.proxy = null; p.proxyCredential = null; }
-        const rj = rejudgeLeases(id, 'narrowed'); detached.push(...rj.detached); undecided.push(...rj.undecided);   // (whoever may not use that computer's network drives it no more)
+        const rj = rejudgeLeases(id, 'narrowed'); detached.push(...rj.detached); undecided.push(...rj.undecided); machinesUnread.push(...(rj.machinesUnread || []));   // (whoever may not use that computer's network drives it no more)
       }
     }
     if (keys.includes('proxy') || keys.includes('proxyCredential')) {
@@ -4183,7 +4188,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     // session holds a lease — the env it was handed says which kind it is
     // owner ruling A: a pin is a default ATTACHMENT (never a directory), so a pinned profile may become mediated too
     if (share && share.value !== p.sharing) { changed.sharing = { was: p.sharing, now: share.value }; p.sharing = share.value; }
-    if (Object.keys(changed).length) { commit(); log.log?.(`[browser] profile ${id} updated: ${Object.keys(changed).join(', ')}${changed.use ? ` (who can use it: ${whoWords(p)})` : ''}${detached.length ? ` (narrowed: ${detached.length} conversation(s) detached — ${detached.map((d) => d.browserKey).join(', ')})` : ''}${undecided.length ? ` (kept, undecided — the Task Group list could not be read: ${undecided.join(', ')})` : ''}`); emitLease({ kind: 'profile-updated', profileId: id, changed }); }
+    if (Object.keys(changed).length) { commit(); log.log?.(`[browser] profile ${id} updated: ${Object.keys(changed).join(', ')}${changed.use ? ` (who can use it: ${whoWords(p)})` : ''}${detached.length ? ` (narrowed: ${detached.length} conversation(s) detached — ${detached.map((d) => d.browserKey).join(', ')})` : ''}${keptWords(undecided, machinesUnread)}`); emitLease({ kind: 'profile-updated', profileId: id, changed }); }
     return { profile: pview(p), changed, detached, undecided, added };
   }
 
@@ -4397,7 +4402,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
       const may = peerRoad ? (lp ? mayAttachL(p, { browserKey: l.browserKey, conversationKeys: [lp.key], peer: lp.link }) : { ok: false, code: 'not_granted' })   // THE one judge (mayAttachL), its link's entries only
         : (() => { lineRead = lineOf(g.ids || []); lineHint = { ids: g.ids, line: lineRead }; try { return mayAttachL(p, { browserKey: l.browserKey, conversationKeys: g.keys || keysOfKey(l.browserKey), taskIds: g.ids, groupsUnreadable: notNow }); } finally { lineHint = null; } })();
       if (may.ok) { clearUnread(profileId, l.browserKey); continue; }   // row B-a64a: a readable judgement clears the lease's unread clock
-      if (VIA_KEEPS.includes(may.code)) { if (may.code === 'exit_unread') out.undecided.push(l.browserKey); continue; }   // row B-1c15: the computer's half could not be asked, so nothing is taken from anybody
+      if (VIA_KEEPS.includes(may.code)) { if (may.code === 'exit_unread') { out.undecided.push(l.browserKey); (out.machinesUnread = out.machinesUnread || []).push(l.browserKey); } continue; }   // row B-1c15: the computer's half could not be asked, so nothing is taken from anybody
       if (viaOnly && may.code !== 'exit_not_allowed' && may.code !== 'groups_unreadable') continue;   // row B-1c15
       // row B-a64a (r9250 (5)): A THROW IS «NOT READ», NEVER «NO» — a judgement whose keys read threw is marked and kept, never ended
       if (g.keysUnread) { markUnread(p, l.browserKey, l.sessionId || null); out.undecided.push(l.browserKey); continue; }
@@ -12300,9 +12305,9 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     catch (e) { log.warn?.(`[browser] ${rec.profileId}: the egress notice was not filed (${e && e.message})`); }
   }
   /** A record removed ⇒ its proxy closed (removeProfile). */
-  function dropEgress(profileId) { const k0 = String(profileId || ''), e = egressProxies.get(k0); viaNextRun(k0); proxyCreds.delete(k0); viaStarter.delete(k0); viaTried.delete(k0); viaPlace.delete(k0); exitsOf()?.endProfile?.(k0); if (!e) return; egressProxies.delete(k0); e.px.close().catch(() => {}); }   // B-8b87: its login leaves memory with it
+  function dropEgress(profileId) { const k0 = String(profileId || ''), e = egressProxies.get(k0); if (viaRuns.has(k0) || (e && e.of && e.of.via)) viaNextRun(k0); proxyCreds.delete(k0); viaStarter.delete(k0); viaTried.delete(k0); viaPlace.delete(k0); exitsOf()?.endProfile?.(k0); if (!e) return; egressProxies.delete(k0); e.px.close().catch(() => {}); }   // B-8b87: its login leaves memory with it
   /** row B-1c15: NO BROWSER OF IT GOES OUT BY A PAIRED COMPUTER ANY MORE (it ended by itself, a start brought none, the next one goes another way): the network is given back, and a forwarder that names the computer goes with it, so that nobody is judged by the way of before */
-  function viaOver(profileId) { viaNextRun(profileId); const e = egressProxies.get(String(profileId || '')); if (e && e.of && e.of.via) dropEgress(profileId); else exitsOf()?.endProfile?.(String(profileId || '')); }
+  function viaOver(profileId) { const id = String(profileId || ''), e = egressProxies.get(id); if (e && e.of && e.of.via) dropEgress(id); else { if (viaRuns.has(id)) viaNextRun(id); exitsOf()?.endProfile?.(id); } }
   // ── THE EXIT CHECK (the owner 2026-11-17 «A就行» — PURE rules src/browser-exit.js; its one request src/server/browser-exit-check.js).
   // A person presses «Check the exit…»: the profile's proxy EXIT read through ITS OWN forwarder from the owner's check address
   // (`browser.exitCheckUrl`), NOTHING kept until the person confirms (keepEgress); never a timer, never a launch.
@@ -12436,7 +12441,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
   //    as somebody with the right drives the browser, and what does not go out is answered by its name: never sent another way ──
   const viaPlace = new Map();   // profile id → { timezone, language, at }: what the computer said of itself as this browser was started; kept for that run
   const startWays = new Map();   // profile id → what a start that is under way has decided of its way out (profileProxyFor's answer), for its engine: a way that a person saves meanwhile holds from the next start, for the forwarder as for the lend
-  const viaStarter = new Map(), viaTried = new Map();   // profile id → the conversation that started it (null: a person) · … → { at, refused }: when the way was asked for again behind a start, and why it was not given
+  const viaStarter = new Map(), viaTried = new Map();   // profile id → the conversation that started it (null: nobody's) · … → { at, refused, busy, read }: when the way was asked for again behind a start, why it was not given, and whether a page read meanwhile that it is being opened
   const viaOrigin = (via) => `exit:${via.host}:${via.reach}`;
   /** does anybody who may use that machine's network drive this browser? A person's hands on it; a lease whose conversation may; while nobody drives, whoever started it. A list that cannot be read takes nothing away here: the keeper's own re-judge
    *  and its bound decide about that lease */
@@ -12451,10 +12456,13 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
   const viaBy = (act) => act || 'system:browser';   // whoever pressed the start; an agent's, a restart of this server and a way lent anew are nobody's press
   const VIA_CODES = { op_not_allowed: 'exit_forbidden', 'hosts-unread': 'exit_unread' };   // (the machine's own no, and a list of machines that cannot be read, by names of this road: the page has a sentence for each)
   /** WHICH RUN OF ITS BROWSER A LEND IS FOR: a number a profile, the next one at each start and as a way is let go. An ask of the run before, whose door was slow to open, is no answer for this one: it would have taken the way of the new browser down and sent it out by the computer of before */
-  const viaRuns = new Map(), viaRunOf = (id) => viaRuns.get(String(id || '')) || 0, viaNextRun = (id) => { viaRuns.set(String(id || ''), viaRunOf(id) + 1); };
-  async function viaLend(profileId, via, { act = null, not = '' } = {}) {
+  //  (one count for all, so a number that was forgotten with its profile's record comes to nobody again)
+  let viaRun = 0; const viaRuns = new Map(), viaRunOf = (id) => viaRuns.get(String(id || '')) || 0, viaNextRun = (id) => { viaRuns.set(String(id || ''), ++viaRun); };
+  /** whose start it was, for the hub's own audit line: a conversation, by its id; a person (null); or nobody's, a heal's or a way lent anew to a browser that no person began */
+  const PERSONS_START = /^(user$|browse yourself$|used here by the user|restarted by the user)/, viaWhose = (via, act, why) => (via.by ? conversationOfKey(via.by) || via.by : act || PERSONS_START.test(String(why || '')) ? null : 'system');
+  async function viaLend(profileId, via, { act = null, not = '', why = (reg.browsers[profileId] || {}).startedBy } = {}) {
     const run = viaRunOf(profileId), x = exitsOf(); if (!x) throw namedError('exit_failed', `${not}this server lends no paired computer's network`);
-    try { return await x.lendProfile(String(profileId), { hostId: via.host, reach: via.reach, by: viaBy(act), starter: via.by ? conversationOfKey(via.by) || via.by : null, stands: () => viaRunOf(profileId) === run && viaStands(String(profileId), via) }); }
+    try { return await x.lendProfile(String(profileId), { hostId: via.host, reach: via.reach, by: viaBy(act), starter: viaWhose(via, act, why), stands: () => viaRunOf(profileId) === run && viaStands(String(profileId), via) }); }
     catch (e) { const c = (e && e.code) || 'exit_failed'; throw namedError(VIA_CODES[c] || c, `${not}${(e && e.message) || 'the paired computer could not be reached'}`, { computer: via.host }); }
   }
   /** …lent anew to a browser that runs and whose way was taken back (whoever drove it lost the right): its first request goes then. What fails is said at that request */
@@ -12462,17 +12470,21 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     const e = egressProxies.get(String(p.id)), via = e && e.of && e.of.via, r = via ? exitsOf()?.profileUpstream?.(String(p.id)) : null; if (!r || !r.refused || !['exit_taken', 'exit_not_open'].includes(r.refused.code)) return;
     try { await viaLend(p.id, via); viaTried.delete(String(p.id)); } catch { /* asked again, and answered by its name, at its next request */ }
   }
-  /** …asked for again behind whoever meets it closed, one ask at a time; as it opens, or is refused by another name than before, the pages hear it (the card and the live view say what the last one met) → what the ask before this one met */
-  function viaAskAgain(id, via) {
-    const had = viaTried.get(id); if (had && had.busy && now() - had.at < 30000) return had;
-    const t = { at: now(), refused: had ? had.refused : null, busy: true }; viaTried.set(id, t);
+  /** …asked for again behind whoever meets it closed, one ask at a time; as it opens, or is refused by another name than before, the pages hear it (the card and the live view say what the last one met). `tell`: the computer is back, or the vault opened: they hear a refusal by the same name too, and an ask from before that is still under way is asked once more where it fails, for what it meets is from before → what the ask before this one met */
+  function viaAskAgain(id, via, tell = false) {
+    const had = viaTried.get(id); if (had && had.busy && now() - had.at < 30000) { if (tell) had.read = had.again = true; return had; }
+    const t = { at: now(), refused: had ? had.refused : null, busy: true, read: tell }; viaTried.set(id, t);
     viaLend(id, via).then(() => { if (viaTried.get(id) === t) viaTried.delete(id); notify(); }, (e) => {
-      const was = t.refused && t.refused.code; t.busy = false; t.refused = { code: (e && e.code) || 'exit_failed', sentence: String((e && e.message) || '') };
+      const was = t.refused && t.refused.code; t.busy = false; if (t.again && viaTried.get(id) === t) { exitsOf()?.triedAnew?.(); viaAskAgain(id, via, true); return; }
+      t.refused = { code: (e && e.code) || 'exit_failed', sentence: String((e && e.message) || '') };
       if (!had) log.warn?.(`[browser] ${id}: the way out by its paired computer is not open (${t.refused.code})`);
-      if (t.refused.code !== was) notify();
+      if (t.read || t.refused.code !== was) notify();   // (a page that read «being opened» meanwhile hears that it is no more)
     });
     return had;
   }
+  /** what the way of a running browser met, by its name: while it is asked for, that it is being opened, unless the ask before was refused for a reason that asking again does not change */
+  const PASSING = ['exit_asleep', 'exit_failed', 'exit_not_open'];
+  function viaMet(id, page = false) { const t = viaTried.get(id), c = (t && t.refused && t.refused.code) || null; if (!t || !t.busy || (c && !PASSING.includes(c))) return c; if (page) t.read = true; return 'exit_opening'; }   // (`page`: a page is shown it, and hears how it went)
   const viaShut = (r) => !!r && !!r.refused && ['exit_not_open', 'exit_taken'].includes(r.refused.code);
   /** …asked at each request. A hub that found the browser running has lent nothing yet: it asks for the way again, at most every few seconds, and this one request is answered with the sentence */
   function viaUpstreamOf(profileId, via) {
@@ -12480,16 +12492,19 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     if (!x || !viaShut(r)) return r;
     const had = viaTried.get(id);   // (taken: somebody with the right may drive it since)
     if (!had || now() - had.at > 3000) viaAskAgain(id, via);
-    return had && had.refused ? { refused: had.refused } : r;
+    const t = viaTried.get(id), met = x.asleep(via.host) ? 'exit_asleep' : viaMet(id); if (!met || (met === 'exit_opening' && r.refused.code !== 'exit_not_open')) return r;
+    return { refused: t && t.refused && t.refused.code === met ? t.refused : { code: met, sentence: require('../exit-reach.js').profileExitText(met, { machine: viaName(via) }) } };
   }
-  /** a paired computer came or went: the pages with a browser that goes out by it hear what became of it. As it comes back, the way of each such browser that is not open (this server started again meanwhile) is asked for at once: nobody's first page has to meet it closed */
-  function exitMoved(hostId) {
-    if (!loaded) return false; const x = exitsOf(), id = String(hostId || ''); let on = false;
+  /** a paired computer came or went: the pages with a browser that goes out by it hear what became of it. As it comes back, the way of each such browser that is not open (this server started again meanwhile) is asked for at once: nobody's first page has to meet it closed;
+   *  the pages hear of that one when it is open or was refused, not before. No computer named: the vault opened, and with it what a computer over SSH is reached by: each such way that is not open is asked for once more */
+  function exitMoved(hostId = null) {
+    if (!loaded) return false; const x = exitsOf(), id = hostId === null ? null : String(hostId); let on = false, tell = false;
     for (const p of reg.profiles) {
-      const rec = reg.browsers[p.id], via = B.isLiveBrowser(rec) && rec.egress ? viaOfRecord(rec.egress.via) : null; if (!via || via.host !== id) continue; on = true;
-      if (x && egressProxies.has(String(p.id)) && !starting.has(p.id) && !x.asleep(id) && viaShut(x.profileUpstream(String(p.id)))) viaAskAgain(String(p.id), via);
+      const rec = reg.browsers[p.id], via = B.isLiveBrowser(rec) && rec.egress ? viaOfRecord(rec.egress.via) : null; if (!via || (id !== null && via.host !== id)) continue; on = true;
+      if (x && egressProxies.has(String(p.id)) && !starting.has(p.id) && !x.asleep(via.host) && viaShut(x.profileUpstream(String(p.id)))) viaAskAgain(String(p.id), via, true);
+      else tell = true;
     }
-    if (on) notify(); return on;
+    if (tell) notify(); return on;
   }
   /** a machine's list, a machine or a conversation changed (src/exit-proxy.js onRejudged): whoever drives a browser that goes out by one is judged again, as by a change of the profile's own list */
   function exitsRejudged() {   // (only what the computer's list decides: what the profile's own does is its own re-judge's, with its words)
@@ -12523,7 +12538,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     if (v.via && !starts) throw namedError('exit_external_browser', `"${p.label}" attaches to a browser VibeSpace does not start — that browser leaves by its own settings; choose no computer for it to go out by`);
     if (v.via) {   // row B-1c15: by a paired computer
       proxyCreds.delete(String(p.id)); viaNextRun(p.id); const via = { ...v.via, by: browserKey ? B.parentKeyOf(String(browserKey)) : null };
-      await viaLend(p.id, via, { act, not: `"${p.label}" was not started — ` }); viaStarter.set(String(p.id), via.by);
+      await viaLend(p.id, via, { act, why, not: `"${p.label}" was not started — ` }); viaStarter.set(String(p.id), via.by);
       viaPlace.delete(String(p.id)); { const set = ENV.environmentOf(p).environment || {}; if (['timezone', 'language'].some((k) => set[k] && set[k].mode === ENV.MODES.AUTO)) { const f = await exitsOf().localeOf(via.host, { by: viaBy(act) }); if (f) viaPlace.set(String(p.id), { ...f, at: now() }); } }   // «Automatic»: one that does not say it in time keeps no browser from starting
       return { label: p.label, via };
     }
@@ -14489,7 +14504,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     exitsRejudged, // row B-1c15: a machine's list changed: whoever drives a browser that goes out by it
     exitMoved, goesOutBy: (id) => viasOf(profile(String(id || ''))).length > 0,
     exitRefuses: (id, f = {}) => { const p = profile(String(id || '')), v = p && viasOf(p).length ? mayAttachL(p, { browserKey: f.browserKey, conversationKeys: f.conversationKeys || keysOfKey(f.browserKey), taskIds: f.taskIds || [], groupsUnreadable: !!f.groupsUnreadable, forkOf: f.forkOf || null }) : null; return !!v && (v.code === 'exit_not_allowed' || (VIA_KEEPS.includes(v.code) && v.code)); },   // …for the list an agent is shown: true, or by its name why it cannot be said now
-    exitRefusal: (id, f = {}) => { const p = profile(String(id || '')); return p && !isEph(p) ? viaRefuses(p, { browserKey: f.browserKey, conversationKeys: f.conversationKeys || keysOfKey(f.browserKey), taskIds: f.taskIds || [], groupsUnreadable: !!f.groupsUnreadable, forkOf: f.forkOf || null }) : null; },   // …and before a pick is written, or a claim taken: null, or the refusal
+    exitRefusal: (id, f = {}) => { const p = id && typeof id === 'object' ? { label: String(id.label || ''), exitVia: id.exitVia } /* (one that is about to be made: judged before anything is) */ : profile(String(id || '')); return p && !isEph(p) ? viaRefuses(p, { browserKey: f.browserKey, conversationKeys: f.conversationKeys || keysOfKey(f.browserKey), taskIds: f.taskIds || [], groupsUnreadable: !!f.groupsUnreadable, forkOf: f.forkOf || null }) : null; },   // …and before a pick is written, or a claim taken: null, or the refusal
     exitLeavesOut,   // …and whom one of them leaves out
     exitOffers: (o) => { const x = exitsOf(); return x ? x.offers(o) : Promise.resolve([]); }, // …the computers that a person's «Goes out by» offers
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog

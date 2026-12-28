@@ -457,14 +457,14 @@ router.patch('/api/browser/profiles/:id', async (req, res) => {
       asker = await ctx.keyForPickedSession(patch.asked);
       if (!asker.ok) return res.status(STATUS[asker.code] || 409).json({ error: asker.error, code: asker.code });
     }
-    const r = asker ? k.letAsker(req.params.id, asker.key, answerTo(req)) : k.updateProfile(req.params.id, patch, { knownKeys });
+    const r = asker ? k.letAsker(req.params.id, asker.key, answerTo(req)) : k.updateProfile(req.params.id, patch, { knownKeys }), person = !isAgentBearer(req) && !require('../write-origin.js').pressBearer(req.headers);
     // a narrowing's detached conversations each hear it on their next message (layer ②, zero billed turns)
     for (const d of r.detached || []) {
       const s = d.sessionId ? ctx?.activeSessions?.get?.(d.sessionId) : null;
       if (!s || typeof ctx?.notice !== 'function') continue;
       try { ctx.notice(d.sessionId, s, { ...B.profileChangeNotice({ was: r.profile.label, now: '', by: 'user', handles: [] }), kind: 'browser-profile' }); } catch { /* optional */ }
     }
-    require('./browser.js').answerKept(k, res, r);   // row B-10dd: once the profile is on disk
+    require('./browser.js').answerKept(k, res, person ? r : { ...r, profile: B.withoutExit(r.profile) });   // row B-10dd: once the profile is on disk; row B-1c15: an agent's answer names no computer's network
   } catch (e) { fail(res, e); }
 });
 router.post('/api/browser/profiles/:id/forget', async (req, res) => {

@@ -1,4 +1,4 @@
-// THE BROWSER KEEPER OVER A NETWORK THAT IS LENT (row B-1c15), shared by test-exit-keeper and test-exit-keeper-turns: the REAL keeper (src/server/browser-keeper.js) over the hub, its machines and the site of scripts/lib/exit-world.mjs, with the stand-in
+// THE BROWSER KEEPER OVER A NETWORK THAT IS LENT (row B-1c15), shared by test-exit-keeper, -turns, -ends and -back: the REAL keeper (src/server/browser-keeper.js) over the hub, its machines and the site of scripts/lib/exit-world.mjs, with the stand-in
 // browser of the browser suites. In-process: loopback sockets, the stand-in browser, stand-in machines. No name is looked up: whatever would leave by this server itself is counted by a stand-in lookup (`direct`).
 import { anchored, scratch } from '../scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -27,11 +27,11 @@ export async function keepersOf(tag) {
   let nth = 0, ahead = 0;
   /** the KEEPER of this hub over a data folder; `direct`: how often something was about to leave by this server itself */
   function keeper(h, { dir = path.join(ROOT, `data-${++nth}`), mod = K, tailnet = null } = {}) {
-    fs.mkdirSync(dir, { recursive: true }); const direct = [], told = [], ended = [];
-    const k = mod.create({ dataDir: dir, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(Object.keys(NAMES)), install: false, tickMs: 3600e3, now: () => Date.now() + ahead, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, userTodos: { add: () => ({ id: 'u1' }) },
+    fs.mkdirSync(dir, { recursive: true }); const direct = [], told = [], ended = [], lines = [];
+    const k = mod.create({ dataDir: dir, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(Object.keys(NAMES)), install: false, tickMs: 3600e3, now: () => Date.now() + ahead, log: { log: (l) => lines.push(String(l)), warn() { }, error() { } }, hostKnown: () => false, userTodos: { add: () => ({ id: 'u1' }) },
       conversationKeysForKey: (bk) => ({ keys: NAMES[bk] ? [NAMES[bk]] : [], live: true }), taskIdsForKey: () => ({ ids: [], unreadable: false, live: true }), egressResolve: (name) => { direct.push(name); return '127.0.0.1'; }, exits: () => h.ex, tellEnded: (l) => ended.push(...l.map((d) => d.browserKey)), broadcast: (m) => told.push(m.type), ...(tailnet ? { tailnet } : {}) });
     h.ex.onRejudged = () => k.exitsRejudged();
-    k.direct = direct; k.dir = dir; k.row = (id) => k.list().profiles.find((x) => x.id === id) || {}; k.heard = told; k.ended = ended; k.over = async () => { k.shutdown(); await k._forwardersClose(); };
+    k.direct = direct; k.dir = dir; k.lines = lines; k.row = (id) => k.list().profiles.find((x) => x.id === id) || {}; k.heard = told; k.ended = ended; k.over = async () => { k.shutdown(); await k._forwardersClose(); };
     k.shop = (more = {}) => k.createProfile({ label: 'Shop', exitVia: { host: 'mac', reach: 'public' }, ...more }, { owner: { kind: 'instance', id: null } });
     k.told = () => { const c = (fake.launches().at(-1) || {}).config || {}, l = Array.isArray(c.args) ? c.args : String(c.args || '').split(/\s*[,\n]\s*/); return l.filter((a) => a.startsWith('--proxy-') || a.startsWith('--force-webrtc')); };
     k.port = (id) => ((k._reg().browsers[id] || {}).egress || {}).port || 0;

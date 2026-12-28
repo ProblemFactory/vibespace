@@ -48,10 +48,11 @@ export function mountWayField(container, { app = null, proxy = '', credential = 
   }
   /** whom the chosen computer leaves out: asked as it is chosen, and again as its list, or the profile's in the same form, changes */
   let out = null, leftOut = { host: '', text: '' }, turn = 0;
+  const unknown = () => t('Which conversations this computer leaves out is not known right now.');   // (never an empty line, which reads as nobody)
   const showLeftOut = () => { if (out) { out.textContent = leftOut.host === host ? leftOut.text : ''; out.style.display = out.textContent ? '' : 'none'; } };
   function sayLeftOut() {
     const w = who(), mine = (rows || []).find((r) => r.id === host), my = ++turn; showLeftOut(); if (!mine || !w) { leftOut = { host, text: '' }; showLeftOut(); return; }
-    Promise.resolve(fetchJson('/api/browser/exit-computers/left-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: mine.id, ...w }), byItself: true })).then((r) => { if (my !== turn) return; leftOut = { host: mine.id, text: r && r.ok ? leftOutWords(r, mine.name, t) : '' }; showLeftOut(); }, () => { /* the refusal at its first command says it */ });
+    Promise.resolve(fetchJson('/api/browser/exit-computers/left-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: mine.id, ...w }), byItself: true })).then((r) => { if (my !== turn) return; leftOut = { host: mine.id, text: r && r.ok ? leftOutWords(r, mine.name, t) : unknown() }; showLeftOut(); }, () => { if (my === turn) { leftOut = { host: mine.id, text: unknown() }; showLeftOut(); } });
   }
   function draw() {
     for (const [k, w] of Object.entries(ways)) w.input.checked = k === way;
