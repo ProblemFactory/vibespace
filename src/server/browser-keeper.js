@@ -1333,14 +1333,15 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  writer's bound: 30 s, 10 s in a pod). `keptAnswer(answer)`: the registry as it is now is on disk ⇒ answer(true); its write failed,
    *  or is not there at the bound (the same; a route hands its reply's own) ⇒ answer(false): owed, the writer retries. ONCE, on the
    *  writer's synchronous road (its durable): an answer made while the hub stops goes out inside the exit's flush. The writer takes acts in
-   *  the order they came: a new conversation's first record, handed to it later, goes behind the registry with its pin. */
+   *  the order they came: a new conversation's first record, handed to it later, goes behind the registry with its pin; but where a third
+   *  file holds the writer's line for whole files, the registry waits behind it, and the new record, a file with no line yet, may land first. */
   function keptAnswer(answer, { timeoutMs = null } = {}) {
     let said = false; const say = (ok) => { if (said) return; said = true; answer(ok); };
     try { const W = writerOf(), bound = timeoutMs || (Number.isFinite(W.graceMs) && W.graceMs > 0 ? require('../store-pace.js').syncBoundMs(W.graceMs) : 30000), p = W.durable(storeKey, { timeoutMs: bound, answer: (ok) => say(ok === true) }); if (p && typeof p.then === 'function') p.then((ok) => say(ok === true), () => say(false)); } catch { say(false); }   // (a stand-in's promise alone answers too)
   }
-  const registryKept = () => new Promise((resolve) => { keptAnswer(resolve); });
-  /** commit, then what follows the save awaits its landing (a launch; a switch's answer) → whether it is on disk */
-  function commitKept() { commit(); return registryKept(); }
+  const registryKept = (o) => new Promise((resolve) => { keptAnswer(resolve, o); });
+  /** commit, then what follows the save awaits its landing (a launch; a switch's answer) → whether it is on disk. `o`: keptAnswer's own (a reply's bound) */
+  function commitKept(o) { commit(); return registryKept(o); }
   /** the census cure ((b) — a word to a person follows the save): a proposal's card is shown over a record ON DISK — it rides the
    *  landing (never a card whose press would find nothing after a kill) */
   function cardOnLanding(entry, what) { commit(); rideLanding(() => emitProposal(entry), { what, timeoutMs: null }); }
@@ -3683,6 +3684,10 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** row B-456e U2: this computer may itself be another VibeSpace's paired machine — a profile's folder there carries whose it is
    *  (`.vibespace-owner`, src/browser-serve.js) → 'none' | 'mine' | 'another' | 'unreadable'. One small file; asked at a door or a listing. */
   function folderOwner(dir) { const o = require('../browser-serve.js').ownerOf(String(dir)); return o.state !== 'named' ? o.state : hub.id && o.hub === hub.id ? 'mine' : 'another'; }
+  /** THE FOLDER OF A REMOVED PROFILE, ON ITS WAY ASIDE (row B-10dd, 主开发 r18701): its record has left memory, and the folder is moved in the step in which that is on the disk (`aside`). No row names it
+   *  until then, and it is nobody's leftover all the same: not listed in Housekeeping, not set aside a second time, not adopted under a new record that would lose it at the landing */
+  const goingAside = new Set();
+  const goesAside = (dir) => [...goingAside].some((d) => d === String(dir) || F.sameRealDir(d, dir) === true);
   /** row B-1c15: what a conversation's own browser hands on to the profile that its folder becomes, with the sites it has signed in to: it follows this server's exit where it did, has what a person set for it, and is told this machine's own
    *  language where it was told another */
   const handedOn = (was) => ({ follows: ENV.followsServer(was), environment: was.environment ? JSON.parse(JSON.stringify(was.environment)) : null, languageTold: !!was.languageTold || serverExitTold() });
@@ -3691,6 +3696,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const here = (p) => p.dir === String(dir) || (!!p.dir && F.sameRealDir(p.dir, dir) === true), have = named().find((p) => !p.host && here(p)); // verify F1: one identity per directory — verify r2 (Y1e): never a paired machine's record (its path names another machine)
     if (have) return { profile: pview(have), created: false };
     try { if (!fs.statSync(dir).isDirectory()) return { profile: null, created: false, why: `${dir} is not a directory` }; } catch { return { profile: null, created: false, why: `${dir} does not exist` }; }
+    if (goesAside(dir)) return { profile: null, created: false, why: `${dir} belongs to a browser profile that is being removed: it is set aside by itself as soon as that is on the disk` };
     { const o = folderOwner(dir); if (o === 'another' || o === 'unreadable') return { profile: null, created: false, why: o === 'another' ? `${dir} is a browser profile of another VibeSpace, which uses this computer as a paired machine` : `${dir} says whose browser profile it is, and that could not be read` }; }
     // row B-1c15: a conversation's own browser had this folder (its agent takes in the one it keeps): the record of that browser is no profile, one is made here, and it goes on as that browser did. A folder that no record names is told nothing
     const was = legacy ? null : reg.profiles.find((x) => isEph(x) && here(x));
@@ -3837,13 +3843,14 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       let passkeys = 0; try { passkeys = passkeyDrop ? Number(passkeyDrop(id)) || 0 : 0; } catch (e) { log.warn?.(`[browser] the passkeys of ${id} were not removed — ${e && e.message}`); }
       for (const fn of [...profileDropListeners]) { try { fn(id); } catch { /* best effort */ } }
       if (passkeys) log.log?.(`[browser] profile ${id}: its ${passkeys} passkey(s) removed with it`);
+      goingAside.delete(p.dir);
       if (aside) { try { aside(); } catch (e) { log.warn?.(`[browser] profile ${id}: its folder was not moved aside at its removal's landing (${(e && e.code) || 'error'})`); } }
       const onMachine = machine ? (keeps ? Promise.resolve(keptOnMachine(machine, keeps)) : removeOnMachine(id, { profile: machine, act })) : null;   // a promise: the machine's own op, asked only now — or nothing asked (r12468)
       return { passkeys, onMachine };
     };
     if (isEph(p)) log.log?.(`[browser] ephemeral browser record ${id} removed with its conversation ${p.owner.id}${p.dir ? ' (its scratch directory ' + p.dir + ' is browser-env\'s sweep to reclaim)' : ''}`);
     else log.log?.(`[browser] profile ${id} removed from the registry (its directory ${p.dir} is kept — deletion is a human act)`);
-    let ran = null;
+    let ran = null; if (aside && p.dir) goingAside.add(p.dir);
     const landing = sweep ? Promise.resolve({ landed: true, value: (ran = step()) }) : rideLanding(() => (ran = step()), { what: `profile ${id}'s removal`, timeoutMs: replyMs });
     // the answer: `passkeys` once the step ran here (a store with nothing owed runs it at once); `landing` (not a field of the
     // answer — a caller awaits it) resolves {landed, value: {passkeys, onMachine}} at the landing or at `replyMs`
@@ -12589,7 +12596,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       log.log?.(`[browser] ${p.id}: switch ${from} → ${to} proposed by ${by.kind}${browserKey ? ' ' + browserKey : ''} (${v.reason})`);
       return { ok: true, mode: 'proposal', from, to, reason: v.reason, affected: v.affected, seats: v.seats, text: `switch "${p.label}" from ${from} to ${to}`, detail: `${v.reason}. Sessions affected: ${v.affected.join(', ') || 'none'}.${v.fingerprint ? ' ' + v.fingerprint : ''}` };
     }
-    switching.add(p.id); let done = null;
+    switching.add(p.id); let done = null, itself = false;   // `itself`: the new backend is on the disk
     const reopened = [];
     try {
       const rec0 = reg.browsers[p.id];
@@ -12598,7 +12605,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       p.provider = to;
       if (makeDefault) p.defaultBackend = to;
       p.lastSwitchAt = now();
-      commit();   // (the start below lands it with its own record, before Chrome)
+      commit();   // (the start below lands it with its own record, before Chrome; a paired machine's waits for no landing)
+      keptAnswer((ok) => { itself = ok; });
       let browser;
       try { browser = await start(p.id, { why: `switch ${from} → ${to}`, act }); }
       catch (e) {
@@ -12624,7 +12632,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       commit();
       log.log?.(`[browser] ${p.id} switched ${from} → ${to} by ${by.kind}${browserKey ? ' ' + browserKey : ''}: ${reopened.length} lease tab(s) re-opened${v.ladder && v.ladder.disagreement ? ', version stamps disagreed (' + v.ladder.disagreement.recorded + ' vs ' + v.ladder.disagreement.dir + ', took ' + v.ladder.disagreement.taken + ')' : ''}`);
       return done = { ok: true, mode: 'switch', from, to, ladder: v.ladder, seats: v.seats, reopened, browser, chip: chipFor(p), profile: B.publicProfileView(p) };
-    } finally { switching.delete(p.id); if (!(await commitKept()) && done) Object.assign(done, { notOnDisk: true, code: 'finishes-on-landing' }); }   // the answer waits for the landing, and says where it is not there
+    // the answer waits for the last landing as long as a reply does (主开发 r18701; the writer's own bound is longer than an agent's command waits). Not there ⇒ said, but only where the new backend itself is not on the disk:
+    // what is out otherwise is the re-opened tabs' ids and the version read back, and a restart undoes nothing of the switch
+    } finally { switching.delete(p.id); if (!(await commitKept({ timeoutMs: 20000 })) && done && !itself) Object.assign(done, { notOnDisk: true, code: 'finishes-on-landing' }); }
   }
   /** §7.4 step 4, shared by the backend switch and Change build… (lane browser-admin 2a): every lease's tab re-opened in
    *  the NEW browser at its last URL, under the lease's own session over the CDP url (never the directory), the SAME
@@ -14059,6 +14069,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     detachGrants, // lane lg-store-writes, the moved2 cure 2: a keeper that ends (a migration's private one) answers no grant change
     whenLanded, // lane lg-store-writes, the moved2 cure 2: a reply / a login fill waits (bounded) for the registry as it is now
     keptAnswer, // row B-10dd: a route's answer after an act, once the registry as it is now is on disk (or its write failed)
+    goesAside, // row B-10dd (主开发 r18701): is this the folder of a removed profile whose removal is not on the disk yet (browser-trace's list and its set-aside ask it)
     _ledgerLanded: ledgerLanded, // B-574d browser-stores 6/8: a suite's read of the lineage ledger after an act (its lines on disk)
     requestsAnswer, // B-574d browser-stores 8/8: a person's Done's answer road (after the takeover queue landed)
     _recordsLanded: () => recordsLanded(), // 8/8: a suite's read of a record after an act (this keeper's records on disk)

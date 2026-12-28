@@ -833,9 +833,9 @@ console.log('— ⑤b the moved line\'s must 3: a Forget\'s four steps carry the
   const KSRC3 = fs.readFileSync(path.join(REPO3, 'src/server/browser-keeper.js'), 'utf8');
   const SKIP = "    if (lineageMoved && p.dir) lineageLedger('retire-skipped-forget', { dir: dirKeyOf(p.dir), id });\n    else {\n";
   ok(KSRC3.split(SKIP).length === 2, 'control setup: the removal\'s skip of a Forget\'s lineage is found once in browser-keeper.js');
-  const walk = async (Kmod, name) => {
+  const walk = async (Kmod, name, { Rmod = R, refuses = false } = {}) => {   // `refuses`: the storage takes no rename of that folder
     const D3 = path.join(ROOT, name), H3 = path.join(ROOT, name + '-home'), AB3 = path.join(H3, '.agent-browser'), FD = path.join(AB3, 'vs-forget-walk');
-    fs.mkdirSync(D3, { recursive: true }); fs.mkdirSync(FD, { recursive: true, mode: 0o700 });
+    fs.mkdirSync(D3, { recursive: true }); fs.mkdirSync(path.join(FD, 'Default'), { recursive: true, mode: 0o700 });
     const rtEnv3 = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME: H3 };
     const kb = Kmod.create({ dataDir: D3, homeDir: H3, env: () => rtEnv3, broadcast: () => { }, serverSetting: (k) => settings[k], serverNotice: null, getTelemetry: () => null, liveKeys: () => new Set(), runtime: F.createBrowserRuntime({ env: rtEnv3 }), facts: F.createBrowserFacts({ env: rtEnv3 }), log: quiet, now, install: false });
     const p = kb.adoptDirectory({ label: 'to-forget', dir: FD }).profile;
@@ -844,14 +844,15 @@ console.log('— ⑤b the moved line\'s must 3: a Forget\'s four steps carry the
     const steps = [];
     for (const nm of ['lineageKeyOf', 'moveDirLineage', 'removeProfile']) { const f = kb[nm]; kb[nm] = (...a) => { const r = f(...a); steps.push(`${nm}:${keys()}`); return r; }; }
     const rs = fs.renameSync;
-    fs.renameSync = function (a, b, ...x) { const r = rs.call(this, a, b, ...x); if (String(a) === FD) steps.push(`rename:${keys()}`); return r; };
-    const bt = R.create({ dataDir: D3, homeDir: H3, keeper: kb, bridge: fakeBridge(), serverSetting: (k) => settings[k], broadcast: () => { }, log: quiet, now, execFileImpl: fakeDu, sweepEveryMs: 0 });
+    fs.renameSync = function (a, b, ...x) { if (refuses && String(a) === FD) { steps.push('refused'); throw Object.assign(new Error('a placed refusal'), { code: 'EACCES' }); } const r = rs.call(this, a, b, ...x); if (String(a) === FD) steps.push(`rename:${keys()}`); return r; };
+    const bt = Rmod.create({ dataDir: D3, homeDir: H3, keeper: kb, bridge: fakeBridge(), serverSetting: (k) => settings[k], broadcast: () => { }, log: quiet, now, execFileImpl: fakeDu, sweepEveryMs: 0 });
     let fr = null, err = null; try { fr = await bt.forgetProfile(p.id); } catch (e) { err = e && e.message; } finally { fs.renameSync = rs; }
     require(path.join(REPO3, 'src/store-writer.js')).storeWriter().flushSync();   // the registry's write is the store writer's: landed before the file is read
     const disk = JSON.parse(fs.readFileSync(path.join(D3, 'browser-profiles.json'), 'utf8'));
     const onDisk = Object.keys(disk.dirHosts || {}).filter((k) => k === FD || k.startsWith(FD + '.')).map((k) => (k === FD ? 'old' : 'new')).join('|') || '-';
+    const listed = refuses ? (await bt.orphans()).orphans.some((o) => o.dir === FD) : null;
     try { kb.shutdown(); } catch { }
-    return { err, moved: !!(fr && fr.to) && fs.existsSync(fr.to) && !fs.existsSync(FD), steps: steps.join(' → '), onDisk };
+    return { ...(refuses ? { left: (fr && fr.left) || null, listed } : {}), err, moved: !!(fr && fr.to) && fs.existsSync(fr.to) && !fs.existsSync(FD), steps: steps.join(' → '), onDisk };
   };
   const w = await walk(K, 'forget-walk');
   ok(!w.err && gateOf(w.moved) && w.steps === 'lineageKeyOf:old → moveDirLineage:new → removeProfile:new → rename:new' && w.onDisk === 'new', 'must 3: a Forget\'s four steps — the remember (old path), the move (new name), the removal (STILL the new name), the rename (the new name) — and the registry ON DISK names the new name', w);
@@ -874,6 +875,37 @@ console.log('— ⑤b the moved line\'s must 3: a Forget\'s four steps carry the
   const stoppedX = await stops(mutantCopies('hk-forget-stop', REPO3).load('src/server/browser-trace.js', anchored(TSRC3, 'lineageMoved: exists, aside: moveAside });', 'lineageMoved: exists });', 'the folder behind an await'), 'behind-an-await'), 'forget-stop-mut');
   ok(!!stopped.at && stopped.at.first === 1 && !stopped.at.record && !stopped.at.old && stopped.at.aside === 1 && stopped.to, 'the hub stops right behind a Forget\'s removal: the record is gone from the disk, and the folder stands aside in the same step', stopped);
   ok(!!stoppedX.at && !stoppedX.at.record && stoppedX.at.old && stoppedX.at.aside === 0 && stoppedX.to, 'RED (the folder moved behind an await): the record is gone and the folder stands at its old path, named by nobody', stoppedX);
+  // 主开发 r18701: the storage refuses the folder's rename IN THE STEP OF THE LANDING (inside the writer's own settle): its lineage goes back to the name the folder has, there and on the disk, and Housekeeping lists it
+  const PUT_BACK = 'if (mv && mv.moved) { try { keeper.moveDirLineage(mv.key, p.dir); } catch { /* said by the keeper */ } } left = ', no = await walk(K, 'forget-refused', { refuses: true });
+  const noX = await walk(K, 'forget-refused-mut', { refuses: true, Rmod: mutantCopies('hk-forget-refused', REPO3).load('src/server/browser-trace.js', anchored(TSRC3, PUT_BACK, 'left = ', 'the lineage stays under the new name'), 'lineage-not-back') });
+  ok(!no.err && !no.moved && /it stays at /.test(no.left || '') && no.steps === 'lineageKeyOf:old → moveDirLineage:new → removeProfile:new → refused → moveDirLineage:old' && no.onDisk === 'old' && no.listed, 'the folder cannot be moved at the landing: it is said to stay, its lineage is back under the name it has, on the disk too, and Housekeeping lists it', no);
+  ok(noX.onDisk === 'new' && noX.listed, 'RED (the lineage is not put back): the registry names a folder that is not there, and the one that is there has none', noX);
+  // …and WHILE THE REMOVAL WAITS FOR THE DISK (its landing in the scene's hand) the folder is no leftover: not listed, not set aside, not adopted; its record has left memory, and nothing else names it
+  const goes = async (name, { Kmod = K, Rmod = R } = {}) => {
+    const D5 = path.join(ROOT, name), H5 = path.join(ROOT, name + '-home'), FD = path.join(H5, '.agent-browser', 'vs-forget-late'); fs.mkdirSync(D5, { recursive: true }); fs.mkdirSync(path.join(FD, 'Default'), { recursive: true, mode: 0o700 });
+    const env5 = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME: H5 }, writer = require(path.join(REPO3, 'src/store-writer.js')).storeWriter(), own = writer.afterLanding, waits = [];
+    const kb = Kmod.create({ dataDir: D5, homeDir: H5, env: () => env5, broadcast: () => { }, serverSetting: (k) => settings[k], serverNotice: null, getTelemetry: () => null, liveKeys: () => new Set(), runtime: F.createBrowserRuntime({ env: env5 }), facts: F.createBrowserFacts({ env: env5 }), log: quiet, now, install: false });
+    const p = kb.adoptDirectory({ label: 'to-forget', dir: FD }).profile, bt = Rmod.create({ dataDir: D5, homeDir: H5, keeper: kb, bridge: fakeBridge(), serverSetting: (k) => settings[k], broadcast: () => { }, log: quiet, now, execFileImpl: fakeDu, sweepEveryMs: 0 }); writer.flushSync();
+    const said = async (fn) => { try { await fn(); return 'done'; } catch (e) { return e.code || e.message; } }, listed = async () => (await bt.orphans()).orphans.some((o) => o.dir === FD);
+    writer.afterLanding = function (file, ...a) { return /browser-profiles\.json$/.test(String(file)) ? new Promise((r) => { waits.push(() => r(own.call(writer, file, ...a))); }) : own.call(writer, file, ...a); };
+    const out = {}; let fr = null;
+    try {
+      const f = bt.forgetProfile(p.id); for (let i = 0; i < 400 && !waits.length; i++) await new Promise((r) => setTimeout(r, 5));
+      Object.assign(out, { waits: waits.length, record: !!kb.profile(p.id), listed: await listed(), set: await said(() => bt.forgetOrphan(FD)), adopt: await said(() => bt.adoptOrphan({ dir: FD, label: 'kept after all' })), byAgent: kb.adoptDirectory({ label: 'kept by an agent', dir: FD }).profile ? 'done' : 'refused' });
+      writer.afterLanding = own; for (const go of waits) go(); fr = await f;
+    } finally { writer.afterLanding = own; }
+    out.then = { left: (fr && fr.left) || null, aside: !!(fr && fr.to) && fs.existsSync(fr.to), old: fs.existsSync(FD), named: kb._reg().profiles.filter((x) => x.dir === FD).length, listed: await listed() }; try { kb.shutdown(); } catch { }
+    return out;
+  };
+  const TM = mutantCopies('hk-forget-going', REPO3), late = await goes('forget-late');
+  ok(late.waits > 0 && !late.record && !late.listed && late.set === 'leased' && late.adopt === 'adopt_failed' && late.byAgent === 'refused', 'the removal is not on the disk yet: Housekeeping lists no leftover, and the folder is neither set aside nor adopted, by a person or by an agent', late);
+  ok(late.then.aside && !late.then.old && !late.then.left && late.then.named === 0 && !late.then.listed, '…and once it is, the folder goes aside as every other', late.then);
+  const lx = await goes('forget-late-list', { Rmod: TM.load('src/server/browser-trace.js', anchored(TSRC3, '.filter((c) => !isGoing(c.dir));', ';', 'listed while it goes'), 'listed-while-it-goes') });
+  ok(lx.listed, 'RED (the list does not ask): the folder stands there as nobody\'s', lx);
+  const sx = await goes('forget-late-set', { Rmod: TM.load('src/server/browser-trace.js', anchored(TSRC3, '    if (isGoing(real)) throw namedError(', '    if (false) throw namedError(', 'set aside while it goes'), 'set-aside-while-it-goes') });
+  ok(sx.set === 'done' && /it stays at /.test(sx.then.left || '') && !sx.then.old, 'RED (its set-aside does not ask): the folder is moved from under the Forget, which says that it stays where it no longer is', sx);
+  const ax = await goes('forget-late-adopt', { Kmod: TM.load('src/server/browser-keeper.js', anchored(KSRC3, '    if (goesAside(dir)) return { profile: null,', '    if (false) return { profile: null,', 'adopted while it goes'), 'adopted-while-it-goes') });
+  ok(ax.adopt === 'done' && ax.then.named === 1 && !ax.then.old, 'RED (its adoption does not ask): the folder is carried away from under its new record', ax);
 }
 BORN.sceneEnd('⑤ the real keeper and ⑤b the walk of a Forget', { last: true });
 

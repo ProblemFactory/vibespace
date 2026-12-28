@@ -2331,7 +2331,7 @@ console.log('⑬ every registry save of the browser keeper has its side (lands /
   const savesOf = (text) => {
     const out = {}; let fn = null;
     const DECL = /^  (?:async )?function ([A-Za-z0-9_$]+)\(|^  const ([A-Za-z0-9_$]+) = (?:async )?\(/;
-    const KINDS = { commitKept: /\bcommitKept\(\)/, saveNow: /\bsaveNow\(\)/, landNow: /\blandNow\(\)/, landedOrThrow: /\blandedOrThrow\(\)/, commit: /(?<![A-Za-z0-9_.$])commit\(\)/, save: /(?<![A-Za-z0-9_.$])save\(\)/ };
+    const KINDS = { commitKept: /\bcommitKept\(/, saveNow: /\bsaveNow\(\)/, landNow: /\blandNow\(\)/, landedOrThrow: /\blandedOrThrow\(\)/, commit: /(?<![A-Za-z0-9_.$])commit\(\)/, save: /(?<![A-Za-z0-9_.$])save\(\)/ };
     for (const l of text.split('\n')) {
       const m = DECL.exec(l); if (m) fn = m[1] || m[2];
       if (/^\s*\/\//.test(l)) continue;
@@ -2349,7 +2349,7 @@ console.log('⑬ every registry save of the browser keeper has its side (lands /
   ok(!kj.unnamed.length && !kj.gone.length && !kj.notLanding.length && kj.n >= 70, `⑬ every function of the keeper that saves the registry has its side (${kj.n}: ${Object.entries(Object.values(SIDES).reduce((a, v) => ((a[v] = (a[v] || 0) + 1), a), {})).map(([k, v]) => `${k} ${v}`).join(', ')}) — each «lands» one lands`, kj);
   const kx = judge(KSRC + '\n  function zzNewAct(id) { reg.zz = id; commit(); }\n');
   ok(JSON.stringify(kx.unnamed) === JSON.stringify(['zzNewAct']), 'CONTROL (planted in a copy\'s text): a NEW keeper save without a stated side is red by name', kx.unnamed);
-  const kl = judge(KSRC.replace(/^(  async function switchBackend\([^\n]*\n)([\s\S]*?)\bcommitKept\(\)/m, '$1$2commit()'));
+  const kl = judge(KSRC.replace(/^(  async function switchBackend\([^\n]*\n)([\s\S]*?)\bcommitKept\([^)]*\)/m, '$1$2commit()'));
   ok(verdictOfGuard(kl.notLanding.includes('switchBackend')), 'CONTROL (planted): a «lands» act whose landing became a plain commit() is red by name', kl.notLanding);
 }
 

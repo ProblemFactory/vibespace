@@ -707,7 +707,7 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > commitKept · commit()",
   "verdict": "waits",
   "why": "the helper: commit, then what follows awaits the landing",
-  "at": "src/server/browser-keeper.js:function commitKept() { commit(); return registryKept(); }",
+  "at": "src/server/browser-keeper.js:function commitKept(o) { commit(); return registryKept(o); }",
   "branch": "src/server/browser-keeper.js:if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "Chrome's launch: refused by name"
  },
@@ -1291,7 +1291,7 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > switchBackend · commit()",
   "verdict": "waits",
   "why": "the new backend's start lands its record before Chrome; the switch's answer waits for the last landing",
-  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); if (!(await commitKept()) && done)",
+  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); if (!(await commitKept({ timeoutMs: 20000 })) && done && !itself)",
   "branch": "src/server/browser-keeper.js:      if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "the new backend's launch (start lands its record first)"
  },
@@ -1299,7 +1299,7 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > switchBackend · commitKept()",
   "verdict": "waits",
   "why": "the new backend's start lands its record before Chrome; the switch's answer waits for the last landing",
-  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); if (!(await commitKept()) && done)",
+  "at": "src/server/browser-keeper.js:finally { switching.delete(p.id); if (!(await commitKept({ timeoutMs: 20000 })) && done && !itself)",
   "branch": "src/server/browser-keeper.js:      if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "the new backend's launch (start lands its record first)"
  },
@@ -1468,7 +1468,7 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > start · commitKept()",
   "verdict": "waits",
   "why": "the launch record on disk before Chrome, waited for beside the loop",
-  "at": "src/server/browser-keeper.js:function commitKept() { commit(); return registryKept(); }",
+  "at": "src/server/browser-keeper.js:function commitKept(o) { commit(); return registryKept(o); }",
   "branch": "if (!(await commitKept())) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "Chrome's launch: refused by name"
  },
@@ -1476,7 +1476,7 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > attachStart · commitKept()",
   "verdict": "waits",
   "why": "the launch record on disk before Chrome, waited for beside the loop",
-  "at": "src/server/browser-keeper.js:function commitKept() { commit(); return registryKept(); }",
+  "at": "src/server/browser-keeper.js:function commitKept(o) { commit(); return registryKept(o); }",
   "branch": "if (!(await commitKept())) throw await refused('launch_not_on_disk', LAUNCH_NOT_ON_DISK);",
   "stops": "Chrome's launch: refused by name"
  },
@@ -1484,7 +1484,7 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > startEphemeral > once · commitKept()",
   "verdict": "waits",
   "why": "the launch record on disk before Chrome, waited for beside the loop",
-  "at": "src/server/browser-keeper.js:function commitKept() { commit(); return registryKept(); }",
+  "at": "src/server/browser-keeper.js:function commitKept(o) { commit(); return registryKept(o); }",
   "branch": "if (!(await commitKept())) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = LAUNCH_NOT_ON_DISK; commit(); throw namedError('launch_not_on_disk'",
   "stops": "Chrome's launch: refused by name"
  },

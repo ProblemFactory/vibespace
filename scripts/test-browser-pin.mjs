@@ -931,7 +931,7 @@ await section('⑤ U5b', async () => {
   const acX = await actsLeg(HereK, 'red');
   ok(acX.rows.length === 11 && acX.rows.filter((r) => r.stood > 0).length >= 10, 'CONTROL (a copy whose commit lands where it stands, the release\'s order): the acts stand on the loop for the storage (red)', acX.rows.map((r) => [r.what, r.stood]));
   // (its own copy, one landing on the loop: under the copy above every commit of a start stands for a storage that refuses, 18 s of it)
-  const landHere = await launchLeg(mutantCopies('browser-pin-launch-here', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')).load('src/server/browser-keeper.js', anchored(kSrc, "  function commitKept() { commit(); return registryKept(); }", "  function commitKept() { commit(); return Promise.resolve(landNow()); }", 'a launch awaits its record\'s landing'), 'launch-here'), 'here');
+  const landHere = await launchLeg(mutantCopies('browser-pin-launch-here', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')).load('src/server/browser-keeper.js', anchored(kSrc, "  function commitKept(o) { commit(); return registryKept(o); }", "  function commitKept() { commit(); return Promise.resolve(landNow()); }", 'a launch awaits its record\'s landing'), 'launch-here'), 'here');
   ok(landHere.code === 'launch_not_on_disk' && landHere.stood > 0, 'CONTROL (a copy whose launch lands its record where it stands): the same refusal, the loop standing for it (red)', landHere);
   // …THE ROUTES' ONE ANSWER: nothing goes out before the keeper's answer; a write not on disk is said by its code; the card's step runs first
   {

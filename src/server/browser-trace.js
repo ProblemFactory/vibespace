@@ -1413,6 +1413,8 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (!mv || mv.ok === false) throw namedError('forget_failed', `the lineage of ${what} could not be written under its new name (${(mv && mv.error) || 'unknown'}) — nothing was moved`);
     return mv;
   }
+  /** the folder of a browser that is being removed, on its way aside (the keeper's `goesAside`): no leftover of anybody's yet */
+  const isGoing = (dir) => !!(keeper && typeof keeper.goesAside === 'function' && keeper.goesAside(dir));
   /** `forget` a registry profile: verdict → the lineage WRITTEN under the new name → RENAME the directory beside itself → ledger row → the record goes. */
   async function forgetProfile(id, { unpin = false, keeps = undefined, act = null } = {}) {   // `act` (row B-1bcc): the person whose press it is, for the folder on a paired machine
     if (!keeper) throw namedError('unavailable', 'no keeper');
@@ -1473,7 +1475,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const r = r0 || keeper.removeProfile(id, { unpin, replyMs: 20000, lineageMoved: exists, aside: moveAside });
     if (!r0 && !(r && r.landing) && typeof keeper.landNow === 'function') { try { keeper.landNow(); } catch { /* said by the reply below */ } }   // (a stand-in's: the keeper's own removal answers its landing, awaited below)
     const L = L0 || (r && r.landing ? await r.landing : null);
-    if (!L || L.landed) moveAside();   // (a paired machine's, and a stand-in keeper's: that one knows no `aside`)
+    if (!L || L.landed) moveAside();   // (a paired machine's, and a stand-in keeper's, here and in the line below: a folder of this machine has gone aside in the keeper's own landing, by `aside`)
     else if (typeof keeper.whenLanded === 'function') keeper.whenLanded({ timeoutMs: null }).then((L2) => { if (L2 && L2.landed) { try { moveAside(); } catch (e) { log.warn?.(`[browser-trace] profile ${id}: its folder was not moved aside at the record's landing (${(e && e.message) || e})`); } } });
     // B-574d «browser-trace»: the move ran now ⇒ its row's landing is awaited (bounded) — not landed ⇒ said by its code, never «done» alone
     const rowLanded = rowLanding ? await rowLanding : true;
@@ -1512,6 +1514,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (!v.ok) throw namedError(v.code, v.error);
     let real = null; try { real = fs.realpathSync(dir); } catch { throw namedError('not-found', `${dir} does not exist`); }
     if (!real.startsWith(fs.realpathSync(abBase) + '/')) throw namedError('not_ours', `${dir} resolves outside ${abBase}`);
+    if (isGoing(real)) throw namedError('leased', `${dir} belongs to a browser that is being removed: it is set aside by itself as soon as that is on the disk`);
     if (keeper && keeper._reg().profiles.some((p) => p.dir === dir || p.dir === real)) throw namedError('leased', `${dir} is a registered profile — forget it from its row`);
     // row B-456e U1 (r9829 (8)): never while a live process holds it — another VibeSpace's running browser, or anything else
     { const h = keeper && typeof keeper.folderHeld === 'function' ? (keeper.folderHeld(real) || keeper.folderHeld(dir)) : null;
@@ -1571,7 +1574,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     refuseIfKeeperHeld();   // the B-f276 remainder: no folder is an orphan of an UNREAD registry
     refileUnnamed(names);   // B-574d «browser-trace» follow: a set-aside folder no row names — filed again in the ledger (its Delete the person's)
     const registered = keeper ? keeper._reg().profiles.map((p) => p.dir).filter(Boolean) : [];
-    const cands = T.orphanCandidates({ names: rows, registeredDirs: registered, base: abBase, now: now() });
+    const cands = T.orphanCandidates({ names: rows, registeredDirs: registered, base: abBase, now: now() }).filter((c) => !isGoing(c.dir));
     const sizes = await duBatch(cands.map((c) => c.dir));
     // row B-456e U1 (r9826 (5) / r9829 (8)): EACH FOLDER's KIND, its own words — held by a live process (refused at set-aside, said);
     // ANOTHER VibeSpace's by its lineage marker (its own group, never called an orphan); NO marker at all (older than the marker:

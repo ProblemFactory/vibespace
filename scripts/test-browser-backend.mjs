@@ -38,7 +38,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { wired, unwired, FIXTURE_ID, FIXTURE_INTEGRATION } from './fixtures/browser-switcher-views.mjs'; // the dialog's worlds over the synthetic in-place row, one spelling shared with the switch dialog's fixtures
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-ins below start is held by its own birth, pid AND start, and ended by it
@@ -359,9 +360,9 @@ const settings = {};
 const KEY_A = 'bk-0000000a', KEY_B = 'bk-0000000b';
 // the fixture row's key: the cluster default under the store's own prefix (what a cluster really injects)
 const CLUSTER_KEY = 'VIBESPACE_INTEGRATION_CLOUD_BROWSERBASE_APIKEY';
-function mkKeeper({ liveKeys = new Set([KEY_A, KEY_B]), providers = wired, dataDir = DATA, envPath = PATH_ENV, settingsOver = null, extraEnv = null, egressResolve = null } = {}) {
+function mkKeeper({ liveKeys = new Set([KEY_A, KEY_B]), providers = wired, dataDir = DATA, envPath = PATH_ENV, settingsOver = null, extraEnv = null, egressResolve = null, mod = K } = {}) {
   const backend = BB.create({ integrations: store, log: { warn() {} } });
-  return { keeper: K.create({ dataDir, homeDir: HOME, env: () => ({ PATH: envPath, HOME, FAKE_AB_STATE: AB_STATE, FAKE_AB_CDP_PORT: process.env.FAKE_AB_CDP_PORT, ...(extraEnv || {}) }), serverSetting: (k) => (settingsOver && k in settingsOver ? settingsOver[k] : settings[k]), egressResolve, liveKeys: () => liveKeys, install: false, now: () => clock, log: { log() {}, warn() {}, error() {} }, integrations: store, keys: backend, providers, hostKnown: () => false }), backend };
+  return { keeper: mod.create({ dataDir, homeDir: HOME, env: () => ({ PATH: envPath, HOME, FAKE_AB_STATE: AB_STATE, FAKE_AB_CDP_PORT: process.env.FAKE_AB_CDP_PORT, ...(extraEnv || {}) }), serverSetting: (k) => (settingsOver && k in settingsOver ? settingsOver[k] : settings[k]), egressResolve, liveKeys: () => liveKeys, install: false, now: () => clock, log: { log() {}, warn() {}, error() {} }, integrations: store, keys: backend, providers, hostKnown: () => false }), backend };
 }
 /** the major the fixture row's last launch was seen writing — what a real launch of it records per backend */
 const seenWriting = (kk, major = 146) => kk.reshapeStore((reg) => { reg.majors[FIXTURE_ID] = { major, at: clock }; });
@@ -415,11 +416,7 @@ const seenWriting = (kk, major = 146) => kk.reshapeStore((reg) => { reg.majors[F
   ok(pp.provider === FIXTURE_ID && pp.lastChromiumMajor === 146 && pp.lastSwitchAt === clock && k._reg().majors[FIXTURE_ID].major === 146, 'the profile records the new backend, the major, and when it switched; the target\'s launch re-recorded its major');
   ok(k.chipFor(pp) === 'fixture-browser 146', 'the chip now reads `fixture-browser 146`');
   // a switch BACK: both 146 ⇒ ok
-  // row B-10dd: the last write of a switch is not there at the bound: the answer says so by its code (the writer's own answer made «not there» for the one ask behind the re-opened tabs)
-  const SWK = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), durable = SWK.durable, tabs = opens().length; let late = 0;
-  SWK.durable = function (key, o = {}) { if (/browser-profiles/.test(String(key)) && opens().length > tabs && k._reg().browsers[p.id] && k.profile(p.id).provider === 'chromium') { late++; if (typeof o.answer === 'function') { o.answer(false); return Promise.resolve(false); } } return durable.apply(this, arguments); };
-  let back; try { back = await k.switchBackend({ profileId: p.id, target: 'chromium', by: { kind: 'user' } }); } finally { SWK.durable = durable; }
-  ok(sw.notOnDisk === undefined && late > 0 && back.ok === true && back.notOnDisk === true && back.code === 'finishes-on-landing', 'a switch whose last write is not on the disk yet says so; one that landed says nothing of it', { late, says: back.code });
+  const back = await k.switchBackend({ profileId: p.id, target: 'chromium', by: { kind: 'user' } });
   ok(gateOf(back.ok) && back.to === 'chromium' && launches().length === 3 && launches()[2].exe === null && launches()[2].vendor.browserbase === null, 'switching back starts chromium on the same directory, and the row\'s key does not ride its env');
   // the version ladder on a REAL directory: the dir's own Last Version outranks the registry
   fs.writeFileSync(path.join(p.dir, 'Last Version'), '151.0.7100.0\n');
@@ -465,6 +462,23 @@ const seenWriting = (kk, major = 146) => kk.reshapeStore((reg) => { reg.majors[F
   k.reconcile({ graceMs: 0 });
   ok(k.blockedFor({}).length === 0, 'a dead conversation\'s blocked claims go with it at boot');
   await k.stop(p.id, { why: 'user' }).catch(() => {});
+  // row B-10dd (主开发 r18701): WHAT A SWITCH SAYS WHERE A WRITE OF IT IS NOT ON THE DISK. The writer's own answer is made «not there» for the ask behind the re-opened tabs (the last), and, `both`, for the one the
+  // switch makes of its new backend too (the first; a start on a paired machine waits for no landing, a start here lands it before its browser runs)
+  const SWK = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), KSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'), MU = mutantCopies('browser-backend-switch', REPO);
+  let worldsN = 0; const switches = async (mod, both) => {
+    const { keeper: ks } = mkKeeper({ mod, dataDir: path.join(ROOT, `data-3-switch-${++worldsN}`) }), ps = ks.createProfile({ label: 'Slow disk' }, { owner: { kind: 'instance', id: null } });
+    await ks.attach({ profileId: ps.id, browserKey: KEY_A, sessionId: 'sess-a' }); ks.noteLeaseUrl(KEY_A, ps.id, 'https://portal.example/inbox'); seenWriting(ks);
+    const durable = SWK.durable, tabs = opens().length; let first = 0, last = null;
+    SWK.durable = function (key, o = {}) { const mine = /browser-profiles/.test(String(key)) && typeof o.answer === 'function' && ks.profile(ps.id).provider === FIXTURE_ID, end = mine && opens().length > tabs; if (end) last = o.timeoutMs; if (end || (mine && ++first === 1 && both)) { o.answer(false); return Promise.resolve(false); } return durable.apply(this, arguments); };
+    let r; try { r = await ks.switchBackend({ profileId: ps.id, target: FIXTURE_ID, by: { kind: 'user' } }); } finally { SWK.durable = durable; }
+    await ks.stop(ps.id, { why: 'user' }).catch(() => {}); return { ok: r.ok, notOnDisk: !!r.notOnDisk, code: r.code || null, last, first };
+  };
+  const LAST = "if (!(await commitKept({ timeoutMs: 20000 })) && done && !itself) Object.assign(done, { notOnDisk: true, code: 'finishes-on-landing' });", red = (to, tag) => MU.load('src/server/browser-keeper.js', anchored(KSRC, LAST, to, tag), tag);
+  const own = await switches(K, false), none = await switches(K, true);
+  ok(own.ok && own.last === 20000 && !own.notOnDisk && own.first > 0, 'the new backend is on the disk with its own start, the last write of the switch is not: the answer comes within the twenty seconds of every reply, and tells of no restart that would undo it', own);
+  ok(none.ok && none.notOnDisk && none.code === 'finishes-on-landing', '…and where the new backend itself is not on the disk either, the answer says so by its code', none);
+  const over = await switches(red(LAST.replace(' && !itself', ''), 'says-it-all-the-same'), false), mute = await switches(red('await commitKept({ timeoutMs: 20000 });', 'says-nothing'), true), long = await switches(red(LAST.replace('{ timeoutMs: 20000 }', ''), 'waits-as-the-writer'), true);
+  ok(over.notOnDisk && !mute.notOnDisk && long.last > 20000, 'RED (three copies: it does not ask whether the backend is there; it says nothing; it has the writer\'s own bound): a person is told that a restart undoes a switch that stands; a switch that is not on the disk is called done; the answer comes after an agent\'s command has given up', { over, mute, long });
   delete fakeEnv[CLUSTER_KEY];
   BORN.sceneEnd('③ the keeper');
 }
