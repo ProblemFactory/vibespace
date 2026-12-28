@@ -178,13 +178,18 @@ console.log('§6 the live door: a real normalizer\'s new complete cards are appe
   s._normalizer.processLive({ type: 'user', uuid: 'lu1', message: { role: 'user', content: '直播里的限额问题' } });
   s._normalizer.processLive({ type: 'assistant', uuid: 'la1', message: { id: 'msg_live_1', role: 'assistant', content: [{ type: 'text', text: 'live answer about 限额' }] } });
   s._normalizer.processLive({ type: 'result', subtype: 'success' }); // the turn ends: the streaming card completes
-  SI.noteLive(s); SI.noteLive(s);
-  await new Promise((rr) => setTimeout(rr, 300));
-  r = await q('限额');
+  /** a flush asked for (twice, one behind the other), made, and answered by the worker → how many were made; 0: none within 10 s. Never a wait by the clock: 300 ms behind the ask nothing was written yet at one first try of a hosted run (52232478476), for a first
+   *  walk asks the index what it has before it hands anything over (row B-07ae); and «nothing appended» was said of a flush that nobody had seen made */
+  const flushed = async () => {
+    const n = () => (s._searchIx && s._searchIx.flushes) || 0, f0 = n(), t0 = Date.now(); SI.noteLive(s); SI.noteLive(s);
+    while (!(n() > f0 && !ix.stats().liveWalks) && Date.now() - t0 < 10000) await new Promise((rr) => setTimeout(rr, 5));
+    await ix.call('status', {}); return n() - f0;
+  };
+  const first = await flushed(); r = await q('限额');
   const live = r.hits.filter((h) => h.sid === LS);
-  ok(live.length === 2 && live.every((h) => /^(u|m):/.test(h.uuid)), `two live cards appended once each through SI.noteLive (debounced) — mids are the normalizer's record keys (${live.map((h) => h.uuid).join(', ')})`, live);
-  SI.noteLive(s); await new Promise((rr) => setTimeout(rr, 200));
-  ok((await q('直播')).hits.length === 1, 'a second flush of the same cards appends nothing (no duplicate rows)');
+  ok(live.length === 2 && live.every((h) => /^(u|m):/.test(h.uuid)), `two live cards appended once each through SI.noteLive (debounced: ${first} flush made) — mids are the normalizer's record keys (${live.map((h) => h.uuid).join(', ')})`, { first, live });
+  const again = await flushed(), twice = (await q('直播')).hits.length;
+  ok(again > 0 && twice === 1, `a second flush of the same cards (${again} made) appends nothing: no duplicate rows (${twice} hit)`, { again, twice });
   ok(/feedLive: \(s, m\) => \{ feedLive\(s, m\); SEARCH\.noteLive\(s\); \}/.test(read('src/server/session-stdout.js')), 'session-stdout\'s ONE feedLive gate (every stdout consumer feeds through it) tells the search index');
 }
 
