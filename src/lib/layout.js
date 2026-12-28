@@ -640,7 +640,10 @@ class LayoutManager {
             // A WINDOW BORN AFTER THE RECORD ARRIVED (2.369.199 integration): a record deferred under a gate — the boot's 5 s
             // `_restoring` since lane desktop-move — drained over the windows this page opened meanwhile and closed them (a phone's
             // first Channels window vanished 12 ms after it opened). The record cannot know a window younger than itself.
-            if (win._bornAt > receivedAt) continue;
+            if (win._bornAt > receivedAt) { if (this._unsentBirth(win)) heldMoved = true; continue; }
+            // …NOR ONE THAT NO SAVE HAS CARRIED YET (主开发 r18848): opened here, and the other page's record landed before this page's own save was read. A birth is held as a
+            // move is, as a desktop not on show and the reconnect's re-read already did (wireListed): the window went at once and in silence, with the save that would have told of it
+            if (this._unsentBirth(win)) { heldMoved = true; continue; }
             // A REMOTE MOVE OUT (lane desktop-move verify r1, D4): another desktop's held record — the target's,
             // which arrives first — lists it: it moved there. Moved, never closed (a close here made 'closed'
             // evidence and the next save of the target dropped it on the server).
@@ -1011,10 +1014,17 @@ class LayoutManager {
    *  the move's REAL time — §6b guard 2's expiry keeps its meaning), through the ordinary autosave — the target's
    *  held record is dirty, the source is the desktop on show. A move a save already carried (`_movesSentAt`) is
    *  not re-sent. */
+  /** THE UNSAVED BIRTH (主开发 r18848): when this page opened `win`, while no save the hub read has carried it and no record on the wire ever listed it, inside the hold every act
+   *  has; 0 else. Never a window that nobody here opened (a record's, an agent's: `_byItself`), nor one the capture leaves out (no recipe) */
+  _unsentBirth(win) {
+    const t = (win && win._openSpec && win._byItself !== true && win._bornAt) || 0;
+    return t > this._carriedAt(win?._desktopId) && Date.now() - t <= ACT_HOLD_MS && !this.app.desktopManager?.wireListed?.(win._desktopId, win.id) ? t : 0;
+  }
   _resendHeldMove(tries = 0) {
     if (this._restoring) { if (tries < 25) setTimeout(() => this._resendHeldMove(tries + 1), 200); return; }
     let at = 0;
     for (const [, w] of this.app.wm.windows) { const t = Math.max(w._movedAt || 0, w._boundsAt || 0); if (t > this._carriedAt(w._desktopId) && Date.now() - t <= ACT_HOLD_MS) at = Math.max(at, t); } // a move, a drag or a resize no save the server READ has carried (an expired one holds nothing — verify r4 ①; the ack, verify r5 ⑤)
+    for (const [, w] of this.app.wm.windows) at = Math.max(at, this._unsentBirth(w)); // …or a window opened here
     if (!at) return; // a later save already carried it
     this._userDirty = true;
     this._lastUserInputAt = Math.max(this._lastUserInputAt || 0, at);
@@ -1277,7 +1287,8 @@ class LayoutManager {
     }
     // a phone keeps ITS window on show when another client opens one (§6b guard 10): the replay's focus is handed back
     const wm = this.app.wm, shown = this.app.isMobile ? wm.windows.get(wm.activeWindowId) || null : null;   // the WINDOW on show, held (its id read when it acts — r2355)
-    const keepShown = () => { if (shown && wm.windows.get(shown.id) === shown && wm.activeWindowId !== shown.id) wm.focusWindow(shown.id); };
+    // (`late`: half a second on, for an opener that came late. By then the person may have gone to another window, or to this very one: only what the arriving window took by itself is handed back, 主开发 r18848)
+    const keepShown = (late = false) => { if (shown && wm.windows.get(shown.id) === shown && wm.activeWindowId !== shown.id && (!late || (wm.activeWindowId === winId && wm.windows.get(winId)?._byItself !== false))) wm.focusWindow(shown.id); };
 
     try {
       this.app.replayOpenSpec(spec, winId);
@@ -1287,7 +1298,7 @@ class LayoutManager {
       // Apply position after creation (may be async)
       setTimeout(() => {
         const winInfo = this.app.wm.windows.get(winId);
-        keepShown();
+        keepShown(true);
         if (!winInfo || !arrangement) return; // a live phone record on a desktop: placed by this desktop's own default (guard 10)
         if (arrangement.gridBounds) { winInfo.gridBounds = arrangement.gridBounds; this.app.wm._applyGridBounds(winInfo); }
         if (arrangement.isSnapped) { winInfo._isSnapped = true; winInfo._preSnapBounds = arrangement.preSnapBounds; }
