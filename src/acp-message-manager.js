@@ -367,9 +367,11 @@ class AcpMessageManager extends MessageWindow {
 
   convertHistory(records) {
     for (const r of records || []) this._processRecord(r, false);
-    this._finalizeStreaming(false);
+    this._finishHistory();
     return this.messages;
   }
+  /** a rebuild closes what stands open, and does not forget it: who writes it may be writing still, the hub alone started again. The next letters go on in that card (row B-f955) */
+  _finishHistory() { const open = [...this.streams]; this._finalizeStreaming(false); for (const [k, id] of open) this.streams.set(k, id); }
   get _logTag() { return 'acp-normalizer'; }
   _feedRecord(record, emit) { this._processRecord(record, emit); }
   // convertHistoryAsync / processLive / _create = MessageWindow's (CARD_FIELDS

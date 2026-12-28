@@ -11,6 +11,7 @@
 //   ⑦ THE PAGE: letters, twice the same, some missing, an older one over a newer list, a card that ended; RED each
 //   ⑧ ANY ORDER: 200 answers with pages that come, stall and hold at any moment: at each moment a page has the beginning of the text, before the end the whole of it, and no letter is ever taken away
 //   ⑨ A LIST THAT IS DRAWN ANEW on the hub is another list
+//   ⑩ THE HUB STARTS AGAIN IN THE MIDDLE OF AN ANSWER (what was written by then is read back, and the program writes on): the letters go on in their card, and so does its end. RED each: a second card, with the whole text again (Codex), or with the rest of it (ACP)
 // Run: node scripts/test-letters.mjs (needs `npm run build` once: the page's build stamp)
 import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
@@ -190,6 +191,22 @@ console.log('⑨ A LIST DRAWN ANEW');
   const d = world(), q = d.page(); feed(d, PIECES.slice(0, 30).map((x) => piece(x))); d.mm.processLive(piece('x ')); d.ring().reset(); const n1 = q.got.length; pass(1000); ok(q.got.length === n1, 'the list is drawn anew under new names: the letters that were on their way go nowhere', q.got.slice(n1));
 }
 
+console.log('⑩ THE HUB STARTS AGAIN IN THE MIDDLE OF AN ANSWER');
+{
+  const cards = (w) => w.mm.messages.filter((m) => m.role === 'assistant' && ['text', 'thinking'].includes(m.content?.[0]?.type)).map((m) => [m.content[0].type, m.status, m.content[0].text]), upTo = (n) => PIECES.slice(0, n).join('');
+  /** what was written by then is read back, a page comes with that list, and the rest is written */
+  const again = async (Manager, said, rest, how = 'convertHistory') => { const w = world({ Manager }); await w.mm[how](said); const stood = cards(w), p = w.page(); p.text = stood.length ? stood.at(-1)[2] : ''; feed(w, rest); pass(200); return { stood, now: cards(w), page: p.text, letters: p.letters, created: p.got.filter((m) => m.op === 'create').length, first: p.got[0] }; };
+  const half = PIECES.slice(0, 100).map((x) => piece(x)), more = PIECES.slice(100, 200).map((x) => piece(x)), acpHalf = PIECES.slice(0, 100).map((x) => chunk(x)), acpMore = PIECES.slice(100, 200).map((x) => chunk(x));
+  const c = await again(CODEX, half, [...more, end(upTo(200))]), a = await again(ACP, acpHalf, [...acpMore, promptEnd], 'convertHistoryAsync'), sync = await again(ACP, acpHalf, [...acpMore, promptEnd]);
+  for (const [name, r] of [['Codex', c], ['ACP', a], ['ACP, read in one piece', sync]]) ok(J(r.stood) === J([['text', 'complete', upTo(100)]]) && J(r.now) === J([['text', 'complete', upTo(200)]]) && r.page === upTo(200) && r.letters > 3 && r.created === 0 && r.first.op === 'edit' && r.first.seq === 1 && r.first.fields.status === 'streaming', `${name}: the card that was read back is open again with the next letters, on the page too, and ends whole: one card`, { cards: r.now.map((x) => [x[0], x[1], x[2].length]), page: r.page.length, letters: r.letters, created: r.created, first: r.first && [r.first.op, r.first.seq] });
+  const t = await again(CODEX, PIECES.slice(0, 40).map(thought), PIECES.slice(40, 80).map(thought)), e = await again(CODEX, half, [end(upTo(200))]), b = await again(CODEX, half, [piece('Another.', 'msg_b')]), k = await again(ACP, acpHalf, [{ type: 'acp', kind: 'update', sessionId: 'a1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'ls', kind: 'execute', status: 'pending' } }, chunk('Behind it.')]), q = await again(ACP, acpHalf, [promptEnd]);
+  ok(J(t.now) === J([['thinking', 'streaming', upTo(80)]]) && J(e.now) === J([['text', 'complete', upTo(200)]]) && e.page === upTo(200), 'its thinking the same way; and an end that comes with no letter before it finds its card', { t: t.now.map((x) => [x[0], x[1], x[2].length]), e: e.now.map((x) => [x[0], x[1], x[2].length]) });
+  ok(J(b.now) === J([['text', 'complete', upTo(100)], ['text', 'streaming', 'Another.']]) && J(k.now) === J([['text', 'complete', upTo(100)], ['text', 'streaming', 'Behind it.']]) && J(q.now) === J([['text', 'complete', upTo(100)]]), 'another answer, or words behind a tool, begin a card of their own; and a turn that ends without one letter more leaves the card closed', { b: b.now.length, k: k.now.map((x) => [x[0], x[1], x[2].length]), q: q.now.length });
+  const cm = M.load('src/codex-message-manager.js', anchored(read('src/codex-message-manager.js'), '    for (const [k, id] of said) this.streamingAgentMessages.set(k, id);\n', '', 'the rebuild RED'), 'forgotten'), am = M.load('src/acp-message-manager.js', anchored(read('src/acp-message-manager.js'), 'for (const [k, id] of open) this.streams.set(k, id); }', '}', 'the ACP rebuild RED'), 'forgotten');
+  const rc = await again(cm.CodexMessageManager || cm, half, [...more, end(upTo(200))]), ra = await again(am.AcpMessageManager || am, acpHalf, [...acpMore, promptEnd]);
+  ok(J(rc.now) === J([['text', 'complete', upTo(100)], ['text', 'complete', upTo(200)]]) && J(ra.now) === J([['text', 'complete', upTo(100)], ['text', 'complete', PIECES.slice(100, 200).join('')]]), 'RED each (the rebuild forgets the card): Codex\'s answer stands twice, its first part and then whole; an ACP answer stands in two cards', { codex: rc.now.map((x) => x[2].length), acp: ra.now.map((x) => x[2].length) });
+}
+
 Date.now = realNow; globalThis.setTimeout = later;
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 10, label: 'B-f955 ' })) ok(r.pass, r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 12, label: 'B-f955 ' })) ok(r.pass, r.name, r.detail);
 report();

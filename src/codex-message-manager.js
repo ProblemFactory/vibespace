@@ -665,7 +665,11 @@ class CodexMessageManager extends MessageWindow {
   /** A rebuild closes reasoning streams too, and — if auto-continue
    *  messages were found — leaves the goal active. */
   _finishHistory() {
+    // (closed, and not forgotten: who writes one may be writing still, the hub alone started again. Its next letters, and its end, go on in that card: row B-f955)
+    const said = [...this.streamingAgentMessages], thought = [...this.streamingReasoningMessages];
     this._finalizeStreaming(false, { includeReasoning: true });
+    for (const [k, id] of said) this.streamingAgentMessages.set(k, id);
+    for (const [k, id] of thought) this.streamingReasoningMessages.set(k, id);
     if (this._goalActive && this._goalCondition) {
       this._goalState = { condition: this._goalCondition, met: false, sentinel: false };
     }

@@ -93,7 +93,8 @@ const tab = async (lang, width, height, { mobile = false, older = false } = {}) 
   const cdp = await speak(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${targetId}`);
   const ev = async (expression) => { const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
   const press = realClicker({ evalJs: ev, cdp });
-  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `${ONBOARDED_SOURCE}\n;window.__older = ${older};${LINK}` });
+  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.__older = ${older};${LINK}` });
   await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 });
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await sleep(300);
   await ev(`(localStorage.setItem('vibespace.lang', ${J(lang)}), window.__before = true)`); await cdp('Page.reload');

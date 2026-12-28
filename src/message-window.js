@@ -115,11 +115,12 @@ class MessageWindow {
   onOp(fn) { this.listeners.push(fn); }
   offOp(fn) { const i = this.listeners.indexOf(fn); if (i >= 0) this.listeners.splice(i, 1); }
   /** LETTERS MORE ON AN OPEN CARD (row B-f955): its one block, the text or the thinking, grows; the card stands whole here at each moment. The op is the edit it always was, with the whole of it; `grown` says to
-   *  the one place that sends to pages (src/server/session-broadcast.js) that only the letters at its end are new */
+   *  the one place that sends to pages (src/server/session-broadcast.js) that only the letters at its end are new. A card that a rebuild closed (`_finishHistory`: the hub started again while it was written) is open
+   *  again with them, and that is an edit like any other */
   _grow(card, type, letters, emit) {
-    const was = card.content && card.content[0];
+    const was = card.content && card.content[0], shut = card.status !== 'streaming';
     card.content = [{ type, text: ((was && was.text) || '') + letters }]; card.status = 'streaming';
-    if (emit) this._emit({ op: 'edit', id: card.id, fields: { content: card.content }, grown: true });
+    if (emit) this._emit(shut ? { op: 'edit', id: card.id, fields: { content: card.content, status: 'streaming' } } : { op: 'edit', id: card.id, fields: { content: card.content }, grown: true });
   }
   _emit(op) {
     // THE DELIVERY ORDER (lane midturn-order): a card created ABOVE the afloat messages says so — `before` = the card it
