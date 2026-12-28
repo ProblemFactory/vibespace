@@ -75,7 +75,7 @@ const SHA = 'a'.repeat(40);
 const HOSTED = ['test-hosted-a', 'test-hosted-b'];
 const runOf = (over = {}) => ({ id: 42745258349, run_attempt: 1, name: 'ci', path: MIRROR_WORKFLOW, event: 'push', head_branch: 'ci/prep388', head_sha: SHA,
   status: 'completed', conclusion: 'success', run_started_at: '2026-11-10T02:52:00Z', repository: { full_name: SLUG }, head_repository: { full_name: SLUG }, ...over });
-const FP = workflowFastPartsAt(WF), FAST_JOBS = ['fast 1/2', 'fast 1/2 node 24', 'fast 2/2', 'fast 2/2 node 24'];   // B-7353: the fast tier as its parts — the names written out, never read back from the parser under test; r117: × Node 22 (bare) / 24
+const FP = workflowFastPartsAt(WF), FAST_N = 4, FAST_BARE = Array.from({ length: FAST_N }, (_, k) => `fast ${k + 1}/${FAST_N}`), FAST_JOBS = FAST_BARE.flatMap((x) => [x, `${x} node 24`]), [F1, F2] = FAST_BARE;   // B-7353: the fast tier as its parts (four since 主开发 r18664) — their number stated here, never read back from the parser under test; r117: × Node 22 (bare) / 24
 // the default run is a DAILY PREP branch (ci/prep…): its heavy shards are Node 22's alone (r140); `heavyNodes` adds a major's shards by name
 const jobsOf = (n = SH ? SH.n : 6, over = {}, fastJobs = FAST_JOBS, heavyNodes = [null]) => [...fastJobs, ...Array.from({ length: n }, (_, k) => heavyNodes.map((nd) => `heavy ${k + 1}/${n}${nd ? ` node ${nd}` : ''}`)).flat(), 'heavy']
   .map((name) => ({ name, status: 'completed', conclusion: over[name] === undefined ? 'success' : over[name] }))
@@ -105,13 +105,13 @@ ok(refused(judge({ jobs: jobsOf(undefined, { heavy: null }) }), /no job «heavy�
 ok(refused(judge({ jobs: jobsOf(undefined, { [FAST_JOBS[FAST_JOBS.length - 1]]: 'failure' }) }), new RegExp(`«${FAST_JOBS[FAST_JOBS.length - 1]}» is failure`)), `a failed fast job is refused (${FAST_JOBS[FAST_JOBS.length - 1]})`);
 ok(refused(judge({ jobs: jobsOf(undefined, { [FAST_JOBS[0]]: 'failure' }) }), new RegExp(`«${FAST_JOBS[0]}» is failure`)), `…and so is the FIRST part failed alone (${FAST_JOBS[0]})`);
 // r117 (part 3): the verdict reads EVERY job of the node axis by its name — production's major is a gate like the image's
-ok(refused(judge({ jobs: jobsOf(undefined, { 'fast 2/2 node 24': 'failure' }) }), /«fast 2\/2 node 24» is failure, not success/) && refused(judge({ jobs: jobsOf(undefined, { 'fast 1/2 node 24': null }) }), /no job «fast 1\/2 node 24»/)
-  && judge({ jobs: jobsOf(undefined, { 'fast 1/2 node 24': null, 'fast 2/2 node 24': null }), workflow: WF.replace(/\n {8}node: \[22, 24\]\n/, '\n        node: [22]\n').replace(/\$\{\{ matrix\.node != 22 && format\(' node \{0\}', matrix\.node\) \|\| '' \}\}/, '') }).ok,
+ok(refused(judge({ jobs: jobsOf(undefined, { [`${F2} node 24`]: 'failure' }) }), /«fast 2\/\d node 24» is failure, not success/) && refused(judge({ jobs: jobsOf(undefined, { [`${F1} node 24`]: null }) }), /no job «fast 1\/\d node 24»/)
+  && judge({ jobs: jobsOf(undefined, Object.fromEntries(FAST_JOBS.filter((x) => x.endsWith(' node 24')).map((x) => [x, null]))), workflow: WF.replace(/\n {8}node: \[22, 24\]\n/, '\n        node: [22]\n').replace(/\$\{\{ matrix\.node != 22 && format\(' node \{0\}', matrix\.node\) \|\| '' \}\}/, '') }).ok,
   'r117: a Node 24 fast job that failed, or one MISSING, is refused by its name; a commit whose workflow runs Node 22 alone needs only the bare names (the axis is read at the sha)');
 // B-7353 THE FAST TIER IN PARTS: the verdict reads the fast jobs from the workflow AT THE SHA — a part missing is refused; a
 // workflow of ONE fast job (every commit before the split) still needs exactly «fast»
-ok(FP && FP.n === 2 && FP.slots.join() === '1,2' && JSON.stringify(FP.nodes) === '[22,24]' && FP.primary === 22,
-  `the workflow in this tree runs the fast tier as the jobs fast 1/2 and fast 2/2 on Node 22, and fast 1/2 node 24 and fast 2/2 node 24 (r117: production's major) — its parser reads ${JSON.stringify(FP)}`);
+ok(FP && FP.n === FAST_N && FP.slots.length === FAST_N && JSON.stringify(FP.nodes) === '[22,24]' && FP.primary === 22,
+  `the workflow in this tree runs the fast tier as the jobs ${FAST_JOBS.join(', ')} (the bare names on Node 22; r117: production's major beside it) — its parser reads ${JSON.stringify(FP)}`);
 { const job = (name, parts, next = '  heavy-shards:\n    runs-on: x\n') => `jobs:\n  fast:\n    name: ${name}\n    runs-on: ubuntu-24.04\n    strategy:\n      fail-fast: false\n      matrix:\n        part: [${parts}]\n    steps:\n      - run: x\n${next}`;
   const three = workflowFastPartsAt(job('fast ${{ matrix.part }}/3', '1, 2, 3')), gap = workflowFastPartsAt(job('fast ${{ matrix.part }}/3', '1, 3')), off = workflowFastPartsAt(job('fast ${{ matrix.part }}/2', '1, 2, 3')), other = workflowFastPartsAt(job('quick ${{ matrix.part }}/2', '1, 2'));
   ok(three && three.n === 3 && three.slots.join() === '1,2,3' && gap === null && off === null && other === null,
@@ -162,7 +162,7 @@ ok(refused(judge({ jobs: jobsOf(undefined, { [FAST_JOBS[0]]: null }) }), new Reg
     'a commit whose workflow has no heavy axis (every commit before r140) needs only the bare shards, on a release mirror too');
   const BAD = WF.replace(/(\n {8}node: )\$\{\{ fromJSON[^\n]*\n/, '$1[22, 24]\n');
   ok(BAD !== WF && refused(judge({ workflow: BAD, jobs: jobsOf(undefined, {}, FAST_JOBS, ALL) }), /heavy Node axis the verdict cannot read/), 'an axis the parser cannot read is REFUSED by the judge, never read as Node 22 alone'); }
-{ const ONE = WF.replace(/\n    name: fast \$\{\{ matrix\.part \}\}\/2[^\n]*\n/, '\n'), CUT = ONE.replace(/\n    strategy:\n      fail-fast: false\n      matrix:\n        part: \[1, 2\]\n/, '\n');
+{ const ONE = WF.replace(/\n    name: fast \$\{\{ matrix\.part \}\}\/\d+[^\n]*\n/, '\n'), CUT = ONE.replace(/\n    strategy:\n      fail-fast: false\n      matrix:\n        part: \[[\d, ]+\]\n/, '\n');
   ok(ONE !== WF && CUT !== ONE && workflowFastPartsAt(CUT) === null && workflowFastPartsAt(ONE) === null, 'fixture: the workflow of ONE fast job (the shape before the split) defines no fast parts');
   ok(judgeMirrorRun({ sha: SHA, slug: SLUG, run: runOf(), jobs: jobsOf(undefined, {}, ['fast']), workflow: CUT }).ok
     && refused(judgeMirrorRun({ sha: SHA, slug: SLUG, run: runOf(), jobs: jobsOf(), workflow: CUT }), /no job «fast»/),
@@ -696,23 +696,23 @@ const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
 { const RP = makeRepo('verdict-placed'); git(RP, ['remote', 'add', 'origin', `git@github.com:${SLUG}.git`]); commit(RP, 'base.txt', 'base\n', 'base'); commit(RP, MIRROR_WORKFLOW, WF, 'the ci workflow');
   const tipP = commit(RP, 'scripts/fixtures/placed-reds.json', JSON.stringify({ entries: [{ suite: HOSTED[0], line: 'a planted line that names one leg of its suite at its bound', placed: 'by hand', owner: 'lane zz', since: '2.369.1' }] }) + '\n', 'a placed entry');
   const pnote = (message) => ({ title: PLACED_TITLE, message, annotation_level: 'notice' });
-  const ZERO = [...Array.from({ length: N }, (_, k) => pnote(`heavy ${k + 1}/${N} (0):`)), pnote('fast 1/2 (0):'), pnote('fast 2/2 (0):')];
+  const ZERO = [...Array.from({ length: N }, (_, k) => pnote(`heavy ${k + 1}/${N} (0):`)), ...FAST_BARE.map((x) => pnote(`${x} (0):`))];
   const but = (drop, ...add) => () => [...NOTE0, ...ZERO.filter((x) => !drop.includes(x.message)), ...add];
   const runP = (notes, runId, calls = null) => { const dd = scratch('mk-placed'); const vv = heavyVerdict({ sha: tipP, runId, repoRoot: RP, dir: dd, hosted: HOSTED, ghJson: ghFor(runOf({ head_sha: tipP }), jobsOf(), calls, undefined, notes) }); return { vv, empty: empty(dd) }; };
   const c0 = [], zero = runP(but([]), '21', c0), reads0 = c0.filter((p) => /\/annotations\?/.test(p)).length;
   ok(zero.vv.ok && zero.vv.rec.placedOnRunner === undefined && reads0 === N + FAST_JOBS.length && / is green for /.test(heavyVerdictSaid(zero.vv.rec, '21', zero.vv.file)),
     `ENTRIES, none placed: every job's «(0):» note read (${reads0} annotation reads: ${N} shards + ${FAST_JOBS.length} fast parts), the marker carries no placed list, the line says «is green»${zero.vv.ok ? '' : ' — ' + zero.vv.why}`);
-  const used = runP(but([`heavy 2/${N} (0):`, 'fast 1/2 (0):'], pnote(`heavy 2/${N} (2): ${HOSTED[0]}=2`), pnote('fast 1/2 (1): test-zz-f=1')), '22');
+  const used = runP(but([`heavy 2/${N} (0):`, `${F1} (0):`], pnote(`heavy 2/${N} (2): ${HOSTED[0]}=2`), pnote(`${F1} (1): test-zz-f=1`)), '22');
   const pr = used.vv.ok ? used.vv.rec.placedOnRunner || [] : [], said = used.vv.ok ? heavyVerdictSaid(used.vv.rec, '22', used.vv.file) : '';
-  ok(used.vv.ok && pr.some((x) => x.job === `heavy 2/${N}` && x.name === HOSTED[0] && x.n === 2) && pr.some((x) => x.job === 'fast 1/2' && x.name === 'test-zz-f' && x.n === 1)
-    && pr.some((x) => x.job === 'fast 1/2 node 24' && x.name === 'test-zz-f') && /PASSED WITH PLACED LINES \(not a green of those suites\)/.test(said) && !/ is green for /.test(said),
+  ok(used.vv.ok && pr.some((x) => x.job === `heavy 2/${N}` && x.name === HOSTED[0] && x.n === 2) && pr.some((x) => x.job === F1 && x.name === 'test-zz-f' && x.n === 1)
+    && pr.some((x) => x.job === `${F1} node 24` && x.name === 'test-zz-f') && /PASSED WITH PLACED LINES \(not a green of those suites\)/.test(said) && !/ is green for /.test(said),
     `ENTRIES, placed: a job's PLACED note reaches the mirror's marker by job, suite and count, and its line says PASSED WITH PLACED LINES, never «is green» (${used.vv.ok ? JSON.stringify(pr) : used.vv.why})`);
-  const copy = runP(but(['fast 2/2 (0):']), '23'), shard = runP(but([`heavy 1/${N} (0):`]), '24');
-  const twice = runP(but([`heavy 2/${N} (0):`], pnote(`heavy 2/${N} (1): ${HOSTED[0]}=1`), pnote(`heavy 2/${N} (1): ${HOSTED[1]}=1`)), '25'), badCount = runP(but(['fast 2/2 (0):'], pnote('fast 2/2 (3): test-zz-f=1')), '26');
-  ok(!copy.vv.ok && /cannot verify fast 2\/2's placed lines .*no «ci-placed-reds» annotation for fast 2\/2 .*a re-run copy carries none/.test(copy.vv.why) && copy.empty
+  const copy = runP(but([`${F2} (0):`]), '23'), shard = runP(but([`heavy 1/${N} (0):`]), '24');
+  const twice = runP(but([`heavy 2/${N} (0):`], pnote(`heavy 2/${N} (1): ${HOSTED[0]}=1`), pnote(`heavy 2/${N} (1): ${HOSTED[1]}=1`)), '25'), badCount = runP(but([`${F2} (0):`], pnote(`${F2} (3): test-zz-f=1`)), '26');
+  ok(!copy.vv.ok && /cannot verify fast 2\/\d's placed lines .*no «ci-placed-reds» annotation for fast 2\/\d .*a re-run copy carries none/.test(copy.vv.why) && copy.empty
     && !shard.vv.ok && new RegExp(`cannot verify heavy 1/${N}'s suites .*no «ci-placed-reds» annotation`).test(shard.vv.why) && shard.empty
     && !twice.vv.ok && new RegExp(`cannot verify heavy 2/${N}'s suites .*2 «ci-placed-reds» annotations`).test(twice.vv.why) && twice.empty
-    && !badCount.vv.ok && /cannot verify fast 2\/2's placed lines .*counts 3 but names 1/.test(badCount.vv.why) && badCount.empty,
+    && !badCount.vv.ok && /cannot verify fast 2\/\d's placed lines .*counts 3 but names 1/.test(badCount.vv.why) && badCount.empty,
     `ENTRIES, CONTROLS: a fast part with no note (a re-run copy carries none) is «cannot verify», never «none placed»; so is a shard with none, two notes for one job, a count its names do not make — each refuses and writes nothing (${copy.vv.why})`);
   // EVERY PAGE: a job whose first 100 annotations are other notes has its own on page 2; an unreadable page 2 refuses
   const FILLER = Array.from({ length: 100 }, (_, k) => ({ title: 'another note', message: `filler ${k}`, annotation_level: 'notice' }));
@@ -721,7 +721,7 @@ const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
   ok(paged.vv.ok && page2 === N + FAST_JOBS.length && !noPage2.vv.ok && /page 2 could not be read \(gh failed: HTTP 502\)/.test(noPage2.vv.why) && noPage2.empty,
     `ENTRIES, every page: each job's notes past its first 100 are read (${page2} second-page reads), and a page that cannot be read refuses, writing nothing (${noPage2.vv.why})`);
   // EMPTY: notes that would refuse a verdict WITH entries are never read without them — the release's verdict, the release's reads
-  const cE = [], dE = scratch('mk-placed-empty'), vE = heavyVerdict({ sha: tip, runId: '29', repoRoot: R, dir: dE, hosted: HOSTED, ghJson: ghFor(runOf({ head_sha: tip }), jobsOf(), cE, undefined, () => [...NOTE0, pnote(`heavy 2/${N} (1): ${HOSTED[0]}=1`), pnote(`heavy 2/${N} (1): ${HOSTED[1]}=1`), pnote('fast 2/2 (3): x=1')]) });
+  const cE = [], dE = scratch('mk-placed-empty'), vE = heavyVerdict({ sha: tip, runId: '29', repoRoot: R, dir: dE, hosted: HOSTED, ghJson: ghFor(runOf({ head_sha: tip }), jobsOf(), cE, undefined, () => [...NOTE0, pnote(`heavy 2/${N} (1): ${HOSTED[0]}=1`), pnote(`heavy 2/${N} (1): ${HOSTED[1]}=1`), pnote(`${F2} (3): x=1`)]) });
   ok(vE.ok && vE.rec.placedOnRunner === undefined && cE.filter((p) => /\/annotations\?/.test(p)).length === N,
     `EMPTY: no new reason to refuse while nothing is placed — two placed notes for one shard and a bad count are never read, the verdict is written, and its reads are the release's ${N}${vE.ok ? '' : ' — ' + vE.why}`);
   const GUARD = '  const placedOn = placedAt.entries.length > 0;\n';
@@ -1060,19 +1060,19 @@ console.log('§R THE RUN\'S READING (主开发 r5670 (2) / r5672) — EVERY job 
   // 1. THE JOB's OWN WORDS — printed by the gate from its ledger, read back as GitHub keeps them; the fast closing prints them on a red
   //    closing and a green one, on the runner only, and its names ARE the FLAKY line's; a node axis job's runner names the part only
   const out = (o) => fastClosing({ reds: [], ...o }).out.map(([, l]) => l), fc = (o) => out(o).filter((l) => /^::/.test(l));
-  const o1 = out({ flaky: ['test-ra', 'test-rb'], part: { i: 1, n: 2 }, env: GH }), g1 = o1.filter((l) => /^::/.test(l));
+  const o1 = out({ flaky: ['test-ra', 'test-rb'], part: { i: 1, n: FAST_N }, env: GH }), g1 = o1.filter((l) => /^::/.test(l));
   const flakyLine = (o1.find((l) => l.includes('[ci] FLAKY — ')) || '').replace(/^[\s\S]*\): /, '');
-  const g0 = fc({ part: { i: 2, n: 2 }, env: GH }), r1 = fc({ reds: ['test-rr'], part: { i: 1, n: 2 }, env: GH }), box = fc({ flaky: ['test-ra'], env: {} });
-  ok(g1.join() === '::warning title=ci-first-try-red::fast 1/2 (2): test-ra, test-rb' && g0.join() === '::notice title=ci-first-try-red::fast 2/2 (0):'
-    && r1.includes('::notice title=ci-first-try-red::fast 1/2 (0):') && r1.includes('::error title=fast 1/2::1 red: test-rr') && !box.length,
+  const g0 = fc({ part: { i: 2, n: FAST_N }, env: GH }), r1 = fc({ reds: ['test-rr'], part: { i: 1, n: FAST_N }, env: GH }), box = fc({ flaky: ['test-ra'], env: {} });
+  ok(g1.join() === `::warning title=ci-first-try-red::${F1} (2): test-ra, test-rb` && g0.join() === `::notice title=ci-first-try-red::${F2} (0):`
+    && r1.includes(`::notice title=ci-first-try-red::${F1} (0):`) && r1.includes(`::error title=${F1}::1 red: test-rr`) && !box.length,
     `the fast job's closing says its first-try reds on the run page — a warning naming them, a notice «(0):» when none, on a red closing too; nothing off the runner (${[...g1, ...g0].join(' · ')})`);
-  const back = firstTryInNotes([kept(g1[0]), kept(g0[0]), exit1], 'fast 1/2 node 24'), back0 = firstTryInNotes([kept(g0[0])], 'fast 2/2');
+  const back = firstTryInNotes([kept(g1[0]), kept(g0[0]), exit1], `${F1} node 24`), back0 = firstTryInNotes([kept(g0[0])], F2);
   ok(back.names?.join(', ') === flakyLine && flakyLine === 'test-ra, test-rb', `ONE LIST: the note read back names what the job log's FLAKY line names («${flakyLine}»)`);
   const hr = kept(heavyRedAnnotation('heavy 3/7', ['test-hz'])), hReds = redsInNotes([hr, exit1, kept(firstTryAnnotation('heavy 3/7', []))], 'heavy 3/7 node 24');
   ok(back0.names?.length === 0 && hReds.names?.join() === 'test-hz' && heavyRedAnnotation('heavy 1/7', []) === ''
-    && /no «ci-first-try-red» note/.test(firstTryInNotes([exit1], 'heavy 2/7').err || '') && /2 «ci-first-try-red» notes/.test(firstTryInNotes([kept(g0[0]), kept(g0[0])], 'fast 2/2').err || '')
-    && /an unreadable/.test(firstTryInNotes([{ title: FIRST_TRY_TITLE, message: 'fast 1/2 (3): test-ra' }], 'fast 1/2').err || '')
-    && /red with no line of the gate/.test(redsInNotes([exit1], 'fast 1/2').err || ''),
+    && /no «ci-first-try-red» note/.test(firstTryInNotes([exit1], 'heavy 2/7').err || '') && /2 «ci-first-try-red» notes/.test(firstTryInNotes([kept(g0[0]), kept(g0[0])], F2).err || '')
+    && /an unreadable/.test(firstTryInNotes([{ title: FIRST_TRY_TITLE, message: `${F1} (3): test-ra` }], F1).err || '')
+    && /red with no line of the gate/.test(redsInNotes([exit1], F1).err || ''),
     'the words read back by job (a node axis job by its part): «(0):» as none, the heavy red line\'s names; none, two, or a count not its names is unreadable — GitHub\'s own «exit code 1» line is never a red line');
   const CIX = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
   ok(CIX.includes("      if (process.env.GITHUB_ACTIONS && build.ok) { const job = shard ? `heavy ${shard.i}/${shard.n}` : 'heavy'; console.log(firstTryAnnotation(job, flaky)); const e = heavyRedAnnotation(job, failed); if (e) console.log(e); }")
@@ -1097,10 +1097,10 @@ console.log('§R THE RUN\'S READING (主开发 r5670 (2) / r5672) — EVERY job 
     return { rd, said: mod.hostedReadingSaid(rd), calls, list };
   };
   const hN = (k) => `heavy ${k}/${N}`, asked = (x) => x.calls.filter((p) => /\/annotations\?/.test(p)).map((p) => /check-runs\/(\d+)\//.exec(p)[1]);
-  const S423 = { words: { 'fast 1/2': [say('fast 1/2', ['test-ra'])], [hN(2)]: [say(hN(2), ['test-rb', 'test-rc']), { title: PLACED_TITLE, message: `${hN(2)} (1): test-pl=1`, annotation_level: 'warning' }] } };   // 2.369.423's shape: every job green, first-try reds inside
+  const S423 = { words: { [F1]: [say(F1, ['test-ra'])], [hN(2)]: [say(hN(2), ['test-rb', 'test-rc']), { title: PLACED_TITLE, message: `${hN(2)} (1): test-pl=1`, annotation_level: 'warning' }] } };   // 2.369.423's shape: every job green, first-try reds inside
   const a = read(S423), all = a.said.lines.join('\n');
   ok(a.rd.ok && a.said.code === 0 && a.said.lines[0].endsWith(`${a.list.length} job(s) ran: jobs red 0 · suites red on every try 0 · suites red on a first try only 3`)
-    && a.said.lines[3] === `[ci]   suites red on a first try only (3): test-ra (fast 1/2), test-rb (${hN(2)}), test-rc (${hN(2)})` && a.said.lines[4] === `[ci]   passed with placed lines (1): test-pl=1 (${hN(2)})`
+    && a.said.lines[3] === `[ci]   suites red on a first try only (3): test-ra (${F1}), test-rb (${hN(2)}), test-rc (${hN(2)})` && a.said.lines[4] === `[ci]   passed with placed lines (1): test-pl=1 (${hN(2)})`
     && !/GREEN/.test(all) && asked(a).length === a.list.length && a.list.every((x) => asked(a).includes(String(x.id))),
     `EVERY JOB ASKED, THE GREEN ONES TOO: a run whose ${a.list.length} jobs are all green names its 3 first-try reds by suite and job (and its placed line), and its line never says GREEN — «${a.said.lines[0].replace(/^.*: jobs red/, 'jobs red')}»`, all);
   const b = read({ over: { [hN(3)]: { conclusion: 'failure' }, heavy: { conclusion: 'failure' } }, words: { [hN(3)]: [say(hN(3)), redsOf(hN(3), ['test-rd']), exit1] } });
@@ -1120,7 +1120,7 @@ console.log('§R THE RUN\'S READING (主开发 r5670 (2) / r5672) — EVERY job 
   const nt = { ...notesOf(one, { ...S423.words, [hN(3)]: [say(hN(3)), redsOf(hN(3), ['test-rf'])] }), 9900: [say(hN(3), ['test-re'])] };
   const f = read({ run: { run_attempt: 2 }, jobs: two, notes: nt, attempts: { 1: one } });
   ok(f.said.code === 0 && / suites red on every try 0 · suites red on a first try only 5$/.test(f.said.lines[0]) && f.said.lines[3].includes(`test-rf (${hN(3)} at attempt 1)`) && f.said.lines[3].includes(`test-re (${hN(3)})`)
-    && asked(f).includes('9900') && asked(f).includes(String(one.find((x) => x.name === hN(3)).id)) && asked(f).includes(String(one.find((x) => x.name === 'fast 1/2').id)) && !asked(f).some((id) => Number(id) >= 9500 && Number(id) < 9900)
+    && asked(f).includes('9900') && asked(f).includes(String(one.find((x) => x.name === hN(3)).id)) && asked(f).includes(String(one.find((x) => x.name === F1).id)) && !asked(f).some((id) => Number(id) >= 9500 && Number(id) < 9900)
     && f.said.lines.some((l) => l === `[ci]   re-run after a red attempt (1): ${hN(3)} (attempt 1: failure) — their red runs' words are read above`),
     'a re-run attempt: each copy read where it RAN (B-18eb\'s rule), the re-run shard at its own AND its red run at attempt 1 — test-rf, red there and named no red by the final run, was red on a first try only', f.said.lines.join('\n'));
   // THREE ATTEMPTS: two shards red at 1; at 2 one re-run green, the other red again; at 3 the second green and the first a COPY of its
@@ -1148,15 +1148,15 @@ console.log('§R THE RUN\'S READING (主开发 r5670 (2) / r5672) — EVERY job 
   // r16435 (lane bl-jobs): A SUITE STOPPED FROM OUTSIDE HAS NO VERDICT — its job is red (the gate's exit 4) with no red of a suite, or with
   // one beside it: the reading names both, each as what it is; a job's last run that holds one is not wholly read (3), an earlier one's is only said
   const stopOf = (name, xs) => kept(stoppedAnnotation(name.replace(/ node \d+$/, ''), xs)), red1 = { conclusion: 'failure' }, SAID = '[ci]   STOPPED, no verdict';
-  const SW = { over: { 'fast 1/2': red1, [hN(4)]: red1 }, words: { 'fast 1/2': [say('fast 1/2'), stopOf('fast 1/2', ['test-st']), exit1], [hN(4)]: [say(hN(4)), redsOf(hN(4), ['test-rh']), stopOf(hN(4), ['test-sa', 'test-sb']), exit1] } };
+  const SW = { over: { [F1]: red1, [hN(4)]: red1 }, words: { [F1]: [say(F1), stopOf(F1, ['test-st']), exit1], [hN(4)]: [say(hN(4)), redsOf(hN(4), ['test-rh']), stopOf(hN(4), ['test-sa', 'test-sb']), exit1] } };
   const st = read(SW), st2 = read({ run: { run_attempt: 2 }, jobs: two, notes: { ...notesOf(one, { [hN(3)]: [say(hN(3)), stopOf(hN(3), ['test-sc']), exit1] }), 9900: [say(hN(3))] }, attempts: { 1: one } });
   ok(st.said.code === 3 && / jobs red 2 · suites red on every try 1 · suites red on a first try only 0$/.test(st.said.lines[0]) && st.said.lines[2] === `[ci]   suites red on every try (1): test-rh (${hN(4)})`
-    && st.said.lines.includes(`${SAID} (3): test-st (fast 1/2), test-sa (${hN(4)}), test-sb (${hN(4)})`) && !st.said.lines.some((l) => /NOT READ/.test(l)),
+    && st.said.lines.includes(`${SAID} (3): test-st (${F1}), test-sa (${hN(4)}), test-sb (${hN(4)})`) && !st.said.lines.some((l) => /NOT READ/.test(l)),
     'a job whose suite was stopped from outside: the suite named with no verdict, never among the reds, never «red with no line of the gate»; a red beside a stop keeps its own name', st.said.lines.join('\n'));
   ok(st2.said.code === 0 && / suites red on every try 0 · suites red on a first try only 0$/.test(st2.said.lines[0]) && st2.said.lines.includes(`${SAID} (1): test-sc (${hN(3)} at attempt 1)`),
     'a stop at an earlier attempt, the job run again green: said with its attempt, no red of the suite, and the run is wholly read', st2.said.lines.join('\n'));
-  ok(stoppedAnnotation('fast 1/2', []) === '' && stoppedInNotes([exit1], 'fast 1/2') === null && stoppedInNotes([stopOf('fast 1/2', ['test-st'])], 'fast 2/2') === null && stoppedInNotes([stopOf('fast 1/2', ['test-st'])], 'fast 1/2 node 24').names.join() === 'test-st'
-    && /2 «stopped» lines/.test(stoppedInNotes([stopOf('fast 1/2', ['a']), stopOf('fast 1/2', ['b'])], 'fast 1/2').err) && /an unreadable/.test(stoppedInNotes([{ ...stopOf('fast 1/2', ['a']), message: '2 stopped, no verdict: a' }], 'fast 1/2').err),
+  ok(stoppedAnnotation(F1, []) === '' && stoppedInNotes([exit1], F1) === null && stoppedInNotes([stopOf(F1, ['test-st'])], F2) === null && stoppedInNotes([stopOf(F1, ['test-st'])], `${F1} node 24`).names.join() === 'test-st'
+    && /2 «stopped» lines/.test(stoppedInNotes([stopOf(F1, ['a']), stopOf(F1, ['b'])], F1).err) && /an unreadable/.test(stoppedInNotes([{ ...stopOf(F1, ['a']), message: '2 stopped, no verdict: a' }], F1).err),
     'the line read back by its job alone (a node axis job by its part): none ⇒ none, two or a count not its names ⇒ unreadable, never a guess');
   // r16497 (b): a stop explains ONE case alone, «no line of the gate» — two red lines, or one that cannot be read, stay NOT READ beside it
   const TW = { over: { [hN(4)]: red1, [hN(5)]: red1 }, words: { [hN(4)]: [say(hN(4)), redsOf(hN(4), ['test-r1']), redsOf(hN(4), ['test-r2']), stopOf(hN(4), ['test-sa']), exit1],
@@ -1171,7 +1171,7 @@ console.log('§R THE RUN\'S READING (主开发 r5670 (2) / r5672) — EVERY job 
   const NONE = 'if (rd.err && !(rd.none && told))', anyErr = CIX.split(NONE).length === 2 ? await import(pathToFileURL(MR.write('scripts/ci.mjs', CIX.replace(NONE, 'if (rd.err && !told)'), 'any-error', { esm: true })).href) : null, ae = anyErr ? read(TW, anyErr) : null;
   ok(!!ae && !ae.said.lines.some((l) => /NOT READ/.test(l)) && ae.said.lines[2] === '[ci]   suites red on every try (0): none', 'CONTROL: a reading that lets a stop explain every fault of the red line says «none» of both jobs', ae ? ae.said.lines.join('\n') : 'the line is gone');
   const CUTS = '    const st = stoppedInNotes(notes, row.name);', stopBlind = CIX.includes(CUTS) ? await import(pathToFileURL(MR.write('scripts/ci.mjs', CIX.replace(CUTS, '    const st = null;'), 'stop-blind', { esm: true })).href) : null, sb = stopBlind ? read(SW, stopBlind) : null;
-  ok(!!sb && sb.said.lines.some((l) => /NOT READ \(1\): fast 1\/2 — red with no line of the gate/.test(l)) && !sb.said.lines.some((l) => l.startsWith(SAID)),
+  ok(!!sb && sb.said.lines.some((l) => /NOT READ \(1\): fast 1\/\d — red with no line of the gate/.test(l)) && !sb.said.lines.some((l) => l.startsWith(SAID)),
     'CONTROL: a reading that does not know the line calls the stopped job «red with no line of the gate» and drops the stop beside a red', sb ? sb.said.lines.join('\n') : 'the cut line is gone');
   // 主开发 r13125 / r13138 (lane bl-ci): THE BROWSER AND THE RUNNER IMAGE each heavy shard names — its two notices (ci.yml's step «Name the
   // browser and the runner image») — carried by the reading from the words it already asks (no new request); a job that printed none says
@@ -1180,7 +1180,7 @@ console.log('§R THE RUN\'S READING (主开发 r5670 (2) / r5672) — EVERY job 
   const mN = (t, m) => kept(`::notice title=${t}::${m}`), shards = runJobs().filter((x) => /^heavy \d/.test(x.name)), odd = shards[1].name;
   const MW = Object.fromEntries(shards.map((x, i) => [x.name, [say(x.name), mN(BROWSER_TITLE, BR), mN(IMAGE_TITLE, i === 1 ? IM1 : IM0)]]));
   const MLINE = "[ci]   the browser · the runner image, by each suite job's own notices", mh = read({ words: MW }), ml = mh.said.lines.find((l) => l.startsWith(MLINE)) || '';
-  ok(mh.said.code === 0 && ml.includes(`${BR} · ${IM1} (${odd})`) && ml.includes(`${BR} · ${IM0} (`) && /not printed \(fast 1\/2/.test(ml)
+  ok(mh.said.code === 0 && ml.includes(`${BR} · ${IM1} (${odd})`) && ml.includes(`${BR} · ${IM0} (`) && /not printed \(fast 1\/\d/.test(ml)
     && asked(mh).length === mh.list.length && mh.calls.length === a.calls.length,
     'THE BROWSER BESIDE EACH JOB: the heavy shards\' notices read back grouped — the one shard on the new image stands alone, the fast parts (no such step) «not printed» — from the annotations already asked, no new request', ml);
   const m2 = machineInNotes([mN(BROWSER_TITLE, BR), mN(BROWSER_TITLE, 'x')]), mw = machineInNotes([{ title: BROWSER_TITLE, message: BR, annotation_level: 'warning' }]);

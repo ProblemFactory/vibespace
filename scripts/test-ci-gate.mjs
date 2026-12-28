@@ -114,6 +114,8 @@ const statedFastOf = (text) => {
   });
   return { ok: heads.length > 0, ms, unknown };
 };
+/** The hosted fast parts of ci.yml, STATED here and never read back from the parser under test (four since 主开发 r18664): a part more moves this one number. */
+const FAST_PARTS = 4, FAST_PART_RUN = `node scripts/ci.mjs --fast-part=\${{ matrix.part }}/${FAST_PARTS} --keep-going`;
 const msSum = (stated) => [...stated.ms.values()].reduce((x, y) => x + y, 0);
 /** (r7810) the base's two texts through git, read only in a lane's scope: its table (for the unit's seconds) and its readings (for
  *  the rows this unit adds without one), each «not known here» apart, said by name — never a pass, never a zero. A base not a full sha, or
@@ -623,17 +625,17 @@ console.log('\n§2 tier hygiene');
     'the tracked pre-push hook checks the heavy verdict AND launches the heavy tier');
   ok(hook.indexOf('node scripts/ci.mjs --check-heavy --head=') > 0 && hook.indexOf('node scripts/ci.mjs --check-heavy --head=') < hook.indexOf('node scripts/ci.mjs $kg ||') && hook.indexOf('node scripts/ci.mjs $kg ||') > 0,
     'the hook asks for the heavy verdict BEFORE it spends the fast tier');
-  ok(/node scripts\/ci\.mjs --fast-part=\$\{\{ matrix\.part \}\}\/2 --keep-going\s*$/m.test(wf) && wf.includes('node scripts/ci.mjs --heavy'),
+  ok(wf.split('\n').some((l) => l.trimEnd().endsWith(FAST_PART_RUN)) && wf.includes('node scripts/ci.mjs --heavy'),
     'the Actions mirror runs BOTH tiers (the fast tier as its parts, each to its end: --keep-going names every red — B-d24c)');
   // THE FAST TIER IN PARTS (B-7353): the hosted fast job is a matrix of parts, each a cut of the tier by the rows' stated times
   { const C = await import('./ci.mjs');
     const fp = C.workflowFastPartsAt(wf), tierRows = fast;
     // r117: with a node axis the fail-log artifact carries the major too — four jobs, four names
     const perJob = fp && fp.nodes && fp.nodes.length > 1 ? /ci-fast-fail-logs-\$\{\{ github\.sha \}\}-\$\{\{ matrix\.part \}\}-node\$\{\{ matrix\.node \}\}/ : /ci-fast-fail-logs-\$\{\{ github\.sha \}\}-\$\{\{ matrix\.part \}\}/;
-    ok(fp && fp.n === 2 && fp.slots.join() === '1,2' && /name: fast \$\{\{ matrix\.part \}\}\/2/.test(wf) && perJob.test(wf),
+    ok(fp && fp.n === FAST_PARTS && fp.slots.length === FAST_PARTS && wf.includes(`name: fast \${{ matrix.part }}/${FAST_PARTS}`) && perJob.test(wf),
       `ci.yml's fast job is a matrix of ${fp ? fp.n : '?'} parts${fp && fp.nodes ? ` × Node ${fp.nodes.join(' / ')}` : ''}, named fast i/n (another major: fast i/n node <major>), its fail logs one artifact per job (two jobs cannot share an artifact name)`);
     const srcs = new Map(), srcOf = (n) => { if (!srcs.has(n)) { let t = ''; try { t = fs.readFileSync(path.join(REPO, 'scripts', n + '.mjs'), 'utf-8'); } catch { } srcs.set(n, t); } return srcs.get(n); };   // each suite's text read once for the cuts below
-    const plan = C.fastPartPlan(tierRows, 2, { sourceOf: srcOf });
+    const plan = C.fastPartPlan(tierRows, FAST_PARTS, { sourceOf: srcOf });
     const lastRows = C.FAST_SERIAL.filter((r) => r.last).map((r) => r.name), all = plan.parts.flat().map((x) => x.name).filter((n) => !lastRows.includes(n));
     ok(all.length === tierRows.length - lastRows.length && new Set(all).size === all.length && plan.parts.every((x) => x.length),
       `the ${plan.parts.length} parts run the ${tierRows.length - lastRows.length} other fast suites each exactly once (${plan.parts.map((x) => x.length).join(' + ')})`);
@@ -642,14 +644,14 @@ console.log('\n§2 tier hygiene');
       `the \`last\` rows (${lastRows.join(', ')}) run ONCE in EVERY part, at its very end — each part's runner sweeps the litter of its own suites`);
     ok(plan.serial.length > 0 && plan.serial.every((n) => plan.parts[0].some((x) => x.name === n)), `the serial lane's ${plan.serial.length} suites run whole in part 1 (${plan.serial.join(', ')})`);
     ok(Math.max(...plan.loads) / Math.min(...plan.loads) < 1.1, `LPT over the rows' times balances them: ${plan.loads.map((x) => Math.round(x / 1000)).join(' / ')} s (max/min < 1.1)`);
-    const flip = C.fastPartPlan([...tierRows].reverse(), 2, { sourceOf: srcOf }), sig = (p) => p.parts.map((x) => x.map((y) => y.name).sort().join()).join('|');
+    const flip = C.fastPartPlan([...tierRows].reverse(), FAST_PARTS, { sourceOf: srcOf }), sig = (p) => p.parts.map((x) => x.map((y) => y.name).sort().join()).join('|');
     ok(sig(flip) === sig(plan), 'the SAME table gives the SAME cut in every job — not a function of the table order');
     const ci = read('scripts/ci.mjs'), gate = ci.slice(ci.indexOf('async function fastGate('), ci.indexOf('function writeGreenMarker('));
     ok(gate.includes('const cut = part ? fastPartPlan(tier, part.n, { sourceOf, root: runRoot }) : null;') && gate.includes('if (cut) fast = cut.parts[part.i - 1];') && /if \(!absent\.length && !isolate && !part\)/.test(gate) && /else if \(part\) console\.log\(`\[ci\] green marker not written/.test(gate),
       'WIRING: a part runs its own cut; it records no readings and writes no green marker (neither is the whole tier)');
     // THE CUT BY THE HOSTED MEDIANS (主开发 r15054 / r15059): a row's hosted median where the fixture's «fast» block has one, else its
     // statement. Every figure below is PLANTED (every third row, ten times to a third of its statement): none is a reading
-    const cutBy = (M, hosted, rows = tierRows) => M.fastPartPlan(rows, 2, { sourceOf: srcOf, fixtures: C.machineGlobalFixtures, hosted }), statedOf = (s) => C.fastRuleFindings(s, '').measuredMs;
+    const cutBy = (M, hosted, rows = tierRows) => M.fastPartPlan(rows, FAST_PARTS, { sourceOf: srcOf, fixtures: C.machineGlobalFixtures, hosted }), statedOf = (s) => C.fastRuleFindings(s, '').measuredMs;
     const figures = Object.fromEntries(tierRows.filter((_, i) => i % 3 === 0).map((s, i) => [s.name, Math.max(1, Math.round(statedOf(s) * [10, 0.33, 3][i % 3]))])), planted = { ms: figures, why: '' };
     const once = (p) => { const got = p.parts.flat().map((x) => x.name).filter((n) => !lastRows.includes(n)); return got.length === tierRows.length - lastRows.length && new Set(got).size === got.length; };
     const say = (c, n, d) => ok(c, c ? n : `${n}\n      ${JSON.stringify(d)}`);
@@ -671,7 +673,7 @@ console.log('\n§2 tier hygiene');
     const at = (text) => { const root = mktmp('fast-times'); if (text !== null) { fs.mkdirSync(path.join(root, 'scripts', 'fixtures'), { recursive: true }); fs.writeFileSync(path.join(root, 'scripts', 'fixtures', 'ci-shard-timings.json'), text); } return root; };
     const some = tierRows[0].name, other = tierRows[1].name, F = 'scripts/fixtures/ci-shard-timings.json';
     const broken = [[null, `${F} was not read (ENOENT)`], ['{ "ms": ', `${F} is no JSON`], [JSON.stringify({ ms: { [some]: 5 } }), `${F} holds no «fast» block`], [JSON.stringify({ fast: { ms: { [some]: '9', [other]: -1 } } }), `${F}: 2 value(s) of its «fast» block are no time: ${some}, ${other}`]];
-    const fallen = broken.map(([text]) => C.fastPartPlan(tierRows, 2, { sourceOf: srcOf, root: at(text) }));
+    const fallen = broken.map(([text]) => C.fastPartPlan(tierRows, FAST_PARTS, { sourceOf: srcOf, root: at(text) }));
     say(fallen.every((p, i) => sig(p) === sig(none) && p.by.median === 0 && p.by.why === broken[i][1] && C.fastCutWords(p).endsWith(`packed by the stated times alone — ${broken[i][1]}`)),
       'no file, no JSON, no «fast» block, values that are no time: each falls back to the statements\' own cut and says its reason in the opening line\'s words', fallen.map((p) => p.by));
     const half = at(JSON.stringify({ fast: { ms: { [some]: 'x', [other]: 7000 } } })), t = C.fastTimings(half);
@@ -932,7 +934,7 @@ console.log('\n§2g an install may be retried (scripts/ci-npm.sh), a suite never
     `every npm install goes through scripts/ci-npm.sh (${v.doorSteps} steps: the pinned claude CLI + npm ci in fast, heavy and the hand-started probe (probe.yml, r9859), and the look-ahead's newest — B-28b1) and the three scripts/ci.mjs steps are one plain line, once per job, after the door's npm ci (${v.suiteSteps})`, v.bad.join('\n'));
   // the controls: mutant copies of ci.yml, each RED for its own reason
   const ci = files.find(([f]) => f === 'ci.yml')[1];
-  const FAST_RUN = '      - run: node scripts/ci-step-bound.mjs --job fast -- node scripts/ci.mjs --fast-part=${{ matrix.part }}/2 --keep-going\n', HEAVY_RUN = /( {6}- run: )(node scripts\/ci-step-bound\.mjs --job heavy-shards -- node scripts\/ci\.mjs --heavy [^\n]*)/;
+  const FAST_RUN = `      - run: node scripts/ci-step-bound.mjs --job fast -- ${FAST_PART_RUN}\n`, HEAVY_RUN = /( {6}- run: )(node scripts\/ci-step-bound\.mjs --job heavy-shards -- node scripts\/ci\.mjs --heavy [^\n]*)/;
   const MUTANTS = [
     ['the fast job\'s npm ci bare again', (t) => t.replace('run: bash scripts/ci-npm.sh ci', 'run: npm ci'), /an install outside the door: npm ci$/m],
     ['the claude CLI installed bare', (t) => t.replace('run: bash scripts/ci-npm.sh install -g', 'run: npm i -g'), /an install outside the door: npm i -g @anthropic-ai\/claude-code/],
@@ -944,7 +946,7 @@ console.log('\n§2g an install may be retried (scripts/ci-npm.sh), a suite never
     ['an until loop in a run block', (t) => t.replace(FAST_RUN, '      - run: |\n          until node scripts/ci.mjs; do sleep 20; done\n'), /not ONE plain line: run: \| ⏎ until node scripts\/ci\.mjs/],
     ['a retry action around ci.mjs', (t) => t.replace(FAST_RUN, '      - uses: nick-fields/retry@v3\n        with:\n          max_attempts: 3\n          command: node scripts/ci.mjs\n'), /not ONE plain line: uses: nick-fields\/retry@v3/],
     ['a second ci.mjs step if: failure()', (t) => t.replace(FAST_RUN, FAST_RUN + '        env:\n          VIBESPACE_CI_OAT: x\n      - if: failure()\n        run: node scripts/ci.mjs\n'), /job 1: scripts\/ci\.mjs runs in 2 steps/],
-    ['continue-on-error on the suite step', (t) => t.replace(FAST_RUN, FAST_RUN + '        continue-on-error: true\n'), /not ONE plain line: run: node scripts\/ci-step-bound\.mjs --job fast -- node scripts\/ci\.mjs --fast-part=\$\{\{ matrix\.part \}\}\/2 --keep-going ⏎ continue-on-error: true/],
+    ['continue-on-error on the suite step', (t) => t.replace(FAST_RUN, FAST_RUN + '        continue-on-error: true\n'), /not ONE plain line: run: node scripts\/ci-step-bound\.mjs --job fast -- node scripts\/ci\.mjs --fast-part=\$\{\{ matrix\.part \}\}\/\d+ --keep-going ⏎ continue-on-error: true/],
     ['ci.mjs handed to the door', (t) => t.replace(FAST_RUN, '      - run: bash scripts/ci-npm.sh node scripts/ci.mjs\n'), /not ONE plain line: run: bash scripts\/ci-npm\.sh node scripts\/ci\.mjs/],
     ['the door\'s npm ci moved after ci.mjs', (t) => t.replace(/( {6}- name: npm ci \(3 attempts on a registry blip\)\n(?: {8}.*\n)+)( {6}- run: node scripts\/ci-step-bound\.mjs --job fast -- node scripts\/ci\.mjs --fast-part=[^\n]*\n)/, '$2$1'), /job 1: scripts\/ci\.mjs with no `scripts\/ci-npm\.sh ci` before it/],
   ];
@@ -2131,7 +2133,7 @@ console.log('\n§2r no real agent CLI on the hosted runner but the legs sanction
   { const fpC = C.workflowFastPartsAt(yml), shC = C.workflowShardsAt(yml), hnC = C.workflowHeavyNodesAt(yml), fs1 = steps.find((x) => x.kind === 'fast'), hs1 = steps.find((x) => x.kind === 'heavy');
     const carry = (st, slots, majors, primary) => (!st || !st.env.has('VIBESPACE_CI_OAT') ? 0 : slots * (byMajorOat(st.env.get('VIBESPACE_CI_OAT'), primary) ? 1 : majors));
     const fastN = carry(fs1, fpC ? fpC.n : 1, fpC && fpC.nodes ? fpC.nodes.length : 1, fpC && fpC.primary), heavyN = carry(hs1, shC ? shC.n : 0, hnC && hnC.all ? hnC.all.length : 1, hnC && hnC.primary);
-    ok(fastN === 2 && heavyN === 8, `the CI sign-in reaches ${fastN + heavyN} jobs of a run: fast ${fastN} of ${fpC && fpC.nodes ? fpC.n * fpC.nodes.length : '?'} (the Node 22 parts), heavy ${heavyN} of ${shC ? shC.n : '?'} — of ${shC && hnC && hnC.all ? shC.n * hnC.all.length : '?'} on a ci/cut… or ci/proof… run (the Node 22 shards); its one reader is test-chat-e2e (fast): ONE real turn a run, and test-stdout-registry's wire leg starts no claude on the runner (it left the sanction list, r2084)`); }
+    ok(fastN === FAST_PARTS && heavyN === 8, `the CI sign-in reaches ${fastN + heavyN} jobs of a run: fast ${fastN} of ${fpC && fpC.nodes ? fpC.n * fpC.nodes.length : '?'} (the Node 22 parts), heavy ${heavyN} of ${shC ? shC.n : '?'} — of ${shC && hnC && hnC.all ? shC.n * hnC.all.length : '?'} on a ci/cut… or ci/proof… run (the Node 22 shards); its one reader is test-chat-e2e (fast): ONE real turn a run, and test-stdout-registry's wire leg starts no claude on the runner (it left the sanction list, r2084)`); }
   // CONTROLS — each planted fault, through the same judge, is named (the anchors are this tree's own lines)
   const FLAG = "          VS_NO_REAL_CLI: '1'\n", SANC = /( {10}VS_REAL_CLI_SANCTIONED: ')([^']*)('\n)/;
   const FAST_OAT = "          VIBESPACE_CI_OAT: ${{ matrix.node == 22 && secrets.VIBESPACE_CI_OAT || '' }}\n", FAST_FLAG = "          VS_NO_REAL_CLI: ${{ matrix.node != 22 && '1' || '' }}\n";

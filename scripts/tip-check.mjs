@@ -103,7 +103,7 @@ export const TABLES = Object.freeze([
   ['test-ci-gate', SCRIPTS, ['every heavy row names a category', 'every fast row obeys THE TIER RULE', 'the over-list == the fast rows', 'every literal sha a script reads']],
   ['test-ci-gate', SCRIPTS, ['global handler list LIVE', 'captures with no bring-to-front at its capture is READ', 'reason still stands in its script', 'no verdict outlives', 'its file still builds its own way', 'no own-way build is fed to a page']],
   ['test-ci-gate-hosts', SCRIPTS, ['every hosted suite has a time on the runner']],
-  ['test-ci-gate-hosts', SCRIPTS, ['host declaration is refused', 'every self-hosted suite', 'scripts/ci-provision-aidev.sh has a', 'every heavy suite that opens a door', 'THE SHARD LAW: each of the']],
+  ['test-ci-gate-hosts', SCRIPTS, ['host declaration is refused', 'every self-hosted suite', 'scripts/ci-provision-aidev.sh has a', 'every heavy suite that opens a door', 'THE SHARD LAW: each of the', 'THE QUICK LAW: each of the']],
   ['test-ci-gate-scripts', /^scripts\/test-/, ['no literal wall-clock bound under'], 'each'],
   ['test-ci-gate-tiers', SCRIPTS, ['no call hands its own helper a string', 'no inline helper prints a failure', 'red is a bare node:assert throw', 'catch counts a red and prints a crash line', 'the inline helpers without the swap guard only fall']],
   ['test-egress-census', CODE, ['the READERS the list was derived']],

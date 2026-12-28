@@ -161,8 +161,9 @@ try {
     `THE WRITER fills the fast block: ${f1} read green at the first try in three jobs takes their median (300 ms, down from 9999), ${f2} red at its first try in one job and green in two takes the two's (80 ms), ${f0} read by no log keeps its figure; a name that is no fast row dropped and said`, { out: wrote.out.slice(0, 1500), fast: W && W.fast });
   const Dr = (() => { try { return JSON.parse(fs.readFileSync(DFILE, 'utf-8')); } catch { return null; } })();
   okd(dropped.status === 0 && !!Dr && Dr.ms[pick2] === 2000 && !('fast' in Dr) && !!Dr.desktop, 'RED (the release\'s writer, a copy): a heavy refresh writes its file and the fast block is GONE from it', { out: dropped.out.slice(0, 600), keys: Dr && Object.keys(Dr) });
-  okd(/the fast rows: 2 read \(4 green first tries/.test(two.out) && /the hosted fast parts under these figures: the cut's own loads \d+ \/ \d+ s, [^\n]* packed by \d+ hosted medians and \d+ stated times/.test(two.out),
-    '--dry-run says the two hosted fast parts\' own loads under the figures it would write', two.out.slice(-900));
+  okd(/the fast rows: 2 read \(4 green first tries/.test(two.out) && /the hosted fast parts under these figures: the cut's own loads \d+(?: \/ \d+)+ s, [^\n]* packed by \d+ hosted medians and \d+ stated times/.test(two.out)
+    && /\n {2}fast 1\/(\d+): need [\d.]+ of [\d.]+ min on the slowest machine seen [^\n]*(?:\n[^\n]*)*?\n {2}room over the \1 parts: \d+ s of quick suites more/.test(two.out),
+    '--dry-run says the hosted fast parts\' own loads under the figures it would write, each part\'s need by THE QUICK LAW and the room left', two.out.slice(-900));
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 }

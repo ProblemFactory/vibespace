@@ -21,20 +21,22 @@ on:
   pull_request:
 jobs:
   fast:
-    name: fast ${{ matrix.part }}/2${{ matrix.node != 22 && format(' node {0}', matrix.node) || '' }}
+    name: fast ${{ matrix.part }}/4${{ matrix.node != 22 && format(' node {0}', matrix.node) || '' }}
     runs-on: ubuntu-26.04
-    # TWO PARTS (B-7353, lane bl-ci 2026-11-17 — the structural cure the int407 seam below named): `ci.mjs --fast-part i/2`
-    # runs one part of the tier, packed by each row's hosted median, else its stated time (fastPartPlan, LPT; the serial group whole
-    # in part 1, the `last` rows — test-fixture-isolation — at the end of EVERY part), so each job holds about half
-    # of the ≈ 566 s the tier takes at a 1.0× runner. 25 min less a minute of setup holds a part at about 5×; the bound
-    # stays 25 until two releases' parts are read (then a refresh, never a raise). The heavy gate's verdict reads both
-    # jobs by name (judgeMirrorRun: `fast i/n`, from this workflow's own matrix).
+    # FOUR PARTS since 2.369.464 (主开发 r18664, lane bl-ci, 2026-12-28; two since B-7353, 2026-11-17): `ci.mjs --fast-part i/4` runs one
+    # part of the tier, packed by each row's hosted median, else its stated time (fastPartPlan, LPT; the serial group whole in part 1, the
+    # `last` rows — test-fixture-isolation — at the end of EVERY part). Hosted run 52219273801 lost fast 1/2 to the cut at 25:00 with 645
+    # of its 789 suites read, all green: the tier had grown from 1237 rows to 1570 in ten releases, and the runners differ (a job's suites
+    # took 0.72 to 1.28 times the medians in 139 jobs). THE QUICK LAW (ci.mjs fastPartLaw) now holds each part's need on the slowest of
+    # them inside this job's bound, and test-ci-gate-hosts is red BEFORE a part outgrows it: then a part more, in the three places of this
+    # job that say the 4 (the name, the `part:` list, the suite step), never a longer bound alone. Price of a part: two jobs' setup, about 8
+    # runner-minutes a run. The heavy gate's verdict reads every job by name (judgeMirrorRun: `fast i/n`, from this workflow's own matrix).
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3, 4]
         # THE NODE MAJORS THE PRODUCT RUNS ON (r117, the coordinator 2026-11-20): 22 = the image's (Dockerfile) and the heavy
-        # shards' — its jobs keep their names, «fast i/2»; 24 = production's (the owner's hub runs 24.22.1) — «fast i/2 node 24».
+        # shards' — its jobs keep their names, «fast i/4»; 24 = production's (the owner's hub runs 24.22.1) — «fast i/4 node 24».
         # The first cut of 2.369.413 stopped on the hub on a thread name Node 24 says differently; no gate ran 24 before. Cost:
         # the two parts are ≈ 14 runner-minutes a run (7.6 + 6.4 on checkpoint 61's prep run), so the axis adds ≈ 14. The
         # mirror verdict reads every job of the axis by its name (judgeMirrorRun over workflowFastPartsAt's nodes). The CI sign-in
@@ -165,7 +167,7 @@ jobs:
       - name: npm ci (3 attempts on a registry blip)
         run: bash scripts/ci-npm.sh ci
         timeout-minutes: 6
-      - run: node scripts/ci-step-bound.mjs --job fast -- node scripts/ci.mjs --fast-part=${{ matrix.part }}/2 --keep-going
+      - run: node scripts/ci-step-bound.mjs --job fast -- node scripts/ci.mjs --fast-part=${{ matrix.part }}/4 --keep-going
         env:
           # claude setup-token secret; absent on fork PRs → chat E2E SKIPs. THE ONE REAL TURN OF THE FAST TIER (test-chat-e2e) runs
           # ONCE a hosted run (r140): the sign-in is handed to the Node 22 jobs alone, and every other major's job runs under

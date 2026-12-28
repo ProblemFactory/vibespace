@@ -251,6 +251,22 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
   const RF = C.refreshShardTimes({ a: 100, b: 100, c: 100, d: 100 }, { a: [150], b: [60], c: [60, 70], e: [5] });
   ok(RF.ms.a === 150 && RF.ms.b === 100 && RF.ms.c === 70 && RF.ms.d === 100 && RF.ms.e === 5 && RF.lowered.length === 1 && RF.lowered[0].readings.join() === '60,70' && RF.kept.length === 1 && RF.kept[0].name === 'b' && RF.added.join() === 'e',
     'the refresh: raised on one reading (a 100 → 150); ONE reading lower is kept (b stays 100); TWO readings lower it to the larger (c 100 → 70, said with 60 and 70); an unread suite keeps its time (d); a new one is added (e)');
+  // THE QUICK LAW (主开发 r18664): the hosted fast parts against their own job's bound, on the slowest machine seen (ci.mjs fastPartLaw)
+  { const FB = C.workflowJobBoundAt(WF, 'fast'), FP = C.workflowFastPartsAt(WF), quickRows = C.SUITES.filter((s) => s.tier === 'fast');
+    ok(FB === 28 && !!FP, `the fast job's own bound, read from ci.yml, is the 28 min this census states (read ${FB}), its suites cut from outside at ${FB - C.HEAVY_DEADLINE_ROOM_MS / 60000}; a bound moved there is red here until this statement moves with it`);
+    const ql = C.fastPartLaw(quickRows, FP ? FP.n : 1, FB, { sourceOf: srcOf, fixtures: fxOf });
+    for (const l of ql.table) console.log('    ' + l);
+    console.log(`    room over the ${FP ? FP.n : '?'} parts: ${Math.round(ql.roomMs / 1000)} s of quick suites more, by their hosted times (a statement weighs ${ql.ratio.toFixed(2)} times itself there)`);
+    ok(!!FP && !ql.bad.length, `THE QUICK LAW: each of the ${FP ? FP.n : '?'} hosted fast parts ends before its job's cut on the slowest machine seen — the worst ${minOf(needMax(ql))} of ${minOf(ql.cutMs)} min${ql.bad.length ? ' — ' + ql.bad.join(' | ') : ''}`);
+    // a tier of the size it had when a part was cut (2.369.463: 1570 rows, 8138 s by their medians), PLANTED: two parts break the law, four hold it
+    const as463 = Array.from({ length: 1570 }, (_, i) => ({ name: `test-zz-q${i}`, tier: 'fast', why: 'in-process · 3.2 s' })), at463 = { ms: Object.fromEntries(as463.map((s) => [s.name, 5183])), why: '' };
+    const cutIn = (n, rows = as463, hosted = at463) => C.fastPartLaw(rows, n, 28, { sourceOf: () => '', hosted }), in2 = cutIn(2), in4 = cutIn(4);
+    ok(in2.bad.length === 2 && /^fast 1\/2: need .* OVER by .* one more part/.test(in2.bad[0]) && in2.roomMs === 0 && !in4.bad.length && in4.roomMs > 0,
+      `RED: the tier as it stood when fast 1/2 was cut, in TWO parts: both over, by name (${minOf(needMax(in2))} of ${minOf(in2.cutMs)} min); GREEN: the same tier in four (${minOf(needMax(in4))} min, room for ${Math.round(in4.roomMs / 1000)} s)`);
+    const extra = (s) => Array.from({ length: Math.round(s / 5.183) }, (_, i) => ({ name: `test-zz-m${i}`, tier: 'fast', why: 'in-process · 3.2 s' }));
+    const upTo = cutIn(4, [...as463, ...extra(in4.roomMs / 1000 * 0.98)]), past = cutIn(4, [...as463, ...extra(in4.roomMs / 1000 * 1.05)]);
+    ok(!upTo.bad.length && past.bad.length > 0, `the room it says is the room there is, for rows with NO hosted median yet (each weighs its statement ${upTo.ratio.toFixed(2)} times): 98 % of it fits, 105 % is red`, { upTo: upTo.bad, past: past.bad.length });
+  }
   // B-9ab7 THE IN-SHARD ORDER ON A FRESH RUNNER: no markers there, so the order is the checked-in times (markers win per suite), else
   // the time the row states — never the table position for a suite that has a time anywhere
   { const has = typeof C.orderTimings === 'function' && typeof C.statedMsOf === 'function';
