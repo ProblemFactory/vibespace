@@ -99,9 +99,9 @@ ok(verdictOf(/scanStoppedInDesktopStates\([\s\S]{0,200}_bootStoppedSessions\.pus
   ok(savedWindowName({ cwd, title: `agentic-search — ${cwd}` }) === 'agentic-search' && savedWindowName({ title: 'T' }) === 'T' && savedWindowName({ cwd, title: cwd, openSpec: {} }) === cwd, 'B-ddc0 an old record without openSpec.name: the title minus its suffix (a bare title stays as it is)');
   const lay = fs.readFileSync(path.join(repo, 'src/lib/layout.js'), 'utf8'), rowsT = fs.readFileSync(path.join(repo, 'src/lib/window-layout-rows.js'), 'utf8');
   // B-cfe6 slice 2: the chat's and the terminal's restore branches are ONE shared row now (window-layout-rows.js conversationRestore),
-  // so their eight name sites are four there; layout.js keeps the stopped-desktop scan's two (scanStoppedInDesktopStates)
+  // so their eight name sites are four there, and a fifth since row B-6cfa: a live conversation whose record is not read yet has no name of its own; layout.js keeps the stopped-desktop scan's two (scanStoppedInDesktopStates)
   const nameSites = (t) => (t.match(/savedWindowName\(ws\) \|\| 'Session'/g) || []).length;
-  ok(!/ws\.title \|\|/.test(lay) && !/ws\.title \|\|/.test(rowsT) && nameSites(lay) === 2 && nameSites(rowsT) === 4, 'B-ddc0 CENSUS: no restore branch reads ws.title as a name (all 6 read savedWindowName: layout.js 2, the chat\'s and the terminal\'s shared row 4)', JSON.stringify({ layout: nameSites(lay), rows: nameSites(rowsT) }));
+  ok(!/ws\.title \|\|/.test(lay) && !/ws\.title \|\|/.test(rowsT) && nameSites(lay) === 2 && nameSites(rowsT) === 5, 'B-ddc0 CENSUS: no restore branch reads ws.title as a name (all 7 read savedWindowName: layout.js 2, the chat\'s and the terminal\'s shared row 5)', JSON.stringify({ layout: nameSites(lay), rows: nameSites(rowsT) }));
   const M = mutantCopies('resume-name', repo);
   const pre = editAnchor(lay, "  let name = String(typeof spec === 'string' && spec.trim() ? spec : (ws?.title || ''));", "  let name = String(ws?.title || ''); return name;", "src/lib/layout.js");
   ok(pre !== lay, 'B-ddc0 (the pre-fix patch applied — the title IS the name)');
