@@ -23,15 +23,18 @@ const SAY = Object.freeze({ folder: i18nKey('Allowed. You are not asked about th
 const TYPE = 'team-ask', FROM_NAME = 'VibeSpace teams';   // src/notification-senders.js lists it (the stash's sender prefix law)
 const SAID_NO_MS = 60 * 60 * 1000;
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
+/** WHAT AN AGENT NAMED, AS A PERSON READS IT: one clean line. A folder may be called by a name with a line break in it, or with a mark that turns the text round. What is written down on a yes is the path itself */
+const clean = (v, max = 600) => PT.toAgentText(String(v), { kind: 'line', max });
 const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] !== undefined ? String(l.params[k]) : m));
 
 /** the card of an ask → its lines as { key, params } */
-function wordsOf({ what, folder, team, agent, line, others }) {
+function wordsOf({ what, folder: path, team, agent, line, others }) {
+  const folder = clean(path);
   const T = { key: i18nKey('Team: {team}'), params: { team } };
   if (what === 'folder') return { text: { key: i18nKey('Wants to open members in {folder}'), params: { folder } }, detail: [T, { key: i18nKey('The lead does not work in this folder itself. If you allow it, members may work there and in every folder inside it, and you are not asked again.') }] };
   return { text: { key: i18nKey('Wants to open {agent} in {folder}, which has settings of its own'), params: { agent, folder } },
-    detail: [T, ...(line.rules ? [{ key: i18nKey('Rules there that are never asked about: {n}'), params: { n: line.rules } }] : []), ...(line.names.length ? [{ key: i18nKey('Also set there: {names}'), params: { names: line.names.join(', ') } }] : []),
-      ...line.files.map((file) => ({ key: i18nKey('File: {file}'), params: { file } })), { key: i18nKey('Another agent of this team can change these files without asking you: {others}. You are asked again if they change.'), params: { others } }] };
+    detail: [T, ...(line.rules ? [{ key: i18nKey('Rules there that are never asked about: {n}'), params: { n: line.rules } }] : []), ...(line.names.length ? [{ key: i18nKey('Also set there: {names}'), params: { names: clean(line.names.join(', ')) } }] : []),
+      ...line.files.map((file) => ({ key: i18nKey('File: {file}'), params: { file: clean(file) } })), { key: i18nKey('Another agent of this team can change these files without asking you: {others}. You are asked again if they change.'), params: { others } }] };
 }
 
 /**

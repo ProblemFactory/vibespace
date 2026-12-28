@@ -40,7 +40,7 @@ const UNDER = Object.freeze({ high: Object.freeze(['minimal', 'low', 'medium', '
 const listed = (l) => l.map((x) => `"${x}"`).join(', ');
 /** one agent's models, in words */
 const modelsSaid = (row) => (row.by === 'only' ? (row.only.length ? `only ${listed(row.only)}` : 'none: the person has not chosen one yet') : row.not.length ? `all but ${listed(row.not)}` : 'all');
-const accountsSaid = (row) => ({ default: 'the one the settings give', subscription: 'subscriptions alone', billed: 'any, those that bill by use too' })[row.accounts];
+const accountsSaid = (row) => ({ default: 'the one the settings give, where that is a subscription', subscription: 'subscriptions alone', billed: 'any, those that bill by use too' })[row.accounts];
 
 /** may a member of this agent run on that model → { ok: true } | a refusal. `model` '' or null: none was named and nobody knows which one it would be */
 function modelFits(row, agent, model, rows = null) {
@@ -64,10 +64,11 @@ function effortFits(row, agent, effort, { takes = null, fixed = null } = {}) {
   const most = Array.isArray(takes) ? [...may].reverse().find((l) => takes.includes(l)) || null : top;
   return most ? { ok: true, effort: most, picked: true } : no('effort_too_high', `no effort that ${agent} takes lies at or under "${top}", the most the person allows in this team`);
 }
-/** on whose account. `named`: the opening named one; `type`: 'subscription' | 'billed' | null, not known: of the named one, else of the one the settings give */
+/** on whose account. ONE THAT BILLS BY USE IS NEVER USED UNLESS THE PERSON SAID SO (`billed`): under «the one your settings give» as well, and one whose kind nobody can say counts as one. `named`: the opening named one; `type`: 'subscription' | 'billed' | null, not known: of the named one, else of the one the settings give */
 function accountFits(row, agent, { named = false, type = null } = {}) {
   if (row.accounts === 'billed') return { ok: true };
-  if (row.accounts === 'default') return named ? no('account_not_allowed', `in this team ${agent} runs on the account the settings give: name none`) : { ok: true };
+  const open = 'The person allows it on the team\'s page (“Also the ones billed by use”), or sets another account in the settings';
+  if (row.accounts === 'default') return named ? no('account_not_allowed', `in this team ${agent} runs on the account the settings give: name none`) : type === 'subscription' ? { ok: true } : no('account_not_allowed', `${type ? `the account the settings give for ${agent} bills by use` : `whether the account the settings give for ${agent} bills by use is not known here`}, and the person has not allowed one that does in this team. ${open}`);
   return type === 'subscription' ? { ok: true } : no('account_not_allowed', `the person allows only subscriptions for ${agent} in this team, and ${named ? 'that account' : 'the account the settings give'} ${type ? 'bills by use' : 'is not known to be one'}`);
 }
 
@@ -102,9 +103,11 @@ function broughtBack(how, { mode = null, code = null } = {}) {
   return unknown ? no('ended_by_person', 'how that member ended is not known, so it may have been the person: only the person brings it back. Open another one if the work needs it') : null;
 }
 /** why a member is not started by a wake or by a person's reply (src/server/team-acts.js atStart; `elsewhere` below) */
-const START_CODES = Object.freeze(['mode_not_known', 'no_mode_fits', 'agent_off', 'team_here_only', 'not_ready', 'settings_not_allowed', 'settings_unread']);
+const START_CODES = Object.freeze(['mode_not_known', 'no_mode_fits', 'agent_off', 'team_here_only', 'not_ready', 'settings_not_allowed', 'settings_unread', 'lead_in_terminal']);
 /** A TEAM RUNS ON VIBESPACE'S OWN MACHINE: its modes are held against what that machine starts. A resume that names no machine may find its conversation on a paired one (src/ws-create.js), and whoever starts it
  *  says by `_lineHere` that it was judged for this one (src/server/inbox-reopen.js) → null | what the create's error frame carries */
 const elsewhere = (creator, machine) => (creator && creator._lineHere === true ? { code: 'team_here_only', message: `it was last seen on ${machine}, and a team runs on VibeSpace's own machine alone: nothing was started there` } : null);
 
-module.exports = { UNDER, placeOf, names, modelFits, effortFits, accountFits, opening, folderFits, limitsSaid, broughtBack, START_CODES, elsewhere };
+/** …and what a wake says besides: whoever wrote may not carry on the mode that the person picked by hand. A person's reply never meets it */
+const WAKE_CODES = Object.freeze([...START_CODES, 'set_by_person']);
+module.exports = { UNDER, placeOf, names, modelFits, effortFits, accountFits, opening, folderFits, limitsSaid, broughtBack, START_CODES, WAKE_CODES, elsewhere };

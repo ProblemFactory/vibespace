@@ -7,7 +7,7 @@ place when your program starts, and again when it changed. `vibespace-team show`
 ```
 vibespace-team show [<member>] [--json]
 vibespace-team open "<name>" --for "<one line>" [--say "<its first task>" | --say-file <path>]
-      [--cwd <folder>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
+      [--cwd <full path>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
 vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
 vibespace-team stop <member> [--turn] [--force]
 vibespace-team resume <member>
@@ -41,7 +41,16 @@ steps and the answer says how each went: where the message did not go out the me
 
 **What a member may do without asking is at most what the lead may.** `--mode` can only be stricter (`mode_too_wide` names
 what fits). A Codex member under a lead in Claude's Auto reads, and asks before it changes anything: neither program's
-check stands in for the other's.
+check stands in for the other's. While you are in Plan, a member you open begins in no more than that: `set --mode` when the
+plan is over.
+
+A mode that the person picked by hand for a member stands, though it may do more than yours. `resume` brings that member back
+in it where it fits under yours; where it does not (`set_by_person`), only the person starts it. A message of yours that would
+wake that member is held in the same way: it waits for the member's next turn. A model that the person locked in its window
+stands too.
+
+`lead_in_terminal`: whoever leads is a chat. A lead that was brought back in a terminal can open, change and end nobody, for
+VibeSpace does not hear there which mode it is in.
 
 **Some things the person is asked for once**, in their tray, with your team's name on it. The act is refused then; do not
 ask again. You are told the answer, and open the member again when it is yes.
@@ -62,7 +71,8 @@ account. A refusal says what is open instead:
 | `model_left_out`, `model_not_placed`, `no_model_allowed` | name a model that is allowed |
 | `model_not_said` | name the model: the person limits them, and which one the settings give is not known |
 | `effort_too_high` | name less |
-| `account_not_allowed` | leave `--account` out, or name one that is allowed |
+| `account_not_allowed` | leave `--account` out, or name one that is allowed. Where you named none, the account that the settings give bills by use, or nobody can say whether it does, and the person has not allowed that: tell the person |
+| `bad_cwd` | name the folder by its full path, one that begins with `/` |
 
 You cannot change these limits, and there is no need to work around one: tell the person what you need and why.
 
@@ -80,9 +90,12 @@ through its lead.
 ## Stopping, bringing back, putting away
 
 - `stop` ends its program. The conversation stays, takes its place still, and can be brought back. `--turn` stops only the
-  turn that runs.
+  turn that runs, of a chat (`no_turn`: none runs; `not_changeable`: it runs in a terminal; `not_sent`: the stop did not reach
+  it, its turn goes on).
 - A member in the middle of a turn, with a background task or a question to the person is not ended (`subject_busy`).
   `--force` ends it all the same: what it was doing is lost.
+- `end_not_known`: VibeSpace cannot see whether something of it still runs. That is so for each member of Codex, Antigravity and
+  OpenCode and for one in a terminal, at rest too. Look with `show` or ask it; `--force` ends it.
 - `resume` brings it back, in at most what the lead may do by now, and it waits for a message. **What the person ended only
   the person brings back** (`ended_by_person`). `mode_not_known`, `no_mode_fits`: nothing says what it may do without asking
   here, and nothing was started; the person says so by picking a mode for it.

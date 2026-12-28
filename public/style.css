@@ -793,7 +793,7 @@ html, body {
   border-radius: var(--radius-sm); transition: background var(--transition);
 }
 .folder-header:hover { background: var(--bg-hover); }
-.folder-header.drop-target { background: var(--accent-dim, rgba(99,102,241,0.15)); outline: 1px dashed var(--accent); outline-offset: -1px; }
+.folder-header.drop-target, .team-lead.drop-target { background: var(--accent-dim, rgba(99,102,241,0.15)); outline: 1px dashed var(--accent); outline-offset: -1px; }
 .folder-chevron {
   font-size: 9px; transition: transform 0.15s; display: inline-block; width: 10px;
 }
@@ -5377,7 +5377,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .ns-dialog.ns-leads-team #row-host, .ns-dialog.ns-leads-team #row-tui { display: none; }
 .ns-dialog.ns-team #ns-right, .ns-dialog.ns-team #row-task-groups, .ns-dialog.ns-team #row-host, .ns-dialog.ns-team #row-tui, .ns-dialog.ns-team .ns-left > .ns-col-h, .ns-dialog.ns-team .ns-left > .ns-col-h + .ns-card-h, .ns-dialog.ns-team #row-session-name .ns-lab-hint { display: none; }
 .ns-dialog.ns-team { width: min(600px, 95vw); }
-.ns-dialog.ns-team .ns-cols { display: flex; }
+.ns-dialog.ns-team .ns-cols { display: flex; align-items: stretch; } /* one column, as wide as the form: the two of a conversation stand at the start of theirs, and there a line that is cut at the edge would make it as wide as itself */
 .ns-dialog.ns-team .ns-col.ns-left { padding-right: 0; }
 .ns-dialog.ns-team-has-lead #row-cwd, .ns-dialog.ns-team-has-lead #ns-card-backend, .ns-dialog.ns-team-has-lead #ns-card-backend-h, .ns-dialog.ns-team-has-lead #ns-more, .ns-dialog.ns-team-has-lead #ns-team-pick { display: none; }
 .ns-dialog:not(.ns-team-has-lead) #ns-team-led { display: none; }

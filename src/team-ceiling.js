@@ -16,6 +16,7 @@
 const { modeReach, codexRuns } = require('./mode-reach.js');
 const { codexHandedOver, codexPermissionOf } = require('./codex-permission-table.js');
 const { modeNotRead } = require('./resume-continuity.js');
+const { PLAN } = require('./saved-mode.js');
 
 const EDIT = 'edit', RUN = 'run', ALL = 'all', judged = (program) => `judged by ${program}`;
 const row = (free, asks, from, more = {}) => Object.freeze({ free: Object.freeze(free), asks, from, ...more });
@@ -83,9 +84,13 @@ function stepOf({ agent, mode = '', said = null, pick = null, fence = true, boun
   const runs = fence ? codexRuns({ mode, said, pick }) : codexPermissionOf(codexHandedOver(mode, { fence }).as), at = halfOf(t.sandbox, 'sandbox', runs.sandbox), by = halfOf(t.approval, 'approval', runs.approval);
   return step(agent, mode || 'default', at && by ? { ...at, ...by, ...(bound && !fence && !at.free.includes(ALL) ? { free: [] } : {}) } : null, { runs: `${runs.sandbox} ${runs.approval}` });
 }
-/** …of a live conversation's record, as a bound for others → the steps that all hold for it: where the turn that runs began under another mode than the one picked since, both do; null: not known */
+/** IS IT IN A PLAN NOW: one that a press put it in, or one that its agent went into by itself inside a turn, which is no change of the run's mode (`_modeSaid`, src/server/stdout/claude-stream-json.js saysPlan). The one question for whoever
+ *  asks it: either is a piece of work, and behind it the mode is what it was. (The program of a third kind names there the mode that its own settings started it in, where none was picked: that plan is one like a press's) */
+const inPlan = (s) => !!s && (s._permissionMode === PLAN || (s._modeSaid || {}).mode === PLAN);
+/** …of a live conversation's record, as a bound for others → the steps that all hold for it: where the turn that runs began under another mode than the one picked since, both do; null: not known. Of a terminal it is never known: a key there
+ *  changes the mode, and the hub does not hear it */
 function stepsOfSession(s, { fence = true } = {}) {
-  if (!s || (modeNotRead(s) && !(s._modeSaid && (s._modeSaid.sandbox || s._modeSaid.mode)))) return null;
+  if (!s || s.mode === 'terminal' || (modeNotRead(s) && !(s._modeSaid && (s._modeSaid.sandbox || s._modeSaid.mode)))) return null;
   const now = typeof s._permissionMode === 'string' ? s._permissionMode : '', said = s._modeSaid || null, of = (mode, word) => stepOf({ agent: s.backend, mode, said: word, pick: s._toolPick || null, fence, bound: true });
   const out = [of(now, said), ...(said && said.turn ? [of(said.turn.mode || now, said.turn)] : [])];
   return out.every(Boolean) ? out : null;
@@ -131,4 +136,4 @@ function ceiling({ agent, want = null, bounds, alone = 'lead', fence = true } = 
 /** WHY A MEMBER ASKS WHERE ITS LEAD DOES NOT: the lead's program checks its steps by itself, and no other program has that check (so Codex under a lead in Claude's Auto reads, and asks for the rest: 主开发 r18288, 1) */
 const asksBeside = (own, bounds) => own.every((s) => s.asks && !s.free.length) && bounds.some((b) => b.agent !== own[0].agent && b.free.some((x) => x.startsWith(judged(''))));
 
-module.exports = { MODES, ASKS_FIRST, ASK, startOf, stepOf, stepsOfSession, within, fits, stays, widest, ceiling, asksBeside };
+module.exports = { MODES, ASKS_FIRST, ASK, startOf, stepOf, inPlan, stepsOfSession, within, fits, stays, widest, ceiling, asksBeside };

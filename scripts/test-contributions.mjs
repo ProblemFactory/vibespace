@@ -412,6 +412,7 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
         })),
       });
     }
+    if (s.status === 'live' && s.webuiId && s.webuiMode === 'chat' && !s.host) items.push({ label: tr('Let it lead a new team…') });   // row B-5418: a chat that runs here
     items.push({ separator: true });
     items.push({ label: tr('Copy session ID') });
     items.push({ label: tr('Copy path') });

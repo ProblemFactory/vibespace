@@ -216,6 +216,11 @@ export function registerSessionCardMenu() {
       else if (s.pid) { c.app.killPid(s.pid, s.host, s.pidStart); c.app.noticeOwnedJobs?.([s.sessionId]); }
     },
   });
+  // row B-5418: A CHAT THAT RUNS HERE LEADS A NEW TEAM, from its own card: the form of a new team opens with it as the lead, in the group it is in. One that is of a team already is offered none: a conversation is of one team alone
+  registerCommand({
+    id: 'session.leadTeam', title: () => tr('Let it lead a new team…'), when: (c) => c.s.status === 'live' && !!c.s.webuiId && c.s.webuiMode === 'chat' && !c.s.host && !c.s.early?.fork && !c.state._inTeam?.(c.s),
+    run: (c) => c.app.showNewSessionDialog({ team: true, lead: c.state._memberKey(c.s), taskIds: (c.state._getSessionTaskGroups?.(c.s) || []).map((g) => g.id) }),
+  });
   // ── the card's right-click menu, group by group (explicit separators) ──
   // 0_primary: open / resume / history / fork
   // the regular class (lane duo-build-1, SPEC-v3 §2.3): a tap on the row IS the window's focus — no window verbs in its menu
@@ -234,7 +239,7 @@ export function registerSessionCardMenu() {
   registerMenuItem({ menu: M, group: '1_state', order: 20, command: 'session.toggleArchive' });
   registerMenuItem({ menu: M, group: '1_state', order: 30, command: 'session.rename' });
   registerMenuItem({ menu: M, group: '1_state', order: 40, command: 'session.setStatus' });
-  const activeGroups = (c) => (c.state._tasks || []).filter((t) => !t.archived);
+  const activeGroups = (c) => (c.state._tasks || []).filter((t) => !t.archived && !(t.led && t.led.making));   // (row B-5418: a team that is still being made is nobody's to join)
   registerMenuItem({
     menu: M, group: '1_state', order: 50, id: 'session-card/task-groups', label: () => tr('Task Groups'),
     children: (c) => { // an empty list drops the submenu (registry rule) — the legacy `if (groups.length)`
@@ -246,6 +251,7 @@ export function registerSessionCardMenu() {
       }));
     },
   });
+  registerMenuItem({ menu: M, group: '1_state', order: 60, command: 'session.leadTeam' });   // its condition: the command's own
   // 2_locate: ids / paths / window
   registerMenuItem({ menu: M, group: '2_locate', order: 0, separator: true });
   registerMenuItem({ menu: M, group: '2_locate', order: 10, command: 'session.copyId' });

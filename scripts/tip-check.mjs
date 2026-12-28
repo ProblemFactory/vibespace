@@ -54,7 +54,7 @@ const SECTIONS = [
   [SCRIPTS, '§75 every old-object git read sits', 'every CLOCK_JUDGES row is still found'], [CODE, '§DB1 no file outside'], [SCRIPTS, 'each hands its children a private'], [CODE, 'KIND_VENDOR table, the fence'],
   [CODE, 'client billing words / backend labels'], [SCRIPTS, 'no new own picker', '§81d every debt'], [SCRIPTS, 'is in a tier or EXCLUDED', 'every listed suite has a'], [CODE, '§83 no shared channel file spells a vendor'],
   [SCRIPTS, 'every keepScratch caller', 'every raw /tmp/vs-* mint', 'no EXEMPT row outlives its leak'], [CODE, 'branch outside the agents module'], [CODE, '§89 every hub upgrade'], [CODE, '§92 no other agent'],
-  [CODE, 'callers are EXACTLY the six sink writers', '§93 the filers'], [CODE, '§95 no child_process'],
+  [CODE, 'callers are EXACTLY the seven sink writers', '§93 the filers'], [CODE, '§95 no child_process'],
   [CODE, '§99 the agent CLIs', '§99 no agent CLI', '§99 every CLI that', 'CLI list calls through it', '§99 every EXEMPT99'], [CODE, 'tracked files under'],
   [CODE, 'hold no hand-written membership test', 'no reader of the old fields over', '§97 (b) no dead', 'door write sites call the ONE writer'],
   [CODE, '§98a setupDirAutocomplete is', '§98b every door', '§98c every path-shaped', '§98c every exempt'],

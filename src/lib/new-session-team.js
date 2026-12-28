@@ -14,6 +14,7 @@ import { formOf, isTeam, limitsFrom, missing, mostFrom, oneTeam, parentsFor } fr
 import { folderFollows } from './new-session-model.js';
 import { limitsEditor, limitsLine, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
+import { sameConversation } from '../task-membership.js';
 
 const $ = (id) => document.getElementById(id);
 const option = (value, words, { on = false, off = false } = {}) => `<option value="${escHtml(value)}"${on ? ' selected' : ''}${off ? ' disabled' : ''}>${escHtml(words)}</option>`;
@@ -79,13 +80,17 @@ export function installNewSessionTeam(App) {
     } else { ns.teamKept = { ...ns.team, parent: ns.taskIds }; ns.team = null; this._nsHostBack(); this._nsSetGroups(ns.convIds || [], { why: 'team' }); this._nsCwdState(ns.cwd); }
     try { window.__vsOp?.('ns-what', { what }); } catch { }
   };
-  /** …for a new team in one of these groups, whatever the form held (one that was kept) */
-  App.prototype._nsTeamFor = function (ids) {
+  /** …for a new team in one of these groups, whatever the form held (one that was kept). `lead`: the conversation that shall lead it, by its key */
+  App.prototype._nsTeamFor = function (ids, lead = null) {
     this._nsAgentOn(); this._nsWhat('team'); const up = parentsFor(this.sidebar?._taskBoardOrder?.() || []).find((g) => ids.includes(g.id)); if (up && this._nsTeam() && this._nsTaskIds()[0] !== up.id) this._nsSetGroups([up.id], { why: 'team' });
+    const team = this._nsTeam(); if (lead && team) { team.lead = lead; this._nsRender(); if (team.who) this._nsLoadLeaders(); }
   };
   App.prototype._nsLoadLeaders = async function () {
     const ns = this._ns, r = await fetchJson('/api/teams/leaders'); if (this._ns !== ns || !ns.team) return;
-    ns.team.who = r && r.ok ? r : { leaders: [], agents: [], error: teamNo(r) }; this._nsPaintTeam(); this._nsPaintFoot();
+    const team = ns.team; team.who = r && r.ok ? r : { leaders: [], agents: [], error: teamNo(r) };
+    // (one that was named from its own card, before the hub had said who may: it cannot, and the reason is said; else it is taken by the name the list has it by)
+    const l = team.lead && (team.who.leaders || []).find((x) => sameConversation(x.key, team.lead)); if (l && cannotLead(l)) { team.lead = null; showToast(teamNo({ code: 'cannot_lead', ...l }), { type: 'error' }); this._nsRender(); } else if (l) team.lead = l.key;
+    this._nsPaintTeam(); this._nsPaintFoot();
   };
 
   /** built once a page: the switch, the team's own rows, its limits */
@@ -95,7 +100,7 @@ export function installNewSessionTeam(App) {
     row.innerHTML = `<label class="ns-row"><span class="ns-lab">${escHtml(t('Which Task Group it belongs to'))}</span><select id="ns-team-parent"></select></label>
       <label class="ns-row"><span class="ns-lab"><span>${escHtml(t('Roughly what it does'))}</span><span class="ns-lab-hint">${escHtml(t('optional, you can change it any time'))}</span></span><input type="text" id="ns-team-about" autocomplete="off"></label>
       <div class="ns-row"><span class="ns-lab"><span>${escHtml(t('Lead'))}</span><span class="ns-lab-hint" id="ns-team-how"></span></span><div class="ns-team-led" id="ns-team-led"><b></b><button type="button" class="agent-btn" data-team-new>${escHtml(t('Start a new one instead'))}</button></div>
-        <select id="ns-team-pick" aria-label="${escHtml(t('Use a conversation that runs as the lead'))}"></select><span class="ns-lab-hint">${escHtml(t('Opening members, splitting the work, rights and context: the lead sees to all of it. You can change the lead any time.'))}</span></div>`;
+        <select id="ns-team-pick" aria-label="${escHtml(t('Use a conversation that runs as the lead'))}"></select><span class="ns-lab-hint">${escHtml(t('The lead opens the members and splits the work among them. You can change the lead any time.'))}</span></div>`;
     row.addEventListener('input', (e) => { if (e.target.id === 'ns-team-about' && this._nsTeam()) this._nsTeam().about = e.target.value; });
     row.addEventListener('change', (e) => {
       const team = this._nsTeam(); if (!team) return;
@@ -123,12 +128,12 @@ export function installNewSessionTeam(App) {
     const who = team.who, rows = (who && who.leaders) || [], led = team.lead && rows.find((l) => l.key === team.lead);
     $('ns-team-how').textContent = team.lead ? t('a conversation that runs') : t('chosen like a new conversation'); $('ns-team-led').querySelector('b').textContent = team.lead ? (led && led.name) || team.lead : '';
     fill($('ns-team-pick'), option('', who && who.error ? who.error : t('Use a conversation that runs as the lead…')) + rows.map((l) => { const why = cannotLead(l), n = l.name || l.key; return option(l.key, why ? `${n} (${why})` : n, { off: !!why }); }).join(''), '');
-    const agents = this._nsAgents(), models = (a) => this.getSessionOptions(a).models || [], tog = lim.querySelector('.ns-more-toggle'), body = lim.querySelector('.ns-more-body'); team.form = agents.every((a) => team.form.agents[a]) ? team.form : formOf(limitsFrom(team.form), agents);
-    const says = () => { lim.querySelector('.ns-more-names').textContent = team.open ? t('unchanged means the usual') : limitsLine(team.form, agents, models); };
+    const agents = this._nsAgents(), models = (a) => this.getSessionOptions(a).models || [], accountOf = (a) => { const r = ((this._nsTeam() || {}).who || {}).agents, row = (r || []).find((x) => x.id === a); return row ? row.account : undefined; }, tog = lim.querySelector('.ns-more-toggle'), body = lim.querySelector('.ns-more-body'); team.form = agents.every((a) => team.form.agents[a]) ? team.form : formOf(limitsFrom(team.form), agents);
+    const says = () => { lim.querySelector('.ns-more-names').textContent = team.open ? t('unchanged means the usual') : limitsLine(team.form, agents, models, accountOf); };
     tog.setAttribute('aria-expanded', String(!!team.open)); says();
     if (!team.open) { body.replaceChildren(); this._nsTeamEd = null; } else if (!this._nsTeamEd || this._nsTeamEd.of !== team) {
-      const ed = limitsEditor({ form: team.form, agents, modelsOf: models, changed: () => { team.most = ed.most(); this._nsPaintFoot(); } }); this._nsTeamEd = Object.assign(ed, { of: team }); body.replaceChildren(ed.el);
-    }
+      const ed = limitsEditor({ form: team.form, agents, modelsOf: models, accountOf, changed: () => { team.most = ed.most(); this._nsPaintFoot(); } }); this._nsTeamEd = Object.assign(ed, { of: team }); body.replaceChildren(ed.el);
+    } else this._nsTeamEd.notes();
   };
 
   /** WHAT HOLDS THE PRESS → a refusal as the footer draws it | null: nothing | undefined: the form's own rows are asked, for a new conversation is started */

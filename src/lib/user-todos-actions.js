@@ -779,7 +779,9 @@ export function inboxModel(app) {
       // sign-in notice): the person's answer (a cookie route; a bearer is refused by name) — once (the agent's NEXT try passes) /
       // always (this conversation, a grants row) / deny (refused, no new card for the hour)
       const starts = FORYOU_ROW_OF[rec.action.type].startsHere === true, row = starts ? app._poolBoundRowOf?.(rec.sessionKey) || null : null;   // round 425: what THIS page can start after the move — read at the press (the move ends the run its row names)
-      const r = await fetchJson(`${declaredDoor}${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer: (FORYOU_ROW_OF[rec.action.type].picks || ['once', 'always']).includes(answer) ? answer : 'deny', ...(starts ? { here: !!row } : {}) }) });
+      // (row B-5418: a word that is none of this row's answers is a fault of the page that drew it. It is said and nothing is sent: turned into a no, a person's yes was a refusal)
+      if (answer !== 'deny' && !(FORYOU_ROW_OF[rec.action.type].picks || ['once', 'always']).includes(answer)) { showToast(t('That answer does not belong to this question, so nothing was sent. Answer it in the list For you.'), { type: 'error' }); return false; }
+      const r = await fetchJson(`${declaredDoor}${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer, ...(starts ? { here: !!row } : {}) }) });
       if (r && typeof r.state === 'string') return moveAnswered(r, row);   // B-4373 step 2: a move's answer (read off the answer, never the type)
       if (r && r.ok && r.say && typeof r.say.key === 'string') { showToast(t(r.say.key, r.say.params || {})); return true; }   // row B-5418: the door's own words
       if (r && r.ok) { showToast(r.outcome === 'always' ? t('Allowed for this conversation — take it back in its Properties, under What it may use') : r.outcome === 'once' ? t('Allowed once — the agent\'s next try goes through') : t('Refused — the agent is told on its next try')); return true; }

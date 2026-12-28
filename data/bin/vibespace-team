@@ -15,10 +15,10 @@ const TOOL = 'vibespace-team';
 const USAGE = `usage: this conversation's team (the person says who leads it; vibespace-docs team = the manual)
   vibespace-team show [<member>] [--json]
   vibespace-team open "<name>" --for "<one line: what it is for>" [--say "<its first task>" | --say-file <path>]
-        [--cwd <folder>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
+        [--cwd <full path>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
         what you do not say is as it is for you: your folder, your program, the model of the settings, a mode of at most yours
   vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
-  vibespace-team stop <member> [--turn] [--force]     ends its program, and it can be brought back; --turn: only the turn that runs; --force: though it works
+  vibespace-team stop <member> [--turn] [--force]     ends its program, and it can be brought back; --turn: only the turn that runs; --force: though it works, or nobody can tell
   vibespace-team resume <member>
   vibespace-team archive <member> [--force]           ends it and puts it away
   <member>: its name, its id or the beginning of its id

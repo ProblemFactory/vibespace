@@ -170,9 +170,10 @@ function normalizeFacts(f) {
 /** A producer's ACTION PAYLOAD (design-reset-credits §5, 2026-09-22): what the
  *  inbox button does when the user decides — `{type, …flat facts}`. Validated
  *  here like `i18n`: a kebab-case `type`, at most 12 flat fields of
- *  strings (≤ 200 chars) / finite numbers / booleans / null — never HTML,
+ *  strings (≤ 200 chars; a folder that a yes is written from: whole, row B-5418) / finite numbers / booleans / null — never HTML,
  *  never a nested object (the CLIENT maps `type` to a verb it already owns;
  *  the payload only names WHICH session/account, never HOW). null = none. */
+const wholeField = (type, k) => ((ROW_OF[type] || {}).whole || []).includes(k);   // the row of its type says which
 function normalizeAction(x) {
   if (x == null) return null;
   if (typeof x !== 'object' || Array.isArray(x)) throw new Error('action must be an object');
@@ -185,7 +186,7 @@ function normalizeAction(x) {
     if (!/^[a-zA-Z][a-zA-Z0-9]{0,40}$/.test(k)) throw new Error(`action.${k}: not a plain field name`);
     if (v === null || typeof v === 'boolean') out[k] = v;
     else if (typeof v === 'number') { if (!Number.isFinite(v)) throw new Error(`action.${k} must be finite`); out[k] = v; }
-    else if (typeof v === 'string') out[k] = v.slice(0, 200);
+    else if (typeof v === 'string') { if (wholeField(x.type, k) && v.length > 4096) throw new Error(`action.${k} is longer than a path can be`); out[k] = wholeField(x.type, k) ? v : v.slice(0, 200); }
     else throw new Error(`action.${k} must be a string, number, boolean or null`);
   }
   return out;

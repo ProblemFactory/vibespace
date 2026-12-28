@@ -90,7 +90,7 @@
 //     cannot classify «结果未知 · <code>»; the press reads a late Allow. RED CONTROL: 2a5e9ce8 threw from 2 001 characters and
 //     skipped every late settle (the card stayed open with its buttons)
 // Run: node scripts/test-wake-approve-card.mjs
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -349,7 +349,7 @@ function doorProblems(rows, files) {
   ok(verdictOf(doorProblems([...FA.PERSON_DECIDES, 'ghost-wake'], SRC_FILES).some((x) => /'ghost-wake' is decided by a person only but names no door/.test(x))), 'RED COPY: a person-decided row with no door is named');
   const local = { ...SRC_FILES, 'src/routes/channels.js': SRC_FILES['src/routes/channels.js'].replace("const { personVerdict } = require('./vault.js');", 'const personVerdict = () => ({ ok: true });') };
   ok(verdictOf(doorProblems(FA.PERSON_DECIDES, local).some((x) => /one verdict, never a local copy/.test(x))), 'RED COPY: a local verdict in place of routes/vault.js\'s is named');
-  const teamCut = { ...SRC_FILES, 'src/routes/teams.js': SRC_FILES['src/routes/teams.js'].replace('const v = personVerdict(req); if (!v.ok) return', 'const v = { ok: true }; if (!v.ok) return') };
+  const teamCut = { ...SRC_FILES, 'src/routes/teams.js': anchored(SRC_FILES['src/routes/teams.js'], 'const v = personVerdict(req); if (!v.ok) return', 'const v = { ok: true }; if (!v.ok) return', 'the doors of a team ask nobody') };
   ok(teamCut['src/routes/teams.js'] !== SRC_FILES['src/routes/teams.js'] && verdictOf(doorProblems(FA.PERSON_DECIDES, teamCut).some((x) => /^src\/routes\/teams\.js: the person verdict is not/.test(x))), 'RED COPY (row B-5418): the doors of a team without the verdict inside `person(…)` are named', doorProblems(FA.PERSON_DECIDES, teamCut));
   // r3: the hub-act door as the base had it (a bearer check only — a bare curl answered it) and a vault door that drops the mark
   const hubBase = { ...SRC_FILES, 'src/server/exit-routes.js': SRC_FILES['src/server/exit-routes.js'].replace("  const who = personVerdict(req);\n  if (!who.ok) return res.status(403)", "  if (isAnyBearer(req)) return res.status(403)") };

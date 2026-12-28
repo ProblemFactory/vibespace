@@ -2115,6 +2115,7 @@ class App {
     if (acc.answered === true && !acc.held) this._updateAcctRow?.({ byItself: !press });
     if (sel._drawn !== was) this._nsRender?.();   // the row came, went or says something else: the fold and the chips too
     if (this._modelAsk?.key !== this._modelAskOf(document.getElementById('input-backend')?.value || 'claude').key) this._refreshModelMenu({ byItself: !press }); else this._nsPaintFoot?.();
+    if (this._nsTeam?.()) this._nsLoadLeaders?.();   // row B-5418: a new team's limits say of what kind the accounts are that the settings give
   }
 
   /** A model no row is — a saved default, a person's pick — as a row of its own, right under «Default», with the word that the list lacks it. */
@@ -2352,11 +2353,11 @@ class App {
     announceModal(overlay); // lane dialog-keys: the static overlay says it opened too (a live view you drive judges who opened it)
   }
 
-  showNewSessionDialog({ cwd, backend, hostId, taskId, taskIds, team = false, leads = null } = {}) {   // row B-5418: `team`: it opens on its other side, a new team; `leads` { id, title, from }: this conversation shall lead a team that is made
+  showNewSessionDialog({ cwd, backend, hostId, taskId, taskIds, team = false, lead = null, leads = null } = {}) {   // row B-5418: `team`: it opens on its other side, a new team, led by the conversation `lead` where one is named; `leads` { id, title, from }: this conversation shall lead a team that is made
     if (this.isMobile) this.sidebar.toggle(false); // close sidebar so dialog is visible
     if (this._accounts?.answered === false) this.refreshAccounts();   // the accounts could not be read: opening the form asks again
     // r5746: a form a road KEPT comes back as it was — nothing reset; one line says so and offers «Start empty» (this open's own values)
-    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds, team, leads }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); this._nsFollowAccounts?.({ press: true }); if (this._modelsState() !== 'ok') this._refreshModelMenu(); if (leads) this._nsLeadIn?.(leads); else { this._nsLeadOut?.(); if (team) this._nsTeamFor?.(taskIds || [taskId]); } return; }
+    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds, team, lead, leads }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); this._nsFollowAccounts?.({ press: true }); if (this._modelsState() !== 'ok') this._refreshModelMenu(); if (leads) this._nsLeadIn?.(leads); else { this._nsLeadOut?.(); if (team) this._nsTeamFor?.(taskIds || [taskId], lead); } return; }
     this._nsKeptShow?.(null);
     this._nsTurn = (this._nsTurn || 0) + 1;   // begun anew («Start empty» in the open form too): a press still under way was the form's before
     this._showDialog('dialog-new-session');
@@ -2601,7 +2602,7 @@ class App {
     this._nsFolderOpen(cwd || '');
     this._cwdHostHint(hostId || '');
     this._nsRender?.();
-    if (leads) this._nsLeadIn?.(leads); else if (team) this._nsWhat?.('team');
+    if (leads) this._nsLeadIn?.(leads); else if (team) { this._nsWhat?.('team'); if (lead) this._nsTeamFor?.(taskIds || [taskId], lead); }
     // the name comes first now (lane new-session-form: 会话名称 above 工作目录 — it feeds the folder's 由名字 rows)
     (this.isMobile ? null : document.getElementById('input-session-name'))?.focus();
   }

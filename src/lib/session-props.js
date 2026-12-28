@@ -1046,7 +1046,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const explicitIds = new Set((sidebar._getSessionTasks?.(s) || []).map(t => t.id));
     const belonged = sidebar._getSessionTaskGroups?.(s) || [];
     const byId = new Map(belonged.map(t => [t.id, t]));
-    for (const g of (sidebar._tasks || []).filter(x => !x.archived)) {
+    for (const g of (sidebar._tasks || []).filter(x => !x.archived && !(x.led && x.led.making))) {   // (row B-5418: a team that is still being made is nobody's to join)
       const isExplicit = explicitIds.has(g.id);
       const viaFolder = !isExplicit && byId.has(g.id);
       const lbl = document.createElement('label');

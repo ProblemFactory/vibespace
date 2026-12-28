@@ -23,15 +23,26 @@ export function installSidebarTeam(Sidebar) {
   proto._teamIsOpen = function (id) { return this._expandedFolders.has(foldKey(id)); };
   proto._teamFold = function (id, open = !this._teamIsOpen(id)) {
     if (open) this._expandedFolders.add(foldKey(id)); else this._expandedFolders.delete(foldKey(id));
+    const at = document.activeElement, held = !!at && at.classList.contains('team-fold') && at.closest('.team-block')?._teamOf === id;
     this._render(); this._keepFolds();
+    if (held) [...this.listEl.querySelectorAll('.team-block')].find((el) => el._teamOf === id)?.querySelector('.team-fold')?.focus({ preventScroll: true });   // (the list was written anew: the hand stays on the button it pressed)
   };
 
-  /** WHO OF IT IS ON THIS LIST → { team, lead: its row or null, members: the others' rows, all, names: under which each is counted as drawn } */
+  /** WHO OF IT IS ON THIS LIST → { team, lead: its row or null, members: the others' rows as they are drawn, all, hidden: the rows of the others that the list leaves out (a search, a filter), names: under which each is counted as drawn } */
   proto._teamFaces = function (team, sessions) {
     const at = this._membersOf(team, sessions), key = team.led.lead || null, members = []; let lead = null;
     for (const [name, { s }] of at) if (key && sameConversation(name, key)) lead = s; else if (s) members.push(s);
-    return { team, lead, members, all: lead ? [lead, ...members] : members, names: [...at.keys()] };
+    this._sortSessions(members); const out = new Set([...at].filter(([name, { s }]) => !s && !(key && sameConversation(name, key))).map(([name]) => name));
+    return { team, lead, members, all: lead ? [lead, ...members] : members, hidden: out.size && sessions !== this._allSessions ? (this._allSessions || []).filter((s) => out.has(this._memberKey(s))) : [], names: [...at.keys()] };
   };
+  /** WHO STANDS IN THE BLOCK OF A GROUP, by both boards → { teams: the faces of the teams drawn in it (itself, where it is one), members: the group's own as _membersOf has them, own: their rows, all: everybody of the block }. `own` and
+   *  `all` stand in the order they are drawn: ▶ starts them one by one in this order, the first comes to the front, and a Stop leaves the rest */
+  proto._blockOf = function (task, teams, sessions) {
+    const faces = teams.map((g) => this._teamFaces(g, sessions)), members = isTeam(task) ? new Map() : this._membersOf(task, sessions), own = this._besideTeams([...members.values()].map((m) => m.s).filter(Boolean), faces);
+    this._sortSessions(own); return { teams: faces, members, own, all: [...faces.flatMap((f) => f.all), ...own] };
+  };
+  /** WHOEVER IS DRAWN IN A TEAM OF A BLOCK IS NOT DRAWN BESIDE IT AGAIN, though the group's own list names it too: one that ran there before it led or joined, which no list takes out → the rest of `rows` */
+  proto._besideTeams = (rows, faces) => { const there = new Set(faces.flatMap((f) => f.all)); return there.size ? rows.filter((s) => !there.has(s)) : rows; };
   /** what its line says of the members now: the hub's turn of each that runs, the state it declared, the questions it left in For you */
   proto._teamLine = function (members) {
     const live = new Map((this._webuiSessions || []).map((s) => [s.id, s]));
@@ -40,14 +51,14 @@ export function installSidebarTeam(Sidebar) {
 
   /** ITS BLOCK. `drop(el, id, mark)`: the list's own drop target, where it has one */
   proto._teamBlock = function (faces, { drop = null } = {}) {
-    const { team, lead, members } = faces, open = this._teamIsOpen(team.id), el = div('team-block'), card = lead ? this._buildSessionCard(lead, { showCwd: false, group: team.id }) : this._teamNoLead(team);
+    const { team, lead, members, hidden = [] } = faces, open = this._teamIsOpen(team.id), el = div('team-block'), card = this._teamLeadCard(team, lead);
     el._teamOf = team.id; el._teamLead = lead ? nameOfRow(lead) : null; el._teamKids = members.map(nameOfRow); card.classList.add('team-lead');
     const lines = card.querySelector('.session-card-lines'), head = div('team-head');
     // (the marks stand on the team's own lines, which wrap: beside the name they took all of its room in a list of the usual width)
     if (lead) head.appendChild(chip('badge-team-lead', tr('Lead'), tr('It opens, directs and ends the members of this team'))); head.appendChild(div('session-card-sub team-name', tr('Team: {team}', { team: team.title }))); lines?.appendChild(head);
     const row = div('team-row'), fold = button('team-fold', '', () => this._teamFold(team.id, !open)); let waits = null;
     el._teamNow = () => {
-      const line = this._teamLine(members), words = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), tip = !open && line.waits ? tr('Members that wait for you: {n}', { n: line.waits }) : '';
+      const line = this._teamLine([...members, ...hidden]), of = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), words = hidden.length ? `${of} · ${tr('hidden by the filter: {n}', { n: hidden.length })}` : of, tip = !open && line.waits ? tr('Members that wait for you: {n}', { n: line.waits }) : '';
       if (fold.textContent !== words) fold.textContent = words; if (!tip) { waits?.remove(); waits = null; } else if (!waits) fold.after(waits = chip('badge-team-waits', tr('waits for you'), tip)); else if (waits.dataset.tip !== tip) waits.dataset.tip = tip;
     };
     fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tr('Open the team'), () => this.app.openTeam?.(team.id))); lines?.appendChild(row); el._teamNow();
@@ -57,20 +68,25 @@ export function installSidebarTeam(Sidebar) {
   /** WHAT THE LEADS' CARDS SAY, as it is now: asked for at each list of what runs and each change of For you (sidebar.js, user-todos-panel.js), for neither draws the list again */
   proto._teamsNow = function () { for (const el of this.listEl?.querySelectorAll('.team-block') || []) el._teamNow?.(); };
   /** …its members below the lead's card, each with what it is here for */
-  proto._teamMembers = function ({ team, members, lead }) {
-    const box = div('team-kids'), said = team.led.members || []; this._sortSessions(members);
+  proto._teamMembers = function ({ team, members, lead, hidden = [] }) {
+    const box = div('team-kids'), said = team.led.members || [];
     for (const s of members) {
       const m = said.find((x) => sameConversation(x.key, this._memberKey(s))), words = m && m.for;
       try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id }); if (words) { const sub = div('session-card-sub team-for', words); sub.dataset.tip = words; card.querySelector('.session-card-lines')?.appendChild(sub); } box.appendChild(card); }
       catch (e) { try { track('error', 'sidebar-team-card', String((e && e.name) || 'an error')); } catch { /* one card, not the list */ } }
     }
-    if (!members.length) box.appendChild(div('empty-hint', lead ? tr('Say the first word to the lead and it sets to work.') : tr('No members yet')));
+    if (!members.length) box.appendChild(div('empty-hint', hidden.length ? tr('Its members are hidden by the filter above this list.') : lead ? tr('Say the first word to the lead and it sets to work.') : tr('No members yet')));
     return box;
   };
-  /** in the place of the lead's card, where nobody leads or the lead is not on this list */
-  proto._teamNoLead = function (team) {
+  /** …the lead's card. One that cannot be drawn is a name on a line: the rest of the list stands (as with each member's) */
+  proto._teamLeadCard = function (team, lead) {
+    if (!lead) return this._teamNoLead(team);
+    try { return this._buildSessionCard(lead, { showCwd: false, group: team.id }); } catch (e) { try { track('error', 'sidebar-team-lead', String((e && e.name) || 'an error')); } catch { /* one card, not the list */ } return this._teamNoLead(team, String(lead.webuiName || lead.name || nameOfRow(lead))); }
+  };
+  /** in the place of the lead's card, where nobody leads, the lead is not on this list, or its card could not be drawn (`called`) */
+  proto._teamNoLead = function (team, called = '') {
     const card = div('session-item-card team-nolead'), row = div('session-card-row'), lines = div('session-card-lines'), main = div('session-card-main'), name = document.createElement('span'), nobody = !team.led.lead;
-    name.className = 'session-card-name'; name.textContent = nobody ? tr('Nobody leads this team') : tr('Its lead is not on this list now'); main.appendChild(name); lines.appendChild(main); row.appendChild(lines); card.appendChild(row);
+    name.className = 'session-card-name'; name.textContent = called ? called : nobody ? tr('Nobody leads this team') : tr('Its lead is not on this list now'); main.appendChild(name); lines.appendChild(main); row.appendChild(lines); card.appendChild(row);
     if (nobody && !team.archived) { const sub = div('session-card-sub team-choose'); sub.appendChild(button('team-go', tr('Choose a lead…'), () => this.app.openTeam?.(team.id, { tab: 'settings' }))); lines.appendChild(sub); }
     return card;
   };
@@ -89,10 +105,12 @@ export function installSidebarTeam(Sidebar) {
     return void showConfirmDialog({ title: tr('Archive the lead of a team'), message: this._leadAwayWords(teams), confirmText: tr('Archive') }).then((yes) => { if (yes) go(); });
   };
 
+  /** is it of a team that is at work (it leads or it is led): a conversation is of one team alone */
+  proto._inTeam = function (row) { return this._getSessionTasks(row).some((g) => isTeam(g) && !g.archived); };
   /** WHAT A PERSON CANNOT SEE FROM THE PRESS that puts a conversation into a team: from here on another one directs it, and holds what it may do unasked. `done`: the hub's answer, awaited; said once it is a yes */
   proto._saysJoined = function (id, done) {
     const team = this._taskById(id); if (!isTeam(team)) return;
-    done.then((r) => { if (r) showToast(team.led.lead ? tr('It is of the team “{team}” now: the lead directs it, and it does no more without asking you than the lead may.', { team: team.title }) : tr('It is of the team “{team}” now.', { team: team.title }), { duration: 9000 }); });
+    done.then((r) => { if (r) showToast(team.led.lead ? tr('It is of the team “{team}” now: the lead directs it, and it is held to what the lead may do without asking you. Where that cannot be done yet, the team\'s page says so. A permission mode that you picked for it by hand stands.', { team: team.title }) : tr('It is of the team “{team}” now.', { team: team.title }), { duration: 9000 }); });
   };
   /** …the same before the one that leads `id` is taken out of it → the person's answer, awaited | null: it does not lead there, and nobody is asked */
   proto._leadAsks = function (id, rowOrKey) {

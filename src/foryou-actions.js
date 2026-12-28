@@ -37,6 +37,7 @@
  *             DECISION_ENDS: allowed / denied / expired)
  *   answers   (B-1bdf unit 1) the DECLARED answer door of a held ask's buttons: the page POSTs {answer: once | always | deny} to
  *             `<answers><askId>` (a person-only route) — read by the client from the row, never a branch on its type
+ *   whole     (row B-5418) the fields of its payload that are kept whole and not cut (src/user-todos.js normalizeAction): a path that a yes is written from. Cut, the yes would be for another folder than the card named
  *   picks     (row B-5418) the answers that door takes, where they are not once / always / deny: sent as they are. The door's reply may bring its own
  *             words for the toast: `say` {key, params}
  *   startsHere (r15234 M3) its answer may END the conversation's run and start it again: the page sends `here` with the answer —
@@ -151,7 +152,7 @@ const ROWS = Object.freeze([
     plainWords: true,   // r7117 (1): its file word is never a link (no press opens a key file)
     endWords: Object.freeze({ always: i18nKey('allowed for this conversation'), restarted: i18nKey('VibeSpace restarted before you answered — the agent is asked again at its next try') }) },   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): a conversation's tool call named one of its user's SSH keys — the PreToolUse hook held the step; Allow once lets its NEXT try through, Always is a grants row (door sign-in-place), Deny refuses with no new card for the hour
   // row B-5418: what a TEAM asks for, once: a folder that is not its lead's, or the settings a folder brings along. Allow is remembered in the team's record; the asker is told at its next turn
-  { type: 'team-ask', identity: 'askId', producer: 'src/server/team-asks.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', decide: 'person', ends: ['allowed', 'denied', 'ask-over'], stamp: 'allow', answers: '/api/teams/asks/', picks: Object.freeze(['allow', 'deny']) },
+  { type: 'team-ask', identity: 'askId', producer: 'src/server/team-asks.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', decide: 'person', ends: ['allowed', 'denied', 'ask-over'], stamp: 'allow', answers: '/api/teams/asks/', picks: Object.freeze(['allow', 'deny']), whole: Object.freeze(['folder']) },
   // lane ledger-dedup-law F3 / r9: a background subject's ONE standing item — a NOTICE: no answer drawn (`answer: 'reply'`,
   // `card: 'none'` — ✓ ✕ and its door to Manage Agents → Machines), no `decide`; its 60 s cards stay hub-act-ask
   { type: 'hub-act-standing', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'reply', card: 'none', handled: false, chat: true, kind: 'check', scope: 'group' },

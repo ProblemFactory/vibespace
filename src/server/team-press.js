@@ -8,7 +8,8 @@
  *   and the mark goes. The same start puts a new conversation at the head of a team that is made: with it goes who led as the page showed it, and the window that stands takes that one's place.
  *   A start that is refused before that leaves the mark, and the page takes the group away again. A page that died in between cannot: a group with the mark and without a lead goes at the
  *   next start of VibeSpace, or an hour later when another team is made.
- * WHO CAN LEAD: a conversation that runs on this machine, whose program VibeSpace tells something and that takes a message while it runs. Else nothing it is told would reach it, and nobody would see why.
+ * WHO CAN LEAD: a CHAT that runs on this machine, whose program VibeSpace tells something and that takes a message while it runs. Else nothing it is told would reach it, and nobody would see why; and in a terminal a mode is
+ * changed by a key that the hub never hears of, so what its members may do would be held against a mode of before.
  * THE LIMITS ARE SAVED WHOLE, so over the ones the page read (src/list-stamp.js); and who leads is changed over the one the page showed.
  * Everything else of a team has its door already: its name, where it belongs and what it is about are the group's (PATCH /api/tasks/:id), and so is its end (DELETE).
  */
@@ -30,13 +31,14 @@ const CANNOT_LEAD = Object.freeze({
   not_running: 'it does not run now: start it first',
   elsewhere: 'it runs on another machine, and a team works on this one',
   copy_waits: 'this copy of a conversation has no id of its own yet: send it one message first',
+  in_terminal: 'it runs in a terminal, and only a chat leads: resume it as a chat first',
   not_told: 'its program is told nothing by VibeSpace',
   no_messages: 'its agent takes no message while it runs',
 });
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
-/** can one be told something while it runs? `caps`: src/backend-caps.js. The lane decides, and the mode: one that is handed over by a chat's own program reaches no terminal */
-const hears = (caps, mode) => (caps.peerDelivery === 'cli-inbox' ? true : caps.peerDelivery === 'rpc-queue' ? mode === 'chat' : false);
+/** can a chat of it be told something while it runs? `caps`: src/backend-caps.js */
+const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
 
 /**
  * @param {object} o
@@ -47,12 +49,15 @@ const hears = (caps, mode) => (caps.peerDelivery === 'cli-inbox' ? true : caps.p
  * @param {(agent: string) => { caps: object, told: boolean }} o.program   what an agent program takes, and does VibeSpace tell it anything
  * @param {() => string[]} o.programs   the agent programs a chat can be started with here
  * @param {(key: string) => string|null} o.nameOf    an ended conversation's name
- * @param {(team: string) => Promise<string[]>} o.wider     who runs in it and does more unasked than its lead may now (src/server/team-acts.js)
+ * @param {(team: string) => Promise<object[]>} o.wider     who runs in it and does more unasked than its lead may now, or may do more: `unknown` (src/server/team-acts.js)
+ * @param {(team: string) => string[]} o.picked     …and in a mode that the person picked for it by hand
+ * @param {(agent: string) => Promise<string|null>} o.accountOf   what kind the account is that the settings give a new conversation of that program: 'subscription' | 'billed' | null, not known
  * @param {(team: string) => Promise<string[]>} o.beside    who runs in it and asks before each step, for its lead's own check is not its program's
  * @param {(team: string) => void} o.tighten        …and is put under it
  * @param {(key: string, team: string) => void} o.bindWindow   a window with no id yet, by its name, is put into a group by the person (src/server/conversation-ops.js bindConversation): its start owes that add no more
  */
-function create({ tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], beside = async () => [], tighten = () => { }, bindWindow = () => { }, now = Date.now, log = () => { } } = {}) {
+function create({ tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, bindWindow = () => { }, now = Date.now, log = () => { } } = {}) {
+  const began = now();   // (this start of VibeSpace: what a page makes from here on has that page behind it)
   /** the store, or why nothing can be done to it now */
   const store = (act) => { const tk = tasks(); return !tk ? no('not_ready', 'the server is still starting: try again in a moment') : tk.isHeldUnread() ? no('TASK_GROUPS_UNREAD', tk.unreadRefusal(act)) : { ok: true, tk }; };
   /** …with the team `id` in it */
@@ -65,25 +70,27 @@ function create({ tasks, sessions, keyOf, copyWaits = () => false, program, prog
   /** a conversation that runs here, by its key, by another spelling of it or by its window's name → { id, s, key } | null */
   const liveOf = (key) => { const k = String(key || ''); for (const [id, s] of sessions()) { const own = copyWaits(s) ? null : keyOf(s), name = own || `webui:${id}`; if (k === `webui:${id}` || (own && sameConversation(own, k))) return { id, s, key: name }; } return null; };
   const whyNot = (s) => { if (!s) return 'not_running'; if (s.host) return 'elsewhere'; if (copyWaits(s)) return 'copy_waits'; return whyNotAgent(s.backend || 'claude', s.mode); };
-  const whyNotAgent = (agent, mode) => { const p = program(agent); return !p.told ? 'not_told' : hears(p.caps, mode) ? null : 'no_messages'; };
+  const whyNotAgent = (agent, mode) => { const p = program(agent); return !p.told ? 'not_told' : mode !== 'chat' ? 'in_terminal' : hears(p.caps) ? null : 'no_messages'; };
   /** → { ok, key } | a refusal. `team`: the one it shall lead, null for a new one */
   function leader(tk, key, team = null) {
     const hit = liveOf(key), why = whyNot(hit && hit.s); if (why) return no('cannot_lead', `that conversation cannot lead: ${CANNOT_LEAD[why]}`, { reason: why });
     const other = tk.teamsWith(hit.key).find((id) => id !== team); if (other) return no('in_other_team', TR.REFUSALS.in_other_team.replace('{team}', () => String(tk.get(other).title)), { teamId: other, team: String(tk.get(other).title) });
     const b = hit.s._birthBind, owed = b ? asked(() => tk.oneTeamWith(team, b.groupIds || [b.groupId])) : null; return owed && !owed.ok ? owed : { ok: true, key: hit.key };   // (…or its start owes it to one: it has no id yet, and is on no list)
   }
-  /** who runs here and may lead that team, or a new one, and why another may not: the page draws the choice from it; and of which programs a new lead can be, and a member */
-  function leaders(team = null) {
-    const h = store('who may lead a team'); if (!h.ok) return h;
+  /** what kind of account the settings give a new conversation of each program */
+  const paidBy = async () => Object.fromEntries(await Promise.all(programs().map(async (a) => [a, await accountOf(a)])));
+  /** who runs here and may lead that team, or a new one, and why another may not: the page draws the choice from it; and of which programs a new lead can be, and a member, with the kind of account the settings give each */
+  async function leaders(team = null) {
+    const paid = await paidBy(), h = store('who may lead a team'); if (!h.ok) return h;
     const rows = [...sessions()].filter(([, s]) => s && !s._purpose && program(s.backend || 'claude').told).map(([id, s]) => { const key = (copyWaits(s) ? null : keyOf(s)) || `webui:${id}`, v = leader(h.tk, key, team); return { key, sessionId: id, name: s.name || null, agent: s.backend || 'claude', ...(v.ok ? {} : { reason: v.reason || v.code, ...(v.teamId ? { teamId: v.teamId, team: v.team } : {}) }) }; });
-    return { ok: true, leaders: rows, agents: programs().map((id) => { const why = whyNotAgent(id, 'chat'); return { id, ...(why ? { reason: why } : {}) }; }) };
+    return { ok: true, leaders: rows, agents: programs().map((id) => { const why = whyNotAgent(id, 'chat'); return { id, account: paid[id], ...(why ? { reason: why } : {}) }; }) };
   }
 
   // ── MAKING ONE ──
-  /** the groups that were being made and have no page behind them any more go. `all`: at a start of VibeSpace, where no page of before is in the middle of one */
+  /** the groups that were being made and have no page behind them any more go. `all`: at a start of VibeSpace, where no page of before is in the middle of one; a page of now may be, and its team stays */
   function clear({ all = false } = {}) {
     const h = store('a team that was never made whole'); if (!h.ok) return 0;
-    const left = h.tk.teams({ all: true }).filter((id) => { const team = h.tk.ledOf(id); return team.making === true && !team.lead && (all || now() - (Number(h.tk.get(id).createdAt) || 0) > MAKING_MS); });
+    const left = h.tk.teams({ all: true }).filter((id) => { const team = h.tk.ledOf(id); const at = Number(h.tk.get(id).createdAt) || 0; return team.making === true && !team.lead && (all ? at < began : now() - at > MAKING_MS); });
     let n = 0; for (const id of left) { try { h.tk.remove(id, { answer: () => { } }); n++; } catch (e) { log(`${id} was never made whole and stays for now (${(e && e.code) || 'an error'})`); } }
     if (n) log(`${n} team(s) that were never made whole are gone`);
     return n;
@@ -111,7 +118,7 @@ function create({ tasks, sessions, keyOf, copyWaits = () => false, program, prog
     if (team && h.tk.get(id).archived) return say('team_away', AWAY);
     if (!team || (team.making && team.lead) || !(Array.isArray(data.taskIds) && data.taskIds.includes(id))) return say('team_gone', GONE);
     if (!team.making && (data.leadsFrom === undefined || !stillLeads(data.leadsFrom, team.lead))) return say('lead_changed', TAKEN);
-    return person && data.mode === 'chat' && !data.hostId && !data.resume && !data.fork && p.told && hears(p.caps, 'chat') ? { ok: true } : say('cannot_lead', CANNOT);
+    return person && data.mode === 'chat' && !data.hostId && !data.resume && !data.fork && p.told && hears(p.caps) ? { ok: true } : say('cannot_lead', CANNOT);
   }
   /** …and its window stands: it leads, before it has an id, by the window's name → { ok } | what the page says: the conversation runs and leads nobody. Who led may have been changed while it started: then it stays a member */
   function begins(id, webuiId, from) {
@@ -129,11 +136,11 @@ function create({ tasks, sessions, keyOf, copyWaits = () => false, program, prog
 
   // ── SETTING ONE THAT STANDS ──
   const stampOf = (team) => STAMP.stampOf(TR.limitsFacts(team.limits));
-  /** a team's own page: what no list of conversations or groups tells it. `stamp`: of the limits as they stand, handed back with the next save of them; `more`: that member does more unasked than its lead may, until its next start; `asks`: it asks before each step, for its lead's own check is not its program's */
+  /** a team's own page: what no list of conversations or groups tells it. `stamp`: of the limits as they stand, handed back with the next save of them; `more`: that member does more unasked than its lead may, until its next start ('unknown': its mode is not known here, so it may); `picked`: the person picked its mode by hand, and that stands; `terminal`: it runs in one; `accounts`: what kind the settings give, a program; `asks`: it asks before each step, for its lead's own check is not its program's */
   async function state(id) {
-    if (!teamIn('a team', id).ok) return teamIn('a team', id); const [more, asks] = await Promise.all([wider(id), beside(id)]), h = teamIn('a team', id); if (!h.ok) return h; const { raw, team } = h, here = Array.isArray(raw.sessions) ? raw.sessions : [];
-    const members = here.map((key) => { const m = team.members.find((r) => sameConversation(r.key, key)) || {}, hit = liveOf(key); return { key, name: (hit && hit.s.name) || nameOf(key) || null, lead: key === team.lead, runs: !!hit, ...(m.for ? { for: m.for } : {}), ...(m.by ? { by: m.by } : {}), ...(m.goneOn ? { goneOn: m.goneOn } : {}), ...(more.includes(key) ? { more: true } : {}), ...(asks.includes(key) ? { asks: true } : {}) }; });
-    return { ok: true, team: { id, title: raw.title, archived: !!raw.archived, ...(team.making ? { making: true } : {}), lead: team.lead, limits: team.limits, stamp: stampOf(team), folders: team.folders, seen: team.seen.map(({ agent, folder, at }) => ({ agent, folder, at })), taken: TR.takesPlace(raw.led, here, (k) => !!liveOf(k)).length, members } };
+    if (!teamIn('a team', id).ok) return teamIn('a team', id); const [more, asks, accounts] = await Promise.all([wider(id), beside(id), paidBy()]), h = teamIn('a team', id); if (!h.ok) return h; const { raw, team } = h, here = Array.isArray(raw.sessions) ? raw.sessions : [], byHand = picked(id);
+    const members = here.map((key) => { const m = team.members.find((r) => sameConversation(r.key, key)) || {}, hit = liveOf(key), wide = more.find((x) => x.key === key); return { key, name: (hit && hit.s.name) || nameOf(key) || null, lead: key === team.lead, runs: !!hit, ...(m.for ? { for: m.for } : {}), ...(m.by ? { by: m.by } : {}), ...(m.goneOn ? { goneOn: m.goneOn } : {}), ...(wide ? { more: wide.unknown ? 'unknown' : true } : {}), ...(byHand.includes(key) ? { picked: true } : {}), ...(hit && hit.s.mode === 'terminal' ? { terminal: true } : {}), ...(asks.includes(key) ? { asks: true } : {}) }; });
+    return { ok: true, team: { id, title: raw.title, archived: !!raw.archived, ...(team.making ? { making: true } : {}), lead: team.lead, limits: team.limits, stamp: stampOf(team), folders: team.folders, seen: team.seen.map(({ agent, folder, at }) => ({ agent, folder, at })), taken: TR.takesPlace(raw.led, here, (k) => !!liveOf(k)).length, accounts, members } };
   }
   /** `base`: the stamp of the limits the page read. Nobody who is there goes by it: it holds for what comes next */
   async function limits(id, { limits: next, base } = {}) {

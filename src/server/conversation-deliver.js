@@ -2033,6 +2033,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  `outside`, on the wake itself and so on disk with it: 'still_runs_there' | 'look_unheard'. The conversation's row says it for as long as the wake is owed (outsideOf) */
   function outsideSaid(e, r) { e.outside = String(r.outside); delete e.agains; tellOutside(e); }
   const outsideOf = (cid) => { const e = (retry[cid] || []).find((x) => isEnded(x) && x.outside); return e ? { outcome: 'waits', code: e.outside, why: (e.waitsHeld && e.waitsHeld.why) || null, until: null, at: Number(e.waitsHeld && e.waitsHeld.since) || 0 } : null; };
+  /** row B-5418: …and so does one that waits because whether it is a member of a team could not be told as its start was asked for (`team` of the mark): it is asked again each minute, by itself */
+  const teamUnread = (cid) => { const e = (retry[cid] || []).find((x) => isEnded(x) && x.waitsHeld && x.waitsHeld.team === true); return e ? { outcome: 'waits', code: 'not_ready', why: e.waitsHeld.why, until: null, at: Number(e.waitsHeld.since) || 0 } : null; };
   /** …and the agents whose message it is hear where it waits, each once a cause (`outsideTold`: who was told which), in their own stash, read on their next turn (free): one who joins later at once, one who does not run at a later refusal */
   function tellOutside(e) {
     const all = withRiders(e), unread = e.outside === 'look_unheard', name = metasOf(all).map((m) => m && m.memberName).find(Boolean), told = e.outsideTold || (e.outsideTold = {});
@@ -2302,7 +2304,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // not settled — the wake STAYS OWED (kept on disk, marked), runs ONCE at the settle (readoptSettled), never on a timer; the row says so
         // B-f276 1a: the line found NOTHING BUT KEPT entries (their reach cannot be judged now): the wake stays owed, set aside, and goes
         // when the stash keeps none (or a new delivery brings words) — never ended «nothing is waiting» over entries that wait
-        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); if (r.code === 'not-started' && producersOf(e).some((p) => notStarted.has(p))) startAsked.add(e.id); /* it waits for that start, in memory */ else setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : hh && hh.terminal ? { terminal: true } : r.outside ? tookByStart(e, r) : ['in-terminal', require('../resume-line.js').STILL_RUNS].includes(r.code) ? tookByStart(e, r) : {}); endedAnswers.delete(e.cid); if (r.outside) outsideSaid(e, r); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
+        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); if (r.code === 'not-started' && producersOf(e).some((p) => notStarted.has(p))) startAsked.add(e.id); /* it waits for that start, in memory */ else setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : hh && hh.terminal ? { terminal: true } : r.outside ? tookByStart(e, r) : r.team ? { team: true } : ['in-terminal', require('../resume-line.js').STILL_RUNS].includes(r.code) ? tookByStart(e, r) : {}); endedAnswers.delete(e.cid); if (r.outside) outsideSaid(e, r); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
         // B-574d: …and refused at its hand-over's own door, AFTER its reopen and its posting mark: NOTHING was posted — the mark comes off (a hard
         // kill during the wait reads an owed wake, never «it may have landed»), and the lift hands the frame, rendered anew, to THAT session
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy) && r.sessionId) { delete e.posting; markResumed(e, r); }
@@ -2325,7 +2327,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the LAST answer an owed wake got, per conversation, while it stays unresumed (the row's «— not resumed: {why}»; in memory:
    *  a boot forgets it, the next delivery asks again). A delivery or a running conversation clears it. */
   const endedAnswers = new Map();   // cid → {outcome, code, why, until, pool?, at}
-  function endedAnswerOf(cid) { return endedAnswers.get(cid) || outsideOf(cid); }
+  function endedAnswerOf(cid) { return endedAnswers.get(cid) || outsideOf(cid) || teamUnread(cid); }
   /** THE POSTING MARK (主开发 14:26Z): the start is about to post the wake's hand-over — the entry is stamped durably, NOW, so a hard kill
    *  before its end leaves «maybe delivered» at the next boot, never a second resume. → true when the entry was marked. */
   async function markEndedPosting(cid) {
@@ -2373,7 +2375,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  that id again the sentence is history, also where that one ends without a turn: somebody has opened the one they meant */
   function refusedAloneCids() {
     const out = []; for (const [cid, a] of endedAnswers) if (SAID_ALONE.has(a.code)) { if (localSessionFor(cid)) clearEndedAnswer(cid); else out.push(cid); }
-    for (const cid of Object.keys(retry)) if (outsideOf(cid) && !out.includes(cid) && !localSessionFor(cid)) out.push(cid);   // (row B-de11)
+    for (const cid of Object.keys(retry)) if ((outsideOf(cid) || teamUnread(cid)) && !out.includes(cid) && !localSessionFor(cid)) out.push(cid);   // (row B-de11, row B-5418)
     return out;
   }
   /** the conversations a stash entry waits for (the ladder's own stash) — the row's count reads these few, never every row */

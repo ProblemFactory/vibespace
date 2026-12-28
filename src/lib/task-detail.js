@@ -5,6 +5,7 @@ import { registerWindowType, svgIcon16 } from './window-types.js';
 import { mountTaskLog } from './task-log.js'; // the Backlog / 活动记录 tabs ARE the log viewer
 import { touches, metaChanged, windowVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): what a tasks-updated delta moved
 import { blurCommits, afterPointerUp } from './blur-commit.js'; // a box saves when left, after the release
+import { isTeam } from './team-model.js'; // PURE (row B-5418)
 import { isRootRow } from '../task-membership.js'; // PURE: B-06de — a machine's whole disk is never a discover row (one linear test)
 import { overlayLastRuns } from './mounts-live.js'; // B-06de: a fresh machines list keeps the pushed last runs
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
@@ -380,7 +381,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     chip('readonly', t('Agents may not change it'), tags.includes('readonly')).onclick = () => toggle('readonly');
     // lane lg-group-parents U5a: 含子组 — the row rides READ-ONLY to every child group (a child of a child too); drawn BEFORE the share
     // chip so the share's Read-only / Read-write switch stays beside its own chip (the U5a read, 7)
-    const kids = chip('children', t('Child groups see it'), r.children === true, { title: r.children === true ? t('Every child Task Group (and theirs) is told this row, read-only') : t('A team in this group is told every row. Press to tell every other child Task Group this one too, read-only') });
+    const kids = chip('children', t('Child groups see it'), r.children === true, { title: r.children === true ? t('Every child Task Group (and theirs) is told this row, read-only') : (sidebar._tasks || []).some((g) => isTeam(g) && !g.archived && (g.parents || []).includes(task.id)) ? t('A team in this group is told every row. Press to tell every other child Task Group this one too, read-only') : t('Every child Task Group (and theirs) is told this row, read-only') });
     kids.onclick = () => { const rows = rowsOf(); rows[i] = { ...rows[i], children: r.children !== true }; writeRows(rows); };
     const share = chip('share', t('Other groups may reference it'), !!r.share, { title: t('Another Task Group can take this row into its own Context table') });
     share.onclick = () => { const rows = rowsOf(); rows[i] = { ...rows[i], share: r.share ? null : 'ro' }; writeRows(rows); };
@@ -614,12 +615,12 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     addPar.textContent = t('+ Add a parent group…');
     addPar.onclick = (e) => {
       const below = new Set(Array.isArray(task.descendants) ? task.descendants : []);
-      const others = (sidebar._tasks || []).filter((g) => g.id !== task.id && !parents.includes(g.id));
+      const others = (sidebar._tasks || []).filter((g) => g.id !== task.id && !parents.includes(g.id) && !isTeam(g));   // (row B-5418: nothing is put under a team)
       const full = parents.length >= 8;
       const items = full ? [{ caption: t('At most {n} parent groups', { n: 8 }) }] : others.length ? others.map((g) => (below.has(g.id)
         ? { label: g.title, off: t('sits below this group — it cannot also be its parent') }   // the U5a read, 1: a row that cannot work SAYS WHY (test-control-says-why)
         : { label: g.title + (g.archived ? ` — ${t('archived — gives nothing itself (its parents still reach through it)')}` : ''), action: () => setParents([...parentsNow(), g.id]) }))
-        : [{ caption: (sidebar._tasks || []).length > 1 ? t('Every other Task Group is already a parent') : t('No other Task Group yet') }];
+        : [{ caption: (sidebar._tasks || []).some((g) => g.id !== task.id && !isTeam(g)) ? t('Every other Task Group is already a parent') : t('No other Task Group yet') }];
       const rect = addPar.getBoundingClientRect();
       showContextMenu(e.clientX || rect.left, e.clientY || rect.bottom, items);
     };

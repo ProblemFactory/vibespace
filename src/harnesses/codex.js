@@ -417,6 +417,8 @@ module.exports = {
     keychainSensitive: false,                  // plain file ⇒ pools work wherever directory symlinks do
     parseAuth: parseCodexAuth,
     parseAuthFile: parseCodexAuthFile,
+    // how the machine's own sign-in is paid (the claude descriptor says the contract): a ChatGPT login, or a key. A login that its program keeps elsewhere (a keyring) is not seen: not known
+    async ownPays(read) { const own = (await read(path.join(this.sharedHome(), 'auth.json'))) || {}, mode = String(own.auth_mode || (own.tokens ? 'chatgpt' : own.OPENAI_API_KEY ? 'apikey' : '')).toLowerCase(); return mode === 'apikey' ? 'billed' : mode.startsWith('chatgpt') ? 'subscription' : null; },
     displayFiles: (dir) => [path.join(dir, 'auth.json')],   // the file parseAuth opens — read OFF the loop for the accounts list (B-360d)
     // …and what the list KEEPS of it after the parse (row B-87fd, r2779 (B)): its shape only — the mode and the token fields (masked by the
     // scrub) — never the workspace id (tokens.account_id) nor anything else of the file: no list-time reader reads more

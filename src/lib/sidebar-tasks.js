@@ -719,7 +719,8 @@ export function installSidebarTasks(SidebarClass) {
   // session's window blinking "waiting" makes the task need you; zero agent
   // cooperation required. Agent-declared attention arrives in P3.) ──
 
-  proto._taskAttention = function(task, allSessions) {
+  /** `seen`: whom another group of the same block has counted already */
+  proto._taskAttention = function(task, allSessions, seen = null) {
     const waitingKeys = this.app.getWaitingSessionKeys?.() || new Set();
     const statuses = this._sessionStatuses || {};
     const anyStatus = Object.keys(statuses).length > 0;
@@ -728,6 +729,7 @@ export function installSidebarTasks(SidebarClass) {
     // row B-34bd: each member by ITS OWN name (_memberKey: the one a window's blink is told by, app getWaitingSessionKeys) and its own status record, as its card
     // reads it — a brand-new conversation's is under webui:<id>; a source that was taken out never raises the badge for its fork, nor the other way round
     for (const [name, m] of this._membersOf(task, allSessions || this._allSessions || [])) {
+      if (seen) { if (seen.has(name)) continue; seen.add(name); }
       if (waitingKeys.has(name)) waiting++;
       if (saysNeeds(m.s)) continue;   // row B-1c52: a terminal that waits is counted once, whatever its agent declared before
       if ((m.s ? this.getSessionStatus(m.s) : statuses[name])?.state === 'blocked') blocked++; // agent/user-declared blocked feeds the task badge
@@ -735,9 +737,9 @@ export function installSidebarTasks(SidebarClass) {
     return { waiting, blocked, declared: task.attention || null };
   };
 
-  /** …of a block of the list: a group's own, and that of the teams drawn in it (row B-5418) */
+  /** …of a block of the list: a group's own, and that of the teams drawn in it (row B-5418). Whoever is in two of them is one conversation that waits */
   proto._attentionOf = function(tasks, sessions) {
-    const all = tasks.map((t) => this._taskAttention(t, sessions));
+    const seen = new Set(), all = tasks.map((t) => this._taskAttention(t, sessions, seen));
     return { waiting: all.reduce((n, a) => n + (a.waiting || 0), 0), blocked: all.reduce((n, a) => n + (a.blocked || 0), 0), declared: (all.find((a) => a.declared) || {}).declared || null };
   };
 
@@ -1075,8 +1077,7 @@ export function installSidebarTasks(SidebarClass) {
 
     const { blocks, inside } = blocksOf(this._taskBoardOrder());   // row B-5418: a team of a group stands in that group's block
     for (const task of blocks) {
-      const team = isTeam(task), teams = (team ? [task] : inside.get(task.id) || []).map((g) => this._teamFaces(g, sessions));
-      const members = team ? new Map() : this._membersOf(task, sessions), own = [...members.values()].map((m) => m.s).filter(Boolean), taskSessions = [...own, ...teams.flatMap((f) => f.all)];
+      const team = isTeam(task), { teams, members, own, all: taskSessions } = this._blockOf(task, team ? [task] : inside.get(task.id) || [], sessions);
       members.forEach((m, id) => assignedIds.add(id)); for (const f of teams) for (const id of f.names) assignedIds.add(id);
       const attn = this._attentionOf([...(team ? [] : [task]), ...teams.map((f) => f.team)], sessions);
 
@@ -1165,14 +1166,15 @@ export function installSidebarTasks(SidebarClass) {
       });
 
       const _setupTaskDrop = (el, id = task.id, header = groupEl.querySelector('.folder-header')) => {
+        const mark = (on) => { for (const x of this.listEl.querySelectorAll('.drop-target')) x.classList.remove('drop-target'); if (on) header.classList.add('drop-target'); };   // (one place at a time: a team stands inside its group's block, whose own mark no leaving takes away)
         el.addEventListener('dragover', (e) => {
           if (e.dataTransfer.types.includes('application/x-folder-path') || e.dataTransfer.types.includes('application/x-session-id') || e.dataTransfer.types.includes('application/x-session-key')) {
-            e.preventDefault(); e.stopPropagation(); header.classList.add('drop-target');
+            e.preventDefault(); e.stopPropagation(); mark(true);
           }
         });
-        el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) header.classList.remove('drop-target'); });
+        el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) mark(false); });
         el.addEventListener('drop', (e) => {
-          e.preventDefault(); e.stopPropagation(); header.classList.remove('drop-target');
+          e.preventDefault(); e.stopPropagation(); mark(false);
           const folderPath = e.dataTransfer.getData('application/x-folder-path'), folderHost = e.dataTransfer.getData('application/x-file-host');   // B-06de: a folder dragged from ANOTHER machine's Files is that machine's row
           const sessionKey = e.dataTransfer.getData('application/x-session-key');
           const sessionId = e.dataTransfer.getData('application/x-session-id');
@@ -1189,8 +1191,7 @@ export function installSidebarTasks(SidebarClass) {
 
       const sessionsDiv = document.createElement('div');
       sessionsDiv.className = 'folder-sessions';
-      this._sortSessions(own);
-      const rows = [...own, ...this._startedOlder(task, sessions)];   // row B-16eb: …and who was started here and is not in it, last
+      const rows = [...own, ...this._besideTeams(this._startedOlder(task, sessions), teams)];   // row B-16eb: …and who was started here and is not in it, last
 
       if (rows.length === 0 && !teams.length) {
         const empty = document.createElement('div'); empty.className = 'empty-hint';
@@ -1239,11 +1240,10 @@ export function installSidebarTasks(SidebarClass) {
     const assignedIds = new Set();
     const { blocks, inside } = blocksOf(this._taskBoardOrder());   // row B-5418
     for (const task of blocks) {
-      const team = isTeam(task), teams = team ? [] : inside.get(task.id) || [], groups = [task, ...teams].map((g) => this._membersOf(g, sessions));
-      const own = [...groups[0].values()].map((m) => m.s).filter(Boolean), taskSessions = groups.flatMap((at) => [...at.values()].map((m) => m.s).filter(Boolean));
-      for (const at of groups) at.forEach((m, id) => assignedIds.add(id));
+      const team = isTeam(task), { teams, members, own, all: taskSessions } = this._blockOf(task, team ? [task] : inside.get(task.id) || [], sessions);
+      members.forEach((m, id) => assignedIds.add(id)); for (const f of teams) for (const id of f.names) assignedIds.add(id);
       const liveCount = taskSessions.filter(s => s.status === 'live' || s.status === 'tmux').length;
-      const attn = this._attentionOf([task, ...teams], sessions);
+      const attn = this._attentionOf([...(team ? [] : [task]), ...teams.map((f) => f.team)], sessions);
       const card = document.createElement('div'); card.className = 'mobile-folder-card';
       card.innerHTML = MOBILE_ICON_TASK
         + `<span class="mobile-folder-path">${escHtml(task.title)}${attn.waiting || attn.declared ? ' <span class="task-attn-badge">⚠</span>' : ''}</span>`
@@ -1286,10 +1286,10 @@ export function installSidebarTasks(SidebarClass) {
     const titleRow = document.createElement('div'); titleRow.className = 'mobile-folder-title';
     titleRow.innerHTML = `<span>${escHtml(title)}</span>`;
     this.listEl.appendChild(titleRow);
-    const task = group ? this._taskById(group) : null; if (isTeam(task)) taskSessions = [];   // row B-5418: a team's are drawn as a team
-    for (const g of this._teamsIn(task)) this.listEl.appendChild(this._teamBlock(this._teamFaces(g, allSessions)));
+    const task = group ? this._taskById(group) : null, teams = this._teamsIn(task).map((g) => this._teamFaces(g, allSessions)); taskSessions = isTeam(task) ? [] : this._besideTeams(taskSessions, teams);   // row B-5418: a team's are drawn as a team, and there alone
+    for (const f of teams) this.listEl.appendChild(this._teamBlock(f));
     this._sortSessions(taskSessions);
-    const older = task ? this._startedOlder(task, allSessions) : [];   // row B-16eb: who was started here and is not in it, last
+    const older = task ? this._besideTeams(this._startedOlder(task, allSessions), teams) : [];   // row B-16eb: who was started here and is not in it, last
     for (const s of [...taskSessions, ...older]) this.listEl.appendChild(this._buildSessionCard(s, { showCwd: true, group }));
   };
 }

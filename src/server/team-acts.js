@@ -28,6 +28,9 @@ const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const agentOf = (key) => String(key || '').slice(0, Math.max(0, String(key || '').indexOf(':')));
 /** the shortest piece of an id that names a conversation by itself */
 const ID_PIECE = 6;
+/** a folder that is not there, by what the disk says; anything else is no answer about it */
+const GONE = ['ENOENT', 'ENOTDIR'];
+const LEAD_IN_TERMINAL = 'this team is led by a conversation in a terminal, and VibeSpace does not hear in which permission mode it is there, so nothing is opened, changed or ended by it. The person opens it as a chat, or lets a chat lead';
 /** how often a mode that was pressed is looked for (`took`) */
 const TOOK_STEP_MS = 100;
 
@@ -37,7 +40,7 @@ const TOOK_STEP_MS = 100;
  * @param {object} o.verbs                   conversation-ops' verbs: conversations.open / .end / .archive / .resume / .rename
  * @param {() => Iterable<[string, object]>} o.sessions   the live conversations
  * @param {(s: object, id: string) => string|null} o.keyOf  a live conversation's key, null while it has no id
- * @param {(agent: string) => object} o.agentFacts  what is known of an agent program → { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id) }
+ * @param {(agent: string) => object} o.agentFacts  what is known of an agent program → { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited }
  * @param {(p: string) => Promise<string|null>} o.realpath  off the hub's loop, bounded
  * @param {() => Promise<boolean>} o.fence   did Codex's sandbox answer that it works on this machine (src/server/cli-env.js)
  * @param {(key: string) => Promise<object|null>} o.kept    an ended conversation's kept facts (src/resume-line.js keptFacts)
@@ -48,10 +51,12 @@ const TOOK_STEP_MS = 100;
  * @param {(s: object) => string|null} o.modelOf     the model a live conversation was last told to run on
  * @param {(agent: string, folder: string) => Promise<object|null>} o.lineOf   what a folder's own files set for that program (src/server/team-line-read.js); null: nothing that VibeSpace reads
  * @param {(what: object) => object} o.ask   the person is asked for a folder, or for the settings in one (src/server/team-asks.js) → a refusal that says how that stands
+ * @param {string} o.dataDir   where the hub keeps its data: the words of an agent are masked before they are kept, by the secrets it knows (src/agent-output-belt.js)
  * @param {(text: string, max: number) => string} o.belt    a word of the person's or of another agent, as an agent may be told it
  * @param {number} o.tookMs   how long a running program may take to answer that it runs in another mode now (`took`)
  */
-function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, talk = () => null, ask = () => no('not_ready', 'the hub is still starting: nothing was done'), belt = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
+function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, talk = () => null, dataDir = undefined, ask = () => no('not_ready', 'the hub is still starting: nothing was done'), belt = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
+  const mask = (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, message: true });   // agent-output-sinks: BEFORE it lands
   let fenced = false;   // (the machine's answer, read again before each time the steps are)
   const askFence = async () => { fenced = (await fence()) === true; };
   /** the openings under way, from the verdict to the start's end: { T, webuiId } */
@@ -59,6 +64,9 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   const liveOf = (key) => { for (const [id, s] of sessions()) { const k = keyOf(s, id); if (k && sameConversation(k, key)) return { id, s, key: k }; } return null; };
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || null; };
   const called = (key) => { const n = nameNow(key); return n ? `"${belt(n, 80)}"` : key; };
+
+  /** ONLY A CHAT LEADS. In a terminal a mode is changed by a key that VibeSpace never hears of, so what such a lead may do now is not known, and its members would be held to what it was started in */
+  const inTerminal = (key, f = null) => { const hit = key ? liveOf(key) : null; return hit ? hit.s.mode === 'terminal' : !!f && f.mode === 'terminal'; };   // (`f`: of one that ended, what is kept of it)
 
   // ── WHO ASKS, IN WHICH TEAM, AND MAY IT ──
   /** → { ok, tk, T, raw, team, here, me } | a refusal. `T`: the team an earlier look found, or null */
@@ -72,7 +80,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   }
   /** …and may it do `act` to that member. `on`: its key, as an earlier look found it */
   function allowed(caller, act, { on = null, T = null } = {}) {
-    const w = where(caller, T); if (!w.ok) return w;
+    const w = where(caller, T); if (!w.ok) return w; if ((w.me === w.team.lead || ['open', 'set'].includes(act)) && inTerminal(w.team.lead)) return no('lead_in_terminal', LEAD_IN_TERMINAL);
     const v = RIGHTS.may(w.team, w.here, { act, by: w.me, on }); return v.ok ? w : v.code === 'no_right' && v.ask ? { ...v, why: `${v.why}, ${called(v.ask)}` } : v;
   }
   /** WHICH MEMBER A WORD MEANS: its id or a piece of it that names one alone, or its name → { ok, key } | a refusal with who is here */
@@ -97,7 +105,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** the steps that hold for a conversation now: of its record while it runs; of one that ended, the mode it ran in and the one saved for its next start. null: not known */
   async function stepsNow(key) {
     await askFence(); const hit = liveOf(key); if (hit) return CEILING.stepsOfSession(hit.s, { fence: fenced });
-    const f = await kept(key), agent = agentOf(key); if (!f || f.kept === false || typeof f.permission !== 'string') return null;
+    const f = await kept(key), agent = agentOf(key); if (!f || f.kept === false || f.mode === 'terminal' || typeof f.permission !== 'string') return null;
     const p = picks(key) || {}, out = [CEILING.stepOf({ agent, mode: f.permission, pick: p.tools || null, fence: fenced, bound: true }), ...(p.mode ? [CEILING.stepOf({ agent, mode: p.mode, pick: p.tools || null, fence: fenced, bound: true })] : [])];
     return out.every(Boolean) ? out : null;
   }
@@ -106,13 +114,14 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** A LEAD THAT IS IN PLAN is at a piece of work, and behind it its mode is what it was (`over`, below) → the steps of that one, [] where nobody knows it; null: it is in no plan. One that ended says it by its record; one that
    *  was started in its plan was in none before, and the mode saved beneath it is the one it goes on in */
   async function behindPlan(lead) {
-    const hit = liveOf(lead), f = hit ? null : await kept(lead).catch(() => null); if ((hit ? hit.s._permissionMode : f && f.permission) !== PLAN) return null;
-    const b = hit ? hit.s._beforePlan : f.beforePlan, was = (b && typeof b.mode === 'string' && b.mode) || (picks(lead) || {}).beneath || null;
+    const hit = liveOf(lead), f = hit ? null : await kept(lead).catch(() => null); if (!(hit ? CEILING.inPlan(hit.s) : f && f.permission === PLAN)) return null;
+    const itself = !!hit && hit.s._permissionMode !== PLAN, b = hit ? hit.s._beforePlan : f.beforePlan, was = (itself ? hit.s._permissionMode : (b && typeof b.mode === 'string' && b.mode) || (picks(lead) || {}).beneath) || null;   // (it went into it by itself: the run's own mode stands all the while)
     return (was && was !== PLAN && CEILING.stepsOfSession({ backend: agentOf(lead), _permissionMode: was, _toolPick: hit ? hit.s._toolPick : f.tools }, { fence: fenced })) || [];
   }
-  /** the bounds of an opening and of a change: the lead's, and whoever acts */
+  /** the bounds of an opening and of a change: the lead's, and whoever acts. What it may do NOW: while it plans, by a press or by itself, that is a plan, whatever its mode lets run beside it, and whoever is opened then begins in no more */
   async function boundsFor(w) {
-    const all = await Promise.all([...new Set([w.team.lead, w.me].filter(Boolean))].map(stepsNow));
+    const nowOf = async (key) => { const all = await stepsNow(key), hit = liveOf(key); return all && hit && CEILING.inPlan(hit.s) ? [CEILING.stepOf({ agent: agentOf(key), mode: PLAN, fence: fenced, bound: true })] : all; };
+    const all = await Promise.all([...new Set([w.team.lead, w.me].filter(Boolean))].map(nowOf));
     return all.length && all.every(Boolean) ? all.flat() : null;
   }
 
@@ -134,6 +143,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   }
 
   // ── THE ACTS ──
+  /** WHAT A MEMBER IS FOR, AS ITS LEAD SAYS IT, in one line. It goes to the disk and onto every page of the person's, so a secret in it is masked here, before any of that: the one entry of these words */
+  const partOf = (said) => mask(String(said == null ? '' : said).replace(/\s+/g, ' ').trim());
   /** `reach` of the verbs: who may do `act` to that member, asked again as they ask, which may be behind a wait of theirs */
   const ctxOf = (caller, w, act, on, more = {}) => ({ caller: { ...caller, groups: [w.T], teamTitle: w.raw.title }, keyId: null, team: w.T, scopes: [], reach: () => { const a = allowed(caller, act, { on, T: w.T }); return a.ok ? { ok: true, by: 'opener' } : a; }, ...more });
   /** DID ITS PROGRAM TAKE THAT MODE? It says so a moment after the press (src/server/press-road.js pressMode) → 'runs' | 'refused' | 'waits': no word yet, it takes it later or not at all */
@@ -147,16 +158,20 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
 
   async function open({ name, for: line, cwd = null, agent = null, model = null, effort = null, mode = null, account = null } = {}, caller) {
     let w = allowed(caller, 'open'); if (!w.ok) return w;
-    const words = String(line == null ? '' : line).replace(/\s+/g, ' ').trim(); if (!String(name || '').trim()) return no('name_missing', 'give the new member a name');
+    const words = partOf(line); if (!String(name || '').trim()) return no('name_missing', 'give the new member a name');
     if (!words) return no('for_missing', 'say with --for, in one line, what this member is for: the person reads it on the team\'s page, and the member is told it as its part');
     if (words.length > TR.WORDS_MAX) return no('for_too_long', `--for is one line of at most ${TR.WORDS_MAX} characters`);
     const lead = liveOf(w.team.lead), home = lead ? lead.s.cwd : null, program = agent || agentOf(w.team.lead), F = agentFacts(program);
     if (!F || !F.chat) return no('agent_unknown', `"${belt(program, 40)}" is no agent program that VibeSpace can open in a chat here`);
-    const real = await realpath(cwd || (liveOf(w.me) || {}).s?.cwd || home || '').catch(() => null), homeReal = home ? await realpath(home).catch(() => null) : null; if (!real) return no('bad_cwd', `the folder ${belt(cwd || home || '', 300)} could not be found: name one that is there, by its full path`);
-    const bounds = await boundsFor(w), found = await brings(w.T, program, real, bounds);
-    // …everything that was looked up may have taken a while: who may, how many and what the person allows are asked again over what stands now, and from here to the start nothing waits
-    w = allowed(caller, 'open', { T: w.T }); if (!w.ok) return w;
-    const runsOn = model || F.model || null, v = OPENING.opening({ limits: w.team.limits, agent: program, model: runsOn, effort, account: { named: !!account, type: F.accountType(account || F.accountId) }, members: taken(w), rows: F.rows, takes: F.takesOf(runsOn), fixed: F.fixedOf(runsOn) });
+    // (a path that is not whole would be looked up in VibeSpace's own folder: it is refused here, before anything reads it)
+    if (cwd !== null && !String(cwd).startsWith('/')) return no('bad_cwd', `--cwd is a full path, one that begins with "/", and "${belt(cwd, 300)}" is none: nothing was opened. Left out, the member works where you do`);
+    const at = cwd || (liveOf(w.me) || {}).s?.cwd || home || ''; let real = null, unread = null; try { real = await realpath(at); } catch (e) { if (!GONE.includes(e && e.code)) unread = String((e && e.code) || 'no answer'); }
+    if (!real) return no('bad_cwd', unread ? `the folder ${belt(at, 300)} could not be read now (${belt(unread, 40)}), so nothing was opened: ask again in a moment, or name another` : `the folder ${belt(at, 300)} could not be found: name one that is there, by its full path`);
+    const homeReal = home ? await realpath(home).catch(() => null) : null, paid = await F.accountType(account || F.accountId), found = await brings(w.T, program, real, await boundsFor(w));
+    // …everything that was looked up may have taken a while: who may, in which mode the lead is, how many and what the person allows are asked again over what stands now, and from here to the create nothing waits. The create itself
+    // does (the program's place, its settings, the account): a lead that may do less by then is met behind it, by `tighten`
+    w = allowed(caller, 'open', { T: w.T }); if (!w.ok) return w; const bounds = await boundsFor(w); w = allowed(caller, 'open', { T: w.T }); if (!w.ok) return w;
+    const runsOn = model || F.model || null, v = OPENING.opening({ limits: w.team.limits, agent: program, model: runsOn, effort, account: { named: !!account, type: paid }, members: taken(w), rows: F.rows, takes: F.takesOf(runsOn), fixed: F.fixedOf(runsOn) });
     if (!v.ok) return v;
     const c = CEILING.ceiling({ agent: program, want: mode, bounds, alone: w.team.limits.alone, fence: fenced }); if (!c.ok) return c;
     // …the person is asked last, for what no other limit stands against, and for both at once
@@ -209,7 +224,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
    *  for what was typed before it, and the person may have taken the right back meanwhile. Where a later part fails, `did` names what stands. `waits`: its program has not said yet that it runs in that mode, so the team's record does not
    *  name it: if it takes it later, its own record says so, and that is what its next start goes by (comesBackIn) */
   async function set({ member, for: line = null, name = null, model = null, effort = null, mode = null } = {}, caller) {
-    const words = line === null ? null : String(line).replace(/\s+/g, ' ').trim(), says = line !== null || name !== null, runs = !!(model || effort || mode); if (!says && !runs) return no('nothing_to_set', 'say what to change: --for, --name, --model, --effort or --mode');
+    const words = line === null ? null : partOf(line), says = line !== null || name !== null, runs = !!(model || effort || mode); if (!says && !runs) return no('nothing_to_set', 'say what to change: --for, --name, --model, --effort or --mode');
     if (words === '') return no('for_missing', 'what a member is for is one line with words in it'); if (words && words.length > TR.WORDS_MAX) return no('for_too_long', `--for is one line of at most ${TR.WORDS_MAX} characters`);
     if (name !== null && !String(name).trim()) return no('name_missing', 'a name is at least one character');
     const first = target(caller, member, says ? 'words' : 'set'); if (!first.ok) return first; const key = first.key, T = first.w.T, agent = agentOf(key);
@@ -225,10 +240,11 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
       c = CEILING.ceiling({ agent, want: mode, bounds, alone: w.team.limits.alone, fence: fenced }); if (!c.ok) return c;
       if (hit && c.pick && JSON.stringify(c.pick) !== JSON.stringify(hit.s._toolPick || null)) return no('mode_at_start', `"${c.word}" is taken only as ${called(key)} starts: stop it, set the mode, bring it back`);
     }
-    // …the model and the effort, by the person's limits
+    // …the model and the effort, by the person's limits; a model that the person locked in its window stands, as the mode does
+    const locked = () => (!model || hit.s._modelLocked !== true ? null : no('set_by_person', `the person locked the model of ${called(key)} in its window${hit.s._lockedModel ? ` (${belt(hit.s._lockedModel, 80)})` : ''}, and that stands: ask the person`)); const lock = locked(); if (lock) return part(lock);
     const F = model || effort ? agentFacts(agent) : null, runsOn = F && (model || modelOf(hit.s)), takes = F && F.takesOf(runsOn), fixed = F && F.fixedOf(runsOn), asked = F && (effort || hit.s._effort || null);
     const fits = () => (!F ? { ok: true } : model ? OPENING.opening({ limits: w.team.limits, agent, model, effort: asked, rows: F.rows, takes, fixed }) : OPENING.effortFits(TR.agentLimits(w.team.limits, agent), agent, asked, { takes, fixed }));
-    let v = fits(); if (!v.ok) return v; const again = () => { w = still(); if (!w.ok) return w; v = fits(); return v.ok ? null : v; };
+    let v = fits(); if (!v.ok) return v; const again = () => { w = still(); if (!w.ok) return w; v = fits(); return v.ok ? locked() : v; };   // (…and the person may have locked it since)
     // …it may have waited behind a message, and its lead may do less by then, or the person picked one there
     const holds = async () => { const n = still(); if (!n.ok) return n; const b = await boundsFor(n), m = still(); if (!m.ok) return m; const x = CEILING.ceiling({ agent, want: mode, bounds: b, alone: m.team.limits.alone, fence: fenced }); return byPerson() || (!x.ok ? x : x.mode !== c.mode ? no('mode_moved', 'it would run in another permission mode than when this was asked for: ask again') : null); };
     if (mode) {
@@ -280,19 +296,27 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   }
 
   // ── A MEMBER IS STARTED AND NOBODY PRESSED ──
-  /** …may it come back, and in which mode. `cwd`: its folder; `by`: who asked, else whoever leads is told; `pressed`: the person starts it from its own window and sees what it does, so nothing is asked of its folder */
-  async function started(key, { cwd = null, by = null, pressed = false, ...o }) {
-    const { T } = o, led = pressed || o.hostId ? null : tasks().ledOf(T), agent = agentOf(key); if (led && !TR.agentLimits(led.limits, agent).on) return no('agent_off', `the person does not allow ${agent} in this team any more: only the person starts that member`);
+  /** …may it come back, and in which mode. `cwd`: its folder; `by`: who asked, else whoever leads is told; `askedBy`: who of the team wrote the message that wakes it; `pressed`: the person starts it from its own window and sees what it does, so nothing is asked of its folder */
+  async function started(key, { cwd = null, by = null, askedBy = [], pressed = false, ...o }) {
+    const { T } = o, asked = by ? [by] : askedBy, led = pressed || o.hostId ? null : tasks().ledOf(T), agent = agentOf(key); if (led && !TR.agentLimits(led.limits, agent).on) return no('agent_off', `the person does not allow ${agent} in this team any more: only the person starts that member`);
     const found = led && cwd ? await brings(T, agent, cwd, led.lead ? await stepsNow(led.lead).catch(() => null) : null) : null;
-    const r = await comesBackIn(key, o); if (!r.ok || !found) return r; const who = by || tasks().ledOf(T).lead || key; return settled(T, agent, found, { key: who, name: nameNow(who) }) || r;
+    const r = await comesBackIn(key, { ...o, asked }); if (!r.ok || !found) return r; const who = by || tasks().ledOf(T).lead || key; return settled(T, agent, found, { key: who, name: nameNow(who) }) || r;
   }
-  /** in which mode it comes back → { ok, mode, word, pick?, less?, byHand? } | a refusal (src/team-opening.js START_CODES). `ranIn`: the mode it ran in; `saved`: the one saved for its next start */
-  async function comesBackIn(key, { ranIn = null, saved = null, hostId = null, T }) {
+  /** in which mode it comes back → { ok, mode, word, pick?, less?, byHand? } | a refusal (src/team-opening.js START_CODES). `ranIn`: the mode it ran in; `saved`: the one saved for its next start.
+   *  A MODE THAT THE PERSON PICKED BY HAND STANDS, AND NOBODY OF THE TEAM CARRIES IT ON: where others of it ask for the start (`asked`: who, by the verb or by a message that wakes it), it is held against what they and the lead may do
+   *  now. It fits, and the member comes back as it was; or it does more, and the person alone starts it: never lowered in silence. By the person's own press, a reply, and a wake that nobody of the team wrote, it comes back in it */
+  async function comesBackIn(key, { ranIn = null, saved = null, hostId = null, T, asked = [] }) {
     if (hostId) return no('team_here_only', 'it was last seen on another machine, and a team runs on VibeSpace\'s own machine alone: nothing was started');
-    const p = picks(key) || {}; if (p.byHand) return { ok: true, mode: saved || p.byHand, byHand: true };
+    const p = picks(key) || {}; if (p.byHand && !asked.length) return { ok: true, mode: saved || p.byHand, byHand: true };
     await askFence(); const tk = tasks(), agent = agentOf(key), lead = (tk.ledOf(T) || {}).lead || null, [leads, plan, f, its] = await Promise.all([lead ? stepsNow(lead) : null, lead ? behindPlan(lead) : null, kept(key).catch(() => null), lead && !liveOf(lead) ? kept(lead).catch(() => null) : null]), team = tk.ledOf(T);
     if (!team || (team.lead || null) !== lead) return no('not_ready', 'who leads its team changed at this moment: ask again');
     if (its && its.unread) return no('not_ready', 'the record of whoever leads its team could not be read just now, so what it may do without asking is not known: ask again in a moment');
+    if (lead && inTerminal(lead, its)) return no('lead_in_terminal', LEAD_IN_TERMINAL);
+    if (p.byHand) {
+      const mode = saved || p.byHand, own = CEILING.stepOf({ agent, mode, pick: p.tools || (f && f.tools) || null, fence: fenced }), who = await Promise.all(asked.filter((k) => k !== lead).map(stepsNow)), held = !lead ? [] : !leads || (plan && !plan.length) ? null : plan || leads, all = held && who.every(Boolean) ? [...held, ...who.flat()] : null;
+      if (!all) return no('mode_not_known', 'in which permission mode the lead of this team runs, or whoever asks for this, is not known now, so nothing is started that might do more than it may: ask again, or the person starts it');
+      return CEILING.stays(own, all, team.limits.alone) ? { ok: true, mode, word: mode, byHand: true } : no('set_by_person', `the person picked the permission mode of ${called(key)} by hand ("${mode}"), and in it that member does more without asking than you may have it do: only the person starts it. Nothing was started`);
+    }
     const step = (word) => (CEILING.startOf(agent, word, fenced) || {}).step || null, was = saved === PLAN ? PLAN : ranIn, pick = p.tools || (f && f.tools) || null, ranStep = typeof was === 'string' ? CEILING.stepOf({ agent, mode: was, pick, fence: fenced }) : null;   // (a plan that stands beside its saved mode: every start is in it, row B-4e07)
     // THE WORD OF THE TEAM COUNTS where it was given after that run had ended, or where it names the very mode of it; else the run says it: a mode that was changed in its window since is the later word
     const row = team.members.find((m) => sameConversation(m.key, key)) || {}, ended = (f && (f.closedAt || f.stoppedAt)) || 0, word = row.mode && (row.modeAt >= ended || (CEILING.startOf(agent, row.mode, fenced) || {}).mode === was) ? row.mode : null;
@@ -308,19 +332,22 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** in which mode a member was put by `tighten`, so that it is asked once: a program that does not take it goes on, and stays named until its next start */
   const putIn = new WeakMap();
   /** WHO RUNS IN THIS TEAM AND DOES MORE UNASKED THAN ITS LEAD MAY NOW → [{ key, id, s, to }]; `to`: the widest that fits, null where none does. A mode that the person picked by hand for a member stands. A lead that
-   *  does not run, or whose mode is not known, says nothing new; nor does one in Plan: that is a piece of work, and behind it its mode is what it was. The person's «each asks before each step» holds without a lead */
+   *  does not run, or whose mode is not known, says nothing new; nor does one in Plan, by a press or by itself: that is a piece of work, and behind it its mode is what it was. The person's «each asks before each step» holds without a lead.
+   *  A MEMBER WHOSE OWN MODE NOBODY KNOWS (one in a terminal, or one that was started with none named) counts as doing more, as everything here that is not known: `unknown`, and nothing is pressed */
   function over(T) {
     const tk = tasks(), team = tk.ledOf(T), raw = team ? tk.get(T) : null; if (!team || raw.archived) return [];
-    const lead = team.lead ? liveOf(team.lead) : null, alone = team.limits.alone, leads = lead && lead.s._permissionMode !== PLAN ? CEILING.stepsOfSession(lead.s, { fence: fenced }) : null, bounds = leads || (alone === 'ask' ? [CEILING.ASK] : null); if (!bounds) return [];
+    const lead = team.lead ? liveOf(team.lead) : null, alone = team.limits.alone, leads = lead && !CEILING.inPlan(lead.s) ? CEILING.stepsOfSession(lead.s, { fence: fenced }) : null, bounds = leads || (alone === 'ask' ? [CEILING.ASK] : null); if (!bounds) return [];
     // …whoever was opened in it and has no id yet is one of them: its lead may have changed between the verdict and its start
     return [...(raw.sessions || []).map((key) => [key, liveOf(key)]), ...owes(T).map((m) => [`webui:${m.id}`, m])].filter(([key]) => key !== team.lead).flatMap(([key, hit]) => {
-      const own = hit ? CEILING.stepsOfSession(hit.s, { fence: fenced }) : null; if (!own || own.every((s) => CEILING.stays(s, bounds, alone))) return [];
-      if (byHandOf(key, hit)) return [];
+      if (!hit) return []; const own = CEILING.stepsOfSession(hit.s, { fence: fenced }); if (own && own.every((s) => CEILING.stays(s, bounds, alone))) return [];
+      if (byHandOf(key, hit)) return []; if (!own) return [{ key, id: hit.id, s: hit.s, to: null, unknown: true }];
       const c = CEILING.ceiling({ agent: hit.s.backend || 'claude', bounds: [...bounds, ...own], alone, fence: fenced }); return [{ key, id: hit.id, s: hit.s, to: c.ok ? c : null }];
     });
   }
-  /** …named, for the team's page */
-  async function wider(T) { const tk = tasks(); if (!tk || tk.isHeldUnread()) return []; await askFence(); return over(T).map((m) => m.key); }
+  /** …named, for the team's page → [{ key, unknown? }] */
+  async function wider(T) { const tk = tasks(); if (!tk || tk.isHeldUnread()) return []; await askFence(); return over(T).map((m) => ({ key: m.key, ...(m.unknown ? { unknown: true } : {}) })); }
+  /** …and who runs here in a mode that the person picked for it by hand: that stands, whatever its lead may do */
+  function picked(T) { const tk = tasks(), team = tk && !tk.isHeldUnread() ? tk.ledOf(T) : null; return team ? (tk.get(T).sessions || []).filter((key) => { const hit = key === team.lead ? null : liveOf(key); return !!hit && !!byHandOf(key, hit); }) : []; }
   /** …and who asks before each step for the one reason that its lead's own check is not its program's. Not where the person said that each member asks, or picked its mode by hand */
   async function beside(T) {
     const tk = tasks(); if (!tk || tk.isHeldUnread()) return []; await askFence();
@@ -342,27 +369,29 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return done;
   }
 
-  /** `key` is started by a wake or by a person's reply (src/server/inbox-reopen.js teamStart) → null: it is of no team, and starts as it always did | { ok, mode, pick?, byHand? } | a refusal */
-  async function atStart(key, { ranIn = null, saved = null, hostId = null, cwd = null, pressed = false, ofTeam = false } = {}) {
+  /** `key` is started by a wake (`askedBy`: the conversations that wrote what wakes it, of this team or not) or by a person's reply (src/server/inbox-reopen.js teamStart) → null: it is of no team, and starts as it always did | { ok, mode, pick?, byHand? } | a refusal */
+  async function atStart(key, { ranIn = null, saved = null, hostId = null, cwd = null, pressed = false, ofTeam = false, askedBy = [] } = {}) {
     const tk = tasks(); if (!tk || tk.isHeldUnread()) return ofTeam ? no('not_ready', 'the Task Groups are not read yet, and this conversation was opened in a team') : null;   // (主开发 r16842 C1: a store that cannot be read holds nobody it is not about)
     const T = tk.teamsWith(key)[0] || null, led = T ? tk.ledOf(T).lead : null;
-    if (T) return led && sameConversation(led, key) ? null : started(key, { ranIn, saved, hostId, cwd, pressed, T });
+    if (T) return led && sameConversation(led, key) ? null : started(key, { ranIn, saved, hostId, cwd, pressed, T, askedBy: (tk.get(T).sessions || []).filter((k) => !sameConversation(k, key) && askedBy.some((a) => sameConversation(k, a))) });
     // taken out of its team, or its team is put away: an ordinary conversation, and it was never opened with the instance's own settings. So it goes on in what it ran in
     return !ofTeam || saved ? null : typeof ranIn === 'string' ? { ok: true, mode: ranIn } : no('mode_not_known', 'it was opened in a team, and the mode it ran in is not known');
   }
 
-  return { show, open, set, stop, resume, archive, told, atStart, wider, beside, tighten, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { show, open, set, stop, resume, archive, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
-/** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id) } | null: no such program. `defaults(agent)`: what an opening
- *  that names none runs on ({ accountId, model }); `catalog(agent)`: its models as the menus read them, null while they are not read */
-const factsOver = ({ accounts, defaults, catalog }) => (agent) => {
+/** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited } | null: no such program. `defaults(agent)`: what an opening
+ *  that names none runs on ({ accountId, model }); `catalog(agent)`: its models as the menus read them, null while they are not read; `readOwn(file)`: what the JSON of a file of the program itself holds, off the loop, null where it is not there */
+const factsOver = ({ accounts, defaults, catalog, readOwn = async () => { throw new Error('not read here'); } }) => (agent) => {
   const H = require('../harnesses'), EV = require('../effort-verdict.js'); if (!H.has(agent)) return null;
   const h = H.get(agent), ui = h.ui, rows = catalog(agent), d = defaults(agent) || {};
   const effortOf = (model) => EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model: model || '', row: (rows || []).find((r) => r.id === model) || null });
-  /** 'subscription' | 'billed' | null: not known. null = the sign-in of the program itself on this machine: a subscription where the program keeps one (`creds`), else nobody can say. A pool is one where all of its accounts are, and none that is paid by use stands in for them */
-  const accountType = (id) => {
-    const A = accounts(); if (!id) return h.creds ? 'subscription' : null; const a = A && A.get(id); if (!a) return null;
+  /** the sign-in of the program itself on this machine, which a start with no account runs on: what its own files say (`creds.ownPays`), a subscription where it knows no other, else nobody can say */
+  const ownPays = async () => { if (!h.creds) return null; if (typeof h.creds.ownPays !== 'function') return 'subscription'; try { return (await h.creds.ownPays(readOwn)) || null; } catch { return null; } };
+  /** 'subscription' | 'billed' | null: not known. No id: the program's own sign-in. A pool is a subscription where all of its accounts are, and none that is paid by use stands in for them */
+  const accountType = async (id) => {
+    if (!id) return ownPays(); const A = accounts(), a = A && A.get(id); if (!a) return null;
     const type = A._acctType(a), own = A.firstPartyProviderOf(agent), first = (x) => { const p = A.memberProviderOf(x); return !!p && !!own && p.id === own.id; };
     if (type === 'pooled') { const m = A.poolMembership(id); return m.length && m.every(first) && !A.poolFallbacksOf(id).length ? 'subscription' : 'billed'; }
     return type === 'subscription' && first(id) ? 'subscription' : 'billed';

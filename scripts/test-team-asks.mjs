@@ -21,9 +21,9 @@ const LEAD = 'claude:c-lead', ONE = 'codex:c-one', FAR = '/srv/other', IS = 'a'.
 const LINE = (is = IS, more = {}) => ({ agent: 'claude', how: 'read', folder: FAR, rules: 3, names: ['hooks', 'mcpServers'], files: [`${FAR}/.claude/settings.json`], is, ...more });
 
 let made = 0; const stores = [];
-/** ONE HUB with a team of two. `A`: a changed copy of the asks */
-function hub(A = TA, dir = scratchDir(`tasks-${++made}`)) {
-  const clock = { t: Date.now() }, tg = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home') }), told = [], u = new UserTodoManager({ dataDir: dir, onChange: () => { }, now: () => clock.t }); stores.push(u);
+/** ONE HUB with a team of two. `A`, `U`: a changed copy of the asks, of the list For you */
+function hub(A = TA, dir = scratchDir(`tasks-${++made}`), U = UserTodoManager) {
+  const clock = { t: Date.now() }, tg = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home') }), told = [], u = new U({ dataDir: dir, onChange: () => { }, now: () => clock.t }); stores.push(u);
   const asks = A.create({ tasks: () => tg, userTodos: () => u, deliver: { stashFor: (conv, e) => { told.push([conv, e]); return { ok: true }; } }, labelOf: (a) => ({ claude: 'Claude Code', codex: 'Codex' })[a] || a, now: () => clock.t });
   const x = { dir, clock, tg, u, told, asks, T: null, led: () => tg.ledOf(x.T), cards: () => u.openItems().filter((i) => i.action && i.action.type === 'team-ask'),
     folder: (by = LEAD, folder = FAR) => asks.ask({ T: x.T, team: 'Harbour works', by: { key: by, name: 'somebody' }, what: 'folder', folder }),
@@ -49,6 +49,17 @@ say('② «Allow»');
   const [conv, e] = x.told[0] || []; ok(x.told.length === 1 && conv === 'c-one' && e.kind === 'notification' && e.fromName === 'VibeSpace teams' && /The person allowed it: members may work in \/srv\/other/.test(e.text) && !e.wake, 'whoever asked hears it at its next turn, and nobody is woken', x.told);
   ok((await x.asks.answer(r.askId, 'deny')).code === 'ask_unknown' && same(x.led().folders, [FAR]) && x.told.length === 1, 'a second answer, from another device, changes nothing');
   ok((await x.asks.answer(r.askId, 'once')).code === 'bad_answer', 'an answer there is not');
+}
+
+say('② …of a folder with a long path, and of one whose name is no line');
+{
+  const { folderFits } = at('src/team-opening.js'), DEEP = '/srv/' + Array.from({ length: 12 }, (_, i) => `a-folder-of-the-work-${i}`).join('/'), EDGE = DEEP.slice(0, 199) + '/sub', UF = 'src/user-todos.js';
+  const go = async (folder, U) => { const x = hub(TA, undefined, U), r = x.folder(LEAD, folder), a = await x.asks.answer(r.askId, 'allow'), allowed = x.led().folders; return { ok: a.ok, allowed, fits: folderFits({ cwd: folder, home: '/srv/lead', allowed }), above: folderFits({ cwd: folder.slice(0, folder.lastIndexOf('/')) + '/beside', home: '/srv/lead', allowed }) }; };
+  const deep = await go(DEEP), edge = await go(EDGE), cut = await go(EDGE, without(UF, "((ROW_OF[type] || {}).whole || []).includes(k);", 'false;', 'a-path-is-cut').UserTodoManager);
+  ok(DEEP.length > 200 && EDGE[199] === '/' && [deep, edge].every((v) => v.ok && v.fits && !v.above) && same(deep.allowed, [DEEP]) && same(edge.allowed, [EDGE]), 'the yes is written over the whole path, however long it is: it fits from then on, and nothing beside it is allowed', { deep, edge });
+  ok(cut.ok && cut.above, 'RED (cut like every other word of a card, where the cut falls on a slash): the yes is over the folder above the one that was named', cut);
+  const x = hub(), odd = '/srv/a\nb\u202Ec', r = x.folder(LEAD, odd), it = x.cards()[0], a = await x.asks.answer(r.askId, 'allow'), raw = hub(without(MF, 'const folder = clean(path);', 'const folder = path;', 'a-name-as-it-is')); raw.folder(LEAD, odd);
+  ok(!/[\n\u202E]/.test(it.text) && !/[\n\u202E]/.test(it.i18n.text.params.folder) && a.ok && same(x.led().folders, [odd]) && /[\n\u202E]/.test(raw.cards()[0].i18n.text.params.folder), 'a folder whose name has a line break, or a mark that turns the text round, is one clean line on the card, and the yes is over the folder itself. RED (as it is): the card shows it so', { text: it.text, folders: x.led().folders });
 }
 
 say('③ «Deny»');
@@ -103,7 +114,16 @@ say('⑧ the card');
   D.createElement = () => ({ dataset: {}, className: '', innerHTML: '', style: {}, querySelector: () => null, querySelectorAll: () => [], append: nothing, appendChild: nothing, addEventListener: nothing, setAttribute: nothing, classList: { add: nothing, remove: nothing, toggle: nothing } });
   try { html = R.renderRow({ item: x.cards()[0] }, ctx).innerHTML; } finally { D.createElement = real; }
   ok(same([...html.matchAll(/data-answer="([^"]+)"/g)].map((m) => m[1]), ['allow', 'deny']), 'it has two answers, «Allow» and «Deny», and nothing else closes it', html.slice(0, 600));
-  const row = FA.ROW_OF['team-ask'], client = text('src/lib/user-todos-actions.js'); ok(same(row.picks, ['allow', 'deny']) && row.answers === '/api/teams/asks/' && client.includes("answer: (FORYOU_ROW_OF[rec.action.type].picks || ['once', 'always']).includes(answer) ? answer : 'deny'") && client.includes("if (r && r.ok && r.say && typeof r.say.key === 'string') { showToast(t(r.say.key, r.say.params || {})); return true; }"), 'the page sends the answer as it is, to the door that the row names, and says what the door says');
+  const row = FA.ROW_OF['team-ask'], client = text('src/lib/user-todos-actions.js'); ok(same(row.picks, ['allow', 'deny']) && row.answers === '/api/teams/asks/' && client.includes("if (r && r.ok && r.say && typeof r.say.key === 'string') { showToast(t(r.say.key, r.say.params || {})); return true; }"), 'the page sends the answer as it is, to the door that the row names, and says what the door says');
+  // …in the For you WINDOW, whose buttons have names of their own: what each of them sends is one of the row's answers, and an answer that is none is never sent as a no
+  const LF = 'src/lib/inbox-window-layout.js', L = await import(pathToFileURL(path.join(REPO, LF)).href), offered = (I, i) => I.itemView(i, { t: ctx.t, words: i.text, detail: '', name: '', origin: { origin: 'agent', label: '' }, notice: false, reply: { show: false }, ago: () => '', expires: () => '', resolvedBy: () => '' }).actions.filter((v) => /^(hub|team|auto|pool|shape|words|job|grant)-/.test(v));
+  const src = text('src/lib/inbox-window.js'), LAST = ' : a.slice(4)', upTo = src.indexOf(`${LAST}, `) + LAST.length, from = src.lastIndexOf('model.runAction(it, ', upTo) + 'model.runAction(it, '.length, sends = new Function('a', `return ${src.slice(from, upTo)};`), card = x.cards()[0], own = offered(L, card).map((v) => [v, sends(v)]), made1 = own.every(([v]) => src.includes(`'${v}': `) && src.includes(`a === '${v}'`));
+  const none = offered(await import(pathToFileURL(M.write(LF, anchored(text(LF), "hubAsk.type === 'team-ask' ? ['team-allow', 'hub-deny'] :", "hubAsk.type === 'nothing' ? [] :", 'no answers of its own'), 'no-answers-of-its-own', { esm: true })).href), card).map((v) => [v, sends(v)]);
+  ok(same(own, [['team-allow', 'allow'], ['hub-deny', 'deny']]) && made1 && none.some(([, w]) => !row.picks.includes(w)), '…and in the window as well: «Allow» sends allow, «Deny» deny, and each of the two is drawn and heard there. RED (it has none of its own): «Allow once» and «Always on this machine», which are no answers to it', { own, none });
+  const any = () => new Proxy(function () { }, { get: (o, k) => (k === '_inboxModel' ? undefined : k === Symbol.toPrimitive ? () => '' : any()), set: () => true, apply: () => undefined }), CF2 = 'src/lib/user-todos-actions.js', LINE2 = "import { fetchJson, showToast } from './utils.js';", sent = [], toasts = []; globalThis.__asks = { fetchJson: async (u, o) => { sent.push(JSON.parse(o.body).answer); return { ok: true, say: { key: 'x' } }; }, showToast: (w, o = {}) => toasts.push(o.type || 'said') };
+  const model = async (name, ...pair) => (await import(pathToFileURL(M.write(CF2, pair.length ? anchored(anchored(text(CF2), LINE2, 'const { fetchJson, showToast } = globalThis.__asks;', name), ...pair, name) : anchored(text(CF2), LINE2, 'const { fetchJson, showToast } = globalThis.__asks;', name), name, { esm: true })).href)).inboxModel(any()), press = async (m2, answer) => { sent.length = toasts.length = 0; const r = await m2.runAction(card, answer); return [r, [...sent], [...toasts]]; };
+  const m1 = await model('the-answers-as-they-are'), m2 = await model('a-word-is-a-no', "if (answer !== 'deny' && !(FORYOU_ROW_OF[rec.action.type].picks || ['once', 'always']).includes(answer)) {", "if (answer !== 'deny' && !(FORYOU_ROW_OF[rec.action.type].picks || ['once', 'always']).includes(answer)) answer = 'deny'; if (false) {");
+  const now = [await press(m1, 'allow'), await press(m1, 'deny'), await press(m1, 'once')], was = await press(m2, 'once'); ok(same(now, [[true, ['allow'], ['said']], [true, ['deny'], ['said']], [false, [], ['error']]]) && same(was[1], ['deny']), 'an answer that does not belong to the question is said, and nothing is sent. RED (it is turned into a no): the person\'s yes is a refusal, and the same is not asked again for an hour', { now, was });
   const words = [...text(MF).matchAll(/i18nKey\('((?:[^'\\]|\\.)*)'\)/g)].map((m) => m[1].replace(/\\'/g, "'")); ok(words.length === 12 && words.every((k) => ZT.includes(JSON.stringify(k)) && JA.includes(JSON.stringify(k))), 'every line of it is there in the three languages', { n: words.length, none: words.filter((k) => !ZT.includes(JSON.stringify(k)) || !JA.includes(JSON.stringify(k))) });
 }
 for (const u of stores) u.stop();

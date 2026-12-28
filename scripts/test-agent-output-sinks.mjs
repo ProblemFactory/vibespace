@@ -438,7 +438,7 @@ console.log('§5 THE BIN CENSUS — every agent CLI that can carry text to a sin
     'vibespace-app': 'no agent-text store sink: app manifests/state are structured, not an agent’s prose',
     'vibespace-vault': 'no agent-text sink: it prints only receipts (design D3 ①; P0-c)',
     'vibespace-api': 'no agent-text store sink: an api call’s card words come from the spec',
-    'vibespace-team': 'sink: the words about a member in the team\'s record, which whoever is in the team reads — belted where they are told (src/server/team-acts.js show / told); a member\'s first task goes through the door of vibespace-msg',
+    'vibespace-team': 'sink: the words about a member in the team\'s record, which whoever is in the team reads and the person\'s pages show — masked before they are kept (src/server/team-acts.js partOf), and belted where they are told (show / told); a member\'s first task goes through the door of vibespace-msg',
     'vibespace-docs': 'no sink: it only reads the manuals',
   };
   const census = (bins) => bins.filter((b) => !(b in CLASS));

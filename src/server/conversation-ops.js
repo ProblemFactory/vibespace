@@ -1413,16 +1413,19 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   const doorOf = (propose) => ENDED_DOOR + (propose === true ? ' Or propose it to the person: vibespace-api conversations propose <target> --why "…" (one card; you read the answer at your next turn).' : propose === false ? ' The owner can add the verb conversations.propose to this key — then you can propose it to the person.' : '');
   const REACH_WORDS = { grant: 'through a grant of this key', instance: 'through the instance grant (every conversation here)', groups: 'through a Task Group grant' };
   const RECIPE = { opener: ' This key opened it: pass force (--force) to end it anyway.', self: ' It is this conversation itself: pass force (--force) to end it anyway.',
-    team: ' To end it all the same, in the middle of that: --force. To stop the turn that runs and nothing else: vibespace-team stop <member> --turn.' };
+    team: ' To end it all the same, in the middle of that: --force.' }, TURN = ' To stop the turn that runs and nothing else: vibespace-team stop <member> --turn.';   // (a terminal's turn is stopped in its own window alone)
   function endGate(t, args, label, { discountAsks = false, propose = null, team = null } = {}) {
     const own = t.by === 'opener' || t.by === 'self';
     if (args.force) return own ? null : { ok: false, code: 'force_not_yours', why: `force is honoured only for a conversation this key opened (or the calling conversation itself); this one is reached ${REACH_WORDS[t.by] || 'by another rule'} — nothing was stopped. ${doorOf(propose)}`, noticeName: label };
-    const teach = team ? RECIPE.team : own ? RECIPE[t.by] : '';
+    const teach = team ? RECIPE.team + (t.s.mode === 'chat' ? TURN : '') : own ? RECIPE[t.by] : '';
     // only a chat conversation whose harness row keeps every sidecar fact can ever be judged idle by the hub — the SAME caps the
     // list builder reads (listFacts.capsOf): anything else is the person's to end, said, so a manager does not retry
     const caps = listFacts && typeof listFacts.capsOf === 'function' ? listFacts.capsOf(t.s.backend || 'claude') : (() => { try { return require('../backend-caps.js').capsOf(t.s.backend || 'claude'); } catch { return null; } })();   // a list that hands none: the builder's own default source (sourcesFrom capsOf)
     const keeps = (caps && caps.sidecarFacts) || {};
-    if (t.s.mode !== 'chat' || !(keeps.background && keeps.timers && keeps.lastRecordAt)) return { ok: false, code: 'person_only', why: `not ended — only a person can end it: ${t.s.mode !== 'chat' ? 'a terminal conversation' : 'its harness'} reports too little of what an agent's end must know. Nothing was stopped. ${doorOf(propose)}${teach}`, noticeName: label };
+    const blind = t.s.mode !== 'chat' || !(keeps.background && keeps.timers && keeps.lastRecordAt);
+    // …a team's act may end it with a word (row B-5418), so it hears what is known and no more: nothing here tells whether it is at work
+    if (blind && team) return { ok: false, code: 'end_not_known', why: `not ended — VibeSpace cannot see whether something of it still runs: ${t.s.mode !== 'chat' ? 'it runs in a terminal, which tells nothing of that' : 'its program tells too little of that'}. Nothing was stopped.${teach.replace(', in the middle of that', '')}`, noticeName: label };
+    if (blind) return { ok: false, code: 'person_only', why: `not ended — only a person can end it: ${t.s.mode !== 'chat' ? 'a terminal conversation' : 'its harness'} reports too little of what an agent's end must know. Nothing was stopped. ${doorOf(propose)}${teach}`, noticeName: label };
     const row = listFacts && typeof listFacts.rowOf === 'function' ? listFacts.rowOf(t.id) : null;
     if (!row) return { ok: false, code: 'not_ready', why: 'the conversation facts are not wired yet — nothing was stopped', noticeName: label };
     const CF = require('../conversation-facts.js');   // THE end verdict (PURE) — required here: a suite's scratch copy of this file carries no sibling
@@ -1776,7 +1779,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const r = await q.result; if (before && r && r.rests && tells.get(slot) === asked) tells.set(slot, before);   // (it rests on: whoever was to tell its end still is)
       if (r && !r.ok && (r.away || RENAMED[r.code])) return { ok: false, code: r.code, why: renamedWords(r), noticeName: label };
       if (r && r.rests) return { ok: false, code: r.code, why: `${r.why}. The resume that was asked for before this one waits in the line and is looked at again each minute`, noticeName: label };   // (joined to one whose turn had just come)
-      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD, 'key_revoked', 'not_ended', ...(ctx.team ? require('../team-opening.js').START_CODES : ['team_member']), ...Object.values(require('../automation-keys.js').LIMIT_CODES)].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
+      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD, 'key_revoked', 'not_ended', ...(ctx.team ? [...require('../team-opening.js').START_CODES, 'set_by_person'] : ['team_member']), ...Object.values(require('../automation-keys.js').LIMIT_CODES)].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
       return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : q.joined || !r.permission ? ran : { permission: r.permission }), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },
     // B-2083 unit A (主开发 r5167 / r5180): set or clear the target's POOL PIN through the person's pin road's ONE writer (the `pin` its

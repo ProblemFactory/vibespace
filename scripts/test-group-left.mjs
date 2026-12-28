@@ -188,7 +188,7 @@ const BY_THE_LIST = {
   'src/server/jobs-wiring.js': [1, 'a stopped conversation as a reader of jobs: by its key alone; its folder and its start are not known there, so it is shown less, never more'],
   'src/server/migrations.js': [3, 'the one-shot repairs of the lists themselves'],
   'src/server/mounts-plugins-wiring.js': [1, 'which program a bare id belongs to: the name a list holds it by'],
-  'src/server/team-acts.js': [2, 'whom a team has: its places, the ones it still owes among them. Who is in a team is on its list, and nobody is by a folder; one opened there and not on it yet is counted beside'],
+  'src/server/team-acts.js': [3, 'whom a team has: its places, the ones it still owes among them, and in whose window the person picked the mode by hand. Who is in a team is on its list, and nobody is by a folder; one opened there and not on it yet is counted beside'],
   'src/task-delta.js': [2, 'the page\'s copy of the list, one change taken over'],
 };
 const LISTED = /\b(?:g|t|task|group)\.sessions\b|\b(?:tasks|taskGroups|tm)\b.*\.sessions\b/;
@@ -633,7 +633,7 @@ const toldOf = (w) => w.tg.list().find((g) => g.id === w.gid);
 function pageOf(src, sent = []) {
   const cut = (head) => { const i = src.indexOf(`proto.${head}`), j = i < 0 ? -1 : src.indexOf('{', i + `proto.${head}`.length); let d = 0; for (let k = j; k >= 0 && k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return `${head.replace(' = ', ': ')} ${src.slice(j, k + 1)}`; } throw new Error('the page has no ' + head); };
   const i = src.indexOf('  const leftSets = new WeakMap()'), j = src.indexOf('  /** B-06de: a group\'s folder rows FOR MEMBERSHIP', i); if (i < 0 || j < 0) throw new Error('the page has no block of names');
-  const heads = ['_memberFolderRecs = function(task)', '_getTaskSessionKeys = function(task, allSessions)', '_getSessionTasks = function(sessionOrKey)', '_getSessionTaskGroups = function(s)', '_lostByMachine = function(task, allSessions, withKeys = false)', '_taskBind = function(id, sessionOrKey)', '_taskUnbind = function(id, sessionOrKey)', '_statusKeyOf = function(s)', 'getSessionStatus = function(sessionOrKey)', '_taskAttention = function(task, allSessions)'];
+  const heads = ['_memberFolderRecs = function(task)', '_getTaskSessionKeys = function(task, allSessions)', '_getSessionTasks = function(sessionOrKey)', '_getSessionTaskGroups = function(s)', '_lostByMachine = function(task, allSessions, withKeys = false)', '_taskBind = function(id, sessionOrKey)', '_taskUnbind = function(id, sessionOrKey)', '_statusKeyOf = function(s)', 'getSessionStatus = function(sessionOrKey)', '_taskAttention = function(task, allSessions, seen = null)'];
   const args = { ...PURE, stripCwdHostLabel: (c) => String(c || '').replace(/^[^:]+: (?=\/)/, ''), sent, saysNeeds };
   return new Function(...Object.keys(args), `const proto = {};\n${src.slice(i, j)}\n${(/^  const rowOf = .*$/m.exec(src) || ['throw new Error("the page has no rowOf")'])[0]}\nreturn Object.assign(proto, { _folderRec: folderOf, ${heads.map(cut).join(',\n')}, _taskApi: (method, url, body) => { sent.push({ url, body }); }, _getSessionStateKey: (s) => (typeof s === 'string' ? s : s.sessionKey || (s.backend || 'claude') + ':' + (s.backendSessionId || s.claudeSessionId || s.id)), _getLegacySessionId: (s) => (typeof s === 'string' ? '' : s.sessionId || s.backendSessionId || null), _tasks: [] });`)(...Object.values(args));
 }

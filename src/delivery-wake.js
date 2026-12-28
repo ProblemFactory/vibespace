@@ -326,6 +326,7 @@ function repeatMark(held) { return !held || held.maybeDelivered !== true ? '' : 
 
 /** row B-8893: THE REFUSALS AN ENDED ROW SAYS ALSO WITH NO COUNT. The conversation goes on under another id, or may: what was sent to it is in its message group, or moved with the change, so under the
  *  old id nothing waits that could be counted — and a person looking at the earlier row still has to learn why nothing started it (主开发 r16961 (c)). */
-const SAID_ALONE = new Set(['id_changed', 'id_not_shown', 'still_runs_there', 'look_unheard']);   // (the last two, row B-de11: a program that VibeSpace does not know runs it, or nobody could look)
+const SAID_ALONE = new Set(['id_changed', 'id_not_shown', 'still_runs_there', 'look_unheard',   // (the last two, row B-de11: a program that VibeSpace does not know runs it, or nobody could look)
+  'mode_not_known', 'no_mode_fits', 'agent_off', 'team_here_only', 'not_ready', 'settings_not_allowed', 'settings_unread', 'lead_in_terminal', 'set_by_person']);   // (row B-5418: a member of a team that a message of the team did not start, src/team-opening.js WAKE_CODES: the message is in its group)
 
 module.exports = { owedCase, LEFT_WHY, SAID_ALONE, sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine, shownNames };

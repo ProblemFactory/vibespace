@@ -229,4 +229,4 @@ function rewindWritten(session) {
   if (sessionId) watchStdin({ activeSessions, sessionId, session, ptyQuietSince, heal: (why) => reattachLocalPty(sessionId, session, why) });
 }
 
-module.exports = { install, pressStop, dropStop, narrows, undone, notReached, BY_A_CARD, pressMode, pressWish, takesWish, rewindClosed, rewindWritten, notSaved, STOP_UNDELIVERED, MODE_UNDELIVERED, MODE_OVER, WISHES };
+module.exports = { install, turnMark, pressStop, dropStop, narrows, undone, notReached, BY_A_CARD, pressMode, pressWish, takesWish, rewindClosed, rewindWritten, notSaved, STOP_UNDELIVERED, MODE_UNDELIVERED, MODE_OVER, WISHES };

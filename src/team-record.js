@@ -37,7 +37,8 @@ const TO_NOBODY = Object.freeze(['open']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const keyOk = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200;
 const agentOk = (v) => /^[a-z][a-z0-9-]{0,39}$/.test(String(v));
-const modelOk = (v) => typeof v === 'string' && /^[\w][\w.:/ [\]-]{0,79}$/.test(v);
+/** a model by the name its program's own menu has it by: a provider's may hold «@», «+», «~» or a bracket */
+const modelOk = (v) => typeof v === 'string' && /^[\w@~][\w.:/ @+~,=()[\]-]{0,119}$/.test(v);
 const folderOk = (v) => typeof v === 'string' && v.startsWith('/') && v.length <= 4096;
 const listOk = (v) => Array.isArray(v) && v.length <= LIST_MAX && v.every(modelOk);
 const wholeMost = (v) => Number.isInteger(v) && v >= MOST.least && v <= MOST.most;
@@ -75,6 +76,7 @@ function limitsPlan(raw) {
     const extra = stray(r, ['on', 'by', 'not', 'only', 'effort', 'accounts']); if (extra) return no(`${a}: "${extra.slice(0, 40)}" is no limit of an agent program`);
     if (r.on !== undefined && typeof r.on !== 'boolean') return no(`${a}: on is true or false`);
     if (r.by !== undefined && !MODELS_BY.includes(r.by)) return no(`${a}: by is one of ${MODELS_BY.join(', ')}`);
+    for (const l of MODELS_BY) { const odd = Array.isArray(r[l]) ? r[l].find((m) => !modelOk(m)) : undefined; if (odd !== undefined) return { ok: false, code: 'bad_model', model: String(odd).slice(0, 80), why: `${a}: ${JSON.stringify(String(odd).slice(0, 80))} is no name of a model that a team's list can hold` }; }
     for (const l of MODELS_BY) if (r[l] !== undefined && !listOk(r[l])) return no(`${a}: ${l} is a list of at most ${LIST_MAX} models`);
     if (r.effort !== undefined && r.effort !== null && !EFFORTS.includes(r.effort)) return no(`${a}: effort is one of ${EFFORTS.join(', ')}, or null for no such bound`);
     if (r.accounts !== undefined && !ACCOUNTS.includes(r.accounts)) return no(`${a}: accounts is one of ${ACCOUNTS.join(', ')}`);

@@ -1664,12 +1664,15 @@ function registerWsHandler(wss, ctx) {
     if (!s.pty && typeof s._attachPending === 'function') s._attachPending();
     if (data.type === 'interrupt') {
       if (sendUserInput && typeof sendUserInput.stopAsked === 'function') sendUserInput.stopAsked(data.sessionId);
-      PRESS.pressStop(s, data.sessionId, adapter, { origin: 'team', say: (w) => { try { ctx.serverNotice?.(`interrupt-second-step:${data.sessionId}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }, lost: (why, runs) => { if (runs) lost?.(); } });
-      return { ok: true };
+      if (s.mode !== 'chat') return no('not_changeable', 'it runs in a terminal, and a turn there is stopped in its own window alone: nothing was sent');
+      const live = PRESS.turnMark(s).live; let kept = null; PRESS.pressStop(s, data.sessionId, adapter, { origin: 'team', say: (w) => { try { ctx.serverNotice?.(`interrupt-second-step:${data.sessionId}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }, lost: (why, runs) => { kept = kept || String(why || 'no answer'); if (runs) lost?.(); } });
+      // …what kept it from going in this very moment is the answer: a yes would name a turn that goes on
+      return !kept ? (live ? { ok: true } : no('no_turn', 'no turn of it runs now, so there was nothing to stop')) : kept === 'no turn runs' ? no('no_turn', 'no turn of it runs now, and what waited for one was taken back: there was nothing to stop') : kept === 'process-ended' ? no('not_running', 'its program has ended: there is nothing to stop') : no('not_sent', 'its program has no connection now, so the stop did not reach it and its turn goes on: ask again in a moment');
     }
     const mode = data.type === 'set-permission-mode', nth = mode ? require('./server/input-road.js').nthAct() : undefined;
     const behind = sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, mode ? { mode: data.mode, nth } : {}) : null;   // (what was typed before it goes first)
     if (behind) { const went = await behind; gone = over(); if (gone) return gone; if (!went) return no('not_changed', 'something that was picked after it came first: nothing was changed'); const not = holds ? await holds() : null; gone = not || over(); if (gone) return gone; }
+    if (mode && s.mode !== 'chat') return no('not_changeable', 'it runs in a terminal, and its permission mode is changed there alone');
     if (mode) { PRESS.pressMode(s, data.sessionId, adapter, data.mode, undefined, { person: false, nth }); return { ok: true }; }
     if (!PRESS.takesWish(s) || !(data.type === 'set-model' ? adapter?.formatSetModel : adapter?.formatSetEffort)) return no('not_changeable', `the ${data.type === 'set-model' ? 'model' : 'effort'} of a running ${s.backend} conversation cannot be changed here`);
     let refused = null; pressKnob({ send: (frame) => { let m = null; try { m = JSON.parse(String(frame)); } catch { } if (m && m.type === 'error' && !refused) refused = m; } }, data);   // (what is told later, that its record is not on the disk yet, is the journal's)

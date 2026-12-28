@@ -7,6 +7,7 @@
 //   ⑤ what still misses before a team can be made · ⑥ every answer of the hub's doors has its sentence, in each language
 //   ⑦ before a lead is archived, or taken out by hand, its team is named; a yes never undoes what another page did meanwhile · ⑧ who of a team is on the list, and which of them leads · ⑨ every press of the team's window does something
 //   ⑩ what the lead's card says of the members follows them, with no redraw of the list · ⑪ the form's press: an answer that is late lets another form be, a start that is refused leaves what was entered
+//   ⑮ (主开发 r18598) who stands in a block, once and in the order that ▶ starts them; a team under a filter; the limits as the window closes; what is said where nothing may be opened; a chat that leads a new team from its own card
 //   ⑫ looked at as a team and turned back, a form has its machine again · ⑬ of one team alone · ⑭ a tick that the hub refused goes back
 // Run: node scripts/test-team-page.mjs   (the page itself, with its windows: test-team-page-chrome)
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -53,7 +54,7 @@ console.log('② what a member does');
   ok(/rests: \(\) => t\('has nothing to do'\), runs: \(\) => t\('runs in a terminal'\), on: \(\) => t\('Running'\) \}/.test(text(WINDOW)) && text(WINDOW).includes('turn: turnOf(') && text(SIDE).includes('turn: turnOf('), 'its page has a word for that, and both places ask the same');
   // who stopped is on no list until a poll brings it, and no message of the hub says so: the page hears each new list. (Driven by presses: test-team-page-chrome, «stopped, its row offers to bring it back»)
   { const hears = (w, s) => { const m = s.slice(s.indexOf('\n  _mergeAndRender() {'), s.indexOf('this._sessionDigest', s.indexOf('\n  _mergeAndRender() {'))); return /unhear = sidebar\.hearList\(look\);/.test(w) && /offGlobal\(heard\); unhear\(\);/.test(w) && m.indexOf('this._merge();') > 0 && m.indexOf('of this._listHears || []') > m.indexOf('this._merge();'); }, S = text('src/lib/sidebar.js');
-    ok(hears(text(WINDOW), S) && !hears(text(WINDOW), S.replace('for (const fn of this._listHears || [])', 'for (const fn of [])')) && !hears(text(WINDOW).replace('sidebar.hearList(look)', '() => {}'), S), 'its page looks again behind each new list, and stops with its window; RED: a list that tells nobody, and a page that does not ask'); }
+    ok(hears(text(WINDOW), S) && !hears(text(WINDOW), anchored(S, 'for (const fn of this._listHears || [])', 'for (const fn of [])', 'a list that tells nobody')) && !hears(anchored(text(WINDOW), 'sidebar.hearList(look)', '() => {}', 'a page that does not ask'), S), 'its page looks again behind each new list, and stops with its window; RED: a list that tells nobody, and a page that does not ask'); }
 }
 
 console.log('③ the limits, as a form holds them');
@@ -100,7 +101,7 @@ console.log('⑥ what the page says');
 }
 
 /** the list's half of it, over a stand-in for the rest of the sidebar */
-const sideOf = (M, { tasks, sessions, gone = [] }) => { class Side { } M.installSidebarTeam(Side); return Object.assign(new Side(), { _tasks: tasks, _allSessions: sessions, isArchived: (r) => gone.includes(typeof r === 'object' ? r.sessionKey : r), _memberKey: (s) => s.sessionKey, _getSessionStateKey: (k) => k, _membersOf: (g, rows) => new Map((g.sessions || []).map((k) => [k, { s: rows.find((r) => r.sessionKey === k) || null }])) }); };
+const sideOf = (M, { tasks, sessions, gone = [] }) => { class Side { } M.installSidebarTeam(Side); return Object.assign(new Side(), { _tasks: tasks, _allSessions: sessions, isArchived: (r) => gone.includes(typeof r === 'object' ? r.sessionKey : r), _memberKey: (s) => s.sessionKey, _getSessionStateKey: (k) => k, _sortSessions: (l) => l.sort((a, b) => (a.n || 0) - (b.n || 0)), _membersOf: (g, rows) => new Map((g.sessions || []).map((k) => [k, { s: rows.find((r) => r.sessionKey === k) || null }])) }); };
 console.log('⑦ before a lead is archived');
 {
   const sessions = ['a', 'b', 'c', 'd'].map((x) => ({ sessionKey: `claude:${x}` })), [a, b, c, d] = sessions, tasks = [{ id: 'T1', title: 'Harbour', led: led({ lead: 'claude:a' }), sessions: ['claude:a', 'claude:b'] }, { id: 'T2', title: 'Quay', archived: true, led: led({ lead: 'claude:c' }), sessions: ['claude:c'] }, { id: 'G', title: 'Everything', sessions: ['claude:d'] }, { id: 'T3', title: 'Pier', led: led({ lead: null }), sessions: ['claude:b'] }];
@@ -211,6 +212,75 @@ console.log('⑪ the form\'s press');
   const s1 = [await shell(FM, 'team'), await shell(FM, 'lead')], s2 = await shell(await stand(FORM, HUB, 'a-shell-leads', ["this._nsAgentOn(); this._nsWhat('team');", "this._nsWhat('team');"]), 'team'); ok(same(s1, [[['chat'], 'claude'], [['chat'], 'claude']]) && s2[1] === 'shell', 'a kept form that was to open a login shell turns to an agent program first, for a team and for a lead. RED: Create opens the shell', { s1, s2 });
 }
 
+console.log('⑮ who stands in the block of a group, once and in one order');
+{
+  const TASKS = 'src/lib/sidebar-tasks.js', rows = { a: 1, b: 2, c: 3, d: 5, e: 4 }, sessions = Object.keys(rows).map((k) => ({ sessionKey: `claude:${k}`, sessionId: k, n: rows[k] })), names = (l) => l.map((s) => s.sessionId).join('');
+  const G = { id: 'G', title: 'Everything', sessions: ['claude:c', 'claude:a', 'claude:b'] }, T = { id: 'T', title: 'Harbour', parents: ['G'], led: led({ lead: 'claude:a' }), sessions: ['claude:a', 'claude:d', 'claude:e'] };
+  const block = (M) => { const r = sideOf(M, { tasks: [G, T], sessions })._blockOf(G, [T], sessions); return [names(r.teams[0].all), names(r.own), names(r.all)]; };
+  ok(same(block(TS), ['aed', 'bc', 'aedbc']), 'a conversation that was of the group and leads a team in it is drawn as that team\'s lead and nowhere else; the block is handed on in the order it is drawn, so ▶ begins with the card on top', block(TS));
+  const twice = block(await without(SIDE, 'return there.size ? rows.filter((s) => !there.has(s)) : rows;', 'return rows;', 'drawn-in-both')), stored = block(await without(SIDE, 'this._sortSessions(own); return { teams: faces', 'return { teams: faces', 'as-the-group-was-filled')); ok(twice[1] === 'abc' && stored[1] === 'cb', 'RED (the group\'s own list as it is): it stands there twice. RED (not in the order it is drawn): ▶ begins with whoever was put in first', { twice, stored });
+  const S = text(TASKS), waits = async (M) => { class Side { } M.installSidebarTasks(Side); TS.installSidebarTeam(Side); const x = Object.assign(new Side(), { _membersOf: (g) => new Map(g.sessions.map((k) => [k, { s: null }])), _sessionStatuses: {}, app: { getWaitingSessionKeys: () => new Set(['claude:a', 'claude:d']) } }); return x._attentionOf([G, T], sessions).waiting; };
+  const once = await waits(await import(href(path.join(REPO, TASKS)))), both = await waits(await without(TASKS, 'if (seen.has(name)) continue; ', '', 'counted-in-each')); ok(once === 2 && both === 3, 'who waits is counted by the conversation. RED (by the list): one that waits is two', { once, both });
+  ok((S.match(/all: taskSessions \} = this\._blockOf\(/g) || []).length === 2 && S.includes('pressResumeGroup(this.app, taskSessions, {') && S.includes('taskSessions = isTeam(task) ? [] : this._besideTeams(taskSessions, teams);'), 'both boards ask it, ▶ is handed the block as it is drawn, and so is a group that is opened on the phone');
+}
+
+console.log('⑮ a team under a filter, and a lead whose card cannot be drawn');
+{
+  const sessions = ['l', 'a', 'b'].map((k) => ({ sessionKey: `claude:${k}`, sessionId: k, status: 'live', webuiId: `w-${k}`, name: k })), team = { id: 'T', title: 'Harbour', led: led({ members: [] }), sessions: sessions.map((s) => s.sessionKey) };
+  const draw = (M, shown, { broken = false } = {}) => {
+    const lines = element(), lead = Object.assign(element('card'), { querySelector: () => lines }); globalThis.document = { createElement: () => { const e = element(); e.querySelector = () => under(e, 'session-card-lines')[0] || null; return e; }, activeElement: null };
+    const x = Object.assign(sideOf(M, { tasks: [team], sessions }), { _expandedFolders: new Set(['team:T']), _webuiSessions: [], app: {}, getSessionStatus: () => null, _buildSessionCard: () => { if (broken) throw new TypeError('x'); return lead; } }), f = x._teamFaces(team, shown); const el = x._teamBlock(f); return { fold: under(el, 'team-fold').concat(under(lines, 'team-fold'))[0].textContent, hint: under(el, 'empty-hint').map((e) => e.textContent), name: under(el, 'session-card-name').map((e) => e.textContent) };
+  };
+  const whole = draw(TS, sessions), part = draw(TS, sessions.slice(0, 1)); ok(whole.fold === 'Members: 2' && !whole.hint.length && part.fold === 'Members: 2 · hidden by the filter: 2' && part.hint.length === 1 && part.hint[0].includes('hidden by the filter'), 'a filter hides its members: its line counts them all the same and says so, and never that there are none', { whole, part });
+  const blind = draw(await without(SIDE, 'const line = this._teamLine([...members, ...hidden])', 'const line = this._teamLine(members)', 'who-is-hidden-is-nobody'), sessions.slice(0, 1)); ok(blind.fold.startsWith('No members yet'), 'RED (only who is drawn counts): a team at work has no members yet', blind);
+  const broken = draw(TS, sessions.slice(0, 1), { broken: true }); ok(same(broken.name, ['l']), 'a lead whose card cannot be drawn is a name on a line, and the list goes on', broken);
+}
+
+console.log('⑮ the limits, as the window closes');
+{
+  /** the page's own `save`, cut out of the window and run over this suite's answers */
+  const saving = async (src) => {
+    const i = src.indexOf('    async function save() {'), body = src.slice(i, src.indexOf('\n    function follow() {', i)), sent = [], log = [], env = { mostFrom: TM.mostFrom, ed: { most: () => '5', set: () => log.push('drawn') }, showToast: (w) => log.push(`said ${w}`), mostWords: () => 'a number', busy: false, again: false, same: (a, b) => same(a, b), form: { v: 1 }, stands: () => ({ v: 0 }), id: 'T', stamp: 's0', facts: {}, limitsFrom: (f) => ({ ...f }), teamNo: (r) => r.code, closed: false, read: () => log.push('read'),
+      ask: (id, tail, b) => new Promise((answer) => sent.push({ ...b, answer })) };
+    const save = new Function('env', `with (env) { ${body}\n return save; }`)(env); save(); env.form.v = 2; save(); env.closed = true; sent[0].answer({ ok: true, limits: {}, stamp: 's1' }); await turn(); if (sent[1]) sent[1].answer({ ok: false, code: 'list_changed', limits: {}, stamp: 's2' }); await turn(); return { sent: sent.map((s) => [s.limits.v, s.base]), log };
+  };
+  const W = text(WINDOW), now = await saving(W), red = await saving(anchored(W, "base: stamp });\n          if (r && r.limits)", "base: stamp }); if (closed) return;\n          if (r && r.limits)", 'a closed window owes nothing'));
+  ok(same(now, { sent: [[1, 's0'], [2, 's1']], log: ['said list_changed'] }), 'a second change is made while the first is on its way, and the window is closed: the second is still sent, over what the first left, and its refusal is said; nothing is drawn or read any more', now);
+  ok(same(red, { sent: [[1, 's0']], log: [] }), 'RED (the end of the window ends the save): the second change is never sent, and nobody says so', red);
+}
+
+console.log('⑮ where the settings give an account that bills by use');
+{
+  const LF = 'src/lib/team-limits.js', LM = await import(href(path.join(REPO, LF))), line = (M, kinds, change = () => { }) => { const f = TM.formOf(null, ['claude', 'codex']); change(f); return M.limitsLine(f, ['claude', 'codex'], () => [], (a) => kinds[a]).includes('no account allowed yet for'); };
+  const K = { claude: 'billed', codex: 'subscription' }, t = [line(LM, K), line(LM, { claude: null, codex: 'subscription' }), line(LM, { claude: 'subscription', codex: 'subscription' }), line(LM, {}), line(LM, K, (f) => { f.agents.claude.accounts = 'billed'; }), line(LM, K, (f) => { f.agents.claude.on = false; })];
+  ok(same(t, [true, true, false, false, false, false]), 'the closed fold says for which program the lead can open nobody yet: its account bills by use, or nobody can say; not where the person allowed that, left the program out, or the page has not heard yet', t);
+  for (const kind of ['subscription', 'billed', null]) for (const accounts of ['default', 'subscription', 'billed']) { const hub = TO.accountFits({ accounts }, 'claude', { named: false, type: kind }).ok, page = !line(LM, { claude: kind, codex: 'subscription' }, (f) => { f.agents.claude.accounts = accounts; }); if (accounts !== 'subscription' && hub !== page) ok(false, 'the page says the same as the hub does', { kind, accounts, hub, page }); }
+  const src = text(LF); ok(src.includes('data-bill=') && /if \(d\.bill\) \{ f\.agents\[d\.bill\]\.accounts = 'billed';/.test(src), 'and beside the box stands the press that allows it');
+}
+
+console.log('⑮ a chat that leads a new team, from its own card');
+{
+  const G = [{ id: 'g' }], from = async (row, M = FM) => { const y = formOn(M, G); y.begin('', { team: false }); y.app._nsRender = () => { }; y.app._nsTeamFor(['g'], 'claude:x'); const named = y.app._ns.team.lead; y.log.asked.find((a) => a.what === 'GET /api/teams/leaders').answer({ ok: true, leaders: row ? [{ key: 'claude:x', name: 'Pilot', ...row }] : [], agents: [] }); await turn(); return { named, then: y.app._ns.team.lead, said: said(y), groups: y.app._ns.taskIds }; };
+  const may = await from({}), not = await from({ reason: 'in_terminal' }), red = await from({ reason: 'in_terminal' }, await stand(FORM, HUB, 'whoever-was-named-leads', ['if (l && cannotLead(l)) {', 'if (false) {']));
+  ok(same(may, { named: 'claude:x', then: 'claude:x', said: [], groups: ['g'] }) && not.then === null && not.said.length === 1 && not.said[0].includes('terminal') && red.then === 'claude:x', 'the form of a new team opens with it as the lead, in its group; one that cannot lead is said with the reason, and the form stands. RED (not looked at): the person hears it only at Create', { may, not, red });
+  const x = sideOf(TS, { tasks: [{ id: 'T', led: led(), sessions: ['claude:a'] }, { id: 'P', archived: true, led: led(), sessions: ['claude:b'] }, { id: 'g', sessions: ['claude:c'] }], sessions: [] }); x._getSessionTasks = (s) => x._tasks.filter((g) => g.sessions.includes(s.sessionKey)); ok(same(['a', 'b', 'c'].map((k) => x._inTeam({ sessionKey: `claude:${k}` })), [true, false, false]) && /id: 'session\.leadTeam'[\s\S]{0,400}!c\.state\._inTeam\?\.\(c\.s\)/.test(text('src/lib/session-card.js')), 'whoever is of a team at work is offered none: a conversation is of one team alone');
+}
+
+console.log('⑮ the accounts change while a page stands, and the words where nothing is left');
+{
+  /** the page's own `look` and `heard`, cut out of the window; the clock is a list → what it did after two words of the accounts, and after a word of the sessions */
+  const hearing = (src) => {
+    const i = src.indexOf('  const look = () => {'), body = src.slice(i, src.indexOf('  app.ws.onGlobal(heard);', i)), log = [], due = [], env = { timer: null, closed: false, stale: false, was: 'x', seen: () => 'x', read: () => log.push('read'), draw: () => log.push('drawn'), setTimeout: (fn) => { due.push(fn); return 1; }, LIST_MS: 0, touches: () => false, metaChanged: () => false, id: 'T' };
+    const heard = new Function('env', `with (env) { ${body}\n return heard; }`)(env), pass = () => { for (const fn of due.splice(0)) fn(); return log.splice(0).join(); }; heard({ type: 'accounts-updated' }); heard({ type: 'accounts-updated' }); const told = pass(); heard({ type: 'active-sessions' }); return [told, pass()];
+  };
+  const W = text(WINDOW), now = hearing(W), red = hearing(anchored(W, "else if (msg.type === 'accounts-updated') { stale = true; look(); } ", '', 'accounts are none of its words'));
+  ok(same(now, ['read,drawn', 'drawn']) && same(red, ['', 'drawn']), 'another account is the one that the settings give: the team\'s page asks the hub again, once, and what stands beside the box is true again. RED (not heard): it says of the old one that it bills by use', { now, red });
+  ok(text('src/lib/app.js').includes('if (this._nsTeam?.()) this._nsLoadLeaders?.();   // row B-5418'), 'the open form of a new team, and a kept one that is shown again, ask it with their own accounts');
+  const D = text('src/lib/task-detail.js'), i = D.indexOf('[{ caption: (sidebar._tasks || [])'), says = (tasks, src = D) => new Function('sidebar', 'task', 'isTeam', 't', `return ${src.slice(i, src.indexOf('}]', i) + 2)}[0].caption;`)({ _tasks: tasks }, { id: 'g' }, (g) => !!g.led, (w) => w);
+  const alone = says([{ id: 'g' }, { id: 'T', led: {} }]), others = says([{ id: 'g' }, { id: 'p' }]), wrong = says([{ id: 'g' }, { id: 'T', led: {} }], anchored(D, '.some((g) => g.id !== task.id && !isTeam(g))', '.length > 1', 'a team counts as a group'));
+  ok(alone === 'No other Task Group yet' && others === wrong && others === 'Every other Task Group is already a parent', 'a group beside which only teams stand has no other to lie under, and is told that. RED (a team counts): «already a parent», of a team that can be none', { alone, others, wrong });
+}
+
 console.log('⑫ there and back');
 {
   const G = [{ id: 'g1' }, { id: 'g2' }, { id: 'T', led: led() }], trip = (M, folder) => {
@@ -221,7 +291,7 @@ console.log('⑫ there and back');
   const f = trip(FM, { value: '/srv/quay', origin: 'derived-group', from: 'g2' }); ok(f.back[0] === 'm2' && f.back[3] === null, 'a folder that its group gave is read of the group again', f);
   const R = trip(await stand(FORM, HUB, 'no-way-back', ['ns.team = null; this._nsHostBack(); ', 'ns.team = null; ']), typed); ok(R.back[0] === '', 'RED (nothing is put away): the conversation would be started on this machine, and nobody chose that', R);
   const x = formOn(FM, G); x.begin('Pilot', { team: false }); x.app._ns.taskIds = ['g1']; x.app._nsTeamFor(['g2']); const conv = [!!x.app._ns.team, x.app._ns.taskIds]; x.app._nsSetGroups(['g1']); x.app._nsTeamFor(['g2']); ok(same(conv, [true, ['g2']]) && same(x.app._ns.taskIds, ['g2']), 'asked for from a group\'s menu, a form that was kept turns to a team of that group, whatever it held', { conv, now: x.app._ns.taskIds });
-  ok(text('src/lib/app.js').includes('if (leads) this._nsLeadIn?.(leads); else { this._nsLeadOut?.(); if (team) this._nsTeamFor?.(taskIds || [taskId]); } return; }'), 'and that is what the door of a kept form does');
+  ok(text('src/lib/app.js').includes('if (leads) this._nsLeadIn?.(leads); else { this._nsLeadOut?.(); if (team) this._nsTeamFor?.(taskIds || [taskId], lead); } return; }'), 'and that is what the door of a kept form does');
 }
 
 console.log('⑭ a tick that did not hold');

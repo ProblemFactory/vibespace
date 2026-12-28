@@ -477,6 +477,14 @@ module.exports = {
     // names in this file of the CLI's config dir (homeEnvVar, else ~/.claude, on the machine the CLI runs on) bills every turn,
     // whatever login the CLI holds — a subscription pick sets it aside at spawn (buildSessionArgs neutralizeKeyHelper)
     keyHelper: { setting: 'apiKeyHelper', file: 'settings.json' },
+    // HOW THE MACHINE'S OWN SIGN-IN IS PAID, for whoever judges a start that names no account (row B-5418, the limits of a team): `read(file)` → what its JSON holds, null where the file is not there → 'subscription' | 'billed' | null, not known.
+    // In the program's own order: a token of the environment (the other key names reach no agent, src/harness-env.js), the key helper, a key in its settings, the login. A Mac keeps that one in the keychain: there the settings file says of which kind it is
+    async ownPays(read, env = process.env) {
+      if (env.ANTHROPIC_AUTH_TOKEN) return 'billed'; const dir = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+      const set = (await read(path.join(dir, this.keyHelper.file))) || {}, own = set.env || {}; if (set[this.keyHelper.setting] || own.ANTHROPIC_API_KEY || own.ANTHROPIC_AUTH_TOKEN) return 'billed';
+      const login = await read(path.join(dir, '.credentials.json')); if (login && login.claudeAiOauth && login.claudeAiOauth.accessToken) return 'subscription';
+      const said = (await read(path.join(env.CLAUDE_CONFIG_DIR ? dir : os.homedir(), '.claude.json'))) || {}; return said.primaryApiKey ? 'billed' : said.oauthAccount ? 'subscription' : null;
+    },
     spawnForm: 'securestorage',                // accounts.resolveForSpawn: subscription (pool link / oat) or API key; spawnEnvVar relocates the secret store
     legacyGlobalKey: '__global__',             // the pre-registry harness: its machine login's usage key; its records may omit `backend`
     keychainSensitive: true,                   // darwin keychain service name hashes the env string ⇒ pools need Linux

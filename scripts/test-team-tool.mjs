@@ -154,7 +154,7 @@ say('⑥ a whole run of it');
 
 say('⑦ where a new tool stands');
 {
-  const man = text('docs/agent/team-manual.md'), src = ['src/team-rights.js', 'src/team-opening.js', 'src/team-ceiling.js', 'src/server/team-acts.js', 'src/server/team-asks.js', 'src/server/conversation-ops.js', 'src/conversation-facts.js', DF].map(text).join('\n');
+  const man = text('docs/agent/team-manual.md'), src = ['src/team-rights.js', 'src/team-opening.js', 'src/team-ceiling.js', 'src/server/team-acts.js', 'src/server/team-asks.js', 'src/server/conversation-ops.js', 'src/conversation-facts.js', 'src/ws-handler.js', DF].map(text).join('\n');
   const told = [...new Set([...man.matchAll(/`([a-z]+(?:_[a-z]+)+|TASK_GROUPS_UNREAD)`/g)].map((m) => m[1]))], gone = told.filter((c) => !src.includes(`'${c}'`));
   ok(told.length > 15 && !gone.length, 'every code the manual explains is one the hub answers', { told: told.length, gone }); ok(Object.keys(CLI.VERBS).every((v) => man.includes(`vibespace-team ${v} `) && CLI.USAGE.includes(`vibespace-team ${v} `)) && Object.entries(CLI.VERBS).every(([, r]) => Object.keys(r.flags).every((f) => man.includes(`--${f}`) && CLI.USAGE.includes(`--${f}`))), 'every verb and every flag stands in the manual and in the usage');
   const row = REG.ROWS.find((r) => r.name === 'vibespace-team'); ok(row && row.gate === 'team' && !row.teach && !REG.pointerTopics({ status: true }).includes('team') && REG.pointerTopics({ team: true }).includes('team') && at('src/hosts.js').HostManager.AGENT_TOOLS.includes('vibespace-team'), 'its manual is pointed at for whoever is in a team, and for nobody else; it goes along with the others', row);

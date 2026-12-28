@@ -10,26 +10,35 @@
  *   DELETE /api/teams/:id/folders  { folder, agent? } → { ok, folders, seen }: what a person allowed there is taken back; with `agent`, the settings of that folder for that program
  *   POST   /api/teams/asks/:askId  { answer: 'allow' | 'deny' } → { ok, outcome, say }: what the team asked for in For you (src/server/team-asks.js); a question that is over = `ask_unknown`
  *   DELETE /api/teams/:id          a team whose lead never started. One that is made ends by DELETE /api/tasks/:id; its name, its parents and what it is about are that group's own
+ * THE TWO LOOKS ARE NO PRESS (as src/routes/browser-peer-links.js, 主开发 r12480 M1): over plain http at a network address a browser says neither of the two headers a press is known by, so the person's own page would be refused its
+ * own team. A bearer is refused there too, and a page that says it is another site's; what changes something stays with the strict verdict.
  * Every refusal carries its code, and `error` in words.
  */
 const { personVerdict } = require('./vault.js');
+const { noPageHeaders } = require('../write-origin.js');
+const looks = (req) => { const who = personVerdict(req); return who.ok || who.code === 'human_only' || !noPageHeaders(req.headers || {}) ? who : { ok: true }; };
 
-const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, no_team: 404, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
+const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
 function registerTeamRoutes(app, { teams, asks }) {
-  const person = (act) => async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    const v = personVerdict(req); if (!v.ok) return res.status(403).json({ ok: false, code: v.code, error: 'only the person makes or sets a team, on this instance\'s own page' });
+  const ONLY = 'only the person makes or sets a team, on this instance\'s own page';
+  const does = async (act, req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     let r = null; try { r = await act(String((req.params && req.params.id) || ''), body, req); } catch (e) { console.warn(`[team] ${req.method} /api/teams failed (${(e && (e.code || (e.constructor && e.constructor.name))) || 'an error'})`); r = null; }
     if (r && r.ok) return res.json(r);
     const code = (r && r.code) || 'failed';
     res.status(STATUS[code] || 409).json({ ...r, ok: false, code, error: (r && r.why) || 'the server could not do that: nothing is known to be changed' });
   };
+  const person = (act) => async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const v = personVerdict(req); if (!v.ok) return res.status(403).json({ ok: false, code: v.code, error: ONLY });
+    return does(act, req, res);
+  };
+  const look = (act) => async (req, res) => { res.set('Cache-Control', 'no-store'); const v = looks(req); return v.ok ? does(act, req, res) : res.status(403).json({ ok: false, code: v.code, error: ONLY }); };
   app.post('/api/teams', person((_, b) => teams.make(b)));
-  app.get('/api/teams/leaders', person((_, __, req) => teams.leaders(typeof req.query.team === 'string' && req.query.team ? req.query.team : null)));   // (before «:id»)
+  app.get('/api/teams/leaders', look((_, __, req) => teams.leaders(typeof req.query.team === 'string' && req.query.team ? req.query.team : null)));   // (before «:id»)
   app.post('/api/teams/asks/:askId', person((_, b, req) => asks.answer(String(req.params.askId || ''), b.answer)));   // (…and before «:id/…»)
-  app.get('/api/teams/:id', person((id) => teams.state(id)));
+  app.get('/api/teams/:id', look((id) => teams.state(id)));
   app.post('/api/teams/:id/limits', person((id, b) => teams.limits(id, b)));
   app.post('/api/teams/:id/lead', person((id, b) => teams.lead(id, b)));
   app.delete('/api/teams/:id/folders', person((id, b) => teams.takeBack(id, b)));

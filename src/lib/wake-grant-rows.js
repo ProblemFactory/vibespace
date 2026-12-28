@@ -141,6 +141,9 @@ export function refusalWords(code, x = null) {   // `x` = the answer's own facts
                       : code === 'team_here_only' ? t('it is a member of a team and was last seen on another machine, and a team runs on VibeSpace\'s own machine alone — resume it yourself')
                       : code === 'settings_not_allowed' ? t('it is a member of a team, and its folder has settings that you have not allowed for this team yet — the question is in For you')
                       : code === 'settings_unread' ? t('it is a member of a team, and the settings in its folder could not be read — resume it yourself')
+                      : code === 'lead_in_terminal' ? t('it is a member of a team whose lead runs in a terminal, and what the lead may do there is not known — resume it yourself')
+                      : code === 'not_ready' ? t('VibeSpace cannot tell yet whether it is a member of a team — VibeSpace looks again by itself')
+                      : code === 'set_by_person' ? t('it is a member of a team, and in the permission mode that you picked for it by hand it may do more without asking than whoever wrote to it — resume it yourself')   // (a message of its team starts it only where that fits)
                       : code === 'handover_failed' ? t('the hand-over did not land')
                       : code === 'no-member' ? t('it has no account — place it in pool «{pool}»: Manage Agents → «Members & placement…»', { pool: String((x && x.pool) || '?').slice(0, 80) })   // B-87fd (3) (A) follow's cure (主开发 r6490): no resume was tried — its pool and its door
                         : t('the resume failed');

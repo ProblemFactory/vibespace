@@ -9,10 +9,12 @@ import { MOST, mostFrom, modelChoices, modelName, sumOf } from './team-model.js'
 const names = (l) => l.join(t(', '));
 /** a number of members that cannot be one */
 export const mostWords = () => t('At most how many members: a whole number from {least} to {most}', MOST);
+/** THE ACCOUNT THAT THE SETTINGS GIVE IS NONE A TEAM MAY USE BY ITSELF: it bills by use, or nobody can say (src/team-opening.js accountFits). `kind`: 'subscription' | 'billed' | null, not known | undefined: this page has not heard yet */
+const shut = (row, kind) => !!row && row.on && row.accounts === 'default' && kind !== undefined && kind !== 'subscription';
 /** the one line a closed fold says of them */
-export function limitsLine(form, agents, modelsOf) {
-  const s = sumOf(form, agents);
-  return [t('at most {n} members', { n: s.most }), ...(s.alone === 'ask' ? [t('every step asks you first')] : []), s.off.length ? t('without {agents}', { agents: names(s.off.map(uiName)) }) : t('every agent may be used'),
+export function limitsLine(form, agents, modelsOf, accountOf = () => undefined) {
+  const s = sumOf(form, agents), unpaid = agents.filter((a) => shut(form.agents[a], accountOf(a)));
+  return [t('at most {n} members', { n: s.most }), ...(s.alone === 'ask' ? [t('every step asks you first')] : []), s.off.length ? t('without {agents}', { agents: names(s.off.map(uiName)) }) : t('every agent may be used'), ...(unpaid.length ? [t('no account allowed yet for {agents}', { agents: names(unpaid.map(uiName)) })] : []),
     ...(s.models.length ? s.models.map((m) => { const list = names(m.list.map((x) => modelName(modelsOf(m.agent), x))); return m.by === 'not' ? t('{agent} without {models}', { agent: uiName(m.agent), models: list }) : m.list.length ? t('{agent} only {models}', { agent: uiName(m.agent), models: list }) : t('{agent}: no model chosen yet', { agent: uiName(m.agent) }); }) : [t('any model')])].join(' · ');
 }
 
@@ -22,10 +24,11 @@ const option = (value, words, on) => `<option value="${escHtml(value)}"${on ? ' 
  * @param {object} o.form        as formOf made it; it is changed in place
  * @param {string[]} o.agents    the programs to show, in order
  * @param {(agent: string) => object[]} o.modelsOf   that program's own menu ([{ id, label }])
+ * @param {(agent: string) => string|null|undefined} o.accountOf   what kind the account is that the settings give it (`shut`)
  * @param {() => void} o.changed  after each change that can be kept
- * @returns {{ el: HTMLElement, most: () => string, draw: () => void, set: (form: object) => void }} `most`: the number of members as it stands in its box, for one that cannot be kept
+ * @returns {{ el: HTMLElement, most: () => string, draw: () => void, set: (form: object) => void, notes: () => void }} `most`: the number of members as it stands in its box, for one that cannot be kept
  */
-export function limitsEditor({ form, agents, modelsOf, changed = () => { } }) {
+export function limitsEditor({ form, agents, modelsOf, accountOf = () => undefined, changed = () => { } }) {
   const el = document.createElement('div'); el.className = 'team-lim'; let f = form, most = String(f.most);
   const rowOf = (a) => {
     const r = f.agents[a], list = r[r.by], rows = modelsOf(a), more = modelChoices(rows, list), who = escHtml(uiName(a));
@@ -36,31 +39,34 @@ export function limitsEditor({ form, agents, modelsOf, changed = () => { } }) {
     const note = r.by === 'not' ? (list.length ? t('Models that come later may be used by themselves.') : t('None is left out: all may be used.')) : list.length ? t('Models that come later are not added by themselves.') : t('None is chosen yet. Choose at least one, or the lead cannot open a member of {agent}.', { agent: uiName(a) });
     return `${head}<div class="team-lim-kv"><span>${escHtml(t('Model'))}</span><div><span class="ns-seg" role="group" aria-label="${escHtml(t('Which models of {agent}', { agent: uiName(a) }))}">${by}</span><div class="team-lim-chips">${chips}${add}</div><div class="ns-lab-hint${r.by === 'only' && !list.length ? ' team-lim-none' : ''}">${escHtml(note)}</div></div>
       <span>${escHtml(t('Effort'))}</span><select data-effort="${escHtml(a)}" aria-label="${escHtml(t('Effort'))} · ${who}">${option('', t('No bound'), !r.effort)}${option('high', t('Up to high'), r.effort === 'high')}${option('medium', t('Up to medium'), r.effort === 'medium')}</select>
-      <span>${escHtml(t('Account'))}</span><select data-accounts="${escHtml(a)}" aria-label="${escHtml(t('Account'))} · ${who}">${option('default', t('The one your settings give'), r.accounts === 'default')}${option('subscription', t('Subscriptions alone'), r.accounts === 'subscription')}${option('billed', t('Also the ones billed by use'), r.accounts === 'billed')}</select></div>`;
+      <span>${escHtml(t('Account'))}</span><select data-accounts="${escHtml(a)}" aria-label="${escHtml(t('Account'))} · ${who}">${option('default', t('The one your settings give'), r.accounts === 'default')}${option('subscription', t('Subscriptions alone'), r.accounts === 'subscription')}${option('billed', t('Also the ones billed by use'), r.accounts === 'billed')}</select></div><div class="team-lim-note" data-note="${escHtml(a)}" hidden><span class="ns-lab-hint team-lim-none"></span> <button type="button" class="agent-btn" data-bill="${escHtml(a)}">${escHtml(t('Allow accounts billed by use'))}</button></div>`;
   };
+  /** …what stands beside it as soon as it is so, with the choice that opens it: the lead can open nobody of that program */
+  const noteOf = (a) => { const kind = accountOf(a), agent = uiName(a); return !shut(f.agents[a], kind) ? '' : kind ? t('The account your settings give {agent} bills by use, so the lead cannot open a member of {agent} yet.', { agent }) : t('Whether the account your settings give {agent} bills by use is not known, so the lead cannot open a member of {agent} yet.', { agent }); };
+  const notes = () => { for (const n of el.querySelectorAll('[data-note]')) { const words = noteOf(n.dataset.note), says = n.firstElementChild; if (says.textContent !== words) says.textContent = words; n.hidden = !words; } };
   const box = (a) => [...el.querySelectorAll('[data-agent]')].find((x) => x.dataset.agent === a);
   /** one program's part drawn anew; the hand stays on what it held, or on that part's first control where that is gone */
-  const redraw = (a, find) => { const b = box(a); if (!b) return; b.innerHTML = rowOf(a); (find ? b.querySelector(find) || b.querySelector('input, select, button') : null)?.focus(); };
+  const redraw = (a, find) => { const b = box(a); if (!b) return; b.innerHTML = rowOf(a); notes(); (find ? b.querySelector(find) || b.querySelector('input, select, button') : null)?.focus(); };
   function draw() {
     el.innerHTML = `<div class="team-lim-two"><label class="ns-row"><span>${escHtml(t('At most how many members'))}</span><input type="number" min="${MOST.least}" max="${MOST.most}" step="1" inputmode="numeric" data-most value="${escHtml(most)}"></label>
       <label class="ns-row"><span>${escHtml(t('How far a member may go without asking you'))}</span><select data-alone>${option('lead', t('At most as far as the lead'), f.alone === 'lead')}${option('ask', t('Every step asks me first'), f.alone === 'ask')}</select></label></div>
-      <div class="ns-row"><span>${escHtml(t('Which agents it may use'))}</span></div>${agents.filter((a) => f.agents[a]).map((a) => `<div class="team-lim-agent" data-agent="${escHtml(a)}">${rowOf(a)}</div>`).join('')}`;
+      <div class="ns-row"><span>${escHtml(t('Which agents it may use'))}</span></div>${agents.filter((a) => f.agents[a]).map((a) => `<div class="team-lim-agent" data-agent="${escHtml(a)}">${rowOf(a)}</div>`).join('')}`; notes();
   }
   el.addEventListener('input', (e) => { if (e.target.matches('[data-most]')) most = e.target.value; });
   el.addEventListener('change', (e) => {
     const x = e.target, d = x.dataset;
     if (x.matches('[data-most]')) { most = x.value; const n = mostFrom(most); x.setAttribute('aria-invalid', String(n === null)); if (n !== null) f.most = n; } else if (x.matches('[data-alone]')) f.alone = x.value;
-    else if (d.on) { f.agents[d.on].on = x.checked; redraw(d.on, 'input'); } else if (d.effort) f.agents[d.effort].effort = x.value || null; else if (d.accounts) f.agents[d.accounts].accounts = x.value;
+    else if (d.on) { f.agents[d.on].on = x.checked; redraw(d.on, 'input'); } else if (d.effort) f.agents[d.effort].effort = x.value || null; else if (d.accounts) { f.agents[d.accounts].accounts = x.value; notes(); }
     else if (d.add) { if (!x.value) return; const r = f.agents[d.add]; r[r.by] = [...r[r.by], x.value]; redraw(d.add, '[data-add]'); } else return;
     changed();
   });
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-    if (d.by) { const r = f.agents[d.by]; if (r.by === d.v) return; r.by = d.v; redraw(d.by, `[data-by][data-v="${d.v}"]`); } else if (d.out) { const r = f.agents[d.out]; r[r.by] = r[r.by].filter((m) => m !== d.m); redraw(d.out, '[data-add]'); } else return;
+    if (d.bill) { f.agents[d.bill].accounts = 'billed'; redraw(d.bill, '[data-accounts]'); } else if (d.by) { const r = f.agents[d.by]; if (r.by === d.v) return; r.by = d.v; redraw(d.by, `[data-by][data-v="${d.v}"]`); } else if (d.out) { const r = f.agents[d.out]; r[r.by] = r[r.by].filter((m) => m !== d.m); redraw(d.out, '[data-add]'); } else return;
     e.preventDefault(); changed();
   });
   draw();
   /** is a number being written there: nothing is drawn over it, and what changed meanwhile comes as the hand leaves the box */
   const typing = () => { const b = el.querySelector('[data-most]'); return !!b && document.activeElement === b && b.value !== String(f.most); };
-  return { el, draw, typing, most: () => most, set(next) { f = next; most = String(f.most); draw(); } };
+  return { el, draw, typing, notes, most: () => most, set(next) { f = next; most = String(f.most); draw(); } };
 }

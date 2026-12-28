@@ -39,7 +39,7 @@ export async function askLead(app, facts, pick = null) {
   const box = document.createElement('label'); box.className = 'team-w-ask';
   box.innerHTML = `<span>${escHtml(t('New lead'))}</span><select>${option('', t('Start a new conversation'))}${group(tc('team', 'Members'), [...may.filter(inside), ...still.map((m) => ({ key: m.key, name: m.name, reason: 'not_running' }))])}${group(t('Other conversations'), may.filter((l) => !inside(l)))}</select>`;
   const old = was ? nameOf(app, members.find((m) => m.lead) || { key: was }) : null;
-  const message = old ? [t('“{name}” becomes an ordinary member. Whether it stays or is archived, the new lead decides.', { name: old }), t('What you allowed the lead, the new lead goes on with.')] : [t('Nobody leads this team now. The new lead opens, directs and ends its members.')];
+  const message = old ? [t('“{name}” becomes an ordinary member. Whether it stays or is archived, the new lead decides.', { name: old }), t('The limits, the settings and the folders you allowed this team stay as they are. What you gave “{name}” itself stays with it.', { name: old })] : [t('Nobody leads this team now. The new lead opens, directs and ends its members.')];
   if (!(await showConfirmDialog({ title: was ? t('Change the lead') : t('Choose a lead'), message, confirmText: was ? t('Change') : t('Choose'), extra: box }))) return false;
   const key = box.querySelector('select').value;
   if (!key) { const s = was && rowOf(sidebar, was), here = s && !s.host ? s : null; app.showNewSessionDialog({ taskIds: [id], leads: { id, title, from: was }, ...(here && here.cwd ? { cwd: here.cwd } : {}), ...(here && here.backend ? { backend: here.backend } : {}) }); return false; }
@@ -76,7 +76,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   const doing = (m, on) => { const s = rowOf(sidebar, m.key); return doesNow({ runs: m.runs, turn: turnOf(s && on.get(liveIdOf(s))), state: s ? sidebar.getSessionStatus(s)?.state : null, asks: s ? app.sessionAsks?.count?.(s) || 0 : 0 }); };
   /** what moved of its conversations since the last look: the hub is asked again only for that */
   const seen = () => { const on = live(); return JSON.stringify((facts ? facts.members : []).map((m) => { const s = rowOf(sidebar, m.key), w = s && on.get(liveIdOf(s)); return [m.key, s && s.status, w && w.turn, w && w.permissionMode, !!s && sidebar.isArchived(s)]; })); };
-  let was = '[]';
+  let was = '[]', stale = false;   // (`stale`: the accounts changed, so of what kind the ones are that the settings give may be another by now)
 
   // ── what is drawn ──
   /** written only where it is other than what stands, and the hand stays on what it held */
@@ -90,15 +90,16 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   const byName = (m) => `<button type="button" class="team-w-name" data-act="open">${escHtml(nameOf(app, m))}</button>`;
   function memberHtml(m, on) {
     const s = rowOf(sidebar, m.key), does = doing(m, on), away = !!s && sidebar.isArchived(s), says = [];
-    if (m.more) says.push(`<div class="team-w-says">${escHtml(t('It may do more without asking you than its lead, until its next start.'))} ${press('restart', t('Restart now'))}</div>`);
+    if (m.more) says.push(`<div class="team-w-says">${m.more === 'unknown' ? escHtml(t('In which permission mode it runs is not known here, so it may do more without asking you than its lead.')) : `${escHtml(t('It may do more without asking you than its lead, until its next start.'))} ${press('restart', t('Restart now'))}`}</div>`);
+    if (m.picked) says.push(`<div class="team-w-says">${escHtml(t('You picked its permission mode by hand, and that stands, whatever its lead may do.'))}</div>`);
     if (m.asks) says.push(`<div class="team-w-says">${escHtml(t('It asks you before each step: the mode of its lead is not one its agent has. A mode you pick for it in its chat stands.'))}</div>`);
     if (m.goneOn) says.push(`<div class="team-w-says">${escHtml(t('Its window was cleared and goes on as another conversation of this team.'))}</div>`);
     const acts = `${s && !away ? (m.runs ? press('stop', t('Stop')) : press('resume', t('Resume'))) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}`;
-    return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${does || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(does, away, m.runs)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${says.join('')}</div><div class="team-w-acts">${acts}</div></li>`;
+    return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${(!away && does) || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(does, away, m.runs)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${says.join('')}</div><div class="team-w-acts">${acts}</div></li>`;
   }
   function membersHtml() {
     const lead = facts.members.find((m) => m.lead), rest = facts.members.filter((m) => !m.lead), on = live();
-    const ended = !!lead && !lead.runs, top = lead ? `<div class="team-w-led" data-key="${escHtml(lead.key)}"><span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>${byName(lead)}${inWord(doing(lead, on), false, lead.runs)}${ended && rowOf(sidebar, lead.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}${ended ? `<div class="team-w-says" role="note">${escHtml(t('The lead is stopped: until it runs again, nobody opens, directs or ends the members.'))}</div>` : ''}</div>`
+    const ended = !!lead && !lead.runs, top = lead ? `<div class="team-w-led" data-key="${escHtml(lead.key)}"><span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>${byName(lead)}${inWord(doing(lead, on), false, lead.runs)}${ended && rowOf(sidebar, lead.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}${ended ? `<div class="team-w-says" role="note">${escHtml(t('The lead is stopped: until it runs again, nobody opens, directs or ends the members.'))}</div>` : lead.terminal ? `<div class="team-w-says" role="note">${escHtml(t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens, directs or ends the members.'))}</div>` : ''}</div>`
       : `<div class="team-w-led team-w-nobody" role="note"><span>${escHtml(t('Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.'))}</span>${press('swap', t('Choose a lead…'))}</div>`;
     return `${top}${rest.length ? `<ul class="team-w-list">${rest.map((m) => memberHtml(m, on)).join('')}</ul>` : `<div class="empty-hint">${escHtml(t('No members yet'))}</div>`}<p class="team-w-hint">${escHtml(t('The lead sees to them, and you can do it yourself any time. At most {n} members; archived ones do not count.', { n: facts.limits.most }))}</p>`;
   }
@@ -126,10 +127,11 @@ export function openTeam(app, id, { syncId, tab } = {}) {
       if (mostFrom(ed.most()) === null) showToast(mostWords(), { type: 'error' }); if (busy) { again = true; return; } if (same(form, stands())) return; busy = true;
       try {
         do {
-          again = false; const r = await ask(id, '/limits', { limits: limitsFrom(form), base: stamp }); if (closed) return;
-          if (r && r.limits) { facts = { ...facts, limits: r.limits, stamp: r.stamp }; stamp = r.stamp; } if (!r || !r.ok) { again = false; showToast(teamNo(r), { type: 'error' }); ed.set(form = stands()); }
+          // (the window may be closed by now: what was changed before that is still sent, and a refusal is still said. Only nothing is drawn any more)
+          again = false; const r = await ask(id, '/limits', { limits: limitsFrom(form), base: stamp });
+          if (r && r.limits) { facts = { ...facts, limits: r.limits, stamp: r.stamp }; stamp = r.stamp; } if (!r || !r.ok) { again = false; showToast(teamNo(r), { type: 'error' }); form = stands(); if (!closed) ed.set(form); }
         } while (again);
-      } finally { busy = false; } read();   // (who may do more than its lead, now)
+      } finally { busy = false; } if (!closed) read();   // (who may do more than its lead, now)
     }
     function follow() {
       const g = task(); if (!g || !facts) return; fill(title, g.title); fill(about, g.objective || '');
@@ -137,7 +139,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
       const list = [option('', t('None: the team is a Task Group by itself'), { on: !had.length }), ...(had.length > 1 || (one && !groups.some((x) => x.id === one)) ? [option('*', had.map(named).join(t(', ')), { on: true })] : []), ...groups.map((x) => option(x.id, t('{group} (its rights and context reach the team)', { group: x.title }), { on: x.id === one }))].join('');
       if (parent._html !== list) { parent._html = list; parent.innerHTML = list; }
       const lead = facts.members.find((m) => m.lead); put(f('lead'), `<b>${escHtml(lead ? nameOf(app, lead) : t('Nobody leads this team'))}</b>${press('swap', lead ? t('Change the lead…') : t('Choose a lead…'))}`);
-      if (!ed) { form = stands(); stamp = facts.stamp; ed = limitsEditor({ form, agents: agents(), modelsOf: models, changed: save }); f('limits').appendChild(ed.el); ed.el.addEventListener('focusout', () => { if (!closed) follow(); }); } else if (!busy && !ed.typing() && stamp !== facts.stamp) { stamp = facts.stamp; if (!same(form, stands())) ed.set(form = stands()); }
+      if (!ed) { form = stands(); stamp = facts.stamp; ed = limitsEditor({ form, agents: agents(), modelsOf: models, accountOf: (a) => (facts.accounts || {})[a], changed: save }); f('limits').appendChild(ed.el); ed.el.addEventListener('focusout', () => { if (!closed) follow(); }); } else if (!busy && !ed.typing() && stamp !== facts.stamp) { stamp = facts.stamp; if (!same(form, stands())) ed.set(form = stands()); } ed.notes();
       const row = (folder, agent) => `<li data-folder="${escHtml(folder)}" data-key="${escHtml(folder + '|' + (agent || ''))}"${agent ? ` data-agent="${escHtml(agent)}"` : ''}><span>${escHtml(agent ? t('The settings that stand in {folder}, for {agent}', { folder, agent: uiName(agent) }) : t('Working in {folder}', { folder }))}</span>${press('back', t('Take back'))}</li>`;
       f('allowed-row').hidden = !(facts.folders.length || facts.seen.length); put(f('allowed'), [...facts.folders.map((x) => row(x, null)), ...facts.seen.map((x) => row(x.folder, x.agent))].join(''));
     }
@@ -178,8 +180,8 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && root.contains(b) && !b.disabled) act(b.dataset.act, b); });
 
   // ── what moves it ──
-  const look = () => { if (!timer) timer = setTimeout(() => { timer = null; if (closed) return; if (seen() !== was) read(); draw(); }, LIST_MS); };
-  const heard = (msg) => { if (msg.type === 'tasks-updated') { if (touches(msg, id)) read(); else if (metaChanged(msg)) draw(); } else if (['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
+  const look = () => { if (!timer) timer = setTimeout(() => { timer = null; if (closed) return; if (stale || seen() !== was) { stale = false; read(); } draw(); }, LIST_MS); };
+  const heard = (msg) => { if (msg.type === 'tasks-updated') { if (touches(msg, id)) read(); else if (metaChanged(msg)) draw(); } else if (msg.type === 'accounts-updated') { stale = true; look(); } else if (['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
   app.ws.onGlobal(heard); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
   const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); app.ws.offGlobal(heard); unhear(); before?.(); };
   draw(); read(); return win;
