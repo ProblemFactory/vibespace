@@ -122,7 +122,12 @@ const scene = async (name, fn, old = 'before') => {   // `old` = the name of the
 const all = (xs, f) => xs.every(f), holds = (f) => { try { return f() === true; } catch { return false; } };   // (a scene that did not run to its end is red by its premise, and the walk goes on)
 
 const group = async (title) => { const dir = path.join(GROUPS, title); fs.mkdirSync(dir, { recursive: true }); return evalJs(`(async () => { const r = await (await __ts.real('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${J(J({ title, contextDir: dir }))} })).json(); for (let i = 0; i < 60 && !app.sidebar._taskById(r.task.id); i++) await new Promise((z) => setTimeout(z, 100)); return r.task.id; })()`); };
-const line = (id, note, session) => run(`await __ts.real('/api/tasks/${id}/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${J(J({ note, session }))} })`);
+/** a line of a conversation in a group's log. On the page as well: one that comes late draws the tab anew under the scene's next step */
+const line = async (id, note, session) => {
+  await run(`await __ts.real('/api/tasks/${id}/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${J(J({ note, session }))} })`);
+  if (!await until(`(app.sidebar._taskById(${J(id)})?.progress || []).some((p) => p.note === ${J(note)})`, 8000)) missed.push(`the page heard no «${note}»`);
+  await sleep(300);
+};
 const notesOf = (id) => evalJs(`(async () => (await (await __ts.real('/api/tasks/${id}/progress')).json()).entries.map((p) => p.note))()`), rowOf = (id) => evalJs(`(async () => (await (await __ts.real('/api/tasks')).json()).tasks.find((x) => x.id === ${J(id)}))()`);
 const change = (id, patch) => run(`await __ts.real('/api/tasks/${id}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: ${J(J(patch))} })`);
 const BOX = '.task-log-progadd', PARK = '.task-log-add:not(.task-log-progadd)', HALF = 'half a sen', FIND = '.task-log-search', SAVED = 'Saved when you left the box', TAB = (k) => `.task-detail-tabs .sidebar-subtab[data-tab="${k}"]`;
