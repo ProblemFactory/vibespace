@@ -8,7 +8,7 @@
 //      whose answer never came through — the first prompt tells them whole; the one line to the agent; what is taught once
 //   §6c 主开发 r18286: a folder that is late twice in a row — its group is told without it, and its list follows as a change
 //      主开发 r18319: several groups late at once in one text, a folder that hangs asked last (a real pool of four), what is owed kept by its path
-//   §6d 主开发 r18315: a Codex conversation that compacted — a chat by its records, a terminal by its start hook — is told its groups again, once a compaction; an OpenCode chat by its own (row B-c19d)
+//   §6d 主开发 r18315: a Codex conversation that compacted — a chat by its records, a terminal by its start hook — is told its groups again, once a compaction; an OpenCode chat by its own (row B-c19d); one that was rewound, and not for a rewind of before a clear (r18973)
 // Run: node scripts/test-seen-marks-late.mjs
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import { createRequire } from 'node:module';
@@ -1645,9 +1645,9 @@ console.log('§6d a Codex or an OpenCode conversation that compacted, a Claude o
   const TC = require('../src/turn-carry.js'), { itemToRecords } = require('../src/codex-thread-read.js'), { createMessageManager } = require('../src/normalizers.js'), { chatHarnessIds, harnessOf, has: hasHarness } = require('../src/harnesses');
   const READER = 'src/server/stdout/codex-events.js', ROUTE = 'src/agent-routes.js', HEARD = 'SEEN.compacted(session, gone.id, gone.at)', SAYS = 'compactionSaid && compactionSaid.of(msg)';
   // boot-restore's REAL reading of a wrapper's buffer into the session it brings back (its two sources evaluated, as sessionFromMeta's above)
-  const srcOf = (name) => (brSrc.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`)) || [''])[0], lastCompactionOf = new Function(`${srcOf('lastCompactionOf')}\nreturn lastCompactionOf;`)(), awrSrc = srcOf('applyWrapperRead'), TAKES = 'if (c && compacted(session, c.id, c.at))', KEEPS = 'patchSessionMeta?.(session.sockName, kept, { owner: id })?.catch?.(() => { });';
+  const srcOf = (name) => (brSrc.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`)) || [''])[0], lastOf = (src) => new Function(`${src}\nreturn lastCompactionOf;`)(), lastCompactionOf = lastOf(srcOf('lastCompactionOf')), awrSrc = srcOf('applyWrapperRead'), TAKES = 'if (c && compacted(session, c.id, c.at))', KEEPS = 'patchSessionMeta?.(session.sockName, kept, { owner: id })?.catch?.(() => { });';
   let store = null; const patch = (sock, o) => { store.writeSessionMeta(sock, { ...(store.readSessionMeta(sock) || {}), ...o }); return Promise.resolve(true); };   // the session record of the talk at hand
-  const readsAs = (src) => new Function('require', 'BUFFERS_DIR', 'createMessageManager', 'costSeedOf', 'broadcastToSession', 'compacted', 'lastCompactionOf', 'marksOf', 'patchSessionMeta', 'harnessOf', 'hasHarness', `${src}\nreturn applyWrapperRead;`)((m) => require(path.join(REPO, 'src/server', m)), tmp, createMessageManager, () => null, () => { }, SEEN.compacted, lastCompactionOf, SEEN.marksOf, patch, harnessOf, hasHarness);
+  const readsAs = (src, last = lastCompactionOf) => new Function('require', 'BUFFERS_DIR', 'createMessageManager', 'costSeedOf', 'broadcastToSession', 'compacted', 'lastCompactionOf', 'marksOf', 'patchSessionMeta', 'harnessOf', 'hasHarness', `${src}\nreturn applyWrapperRead;`)((m) => require(path.join(REPO, 'src/server', m)), tmp, createMessageManager, () => null, () => { }, SEEN.compacted, last, SEEN.marksOf, patch, harnessOf, hasHarness);
   const applyRead = readsAs(awrSrc), applyDeaf = readsAs(awrSrc.replace(TAKES, 'if (false)')), applyOnce = readsAs(awrSrc.replace(KEEPS, ''));
   const { root, cwd, tasks, late, held, land, ask, join, whole, none, START, PROMPT, close } = await lateWorld('f6d');
   const gA = tasks.create({ title: 'Codex notes', objective: 'the first rule of a Codex conversation', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }] }).id;
@@ -1898,6 +1898,22 @@ console.log('§6d a Codex or an OpenCode conversation that compacted, a Claude o
   const wd = await unheardBack(applyRead), wdR = await unheardBack(applyDeaf);
   ok(wd.t === 'whole whole - part -', 'one that is answered while the hub is not running: the hub that starts again finds it in the wrapper\'s file and tells both whole, and the next start calls both unchanged', { ...wd, x: short(wd.x) });
   ok(wdR.t === 'whole part - part -', 'CONTROL (the file not asked): both are called unchanged', { ...wdR, x: short(wdR.x) });
+  // a CLEAR behind it (主开发 r18973): the window holds another conversation, told by its own start; what became of the one before is in the same file
+  const SIDES = require('../src/session-sides.js'), OF_IT = SIDES.FIELDS.conversation.filter((f) => SIDES.nextOf(f, { chat: true }) === 'empty'), reset = (n = 1) => ({ type: 'conversation_reset', session_id: `c-${n}`, new_conversation_id: `c-${n + 1}`, trigger: 'clear' });
+  const cleared = (k, n) => { k.unheard(reset(n)); const s = k.s(); for (const f of OF_IT) delete s[f]; k.meta.writeSessionMeta(s.sockName, { ...k.meta.readSessionMeta(s.sockName), seenMarks: undefined }); };
+  const clearedBehind = async (reads, back = false) => { const k = claude(), x = [await k.prompt()]; k.feeds(took(1)); x.push(await k.prompt()); cleared(k); const gone = k.marked(); x.push(await k.start('clear'), await k.prompt()); if (back) k.unheard(took(2)); k.again(reads); x.push(await k.prompt(), await k.prompt()); return { t: told(x), gone, x }; };
+  const CUT = 'from = clear ? clear.at : 0', everywhere = readsAs(awrSrc, lastOf(srcOf('lastCompactionOf').replace(CUT, 'from = 0')));
+  const wh = await clearedBehind(applyRead), whR = await clearedBehind(everywhere), wi = await clearedBehind(applyRead, true);
+  ok(gateOf(OF_IT.includes('_compactionHeard') && OF_IT.includes('_groupSeenAt') && wh.gone === 0) && wh.t === 'whole whole whole - part -', 'rewound, cleared later on, and the hub started again: the next conversation was told both by its own start, and they are called unchanged, for the rewind was of the one before the clear', { ...wh, x: short(wh.x) });
+  ok(gateOf(srcOf('lastCompactionOf').includes(CUT)) && whR.t === 'whole whole whole - whole -', 'CONTROL (the whole file read): the rewind of before the clear counts as a new one, and both are told once more', { ...whR, x: short(whR.x) });
+  ok(wi.t === 'whole whole whole - whole -', '…and one that is answered behind the clear, while no hub runs, is found', { ...wi, x: short(wi.x) });
+  // …and one that nobody heard either: the start reads the file first and leaves the marks to the step that takes the clear (src/server/window-standing.js)
+  const clearedAway = async (reads) => { const k = claude(), x = [await k.prompt()]; k.unheard(took(1)); k.unheard(reset()); k.again(reads); const stood = k.marked(); cleared(k); x.push(await k.start('clear')); k.again(reads); x.push(await k.prompt(), await k.prompt()); return { t: told(x), stood: stood > 0, x }; };
+  const wj = await clearedAway(applyRead), wjR = await clearedAway(everywhere);
+  ok(wj.t === 'whole whole part -' && wj.stood, 'a rewind and a clear, both while no hub runs: the rewind takes nothing back at that start nor at the next one', { ...wj, x: short(wj.x) });
+  ok(wjR.t === 'whole whole whole -' && !wjR.stood, 'CONTROL (the whole file read): it does so at both', { ...wjR, x: short(wjR.x) });
+  const quoted = { type: 'user', message: { content: 'it says {"type":"conversation_reset"} there' }, tool_use_result: { type: 'conversation_reset' } }, lines = [[took(1), reset()], [took(1), reset(), took(2), reset(2)], [took(1), reset(), took(2)], [took(1), quoted], [reset()], [took(1)]].map((l) => { const c = lastCompactionOf(l.map((r) => JSON.stringify(r)).join('\n'), harnessOf('claude').compactionSaid); return c ? c.id : '-'; });
+  ok(lines.join(' ') === '- - vsr-2 vsr-1 - vsr-1', 'only what stands behind the last clear of a file counts; a message that names one, or an answer that holds the word, is none', lines);
   const confirmedBack = async (mod) => { const k = claude(mod), a = await k.asked(); k.feeds(took(8)); k.carried(a.delivery); const left = k.marked(), b = await k.asked(); k.carried(b.delivery); const c = await k.asked(); return { t: told([a.context, b.context, c.context]), left }; };
   const we = await confirmedBack(), weR = await confirmedBack(KEPT);
   ok(we.t === 'whole whole -' && we.left === 0, 'a confirm that comes in only behind the rewind marks nothing: both are told again', we);

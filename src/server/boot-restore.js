@@ -332,13 +332,19 @@ function lastResumeStateOf(buffer) {
   const a = text.lastIndexOf(10, at) + 1, b = text.indexOf(10, at);
   try { const r = JSON.parse(text.subarray(a, b < 0 ? text.length : b).toString('utf8')); return (r && r.payload && typeof r.payload.state === 'string') ? r.payload.state : null; } catch { return null; }
 }
-/** 主开发 r18315: the LAST compaction that a wrapper's file (its text) tells of as its program says one (`said`: the harness's `compactionSaid`, or null), or null: one that ended while no hub ran is heard here alone, and only while its record still stands in that ring. PURE. */
+/** 主开发 r18315: the LAST compaction that a wrapper's file (its text) tells of as its program says one (`said`: the harness's `compactionSaid`, or null), or null: one that ended while no hub ran is heard here alone, and only while its record still stands in that ring.
+ *  A clear (Claude's `conversation_reset`) begins another conversation in the same file: what is said before the last one is of the one that was left, and the marks that stand are not its (主开发 r18973). PURE. */
 function lastCompactionOf(text, said) {
-  let last = null;
-  for (const word of said ? said.words : []) for (let at = text.lastIndexOf(word); at >= 0; at = at ? text.lastIndexOf(word, at - 1) : -1) {
-    const b = text.indexOf('\n', at);
-    try { const c = said.of(JSON.parse(text.slice(text.lastIndexOf('\n', at) + 1, b < 0 ? text.length : b))); if (c) { if (!last || c.at > last.at) last = c; break; } } catch { /* a line that is no record */ }
-  }
+  /** the last record from `from` on that holds `word` and that `of` takes → { got, at } | null */
+  const lastOf = (word, of, from) => {
+    for (let at = text.lastIndexOf(word); at >= from; at = at ? text.lastIndexOf(word, at - 1) : -1) {
+      const b = text.indexOf('\n', at);
+      try { const got = of(JSON.parse(text.slice(text.lastIndexOf('\n', at) + 1, b < 0 ? text.length : b))); if (got) return { got, at }; } catch { /* a line that is no record */ }
+    }
+    return null;
+  };
+  if (!said) return null; let last = null; const clear = lastOf('"conversation_reset"', (r) => r.type === 'conversation_reset', 0), from = clear ? clear.at : 0;
+  for (const word of said.words) { const c = lastOf(word, said.of, from); if (c && (!last || c.got.at > last.at)) last = c.got; }
   return last;
 }
 /** what a session let go, the newest last (主开发 r15104: letGoThread; row B-0848: a window's program that went on with another conversation) → at most LET_GO_KEPT ids, or null */
