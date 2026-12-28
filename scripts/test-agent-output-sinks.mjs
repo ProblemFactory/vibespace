@@ -250,29 +250,36 @@ console.log('§3b the JOBS ROAD — the real jobs wiring: the agent\'s words as 
   const caller = { conversationId: 'conv-road', sessionId: 'sess-road', sessionCreatedAt: 1, groups: new Set() };
   const piece = (h) => leaks(h, SHAPEMAT.slice(0, 12)) || leaks(h, KVMAT.slice(0, 12));
   const TEXT = 'deploy ' + MARKER + ' ' + SHAPE + ' ' + KV;
+  // THE FACTS ARE WAITED FOR, never a span: a job's item and its message go out behind the landing of the run's record (src/jobs.js _ride), which a slower machine makes late — ten seconds at most, and then the legs say
+  // what they found: nothing there yet, or a raw piece, told by how much of which secret it is and never by the piece
+  const filed = () => tj.snapshot().open.filter((i) => i.origin === 'jobs'), stashed = () => [...E.pendingNotifs.values()].flat().map((n) => n.jobName);
+  const until = async (is) => { for (const t0 = Date.now(); !is() && Date.now() - t0 < 10_000;) await new Promise((res) => setTimeout(res, 10)); };
+  const masked = (x) => { let t = JSON.stringify(x) || String(x); for (const [m, of] of [[SHAPEMAT, 'the shape'], [KVMAT, 'the token']]) for (let n = m.length; n >= 8; n--) for (let i = 0; i + n <= m.length; i++) t = t.split(m.slice(i, i + n)).join(`«RAW: ${n} of the ${m.length} characters of ${of}»`); return t.slice(0, 900); };
+  const says = (c, n, found) => ok(c, c ? n : `${n} — found: ${masked(found)}`);
   const nc = E.jobs.get(E.create({ kind: 'cron', name: 'road-nc', schedule: { at: Date.now() + 3600e3 }, action: { type: 'notify', text: TEXT }, notifyUser: true, owner }, caller).job.id);
   nc.subscribers = [{ conversationId: 'conv-sub' }]; nc.access = { ...(nc.access || {}), view: 'all' };   // lane jobs-addressed-push r3: a subscriber the PULL admits (the engine tells one only while it can view the job)
   nc.nextFireAt = Date.now() - 1000;
-  await E._cronTick(); await new Promise((res) => setTimeout(res, 30));
+  await E._cronTick(); await until(() => filed().length >= 1 && told.length >= 2);
   const tk = E.jobs.get(E.create({ kind: 'task', name: 'road ' + SHAPE, cmd: { argv: ['true'] }, notifyUser: true, owner }, caller).job.id);
   E._finalizeRun(tk, tk.runs[tk.runs.length - 1], { code: 0, endedAt: Date.now() }, 'sweep');
   const rt = E.jobs.get(E.create({ kind: 'task', name: 'refresh-token', cmd: { argv: ['true'] }, notifyUser: true, owner }, caller).job.id);
   E._finalizeRun(rt, rt.runs[rt.runs.length - 1], { code: 0, endedAt: Date.now() }, 'sweep');
-  await new Promise((res) => setTimeout(res, 30));
+  await until(() => filed().length >= 3 && told.length >= 2 && stashed().length >= 1);
   tj._flush(); E._save();
   const f = readFileIn(dj, 'user-todos.json');
-  const items = tj.snapshot().open.filter((i) => i.origin === 'jobs');
-  ok(items.length === 3 && !piece(f) && gateOf(leaks(f, '«redacted»')) && verdictOf(leaks(f, MARKER)), 'user-todos.json: a job\'s For-you copies (a notify cron\'s --text, a task\'s NAME in the sentence and the label) carry no raw piece, the marker survives');
+  const items = filed(), there = () => ({ items: items.map((i) => [i.text, i.sessionName]), told: told.map((x) => [x.cid, x.fromName]), stashed: stashed() });
+  says(items.length === 3 && !piece(f) && gateOf(leaks(f, '«redacted»')) && verdictOf(leaks(f, MARKER)), 'user-todos.json: a job\'s For-you copies (a notify cron\'s --text, a task\'s NAME in the sentence and the label) carry no raw piece, the marker survives', { ...there(), file: f.length, piece: piece(f), said: leaks(f, '«redacted»'), marker: leaks(f, MARKER) });
   const rtItem = items.find((i) => i.jobId === rt.id);
-  ok(gateOf(rtItem) && rtItem.text === 'Task refresh-token: done (ok)' && verdictOf(/· refresh-token$|^refresh-token$/.test(rtItem.sessionName || '')), 'a job NAMED with a secret word keeps the product\'s sentence whole — «Task refresh-token: done (ok)» (r2: «Task refresh-token: «redacted»»)', rtItem && [rtItem.text, rtItem.sessionName]);
+  says(gateOf(rtItem) && rtItem.text === 'Task refresh-token: done (ok)' && verdictOf(/· refresh-token$|^refresh-token$/.test(rtItem.sessionName || '')), 'a job NAMED with a secret word keeps the product\'s sentence whole — «Task refresh-token: done (ok)» (r2: «Task refresh-token: «redacted»»)', there());
   const toOwner = told.filter((x) => x.cid === 'conv-road'), toSub = told.filter((x) => x.cid === 'conv-sub');
   ok(verdictOf(toOwner.some((x) => leaks(x.text, TEXT))), 'the AUTHOR gets its own reminder WHOLE — the owner conversation that wrote the --text (the belt protects a person and other agents, never the author from itself)', toOwner.map((x) => x.text.slice(0, 160)));
   ok(toSub.length === 1 && !piece(toSub[0].text) && gateOf(leaks(toSub[0].text, MARKER)) && verdictOf(leaks(toSub[0].text, '«redacted»')), 'a SUBSCRIBER (another conversation) gets it belted, the marker kept', toSub.map((x) => x.text.slice(0, 160)));
   // the NAME's copies only — the owner's retry meta / stash TEXT is its own reminder (whole, above); the two task ends land
   // inside the owner's 30 s floor, so their message is the STASH entry (its jobName — the label the drain and the spill print)
-  const stashNames = [...E.pendingNotifs.values()].flat().map((n) => n.jobName);
+  const stashNames = stashed();
   const labels = told.map((x) => [x.fromName, x.meta && x.meta.jobName, x.text.split('):')[0]]).flat().concat(stashNames).filter(Boolean);
-  ok(told.length >= 2 && stashNames.length >= 1 && !labels.some(piece) && verdictOf(labels.some((l) => /road-ghp_«redacted»/.test(l))), 'the job\'s NAME is belted on every message-road copy — the chat card\'s label (fromName), the header, the retry meta, the stash (claim r2-0 (b): it reached the chat raw)', labels);
+  says(told.length >= 2 && stashNames.length >= 1 && !labels.some(piece) && verdictOf(labels.some((l) => /road-ghp_«redacted»/.test(l))), 'the job\'s NAME is belted on every message-road copy — the chat card\'s label (fromName), the header, the retry meta, the stash (claim r2-0 (b): it reached the chat raw)', { labels, ...there() });
+  const shown = masked({ a: 'road ' + SHAPE, b: KVMAT.slice(3, 15), c: MARKER }); ok(!piece(shown) && !leaks(shown, KVMAT.slice(3, 15)) && gateOf(leaks(shown, '«RAW: 40 of the 40 characters of the shape»')) && gateOf(leaks(shown, '«RAW: 12 of the 32 characters of the token»')) && verdictOf(leaks(shown, MARKER)), 'what a red leg prints names a raw piece by how much of which secret it is, and never shows it');
   try { E.shutdown(); } catch { }
 }
 {
