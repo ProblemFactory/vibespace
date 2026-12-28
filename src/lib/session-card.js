@@ -218,7 +218,7 @@ export function registerSessionCardMenu() {
   });
   // row B-5418: A CHAT THAT RUNS HERE LEADS A NEW TEAM, from its own card: the form of a new team opens with it as the lead, in the group it is in. One that is of a team already is offered none: a conversation is of one team alone
   registerCommand({
-    id: 'session.leadTeam', title: () => tr('Let it lead a new team…'), when: (c) => c.s.status === 'live' && !!c.s.webuiId && c.s.webuiMode === 'chat' && !c.s.host && !c.s.early?.fork && !c.state._inTeam?.(c.s),
+    id: 'session.leadTeam', title: () => tr('Let it lead a new team…'), when: (c) => !!c.state._teamsOpen && c.s.status === 'live' && !!c.s.webuiId && c.s.webuiMode === 'chat' && !c.s.host && !c.s.early?.fork && !c.state._inTeam?.(c.s),
     run: (c) => c.app.showNewSessionDialog({ team: true, lead: c.state._memberKey(c.s), taskIds: (c.state._getSessionTaskGroups?.(c.s) || []).map((g) => g.id) }),
   });
   // ── the card's right-click menu, group by group (explicit separators) ──

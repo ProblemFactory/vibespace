@@ -54,9 +54,10 @@ const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
  * @param {(agent: string) => Promise<string|null>} o.accountOf   what kind the account is that the settings give a new conversation of that program: 'subscription' | 'billed' | null, not known
  * @param {(team: string) => Promise<string[]>} o.beside    who runs in it and asks before each step, for its lead's own check is not its program's
  * @param {(team: string) => void} o.tighten        …and is put under it
+ * @param {() => boolean} o.open   may a person make a team here (src/team-record.js teamsOpen)
  * @param {(key: string, team: string) => void} o.bindWindow   a window with no id yet, by its name, is put into a group by the person (src/server/conversation-ops.js bindConversation): its start owes that add no more
  */
-function create({ tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, bindWindow = () => { }, now = Date.now, log = () => { } } = {}) {
+function create({ tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, bindWindow = () => { }, open = () => TR.teamsOpen(process.env), now = Date.now, log = () => { } } = {}) {
   const began = now();   // (this start of VibeSpace: what a page makes from here on has that page behind it)
   /** the store, or why nothing can be done to it now */
   const store = (act) => { const tk = tasks(); return !tk ? no('not_ready', 'the server is still starting: try again in a moment') : tk.isHeldUnread() ? no('TASK_GROUPS_UNREAD', tk.unreadRefusal(act)) : { ok: true, tk }; };
@@ -97,6 +98,7 @@ function create({ tasks, sessions, keyOf, copyWaits = () => false, program, prog
   }
   /** `lead`: the key of a conversation that runs; none: the page starts a new one, and the group waits for it */
   async function make({ title, objective, parents, limits, lead = null } = {}) {
+    if (!open()) return no('teams_not_open', 'teams are not open in this version of VibeSpace yet: nothing was made');
     const h = store('a new team'); if (!h.ok) return h; const tk = h.tk;
     if (typeof title !== 'string' || !title.trim()) return no('title_missing', 'give the team a name');
     if (objective !== undefined && typeof objective !== 'string') return no('bad_args', 'what a team is about is a text');

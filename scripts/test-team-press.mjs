@@ -16,6 +16,7 @@ const require = createRequire(import.meta.url), at = (f) => require(path.join(RE
 const say = console.log.bind(console), cry = console.error.bind(console), { ok, report } = checker({ log: say, err: cry }), same = (a, b) => J(a) === J(b);
 process.env.HOME = scratchHome('tpress-home');
 delete process.env.CODEX_HOME; delete process.env.CLAUDE_CONFIG_DIR;
+process.env.VIBESPACE_TEAMS_OPEN = '1';   // (teams are not open yet, 主开发 r18771: how that is, as it ships ⇒ test-team-page ⑯)
 const PF = 'src/server/team-press.js', RF = 'src/routes/teams.js', OF = 'src/server/conversation-ops.js', CF = 'src/ws-create.js', WF = 'src/server/mounts-plugins-wiring.js';
 const TP = at(PF), TR = at('src/team-record.js'), OPS = at(OF), LOCK = at('src/claude-lock-capture.js'), { TaskGroupManager } = at('src/task-groups.js'), { capsOf } = at('src/backend-caps.js'), H = at('src/harnesses/index.js');
 const M = mutantCopies('team-press', REPO), without = (f, from, to, name) => M.load(f, anchored(text(f), from, to, name), name);

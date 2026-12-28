@@ -314,6 +314,7 @@ export function installSidebarTasks(SidebarClass) {
       if (!res.ok) throw new Error(`${res.status} ${res.statusText || 'request failed'}`);
       const data = await res.json();
       if (data?.error) throw new Error(String(data.error));
+      this._teamsOpen = data.teamsOpen === true;   // row B-5418: may a person make a team here (src/team-record.js); not said = no
       // lane task-group-fanout: …in the hub's order — the answer says where it sits ({epoch, seq}); it is dropped only when
       // a broadcast NEWER than it is already in the mirror, and the frames held while it was in flight are replayed after it
       if ((this._tasksGen || 0) !== gen && fetchVerdict(this._tasksMark, data) === 'drop') { this._tasksLoaded = true; this._tasksLoadErr = null; return; }
@@ -846,7 +847,7 @@ export function installSidebarTasks(SidebarClass) {
       { label: tr('Details…'), action: () => this.app.openTaskDetail(taskId) },
       { label: tr('Backlog & activity…'), action: () => this.app.openTaskLog(taskId, { tab: 'activity' }) },
       { label: team ? tr('New member…') : tr('New session in this task…'), action: () => this._openGroupSession(t) },   // B-06de cure: a gone machine refused by name
-      ...(team || t.archived ? [] : [{ label: tr('New team in this Task Group…'), action: () => this._openGroupSession(t, { team: true }) }]),   // row B-5418
+      ...(team || t.archived || !this._teamsOpen ? [] : [{ label: tr('New team in this Task Group…'), action: () => this._openGroupSession(t, { team: true }) }]),   // row B-5418
       { label: tr('Rename'), action: async () => {
         const n = await showInputDialog({ title: tr('Rename Task Group'), label: tr('Title'), value: t.title, confirmText: tr('Rename') });
         if (n && n.trim() && n.trim() !== t.title) this._taskUpdate(taskId, { title: n.trim() });

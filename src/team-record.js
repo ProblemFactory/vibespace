@@ -19,6 +19,12 @@
 // answers that very argument where nothing changes, so a caller knows by `===` that there is nothing to write.
 const { sameConversation, conversationOf } = require('./task-membership.js');
 
+/** ARE TEAMS OPEN TO PEOPLE (主开发 r18771). They are built and NOT OPEN YET: their parts come one by one, and a person gets them together. This is the one place that says so, and `OPEN = true` is what opens them.
+ *  Closed, nobody makes a team: the hub refuses it by name (src/server/team-press.js make) and tells the page (GET /api/tasks `teamsOpen`), which draws none of its doors to a new one. A team that stands is whole either way.
+ *  No setting says it. The knob in the hub's own environment is for the suites */
+const OPEN = false;
+const teamsOpen = (env) => OPEN || env.VIBESPACE_TEAMS_OPEN === '1';
+
 const MOST = Object.freeze({ least: 1, most: 50, usual: 5 });
 const ROWS_MAX = 400, LIST_MAX = 40, WORDS_MAX = 300, FOLDERS_MAX = 200, SEEN_MAX = 200;
 /** how far a member may go by itself: as far as its lead, or no step without the person */
@@ -217,4 +223,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, isTeam, read, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, isTeam, read, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

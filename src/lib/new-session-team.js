@@ -69,9 +69,9 @@ export function installNewSessionTeam(App) {
   };
   /** the agent programs of the form, in its order */
   App.prototype._nsAgents = function () { return [...($('input-backend')?.options || [])].filter((o) => !o.hidden && !terminalOnly(o.value)).map((o) => o.value); };
-  /** THE SWITCH. What each side held stays with it: the groups picked for a conversation, what a team was to be about */
+  /** THE SWITCH. What each side held stays with it: the groups picked for a conversation, what a team was to be about. While teams are not open (src/team-record.js) there is no such side: whatever door asks for it, a form that was kept too, the form stays a conversation's */
   App.prototype._nsWhat = function (what) {
-    const ns = this._ns; if (!ns || (what === 'team') === !!ns.team) return;
+    const ns = this._ns; if (!ns || (what === 'team') === !!ns.team || (what === 'team' && !this.sidebar?._teamsOpen)) return;
     if (what === 'team') {
       const may = parentsFor(this.sidebar?._taskBoardOrder?.() || []).map((g) => g.id), first = ns.taskIds.find((id) => may.includes(id)); ns.convIds = ns.taskIds;
       ns.team = ns.teamKept || { about: '', lead: null, form: formOf(null, this._nsAgents()), open: false, who: null, parent: first ? [first] : [] };
@@ -117,7 +117,7 @@ export function installNewSessionTeam(App) {
   App.prototype._nsPaintTeam = function () {
     this._nsTeamSetup(); const dlg = $('dialog-new-session'), what = $('ns-what'), row = $('row-team'), lim = $('ns-team-limits'); if (!what || !row || !lim) return;
     const shell = terminalOnly($('input-backend')?.value || 'claude'), team = shell ? null : this._nsTeam(), name = $('input-session-name');
-    const leads = this._nsLeads(), line = $('ns-leads'); what.classList.toggle('hidden', shell || !!leads); if (line) { line.classList.toggle('hidden', !leads); line.textContent = leads ? t('This conversation will lead the team “{team}”.', { team: leads.title }) : ''; } dlg.classList.toggle('ns-leads-team', !!leads); dlg.classList.toggle('ns-team', !!team); dlg.classList.toggle('ns-team-has-lead', !!(team && team.lead));
+    const leads = this._nsLeads(), line = $('ns-leads'); what.classList.toggle('hidden', shell || !!leads || !this.sidebar?._teamsOpen); if (line) { line.classList.toggle('hidden', !leads); line.textContent = leads ? t('This conversation will lead the team “{team}”.', { team: leads.title }) : ''; } dlg.classList.toggle('ns-leads-team', !!leads); dlg.classList.toggle('ns-team', !!team); dlg.classList.toggle('ns-team-has-lead', !!(team && team.lead));
     for (const b of what.querySelectorAll('button[data-what]')) { const on = (b.dataset.what === 'team') === !!team; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     const label = document.querySelector('#row-session-name .ns-lab > span'); if (label) label.textContent = team ? t('Team name') : t('Session Name');
     const go = dlg.querySelector('.btn-create'); if (go) go.textContent = team ? t('Create') : t('Create Session');

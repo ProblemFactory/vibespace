@@ -33,6 +33,7 @@ const NO = {
   lead_changed: () => t('Another conversation leads by now: nothing was changed'),
   TASK_GROUPS_UNREAD: () => t('Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.'),
   not_ready: () => t('VibeSpace is still starting. Try again in a moment.'),
+  teams_not_open: () => t('Teams are not open yet: nothing was made'),
 };
 /** does this page have words of its own for that code */
 export const knowsNo = (code) => typeof code === 'string' && Object.hasOwn(NO, code);

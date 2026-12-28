@@ -20722,6 +20722,7 @@ export default {
   "a conversation that runs": "用已有的对话",
   "chosen like a new conversation": "和新建一个对话一样选",
   "VibeSpace is still starting. Try again in a moment.": "VibeSpace 还在启动，请稍后再试。",
+  "Teams are not open yet: nothing was made": "小组功能还没有开放，什么都没有建立",
   "Which Task Group it belongs to": "属于哪个任务组",
   "belongs to “{groups}”": "属于「{groups}」",
   "a Task Group by itself": "自己就是一个任务组",

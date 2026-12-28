@@ -74,7 +74,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     if (!caller || !caller.sessionKey) return no('not_in_team', 'this conversation has no id yet: send it one message first');
     if (caller.forkPending) return no('not_in_team', 'this copy of a conversation has no id of its own yet, so it is in no team: send it one message first');
     const tk = tasks(); if (!tk || tk.isHeldUnread()) return no('TASK_GROUPS_UNREAD', tk ? tk.unreadRefusal('an act in a team') : 'the Task Groups are not read yet: nothing was done, ask again in a moment');
-    const id = tk.teamsWith(caller.sessionKey).find((x) => !T || x === T) || null; if (!id) return no('not_in_team', 'this conversation is in no team that is at work. The person puts it into one, or makes one that it leads');
+    const id = tk.teamsWith(caller.sessionKey).find((x) => !T || x === T) || null; if (!id) return no('not_in_team', `this conversation is in no team that is at work. ${TR.teamsOpen(process.env) ? 'The person puts it into one, or makes one that it leads' : 'Teams are not open in this version of VibeSpace yet, so there is nothing to ask the person for'}`);
     const raw = tk.get(id), team = tk.ledOf(id), here = Array.isArray(raw.sessions) ? raw.sessions : [];
     return { ok: true, tk, T: id, raw, team, here, me: here.find((k) => sameConversation(k, caller.sessionKey)) };
   }

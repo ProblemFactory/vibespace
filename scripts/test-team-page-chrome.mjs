@@ -14,6 +14,7 @@
 //     the form with what was entered a press away
 //   ⑨ RED: the question of ⑤ taken out: the lead goes unasked
 //   ⑩ loaded again, in zh: the page stands on the tab it stood on, in Chinese; ⑪ a phone: the form, the list and the page, nothing wider than the screen
+//   ⑬ (before ⑫) CLOSED, AS IT SHIPS (主开发 r18771): the hub started again without the knob. No door to a new team is drawn or answers, and the teams that stand are whole; ⑫ runs over that hub
 //   ⑫ RED: ③'s rules about what was typed, and the one question of ④, taken out of the page and built anew: each of the four loses it, and two questions stand
 // What can be judged without a page ⇒ test-team-page (fast); a store that cannot be read ⇒ there too, and test-task-detail-chrome for the window's own words.
 //   SHOTS (--shots <dir> or VS_UI_SHOTS_DIR): form, list, members, settings, who leads, the question before an archive, the phone; en and zh
@@ -59,7 +60,9 @@ execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 const STUB = path.join(stubDir, 'claude'), STARTS = path.join(stubDir, 'starts.log'); fs.writeFileSync(STARTS, ''); fs.writeFileSync(STUB, teamStandIn({ dir: stubDir, sid: fixtureSid('0').slice(0, -12) }), { mode: 0o755 });
 const starts = () => fs.readFileSync(STARTS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
-const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+/** teams are not open yet (src/team-record.js): the knob opens them for this suite; ⑬ reads how it ships */
+const start = (log, open) => startHub({ root, tree: wt, port: PORT, log, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', ...(open ? { VIBESPACE_TEAMS_OPEN: '1' } : {}) } });
+let hub = start('hub', true);
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,960', `--user-data-dir=${profile}`, 'about:blank'], { env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome }, polls: 40, everyMs: 250 });
 let cleaned = false; const cleanup = () => { if (cleaned) return; cleaned = true; try { chrome.kill('SIGKILL'); } catch { } }; process.on('exit', cleanup);   // (the hub and everything it started end with hub-boot's own end)
 const pend = new Map(), pageErrors = [];
@@ -309,11 +312,31 @@ try {
   await evalJs(`(app.openTeam(${J(T)}, { tab: 'members' }), true)`); await see('its page, the members', fits(`${PAGE(T)} && ${PAGE(T)}.querySelector('.team-w-members')`), fit); await shot('members-phone-zh');
   await press('the tab Settings', TAB(T, 'settings')); await see('its page, the settings', fits(`${PAGE(T)} && ${PAGE(T)}.querySelector('.team-w-set')`), fit); await shot('settings-phone-zh');
 
+  await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await boot('en');
+  console.log('⑬ closed, as it ships');
+  {
+    const LINES = `[...document.querySelectorAll('.context-menu > *')].map((e) => e.textContent.trim()).filter(Boolean)`, put = `(document.querySelectorAll('.context-menu').forEach((e) => e.remove()), true)`;
+    const menu = async (expr) => { await evalJs(put); await evalJs(`(() => { const e = ${expr}, r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 12 })); return true; })()`); const l = await evalJs(LINES); await evalJs(put); return l; };
+    const GROUP = `(${IN_G}).querySelector('.folder-header')`, HAND = `${CARDS('Deckhand')}[0]`, LEADS = 'Let it lead a new team…', NEW = 'New team in this Task Group…';
+    const hand = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r) => hand.on('open', r)); hand.send(J({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, sessionName: 'Deckhand', taskIds: [G], reqId: 'hand' })); await see('a conversation that is of no team runs in the group', `${CARDS('Deckhand')}.length`, (v) => v === 1, 60000); hand.close();
+    const wide = { group: await menu(GROUP), card: await menu(HAND) }; ok(wide.group.includes(NEW) && wide.card.includes(LEADS), 'open, the menu of a group and the menu of its card each have their line', wide);
+    const stood = (await teams()).filter((g) => !g.led.making).map((g) => g.id).sort();   // (one that was never made whole goes at a start of the hub, open or closed: ⑧'s)
+    await cdp('Page.navigate', { url: 'about:blank' }); hub.stop({ signal: 'SIGTERM', hubOnly: true }); await see('the hub ended, and its conversations run on', () => hub.child.exitCode !== null || hub.child.signalCode !== null, (v) => v === true);
+    hub = start('hub-closed', false); ok(await hub.ready(), 'the hub answers, started as it ships', hub.notReady); await boot('en');
+    await see('the conversation is in its group', `${CARDS('Deckhand')}.length`, (v) => v === 1, 60000); await see('and it runs', () => menu(HAND), (v) => v.includes('Terminate'), 60000);
+    const shut = { group: await menu(GROUP), card: await menu(HAND) }; ok(J(shut.group) === J(wide.group.filter((l) => l !== NEW)) && !shut.card.includes(LEADS), 'closed, the menu of the group has that one line less, and the card does not offer to lead', { wide, shut });
+    await openForm(); const HEAD = `({ first: ([...${FORM}.querySelector('.ns-body').children].find((e) => e.getClientRects().length) || {}).className, what: ${shown('#ns-what')}, team: ${FORM}.classList.contains('ns-team'), go: ${CREATE}.textContent })`, ordinary = (v) => v.first === 'ns-cols' && !v.what && !v.team && v.go === 'Create Session';
+    await see('the form of a new session begins with its two columns: no switch, and no hole where it stood', HEAD, ordinary); await shot('form-closed-en'); await evalJs(`(app.hideDialogs({ keepNs: true }), app.showNewSessionDialog({ team: true, taskId: ${J(G)} }), true)`); await see('kept, and asked for as a team’s, it is a conversation’s', HEAD, ordinary); await evalJs(`(app.hideDialogs(), true)`);
+    const no = await api('POST', '/api/teams', { title: 'Nobody' }), list = await api('GET', '/api/tasks'); ok(no && no.ok === false && no.code === 'teams_not_open' && !('teamsOpen' in list) && !list.tasks.some((g) => g.title === 'Nobody') && J(list.tasks.filter((g) => g.led).map((g) => g.id).sort()) === J(stood), 'the hub refuses to make one by name; every team that stood stands', { no, stood, now: list.tasks.filter((g) => g.led).map((g) => g.id) });
+    await evalJs(`(app.openTeam(${J(T)}, { tab: 'settings' }), true)`); await see('the page of a team that stands opens with its settings, and the list draws it', `({ set: ${SET(T)}, list: ${LIST(T)} })`, (v) => v.set && v.set.there && v.set.name === 'Harbour team' && v.list && !!v.list.name, 60000);
+    const st = await stateOf(T), most = st.limits.most === 7 ? 8 : 7, set = await api('POST', `/api/teams/${T}/limits`, { limits: { ...st.limits, most }, base: st.stamp }); ok(set && set.ok && (await stateOf(T)).limits.most === most, 'and it is set as before', set);
+  }
+
   console.log('⑫ RED: the rules about what was typed, taken out');
   {
     const at = path.join(wt, 'src/lib/team-window.js'), put = (src, from, to, name) => anchored(src, from, to, name); let src = fs.readFileSync(at, 'utf8');
     src = put(src, "mine = box._stood !== undefined && box.value !== box._stood && box.value !== v && (under || personPut(box));", 'mine = under && box.value !== box._stood;', 'written-over'); src = put(src, ": facts ? null : no || t('Loading…');", ": no || (facts ? null : t('Loading…'));", 'one-bad-look'); src = put(src, "parent._html = null; if (!closed) draw(); };", "if (!closed) draw(); };", 'the-place-as-pressed'); src = put(src, 'if (asks) return; asks = true;', 'asks = true;', 'a-question-a-press'); src = put(src, '!busy && !ed.typing() && stamp', '!busy && stamp', 'over-the-hand');
-    fs.writeFileSync(at, src); execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' }); await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await boot('en');
+    fs.writeFileSync(at, src); execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' }); await boot('en');
     await evalJs(`(app.openTeam(${J(T)}, { tab: 'settings' }), true)`); await see('the page is there, on its settings', SET(T), (v) => v && v.there && v.name === 'Harbour team' && v.parent === G, 60000);
     await lose.save(T, 'RED (a box follows the hub whenever the hand has left it): the name that was not saved is gone, without a word', (v) => v.name === 'Harbour team' && !v.unsaved);
     await lose.place(T, 'RED (the list is not written again): the team is shown where it does not stand', (v) => v.parent === '');
