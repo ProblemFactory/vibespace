@@ -808,18 +808,19 @@ if (!CHROME) {
     const repeats = (() => {
       const mm = new MessageManager('sess-rep');
       const msgs = mm.convertHistory(Array.from({ length: 33 }, (_, i) => ({ ...FRAME, uuid: 'u-rep-' + i, session_id: 's-' + i })));
-      return JSON.stringify(msgs.filter((m) => m.content?.[0]?.initData));
+      return { cards: JSON.stringify(msgs.filter((m) => m.content?.[0]?.initData)), heard: mm.initsHeard, carded: mm.initsCarded };
     })();
     const rRep = await evaljs(`(() => {
       const list = document.getElementById('list');
       list.innerHTML = '';
       const r = new VS.ChatRenderers({ sessionId: 'view-x', backend: 'claude', messageList: list });
       let se = 0;
-      for (const msg of ${repeats}) { const out = r.renderSystemMsg(msg); if (out.el) list.appendChild(out.el); if (out.sideEffect && out.sideEffect.model) se++; }
+      for (const msg of ${repeats.cards}) { const out = r.renderSystemMsg(msg); if (out.el) list.appendChild(out.el); if (out.sideEffect && out.sideEffect.model) se++; }
       return { cards: list.querySelectorAll('.chat-msg-init').length, strips: list.querySelectorAll('.chat-init-warn').length, sideEffects: se };
     })()`);
-    ok(`a conversation whose 33 spawns all report the SAME frame draws ONE card and ONE health strip (round 1 drew 33 of each), while all 33 side effects still apply`,
-      rRep.cards === 1 && rRep.strips === 1 && rRep.sideEffects === 33, JSON.stringify(rRep));
+    // (主开发 r18270: a repeat makes no card, so there is one record to draw and its side effect applies once. That all 33 were heard is asked of the list itself: one that lost them would draw one card too)
+    ok(`a conversation whose 33 spawns all report the SAME frame draws ONE card and ONE health strip (round 1 drew 33 of each) with ONE side effect: 33 were heard, one was carded`,
+      rRep.cards === 1 && rRep.strips === 1 && rRep.sideEffects === 1 && repeats.heard === 33 && repeats.carded === 1, JSON.stringify({ ...rRep, heard: repeats.heard, carded: repeats.carded }));
 
     // MEMORY CLASSIFICATION IS ORDER-SENSITIVE (the loadHistory hoist). Same
     // card, same renderer — only "has the classifier been told yet" differs,
