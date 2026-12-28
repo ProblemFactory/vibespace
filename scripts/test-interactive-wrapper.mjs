@@ -4,7 +4,7 @@
 // hears. No program of a vendor is started.
 //   ① every recorded scene of the first lot (the second: test-interactive-more-wrapped) plays through the wrapper as recorded: its screens put together from a snapshot and changes, its calls, its words
 //   ② nobody listens for a while, then a new hub comes: the same screen, no call and no end of a plan lost, from the journal or, where that
-//     cannot be read, from the wrapper itself
+//     cannot be read, from the wrapper itself; so it is where the first hub read the wrapper's first words late
 //   ③ a plan: typed and sent while the answer still comes; stopped where one letter differs, nothing pressed to clean up; halted
 //   ④ the size is ours; keys only when no plan plays; a frame nobody knows is refused by its name; no row and no key in its log; a row the start asked
 //     for is told once; an Esc and the next key lie far enough apart to be two keys
@@ -53,7 +53,7 @@ console.log('② nobody listens, then a new hub');
 async function unheard(a) {
   a.onCall('PermissionRequest', () => a.HOLD); await a.ready(); a.write('go Y'); await a.rest(); const heard = a.t.session.state().heard; a.t.deaf(true); a.t.raw(`\n${JSON.stringify({ type: 'keys', id: 'lost', bytes: '\r' })}\n`);
   await a.until(() => a.asked().length === 1, 'the model is asked'); for (const end = Date.now() + 5000; Date.now() < end && !((a.side() || {}).hooks === 1);) await a.sleep(5); await a.sleep(300);
-  a.unheard = a.came('PermissionRequest').length; a.t.deaf(false); a.t.again(heard); await a.until(() => a.t.told.filter((o) => o.type === 'now').length > 1, 'the wrapper’s answer to a new hub'); a.now = a.t.told.filter((o) => o.type === 'now').pop();
+  a.unheard = a.came('PermissionRequest').length; a.t.deaf(false); const greeted = a.greeted = a.t.told.filter((o) => o.type === 'now').length; a.t.again(heard); await a.until(() => a.t.told.filter((o) => o.type === 'now').length > greeted, 'the wrapper’s answer to a new hub'); a.now = a.t.told.filter((o) => o.type === 'now').pop();
 }
 /** a call that begins a moment behind the last letter and is heard late: whoever judges by the bytes alone is at rest before it is known (first try of a whole run, 12-28: the scene «late» at load 63, behind a No in the terminal, as here). `hold` = who lets it through, and when */
 const lateHub = (hold) => (o) => create({ ...o, told: (f) => (f.type === 'call' && f.name === 'Interrupt' ? hold(() => o.told(f)) : o.told(f)) });
@@ -71,6 +71,7 @@ await Promise.all([
     ok(a.now.held.length === 1 && a.now.held[0].name === 'PermissionRequest' && a.now.held[0].body.tool_name === 'Bash' && a.now.facts.pid === a.t.told[0].pid, 'and is told which calls are still held, what stands in them, and whose they are', JSON.stringify(a.now));
     a.came('PermissionRequest')[0].reply(a.allow()); await a.until(() => a.came('Stop').length, 'its answer still reaches the program'); await a.rest(); ok(a.has(/^ran-Y$/), 'and its yes still reaches the program');
   }),
+  world('behind', ASK, async (a) => { await unheard(a); await a.until(() => a.came('PermissionRequest').length === 1, 'the question'); ok(a.greeted === 1 && a.now.held.length === 1, 'a hub that stood still as the program began greets its wrapper too, and so does the next one', [a.greeted, a.now]); }, { behind: 700 }),
   world('unread', ASK, async (a) => { await unheard(a); await a.until(() => a.came('PermissionRequest').length === 1, 'the question'); ok(a.t.told.filter((o) => o.type === 'missing').length === 0 && a.t.heard.some((l) => /could not be read/.test(l)), 'a journal nobody can read: the wrapper itself says its lines once more', JSON.stringify(a.t.heard)); }, { hub: blind, loses: true }),   // (and at the end, when the wrapper is no more, nobody can say what it said last)
 ]);
 

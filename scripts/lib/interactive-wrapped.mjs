@@ -16,18 +16,18 @@ const whole = (f) => ({ rev: f.rev, rows: f.rows, cursor: f.cursor, paste: !!f.p
 
 /** → a `terminal` for openBench. `hold` = which calls wait for an answer, and how long; `calls` = the start's data for them, whole, in its place; `program` = a small script of the test in place of the stand-in, given the address of the door. `hub` = the maker of the hub's half (a red one breaks a rule of it), `wrapper` = another wrapper file,
  *  `more` = other data of the start (marks, apart)
- *  `trusting` = at rest is judged by the bytes alone, as before (a red control)
+ *  `trusting` = at rest is judged by the bytes alone, as before (a red control) · `behind` = the first words of the wrapper are read so many ms late, as where this process stood still while the program began
  *  `kept` = the path of dtach: it keeps the wrapper as in the product, and the hub can go (`cut`) and come back (`back`); `loses` = calls may be refused */
-export function wrapped({ hub = require('../../src/server/interactive-session.js').create, wrapper = WRAPPER, program = null, hold = { PermissionRequest: 3600e3 }, calls = null, size = { cols: 100, rows: 30 }, kept = null, trusting = false, loses = false, more = {} } = {}) {
+export function wrapped({ hub = require('../../src/server/interactive-session.js').create, wrapper = WRAPPER, program = null, hold = { PermissionRequest: 3600e3 }, calls = null, size = { cols: 100, rows: 30 }, kept = null, trusting = false, loses = false, behind = 0, more = {} } = {}) {
   return ({ W: world, FAKE, args, env, events, called, word, ended, say, fault }) => {
     const pty = require('node-pty'), journal = path.join(world.ROOT, 'wrapper.journal'), meta = path.join(world.ROOT, 'wrapper.json');
     const start = { calls: calls || Object.fromEntries(events.map((ev) => [ev, { hold: hold[ev] || 0 }])), words: [133, 7501], answers: [{ osc: 7501, ask: '?', say: '?' }], ...more };
-    const argv = [process.execPath, wrapper, journal, meta, process.execPath, program || FAKE, ...(program ? ['__VIBESPACE_DOOR__'] : args)], sock = path.join(world.ROOT, 'data', 'sockets', 'one'); let proc = null, gone = false, first = null;
+    const argv = [process.execPath, wrapper, journal, meta, process.execPath, program || FAKE, ...(program ? ['__VIBESPACE_DOOR__'] : args)], sock = path.join(world.ROOT, 'data', 'sockets', 'one'); let proc = null, gone = false, first = null, greeted = false, late = behind ? [] : null;
     let shown = null, asked = false, counts = null, keysOut = 0, deaf = false, facts = null, last = Date.now(), lines = 0, half = 0, answers = 0; const open = new Map(), told = [], heard = [], wrote = [];
     /** this hub's own end of it: the wrapper itself, or a client of dtach */
     function join([file, ...rest], more = {}) {
       const p = proc = pty.spawn(file, rest, { ...size, cwd: world.PROJ, env: { ...env, ...more }, name: 'xterm-256color' });
-      p.onData((d) => { if (p !== proc) return; last = Date.now(); lines++; if (first) first(); if (!deaf) session.feed(d); });
+      p.onData((d) => { if (p !== proc) return; last = Date.now(); lines++; if (first) first(); if (late) { if (late.push(d) === 1) setTimeout(() => { const all = late; late = null; for (const x of all) session.feed(x); }, behind); return; } if (!deaf) session.feed(d); });
       p.onExit((e) => { if (p !== proc) return; proc = null; gone = true; if (!told.some((o) => o.type === 'exit')) say('WRAP', e); session.gone(); });
     }
     const page = { send(text) {
@@ -71,7 +71,7 @@ export function wrapped({ hub = require('../../src/server/interactive-session.js
     const make = (n, who = '') => { const mine = half; return counted(hub({ sessionId: 'made', journal, heard: n, who, write: (t) => { if (!proc || mine !== half) return false; wrote.push((/"type":"([\w-]+)"/.exec(t) || [])[1]); proc.write(t); return true; }, log: (l) => { heard.push(l); say('HUB', l); }, told: (o) => { if (mine === half) hear(o); } })); };
     function hear(o) {
       told.push(o); last = Date.now(); if (o.type === 'call' ? !o.until && o.name !== 'SessionStart' : o.type === 'call-end' && o.by !== 'program') answers++;   // the calls that have their answer: what was held once it ended, unless the program itself closed it. (The first call goes by a command, and the stand-in counts what went by http)
-      if (o.type === 'facts') { facts = o; if (!asked) { looks(); session.hello(); } }
+      if (o.type === 'facts') { facts = o; if (!asked) looks(); if (!greeted) { greeted = true; session.hello(); } }   // the hub greets whoever speaks first, as in the product. (Whoever asked whether all is at rest may have asked for a screen before this line was read: then nobody greeted, and a scene that counts the answers waited for one that could not come. First try of a hosted run, 12-28)
       else if (o.type === 'now') facts = o.facts;
       else if (o.type === 'word') word(o.osc, o.text);
       else if (o.type === 'call') { const c = called(o.name, o.body, { answer: (j) => { if (o.until) session.answer(o.id, j); }, refuse: () => fault('the wrapper refuses no call'), broken: () => fault('the wrapper breaks no call off') }); open.set(o.id, c); }
