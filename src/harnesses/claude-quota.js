@@ -410,6 +410,7 @@ function classifyServeFailure(info = {}) {
 }
 module.exports = { projectReset, WEEK_SEC, unscopedWeeklyTypes: UNSCOPED_WEEKLY_TYPES, capFamilies: CAP_FAMILIES,
   normalize,
+  statesOverage: true, // its limit reports say whether paid overage is in use (`overageStatus`, `isUsingOverage`): src/rate-limit-capture.js books it, src/readings-proof.js waits for it
   predict: 'claude', // its prediction adapter, by name (src/harnesses/predict-adapters.js)
   signalFromStream,
   // THE ROW ITS READS ANSWER TO (lane usage-predict, 2026-11-16 — one row per vendor): every Claude usage read (the ⟳, the popup's

@@ -34,7 +34,7 @@ const STORES = Object.freeze({
   'session-status.write': row('write', 'session-status', 'src/session-status.js', ['_save']),   // through the store writer (lane hub-loop-stalls commit 2)
   'reset-claims.write': row('write', 'usage-reset-claims', 'src/usage-reset-claim.js', ['save']),   // through the store writer (lane account-reset-door K2)
   'usage-cache.write': row('write', 'usage-cache.json', 'src/usage-routes.js', ['writeUsageCache']),   // through the store writer (B-360d part 3 U2)
-  'usage-readings.write': row('write', 'usage-cache/<account>.json, .window-<account>, .apiwin-<account>', 'src/usage-cache-folder.js', ['hand']),   // B-574d U2b (主开发 r18249): the accounts' readings and their two window files, through the store writer
+  'usage-readings.write': row('write', 'usage-cache/<account>.json and its two window files', 'src/usage-cache-folder.js', ['hand']),   // B-574d U2b (主开发 r18249): the accounts' readings and their two window files, through the store writer
   'door-reads.write': row('write', 'usage-cache/.door-reads-<account>', 'src/door-reads.js', ['bumpDoorRead', 'noteDoorAnswer']),   // through the store writer, awaited before the read (lane usage-predict, law A3)
   'models.write': row('write', 'usage-cache/__models__', 'src/server/cli-env.js', ['writeModels']),   // through the store writer (lane lg-providers, B-f276 s1126: the hub's learned models list — exclusive after a «missing» read, its mark sticky to the first landing)
   'session-status.read': row('read', 'session-status', 'src/session-status.js'),

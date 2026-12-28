@@ -443,6 +443,7 @@ function settleLive(session, result) {
 
 module.exports = {
   normalize: normalizeCodexRateLimit,
+  statesOverage: false, // its limits name a spend control and credits, never that paid overage is running
   predict: 'codex', // its prediction adapter, by name (src/harnesses/predict-adapters.js)
   readLive, settleLive, // the live read the engine calls for any harness that declares it (above)
   liveWaiting: (session) => !!(session && Array.isArray(session._codexLimitsWaiters) && session._codexLimitsWaiters.length),   // r3285 (2): a reply that answers a live read (account/rateLimits/read: the vendor's whole statement)

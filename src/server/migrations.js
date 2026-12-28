@@ -1238,6 +1238,11 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
       note: "WHAT 2.369.460 KEPT OF LONG CONVERSATIONS GOES (主开发 r17980). Where the setting history.rangeCards was on, data/kept-seeds holds what the hub's reading of each long conversation had learned, of archived ones too. Since .462 nothing is kept, and nobody reads that folder, sweeps it or drops from it. NOT SET ASIDE, for it is a cache and never the only copy of anything: every state in it is made from the conversation's own file. ONE STEPPED pass, off the loop: the files that store wrote, by its own names (a state, the index, a temp of either), then the folder, if nothing else stands in it. A file of another name stays, and the folder with it. One that would not go is not recorded: the next start tries again. No folder: one look",
       run() { return keptSeedsGone(path.join(dataDir, 'kept-seeds')); },
     },
+    {
+      id: require('../readings-proof.js').ROW,
+      note: "A HUB THAT SAYS HOW THE ACCOUNTS' READINGS STAND HAS RUN HERE (row B-574d U2b, 主开发 r16135). It changes nothing: its row is the fact. data/hub-run.json carries the field `readings` from this version on, so at a later start a record that is gone or cannot be read is no older version's, and every account is held to one automatic turn at a time until its program has stated overage (src/server/readings-mark.js, which reads this row before the migrations run).",
+      run() { return { noted: true }; },
+    },
   ];
   /** 2026-12-kept-seeds-gone, its pass: sixteen files at a time, said in one line with their size (no folder: nothing is said) */
   async function keptSeedsGone(dir) {

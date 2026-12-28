@@ -128,7 +128,7 @@ const { feedPeerCard, resolveOffersOf } = require('../normalizers'); // the rebu
 // rate-limit-capture and read by nobody). PURE; the spend authorizer and
 // the two panels ask the same function.
 const { overageState, pinPaysOf } = require('../spend-authorizer.js');
-const { isPictureWhy } = require('../spend-authorizer.js');   // B-54e3 c3a: the two waits for what the hub knows of who pays
+const { isPictureWhy, isLineWhy } = require('../spend-authorizer.js');   // B-54e3 c3a: the two waits for what the hub knows of who pays
 const { isPress } = require('../write-origin.js');   // B-ca30 (the owner's A, 主开发 r13566): a person's press — minted at its door, this request only — makes a restart attended
 const { captureRateLimitEvent, keepOwnIdentity, resolveModelCapLane, lanesSnapshot, lanesOf } = require('../rate-limit-capture.js'); // was a FREE IDENTIFIER since extraction #5 — passive rate_limit_event capture silently dead for 3 days (5th lost binding; the try/catch swallowed the ReferenceError into a log line). The PARSE now reaches the engine through the claude harness's quota.signalFromStream (S4) — one classifier per harness.
 // ── THE harness registry (S4, docs/design-harness-plugins.md §2.4): each
@@ -5076,7 +5076,7 @@ const whoAsks = (poolId, t, s) => (!t.once && passAsks(poolId, t, s) ? 'asked ag
 const _restartsForLedger = new Map();   // server id → { poolId, t, cross, why, places: whose lift it waits for, key: the account it was judged on (null: not known) }
 let _offRestartsForLedger = null;
 function holdRestartForLedger(poolId, t, why = 'ledger-unwritten', places = null, key = null) {
-  if (!_restartsForLedger.has(t.serverId)) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; asked again when ${why === 'picture-old' ? 'what the hub knows of who pays is read again' : why === 'picture-next' ? 'the turn before it on its account has answered' : 'the spend ledger is written'}`);
+  if (!_restartsForLedger.has(t.serverId)) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; asked again when ${why === 'picture-old' ? 'what the hub knows of who pays is read again' : isLineWhy(why) ? 'the turn before it on its account has answered' : 'the spend ledger is written'}`);
   _restartsForLedger.set(t.serverId, { poolId, t, cross: typeof t.go === 'function' || typeof t.waited === 'function', why, places, key });
   if (!_offRestartsForLedger) _offRestartsForLedger = require('./spend-guard.js').onGateFree(({ whys = [], places: at = null } = {}) => { if (whys.includes('ledger-unwritten') || whys.some(isPictureWhy)) askRestartsAtLanding(whys, at); });
   if (isPictureWhy(why)) require('./spend-guard.js').noteGateWait(why, places);   // it is kept for that lift, and says so (once it listens: a lift said meanwhile is said again)
@@ -7090,7 +7090,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
 /** A `rate_limit_event` from either feed — taken only when it is a LIVE fact
  *  (gateLiveFact: a backlog's reading describes a window as it WAS). */
 function recordRateLimitEvent(session, msg) {
-  return gateLiveFact(session, msg, 'rate_limit_event', () => { const r = recordRateLimitEventNow(session, msg); spendGuard.turnSpoke(session); return r; });   // B-54e3 c3a (M4): its turn's first word on its account
+  return gateLiveFact(session, msg, 'rate_limit_event', () => { const r = recordRateLimitEventNow(session, msg); spendGuard.turnSpoke(session, { ended: false }); return r; });   // B-54e3 c3a (M4): its turn's first word on its account
 }
 // ── THE OWNER's FIVE-HOUR REPORT (主开发 r8606 / r8610, lane bl-accounts, the 2.369.430 hotfix) ─────────────────────────────────────
 // A FIVE-HOUR WINDOW IS WRITTEN ON A MEMBER ONLY AS THAT MEMBER's OWN. A record names no account, and a hot move keeps the program
@@ -7378,6 +7378,7 @@ function recordRateLimitEventNow(session, msg, known = false) {
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, now: tR, hint: capHint, ownAfter, producer: session._webuiId ? 'ev:' + session._webuiId : null });
     if (r.unknownType) { global.__vsEvent?.('rate-limit-event-unknown-type', r.unknownType); postCheck(); return; }
     if (own5h && r.ok && _heldFiveHour.has(writeKey)) _heldFiveHour.delete(writeKey);
+    if (r.ok && r.overageStated) spendGuard.overageStated([writeKey, ...usageIdentityAccountIds(writeKey)]);   // B-574d U2b (N4): the word an account waits for since a kill of the hub, by whom its reading was booked to
     if (r.ok) session._usageHeard = usageAnswer.heardAfter(session._usageHeard, ev.windows ? lanesSnapshot(ev, { named: true }) : { [ev.kind]: { utilization: ev.utilization, resetsAt: ev.resetsAt } }, writeKey, tR);   // what THIS chat heard, and when: a later answer out of the program's memory is dated by it (src/server/usage-answer.js)
     if (wo && r.ok) noteWallWrite(session, writeKey, tW, wo);   // r8387 (a)
     if (ev.status !== 'rejected' && r.ok && r.wroteReading) { try { accounts.confirmLink && accounts.confirmLink(session._accountId, session._webuiId, writeKey); } catch { } }   // L2: the program reached that member

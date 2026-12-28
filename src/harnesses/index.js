@@ -74,6 +74,9 @@ function assertQuotaContract(id, quota, { full = true } = {}) {
   // (the core reaches adapters only through predict-adapters.js: the three built-in sources — the said limit; the safe direction)
   const predictErrs = (!full && quota.predict === undefined) ? [] : predictShapeErrs(quota.predict);
   if (predictErrs.length) throw new Error(`harness '${id}': quota.predict — ${predictErrs.join('; ')}`);
+  // B-574d U2b (主开发 r18262): DOES ITS PROGRAM STATE PAID OVERAGE AT ALL — true or false, no harness left out: after a kill of the hub an account waits for that
+  // word before its automatic turns go side by side again (src/readings-proof.js), and nobody may wait for a word that cannot come
+  if (typeof quota.statesOverage !== 'boolean' && (full || quota.statesOverage !== undefined)) throw new Error(`harness '${id}': quota.statesOverage must be true or false (does its program state paid overage?)`);
   // lane auto-resume-bulk: the harness's typed "the model was overloaded" values (optional; absent = it reports none)
   if (quota.overloadErrors !== undefined && !(Array.isArray(quota.overloadErrors) && quota.overloadErrors.every((x) => typeof x === 'string' && x))) throw new Error(`harness '${id}': quota.overloadErrors must be a list of non-empty strings when declared`);
   if (!QUOTA_PROBE_RUNGS.includes(quota.probe)) throw new Error(`harness '${id}': quota.probe must be one of ${QUOTA_PROBE_RUNGS.map(String).join('|')} (got ${String(quota.probe)})`);

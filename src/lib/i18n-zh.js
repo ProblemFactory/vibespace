@@ -15972,6 +15972,15 @@ export default {
   "Could not delete the file — {reason}": "无法删除文件——{reason}",
   // lane job-secrets-retire r3: both names present (2026-10-job-secrets-retired) + a failed boot migration's ONE For-you item (src/migration-runner.js)
   "Two files hold secrets for background jobs and nothing was moved: {from} and {to}. Move one of them out of data/ (or delete it), then restart — VibeSpace never chooses between your files.": "有两个文件存着后台工作任务的密钥，什么都没有移动：{from} 和 {to}。把其中一个移出 data/（或删除它），然后重启——VibeSpace 绝不替你在这两个文件之间做选择。",
+  "Automatic turns go one at a time on some accounts: VibeSpace was ended before their newest usage readings were saved": "有些账号上的自动回合逐个进行：VibeSpace 在保存它们最新的用量读数之前就被终止了",
+  "Automatic turns go one at a time on each account: the disk did not take VibeSpace's own record at this start": "每个账号上的自动回合逐个进行：这次启动时，磁盘没有写入 VibeSpace 自己的记录",
+  "Whether paid overage is in use is not known for: {names}. Until an account's program has said so in a turn, turns nobody typed go one at a time on it: each waits until the one before it has ended, ten minutes at the most. Turns you type go at once.": "不知道以下账号是否正在按付费超额计费：{names}。在账号的程序于某个回合里说明之前，没有人输入的回合在该账号上逐个进行：每个都等前一个结束，最多等十分钟。你输入的回合立即进行。",
+  "That record tells the next start whether VibeSpace was stopped or was ended suddenly. It is written again until the disk takes it.": "下次启动时，这份记录说明 VibeSpace 是正常停止还是突然终止。它会一直重写，直到磁盘写入为止。",
+  "This notice closes by itself.": "本通知会自行关闭。",
+  "{n} go by themselves, one after another": "{n} 个会自行逐个继续",
+  "{member}: {n} of these continue later, by themselves and one after another. VibeSpace was ended before this account's newest usage reading was saved, so each waits until the one before it has ended, ten minutes at the most.": "{member}：其中 {n} 个稍后自行逐个继续。VibeSpace 在保存该账号最新的用量读数之前就被终止了，所以每个都等前一个结束，最多等十分钟。",
+  "VibeSpace cannot save the accounts' usage readings: the disk of its data folder does not take them ({code})": "VibeSpace 无法保存账号的用量读数：数据文件夹所在的磁盘没有写入（{code}）",
+  "It goes by what it holds and tries again by itself. If VibeSpace is ended now, the next start does not know what was learned since: automatic turns would go one at a time on each account until its program has said whether paid overage is in use. Check that this disk has room and can be written.": "VibeSpace 按内存中的读数继续工作，并会自行重试。如果此时 VibeSpace 被终止，下次启动就不知道此后得知的内容：在账号的程序说明是否正在按付费超额计费之前，每个账号上的自动回合会逐个进行。请检查该磁盘是否有空间、是否可写。",
   "A data migration failed at startup: {id}": "一项数据迁移在启动时失败：{id}",
   "Data migrations did not run at startup: {file} could not be read": "数据迁移在启动时没有运行：读不出 {file}",   // lane lg-group-parents r3244: the unread ledger's For-you item
   "Its bytes do not hold a migration ledger, and it does not mend by itself: restore it from a copy, or move it aside — every migration then runs again at the next start.": "它的内容不是迁移记录，也不会自行修复：请从备份恢复它，或把它移到别处——下次启动时所有迁移会重新运行。",   // lane lg-group-parents r3244: the unread ledger's For-you item

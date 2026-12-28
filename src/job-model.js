@@ -1237,7 +1237,7 @@ const NOTIF_TAIL_DETAIL = Object.freeze({
 });
 function notifTailSentence(items) {
   const list = Array.isArray(items) ? items : [];
-  const SPEND_WHY = { 'ledger-held-elsewhere': 'spend-held', 'ledger-lock-unwritable': 'spend-lock', 'ledger-lock-unreadable': 'spend-lockread', 'ledger-unreadable': 'spend-ledger', 'ledger-unwritten': 'spend-unwritten', 'payer-unknown': 'spend-payer', 'picture-old': 'spend-picture', 'picture-next': 'spend-next' };
+  const SPEND_WHY = { 'ledger-held-elsewhere': 'spend-held', 'ledger-lock-unwritable': 'spend-lock', 'ledger-lock-unreadable': 'spend-lockread', 'ledger-unreadable': 'spend-ledger', 'ledger-unwritten': 'spend-unwritten', 'payer-unknown': 'spend-payer', 'picture-old': 'spend-picture', 'picture-next': 'spend-next', 'overage-unproven': 'spend-next' };
   const kindOf = (h) => (h && h.kind === 'spend-cap' && SPEND_WHY[h.why]) || (h && h.kind === 'not-reachable' && h.unanswered === true && 'unanswered') || (h && h.kind) || 'not-running';   // nobody knows that the agent «did not accept» a frame that got no answer
   const kinds = [...new Set(list.map((n) => kindOf(n && n.held)))];
   const base = kinds.length === 1 && NOTIF_TAIL[kinds[0]] ? NOTIF_TAIL[kinds[0]] : 'These were held until now (' + kinds.join(', ') + ').';

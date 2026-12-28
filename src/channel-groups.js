@@ -754,7 +754,7 @@ const LOG_LATE = 'the group\'s messages could not be read in time';   // B-574d:
 const lateReason = (ms) => `held — sent in about ${sentInS(ms)} s (${LOG_LATE})`;
 const unparkedReason = (rule) => `${rule || 'rate floor'} — it reaches them on their next turn instead`;
 /** …of one that waits for its account (B-54e3 c3a): the park asks it once that is over */
-const liftReason = (why) => `${why === 'picture-next' ? 'turns nobody typed go one at a time on one account, and another one is out on it' : why === 'picture-old' ? 'who would pay for it could not be read lately' : 'the spend gate cannot judge it just now'} — sent by itself once that is over`;
+const liftReason = (why) => `${why === 'picture-next' || why === 'overage-unproven' ? 'turns nobody typed go one at a time on one account, and another one is out on it' : why === 'picture-old' ? 'who would pay for it could not be read lately' : 'the spend gate cannot judge it just now'} — sent by itself once that is over`;
 const blockedReason = (why, rule) => `${why || 'not running'} — rides its next turn${rule ? ` (${rule})` : ''}`;   // the pace parks only a wake that COULD fire (acceptance r4, P13); `why` is the target's own truth, never «not running» for a live session (r5, P18)
 /** May `sender` wake `member` at `at`? → {ok:true} | {ok:false, why, rule, retryInMs, reason}. `retryInMs` = the instant
  *  this verdict flips under THIS ledger: the later of the pair's 30-s floor and the sender's next per-minute slot (a

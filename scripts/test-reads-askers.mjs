@@ -118,7 +118,8 @@ console.log('\n④ EVERY DOOR BY WHICH ONE MODULE LETS ANOTHER LISTEN');
     'src/usage-cache-folder.js onReply': B + 'the readings\' folder has replied', 'src/server/spend-guard.js onLimitsWritten': B + 'the spending limits are changed', 'src/server/spend-guard.js onGateFree': B + 'the spend guard may judge again, and nobody waits',
   };
   // …and one of theirs that nobody hears in this world, with why it has no row
-  const UNHEARD = { 'src/server/spend-guard.js onLedgerStuck': 'a turn has waited long for its record or for what the hub knows of who pays (B-54e3 c3a), or that write has failed: the delivery ladder alone hears it' };
+  const UNHEARD = { 'src/server/spend-guard.js onLedgerStuck': 'a turn has waited long for its record or for what the hub knows of who pays (B-54e3 c3a), or that write has failed: the delivery ladder alone hears it',
+    ...Object.fromEntries(['src/server/spend-guard.js onProven', 'src/server/spend-guard.js onTaken', 'src/usage-cache-folder.js onSaved'].map((x) => [x, 'B-574d U2b: an account is proven or waited for, the spend ledger is taken over, a reading is on the disk — src/server/readings-mark.js alone hears it, from memory: a notice, or the hub\'s run record at a stop'])) };
   // WHO HEARS THEM: every call of one of these names in the hub's process, by where it stands: «file name» → how many. What a listener asks is in the row of its door only where the world has it
   const LISTENS = {
     'of the measured chain: they listen in the measured world, and the row of their door is what they ask': {
@@ -147,6 +148,11 @@ console.log('\n④ EVERY DOOR BY WHICH ONE MODULE LETS ANOTHER LISTEN');
       'src/server/stash-handover.js onGateFree': 1,
       'src/server/delivery-wake.js onGateFree': 1,
       'src/server/worker-dispatch.js onGateFree': 1,
+    },
+    'the readings\' word in the hub\'s run record: not in the measured world; it asks nothing of the disk at such a word': {
+      'src/server/readings-mark.js onProven': 1,
+      'src/server/readings-mark.js onTaken': 1,
+      'src/server/readings-mark.js onSaved': 1,
     },
     'the usage routes, which take the folder\'s reply into the ledger: not in the measured world — NOT MEASURED': {
       'src/usage-routes.js onReply': 2,

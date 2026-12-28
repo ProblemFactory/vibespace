@@ -17,6 +17,7 @@ const NULL_QUOTA = Object.freeze({
   probe: null,
   classifyAuthFailure: () => false,
   classifyServeFailure: () => null,
+  statesOverage: false, // …nor paid overage: nobody waits for its word on it (src/readings-proof.js)
   predict: Object.freeze({ none: 'states no quota' }), // the prediction adapter (usage-predict pick 3): nothing to predict
   toLimitSet: ({ identity = null, source = null, fetchedAt = null } = {}) =>
     makeLimitSet({ identity, source, fetchedAt, limits: [] }),

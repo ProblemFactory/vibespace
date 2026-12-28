@@ -137,8 +137,8 @@ function guardOf(sc, { dir = null, G = GUARD, todos = forYou(), more = {} } = {}
 
 // ── THE RIGS ──
 // (b) the timed continue: the real timer's tick over a real wait
-function timedRig(sc, G, { ARm = AR, onSend = null, more = {} } = {}) {   // `more`: what the hub hands the continue besides (its gate)
-  const sent = [], asked = [], dir = path.join(ROOT, 'ar' + (++guards)); fs.mkdirSync(dir);
+function timedRig(sc, G, { ARm = AR, onSend = null, more = {}, from = null } = {}) {   // `more`: what the hub hands the continue besides (its gate) · `from`: the hub started again over an earlier rig's folder
+  const sent = [], asked = [], dir = from ? from.dir : path.join(ROOT, 'ar' + (++guards)); if (!from) fs.mkdirSync(dir);
   const ar = ARm.create({
     dataDir: dir, activeSessions: sc.sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), log: () => { }, notify: () => { }, broadcast: () => { },
     noMemberOf: (s) => sc.eng.noMemberOf(s), payerUnknownOf: (s) => sc.eng.payerUnknownOf(s), payerOf: (s) => sc.eng.payerOf(s), fireIdentity: (id, s) => sc.eng.fireIdentityFor(s),
@@ -150,7 +150,7 @@ function timedRig(sc, G, { ARm = AR, onSend = null, more = {} } = {}) {   // `mo
     sendToSession: (id, s, text) => { sent.push({ id, text }); if (onSend) onSend(id); return true; }, ...more,
   });
   let resets = 0;   // of the moment it is armed: a wait whose reset has passed is never armed
-  return { ar, sent, arm: () => { resets = Date.now() + 60e3; return ar.armIfEnabled(sc.sid, sc.s, resets, '5h limit'); }, fire: async (n = 1) => { const a0 = asked.length, s0 = sent.length, was = (ar.statusFor(sc.sid) || {}).armed === true; ar.tick(resets + AR.GRACE_MS + n); if (was) await until(() => sent.length > s0 || (asked.length > a0 && asked[asked.length - 1] === false)); else await tick(); return sent.length; } };
+  return { ar, sent, dir, arm: () => { resets = Date.now() + 60e3; return ar.armIfEnabled(sc.sid, sc.s, resets, '5h limit'); }, fire: async (n = 1) => { const a0 = asked.length, s0 = sent.length, was = (ar.statusFor(sc.sid) || {}).armed === true; ar.tick(resets + AR.GRACE_MS + n); if (was) await until(() => sent.length > s0 || (asked.length > a0 && asked[asked.length - 1] === false)); else await tick(); return sent.length; } };
 }
 // (c) the wake of a stopped conversation: the real park, line, start and hand-over; (d) the hand-over of a live one's kept messages
 let rigs = 0;

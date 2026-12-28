@@ -101,6 +101,7 @@ function workflowRunLine(run) {
  *  identity the continue lands on (null when unknown), `run` = the Workflow run the limit cut short (B-3437; null = none —
  *  the words are today's, exactly). */
 function continuePromptFor(note, account, run = null) {
+  if (note && note.cls === 'overload') return CONTINUE_PROMPT_OVERLOAD;   // B-574d U2b: one of a press, continued later (pressContinueNotice)
   const name = account == null ? '' : toAgentText(account, { kind: 'line', max: CONTINUE_ACCOUNT_MAX }).trim();
   const head = note && note.cls === 'switched'
     ? CONTINUE_PROMPT.switched.replace('{account}', () => (name ? `the account "${name}"` : 'another account'))
@@ -252,6 +253,8 @@ function continueNoticeFor({ kind, armReason, label, moved = false, cause = null
   if (/^account usable again/.test(r)) return { cls: 'switched', text: `账号 ${who} 已恢复可用，已自动继续这个任务。` };
   return { cls: 'reset', text: '用量上限已重置，已自动继续这个任务。' };
 }
+/** PURE (B-574d U2b, N9): one of a person's «Resume all» that waited its turn says what the others of that press say (resumeBatch), in the words of its own stop */
+const pressContinueNotice = (stop) => (stop === 'overload' ? { cls: 'overload', text: '模型过载后的批量恢复' } : { text: '因用量停止后的批量恢复' });
 /** PURE (lane account-reset-door r4): the card of a continue that rests on a person's reset claim — it says so, and that the
  *  claim is unconfirmed. Laid over continueNoticeFor's verdict by attemptFire (fireNowOnClaim's road), so every shape of
  *  continueNoticeFor stays master's. B-9a24 U1 follow (r5474): fireNowOnClaim's ONE caller is the press's test, and the pool
@@ -865,11 +868,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   const emit = (id) => { try { broadcast(id, { type: 'auto-resume', sessionId: id, status: statusFor(id) }); } catch { } };
 
   /** The live toggle (ws). Turning it OFF also cancels a pending wait. */
+  const offAt = new Map();   // id → when a person switched it off: a wait that a press of theirs made before it ends too (mayGoOn)
   function setEnabled(id, on, { quiet = false } = {}) {
     const session = activeSessions.get(id);
     if (session) session._autoResume = !!on;
     if (session && persistFlag) { try { persistFlag(id, session); } catch (e) { log('[auto-resume] persisting the flag failed: ' + e.message); } }
     if (!on && hold.held()) goneHeld.add(id);   // r3004: an unread promise of this conversation goes with the switch too
+    if (!on) offAt.set(id, Date.now()); else offAt.delete(id);
     if (!on && armed.has(id)) { armed.delete(id); save(); }
     // TURNED ON AFTER THE WALL (lane auto-resume-bulk, U1 cure): a session a usage wall already STOPPED is armed on that
     // wall's own stated reset — the card's switch promises «continues by itself when its limit resets», and before this
@@ -912,7 +917,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     try {
       for (const [id, s] of activeSessions) {
         if (!s || s.isTmuxView || s._metaUnread || !switchServes(s)) continue;   // (r3749: a listed conversation whose record could not be read takes no choice it cannot save)
-        if (s._autoResume === !!on) continue;            // already its explicit choice
+        if (s._autoResume === !!on) { if (!on && (armed.get(id) || {}).ofPress) setEnabled(id, false, { quiet: true }); continue; }   // already its explicit choice — a press that waits in its account's line ends with this one
         const flips = enabledFor(s) !== !!on;            // a session that only FOLLOWED the default gets the explicit choice too,
         setEnabled(id, !!on, { quiet: true });           // but is not counted as turned on/off when nothing it does changes
         written++; if (flips) changed++;
@@ -1013,6 +1018,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       }
       // THE OVERAGE SENTENCE IS TRUE ON EVERY INSTANCE (the cure): whether this instance lets a press bill paid overage, and
       // which accounts it would bill so — the dialog's lead and cost box say it
+      plan.inLine = (pv && Array.isArray(pv.inLine) ? pv.inLine : []).map((b) => ({ name: (b.identity && (b.identity.name || b.identity.key)) || null, n: Number(b.n) || 0 }));   // B-574d U2b (N9): of those, how many go later, one after another
       plan.overage = pv ? { allowed: !!pv.overageAllowed, billed: (Array.isArray(pv.overageBilled) ? pv.overageBilled : []).map((b) => ({ name: (b.identity && (b.identity.name || b.identity.key)) || null, n: Number(b.n) || 0 })) } : null;
     }
     return { ...plan, total: rows.length, running: batchRunning };
@@ -1045,7 +1051,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const k = limit === null || limit === undefined || limit === '' ? take.length : Math.max(0, Math.floor(Number(limit)) || 0);
     const chosen = take.slice(0, k);
     const batchId = again ? again.batchId : `rb-${(++batchSeq).toString(36)}-${now.toString(36)}`;
-    const rec = { ok: true, batchId, at: now, planned: chosen.length, left: take.length - chosen.length, resumed: [], skipped: plan.skipped.slice(), planSkipped: plan.skipped.length, failed: [], stopped: [], stopAsked: null, refused: null, done: false };
+    const rec = { ok: true, batchId, at: now, planned: chosen.length, left: take.length - chosen.length, resumed: [], skipped: plan.skipped.slice(), planSkipped: plan.skipped.length, failed: [], waiting: [], stopped: [], stopAsked: null, refused: null, done: false };
     batches.set(batchId, rec);
     while (batches.size > 8) batches.delete(batches.keys().next().value);
     if (!chosen.length) { rec.done = true; if (tryId) { const sk = rec.skipped.find((x) => x && String(x.id) === tryId); tryEnded(sk ? sk.why : 'walled'); } return batchStatus(batchId); }
@@ -1227,6 +1233,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           if (ACCOUNT_REFUSALS.has(why)) { skip('account-refused', null, why, (bill && (bill.name || bill.key)) || null); continue; }
           skip(moved ? 'moved-refused' : 'refused', null, why); continue;
         }
+        if (Array.isArray(v2.later) && v2.later.length) { if (noteDelivered) { try { noteDelivered(e.id, false, 'in-line'); } catch { } } if (e.id === tryId) tryEnded('in-line'); standInLine(e, session, bill, batchId); rec.waiting.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, member: (bill && (bill.name || bill.key)) || null }); continue; }   // N9 (主开发 r18262): it goes by itself, behind the turn that is out on its account
         h = v2.holds[0]; holdOf.set(e.id, h); open.set(e.id, h);
         if (moved) log(`[auto-resume] ${e.id}: the gate moved it onto ${journalWordOf(ident2.key)} — re-authorized there for the bulk resume`);
         // the words say what unblocked it (the release's continue, lane resume-words): the gate moved it onto another
@@ -1296,6 +1303,18 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       });
     return batchStatus(batchId);
   }
+
+  /** B-574d U2b (N9, 主开发 r18262): THE REST OF A PRESS, on an account that nobody has proven since a kill of the hub (src/server/spend-guard.js `laterOf`): each stands in
+   *  its account's line on an arm of its own, on the disk, so a restart keeps it. The clock's next pass asks for it, and the guard's line lets it go, one at a time. It is the press's, so
+   *  it stands whether or not the conversation continues by itself (`mayGoOn`), and the switch turned off, a prompt of the person's or a Stop ends it as any other wait.
+   *  It is counted as the automatic turn it then is */
+  function standInLine(e, session, bill, batchId) {
+    const at = Date.now(), was = armed.get(e.id); if (was && was.ofPress && !was.fired && mayGoOn(e.id, session)) return;   // pressed again: it keeps its place
+    _cancelArmNotify(e.id); ledgerWaits.delete(e.id);
+    armed.set(e.id, { at, resetsAt: at, reason: 'resumed with others, one at a time on its account', cid: session.claudeSessionId || null, fired: false, lane: null, bucket: null, scopedName: null, watch: false, cause: null, ofPress: true, stop: e.kind === 'overload' ? 'overload' : 'quota' });
+    save(); emit(e.id); log(`[auto-resume] ${e.id}: of the bulk resume ${batchId}, waits behind the turn before it on ${journalWordOf(bill && bill.key)} — goes by itself`);
+  }
+  const mayGoOn = (id, session, a = armed.get(id)) => enabledFor(session) || !!(a && a.ofPress && !(offAt.get(id) >= a.at));
 
   /** Exhaustion seen for this session (rate_limit_event status=rejected, or a
    *  limit banner). resetsAtMs may be null — without a reset time there is
@@ -1794,7 +1813,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     for (const [id, f] of held) {
       const session = activeSessions.get(id), a = armed.get(id);
       if (!session && a && a === f.a) endsUnsent(id, f);
-      if (!session || !a || a !== f.a || a.fired || !enabledFor(session) || session._isStreaming) continue;
+      if (!session || !a || a !== f.a || a.fired || !mayGoOn(id, session) || session._isStreaming) continue;
       if (session._arFiring && !f.behind) { const next = { ...f, behind: true }; ledgerWaits.set(id, next); setImmediate(() => { if (ledgerWaits.get(id) === next) askHeld([[id, next]]); }); continue; }   // the ask that was refused is still being put away in this turn of the loop: behind it, once
       try { if (f.requeue) f.requeue(); else attemptFire(id, session, a, f.kind, f.why, f.cause, f.origin, { ...(f.whyJournal ? { whyJournal: f.whyJournal } : {}), ...(f.anew ? { anew: true } : {}) }); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the lift of its hold threw: ${(e && (e.code || e.name)) || 'error'}`); }
     }
@@ -1946,6 +1965,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // WHAT UNBLOCKED US decides both the journal line and the card, from the
       // ARMED RECORD (one source, one wording) — see continueNoticeFor
       const note = continueNoticeFor({ kind, armReason: a2.reason, label: label2, moved, cause });
+      if (a2.ofPress) Object.assign(note, pressContinueNotice(a2.stop));
       if (claim) Object.assign(note, claimContinueNotice({ label: label2 }));   // a continue on a reset claim says so (fireNowOnClaim)
       if (!(origin && origin.via === READING_EDGE && (!origin.member || (origin.member === key2 && a2 && a2.bucket === 'scoped'))) && capHeld(id, session, key2)) return declined();   // r5798: an OFFERED reading lifts it only for a wait whose own wall IS the cap, on the account it reads   // THE MODEL'S CAP STILL STANDS (modelCapHold): every door but the armed lane's own reading edge — nothing reserved yet
       // THE CEILING, on the identity the continue actually lands on. The gate
@@ -2010,7 +2030,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
             if (session._isStreaming || outlived(session, a2)) return 'its-own-turn';
             if (session._moveHold) return 'being-moved';   // round 425: its doors are held while it moves to another account (src/server/conversation-move.js)
             if (inMemoryOnly(a2) && session._turnPersonStop === true) return 'person-stop';   // round 425: a person's Stop while a landed move's own continue was on its way
-            if (!enabledFor(session)) return 'switched-off';
+            if (!mayGoOn(id, session, a2)) return 'switched-off';
             const i3 = billsOn(id, session) || (pressed ? ident2 : null); if (!i3 ? !!key2 : i3.missing) return 'payer-not-known'; if ((i3 ? i3.key : null) !== key2) return 'account-moved';   // B-54e3 c3a: nobody named where somebody was is no «as before»
             return null;
           })();
@@ -2239,7 +2259,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // the feature was turned off under a live arm: drop the wait, KEEP the
       // breaker (worked:false) — nothing was produced, and a toggle off/on
       // must not hand the loop a fresh budget any more than a deploy may
-      if (!enabledFor(session)) { noteRecovered(id, 'disabled', { worked: false }); continue; }
+      if (!mayGoOn(id, session)) { noteRecovered(id, 'disabled', { worked: false }); continue; }
       if (session._isStreaming) { continue; }                        // it is already working — try next tick
       if (owedToLanding(id)) continue; ledgerWaits.delete(id);   // B-574d: owed to the spend ledger's landing, never asked by the clock
       if (attemptFire(id, session, a, 'timed', null, null, null, { tick: tickCtx })) fired++;

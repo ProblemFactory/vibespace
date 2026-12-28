@@ -168,8 +168,8 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   /** the text the hub last knew in the file: what its landing may go over without a word (null: none, or torn bytes, which are kept aside first) */
   const diskOf = (n) => { const o = owing.get(n); return whole(o ? o.disk : reply ? reply.texts.get(n) : null); };
   function hand(n) {
-    if (!W) return;
-    W.dirty(fileOf(n), { name: 'usage-readings.write', debounceMs: 0, makeDir: folder === null, onWritten: (good, e) => landed(n, good, e),
+    if (!W) return; const at = fileOf(n);
+    W.dirty(at, { name: 'usage-readings.write', debounceMs: 0, makeDir: folder === null, onWritten: (good, e) => landed(n, good, e),
       produce: (o) => { const w = owing.get(n); if (!w) return null; if (skipped.has(n)) return o && o.sync ? null : LATER; w.out = w.text; return w.text; },   // a file that cannot be read: nothing goes over it before a pass reads it again
       ...(isReading(n) ? { look: { was: () => diskOf(n), found: (f) => foundAt(n, f), aside: usageWrite.TORN_MARK } } : {}) });
   }
@@ -182,6 +182,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     if (!obj || OTHER.same(obj, h)) return;
     o.text = JSON.stringify(obj); hold(n, o.text); if (own) own.set(n, { text: o.text, replace: true });
   }
+  const savedHooks = new Set();   // told of each landing (the hub's run record says which readings a stop left behind)
   /** the writer's word on a text of ours: it is on the disk, or it is not */
   function landed(n, good, e) {
     const o = owing.get(n); if (!o) return;
@@ -190,6 +191,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
       if (out == null) return;
       if (o.code !== null) log(`[usage-folder] ${PLACE} ${fileWord(n)}: saved`);
       if (o.text === out) owing.delete(n); else { owing.set(n, { text: o.text, disk: out, since: now(), code: null }); hand(n); }
+      for (const fn of savedHooks) { try { fn(n); } catch { } }
       return;
     }
     const code = String((e && (e.code || e.name)) || 'error');
@@ -424,7 +426,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   }
   /** the names of the files whose newest text is not on the disk: what a stop says it left behind */
   const notLanded = () => [...owing.keys()];
-  const api = { dir: DIR, lands: !!W, via, kept, answer, names, refresh, fresh, tick, start, stop, state, noteWritten, found, holder, unsaved, saved, notLanded, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
+  const api = { dir: DIR, lands: !!W, via, kept, answer, names, refresh, fresh, tick, start, stop, state, noteWritten, found, holder, unsaved, saved, notLanded, onSaved(fn) { savedHooks.add(fn); return () => savedHooks.delete(fn); }, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
   if (fillSync) {
     // THE BOOT'S ONE SYNCHRONOUS PASS (the boot read this folder synchronously before: the ingestion at setupUsage)
     try {

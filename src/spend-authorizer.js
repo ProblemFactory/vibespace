@@ -806,9 +806,13 @@ function pictureOldDetail(lacks, waits) {
 }
 /** …AND A PICTURE OF BEFORE THE LAST YES (M4, 主开发 r16118 (A)): turns nobody typed go one at a time on one account (src/server/spend-guard.js nextFact). A wait of
  *  seconds, told to nobody but the journal; one that lasts because nothing is read becomes the word above */
+/** …of an account whose readings a kill of the hub may have lost (src/readings-proof.js): the same line, and what ends a wait is another thing */
+function unprovenDetail(waits) { return `VibeSpace was ended before the newest usage reading of this account was saved, so whether paid overage is in use on it is not known: until its program says so in a turn, turns nobody typed go one at a time on it, each until the one before it has ended, ten minutes at the most — ${PICTURE_WAIT_WORDS[waits] || PICTURE_WAIT_WORDS.lift}`; }
 function pictureNextDetail(waits) { return `turns nobody typed go one at a time on one account: this one waits until the one before it has answered with its limits or has ended, a minute at the most, and the account has been read again — ${PICTURE_WAIT_WORDS[waits] || PICTURE_WAIT_WORDS.lift}`; }
-/** the two words of a wait for what the hub knows of who pays: it is too old, or of before the last yes on that account */
-const PICTURE_WHYS = Object.freeze(['picture-old', 'picture-next']);
+/** the three words of a wait for what the hub knows of who pays: it is too old, of before the last yes on that account, or not proven since a kill of the hub */
+const PICTURE_WHYS = Object.freeze(['picture-old', 'picture-next', 'overage-unproven']);
+/** …of them, the two of the line on one account: a reader that has one sentence for «one at a time» says it for both */
+const isLineWhy = (why) => why === 'picture-next' || why === 'overage-unproven';
 const isPictureWhy = (why) => PICTURE_WHYS.includes(String(why || ''));
 
 /** PURE. THE DECISION. Everything it needs is an argument; nothing is read.
@@ -964,7 +968,7 @@ function authorizeUnattendedSpend({
   // cap, a wall, a hold keeps its own refusal; a person's press was answered above. Its words name the write's code, never a file
   if (ledger && Number.isFinite(ledger.free) && ledger.free < nAll) return no('ledger-unwritten', `the record of unattended turns is not on disk yet${ledger.code ? ` (its last write failed: ${String(ledger.code).slice(0, 60)})` : ''} — a turn started now could be lost from the count, so none starts until it is written${asks(nAll)}`);
   // M4 (r16118 (A)): …and the last of all: what a cap, a wall or a hold refuses keeps its own name; only a turn that would go now waits for the one before it
-  if (pictureNext) return no('picture-next', pictureNextDetail(pictureNext.waits), 0, null, { payerWaits: pictureNext.waits || 'lift' });
+  if (pictureNext) return no(pictureNext.unproven ? 'overage-unproven' : 'picture-next', (pictureNext.unproven ? unprovenDetail : pictureNextDetail)(pictureNext.waits), 0, null, { payerWaits: pictureNext.waits || 'lift' });
   return { ok: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
 }
 
@@ -1410,6 +1414,7 @@ function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (�
  *  family that a person's PRESS meets too: a press is answered at the press, never owed. */
 // B-574d: + 'ledger-unwritten' — the ledger's own write has not landed; its lift is that landing
 // B-54e3 c3a: + 'picture-old' — what the look stands on was not read lately enough; its lift is the keepers' next landing, a conversation's own (`place`);
+// 'overage-unproven' — …and the account's newest reading may be lost with the hub that was killed (B-574d U2b)
 // 'picture-next' — another turn nobody typed is out on the same account; its lift is that turn's word (its limits, its end) and a read of the account after it
 const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', ...PICTURE_WHYS]);
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
@@ -1417,7 +1422,7 @@ const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 module.exports = {
   isAttended, // a reason only a person's own press selects (row B-1bcc: the delivery is that person's act on its machine)
   pinPaysOf, // THE MONEY OF A PIN (r5623): one law for both pins and the page
-  HELD_WHYS, isHeldWhy, PICTURE_WHYS, isPictureWhy,
+  HELD_WHYS, isHeldWhy, PICTURE_WHYS, isPictureWhy, isLineWhy,
   SPEND_ROW_KEYS, DOOR_LINK_WORDS, spendRowOf, spendRowLink, warnRowOf,
   authorizeUnattendedBatch, // lane auto-resume-bulk: ONE authorization for N turns (the resume of every wall-stopped session)
   SPEND_REASONS, BUDGET_DEFAULTS, HOUR_MS, DAY_MS, MAX_STAMPS, CAP_MAX, stampCap, OVERAGE_STALE_MS,
@@ -1425,6 +1430,6 @@ module.exports = {
   budgetLimits, capUnset, CAP_SETTING_KEYS, stricterCap, UNHELD_WORDS, unheldI18n, waitingOverCap, emptyBudget, pruneBudget, mergeBudget, countedOf, countLost, spendCounts, stampAt, countAt, waitingStamp, waitingRids, waitingBehind, stampReason, producerCounts, producersText, notePressRow, notePressEnd, pressesOf,
   pendingCounts, reservePending, releasePending, renewPending, expirePending,
   overageState, overageAllowed, overageText, spendControlState,
-  authorizeUnattendedSpend, payerUnknownDetail, payerCauseOf, pictureOldDetail, pictureNextDetail, PICTURE_WAIT_WORDS, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, PAYER_HELD_WORDS, payerWaits, liftCovers, NOT_ATTRIBUTED, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
+  authorizeUnattendedSpend, payerUnknownDetail, payerCauseOf, pictureOldDetail, pictureNextDetail, unprovenDetail, PICTURE_WAIT_WORDS, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, PAYER_HELD_WORDS, payerWaits, liftCovers, NOT_ATTRIBUTED, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
   REFUSAL_WORDS, NEXT_WORDS, LINE_WORDS, DOOR_WORDS,
 };

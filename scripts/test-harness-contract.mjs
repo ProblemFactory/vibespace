@@ -1035,6 +1035,9 @@ console.log('— auto-resume conformance (owner ruling 2026-09-08)');
     let refused = null;
     try { reg.validate({ ...reg.get('opencode'), id: 'mb-limit-bad', quota: { ...NULL_QUOTA, predict: { none: 'x' }, limitIdOf: 'G models' } }, { full: false }); } catch (e) { refused = e; }
     ok(!!refused && verdictOf(/quota\.limitIdOf must be a function/.test(refused.message)), 'quota.limitIdOf: a declared non-function is refused at registration', refused && refused.message);
+    // B-574d U2b (主开发 r18262): whether its program states paid overage at all — an account that waits for a word its program never says would wait for good
+    const states = (o, full) => { try { reg.validate({ ...reg.get('opencode'), id: 'mb-states', quota: { ...NULL_QUOTA, predict: { none: 'x' }, ...o } }, { full }); return ''; } catch (e) { return e.message; } }, wants = /quota\.statesOverage must be true or false/;
+    ok(wants.test(states({ statesOverage: undefined }, true)) && wants.test(states({ statesOverage: 'yes' }, false)) && !wants.test(states({ statesOverage: false }, true)) && reg.list().every((h) => typeof h.quota.statesOverage === 'boolean'), 'quota.statesOverage: true or false on every harness; left out, or another word, it is refused at registration', { out: states({ statesOverage: undefined }, true), word: states({ statesOverage: 'yes' }, false) });
     const agyQ = reg.get('antigravity').quota, AW = require(path.join(REPO, 'src/harnesses/antigravity-wall.js'));
     ok(typeof agyQ.limitIdOf === 'function' && gateOf(['gemini-3-pro-high', 'claude-sonnet-4-6', 'gpt-5', 'mystery-model', null].every((x) => agyQ.limitIdOf(x) === AW.modelGroupOf(x)))
       && agyQ.limitIdOf('gemini-3-pro-high') === AW.GEMINI_GROUP && agyQ.limitIdOf('claude-sonnet-4-6') === AW.CLAUDE_GPT_GROUP && agyQ.limitIdOf('mystery-model') === null,

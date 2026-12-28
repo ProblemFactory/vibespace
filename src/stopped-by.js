@@ -270,12 +270,13 @@ function skipGroups(rows, tIn) {
 }
 /** The dialog's outcome line: «恢复了 29 个 · 跳过 8 个（仍在限额内）· 拒绝 0». `refused` = the number the spend guard
  *  refused (a refusal resumes NONE, so it is all of the planned set or 0); `stopped` = the ones a Stop left unstarted. */
-function summaryWords({ resumed = 0, skipped = [], refused = 0, failed = 0, notReached = 0, stopped = 0 } = {}, tIn) {
+function summaryWords({ resumed = 0, skipped = [], refused = 0, failed = 0, notReached = 0, stopped = 0, waiting = 0 } = {}, tIn) {
   const t = tOf(tIn);
   const list = Array.isArray(skipped) ? skipped : [];
   const walled = list.filter((s) => s && s.why === 'walled').length;
   const other = list.length - walled;
   const parts = [t('Resumed {n}', { n: resumed })];
+  if (waiting) parts.push(t('{n} go by themselves, one after another', { n: waiting }));
   parts.push(walled && !other ? t('skipped {n} (still inside a limit)', { n: walled })
     : walled ? t('skipped {n} ({w} still inside a limit)', { n: list.length, w: walled })
       : t('skipped {n}', { n: list.length }));
@@ -286,6 +287,10 @@ function summaryWords({ resumed = 0, skipped = [], refused = 0, failed = 0, notR
   return parts.join(' · ').replace(/） · /g, '）· '); // a full-width paren carries its own space
 }
 
+/** B-574d U2b (N9): THE LINE ON AN ACCOUNT, said before the press: `n` of its conversations go later, by themselves */
+function lineWords(g, tIn) { const t = tOf(tIn); return t(LINE_KEY, { member: memberWords(g && g.name, t), n: (g && g.n) || 0 }); }
+const LINE_KEY = '{member}: {n} of these continue later, by themselves and one after another. VibeSpace was ended before this account\'s newest usage reading was saved, so each waits until the one before it has ended, ten minutes at the most.';
+
 /** Every key the words above can print — test-stopped-by holds zh + ja to it. */
 const WORD_KEYS = Object.freeze([
   'Stopped by a usage limit', 'Stopped by a usage limit · resets {time}', 'Stopped by a usage limit · the limit has reset',
@@ -294,12 +299,12 @@ const WORD_KEYS = Object.freeze([
   'Will turn on {n} sessions; {m} already on', 'Turn auto-continue on for every session', 'Turn it off for all',
   'Resume every session a usage limit or overload stopped ({n})', 'No sessions stopped by a limit', 'The stopped session cannot be resumed now', 'None of the {m} stopped sessions can be resumed now',
   ...Object.values(SKIP_KEYS), 'skipped', '{why} until {time}',
-  'Resumed {n}', 'skipped {n} (still inside a limit)', 'skipped {n} ({w} still inside a limit)', 'skipped {n}', 'refused {n}', 'could not deliver {n}', 'not reached {n}',
+  'Resumed {n}', '{n} go by themselves, one after another', LINE_KEY, 'skipped {n} (still inside a limit)', 'skipped {n} ({w} still inside a limit)', 'skipped {n}', 'refused {n}', 'could not deliver {n}', 'not reached {n}',
   ...Object.values(REFUSED_KEYS), ...Object.values(REFUSED_NAMED_KEYS), 'This machine’s own login', '{time} — {planned} planned, cut short by a restart after {continued} continued', 'Your presses today ({n})', '{time} — {planned} planned, {delivered} continued', '{time} — {planned} planned, still running', '{member}: {n}', '{why} ({reason})', '{why} — {n}', 'stopped {n}',
 ]);
 
 module.exports = {
   STOP_KINDS, SAID_MAX, SKIP_KEYS, REFUSED_KEYS, REFUSED_NAMED_KEYS, WORD_KEYS,
   boundSaid, isOverloadError, stopVerdict, normalizeStoppedBy, liveFactOf, isStoppedBy, stillWalled, planBatch,
-  chipWords, filterWords, autoResumeAllWords, resumeButtonWords, waitingCount, skipWords, skipGroups, summaryWords, refusedWords, memberWords, pressWords,
+  chipWords, filterWords, autoResumeAllWords, resumeButtonWords, waitingCount, skipWords, skipGroups, lineWords, summaryWords, refusedWords, memberWords, pressWords,
 };

@@ -453,7 +453,7 @@ function pieceJob(m, cur, fs = FS) {
     } catch (e) { cur.err = e; }
   }
   if (cur.err) { try { fs.unlinkSync(m.tmp); } catch { } }
-  return { cur: null, done: { err: cur.err, ms: cur.ms + Number(process.hrtime.bigint() - t0) / 1e6, dropped: cur.dropped, own: cur.err ? null : (cur.own || null), noSync: cur.err ? null : (cur.noSync || null), found: cur.err ? null : (cur.found || null) } };
+  return { cur: null, done: { err: cur.err, ms: cur.ms + Number(process.hrtime.bigint() - t0) / 1e6, dropped: cur.dropped, own: cur.err ? null : (cur.own || null), found: cur.err ? null : (cur.found || null), noSync: cur.err ? null : (cur.noSync || null) } };
 }
 
 /** THE THREAD'S OWN ANSWER (r5010 — one function): the thread's own script runs it over the real fs (below), a suite's stand-in thread

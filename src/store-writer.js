@@ -713,7 +713,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const asksOf = (s) => ({ ...(s.syncDir ? { syncDir: true } : {}), ...(s.keeper ? { keeper: s.keeper } : {}), ...(s.look ? { look: { was: lookWas(s), aside: s.look.aside } } : {}) });
   /** B-574d U2b: the text a store whose file another program writes too last knew in it, taken WITH the bytes · what the thread found there instead, handed to it before it hears of the landing */
   const lookWas = (s) => { let t = null; try { t = s.look.was(); } catch { } return typeof t === 'string' ? t : null; };
-  const lookFound = (s, found) => { if (s && s.look && found) { try { s.look.found(found); } catch (e) { say(`[store-write] ${storeWordOf(s)}: what another program had written there was not taken in (${(e && (e.code || e.name)) || 'an error'})`); } } };
+  const lookFound = (s, found) => { if (s && s.look && found) { try { s.look.found(found); } catch (e) { say(`[store-write] ${storeWordOf(s)}: what another program had written there was not taken in (${codeOf(e)})`); } } };
   /** hand ONE job to a lane's thread — or, its thread gone for good (said), write it here */
   function post(l, s, p, since, cls = null) {
     if (cls) l.lastCls = cls;   // r5851 (1): the class of the job handed to THIS lane's thread (a write, not a pick)

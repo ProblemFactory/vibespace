@@ -12,7 +12,7 @@
 // Both are reached from Settings → Spending (the auto-resume row) and the session list's ⋯ menu.
 import { t } from './i18n.js';
 import { api, fetchJson, createModalShell, showToast, toastWordsInto } from './utils.js';   // toastWordsInto: a sentence's settings link drawn as its door
-import { autoResumeAllWords, resumeButtonWords, waitingCount, skipGroups, summaryWords, refusedWords, memberWords, pressWords } from '../stopped-by.js';
+import { autoResumeAllWords, resumeButtonWords, waitingCount, skipGroups, summaryWords, refusedWords, memberWords, pressWords, lineWords } from '../stopped-by.js';
 import { costWords } from '../bulk-resume-cost.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
 import { spendRowLink } from '../spend-authorizer.js';   // PURE: the row a refusal names, as its link (test-setting-links: a sentence naming a ROW carries its link)
@@ -177,6 +177,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
     const box = body.querySelector('.resume-stopped-cost') || body.appendChild(el('div', 'resume-stopped-cost'));
     for (const b of p.overage.billed) box.appendChild(el('div', 'resume-stopped-member', t('{member}: {n} of these continues bill paid overage', { member: memberWords(b.name, t), n: b.n })));
   }
+  if (n && Array.isArray(p.inLine)) for (const g of p.inLine) body.appendChild(el('p', 'dialog-hint', lineWords(g, t)));   // B-574d U2b (N9)
   let skBox = skippedList(p.skipped); if (skBox) body.appendChild(skBox);
   const status = el('p', 'resume-stopped-status');
   body.appendChild(status);
@@ -248,12 +249,12 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
       hideRunning();
       if (lost) { status.textContent = t('The batch was lost (VibeSpace restarted) — reopen this to see which sessions are still stopped.'); status.classList.add('done'); all.remove(); cancel.textContent = t('Done'); resolve(rec); return; }
       const refused = rec && rec.refused ? rec.refused.n || rec.planned || 0 : 0;
-      const done = (rec && rec.resumed || []).length, failedN = (rec && rec.failed || []).length, stoppedN = (rec && rec.stopped || []).length;
+      const done = (rec && rec.resumed || []).length, failedN = (rec && rec.failed || []).length, stoppedN = (rec && rec.stopped || []).length, waitingN = (rec && rec.waiting || []).length;
       // the batch's OWN skips = its skipped list past the plan's (the record says how many the plan skipped — a batch another page
       // started has another plan than this page's)
       const ownSkips = Number.isFinite(rec && rec.planSkipped) ? Math.max(0, (rec.skipped || []).length - rec.planSkipped) : (rec && rec.skipped || []).filter((x) => !(p.skipped || []).some((y) => y.id === x.id)).length;
-      const notReached = rec && !rec.refused ? Math.max(0, (rec.planned || 0) - done - failedN - stoppedN - ownSkips) : 0;
-      const line = summaryWords({ resumed: done, skipped: rec ? rec.skipped : [], refused, failed: failedN, notReached, stopped: stoppedN }, t);
+      const notReached = rec && !rec.refused ? Math.max(0, (rec.planned || 0) - done - failedN - stoppedN - waitingN - ownSkips) : 0;
+      const line = summaryWords({ resumed: done, skipped: rec ? rec.skipped : [], refused, failed: failedN, notReached, stopped: stoppedN, waiting: waitingN }, t);
       // the batch's OWN skips (a refusal re-asked before its continue, a wall that stood) join the list — every one, by reason
       if (rec && Array.isArray(rec.skipped) && rec.skipped.length) { const nb = skippedList(rec.skipped); if (nb) { if (skBox) skBox.replaceWith(nb); else body.insertBefore(nb, status); skBox = nb; } }
       status.textContent = line;

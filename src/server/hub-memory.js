@@ -16,7 +16,7 @@
  * EVERY write goes through the store writer (data/hub-run.json, name «hub-run.write»); nothing here writes on the loop.
  */
 const path = require('path');
-const fsp = require('fs').promises;
+const fs = require('fs'), fsp = fs.promises;
 const crypto = require('crypto');
 const HM = require('../hub-memory.js');
 
@@ -41,14 +41,31 @@ function create({
   const say = (lvl, line) => { try { (log[lvl] || log.log).call(log, line); } catch { } };
   const todos = () => { try { return getUserTodos(); } catch { return null; } };
 
+  // B-574d U2b (主开发 r16135 / r18249): ONE FIELD MORE, `readings`: how the accounts' readings stand (src/readings-proof.js). Its word is its owner's
+  // (src/server/readings-mark.js), asked at the moment the bytes are made: `word(stopping)`. A process with no owner of it (another hub keeps the ledger) never writes the field
+  let word = null, met = null, carried, onLanded = null;   // `met` { prev }: what `begin` read, handed to the boot's own step · `carried`: the field as a process that does not own it met it, left as it is · `onLanded`: told once, by the first landing
+  /** THE START'S FIRST WRITE, before a reading is taken: the record of the run before is read once and written back with `readings` at work, waited for `waitMs` at the
+   *  most → { prev: the record · null: not there, or not to be read, landed } */
+  function begin({ word: ask, waitMs = 1500, onLanded: told = null }) {
+    let prev = null; try { prev = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { prev = null; }
+    if (!prev || typeof prev !== 'object') prev = null;
+    met = { prev }; word = ask; onLanded = told;
+    const W = writer(), text = JSON.stringify({ ...(prev || {}), readings: ask(false) }) + '\n';
+    try { W.dirty(file, { name: 'hub-run.write', mode: 0o600, makeDir: true, rank: 0, debounceMs: 0, produce: () => text, onWritten: beginLanded }); if (waitMs > 0) W.flushSync([file], { budgetMs: waitMs, waitedBy: 'the start' }); } catch (e) { say('warn', `[memory] the hub's mark was not handed to the store writer: ${(e && (e.code || e.name)) || 'error'}`); }
+    return { prev, landed: !W.pending(file) };
+  }
+  const beginLanded = (ok) => { if (!ok || !onLanded) return; const f = onLanded; onLanded = null; try { f(); } catch { } };
+  /** the readings' word is another one now (the stop's last pass has landed them): the mark of a stop is owed again */
+  function again() { if (word && ended) write({ rank0: true }); }
+
   function write({ rank0 = false } = {}) {
     if (!doc) return false;
     doc.writtenAt = now();
-    const text = JSON.stringify(doc) + '\n';
+    const snap = JSON.stringify(doc) + '\n', text = () => (word || carried !== undefined ? JSON.stringify({ ...JSON.parse(snap), readings: word ? word(ended) : carried }) + '\n' : snap);
     const reading = doc.last ? { ...doc.last } : null;
     try {
-      writer().dirty(file, { name: 'hub-run.write', mode: 0o600, makeDir: true, ...(rank0 ? { rank: 0, debounceMs: 0 } : {}), produce: () => text,
-        onWritten: (ok) => { if (ok && reading) landed = reading; } });
+      writer().dirty(file, { name: 'hub-run.write', mode: 0o600, makeDir: true, ...(rank0 ? { rank: 0, debounceMs: 0 } : {}), produce: text,
+        onWritten: (ok) => { if (ok && reading) landed = reading; beginLanded(ok); } });
       return true;
     } catch (e) { say('warn', `[memory] the hub's mark was not handed to the store writer: ${(e && e.message) || e}`); return false; }
   }
@@ -111,7 +128,8 @@ function create({
   async function bootRun() {
     let prev = null, self = null, v = null;
     try {   // r12372 S5: whatever this start's own step meets, THIS run's mark is written (finally, below) — a failed step never says the previous end again at every start
-    try { prev = JSON.parse(await readText(file)); } catch { prev = null; }   // none, unreadable or not JSON: no mark stands
+    if (met) prev = met.prev; else try { prev = JSON.parse(await readText(file)); } catch { prev = null; }   // none, unreadable or not JSON: no mark stands
+    if (!word && prev && typeof prev === 'object') carried = prev.readings;
     self = await procFacts();
     if (prev && Number(prev.heapItemAt) > 0) lastItemAt = Number(prev.heapItemAt);   // r12372 S3: the six-hour span crosses a restart
     v = HM.endVerdict(prev, self);
@@ -147,10 +165,12 @@ function create({
     bootP = new Promise((resolve) => schedule(() => bootRun().then(resolve, (e) => { say('warn', `[memory] the previous run's mark was not read: ${(e && e.message) || e}`); booted = true; resolve(null); })));
     return bootP;
   }
-  function stop() { if (!doc || ended) return; ended = true; doc.stoppedAt = now(); write({ rank0: true }); }
+  /** a stop before the boot's own step: the record of the run before is still this one's, with the readings' word in it */
+  const early = () => { if (!doc && word && !ended) doc = { ...((met && met.prev) || {}) }; };
+  function stop() { early(); if (!doc || ended) return; ended = true; doc.stoppedAt = now(); write({ rank0: true }); }
   function crash() { if (!doc || ended) return; ended = true; doc.crashedAt = now(); write({ rank0: true }); }
 
-  return { onReading, boot, stop, crash, state: () => ({ episode: ep, itemId, doc: doc ? { ...doc } : null, landed }), file };
+  return { onReading, begin, again, boot, stop, crash, state: () => ({ episode: ep, itemId, doc: doc ? { ...doc } : null, landed }), file };
 }
 
 module.exports = { create, MARK_FILE };

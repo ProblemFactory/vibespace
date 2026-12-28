@@ -11,6 +11,7 @@ const SA = require('./spend-authorizer.js');
 function agentSpendWords(v) {
   if (!v || typeof v !== 'object') return null;
   if (v.why === 'payer-unknown') return 'which account this conversation would be billed to cannot be told right now (payer-unknown)';   // B-b189: said as itself — no pool named, no error of the disk
+  if (v.why === 'overage-unproven') return 'turns nobody typed go one at a time on this account until its program has said whether paid overage is in use (overage-unproven)';   // B-574d U2b
   if (v.why === 'picture-next') return 'turns nobody typed go one at a time on one account, and another one is out on it (picture-next)';   // B-54e3 c3a (M4): judged, and in line
   if (SA.isHeldWhy(v.why)) return `the spend gate could not judge (${v.why})`;
   const w = v.detail || v.why;
@@ -20,5 +21,5 @@ function agentSpendWords(v) {
  *  spend gate's «who pays cannot be told» is a code of its own — it is no budget that ran out; nor is «what the hub knows of who pays is too
  *  old» (B-54e3 c3a), which reads the same there; one that waited for the turn before it on its account says that. Any other refusal keeps the
  *  ladder's code */
-const wakeRefusedCode = (r) => (r && r.refused === 'spend' && (r.why === 'payer-unknown' || r.why === 'picture-old') ? 'payer-unknown' : r && r.refused === 'spend' && r.why === 'picture-next' ? 'spend-next' : (r && r.refused) || null);
+const wakeRefusedCode = (r) => (r && r.refused === 'spend' && (r.why === 'payer-unknown' || r.why === 'picture-old') ? 'payer-unknown' : r && r.refused === 'spend' && SA.isLineWhy(r.why) ? 'spend-next' : (r && r.refused) || null);
 module.exports = { agentSpendWords, wakeRefusedCode };

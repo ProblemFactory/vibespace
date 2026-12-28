@@ -140,7 +140,7 @@ const found = {}; for (const f of files('src')) { const p = placesOf(read(f)); i
 for (const [f, p] of Object.entries(found)) console.log(`  [places] ${f}: ${JSON.stringify(p)}`);
 // a module → its places, and why each ASK of the file is no producer's base (a base is its write's own look, `baseOf`)
 const ENGINE = 'src/server/usage-pool-engine.js', PLACES = {
-  'src/usage-cache-write.js': [{ 'hands a reading over': 4, 'asks the file': 5, 'writes a window file': 1, 'replaces a file': 5 }, 'the doors themselves; the asks: the one look of a write, and the person\'s set-aside, which looks once more'],
+  'src/usage-cache-write.js': [{ 'hands a reading over': 4, 'asks the file': 5, 'writes a window file': 1, 'replaces a file': 6 }, 'the doors themselves (+1, B-574d U2b: the identity repair hands its text to the store writer, `handText`); the asks: the one look of a write, and the person\'s set-aside, which looks once more'],
   [ENGINE]: [{ 'hands a reading over': 5, 'takes its base': 6, 'asks the file': 1, 'looks once a run': 4, 'writes a window file': 6 }, 'the ask: a held row\'s own facts, for its door; the looks decide and write nothing'],
   'src/usage-routes.js': [{ 'hands a reading over': 9, 'takes its base': 2, 'asks the file': 1 }, 'the ask: where no engine hands in what a page shows (a stand-in)'],
   'src/rate-limit-capture.js': [{ 'hands a reading over': 2, 'takes its base': 3 }, 'a turn\'s limit report'],
