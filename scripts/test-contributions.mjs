@@ -309,8 +309,8 @@ ok(listCommands().length === 0 && listMenus().length === 0 && listKeybindings().
   ok(resolveKeybinding(ev({ ctrlKey: true }), { allow: false })?.command === 'kb.two' && resolveKeybinding(ev({ ctrlKey: true }), { allow: true })?.command === 'kb.gated', 'a binding whose command.when is false is skipped and the next candidate resolves');
   registerKeybinding({ key: 'ctrl+k', command: 'kb.one', when: (c) => c.event.shiftKey === false && c.mode === 'x' });
   ok(resolveKeybinding(ev({ ctrlKey: true }), { mode: 'y', allow: true })?.command === 'kb.gated' && resolveKeybinding(ev({ ctrlKey: true }), { mode: 'x', allow: true })?.command === 'kb.one', 'binding when(ctx) sees ctx + event');
-  const inTerm = () => ev({ ctrlKey: true, target: { closest: (sel) => (sel === '.xterm' ? {} : null) } });
-  ok(resolveKeybinding(inTerm(), { mode: 'x', allow: true }) === null, 'events inside .xterm never match by default (terminals own their keys)');
+  const inTerm = () => ev({ ctrlKey: true, target: { closest: (sel) => (sel.split(', ').includes('.xterm') ? {} : null) } }), onScreen = ev({ ctrlKey: true, target: { closest: (sel) => (sel.split(', ').includes('.ixs-view') ? {} : null) } });
+  ok([inTerm(), onScreen].every((e) => resolveKeybinding(e, { mode: 'x', allow: true }) === null), 'events inside .xterm, or on the screen of an interactive conversation, never match by default (terminals own their keys)');
   registerKeybinding({ key: 'ctrl+k', command: 'kb.two', inTerminal: true });
   ok(resolveKeybinding(inTerm(), {})?.command === 'kb.two', 'inTerminal:true opts a binding into terminal events');
   const unknownRef = registerKeybinding({ key: 'ctrl+j', command: 'kb.missing' });
@@ -989,8 +989,8 @@ console.log('contributions — D. wiring pins');
   const gm = read('src/lib/gear-menu.js');
   ok(gateOf(/^registerGearMenu\(\);/m.test(gm)) && verdictOf(/el\.innerHTML = `<span class="gs-menu-icon">\$\{svg\}<\/span><span>\$\{escHtml\(label\)\}<\/span>`/.test(gm)), 'gear-menu registers at module load; the row label is escHtml()ed (plugin window titles reach it)');
   const pal = read('src/lib/session-palette.js');
-  ok(gateOf(/registerCommand\(\{ id: 'session\.palette'/.test(pal)) && gateOf(/\(e\.ctrlKey \|\| e\.metaKey\) && e\.key\.toLowerCase\(\) === 'k' && !e\.target\.closest\?\.\('\.xterm, \[data-own-mod-k\]'\)/.test(pal)) && gateOf(/runCommand\('session\.palette', \{ app \}\)/.test(pal)) && verdictOf(/\}, true\);/.test(pal)),
-    "palette registers command 'session.palette'; the lenient capture-phase Ctrl+K check stays byte-identical (its exclusions: a terminal, and since lane doc-link-bubble an editor that claims the chord — [data-own-mod-k], the Doc window's text) and routes through runCommand");
+  ok(gateOf(/registerCommand\(\{ id: 'session\.palette'/.test(pal)) && gateOf(/\(e\.ctrlKey \|\| e\.metaKey\) && e\.key\.toLowerCase\(\) === 'k' && !e\.target\.closest\?\.\('\.xterm, \.ixs-view, \[data-own-mod-k\]'\)/.test(pal)) && gateOf(/runCommand\('session\.palette', \{ app \}\)/.test(pal)) && verdictOf(/\}, true\);/.test(pal)),
+    "palette registers command 'session.palette'; the lenient capture-phase Ctrl+K check stays byte-identical (its exclusions: a terminal, the screen of an interactive conversation, and since lane doc-link-bubble an editor that claims the chord — [data-own-mod-k], the Doc window's text) and routes through runCommand");
   const cm = read('src/lib/command-mode.js');
   ok(gateOf(/\}, true\); \/\/ capture phase/.test(cm)) && gateOf(/toggle\(\) \{ if \(this\._cmdMode\) this\.exit\(\); else this\.enter\(\); \}/.test(cm)) && verdictOf(/^registerCommandModeCommands\(\);/m.test(cm)), 'command-mode keeps its capture-phase prefix dispatch (listener order is load-bearing) and exposes toggle()');
   ok(!/registerKeybinding\(/.test(cm) && !/registerKeybinding\(/.test(pal), 'core key chords are NOT registerKeybinding chords (modifier-lenient checks + capture order would change behaviour) — commands only');

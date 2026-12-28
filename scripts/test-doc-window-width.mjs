@@ -346,7 +346,7 @@ section('⑧ a link opens and edits: linkBarModel / clipHref / linkPlan (PURE) �
   ok(gateOf(UI.includes('linkBar.show(caretLink(view))')) && gateOf(UI.includes("if (e.ctrlKey || e.metaKey || !v.editable) openHref(a.getAttribute('href')); else linkBar.show(linkAtDom(a), true);"))
     && gateOf(UI.includes("linkBarModel(l, { editable: S.view.editable, judge: safeHref })")) && verdictOf(/const openHref = \(href\) => \{ const u = safeHref\(href\); if \(u\) window\.open\(u, '_blank', 'noopener'\); \};/.test(UI)),
     'the window: the bar follows the caret (every update), a click on a link re-shows it, Ctrl/Cmd+click or a read-only view opens it — through safeHref, noopener');
-  ok(gateOf(UI.includes("editorProps: { attributes: { 'data-own-mod-k': '' }")) && verdictOf(PAL.includes("!e.target.closest?.('.xterm, [data-own-mod-k]')")),
+  ok(gateOf(UI.includes("editorProps: { attributes: { 'data-own-mod-k': '' }")) && verdictOf(PAL.includes("!e.target.closest?.('.xterm, .ixs-view, [data-own-mod-k]')")),
     'Ctrl/Cmd+K: the house palette (session-palette, capture phase) steps aside for an editor that claims the chord — the Doc window\'s text; everywhere else the palette');
   ok(gateOf(/autolink: true, linkOnPaste: true, isAllowedUri: \(url\) => !!safeHref\(url\), shouldAutoLink: \(url\) => AUTO_LINK\.test\(url\) && !!safeHref\(url\)/.test(MD)) && gateOf(MD.includes('inclusive() { return false; }'))
     && verdictOf(UI.includes(".setMeta('doc-repaint', true).setMeta('addToHistory', false).setMeta('preventAutolink', true)")),
