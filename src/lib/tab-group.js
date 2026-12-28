@@ -909,7 +909,7 @@ const tabGroupMethods = {
         if (e.target.closest('.tab-close')) return;
         e.stopPropagation();
         const idx = chain.tabs.indexOf(tabWinId);
-        if (idx >= 0 && idx !== chain.active) this.switchTab(chain, idx);
+        if (idx >= 0 && idx !== chain.active) this.switchTab(chain, idx, { pressed: true });
       });
       // right-click a tab = THAT tab's own window menu (it used to open the host's)
       tab.addEventListener('contextmenu', (e) => {
@@ -1183,7 +1183,8 @@ const tabGroupMethods = {
     else if (t.bottom > b.bottom) box.scrollTop += t.bottom - b.bottom;
   },
 
-  switchTab(chain, index, { follow = true } = {}) {
+  /** `pressed`: a person's press in the strip (never another device's layout, nor a view that shows a tab by itself). */
+  switchTab(chain, index, { follow = true, pressed = false } = {}) {
     if (index < 0 || index >= chain.tabs.length) return;
     const hostWin = this.windows.get(chain.tabs[0]);
     if (!hostWin) return;
@@ -1203,6 +1204,9 @@ const tabGroupMethods = {
     // nothing reconnects, a pane only changes which content is displayed.
     const followId = follow ? this._followPartner(chain, targetId) : null;
     if (followId) { showTab(chain, followId); chain.active = index; }
+    // A PRESS ON ANOTHER TAB LEAVES THE BOX (r18889): the strip keeps the focus where it is, so a box in the pane that goes was hidden while it was still in use, and what saves
+    // as it is left (./blur-commit.js) was not left. The caret is let go while its pane still stands; in a pane that stays shown (a split's other side) it stays.
+    if (pressed) { const at = document.activeElement; if (at && chain.tabs.some((id) => !displayedPanes(chain).includes(id) && this.windows.get(id)?.content?.contains?.(at))) at.blur(); }
     const prevWin = this.windows.get(prevId);
     if (prevWin && prevId !== targetId && !displayedPanes(chain).includes(prevId)) prevWin.content.classList.add('tab-hidden'); // a pane that stays shown never flaps hidden (its view would suspend)
     // the recent tabs (most recent first) = the default side-by-side partner (local, never persisted)

@@ -317,6 +317,7 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
       D.activeElement = null; away.b.fire('blur'); await turn(); say(away.got.join() === 'blur', '…back, then left in earnest');
       const out = box(); out.b.fire('blur'); out.b.isConnected = false; await turn(); say(out.got.length === 0, 'taken out by the script that runs');
       const hid = box(); hid.b.getClientRects = () => []; hid.b.fire('blur'); await turn(); say(hid.got.length === 0, 'hidden with its window');
+      const strip = box(); strip.b.getClientRects = () => [1]; strip.b.fire('blur'); strip.b.getClientRects = () => []; await turn(); say(strip.got.join() === 'blur', 'let go by a press on another tab of the frame, whose pane is hidden right behind it');
       const tab = box(); D.fire('pointerdown'); tab.b.fire('blur'); await turn(); say(tab.got.length === 0, 'a press still down'); D.fire('pointerup'); tab.b.isConnected = false; await turn(); say(tab.got.join() === 'blur', 'left by a press on a tab, whose click takes the box out');
       const back = box(); D.fire('pointerdown'); back.b.fire('blur'); await turn(); D.activeElement = back.b; D.fire('pointerup'); await turn(); say(back.got.length === 0, 'in use again as the press is released'); D.activeElement = null;
       return bad;
@@ -325,7 +326,7 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
     try {
       const fresh = await import(`${pathToFileURL(path.join(REPO, 'src/lib/blur-commit.js')).href}?left`), old = await import(pathToFileURL(MCB.write('src/lib/blur-commit.js', anchored(BCSRC, relFrom, relFrom.replace('left(input, ', 'afterPointerUp('), 'any blur is a leaving'), 'any-blur')).href);
       const now = await legsLeft(fresh), any = await legsLeft(old);
-      ok(now.length === 0 && any.length === 5, '⑧p a box is LEFT by a person: not when its page goes to the back, nor when a script takes it out or hides its window, nor when it is in use again at the release; left in earnest afterwards, or by a press on a tab, it commits as ever (RED: every blur a leaving: it commits at each of those four, and a second time in earnest)', { now, any });
+      ok(now.length === 0 && any.length === 5, '⑧p a box is LEFT by a person: not when its page goes to the back, nor when a script takes it out or hides its window, nor when it is in use again at the release; left in earnest afterwards, or by a press on a tab of its window or of its frame, it commits as ever (RED: every blur a leaving: it commits at each of those four, and a second time in earnest)', { now, any });
     } finally { if (was === undefined) delete globalThis.document; else globalThis.document = was; }
   }
 }

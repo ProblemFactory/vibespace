@@ -44,7 +44,11 @@ for (const [file, edits] of Object.entries({
     ['if (await writeRows(rows)) return;', 'await writeRows(rows); if (rows) return;'], ["add.value = keyTyped.get(rk) || '';", '']],
   'task-log.js': [["import { registerOpenAction } from './window-types.js';\n", 'const registerOpenAction = () => {};\n'], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (!r || r.error) {', 'if (r && r.error) {'], ['state.noteEnds?.(); ', '']],
 })) fs.writeFileSync(lib(file.replace('.js', '-before.js')), edits.reduce((s, [from, to]) => anchored(s, from, to, `the old ${file}`), fs.readFileSync(lib(file), 'utf8')));
-const PROBE = `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js';`;
+for (const [file, edits] of Object.entries({   // r18889: «is it drawn» asked too late, behind the press that hides its pane
+  'blur-commit.js': [['if (inUse(input) || !drawn(input)) return;', 'if (inUse(input)) return;'], ['if (input.isConnected !== false) afterPointerUp(', 'if (input.isConnected !== false && drawn(input)) afterPointerUp(']],
+  'task-log.js': [["import { registerOpenAction } from './window-types.js';\n", 'const registerOpenAction = () => {};\n'], ["from './blur-commit.js';", "from './blur-commit-late.js';"]],
+})) fs.writeFileSync(lib(file.replace('.js', '-late.js')), edits.reduce((s, [from, to]) => anchored(s, from, to, `the late ${file}`), fs.readFileSync(lib(file), 'utf8')));
+const PROBE = `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js'; export { openTaskLog as logLate } from './src/lib/task-log-late.js';`;
 const build = (args, input) => execFileSync(path.join(repo, 'node_modules/.bin/esbuild'), ['--bundle', '--platform=browser', '--target=es2020', '--format=iife', '--log-level=error', ...args], { cwd: wt, input, stdio: ['pipe', 'ignore', 'inherit'] });
 build(['src/client.js', '--outfile=public/bundle.js', '--loader:.css=css'], ''); build(['--global-name=__typedProbe', '--outfile=public/typed-probe.js'], PROBE);
 
@@ -103,17 +107,17 @@ if (await evalJs(`typeof __typedProbe === 'object'`) !== true) { ok(false, 'the 
 
 const seen = {};
 /** one scene in both forms: a throw is a red by its name, and the walk goes on; every dialog of it closed behind it */
-const scene = async (name, fn) => {
+const scene = async (name, fn, old = 'before') => {   // `old` = the name of the other form
   const s = seen[name] = {};
-  for (const form of ['before', 'now']) {
+  for (const form of [old, 'now']) {
     missed = []; const one = s[form] = {};
     try { await run('Object.assign(__ts, { on: {}, gone: null, sent: [] })'); await noToasts(); await fn(one, form === 'now'); } catch (e) { one.threw = String(e && e.message).slice(0, 300); }
     one.missed = missed;
     await run(`for (const w of [...app.wm.windows.values()]) { w.onCloseRequest = null; app.wm.closeWindow(w.id); } for (let i = 0; i < 6 && document.querySelector('.dialog-overlay:not(.hidden) .dialog-close'); i++) { (document.querySelector('.dialog-unsaved-discard') || document.querySelector('.dialog-overlay:not(.hidden) .dialog-close')).click(); await new Promise((r) => setTimeout(r, 120)); }`);
     console.log(`  ${name} ${form}: ${J(one)}`);
   }
-  ok([s.before, s.now].every((x) => !x.threw && !x.missed.length), `${name} premise, both forms: every press landed and the scene ran to its end`, [s.before, s.now].map((x) => [x.threw, x.missed]));
-  return [s.now, s.before];
+  ok([s[old], s.now].every((x) => !x.threw && !x.missed.length), `${name} premise, both forms: every press landed and the scene ran to its end`, [s[old], s.now].map((x) => [x.threw, x.missed]));
+  return [s.now, s[old]];
 };
 const all = (xs, f) => xs.every(f), holds = (f) => { try { return f() === true; } catch { return false; } };   // (a scene that did not run to its end is red by its premise, and the walk goes on)
 
@@ -122,7 +126,7 @@ const line = (id, note, session) => run(`await __ts.real('/api/tasks/${id}/progr
 const notesOf = (id) => evalJs(`(async () => (await (await __ts.real('/api/tasks/${id}/progress')).json()).entries.map((p) => p.note))()`), rowOf = (id) => evalJs(`(async () => (await (await __ts.real('/api/tasks')).json()).tasks.find((x) => x.id === ${J(id)}))()`);
 const change = (id, patch) => run(`await __ts.real('/api/tasks/${id}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: ${J(J(patch))} })`);
 const BOX = '.task-log-progadd', PARK = '.task-log-add:not(.task-log-progadd)', HALF = 'half a sen', FIND = '.task-log-search', SAVED = 'Saved when you left the box', TAB = (k) => `.task-detail-tabs .sidebar-subtab[data-tab="${k}"]`;
-const openLog = async (now, id, tab = 'activity') => { await run(`${now ? 'app.openTaskLog' : '__typedProbe.logBefore.bind(null, app)'}(${J(id)}, { tab: '${tab}' })`); const there = await until(`!!document.querySelector('.task-log-body')`); await sleep(300); return there; };
+const openLog = async (now, id, tab = 'activity', old = 'logBefore') => { await run(`${now ? 'app.openTaskLog' : `__typedProbe.${old}.bind(null, app)`}(${J(id)}, { tab: '${tab}' })`); const there = await until(`!!document.querySelector('.task-log-body')`); await sleep(300); return there; };
 const openGroup = async (now, id, tab) => { await run(`${now ? 'app.openTaskDetail' : '__typedProbe.detailBefore.bind(null, app)'}(${J(id)}, { tab: '${tab}', full: true })`); const there = await until(`!!document.querySelector('.task-detail-tabs')`); await sleep(300); return there; };
 const half = async (sel = BOX, words = HALF) => { await press(sel); await type(words); await run(`document.querySelector(${J(sel)}).dataset.was = '1'`); await sent(); };
 const stands = async (sel = BOX) => ({ same: await evalJs(`document.querySelector(${J(sel)})?.dataset.was === '1'`), inUse: await inUse(sel), words: await val(sel), sent: await sentWords() });
@@ -203,6 +207,26 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     await press(BOX); await type('by closing the window'); await press(WIN); await sleep(700); await openGroup(now, id, 'activity'); await again(); s.notes = (await notesOf(id)).filter((x) => x.startsWith('by ')).reverse();
   });
   ok(holds(() => all([N, O], (s) => s.touched === 'touch' && J(s.notes) === J(['by a press', 'by touch', 'by Tab', 'by another tab of the window', 'by a press on its own tab', 'by closing the window']) && J(s.shown) === J(['', '', '']))), 'left by the person, by a press, by touch, by Tab, by another tab of the window, by its own tab or by closing it: the note is sent once, as before, and stands in no box after it', [N, O]);
+
+  // …by a press in the strip of its frame: another window's tab, which is shown at the press itself
+  const FRAME = '[data-host] ', winOf = (id) => `[...app.wm.windows.values()].find((w) => w._taskLogId === ${J(id)})`, tabOf = async (id) => `.tab-item[data-win-id="${await evalJs(`${winOf(id)}.id`)}"]`;
+  const [S, R] = await scene('left by the person, another window\'s tab in the same frame:', async (s, now) => {
+    const id = await group(now ? 'strip-now' : 'strip-late'), id2 = await group(now ? 'strip-other-now' : 'strip-other-late'); await line(id, 'the first', 'one'); await openLog(now, id, 'activity', 'logLate'); await openLog(true, id2);
+    await run(`const a = ${winOf(id)}; a.content.dataset.host = '1'; app.wm.createTabChain(a, ${winOf(id2)}, { show: false })`); await until(`!!document.querySelector('${await tabOf(id2)}')`); await sleep(300); const own = await tabOf(id), other = await tabOf(id2), seenNow = () => evalJs(`document.querySelector('${FRAME}${BOX}').getClientRects().length > 0`);
+    await press(FRAME + BOX); await type('by the strip'); await press(other); await sleep(600); s.hidden = !(await seenNow()); s.notes = [(await notesOf(id)).filter((x) => x === 'by the strip').length]; await press(own); await sleep(300); s.shown = [await seenNow(), await val(FRAME + BOX)]; await run(`document.querySelector('${FRAME}${BOX}').value = ''`);
+    await press(FRAME + BOX); await type('by a finger there'); await noToasts(); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true }); s.touched = await tap(other); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await sleep(600); s.hidden2 = !(await seenNow()); s.notes.push((await notesOf(id)).filter((x) => x === 'by a finger there').length); await press(own); await sleep(300); s.shown2 = await val(FRAME + BOX); await run(`document.querySelector('${FRAME}${BOX}').value = ''`);
+  }, 'late');
+  ok(holds(() => all([S, R], (s) => s.hidden && s.hidden2 && s.shown[0] && s.touched === 'touch')), 'another window\'s tab in the same frame: premise, both: pressed by mouse and by finger, the pane went, and came back at its own tab', [S, R]);
+  ok(holds(() => J(S.notes) === J([1, 1]) && S.shown[1] === '' && S.shown2 === ''), 'another window\'s tab in the same frame: the note is sent once each time, and the box is empty behind it', S);
+  ok(holds(() => J(R.notes) === J([0, 0])), 'another window\'s tab in the same frame: RED, «is it drawn» asked behind the press: nothing is sent, and nothing is said', R);
+
+  const [Y] = await scene('side by side, a tab of the other side pressed:', async (s, now) => {
+    const ids = []; for (const k of ['left', 'right', 'right-two']) { ids.push(await group(`${k}-${now ? 'now' : 'before'}`)); await openLog(now || k !== 'left', ids.at(-1)); }
+    await run(`const [a, b, c] = [${ids.map(winOf).join(', ')}]; a.content.dataset.host = '1'; a.element.style.width = '1100px'; app.wm.bindSplit(a, b, { side: 'right' }); app.wm.addToTabChain(a._tabChain, c, { afterId: b.id }, { show: false })`); const third = await tabOf(ids[2]); await until(`!!document.querySelector('${third}')`); await sleep(500);
+    const shows = () => evalJs(`[${ids.map((i) => `${winOf(i)}.content.getClientRects().length > 0`).join(', ')}]`); s.before = await shows(); await half(FRAME + BOX); await press(third); await sleep(500); s.after = await shows(); s.is = await stands(FRAME + BOX); if (now) await shot('note-side-by-side'); await run(`document.querySelector('${FRAME}${BOX}').value = ''`);
+  });
+  ok(holds(() => J(Y.before) === J([true, true, false]) && J(Y.after) === J([true, false, true])), 'side by side: premise: the pressed tab came up on the right, the left side stayed', Y);
+  ok(holds(() => whole(Y.is)), 'side by side: the caret and the half sentence stay on the left, and nothing is sent', Y);
 
   const [V, X] = await scene('left by the person, the log open in two windows:', async (s, now) => {
     const id = await group(now ? 'two-now' : 'two-before'), HERE = `.task-detail-body ${BOX}`, THERE = `.task-log:not(.task-log-embedded) ${BOX}`; await line(id, 'the first', 'one'); await openLog(now, id); await openGroup(now, id, 'activity'); await until(`!!document.querySelector('${HERE}')`); s.two = await evalJs(`document.querySelectorAll('${BOX}').length === 2`);
