@@ -72,7 +72,7 @@ function codexLine(agent, { configs = [], rules = [], hooks = [] }, { folder, di
   const torn = [...configs, ...rules, ...hooks].find((f) => f.error); if (torn) return { agent, how: 'unread', folder, file: torn.file, why: String(torn.error).slice(0, 300) };
   const said = [
     ...configs.map((c) => { const count = c.entries.filter((e) => !NO_RIGHT_CODEX.includes(e.path[0])); return { file: c.file, rules: 0, names: count.map((e) => e.path[0]), facts: count.map((e) => `config ${JSON.stringify(e.path)} ${e.raw}`) }; }),
-    ...rules.map((f) => { const r = UN.codexRules(f.text); return { file: f.file, rules: r.rules.filter((x) => x.decision === 'allow').length, names: r.odd || r.rules.some((x) => x.decision !== 'allow') ? ['rules'] : [], facts: r.odd ? [`rules ${f.text}`] : r.rules.map((x) => `rule ${x.text}`) }; }),
+    ...rules.map((f) => { const r = f.got || UN.codexRules(f.text); return { file: f.file, rules: r.rules.filter((x) => x.decision === 'allow').length, names: r.odd || r.rules.some((x) => x.decision !== 'allow') ? ['rules'] : [], facts: r.odd ? [`rules ${f.text}`] : r.rules.map((x) => `rule ${x.text}`) }; }),
     ...hooks.map((h) => ({ file: h.file, rules: 0, names: ['hooks'], facts: [`hooks ${canon(h.json)}`] })),
   ].filter((p) => p.facts.length), facts = [...new Set(said.flatMap((p) => p.facts))].sort();
   return { agent, how: 'read', folder, rules: said.reduce((n, p) => n + p.rules, 0), names: [...new Set(said.flatMap((p) => p.names))].sort(), files: said.map((p) => p.file), is: facts.length ? digest(facts.join('\n')) : '' };

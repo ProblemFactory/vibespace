@@ -79,6 +79,12 @@ console.log('② its files together');
   ok(same(there.allows, [[U, 'commands', 'Bash']]), 'opened in the home folder itself: the person\'s file stands in two places and is told once', there);
   const everywhere = brief(w, await answers(w, 'claude', {}, null));
   ok(same(everywhere.allows, [[M, 'pages', 'WebFetch']]) && everywhere.narrow === 2, 'no folder named: the home\'s and the administrator\'s files alone', everywhere);
+  // a file made to hold the hub up: thousands of names, each of which would be held against thousands of patterns. What was not held against all of them is told as allowed, and the file as not read whole
+  const many = (n, F = UN, ask = (i) => `*x${i}*y`) => F.claudeAnswers({ layers: [{ layer: 'projectSettings', file: '/p', present: true, settings: { permissions: { allow: Array.from({ length: n }, (_, i) => `t${i}`), ask: Array.from({ length: n }, (_, i) => ask(i)) } } }] });
+  const crowd = many(3000), few = many(200), star = many(3000, UN, () => '**'), longOne = many(1, UN, () => `*${'a'.repeat(1 << 20)}`);
+  ok(same([crowd, few, star, longOne].map((x) => [x.allows.length, x.unread.map((u) => /longer than is read/.test(u.why))]), [[3000, [true]], [200, []], [0, []], [1, [true]]]), 'thousands of names against thousands of patterns: held against as many as a look may take, and the file is said to be read in part; a few hundred are read whole', [crowd, few, star, longOne].map((x) => [x.allows.length, x.unread]));
+  const endless = MK.load(PURE, anchored(text(PURE), 'globs.some((g) => left-- > 0 && fits(', 'globs.some((g) => fits(', PURE), 'no-end');
+  ok(many(400).unread.length === 1 && !many(400, endless).unread.length, 'RED (no end to it): every name against every pattern, and with the most that a folder\'s files may hold the hub stands still for as long as it takes');
   const deaf = MK.load(PURE, anchored(text(PURE), 'if (held(w) || (mode', 'if ((mode', PURE), 'held-is-nothing'), layers = await PR.readClaudeLayers({ cwd: world({ [P]: { permissions: { allow: ['Bash'], ask: ['Bash'] } } }).proj, home: w.home, managed: path.join(w.at, 'none') });
   ok(UN.claudeAnswers({ layers }).allows.length === 0 && deaf.claudeAnswers({ layers }).allows.length === 1, 'RED (a rule that asks holds nothing back): it says «without asking» where the program asks');
 }

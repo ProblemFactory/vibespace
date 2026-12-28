@@ -147,7 +147,7 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
       await config(path.join(at, 'config.toml'), more);
       await hooks.one(path.join(at, 'hooks.json'), more, json);
       const dir = path.join(at, 'rules'); let names = []; try { names = (await files.names(dir)).filter((n) => n.endsWith('.rules')).sort(); } catch (e) { rules.torn(dir, e); }
-      for (const n of names) await rules.one(path.join(dir, n), more, (text) => ({ text }));
+      for (const n of names) await rules.one(path.join(dir, n), more, (text) => ({ text, got: UN.codexRules(text) }));   // (each where it was read: the hub goes on between two of them)
     };
     if (all) { await from(codexSystem, { base: 'system' }); await from(mine, { base: 'home' }); }
     const named = configs.out.flatMap((c) => c.entries || []).filter((e) => e.path.length === 1 && e.path[0] === 'project_root_markers').pop(); let marks = ['.git'];

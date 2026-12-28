@@ -35,8 +35,9 @@ const QUIET = Object.freeze(['AskUserQuestion', 'BashOutput', 'EnterPlanMode', '
   'TaskList', 'TaskOutput', 'TaskStop', 'TaskUpdate', 'TodoRead', 'TodoWrite', 'ToolSearch', 'WebSearch']);
 // (each of these goes over a text that anybody may have written, up to a megabyte of it: none may turn back over what it has read)
 const STARS = /^[\s*:]*$/, PATH_MARKS = /^[~./\\*\s]+$/, everyPath = (body) => body.includes('*') && PATH_MARKS.test(body);
-/** how many rules of one kind are judged in one file: each is held against what denies and asks */
-const RULES_MAX = 5000;
+/** how many rules of one kind are judged in one file · how long a name or a pattern over names may be to be held against another, and how often that is done in one look: a file may hold
+ *  any number of both, and the hub does nothing else meanwhile */
+const RULES_MAX = 5000, NAME_MAX = 200, FITS_MAX = 50000;
 /** a name out of a file, as it is shown */
 const short = (s, max = 80) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
@@ -63,11 +64,13 @@ function fits(pattern, text) {
   for (const p of parts.slice(1, -1)) { const i = text.indexOf(p, at); if (i < 0) return false; at = i + p.length; }
   return text.length - at >= parts[parts.length - 1].length && text.endsWith(parts[parts.length - 1]);
 }
-/** a rule that denies or asks → does it hold back `w`, what a rule to allow lets through? As a whole alone: a narrow one takes a part out and the rest goes on. A pattern over tool names is taken here («"*"», «mcp__*»), and Edit covers every tool that edits */
+/** the rules that deny or ask → { held(w): do they hold back what a rule to allow lets through, short(): they were not held against all of it }. As a whole alone: a narrow one takes a part out and the rest goes on. A pattern over tool names is
+ *  taken here («"*"», «mcp__*»), and Edit covers every tool that edits */
 function holdsBack(rules) {
-  const wide = [], globs = [];
-  for (const r of rules) { const w = wideRule(r); if (w) wide.push(w); else { const m = /^([^()\s]+)(?:\(([\s\S]*)\))?$/.exec(r.trim()); if (m && m[1].includes('*') && (m[2] === undefined || STARS.test(m[2]))) globs.push(m[1]); } }
-  const tools = new Set(wide.map((w) => w.tool)); return (w) => tools.has(w.tool) || (w.of === 'edits' && tools.has('Edit')) || globs.some((g) => fits(g, w.of === 'server' ? `${w.tool}__\u0000` : w.tool));
+  const wide = [], names = new Set(); let left = FITS_MAX, long = false;
+  for (const r of rules) { const w = wideRule(r); if (w) wide.push(w); else { const m = /^([^()\s]+)(?:\(([\s\S]*)\))?$/.exec(r.trim()); if (m && m[1].includes('*') && (m[2] === undefined || STARS.test(m[2]))) { if (m[1].length > NAME_MAX) long = true; else names.add(m[1].replace(/\*{2,}/g, '*')); } } }
+  const tools = new Set(wide.map((w) => w.tool)), globs = [...names];
+  return { held: (w) => tools.has(w.tool) || (w.of === 'edits' && tools.has('Edit')) || (w.tool.length <= NAME_MAX && globs.some((g) => left-- > 0 && fits(g, w.of === 'server' ? `${w.tool}__\u0000` : w.tool))), short: () => long || left < 0 };
 }
 const runsWhatFollows = (word) => RUNS_ALL.includes(word.split(/[\\/]/).pop().toLowerCase());
 /** `bash:*`, `sudo *`, `sh -c *`: a word of RUNS_ALL, flags at the most, and then anything */
@@ -100,7 +103,7 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null } = {}) {
   const theirs = parts.filter((p) => p.layer === 'policySettings'), only = (key) => theirs.some((p) => p.s[key] === true), last = (get) => parts.reduce((v, p) => { const x = get(p.s); return x === undefined ? v : { x, p }; }, null);
   const rules = only('allowManagedPermissionRulesOnly') ? theirs : parts, perm = (p, kind) => { const all = (isObj(p.s.permissions) ? list(p.s.permissions[kind]) : []).filter((x) => typeof x === 'string'); if (all.length > RULES_MAX && !unread.some((x) => x.file === p.file)) unread.push({ file: p.file, why: `it holds more than ${RULES_MAX} rules, which is longer than is read` }); return all.slice(0, RULES_MAX); };
   // what is denied or asked about as a whole anywhere is not let through by a rule to allow
-  const held = holdsBack(rules.flatMap((p) => [...perm(p, 'deny'), ...perm(p, 'ask')]));
+  const back = holdsBack(rules.flatMap((p) => [...perm(p, 'deny'), ...perm(p, 'ask')])), held = back.held;
   const allows = [], may = [], narrow = tally();
   for (const p of rules) for (const rule of new Set(perm(p, 'allow'))) {
     const w = wideRule(rule); if (w === undefined) continue; if (!w) { narrow.count(p.file); continue; }
@@ -130,6 +133,7 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null } = {}) {
       else if (e.key === 'permissionMode' && !['default', 'manual', 'plan', ''].includes(value.trim().replace(/^["']|["']$/g, ''))) may.push({ file: h.file, by: 'helper', on: value.trim().slice(0, 40) });
     }
   }
+  if (back.short()) for (const p of rules) if ([...perm(p, 'deny'), ...perm(p, 'ask')].some((x) => x.includes('*')) && !unread.some((x) => x.file === p.file)) unread.push({ file: p.file, why: 'its list of what is denied and asked is longer than is read' });   // (so what is told as allowed may be held back after all)
   return { allows, may, narrow: narrow.rows(), unread };
 }
 
@@ -184,7 +188,7 @@ const PRESSED = /[\\/]rules[\\/]default\.rules$/;   // where Codex writes «alwa
 
 /**
  * CODEX. `configs`: [{ file, base, dir?, entries: [{ path, kind, value }] } | { file, base, error }], the weakest first. `base`: 'system' and 'admin' (the file over all, and the one that sets the bounds) are an administrator's, 'home' the
- * person's, 'folder' stands in the .codex of `dir`, the nearest last. `rules`: [{ file, base, dir?, text }], `hooks`: [{ file, base, dir?, json }], each with `error` in the place of what was not read. `root`: the folder the repository starts in.
+ * person's, 'folder' stands in the .codex of `dir`, the nearest last. `rules`: [{ file, base, dir?, text, got? }] (`got`: its text taken apart already, codexRules), `hooks`: [{ file, base, dir?, json }], each with `error` in the place of what was not read. `root`: the folder the repository starts in.
  * → { allows, may, narrow, unread }
  */
 function codexAnswers({ configs = [], rules = [], hooks = [] }, { root = null } = {}) {
@@ -209,7 +213,7 @@ function codexAnswers({ configs = [], rules = [], hooks = [] }, { root = null } 
     if (e.path.length === 5 && key === 'tools' && deep === 'approval_mode') narrow.count(e.file);
   }
   // the strictest of the rules that match has its way, so one that asks about, or forbids, the beginning of a command holds back whatever allows more of it
-  const read = rules.filter(here).filter(keep).map((f) => ({ f, ...codexRules(f.text) })), id = (words) => JSON.stringify(words), strict = new Set(read.flatMap((x) => x.rules).filter((r) => ['prompt', 'forbidden'].includes(r.decision)).map((r) => id(r.words)));
+  const read = rules.filter(here).filter(keep).map((f) => ({ f, ...(f.got || codexRules(f.text)) })), id = (words) => JSON.stringify(words), strict = new Set(read.flatMap((x) => x.rules).filter((r) => ['prompt', 'forbidden'].includes(r.decision)).map((r) => id(r.words)));
   const heldBack = (words) => { for (let n = 1; n <= Math.min(words.length, 16); n++) if (strict.has(id(words.slice(0, n)))) return true; return false; };
   for (const { f, rules: all, odd } of read) {
     if (odd) miss(f.file, 'it holds more than plain rules');
