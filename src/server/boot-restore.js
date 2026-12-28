@@ -3271,10 +3271,10 @@ async function readoptOrphanKeeperSessions() {
 // batches a survivor waits up to its batch (~200 ms at 80 on the first test machine, longer under load). So EVERY attach of the
 // restore (a batch, a retry, a first use) reads, IN THE SAME TURN, the buffer file from where the registration's read ended — from
 // the start of that read's partial last line, so the conversation receives whole records — and feeds it before the pty's first
-// byte (session-stdout setupSessionPty `catchUp`). THE FILE IS NOT A TEE (round wed0m8jzl): the chat wrapper keeps its ring in
-// memory and REWRITES the file whole (tmp + rename) on a timer (2 s; 250 ms while a CLI follows it); only the queue's own records
-// (its DURABLE_RECORDS) are written BEFORE they are said. So a line said inside the window and not yet written at the attach (a
-// permission ask rode the timer) was still lost, as at the release — cured by THE WRAPPER'S HOLD (src/said-journal.js: every said line in the file before it is said; the fence below reads the read→connect gap). No record is read twice:
+// byte (session-stdout setupSessionPty `catchUp`). THE FILE IS NOT A TEE (round wed0m8jzl): the chat wrapper kept its ring in
+// memory and REWROTE the file whole (tmp + rename) on a timer (2 s; 250 ms while a CLI follows it); only the queue's own records
+// (its DURABLE_RECORDS) were written BEFORE they were said. So a line said inside the window and not yet written at the attach (a
+// permission ask rode the timer) was still lost, as at the release — cured by THE WRAPPER'S HOLD (src/said-journal.js: every said line in the file before it is said, and the whole file written only now and then: row B-f955; the fence below reads the read→connect gap). No record is read twice:
 // the order is read, then spawn, then connect, and dtach drops what is said before the client connects. The file also holds lines
 // the live output never carries (a held copy of a person's frame): the catch-up feeds them as the registration's read holds them.
 // A ring rewritten meanwhile (trimmed: shorter, the same size, or its bytes before that point changed) is searched for the read's

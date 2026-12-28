@@ -756,9 +756,9 @@ async function settleLeftRecords() {
   await settleGone(gone.map((r) => HR.get(r.msgId)), 'successor', 'handed records at this start');
 }
 
-// r4563 + r4578 (主开发's rulings — A BUFFER IS NOT A DURABLE RECORD): the buffer file asks NO sync on any road — the timer's (every 2 s,
-// 250 ms while followed), the exit's and the durable one's (persistNow: the queue's records, a turn's state, the journal's rewrite: the
-// next timer write renames an unsynced ring over it within 2 s, and a conversation comes back from its transcript). The durable road
+// r4563 + r4578 (主开发's rulings — A BUFFER IS NOT A DURABLE RECORD): the buffer file asks NO sync on any road — the timer's (where
+// the journal does not stand: schedulePersist), the exit's and the durable one's (persistNow: the queue's records, a turn's state, the journal's rewrite: the
+// next whole write renames an unsynced ring over it anyhow, and a conversation comes back from its transcript). The durable road
 // keeps its ORDER: the write, the judged close and the rename before the line is said. Every road's write and close are judged
 function persistBuffer() {
   writeTimer = null;

@@ -521,6 +521,7 @@ if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED;
 // (src/codex-message-manager.js skips the record).
 const FENCE_KEEP_MS = 10000;
 function sayFence(id) {
+  if (PIECES) PIECES.now();
   const line = SJ.fenceLine(id);
   buffer += `${line}\n`;
   JOURNAL.add(`${line}\n`); JOURNAL.flush();
@@ -546,8 +547,8 @@ const readyPromise = new Promise((resolve, reject) => {
   markReadyFailed = reject;
 });
 
-// r4563 + r4578 (主开发's rulings — A BUFFER IS NOT A DURABLE RECORD): the buffer file asks NO sync on any road — the timer's (every 1 s,
-// 250 ms while followed), the exit flushes and the journal's rewrite (the buffer too). Every road's write and close are judged
+// r4563 + r4578 (主开发's rulings — A BUFFER IS NOT A DURABLE RECORD): the buffer file asks NO sync on any road — the timer's (where
+// the journal does not stand: schedulePersist), the exit flushes and the journal's rewrite (the buffer too). Every road's write and close are judged
 function persistBuffer() {
   writeTimer = null;
   // B-cd4b (ALSO CURED): tmp + rename, as the claude wrapper's — a restarting hub that read this file between an in-place write's
@@ -5381,7 +5382,7 @@ function onWrapperSignal(sig) {
       if (meta.childExitSignal === undefined) meta.childExitSignal = childExit.signal;
     }
     const recorded = overwriteIfPresent(metaFile, JSON.stringify(meta), { pad: true });
-    if (PIECES) PIECES.now();
+    if (recorded && PIECES) PIECES.now();   // (its files gone: the server tore the session down, and nothing is made anew)
     if (writeTimer) {
       clearTimeout(writeTimer); writeTimer = null;
       if (!overwriteIfPresent(bufferFile, buffer) && fs.existsSync(metaFile)) persistBuffer();

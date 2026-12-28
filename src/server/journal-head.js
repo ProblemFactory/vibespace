@@ -60,7 +60,7 @@ const STOP_HAND_BUDGET_MS = 250;        // r14919 (1), round 395 R4: the stop's 
 const QUEUE_MAX = 64 * 1024 * 1024;     // unwritten cuts held at most; past it the keep has failed (a storage that never answers)
 const PAGE = 1024 * 1024;               // a read's page (one decode a turn)
 const RING_BOUND = 1200000;             // the hub's ring of the stream (acp-events: past it the ring is cut) — the cuts a whole read keeps for its fold, at most this (round 360 A)
-const WRAPPER_FILE = 800000;            // the wrapper's own file holds at most this many characters of its records (data/bin/acp-wrapper.js MAX_BUFFER, 800 000 in every release of it — a string's length, as every count here; the suite holds the two equal). A journaled wrapper's file holds more until its next whole rewrite, up to a second's appends: no margin for them (kb «THE HOLE AT AN ATTACH», NO MARGIN)
+const WRAPPER_FILE = 800000;            // the wrapper's own file holds at most this many characters of its records (data/bin/acp-wrapper.js MAX_BUFFER, 800 000 in every release of it — a string's length, as every count here; the suite holds the two equal). A journaled wrapper's file holds more until its next whole rewrite, up to src/said-journal.js REWRITE_AFTER: no margin for them (kb «THE HOLE AT AN ATTACH», NO MARGIN)
 const HOLES_MAX = 16;                   // the marks a session keeps at most (r15140 (3)); past it the two oldest become one (noteHole)
 const RECORD_LINE = /^\{"ts":"[^"\n]*","type":"acp",/;
 // 主开发 r15075 (c) (the restart seam's round 395 M3, round 397): THE HUB's OWN LINE shaped as a record — its preview of a send
@@ -332,7 +332,7 @@ const streamOf = (s) => (s._headHeld || []).join('') + (s._headPend || []).join(
  *  place in the ring), and THE ONE RULE for a cut and for the stop: NOTHING PAST A MARK ENTERS THE HEAD until what the hub heard behind it is as
  *  long as the wrapper's file can be (WRAPPER_FILE, counted as the wrapper counts it: a string's length over its records alone — the filter's).
  *  From then on that file begins behind the hole; before that all of it is in the file, and is left to the next life. No margin over it, though
- *  the file can be a second old: what lies between has left the file and would not be handed — lost for certain, where twice is the worst
+ *  the file can begin further back (a second's lines; of a journaled wrapper up to REWRITE_AFTER): what lies between has left the file and would not be handed — lost for certain, where twice is the worst
  *  without one (docs/kb-file-structure.md, «the hole at an attach»). */
 const HOLE = '';   // the mark among the waiting cuts: an empty piece — every join and every length passes it over
 /** a ring text's record lines in pieces, a HOLE between two of them at each of `holes` (raw places, each a line's start). PURE */

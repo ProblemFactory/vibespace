@@ -203,6 +203,7 @@ if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this 
 // the file AT ITS PLACE before it is said; it rides the ring for FENCE_KEEP_MS, then leaves it (the reader takes `acp` records alone).
 const FENCE_KEEP_MS = 10000;
 function sayFence(id) {
+  if (PIECES) PIECES.now();
   const line = SJ.fenceLine(id);
   buffer += `${line}\n`;
   JOURNAL.add(`${line}\n`); JOURNAL.flush();
@@ -1130,7 +1131,7 @@ function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own ex
 }
 
 // its own signal: what is held of a text goes into the file, then it ends as it ever did
-for (const [sig, n] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) process.on(sig, () => { try { if (PIECES) PIECES.now(); } catch { } process.exit(128 + n); });
+for (const [sig, n] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) process.on(sig, () => { try { if (PIECES && fs.existsSync(bufferFile)) PIECES.now(); } catch { } process.exit(128 + n); });
 
 function startChild() {
   try {

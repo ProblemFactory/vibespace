@@ -149,6 +149,7 @@ if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this 
 // the file AT ITS PLACE before it is said; it rides the ring for FENCE_KEEP_MS, then leaves it (the reader takes `acp` records alone).
 const FENCE_KEEP_MS = 10000;
 function sayFence(id) {
+  if (PIECES) PIECES.now();
   const line = SJ.fenceLine(id);
   buffer += `${line}\n`;
   JOURNAL.add(`${line}\n`); JOURNAL.flush();

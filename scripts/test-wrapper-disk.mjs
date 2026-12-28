@@ -27,8 +27,9 @@ try {
     const pass = (ms) => { for (const to = clock + ms; ;) { const t = due.sort((a, b) => a.at - b.at)[0]; if (!t || t.at > to) { clock = to; return; } due.shift(); clock = t.at; t.fn(); } };
     const play = (alone, steps) => { clock = 0; due = []; const lines = [], p = SJ.createPieces({ write: (r) => lines.push(`${clock}:${r}`), alone }); for (const [ms, key, t] of steps) { pass(ms); if (key === 'now') { p.now(); lines.push(`${clock}:${t}`); } else p.add(key, t, (x) => `${key}=${x}`); } pass(1000); return lines.join(' '); };
     const joined = play(false, [[0, 'a', '1'], [10, 'a', '2'], [10, 'a', '3'], [90, 'a', '4'], [300, 'a', '5']]), two = play(false, [[0, 'a', '1'], [1, 'b', '2'], [1, 'a', '3'], [1, 'b', '4']]), one1 = play(true, [[0, 'a', '1'], [1, 'b', '2'], [1, 'a', '3'], [1, 'b', '4']]), line = play(true, [[0, 'a', '1'], [1, 'a', '2'], [1, 'now', 'LINE'], [1, 'a', '3']]);
+    const poured = play(false, [[0, 'a', '1'], [1, 'a', '2'], [1, 'a', '3'.repeat(SJ.PIECES_MOST)], [1, 'a', '4']]).split(' ').map((l) => l.slice(0, 12)).join(' ');
     [globalThis.setTimeout, globalThis.clearTimeout] = real;
-    ok(joined === '0:a=1 100:a=23 200:a=4 410:a=5' && two === '0:a=1 100:b=24 100:a=3' && one1 === '0:a=1 2:b=2 3:a=3 100:b=4' && line === '0:a=1 2:a=2 2:LINE 100:a=3', 'the first piece at once, what comes in a tenth of a second behind it as one; two texts side by side each its own, or in their order where the order says something; and whoever asks has what is held in front of its own line', { joined, two, one1, line });
+    ok(joined === '0:a=1 100:a=23 200:a=4 410:a=5' && two === '0:a=1 100:b=24 100:a=3' && one1 === '0:a=1 2:b=2 3:a=3 100:b=4' && line === '0:a=1 2:a=2 2:LINE 100:a=3' && poured === '0:a=1 2:a=23333333 100:a=4', 'the first piece at once, what comes in a tenth of a second behind it as one; two texts side by side each its own, or in their order where the order says something; and whoever asks has what is held in front of its own line; a text that is poured out goes at 64 KB', { joined, two, one1, line, poured });
   }
 
   console.log('② THE FIGURES (bytes and synced writes a second)');
@@ -36,7 +37,7 @@ try {
     const REST = 800, WORK = 8, WRITE = 160;
     const one = async (kind, root) => {
       const c = await start(kind, root), rows = {}, over = async (name, run) => { await sleep(60); const a = c.count(), t0 = Date.now(); await run(); await sleep(60); const b = c.count(), s = (Date.now() - t0) / 1000; rows[name] = { whole: Math.round((b.whole - a.whole) / s), behind: Math.round((b.behind - a.behind) / s), side: Math.round((b.side - a.side) / s), syncs: Math.round(10 * (b.syncs - a.syncs) / s) / 10 }; };
-      const calm = () => sleep(kind === 'cc' ? 2200 : 1200);   // (what a line left to write has been written: the timer is two seconds there, one here)
+      const calm = async () => { for (let was = -1; ;) { const N = c.count(), sum = N.whole + N.behind + N.side; if (sum === was) return; was = sum; await sleep(kind === 'cc' ? 2200 : 1200); } };   // (nothing is on its way to the disk any more: its timer is two seconds there, one here)
       c.ask({ fill: 220 }); await c.did('fill'); await calm();   // a ring that is full, as after some hours
       await over('rest', () => sleep(REST)); await c.turn(); await calm();
       await over('work', async () => { c.ask({ work: WORK }); await c.did('work'); });

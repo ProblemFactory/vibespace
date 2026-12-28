@@ -245,6 +245,7 @@ function exitGap(cu, live, fed = '') {
 // them for every conversation that writes. The first goes at once; what comes in the PIECE_MS behind it is held and goes as ONE line of the same form, with more letters. Nothing else may stand before a held piece that was
 // said before it: the wrapper asks `now()` in front of every other line, and where it ends.
 const PIECE_MS = 100;
+const PIECES_MOST = 64 * 1024;   // …or that many letters: a command that pours out its output stays many lines, of which the ring can let go one by one
 /** `write(record)` puts one line down and says it · `add(key, text, make)`: a piece of the text `key`, `make(text)` its line · `alone`: a piece of another text sends what is held first (where the order between two texts says
  *  something: ACP, whose thought closes the text before it) */
 function createPieces({ write, ms = PIECE_MS, alone = false } = {}) {
@@ -256,9 +257,9 @@ function createPieces({ write, ms = PIECE_MS, alone = false } = {}) {
     add(key, text, make) {
       if (alone && held.size && !held.has(key)) now();
       const h = held.get(key);
-      if (h) h.text += text; else if (t) held.set(key, { text, make }); else { write(make(text)); wait(); }
+      if (h) { h.text += text; if (h.text.length >= PIECES_MOST) now(); } else if (t) held.set(key, { text, make }); else { write(make(text)); wait(); }
     },
   };
 }
 
-module.exports = { create, createPieces, PIECE_MS, REWRITE_AFTER, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, ANSWER_ASK, answerIn, fenceLine, fenceAsk, fenceGap, sinceConnect, splitGoodbye, unmetSaid, dropSaid, dropTornHead, exitGap, endMarkIn };
+module.exports = { create, createPieces, PIECE_MS, PIECES_MOST, REWRITE_AFTER, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, ANSWER_ASK, answerIn, fenceLine, fenceAsk, fenceGap, sinceConnect, splitGoodbye, unmetSaid, dropSaid, dropTornHead, exitGap, endMarkIn };
