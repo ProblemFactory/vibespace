@@ -498,6 +498,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
    *  possible repeat. Carried (read) when that stash entry drains. */
   function unknownBack(e, reason, stash, { came = false } = {}) {   // `came`: its words are back from its wrapper, and stand in no queue
     if (ranPerGuard(e)) { carry(e, 'converted'); return; }
+    // r18712 (a), as r18408 has it for a person's message: A JUMP OF WHICH NOBODY CAN SAY WHETHER IT RAN IS NEVER GIVEN AGAIN. Its unit stays counted, its words go nowhere, and its sender is told (groups-engine markDropped)
+    if (e.jump) { if (takeAsked(e)) tellTake(e, { no: 'not-known' }); endUnit(e); e.reserved = false; remove(e); giveUp(e, reason, { stashed: true }); persist(); emit('dropped', e, { why: 'unsure', maybe: true }); return; }
     if (takeAsked(e)) { settleTaken(e, { maybe: true }); giveUp(e, reason, { stashed: true }); persist(); return; }   // B-0ec4: no repeat of words its sender took back; seen in that queue again ⇒ asked back out, nothing stashed
     endUnit(e);   // B-0a33: it may have run, it will not run there now — counted in this hour, no longer in every later one
     let stashed = false;
@@ -549,7 +551,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   function answer(id, { ok = true, mode = null, did = null } = {}) {
     const e = entries.find((x) => x.id === id);
     if (!e || e.state !== 'pending') return null;
-    if (e.jump && (did === 'stopped' || did === 'killed')) e.jump.told = true;   // r13989: the wrapper told the receiver it runs now
+    if (e.jump && (did === 'stopped' || did === 'killed' || did === 'asked')) e.jump.told = true;   // r13989: the wrapper told the receiver it runs now («asked», r18712: over a link it tells so once that program has answered)
     if (ok === false) { e.backBy = 'wrapper'; handBack(e, 'the wrapper did not take it'); return 'back'; }
     if (mode === 'queued') {
       const m = mirrorOf(e.cid);

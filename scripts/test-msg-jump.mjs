@@ -191,20 +191,19 @@ const leg6 = async (w) => { w.busy(B, true); const r = await w.send('beta', 'now
   const r = await w.send('gamma', 'gap');
   ok(r.status === 409 && r.body.code === 'jump-unserved', '(7) a BUSY Antigravity target at «gap» ⇒ jump-unserved (its harness takes no message into a running turn; U3 serves it)', r);
 }
-const PAIRED_FROM = "    if (s ? !!s.host : !!ownerHostOf(cid)) return";
+const FAR_RULE = 'const far = s ? !!s.host : !!ownerHostOf(cid),';
 const leg8 = async (w) => { const r = await w.send('epsilon', 'gap'); return { r, posts: w.posts.length }; };
 {
   const g = await leg8(world());
-  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub \(one paired to it, or one it reaches by ssh\), and a jump does not reach that machine — nothing was sent; send it without --jump$/.test(g.r.body.error) && g.posts === 0, '(8) a conversation on a machine PAIRED to this hub ⇒ 409 jump-unserved, REFUSED in words that say only what is true (r12134: this hub\'s own conversation; r14768: no «yet» — no level rides that road)', g);
-  const x = await leg8(world({ DELIVER: red(LADDER, PAIRED_FROM, "    if (false) return", 'crosses') }));
+  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub \(one paired to it, or one it reaches by ssh\), and a «gap» jump does not reach that machine — nothing was sent; send it without --jump$/.test(g.r.body.error) && g.posts === 0, '(8) a conversation on a machine PAIRED to this hub ⇒ 409 jump-unserved, REFUSED in words that say only what is true (r12134: this hub\'s own conversation; r14768: no «yet» — no level rides that road)', g);
+  const x = await leg8(world({ DELIVER: red(LADDER, FAR_RULE, 'const far = false,', 'crosses') }));
   ok(!(x.r.status === 409 && /another machine of this hub/.test(String(x.r.body.error))), '(8) RED: a ladder that never asks where it runs posts the jump toward that machine as a plain wake', x);
 }
-const FAR_FROM = "    if (s ? !!s.host : !!ownerHostOf(cid)) return";
 const leg8b = async (w) => { const r = await w.send('phi', 'gap'); return { r, posts: w.posts.length }; };
 {
   const g = await leg8b(world());
   ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub/.test(g.r.body.error) && g.posts === 0, '(8b) ONE RULE for another machine (r12158 S2): a LOCAL record of a far session (its host) is refused the same', g);
-  const x = await leg8b(world({ DELIVER: red(LADDER, FAR_FROM, "    if (!s && !!ownerHostOf(cid)) return", 'far-local-passes') }));
+  const x = await leg8b(world({ DELIVER: red(LADDER, FAR_RULE, 'const far = !s && !!ownerHostOf(cid),', 'far-local-passes') }));
   ok(x.r.status === 200, '(8b) RED: the claim-only rule lets a local record of a far session pass as if local', x);
 }
 // (9) the pace — reserved before the post, handed to its one wake; (10) handed back when no wake was tried
@@ -610,13 +609,27 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   const itx = await inTurn({ AR: red(ROUTES, ROUTE_FROM, '      if (true && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid))', 'route-fences-every-gap') });
   ok(itx.r.status === 403, 'A5d RED: a route that fences every gap refuses the one that stops nothing', { status: itx.r.status });
 }
-// A6 ANOTHER MACHINE STAYS UNSERVED (U1's S2), whatever the advert says
+// A6 ANOTHER MACHINE STAYS UNSERVED (U1's S2) for every harness but a Claude chat (A10), whatever the advert says
 {
   const g = await leg51(ADV, {}, F, 'phi');
   ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub/.test(g.r.body.error) && g.frames.length === 0, 'A6 a local record of a FAR session adverting «now»: still refused (no level rides the road to another machine)', { status: g.r.status, code: g.r.body.code });
-  const LINE = SRC(LADDER).split('\n').find((l) => l.includes('if (s ? !!s.host : !!ownerHostOf(cid)) return')) + '\n';
-  const x = await leg51(ADV, { DELIVER: red(LADDER, LINE, '', 'advert-over-far') }, F, 'phi');
+  const x = await leg51(ADV, { DELIVER: red(LADDER, FAR_RULE, 'const far = false,', 'advert-over-far') }, F, 'phi');
   ok(!(x.r.status === 409 && /another machine of this hub/.test(String(x.r.body.error || ''))) && x.r.status !== 200, 'A6 RED: a verdict without the far rule no longer says the far session runs on another machine (the rung\'s own predicate, r13239 (2), still keeps the frame off it: refused by other words)', { status: x.r.status, code: x.r.body.code, error: String(x.r.body.error || '').slice(0, 80) });
+}
+// A10 A CLAUDE CHAT ON ANOTHER MACHINE TAKES «now» (r18712), where its wrapper adverts it; and a jump of which nobody can say whether it ran is never given again: its sender is told, and decides
+{
+  const far = (mods = {}) => { const w = world({ ...mods, wrap: { [F]: { backend: 'claude', caps: { jumpLevels: ['now'] } } } }); w.busy(F, true); return w; };
+  const unknown = async (mods = {}) => {
+    const w = far(mods), r = await w.send('phi', 'now'), g = r.body.group && r.body.group.id;
+    w.deliver.settleRpcDelivery(F, { ok: true, mode: 'queued', did: 'asked' }); w.deliver.noteHandedBack(F, w.frames[0] && w.frames[0].text, 'the connection dropped', true); await new Promise((d) => setTimeout(d, 30));
+    const row = w.store.groups.live().groups[g] || {}, q = ((row.members || []).find((m) => m.member === F) || {}).queued || [];
+    return { r, frames: w.frames.length, posts: w.posts.length, again: w.deliver.stashCount(F), told: w.deliver.stashCount(A), q };
+  };
+  const g = await unknown();
+  ok(g.r.status === 200 && g.r.body.jump && g.r.body.jump.outcome === 'handed' && g.frames === 1 && g.posts === 0, 'A10 a busy Claude chat on another machine whose wrapper adverts «now»: ONE frame into its wrapper', { status: g.r.status, jump: g.r.body.jump, frames: g.frames });
+  ok(g.again === 0 && g.told === 1 && g.q.length === 1 && g.q[0].state === 'dropped' && g.q[0].maybe === true, 'A10 nobody can say whether it ran: its words wait for no turn of the receiver\'s, its row says so, and its sender hears it on the next turn', { again: g.again, told: g.told, q: g.q });
+  const x = await unknown({ GE: red(ENGINE, '    if (moved && maybe) tellUnsure(gid, member, upTo);\n', '', 'untold') });
+  ok(x.told === 0, 'A10 RED (nobody told): the sender goes on as if it had been read', { told: x.told });
 }
 // A9 A LEVEL IN A FRAME COMES FROM ONE ROAD: no frame writer but the ladder's rpc rung carries «jump»
 {

@@ -3108,12 +3108,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // B-60a0 U3: ONE finder for the wrapper a frame is written into — the exclusions are every rung's and every verdict's (r13239 (2)),
   // the lane and the process's own word the only difference: findRpcPeer (the rpc-queue lane, a wrapper that takes a peer frame) and
   // findChatJumper (Claude's cli-inbox lane — its CLI inbox carries every other message — a chat wrapper that adverts a jump level).
-  function findWrapperPeer(cid, lane, takes) {
+  function findWrapperPeer(cid, lane, takes, { far = false } = {}) {   // `far` (r18712): the wrapper of a chat whose agent runs on another machine too: it runs here, and says itself what it serves there
     if (!activeSessions) return null;
     try {
       for (const [wid, s] of activeSessions) {
         if (addressableId(s) !== cid) continue;   // verify r6: a pending fork (its parent's id) is never the wrapper this frame is written into
-        if (s.mode !== 'chat' || !s.pty || s.host) continue;   // B-60a0 U3 fence 7: a TERMINAL conversation has no chat wrapper — no level
+        if (s.mode !== 'chat' || !s.pty || (s.host && !far)) continue;   // B-60a0 U3 fence 7: a TERMINAL conversation has no chat wrapper — no level
         if (s._moveHold) continue;   // r11718 U2 (L1): a conversation being MOVED takes no frame — held (liveStateOf: cause 'moving')
         if (capsOf(s.backend).peerDelivery !== lane) continue;
         const wc = wrapperCaps(path.join(dataDir, 'session-buffers'), wid, s.socketPath);
@@ -3124,7 +3124,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return null;
   }
   function findRpcPeer(cid) { return findWrapperPeer(cid, 'rpc-queue', (wc) => !!wc.peerMessage); }
-  function findChatJumper(cid) { return findWrapperPeer(cid, 'cli-inbox', (wc) => Array.isArray(wc.jumpLevels) && wc.jumpLevels.length > 0); }
+  function findChatJumper(cid) { return findWrapperPeer(cid, 'cli-inbox', (wc) => Array.isArray(wc.jumpLevels) && wc.jumpLevels.length > 0, { far: true }); }
 
   // THE MISS SAYS WHICH (lane agy-peer-wake, 2026-10-24 — the owner's wake of a LIVE Antigravity conversation answered
   // «no live inbox … on any reachable machine», read everywhere as "not running"): a conversation that IS running here
@@ -3651,8 +3651,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!JUMP_LEVELS.includes(level)) return { ok: false, code: 'bad-jump', why: `a jump's level is one of ${JUMP_LEVELS.join(', ')}` };
     const s = localSessionFor(cid);
     // r12158 S2: ONE RULE for a conversation another machine runs, whichever record the hub holds of it — a local record of a far
-    // session (its `host`) or only a machine's claim (ownerHostOf): refused — a jump does not reach that machine (r14768: no level rides that road)
-    if (s ? !!s.host : !!ownerHostOf(cid)) return { ok: false, code: 'jump-unserved', why: 'it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and a jump does not reach that machine — nothing was sent; send it without --jump' };
+    // session (its `host`) or only a machine's claim (ownerHostOf): refused, but for ONE LEVEL (r18712): «now», for a chat that this hub runs there and whose own wrapper adverts it
+    // (data/bin/chat-wrapper.js jumpLevels: a Claude that names the messages it takes, on the device agent's road). An idle one is the wake it is
+    const far = s ? !!s.host : !!ownerHostOf(cid), there = far && s && level === 'now' ? findChatJumper(cid) : null;
+    if (far && !(there && there.wc.jumpLevels.includes(level))) return { ok: false, code: 'jump-unserved', why: `it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and ${level === 'now' ? 'a jump does not reach it there: «now» is served there to a Claude Code chat alone, through VibeSpace\'s device agent, once that agent has named a message it took (2.1.307 and later)' : `a «${level}» jump does not reach that machine`} — nothing was sent; send it without --jump` };
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };

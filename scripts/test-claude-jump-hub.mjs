@@ -143,11 +143,12 @@ const LSRC = read(LADDER);
 let worlds = 0;
 const B = 'b0b0b0b0-2222-4000-8000-000000000002';
 /** the REAL ladder over one claude session (`mode`), its side file the caps given; `inbox` = its CLI inbox too */
-function ladder({ DELIVER = D0, mode = 'chat', caps = { jumpLevels: ['now', 'kill'] }, inbox = true } = {}) {
+function ladder({ DELIVER = D0, mode = 'chat', caps = { jumpLevels: ['now', 'kill'] }, inbox = true, host = null } = {}) {
   const dataDir = path.join(ROOT, 'l' + (++worlds));
   fs.mkdirSync(path.join(dataDir, 'session-buffers'), { recursive: true });
   const s = { claudeSessionId: B, name: 'beta', mode, backend: 'claude', cwd: '/tmp', _isStreaming: true, _turnStateSeen: true, _lastPtyDataAt: Date.now() };   // busy: a chat by its record, a terminal by its output
   const frames = [], posts = [], spends = [], releases = [], cards = [];
+  if (host) s.host = host;   // its program runs on another machine, its wrapper here
   s.pty = { write: (l) => frames.push(JSON.parse(String(l))) };
   if (caps) fs.writeFileSync(path.join(dataDir, 'session-buffers', 'w-beta.json'), JSON.stringify({ pid: process.pid, startedAt: Date.now(), mode, caps }));
   const deliver = DELIVER.create({
@@ -165,7 +166,7 @@ const jumpTo = (L, level = 'now') => L.deliver.deliverToConversation(B, TEXT, { 
   const t = ladder({ mode: 'terminal' });
   ok(t.deliver.jumpVerdict(B, 'now').ok === false && t.deliver.jumpVerdict(B, 'kill').code === 'jump-unserved', 'FENCE 7: a terminal Claude conversation adverts no level — «now» and «kill» unserved (even a side file naming levels is not a chat wrapper\'s)', t.deliver.jumpVerdict(B, 'now'));
   ok(!/jumpLevels/.test(read('data/bin/pty-wrapper.js')), 'FENCE 7: the terminal wrapper (data/bin/pty-wrapper.js) adverts no level at all');
-  const DT = M.load(LADDER, editAnchor(LSRC, "        if (s.mode !== 'chat' || !s.pty || s.host) continue;   // B-60a0 U3 fence 7: a TERMINAL conversation has no chat wrapper — no level", "        if (!s.pty || s.host) continue;", LADDER), 'terminal');
+  const DT = M.load(LADDER, editAnchor(LSRC, "        if (s.mode !== 'chat' || !s.pty || (s.host && !far)) continue;   // B-60a0 U3 fence 7: a TERMINAL conversation has no chat wrapper — no level", "        if (!s.pty || (s.host && !far)) continue;", LADDER), 'terminal');
   ok(ladder({ DELIVER: DT, mode: 'terminal' }).deliver.jumpVerdict(B, 'now').ok === true, 'RED CONTROL (the finder without the chat check, in a copy): the terminal conversation is served');
   const a = ladder();
   const ra = await jumpTo(a);
@@ -242,7 +243,7 @@ const jumpTo = (L, level = 'now') => L.deliver.deliverToConversation(B, TEXT, { 
   ok(!!hc.i18n && hc.i18n.key === NWH.jumpNoticeWords({ sender: '{sender}', lost: 'ended' }, (k) => k) && NWH.noticeWords({ text: hc.text, i18n: hc.i18n }, (k, p) => String(k).replace(/\{(\w+)\}/g, (_, n) => (p && n in p ? p[n] : `{${n}}`))) === hc.text, 'r14000 P3: the hub\'s line carries the KEY the page already words for this code (its sender a quote) — said in the page\'s own language; its English the same sentence', hc.i18n);
   const h1u = await told();
   h1u.deliver.noteProcessGone(B, 'its process is gone');
-  ok(lostCards(h1u).length === 0 && h1u.deliver.stashCount(B) === 1, 'r14000 P2: the UNKNOWN road (no fresh listing said the frame still waited — it may have run): NO line; its words ride again under the repeat head', { cards: h1u.cards, stash: h1u.deliver.stashCount(B) });
+  ok(lostCards(h1u).length === 0 && h1u.deliver.stashCount(B) === 0, 'r14000 P2 / r18712 (a): the UNKNOWN road (no fresh listing said the frame still waited — it may have run): NO line, and its words are NEVER given again (its sender is told: test-msg-jump A10)', { cards: h1u.cards, stash: h1u.deliver.stashCount(B) });
   const h2 = await told();
   h2.deliver.noteHandedBack(B, TEXT, 'its CLI ended before it ran');
   ok(lostCards(h2).length === 0, 'r13989: the wrapper\'s OWN hand-back (its lost record rides with its answer): the hub adds no line', h2.cards);
@@ -251,6 +252,7 @@ const jumpTo = (L, level = 'now') => L.deliver.deliverToConversation(B, TEXT, { 
   h3.deliver.noteProcessGone(B, 'its process is gone');
   ok(lostCards(h3).length === 0, 'r13989: BOTH could speak — the wrapper handed it back (and said its line), then its process went: the hub adds none — exactly ONE line for the jump, the wrapper\'s', h3.cards);
   const h4 = await told('ran');
+  h4.deliver.noteQueueItems(B, [{ id: 'q-jump-held', kind: 'peer', from: FROM }], { fresh: true });
   h4.deliver.noteProcessGone(B, 'its process is gone');
   ok(lostCards(h4).length === 0 && h4.deliver.stashCount(B) === 1, 'r13989: a jump the receiver was never told about (it waited behind a stop already under way): handed back by the hub, no line', h4.cards);
   const backLost = (QW) => { const { q, ev } = qwWorld(QW); const e = q.noteWritten(B, { text: TEXT, kind: 'peer', fromName: FROM, jump: { level: 'kill', sender: FROM } }); q.answer(e.id, { ok: true, mode: 'queued', did: 'killed' }); q.noteHandedBack(B, TEXT, 'its CLI ended', () => { }); return ev.back.filter((x) => x.lost).length; };
@@ -260,14 +262,38 @@ const jumpTo = (L, level = 'now') => L.deliver.deliverToConversation(B, TEXT, { 
   const bootLost = (QW) => {
     const dir = path.join(ROOT, 'qwboot' + (++qws)); fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, QW.FILE), JSON.stringify({ v: 2, entries: [{ id: 'qw-boot-1', cid: B, at: Date.now(), kind: 'peer', text: TEXT, fromName: FROM, digest: QW.digestOf(TEXT), state: 'queued', reserved: false, holder: '2147483646', bind: [], jump: { level: 'kill', sender: FROM, told: true } }] }));
-    const q = QW.create({ dataDir: dir }); const back = [];
-    q.onHandedBack((c, p, x) => back.push(x || {}));
-    const out = q.bootSettle(B, { alive: () => false, converted: () => null, stash: () => { } });
-    return { out, lost: back.filter((x) => x.lost).length };
+    const q = QW.create({ dataDir: dir }); const back = [], left = []; let again = 0;
+    q.onHandedBack((c, p, x) => back.push(x || {})); q.onDropped((c, p, x) => left.push(`${x.why} ${x.maybe}`));
+    const out = q.bootSettle(B, { alive: () => false, converted: () => null, stash: () => { again++; } });
+    return { out, lost: back.filter((x) => x.lost).length, again, left: left.join() };
   };
-  const QW3 = M.load(QWP, editAnchor(QSRC, "    emit('back', e, { reason: reason || null, unknown: true });   // r14000 P2: no «did not run» line where the hub cannot tell\n", "    emit('back', e, { reason: reason || null, unknown: true, ...lostOf(e) });\n", QWP), 'unknown-speaks');
+  const QW3 = M.load(QWP, editAnchor(QSRC, QSRC.split('\n').find((l) => l.startsWith('    if (e.jump) { if (takeAsked(e))')) + '\n', '', QWP), 'unknown-again');
   const b0 = bootLost(QW0), b3 = bootLost(QW3);
-  ok(JSON.stringify(b0.out) === JSON.stringify(['unknown']) && b0.lost === 0 && b3.lost === 1, 'r14000 P2: a told jump settled at a hub start as UNKNOWN says no line; RED CONTROL (the line on the unknown road — the line as it stood at 436e8ee62, in a copy): a «did not run» line for a message that may have run', { b0, b3 });
+  ok(JSON.stringify(b0.out) === JSON.stringify(['unknown']) && b0.lost === 0 && b0.again === 0 && b0.left === 'unsure true' && b3.again === 1, 'r14000 P2 / r18712 (a): a jump settled at a hub start as UNKNOWN says no line, its words are given to nobody again, and it leaves as «not known»; RED CONTROL (as any other frame, in a copy): they ride the next turn, and may run twice', { b0, b3 });
+}
+
+// ── r18712: «NOW» REACHES A CLAUDE ON ANOTHER MACHINE ──
+console.log('F — a chat whose program runs on another machine: «now» where its own wrapper adverts it, no other level');
+{
+  const THERE = { jumpLevels: ['now'] }, far = (o = {}) => ladder({ host: 'h-far', caps: THERE, inbox: false, ...o }), says = (L, level) => { const v = L.deliver.jumpVerdict(B, level); return v.ok ? v.outcome : v.code; };
+  const a = far(), ra = await jumpTo(a);
+  ok(says(far(), 'now') === 'jump' && ra.ok === true && ra.lane === 'chat-jump' && ra.jumpHanded === 'now' && a.frames.length === 1 && a.frames[0].jump === 'now' && a.posts.length === 0, 'its turn runs and its wrapper adverts «now»: ONE frame into that wrapper, nothing by another road', { ra, frames: a.frames.length });
+  const idle = far(); idle.s._isStreaming = false;
+  ok(says(idle, 'now') === 'idle', 'no turn runs there: the wake it is, its level unused', says(idle, 'now'));
+  const none = far({ caps: {} }), no = none.deliver.jumpVerdict(B, 'now');
+  ok(says(far(), 'kill') === 'jump-unserved' && says(far(), 'gap') === 'jump-unserved' && no.ok === false && /has named a message it took \(2\.1\.307 and later\) — nothing was sent/.test(no.why), '«gap» and «kill» are refused by name, and so is «now» where its wrapper does not advert it (a Claude that names no message, the ssh keeper, a wrapper of an older VibeSpace)', no);
+  const DF = M.load(LADDER, editAnchor(LSRC, ", { far: true }); }", "); }", LADDER), 'near-alone');
+  ok(says(far({ DELIVER: DF }), 'now') === 'jump-unserved', 'RED CONTROL (the finder as it stood, this machine\'s alone): «now» never reaches it');
+  // the level is said late (that program has to name a message first): the hub's held copy of the advert is renewed by the list that says it
+  const WF = require(path.join(REPO, 'src/server/wrapper-files.js')), WFP = 'src/server/wrapper-files.js', LINE = " && (!Array.isArray(jumps) || JSON.stringify(jumps.map(String)) === JSON.stringify(h.caps.jumpLevels || []))";
+  const renewed = async (W, tag) => {
+    const PI = require(path.join(REPO, 'src/proc-identity.js')), dir = path.join(ROOT, 'caps' + tag), file = path.join(dir, 'w1.json'), put = (caps) => fs.writeFileSync(file, JSON.stringify({ pid: process.pid, pidStart: PI.startToken(process.pid), pidBoot: PI.bootToken(), startedAt: Date.now(), mode: 'chat', caps })); fs.mkdirSync(dir, { recursive: true });
+    put({ queueVerbs: ['remove'] }); const first = await W.primeWrapperCaps(dir, 'w1', null, { everyMs: 10, boundMs: 4000, log: () => { } });
+    put({ queueVerbs: ['remove'], jumpLevels: ['now'] }); await W.noteAdvertVerbs('w1', ['remove'], ['now']); const held = W.heldWrapperCaps(dir, 'w1'), same = W.noteAdvertVerbs('w1', ['remove'], ['now']); W.dropWrapperCaps('w1');
+    return { first: first && first.jumpLevels.join(), then: held && held.jumpLevels.join(), same };
+  };
+  const g = await renewed(WF, 'g'), x = await renewed(M.load(WFP, editAnchor(read(WFP), LINE, '', WFP), 'verbs-alone'), 'x');
+  ok(g.first === '' && g.then === 'now' && g.same === false && x.then === '', 'the advert that comes late is read once the wrapper\'s list says it, and not read again after that; RED CONTROL (its verbs alone compared): the hub goes on by the copy without it', { g, x });
 }
 
 // ── R: the reader ──

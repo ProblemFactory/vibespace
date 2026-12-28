@@ -265,10 +265,10 @@ function primeWrapperCaps(BUFFERS_DIR, id, sockPath, opts = {}) {
  *  may predate the write; it keeps its bound, so a busy queue in the first ms restarts it but never past CAPS_PRIME_BOUND_MS). The gap rule
  *  stands: an ask before the new copy lands reads the file once. r6444 (2a): a prime that GAVE UP at its bound (a first write later than
  *  it, a loaded box) is started again by this record — the wrapper's own words that it runs. → the renewal's promise when it renewed, else false */
-function noteAdvertVerbs(id, verbs) {
+function noteAdvertVerbs(id, verbs, jumps) {   // `jumps` (r18712): the levels a jump is served at, where that wrapper says them in the same record (they come late: chat-wrapper advertJump)
   const key = String(id), h = heldCaps.get(key), args = capsPrimeArgs.get(key);
   if (!Array.isArray(verbs) || !args) return false;
-  if (h && JSON.stringify(verbs.map(String)) === JSON.stringify(h.caps.queueVerbs)) return false;
+  if (h && JSON.stringify(verbs.map(String)) === JSON.stringify(h.caps.queueVerbs) && (!Array.isArray(jumps) || JSON.stringify(jumps.map(String)) === JSON.stringify(h.caps.jumpLevels || []))) return false;
   if (!h && !capsPriming.has(key)) return primeWrapperCaps(args.BUFFERS_DIR, key, args.sockPath, { ...args.opts });   // r6444 (2a): primed again, a fresh bound
   return primeWrapperCaps(args.BUFFERS_DIR, key, args.sockPath, h ? args.opts : { ...args.opts, t0: args.t0 });   // the renewal's promise (truthy)
 }

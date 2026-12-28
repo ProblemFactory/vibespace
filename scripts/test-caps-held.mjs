@@ -353,13 +353,13 @@ console.log('— ⑪ THE CENSUS: every caps write in every wrapper script');
 {
   const sites = (f) => read(f).split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /meta\.caps\.[A-Za-z]+\s*=[^=]|meta\.caps\s*=[^=]/.test(l) && !/^\s*(\/\/|\*)/.test(l)).map(([n, l]) => l.trim().replace(/;.*$/, ''));
   const KNOWN = {
-    'data/bin/chat-wrapper.js': ['meta.caps.receipts = true', 'meta.caps.undeliveredActs = 1', 'if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION', "try { CF = require(path.join(__dirname, '..', '..', 'src', 'conversation-facts.js'))", 'if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED', 'meta.caps.queueVerbs = CLAUDE_QUEUE_VERBS'],
+    'data/bin/chat-wrapper.js': ['meta.caps.receipts = true', 'meta.caps.undeliveredActs = 1', 'if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION', "try { CF = require(path.join(__dirname, '..', '..', 'src', 'conversation-facts.js'))", 'if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED', 'meta.caps.jumpLevels = jumpLevels()', 'meta.caps.queueVerbs = CLAUDE_QUEUE_VERBS'],
     'data/bin/codex-chat-wrapper.js': ['if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION', 'if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED'], 'data/bin/acp-wrapper.js': ['if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION'], 'data/bin/agy-wrapper.js': ['if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION'],
   };
   const got = Object.fromEntries(Object.keys(KNOWN).map((f) => [f, sites(f)]));
-  const cw = read('data/bin/chat-wrapper.js'), i = cw.indexOf('function proveState() {'), body = cw.slice(i, cw.indexOf('\n}\n', i));
-  ok(same(got, KNOWN) && /meta\.caps\.queueVerbs = CLAUDE_QUEUE_VERBS;[\s\S]*persistMeta\(\);[\s\S]*publishQueue\(\);/.test(body) && /record\('queue_changed', \{ items, turn_id: null, verbs: queueVerbs\(\) \}\);/.test(cw),
-    'the census by reading: every caps write in the four wrapper scripts is at its start but ONE — chat-wrapper\'s proveState, which writes the side file and THEN publishes queue_changed with its verbs (the renewal\'s fact); a new caps write anywhere goes red here, named', got);
+  const cw = read('data/bin/chat-wrapper.js'), i = cw.indexOf('function proveState() {'), body = cw.slice(i, cw.indexOf('\n}\n', i)), j = cw.indexOf('function advertJump() {'), late = cw.slice(j, cw.indexOf('\n}\n', j));
+  ok(same(got, KNOWN) && /meta\.caps\.queueVerbs = CLAUDE_QUEUE_VERBS;[\s\S]*persistMeta\(\);[\s\S]*publishQueue\(\);/.test(body) && /meta\.caps\.jumpLevels = jumpLevels\(\);[\s\S]*persistMeta\(\);[\s\S]*publishQueue\(\);/.test(late) && /record\('queue_changed', \{ items, turn_id: null, verbs: queueVerbs\(\), \.\.\.\(JUMP_THERE \? \{ jumps: meta\.caps\.jumpLevels \|\| \[\] \} : \{\}\) \}\);/.test(cw),
+    'the census by reading: every caps write in the four wrapper scripts is at its start but TWO — chat-wrapper\'s proveState and, over a link, its advertJump (r18712): each writes the side file and THEN publishes queue_changed with its verbs and its levels (the renewal\'s facts); a new caps write anywhere goes red here, named', got);
 }
 
 console.log('— ⑫ THE RULE A RE-ADOPTION STANDS ON (r6428 / r6444): a dead process\'s file at a new wrapper\'s birth is never taken');
@@ -404,7 +404,7 @@ console.log('— ⑬ THE RENEWAL THROUGH THE REAL CLAUDE CONSUMER (r6428): a que
   const r = await run(CS, 'w-consumer');
   ok(r.held, 'the claude consumer itself, fed the wrapper\'s queue_changed with the proven verbs, renews the copy: the next asks answer steer from memory', r);
   const M = mutantCopies('caps-held-consumer', REPO);
-  const MC = M.load('src/server/stdout/claude-stream-json.js', anchored(read('src/server/stdout/claude-stream-json.js'), "          if (msg.type === 'queue_changed' && Array.isArray(msg.verbs)) { try { WF.noteAdvertVerbs(id, msg.verbs); } catch { } }\n", '', 'the consumer\'s call'), 'no-hook');
+  const MC = M.load('src/server/stdout/claude-stream-json.js', anchored(read('src/server/stdout/claude-stream-json.js'), "          if (msg.type === 'queue_changed' && Array.isArray(msg.verbs)) { try { WF.noteAdvertVerbs(id, msg.verbs, msg.jumps); } catch { } }\n", '', 'the consumer\'s call'), 'no-hook');
   const red = await run(MC, 'w-consumer-red');
   ok(!red.held && !red.now.includes('steer'), 'RED — a consumer without the call: the copy stays at the hold verbs though the stream said steer', red);
 }

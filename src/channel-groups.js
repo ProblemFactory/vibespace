@@ -1056,7 +1056,7 @@ function deliveryOf(group, rec, { log = [], liveness = null } = {}) {
     // stamped before the clock existed answers null — the words then say "Read by beta" without a time
     const row = { member: m.member, name: nameOf(m, m.member), state, at: handed && Number.isFinite(m.reportedAt) ? m.reportedAt : ended ? lv.at : null };
     if (ended) row.why = lv.state;
-    else if (dropped) { row.why = 'dropped'; row.at = Number.isFinite(q.droppedAt) ? q.droppedAt : null; }
+    else if (dropped) { row.why = 'dropped'; row.at = Number.isFinite(q.droppedAt) ? q.droppedAt : null; if (q.maybe) row.maybe = true; }   // `maybe` (r18712): a jump of which nobody can say whether it ran
     if (state === 'queued') { row.at = Number.isFinite(q.at) ? q.at : null; row.since = Number.isFinite(q.since) ? q.since : null; }
     if (state === 'waiting' && lv && lv.state === 'stopped') row.stopped = true;
     out.push(row);

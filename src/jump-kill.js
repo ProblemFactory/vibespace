@@ -95,7 +95,10 @@ const JUMP_LOST = Object.freeze({
   unstarted: 'its turn did not start after the stop',   // B-60a0 U4 (r14081 R1): the stopped turn ended and the app-server started nothing, nor let the wrapper start it
   restart: 'the new process did not hold it in its queue',   // B-60a0 U5 (r14363 (a)): known gone at a restart — read to its end without it, the drain's chance over
   held: 'the agent could not hold it while it restarted or reconnected',   // r14967 C2: refused at the held input's bound — the agent has not ended
+  link: 'the connection to its machine dropped first',   // r18712: the stop, or the message itself, did not arrive there; neither is given again
 });
 const jumpLostText = (j) => `The message from ${j.sender} did not run: ${JUMP_LOST[j.lost] || JUMP_LOST.ended}. It reaches this conversation on its next turn.`;
+/** r18712 (a): NOBODY CAN SAY WHETHER IT RAN — a jump that went as the link to its machine dropped. It is never given again: its sender is told, and decides. PURE */
+const jumpUnsureText = (j) => `It is not known whether the message from ${j.sender} ran: the connection to its machine dropped as it was sent. It is not sent again by itself.`;
 
-module.exports = { killWithDescendants, jumpHead, jumpHeadOff, JUMP_LOST, jumpLostText, jumpNoticeText };
+module.exports = { killWithDescendants, jumpHead, jumpHeadOff, JUMP_LOST, jumpLostText, jumpUnsureText, jumpNoticeText };

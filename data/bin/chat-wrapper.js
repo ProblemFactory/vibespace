@@ -214,11 +214,16 @@ try { PI = require(path.join(__dirname, '..', '..', 'src', 'proc-identity.js'));
 // B-60a0 U3 (主开发 r13948 / r13950): A PEER's MESSAGE THAT JUMPS THE QUEUE — the restart's list (the ONE builder, beside the adapter's
 // fork flags: src/harnesses/claude-transport.js claudeRestartArgs) and the one kill road (src/jump-kill.js), required at the start.
 // The advert (caps.jumpLevels) names only what THIS process serves: «now» with the kill road's module (its agent line is spelled there),
-// «kill» with the restart's builder too; a REMOTE session's CLI runs on its device — no level here, and none rides that road: the hub's door refuses a jump to that machine (r14768).
+// «kill» with the restart's builder too; a REMOTE session's CLI runs on its device — no level here, and none rides that road: the hub's door refuses it (r14768).
 let RA = null, RCWD = null, RML = null, RSM = null; try { ({ claudeRestartArgs: RA, claudeRestartCwd: RCWD, claudeModeLost: RML, claudeSpawnMode: RSM } = require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js'))); } catch { RA = null; RCWD = null; RML = null; RSM = null; }   // r13973 J1: the restart's list AND its folder; r13983 N7: what of the mode did not come back
 let JK = null; try { JK = require(path.join(__dirname, '..', '..', 'src', 'jump-kill.js')); } catch { JK = null; }
 const JUMP_SERVED = OFFSET_MODE || REMOTE_SID || !JK || typeof JK.jumpHead !== 'function' ? [] : (typeof RA === 'function' && typeof RCWD === 'function' && typeof JK.killWithDescendants === 'function' ? ['now', 'kill'] : ['now']);
 if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED;
+// …BUT «NOW» REACHES A CLAUDE ON ANOTHER MACHINE (r18712; JUMP OVER A LINK, below). It is served, and said in the advert, once two facts are here: the attach that stands is the
+// device agent's own (never the ssh keeper's), and that program has named a message it took (initNames: 2.1.307 and later), for its word is the only proof that the message arrived
+const JUMP_THERE = OFFSET_MODE && !!JK && typeof JK.jumpHead === 'function', AGENT_STANDS = /^\[agentd-attach\] attached\b/m;
+let byAgent = false;
+const jumpLevels = () => (!JUMP_THERE ? JUMP_SERVED : byAgent && initNamesSeen ? ['now'] : []);
 let factsFlush = null;
 function noteFacts(msg) {
   if (!CF || !meta.facts) return;
@@ -821,6 +826,7 @@ const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null
 let feed = freshFeed();
 function noteFed(f, line, end, size) {
   f.rows.push({ line, end, size, at: Date.now() }); if (doubts.size) { const o = lineOf(line) || {}, d = doubts.get(o.webui_msg_id); if (o.uuid) for (const x of doubts.values()) if (x !== d && x.said && !x.passed) (x.behind || (x.behind = new Set())).add(o.uuid); if (d && d.row) d.row.phase = 'handed'; if (d) sure(d); }   // it goes on another link: what it rode there it rides no more. What goes behind a marked one is written down with it (noteNames)
+  if (jumpAwait && jumpAwait.line === line) jumpAwait.unsure = jumpAwait.began = false;   // r18712: it goes on this link: what a turn on the older one said of it is over
   while (f.rows.length > 1 && end - f.rows[0].end > FED_KEEP) f.rows.shift();   // by what LEFT this wrapper: a wide line that still waits here says nothing of the ones before it
 }
 /** the attach has ended: the lines its program never took are said by their kind; what waited behind a turn that never began goes on, or, where that
@@ -885,7 +891,8 @@ const outOfLine = (r) => { const i = inputQueue.indexOf(r.line); if (i >= 0) inp
  *    an Allow, behind a Stop            taken off: the later word stands (src/server/press-road.js, law 2)
  *    a rewind, of messages or of files  now or not at all (src/server/input-road.js closedNow): answered as failed, so the rewind door is free again
  *    a line of VibeSpace's own          that nobody pressed, behind a Stop or a word of the person's (goesOn): the person has gone on. One journal line. Alone it goes again (主开发 r18349): nobody
- *                                       else tries a continue anew, its asker let go of it as it was sent
+ *                                       else tries a continue anew, its asker let go of it as it was sent. A jump's message goes before what was typed behind it: a turn was stopped for it (r18712). Not one that is told of already (jumpUnsure)
+ *    the interrupt of a jump            never: flushQueue
  *  Any other goes again: a mode, a command, an answer, an Allow with no Stop behind it. Where that program is over, every line waits for the wrapper's end, which says it by its kind (finalize).
  *  One that is refused may have opened the turn. What waits in the line behind it opens it now, and with nothing there what is held goes on (goOn)
  *  → { goes: how many · back: the messages for the box · stopped } */
@@ -896,7 +903,7 @@ function goAgain(f, rows) {
   for (const { line } of rows.slice().sort((a, b) => b.end - a.end)) {
     const o = lineOf(line);
     if (isStop(line)) stopped = !over;
-    if (stopped && isPersons(o)) back.unshift(line); else if (!over && ((stopped && isAllow(o)) || isRewind(o) || (isNobodys(o) && (stopped || moved || typed())))) late.unshift(line); else goes.unshift(line);
+    if (stopped && isPersons(o)) back.unshift(line); else if (!over && ((stopped && isAllow(o)) || isRewind(o) || (isNobodys(o) && (stopped || !(jumpAwait && jumpAwait.line === line) && (isJumps(o) || moved || typed()))))) late.unshift(line); else goes.unshift(line);
     moved = moved || goesOn(o);
   }
   inputQueue.unshift(...goes);
@@ -954,7 +961,7 @@ const unsure = (h) => doubts.has(h.msgId), rides = (h) => h.phase === 'riding' &
 /** a line that is to open a turn goes: a turn that begins from here on may be its own, and says nothing of one in doubt before it. Where a turn runs and none is waited for, that one stands in the list too: what becomes of this line ends it not */
 function noteOpener(line) { openers = (awaitingStart ? openers : turnBusy ? [BEGUN] : []).concat({ line, gone: false }); for (const d of uncounted()) d.opens = false; }
 /** …of one that went on a link that nobody could count it is known after all that it came */
-function cameThere(line) { for (const x of openers) if (x.line === line) x.gone = false; }
+function cameThere(line) { for (const x of openers) if (x.line === line) x.gone = false; if (jumpAwait && jumpAwait.line === line) jumpAwait.unsure = false; }
 /** …is it one of them? `ended`: that program is over: one it had named and never took is as open as any other */
 function unanswered(r, ended = false) {
   const o = lineOf(r.line);
@@ -971,6 +978,7 @@ function sure(d) { doubts.delete(d.id); if (unreadKept.includes(d.id)) settleCop
 function inDoubt(f, silent = false) {
   noteUnsure(f);   // (one that a Stop asked that attach about, answered after its end: staysThere)
   for (const x of openers) if (f.rows.some((r) => r.line === x.line) && !cliNamed.has((lineOf(x.line) || {}).uuid)) x.gone = true;
+  if (JUMP_THERE && jumpAwait && f.rows.some((r) => r.line === jumpAwait.line)) jumpAwait.unsure = true;   // r18712: a jump's message, told as such (jumpUnsure)
   for (const d of doubts.values()) {
     if (d.of !== f || !f.rows.some((r) => r.line === d.line)) continue;
     d.of = null;
@@ -992,7 +1000,7 @@ function takeKept(id) {
 /** DOUBT_MS after a link stands; one that never says a word is waited for as long as one that is silent (SILENT_MS). While none is there it waits for the next */
 function armDoubts(ms = feed.stood ? DOUBT_MS : SILENT_MS) {
   clearTimeout(doubtsDue);
-  doubtsDue = openers.some((x) => x.gone) || uncounted().some((d) => !d.said) ? setTimeout(doubtsSaid, ms) : null;
+  doubtsDue = openers.some((x) => x.gone) || (jumpAwait && jumpAwait.unsure) || uncounted().some((d) => !d.said) ? setTimeout(doubtsSaid, ms) : null;
 }
 /** a marked message is drawn by its record once its copy has left the buffer: that copy is not laid at the end again (trimBuffer). Its files stay as they are: while the copy stands there it is the copy that is drawn, and those
  *  words are the ones to be sent again by hand */
@@ -1010,6 +1018,7 @@ function sayDoubts(via = 'link') {
 function doubtsSaid() {
   if (promptHooks.size) { armDoubts(); return; }
   sayDoubts();
+  if (jumpAwait && jumpAwait.unsure) { if (cliNamed.has(jumpAwait.jump.uuid)) jumpAwait.unsure = false; else jumpUnsure(); }
   const over = awaitingStart && openers.length > 0 && openers.every((x) => x.gone);
   openers = openers.filter((x) => !x.gone); for (const d of uncounted()) d.line = '';   // (a picture may stand in them)
   if (over) turnBusy = awaitingStart = false;
@@ -1066,9 +1075,10 @@ function cameAfterAll(d, how) {
 /** the kinds a line is asked for (read once, `lineOf`): a person's own message, by its id and with no origin; a Stop, a person's or VibeSpace's own; an answer that says yes; a rewind; a line that nobody pressed */
 const lineOf = (line) => { try { return JSON.parse(line); } catch { return null; } };
 const isPersons = (o) => !!o && o.type === 'user' && typeof o.webui_msg_id === 'string' && !!o.webui_msg_id && !(typeof o.webui_origin === 'string' && o.webui_origin);
-const isStop = (line) => { if (line.length > 4096 || !line.includes('"interrupt"')) return false; const o = lineOf(line); return !!o && o.type === 'control_request' && !!o.request && o.request.subtype === 'interrupt'; };
+const isStop = (line) => { if (line.length > 4096 || !line.includes('"interrupt"')) return false; const o = lineOf(line); return !!o && o.type === 'control_request' && !!o.request && o.request.subtype === 'interrupt' && !isAsk(o); };   // (a jump's own is no Stop: askStop)
 const isAllow = (o) => !!o && o.type === 'control_response' && !!o.response && !!o.response.response && o.response.response.behavior === 'allow';
 const isRewind = (o) => !!o && o.type === 'control_request' && !!o.request && /^rewind_/.test(String(o.request.subtype));
+const isJumps = (o) => !!o && o.type === 'user' && o.webui_origin === 'jump' && !!o.uuid;   // a jump's message on its way over a link (its goal's clearing bears no stamp)
 const isNobodys = (o) => !!o && o.type === 'user' && !!o.webui_origin && o.webui_pressed !== true;
 /** …and one with which the person goes on: a message, a command, a goal, a pressed continue, a rewind. Not an answer, a mode or a model: those say nothing of what is to run (and of a request nothing says who made it) */
 const goesOn = (o) => isRewind(o) || (!!o && o.type === 'user' && !isNobodys(o));
@@ -1234,7 +1244,7 @@ function refuseLine(line, why) {
     const entry = heldJumpOf(line);
     if (entry) {
       if (entry === jumpAwait) jumpAwait = null;
-      jumpBack(entry, why === 'held' ? 'the agent could not hold it while it restarted or reconnected' : why === 'unread' ? 'the agent did not take it in' : 'its CLI ended before it was written', why === 'exit' ? 'ended' : 'held');   // C2
+      jumpBack(entry, why === 'held' ? 'the agent could not hold it while it restarted or reconnected' : why === 'unread' ? 'the agent did not take it in' : 'its CLI ended before it was written', why === 'exit' ? 'ended' : why === 'unread' ? 'link' : 'held');   // C2; r18712: `link`
       log(`input refused (${cause}): a jump's message — its words back to its sender`);
       return;
     }
@@ -1244,7 +1254,8 @@ function refuseLine(line, why) {
     if (!refusedFlush) refusedFlush = setImmediate(flushRefused);
     log(`input refused (${cause}): the person's message ${mid} put back into the input box`);
     return;
-  } else if (kind === 'control_request' && typeof o.request_id === 'string' && o.request_id) {
+  } else if (JUMP_THERE && isAsk(o)) { askLost(line, why); return; }
+  else if (kind === 'control_request' && typeof o.request_id === 'string' && o.request_id) {
     record('control_response', { response: { subtype: 'error', request_id: o.request_id, error: why === 'held' ? 'Not sent: the agent was restarting or reconnecting and could not hold this request.' : why === 'unread' ? 'Not sent: the agent did not take it in.' : 'Not sent: the agent has ended.' } });   // C4: plain words
     log(`input refused (${cause}): the control request ${o.request_id} answered as failed`);
     return;
@@ -1263,7 +1274,7 @@ function waits(line) {
 function flushQueue() {
   if (feed.holds || !inputQueue.length) return;
   log(`flushing ${inputQueue.length} queued input line(s)`);
-  for (const l of inputQueue.splice(0, inputQueue.length)) sendChild(l);
+  for (const l of inputQueue.splice(0, inputQueue.length)) if (JUMP_THERE && isAsk(lineOf(l))) askLost(l); else sendChild(l);
 }
 /** → whether it TOOK the line: written, or held for the CLI that takes it (r14967 C1) — a refused line was said by its kind */
 function sendChild(line) { // line WITHOUT trailing \n
@@ -1550,7 +1561,7 @@ function droppedRecordFor(rows, { dropId, turnId } = {}) {
  *  = a frame VibeSpace typed (auto-resume's continue, a dispatch's /compact — `webui_origin` on the frame): never
  *  editable, never put back. claude has no turn id on its stream: `turn_id` is null. */
 function publishQueue() {
-  const items = promptQueue.map((q) => ({
+  const items = (JUMP_THERE && jumpAwait ? [jumpAwait, ...promptQueue] : promptQueue).map((q) => ({   // r18712: one that went over a link is listed until that program names it: the hub takes one that left the list for read
     id: q.id,
     msgId: q.msgId,
     preview: q.preview,
@@ -1564,7 +1575,15 @@ function publishQueue() {
   meta.queue = items;
   scheduleMeta();
   // `verbs` rides every publication — the in-band twin of the sidecar advert.
-  record('queue_changed', { items, turn_id: null, verbs: queueVerbs() });
+  record('queue_changed', { items, turn_id: null, verbs: queueVerbs(), ...(JUMP_THERE ? { jumps: meta.caps.jumpLevels || [] } : {}) });
+}
+/** r18712: the level's advert, once (jumpLevels): on disk, then published, as proveState has it */
+function advertJump() {
+  if (!JUMP_THERE || meta.caps.jumpLevels || !jumpLevels().length) return;
+  meta.caps.jumpLevels = jumpLevels();
+  if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
+  persistMeta();
+  publishQueue();
 }
 
 /** THE PROOF (acceptance r2): the CLI's first state word — from here on the hand-over door is advertised (the sidecar
@@ -1862,6 +1881,7 @@ function initNames(msg, seen) {
 /** Every init this process reads: one that names a frame is the witness that this CLI writes the names. */
 function noteInitNames(msg) {
   if (Array.isArray(msg.user_message_uuids) && msg.user_message_uuids.length) initNamesSeen = true;
+  if (initNamesSeen) advertJump();   // r18712
 }
 /** …and every record the CLI writes on stdout INSIDE the Stop window that carries a rider's stamp — a user record's own uuid,
  *  an attachment's source_uuid (a queued_command: never seen on stdout so far) — says the CLI still held that rider: it is named,
@@ -1958,8 +1978,8 @@ function holdFrame(line, o, buffered) {
   const n = ++typedNo, copy = copies.get(msgId);
   if (copy) copy.n = n;
   const stamped = isPersonFrame(o) && typeof o.uuid === 'string' ? o.uuid : null; // the stamp the block above put on it (B-437e)
-  if (stamped && o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart) sayStamp(msgId, stamped); // said as the next line hands it over
-  if (o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart) { handOver(line, { buffered, msgId, via: 'enter' }); return; }   // r13973 J3: never into a CLI a kill ended
+  if (stamped && o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart && !asking()) sayStamp(msgId, stamped); // said as the next line hands it over
+  if (o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart && !asking()) { handOver(line, { buffered, msgId, via: 'enter' }); return; }   // r13973 J3: never into a CLI a kill ended
   promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line, msgId, origin, text: frameText(o), preview: framePreview(o), attachments: frameAttachments(o), buffered, n });
   publishQueue();
   record('queued_input', { msg_id: msgId, turn_id: null });
@@ -1971,8 +1991,10 @@ function holdFrame(line, o, buffered) {
 
 /** The turn ended: ONE held frame goes, the next waits for the end of the turn it starts (order = the strip's order). */
 function drainPromptQueue() {
+  if (JUMP_THERE && jumpAwait && promptQueue.length && promptQueue[0].jump) return;   // r18712: one over a link at a time, till it is known what became of the one before
   if (turnBusy || cliOwesTurn || stopping || jumpRestart || !promptQueue.length) return;   // B-60a0 U3: never into a CLI a kill ended — the restart drains
   const next = promptQueue.shift();
+  if (JUMP_THERE && next.jump) jumpAwait = next;
   publishQueue();
   let o = null; try { o = JSON.parse(next.line); } catch {}
   writingJump = next.jump ? next : null;   // r14967 C2: a refusal of the jump's frame finds its entry
@@ -2122,7 +2144,7 @@ function noteRelayAnswer(msg) {
 // answers on stdin (control_response) or the CLI withdraws (control_cancel_request). A CLI a kill ended answers none of them: each still
 // open is withdrawn on its behalf (endKilledTurn), so every card and its For-you item ends.
 const openAsks = new Set();
-const jumpFrameOf = (entry, head) => { const j = entry.jump; return JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: head ? `${JK.jumpHead(j.level, j.sender)}\n${j.peerText}` : j.peerText }] }, webui_origin: 'jump' }); };
+const jumpFrameOf = (entry, head) => { const j = entry.jump; return JSON.stringify({ ...(j.uuid ? { uuid: j.uuid } : {}), type: 'user', message: { role: 'user', content: [{ type: 'text', text: head ? `${JK.jumpHead(j.level, j.sender)}\n${j.peerText}` : j.peerText }] }, webui_origin: 'jump' }); };
 /** THE FRAME → `peer_result`, as every frame of the rpc lane, with what it did: ran (no turn of its own to stop: an idle process runs it
  *  now; a stop or a restart already under way, or the CLI's own turn for what it holds: it runs FIRST once one can) · stopped · killed. */
 function takeJumpFrame(msg) {
@@ -2134,15 +2156,17 @@ function takeJumpFrame(msg) {
   const back = (reason) => record('peer_result', { ok: false, mode: 'undelivered', reason, text, fromName, peerKind });
   // a jump rides only a peer's frame, at a level this process serves — any other is refused, its words back (never a plain message here)
   if (level === null) { back("this agent takes another session's message through its CLI inbox — a frame written here carries a jump"); return; }
-  if (peerKind !== 'peer' || !JUMP_SERVED.includes(level)) { back(`this agent's wrapper serves no «${level}» jump`); return; }
+  if (peerKind !== 'peer' || !jumpLevels().includes(level)) { back(`this agent's wrapper serves no «${level}» jump`); return; }
+  if (JUMP_THERE && !shuttingDown && (!child || childDead || !feed.stood || feed.holds || remoteExited !== null || remoteMayRun)) { back('the connection to its machine is down'); return; }   // r18712: a stop given to a link that is down would come late
   if ((childDead && !jumpRestart) || shuttingDown) { back('its CLI has ended'); return; }
   const sender = fromName || 'another session';
   const jumpId = typeof msg.jumpId === 'string' && msg.jumpId ? msg.jumpId.slice(0, 80) : null;
   const asks = level === 'kill' && msg.asks && typeof msg.asks === 'object' ? msg.asks : null;   // r13987 road (a): the hub's own ask rules, as DATA (the builder judges them)
   const entry = { id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line: '', msgId: '', origin: 'jump', text: '', preview: `[jump · ${level}] ${text.replace(/\s+/g, ' ').trim()}`.slice(0, 120), attachments: [], buffered: false,
-    jump: { level, jumpId, sender, fromName, peerText: text, peerKind, n: ++jumpSeq, asks } };
+    jump: { level, jumpId, sender, fromName, peerText: text, peerKind, n: ++jumpSeq, asks, ...(JUMP_THERE ? { uuid: randomUUID() } : {}) } };   // `uuid`: the stamp by which a program on another machine names it (r18712)
   entry.line = jumpFrameOf(entry, false);
   const answer = (mode, jump) => record('peer_result', { ok: true, mode, jump: { level, ...jump } });
+  if (JUMP_THERE && !turnBusy && !cliOwesTurn && !stopping && !jumpAct) { placeJump(entry); answer('queued', { did: 'ran' }); drainPromptQueue(); return; }   // r18712: …over a link it goes by the queue, so what becomes of it is followed
   if (!turnBusy && !cliOwesTurn && !stopping && !jumpRestart && !jumpAct) {   // no turn runs: the wake it is, its level unused
     let o = null; try { o = JSON.parse(entry.line); } catch { }
     writingJump = entry;   // r14967 C2: a refusal of its frame finds its entry (its words back, its code true)
@@ -2160,6 +2184,7 @@ function takeJumpFrame(msg) {
   if (level === 'kill' && !RA(args, convId, relayed.now, asks)) { back('its permission mode changed since its start and the jump carried no ask rules for the new one — a new process could not start as the person set it'); return; }   // r13987 road (a), its second fence
   placeJump(entry, true);
   if (level === 'kill') { const k = actKill(entry); answer('queued', { did: 'killed', kill: { listed: k.listed, ended: k.ended, noList: k.noList, cut: k.cut } }); }
+  else if (JUMP_THERE) { askStop(entry); if (!entry.handedBack) answer('queued', { did: 'asked' }); }
   else { actNow(entry); answer('queued', { did: 'stopped' }); }
 }
 /** a jump waits at the queue's head: behind the jumps already there (`first`: before them — the one that acts runs first) */
@@ -2206,13 +2231,79 @@ function sayJump(entry, { noList = false, back = [] } = {}) {
   record('jump_notice', { jump: j, text: jumpNoticeText(j) });
   durable();   // the notice changes what the conversation is: in the file before it is said (as the queue's own records)
 }
-/** NOW: the Stop's road to the CLI — the window opens (the held queue kept), the interrupt goes out in this tick; no hold. */
-function actNow(entry) {
+/** JUMP OVER A LINK (row B-60a0, 主开发 r18712): «now» for a Claude on another machine. Here the interrupt is read in the tick it is written in; there it may come late, or never. The laws:
+ *    the turn is stopped once that program SAYS SO: it answers an interrupt before it ends the turn (recorded: 2.1.312, 2.1.332). Until then nothing is said and no Stop window opens; what is
+ *      typed meanwhile is held, or it would be read behind the interrupt, before this message. From that answer on it is a «now» as here (actNow)
+ *    it is meant for the turn that runs as it is written, and Claude's interrupt can name none. So it is NEVER GIVEN AGAIN (flushQueue, isStop), and where no answer comes in time the link it
+ *      went on is ended: the next attach asks that machine for it, and to ask closes (B-4816): what had not arrived never will. An agent before 2.369.463 closes nothing: a limit
+ *    a turn that ends by itself first was not stopped: the message runs as the wake it is, behind the interrupt in the same stream
+ *    the message goes again where that machine counts that it did not come (goAgain); where nobody can say, it is never given again and its sender is told so (jumpUnsure) */
+const isAsk = (o) => !!o && o.type === 'control_request' && /^vs-jump-\d/.test(String(o.request_id)) && !!o.request && o.request.subtype === 'interrupt';
+const asking = () => (jumpAct && jumpAct.there) || null;
+function askStop(entry) {
+  const id = `vs-jump-${process.pid}-${++handSeq}`, line = JSON.stringify({ type: 'control_request', request_id: id, request: { subtype: 'interrupt' } });
+  jumpAct = { entry, at: Date.now(), ended: false, bound: null, there: { id, line, feed, cut: false } };
+  awaitStopWord();
+  log('jump now: the program on that machine is asked to stop its running turn');
+  sendChild(line);
+}
+/** its answer has this long, from the asking or from the moment a link stands again; while none stands there is nothing to wait for */
+function awaitStopWord(stands = true) {
+  const act = jumpAct;
+  if (!act || !act.there || !act.there.id) return;
+  clearTimeout(act.bound); act.bound = null;
+  if (!stands) return;
+  act.bound = setTimeout(() => {
+    if (jumpAct !== act || shuttingDown) return;
+    if (act.there.feed === feed && !act.there.cut && child && !childDead) { act.there.cut = true; act.bound = null; log(`jump now: no answer within ${JUMP_STOP_BOUND_MS} ms — this link is ended, so that the interrupt cannot arrive later`); child.kill('SIGTERM'); return; }
+    act.entry.told = true; beginBatch();
+    try { jumpBack(act.entry, `the running turn did not stop within ${JUMP_STOP_BOUND_MS} ms of the interrupt`, 'bound'); } finally { endBatch(); }
+  }, JUMP_STOP_BOUND_MS);
+  if (act.bound.unref) act.bound.unref();
+}
+/** the answer (or the end of a turn that says it was interrupted): that turn is stopped, and the rest is a «now» as here. An interrupt that program refuses stops nothing. Where the turn it was meant for
+ *  had ended by itself, its answer says nothing: a turn that it stopped instead says so at its own end */
+function stopWordCame(msg) {
+  const act = jumpAct; clearTimeout(act.bound);
+  if (msg.type === 'control_response' && msg.response.subtype !== 'success') { act.entry.told = true; jumpBack(act.entry, 'the program on that machine refused to stop its turn', 'bound'); return; }
+  if (msg.type === 'control_response' && act.ended) { act.there.id = ''; return; }
+  actNow(act.entry, true);
+}
+/** the interrupt did not come to that machine, and is not given again: the turn goes on, the message takes the ordinary way, and one line says so */
+function askLost(line, why) {
+  const act = jumpAct;
+  log('jump now: the interrupt did not arrive on that machine: it is not given again');
+  if (!act || !act.there || act.there.line !== line) return;
+  act.entry.told = true;
+  jumpBack(act.entry, why === 'exit' ? 'its CLI ended before the stop arrived' : 'the connection to its machine dropped before the stop arrived', why === 'exit' ? 'ended' : 'link');
+}
+/** NOBODY CAN SAY WHETHER IT RAN (r18712 (a), as r18408 has it for a person's message): the link it went on died, no machine counted it, and that program did not name it. Never given again */
+function jumpUnsure() {
+  const { jump: j } = jumpAwait, why = 'the connection to its machine dropped as it went, and nothing there says whether it arrived';
+  jumpAwait.handedBack = true; jumpAwait = null;
+  record('peer_result', { ok: false, maybe: true, reason: why, text: j.peerText, fromName: j.fromName, peerKind: j.peerKind });
+  record('jump_result', { jumpId: j.jumpId, level: j.level, did: 'unknown', why, at: Date.now() });
+  const n = { level: j.level, sender: j.sender, cliName: CLI_NAME, unsure: true };
+  record('jump_notice', { jump: n, text: JK.jumpUnsureText(n) }); durable();
+  publishQueue();
+}
+/** what that program says of a message that went over a link. Its turn's first word names it, or its queue's word says that it is taken: it is that program's. A turn of the program's own
+ *  that is over with it not named: it was taken into that one (no line of an older program says so), or it is still on its way. Not named soon after, nobody can say (doubtsSaid) */
+function jumpNamed(msg) {
+  const q = jumpAwait, uuid = q.jump.uuid, sys = msg.type === 'system' ? msg.subtype : '', of = msg.type === 'command_lifecycle' && msg.command_uuid === uuid ? msg.state : '';
+  if ((sys === 'init' && Array.isArray(msg.user_message_uuids) && msg.user_message_uuids.includes(uuid)) || of === 'started' || of === 'completed') { jumpAwait = null; publishQueue(); return; }
+  if (of === 'cancelled') { jumpAwait = null; jumpBack(q, 'a Stop dropped it before it ran', 'stop'); return; }
+  if (sys === 'init') q.began = !inputQueue.includes(q.line);
+  else if (sys === 'session_state_changed' && msg.state === 'idle' && q.began && !q.unsure) { q.unsure = true; armDoubts(); }
+}
+
+/** NOW: the Stop's road to the CLI — the window opens (the held queue kept), the interrupt goes out in this tick; no hold. `asked`: over a link it went out before, and is answered (askStop) */
+function actNow(entry, asked = false) {
   entry.line = jumpFrameOf(entry, true);
   const back = goalStopForJump(entry);
   handedAfterStop = true;   // r5172: the interrupt reaches the CLI first — the handed records' synced write is owed to the batch's end
   try { dropHeldForStop({ keep: true }); } finally { handedAfterStop = false; }
-  sendChild(JSON.stringify({ type: 'control_request', request_id: `vs-jump-${process.pid}-${++handSeq}`, request: { subtype: 'interrupt' } }));
+  if (!asked) sendChild(JSON.stringify({ type: 'control_request', request_id: `vs-jump-${process.pid}-${++handSeq}`, request: { subtype: 'interrupt' } }));
   jumpAct = { entry, at: Date.now(), ended: false, bound: setTimeout(() => jumpStopBound(entry), JUMP_STOP_BOUND_MS) };
   if (jumpAct.bound.unref) jumpAct.bound.unref();
   sayJump(entry, { back });
@@ -2376,6 +2467,7 @@ function jumpBack(entry, why, code = 'ended') {
   record('jump_result', { jumpId: j.jumpId, level: j.level, did: 'lost', why: String(why), at: Date.now() });
   // r13973 J6: the receiver was told the message runs now — ONE more line says it did not (by its code)
   if (entry.told) { const n = { level: j.level, sender: j.sender, cliName: CLI_NAME, lost: Object.prototype.hasOwnProperty.call(JUMP_LOST, code) ? code : 'ended' }; record('jump_notice', { jump: n, text: jumpLostText(n) }); durable(); }
+  if (JUMP_THERE && i < 0) publishQueue();   // r18712: it was listed until now
 }
 
 const NOT_STEERABLE = {
@@ -2388,7 +2480,7 @@ const NOT_STEERABLE = {
 function notSteerable(entry, o) {
   if (entry.origin) return 'origin';
   if (!opensTurn(o) || isCommandFrame(o)) return 'command';
-  if (stopping) return 'stopping';
+  if (stopping || asking()) return 'stopping';
   if (jumpRestart) return 'restarting';   // r13973 J3: a kill's restart in flight — nothing is handed to the CLI it ended
   if (!stateProven) return 'unproven';
   return null;
@@ -2612,8 +2704,10 @@ function processLine(line) {
     if (msg.type === 'system' && msg.subtype === 'init') noteInitNames(msg); // B-fcd6: the witness that this CLI names the frames a turn took
     if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string') noteConvId(msg.session_id);   // B-5a4d's root: the record follows the CLI's id
     if (msg.type === 'system' && msg.subtype === 'init') { if (typeof msg.cwd === 'string' && msg.cwd) cliCwd = msg.cwd; if (typeof msg.permissionMode === 'string' && msg.permissionMode) relayed.now.permissionMode = msg.permissionMode; }   // r13973 J1 / J4: where the CLI runs and the mode it runs in, by its own word
-    if (msg.type === 'system' && msg.subtype === 'init') { if (personMode === null) personMode = (typeof RSM === 'function' && RSM(args)) || (typeof msg.permissionMode === 'string' ? msg.permissionMode : null); if (jumpAwait) jumpAwait = null; }   // r13983 N7: the person's start mode; N6: the drained jump is the CLI's now
+    if (msg.type === 'system' && msg.subtype === 'init') { if (personMode === null) personMode = (typeof RSM === 'function' && RSM(args)) || (typeof msg.permissionMode === 'string' ? msg.permissionMode : null); if (jumpAwait && !JUMP_THERE) jumpAwait = null; }   // r13983 N7: the person's start mode; N6: the drained jump is the CLI's now
     if (OFFSET_MODE) noteNames(msg);
+    if (JUMP_THERE && jumpAwait) jumpNamed(msg);
+    if (asking() && ((msg.type === 'control_response' && msg.response && msg.response.request_id === asking().id) || (msg.type === 'result' && saysInterrupted(msg)))) stopWordCame(msg);   // r18712: before this line's own part in the window that opens now
     if (awaitingStart && (msg.type === 'assistant' || msg.type === 'result' || (msg.type === 'system' && (msg.subtype === 'init' || (msg.subtype === 'status' && msg.status === 'compacting'))))) openers = [BEGUN];   // B-4f35: its first word
     if (stopping && (msg.type === 'user' || msg.type === 'attachment')) noteWindowRecord(msg); // B-fcd6: a record carrying a rider's stamp keeps it
     if (stopping && (msg.type === 'control_response' || msg.type === 'command_lifecycle')) noteCliQueueWords(msg); // r5807: what the CLI SAYS it still holds
@@ -2832,6 +2926,7 @@ function openFeed(silent = false) {
   for (const f of oldFeeds.filter((x) => feed.asks.has(x.id))) { if (!silent) { notKnown(f, 'that machine does not know it'); continue; } f.silent = true; inDoubt(f, true); log(`input ${f.id}: no reply about it: what waits goes, and what did not arrive is said once that is known`); }   // B-4816: no answer before this one is given anything
   feed.asks.clear();
   flushQueue();
+  awaitStopWord();
 }
 
 function sayLinkDown(again = LINK_AGAIN_MAX) {
@@ -2923,6 +3018,7 @@ function startChild() {
     if (gone) { feed.lostAfter = Number(gone[1]); feed.code = gone[2] || ''; if (childDead && remoteExited === null) lostThere(feed); }   // B-4f35: its last words may be read after its end
     if (took) giveAgain(feed, Number(took[1]));
     if (words[0]) lastWord(fed, Number(words[0][1]), words[0][2] !== 'input-full'); else if (words[1]) lastWord(fed, Number(words[1][1]));   // B-fd49: also where the next attach has begun
+    if (me === child && AGENT_STANDS.test(chunk)) { byAgent = true; advertJump(); }
     if (OFFSET_MODE && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); }   // what the last try said is over
     openFeed();
     if (last && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200);
@@ -2997,6 +3093,7 @@ function endMayRun() {
 function scheduleReconnect() {
   if (reconnectTimer || shuttingDown) return;
   noteUnsure(feed);
+  awaitStopWord(false);   // r18712
   clearTimeout(doubtsDue); doubtsDue = null;   // B-4f35: no link stands: said once one does (armDoubts)
   reconnectAttempts++;
   const delay = [1000, 2000, 5000, 10000, 30000][Math.min(4, reconnectAttempts - 1)];
@@ -3013,6 +3110,7 @@ function finalize(exitCode, signal) {
   const given = OFFSET_MODE ? oldFeeds.concat(feed).flatMap((f) => f.rows) : [], mayRun = !!remoteMayRun && remoteExited === null;
   if (OFFSET_MODE) { const why = remoteMayRun && remoteExited === null ? 'unread' : 'exit'; for (const f of oldFeeds.splice(0).concat(feed)) sayUnread(f, why, true); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, why); takeHeldBack(why); }
   else takeHeldBack('exit');   // …and on this machine: a message that waits behind a turn never ran
+  if (JUMP_THERE && jumpAwait && remoteMayRun && remoteExited === null) jumpUnsure();   // r18712: that program may still run, and take it
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
   for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
   flushRefused();   // r14967 C4: the messages refused meanwhile, said ONCE before the end (the loop's next turn never comes)
