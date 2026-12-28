@@ -335,17 +335,17 @@ await step('⑨', async () => {
   const on11 = await evalJs(`fetch('/api/plugins/manifests/${HID}/enabled', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true }) }).then((r) => r.json()).then((r) => !r.error)`);
   await evalJs(`(() => { app.openPluginUpdate('${HID}'); return true; })()`);
   const drawn11 = await waitFor(`(() => { const d = document.querySelector('#plugin-update-dialog'); return !!d && !!d.querySelector('.plugin-update-go'); })()`, 20000);
-  const LAID = `(() => { const o = document.querySelector('#plugin-update-dialog'), d = o && (o.querySelector('.dialog') || o); if (!d || !d.querySelector('.plugin-update-go')) return null; const R = (e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; }; const list = d.querySelector('.ucl-list');
-    return { vw: innerWidth, vh: innerHeight, box: R(d), head: d.querySelector('.ucl-head').textContent, presses: [...d.querySelectorAll('.plugin-update-actions button')].map((b) => ({ text: b.textContent.trim(), ...R(b) })), list: { h: list.clientHeight, all: list.scrollHeight }, right: (d.querySelector('.plugin-update-facts li.is-warn') || {}).textContent || null,
+  const LAID = `(() => { const o = document.querySelector('#plugin-update-dialog'), d = o && (o.querySelector('.dialog') || o); if (!d || !d.querySelector('.plugin-update-go')) return null; const R = (e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; }; const list = d.querySelector('.ucl-list'), text = d.querySelector('.plugin-update-text'), last = text.lastElementChild.getBoundingClientRect(), foot = d.querySelector('.plugin-update-foot').getBoundingClientRect();
+    return { vw: innerWidth, vh: innerHeight, box: R(d), head: d.querySelector('.ucl-head').textContent, presses: [...d.querySelectorAll('.plugin-update-actions button')].map((b) => ({ text: b.textContent.trim(), ...R(b) })), list: { h: list.clientHeight, all: list.scrollHeight }, text: { h: text.clientHeight, all: text.scrollHeight }, clear: Math.round(foot.top - last.bottom), under: Math.round(d.getBoundingClientRect().bottom - foot.bottom), right: (d.querySelector('.plugin-update-facts li.is-warn') || {}).textContent || null,
       wide: [...d.querySelectorAll('.dialog-body, .dialog-body *')].filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).map((e) => (e.className || e.tagName) + ' ' + e.scrollWidth + '>' + e.clientWidth).slice(0, 5) }; })()`;
-  const laid = (m) => !!m && m.box.l >= 0 && m.box.t >= 0 && m.box.r <= m.vw && m.box.b <= m.vh && m.presses.every((b) => b.l >= m.box.l && b.r <= m.box.r && b.t >= m.box.t && b.b <= m.box.b) && m.wide.length === 0 && m.list.h >= 96 && m.list.all > m.list.h;
+  const laid = (m) => !!m && m.box.l >= 0 && m.box.t >= 0 && m.box.r <= m.vw && m.box.b <= m.vh && m.presses.every((b) => b.l >= m.box.l && b.r <= m.box.r && b.t >= m.box.t && b.b <= m.box.b) && m.wide.length === 0 && m.clear >= 6 && m.under <= 16 && m.text.all <= m.text.h + 1 && m.list.h >= 96 && m.list.all > m.list.h;
   const w11 = await evalJs(LAID); await shot('update-wide');
-  check(`⑪ the Update dialog at 1000 × 600: inside the viewport, its presses in view, nothing wider than its box, the notes scroll in their own (${J(w11 && { box: w11.box, list: w11.list, wide: w11.wide })})`, on11 === true && drawn11 && laid(w11), w11);
+  check(`⑪ the Update dialog at 1000 × 600: inside the viewport, its presses in view and clear of the text, nothing wider than its box, the notes scroll in their own (${J(w11 && { box: w11.box, list: w11.list, text: w11.text, clear: w11.clear, under: w11.under, wide: w11.wide })})`, on11 === true && drawn11 && laid(w11), w11);
   check(`⑪ it says the two versions, the one right that is new, and that the press agrees to it (${J(w11 && [w11.head, w11.presses.map((b) => b.text)])})`, !!w11 && w11.head === '0.1.0 → 0.2.0有可用更新' && verdictOf(/它多要一项权限/.test(w11.right || '')) && verdictOf(/子进程/.test(w11.right || '')) && J(w11.presses.map((b) => b.text)) === J(['跳过这个版本', '取消', '同意并更新到 0.2.0']), w11);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
   await waitFor(`innerWidth === 390`, 4000); await sleep(400);
   const p11 = await evalJs(LAID); await shot('update-phone');
-  check(`⑪ …at a phone's 390 × 780 the same (${J(p11 && { box: p11.box, presses: p11.presses, list: p11.list, wide: p11.wide })})`, laid(p11), p11);
+  check(`⑪ …at a phone's 390 × 780 the same (${J(p11 && { box: p11.box, presses: p11.presses, list: p11.list, text: p11.text, clear: p11.clear, under: p11.under, wide: p11.wide })})`, laid(p11), p11);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1000, height: 600, deviceScaleFactor: 1, mobile: false });
   await waitFor(`innerWidth === 1000`, 4000); await sleep(400);
   const sk11 = await realClick('#plugin-update-dialog .plugin-update-skip'), skipped11 = await waitFor(SHUT, 8000);
@@ -364,16 +364,16 @@ await step('⑨', async () => {
   await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/plugins/manifests/*/update*', requestStage: 'Request' }] });
   let held = null;
   try {
+    await evalJs(`(() => { const r = document.querySelector('${hrow}'); if (r) r.dataset.k11held = '1'; return !!r; })()`);   // what the dialog reads redraws the list: that row is waited for below
     await key('Enter', ON('更新…'));
     await key('Enter');   // opens the dialog; its press is held at the page's door, then the dialog is closed: the update goes on
     await waitFor(`(() => { const b = document.querySelector('#plugin-update-dialog .plugin-update-go'); return !!b && !b.disabled; })()`, 20000);
-    await evalJs(`(() => { const r = document.querySelector('${hrow}'); if (r) r.dataset.k11held = '1'; return !!r; })()`);
     const went = await realClick('#plugin-update-dialog .plugin-update-go');
     check('⑩ ① «同意并更新到 0.2.0» is pressed', !!went, { went, miss: realClick.lastMiss });
     for (let i = 0; i < 80 && !heldReqs.length; i++) await sleep(100);
     held = heldReqs[0] || null;
     await key('Escape', SHUT);
-    await waitFor(`(() => { const r = document.querySelector('${hrow}'), m = r && !r.dataset.k11held && r.querySelector('.rail-row-more'); return !!m && m.getClientRects().length > 0; })()`, 8000);   // the row redrawn since the press (its «更新…», in the «⋯», is off now)
+    await waitFor(`(() => { const r = document.querySelector('${hrow}'), m = r && !r.dataset.k11held && r.querySelector('.rail-row-more'); return !!m && m.getClientRects().length > 0; })()`, 8000);   // the row drawn since the dialog read (its «更新…», in the «⋯», is off from the press on)
     await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((e) => e.remove()); const b = document.querySelector('${hrow} .rail-row-more'); if (b) b.focus(); return document.activeElement === b; })()`);
     await key('Enter', `!!document.activeElement && !!document.activeElement.closest('.context-menu')`);
     const r1 = await evalJs(`(() => { const a = document.activeElement, m = a && a.closest('.context-menu'); if (m) m.dataset.k10 = '1'; window.__k10clicks = 0; if (a) a.addEventListener('click', () => { window.__k10clicks++; }); const w = a && a.getAttribute('aria-describedby') ? document.getElementById(a.getAttribute('aria-describedby')) : null; return a ? { text: (a.textContent || '').trim(), off: a.getAttribute('aria-disabled') === 'true', why: w ? w.textContent.trim() : null, rows: m ? [...m.querySelectorAll('[data-menu-stop]')].map((x) => (x.textContent || '').trim()) : null } : null; })()`);

@@ -22,7 +22,7 @@ export const riskWords = () => t('Trusted code has the same power as VibeSpace i
 const going = new Set(), listeners = new Set();
 export const updateGoing = (id) => going.has(id);
 export const onUpdateGoing = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-const setGoing = (id, on) => { if (on) going.add(id); else going.delete(id); for (const fn of [...listeners]) fn(); };
+const setGoing = (id, on) => { if (on) going.add(id); else going.delete(id); for (const fn of [...listeners]) fn(id); };
 
 /** PURE of the page: the hub's facts → what the dialog says.
  *  → {head, tag, source, notes: {title, entries, more}, before: [{tone, title, caps?, text, warn?}], go: {label, consent} | null, skip: key | null} */
@@ -124,8 +124,9 @@ export async function openPluginUpdateDialog(app, id) {
       if (gone) { showToast(text, { type: 'error' }); return; }
       free(); cancel.textContent = t('Cancel'); say(text, true);
     };
-    const foot = el('div', 'plugin-update-foot'); foot.append(said, actions(...bs));   // in view under a long text: the presses, and what became of one
-    body.replaceChildren(...parts, foot);
+    // the text scrolls; the presses, and what became of one, stand below it in a place of their own
+    const text = el('div', 'plugin-update-text'), foot = el('div', 'plugin-update-foot'); text.append(...parts); foot.append(said, actions(...bs));
+    body.replaceChildren(text, foot);
   };
   await load();
 }

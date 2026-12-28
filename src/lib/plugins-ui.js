@@ -244,7 +244,7 @@ export function installPluginsUI(App) {
     const follow = () => {
       clearTimeout(redraw);
       redraw = setTimeout(async () => {
-        if (!body.isConnected) { offGoing?.(); return; }
+        if (!body.isConnected) return;
         if (document.querySelector('.context-menu')) { follow(); return; }
         const a = document.activeElement, row = a && body.contains(a) ? a.closest('.plugin-row') : null, at = row ? { id: row.dataset.plugin, cls: a.className } : null;
         await render();
@@ -253,7 +253,10 @@ export function installPluginsUI(App) {
         [...(again ? again.querySelectorAll('button, input') : [])].find((x) => x.className === at.cls)?.focus({ preventScroll: true });
       }, 150);
     };
-    offGoing = onUpdateGoing(follow);   // an update begun or ended in the dialog: its «Update…» is off, or live again
+    // B-db5d: while an update runs its «Update…» is OFF and says why, from the press on (no redraw is waited for), and live again when it ended
+    const updates = new Map();   // id → the button of the row that is drawn now
+    const paintGoing = (id) => { const b = updates.get(id); if (!b) return; if (updateGoing(id)) { b.disabled = true; b.title = t('Updating {id}…', { id: b.dataset.of }); } else { b.disabled = false; b.title = ''; } };
+    offGoing = onUpdateGoing((id) => { if (body.isConnected) paintGoing(id); else offGoing?.(); });
 
     const render = async () => {
       const mine = ++turn;   // two pushes close together: the later drawing alone is drawn, never one list under the other
@@ -539,7 +542,7 @@ export function installPluginsUI(App) {
           const upd = document.createElement('button');
           upd.className = 'mounts-btn plugin-install plugin-update'; upd.textContent = t('Update…');
           upd.dataset.railLabel = t('Update…');   // its «⋯» row keeps its words while the title says why it is off (rail-row labelOf reads data-rail-label first)
-          if (updateGoing(p.id)) { upd.disabled = true; upd.title = t('Updating {id}…', { id: p.label || p.id }); }   // B-db5d: an in-flight Update… is an OFF row of the «⋯» that says why
+          upd.dataset.of = p.label || p.id; updates.set(p.id, upd); paintGoing(p.id);
           upd.onclick = () => this.openPluginUpdate(p.id);   // row B-44c1: what changed first, then the decision
           if (updateInTheOpen(p)) { upd.classList.add('mounts-btn-primary'); inOpen = upd; } else actions.appendChild(upd);   // row B-44c1: in the open while something is new, else in the «⋯» where the owner wants it (B-db5d)
         }

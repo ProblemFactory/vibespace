@@ -6229,9 +6229,11 @@ button.plugin-chip-primary { white-space: normal; overflow: visible; text-overfl
 button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: var(--radius-sm); padding: 3px 10px; font-size: 11px; }
 .settings-link-row .settings-row-control { display: flex; gap: 6px; align-items: center; }
 
-/* row B-44c1: the Update dialog of a plugin. Its notes scroll in their own box and give way first; the presses stay in view under a long text */
-.plugin-update-body > * { margin-top: 0; margin-bottom: 0; }
-.plugin-update-body > .ucl-list { flex: 0 1 auto; min-height: 96px; max-height: min(260px, calc(34vh / var(--ui-scale, 1))); }
+/* row B-44c1: the Update dialog of a plugin. Its notes scroll in their own box and give way first, then the text as a whole; the presses stand below it */
+.dialog-body.plugin-update-body { overflow: hidden; }
+.plugin-update-text { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+.plugin-update-text > * { flex-shrink: 0; margin-top: 0; margin-bottom: 0; }
+.plugin-update-text > .ucl-list { flex: 0 1 auto; min-height: 96px; max-height: min(260px, calc(34vh / var(--ui-scale, 1))); }
 .plugin-update-body .plugin-cfg-warn { font-size: 12px; line-height: 1.45; color: var(--warn-text, #e5c07b); }
 .plugin-update-body .plugin-cfg-hint { font-size: 11px; line-height: 1.45; }
 .plugin-update-source { overflow-wrap: anywhere; }
@@ -6242,7 +6244,7 @@ button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, va
 .plugin-update-facts .plugin-caps-list { margin: 2px 0; font-size: 12px; color: var(--text-secondary); }
 .plugin-update-fact { color: var(--text-secondary); }
 .plugin-update-said:empty { display: none; }
-.plugin-update-body > .plugin-update-foot { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; margin: 0 -14px -14px; padding: 10px 14px 14px; background: var(--bg-dialog); }
+.plugin-update-foot { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .plugin-update-actions { flex-wrap: wrap; margin-top: 0; }
 .plugin-update-skip { margin-right: auto; }
 
