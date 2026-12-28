@@ -226,6 +226,8 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   kept_unread: 503,   // r3585 (lane card-door-in-chat): the list of kept browsers is held (unread, or being found again from its folders)
   kept_note_unwritten: 503, kept_note_timeout: 503, kept_note_unreadable: 503,   // r3786: a start that could not be kept AND could not start without its folder (rung C) — refused by name, nothing started
   kept_reconcile_unfinished: 503, kept_records_unfinished: 503,   // r4099: the same for a browser handed past the kept reconcile's bound (r15944: or the conversations' records') — not kept — on rung C
+  // row B-1c15: a profile that goes out by a paired computer, each refusal by name
+  exit_not_allowed: 403, exit_taken: 403, exit_and_proxy: 400, exit_unusable: 400, exit_off_machine: 400, exit_cloud_browser: 400, exit_external_browser: 409, exit_by_computer: 409, exit_unpaired: 409, exit_asleep: 409, exit_old_agent: 409, exit_unsure: 409, exit_not_open: 409, exit_failed: 502, op_not_allowed: 403, 'hosts-unread': 503,
   proxy_cloud_browser: 400, proxy_off_machine: 400, bad_proxy_credential: 400, bad_proxy_inline_credential: 400, proxy_unusable: 409, proxy_password_in_profile: 409, proxy_scheme_unsupported: 409, proxy_external_browser: 409, egress_proxy_missing: 409, proxy_credential_unreadable: 423,
   'bad-size': 400, size_out_of_bounds: 400, not_your_window: 403, // lane launch-picture-size: a fixed picture size refused by name
   source_not_found: 404, source_same_machine_only: 409, source_leased: 409, source_still_running: 409, source_no_folder: 409, clone_too_big: 413, clone_failed: 500, clone_unsupported_platform: 400, clone_agent_too_old: 400,
@@ -714,6 +716,7 @@ router.post('/api/browser/profiles', async (req, res) => {
   // verify r1 (F6): "Who can use it" is the USER's too — an agent's token never writes the list (its own `new` makes a
   // profile every conversation can use; the PATCH in routes/browser-trace.js and the adopt below refuse the same way)
   if (use !== undefined && refuseAgentBearer(req, res, USE_IS_USERS)) return;
+  if (input.exitVia != null && refuseAgentBearer(req, res, EXIT_VIA_IS_USERS)) return;   // row B-1c15
   if (input.proxyCredential != null && input.proxyCredential !== '' && refuseAgentBearer(req, res, 'an agent may give a proxy address when it creates a profile, but never names its login — the person chooses it on the profile\'s card (Proxy…) (B-8b87)')) return;
   try {
     const u = await resolveUseRows(use);
@@ -735,6 +738,8 @@ router.post('/api/browser/profiles', async (req, res) => {
     return landedOf(k).then((L) => res.json({ profile: created, ...(L && L.landed ? {} : FINISHES) }));   // the deferred-save census: waits for the record
   } catch (e) { fail(res, e); }
 });
+/** row B-1c15: whose act it is to choose a paired computer as a profile's way out */
+const EXIT_VIA_IS_USERS = 'which paired computer a browser profile goes out by is the user\'s choice, on the profile\'s card — an agent\'s token cannot make it';
 /** lane browser-profile-clone: a lease holder's name as the user sees it (the live conversation's), null when not running. */
 function cloneHolderName(sessionId) { const s = ctx.activeSessions?.get?.(sessionId); return s ? String(s.name || s.title || '') || null : null; }
 /** lane browser-profile-clone: the New profile… dialog's "Copy logins from" rows — every NAMED profile on the machine the new

@@ -659,6 +659,7 @@ class ExitProxyManager {
       }
     } catch (e) { this.log(`re-judge (${why}) failed: ${e.message}`); }
     finally { try { this._armUnreadRead(); } catch { } }   // r9081 (2): a throw anywhere above never leaves a kept holder with no bound
+    try { this.onRejudged?.(why); } catch (e) { this.log(`re-judge (${why}): the browsers were not asked again (${(e && e.code) || 'an error'})`); }   // row B-1c15: whoever drives a browser that goes out by a machine is judged by its list too (src/server/browser-keeper.js)
     Object.defineProperty(out, 'done', { value: Promise.all(stopping), enumerable: false });
     return out;
   }
@@ -1399,6 +1400,8 @@ class ExitProxyManager {
   //    the browser's own way out for as long as somebody with that right drives it: `stands()`, the keeper's word, asked at each connection and at each re-judge ──
   /** may a conversation with these facts borrow the network of this machine → exitVerdict's answer */
   useVerdictFor(hostId, facts = {}) { return E.exitVerdict(this.access(hostId), 'use', ctxOfFacts(facts)); }
+  /** …the machine by its name, for a sentence */
+  machineName(hostId) { const h = this._raw(hostId); return h ? String(h.name || h.id) : ''; }
   _connected(h) { return h.transport !== 'dial' || (typeof this.hosts.dialOnline === 'function' ? !!this.hosts.dialOnline(h.deviceId) : h.online !== false); }   // (ssh: found out by asking)
   _profileNo(code, machine = '') { return { code, sentence: E.profileExitText(code, { machine }) }; }
   /** LEND: → { hostId, reach } once the machine's door stands and says back how far it goes; refused by a name of E.PROFILE_EXIT_WHY, or by the machine's own (`op_not_allowed`). `by`: whose act it is */

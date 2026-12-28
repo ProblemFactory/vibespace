@@ -331,7 +331,7 @@ function keeper() { return installed; }
  *                    never admitted, never added to a list (identity verify r2, 2026-09-28); default none
  *   facts / runtime / limits / log / now / tickMs / guardSampleMs — injectable for the gate
  */
-function create({ serverExitBySelf = false /* row B-1c15: may this keeper look for this server's own exit by itself? The hub's own wiring says yes; a keeper that anything else builds, and a throwaway hub, ask nobody */, serverExitSeams = null /* a suite's {lookup, tlsConnect, deadlineMs, now} for the one request of src/server/server-exit.js */, refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tell's pace (a suite's seam) */, unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} of the held registry's read again (a suite's fast clock) */, geoHold = null /* B-9584 U2c: the place hold's maker ({log, now, onEvent}) ⇒ src/server/browser-geo-hold.js create — a suite's stand-in */, dataDir, homeDir = os.homedir(), socketDirBase = null /* B-ae3c: the short socket folder's base (production: B.SOCKET_DIR_BASE; a suite hands its scratch) */, env = () => ({}), broadcast: broadcastIn = null, serverSetting = () => undefined, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js — a profile proxy's login, read by the forwarder alone */,
+function create({ exits = null /* row B-1c15: the machines' exits (src/exit-proxy.js: lendProfile, profileUpstream, endProfile, useVerdictFor, machineName), or a getter of them */, serverExitBySelf = false /* row B-1c15: may this keeper look for this server's own exit by itself? The hub's own wiring says yes; a keeper that anything else builds, and a throwaway hub, ask nobody */, serverExitSeams = null /* a suite's {lookup, tlsConnect, deadlineMs, now} for the one request of src/server/server-exit.js */, refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tell's pace (a suite's seam) */, unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} of the held registry's read again (a suite's fast clock) */, geoHold = null /* B-9584 U2c: the place hold's maker ({log, now, onEvent}) ⇒ src/server/browser-geo-hold.js create — a suite's stand-in */, dataDir, homeDir = os.homedir(), socketDirBase = null /* B-ae3c: the short socket folder's base (production: B.SOCKET_DIR_BASE; a suite hands its scratch) */, env = () => ({}), broadcast: broadcastIn = null, serverSetting = () => undefined, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js — a profile proxy's login, read by the forwarder alone */,
   // B-7a30 unit 1': the CLI judge's one file check (injectable: the gate PLACES a stall in it), the doors' bound, the re-judge period
   // row B-98ea lane A: THE LINKED HOLDERS' witness (src/server/peer-link-engine.js) — `held(browserKey)` = a linked VibeSpace's holder
   // record names that key (it is never attached without its link's facts); `live(browserKey, facts)` = its link stands, its record
@@ -825,7 +825,19 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   // 主开发 r12505 M1: THE UNREADABLE MARK IS CARRIED WHOLE from where it is known to where it is said — a cause word (a job's road:
   // job_folder_unknown, conversation_list_unread) stays itself; anything else is yes / no. Never flattened to true on a job's door.
   const unreadMark = (u) => (typeof u === 'string' && u ? u : !!u);
-  const mayAttachL = (p, f) => { const l = lineOf(f && f.taskIds), linked = !!f && f.peer !== null && f.peer !== undefined; return B.mayAttach(p, { ...f, forkOf: linked ? null : (f && f.forkOf) || forkOfKey(f && f.browserKey), inheritedTaskIds: l.inherited, groupsUnreadable: (f && f.groupsUnreadable) || l.unreadable,   /* UNIT B (r12441 B4): its cause kept (a job's partial road), never flattened */ nameOf: groupNameOf }); };
+  const mayAttachL = (p, f) => { const l = lineOf(f && f.taskIds), linked = !!f && f.peer !== null && f.peer !== undefined; return viaMay(p, f, l, linked, B.mayAttach(p, { ...f, forkOf: linked ? null : (f && f.forkOf) || forkOfKey(f && f.browserKey), inheritedTaskIds: l.inherited, groupsUnreadable: (f && f.groupsUnreadable) || l.unreadable,   /* UNIT B (r12441 B4): its cause kept (a job's partial road), never flattened */ nameOf: groupNameOf })); };
+  // ── row B-1c15 (主开发 r18555): A PROFILE THAT GOES OUT BY A PAIRED COMPUTER (`exitVia`). Who drives it uses that computer's network, so whoever may use the profile is asked for that right as well: the machine's own «who can use it», by the same
+  //    facts, at every door that asks mayAttachL (a start, an attach, each command, the re-judge, the list an agent is shown). A linked VibeSpace's conversation stands in no machine's list: refused
+  const exitsOf = () => { try { return (typeof exits === 'function' ? exits() : exits) || null; } catch { return null; } };
+  const viaOf = (p) => { const x = p && p.exitVia !== undefined && p.exitVia !== null ? B.normalizeExitVia(p.exitVia) : null; return x && x.ok ? x.value : null; };
+  const viaName = (via) => { const x = exitsOf(); return (via && x && x.machineName(via.host)) || (via ? via.host : ''); };
+  function viaMay(p, f, line, linked, own) {
+    const via = own && own.ok ? viaOf(p) : null; if (!via) return own;
+    const x = exitsOf(), no = { ok: false, code: 'exit_not_allowed', error: `"${p.label}" goes out by the paired computer "${viaName(via)}", and this conversation may not use that computer's network — the user decides who may, under «Who can use it?» on that machine` };
+    if (linked || !x) return no;
+    const v = x.useVerdictFor(via.host, { conversationKeys: f && f.conversationKeys && f.conversationKeys.length ? f.conversationKeys : [String((f && f.browserKey) || '')].filter(Boolean), groupIds: (f && f.taskIds) || [], inheritedGroupIds: line.inherited || [], groupsUnreadable: !!((f && f.groupsUnreadable) || line.unreadable), forkOf: (f && f.forkOf) || forkOfKey(f && f.browserKey) || null });
+    return v.ok ? own : v.code === 'groups_unreadable' ? { ok: false, code: 'groups_unreadable', error: `"${p.label}" goes out by the paired computer "${viaName(via)}", whose list names a Task Group, and the Task Groups could not be read just now — run the command again in a moment` } : no;
+  }
   /** A CONVERSATION ON ANOTHER MACHINE (identity verify r2, 2026-09-28): the wiring names the keys live remote sessions
    *  carry; `remote` = the caller's own knowledge (ws-create's spawn, before the session is registered). Never throws. */
   const isRemoteKey = (browserKey, remote = false) => { if (remote) return true; try { const v = remoteKeys(); const set = v instanceof Set ? v : new Set(v || []); return set.has(B.parentKeyOf(String(browserKey || ''))); } catch (e) { log.warn?.(`[browser] the remote-session list could not be read — ${e && e.message}`); return false; } };
@@ -3017,7 +3029,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   const userConfigProxy = () => { try { return proxyIn(JSON.parse(fs.readFileSync(path.join(homeDir, B.USER_CONFIG_REL), 'utf8'))); } catch { return false; } };
   async function tailnetFor(p, { engine = false, remote = false, env = rtEnv } = {}) {
     try {
-      const explicit = B.proxyRoadOf({ profileProxy: !!(p && p.proxy), userConfigProxy: userConfigProxy(), envProxy: !!require('../tailnet-reach.js').envProxyOf(env), tailnet: true }).explicit;   // B-8b87: THE ONE ranking (src/browser-profiles.js proxyRoadOf)
+      const explicit = B.proxyRoadOf({ profileProxy: !!(p && (p.proxy || p.exitVia)), userConfigProxy: userConfigProxy(), envProxy: !!require('../tailnet-reach.js').envProxyOf(env), tailnet: true }).explicit;   // B-8b87: THE ONE ranking (src/browser-profiles.js proxyRoadOf)
       const v = await (tailnet || require('./tailnet-door.js')).launch({ explicit, engine, remote, profileId: (p && p.id) || '' });   // r12722 s4: its console names the profile by its id
       return v ? { arg: v.on && v.arg ? v.arg : null, mode: v.mode || null, why: v.on ? null : v.why || null } : null;
     } catch { return null; }
@@ -3614,9 +3626,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (isEph(p) && engine.label && !(p.engineName && p.engineName.id === c.id && p.engineName.name === engine.label)) { p.engineName = { id: c.id, name: String(engine.label).slice(0, 80) }; dirty = true; }   // row B-e523: for the day its plugin is off
     // lane engine-spi-egress: an engine that must stay inside a list is WRAPPED — THIS profile's allowlisting proxy (the keeper's,
     // its list = the engine's reserved row, read per request); one that cannot listen refuses the launch by name (egress_proxy_missing)
-    const pv = B.proxyLaunchVerdict(p);   // B-8b87: judged at the start (refused there); here its proxy joins the engine's egress pair
-    const pproxy = pv.ok && pv.proxy ? { scheme: pv.proxy.scheme, host: pv.proxy.host, port: pv.proxy.port, credential: pv.proxy.credential || '' } : null;
-    const egress = engine.egress || pproxy ? await egressUrlFor(p.id, { engine: c.id, label: engine.label || '', ...(engine.egress ? { setting: engine.egress.setting, fallback: engine.egress.default } : {}), ...(pproxy ? { proxy: pproxy } : {}) }) : null;
+    const pv = B.proxyLaunchVerdict(p, { via: true });   // B-8b87: judged at the start (refused there); here its proxy, or the paired computer it goes out by (row B-1c15: lent at the start's step), joins the engine's egress pair
+    const pproxy = pv.ok && pv.proxy ? { scheme: pv.proxy.scheme, host: pv.proxy.host, port: pv.proxy.port, credential: pv.proxy.credential || '' } : null, via = pv.ok && pv.via ? pv.via : null;
+    const egress = engine.egress || pproxy || via ? await egressUrlFor(p.id, { engine: c.id, label: engine.label || '', ...(engine.egress ? { setting: engine.egress.setting, fallback: engine.egress.default } : {}), ...(pproxy ? { proxy: pproxy } : {}), ...(via ? { via: { ...via, by: viaStarter.get(String(p.id)) || null } } : {}) }) : null;
     // B-9584 U2a: what the start SAYS — the engine's echo of what the browser really got (none ⇒ «not confirmed», never «applied»)
     // and every choice it could not follow (U1's `unfollowed`); nothing for a profile that sets nothing
     const environment = p.environment ? { applied: lo.launch.applied || null, confirmed: !!lo.launch.applied, unfollowed: envR.unfollowed } : byDefault && envR.told ? { applied: lo.launch.applied || null, confirmed: !!lo.launch.applied, unfollowed: [], byDefault: true } : null;
@@ -4033,11 +4045,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (isEph(p)) throw namedError('not_editable', `"${p.label}" is a conversation's managed ephemeral browser — it has no editable fields (it goes with its conversation); a login that should survive belongs in a named profile`);
     // "Who can use it" is a LIST (2026-09-27): `use` ({mode:'all'} | {mode:'only', who:[…]}) + the `base` stamp the reader
     // was given = the panel dialog's Save — a USER act. The 2.369.194 body (`scope` / `conversation`) is refused by name.
-    const allowed = new Set(['record', 'label', 'notes', 'sharing', 'use', 'base', 'recordMine', 'removeExcept', 'proxy', 'proxyCredential']); // + B-8b87: the proxy and its login (a person's: the routes refuse a bearer) // + BROWSE YOURSELF: "Also record my own actions"
+    const allowed = new Set(['record', 'label', 'notes', 'sharing', 'use', 'base', 'recordMine', 'removeExcept', 'proxy', 'proxyCredential', 'exitVia']); // + row B-1c15: the paired computer it goes out by (a person's, as the proxy) · + B-8b87: the proxy and its login (a person's: the routes refuse a bearer) // + BROWSE YOURSELF: "Also record my own actions"
     const keys = Object.keys(patch || {}).filter((k) => patch[k] !== undefined);
     if (keys.includes('scope') || keys.includes('conversation')) throw namedError('bad-request', '"Who can use it" is a list now — send `use`: {mode:"all"} or {mode:"only", who:[{kind:"task", id} | {kind:"session", key}]} with the `base` stamp you read');
     const bad = keys.filter((k) => !allowed.has(k));
-    if (bad.length) throw namedError('bad-request', `these fields cannot be changed here: ${bad.join(', ')} (only record / label / notes / sharing / use / recordMine / proxy / proxyCredential)`);
+    if (bad.length) throw namedError('bad-request', `these fields cannot be changed here: ${bad.join(', ')} (only record / label / notes / sharing / use / recordMine / proxy / proxyCredential / exitVia)`);
     if (!keys.filter((k) => k !== 'base').length) throw namedError('bad-request', 'nothing to change');
     if (keys.includes('base') && !keys.includes('use')) throw namedError('bad-request', '`base` goes with `use`');
     // lane held-except-doors: `removeExcept` = the exceptions («除了») this Save takes away, by principal key — the dialog SAID
@@ -4084,7 +4096,21 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // B-8b87: THE PROXY AND ITS LOGIN — the address alone (a login in it is refused: it goes in the vault), the login a vault entry
     // saved for THAT proxy; a profile on a paired machine takes none (the forwarder is this hub's); a browser running applies it at its
     // next start (its forwarder's upstream is read at the start)
+    // row B-1c15: THE WAY OUT IS ONE — a proxy, a paired computer, or this server. A computer chosen takes the proxy's place and a proxy the computer's, said in the answer; applied at the browser's next start, and a kept exit goes with the road it was
+    // kept for, as for a proxy
+    if (keys.includes('exitVia')) {
+      if (patch.exitVia && patch.proxy) throw namedError('exit_and_proxy', 'a profile goes out by a proxy or by a paired computer — choose one of the two');
+      const nv = B.exitViaFits(patch.exitVia, { host: p.host, row: rowOf(p.provider) }); if (!nv.ok) throw namedError(nv.code, `"${p.label}": ${nv.error}`);
+      const was = viaOf(p) || (p.exitVia ? { host: '', reach: '' } : null);   // (one that cannot be read is one all the same: choosing again cures it)
+      if (JSON.stringify(was) !== JSON.stringify(nv.value)) {
+        if (nv.value) p.exitVia = nv.value; else delete p.exitVia;
+        changed.exitVia = { was: was && was.host ? was : null, now: nv.value, applies: 'at the next start' }; if (p.egress) { delete p.egress; changed.exitForgotten = true; }
+        if (nv.value && p.proxy) { changed.proxy = { was: B.proxyPublicView(p.proxy), now: null, credential: null, applies: 'at the next start' }; p.proxy = null; p.proxyCredential = null; }
+        const rj = rejudgeLeases(id, 'narrowed'); detached.push(...rj.detached); undecided.push(...rj.undecided);   // (whoever may not use that computer's network drives it no more)
+      }
+    }
     if (keys.includes('proxy') || keys.includes('proxyCredential')) {
+      if (patch.proxy && p.exitVia) { changed.exitVia = { was: viaOf(p), now: null, applies: 'at the next start' }; delete p.exitVia; }
       const np = B.normalizeProxy(keys.includes('proxy') ? patch.proxy : p.proxy);
       if (!np.ok) throw namedError(np.code || 'bad_proxy', np.error);
       if (np.value && p.host) throw namedError('proxy_off_machine', `"${p.label}" runs on another machine — a browser profile's proxy works for browsers on this machine only, for now`);
@@ -4359,7 +4385,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       if (isEph(p) || p.legacy) continue;
       // lane grants-unify: a Task Group in the list — or one LEFT OUT under All agents — is what a group change can move
       const row = B.grantRowOf(p);
-      if (!row || !(p.grantUse.places || [...row.to, ...row.except].some((e) => e.kind === 'group'))) continue;   // (…and who has a place in a team, row B-5418)
+      if (!row || !(p.grantUse.places || [...row.to, ...row.except].some((e) => e.kind === 'group') || viaOf(p))) continue;   // (…and who has a place in a team, row B-5418) · row B-1c15: + one that goes out by a machine, whose own list may name a group
       if (!reg.leases.some((l) => l.profileId === p.id)) continue;
       out.profiles++;
       const r = rejudgeLeases(p.id, why, { quietUndecided: true, changed });
@@ -8768,7 +8794,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       // keeper's switches AGENT_BROWSER_ARGS (the mark + the automation flag the config's list would have carried + the quiet
       // switches, minus every name the engine gives), the engine's switches + env (ENGINE_ENV_KEYS only) the wrapper
       // B-8b87: THE PROFILE'S PROXY — judged and its login read BEFORE anything starts (a refusal leaves no record and no process)
-      const pproxy = await profileProxyFor(p, { why, browserKey, starts: !!prow.starts });
+      const pproxy = await profileProxyFor(p, { why, browserKey, starts: !!prow.starts, act });
       if (buildEnv.engineChoice) {
         buildEnv = await launchEngineOf(p, buildEnv.engineChoice);
         // lane engine-args-string r2: the CLI starts the keeper's WRAPPER (the engine's switches ride it whole); AGENT_BROWSER_ARGS
@@ -8821,7 +8847,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         signinOff }; // r13425: false here — set on the road that spawns, once the fact landed (signinRide)
       // B-8b87: the profile's proxy on THIS road — its forwarder's loopback port, the ONE switch every call carries (the derived config,
       // the attach argv); an engine's launch carries it in its own egress pair (launchEngineOf)
-      rec.proxyRoad = pproxy && !buildEnv.engine ? { arg: `--proxy-server=${await egressUrlFor(p.id, pproxy)}`, origin: `${pproxy.proxy.scheme}://${pproxy.proxy.host}:${pproxy.proxy.port}`, credential: pproxy.proxy.credential || '' } : null;   // round 3: + the login's NAME it was launched with
+      rec.proxyRoad = pproxy && !buildEnv.engine ? { arg: `--proxy-server=${await egressUrlFor(p.id, pproxy)}`, ...(pproxy.via ? { origin: viaOrigin(pproxy.via), credential: '' } : { origin: `${pproxy.proxy.scheme}://${pproxy.proxy.host}:${pproxy.proxy.port}`, credential: pproxy.proxy.credential || '' }) } : null;   // round 3: + the login's NAME it was launched with
       rec.tailnet = tn; // lane tailnet-names: the stamp every call reads (displayed / the attach argv) — a different view relaunches
       // r5 LOW 3: the LAUNCH-MARK lineage rides every new record (a refused start too) — a profile once launched with the
       // mark never falls back to the pre-mark rule, whatever record comes next (set again at the launch below)
@@ -9058,7 +9084,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       return browserView(rec);
     })();
     starting.set(profileId, p0);
-    try { const up = await p0, r0 = reg.browsers[profileId]; if (r0 && r0.standingWas) { delete r0.standingWas; commit(); } return up; } catch (e) { if (stillNamed(reg.browsers[profileId])) commit(); throw e; } finally { if (starting.get(profileId) === p0) starting.delete(profileId); dropPlaceHold(profileId); } // r2 (N3): the start settled — its kernel hold ends
+    try { const up = await p0, r0 = reg.browsers[profileId]; if (r0 && r0.standingWas) { delete r0.standingWas; commit(); } return up; } catch (e) { if (stillNamed(reg.browsers[profileId])) commit(); throw e; } finally { if (starting.get(profileId) === p0) starting.delete(profileId); dropPlaceHold(profileId); if (!starting.has(profileId) && !B.isLiveBrowser(reg.browsers[profileId])) exitsOf()?.endProfile?.(profileId); /* row B-1c15: no browser came of it, so the paired computer's network is given back */ } // r2 (N3): the start settled — its kernel hold ends
   }
   /** P4: does a browser answer CDP at this hub-side url? One bounded GET of
    *  /json/version (the endpoint every CDP browser serves); `{ok, browser, url}`
@@ -12192,10 +12218,12 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   function egressRecordOf(profileId) {
     const e = egressProxies.get(String(profileId || ''));
     if (!e || !e.px.port()) return null;
-    return { port: e.px.port(), engine: String(e.of.engine || ''), label: String(e.of.label || ''), setting: String(e.of.setting || ''), fallback: String(e.of.fallback == null ? '' : e.of.fallback), ...(e.of.proxy ? { proxy: proxyOfRecord(e.of.proxy) } : {}) };   // B-8b87: + the profile's proxy (the address and the vault entry's NAME — never the secret)
+    return { port: e.px.port(), engine: String(e.of.engine || ''), label: String(e.of.label || ''), setting: String(e.of.setting || ''), fallback: String(e.of.fallback == null ? '' : e.of.fallback), ...(e.of.proxy ? { proxy: proxyOfRecord(e.of.proxy) } : {}), ...(viaOfRecord(e.of.via) ? { via: viaOfRecord(e.of.via) } : {}) };   // B-8b87: + the profile's proxy (the address and the vault entry's NAME — never the secret)
   }
   const proxyOfRecord = (x) => (x && B.PROXY_SCHEMES.includes(x.scheme) && x.host && Number.isInteger(x.port) ? { scheme: x.scheme, host: String(x.host), port: x.port, credential: B.parseProxyLoginName(x.credential) ? String(x.credential) : '' } : null);
-  const egressOfRecord = (e) => ({ engine: String(e.engine || ''), label: String(e.label || ''), setting: String(e.setting || ''), fallback: String(e.fallback || ''), ...(proxyOfRecord(e.proxy) ? { proxy: proxyOfRecord(e.proxy) } : {}) });
+  /** row B-1c15: { host, reach, by } — the paired computer, how far, and the conversation that started the browser (null: a person) */
+  const viaOfRecord = (x) => { const v = x ? B.normalizeExitVia({ host: x.host, reach: x.reach }) : null; return v && v.ok && v.value ? { ...v.value, by: B.isBrowserKey(x.by) ? String(x.by) : null } : null; };
+  const egressOfRecord = (e) => ({ engine: String(e.engine || ''), label: String(e.label || ''), setting: String(e.setting || ''), fallback: String(e.fallback || ''), ...(proxyOfRecord(e.proxy) ? { proxy: proxyOfRecord(e.proxy) } : {}), ...(viaOfRecord(e.via) ? { via: viaOfRecord(e.via) } : {}) });
   /** r2: THE ADOPTION of a wrapped browser — its proxy listening again on the port its record names (the list read live as before,
    *  its refusals this profile's) → `{ok:true}` | `{ok:false, port, error}` (the port is another program's: never rebound elsewhere). */
   async function egressAdopt(rec) {
@@ -12203,7 +12231,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (!e || !Number.isInteger(e.port) || e.port <= 0) return { ok: true };
     const have = egressProxies.get(String(rec.profileId));
     if (have && have.px.port() === e.port) return { ok: true };
-    try { await egressUrlFor(rec.profileId, egressOfRecord(e), { port: e.port }); return { ok: true }; }
+    try { const of = egressOfRecord(e); await egressUrlFor(rec.profileId, of, { port: e.port }); if (of.via) viaUpstreamOf(rec.profileId, of.via); return { ok: true }; }   // (row B-1c15: the computer's network asked for again, behind the adoption: one that sleeps holds nobody up)
     catch (err) { return { ok: false, port: e.port, error: String((err && err.message) || err) }; }
   }
   /** …and its refusal said: the journal, and ONE For-you line for a named profile (a conversation's browser is said to its agent
@@ -12215,7 +12243,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     catch (e) { log.warn?.(`[browser] ${rec.profileId}: the egress notice was not filed (${e && e.message})`); }
   }
   /** A record removed ⇒ its proxy closed (removeProfile). */
-  function dropEgress(profileId) { const k0 = String(profileId || ''), e = egressProxies.get(k0); proxyCreds.delete(k0); if (!e) return; egressProxies.delete(k0); e.px.close().catch(() => {}); }   // B-8b87: its login leaves memory with it
+  function dropEgress(profileId) { const k0 = String(profileId || ''), e = egressProxies.get(k0); proxyCreds.delete(k0); viaStarter.delete(k0); viaTried.delete(k0); exitsOf()?.endProfile?.(k0); if (!e) return; egressProxies.delete(k0); e.px.close().catch(() => {}); }   // B-8b87: its login leaves memory with it
   // ── THE EXIT CHECK (the owner 2026-11-17 «A就行» — PURE rules src/browser-exit.js; its one request src/server/browser-exit-check.js).
   // A person presses «Check the exit…»: the profile's proxy EXIT read through ITS OWN forwarder from the owner's check address
   // (`browser.exitCheckUrl`), NOTHING kept until the person confirms (keepEgress); never a timer, never a launch.
@@ -12345,10 +12373,43 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     proxyCreds.set(k0, c);
     return c;
   }
+  // ── row B-1c15: THE WAY OUT BY A PAIRED COMPUTER. The profile's forwarder stands as for a proxy; its upstream is this hub's end of the machine's door, with a pair of the profile's own (src/exit-proxy.js lendProfile). It is lent for as long
+  //    as somebody with the right drives the browser, and what does not go out is answered by its name: never sent another way ──
+  const viaStarter = new Map(), viaTried = new Map();   // profile id → the conversation that started it (null: a person) · … → { at, refused }: when the way was asked for again behind a start, and why it was not given
+  const viaOrigin = (via) => `exit:${via.host}:${via.reach}`;
+  /** does anybody who may use that machine's network drive this browser? A person's hands on it; a lease whose conversation may; while nobody drives, whoever started it. A list that cannot be read takes nothing away here: the keeper's own re-judge
+   *  and its bound decide about that lease */
+  function viaStands(profileId, via) {
+    const p = profile(profileId), x = exitsOf(); if (!p || !x) return false;
+    if (!starting.has(profileId) && !B.isLiveBrowser(reg.browsers[profileId])) return false;   // (no browser: nobody is sent anywhere)
+    if (humanOf(profileId)) return true;
+    const keys = [...new Set(reg.leases.filter((l) => l.profileId === profileId && !l.peer).map((l) => B.parentKeyOf(l.browserKey)))], ask = keys.length ? keys : via.by ? [via.by] : [];
+    if (!ask.length) return true;
+    return ask.some((bk) => { const g = leaseFactsOf(bk), line = lineOf(g.ids || []), v = x.useVerdictFor(via.host, { conversationKeys: g.keys || keysOfKey(bk), groupIds: g.ids || [], inheritedGroupIds: line.inherited || [], groupsUnreadable: !!(g.unreadable || g.live === false || line.unreadable), forkOf: forkOfKey(bk) }); return v.ok || v.code === 'groups_unreadable' || !!g.keysUnread; });
+  }
+  async function viaLend(profileId, via, { act = null, not = '' } = {}) {
+    const x = exitsOf(); if (!x) throw namedError('exit_failed', `${not}this server lends no paired computer's network`);
+    try { return await x.lendProfile(String(profileId), { hostId: via.host, reach: via.reach, by: act || 'system:browser', stands: () => viaStands(String(profileId), via) }); }
+    catch (e) { throw namedError((e && e.code) || 'exit_failed', `${not}${(e && e.message) || 'the paired computer could not be reached'}`); }
+  }
+  /** …asked at each request. A hub that found the browser running has lent nothing yet: it asks for the way again, at most every few seconds, and this one request is answered with the sentence */
+  function viaUpstreamOf(profileId, via) {
+    const x = exitsOf(), id = String(profileId || ''), r = x ? x.profileUpstream(id) : { refused: { code: 'exit_failed', sentence: 'This server lends no paired computer\'s network.' } };
+    if (!x || !r || !r.refused || !['exit_not_open', 'exit_taken'].includes(r.refused.code)) return r;
+    const had = viaTried.get(id);   // (taken: somebody with the right may drive it since)
+    if (!had || now() - had.at > 3000) {
+      const t = { at: now(), refused: had ? had.refused : null }; viaTried.set(id, t);
+      viaLend(id, via).then(() => viaTried.delete(id), (e) => { t.refused = { code: (e && e.code) || 'exit_failed', sentence: String((e && e.message) || '') }; if (!had) log.warn?.(`[browser] ${id}: the way out by its paired computer is not open (${t.refused.code})`); });
+    }
+    return had && had.refused ? { refused: had.refused } : r;
+  }
+  /** a machine's list, a machine or a conversation changed (src/exit-proxy.js onRejudged): whoever drives a browser that goes out by one is judged again, as by a change of the profile's own list */
+  function exitsRejudged() { ensureLoaded(); const out = []; for (const p of reg.profiles) if (!isEph(p) && viaOf(p) && reg.leases.some((l) => l.profileId === p.id)) out.push(...rejudgeLeases(p.id, 'machine-list', { quietUndecided: true }).detached.map((d) => ({ ...d, profileId: p.id }))); return out; }
   /** The forwarder's upstream (asked per request): null | { scheme, host, port, auth? } | { refused } — a forwarder re-bound at a
    *  boot reads the login again (the hub's own use), at most every 30 s while the vault stays locked; meanwhile every request is
    *  answered with the vault's sentence — the browser is never sent direct. */
   function proxyUpstreamOf(profileId, of) {
+    if (of && of.via) return viaUpstreamOf(profileId, of.via);
     const px = of && of.proxy;
     if (!px || !px.scheme) return null;
     const up = { scheme: px.scheme, host: px.host, port: px.port };
@@ -12360,12 +12421,19 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** THE LAUNCH'S STEP (every road asks it before anything starts): the verdict (refused BY NAME — a password still in the profile, a
    *  socks4 address, a paired machine, a login saved for another proxy), the login read (a locked vault / a name the vault holds
    *  nothing under ⇒ the launch is refused with the vault's own word — never a direct connection) → the forwarder's `of`, or null. */
-  async function profileProxyFor(p, { why = null, browserKey = null, starts = true } = {}) {
-    const v = B.proxyLaunchVerdict(p);
+  async function profileProxyFor(p, { why = null, browserKey = null, starts = true, act = null } = {}) {
+    const v = B.proxyLaunchVerdict(p, { via: true });
     // B-7aef (主开发 r2863): the verdict's profile id rides the refusal (a password still in the address: the page's press is that
     // profile's own move) — the id alone, the code's own; the route hands it to a person's page only (routes/browser.js fail)
     if (!v.ok) throw namedError(v.code, v.error, v.code === 'proxy_password_in_profile' && v.profileId ? { profileId: v.profileId } : {});
     if (v.proxy && !starts) throw namedError('proxy_external_browser', `"${p.label}" attaches to a browser VibeSpace does not start — that browser keeps its own proxy settings; clear this profile's proxy, or set it in that browser`);
+    if (v.via && !starts) throw namedError('exit_external_browser', `"${p.label}" attaches to a browser VibeSpace does not start — that browser leaves by its own settings; choose no computer for it to go out by`);
+    if (v.via) {   // row B-1c15: by a paired computer
+      proxyCreds.delete(String(p.id)); const via = { ...v.via, by: browserKey ? B.parentKeyOf(String(browserKey)) : null };
+      await viaLend(p.id, via, { act, not: `"${p.label}" was not started — ` }); viaStarter.set(String(p.id), via.by);
+      return { label: p.label, via };
+    }
+    exitsOf()?.endProfile?.(p.id);   // (it went out by a computer before, and does no more)
     if (!v.proxy) { proxyCreds.delete(String(p.id)); return null; }
     if (v.proxy.credential) {
       const by = browserKey ? 'agent' : (why === 'user' || why === BROWSE_WHY ? 'human' : 'system');
@@ -13516,7 +13584,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (prov && !rowOf(prov)) return `its profile names a browser backend this version does not have («${prov.replace(/[^\w:.-]/g, '').slice(0, 40)}»)`;
     const e = rec && rec.egress;
     // B-8b87 cure: a PROFILE PROXY's forwarder (no engine, its proxy readable) is this version's own shape — adopted and re-bound on its port
-    if (e && typeof e === 'object' && !(typeof e.engine === 'string' && e.engine) && !proxyOfRecord(e.proxy)) return 'its site-list proxy is a shape this version does not read (no engine names it)';
+    if (e && typeof e === 'object' && !(typeof e.engine === 'string' && e.engine) && !proxyOfRecord(e.proxy) && !viaOfRecord(e.via)) return 'its site-list proxy is a shape this version does not read (no engine names it)';
     return null;
   }
   async function adoptAll(only = null) {   // row B-456e U1: `only` = the profile ids a proven move released (null: every record)
@@ -14323,6 +14391,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     onLease, addDigest, updateProfile, letAsker, moveProxyPassword, // + B-8b87: «Move the password to the vault»
     exitCheck, keepEgress, // + the exit check (a person's press; the person's confirm)
     serverExit, spawnEnvArgs,   // row B-1c15
+    exitsRejudged, // row B-1c15: a machine's list changed: whoever drives a browser that goes out by it
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog
     // P6 (§6.2 / §6.5): is `sharing:"instance"` a value here; the proxy (the routes ask it nothing directly)
     mediationOn, isMediated, mediator: () => (mediationOn() ? mediator : null),

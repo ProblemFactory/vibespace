@@ -1367,6 +1367,16 @@ function normalizeExitVia(v) {
   if (!EXIT_REACHES.includes(reach)) return { ok: false, code: 'exit_unusable', error: `how far an exit goes is one of ${EXIT_REACHES.join(', ')}` };
   return { ok: true, value: { host, reach } };
 }
+/** …AS A PERSON GIVES IT to a profile (made or edited) → { ok, value } | refused by name: beside a proxy, and wherever the browser is not one that VibeSpace starts on this machine */
+function exitViaFits(v, { proxy = null, host = null, row = null } = {}) {
+  const x = normalizeExitVia(v); if (!x.ok || !x.value) return x;
+  const no = (code, error) => ({ ok: false, code, error });
+  if (proxy) return no('exit_and_proxy', 'a profile goes out by a proxy or by a paired computer — choose one of the two');
+  if (host) return no('exit_off_machine', 'a paired computer is an exit for browsers on this machine only, for now — this profile runs on another machine');
+  if (row && row.cloud) return no('exit_cloud_browser', 'a cloud browser runs at its vendor, where a paired computer cannot reach it');
+  if (row && !row.starts) return no('exit_external_browser', 'this profile attaches to a browser that VibeSpace does not start — that browser leaves by its own settings');
+  return x;
+}
 /** …AT A LAUNCH → { ok: true, proxy: null, via: { host, reach } } | { ok: false, code, error }. NEVER «no proxy» FOR A PROFILE THAT NAMES A COMPUTER: whoever asks and does not say that it knows this road (`via`) is refused, and so is a value
  *  that cannot be read, or that stands beside a proxy; for each of them would send the browser out by this machine, which nobody chose */
 function exitViaVerdict(p, knows) {
@@ -1459,6 +1469,7 @@ function validateProfileInput(input = {}, { existing = [], control = null, media
   if (!proxyCredential.ok) return { ok: false, code: proxyCredential.code, error: proxyCredential.error };
   if (proxy.value && host) return { ok: false, code: 'proxy_off_machine', error: 'a browser profile\'s proxy works for browsers on this machine only, for now — this profile runs on another machine' };
   if (proxy.value && row.cloud) return { ok: false, code: 'proxy_cloud_browser', error: PROXY_CLOUD_WHY };   // B-8b87 cure
+  const via = exitViaFits(src.exitVia, { proxy: proxy.value, host, row }); if (!via.ok) return via;   // row B-1c15: a paired computer it goes out by
   const seed = src.fingerprintSeed == null || src.fingerprintSeed === '' ? null : Number(src.fingerprintSeed);
   // §7.4: a per-profile default backend names a ROW (validated like any other
   // provider id; whether it can be used HERE is the switch's question)
@@ -1470,14 +1481,14 @@ function validateProfileInput(input = {}, { existing = [], control = null, media
       label, provider, proxy: proxy.value, proxyCredential: proxyCredential.value, host, sharing, cdpPort, ownsDir: !!row.ownsDir,
       record: !!src.record, notes: cleanLabel(src.notes).slice(0, 400),
       fingerprintSeed: Number.isFinite(seed) ? Math.floor(seed) : null,
-      defaultBackend,
+      defaultBackend, ...(via.value ? { exitVia: via.value } : {}),
     },
   };
 }
 /** `dir` is null for a row that owns no directory (`cdp`) and for a profile
  *  on a PAIRED machine (the device composes and owns its directory — the hub
  *  records what the device answered on the BROWSER record, never here). */
-function newProfileRecord({ id, label, dir, provider = 'chromium', proxy = null, proxyCredential = null, notes = '', record = false, fingerprintSeed = null, owner = null, legacy = false, now = 0, host = null, cdpPort = null, defaultBackend = null, sharing = null, ephemeral = false, createdBy = null, followsServer = false } = {}) {
+function newProfileRecord({ id, label, dir, provider = 'chromium', proxy = null, proxyCredential = null, notes = '', record = false, fingerprintSeed = null, owner = null, legacy = false, now = 0, host = null, cdpPort = null, defaultBackend = null, sharing = null, ephemeral = false, createdBy = null, followsServer = false, exitVia = null } = {}) {
   // takeover C3 (design-browser-takeover §5.1): a MANAGED EPHEMERAL record is
   // owned by its CONVERSATION (kind 'conversation', id = the browser key — a
   // child key included) and by nothing else: never mediated, never legacy,
@@ -1511,6 +1522,7 @@ function newProfileRecord({ id, label, dir, provider = 'chromium', proxy = null,
     defaultBackend: defaultBackend == null || defaultBackend === '' ? null : String(defaultBackend), lastSwitchAt: 0,
     createdAt: Number(now) || 0, lastUsedAt: 0, notes: String(notes || ''),
     ...(followsServer === true ? { followsServer: true } : {}),   // row B-1c15: a new one follows this server's own exit while nobody sets its time zone and language (src/browser-environment.js environmentOf)
+    ...(exitVia ? { exitVia } : {}),   // row B-1c15: { host, reach }, the paired computer its requests leave by
   };
 }
 /** The registry document, normalised — a missing or foreign file is an empty
@@ -2111,6 +2123,7 @@ const AGENT_VIEW_ROWS = Object.freeze({
   legacy: 'a pre-list record — how its sharing reads',
   defaultBackend: 'the backend it is for — which build a verb starts',
   lastSwitchAt: 'when its backend last switched — a build fact',
+  exitVia: 'the paired computer its requests leave by, and how far (row B-1c15) — where its traffic goes, as the proxy says it',
   createdAt: 'when it was made',
   notes: 'the person\'s note on what it is for — written for its users',
   ephemeral: 'a conversation\'s own browser, not a named profile',
@@ -2134,6 +2147,7 @@ const AGENT_VIEW_SHAPES = Object.freeze({
   browser: (v) => (v.kind === 'build' ? { kind: 'build', version: v.version } : v.kind === 'path' ? { kind: 'path' } : v.kind === 'plugin' ? { kind: 'plugin', id: v.id } : v.kind === 'default' ? { kind: 'default' } : null),
   // a vanished build is named by kind too: a build's version, never a named file's path
   buildMissing: (v) => ({ kind: v.kind == null ? null : v.kind, what: v.kind === 'path' || v.what == null ? null : v.what, code: v.code == null ? null : v.code, at: v.at == null ? null : v.at }),
+  exitVia: (v) => ({ host: v.host, reach: v.reach }),
   renamedFrom: (v) => ({ host: v.host == null ? null : v.host, at: v.at == null ? null : v.at }),
   allowedDomains: (v) => (Array.isArray(v) ? v.filter((d) => typeof d === 'string') : null),
   // B-cf42: the kernel's fact, never the keeper's own bookkeeping (filed, at, the notice id)
@@ -4114,7 +4128,7 @@ module.exports = {
   FLOOR_VERSION, cmpVersion, parseVersion, floorVerdict, floorNotice, floorNoticeDetail, // B-0b8c: + the settled-unknown notice's detail
   // P1 (§3.3–§3.5): the registry, the lease and the keeper's verdicts
   PROFILE_ID_RE, mintProfileId, isProfileId, profileDirName, PROVIDERS, OWNER_KINDS, LABEL_MAX, cleanLabel,
-  normalizeProxy, proxyPublicView, proxyParts, proxyLoginName, parseProxyLoginName, normalizeProxyCredential, proxyLaunchVerdict, normalizeExitVia, EXIT_REACHES, isCloudProfile, PROXY_CLOUD_WHY, proxyRoadOf, profileProxyVerdict, PROXY_SCHEMES, PROXY_LOGIN_RE, validateProfileInput, newProfileRecord, normalizeRegistry, normalizeLoginFenceState, findProfile, publicProfileView,
+  normalizeProxy, proxyPublicView, proxyParts, proxyLoginName, parseProxyLoginName, normalizeProxyCredential, proxyLaunchVerdict, normalizeExitVia, exitViaFits, EXIT_REACHES, isCloudProfile, PROXY_CLOUD_WHY, proxyRoadOf, profileProxyVerdict, PROXY_SCHEMES, PROXY_LOGIN_RE, validateProfileInput, newProfileRecord, normalizeRegistry, normalizeLoginFenceState, findProfile, publicProfileView,
   SHARING_VALUES, sharingVerdict, isMediatedProfile, isEphemeralProfile, ephemeralLabel, holderRows, ephemeralPairsVerdict, pairsIdleMs, ephemeralDirOf, mayAttach, peerFactsOf, leasePeerOf, CHILD_KEY_RE, isChildKey, parentKeyOf, findLease, decideAttach, decideDetach, leasesOf, keyCarried,
   LEASE_DROP_GRACE_MS, reconcileLeases,
   LIVE_BROWSER_STATES, isLiveBrowser, browserIdle, ceilingVerdict,
