@@ -225,7 +225,7 @@ console.log('⑧ THE PAGE\'S OWN WIRING');
   const wired = (m) => /await staleLook\(\{/.test(m) && /clearTimeout\(this\._staleTimer\); this\._staleTimer = null;/.test(m) && /unsaved: \(\) => this\._pageHoldsWork\(\),/.test(m)
     && /schedule: \(ms\) => \{ clearTimeout\(this\._staleTimer\); this\._staleTimer = setTimeout\(\(\) => this\._checkBundleFreshness\(\), ms\); \},/.test(m)
     && /Date\.now\(\) - this\._staleTyping\.at < TYPING_QUIET_MS/.test(m) && /typeof w\._editorDirty === 'function' && w\._editorDirty\(\)/.test(m)
-    && /heldWords\(\[\.\.\.document\.querySelectorAll\('textarea, input'\)\]\.filter\(\(x\) => !x\.matches\('\.chat-input, \.browser-live-kbd, \.xpra-ime, \.xterm-helper-textarea'\)\)\.map\(\(x\) => \(\{ typed: wasTyped\(x\), text: x\.value/.test(m)
+    && /heldWords\(\[\.\.\.document\.querySelectorAll\('textarea, input'\)\]\.filter\(\(x\) => !x\.matches\('\.chat-input, \.browser-live-kbd, \.xpra-ime, \.xterm-helper-textarea, \.ixs-box'\)\)\.map\(\(x\) => \(\{ typed: wasTyped\(x\), text: x\.value/.test(m)
     && /if \(!e\.isTrusted && !e\[Symbol\.for\('vibespace\.voice\.spoken'\)\]\) return; T\.at = Date\.now\(\); if \(e\.target\?\.tagName === 'TEXTAREA'\) markTyped\(e\.target\);/.test(m)
     && /if \(this\._staleBusy\) \{ this\._staleAgain = true; return; \}/.test(m)
     && /say: \(v, why\) => this\._staleSay\(v, why\),/.test(m) && !m.includes(RELEASE_GIVE_UP);
