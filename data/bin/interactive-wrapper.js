@@ -37,7 +37,8 @@ const QUIET_MS = 5, FULL = 4000, FULL_MS = 200;   // a terminal gives some 4 KB 
 const FLOW_MS = 250;            // for so long every look found more to read: it prints without a pause, and no key waits for one
 const READ_MS = 1000, FLOOD_MS = 3000;   // so long are looks that grow old before they are over taken again for a frame · so long over its time does a plan wait for a program that prints without a pause; both in time this one ran (`run`)
 const now = () => performance.now();   // a clock nobody sets, and which stands while the machine sleeps
-/** the time this program ran. More than 100 ms between two calls count as 100: the clock goes on while it stands still, and says nothing of what was read */
+/** the time this program ran. More than 100 ms between two calls count as 100: the clock goes on while it stands still, and says nothing of what was read.
+ *  So it is asked at each piece that is read, too: of a terminal that is stopped no new one comes for seconds */
 let ran = 0, ranAt = now(); const run = () => { const t = now(); ran += Math.min(t - ranAt, 100); ranAt = t; return ran; };
 /** where an error happened, never what it says: its words may quote a screen or a call */
 const whereOf = (e) => `${(e && (e.code || e.name)) || 'an error'} ${String((e && e.stack) || '').split('\n').filter((l) => /^\s+at /.test(l)).slice(0, 3).map((l) => l.trim()).join(' ')}`;
@@ -145,7 +146,7 @@ const standsStill = (rev) => rev === undefined || (listening && ((rev === told.r
 function onBytes(bytes) {
   const before = came; came = now(); run(); reads++; heap = (came - before > 2 * QUIET_MS ? 0 : heap) + bytes.length; unread++; clear = false; if (!changing) { changing = true; stoodTo = Math.max(readTo, shownTo); } waiting += bytes.length; for (const x of bytes) if (x !== 13) printed++;
   if ((waiting > MB || (owed && now() - owed > READ_MS)) && !paused) { paused = true; child.pause(); }   // a program that prints faster than its screen is drawn waits, as at every terminal
-  const read = () => { unread--; waiting -= bytes.length; dirty = true; if (paused && (owed ? !unread : waiting < 65536)) { paused = false; child.resume(); } if (unread) return; shownTo = before; lookForMarks(); if (listening) { if (owed) draw(); else drawTimer ||= setTimeout(draw, DRAW_MS); } if (wantsSnapshot) { wantsSnapshot = false; snapshot(); } round(); };   // (that all of it is read is no word that nothing more lies there: a terminal gives some 4 KB at a time)
+  const read = () => { run(); unread--; waiting -= bytes.length; dirty = true; if (paused && (owed ? !unread : waiting < 65536)) { paused = false; child.resume(); } if (unread) return; shownTo = before; lookForMarks(); if (listening) { if (owed) draw(); else drawTimer ||= setTimeout(draw, DRAW_MS); } if (wantsSnapshot) { wantsSnapshot = false; snapshot(); } round(); };   // (that all of it is read is no word that nothing more lies there: a terminal gives some 4 KB at a time)
   try { term.write(bytes, read); } catch (e) { log(`the screen did not take ${bytes.length} bytes: ${whereOf(e)}`); read(); }
 }
 
@@ -224,7 +225,7 @@ const heldNow = () => { let left = 4 * MB; return [...held].map(([id, c]) => { l
 const busy = (o) => (playing ? refused(o, 'playing', `the plan ${playing.id} is playing`) : ended ? refused(o, 'ended', 'the program has ended') : false);
 const HANDS = {
   hello(o) { noLook(); tell({ type: 'now', id: o.id, n, first: gone + 1, facts: facts(), held: heldNow(), playing: playing ? playing.id : null }); },   // `first` = from this number on nothing is missing
-  snapshot() { if (unread) wantsSnapshot = true; else snapshot(); },
+  snapshot() { if (unread) { wantsSnapshot = true; owed ||= now(); } else snapshot(); },   // who begins to look is owed a screen as one who looks is: behind a second the program waits until all is read. Owed no more once it is told, or once nobody looks
   away: noLook,
   play(o) { if (busy(o) !== false) return; playing = W.begin(o.id, o.steps, now()); again = 0; tell({ type: 'play', id: o.id, state: 'begun', steps: o.steps.length }); play(); },
   halt(o) { if (!playing || playing.id !== o.id) return refused(o, 'not-playing', 'this plan is not playing'); const p = playing; playing = null; clearTimeout(playTimer); return tell({ type: 'play', id: p.id, state: 'halted', step: p.k + 1, wrote: p.wrote }); },
@@ -246,14 +247,15 @@ function hear(l, first = false) { const r = W.readAsk(l); if (r.refused) { log(`
 const flows = () => vain !== null && run() - vain >= FLOW_MS && (unread > 0 || now() - came < STALE_MS);
 /** in their order. One that looks at the screen waits until what the program had printed when it came is read: after a standstill of this program
  *  both lie there, and a key must meet the screen that stands, not the one before. Where the program prints without a pause (`flows`) nobody waits
- *  for its end: a key is judged by the age of its screen then. Where every look is old before it is over, no key goes in after a second of them */
+ *  for its end: a key is judged by the age of its screen then. Whether it does only a look can say, so one is taken for the first of them also while
+ *  something is unread: with nobody looking nothing else takes one, and who prints faster than this program reads leaves always something unread. Where every look is old before it is over, no key goes in after a second of them */
 const wake = (ms) => { const at = now() + ms; if (serveTimer && serveAt <= at) return; clearTimeout(serveTimer); serveAt = at; serveTimer = setTimeout(() => { serveTimer = null; serveAt = Infinity; serve(); }, ms); };   // the nearest of what they wait for
 function serve() {
   while (inbox.length) {
     const o = inbox[0], { ask, at } = o;
     if ((ask.type === 'keys' || ask.type === 'play') && apart()) { wake(apart()); return; }   // behind an Esc: they and all that follows them, in their order
     if (LOOKS.has(ask.type) && (!clear || readTo < at || stale()) && !flows()) {
-      if (!clear || run() - o.from < READ_MS) { if (!unread) round(); wake(50); return; }
+      if (!clear || run() - o.from < READ_MS) { if (!unread || vain === null) round(); wake(50); return; }
       if (ask.type === 'keys') { inbox.shift(); refused(ask, 'old-screen', 'nobody could look at the screen in time'); continue; }
     }
     inbox.shift(); HANDS[ask.type](ask);

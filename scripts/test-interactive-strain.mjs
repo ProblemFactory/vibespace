@@ -3,19 +3,21 @@
 // B-1c52: the third mode, Chat (interactive)). The program behind it is a small script (scripts/lib/interactive-strained.mjs) that prints, waits
 // and calls on a key. No program of a vendor is started. What it does in the middle of a look is test-interactive-looks's part.
 //   ① a program that prints without a pause: its screen is seen, a plan ends in its own time, a person's key still goes in; the same while
-//     nobody looks at the screen: a plan plays to its end, and that of a flood stops because nobody can say what stands
+//     nobody looks at the screen: a plan plays to its end, and that of a flood, of which always something lies unread, stops because nobody can say
+//     what stands; a key goes in, none on a screen of before; who begins to look then gets a screen, and one who is gone again holds nothing up
 //   ② a hub that stands still while the program calls: nothing stops, nothing is lost below the bounds, and past them the lost lines are named
 //   ③ the screen a key was pressed on: replaced a moment ago it goes in, replaced long ago it does not; who looked away and looks again
 //   ④ the wrapper itself stands still (its machine slept): a plan whose words came meanwhile is done, a key on the old screen is not
 //     pressed, nor is a plan's because a call has ended meanwhile; a call and the end of the one before it keep their order
 //   ⑤ its journal taken away while it runs, or not to be written for a while; a big frame whose file is not there
-//   ⑥ RED: a wrapper whose clock alone ends the time of a step
+//   ⑥ RED: a wrapper whose clock alone ends the time of a step; ① without its cures: no look while something is unread, no time that goes on while the
+//     program is stopped, nothing that is read to its end for who begins to look: each is silent
 import fs from 'node:fs';
 import path from 'node:path';
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { AT_ONCE, badDay, inGroups } from './lib/interactive-strained.mjs';
-const T0 = Date.now(), J = JSON.stringify, { ok, report } = checker({ whole: true }), { world, waits, wrote, says, hears, slept, patient, hasty } = badDay('interactive-strain', ok);
+const T0 = Date.now(), J = JSON.stringify, { ok, report } = checker({ whole: true }), { world, waits, wrote, says, hears, slept, patient, waitsFor, hasty, caught, SLOWLY, LESS, SOONER, full } = badDay('interactive-strain', ok);
 
 console.log(`① to ⑥, ${AT_ONCE} at a time`);
 await inGroups([
@@ -34,8 +36,18 @@ await inGroups([
   }, patient),
   () => world('unwatched', async (a) => {
     a.t.leaves(); const r = await a.t.session.play(waits('line 1', ['l'], 4000)); ok(r.state === 'done' && r.wrote === 1, 'nobody looks at the screen: a plan plays to its end all the same', r);
-    a.write('h'); await a.sleep(300); const from = Date.now(), q = await a.t.session.play(waits('never', [], 300)), ms = Date.now() - from, k = await a.key('s'); ok(q.state === 'stopped' && ['unread', 'then'].includes(q.why) && q.step === 1 && q.wrote === 0 && k.type === 'pressed', `nobody looks, and the program prints faster than it is read: its plan ends (${q.why}, ${ms} ms; «then» where all was read for a moment, and it was not there), and a key goes in`, [q, k]);
   }, patient),
+  () => world('opens', async (a) => {
+    a.t.leaves(); a.write('f'); await full(a); a.t.looks(); await a.until(() => a.t.shown(), 'a whole screen'); const rows = (a.t.shown() || { rows: [] }).rows; a.t.leaves(); a.t.looks(); a.t.leaves(); const k = await a.key('s'); a.t.looks(); await a.until(() => a.has(/^stopped$/), 'it stops');
+    ok(rows.some((x) => /^x+$/.test(x)) && k.type === 'pressed' && a.has(/^stopped$/), 'who begins to look in the middle of it gets a whole screen; one who is gone again in the same moment holds nothing up: the program goes on, and reads its key', [rows.length, k]);
+  }, caught('opens', ...SLOWLY, LESS)),
+  () => world('red-opens', async (a) => { a.t.leaves(); a.write('f'); await full(a); a.t.looks(); for (const end = Date.now() + 4000; Date.now() < end && !a.t.shown();) await a.sleep(50); ok(!a.t.shown(), 'RED: nothing is owed to who begins to look: no screen for as long as it prints', a.t.shown() && a.t.shown().rev); }, caught('red-opens', ...SLOWLY, LESS, ['wantsSnapshot = true; owed ||= now();', 'wantsSnapshot = true;', 'nothing is owed'])),
+  () => world('behind', async (a) => {
+    const old = a.t.shown().rev; a.t.leaves(); a.write('f'); await full(a); const from = Date.now(), q = await a.t.session.play(waits('never', [], 300)), ms = Date.now() - from, was = await a.key('l', old), k = await a.key('s');
+    ok(q.state === 'stopped' && q.why === 'unread' && q.step === 1 && q.wrote === 0 && was.code === 'old-screen' && k.type === 'pressed', `nobody looks, and always something lies unread: a plan ends by the word for it (${q.why}, ${ms} ms), a key on the screen of before does not go in, and one that names none does`, [q, was, k]);
+  }, caught('behind', ...SLOWLY, SOONER)),
+  () => world('red-behind', async (a) => { a.t.leaves(); a.write('f'); await full(a); const q = await a.t.session.play(waits('never', [], 300)), k = await a.key('s'); ok(q.type === 'silent' && k.type === 'silent', 'RED: no look is taken while something is unread: the plan does not begin, and the key stands behind it', [q, k]); }, { ...caught('red-behind', ...SLOWLY, SOONER, ['if (!unread || vain === null) round();', 'if (!unread) round();', 'no look for the first']), ...waitsFor(1500) }),
+  () => world('red-run', async (a) => { a.t.leaves(); a.write('f'); await full(a); const q = await a.t.session.play(waits('never', [], 300)); ok(q.type === 'silent', 'RED: the time it ran is not asked while the program is stopped: a plan waits ten times as long', q); }, { ...caught('red-run', ...SLOWLY, SOONER, ['24); run(); unread--;', '24); unread--;', 'not asked']), ...waitsFor(3000) }),
   () => world('away', async (a) => {
     a.t.still(true); a.t.raw(`\n${J({ type: 'keys', id: 'm1', bytes: 'ml' })}\n`); for (const end = Date.now() + 15000; Date.now() < end && !wrote(a.t.journal, 30);) await a.sleep(50); ok(wrote(a.t.journal, 30), 'a hub that stands still stops nobody'); a.t.leaves(); await a.sleep(3300); a.t.still(false); await a.until(() => a.came('Note').length === 30, 'all of them'); a.t.looks(); await a.until(() => a.t.shown(), 'a whole screen');
     const k = await a.key('l', a.t.shown().rev); ok(k.type === 'pressed', 'who looked away while a change of the screen waited for the hub, and looks again: a key on the new screen goes in', k);

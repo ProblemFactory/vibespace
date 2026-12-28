@@ -18,11 +18,10 @@ const ROOT = scratchDir(tag); endScratchAtExit(ROOT);
 const program = path.join(ROOT, 'program.mjs'); fs.writeFileSync(program, `import http from 'node:http'; import fs from 'node:fs';
 const door = process.argv[2], T = process.env.VIBESPACE_INTERACTIVE_TOKEN, say = (l) => process.stdout.write(l + '\\r\\n'); process.stdin.setRawMode(true); const done = (f) => fs.writeFileSync(f, ''); let made = 0, timer = null, flood = false;
 const call = (name, o, done = () => {}) => { const body = JSON.stringify(o), q = http.request(door + '/call/' + name, { method: 'POST', headers: { authorization: 'Bearer ' + T, 'content-length': Buffer.byteLength(body) } }, (s) => { s.resume(); s.on('end', done); }); q.on('error', () => {}); q.end(body); return q; };
-const noted = (o) => new Promise((r) => call('Note', o, r)), CHUNK = ('x'.repeat(100) + '\\r\\n').repeat(640), SLOW = ('\\x1b[2J\\x1b[H' + 'x'.repeat(240) + '\\r\\n').repeat(16);   // (what clears 400 rows again and again is read more slowly than it is printed)
+const noted = (o) => new Promise((r) => call('Note', o, r)), CHUNK = ('x'.repeat(100) + '\\r\\n').repeat(640);
 const DO = {
   l: () => say('line ' + ++made), p: () => { done('got'); setTimeout(() => { say('printed'); done('went'); }, 1500); }, t: () => process.stdout.write('\\x1b]0;made title\\x07'), w: () => { const n = ++made; call('Short', {}); setTimeout(() => { say('other ' + n); done('other' + n); }, 2000); },
   d: () => { timer = setInterval(() => say('dense ' + ++made), 1); }, f: () => { flood = true; const go = () => { if (!flood) return; process.stdout.write(CHUNK + 'flood ' + ++made + '\\r\\n'); setImmediate(go); }; go(); }, s: () => { clearInterval(timer); flood = false; say('stopped'); },
-  h: () => { flood = true; const go = () => { if (!flood) return; process.stdout.write(SLOW); setImmediate(go); }; go(); },
   m: async () => { for (let i = 0; i < 30; i++) await noted({ i: ++made, text: 'x'.repeat(200 * 1024) }); say('made ' + made); },
   g: () => { const t = setInterval(() => { if (!fs.existsSync('go')) return; clearInterval(t); say('printed'); fs.writeFileSync('went', ''); }, 10); }, o: () => call('Ask', {}),   // it prints when it is told to by a file, whatever its terminal does
   b: () => { const t = setInterval(() => { if (!fs.existsSync('go')) return; clearInterval(t); say(('y'.repeat(230) + '\\r\\n').repeat(40) + 'other'); fs.writeFileSync('went', ''); }, 10); }, z: () => {}, x: () => { fs.writeFileSync('armed', ''); const t = setInterval(() => { if (!fs.existsSync('go')) return; clearInterval(t); say('bye'); process.exit(0); }, 10); },
@@ -73,7 +72,7 @@ const LATER = {
   slow: async (a) => { slow(a, true); a.k = await a.key('z', a.t.shown().rev); a.r = await a.t.session.play(waits('line 1', ['l'], 60000)); slow(a, false); await a.t.session.settled(); a.k2 = await a.key('l', a.t.shown().rev); await a.until(() => a.has(/^line \d$/), 'its row'); },
 };
 /** a hub that waits long for its wrapper: what ends a plan here is the wrapper */
-const patient = { hub: (o) => HUB.create({ ...o, keysMs: 20000 }) };
+const waitsFor = (keysMs) => ({ hub: (o) => HUB.create({ ...o, keysMs }) }), patient = waitsFor(20000);
 const STALE = 'if (stale() && !W.failed(playing, view(), held.size, readTo)) {', SRC = path.join(path.dirname(WRAPPER), '..', '..', 'src'), place = (w, name) => anchored(w, `require('${name}')`, `require(${J(require.resolve(name))})`, `where ${name} stands`), hasty = path.join(ROOT, 'hasty-wrapper.js'); let code = fs.readFileSync(WRAPPER, 'utf8');
 code = anchored(code, "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder'); code = anchored(code, 'v = W.look(p, view(), held.size, now(), readTo);', 'v = W.look(p, view(), held.size, now());', 'the clock alone');
 code = anchored(code, 'playTimer = setTimeout(() => afterLook(play), ms);', 'playTimer = setTimeout(play, ms);', 'nothing is read first'); code = anchored(code, STALE, 'if (false) {', 'nor again'); fs.writeFileSync(hasty, place(place(code, 'node-pty'), '@xterm/headless'));
@@ -88,5 +87,8 @@ const OWED = ["if (!all && process.stdout.writableLength > 65536) { owed ||= now
 /** a machine with little time: a piece is on the screen before the next one is asked for · fewer looks before it is said that there is no time for one · a longer silence behind a flood */
 const LITTLE = ['try { term.write(bytes, read); }', 'try { term.write(bytes, read); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3); }', 'one piece after the other'];
 const LONGER = ['FULL_MS = 200', 'FULL_MS = 2000', 'a longer silence'], FEWER = [['READ_MS = 1000,', 'READ_MS = 300,', 'a shorter second'], ['again++ < 10', 'again++ < 3', 'three looks']];
-return { ROOT, world, waits, wrote, says, hears, slept, LATER, patient, hasty, caught, STALE, OWED, LITTLE, LONGER, FEWER };
+/** A PROGRAM THAT PRINTS FASTER THAN IT IS READ, on any machine: each piece takes the wrapper 24 ms, and a file says when so much lies unread that the program is stopped (`full`). Something is unread from then on until the flood ends · less lies there · a plan over its time waits a shorter while */
+const SLOWLY = [['const read = () => { run();', 'const read = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 24); run();', 'it reads slowly'], ['{ paused = true; child.pause(); }', "{ paused = true; fs.writeFileSync(`${journalFile}.full`, ''); child.pause(); }", 'it says when the program is stopped']];
+const LESS = ['waiting > MB', 'waiting > 262144', 'less lies unread'], SOONER = ['FLOOD_MS = 3000', 'FLOOD_MS = 600', 'a shorter while'], full = (a) => a.until(() => fs.existsSync(`${a.t.journal}.full`), 'so much lies unread that the program is stopped');
+return { ROOT, world, waits, wrote, says, hears, slept, LATER, patient, waitsFor, hasty, caught, STALE, OWED, LITTLE, LONGER, FEWER, SLOWLY, LESS, SOONER, full };
 }
