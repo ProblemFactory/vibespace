@@ -744,7 +744,7 @@ for (const kind of KINDS) {
   // CONTROLS: the r3 overwrite (ftruncate, then write) / a write with neither
   // pad nor truncate / the r3 order (the log line before the record).
   const src = SRC[kind];
-  const r3Write = src.replace(/  try \{\n    let b = Buffer\.from\(data\);\n    if \(pad\) \{\n[\s\S]*?\n    fs\.writeSync\(fd, b, 0, b\.length, 0\);\n  \}/, '  try { const b = Buffer.from(data); fs.ftruncateSync(fd, 0); fs.writeSync(fd, b, 0, b.length, 0); }');
+  const r3Write = src.replace(/  try \{\n    let b = Buffer\.from\(data\);\n    if \(pad\) \{\n[\s\S]*?\n    (?:whole = )?fs\.writeSync\(fd, b, 0, b\.length, 0\)(?: === b\.length)?;\n  \}/, '  try { const b = Buffer.from(data); fs.ftruncateSync(fd, 0); fs.writeSync(fd, b, 0, b.length, 0); }');
   ok(r3Write !== src, `control (${kind} r3 write): the patch applies`);
   const t = await spiedSignal(kind, M.write(REL[kind], r3Write, 'r3write'));
   ok(verdictOf(t.ops.some((l) => l.startsWith('meta-') && !l.endsWith(' ok'))), `control (${kind} r3 write): ftruncate-then-write FAILS the no-torn-instant leg (${t.ops.filter((l) => l.startsWith('meta-')).join(' | ')})`, t.ops);
