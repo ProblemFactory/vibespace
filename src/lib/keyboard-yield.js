@@ -71,7 +71,9 @@ const INPUT_HOSTS = '.xterm, .picture-shell';
  *  on the person's Chrome window in its satellite focused that textarea and his DRIVING browse window reclaimed it (the press and
  *  the focus in no common host), so his Escape went to the page and never to Chrome's own passkey dialog. The nearest host wins. */
 const SATELLITE_HOST = '.xpra-satellite';
-function inputHostOf(el) { try { return (el && typeof el.closest === 'function' && (el.closest(SATELLITE_HOST) || el.closest(INPUT_HOSTS))) || el; } catch { return el; } }
+/** row B-1c52: the screen of an interactive conversation (src/lib/interactive-screen.js) and its text box are one input too */
+const SCREEN_HOST = '.ixs-view';
+function inputHostOf(el) { try { return (el && typeof el.closest === 'function' && ((el.closest(SATELLITE_HOST) || el.closest(INPUT_HOSTS)) || el.closest(SCREEN_HOST))) || el; } catch { return el; } }
 /** verify r2 (N1): a focus target that TAKES KEYS without being a text box — noVNC's canvas (its keyboard handler listens
  *  on it) inside a picture shell. A press on it yields like a press on a text box; a script's focus on it is reclaimed. */
 function isPictureCanvas(el) {
@@ -191,7 +193,7 @@ export function yieldKindOf(el) {
   try {
     if (el && typeof el.closest === 'function') {
       if (el.closest('.chat-input-area')) return 'chat';
-      if (el.closest('.xterm')) return 'terminal';
+      if (el.closest('.xterm, .ixs-view')) return 'terminal';
     }
   } catch { /* detached */ }
   return 'other';

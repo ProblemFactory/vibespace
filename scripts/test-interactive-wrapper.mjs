@@ -122,7 +122,7 @@ const MARKS = [{ name: 'form', begins: '[Made Mode: on via ' }, { name: 'other',
 await Promise.all([
   world('apart', { events: ['SessionStart'] }, async (a) => {
     const far = await escapes(a), marks = a.t.told.filter((o) => o.type === 'mark'); ok(marks.length === 1 && marks[0].name === 'form' && Object.keys(marks[0]).sort().join() === 'n,name,type', 'a row the start asked for is told by its name, once, and not a letter of it', JSON.stringify(marks));
-    ok(Math.max(...far) >= 80, 'an Esc and the next key are two keys for the program: it reads them 80 ms apart', JSON.stringify(far)); const n = a.t.told.filter((o) => o.type === 'pressed').length; ok(n === 10, 'and each is answered', String(n));
+    ok(Math.min(...far) >= 80, 'an Esc and the next key are two keys for the program: it reads them 80 ms apart', JSON.stringify(far)); ok(Math.min(...far) < 900, '…and the next one waits for that alone, not for the second a key may wait for a screen', JSON.stringify(far)); const n = a.t.told.filter((o) => o.type === 'pressed').length; ok(n === 10, 'and each is answered', String(n));
   }, { program: paced, more: { marks: MARKS, apart: { after: '\x1b', ms: 100 } } }),
   world('red-apart', { events: ['SessionStart'] }, async (a) => { const far = await escapes(a); ok(Math.min(...far) < 80 && !a.t.told.some((o) => o.type === 'mark'), 'RED: without that word of the start they come together, and are one key; no row is told either', JSON.stringify(far)); }, { program: paced }),
 ]);

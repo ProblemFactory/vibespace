@@ -2578,7 +2578,7 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 /* ── THE SCREEN VIEW OF AN INTERACTIVE CONVERSATION (row B-1c52, src/lib/interactive-screen.js): the program's own rows as text that
    wraps (its size is 240 by 400, never the window's), the key row under it; the same on a phone and on the desk */
 .ixs { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--terminal-bg); color: var(--terminal-fg); }
-.ixs-view { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 8px 10px; outline: none; cursor: text; font: var(--ixs-size, 13px)/1.45 var(--font-mono, ui-monospace, 'SF Mono', Menlo, Consolas, monospace); }
+.ixs-view { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 8px 10px; outline: none; cursor: text; font: var(--ixs-size, 13px)/1.45 var(--ixs-font, ui-monospace, 'SF Mono', Menlo, Consolas, monospace); }
 .ixs-row { white-space: break-spaces; overflow-wrap: anywhere; min-height: 1.45em; user-select: text; -webkit-user-select: text; } /* the blanks between the program's columns wrap too: no cursor past the edge */
 .ixs-row.is-folded { display: none; }
 .ixs-cursor { box-shadow: inset 0 0 0 1px var(--terminal-cursor); }

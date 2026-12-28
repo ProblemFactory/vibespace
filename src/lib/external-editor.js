@@ -310,8 +310,8 @@ export function openExternalEditor(app, filePath, signalPath, sessionId, host) {
         if (termSession) {
           setTimeout(() => {
             termSession.fit();
-            termSession.terminal.scrollToBottom();
-            lateFocus({ focus: () => termSession.terminal.focus() }, { win: targetWinInfo, since: at });   // B-c87d
+            termSession.terminal?.scrollToBottom();
+            lateFocus({ focus: () => (termSession.terminal || termSession).focus() }, { win: targetWinInfo, since: at });   // B-c87d
           }, 150);
         }
       };
@@ -391,7 +391,7 @@ export function openExternalEditor(app, filePath, signalPath, sessionId, host) {
         termContainer.style.minHeight = '';
         termContainer.style.height = '';
         termContainer.style.flexBasis = '';
-        if (termSession) setTimeout(() => { termSession.fit(); lateFocus({ focus: () => termSession.terminal.focus() }, { win: targetWinInfo, since: at }); }, 150);   // B-c87d
+        if (termSession) setTimeout(() => { termSession.fit(); lateFocus({ focus: () => (termSession.terminal || termSession).focus() }, { win: targetWinInfo, since: at }); }, 150);   // B-c87d
       };
     });
 }

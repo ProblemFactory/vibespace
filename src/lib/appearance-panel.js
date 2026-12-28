@@ -106,6 +106,7 @@ export function buildAppearancePanel(app, pop) {
     app._fontFamily = fontSel.value;
     localStorage.setItem('termFontFamily', app._fontFamily);
     for (const [, session] of app.sessions) {
+      session.setFontFamily?.(app._fontFamily);   // an interactive conversation's screen
       if (!session.overrides) continue; // ChatView, not TerminalSession
       if (!session.overrides.fontFamily) {
         session.terminal.options.fontFamily = app._fontFamily;

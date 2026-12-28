@@ -499,7 +499,7 @@ export function listKeybindings() { return KEYBINDINGS.map((b) => ({ id: b.id, k
 export function resolveKeybinding(e, ctx = {}) {
   if (!e || e.isComposing || e.keyCode === 229) return null;
   let inTerm = false;
-  try { inTerm = !!e.target?.closest?.('.xterm'); } catch { }
+  try { inTerm = !!e.target?.closest?.('.xterm, .ixs-view'); } catch { }
   for (let i = KEYBINDINGS.length - 1; i >= 0; i--) {
     const b = KEYBINDINGS[i];
     if (!keyMatches(b.key, e)) continue;

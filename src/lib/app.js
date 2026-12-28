@@ -1747,7 +1747,7 @@ class App {
         else if (e.key === 'Enter' || e.key === 'Tab') openSelects.delete(e.target);
       }
       if (e.key !== 'Escape' || e.isComposing) return;
-      if (e.target.closest?.('.xterm')) return;
+      if (e.target.closest?.('.xterm, .ixs-view')) return;
       const floats = document.querySelectorAll('[data-popover]');
       if (floats.length) { floats.forEach(el => el.remove()); e.preventDefault(); return; }
       if (selectPickerOpen(e.target)) { openSelects.delete(e.target); return; } // the picker closes; the dialog stays
@@ -2779,7 +2779,7 @@ class App {
    *  or send released (stale-watch heldWords). The stale watch and the pod update's progress view ask THIS, never a copy. */
   _pageHoldsWork() {
     return [...this.wm.windows.values()].some((w) => typeof w._editorDirty === 'function' && w._editorDirty())
-          || heldWords([...document.querySelectorAll('textarea, input')].filter((x) => !x.matches('.chat-input, .browser-live-kbd, .xpra-ime, .xterm-helper-textarea')).map((x) => ({ typed: wasTyped(x), text: x.value, enabled: !x.disabled && !x.readOnly, connected: x.isConnected })));
+          || heldWords([...document.querySelectorAll('textarea, input')].filter((x) => !x.matches('.chat-input, .browser-live-kbd, .xpra-ime, .xterm-helper-textarea, .ixs-box')).map((x) => ({ typed: wasTyped(x), text: x.value, enabled: !x.disabled && !x.readOnly, connected: x.isConnected })));
   }
   /** THE ONE PINNED NOTICE of a page that is behind and will not reload now (stale-watch.js staleNotice): why, in words, with
    *  Reload as one press. Patched in place when the reason changes; its ✕ hides it FOR THAT VERSION (per tab); `v` null takes it

@@ -118,7 +118,7 @@ export class InteractiveScreen {
     this._button(t('Paste'), '', () => { this._wordFirst(); this._fromClipboard(); }, false, true);
     view.append(rows, box); this.element.append(view, this._word, this._note, keys);
     view.addEventListener('scroll', () => { const y = view.scrollTop, up = y < this._at; if (Math.abs(y - this._at) < 1) return; this._at = y; this._follow = Math.abs(y - this._home()) <= (up ? 1 : 8); });   // a person's, or the browser's when there is less to scroll: whoever stands where following would put them follows; however slowly they go up from there, they are let go
-    view.addEventListener('click', () => { if (!this._marked()) this.focus(); });
+    view.addEventListener('click', () => { if (!this._marked()) this._box.focus({ preventScroll: true }); });   // a person's own press: the keys come here, whoever had them (a live view of a browser they drive gives them up: keyboard-yield.js)
     view.addEventListener('keydown', (e) => this._onKey(e));
     view.addEventListener('copy', () => { if (!this._mac) this._later(() => this._unmark(), 0); });   // it is copied, the mark goes: the next Ctrl+C is the program's
     view.addEventListener('paste', (e) => { e.preventDefault(); this._paste(e.clipboardData ? e.clipboardData.getData('text/plain') : ''); });
@@ -142,6 +142,8 @@ export class InteractiveScreen {
   show(on) { if (this._shown === !!on) return; this._shown = !!on; this._fresh = false; if (on && !this._ended && !this._open()) this._state(OFF()); this._watch(); }
   focus() { if (!keyboardOwned()) this._box.focus({ preventScroll: true }); }
   dispose() { this.show(false); this._gone = true; for (const off of this._offs) off(); for (const x of this._timers) clearTimeout(x); this._timers.clear(); cancelAnimationFrame(this._frame); this.element.remove(); }
+  /** its window knows that it is over, and no frame of this screen may ever say so: one that nobody looked at as it ended is asked for no more */
+  over() { if (!this._ended) this._end(); }
   /** the letters that are drawn, row by row */
   text() { return this._screen ? this._screen.rows.join('\n') : ''; }
 
@@ -224,7 +226,7 @@ export class InteractiveScreen {
     const l = e.ctrlKey && !e.shiftKey && !e.altKey && !this._mac ? latin(e) : ''; if (l === 'v' || (l === 'c' && this._marked())) return;   // the browser's paste and copy; on a Mac those are Cmd's, and Ctrl is the program's
     if (this._mac && e.metaKey && e.key === 'a' && !e.ctrlKey && !e.altKey && !e.shiftKey) { e.preventDefault(); this._view.focus({ preventScroll: true }); getSelection().selectAllChildren(this._rows); return; }   // all of the screen, not the letters the text box keeps
     if (/^Page(Up|Down)$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); this._view.scrollTop += (e.key === 'PageUp' ? -1 : 1) * this._view.clientHeight * 0.9; return; }
-    if (e.target !== this._box && !e.ctrlKey && !e.metaKey && !e.altKey) this.focus();   // a mark took the focus: the letter still goes in
+    if (e.target !== this._box && !e.ctrlKey && !e.metaKey && !e.altKey) this._box.focus({ preventScroll: true });   // a mark took the focus: the letter still goes in
     const bytes = bytesOf(e, this._mac); if (bytes === null) return;
     e.preventDefault(); e.stopPropagation(); this._empty();
     if (bytes === '\r' && this._guard.enter({ key: 'Enter' }) === 'ime-swallow') { if (this._held()) this._behind(bytes); else this._say(t('Your input method just ended a word. Press Enter again.')); return; }   // the Enter that ended a word answers nothing

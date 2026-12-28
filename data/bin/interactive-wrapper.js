@@ -225,15 +225,16 @@ const HANDS = {
   },
 };
 const refused = (o, code, why) => tell({ type: 'refused', ...(o.id ? { id: o.id } : {}), ...(o.call ? { call: o.call } : {}), asked: o.type, code, why });
-const inbox = [], LOOKS = new Set(['keys', 'play', 'snapshot']); let serveTimer = null;   // the hub's frames, each with the moment it came · those that look at the screen
+const inbox = [], LOOKS = new Set(['keys', 'play', 'snapshot']); let serveTimer = null, serveAt = Infinity;   // the hub's frames, each with the moment it came · those that look at the screen
 function hear(l, first = false) { const r = W.readAsk(l); if (r.refused) { log(`a frame is refused: ${r.refused.code}`); tell({ type: 'refused', ...r.refused }); return; } const o = { ask: r.ask, at: now() }; if (first) inbox.unshift(o); else inbox.push(o); serve(); }
 /** in their order. One that looks at the screen waits until what the program had printed when it came is read: after a standstill of this program
  *  both lie there, and a key must meet the screen that stands, not the one before. For a program that prints without end it waits a second */
+const wake = (ms) => { const at = now() + ms; if (serveTimer && serveAt <= at) return; clearTimeout(serveTimer); serveAt = at; serveTimer = setTimeout(() => { serveTimer = null; serveAt = Infinity; serve(); }, ms); };   // the nearest of what they wait for
 function serve() {
   while (inbox.length) {
     const { ask, at } = inbox[0];
-    if ((ask.type === 'keys' || ask.type === 'play') && apart()) { serveTimer ||= setTimeout(() => { serveTimer = null; serve(); }, apart()); return; }   // behind an Esc: they and all that follows them, in their order
-    if (LOOKS.has(ask.type) && (unread || readTo < at) && now() - at < READ_MS) { if (!unread) setImmediate(round); serveTimer ||= setTimeout(() => { serveTimer = null; serve(); }, READ_MS + 5); return; }
+    if ((ask.type === 'keys' || ask.type === 'play') && apart()) { wake(apart()); return; }   // behind an Esc: they and all that follows them, in their order
+    if (LOOKS.has(ask.type) && (unread || readTo < at) && now() - at < READ_MS) { if (!unread) setImmediate(round); wake(READ_MS + 5); return; }
     inbox.shift(); HANDS[ask.type](ask);
   }
 }
@@ -241,7 +242,7 @@ let line = '', tooLong = false;
 function onHub(text) {
   let from = 0;
   for (let at; (at = text.indexOf('\n', from)) >= 0; from = at + 1) {
-    const l = (line + text.slice(from, at)).replace(/\r$/, ''), skip = tooLong; line = ''; tooLong = false;
+    const l = (line + text.slice(from, at)).replace(/\r$/, ''), skip = tooLong || line.length + at - from > LINE_MAX; line = ''; tooLong = false;
     if (skip) tell({ type: 'refused', asked: '', code: 'too-long', why: 'a line too long' }); else if (l) hear(l);
   }
   line += text.slice(from); if (line.length > LINE_MAX) { line = ''; tooLong = true; }

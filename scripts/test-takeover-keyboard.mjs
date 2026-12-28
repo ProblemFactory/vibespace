@@ -153,6 +153,8 @@ async function scenarios(KY) {
     const xterm = new El('div', { cls: 'xterm' }); const screen = new El('div', { cls: 'xterm-screen' }); const cvs = new El('canvas'); const helper = new El('textarea', { cls: 'xterm-helper-textarea' });
     xterm.append(screen.append(cvs), helper);
     xterm.addEventListener('mousedown', (e) => { e.preventDefault(); doc.focus(helper); });
+    // the screen of an interactive conversation (row B-1c52, src/lib/interactive-screen.js): a press on a row of it focuses its text box
+    const ixs = new El('div', { cls: 'ixs-view' }), ixsRow = new El('div', { cls: 'ixs-row' }), ixsBox = new El('textarea', { cls: 'ixs-box' }); ixs.append(ixsRow, ixsBox); ixs.addEventListener('click', () => doc.focus(ixsBox));
     const sidebar = new El('div', { cls: 'sidebar' });
     // verify r2 (N1): a desktop app's picture (src/lib/xpra-view.js: the PANE's own pointerdown focuses its IME textarea and
     // cancels the press) and the Desktop's (noVNC: its canvas, tabindex -1, focused by its own mousedown) — both inside a
@@ -165,7 +167,7 @@ async function scenarios(KY) {
     vCanvas.addEventListener('mousedown', () => { doc.focus(vCanvas); });
     // the .299 integration: src/lib/stream-view.js's <video> (tabIndex 0 — a focusable element, the browser focuses it on the press)
     const sVideo = new El('video', { cls: 'stream-video', tabindex: 0 }); sVideo.addEventListener('mousedown', () => { doc.focus(sVideo); });
-    body.append(chatArea, xterm, sidebar, xShell, vShell, sVideo);
+    body.append(chatArea, xterm, sidebar, xShell, vShell, sVideo, ixs);
     // the live views, wired as browser-live-window.js wires them
     const V = [];
     for (let i = 0; i < views; i++) {
@@ -315,7 +317,7 @@ async function scenarios(KY) {
       }
       return m;
     };
-    const ctx = { D, doc, ta, helper, cvs, sidebar, sendBtn, line, chatFocus, V, clock, type, at, xCanvas, xIme, vCanvas, sVideo, modal, press: (el, o = {}) => D.press(el, { clock, ...o }) };
+    const ctx = { D, doc, ta, helper, cvs, ixsRow, ixsBox, sidebar, sendBtn, line, chatFocus, V, clock, type, at, xCanvas, xIme, vCanvas, sVideo, modal, press: (el, o = {}) => D.press(el, { clock, ...o }) };
     try { return await fn(ctx); } finally { for (const v of V) v.dispose(); offLine(); }
   }
 
@@ -367,6 +369,11 @@ async function scenarios(KY) {
     const r = { focus, term: helper.value, page: A.st.page, yielded: A.ky.yielded, kind: A.ky.kind };
     r.ok = r.focus === 'terminal' && r.term === 'ls' && r.page === '' && r.yielded && r.kind === 'terminal';
     return r;
+  });
+  // 5b. …and the screen of an interactive conversation
+  out.ixs = await world(async ({ V: [A], doc, ixsRow, ixsBox, press, type }) => {
+    A.takeover(); await flush(); await press(ixsRow); const focus = doc.activeElement === ixsBox; type('ls');
+    const r = { focus, box: ixsBox.value, page: A.st.page, yielded: A.ky.yielded, kind: A.ky.kind }; r.ok = r.focus && r.box === 'ls' && r.page === '' && r.yielded && r.kind === 'terminal'; return r;
   });
   // 6. a SYNTHETIC press (a script's dispatched pointerdown, isTrusted false) then its focus — never the user's
   out.synthetic = await world(async ({ V: [A], ta, press, type, at }) => {
@@ -1348,6 +1355,7 @@ ok(verdictOf(R.userW.ok), 'userW\'s sequence: Take over, a real press on the cha
 ok(verdictOf(R.script.ok), 'THE PASSWORD GUARD (lane J r2): the attach\'s ChatView.focus stands down and a raw composer.focus() is RECLAIMED — "tomsmith" reaches the PAGE, the composer stays empty, no yield, no line', J(R.script));
 ok(verdictOf(R.picture.ok), 'a press on the PICTURE takes the keys back: focus in the sink, "xyz" to the page, the composer keeps what was typed to it, the line goes', J(R.picture));
 ok(verdictOf(R.bar.ok), 'a press on the view\'s BAR takes them back too (the button takes its default focus, then the sink)', J(R.bar));
+ok(verdictOf(R.ixs.ok), 'the screen of an interactive conversation: a press on a row of it focuses its text box, the same input: it yields, and "ls" reaches its program', J(R.ixs));
 ok(verdictOf(R.terminal.ok), 'a TERMINAL: a press on xterm\'s screen focuses its helper textarea (xterm\'s own mousedown) — the same input, so it yields ("terminal"), "ls" reaches the shell', J(R.terminal));
 ok(verdictOf(R.synthetic.ok), 'a SYNTHETIC press (isTrusted false) followed by its focus is not the user\'s — reclaimed', J(R.synthetic));
 ok(verdictOf(R.pictureThenScript.ok), 'a press on the PICTURE, then a script focuses the composer 20 ms later — reclaimed (the press was not on the composer)', J(R.pictureThenScript));
@@ -1396,6 +1404,7 @@ const CONTROLS = [
   { tag: 'no-label', why: 'verify r4 pre-fix: a press on the box\'s label is a press elsewhere', from: "  try { const lab = typeof pressed.closest === 'function' ? pressed.closest('label') : null; if (lab && (lab.control === focused || (typeof lab.contains === 'function' && lab.contains(focused)))) return true; } catch { /* detached */ }\n", to: '', red: ['labelPress'] },
   { tag: 'n1-no-host', why: 'verify r2 N1 pre-fix: only xterm\'s screen is one input with its text box', from: "const INPUT_HOSTS = '.xterm, .picture-shell';", to: "const INPUT_HOSTS = '.xterm';", red: ['n1Xpra'] },
   // verify r3 (the input-surface census: a text box's own rules)
+  { tag: 'no-ixs-host', why: 'row B-1c52: the screen of an interactive conversation is not one input with its text box: its answer is typed into the agent\'s page', from: "const SCREEN_HOST = '.ixs-view';", to: "const SCREEN_HOST = '.nobody';", red: ['ixs'] },
   { tag: 'no-xterm-host', why: 'verify r3: a terminal\'s screen is not one input with its helper textarea', from: "const INPUT_HOSTS = '.xterm, .picture-shell';", to: "const INPUT_HOSTS = '.picture-shell';", red: ['terminal'] },
   { tag: 'no-contenteditable', why: 'verify r3: a contenteditable (CodeMirror) is not a text box', from: '  if (el.isContentEditable) return true;\n', to: '', red: ['textCm'] },
   { tag: 'no-search-type', why: 'verify r3: an <input type=search> is not a text box', from: "const TEXT_INPUT_TYPES = new Set(['', 'text', 'search',", to: "const TEXT_INPUT_TYPES = new Set(['', 'text',", red: ['textSearch'] },

@@ -632,7 +632,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // row B-0848: an open terminal runs this conversation, or may, and the page had not heard of it: said with its way on, where a person pressed (one of many is named by that act's closing line)
         const inTerminal = msg.code === 'resume-in-terminal' && msg.inId && resumeId && !(quiet || amongMany || restartOf?.alone) && this.askOpenInstead;
         if (inTerminal) this.askOpenInstead({ terminal: msg.inId, window: (msg.i18n && msg.i18n.params && msg.i18n.params.window) || '', maybe: msg.maybe === true, text, id: resumeId, name: sessionName || '', cwd, go: (more) => this.resumeSession(resumeId, cwd, sessionName, {
-          mode: sessionMode, model, permission: (restartOf?.states || []).includes('permission') ? permission : undefined, effort, accountId: savedPicks?.account && (!restartOf || (restartOf.states || []).includes('account')) ? accountId : undefined, backend, backendSessionId, hostId, initialMessage: createArgs.initialMessage, onCreateResult,   // (the account of its row, where nobody had picked one, is found anew: handed on it would be said as saved, row B-a2bc; so is the mode, but for one that a restart stated: a stricter one may have been picked while the question stood, row B-4e07)
+          mode: sessionMode, form, model, permission: (restartOf?.states || []).includes('permission') ? permission : undefined, effort, accountId: savedPicks?.account && (!restartOf || (restartOf.states || []).includes('account')) ? accountId : undefined, backend, backendSessionId, hostId, initialMessage: createArgs.initialMessage, onCreateResult,   // (the account of its row, where nobody had picked one, is found anew: handed on it would be said as saved, row B-a2bc; so is the mode, but for one that a restart stated: a stricter one may have been picked while the question stood, row B-4e07)
           ...(restartOf ? { excludeWebuiId: restartOf.run, restartAs: restartOf, landed: (restartOf.states || []).includes('account') } : {}),   // (a restart goes on as the very restart it was: the run it names, what its press stated and no more, the continue it owes; the account it stated is settled already)
           ...more, ...(this._winIs(winInfo) ? { fromWin: winInfo.id } : {}) }) });
         // lane cli-shell-truth: a CLI the person's login shell cannot find is said in a DIALOG (what was asked, where it
@@ -704,6 +704,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (msg.billing && msg.billing.hubChose) { try { showToast(t('Started on {name}: pool «{pool}» could not say which account pays, so VibeSpace chose this one.', { name: String(msg.billing.hubChose.name || '').slice(0, 80), pool: String(msg.billing.hubChose.pool || '').slice(0, 80) }), { duration: 9000 }); } catch { } }
         // B-4373 unit C (主开发 r7362): the line after a create on a member-bound pool — which account was picked, on what reading and how old
         if (msg.billing && msg.billing.pool && msg.billing.pick) { try { const w = boundPickWords(msg.billing.pick, { t, member: msg.billing.name || '', pool: msg.billing.pool.name || msg.billing.pool.id || '' }); if (w) showToast(w, { duration: 9000 }); } catch { } }
+        if (msg.formLeft === true) { try { showToast(t('Chat (interactive) is switched off in this VibeSpace, so this conversation goes on in a terminal.'), { duration: 9000 }); } catch { } }   // row B-1c52
         // The pre-resume sweep STOPPED another process that was writing this
         // conversation (2.276.0). That is destructive by design — say it, so a
         // terminal that just died elsewhere is explained rather than mysterious.
@@ -1690,10 +1691,11 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
   /** is session `webuiId` a fork that waits for its first message (it names its source's id until then)? row B-34bd */
   _isWaitingFork(webuiId) { return !!webuiId && (this.sidebar?._allSessions || []).some((s) => s.early?.fork && s.webuiId === webuiId); },
-  resumeSession(sessionId, cwd, sessionName, { mode, form, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, afterExit = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false, restartAs = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, form, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, afterExit = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false, restartAs = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
+    const formHere = excludeWebuiId && [...(this.sessions?.values?.() || [])].some((v) => v && v.interactive && v.sessionId === excludeWebuiId) ? 'interactive' : undefined;   // row B-1c52: the run it replaces has its window here. (Without one the hub knows that run's form, unless it began anew in between)
     // ONE RESUME IN FLIGHT PER CONVERSATION (r3 N2 — the r2 acceptance: a double click on a stopped card sent a second resume before the
     // first create was answered; the row counted as held, the pending window was closed as its «tile» and a second one made under the
     // same id, and the first create's answer built a phantom view in the closed one): a resume of a conversation whose create is still
@@ -1836,7 +1838,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       cwd,
       name: sessionName,
       resumeId: sessionId,
-      mode: sessionMode, form: sessionMode === 'terminal' ? form : undefined,   // row B-1c52 (a restart names the run it replaces, and the hub knows that one's form)
+      mode: sessionMode, form: sessionMode === 'terminal' ? form ?? formHere : undefined,   // row B-1c52
       model: model !== undefined ? model : savedCfg.model,
       permission: permission !== undefined ? permission : savedMode(savedCfg) || undefined,
       permissionByHand: !!byHandOf(savedCfg) && byHandOf(savedCfg) === (permission !== undefined ? permission : savedMode(savedCfg)),   // row B-4492: said here too, for the save of a pick made a moment ago can still be on its way

@@ -407,7 +407,7 @@ export function fieldFacts(el) {
   return {
     tag, type: tag === 'input' ? String(el.type || '') : '', editable: !!el.isContentEditable,
     autocomplete: (el.getAttribute && el.getAttribute('autocomplete')) || '',
-    terminal: !!(el.classList && el.classList.contains('xterm-helper-textarea')) || near('.xterm'),
+    terminal: !!(el.classList && el.classList.contains('xterm-helper-textarea')) || near('.xterm, .ixs-view'),
     disabled: !!el.disabled, readOnly: !!el.readOnly, noDictation: near('[data-no-dictation]'),
     opacity, box, view: { width: window.innerWidth, height: window.innerHeight },
   };

@@ -967,7 +967,7 @@ export function installUserTodos(app) {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.isComposing) return;
     if (popup.classList.contains('hidden')) return;
-    if (e.target?.closest?.('.xterm')) return;
+    if (e.target?.closest?.('.xterm, .ixs-view')) return;
     if (document.querySelector('[data-popover]')) return;
     // ANY visible .dialog-overlay — the static #dialog-overlay AND every
     // createModalShell overlay (the reset-credit dialog, a layout-history

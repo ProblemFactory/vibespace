@@ -22,8 +22,8 @@ function inTime(p, ms) { let timer; return Promise.race([p, new Promise((_, no) 
 const whoOf = (f) => (f && f.pid ? [f.pid, f.birth, f.boot].join('/') : '');
 
 /** `write(text)` = to the wrapper's terminal; it may throw, or say false, while there is none · `journal` = the path of the wrapper's journal ·
- *  `told(frame)` = one kept line, each once and in order (a line counts as told also where its reader throws) · `log(line)` never gets a
- *  row of a screen · `heard`, `who` = the number up to which an earlier hub heard this wrapper, and which one it was (its `state()`) */
+ *  `told(frame)` = one kept line, each once and in order (a line counts as told also where its reader throws) · what goes to the
+ *  journal (`log`) is never a row of a screen · `heard`, `who` = the number up to which an earlier hub heard this wrapper, and which one it was (its `state()`) */
 function create({ sessionId, write, journal, told = () => { }, log = () => { }, read = (file) => fs.promises.readFile(file), heard = 0, who = '', keysMs = KEYS_MS, slowMs = SLOW_MS, diskMs = DISK_MS, helloMs = HELLO_MS }) {
   const pages = new Map(), waits = new Map();   // page → the number of the screen it has; null = it waits for a whole one · id → who waits for its answer
   let slowTimer = null, helloTimer = null, asked = 0, rest = '', tooLong = false, last = heard, lost = 0, queue = Promise.resolve(), over = false, now = null, filing = null, files = [];

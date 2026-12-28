@@ -323,8 +323,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             break;
           }
           // row B-1c52, the third mode: asked for by its form, refused by name where it cannot be (nobody reaches it yet: its switch is off and stands in no settings page)
-          let third = THIRD.asked(data); const thirdNo = () => (third ? THIRD.refusal(data, { on: THIRD.switchedOn(), person: ws && ws._personPage === true, backend }) : null), notThird = thirdNo();
-          if (notThird) { ws.send(JSON.stringify(THIRD.errorOf(notThird, data.reqId))); break; }
+          let third = false; delete data._formLeft;   // (`_formLeft`: this hub's own word, never a frame's: it had the form, and goes on as a terminal)
+          const takesForm = (form) => { data.form = form; third = THIRD.asked(data); const no = third ? THIRD.refusal(data, { on: THIRD.switchedOn(), person: ws && ws._personPage === true, backend }) : null; if (!no) return true; if (THIRD.goesOnAsTerminal(no, data)) { data.form = undefined; third = false; data._formLeft = true; return true; } ws.send(JSON.stringify(THIRD.errorOf(no, data.reqId))); return false; };
+          if (!takesForm(data.form)) break;
           // row B-604a: WHAT A PERSON TICKED IN THE FORM FOR THIS ONE CONVERSATION (channel accounts, automation keys) is owed by the hub: judged once, before anything starts, for a grant is a person's
           const ticks = require('./server/conversation-ops.js').ticksAsked(data.ticked, ws);
           if (!ticks.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: ticks.code, message: ticks.message, i18n: ticks.i18n })); break; }
@@ -334,6 +335,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data.startsOver && !data.resume && !data.fork && !data.keeperSid) {
             const O = require('./server/conversation-ops.js'), of = String(data.startsOver), as = O.startAsOf(activeSessions, of) || WINDOWS.START_NOT_KNOWN, byKey = typeof as.byKey === 'boolean' ? as.byKey : O.keyOpened(of, ''), unknown = as.run === 'not-known';
             Object.assign(data, WINDOWS.startOver(as, { page: { ...data }, strictest: SP.strictestPermission || '', byPerson: byKey === false }));
+            if (data.form && !third && !takesForm(data.form)) break;
             over = { left: as.argsLeft === true || unknown, byKey, after: as.after || null, ticksHere: as.ticksHere || null, ran: [...(Array.isArray(data.ranBefore) ? data.ranBefore.slice(0, 4).map(String) : []), ...(as.ran || []), `webui:${of}`], unknown };   // (`ranBefore`: what the page saw there, for a hub that was started again since. A name too many leaves it out of more, never of less)
             console.log(`[create] a restart of ${of.slice(0, 60)} begins a new conversation ${unknown ? 'in the strictest mode (how that window was started is not known)' : `with what that window ${as.run ? 'is known to have run with' : 'was started with'}`}`);
           }
@@ -593,7 +595,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const restarts = !!(data.resume && data.resumeId && !data.fork && data.restartOf), OPS = require('./server/conversation-ops.js');
           let ended = restarts ? OPS.runOf(activeSessions, data.restartOf.run) : null, known = '', argsLeft = false;
           if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf); ended = k.run; argsLeft = k.argsLeft === true; known = k.run ? 'its kept record' : `not known (${k.why})`; }
-          if (ended && ended.form && data.form === undefined && data.mode === 'terminal') { data.form = ended.form; third = THIRD.asked(data); const no = thirdNo(); if (no) { ws.send(JSON.stringify(THIRD.errorOf(no, data.reqId))); break; } }   // row B-1c52: a restart comes back in the form its run had, or says why not: never as a terminal in silence
+          if ((third && !takesForm(data.form)) || (ended && ended.form && data.form === undefined && data.mode === 'terminal' && !takesForm(ended.form))) break;   // row B-1c52: asked again, for its machine may have been found since · a restart comes back in the form its run had, or says why not: never as a terminal in silence
           if (restarts) ended = OPS.restartNote(ended, data);   // row B-f2a0: what is saved with it by now, and what of that was picked since that run began
           else if (data.resume && data.resumeId && !data.fork && !data.heldSid && (!data.keeperSid || (data.accountId && data._paysThere !== data.accountId))) OPS.resumeNote(data);   // row B-4e07: a plan that stands beside the saved mode: the start is in the plan (one that names an account lets go below of the run its card named, and may begin a new program: it is asked too)
           if (ended && ended.accountOnly) known = `not known but for who pays it, the mode it named or how it was started (it had gone back into a program that ran already)${known ? ', by ' + known : ''}`;
@@ -2962,7 +2964,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           setTimeout(() => refreshWebuiPids(), 3000);
 
           ws.send(JSON.stringify({
-            type: 'created', sessionId: id, name: session.name, cwd, mode: sessionMode, ...(third ? { form: session.form } : {}), reqId: data.reqId || undefined,
+            type: 'created', sessionId: id, name: session.name, cwd, mode: sessionMode, ...(third ? { form: session.form } : {}), ...(data._formLeft === true ? { formLeft: true } : {}), reqId: data.reqId || undefined,
             ...(nameFilled ? { nameFilled } : {}),   // row B-eccc: a conversation that a typed flag brought back is not named after the folder the form sent for a blank name
             ...(sessionMode === 'chat' ? { shownWord: true } : {}),   // C2 (stage C): this hub reads the page's view-shown frames
             // POST-FACTO billing truth (B-f531): what the spawn ACTUALLY

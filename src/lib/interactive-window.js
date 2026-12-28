@@ -25,16 +25,18 @@ const WHY = {
 export function factWords(f, { cards = false } = {}) {
   if (!f || f.stage === 'ended') return '';
   const words = f.waits && f.waits.words ? hidden(f.waits.words) : '';
+  if (cards && f.stage === 'page' && !f.waits) return t('The program has not started yet. It may be asking something: look in the terminal.');
   if (cards && f.stage === 'page') return words ? t('The program asks something before it starts. Answer it in the terminal: “{words}”', { words }) : t('The program asks something before it starts. Answer it in the terminal.');
   if (cards && f.waits) return words ? t('It waits for you in the terminal: “{words}”', { words }) : t('It waits for you in the terminal.');
   if (f.calls !== 'none') return '';
   return `${t('VibeSpace does not hear what this conversation asks, so its questions cannot be shown or answered as cards. Answer them in the terminal.')} ${(WHY[f.why] || WHY['not-known'])()}`;
 }
-const needs = (f) => !!f && (f.stage === 'page' || !!f.waits), rests = (f) => !!f && /^(idle|done|error)$/.test(f.says || '');
+const needs = (f) => !!f && !!f.waits, rests = (f) => !!f && /^(idle|done|error)$/.test(f.says || '');
 /** does this word call the person → true, it does · false: it works again · null: nothing new. PURE. The first word of a window calls nobody: what it says stood there already */
 export function callsPerson(was, now) {
   if (!was) return null;
-  if (needs(now)) return !needs(was) || (now.waits || {}).words !== (was.waits || {}).words ? true : null;
+  if (needs(now)) return !needs(was) || now.waits.words !== was.waits.words ? true : null;
+  if (needs(was)) return false;   // answered, here or on another page
   return rests(now) && was.says === 'working' ? true : now.says === 'working' && was.says !== 'working' ? false : null;
 }
 
@@ -45,12 +47,13 @@ export class InteractiveWindow {
   constructor(winInfo, ws, sessionId, app) {
     Object.assign(this, { winInfo, ws, sessionId, app, facts: null, hides: new Set(), _ctl: new AbortController() });
     const box = this._box = Object.assign(document.createElement('div'), { className: 'terminal-container ixw' }), line = this.line = Object.assign(document.createElement('div'), { className: 'term-cards-line ixw-line' }), signal = this._ctl.signal;
-    line.setAttribute('role', 'status'); this.screen = new InteractiveScreen({ ws, sessionId }); box.append(this.screen.element); winInfo.content.append(box, line); this._applyFontSize(T._getGlobalFontSize());
+    line.setAttribute('role', 'status'); this.screen = new InteractiveScreen({ ws, sessionId }); box.append(this.screen.element); winInfo.content.append(box, line); this._applyFontSize(T._getGlobalFontSize()); this.setFontFamily(T._getGlobalFontFamily());
     ws.on(sessionId, (m) => this._hear(m));
     this._link = (up) => { if (up && !winInfo.exited) ws.send({ type: 'attach', sessionId, ...itselfWord(asksByItself(winInfo, app)) }); }; ws.onStateChange(this._link);   // the socket came back: this page is one of its pages again
     document.addEventListener('visibilitychange', () => this.look(), { signal });
     winInfo.element.addEventListener('mousedown', () => this._setWaiting(false, { seen: true }), { signal });
     box.addEventListener('dragover', (e) => e.preventDefault()); box.addEventListener('drop', (e) => { e.preventDefault(); const at = droppedPath(e, winInfo); if (at) this.screen.paste(at); });   // (left to the browser a file would open in the page's place)
+    box.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'g' && winInfo._editorDoSave) { e.preventDefault(); e.stopPropagation(); winInfo._editorDoSave(); } }, true);   // as in a terminal: over the program's own editor, open under its screen, that key saves it and closes it
     this.look();
   }
 
@@ -69,9 +72,9 @@ export class InteractiveWindow {
   }
   /** …on either face: the Cards have the same line in their pane */
   _say() { const words = factWords(this.facts); if (this.line.textContent !== words) this.line.textContent = words; this.cards?._paint(); }
-  /** what the Cards face says in the place of where to write (terminal-cards.js) */
-  fact() { return factWords(this.facts, { cards: true }); }
-  _over(words) { this._exitedWords = words; this.winInfo.exited = true; this.winInfo._notifyChanged?.(); this._say(); this._showExitedOverlay(); }
+  /** what the Cards face says of it (terminal-cards.js faceWords); `urgent` = somebody is asked */
+  fact() { return { fact: factWords(this.facts, { cards: true }), urgent: needs(this.facts) || this.facts?.stage === 'page' }; }
+  _over(words) { this._exitedWords = words; this.winInfo.exited = true; this.facts = null; this.screen.over(); this.winInfo._notifyChanged?.(); this._say(); this._showExitedOverlay(); }
 
   /** the screen is asked for while it can be seen */
   look() { this.screen.show(!this.hides.size && document.visibilityState !== 'hidden' && this.cards?.face !== 'cards'); }
@@ -80,6 +83,7 @@ export class InteractiveWindow {
   showAsk() { this.cards?.show('terminal'); }
   fit() { /* its size is the program's own, whatever this window's is */ }
   _applyFontSize(px) { this.screen.element.style.setProperty('--ixs-size', `${px}px`); this.cards?.setFontSize(px); }
+  setFontFamily(family) { this.screen.element.style.setProperty('--ixs-font', family); }
   dispose() {
     this._ctl.abort(); this.ws.offStateChange(this._link); this.ws.off(this.sessionId); this.cards?.dispose(); this._notRead(null); this.screen.dispose();
     this._exitOverlayEl?.remove(); this._exitOverlayEl = null; this._box.remove(); this.line.remove();

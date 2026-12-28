@@ -20,8 +20,11 @@ function refusal(data, { on, person, backend, platform = process.platform }) {
   if (on !== true) return 'off'; if (!person || data.startedByKey) return 'person';
   return capsOf(backend).interactiveForm !== true || data.mode === 'chat' || data.hostId || data.fork || data.keeperSid || data.heldSid || platform !== 'linux' ? 'here' : null;
 }
+/** a conversation that is opened again while the mode is switched off goes on as a terminal, and that is said: its run has ended for it already. A new one is refused */
+const goesOnAsTerminal = (why, data) => why === 'off' && !!(data.resume || data.startsOver);
 /** the start's own line, as the adapter built it for a terminal → turned into this form in place; or the word that says why not */
 function shape(spec, { node }) {
+  if (spec.ownFileMerged) return 'file';   // (theirs, merged into the start's own, goes to a file of its own: no line carries it, and our address could not be told there)
   const r = C.startLine({ args: spec.args, env: spec.env }, { node, call: path.join(HERE, 'interactive-call.mjs') }); if (r.refuse) return r.refuse;
   Object.assign(spec, { args: r.args, env: r.env, wrapper: path.join(HERE, 'interactive-wrapper.js'), interactive: r.start }); return null;
 }
@@ -29,4 +32,4 @@ function shape(spec, { node }) {
 function lastEnv(env, spec) { for (const k of C.LEFT_OUT) delete env[k]; env.VIBESPACE_INTERACTIVE_START = JSON.stringify(spec.interactive); }
 const errorOf = (why, reqId) => ({ type: 'error', code: `interactive-${why}`, reqId, message: WORDS[why], i18n: { key: WORDS[why] } });
 
-module.exports = { switchedOn, WORDS, asked, refusal, shape, lastEnv, errorOf };
+module.exports = { switchedOn, WORDS, asked, refusal, goesOnAsTerminal, shape, lastEnv, errorOf };
