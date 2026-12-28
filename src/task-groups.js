@@ -2513,22 +2513,23 @@ class TaskGroupManager {
       const keys = this._ctxKeys(t);
       const was = new Map(snap.ctxRows.map((r) => [r.k, r]));
       const now = new Set(keys.map((r) => r.k));
-      const table = this._choiceOf(t) ? new Set(this._whole(() => this._toldRows(t)).map((it) => it.k)) : null;   // (row B-5418: a row that stands, and that this member is told no more)
+      const less = [], table = this._choiceOf(t) ? new Set(this._whole(() => this._toldRows(t)).map((it) => it.k)) : null;   // (row B-5418: a row that stands, and that this member is told no more)
       for (const r of snap.ctxRows) if (!now.has(r.k)) {
-        if (table && table.has(r.k)) { if (!(/^[@^]/.test(r.k) && this._state.tasks[r.k.slice(1)])) ch.push(`- Context row not told to you automatically any more (\`vibespace-task ${gid}show --full\` has it): ${agentLine(r.path)}`); continue; }   // (a group's own line goes with its last row)
+        if (table && table.has(r.k)) { if (!(/^[@^]/.test(r.k) && this._state.tasks[r.k.slice(1)])) less.push(agentLine(r.path)); continue; }   // (a group's own line goes with its last row)
         // lane lg-group-parents (the U4 read, 6): an inherited row's removal says where it came from, never a raw key
         const m = /^\^([^:]+)(?::(.*))?$/.exec(String(r.k || ''));
         if (m && m[2] === undefined) ch.push(`- No Context rows are inherited from the parent Task Group ${agentLine(m[1])} any more`);
         else if (m) ch.push(`- Context row REMOVED (it was inherited from the parent Task Group ${agentLine(m[1])}): ${agentLine(m[2])}`);
         else ch.push(`- Context row REMOVED: ${agentLine(r.path)}`);
       }
+      if (less.length) ch.push(`- Context row${less.length > 1 ? 's' : ''} not told to you automatically any more (\`vibespace-task ${gid}show --full\` has ${less.length > 1 ? 'them' : 'it'}): ${less.slice(0, 8).join(', ')}${less.length > 8 ? `, and ${less.length - 8} more` : ''}`);   // (one line, however many: what is told from now on needs the room)
       const touched = keys.filter((r) => !was.has(r.k) || was.get(r.k).h !== r.h);
       if (touched.length) {
         for (const r of touched) { retold.add(r.k); if (other && !was.has(r.k)) anew.add(r.k); }
         const plan = this._ctxPlan(t, 2400, { ctxBase, gid, only: new Set(touched.map((r) => r.k)), late });
         if (plan.rows.some((r) => r.level !== r.chosen && r.x && owed.includes(nameOf(r)))) return null;   // (as below: its list was owed)
         tells(plan);
-        ch.push(`- Context row${touched.length > 1 ? 's' : ''} ${touched.every((r) => !was.has(r.k)) ? 'ADDED' : 'ADDED or CHANGED'} — as told now:`, ...plan.lines.map((l) => '  ' + l));
+        ch.push(`- Context row${touched.length > 1 ? 's' : ''} ${other ? [touched.some((r) => !was.has(r.k)) && 'told to you automatically from now on', touched.some((r) => was.has(r.k)) && 'CHANGED'].filter(Boolean).join(', or ') : touched.every((r) => !was.has(r.k)) ? 'ADDED' : 'ADDED or CHANGED'} — as told now:`, ...plan.lines.map((l) => '  ' + l));
       }
       bits.push('context table changed');
     }

@@ -265,7 +265,7 @@ vibespace-team set "Pictures" --context all
   A row is named by its path as it stands there, or by its last name where only one has that.
 - With rows named, what the team is about and its log come along. **A row that is added later is not told to that member**: name it too.
 - With `none` it hears nothing of the material unless it asks. It still gets messages, and is told its place and who leads.
-- This says what a member is told, not what it may read: `vibespace-task show --full` gives it all of the table when it asks. What it
+- This says what a member is told, not what it may read: `vibespace-task --group <the team's id> show --full` gives it all of the table when it asks. What it
   must not have is no matter for this: keep that out of the table.
 - It counts from the member's next turn on. The person can choose the same on the team's page, and the later word stands. The lead is told everything.
 - `no_such_row` names the rows there are, `row_unclear` the ones that word could mean.

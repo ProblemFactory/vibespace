@@ -15,6 +15,14 @@ export const toldFrom = (form) => (form.k === 'all' ? null : form.k === 'off' ? 
 const same = (a, b) => JSON.stringify(toldFrom(a)) === JSON.stringify(toldFrom(b));
 /** THE FORM ON WHAT STANDS NOW (`now`), `mine` as the person left it and `was` as it was drawn (null: a save of this pick was overtaken already, so it is the person's whatever stood) → { form, beside }: untouched it is what stands; else it stays, less the rows that went, and `beside` it goes what stands where that is another */
 export function toldAgain(mine, was, now, rows) { if (!mine || (was && same(mine, was))) return { form: { ...now }, beside: null }; const form = { k: mine.k, ids: rows.map((r) => r.k).filter((k) => mine.ids.includes(k)) }; return { form, beside: same(form, now) ? null : now }; }
+/**
+ * THE FORM BEHIND AN ANSWER OF THE HUB. `s`: { form, read, overtaken } before it; `no`: a Save was refused, for another choice stands now → { rows, stamp, form, beside, read, overtaken }. A form that nobody touched shows what stands, however often that
+ * changed; `overtaken`: what the person picked is the person's at the next answer as well, though it be what stood before
+ */
+export function toldNext(s, a, { no = false } = {}) {
+  const rows = list(a.rows), now = formOfTold(a.choice, rows), next = toldAgain(s.form, s.overtaken ? null : s.read, now, rows);
+  return { rows, stamp: a.stamp, ...next, read: now, overtaken: no && !same(next.form, now) };
+}
 /** what is to be said of one beside its line, '' = nothing (`told`: as GET /api/teams/:id says it) */
 export const toldWords = (told) => (told === 'none' ? t('It is not told the team’s material automatically.') : told === 'some' ? t('It is told only a part of the team’s material automatically.') : '');
 
@@ -32,7 +40,7 @@ export async function askTold({ teamId, member, name, moved }) {
   if (raised) return; if (!(await ready)) return; body.classList.add('team-r', 'team-l');
 
   /** an answer of the hub: which rows there are now, and what stands */
-  function take(a) { rows = list(a.rows); stamp = a.stamp; const now = formOfTold(a.choice, rows); ({ form, beside } = toldAgain(form, overtaken ? null : read, now, rows)); read = now; }
+  const take = (a, o) => { ({ rows, stamp, form, beside, read, overtaken } = toldNext({ form, read, overtaken }, a, o)); };
   const standing = () => t('Now: {value}', { value: beside.k === 'all' ? t('Everything') : beside.k === 'off' ? t('Nothing automatically') : rows.filter((r) => beside.ids.includes(r.k)).map((r) => r.path).join(', ') || t('no row of the table') });
   const pick = (k, words, hint) => `<label class="team-l-pick"><input type="radio" name="team-told" value="${k}"${form.k === k ? ' checked' : ''}><span>${escHtml(words)}<span class="ns-lab-hint">${escHtml(hint)}</span></span></label>`;
   const rowHtml = (r) => `<label class="team-r-tick"><input type="checkbox" data-id="${escHtml(r.k)}"${form.ids.includes(r.k) ? ' checked' : ''}><span><span class="team-l-path">${escHtml(r.path)}</span>${r.note ? ` <span class="ns-lab-hint">${escHtml(r.note)}</span>` : ''}${r.from ? ` <span class="ns-lab-hint">${escHtml(t('from “{name}”', { name: r.from.title }))}</span>` : ''}</span></label>`;
@@ -46,7 +54,7 @@ export async function askTold({ teamId, member, name, moved }) {
     if (busy || !form) return false; busy = true; const since = startNow(), sent = { k: form.k, ids: [...form.ids] };
     try {
       const a = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member, choice: toldFrom(sent), base: stamp }) }); if (a && a.ok) { read = sent; stamp = a.stamp; beside = null; overtaken = false; moved(); if (same(form, sent)) return true; draw(since); return false; }   // (what was ticked while it was on its way is not saved yet: the form stays)
-      showToast(a && Object.hasOwn(NO, a.code) ? NO[a.code]() : teamNo(a), { type: 'error' }); if (a && a.code === 'list_changed') { overtaken = true; take(a); draw(since); } moved(); return false;
+      const other = !!a && a.code === 'list_changed'; if (other) { take(a, { no: true }); draw(since); } showToast(other && !overtaken ? t('This was changed somewhere else meanwhile: the form shows now what stands.') : a && Object.hasOwn(NO, a.code) ? NO[a.code]() : teamNo(a), { type: 'error' }); moved(); return false;
     } finally { busy = false; }
   }
   body.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.matches('[data-shut]')) close(); else if (b.matches('[data-save]')) save().then((done) => { if (done) close(); }); });

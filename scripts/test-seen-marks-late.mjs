@@ -477,7 +477,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     late.add(C); const k = W.talk(at3, routesMod), x = [await k.start(), await k.prompt(), await k.prompt()]; await land(); x.push(await k.prompt()); return x;
   };
   const at3 = await W.place('several'), a1 = W.group('Several slow', at3, C), a2 = W.group('Several read', at3, D), a3 = W.group('Several plain', at3);
-  const s3 = await some(ROUTES), s3R = await some(loadPatched('src/agent-routes.js', [['{ of: injectGroups.length, lateOf', '{ lateOf']]));
+  const s3 = await some(ROUTES), s3R = await some(loadPatched('src/agent-routes.js', [['{ of: groups.length, lateOf', '{ lateOf']]));
   ok(whole(s3[0], a2, a3) && s3[0].includes(`This session belongs to 3 VibeSpace Task Groups (岗位); 2 of them are told here: "Several read" (${a2}), "Several plain" (${a3}).`) && waitsLine(s3[0]).length === 1 && waitsLine(s3[0])[0].includes(a1) && !s3[0].includes(tasks.get(a1).objective),
     'three groups at a start, one late: the two that were read are told, as two of three, and the third is named as still to come', s3[0].slice(0, 700));
   ok(whole(s3[1], a1) && row(s3[1], C).includes(LATE) && !s3[1].includes(tasks.get(a2).objective) && none(s3[2]) && isUpdate(s3[3]) && s3[3].includes('c-one.md'), '…the first prompt tells that one, late as it is, and none of the others again', short(s3.slice(1)));

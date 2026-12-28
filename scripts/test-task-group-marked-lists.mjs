@@ -58,7 +58,8 @@ const MAKERS = {
 const USES = {
   'src/agent-routes.js': {
     'groups.find': [1, 'living', 'the living groups as the store names them: which one a command means'],
-    'groups.length': [5, 'living', 'the same list: none, one, and how many; and one or more, for the command that the line about a late folder names (a start, a prompt)'],
+    'groups.length': [12, 'living', 'the same list: none, one, and how many; and one or more, for the commands that a start, a prompt and their lines name: how many it is in, not how many tell it something'],
+    'groups.some': [1, 'living', 'has it been told of one of them (its marks): then its text has taught it the tools'],
     'groups.filter': [2, 'living', 'the same list: the groups whose context is told'],
   },
   'src/automation-keys.js': {

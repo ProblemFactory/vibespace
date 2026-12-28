@@ -21010,6 +21010,7 @@ export default {
   "Private talk": "私聊",
   "“{one}” may manage “{other}”": "「{one}」能管「{other}」",
   "The lead may manage everybody. It has an arrow to whom it writes with, and to whom nobody else manages.": "组长能管所有人：箭头只画到它直接打交道的，和没有别人管的。",
+  "This was changed somewhere else meanwhile: the form shows now what stands.": "这里刚在别处改过了：表单现在显示的是最新的内容。",
   "Press a card or a line for more.": "点人或线看详情。",
   "Only the lead is here now. Tell it what you want done: it brings in others, and they come up here by themselves.": "现在只有组长。跟它说要做什么，它会找人来，这里会自己长出来。",
 };

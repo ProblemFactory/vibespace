@@ -653,6 +653,8 @@ function claimOwedFirst(req, res, route, s, id) {
 }
 /** does this group tell that conversation anything by itself: its own switch, and in a team what was chosen for that member (row B-5418) */
 const toldOf = (g, ...keys) => g.injectContext !== false && !(typeof tasks.toldNothing === 'function' && tasks.toldNothing(g, ...keys));
+/** …has it been told of one of its groups since its program last forgot what it knew: the text of a group teaches the tools too, so the introduction for one that is in no group is nothing new to it (row B-5418: a member that is told nothing of its team from now on) */
+const taughtBy = (s, groups) => groups.some((g) => (s._groupSeenAt || {})[g.id] !== undefined);
 /** …and by which names it is asked at a window's start of its next conversation: a chat that was cleared has its place under the one before until the first word is said */
 const namesAtStart = (s, key) => [key, ...(Array.isArray(s._letGoThreads) ? s._letGoThreads.slice(-1).map((cid) => `claude:${cid}`) : [])];
 /** one group's signature for THIS turn → { sig, whole, stale }. A stale one (its read missed the bound) is marked on the session
@@ -677,7 +679,7 @@ function turnSigOf(s, g) {
   else if (mark != null) { delete s._sigStale[g.id]; if (!Object.keys(s._sigStale).length) s._sigStale = null; }
   const sig = owes(f.sig, f), fact = { ...f, sig, whole: all(sig), waited: mark != null };
   // a mark that a restart gave back, and a row told 只说明 of which nothing is known since: that it may not be read is in the mark, and this read cannot say so yet. Once, the mark stands as beside any late row (one that never answers holds nothing back for good)
-  const open = !f.stale && mark == null && SEEN.isSigDigest(SEEN.liveSig(held, sig)) && typeof tasks.unknownRows === 'function' ? tasks.unknownRows(g) : null;
+  const open = !f.stale && mark == null && SEEN.isSigDigest(SEEN.liveSig(held, MATERIAL.marked(sig, typeof tasks.choiceMark === 'function' ? tasks.choiceMark(g) : ''))) && typeof tasks.unknownRows === 'function' ? tasks.unknownRows(g) : null;
   if (!open) return fact;
   s._sigStale = { ...s._sigStale, [g.id]: typeof tasks.sigGen === 'function' ? tasks.sigGen() : 0 }; return { ...fact, sig: held, late: open };
 }
@@ -975,7 +977,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) { inTurn(
     }
     if (told.length) {
       // Remote sessions read the auto-synced copy — translate file paths
-      const full = tasks.renderMultiContext(told.map((g) => g.id), { of: injectGroups.length, lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor: remoteCtxBaseFor(s, id), sessionKey: key, tools: toolsFor(s, id, { fresh: true }), isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), cap: Math.max(1, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s) - carry.againBytes - dlRoom - (context ? B(context) + 2 : 0)) });   // lane channels-teach: + the session's channel reach (asked fresh)
+      const full = tasks.renderMultiContext(told.map((g) => g.id), { of: groups.length, lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor: remoteCtxBaseFor(s, id), sessionKey: key, tools: toolsFor(s, id, { fresh: true }), isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), cap: Math.max(1, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s) - carry.againBytes - dlRoom - (context ? B(context) + 2 : 0)) });   // lane channels-teach: + the session's channel reach (asked fresh)
       if (full) context = context ? context + '\n\n' + full : full;
       // Only Claude injects the SessionStart output; codex runs the command but
       // ignores it, so don't mark groups "seen" for codex (that would starve its
@@ -999,7 +1001,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) { inTurn(
         });
       }
     }
-    if (!injectGroups.length && honoursSessionStart(s) && !s._toolsIntroSeen) {
+    if (!injectGroups.length && honoursSessionStart(s) && !s._toolsIntroSeen && !taughtBy(s, groups)) {
       // No INJECTABLE group (none at all, or every belonged group has
       // injectContext off): still teach vibespace-status once — the baseline
       // intro carries no group content, and an agent that never learns the
@@ -1059,7 +1061,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) { inTurn(
         if (pmText) context = context ? context + '\n\n' + pmText : pmText;
       }
     } catch { }
-    const ctx = capInline(carry.wrap(context), injectGroups.length > 1);
+    const ctx = capInline(carry.wrap(context), groups.length > 1);
     const delivery = carry.close(ctx, () => persistSeenMarks(s, key));   // B-86d3 + lane report-mark-on-ack: the marks persisted once they MOVED (at the confirm; at once for a legacy caller)
     res.json({ success: true, context: ctx, ...(delivery ? { delivery } : {}) });
   } catch (e) { res.status(404).json({ error: e.message }); }
@@ -1198,7 +1200,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
       s._groupSeenAt = s._groupSeenAt || {};
       s._ctxSig = s._ctxSig || {};
       s._groupSnap = s._groupSnap || {};
-      const multi = injectGroups.length > 1;
+      const multi = groups.length > 1;   // (every group it is in, also one it is told nothing of: a command that names none is refused then)
       const ctxBaseFor = remoteCtxBaseFor(s, id); // remote → translated file paths
       const firstGroups = [];   // never-delivered groups → full context below
       const changedDiffs = [];  // updated groups delivering as a DELTA
@@ -1302,7 +1304,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
         // were read, the first prompt the others). Else a partial set (groups bound mid-session) renders per-group, as ever,
         // but where those texts have no room together (`together`, taken below once the room is known; 主开发 r18346).
         const layered = firstGroups.length > 1 && (firstGroups.length === injectGroups.length || [...turnFacts.values()].some((f) => f.stale || f.waited));
-        const one = (cap) => tasks.renderMultiContext(firstGroups.map((g) => g.id), { of: injectGroups.length, lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) });
+        const one = (cap) => tasks.renderMultiContext(firstGroups.map((g) => g.id), { of: groups.length, lateOf: (gid) => turnFacts.get(gid).late, ctxBaseFor, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) });
         const fits1 = layered ? [one]
           : firstGroups.map((g) => (cap) => tasks.renderContext(g.id, { multi, late: turnFacts.get(g.id).late, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap } : {}) }));
         const fulls = [];
@@ -1366,7 +1368,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
       // No injectable group → baseline tools intro once (see task-context note).
       // In no group: deliver the baseline tools intro on the FIRST prompt (covers
       // codex — its app-server runs the hook but ignores SessionStart output).
-      const intro = sessionToolsIntro(toolFlags, { browserVariant: rungOf(s), browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) });
+      const intro = taughtBy(s, groups) ? null : sessionToolsIntro(toolFlags, { browserVariant: rungOf(s), browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) });
       if (intro && fits(intro)) { parts.push(intro); carry.stage('tools-intro', () => { s._toolsIntroSeen = true; }); }   // r7: whole or it waits (a 3 000-char preamble rides above it)
       else if (intro) console.log(`[inject] ${key}: the tools intro (${B(intro)} B) waits for the next prompt — it does not fit the ${roomLeft()} B left under the inline cap`);
     }
@@ -1453,7 +1455,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     let backlogNudge = '';
     try {
       const nudgeIds = injectGroups.map((g) => g.id).filter((gid) => !fullCovered.has(gid));
-      if (nudgeIds.length) backlogNudge = tasks.backlogNudgeFor(nudgeIds, key, { multi: injectGroups.length > 1, tools: toolFlags });
+      if (nudgeIds.length) backlogNudge = tasks.backlogNudgeFor(nudgeIds, key, { multi: groups.length > 1, tools: toolFlags });
     } catch { backlogNudge = ''; }
     let nudgeBlock = backlogNudge ? `<vibespace-reminder>${backlogNudge}</vibespace-reminder>` : '';
     if (nudgeBlock && fits(nudgeBlock)) tailHeld += B(nudgeBlock) + 2; else nudgeBlock = '';
@@ -1505,7 +1507,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     // the backlog cleanup nudge, decided above (verify r6/r7) — pushed where it always rode
     if (outParts.length && nudgeBlock) outParts.push(nudgeBlock);
     if (!outParts.length && !waitingOnly) {
-      const multi = injectGroups.length > 1;
+      const multi = groups.length > 1;   // (every group it is in, also one it is told nothing of: a command that names none is refused then)
       // the line itself: perTurnToolsLine (module scope since lane channels-teach — the prompt census renders it)
       const std = perTurnReminderEnabled() ? perTurnToolsLine(toolFlags, { multi, manager: isManagerSession(key) }) : '';
       // User extra rides at the TOP of the reminder block (per-hook custom,
@@ -1536,7 +1538,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
       }
     } catch (e) { console.warn('[groups] next-turn report skipped:', e && e.message); }
     // Stay INLINE — capInline (module scope; the one cap both hook payloads use)
-    const ctx = capInline(carry.wrap(outParts.join('\n\n')), injectGroups.length > 1);
+    const ctx = capInline(carry.wrap(outParts.join('\n\n')), groups.length > 1);
     if (injectGroups.length) keepCut(s, owedLists, ctx);   // before a mark moves
     const delivery = carry.close(ctx, () => persistSeenMarks(s, key));   // B-86d3 + lane report-mark-on-ack: the marks persisted once they MOVED (at the confirm; at once for a legacy caller)
     res.json({ success: true, context: ctx, ...(delivery ? { delivery } : {}) });

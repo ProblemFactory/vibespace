@@ -21009,6 +21009,7 @@ export default {
   "Private talk": "個別に話す",
   "“{one}” may manage “{other}”": "「{one}」は「{other}」を管理できます",
   "The lead may manage everybody. It has an arrow to whom it writes with, and to whom nobody else manages.": "リーダーは全員を管理できます。矢印は、やり取りする相手と、ほかに管理する人がいない相手に向けて描いています。",
+  "This was changed somewhere else meanwhile: the form shows now what stands.": "その間に別の場所で変更されました。フォームには現在の内容を表示しています。",
   "Press a card or a line for more.": "カードか線を押すと詳しく見られます。",
   "Only the lead is here now. Tell it what you want done: it brings in others, and they come up here by themselves.": "今はリーダーだけです。頼みたいことを伝えると、必要なメンバーを集め、ここに自然に増えていきます。",
 };
