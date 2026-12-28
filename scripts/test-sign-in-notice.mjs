@@ -535,9 +535,9 @@ async function hub(answer) {
   return { posts, api: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => srv.close(r)) };
 }
 const HOOK = path.join(REPO, 'data/bin/vibespace-hook.mjs');
-function runHook(input, env) {
+function runHook(input, env, script = HOOK) {
   return new Promise((resolve) => {
-    const c = spawn(process.execPath, [HOOK], { env: { PATH: process.env.PATH, HOME: H, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const c = spawn(process.execPath, [script], { env: { PATH: process.env.PATH, HOME: H, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '', err = '';
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     c.on('close', (code) => resolve({ code, out, err }));
@@ -591,6 +591,14 @@ console.log('§2 the hook: outside its house it sends nothing; every failure pas
   const e500 = await hub({ status: 500, body: DENY }); const e500R = await runHook(call, { VIBESPACE_API: e500.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }); await e500.close();
   const e401 = await hub({ status: 401, body: { error: 'unknown session token', code: 'unauthorized' } }); const e401R = await runHook(call, { VIBESPACE_API: e401.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }); await e401.close();
   ok([down, badR, e500R, e401R].every((r) => r.code === 0 && r.out === ''), 'the hub down, a bad answer, an HTTP error, the door\'s 401 for a stranger ⇒ exit 0 and nothing printed: the step PASSES (never fails closed, never exit 2)', { down: down.code, bad: badR.code, e500: e500R.code, e401: e401R.code });
+  // row B-5d2f: a helper's own prompt (Codex runs the hook for it, with the window's token, the conversation's id and agent_id) asks for nothing that waits; its tool calls are judged as the conversation's are
+  const HELPER = { agent_id: 'h-1', agent_type: 'worker' }, NOHELPER = M.write('data/bin/vibespace-hook.mjs', anchored(HOOKSRC, '    if (input.agent_id) return process.exit(0);\n', '', 'hook-helper'), 'hook-helper');
+  const asks = async (extra, script = HOOK) => { const g = await hub({ success: true, context: 'what waits', delivery: 'dl_1' }), out = []; for (const ev of ['SessionStart', 'UserPromptSubmit', 'Stop']) out.push((await runHook({ hook_event_name: ev, session_id: 'conv-0001', prompt: 'p', ...extra }, { VIBESPACE_API: g.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }, script)).out); await g.close(); return { urls: g.posts.map((p) => p.url.replace('/api/agent/', '')), said: out.filter(Boolean).length }; };
+  const mine = await asks({}), helpers = await asks(HELPER), chosen = await asks({ agent_type: 'reviewer' }), old = await asks(HELPER, NOHELPER), ALL = ['task-context', 'prompt-context/carried', 'prompt-context', 'prompt-context/carried', 'stop-check'];
+  ok(JSON.stringify(mine) === JSON.stringify({ urls: ALL, said: 2 }) && JSON.stringify(chosen) === JSON.stringify(mine) && JSON.stringify(helpers) === JSON.stringify({ urls: [], said: 0 }) && JSON.stringify(old) === JSON.stringify(mine),
+    'a helper\'s prompt asks the hub for nothing; the conversation\'s own calls ask as before, one started as a chosen agent too (RED: without the line the helper is handed what waits, and says that it was carried)', { mine, helpers, chosen, old });
+  const hk = await hub({ body: DENY }); await runHook({ ...call, ...HELPER }, { VIBESPACE_API: hk.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }); await hk.close();
+  ok(hk.posts.length === 1 && hk.posts[0].url === '/api/agent/sign-in-notice', 'a helper that opens a private key is asked about as before', hk.posts);
   // the generator's template carries the same branch, and the matcher's FILE TEXT (never Function.toString)
   const GEN = read('src/server/agent-tool-generators.js'), TRACKED = read('data/bin/vibespace-hook.mjs'), MOD = read(MATCH_REL);
   const tail = (t) => { const i = t.indexOf('\nreturn module.exports; })();\nasync function preTool('); const j = t.indexOf('\n}\n', i + 10); return i < 0 ? null : t.slice(i, j); };

@@ -17,6 +17,7 @@
 //   ⑤c its answer never taken (acceptance r2, item 4): at its 8 s limit, one line, exit 0
 //   ⑨ the two stashes between the stage and the confirm, on the REAL ladder and jobs engine: claims, a live arrival, the cap, two routes, a dropped answer
 //   ⑥ RED CONTROL mark-on-send (the confirm switch off, the base's law): the stall LOSES the reply — the incident
+//   ⑪ row B-5d2f: a helper of a Codex terminal runs the same hook with the same token, and takes nothing of what waits. Red: the hook of before
 //   ⑦ the REAL chat-wrapper + the stand-in running the REAL hook: the turn carries the reply; under a stall the wrapper's
 //      log says «this turn carries no hub context: the hub did not answer within 3 s» and the next turn carries it
 //   ⑧ the three wrappers that call prompt-context themselves confirm only after their own write (source pins)
@@ -113,15 +114,15 @@ async function hub(name, { AR = require(path.join(REPO, 'src/agent-routes.js')) 
     close() { try { srv.close(); } catch { } try { deliver.flush(); } catch { } try { store.close(); } catch { } } };
 }
 /** the product hook as the CLI spawns it: stdin = the UserPromptSubmit input; what it PRINTS is what the turn carries */
-function hookRun(port, { killAfterMs = 0 } = {}) {
+function hookRun(port, { killAfterMs = 0, script = HOOK, input = {} } = {}) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const c = spawn(process.execPath, [HOOK], { env: { PATH: process.env.PATH, VIBESPACE_API: `http://127.0.0.1:${port}`, VIBESPACE_SESSION_TOKEN: 'vsst_beta' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const c = spawn(process.execPath, [script], { env: { PATH: process.env.PATH, VIBESPACE_API: `http://127.0.0.1:${port}`, VIBESPACE_SESSION_TOKEN: 'vsst_beta' }, stdio: ['pipe', 'pipe', 'pipe'] });
     atExit.push(() => { try { c.kill('SIGKILL'); } catch { } });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     if (killAfterMs) setTimeout(() => { try { c.kill('SIGTERM'); } catch { } }, killAfterMs);   // the CLI's own answer to a Stop (measured)
     c.on('close', (code, signal) => { let ctx = ''; try { ctx = JSON.parse(out).hookSpecificOutput.additionalContext || ''; } catch { } resolve({ ms: Date.now() - t0, code, signal, ctx, err }); });
-    c.stdin.end(JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: B, prompt: 'the next turn', transcript_path: '', cwd: ROOT }));
+    c.stdin.end(JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: B, prompt: 'the next turn', transcript_path: '', cwd: ROOT, ...input }));
   });
 }
 
@@ -317,6 +318,20 @@ console.log('⑥ RED CONTROL: mark-on-send (the confirm switch off — the base\
   const r2 = await hookRun(h.port);
   ok(!r.ctx && h.marker() === h.at && h.cards.length === 1 && !r2.ctx.includes(h.text), 'CONTROL the stalled turn carried nothing, yet the marker moved and the card was drawn («read by»), and the next turn lacks the reply — LOST (the incident)', { first: !!r.ctx, marker: h.marker(), next: r2.ctx.slice(0, 120) });
   h.close();
+}
+
+console.log('⑪ a helper of a Codex terminal (row B-5d2f): its prompt runs the same hook with the same token, and takes nothing');
+{
+  const HELPER = { input: { agent_id: 'cccccccc-3333-4000-8000-0000000000c3', agent_type: 'worker', prompt: 'the task of the helper' } }, terminal = (h) => { Object.assign(h.sessions.get('w-' + B.slice(0, 4)), { backend: 'codex', mode: 'terminal', backendSessionId: B }); return h; };
+  const h = terminal(await hub('helper')), helper = await hookRun(h.port, HELPER);
+  ok(helper.code === 0 && helper.ctx === '' && !helper.err && h.marker() === null && h.cards.length === 0, 'the helper\'s prompt is answered nothing, no marker moves, no card says «read»', { helper, marker: h.marker() });
+  const own = await hookRun(h.port); await until(() => h.marker() !== null, 3000);
+  ok(own.ctx.includes(h.text) && h.marker() === h.at, 'the conversation\'s own next prompt carries the reply', { ctx: own.ctx.slice(0, 200), marker: h.marker() });
+  h.close();
+  const copy = mutantCopies('turn-carry-helper', REPO).write('data/bin/vibespace-hook.mjs', editAnchor(fs.readFileSync(HOOK, 'utf8'), '    if (input.agent_id) return process.exit(0);\n', '', 'data/bin/vibespace-hook.mjs'), 'helper-asks');
+  const r = terminal(await hub('helper-red')), took = await hookRun(r.port, { ...HELPER, script: copy }); await until(() => r.marker() !== null, 3000); const after = await hookRun(r.port);
+  ok(took.ctx.includes(r.text) && r.marker() === r.at && !after.ctx.includes(r.text), 'RED (the hook of before): the helper is handed the reply, it counts as read, and the conversation never sees it', { took: took.ctx.slice(0, 160), marker: r.marker(), after: after.ctx.slice(0, 160) });
+  r.close();
 }
 
 console.log('⑦ the REAL chat-wrapper over the stand-in CLI running the REAL hook (the 2.1.321 hook phase)');
