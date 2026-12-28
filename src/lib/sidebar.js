@@ -131,6 +131,9 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // …and the id of the window that a conversation is which a start of the hub has not read yet: it stands in the list under its socket's name (row B-6cfa). CARRIED-ONLY: the press on a For-you item finds that window by it
   // (user-todos-actions.js jump)
   standsFor: { digest: null },
+  // row B-1c52: the third mode, a terminal with a form of its own ('interactive', undefined: a plain one): set at its start, so it GATES once · { stage, waits: { kind, words } | null, calls, why? },
+  // what is known of it without its screen: CARRIED-ONLY, its card draws `says`
+  form: { digest: (v) => v || '' }, interactive: { digest: null },
   outputStyle: { digest: (v) => v || '' },            // 2.369.58 response-style row
   // lane peer-card-sender: the live name was GIVEN (at creation / by a rename) — the card shows it before the first
   // message; a scalar that flips at most once per session (a rename), so it gates the re-render

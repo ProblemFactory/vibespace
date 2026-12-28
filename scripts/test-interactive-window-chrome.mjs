@@ -94,9 +94,9 @@ const seen = () => evalJs(`(() => { const v = ${V}; if (!v) return null; const c
   return { sid: v.sessionId, face: c.face, asked: v.screen._shown, line: v.line.textContent, lineBox: box(v.line), cards: c.words ? c.words.textContent : null, note: c.note ? c.note.textContent : null, text: list ? list.innerText : '', pane: c.pane && !c.pane.hidden ? box(c.pane) : null, screen: box(v.screen.element), content: box(v.winInfo.content), over: v.winInfo.content.querySelectorAll('.term-exit-overlay, dialog').length,
     xterm: v.winInfo.content.querySelectorAll('.xterm').length, says: ${ROW}.says || null, row: ${ROW}.interactive || null, form: ${ROW}.form || null, mark: (v.winInfo.titleBar.querySelector('.win-says') || {}).title || null, wide: document.documentElement.scrollWidth, view: { w: innerWidth, h: innerHeight } }; })()`);
 const has = (words, ms) => waitFor(`!!${V} && ${V}.screen.text().includes(${J(words)})`, ms), rows = () => evalJs(`${V} ? ${V}.screen.text().split('\\n').filter((r) => r.trim()).slice(-30) : null`);
-/** a person's keys on the screen: words, then the keys named */
+/** a person's keys on the screen, once it stands (one that was asked for a moment ago takes none, and says so): words, then the keys named */
 const KEY = { Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, 'Ctrl+C': { key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 2 } };
-async function type(words, ...keys) { await evalJs(`(${V}.focus(), true)`); if (words) { await cdp('Input.insertText', { text: words }); await sleep(250); } for (const k of keys) { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...KEY[k] }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...KEY[k] }); } }
+async function type(words, ...keys) { await waitFor(`${V}.screen._fresh`); await evalJs(`(${V}.focus(), true)`); if (words) { await cdp('Input.insertText', { text: words }); await sleep(250); } for (const k of keys) { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...KEY[k] }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...KEY[k] }); } }
 const face = async (name) => { await evalJs(`(${C}.show(${J(name)}, { press: true }), true)`); await sleep(150); };
 await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
 const openPage = async () => {
@@ -110,15 +110,15 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
 
   console.log('① 1280 px: the start');
-  await openPage(); const there = await start(CWD, 'Harbour'), stands = there && await has('Claude Code v2.1.358'), one = await seen(), s0 = starts()[0] || { argv: [] }, set = s0.argv[s0.argv.indexOf('--settings') + 1] || '{}';
+  await openPage(); const there = await start(CWD, 'Harbour'), stands = there && await has('Claude Code v2.1.358') && await waitFor(`${ROW}.form === 'interactive'`), one = await seen(), s0 = starts()[0] || { argv: [] }, set = s0.argv[s0.argv.indexOf('--settings') + 1] || '{}';
   ok(stands && one.face === 'terminal' && one.xterm === 0 && one.line === '' && one.over === 0 && one.form === 'interactive' && await evalJs(`/Screen Reader Mode: on via/.test(${V}.screen.text())`), 'a start by the page and the hub’s own road: its window holds the program’s own screen, in its plain form, and nothing is said', { one, rows: await rows() });
   ok(one.screen.l === one.content.l && one.screen.r === one.content.r && one.screen.t === one.content.t && Math.abs(one.screen.b - one.content.b) <= 1 && await evalJs(`(() => { const s = ${V}.winInfo.titleBar.querySelector('.term-face'); return !!s && /Cards[\\s\\S]*Terminal/.test(s.innerText); })()`), 'it fills the window, and the title bar has the switch of the two faces', { screen: one.screen, content: one.content });
   ok(s0.plain === '1' && s0.size === '240x400' && Object.keys(JSON.parse(set).hooks || {}).includes('PermissionRequest') && !/Bearer (?!\$)/.test(J(s0.argv)), 'the program has its own size whatever the window’s is, our calls ride in its settings, and no value of a token stands on its line', { size: s0.size, plain: s0.plain });
   await shot('start-1280');
 
   console.log('② it asks');
-  await type('go Y', 'Enter'); const asks = await has('Permission Required: Bash command'), told = await waitFor(`${ROW}.says && ${ROW}.says.is === 'waiting' && !!${V}.facts.waits`), two = await seen();
-  ok(asks && told && two.line === '' && two.over === 0 && two.says.kind === 'permission' && !!two.mark && /touch tY\.txt/.test(J(two.row)), 'the message went in by its keys; it asks on its screen, and the list and the title bar say that it waits', { asks, told, two, rows: await rows() });
+  await type('go Y', 'Enter'); const asks = await has('Permission Required: Bash command'), told = await waitFor(`${ROW}.says && ${ROW}.says.is === 'waiting' && !!${V}.facts.waits`), listed0 = await waitFor(`/touch tY/.test(JSON.stringify(${ROW}.interactive || {}))`), two = await seen();
+  ok(asks && told && listed0 && two.line === '' && two.over === 0 && two.says.kind === 'permission' && !!two.mark && /touch tY\.txt/.test(J(two.row)), 'the message went in by its keys; it asks on its screen, and the list and the title bar say that it waits', { asks, told, two, rows: await rows() });
   await shot('asks-1280'); const pressed = await press('.term-face-btn[data-face="cards"]', { scroll: 'nearest' }), drawn = await waitFor(`${C}.view && /go Y/.test(${C}.view._messageList.innerText)`), three = await seen(), WAITS = 'It waits for you in the terminal: “approve Bash: touch tY.txt && echo ran-Y”';
   ok(pressed === true && drawn && three.cards === WAITS && three.asked === false && !!three.pane && three.pane.b === three.content.b, 'the cards: its messages, and in the one line that it waits, in its own words; the screen beneath is not sent', { pressed, drawn, three });
   await shot('asks-cards-1280'); await evalJs(`(app.landOnTerminal(window.__sid), true)`); const back = await seen(), kept = await evalJs(`JSON.parse(localStorage.getItem('vibespace.terminalFace') || '[]').includes(window.__sid)`); ok(back.face === 'terminal' && back.asked === true && kept === true, 'who is sent to the question sees the screen, and the face that was chosen stays kept', { back: back.face, kept });
@@ -130,7 +130,7 @@ try {
   const again = await waitFor(`!!${V} && ${C} && ${C}.face === 'cards' && ${C}.view && /The file is made/.test(${C}.view._messageList.innerText)`); await face('terminal'); ok(again && await has('The file is made.'), 'the same window, with the face it had, and its screen as it stands', { again, seen: await seen(), rows: await rows() });
 
   console.log('④ a page before the start');
-  const early = await start(OTHER, 'Lighthouse'), trust = early && await has('Trust this folder?'), listed = await waitFor(`${ROW}.says && ${ROW}.says.is === 'waiting'`); await face('cards'); const five = await seen(), PAGE = 'The program asks something before it starts. Answer it in the terminal: “trust this folder”';
+  const early = await start(OTHER, 'Lighthouse'), trust = early && await has('Trust this folder?'), listed = await waitFor(`${ROW}.says && ${ROW}.says.is === 'waiting' && (${ROW}.interactive || {}).stage === 'page'`); await face('cards'); const five = await seen(), PAGE = 'The program asks something before it starts. Answer it in the terminal: “trust this folder”';
   ok(trust && listed && five.row.stage === 'page' && five.cards === PAGE && /no conversation yet/.test(five.note) && five.over === 0, 'a folder it may not trust yet: the list says that it waits, before there is a record, and the line says what for: it is never called dead', { trust, listed, five });
   await shot('page-cards-1280'); await evalJs(`(app.killSession(window.__sid), app.wm.closeWindow(${V}.winInfo.id), window.__sid = ${J(sid)}, true)`);
 
