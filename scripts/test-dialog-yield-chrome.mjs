@@ -1248,11 +1248,13 @@ await step('㉝ i–l', async () => {
     const AG = '#agents-dialog-overlay ', pre = (k) => `app.settings.${k}('agents.injectPreamble')`, fresh = async () => { await closeAgents(); await evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'instructions'); __ty.agents._showAgentsDialog({ forceModal: true }); return true; })()`); return waitFor(`document.querySelectorAll(${J(TA)}).length === 3`, 15000); };
     await fresh(); await press(TA); await evalJs(`(() => { document.querySelector(${J(TA)}).select(); return true; })()`); await typeText('From the sheet');
     await evalJs(`(() => { __ty.refuse = true; document.querySelector('${AG}.dialog-close').click(); return true; })()`); await waitFor(`!!document.querySelector('${AG}.dialog-unsaved-save')`, 5000);
-    s.jSheet = await press(AG + '.dialog-unsaved-save'); s.jSheetNo = await waitFor(`${pre('saveStateOf')} === 'failed'`, 8000); await sleep(400);
+    // (what earlier refusals said lies over the sheet's buttons for as long as a toast stands: taken away in front of each press)
+    const noToasts = () => evalJs(`(() => { document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); return true; })()`);
+    await noToasts(); s.jSheet = await press(AG + '.dialog-unsaved-save'); s.jSheetNo = await waitFor(`${pre('saveStateOf')} === 'failed'`, 8000); await sleep(400);
     s.jSheetIs = await evalJs(`(() => { const o = document.querySelector('#agents-dialog-overlay'), e = o?.querySelector('.dialog-unsaved-err'); return { open: !!o, said: e && !e.hidden ? e.textContent : null, words: document.querySelector(${J(TA)})?.value ?? null }; })()`);
     await evalJs(`(() => { __ty.refuse = false; return true; })()`);
     if (N) {
-      await shot('33j-sheet-not-saved'); await evalJs(`(() => { __ty.late = '/api/settings'; return true; })()`); s.jSheetGo = await press(AG + '.dialog-unsaved-save') && await waitFor('__ty.held.length > 0', 8000); s.jSheetOn = await evalJs(`!!document.querySelector('#agents-dialog-overlay')`);
+      await shot('33j-sheet-not-saved'); await evalJs(`(() => { __ty.late = '/api/settings'; return true; })()`); await noToasts(); s.jSheetGo = await press(AG + '.dialog-unsaved-save') && await waitFor('__ty.held.length > 0', 8000); s.jSheetOn = await evalJs(`!!document.querySelector('#agents-dialog-overlay')`);
       await evalJs(`(() => { __ty.late = null; for (const f of __ty.held.splice(0)) f(); return true; })()`); s.jSheetGone = await waitFor(`!document.querySelector('#agents-dialog-overlay')`, 8000); s.jSheetHub = await evalJs(pre('serverValue'));
     }
     // …another page's save arrives while the form stands: the box nobody touched takes it, the one in use does not
@@ -1378,7 +1380,7 @@ await step('㉝ m', async () => {
   check('㉝m …another device\'s bound comes while the box is in use: what is typed then is what Set sends; RED: it is taken for unchanged, and nothing goes out', J(N.otherDevice) === J(['4G']) && J(O.otherDevice) === J([]), { N: N.otherDevice, O: O.otherDevice });
   check('㉝m a microphone listens for the answer, the caret nowhere: its box stays on the page over another job\'s news; RED: it is taken away, and the recording with it', N.mic === true && O.mic === false, { N: N.mic, O: O.mic });
   check('㉝m a press whose answer comes after the next question was drawn: that one stays, its words and the caret too; RED: the page says «Submitted» in its place', J(N.late) === J({ box: 'for 601', focus: true }) && O.late.box === null && both((s) => J(note(s.lateSent)) === J([1, 'for 600'])), { N: [N.late, N.lateSent], O: [O.late, O.lateSent] });
-  check('㉝m an ended task whose question is still open: the half typed answer stands over its group folded and opened again; RED: a folded row counts as one that waits for no answer', N.ended.box === 'half typed' && N.ended.before === null && O.ended.box === '', { N: N.ended, O: O.ended });
+  check('㉝m an ended task whose question is still open: the half typed answer stands over its group folded and opened again, and so do the words of the question before; RED: a folded row counts as one that waits for no answer', N.ended.box === 'half typed' && N.ended.before === 'half a thought' && O.ended.box === '', { N: N.ended, O: O.ended });
   await evalJs(`(() => { window.fetch = __ty.real; delete window.__ty; return true; })()`);
 });
 
