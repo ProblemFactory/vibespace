@@ -770,7 +770,7 @@ if (fs.existsSync('/proc/self')) {
     const fakeProc3 = ({ listErr = null, fdErr = null, owner502 = 1000 } = {}) => {
       const err = (code) => Object.assign(new Error(code), { code });
       return {
-        readdirSync: (q) => { if (q === '/proc') { if (listErr) throw err(listErr); return ['501', '502'].map((name) => ({ name, isDirectory: () => true })); }
+        readdirSync: (q, o) => { if (q === '/proc') { if (listErr) throw err(listErr); return o && o.withFileTypes ? ['501', '502'].map((name) => ({ name, isDirectory: () => true })) : ['501', '502']; }
           if (q === '/proc/501/fd') return ['3']; if (q === '/proc/502/fd') { if (fdErr) throw err(fdErr); return ['3']; } throw err('ENOENT'); },
         readlinkSync: (q) => (q === '/proc/501/fd/3' ? roS3(TA3) : q === '/proc/502/fd/3' ? roS3(TB3) : ''),
         statSync: (q) => { if (q === '/proc/501') return { uid: 1000 }; if (q === '/proc/502' && fdErr !== 'ENOENT') return { uid: owner502 }; throw err('ENOENT'); },
@@ -808,7 +808,7 @@ if (fs.existsSync('/proc/self')) {
       'B-7e2d (H8): a terminal codex conversation\'s refusal says what is true — not matched yet while its capture runs; the true way out once a capture with no witness ended; never «after its first turn» (its turns name no id); chat, a conversation with its id, and one no codex capture marked keep their own sentence');
     ok(/const codexRoad = codexStore \? codexStore\.captureRoadOf\(\{ mode: sessionMode, host: session\.host, backendSessionId: session\.backendSessionId \}\) : null;/.test(wc)
        && /if \(codexRoad === 'witness'\) \{/.test(wc) && /\} else if \(codexRoad === 'picker'\) startCodexPicker\(\);/.test(wc) && (wc.match(/pickCodexThreadCandidate\(\{/g) || []).length === 1
-       && /readSidecarFacts\(BUFFERS_DIR, id, null\)\.then\(codexStore\.sidecarBirthOf\)/.test(wc) && /onNoBirth: startCodexPicker, announce: broadcastActiveSessions \}\);/.test(wc)
+       && /readSidecarFacts\(BUFFERS_DIR, id, null\)\.then\(codexStore\.sidecarBirthOf\)/.test(wc) && /onNoBirth: startCodexPicker, announce: broadcastActiveSessions, watch: require\('\.\/watch-door\.js'\)\.watch, tells: /.test(wc) && /onNoBirth: startCodexPicker, announce: broadcastActiveSessions \}\);/.test(wc)
        && /codexStore\.pickStands\(activeSessions, id, tid\)\.then\(\(ok\) => \{\n\s*if \(session\.backendSessionId\) \{ delete session\._codexPicking; return; \}[^\n]*\n\s*let adopted = false;\n\s*try \{ adopted = ok && activeSessions\.has\(id\) && adoptCodexThread\(tid, matched\) === true; \} catch \{ adopted = false; \}[^\n]*\n\s*if \(adopted\) return;/.test(wc),
       'B-7e2d (H3, H4): the create arms the WITNESS for a local terminal conversation where a process file system can be read; the folder-and-time picker runs only where none can (a remote host, no procfs); CHAT MODE never guesses (its stream names its thread)');
     // ── B-7e2d (主开发 r14696): A TERMINAL CODEX CONVERSATION ON A PAIRED MACHINE — its device judges with the SAME function (moved, not

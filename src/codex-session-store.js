@@ -249,8 +249,8 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
     if (bell && bell.i < (bell.word ? BELL_MS.length : FOLDER_LOOKS) && (bell.word || bell.was !== at)) { if (bell.was !== at) shows(false); next(); return; }   // (a change in the folder that left this window as it was: another program's)
     if (bell && bell.word) spokenIn = v.waits;
     answered(); bell = null; stood = at; turn++;
-    if (!tells || !tells()) due(witnessDelay(++n));
-    shows(v.waits !== spokenIn);
+    const told = !!tells && tells(); if (!told) due(witnessDelay(++n));
+    shows(told && v.waits !== spokenIn);   // (a program that has told its terminal nothing may work at a first message by now, and nothing rang: nobody says that it has not been spoken to, for a Restart would end that turn)
   };
   const ring = (word, at) => {
     if (over()) { end(); return null; }

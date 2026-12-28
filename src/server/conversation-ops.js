@@ -2042,8 +2042,22 @@ async function startLeft(activeSessions, id, { backend, conversationId }) {
   return says(kept) || (!kept.run && says(await BOOT.leftRunOf(id)));
 }
 
-/** …and how the window `id` was started, as its create asked it (row B-0848; src/window-standing.js startAs), or null: not known */
-function startAsOf(activeSessions, id) { const live = activeSessions && activeSessions.get(id); return require('../window-standing.js').startAsNow(live) || endedRuns.get(activeSessions)?.get(id)?.startAs || null; }
+/** the name that what is done to a window stands under before it has a conversation */
+const byItsName = (id) => `webui:${id}`;
+/** …and how the window `id` was started, as its create asked it (row B-0848; src/window-standing.js startAs), or null: not known. One that never had a conversation (`byName`, row B-9a0f) is in the groups it was put into since by its own name, beside those its start still owes */
+function startAsOf(activeSessions, id) {
+  const live = activeSessions && activeSessions.get(id), as = require('../window-standing.js').startAsNow(live) || endedRuns.get(activeSessions)?.get(id)?.startAs || null; if (!as || !as.byName) return as;
+  const name = byItsName(id), out = (g) => { try { return shared.tasks?.outOfStart?.(g, name) === true; } catch { return false; } }; let put = []; try { put = shared.tasks?.earlyGroups?.(name) || []; } catch { }
+  const groups = [...new Set([...(as.taskIds || []).filter((g) => !out(g)), ...put])]; return { ...as, taskId: groups[0], taskIds: groups.length ? groups : undefined };
+}
+
+/** …AND WHAT IT WAS TAKEN OUT OF, THE ONE BEGUN IN ITS PLACE IS OUT OF TOO: a group finds its members by their folder as well, and the mark that says «not this one» stands under the window's name → null, or 'unread': the Task Groups cannot be read now, so nobody can say it */
+function outAlong(of, id) {
+  const t = shared.tasks; if (!t || typeof t.leftFollows !== 'function') return null;
+  try { if (t.unreadState?.()) return 'unread'; t.leftFollows(byItsName(of), byItsName(id), Date.now()); return null; } catch (e) { const cause = errWord(e); console.warn(`[tasks] ${id}: which groups the terminal before it was taken out of could not be asked (${cause})`); return 'unread'; }
+}
+/** …and such a window has ended and another begun in its place: its name stands in no group's list any more, for no conversation will come of it */
+const nameEnds = (id) => { try { shared.tasks?.dropEarly?.(byItsName(id)); } catch (e) { const cause = errWord(e); console.warn(`[tasks] ${id}: the name of a terminal that ended stays in its groups' lists (${cause})`); } };
 
 /** DID A KEY OPEN IT (主开发 r16359): the run `id`, or the conversation it ran: the automation engine's own rows, asked by a restart whose run's note does not say → true | false |
  *  null: they cannot be read (or nobody answers for them yet) */
@@ -2053,6 +2067,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
+  OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, outAlong, nameEnds, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

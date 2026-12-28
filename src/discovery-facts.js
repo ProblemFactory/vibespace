@@ -553,11 +553,10 @@ function listOpenCodexRolloutPaths({ sessionsDir } = {}) {
  *  conversation it has open, `<its home>/thread-writer-locks/<id>.lock` → [{ id, fd, dir }]. */
 function walkCodexRolloutFds(root, { before = null, held, unreadable = null }) {
   let real = root; try { real = fs.realpathSync(root); } catch { }   // (a home that is a link, a CODEX_HOME that leads through one: the kernel names what is open by its real place)
-  let procEntries = [];
-  try { procEntries = fs.readdirSync('/proc', { withFileTypes: true }); } catch { return false; }
-  for (const entry of procEntries) {
-    if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue;
-    const pid = entry.name;
+  // BY THEIR NAMES ALONE: of a process that ends while the list is read the system gives a name without a kind, and node, asked for kinds, looks that one up by itself, finds nothing and throws: the whole list was «not read» then, and no conversation open
+  let pids = [];
+  try { pids = fs.readdirSync('/proc').filter((name) => /^\d+$/.test(name)); } catch { return false; }
+  for (const pid of pids) {
     if (!isCliProcess(pid, 'codex')) continue;
     const mark = before ? before(pid) : true;
     if (!mark) continue;
@@ -792,7 +791,10 @@ function ownThreadOf(wrapper, holders) {
       || (Number(h.pid) === Number(w.pid) && h.start === w.start))   // r14696: the root itself (a terminal that exec'd its CLI)
     && birthTicks(h.start) >= birthTicks(w.start));
   if (!mine.length) return {};
-  if (mine.some((h) => h.lockAt > 0)) return frontOf(w, mine);
+  return mine.some((h) => h.lockAt > 0) ? frontOf(w, mine) : byFileOf(mine);
+}
+/** …BY THE OPEN FILES ALONE, for a program that keeps no locks, or none that counts: the one that is no sub-agent's and no review's */
+function byFileOf(mine) {
   const unread = [...new Set(mine.filter((h) => h.kind == null).map((h) => h.threadId))];
   if (unread.length) return { unread };
   const primaries = [...new Set(mine.filter((h) => h.kind === 'primary').map((h) => h.threadId))];
@@ -814,9 +816,11 @@ function frontOf(w, mine) {
   const locked = mine.filter((h) => h.lockAt > 0), near = Math.min(...locked.map(depth)), its = locked.filter((h) => depth(h) === near);
   const held = [...new Set(mine.map((h) => h.threadId))], two = (list) => ({ ambiguous: [...new Set(list.map((h) => h.threadId))], held });
   if (new Set(its.map((h) => h.pid)).size > 1) return two(its);
-  const nearer = mine.filter((h) => !(h.lockAt > 0) && h.kind === 'primary' && depth(h) < near); if (nearer.length) return two([...nearer, ...its]);   // (the window's own program has a file open and no lock, and one that it runs keeps some: nobody can tell)
+  const nearer = mine.filter((h) => !(h.lockAt > 0) && (h.kind === 'primary' || h.kind == null) && depth(h) < near), dark = nearer.filter((h) => h.kind == null);
+  if (dark.length) return { unread: [...new Set(dark.map((h) => h.threadId))], held };
+  if (nearer.length) return two([...nearer, ...its]);   // (the window's own program has a file open and no lock, and one that it runs keeps some: nobody can tell)
   const [first, second] = its.filter((h) => h.kind !== 'subagent' && h.kind !== 'review').sort((a, b) => b.lockAt - a.lockAt);
-  if (!first) return { held };
+  if (!first) return { ...byFileOf(mine.filter((h) => !(h.lockAt > 0) && depth(h) <= near)), held };   // (its helpers' locks alone count, its own went by another name: the file that it has open says it)
   if (first.silent ? first.young : first.kind == null) return { unread: [first.threadId], held };
   if (second && second.threadId !== first.threadId && first.lockAt - second.lockAt <= SAME_LOCK_MS) return two([first, second]);
   return first.silent ? { waits: first.threadId, dir: first.lockDir, held } : { threadId: first.threadId, pid: first.pid, held };

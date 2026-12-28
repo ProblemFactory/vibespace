@@ -1006,10 +1006,11 @@ function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
  *  left keeps what it had, and no `to` list is touched. A list that gives `to` a right of its own by name is a person's later word: left as it is.
  *  → { row, added } (added 0 ⇒ the same row) + `full` where a list would be longer than a write may make it (LIST_MAX), with `left`: which of `from` stands on it, + `marked` where the row's members carry the vault's mark over this very list (as above: `mac`):
  *  the row is not to be written by anybody but the one that marks them. `taken`: the lists of this row ('except', 'blocks') that a person took `to` off since it was left out along: it stays off them.
- *  `here` (row B-2484): the program that `to` began in on this machine, so whether it is still there can be asked: its entries carry the mark, and go once it is gone for good (afterLook). Another machine's stand */
-function leaveOutAlong(row, from, to, taken = [], { here = '' } = {}) {
+ *  `here` (row B-2484): the program that `to` began in on this machine, so whether it is still there can be asked: its entries carry the mark, and go once it is gone for good (afterLook). Another machine's stand.
+ *  `window` (row B-9a0f): `to` is a window's own name (`webui:<id>`), the one name it has till its first conversation; only the restart that begins it says so, for behind a going-on that name answers for nothing */
+function leaveOutAlong(row, from, to, taken = [], { here = '', window = false } = {}) {
   const t = str(to), left = (Array.isArray(from) ? from : [from]).map(str).filter((f) => f !== t && CONVERSATION_KEY_RE.test(f));
-  if (!row || typeof row !== 'object' || !left.length || !CONVERSATION_KEY_RE.test(t) || /^webui:/.test(t)) return { row, added: 0 };
+  if (!row || typeof row !== 'object' || !left.length || !CONVERSATION_KEY_RE.test(t) || (/^webui:/.test(t) && !window)) return { row, added: 0 };
   const is = (k) => (e) => !!e && e.kind === 'conversation' && (Array.isArray(k) ? k.includes(e.key) : e.key === k), some = (list, k) => Array.isArray(list) && list.some(is(k));
   const out = !taken.includes('except') && some(row.except, left) && !some(row.except, t) && !some(row.to, t);
   const off = !taken.includes('blocks') && Array.isArray(row.blocks) && !row.blocks.some((b) => b && b.key === `agent:${t}`) ? row.blocks.find((b) => b && left.some((f) => b.key === `agent:${f}`)) : null;

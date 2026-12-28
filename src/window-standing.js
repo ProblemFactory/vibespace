@@ -116,12 +116,15 @@ function startAsRunning(s) {
 }
 /** …with the person's word on going on by itself as it stands NOW (`_autoResume`: its switch is pressed while the window runs, so the create's own words do not know it), the member of a pool the person pinned it to (`poolPin`), `ran`: what the next one is left out with (leftWith), and `after`: the conversation it comes
  *  after, by its key: a group that one was taken out of does not take the next (task-membership birthBindOwed `follows`). One nobody had spoken to was in no group yet: the one before it is asked. `ticksHere`: what was
- *  ticked for each conversation of this window (row B-604a). A name given by hand since goes before the one its start stated */
+ *  ticked for each conversation of this window (row B-604a). A name given by hand since goes before the one its start stated.
+ *  OF A WINDOW THAT NEVER HAD A CONVERSATION (row B-9a0f, 主开发 r19021) the groups are not the note's: somebody may have taken it out of one since, under its own name, which no next window hears of. They are those its start still owes
+ *  (`_birthBind`), and those it was put into since, which the Task Groups know by that name (`byName`: src/server/conversation-ops.js startAsOf) */
 function startAsNow(s) {
   const as = s && (s._startAs || (notesStart(s) ? startAsRunning(s) : null)); if (!as) return null;
   const n = nobodyOf(s), list = Array.isArray(s._letGoThreads) ? s._letGoThreads : [], held = !!(n && !n.left && n.was && !n.waits), last = held ? (n.older ? null : n.was) : s._letGoOlder ? null : list[list.length - 1], owed = !held && !s._letGoOlder && s._birthBind;
   const after = last ? `claude:${last}` : (owed && owed.follows) || null, pin = s._poolPin && s._poolPin.memberId ? { memberId: s._poolPin.memberId, at: s._poolPin.at, poolId: s._poolPin.poolId || s._accountId || undefined } : null, ran = [...new Set(n ? [...(n.ran || []), n.named, n.was] : [heldIdOf(s)])].filter(Boolean), ticksHere = endsHere(s, n ? (held ? n.was : null) : heldIdOf(s));
-  return { ...as, ...(typeof s._startedByKey === 'boolean' ? { byKey: s._startedByKey } : {}), ...(typeof s._autoResume === 'boolean' ? { autoResume: s._autoResume } : {}), ...(after ? { after } : {}), ...(pin ? { poolPin: pin } : {}), ...(ticksHere ? { ticksHere } : {}), ...(nameGiven(s) ? { sessionName: nameGiven(s) } : {}), ran };
+  const owes = n || heldIdOf(s) || list.length || s._letGoOlder ? null : s._birthBind ? s._birthBind.groupIds || [s._birthBind.groupId] : [];
+  return { ...as, ...(owes ? { taskId: owes[0], taskIds: owes.length ? [...owes] : undefined, byName: true } : {}), ...(typeof s._startedByKey === 'boolean' ? { byKey: s._startedByKey } : {}), ...(typeof s._autoResume === 'boolean' ? { autoResume: s._autoResume } : {}), ...(after ? { after } : {}), ...(pin ? { poolPin: pin } : {}), ...(ticksHere ? { ticksHere } : {}), ...(nameGiven(s) ? { sessionName: nameGiven(s) } : {}), ran };
 }
 /** of a window this hub knows nothing of any more (it was started again between the end and the new start) */
 const START_NOT_KNOWN = Object.freeze({ run: 'not-known', byKey: null, autoResume: false });
@@ -259,6 +262,11 @@ function leftOutRefusal({ id, name, why = 'list', full = null }) {
   const params = { name: name || String(id || '').slice(0, 8), ...(!at ? {} : at.name ? { kind: at.kind, row: at.name } : { row: at.kind }) };
   return { code: 'resume-left-out', resumeId: id, unnamed: 'what the user left the conversation before it out of is not saved for this one yet, so it is not opened', i18n: { key, params, ...(at ? { words: [at.name ? 'kind' : 'row'] } : {}) }, message: key.replace(/\{(\w+)\}/g, (m, k) => params[k]) };
 }
+/** …AND OF A RESTART OF A TERMINAL NOBODY HAD SPOKEN IN (`restart-left-out`, row B-9a0f): it has ended, and no new one was begun where what it was left out of could not be saved for that one */
+const ANEW_LOCKED = i18nKey('The terminal ended, and no new one was started. You had left it out of a stored secret, and VibeSpace can save that for a new one only while the vault is unlocked. Unlock the vault (Unlock… at the top of the page), start a new session, and leave it out there again.');
+const ANEW_LIST = i18nKey('The terminal ended, and no new one was started. You had left it out of a permission, and VibeSpace could not save that for a new one. Start a new session, and leave it out there again.');
+const ANEW_UNREAD = i18nKey('The terminal ended, and no new one was started. VibeSpace cannot read right now what that terminal was left out of, so it cannot say the same of a new one. Try again in a moment with a new session.');
+const anewRefusal = (why) => { const key = why === 'locked' ? ANEW_LOCKED : why === 'unread' ? ANEW_UNREAD : ANEW_LIST; return { code: 'restart-left-out', i18n: { key, params: {} }, message: key }; };
 /** WHICH CONVERSATIONS A START'S OWN TYPED ARGUMENTS BRING BACK (those the adapter's `bringsBack` said yes to) → { ids: named by a whole id after `--resume` · last: `--continue`, the last one of the start's own folder ·
  *  any: a list to pick from, a name, a pull request, which reach other folders too }: of the last two, which one is not known before it runs */
 const WHOLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -344,4 +352,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, notesStart, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, heldInWindow, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, anewRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, notesStart, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, heldInWindow, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };

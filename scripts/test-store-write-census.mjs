@@ -1662,6 +1662,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/conversation-ops.js", "{ ...r, groups: livingOf(r.groups) }", 1, "answer"],   // row B-96a4: a list's row as it is SHOWN, without the archived groups' marks
           ["src/server/conversation-ops.js", "{ grant: 'through a grant of this key', instance: ", 1, "other"],   // the reach's WORDS by kind (`groups` = the words of a Task Group grant): no ids
           ["src/server/conversation-ops.js", "{ s, id, conversationId: idOf(s), sessionKey: keyO", 1, "roster"],
+          ["src/server/conversation-ops.js", "{ ...as, taskId: groups[0], taskIds: groups.length", 1, "named"],   // row B-9a0f: the groups a Restart starts the next terminal in: named by the start before it and by the list its own window stood on; a store that is held refuses that start (outAlong)
           ["src/server/conversation-ops.js", "{ s: null, id: null, conversationId: d.conversatio", 1, "roster"],
           // row B-16eb: what a session's record keeps of its start — what it owes, what was found of the conversation it shows (asked while the store is READ: the birth pass waits for a held one)
           ["src/server/conversation-ops.js", "{ ...(begunNotOf(s) || { is: word, why: 'before' }", 1, "record"],
@@ -1707,6 +1708,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/window-targets-engine.js", "{ sessionKeys: [], groupIds: [] }", 1, "narrows"],
           ["src/server/window-targets-engine.js", "{ ...CF.namesOf(s, id), groupIds: [] }", 1, "narrows"],
           ["src/window-reach.js", "{ everyone: { checked: !!allRow, by: allRow ? allR", 1, "answer"],
+          ["src/window-standing.js", "{ taskId: owes[0], taskIds: owes.length ? [...owes", 1, "record"],   // row B-9a0f: what the start of a terminal nobody had spoken in still owes, from its own record
           ["src/window-standing.js", "{ run: full ? 'known' : 'not-known', byKey: full ?", 1, "record"],   // row B-0848: what an open window was opened with, for its Restart: the groups its own start was given, never read from the held store
           ["src/server/session-stdout.js", "{ host: s.host, hostName: s.hostName, keeperSid: s", 1, "record"],   // r3199 (lane bl-chat-c): a torn record restated whole carries the LIVE conversation's own groups (its session's, never read from the held store)
           ["src/ws-create.js", "{ groupId: spawnGroups[0], groupIds: spawnGroups.s", 1, "record"],

@@ -2255,7 +2255,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const onNamed = apartStorage && (live?.webuiId ? !!live.accountId : !!heldAcct && heldAcct !== 'subscription');
     const doSwitch = async (acctVal, label) => {
       if (live?.standing) { await this._restartId(live, '', { exact: true }); return; }   // row B-0848: it runs another conversation than this one: said, and nothing ends (a chat, row B-8656, is looked at once more first)
-      if (!backendSessionId || live?.early?.fork) {
+      if (!backendSessionId || live?.early) {   // (one without an id goes by its window's name in the list, which is no conversation: it was ended, and nothing could be brought back; row B-9a0f)
         showToast(t('Nothing to resume yet — send a message first, or pick the account in the New Session dialog'), { type: 'error' });
         return;
       }

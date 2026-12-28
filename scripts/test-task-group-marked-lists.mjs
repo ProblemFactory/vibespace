@@ -129,6 +129,8 @@ const USES = {
     'v.groupIds.filter': [1, 'other', 'the groups a start was asked for'],
     'of v.groupIds': [1, 'other', 'the same'],
     'v.groupIds.includes': [1, 'other', 'the same: which of them it was not put into (row B-34bd)'],
+    'as.taskIds.filter': [1, 'other', 'the groups a start still owes, less those its window was marked out of (row B-9a0f)'],
+    'groups.length': [1, 'other', 'the groups that the window begun in its place starts in: none of them is no list'],
   },
   'src/server/delivery-wake.js': {
     'groups.length': [2, 'facts', 'no group at all has no road above it; a mark alone has one'],
