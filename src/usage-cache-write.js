@@ -61,6 +61,7 @@ const path = require('path');
 const quotaModel = require('./quota-model.js');
 const SR = require('./store-read.js');   // r3136: the store-read law's one answer (data / missing / unreadable / corrupt)
 const RR = require('./run-reads.js');   // B-54e3 c3a: does a look on what the hub knows run (its input is the device bundle's already)
+const { asideTorn } = require('./torn-aside.js');   // r3136: torn bytes kept beside the file before a text goes over them
 const DFILE = require('./agentd/durable-file.js');   // B-574d «usage-readings» (主开发 r5075 (B)): THE device's one door — the person's set-aside's stub is a RECORD (the device bundles this module)
 
 /** THE cache filename rule, in ONE place. Every producer spelled this inline;
@@ -556,7 +557,7 @@ function atomicWrite(file, text, { replace = false, made = false } = {}) {
 //  · TORN BYTES: kept aside ONCE per content (`<file>.corrupt-<ms>`, compared byte for byte with the newest copies — no digest
 //    written under data/) BEFORE the name is written; then the reading starts the file again. No place for the copy ⇒ refused
 //    like a failed read (the live file is then their only copy).
-const OWED_MAX = 8, OWED_KEYS = 256, COPY_LOOK = 20;
+const OWED_MAX = 8, OWED_KEYS = 256, TORN_MARK = '.corrupt-';
 const _owedBoundSaid = new Set();   // r12634 f1: accounts whose «dropped at the bound of OWED_MAX» line was said while their readings wait
 const _owed = new Map();      // key → [the refused writes' arguments], oldest first
 const _unread = new Map();    // key → { code, at }: the account's reading file did not answer
@@ -617,18 +618,8 @@ function lookFor(file) {
 function lookOfWrite(file) { const f = path.resolve(file), a = _looks.get(f); if (a) _looks.delete(f); return a || standing(f); }
 /** WHAT A PRODUCER SPREADS UNDER ITS OWN WORDS → the account's stored reading, a copy of its own · null = none, or not to be read (the write says which) */
 function baseOf(cacheDir, key) { const a = lookFor(cacheFileFor(cacheDir, key)), d = a.held || a; return d.state === 'data' ? JSON.parse(d.buf.toString('utf-8')) || null : null; }
-/** torn bytes beside the file, ONCE per content → { name: the copy's basename, fresh: kept by THIS call }, or null (no place for it) */
-function keepTornAside(file, buf) {
-  const dir = path.dirname(file), head = path.basename(file) + '.corrupt-';
-  let names = [];
-  try { names = fs.readdirSync(dir).filter((n) => n.startsWith(head)).sort().slice(-COPY_LOOK); } catch { names = []; }
-  for (const n of names.reverse()) { try { const b = fs.readFileSync(path.join(dir, n)); if (b.length === buf.length && b.equals(buf)) return { name: n, fresh: false }; } catch { /* not this one */ } }
-  for (let k = 0; k < 5; k++) {
-    const to = path.join(dir, head + Date.now() + (k ? '-' + k : ''));
-    try { fs.writeFileSync(to, buf, { flag: 'wx', mode: 0o600 }); return { name: path.basename(to), fresh: true }; } catch (e) { if (!e || e.code !== 'EEXIST') return null; }
-  }
-  return null;
-}
+/** torn bytes beside the file, once per content → { name, fresh } or null (src/torn-aside.js) */
+const keepTornAside = (file, buf) => asideTorn(fs, file, buf, TORN_MARK);
 const _onUnreadMarked = new Set();   // r3200: (key, {code, at}) — an episode BEGINS for that account (its For-you item is filed)
 function onUnreadMarked(fn) { if (typeof fn === 'function') _onUnreadMarked.add(fn); return () => _onUnreadMarked.delete(fn); }
 function markUnread(key, code) {
@@ -1199,6 +1190,6 @@ module.exports = {
   writeCacheObject, writeReading, writeSidecar, readSidecar, refusalWords,
   readingUnread, readingsWait, readReading, shownReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
   carryUnmeasuredLimits, retireUnnamedScopes, markPlanAbsent, windowChangeOf, onWindowChange, PASSIVE_WITNESSES, onReading, onVendorReset, noteVendorResets, noteDirectWrite, onLanesRead, lanesReadAt,
-  onWritten, noteWritten, heldBy, landHeld,
+  onWritten, noteWritten, heldBy, landHeld, TORN_MARK,
   DERIVED_KEYS,
 };

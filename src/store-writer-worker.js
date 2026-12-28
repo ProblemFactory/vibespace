@@ -28,6 +28,7 @@ const { SYNC_UNSUPPORTED } = require('./fd-close.js');
 // (off the loop) and the folder judged: the same folder mounted again goes on (its new device told to the main thread, ev 'folder');
 // another folder at the path is REFUSED (EFOLDER) — nothing renamed over, nothing appended, the temp removed by the caller
 const SF = require('./store-folder.js');
+const { asideTorn } = require('./torn-aside.js');
 const tableOf = (fs) => { try { return typeof fs.readMountinfo === 'function' ? fs.readMountinfo() : FS.readFileSync('/proc/self/mountinfo', 'utf8'); } catch { return null; } };
 function folderCheck(fs, m, fd, devRead = null) {   // devRead: a device already read (a removal's folder — B-574d FEATURE TWO's law)
   const f = m && m.folder;
@@ -160,6 +161,22 @@ function lastSeen(fs, m) {
   try { raw = JSON.parse(fs.readFileSync(m.file, 'utf8')); } catch (e) { if (e && e.code === 'ENOENT') return true; if (e && e.code) throw e; }
   const by = raw && raw.by ? String(raw.by) : null;
   return by === m.keeper.token || (!!raw && by === m.keeper.read.by && Math.max(0, Math.floor(Number(raw.seq)) || 0) === m.keeper.read.seq);
+}
+/** B-574d U2b — A FILE ANOTHER PROGRAM WRITES TOO (`look: { was, aside }`: the accounts' usage readings, which a terminal's status line replaces as
+ *  well). The file is read HERE, just before the rename. `was` = the text its store last knew in it (null: it knew none). Another text there
+ *  goes back with the answer and the rename goes on ALL THE SAME: its store merges it, and what it taught rides the next write, so a program
+ *  that writes every few seconds never keeps the store's word off the disk. Bytes that do not parse are kept beside the file first, once per
+ *  content (`aside`: the mark of such a copy's name; without one they have no place). NOTHING IS RENAMED where the file cannot be read (another's word may be in it) or its torn bytes have no place: a failed write by
+ *  that code, `look` on it. A file that is gone is no text. → { text } | { torn, fresh } | null */
+function lookCheck(fs, m) {
+  if (!m.look) return null;
+  let buf; try { buf = fs.readFileSync(m.file); } catch (e) { if (e && e.code === 'ENOENT') return null; throw Object.assign(e || new Error('unread'), { look: 'unread' }); }
+  const text = buf.toString('utf8');
+  if (text === m.look.was) return null;
+  try { JSON.parse(text); return { text }; } catch { /* torn: kept aside below */ }
+  const kept = m.look.aside ? asideTorn(fs, m.file, buf, m.look.aside) : null;
+  if (!kept) throw Object.assign(new Error(`${m.file} holds torn bytes and no copy of them could be kept — nothing is written over it`), { code: 'ETORNUNKEPT', look: 'torn' });
+  return { torn: kept.name, fresh: kept.fresh };
 }
 function afterRename(fs, m, noSync) {
   const r = m.syncDir ? syncFolderOf(fs, m.file) : { after: null, noSync: null };
@@ -375,8 +392,10 @@ function writeJob(m, fs = FS) {
   }
   const made = m.ownOnly ? idOf(fs, m.tmp) : null;
   keeperCheck(fs, m);   // B-574d: only a store that names its keeper (ENOTKEEPER: nothing renamed)
+  const found = lookCheck(fs, m);   // B-574d U2b: only a store whose file another program writes too
   fs.renameSync(m.tmp, m.file);   // THE commit point: the store's file is the old whole version or the new one, never half
   if (made) { res = { own: made }; OWN.set(m.file, made); }
+  if (found) res = { ...(res || {}), found };
   noSync = afterRename(fs, m, noSync);   // B-574d: only a store that asks (its folder's sync, then the keeper read again)
   return withNoSync(res, noSync);
 }
@@ -429,12 +448,12 @@ function pieceJob(m, cur, fs = FS) {
       if (!done) {
         const made1 = m.exclusive && m.ownOnly ? idOf(fs, m.tmp) : null;
         if (m.exclusive && linkedHere(fs, m.tmp, m.file)) { if (m.ownOnly) { cur.own = made1; OWN.set(m.file, made1); } }
-        else { const made = m.ownOnly ? idOf(fs, m.tmp) : null; keeperCheck(fs, m); fs.renameSync(m.tmp, m.file); if (made) { cur.own = made; OWN.set(m.file, made); } cur.noSync = afterRename(fs, m, cur.noSync); }   // B-574d, as writeJob's
+        else { const made = m.ownOnly ? idOf(fs, m.tmp) : null; keeperCheck(fs, m); cur.found = lookCheck(fs, m); fs.renameSync(m.tmp, m.file); if (made) { cur.own = made; OWN.set(m.file, made); } cur.noSync = afterRename(fs, m, cur.noSync); }   // B-574d, as writeJob's
       }
     } catch (e) { cur.err = e; }
   }
   if (cur.err) { try { fs.unlinkSync(m.tmp); } catch { } }
-  return { cur: null, done: { err: cur.err, ms: cur.ms + Number(process.hrtime.bigint() - t0) / 1e6, dropped: cur.dropped, own: cur.err ? null : (cur.own || null), noSync: cur.err ? null : (cur.noSync || null) } };
+  return { cur: null, done: { err: cur.err, ms: cur.ms + Number(process.hrtime.bigint() - t0) / 1e6, dropped: cur.dropped, own: cur.err ? null : (cur.own || null), noSync: cur.err ? null : (cur.noSync || null), found: cur.err ? null : (cur.found || null) } };
 }
 
 /** THE THREAD'S OWN ANSWER (r5010 — one function): the thread's own script runs it over the real fs (below), a suite's stand-in thread
@@ -464,12 +483,12 @@ function serve(parentPort, S, fs = FS) {   // its port named as the thread's own
       if (S && m.first) Atomics.store(S, 0, m.id);
       const r = pieceJob(m, cur, fs); cur = r.cur;
       if (!r.done) return;
-      const err = r.done.err ? { code: (r.done.err && r.done.err.code) || null, message: (r.done.err && r.done.err.message) || String(r.done.err) } : null;
+      const err = r.done.err ? { code: (r.done.err && r.done.err.code) || null, message: (r.done.err && r.done.err.message) || String(r.done.err), ...(r.done.err && r.done.err.look ? { look: r.done.err.look } : {}) } : null;
       const own = r.done.own || null;   // the piece road: the job's own result alone (r2593 (1))
       const noSync = err ? null : r.done.noSync || null;   // r5010
       settleCells(err, own, noSync);
       if ((m.folderDev || m.folderFound) && !err) parentPort.postMessage({ ev: 'folder', file: m.file, dev: m.folderDev || null, found: m.folderFound || null });   // B-574d: the same folder mounted again — its new device; r5999 (f): a folder's first fact
-      parentPort.postMessage({ ev: 'written', id: m.id, ms: r.done.ms, err, file: m.file, own, ...(r.done.dropped ? { dropped: r.done.dropped } : {}), ...(noSync ? { noSync } : {}) });   // own: as the plain road's (B-f276 1c)
+      parentPort.postMessage({ ev: 'written', id: m.id, ms: r.done.ms, err, file: m.file, own, ...(r.done.dropped ? { dropped: r.done.dropped } : {}), ...(noSync ? { noSync } : {}), ...(r.done.found && !err ? { lookFound: r.done.found } : {}) });   // own: as the plain road's (B-f276 1c)
       return;
     }
     if (S) Atomics.store(S, 0, m.id);
@@ -478,13 +497,13 @@ function serve(parentPort, S, fs = FS) {   // its port named as the thread's own
     let res = null;
     const was = m.ownOnly && m.file ? OWN.get(m.file) : undefined;   // the thread's entry before the job (r2593 (1))
     if (m.ev === 'unlink') { try { if (m.removal) removeJob(m, fs); else fs.unlinkSync(m.file); } catch (e) { if (!e || e.code !== 'ENOENT' || m.removal) err = { code: (e && e.code) || null, name: (e && e.name) || null, message: (e && e.message) || String(e) }; } }   // B-574d FEATURE TWO: a removal says ABSENT (ENOENT); a forgotten store's unlink keeps ignoring it
-    else { try { res = writeJob(m, fs); } catch (e) { err = { code: (e && e.code) || null, message: (e && e.message) || String(e) }; if (!m.append) { try { fs.unlinkSync(m.tmp); } catch { } } } }
+    else { try { res = writeJob(m, fs); } catch (e) { err = { code: (e && e.code) || null, message: (e && e.message) || String(e), ...(e && e.look ? { look: e.look } : {}) }; if (!m.append) { try { fs.unlinkSync(m.tmp); } catch { } } } }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     const own = m.ev === 'unlink' ? null : ownNow(m, res && res.own, was);
     const noSync = !err && res && res.noSync ? res.noSync : null;   // r5010: the code of a sync its file system does not do — the writer says it once
     settleCells(err, own, noSync);
     if ((m.folderDev || m.folderFound) && !err) parentPort.postMessage({ ev: 'folder', file: m.file, dev: m.folderDev || null, found: m.folderFound || null });   // B-574d: the same folder mounted again — its new device; r5999 (f): a folder's first fact
-    parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err, file: m.file, own, ...(noSync ? { noSync } : {}) });   // own: the numbers of the file an own-only store made
+    parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err, file: m.file, own, ...(noSync ? { noSync } : {}), ...(!err && res && res.found ? { lookFound: res.found } : {}) });   // own: the numbers of the file an own-only store made · lookFound: what another program had written there (lookCheck)
   });
 }
 if (parentPort && require.main === module) serve(parentPort, S);   // the thread's own script, over the real fs

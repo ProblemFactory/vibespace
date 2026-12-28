@@ -266,6 +266,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function sideAnswer(l, side, m) {
     if (m && m.ev === 'written' && m.own && m.file) { const s = stores.get(m.file); if (s) s.own = m.own; }
     if (m && m.ev === 'written' && m.noSync && !m.err) noSyncSeen(m.file ? stores.get(m.file) : null, m.noSync);   // as onMessage (the round's should)
+    if (m && m.ev === 'written' && m.lookFound && !m.err && m.file) lookFound(stores.get(m.file), m.lookFound);
     if (m && m.ev === 'folder' && m.file) { folderReply(path.dirname(m.file), m.dev || null, m.found || null); return; }
     if (!m || !side.inflight || m.id !== side.inflight.id) return;
     if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side); const s = stores.get(f.name); if (s && s.forgotten) stores.delete(f.name); schedule(); return; }   // r10348 (1): a sidelined removal answered from its own reply
@@ -508,7 +509,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived, exitLast, flushed, syncDir, keeper } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived, exitLast, flushed, syncDir, keeper, look } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -543,6 +544,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (makeDir) s.makeDir = true;
     if (dirMode !== undefined) s.dirMode = dirMode == null ? null : Number(dirMode);   // B-574d FEATURE ONE (bl-jobs' unit 2): its folder made exactly this mode at each write
     if (syncDir !== undefined) s.syncDir = !!syncDir;   // B-574d (主开发 r15568 (4)): its folder synced after its rename — asked by the spend ledger alone
+    if (look !== undefined) s.look = look && typeof look.was === 'function' && typeof look.found === 'function' ? { was: look.was, found: look.found, aside: typeof look.aside === 'string' && look.aside ? look.aside : null } : null;   // B-574d U2b: another program writes this file too — the thread looks at it just before its rename (store-writer-worker.js lookCheck)
     if (keeper !== undefined) s.keeper = keeper && keeper.lock && keeper.token ? { lock: String(keeper.lock), token: String(keeper.token), take: Number(keeper.take) || 0, ...(keeper.unmade ? { unmade: true, stale: keeper.stale == null ? null : String(keeper.stale), ...(keeper.read ? { read: { by: keeper.read.by == null ? null : String(keeper.read.by), seq: Number(keeper.read.seq) || 0 } } : {}) } : {}) } : null;   // B-574d (r15568 (5)): written only while that lock file names this process, by this very taking of it (ENOTKEEPER, final); `unmade`: while none names another, and only over its own write or the one it last read (`read`)
     if (Number.isFinite(rotateAt) && rotateAt > 0) s.rotateAt = rotateAt;   // B-48a4: an append store that is a RING — the thread moves the live file to `.1` past this size, before the append
     if (s.rotateAt) s.appends = true;   // a ring is an append store: the append lane's from its first write
@@ -708,7 +710,10 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     return { ...p, parts: p.pieces };
   }
   /** B-574d: the two things one store asks (its folder synced, its keeper) — on every road's job, its pieces' too; nothing for any other */
-  const asksOf = (s) => ({ ...(s.syncDir ? { syncDir: true } : {}), ...(s.keeper ? { keeper: s.keeper } : {}) });
+  const asksOf = (s) => ({ ...(s.syncDir ? { syncDir: true } : {}), ...(s.keeper ? { keeper: s.keeper } : {}), ...(s.look ? { look: { was: lookWas(s), aside: s.look.aside } } : {}) });
+  /** B-574d U2b: the text a store whose file another program writes too last knew in it, taken WITH the bytes · what the thread found there instead, handed to it before it hears of the landing */
+  const lookWas = (s) => { let t = null; try { t = s.look.was(); } catch { } return typeof t === 'string' ? t : null; };
+  const lookFound = (s, found) => { if (s && s.look && found) { try { s.look.found(found); } catch (e) { say(`[store-write] ${storeWordOf(s)}: what another program had written there was not taken in (${(e && (e.code || e.name)) || 'an error'})`); } } };
   /** hand ONE job to a lane's thread — or, its thread gone for good (said), write it here */
   function post(l, s, p, since, cls = null) {
     if (cls) l.lastCls = cls;   // r5851 (1): the class of the job handed to THIS lane's thread (a write, not a pick)
@@ -779,6 +784,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (m && m.ev === 'memory') return;   // the census's answer (src/worker-memory.js)
     if (m && m.ev === 'written' && m.own && m.file) { const s0 = stores.get(m.file); if (s0) s0.own = m.own; }   // B-f276 1c: also a write the shared cells settled
     if (m && m.ev === 'written' && m.noSync && !m.err) noSyncSeen(m.file ? stores.get(m.file) : null, m.noSync);
+    if (m && m.ev === 'written' && m.lookFound && !m.err && m.file) lookFound(stores.get(m.file), m.lookFound);   // B-574d U2b: also a write the shared cells settled, or one of a thread set aside (below)
     if (m && m.ev === 'folder' && m.file) { folderReply(path.dirname(m.file), m.dev || null, m.found || null); return; }   // B-574d: the same folder mounted again — its new device noted (the thread's own line before its answer)   // r5010: also a write the shared cells settled
     if (!m || !l.inflight || m.id !== l.inflight.id) return;
     if (m.ev === 'unlinked') { const f = l.inflight; l.inflight = null; if (f.removal) { settleRemoval(f.removal, removalOf(m.err)); schedule(); return; } const s0 = stores.get(f.name); if (s0 && s0.forgotten) stores.delete(f.name); schedule(); return; }
@@ -1023,6 +1029,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       const r = W().writeJob(job, fs);
       if (job.folderDev || job.folderFound) folderReply(s.dir, job.folderDev || null, job.folderFound || null);   // r5999 (d) / (f): handed back, as the thread's — one table read, never one a write
       if (r && r.own) s.own = r.own;   // B-f276 1c: the numbers of the file this own-only store made
+      if (r && r.found) lookFound(s, r.found);   // B-574d U2b, as the thread's answer
       if (r && r.noSync) noSyncSeen(s, r.noSync);   // r5010: its sync the file system does not do — landed, said once
       finish(s, null, now() - t0, p.size, since, true, p.append, null, null, p.landKey);
       return true;

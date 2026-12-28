@@ -20,6 +20,9 @@
 //      file's end after it (src/device-audit.js, a stop's own turn too) never waits (RED: the kind not looked at; an open that waits)
 //   F7 the witness of the slow-storage suites (scripts/fixtures/store-slow-preload.cjs, preloaded in a child) knows an open to write by any
 //      flag: a number, «r+» and a word alike, with the write and the close through it; an open to read is none (RED: words with w or a alone)
+//   F8 (B-574d U2b) a file another program writes too (`look`): what it wrote since is handed to the store before the store hears of its
+//      landing, and the store's text is renamed over it all the same; torn bytes are kept beside it once; a file that cannot be read, or torn
+//      bytes with no place for a copy: nothing is renamed — on the whole, the piece and the main-thread road (RED: a rename with no look)
 // Run: node scripts/test-store-writer-edges.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import fs from 'node:fs';
@@ -372,6 +375,51 @@ process.exit(0);   // the witness's own beat would hold the child open; its last
     const old = copyOf(WITNESS, 'words-alone', [["(typeof flags === 'number' ? (flags & WRITE_BITS) !== 0 : typeof flags === 'string' && /[wa+]/.test(flags))", "(typeof flags === 'string' && /[wa]/.test(flags))"]]);
     const red = old ? seenBy(old, 'witness-r') : null;
     ok(gateOf(red) && red.rc === 0 && whole(red.by.word) && !['number', 'number-plus', 'plus'].some((f) => red.by[f]), 'F7 RED CONTROL (words with w or a alone): three of the four files are written and none of their calls is named', red);
+  }
+
+  // ════════ F8 a file another program writes too: looked at just before the rename ════════
+  {
+    const dir = path.join(T, 'f8'); fs.mkdirSync(dir);
+    const buf = (s) => { const b = Buffer.from(s); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+    const copies = (f) => fs.readdirSync(dir).filter((n) => n.startsWith(path.basename(f) + '.corrupt-'));
+    /** one job of the thread's own functions over `stands` (null: no file) → what it answered and what the file holds then */
+    const job = (name, stands, was, { W = WK, pieces = false, io = fs } = {}) => {
+      const file = path.join(dir, name + '.json'); if (stands != null) fs.writeFileSync(file, stands);
+      const m = { id: 1, file, tmp: file + '.tmp-t-w', parts: [buf('{"ours":2}')], look: { was, aside: '.corrupt-' }, first: true, last: true }; let found = null, err = null;
+      if (pieces) { const r = W.pieceJob(m, null, io); err = r.done.err; found = r.done.found; } else try { const r = W.writeJob(m, io); found = (r && r.found) || null; } catch (e) { err = e; }
+      let holds = null; try { holds = fs.readFileSync(file, 'utf8'); } catch { }
+      return { found: found && found.torn ? { torn: typeof found.torn, fresh: found.fresh } : found, err: err ? [err.code, err.look || null] : null, holds, copies: copies(file).length };
+    };
+    const ours = '{"ours":2}', theirs = '{"theirs":1}', torn = '{"theirs":';
+    const eio = { ...fs, readFileSync: (f, ...a) => { if (String(f).endsWith('.json')) throw Object.assign(new Error('a stand-in read'), { code: 'EIO' }); return fs.readFileSync(f, ...a); } };
+    const noPlace = { ...fs, writeFileSync: (f, ...a) => { if (String(f).includes('.corrupt-')) throw Object.assign(new Error('a stand-in write'), { code: 'EROFS' }); return fs.writeFileSync(f, ...a); } };
+    for (const [road, o] of [['whole', {}], ['pieces', { pieces: true }]]) {
+      const n = (x) => `${road}-${x}`;
+      const r = { same: job(n('same'), '{"was":0}', '{"was":0}', o), none: job(n('none'), null, null, o), gone: job(n('gone'), null, '{"was":0}', o), other: job(n('other'), theirs, '{"was":0}', o), torn: job(n('torn'), torn, '{"was":0}', o) };
+      ok(J([r.same, r.none, r.gone]) === J(Array(3).fill({ found: null, err: null, holds: ours, copies: 0 })), `F8 ${road}: the text its store knew, or no file: it lands and nothing is handed back`, r);
+      ok(J(r.other) === J({ found: { text: theirs }, err: null, holds: ours, copies: 0 }), `F8 ${road}: another program's text is handed back whole, and the store's lands over it`, r.other);
+      ok(J(r.torn) === J({ found: { torn: 'string', fresh: true }, err: null, holds: ours, copies: 1 }), `F8 ${road}: torn bytes are kept beside the file, then the store's text lands`, r.torn);
+      const again = job(n('torn'), torn, ours, o); ok(J(again) === J({ found: { torn: 'string', fresh: false }, err: null, holds: ours, copies: 1 }), `F8 ${road}: the same torn bytes met again: still one copy`, again);
+      const no = [job(n('eio'), theirs, '{"was":0}', { ...o, io: eio }), job(n('unkept'), torn, '{"was":0}', { ...o, io: noPlace })];
+      ok(J(no) === J([{ found: null, err: ['EIO', 'unread'], holds: theirs, copies: 0 }, { found: null, err: ['ETORNUNKEPT', 'torn'], holds: torn, copies: 0 }]), `F8 ${road}: a file that cannot be read, torn bytes with no place for a copy: nothing is renamed, said by its code`, no);
+    }
+    const blind = copyOf('src/store-writer-worker.js', 'no-look', [['  if (!m.look) return null;\n', '  return null;\n']]);
+    const red = blind ? job('red', theirs, '{"was":0}', { W: require(blind) }) : null;
+    ok(gateOf(red) && red.found === null && red.holds === ours, 'F8 RED CONTROL (a rename with no look): what the other program wrote is gone, and nobody hears of it', red);
+    // the store itself, over the real thread and with no thread: what was there reaches it BEFORE its landing does, `was` is taken with the bytes, and what it learnt rides its next write
+    const store = async (tag, opts) => {
+      const file = path.join(dir, tag + '.json'), said = []; fs.writeFileSync(file, '{"n":0}');
+      let disk = '{"n":0}', text = '{"n":1}'; const w = SW.create({ log: quiet, ...opts });
+      const ask = () => w.dirty(file, { name: 'f8.write', debounceMs: 0, urgent: true, produce: () => { said.push('made ' + text); sent = text; return text; }, onWritten: (good, e) => { if (good) disk = sent; said.push(good ? 'landed' : `failed ${e.code} ${e.look}`); },
+        look: { was: () => disk, aside: '.corrupt-', found: (f) => { said.push('found ' + (f.text || 'torn')); if (f.text) { text = '{"n":1,"and":"theirs"}'; ask(); } } } });
+      let sent = null; fs.writeFileSync(file, '{"theirs":1}'); ask();
+      const over = await until(() => said.filter((x) => x === 'landed').length === 2 && !w.pending(file), 10000), holds = fs.readFileSync(file, 'utf8'); w.stop();
+      return { over, said, holds };
+    };
+    const want = J({ over: true, said: ['made {"n":1}', 'found {"theirs":1}', 'landed', 'made {"n":1,"and":"theirs"}', 'landed'], holds: '{"n":1,"and":"theirs"}' });
+    const viaThread = await store('thread', {}), viaMain = await store('main', { workerPath: path.join(T, 'no-such-thread.js'), restartsMax: 0 });
+    ok(J(viaThread) === want, 'F8 over the real thread: the store hears of the other text before its landing, and what it merged is its next write', viaThread);
+    ok(J(viaMain) === want, 'F8 with no thread (written here): the same', viaMain);
   }
 } finally { try { fs.rmSync(T, { recursive: true, force: true }); } catch { } }
 
