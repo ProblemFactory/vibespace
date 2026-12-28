@@ -5425,6 +5425,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (isEph(p) && (a.why === 'empty' || a.why === 'gone')) {
         const w = a.why === 'gone' ? (waitsOnPurpose(p), judgeEphemeral(p.owner.id, 'a Restart'), 'taken') : await takeEmpty(rec, p, 'its agent asked for a Restart');
         if (w === 'driven' || w === 'browser') { const d = BS.restartAdmission({ by: 'agent', humanDriving: w === 'driven', label: p.label }); throw namedError(d.code, d.error); }
+        if (w === 'unread') throw namedError('restart_failed', BS.earlyLeftText('unread'));
         if (w === 'under_way' && stopsNow.has(profileId)) await stopsNow.get(profileId);   // somebody else is ending it
         if (B.isLiveBrowser(reg.browsers[profileId])) throw namedError('restart_failed', `the driver of "${p.label}" has no browser behind it and could not be ended — ask the user to press Stop on it in the Browser panel`);
         log.log?.(`[browser] ${profileId}: restarted by the conversation ${browserKey || 'an agent'} — ${BS.restartWhyText(a.why)}`); return browserView(reg.browsers[profileId]);
@@ -6475,7 +6476,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const pressedSince = (id, at) => { const t = pressed.get(id) || 0; return t > at && t <= now(); };
   const asksAgain = new Set();     // the next stop of this browser is the first half of a person's Restart: nobody closed it
   const takings = new Map();       // profile id → the taking away that is on its way: whoever meets the same empty driver has its answer
-  const asEmpty = new WeakSet();   // the record whose driver was seen empty a moment ago: the stop that takes it away reads no tabs and sends no close, for the driver's program would start a browser first in order to close it; its last look before the signal takes the mark off where a browser came up meanwhile
+  const asEmpty = new WeakMap();   // the record whose driver was seen empty a moment ago: the stop that takes it away reads no tabs and sends no close, for the driver's program would start a browser first in order to close it; its last look before the signal says here why it stays (`stays`: 'browser' | 'unread')
   const standsStill = (x) => !!x && x.starttime != null && F.pidAlive(x.pid) && F.sameProcess(x.pid, x.starttime);
   /** Does a person drive this browser? A conversation's own one has no lease of a window to ask: its takeover stands under the conversation's key alone (browser-takeover.js inputKeyFor) */
   const heldByPerson = (p) => userDrivesAnyWindowOf(p.id) || (isEph(p) && (inputs.get(inputKey(p.owner.id, null)) || {}).input === 'user');
@@ -6484,8 +6485,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   /** That driver's row there, by its number and start → null: the table was not read, or has no driver of that number and start */
   const driverRow = async (d) => { const rows = await driverRows(); return (rows && O.daemonsFromRows(rows).find((x) => x.pid === d.pid && String(x.starttime) === String(d.starttime))) || null; };
   /** THE LAST LOOK, right before the signal to a driver that was seen empty: has a browser come up behind it since (another command may have had it start one, while the question whose driver it is was out)? By the
-   *  table's children alone: nothing is asked of the driver, and a table that is not read now says yes */
-  const cameUp = async (d) => { const row = await driverRow(d); return row ? row.chrome.length > 0 : standsStill(d); };
+   *  table's children alone, nothing is asked of the driver → 'browser' | 'unread': the table was not read now, so it is not known, and it stays too | null: none has */
+  const cameUp = async (d) => { const row = await driverRow(d); return row ? (row.chrome.length ? 'browser' : null) : standsStill(d) ? 'unread' : null; };
   /** The process that holds a folder, by its lock, read off the loop → { pid, starttime } | null: no lock, or its process is gone, or it is another machine's, or the number is somebody else's by now (a lock that a
    *  restart of the machine left: a holder's own command line names the folder, profileLockVerdict's rule) | undefined: not read */
   async function folderHolder(dir) {
@@ -6556,7 +6557,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   function waitsOnPurpose(p) {
     try { const e = B.isBrowserKey(p.owner.id) ? keptStore()?.get?.(p.owner.id) : null, was = e && e.stoppedAt == null && !(e.tabs || []).length && e.waiting ? e.waiting.stoppedWhy : null; if (was === 'user' || was === 'agent') keptStore().noteDeliberate(p.owner.id, was); } catch { /* the store says its own */ }
   }
-  /** AN EMPTY DRIVER IS TAKEN AWAY → 'taken': nothing of it stands, and the next start is a fresh one | 'driven' | 'under_way' | 'browser': one came up behind it meanwhile, both stay | 'left'. By the stop's own road (whose it is, its locks, its leftovers, the kept tabs).
+  /** AN EMPTY DRIVER IS TAKEN AWAY → 'taken': nothing of it stands, and the next start is a fresh one | 'driven' | 'under_way' | 'browser': one came up behind it meanwhile, both stay | 'unread': whether one has could not be seen, so it stays | 'left'. By the stop's own road (whose it is, its locks, its leftovers, the kept tabs).
    *  The caller has just seen that nothing stands behind it; never under a person's hands */
   function takeEmpty(rec, p, why) {
     if (takings.has(p.id)) return takings.get(p.id);
@@ -6567,10 +6568,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (heldByPerson(p)) return 'driven';
     if (reg.browsers[p.id] !== rec || !B.isLiveBrowser(rec) || starting.has(p.id) || stopping.has(p.id) || healing.has(p.id)) return 'under_way';
     waitsOnPurpose(p);
-    let came = false; asEmpty.add(rec);
+    const look = { stays: null }; asEmpty.set(rec, look);
     log.warn?.(`[browser] ${p.id}: its driver (pid ${d.pid}) has no browser behind it — ${why}; ended, and the next start brings a new one`);
-    try { await stop(p.id, { why: 'relaunch' }); /* §54b: the driver is replaced, not ended */ came = !asEmpty.has(rec); /* its last look took the mark off */ } catch (e) { log.warn?.(`[browser] ${p.id}: that driver could not be ended (${(e && (e.code || e.name)) || 'an error'})`); return 'left'; } finally { asEmpty.delete(rec); }
-    if (came) return 'browser';
+    try { await stop(p.id, { why: 'relaunch' }); /* §54b: the driver is replaced, not ended */ } catch (e) { log.warn?.(`[browser] ${p.id}: that driver could not be ended (${(e && (e.code || e.name)) || 'an error'})`); return 'left'; } finally { asEmpty.delete(rec); }
+    if (look.stays) return look.stays;
     if (reg.browsers[p.id] === rec && rec.lastError === 'relaunch') { rec.lastError = null; rec.note = 'its driver ran with no browser behind it and was ended — the next command starts a new one'; commit(); }
     return !standsStill(d) && !B.isLiveBrowser(rec) ? 'taken' : 'left';
   }
@@ -9671,7 +9672,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (rec.pid && F.pidAlive(rec.pid)) {
         const came = bare && why !== 'user' && await cameUp(rec);   // row B-a756: the hub's own taking away ends no browser; a person's press, one that joined it too, ends what stands
         if (heldNow()) return heldStop(LIVE_OWED);   // …asked again behind that look
-        if (came && !stopJoined.has(profileId)) { asEmpty.delete(rec); delete rec.empty; log.log?.(`[browser] ${profileId}: a browser came up behind its driver (pid ${rec.pid}) as that was to be ended — both stay`); commit(); return browserView(rec); }
+        if (came && !stopJoined.has(profileId)) { asEmpty.get(rec).stays = came; if (came === 'browser') delete rec.empty; log.log?.(`[browser] ${profileId}: ${came === 'browser' ? 'a browser came up behind its driver' : 'whether a browser came up behind its driver could not be read'} (pid ${rec.pid}) as that was to be ended — left as it stands`); commit(); return browserView(rec); }
         const v = pidVerdictOf(rec);
         if (v === 'ours') {
           recaptureBrowser(rec, 'the stop'); // verify r3: again, right before our own signal

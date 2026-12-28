@@ -47,6 +47,13 @@ const between = async (Kmod, tag) => { const t = looked(), w = hub(Kmod, tag, { 
 const K1 = await between(K, 'one comes up behind the look'), k1 = await between(copyOf('no-last-look', [["const came = bare && why !== 'user' && await cameUp(rec);", 'const came = false;']]), 'one comes up behind the look, red');
 ok(K1.formed && K1.empty && K1.empty.taken === false && K1.empty.why === 'browser' && K1.driver && K1.browser && !K1.marked && K1.state === 'ready' && K1.next && K1.drivers === 1, 'a driver was seen empty, and before its end another command had it bring a browser up: the last look sees it, both stay, and the next command runs there', K1);
 ok(k1.formed && !k1.driver && !k1.browser, 'RED, no last look: that browser goes with its driver', k1);
+/** …and where the table gives no answer at that very look */
+const dumb = async (Kmod, tag, act) => { let silent = false; const t = looked(), w = hub(Kmod, tag, { daemonTable: () => (silent ? Promise.resolve(Object.assign([], { unread: true })) : t()) }); await w.agent(OPEN); const d1 = await goesDark(w), arm = async () => { t.then1(async () => { silent = true; }); }, r = await act(w, arm);
+  const out = { formed: silent, why: r.empty ? r.empty.why : r.code || null, status: r.status || null, said: String(r.error || ''), driver: runs(d1), marked: !!w.rec().empty }; silent = false; const next = await w.agent(['snapshot']); out.next = next.ok === true; out.drivers = launched; w.end(); return out; };
+const meets = (w, arm) => w.agent(['snapshot'], { between: arm }), restarts = async (w, arm) => { await arm(); return w.door('/api/agent/browser/restart', {}); }, SAYSYES = [[": standsStill(d) ? 'unread' : null; };", ": standsStill(d) ? 'browser' : null; };"]];
+const K5 = await dumb(K, 'no answer at the last look', meets), k5 = await dumb(copyOf('says-a-browser', SAYSYES), 'no answer at the last look, red', meets), K6 = await dumb(K, 'no answer, a Restart', restarts);
+ok(K5.formed && K5.why === 'unread' && K5.driver && K5.marked && K5.next && K5.drivers === 2, 'the table gives no answer at the last look: the driver stays, the agent is told that it could not be seen and not that a browser stands there, and the next command has it taken away', K5); ok(k5.formed && k5.why === 'browser', 'RED, what is not known said as a browser', k5);
+ok(K6.formed && K6.status === 409 && K6.why === 'restart_failed' && K6.said.includes('could not be seen just now') && K6.driver && K6.next, '…and the agent\'s own Restart is refused with the same words', K6);
 const joins = async (Kmod, tag) => { const t = looked(), w = hub(Kmod, tag, { daemonTable: t }), env = Object.fromEntries(w.target().envPairs.map((kv) => kv.split('='))); at.dark = (n) => n === 1; await program(['stream', 'status'], env); const d1 = w.drv(); let b = null; t.then1(async () => { b = await comesUp(w); });
   const r = await w.agent(OPEN), out = { formed: t.done() && !!b, ok: r.ok === true, driver: runs(d1), browser: !!b && alive(b), drivers: launched }; w.end(); return out; };
 const K2 = await joins(K, 'a start meets one'), k2 = await joins(copyOf('no-last-look-there', [['|| await letGo(rec) || await cameUp(rec)) return false;', '|| await letGo(rec)) return false;']]), 'a start meets one, red');
@@ -59,7 +66,7 @@ ok(K3.marked && K3.status === 200 && K3.gone && K3.closes === 0 && K4.marked && 
 
 // ── ⑬ ──
 lap('⑬ what could not be read is no «none»');
-const BELIEVES = [["if (!row || (info && (row.env || {}).AGENT_BROWSER_NAMESPACE !== rec.ns)) return 'unread';", "if (!row) return 'none';"], ['return row ? row.chrome.length > 0 : standsStill(d); };', 'return row ? row.chrome.length > 0 : false; };']];
+const BELIEVES = [["if (!row || (info && (row.env || {}).AGENT_BROWSER_NAMESPACE !== rec.ns)) return 'unread';", "if (!row) return 'none';"], [": standsStill(d) ? 'unread' : null; };", ': null; };']];
 const unread = async (Kmod, tag) => { let silent = false; const w = hub(Kmod, tag, { daemonTable: () => (silent ? Promise.resolve(Object.assign([], { unread: true })) : table()) }); await w.agent(OPEN); const d1 = await goesDark(w); silent = true; const au = await w.door('/api/agent/browser/audit', { profile: w.id(), verb: 'snapshot', ok: false, earlyExit: '1', since: Date.now() }), out = { empty: au.empty, driver: runs(d1), marked: !!w.rec().empty }; silent = false; w.end(); return out; };
 const M1 = await unread(K, 'no table'), m1 = await unread(copyOf('no-table-is-none', BELIEVES), 'no table, red');
 ok(M1.empty.taken === false && M1.empty.why === 'unread' && M1.driver && !M1.marked, 'the process table gives no answer: nothing is said of a browser behind it, nothing is ended and nothing is marked', M1); ok(!m1.driver, 'RED, taken for «none»: the driver is ended unseen', m1);
@@ -89,4 +96,4 @@ ok(P3.every((x) => x.refused === 'launch_failed' && x.times === 1), 'two command
   ok(its.boundMs === 8000 && its.aloneMs === 3000 && its.saidMs === 2000, 'the product waits at most eight seconds behind a close, three for a driver whose browser is gone, and says it from two on', its); ok(ours.boundMs !== 8000 && ours.aloneMs !== 3000 && ours.saidMs !== 2000, 'CONTROL: they are read from the hub: one that was handed others says those', ours); }
 logs.length = 0;
 
-finish(14);
+finish(15);
