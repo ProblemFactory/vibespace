@@ -10497,6 +10497,7 @@ class ChatView {
     const text = this._waitingText;
     if (!backendSessionId || !cwd) { showToast(t('Cannot resume from this window — use the session card in the sidebar instead.'), { type: 'error' }); return; }
     this._waitingText = ''; // sent once: a later re-render offers it no more (lane door-signin-fixes)
+    if (text) this._chatInput?.letGo?.(text);   // …and never twice: a program that ended before its turn began gave them back into the box
     const ended = this._endedRun; this._endedRun = null;   // r15027: the run _afterLiveCli ended, named once — the new run carries what it had
     const asked = this._standAsked; this._standAsked = false;
     const customName = this.app.sidebar?.getCustomName?.(backendSessionId);

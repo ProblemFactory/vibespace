@@ -343,5 +343,5 @@ function beltSwap(belt, old, text) {
 module.exports = {
   PUTBACK_ITEM_MAX_CHARS, PUTBACK_TOTAL_MAX_CHARS, PUTBACK_SEP, PUTBACK_MAX_ITEMS, PUTBACK_BELT_MAX,
   droppedRecordFor, queueDroppedOf, leftWaitingOf, leftMark, mergeDraft, landDraftPrepend, putbackNotice, drainedWasStopped, beltValue, noteBelt,
-  DRAFT_LANDING_TABLE, landDraft, draftGoesOn, lateDraft, frontOf, standsAt, newParts, beltSwap,
+  DRAFT_LANDING_TABLE, landDraft, draftGoesOn, lateDraft, frontOf, standsAt, swapPart, newParts, beltSwap,
 };

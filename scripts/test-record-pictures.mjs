@@ -124,7 +124,7 @@ W.lastAlone = wrapperCopy('last-alone', [NOROOM, ['[...openOf(id), left]', '[lef
 W.oldWords = wrapperCopy('old-words', [NOPLACE, EQUALS_STAY]);
 W.strips = wrapperCopy('strips', [NOPLACE, ['keptCopyOf(c.line, entry.msgId)', 'keptCopyOf(c.line)']]);
 W.unasked = wrapperCopy('unasked', [NOROOM, ['{ ...asWritten(r), crossed: true }', 'asWritten(r)']]);
-W.nowhere = wrapperCopy('nowhere', [['  if (mid && placeOf(mid).crossed) { reachesHere(mid); writeRecords(); }', '  /* MUTANT: not said to have reached this conversation */']]);
+W.nowhere = wrapperCopy('nowhere', [['  if (mid && placeOf(mid).crossed) { reachesHere(mid); writeRecords(); }', '  /* MUTANT: not said to have reached this conversation */'], ['  if (!OFFSET_MODE) openerBack();\n', '']]);   // …nor given back at the end, which would hide it (row B-2f5a)
 W.picky = wrapperCopy('picky', [NOROOM, NOPLACE]);
 W.onePass = wrapperCopy('one-pass', [NOROOM, NOPLACE, ['  for (const name of new Set([...over].flatMap(openOf))) if (writeOne(name, over)) for (const id of over) setPlace(id, { open: openOf(id).filter((n) => n !== name) });\n', '']]);
 W.between = wrapperCopy('between', ONCE);

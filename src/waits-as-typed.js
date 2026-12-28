@@ -3,7 +3,7 @@
  * PURE — A MESSAGE THAT WAITS RUNS AS IT WAS TYPED: THE ONE RULE OF THE CHAT WRAPPERS, AND A ROW FOR EACH PROGRAM (row B-b79a, 主开发 r16809 / r16817 / r17620, lane card-door-in-chat).
  *
  * THE LAW. What is sent while a turn runs waits, and runs under what stood as it was sent: the permission mode, the model, the effort (Codex: the style too). No message runs in a wider mode than stood
- * then. A narrower mode that is picked counts as early as its program takes it. Nothing that waits is lost in silence. (Claude's messages go to its program at once and wait there: no row.)
+ * then. A narrower mode that is picked counts as early as its program takes it. Nothing that waits is lost in silence. (Claude has no row: its one program runs in what stands, whatever waits. Its wrapper's file says what waits all the same: `leftIn`.)
  *
  * WHERE THE PROGRAMS DIFFER IS A FACT OF THEIR ROW (`WAITS`), and no line of a queue asks which program it is:
  *   reaches   how a mode that is picked reaches the program: 'by-a-word' = a narrower one at once, and what waits keeps the mode it was sent in · 'as-it-starts' = a process takes its mode with its start and no

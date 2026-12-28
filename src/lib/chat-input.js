@@ -24,7 +24,7 @@ import { EnterGuard, imeOwnsKey, IME_HINT_MS, sendKeyName } from './chat-enter-k
 import { createVoiceInput } from './voice-input.js'; // Dropline voice input (q-029 P0): the microphone beside attach
 import { createStashStrip } from './stash-strip.js'; // 2026-09-27: what waits for this agent's next turn + Hand over now
 import { closeX, putAway } from './put-away.js'; // row B-5e94: the ✕ of the open step
-import { landDraft, landDraftPrepend, PUTBACK_SEP } from '../queue-putback.js'; // PURE (lane stop-refills-composer): a Stop put-back lands as a prefix over the live box; lane draft-focus-guard: landDraft = THE verdict for every draft another client saved
+import { landDraft, landDraftPrepend, swapPart, PUTBACK_SEP } from '../queue-putback.js'; // PURE (lane stop-refills-composer): a Stop put-back lands as a prefix over the live box; lane draft-focus-guard: landDraft = THE verdict for every draft another client saved
 import { createAgentCards } from './agent-card.js'; // lane agent-window-no-pop: the card an agent's window leaves where nothing opened
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { createImageDoor, refusalText, heldOf } from './image-attach.js'; // B-c9ed: THE picture door — every picture judged by THE rule when it is handed
@@ -1422,6 +1422,18 @@ export class ChatInput {
     this._autoSize?.();
     saveDraft('chat', this._sessionId, r.value);
     return 'prefixed';
+  }
+
+  /** These words go to the agent by another press now («Send my message again» of the sign-in card): they leave the box, where the end of the conversation had put them back, and the rest stands as it
+   *  is (主开发 r18857). In the store before that start, which takes this box along → did they stand there? */
+  letGo(words) {
+    const rest = this._textarea ? swapPart(this._textarea.value, String(words || ''), '') : null;
+    if (rest === null) return false;
+    clearTimeout(this._draftTimer); this._draftTimer = null;
+    this._textarea.value = rest;
+    this._autoSize?.();
+    saveDraft('chat', this._sessionId, rest);
+    return true;
   }
 
   /** row B-437e's follow (主开发 r6573 (3)): pictures a refused send gave back while a queued message was open for editing waited out of

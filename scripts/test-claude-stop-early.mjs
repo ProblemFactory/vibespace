@@ -14,6 +14,7 @@
 //  ⑩ a message marked «Not confirmed» that turns up there and is stopped in its hook: in the box · RED (looked for among the lines on their way alone): nowhere
 //    · RED (its record's line taken for a message): back without its words
 //  ⑫ a turn that runs, with a goal set in it: a Stop goes at once · RED: held · a silent program: at the bound, however often it is pressed · RED: never · the turn ends first: answered, and nothing else is stopped · RED: the next one is
+//  ⑬ (主开发 r18857) the program ends by itself before its turn's first word: the message is in the box, in front of what waited behind it · RED: nowhere · the wrapper's file says so at any moment · RED: not in it
 //  ⑪ a turn that no line of ours opened (another agent's message, by the program's own inbox): the hub is told, once, and nothing goes into the box · RED: no word
 // A scene waits for what happened, never for a time; what must not come is given a moment (HOLD). One that does not form is one red line by that name.
 // Run: node scripts/test-claude-stop-early.mjs
@@ -26,6 +27,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { stage, J, HOLD, sleep, until, U, said, steer, state, init, RESULT, STOPPED, SPOKE, FRAME, WORDS, running, answer, goes, all, show, judge } from './lib/claude-jump-link.mjs';
 
+const load0 = createRequire(import.meta.url), { leftWaitingOf } = load0('../src/queue-putback.js');
 const { ok, report } = checker(), { CW, red, scene } = stage('stop-early');
 const REC = JSON.parse(fs.readFileSync(new URL('./fixtures/claude-cli/2.1.358-prompt-interrupt.json', import.meta.url), 'utf8')).groups;
 const HOOK = "      if (msg.outcome === 'cancelled' && stopOut) hookCut = true;", ENDS = 'Array.isArray(msg.errors) && PROMPT_CHECK.test(String(msg.errors[0]))';
@@ -33,11 +35,12 @@ const SHORT = ['EARLY_SILENT_MS = 10000;', 'EARLY_SILENT_MS = 900;'];   // (its 
 const RED = {
   deaf: red('deaf', [HOOK, '      '], [ENDS, 'false']), any: red('any', [ENDS, 'Array.isArray(msg.errors)']), limit: red('limit', [HOOK, "      if (msg.outcome === 'cancelled') hookCut = true;"]), silent: red('silent', [ENDS, 'false']),
   once: red('once', ['if (stopOut && !begins && stopping && unbegun() && still.some(', 'if (false && still.some(']),
-  forgets: red('forgets', ['ownTurn = lines.filter((l) => notNamed(l, names));', 'ownTurn = [];']),
+  deafJoin: red('deaf-join', ['    if (ownTurn.length) joined(msg);\n', '']), forgets: red('forgets', ['ownTurn = waited.filter((x) => notNamed(x.line, names));', 'ownTurn = [];']),
+  ended: red('ended', ['  if (!OFFSET_MODE) openerBack();\n', '']), unfiled: red('unfiled', ['if (now === leftSaid || shuttingDown) return;', 'return;'], ['metaTimer = setTimeout(persistMeta, 500)', 'metaTimer = setTimeout(persistMeta, 60000)']),
   copied: red('copied', ["=> lineOf((HR.get(id) || {}).copy || '') ||", '=> (HR.get(id) || {}).copy ||']),
   head: red('head', ["=> lineOf((HR.get(id) || {}).copy || '') || lineOf(keptCopyOf((copies.get(id) || {}).line || '', id).copy);", "=> lineOf((copies.get(id) || {}).line || '');"]), unrecorded: red('unrecorded', ["=> lineOf((HR.get(id) || {}).copy || '') ||", '=> ']),
   runs: red('runs', ['awaitingStart && !openers.includes(BEGUN) && openers.some(', 'awaitingStart && openers.some(']), short: red('short', SHORT), anew: red('anew', SHORT, ['  if (prior) return true;   // …within', '  if (false) return true;   // …within'], ['bound: prior ? prior.bound : null', 'bound: (prior && clearTimeout(prior.bound), null)']),
-  mute: red('mute', ['  meta.stopWaits = true; scheduleMeta();', '  ']), stays: red('stays', [' if (earlyStop) earlyOver(); }', ' }']), idle: red('idle', ['    writingJump = openEntry = entry;', '    writingJump = entry;']), nameless: red('nameless', ['const names = initNames(msg, initNamesSeen), lines = ', 'const names = null, lines = ']),
+  mute: red('mute', ['  meta.stopWaits = true; scheduleMeta();', '  ']), stays: red('stays', [' if (earlyStop) earlyOver(); }', ' }']), idle: red('idle', ['    writingJump = openEntry = entry;', '    writingJump = entry;']), nameless: red('nameless', ['const names = initNames(msg, initNamesSeen), waited = ', 'const names = null, waited = ']),
   untold: red('untold', ['  if (others > 0 || !known.size) record(', '  if (false) record(']), early: red('early', ['if (!holdEarlyStop(line)) stopGoes(line);', 'stopGoes(line);']), into: red('into', ['  if (unbegun()) { placeJump(entry, true);', '  if (false) { placeJump(entry, true);']), lost: red('lost', ['o = r && wordsOf(r.msgId); if (o) {', 'o = null; if (o) {']),
 };
 
@@ -118,6 +121,19 @@ const itsOwn = async (S) => {
   const nameless = ({ user_message_uuids, user_message_uuid, ...r }) => r, [a, b] = cutAt('atFirstWord', hookRuns), [c, d] = cutAt('inHook', hookRuns), f = {}; f.hook = await S.says(...as(a, 'nobody')); S.raw(said('m1')); f.goes = await S.has('in', 'm1');
   f.runs = await S.says(...as(b.slice(0, 2), 'nobody').map(nameless), SPOKE, RESULT); f.own = await S.says(...as(c, U('m1'))); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(d, U('m1'))); return f;
 };
+/** what the wrapper's file says to wait, as the hub reads it at an end */
+const leftOf = (S) => { const l = leftWaitingOf(sideFile(S)); return l ? l.items.map((i) => i.msgId).join() : ''; };
+/** a message waits behind the one that opens the turn, of which `upto` is the last word said. `atList`: what the file says as the list with that message is heard · the program ends by itself (not over a link) */
+const endsAt = (upto, { first = said('m0'), group = 'inHook', ends = true } = {}) => async (S) => {
+  const [a] = cutAt(group, upto), f = {}; S.raw(first); f.goes = await S.has('in', 'm0'); f.says = await S.says(...as(a, U('m0'))); S.raw(said('b1'));
+  f.waits = await until(() => S.recs.some((r) => r.type === 'queue_changed' && r.items.some((x) => x.msgId === 'b1'))); S.note = { atList: leftOf(S) }; if (!ends) return f;
+  S.mark('drop.1'); f.over = await S.ended(); const at = S.recs.findLast((r) => r.type === 'queue_dropped' && r.by === 'exit'); S.note.after = leftOf(S); S.note.oneId = !!at && sideFile(S).left?.dropId === at.dropId; return f;
+};
+/** typed while the hook on another agent's message runs. That turn goes on, and the program ends in it · `taken`: the turn has taken the typed one in, at a step of its own */
+const besides = (taken = false) => async (S) => {
+  const nameless = ({ user_message_uuids, user_message_uuid, ...r }) => r, [a, b] = cutAt('atFirstWord', hookRuns), f = {}; f.hook = await S.says(...as(a, 'nobody')); S.raw(said('m1')); f.goes = await S.has('in', 'm1'); f.runs = await S.says(...as(b.slice(0, 2), 'nobody').map(nameless), SPOKE);
+  if (taken) f.taken = await S.says({ type: 'attachment', attachment: { type: 'queued_command', source_uuid: U('m1') } }); S.mark('drop.1'); f.over = await S.ended(); return f;
+};
 const here = { here: true };
 const R = await all({
   hook: () => scene(CW, inHook(), here), link: () => scene(CW, inHook()), older: () => scene(CW, inHook('inHook_2.1.335'), here), picture: () => scene(CW, inHook('inHook', PICTURE), here), deaf: () => scene(RED.deaf, inHook(), here), deafLink: () => scene(RED.deaf, inHook()),
@@ -127,6 +143,9 @@ const R = await all({
   handedOn: () => scene(CW, handedOn(), here), handedR: () => scene(RED.deaf, handedOn(), here), long: () => scene(CW, handedOn(long), here), longKept: () => scene(RED.unrecorded, handedOn(long), here), longR: () => scene(RED.head, handedOn(long), here), jumps: () => scene(CW, jumps(), here), jumpsLink: () => scene(CW, jumps()), into: () => scene(RED.into, jumps(), here), late: () => scene(CW, jumps(false), { ...here, bound: 700 }),
   goalStop: () => scene(CW, inGoal(STOP(), 'person'), here), goalStopR: () => scene(RED.runs, inGoal(STOP(), 'person', false), here), goalJump: () => scene(CW, inGoal(FRAME, 'stop'), here), presses: () => scene(RED.short, presses, here), pressesR: () => scene(RED.anew, presses, here), endsFirst: () => scene(CW, endsFirst(), here), endsFirstR: () => scene(RED.stays, endsFirst(false), here),
   atRest: () => scene(CW, jumpAtRest(), here), atRestR: () => scene(RED.idle, jumpAtRest(false), here), kills: () => scene(CW, kills(), here), killsR: () => scene(RED.into, kills(false), here), goalCut: () => scene(CW, goalCut(), here), goalCutR: () => scene(RED.deaf, goalCut(false), here), among: () => scene(CW, among, here), amongR: () => scene(RED.nameless, among, here), itsOwn: () => scene(CW, itsOwn, here), itsOwnR: () => scene(RED.forgets, itsOwn, here),
+  besides: () => scene(CW, besides(), here), besidesR: () => scene(RED.forgets, besides(), here), takenIn: () => scene(CW, besides(true), here), takenInR: () => scene(RED.deafJoin, besides(true), here),
+  dies: () => scene(CW, endsAt(hookRuns), here), diesAtOnce: () => scene(CW, endsAt((r) => r.state === 'running'), here), diesR: () => scene(RED.ended, endsAt(hookRuns), here), diesLater: () => scene(CW, endsAt(isInit, { group: 'atFirstWord' }), here), unfiled: () => scene(RED.unfiled, endsAt(hookRuns), here), livesOn: () => scene(CW, endsAt(hookRuns, { ends: false })),
+  diesOfIt: () => scene(CW, endsAt(hookRuns, { first: J({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '/compact' }] }, webui_msg_id: 'm0' }) }), here),
   jumpCut: () => scene(CW, jumpCut, here), jumpCutLink: () => scene(CW, jumpCut), jumpCutR: () => scene(RED.deaf, jumpCut), doubted: () => scene(CW, doubted), lost: () => scene(RED.lost, doubted), copied: () => scene(RED.copied, doubted), strange: () => scene(CW, inbox, here), strangeR: () => scene(RED.untold, inbox, here),
 });
 for (const k of ['into']) { const { runs, stop, over, first, ...rest } = R[k].f; R[k].f = rest; }   // (its stop goes into the hook: what follows is another story)
@@ -161,9 +180,14 @@ ok(R.kills.note.did === 'waits' && !R.kills.note.inHook && R.kills.told.startsWi
 ok(R.goalCut.note.goal === 'ship it' && R.goalCut.back === 'back' && R.goalCutR.note.goal === '', '⑨ …the turn that clears a goal for a jump, stopped in its hook: the goal has its place again, and the jump is back · RED: the goal is gone', { green: facts(R.goalCut), red: facts(R.goalCutR) });
 ok(box(R.among) === '' && cuts(R.among) === '1' && box(R.amongR) !== '', '⑪ …a person types while the hook on it runs, and the turn\'s first word names nobody: the message typed waits for its own turn, the hub is told · RED (taken for one that names never): it comes back, and runs as well', { green: facts(R.among), red: facts(R.amongR) });
 ok(box(R.itsOwn) === 'm1 begun:the words of m1' && cuts(R.itsOwn) === '' && box(R.itsOwnR) === '' && cuts(R.itsOwnR) === '1', '⑪ …that turn runs to its end, and the typed one\'s own is stopped in its hook: it is back in the box · RED (forgotten at the first turn\'s first word): nowhere, and the hub is told of a message it never had', { green: facts(R.itsOwn), red: facts(R.itsOwnR) });
+const atEnd = (r) => r.recs.filter((x) => x.type === 'queue_dropped').map((x) => x.by + ' ' + x.items.map((i) => i.msgId + ':' + i.text).join(' | ')).join(' / '), B1 = 'b1:the words of b1';
+ok([R.dies, R.diesAtOnce].every((r) => atEnd(r) === 'exit m0:the words of m0 | ' + B1) && [R.diesR, R.diesLater, R.diesOfIt].every((r) => atEnd(r) === 'exit ' + B1), '⑬ the program ends by itself while the hook on the message runs, or before it said a word of it: the message is back in the box, in front of the one that waited behind it, in one record · one whose turn had begun stays, and a command that was typed stays out · RED: it is nowhere', { green: [R.dies, R.diesAtOnce].map(atEnd), red: atEnd(R.diesR), later: atEnd(R.diesLater), command: atEnd(R.diesOfIt) });
+ok(atEnd(R.besides) === 'exit m1:the words of m1' && atEnd(R.besidesR) === '' && atEnd(R.takenIn) === '' && atEnd(R.takenInR) === 'exit m1:the words of m1', '⑬ …typed while the hook on another agent\'s message ran, and the program ends before its own turn came: back in the box · RED (forgotten): nowhere · one that the running turn has taken in was read, and stays · RED (that word not heard): in the box as well', [R.besides, R.besidesR, R.takenIn, R.takenInR].map(atEnd));
+const filed = [R.dies, R.diesLater, R.diesOfIt, R.livesOn, R.unfiled].map((r) => r.note);
+ok(R.dies.note.atList === 'm0,b1' && R.dies.note.after === 'm0,b1' && R.dies.note.oneId && R.diesLater.note.atList === 'b1' && R.diesOfIt.note.atList === 'b1' && R.livesOn.note.atList === 'b1' && R.unfiled.note.atList === '', '⑬ …and the wrapper\'s file says so at any moment, before the list that names them is heard, for the hub to read where the wrapper itself is ended: both, under the id of the record at the end · not one whose turn has begun, nor a typed command, nor one that a program on another machine may still read · RED (written when there is time): not in it', filed);
 // ── the page: the put-back's record comes before the word that names the message, live and as it is built anew ──
 {
-  const { createMessageManager } = createRequire(import.meta.url)('../src/normalizers.js'), typed = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'the words of m0' }] }, msgId: 'm0', cliUuid: U('m0'), _fromWebui: true, timestamp: '2026-12-28T10:00:00.000Z' };
+  const { createMessageManager } = load0('../src/normalizers.js'), typed = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'the words of m0' }] }, msgId: 'm0', cliUuid: U('m0'), _fromWebui: true, timestamp: '2026-12-28T10:00:00.000Z' };
   const from = R.hook.recs.findIndex((r) => r.type === 'command_lifecycle'), rows = [typed, ...R.hook.recs.slice(from)], order = rows.findIndex((r) => r.type === 'queue_dropped') < rows.findIndex((r) => r.subtype === 'init');
   const drawn = (recs, live) => { const m = createMessageManager('claude', 'stop-early'), ops = []; m.onOp((o) => ops.push(o)); if (live) for (const r of recs) m.processLive(r); else m.convertHistory(recs); const own = m.messages.filter((x) => x.role === 'user' && J(x.content).includes('the words of m0')); return own.length + ' ' + own.map((x) => x.queueState).join() + (live ? ' ' + ops.filter((o) => o.subtype === 'queue-putback').length : ''); };
   const live = drawn(rows, true), anew = drawn(rows, false), none = drawn(rows.filter((r) => r.type !== 'queue_dropped'), true);

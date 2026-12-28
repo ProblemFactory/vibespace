@@ -374,6 +374,15 @@ await leg('⑭', async () => {
   v._signinLive = false; // (the view's exited handler clears it)
   await new Promise((r) => setTimeout(r, 450));
   ok(verdictOf(v.calls.includes('resume conv-1 hello')), '⑭ …then resumes the conversation with the waiting message once the CLI exited', v.calls);
+  // the program ended before its turn began: the end of the conversation has put the message back into the box (主开发 r18857). The press sends it: it goes once
+  {
+    const QP = require(path.join(ROOT, 'src/queue-putback.js')), CIN = fs.readFileSync(path.join(ROOT, 'src/lib/chat-input.js'), 'utf8'), at = CIN.indexOf('\n  letGo(words) {\n'), body = CIN.slice(CIN.indexOf('{', at) + 1, CIN.indexOf('\n  }\n', at));
+    const box = (value) => { const b = { _textarea: { value }, _sessionId: 'w-1', _draftTimer: null, saved: [] }; b.letGo = new Function('swapPart', 'saveDraft', 'return function (words) {' + body + '\n}')(QP.swapPart, (kind, id, x) => b.saved.push(id + ':' + x)).bind(b); return b; };
+    const press = (value, cut = false) => { const w = mkView({ backend: 'claude', host: null, backendSessionId: 'conv-5', cwd: '/w' }), b = box(value); if (!cut) w._chatInput = b; w._resendWaiting(); return { went: w.calls.filter((c) => c.startsWith('resume')).join(), box: b._textarea.value, saved: b.saved.join() }; };
+    const back = press('hello\n\nand what I was typing'), alone = press('hello'), other = press('hello there'), red = press('hello\n\nand what I was typing', true);
+    ok(at > 0 && [back, alone, other].every((x) => x.went === 'resume conv-5 hello') && back.box === 'and what I was typing' && back.saved === 'w-1:and what I was typing' && alone.box === '' && alone.saved === 'w-1:' && other.box === 'hello there' && other.saved === '' && red.box.startsWith('hello'),
+      '⑭ «Send my message again» where the end of the conversation has put that message back into the box: it leaves the box as it goes, what else stands there stays; a longer message that begins alike is another one · RED (the press leaves the box alone): it goes, and stands there to be sent once more', { back, alone, other, red });
+  }
   const cx = mkView({ backend: 'codex', host: null, backendSessionId: 'c-2', cwd: '/w' });
   cx._onSigninWall({ reason: 'not_logged_in' });
   ok(gateOf(cx.calls.includes('terminal-bar')) && !cx.calls.includes('card'), '⑭ a Codex conversation\'s live wall keeps the terminal road', cx.calls);
