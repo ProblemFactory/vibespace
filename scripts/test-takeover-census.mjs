@@ -242,6 +242,7 @@ export const CENSUS = [
   ['stream-view.js', 'tabindex', 'picture', 'the paired machine\'s WebRTC stream <video> (0; its keydown goes to the machine over the data channel — stream P1-A, the .294 integration; a keyboard surface since the .299 integration)'],
   ['new-session-team.js', 'input', 'control', 'row B-5418: the New Session form\'s press «as the lead of a new team» (a checkbox)'],
   ['new-session-team.js', 'select', 'choice', 'row B-5418: which Task Group the new team belongs to'],
+  ['team-chart-view.js', 'tabindex', 'control', 'row B-5418: a line of the team\'s chart (0, role button, Enter / Space tell of the two it is between), and the panel that tells of what was pressed (-1)'],
   ['team-limits.js', 'input', 'text+control', 'row B-5418: the number of members; a program\'s switch and the two ways its models are listed'],
   ['team-limits.js', 'inputmode', 'text', 'row B-5418: the number of members (`inputmode=numeric`: the phone keyboard\'s hint on that text box)'],
   ['team-limits.js', 'select', 'choice', 'row B-5418: how far a member goes by itself, effort, accounts, a model to list'],

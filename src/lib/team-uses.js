@@ -31,7 +31,7 @@ const CUT = { cut: () => t('Take back'), keep: () => t('Not for this one'), prop
 
 /**
  * The part of one team's page. `drawn()`: something here is to be drawn anew; `props(key)`: that conversation's Properties, at what it may use; `press`: a button as that page draws it.
- * → { button(m), html(m), show(key, on): opened or closed without a press, act(name, el), heard(), only(keys), drop() }
+ * → { button(m), html(m), has(key): is it open, show(key, on): opened or closed without a press, act(name, el), heard(), only(keys), drop() }
  */
 export function usesOf(teamId, { drawn, props, press, leadOf }) {
   const url = `/api/teams/${encodeURIComponent(teamId)}/uses`, open = new Map(); let timer = null, closed = false;
@@ -71,5 +71,5 @@ export function usesOf(teamId, { drawn, props, press, leadOf }) {
   }
   /** the members there are now: what stood open for one that is gone goes with it */
   const only = (keys) => { for (const key of open.keys()) if (!keys.includes(key)) open.delete(key); };
-  return { button, html, show, act, heard, only, drop() { closed = true; clearTimeout(timer); try { sync?.off('grants', '*', onGrant); } catch { /* none */ } } };
+  return { button, html, has: (key) => open.has(key), show, act, heard, only, drop() { closed = true; clearTimeout(timer); try { sync?.off('grants', '*', onGrant); } catch { /* none */ } } };
 }

@@ -81,7 +81,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   let facts = null, no = null, known = false, turn = 0, closed = false, timer = null, sheet = null, chart = null;   // `facts`: the hub's answer; `no`: why there is none; `known`: it stood on this page's list, which hears of a new one a moment after the hub's answer; `sheet`: the settings as they are drawn, kept while something else stands there, with what was typed in them; `chart`: the picture, kept likewise
 
   // what each may use (./team-uses.js), under its line where it was asked for; where it was given by name is that conversation's Properties
-  const uses = usesOf(id, { press, leadOf: () => facts && facts.lead, drawn: (anew) => { if (anew && at === 'members') body._html = null; draw(); }, props: (key) => { const s = rowOf(sidebar, key); if (s) return app.openSessionProps(s, { section: 'may-use' }); return openChatOf(app, key, nameOf(app, facts.members.find((m) => m.key === key) || { key })); } });
+  const uses = usesOf(id, { press, leadOf: () => facts && facts.lead, drawn: (anew) => { if (anew) { if (at === 'members') body._html = null; else chart?.anew(); } draw(); }, props: (key) => { const s = rowOf(sidebar, key); if (s) return app.openSessionProps(s, { section: 'may-use' }); return openChatOf(app, key, nameOf(app, facts.members.find((m) => m.key === key) || { key })); } });
 
   // ── what is known ──
   async function read() {
@@ -110,23 +110,28 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   const byName = (m) => `<button type="button" class="team-w-name" data-act="open">${escHtml(nameOf(app, m))}</button>`;
   /** the presses of one that does not lead: what its card does, and what is done to it here alone */
   const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && !away ? (m.runs ? press('stop', t('Stop')) : press('resume', t('Resume'))) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…'))}`; };
-  function memberHtml(m, on) {
-    const s = rowOf(sidebar, m.key), does = doing(m, on), away = !!s && sidebar.isArchived(s), says = [];
+  /** what is to be said of one, under its line and beside its card */
+  const saysOf = (m) => {
+    const says = []; if (m.lead) return '';
     if (m.more) says.push(`<div class="team-w-says">${m.more === 'unknown' ? escHtml(t('In which permission mode it runs is not known here, so it may do more without asking you than its lead.')) : `${escHtml(t('It may do more without asking you than its lead, until its next start.'))} ${press('restart', t('Restart now'))}`}</div>`);
     if (m.picked) says.push(`<div class="team-w-says">${escHtml(t('You picked its permission mode by hand, and that stands, whatever its lead may do.'))}</div>`);
     if (m.asks) says.push(`<div class="team-w-says">${escHtml(t('It asks you before each step: the mode of its lead is not one its agent has. A mode you pick for it in its chat stands.'))}</div>`);
     if (m.goneOn) says.push(`<div class="team-w-says">${escHtml(t('Its window was cleared and goes on as another conversation of this team.'))}</div>`);
-    const acts = `${doesTo(m)}${uses.button(m)}`;
-    return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${(!away && does) || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(does, away, m.runs)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${rightChips(m, called)}${says.join('')}</div><div class="team-w-acts">${acts}</div>${uses.html(m)}</li>`;
+    return says.join('');
+  };
+  function memberHtml(m, on) {
+    const s = rowOf(sidebar, m.key), does = doing(m, on), away = !!s && sidebar.isArchived(s), acts = `${doesTo(m)}${uses.button(m)}`;
+    return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${(!away && does) || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(does, away, m.runs)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${rightChips(m, called)}${saysOf(m)}</div><div class="team-w-acts">${acts}</div>${uses.html(m)}</li>`;
   }
   /** what holds while the lead is stopped: a right that a member was given does not hang on whether the lead runs */
   const leadStops = () => { const some = facts.members.filter((m) => !m.lead && managesSome(m)).map((m) => nameOf(app, m)); return some.length ? t('The lead is stopped. Until it runs again, only who has a right to it opens, directs or ends members: {names}', { names: some.join(t(', ')) }) : t('The lead is stopped: until it runs again, nobody opens, directs or ends the members.'); };
   /** …and while it runs in a terminal: nobody opens members or changes a mode then, for that is held to the lead's own, and what a member has a right to end it ends */
   const leadTyped = () => { const some = facts.members.filter((m) => !m.lead && managesSome(m, ['end'])).map((m) => nameOf(app, m)); return some.length ? t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens members or changes their mode, and only who has a right to it stops or archives them: {names}', { names: some.join(t(', ')) }) : t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens, directs or ends the members.'); };
+  const NOBODY_LEADS = () => t('Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.');
   function membersHtml() {
     const lead = facts.members.find((m) => m.lead), rest = facts.members.filter((m) => !m.lead), on = live();
     const ended = !!lead && !lead.runs, top = lead ? `<div class="team-w-led" data-key="${escHtml(lead.key)}"><span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>${byName(lead)}${inWord(doing(lead, on), false, lead.runs)}${ended && rowOf(sidebar, lead.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}${uses.button(lead)}${ended ? `<div class="team-w-says" role="note">${escHtml(leadStops())}</div>` : lead.terminal ? `<div class="team-w-says" role="note">${escHtml(leadTyped())}</div>` : ''}${uses.html(lead)}</div>`
-      : `<div class="team-w-led team-w-nobody" role="note"><span>${escHtml(t('Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.'))}</span>${press('swap', t('Choose a lead…'))}</div>`;
+      : `<div class="team-w-led team-w-nobody" role="note"><span>${escHtml(NOBODY_LEADS())}</span>${press('swap', t('Choose a lead…'))}</div>`;
     return `${top}${rest.length ? `<ul class="team-w-list">${rest.map((m) => memberHtml(m, on)).join('')}</ul>` : `<div class="empty-hint">${escHtml(t('No members yet'))}</div>`}<p class="team-w-hint">${escHtml(t('The lead sees to them, and you can do it yourself any time. At most {n} members; archived ones do not count.', { n: facts.limits.most }))}</p>`;
   }
 
@@ -135,7 +140,8 @@ export function openTeam(app, id, { syncId, tab } = {}) {
     const stateOf = (m) => { const s = rowOf(sidebar, m.key), does = doing(m, live()), away = !!s && sidebar.isArchived(s); return { does: away ? null : does, words: away ? t('archived') : [m.runs ? null : t('stopped'), does ? DOES[does]() : null].filter(Boolean).join(' · ') || t('Running') }; };
     const whereOf = (key) => { const s = rowOf(sidebar, key); return s ? [uiName(s.backend || 'claude'), s.cwd].filter(Boolean) : []; }, talks = (m) => app.openTeamTalk && !m.key.startsWith('webui:') && stands(app, m.key).at !== 'terminal';
     const actsOf = (m) => `${talks(m) ? press('talk', t('Private talk')) : ''}${press('open', t('Its own chat'))}${m.lead ? `${!m.runs && rowOf(sidebar, m.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}` : doesTo(m)}`;
-    const c = chartOf({ teamId: id, facts: () => facts, nameOf: called, stateOf, whereOf, actsOf, uses, press, put }); teamFeed(app).on(c.heard, win._listenerCtl.signal); return c;
+    const note = () => { const lead = facts.members.find((m) => m.lead); return !lead ? `<span>${escHtml(NOBODY_LEADS())}</span> ${press('swap', t('Choose a lead…'))}` : lead.runs && !lead.terminal ? '' : `<span>${escHtml(lead.runs ? leadTyped() : leadStops())}</span>`; };
+    const c = chartOf({ teamId: id, facts: () => facts, nameOf: called, stateOf, whereOf, actsOf, saysOf, note, uses, press, put }); teamFeed(app).on(c.heard, win._listenerCtl.signal); return c;
   };
 
   /** the settings: built once, and then each part follows what is known, never under a hand that writes there */

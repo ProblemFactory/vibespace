@@ -188,6 +188,7 @@ say('⑧ the hub');
 {
   const w = text(WF), first = w.indexOf('openedNamesNow.first(() => { const tk = getTasks(); if (tk && tk.oldTeamsStand() === false) automation.endOldTeams(); teamPress.clear({ all: true }); });');
   ok(first > 0 && w.includes("require('../routes/teams.js').registerTeamRoutes(app, { teams: teamPress, asks: teamAsks });") && /provide\(\{ teamPress \}\)/.test(w) && w.includes('bindWindow: (key, team) => OPS.bindConversation({ sessionKey: key }, team,'), 'it mounts the doors, gives the create its two questions, and clears what a stop cut short once the migrations have landed', { first });
+  const press = w.slice(w.indexOf("require('./team-press.js').create(")), counts = press.slice(0, press.indexOf('wider: (id) =>')); ok(/talk: \(T, here\) => \{ const g = \(mayUseDoors \? mayUseDoors\(\) \|\| \{\} : \{\}\)\.talk; return g \? g\.talkIn\(T, here\) : null; \}/.test(counts), 'the chart of the page is handed the counts of the message groups', { found: counts.length });
   const c = text(CF), asked = c.indexOf('.leadsAsked(data, ws)'), stands = c.indexOf('activeSessions.set(id, session);\n'), led = c.indexOf('const led = OPS.leadBegins(data, id);'); ok(asked > 0 && stands > asked && led > stands && !/await|return/.test(c.slice(stands, led)), 'the create asks before anything runs, and says so the moment the window stands', { asked, stands, led });
 }
 report();
