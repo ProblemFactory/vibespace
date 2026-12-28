@@ -232,14 +232,15 @@ function noteFacts(msg) {
   if (changed) { scheduleMeta(); return; }
   if (!factsFlush) { factsFlush = setTimeout(() => { factsFlush = null; if (!metaTimer) persistMeta(); }, FACTS_FLUSH_MS); factsFlush.unref?.(); }
 }
-let metaTimer = null;
+let metaTimer = null, metaText = '';   // metaText: the side file as this process wrote it last
 
 // replaced, never rewritten in place (ci358-reds item 7): a hub read between writeFileSync's truncate and its bytes saw an
 // EMPTY sidecar (wrapperCaps 'no-sidecar') — the temp file is renamed over it, a reader sees the old record or the new
 function persistMeta() {
   metaTimer = null;
+  const text = JSON.stringify(meta); if (text === metaText) return null;   // nothing in it changed: nothing written, nothing synced (row B-f955)
   const tmp = `${metaFile}.${process.pid}.tmp`;
-  try { renameSynced(tmp, metaFile, JSON.stringify(meta), { where: 'the session meta sidecar', say: log }); return null; } catch (e) { try { fs.unlinkSync(tmp); } catch {} return e; }   // B-bcb8 unit B: synced before its name
+  try { renameSynced(tmp, metaFile, text, { where: 'the session meta sidecar', say: log }); metaText = text; return null; } catch (e) { try { fs.unlinkSync(tmp); } catch {} return e; }   // B-bcb8 unit B: synced before its name
 }
 
 function scheduleMeta() {
@@ -254,7 +255,7 @@ try { fs.mkdirSync(path.dirname(bufferFile), { recursive: true }); } catch {}
 // Buffer: stores complete JSON lines for history recovery
 let buffer = '';
 const MAX_BUFFER = 500000; // 500KB — JSON lines are larger than raw PTY
-let writeTimer = null;
+let writeTimer = null, ringEdited = false;   // ringEdited: a line of the ring was changed in its place, so the file is not the ring's lines any more (replaceCopyLine)
 let lineBufB = Buffer.alloc(0); // accumulator for partial lines (Buffer — byte-exact offsets)
 
 // A HANDED FRAME's RECORD, KEYED BY ITS CONVERSATION (row B-5a4d, its root — 主开发 r2852; the roads page; r3160's unit 1 and r3200's
@@ -764,11 +765,13 @@ function persistBuffer() {
   // B-5a4d (its reader): tmp + rename, as the sidecar — a hub that restarts reads this file once, and a person's CLI follows it by
   // its path: a reader sees the whole old file or the whole new one, never a truncated one mid-write (write-through made it often)
   const tmp = `${bufferFile}.${process.pid}.tmp`;
-  try { renameSynced(tmp, bufferFile, buffer, { where: 'the chat buffer', say: log, sync: false }); if (JOURNAL) JOURNAL.rewritten(); }   // the journal's descriptor named the file the rename replaced; B-bcb8 unit B: the one helper, NO sync (a buffer — r4563 / r4578), its write and close judged
+  try { renameSynced(tmp, bufferFile, buffer, { where: 'the chat buffer', say: log, sync: false }); ringEdited = false; if (JOURNAL) JOURNAL.rewritten(); }   // the journal's descriptor named the file the rename replaced; B-bcb8 unit B: the one helper, NO sync (a buffer — r4563 / r4578), its write and close judged
   catch (e) { try { fs.unlinkSync(tmp); } catch {} if (!persistBuffer.said) { persistBuffer.said = true; log(`history buffer write failed: ${e.message}`); } }
 }
 
-function schedulePersist() {
+/** the whole file, soon: where a line of the ring was `edited` in its place, or the journal does not stand (src/said-journal.js `stands`: a line that was appended is in the file already; row B-f955) */
+function schedulePersist(edited = false) {
+  if (!edited && !ringEdited && JOURNAL && JOURNAL.stands()) return;
   if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 2000);   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
 }
 /** THE RECEIPTS ROAD (lane human-cli r3): a receipt is the WRITER's, never a replayed record — the buffer is what a
@@ -1057,8 +1060,8 @@ function keepDoubt(d, via) {
   if (!c) KC.dropFiles(KEPT_DIR, unnamedNow(KC.namesToDrop(line, [...copies.values()].filter((x) => !x.settled).map((x) => x.line))));
   HR.set(d.id, { msgId: d.id, cliUuid: d.uuid || null, copy, cli: null, state: 'handed', at: d.at, settledAt: 0, via });
 }
-/** …and one that waits there after all is drawn by its copy again: back at the buffer's end, where it has left it meanwhile */
-function layAgain(id) { const c = copies.get(id); if (c && !c.settled && !buffer.includes(c.line + '\n')) { buffer += c.line + '\n'; schedulePersist(); } }
+/** …and one that waits there after all is drawn by its copy again: back at the buffer's end, where it has left it meanwhile (the file may still hold it further up: written whole, soon) */
+function layAgain(id) { const c = copies.get(id); if (c && !c.settled && !buffer.includes(c.line + '\n')) { ringEdited = true; laid(c.line); schedulePersist(); } }
 /** THE PROGRAM NAMES A MESSAGE: it has it. By the stamp: a word on its queue (`command_lifecycle`, an interrupt's answer), the names a turn says of itself (`user_message_uuids`), a record of the message itself. One that
  *  cannot be named (a command bears no stamp; a CLI before 2.1.307 writes no names) is answered as a turn begins or ends that names nobody, where nothing else was given since; and at the word that a compaction runs: that one begins no turn of a message */
 function noteNames(msg) {
@@ -1447,7 +1450,8 @@ function sendChild(line) { // line WITHOUT trailing \n
 // B-5a4d (the coordinator's law 2026-11-20, the stores' own): WHAT THE NEXT LIFE NEEDS TO DRAW A PERSON'S HELD MESSAGE IS ON DISK
 // BEFORE THE PAGE IS TOLD. A hub that restarts reads this file ONCE (src/server/boot-restore.js) and a held copy never rides stdout
 // (recordPersonFrame), so the queue's own records — a hold, an edit, a removal, a hand-over, a drain, Stop's drop — are written
-// THROUGH (the copy beside them with them) before they are said; every other line keeps the 2 s timer.
+// THROUGH (the copy beside them with them) before they are said. Since the said journal every line is appended before that, theirs too;
+// the whole file is written first where that append fails, or where a copy was changed in its place (onDisk; row B-f955).
 const DURABLE_RECORDS = new Set(['queue_changed', 'queued_input', 'queue_op_result', 'queue_dropped', 'input_handover', 'queue_settle', 'rewind_out']);
 function persistNow() {
   if (writeTimer) { clearTimeout(writeTimer); writeTimer = null; }
@@ -1466,7 +1470,19 @@ let batchDepth = 0, batchOut = [], durableDue = false, handedAfterStop = false, 
 // unlink of the dropped frames' kept files, a receipt the Stop line asked for — are OWED (stopOwed) the same way: made at the batch's
 // end, after the interrupt went to the CLI and before any line of the batch is said; outside a Stop's road each is made at once
 const owedOnStop = (f) => { if (handedAfterStop) stopOwed.push(f); else f(); };
-function say(line) { if (batchDepth) batchOut.push(line); else { if (JOURNAL) JOURNAL.flush(); try { process.stdout.write(line + '\n'); } catch {} } }   // B-cd4b: on disk (the journal's append) before it is said
+/** what joined the ring is in the file: the journal's append. Where that fails (or there is none) the whole file is written, at once for a line that changes what the conversation is (`must`), by the timer for any other;
+ *  such a line also carries a copy that was changed in its place */
+function onDisk(must = false) {
+  const stood = !!JOURNAL && JOURNAL.flush();
+  if (must && (!stood || ringEdited)) { trimBuffer(); persistNow(); } else if (!stood) schedulePersist();
+}
+/** a line that is never said and that the next life draws from (a held message's copy, a frame's body, an answer to a permission): behind the file like any other */
+function laid(line) {
+  buffer += line + '\n';
+  if (JOURNAL) JOURNAL.add(line + '\n');
+  if (!batchDepth) onDisk();
+}
+function say(line) { if (batchDepth) batchOut.push(line); else { onDisk(); try { process.stdout.write(line + '\n'); } catch {} } }   // B-cd4b: on disk (the journal's append) before it is said
 function beginBatch() { batchDepth++; }
 function endBatch() {
   if (--batchDepth > 0) return;
@@ -1475,13 +1491,13 @@ function endBatch() {
   // road) is cleared only once its write RETURNED, so a throw keeps it owed for the next batch's end. A write that fails is said as before
   if (handedDue) { let wrote = false; try { writeRecords(); wrote = true; } catch (e) { log(`handed records: the owed write threw (${(e && e.message) || e}) — still owed, the next batch's end writes it`); } if (wrote) handedDue = false; }
   for (const f of stopOwed.splice(0)) { try { f(); } catch (e) { log(`a Stop's owed file call threw (${(e && e.message) || e})`); } }
-  if (durableDue) { durableDue = false; trimBuffer(); persistNow(); }
-  if (JOURNAL) JOURNAL.flush();   // B-cd4b: the input's said lines in the file (ONE append) before any of them is said
+  const must = durableDue; durableDue = false;
+  onDisk(must);   // B-cd4b: the input's lines in the file (ONE append) before any of them is said
   const out = batchOut; batchOut = [];
   if (out.length) { try { process.stdout.write(out.join('\n') + '\n'); } catch {} }
 }
 /** the line just appended changes what the conversation is: in the file before it is said (at the batch's end, or now) */
-function durable() { if (batchDepth) durableDue = true; else { trimBuffer(); persistNow(); } }
+function durable() { if (batchDepth) durableDue = true; else onDisk(true); }
 function record(type, fields = {}) {
   if (type === 'input_handover' || type === 'queue_dropped') noteHandWord(type, fields);   // B-5a4d's root: the verdict into its record, on disk before it is said
   const line = JSON.stringify({ type, ...fields });
@@ -1502,7 +1518,7 @@ function sayFence(id) {
   buffer += line + '\n';
   JOURNAL.add(line + '\n');
   say(line);
-  const t = setTimeout(() => { const at = buffer.indexOf(line + '\n'); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(); }, FENCE_KEEP_MS);
+  const t = setTimeout(() => { const at = buffer.indexOf(line + '\n'); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(true); }, FENCE_KEEP_MS);
   if (t && t.unref) t.unref();
 }
 
@@ -1791,7 +1807,7 @@ function forwardUser(line, o, buffered) {
   if (mid && (copies.has(mid) || HR.has(mid))) { noteWritten(mid); startingCopies.push(mid); } // its own turn's user record is its witness (the init); a «Send again» pressed while nothing runs has a record and no copy (B-3a40)
   if (!sendChild(line)) return false;   // r14967 C1: refused (said by its kind) — no history line for it
   if (mid && placeOf(mid).crossed) { reachesHere(mid); writeRecords(); }   // B-3a40: a «Send again» that waited through a clear runs as a turn of its own
-  if (buffered) { buffer += line + '\n'; schedulePersist(); }
+  if (buffered) laid(line);
   return true;
 }
 
@@ -1859,13 +1875,12 @@ function copyLineOf(o, msgId, ts, cliUuid, handNo = 0) {
 function recordPersonFrame(o, msgId, cliUuid) {
   const ts = new Date().toISOString();
   const line = copyLineOf(o, msgId, ts, cliUuid);
-  buffer += line + '\n';
+  laid(line);
   copies.set(msgId, { line, ts, cliUuid, handNo: 0, settled: false });
   // only a SETTLED copy leaves the map (a pending one is pinned in the ring and its files are kept)
   if (copies.size > 64) for (const [k, c] of copies) { if (copies.size <= 64) break; if (c.settled) copies.delete(k); }
   const evicted = KC.capDir(KEPT_DIR);
   if (evicted.length) log(`the kept pictures passed ${KC.CAP_BYTES / 1048576} MB — the oldest ${evicted.length} file(s) evicted (their copies draw «no longer kept»)`);
-  schedulePersist();
   return true;
 }
 /** Replace a copy's line in the buffer (an edit, a hand-over number). */
@@ -1873,8 +1888,8 @@ function replaceCopyLine(msgId, next) {
   const c = copies.get(msgId);
   if (!c || c.line === next) return;
   const at = buffer.lastIndexOf(c.line + '\n');
-  if (at >= 0) { buffer = buffer.slice(0, at) + next + '\n' + buffer.slice(at + c.line.length + 1); schedulePersist(); }
-  else { buffer += next + '\n'; schedulePersist(); }
+  if (at >= 0) { buffer = buffer.slice(0, at) + next + '\n' + buffer.slice(at + c.line.length + 1); ringEdited = true; schedulePersist(true); }
+  else laid(next);
   c.line = next;
 }
 /** The frame of `msgId` was just written to the CLI: its copy gets the next hand-over number. */
@@ -1939,7 +1954,7 @@ function handOver(line, { buffered = false, msgId = '', id = null, via = 'enter'
   if (stopHold) endStopHold("the person's message was handed to the turn");   // only the person's frames are handed (submitUser / the ⚡)
   noteWritten(msgId);
   if (!sendChild(line)) return;   // r14967 C1: refused (said by its kind, put back) — never counted handed, never a history line
-  if (buffered) { buffer += line + '\n'; schedulePersist(); }
+  if (buffered) laid(line);
   handed.push({ id: id || `h${++handSeq}-${process.pid}`, msgId, ts: Date.now(), phase: 'handed' });
   record('input_handover', { state: 'handed', msg_ids: msgId ? [msgId] : [], via });
   log(`handed a frame to the running turn (${via}, ${handed.length} not yet taken in)`);
@@ -3112,8 +3127,8 @@ function processLine(line) {
   // Append to buffer and tee to stdout. B-5a4d (the coordinator's law 2026-11-20 08:14Z): A LINE THAT CHANGES WHAT THE CONVERSATION
   // IS is in the file before it is said — a turn that STARTED (its init, a state word), a turn that ENDED (its result, a compaction's
   // boundary): a hub that restarts in the timer's window drew a turn with no end (the page «still working») or a running turn as
-  // idle (a state word lost; a text-only turn sends nothing that says it runs until its end). The lines that only fill a turn (its
-  // text, a tool's output) keep the timer: the stream brings the next ones and the file catches up.
+  // idle (a state word lost; a text-only turn sends nothing that says it runs until its end). Every line is appended before it is said
+  // (B-cd4b); for these the whole file is written instead where that append fails, for a line that only fills a turn the timer does it.
   buffer += line + '\n';
   if (JOURNAL) JOURNAL.add(line + '\n');   // B-cd4b: EVERY line the CLI says is in the file before it is said (a permission ask among them)
   if (msg && (msg.type === 'result' || (msg.type === 'system' && (msg.subtype === 'init' || msg.subtype === 'session_state_changed' || msg.subtype === 'compact_boundary')))) durable();
@@ -3526,7 +3541,7 @@ try {
         // restart-rebuilt history keeps the resolution.
         if (parsed.type === 'control_response') {
           if (parsed.response && typeof parsed.response.request_id === 'string') openAsks.delete(parsed.response.request_id);   // B-60a0 U3: answered — not open
-          buffer += line + '\n';
+          laid(line);
           durable();   // B-5a4d: an answered permission changes what the conversation is — in the file before anything follows it
         }
         // Large-frame FILE BYPASS (2.360.0, the 79928a2b 38MB poisoning): a

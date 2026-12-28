@@ -17,6 +17,11 @@
 // recovery) is said again. THE APPEND BUDGET: past APPEND_BUDGET bytes appended since the last whole rewrite (the rewrite keeps
 // failing while small appends still land: a nearly full disk) nothing more is appended, and that is said — the file the hub's
 // registration reads whole stays bounded.
+// WHERE IT STANDS, NOTHING IS WRITTEN WHOLE (row B-f955, 主开发 r18792 / r18805): the timer wrote the whole ring anew, half a megabyte and
+// more, every second or two of a chat that works, though each line stood in the file already; no reader needs the ring's own form (the
+// restore, its catch-up and its fence, an end's tail and a person's CLI all go by lines and places). So `stands()` keeps the timer still:
+// the whole file is written once REWRITE_AFTER bytes stand behind it (the ring's trim), at an orderly end, where an append failed, and
+// where the wrapper changed a line of its ring in its place.
 // THE FENCE (the restore's last gap — src/server/session-stdout.js): `_fence` is the one record a wrapper says ONLY when a hub asks
 // for it (`webui_fence`, written once its attach is connected). It is in the file AT ITS PLACE before it is said, so the restore
 // reads exactly what was said between its catch-up and its connect (dtach dropped it) and nothing the live stream also brings.
@@ -26,6 +31,7 @@ const FS = require('fs');
 const { closeWritten } = require('./fd-close.js');
 
 const APPEND_BUDGET = 4 * 1024 * 1024;   // bytes appended since the last whole rewrite, at most (the follow r1236)
+const REWRITE_AFTER = 256 * 1024;   // …and from here on the timer writes the whole file again: it holds the ring and at most this much more
 const FENCE_TYPE = '_fence';
 const FENCE_VERSION = 1;   // a wrapper's sidecar adverts `caps.fence` = this: the hub asks a fence of no other
 /** the fence record a wrapper says for a hub's ask (its id bounded: an ask's id is the hub's own random word) */
@@ -81,6 +87,8 @@ function create({ file, rewrite = null, say = () => { }, fs = FS, budget = APPEN
         return true;
       } catch (e) { fail(e); return false; }
     },
+    /** every line that was added is in the file, or goes there with the next flush, and little stands behind the last whole one: no whole rewrite is due */
+    stands() { return armed && since + pending.length < REWRITE_AFTER; },
     /** the wrapper's whole rewrite RENAMED its ring over the file: the descriptor names the replaced file — forgotten; armed, its
      *  budget and its episodes begun again */
     rewritten() { pending = ''; armed = true; since = 0; failedSaid = false; overSaid = false; fd = closeWritten(fd, where, say); },
@@ -233,4 +241,24 @@ function exitGap(cu, live, fed = '') {
   return fenceGap({ ...cu, text: whole + EXIT_MARK + '\n' }, EXIT_MARK, live, fed);
 }
 
-module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, ANSWER_ASK, answerIn, fenceLine, fenceAsk, fenceGap, sinceConnect, splitGoodbye, unmetSaid, dropSaid, dropTornHead, exitGap, endMarkIn };
+// THE PIECES OF AN ANSWER ARE JOINED (row B-f955, 主开发 r18792 / r18805). A program writes its answer in up to a hundred pieces a second, and each was a line of its own, in the file and to the hub, whose one thread reads
+// them for every conversation that writes. The first goes at once; what comes in the PIECE_MS behind it is held and goes as ONE line of the same form, with more letters. Nothing else may stand before a held piece that was
+// said before it: the wrapper asks `now()` in front of every other line, and where it ends.
+const PIECE_MS = 100;
+/** `write(record)` puts one line down and says it · `add(key, text, make)`: a piece of the text `key`, `make(text)` its line · `alone`: a piece of another text sends what is held first (where the order between two texts says
+ *  something: ACP, whose thought closes the text before it) */
+function createPieces({ write, ms = PIECE_MS, alone = false } = {}) {
+  const held = new Map(); let t = null;
+  const now = () => { if (!held.size) return; const all = [...held.values()]; held.clear(); for (const h of all) write(h.make(h.text)); };
+  const wait = () => { t = setTimeout(() => { t = null; if (held.size) { now(); wait(); } }, ms); };
+  return {
+    now,
+    add(key, text, make) {
+      if (alone && held.size && !held.has(key)) now();
+      const h = held.get(key);
+      if (h) h.text += text; else if (t) held.set(key, { text, make }); else { write(make(text)); wait(); }
+    },
+  };
+}
+
+module.exports = { create, createPieces, PIECE_MS, REWRITE_AFTER, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, ANSWER_ASK, answerIn, fenceLine, fenceAsk, fenceGap, sinceConnect, splitGoodbye, unmetSaid, dropSaid, dropTornHead, exitGap, endMarkIn };

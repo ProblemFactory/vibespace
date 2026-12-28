@@ -7,7 +7,7 @@
 //  ② A KILL NEVER BEATS IT: the wrapper SIGKILLed the moment the ask is said — the file holds it; RED: the journal cut ⇒ it does not
 //  ③ NEVER AN APPEND ONTO A PREVIOUS LIFE: a stale file before the start — the first said line makes the file the ring; RED: the
 //     journal armed from its start ⇒ the previous life's line stays under the new one
-//  ④ A WHOLE REWRITE BETWEEN: a line appended, the ring renamed over the file (a durable result), a line said after — in the new
+//  ④ A WHOLE REWRITE BETWEEN: a line appended, the ring renamed over the file (once 256 KB stand behind the last one: row B-f955), a line said after — in the new
 //     file; RED: the descriptor kept across the rename ⇒ the line goes to the replaced file
 //  ⑤ THE FENCE, the wrapper's half: `webui_fence` answered by `_fence` in the file at its place, never acked, never the CLI's,
 //     kept across a whole rewrite while it rides the ring, gone after its keep; the sidecar adverts caps.fence
@@ -139,6 +139,9 @@ const TOOL = { type: 'assistant', message: { id: 'msg-tool', role: 'assistant', 
 const EVENT = { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'x' } } };
 const RESULT = { type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: 's' };
 const isAsk = (r) => r.type === 'control_request' && r.request_id === 'perm-1';
+// the whole file is written once src/said-journal.js REWRITE_AFTER bytes stand behind the last whole one (row B-f955): a line of that size, and the wrapper with a short timer
+const BIG = TEXT('B'.repeat(SJ.REWRITE_AFTER + 1000), 'msg-BIG'), isBig = (r) => r.message && r.message.id === 'msg-BIG', QUICK = anchored(cwSrc, 'FOLLOWED_MS ? 250 : 2000)', 'FOLLOWED_MS ? 250 : 20)', 'a short timer');
+const inoOf = (f) => { try { return fs.statSync(f).ino; } catch { return 0; } };
 
 try {
   console.log('— ① EVERY SAID LINE IS IN THE FILE WHEN IT IS SAID · ② A KILL NEVER BEATS IT');
@@ -191,48 +194,45 @@ try {
       const step = async (line, pred) => { c.say([line]); await until(() => !!saidOf(c, pred)); return saidOf(c, pred); };
       await step(TEXT('W-ARM'), (r) => r.message && r.message.id === 'msg-W-ARM');
       const a2 = await step(TEXT('W-APPENDED'), (r) => r.message && r.message.id === 'msg-W-APPENDED');   // an append: the descriptor opened
-      const ino0 = (() => { try { return fs.statSync(c.buf).ino; } catch { return 0; } })();
-      await step(RESULT, (r) => r.type === 'result');   // durable: the ring renamed over the file
-      const ino1 = (() => { try { return fs.statSync(c.buf).ino; } catch { return 0; } })();
+      const ino0 = inoOf(c.buf);
+      await step(RESULT, (r) => r.type === 'result'); const still = inoOf(c.buf) === ino0;   // a turn's end: appended like any other line, no whole file for it
+      await step(BIG, isBig); await until(() => inoOf(c.buf) !== ino0, 5000);   // the ring renamed over the file
+      const ino1 = inoOf(c.buf);
       const b = await step(TEXT('W-AFTER'), (r) => r.message && r.message.id === 'msg-W-AFTER');
       await c.end();
-      return { appended: !!(a2 && a2.inFile), renamed: ino0 !== ino1, after: !!(b && b.inFile) };
+      return { appended: !!(a2 && a2.inFile), still, renamed: ino0 !== ino1, after: !!(b && b.inFile) };
     };
-    const g = await life(REPO);
-    const r = await life(mirror('keeps-fd', { 'src/said-journal.js': anchored(sjSrc, "overSaid = false; fd = closeWritten(fd, where, say); },", "overSaid = false; },", 'the descriptor kept') }));
-    ok(g.appended && g.renamed && g.after, 'a line appended, the ring renamed over the file (a durable result), a line said after it — in the NEW file the moment it is said', g);
+    const g = await life(mirror('quick', { [CW]: QUICK }));
+    const r = await life(mirror('keeps-fd', { [CW]: QUICK, 'src/said-journal.js': anchored(sjSrc, "overSaid = false; fd = closeWritten(fd, where, say); },", "overSaid = false; },", 'the descriptor kept') }));
+    ok(g.appended && g.still && g.renamed && g.after, 'a line appended, a turn\'s end appended too, then the ring renamed over the file (256 KB stood behind it), a line said after it — in the NEW file the moment it is said', g);
     ok(r.renamed && !r.after, 'RED: the descriptor kept across the rename ⇒ the line said after it went to the replaced file', r);
   }
 
   console.log('— ⑤ THE FENCE, the wrapper\'s half');
   {
-    const c = await runClaude(REPO);
+    const c = await runClaude(mirror('fence-quick', { [CW]: QUICK }));
     c.say([TEXT('F-ARM')]); await until(() => !!saidOf(c, (r) => r.message && r.message.id === 'msg-F-ARM'));
     const acks0 = c.said.filter((e) => e.r.type === '_stdin_ack').length;
     c.send(JSON.parse(SJ.fenceAsk('F-1')));
     await until(() => !!saidOf(c, (r) => r.type === SJ.FENCE_TYPE && r.id === 'F-1'));
     const fe = saidOf(c, (r) => r.type === SJ.FENCE_TYPE && r.id === 'F-1');
-    c.say([RESULT]); await until(() => !!saidOf(c, (r) => r.type === 'result'));   // a whole rewrite while the fence rides the ring
+    const inoF = inoOf(c.buf); c.say([BIG]); await until(() => inoOf(c.buf) !== inoF, 5000); const whole = inoOf(c.buf) !== inoF;   // a whole rewrite while the fence rides the ring
+    c.say([RESULT]); await until(() => !!saidOf(c, (r) => r.type === 'result'));
     const f = readFile(c.buf), fAt = f.indexOf(SJ.fenceLine('F-1') + '\n'), rAt = f.indexOf(JSON.stringify(RESULT) + '\n');
-    const acks = c.said.filter((e) => e.r.type === '_stdin_ack').length - acks0;   // the fence's frame and the say: ONE ack, the say's
+    const acks = c.said.filter((e) => e.r.type === '_stdin_ack').length - acks0;   // the fence's frame and two says: TWO acks, the says'
     let caps = {}; try { caps = JSON.parse(readFile(c.side)).caps || {}; } catch { }
     const cli = readFile(c.cap);
     await c.end();
-    ok(!!fe && fe.inFile && fAt >= 0 && rAt > fAt && acks === 1 && !/webui_fence/.test(cli) && caps.fence === SJ.FENCE_VERSION,
+    ok(!!fe && fe.inFile && whole && fAt >= 0 && rAt > fAt && acks === 2 && !/webui_fence/.test(cli) && caps.fence === SJ.FENCE_VERSION,
       `a hub's \`webui_fence\` is answered by \`_fence\` in the file at its place the moment it is said, kept there by a whole rewrite while it rides the ring; never acked, never the CLI's; the sidecar adverts caps.fence ${caps.fence}`, { fe: !!fe && fe.inFile, fAt, rAt, acks, cliGotIt: /webui_fence/.test(cli), caps });
     // its keep: a wrapper whose FENCE_KEEP_MS is 50 — the fence leaves the ring, and the next whole rewrite leaves it out
     const k = await runClaude(mirror('fence-keep', { [CW]: anchored(cwSrc, 'const FENCE_KEEP_MS = 10000;', 'const FENCE_KEEP_MS = 50;', 'a short keep') }));
     k.say([TEXT('K-ARM')]); await until(() => !!saidOf(k, (r) => r.message && r.message.id === 'msg-K-ARM'));
     k.send(JSON.parse(SJ.fenceAsk('F-2'))); await until(() => !!saidOf(k, (r) => r.type === SJ.FENCE_TYPE && r.id === 'F-2'));
     const kept = readFile(k.buf).includes(SJ.fenceLine('F-2') + '\n');
-    let gone = false;
-    for (let n = 0; n < 400 && !gone; n++) {   // one durable result after another (each a whole rewrite) until the keep has passed — what happened, never a clock
-      const res = { ...RESULT, result: `keep-${n}` };
-      k.say([res]); await until(() => !!saidOf(k, (r) => r.type === 'result' && r.result === `keep-${n}`));
-      gone = !readFile(k.buf).includes(SJ.fenceLine('F-2'));
-    }
+    const gone = !!(await until(() => !readFile(k.buf).includes(SJ.fenceLine('F-2')), 8000));   // the ring lost a line in its place: that alone has the whole file written, soon
     await k.end();
-    ok(kept && gone, 'its keep passed, the fence left the ring: the next whole rewrite leaves it out of the file', { kept, gone });
+    ok(kept && gone, 'its keep passed, the fence left the ring, and the file is written whole without it', { kept, gone });
   }
 
   console.log('— ⑥ THE CODEX WRAPPER: every record it says is in the file when said; its fence');
@@ -568,15 +568,10 @@ setInterval(() => {}, 1e3);
   {
     // a comment's whole line goes FIRST: one that names `fs/*` opens no block (it hid two hundred lines of the ACP wrapper from this walk)
     const strip = (t) => t.replace(/^[ \t]*\/\/[^\n]*/gm, '').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
-    // a ring add is SAID when the journal takes it on its line or the next; the rest are never said (their reasons) — and every
-    // stdout write goes after the journal's flush or is a transport record (never in the ring)
+    // a ring add goes to the journal on its line or the next, also one that is never said (the claude wrapper's `laid`: a held copy, a frame's body, an answered permission; row B-f955); the rest have their reasons —
+    // and every stdout write goes after the journal's flush (`onDisk` there) or is a transport record (never in the ring)
     const NOT_SAID = { [CW]: [
       ['KC.pinnedLines(', null, 1, 'the trim\'s pins: a held copy\'s line written again at the head'],
-      ["if (buffered) { buffer += line + '\\n'; schedulePersist(); }", null, 2, 'a frame-file body and a handed frame\'s body: the CLI\'s input, never said'],
-      ["buffer += line + '\\n';", 'copies.set(msgId', 1, 'a held copy: never said (B-5a4d: written with its queue record)'],
-      ["else { buffer += next + '\\n'; schedulePersist(); }", null, 1, 'a held copy\'s edit: never said'],
-      ["{ buffer += c.line + '\\n'; schedulePersist(); }", null, 1, 'a held copy written again: its message, marked «Not confirmed», is one the program has after all (row B-4f35): never said'],
-      ["buffer += line + '\\n';", 'durable();', 1, 'an answered permission (stdin): never said (B-5a4d: durable)'],
       ["type: '_remote_state'", null, 3, 'a transport record (filtered before the normalizer, never in the ring): connected, reconnecting, and the may-run end (B-0bd4 U2 (b), endMayRun)'],
       ['const TAIL_JS = ', null, 1, 'the transcript tail reader\'s OWN stdout (B-5a4d root, unit 2: a script the wrapper runs in a child of its own) — the child\'s pipe back to the wrapper, never the wrapper\'s stdout nor its ring'],
     ], [CX]: [
@@ -592,14 +587,14 @@ setInterval(() => {}, 1e3);
       ['JSON.stringify(ack)', null, 1, 'the stdin ack (transport)'],
       ["type: '_stdin_ack', timestamp: Date.now(), reads: true", null, 1, 'the word that it reads (transport; row B-fea9)'],
     ] };
-    const SAID = { [CW]: 4, [CX]: 2, [AW]: 2, [AG]: 2 };
+    const SAID = { [CW]: 5, [CX]: 2, [AW]: 2, [AG]: 2 };
     const census = (rel, src) => {
       const L = strip(src).split('\n'), next = (i) => { for (let k = i + 1; k < L.length; k++) if (L[k].trim()) return L[k]; return ''; };
       let said = 0; const unlisted = [], seen = new Map();
       const classify = (ln, i, what) => { const row = NOT_SAID[rel].find(([a, b]) => ln.includes(a) && (b === null || next(i).includes(b))); if (!row) unlisted.push(`${rel}:${i + 1} (${what})`); else seen.set(row, (seen.get(row) || 0) + 1); };
       L.forEach((ln, i) => {
         if (/\bbuffer \+= /.test(ln)) { if (ln.includes('JOURNAL.add(') || next(i).includes('JOURNAL.add(')) said++; else classify(ln, i, 'a ring add'); }
-        if (/process\.stdout\.write\(/.test(ln) && !L.slice(Math.max(0, i - 6), i + 1).some((x) => x.includes('JOURNAL.flush()'))) classify(ln, i, 'a stdout write');
+        if (/process\.stdout\.write\(/.test(ln) && !L.slice(Math.max(0, i - 6), i + 1).some((x) => x.includes('JOURNAL.flush()') || x.includes('onDisk('))) classify(ln, i, 'a stdout write');
       });
       return { said, unlisted, wrong: NOT_SAID[rel].filter((row) => (seen.get(row) || 0) !== row[2]).map((row) => `«${row[0]}» ${seen.get(row) || 0} of ${row[2]}`) };
     };
@@ -840,7 +835,8 @@ setInterval(() => { }, 1e3);
   const REL_AW = frozen('data/bin/acp-wrapper.js'), cutIn = (src, from, to) => { const a = src.indexOf(from), b = a < 0 ? -1 : src.indexOf(to, a); if (b < 0) throw new Error(`fixture: «${from}» is not there`); return src.slice(a, b + to.length); };
   const OLDER = anchored(splice(splice(awSrc, "let buffer = '';\nlet writeTimer = null;\n", '// replaced, never rewritten in place (ci358-reds item 7)', cutIn(REL_AW, "let buffer = '';", '\n}\n'), 'the ACP ring and its file'),
     'function writeRecord(rec) {', 'function record(kind', cutIn(REL_AW, 'function writeRecord(rec) {', '\n}\n'), 'the ACP writer'), "      if (msg && typeof msg === 'object' && msg.type === 'webui_fence') { if (JOURNAL) sayFence(msg.id); continue; }", '      ', 'the ACP fence verb');
-  const byHand = (src) => anchored(src, '? 250 : 1000); }', '? 250 : 60000); }', 'the ACP timer') + "\nprocess.on('SIGUSR2', () => persistBuffer());\n";
+  // (…and nothing of row B-f955: its timer runs at each line, its pieces are a line each)
+  const byHand = (src) => anchored(anchored(anchored(src, '? 250 : 1000); }', '? 250 : 60000); }', 'the ACP timer'), 'if (!edited && JOURNAL && JOURNAL.stands()) return; ', '', 'the timer at each line'), 'const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, alone: true }) : null;', 'const PIECES = null;', 'each piece a line') + "\nprocess.on('SIGUSR2', () => persistBuffer());\n";
   const olderRoot = mirror('acp-older', { [AW]: byHand(OLDER) });
   const REL_AG = frozen('data/bin/agy-wrapper.js'), olderAgy = mirror('agy-older', { [AG]: byHand(anchored(splice(splice(agSrc, "let buffer = '', writeTimer = null, metaTimer = null;\n", '// THE SIDECAR IS REPLACED, NEVER REWRITTEN IN PLACE', cutIn(REL_AG, "let buffer = '',", 'catch { } }\n'), 'the Antigravity ring and its file'),
     'function writeRecord(rec) {', 'function record(kind', cutIn(REL_AG, 'function writeRecord(rec) {', '\n}\n'), 'the Antigravity writer'), "      if (msg && typeof msg === 'object' && msg.type === 'webui_fence') { if (JOURNAL) sayFence(msg.id); continue; }", '      ', 'the Antigravity fence verb')) });

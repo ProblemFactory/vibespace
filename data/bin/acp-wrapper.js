@@ -207,7 +207,7 @@ function sayFence(id) {
   buffer += `${line}\n`;
   JOURNAL.add(`${line}\n`); JOURNAL.flush();
   try { process.stdout.write(`${line}\n`); } catch {}
-  const t = setTimeout(() => { const at = buffer.indexOf(`${line}\n`); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(); }, FENCE_KEEP_MS);
+  const t = setTimeout(() => { const at = buffer.indexOf(`${line}\n`); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(true); }, FENCE_KEEP_MS);
   if (t && t.unref) t.unref();
 }
 // r4578 (主开发's ruling — a buffer is not a durable record): the buffer file asks no sync on any road
@@ -224,12 +224,15 @@ function persistBuffer() {
 }
 // replaced, never rewritten in place (ci358-reds item 7): a hub read between writeFileSync's truncate and its bytes saw an
 // EMPTY sidecar (wrapperCaps 'no-sidecar') — the temp file is renamed over it, a reader sees the old record or the new
+let metaText = '';   // the side file as this process wrote it last
 function persistMeta() {
   metaTimer = null;
+  const text = JSON.stringify(meta); if (text === metaText) return;   // nothing in it changed: nothing written, nothing synced (row B-f955)
   const tmp = `${metaFile}.${process.pid}.tmp`;
-  try { fs.mkdirSync(path.dirname(metaFile), { recursive: true }); renameSynced(tmp, metaFile, JSON.stringify(meta), { where: 'the session meta sidecar', say: log }); } catch { try { fs.unlinkSync(tmp); } catch {} }   // B-bcb8 unit B: synced before its name
+  try { fs.mkdirSync(path.dirname(metaFile), { recursive: true }); renameSynced(tmp, metaFile, text, { where: 'the session meta sidecar', say: log }); metaText = text; } catch { try { fs.unlinkSync(tmp); } catch {} }   // B-bcb8 unit B: synced before its name
 }
-function schedulePersist() { if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000); }   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
+/** the whole file, soon: where a line of the ring was `edited`, or the journal does not stand (src/said-journal.js `stands`: a line that was appended is in the file already) */
+function schedulePersist(edited = false) { if (!edited && JOURNAL && JOURNAL.stands()) return; if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000); }   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
 /** THE RECEIPTS ROAD (lane human-cli r3): a receipt is the WRITER's, never a replayed record — the buffer is what a
  *  conversation replays to a person. The ack a frame asked for (`webui_receipt`: the person's CLI never stays attached)
  *  and a torn line's nack go to <id>.receipts beside the buffer (the last 50, rewritten whole; removed when this wrapper
@@ -250,7 +253,10 @@ function scheduleMeta() { if (!metaTimer) metaTimer = setTimeout(persistMeta, 20
 /** B-b79a: who waits is in the file the moment it changes (`left`, below): this process may be ended from outside the next */
 function writeMetaNow() { if (metaTimer) clearTimeout(metaTimer); persistMeta(); }
 
-function writeRecord(rec) {
+const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, alone: true }) : null;   // a text that grows, joined for a tenth of a second (row B-f955)
+/** a line of its own: what is held of a text goes first, so the order stays the agent's */
+function writeRecord(rec) { if (PIECES) PIECES.now(); putRecord(rec); }
+function putRecord(rec) {
   const line = JSON.stringify(rec);
   buffer += `${line}\n`;
   if (JOURNAL) { JOURNAL.add(`${line}\n`); JOURNAL.flush(); }   // B-54e3: in the file (the said journal's append) before it is said
@@ -1049,11 +1055,15 @@ async function handleInput(msg) {
 }
 
 // ── agent → client traffic ──
+/** a plain piece of the agent's text or thinking, which says nothing but its letters → which text it is of; null: a line of its own. One text at a time: a thought closes the text before it */
+const pieceOf = (u) => { const c = u && u.content; return (u.sessionUpdate === 'agent_message_chunk' || u.sessionUpdate === 'agent_thought_chunk') && c && c.type === 'text' && typeof c.text === 'string' && Object.keys(c).length === 2 && Object.keys(u).every((k) => k === 'sessionUpdate' || k === 'messageId' || k === 'content') ? `${u.sessionUpdate}\n${u.messageId || ''}` : null; };
 function handleUpdate(params) {
   const update = params?.update || {};
   const kind = update.sessionUpdate;
   const behind = kind === 'config_option_update' || (kind === 'current_mode_update' && !!update.modeId);   // a `config` record follows, with what the window shows (B-b79a: these are the agent's own words)
-  record('update', { sessionId: params?.sessionId || meta.sessionId, update, ...(replaying ? { replay: true } : {}), ...(behind ? { configBehind: true } : {}) });
+  const of = { sessionId: params?.sessionId || meta.sessionId }, more = replaying ? { replay: true } : {}, piece = PIECES ? pieceOf(update) : null;
+  if (piece) PIECES.add(`${piece}\n${of.sessionId}\n${!!replaying}`, update.content.text, (text) => ({ ts: now(), type: 'acp', kind: 'update', ...of, update: { ...update, content: { type: 'text', text } }, ...more }));
+  else record('update', { ...of, update, ...more, ...(behind ? { configBehind: true } : {}) });
   if (kind === 'plan') {
     meta.todos = asArray(update.entries).map((e) => ({ content: String(e?.content || ''), status: e?.status === 'in_progress' ? 'in_progress' : e?.status === 'completed' ? 'completed' : 'pending', priority: e?.priority || null })).filter((t) => t.content);
     scheduleMeta();
@@ -1111,12 +1121,16 @@ function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own ex
   // B-882d's wider gap (主开发 r9147 (3)): the pair the hub reads in the last record (src/exit-facts.js), as chat-wrapper writes it — the child's
   // own exit code and the signal that ended it (null = it exited by itself); none when no child ended (a spawn that failed, a refused start)
   if (childEnd) { meta.childExitCode = Number.isInteger(childEnd.code) ? childEnd.code : null; meta.childExitSignal = childEnd.signal || null; }
+  if (PIECES) PIECES.now();
   if (writeTimer) clearTimeout(writeTimer);
   if (metaTimer) clearTimeout(metaTimer);
   persistBuffer(); persistMeta();
   log(`session ended code=${code}`);
   process.exit(code ?? 0);
 }
+
+// its own signal: what is held of a text goes into the file, then it ends as it ever did
+for (const [sig, n] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) process.on(sig, () => { try { if (PIECES) PIECES.now(); } catch { } process.exit(128 + n); });
 
 function startChild() {
   try {

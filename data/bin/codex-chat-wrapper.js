@@ -32,7 +32,9 @@ function log(msg) {
   } catch {}
 }
 
-function writeRecord(record) {
+/** a line of its own: what is held of an answer goes first (PIECES), so the order stays the program's */
+function writeRecord(record) { if (PIECES) PIECES.now(); putRecord(record); }
+function putRecord(record) {
   const line = JSON.stringify(record);
   buffer += `${line}\n`;
   if (JOURNAL) { JOURNAL.add(`${line}\n`); JOURNAL.flush(); }   // B-cd4b: in the file (the said journal's append) before it is said
@@ -507,6 +509,7 @@ let writeTimer = null;
 let SJ = null; try { SJ = require(path.join(__dirname, '..', '..', 'src', 'said-journal.js')); } catch { SJ = null; }
 const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => { if (writeTimer) { clearTimeout(writeTimer); } persistBuffer(); }, say: log }) : null;
 if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this wrapper's fence (session-stdout's gate)
+const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord }) : null;   // a text that grows, joined for a tenth of a second (row B-f955)
 // B-60a0 U4 (主开发 r14060): A MESSAGE THAT JUMPS THE QUEUE — the agent's head line, the words and the one kill road are src/jump-kill.js
 // (PURE, every wrapper's); the advert names the levels this wrapper serves (U2's contract: the hub reads it). None on a paired machine's
 // transport, and none rides that road: the hub's door refuses a jump to that machine (r14768).
@@ -522,10 +525,10 @@ function sayFence(id) {
   buffer += `${line}\n`;
   JOURNAL.add(`${line}\n`); JOURNAL.flush();
   try { process.stdout.write(`${line}\n`); } catch {}
-  const t = setTimeout(() => { const at = buffer.indexOf(`${line}\n`); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(); }, FENCE_KEEP_MS);
+  const t = setTimeout(() => { const at = buffer.indexOf(`${line}\n`); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(true); }, FENCE_KEEP_MS);
   if (t && t.unref) t.unref();
 }
-let metaTimer = null;
+let metaTimer = null, metaText = '';   // metaText: what this process wrote last
 let nextId = 1;
 let pendingRequests = new Map();
 let pendingServerRequests = new Map();
@@ -561,14 +564,18 @@ function persistBuffer() {
 // EMPTY sidecar (wrapperCaps 'no-sidecar') — the temp file is renamed over it, a reader sees the old record or the new
 function persistMeta() {
   metaTimer = null;
+  const text = JSON.stringify(meta); if (text === metaText) return;   // nothing in it changed: nothing written, nothing synced (row B-f955)
   const tmp = `${metaFile}.${process.pid}.tmp`;
   try {
     fs.mkdirSync(path.dirname(metaFile), { recursive: true });
-    renameSynced(tmp, metaFile, JSON.stringify(meta), { where: 'the session meta sidecar', say: log });   // B-bcb8 unit B: synced before its name
+    renameSynced(tmp, metaFile, text, { where: 'the session meta sidecar', say: log });   // B-bcb8 unit B: synced before its name
+    metaText = text;
   } catch { try { fs.unlinkSync(tmp); } catch {} }
 }
 
-function schedulePersist() {
+/** the whole file, soon: where a line of the ring was `edited`, or the journal does not stand (src/said-journal.js `stands`: a line that was appended is in the file already) */
+function schedulePersist(edited = false) {
+  if (!edited && JOURNAL && JOURNAL.stands()) return;
   if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000);   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
 }
 /** THE RECEIPTS ROAD (lane human-cli r3): a receipt is the WRITER's, never a replayed record — the buffer is what a
@@ -877,6 +884,12 @@ function noteTurnEffort(next, why) {
 const historyWord = () => meta.historyMode || 'unsaid', TURN_ENDS = new Set(['task_complete', 'turn_aborted', 'task_failed']);
 function emitTaskEvent(type, payload = {}) {
   record('event_msg', { type, ...payload, ...(TURN_ENDS.has(type) ? { webui_history_mode: historyWord() } : {}) });
+}
+
+/** a piece of a text that grows (an answer, its thinking, a command's output): `at` = the item it is of. Joined with those right behind it (src/said-journal.js createPieces) */
+function emitPiece(type, at, delta) {
+  const make = (text) => ({ timestamp: now(), type: 'event_msg', payload: { type, ...at, delta: text } });
+  if (PIECES) PIECES.add(`${type}\n${Object.values(at)[0]}`, delta, make); else writeRecord(make(delta));
 }
 
 function trackTask(callId, patch) {
@@ -1599,9 +1612,8 @@ function handleNotification(method, params) {
     const itemId = params?.itemId || params?.item_id || params?.id || 'agent';
     const delta = asString(params?.delta || params?.text || params?.message);
     if (!delta) return;
-    emitTaskEvent('agent_message_delta', { item_id: itemId, delta });
-    meta.streaming = true;
-    scheduleMeta();
+    emitPiece('agent_message_delta', { item_id: itemId }, delta);
+    if (!meta.streaming) { meta.streaming = true; scheduleMeta(); }
     return;
   }
   if (method === 'item/reasoning/textDelta' || method === 'item/reasoning/summaryTextDelta') {
@@ -1609,7 +1621,7 @@ function handleNotification(method, params) {
     const delta = asString(params?.delta || params?.text || params?.message);
     if (!delta) return;
     lastReasoningByItem.set(itemId, (lastReasoningByItem.get(itemId) || '') + delta);
-    emitTaskEvent('agent_reasoning_delta', { item_id: itemId, delta });
+    emitPiece('agent_reasoning_delta', { item_id: itemId }, delta);
     return;
   }
   if (method === 'item/reasoning/summaryPartAdded') {
@@ -1621,7 +1633,7 @@ function handleNotification(method, params) {
     const itemId = params?.itemId || params?.item_id || params?.id;
     const delta = asString(params?.delta || params?.output || params?.stdout);
     if (!itemId || !delta) return;
-    emitTaskEvent('exec_command_output_delta', { call_id: itemId, delta });
+    emitPiece('exec_command_output_delta', { call_id: itemId }, delta);
     return;
   }
   if (method === 'item/started' || method === 'item/completed') {
@@ -5316,6 +5328,7 @@ function finalizeExit(code, signal) {
   meta.childExitSignal = signal || null;   // which signal ended the app-server (null = it exited by itself)
   if (revertOut && !revertOut.answered) revertOut.answer({ refused: !revertOut.sent ? 'stopped' : remoteMayRun ? 'unanswered' : 'ended' });   // B-437e unit 3b: the program ended with a take-back out — said in the last records, never left open
   heldBack(true);
+  if (PIECES) PIECES.now();
   scheduleMeta();
   if (writeTimer) clearTimeout(writeTimer);
   if (metaTimer) clearTimeout(metaTimer);
@@ -5368,6 +5381,7 @@ function onWrapperSignal(sig) {
       if (meta.childExitSignal === undefined) meta.childExitSignal = childExit.signal;
     }
     const recorded = overwriteIfPresent(metaFile, JSON.stringify(meta), { pad: true });
+    if (PIECES) PIECES.now();
     if (writeTimer) {
       clearTimeout(writeTimer); writeTimer = null;
       if (!overwriteIfPresent(bufferFile, buffer) && fs.existsSync(metaFile)) persistBuffer();

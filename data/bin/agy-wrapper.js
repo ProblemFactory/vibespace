@@ -153,7 +153,7 @@ function sayFence(id) {
   buffer += `${line}\n`;
   JOURNAL.add(`${line}\n`); JOURNAL.flush();
   try { process.stdout.write(`${line}\n`); } catch { }
-  const t = setTimeout(() => { const at = buffer.indexOf(`${line}\n`); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(); }, FENCE_KEEP_MS);
+  const t = setTimeout(() => { const at = buffer.indexOf(`${line}\n`); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(true); }, FENCE_KEEP_MS);
   if (t && t.unref) t.unref();
 }
 // r4578 (主开发's ruling — a buffer is not a durable record): the buffer file asks no sync on any road
@@ -172,8 +172,10 @@ function persistBuffer() {
 // it first, and a hub read in that instant (src/server/wrapper-files.js wrapperCaps) found it EMPTY — 'no-sidecar' — so the
 // ladder said a LIVE session had «no live inbox … on any reachable machine». The bytes go to a temp file beside it, renamed
 // over it: a reader sees the old record or the new one, whole.
-function persistMeta() { metaTimer = null; const tmp = `${metaFile}.${process.pid}.tmp`; try { fs.mkdirSync(path.dirname(metaFile), { recursive: true }); renameSynced(tmp, metaFile, JSON.stringify(meta), { where: 'the session meta sidecar', say: log }); } catch { try { fs.unlinkSync(tmp); } catch { } } }   // B-bcb8 unit B: synced before its name
-function schedulePersist() { if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000); }   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
+let metaText = '';   // the side file as this process wrote it last
+function persistMeta() { metaTimer = null; const text = JSON.stringify(meta); if (text === metaText) return; /* nothing in it changed: nothing written, nothing synced (row B-f955) */ const tmp = `${metaFile}.${process.pid}.tmp`; try { fs.mkdirSync(path.dirname(metaFile), { recursive: true }); renameSynced(tmp, metaFile, text, { where: 'the session meta sidecar', say: log }); metaText = text; } catch { try { fs.unlinkSync(tmp); } catch { } } }   // B-bcb8 unit B: synced before its name
+/** the whole file, soon: where a line of the ring was `edited`, or the journal does not stand (src/said-journal.js `stands`: a line that was appended is in the file already) */
+function schedulePersist(edited = false) { if (!edited && JOURNAL && JOURNAL.stands()) return; if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000); }   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
 /** THE RECEIPTS ROAD (lane human-cli r3; r4: this fourth chat wrapper too — ONE grammar across chat-wrapper / codex / acp /
  *  agy): a receipt is the WRITER's, never a replayed record — the buffer is what a conversation replays to a person. The
  *  ack a frame asked for (`webui_receipt`: the person's CLI never stays attached) and a torn line's nack go to
@@ -200,7 +202,10 @@ function rejectStdinLine(line) {
 function scheduleMeta() { if (!metaTimer) metaTimer = setTimeout(persistMeta, 200); }
 /** 主开发 r11875: the side file written AT ONCE (its own atomic write) — only where a turn opens and where a line is queued (a move's reading reads them) */
 function writeMetaNow() { if (metaTimer) clearTimeout(metaTimer); persistMeta(); }
-function writeRecord(rec) {
+const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, alone: true }) : null;   // a text that grows, joined for a tenth of a second (row B-f955)
+/** a line of its own: what is held of a text goes first, so the order stays the program's */
+function writeRecord(rec) { if (PIECES) PIECES.now(); putRecord(rec); }
+function putRecord(rec) {
   const line = JSON.stringify(rec);
   buffer += line + '\n';
   if (JOURNAL) { JOURNAL.add(line + '\n'); JOURNAL.flush(); }   // B-54e3: in the file (the said journal's append) before it is said
@@ -885,7 +890,7 @@ function handleEvent(line, from = null) {
     const key = `${s.conversation_id || sid}:${s.step_index}`;
     const closes = !stoppedChild(from) && noteStep(s, key);   // B-60a0 U2: the open-step ledger (a stopped process's steps are no turn's)
     if (s.step_type === 'agent_response') {
-      if (typeof s.text_delta === 'string' && s.text_delta) { record('update', { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', messageId: key, content: { type: 'text', text: s.text_delta } } }); if (!openBubbles.has(key)) openBubbles.set(key, from); }   // A2: the owner as first set
+      if (typeof s.text_delta === 'string' && s.text_delta) { const say = (text) => ({ ts: now(), type: 'acp', kind: 'update', sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', messageId: key, content: { type: 'text', text } } }); if (PIECES) PIECES.add(`${sid}\n${key}`, s.text_delta, say); else writeRecord(say(s.text_delta)); if (!openBubbles.has(key)) openBubbles.set(key, from); }   // A2: the owner as first set
       // W3: the bubble's END rides its DONE (or ERROR) step AFTER that step's own last chunk (the capture's steps 4, 6 and 12 carry
       // their final text on the DONE line), and only for a bubble that drew text
       if ((s.state === 'DONE' || s.state === 'ERROR') && openBubbles.has(key)) { openBubbles.delete(key); record('message_end', { sessionId: sid, messageId: key, how: s.state === 'DONE' ? 'done' : 'error' }); }
@@ -1914,6 +1919,7 @@ function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own ex
   // r9208 (1): …and the wrapper's OWN signal, as chat-wrapper records it (`wrapperSignal`): src/exit-facts.js reads it as the wrapper's fate — the row
   // says the signal, never «exit code 0» for an agy that only ended on the input this wrapper closed
   if (ownSignal) { meta.wrapperSignal = ownSignal.sig; meta.wrapperSignalAt = ownSignal.at; }
+  if (PIECES) PIECES.now();
   if (writeTimer) clearTimeout(writeTimer);
   if (metaTimer) clearTimeout(metaTimer);
   persistBuffer(); persistMeta();
