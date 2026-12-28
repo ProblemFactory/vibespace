@@ -37,6 +37,7 @@ const fs = require('fs');
 const path = require('path');
 const usageWrite = require('./usage-cache-write.js');
 const AGE = require('./kept-age.js');
+const RR = require('./run-reads.js');   // a write of ours that no wrapper of fs sees is told to whoever keeps answers (dropRun)
 const OTHER = require('./usage-other-writer.js');
 const SF = require('./store-folder.js');   // B-574d: the folder that is written is the folder that was read, by its device and the mount table
 const { dataWords } = require('./journal-place.js');   // B-ae8c unit 5 (主开发 r12537): the journal's word for a place under the data folder
@@ -168,8 +169,10 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   const whole = (t) => (typeof t === 'string' && parsed(t) ? t : null);
   /** the text the hub last knew in the file: what its landing may go over without a word (null: none, or torn bytes, which are kept aside first) */
   const diskOf = (n) => { const o = owing.get(n); return whole(o ? o.disk : reply ? reply.texts.get(n) : null); };
+  /** another text stands for this file from now on, and no call of this thread said so: a decision that runs asks it anew (a limit that is MET counts in its own step), and a round's read that is out asks this file again */
+  const another = (n) => RR.dropRun([fileOf(n)]);
   function hand(n) {
-    if (!W) return; const at = fileOf(n);
+    if (!W) return; const at = fileOf(n); another(n);
     W.dirty(at, { name: 'usage-readings.write', debounceMs: 0, makeDir: folder === null, onWritten: (good, e) => landed(n, good, e),
       produce: (o) => { const w = owing.get(n); if (!w) return null; if (skipped.has(n) && !(o && o.sync && isReading(n))) return o && o.sync ? null : LATER; w.out = w.text; return w.text; },   // a file that cannot be read waits for a pass that can; a stop waits for none: it tries, and the thread's look goes over nothing it cannot read
       ...(isReading(n) ? { look: { was: () => diskOf(n), found: (f) => foundAt(n, f), aside: usageWrite.TORN_MARK } } : {}) });
@@ -195,6 +198,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
       if (out == null) return;
       if (o.code !== null) log(`[usage-folder] ${PLACE} ${fileWord(n)}: saved`);
       if (o.disk === null) firsts.add(n); else firsts.delete(n);
+      another(n);   // what read the file before this landing read an older text of ours, and nothing says any more that it is one
       wentOver(n, o.disk);   // a pass that is out may have read it before this landing
       if (o.text === out) owing.delete(n); else { owing.set(n, { text: o.text, disk: out, since: now(), code: null }); hand(n); }
       for (const fn of savedHooks) { try { fn(n); } catch { } }
@@ -381,7 +385,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
       noteWords(n, text, textOf(n), replace); missed.delete(n); hold(n, text);
       if (own) own.set(n, { text, replace: true });   // a pass that is out began before it: it judges nothing of this file
       const code = held && o ? o.code : null, since = held && o ? o.since : now();
-      if (held && text === disk && !(o && o.out != null)) { owing.delete(n); return; }   // the file says it already
+      if (held && text === disk && !(o && o.out != null)) { owing.delete(n); another(n); return; }   // the file says it already
       owing.set(n, { text, disk, since, code, ...(o && o.out != null ? { out: o.out } : {}) }); hand(n);
       return;
     }

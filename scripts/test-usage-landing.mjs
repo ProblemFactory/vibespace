@@ -8,7 +8,7 @@
 //   ③ the status line writes while a text is on its way: both stand, held and on the disk (RED: no look before the rename: the tool's figure is lost); also
 //      a text that says all that the hub holds and more (RED), and one whose word reaches the loop behind its landing, waited for there by another store's flush (RED)
 //   ④ a text of the hub's own is never taken for another's: a pass that reads the older one that has just landed, a wall taken back meanwhile, a pass that read the file
-//      before a landing and ends after it (RED: the older text is back)
+//      before a landing and ends after it (RED: the older text is back), a round that had read it ahead of its decision (RED: it decides on the older figure)
 //   ⑤ a disk that refuses, or that does not answer: said once, shown as not saved yet, saved when it can; who told a person «read» hears which
 //   ⑥ a file that cannot be read is not written over: its account is not known until a pass reads it, or a person has set it aside; torn bytes are kept aside; a stop tries
 //      once more where the last read had failed
@@ -153,6 +153,17 @@ console.log('④ a text of the hub\'s own is never taken for another\'s');
   };
   const g = await slow(F), r = await slow(M.load('src/usage-cache-folder.js', anchored(fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), 'if (past.get(n)?.has(found)) {', 'if (false) {', 'landed-meanwhile'), 'landed-meanwhile'));
   ok(J(g) === J({ met: 100, held: 10, disk: 10 }), '④ …also a pass that had read the wall before the landing, and ends after it', g); ok(r.met === 100 && r.held === 100, '④ RED (such a pass is believed): the wall is back in what the hub holds', r);
+  // a round of the hub reads its files ahead of its decision (src/run-reads.js): it read this one while a limit was in the writer's hands, and its other file does not come yet; the limit lands, and then the round decides
+  const RR = require(path.join(REPO, 'src/run-reads.js')), round = async (by) => {
+    const w = world({ by }); const measuredAt = Date.now() - 60e3; w.write({ fiveHour: { utilization: 0.2, resetsAt: FIVE, measuredAt }, sevenDay: { utilization: 0.3, resetsAt: WEEK, measuredAt }, scopedWeekly: [{ name: 'Made Up', utilization: 0.1, resetsAt: WEEK, measuredAt }] }); await w.over(); RR.watch(w.dir, { flat: true }); const other = path.join(w.dir, 'sub-bbbb2222.json'); fs.copyFileSync(w.file, other);
+    let open; const gate = new Promise((r) => { open = r; }); let read = 0;
+    const fsp = { ...fs.promises, readFile: async (p, ...a) => { if (String(p) === other) await gate; const text = await fs.promises.readFile(p, ...a); if (String(p) === w.file) read++; return text; } };
+    w.hang(); w.write({ fiveHour: { utilization: 1, resetsAt: FIVE } }); await w.inHand(); const decided = RR.lane('a round of the suite', { fsp, log() { } }).ahead(() => lane(W.readCacheJson(w.file, { via: RR }), 'plan:5h'), { texts: [w.file, other] });
+    await until(() => read > 0, 'the round to read the file'); w.lift(); await w.over(); const disk = lane(w.disk(), 'plan:5h'); open();
+    return { disk, saw: (await decided).value };
+  };
+  const a = await round(F), b = await round(M.load('src/usage-cache-folder.js', anchored(fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), '      another(n);   // what read the file before this landing', '      // what read the file before this landing', 'told-nobody'), 'told-nobody'));
+  ok(J(a) === J({ disk: 100, saw: 100 }), '④ a round that had read the file before a limit landed in it asks it again, and decides on the limit', a); ok(J(b) === J({ disk: 100, saw: 20 }), '④ RED (a landing tells nobody): the round decides on the figure from before', b);
 }
 
 console.log('⑤ a disk that refuses, or does not answer');

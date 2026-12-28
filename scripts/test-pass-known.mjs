@@ -4,6 +4,7 @@
 //   ① a turn's end decides on what is kept, asks no disk on the loop, and everything that tells of the move is of the step of its landing
 //   ② a kept fact that is missing, or older than two minutes: nothing is decided, the decision is owed, one a pool, and made once the files have answered
 //   ③ a reading up to 30 s old chooses a member; a limit that is MET is never missed: it marks the member in the same step
+//     …also as the hub has it: the reading reaches the disk on the store writer's thread, and the pass in that step goes by it (主开发 r18964)
 //   ④ who paid, in the seconds of a move: the request, its reading and its refusal by ONE moment, when the request went out
 //   ⑤ a person's message to a conversation whose link is on its way goes out behind the landing; a Stop and five seconds end that wait
 //   ⑥ a continue nobody pressed goes out behind the landing
@@ -11,7 +12,7 @@
 //   (⑨ is test-pass-changed: the pool is changed while a move is out; its last legs, ⑩, ⑫ and ⑬ are test-pass-person: what a person does meanwhile; ⑪, ⑭ and ⑮ are test-pass-late: a sign-in that failed, one that stays refused, and what else a late landing meets)
 //   ⑧ the census: every write of a pool's link by the engine goes by the one road, but the two that are named
 // Every account, sign-in, link and reading is made up; a held disk is a promise in the leg's hand.
-import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import { anchored, scratch } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { checker } from './lib/check.mjs';
 import { REPO, read, sleep, until, quietly, ENG, scene } from './lib/payer-world.mjs';   // the world of the who-pays suites
 import { engineOf, ENGINE, engText, onTheLoop, NEVER, OLD, JUST } from './lib/looks-world.mjs';   // …with the hub's three keepers awake
@@ -21,6 +22,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify;
 const INPUT = 'src/server/user-input.js';
+const STAND = require('./fixtures/store-stand-writer.cjs'), ROOT = scratch('pass-known-lands');   // the store writer's thread, stood in for: it runs the thread's own writeJob
 
 console.log('① A LIMIT MET, AND THE TURN\'S END: decided on what is kept, told at the landing');
 {
@@ -81,6 +83,17 @@ console.log('③ A READING UP TO 30 s OLD CHOOSES; A LIMIT THAT IS MET IS NEVER 
   const g = await met(true), c = await met(false);
   ok(g.said === 0.1 && g.on === 'A' && g.rows === 'B>A per-session-switch', 'B is met at its limit while its reading of a minute ago says 10 %: the pass of that very turn\'s end leaves it', g);
   ok(c.said === 0.1 && c.on === 'B' && c.rows === '', 'CONTROL (the same turn, no limit met): the conversation stays on B', c);
+  // …AS THE HUB HAS IT (row B-574d U2b meets this row): the reading's write leaves the loop, so no call of fs says that B has another figure now; who hands it over does
+  const RR = require('../src/run-reads.js'), F = require('../src/usage-cache-folder.js'), SW = require('../src/store-writer.js'), says = RR.dropRun;
+  const handed = async (tells) => {
+    const S = STAND.make(path.join(ROOT, tells ? 'told' : 'untold')); F.landBy(SW.create({ log: { log() { }, warn() { }, error() { } }, workerPath: S.path })); let m; try { m = await talk(); } finally { F.landBy(null); }
+    await m.begins(); const held = () => JSON.parse(m.eng.usageFolder.kept(m.id.B + '.json').text).fiveHour.utilization, was = held();
+    if (!tells) RR.dropRun = () => { }; try { m.meets(); } finally { RR.dropRun = says; }
+    const step = { was, held: held(), moving: m.am.linkMoving(m.P, m.sid) }; await m.landed(); return { ...step, on: m.on(), lands: m.eng.usageFolder.lands };   // …and the turn still runs
+  };
+  const h = await handed(true), hx = await handed(false);
+  ok(h.lands && h.was === 0.1 && h.held === 1 && h.moving && h.on === 'A', 'the store writer lands the readings: the step in which B meets its limit goes by the figure it has just taken, and the conversation leaves B while its turn runs', h);
+  ok(hx.lands && hx.held === 1 && !hx.moving && hx.on === 'B', 'RED CONTROL (the hand-over tells nobody): that step decides on the figure from before the limit, and the conversation stays on B', hx);
 }
 
 console.log('④ WHO PAID, in the seconds of a move: the request, its reading and its refusal by one moment');

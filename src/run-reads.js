@@ -39,8 +39,8 @@
  *     billing link is written to it; is a row still not signed in before it is removed or handed to a sign-in) — calls
  *     forget(dir) first: it asks the mount itself, and its answer becomes the run's (src/accounts.js names each one; a folder
  *     it cannot NAME drops the whole run instead — dropRun());
- *   - A WRITE NO WRAPPER SEES that this thread waits on (a worker's write behind a synchronous flush — the store writer's,
- *     when the readings move there) calls dropRun() at its hand-off: every copy's memo goes;
+ *   - A WRITE NO WRAPPER SEES (a worker's: the store writer's, which lands the usage readings) calls dropRun() at its
+ *     hand-off and at its landing: every copy's memo goes;
  *   - NOT SEEN, and no writer does any of them today: a write to a PARENT of a watched folder (data/ itself renamed or
  *     removed); a second spelling of a folder watched before it existed (its realpath is taken only when it exists); a
  *     file: URL path, matched undecoded.
@@ -258,7 +258,7 @@ function arm() {
   n += install('closeSync', (orig) => function (...a) { G.fds.delete(a[0]); if (G.fdPaths) G.fdPaths.delete(a[0]); return orig.apply(this, a); });
   if (n) { try { require('module').syncBuiltinESMExports(); } catch { } }   // an ESM `import { writeFileSync } from 'fs'` sees the wrapper too
 }
-/** A WRITE NO WRAPPER SEES, handed off by this thread (a worker's write behind a synchronous flush; one of this process's own through fs.promises, at its
+/** A WRITE NO WRAPPER SEES (a worker's, at its hand-off and at its landing; one of this process's own through fs.promises, at its
  *  landing): every copy's memo goes. `paths`: where it wrote, so that a round's read that is out asks only those again (READ AHEAD); none: anywhere */
 function dropRun(paths = null) {
   const G = globalThis[KEY];
