@@ -8,7 +8,7 @@
 //   ④ a move that asks for the account the last one asked for joins it: one rename, both told
 //   ⑤ a write of the hub's own step over a move that is out stands: the link ends as that write said, and the move tells nobody
 //   ⑥ a member signed out since the decision, or whose removal was pressed since, takes nothing; one that may not carry the link is refused by name in the step
-//   ⑦ four are out at once, whatever waits
+//   ⑦ four are out at once, whatever waits; a start's look at a sign-in that the disk does not say holds none of the four
 //   ⑧ a restart between the decision and the landing: the link on the disk is the truth; nothing was booked, nobody told
 //   ⑨ the pool's default moves the same way
 //   ⑩ what its landing asks finds the link as it now is, and a move asked there is made behind it
@@ -41,7 +41,8 @@ fs.promises.rename = async function (from, to, ...a) {
   } finally { disk.out--; }
 };
 // …what is laid beside a link before it, and a sign-in file's new time behind it, wait in the leg's hand too
-const raws = { symlink: fs.promises.symlink, utimes: fs.promises.utimes }, lays = new Map(), times = new Map(), asked = { lays: 0, times: 0 };
+const raws = { symlink: fs.promises.symlink, utimes: fs.promises.utimes, open: fs.promises.open }, lays = new Map(), times = new Map(), signIns = new Map(), asked = { lays: 0, times: 0, signIns: 0 };
+fs.promises.open = async function (p, ...a) { if (signIns.has(String(p))) { asked.signIns++; await signIns.get(String(p)).p; } return raws.open.call(this, p, ...a); };   // (a start's own look at a sign-in)
 fs.promises.symlink = async function (to, at, ...a) { const p = String(at).replace(/\.swap-\w+$/, ''); if (lays.has(p)) { asked.lays++; await lays.get(p).p; } return raws.symlink.call(this, to, at, ...a); };
 fs.promises.utimes = async function (p, ...a) { if (times.has(String(p))) { asked.times++; await times.get(String(p)).p; } return raws.utimes.call(this, p, ...a); };
 const ASKS = ['readFileSync', 'readlinkSync', 'statSync', 'lstatSync', 'openSync', 'readdirSync', 'existsSync', 'realpathSync', 'accessSync', 'readSync', 'fstatSync', 'symlinkSync', 'renameSync', 'mkdirSync', 'utimesSync', 'unlinkSync', 'writeFileSync'];
@@ -164,6 +165,7 @@ console.log('⑤ A WRITE OF THE HUB\'s OWN STEP OVER A MOVE THAT IS OUT STANDS')
 }
 
 console.log('⑥ WHO MAY TAKE IT');
+const CARRY = '          if (job.start) this._mayCarry(job.memberId); else await this._signedInNow(job.memberId);\n';
 {
   const out = async (AMC) => {
     const w = await world({ AMC }); w.place('s1', 'B'); await turns(4);
@@ -171,7 +173,7 @@ console.log('⑥ WHO MAY TAKE IT');
     fs.writeFileSync(path.join(w.am.subDir(w.id.C), '.credentials.json'), '{}'); open(); await a.p; await quietly(() => c.p);
     return { w, a: a.said, c: c.said, on: w.on('s1') };
   };
-  const { w, ...r } = await out(AccountManager), { w: _w, ...x } = await out(amWith('          await this._signedInNow(job.memberId, { urgent: job.start });\n', '', 'not-looked-at-again'));
+  const { w, ...r } = await out(AccountManager), { w: _w, ...x } = await out(amWith(CARRY, '', 'not-looked-at-again'));
   ok(J(r.a) === J(['landed B>A']) && J(r.c) === J(['failed signed-out']) && r.on === 'A', 'a member signed out since the decision takes nothing: it is looked at again right before the write', r);
   ok(x.on === 'C', 'RED CONTROL (no second look): the conversation lands on a member that is signed out', x);
   const going = async (AMC) => {   // its removal is pressed while the move waits: its row stands until that is on the disk
@@ -192,6 +194,30 @@ console.log('⑦ FOUR AT ONCE');
   const r = await many(AccountManager), x = await many(amWith('const MOVES_AT_ONCE = 4;', 'const MOVES_AT_ONCE = 99;', 'all-at-once'));
   ok(r.peak === 4 && r.on === 'AAAAAA', 'six moves over a disk that does not answer: four are with it, two wait here, and all six land once it answers', r);
   ok(x.peak === 6, 'RED CONTROL (no bound): all six stand on it', x);
+}
+const creds = (w, t) => path.join(w.am.subDir(w.id[t]), '.credentials.json'), LOOK = SRC.slice(SRC.indexOf('      for (let looked = false; ;) {\n'), SRC.indexOf('      try {\n        if (!err && m.over === undefined) {\n'));   // a start's look, then a place
+{
+  // 主开发 r18701 (B1): the look a start makes at its account's sign-in has half a minute. Four of them on a disk that does not say it, and a move of the pool's to another account
+  const beside = async (AMC, own) => {
+    const w = await world({ AMC }), sids = ['s1', 's2', 's3', 's4']; for (const s of [...sids, 's5']) w.place(s, 'B'); await turns(4);
+    const g = gate(), from = asked.signIns; signIns.set(creds(w, 'A'), g); const ms = sids.map((s) => w.move(s, 'A', 'spawn')); await until(() => asked.signIns - from >= 3); await turns(4);   // (three are read at once, the fourth waits in the starts' line)
+    const other = w.move('s5', 'C'); if (own) await until(() => other.end); else await turns(60);
+    const then = { other: w.on('s5'), starts: sids.map((s) => w.on(s)).join('') }; signIns.delete(creds(w, 'A')); g.open(); await Promise.all([...ms, other].map((m) => m.p)); return { ...then, after: [...sids, 's5'].map((s) => w.on(s)).join('') };
+  };
+  const inPlace = anchored(anchored(SRC, LOOK, '      await this._movePlace(); placed = true;\n', 'looks-in-its-place'), CARRY, '          await this._signedInNow(job.memberId, { urgent: job.start });\n', 'looks-in-its-place'), r = await beside(AccountManager, true), x = await beside(waitEverySave(MU.load(AMF, inPlace, 'looks-in-its-place').AccountManager), false);
+  ok(r.other === 'C' && r.starts === 'BBBB' && r.after === 'AAAAC', 'four starts wait for a sign-in the disk does not say: a move of the pool\'s lands beside them, and they land once it is said', r);
+  ok(x.other === 'B' && x.after === 'AAAAC', 'RED CONTROL (each looks in the place of its move): the pool moves nobody until that disk answers', x);
+}
+{
+  // …and what happens while its move waits for a place: a start that joins it there has its look too, and a removal pressed there is seen in the step before the write
+  const full = async (AMC, then) => { const w = await world({ AMC }), sids = ['s1', 's2', 's3', 's4'], own = w.am._signedInNow.bind(w.am), roads = []; for (const s of [...sids, 's5']) w.place(s, 'B'); await turns(4); const opens = sids.map((s) => w.hold(s)), ms = sids.map((s) => w.move(s, 'C')); await until(() => disk.out >= 4);
+    w.am._signedInNow = (id, o = {}) => { roads.push(o.urgent ? 'the start\'s' : 'the door\'s'); return own(id, o); }; const mine = await then(w, roads); await turns(4); for (const o of opens) o(); await quietly(() => Promise.all([...ms, ...mine].map((m) => m.p))); return { roads: roads.join(', '), said: mine.map((m) => m.said.join()), on: w.on('s5') }; };
+  const joins = async (w) => { const a = w.move('s5', 'A'); await turns(4); return [a, w.move('s5', 'A', 'spawn')]; }, r = await full(AccountManager, joins), x = await full(amWith('        if (looked || !job.start) break;\n', '        break;\n', 'joins-unlooked'), joins);
+  ok(r.roads === "the start's" && r.on === 'A' && J(r.said) === J(['landed B>A', 'landed B>A']), 'a start joins a move that waits for its place: the sign-in is looked at as a start looks, before the place is taken', r);
+  ok(x.roads === '' && x.on === 'A', 'RED CONTROL (the place is kept as it was taken): nobody looked', x);
+  const pressed = async (w, roads) => { const a = w.move('s5', 'A', 'spawn'); await until(() => roads.length); await turns(20); w.am.going(w.id.A); return [a]; }, g = await full(AccountManager, pressed), gx = await full(amWith(CARRY, '          if (!job.start) await this._signedInNow(job.memberId);\n', 'asks-nobody-again'), pressed);
+  ok(J(g.said) === J(['failed signed-out']) && g.on === 'B', 'the account\'s removal is pressed behind the start\'s look, while its move waits: nothing goes onto it', g);
+  ok(gx.on === 'A', 'RED CONTROL (not asked again before the write): the link names the account that is being removed', gx);
 }
 
 console.log('⑧ A RESTART BETWEEN THE DECISION AND THE LANDING');

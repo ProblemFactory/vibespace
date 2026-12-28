@@ -174,7 +174,7 @@ const noMember = (o) => Object.freeze(Object.defineProperty(o, 'member', { get()
 const notThere = () => Object.assign(new Error('not there'), { code: 'ENOENT' });   // a kept link that is not there, as the disk says it
 /** a member that may not carry a pool's link: the words for who asked, the code for the journal (a message may name a person) */
 const refused = (code, text) => Object.assign(new Error(text), { code });
-const DEFAULT_FIRST = new Error('the pool\'s default is set first'), SIGN_IN_WORDS = new Set(['signed-out', 'not-a-subscription']), SLOW_WORDS = new Set(['timeout', 'ENOTREAD', 'path-hung', 'path-trying', 'no-worker', 'no-idle-worker']);   // B-04b2: what ends a start's step that must set the default first (_defaultFor); a member that went away meanwhile; a sign-in that did not come in its own bound
+const DEFAULT_FIRST = new Error('the pool\'s default is set first'), SIGN_IN_WORDS = new Set(['signed-out', 'not-a-subscription']), SLOW_WORDS = new Set(['timeout', 'ETIMEDOUT', 'ENOTREAD', 'path-hung', 'path-trying', 'no-worker', 'no-idle-worker']);   // B-04b2: what ends a start's step that must set the default first (_defaultFor); a member that went away meanwhile; a sign-in that did not come in its own bound
 /** …and whom that step's answer runs on, where no link of its own says it: {poolId, member} */
 const whoStarts = (v) => ({ poolId: v.pool ? v.pool.id : v.onMember || v.pinnedMember ? v.id : null, member: v.pinnedMember || v.onMember || v.id });
 /** B-b189: a link reader's «nobody», with its reason for a caller that asks why (see poolCurrentFor's `told`) */
@@ -3467,14 +3467,21 @@ class AccountManager {
     for (; m.out; m.out = m.next, m.next = null, m.over = m.writes = undefined) {
       const job = m.out, at = job.sessKey == null ? this._poolLinkDir(this.get(job.poolId) || { id: job.poolId }) : this.sessionPoolLinkPath(job.poolId, job.sessKey);
       if (!m.told) m.told = this._links.moving(job.poolId, this._linkName(job.sessKey), job.memberId);
-      let r = null, err = null;
-      await this._movePlace();
+      let r = null, err = null, placed = false;
+      // A START'S OWN LOOK AT THE SIGN-IN has the start's time, half a minute: it is made before the move has a place, so a disk that does not say it keeps no other move from landing (主开发 r18701). One
+      // that joins while the move waits for its place has its look too, and the place is another's meanwhile
+      for (let looked = false; ;) {
+        if (job.start && !looked) { looked = true; try { if (m.over === undefined) await this._signedInNow(job.memberId, { urgent: true }); } catch (e) { err = e; break; } }
+        await this._movePlace(); placed = true;
+        if (looked || !job.start) break;
+        this._movePlaceFree(); placed = false;
+      }
       try {
-        if (m.over === undefined) {
-          await this._signedInNow(job.memberId, { urgent: job.start });
+        if (!err && m.over === undefined) {
+          if (job.start) this._mayCarry(job.memberId); else await this._signedInNow(job.memberId);
           if (m.over === undefined) r = await require('./account-material.js').repointPoolSymlinkAside(at, job.signIn.dir, job.signIn.bump, { folder: job.sessKey != null, still: () => !job.gone });
         }
-      } catch (e) { err = e; } finally { this._movePlaceFree(); }
+      } catch (e) { err = e; } finally { if (placed) this._movePlaceFree(); }
       const told = m.told; m.told = null;
       if (m.over !== undefined) {   // a write of this hub's own step stands; one that comes while the link is written again is honoured in its turn
         for (let over = m.over; r && over !== undefined; over = m.over) { m.over = undefined; m.writes = over; if (await this._writeAgain(job, at, over) && m.over === undefined) this._links.wrote(job.poolId, this._linkName(job.sessKey), over); }   // …and kept as it was written: a look between the late rename and this write may have read the other
@@ -3504,17 +3511,28 @@ class AccountManager {
   /** the sign-in a move is about to name, read again now, off the loop: signed out, not read, or its account on its way out, and the move is not made */
   async _signedInNow(id, { urgent = false } = {}) {   // `urgent`: a start waits for it (_signedInFor)
     const a = this.get(id); if (!a) throw refused('not-a-subscription', 'not a subscription: ' + id);
-    const notRead = (code) => Object.assign(new Error('the sign-in of the member could not be read'), { code: code || 'ENOTREAD' });
+    const notRead = (code) => Object.assign(new Error(`the sign-in of ${a.name} could not be read${code ? ` (${code})` : ''}`), { code: code || 'ENOTREAD', signInUnread: true });
     let says = null;
-    if (urgent) { const own = await this._signedInFor(this._acctBackend(a), id); if (!own.ran) throw notRead('timeout'); if (own.value.state === 'unreadable') throw notRead('unreadable'); says = own.value.auth; }
+    if (urgent) { const own = await this._signedInFor(this._acctBackend(a), id); if (!own.ran) throw notRead('timeout'); if (own.value.unread) throw notRead(own.value.unread); says = own.value.auth; }
     else { await this.readSignInAgain(id); const look = PICTURE.known(() => this._readAuthFor(this._acctBackend(a), id)); if (look.missing.length) throw notRead(look.missing[0].code); says = look.value; }
+    this._mayCarry(id, says);
+  }
+  /** …and in the step before the link is written, from memory alone, where that look was made before the move had its place */
+  _mayCarry(id, says = { loggedIn: true }) {
+    const a = this.get(id); if (!a) throw refused('not-a-subscription', 'not a subscription: ' + id);
     if (leavingHow(this, id) || !says || !says.loggedIn) throw refused('signed-out', 'pool member not logged in: ' + a.name);   // …nor onto one that is on its way out by now, or whose folder holds a sign-in not known to be its own (`_leaving`)
   }
   /** …FOR A START: in the start's own lane, as its choice was read (主开发 r18577 B1). The hub's file door gives a call five seconds, and refuses a path that did not answer once for half a minute and
-   *  longer, at once: a disk that was slow for a moment would refuse every start on that account meanwhile. Here it has the start's own time, and what hung before stands in nobody's way.
-   *  → { ran: true, value: { auth, state } } or { ran: false }: not there in time */
+   *  longer, at once: a disk that was slow for a moment would refuse every start on that account meanwhile. Here it has the start's own time, and what that door remembers stands in nobody's way. (A read
+   *  of THIS lane that never comes back keeps its place there: three of them, and every start waits its time and is refused as `accounts-wait`, until one returns.)
+   *  → { ran: true, value: { auth, unread } } or { ran: false }: not there in time. `unread`: the disk's own word where it did not give a file that is there. The harness's parse says «not signed in» of
+   *  that too, and so the reads it makes are heard here (主开发 r18701); a file that is not there is an answer, and so is one with no sign-in in it */
   _signedInFor(be, id) {
-    const read = () => ({ auth: this._readAuthFor(be, id), state: this.loginStateOf(id, Date.now(), { slot: true }).state });
+    const read = () => {
+      let unread = null; const heard = (ask) => (p) => { try { return ask(p); } catch (e) { if (!unread && !(e && e.code === 'ENOENT')) unread = (e && e.code) || 'error'; throw e; } };
+      const auth = this._signInAnswer(this.get(id), () => this._credsOf(be).parseAuth(this._acctDir(be, id), { ...RR, readText: heard(RR.readText), facts: heard(RR.facts) }));
+      return { auth, unread: auth && auth.loggedIn ? null : unread };
+    };
     return this._startReads.ahead(read, { keys: (got) => RR.wouldAsk(read, got), anew: true, waitMs: this.startWaitMs });
   }
   /** a move whose rename came behind a write of this hub's own step: the link is written as that write said (`over`: the member; null: it was taken away) */
@@ -4247,6 +4265,8 @@ class AccountManager {
   //     found lapsed meanwhile (`startsAskAgain`), meets a conversation that is still on its way as it meets one that runs: the choice is made again, as often as that happens.
   //   - A SIGN-IN THAT THE DISK DID NOT SAY IN TIME FOR ITS LINK is no signed-out account: it is asked again while there is time. A start reads it in its own lane, never
   //     through the file door, which refuses a path that hung once (_signedInFor); where it joined a move of the pool's, whose read goes there, the door's word is slowness too.
+  //     One that the disk refuses in its own word (`signInUnread`) is none either: the choice is made again on what the disk says by then, once, and the second time the start is
+  //     refused in that word.
   //   - NOT WITHIN START_WAIT_MS: refused by name (`accounts-wait`), nothing started and no link of it left: one that lands later is taken away again. (A pool's default that was
   //     being set stays set: it was right for whoever comes next.)
   /** → what resolveForSpawn answers; throws what it throws, or `accounts-wait` */
@@ -4254,7 +4274,7 @@ class AccountManager {
     const by = AGE.stamp(), most = this.startWaitMs, left = () => Math.max(1, most - AGE.ageOf(by));
     const tooLong = () => Object.assign(new Error('the disk did not say in time which account it runs on'), { code: 'accounts-wait', boundMs: most });
     const inTime = async (p) => { let t = null; try { return await Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(tooLong()), left()); })]); } finally { clearTimeout(t); } };
-    const slow = (e) => !!e && SLOW_WORDS.has(e.code), pause = () => inTime(new Promise((r) => { setTimeout(r, 100).unref?.(); }));
+    const slow = (e) => !!e && SLOW_WORDS.has(e.code), ends = (e) => !!e && !SIGN_IN_WORDS.has(e.code) && !e.signInUnread, pause = () => inTime(new Promise((r) => { setTimeout(r, 100).unref?.(); }));
     const names = (got) => RR.wouldAsk(() => this._startAsks(requested, backend, opts), got);
     let last = null, laid = null, first = null;   // `first`: what the pool's default said before this start set it (_hubChose)
     const takeBack = () => { if (laid) this.takeStartLink(laid.poolId, laid.sessKey); laid = null; };
@@ -4269,7 +4289,7 @@ class AccountManager {
         if (heals > 1) throw last || new Error('the pool’s default could not be set');
         await inTime(this.moveLink(d.poolId, null, d.to, { why: 'pool-target', start: true, failed: (e) => { err = e; }, landed: () => d.said() }));
         last = err; if (slow(err)) { await pause(); continue; }
-        if (err && !SIGN_IN_WORDS.has(err.code)) throw err;
+        if (ends(err)) throw err;
         heals++; continue;
       }
       if (aside.home) await inTime(aside.home());   // (an account whose program keeps everything in a home of its own: made, or refreshed, before it starts there)
@@ -4277,7 +4297,7 @@ class AccountManager {
       if (!l) takeBack();
       else { laid = l; how = await inTime(this.moveLink(l.poolId, l.sessKey, l.member, { why: 'spawn', failed: (e) => { err = e; } })); }
       if (slow(err)) { last = err; await pause(); continue; }
-      if (err && !SIGN_IN_WORDS.has(err.code)) throw err;
+      if (ends(err)) throw err;
       if (this._startHand !== hand) { last = err; continue; }
       if (how === 'landed' && (!(l || aside.home) || this._startsStill(l || whoStarts(r.value)))) return says(r.value);
       if (again++) throw err || new Error('the account this conversation was to run on went away while it started');

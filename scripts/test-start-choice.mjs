@@ -7,9 +7,10 @@
 //   ③ choice, link: the start goes on behind the landing; a default nobody can start on is set first
 //   ④ asked once more behind each wait: a member taken out, removed or signed out meanwhile starts nobody; the choice is made again, once. A pool that was moved meanwhile
 //     («Move every conversation here now», its members, its settings, a member whose subscription lapsed): chosen again, on the pool as it is by then
-//   ⑤ a disk that does not answer: refused by name at the bound, and no link is left, also one that lands later; a sign-in that is late for its link is asked again, and a
+//   ⑤ a disk that does not answer: refused by name at the bound, and no link is left, also one that lands later; a sign-in that is late for its link is asked again, one the
+//     disk refuses in its own word is told so and never as signed out, and a
 //     start stands in no round's line
-//   ⑥ THE WHOLE CREATE: link, then record, then program; a start refused behind its link leaves neither
+//   ⑥ THE WHOLE CREATE: link, then record, then program; a start refused behind its link leaves neither; the window hears what is waited for
 //   ⑦ which machine holds a conversation named without one: off the loop too, its own folder first, a bound
 // Every account, sign-in and folder is made up; a held disk is a promise in the leg's hand; nothing is started.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
@@ -27,10 +28,10 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), {
 process.env.CODEX_HOME = path.join(ROOT, 'shared-codex');   // never a real ~/.codex
 
 // ── THE DISK: what a scene holds off the loop waits in its hand, by the path; and every call that asks a disk ON the loop is written down
-const lookLink = fs.readlinkSync.bind(fs), real = { ...fs.promises }, held = new Map(), late = new Map(), renamed = [], J = JSON.stringify;   // `held`: whatever is asked of that path · `late`: a link's landing there alone
+const lookLink = fs.readlinkSync.bind(fs), real = { ...fs.promises }, held = new Map(), late = new Map(), refused = new Map(), renamed = [], J = JSON.stringify;   // `held`: whatever is asked of that path · `late`: a link's landing there alone · `refused`: the disk's own word for it
 const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
 const holds = async (p, of = held) => { for (const [at, g] of of) if (String(p).startsWith(at)) { g.met = true; await g.p; } };
-for (const n of ['open', 'readFile', 'readlink', 'stat', 'readdir', 'access']) fs.promises[n] = async function (p, ...a) { await holds(p); return real[n].call(this, p, ...a); };
+for (const n of ['open', 'readFile', 'readlink', 'stat', 'readdir', 'access']) fs.promises[n] = async function (p, ...a) { await holds(p); if (refused.has(String(p))) throw Object.assign(new Error('a placed refusal'), { code: refused.get(String(p)) }); return real[n].call(this, p, ...a); };
 let landed = null;   // what a scene does the moment a link stands
 fs.promises.rename = async function (a, b, ...x) { await holds(b); await holds(b, late); const r = await real.rename.call(this, a, b, ...x); renamed.push(String(b)); if (landed) landed(String(b)); return r; };
 const ASKS = Object.keys(fs).filter((n) => n.endsWith('Sync') && typeof fs[n] === 'function');
@@ -213,7 +214,7 @@ const KEEP = setInterval(() => { }, 1000);   // the bound of a read ahead holds 
 {
   // the link's road reads the sign-in once more, in a bound of its own (seconds): late there is not signed out
   const late = async (AMC) => { const w = await world({ AMC }), own = w.am._signedInNow.bind(w.am), how = []; w.am._signedInNow = async (id, o = {}) => { how.push(!!o.urgent); if (how.length === 1) throw Object.assign(new Error('made up'), { code: 'timeout' }); return own(id, o); }; const s = w.start('s1'); await quietly(() => s.p); return { end: s.end, at: s.at, how }; };
-  const r = await late(AccountManager), x = await late(amWith("SLOW_WORDS = new Set(['timeout', 'ENOTREAD', 'path-hung', 'path-trying', 'no-worker', 'no-idle-worker'])", 'SLOW_WORDS = new Set([])', 'late-is-an-end'));
+  const r = await late(AccountManager), x = await late(amWith("SLOW_WORDS = new Set(['timeout', 'ETIMEDOUT', 'ENOTREAD', 'path-hung', 'path-trying', 'no-worker', 'no-idle-worker'])", 'SLOW_WORDS = new Set([])', 'late-is-an-end'));
   ok(r.end === 'starts' && r.at === 'B' && J(r.how) === J([true, true]), 'the sign-in did not come in time for the link: it is asked again while there is time, before what nobody waits for, and the start goes on', r);
   ok(x.end === 'timeout', 'RED (late is an end): refused with a word that reads as a sign-in that failed', x);
 }
@@ -231,6 +232,20 @@ const KEEP = setInterval(() => { }, 1000);   // the bound of a read ahead holds 
   // …and its own read takes the time it takes: the sign-in answers late, after the choice was made, and is waited for, not chosen again
   const slowly = async () => { const w = await world(); let open = null; const s = w.start('s1', () => { if (!open) open = w.hold(w.file('B')); return 'B'; }); await until(() => open && open.met()); await turns(60); const waits = s.end === null; open(); await quietly(() => s.p); return { waits, end: s.end, at: s.at, asks: s.asks }; };
   const l = await slowly(); ok(l.waits && l.end === 'starts' && l.at === 'B' && l.asks === 1, 'the sign-in answers late for the link: it is waited for, and the choice stands', l);
+}
+/** the disk refuses the sign-in of `t` in its own word, to the look the link's road makes alone: the first `n` of them */
+const refusesLook = (w, t, code, n = 99) => { const own = w.am._signedInNow.bind(w.am); w.am._signedInNow = async (...a) => { if (n-- > 0) refused.set(w.file(t), code); try { return await own(...a); } finally { refused.delete(w.file(t)); } }; };
+const HEARD = 'if (own.value.unread) throw notRead(own.value.unread); ';
+{
+  // A DISK THAT REFUSES THE SIGN-IN IN ITS OWN WORD (主开发 r18701 B2): the harness's parse says «not signed in» of that too; it is no signed-out account
+  const looks = async (AMC, code, n) => { const w = await world({ AMC }); refusesLook(w, 'B', code, n); const s = w.start('s1'); await quietly(() => s.p); await turns(20); return { end: s.end, at: s.at, asks: s.asks, words: s.e && s.e.message, on: w.on('s1') }; };
+  const once = await looks(AccountManager, 'EIO', 1), r = await looks(AccountManager, 'EIO'), x = await looks(amWith(HEARD, '', 'refused-is-signed-out'), 'EIO');
+  ok(once.end === 'starts' && once.at === 'B' && once.asks === 2, 'the disk refuses the sign-in once, behind the choice: the choice is made again on what it says by then', once);
+  ok(r.end === 'EIO' && r.asks === 2 && r.words === 'the sign-in of acct-B could not be read (EIO)' && r.on === 'ENOENT', 'and twice: refused in the disk\'s own word, no link left', r);
+  ok(x.end === 'signed-out' && /not logged in/.test(x.words), 'RED (the parse\'s answer alone): a healthy account is told as signed out', x);
+  const y = await looks(amWith(' && !e.signInUnread, pause', ', pause', 'once-is-an-end'), 'EIO', 1); ok(y.end === 'EIO' && y.asks === 1, 'RED (the first refusal ends it): a start is refused over one read', y);
+  const t = await looks(AccountManager, 'ETIMEDOUT', 3), tx = await looks(amWith("'ETIMEDOUT', ", '', 'given-up-is-no-slowness'), 'ETIMEDOUT', 3);
+  ok(t.end === 'starts' && t.at === 'B' && tx.end === 'ETIMEDOUT', 'a storage that gives a read up is a slow one: asked again while there is time; RED (not one of the words of slowness): refused', { t, tx });
 }
 {
   // NAMING A START'S FILES WRITES DOWN NOTHING (主开发 r18577 B2): the file's time has been read, its text has not; `got` as a round has it by then
@@ -295,6 +310,28 @@ const creates = async (w, { WSC = W.WS, data = {}, refuses = null } = {}) => {
 {
   const w = await world(); w.am.startWaitMs = 60; const open = w.hold(w.dataDir), r = await creates(w); open(); await turns(20);
   ok(r.x.error && r.x.error.code === 'accounts-wait' && r.x.error.i18n && r.x.error.reqId === 'r1' && r.h.starts.length === 0 && r.h.names().length === 0 && r.links.length === 0, 'the accounts\' disk does not answer: the press is answered by name, nothing started, no record, no link', { error: r.x.error, starts: r.h.starts.length });
+}
+
+{
+  // …and where it refuses the sign-in in its own word: the window is not told to log in again
+  const src = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), LINE = src.split('\n').find((l) => l.includes('if (e && e.signInUnread) {')) + '\n';
+  const says = async (WSC) => { const w = await world(); refusesLook(w, 'A', 'EIO'); const r = await creates(w, WSC ? { WSC } : {}); return { words: r.x.error && r.x.error.message, reqId: r.x.error && r.x.error.reqId, starts: r.h.starts.length, links: r.links.length }; };
+  const r = await says(null), x = await says(MU.load('src/ws-create.js', anchored(src, LINE, '', 'says-log-in-again'), 'says-log-in-again'));
+  ok(r.words === 'Account error: the sign-in of acct-A could not be read (EIO) — start it again in a moment, or pick another account.' && r.reqId === 'r1' && r.starts === 0 && r.links === 0, 'the disk refuses the account\'s sign-in: the press is told that, and what to do; nothing started, no link', r);
+  ok(/log it in again/.test(x.words), 'RED (the words of every other refusal): the person is sent to log in to an account that is signed in', x);
+}
+{
+  // THE WINDOW'S OWN LINE (three seconds of waiting are thirty milliseconds here): the page is told what is waited for, and when it is over
+  const src = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), waits = async (WSC) => {
+    const w = await world(), h = W.hubOf(), open = w.hold(w.dataDir), heard = () => h.sent.filter((m) => m.type === 'create-waiting' && m.what === 'account');
+    const p = quietly(() => W.create(h, { accountId: w.id.P }, { ws: WSC, accounts: w.am, spawn: () => ({ pid: noProcessPid(4646), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }) }));
+    if (WSC === W.WS) await until(() => heard().length); else await new Promise((r) => setTimeout(r, 200)); const then = { frames: heard().map((m) => ({ ms: m.ms, reqId: m.reqId, done: !!m.done })), starts: h.starts.length }; open(); const x = await p; await turns(20);
+    return { ...then, over: heard().filter((m) => m.done).length, after: h.starts.length, error: x.error, words: x.words };
+  };
+  W.QUICK.set(3000, 30);
+  const r = await waits(W.WS), x = await waits(MU.load('src/ws-create.js', anchored(src, 'const sayAt = setTimeout(() => { told = true; say({ ms: accounts.startWaitMs - 3000 }); }, 3000);', 'const sayAt = null;', 'waits-unsaid'), 'waits-unsaid')); W.QUICK.delete(3000);
+  ok(J(r.frames) === J([{ ms: 27000, reqId: 'r1', done: false }]) && r.starts === 0 && r.over === 1 && r.after === 1 && !r.error, 'the accounts\' disk is slow: after three seconds the window hears that its account is asked for and how long that may take; it is over when the disk answers, and the start comes once', r);
+  ok(x.frames.length === 0 && x.after === 1, 'RED (nobody says it): the window stands there with no word', x);
 }
 
 console.log('⑦ WHICH MACHINE HOLDS A CONVERSATION THAT IS NAMED WITHOUT ONE');
