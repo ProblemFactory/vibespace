@@ -144,6 +144,28 @@ function twins(M, seeds) {
   }
 }
 
+{ // EVERY FACT OF A ROW HAS A BIT OF ITS OWN, AND THE COLUMN HAS ROOM FOR IT (主开发 r18609): two units of one night each took «the last free one», and a merge keeps both words of such a line
+  const bitsOf = (text) => {
+    const line = (text.match(/^const LED = 1, [^;]+;/m) || [''])[0], all = [...line.matchAll(/([A-Z_]+) = (\d+)/g)].map(([, name, n]) => [name, Number(n)]), had = new Set();
+    const wide = { Uint8Array: 8, Uint16Array: 16, Uint32Array: 31 }[(text.match(/\['flags', (\w+)\]/) || [])[1]] || 0;   // (the sign of a bit operation is no fact's)
+    return { n: all.length, bad: all.filter(([, n]) => { const twice = had.has(n); had.add(n); return twice || !Number.isInteger(Math.log2(n)) || n >= 2 ** wide; }).map(([name]) => name) };
+  };
+  const text = src('src/history-rows.js'), real = bitsOf(text), as = (n) => bitsOf(text.replace(/CLEAR_LINE = \d+/, `CLEAR_LINE = ${n}`)).bad, planted = [as(32768), as(3), bitsOf(text.replace("['flags', Uint32Array]", "['flags', Uint16Array]")).bad];   // stale-pins: kept — the red copy's own text
+  ok(real.n >= 18 && real.bad.length === 0 && J(planted.slice(0, 2)) === '[["CLEAR_LINE"],["CLEAR_LINE"]]' && planted[2].length > 0, `the ${real.n} facts of a row are ${real.n} different bits, and the column holds each; CONTROL: one given twice, one of two bits, a column too narrow are named`, { real, planted });
+}
+
+{ // THE LINE OF A CHAT THAT WAS CLEARED (row B-8656; 主开发 r18604) says which conversation stood before this one. It is none of this one's: no rewind takes it back, also not one that takes all from the first card on (back to
+  // the very first message, or to one above all that this view holds)
+  const M = mutantCopies('clear-line', REPO), text = src('src/history-rows.js'), said = (id, say, k) => ({ id, role: 'system', noticeKind: 'harness-informational', ts: k, content: [{ type: 'harness_informational', text: 'word', ...(say ? { say } : {}) }] });
+  const card = (k, role) => ({ id: `S:${role[0]}:${k}`, role, uuid: uuidOf(0xa00 + k), srcLine: k, ts: 10 + k, content: [{ type: 'text', text: 'word' }] });
+  const list = [said('S:u:clear', 'cleared', 1), said('S:u:else', null, 2), card(0, 'user'), card(1, 'assistant'), card(2, 'user'), card(3, 'assistant')], cut = { leafUuid: null };
+  const went = (C) => C.cutOf(copyOf(list), cut).ids, over = (H2) => [0, 1, 2, 4, 6].flatMap((floor) => twin(H2, list, cut, floor, () => false)), all = J(list.map((m) => m.id)), rest = J(list.slice(1).map((m) => m.id));
+  const OLD = M.load('src/rewind-cut.js', anchored(src('src/rewind-cut.js'), " || isClearLine(m) || (isSummary(m) && !(targetUuid", " || (isSummary(m) && !(targetUuid", 'a cut that takes the line'), 'takes-the-line'), got = [went(RC), went(OLD)];
+  ok(J(got[0]) === rest && J(got[1]) === all, 'a rewind that takes all from the first card on leaves the line of a clear standing, and no other line of the hub\'s; RED: it is struck and counted with them', got);
+  const bad = [['a cut over the rows that takes it', "|| isClearLine(m) || (isSummary(m) && !(isText", "|| (isSummary(m) && !(isText"], ['a row that forgets it', "    if (isClearLine(card)) f |= CLEAR_LINE;\n", '']].map(([what, from, to]) => over(M.load('src/history-rows.js', anchored(text, from, to, what), what.replace(/\W+/g, '-'))).length);
+  ok(over(H).length === 0 && bad.every((n) => n > 0), 'the same where its card has left the list: its row says what it is; RED, each alone (the cut over the rows takes it; the row forgets it)', { over: over(H).slice(0, 2), bad });
+}
+
 { // BY HAND (round 688), for the two copies could make one mistake and still agree: THE BOUND IS A PLACE, what stood when the request went out, while the cut goes in the order things were said.
   // Drawn: a question and its answer, then a question and an answer from above the list's begin, then a message sent after the press on the older question
   const card = (k, role, more) => ({ id: `S:${role[0]}:${k}`, role, uuid: uuidOf(0x900 + k), content: [{ type: 'text', text: 'word' }], ...more });
@@ -376,7 +398,7 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
   const off = (Mod) => Object.entries(EDGES).map(([k, [list, cards, want]]) => ({ k, got: over(Mod, list, cards), want })).filter((x) => J(x.got) !== J(x.want));
   ok(off(H).length === 0, `${Object.keys(EDGES).length} edges by hand: ${Object.keys(EDGES).join(' · ')}`, off(H));
   const SUMS = /summary|behind it/, ENDS = /^a cut that ends on the page, its notice not drawn$|^such a cut, the page ends behind it$/;   // (the made-up days of below hold too few such ends to judge the last of these by)
-  for (const [what, from, to, which] of [['a compaction\'s summary that speaks for its neighbours', '!!c.batchOf || isSummary(c);', '!!c.batchOf;', SUMS], ['a summary marked by what stands beside it', ' && !(word && isSummary(e.m))', '', SUMS],
+  for (const [what, from, to, which] of [['a compaction\'s summary that speaks for its neighbours', '!!c.batchOf || isSummary(c) || isClearLine(c);', '!!c.batchOf || isClearLine(c);', SUMS], ['a summary marked by what stands beside it', ' && !(word && isSummary(e.m))', '', SUMS],
     ['a cut that ends on the page, unsaid', "else if (back && !m.rewound) { page.push({ m: null, at: -1, cut: true, unseen: true }); back = false; }", '', ENDS]]) {
     const bad = off(M.load('src/history-rows.js', anchored(src('src/history-rows.js'), from, to, what), what.replace(/\W+/g, '-')));
     ok(bad.length > 0 && bad.every((x) => which.test(x.k)), `CONTROL: ${what} is red by hand (${bad.map((x) => x.k).join(' · ')})`, bad);
@@ -444,8 +466,8 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
   ok(real.ours > 1000 && real.back > 200 && real.unsure < real.ours / 2, `…and where they stand answers for most of what the hub drew itself: ${real.ours} such cards, ${real.back} of them taken back, ${real.unsure} said to be unsure`, few(real));
   const RULES = [
     ['a rewind\'s notice that is no border', "cut: m.noticeKind === 'rewound' };", 'cut: false };'],
-    ['a replaced message that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c);", 'alone = (c) => !!c.batchOf || isSummary(c);'],
-    ['a batch\'s earlier member that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c);", "alone = (c) => c.rewound === 'superseded' || isSummary(c);"],
+    ['a replaced message that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c) || isClearLine(c);", 'alone = (c) => !!c.batchOf || isSummary(c) || isClearLine(c);'],
+    ['a batch\'s earlier member that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c) || isClearLine(c);", "alone = (c) => c.rewound === 'superseded' || isSummary(c) || isClearLine(c);"],
     ['the next card\'s mark believed whichever it is', 'if (after === null) says.add(null);', 'if (after !== undefined) says.add(after);'],
   ];
   for (const [what, from, to] of RULES) {

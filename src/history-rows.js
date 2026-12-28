@@ -20,12 +20,12 @@
 // - TYPED COLUMNS, NO OBJECT A ROW: a walk hands its visitor ONE row object that moves (never keep it; `at(i)` gives one that stays at i).
 // - A long history leaves in SLICES: `stage` writes rows nobody reads yet, `commit` shows them all at once. A card that changes in between
 //   is not seen: whoever stages holds the slices to that, or takes them back (`unstage`).
-const { isPersonPrompt, startsATurn, ofNoRecord, isSummary, wasRead } = require('./rewind-cut.js');
+const { isPersonPrompt, startsATurn, ofNoRecord, isSummary, isClearLine, wasRead } = require('./rewind-cut.js');
 const { REWOUND_KINDS } = require('./rewind-ops.js');
 const { anchorable } = require('./history-at.js');
 
 const ROLES = Object.freeze([undefined, 'user', 'assistant', 'tool', 'system']);
-const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048, SUMMARY = 4096, TYPED = 8192, SAID = 16384, BEFORE = 32768, UNSURE = 65536, COMPACTED = 131072;
+const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048, SUMMARY = 4096, TYPED = 8192, SAID = 16384, BEFORE = 32768, UNSURE = 65536, COMPACTED = 131072, CLEAR_LINE = 262144;
 const NOT_THEIRS = CUT_NOTICE | NOTICE | ORIGIN | SYNTHETIC | NEVER_RAN;   // of a user row: no words of the person's that the agent has read
 const COLUMNS = Object.freeze([['idAt', Uint32Array], ['idLen', Uint16Array], ['idHash', Uint32Array], ['u0', Uint32Array], ['u1', Uint32Array], ['u2', Uint32Array], ['u3', Uint32Array],
   ['lines', Int32Array], ['ats', Float64Array], ['roles', Uint8Array], ['flags', Uint32Array], ['marks', Uint8Array]]);   // flags: thirty-two bits since the seventeenth fact
@@ -75,6 +75,7 @@ class Row {
   get summary() { return (this._f & SUMMARY) !== 0; }   // a compaction's summary (src/rewind-cut.js isSummary): asked while the card had its words
   get typed() { return (this._f & TYPED) !== 0; }
   get beforeClear() { return (this._f & BEFORE) !== 0; }   // it stood above the line of a chat that was cleared (row B-8656): another conversation's, no point of this one
+  get clearLine() { return (this._f & CLEAR_LINE) !== 0; }   // the line of a chat that was cleared itself (src/rewind-cut.js isClearLine)
   get compacted() { return (this._f & COMPACTED) !== 0; }   // a compaction left it behind (src/message-manager.js compactAway)
   get batchOf() { return this._f & BATCH ? this._r.side.get(this._r.idAt[this._i]).batchOf : null; }
   get startsTurn() { return this._f & NO_OPENER ? false : undefined; }   // read by those readers; written on a companion line, on a page's pictures and on what a line in the terminal's shell said (message-manager)
@@ -133,6 +134,7 @@ class HistoryRows {
     if (card.compacted) f |= COMPACTED;
     if (!unsure && (card.role === 'user' || card.role === 'assistant') && Array.isArray(card.content) && card.content.some((b) => b && b.type === 'text' && typeof b.text === 'string' && /\S/.test(b.text))) f |= SAID;
     if (card.beforeClear === true) f |= BEFORE;
+    if (isClearLine(card)) f |= CLEAR_LINE;
     if (owed) f |= OWED;
     this.flags[i] = f;
   }
@@ -279,10 +281,12 @@ class HistoryRows {
     if (last >= 0) out.last = new Row(this, last);
     return out;
   }
+  /** the chat was cleared (row B-8656): whatever has a row here is of the conversation before (src/message-manager.js _leaveBehind, the same over the list) */
+  leaveBehind() { for (let i = 0; i < this.n; i++) this.flags[i] |= BEFORE; }
   /** a compaction came: of the messages to the agent among these rows, each that is not in `held` is behind it (src/message-manager.js compactAway, the same over the list) → the names of those that one could rewind to till now */
   compactAway(held) {
     const ids = [];
-    for (const m = new Row(this, 0); m._i < this.n; m._i++) if (ROLES[this.roles[m._i]] === 'user' && (this.flags[m._i] & (UUID | COMPACTED)) === UUID && !held.has(m.uuid) && !isSummary(m)) { this.flags[m._i] |= COMPACTED; if (isPersonPrompt(m)) ids.push(m.id); }
+    for (const m = new Row(this, 0); m._i < this.n; m._i++) if (ROLES[this.roles[m._i]] === 'user' && (this.flags[m._i] & (UUID | COMPACTED | BEFORE)) === UUID && wasRead(m) && !held.has(m.uuid) && !isSummary(m)) { this.flags[m._i] |= COMPACTED; if (isPersonPrompt(m)) ids.push(m.id); }
     return ids;
   }
   /** the newest message to the agent that left and that it has read (src/rewind-cut.js lastSeenIdOf), its place: a list may hold none, one long turn alone. -1: none */
@@ -389,7 +393,7 @@ function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null
   if (from < 0) return out;
   const u = untilId ? held.find({ id: untilId }) : -1;   // what stood at the request: by position, whenever it was said
   const take = (m, i) => {
-    if (m.rewound || m.noticeKind === 'rewound' || (isSummary(m) && !(isText(targetUuid) && m.uuid === targetUuid))) return;
+    if (m.rewound || m.noticeKind === 'rewound' || isClearLine(m) || (isSummary(m) && !(isText(targetUuid) && m.uuid === targetUuid))) return;
     if (!out.taken++) out.first = { at: i, uuid: m.batchOf || m.uuid || null, line: Number.isFinite(m.srcLine) ? m.srcLine : null };
     if (i < held.rows.n) { if (out.row < 0) out.row = i; out.rowEnd = i + 1; }
     if (isPersonPrompt(m)) out.prompts++;
@@ -466,7 +470,7 @@ function strikePage(held, cards) {
   for (const e of page) if (e.at >= 0) out.at.set(e.m, e.at);
   if (!rows.struck && !(held.owed && [...held.owed.values()].some(struck)) && !held.list.some(struck)) return out;
   const put = (e, kind) => { if (kind && !e.m.rewound) { e.m.rewound = kind; out.marked.push(e.m.id); } };
-  const notice = (c) => c.noticeKind === 'rewound', alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c);
+  const notice = (c) => c.noticeKind === 'rewound', alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c) || isClearLine(c);
   /** past the page's edge: the place of the next row that is on no page card and speaks, or of a rewind's notice, or the end */
   const beyond = (i, step) => {
     for (i += step; i >= 0 && i < held.length; i += step) { const c = used.has(i) ? null : held.at(i); if (c && (notice(c) || !alone(c))) break; }
@@ -485,7 +489,7 @@ function strikePage(held, cards) {
       held.walk((c, i) => { if (!used.has(i) && !notice(c) && !alone(c)) says.add(c.rewound || null); }, { from: lo + 1, to: hi });
     }
     const word = says.size === 1 ? [...says][0] : undefined;
-    for (const e of run) if (word !== undefined && !(word && isSummary(e.m))) put(e, word); else if (!e.m.rewound) out.unsure.push(e.m.id);   // a summary whose row is not known: a cut around it says nothing of it
+    for (const e of run) if (isClearLine(e.m)) continue; else if (word !== undefined && !(word && isSummary(e.m))) put(e, word); else if (!e.m.rewound) out.unsure.push(e.m.id);   // a summary whose row is not known: a cut around it says nothing of it
   }
   return out;
 }

@@ -96,7 +96,7 @@ function rowsFrom(session) {
  *  A NAME IS ONE CARD's: a card of the file whose name the list has, or had, is not among them (the file holds that record twice, or the name says no record: src/message-window.js _nextId); the page there names it by its line */
 async function bringRows(session, byte, ask) {
   const mm = session._normalizer, stamp = session._residentStart, way = { word: 'way', done: null, told: new Map() };
-  const here = () => session._normalizer === mm && session._historyLoaded === true;
+  const here = () => session._normalizer === mm && session._historyLoaded === true && mm.recordsFromStart === false;   // …and not once the chat was cleared (row B-8656): that list goes on with a conversation that begins in it, and what the walk brings is the one's before
   let made = null, tail = 0;   // `tail` = the line a whole load of the file would begin at
   const rows = new HistoryRows({ lead: `${mm.sessionId}:` }), had = new Set(), names = new Set();
   /** the names the list has. A whole list of long texts has tens of thousands: they are looked at behind the turn that answered the window, so many a turn */

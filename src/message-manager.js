@@ -14,7 +14,7 @@
  */
 
 const { rewoundByRecord, applyRewound, rewoundOp } = require('./rewind-ops.js');
-const { cutOf, withPress, pressesAmong, isPersonPrompt, isSummary, isBoundary, carriedOver, Chain, rowOfChain, saysNoLeaf, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
+const { cutOf, withPress, pressesAmong, isPersonPrompt, isSummary, isBoundary, carriedOver, wasRead, Chain, rowOfChain, saysNoLeaf, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
@@ -1316,7 +1316,7 @@ class MessageManager extends MessageWindow {
     this._border = { met: [...was, ...met, border], carried };   // whom it carried over is asked for once more by the rows of what stands above a list that begins inside its file (src/server/short-load.js)
     if (!held) return;   // whom it kept is not known: nobody is said to be gone, and it is one that was met
     const live = new Set(this._afloat), ids = this._leftRows ? this._leftRows.compactAway(held) : [];
-    for (const m of this.messages) if (m && m.role === 'user' && m.uuid && !m.compacted && !held.has(m.uuid) && !live.has(m) && !isSummary(m)) { m.compacted = true; if (isPersonPrompt(m)) ids.push(m.id); }
+    for (const m of this.messages) if (wasRead(m) && !m.compacted && m.beforeClear !== true && !held.has(m.uuid) && !live.has(m) && !isSummary(m)) { m.compacted = true; if (isPersonPrompt(m)) ids.push(m.id); }
     if (emit && ids.length) this._emit({ op: 'meta', subtype: 'compacted-away', data: { ids } });   // the pages take their button away: of those that had one
   }
 
@@ -1550,6 +1550,7 @@ class MessageManager extends MessageWindow {
    *  src/server/search-index.js, src/lib/chat-cleared.js read the mark). And this list has seen every record of the conversation that begins here, so it stands as one that began here: it has no older page, no task and no goal, and it has cost nothing yet */
   _leaveBehind(line) {
     for (const m of line ? this.messages.slice(0, this.messages.indexOf(line)) : this.messages.filter((x) => !this._afloat.includes(x))) { m.beforeClear = true; if (Number.isFinite(m.srcLine)) m.srcLine = null; }
+    if (this._leftRows) this._leftRows.leaveBehind();   // …and each card that left the list, or stood above its begin
     this.recordsFromStart = true; this.olderDues = null; this.artifactSlab = null;
     this._fedUuids = null; this._tipUuid = null; this._tipTurnUuid = null; this._goalState = null; this._harnessTasks = null; this._pendingTaskCreates = null;
     this._cost = costBegins(this._cost); this._costSeek = null;

@@ -43,6 +43,10 @@ function ofNoRecord(m) {
  *  words with no such mark may be a person's, pasted in a terminal, and a rewind takes a message of the person's (主开发 r16613) */
 const isSummary = (m) => !!m && m.role === 'user' && !m.typed && (m.summary === true || (m.synthetic === true && personRow({ ...m, synthetic: false }).why === 'compact'));
 
+/** THE LINE OF A CHAT THAT WAS CLEARED (row B-8656): the hub's own word of which conversation stood before this one, and none of this one's: no rewind takes it back, whatever it goes back to (主开发 r18604). `clearLine` = a row of
+ *  it says so (src/history-rows.js), for a row holds no words */
+const isClearLine = (m) => !!m && (m.clearLine === true || (m.noticeKind === 'harness-informational' && !!m.content && !!m.content[0] && m.content[0].say === 'cleared'));
+
 /** WHOM A COMPACTION LEFT BEHIND (row B-16b9; 主开发 r18529). Behind a compaction the program holds what it carried over and what was said since; a rewind to a message it does not hold
  *  is refused by it (`target_not_found`, measured: isSummary), and asked about that message's files it says no as well. So the hub knows it before (`compacted` on the card, src/message-manager.js
  *  compactAway) and says no by name (src/rewind-door.js `compacted-away`). HELD ARE: the records written behind the boundary, the second places of older ones among them; and whom the boundary NAMES
@@ -119,7 +123,7 @@ function newestShown(messages, by = 'uuid') {
  *  (test-history-rows judges the two against each other). */
 function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null } = {}) {
   const stand = Array.isArray(messages) ? messages : [], list = inSaidOrder(stand);
-  const stays = (m) => m.noticeKind === 'rewound' || (isSummary(m) && !(targetUuid && m.uuid === targetUuid));     // a rewind's own notice: never taken back, never an anchor; and a compaction's summary, unless it is the target
+  const stays = (m) => m.noticeKind === 'rewound' || isClearLine(m) || (isSummary(m) && !(targetUuid && m.uuid === targetUuid));     // a rewind's own notice: never taken back, never an anchor; the line of a clear; and a compaction's summary, unless it is the target
   let from = -1;
   if (typeof targetUuid === 'string' && targetUuid) {
     from = list.findIndex((m) => m && !m.rewound && m.uuid === targetUuid);
@@ -324,6 +328,6 @@ class Chain {
   }
 }
 
-module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, inSaidOrder, isSummary, isBoundary, carriedOver, heldBehind, wasRead, cutOf, withPress, pressesAmong, Chain, chainRow, rowOfChain, saysNoLeaf };
+module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, inSaidOrder, isSummary, isClearLine, isBoundary, carriedOver, heldBehind, wasRead, cutOf, withPress, pressesAmong, Chain, chainRow, rowOfChain, saysNoLeaf };
 module.exports.lastSeenIdOf = lastSeenIdOf;
 module.exports.newestShown = newestShown;

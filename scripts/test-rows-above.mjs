@@ -7,6 +7,7 @@
 //   §4 A PRESS ABOVE THE LIST says, writes and strikes what it does over the whole list, and the older pages stand beside it
 //   §5 WHILE THEY ARE ON THEIR WAY: an older message has its door, and a press on it waits for its row; a turn that goes on, a search that lands up there, a floor and a history laid anew meanwhile
 //   §5b A COMPACTION (row B-16b9): those above it that it did not carry over say so, whether the list knows of it, the walk alone, or it comes while they are on their way
+//   §5c A CHAT THAT IS CLEARED (row B-8656): its rows are of the conversation before, and those on their way are laid no more
 //   §6 THE SEARCH INDEX is asked by the names of those that had words, a share at a time, up to the first it has not
 //   §7 WHY NONE COME: each word of it
 //   §8 THE DELIVERABLES that the records above the list alone know (src/walk-made.js; src/server/artifact-registry.js learnAbove): the rows, the cards and the pages' news, as after a load of the whole file
@@ -242,6 +243,19 @@ await section('§5b A COMPACTION', async () => {
   const onWay = async (recs, meanwhile = () => { }) => { let go; door.hold = new Promise((r) => { go = r; }); const w = await short(recs); await answered(w); const way = LOAD.onWay(w.mm()), page = (await older(w, 20, 60, false)).messages.filter((m) => m.role === 'user'), n = w.ops.length; meanwhile(w); door.hold = null; go(); await way; const told = w.ops.slice(n).filter((o) => o.subtype === 'compacted-away').flatMap((o) => o.data.ids); return { due: page.every((m) => m.inRows === true), says: page.filter((m) => m.compacted).length, of: page.length, told: page.filter((m) => told.includes(m.id)).map((m) => m.srcLine), rows: gone(w).length }; };
   const known = await onWay(put(130, 90)), walk5 = await onWay(put(60, 50)), live5 = await onWay(RECS, (w) => { const { compactMetadata: m, content, isMeta, level, timestamp, parentUuid, isSidechain, userType, cwd, sessionId, version, ...b } = border(when(500), ids(150, 400)); w.mm().processLive({ ...b, session_id: 's', compact_metadata: { trigger: 'auto', pre_tokens: 1000, preserved_messages: { anchor_uuid: 'the-summary', uuids: m.preservedMessages.uuids, all_uuids: m.preservedMessages.allUuids } } }); });
   ok(J(known) === J({ due: true, says: 7, of: 7, told: [], rows: 18 }) && J(walk5) === J({ due: true, says: 0, of: 7, told: [25, 30, 35, 40, 45], rows: 10 }) && J(live5) === J({ due: true, says: 0, of: 7, told: [25, 30, 35, 40, 45, 50, 55], rows: 20 }), 'while the rows are on their way an older page\'s message has no button where the list knows of the compaction; where the walk finds it, or it comes meanwhile, the pages are told the names once the rows are laid', { known, walk5, live5 });
+});
+
+await section('§5c A CHAT THAT IS CLEARED', async () => {
+  // the window goes on with a new conversation (row B-8656): what stands in the list is the one's before, and so is every row above it
+  const clear = () => ({ type: 'system', subtype: 'vs_cleared', uuid: 'vscleared-next', of: 'next', before: { id: 'was', name: 'harbour' } }), shut = () => ({ type: 'system', subtype: 'compact_boundary', uuid: uid(), session_id: 's', compact_metadata: { trigger: 'auto', pre_tokens: 1000 } });
+  const marked = (w) => { const rows = w.mm()._leftRows, all = rows.over([]); let n = 0; for (let i = 0; i < rows.n; i++) if (all.at(i).beforeClear) n++; return [n === rows.n, rows.n > 50]; };
+  const w = await short(); await home(w); const had = [dry(w, 35).ok, marked(w)]; w.mm().processLive(clear()); const n = w.ops.length; w.mm().processLive(shut());
+  const now = [dry(w, 35).reason, marked(w), w.ops.slice(n).filter((o) => o.subtype === 'compacted-away').length];
+  ok(J(had) === '[true,[false,true]]' && J(now) === '["not-a-point",[true,true],0]', 'the rows that are here say so: no rewind goes to one, and a later compaction, of the new conversation, speaks of none of them', { had, now });
+  const onWay = async (S) => { let on; door.hold = new Promise((y) => { on = y; }); const v = await short(); await answered(v, { S }); const way = S.onWay(v.mm()); return { w: v, go: () => { door.hold = null; on(); return way; } }; };
+  const late = async (S) => { const { w: x, go } = await onWay(S); x.mm().processLive(clear()); const word = await go(); return [word, x.mm()._leftRows === null]; };
+  const right = await late(LOAD), DEAF = require(copy('deaf-to-a-clear', [[' && mm.recordsFromStart === false;', ';']])), wrong = await late(DEAF);
+  ok(J(right) === '["left",true]' && J(wrong) === '["home",false]', 'those on their way as it is cleared are laid no more; RED (the clear not asked): they stand above a conversation that never had them', { right, wrong });
 });
 
 await section('§6 THE SEARCH INDEX', async () => {
