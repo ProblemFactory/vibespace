@@ -28,7 +28,9 @@ import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the bo
  * Clicking a session chip filters the view to that session.
  */
 
-const OWED = new Map();   // Task Group id → a note the hub refused while its box was gone (the person's own words, this page's memory)
+// A NOTE NOT SENT OUTLIVES ITS BOX (r18884): another tab of the window and ✕ end a viewer, and the note box with it. The person's own words, this page's memory
+const OWED = new Set();   // { task, words, next } = what a box handed on as it ended; `next` = the box that showed it
+const STANDS = new Map();   // Task Group id → its note box made last
 
 export function openTaskLog(app, taskId, { tab, syncId } = {}) {
   const sidebar = app.sidebar;
@@ -151,16 +153,21 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const progAdd = document.createElement('input');
     progAdd.className = 'task-detail-input task-log-add task-log-progadd';
     progAdd.placeholder = t('+ Add activity note (Enter)');
-    progAdd.value = OWED.get(taskId) || '';
+    let ended = false, kept = null;   // its viewer is over · what it handed on then
+    const joined = (...words) => words.filter(Boolean).join(' '), handOn = (words) => { kept = { task: taskId, words, next: null }; OWED.add(kept); };
+    for (const o of [...OWED]) if (o.task === taskId) { OWED.delete(o); o.next = progAdd; progAdd.value = joined(progAdd.value, o.words); }
+    STANDS.set(taskId, progAdd);
+    state.noteEnds = () => { ended = true; if (STANDS.get(taskId) === progAdd) STANDS.delete(taskId); if (progAdd.value.trim() && personPut(progAdd)) handOn(progAdd.value); };
     personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)
     blurCommits(progAdd, async (how) => {
       const note = progAdd.value.trim();
       if (!note) return;
-      progAdd.value = ''; OWED.delete(taskId);
+      progAdd.value = '';
+      if (kept) { OWED.delete(kept); if (kept.next) kept.next.value = kept.next.value.replace(kept.words, () => '').trim(); kept = null; }   // sent after all, behind the release of the press that ended its viewer: it stands in no other box
       const r = await sidebar._taskApi('POST', `/api/tasks/${encodeURIComponent(taskId)}/progress`, { note });
-      if (!r || r.error) {   // refused, or nobody answered (_taskApi said why): it comes back before what was typed since; its box gone meanwhile (another tab, ✕), into the next one
-        progAdd.value = [note, progAdd.value].filter(Boolean).join(' ');
-        if (!progAdd.isConnected) OWED.set(taskId, progAdd.value);
+      if (!r || r.error) {   // refused, or nobody answered (_taskApi said why): it comes back before what was typed since; its viewer over by now, into the box that stands, else into the next one
+        const box = ended ? STANDS.get(taskId) : progAdd;
+        if (box) box.value = joined(note, box.value); else handOn(note);
         return;
       }
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
@@ -1045,7 +1052,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
   };
   const onTasksMsg = (msg) => { if (msg.type === 'tasks-updated' && touches(msg, taskId)) refresh(); };   // lane task-group-fanout: another group's write repaints nothing here
   app.ws.onGlobal(onTasksMsg);
-  return { setTab, render, destroy: () => { app.ws.offGlobal(onTasksMsg); ctl.abort(); } };
+  return { setTab, render, destroy: () => { state.noteEnds?.(); app.ws.offGlobal(onTasksMsg); ctl.abort(); } };
 }
 
 // ── openSpec ACTION REGISTRATION (Plugin Ph1) ── opens a 'task'-kind window (kind owned by task-detail.js)
