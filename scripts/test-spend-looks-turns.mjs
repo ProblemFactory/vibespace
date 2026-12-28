@@ -23,7 +23,7 @@ console.log('⑤ one at a time on one account: the next yes needs that account r
   ok(g.early === '' && g.read === 'reading+signIn' && g.spoken === '' && g.lifted === 'b' && g.second === 'goes' && g.end === 'B 2', '…the first turn says its first word: the account\'s sign-in and reading are read again for the second, and with them it goes', g);
   ok(r.early === '' && r.read === '' && r.spoken === 'b' && r.second === 'goes', '…and where that account was read again before that word: the word alone is waited for, nothing is read twice, and the second goes at it', r);
   ok(x.first === 'goes goes' && x.paid === 'B 2', 'RED (no memory of the last yes): both go on one picture', x);
-  const y = await two(guardWith('    if (out.length) return out.every((x) => x.turn && x.who.has(mine)) ? null : { lacks: [], unproven: held };\n', '', 'the first word not waited for'), { read: true }), z = await two(guardWith('{ mostMs: AGE.ageOf(y.mark) - READ_AFTER_MS }', '{}', 'the picture of before the yes'));
+  const y = await two(guardWith('    if (out.length) return out.every((x) => x.turn && x.who.has(mine)) ? null : { lacks: [], unproven: held, why: unproven.get(as) };\n', '', 'the first word not waited for'), { read: true }), z = await two(guardWith('{ mostMs: AGE.ageOf(y.mark) - READ_AFTER_MS }', '{}', 'the picture of before the yes'));
   ok(y.early === 'b', 'RED (the file read alone): the second is let go before the first turn has said a word', y);
   ok(z.spoken === 'b' && z.read === '', 'RED (the picture of before the yes will do): it is let go on the reading the first one stood on', z);
 }

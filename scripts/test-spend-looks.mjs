@@ -136,6 +136,12 @@ console.log('③ who is told');
   const [zh, ja] = ['zh', 'ja'].map((l) => read(`src/lib/i18n-${l}.js`));
   ok(o.why === 'picture-next' && k === 'spend-next' && o.code === 'spend-next' && [o.card, o.agent].every((t) => /one at a time/.test(String(t)) && !/made-up-key/.test(String(t))) && o.card !== o.old && o.card !== o.cap && [zh, ja].every((t) => t.includes(JSON.stringify(o.card).slice(1, -1))), 'a turn that stood behind another one on its account is said so on the card (zh and ja too), in its code and to the agent: never the ceiling, never «not known»', o);
 }
+{ // both words of the line on one account (B-574d U2b) are said as «one at a time», wherever a reason is worded: no door says «could not be read», nor the plain ceiling, for either of them
+  const JM = require(path.join(REPO, 'src/job-model.js')), CG = require(path.join(REPO, 'src/channel-groups.js')), SSH = require(path.join(REPO, 'src/stash-summary.js')), SW = require(path.join(REPO, 'src/spend-words.js')), { deliveryReasonWords } = await import(path.join(REPO, 'src/lib/jobs-layout.js')), DLV = read('src/server/conversation-deliver.js');
+  const says = (why) => ({ card: SSH.heldKeyOf({ kind: 'spend-cap', why }), code: SW.wakeRefusedCode({ refused: 'spend', why }), job: deliveryReasonWords({ heldWhy: why, parked: true }), group: CG.liftReason(why) }), [n, u, old] = ['picture-next', 'overage-unproven', 'picture-old'].map(says);
+  ok(JSON.stringify(u) === JSON.stringify(n) && Object.keys(n).every((k) => n[k] && n[k] !== old[k]) && SA.isLineWhy('overage-unproven') && SA.isLineWhy('picture-next') && !SA.isLineWhy('picture-old'), 'the two words of the line are worded alike at each door: a card, a wake\'s code, a job\'s notice, a group\'s wake', { n, u, old });
+  const job = /const SPEND_WHY = \{[^}]*\}/.exec(read('src/job-model.js'))[0]; ok(/'overage-unproven': '([\w-]+)'/.exec(job)?.[1] === /'picture-next': '([\w-]+)'/.exec(job)?.[1] && DLV.includes("SA.isLineWhy(r.spendWhy) ? 'spend-next' : 'spend-held'") && !!JM, 'PIN: …and in a job\'s line, and in the answer of a wake of an ended conversation');
+}
 console.log('④ one question, its answer handed on: to the guard, to the send, to the count');
 /** what the loop asks the disk for in that scene's own folder (its links, sign-ins, readings, slot record), from an asker's first line until `done` */
 async function asksOf(sc, start, done) {

@@ -215,7 +215,6 @@ const REFUSED_KEYS = Object.freeze({
   'day-cap': 'its account used its turns nobody typed today',
   'instance-cap': 'this VibeSpace used its turns nobody typed today',
   'payer-unknown': 'which account it would be billed to cannot be told now',   // B-b189
-  'overage-unproven': 'whether paid overage is in use on its account is not known, and its pool lets no turn go by itself that bills',   // B-574d U2b
 });
 /** …the same refusals with the ACCOUNT named (form two — 主开发 2026-11-18 16:20Z: «B is billing paid overage»). */
 const REFUSED_NAMED_KEYS = Object.freeze({
@@ -289,8 +288,11 @@ function summaryWords({ resumed = 0, skipped = [], refused = 0, failed = 0, notR
 }
 
 /** B-574d U2b (N9): THE LINE ON AN ACCOUNT, said before the press: `n` of its conversations go later, by themselves */
-function lineWords(g, tIn) { const t = tOf(tIn); return t(LINE_KEY, { member: memberWords(g && g.name, t), n: (g && g.n) || 0 }); }
-const LINE_KEY = '{member}: {n} of these continue later, by themselves and one after another. VibeSpace was ended before this account\'s newest usage reading was saved, so each waits until the one before it has ended, ten minutes at the most.';
+function lineWords(g, tIn) { const t = tOf(tIn); return t(g && g.why === 'record' ? LINE_KEYS.record : LINE_KEYS.ended, { member: memberWords(g && g.name, t), n: (g && g.n) || 0 }); }
+const LINE_KEYS = Object.freeze({   // why: src/server/readings-mark.js
+  ended: '{member}: {n} of these continue later, by themselves and one after another. This account\'s newest usage reading may not have been saved when VibeSpace last ended, so each waits until the one before it has ended, ten minutes at the most.',
+  record: '{member}: {n} of these continue later, by themselves and one after another. VibeSpace\'s own record of this start is not on the disk yet, so each waits until the one before it has ended, ten minutes at the most.',
+});
 
 /** Every key the words above can print — test-stopped-by holds zh + ja to it. */
 const WORD_KEYS = Object.freeze([
@@ -300,7 +302,7 @@ const WORD_KEYS = Object.freeze([
   'Will turn on {n} sessions; {m} already on', 'Turn auto-continue on for every session', 'Turn it off for all',
   'Resume every session a usage limit or overload stopped ({n})', 'No sessions stopped by a limit', 'The stopped session cannot be resumed now', 'None of the {m} stopped sessions can be resumed now',
   ...Object.values(SKIP_KEYS), 'skipped', '{why} until {time}',
-  'Resumed {n}', '{n} go by themselves, one after another', LINE_KEY, 'skipped {n} (still inside a limit)', 'skipped {n} ({w} still inside a limit)', 'skipped {n}', 'refused {n}', 'could not deliver {n}', 'not reached {n}',
+  'Resumed {n}', '{n} go by themselves, one after another', LINE_KEYS.ended, LINE_KEYS.record, 'skipped {n} (still inside a limit)', 'skipped {n} ({w} still inside a limit)', 'skipped {n}', 'refused {n}', 'could not deliver {n}', 'not reached {n}',
   ...Object.values(REFUSED_KEYS), ...Object.values(REFUSED_NAMED_KEYS), 'This machine’s own login', '{time} — {planned} planned, cut short by a restart after {continued} continued', 'Your presses today ({n})', '{time} — {planned} planned, {delivered} continued', '{time} — {planned} planned, still running', '{member}: {n}', '{why} ({reason})', '{why} — {n}', 'stopped {n}',
 ]);
 

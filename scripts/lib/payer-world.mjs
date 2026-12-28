@@ -142,11 +142,11 @@ function timedRig(sc, G, { ARm = AR, onSend = null, more = {}, from = null } = {
   const ar = ARm.create({
     dataDir: dir, activeSessions: sc.sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), log: () => { }, notify: () => { }, broadcast: () => { },
     noMemberOf: (s) => sc.eng.noMemberOf(s), payerUnknownOf: (s) => sc.eng.payerUnknownOf(s), payerOf: (s) => sc.eng.payerOf(s), fireIdentity: (id, s) => sc.eng.fireIdentityFor(s),
-    authorizeSpend: (id, s, identity, o) => { const v = G.g.authorize({ reason: 'auto-resume', session: s, sessionId: id, sessionName: s && s.name, identity, hold: !!(o && o.hold) }); asked.push(!!(v && v.ok)); return v; },
+    authorizeSpend: (id, s, identity, o) => { const v = G.g.authorize({ reason: o && o.ofPress ? 'bulk-resume' : 'auto-resume', session: s, sessionId: id, sessionName: s && s.name, identity, hold: !!(o && o.hold), inLine: !!(o && o.ofPress) }); asked.push(!!(v && v.ok)); return v; },
     authorizeSpendBatch: (items, reason) => G.g.authorizeBatch({ reason, items: items.map((it) => ({ session: it.session, sessionId: it.id, sessionName: it.session && it.session.name, identity: it.identity })) }),
     previewSpendBatch: (items) => G.g.previewBatch({ reason: 'bulk-resume', items: items.map((it) => ({ session: it.session, sessionId: it.id, identity: it.identity })) }),
     noteSpend: (id, s, identity, hold) => G.g.note({ reason: 'auto-resume', session: s, identity, hold }), releaseSpend: (id, s, hold) => G.g.release({ hold }),
-    noteBatchSpend: (id, s, identity, hold, reason, press) => G.g.note({ reason, session: s, identity, hold, press }), wallVerdict: () => null, clearStopped: (id, s) => { s._stoppedBy = null; }, bulkPaceMs: 5,
+    noteBatchSpend: (id, s, identity, hold, reason, press) => G.g.note({ reason, session: s, identity, hold, press }), notePress: (batchId, n, reason) => G.g.notePress({ reason, press: batchId, n }), notePressEnd: (batchId, delivered, more) => G.g.notePressEnd({ press: batchId, delivered, more }), wallVerdict: () => null, clearStopped: (id, s) => { s._stoppedBy = null; }, bulkPaceMs: 5,
     sendToSession: (id, s, text) => { sent.push({ id, text }); if (onSend) onSend(id); return true; }, ...more,
   });
   let resets = 0;   // of the moment it is armed: a wait whose reset has passed is never armed

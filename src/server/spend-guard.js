@@ -1046,16 +1046,16 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   // effect, each answer at most 120 s old. What such a look did not know is no answer: the turn is refused by that name ('picture-old') and the
   // keepers read again. NOT looked: a person's press and an undeclared reason (as ever), and a question that NO keeper keeps — it would wait for a landing
   // that cannot come: the facts are asked as ever then, and the journal says so once
-  function factsOf({ reason, session, identityHint, owed, byHand, place }) {
+  function factsOf({ reason, session, identityHint, owed, byHand, place, inLine, waitsAs = reason }) {
     // B-b189: asked before the identity (an earlier one handed in is not passed under a link that cannot be told now) — but for the pool's
     // restart, judged under the member it HANDS, as below
     const pu = (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : payerUnknownFact(session, reason, byHand);
-    if (pu) pu.waits = A.payerWaits(reason, owed, pu.cause);   // …and what becomes of it (r16772 (C4)): `owed` = its sender parks it for the lift
+    if (pu) pu.waits = A.payerWaits(waitsAs, owed, pu.cause);   // …and what becomes of it (r16772 (C4)): `owed` = its sender parks it for the lift
     const identity = pu ? null : identityFor(session, identityHint), key = identity && identity.key;
     return { pu, identity, key, overage: overageFor(key), credential: credentialFor(key), spendControl: spendControlFor(key),
       noMember: (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : noMemberFact(session),   // B-ca30 (r13566): the pressed restart is the same restart — the same exception. B-87fd (3) (A): refused by name before any identity is asked — EXCEPT the pool's restart, judged under the member it HANDS: the landing member of that moment (r6716 / r6721: the move's target, else the conversation's live link; its resume is carried there). Nothing lands ⇒ the restart is never asked here: it waits by name before the guard (r6742)
       poolWaits: waitsAsked(reason) && poolWaitsOf(session, identity),   // B-87fd (1), the pool's own setting (r5584 P2): of the member named above, after its reading and sign-in were read — no other file
-      next: goesInLine(reason) ? nextFact(key, place) : null,   // M4: what this turn waits for behind the last yes on that account
+      next: inLine ? (heldAs(key) ? nextFact(key, place) : null) : goesInLine(reason) ? nextFact(key, place) : null,   // M4: what this turn waits for behind the last yes on that account (one of a person's press: on an account not proven yet alone)
     };
   }
   const UNKEPT = new Set(['no-keeper', 'not-kept']);
@@ -1096,33 +1096,36 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   // overage in use» with it). The same line, one turn at a time, but what lifts it is less: the turn's END lets ONE more go, alone again, and so do ten minutes; a report
   // that is silent on overage lifts nothing. The word that STATES overage, from any turn of this hub, takes the account off the list and lets the others go at the line's own pace
   const PROVE_MS = 10 * 60 * 1000;
-  const unproven = new Set(), provenHooks = new Set(), unprovenWaits = new Set(), takenHooks = new Set();   // `unprovenWaits`: those of them a turn nobody typed has waited for
-  const wordMs = (key) => (unproven.has(key) ? PROVE_MS : FIRST_WORD_MS);
+  const unproven = new Map(), provenHooks = new Set(), unprovenWaits = new Set(), takenHooks = new Set();   // account → why: 'ended' (its newest reading may be lost) · 'record' (this start's record has not landed: src/server/readings-mark.js) · `unprovenWaits`: those of them a turn has waited for
   /** the rows of the account's own sign-in (the machine's login and the same one in a pool are one payer): their turns stand in one line */
   const lineOf = (key) => { let l = null; try { l = typeof twinsOf === 'function' ? twinsOf(key) : null; } catch { l = null; } return Array.isArray(l) && l.includes(key) ? l : [key]; };
+  /** the account not proven yet that `key` stands in one line with, itself first · null: it is held by none */
+  const heldAs = (key) => (!key || !unproven.size ? null : unproven.has(key) ? key : lineOf(key).find((k) => unproven.has(k)) || null);
+  const wordMs = (key) => (heldAs(key) ? PROVE_MS : FIRST_WORD_MS);
   /** …AND WHO RUNS THERE WITHOUT A YES OF THIS HUB'S: a turn that this start found running, one that a person typed, one that a pool moved there, the next of a
    *  conversation's own queue. Whoever waits for them does so ten minutes at the most, by ITS OWN wait (`waitedIn`): their turns may overlap for hours.
    *  Whom each of them bills is a look of its own: one that the hub cannot tell counts as there, and is read; the facts of the turn that asks are not short of it.
-   *  → null: nobody · { lacks: what is not known of them } */
-  function runsThere(key, mine) {
+   *  → [{ names, lacks: what is not known of it }] */
+  function running(key) {
     let all = []; try { all = typeof turnsNow === 'function' ? turnsNow() : []; } catch { all = []; }
-    const line = new Set(lineOf(key)), lacks = []; let there = false;
+    const line = new Set(lineOf(key)), there = [];
     for (const s of all) {
-      const names = namesOf(s); if (!names.size || names.has(mine)) continue;
+      const names = namesOf(s); if (!names.size) continue;
       const r = RR.onPicture() ? onPicture(() => identityFor(s, null), { apart: true }) : { value: identityFor(s, null), missing: [] };
-      if (!r.missing.length && !(r.value && line.has(r.value.key))) continue;
-      there = true; lacks.push(...r.missing.filter((m) => !UNKEPT.has(m.why)));
+      if (r.missing.length || (r.value && line.has(r.value.key))) there.push({ names, lacks: r.missing.filter((m) => !UNKEPT.has(m.why)) });
     }
-    return there ? { lacks } : null;
+    return there;
   }
+  /** → null: nobody but `mine` · { lacks } */
+  function runsThere(key, mine, all = running(key)) { const others = all.filter((x) => !x.names.has(mine)); return others.length ? { lacks: others.flatMap((x) => x.lacks) } : null; }
   /** since when whoever asks from `place` stands in such a line: by its wait that stands, or by the one whose lift was said within the minute (that is why it asks).
    *  One that nobody kept, or that nobody asked for after its lift, is over: the next turn from there waits its own ten minutes */
   const standsFrom = (place) => { const w = pictureHeld.get(place), f = w ? null : pictureFreed.get(place); return (w ? w.from : f && Date.now() - f.at <= FIRST_WORD_MS ? f.from : null) || null; };
   const waitedIn = (place) => { const from = standsFrom(place); return from ? AGE.ageOf(from) : 0; };
   /** …it has its yes: its next wait is a new one */
   const waitedOut = (place) => { for (const m of [pictureHeld, pictureFreed]) { const w = m.get(place); if (w) w.from = null; } };
-  /** the start's list (src/server/readings-mark.js): none of them is proven · → how many are held */
-  function prove(keys) { for (const k of keys || []) if (k && !NO_ACCOUNT.test(k)) unproven.add(String(k)); return unproven.size; }
+  /** the start's list (src/server/readings-mark.js): none of them is proven, and `why` · → how many are held */
+  function prove(keys, why = 'ended') { for (const k of keys || []) if (k && !NO_ACCOUNT.test(k) && (why === 'ended' || !unproven.has(String(k)))) unproven.set(String(k), why); return unproven.size; }
   /** THE WORD THAT STATES OVERAGE, by the accounts its reading was booked to (never by the link as it stands then) */
   function overageStated(keys) {
     let any = false; for (const k of [].concat(keys || [])) if (unproven.delete(String(k))) any = true;
@@ -1134,8 +1137,10 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** N9 (主开发 r18262): A PERSON'S PRESS OF MANY passes the ceilings and the named holds, not this line: on an account nobody has proven the first of them goes and the
    *  others wait their turn. `items` = [{ identity, session, sessionId }] in the press's order → those that wait (a turn is out there, or one of them goes before) */
   function laterOf(items) {
-    const first = new Set(), out = (key, it) => { const mine = namesOf(it.session || null, it.sessionId); return lineOf(key).some((k) => (lastYes.get(k) || []).some((y) => isOut(y, key) && !(y.turn && ofOne(y, mine)))) || !!runsThere(key, String((it.session && it.session._webuiId) || it.sessionId || '')); };
-    return items.filter((it) => { const k = lineOf(it.identity.key).find((x) => unproven.has(x)) || it.identity.key; if (!unproven.has(k)) return false; if (out(k, it) || first.has(k)) return true; first.add(k); return false; });
+    const first = new Set(), there = new Map();   // the account → who runs there, asked once a call
+    const out = (key, it) => { const mine = namesOf(it.session || null, it.sessionId); if (!there.has(key)) there.set(key, running(key));
+      return lineOf(key).some((k) => (lastYes.get(k) || []).some((y) => isOut(y, key) && !(y.turn && ofOne(y, mine)))) || !!runsThere(key, String((it.session && it.session._webuiId) || it.sessionId || ''), there.get(key)); };
+    return items.filter((it) => { const k = heldAs(it.identity.key); if (!k) return false; if (lineOf(k).some((x) => first.has(x)) || out(k, it)) return true; first.add(k); return false; });
   }
   /** …asked for one conversation of a press that wakes many (a connection's approval, 主开发 r18702): would it have to wait there now */
   const linesUp = (session) => { if (!unproven.size || !session) return false; const identity = identityFor(session, null); return !!(identity && identity.key) && laterOf([{ identity, session }]).length > 0; };
@@ -1153,19 +1158,25 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** → null: nothing before it to wait for · { lacks }: it waits, and `lacks` of the account are older than the last yes (none: that turn has not said its word) */
   function nextFact(key, place) {
     if (!key || NO_ACCOUNT.test(key) || !RR.onPicture()) return null;   // no look runs: asked of the disk, as ever
-    const first = goesNext.get(key), held = unproven.has(key), mine = whoseWait(place).slice(5), own = lastYes.get(key) || [], y = own[own.length - 1], ys = held ? lineOf(key).flatMap((k) => lastYes.get(k) || []) : own, out = ys.filter((x) => isOut(x, key));
-    if (first && first.who !== whoseWait(place) && AGE.ageOf(first.mark) < PICTURE_LOOK_MS) return { lacks: [], unproven: held };
-    const there = held && !out.length && waitedIn(place) < PROVE_MS ? runsThere(key, mine) : null; if (there) return { lacks: there.lacks, unproven: true };
+    const first = goesNext.get(key), as = heldAs(key), held = !!as, mine = whoseWait(place).slice(5), own = lastYes.get(key) || [], y = own[own.length - 1], ys = held ? lineOf(key).flatMap((k) => lastYes.get(k) || []) : own, out = ys.filter((x) => isOut(x, key));
+    if (first && first.who !== whoseWait(place) && AGE.ageOf(first.mark) < PICTURE_LOOK_MS) return { lacks: [], unproven: held, why: unproven.get(as) };
+    const there = held && !out.length && waitedIn(place) < PROVE_MS ? runsThere(key, mine) : null; if (there) return { lacks: there.lacks, unproven: true, why: unproven.get(as) };
     if (!y && !out.length) return null;
-    if (out.length) return out.every((x) => x.turn && x.who.has(mine)) ? null : { lacks: [], unproven: held };
+    if (out.length) return out.every((x) => x.turn && x.who.has(mine)) ? null : { lacks: [], unproven: held, why: unproven.get(as) };
     const r = onPicture(() => { overageFor(key); credentialFor(key); }, { mostMs: AGE.ageOf(y.mark) - READ_AFTER_MS }), lacks = r ? r.missing.filter((m) => !UNKEPT.has(m.why)) : [];
-    return lacks.length ? { lacks, unproven: held } : null;
+    return lacks.length ? { lacks, unproven: held, why: unproven.get(as) } : null;
   }
   const mintedOf = (key, names) => (lastYes.get(key) || []).find((y) => y.minted && !y.spoke && ofOne(y, names)) || null;
   function saidYes({ key, hold, reason, names, minted = false }) {
     goesNext.delete(key);
-    for (const [k, ys] of lastYes) { const young = ys.filter((y) => AGE.ageOf(y.mark) <= Math.max(KNOWN_MOST_MS, unproven.has(k) ? PROVE_MS : 0)); if (young.length) lastYes.set(k, young); else lastYes.delete(k); }   // every picture that still counts is younger than those that go
+    for (const [k, ys] of lastYes) { const young = ys.filter((y) => AGE.ageOf(y.mark) <= Math.max(KNOWN_MOST_MS, heldAs(k) ? PROVE_MS : 0)); if (young.length) lastYes.set(k, young); else lastYes.delete(k); }   // every picture that still counts is younger than those that go
     if (!NO_ACCOUNT.test(key)) lastYes.set(key, [...(lastYes.get(key) || []), { mark: AGE.stamp(), hold, who: names, turn: A.SPEND_REASONS[reason].turn !== false, spoke: false, brief: minted, minted }]);
+  }
+  /** the yes of a turn a person's press started or will start: it is out from here, not from its delivery, for its record is on its way to the disk first. Given back, it was none (yesOver); asked twice,
+   *  one; sent by nobody, gone in a minute → its hold */
+  function pressYes({ key, reason, names }) {
+    const had = mintedOf(key, names); if (had) { had.mark = AGE.stamp(); return had.hold; }
+    const hold = `p${++holdSeq}-${myToken}`; saidYes({ key, hold, reason, names, minted: true }); return hold;
   }
   /** a lifted conversation has asked, and goes not on that account now: the next one is let go */
   function hasAsked(place) { let any = false; for (const [k, f] of goesNext) if (f.who === whoseWait(place)) { goesNext.delete(k); any = true; } if (any) lookSoon(); }
@@ -1176,9 +1187,9 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   function turnSpoke(session, { ended = true } = {}) {
     const names = namesOf(session); if (ended && unproven.size) lookSoon();   // …a turn no yes of this hub let go may have been waited for (runsThere)
     for (const [k, ys] of lastYes) {
-      const its = ys.filter((y) => !y.spoke && (ended || !unproven.has(k)) && ofOne(y, names)); if (!its.length) continue;
+      const held = !!heldAs(k), its = ys.filter((y) => !y.spoke && (ended || !held) && ofOne(y, names)); if (!its.length) continue;
       lookSoon();
-      if (!unproven.has(k)) { for (const y of its) y.spoke = true; continue; }
+      if (!held) { for (const y of its) y.spoke = true; continue; }
       its[0].spoke = true; for (const y of its.slice(1)) Object.assign(y, { brief: true, mark: AGE.stamp() });   // one end is one turn: the next of that conversation's queue has its own. It begins within the minute and is seen running then (runsThere), or it went along with this one
     }
   }
@@ -1233,7 +1244,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   }
   function armPictureLook() { if (!pictureTimer && pictureHeld.size && !closing) pictureTimer = schedule(() => { pictureTimer = null; lookAtPictures(true); armPictureLook(); }, PICTURE_LOOK_MS); }
   /** what a look still waits for: what is not known, or the turn before it on its account; null: nothing */
-  const waitsOn = (r) => (!r ? null : r.lacks ? { lacks: r.lacks, old: true } : r.f && r.f.next ? { lacks: r.f.next.lacks, old: false, unproven: r.f.next.unproven ? r.f.key : null } : null);
+  const waitsOn = (r) => (!r ? null : r.lacks ? { lacks: r.lacks, old: true } : r.f && r.f.next ? { lacks: r.f.next.lacks, old: false, unproven: r.f.next.unproven ? heldAs(r.f.key) : null } : null);
   const oldWaits = () => [...pictureHeld.values()].some((p) => p.old);
   function lookAtPictures(beat) {
     const now = Date.now(), still = [], newly = []; let named = false;
@@ -1282,19 +1293,20 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** r5584 P2: the fact is ASKED only where the verdict can read it — a declared turn nobody typed; never at a person's press (answered
    *  before it), never for a reason the verdict refuses unread */
   const waitsAsked = (reason) => !!(reason && Object.prototype.hasOwnProperty.call(A.SPEND_REASONS, reason) && A.SPEND_REASONS[reason].attended !== true);
-  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, byHand = false, now = Date.now() } = {}) {
+  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, byHand = false, inLine = false, now = Date.now() } = {}) {   // `inLine` (N9): one of a press of many that is asked for later on, under the press's own reason: no ceiling and no named hold, the line of an account not proven yet alone
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
     const asker = identityHint && typeof identityHint.again === 'function' ? identityHint : null, unsaid = asker && asker.missing ? asker : null;   // M2: what its asker missed (looked, above) is missing here
     const whose = picturePlace({ session, cid, identityHint, reason });
-    const facts = (named = unsaid ? unsaid.again() : identityHint) => factsOf({ reason, session, identityHint: named, owed, byHand, place: whose });
-    const { f, lacks } = (looksFor(reason, byHand) && (lookAt(facts) || (unsaid && { f: null, lacks: unsaid.missing }))) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
+    const waitsAs = inLine && reason === 'bulk-resume' ? 'auto-resume' : reason;   // what becomes of it when it is refused: the rest of «Resume all» is kept and asked again by the clock, as a timed continue is, never «do it again»
+    const facts = (named = unsaid ? unsaid.again() : identityHint) => factsOf({ reason, session, identityHint: named, owed, byHand, place: whose, inLine, waitsAs });
+    const { f, lacks } = (((inLine && typeof onPicture === 'function') || looksFor(reason, byHand)) && (lookAt(facts) || (unsaid && { f: null, lacks: unsaid.missing }))) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
     const identity = lacks && lacks.some((m) => m.what === 'link') ? null : f && f.identity;   // B-54e3 c3a: under a link that is not known the account named is a guess
     const key = identity && identity.key;
     const v = A.authorizeUnattendedSpend({
-      ...(lacks ? { pictureOld: { lacks, waits: A.payerWaits(reason, owed) } } : { payerUnknown: pu, overage: f.overage, credential: f.credential, spendControl: f.spendControl, noMember: f.noMember, poolWaits: f.poolWaits, pictureNext: f.next ? { waits: A.payerWaits(reason, owed), unproven: f.next.unproven === true } : null }),
+      ...(lacks ? { pictureOld: { lacks, waits: A.payerWaits(waitsAs, owed) } } : { payerUnknown: pu, overage: f.overage, credential: f.credential, spendControl: f.spendControl, noMember: f.noMember, poolWaits: f.poolWaits, pictureNext: f.next ? { waits: A.payerWaits(waitsAs, owed), unproven: f.next.unproven === true, cause: f.next.why || null } : null }),
       reason, identity, state, limits: limits(), overagePolicy: overagePolicy(),
-      pending, ledger: ledgerFact(), now,
+      pending, ledger: ledgerFact(), inLine, now,
       journalWord: journalWordOf,   // B-ae8c unit 2b (r12056): the detail's journal twin says the account by its row's word
     });
     // r3060 / r3088: THE ACCOUNTS LIST UNREAD — the engine names NO identity (never a pool's own id as a fresh name whose counts
@@ -1312,7 +1324,12 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     // request and NOTHING ever fired. The charging call is the one that holds.
     // AN ATTENDED VERDICT HOLDS NOTHING (lane owner-press-attended): a person's press is never a slot of the ceiling —
     // `note()` turns it into the attended tally, never a stamp
-    if (v.ok && v.attended) return v;
+    if (v.ok && v.attended) {
+      if (!inLine || !takeHold) return v;
+      const hold = heldAs(key) ? pressYes({ key, reason, names: namesOf(session, cid, sessionId) }) : null;
+      waitedOut(whose); hasAsked(whose);
+      return hold ? { ...v, hold } : v;
+    }
     if (v.ok && key && takeHold) {
       const hold = letGo(identity, now); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
       waitedOut(whose); hasAsked(whose);
@@ -1323,7 +1340,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     if (A.isHeldWhy(v.why) && v.why !== 'payer-unknown' && !A.isPictureWhy(v.why)) wanted = true;   // held by the lock or the read: the write that lifts it books for it
     if (v.why === 'ledger-unwritten') heldUnwritten({ v, sessionName: nameSaid(session, sessionName), n: 1, now });   // B-574d: asked again by the next landing, never by a timer
     if (v.why === 'payer-unknown') payerOn(v, pu);
-    if (v.why === 'overage-unproven' && !unprovenWaits.has(key)) { unprovenWaits.add(key); tellProven(); }
+    if (v.why === 'overage-unproven') { const k = heldAs(key); if (k && !unprovenWaits.has(k)) { unprovenWaits.add(k); tellProven(); } }
     if (A.isPictureWhy(v.why)) { const w = { lacks: lacks || f.next.lacks, old: !!lacks, unproven: !lacks && f.next.unproven === true }; payerOn(v, { place: whose, lacks: w.lacks }); watchPicture(whose, { facts: asker ? () => facts(asker.again()) : () => facts(), session, ...w, v, sessionName: nameSaid(session, sessionName), since: now }); }
     return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now });
   }
@@ -1481,8 +1498,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     if (v.attended) {
       const off = new Map((v.refusedSlots || []).filter((r) => r && r.identity && r.identity.key).map((r) => [String(r.identity.key), r]));
       for (const r of off.values()) log(`[spend] bulk-resume: ${r.n} on ${journalWordOf(r.identity.key)} left stopped — ${r.why}: ${r.detailJournal || r.detail || ''}`);   // B-ae8c unit 2b (r12056): by the row's word, the detail's journal twin
-      const goes = named.filter((it) => !off.has(it.identity.key)), later = laterOf(goes), one = goes.length === 1 && !later.length && unproven.has(goes[0].identity.key) ? goes[0] : null;
-      let hold = null; if (one) { const names = namesOf(one.session || null, one.sessionId), had = mintedOf(one.identity.key, names); if (had) { had.mark = AGE.stamp(); hold = had.hold; } else { hold = `p${++holdSeq}-${myToken}`; saidYes({ key: one.identity.key, hold, reason, names, minted: true }); } }   // it is out from here, not from its delivery: its record is on its way to the disk first. Given back, it was none (yesOver); asked twice, one; sent by nobody, gone in a minute
+      const goes = named.filter((it) => !off.has(it.identity.key)), later = laterOf(goes), one = goes.length === 1 && !later.length && heldAs(goes[0].identity.key) ? goes[0] : null;
+      const hold = one ? pressYes({ key: one.identity.key, reason, names: namesOf(one.session || null, one.sessionId) }) : null;
       return { ...v, later: later.map((it) => ({ sessionId: it.sessionId || null, identity: it.identity })), holds: goes.map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: it === one ? hold : null })),
         skipped: [...named.filter((it) => off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, why: off.get(it.identity.key).why })),
           ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: it.nm ? 'no-member' : it.pu ? 'payer-unknown' : 'identity-unknown', ...(it.nm || it.pu ? { pool: String((it.nm || it.pu).pool || '').slice(0, 80) } : {}), ...(it.pu ? { payerCause: A.payerCauseOf(it.pu) } : {}) }))] };
@@ -1494,7 +1511,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** THE RECORD OF A PRESS (the cure, 主开发 20:16Z): one row in the attended tally — when, how many, the batch id. */
   function notePress({ reason, press, n = 0, now = Date.now() } = {}) { state = A.notePressRow(state, { at: now, reason, press, n }); persist(); return true; }
   /** …its end (主开发 21:04Z (b)): how many it delivered. And the presses of the day, for the owner's spending view (a). */
-  function notePressEnd({ press, delivered = 0, now = Date.now() } = {}) { state = A.notePressEnd(state, { at: now, press, delivered }); persist(); return true; }
+  function notePressEnd({ press, delivered = 0, more = 0, now = Date.now() } = {}) { state = A.notePressEnd(state, { at: now, press, delivered, more }); persist(); return true; }
   function pressesToday(now = Date.now()) { return unreadable ? null : A.pressesOf(state, { now }); }   // the record unreadable ⇒ null (never «no presses»)
 
   /** A QUIET LOOK at what a batch's authorization WOULD answer, per account (the bulk dialog's plan, BEFORE the press — 主开发
@@ -1514,7 +1531,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     const overageAllowed = overagePolicy() === 'allow';
     const off = new Set(refusedSlots.map((r) => r && r.identity && r.identity.key).filter(Boolean));
     const overageBilled = overageAllowed ? [...byKey.values()].filter((g) => !off.has(g.identity.key)).filter((g) => { const o = overageFor(g.identity.key); return !!o && o.inUse === 'yes'; }).map((g) => ({ identity: g.identity, n: g.n })) : [];
-    const inLine = new Map(), goes = resolved.filter((x) => !off.has(x.identity.key)); for (const it of goes.length > 1 ? laterOf(goes) : []) { const g = inLine.get(it.identity.key) || { identity: it.identity, n: 0 }; g.n++; inLine.set(it.identity.key, g); }   // N9: said before the press
+    const inLine = new Map(), goes = resolved.filter((x) => !off.has(x.identity.key)); for (const it of goes.length > 1 ? laterOf(goes) : []) { const g = inLine.get(it.identity.key) || { identity: it.identity, n: 0, why: unproven.get(heldAs(it.identity.key)) || 'ended' }; g.n++; inLine.set(it.identity.key, g); }   // N9: said before the press, and why
     return { refusedSlots, overageAllowed, overageBilled, inLine: [...inLine.values()], ...heldFact() };
   }
 
@@ -1559,7 +1576,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     // B-574d: a hold ANOTHER process gave — a turn a stop cut, told by the name it was let go under: the stamp the start made of that hold
     // is this turn (settled), or this one carries the name and the count of the open slots passes it (countLeft)
     const theirs = hold && !String(hold).endsWith(`-${myToken}`) ? String(hold) : null;
-    if (identity && unproven.has(identity.key) && session && A.isAttended(reason) && A.SPEND_REASONS[reason].turn !== false) {   // N9: a turn a person pressed is the one before the next in that line
+    if (identity && heldAs(identity.key) && session && A.isAttended(reason) && A.SPEND_REASONS[reason].turn !== false) {   // N9: a turn a person pressed is the one before the next in that line
       const names = namesOf(session), had = mintedOf(identity.key, names);
       if (had) Object.assign(had, { minted: false, brief: false, mark: AGE.stamp() });
       else if (!(hold && (lastYes.get(identity.key) || []).some((y) => y.hold === hold))) saidYes({ key: identity.key, hold: null, reason, names });
@@ -1903,7 +1920,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     // r1648 (d): the ledger's lock state for the usage meter's note — 'unlocked' (kept without it since boot) | 'refused' (turns nobody
     // typed held: the lock cannot be written) | null
     ledgerNotice: () => (heldBy && heldBy.lockUnwritable ? { state: 'refused', error: heldBy.lockUnwritable, since: heldBy.since } : heldBy && heldBy.lockUnreadable ? { state: 'unreadable', error: heldBy.lockUnreadable, since: heldBy.since } : lockUnmade ? { state: 'unlocked', error: lockUnmade.error, since: lockUnmade.since } : null),
-    looked, authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, turnSpoke, yesStands, prove, overageStated, linesUp, letGoOn, unproven: ({ waited = false } = {}) => [...(waited ? unprovenWaits : unproven)], onProven(fn) { provenHooks.add(fn); return () => provenHooks.delete(fn); }, keepsLedger: () => !heldBy, onTaken(fn) { takenHooks.add(fn); return () => takenHooks.delete(fn); }, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
+    looked, authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, turnSpoke, yesStands, prove, overageStated, linesUp, letGoOn, unproven: ({ waited = false } = {}) => [...(waited ? unprovenWaits : unproven.keys())], unprovenWhy: (key) => unproven.get(String(key)) || null, onProven(fn) { provenHooks.add(fn); return () => provenHooks.delete(fn); }, keepsLedger: () => !heldBy, onTaken(fn) { takenHooks.add(fn); return () => takenHooks.delete(fn); }, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
     reservationState: (rid) => A.reservationState(state, rid),   // lane queued-is-not-woke round 3: 'converted' | 'reserved' | null
     // B-0a33 round 1: queued-wakes ends the ones no live entry holds. B-0a33 (2): the answer also carries `overCap` (read
     // lazily) — the waiting reservations no cap holds now: server.js wires this ONE function into the ladder, so the

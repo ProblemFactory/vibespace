@@ -373,6 +373,23 @@ try {
     else check('desk: (d) RENDERED — paid overage ALLOWED and NO estimate ⇒ the account billed is still named («B：其中 1 个继续按付费超额计费»), no dollars drawn', !!r && /本实例允许在付费超额时运行/.test(r.lead) && r.members.some((x) => x === 'B：其中 1 个继续按付费超额计费') && r.dollars === false, r);
     await D.ev(`(document.getElementById('resume-stopped-dialog')?.remove(), window.__arbOrigFetch && (window.fetch = window.__arbOrigFetch), true)`);
   }
+  // B-574d U2b (主开发 r18752): AN ACCOUNT NOBODY HAS PROVEN SINCE VIBESPACE LAST ENDED — how many go later, and why, is said before the press; once the press's round is over
+  // «Stop the rest» stays for those that stand in line, and ends them. The hub's answers are planted as above
+  {
+    const row = (i) => ({ id: `crafted-${i}`, name: `Crafted ${i}`, kind: 'quota', at: Date.now() - 60000 + i, member: { key: 'made-up-b', name: 'B' } });
+    const PLAN = { ok: true, counts: { total: 3, on: 0, off: 3, globalDefault: false }, eligible: [1, 2, 3].map(row), skipped: [], total: 3, running: null, estimate: null, overage: null, inLine: [{ name: 'B', n: 2, why: 'ended' }], presses: [] };
+    const REC = { ok: true, batchId: 'crafted-batch', at: Date.now(), planned: 3, left: 0, resumed: [row(1)], waiting: [row(2), row(3)], skipped: [], planSkipped: 0, failed: [], stopped: [], stopAsked: null, refused: null, done: true };
+    const planted = await D.ev(plantSrc(PLAN)) === true && await D.ev(`(() => { const R = JSON.parse(${JSON.stringify(JSON.stringify(REC))}), F = window.fetch; window.__arbStops = 0; const say = (b) => Promise.resolve(new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } })); window.fetch = (u, o) => { const p = String((u && u.url) || u); if (p.endsWith('/api/sessions/resume-stopped') && o && o.method === 'POST') return say(R); if (p.endsWith('/api/sessions/resume-stopped/crafted-batch/stop')) { window.__arbStops++; return say({ ...R, waiting: [], stopped: R.waiting }); } return F(u, o); }; return true; })()`);
+    const seen = `(() => { const o = document.getElementById('resume-stopped-dialog'); if (!o) return null; return { reads: window.__arbPlanReads, stops: window.__arbStops, hints: [...o.querySelectorAll('.dialog-hint')].map((x) => x.textContent), status: (o.querySelector('.resume-stopped-status') || {}).textContent || '', stop: !!o.querySelector('.dialog-footer .resume-stopped-stop'), all: (o.querySelector('.resume-stopped-all') || {}).textContent || '' }; })()`;
+    await D.ev(`(document.getElementById('resume-stopped-dialog')?.remove(), true)`); await press(D.S, D.ev, '.auto-resume-bulk .resume-stopped-open');
+    const l0 = await until(() => D.ev(`(() => { const r = ${seen}; return r && r.all ? r : null; })()`), 8000, 150); await shot(D.S, 'desk-in-line.png');
+    check('desk: IN LINE — said before the press: how many of which account go later, one after another, and why', planted && !!l0 && /\(3\)/.test(l0.all) && l0.hints.some((x) => /^B：其中 2 个稍后自行逐个继续。VibeSpace 上次结束时，该账号最新的用量读数可能没有保存下来/.test(x)), { planted, l0 });
+    await press(D.S, D.ev, '#resume-stopped-dialog .resume-stopped-all'); const l1 = await until(() => D.ev(`(() => { const r = ${seen}; return r && /会自行逐个继续/.test(r.status) ? r : null; })()`), 8000, 150);
+    check('desk: IN LINE — the round is over: the outcome counts those that wait, and «Stop the rest» is still there', !!l1 && /2 个会自行逐个继续/.test(l1.status) && l1.stop === true && l1.stops === 0, l1); await shot(D.S, 'desk-in-line-after.png');
+    await press(D.S, D.ev, '#resume-stopped-dialog .resume-stopped-stop'); const l2 = await until(() => D.ev(`(() => { const r = ${seen}; return r && r.stops === 1 && !r.stop ? r : null; })()`), 8000, 150);
+    check('desk: IN LINE — a press on it ends them: nobody goes by itself any more, and the button is gone', !!l2 && !/会自行逐个继续/.test(l2.status) && /2/.test(l2.status), l2);
+    await D.ev(`(document.getElementById('resume-stopped-dialog')?.remove(), window.__arbOrigFetch && (window.fetch = window.__arbOrigFetch), true)`);
+  }
   // FORM TWO ON THE PAGE (the cure, 主开发 2026-11-18 20:16Z): the machine's login reports PAID OVERAGE (its usage cache), the
   // fourth conversation stops on an overload ⇒ the dialog names the account BEFORE the press — «留在停止状态（本机自己的登录 正在使用
   // 付费超额）» — with the row's door (B-d073: «修改「…」：» and the row's link drawn as its button, never a menu path), and offers nothing to start

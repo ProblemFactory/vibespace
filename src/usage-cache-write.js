@@ -898,6 +898,8 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
 /** r3136: { code, at } while the account's reading file did not answer (a reader asks it: unknown, never «no reading»), else null */
 /** How many readings of the account WAIT to be written — of the list itself: the mark above is bounded and may be gone while they wait */
 function readingsWait(key) { return (_owed.get(String(key)) || []).length; }
+/** …and whose, by the name of their file: a stop loses them (src/server/readings-mark.js) */
+function readingsWaiting() { return [..._owed.keys()].map((k) => cacheFileName(k).slice(0, -5)); }
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
 function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, spreadFrom = null, dates = null, oldAnswer = false, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null, onlyNewer = false }) {
@@ -1201,7 +1203,7 @@ module.exports = {
   cacheFileFor, isCacheFileName, fileKeyWordOf, baseOf, readCacheObject, readCacheJson, listCacheDir,
   backendOfCacheObject, liftCacheObject, limitsOfCache,
   writeCacheObject, writeReading, writeSidecar, readSidecar, refusalWords,
-  readingUnread, readingsWait, readReading, shownReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
+  readingUnread, readingsWait, readingsWaiting, readReading, shownReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
   carryUnmeasuredLimits, retireUnnamedScopes, markPlanAbsent, windowChangeOf, onWindowChange, PASSIVE_WITNESSES, onReading, onVendorReset, noteVendorResets, noteDirectWrite, onLanesRead, lanesReadAt,
   onWritten, noteWritten, heldBy, landHeld, handText, keepSidecars, isWindowFile: (n) => KEPT_SIDE_RE.test(String(n)), TORN_MARK,
   DERIVED_KEYS,

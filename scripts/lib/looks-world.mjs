@@ -84,10 +84,10 @@ const anew = async (sc, H, key = sc.id.B) => { await sleep(4); sc.am.displayRefr
 const joins = async (a, c) => { if (a.backend !== 'codex') a.am._landLink(a.P, c.sid, { to: a.id.B }, a.am.linkReadBegins()); await until(() => quietly(() => KP.known(() => { a.eng.payerUnknownOf(c.s); a.eng.noMemberOf(c.s); a.eng.fireIdentityFor(c.s); })).missing.length === 0); };
 /** `n` conversations of that pool, a b c…, all on one account (B by their links; Codex: A) and known. `yes`: a turn nobody typed is asked for and, allowed, sent; `again`: that account's sign-in
  *  and reading are read from the disk anew and the guard's ask of them comes home; `next`: whose wait was lifted, in order */
-async function talks(n, { G = GUARD, E = ENGINE, backend = 'claude', own = false } = {}) {
+async function talks(n, { G = GUARD, E = ENGINE, backend = 'claude', own = false, more = {} } = {}) {   // `more`: what the hub hands the guard besides (a ceiling)
   const a = await awake({ E, backend }), all = [a]; for (let i = 1; i < n; i++) all.push(await scene(backend === 'codex' ? 'default' : 'own', { w: a.W, E, backend }));
   await a.links.beat(); for (const c of all.slice(1)) await joins(a, c);
-  const H = own ? null : handed(a, { G }), g = own ? a.eng.spendGuard : H.g, h = heard(), name = (p) => 'abcdef'[all.findIndex((c) => p === `look:${c.sid}`)] || '';
+  const H = own ? null : handed(a, { G, more }), g = own ? a.eng.spendGuard : H.g, h = heard(), name = (p) => 'abcdef'[all.findIndex((c) => p === `look:${c.sid}`)] || '';
   if (own) await until(() => ask(g, a).ok);
   const yes = (c, { kept = true, ...o } = {}) => { const v = ask(g, c, { hold: true, ...o }); if (kept) keeps(v, G); if (v.ok && o.sent !== false) g.note({ reason: o.reason || 'job-notification', session: c.s, identity: v.identity, hold: v.hold }); return o.sent === false ? v : word(v); };
   return { all, H, g, G, a, h, yes, next: () => h.places.map(name).join(''), spoke: async (c) => { g.turnSpoke(c.s); await sleep(3); }, paid: () => paidOn(g, a),

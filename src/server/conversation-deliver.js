@@ -3753,7 +3753,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const hid0 = session ? null : ownerHostOf(cid);
       const identity = session ? null : { key: hid0 ? 'host:' + hid0 : '__unattributed__', name: hid0 ? `conversation on ${hid0}` : 'unattributed conversation' };
       let v = null;
-      try { v = authorizeSpend({ reason: spendReason, session, identity, cid, owed: opts.retry && typeof opts.retry === 'object' ? true : opts.heldMeans || false }); }   // `owed` (B-b189): a caller that parks is kept for the lift, below; `heldMeans`: what becomes of one that is not, where its reason's row says otherwise
+      try { v = authorizeSpend({ reason: spendReason, session, identity, cid, owed: opts.retry && typeof opts.retry === 'object' ? true : opts.heldMeans || false, inLine: opts.inLine === true }); }   // `owed` (B-b189): a caller that parks is kept for the lift, below; `heldMeans`: what becomes of one that is not, where its reason's row says otherwise
       catch (e) { log('[deliver] spend authorizer threw (refusing, the stash keeps the message):', e.message); return { ok: false, reason: 'spend authorizer failed: ' + e.message, refused: 'spend' }; } // FAIL CLOSED (P8)
       // a spend refusal is TYPED for the stash (5b ①): the caller's held
       // entry names the slot and the ceiling it hit, so the panel can say why
@@ -4153,9 +4153,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** …and for a producer that takes its wake off a list ON DISK before it delivers (a connection's, spend-guard whenLedgerHasRoom): it waits HERE first for
    *  the turn before it on the account, or for a reading of who pays, by the gate's own answer to a question that holds nothing and starts nothing — `ms` at the
    *  most (0: asked once) → false while that is still what it waits for */
-  async function whenItsTurn(cid, spendReason, ms = null) {
+  async function whenItsTurn(cid, spendReason, ms = null, { inLine = false } = {}) {   // `inLine`: one of a person's press of many (spend-guard authorize)
     const SG = require('./spend-guard.js'), s = authorizeSpend ? localSessionFor(cid) : null;
-    const v = s ? await SG.askAtLandings(() => { try { return authorizeSpend({ reason: spendReason, session: s, identity: null, cid, hold: false }); } catch { return null; } }, ms === null ? SG.NEXT_WAIT_MS : ms) : null;
+    const v = s ? await SG.askAtLandings(() => { try { return authorizeSpend({ reason: spendReason, session: s, identity: null, cid, hold: false, inLine }); } catch { return null; } }, ms === null ? SG.NEXT_WAIT_MS : ms) : null;
     return !(v && v.ok === false && SA.isPictureWhy(v.why));
   }
 

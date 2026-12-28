@@ -620,6 +620,11 @@ function fileGranularGated(root, f) {
 /** lane owner-press-attended r2 — a DEFERRED attended reason: declared in SPEND_REASONS before its ONE site exists (a
  *  census row, never prose). §2 lets it have no producer; §2b goes red the day its site exists while the row stands. */
 const DEFERRED_ATTENDED = [];   // none today: `held-deliver` was the last, wired by 主开发 r18241 (its row: `{ reason, door, wiredIn }`)
+/** B-574d U2b (主开发 r18752) — THE REST OF A PRESS: of «Resume all», whoever stands in line on an account nobody has proven is asked for later on, by the clock, still as that
+ *  press's turn. No press is kept for it: the press's own loop wrote its mark on the arm (`ofPress`), and that mark selects the reason at this ONE second site, in the function
+ *  that spells it for the press. `writers` = everybody who writes the mark; the loop's call stands behind the press's own answer («later», an attended batch's alone) */
+const REST_OF_PRESS = { reason: 'bulk-resume', f: 'src/server/auto-resume.js', fn: 'reasonOf', on: 'arm && arm.ofPress',
+  writers: ['armIfEnabled: held.ofPress', 'spendOk: !!(arm && arm.ofPress)', 'standInLine = batchId', 'standInLine: batchId'], caller: "resumeBatch: many && Array.isArray(v2.later) && v2.later.length" };
 /** One site and no deferred row, or none and one. */
 const placedRight = (sites, deferred) => sites === (deferred ? 0 : 1);
 const WO = require(path.join(REPO, 'src/write-origin.js'));
@@ -1008,7 +1013,7 @@ function trackedServerSource() {
   ok('§2 WIRING: the engine constructs the ONE guard and server.js re-exports it',
     gateOf(/spendGuard,/.test(srv)) && verdictOf(/const spendGuard = require\('\.\/spend-guard\.js'\)\.create\(\{/.test(read('src/server/usage-pool-engine.js'))));
   ok('§2 WIRING: auto-resume is created WITH authorizeSpend + noteSpend',
-    gateOf(/authorizeSpend: \(id, s, identity, o\) => spendGuard\.authorize\(\{ reason: 'auto-resume'/.test(srv)) && verdictOf(/noteSpend: \(id, s, identity, hold\) => spendGuard\.note\(/.test(srv)));
+    gateOf(/authorizeSpend: \(id, s, identity, o\) => spendGuard\.authorize\(\{ reason: o && o\.ofPress \? 'bulk-resume' : 'auto-resume'/.test(srv)) && verdictOf(/noteSpend: \(id, s, identity, hold\) => spendGuard\.note\(/.test(srv)));
   // …and it FORWARDS the two halves r5 added, because dropping either is a
   // silent behaviour change: without `hold` on the wire the pre-gate PROBE
   // reserves a slot and the charging call refuses its own request (measured at
@@ -1474,6 +1479,17 @@ function pressCensus(override = {}) {
   const ms = Date.now() - t0;
   const deferred = new Map(DEFERRED_ATTENDED.map((d) => [d.reason, d]));
   const bySite = {};
+  // the rest of a press: its site by its function and by what selects it, then who writes that mark, and where from
+  const R = REST_OF_PRESS, textAt = (src, n) => src.slice(n.start, n.end), fnAt = (ps) => { for (let i = ps.length - 1; i >= 0; i--) if (isFnNode(ps[i])) { const nm = fnNameOf(ps[i], ps.slice(0, i)); if (nm) return nm; } return '(none)'; };
+  const isRest = (s, src) => { const c = [...s.parents].reverse().find((p) => p.type === 'ConditionalExpression'); return s.f === R.f && s.reason === R.reason && !!c && textAt(src, c.test) === R.on && fnAt(s.parents) === R.fn; };
+  const marksOf = (src) => { const w = [], calls = []; astVisit(parseAst(src), (n, ps) => {
+    if (n.type === 'Property' && kname(n.key) === 'ofPress' && ps[ps.length - 1].type === 'ObjectExpression') w.push(`${fnAt(ps)}: ${textAt(src, n.value)}`);
+    else if (n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression' && kname(n.left.property) === 'ofPress') w.push(`${fnAt(ps)} = ${textAt(src, n.right)}`);
+    else if (n.type === 'CallExpression' && calleeName(n) === 'standInLine') { const i = [...ps].reverse().find((p) => p.type === 'IfStatement'); calls.push(`${fnAt(ps)}: ${i ? textAt(src, i.test) : 'behind nothing'}`); }
+  }); return { w: w.sort(), calls }; };
+  const arSrc = read(R.f), marks = marksOf(arSrc), rest = PC.fenced.filter((s) => isRest(s, arSrc)); PC.fenced = PC.fenced.filter((s) => !rest.includes(s));
+  ok('§2b THE REST OF A PRESS (主开发 r18752): one more site, selected on the mark of the press\'s own loop; that mark is written by the loop\'s wait alone, behind the press\'s own answer, and handed on where a wall arms that wait anew', rest.length === 1 && gateOf(JSON.stringify(marks) === JSON.stringify({ w: R.writers, calls: [R.caller] })), JSON.stringify({ rest: rest.map((s) => s.line), marks }));
+  { const other = arSrc.replace("ofPress: batchId, stopAt: e.at", "ofPress: 'made up', stopAt: e.at"), loose = arSrc.replace('if (many && Array.isArray(v2.later) && v2.later.length) {', 'if (v2) {'); ok('§2b CONTROL (the rest of a press): a mark written from anything else, and a wait that no answer to a press made, are both named', gateOf(other !== arSrc && loose !== arSrc) && verdictOf(!marksOf(other).w.includes('standInLine: batchId') && marksOf(loose).calls.join() === 'resumeBatch: v2')); }
   for (const s of PC.fenced) (bySite[s.reason] = bySite[s.reason] || []).push(s);
   console.log(`    the press census (${PC.files.length} files read, ${PC.sites.length} attended sites, ${PC.carriers} event carrier(s), ${ms} ms):`);
   for (const r of attended) {
@@ -1638,7 +1654,7 @@ function pressCensus(override = {}) {
     n.state.identities.k.length === 30 && n.state.instance.length === 30 && n.warn === null && n.state.attended.length === 1 && n.state.attended[0].reason === 'stash-handover');
   const over = ask(A, 'stash-handover', { overage: { inUse: 'yes', ageMs: 60000 } });
   ok('§2b only the BUDGET is exempt: paid overage still refuses a press (a press is not an opt-in to paying overage)', over.ok === false && over.why === 'overage-in-use');
-  const M0 = mutantModule('src/spend-authorizer.js', [["  if (isAttended(reason)) return { ok: true, attended: true,", "  if (false) return { ok: true, attended: true,"]]);
+  const M0 = mutantModule('src/spend-authorizer.js', [["  if (isAttended(reason) && !elsewhere) return { ok: true, attended: true,", "  if (false) return { ok: true, attended: true,"]]);
   const p0 = M0.mod ? ask(M0.mod, 'stash-handover') : null;
   ok('§2b CONTROL (the 6428c67e law, a patched copy): without the attended line the same press is refused hour-cap — the measured refusal', !!p0 && p0.ok === false && p0.why === 'hour-cap', M0.err || JSON.stringify(p0 && [p0.ok, p0.why]));
 
@@ -5026,8 +5042,8 @@ console.log('\n§5e the two calls that must NOT consume the budget: the probe an
   }
   {   // NEGATIVE CONTROL: the real auto-resume with the probe asking for a hold
     const m = mutantModule('src/server/auto-resume.js', [[
-      'if (!spendOk(id, session, ident, kind, probe, { hold: false })) { waitForLedger(id, probe, asFired); return false; }',
-      'if (!spendOk(id, session, ident, kind, probe, { hold: true })) { waitForLedger(id, probe, asFired); return false; }']]);
+      'if (!spendOk(id, session, ident, kind, probe, { hold: false, arm: a })) { waitForLedger(id, probe, asFired);',
+      'if (!spendOk(id, session, ident, kind, probe, { hold: true, arm: a })) { waitForLedger(id, probe, asFired);']]);
     ok('§5e NEGATIVE CONTROL: the probe was really made to reserve in the copy',
       !m.err && m.hits === 1, m.err || '');
     if (!m.err) {
@@ -6519,7 +6535,7 @@ console.log('\n§13 the bulk resume: one authorization for N turns (all or nothi
   const mRows = censusOver(mDir, ['src/server/auto-resume.js']).filter((h) => h.prim === 'continue-send');
   ok('§13 CENSUS MUTANT: the same file without its two batch gates (the batch\'s, the per-continue re-ask\'s) reads the bulk site UNWIRED (and the single one still GATED)', gateOf(arSrc.includes(from)) && gateOf(arSrc.includes(fromMoved)) && mRows.length === 2 && mRows.filter((h) => !h.gated).length === 1 && mRows.find((h) => !h.gated).line === bulkLine, JSON.stringify(mRows));
   ok('§13 WIRING: server.js hands the core the REAL batch gate and the batch charge, under the reason the core chose', gateOf(/authorizeSpendBatch: \(items, reason\) => spendGuard\.authorizeBatch\(\{ reason, items: items\.map\(/.test(read('server.js'))) && gateOf(/renewSpend: \(holds\) => spendGuard\.renewHolds\(holds\)/.test(read('server.js'))) && verdictOf(/noteBatchSpend: \(id, s, identity, hold, reason, press\) => spendGuard\.note\(\{ reason, session: s, identity, hold, press \}\)/.test(read('server.js'))));
-  ok('§13 WIRING (主开发 21:04Z): the press\'s end and the presses of the day to the bulk routes', gateOf(/notePressEnd: \(batchId, delivered\) => spendGuard\.notePressEnd\(\{ press: batchId, delivered \}\)/.test(read('server.js'))) && gateOf(/bulk-resume-routes\.js'\)\.create\(\{ activeSessions, pressesToday: \(\) => spendGuard\.pressesToday\(\), /.test(read('server.js'))) && verdictOf(/presses: \(\(\) => \{ try \{ return pressesToday \? pressesToday\(\) : \[\]; \}/.test(read('src/server/bulk-resume-routes.js'))));
+  ok('§13 WIRING (主开发 21:04Z): the press\'s end and the presses of the day to the bulk routes', gateOf(/notePressEnd: \(batchId, delivered, more\) => spendGuard\.notePressEnd\(\{ press: batchId, delivered, more \}\)/.test(read('server.js'))) && gateOf(/bulk-resume-routes\.js'\)\.create\(\{ activeSessions, pressesToday: \(\) => spendGuard\.pressesToday\(\), /.test(read('server.js'))) && verdictOf(/presses: \(\(\) => \{ try \{ return pressesToday \? pressesToday\(\) : \[\]; \}/.test(read('src/server/bulk-resume-routes.js'))));
   ok('§13 WIRING (the cure): server.js hands the core the guard\'s QUIET preview (as the press would ask), the press record, and the press id on every charge', gateOf(/previewSpendBatch: \(items\) => spendGuard\.previewBatch\(\{ reason: 'bulk-resume', items: items\.map\(/.test(read('server.js'))) && gateOf(/notePress: \(batchId, n, reason\) => spendGuard\.notePress\(\{ reason, press: batchId, n \}\)/.test(read('server.js'))) && verdictOf(/noteBatchSpend: \(id, s, identity, hold, reason, press\) => spendGuard\.note\(\{ reason, session: s, identity, hold, press \}\)/.test(read('server.js'))));
   ok('§13 THE PRESS (the owner\'s ruling 2026-11-18): the core selects the attended reason ONLY on the press its door minted (else the gated twin), and that reason rides the batch\'s authorization, every re-ask, every charge and the press record', gateOf(/const paid = isPress\(pressed\) \? \{ spendReason: 'bulk-resume' \} : \{ spendReason: 'auto-resume' \};/.test(arSrc)) && (arSrc.match(/paid\.spendReason/g) || []).length === 4);
   { const rt = read('src/server/bulk-resume-routes.js'), h = rt.indexOf("app.post('/api/sessions/resume-stopped'"), body = rt.slice(h, rt.indexOf('app.post(', h + 10));

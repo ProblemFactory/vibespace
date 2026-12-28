@@ -1488,7 +1488,7 @@ console.log('\n14b. the continue says what the CLI\'s reset time was and was not
   const named = /the account "([^"]*)"/.exec(evil);
   ok('14b. the account label rides the peer-text belt: a frame tag inert, a line break folded, a bidi override gone, ≤ 80', !!named && !/<system-reminder/.test(evil) && !/\n/.test(evil) && !/\u202E/.test(evil) && named[1].length <= 80, named && named[1]);
   ok('14b. …a "$&" in the label is the label, not a replacement pattern', verdictOf(CPF({ cls: 'switched' }, 'A$&B').includes('the account "A$&B"')));
-  ok('14b. WIRING: the ONE fire choke point delivers continuePromptFor(note, label2) — what unblocked us, and the label it lands on', verdictOf(/deliverContinue\(session, verb, continuePromptFor\(note, label2, freshRun\(id, a2\)\), \(s2, text\) => sentNoted\(s2, text, sendToSession\(id, s2, text, \{ \.\.\.carried, byPress: !!pressPaid \}\)\)\)/.test(read('src/server/auto-resume.js'))));
+  ok('14b. WIRING: the ONE fire choke point delivers continuePromptFor(note, label2) — what unblocked us, and the label it lands on', verdictOf(/deliverContinue\(session, verb, continuePromptFor\(note, label2, freshRun\(id, a2\)\), \(s2, text\) => sentNoted\(s2, text, sendToSession\(id, s2, text, \{ \.\.\.carried, byPress: !!pressPaid \|\| !!a2\.ofPress \}\)\)\)/.test(read('src/server/auto-resume.js'))));
 }
 
 // ── 16. WHY A SESSION STOPPED — the fact, through the REAL engine (lane auto-resume-bulk, .349) ──────────────────────
@@ -2036,7 +2036,7 @@ await (async () => {
         sendToSession: (id, s2) => { sent.push(id); s2._isStreaming = true; if (overAfterFirst && sent.length === 1) over.add(overAfterFirst); return true; }, fireIdentity: (id, s2) => ({ key: s2._slot, name: s2._slot }),
         previewSpendBatch: (items) => guard.previewBatch({ reason: 'bulk-resume', items: items.map((it) => ({ session: it.session, sessionId: it.id, identity: it.identity })) }),
         authorizeSpendBatch: (items, reason) => guard.authorizeBatch({ reason, items: items.map((it) => ({ session: it.session, sessionId: it.id, identity: it.identity })) }),
-        noteBatchSpend: (id, s2, identity, hold, reason, press) => guard.note({ reason, identity, hold, press }), notePress: (batchId, n, reason) => guard.notePress({ reason, press: batchId, n }), notePressEnd: (batchId, delivered) => guard.notePressEnd({ press: batchId, delivered }),
+        noteBatchSpend: (id, s2, identity, hold, reason, press) => guard.note({ reason, identity, hold, press }), notePress: (batchId, n, reason) => guard.notePress({ reason, press: batchId, n }), notePressEnd: (batchId, delivered, more) => guard.notePressEnd({ press: batchId, delivered, more }),
         releaseSpend: (id, s2, hold) => guard.release({ hold }), renewSpend: (h) => guard.renewHolds(h), wallVerdict: () => null, bulkPaceMs: 5 });
       const plan = ar.stoppedPlan();
       let rec = ar.resumeBatch({ pressed: PRESS3 });
@@ -2849,7 +2849,7 @@ await (async () => {
     S(R.timer) === '[false]' && S(R.now) === '[false]' && S(R.retry) === S(['not-delivered:false', 'sent:false']) && gateOf(R.bulkNone.done) && S(R.bulkNone.w) === '[false,false]' && gateOf(R.bulkStale.done) && S(R.bulkStale.w) === '[false]', S(R));
   ok('19b. …and TRUE on the two press roads alone: each paced row of the bulk continue a person\'s press asked, and a reset claim\'s press test', gateOf(R.bulkPress.done) && S(R.bulkPress.w) === '[true,true]' && R.claim.r === true && S(R.claim.w) === '[true]', S(R));
   const AR_W = read('src/server/auto-resume.js');
-  const always = MUTX.load('src/server/auto-resume.js', editAnchor(AR_W, 'sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid })', 'sendToSession(id, s2, text, { ...carried, byPress: true })', 'auto-resume.js'), 'word-always');
+  const always = MUTX.load('src/server/auto-resume.js', editAnchor(AR_W, 'sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid || !!a2.ofPress })', 'sendToSession(id, s2, text, { ...carried, byPress: true })', 'auto-resume.js'), 'word-always');
   const RX = await roads(always);
   ok('19b. RED CONTROL: a copy whose single fire says the word always — the timer\'s fire, the fire-now road and the retry read as pressed', S(RX.timer) === '[true]' && S(RX.now) === '[true]' && S(RX.retry) === S(['not-delivered:true', 'sent:true']), S(RX));
 })();

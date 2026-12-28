@@ -19,6 +19,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { toolOver } from './lib/status-line-answer.mjs';
@@ -103,7 +104,7 @@ async function crossed(by = F) {
   const r = await crossed(blind); await r.pass(); ok(inUse(r.held()) && lane(r.held(), 'plan:5h') === 20 && lane(r.disk(), 'plan:5h') === 20, '③ RED (no look before the rename): what the tool wrote is gone, and nobody has heard of it', r.held());
 }
 {
-  const src = fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), copy = (from, to, tag) => M.load('src/usage-cache-folder.js', anchored(src, from, to, tag), tag), heard = async (w) => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5)); await w.over(); return w; };
+  const src = fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), copy = (from, to, tag) => M.load('src/usage-cache-folder.js', anchored(src, from, to, tag), tag), heard = async (w, there = null) => { if (there) await until(there, 'the text that was found to be held'); for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5)); await w.over(); return w; };   // `there`: what a leg waits for; a red copy, where it never comes, looks after the same turns
   /** the hub's reading on its way is the older one in all it says: the terminal has rendered since, and read more */
   const ahead = async (by = F) => { const w = world({ by }); w.hang(); w.write({ fiveHour: { utilization: 0.9, resetsAt: FIVE } }); await w.inHand(); w.swap(toolOver(ROOT, KEY, fs.readFileSync(w.file, 'utf8'), five(100))); w.lift(); await w.over(); return heard(w); };
   const a = await ahead(), x = await ahead(copy('const obj = r.whole ? t : r.obj;', 'const obj = r.obj; if (!obj) return;', 'whole-dropped'));
@@ -111,10 +112,21 @@ async function crossed(by = F) {
   /** another store's synchronous flush waits for the thread: the landing is heard by the shared cells, the text found behind it */
   const cells = async (by = F) => {
     const w = world({ by }), late = toolOver(ROOT, KEY, fs.readFileSync(w.file, 'utf8'), five(44)), other = path.join(path.dirname(w.dir), 'another-store.json'); w.hang(); w.write({ overage: { status: 'allowed', isUsingOverage: true } }); await w.inHand(); w.swap(late);
-    w.sw.dirty(other, { name: 'made-up', debounceMs: 60000, produce: () => '{}' }); w.lift(); w.sw.flushSync([other]); w.first = w.reader.notLanded().length; return heard(w);
+    w.sw.dirty(other, { name: 'made-up', debounceMs: 60000, produce: () => '{}' }); w.lift(); w.sw.flushSync([other]); w.first = w.reader.notLanded().length; return heard(w, by === F ? () => lane(w.held(), 'plan:5h') === 44 : null);
   };
   const c = await cells(), y = await cells(copy('wentOver(n, f.text); if (!h || !t) return;', 'if (!owing.has(n) || !h || !t) return;', 'found-behind'));
   ok(c.first === 0 && inUse(c.held()) && lane(c.held(), 'plan:5h') === 44 && c.same(), '③ …found by a write whose landing was heard before it: both stand all the same', { first: c.first, held: c.held() }); ok(y.first === 0 && lane(y.held(), 'plan:5h') === 20, '③ RED (nobody waits for that text any more): the tool\'s figure is gone', y.held());
+}
+
+{
+  // a person's press that a harness's own program answers (Antigravity's command): what it says of the disk is said once the reading has landed, or was refused; an automatic read waits for nobody
+  const DOOR = 'src/server/cli-usage-door.js', AGY = require(path.join(REPO, 'src/harnesses/antigravity.js')), answer = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/antigravity-usage-1.4.3.json'), 'utf8')).envelope;
+  const press = async (mod, refuse) => { const w = world(), id = 'agy-0000000c', file = `${id}.json`; if (refuse) w.S.failOn(file, true);
+    const door = mod.createCliUsageDoor({ accounts: { get: (a) => ({ id: a, backend: 'antigravity' }), resolveForSpawn: async () => ({ localEnv: { HOME: ROOT } }) }, harnessOf: () => AGY, cacheDir: w.dir, cliCmds: { check: async () => '/made-up/agy' }, agentEnv: () => ({}), log() { }, movingOf: () => false,
+      countWriter: () => ({ dirty() { }, durable: async () => true }), spawnImpl: () => { const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.stdin = { end() { } }; c.kill = () => { }; setImmediate(() => { c.stdout.emit('data', J(answer) + '\n'); c.emit('close', 0, null); }); return c; } });
+    const r = await door.read(id, { person: true }); if (refuse) { w.S.failOn(file, false); await w.over(); } return { ok: r.ok, unsaved: r.unsaved || null, disk: fs.existsSync(path.join(w.dir, file)) }; };
+  const real = require(path.join(REPO, DOOR)), no = await press(real, true), yes = await press(real, false), at = await press(M.load(DOOR, anchored(fs.readFileSync(path.join(REPO, DOOR), 'utf8'), "return caller === 'person' ? landed(p) : p;", 'return p;', 'answered at once'), 'answered-at-once'), true);
+  ok(no.ok === true && no.unsaved === 'EIO' && yes.ok === true && yes.unsaved === null && yes.disk === true, '③ a person\'s press says whether its reading is on the disk: refused, with the disk\'s code; landed, nothing', { no, yes }); ok(at.unsaved === null, '③ RED (answered at once): a plain «read», and the refusal comes a moment later to nobody', at);
 }
 
 console.log('④ a text of the hub\'s own is never taken for another\'s');
@@ -124,7 +136,7 @@ console.log('④ a text of the hub\'s own is never taken for another\'s');
     const w = world({ by }), clear = w.held(); w.hang();
     w.write({ scopedWeekly: [{ name: 'Made Up', utilization: 1, resetsAt: WEEK }] }, { refused: ['model:made-up'], stated: ['model:made-up'] }); await w.inHand();
     quiet(() => W.writeCacheObject({ cacheDir: w.dir, key: KEY, obj: { ...clear }, replace: true, source: 'wall-take-back', backend: 'claude' }));
-    const ino = fs.statSync(w.file).ino; w.S.unhold(NAME); while (fs.statSync(w.file).ino === ino) { /* this thread stands still till it is there: the hub has not heard of it */ } w.S.holdUntil(NAME);
+    const ino = fs.statSync(w.file).ino; w.S.unhold(NAME); for (const end = Date.now() + 20e3; fs.statSync(w.file).ino === ino;) { if (Date.now() > end) throw new Error('FIXTURE: the store writer\'s thread never put the file in place'); /* this thread stands still till it is there: the hub has not heard of it */ } w.S.holdUntil(NAME);
     await w.pass(); const seen = lane(w.held(), 'model:made-up'), file = lane(w.disk(), 'model:made-up');
     w.lift(); await w.over(); return { seen, file, after: lane(w.disk(), 'model:made-up'), same: w.same() };
   };

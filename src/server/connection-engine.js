@@ -420,7 +420,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const WAKE_FROM = 'VibeSpace connections';
   const wakeText = (row) => `The connection «${row.label}» is signed in again: the person approved its sign-in. A command through it that could not run before can run now.`;
   /** ONE waiter, ONE delivery; the grant read again NOW (r11263 (4)) → { done: 'woken' | 'next-turn' | 'stays', why } */
-  async function wakeOne(row, conversation, pressed) {
+  async function wakeOne(row, conversation, pressed, { inLine = false } = {}) {   // `inLine`: one of the press's own set that stood behind another one on its account (wakeBeside)
     const called = conversation, mark = markNow(), again = () => { conversation = isNow(called, mark); };   // row B-f271: by its name of now behind each wait
     // B-574d (主开发 r16329): the gated twin waits for the spend ledger's landing HERE, its waiter still on the list on disk — once taken,
     // its words are in memory alone until they are sent or stashed, and a hub that ended in a wait THERE lost the wake for good. A hub that
@@ -440,10 +440,12 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     again();   // its leaving was on its way to the disk
     const text = wakeText(row);
     // THE ONE BILLED SITE of this feature (the literals are what the spend census reads): attended only on the person's press
-    const paid = isPress(pressed) ? { spendReason: 'connection-approved' } : { spendReason: 'connection-approved-auto', atLanding: false, owesLift: true };   // no landing left to wait for: a refusal goes to the stash at once, as at every hold; one for the turn before it on its account is handed over from there at that lift (B-54e3 c3a)
+    const paid = isPress(pressed) ? { spendReason: 'connection-approved', ...(inLine ? { inLine: true, atLanding: false, owesLift: true } : {}) } : { spendReason: 'connection-approved-auto', atLanding: false, owesLift: true };   // no landing left to wait for: a refusal goes to the stash at once, as at every hold; one for the turn before it on its account is handed over from there at that lift (B-54e3 c3a)
     let r = null;
     try { r = await deliver.deliverToConversation(conversation, text, { kind: 'notification', ...paid, fromName: WAKE_FROM, cardText: text }); } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     if (r && r.ok) return { done: 'woken' };
+    // it was let go, and its account has another turn before it by now: back on the list it came from, behind that one
+    if (inLine && r && r.refused === 'spend' && require('../spend-authorizer.js').isPictureWhy(r.why) && typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation) === true) return null;
     again();   // (what the delivery took along follows by itself, row B-8893; what is kept from here on is not its)
     // a refusal loses nothing: the words ride that conversation's next turn (r11263 (5)); told nothing and kept nowhere, it waits again
     let st = null;
@@ -465,10 +467,23 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   /** THE GATED TWINS OF ONE LIST, BESIDE EACH OTHER (B-54e3 c3a M4, 主开发 r18187): each waits for the turn before it on its OWN account, still on the list on
    *  disk, so one whose account is free waits behind nobody's. From there on — the gate asked once more, the leaving written, the delivery — they go one after
    *  another (`line`): two of one account are never both let go on one look, the second waits on behind the first one's turn */
-  async function wakeBeside(row, list, mark, readers, res) {
+  async function wakeBeside(row, list, mark, readers, res, { pressed = null, theirs = null } = {}) {   // `theirs` (B-574d U2b, 主开发 r18752): of the press's own set, those that stand behind another one: under the press's reason, on the list for as long as that line takes; a hub that ends meanwhile leaves them there
     const SG = require('./spend-guard.js'), by = Date.now() + SG.NEXT_WAIT_MS, stays = (why) => ({ done: 'stays', why });
     let line = Promise.resolve();
+    const listed = (c) => { try { const r = store.get(row.id); return !!r && r.waiters.includes(c); } catch { return true; } };
+    const pressedOne = async (was) => {
+      const d = (() => { try { return getDeliver(); } catch { return null; } })(), c = () => isNow(was, mark);
+      if (await answered(row.id, c(), readers)) return null;
+      const mayGo = async (ms) => !d || typeof d.whenItsTurn !== 'function' || (await d.whenItsTurn(c(), 'connection-approved', ms, { inLine: true })) !== false;
+      for (;;) {
+        await mayGo(SG.NEXT_WAIT_MS); if (!SG.hubEnds() && !listed(c())) return null;   // its own read answered it, or the connection is gone
+        const goes = line.then(async () => (SG.hubEnds() ? stays('not_running') : await mayGo(0) ? wakeOne(row, c(), pressed, { inLine: true }) : null));
+        line = goes.catch(() => null);
+        const r = await goes; if (r) return r;
+      }
+    };
     const one = async (was) => {
+      if (theirs && theirs.has(was)) return pressedOne(was);
       const c = () => isNow(was, mark), d = (() => { try { return getDeliver(); } catch { return null; } })();
       if (await answered(row.id, c(), readers)) return null;
       const mayGo = async (ms) => !d || typeof d.whenItsTurn !== 'function' || (await d.whenItsTurn(c(), 'connection-approved-auto', ms)) !== false;
@@ -490,7 +505,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const set = (l.wakeSet || []).filter((c) => row.waiters.includes(c));   // r11266 (a): at the delivery, those of them still waiting
     res.dropped = l.droppedAtPress || 0;
     // B-574d U2b (主开发 r18702): one press, and the person cannot see how many wait behind it. On an account nobody has proven since a sudden end of the hub the first goes, and
-    // the others behind it, each at its turn, by the gated twin below
+    // the others behind it, each at its turn, still under the press's own reason (主开发 r18752: none of a press is counted)
     const d = (() => { try { return getDeliver(); } catch { return null; } })(), behind = [], many = set.length > 1 && d && typeof d.waitsInLine === 'function';
     for (const was of set) { const c = isNow(was, m0); if (await answered(id, c, readers)) continue; if (many && d.waitsInLine(c)) behind.push(was); else tally(res, await wakeOne(row, c, pressed)); }
     // r11263 (1): a conversation that began to wait after the press (or one the button did not show) is never woken as attended
@@ -498,22 +513,22 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const theirs = new Set(behind.map((was) => isNow(was, m0))), later = now0 ? now0.waiters.filter((c) => theirs.has(c) || !(l.wakeSet || []).includes(c)) : [];
     const keep = () => { try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${(e && (e.code || e.name)) || 'error'}`); } };
     res.later = later.length; keep(); told(res);   // the person's own press has its result, and its card its end, before anybody waits for the later ones: each of those waits for its account, 75 seconds at most (主开发 r18241)
-    if (later.length) { await wakeBeside(now0, later, m1, readers, res); if (still(id, l)) { keep(); told(res, true); } }   // (another press meanwhile: the result and the card are that one's)
+    if (later.length) { for (const c of theirs) inPress.add(`${id} ${c}`); try { await wakeBeside(now0, later, m1, readers, res, { pressed, theirs }); } finally { for (const c of theirs) inPress.delete(`${id} ${c}`); } if (still(id, l)) { keep(); told(res, true); } }   // (another press meanwhile: the result and the card are that one's)
     return res;
   }
   /** a reading said signed in by another road (a Check now, an agent's read, a sign-in from the person's own terminal, the first read
    *  after a restart): the waiters by the gated twin — never while a press's own sign-in still stands (its close decides) */
-  const gating = new Set();
+  const gating = new Set(), inPress = new Set();   // `inPress`: «<connection> <conversation>» that a person's press wakes at its turn: no other road takes it from there
   async function wakeGated(id, readers = null) {
     if (gating.has(id)) return null;
     gating.add(id);
     try {
       const row = store.get(id);
-      if (!row || !row.waiters.length) return null;
+      const list = row ? row.waiters.filter((c) => !inPress.has(`${id} ${c}`)) : []; if (!list.length) return null;
       const l = live.get(id);
       if (l && (l.child || l.phase === 'starting' || ALIVE.includes(l.phase))) return null;
       const res = freshResult(true), m0 = markNow();
-      await wakeBeside(row, [...row.waiters], m0, readers, res);
+      await wakeBeside(row, list, m0, readers, res);
       if (res.woken || res.nextTurn || res.stays || res.unwritten) { try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${e && e.message}`); } }
       return res;
     } catch (e) { log.warn(`[connections] the waiters could not be woken: ${e && e.message}`); return null; }

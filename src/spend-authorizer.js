@@ -315,13 +315,15 @@ function notePressRow(state, { at = Date.now(), reason = null, press = null, n =
   s.attended = [...s.attended, { at, reason, press: String(press).slice(0, 80), planned: Math.max(0, Math.floor(Number(n)) || 0) }].slice(-ATTENDED_KEEP);
   return s;
 }
-/** PURE (主开发 21:04Z (b)): the press ended — how many it DELIVERED, and when. Its row only; a press never seen is left alone. */
-function notePressEnd(state, { at = Date.now(), press = null, delivered = 0 } = {}) {
+/** PURE (主开发 21:04Z (b)): the press ended — how many it DELIVERED, and when. Its row only; a press never seen is left alone. `more`: one of it that stood in its
+ *  account's line went later (B-574d U2b): counted with the rest of that press */
+function notePressEnd(state, { at = Date.now(), press = null, delivered = 0, more = 0 } = {}) {
   const s = pruneBudget(state, at, LOAD_RETENTION);
   const pid = press ? String(press).slice(0, 80) : null;
   const i = pid ? s.attended.findIndex((t) => isPressRow(t) && t.press === pid) : -1;
   if (i < 0) return s;
-  s.attended = [...s.attended.slice(0, i), { ...s.attended[i], delivered: Math.max(0, Math.floor(Number(delivered)) || 0), ended: at }, ...s.attended.slice(i + 1)];
+  const n = more > 0 ? (Number(s.attended[i].delivered) || 0) + more : delivered;
+  s.attended = [...s.attended.slice(0, i), { ...s.attended[i], delivered: Math.max(0, Math.floor(Number(n)) || 0), ...(more > 0 && !s.attended[i].ended ? {} : { ended: at }) }, ...s.attended.slice(i + 1)];
   return s;
 }
 /** PURE (主开发 21:04Z (a)): THE PRESSES OF THE DAY, as the owner reads them — [{at, press, reason, planned, delivered|null, ended|null,
@@ -807,7 +809,7 @@ function pictureOldDetail(lacks, waits) {
 /** …AND A PICTURE OF BEFORE THE LAST YES (M4, 主开发 r16118 (A)): turns nobody typed go one at a time on one account (src/server/spend-guard.js nextFact). A wait of
  *  seconds, told to nobody but the journal; one that lasts because nothing is read becomes the word above */
 /** …of an account whose readings a kill of the hub may have lost (src/readings-proof.js): the same line, and what ends a wait is another thing */
-function unprovenDetail(waits) { return `VibeSpace was ended before the newest usage reading of this account was saved, so whether paid overage is in use on it is not known: until its program says so in a turn, turns nobody typed go one at a time on it, each until the one before it has ended, ten minutes at the most — ${PICTURE_WAIT_WORDS[waits] || PICTURE_WAIT_WORDS.lift}`; }
+function unprovenDetail(waits, cause = null) { return `${cause === 'record' ? "VibeSpace's own record of this start is not on the disk yet" : 'the newest usage reading of this account may not have been saved when VibeSpace last ended'}, so whether paid overage is in use on it is not known: until its program says so in a turn, turns nobody typed go one at a time on it, each until the one before it has ended, ten minutes at the most — ${PICTURE_WAIT_WORDS[waits] || PICTURE_WAIT_WORDS.lift}`; }
 function pictureNextDetail(waits) { return `turns nobody typed go one at a time on one account: this one waits until the one before it has answered with its limits or has ended, a minute at the most, and the account has been read again — ${PICTURE_WAIT_WORDS[waits] || PICTURE_WAIT_WORDS.lift}`; }
 /** the three words of a wait for what the hub knows of who pays: it is too old, of before the last yes on that account, or not proven since a kill of the hub */
 const PICTURE_WHYS = Object.freeze(['picture-old', 'picture-next', 'overage-unproven']);
@@ -850,6 +852,8 @@ function authorizeUnattendedSpend({
   pictureOld = null,
   // …(M4, r16118 (A)): the turn before it on the same account is not over, or the account was not read since — { waits } or null. A refusal ADDED, after every other
   pictureNext = null,
+  // B-574d U2b (N9): one of a press of many, asked for later on (spend-guard `inLine`) — whoever keeps no record of the turns knows of no line: a second process on this data folder sends none of them
+  inLine = false,
   // B-ae8c unit 2b (主开发 r12056): the journal's word for an account (the caller's: src/account-pool-auto.js journalWordOf on the hub) —
   // only the detail's journal twin reads it; none given: no twin — the verdict is byte for byte as before
   journalWord = null,
@@ -919,7 +923,10 @@ function authorizeUnattendedSpend({
   }
   // ATTENDED (lane owner-press-attended): a person's per-occurrence press — the BUDGET neither refuses nor counts it.
   // Answered BEFORE the caps (a full hour of stamps does not refuse it) and with no hold (spend-guard reads `attended`).
-  if (isAttended(reason)) return { ok: true, attended: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
+  // B-574d U2b (N9): …but for one of a press of many that is asked for later on (spend-guard `inLine`: it alone hands the line's word): the account's own line, never a ceiling
+  if (isAttended(reason) && pictureNext) return no('overage-unproven', unprovenDetail(pictureNext.waits, pictureNext.cause), 0, null, { payerWaits: pictureNext.waits || 'lift' });
+  const elsewhere = inLine && !!ledger && !!(ledger.held || ledger.lockUnwritable || ledger.lockUnreadable);   // …and refused below by its own name where this process keeps no record
+  if (isAttended(reason) && !elsewhere) return { ok: true, attended: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
   // r3136 (主开发 r3146 (3)) — THE ACCOUNT's USAGE READING CANNOT BE TOLD: its file could not be read, or after torn bytes its overage
   // (claude) or its spend control (codex) is not stated again — whether this turn would bill paid overage is unknown, so an
   // UNATTENDED turn waits (a tightening). A person's attended press is answered above; a person's typed turn is no spend reason.
@@ -968,7 +975,7 @@ function authorizeUnattendedSpend({
   // cap, a wall, a hold keeps its own refusal; a person's press was answered above. Its words name the write's code, never a file
   if (ledger && Number.isFinite(ledger.free) && ledger.free < nAll) return no('ledger-unwritten', `the record of unattended turns is not on disk yet${ledger.code ? ` (its last write failed: ${String(ledger.code).slice(0, 60)})` : ''} — a turn started now could be lost from the count, so none starts until it is written${asks(nAll)}`);
   // M4 (r16118 (A)): …and the last of all: what a cap, a wall or a hold refuses keeps its own name; only a turn that would go now waits for the one before it
-  if (pictureNext) return no(pictureNext.unproven ? 'overage-unproven' : 'picture-next', (pictureNext.unproven ? unprovenDetail : pictureNextDetail)(pictureNext.waits), 0, null, { payerWaits: pictureNext.waits || 'lift' });
+  if (pictureNext) return no(pictureNext.unproven ? 'overage-unproven' : 'picture-next', (pictureNext.unproven ? unprovenDetail : pictureNextDetail)(pictureNext.waits, pictureNext.cause), 0, null, { payerWaits: pictureNext.waits || 'lift' });
   return { ok: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
 }
 

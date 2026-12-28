@@ -254,7 +254,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
       // started has another plan than this page's)
       const ownSkips = Number.isFinite(rec && rec.planSkipped) ? Math.max(0, (rec.skipped || []).length - rec.planSkipped) : (rec && rec.skipped || []).filter((x) => !(p.skipped || []).some((y) => y.id === x.id)).length;
       const notReached = rec && !rec.refused ? Math.max(0, (rec.planned || 0) - done - failedN - stoppedN - waitingN - ownSkips) : 0;
-      const outcome = (stopped, waiting) => summaryWords({ resumed: done, skipped: rec ? rec.skipped : [], refused, failed: failedN, notReached, stopped, waiting }, t), line = outcome(stoppedN, waitingN);
+      const outcome = (stopped, waiting, resumed = done) => summaryWords({ resumed, skipped: rec ? rec.skipped : [], refused, failed: failedN, notReached, stopped, waiting }, t), line = outcome(stoppedN, waitingN);
       // the batch's OWN skips (a refusal re-asked before its continue, a wall that stood) join the list — every one, by reason
       if (rec && Array.isArray(rec.skipped) && rec.skipped.length) { const nb = skippedList(rec.skipped); if (nb) { if (skBox) skBox.replaceWith(nb); else body.insertBefore(nb, status); skBox = nb; } }
       status.textContent = line;
@@ -272,7 +272,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
         const rest = el('button', 'btn-create resume-stopped-stop', t('Stop the rest')); footer.prepend(rest);
         rest.onclick = async () => {
           rest.disabled = true;
-          try { const r = await api('/api/sessions/resume-stopped/' + encodeURIComponent(rec.batchId) + '/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); status.textContent = outcome((r.stopped || []).length, 0); rest.remove(); }
+          try { const r = await api('/api/sessions/resume-stopped/' + encodeURIComponent(rec.batchId) + '/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); status.textContent = outcome((r.stopped || []).length, 0, (r.resumed || []).length); rest.remove(); }
           catch (e) { rest.disabled = false; status.textContent = answerWords(e) || t('Could not stop it — try again.'); }
         };
       }

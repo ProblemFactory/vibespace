@@ -97,6 +97,11 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
   movingOf = (id) => { try { const J = require('./conversation-move.js').shared(); return J ? J.runningWith(id) : false; } catch { return false; } } } = {}) {   // B-4373 slice 1a (主开发 r10992 Q3, r11128 M4: only while a move of the account RUNS)
   const lastAt = new Map();   // account id → when a person last read it (the once-a-minute pace)
   const inflight = new Map(); // account id → the read in flight (two presses share it)
+  /** B-574d U2b (主开发 r18752): who pressed hears whether the reading is on the disk: its landing is waited for, three seconds at the most. An automatic read waits for none */
+  const landed = async (read) => {
+    const r = await read, F = r && r.ok ? require('../usage-cache-folder.js').knownDir(cacheDir) : null; if (!F || !F.lands) return r;
+    const { unsaved, ...body } = r, code = await F.saved(usageWrite.cacheFileName(r.key)); return code ? { ...body, unsaved: code } : body;
+  };
   const lastRunMono = new Map();   // account id → the steady clock at its last run in THIS life (law A2: a wall-clock step moves nothing)
   const stopped = new Map();  // account id → why: the judge saw a turn, or an answer it could not read (r5799; a reading understood lifts that one, r5868) — every AUTOMATIC caller stops for that account (law A)
   const saidStop = new Set();   // r5799 law 2: the stops this door SAID in the journal (an answer not understood) — the wall's and the after-turn road's own lines stay quiet about them
@@ -212,7 +217,7 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
           return { ok: false, status: 403, code: 'auto-reads-off', error: `${harnessOf(be)?.label || be}'s automatic usage reads are off in Settings (${tbl.prefix}.${AUTO_READS_KEY}${follows})` };
         }
       }
-      if (inflight.has(id)) return inflight.get(id);
+      if (inflight.has(id)) return caller === 'person' ? landed(inflight.get(id)) : inflight.get(id);
       // B-4373 slice 1a (主开发 r10992 Q3, r11128 M4): no usage read of an account STARTS while a move off or onto it RUNS (a read names no conversation)
       if (movingOf(id)) return { ok: false, status: 409, code: 'account-moving', error: 'a conversation is being moved off or onto this account — its usage is read once the move has ended' };
       const since = now() - (lastAt.get(id) || -Infinity);
@@ -220,7 +225,7 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
       lastAt.set(id, now());
       const p = readOnce(id, a, be, od, caller).finally(() => inflight.delete(id));
       inflight.set(id, p);
-      return p;
+      return caller === 'person' ? landed(p) : p;
     },
   };
 }

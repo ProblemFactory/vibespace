@@ -471,6 +471,8 @@ function forDir(dir, opts) {
   if (!r) { r = create(k, { writer: landsBy, ...opts }); readers.set(k, r); }
   return r;
 }
+/** …the one this process has of that folder, or null: none is made */
+const knownDir = (dir) => readers.get(path.resolve(String(dir))) || null;
 /** the write path's notice (src/usage-cache-write.js): a file the hub wrote replaces its entry in its folder's reply */
 function noteWrittenFile(file, text, opts) {
   const r = readers.get(path.dirname(path.resolve(String(file))));
@@ -479,4 +481,4 @@ function noteWrittenFile(file, text, opts) {
 usageWrite.onWritten(noteWrittenFile);
 usageWrite.heldBy((file) => { const r = readers.get(path.dirname(file)); return r ? r.holder(path.basename(file)) : null; });
 
-module.exports = { create, forDir, landBy, noteWrittenFile, laterOf, EVERY_MS, WAIT_MS };
+module.exports = { create, forDir, knownDir, landBy, noteWrittenFile, laterOf, EVERY_MS, WAIT_MS };
