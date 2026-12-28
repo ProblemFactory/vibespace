@@ -161,7 +161,7 @@ function lookIn(ms) {
 const lookSoon = () => { if (playing) { clearTimeout(playTimer); lookIn(0); } };
 /** a look at the plan, at every new screen and when a time is over */
 function play() {
-  clearTimeout(playTimer); playTimer = null; if (playing && unread) lookIn(READ_MS); else if (playing && stale() && again++ < 10) { lookIn(0); return; }
+  clearTimeout(playTimer); playTimer = null; if (playing && unread) lookIn(READ_MS); else if (playing && stale() && !W.failed(playing, view(), held.size, readTo) && again++ < 10) { lookIn(0); return; }
   again = 0;
   while (playing && !unread) {
     const p = playing, v = W.look(p, view(), held.size, now(), readTo);

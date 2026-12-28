@@ -79,6 +79,8 @@ const step = { stands: [{ row: { up: 0 }, begins: '$' }], write: ['a', 'b'], gap
 
 { const p = W.begin('p4', [{ stands: [{ row: { up: 0 }, begins: '$' }], write: ['x'], then: [{ row: { up: 0 }, is: '$' }], ms: 1000 }], 0), end = W.look(p, at('$'), 0, 0); ok(end.end === 'stopped' && end.why === 'stood' && end.wrote === 0, 'what must stand after the keys stands before them: nothing is pressed', JSON.stringify(end)); }
 { const never = [{ row: { up: 0 }, is: 'never' }], p = W.begin('p5', [{ ...step, then: never }], 0); W.look(p, at('$'), 0, 0); W.look(p, at('$'), 0, 10); const early = W.look(p, at('$'), 0, 20), stood = W.look(p, at('$'), 0, 9000, 500), over = [W.overdue(p, 1020), W.overdue(p, 1021)], end = W.look(p, at('$'), 0, 9001, 9000);
+{ const never = [{ row: { up: 0 }, is: 'never' }], p = W.begin('p6', [{ ...step, then: never }], 0), before = W.failed(p, at('other'), 0, W.SETTLE_MS + 1); W.look(p, at('$'), 0, 0); const writing = W.failed(p, at('$'), 0, 9000); W.look(p, at('$'), 0, 10); W.look(p, at('$'), 0, 20); const is = [before, writing, W.failed(p, at('$'), 0, 1020), W.failed(p, at('$'), 0, 1021), W.failed(p, at('never'), 0, 9000)];
+  ok(JSON.stringify(is) === '[true,false,false,true,false]', 'a step has failed where its time is over by what was READ and what must stand does not; not while its letters go in, not a moment before, not where it stands', JSON.stringify(is)); }
   ok(early.wait === 1000 && stood.wait === 1 && over.join() === 'false,true' && end.why === 'then', 'the clock alone ends no time: what the program had printed by then is read first', JSON.stringify([early, stood, over, end])); }
 ok(W.longest([step, { ...step, gap: 0, ms: 50 }]) === 2 * W.SETTLE_MS + 1000 + 20 + 50, 'how long a plan may take is known before it plays');
 

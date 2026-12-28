@@ -6,9 +6,9 @@
 //     nobody looks at the screen: a plan plays to its end, and that of a flood stops because nobody can say what stands
 //   ② a hub that stands still while the program calls: nothing stops, nothing is lost below the bounds, and past them the lost lines are named
 //   ③ the screen a key was pressed on: replaced a moment ago it goes in, replaced long ago it does not; who looked away and looks again
-//   ④ the wrapper itself stands still (its machine slept): a plan whose words came meanwhile is done, a key on the old screen is not; nor where it stands still in
-//     the middle of a look at its terminal (first try of a hosted run, 12-28: a key of the screen of before went in), nor is a plan's
-//     pressed, nor is a plan's because a call has ended meanwhile; a call and the end of the one before it keep their order
+//   ④ the wrapper itself stands still (its machine slept): a plan whose words came meanwhile is done, a key on the old screen is not
+//     pressed, nor is a plan's because a call has ended meanwhile, nor either where it stands still in the middle of a look at its terminal (first try of a
+//     hosted run, 12-28: a key of the screen of before went in); a call and the end of the one before it keep their order
 //   ⑤ its journal taken away while it runs, or not to be written for a while; a big frame whose file is not there
 //   ⑥ RED: a wrapper whose clock alone ends the time of a step
 import fs from 'node:fs';
@@ -64,7 +64,7 @@ const LATER = {
 const patient = { hub: (o) => HUB.create({ ...o, keysMs: 20000 }) };
 const SRC = path.join(path.dirname(WRAPPER), '..', '..', 'src'), place = (w, name) => anchored(w, `require('${name}')`, `require(${J(require.resolve(name))})`, `where ${name} stands`), hasty = path.join(ROOT, 'hasty-wrapper.js'); let code = fs.readFileSync(WRAPPER, 'utf8');
 code = anchored(code, "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder'); code = anchored(code, 'v = W.look(p, view(), held.size, now(), readTo);', 'v = W.look(p, view(), held.size, now());', 'the clock alone');
-code = anchored(code, '  playTimer = setTimeout(() => afterLook(() => {', '  playTimer = setTimeout(() => ((f) => f())(() => {', 'nothing is read first'); code = anchored(code, 'else if (playing && stale() && again++ < 10)', 'else if (false)', 'nor again'); fs.writeFileSync(hasty, place(place(code, 'node-pty'), '@xterm/headless'));
+code = anchored(code, '  playTimer = setTimeout(() => afterLook(() => {', '  playTimer = setTimeout(() => ((f) => f())(() => {', 'nothing is read first'); code = anchored(code, 'else if (playing && stale() && !W.failed(playing, view(), held.size, readTo) && again++ < 10)', 'else if (false)', 'nor again'); fs.writeFileSync(hasty, place(place(code, 'node-pty'), '@xterm/headless'));
 /** a copy of the wrapper that can be held in the middle of a look, where its suite says so; `edits` = one rule taken away */
 const caught = (name, ...edits) => {
   const file = path.join(ROOT, `${name}-wrapper.js`), look = 'setImmediate(() => setImmediate(() => { if (!unread) readTo'; let w = anchored(fs.readFileSync(WRAPPER, 'utf8'), "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder');
@@ -84,7 +84,7 @@ await Promise.all([
   }, patient),
   world('unwatched', async (a) => {
     a.t.leaves(); const r = await a.t.session.play(waits('line 1', ['l'], 4000)); ok(r.state === 'done' && r.wrote === 1, 'nobody looks at the screen: a plan plays to its end all the same', r);
-    a.write('h'); await a.sleep(300); const from = Date.now(), q = await a.t.session.play(waits('never', [], 300)), ms = Date.now() - from, k = await a.key('s'); ok(q.state === 'stopped' && q.why === 'unread' && q.step === 1 && q.wrote === 0 && k.type === 'pressed', `nobody looks, and the program prints faster than it is read: its plan stops because nobody can say what stands (${ms} ms), and a key goes in`, [q, k]);
+    a.write('h'); await a.sleep(300); const from = Date.now(), q = await a.t.session.play(waits('never', [], 300)), ms = Date.now() - from, k = await a.key('s'); ok(q.state === 'stopped' && ['unread', 'then'].includes(q.why) && q.step === 1 && q.wrote === 0 && k.type === 'pressed', `nobody looks, and the program prints faster than it is read: its plan ends (${q.why}, ${ms} ms; «then» where all was read for a moment, and it was not there), and a key goes in`, [q, k]);
   }, patient),
   world('still', async (a) => {
     a.t.still(true); a.t.raw(`\n${J({ type: 'keys', id: 'm1', bytes: 'm' })}\n`); for (const end = Date.now() + 15000; Date.now() < end && !wrote(a.t.journal, 30);) await a.sleep(50); const none = a.came('Note').length, all = wrote(a.t.journal, 30); a.t.still(false);
@@ -136,7 +136,7 @@ await Promise.all([
   world('caught-plan', async (a) => { await LATER.plan(a); ok(a.r.state === 'stopped' && a.r.why === 'stands' && a.r.wrote === 0, 'and in the look of a plan: it looks again, one row differs, nothing is pressed', a.r); }, caught('caught-plan')),
   world('red-caught', async (a) => { await LATER.key(a); ok(a.k.type === 'pressed', 'RED: a look noted by the clock at its end: the screen of before was there «a moment ago», and its key goes in', a.k); }, caught('red-caught', ['readTo = Math.max(readTo, asked)', 'readTo = now()', 'the clock at the end of a look'])),
   world('red-own', async (a) => { await LATER.own(a); ok(a.k.type === 'pressed', 'RED: an old look is as good as a new one: the key goes in on a screen nobody has looked at', a.k); }, caught('red-own', ['readTo < at || stale()', 'readTo < at', 'an old look for a key'])),
-  world('red-plan', async (a) => { await LATER.plan(a); ok(a.r.wrote === 1, 'RED: …and the plan presses on it', a.r); }, caught('red-plan', ['else if (playing && stale() && again++ < 10)', 'else if (false)', 'an old look for a plan'])),
+  world('red-plan', async (a) => { await LATER.plan(a); ok(a.r.wrote === 1, 'RED: …and the plan presses on it', a.r); }, caught('red-plan', ['else if (playing && stale() && !W.failed(playing, view(), held.size, readTo) && again++ < 10)', 'else if (false)', 'an old look for a plan'])),
   world('red', async (a) => { await slept(a); ok(a.r.state === 'stopped' && a.r.why === 'then', 'RED: a wrapper whose clock alone ends the time stops the plan whose words are there', a.r); }, { wrapper: hasty }),
 ]);
 console.log(`  (${Date.now() - T0} ms)`);

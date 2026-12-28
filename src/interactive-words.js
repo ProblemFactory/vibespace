@@ -171,6 +171,9 @@ function look(p, screen, held, now, read = now) {
 /** is the time of the step that plays over by the clock, whatever stands? */
 const overdue = (p, now) => now > (p.phase === 'write' ? p.due : p.since + (p.phase === 'stands' ? SETTLE_MS : p.steps[p.k].ms));
 
+/** is the step over by what was read (`read`, not the clock), and does what must stand not stand? Then nothing that is read later makes it good */
+const failed = (p, screen, held, read) => p.phase !== 'write' && overdue(p, read) && !standing(p.phase === 'stands' ? p.steps[p.k].stands : p.steps[p.k].then, screen, held).ok;
+
 // ── the frames between hub and wrapper ──────────────────────────────────────────────────────────────────────────────────────────
 const ID = (v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v), CALL_ID = (v) => int(v, Number.MAX_SAFE_INTEGER) && v > 0, NUMBER = (v) => int(v, Number.MAX_SAFE_INTEGER);
 const KEYS_MAX = 16384;
@@ -204,4 +207,4 @@ const TOLD = Object.freeze({
   now: { kept: false }, snapshot: { kept: false }, rows: { kept: false }, upto: { kept: false }, again: { kept: false },
 });
 
-module.exports = { PROTOCOL, COLS, ROWS, ROW_MAX, SETTLE_MS, KEYS_MAX, WIDTHS, CAPS, cellsOf, clipRow, changeOf, applyChange, wrongConditions, typedIn, standing, wrongSteps, longest, begin, look, overdue, ASKS, TOLD, readAsk };
+module.exports = { PROTOCOL, COLS, ROWS, ROW_MAX, SETTLE_MS, KEYS_MAX, WIDTHS, CAPS, cellsOf, clipRow, changeOf, applyChange, wrongConditions, typedIn, standing, wrongSteps, longest, begin, look, overdue, failed, ASKS, TOLD, readAsk };
