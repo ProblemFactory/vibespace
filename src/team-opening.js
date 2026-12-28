@@ -64,11 +64,13 @@ function effortFits(row, agent, effort, { takes = null, fixed = null } = {}) {
   const most = Array.isArray(takes) ? [...may].reverse().find((l) => takes.includes(l)) || null : top;
   return most ? { ok: true, effort: most, picked: true } : no('effort_too_high', `no effort that ${agent} takes lies at or under "${top}", the most the person allows in this team`);
 }
-/** on whose account. ONE THAT BILLS BY USE IS NEVER USED UNLESS THE PERSON SAID SO (`billed`): under «the one your settings give» as well, and one whose kind nobody can say counts as one. `named`: the opening named one; `type`: 'subscription' | 'billed' | null, not known: of the named one, else of the one the settings give */
+/** on whose account. ONE THAT BILLS BY USE IS NEVER USED UNLESS THE PERSON SAID SO (`billed`): under «the one your settings give» as well, and one whose kind nobody can say counts as one. `named`: the opening named one; `type`: 'subscription' | 'billed' | null, not known | 'unread', nobody could look just now: of the named one, else of the one the settings give */
 function accountFits(row, agent, { named = false, type = null } = {}) {
   if (row.accounts === 'billed') return { ok: true };
   const open = 'The person allows it on the team\'s page (“Also the ones billed by use”), or sets another account in the settings';
-  if (row.accounts === 'default') return named ? no('account_not_allowed', `in this team ${agent} runs on the account the settings give: name none`) : type === 'subscription' ? { ok: true } : no('account_not_allowed', `${type ? `the account the settings give for ${agent} bills by use` : `whether the account the settings give for ${agent} bills by use is not known here`}, and the person has not allowed one that does in this team. ${open}`);
+  if (row.accounts === 'default' && named) return no('account_not_allowed', `in this team ${agent} runs on the account the settings give: name none`);
+  if (type === 'unread') return no('account_unread', `how ${agent} is signed in could not be read now, so nobody can say who pays: nothing was opened, ask again in a moment`);   // (a disk that stalled is no reason to ask the person for more)
+  if (row.accounts === 'default') return type === 'subscription' ? { ok: true } : no('account_not_allowed', `${type ? `the account the settings give for ${agent} bills by use` : `whether the account the settings give for ${agent} bills by use is not known here`}, and the person has not allowed one that does in this team. ${open}`);
   return type === 'subscription' ? { ok: true } : no('account_not_allowed', `the person allows only subscriptions for ${agent} in this team, and ${named ? 'that account' : 'the account the settings give'} ${type ? 'bills by use' : 'is not known to be one'}`);
 }
 

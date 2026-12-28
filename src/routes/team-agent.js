@@ -18,7 +18,7 @@ const TAKES = Object.freeze({
   archive: Object.freeze({ member: 'text', force: 'yes' }),
 });
 const TEXT_MAX = 4096;
-const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, no_member: 404, TASK_GROUPS_UNREAD: 503, not_ready: 503, failed: 500 });
+const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, no_member: 404, TASK_GROUPS_UNREAD: 503, account_unread: 503, not_ready: 503, failed: 500 });
 
 /** a body as its verb takes it → { ok, args } | a refusal. One that is null is one that was not said */
 function argsOf(verb, body) {

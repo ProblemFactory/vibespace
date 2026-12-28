@@ -28,12 +28,12 @@ export function installSidebarTeam(Sidebar) {
     if (held) [...this.listEl.querySelectorAll('.team-block')].find((el) => el._teamOf === id)?.querySelector('.team-fold')?.focus({ preventScroll: true });   // (the list was written anew: the hand stays on the button it pressed)
   };
 
-  /** WHO OF IT IS ON THIS LIST → { team, lead: its row or null, members: the others' rows as they are drawn, all, hidden: the rows of the others that the list leaves out (a search, a filter), names: under which each is counted as drawn } */
+  /** WHO OF IT IS ON THIS LIST → { team, lead: its row or null, members: the others' rows as they are drawn, all, hidden: the rows of the others that the list leaves out (a search, a filter; one that is archived is no member that was hidden), names: under which each is counted as drawn } */
   proto._teamFaces = function (team, sessions) {
     const at = this._membersOf(team, sessions), key = team.led.lead || null, members = []; let lead = null;
     for (const [name, { s }] of at) if (key && sameConversation(name, key)) lead = s; else if (s) members.push(s);
     this._sortSessions(members); const out = new Set([...at].filter(([name, { s }]) => !s && !(key && sameConversation(name, key))).map(([name]) => name));
-    return { team, lead, members, all: lead ? [lead, ...members] : members, hidden: out.size && sessions !== this._allSessions ? (this._allSessions || []).filter((s) => out.has(this._memberKey(s))) : [], names: [...at.keys()] };
+    return { team, lead, members, all: lead ? [lead, ...members] : members, hidden: out.size && sessions !== this._allSessions ? (this._allSessions || []).filter((s) => out.has(this._memberKey(s)) && !this.isArchived(s)) : [], names: [...at.keys()] };
   };
   /** WHO STANDS IN THE BLOCK OF A GROUP, by both boards → { teams: the faces of the teams drawn in it (itself, where it is one), members: the group's own as _membersOf has them, own: their rows, all: everybody of the block }. `own` and
    *  `all` stand in the order they are drawn: ▶ starts them one by one in this order, the first comes to the front, and a Stop leaves the rest */

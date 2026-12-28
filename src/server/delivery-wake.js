@@ -238,7 +238,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       if (!marked) { sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', code: 'unmarked', why: 'its record could not be marked before its one start after the vendor\'s error — nothing started; the message waits for a Resume' }; }
     }
     let r = null, went = null;
-    // …and by whose messages it is started (`askedBy`, row B-5418): a member of a team whose mode the person picked by hand is held to what they may do where they are of its team
+    // …and by whose messages it is started (`askedBy`, row B-5418): a member of a team whose mode the person picked by hand is started by one of them only where that mode fits under its lead
     const askedBy = [...new Set([entry, ...(Array.isArray(entry.riders) ? entry.riders : [])].flatMap((x) => (Array.isArray(x.senders) ? x.senders : x.sender ? [x.sender] : [])).filter(Boolean).map(String))];
     // 主开发 r16359: …named as what it is, a restart of the run that ended: it comes back with what that run had, never wider (the page's own restarts, src/ws-create.js).
     // Its id and its start are read from the very record the create reads again: that check proves here only that the record did not change in between

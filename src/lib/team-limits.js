@@ -10,7 +10,7 @@ const names = (l) => l.join(t(', '));
 /** a number of members that cannot be one */
 export const mostWords = () => t('At most how many members: a whole number from {least} to {most}', MOST);
 /** THE ACCOUNT THAT THE SETTINGS GIVE IS NONE A TEAM MAY USE BY ITSELF: it bills by use, or nobody can say (src/team-opening.js accountFits). `kind`: 'subscription' | 'billed' | null, not known | undefined: this page has not heard yet */
-const shut = (row, kind) => !!row && row.on && row.accounts === 'default' && kind !== undefined && kind !== 'subscription';
+const shut = (row, kind) => !!row && row.on && row.accounts === 'default' && kind !== undefined && kind !== 'subscription' && kind !== 'unread';
 /** the one line a closed fold says of them */
 export function limitsLine(form, agents, modelsOf, accountOf = () => undefined) {
   const s = sumOf(form, agents), unpaid = agents.filter((a) => shut(form.agents[a], accountOf(a)));
