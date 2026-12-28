@@ -3662,7 +3662,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const can = !wish || wish.kind !== 'plugin' || engineTable().some((x) => x.id === wish.id), back = p.engineBack && want === p.engineOf ? p.engineBack : null;   // (one that is off just now: it is not said to come)
     if (back && back.older && back.engine !== want && !p.engineNext && !moved) return { is: 'older', engine: back.engine, name: back.name, version: String(back.older) };
     const is = BB.ownNextVerdict({ asked: can && (!!p.engineNext || moved), back: !!back && !back.older, differs: there && !BB.sameChoice(to, p.browser), picked: !back && p.enginePicked === true, chosen: !back && want === (p.engineOf || engineValue(p.browser)), holds: !!k && (k.kind === 'full' || k.kind === 'checking' || p.folderUsed === true || Number.isInteger(p.lastChromiumMajor)) /* (a start that went without its folder leaves it on the disk) */, wrote: p.lastChromiumMajor || null, major });
-    return !is ? null : { is, engine: want, name: is === 'asked' ? engineNameFor(p, wish) : is === 'back' ? back.name : engineNameFor(p, to), version: is === 'older' ? String(major) : null, ...(is === 'picked' ? { own: engineNameFor(p) } : {}) };
+    return !is ? null : { is, engine: is === 'back' ? back.engine : want, name: is === 'asked' ? engineNameFor(p, wish) : is === 'back' ? back.name : engineNameFor(p, to), version: is === 'older' ? String(major) : null, ...(is === 'picked' ? { own: engineNameFor(p) } : {}) };
   }
   const ownNextOf = (p) => ownNext(p, reg.browsers[p.id] || null, B.isBrowserKey(p.owner.id) && keptStore() ? keptStore().brief(p.owner.id) : null, defaultNow());
   /** the person's default for new browsers is another one: what the rows say of it is told at once, in every open page */
@@ -7002,8 +7002,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   }
   /** row B-e523: THE RECORD GOES, THE FOLDER STAYS: what it says of its engine is noted beside the folder first, on the disk → false: not written, so the record waits for the next pass */
   async function ownKeptNoted(p) {
-    const ks = keptStore(); if (!ks || typeof ks.noteEngine !== 'function' || !B.isBrowserKey(p.owner.id) || p.engineUnsure) return true;
-    try { return (await ks.noteEngine(p.owner.id, BB.ownEngineKept(p, { ranSince: !!p.engineWas && Number(p.lastUsedAt) > Number(p.engineWas.at) }))) !== false; } catch (e) { log.warn?.(`[browser] ${p.id}: the engine of this conversation's browser could not be noted (${(e && e.code) || 'an error with no code'})`); return false; }
+    const ks = keptStore(), facts = () => BB.ownEngineKept(p, { ranSince: !!p.engineWas && Number(p.lastUsedAt) > Number(p.engineWas.at) }); if (!ks || typeof ks.noteEngine !== 'function' || !B.isBrowserKey(p.owner.id) || p.engineUnsure) return true;
+    try { for (;;) { const f = facts(); if ((await ks.noteEngine(p.owner.id, f)) === false) return false; if (JSON.stringify(facts()) === JSON.stringify(f)) return true; } /* a press that came while it was written is noted too */ } catch (e) { log.warn?.(`[browser] ${p.id}: the engine of this conversation's browser could not be noted (${(e && e.code) || 'an error with no code'})`); return false; }
   }
   /** …and given back to the record that its next command makes → was anything noted? */
   function ownKeptBack(p) { const ks = keptStore(); if (!ks || typeof ks.engineOf !== 'function' || !B.isBrowserKey(p.owner.id)) return false; try { return BB.ownEngineBack(p, ks.engineOf(p.owner.id)); } catch { return false; } }
@@ -7108,6 +7108,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         p.dir = null; commit(); notKept = g.code;
       }
     }
+    // row B-e523: which engine may open its folder is still not known, and this start goes on that folder: asked once more, and then refused by name (one that goes without it, as above, opens nothing)
+    if (p.engineUnsure && !B.isLiveBrowser(rec0) && !starting.has(p.id) && onKeptDir(p)) await installs.api.ownEngineAtStart(p, ownDir || null, { last: true });
     let entry0 = null; try { entry0 = ks ? ks.get(bk) : null; } catch { entry0 = null; }
     // row B-a756 (主开发 r18504 (3)): what a person closed while this command was on its way is not opened again by it
     if (resume !== 'user' && !B.isLiveBrowser(reg.browsers[p.id]) && pressedSince(p.id, begun)) throw namedError('browser_stopped', BS.earlyLeftText('pressed'));

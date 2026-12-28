@@ -330,12 +330,12 @@ function ownEngineBack(p, facts) {
 }
 /** WHOSE FOLDER IS IT, where nothing was noted (a conversation that ended before this was noted, a list that was found again)? `wrote` = the major that last wrote there; `engines` = [{ value, major }], Chrome (the
  *  automatic choice) first, then the default, then the others; a major null = not known. The very version that wrote it is let at it first: nothing goes one way by that. Else Chrome, which goes up by itself; else one that
- *  is newer. → its value; null: every engine here is older, so none may open it */
+ *  is known to be newer; else a Chrome whose version nobody knows (no build is installed). → its value; null: every engine here is older, so none may open it */
 function ownEngineOfFolder({ wrote = null, engines = [] } = {}) {
   if (!Number.isInteger(wrote)) return 'default';
   const same = engines.find((e) => e.major === wrote), chrome = engines.find((e) => e.value === 'default'); if (same) return same.value;
-  if (chrome && (!Number.isInteger(chrome.major) || chrome.major > wrote)) return 'default';
-  const newer = engines.find((e) => Number.isInteger(e.major) && e.major > wrote); return newer ? newer.value : null;
+  if (chrome && Number.isInteger(chrome.major) && chrome.major > wrote) return 'default';
+  const newer = engines.find((e) => Number.isInteger(e.major) && e.major > wrote); return newer ? newer.value : chrome && !Number.isInteger(chrome.major) ? 'default' : null;
 }
 /** a version in a program's own words («Chromium 150.0.7871.186»); null: it names none */
 const versionIn = (text) => (/(\d{2,4}(?:\.\d{1,6}){1,3})/.exec(String(text || '')) || [])[1] || null;

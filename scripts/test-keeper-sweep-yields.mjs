@@ -453,7 +453,7 @@ console.log('— ⑪ B-346d law 2: a daemon gone BEFORE its idle timeout is neve
   };
   const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const EARLY = '    const early = quietMs != null && Number(idleFor) > 0 && quietMs < Number(idleFor);';
-  const BEFORE = '    const served = Math.max(Number(pe && pe.verbBeforeAt) || 0, Number(rec.startedAt) || 0);';
+  const BEFORE = '    const served = Math.max(Number(pe && (unstamped ? pe.lastVerbAt : pe.verbBeforeAt)) || 0, Number(rec.startedAt) || 0);';
   if (!ksrc.includes(EARLY)) ok(false, 'the anchor of the control «B-346d law 2: the early verdict» is not in the source (src/server/browser-keeper.js)');
   if (!ksrc.includes(BEFORE)) ok(false, 'the anchor of the control «B-346d law 2: the verb before the newest» is not in the source (src/server/browser-keeper.js)');
   const Krel = ksrc.includes(EARLY) ? M.load('src/server/browser-keeper.js', editAnchor(ksrc, EARLY, '    const early = false; // the release: every gone daemon «idled out»', "src/server/browser-keeper.js"), 'law2-release') : null;

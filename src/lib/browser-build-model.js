@@ -487,7 +487,7 @@ export function engineTip(e, { own = null, live = true, ran = true, defaultEngin
   const p = { engine: e.name, version: e.version }, is = !live && !ran ? '' : e.version ? (live ? t(i18nKey('Running: {engine} {version}'), p) : t(i18nKey('Ran last: {engine} {version}'), p)) : live ? t(i18nKey('Running: {engine}'), p) : t(i18nKey('Ran last: {engine}'), p);
   if (!own || !defaultEngine || !defaultEngine.name) return is;
   const next = own.next && own.next.is, engine = defaultEngine.name;
-  return [is, next === 'asked' || next === 'moves' ? ownNextWords(own.next, t) : next ? t(i18nKey('New browsers use {engine}; this one keeps its engine (Agent browser panel)'), { engine }) : engine === e.name ? t(i18nKey('Your default for new browsers')) : t(i18nKey('New browsers use {engine}; this one keeps its engine'), { engine })].filter(Boolean).join(' · ');
+  return [is, next === 'asked' || next === 'moves' ? ownNextWords(own.next, t) : next && own.next.engine === defaultEngine.value ? t(i18nKey('New browsers use {engine}; this one keeps its engine (Agent browser panel)'), { engine }) : engine === e.name ? t(i18nKey('Your default for new browsers')) : t(i18nKey('New browsers use {engine}; this one keeps its engine'), { engine })].filter(Boolean).join(' · ');
 }
 /** Where a conversation's own browser stands to the default (the hub's `next`, src/browser-builds.js ownNextVerdict), on its row; '' = nothing to say */
 export function ownNextWords(n, t) {
@@ -504,7 +504,7 @@ export function ownNextWords(n, t) {
 }
 /** The line under the setting «Default browser engine», by the digest's rows: how many older conversations the default leaves where they are, and the press that moves every one it can; null = none */
 export function ownEnginesLine(d, t) {
-  const name = d && d.defaultEngine && d.defaultEngine.name, rows = ((d && d.ephemerals) || []).filter((e) => e && e.next && ['stays', 'back', 'older'].includes(e.next.is));
+  const name = d && d.defaultEngine && d.defaultEngine.name, rows = ((d && d.ephemerals) || []).filter((e) => e && e.next && e.next.engine === d.defaultEngine.value && ['stays', 'back', 'older'].includes(e.next.is));   // (one put back on the default itself is none of them)
   if (!name || !rows.length) return null;
   const can = rows.some((e) => e.next.is !== 'older'), n = rows.length;
   return { words: can ? t(i18nKey('Older conversations that keep the engine they have: {n}. They may hold sign-ins.'), { n }) : t(i18nKey("Older conversations that keep the engine they have: {n}. {engine} here is older and can't open their sign-ins."), { n, engine: name }), press: can ? t(i18nKey('Use {engine} for them too…'), { engine: name }) : '' };
@@ -514,7 +514,7 @@ const stayWords = (stay, engine, t) => (stay || []).map((s) => {
   const name = temporaryBrowserWords(s.label, t);
   switch (s.why) {
     case 'older': return t(i18nKey('{name}: {engine} {version} is older than what opened it last'), { name, engine, version: s.version });
-    case 'unknown': return t(i18nKey('{name}: which version opened it last is not known'), { name });
+    case 'unknown': return t(i18nKey('{name}: VibeSpace cannot tell whether {engine} is older than what opened it last'), { name, engine });
     case 'oneway': return t(i18nKey('{name}: an older engine could not open it again after that, and the question did not say so'), { name });
     case 'gone': return t(i18nKey('{name}: it is not there any more'), { name });
     default: return t(i18nKey('{name}: its folder did not answer'), { name });
@@ -551,7 +551,7 @@ export function ownEngineRefusal(e, t) {
     case 'default_engine_moved': return t(i18nKey('The default engine was changed meanwhile. Look at the setting again.'));
     case 'build_noop': return t(i18nKey('This browser has that engine already.'));
     case 'own_engine_older': return t(i18nKey('That engine is older than the browser that last opened this one, so it can only start empty. Press again to see that question.'));
-    case 'downgrade_unknown': return t(i18nKey('Which version last opened this browser is not known by now. Press again to see that question.'));
+    case 'downgrade_unknown': return t(i18nKey('VibeSpace cannot tell by now whether that engine is older than what last opened this browser. Press again to see that question.'));
     case 'not_kept': return t(i18nKey('This browser has no folder in the list of kept browsers, so it cannot be emptied from here.'));
     case 'kept_unconfirmed': return t(i18nKey('The folder of this browser did not answer. Try again in a moment.'));
     default: return buildRefusalWords(e, t);

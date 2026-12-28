@@ -196,7 +196,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     try { owe(actOwed ? SAVE_GAP_MS : PERSIST_TABS_MS); } catch (e) { log.warn?.(`[browser-kept] the tab list could not be handed to its writer (${e && e.message}) — handed again at the next change`); }
   }
   /** the list as memory holds it is on disk — true when written; false when the write failed or passed its bound (it stays owed) */
-  const whenWritten = () => { try { return Promise.resolve(W().durable(file)).then((ok) => ok !== false, () => false); } catch { return Promise.resolve(false); } };
+  const whenWritten = (more = {}) => { try { return Promise.resolve(W().durable(file, more)).then((ok) => ok !== false, () => false); } catch { return Promise.resolve(false); } };
   function changed() {
     if (bcTimer) return;
     bcTimer = setTimeout(() => { bcTimer = null; try { broadcast?.({ type: 'browser-kept-updated' }); } catch (e) { log.warn?.(`[browser-kept] broadcast failed: ${e && e.message}`); } try { onChange?.(); } catch (e) { log.warn?.(`[browser-kept] change hook failed: ${e && e.message}`); } }, BROADCAST_DEBOUNCE_MS);
@@ -301,12 +301,13 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
    * directory, no tab) is not written.
    */
   /** Row B-e523: the engine's facts of a browser whose record goes (src/browser-builds.js ownEngineKept) → true: on the disk, or nothing is kept for it; false: not written, so the record stays. They go with the entry (Forget, the bound) */
+  const NOTE_ENGINE_MS = 5000;   // a command of that conversation may wait for this
   async function noteEngine(bk, facts) {
     if (!K.isParentKey(bk) || KN.isNotKept(bk)) return true;
     if (isHeld()) return false;
-    const s = load(), e = s.entries[bk], engine = BB.ownEngineFacts(facts); if (!e || JSON.stringify(e.engine || null) === JSON.stringify(engine)) return true;
-    s.entries[bk] = { ...e, engine }; save();
-    return whenWritten();
+    const s = load(), e = s.entries[bk], engine = BB.ownEngineFacts(facts); if (!e) return true;
+    if (JSON.stringify(e.engine || null) !== JSON.stringify(engine)) { s.entries[bk] = { ...e, engine }; save(); }
+    return whenWritten({ timeoutMs: NOTE_ENGINE_MS });   // (also where the list says it already: an earlier write of it may have failed)
   }
   /** …as they were noted, or null */
   const engineOf = (bk) => { const e = load().entries[String(bk || '')]; return (e && e.engine) || null; };
