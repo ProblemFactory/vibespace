@@ -17395,6 +17395,7 @@ export default {
   "the server refused it without a reason": "服务器拒绝了，但没有说明原因",
   "its folder waits for the vault": "它的文件夹在等保险库",
   "its folder is on a mount that is not up": "它的文件夹所在的挂载没有就绪",
+  "the disk is slow: nothing was started": "磁盘太慢，什么都没有启动",
   "the disk is slow: its record was not saved": "磁盘太慢，没能保存它的记录",
   "{w} of {n} conversations wait for the vault — while this page is open, each resumes by itself once you unlock it.": "{n} 个对话中有 {w} 个在等保险库——只要这个页面开着，解锁后它们会各自恢复。",
   "it could not be started on this page": "无法在此页面上启动",

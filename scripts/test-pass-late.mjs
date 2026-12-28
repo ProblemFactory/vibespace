@@ -61,6 +61,10 @@ console.log('⑭ A REFUSED SIGN-IN STAYS REFUSED ON WHAT THE HUB KEEPS');
   ok(a.lifted && !ax.lifted, 'a person\'s own sign-in takes the mark away in its step; RED CONTROL (left for the next round): it stands', { a, ax });
   const round = await three({ E: SEES }); await round.begins(); refuses(round); await round.quiet3(); const same = round.eng.memberAuthFailed(round.id.B); await signs(round, 'again'); const other = round.eng.memberAuthFailed(round.id.B);
   ok(same === true && other === false && !marked(round), 'who reads the file itself, the round of thirty seconds: the same sign-in stays refused, another one takes the mark away', { same, other });
+  // …and while a start's files are only named (row B-04b2): what is not read yet is no other sign-in
+  const NAMES = require(path.join(REPO, 'src/run-reads.js')), named = async (E) => { const w = await three({ E }); await w.begins(); refuses(w); await w.quiet3(); let says = null; NAMES.wouldAsk(() => { says = w.eng.memberAuthFailed(w.id.B); }); return { says, stands: marked(w) }; };
+  const nm = await named(SEES), nx = await named(redOf(LAW, LAW.replace('RR.onPicture()', 'RR.onPicture() && !RR.naming()'), 'a naming compares'));
+  ok(nm.says === true && nm.stands && !nx.stands, 'a start whose files are being named asks after a refused account: refused, and its mark stands; RED CONTROL (it compares what it has not read): the mark is gone', { nm, nx });
   // the keeper alone: a read that was out when the refusal came is none; what it says of a token is same or not the same, and no more
   const P1 = '/a/folder/.credentials.json', at = { text: J({ t: 'the-first-one' }), n: 1, hold: null }, k = KEEPER.create({ safeFs: () => ({ call: async (op) => { if (op === 'stat') return { isFile: true, size: at.text.length, mtimeMs: at.n }; const t = at.text; if (at.hold) await at.hold.p; return t; } }) });
   const look = () => k.refresh('/a/folder', [P1], (rd) => ({ loggedIn: true, accessToken: rd.json(P1).t }), { after: k.clock() }), print = TIE.signInPrint('the-first-one'), writes = (t) => { at.text = J({ t }); at.n++; };

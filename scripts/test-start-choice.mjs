@@ -69,12 +69,12 @@ async function world({ AMC = AccountManager } = {}) {
 }
 
 /** THE HUB'S OWN CHOOSER AND THE PERSON'S PRESSES over the accounts of `w`: the real pools' engine and the real account routes; A's reading and the others' well inside their plans */
-const hubOver = (w, { routes = 'src/server/account-usage-routes.js' } = {}) => {
+const ENG = 'src/server/usage-pool-engine.js', hubOver = (w, { routes = 'src/server/account-usage-routes.js', engine = require(path.join(REPO, ENG)) } = {}) => {
   const at = path.join(w.dataDir, 'usage-cache'), sec = Math.floor(Date.now() / 1000), doors = {}, none = () => { }, sessions = new Map(), app = { locals: {}, get: none, put: none, use: none, delete: none, patch: none, post: (p, h) => { doors[p] = h; } };
   fs.mkdirSync(at, { recursive: true }); for (const t of ['A', 'B', 'C']) fs.writeFileSync(path.join(at, w.id[t] + '.json'), J({ fetchedAt: Date.now() - 60e3, source: 'on-demand', fiveHour: { utilization: 0.1, resetsAt: sec + 7200 }, sevenDay: { utilization: 0.3, resetsAt: sec + 4 * 86400 } }));
   const was = [console.log, console.warn]; console.log = console.warn = none;
   try {
-    const eng = require(path.join(REPO, 'src/server/usage-pool-engine.js')).create({ app, rootDir: path.dirname(w.dataDir), USAGE_CACHE_DIR: at, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession: none, serverNotice: none, serverSetting: none, getAccounts: () => w.am,
+    const eng = engine.create({ app, rootDir: path.dirname(w.dataDir), USAGE_CACHE_DIR: at, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession: none, serverNotice: none, serverSetting: none, getAccounts: () => w.am,
       getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog: none }) }), getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents: none }), recordUsageAttribution: none, adapterRegistry: { get: () => null }, getQuotaProbe: () => null, getSessionMetaStore: () => null,
       getAutoResume: () => ({ armIfEnabled: none, noteFireOutcome: none, noteRecovered: none, noteNoPoolTarget: none, statusFor: () => null, enabledFor: () => false, armStamp: () => 1, fireNow: none, armedIds: () => [] }) });
     (typeof routes === 'string' ? require(path.join(REPO, routes)) : routes).create({ app, rootDir: path.dirname(w.dataDir), activeSessions: sessions, auth: {}, engine: eng, serverSetting: none, recordUsageAttribution: none, liveAccountIdSet: () => new Set(), getAccounts: () => w.am, getHosts: () => ({ list: () => [] }),
@@ -213,9 +213,31 @@ const KEEP = setInterval(() => { }, 1000);   // the bound of a read ahead holds 
 {
   // the link's road reads the sign-in once more, in a bound of its own (seconds): late there is not signed out
   const late = async (AMC) => { const w = await world({ AMC }), own = w.am._signedInNow.bind(w.am), how = []; w.am._signedInNow = async (id, o = {}) => { how.push(!!o.urgent); if (how.length === 1) throw Object.assign(new Error('made up'), { code: 'timeout' }); return own(id, o); }; const s = w.start('s1'); await quietly(() => s.p); return { end: s.end, at: s.at, how }; };
-  const r = await late(AccountManager), x = await late(amWith("SLOW_WORDS = new Set(['timeout', 'ENOTREAD'])", 'SLOW_WORDS = new Set([])', 'late-is-an-end'));
+  const r = await late(AccountManager), x = await late(amWith("SLOW_WORDS = new Set(['timeout', 'ENOTREAD', 'path-hung', 'path-trying', 'no-worker', 'no-idle-worker'])", 'SLOW_WORDS = new Set([])', 'late-is-an-end'));
   ok(r.end === 'starts' && r.at === 'B' && J(r.how) === J([true, true]), 'the sign-in did not come in time for the link: it is asked again while there is time, before what nobody waits for, and the start goes on', r);
   ok(x.end === 'timeout', 'RED (late is an end): refused with a word that reads as a sign-in that failed', x);
+}
+{
+  // …THROUGH THE HUB'S REAL FILE DOOR (主开发 r18577 B1): it gives a call five seconds, and a path that did not answer once is refused at once from then on, for half a minute and longer. A start's own read
+  // stands behind neither: `gone`: the pool's default is gone too, so the start sets that first, onto the same account
+  const remembered = async (AMC, gone = false) => {
+    const w = await world({ AMC }); await w.am.readSignInAgain(w.id.B); const door = w.am._ownDoor; await door._noteHung({ path: w.file('B') }, 'stat', 5000); if (gone) { fs.unlinkSync(w.link(null)); await turns(4); }
+    const says = await door.call('stat', { path: w.file('B') }, { timeoutMs: 5000 }).then(() => 'answers', (e) => e.code); w.am.startWaitMs = 1200; const s = w.start('s1', gone ? (how) => (how.forDefault ? 'B' : null) : 'B'); await quietly(() => s.p); return { says, end: s.end, at: gone ? w.on(null) : s.at };
+  };
+  const byDoor = ['if (urgent) { const own', 'if (false) { const own'], r = await remembered(AccountManager), g = await remembered(AccountManager, true), x = await remembered(amWith(...byDoor, 'by-the-door')), y = await remembered(amWith("why: 'pool-target', start: true,", "why: 'pool-target',", 'the-default-by-the-door'), true);
+  ok(r.says === 'path-hung' && r.end === 'starts' && r.at === 'B', 'the file door refuses the account\'s sign-in, for it hung once and answers again by now: a start on that account goes on', r);
+  ok(g.says === 'path-hung' && g.end === 'starts' && g.at === 'B', '…also where the pool\'s default is gone and is set first', g);
+  ok(x.end === 'accounts-wait' && y.end === 'accounts-wait', 'RED (read by that door, the conversation\'s link or the default\'s): on a disk that answers it is refused until the door forgets', { x, y });
+  // …and its own read takes the time it takes: the sign-in answers late, after the choice was made, and is waited for, not chosen again
+  const slowly = async () => { const w = await world(); let open = null; const s = w.start('s1', () => { if (!open) open = w.hold(w.file('B')); return 'B'; }); await until(() => open && open.met()); await turns(60); const waits = s.end === null; open(); await quietly(() => s.p); return { waits, end: s.end, at: s.at, asks: s.asks }; };
+  const l = await slowly(); ok(l.waits && l.end === 'starts' && l.at === 'B' && l.asks === 1, 'the sign-in answers late for the link: it is waited for, and the choice stands', l);
+}
+{
+  // NAMING A START'S FILES WRITES DOWN NOTHING (主开发 r18577 B2): the file's time has been read, its text has not; `got` as a round has it by then
+  const RR = require(path.join(REPO, 'src/run-reads.js')), names = async (engine) => { const w = await world(), { eng } = hubOver(w, { engine }), f = w.file('B'), st = fs.statSync(f), got = new Map([['stat\0' + path.resolve(f), { val: { mtimeMs: st.mtimeMs, size: st.size, isFile: () => true } }]]); const asks = RR.wouldAsk(() => eng.memberLoginState(w.id.B), got); await turns(4); const s = quietly(() => eng.memberLoginState(w.id.B)); return { asks: asks.map((k) => k.split('\0')[0]).sort().join(), then: (await s).state, usable: (await s).usable }; };
+  const engText = fs.readFileSync(path.join(REPO, ENG), 'utf8'), r = await names(), x = await names(MU.load(ENG, anchored(engText, "  if (RR.naming()) return st;   // B-04b2", '  // B-04b2', 'a naming keeps what it made'), 'a-naming-keeps'));
+  ok(/stat/.test(r.asks) && r.asks !== 'stat' && r.usable === true, 'the files of a start are named while the sign-in\'s time is known and its text is not: the text is named, and whoever asks next reads that the account is signed in', r);
+  ok(x.usable === false, 'RED (what the naming made of it is kept): a healthy account stands as «unreadable» until its file changes', x);
 }
 {
   // a round of the hub's own waits for a disk that does not answer: a start's files are read beside it

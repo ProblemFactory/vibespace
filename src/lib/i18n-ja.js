@@ -17394,6 +17394,7 @@ export default {
   "the server refused it without a reason": "サーバーが拒否しましたが、理由は示されませんでした",
   "its folder waits for the vault": "フォルダーが保管庫の解除を待っています",
   "its folder is on a mount that is not up": "フォルダーのマウントが準備できていません",
+  "the disk is slow: nothing was started": "ディスクが遅く、何も開始していません",
   "the disk is slow: its record was not saved": "ディスクが遅く、記録を保存できませんでした",
   "{w} of {n} conversations wait for the vault — while this page is open, each resumes by itself once you unlock it.": "{n} 件中 {w} 件の会話が保管庫を待っています — このページを開いている間は、解除するとそれぞれ自動で再開します。",
   "it could not be started on this page": "このページでは開始できませんでした",

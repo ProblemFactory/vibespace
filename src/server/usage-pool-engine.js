@@ -435,6 +435,7 @@ async function retireSplitNames(groups) {
     } catch { }
   }
 }
+const _groupsNamed = new WeakMap();   // a naming of files (run-reads `naming`) → the groups built in it
 function usageIdentityGroupsCached() {
   // …and never past a LANDING (主开发 r3680): a memo built before a row's folder landed would serve the release's grouping for up to
   // half a minute after it — the store's landing count drops it (a store with no such count: the clock and the folder's reply alone)
@@ -443,8 +444,9 @@ function usageIdentityGroupsCached() {
   // question, until the stack ran out (swallowed; every level then built the groups again). While a build is out the last one answers, or none
   if (_identGroupsMemo.building) return _identGroupsMemo.groups || new Map();
   if (!_identGroupsMemo.groups || Date.now() - _identGroupsMemo.at > 30000 || _identGroupsMemo.landed !== landed) {
+    const names = RR.naming(), named = names && _groupsNamed.get(names); if (named) return named;   // …once in a naming, not once a member
     let built = null; _identGroupsMemo.building = true; try { built = usageIdentityGroups(); } finally { _identGroupsMemo.building = false; }
-    if (RR.naming()) return built;   // row B-04b2: files are only named, some not read yet: what comes of it is kept for nobody
+    if (names) { _groupsNamed.set(names, built); return built; }   // row B-04b2: files are only named, some not read yet: what comes of it is kept for nobody
     _identGroupsMemo.groups = built;
     _identGroupsMemo.at = Date.now(); _identGroupsMemo.landed = landed;
   }
@@ -2540,6 +2542,7 @@ function memberLoginState(id) {
   if (hit && hit.sig === sig) return hit.st;
   let st = null;
   try { st = loginState(fp, { backend: 'claude' }); } catch { st = null; }
+  if (RR.naming()) return st;   // B-04b2 (主开发 r18577 B2): files are only named: the signature may be known and the text not, and that is no «unreadable» for the next one who asks
   _loginStateMemo.set(id, { sig, st });
   if (_loginStateMemo.size > 256) _loginStateMemo.delete(_loginStateMemo.keys().next().value);
   return st;

@@ -85,7 +85,7 @@ console.log('④ what a look missed is read by a read that begins then');
     const sc = await scene('own', Am ? { Am } : {}), am = sc.am, a = am.get(sc.id.B), dir = am._acctDir(am._acctBackend(a), a.id); await am.displaySettled();
     am._displayRead(a); const then = am._display.clock(); await am.readSignInAgain(a.id); return am._display.askedSince(dir, then);
   };
-  const JOINS = waitEverySave(M.load('src/accounts.js', anchored(read('src/accounts.js'), 'return a ? this._displayRead(a, { after: this._display.clock(), urgent }) : Promise.resolve(null); }', 'return a ? this._displayRead(a) : Promise.resolve(null); }', 'a sign-in read that is out already'), 'joins-a-sign-in').AccountManager);
+  const JOINS = waitEverySave(M.load('src/accounts.js', anchored(read('src/accounts.js'), 'return a ? this._displayRead(a, { after: this._display.clock() }) : Promise.resolve(null); }', 'return a ? this._displayRead(a) : Promise.resolve(null); }', 'a sign-in read that is out already'), 'joins-a-sign-in').AccountManager);
   const s = await signIn(null), sx = await signIn(JOINS);
   ok(s === true && sx === false, 'a sign-in, while an older read of that account is out: read once more behind it. RED (the read that is out is the answer)', { s, sx });
 }

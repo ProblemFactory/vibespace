@@ -100,16 +100,16 @@ const answeredBy = (f) => { const was = by; by = f; return was; };
 const onPicture = () => !!by;
 /** WHICH FILES `fn` ASKS, from memory alone: every question of it is written down (it runs as a look does: no disk, no effect) → the keys for a lane's round of
  *  somebody's press (`ahead`'s `keys`). `got`: what that round has read so far; a question of that is answered, for a reader asks its second file only where the first
- *  one answered (a sign-in that reads as signed out hides that account's readings). What is not read yet is thrown as not known. While it runs `naming()` says so: what a
- *  reader builds of answers that may not all be there is kept by nobody */
-let names = false;
+ *  one answered (a sign-in that reads as signed out hides that account's readings). What is not read yet is thrown as not known. While it runs `naming()` says so (an object of its
+ *  own a naming, else null): what a reader builds of answers that may not all be there is kept by nobody */
+let names = null;
 function wouldAsk(fn, got = null) {
   const keys = new Set(), outer = names, was = answeredBy((kind, p) => {
     const k = kind + '\0' + path.resolve(String(p)), a = got && got.get(k); keys.add(k);
     if (!a) throw Object.assign(new Error('asked by name alone'), { code: 'EUNKNOWN' });
     if ('err' in a) throw a.err; return a.val;
   });
-  names = true; try { fn(); } catch { } finally { names = outer; answeredBy(was); }
+  names = {}; try { fn(); } catch { } finally { names = outer; answeredBy(was); }
   return [...keys];
 }
 const naming = () => names;

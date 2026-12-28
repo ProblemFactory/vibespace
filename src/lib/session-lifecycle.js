@@ -646,7 +646,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // pressed (`quiet`). A chat RESUME a person pressed has none of these — its window turns into the conversation's history — so each one
         // is said: the one replayed at the vault's unlock too, and the one a press JOINED while it was in flight
         if (inTerminal) { }   // (its question is open)
-        else if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved' || msg.code === 'held-running' || msg.code === 'may-run-elsewhere') {
+        else if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved' || msg.code === 'accounts-wait' || msg.code === 'home-wait' || msg.code === 'held-running' || msg.code === 'may-run-elsewhere') {
           const now = Date.now(), at = (this._burstToastAt ??= {}), last = at[msg.code], pressed = (sessionMode === 'chat' || ledBack) && !!resumeId && !fork && (!!winInfo?._joinedByPress || !(quiet || amongMany));
           if (pressed || last === undefined || now - last > 30000) { at[msg.code] = now; showToast(text, { type: 'error' }); }
         }

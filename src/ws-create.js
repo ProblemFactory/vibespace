@@ -521,6 +521,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // (local project dirs OR the remote-jsonl cache), say the truth —
               // we know it exists, the last attempt looked in the wrong folder
               // — and let the client offer a retry instead of a dead end.
+              if (homeless && homeless.code === 'home-wait') { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...homeless })); return; }   // row B-04b2: that disk has just had its time
               const known = !!(await findSessionJsonlPathAsync(data.resumeId, data.cwd || '').catch(() => null));
               global.__vsEvent?.('resume-refused-no-transcript', known ? 'transcript-exists' : 'transcript-absent');
               ws.send(JSON.stringify({

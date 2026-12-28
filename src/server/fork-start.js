@@ -207,7 +207,7 @@ async function answer(ws, data, { activeSessions, adapterRegistry, hosts, accoun
   try {
     const machineOf = (id) => { try { const h = (hosts && hosts.get(id)) || {}; return h.name || h.host || String(id); } catch { return String(id); } };
     const WC = require('../ws-create.js'); let harness = null; try { harness = require('../harnesses').harnessOf(backend); } catch { harness = null; }
-    const home = data.hostId || data.looked === true ? null : await WC.homeOf(data.resumeId, { harness, hosts }); if (home && home.refused) { reply({ ok: false, ...home.refused }); return; }
+    const home = data.hostId || data.looked === true ? null : await WC.homeOf(data.resumeId, { harness, hosts, cwd: data.cwd }); if (home && home.refused) { reply({ ok: false, ...home.refused }); return; }
     const hostId = home && home.owners.length === 1 ? home.owners[0] : null, ask = hostId ? { ...data, hostId } : data, no = WC.forkRefusalOf({ ...ask, fork: true, resume: true }, backend, ask.hostId ? machineOf(ask.hostId) : null);
     const v = no ? { ok: false, ...no } : await branchOf(ask, { activeSessions, adapter: (adapterRegistry && adapterRegistry.get(backend)) || null, harness, accounts });
     reply(v.ok ? { ok: true, mode: v.runs, from: v.from, keeps: v.keeps, account: await payerOf(ask, { activeSessions, harness, accounts }), ...(hostId ? { hostId } : {}) } : { ok: false, code: v.code, message: v.message, i18n: v.i18n });

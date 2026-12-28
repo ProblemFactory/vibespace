@@ -556,7 +556,7 @@ for (const red of [false, true]) {
 // ── 13. GROUPS BUILT WHILE FILES ARE ONLY NAMED ARE KEPT BY NOBODY (row B-04b2, lane hub-loop-stalls): a start asks what its choice will ask for the names
 // of the files alone, some of them not read yet; groups built of such answers would stand for every pool for thirty seconds. RED: they are kept ──
 for (const red of [false, true]) {
-  const O = org(), RKeeps = red ? redCopy('src/server/usage-pool-engine.js', engSrc, [['    if (RR.naming()) return built;', '    ']], 'groups of a naming are kept (RED)') : null;
+  const O = org(), RKeeps = red ? redCopy('src/server/usage-pool-engine.js', engSrc, [['    if (names) { _groupsNamed.set(names, built); return built; }', '    ']], 'groups of a naming are kept (RED)') : null;
   const W = await world([{ as: { address: `named${red ? '-r' : ''}@example.invalid`, orgId: O }, cache: { ago: 60, u5: 0.1, orgId: O } }], { copies: red && !RKeeps.err ? { m: RKeeps } : {} });
   const e = red ? W.copy.m && W.copy.m.eng : W.eng;
   if (e) await e.usageFolder.fresh();   // the folder's reply drops the groups

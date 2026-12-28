@@ -139,8 +139,12 @@ console.log('④ A MOVE FOR THE ACCOUNT THE LAST ONE ASKED FOR JOINS IT');
   const two = async (AMC) => { const w = await world({ AMC }); w.place('s1', 'B'); await turns(4); const open = w.hold('s1'), a = w.move('s1', 'A'), b = w.move('s1', 'A', 'pin'); await w.out('s1'); open(); await Promise.all([a.p, b.p]); return { a: a.said, b: b.said, ends: [a.end, b.end], renames: disk.renames.length, rows: w.rows('s1') }; };
   const r = await two(AccountManager);
   ok(J(r.a) === J(['landed B>A']) && J(r.b) === J(r.a) && r.renames === 1 && r.rows.length === 1, 'one rename, one row, and both askers are told at the one landing', r);
-  const x = await two(amWith("    if (last && last.memberId === memberId) { last.askers.push(asker); return last.done; }\n", '', 'nobody-joins'));
+  const x = await two(amWith("    if (last && last.memberId === memberId) { last.askers.push(asker); if (start) last.start = true; return last.done; }\n", '', 'nobody-joins'));
   ok(x.renames === 2 && J(x.b) === J(['landed A>A']), 'RED CONTROL (no joining): the link is renamed twice, and the second asker is told of a move from A to A', x);
+  // a conversation that starts joins a move of the pool's that still waits: its account's sign-in is read by the start's own road (row B-04b2)
+  const starts = async (AMC) => { const w = await world({ AMC }), own = w.am._signedInNow.bind(w.am), roads = []; w.place('s1', 'B'); await turns(4); w.am._signedInNow = (id, o = {}) => { roads.push(o.urgent ? 'the start\'s' : 'the door\'s'); return own(id, o); }; const open = w.hold('s1'), c = w.move('s1', 'C'); await w.out('s1'); const a = w.move('s1', 'A'), s = w.move('s1', 'A', 'spawn'); open(); await Promise.all([c.p, a.p, s.p]); return { roads: roads.join(', '), on: w.on('s1'), told: [a.said.length, s.said.length] }; };
+  const j = await starts(AccountManager), jx = await starts(amWith(' if (start) last.start = true;', '', 'joins-as-it-is'));
+  ok(j.roads === "the door's, the start's" && j.on === 'A' && J(j.told) === J([1, 1]), 'a start that joins a move which still waits: the sign-in is read as a start reads it', j); ok(jx.roads === "the door's, the door's", 'RED CONTROL (it joins the move as it is): read through the door that refuses what hung once', jx);
 }
 
 console.log('⑤ A WRITE OF THE HUB\'s OWN STEP OVER A MOVE THAT IS OUT STANDS');
@@ -167,7 +171,7 @@ console.log('⑥ WHO MAY TAKE IT');
     fs.writeFileSync(path.join(w.am.subDir(w.id.C), '.credentials.json'), '{}'); open(); await a.p; await quietly(() => c.p);
     return { w, a: a.said, c: c.said, on: w.on('s1') };
   };
-  const { w, ...r } = await out(AccountManager), { w: _w, ...x } = await out(amWith('          await this._signedInNow(job.memberId, { urgent: job.why === \'spawn\' });\n', '', 'not-looked-at-again'));
+  const { w, ...r } = await out(AccountManager), { w: _w, ...x } = await out(amWith('          await this._signedInNow(job.memberId, { urgent: job.start });\n', '', 'not-looked-at-again'));
   ok(J(r.a) === J(['landed B>A']) && J(r.c) === J(['failed signed-out']) && r.on === 'A', 'a member signed out since the decision takes nothing: it is looked at again right before the write', r);
   ok(x.on === 'C', 'RED CONTROL (no second look): the conversation lands on a member that is signed out', x);
   const going = async (AMC) => {   // its removal is pressed while the move waits: its row stands until that is on the disk
@@ -175,7 +179,7 @@ console.log('⑥ WHO MAY TAKE IT');
     const open = w.hold('s1'), a = w.move('s1', 'A'); await w.out('s1'); const c = w.move('s1', 'C'), back = w.am.going(w.id.C); open(); await a.p; await quietly(() => c.p); back();
     return { c: c.said, on: w.on('s1') };
   };
-  const g = await going(AccountManager), gx = await going(amWith('if (leavingHow(this, id) || !look.value', 'if (!look.value', 'goes-onto-one-that-leaves'));
+  const g = await going(AccountManager), gx = await going(amWith('if (leavingHow(this, id) || !says', 'if (!says', 'goes-onto-one-that-leaves'));
   ok(J(g.c) === J(['failed signed-out']) && g.on === 'A', 'nor does an account whose removal was pressed since the decision', g);
   ok(gx.on === 'C', 'RED CONTROL (the look asks the sign-in alone): the conversation is moved onto the account that is being removed', gx);
   const refused = []; for (const [sid, m] of [['s1', 'no-such'], [null, 'no-such'], ['s1', w.P]]) { try { w.am.moveLink(w.P, sid, m, {}); refused.push('taken'); } catch (e) { refused.push(/^not a /.test(e.message) ? 'by name' : e.message); } }
