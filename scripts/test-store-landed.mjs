@@ -121,7 +121,7 @@ W.serve(parentPort, S, wrap);
   PLANTS.clear(); const dx = await dies(copyW([[REQ, "      if (s && !f.append && !f.unlink) globalThis.__swPlant && globalThis.__swPlant('REQ');"]], 'the requeue keeps the older fact'));
   redIf((PLANTS.get('REQ') || 0) > 0 && dx.died, `the copy's requeue ran ${PLANTS.get('REQ') || 0} time(s), the thread died: ${dx.died}`, dx.disk === 1 && dx.mem === 0, '(2) RED (the requeue keeps the older landed fact): the change back is answered «equal to the disk» — the dead thread\'s bytes stay', dx);
   // (4) A WRITE THAT FAILS RECORDS NOTHING: refused once, retried by itself — the change lands
-  const FAIL = SWsrc.split('\n').find((l) => l.startsWith('    if (err) { fail(s, since, err); return; }   // r6005: a write that FAILED records nothing'));
+  const FAIL = SWsrc.split('\n').find((l) => l.startsWith('    if (err) { driveFailed(s, since, err); return; }   // r6005: a write that FAILED records nothing'));
   const fails = async (SWm) => {
     const d = dirOf('fails'), F = path.join(d, 'fails.json'); fs.writeFileSync(F, '{"v":0}'); const mem = { v: 1 };
     const w = SWm.create({ log: quiet, workerPath: WRAP });

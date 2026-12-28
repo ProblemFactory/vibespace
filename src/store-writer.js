@@ -79,6 +79,9 @@ const ANSWERING = new Set(['msg-stash.write', 'jobs-notifs.write', 'jobs.write',
  *  store's job in flight for SIDELINE_AFTER_MS or more SIDELINES that thread (see sidelineFor), and the writer's own clock does it for an act
  *  nobody waits on that long (watchHung); at most SIDELINE_MAX a lane at once. AT THE EXIT every lane does it, up to EXIT_ASIDE_MAX (freeAtExit) */
 const SIDELINE_AFTER_MS = 1000, SIDELINE_MAX = 2, EXIT_ASIDE_MAX = 8;
+/** 主开发 r18853: a write out this long without an answer, or a file whose writes fail this long, and the drive «does not take» what it is given
+ *  (notTaken); while that lasts the count is looked at again every so often */
+const NOT_TAKEN_AFTER_MS = 60000, NOT_TAKEN_EVERY_MS = 10000;
 const EXIT_ROUNDS = 4;          // round 6's amend: the exit's last pass writes what its own writes' callbacks dirtied, at most 4 more rounds   // the writer's thread restarted at most 3 times an hour, then the main thread — said
 
 const BYREF = Symbol.for('vibespace.store-writer.byRef');
@@ -133,7 +136,7 @@ function partsOf(bytes, { allowEmpty = false, verify = false } = {}) {
   return { parts: [ab], transfer: [ab], size, append };
 }
 
-function create({ log = console, now = mono, record = null, graceMs: graceIn = null, exitBudgetMs = null, slowMs = SLOW_MS, pace = {}, fs = require('fs'), path = require('path'), workerPath = null, verifyByRef = false, restartsMax = RESTARTS_MAX, durableMs = 60000, keeper: keeperOn = false, keeperPath = null, folderLookMs = 10000 } = {}) {
+function create({ log = console, now = mono, record = null, graceMs: graceIn = null, exitBudgetMs = null, slowMs = SLOW_MS, pace = {}, fs = require('fs'), path = require('path'), workerPath = null, verifyByRef = false, restartsMax = RESTARTS_MAX, durableMs = 60000, keeper: keeperOn = false, keeperPath = null, folderLookMs = 10000, wall = Date.now, takenMs = { after: NOT_TAKEN_AFTER_MS, every: NOT_TAKEN_EVERY_MS } } = {}) {
   // the stop grace (round 6): stated, or rounds 3–5's `exitBudgetMs` (a third of it), or the process's own
   const graceMs = Number.isFinite(graceIn) && graceIn > 0 ? graceIn : Number.isFinite(exitBudgetMs) && exitBudgetMs > 0 ? exitBudgetMs * 3 : GRACE.graceMs;
   const syncBound = P.syncBoundMs(graceMs);
@@ -765,7 +768,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (l.mainOnly || !startWorker(l)) { const wp = mainParts(s, p, since); if (wp) writeHere(s, wp, since); return; }
     const id = ++seq;
     l.inflight = { id, name: s.file, since, startedAt: now(), size: p.size, append: p.append || !!p.rewrite, rewrite: !!p.rewrite, as: p.as || null, land: p.landKey };   // r6005: the key this job carried   // line 42: a rewrite keeps the store an append store (its pace, never unlinked as a forgotten whole file)
-    l.posted++;
+    l.posted++; watchTaken();
     LC.inc('writes');   // loop-day-report M5: a write handed to the writer thread
     const msg = { ev: 'write', id, file: s.file, tmp: `${s.file}.tmp-${process.pid}-w`, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, rotateTo: s.rotateTo || null, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, rewrite: p.rewrite || null, ...p.asks, folder: folderMsg(s) };   // B-f276 1b's exclusive create, 1c's own-only fields and line 42's rewrite ride every job of a lane (a piece's too; a rewrite is never in pieces)
     if (p.append && s.flushed === false) msg.flushed = false;
@@ -851,7 +854,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     try { l.worker.postMessage({ ev: 'unlink', id, file: s.file }); } catch { l.inflight = null; l.posted--; stores.delete(s.file); schedule(); }
   }
   function finish(s, err, ms, size, since, onMain = false, append = false, waitedBy = null, as = null, land = undefined) {
-    if (err) { fail(s, since, err); return; }   // r6005: a write that FAILED records nothing
+    if (err) { driveFailed(s, since, err); return; }   // r6005: a write that FAILED records nothing
     if (land !== undefined) s.landedKey = land;   // r6005: A LANDING RECORDS WHAT THAT WRITE CARRIED — never what was handed last
     if (s.exclusive && !append) s.exclusive = false;   // B-f276 1b: its first whole write landed — the file is its store's own now
     if (s.sideSaid && ms < SIDELINE_AFTER_MS) s.sideSaid = false;
@@ -870,8 +873,52 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     } else if (ms >= slowMs) s.slow++;
     if (s.onWritten) { try { s.onWritten(true, null); } catch { } }
   }
+  /** 主开发 r18853 — THE ONE FACT WHEN THE DRIVE TAKES NOTHING: how many files hold changes that are not on disk, and since when. The changes stay
+   *  in memory and land by themselves once the drive answers, so what a person must know is not to end the process now. It BEGINS when a write
+   *  has been out NOT_TAKEN_AFTER_MS without an answer, or a file's writes have failed for as long: a file that waits for its turn begins
+   *  nothing. While it lasts the files are those, and every file that owes a change behind such a write on its lane; each leaves the count
+   *  once that change is on disk (or its store is gone), and it is OVER when none is left: not at the first landing. Said in the journal
+   *  at its begin and at its end; `onNotTaken` hears the begin, the end (null), and between them what moved, one look every
+   *  NOT_TAKEN_EVERY_MS (`takenMs: null`, a suite's: no look). `why`: «no answer» (a write is out), or «refused» where the storage's own no came back for one of them, with its code
+   *  (a full disk is a thing a person can cure): refused goes first. A folder exchanged for another one has its own word (onFolder) and is not counted; the exit has its own line */
+  let untaken = null, takenTimer = null; const takenHooks = new Set();
+  /** a write the STORAGE failed (never bytes its store could not make, nor a write that is final: refused for its lock or a file that appeared) */
+  function driveFailed(s, since, err) { const n = s.failures; fail(s, since, err); if (s.failures > n && s.failingSince == null && err.code !== 'EBYREF' && err.code !== 'EPIECE') { s.failingSince = now(); watchTaken(); } }
+  function onNotTaken(fn) { if (typeof fn === 'function') takenHooks.add(fn); return () => takenHooks.delete(fn); }
+  const notTaken = () => {
+    if (!untaken || !untaken.files.size) return null;
+    const no = [...untaken.files.keys()].map((f) => stores.get(f)).find((s) => s && s.failingSince != null);
+    return { files: untaken.files.size, sinceMs: untaken.sinceMs, why: no ? 'refused' : 'no answer', ...(no && no.notDurable && no.notDurable.code ? { code: no.notDurable.code } : {}) };
+  };
+  function watchTaken(ms = takenMs ? takenMs.after : 0) { if (!takenMs || takenTimer || stopped || exiting) return; takenTimer = setTimeout(lookTaken, Math.max(1, ms)); takenTimer.unref?.(); }
+  function lookTaken() {
+    takenTimer = null; if (stopped || exiting) return;
+    const t = now(), files = new Set(); let from = Infinity, next = Infinity;
+    const old = (at) => { if (t - at >= takenMs.after) { from = Math.min(from, at); return true; } next = Math.min(next, at + takenMs.after - t); return false; };
+    for (const l of LANES) {
+      for (const x of (l.sidelined || [])) if (x.inflight && !x.inflight.unlink && old(x.inflight.startedAt)) files.add(x.inflight.name);
+      if (!l.inflight || !old(l.inflight.startedAt)) continue;
+      if (!l.inflight.unlink) files.add(l.inflight.name);
+      for (const j of l.parked) files.add(j.s.file);
+      for (const s of stores.values()) if (s.dirty && s.produce && laneGuess(s) === l) files.add(s.file);
+    }
+    for (const s of stores.values()) if (s.failingSince != null && (s.dirty || holder(s.file)) && old(s.failingSince)) files.add(s.file);   // its retry out: still one
+    for (const f of [...files]) { const s = stores.get(f); if (!s || s.forgotten || folderHeld(s)) files.delete(f); }
+    const was = JSON.stringify(notTaken()), begins = !untaken && files.size > 0;
+    if (begins) untaken = { began: from, sinceMs: wall() - (t - from), files: new Map(), landed: 0, other: 0 };
+    if (untaken) {
+      for (const f of files) untaken.files.set(f, stores.get(f).version);
+      for (const [f, v] of untaken.files) { const s = stores.get(f); const landed = !!s && s.writtenVersion >= v; if (landed || !s || s.forgotten || (!s.dirty && !holder(f)) || folderHeld(s)) { untaken.files.delete(f); untaken[landed ? 'landed' : 'other']++; } }
+      const n = untaken.files.size, u = untaken, count = (k) => `${k} file${k === 1 ? '' : 's'}`;
+      if (begins) { const names = [...u.files.keys()].map((f) => storeWordOf(stores.get(f))), more = names.length - 3; say(`[store-write] ${count(n)} hold${n === 1 ? 's' : ''} changes the storage has not taken since ${new Date(u.sinceMs).toTimeString().slice(0, 5)} (${names.slice(0, 3).join(', ')}${more > 0 ? ` and ${more} more` : ''}) — kept in memory, written when it answers; a process ended before that loses them`); }
+      if (!n) { untaken = null; say(`[store-write] the storage takes changes again after ${Math.round((t - u.began) / 1000)} s — ${count(u.landed)} it had not taken ${u.landed === 1 ? 'is' : 'are'} on disk${u.other ? `, ${u.other} no longer asked of it (gone, final, or its folder refused)` : ''}`); }
+      if (JSON.stringify(notTaken()) !== was) for (const fn of [...takenHooks]) { try { fn(notTaken()); } catch (e) { say(`[store-write] a listener of what the storage has not taken threw (${(e && e.code) || 'an error without a code'})`); } }
+    }
+    if (untaken) watchTaken(takenMs.every); else if (next < Infinity) watchTaken(next);
+  }
   /** the versions up to `v` are on disk: their waiters (durable()) resolve */
   function settled(s, v) {
+    s.failingSince = null;   // landed, or nothing to write: what is on disk is this
     if (v > s.writtenVersion) s.writtenVersion = v;
     s.notDurable = null; s.droppedRoad = null; s.droppedSaid = null;   // landed: nothing owed to a waiter's caller (nor a drop's road; its line said again in a new episode)
     if (s.waiters.length) {
@@ -1078,7 +1125,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       if (r && r.noSync) noSyncSeen(s, r.noSync);   // r5010: its sync the file system does not do — landed, said once
       finish(s, null, now() - t0, p.size, since, true, p.append, null, null, p.landKey);
       return true;
-    } catch (e) { if (e && e.own) s.own = e.own; if (!p.append) { try { fs.unlinkSync(tmp); } catch { } } fail(s, since, e); return false; }   // r2593 (2): a FIRST own-only append that made the file and then failed hands its numbers to the store's cell here too
+    } catch (e) { if (e && e.own) s.own = e.own; if (!p.append) { try { fs.unlinkSync(tmp); } catch { } } driveFailed(s, since, e); return false; }   // r2593 (2): a FIRST own-only append that made the file and then failed hands its numbers to the store's cell here too
   }
   /** the failed job's own error code, from the shared cells (round 6's amend: the exit road said «EWRITE» for an EIO) — r5010: the same
    *  cells carry a LANDED job's no-sync code (its outcome 1) */
@@ -1493,7 +1540,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  on at its bound: a caller that would wait on it again asks first and refuses at once (its next try after the job settles) */
   // laneHeld is LANE-WIDE (r5209, a should): another store's job held on the same lane refuses this file's landing at once too
   const laneHeld = (file) => { const s = stores.get(file); const l = s && s.onS ? LS : s && s.lane === 'A' ? LA : LW; return !!(l && l.inflight && l.heldBy && l.heldBy === l.inflight); };   // round 6's amend: waits that ended by their poll, not the write's end
-  return { LATER, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, removeAfter, durable, whenDurable, onExitBegin, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
+  return { LATER, notTaken, onNotTaken, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, removeAfter, durable, whenDurable, onExitBegin, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
 }
 
 /** THE process's writer (one thread, one queue for every store) */

@@ -172,11 +172,11 @@ console.log('\n④ EVERY DOOR BY WHICH ONE MODULE LETS ANOTHER LISTEN');
   };
   // …and every other door of the modules the measured world loads, by why its call is in no row: file → how many (a door of the browsers, the channels, the machines is none of this suite's)
   const ELSEWHERE = {
-    'a store the measured roads write or read, whose listeners are told of something none of these rows does (a price that disagrees, a claimed reset\'s own change, a For-you row\'s state, a folder found gone, the end of the process, a history that reads again, a store held)': {
+    'a store the measured roads write or read, whose listeners are told of something none of these rows does (a price that disagrees, a claimed reset\'s own change, a For-you row\'s state, a folder found gone, the end of the process, a history that reads again, a store held, what the drive has not taken)': {
       'src/usage-history.js': 1,
       'src/usage-reset-claim.js': 2,
       'src/user-todos.js': 1,
-      'src/store-writer.js': 2,
+      'src/store-writer.js': 3,
       'src/session-store.js': 1,
       'src/store-read-hold.js': 1,
       'src/server/pool-marks.js': 1,

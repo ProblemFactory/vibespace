@@ -25,6 +25,9 @@
 //      bytes with no place for a copy: nothing is renamed — on the whole, the piece and the main-thread road (RED: a rename with no look)
 //   F9 (主开发 r18853) A HANG IS NO PACE: a file whose write hung for 38 minutes lands its newest state thirty seconds after that write,
 //      not 38 minutes after it — the real writer by a clock of the leg's own, no wait of it slept (RED: the write's time counted whole)
+//   F10 (主开发 r18853) WHAT THE DRIVE HAS NOT TAKEN: after a write has been out for a minute the writer says how many files hold changes that are
+//      not on disk and since when, those behind it counted, to its listener and in the journal; it is over when the last of them landed, not
+//      at the first (RED); a file whose writes fail for a minute is one, a file whose store could not make its bytes is none
 // Run: node scripts/test-store-writer-edges.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import fs from 'node:fs';
@@ -457,6 +460,63 @@ process.exit(0);   // the witness's own beat would hold the child open; its last
     const RW = pc ? writerCopy('whole', [["const P = require('./store-pace.js');", `const P = require(${J(pc)});`]]) : null, r = RW ? await scene(RW, 'red') : null;
     ok(gateOf(r) && J(r) === J({ begun: true, landed: true, lastMs: true, gapMs: r.gapMs, early: is(false, 'one'), thirty: is(false, 'one'), whole: is(true, 'two') }) && r.gapMs >= HANG_MS, 'F9 RED CONTROL (the write\'s time counted whole, the release\'s line): thirty seconds after its landing nothing is asked, the file waits as long again as its write hung', r);
     ok(gateOf(pc) && J(says(require(pc))) === J([[2200, 1700, 1700], [31000, 30500, 30500], [1000 + HANG_MS, 500 + HANG_MS, 500 + HANG_MS]]), 'F9 RED CONTROL: the same three, the hang counted whole', pc ? says(require(pc)) : null);
+  }
+  console.log('F10 what the drive has not taken: how many files, since when, until the last of them landed');
+  {
+    const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')), WALL = 5e9;
+    // the leg's own clock stands still but where the leg moves it; the writer looks every 5 ms of the wall and calls 5 ms of the clock «a minute»
+    const rig = (SWm, tag) => {
+      const dir = path.join(T, 'taken-' + tag), S = STAND.make(path.join(dir, 'ctl')), said = [], heard = [], c = { t: 1000 }, at = (n) => path.join(dir, n), read = (n) => { try { return fs.readFileSync(at(n), 'utf8'); } catch { return null; } };
+      const w = SWm.create({ log: { warn: (l) => said.push(String(l)) }, workerPath: S.path, now: () => c.t, wall: () => WALL + c.t, takenMs: { after: 5, every: 5 } });
+      w.onNotTaken((f) => heard.push(f ? { files: f.files, since: f.sinceMs - WALL, why: f.why + (f.code ? ' ' + f.code : '') } : { over: true, b: read('b.json'), c: read('c.json') }));
+      const put = (n, text, o = {}) => w.dirty(at(n), { name: n.replace('.json', '.write').replace('.txt', '.append'), produce: () => (o.append ? { append: text } : text), debounceMs: 0, ...o });
+      return { S, w, said: () => said.filter((l) => /the storage/.test(l) && !/reach the disk/.test(l)), heard, c, put, read };
+    };
+    const away = async (SWm, tag, last = 5000) => {   // last: the wait for the true end (a red says its end too early: short)
+      const { S, w, said, heard, c, put, read } = rig(SWm, tag);
+      try {
+        for (const n of ['a.json', 'b.json', 'log.txt']) S.holdUntil(n);
+        put('a.json', 'a'); put('log.txt', 'l\n', { append: true }); await until(() => S.applied('a.json').length && S.applied('log.txt').length, 5000);
+        put('b.json', 'b'); put('c.json', 'c'); put('told.json', 't', { answers: true }); await until(() => read('told.json') === 't' && !w.pending(path.join(path.dirname(S.path), '..', 'told.json')), 5000);
+        const before = w.notTaken(); c.t += 60;   // «an hour» of them: only now is any of it old
+        await until(() => heard.length >= 1, 5000); const now = w.notTaken();
+        S.unhold('a.json'); S.unhold('log.txt'); await until(() => heard.length >= 2 && S.applied('b.json').length, 5000);   // the drive is back, the next write is out: young, by a clock that stands
+        const mid = heard.slice(1).find((h) => h.over || h.files === 2) || await until(() => heard.some((h) => h.over || h.files === 2), 5000) && heard.find((h) => h.over || h.files === 2);
+        S.unhold('b.json'); await until(() => heard.some((h) => h.over && h.c === 'c'), last);
+        return { before, now: now && { files: now.files, since: now.sinceMs - WALL, why: now.why }, first: heard[0], mid, last: heard[heard.length - 1], after: w.notTaken(), said: said() };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const g = await away(SW, 'now'), SRC = 'src/store-writer.js';
+    ok(g.before === null && J(g.first) === J({ files: 4, since: 1000, why: 'no answer' }) && J(g.now) === J(g.first), 'F10 two writes out for a minute, two files behind one of them: four files, since the first went out; a file that landed on its own lane is none', g);
+    ok(J(g.mid) === J({ files: 2, since: 1000, why: 'no answer' }) && J(g.last) === J({ over: true, b: 'b', c: 'c' }) && g.after === null, 'F10 the drive back: the count falls, the time stands, and it is over only with the last of them on disk', g);
+    ok(g.said.length === 2 && /^\[store-write\] 4 files hold changes the storage has not taken since \d\d:\d\d \(/.test(g.said[0]) && / and 1 more\)/.test(g.said[0]) && /takes changes again after 0 s — 4 files it had not taken are on disk$/.test(g.said[1]), 'F10 the journal says it twice: at its begin, at its end', g.said);
+    const first = writerCopy('taken-first', [['      if (!n) { untaken = null;', '      if (!files.size) { untaken = null;']]), r = first ? await away(first, 'first', 300) : null;
+    ok(gateOf(r) && !!r.mid && r.mid.over === true && r.mid.b === null, 'F10 RED CONTROL (over at the first landing): told «over» while two files still hold their changes', r);
+    const alone = writerCopy('taken-alone', [['      for (const s of stores.values()) if (s.dirty && s.produce && laneGuess(s) === l) files.add(s.file);\n', '']]), r2 = alone ? await away(alone, 'alone', 300) : null;
+    ok(gateOf(r2) && J(r2.first) === J({ files: 2, since: 1000, why: 'no answer' }), 'F10 RED CONTROL (the files behind it not counted): two of the four', r2);
+    // a drive that answers no: the same fact; a store that cannot make its bytes: none
+    const { S, w, heard, c, put, read } = rig(SW, 'fails');
+    try {
+      S.failOn('bad.json', true); put('bad.json', 'x'); w.dirty(path.join(path.dirname(S.path), '..', 'unmade.json'), { name: 'unmade.write', produce: () => { throw new RangeError('no bytes'); }, debounceMs: 0 });
+      await until(() => w.stats().every((s) => s.failures === 1), 5000); c.t += 60; await until(() => heard.length >= 1, 5000);
+      const one = heard[0]; S.failOn('bad.json', false); c.t += 5000; put('poke.json', 'p'); await until(() => heard.some((h) => h.over), 5000);
+      ok(J(one) === J({ files: 1, since: 1000, why: 'refused EIO' }) && heard[heard.length - 1].over === true && read('bad.json') === 'x', 'F10 a file whose writes failed for a minute is one of them until it lands; one whose store could not make its bytes is none; it is «refused», with the storage\'s own code', heard);
+    } finally { try { w.stop(); } catch { } }
+    // a write that failed once and then had nothing left to write is no failing file: long after, its next change is not «since then»
+    const healed = async (SWm, tag, told = false) => {
+      const { S, w, heard, c, read } = rig(SWm, tag), file = path.join(path.dirname(S.path), '..', 'healed.json'); let text = 'v';
+      const ask = () => w.dirty(file, { name: 'healed.write', produce: () => text, debounceMs: 0, keyOf: true });
+      try {
+        w.landedRead(file, 'u'); S.failOn('healed.json', true); ask(); await until(() => w.stats().some((s) => s.failures === 1), 5000);
+        S.failOn('healed.json', false); text = 'u'; ask(); w.flushSync([file]);   // back to what is on disk, at once (no wait for its retry, the clock still): nothing is written
+        c.t += 5000; S.holdUntil('healed.json'); text = 'w'; ask(); await until(() => S.applied('healed.json').includes('hold'), 5000); await (told ? until(() => heard.length > 0, 3000) : sleep(40));   // some looks, the clock still: the write is young
+        const during = heard.slice(); S.unhold('healed.json'); await until(() => read('healed.json') === 'w', 5000);
+        return { during, wrote: read('healed.json') };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const stale = writerCopy('taken-stale', [['    s.failingSince = null;   // landed, or nothing to write: what is on disk is this\n', '']]), [h, hr] = await Promise.all([healed(SW, 'healed'), stale ? healed(stale, 'healed-red', true) : null]);
+    ok(J(h) === J({ during: [], wrote: 'w' }), 'F10 a file that failed once and then had nothing to write is no failing file at its next change', h);
+    ok(gateOf(hr) && hr.during.length > 0 && hr.during[0].since === 1000, 'F10 RED CONTROL (its failure remembered): its next change is told as not taken since that failure', hr);
   }
 } finally { try { fs.rmSync(T, { recursive: true, force: true }); } catch { } }
 

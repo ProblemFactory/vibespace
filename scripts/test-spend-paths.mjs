@@ -2317,7 +2317,7 @@ console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice d
     globalThis.setTimeout = (fn, ms) => { const t = { fn, ms, unref() { return t; } }; live.push(t); asked.push(ms); return t; };
     globalThis.clearTimeout = (t) => { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); };
     try {
-      const writer = Writer.create({ log: quietF7, fs: P, workerPath: 'no-thread-here', now: () => w.t });
+      const writer = Writer.create({ log: quietF7, fs: P, workerPath: 'no-thread-here', now: () => w.t, takenMs: null });   // takenMs: the writer's look at what the drive has not taken arms a timer of its own
       const g = Mod.create({ dataDir: d, writer, serverSetting: () => undefined, getUserTodos: () => null, log: (...a) => logs.push(a.join(' ')), schedule: () => null, unschedule: () => { }, lockSchedule: () => null, lockUnschedule: () => { } });
       asked.length = 0; w.tries = 0;
       return run({ g, w, logs, live, asked, d, ms: () => live.map((t) => t.ms), seqOf: () => { try { return JSON.parse(fs.readFileSync(ledger, 'utf8')).seq; } catch { return null; } },
