@@ -634,6 +634,7 @@ console.log('C the call-site census: every call of a saving act of the two store
     ['src/mounts.js', 'return this.mintShare({', 1, 'mintShareFromMount: its route\'s replySaved'],
     ['src/machine-mounts.js', 'try { undo = await this.unmount(id, { now, by }); }', 1, 'mount again\'s undo: awaits its landing (now)'],
     ['src/machine-mounts.js', 'await this._pushAct(hostId, {', 1, 'mount again\'s push (r12696: the act under the key the re-mount holds): awaits its landing (now)'],
+    ['src/machine-mounts.js', 'return await this._pushAct(hostId, { folder, mode, mountpoint, now, by, again: rec,', 1, 'mounted again in its place (主开发 r18809 B): the push\'s act over the same record, nothing undone; awaits its landing (now)'],
     ['src/machine-mounts.js', 'return this._pushAct(hostId, opts, key, folderAbs);', 1, 'the push (r12696): its key asked, then its act, which awaits its landing (now) — the route\'s own row above'],
     ['src/machine-mounts.js', 'try { const r = await this.unmount(rec.id, { by, leaving: true });', 1, 'a machine\'s removal: each record\'s unmount rides the writer, its ONE landing after them'],
   ];

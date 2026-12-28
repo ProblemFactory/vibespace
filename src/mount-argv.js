@@ -174,7 +174,7 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
   if (row && row.host) {
     const vol = row.volname && row.volname.os.includes(hostOs) ? ['--volname', row.volname.prefix + String(folderName).replace(VOLNAME_DROP, '')] : [];
     args.push('--log-level', LOG_LEVEL, ...vol,
-      '--vfs-cache-mode', readOnly ? row.vfsCacheMode.ro : row.vfsCacheMode.rw, ...(readOnly ? ['--read-only'] : []),
+      '--vfs-cache-mode', readOnly ? row.vfsCacheMode.ro : row.vfsCacheMode.rw, ...(readOnly ? ['--read-only'] : []), ...(cacheDir ? ['--cache-dir', cacheDir] : []),   // its place on that machine (src/push-place.js); none: the program's own folder
       ...dirCacheArgs(row), '--timeout', row.timeouts.timeout, '--contimeout', row.timeouts.contimeout);
   } else if (row && row.pull) {   // no --log-level: rclone's own default, NOTICE. The program's environment holds the folder's secret (主开发 r15982): never DEBUG here, it may print a remote's settings
     args.push('--read-only', ...dirCacheArgs(row), '--vfs-cache-mode', 'minimal', '--timeout', '30s', '--contimeout', '10s', '--attr-timeout', '1s');

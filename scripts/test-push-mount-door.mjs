@@ -245,12 +245,12 @@ console.log('③ THE WIRING, driven: the push tunnel\'s connectLocal reaches the
     const guarded = MMsrc.slice(gStart, MMsrc.indexOf(gEndMark, gStart) + gEndMark.length);
     const Unguarded = M.load('src/machine-mounts.js', anchored(MMsrc, guarded, "          .then((dm) => this._doorOf(rec).then((door) => dm.reverseForward({ port: rec.tunnelPort, connectLocal: () => net.connect(door.port, '127.0.0.1') })))\n          .then(() => { this._pushTunnelOwned.add(rec.id); this._pushRetryAt.delete(rec.id); })\n", 'reown-unguarded'), 'reown-unguarded');   // the first form's re-own, quoted for its RED (stale-pins: kept)
     const red = await reownLeg(Unguarded);
-    ok(tree.forwards === 0 && !tree.owned && red.forwards === 1 && (MMsrc.match(/this\._stillMounted\(rec\.id\)/g) || []).length === 2,
-      `an unmount while a re-own's door is opening: the re-own forwards nothing toward the closed door (${tree.forwards}) and owns nothing; RED: the unguarded re-own forwards (${red.forwards}); both re-owns (the link's heal, the health sweep) ask after the open`);
+    ok(tree.forwards === 0 && !tree.owned && red.forwards === 1 && (MMsrc.match(/this\._stillMounted\(rec\.id\)/g) || []).length === 3,
+      `an unmount while a re-own's door is opening: the re-own forwards nothing toward the closed door (${tree.forwards}) and owns nothing; RED: the unguarded re-own forwards (${red.forwards}); every re-own (the link's heal, the health sweep, a mount made again in its place) asks after the open`);
   }
   const sinks = MMsrc.split('\n').filter((l) => /\.reverseForward\(/.test(l));
-  ok(sinks.length === 3 && sinks.every((l) => l.includes("connectLocal: () => net.connect(door.port, '127.0.0.1')")) && !/net\.connect\(lp/.test(MMsrc),
-    'every push tunnel sink (the mount, the boot re-own, the health re-own) ends at the mount\'s door; none at the hub\'s port');
+  ok(sinks.length === 4 && sinks.every((l) => l.includes("connectLocal: () => net.connect(door.port, '127.0.0.1')")) && !/net\.connect\(lp/.test(MMsrc),
+    'every push tunnel sink (the mount, the boot re-own, the health re-own, a mount made again in its place) ends at the mount\'s door; none at the hub\'s port');
   await new Promise((r) => hub.close(r));
 }
 

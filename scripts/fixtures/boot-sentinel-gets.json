@@ -276,6 +276,7 @@
   "/api/loop-holds",
   "/api/loop-holds/cpu-profiles/:name",
   "/api/machine-mounts",
+  "/api/machine-mounts/:id/not-uploaded",
   "/api/maintenance",
   "/api/peer-link/links",
   "/api/throwaway",

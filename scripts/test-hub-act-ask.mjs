@@ -998,7 +998,7 @@ console.log('— ⑥ c a press is its person\'s act on the machine too: the moun
   ok(gateOf(page.includes("(m.errorParams && m.errorParams.held) || m.errorCode === 'mount_not_let')")) && gateOf(page.includes('if (!m.live && !(m.errorParams && m.errorParams.held) && !h.notListed) {')), 'the row shows it as text, with its Remount beside it');
   // THE DOORS: each names its person, and a request that an agent's token carries is nobody's press
   const srv = read('server.js'), doors = srv.slice(srv.indexOf('const mountBy = '), srv.indexOf('// ── Port forwarding (B-0b60'));
-  ok((doors.match(/by: mountBy\(req\)/g) || []).length === 4 && gateOf(doors.includes('.pressOfReq(req) || null;')) && gateOf(read('src/routes/vault.js').includes('const pressOfReq = (req) => (isAnyBearer(req) || ')) && verdictOf(read('src/server/dial-pairing.js').includes('{ now: true, bound: removalBound, by }')), 'the four doors of the mounts and a machine\'s removal hand their person on');
+  ok((doors.match(/by: mountBy\(req\)/g) || []).length === 5 && gateOf(doors.includes('.pressOfReq(req) || null;')) && gateOf(read('src/routes/vault.js').includes('const pressOfReq = (req) => (isAnyBearer(req) || ')) && verdictOf(read('src/server/dial-pairing.js').includes('{ now: true, bound: removalBound, by }')), 'the five doors of the mounts and a machine\'s removal hand their person on');
 }
 
 console.log('— ⑥ d the other presses on a machine are their person\'s act too (row B-1bcc)');

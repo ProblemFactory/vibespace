@@ -361,7 +361,7 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(hostId, 'sh', ['-c', line], passIn);",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', PP.KEEP, 'sh', at], { input: shareToken + '\\n', secret: shareToken, by });",
    "n": 1,
    "cls": "argv",
    "asks": "list"
@@ -369,6 +369,13 @@
   {
    "file": "src/machine-mounts.js",
    "at": "const tail = await this._run(hostId, 'sh', ['-c', `tail -c 500 '${logf}' 2>/dev/null`], { by }).catch(() => ({ stdout: '' }));",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', line], passIn);",
    "n": 1,
    "cls": "argv",
    "asks": "list"
@@ -403,7 +410,14 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)], { by });",
+   "at": "const r = rec.place ? await this._run(rec.hostId, 'sh', ['-c', PP.LEAVE, 'sh', String(rec.mountpoint), rec.place], { by })   // 主开发 r18809 B: its place goes with it where nothing waits in it",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": ": await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)], { by });",
    "n": 1,
    "cls": "argv",
    "asks": "list"
@@ -418,6 +432,55 @@
   {
    "file": "src/machine-mounts.js",
    "at": "else { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive} /delete /y`], { by }); side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }   // (b): a delet",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "if (conf && conf !== own && !clear(PP.read(await this._run(hostId, 'sh', ['-c', PP.ASK, 'sh', rec.place], { by })))) throw moved();",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const before = PP.read(await this._run(hostId, 'sh', ['-c', PP.DOWN, 'sh', String(rec.mountpoint), rec.place], { by }));",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const at = again ? again.place : PP.placeOf(home, id), knows = at && await this._run(hostId, 'sh', ['-c', PP.KNOWS, 'sh', rclone], { by });",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const { runs } = PP.read(await this._run(hostId, 'sh', ['-c', PP.DOWN, 'sh', mp, place], { by }));",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "if (place && gone) await this._run(hostId, 'sh', ['-c', PP.LEAVE, 'sh', there, place], { by }).catch(() => { });   // …nor its place there",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await Promise.race([this._run(rec.hostId, 'sh', rec.place ? ['-c', PP.ASK, 'sh', rec.place] : ['-c', PP.OLD, 'sh', ...(old.length ? old : ['all'])], { by }).catch(() => null), late]).finally",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', `${placeEnv} ${setsid} ${shellWords([rclone, ...argv])} </dev/null >/dev/null 2>>${shellWords([logf])}`, 'sh', place], { by });",
    "n": 1,
    "cls": "argv",
    "asks": "list"

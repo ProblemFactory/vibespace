@@ -20,7 +20,7 @@ import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, gene
 import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, agentUpdateNow, unitCureSteps, hubHeldText } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
-import { pushRowState, driveFateText, awayTerminalsText, terminalsEndText, askingText, unpairedText, remountToastText, remountRefusalText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
+import { pushRowState, driveFateText, awayTerminalsText, terminalsEndText, askingText, unpairedText, remountToastText, remountRefusalText, waitsThereText, leftThereText, leftLineText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
 import { needLine, needDoorButton, pairDoor, settingsDoor } from './need-line.js'; // lane ui-needs-a-button: a need sentence carries its door on its line // lane host-stale-dialer: the second-dialer line's warning glyph
 import { keyFileWords } from './key-file-words.js'; // lane key-file-law-stores: .mounts-key cannot open a row's secret ⇒ the row says restore
 import { platformLabel } from '../exit-shell.js'; // lane-exit-run-output E1: the device's stated platform on its row (its shell follows it: Windows ⇒ cmd.exe)
@@ -1542,14 +1542,15 @@ export function installSidebarMounts(Sidebar) {
         ibtn(MI.cross, isDial ? tr('Unpair (the device can no longer dial in)') : 'Remove host', async () => {
           // B-dfaf's cure round (r6092 (e)): the unpair removes this hub's drives on a Windows machine (net use /delete /y closes the files open there) — said before
           const winDrives = (this._machineMountsData || []).filter((x) => x.hostId === h.id && x.dir === 'push' && x.method === 'net-use' && /^[A-Z]:$/.test(String(x.mountpoint || ''))).map((x) => x.mountpoint);
+          const waits = isDial && (this._machineMountsData || []).some((x) => x.hostId === h.id && x.dir === 'push' && x.mode === 'rw') ? waitsThereText(await mmApi(`/api/machine-mounts/${encodeURIComponent(h.id)}/not-uploaded`).catch(() => null), 'end', tr) : '';   // 主开发 r18809 B
           const ok = await showConfirmDialog(isDial
-            ? { title: tr('Unpair "{id}"?', { id: h.name }), message: [tr('Its dial token is revoked; re-pairing mints a new one. Its mounted folders here are unmounted. An agent of this release then removes its own start and stops, with what it runs.'), awayTerminalsText(h, tr), winDrives.length ? tr('The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.', { drives: winDrives.join(', ') }) : ''].filter(Boolean).join(' '), confirmText: tr('Unpair'), danger: true }
+            ? { title: tr('Unpair "{id}"?', { id: h.name }), message: [tr('Its dial token is revoked; re-pairing mints a new one. Its mounted folders here are unmounted. An agent of this release then removes its own start and stops, with what it runs.'), awayTerminalsText(h, tr), winDrives.length ? tr('The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.', { drives: winDrives.join(', ') }) : '', waits].filter(Boolean).join(' '), confirmText: tr('Unpair'), danger: true }
             : { title: `Remove "${h.name}"?`, message: 'Only the registry entry goes away — nothing on the remote machine is touched.', confirmText: 'Remove', danger: true });
           // verify-r6 U1: a refused / failed removal is SAID (the api() throw was unguarded — the click did nothing, silently)
           if (ok) {
             const words = isDial ? askingText(h, tr) : '', asking = words ? showToast(words, { pinned: true }) : null;   // r15243: the asking alone may take 15 s; it goes when the answer is here
             // B-dfaf's cure round (its fresh read's S3): each mount's machine side that was not plain is said (the answer's machineSides)
-            try { const gone = await api(`/api/hosts/${h.id}`, { method: 'DELETE' }); if (isDial) { const fates = ((gone && gone.machineSides) || []).map((x) => driveFateText(x.side, x.drive, tr)).filter(Boolean); showToast(unpairedText(gone, h.name, fates, tr)); } }
+            try { const gone = await api(`/api/hosts/${h.id}`, { method: 'DELETE' }); if (isDial) { const fates = ((gone && gone.machineSides) || []).map((x) => driveFateText(x.side, x.drive, tr, x.left)).filter(Boolean); showToast(unpairedText(gone, h.name, fates, tr)); } }
             catch (e) { showToast(tr('Could not remove "{name}" — {why}', { name: h.name, why: e && e.code === 'hosts-unread' ? hostsHeldWords() : e && e.code === 'tokens_unread' ? thrownText(e) : (e && e.message) || tr('server unreachable') }), { type: 'error' }); }   // 主开发 01:20Z (5); B-f276 family unit 1: the folder links held, worded by code
             finally { asking?.remove(); }
           }
@@ -1700,6 +1701,7 @@ export function installSidebarMounts(Sidebar) {
           re.innerHTML = MI.retry; re.title = tr('Re-mount on the machine');
           re.onclick = async (e) => {
             e.stopPropagation(); re.disabled = true;
+            if (!(await this._waitsThere(m, 'again'))) { re.disabled = false; return; }
             try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); showToast(remountToastText(r, { t: tr, saidText: pushSaidText }), r && r.unconfirmed ? { type: 'error' } : undefined); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
             catch (err) { showToast(remountRefusalText(err, { t: tr }), goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error; r12770 (d): the old drive's fate said
             this._renderMounts();
@@ -1713,7 +1715,8 @@ export function installSidebarMounts(Sidebar) {
       un.title = m.dir === 'pull' ? tr('Unmount') : tr('Unmount from this machine');
       un.onclick = async (e) => {
         e.stopPropagation(); un.disabled = true;
-        try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}`, { method: 'DELETE' }); showToast(r && r.machineSide === 'not-listed' ? tr('Unmounted here — its machine is not in the list now, so the machine’s side was not reached; its link no longer opens anything') : r && r.machineSide === 'not-reached' ? tr('Unmounted here — its machine did not answer, so the folder may still be mounted on that machine; its link no longer opens anything. Unmount it on that machine once it is back') : r && r.machineSide === 'drive-unknown' ? tr('Unmounted here — this hub does not know which drive on that machine is this mount’s, so a drive it mapped there stays; its link no longer opens anything. Remove it there (net use)') : r && driveFateText(r.machineSide, r.drive, tr) ? `${tr('Unmounted here.')} ${driveFateText(r.machineSide, r.drive, tr)}` : tr('Unmounted')); }   // r3813: a push mount's machine side not reached is said
+        if (m.dir === 'push' && !(await this._waitsThere(m, 'end'))) { un.disabled = false; return; }
+        try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}`, { method: 'DELETE' }); showToast(r && r.machineSide === 'not-listed' ? tr('Unmounted here — its machine is not in the list now, so the machine’s side was not reached; its link no longer opens anything') : r && r.machineSide === 'not-reached' ? tr('Unmounted here — its machine did not answer, so the folder may still be mounted on that machine; its link no longer opens anything. Unmount it on that machine once it is back') : r && r.machineSide === 'drive-unknown' ? tr('Unmounted here — this hub does not know which drive on that machine is this mount’s, so a drive it mapped there stays; its link no longer opens anything. Remove it there (net use)') : r && driveFateText(r.machineSide, r.drive, tr) ? `${tr('Unmounted here.')} ${driveFateText(r.machineSide, r.drive, tr)}` : leftThereText(r, tr) ? `${tr('Unmounted here.')} ${leftThereText(r, tr)}` : tr('Unmounted')); }   // r3813: a push mount's machine side not reached is said
         catch (err) { showToast(err.message || 'Failed', { type: 'error' }); }
         this._renderMounts();
       };
@@ -1729,6 +1732,12 @@ export function installSidebarMounts(Sidebar) {
         : `${tr('here')}:${m.folder} → ${h.name}:${m.method === 'net-use' && !/^[A-Z]:$/.test(String(m.mountpoint || '')) ? '(' + tr('a drive whose letter is not known here') + ')' : m.mountpoint}`;   // B-dfaf: a drive's letter, or said unknown — never a path that is not there
       row.append(top, sub);
       const passW = m.dir === 'push' ? pushPassWords(m.method) : '';   // B-1754 (3): the pass in that machine's program's own words, said
+      if (m.dir === 'push' && m.left) {   // 主开发 r18809 B: files on that machine that no mount uploads any more: counted and named, never moved
+        const ll = document.createElement('div');
+        ll.className = 'mounts-syncline mounts-leftline';
+        ll.textContent = leftLineText(m.left, tr);
+        row.append(ll);
+      }
       if (m.dir === 'push' && m.said && pushSaidText(m.said)) {   // B-1754 follow (r5828 (1), (3)): the row's own words — a refused re-mount, an unconfirmed net use — with their door on the line
         const sc = m.said.code, door = sc === 'push_windows_needs_device' ? this._pushPairDoor(h) : /^(?:push_device_silent|os_unknown)$/.test(sc) ? this._pushRemountDoor(m) : null;
         row.append(needLine({ words: pushSaidText(m.said), doors: door ? [door] : [], tone: 'fail', cls: 'mounts-push-said' }));
@@ -2153,8 +2162,17 @@ export function installSidebarMounts(Sidebar) {
       return e;
     },
     /** B-1754 follow: «try again» on a push row's line — its re-mount, said as it lands (an unconfirmed net use is never «Mounted») */
+    /** 主开发 r18809 B (lane bl-storage): files saved into a folder mounted on a machine wait there until they are uploaded. Before an Unmount, and before a mount that was made
+     *  without a place of its own there is mounted again, that machine is asked; the person is asked only where some wait or nobody knows. → go on? */
+    async _waitsThere(m, why) {
+      const again = why === 'again'; if (m.mode !== 'rw' || (again && m.keeps)) return true;
+      let r = null; try { r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/not-uploaded`); } catch { }
+      const words = waitsThereText(r, why, tr), name = String(m.folder || '').split('/').pop() || m.folder;
+      return !words || !!(await showConfirmDialog(again ? { title: tr('Re-mount "{name}" on the machine?', { name }), message: words, confirmText: tr('Re-mount on the machine') } : { title: tr('Unmount "{name}" from this machine?', { name }), message: words, confirmText: tr('Unmount'), danger: true }));
+    },
     _pushRemountDoor(m) {
       return { label: tr('Re-mount on the machine'), kind: 'secondary', door: 'remount:' + m.id, run: async () => {
+        if (!(await this._waitsThere(m, 'again'))) return;
         try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); showToast(remountToastText(r, { t: tr, saidText: pushSaidText }), r && r.unconfirmed ? { type: 'error' } : undefined); }
         catch (err) { showToast(remountRefusalText(err, { t: tr }), goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error; r12770 (d): the old drive's fate said
         this._renderMounts();

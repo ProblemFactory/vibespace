@@ -1232,6 +1232,10 @@ app.post('/api/machine-mounts/:hostId', async (req, res) => {
 app.delete('/api/machine-mounts/:id', async (req, res) => {
   try { res.json(await machineMounts.unmount(String(req.params.id), { now: true, by: mountBy(req) })); } catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ ...require('./src/mount-error-words.js').errorBody(e), ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }
 });
+// 主开发 r18809 B: the question before an Unmount, a Re-mount of an older record and a paired machine's removal (:id = a mount's or a machine's)
+app.get('/api/machine-mounts/:id/not-uploaded', async (req, res) => {
+  try { res.json(await machineMounts.notUploaded(String(req.params.id), { by: mountBy(req) })); } catch (e) { res.status(400).json(require('./src/mount-error-words.js').errorBody(e)); }
+});
 app.post('/api/machine-mounts/:id/remount', async (req, res) => {
   try { res.json(await machineMounts.remount(String(req.params.id), { now: true, by: mountBy(req) })); } catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ ...require('./src/mount-error-words.js').errorBody(e), ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }
 });

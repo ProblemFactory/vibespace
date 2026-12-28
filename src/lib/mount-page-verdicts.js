@@ -14,10 +14,11 @@
 //                  still run there ('' for a connected one: it is asked before its link is cut)
 //   terminalsEndText — a paired machine's row (`terminalsEnd` of GET /api/hosts, src/dtach-fact.js rowOf): it cannot keep a terminal's program when
 //                  its link drops, and what cures it ('' for one that can, and while that is not known)
+//   waitsThereText / leftThereText / leftLineText — files saved into a folder mounted on a machine that wait there: the question before, what stayed after, and the row's line
 //   remountToastText — a re-mount's toast: the new mount's own sentence (or «Mounted») AND the removed mount's drive, never one for the other
 export const answerFailed = (res, d) => !res || !res.ok || !!(d && d.error);
 export const pushRowState = (m, { down = false } = {}) => (m && m.unconfirmed ? 'unconfirmed' : down ? 'down' : m && m.remoteMounted === false ? 'gone' : 'up');
-export const driveFateText = (side, drive, t) => {
+export const driveFateText = (side, drive, t, left = null) => {
   const p = { drive: String(drive || '') };
   return (
     side === 'drive-unknown' ? t('This hub did not know which drive on that machine was the removed mount’s, so a drive it mapped there stays; its link no longer opens anything. Remove it there (net use).')
@@ -28,6 +29,7 @@ export const driveFateText = (side, drive, t) => {
     : side === 'drive-not-said' ? t('That machine did not say what drive {drive} holds, so nothing was removed there. If it is the removed mount’s, its link no longer opens anything: remove it there (net use {drive} /delete).', p)
     : side === 'drive-left' ? t('Removing drive {drive} on that machine failed, so it stays mapped; its link no longer opens anything. Remove it there (net use {drive} /delete).', p)
     : side === 'terminals-left' ? t('Not every program in a terminal there was confirmed ended: some may still run on that machine.')
+    : side === 'files-left' ? leftThereText({ left }, t)
     : side === 'not-reached' ? t('That machine did not answer, so the removed mount may still be mounted there; its link no longer opens anything.')
     : '');
 };
@@ -47,7 +49,28 @@ export const remountRefusalText = (err, { t }) => {
   const words = String((err && err.message) || '');
   return fate ? `${words} ${fate}` : words;
 };
+/** 主开发 r18809 B: the question about files that wait on a machine, or '' where that machine said that none does. `why`: 'end' (an Unmount, a paired machine's removal) or 'again'
+ *  (a mount made before it had its place there: mounting again starts another folder of the program). `r` null: nobody could be asked, which is said, never taken for none */
+export const waitsThereText = (r, why, t) => {
+  const n = r && Number.isInteger(r.files) ? r.files : 0, sure = !!(r && r.sure === true), dir = String((r && r.folder) || '');
+  if (sure && !n) return '';
+  if (why === 'again') return n ? t('Files on that machine that were not uploaded: {n}. They are in {dir}. Mounting again does not upload them, and nothing there is deleted.', { n, dir })
+    : t('It is not known whether files on that machine still wait to be uploaded. Mounting again uploads none of them, and nothing there is deleted.');
+  return n ? t('Files on that machine that were not uploaded: {n}. They stay there in {dir}, and nothing uploads them any more.', { n, dir })
+    : t('It is not known whether files on that machine still wait to be uploaded. Any that do stay there, and nothing uploads them any more.');
+};
+/** …and what an Unmount left there, once it is done ('' for nothing): the files that wait, that nobody knows, and a program that still runs there (its folder is still used) */
+export const leftThereText = (r, t) => {
+  const l = r && r.left, dir = String((l && l.folder) || ''); if (!l) return '';
+  return [l.files ? t('Files that were not uploaded: {n}. They stay in {dir} on that machine.', { n: l.files, dir }) : l.sure ? '' : t('It is not known whether files that were not uploaded stay in {dir} on that machine.', { dir }),
+    l.runs === 'yes' ? t('The folder is still in use on that machine, so its mount there has not ended.') : ''].filter(Boolean).join(' ');
+};
+/** The line on a machine's first row about files there that no mount uploads any more (list()'s `left`): in the program's own folder, and in the places of mounts that ended */
+export const leftLineText = (l, t) => [!l || !l.files ? '' : l.up ? t('Files on this machine that were not uploaded: {n}. They are in {dir}. Those of a folder that is mounted now are uploaded; VibeSpace does not upload the others by itself.', { n: l.files, dir: String(l.folder || '') })
+  : t('Files on this machine that were not uploaded: {n}. They are in {dir}, and VibeSpace will not upload them by itself.', { n: l.files, dir: String(l.folder || '') }),
+l && l.places ? t('Files of folders that were unmounted from this machine before they were uploaded: {n}. They are in {dir}.', { n: l.places, dir: String(l.placesAt || '') }) : ''].filter(Boolean).join(' ');
 export const remountToastText = (r, { t, saidText }) => {
+  if (r && r.takenUp) return t('Mounted again. Files that waited there and are uploaded now: {n}.', { n: r.takenUp });
   const fate = r && r.undoSide ? driveFateText(r.undoSide, r.undoDrive, t) : '';
   const now = r && r.said ? saidText(r.said) : fate ? t('Mounted again.') : t('Mounted');
   return fate ? `${now} ${fate}` : now;

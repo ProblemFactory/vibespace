@@ -14,6 +14,7 @@
   "src/mounts.js",
   "src/plugins/proc.js",
   "src/proc-identity.js",
+  "src/push-place.js",
   "src/server/bridge-watch.js",
   "src/server/engine-distribution.js",
   "src/server/loop-day-report.js",

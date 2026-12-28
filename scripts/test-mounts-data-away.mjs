@@ -212,6 +212,7 @@ const acts = async (M) => {
   out.stopped = await first(async () => { await mm.unmount('down'); await edit('two.example.test'); });
   out.last = await first(async () => { await mm.unmount('down'); void mm.mount('down'); await edit('three.example.test'); });
   { anew('mounted'); w.up.add('down'); const g = gate(); mm._daemonAlive = async () => { await g.p; w.up.delete('down'); return false; }; const p = edit('four.example.test'), q = mm.unmount('down'); g.open(); await Promise.all([p, q]); mm._daemonAlive = alive; await diskAnswered(); out.during = { desired: down.desired, starts: starts() }; }
+  { anew('mounted'); w.up.add('down'); const g = gate(), dir = mm._ensureMountpointDir; let at = false; mm._ensureMountpointDir = async () => { at = true; await g.p; return null; }; const p = mm.update('down', { customPath: path.join(ROOT, 'elsewhere') }); await untilFact(() => at, 'the look at the new folder'); await mm.unmount('down'); w.up.delete('down'); g.open(); await p; await diskAnswered(); mm._ensureMountpointDir = dir; out.path = { desired: down.desired, starts: starts() }; down.customPath = null; }
   { anew('mounted'); (mm._starting = mm._starting || new Map()).set('down', { pid: 1 }); mm._daemonAlive = async () => { mm._starting.delete('down'); return false; }; const land = mm._landed; mm._landed = async () => { throw new Error('not on the disk'); };
     const said = await edit('five.example.test').then(() => '', (e) => e.message); mm._landed = land; mm._daemonAlive = alive; const desired = down.desired; await mm._healthSweep(); out.unlanded = { said, desired, starts: starts() }; }
   { anew('unmounted'); const root = pushed({ id: 'root', name: 'root', type: 'rclone', rcloneType: 'b2', paramsEnc: {}, desired: 'unmounted' }), g = gate(); let at = false; mm._probeRootDenied = async () => { at = true; await g.p; return false; };
@@ -229,7 +230,7 @@ const acts = async (M) => {
 };
 {
   const now = await acts(MountManager); part('  over the lines as they were');
-  const WERE = [["const wasMounted = this._wanted(m);", "const wasMounted = this.isMounted(m) || m.desired === 'mounted';"], ['    if (!reseeded) wish();\n', ''], ['catch (e) { wish(); throw e; }', 'catch (e) { throw e; }'],
+  const WERE = [['    const wasMounted = this._wanted(m);', '    '], ['    let reseeded = false;', "    const wasMounted = this.isMounted(m) || m.desired === 'mounted'; let reseeded = false;"], ['    if (!reseeded) wish();\n', ''], ['catch (e) { wish(); throw e; }', 'catch (e) { throw e; }'],
     ['const down = this._upOrComing(m) ? this.unmount(id) : null, word0 = this._word?.get(id) || 0;\n    await down;\n', 'const down = this._upOrComing(m) ? this.unmount(id) : null; await down; const word0 = this._word?.get(id) || 0;\n'],
     ['      if (moved()) return false;   // converted, edited, disconnected or removed while the root was asked (up to 20 s): that act has the last word\n', ''], ['if (pid0) { if (moved()) return false; ', 'if (pid0) { '], ['const away = !!st.away || !(await this._dataAnswers());', 'const away = true;'],
     ['envAdd: { PATH: DISK_ASK_PATH }', "envAdd: { PATH: process.env.PATH || '' }"], ['if (any ? !(await this._dataThere()) : (this._dataAwayAt = 0)) return;', 'if (!(await this._dataThere())) return;'],
@@ -241,6 +242,7 @@ const acts = async (M) => {
   ok(now.stopped.starts.length === 0 && now.stopped.desired === 'unmounted', 'with an Unmount between them: none', now.stopped);
   ok(J(now.last.starts) === J(['three.example.test']) && now.last.desired === 'mounted' && was.last.starts.length === 0, 'an Unmount and a Connect again before the edit: that Connect is the last word, one mount with the new settings', both('last'));
   ok(now.during.starts.length === 0 && now.during.desired === 'unmounted' && was.during.starts.length === 1, 'an Unmount pressed while the edit takes its storage down has the last word; RED: connected against it', both('during'));
+  ok(now.path.starts.length === 0 && now.path.desired === 'unmounted' && was.path.starts.length === 1, 'and one pressed while the edit still waits for the folder of a new path; RED: connected against it', both('path'));
   ok(now.unlanded.said === 'not on the disk' && now.unlanded.desired === 'mounted' && J(now.unlanded.starts) === J(['five.example.test']) && was.unlanded.desired === 'unmounted' && was.unlanded.starts.length === 0, 'an edit of one that is coming up whose landing fails keeps the wish: the sweep starts it, with the new settings; RED: lost', both('unlanded'));
   ok(J(now.convert) === J({ kind: 'credential', desired: 'unmounted', starts: [] }) && was.convert.kind === '', 'a Convert pressed while the root is asked stands; RED: undone', both('convert'));
   ok(now.adopted.desired === 'unmounted' && !now.adopted.up && was.adopted.up, 'an Unmount pressed while its program is looked for: nothing is adopted; RED: adopted and wanted again', both('adopted'));

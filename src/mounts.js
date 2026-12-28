@@ -1848,7 +1848,6 @@ class MountManager {
   }
   async update(id, patch = {}) {
     const m = this._get(id);
-    const wasMounted = this._wanted(m);
     let reseeded = false;   // item six: this edit changed a sync worker's scope — its cursor's removal is awaited before any reconnect
     if (patch.name && patch.name !== m.name) {
       if (this._state.mounts.some(x => x.id !== id && x.name === patch.name)) throw new Error('A mount with that name exists');
@@ -1877,6 +1876,7 @@ class MountManager {
       if (cpNew && !path.isAbsolute(cpNew)) throw new Error('Custom path must be absolute');
       if (cpNew && cpNew !== (m.customPath || '')) await this._ensureMountpointDir(cpNew, { id: m.id });
     }
+    const wasMounted = this._wanted(m);   // asked behind the wait for a new path's folder: a Disconnect pressed in it is the person's word (主开发 r18937)
     // The edit's own unmount moves the person's word at its call: what moves it behind that is a person's Disconnect, pressed while this edit waits (for
     // the unmount, the landing). It stands, and nothing reconnects against it (r13011 (2))
     if (wasMounted) this._goesOn(id);

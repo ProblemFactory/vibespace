@@ -321,6 +321,7 @@ try {
     mm._davBase = async () => ({ base: 'https://vs.example', tunnelPort: null });
     mm._run = async (_h, cmd, args, o = {}) => {
       if (cmd === 'sh' && /nfsmount --help/.test(args[1])) return { code: 0, stdout: nfs ? 'yes' : 'no', stderr: '' };
+      if (cmd === 'sh' && /help backend webdav/.test(args[1])) return { code: 0, stdout: 'no', stderr: '' };   // a program that can have its pass read by no command: started as before (with one: test-push-place)
       if (cmd === 'sh' && /macfuse\.fs/.test(args[1])) return { code: 0, stdout: 'yes', stderr: '' };
       if (cmd === 'sh') { lines.push(args[1]); inputs.push(o.input); }
       return { code: 0, stdout: '', stderr: '' };
@@ -834,7 +835,7 @@ try {
     const MMpre = MC13.load('src/machine-mounts.js', [
       ["          else if (rec.tunnelPort && !this._pushTunnelOwned.has(rec.id)) side = 'drive-port';   // its fresh read's S2: a tunnel port this hub does not hold now may be another's — its address proves nothing\n", ''],
       [" || (this._netUseFlight && this._netUseFlight.get(`${rec.hostId} ${rec.davAddr}`))) side = 'drive-shared';", ") side = 'drive-shared';"],
-      ["      try { const r = await this.unmount(rec.id, { by, leaving: true }); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }\n", "      try { await this.unmount(rec.id); } catch { }\n"],   // stale-pins: kept — the release's Unpair (its answers thrown away), planted back
+      ["      try { const r = await this.unmount(rec.id, { by, leaving: true }); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); else if (r && r.left) sides.push({ side: 'files-left', left: r.left }); } catch { }\n", "      try { await this.unmount(rec.id); } catch { }\n"],   // stale-pins: kept — the release's Unpair (its answers thrown away), planted back
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b-dfaf-pre').MachineMounts;   // stale-pins: kept — the release's Unpair (its answers thrown away) planted back
     const tR2 = await push13(MMpre, devHosts, 'windows', 'win13tr2'), tR2now = tR2.mm ? new MMpre({ dataDir: tR2.mm.dataDir, hosts: devHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => { revoked13++; } } }) : null;
     const tR2U = tR2now && tR2.r ? await unmount13(tR2now, tR2.r.id) : null;
@@ -848,7 +849,7 @@ try {
     ok(!!tRU && tRU.side === 'drive-port' && tRU.drive === 'Z:' && tRU.asked === 1 && tRU.del.length === 0 && !!tR2U && JSON.stringify(tR2U.del) === D1
       && JSON.stringify(ups) === JSON.stringify([{ side: 'drive-port', drive: 'Z:' }]) && JSON.stringify(ups2) === '[]'
       && gateOf(dp13.includes('  return { machineSides };\n}\n')) && gateOf(er13.includes('  return { machineSides, again: false };\n}\n')) && gateOf(er13.includes('res.json({ success: true, ...(machineSides.length ? { machineSides } : {}), ...(again ? { pairedAgain: true } : {}) });'))
-      && verdictOfGuard(fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8').includes('const fates = ((gone && gone.machineSides) || []).map((x) => driveFateText(x.side, x.drive, tr)).filter(Boolean);')),
+      && verdictOfGuard(fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8').includes('const fates = ((gone && gone.machineSides) || []).map((x) => driveFateText(x.side, x.drive, tr, x.left)).filter(Boolean);')),
       '⑬c its fresh read (S2, S3): after a hub restart this mount\'s tunnel port is not held — the letter naming its address is left and said (drive-port), never removed; the Unpair answers each mount\'s machine side (machineSides) and its toast words each — REDs: without the port check the drive is removed; the release\'s Unpair throws every answer away', JSON.stringify({ tRU, red: tR2U, ups, ups2 }));
     // its fresh read's S4: a push on the public road whose net use is out (its row not written yet) holds the same address — an Unmount meanwhile cannot tell whose the letter is
     // r6271 (the train's first-try red, PLACED and cured): the scene's premise is awaited as a FACT — the stand-in machine's own receipt
