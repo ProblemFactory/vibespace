@@ -57,7 +57,7 @@ function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => req
   const qcid = session.claudeSessionId || session.backendSessionId || null;
   const main = !msg.parent_tool_use_id && !msg.isSidechain;
   if (msg.type === 'queue_changed' && Array.isArray(msg.items)) { try { if (qcid) deliverRef?.noteQueueItems?.(qcid, msg.items, { fresh: msg.fresh === true }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
-  if (main && msg.type === 'system' && msg.subtype === 'init') { session._turnOpenedAt = Date.now(); opensLate(session, typeof recordIsLate === 'function' && recordIsLate(session, msg), msg.timestamp); try { if (qcid) deliverRef?.noteTurnStarted?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); } }
+  if (main && msg.type === 'system' && msg.subtype === 'init') { session._turnOpenedAt = Date.now(); opensLate(session, typeof recordIsLate === 'function' && recordIsLate(session, msg), msg.timestamp); try { if (qcid) deliverRef?.noteTurnStarted?.(qcid, { named: Array.isArray(msg.user_message_uuids) && msg.user_message_uuids.length > 0 }); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); } }
   if (main && msg.type === 'system' && msg.subtype === 'init' && session._turnPersonStop && !(typeof recordIsLate === 'function' && recordIsLate(session, msg))) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark
   if (main && msg.type === 'result') { try { if (qcid) deliverRef?.noteTurnEnded?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); } }
   if (msg.type === 'peer_result') {
@@ -68,8 +68,10 @@ function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => req
     }
     try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null, did: msg.jump && typeof msg.jump.did === 'string' ? msg.jump.did : null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }   // r13989: told or not
   }
+  if (main && msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle') { try { if (qcid) deliverRef?.noteProgramRests?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: the note that the program rests failed: ${(e && e.code) || 'an error'}`); } }   // B-2f5a: its own inbox is empty
   // row B-2f5a: a Stop reached the hook on a prompt that this wrapper did not send: another agent's message, by the program's own inbox. Read by nobody
   if (msg.type === 'prompt_cut') { try { if (qcid) deliverRef?.notePromptCut?.(qcid, Number(msg.n) || 1); } catch (e) { console.warn(`[deliver] ${id}: the note of a cut prompt failed: ${(e && e.code) || 'an error'}`); } }
+  if (msg.type === 'jump_restart') { try { if (qcid) deliverRef?.noteProgramAnew?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: the note of a new program failed: ${(e && e.code) || 'an error'}`); } }   // B-2f5a: what the ended one had in its inbox went with it
   if (msg.type === 'jump_restart') { session._childPid = null; session._childIdentity = null; try { refreshPids(); } catch (e) { console.warn(`[claude] ${id}: the pid pass after a jump's restart failed: ${e.message}`); } }
   // r13983 N3: A JUMP's STOP IS SAID TO THE POOL BY ONE MARK OF THE READER's OWN — the turn's end a jump made (a «now»: the CLI's own
   // result that SAYS it was interrupted, marked by the wrapper; a «kill»: the wrapper's made-up end, no money fact in it) stamps

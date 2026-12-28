@@ -2877,13 +2877,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       return;
     }
     const busy = busyOf(cid);
-    const undo = armTurnFor(cid);
+    const undo = armTurnFor(cid), one = shown.length === 1 ? wordsOf(shown[0]) : { kind: 'notification', fromName: FROM_NAME }, notPosted = noteInboxPost(cid, { text: frame.text, kind: one.kind, fromName: one.fromName || null });
     let r;
     try { r = await peerMsg.postToPeer(to, frame.text); } catch (err) { r = { ok: false, reason: err.message, transient: false }; }
     for (const e of shown) delete e.inflight;
+    if (!(r && r.ok)) notPosted();
     if (r && r.ok) {
       lastPostAt.set(cid, clock.now());
-      { const one = shown.length === 1 ? wordsOf(shown[0]) : { kind: 'notification', fromName: FROM_NAME }; noteInboxPost(cid, { text: frame.text, kind: one.kind, fromName: one.fromName || null }); }
       machineTurnFor(cid);
       if (charged && noteSpend) { try { noteSpend({ reason: charged.reason, session: localSessionFor(cid), identity: charged.identity, hold: charged.hold }); } catch (err) { log('[deliver] spend accounting failed:', err.message); } }
       for (const e of shown) { if (e.charged && e.charged !== charged) releaseHoldOf(e); e.charged = null; e.retries = e.attempts.length; removeRetry(e); }
@@ -3566,15 +3566,34 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (notice && restoreFrame(cid, w.frame || w.text, { kind: w.kind, fromName: w.fromName || null, maybe: w.maybe === true, over: w.over || null, held: held ? w.held : null })) return;   // B-6b6b: a hand-over's frame is its original entries, here too, each held where a cap holds it
     const again = notice && w.maybe === true ? { kind: 'not-reachable', maybeDelivered: true, unanswered: true } : null;   // …and a notice says by its mark that it may be a repeat, as one does that its wrapper gave back
     stashFor(cid, { source: 'agent', kind: notice ? 'notification' : 'peer', fromName: w.fromName || null, text: again ? w.frame : w.text, ref: w.ref, ...(again || held ? { held: again || w.held } : {}) }); };   // B-0a33 (2): `held` = taken back for a lowered cap
-  /** WHAT WENT INTO A PROGRAM'S OWN INBOX AND MAY OPEN A TURN YET (row B-2f5a, 主开发 r18778 (f)). Taken there it is «read» for its sender. But a prompt that a Stop reaches in the hook on it is read by nobody, and is in no
-   *  record: its wrapper says so (`prompt_cut`), and cannot say whose words it was. The hub posted them: the oldest that no turn has begun behind yet, in the order the program takes them. They wait for the next turn as
-   *  what may be a repeat, for that they are the ones is this hub's reading. Each turn that begins is taken for the oldest one's, and that one is kept until it is over; at most INBOX_KEPT a conversation */
-  const inboxPosts = new Map(), INBOX_KEPT = 20;
-  function noteInboxPost(cid, m) { inboxPosts.set(cid, (inboxPosts.get(cid) || []).concat({ ...m, begun: false }).slice(-INBOX_KEPT)); if (inboxPosts.size > 500) inboxPosts.delete(inboxPosts.keys().next().value); }
-  function inboxTurn(cid, ended) { const l = inboxPosts.get(cid); if (!l) return; if (!ended) { const e = l.find((x) => !x.begun); if (e) e.begun = true; return; } const left = l.filter((e) => !e.begun); if (left.length) inboxPosts.set(cid, left); else inboxPosts.delete(cid); }
+  /** WHAT WENT INTO A PROGRAM'S OWN INBOX AND MAY OPEN A TURN YET (row B-2f5a, 主开发 r18778 (f), r18862). Taken there it is «read» for its sender. But a prompt that a Stop reaches in the hook on it is read by nobody, and is
+   *  in no record: its wrapper says so (`prompt_cut`), and cannot say whose words it was. The hub posted them, so the hub reads it from the order of things; they wait for the next turn as what may be a repeat.
+   *    noted BEFORE the post is written (the first word may come before the post has answered), taken out again where it fails
+   *    `open`: posted while a turn ran, which takes it in at its next step: asked behind every one that was posted at rest, and of these the last, for what missed that turn came last
+   *    a turn that begins and names nobody is the inbox's (one that a line of the wrapper's opens names it): the first of them has begun, and is kept until it is over
+   *    `behind`: a turn has begun or ended since. Once the program RESTS its inbox is empty: all of these were read. One posted since waits on
+   *  For a chat alone: nobody hears a terminal's turns. The list goes with the program. At most INBOX_KEPT a conversation. A post that meets the program's word that it rests on the way is taken for read: a limit */
+  const inboxPosts = new Map(), inTurn = new Set(), wasCut = new Set(), INBOX_KEPT = 20;
+  const keepPosts = (cid, l) => { if (l.length) inboxPosts.set(cid, l); else inboxPosts.delete(cid); }, nextPost = (l) => l.find((e) => !e.begun && !e.open) || l.findLast((e) => !e.begun);
+  function noteInboxPost(cid, m) {
+    const s = localSessionFor(cid), e = { ...m, open: inTurn.has(cid), begun: false, behind: false };
+    if (!s || s.mode !== 'chat') return () => { };
+    keepPosts(cid, (inboxPosts.get(cid) || []).concat(e).slice(-INBOX_KEPT));
+    if (inboxPosts.size > 500) inboxPosts.delete(inboxPosts.keys().next().value);
+    return () => keepPosts(cid, (inboxPosts.get(cid) || []).filter((x) => x !== e));
+  }
+  /** `word`: 'begins' (`named`: it says whose it is) | 'ends' | 'rests' | 'gone' (that program is over) */
+  function inboxTurn(cid, word, named = false) {
+    const l = inboxPosts.get(cid) || [], cut = wasCut.delete(cid);
+    if (word === 'begins') inTurn.add(cid); else inTurn.delete(cid);
+    if (word === 'begins' && !named && !cut) { const e = nextPost(l); if (e) e.begun = true; }
+    if (l.length) keepPosts(cid, word === 'gone' ? [] : l.filter((e) => word === 'begins' || !(e.begun || (word === 'rests' && e.behind))));
+    if (word !== 'rests') for (const e of l) e.behind = true;
+  }
   function notePromptCut(cid, n = 1) {
-    const l = inboxPosts.get(cid) || [], lost = l.filter((e) => !e.begun).slice(0, Math.max(1, n));
-    if (lost.length) inboxPosts.set(cid, l.filter((e) => !lost.includes(e)));
+    const lost = [];
+    while (lost.length < Math.max(1, n)) { const l = inboxPosts.get(cid) || [], e = nextPost(l); if (!e) break; lost.push(e); keepPosts(cid, l.filter((x) => x !== e)); }
+    wasCut.add(cid);   // the turn that begins now is that one's
     for (const e of lost) heldBackStash(cid)(null, { text: queuedWakes.REPEAT_HEAD + e.text, frame: e.text, kind: e.kind, fromName: e.fromName, maybe: true });
     log(`[deliver] ${cid}: a Stop came before the prompt of a turn was checked: ${lost.length ? `${lost.length} message(s) that went into its inbox wait for the next turn` : 'nothing of this hub\'s waited in its inbox'}`);
     return lost.length;
@@ -3626,6 +3645,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function noteProcessGone(cid, why = 'its process is gone') {
     if (!cid) return [];
     for (const fn of processGoneListeners) { try { fn(cid); } catch (e) { log('[deliver] a listener for the end of a program threw:', (e && e.code) || 'an error without a code'); } }   // row B-5418: a turn that is cut short by it has no end record
+    inboxTurn(cid, 'gone');   // B-2f5a
     // B-6b6b: nobody answers any more what was written to it, so none of it may take an answer of the next process for its own. A notice may have gone in; the ledger judges its own frames; else the hold goes back
     const out = unsettled.get(cid) || [], left = out.filter((e) => !stillLoading(e.load));   // (what a load holds: noteLoadGone, on each of these roads)
     if (left.length) { const rest = out.filter((e) => !left.includes(e)); if (rest.length) unsettled.set(cid, rest); else unsettled.delete(cid); for (const e of left) if (e.notice) waitsAfterAll(cid, e); else if (!e.qid) giveBack(e); }
@@ -3918,7 +3938,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // `group` (lane group-report-card): a group WAKE's card names the sender → the group (src/group-card.js; the card door keys it)
       const cardOk = () => { try { emitPeerCard?.(cid, { fromName: opts.fromName || null, text: opts.cardText || text, recorded: text, kind, ...(opts.channel ? { channel: opts.channel } : {}), ...(opts.group ? { group: opts.group } : {}) }); } catch (e) { log('[deliver] card emit failed:', e.message); } };   // `channel` (B-c127): a channel notice's conversation — its name is the card's link
       // rung 1: this machine's CLI inbox registry
-      let undo1 = null;
+      let undo1 = null, notPosted = () => { };
       try {
         const look = noWake || jumpServed ? null : lookPeer(cid);   // B-60a0 U2: a served jump goes only to the wrapper that serves it
         const peer = look && look.peer;
@@ -3926,9 +3946,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         if (peer) {
           undo1 = armTurn();
           const busy = busyOf(cid);
+          notPosted = noteInboxPost(cid, { text, kind, fromName: opts.fromName || null });
           const r = await peerMsg.postToPeer(peer, text);
-          if (r.ok) { noteInboxPost(cid, { text, kind, fromName: opts.fromName || null }); spent(); cardOk(); return { ok: true, lane: 'message', kind, peerName: peer.name || null, ...(busy === true ? { intoTurn: true } : {}) }; }   // intoTurn (lane queued-is-not-woke): the CLI takes it INTO its running turn — charged as master (ruled)
-          undo1();
+          if (r.ok) { spent(); cardOk(); return { ok: true, lane: 'message', kind, peerName: peer.name || null, ...(busy === true ? { intoTurn: true } : {}) }; }   // intoTurn (lane queued-is-not-woke): the CLI takes it INTO its running turn — charged as master (ruled)
+          undo1(); notPosted();
           const where = `phase ${r.phase || '?'}, ${Number(r.elapsedMs) || 0} ms${Number(r.late) > 0 ? `, our loop was ${Number(r.late)} ms late` : ''}, target mid-turn: ${busy === null ? 'unknown' : busy ? 'yes' : 'no'}`;
           // THE RETRY PARK (see the header): a TRANSIENT miss while the pid still lives is parked for the caller
           // that opted in (`opts.retry`), never stashed — the park now owns the authorization hold
@@ -3951,7 +3972,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           log(`[deliver] local peer post to ${peer.socketPath} failed: ${r.reason} (${where})${verdict}`);
           return missed({ ok: false, lane: 'message', reason: r.reason, phase: r.phase || null, busy, ...(r.transient ? {} : { notRunning: true }) });
         }
-      } catch (e) { if (undo1) undo1(); return { ok: false, reason: e.message }; }
+      } catch (e) { if (undo1) undo1(); notPosted(); return { ok: false, reason: e.message }; }
       // rung 1.5: backend-declared RPC lane (REGISTRY-gated: capsOf(backend)
       // .peerDelivery === 'rpc-queue', never a backend-id branch — a third
       // backend claims this lane by declaring the cap + serving the contract).
@@ -4064,7 +4085,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // rung 2: the owning machine's daemon posts to ITS local registry
       if (noWake) return { ok: false, reason: 'no free lane for this conversation — a delivery now would open a billed turn', refused: 'no-wake' };
       const hid = ownerHostOf(cid);
-      let undo2 = null;
+      let undo2 = null; notPosted = () => { };
       if (hid) {
         try {
           const hosts = getHosts?.();
@@ -4079,10 +4100,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           // B-95fc U2: a hand-over to a conversation just resumed THERE (opts.inboxWaitMs) — the machine waits for its own inbox, then
           // posts once; one authorization and one charge either way, and a wait that ran out charges nothing (undo2, the ladder's finally)
           const waitMs = Number.isFinite(opts.inboxWaitMs) && opts.inboxWaitMs > 0 ? opts.inboxWaitMs : 0;
+          notPosted = noteInboxPost(cid, { text, kind, fromName: opts.fromName || null });   // its wrapper is here, and says of a cut there what it says of one here
           const r = await dm.peerPost({ cid, text, by: as, ...(waitMs ? { waitMs } : {}) });
           if (r && r.ok) { remoteEnded.delete(cid); unreachable.delete(hid); clearAway(cid); }   // B-95fc U1: it runs there again (B-2566: its machine answered for it — the held wake's word)
           if (r && r.ok) { spent(); cardOk(); return { ok: true, lane: 'remote-message', kind, peerName: r.peerName || null, hostId: hid, ...(Number.isFinite(r.waited) ? { waited: r.waited } : {}) }; }
-          undo2();
+          undo2(); notPosted();
           if (r && r.code === 'inbox_not_open') return { ok: false, lane: 'remote-message', hostId: hid, code: 'inbox_not_open', reason: String(r.reason || 'its inbox did not open on that machine') };
           if (r && r.code === 'registry_unread') { sayUnread(hid, r.reason); return { ok: false, lane: 'remote-message', hostId: hid, code: 'registry_unread', reason: String(r.reason || 'its machine could not read its conversations\' registry') }; }   // B-95fc follow-up: said by name — never «not running», never «its inbox did not open»
           // B-95fc U1: THE MACHINE ANSWERS FOR ITS OWN INBOX — asked only of an agent that advertises peer-state (an older one never: an
@@ -4092,7 +4114,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           if (there && there.live === false) { remoteEnded.delete(cid); remoteEnded.set(cid, { at: clock.now(), hostId: hid }); if (remoteEnded.size > 500) remoteEnded.delete(remoteEnded.keys().next().value); return { ok: false, lane: 'remote-message', hostId: hid, reason: (r && r.reason) || 'no live inbox for this conversation on that machine', notRunning: true, remoteEnded: true }; }
           return { ok: false, lane: 'remote-message', hostId: hid, reason: (r && r.reason) || 'remote daemon could not reach the inbox' };
         } catch (e) {
-          if (undo2) undo2();
+          if (undo2) undo2(); notPosted();
           // capability gate / daemon down — an honest miss, the stash covers it. B-6721: a request that LEFT and never got its
           // answer — the hub's own request timeout, a link lost — may have been posted by the device: `unanswered` says so to its
           // caller; never a capability gate, a policy refusal or an error the device ANSWERED (nothing was posted: round w8g2bt5bs)
@@ -4232,10 +4254,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records
     // fresh: the wrapper's own dated listing (round 4) — the only queue listing that can prove a frame did not run
-    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, notePromptCut, noteTurnStarted: (cid) => { checkHolder(cid); inboxTurn(cid, false); queued.noteTurnStarted(cid); if (tornAt != null && !tornActed.has(cid)) { tornActed.add(cid); stashChanged(cid); } /* (d), row B-5e94: this conversation's next turn, also where nothing waits for it and so nothing is drained */ clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
+    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, notePromptCut, noteProgramRests: (cid) => inboxTurn(cid, 'rests'), noteProgramAnew: (cid) => inboxTurn(cid, 'gone'), noteTurnStarted: (cid, { named = false } = {}) => { checkHolder(cid); inboxTurn(cid, 'begins', named); queued.noteTurnStarted(cid); if (tornAt != null && !tornActed.has(cid)) { tornActed.add(cid); stashChanged(cid); } /* (d), row B-5e94: this conversation's next turn, also where nothing waits for it and so nothing is drained */ clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
     keepsLifts: (fn) => { liftKeeper = fn; }, waitsForLift: (sid) => { try { return !!(sid && liftKeeper && liftKeeper(sid)); } catch { return false; } },   // round 893: does this entry of the stash still wait for one? (its keeper's memory: nothing behind a restart)
     onLiftOwed: (fn) => { liftOwedListeners.add(fn); return () => liftOwedListeners.delete(fn); },   // B-54e3 c3a: a stored entry whose delivery was refused only for now → (cid, { why, places, sid })
-    onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, onProcessGone: (fn) => { processGoneListeners.add(fn); return () => processGoneListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => { inboxTurn(cid, true); return queued.noteTurnEnded(cid); },
+    onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, onProcessGone: (fn) => { processGoneListeners.add(fn); return () => processGoneListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => { inboxTurn(cid, 'ends'); return queued.noteTurnEnded(cid); },
     noteHandedBack: (cid, text, reason, maybe, first) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid), maybe, first) || noticeCame(cid, text, maybe), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),
     // B-0ec4: a frame its sender takes back (queued-wakes takeBack), what the wrapper answered to a queue edit, and the parked wakes of a message taken back
     takeQueued: (cid, mark, how) => { checkHolder(cid); return queued.takeBack(cid, mark, how); }, onQueuedTaken: (fn) => queued.onTaken(fn), queuedTakenLanded: (id) => queued.takenLanded(id), noteQueueOp: (cid, r) => queued.noteQueueOp(cid, r), withdrawOwed,

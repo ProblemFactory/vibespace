@@ -143,23 +143,23 @@ const LSRC = read(LADDER);
 let worlds = 0;
 const B = 'b0b0b0b0-2222-4000-8000-000000000002';
 /** the REAL ladder over one claude session (`mode`), its side file the caps given; `inbox` = its CLI inbox too */
-function ladder({ DELIVER = D0, mode = 'chat', caps = { jumpLevels: ['now', 'kill'] }, inbox = true, host = null } = {}) {
+function ladder({ DELIVER = D0, mode = 'chat', caps = { jumpLevels: ['now', 'kill'] }, inbox = true, host = null, farInbox = false, onPost = null } = {}) {   // `farInbox`: the machine of `host` takes posts for its inbox · `onPost`: what happens while a post is on its way
   const dataDir = path.join(ROOT, 'l' + (++worlds));
   fs.mkdirSync(path.join(dataDir, 'session-buffers'), { recursive: true });
   const s = { claudeSessionId: B, name: 'beta', mode, backend: 'claude', cwd: '/tmp', _isStreaming: true, _turnStateSeen: true, _lastPtyDataAt: Date.now() };   // busy: a chat by its record, a terminal by its output
-  const frames = [], posts = [], spends = [], releases = [], cards = [];
+  const frames = [], posts = [], farPosts = [], spends = [], releases = [], cards = [];
   if (host) s.host = host;   // its program runs on another machine, its wrapper here
   s.pty = { write: (l) => frames.push(JSON.parse(String(l))) };
   if (caps) fs.writeFileSync(path.join(dataDir, 'session-buffers', 'w-beta.json'), JSON.stringify({ pid: process.pid, startedAt: Date.now(), mode, caps }));
   const deliver = DELIVER.create({
     dataDir, activeSessions: new Map([['w-beta', s]]), serverSetting: () => undefined,
-    peerMsg: { findPeer: (cid) => (inbox && cid === B ? { name: cid, socketPath: '/dev/null' } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return { ok: true }; } },
+    peerMsg: { findPeer: (cid) => (inbox && cid === B ? { name: cid, socketPath: '/dev/null' } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return (onPost && onPost()) || { ok: true }; } },
     emitPeerCard: (cid, card) => { cards.push(card); },
     authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1' }, hold: { n: 1 } }),
     noteSpend: (c) => { spends.push(c); }, releaseSpend: (c) => { releases.push(c || {}); },
-    getHosts: () => ({}), getConvIndex: () => ({ ownerHost: () => null }),
+    getHosts: () => ({ deviceBounded: async () => ({ peerPost: async (x) => { farPosts.push(x); return { ok: true, peerName: 'beta' }; } }) }), getConvIndex: () => ({ ownerHost: () => (farInbox ? host : null) }),
   });
-  return { s, dataDir, deliver, frames, posts, spends, releases, cards };
+  return { s, dataDir, deliver, frames, posts, farPosts, spends, releases, cards };
 }
 const SENDER = 'a0a0a0a0-1111-4000-8000-000000000001';
 const jumpTo = (L, level = 'now', more = {}) => L.deliver.deliverToConversation(B, TEXT, { ...more, kind: 'peer', jump: level, jumpShared: true, jumpFrom: SENDER, fromName: FROM, jumpId: 'agent-groups:g-00000001:gm-1' });
@@ -355,13 +355,33 @@ const CS = require(path.join(REPO, 'src/cost-segments.js'));
 // ── I: what went into the program's own inbox ──
 console.log('I — B-2f5a (f): another agent\'s message, posted into the program\'s own inbox, whose turn a Stop reached in the hook on its prompt: read by nobody, so it waits for the next turn');
 {
-  const QH = require(path.join(REPO, 'src/server/queued-wakes.js')).REPEAT_HEAD, says = (L, rec) => NJ({ claudeSessionId: B }, 'w', rec, L.deliver, { refreshPids: () => { } }), CUT = { type: 'prompt_cut', n: 1 }, BEGINS = { type: 'system', subtype: 'init' }, ENDS = { type: 'result', subtype: 'success' };
-  const posted = async (o, ...words) => { const L = ladder(o); L.s._isStreaming = false; for (const w of words) await L.deliver.deliverToConversation(B, w, { kind: 'peer', fromName: FROM }); return L; }, waits = (L) => L.deliver.drainStash(B).map((e) => e.text);
-  const one = await posted({}, 'the one'); says(one, CUT); says(one, BEGINS); says(one, ENDS); const w1 = waits(one);
-  const two = await posted({}, 'the first', 'the second'); says(two, BEGINS); says(two, ENDS); says(two, CUT); const w2 = waits(two);
-  const read = await posted({}, 'read'); says(read, BEGINS); says(read, ENDS); says(read, CUT); const w3 = waits(read);
-  const D2 = M.load(LADDER, editAnchor(LSRC, "          if (r.ok) { noteInboxPost(cid, { text, kind, fromName: opts.fromName || null }); spent();", '          if (r.ok) { spent();', LADDER), 'post-not-kept'), lost = await posted({ DELIVER: D2 }, 'the one'); says(lost, CUT); const w0 = waits(lost);
-  ok(one.posts.length === 1 && w1.length === 1 && w1[0].startsWith(QH) && w1[0].endsWith('the one') && w2.length === 1 && w2[0].endsWith('the second') && w3.length === 0 && lost.posts.length === 1 && w0.length === 0, 'its words wait for the next turn, marked as what may be a repeat; of two the one whose turn has not begun; one that was read is not given again · RED (what was posted is not kept): they are nowhere', { w1, w2, w3, w0 });
+  const QH = require(path.join(REPO, 'src/server/queued-wakes.js')).REPEAT_HEAD, says = (L, ...recs) => { for (const rec of recs) NJ({ claudeSessionId: B }, 'w', rec, L.deliver, { refreshPids: () => { } }); }, CUT = { type: 'prompt_cut', n: 1 }, ENDS = { type: 'result', subtype: 'success' };
+  const BEGINS = { type: 'system', subtype: 'init' }, PERSON = { ...BEGINS, user_message_uuids: ['a-stamp'] }, RESTS = { type: 'system', subtype: 'session_state_changed', state: 'idle' }, TURN = [BEGINS, ENDS, RESTS];
+  const post = async (L, ...words) => { for (const w of words) await L.deliver.deliverToConversation(B, w, { kind: 'peer', fromName: FROM }); return L; }, posted = (o, ...words) => { const L = ladder(o); L.s._isStreaming = false; return post(L, ...words); };
+  const waits = (L) => L.deliver.drainStash(B).map((e) => (e.text.startsWith(QH) ? '' : 'unmarked ') + e.text.replace(QH, '')).join(' | '), copy = (tag, from, to) => M.load(LADDER, editAnchor(LSRC, from, to, LADDER), tag);
+  const NOTE = "          notPosted = noteInboxPost(cid, { text, kind, fromName: opts.fromName || null });\n", D2 = copy('post-not-kept', NOTE, '');
+  const cutAt = async (o, words) => { const L = await posted(o, ...words); says(L, CUT, ...TURN); return L; };
+  const one = await cutAt({}, ['the one']), lost = await cutAt({ DELIVER: D2 }, ['the one']), two = await posted({}, 'the first', 'the second'); says(two, ...TURN); const read = waits(two); await post(two, 'the third'); says(two, CUT, ...TURN);
+  const w1 = waits(one), w0 = waits(lost), w2 = waits(two);
+  ok(one.posts.length === 1 && w1 === 'the one' && read === '' && w2 === 'the third' && lost.posts.length === 1 && w0 === '', 'its words wait for the next turn, marked as what may be a repeat; what was read is not given again · RED (what was posted is not kept): they are nowhere', { w1, read, w2, w0 });
+  // one goes into a turn that runs, which reads it; the program rests; a second one is cut
+  const midTurn = async (o) => { const L = await posted(o); says(L, PERSON); await post(L, 'read in that turn'); says(L, ENDS, RESTS); await post(L, 'the one that was cut'); says(L, CUT, ...TURN); return waits(L); };
+  const RESTED = "(word === 'rests' && e.behind)", OPEN = 'open: inTurn.has(cid)';
+  const mid = await midTurn({}), midR = await midTurn({ DELIVER: M.load(LADDER, editAnchor(editAnchor(LSRC, RESTED, 'false', LADDER), OPEN, 'open: false', LADDER), 'kept-for-ever') });
+  // …the program does not rest between the two (a background agent works on): the one posted at rest goes first
+  const busyOn = async (o) => { const L = await posted(o); says(L, PERSON); await post(L, 'read in that turn'); says(L, ENDS); await post(L, 'the one that was cut'); says(L, CUT, ...TURN); return waits(L); }, bg = await busyOn({}), bgR = await busyOn({ DELIVER: copy('all-alike', OPEN, 'open: false') });
+  // …a turn that a person's message opens is not the inbox's
+  const others = async (o) => { const L = await posted(o, 'the one that was cut'); says(L, PERSON, ENDS, CUT, ...TURN); return waits(L); }, person = await others({}), personR = await others({ DELIVER: copy('any-turn', "if (word === 'begins' && !named && !cut)", "if (word === 'begins' && !cut)") });
+  ok(mid === 'the one that was cut' && midR === 'read in that turn' && bg === 'the one that was cut' && bgR === 'read in that turn' && person === 'the one that was cut' && personR === '', 'of several the one that was cut: not one that a running turn took in, whether the program rests behind it or works on, and a turn that a person opened is nobody\'s of these · RED each: the wrong one, or none', { mid, midR, bg, bgR, person, personR });
+  // the first word of its turn comes before the post has answered
+  const quick = async (o) => { let L = null; L = ladder({ ...o, onPost: () => { if (L.posts.length === 1) says(L, BEGINS, ENDS); } }); L.s._isStreaming = false; await post(L, 'read at once', 'the one that was cut'); says(L, CUT, ...TURN); return waits(L); };
+  const D3 = M.load(LADDER, editAnchor(editAnchor(LSRC, NOTE, '', LADDER), '          if (r.ok) { spent(); cardOk(); return { ok: true, lane: \'message\'', "          if (r.ok) { noteInboxPost(cid, { text, kind, fromName: opts.fromName || null }); spent(); cardOk(); return { ok: true, lane: 'message'", LADDER), 'noted-late');
+  const q = await quick({}), qR = await quick({ DELIVER: D3 }), failed = await cutAt({ onPost: () => ({ ok: false, reason: 'no answer' }) }, ['the one']), wF = waits(failed);
+  ok(q === 'the one that was cut' && qR === 'read at once' && wF === '', 'the first word of its turn comes before the post has answered: it is noted before it goes · RED (noted behind the answer): the one that was read is given again · a post that failed is noted no more: its sender\'s own road has it', { q, qR, wF });
+  // a chat whose program runs on another machine; a terminal; a program that has gone
+  const there = (o = {}) => cutAt({ inbox: false, farInbox: true, host: 'h-1', ...o }, ['over there']), far = await there(), farR = await there({ DELIVER: copy('far-not-kept', "          notPosted = noteInboxPost(cid, { text, kind, fromName: opts.fromName || null });   // its wrapper is here", '          // its wrapper is here') });
+  const term = await cutAt({ mode: 'terminal' }, ['the one']), gone = await posted({}, 'the one'); says(gone, { type: 'jump_restart' }, CUT, ...TURN); const wT = far.farPosts.length, w5 = waits(far), w6 = waits(farR), w7 = waits(term), w8 = waits(gone);
+  ok(wT === 1 && w5 === 'over there' && farR.farPosts.length === 1 && w6 === '' && w7 === '' && w8 === '', 'a chat whose program runs on another machine is given it back as well · RED (that road notes nothing): nowhere · nothing is noted for a terminal, whose turns nobody hears, and what a program had goes with it', { wT, w5, w6, w7, w8 });
 }
 
 // ── N: the pool ENGINE reads the reader's mark ──

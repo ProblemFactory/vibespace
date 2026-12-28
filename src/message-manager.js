@@ -2647,6 +2647,7 @@ class MessageManager extends MessageWindow {
       // the claude wrapper says WHY a held row may not join the turn (lane claude-steer-inject r2); no `why` = a command
       case 'not-steerable': return rec.why === 'origin' ? "VibeSpace's own message runs between turns — it stays queued and runs when this turn ends."
         : rec.why === 'stopping' ? 'The turn is being stopped — it stays queued and runs as soon as the stop settles.'
+          : rec.why === 'waits' ? 'Another agent\'s message goes first — it stays queued and runs behind it.'   // row B-2f5a: nothing is being stopped yet
           : rec.why === 'restarting' ? 'The agent is starting again — it stays queued and runs as soon as it is up.'   // B-60a0 U3 follow (r13973 J3)
           : rec.why === 'unproven' ? 'This agent has not shown yet that it can take a message into a running turn — it stays queued and runs when this turn ends.'
             : 'A command runs between turns — it stays queued and runs when this turn ends.';

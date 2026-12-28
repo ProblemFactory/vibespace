@@ -62,7 +62,7 @@
 // every turn first runs a UserPromptSubmit hook for that long — a follow-up and an owed turn too, BEFORE their init — and
 // with CLAUDE_CODE_EMIT_USER_PROMPT_SUBMIT_HOOK_EVENTS=1 (what the adapter sets) it says so: system/hook_started, then
 // hook_response (`success`, or `cancelled` when an interrupt arrives during the hook — the turn's init still follows, and
-// a second interrupt there ends it, as the real CLI does). The hook WORDS are keyed on the VERSION too (acceptance r5): 2.1.308's
+// the turn ends by itself with the error «prompt_check: …», as the real CLI does: row B-2f5a). The hook WORDS are keyed on the VERSION too (acceptance r5): 2.1.308's
 // binary does not know the env switch (measured: it never says them), so STAND_IN_CLI_VERSION=2.1.308 runs the hook in silence.
 // A TURN'S INIT NAMES THE CLIENT UUIDS IT CONSUMED (acceptance r5, measured on 2.1.308 and 2.1.312; the writer is in the strings
 // of 2.1.307 on): a frame carrying a `uuid` (the wrapper stamps every mid-turn frame) makes the init of the turn that takes it say
@@ -190,7 +190,7 @@ function nextFollow() {
   const uuids = batch.flatMap(uuidsOf);
   return { type: 'user', message: { role: 'user', content: batch.map((f) => ({ type: 'text', text: textOf(f) })) }, _uuids: uuids, ...(uuids.length ? { uuid: uuids[uuids.length - 1] } : {}) };
 }
-function end(subtype) {
+function end(subtype, errors = null) {
   if (!busy) return;
   clearTimeout(busy.timer); clearTimeout(busy.reqTimer); clearTimeout(busy.ansTimer);
   const interrupted = subtype !== 'success';
@@ -207,7 +207,7 @@ function end(subtype) {
   // model_usage_since_last_result on 2.1.312+ (with $STAND_IN_FOLLOW_AGENT_TOKENS, an agent's calls there too, never in `usage`)
   const billed = !!busy.requested, outTok = busy.answered ? 8 : 0, agentTok = busy.follow ? FOLLOW_AGENT_TOKENS : 0;
   const since = (billed || agentTok) ? { 'claude-sonnet-4-5': { inputTokens: (billed ? 1200 : 0) + agentTok, outputTokens: outTok + (agentTok ? 1 : 0), cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: 0.0036, contextWindow: 200000 } } : {};
-  out({ type: 'result', subtype, is_error: interrupted, ...(interrupted ? {} : { result: busy.text }), session_id: SID, duration_ms: 1, total_cost_usd: billed ? 0.0036 : 0, ...(billed ? { usage: { input_tokens: 1200, output_tokens: outTok, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } : {}), ...(SINCE_LAST ? { model_usage_since_last_result: since } : {}) });
+  out({ type: 'result', subtype, is_error: interrupted, ...(errors ? { errors } : {}), ...(interrupted ? {} : { result: busy.text }), session_id: SID, duration_ms: 1, total_cost_usd: billed ? 0.0036 : 0, ...(billed ? { usage: { input_tokens: 1200, output_tokens: outTok, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } : {}), ...(SINCE_LAST ? { model_usage_since_last_result: since } : {}) });
   if (holdInterrupts) { holdInterrupts = 0; setImmediate(readLines); }   // the follow-up ended on its own: the hold ends with it
   release('end');
   busy = null;
@@ -251,8 +251,8 @@ function start(f, { follow = false } = {}) {
   }
   begin(f, { follow });
 }
-/** An interrupt during the prompt hook: the hook is cancelled, the turn's init still comes — as a follow-up a second
- *  interrupt can end (2.1.312: hook_response «cancelled», then init). */
+/** An interrupt during the prompt hook: the hook is cancelled, the turn's init still comes, and THE TURN ENDS BY ITSELF: its prompt was never checked, so nothing of it is in the conversation
+ *  (recorded on 2.1.335 and 2.1.358: scripts/fixtures/claude-cli/2.1.358-prompt-interrupt.json; row B-2f5a). */
 function cancelHook() {
   const b = busy;
   if (HOOK_WEDGED && b.follow) return;
@@ -260,9 +260,10 @@ function cancelHook() {
   if (b.hookChild) { try { b.hookChild.kill('SIGTERM'); } catch { } b.hookChild = null; }   // measured: the CLI SIGTERMs a cancelled hook
   hookWord('hook_response', b.hook, 'cancelled', PROMPT_HOOK_CMD ? { code: 1, stdout: '', stderr: '' } : null);
   b.hook = null;
-  if (b.follow) delivered('dropped', b.text); // the frame the CLI held is gone from the conversation (measured)
+  delivered('dropped', b.text); // the message is gone from the conversation (measured)
   begin(b.frame, { follow: true });
-  if (b.follow) busy.dropped = true;
+  busy.dropped = true;
+  end('error_during_execution', ['prompt_check: the turn was stopped before its prompt was checked']);
 }
 function begin(f, { follow = false } = {}) {
   const text = textOf(f);

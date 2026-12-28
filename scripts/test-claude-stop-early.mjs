@@ -13,6 +13,7 @@
 //  ⑨ the jump's own turn is stopped in its hook: its message is back with the hub, and one line says so · over a link the same · RED: taken for read
 //  ⑩ a message marked «Not confirmed» that turns up there and is stopped in its hook: in the box · RED (looked for among the lines on their way alone): nowhere
 //    · RED (its record's line taken for a message): back without its words
+//  ⑫ a turn that runs, with a goal set in it: a Stop goes at once · RED: held · a silent program: at the bound, however often it is pressed · RED: never · the turn ends first: answered, and nothing else is stopped · RED: the next one is
 //  ⑪ a turn that no line of ours opened (another agent's message, by the program's own inbox): the hub is told, once, and nothing goes into the box · RED: no word
 // A scene waits for what happened, never for a time; what must not come is given a moment (HOLD). One that does not form is one red line by that name.
 // Run: node scripts/test-claude-stop-early.mjs
@@ -23,16 +24,20 @@ import { createRequire } from 'node:module';
 import { anchored, scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { stage, J, HOLD, sleep, until, U, said, steer, state, init, RESULT, SPOKE, FRAME, goes, all, show, judge } from './lib/claude-jump-link.mjs';
+import { stage, J, HOLD, sleep, until, U, said, steer, state, init, RESULT, STOPPED, SPOKE, FRAME, WORDS, running, answer, goes, all, show, judge } from './lib/claude-jump-link.mjs';
 
 const { ok, report } = checker(), { CW, red, scene } = stage('stop-early');
 const REC = JSON.parse(fs.readFileSync(new URL('./fixtures/claude-cli/2.1.358-prompt-interrupt.json', import.meta.url), 'utf8')).groups;
 const HOOK = "      if (msg.outcome === 'cancelled' && stopOut) hookCut = true;", ENDS = 'Array.isArray(msg.errors) && PROMPT_CHECK.test(String(msg.errors[0]))';
+const SHORT = ['EARLY_SILENT_MS = 10000;', 'EARLY_SILENT_MS = 900;'];   // (its road, not its length)
 const RED = {
   deaf: red('deaf', [HOOK, '      '], [ENDS, 'false']), any: red('any', [ENDS, 'Array.isArray(msg.errors)']), limit: red('limit', [HOOK, "      if (msg.outcome === 'cancelled') hookCut = true;"]), silent: red('silent', [ENDS, 'false']),
-  once: red('once', ['if (stopOut && !begins && stopping && still.some(', 'if (false && still.some(']),
-  copied: red('copied', ["|| lineOf((HR.get(id) || {}).copy || '');", '|| (HR.get(id) || {}).copy;']),
-  untold: red('untold', ['  if (!known.size) record(', '  if (false) record(']), early: red('early', ['if (!holdEarlyStop(line)) stopGoes(line);', 'stopGoes(line);']), into: red('into', ['  if (unbegun()) { placeJump(entry, true);', '  if (false) { placeJump(entry, true);']), lost: red('lost', ['o = r && wordsOf(r.msgId); if (o) {', 'o = null; if (o) {']),
+  once: red('once', ['if (stopOut && !begins && stopping && unbegun() && still.some(', 'if (false && still.some(']),
+  copied: red('copied', ["=> lineOf((HR.get(id) || {}).copy || '') ||", '=> (HR.get(id) || {}).copy ||']),
+  head: red('head', ["=> lineOf((HR.get(id) || {}).copy || '') || lineOf(keptCopyOf((copies.get(id) || {}).line || '', id).copy);", "=> lineOf((copies.get(id) || {}).line || '');"]), unrecorded: red('unrecorded', ["=> lineOf((HR.get(id) || {}).copy || '') ||", '=> ']),
+  runs: red('runs', ['awaitingStart && !openers.includes(BEGUN) && openers.some(', 'awaitingStart && openers.some(']), short: red('short', SHORT), anew: red('anew', SHORT, ['  if (prior) return true;   // …within', '  if (false) return true;   // …within'], ['bound: prior ? prior.bound : null', 'bound: (prior && clearTimeout(prior.bound), null)']),
+  mute: red('mute', ['  meta.stopWaits = true; scheduleMeta();', '  ']), stays: red('stays', [' if (earlyStop) earlyOver(); }', ' }']), idle: red('idle', ['    writingJump = openEntry = entry;', '    writingJump = entry;']), nameless: red('nameless', ['const names = initNames(msg, initNamesSeen); opening', 'const names = null; opening']),
+  untold: red('untold', ['  if (others > 0 || !known.size) record(', '  if (false) record(']), early: red('early', ['if (!holdEarlyStop(line)) stopGoes(line);', 'stopGoes(line);']), into: red('into', ['  if (unbegun()) { placeJump(entry, true);', '  if (false) { placeJump(entry, true);']), lost: red('lost', ['o = r && wordsOf(r.msgId); if (o) {', 'o = null; if (o) {']),
 };
 
 // ── the recorded turns, said for the message `id` ──
@@ -55,23 +60,25 @@ const atFirst = async (S) => { const [a, b] = cutAt('atFirstWord', isInit), f = 
 const ownLimit = async (S) => { const [a, b] = cutAt('inHook', isInit), f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.runs = await S.says(...as(a.filter((r) => r.type !== 'control_response'), U('m0')), SPOKE); f.over = await S.says(RESULT, state('idle')); f.next = await next(S); return f; };
 /** no word of a hook (a program that has none to say): the turn begins, and its result says why it ended */
 const unsaid = async (S) => { const [a, b] = cutAt('inHook', starts), f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.begun = await S.says(...as(a, U('m0'))); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b.filter((r) => !/^hook_/.test(r.subtype)), U('m0'))); f.next = await next(S); return f; };
-const tooEarly = async (S) => {
-  const [a, b] = cutAt('inHook', (r) => r.state === 'queued'), f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.queued = await S.says(...as(a, U('m0'))); S.raw(STOP()); await sleep(100); S.note = { before: S.of('in', 'person').length };
-  f.started = await S.says(...as([b[0]], U('m0'))); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b.slice(1), U('m0'))); f.next = await next(S); return f;
+const sideFile = (S) => { try { return JSON.parse(S.text('s.json')); } catch { return {}; } };   // what the hub reads
+const tooEarly = (held = true, told = true) => async (S) => {
+  const [a, b] = cutAt('inHook', (r) => r.state === 'queued'), f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.queued = await S.says(...as(a, U('m0'))); S.raw(STOP()); S.note = { before: await S.has('in', 'person', HOLD), waits: held && await until(() => sideFile(S).stopWaits === true, told ? undefined : HOLD * 2) };
+  f.started = await S.says(...as([b[0]], U('m0'))); f.stop = await S.has('in', 'person'); S.note.went = held && await until(() => !sideFile(S).stopWaits && sideFile(S).stopWentAt > 0); f.over = await S.says(...as(b.slice(1), U('m0'))); f.next = await next(S); return f;
 };
 const noWord = async (S) => { const f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); S.raw(STOP()); await sleep(HOLD * 2); S.note = { silent: S.of('in', 'person').length }; f.says = await S.says(state('running')); f.stop = await S.has('in', 'person'); return f; };
 const swallowed = (again = true) => async (S) => { const f = await noWord(S), [a, b] = cutAt('tooEarly', (r) => r.type === 'control_response'); f.answered = await S.says(...as([a[1], a[2]], U('m0'))); await sleep(100); S.note.again = S.kinds('in').filter((k) => /^vs-stop-again/.test(k)).length; f.started = await S.says(...as([b[0]], U('m0'))); const once = await until(() => S.kinds('in').some((k) => /^vs-stop-again/.test(k)), again ? undefined : HOLD); if (again) f.once = once; return f; };
 const twoStops = async (S) => { const f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); S.raw(STOP('one')); S.raw(STOP('two')); f.folded = await until(() => answers(S, 'one') === 1); f.started = await S.says(...as(cutAt('inHook', starts)[0], U('m0'))); f.stop = await S.has('in', 'two'); await sleep(50); S.note = { one: S.of('in', 'one').length }; return f; };
 /** handed over into a turn that ends without it: the program begins a turn for it, and that one is stopped in its hook */
-const handedOn = async (S) => {
-  const [a, b] = cutAt('inHook', hookRuns), f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.runs = await S.says(state('running'), init(U('m0')), SPOKE); S.raw(said('h1', steer)); f.handed = await S.has('in', 'h1');
+const LONG = 'a line of a long message. '.repeat(360), long = J({ uuid: U('h1'), type: 'user', message: { role: 'user', content: [{ type: 'text', text: LONG }] }, webui_msg_id: 'h1', ...steer });   // 9360 letters: the history keeps the first 400 of it, and a file
+const handedOn = (line = said('h1', steer)) => async (S) => {
+  const [a, b] = cutAt('inHook', hookRuns), f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.runs = await S.says(state('running'), init(U('m0')), SPOKE); S.raw(line); f.handed = await S.has('in', 'h1');
   f.hook = await S.says(RESULT, ...as(a.slice(1), U('h1'))); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, U('h1'))); f.next = await next(S); return f;
 };
 /** another agent's message comes while the hook on the person's runs */
 const jumps = (word = true) => async (S) => {
   const [a, b] = cutAt('atFirstWord', hookRuns), f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.hook = await S.says(...as(a, U('m0'))); S.raw(FRAME); f.taken = await until(() => S.recs.some((r) => r.type === 'peer_result')); S.raw(said('b1', steer)); await sleep(HOLD);
   S.note = { inHook: S.kinds('in').filter((k) => k === 'stop').length, told: S.told().join(), listed: S.listed() }; if (!word) { f.back = await until(() => S.back().length > 0); f.on = await S.says(...as(b.slice(0, 2), U('m0')), SPOKE, RESULT, state('idle')); f.next = await S.has('in', 'b1'); return f; }
-  const [c, d] = [b.slice(0, 2), b.slice(3)]; f.first = await S.says(...as(c, U('m0'))); f.stop = await S.has('in', 'stop'); f.over = await S.says(...as([b[2]], U('m0'), S.of('in', 'stop')[0].request_id), ...as(d, U('m0'))); f.runs = await S.has('in', 'MESSAGE'); return f;
+  const [c, d] = [b.slice(0, 2), b.slice(3)]; f.first = await S.says(...as(c, U('m0'))); f.stop = await S.has('in', 'stop'); f.over = await S.says(...as([b[2]], U('m0'), (S.of('in', 'stop')[0] || {}).request_id || 'no stop'), ...as(d, U('m0'))); f.runs = await S.has('in', 'MESSAGE'); return f;
 };
 /** the turn that the jump's message opens is stopped in its hook, by the person */
 const jumpCut = async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = await goes(S), uuid = (S.of('in', 'MESSAGE')[0] || {}).uuid || 'no stamp'; f.hook = await S.says(...as(a, uuid)); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, uuid)); await until(() => S.back().length > 0, HOLD); f.next = await next(S); return f; };
@@ -80,13 +87,40 @@ const doubted = async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = {};
 
 /** the program begins a turn for what came by its own inbox, and that one is stopped in its hook */
 const inbox = async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = {}; f.hook = await S.says(...as(a, 'e2e00000-0000-4000-8000-00000000a9e7')); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, 'e2e00000-0000-4000-8000-00000000a9e7')); f.next = await next(S); return f; };
+/** a turn has long begun, and a goal is set in it: its line waits there. Then a Stop, or another agent's jump */
+const inGoal = (line, kind, green = true) => async (S) => { const f = await running(S); S.raw({ type: 'set-goal', goal: 'ship it' }); f.goal = await until(() => S.text('in').includes('/goal ship it')); S.raw(line); S.note = { went: await S.has('in', kind, green ? undefined : HOLD) }; return f; };
+/** a program that says nothing at all, and a person who presses again and again */
+const presses = async (S) => { const f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); let n = 0; const went = () => S.kinds('in').some((k) => /^p\d/.test(k)); while (n < 60 && !went()) { S.raw(STOP('p' + n++)); await sleep(50); } S.note = { went: went(), folded: n > 1 && answers(S, 'p0') === 1 }; return f; };
+/** the turn ends with no word that it began, a Stop still waiting for it: what is typed next is not stopped for it */
+const endsFirst = (green = true) => async (S) => { const f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); S.raw(STOP()); f.over = await S.says(RESULT); S.note = { answered: await until(() => answers(S, 'person') === 1, green ? undefined : HOLD) }; S.raw(said('b1')); f.next = await S.has('in', 'b1'); f.begins = await S.says(...as(cutAt('inHook', starts)[0], U('b1'))); await sleep(HOLD); return f; };
+/** a background agent works on, so the program does not rest, and no turn runs: a jump goes as the wake it is. A person stops that turn in its hook */
+const jumpAtRest = (green = true) => async (S) => {
+  const [a, b] = cutAt('inHook', hookRuns), f = await running(S); f.over = await S.says(RESULT); S.raw(FRAME); f.goes = await until(() => S.text('in').includes(WORDS)); S.note = { did: (S.recs.findLast((r) => r.type === 'peer_result') || {}).mode };
+  f.hook = await S.says(...as(a, 'no stamp')); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.ends = await S.says(...as(b, 'no stamp')); await until(() => S.back().length > 0, green ? undefined : HOLD); return f;
+};
+/** «kill», as the hub sends it (with its own ask rules), comes while the hook on the person's message runs. This stand-in cannot be started a second time: that is test-claude-jump-restart's */
+const kills = (green = true) => async (S) => {
+  const [a, b] = cutAt('atFirstWord', hookRuns), f = {}, over = (ms) => until(() => S.journal().includes('jump kill: the CLI ended'), ms); S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.hook = await S.says(...as(a, U('m0'))); S.raw({ ...FRAME, jump: 'kill', asks: { rules: [], modes: [], allow: [] } });
+  f.taken = await until(() => S.recs.some((r) => r.type === 'peer_result')); S.note = { did: S.recs.find((r) => r.type === 'peer_result').jump?.did, inHook: await over(green ? HOLD : undefined) };
+  if (green) { S.writes(...as(b.slice(0, 2), U('m0'))); f.killed = await over(); }
+  f.ends = await S.ended(); return f;   // (the second program is none, so the wrapper ends as well)
+};
+/** a jump has cleared the goal, and a person stops that clearing's turn in its hook: the goal has its place again */
+const goalCut = (green = true) => async (S) => {
+  const [a, b] = cutAt('inHook', hookRuns), f = await running(S), goal = () => sideFile(S).goal || ''; f.goal = await S.says({ type: 'attachment', attachment: { type: 'goal_status', condition: 'ship it', met: false } }); S.raw(FRAME); f.asked = await S.has('in', 'stop');
+  f.stopped = await S.says(answer(S), STOPPED, state('idle')); f.clears = await S.has('in', 'clear'); f.cleared = await until(() => goal() === ''); f.hook = await S.says(...as(a, 'no stamp')); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, 'no stamp')); await until(() => goal() === 'ship it', green ? undefined : HOLD * 2); S.note = { goal: goal() }; return f;
+};
+/** another agent's message has opened the turn, and a person types while its hook runs. The turn's first word names nobody: the one typed is not in it */
+const among = async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = {}; f.hook = await S.says(...as(a, 'nobody')); S.raw(said('m1')); f.goes = await S.has('in', 'm1'); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, 'nobody').map(({ user_message_uuids, user_message_uuid, ...r }) => r)); return f; };
 const here = { here: true };
 const R = await all({
   hook: () => scene(CW, inHook(), here), link: () => scene(CW, inHook()), older: () => scene(CW, inHook('inHook_2.1.335'), here), picture: () => scene(CW, inHook('inHook', PICTURE), here), deaf: () => scene(RED.deaf, inHook(), here), deafLink: () => scene(RED.deaf, inHook()),
   first: () => scene(CW, atFirst, here), any: () => scene(RED.any, atFirst, here), ownLimit: () => scene(CW, ownLimit, here), limit: () => scene(RED.limit, ownLimit, here), unsaid: () => scene(CW, unsaid, here), silent: () => scene(RED.silent, unsaid, here),
   command: () => scene(CW, inHook('inHook', J({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '/review it' }] }, webui_msg_id: 'm0' }), 'NOBODY'), here), own: () => scene(CW, inHook('inHook', J({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '/compact' }] }, webui_msg_id: 'm0', webui_origin: 'dispatch' }), 'NOBODY'), here),
-  early: () => scene(CW, tooEarly, here), overLink: () => scene(CW, swallowed()), overLinkR: () => scene(RED.once, swallowed(false)), earlyR: () => scene(RED.early, tooEarly, here), noWord: () => scene(CW, noWord, here), swallowed: () => scene(CW, swallowed(), here), twoStops: () => scene(CW, twoStops, here),
-  handedOn: () => scene(CW, handedOn, here), handedR: () => scene(RED.deaf, handedOn, here), jumps: () => scene(CW, jumps(), here), jumpsLink: () => scene(CW, jumps()), into: () => scene(RED.into, jumps(), here), late: () => scene(CW, jumps(false), { ...here, bound: 700 }),
+  early: () => scene(CW, tooEarly(), here), mute: () => scene(RED.mute, tooEarly(true, false), here), overLink: () => scene(CW, swallowed()), overLinkR: () => scene(RED.once, swallowed(false)), earlyR: () => scene(RED.early, tooEarly(false), here), noWord: () => scene(CW, noWord, here), swallowed: () => scene(CW, swallowed(), here), twoStops: () => scene(CW, twoStops, here),
+  handedOn: () => scene(CW, handedOn(), here), handedR: () => scene(RED.deaf, handedOn(), here), long: () => scene(CW, handedOn(long), here), longKept: () => scene(RED.unrecorded, handedOn(long), here), longR: () => scene(RED.head, handedOn(long), here), jumps: () => scene(CW, jumps(), here), jumpsLink: () => scene(CW, jumps()), into: () => scene(RED.into, jumps(), here), late: () => scene(CW, jumps(false), { ...here, bound: 700 }),
+  goalStop: () => scene(CW, inGoal(STOP(), 'person'), here), goalStopR: () => scene(RED.runs, inGoal(STOP(), 'person', false), here), goalJump: () => scene(CW, inGoal(FRAME, 'stop'), here), presses: () => scene(RED.short, presses, here), pressesR: () => scene(RED.anew, presses, here), endsFirst: () => scene(CW, endsFirst(), here), endsFirstR: () => scene(RED.stays, endsFirst(false), here),
+  atRest: () => scene(CW, jumpAtRest(), here), atRestR: () => scene(RED.idle, jumpAtRest(false), here), kills: () => scene(CW, kills(), here), killsR: () => scene(RED.into, kills(false), here), goalCut: () => scene(CW, goalCut(), here), goalCutR: () => scene(RED.deaf, goalCut(false), here), among: () => scene(CW, among, here), amongR: () => scene(RED.nameless, among, here),
   jumpCut: () => scene(CW, jumpCut, here), jumpCutLink: () => scene(CW, jumpCut), jumpCutR: () => scene(RED.deaf, jumpCut), doubted: () => scene(CW, doubted), lost: () => scene(RED.lost, doubted), copied: () => scene(RED.copied, doubted), strange: () => scene(CW, inbox, here), strangeR: () => scene(RED.untold, inbox, here),
 });
 for (const k of ['into']) { const { runs, stop, over, first, ...rest } = R[k].f; R[k].f = rest; }   // (its stop goes into the hook: what follows is another story)
@@ -99,17 +133,35 @@ ok(box(R.first) === '' && box(R.any) === WORDS0, '② a Stop at the turn\'s firs
 ok(box(R.ownLimit) === '' && box(R.limit) === WORDS0, '③ a hook that ran into its own time limit, and nobody stopped anything: its turn goes on · RED (any cancelled hook): given back while it runs', { green: facts(R.ownLimit), red: facts(R.limit) });
 ok(box(R.unsaid) === WORDS0 && box(R.silent) === '', '④ no word of a hook: the result says that the prompt was never checked, and the message is back · RED: nowhere', { green: facts(R.unsaid), red: facts(R.silent) });
 ok(box(R.command) === 'm0 begun:/review it' && box(R.own) === '', '⑤ a command that was typed comes back too; a line of VibeSpace\'s own is nobody\'s words', { command: facts(R.command), own: facts(R.own) });
-ok(R.early.note.before === 0 && box(R.early) === WORDS0 && R.earlyR.note.before === 1, '⑥ a Stop before the program has taken the message up waits for that word and goes out then · RED: written at once, where it stops nothing', { green: facts(R.early), red: facts(R.earlyR) });
+ok(R.early.note.before === false && box(R.early) === WORDS0 && R.earlyR.note.before === true, '⑥ a Stop before the program has taken the message up waits for that word and goes out then · RED: written at once, where it stops nothing', { green: facts(R.early), red: facts(R.earlyR) });
+ok(R.early.note.waits && R.early.note.went && !R.mute.note.waits && R.mute.note.before === false, '⑥ …and the wrapper\'s file says that the Stop waits, and when it went: the hub\'s second step reads it there · RED (it says nothing)', { green: facts(R.early), red: facts(R.mute) });
 ok(R.overLink.note.silent === 1 && R.overLink.note.again === 0 && /^m0 person vs-stop-again-\S+$/.test(R.overLink.given) && R.overLinkR.given === 'm0 person', '⑥ …over a link it goes at once, for its place behind the message counts there, and once more at the word where the program swallowed it · RED (its answer is not read): it stopped nothing', { green: facts(R.overLink), red: facts(R.overLinkR) });
 ok(R.noWord.note.silent === 0 && R.noWord.given === 'm0 person', '⑥ …a program that says no such word: the Stop goes a moment after the first thing it says', facts(R.noWord));
 ok(R.swallowed.note.again === 0 && /^m0 person vs-stop-again-\S+$/.test(R.swallowed.given), '⑥ …and one that came too early all the same (its answer lists the message as still queued) goes once more, at the word', facts(R.swallowed));
 ok(R.twoStops.note.one === 0 && R.twoStops.given === 'm0 two', '⑥ …two of them: one goes, and both are answered', facts(R.twoStops));
 ok(box(R.handedOn) === 'h1 begun:the words of h1' && box(R.handedR) === '' && kept(R.handedR) === 'h1', '⑦ a message handed over, whose own turn is stopped in the hook, is back · RED: said to be kept, and nowhere', { green: facts(R.handedOn), red: facts(R.handedR) });
+const whole = (r) => r.recs.filter((x) => x.type === 'queue_dropped').flatMap((x) => (x.items || []).map((i) => i.msgId + ':' + (i.text === LONG ? 'whole' : i.text.length) + (i.cut ? ' cut' : ''))).join();
+ok(whole(R.long) === 'h1:whole' && whole(R.longKept) === 'h1:whole' && whole(R.longR) === 'h1:401', '⑦ …a long one comes back whole, out of its record, and where there is none out of the file that the history names, before that file goes · RED (the history\'s own line): its first 400 letters, and no word of the rest', [R.long, R.longKept, R.longR].map(whole));
 ok([R.jumps, R.jumpsLink].every((r) => r.note.inHook === 0 && r.note.told === '' && r.note.listed === 1 && r.given === 'm0 stop MESSAGE' && box(r) === '' && r.told === 'runs' && r.back === '') && R.into.note.inHook === 1, '⑧ another agent\'s jump waits for the first word: the person\'s message stays in the conversation, that agent\'s runs behind it, what was typed meanwhile waits behind both · RED: into the hook', { green: [R.jumps, R.jumpsLink].map(facts), red: facts(R.into) });
 ok(R.late.note.inHook === 0 && R.late.given === 'm0 b1' && R.late.back === 'back' && box(R.late) === '', '⑧ …and where that word does not come in time the jump takes the ordinary way, and the turn is let run', facts(R.late));
 ok([R.jumpCut, R.jumpCutLink].every((r) => r.told === 'runs,stop' && r.back === 'back' && r.listed === 0 && box(r) === '') && R.jumpCutR.told === 'runs' && R.jumpCutR.back === '', '⑨ the jump\'s own turn is stopped in its hook: its message is back with the hub, and one line says so · RED: taken for read', { green: [R.jumpCut, R.jumpCutLink].map(facts), red: facts(R.jumpCutR) });
 ok(box(R.doubted) === WORDS0 && box(R.lost) === '' && box(R.copied) === 'm0 begun:', '⑩ a message marked «Not confirmed» that turns up there and is stopped in its hook is in the box · RED (looked for among the lines on their way alone): nowhere · RED (its record\'s line taken for a message): back without its words', { green: facts(R.doubted), red: facts(R.lost), copied: facts(R.copied) });
 ok(cuts(R.strange) === '1' && box(R.strange) === '' && R.strange.given === 'person b1' && cuts(R.strangeR) === '' && [R.hook, R.link, R.handedOn, R.jumpCut, R.doubted].every((r) => cuts(r) === ''), '⑪ a turn that no line of ours opened: the hub is told once, and nothing goes into the box; where the words were ours it is told nothing · RED: no word', { green: facts(R.strange), red: facts(R.strangeR) });
+ok(R.goalStop.note.went && R.goalJump.note.went && !R.goalStopR.note.went, '⑫ a turn that has long begun, with a goal set in it: a Stop goes at once, and so does another agent\'s jump · RED (the goal\'s line taken for a turn that has not begun): it is held', { green: [R.goalStop, R.goalJump].map(facts), red: facts(R.goalStopR) });
+ok(R.presses.note.went && R.presses.note.folded && !R.pressesR.note.went, '⑫ a program that says nothing: the Stop goes at its bound, however often it is pressed meanwhile, and each press is answered · RED (each press begins the bound anew): it never goes', { green: facts(R.presses), red: facts(R.pressesR) });
+ok(R.endsFirst.note.answered && R.endsFirst.given === 'm0 b1' && !R.endsFirstR.note.answered && R.endsFirstR.given.includes('person'), '⑫ …its turn ends before any such word: the Stop is answered, and what is typed next runs · RED: it goes into the next turn', { green: facts(R.endsFirst), red: facts(R.endsFirstR) });
+ok(R.atRest.note.did === 'turn' && R.atRest.back === 'back' && box(R.atRest) === '' && cuts(R.atRest) === '' && R.atRestR.back === '', '⑨ a jump into a wrapper with no turn (a background agent works on) that is stopped in its hook: back with the hub · RED (nobody knows whose line it was): nowhere', { green: facts(R.atRest), red: facts(R.atRestR) });
+ok(R.kills.note.did === 'waits' && !R.kills.note.inHook && R.kills.told.startsWith('runs') && box(R.kills) === '' && R.killsR.note.did === 'killed' && R.killsR.note.inHook, '⑧ «kill» waits for the first word too, and ends the program then · RED: ended in the hook', { green: facts(R.kills), red: facts(R.killsR) });
+ok(R.goalCut.note.goal === 'ship it' && R.goalCut.back === 'back' && R.goalCutR.note.goal === '', '⑨ …the turn that clears a goal for a jump, stopped in its hook: the goal has its place again, and the jump is back · RED: the goal is gone', { green: facts(R.goalCut), red: facts(R.goalCutR) });
+ok(box(R.among) === '' && cuts(R.among) === '1' && box(R.amongR) !== '', '⑪ …a person types while the hook on it runs, and the turn\'s first word names nobody: the message typed waits for its own turn, the hub is told · RED (taken for one that names never): it comes back, and runs as well', { green: facts(R.among), red: facts(R.amongR) });
+// ── the page: the put-back's record comes before the word that names the message, live and as it is built anew ──
+{
+  const { createMessageManager } = createRequire(import.meta.url)('../src/normalizers.js'), typed = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'the words of m0' }] }, msgId: 'm0', cliUuid: U('m0'), _fromWebui: true, timestamp: '2026-12-28T10:00:00.000Z' };
+  const from = R.hook.recs.findIndex((r) => r.type === 'command_lifecycle'), rows = [typed, ...R.hook.recs.slice(from)], order = rows.findIndex((r) => r.type === 'queue_dropped') < rows.findIndex((r) => r.subtype === 'init');
+  const drawn = (recs, live) => { const m = createMessageManager('claude', 'stop-early'), ops = []; m.onOp((o) => ops.push(o)); if (live) for (const r of recs) m.processLive(r); else m.convertHistory(recs); const own = m.messages.filter((x) => x.role === 'user' && J(x.content).includes('the words of m0')); return own.length + ' ' + own.map((x) => x.queueState).join() + (live ? ' ' + ops.filter((o) => o.subtype === 'queue-putback').length : ''); };
+  const live = drawn(rows, true), anew = drawn(rows, false), none = drawn(rows.filter((r) => r.type !== 'queue_dropped'), true);
+  ok(from >= 0 && order && live === '1 stopped 1' && anew === '1 stopped' && !none.includes('stopped'), '① …on the page the bubble says that it had begun and was stopped, once, live and behind a reload, and one word tells that the words are back · RED (no such record): it stands as sent', { order, live, anew, none });
+}
 // ── the hub's second step: the adapter's own postInterrupt, its clock run by hand ──
 {
   const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..'), CC = 'src/adapters/claude-code.js', load = createRequire(import.meta.url), T = scratchDir('stop-early-hub'), FROM = "        const left = meta.stopWaits === true ? 2000 : 2000 - (Date.now() - (Number(meta.stopWentAt) || 0));\n";
