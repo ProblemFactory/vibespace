@@ -60,13 +60,16 @@ const { findCodexSessionJsonlPath, jsonlGapInfo, jsonlGapInfoAsync, readJsonlLin
 
 // B-360d / B-891e: the row key, the realpath'd cwd, the keyed row and the kept metas' read-back live in
 // src/sessions-assemble.js — ONE copy for this thread and the sweep's worker
-const { getSessionKey, mergeKeptStopped, withSessionKey } = require('../sessions-assemble.js');   // B-df5f cure's guard rides the builder there
+const { getSessionKey, mergeKeptStopped, withSessionKey, setRealOf, takeUnread } = require('../sessions-assemble.js');   // B-df5f cure's guard rides the builder there
 
 /** Setup session routes. Requires ctx object with dependencies. */
 function setup(ctx) {
   const { activeSessions, webuiPids, refreshWebuiPids, createSessionMessages, BUFFERS_DIR, PERMISSION_MODES, hosts, serverSetting } = ctx;
   const INTERACTIVE = require('../server/interactive-road.js');
   if (typeof ctx.stoppedSessions === 'function') _stoppedOf = ctx.stoppedSessions;   // B-a5a4 (3): the seam's kept rows
+  // 主开发 r18901: where the conversations' folders really are, read beside the loop; what lands makes the list in hand old ONCE (the next poll rebuilds it)
+  const reals = require('../server/real-cwds.js').create({ reader: ctx.safeFs, onKnown: () => { _sessionsCacheAt = 0; }, log: (m) => console.log(`[sessions] ${m}`) });
+  setRealOf(reals.real);
   // R3 (three-tier): the transcript read composite lives in ONE service —
   // this interface is the future `transcript.*` device op schema.
   const { createTranscriptService } = require('../transcript-service');
@@ -989,7 +992,7 @@ function setup(ctx) {
     for (const id of bound) holderOver(others[id]); holderOver(kept);   // B-4373 slice 1a (r10995 (a)): the holder record outranks the old root's index and the kept record
     const payload = {
       active, webuiPids: [...(webuiPids || [])], devSnap, order, offLoop, others, signInPids: [...signInPids], kept, waiting, bound, maxBytes: _sweepTest.answerMaxBytes || SWEEP_ANSWER_MAX_BYTES, factsEtag: keptFactsEtag(),   // UNIT A (r12446): facts cross only when the answer changed
-      facts: { roots: SP.snapshot(), blocked: DOOR.snapshot(), tmux: [...(await require('../session-store').getTmuxPaneMapAsync())] },   // B-323e: the pane map asked HERE (the main thread, through the starter) — the worker never starts tmux
+      facts: { roots: SP.snapshot(), blocked: DOOR.snapshot(), reals: reals.packed(), tmux: [...(await require('../session-store').getTmuxPaneMapAsync())] },   // B-323e: the pane map asked HERE (the main thread, through the starter) — the worker never starts tmux
     };
     let out;
     // a FIRST sweep (no list yet) waits for the serial lane's turn briefly — a worker not running yet means the old road once
@@ -1010,8 +1013,10 @@ function setup(ctx) {
     _sweepStats = { ms: out.ms, rows: out.count, at: Date.now(), road: out.onLoop ? 'loop' : 'worker' };
     try { global.__vsMetric?.('sessions-sweep-ms', out.ms); } catch { }
     _sessionsCache = { buf, etag: out.etag, count: out.count };
+    reals.want([...(Array.isArray(out.unread) ? out.unread : []), ...takeUnread()]);   // 主开发 r18901: what no row could say yet; the rows say so until it lands
     noteSweepReply(out);   // UNIT A (r12441 / r12446): the kept facts of the rows this sweep saw — replaced when its answer changed, else kept — where the cache is filled
     _sessionsCacheAt = _sessionsBuiltAt = Date.now(); _sessionsBegunAt = _sweepStartedAt;
+    if (out.onLoop) _sessionsCacheAt = 0;   // 主开发 r18901: a list built on this thread probed no network drive, so a folder's name may stand there as it reads: the next poll has the worker's
     _sweepFails = 0; _sweepFailWhy = '';
     _heldRows = out.held; // heldAccountOf's rows (ws-create's resume seam; heldAccountOfNow's fallback when the kept copies cannot be read in time): the stopped rows that name an account or an account-bound harness
     // B-a5a4 follow-up r2/r3 met (the seam merges the kept copies NOW into the last sweep's stopped rows AS DISCOVERED): the sweep

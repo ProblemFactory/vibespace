@@ -536,19 +536,34 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  the PATH walk's async stats (src/desktop-display.js landMounts) — the catalog, a launch and the witness push wait for
    *  that landing for every bare exec name they will ask, so a fresh hub never reads such an app as not installed. */
   async function landExecs() {
-    if (typeof display.landMounts !== 'function') return;
-    const names = new Set(), add = (r) => { if (r && typeof r.exec === 'string' && r.exec && !r.exec.includes('/')) names.add(r.exec); };
+    const names = new Set(), paths = new Set(), add = (r) => { if (r && typeof r.exec === 'string' && r.exec) (r.exec.includes('/') ? paths : names).add(r.exec); };
     registryRows.forEach(add);
     try { if (apps && typeof apps.catalogRows === 'function') apps.catalogRows().forEach(add); } catch { }
-    try { if (apps && typeof apps.witnessRows === 'function') apps.witnessRows().forEach(add); } catch { }
-    await Promise.all([...names].map((n) => Promise.resolve(display.landMounts(n, { env: env() })).catch(() => { })));
+    try { if (apps && typeof apps.witnessRows === 'function') apps.witnessRows().filter((r) => r && typeof r.exec === 'string' && !r.exec.includes('/')).forEach(add); } catch { }   // (one named by its path is judged by its own listing: execGone)
+    await Promise.all([...(typeof display.landMounts === 'function' ? [...names].map((n) => Promise.resolve(display.landMounts(n, { env: env() })).catch(() => { })) : []), lookExecs([...paths].filter((x) => !SP.storageRootOf(x)))]);
+  }
+  /** 主开发 r18901: a program named by its path is looked for BESIDE the loop, before the catalog is drawn or a launch judged: all of them within two seconds, two looks
+   *  out at the most, one that hangs among them (a look without an answer holds a thread of the process's pool, and a device's program has four). «Gone» is what
+   *  the disk says; a folder that does not answer, or answers with a fault, says nothing: the last answer stands, or the program is listed as it reads, as one on a storage is */
+  const execThere = new Map(), execOut = new Set(), EXEC_LOOK_MS = 2000, EXEC_LOOKS_OUT = 2, NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP', 'ENAMETOOLONG']);
+  let execPass = null;
+  function lookExecs(paths) {
+    if (execPass) return execPass;
+    let over = false, t = null; const bound = new Promise((r) => { t = setTimeout(() => { over = true; r(); }, EXEC_LOOK_MS); }), rest = paths.filter((x) => !execOut.has(x));
+    const run = async () => {
+      while (rest.length && !over && execOut.size < EXEC_LOOKS_OUT) {
+        const x = rest.shift(); execOut.add(x);
+        await Promise.race([fs.promises.stat(x).then(() => { execThere.set(x, true); }, (e) => { if (NOT_THERE.has(e && e.code)) execThere.set(x, false); }).finally(() => execOut.delete(x)), bound]);
+      }
+    };
+    execPass = Promise.all([run(), run()]).finally(() => { clearTimeout(t); execPass = null; }); return execPass;
   }
   function registry(hostFacts) {
     const bins = (hostFacts && hostFacts.bins) || {};
     const binOf = (name) => (bins[name] !== undefined ? bins[name] : display.binOnPath(name, { env: env() }));
     // lane hub-fuse-sync-guard: a program path on a STORAGE mount is listed as it reads (this runs on every GET of the
-    // catalog) — never a stat from the loop; its launch says by name if it is not there
-    const execHere = (x) => (SP.storageRootOf(x) ? x : fs.existsSync(x) ? x : null);
+    // catalog) — never a stat from the loop; its launch says by name if it is not there. Any other by its last look (landExecs)
+    const execHere = (x) => (SP.storageRootOf(x) || execThere.get(x) !== false ? x : null);
     // the apps the user installed (Layer 0): one row per .desktop file root recorded for an entry — `app.<entry>`;
     // absent ⇒ greyed with its code (the hub's apps engine words it: restoring… after a rebuild, or why not)
     const appRows = (apps && typeof apps.catalogRows === 'function' ? apps.catalogRows() : []).filter((r) => !registryRows.some((x) => x.id === r.id)).map((row) => {
@@ -715,10 +730,12 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
 
   const serverSetting0 = serverSetting;
   // ── launch ──
-  function resolveExec(exec) {
+  // 主开发 r18901: a launch asks its program's file and its folder beside the loop too, bounded: a drive that does not answer refuses the launch by name
+  const silent = (e) => !NOT_THERE.has(e && e.code);
+  async function resolveExec(exec) {
     if (exec.includes('/')) {
       const p = path.resolve(exec);
-      try { const st = fs.statSync(p); if (st.isFile() && (st.mode & 0o111)) return p; } catch { /* fall through */ }
+      try { const st = await statBounded(p); if (st.isFile() && (st.mode & 0o111)) return p; } catch (e) { if (silent(e)) throw namedError('exec-not-found', `${exec}: its folder does not answer, nothing was started (${e.code || e.message})`); }
       throw namedError('exec-not-found', `${exec} is not an executable file`);
     }
     const p = display.binOnPath(exec, { env: env() });
@@ -727,10 +744,10 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   }
   /** 主开发 r7317 / r8170 (10): the gate's refusal as the named error — its storage rides to the page (a launch, a relaunch) */
   const storageBlocked = (no) => { const e = namedError('storage_blocked', typeof no === 'string' ? no : no.words); if (no && typeof no === 'object' && no.storage) e.storage = no.storage; return e; };
-  function resolveCwd(cwd) {
+  async function resolveCwd(cwd) {
     if (!cwd) return null;
     const p = path.resolve(cwd);
-    try { if (fs.statSync(p).isDirectory()) return p; } catch { /* fall through */ }
+    try { if ((await statBounded(p)).isDirectory()) return p; } catch (e) { if (silent(e)) throw namedError('cwd-missing', `the folder ${cwd} does not answer, nothing was started (${e.code || e.message})`); }
     throw namedError('cwd-missing', `cwd ${cwd} does not exist`);
   }
   function newId() { return `da-${now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`; }
@@ -800,13 +817,13 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       log.log?.(`[apps] launch ${row.id}${row.variant ? ` (variant ${row.variant})` : ''} refused (changed_outside): nothing ran`);
       throw namedError('changed_outside', `this entry was changed outside VibeSpace and is not runnable: ${row.changed}`);
     }
-    const execPath = resolveExec(row.exec);
+    const execPath = await resolveExec(row.exec);
     // 主开发 r7317: THE START DOOR — the hub hands its own machine's launch a gate (src/server/desktop-app-keeper.js: the ONE verdict of
     // src/server/cwd-wait.js); its refusal is said by name before anything starts; a paired machine is handed none. Its second read: asked
     // BEFORE the folder's own stat (resolveCwd) — a folder missing on a storage that is down is that storage's refusal, never «does not exist»
     const cwdAsked = row.cwd ? path.resolve(String(row.cwd)) : null;
     if (cwdAsked && opts && typeof opts.cwdGate === 'function') { const no = await opts.cwdGate(cwdAsked, row.id); if (no) throw storageBlocked(no); }   // r8170 (10): its storage rides to the page
-    const cwd = resolveCwd(row.cwd);
+    const cwd = await resolveCwd(row.cwd);
     if (row.registered || row.flatpak) log.log?.(`[apps] launch ${row.id}${row.variant ? ` (variant ${row.variant})` : ''}: ${AWD.commandLine({ exec: execPath, args: row.args, env: row.env })}`); // F4b: every launch of a home app journalled with its exact argv. B-ae8c (r12028): never its working folder (a folder a person chose; the record holds it)
     const id = opts.id || newId(); // a relaunch mints the successor's id first (the old record names it before it stops)
     // B-bfe6: a browser row gets its OWN profile dir (the app session's), its argv from the PURE model (profile flags,

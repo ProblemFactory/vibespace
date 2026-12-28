@@ -5,10 +5,11 @@
  * keyed row (withSessionKey), the kept metas' read-back (mergeKeptStopped) — and the route's merge (assembleSweep: the
  * first harness to name a key wins, a sign-in's own claude is never a row, the kept metas, the sort by startedAt) and the
  * answer's bytes (answerBytes: the JSON + its weak ETag, made ONCE per sweep). In the worker, setFacts hands it the main
- * thread's two answers realCwdOf asks (the witness's storage roots, the mount door's blocked roots), so a row is the
- * same row wherever it is built. `touched` counts the rows THIS thread built (the leg's count, law 2).
+ * thread's answers realCwdOf asks (the witness's storage roots, the mount door's blocked roots, the real paths known so far),
+ * so a row is the same row wherever it is built. `touched` counts the rows THIS thread built (the leg's count, law 2).
+ * NOTHING IS ASKED OF A DISK HERE (主开发 r18901): a folder on a drive that hangs held the hub, or the list's one worker, once
+ * for each such folder.
  */
-const fs = require('fs');
 const crypto = require('crypto');
 const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
 const SP = require('./storage-path.js'); // lane hub-fuse-sync-guard: is this path on a storage mount (the witness's roots)
@@ -24,18 +25,26 @@ function getSessionKey(session = {}) {
 // Symlink-resolved cwd (cached): a session opened under a symlinked path (e.g.
 // claude-code-webui → vibespace) must still match a Task-Group folder set on the
 // real path. Only stored when it actually differs from cwd.
-const _realCwdCache = new Map();
+// 主开发 r18901: IT IS A FACT HANDED IN (src/server/real-cwds.js reads it beside the loop, once a folder). A folder whose real path is not
+// known yet is written down for that reader (`takeUnread`) and its row says so (`realCwdUnread`): the page keeps what it knew of it, so a
+// conversation joins its group a moment later behind a start and never leaves one for it.
+//   → a path: another than the cwd · null: none (the cwd is its own, it is gone, or it lies on a storage, which is matched as written) · undefined: not known yet
+let _realOf = () => undefined;
+const _unread = new Set(), UNREAD_MAX = 4096;
 function realCwdOf(cwd) {
   if (!cwd) return null;
-  if (_realCwdCache.has(cwd)) return _realCwdCache.get(cwd);
-  if (DOOR.blocked(cwd)) return null;   // B-afc4: a sync realpath into a dead FUSE would hang the event loop (not cached)
-  if (SP.storageRootOf(cwd)) return null;   // lane hub-fuse-sync-guard: nor into a live storage mount — this runs on every /api/sessions rebuild
-  let rp = null;
-  try { const r = fs.realpathSync(cwd); if (r && r !== cwd) rp = r; } catch { /* gone/unreadable */ }
-  _realCwdCache.set(cwd, rp);
-  if (_realCwdCache.size > 4096) _realCwdCache.delete(_realCwdCache.keys().next().value);
-  return rp;
+  let r; try { r = _realOf(cwd); } catch { r = undefined; }
+  if (r !== undefined) return r && r !== cwd ? r : null;
+  if (DOOR.blocked(cwd)) return undefined;   // B-afc4: a dead FUSE: nobody asks it now
+  if (SP.storageRootOf(cwd)) return null;   // lane hub-fuse-sync-guard: nor a live storage mount
+  if (_unread.size < UNREAD_MAX) _unread.add(cwd);
+  return undefined;
 }
+/** the folders whose real path a row wanted and nobody knew, since the last time this was asked */
+function takeUnread() { const l = [..._unread]; _unread.clear(); return l; }
+/** who knows the real paths in THIS thread: (cwd) → a path | null | undefined (the worker is handed a list instead: setFacts) */
+let _packedId = null;
+function setRealOf(fn) { _realOf = typeof fn === 'function' ? fn : () => undefined; _packedId = null; }
 // B-df5f cure (THE BOARD AND THE SERVER ANSWER THE SAME MEMBERSHIP): the HUB's real path is a fact of the hub's own folders,
 // so a row that names another machine is never stamped with it. A GUARD: no producer of this route hands such a row today
 // (discovery rows are local, kept-stopped rows are local metas); the road where the page met another machine's conversation
@@ -46,7 +55,7 @@ function withSessionKey(session = {}) {
   return {
     ...session,
     sessionKey: session.sessionKey || getSessionKey(session),
-    ...(rc ? { realCwd: rc } : {}),
+    ...(rc ? { realCwd: rc } : rc === undefined ? { realCwdUnread: true } : {}),
   };
 }
 /** THE READ-BACK (lane dead-socket-keeps-chat-meta), PURE over rows: the metas a boot kept for dead local sessions (ctx
@@ -114,10 +123,16 @@ function answerBytes(sessions) {
   return { buf, etag: `W/"${buf.length.toString(16)}-${crypto.createHash('sha1').update(buf).digest('base64').slice(0, 27)}"`, count: sessions.length };
 }
 /** The main thread's facts for this thread's realCwdOf (the sweep's worker): the witness's storage roots + their context,
- *  the mount door's blocked roots. */
-function setFacts({ roots = null, blocked = null } = {}) {
+ *  the mount door's blocked roots, the real paths known so far: [[cwd, path | null], …], or
+ *  src/server/real-cwds.js `packed()` ({ id, text }: unpacked only when it is another than the last). */
+function setFacts({ roots = null, blocked = null, reals = null } = {}) {
+  if (Array.isArray(reals)) { const m = new Map(reals); setRealOf((c) => m.get(c)); }
+  else if (reals && typeof reals.text === 'string' && reals.id !== _packedId) {
+    const m = new Map(), l = reals.text ? reals.text.split('\0') : []; for (let i = 0; i + 1 < l.length; i += 2) m.set(l[i], l[i + 1] || null);
+    setRealOf((c) => m.get(c)); _packedId = reals.id;
+  }
   if (roots) SP.setRoots(roots.roots || [], roots);
   if (blocked) { const m = new Map(blocked); DOOR.register({ pathBlocked: (p) => { for (const [mp, until] of m) { if (Date.now() > until) continue; if (p === mp || String(p).startsWith(mp + '/')) return mp; } return false; } }); }
 }
 
-module.exports = { getSessionKey, realCwdOf, withSessionKey, mergeKeptStopped, assembleSweep, heldRowsOf, answerBytes, setFacts, touched: () => touched };
+module.exports = { getSessionKey, realCwdOf, setRealOf, takeUnread, withSessionKey, mergeKeptStopped, assembleSweep, heldRowsOf, answerBytes, setFacts, touched: () => touched };

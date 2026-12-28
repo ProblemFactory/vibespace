@@ -26,6 +26,8 @@
  *                              'local' are the hub) — task-groups _realHere and the /api/sessions row builder (routes/sessions).
  *   membershipCwds({cwd, realCwd, hostRealCwd, host})  B-df5f: the PAGE's cwds of a conversation (sidebar-tasks _cwdsOf): its
  *                              cwd, and the hub-stamped realCwd only for the hub's own.
+ *   keepRealCwds(rows, before) 主开发 r18901: a list whose rows say «the real path is not read yet» (`realCwdUnread`: a hub that started a
+ *                              moment ago) takes it from the list before, for the same conversation in the same folder.
  *   memberFolders(rows, res)   B-06de: the folder rows FOR MEMBERSHIP, machine-scoped — a Task Group's 'discover' rows with
  *                              their resolution → [{path, recursive, host}]: a hub row (host null) and another machine's
  *                              `host::/path` row (host = that machine, the path as it is there). The server's walk + member
@@ -80,6 +82,14 @@ function insideFolder(cwd, folder) {
  *  predicate for the server (task-groups _realHere), the /api/sessions row builder and the page (membershipCwds). */
 function onOtherMachine(host) { return !(host == null || host === '' || host === false || host === 'local'); }
 
+/** 主开发 r18901 — the page's rows as they came, each that says its folder's real path is not read yet with the one the list before had: nobody leaves
+ *  a Task Group for the moment in which the hub does not know. Another folder, or a hub that says «none», takes nothing over. → `rows` */
+function keepRealCwds(rows, before) {
+  if (!Array.isArray(rows) || !Array.isArray(before) || !rows.some((r) => r && r.realCwdUnread && !r.realCwd)) return rows;
+  const had = new Map(); for (const b of before) if (b && b.realCwd && b.sessionKey) had.set(b.sessionKey, b);
+  for (const r of rows) { const b = r && r.realCwdUnread && !r.realCwd ? had.get(r.sessionKey) : null; if (b && b.cwd === r.cwd) r.realCwd = b.realCwd; }
+  return rows;
+}
 /** B-df5f — THE PAGE'S cwds of a conversation for the folder rule: its own cwd, and the row's `realCwd` (the HUB's realpath,
  *  stamped by /api/sessions) ONLY for a conversation of the hub. A row the page merged with another machine's live session
  *  (sidebar _merge: the hub's discovery row of a shared home + `host`) keeps no hub real path — as the server's
@@ -587,6 +597,6 @@ function folderOnHost(f, host) {
 const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
-module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, birthBindKept, birthBindWithout, startAnswer, begunNotKept, startBack, startCarried, startGoesOn, startFact, startGroupsOf, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
+module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, keepRealCwds, birthBindVerdict, birthBindOwed, birthBindKept, birthBindWithout, startAnswer, begunNotKept, startBack, startCarried, startGoesOn, startFact, startGroupsOf, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
   LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, standsSince, heldFor, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

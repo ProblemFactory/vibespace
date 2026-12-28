@@ -89,8 +89,9 @@ const payload = {
   signInPids: [4242],
   kept: [{ backend: 'claude', backendSessionId: sids[3], sessionId: sids[3], status: 'stopped', name: 'the name the person knew', nameExplicit: true, webuiName: 'the name the person knew', accountId: 'acc-kept', stopReason: 'hub-restart', stoppedAt: T0 + 1, kept: true }],
   bound: ['other'],
-  facts: { roots: SP.snapshot(), blocked: DOOR.snapshot() },
+  facts: { roots: SP.snapshot(), blocked: DOOR.snapshot(), reals: [[LINK, REAL]] },   // 主开发 r18901: where a folder really is, is handed in; the others are not known yet
 };
+A.setRealOf((c) => (c === LINK ? REAL : undefined));   // …and on this thread by who reads it beside the loop
 // the main thread's sync fs calls INTO the transcripts (the sweep's own reads)
 const calls = [];
 const SPY = ['statSync', 'lstatSync', 'readdirSync', 'openSync', 'existsSync', 'readFileSync', 'realpathSync'], realFs = {};
@@ -121,7 +122,9 @@ ok(rows.length === N + 1 && rows.every((r, k) => !k || rows[k - 1].startedAt >= 
 const inlList = JSON.parse(inl ? inl.buf.toString() : '{"sessions":[]}').sessions, iIn = (sid) => inlList.findIndex((r) => r.sessionId === sid);
 ok(iOf(sids[11]) >= 0 && Math.abs(iOf(sids[10]) - iOf(sids[11])) === 1 && iOf(sids[10]) === iIn(sids[10]) && iOf(sids[11]) === iIn(sids[11]), `a tie (one mtime): adjacent, in the walk's own order on both roads (${iOf(sids[11])}, ${iOf(sids[10])})`);
 const linked = rows.find((r) => r.sessionId === sids[7]), keptRow = rows.find((r) => r.sessionId === sids[3]);
-ok(linked && linked.cwd === LINK && linked.realCwd === fs.realpathSync(LINK), `a symlinked cwd carries its realpath (${linked && linked.realCwd})`);
+ok(linked && linked.cwd === LINK && linked.realCwd === fs.realpathSync(LINK) && !linked.realCwdUnread, `a symlinked cwd carries its realpath (${linked && linked.realCwd})`);
+const plain = rows.filter((r) => r.sessionId !== sids[7] && String(r.cwd).startsWith('/srv/work/')), asks = [...new Set(plain.map((r) => r.cwd))].sort();
+ok(plain.length >= N - 1 && plain.every((r) => r.realCwdUnread === true && !r.realCwd) && JSON.stringify([...(out.unread || [])].sort()) === JSON.stringify(asks), `主开发 r18901: a folder whose real path nobody knows yet: its rows say so, and the answer names each such folder once, for who reads it beside the loop (${(out.unread || []).length} folders of ${plain.length} rows)`, out.unread);
 ok(keptRow && keptRow.name === 'the name the person knew' && keptRow.nameExplicit === true && keptRow.accountId === 'acc-kept' && keptRow.stopReason === 'hub-restart', 'a kept meta lends its stopped row its GIVEN name (nameExplicit — the name ladder: a default never replaces the discovered name), the account and why it stopped');
 ok(rows.some((r) => r.sessionId === 'o1' && r.sessionKey === 'other:o1') && !rows.some((r) => r.sessionId === 'o2'), 'another harness\'s row is merged (keyed); a sign-in\'s own process is never a row');
 
@@ -141,10 +144,10 @@ console.log('③b the held keys\' rows AS DISCOVERED, handed to the resume seam 
   const PAY = { order: ['other'], offLoop: null, others: { other: [B1] }, kept: [], bound: ['other'], signInPids: [] };
   const seam = async (S) => { const o = await S.sweepInThread(PAY); R._noteSweptRows(o.heldDisc); try { return await R.heldAccountOfNow('other', 'b1', { stopped: async () => [] }); } finally { R._noteSweptRows(null); } };
   const SW = fs.readFileSync(path.join(REPO, 'src/sessions-sweep.js'), 'utf8'), AS = fs.readFileSync(path.join(REPO, 'src/sessions-assemble.js'), 'utf8');
-  const RET = 'return { buf, etag, count, held, heldDisc, facts: keptFacts, onLoop: isMainThread, ms };', KEY = "discovered.get(`${h.backend || 'claude'}:${h.backendSessionId || h.sessionId}`)", FLD = 'accountId: r.accountId, ', REQ = "require('./sessions-assemble.js')";
+  const RET = 'return { buf, etag, count, held, heldDisc, facts: keptFacts, unread: A.takeUnread(), onLoop: isMainThread, ms };', KEY = "discovered.get(`${h.backend || 'claude'}:${h.backendSessionId || h.sessionId}`)", FLD = 'accountId: r.accountId, ', REQ = "require('./sessions-assemble.js')";
   const M3 = mutantCopies('sessions-sweep-held', REPO);
   const now3 = await seam(require(path.join(REPO, 'src/sessions-sweep.js')));
-  const noDisc = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, RET, 'return { buf, etag, count, held, facts: keptFacts, onLoop: isMainThread, ms };', "src/sessions-sweep.js"), 'no-heldDisc'));
+  const noDisc = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, RET, 'return { buf, etag, count, held, facts: keptFacts, unread: A.takeUnread(), onLoop: isMainThread, ms };', "src/sessions-sweep.js"), 'no-heldDisc'));
   const drift = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, KEY, "discovered.get(`${h.backendSessionId || h.sessionId}`)", "src/sessions-sweep.js"), 'key-drift'));
   const asmNoAcct = M3.write('src/sessions-assemble.js', editAnchor(AS, FLD, '', "src/sessions-assemble.js"), 'no-account-field');
   const noAcct = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, REQ, `require(${JSON.stringify(asmNoAcct)})`, "src/sessions-sweep.js"), 'asm-no-account'));
@@ -152,24 +155,24 @@ console.log('③b the held keys\' rows AS DISCOVERED, handed to the resume seam 
     `an account-bound row that names its own account, no kept copy: the seam over the sweep's rows answers it (${JSON.stringify(now3)})`, now3);
   ok(noDisc === null && drift === null && noAcct === null, `RED CONTROLS — no discovered rows handed (${JSON.stringify(noDisc)}), a drifted key (${JSON.stringify(drift)}), the kept fields without the account (${JSON.stringify(noAcct)}): the default login`, { noDisc, drift, noAcct });
 }
-console.log('③c the seam merges only the ASKED key\'s kept copies: one row built (one realpath), never one per kept copy');
+console.log('③c the seam merges only the ASKED key\'s kept copies: one row built (one folder looked up), never one per kept copy; and no disk is asked for it');
 {
   const K = 12, cwdRoot = scratch('seam-cwds');
   const copy = (key, accountId) => ({ backend: 'claude', backendSessionId: key, sessionId: key, status: 'stopped', cwd: path.join(cwdRoot, key), accountId, kept: true, stopReason: 'hub-restart' });
   const copies = [...Array.from({ length: K }, (_, i) => copy(`other-${i}`, `acc-${i}`)), copy('asked', 'acc-asked')];
   const count = async (Mod) => {
     Mod._noteSweptRows([]);
-    let n = 0; const realRp = fs.realpathSync;
-    fs.realpathSync = function (...a) { n++; return realRp.apply(this, a); };
-    let r; try { r = await Mod.heldAccountOfNow('claude', 'asked', { stopped: async () => copies }); } finally { fs.realpathSync = realRp; Mod._noteSweptRows(null); }
-    return { n, r };
+    let n = 0, disk = 0; const realRp = fs.realpathSync;
+    fs.realpathSync = function (...a) { disk++; return realRp.apply(this, a); }; A.setRealOf(() => { n++; return null; });
+    let r; try { r = await Mod.heldAccountOfNow('claude', 'asked', { stopped: async () => copies }); } finally { fs.realpathSync = realRp; A.setRealOf(null); Mod._noteSweptRows(null); }
+    return { n, disk, r };
   };
   const SRC3 = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), NARROW = '  if (Array.isArray(kept)) { const ask = ';
   const now3 = await count(R);
   const wide3 = await count(mutantCopies('sessions-sweep-narrow', REPO).load('src/routes/sessions.js', editAnchor(SRC3, NARROW, '  if (false) { const ask = ', "src/routes/sessions.js"), 'wide'));
-  ok(SRC3.split(NARROW).length === 2 && JSON.stringify(now3.r) === '{"accountId":"acc-asked"}' && now3.n <= 1,
-    `a resume asked with ${K + 1} kept copies (one its own): its account (${now3.r && now3.r.accountId}), ${now3.n} realpath on this thread`, now3);
-  ok(JSON.stringify(wide3.r) === '{"accountId":"acc-asked"}' && wide3.n >= K, `RED CONTROL (every kept copy merged, the train's seam over the sweep's few rows): the same answer, ${wide3.n} realpaths on this thread — one per copy`, wide3);
+  ok(SRC3.split(NARROW).length === 2 && JSON.stringify(now3.r) === '{"accountId":"acc-asked"}' && now3.n <= 1 && now3.disk === 0,
+    `a resume asked with ${K + 1} kept copies (one its own): its account (${now3.r && now3.r.accountId}), ${now3.n} folder looked up in what is known, ${now3.disk} calls on a disk for it`, now3);
+  ok(JSON.stringify(wide3.r) === '{"accountId":"acc-asked"}' && wide3.n >= K, `RED CONTROL (every kept copy merged, the train's seam over the sweep's few rows): the same answer, ${wide3.n} folders looked up — one per copy`, wide3);
 }
 console.log('④ the route\'s wiring');
 const routeOf = (src) => ({ pool: /out = await sweepPool\(\)\.call\('sessionsSweep', payload, \{ timeoutMs: _sweepTest\.timeoutMs \|\| SWEEP_TIMEOUT_MS, waitMs: _sessionsCache \? SWEEP_QUEUE_MS : \(_sweepTest\.firstQueueMs \|\| FIRST_QUEUE_MS\) \}\);/.test(src), others: /if \(h\.store\.discoverInSweep === true && !offLoop\) offLoop = h\.id;\n\s*else others\[h\.id\] = await h\.store\.discover\(\{ activeSessions, webuiPids, devSnap \}\);/.test(src), noRows: !/sessions\.push\(withSessionKey\(entry\)\)/.test(src) });
@@ -191,6 +194,12 @@ const getOf = (mod) => { const layer = mod.router.stack.find((l) => l.route && l
 fs.mkdirSync(routeCtx().BUFFERS_DIR, { recursive: true });
 R.setup(routeCtx());
 const getNow = getOf(R);
+// 主开发 r18901: a hub's first list knows no folder's real path; they are read beside the loop, and the list is made anew once they are home
+const listOf = (a) => JSON.parse(a.bytes.toString()).sessions, unreadOf = (l) => l.filter((r) => r.realCwdUnread).length;
+/** a route's answer once it knows every folder's real path: two lists of one route are compared from there on (a list made while they still come in differs from the next by what landed) */
+const knownOf = async (get) => { let a = await get(); for (const till = Date.now() + 8000; a.code === 200 && unreadOf(listOf(a)) && Date.now() < till;) { await new Promise((r) => setTimeout(r, 50)); a = await get(); } return a; };
+const first = listOf(await getNow()), known = listOf(await knownOf(getNow));
+ok(unreadOf(first) === first.length && unreadOf(known) === 0 && known.find((r) => r.sessionId === sids[7]).realCwd === REAL && known.filter((r) => r.realCwd).length === 1, `the route's first list says of each row that its folder's real path is not read yet (${unreadOf(first)} of ${first.length}); a later one has the link's, and nothing of the others`, { first: unreadOf(first), known: unreadOf(known) });
 const realParse = JSON.parse; let bigParses = 0;
 JSON.parse = function (t, ...a) { if (typeof t === 'string' && t.length > 100000) bigParses++; return realParse.call(this, t, ...a); };
 let ans = null, routeCalls = 0, routeRows = 0;
@@ -273,7 +282,7 @@ const routeSrc = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf
 const RL = mutantCopies('sessions-sweep-live', REPO).load('src/routes/sessions.js', routeSrc, 'live', { same: true });   // a fresh route (its own pool, its own cache)
 RL.setup({ ...routeCtx(), activeSessions: liveTable, webuiPids: new Set([kL]), stoppedSessions: async () => keptMeta });
 let sent = null; { const p8 = RL.sweepPool(), c8 = p8.call.bind(p8); p8.call = (op, x, o) => { if (op === 'sessionsSweep') sent = x; return c8(op, x, o); }; }
-const ans8 = await getOf(RL)();
+const ans8 = await knownOf(getOf(RL));   // 主开发 r18901: the walk below knows on this thread what the route's reader has read by then
 const SSf = mutantCopies('sessions-sweep-walk', REPO).load('src/session-store.js', fs.readFileSync(path.join(REPO, 'src/session-store.js'), 'utf8'), 'fresh', { same: true });   // its own memos (the pane map's 4 s)
 const fullWalk = (table) => SSf.discoverClaudeSessions({ activeSessions: table, webuiPids: new Set([kL]) });
 const bytesOf = (entries, x = sent, Asm = A) => Asm.answerBytes(Asm.assembleSweep({ perHarness: x.order.map((id) => ({ id, entries: id === x.offLoop ? entries : (x.others[id] || []) })), signInPids: x.signInPids, kept: x.kept })).buf;
@@ -323,7 +332,7 @@ const HUNG = stub('hung', "const { parentPort } = require('worker_threads'); par
 const THROWS = stub('throws', "const { parentPort } = require('worker_threads'); parentPort.on('message', (m) => { if (m && m.op) parentPort.postMessage({ id: m.id, ok: false, error: { message: 'the value could not be cloned', code: 'DataCloneError' } }); });");
 const settle = async (fn) => { for (let k = 0; k < 500 && !fn(); k++) await new Promise((r) => setTimeout(r, 10)); return fn(); };
 RF._sweepTestSeam({ pollWaitMs: 150 });   // a poll's bounded wait, short here (the product's POLL_WAIT_MS is said in ⑩)
-const good = await gf();
+const good = await knownOf(gf);
 // a sweep that THROWS every time (a value that cannot be cloned)
 RF._sweepTestSeam({ workerFile: THROWS });
 const th1 = await gf({ rebuild: '1' }), th2 = await gf({ rebuild: '1' });
@@ -417,6 +426,18 @@ ok(killed.inside && killed.failed && killed.rebuilt && closed.inside && closed.f
     const pWas = await pollDrive(SbNoForce);
     ok(sbSrc4.split(FORCED).length === 2 && pNow === '0,1,0,1' && pWas === '0,0,0,0',
       `THE POLL'S ROAD: the hub's stale answer forces the line's render when it appears and when it goes, not when only its count moves (${pNow}); RED the page without the forced render (${pWas})`);
+    // 主开发 r18901: a folder's real path may come a list later: the page draws it then, for a Task Group stands on it (the REAL _poll and the REAL merge). RED: the digest without it
+    {
+      const DIG = ":${s.realCwd || ''}", row = (o) => ({ backend: 'claude', sessionId: 'rp-1', backendSessionId: 'rp-1', sessionKey: 'claude:rp-1', cwd: '/home/u/link', status: 'stopped', startedAt: 1, name: 'x', ...o });
+      const drawn = async (Proto) => {
+        const self = Object.create(Proto.prototype); let renders = 0; Object.assign(self, { listEl: mkEl('div'), _activeTab: 'folders', app: {}, _webuiSessions: [], _systemSessions: [], _render() { renders++; }, _updateBackendFilterBtn() { }, _renderAgentKindQuickTabs() { }, _renderStoppedQuickTab() { }, refreshTaskAttention() { }, _userStateFetched: false });
+        const hadFetch = globalThis.fetch, out = [];
+        try { for (const r of [row({ realCwdUnread: true }), row({ realCwd: '/data/real' }), row({ realCwd: '/data/real' }), row({ realCwdUnread: true })]) { globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ sessions: [r] }) }); const r0 = renders; await self._poll(); clearTimeout(self._pollTimer); out.push(renders - r0); } } finally { globalThis.fetch = hadFetch; clearTimeout(self._pollTimer); }
+        return { out: out.join(','), last: (self._allSessions || [])[0]?.realCwd || null };
+      };
+      const dNow = await drawn(Sidebar), { Sidebar: SbNoReal } = await import(MCs.write('src/lib/sidebar.js', editAnchor(sbSrc4, DIG, '', "src/lib/sidebar.js"), 'real-path-undrawn', { esm: true })), dWas = await drawn(SbNoReal);
+      ok(dNow.out === '1,1,0,0' && dNow.last === '/data/real' && dWas.out === '1,0,0,0', `a real path that lands a list later is drawn when it lands, and nothing is drawn again for a hub that does not know it yet (${dNow.out}); RED without it in the digest (${dWas.out})`, { dNow, dWas });
+    }
     // r5 (its fourth read's shoulds): the three page cures that had no leg — the phone's task-group view draws the line; the line's
     // Retry click runs the press («Retrying…» while it runs) and the door redraws when it SETTLES. RED: the r4-less copies
     const STALE = () => ({ since: Date.now() - 60000, ageMs: 60000, fails: 2, why: 'sweep-pool-down', at: Date.now() - 60000 });

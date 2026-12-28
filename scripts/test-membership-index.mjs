@@ -594,6 +594,8 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   // the row builder's guard: a row that names another machine is never stamped with the hub's real path
   const { withSessionKey } = req(path.join(REPO, 'src/routes/sessions.js'));
   if (ok(typeof withSessionKey === 'function', 'src/routes/sessions.js exports its row builder (withSessionKey)')) {
+    // where the folder really is, is handed in (主开发 r18901: src/server/real-cwds.js reads it beside the loop)
+    const REALS = (c) => (c === linked ? realW : null); req(path.join(REPO, 'src/sessions-assemble.js')).setRealOf(REALS);
     const rowsOf = (W) => [W({ backend: 'claude', sessionId: 'bd-far', cwd: linked, host: 'host-dial-far' }), W({ backend: 'claude', sessionId: 'bd-here', cwd: linked })];
     const [far, here] = rowsOf(withSessionKey);
     ok(!far.realCwd && here.realCwd === realW, `B-df5f cure: the row builder stamps no hub real path on a row that names another machine (${JSON.stringify(far.realCwd || null)}), a row of the hub keeps its own (${JSON.stringify(here.realCwd || null)}) — a guard: no producer of the route makes such a row today`);
@@ -603,7 +605,7 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
       const { mutantCopies } = await import('./mutant-copy.mjs');
       const MUT = mutantCopies('member-index-rows', REPO);
       const copy = MUT.write('src/sessions-assemble.js', editAnchor(SRC, A, 'const rc = realCwdOf(session.cwd);', "src/sessions-assemble.js"), 'hub-real-on-remote-row');   // the checkpoint's line, on purpose — stale-pins: kept
-      red = rowsOf(req(copy).withSessionKey)[0].realCwd || null;
+      req(copy).setRealOf(REALS); red = rowsOf(req(copy).withSessionKey)[0].realCwd || null;
     }
     ok(red === realW, `RED CONTROL: the row builder without the guard (the checkpoint) stamps the hub's real path on another machine's row — ${JSON.stringify(red)}`);
   }

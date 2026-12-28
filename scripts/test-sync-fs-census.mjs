@@ -107,9 +107,6 @@ const ROWS = [
   ["src/desktop-display.js", "notifySinkFacts", 1, "local-only", "sink = NOTIFY_SINK_FILE = <checkout>/src/notify-sink.py (no caller overrides it)."],
   ["src/desktop-display.js", "startPortalBus", 5, "local-only", "plan from desktop-apps portalPlan: dirs/files/sock under <dataDir>/desktop-apps/<id>/portal (desktop-serve appDir)."],
   ["src/desktop-display.js", "unmountUnder", 1, "local-only", "mountinfo = /proc/self/mountinfo (default; the only caller desktop-serve L1441 passes none)."],
-  ["src/desktop-serve.js", "install > registry > execHere", 1, "guarded", "an app's program path on every catalog GET: on a STORAGE mount it is listed as it reads (never a stat from the loop; its launch says by name if it is not there); a local one is checked"],
-  ["src/desktop-serve.js", "install > resolveExec", 1, "guarded", "statSync of the launch exec: a registered variant or an ad-hoc POST /api/desktop/apps body.exec (person/agent named path)"],
-  ["src/desktop-serve.js", "install > resolveCwd", 1, "guarded", "statSync of the launch cwd: body.cwd / a registered variant cwd (any folder a person/agent names)"],
   ["src/desktop-serve.js", "*", 3, "local-only", "(row B-e5ba: −2 — an app's notifications are looked at and read off the loop) (B-93e7's last site, r5680: 7 → 5 — the store's temp write and rename go through the device's door, src/agentd/durable-file.js, outside this census's folders: the same local path) store <checkout>/data/desktop-apps.json and per-app dirs data/desktop-apps/<da-id>/ (logRoot; app.log, portal/notify.jsonl, portal/run/secrets.key)"],
   ["src/device-audit.js", "*", 3, "local-only", "B-574d (lane bl-accounts) +1: endOfSync opens the ring's own file to read its end, ONLY inside a synchronous flush (the hub's stop); f = <dataDir>/device-audit.jsonl(.1), dataDir = HostManager dataDir = <checkout>/data (server.js new HostManager)"],
   ["src/device-mount.js", "*", 1, "local-only", "statfs runs only when vfsCacheDir is passed — the one caller (machine-mounts _up) never passes it"],
@@ -188,7 +185,6 @@ const ROWS = [
   ["src/routes/files.js", "route:POST /api/archive/extract-entry", 5, "local-only", "rTmp / tmpDir are mkdtemp dirs under os.tmpdir() ('webui-archive-') made by this route (ckpt61 cure 3: + its two new refusals remove tmpDir — a reader that never started, a write that failed)"],
   ["src/routes/files.js", "journalLoad", 1, "local-only", "EXTRACT_JOURNAL_AT.file = <checkout>/data/extract-journal.json (a suite moves it by the router's seam) — r3333 unit 2: its one read at the first use, answered through store-read (held when it fails)"],
   ["src/routes/persistence.js", "*", 5, "local-only", "B-574d U2 (lane bl-windows, 主开发 r6673): 6 → 5 — ensureDir's look and make gone (−2), an imported sign-in's folder made once (+1: importCredential, ~/.claude or ~/.codex). every path is under dataDir = <checkout>/data (setupPersistence, server.js): layouts, layout-history/, settings, user-state — or ~/.claude, ~/.codex creds (lane bl-loop-b, B-0248 (a)+(b): 8 → 6 — the rollback points' folder made and their temp write are the store writer's)"],
-  ["src/sessions-assemble.js", "realCwdOf", 1, "guarded", "a session cwd's realpath on every /api/sessions rebuild (cached): never on a STORAGE mount (storageRootOf ⇒ null) nor a blocked one; a local / home cwd once"],
   ["src/routes/sessions.js", "setup > findWorkflowSnapshot > tryPath", 1, "local-only", "p = ~/.claude/projects/<projDir>/<sid>/workflows/<runId>.json (cwd only via cwdToProjectDir)"],
   ["src/routes/sessions.js", "setup > findWorkflowRunDir > tryDir", 2, "local-only", "p = ~/.claude/projects/<dir>/<sid>/subagents/workflows/<runId> (cwd only via cwdToProjectDir)"],
   ["src/routes/sessions.js", "setup > route:GET /api/workflow", 5, "local-only", "fp / runDir from findWorkflowSnapshot / findWorkflowRunDir — under ~/.claude/projects (runId regex-checked)"],
@@ -382,7 +378,7 @@ const ROWS = [
   ["src/kept-copies.js", "dropFiles", 1, "local-only", "the WRAPPER's side only: a settled copy's kept files unlinked from its own <id>.img folder"],
   ["src/said-journal.js", "create > flush", 1, "local-only", "B-cd4b (the wrapper's hold): the WRAPPER's side only (data/bin/chat-wrapper.js, codex-chat-wrapper.js, acp-wrapper.js, agy-wrapper.js — its own process per session, never the hub's loop): its own <id>.buf opened for append, a said line written before it is said"],
   ["src/kept-copies.js", "capDir", 3, "local-only", "the WRAPPER's side only: its own <id>.img folder listed, statted and its oldest files evicted past the 64 MB cap"],
-  ["src/session-store.js", "probeCandidate", 1, "guarded", "the project-dir decode's ONE probe: a storage path never reaches the existsSync (storageRootOf answers: a mount point is there, below it is not probed); a home / network path is witnessed"],
+  ["src/session-store.js", "probeCandidate", 1, "guarded", "the project-dir decode's ONE probe: a storage path never reaches the existsSync (storageRootOf answers: a mount point is there, below it is not probed); on the hub's own thread no network path either (主开发 r18901: the one list built there), nor any the mount door calls blocked; a home path is witnessed; the worker's own probes hold no page, but the list for as long as such a drive does not answer (left open)"],
   ["src/session-store.js", "tmuxOnPath", 1, "local-only", "the hub process's PATH dirs + \"tmux\" (TTL-memoized)"],
   ["src/session-store.js", "*", 16, "local-only", "row B-422c +1: parseSessionJsonl's ONE stat of a transcript the pool refuses (is the kept copy the file? — never on one the memory calls the storage's); B-299b A4 −3: getSubagentMetas deleted (its helper-folder probe, listing and meta reads); transcripts under ~/.claude/projects (cwd only names the projDir), ~/.claude/sessions, <checkout>/data/remote-jsonl, <dataDir>/session-buffers"],
   ["src/slot-transitions.js", "*", 2, "local-only", "<dataDir>/slot-transitions.jsonl and <dataDir>/archive/slot-transitions-*.jsonl"],
@@ -431,7 +427,6 @@ const ROWS = [
   ["src/webdav.js", "MountTokens._saveMark", 1, "local-only", "B-574d, lane lg-store-writes, 主开发 r6559: the folder links' last-used mark — its temp (mount-tokens.json.tmp-mark) under <dataDir>, written and synced OFF the loop; its RENAME alone here, withheld when a save landed meanwhile"],
   ["src/weekly-lanes-unfold.js", "*", 10, "local-only", "lane lg-store-writes U6.4 −1: the folder's listing through the cache module; one-shot boot migration (migrations.js) over dataDir = <checkout>/data: usage-cache, session-buffers, session-meta, subs, pool-links, archive"],
   ["src/window-targets.js", "*", 1, "local-only", "helper = HELPER_PATH, src/window-targets-helper.py in the checkout"],
-  ["src/ws-handler.js", "registerWsHandler > handleMessage", 1, "guarded", "a pending Ctrl+G edit's file at attach: on a STORAGE mount best-effort like a remote one (never a stat); a local / home file is checked"],
 ];
 // the via-safefs files and the file that starts each (⑤)
 const LAUNCHERS = {
@@ -607,12 +602,12 @@ console.log('④ the conversions: a storage path is never read on the main threa
   // the other hot sites ask the one answer BEFORE their sync call (pins)
   const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
   const PINS = [
-    ['src/sessions-assemble.js', /if \(SP\.storageRootOf\(cwd\)\) return null;[^\n]*\n\s*let rp = null;\n\s*try \{ const r = fs\.realpathSync\(cwd\)/],
+    ['src/sessions-assemble.js', /if \(SP\.storageRootOf\(cwd\)\) return null;[^\n]*\n\s*if \(_unread\.size < UNREAD_MAX\) _unread\.add\(cwd\);/],   // 主开发 r18901: before it is handed on to who reads it beside the loop (no call left here)
     ['src/task-groups.js', /else if \(SP\.storageRootOf\(cwd\)\) real = null;[^\n]*\n\s*else \{ const r = this\._mfacts\.real\(cwd\);/],   // B-55dc: before the OFF-LOOP fact (no sync call left)
     ['src/server/browser-env.js', /if \(SP\.storageRootOf\(p\)\) return \{ path: p, error: [^\n]*\n\s*const own = [^\n]*\n\s*try \{ return \{ path: p, raw: String\(await LINE\.look\(p, /],
-    ['src/ws-handler.js', /if \(!pe\.host && !SP\.storageRootOf\(pe\.filePath\)\) \{ try \{ live = fs\.existsSync\(pe\.filePath\)/],
-    ['src/desktop-serve.js', /const execHere = \(x\) => \(SP\.storageRootOf\(x\) \? x : fs\.existsSync\(x\) \? x : null\);/],
-    ['src/session-store.js', /const probeCandidate = \(p\) => \{ const r = SP\.storageRootOf\(p\); return r \? p === r\.root : fs\.existsSync\(p\); \};/],
+    ['src/ws-handler.js', /if \(pe\.host \|\| SP\.storageRootOf\(pe\.filePath\)\) settle\(true\);\n\s*else require\('\.\/server\/browser-env-line\.js'\)\.look\(pe\.filePath, /],   // …and these two look beside the loop as well
+    ['src/desktop-serve.js', /lookExecs\(\[\.\.\.paths\]\.filter\(\(x\) => !SP\.storageRootOf\(x\)\)\)[\s\S]*const execHere = \(x\) => \(SP\.storageRootOf\(x\) \|\| execThere\.get\(x\) !== false \? x : null\);/],
+    ['src/session-store.js', /const probeCandidate = \(p, onLoop\) => \{\n\s*const at = SP\.rootOf\(p\), r = SP\.storageRootOf\(p\) \|\| \(onLoop && at && at\.kind === 'network' \? at : null\);\n\s*return r \? p === r\.root : !DOOR\.blocked\(p\) && fs\.existsSync\(p\);/],
   ];
   for (const [rel, re] of PINS) ok(verdictOf(re.test(src(rel))), `${rel}: the storage answer comes before the sync call`);
   ok(!/fs\.\w+Sync\(/.test(src('src/ctx-sync.js')), 'ctx-sync: the context folder sync makes no sync fs call (async fs, one per host:group in flight)');

@@ -23,6 +23,7 @@ const HANDED = require('./handed-records.js');   // B-5a4d's root (unit 1): the 
 const { OUTCOME_TEXT_MAX } = require('./permission-outcome.js');   // PURE: how much of a helper's result its census needs (B-1b6a)
 const { costResume, costShown } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — this restore and message-manager's live road
 const SP = require('./storage-path.js'); // lane hub-fuse-sync-guard: SHARED — the witness's storage roots (none in a process nobody set)
+const DOOR = require('./mount-door.js'); const { isMainThread } = require('worker_threads');
 
 const SESSIONS_DIR = path.join(os.homedir(), '.claude', 'sessions');
 
@@ -39,8 +40,13 @@ function cwdToProjectDir(cwd) {
 // lane hub-fuse-sync-guard: the decode probes the disk one candidate at a time — on a STORAGE mount (src/storage-path.js)
 // it never does (GET /api/sessions runs it on the main thread): a mount point itself is taken as there, anything below
 // it is not probed and the rest of the name is kept as it reads.
-const probeCandidate = (p) => { const r = SP.storageRootOf(p); return r ? p === r.root : fs.existsSync(p); };
-function recoverCwdFromProjDir(projDir) {
+// 主开发 r18901: nor on a NETWORK mount from the hub's own thread (the one list built there when its worker is not up in time): the
+// worker's next list has the name in full. And nowhere where the mount door says that nothing answers.
+const probeCandidate = (p, onLoop) => {
+  const at = SP.rootOf(p), r = SP.storageRootOf(p) || (onLoop && at && at.kind === 'network' ? at : null);
+  return r ? p === r.root : !DOOR.blocked(p) && fs.existsSync(p);
+};
+function recoverCwdFromProjDir(projDir, { onLoop = isMainThread } = {}) {
   const parts = projDir.replace(/^-/, '').split('-');
   let current = '/';
   for (let i = 0; i < parts.length; i++) {
@@ -48,14 +54,14 @@ function recoverCwdFromProjDir(projDir) {
     let found = false;
     for (let j = parts.length; j > i; j--) {
       const segment = parts.slice(i, j).join('-');
-      if (probeCandidate(path.join(current, segment))) {
+      if (probeCandidate(path.join(current, segment), onLoop)) {
         current = path.join(current, segment); i = j - 1; found = true; break;
       }
-      if (probeCandidate(path.join(current, '.' + segment))) {
+      if (probeCandidate(path.join(current, '.' + segment), onLoop)) {
         current = path.join(current, '.' + segment); i = j - 1; found = true; break;
       }
       const underscored = parts.slice(i, j).join('_');
-      if (underscored !== segment && probeCandidate(path.join(current, underscored))) {
+      if (underscored !== segment && probeCandidate(path.join(current, underscored), onLoop)) {
         current = path.join(current, underscored); i = j - 1; found = true; break;
       }
     }

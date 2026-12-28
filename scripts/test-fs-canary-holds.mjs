@@ -360,7 +360,7 @@ console.log('§9 A VIEW IS CLASSED BY WHAT IT SHOWS (lane mount-class-by-source)
   ok(refused('p', path.join(P, 'f')) === P && rowAt(P).name === 'Pview' && rowAt(P).kind === 'storage' && line('p').endsWith('the mount «mnt-p»'), `CONTROL: a product storage row on a bindfs (over the same NFS) stays storage — refused, named as the product row it is: ${line('p')}`);
   // (c) EVERY storageRootOf CALLER, as a row: after the move a project path answers what it answered before (null)
   const CALLERS = [
-    ['src/sessions-assemble.js', 'realCwdOf — the realpath of a session\'s cwd (B-891e: built in the sessions sweep worker)', PROJ],
+    ['src/sessions-assemble.js', 'realCwdOf — a session\'s folder on a storage is matched as written; any other\'s real path is a fact handed in (主开发 r18901)', PROJ],
     ['src/task-groups.js', '_realOf (membership) / _listContextFiles / _kindOf / _stat / _readText (a context row)', PROJ],
     ['src/session-store.js', 'probeCandidate — the transcript-folder decode', PROJ],
     ['src/server/browser-env.js', 'a project\'s agent-browser.json', path.join(PROJ, 'agent-browser.json')],
@@ -374,8 +374,11 @@ console.log('§9 A VIEW IS CLASSED BY WHAT IT SHOWS (lane mount-class-by-source)
   const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = d + '/' + e.name; if (e.isDirectory()) walk(rel); else if (e.name.endsWith('.js') && rel !== 'src/storage-path.js' && /\bstorageRootOf\(/.test(fs.readFileSync(path.join(REPO, rel), 'utf8'))) callers.push(rel); } };
   walk('src');
   ok(JSON.stringify(callers.sort()) === JSON.stringify(CALLERS.map((c) => c[0]).sort()), `every storageRootOf caller in src/ is a row here (a new caller without a row is red): ${callers.join(' ')}`);
-  const dec = SS.recoverCwdFromProjDir(PROJ.replace(/[/._]/g, '-'));
-  ok(dec === PROJ, `the transcript-folder decode after the move probes the view again: ${dec.slice(S.length)}`);
+  const dec = SS.recoverCwdFromProjDir(PROJ.replace(/[/._]/g, '-'), { onLoop: false }), looks = [], realEx = fs.existsSync;
+  ok(dec === PROJ, `the transcript-folder decode after the move probes the view again, in the list's worker: ${dec.slice(S.length)}`);
+  fs.existsSync = (p) => { if (String(p).startsWith(WS + '/')) looks.push(p); return realEx(p); };
+  let decHub = ''; try { decHub = SS.recoverCwdFromProjDir(PROJ.replace(/[/._]/g, '-')); } finally { fs.existsSync = realEx; }
+  ok(looks.length === 0 && decHub.startsWith(WS + '/'), `主开发 r18901: from the hub's own thread (the one list built there) nothing under a network mount is probed: ${looks.length} looks, the rest as it reads (${decHub.slice(S.length)})`);
   // THE HOLD WORDS on each of the three view rows: a real ≥ 120 ms sync read (a FIFO a child fills) under each view — the
   // witness words the hold (its default onHeld: the canary line); the storage view's hold runs with the guard off
   let nf = 0;
@@ -489,7 +492,7 @@ console.log('§9 A VIEW IS CLASSED BY WHAT IT SHOWS (lane mount-class-by-source)
     };
     const firstCat = await firstRead(DS, 'tool-b1425-first', 'ds10');
     ok(firstCat && firstCat.available === true && firstCat.path === path.join(NB, 'tool-b1425-first'), `§10 the FIRST catalog read finds a program that lives only in the NFS view's dir: ${firstCat ? `available ${firstCat.available}, ${firstCat.path && firstCat.path.slice(S.length)}` : 'no row'}`);
-    const noWait = fs.readFileSync(path.join(REPO, 'src/desktop-serve.js'), 'utf8').replace('  async function landExecs() {\n    if (typeof display.landMounts !== \'function\') return;', '  async function landExecs() {\n    return;');
+    const noWait = fs.readFileSync(path.join(REPO, 'src/desktop-serve.js'), 'utf8').replace('  async function landExecs() {\n', '  async function landExecs() {\n    return;\n');
     const DSo = M.load('src/desktop-serve.js', noWait, 'b1425-nowait');
     const firstOld = await firstRead(DSo, 'tool-b1425-first-old', 'ds10o');
     ok(firstOld && firstOld.available === false, `CONTROL (no wait for the landing): the first catalog read says ${firstOld ? `«${firstOld.reason}»` : 'no row'} for that program ⇒ RED`);

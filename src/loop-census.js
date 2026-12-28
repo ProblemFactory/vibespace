@@ -194,7 +194,7 @@ const OWNERS = Object.freeze([
       name('history-census'),   // E8 cut (ii) unit 1 (主开发 r15227 / r15240): what a window of the newest cards would leave above it, by the characters the cards hold — the walk, the closed words, the journal's lines (PURE; history-release, the memory sampler)
       name('settings-file-words'),   // B-8dcf part two: a person's own settings file at a claude start (PURE; the adapter, the create, jobs wiring)
       name('attach-read'),   // lane resume-all-paced L3: every attach reads a codex history off the loop, acked while it waits (ws-handler)
-      name('webui-pids'),   // lane hub-loop-stalls unit 1 of (g) (主开发 r6456): the hub's pid set in ONE pass off the loop (server.js refreshWebuiPids; the readers that judge await it)
+      name('webui-pids|real-cwds'),   // lane hub-loop-stalls unit 1 of (g) (主开发 r6456): the hub's pid set in ONE pass off the loop (server.js refreshWebuiPids; the readers that judge await it)
       name('transcript-tail'),   // row B-1c52: a transcript followed as it grows, off the loop — the helpers' watch, the cards of a live terminal
       name('terminal-cards'),   // row B-1c52: the cards of a live terminal, drawn from its conversation's file and going on with it while a page shows them
       name('subagent-transcript'),   // lane lg-recovery (主开发 r2374): a finished agent's transcript found and read off the loop — the sub-agent attach, the route, the live watcher's finder

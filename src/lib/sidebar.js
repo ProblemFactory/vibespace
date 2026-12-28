@@ -13,6 +13,7 @@ import { installSidebarWorkbench } from './sidebar-workbench.js';
 import { installSidebarColumn } from './sidebar-column.js'; // lane duo-build-1: the regular class's list column (one stream of rows)
 import { installSidebarTasks, SESSION_STATE_META } from './sidebar-tasks.js';
 import { installSidebarTeam } from './sidebar-team.js'; // row B-5418: a team in the list of Task Groups
+import { keepRealCwds } from '../task-membership.js'; // PURE (主开发 r18901): a row whose folder's real path is not read yet keeps the one the list before had
 import { openRefreshLive, REFRESH_ICON } from './refresh-live.js'; // lane refresh-live-sessions: the list's ⋯ menu entry 「刷新所有活着的会话」
 import { isStoppedBy, filterWords as stoppedFilterWords, stillWalled } from '../stopped-by.js'; // lane auto-resume-bulk: the «因限额/过载停止 (N)» filter + the menu's count
 import { locateVerdict } from '../locate-verdict.js'; // B-b842: the sessions list's ONE filter predicate — the list draws what it shows, Locate names what drops a row
@@ -1296,7 +1297,7 @@ class Sidebar {
         } else if (sessions) {
           this._paintedSeq = seq;
           const wasStale = (this._pollFails || 0) >= SESSION_POLL_STALE_AFTER;
-          this._systemSessions = sessions;
+          this._systemSessions = keepRealCwds(sessions, this._systemSessions);
           this._lastPollOkAt = Date.now();
           this._pollFails = 0; this._pollError = '';
           const staleKey = (x) => (x ? `${x.since}|${!!x.paused}|${x.running != null}` : ''), staleMoved = staleKey(this._hubStale) !== staleKey(hubStale);   // r3 (S2): its presence + since, not its count; the -cure's read (S4): + a pause or a running sweep starting / ending
@@ -1487,7 +1488,7 @@ class Sidebar {
     // The suffix is DERIVED from LIVE_SESSION_FACTS so the drift guard covers
     // the render gate too — a new payload key must choose gate-or-carry there.
     // r11158 hunt: `moving` (a stopped row whose move is not finished — the card's «Move not finished» line) gates the render too
-    const digest = JSON.stringify(this._allSessions.map(s => `${this._getSessionStateKey(s)}:${s.status}:${s.name || ''}:${s.webuiName || ''}:${s.webuiId || ''}:${s.runsIn || ''}:${s.agentKind || 'primary'}:${s.agentRole || ''}:${s.agentNickname || ''}:${s.moving === true ? 'moving' : ''}:${s.pidStart || ''}${liveFactsDigestPart(s)}`).sort());
+    const digest = JSON.stringify(this._allSessions.map(s => `${this._getSessionStateKey(s)}:${s.status}:${s.name || ''}:${s.webuiName || ''}:${s.webuiId || ''}:${s.runsIn || ''}:${s.agentKind || 'primary'}:${s.agentRole || ''}:${s.agentNickname || ''}:${s.moving === true ? 'moving' : ''}:${s.realCwd || ''}:${s.pidStart || ''}${liveFactsDigestPart(s)}`).sort());   // `realCwd`: a row's real path may come a list later (主开发 r18901), and a Task Group is drawn by it
     if (digest === this._sessionDigest) { this._saysMoved?.(); return; }   // row B-1c52: a terminal's word alone moved
     this._sessionDigest = digest;
     this._updateBackendFilterBtn(document.getElementById('backend-filter'));

@@ -2988,15 +2988,20 @@ function registerWsHandler(wss, ctx) {
               // via Escape → drop the record); remote is best-effort.
               const pe = session._pendingEditor;
               if (pe) {
-                let live = true;
-                if (!pe.host && !SP.storageRootOf(pe.filePath)) { try { live = fs.existsSync(pe.filePath); } catch { live = false; } } // lane hub-fuse-sync-guard: on a storage mount best-effort like remote (never a stat from the loop)
-                if (Date.now() - (pe.at || 0) > 24 * 3600 * 1000) live = false;
-                if (live) {
-                  ws.send(JSON.stringify({ type: 'editor-open', filePath: pe.filePath, signalPath: pe.signalPath, sessionId: data.sessionId, host: pe.host || null }));
-                } else {
-                  session._pendingEditor = null;
-                  try { if (session.sockName) writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), pendingEditor: null }); } catch {}
-                }
+                const settle = (live) => {
+                  if (session._pendingEditor !== pe) return;   // it was settled, or another took its place, while the file was looked for
+                  if (Date.now() - (pe.at || 0) > 24 * 3600 * 1000) live = false;
+                  if (live) {
+                    if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'editor-open', filePath: pe.filePath, signalPath: pe.signalPath, sessionId: data.sessionId, host: pe.host || null }));
+                  } else {
+                    session._pendingEditor = null;
+                    try { if (session.sockName) writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), pendingEditor: null }); } catch {}
+                  }
+                };
+                // lane hub-fuse-sync-guard: on a storage mount best-effort like remote (never a stat from the loop). 主开发 r18901: any other is
+                // looked for beside the loop, bounded: only «not there» settles the edit; a folder that does not answer leaves it as it stands
+                if (pe.host || SP.storageRootOf(pe.filePath)) settle(true);
+                else require('./server/browser-env-line.js').look(pe.filePath, (f) => fs.promises.stat(f), { ms: 2000 }).then(() => settle(true), (e) => settle(!['ENOENT', 'ENOTDIR'].includes(e && e.code)));
               }
             }
           } else if (data.viewOnly && (data.backendSessionId || data.claudeSessionId)) {
