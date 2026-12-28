@@ -73,7 +73,7 @@ await Promise.all([
     a.t.raw(`\n${'x'.repeat(300 * 1024)}\n`); await a.until(() => a.lines('refused').length === 1, 'a refusal'); ok(J(a.lines('refused').map((o) => [o.asked, o.code])) === J([['', 'too-long']]), 'a line of the hub that is too long is refused by name, not kept', a.lines('refused'));
     a.t.raw(`\n${'x'.repeat(256 * 1024 + 10)}\n`); await a.until(() => a.lines('refused').length === 2, 'another refusal'); ok(a.lines('refused')[1].code === 'too-long', '…also where only its last piece makes it so', a.lines('refused'));
     const no = await a.t.session.keys('E'), yes = await a.t.session.keys('z'); ok(no.type === 'refused' && no.code === 'not-written' && yes.type === 'pressed', 'a key the terminal did not take: it is said, and the next one goes in', [no, yes]);
-    const plan = await a.t.session.play([{ stands: [], write: ['E'], then: [{ nowhere: 'no such row', how: 'is' }], ms: 300 }]); ok(plan.state === 'stopped' && plan.why === 'not-written' && plan.wrote === 0, 'and a plan whose bytes it did not take ends there: it is not done, and nothing was written', plan);
+    const plan = await a.t.session.play([{ stands: [{ nowhere: 'no such row', how: 'is' }], write: ['E'], then: [{ row: { end: 1 }, is: 'never printed' }], ms: 300 }]); ok(plan.state === 'stopped' && plan.why === 'not-written' && plan.wrote === 0, 'and a plan whose bytes it did not take ends there: it is not done, and nothing was written', plan);
     a.came('Ask')[0].reply({ yes: 1 }); await a.until(() => a.has(/^ask 1 200 /), 'the answer'); ok(a.row(/^ask 1/) === 'ask 1 200 {"yes":1}', 'and what was held before all that is answered as ever', a.screen());
   }, { wrapper: small, loses: true }),
   world('kept', async (a) => {
