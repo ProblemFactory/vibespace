@@ -6,6 +6,7 @@
 //     and at the first line of its own log; the same window while the groups cannot be read. It stands, and NOTHING IS SENT.
 //   NOBODY LEFT IT: the page goes to the back (another tab in front), the window is closed on another device. Nothing is sent; back, then left: sent, once.
 //   REFUSED, or no hub: the words come back and it is said why; «Saved…» stands behind a yes alone.
+//   (seen in a picture of it) A LINE the page hears behind the hub's answer is one row.
 //   …and the other boxes that save as they are left: a Context row's key file, the Backlog's «+ Park an item».
 // Run: node scripts/test-typed-stands-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import { stillPresser } from './scratch.mjs';
@@ -15,7 +16,7 @@ const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, pres
   'blur-commit.js': [["left(input, () => commit('blur')); });", "afterPointerUp(() => commit('blur')); });"], ['export function left(input, fn) {\n', 'export function left(input, fn) {\n  if (fn) { afterPointerUp(fn); return; }\n']],   // every «blur» a leaving
   'task-detail.js': [NO_TYPE, ["from './task-log.js';", "from './task-log-before.js';"], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();'],
     ['if (await writeRows(rows)) return;', 'await writeRows(rows); if (rows) return;'], ["add.value = keyTyped.get(rk) || '';", '']],
-  'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (!r || r.error) {', 'if (r && r.error) {'], ['state.noteEnds?.(); parkEnds(); ', '']],
+  'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (!r || r.error) {', 'if (r && r.error) {'], ['state.noteEnds?.(); parkEnds(); ', ''], ['return older.list.filter((p) => !has.has(keyOf(p))).concat(live); };', 'return older.list.concat(live); };']],
 }, late: {   // r18889: «is it drawn» asked too late, behind the press that hides its pane
   'blur-commit.js': [['if (inUse(input) || !drawn(input)) return;', 'if (inUse(input)) return;'], ['if (input.isConnected !== false) afterPointerUp(', 'if (input.isConnected !== false && drawn(input)) afterPointerUp(']],
   'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-late.js';"]],
@@ -78,6 +79,15 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
   ok(holds(() => K.sent.length === 0 && K.after.length === 0 && K.words === HALF && !K.inTheGroup), 'the groups cannot be read: nothing is sent, and the half sentence is in its box when they read again', K);
   ok(holds(() => K.boxWent && K.boxBack && K.caret === true && K.parked === HALF), 'the groups cannot be read: …half an item in the Backlog\'s box is kept as well, and the caret stays where the person went meanwhile', K);
   ok(holds(() => J(L.sent) === J([HALF]) && L.words === ''), 'the groups cannot be read: RED: it is sent, and gone from the box', L);
+}
+// ── (seen in a picture of this suite) A LINE THE PAGE HEARS BEHIND THE HUB'S ANSWER ──
+{
+  const [N, O] = await scene('the log opened before the page heard the line:', async (s, now) => {
+    const id = await group(now ? 'late-line-now' : 'late-line-before'), rows = () => evalJs(`[...document.querySelectorAll('.task-log-act')].map((r) => (r.textContent.match(/the (first|second)/) || [''])[0])`); await line(id, 'the first', 'one');
+    await run(`app.sidebar._taskById(${J(id)}).progress = []`); await openLog(now, id); s.asked = await until(`document.querySelectorAll('.task-log-act').length === 1`, 5000); s.older = await rows(); await line(id, 'the second', 'one'); await sleep(400); s.rows = await rows(); if (now) await shot('log-one-row');
+  });
+  ok(holds(() => all([N, O], (s) => s.asked && J(s.older) === J(['the first']))), 'the log opened before the page heard the line: premise, both: the hub answered with it', [N, O]);
+  ok(holds(() => J(N.rows) === J(['the second', 'the first']) && O.rows.filter((x) => x === 'the first').length > 1), 'the log opened before the page heard the line: once it hears it, one line is one row; RED: it stands there twice or more', [N.rows, O.rows]);
 }
 // ── NOBODY LEFT IT ──
 {

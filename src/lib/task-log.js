@@ -321,7 +321,8 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
   // (newest first: older = further down) — a sentinel row one screen ahead becomes a skeleton row while a page is
   // read, and its rows join the same keyed paint (Find, Select…, Clear selected act on them too). No button. ──
   const older = { list: [], done: false, busy: false, gen: 0, pending: 0, clearedAt: (task && task.archiveClearedAt) || 0 };
-  const allEntries = () => older.list.concat(task.progress || []);
+  // (opened before the page heard the group's first lines, the archive's page holds what the live list brings a moment later: one line, one row)
+  const allEntries = () => { const live = task.progress || [], has = new Set(live.map(keyOf)); return older.list.filter((p) => !has.has(keyOf(p))).concat(live); };
   const moreEl = document.createElement('div');
   moreEl.className = 'task-log-older';
   moreEl.setAttribute('aria-hidden', 'true');

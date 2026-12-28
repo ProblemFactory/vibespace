@@ -109,7 +109,12 @@ export async function typedPage(name, { copies, probe, synced = false }) {
   };
   const all = (xs, f) => xs.every(f), holds = (f) => { try { return f() === true; } catch { return false; } };   // (a scene that did not run to its end is red by its premise, and the walk goes on)
   const group = async (title) => { const dir = path.join(GROUPS, title); fs.mkdirSync(dir, { recursive: true }); return evalJs(`(async () => { const r = await (await __ts.real('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${J(J({ title, contextDir: dir }))} })).json(); for (let i = 0; i < 60 && !app.sidebar._taskById(r.task.id); i++) await new Promise((z) => setTimeout(z, 100)); return r.task.id; })()`); };
-  const line = (id, note, session) => run(`await __ts.real('/api/tasks/${id}/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${J(J({ note, session }))} })`);
+  /** a line of a conversation in a group's log. On the page as well: one that comes late draws the tab anew under the scene's next step */
+  const line = async (id, note, session) => {
+    await run(`await __ts.real('/api/tasks/${id}/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${J(J({ note, session }))} })`);
+    if (!await until(`(app.sidebar._taskById(${J(id)})?.progress || []).some((p) => p.note === ${J(note)})`, 8000)) missed.push(`the page heard no «${note}»`);
+    await sleep(300);
+  };
   /** the scenes' end: nothing uncaught in the page, where the pictures are, the count */
   const end = () => { ok(pageErrors.length === 0, 'no uncaught error in the page', pageErrors.slice(0, 5)); console.log(`  pictures in ${SHOTS}`); report(); };
   return { ok, end, J, sleep, GROUPS, CDP_PORT, target, cdp, evalJs, until, run, shot, press, type, key, val, text, inUse, over, sent, sends, noToasts, scene, all, holds, group, line, missed: { clear: () => { missed = []; } } };
