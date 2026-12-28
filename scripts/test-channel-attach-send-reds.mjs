@@ -151,7 +151,7 @@ ok(verdictOf(legRed(r1PureLegs(polCopy('no-held', '  if (held + adding <= ATTACH
   const OF_WAS = "const OF = require('../channel-outbox-files.js');", OFSRC = SRC('src/channel-outbox-files.js'), files = (tag, from, to) => engCopy(tag, OF_WAS, `const OF = require(${JSON.stringify(M.write('src/channel-outbox-files.js', anchored(OFSRC, from, to, tag), tag))});`);
   const away = async (tag, engineMod) => Object.fromEntries((await awayLegs(await rig('away-' + tag, { engineMod, bare: true }))).map(([n, p, d]) => [n.slice(5, 6), { p, d: JSON.parse(d) }]));
   const loop = await away('loop', files('away-loop', 'names = await fs.promises.readdir(filesRoot(root));', 'names = fs.readdirSync(filesRoot(root));'));
-  ok(!loop[1].p && loop[1].d.stood.length === 3, 'control: the listing as the release makes it: it stands on the loop at each of the three minutes, and every page of the hub with it', JSON.stringify(loop[1]));
+  ok(!loop[1].p && loop[1].d.stood[0] === 'readdirSync' && loop[1].d.asks === 0, 'control: the listing as the release makes it stands on the loop, and every page of the hub with it', JSON.stringify(loop[1]));   // (at how many of the three minutes is the disk's word: what the first one took away may still be on its way at the next)
   const each = await away('each', engCopy('away-each', '    if (sweepOut) return [];\n', ''));
   ok(!each[1].p && each[1].d.asks === 3, 'control: a sweep that does not ask whether one is out: a listing a minute waits for that drive', JSON.stringify(each[1]));
   const then = await away('then', engCopy('away-then', 'records: sweptRecords,', 'records: ((was) => () => was)(sweptRecords()),'));
