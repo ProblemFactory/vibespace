@@ -27,7 +27,7 @@
 // PURE: imports only src/rewind-cut.js (PURE → PURE: the person rule, the cut and the request prefix — the part the
 // normalizer, and so the device agent, carries); touches no I/O.
 
-const { REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, inSaidOrder, isSummary, wasRead, lastSeenIdOf, newestShown, cutOf } = require('./rewind-cut.js');
+const { REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, inSaidOrder, isSummary, isClearLine, wasRead, lastSeenIdOf, newestShown, cutOf } = require('./rewind-cut.js');
 
 // Our refusal reasons, each with its CLASS — the page words a class (busy: after the turn; resume: start the
 // conversation first; cannot: this point cannot be taken back; moved: the conversation changed under the press).
@@ -184,7 +184,7 @@ function rewindPlanOf(checkpoints, messages, targetId, state = {}) {
   let prompts = left ? left.prompts : 0, turns = left ? left.turns : 0;
   for (let i = goes ? 0 : at < 0 ? early : at; i < list.length; i++) {
     const m = list[i];
-    if (!m || m.rewound || m.noticeKind === 'rewound' || (goes ? !goes.has(m.id) : isSummary(m))) continue;
+    if (!m || m.rewound || m.noticeKind === 'rewound' || isClearLine(m) || (goes ? !goes.has(m.id) : isSummary(m))) continue;
     ids.push(m.id);
     if (isPersonPrompt(m)) prompts++;
     // EVERY turn that goes — the person's, and the ones somebody else opened (a task notification, a peer's message,
@@ -257,4 +257,4 @@ function rewindAnswerOf(granularity, reply) {
   return { ok: false, reason: 'not-offered', cls: 'cannot', retry: false, text: null, prefillText: null };
 }
 
-module.exports = { newestGoingOf, REWIND_REFUSALS, DOOR_REASONS, CLAUDE_REWIND_REASONS, ANSWER_CLASSES, GRANULARITIES, REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, POINT_FIELDS, targetIdOf, isPersonPrompt, rewindVerdict, rewindPointOf, newestSeenOf, inSaidOrder, isSummary, rewindPlanOf, rewindAnswerOf, cutOf, textOf };
+module.exports = { newestGoingOf, REWIND_REFUSALS, DOOR_REASONS, CLAUDE_REWIND_REASONS, ANSWER_CLASSES, GRANULARITIES, REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, POINT_FIELDS, targetIdOf, isPersonPrompt, rewindVerdict, rewindPointOf, newestSeenOf, inSaidOrder, isSummary, isClearLine, rewindPlanOf, rewindAnswerOf, cutOf, textOf };

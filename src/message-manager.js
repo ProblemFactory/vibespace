@@ -14,7 +14,7 @@
  */
 
 const { rewoundByRecord, applyRewound, rewoundOp } = require('./rewind-ops.js');
-const { cutOf, withPress, pressesAmong, isPersonPrompt, isSummary, isBoundary, carriedOver, wasRead, Chain, rowOfChain, saysNoLeaf, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
+const { cutOf, withPress, pressesAmong, isPersonPrompt, isSummary, isBoundary, carriedOver, lastSeenIdOf, Chain, rowOfChain, saysNoLeaf, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
@@ -1306,7 +1306,7 @@ class MessageManager extends MessageWindow {
     if (emit) this._emit({ op: 'edit', id: m.id, fields: { uuid } });
   }
 
-  /** A COMPACTION LEFT MESSAGES BEHIND (row B-16b9): of those the program has read, each that is not in `held` says so (`compacted`), in the list and among the rows of the cards that left it; no rewind goes
+  /** A COMPACTION LEFT MESSAGES BEHIND (row B-16b9): of those the program has read, and those of which nobody knows whether it has («Not confirmed»), each that is not in `held` says so (`compacted`), in the list and among the rows of the cards that left it; no rewind goes
    *  there (src/rewind-door.js). One that waits unread (afloat), or has no record's id yet, is not judged: the program reads it behind the boundary (the id is said as the wrapper hands the message over,
    *  data/bin/chat-wrapper.js submitUser, on the road the boundary comes by). `border` = the boundary's own id, `met` = those of all that a load met: one heard again (the stream's copy of one the file had, the
    *  late lines of a bridge that stood still) judges nobody, for messages were said since. A page's converter is told of none: a page's card is the list's own, or a row's (src/server/card-lines.js asHeld) */
@@ -1316,7 +1316,7 @@ class MessageManager extends MessageWindow {
     this._border = { met: [...was, ...met, border], carried };   // whom it carried over is asked for once more by the rows of what stands above a list that begins inside its file (src/server/short-load.js)
     if (!held) return;   // whom it kept is not known: nobody is said to be gone, and it is one that was met
     const live = new Set(this._afloat), ids = this._leftRows ? this._leftRows.compactAway(held) : [];
-    for (const m of this.messages) if (wasRead(m) && !m.compacted && m.beforeClear !== true && !held.has(m.uuid) && !live.has(m) && !isSummary(m)) { m.compacted = true; if (isPersonPrompt(m)) ids.push(m.id); }
+    for (const m of this.messages) if (m && m.role === 'user' && m.uuid && !m.compacted && m.beforeClear !== true && !held.has(m.uuid) && !live.has(m) && !isSummary(m)) { m.compacted = true; if (isPersonPrompt(m)) ids.push(m.id); }
     if (emit && ids.length) this._emit({ op: 'meta', subtype: 'compacted-away', data: { ids } });   // the pages take their button away: of those that had one
   }
 
@@ -1981,7 +1981,12 @@ class MessageManager extends MessageWindow {
       }
       if (unknown) this._noteUnknownRecord('system', raw.subtype, raw, emit); // 2.369.119: a card, not a breadcrumb
     }
-    if (emit && isBoundary(raw)) this.compactAway({ border: raw.uuid || null, held: carriedOver(raw, this.messages) }, true);   // live alone: a load says it at its end (src/normalizers.js rebuildHistory)
+    if (emit && isBoundary(raw)) {   // live alone: a load says it at its end (src/normalizers.js rebuildHistory)
+      // A PERSON's OWN /compact is the newest message the program has read, and it writes that one BEHIND the boundary: a load holds it, and so does this (主开发 r18625)
+      const held = carriedOver(raw, this.messages), own = held && (raw.compact_metadata || raw.compactMetadata || {}).trigger === 'manual' ? lastSeenIdOf(this.messages.filter((m) => !this._afloat.includes(m))) : null;
+      if (own) held.add(own);
+      this.compactAway({ border: raw.uuid || null, held }, true);
+    }
     // A LATE ALLOW THAT DID NOT RUN (2.1.328, B-9ff2's remainder): the card the person pressed says so — after the breadcrumb, so a copy
     // that unlists the subtype still leaves its trace; before the task path, which this record's call id would otherwise enter
     if (raw.subtype === 'late_allow_not_run') { this._processLateAllowNotRun(raw, emit); return; }

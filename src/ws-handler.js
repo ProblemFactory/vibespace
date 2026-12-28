@@ -1933,7 +1933,7 @@ function registerWsHandler(wss, ctx) {
           const { nowNamed } = require('./server/card-lines.js'), due = SHORT.awaited(activeSessions.get(data.sessionId), nowNamed(activeSessions.get(data.sessionId), data.msgId));   // its row is on its way: waited for (主开发 r18380)
           const came = !due || await due, session = activeSessions.get(data.sessionId);
           const r = !came ? { ok: false, reason: 'rebuilding', cls: 'busy' } : require('./server/rewind-requests.js').requestRewind({ session, msgId: data.msgId, lastSeenUuid: data.lastSeenUuid, shownTo: data.shownTo, by: ws._personPage === true ? byOfWs(ws) : null, reqId: typeof data.reqId === 'string' ? data.reqId : null, dryRun: data.dryRun === true, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null, expectTurns: Number.isFinite(data.expectTurns) ? data.expectTurns : null });
-          try { ws.send(JSON.stringify({ type: 'rewind-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r, ...(r.reason === 'target-not-found' && SHORT.rowless(session) ? { noRows: true } : {}) })); } catch { }
+          try { ws.send(JSON.stringify({ type: 'rewind-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r, ...(r.reason === 'target-not-found' && SHORT.rowless(session) ? { noRows: true } : {}), ...(r.reason === 'target-not-found' && SHORT.cleared(session) ? { reason: 'not-a-point', cls: 'cannot' } : {}) })); } catch { }
           break;
         }
 
@@ -1943,7 +1943,7 @@ function registerWsHandler(wss, ctx) {
           const due = data.dryRun === true ? SHORT.awaited(session, require('./server/card-lines.js').nowNamed(session, data.msgId)) : null, confirm = () => D.filesConfirmOf({ session: activeSessions.get(data.sessionId) || session, msgId: data.msgId, by, hosts, conv });   // …as the confirm it stands in
           const job = data.dryRun === true ? (due ? due.then(confirm) : confirm())
             : D.pressFiles({ session, msgId: data.msgId, by, hosts, conv, choice: data.choice, drawn: data.drawn || null, lastSeenUuid: data.lastSeenUuid, shownTo: data.shownTo, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null, expectTurns: Number.isFinite(data.expectTurns) ? data.expectTurns : null, reqId: typeof data.reqId === 'string' ? data.reqId : null });
-          const reply = (r) => { try { ws.send(JSON.stringify({ type: 'rewind-files-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r })); } catch { } };
+          const reply = (r) => { try { ws.send(JSON.stringify({ type: 'rewind-files-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r, ...(r.reason === 'target-not-found' && SHORT.cleared(session) ? { reason: 'not-a-point', cls: 'cannot' } : {}) })); } catch { } };
           job.then((r) => { reply(r); if (data.dryRun !== true) require('./server/rewind-kept-door.js').afterFilesPress(session, conv, r, { broadcastToSession, hosts, msgId: require('./server/card-lines.js').nowNamed(session, data.msgId), sid: data.sessionId }); }, (e) => { console.error('[rewind-files] the door failed:', e && e.message); reply({ ok: false, reason: 'door-failed', cls: 'failed' }); });   // a throw is said, never a silent page
           break;
         }

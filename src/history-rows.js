@@ -215,11 +215,11 @@ class HistoryRows {
   settle(i, card, line = null) {
     const id = this._idOf(card);
     if (this.written !== this.n || !id || !ROLES.includes(card.role) || !(i >= 0 && i < this.n) || !(this.flags[i] & OWED)) return false;
-    const at = this.idOf(i) === card.id ? this.idAt[i] : this._write(id), had = this.marks[i], known = this.lines[i], left = this.flags[i] & COMPACTED;
+    const at = this.idOf(i) === card.id ? this.idAt[i] : this._write(id), had = this.marks[i], known = this.lines[i], left = this.flags[i] & (COMPACTED | BEFORE);
     this.side.delete(this.idAt[i]);
     this._put(i, at, id, card, Number.isInteger(line) ? line : Number.isInteger(card.srcLine) ? card.srcLine : known, false);
     if (had) this.marks[i] = had; else if (this.marks[i]) this.struck++;
-    this.flags[i] |= left;   // a compaction came while it was owed: the row alone was told
+    this.flags[i] |= left;   // a compaction or a clear came while it was owed: the row alone was told
     return true;
   }
 
@@ -272,7 +272,7 @@ class HistoryRows {
     if (!(i >= 0 && i < this.n)) return null;
     const out = { target: new Row(this, i), count: 0, prompts: 0, turns: 0, last: null }, m = new Row(this, i); let last = -1;
     for (; m._i < this.n; m._i++) {
-      if (this.marks[m._i] || m.noticeKind === 'rewound' || isSummary(m)) continue;
+      if (this.marks[m._i] || m.noticeKind === 'rewound' || isSummary(m) || isClearLine(m)) continue;
       out.count++;
       if (isPersonPrompt(m)) out.prompts++;
       if (startsATurn(m)) out.turns++;
@@ -286,7 +286,7 @@ class HistoryRows {
   /** a compaction came: of the messages to the agent among these rows, each that is not in `held` is behind it (src/message-manager.js compactAway, the same over the list) → the names of those that one could rewind to till now */
   compactAway(held) {
     const ids = [];
-    for (const m = new Row(this, 0); m._i < this.n; m._i++) if (ROLES[this.roles[m._i]] === 'user' && (this.flags[m._i] & (UUID | COMPACTED | BEFORE)) === UUID && wasRead(m) && !held.has(m.uuid) && !isSummary(m)) { this.flags[m._i] |= COMPACTED; if (isPersonPrompt(m)) ids.push(m.id); }
+    for (const m = new Row(this, 0); m._i < this.n; m._i++) if (ROLES[this.roles[m._i]] === 'user' && (this.flags[m._i] & (UUID | COMPACTED | BEFORE)) === UUID && !held.has(m.uuid) && !isSummary(m)) { this.flags[m._i] |= COMPACTED; if (isPersonPrompt(m)) ids.push(m.id); }
     return ids;
   }
   /** the newest message to the agent that left and that it has read (src/rewind-cut.js lastSeenIdOf), its place: a list may hold none, one long turn alone. -1: none */

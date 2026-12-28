@@ -162,6 +162,11 @@ function twins(M, seeds) {
   const went = (C) => C.cutOf(copyOf(list), cut).ids, over = (H2) => [0, 1, 2, 4, 6].flatMap((floor) => twin(H2, list, cut, floor, () => false)), all = J(list.map((m) => m.id)), rest = J(list.slice(1).map((m) => m.id));
   const OLD = M.load('src/rewind-cut.js', anchored(src('src/rewind-cut.js'), " || isClearLine(m) || (isSummary(m) && !(targetUuid", " || (isSummary(m) && !(targetUuid", 'a cut that takes the line'), 'takes-the-line'), got = [went(RC), went(OLD)];
   ok(J(got[0]) === rest && J(got[1]) === all, 'a rewind that takes all from the first card on leaves the line of a clear standing, and no other line of the hub\'s; RED: it is struck and counted with them', got);
+  // the plan asks of a question what the cut would take: the line stands behind it in the list, or among the rows
+  const before = [card(4, 'user'), card(5, 'assistant'), ...list], caps = require(path.join(REPO, 'src/backend-caps.js')).capsOf('claude').checkpoints, plan = (Door, floor, H2 = H) => { const t = floor ? trimmed(H2, before, floor) : null, p = Door.rewindPlanOf(caps, floor ? before.slice(floor) : before, before[0].id, { live: true, ...(t ? { rows: t.rows } : {}) }); return p.ok ? p.count : p.reason; };
+  const PLAIN = M.load('src/rewind-door.js', anchored(src('src/rewind-door.js'), "|| isClearLine(m) || (goes ?", '|| (goes ?', 'a plan that counts the line'), 'a-plan-that-counts-the-line'), DULL = M.load('src/history-rows.js', anchored(text, 'isSummary(m) || isClearLine(m)) continue;', 'isSummary(m)) continue;', 'rows that count the line'), 'rows-that-count-the-line');   // stale-pins: kept — the red copy's own text
+  const plans = [plan(RD, 0), plan(RD, 2), plan(RD, 4)], counts = [plan(PLAIN, 0), plan(PLAIN, 2), plan(RD, 4, DULL)];
+  ok(J(plans) === '[7,7,7]' && J(counts) === '[8,8,8]', 'and the question that is asked before counts what the cut takes, the line in the list or among the rows; RED, each alone: one more', { plans, counts });
   const bad = [['a cut over the rows that takes it', "|| isClearLine(m) || (isSummary(m) && !(isText", "|| (isSummary(m) && !(isText"], ['a row that forgets it', "    if (isClearLine(card)) f |= CLEAR_LINE;\n", '']].map(([what, from, to]) => over(M.load('src/history-rows.js', anchored(text, from, to, what), what.replace(/\W+/g, '-'))).length);
   ok(over(H).length === 0 && bad.every((n) => n > 0), 'the same where its card has left the list: its row says what it is; RED, each alone (the cut over the rows takes it; the row forgets it)', { over: over(H).slice(0, 2), bad });
 }
@@ -236,8 +241,8 @@ const GETTERS = Object.getOwnPropertyNames(H.Row.prototype).filter((k) => k !== 
   ok(beside.off.length === 0 && beside.points > 100 && beside.above > 10 && beside.older > 20 && Math.min(...beside.shown, ...beside.quoted) > 20, `the plan of a press on a list whose head left, asked of every card with the rows beside it, says the same as over the whole list: the counts, the newest message the agent read, what is drawn above; its ids are the list's alone (${beside.asked} asked, ${beside.points} of them a point, ${beside.older} whose newest message had left); so is the answer to a page that names the newest card it has shown and no message (refused ${beside.shown[0]}, taken ${beside.shown[1]}, taken by a card that had left ${beside.shown[2]}), and the newest that goes, which the confirm quotes from the list (${beside.quoted[0]}), or says to have left it (${beside.quoted[1]})`, { ...beside, off: beside.off.slice(0, 1) });
   const PM = mutantCopies('history-rows-plan', REPO), rowsBy = (what, from, to) => PM.load('src/history-rows.js', anchored(src('src/history-rows.js'), from, to, what), what.replace(/\W+/g, '-')), doorBy = (what, from, to) => PM.load('src/rewind-door.js', anchored(src('src/rewind-door.js'), from, to, what), what.replace(/\W+/g, '-'));
   const PLANS = [
-    ['rows that count a message taken back once more', (w) => [rowsBy(w, "if (this.marks[m._i] || m.noticeKind === 'rewound' || isSummary(m)) continue;", "if (m.noticeKind === 'rewound' || isSummary(m)) continue;"), RD]],
-    ['rows that count a compaction\'s summary', (w) => [rowsBy(w, "|| m.noticeKind === 'rewound' || isSummary(m)) continue;", "|| m.noticeKind === 'rewound') continue;"), RD]],
+    ['rows that count a message taken back once more', (w) => [rowsBy(w, "if (this.marks[m._i] || m.noticeKind === 'rewound' || isSummary(m) || isClearLine(m)) continue;", "if (m.noticeKind === 'rewound' || isSummary(m) || isClearLine(m)) continue;"), RD]],
+    ['rows that count a compaction\'s summary', (w) => [rowsBy(w, "|| m.noticeKind === 'rewound' || isSummary(m) || isClearLine(m)) continue;", "|| m.noticeKind === 'rewound' || isClearLine(m)) continue;"), RD]],
     ['a newest message that never reached the agent', (w) => [rowsBy(w, "=== 'user' && wasRead(m) && !isSummary(m)) return m._i;", "=== 'user' && m.uuid && !isSummary(m)) return m._i;"), RD]],
     ['a card a page has shown looked for in the list alone', (w) => [H, doorBy(w, 'return i >= 0 ? above + i : rows ? rows.findId(id) : -1; };', 'return i >= 0 ? above + i : -1; };')]],
     ['the newest message\'s place looked for in the list alone', (w) => [H, doorBy(w, 'return i >= 0 ? above + i : rows ? rows.newestReadAt() : -1; }', 'return i >= 0 ? above + i : -1; }')]],
@@ -500,9 +505,9 @@ console.log('— §4 a card owed stands in its row\'s place; the file\'s line at
   u.rows.stage(u.held.list[0]);
   const waits = u.rows.settle(2, late);
   u.rows.unstage();
-  u.rows.flags[2] |= 131072;   // a compaction came while it was owed (COMPACTED): its row was told, its card was not
+  u.rows.flags[2] |= 131072 | 32768;   // a compaction and a clear came while it was owed (COMPACTED, BEFORE): its row was told, its card was not
   const settled = u.rows.settle(2, late) && u.owed.delete('S:c2'), row = u.held.at(2);
-  ok(settled && row.compacted === true, 'what a compaction said to its row stands after that', [settled, row.compacted]);
+  ok(settled && row.compacted === true && row.beforeClear === true, 'what a compaction and a clear said to its row stands after that', [settled, row.compacted, row.beforeClear]);
   ok(waits === false && settled && u.held.cardAt(2) === null && J([row.id, row.uuid, row.batchOf, row.midTurn, row.queueState, row.srcLine, row.rewound, row.role]) === J([late.id, uuidOf(40), uuidOf(41), true, 'removed', 6, 'superseded', 'user']) && u.rows.struck === 1,
     'a card owed no longer is written anew into its row, all of it; never while staged rows wait', [row.id, row.uuid, row.batchOf, row.midTurn, row.queueState, row.srcLine, row.rewound, u.rows.struck]);
   ok(J(names(u.held)) === J(list.map((m, i) => (i === 2 ? late.id : m.id))) && u.held.find({ id: late.id }) === 2 && !u.rows.settle(2, late) && !u.rows.settle(1, u.cards[1]), 'the rows beside it are as they were; a row that is not owed is never settled', names(u.held));

@@ -169,7 +169,7 @@ const onWay = (mm) => { const way = mm ? asked.get(mm) : null; return way && way
 const onceMore = (session, mm) => { const f = failed.get(mm); if (!f || rowsFrom(session) === null) return null; f.n++; return f.go(); };
 const WAIT_MS = 12000;   // a page asks again after fifteen seconds
 /** A PRESS ON A MESSAGE THAT STANDS ABOVE THE LIST, WHILE ITS ROW IS ON ITS WAY, waits for it (the page says so meanwhile: src/lib/chat-view.js _rewindFromMessage) → null: there is nothing to wait for; else a promise, true = it is known now
- *  what is there (they came, or they never come), false = not yet (or the list was laid anew, and its rows are asked for with the next answer). WHERE THE READER WAS AWAY as they were asked for, a press asks once more, three of them at most: «still
+ *  what is there (they came, or they never come, or the chat was cleared: `cleared`), false = not yet (or the list was laid anew, and its rows are asked for with the next answer). WHERE THE READER WAS AWAY as they were asked for, a press asks once more, three of them at most: «still
  *  loading, try again» is true then, and is not said for good of a file that nobody can read */
 function awaited(session, id) {
   const mm = session && session._normalizer;
@@ -177,9 +177,12 @@ function awaited(session, id) {
   const way = onWay(mm) || onceMore(session, mm);
   if (!way) return null;
   let t = null;
-  return Promise.race([way.then((word) => word === 'home' || never.has(mm)), new Promise((r) => { t = setTimeout(() => r(false), WAIT_MS); })]).finally(() => clearTimeout(t));
+  return Promise.race([way.then((word) => word === 'home' || never.has(mm) || cleared(session)), new Promise((r) => { t = setTimeout(() => r(false), WAIT_MS); })]).finally(() => clearTimeout(t));
 }
 /** NO ROWS STAND ABOVE THIS LIST AND NONE COME (`never`, or the walk brought none that is not in the list): a page drawn while they were still has «Rewind to here» up there, and takes it away at the first press's answer (chat-view.js _noRows; r16782: no door offers what the press refuses) */
 const rowless = (session) => { const mm = session && session._normalizer, way = mm ? asked.get(mm) : null; return !!mm && TRIM.mayCut() && !(mm._leftRows && mm._leftRows.base > 0) && (way ? way.word === 'home' : never.has(mm)); };
 
-module.exports = { wants, above, may, owed, rowsFrom, bringRows, walkFor, due, onWay, awaited, rowless, WAIT_MS };
+/** …AND NONE COME FOR THE CHAT WAS CLEARED WHILE THEY WERE ON THEIR WAY (row B-8656): what stands up there is of the conversation before, and no «try again» helps a press on it (主开发 r18625) */
+const cleared = (session) => { const mm = session && session._normalizer, way = mm ? asked.get(mm) : null; return !!way && way.word === 'left' && mm.recordsFromStart === true; };
+
+module.exports = { wants, above, may, owed, rowsFrom, bringRows, walkFor, due, onWay, awaited, rowless, cleared, WAIT_MS };

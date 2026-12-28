@@ -37,7 +37,7 @@ const gone = (w) => people(w).filter((m) => m.compacted === true).map((m) => lin
 const FIVES = (from, to) => Array.from({ length: Math.ceil((to - from) / 5) }, (_, i) => from + 5 * i);
 
 /** the file's boundary as the program's output spells it */
-const stream = (b) => { const { compactMetadata: m = {}, timestamp, parentUuid, isSidechain, userType, cwd, sessionId, version, content, isMeta, level, ...rest } = b, p = m.preservedMessages; return { ...rest, session_id: 's', compact_metadata: { trigger: 'auto', pre_tokens: 1000, ...(p ? { preserved_messages: { anchor_uuid: p.anchorUuid, uuids: p.uuids, all_uuids: p.allUuids } } : {}) } }; };
+const stream = (b) => { const { compactMetadata: m = {}, timestamp, parentUuid, isSidechain, userType, cwd, sessionId, version, content, isMeta, level, ...rest } = b, p = m.preservedMessages; return { ...rest, session_id: 's', compact_metadata: { trigger: m.trigger || 'auto', pre_tokens: 1000, ...(p ? { preserved_messages: { anchor_uuid: p.anchorUuid, uuids: p.uuids, all_uuids: p.allUuids } } : {}) } }; };
 
 await section('§1 WHOM A COMPACTION CARRIED OVER', async () => {
   const head = HEAD(), kept = ids(head, 30, 40), cards = head.map((r) => ({ uuid: r.uuid })), at = (meta, of = C, list = cards) => { const s = of.carriedOver({ type: 'system', subtype: 'compact_boundary', ...meta }, list); return s === null ? null : [...s].filter((u) => u !== 'the-summary'); };
@@ -83,7 +83,7 @@ await section('§2 A LOAD', async () => {
   // a message the program was handed a moment ago: the output ring has it and the stamp of its record's id, the file no line of it yet
   const fresh = uid(), RING = [{ type: 'user', message: { role: 'user', content: 'and the buoy?' }, msgId: 'w-fresh', ...stampOf(when(300)), _fromWebui: true }, { type: 'frame_stamp', msg_id: 'w-fresh', cli_uuid: fresh }], LATE = [...NAMED, ...RING];
   const sent = async (by) => { const w = await loaded(LATE, { live: false, lines: false, ...(by ? { by } : {}) }), m = people(w).find((x) => x.uuid === fresh); return [gone(w).filter((l) => l >= 0), !!m && m.compacted === true]; };
-  const HASTY = require(copy(LOAD, 'of-no-line', [["require('./rewind-cut.js'); // PURE (row B-16b9)", `require(${J(copy(CUT, 'of-no-line', [["  for (const m of cards) if (m && m.role === 'user' && m.uuid && !above.has(m.uuid)) held.add(m.uuid);\n", '']]))}); // PURE (row B-16b9)`]])), kept = await sent(), hasty = await sent(HASTY);
+  const HASTY = require(copy(LOAD, 'of-no-line', [["require('./rewind-cut.js'); // PURE (row B-16b9)", `require(${J(copy(CUT, 'of-no-line', [["  cards.forEach((m, i) => { if (m && m.role === 'user' && m.uuid && !above.has(m.uuid) && !(i < line && (m.queueState === 'unconfirmed' || m.queueState === 'undelivered'))) held.add(m.uuid); });\n", '']]))}); // PURE (row B-16b9)`]])), kept = await sent(), hasty = await sent(HASTY);
   ok(J(kept) === J([FIVES(0, 30), false]) && hasty[1] === true, 'a message handed to the program, of which the file has no line yet: held; RED (only what the file has behind it is held): gone', { kept, hasty });
   // a stretch written a second time behind the compaction (files of an older program): the list draws each record at its first place, above it
   const AGAIN = talk({}, { again: [30, 31, 32, 33, 34, 35, 36] }), once = (all) => ONCE.listFacts(all, new Set(all.slice(42, 49)), { whole: true });
@@ -119,6 +119,20 @@ await section('§3 A COMPACTION WHILE IT RUNS', async () => {
     return [w, later2].map(gone);
   })();
   ok(J(opens[0]) === J([...FIVES(0, 30), 40]) && J(opens[1]) === J(opens[0]), 'a message that opened the very turn that compacted, and that the boundary does not name, is gone too, as a load of the same file says', opens);
+  // a /compact the person typed: the program writes that message behind the boundary (recorded: scripts/fixtures/claude-cli/2.1.358-terminal-rewinds.json), so it holds it. Live its id was said before
+  const typedOne = async (Of = null) => {
+    const head = HEAD(), b = boundary(when(100), { ...names(head, 30, 40), trigger: 'manual' }), own = typed(when(60), '/compact'), asLoaded = await loaded([...head, b, summary(when(100)), own], { live: false }), w = await loaded(head, { live: false }), mm = w.mm();
+    if (Of) mm._processSystem = Of.MessageManager.prototype._processSystem;
+    mm.processLive({ type: 'user', message: own.message, msgId: 'w-own', timestamp: own.timestamp, _fromWebui: true }); mm.processLive({ type: 'frame_stamp', msg_id: 'w-own', cli_uuid: own.uuid }); mm.processLive(stream(b)); w.recs = [...head, own];
+    return [w, asLoaded].map(gone);
+  };
+  const byHand = await typedOne(), judgedToo = await typedOne(as('the-command-too', [['      if (own) held.add(own);\n', '']]));
+  ok(J(byHand) === J([FIVES(0, 30), FIVES(0, 30)]) && J(judgedToo[0]) === J([...FIVES(0, 30), 40]), 'a /compact typed by the person is held by the compaction it asked for, as it comes and in a load alike; RED (it is judged like the others): its button goes till the next load', { byHand, judgedToo });
+  // one of which nobody knows whether it arrived («Not confirmed»), said before the compaction
+  const doubt = async () => { const head = HEAD(), w = await loaded(head, { live: false }), mm = w.mm(); mm.processLive({ type: 'user', message: { role: 'user', content: 'and the oar?' }, msgId: 'w-doubt', timestamp: new Date(when(50)).toISOString(), _fromWebui: true }); mm.processLive({ type: 'frame_stamp', msg_id: 'w-doubt', cli_uuid: uid() }); mm._stampQueueChip('w-doubt', 'unconfirmed', false); const m = mm.messageIndex.get(mm.userMessageIds.get('w-doubt')), was = [m.queueState, m.compacted === true]; mm.processLive(stream(boundary(when(100), names(head, 30, 40)))); return [...was, m.compacted === true]; };
+  const S = { id: 's', role: 'user', uuid: uid(), summary: true }, U = (queueState) => ({ id: uid(), role: 'user', uuid: uid(), ...(queueState ? { queueState } : {}) }), rows5 = [U('unconfirmed'), U('undelivered'), U(), S, U('unconfirmed')], recs5 = [boundary(when(100), {}), { type: 'user', uuid: S.uuid }], heldOf = (Of) => { const h = Of.heldBehind(recs5, rows5).held; return rows5.map((m) => h.has(m.uuid)); };
+  const LAX = MUT.load(CUT, changed(CUT, [[" && !(i < line && (m.queueState === 'unconfirmed' || m.queueState === 'undelivered'))", '']], 'whoever-has-no-record'), 'whoever-has-no-record'), unsure = [await doubt(), heldOf(C), heldOf(LAX)];
+  ok(J(unsure) === '[["unconfirmed",false,true],[false,false,true,true,true],[true,true,true,true,true]]', 'one that is «Not confirmed» and stands above the compaction is offered no more, as it comes and in a load; one with no word against it is held, and so is one said behind; RED (a load holds whoever has no record): they are offered', unsure);
   // the next one names others: what the last boundary names counts alone (measured)
   const twoLive = await (async () => { const head = HEAD(), w = await loaded(head, { live: false }), mm = w.mm(), ids2 = (o) => o.data.ids.map((id) => lineOf(w, mm.messageIndex.get(id))); mm.processLive(stream(boundary(when(100), names(head, 30, 40)))); const next = typed(when(140), 'go on'); w.recs.push(next); say(w, next); const held = [stay(w), gone(w).length]; mm.processLive(stream(boundary(when(200), names(w.recs, 40, 41)))); return [held, gone(w), stay(w), w.ops.filter((o) => o.subtype === 'compacted-away').map(ids2)]; })();
   ok(J(twoLive) === J([[3, 6], FIVES(0, 40), 1, [FIVES(0, 30), [30, 35]]]), 'a second compaction that names others: the two that the first one carried over are gone with it, and the pages are told of them', twoLive);

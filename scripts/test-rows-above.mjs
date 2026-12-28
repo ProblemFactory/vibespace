@@ -23,7 +23,7 @@ import { LOAD, WALK, HistoryRows, world, plain, later, headed, once, wholeRows, 
 
 const require = createRequire(import.meta.url), { ok, report } = checker(), SHORT = 'src/server/short-load.js', ROWS = 'src/walk-rows.js', TABLE = 'src/history-rows.js', SOCKET = 'src/ws-handler.js';
 const RQ = mod('src/server/rewind-requests.js'), SEARCH = mod('src/server/search-index.js'), HUMAN = { kind: 'human' };
-const section = async (title, f) => { console.log(title); try { await f(); } catch (e) { ok(false, `${title}: threw`, String((e && e.stack) || e).slice(0, 700)); } };
+const section = async (title, f) => { console.log(title); const t0 = Date.now(); try { await f(); } catch (e) { ok(false, `${title}: threw`, String((e && e.stack) || e).slice(0, 700)); } console.log(`    (${Date.now() - t0} ms)`); };
 
 // ── the reader's worker, whose answer with a portion of rows waits from `hold` to `go`, or is another one (`answer`) ──
 const door = { seen: [], hold: null, answer: null }, realCall = pool.call.bind(pool);
@@ -213,7 +213,7 @@ await section('§5 WHILE THEY ARE ON THEIR WAY', async () => {
   const gone = await none(); world.on = false; const off = await nobody(gone.w); world.on = true; const had = await home(gone.w), known = await nobody(gone.w), unasked = await nobody(await short());
   ok(gone.word === 'over-budget' && gone.early === null && J(gone.said) === '[[false,"target-not-found",true],[false,"target-not-found",true]]', 'no rows come: the press that waited is answered, the message is not known, and that none up there is; the next one too, at once', gone);
   ok(had === 'home' && [known, off, unasked].every((r) => r.ok === false && r.reason === 'target-not-found' && !('noRows' in r)), 'where they stand, where nobody asked for them yet, or with the switch off, a message that nobody knows is that one message', { had, known, off, unasked });
-  const BUSY = copy('home-alone', [["way.then((word) => word === 'home' || never.has(mm))", "way.then((word) => word === 'home')"]]), busy2 = await none(require(BUSY), open(BUSY));   // stale-pins: kept — the red copy's own text
+  const BUSY = copy('home-alone', [["way.then((word) => word === 'home' || never.has(mm) || cleared(session))", "way.then((word) => word === 'home')"]]), busy2 = await none(require(BUSY), open(BUSY));   // stale-pins: kept — the red copy's own text
   ok(J(busy2.said[0]) === '[false,"rebuilding",false]', 'RED (only rows that came end the wait): the press is told that they are still on their way', busy2.said);
   // another file stands there by now (put back from a copy): this list never gets its rows, and is told so, like the other
   const moved = await (async () => { const v = await waits(), first = pressed(v.w); await some(); door.answer = async () => ({ ino: 1, dev: 1, n: 1, of: 1 }); try { const word = await v.go(), said1 = await first.came(), next = await pressed(v.w).came(); return [word, ...[said1, next].map((r) => [r.ok, r.reason, r.noRows === true])]; } finally { door.answer = null; } })();
@@ -252,10 +252,11 @@ await section('§5c A CHAT THAT IS CLEARED', async () => {
   const w = await short(); await home(w); const had = [dry(w, 35).ok, marked(w)]; w.mm().processLive(clear()); const n = w.ops.length; w.mm().processLive(shut());
   const now = [dry(w, 35).reason, marked(w), w.ops.slice(n).filter((o) => o.subtype === 'compacted-away').length];
   ok(J(had) === '[true,[false,true]]' && J(now) === '["not-a-point",[true,true],0]', 'the rows that are here say so: no rewind goes to one, and a later compaction, of the new conversation, speaks of none of them', { had, now });
+  const DOOR = hubOf(undefined, { setting: (k) => (k === 'history.trimWindow' ? world.on : undefined) })({ person: true });
   const onWay = async (S) => { let on; door.hold = new Promise((y) => { on = y; }); const v = await short(); await answered(v, { S }); const way = S.onWay(v.mm()); return { w: v, go: () => { door.hold = null; on(); return way; } }; };
-  const late = async (S) => { const { w: x, go } = await onWay(S); x.mm().processLive(clear()); const word = await go(); return [word, x.mm()._leftRows === null]; };
+  const late = async (S) => { const { w: x, go } = await onWay(S); x.mm().processLive(clear()); const reqId = `rq-${uid()}`; DOOR.say({ type: 'rewind', sessionId: x.sid, msgId: `${x.sid}:u:${RECS[35].uuid}`, reqId, dryRun: true, lastSeenUuid: SEEN }); const word = await go(), r = await until(() => DOOR.frames.find((f) => f.reqId === reqId)); return [word, x.mm()._leftRows === null, r && r.reason]; };
   const right = await late(LOAD), DEAF = require(copy('deaf-to-a-clear', [[' && mm.recordsFromStart === false;', ';']])), wrong = await late(DEAF);
-  ok(J(right) === '["left",true]' && J(wrong) === '["home",false]', 'those on their way as it is cleared are laid no more; RED (the clear not asked): they stand above a conversation that never had them', { right, wrong });
+  ok(J(right) === '["left",true,"not-a-point"]' && J(wrong.slice(0, 2)) === '["home",false]', 'those on their way as it is cleared are laid no more, and a press on such a message hears that no rewind goes there, never «try again»; RED (the clear not asked): they stand above a conversation that never had them', { right, wrong });
 });
 
 await section('§6 THE SEARCH INDEX', async () => {

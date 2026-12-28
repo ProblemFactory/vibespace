@@ -6,7 +6,7 @@
 // Installed on ChatView.prototype at chat-view.js's module tail, as chat-view-seek.js is.
 import { t } from './i18n.js';
 import { finderOf, markerOf } from './chat-place.js';
-import { isSummary } from '../rewind-door.js';
+import { isSummary, isClearLine } from '../rewind-door.js';
 
 const whole = (n) => Number.isInteger(n);
 
@@ -39,7 +39,7 @@ export function installChatFloor(ChatView) {
      *  that is struck. A card the hub said its row of (`rowAt`) is judged by that place, whatever file its page was read from. One that knows no line (a card the hub laid among them) goes with
      *  the one before it. One of another file than the list's, and with no row, stands, where a floor tells the list's file: its line says nothing here */
     _strikeAbove({ at, to, line, toLine, kind }) {
-      const stands = (m) => !!m && !m.rewound && m.noticeKind !== 'rewound' && !isSummary(m), file = this._historyFloor?.file || null;
+      const stands = (m) => !!m && !m.rewound && m.noticeKind !== 'rewound' && !isSummary(m) && !isClearLine(m), file = this._historyFloor?.file || null;
       (this._messages || []).forEach((m, i) => {
         if (this._windowStart + i < at || this._windowStart + i >= to || !stands(m)) return;
         m.rewound = kind;

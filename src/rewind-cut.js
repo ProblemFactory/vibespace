@@ -75,7 +75,8 @@ function heldBehind(records, cards, again = null) {
   if (!held) return { border, met, held };
   const above = new Set(), carried = new Set([...held, ...(again || [])]);
   records.forEach((r, i) => { if (r && r.type !== 'assistant' && typeof r.uuid === 'string') (i < at ? above : held).add(r.uuid); });
-  for (const m of cards) if (m && m.role === 'user' && m.uuid && !above.has(m.uuid)) held.add(m.uuid);
+  const line = cards.findLastIndex(isSummary);   // …but not one that stands above the compaction and of which nobody knows whether it arrived: it is offered no more than the others there (主开发 r18625)
+  cards.forEach((m, i) => { if (m && m.role === 'user' && m.uuid && !above.has(m.uuid) && !(i < line && (m.queueState === 'unconfirmed' || m.queueState === 'undelivered'))) held.add(m.uuid); });
   for (const id of again || []) held.add(id);
   return { border, met, held, carried };
 }
