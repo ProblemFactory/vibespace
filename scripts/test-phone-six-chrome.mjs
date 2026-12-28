@@ -697,13 +697,13 @@ try {
       }
       await windowArea();
     };
-    /** THE LIST BESIDE THE SWITCHER'S COLUMN is this scene's own premise: where this tab's last choice hides it, ☰ shows it, as a person would */
+    /** THE LIST BESIDE THE SWITCHER'S COLUMN is this scene's own premise: where this tab's last choice hides it, the ☰ at the conversation's head shows it, as a person would (⑦b's door) */
     const listBeside = async (where) => {
       const SHOWN = `(() => { const l = document.getElementById('sidebar').getBoundingClientRect(); return !document.documentElement.classList.contains('vs-list-hidden') && l.width > 100 && l.left > -1; })()`;
       const kept = await evalJs(`sessionStorage.getItem('vibespace.listHidden')`), was = await evalJs(SHOWN); let pressed = null;
-      if (!was) { pressed = !!(await realClick('#mobile-nav-menu')); await came(`the list beside the window, shown by ☰ at ${where}${pressed ? '' : ' (☰ could not be pressed)'}`, SHOWN); }
+      if (!was) { pressed = !!(await realClick('#list-column-toggle')); await came(`the list beside the window, shown by ☰ at ${where}${pressed ? '' : ` (☰ could not be pressed: ${(realClick.lastMiss && realClick.lastMiss.why) || 'no such element'})`}`, SHOWN); }
       await still(`the list column at ${where}`, `(() => { const l = document.getElementById('sidebar').getBoundingClientRect(); return [l.left, l.width].map(Math.round); })()`, 1200);
-      console.log(`  (⑥d ${where}: the list ${was ? 'shown' : 'hidden, ☰ pressed'} — this tab's own choice said ${kept === '1' ? 'hidden' : kept === '0' ? 'shown' : 'nothing'})`);
+      console.log(`  (⑥d ${where}: the list ${was ? 'shown' : pressed ? 'hidden, ☰ pressed' : 'hidden, ☰ not pressed'} — this tab's own choice said ${kept === '1' ? 'hidden' : kept === '0' ? 'shown' : 'nothing'})`);
     };
     const chipped = () => evalJs(`[...document.querySelectorAll('.mobile-win-row')].filter((r) => r.querySelector('.mobile-win-billing')).length`);
     const centres = [], withChip = [];
