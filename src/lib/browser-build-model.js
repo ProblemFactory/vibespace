@@ -311,7 +311,7 @@ export function engineOptions(r, stored, t) {
 export function cardBuildLine({ buildChoice = true, choice = null, running = null, missing = null, live = false, kernelLive = null } = {}, t) {
   if (!buildChoice) return null;
   const c = normalize(choice);
-  if (missing && missing.code === 'browser_engine_older') return { text: t(i18nKey('{build} here is older than the browser that last opened this profile, so it does not start: pick a newer one (Change build…).'), { build: choiceWords(c, t) }), warn: true };
+  if (missing && missing.code === 'browser_engine_older') return { text: t(i18nKey('{build} here is older than the browser that last opened this profile, so it does not start: pick a newer one (Change build…).'), { build: c.kind === 'default' ? 'Chrome' : choiceWords(c, t) }), warn: true };
   if (missing && c.kind !== 'default') return { text: t(i18nKey("{build} is no longer on this computer — it won't start until you choose another build (Change build…)."), { build: choiceWords(c, t) }), warn: true };
   const base = c.kind === 'default' ? choiceWords(c, t) : t(i18nKey('{build} (pinned)'), { build: choiceWords(c, t) });
   const r = typeof running === 'string' && running ? running : null;
@@ -430,6 +430,8 @@ export function environmentSettingsWords(settings, t) {
 /** A refused change / create, in the device's words by the server's CODE. null = the caller adds the server's sentence. */
 /** lane ui-needs-a-button: a refusal whose cure is a plugin turned on has a door — the Plugins list (the caller draws pluginsDoor) */
 export function buildRefusalDoorOf(r) { return r && r.code === 'browser_engine_missing' ? 'plugins' : null; }
+/** row B-e523: …and what became of a change whose new build had opened the profile before it failed (the answer's `stays`) */
+export const newerStaysWords = (r, t) => t(i18nKey('It had opened this profile by then (Chromium {version}), and the browser before it is too old for that now, so the new choice stays. Nothing runs now: the next browser command tries it again, or pick version {version} or newer here.'), { version: String((r && r.wrote) || '') });
 export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r13425 (4): a door that knows its profile's label hands it (a route's failure carries the why, not always the label)
   if (r && r.failed) { const fw = engineFailedWords(r.failed, String(r.failed.label || ''), t); if (fw) return fw; } // B-a470: an engine plugin's OWN error, quoted at every door
   switch (String((r && r.code) || '')) {

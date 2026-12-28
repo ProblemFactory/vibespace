@@ -629,7 +629,7 @@ function housekeepingVerdict({ profiles = [], leases = [], browsers = {}, dirFac
     const br = browsers[p.id];
     const browserClosed = live && br && !br.browser && br.closed && typeof br.closed.code === 'string' ? br.closed.code : null;
     // lane H verify r6 MINOR 1: an unstable record whose relaunch ASKS kept failing (no browser ever started) says so — never "keeps closing"
-    const closedWhy = browserClosed === 'browser_unstable' ? (br.closed.unstable === 'failing' ? ' — its browser could not be started: VibeSpace stopped trying (Stop resets it)' : ' — its browser keeps closing: VibeSpace stopped starting it again (Stop resets it)') : browserClosed === 'profile_locked' ? ' — its folder is held by another browser' : browserClosed ? ' — its browser is closed (the next command starts it again)' : '';
+    const closedWhy = browserClosed === 'browser_unstable' ? (br.closed.unstable === 'failing' ? ' — its browser could not be started: VibeSpace stopped trying (Stop resets it)' : ' — its browser keeps closing: VibeSpace stopped starting it again (Stop resets it)') : browserClosed === 'profile_locked' ? ' — its folder is held by another browser' : browserClosed === 'browser_engine_older' ? ' — its browser is closed, and the one it would start is older than the one that last opened the profile (Change build…)' : browserClosed ? ' — its browser is closed (the next command starts it again)' : '';
     const lastWrite = Math.max(Number(p.lastUsedAt) || 0, Number(facts.mtime) || 0);
     const ageMs = lastWrite ? Math.max(0, t - lastWrite) : null;
     // `closedHow` (2026-09-28): the unstable record's kind as STRUCTURE, so the panel words the row in the device's language

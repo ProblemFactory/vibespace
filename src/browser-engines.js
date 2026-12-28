@@ -430,8 +430,8 @@ function missingOf({ id = '', machine = 'this computer' } = {}) { return { ok: f
  *  Agent browser panel. `ownRefusalText`: the same refusal, with the door that is there. */
 const ANOTHER_BUILD = 'choose another build (Change build…)', OWN_WAY = 'the person moves this conversation\'s browser to Chrome: «Use Chrome…» on its row in the Agent browser panel';
 const ownRefusalText = (text) => { const s = String(text || ''); return s.includes(ANOTHER_BUILD) ? s.split(ANOTHER_BUILD).join(OWN_WAY) : `${s}; or ${OWN_WAY}`; };
-/** …and the button that its row has, by its words */
-const ownRowDoor = (button) => `; or the person presses «${button}» on this conversation's row in the Agent browser panel`;
+/** …and the button that its row has, by its words, behind a refusal that names no other way out */
+const ownRowDoor = (button) => `. The person can press «${button}» on this conversation's row in the Agent browser panel`;
 
 /** A version string's major ("Chromium 150.0.7871.186 …" → 150), null when it names none. */
 function majorOfVersion(v) { const m = /(\d{2,4})\.\d{1,6}\.\d{1,6}(?:\.\d{1,6})?/.exec(String(v || '')); return m ? Number(m[1]) : null; }

@@ -768,6 +768,7 @@ export function rowWhyText(r) {
   const x = r || {};
   const closed = x.browserClosed === 'browser_unstable' ? (x.closedHow === 'failing' ? t('its browser could not be started; VibeSpace stopped trying (Stop resets it)') : t('its browser keeps closing; VibeSpace stopped starting it (Stop resets it)'))
     : x.browserClosed === 'profile_locked' ? t('its folder is held by another browser')
+      : x.browserClosed === 'browser_engine_older' ? t('its browser is closed, and the one it would start is older than the one that last opened the profile (Change build…)')
       : x.browserClosed ? t('its browser is closed (the next command starts it again)') : x.mayRun ? t('its browser may still be running') : '';   // r15335: the row's `mayRun`
   const age = Number.isFinite(Number(x.ageMs)) && x.ageMs !== null ? Number(x.ageMs) : null;
   const w = rowStateWhy(x, closed, age);

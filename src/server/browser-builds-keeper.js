@@ -414,11 +414,11 @@ function create(ctx, slot) {
     return { browserKey: l.browserKey, n: inFlight.length, verbs, ev };
   }
   /** verify r1 (F9): THEN TELL IT WHAT HAPPENED — after the restart's outcome (`changed` | `restored`: the new build did not
-   *  start, the old one runs again | `down`: neither started); the card + the notice said "restarted on <the new build>,
+   *  start, the old one runs again | `down`: neither started | `down-stays`: wayBack, with the major that `wrote` its folder); the card + the notice said "restarted on <the new build>,
    *  your tab reopened" before the stop, true or not. → the told rows (`{browserKey, n, verbs, outcome}`). */
-  function tellRelaunch(pre, outcome) {
+  function tellRelaunch(pre, outcome, more = {}) {
     return pre.map(({ ev, ...row }) => {
-      for (const fn of relaunchListeners) { try { fn({ ...ev, outcome, verbs: [...ev.verbs] }); } catch (e) { log.warn?.(`[browser] a relaunch listener threw — ${e && e.message}`); } }
+      for (const fn of relaunchListeners) { try { fn({ ...ev, outcome, ...more, verbs: [...ev.verbs] }); } catch (e) { log.warn?.(`[browser] a relaunch listener threw — ${e && e.message}`); } }
       return { ...row, outcome };
     });
   }
@@ -460,6 +460,19 @@ function create(ctx, slot) {
   // lane remote-profile-start: + `ready` — can a browser run on that machine at all (its CLI, a Chrome), with the ONE step for
   // ITS platform; null for this computer (its own CLI flows) and for an agent that predates the fact (never claimed missing)
   async function machineBuilds(hostId = null, { named = false, act = null } = {}) { const listing = { ...(await buildsFor(hostId || null, { act })), engines: await engineRowsView({ host: hostId || null, named }) }; return { host: hostId || null, listing, installCommand: installCommandFor(hostId || null), download: downloadOffer(hostId || null), ready: hostId && listing && listing.ready ? listing.ready : null }; } // lane engine-plugin: the listing carries the engines (New profile…)
+  /** a saved profile's choice; what stood in the way of the one before is over, and its notice */
+  function setChoice(p, x, by) { if (!x || x.kind === 'default') delete p.browser; else p.browser = { ...x }; missingOver(p, by); }
+  /** THE WAY BACK of a change whose new build did not stay up (row B-e523): the one before is started again. Where the new one has opened the folder by then, the one before may not (the keeper's noOlder): THE NEW ONE STAYS CHOSEN,
+   *  for it alone can open it, and the next command tries it again → null: the one before runs again | the refusal of its start, with `stays` (and the major that `wrote` there) where the new one stays */
+  async function wayBack(p, was, how, { opened = true } = {}) {   // `opened`: the new one was let at the folder
+    const chosen = p.browser ? { ...p.browser } : null;
+    setChoice(p, was, 'put-back'); commit();
+    try { await start(p.id, how); return null; } catch (e) {
+      if (!e || e.code !== 'browser_engine_older' || !opened) return e || namedError('launch_failed', 'it did not start');
+      setChoice(p, chosen, 'the-newer-one-stays'); const rec = ctx.reg.browsers[p.id]; if (rec && rec.state === 'failed') rec.lastError = BB.newerStaysText({ to: BB.buildWords(BB.choiceView(chosen)), wrote: e.wrote });
+      return Object.assign(e, { stays: true });
+    }
+  }
   /**
    * CHANGE BUILD… (lane browser-admin 2a). THE verdict (well-formed · the user's · chromium · on that machine's list /
    * a runnable file · the §7.4 version ladder when the directory was ever written — a downgrade refused by name, an
@@ -467,7 +480,7 @@ function create(ctx, slot) {
    * runs it); a RUNNING browser restarts — every conversation leased on it is told first (`tellRelaunch`), its agent
    * commands meanwhile answer `browser_restarting`, the browser stops (`why:'switch'` — a takeover stands, the session
    * ends "switched"), the choice is written, the browser starts on the new build and every lease's tab reopens at its
-   * last URL. A start that fails puts the old choice back and starts that once (`restored`), answering the refusal.
+   * last URL. A start that fails puts the old choice back and starts that once (`restored`), answering the refusal; `stays`: wayBack.
    * The user browsing it himself is refused by name (his tab would close under him — the Restart rule); so is a browser
    * the user DRIVES from a live view (`browser_driven`, verify r1 — the switch's `driving` rule: never under his hands).
    */
@@ -501,30 +514,28 @@ function create(ctx, slot) {
     const rec0 = ctx.reg.browsers[p.id];
     const wasLive = B.isLiveBrowser(rec0);
     const leases = ctx.reg.leases.filter((l) => l.profileId === p.id);
-    const setChoice = (x) => { if (!x || x.kind === 'default') delete p.browser; else p.browser = { ...x }; delete p.buildMissing; };
     switching.add(p.id);
     let told = [];
     try {
       if (!wasLive) {
-        setChoice(c); commit();
+        setChoice(p, c, 'another-build'); commit();
         log.log?.(`[browser] ${p.id}: its Chrome build is now ${BB.buildWords(to)} (was ${BB.buildWords(from)}) — not running, the next launch runs it`);
         return { ok: true, profile: pview(p), from, to, restarted: false, told: [], reopened: [] };
       }
       const pre = leases.map((l) => interruptForRelaunch(p, l, { from, to })); // what each holder had in flight is cut NOW, before the stop
       await stop(p.id, { why: 'switch', act });
-      setChoice(c); commit();
+      setChoice(p, c, 'another-build'); commit();
       let browser;
       try { browser = await start(p.id, { why: `build ${BB.buildWords(from)} → ${BB.buildWords(to)}`, act }); }
       catch (e) {
-        setChoice(was); commit();
-        let restored = false;
-        try { await start(p.id, { why: 'build change rolled back', act }); restored = true; }
-        catch (e2) { log.warn?.(`[browser] ${p.id}: the build change did not start (${e && e.code}) and the roll back to ${BB.buildWords(from)} did not start either — ${e2 && e2.message}`); }
+        const left = await wayBack(p, was, { why: 'build change rolled back', act }, { opened: !(e && e.code === 'browser_engine_older') }), restored = !left, stays = !!left && left.stays === true;
+        if (left) log.warn?.(`[browser] ${p.id}: the build change did not start (${e && e.code}) and the roll back to ${BB.buildWords(from)} did not start either — ${left.message}`);
         if (restored) await reopenLeaseTabs(p, leases);
-        told = tellRelaunch(pre, restored ? 'restored' : 'down'); // verify r1 (F9): said as it happened
-        log.log?.(`[browser] ${p.id}: the build change ${BB.buildWords(from)} → ${BB.buildWords(to)} did not start (${e && e.code}: ${String(e && e.message).slice(0, 160)}) — put back${restored ? ' and started again' : ' (not started)'}`);
-        if (e && typeof e === 'object') { e.restored = restored; throw e; }
-        throw namedError('launch_failed', String(e), { restored });
+        told = tellRelaunch(pre, restored ? 'restored' : stays ? 'down-stays' : 'down', stays ? { wrote: left.wrote } : {}); // verify r1 (F9): said as it happened
+        log.log?.(`[browser] ${p.id}: the build change ${BB.buildWords(from)} → ${BB.buildWords(to)} did not start (${e && e.code}: ${String(e && e.message).slice(0, 160)}) — ${stays ? `it stays chosen: Chromium ${left.wrote} has opened the folder` : `put back${restored ? ' and started again' : ' (not started)'}`}`);
+        const how = { restored, ...(stays ? { stays, wrote: left.wrote } : {}) };
+        if (e && typeof e === 'object') throw Object.assign(e, how);
+        throw namedError('launch_failed', String(e), how);
       }
       const reopened = await reopenLeaseTabs(p, leases);
       told = tellRelaunch(pre, 'changed'); // verify r1 (F9): said once the new build runs
@@ -561,7 +572,7 @@ function create(ctx, slot) {
     if (!ENG.isDefaultEngineValue(engine)) throw namedError('browser_choice_invalid', 'an engine is "default" (Chrome) or "plugin:<id>"');
     const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? fact || await (soon ? engineSoon(to.id) : engineFactOf(to.id)) : null, label: p.label });
     if (!v.ok) throw namedError(v.code, v.error, { engine: to.id, ...(v.failed ? { failed: v.failed } : {}) });
-    const here = to.kind === 'default' ? (top === undefined ? await ctx.chromeFor(p, pairs) : top) : v, folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir);
+    const folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir), here = to.kind === 'default' ? (top === undefined ? await ctx.chromeFor(p, pairs, folder.major) : top) : v;
     return { p, to, folder, version: here ? here.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: here && Number.isInteger(here.major) ? here.major : null }) };
   }
   /** an engine asked at a start: its plugin has a few seconds, for the browser that the start may go on with waits meanwhile */
@@ -615,7 +626,7 @@ function create(ctx, slot) {
     const want = ctx.defaultEngineNow().value, to = ENG.choiceOfDefault(want) || { kind: 'default' }, go = [], stay = []; let oneWay = false, at = 0;
     if (act && String(engine) !== want) throw namedError('default_engine_moved', 'the default engine was changed meanwhile: look at the setting again');
     const isOlder = (nx) => !!nx && nx.engine === want && ['stays', 'back', 'older'].includes(nx.is), counted = new Set(act && Array.isArray(ids) ? ids.map(String).slice(0, 5000) : []);
-    const fact = to.kind === 'plugin' ? await engineFactOf(to.id) : null, here = to.kind === 'plugin' ? undefined : await ctx.chromeFor(), all = ctx.reg.profiles.filter((p) => isEph(p) && (act ? counted.has(p.id) : isOlder(ownNextOf(p))));
+    const fact = to.kind === 'plugin' ? await engineFactOf(to.id) : null, here = to.kind === 'plugin' ? undefined : await ctx.chromeFor(null, null, Infinity) /* a person asks for many at once: its word of now */, all = ctx.reg.profiles.filter((p) => isEph(p) && (act ? counted.has(p.id) : isOlder(ownNextOf(p))));
     const one = async (p) => {
       let v = null;
       try { v = (await ownEngineOf(p.id, want, undefined, { fact, here })).verdict; } catch (e) { if (!e || (e.code !== 'kept_unconfirmed' && e.code !== 'not-found')) throw e; }
@@ -645,7 +656,7 @@ function create(ctx, slot) {
     const rec = ctx.reg.browsers[p.id], from = BB.choiceView(p.browser), w = p.engineWas && !ranSince(p, p.engineWas) ? p.engineWas : null, last = rec ? engineFactFor(rec) : null, first = p.engineUnsure === true;
     const was = w ? { browser: w.browser, ...(w.picked ? { picked: true } : {}) } : { browser: p.browser ? { ...p.browser } : null, ...(p.enginePicked ? { picked: true } : {}) }, had = w ? w.wrote : wrote;
     const bare = emptied || !!(p.engineTell && p.engineTell.emptied);   // (its agent has not heard of it yet: still so after another press)
-    if (p.buildMissing) { missingOver(p, 'moved-to-another-engine'); delete p.buildMissing; }
+    missingOver(p, 'moved-to-another-engine');
     if (to.kind === 'default') delete p.browser; else p.browser = { ...to };
     delete p.engineWas; delete p.engineTell; delete p.engineNext; delete p.engineBack; delete p.engineFailed; delete p.engineUnsure; delete p.enginePicked; if (picked) p.enginePicked = true;   // (unsure: the press has asked its folder)
     if (!first && !BB.sameChoice(to, was.browser)) p.engineWas = { ...was, at: now(), ...(Number.isInteger(had) && !emptied ? { wrote: had } : {}), ...(confirmed ? { confirmed: true } : {}) };
@@ -687,13 +698,13 @@ function create(ctx, slot) {
    *  started, by name. A folder that gives none stays unasked at first: the start's own gate may go without it; `last`: it does not, so nothing is started */
   async function ownOfFolder(p, dir, { last = false, pairs = null } = {}) {
     const day = ENG.choiceOfDefault(ctx.defaultEngineNow().value) || { kind: 'default' };   // (the default may be another one than at the refusal before this)
-    if (!BB.sameChoice(day, p.browser)) { if (p.buildMissing) { missingOver(p, 'moved-to-another-engine'); delete p.buildMissing; } delete p.engineFailed; if (day.kind === 'default') delete p.browser; else p.browser = day; }
+    if (!BB.sameChoice(day, p.browser)) { missingOver(p, 'moved-to-another-engine'); delete p.engineFailed; if (day.kind === 'default') delete p.browser; else p.browser = day; }
     p.engineOf = ctx.defaultEngineNow().value;
     if (ctx.defaultEngineNow().value === 'default' && !ctx.engineIds().length) { delete p.engineUnsure; ctx.dirty = true; return; }   // Chrome, and no other engine on this computer: nothing to choose between, so a start goes as it always went
     let folder = null; try { folder = await ownFoldersOf(p, dir); } catch (e) { if (!last) return; commit(); throw refusedOwn((e && e.code) || 'kept_unconfirmed', String((e && e.message) || 'its folder did not answer')); }
     if (!standsStill(p) || !p.engineUnsure) return;
     if (!folder.written) { delete p.engineUnsure; ctx.dirty = true; return; }
-    const want = ctx.defaultEngineNow().value, top = await ctx.chromeFor(p, pairs), engines = [{ value: 'default', major: top ? top.major : null }], wrote = folder.major;
+    const want = ctx.defaultEngineNow().value, wrote = folder.major, top = await ctx.chromeFor(p, pairs, wrote), engines = [{ value: 'default', major: top ? top.major : null }];
     if (!standsStill(p) || !p.engineUnsure) return;
     const others = [want, ...ctx.engineIds().map((id) => 'plugin:' + id)].filter((x, i, all) => x !== 'default' && all.indexOf(x) === i);
     for (const value of !Number.isInteger(wrote) ? others.filter((x) => x === want) : engines[0].major !== wrote ? others : []) {   // (nobody knows what wrote there: the default alone, whether it can run)
@@ -737,7 +748,7 @@ function create(ctx, slot) {
         return;
       }
       const to = p.browser, tried = { name: engineNameFor(p), engine: engineValue(p.browser), ...(older ? { older } : {}) };
-      if (p.buildMissing) { missingOver(p, 'put-back'); delete p.buildMissing; }
+      missingOver(p, 'put-back');
       if (w.browser) p.browser = { ...w.browser }; else delete p.browser;
       delete p.engineWas; if (!(p.engineTell && p.engineTell.emptied)) delete p.engineTell; delete p.engineFailed;   // (that it starts empty stays news)
       delete p.enginePicked; if (w.picked) p.enginePicked = true; if (w.failed || older) p.engineBack = tried; commit();
@@ -752,31 +763,28 @@ function create(ctx, slot) {
   /** verify r2 (B5): THE FALL-BACK — the new build closed within CHANGE_SETTLE_MS of the change: under `switching` (an agent
    *  command answers browser_restarting, a takeover is refused by name — H2), every holder's calls cut, the browser stopped,
    *  the choice put back to the build it replaced, that build started, the lease tabs reopened ONCE in it, and every
-   *  conversation told the second outcome (`fell-back` — on the old build again | `fell-down` — on neither); the user gets
-   *  ONE For-you notice naming the build. Single-flight with the heal (`healing`). */
+   *  conversation told the second outcome (`fell-back` — on the old build again | `fell-down` — on neither | `fell-stays` —
+   *  wayBack: the new one had opened the folder, so it stays chosen); the user gets ONE For-you notice. Single-flight with the heal (`healing`). */
   function fallBackFromChange(rec, p, seenBy) {
     if (healing.has(p.id)) return healing.get(p.id);
     const bc = rec.buildChange; rec.buildChange = null; ctx.dirty = true;
     const pr = (async () => {
       if (switching.has(p.id) || stopping.has(p.id)) return null;
       switching.add(p.id);
-      let restored = false;
       try {
         const leases = ctx.reg.leases.filter((l) => l.profileId === p.id);
         const pre = leases.map((l) => interruptForRelaunch(p, l, { from: bc.from, to: bc.to }));
         log.warn?.(`[browser] ${p.id}: ${BB.buildWords(bc.to)} closed within ${Math.round((now() - Number(bc.at || 0)) / 1000)} s of the change (seen by ${seenBy}) — falling back to ${BB.buildWords(bc.from)}`);
         await stop(p.id, { why: 'switch' });
-        if (bc.was && bc.was.kind && bc.was.kind !== 'default') p.browser = { ...bc.was }; else delete p.browser;
-        delete p.buildMissing;
-        commit();
-        try { await start(p.id, { why: `build change rolled back (${BB.buildWords(bc.to)} closed within seconds)` }); restored = true; }
-        catch (e) { log.warn?.(`[browser] ${p.id}: the fall back to ${BB.buildWords(bc.from)} did not start either — ${e && e.message}`); }
+        const left = await wayBack(p, bc.was && bc.was.kind ? bc.was : null, { why: `build change rolled back (${BB.buildWords(bc.to)} closed within seconds)` }), restored = !left, stays = !!left && left.stays === true;
+        if (left) log.warn?.(`[browser] ${p.id}: the fall back to ${BB.buildWords(bc.from)} did not start either — ${left.message}`);
         const reopened = restored ? await reopenLeaseTabs(p, leases) : [];
-        const toldFb = tellRelaunch(pre, restored ? 'fell-back' : 'fell-down');
-        log.log?.(`[browser] ${p.id}: fell back to ${BB.buildWords(bc.from)} — ${restored ? 'started' : 'NOT started'}, ${toldFb.length} conversation(s) told, ${reopened.filter((x) => x.ok).length}/${reopened.length} tab(s) reopened`);
+        const toldFb = tellRelaunch(pre, restored ? 'fell-back' : stays ? 'fell-stays' : 'fell-down', stays ? { wrote: left.wrote } : {});
+        log.log?.(`[browser] ${p.id}: ${stays ? `${BB.buildWords(bc.to)} stays chosen: Chromium ${left.wrote} has opened the folder — nothing runs` : `fell back to ${BB.buildWords(bc.from)} — ${restored ? 'started' : 'NOT started'}`}, ${toldFb.length} conversation(s) told, ${reopened.filter((x) => x.ok).length}/${reopened.length} tab(s) reopened`);
         if (userTodos && typeof userTodos.add === 'function') {
           const text = `Agent browser "${p.label}": ${BB.buildWords(bc.to)} closed within seconds of starting — ${restored ? `it is back on ${BB.buildWords(bc.from)}` : `${BB.buildWords(bc.from)} did not start again either; it is not running (the next browser command starts it on ${BB.buildWords(bc.from)})`}`;
-          try { userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text, detail: `The Chrome build of "${p.label}" was changed from ${BB.buildWords(bc.from)} to ${BB.buildWords(bc.to)}; that build started and then closed, so VibeSpace put the profile back on ${BB.buildWords(bc.from)}${restored ? ' and started it again' : ''}. Change build… in the Agent browser panel tries another one.`, sessionName: 'Agent browser' }); }
+          const n = stays ? BB.newerStaysNotice({ label: p.label, wrote: left.wrote }) : null;
+          try { userTodos.add('browser', n ? { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', sessionName: 'Agent browser', ...n } : { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text, detail: `The Chrome build of "${p.label}" was changed from ${BB.buildWords(bc.from)} to ${BB.buildWords(bc.to)}; that build started and then closed, so VibeSpace put the profile back on ${BB.buildWords(bc.from)}${restored ? ' and started it again' : ''}. Change build… in the Agent browser panel tries another one.`, sessionName: 'Agent browser' }); }
           catch (e) { log.warn?.(`[browser] ${p.id}: the fall back's For-you notice was not filed — ${e && e.message}`); }
         }
       } finally { switching.delete(p.id); commit(); }

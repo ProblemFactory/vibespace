@@ -182,6 +182,10 @@ let kk;
   const fd = await fallBackLeg(K, { failBack: true });
   ok(fd.events.map((e) => e.outcome).join() === 'changed,fell-down' && fd.choice === '156.0.1.1' && !fd.live && fd.leases === 1 && gateOf(/did not start again either/.test(fd.todos[0] || '')) && verdictOf(/it is not running now \(your next browser command starts it on Chrome 156\.0\.1\.1\)/.test(INT5.relaunchText({ label: 'S', ...fd.events[1] }))),
     'the old build does not start either ⇒ "fell-down": not running, the lease kept, the next command starts it on 156 — said to the conversation and the user', fd);
+  // row B-e523: the new build had written in the folder by then, so the older one is not let at it: the new one stays chosen, and nobody hears that the older one starts
+  const fs9 = await fallBackLeg(K, { stamps: '157.0.1.1' });
+  ok(fs9.events.map((e) => e.outcome).join() === 'changed,fell-stays' && fs9.events[1].wrote === 157 && fs9.choice === '157.0.1.1' && !fs9.live && fs9.leases === 1 && fs9.launches.join() === 'chrome-156.0.1.1,chrome-157.0.1.1' && fs9.todos.length === 1 && gateOf(/^"Settling" is not running: the browser just chosen for it closed again at once$/.test(fs9.todos[0])) && verdictOf(/Chrome 157\.0\.1\.1 stays chosen/.test(INT5.relaunchText({ label: 'S', ...fs9.events[1] }))),
+    'the new build had opened the folder ⇒ "fell-stays": the older one is not started on it, the new one stays chosen — said to the conversation and, once, to the user', fs9);
   const fa = await fallBackLeg(K, { aged: true });
   ok(fa.events.map((e) => e.outcome).join() === 'changed' && fa.choice === '157.0.1.1' && fa.todos.length === 0, 'a browser lost PAST the settle window is no fall-back — the choice stays (the ordinary heal decides)', fa);
   { const lw = read('src/lib/browser-live-window.js'); const KEYW = 'The browser is restarting — take over again in a few seconds, when it is back'; const zhD = (await import('../src/lib/i18n-zh.js')).default, jaD = (await import('../src/lib/i18n-ja.js')).default;
@@ -217,7 +221,7 @@ let kk;
  *  "changed", the choice left on the dead build). The fake has no Chrome to lose, so the loss is the tick's own reading
  *  (`browserLost`, the record of a browser gone while its daemon lives) — then THE TICK decides. `failBack` = the old build
  *  does not start either; `aged` = the loss is seen past the settle window. → events, todos, choice, launches, reopens. */
-async function fallBackLeg(KK, { failBack = false, aged = false } = {}) {
+async function fallBackLeg(KK, { failBack = false, aged = false, stamps = null } = {}) {   // `stamps`: what the new build writes into the folder as it opens it
   const st = path.join(ROOT, 'ab-b5-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(st, { recursive: true }); STATES.push(st);
   const dd = path.join(ROOT, 'data-b5-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(dd, { recursive: true });
   mkBuild('156.0.1.1'); mkBuild('157.0.1.1'); // newer than every build an earlier leg left the shared CDP answer naming (no downgrade refusal)
@@ -226,10 +230,11 @@ async function fallBackLeg(KK, { failBack = false, aged = false } = {}) {
   const p5 = k5.createProfile({ label: 'Settling', browser: { kind: 'build', version: '156.0.1.1' } });
   await k5.start(p5.id, { why: 'test' });
   await k5.attach({ profileId: p5.id, browserKey: KEY_A, sessionId: 'sess-a', by: 'user' });
-  const events = []; k5.onRelaunch((ev) => events.push({ outcome: ev.outcome, from: ev.from, to: ev.to }));
+  const events = []; k5.onRelaunch((ev) => events.push({ outcome: ev.outcome, from: ev.from, to: ev.to, ...(ev.wrote ? { wrote: ev.wrote } : {}) }));
   const r = await k5.setBrowserChoice({ profileId: p5.id, choice: { kind: 'build', version: '157.0.1.1' }, by: 'user' });
   if (failBack) fs.writeFileSync(path.join(st, 'fail-cloak'), '1'); // every launch with an executable fails from here on
   if (aged) clock += 31000; // the loss seen past the settle window
+  if (stamps) { fs.mkdirSync(path.join(k5.profile(p5.id).dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(k5.profile(p5.id).dir, 'Last Version'), stamps); }
   const rec = k5._reg().browsers[p5.id];
   rec.browserLost = { pid: null, at: clock }; // its Chrome gone, its daemon alive (the tick's own reading)
   await k5.tick();

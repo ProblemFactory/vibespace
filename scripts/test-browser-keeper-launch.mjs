@@ -69,6 +69,7 @@ console.log('— ② the port file\'s three states (the real spawn over a fake C
 const FAKE_BIN = path.join(S, 'bin'); fs.mkdirSync(FAKE_BIN, { recursive: true });
 const STATE = path.join(S, 'state'); fs.mkdirSync(STATE, { recursive: true });
 fs.writeFileSync(path.join(FAKE_BIN, 'google-chrome'), `#!${process.execPath}
+if (process.argv.includes('--version')) { console.log('Google Chrome 154.0.8037.57'); process.exit(0); }   // row B-e523: every start asks it, over a folder that a browser wrote
 const http = require('http'), fs = require('fs'), path = require('path');
 const ST = process.env.FAKE_STATE; const args = process.argv.slice(2);
 const udd = (args.find((a) => a.startsWith('--user-data-dir=')) || '').slice(16);

@@ -303,7 +303,7 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
     out.sessionId = sess.id;
     // lane browser-unresponsive: a RESTART of a hung shared browser — the keeper's words (who, since when), a card only
     const restarted = ev.outcome === 'restarted' && typeof ev.text === 'string' && ev.text;
-    const text = restarted ? ev.text : INT.relaunchText({ label: ev.label || labelOf(ev.profileId), from: ev.from, to: ev.to, n: ev.n || 0, verbs: ev.verbs || [], outcome: ev.outcome || 'changed' }); // verify r1 (F9): what happened
+    const text = restarted ? ev.text : INT.relaunchText({ label: ev.label || labelOf(ev.profileId), from: ev.from, to: ev.to, n: ev.n || 0, verbs: ev.verbs || [], outcome: ev.outcome || 'changed', wrote: ev.wrote || null }); // verify r1 (F9): what happened
     out.text = text;
     const card = { fromName: FROM_NAME, text, kind: 'notification' };
     const cid = conversationIdOf(sess.s);
@@ -312,7 +312,7 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
       else if (cid && deliver && typeof deliver.emitPeerCard === 'function') { deliver.emitPeerCard(cid, card); out.carded = true; }
     } catch (e) { log.warn?.(`[browser] relaunch card not shown — ${e && e.message}`); }
     if (restarted) { log.log?.(`[browser] restart of ${ev.profileId} told to ${sess.id}${out.carded ? ': card shown' : ': NO card (no live chat)'}`); return out; }
-    out.noticed = queueNotice(sess, { kind: 'browser-relaunch', label: ev.label || null, from: ev.from || '', to: ev.to || '', outcome: ev.outcome || 'changed', n: Math.max(0, Number(ev.n) || 0), verbs: (Array.isArray(ev.verbs) ? ev.verbs : []).map(String).slice(0, 20), at: Date.now() });
+    out.noticed = queueNotice(sess, { kind: 'browser-relaunch', label: ev.label || null, from: ev.from || '', to: ev.to || '', outcome: ev.outcome || 'changed', ...(Number.isInteger(ev.wrote) ? { wrote: ev.wrote } : {}), n: Math.max(0, Number(ev.n) || 0), verbs: (Array.isArray(ev.verbs) ? ev.verbs : []).map(String).slice(0, 20), at: Date.now() });
     log.log?.(`[browser] build change on ${ev.profileId} told to ${sess.id}: ${ev.n ? `${ev.n} operation(s) interrupted (${(ev.verbs || []).join(', ')})` : 'nothing in flight'}${out.carded ? '; card shown' : ''}${out.noticed ? '; the notice rides the next turn' : ''} (free — nothing delivered)`);
     return out;
   }

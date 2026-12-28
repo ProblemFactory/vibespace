@@ -3163,10 +3163,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  → `{executablePath}` ({} for the default). Throws by name. */
   function launchBuildOf(p) {
     const c = BB.normalizeBrowserChoice(p.browser);
-    if (!c || c.kind === 'default' || !(B.providerRow(p.provider) || {}).buildChoice) { if (p.buildMissing && p.buildMissing.code !== 'browser_engine_older') { delete p.buildMissing; dirty = true; } return {}; }
+    const takes = !!(B.providerRow(p.provider) || {}).buildChoice, isOver = (by) => (!p.buildMissing || (takes && p.buildMissing.code === 'browser_engine_older') ? false : missingOver(p, by));   // (that its program is too old is over when noOlder says so, at this same start; a provider that takes no build is not asked that)
+    if (!c || c.kind === 'default' || !takes) { isOver('no-build-is-chosen'); return {}; }
     if (c.kind === 'plugin') return { engineChoice: c }; // lane engine-plugin: judged inside the in-flight start (launchEngineOf — its asks are I/O)
     const v = BB.browserChoiceVerdict({ choice: c, provider: p.provider, by: 'user', builds: c.kind === 'build' ? buildsHere() : null, pathFact: c.kind === 'path' ? BB.fileFact(c.path) : null, label: p.label });
-    if (v.ok) { if (p.buildMissing && p.buildMissing.code !== 'browser_engine_older') { delete p.buildMissing; dirty = true; log.log?.(`[browser] ${p.id}: its chosen Chrome build is back (${c.kind === 'build' ? c.version : c.path})`); } return { executablePath: v.executablePath }; }
+    if (v.ok) { if (isOver('its-build-is-back')) log.log?.(`[browser] ${p.id}: its chosen Chrome build is back (${c.kind === 'build' ? c.version : c.path})`); return { executablePath: v.executablePath }; }
     noteBuildMissing(p, c, v);
     throw namedError(v.code === 'browser_path_missing' || v.code === 'browser_path_not_executable' ? v.code : 'browser_build_missing', v.error, { version: c.kind === 'build' ? c.version : null });
   }
@@ -3606,7 +3607,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       const WORD = { timezone: 'time zone', language: 'language', location: 'location' };
       if (off.length) throw namedError('browser_engine_environment_mismatch', `${engLabel} answered that its browser would start with another ${off.map((k) => WORD[k]).join(' and ')} than this profile says — the start is refused; update the browser plugin, or set ${off.length > 1 ? 'those settings' : 'that setting'} to «This machine's»`, { engine: c.id, settings: off });
     }
-    if (p.buildMissing) { missingOver(p, 'engine-answers-again'); delete p.buildMissing; dirty = true; log.log?.(`[browser] ${p.id}: ${BB.buildWords(c)} answers again`); } // the engine by its id (its label is the plugin's text)
+    if (missingOver(p, 'engine-answers-again')) log.log?.(`[browser] ${p.id}: ${BB.buildWords(c)} answers again`); // the engine by its id (its label is the plugin's text)
     if (isEph(p) && engine.label && !(p.engineName && p.engineName.id === c.id && p.engineName.name === engine.label)) { p.engineName = { id: c.id, name: String(engine.label).slice(0, 80) }; dirty = true; }   // row B-e523: for the day its plugin is off
     // lane engine-spi-egress: an engine that must stay inside a list is WRAPPED — THIS profile's allowlisting proxy (the keeper's,
     // its list = the engine's reserved row, read per request); one that cannot listen refuses the launch by name (egress_proxy_missing)
@@ -3621,8 +3622,13 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const tabWatch = engine.tabWatch === true && typeof engs().statesTabWatch === 'function' && engs().statesTabWatch(c.id) === true;
     return { executablePath: lo.launch.executablePath, args: lo.launch.args, env: lo.launch.env, egress, engine: { id: c.id, version: v.version, ...(tabWatch ? { tabWatch: true } : {}), ...(engine.vaultFocusPin === true ? { vaultFocusPin: true } : {}), label: engine.label || null, geolocationIsolated: engine.geolocationIsolated === true }, ...(environment ? { environment } : {}) };   // B-9584 r3946: + the launch's own probe fact (recordedChoice records it)
   }
-  /** Row B-e523: the notice of a conversation's own browser that could not start is over with it: it starts again, or a person moved it to another engine */
-  function missingOver(p, by) { const id = p.buildMissing && p.buildMissing.noticeId; if (id && userTodos && typeof userTodos.setStatus === 'function') { try { const it = typeof userTodos.get === 'function' ? userTodos.get(id) : null; if (!it || it.status === 'open') userTodos.setStatus(id, 'done', by); } catch { /* gone already */ } } }
+  /** Row B-e523: A MARK AND ITS NOTICE END TOGETHER, and by this alone: it starts again, another build or engine was chosen for it, it cannot start for another reason, its profile or its conversation is gone → was there one? */
+  function missingOver(p, by) {
+    const m = p.buildMissing; if (!m) return false;
+    delete p.buildMissing; dirty = true;
+    if (m.noticeId && userTodos && typeof userTodos.setStatus === 'function') { try { const it = typeof userTodos.get === 'function' ? userTodos.get(m.noticeId) : null; if (!it || it.status === 'open') userTodos.setStatus(m.noticeId, 'done', by); } catch { /* gone already */ } }
+    return true;
+  }
   /** What a launch RECORDS it was asked to run (`rec.browserChoice`): the choice, + an engine's version (the probe's fact). */
   const recordedChoice = (p, be) => (p.browser ? { ...BB.choiceView(p.browser), ...(be && be.engine ? { version: be.engine.version, geolocationIsolated: be.engine.geolocationIsolated === true } : {}), ...(be && be.engine && be.engine.tabWatch === true ? { tabWatch: true } : {}), ...(be && be.engine && be.engine.vaultFocusPin === true ? { vaultFocusPin: true } : {}) } : { kind: 'default' });   // B-9584 r3795: what the launched program's probe said of its place (what RUNS) // r4689: + the launch's tabWatch (states AND measures)
   /** Row B-e523: AN ENGINE BY ITS OWN NAME, the engine table's word, never a fixed one of ours. One whose plugin is off is not in the table: what it was called as a browser of `p` last started on it, else its id. */
@@ -3689,17 +3695,17 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (why === 'asked') { const [first, second] = (m.offers || []).map((x) => ({ engine: x.engine, name: engineNameFor(p, ENG.choiceOfDefault(x.engine)), ...(x.empty ? { empty: true } : {}) })); return { name: engineNameFor(p), why, wrote: m.wrote || null, to: first || null, ...(second ? { also: second } : {}) }; }   // which of them opens its folder is a person's to say
     return { name: engineNameFor(p), why, to: why !== 'older' || (m.way && m.way !== has) ? to : { engine: has, name: engineNameFor(p), empty: true } };
   }
-  /** ONE mark + ONE For-you item per (profile, choice) until it is resolved (the build is back, or the user picks another). */
+  /** ONE mark + ONE For-you item per (profile, choice, reason) until it is resolved (the build is back, the user picks another, or it cannot start for another reason by now). */
   function noteBuildMissing(p, c, v, engine = null) {
     const what = c.kind === 'build' ? c.version : c.kind === 'plugin' ? c.id : c.path;
-    const had = p.buildMissing && p.buildMissing.what === what;
-    if (!had) { p.buildMissing = { what, kind: c.kind, code: v.code, at: now(), filed: false }; commit(); }
+    const had = !!p.buildMissing && p.buildMissing.what === what && p.buildMissing.code === v.code;
+    if (!had) { missingOver(p, 'another-reason'); p.buildMissing = { what, kind: c.kind, code: v.code, at: now(), filed: false }; commit(); }
     if (p.buildMissing.filed && !(isEph(p) && !p.buildMissing.noticeId)) return;   // (row B-e523: one filed before it sent to a door that such a browser does not have: told again, once)
     const line = v.code === 'browser_engine_older' ? `${BB.buildWords(c)} here is Chromium ${v.major}, older than Chromium ${v.wrote}, which last wrote its folder: not started` : `its Chrome build ${what} is missing — ${v.error}`;
     if (!userTodos || typeof userTodos.add !== 'function') { if (!had) log.warn?.(`[browser] ${p.id}: ${line} (no For-you store is wired, so only this journal says so)`); return; }
     // L1b r2: an OWNER's program refused is said as that (its Program file row), never as a kernel to install — by the engine's source
     const n = isEph(p) ? BB.ownMissingNotice({ label: p.label, name: engineNameFor(p, c), code: v.code }) : BB.missingNotice({ label: p.label, choice: c, code: v.code, wrote: v.wrote || null, engineLabel: engine && engine.label ? engine.label : '', source: engine && engine.source ? engine.source : null, why: engine && engine.userBinary ? engine.userBinary.why : null, launcher: v.launcher || null, rule: v.rule || null, arg: v.arg || null }); // L1b r3: a launcher switch said by its name — r6: every launch rule as itself
-    try { const it = userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser', ...(n.i18n ? { i18n: n.i18n } : {}) }); p.buildMissing.filed = true; if (isEph(p) || v.code === 'browser_engine_older') p.buildMissing.noticeId = String((it && it.id) || 'none'); commit(); }
+    try { const it = userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser', ...(n.i18n ? { i18n: n.i18n } : {}) }); p.buildMissing.filed = true; p.buildMissing.noticeId = String((it && it.id) || 'none'); commit(); }
     catch (e) { log.warn?.(`[browser] ${p.id}: the missing-build notice was not filed (${e && e.message}) — tried again at the next launch`); }
     log.warn?.(`[browser] ${p.id}: ${line}`);
   }
@@ -3887,7 +3893,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     else {
     if (p.dir && reg.browsers[id]) { const rr = reg.browsers[id]; if (rr.state !== 'failed') rememberDir(p.dir, launchHostsFor(rr, p.dir), { retire: true }); else lineageLedger('retire-skipped-refused', { dir: dirKeyOf(p.dir), id }); }
     }
-    if (isEph(p)) missingOver(p, 'its-conversation-is-gone');   // row B-e523
+    missingOver(p, isEph(p) ? 'its-conversation-is-gone' : 'its-profile-is-gone');   // row B-e523
     const goneRec = reg.profiles.find((x) => x.id === id) || null;
     reg.profiles = reg.profiles.filter((x) => x.id !== id);
     delete reg.browsers[id];
@@ -5650,11 +5656,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         if (reg.browsers[p.id] !== rec || rec.state !== 'ready') return null;
         if (B.freshDaemonDue({ failed: L.failed, launched: DSP.displayKey(rec.display), now: dk })) return freshDaemon(rec, p, seenBy, `${L.failed.count} relaunch asks failed through daemon ${rec.pid}, launched under the display ${DSP.displayKey(rec.display)} — the display now is ${dk}`);
       }
-      { const o = await olderAgain(p); if (reg.browsers[p.id] !== rec || rec.state !== 'ready') return null; if (o) { setClosed(rec, o); commit(); return null; } }   // row B-e523
+      { const o = await olderAgain(p); if (reg.browsers[p.id] !== rec || rec.state !== 'ready' || starting.has(p.id) || stopping.has(p.id) || switching.has(p.id)) return null; if (o) { if (setClosed(rec, o, { retry: true })) commit(); return null; } }   // row B-e523 (told where it is news, not at every tick; the program and its plugin are asked again behind the gate)
       const tAsk = now();
       const t0 = Date.now();
       rec.cdpUrl = null;
-      let url = null; try { url = await leaseCdpUrl(p.id); } catch { url = null; }
+      let url = null; try { url = await leaseCdpUrl(p.id, { asked: true }); } catch { url = null; }
       if (reg.browsers[p.id] !== rec || rec.state !== 'ready') return null;
       if (!url) {
         // r6 MINOR 1: a FAILED ask — its streak (consecutive, since its first) grows; HEAL_FAIL_BUDGET of them spanning
@@ -7013,31 +7019,40 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     return p0.finally(() => { if (starting.get(profileId) === p0) starting.delete(profileId); dropPlaceHold(profileId); }); // r2 (N3): the start settled — its kernel hold ends
   }
   /** row B-e523: AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROTE, asked at EVERY start on this computer, right before it: a saved profile's and a conversation's own, on an engine whose program went back
-   *  to an earlier version, on a build that was changed by hand, on the automatic Chrome. `major`: the program's, where its caller knows it; else `exe` is asked for its version, once for each file. What is not known
-   *  refuses nothing. Refused by name; its row says why and has the way out: Change build… for a saved profile, the press of its own row for a conversation's */
+   *  to an earlier version, on a build that was changed by hand, on the automatic Chrome. `major`: the program's, where its caller knows it; else `exe` says its version (programOf). What is not known
+   *  refuses nothing. While a build is being changed no notice is filed: that press, or its way back, says what came of it (src/server/browser-builds-keeper.js wayBack). Refused by name; its row says why and has the way out: Change build… for a saved profile, the press of its own row for a conversation's */
   async function noOlder(p, c, { major = null, exe = null, engine = null, fail = null } = {}) {
     if (p.host || !p.dir) return;
     const f = await installs.api.folderFact(p.dir), dirMajor = f ? f.major : null, recordedMajor = Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null;
-    if ((f && !f.written) || (dirMajor === null && recordedMajor === null)) return;   // nothing lies there, whatever the record remembers
-    const own = c && c.kind === 'plugin', m = Number.isInteger(major) || own ? major : await majorOfProgram(typeof exe === 'function' ? exe() : exe), o = BB.olderThanFolder({ major: m, recordedMajor, dirMajor }), was = p.buildMissing;
-    if (!o) { if (was && was.code === 'browser_engine_older') { missingOver(p, 'new-enough-again'); delete p.buildMissing; dirty = true; } return; }
-    if (was && was.code !== 'browser_engine_older') { missingOver(p, 'here-again-and-older'); delete p.buildMissing; }   // (its program was missing, and is here now)
+    const wrote = f && !f.written ? null : dirMajor === null ? recordedMajor : dirMajor, own = c && c.kind === 'plugin';   // (null: nothing lies there, whatever the record remembers)
+    const here = wrote === null || own || Number.isInteger(major) ? { major } : await programOf(typeof exe === 'function' ? exe() : exe, wrote), o = wrote === null || !here ? null : BB.olderThanFolder({ major: here.major, recordedMajor, dirMajor });
+    if (!o) { if (p.buildMissing && p.buildMissing.code === 'browser_engine_older') missingOver(p, 'new-enough-again'); return; }
+    if (p.buildMissing && p.buildMissing.code !== 'browser_engine_older') missingOver(p, 'here-again-and-older');   // (its program was missing, and is here now)
     const text = BB.olderStartText({ label: p.label, name: engineNameFor(p, c), ...o });
-    if (!isEph(p)) { noteBuildMissing(p, c || { kind: 'default' }, { code: 'browser_engine_older', error: text, ...o }, engine); const words = `${text}; choose version ${o.wrote} or newer for it: Change build… on its row in the Agent browser panel`; throw fail ? fail('browser_engine_older', words) : namedError('browser_engine_older', words, { wrote: o.wrote, major: o.major }); }
+    if (!isEph(p)) { if (!switching.has(p.id)) noteBuildMissing(p, c || { kind: 'default' }, { code: 'browser_engine_older', error: text, ...o }, engine); const words = `${text}; choose version ${o.wrote} or newer for it: Change build… on its row in the Agent browser panel`; throw Object.assign(fail ? fail('browser_engine_older', words) : namedError('browser_engine_older', words), { wrote: o.wrote, major: o.major }); }
     // another engine is the way out where it can open that folder, as it is now; else only an emptied one starts
-    const want = defaultEngineNow().value, other = own ? 'default' : want === 'default' ? null : want, there = own ? await chromeFor(p) : other ? await installs.api.engineSoon(ENG.choiceOfDefault(other).id) : null, way = there && (own ? there.major : ENG.majorOfVersion(there.measuredVersion || there.version)) >= o.wrote ? other : null;
+    const want = defaultEngineNow().value, other = own ? 'default' : want === 'default' ? null : want, there = own ? await chromeFor(p, null, o.wrote) : other ? await installs.api.engineSoon(ENG.choiceOfDefault(other).id) : null, way = there && (own ? there.major : ENG.majorOfVersion(there.measuredVersion || there.version)) >= o.wrote ? other : null;
     throw namedError('browser_engine_older', text + ENG.ownRowDoor(`${way ? `Use ${engineNameFor(null, ENG.choiceOfDefault(way))}` : `Start empty on ${engineNameFor(p, c)}`}…`), { wrote: o.wrote, major: o.major, way });
   }
-  /** a program's major: a downloaded build says it by its folder's name, any other file by itself (asked again only when the file changed) */
-  async function versionOfProgram(exe) {
-    const b = exe ? BB.BUILD_DIR_RE.exec(path.basename(path.dirname(String(exe)))) : null, said = String((b ? b[1] : exe ? await cliVersionAt(String(exe)).catch(() => null) : null) || '');
-    return /^\d{2,4}\./.test(said) ? said : null;
+  /** A PROGRAM'S VERSION: a downloaded build says it by its folder's name, any other file by itself. What a file said holds for ten minutes and no longer: behind a launcher (a snap, a script on the PATH or in the person's driver
+   *  settings) the browser changes while its file stays as it is. One that gives no answer just now: what it said in those ten minutes. `since`: said before that is not taken */
+  const PROGRAM_KEPT_MS = 10 * 60000, asVersion = (v) => (/^\d{2,4}\./.test(String(v || '')) ? String(v) : null);
+  async function versionOfProgram(exe, { since = 0 } = {}) {
+    if (!exe) return null;
+    const at = String(exe), b = BB.BUILD_DIR_RE.exec(path.basename(path.dirname(at))); if (b) return asVersion(b[1]);
+    const from = now() - PROGRAM_KEPT_MS, v = await cliVersionAt(at, { since: Math.max(from, since) }).catch(() => null), last = (cliVersions.get(at) || {}).said;
+    return asVersion(v || (last && last.at >= from ? last.version : null));
   }
-  const majorOfProgram = async (exe) => { const v = await versionOfProgram(exe); return v ? Number(v.split('.')[0]) : null; };
+  /** …held against the major that `wrote` a folder. A WORD THAT WAS KEPT IS NEVER WHAT REFUSES: where it says «older», the program is asked once more → { version, major } | null: not known */
+  async function programOf(exe, wrote = null) {
+    const since = now(), majorIn = (v) => Number(v.split('.')[0]); let version = await versionOfProgram(exe);
+    if (version && wrote !== null && majorIn(version) < wrote) version = await versionOfProgram(exe, { since });
+    return version ? { version, major: majorIn(version) } : null;
+  }
   /** THE CHROME that a conversation's own browser would be started on, with its version: what a press, the look at a start and a refusal are judged by. No `p`: by the person's own driver config, once for all of them */
-  async function chromeFor(p = null, pairs = null) {   // `pairs`: those that a start hands in (a new record has none of its own yet)
-    const by = p && (pairs || pairsOf(p.id)), version = await versionOfProgram(automaticOf(by ? pairsConfigFacts(by).exe : (userConfigRead().user || {}).executablePath));
-    return version ? { version, major: Number(version.split('.')[0]) } : null;
+  async function chromeFor(p = null, pairs = null, wrote = null) {   // `pairs`: those that a start hands in (a new record has none of its own yet)
+    const by = p && (pairs || pairsOf(p.id));
+    return programOf(automaticOf(by ? pairsConfigFacts(by).exe : (userConfigRead().user || {}).executablePath), wrote);
   }
   /** …and before the driver opens a browser again by itself, whose program may be another by now (a heal) → a refusal, or null */
   async function olderAgain(p) {
@@ -7051,14 +7066,15 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** which program the driver starts for the automatic choice: the one that a config names, the newest build here, else a Chrome on the PATH */
   const automaticOf = (named) => (typeof named === 'string' && named.startsWith('/') ? named : (installs.api.newestHere() || {}).path || ATL.chromeExecutable({ PATH: (env() || {}).PATH || '' }));
   /** row B-e523: THE RECORD GOES, THE FOLDER STAYS: what it says of its engine is noted beside the folder first, on the disk → false: not written, so the record waits for the next pass */
+  const ownEngineFactsOf = (p) => BB.ownEngineKept(p, { ranSince: !!p.engineWas && Number(p.lastUsedAt) > Number(p.engineWas.at) });   // (what it was moved to has run since: no way back is noted)
   async function ownKeptNoted(p) {
-    const ks = keptStore(), facts = () => BB.ownEngineKept(p, { ranSince: !!p.engineWas && Number(p.lastUsedAt) > Number(p.engineWas.at) }); if (!ks || typeof ks.noteEngine !== 'function' || !B.isBrowserKey(p.owner.id) || p.engineUnsure) return true;
+    const ks = keptStore(), facts = () => ownEngineFactsOf(p); if (!ks || typeof ks.noteEngine !== 'function' || !B.isBrowserKey(p.owner.id) || p.engineUnsure) return true;
     try { for (;;) { const f = facts(); if ((await ks.noteEngine(p.owner.id, f)) === false) return false; if (JSON.stringify(facts()) === JSON.stringify(f)) return true; } /* a press that came while it was written is noted too */ } catch (e) { log.warn?.(`[browser] ${p.id}: the engine of this conversation's browser could not be noted (${(e && e.code) || 'an error with no code'})`); return false; }
   }
   /** …and it goes with a folder that is kept as a saved profile: the engine that wrote it, its name, the version it was; by the conversation's record, else by what was noted as that went. Nothing noted: Chrome, as ever,
    *  and its first start asks the folder (noOlder) */
   function ownEngineOnto(rec, was, key) {
-    let f = null; try { const ks = keptStore(); f = was && !was.engineUnsure ? BB.ownEngineKept(was) : ks && typeof ks.engineOf === 'function' ? ks.engineOf(String(key || '')) : null; } catch { f = null; }
+    let f = null; try { const ks = keptStore(); f = was && !was.engineUnsure ? ownEngineFactsOf(was) : ks && typeof ks.engineOf === 'function' ? ks.engineOf(String(key || '')) : null; } catch { f = null; }
     const e = f && f.was && f.was.failed ? f.was.browser : f && f.browser;   // (one that it was moved to and that did not come up has not made this folder)
     if (e) rec.browser = { ...e }; if (e && f.name && f.name.id === e.id) rec.engineName = { ...f.name }; if (f && f.major) rec.lastChromiumMajor = f.major;
   }
@@ -9028,12 +9044,14 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    * hub-side forward). A local record that has none is asked ONCE more under the keeper's OWN session (the
    * launcher's) and only while its daemon is provably ours. null ⇒ the caller refuses `browser_no_cdp`.
    */
-  async function leaseCdpUrl(profileId) {
+  async function leaseCdpUrl(profileId, { asked = false } = {}) {
     const rec = reg.browsers[profileId];
     if (!rec || rec.state !== 'ready') return null;
     if (B.isLoopbackCdpUrl(rec.cdpUrl)) return rec.cdpUrl;
     const p = profile(profileId);
     if (!p || !isLocalRec(rec) || pidVerdictOf(rec) !== 'ours') return null;
+    const closed = !asked && !rec.browser && !!(rec.closed || rec.browserLost);   // row B-e523: a driver whose browser is closed opens it again to answer this (`asked`: the heal has looked)
+    if (closed) { const older = await olderAgain(p); if (older || reg.browsers[profileId] !== rec) return null; }
     const c = await rt.cdpUrl(rec.ns, { dir: p.dir, extraEnv: rec.launchEnv || { AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' } }); // the launch's own view (a different one restarts the daemon)
     if (!(c.ok && B.isLoopbackCdpUrl(c.url)) || reg.browsers[profileId] !== rec) return null;
     rec.cdpUrl = c.url;
@@ -12506,12 +12524,12 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (m && m.pin && m.pin.path && (await fileFactOf(m.pin.path)).exe) return m.pin.path;
     return typeof bfPath.binPath === 'function' ? bfPath.binPath() : null;
   }
-  const cliVersions = new Map(); // path → {id, version} — `--version` of ONE binary file, asked again only when the file changed
-  async function cliVersionAt(p) {
+  const cliVersions = new Map(); // path → {id, version, at, said} — `--version` of ONE binary file, asked again only when the file changed; row B-e523: a browser's program also by the clock (`since`), `said`: its last answer that named one
+  async function cliVersionAt(p, { since = 0 } = {}) {
     const id = (await fileFactOf(p)).id;
-    if (!id) return null;
+    if (!id) { cliVersions.delete(p); return null; }
     const m = cliVersions.get(p);
-    if (m && m.id === id && (m.version || now() - (m.at || 0) < CLI_FRESH_MS)) return m.version; // B-7a30: a silent answer is remembered for 10 s
+    if (m && m.id === id && (m.at || 0) >= since && (m.version || now() - (m.at || 0) < CLI_FRESH_MS)) return m.version; // B-7a30: a silent answer is remembered for 10 s
     // B-323e (lane bl-keys-misc, 主开发 r1351 (6)): the ask rides the hub's starter — the keeper's 5 s tick re-asks a binary that says
     // no version every CLI_FRESH_MS, never a fork of the hub; the child gets the service env + the PATH its site gave (the probe
     // needs no more). The starter's answer read as the probe table reads execFile's: missing ⇒ null, no answer / timed out ⇒ ''
@@ -12522,7 +12540,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     const r = await Promise.resolve().then(() => require('./child-starter').childStarter().run(p, ['--version'], { timeoutMs: 8000, capture: true, maxBuffer: 64 * 1024, envAdd })).catch(() => null);
     const er = !r || r.unknown || r.timedOut || r.overflow ? { killed: true } : r.started === false ? { code: r.error || null } : r.code !== 0 ? { code: r.code } : null;
     const v = F.versionFromProbe({ err: er, stdout: r && r.stdout, stderr: r && r.stderr }) || null; // verify r1 ⑦ + r2 ⑥: ONE probe table (browser-facts.versionFromProbe) — a crash names no version, a version on stdout counts whatever the exit
-    cliVersions.set(p, { id, version: v, at: now() }); // B-7a30: a silent one too (asked again after CLI_FRESH_MS)
+    cliVersions.set(p, { id, version: v, at: now(), said: v ? { version: v, at: now() } : (m && m.id === id && m.said) || null }); // B-7a30: a silent one too (asked again after CLI_FRESH_MS)
     return v;
   }
   /** The version a binary said (no fork) — null when it was never asked or its file changed since (checked off the loop). */

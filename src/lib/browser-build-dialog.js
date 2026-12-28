@@ -12,7 +12,7 @@ import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { UI_ICONS } from './icons.js'; // lane engine-plugin: the «自研内核» card's glyph
 import { ownEngineQuestion, ownEngineRefusal, ownEnginesLine, ownEnginesQuestion, ownEnginesDone, buildRefusalDoorOf, buildRows, choiceOfRow, choiceWords, cardBuildLine, temporaryBrowserWords, changeSentences, installHint, changedWords, buildRefusalWords,
-  pickerIntro, channelLabel, majorLabel, verdictLines, downloadConfirmWords, downloadRefusalWords, downloadProgressWords, installedWords, freeWords, removeConfirmWords, removedWords } from './browser-build-model.js';
+  pickerIntro, channelLabel, majorLabel, verdictLines, downloadConfirmWords, downloadRefusalWords, downloadProgressWords, installedWords, freeWords, removeConfirmWords, removedWords, newerStaysWords } from './browser-build-model.js';
 
 const DIALOG_ID = 'browser-build-dialog';
 /** Row B-e523: A CONVERSATION's OWN BROWSER ONTO ANOTHER ENGINE: what it keeps and what the version ladder says are read first, then ONE question in those words, then the press. `engine` = a value of the
@@ -121,7 +121,8 @@ export async function openBuildDialog(app, profileId, { label = '', onDone = nul
     if (!r || r.error) {
       if (r && r.code === 'downgrade_unknown') confirmRow.style.display = '';
       const w = buildRefusalWords(r, t);
-      say((w || (t('Could not change the build') + ' — ' + ((r && r.error) || t('server unreachable')))) + (r && r.restored === false ? ' ' + t('The browser did not start again — its next command starts it.') : ''));
+      if (r && r.stays === true) say((w || r.error) + ' ' + newerStaysWords(r, t));
+      else say((w || (t('Could not change the build') + ' — ' + ((r && r.error) || t('server unreachable')))) + (r && r.restored === false ? ' ' + t('The browser did not start again — its next command starts it.') : ''));
       if (buildRefusalDoorOf(r) === 'plugins') { const d = pluginsDoor(app, { kind: 'secondary' }); if (d) refusal.append(' ', needDoorButton(d)); }
       return;
     }

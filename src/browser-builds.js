@@ -242,7 +242,7 @@ function liveKernelNotice({ engineLabel = '', id = '', version = null, verdict =
  *  the launch rule the verdict refused by and what it named (L1b r6: proxy · own · padded · switch-only — each said as itself). */
 function missingNotice({ label = 'a profile', choice = null, code = null, engineLabel = '', source = null, why = null, launcher = null, rule = null, arg = null, wrote = null } = {}) {
   const c = normalizeBrowserChoice(choice) || { kind: 'default' };
-  if (code === 'browser_engine_older') { const params = { task: String(label), wrote: String(wrote) }; return { text: fillKey(OLDER_NOTICE_WORDS.text, params), detail: fillKey(OLDER_NOTICE_WORDS.detail, params), i18n: { text: { key: OLDER_NOTICE_WORDS.text, params }, detail: [{ key: OLDER_NOTICE_WORDS.detail, params }] } }; }
+  if (code === 'browser_engine_older') return folderNotice(OLDER_NOTICE_WORDS, { label, wrote });
   if (c.kind === 'plugin' && !launcher && (rule === 'proxy' || rule === 'own' || rule === 'padded' || rule === 'switch-only')) {
     const plugin = String(engineLabel || c.id || '').replace(/[\0-\x1f\x7f]/g, ' ').slice(0, 80), task = String(label), named = String(arg == null ? '' : arg).replace(/[\0-\x1f\x7f]/g, ' ').slice(0, 40);
     const key = PROGRAM_NOTICE_WORDS[rule], params = { task, plugin, ...(rule === 'proxy' || rule === 'own' ? { switch: named } : { arg: named }) };
@@ -288,6 +288,16 @@ function olderThanFolder({ major = null, recordedMajor = null, dirMajor = null }
 }
 /** …what is said of it: to whoever asked for the start, and once in For you for a saved profile (keys the client says in its language) */
 const olderStartText = ({ label, name, major, wrote }) => `"${label}" was not started: ${name} here is Chromium ${major}, and Chromium ${wrote} was the last to write its folder. An older browser damages what a newer one left there`;
+const folderNotice = (words, { label, wrote }) => { const params = { task: String(label), wrote: String(wrote) }; return { text: fillKey(words.text, params), detail: fillKey(words.detail, params), i18n: { text: { key: words.text, params }, detail: [{ key: words.detail, params }] } }; };
+/** Row B-e523: CHANGE BUILD… ONTO ONE THAT DID NOT STAY UP and had opened the folder by then: the one before may not open it any more, so the new one stays chosen (src/server/browser-builds-keeper.js wayBack). For you, and the record's own line */
+const NEWER_STAYS_WORDS = Object.freeze({
+  text: '"{task}" is not running: the browser just chosen for it closed again at once',
+  detail: 'It had opened the profile by then (Chromium {wrote}), and an older browser would damage the sign-ins, so the one before was not put back. The new choice stays: the next browser command tries it again. In the Agent browser panel, Change build… on "{task}" has others: pick version {wrote} or newer.',
+});
+const newerStaysNotice = ({ label, wrote }) => folderNotice(NEWER_STAYS_WORDS, { label, wrote });
+const newerStaysText = ({ to, wrote }) => `Chromium ${wrote} has opened this profile, so the browser before it is not put back: ${to} stays chosen, and the next command tries it again`;
+/** a mark as the panel's row gets it: `code` says which of its sentences holds */
+const missingView = (m) => (m ? { what: m.what, kind: m.kind, code: m.code || null, at: m.at } : null);
 const OLDER_NOTICE_WORDS = Object.freeze({
   text: '"{task}" cannot start: the browser it runs is older than the one that last opened it',
   detail: 'An older browser damages what a newer one left in a profile, so nothing was started. In the Agent browser panel, choose Change build… on "{task}" and pick version {wrote} or newer, or bring the browser that it runs up to date.',
@@ -559,7 +569,7 @@ function versionSays(out, version) {
   return { ok: !!m && m[1] === String(version), says: m ? m[1] : null };
 }
 
-module.exports = { buildWords, missingNotice, olderThanFolder, olderStartText, OLDER_NOTICE_WORDS, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, ownEngineKept, ownEngineFacts, ownEngineBack, ownEngineOfFolder, ownEngineOffers, ownFolderAskedText, ownFailedOf, ownRetryLeft, ownNotTriedText, ownFolderNewerText, OWN_RETRY_MS, versionIn, engineSaid, ownMovedText, ownNextVerdict, ownStartFailed, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
+module.exports = { buildWords, missingNotice, missingView, olderThanFolder, olderStartText, OLDER_NOTICE_WORDS, NEWER_STAYS_WORDS, newerStaysNotice, newerStaysText, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, ownEngineKept, ownEngineFacts, ownEngineBack, ownEngineOfFolder, ownEngineOffers, ownFolderAskedText, ownFailedOf, ownRetryLeft, ownNotTriedText, ownFolderNewerText, OWN_RETRY_MS, versionIn, engineSaid, ownMovedText, ownNextVerdict, ownStartFailed, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
   // lane chrome-builds-download (design 004)
   CFT_CHANNELS, DOWNLOAD_PLATFORM, DISK_FACTOR, WITNESS_FILE, VERSION_RE, downloadUrlVerdict, parseLastKnownGood, parseKnownGood, majorsOf, buildCompatVerdict, downloadPlan, removingVersionOf, parseZipListing, zipShapeVerdict, versionSays,
   downloadHardRows }; // lane engine-distribution: the two hard rows, shared with a browser engine's kernel download

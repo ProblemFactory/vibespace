@@ -209,7 +209,7 @@ function takeoverText({ label = null, n = 0, verbs = [], target = 'browser', sha
  *    restarted and your tab reopened at its last address. 1 operation was interrupted: click — read the page first,
  *    then run it again."
  */
-function relaunchText({ label = null, from = '', to = '', n = 0, verbs = [], outcome = 'changed' } = {}) {
+function relaunchText({ label = null, from = '', to = '', n = 0, verbs = [], outcome = 'changed', wrote = null } = {}) {
   const who = whoOf(label, 'browser');
   const k = Math.max(0, Math.floor(num(n)));
   // verify r1 (F9): the words say what HAPPENED — said after the restart's outcome (the interrupt itself ran before the stop):
@@ -217,7 +217,13 @@ function relaunchText({ label = null, from = '', to = '', n = 0, verbs = [], out
   // <the new build>" to a conversation whose browser runs the old one or none
   // verify r2 (B5): the SECOND message after a "changed" — the new build closed within seconds of starting, so the browser
   // fell back to the build it replaced (`fell-back`), or neither runs (`fell-down`)
-  const head = outcome === 'fell-back'
+  // row B-e523 (`fell-stays`, `down-stays`): the new one had opened the profile's folder by then (Chromium `wrote`), where the one before is too old now: the new one stays chosen
+  const stays = `: it had opened the profile by then (Chromium ${wrote}), and ${from || 'its previous build'} is too old for it now, so ${to || 'the new build'} stays chosen. It is not running now; your next browser command tries it again.`;
+  const head = outcome === 'fell-stays'
+    ? `${to || 'The new Chrome build'} — the build the user just chose for ${who} — closed within seconds of starting, and nothing was put back${stays}`
+    : outcome === 'down-stays'
+      ? `The user tried to change the Chrome build of ${who}${from && to ? ` from ${from} to ${to}` : ''}; ${to || 'the new build'} did not start, and nothing was put back${stays}`
+      : outcome === 'fell-back'
     ? `${to || 'The new Chrome build'} — the build the user just chose for ${who} — closed within seconds of starting, so it restarted on ${from || 'its previous build'} again and your tab reopened at its last address.`
     : outcome === 'fell-down'
       ? `${to || 'The new Chrome build'} — the build the user just chose for ${who} — closed within seconds of starting, and ${from || 'its previous build'} did not start again either — it is not running now (your next browser command starts it on ${from || 'its previous build'}).`
