@@ -530,6 +530,8 @@ function browserFor(req, b) {
   const v = { ...b, hub: undefined, unproven: undefined, daemonWas: undefined, runWas: undefined, movedFrom: undefined, launchFile: undefined };
   if (!notThePerson(req)) return v;
   delete v.healedClock;   // 主开发 r15083 / r15909 (e): the keeper's own relaunch mark, never an agent's (`agentBrowserOf`'s rule)
+  if (v.egress && v.egress.via) v.egress = { ...v.egress, via: undefined };   // row B-1c15: which paired computer it goes out by is the person's to read here
+  if (v.proxyRoad && String(v.proxyRoad.origin || '').startsWith('exit:')) v.proxyRoad = undefined;   // …and in the road that a stopped one keeps
   return require('../browser-profiles.js').withoutOtherComputer(v);
 }
 /** verify r1 (F5): a browser record in an AGENT's answer — never its launch view (`launchEnv` carries the executable's
@@ -667,7 +669,8 @@ router.get('/api/browser/profiles', (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
   if (!isAgentBearer(req) && !pressBearer(req.headers) && typeof k.personLook === 'function') k.personLook();   // r12862 W3: a person's own look files the doubt again; an agent's or an automation key's read files nothing
-  try { const all = k.list(); res.json(notThePerson(req) ? { ...all, browsers: Object.fromEntries(Object.entries(all.browsers || {}).map(([id, b]) => [id, browserFor(req, b)])) } : all); } catch (e) { fail(res, e); }
+  try { const all = k.list(); if (notThePerson(req)) all.profiles = (all.profiles || []).map(({ exitVia, exitName, exitLive, ...p }) => p);   // row B-1c15: which paired computer one goes out by is the person's to read here (an agent's own list: agentProfileView) // eslint-disable-line no-unused-vars
+    res.json(notThePerson(req) ? { ...all, browsers: Object.fromEntries(Object.entries(all.browsers || {}).map(([id, b]) => [id, browserFor(req, b)])) } : all); } catch (e) { fail(res, e); }
 });
 /** lane new-session-form: THE NEW SESSION FORM'S 浏览器 ROW — which profiles a conversation that does not exist yet may use
  *  through the Task Groups it is about to join (`?taskIds=T-…,T-…`, selection order): the keeper's mayAttach per profile,
@@ -718,7 +721,7 @@ router.post('/api/browser/profiles', async (req, res) => {
   // profile every conversation can use; the PATCH in routes/browser-trace.js and the adopt below refuse the same way)
   if (use !== undefined && refuseAgentBearer(req, res, USE_IS_USERS)) return;
   if (input.exitVia != null && refuseAgentBearer(req, res, EXIT_VIA_IS_USERS)) return;   // row B-1c15
-  if (input.proxyCredential != null && input.proxyCredential !== '' && refuseAgentBearer(req, res, 'an agent may give a proxy address when it creates a profile, but never names its login — the person chooses it on the profile\'s card (Proxy…) (B-8b87)')) return;
+  if (input.proxyCredential != null && input.proxyCredential !== '' && refuseAgentBearer(req, res, 'an agent may give a proxy address when it creates a profile, but never names its login — the person chooses it on the profile\'s card (Goes out by…) (B-8b87)')) return;
   try {
     const u = await resolveUseRows(use);
     if (!u.ok) return res.status(u.status).json(u.body);
@@ -1697,6 +1700,7 @@ function pinNow(k, f, ref, { by = 'agent', quiet = false } = {}) { // lane brows
     if (!p) throw Object.assign(new Error(`no profile ${ref}`), { code: 'not-found' });
     if (p.ambiguous) throw Object.assign(new Error(`"${ref}" names ${p.ambiguous.length} profiles — use the id`), { code: 'ambiguous' });
   }
+  if (p && by === 'user' && typeof k.exitRefusal === 'function') { const no = k.exitRefusal(p.id, f); if (no) throw Object.assign(new Error(no.error), { code: no.code }); }   // row B-1c15: a pick for a conversation that the computer it goes out by leaves out: said by that name, and nothing is written
   const before = k.setFor(f.browserKey);
   const prevPin = k.pinFor(f.browserKey);
   const pin0 = k.setPin(f.browserKey, p ? p.id : null, { origin: 'chosen', by: by === 'user' ? 'user' : 'agent', taskIds: Array.isArray(f.taskIds) ? f.taskIds : null, groupsUnreadable: !!f.groupsUnreadable });
@@ -3425,6 +3429,7 @@ router.post('/api/agent/browser/blocked', async (req, res) => {
     // from this conversation is not one it could have hit a block in; refused by the admission's own name (the user's live
     // view of a kept profile never shows a stranger's claim with a one-click switch beside it)
     if (named && !named.ambiguous) { const B = require('../browser-profiles.js'); const may = B.mayAttach(named, agentFactsOf(f)); if (!may.ok) return res.status(STATUS[may.code] || 409).json({ error: may.error, code: may.code, ...(may.remedy ? { remedy: may.remedy } : {}) }); }
+    if (named && !named.ambiguous && typeof k.exitRefusal === 'function') { const no = k.exitRefusal(named.id, f); if (no && no.code === 'exit_not_allowed') return res.status(STATUS[no.code] || 403).json({ error: no.error, code: no.code }); }   // row B-1c15: …nor one that the computer it goes out by leaves out
     const r = k.blocked({ url: req.body?.url, why: req.body?.why, evidence: req.body?.evidence, tier: req.body?.tier, browserKey: f.browserKey, sessionId: f.sessionId, profileId, sessionName: String(f.session?.webuiName || f.session?.name || ''), remote: !!f.remote });
     let remembered = null;
     if (req.body?.remember === true) { try { remembered = k.addSiteHint({ host: r.claim.host, tier: r.claim.tier, backend: null, why: r.claim.why || 'blocked (agent claim)', by: 'agent' }); } catch (e) { remembered = { error: String(e && e.message), code: e && e.code }; } }

@@ -563,6 +563,8 @@ console.log('— ⑰ B-460d + B-70f9: Session Properties holds the CPU priority 
   ok(closed && closed.state === 'closed' && M.LISTED_REFUSALS.includes('not_open'), 'B-e630 ONE HOME: a profile not open to this conversation (not_open) is a LISTED row, state closed', closed);
   const waits = M.rowOf({ door: 'automation-key-use', resource: 'ag-1', name: 'keeper', ok: false, code: 'fork_pending', detail: { keyId: 'ak-1' } });
   ok(waits && waits.state === 'closed' && waits.code === 'fork_pending' && M.LISTED_REFUSALS.includes('fork_pending'), 'row B-f7b2: a key that a copy may use once its own conversation is known is a LISTED row, state closed, with that word', waits);
+  const byPc = ['exit_not_allowed', 'exit_unpaired', 'exit_unread'].map((c) => M.rowOf({ door: 'browser-profile', resource: 'bp-0000000a', name: 'Shop', ok: false, code: c }));
+  ok(byPc.every(Boolean) && JSON.stringify(byPc.map((r) => [r.state, r.code])) === JSON.stringify([['closed', 'exit_not_allowed'], ['closed', 'exit_unpaired'], ['unknown', 'exit_unread']]), 'row B-1c15: a browser that goes out by a paired computer is a LISTED row: one that the computer leaves out, one whose computer is not paired any more, and one that cannot be said now', byPc);
   const bOf = (v) => v.kinds.find((k) => k.kind === 'browser');
   const both = bOf(view([row('Mine', true), row('Lark (company login)', false, 'not_open')]));
   ok(both.profiles.map((r) => r.state).join() === 'ok,closed', 'B-e630: the usable profile first, the closed one after it — each by its own name', both.profiles);

@@ -17626,6 +17626,7 @@ export default {
   "Not connected now. While it is away this browser opens nothing, and it never goes out another way.": "现在没有连接。它不在的时候，这个浏览器什么都打不开，也绝不会改走别的路。",
   "Connected. Time zone {zone}, as that computer says.": "已连接。时区 {zone}，由那台电脑告知。",
   "Connected. It does not say its time zone.": "已连接。它没有告知自己的时区。",
+  "Connected. Whether it can do this shows when the browser starts.": "已连接。能不能这样用，要到浏览器启动时才知道。",
   "Reached over SSH and not connected now. Whether it can do this shows when the browser starts.": "通过 SSH 访问，现在没有连接。能不能这样用，要到浏览器启动时才知道。",
   "Every conversation may use its network.": "每个对话都可以使用它的网络。",
   "Only what its own list names may use its network: 1 entry. Any other conversation is refused this browser.": "只有它自己的名单里的才能使用它的网络：1 项。其他对话用不了这个浏览器。",
@@ -17640,11 +17641,14 @@ export default {
   "Its own network is open to this browser too.": "它的局域网也对这个浏览器开放。",
   "Public sites only.": "只能打开公网上的网站。",
   "Time zone in use: {zone}, as that computer said when the browser started.": "正在使用的时区：{zone}，浏览器启动时由那台电脑告知。",
+  "Time zone in use: {zone}, set by you for this profile.": "正在使用的时区：{zone}，这是你为这个配置设定的。",
   "That computer did not say its time zone, or you set this profile's own.": "那台电脑没有告知时区，或者你为这个配置单独设置了时区。",
   "{computer} is not connected. This browser goes out only by it, so nothing opens until it is back.": "{computer} 没有连接。这个浏览器只从它上网，所以在它回来之前什么都打不开。",
   "{computer} does not lend its network to whoever drives this browser now, so nothing opens.": "{computer} 不把网络借给现在操作这个浏览器的对话，所以什么都打不开。",
   "The way out of this browser is not open ({code}).": "这个浏览器的出口没有打开（{code}）。",
   "goes out by a paired computer that does not lend this conversation its network": "从一台配对的电脑上网，而那台电脑不把网络借给这个对话",
+  "unknown — the paired computers could not be read (nothing is lost)": "未知——读不到已配对的电脑（没有丢失任何东西）",
+  "goes out by a computer that is not paired any more": "它用来上网的那台电脑已经不再配对",
   "That computer is set not to lend its network. Only somebody at that computer can change that.": "那台电脑被设置为不借出网络。只有坐在那台电脑前的人才能更改。",
   "This server cannot read its list of paired computers now. Try again in a moment.": "这台服务器现在读不出配对电脑的列表。请稍后再试。",
   "Goes out by": "网络出口",
@@ -17661,12 +17665,11 @@ export default {
   "{names} may use this profile and not the network of {computer}, by which it goes out. Its first browser command is refused.": "{names} 可以使用这个配置，但不能使用它所经过的电脑「{computer}」的网络。它的第一条浏览器命令会被拒绝。", // row B-1c15
   "{names} may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.": "{names} 可以使用这个配置，但不能使用它所经过的电脑「{computer}」的网络。它们各自的第一条浏览器命令会被拒绝。", // row B-1c15
   "{names} and {n} more may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.": "{names} 等，另外还有 {n} 个对话，可以使用这个配置，但不能使用它所经过的电脑「{computer}」的网络。它们各自的第一条浏览器命令会被拒绝。", // row B-1c15
-  "Proxy…": "代理…", // B-8b87: a browser profile's proxy and its login
   "Applied at the browser's next start.": "浏览器下次启动时生效。", // B-8b87: a browser profile's proxy and its login
   "{label} goes through its proxy from its next start": "{label} 从下次启动起经它的代理上网", // B-8b87: a browser profile's proxy and its login
   "{label} has no proxy from its next start": "{label} 从下次启动起不再使用代理", // B-8b87: a browser profile's proxy and its login
   "Proxy": "代理", // B-8b87: a browser profile's proxy and its login
-  "http, https or socks5 — the address alone; its login is kept in the vault. Empty: no proxy.": "http、https 或 socks5——只填地址；登录信息存在保险库里。留空：不用代理。", // B-8b87: a browser profile's proxy and its login
+  "http, https or socks5 — the address alone; its login is kept in the vault.": "http、https 或 socks5——只填地址；登录信息存在保险库里。", // B-8b87: a browser profile's proxy and its login
   "Proxy login": "代理登录", // B-8b87: a browser profile's proxy and its login
   "Saved in the vault as this proxy's login — the browser never sees it.": "作为这个代理的登录信息存进保险库——浏览器永远看不到它。", // B-8b87: a browser profile's proxy and its login
   "No login": "无需登录", // B-8b87: a browser profile's proxy and its login

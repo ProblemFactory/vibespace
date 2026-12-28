@@ -177,7 +177,7 @@ export function installBrowserProfilePicker(App) {
     this._browserProfileRowTask = ids; // lane S2: the digest broadcast re-fills an OPEN dialog with the same facts
     // the answer belongs to ONE group list and ONE registry (a profile made or changed while the dialog is open asks again);
     // a profile the answer does not name yet stands on its own scope word until it does
-    const key = ids.join(','), sig = d.profiles.map((p) => p.id + ':' + JSON.stringify(p.use || p.scope || '')).join(',');
+    const key = ids.join(','), sig = d.profiles.map((p) => p.id + ':' + JSON.stringify(p.use || p.scope || '') + (p.exitVia ? `:${p.exitVia.host}` : '')).join(',');   // (row B-1c15: + the computer it goes out by, whose own list is asked too)
     const adm = this._nsAdmits && this._nsAdmits.key === key ? this._nsAdmits : null;
     if (!adm || adm.sig !== sig) this._loadNsAdmits(ids, sig);
     const okOf = new Map(adm ? adm.profiles.map((x) => [x.id, !!x.ok]) : []);

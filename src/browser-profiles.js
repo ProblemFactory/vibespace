@@ -1359,6 +1359,11 @@ function proxyLaunchVerdict(p, { via = false } = {}) {
 // ── A PAIRED COMPUTER AS A PROFILE'S EXIT (row B-1c15, 主开发 r18555): `exitVia` = { host: the computer's id, reach } — beside `proxy`, one of the two at a time. The browser stays on this machine, its requests leave by that computer
 // (src/exit-proxy.js lendProfile). `reach`: 'public' = public sites alone (what a new one gets), 'network' = that computer's own network too, by a person's tick
 const EXIT_REACHES = Object.freeze(['public', 'network']);
+/** A SERVER THAT GOES BACK TO A RELEASE BEFORE THIS reads `proxy` alone, and would start such a profile straight from its own address. So the FILE carries a word in `proxy` that the older rule refuses by name (proxy_unusable, and its page
+ *  shows the word) for as long as `exitVia` stands: written with the registry (forDisk), taken off as it is read (fromDisk), in no view, and no second way out */
+const EXIT_VIA_WORD = 'by a paired computer, chosen in a newer VibeSpace';
+const forDisk = (p) => (p && p.exitVia !== undefined && p.exitVia !== null && !p.proxy ? { ...p, proxy: EXIT_VIA_WORD } : p);
+const fromDisk = (p) => (p && p.proxy === EXIT_VIA_WORD && p.exitVia !== undefined && p.exitVia !== null ? { ...p, proxy: null } : p);
 /** as the form, the API or the file give it → { ok, value: null | { host, reach } } | { ok: false, code, error } */
 function normalizeExitVia(v) {
   if (v === undefined || v === null || v === '') return { ok: true, value: null };
@@ -1560,7 +1565,7 @@ function normalizeRegistry(doc) {
     // shape (owner = a conversation's browser key) — a record claiming
     // `ephemeral` with anything else is not ours to reap and is dropped
     // verify r5 F3: every stored label / notes RE-JUDGED at load (a record written before the belt) — cleanLabel is idempotent
-    profiles: list(d.profiles, (p) => isProfileId(p.id) && (!p.ephemeral || isEphemeralProfile(p))).map((p) => ({ ...p, label: cleanLabel(p.label), ...(typeof p.notes === 'string' ? { notes: cleanLabel(p.notes) } : {}) })),
+    profiles: list(d.profiles, (p) => isProfileId(p.id) && (!p.ephemeral || isEphemeralProfile(p))).map((p) => ({ ...p, label: cleanLabel(p.label), ...(typeof p.notes === 'string' ? { notes: cleanLabel(p.notes) } : {}) })).map((p) => fromDisk(p)),
     leases: list(d.leases, (l) => isProfileId(l.profileId) && (isBrowserKey(l.browserKey) || isChildKey(l.browserKey))),
     siteHints: list(d.siteHints, (h) => typeof h.host === 'string'),
     browsers: obj(d.browsers),
@@ -2174,7 +2179,9 @@ function agentProfileView(p, facts = {}, extra = {}) {
   }
   out.scope = scopeOf(p);
   out.use = agentUseOf(p, facts);
-  if (out.use.you && typeof facts.exitNo === 'function' && facts.exitNo(p.id) === true) out.use = { ...out.use, you: false, via: null, computer: true };   // row B-1c15: its own list has this conversation, the computer it goes out by lends it nothing (the keeper's exitRefuses)
+  const no = out.use.you && typeof facts.exitNo === 'function' ? facts.exitNo(p.id) : false;
+  if (!out.use.you || no) delete out.exitVia;   // row B-1c15: which computer it goes out by is told to whom may go out by it (vibespace-exit lists no other either); the refusal of one that may use the profile alone names it
+  if (no === true) out.use = { ...out.use, you: false, via: null, computer: true };   // row B-1c15: its own list has this conversation, the computer it goes out by lends it nothing (the keeper's exitRefuses)
   return out;
 }
 /**
@@ -4129,7 +4136,7 @@ module.exports = {
   FLOOR_VERSION, cmpVersion, parseVersion, floorVerdict, floorNotice, floorNoticeDetail, // B-0b8c: + the settled-unknown notice's detail
   // P1 (§3.3–§3.5): the registry, the lease and the keeper's verdicts
   PROFILE_ID_RE, mintProfileId, isProfileId, profileDirName, PROVIDERS, OWNER_KINDS, LABEL_MAX, cleanLabel,
-  normalizeProxy, proxyPublicView, proxyParts, proxyLoginName, parseProxyLoginName, normalizeProxyCredential, proxyLaunchVerdict, normalizeExitVia, exitViaFits, EXIT_REACHES, isCloudProfile, PROXY_CLOUD_WHY, proxyRoadOf, profileProxyVerdict, PROXY_SCHEMES, PROXY_LOGIN_RE, validateProfileInput, newProfileRecord, normalizeRegistry, normalizeLoginFenceState, findProfile, publicProfileView,
+  forDisk, EXIT_VIA_WORD, normalizeProxy, proxyPublicView, proxyParts, proxyLoginName, parseProxyLoginName, normalizeProxyCredential, proxyLaunchVerdict, normalizeExitVia, exitViaFits, EXIT_REACHES, isCloudProfile, PROXY_CLOUD_WHY, proxyRoadOf, profileProxyVerdict, PROXY_SCHEMES, PROXY_LOGIN_RE, validateProfileInput, newProfileRecord, normalizeRegistry, normalizeLoginFenceState, findProfile, publicProfileView,
   SHARING_VALUES, sharingVerdict, isMediatedProfile, isEphemeralProfile, ephemeralLabel, holderRows, ephemeralPairsVerdict, pairsIdleMs, ephemeralDirOf, mayAttach, peerFactsOf, leasePeerOf, CHILD_KEY_RE, isChildKey, parentKeyOf, findLease, decideAttach, decideDetach, leasesOf, keyCarried,
   LEASE_DROP_GRACE_MS, reconcileLeases,
   LIVE_BROWSER_STATES, isLiveBrowser, browserIdle, ceilingVerdict,

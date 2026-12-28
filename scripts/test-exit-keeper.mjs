@@ -4,48 +4,21 @@
 //   ④ this server starts again over a browser that runs   ⑤ a proxy or a computer, one of the two   ⑥ «Automatic»: the computer's time zone and language   ⑦ what the person's page is told   ⑧ the page's words
 // In-process: loopback sockets, the stand-in browser of the browser suites (scripts/fixtures/fake-agent-browser.mjs), stand-in machines. No real browser, no name looked up: whatever would leave by this server itself is counted by a stand-in lookup.
 // REDS: one guard taken out of a copy by a string-exact edit, judged on what its own leg reads.
-import { anchored, scratch } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+import { scratch } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
-import http from 'node:http';
-import net from 'node:net';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { mutantCopies } from './mutant-copy.mjs';
-import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { checker } from './lib/check.mjs';
-import { comes, goesAt, hub, machine, opensAt, saysOn, target } from './lib/exit-world.mjs';
+import { comes, goesAt, hub, machine, opensAt, saysOn } from './lib/exit-world.mjs';
+import { J, NAMES, ONE, REPO, TWO, code, free, keepersOf, listed, same, who } from './lib/exit-keeper-world.mjs';
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b);
-const KEEPER = 'src/server/browser-keeper.js', MC = mutantCopies('exit-keeper', REPO), SRC = fs.readFileSync(path.join(REPO, KEEPER), 'utf8'), cutOf = (from, to, tag) => MC.load(KEEPER, anchored(SRC, from, to, `${tag}: ${KEEPER}`), tag);
-const K = require('../src/server/browser-keeper.js');
-const ROOT = scratch('exit-keeper'), HOME = path.join(ROOT, 'home'), AB = path.join(ROOT, 'ab-state'); fs.mkdirSync(HOME, { recursive: true });
-const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), AB), PATH_ENV = `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin`;
-const cdp = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(J({ Browser: 'Chrome/149.0.1.1' })); }), CDP_PORT = await new Promise((r) => cdp.listen(0, '127.0.0.1', () => r(cdp.address().port)));
-const ONE = 'bk-0000c001', TWO = 'bk-0000c002', NAMES = { [ONE]: 'c-1', [TWO]: 'c-2' }, who = (...l) => l.map((id) => ({ kind: 'session', id: `claude:${id}` }));
-const code = async (f) => { try { await f(); return 'done'; } catch (e) { return { code: e.code, says: String(e.message) }; } };
-let nth = 0, later = 0;   // `later`: how far this suite has put the keeper's clock on
-/** the KEEPER of this hub over a data folder; `direct`: how often something was about to leave by this server itself */
-function keeper(h, { dir = path.join(ROOT, `data-${++nth}`), mod = K } = {}) {
-  fs.mkdirSync(dir, { recursive: true }); const direct = [], told = [], ended = [];
-  const k = mod.create({ dataDir: dir, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(Object.keys(NAMES)), install: false, tickMs: 3600e3, now: () => Date.now() + later, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, userTodos: { add: () => ({ id: 'u1' }) },
-    conversationKeysForKey: (bk) => ({ keys: NAMES[bk] ? [NAMES[bk]] : [], live: true }), taskIdsForKey: () => ({ ids: [], unreadable: false, live: true }), egressResolve: (name) => { direct.push(name); return '127.0.0.1'; }, exits: () => h.ex, tellEnded: (l) => ended.push(...l.map((d) => d.browserKey)), broadcast: (m) => told.push(m.type) });
-  h.ex.onRejudged = () => k.exitsRejudged();
-  k.direct = direct; k.dir = dir; k.row = (id) => k.list().profiles.find((x) => x.id === id) || {}; k.heard = told; k.ended = ended; k.over = async () => { k.shutdown(); await k._forwardersClose(); };
-  k.shop = (more = {}) => k.createProfile({ label: 'Shop', exitVia: { host: 'mac', reach: 'public' }, ...more }, { owner: { kind: 'instance', id: null } });
-  k.told = () => { const c = (fake.launches().at(-1) || {}).config || {}, l = Array.isArray(c.args) ? c.args : String(c.args || '').split(/\s*[,\n]\s*/); return l.filter((a) => a.startsWith('--proxy-')); };
-  k.port = (id) => ((k._reg().browsers[id] || {}).egress || {}).port || 0;
-  k.takes = (id, browserKey) => code(() => k.attach({ profileId: id, browserKey, sessionId: `s-${browserKey}` }));
-  k.drives = (id) => k._reg().leases.filter((l) => l.profileId === id).map((l) => l.browserKey);
-  return k;
-}
-const free = async (port) => { const once = () => new Promise((yes) => { const s = net.createServer(); s.once('error', () => yes(false)); s.listen(port, '127.0.0.1', () => s.close(() => yes(true))); }); for (let i = 0; i < 500; i++) { if (await once()) return true; await new Promise((r) => setTimeout(r, 10)); } return false; };
+const require = createRequire(import.meta.url), { ok, report } = checker(), { K, keeper, fake, AB, cutOf, later, ends: worldEnds } = await keepersOf('exit-keeper');
 
 console.log('— ① a start, and a stop');
 {
   const m = machine('mac', 'MacBook'), h = hub([m]), k = keeper(h), p = k.shop(); await k.start(p.id, { why: 'user' });
   const port = k.port(p.id), eg = k._reg().browsers[p.id].egress, went = port ? await goesAt(port) : 'no port';
-  ok(port > 0 && same(k.told(), ['--proxy-bypass-list=<-loopback>', `--proxy-server=http://127.0.0.1:${port}`]) && same(eg.via, { host: 'mac', reach: 'public', by: null }) && !eg.proxy, 'the browser is told of its forwarder alone, for this server\'s own addresses too, and the record says by which computer and how far', { told: k.told(), eg });
+  ok(port > 0 && same(k.told(), ['--proxy-bypass-list=<-loopback>', `--proxy-server=http://127.0.0.1:${port}`, '--force-webrtc-ip-handling-policy=disable_non_proxied_udp']) && same(eg.via, { host: 'mac', reach: 'public', by: null }) && !eg.proxy, 'the browser is told of its forwarder alone, for this server\'s own addresses too, and the record says by which computer and how far', { told: k.told(), eg });
   ok(went === 'site:ahoy' && same(m.told, [['public', 'system:browser']]) && k.direct.length === 0, 'its request comes out at that computer, through a door for public addresses; nothing leaves by this server', { went, told: m.told, direct: k.direct });
   await k.stop(p.id, { why: 'user' }); await comes(() => m.doors.size === 0); ok(h.ex.profilesBy('mac').length === 0 && m.doors.size === 0, 'stopped: the network is given back, and the door on the computer is closed', m.closed); await k.over(); await h.ends();
   const R = cutOf('    if (of && of.via) return viaUpstreamOf(profileId, of.via);\n', '', 'the-way-unread'), m2 = machine('mac', 'MacBook'), h2 = hub([m2]), k2 = keeper(h2, { mod: R }), p2 = k2.shop(); await k2.start(p2.id, { why: 'user' }); const r2 = await goesAt(k2.port(p2.id));
@@ -82,7 +55,7 @@ console.log('— ③ who may drive it');
 
 console.log('— ③b the browser that runs, and what the profile says by now');
 {
-  const list = (l) => ({ exit: { use: { mode: 'only', who: who(...l) }, run: { mode: 'nobody', ask: false } } }), LINKED = { link: 'pl-1a2b3c4d', key: 'conv-b-0001' };
+  const list = (l) => listed(...l), LINKED = { link: 'pl-1a2b3c4d', key: 'conv-b-0001' };
   /** a person's browser that goes out by the computer; the person then sends the profile out by this server, which holds from its next start → what each that comes meets, and who is left once the computer's list has nobody */
   const moved = async (mod) => {
     const m = machine('mac', 'MacBook', list(['c-1'])), h = hub([m]), k = keeper(h, { mod }), p = k.shop(); await k.start(p.id, { why: 'user' }); k.updateProfile(p.id, { exitVia: null }); const r = { two: await k.takes(p.id, TWO), one: await k.takes(p.id, ONE), out: k.goesOutBy(p.id), refuses: [k.exitRefuses(p.id, { browserKey: TWO }), k.exitRefuses(p.id, { browserKey: ONE })] };
@@ -94,8 +67,8 @@ console.log('— ③b the browser that runs, and what the profile says by now');
   const m = machine('mac', 'MacBook', list(['c-1'])), h = hub([m]), k = keeper(h), p = k.shop(), gate = path.join(AB, `hold-open-vs-${p.id}`); fs.writeFileSync(gate, ''); const comesIn = k.takes(p.id, ONE); await comes(() => m.told.length > 0); await comes(() => (k._reg().browsers[p.id] || {}).state === 'starting', 3000); await h.gives(m, who('c-9')); fs.rmSync(gate); const late = await comesIn;
   ok(late.code === 'exit_not_allowed' && k.drives(p.id).length === 0, 'the right goes while its browser is being started: it is refused by that name, and holds nothing', { late, drives: k.drives(p.id) }); await k.stop(p.id, { why: 'user' }).catch(() => { }); await k.over(); await h.ends();
   // a conversation that does not exist yet, one of another VibeSpace, and what Session Properties lists
-  const n = machine('mac', 'MacBook'), h2 = hub([n]), k2 = keeper(h2), q = k2.shop(), all = k2.mayAttachAtCreate(q.id, {}), peer = await code(() => k2.attach({ profileId: q.id, browserKey: 'bk-5eed0c01', peer: LINKED })); await h2.gives(n, who('c-1')); const none = k2.mayAttachAtCreate(q.id, {}), says = (kk, key) => { const x = k2.admitsFor({ browserKey: key, conversationKeys: [NAMES[key]] }).find((y) => y.resource === q.id); return x && (x.ok ? 'ok' : x.code); };
-  ok(all.ok === true && none.code === 'exit_not_allowed' && peer !== 'done' && same([says(k2, ONE), says(k2, TWO)], ['ok', 'exit_not_allowed']), 'a new conversation may pick it where the computer lends to all, and not where it names others; one of a linked VibeSpace never; Session Properties says why', { all, none, peer, one: says(k2, ONE), two: says(k2, TWO) }); await k2.over(); await h2.ends();
+  const n = machine('mac', 'MacBook'), h2 = hub([n]), k2 = keeper(h2), q = k2.shop(), all = k2.mayAttachAtCreate(q.id, {}); k2._reg().profiles.find((x) => x.id === q.id).grantUse = { to: [{ kind: 'everyone' }, { kind: 'peer', peer: LINKED.link, of: 'everyone' }], except: [] }; const peer = await code(() => k2.attach({ profileId: q.id, browserKey: 'bk-5eed0c01', peer: LINKED })); await h2.gives(n, who('c-1')); const none = k2.mayAttachAtCreate(q.id, {}), says = (kk, key) => { const x = k2.admitsFor({ browserKey: key, conversationKeys: [NAMES[key]] }).find((y) => y.resource === q.id); return x && (x.ok ? 'ok' : x.code); };
+  ok(all.ok === true && none.code === 'exit_not_allowed' && peer.code === 'exit_not_allowed' && same([says(k2, ONE), says(k2, TWO)], ['ok', 'exit_not_allowed']), 'a new conversation may pick it where the computer lends to all, and not where it names others; one of a linked VibeSpace never, though the profile\'s own list names its link; Session Properties says why', { all, none, peer, one: says(k2, ONE), two: says(k2, TWO) }); await k2.over(); await h2.ends();
 }
 
 console.log('— ③c whom a computer leaves out, said as it is chosen');
@@ -118,7 +91,7 @@ console.log('— ④ this server starts again, over a browser that runs');
   const m = machine('mac', 'MacBook'), h = hub([m]), k = keeper(h), p = k.shop(); await k.start(p.id, { why: 'user' }); const port = k.port(p.id), pid = k._reg().browsers[p.id].pid; await k.over(); for (const id of [...h.ex._lent.keys()]) h.ex.endProfile(id); await comes(() => m.doors.size === 0);
   const again = async (mod, before = () => { }) => { await free(port); before(); const h2 = hub([m]), k2 = keeper(h2, { dir: k.dir, mod }); await k2.adoptAll(); return { h2, k2, rec: k2._reg().browsers[p.id] }; }, soon = async () => { let s = ''; await comes(() => true); for (let i = 0; i < 200 && s !== 'site:ahoy'; i++) { s = await goesAt(port); if (s !== 'site:ahoy') await new Promise((r) => setTimeout(r, 10)); } return s; };
   const a = await again(K), went = await soon(); ok(a.rec.state === 'ready' && a.rec.pid === pid && k.port(p.id) === port && went === 'site:ahoy' && a.k2.direct.length === 0, 'the browser goes on, and the computer\'s network is asked for again by itself', { state: a.rec.state, err: a.rec.lastError, went }); await a.k2.over(); await a.h2.ends();
-  const b = await again(K, () => m.sleep()), first = await goesAt(port); await comes(() => false, 50); const second = await goesAt(port); m.wake(); later += 4000; const back = await soon();
+  const b = await again(K, () => m.sleep()), first = await goesAt(port); await comes(() => false, 50); const second = await goesAt(port); m.wake(); later(4000); const back = await soon();
   ok(b.rec.state === 'ready' && first !== 'site:ahoy' && second === 'exit_asleep' && back === 'site:ahoy' && b.k2.direct.length === 0, 'the computer sleeps meanwhile: the browser goes on all the same, its requests hear why, and go once it is back', { state: b.rec.state, first, second, back }); await b.k2.over(); await b.h2.ends();
   const c = await again(cutOf("if (e && typeof e === 'object' && !viaOfRecord(e.via) && ", "if (e && typeof e === 'object' && ", 'the-record-unread')); ok(c.rec.state !== 'ready', 'RED (the record\'s way is not read): that browser is ended at the restart', { state: c.rec.state, err: c.rec.lastError }); await c.k2.over(); await c.h2.ends();
 }
@@ -128,7 +101,7 @@ console.log('— ⑤ a proxy or a computer, one of the two');
   const m = machine('mac', 'MacBook'), h = hub([m]), k = keeper(h), PX = 'http://proxy.example.test:3128', p = k.createProfile({ label: 'Shop', proxy: PX }), row = () => { const x = k.profile(p.id); return [x.proxy || null, x.exitVia || null]; }, VIA = { host: 'mac', reach: 'network' };
   const at = [row()], one = k.updateProfile(p.id, { exitVia: VIA }); at.push(row()); const two = k.updateProfile(p.id, { proxy: PX }); at.push(row()); k.updateProfile(p.id, { exitVia: VIA }); const none = k.updateProfile(p.id, { exitVia: null }); at.push(row());
   ok(same(at, [[PX, null], [null, VIA], [PX, null], [null, null]]) && same(one.changed.exitVia.now, VIA) && one.changed.proxy.now === null && two.changed.exitVia.now === null && same(none.changed.exitVia.was, VIA), 'a computer chosen takes the proxy\'s place, a proxy the computer\'s, and the answer says both', { at, one: one.changed, two: two.changed });
-  const no = [await code(() => k.updateProfile(p.id, { exitVia: VIA, proxy: PX })), await code(() => k.createProfile({ label: 'Both', proxy: PX, exitVia: VIA })), await code(() => k.updateProfile(p.id, { exitVia: { host: 'mac', reach: 'all' } })), await code(() => k.createProfile({ label: 'Cloud', provider: 'cloud:browserbase', exitVia: VIA }))].map((x) => x.code); ok(same(no.slice(0, 3), ['exit_and_proxy', 'exit_and_proxy', 'exit_unusable']) && no[3] !== undefined && same(row(), [null, null]), 'both at once, a reach it does not know and a cloud browser are refused, and nothing changes', no);
+  const no = [await code(() => k.updateProfile(p.id, { exitVia: VIA, proxy: PX })), await code(() => k.createProfile({ label: 'Both', proxy: PX, exitVia: VIA })), await code(() => k.updateProfile(p.id, { exitVia: { host: 'mac', reach: 'all' } })), await code(async () => { const B = require('../src/browser-profiles.js'), v = B.validateProfileInput({ label: 'Cloud', provider: 'cloud:browserbase', exitVia: VIA }, { existing: [], control: (id) => ({ ok: true, row: B.providerRow(id) }) }); throw Object.assign(new Error(v.error), { code: v.code }); })].map((x) => x.code); ok(same(no, ['exit_and_proxy', 'exit_and_proxy', 'exit_unusable', 'exit_cloud_browser']) && same(row(), [null, null]), 'both at once, a reach it does not know and a cloud browser are refused, and nothing changes', no);
   const n = k.list().profiles.length, made = await code(() => k.createProfile({ label: 'Its own', exitVia: VIA }, { owner: { kind: 'instance', id: null }, createdBy: ONE, by: 'agent' })); ok(made.code === 'agent_forbidden' && k.list().profiles.length === n, 'which computer is the person\'s choice: a profile that an agent makes names none', made);
   await k.over(); await h.ends();
 }
@@ -173,5 +146,5 @@ console.log('— ⑧ the page\'s words');
   const said = (r) => { const a = EF.autoSaidOf(r).timezone; return [a.value, !!a.computer, !!a.silent]; }; ok(same([said({ exitVia: VIA }), said({ exitVia: VIA, exitLive: live() }), said({ exitVia: VIA, exitLive: live({ timezone: null }) }), said({})], [[null, true, false], ['Europe/Paris', true, false], [null, true, true], [null, false, false]]), 'the environment dialog says whom «Automatic» follows'); ok(EF.autoSaidOf({ exitVia: VIA, exitLive: live(), engineTakesNoPlace: true }).timezone.said === 'engine_takes_none', '…and that it means nothing on an engine that takes none');
   const all = [...codes.map((c) => W.wayWords(c, (s) => s)), W.wayLine(live({ state: 'exit_asleep' }), (s) => s), ...lefts], zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8'); ok(all.every((s) => zh.includes(J(s)) && ja.includes(J(s))), 'each of them in Chinese and in Japanese');
 }
-cdp.close(); target.s.close(); fake.reap();
+worldEnds();
 report();

@@ -942,7 +942,7 @@ function migrateExitAccess(h, { now = Date.now() } = {}) {
 }
 
 /** row B-1c15: WHY A BROWSER PROFILE THAT GOES OUT BY A PAIRED COMPUTER DOES NOT GO OUT, a closed list, and the sentence of each: its browser is never sent out another way, so its pages, its row and the agent that drives it read why */
-const PROFILE_EXIT_WHY = Object.freeze(['exit_asleep', 'exit_taken', 'exit_unpaired', 'exit_old_agent', 'exit_unsure', 'exit_failed', 'exit_not_open']);
+const PROFILE_EXIT_WHY = Object.freeze(['exit_asleep', 'exit_taken', 'exit_unpaired', 'exit_old_agent', 'exit_unsure', 'exit_failed', 'exit_not_open', 'exit_unread']);
 function profileExitText(code, { machine = '' } = {}) {
   const M = machine ? q(machine) : 'its computer';
   switch (code) {
@@ -952,6 +952,7 @@ function profileExitText(code, { machine = '' } = {}) {
     case 'exit_old_agent': return `the VibeSpace agent on ${M} cannot keep its network to what was chosen here — the user updates it first (Remote tab)`;
     case 'exit_unsure': return `${M} could not say which network addresses are its own, so it does not lend its network to a browser`;
     case 'exit_failed': return `the connection through ${M} could not be opened — start the browser again in a moment`;
+    case 'exit_unread': return `this server cannot read its list of paired computers just now, so whether ${M} lends its network is not known — nothing was taken away; run the command again in a moment`;
     default: return `this browser profile's exit by ${M} is not open — start the browser again`;
   }
 }

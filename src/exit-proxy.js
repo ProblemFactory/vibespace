@@ -1400,7 +1400,15 @@ class ExitProxyManager {
   //    WHO MAY is asked of the conversation that drives the browser, never of the profile: `useVerdictFor` beside the profile's own list (src/server/browser-keeper.js), at a start and at each command. What stands here is
   //    the browser's own way out for as long as somebody with that right drives it: `stands()`, the keeper's word, asked at each connection and at each re-judge ──
   /** may a conversation with these facts borrow the network of this machine → exitVerdict's answer */
-  useVerdictFor(hostId, facts = {}) { return E.exitVerdict(this.access(hostId), 'use', ctxOfFacts(facts)); }
+  useVerdictFor(hostId, facts = {}) {   // (a list of machines that cannot be read, a machine whose own list has a shape not known here, and one that is not paired any more are no «not on the list»: each by its name, and none of them ends anything)
+    const no = (code, error = E.profileExitText(code, { machine: this.machineName(hostId) })) => ({ ok: false, code, error });
+    if (this._unread()) return no('exit_unread');
+    if (!this._raw(hostId)) return no('exit_unpaired');
+    const v = E.exitVerdict(this.access(hostId), 'use', ctxOfFacts(facts));
+    return v.code === 'unknown_shape' ? no('exit_unread', E.refusalText('unknown_shape', { machine: this.machineName(hostId), grant: 'use' })) : v;
+  }
+  /** is the list of machines held, because it could not be read? */
+  _unread() { return !!(this.hosts && typeof this.hosts.held === 'function' && this.hosts.held()); }
   asleep(hostId) { const h = this._raw(hostId); return !!h && (h.transport === 'dial' ? !this._connected(h) : this._down.has(h.id) && !this._linked(h.id)); }
   /** …the machine by its name, for a sentence · what it says of its time zone and its language now, or null: away, too old to say it, or silent for `ms` */
   machineName(hostId) { const h = this._raw(hostId); return h ? String(h.name || h.id) : ''; }
@@ -1410,13 +1418,13 @@ class ExitProxyManager {
     const asked = (async () => { const dm = await this.hosts.deviceBounded(h.id, ms, { by, consent: true }); return dm.localeFacts(); })().catch(() => null);
     try { const f = await Promise.race([asked, bound]); return f && typeof f === 'object' && (f.timezone || f.language) ? { timezone: f.timezone || null, language: f.language || null } : null; } finally { clearTimeout(t); }
   }
-  /** THE COMPUTERS A PROFILE MAY GO OUT BY, for the person's own field «Goes out by» → [{ id, name, state, place, use }]. `state`: 'ready' · 'old' (its agent is older than the words above: updated first) · 'away' · 'unasked' (reached over SSH and not
-   *  linked now: a start finds out). `place`: what a ready one says of itself now. `use`: whose conversations may borrow its network, as a mode and a count. No machine is connected for any of it */
+  /** THE COMPUTERS A PROFILE MAY GO OUT BY, for the person's own field «Goes out by» → [{ id, name, state, place, use }]. `state`: 'ready' · 'old' (its agent is older than the words above: updated first) · 'away' · 'here' (it dialled in, and what it can do was not heard yet) · 'unasked' (reached over SSH and not
+   *  linked now): a start finds out. `place`: what a ready one says of itself now. `use`: whose conversations may borrow its network, as a mode and a count. No machine is connected for any of it */
   async offers({ by = null } = {}) {
     this._refuseIfHeld();
     return Promise.all(this._hosts().map(async (h) => {
       let caps = null; try { const dm = typeof this.hosts.connectedDevice === 'function' ? this.hosts.connectedDevice(h.id) : null, i = dm && dm.status ? dm.status().info : null; caps = i && Array.isArray(i.capabilities) ? i.capabilities : null; } catch { caps = null; }
-      const state = caps ? (caps.includes('socks-reach') ? 'ready' : 'old') : h.transport === 'dial' && !this._connected(h) ? 'away' : 'unasked', u = this.accessOf(h).use || null;
+      const state = caps ? (caps.includes('socks-reach') ? 'ready' : 'old') : h.transport !== 'dial' ? 'unasked' : this._connected(h) ? 'here' : 'away', u = this.accessOf(h).use || null;
       return { id: h.id, name: String(h.name || h.id), state, place: state === 'ready' ? await this.localeOf(h.id, { by }) : null, use: { mode: u ? u.mode : 'nobody', n: u && Array.isArray(u.who) ? u.who.length : 0 } };
     }));
   }
@@ -1427,7 +1435,7 @@ class ExitProxyManager {
   _reached(hostId, ok) { const was = this._down.has(hostId), down = !ok && !this._linked(hostId); if (down) this._down.set(hostId, this.now()); else this._down.delete(hostId); if (was !== down) { try { this.onReached?.(hostId); } catch (e) { this.log(`machine ${hostId}: whoever shows it was not told (${(e && e.code) || 'an error'})`); } } }
   _profileNo(code, machine = '') { return { code, sentence: E.profileExitText(code, { machine }) }; }
   /** LEND: → { hostId, reach } once the machine's door stands and says back how far it goes; refused by a name of E.PROFILE_EXIT_WHY, or by the machine's own (`op_not_allowed`). `by`: whose act it is */
-  async lendProfile(profileId, { hostId, reach, by, stands = () => true } = {}) {
+  async lendProfile(profileId, { hostId, reach, by, starter = undefined, stands = () => true } = {}) {   // `starter`: the conversation that started the browser (null: a person), for this hub's own audit line alone
     this._refuseIfHeld();
     if (reach !== 'public' && reach !== 'network') throw namedError('bad-reach', 'a browser goes out by a paired computer to public addresses alone, or to its own network too: one of the two is said');   // (none said would be the open door)
     const id = String(profileId), h = this._raw(hostId), no = (code) => { const r = this._profileNo(code, h ? h.name || h.id : ''); return namedError(r.code, r.sentence); };
@@ -1436,6 +1444,7 @@ class ExitProxyManager {
     const key = `${h.id}\u0000${reach}`, lent = () => { const had = this._lent.get(id), w = this._ways.get(key); if (!had || had.ended || had.key !== key || !w || !w.server || !w.creds.has(had.user)) return null; had.stands = stands; return { hostId: h.id, reach }; };   // (lent already, and its door stands)
     { const l = lent(); if (l) return l; } let way = this._ways.get(key);
     if (!way) {
+      if (stands() !== true) throw no('exit_taken');   // (nobody with the right drives it: no door is opened for that, so a page that asks again and again leaves nothing in that machine's journal)
       way = { creds: new Map(), opens: null, waits: 0 }; this._ways.set(key, way);
       const check = (user, pass) => { const c = way.creds.get(user), l = c && safeEq(c.pass, pass) ? this._lent.get(c.profileId) : null; if (!l || l.ended || l.user !== user) return false; let may = false; try { may = l.stands() === true; } catch { return false; } if (!may) this.endProfile(c.profileId, 'exit_taken'); return may; };
       way.opens = this._listen(h, { by, reach, check }).then((l) => { Object.assign(way, l); }, (e) => { if (this._ways.get(key) === way) this._ways.delete(key); throw e; });
@@ -1450,7 +1459,7 @@ class ExitProxyManager {
       const user = 'b' + crypto.randomBytes(6).toString('hex'), pass = crypto.randomBytes(18).toString('hex');
       way.creds.set(user, { pass, profileId: id }); this._lent.set(id, { hostId: h.id, reach, user, pass, key, stands, ended: null });
     } finally { way.waits--; this._closeWay(key); }   // (closed only where nobody has a pair for it)
-    this.audit({ hostId: h.id, machine: h.name || h.id, profile: id, grant: 'use', verb: 'use', reach, ok: true, localPort: way.localPort });
+    this.audit({ hostId: h.id, machine: h.name || h.id, profile: id, grant: 'use', verb: 'use', reach, ok: true, localPort: way.localPort, ...(starter === undefined ? {} : { startedBy: starter ? { sessionKey: String(starter) } : 'person' }) });
     this.log(`machine ${h.id}: network lent to browser profile ${id} (${reach} addresses, its own credentials)`);
     return { hostId: h.id, reach };
   }
@@ -1459,7 +1468,7 @@ class ExitProxyManager {
     const l = this._lent.get(String(profileId)), h = l ? this._raw(l.hostId) : null, no = (code) => ({ refused: this._profileNo(code, h ? h.name || h.id : '') });
     if (!l) return no('exit_not_open');
     if (l.ended) return no(l.ended);
-    if (!h) return no('exit_unpaired');
+    if (!h) return no(this._unread() ? 'exit_unread' : 'exit_unpaired');
     const way = this._ways.get(l.key); if (!way || !way.server || !way.creds.has(l.user)) return no('exit_not_open');
     return this._connected(h) ? { scheme: 'socks5', host: '127.0.0.1', port: way.localPort, auth: { user: l.user, pass: l.pass }, computer: String(h.name || h.id) } : no('exit_asleep');
   }
@@ -1483,7 +1492,7 @@ class ExitProxyManager {
   profilesBy(hostId) { return [...this._lent].filter(([, l]) => l.hostId === hostId && !l.ended).map(([profileId, l]) => ({ profileId, reach: l.reach })); }
   /** …each asked again as a list, a Task Group, a machine or a conversation changed (rejudgeAll) → [{ profileId, hostId, why }] */
   _rejudgeProfiles(gone) {
-    const out = []; if (this.hosts && typeof this.hosts.held === 'function' && this.hosts.held()) return out;   // (a list of machines that cannot be read takes nothing away)
+    const out = []; if (this._unread()) return out;   // (a list of machines that cannot be read takes nothing away)
     for (const [profileId, l] of [...this._lent]) { if (l.ended) continue; const why = gone.has(l.hostId) || !this._raw(l.hostId) ? 'exit_unpaired' : (() => { try { return l.stands() === true; } catch { return true; } })() ? null : 'exit_taken'; if (why) { this.endProfile(profileId, why); out.push({ profileId, hostId: l.hostId, why }); } }
     return out;
   }

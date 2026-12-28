@@ -61,13 +61,17 @@ function connectUpstream(up, tlsConnect = tls.connect) {   // B-8b87 cure: `tlsC
 /** row B-1c15: what a paired computer answered for a browser that goes out by it (`up.computer` = its name; src/agentd/socks-door.js: 2 = it may not be reached from there, 4 = no address for that name), as the page and the agent read it */
 const viaRefusal = (computer, host, port, code) => (code === 2 ? `"${computer}" does not open ${host}: it is that computer itself, or an address inside its own network, and this browser goes to public sites alone. The user can open that network to it ("Its own network too", under "Goes out by…" on the profile's card). A program on that computer that answers every name with an address of its own makes every site look like one`
   : code === 4 ? `"${computer}" finds no address for ${host}` : `"${computer}" could not reach ${host}:${port} (${code})`);
+/** …and where the way to that computer itself broke (its link is dying, or was lent anew in this very moment): never «the proxy 127.0.0.1», which nobody set */
+const viaBroke = (computer) => proxyErr('exit_failed', `the way out through "${computer}" broke just now, and this browser goes out only by it — try again in a moment`);
+/** …and where the way is fine and the site did not answer it in time */
+const viaLate = (computer, host, port, ms) => proxyErr('proxy_unreachable', `"${computer}" did not reach ${host}:${port} within ${Math.round(ms / 1000)} s`);
 /**
  * THROUGH THE PROFILE'S PROXY: a socket to `host:port` dialled via `up` = { scheme: 'http'|'https'|'socks5', host, port,
  * auth?: { user, pass } }. The NAME goes upstream and is never resolved here. Resolves { sock, rest } (`rest` = the bytes
  * that followed the proxy's answer); rejects with a coded error (proxy_auth_refused / proxy_refused / proxy_unreachable).
  */
 async function dialVia(up, host, port, { timeoutMs = 10000, tlsConnect = tls.connect } = {}) {
-  const s = connectUpstream(up, tlsConnect);
+  const s = connectUpstream(up, tlsConnect), t0 = Date.now(); let asked = false;   // `asked`: the computer has the site's name by now
   const r = socketReader(s);
   const timer = setTimeout(() => { try { s.destroy(proxyErr('proxy_unreachable', `the profile's proxy ${up.host}:${up.port} did not answer in ${Math.round(timeoutMs / 1000)} s`)); } catch { /* gone */ } }, timeoutMs);
   try {
@@ -92,7 +96,7 @@ async function dialVia(up, host, port, { timeoutMs = 10000, tlsConnect = tls.con
       const addr = ip === 4 ? Buffer.from([1, ...host.split('.').map(Number)])
         : ip === 6 ? Buffer.concat([Buffer.from([4]), Buffer.from(ipv6Bytes(host))])
         : (() => { const n = Buffer.from(host); if (n.length > 255) throw proxyErr('proxy_refused', 'a host name longer than 255 bytes'); return Buffer.concat([Buffer.from([3, n.length]), n]); })();
-      s.write(Buffer.concat([Buffer.from([5, 1, 0]), addr, Buffer.from([port >> 8, port & 255])]));
+      s.write(Buffer.concat([Buffer.from([5, 1, 0]), addr, Buffer.from([port >> 8, port & 255])])); asked = true;
       const hd = await r.take(4);
       if (hd[1] !== 0) throw proxyErr('proxy_refused', up.computer ? viaRefusal(up.computer, host, port, hd[1]) : `the profile's proxy could not reach ${host}:${port} (SOCKS5 reply ${hd[1]})`);
       if (hd[3] !== 1 && hd[3] !== 3 && hd[3] !== 4) throw proxyErr('proxy_refused', `the profile's proxy answered an address type SOCKS5 does not define (${hd[3]})`);
@@ -109,7 +113,7 @@ async function dialVia(up, host, port, { timeoutMs = 10000, tlsConnect = tls.con
     }
     clearTimeout(timer);
     return { sock: s, rest: r.rest() };
-  } catch (e) { clearTimeout(timer); try { s.destroy(); } catch { /* gone */ } throw e.code ? e : proxyErr('proxy_unreachable', `the profile's proxy ${up.host}:${up.port} failed — ${e.message}`); }
+  } catch (e) { clearTimeout(timer); try { s.destroy(); } catch { /* gone */ } if (up.computer && e.code !== 'proxy_refused') throw asked && Date.now() - t0 >= timeoutMs ? viaLate(up.computer, host, port, timeoutMs) : viaBroke(up.computer); throw e.code ? e : proxyErr('proxy_unreachable', `the profile's proxy ${up.host}:${up.port} failed — ${e.message}`); }
 }
 /** the 16 bytes of an IPv6 literal (`::` expanded) */
 function ipv6Bytes(h) {
@@ -206,7 +210,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
       // r5: A CLIENT THAT LEAVES IS NOT A DEVICE FAILURE — its upstream is ended by us (Node then says ECONNRESET on it): never
       // an error counted, never a failure the door remembers for the device
       let left = false, came = null;   // came: the site's answer, once its head is handed on. One that is here whole is no failure, whatever its connection does then
-      const upFailed = (e) => { if (left) return; stats.errors++; upstreamRefused(target.hostname, e); const said = e && /^proxy_/.test(String(e.code || '')) ? { type: 'text/plain; charset=utf-8', body: page502({ sentence: e.message, code: e.code }) } : heard(target.hostname, Number(target.port) || 80, e); try { if (said) { res.writeHead(502, { 'Content-Type': said.type, 'Content-Length': Buffer.byteLength(said.body), Connection: 'close' }); res.end(said.body); } else { res.writeHead(502, { Connection: 'close' }); res.end(`egress proxy: upstream ${target.hostname} failed — ${e.message}\n`); } } catch { /* gone */ } };
+      const upFailed = (e) => { if (left) return; stats.errors++; upstreamRefused(target.hostname, e); const said = e && /^(proxy|exit)_/.test(String(e.code || '')) ? { type: 'text/plain; charset=utf-8', body: page502({ sentence: e.message, code: e.code }) } : heard(target.hostname, Number(target.port) || 80, e); try { if (said) { res.writeHead(502, { 'Content-Type': said.type, 'Content-Length': Buffer.byteLength(said.body), Connection: 'close' }); res.end(said.body); } else { res.writeHead(502, { Connection: 'close' }); res.end(`egress proxy: upstream ${target.hostname} failed — ${e.message}\n`); } } catch { /* gone */ } };
       if (v.error) return upFailed(v.error);
       const headers = headOf(req.headers);   // a page's lines, put right as a site's are: a download's name behind a length could end its line, and the rest be read as a second request, past the list of allowed sites
       delete headers['proxy-connection']; delete headers['proxy-authorization'];

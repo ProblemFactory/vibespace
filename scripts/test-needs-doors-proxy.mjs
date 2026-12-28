@@ -349,6 +349,36 @@ console.log('THE PROXY DOORS OVER THE HUB\'S OWN ANSWERS (B-7aef, 主开发 r286
     ok(BX && BX.BPM && BX.BPM.proxyDoor('proxy_password_in_profile') === 'move' && BX.BPM.proxyDoor('bad_proxy') === null, 'B-7aef: proxyDoor answers «move» for a password in the address (the proxy dialog and the live view draw it with the profile they hold)');
     for (const s of servers) { try { s.close(); } catch { /* gone */ } }
 }
+console.log('THE FIELD «GOES OUT BY» (row B-1c15): its three choices, what it sends, and whom a computer leaves out');
+{
+  if (!('options' in Nd.prototype)) Object.defineProperty(Nd.prototype, 'options', { get() { return this.children.filter((c) => c.tagName === 'OPTION'); } });
+  const F = 'src/lib/browser-way-field.js', ENTRY = "export * as WF from './browser-way-field.js'; export * as PD from './browser-proxy-dialog.js';", W = await bundleOf(ENTRY, [], 'way-field');
+  const late = await bundleOf(ENTRY, [[/browser-way-field\.js$/, anchored(fs.readFileSync(path.join(REPO, F), 'utf8'), 'if (my !== turn) return; leftOut = ', 'leftOut = ', 'the last answer that comes wins')]], 'way-field-late');
+  const pc = (id, name, state = 'ready') => ({ id, name, state, place: { timezone: 'Europe/Paris' }, use: { mode: 'everyone', n: 0 } }), ROWS = [pc('mac', 'MacBook'), pc('box', 'Box'), pc('pi', 'Pi', 'old')];
+  /** the field by itself; `left(host)` answers whom that computer leaves out */
+  const field = (Of, left = async () => ({ ok: true, n: 0, names: [] })) => {
+    const box = DOC.createElement('div'); DOC.body.appendChild(box);
+    const f = Of.WF.mountWayField(box, { app: {}, who: () => ({ profileId: 'bp-0000000a' }), fetchJson: (u, o) => (u === '/api/vault/proxy-logins' ? Promise.resolve({ logins: [] }) : u === '/api/browser/exit-computers' ? Promise.resolve({ ok: true, computers: ROWS }) : u === '/api/browser/exit-computers/left-out' ? left(JSON.parse(o.body).host) : Promise.reject(new Error(u))) });
+    const pick = async (value, root = box) => { const i = root.querySelectorAll('input').find((x) => x.type === 'radio' && x.value === value); i.checked = true; i.onchange(); await tick(10); };
+    return { f, box, pick, reads: async () => { const r = await f.read(); return r.ok ? [r.proxy, r.exitVia] : r.code; }, says: () => box.querySelectorAll('.bway-left-out').map((x) => x.textContent).join('|'), over: () => { f.stop(); Nd.prototype.remove.call(box); } };
+  };
+  const a = field(W), got = [await a.reads()]; await a.pick('proxy'); got.push(await a.reads()); await a.pick('computer'); got.push(await a.reads()); await a.pick('mac'); got.push(await a.reads());
+  { const wide = a.box.querySelectorAll('input').find((x) => x.type === 'checkbox'); wide.checked = true; wide.onchange(); } got.push(await a.reads()); await a.pick('pi'); got.push(await a.reads()); await a.pick('here'); got.push(await a.reads()); a.over();
+  ok(JSON.stringify(got) === JSON.stringify([[null, null], 'bad_proxy', 'exit_unchosen', [null, { host: 'mac', reach: 'public' }], [null, { host: 'mac', reach: 'network' }], 'exit_old_agent', [null, null]]), 'this server, a proxy, a paired computer: each sends itself alone; a proxy without an address, no computer chosen and one whose agent is too old are said before anything is sent, and its own network goes along by the tick alone', got);
+  /** one computer is chosen and its answer is slow, another one is chosen meanwhile */
+  const slow = async (Of) => { let go = null; const b = field(Of, (host) => (host === 'mac' ? new Promise((y) => { go = () => y({ ok: true, n: 1, names: ['One'] }); }) : Promise.resolve({ ok: true, n: 1, names: ['Two'] }))); await b.pick('computer'); await b.pick('mac'); await b.pick('box'); const first = b.says(); go(); await tick(10); const then = b.says(); b.over(); return [first, then]; };
+  const s = await slow(W), r = await slow(late); ok(s[0].startsWith('«Two» may use this profile and not the network of Box') && s[1] === s[0], 'whom the chosen computer leaves out stays said, though the answer for the one before comes later', s); ok(r[1] !== r[0], 'RED control: the last answer that comes wins, and the line for the chosen one is gone', r);
+  /** the card's dialog: what its Save sends */
+  const sends = async (row, ...picks) => {
+    const before = new Set(DOC.body.children), seen = new Set(DOC.body.querySelectorAll('.global-toast-body')), bodies = [], leg = stray('the field');
+    FETCH = async (url, o) => { const u = String(url); if (u === '/api/vault/proxy-logins') return answerOf({ logins: [] }); if (u === '/api/browser/exit-computers') return answerOf({ ok: true, computers: ROWS }); if (u === '/api/browser/exit-computers/left-out') return answerOf({ ok: true, n: 0, names: [] }); if (u === '/api/browser/profiles/bp-0000000a' && o && o.method === 'PATCH') { bodies.push(JSON.parse(o.body)); return answerOf({ ok: true, changed: {} }); } return leg(url, o); };
+    W.PD.openProxyDialog({}, { id: 'bp-0000000a', label: 'Shop', ...row }); await tick(10); const dlg = DOC.body.querySelector('.bproxy-dialog');
+    for (const v of picks) { const i = dlg.querySelectorAll('input').find((x) => x.type === 'radio' && x.value === v); i.checked = true; i.onchange(); await tick(15); }
+    dlg.querySelector('.bproxy-save').click(); await tick(30); dropToasts(seen); for (const n of DOC.body.children.filter((c) => !before.has(c))) Nd.prototype.remove.call(n); FETCH = noFetch; return bodies;
+  };
+  const by = await sends({ proxy: 'http://proxy.example.test:3128', proxyCredential: '' }, 'computer', 'mac'), home = await sends({ exitVia: { host: 'mac', reach: 'network' } }, 'here');
+  ok(JSON.stringify([by, home]) === JSON.stringify([[{ exitVia: { host: 'mac', reach: 'public' } }], [{ proxy: '', proxyCredential: '', exitVia: null }]]), 'the card\'s Save: a computer that takes a proxy\'s place is sent alone, and one that is taken away is sent as none', { by, home });
+}
 ok(STRAYS.length === 0, `A LEG LEAVES NOTHING IN FLIGHT: no stand-in was asked an address that is not its leg's${STRAYS.length ? ' — ' + STRAYS.slice(0, 6).join(' · ') : ''}`);
 globalThis.fetch = realFetch;
 report();

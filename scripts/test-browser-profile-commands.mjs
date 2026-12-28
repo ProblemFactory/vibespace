@@ -27,7 +27,7 @@ const ROW = { id: 'bp-0000abcd', label: 'Shop', proxy: 'socks5://proxy.example.t
 const world = () => {
   const w = { opened: [], said: [], heard: [], asked: [] };
   const dialog = (kind) => (app, row, opts) => { w.opened.push({ kind, app, row, opts }); };
-  w.deps = { openProxy: dialog('proxy'), openExit: dialog('exit'), rowOf: async (id) => { w.asked.push(id); return id === ROW.id ? { ...ROW } : null; }, notFound: (id) => w.said.push(id), titles: { proxy: () => 'Proxy…', exit: () => 'Check the exit…' } };
+  w.deps = { openProxy: dialog('proxy'), openExit: dialog('exit'), rowOf: async (id) => { w.asked.push(id); return id === ROW.id ? { ...ROW } : null; }, notFound: (id) => w.said.push(id), titles: { proxy: () => 'Goes out by…', exit: () => 'Check the exit…' } };
   return w;
 };
 
@@ -37,7 +37,7 @@ P.registerBrowserProfileCommands(W1.deps);
 ok(C.hasCommand('browser.profileProxy') && C.hasCommand('browser.profileExitCheck') && P.PROFILE_DIALOG_COMMANDS.every((id) => C.listCommands().includes(id)), 'browser.profileProxy and browser.profileExitCheck are core commands of the registry');
 const whenOf = (id) => C.getCommand(id).when;
 ok(P.PROFILE_DIALOG_COMMANDS.every((id) => whenOf(id)({ profileId: ROW.id }) === true && whenOf(id)({}) === false && whenOf(id)(undefined) === false), '…offered only with a profile — never bare in a palette');
-ok(C.commandTitle('browser.profileProxy') === 'Proxy…' && C.commandTitle('browser.profileExitCheck') === 'Check the exit…', '…titled with the card\'s own words');
+ok(C.commandTitle('browser.profileProxy') === 'Goes out by…' && C.commandTitle('browser.profileExitCheck') === 'Check the exit…', '…titled with the card\'s own words');
 { let msg = ''; try { P.registerBrowserProfileCommands({ ...W1.deps, titles: {} }); } catch (e) { msg = String(e && e.message); }
   ok(/titles\.proxy and titles\.exit/.test(msg) && C.listCommands().filter((id) => P.PROFILE_DIALOG_COMMANDS.includes(id)).length === 2, '…and their titles are the page\'s words, required: no English fallback, nothing registered twice', msg); }
 
@@ -108,7 +108,7 @@ for (const [f, saves] of [['src/lib/browser-proxy-dialog.js', 2], ['src/lib/brow
 console.log('⑥ the wiring');
 {
   const tv = read('src/lib/browser-trace-view.js');
-  ok(/import \{ registerBrowserProfileCommands \} from '\.\/browser-profile-commands\.js';/.test(tv) && /registerBrowserProfileCommands\(\{\n  openProxy: openProxyDialog, openExit: openExitDialog, titles: \{ proxy: \(\) => t\('Proxy…'\), exit: \(\) => t\('Check the exit…'\) \},\n  rowOf: async \(id\) => \{ const d = await fetchJson\('\/api\/browser\/profiles'\); if \(!d \|\| d\.error \|\| !Array\.isArray\(d\.profiles\)\) throw new Error/.test(tv) && /\n  noReply: \(\) => showToast\(t\('The browser profiles could not be read — the server did not answer; try again'\)/.test(tv),
+  ok(/import \{ registerBrowserProfileCommands \} from '\.\/browser-profile-commands\.js';/.test(tv) && /registerBrowserProfileCommands\(\{\n  openProxy: openProxyDialog, openExit: openExitDialog, titles: \{ proxy: \(\) => t\('Goes out by…'\), exit: \(\) => t\('Check the exit…'\) \},\n  rowOf: async \(id\) => \{ const d = await fetchJson\('\/api\/browser\/profiles'\); if \(!d \|\| d\.error \|\| !Array\.isArray\(d\.profiles\)\) throw new Error/.test(tv) && /\n  noReply: \(\) => showToast\(t\('The browser profiles could not be read — the server did not answer; try again'\)/.test(tv),
     'the profiles panel registers them with the card\'s real dialogs and the profiles list (the row the card itself draws)');
   const docs = read('docs/plugins.md');
   ok(P.PROFILE_DIALOG_COMMANDS.every((id) => docs.includes(id)), 'docs/plugins.md names both commands for a plugin');

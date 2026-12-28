@@ -15,7 +15,7 @@ export function mountProxyField(container, { proxy = '', credential = '', fetchJ
   addr.type = 'text'; addr.className = 'bproxy-address'; addr.placeholder = 'socks5://host:1080'; addr.value = String(proxy || '');
   addr.autocomplete = 'off'; addr.spellcheck = false; addr.setAttribute('aria-label', t('Proxy'));
   addrRow.appendChild(addr);
-  const hint = el('div', 'bnew-hint bproxy-hint', t('http, https or socks5 — the address alone; its login is kept in the vault. Empty: no proxy.'));
+  const hint = el('div', 'bnew-hint bproxy-hint', t('http, https or socks5 — the address alone; its login is kept in the vault.'));
   const loginRow = el('label', 'bnew-field bproxy-login-row');
   loginRow.appendChild(el('span', 'bnew-field-head', t('Proxy login')));
   const sel = document.createElement('select');

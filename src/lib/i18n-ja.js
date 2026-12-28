@@ -17625,6 +17625,7 @@ export default {
   "Not connected now. While it is away this browser opens nothing, and it never goes out another way.": "現在は接続されていません。接続されていない間、このブラウザは何も開けず、別の経路を使うこともありません。",
   "Connected. Time zone {zone}, as that computer says.": "接続中。タイムゾーンは {zone}（そのコンピューターの答え）。",
   "Connected. It does not say its time zone.": "接続中。タイムゾーンの答えはありません。",
+  "Connected. Whether it can do this shows when the browser starts.": "接続済みです。使えるかどうかは、ブラウザの起動時に分かります。",
   "Reached over SSH and not connected now. Whether it can do this shows when the browser starts.": "SSH で接続するコンピューターで、現在は接続されていません。使えるかどうかは、ブラウザの起動時に分かります。",
   "Every conversation may use its network.": "すべての会話がこのネットワークを使えます。",
   "Only what its own list names may use its network: 1 entry. Any other conversation is refused this browser.": "このネットワークを使えるのは、そのコンピューターのリストにあるものだけです（1 件）。ほかの会話はこのブラウザを使えません。",
@@ -17639,11 +17640,14 @@ export default {
   "Its own network is open to this browser too.": "そのコンピューターのネットワーク内にも、このブラウザから接続できます。",
   "Public sites only.": "公開サイトのみ。",
   "Time zone in use: {zone}, as that computer said when the browser started.": "使用中のタイムゾーン：{zone}（ブラウザの起動時にそのコンピューターが答えたもの）。",
+  "Time zone in use: {zone}, set by you for this profile.": "使用中のタイムゾーン：{zone}（このプロファイルに自分で設定したもの）。",
   "That computer did not say its time zone, or you set this profile's own.": "そのコンピューターからタイムゾーンの答えがなかったか、このプロファイルに独自の設定があります。",
   "{computer} is not connected. This browser goes out only by it, so nothing opens until it is back.": "{computer} が接続されていません。このブラウザの出口はそこだけなので、戻るまで何も開けません。",
   "{computer} does not lend its network to whoever drives this browser now, so nothing opens.": "{computer} は、今このブラウザを操作している会話にネットワークを貸していないため、何も開けません。",
   "The way out of this browser is not open ({code}).": "このブラウザの出口が開いていません（{code}）。",
   "goes out by a paired computer that does not lend this conversation its network": "出口のコンピューターが、この会話にネットワークを貸していません",
+  "unknown — the paired computers could not be read (nothing is lost)": "不明——ペアリング済みのコンピューターを読み取れませんでした（失われたものはありません）",
+  "goes out by a computer that is not paired any more": "出口のコンピューターは、もうペアリングされていません",
   "That computer is set not to lend its network. Only somebody at that computer can change that.": "そのコンピューターは、ネットワークを貸さない設定になっています。変更できるのは、そのコンピューターを操作できる人だけです。",
   "This server cannot read its list of paired computers now. Try again in a moment.": "このサーバーは今、ペアリングしたコンピューターの一覧を読み取れません。少し待ってからもう一度お試しください。",
   "Goes out by": "出口",
@@ -17660,12 +17664,11 @@ export default {
   "{names} may use this profile and not the network of {computer}, by which it goes out. Its first browser command is refused.": "{names} はこのプロファイルを使えますが、出口になるパソコン「{computer}」のネットワークは使えません。最初のブラウザ操作は断られます。", // row B-1c15
   "{names} may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.": "{names} はこのプロファイルを使えますが、出口になるパソコン「{computer}」のネットワークは使えません。それぞれの最初のブラウザ操作は断られます。", // row B-1c15
   "{names} and {n} more may use this profile and not the network of {computer}, by which it goes out. The first browser command of each is refused.": "{names} とほか {n} 件の会話はこのプロファイルを使えますが、出口になるパソコン「{computer}」のネットワークは使えません。それぞれの最初のブラウザ操作は断られます。", // row B-1c15
-  "Proxy…": "プロキシ…", // B-8b87: a browser profile's proxy and its login
   "Applied at the browser's next start.": "ブラウザの次回起動時に反映されます。", // B-8b87: a browser profile's proxy and its login
   "{label} goes through its proxy from its next start": "{label} は次回の起動からプロキシ経由になります", // B-8b87: a browser profile's proxy and its login
   "{label} has no proxy from its next start": "{label} は次回の起動からプロキシを使いません", // B-8b87: a browser profile's proxy and its login
   "Proxy": "プロキシ", // B-8b87: a browser profile's proxy and its login
-  "http, https or socks5 — the address alone; its login is kept in the vault. Empty: no proxy.": "http、https または socks5——アドレスだけを入力します。ログイン情報は保管庫に保存されます。空欄：プロキシなし。", // B-8b87: a browser profile's proxy and its login
+  "http, https or socks5 — the address alone; its login is kept in the vault.": "http、https または socks5——アドレスだけを入力します。ログイン情報は保管庫に保存されます。", // B-8b87: a browser profile's proxy and its login
   "Proxy login": "プロキシのログイン", // B-8b87: a browser profile's proxy and its login
   "Saved in the vault as this proxy's login — the browser never sees it.": "このプロキシのログイン情報として保管庫に保存されます——ブラウザからは見えません。", // B-8b87: a browser profile's proxy and its login
   "No login": "ログインなし", // B-8b87: a browser profile's proxy and its login

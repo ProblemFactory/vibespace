@@ -424,7 +424,7 @@ router.patch('/api/browser/profiles/:id', async (req, res) => {
   const { host, ...patch } = req.body || {};
   if ((patch.use !== undefined || patch.asked !== undefined) && isAgentBearer(req)) return res.status(403).json({ error: USE_IS_USERS, code: 'agent_forbidden' }); // verify r1 (F6)
   if (patch.exitVia !== undefined && isAgentBearer(req)) return res.status(403).json({ error: 'which paired computer a browser profile goes out by is the user\'s choice, on the profile\'s card — an agent\'s token cannot make it', code: 'agent_forbidden' });   // row B-1c15
-  if ((patch.proxy !== undefined || patch.proxyCredential !== undefined) && isAgentBearer(req)) return res.status(403).json({ error: 'an agent may give a proxy address when it creates a profile, but never edits an existing profile\'s proxy or its login — the person sets them on the profile\'s card (Proxy…) (B-8b87)', code: 'agent_forbidden' });
+  if ((patch.proxy !== undefined || patch.proxyCredential !== undefined) && isAgentBearer(req)) return res.status(403).json({ error: 'an agent may give a proxy address when it creates a profile, but never edits an existing profile\'s proxy or its login — the person sets them on the profile\'s card (Goes out by…) (B-8b87)', code: 'agent_forbidden' });
   try {
     // "Who can use it" (§6.2): shape → base → resolve the picked live sessions (the ONE resolver, routes/browser.js — one
     // refusal and NOTHING is written: a partial list is a list the user never saw) → the keeper validates the rows,

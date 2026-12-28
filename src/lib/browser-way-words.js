@@ -33,6 +33,7 @@ export function computerLine(row, t) {
   if (s === 'old') return { text: t('Its VibeSpace agent is too old to lend its network to a browser. Update that agent first.'), pick: false, old: true };
   if (s === 'away') return { text: t('Not connected now. While it is away this browser opens nothing, and it never goes out another way.'), pick: true, old: false };
   if (s === 'ready') return { text: zone ? t('Connected. Time zone {zone}, as that computer says.', { zone: String(zone) }) : t('Connected. It does not say its time zone.'), pick: true, old: false };
+  if (s === 'here') return { text: t('Connected. Whether it can do this shows when the browser starts.'), pick: true, old: false };
   return { text: t('Reached over SSH and not connected now. Whether it can do this shows when the browser starts.'), pick: true, old: false };
 }
 /** WHO MAY DRIVE a browser that goes out by it, beside the profile's own list: that computer's «who can use it» holds as well. */
@@ -58,6 +59,7 @@ export function viaChip(r, t) {
   const how = via.reach === 'network' ? t('Its own network is open to this browser too.') : t('Public sites only.');
   if (!live) return { text: by, title: how, warn: false };
   if (live.state !== 'open') return { text: by, title: wayLine(live, t), warn: true };
+  if (live.timezone && live.from && live.from.timezone === 'value') return { text: `${by} · ${live.timezone}`, title: `${t('Time zone in use: {zone}, set by you for this profile.', { zone: live.timezone })} ${how}`, warn: false };
   return { text: live.timezone ? `${by} · ${live.timezone}` : by, title: `${live.timezone ? t('Time zone in use: {zone}, as that computer said when the browser started.', { zone: live.timezone }) : t('That computer did not say its time zone, or you set this profile\'s own.')} ${how}`, warn: false };
 }
 /** THE LIVE VIEW'S LINE while nothing goes out, or '' */

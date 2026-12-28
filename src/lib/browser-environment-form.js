@@ -114,8 +114,8 @@ export function checkOf(f) { return environmentVerdict(bodyOf(f).environment); }
 export function autoSaidOf(r) {
   if (r && r.engineTakesNoPlace === true) return { timezone: { value: null, said: 'engine_takes_none' }, language: { value: null, said: 'engine_takes_none' } };   // row B-1c15: one on an engine that takes neither is told nothing, whichever way it goes out
   if (byComputer(r)) {   // row B-1c15: one that goes out by a paired computer follows THAT one, asked as the browser starts: what the running browser took of it, else that it will be asked
-    const live = r.exitLive && r.exitVia && r.exitLive.host === r.exitVia.host ? r.exitLive : null, of = (v) => ({ value: v || null, computer: String(r.exitName || '') || true, ...(live && !v ? { silent: true } : {}) });
-    return { timezone: of(live && live.timezone), language: of(live && live.language) };
+    const live = r.exitLive && r.exitVia && r.exitLive.host === r.exitVia.host ? r.exitLive : null, of = (k) => { const from = live ? (live.from ? live.from[k] : live[k] ? 'exit' : 'unsaid') : null; return { value: (from === 'exit' && live[k]) || null, computer: String(r.exitName || '') || true, ...(from === 'unsaid' ? { silent: true } : {}) }; };   // (what a person set for that run, or this server's own language said again, is not the computer's word: it will be asked at the next start)
+    return { timezone: of('timezone'), language: of('language') };
   }
   const res = resolveEnvironment({ timezone: { mode: 'auto' }, language: { mode: 'auto' } }, keptExitOf(r || {}, (r && r.serverExit) || null));
   const server = r && 'serverExit' in r && !r.egress ? { server: true } : {};   // row B-1c15: one that leaves by this server (the keeper says which) follows where that goes out
