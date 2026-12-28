@@ -12,7 +12,7 @@
  *    ONE EXCEPTION: paid overage dated LATER than the held one is no older copy, for no status line ever states it: a second hub on this folder heard it
  *    from the vendor (on a file that a status line wrote last, its report keeps that name), and what is newer is the account's.
  * A REMOVAL AND A LOWERING BY THE HUB ARE WORDS TOO (`wordsAfter`): a wall that was taken back does not return with an older text.
- * A STAMP AHEAD OF THE CLOCK IS NO WORD, on either side (`past`; the status line's own rule): the clock ran fast when the hub wrote, and was set right.
+ * A STAMP AHEAD OF THE CLOCK IS NO WORD against another figure, on either side (`past`; the status line's own rule): the clock ran fast when the hub wrote, and was set right.
  * Were it one, every newer figure of a terminal would be refused, and written over, until the clock has caught up.
  * ANY OTHER HAND'S TEXT (a person's, another program's: `byStatusLine` says no) IS BELIEVED WHOLE, as ever: nothing is known of what it had read. But where
  * the hub's own text still waits for the disk (`waits`), nobody can have read it there, and that text too is judged as an event.
@@ -47,23 +47,21 @@ const overRow = (o) => others(o).find((l) => l.scope === 'overage') || null;
 const overageAt = (o) => (isObj(o && o.overage) ? pos(o.overage.asOf) || pos((overRow(o) || {}).fetchedAt) : 0);
 /** THE HUB'S WORDS THAT A TEXT DOES NOT SHOW → lane → the instant of the figure it last took away or lowered, after the hub put `next` in the place of `prev`: that
  *  figure and every older one stay out, and one heard after it (while the hub was at it, too) is newer than both */
-function wordsAfter(words, prev, next, now) {
-  const a = lanesOf(prev), b = lanesOf(next), out = new Map(words || []);
-  for (const [lane, l] of a) { const n = b.get(lane); if (!n || pos(n.at) < pos(l.at)) out.set(lane, Math.max(past(out.get(lane), now), past(l.at, now) || now)); }
+function wordsAfter(words, prev, next, now, { replace = false } = {}) {
+  const a = lanesOf(prev), b = lanesOf(next), out = new Map(words || []), own = replace ? 0 : past(next && next.fetchedAt, now);   // a window that a full reading no longer lists is gone since THAT reading, which is the vendor's word; a take-back and a repair (`replace`) end with the figure
+  for (const [lane, l] of a) { const n = b.get(lane); if (!n || pos(n.at) < pos(l.at)) out.set(lane, Math.max(past(out.get(lane), now), past(l.at, now) || now, n ? 0 : own)); }
   for (const [lane, l] of b) if (out.has(lane) && pos(l.at) > out.get(lane)) out.delete(lane);   // a newer figure is the word now
   const was = overageAt(prev), is = overageAt(next);   // …and paid overage, by its own time: taken away with a reading that was another account's, it does not return
   if (is < was) out.set('overage', Math.max(past(out.get('overage'), now), past(was, now) || now)); else if (out.has('overage') && is > out.get('overage')) out.delete('overage');
   return out;
 }
 
-/** did the status line leave this text? What a render states it dates by `asOf` alone (a window the hub wrote carries `measuredAt`), it names itself where its text
- *  is the later one, and a render that states no window leaves its bookkeeping: a witness row of its own (`sl:`; a hub's report moves its `ev:` row at every
- *  answer), a figure it kept beside, a change it left unsaid */
-const ITS_ROWS = (o) => Object.fromEntries(Object.entries(isObj(o.fiveHourAbsentWitnesses) ? o.fiveHourAbsentWitnesses : {}).filter(([who]) => who.startsWith('sl:')));
+/** did the status line leave this text? Whatever that tool writes has a window it dated by `asOf` alone (one the hub wrote carries `measuredAt`), or a five-hour figure it
+ *  kept beside, by its own name; and a change it saw it leaves unsaid. The name in `source` and the witness rows are NO sign of it: a second hub's report leaves the one as it met
+ *  it and moves the others, and two hubs that took each other for the status line went on writing over each other */
 function byStatusLine(held, text) {
-  const its = (b) => isObj(b) && pos(b.asOf) > 0 && !pos(b.measuredAt), rows = ITS_ROWS(text);
-  return text.source === 'passive' || its(text.fiveHour) || its(text.sevenDay) || (Array.isArray(text.scopedWeekly) && text.scopedWeekly.some(its))
-    || (Object.keys(rows).length > 0 && !same(rows, ITS_ROWS(held)))
+  const its = (b) => isObj(b) && pos(b.asOf) > 0 && !pos(b.measuredAt);
+  return its(text.fiveHour) || its(text.sevenDay) || (Array.isArray(text.scopedWeekly) && text.scopedWeekly.some(its))
     || (isObj(text.heldFiveHour) && text.heldFiveHour.by === 'statusline' && !same(text.heldFiveHour, held.heldFiveHour))
     || (isObj(text.windowChangeUnsaid) && !same(text.windowChangeUnsaid, held.windowChangeUnsaid));
 }
@@ -79,14 +77,14 @@ function missingIn(held, text, { words = null, said = null, now = Date.now() } =
   for (const k of new Set([...Object.keys(held), ...Object.keys(text)])) if (!ITS_OWN.has(k) && !same(held[k], text[k]) && !(its && k === 'overage')) out.push(k);
   const ho = others(held).filter(kept), to = others(text).filter(kept);
   if (ho.length !== to.length || !ho.every((l) => to.some((x) => x.limitId === l.limitId && same(x, l)))) out.push('limits');
-  const absentT = pos(text.fiveHourAbsent), absentH = past(held.fiveHourAbsent, now), lastFive = Math.max(at(h.get(FIVE)), past(w.get(FIVE), now), absentH);
+  const absentT = past(text.fiveHourAbsent, now), absentH = past(held.fiveHourAbsent, now), lastFive = Math.max(at(h.get(FIVE)), past(w.get(FIVE), now), absentH);
   for (const [lane, l] of h) {
     const x = t.get(lane);
-    if (!x) { if (!(lane === FIVE && absentT > lastFive)) out.push(lane); } else if (pos(x.at) < at(l) || (pos(x.at) === pos(l.at) && !sameFigure(x, l))) out.push(lane);
+    if (!x) { if (!(lane === FIVE && absentT > lastFive)) out.push(lane); } else if (at(x) < at(l) || (pos(x.at) === pos(l.at) && !sameFigure(x, l))) out.push(lane);
   }
   for (const [lane, x] of t) if ((w.has(lane) && past(w.get(lane), now) >= pos(x.at)) || (lane === FIVE && absentH && absentH >= pos(x.at))) out.push(lane);   // taken back since, or known to have no such window
   if (pos(held.fiveHourAbsent) && !absentT && !(t.has(FIVE) && pos(t.get(FIVE).at) > absentH)) out.push('fiveHourAbsent');
-  if (past(held.fetchedAt, now) > pos(text.fetchedAt)) out.push('fetchedAt');
+  if (past(held.fetchedAt, now) > past(text.fetchedAt, now)) out.push('fetchedAt');
   if (isObj(text.windowChangeUnsaid) && said && same(text.windowChangeUnsaid, said)) out.push('windowChangeUnsaid');
   if (isObj(held.heldFiveHour) && !isObj(text.heldFiveHour) && !(t.has(FIVE) && pos(t.get(FIVE).at) > lastFive)) out.push('heldFiveHour');   // a figure of the account's own ends the one held beside it
   if (!same(held.startedAgain, text.startedAgain)) out.push('startedAgain');
@@ -99,15 +97,16 @@ function laidOver(held, text, { words = null, said = null, now = Date.now() } = 
   const lastWord = (lane) => Math.max(past(h.get(lane) && h.get(lane).at, now), past(w.get(lane), now), lane === FIVE ? past(held.fiveHourAbsent, now) : 0);
   const newer = (lane) => { const x = t.get(lane), at = pos(x && x.at); return at > lastWord(lane) && at <= now; };   // a stamp ahead of the clock is no word
   const dated = (field, lane) => { const b = out[field], l = h.get(lane); if (isObj(b) && !pos(b.measuredAt) && !pos(b.asOf) && pos(l && l.at)) out[field] = { ...b, measuredAt: l.at }; };   // a figure that is carried keeps its own time once the file's moves
+  const hubs = (b) => (pos(b.measuredAt) || !pos(b.asOf) ? b : { ...b, measuredAt: pos(b.asOf) });   // from here on it is in a text of the hub's: dated as the hub dates one, so another hub does not take that text for the status line's
   const fiveBefore = lastWord(FIVE), gone = pos(text.fiveHourAbsent) > fiveBefore && pos(text.fiveHourAbsent) <= now;
-  if (newer(FIVE) && isObj(text.fiveHour)) { out.fiveHour = text.fiveHour; delete out.fiveHourAbsent; delete out.heldFiveHour; took.push(FIVE); } else if (gone) { delete out.fiveHour; out.fiveHourAbsent = text.fiveHourAbsent; took.push(FIVE); }
-  if (newer(WEEK) && isObj(text.sevenDay)) { out.sevenDay = text.sevenDay; took.push(WEEK); }
+  if (newer(FIVE) && isObj(text.fiveHour)) { out.fiveHour = hubs(text.fiveHour); delete out.fiveHourAbsent; delete out.heldFiveHour; took.push(FIVE); } else if (gone) { delete out.fiveHour; out.fiveHourAbsent = text.fiveHourAbsent; took.push(FIVE); }
+  if (newer(WEEK) && isObj(text.sevenDay)) { out.sevenDay = hubs(text.sevenDay); took.push(WEEK); }
   const plan = took.length > 0, caps = [];
   if (plan) { if (!took.includes(FIVE)) dated('fiveHour', FIVE); if (!took.includes(WEEK)) dated('sevenDay', WEEK); }
   for (const [lane, l] of t) {
     if (lane === FIVE || lane === WEEK || !newer(lane)) continue;
     const row = (Array.isArray(text.scopedWeekly) ? text.scopedWeekly : []).find((s) => s && lower(s.name) === lower(l.name));
-    if (row) { caps.push(row); took.push(lane); }
+    if (row) { caps.push(hubs(row)); took.push(lane); }
   }
   const named = (s) => caps.some((c) => lower(c.name) === lower(s && s.name));
   if (caps.length) out.scopedWeekly = [...(Array.isArray(held.scopedWeekly) ? held.scopedWeekly : []).filter((s) => !named(s)), ...caps];
@@ -131,7 +130,7 @@ function laidOver(held, text, { words = null, said = null, now = Date.now() } = 
     out.overallStatus = [open(out.fiveHour), open(out.sevenDay)].some((b) => b && (b.status === 'limited' || b.utilization >= 1)) ? 'limited' : 'allowed';
   }
   // the file's own time and the producer it names: the later text's; behind it, moved by one ms where a window moved (the tool's own rule)
-  if (pos(text.fetchedAt) > past(held.fetchedAt, now)) { out.fetchedAt = text.fetchedAt; if (text.source !== undefined) out.source = text.source; } else if (took.some((x) => x !== 'overage') && pos(held.fetchedAt)) out.fetchedAt = Math.min(pos(held.fetchedAt) + 1, Math.max(now, pos(held.fetchedAt)));
+  if (past(text.fetchedAt, now) > past(held.fetchedAt, now)) { out.fetchedAt = text.fetchedAt; if (text.source !== undefined) out.source = text.source; } else if (took.some((x) => x !== 'overage') && pos(held.fetchedAt)) out.fetchedAt = Math.min(pos(held.fetchedAt) + 1, Math.max(now, pos(held.fetchedAt)));
   return { obj: out, took };
 }
 
@@ -147,8 +146,10 @@ function enter(held, text, opts = {}) {
  *  whole, and the reading that waited is laid over it: every word of the hub's stands, of a window the later of the two (never one the hub took back since) */
 function onBase(base, said, { words = null, now = Date.now() } = {}) {
   const b = lanesOf(base), s = lanesOf(said), w = words || new Map(), out = { ...base, ...said };
-  const atOf = (lanes, o, lane) => (lanes.has(lane) ? past(pos(lanes.get(lane).at) || pos(o.fetchedAt), now) : 0);   // a harness whose figures carry no time of their own: its text's
-  const stands = (lane) => atOf(b, base, lane) > Math.max(atOf(s, said, lane), past(w.get(lane), now), lane === FIVE ? past(said.fiveHourAbsent, now) : 0);
+  const raw = (lanes, o, lane) => (lanes.has(lane) ? pos(lanes.get(lane).at) || pos(o.fetchedAt) : 0);   // a harness whose figures carry no time of their own: its text's
+  const atOf = (lanes, o, lane) => (lanes === s ? Math.min(raw(s, o, lane), now) : past(raw(lanes, o, lane), now));   // ahead of the clock: the file's is no word against ours, and ours was measured by now at the latest
+  const ended = (lane) => Math.max(past(w.get(lane), now), lane === FIVE ? past(said.fiveHourAbsent, now) : 0);
+  const stands = (lane) => b.has(lane) && (!s.has(lane) && !ended(lane) ? true : atOf(b, base, lane) > Math.max(atOf(s, said, lane), ended(lane)));   // what the file alone has stays, whatever its stamp
   const dated = (row, lane) => (pos(row.measuredAt) || pos(row.asOf) || !pos(b.get(lane).at) ? row : { ...row, measuredAt: b.get(lane).at });   // it keeps its own time once the file's moves
   for (const [field, lane] of [['fiveHour', FIVE], ['sevenDay', WEEK]]) if (stands(lane) && isObj(base[field])) out[field] = dated(base[field], lane); else if (!isObj(said[field])) delete out[field];
   // «no five-hour limit» and a five-hour figure: the later of the two

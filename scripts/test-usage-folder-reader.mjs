@@ -473,7 +473,7 @@ async function twoWritesLeg(mod) {
 {
   const t = await twoWritesLeg(F);
   ok(!!(t.own === 'reading' && t.fetchedAt === 4), `r2249 two hub writes inside one read — a repair's replace, then an ordinary write: the later own write stands OUTRIGHT, the file holds its text (${t.noHold || JSON.stringify(t)})`, t);
-  const Forget = M.load('src/usage-cache-folder.js', anchored(F_SRC, "    if (own) { const was = own.get(n); own.set(n, { text, replace: !!replace || !!(was && was.replace) }); }", '    if (own) own.set(n, { text, replace: !!replace });', 'the second write forgetting the replace'), 'forget-replace');   // stale-pins: kept (r2120's line, the red control)
+  const Forget = M.load('src/usage-cache-folder.js', anchored(F_SRC, "    if (own) own.set(n, { text, replace: !!replace || standsOutright(n) });", '    if (own) own.set(n, { text, replace: !!replace });', 'the second write forgetting the replace'), 'forget-replace');   // stale-pins: kept (r2120's line, the red control)
   const t2 = await twoWritesLeg(Forget);
   ok(!!(t2.foreign === true), 'CONTROL (the second write forgets the replace — r2120\'s line): the foreign reading the repair replaced comes back for one refresh — red', t2);
 }

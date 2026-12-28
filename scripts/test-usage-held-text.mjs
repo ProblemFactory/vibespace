@@ -141,7 +141,7 @@ async function takenBack() {
 }
 
 // ── ②ᵐ THE MONEY'S OWN DOOR ──
-const CAP = require(path.join(REPO, 'src/rate-limit-capture.js')), GUARD = require(path.join(REPO, 'src/server/spend-guard.js')), O_SRC = fs.readFileSync(path.join(REPO, 'src/usage-other-writer.js'), 'utf8');
+const CAP = require(path.join(REPO, 'src/rate-limit-capture.js')), GUARD = require(path.join(REPO, 'src/server/spend-guard.js')), [O_SRC, F_SRC] = ['src/usage-other-writer.js', 'src/usage-cache-folder.js'].map((f) => fs.readFileSync(path.join(REPO, f), 'utf8'));
 /** a limit report of the vendor, as a chat's program hands it on; `week`: it states the week's figure */
 const report1 = (inUseNow, { week: w7 = null } = {}) => CAP.parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', resetsAt: WEEK, overageStatus: 'allowed', isUsingOverage: inUseNow, ...(w7 != null ? { utilization: w7, unifiedWindows: { seven_day: { utilization: w7, resetsAt: WEEK } } } : {}) } });
 const heard = (hub, w, ev, more = {}) => quiet(() => hub.captureRateLimitEvent({ cacheDir: w.dir, key: KEY, identityIds: [KEY], ev, ...more }));
@@ -173,17 +173,28 @@ function anotherHub() {
     const w = world({ first: false }); w.write({ ...FIRST(), overage: undefined }); heard(CAP, w, report1(false, { week: 0.31 }), { producer: 'ev:conv-here', now: Date.now() - 30e3 }); if (last === 'status line') real.writeFileSync(w.file, toolOver(w.text(), five(41))); await w.pass(); await run();
     const hub = anotherHub(), b = theirs(w, hub); await b.pass(); const same0 = J(b.held()) === J(w.held()) && !uses(w.held());
     heard(hub.cap, w, report1(true, last === 'status line' ? {} : { week: 0.32 }), { producer: 'ev:conv-there' }); await run();
-    const look = uses(W.readReading(w.file, KEY)), turn = mayGo(w); await w.pass(); const here = uses(w.held()), file = uses(w.onDisk()), t = w.text();
+    const look = uses(W.readReading(w.file, KEY)); await w.pass(); const turn = mayGo(w), here = uses(w.held()), file = uses(w.onDisk()), t = w.text();
     await b.pass(); await w.pass(); await b.pass(); await w.pass();
     return { same0, look, turn, here, file, there: uses(b.held()), quiet: w.text() === t };
   };
   const good = J({ same0: true, look: true, turn: 'overage-in-use', here: true, file: true, there: true, quiet: true });
   const a = await scene('hub'), s = await scene('status line');
-  ok(J(a) === good, '②ʰ the other hub\'s chat heard «paid overage in use»: this hub knows it at its next look, no unattended turn goes, the file keeps it, and further passes of both write nothing', a);
+  ok(J(a) === good, '②ʰ the other hub\'s chat heard «paid overage in use»: this hub knows it at its next look at the file; from its next pass on, thirty seconds at the most, no turn goes that nobody typed; the file keeps it, and further passes of both write nothing', a);
   ok(J(s) === good, '②ʰ …also on a file that a status line wrote last, whose name the report leaves on it', s);
-  const old = M.load('src/usage-other-writer.js', anchored(anchored(O_SRC, '(Object.keys(rows).length > 0 && !same(rows, ITS_ROWS(held)))', '!same(text.fiveHourAbsentWitnesses, held.fiveHourAbsentWitnesses)', 'any-witness'), '  const at = pos(isObj(text.overage) && text.overage.asOf);\n', '  const at = 0;\n', 'no-newer-overage'), 'second-hub-unknown');
+  const WIDE = [O_SRC, '  return its(text.fiveHour) || its(text.sevenDay)', "  return text.source === 'passive' || !same(text.fiveHourAbsentWitnesses, held.fiveHourAbsentWitnesses) || its(text.fiveHour) || its(text.sevenDay)", 'the-two-wide-signs'];
+  const old = M.load('src/usage-other-writer.js', anchored(anchored(...WIDE), '  const at = pos(isObj(text.overage) && text.overage.asOf);\n', '  const at = 0;\n', 'no-newer-overage'), 'second-hub-unknown');
   const ra = await swapped({ enter: old.enter }, () => scene('hub')), rs = await swapped({ enter: old.enter }, () => scene('status line'));
   ok([ra, rs].every((x) => x.same0 && !x.look && x.turn === 'goes' && !x.here && !x.file), '②ʰ RED (its report taken for the status line\'s): an unattended turn goes on paid overage, and the vendor\'s word is written over', { ra, rs });
+  // one sign-in in two rows, the twin's row last written by a terminal: a report on the other row (a model's cap) reaches the twin too, with a field that no other hub has
+  const twin = async () => {
+    const w = world(); real.writeFileSync(w.file, toolOver(w.text(), five(41))); await w.pass(); await run(); const hub = anotherHub(), b = theirs(w, hub); await b.pass(); const was = w.text(), texts = [];
+    quiet(() => hub.cap.captureRateLimitEvent({ cacheDir: w.dir, key: 'sub-other-row', identityIds: ['sub-other-row', KEY], ev: CAP.parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day_opus', utilization: 0.6, resetsAt: WEEK } }) })); await run(); const told = w.text() !== was;
+    for (let i = 0; i < 3; i++) { await w.pass(); texts.push(w.text()); await b.pass(); texts.push(w.text()); }
+    return { told, moves: texts.slice(1).filter((x, k) => x !== texts[k]).length, last: texts[4] === texts[3] && texts[5] === texts[4], alike: J(b.held()) === J(w.held()) };
+  };
+  const tw = await twin(), wide = M.load('src/usage-other-writer.js', anchored(...WIDE), 'the-two-wide-signs'), tx = await swapped({ enter: wide.enter }, twin);
+  ok(tw.told && tw.last && tw.moves === 0 && tw.alike, '②ʰ two hubs, one sign-in in two rows: a report on the one reaches the other row, and no pass of either writes it again', tw);
+  ok(tx.told && !tx.last === true || tx.moves > 0, '②ʰ RED (the name of the last writer and the witness rows are signs of the status line): the two write over each other', tx);
 }
 
 // ── ②ᶜ THE CLOCK RAN FAST WHEN THE HUB WROTE, AND WAS SET RIGHT ──
@@ -197,10 +208,29 @@ function anotherHub() {
   ok(J(room) === J({ before: 100, look: 3, one: [3, 3], two: [3, 3], word: false }), '②ᶜ held full by a stamp 50 minutes ahead, the terminal says 3 %: the account has room, at once and after two passes', room);
   ok(J(full) === J({ before: 40, look: 100, one: [100, 100], two: [100, 100], word: false }), '②ᶜ held at 40 %, the terminal says full: it is full', full);
   const old = M.load('src/usage-other-writer.js', anchored(O_SRC, '(pos(v) > now ? 0 : pos(v))', 'pos(v)', 'ahead-counts'), 'ahead-counts');
+  const r3 = await swapped({ enter: old.enter }, () => scene(100, 3)); ok(r3.look === 100 && J(r3.two) === J([100, 100]), '②ᶜ RED (the same, the other way): the account that has room again reads full', r3);
   const r = await swapped({ enter: old.enter }, () => scene(40, 100)); ok(r.look === 40 && J(r.two) === J([40, 40]), '②ᶜ RED (a stamp ahead of the clock counts): the spent account reads 40 %, and the terminal\'s figure is written over', r);
 }
 
+// ── ②ʳ A REPAIR WHILE A PASS IS OUT, AND WHAT THE HUB WRITES BEHIND IT ──
+{
+  const T = Date.now() - 60e3, scene = async (by) => {
+    let gate = null, open = null, reads = 0; const fsp = { ...fs.promises, readFile: async (...a) => { const text = await fs.promises.readFile(...a); reads++; if (gate) await gate; return text; } };
+    const w = world({ first: false, by, more: { fsp } }), foreign = { ...FIRST(), fetchedAt: T, fiveHour: { utilization: 0.95, resetsAt: FIVE } }; w.write(foreign, { measuredAt: T }); await w.pass(); await run();
+    gate = new Promise((r) => { open = r; }); const n = reads, pass = w.reader.refresh(); for (let i = 0; i < 200 && reads === n; i++) await run();   // it has read the other account's figures
+    w.write({ ...FIRST(), fetchedAt: T - 40e3 }, { replace: true, measuredAt: T - 40e3 }); w.write({ fiveHour: { utilization: 0.24, resetsAt: FIVE }, fetchedAt: T - 30e3 }, { measuredAt: T - 30e3 }); open(); gate = null; await pass; await run(); return lane(w.held(), 'plan:5h');
+  };
+  const g = await scene(F), r = await scene(M.load('src/usage-cache-folder.js', anchored(F_SRC, 'if (own) own.set(n, { text: t, replace: standsOutright(n) }); return t', 'if (own) own.set(n, { text: t, replace: false }); return t', 'a-look-forgets-the-repair'), 'a-look-forgets-the-repair'));
+  ok(g === 24, '②ʳ the account\'s own reading, written behind the repair, stands over what the pass had read', g); ok(r === 95, '②ʳ RED (the look of that write forgets the repair): the other account\'s figures are back', r);
+}
+
 // ── ③ A DISK THAT REFUSES ──
+{
+  const gone = async (by) => { const w = world({ by }); await w.pass(); fs.unlinkSync(w.file); await w.pass(); refusing(w, 'EROFS'); const r = w.write({ fiveHour: { utilization: 0.47, resetsAt: FIVE } }); await w.pass(); const held = w.reader.kept(`${KEY}.json`).text ? lane(w.held(), 'plan:5h') : null; heals(); await w.pass(); await run(); return { unsaved: r.unsaved, held, disk: fs.existsSync(w.file) ? lane(w.onDisk(), 'plan:5h') : null }; };
+  const g = await gone(F), r = await gone(M.load('src/usage-cache-folder.js', anchored(F_SRC, 'noteWords(n, text, was, replace); missed.delete(n);', 'noteWords(n, text, was, replace);', 'gone-counted-on'), 'gone-counted-on'));
+  ok(J(g) === J({ unsaved: 'EROFS', held: 47, disk: 47 }), '③ a file that is gone, and a reading in between that the disk refuses: it counts as gone from there on, and the reading is written', g); ok(r.held === null && r.disk === null, '③ RED (counted on from before): the account\'s reading is dropped', r);
+  const w = world(); refusing(w, 'EROFS'); const h = heard(CAP, w, report1(false, { week: 0.5 })); heals(); ok(h.ok === true && h.unsaved === 'EROFS', '③ who hands a limit report on hears that it is not on the disk', h);
+}
 {
   const w = world(); await w.pass(); await run(); const was = w.text(); refusing(w, 'EROFS');
   const a = w.write({ fetchedAt: Date.now(), fiveHour: { utilization: 1, resetsAt: FIVE } }, { refused: ['plan:5h'], stated: ['plan:5h'] }); await run();
@@ -284,7 +314,7 @@ function anotherHub() {
   const la = await late(); ok(la.r.unsaved === 'EACCES' && lane(la.alone, 'plan:5h') === 100 && lane(la.alone, 'plan:7d') === null && all(la.held) && all(la.disk) && Object.values(la.met).every(all) && la.was, '④ a file nobody had read when the hub made its first reading of that account is the base, whole: «overage in use», the week, the cap and the identity stand, the limit that waited is laid over them', la);
   const base = OW.onBase; OW.onBase = (b, s) => OW.enter(s, b, { now: Date.now(), waits: true }).obj; try { const r = await late(); ok(lane(r.held, 'plan:5h') === 100 && !inUse(r.held), '④ RED: that file taken for an event of the tool: «overage in use» is lost', r.held); } finally { OW.onBase = base; }
   // one file whose read does not come back, and a write of the hub while the other files are read
-  const F_SRC = fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), plain = fs.promises.readFile;
+  const plain = fs.promises.readFile;
   const stuck = async (by) => {
     const x = world({ by, more: { callMs: 20 } }), two = path.join(x.dir, 'sub-bbbb2222.json'); real.writeFileSync(two, x.text()); await x.pass(); await run();
     let back = null, go = null, later = false; fs.promises.readFile = function (p, ...a) { if (String(p) === x.file) return new Promise((r) => { back = r; }); if (String(p) === two && later) return new Promise((r) => { go = () => r(plain.call(this, p, ...a)); }); return plain.call(this, p, ...a); };
@@ -344,21 +374,27 @@ function anotherHub() {
 // ── ⑦ PURE ──
 {
   const t0 = Date.now() - 60e3, held = { fetchedAt: t0, source: 'on-demand', sevenDay: { utilization: 0.5, resetsAt: WEEK, measuredAt: t0 }, scopedWeekly: [], spend: { made: 1 } }, now = Date.now();
-  const say = (o, more = {}) => OW.enter(held, { ...held, source: 'passive', ...o }, { now, ...more });
+  const TOOL = { source: 'passive', sevenDay: { utilization: 0.5, resetsAt: WEEK, asOf: t0 } }, say = (o, more = {}) => OW.enter(held, { ...held, ...TOOL, ...o }, { now, ...more });   // TOOL: the window it dates by `asOf` alone, here with the held figure
   ok(say({}).whole === true && say({ fetchedAt: now, sevenDay: { utilization: 0.6, resetsAt: WEEK, asOf: now } }).whole === true, '⑦ a text that says all the hub holds is taken as it is');
   const s = say({ spend: { made: 2 }, fetchedAt: now, sevenDay: { utilization: 0.6, resetsAt: WEEK, asOf: now } });
   ok(s.whole === false && J(s.missing) === J(['spend']) && s.obj.spend.made === 1 && s.obj.sevenDay.utilization === 0.6 && s.obj.fetchedAt === now, '⑦ a field the tool does not state is the hub\'s, whatever the text carries', s);
-  const old = say({ fetchedAt: t0 - 5e6, sevenDay: { utilization: 0.1, resetsAt: WEEK, measuredAt: t0 - 5e6 } });
+  const old = say({ fetchedAt: t0 - 5e6, sevenDay: { utilization: 0.1, resetsAt: WEEK, asOf: t0 - 5e6 } });
   ok(old.whole === false && old.took.length === 0 && OW.same(old.obj, held), '⑦ an older text of the tool\'s changes nothing of what is held', old);
-  const hand = { ...held, spend: { made: 5 }, sevenDay: { utilization: 0.1, resetsAt: WEEK, measuredAt: t0 - 5e6 } }, its = [{ sevenDay: { utilization: 0.1, resetsAt: WEEK, asOf: t0 + 1 } }, { fiveHourAbsentWitnesses: { 'sl:one': { at: now } } }, { heldFiveHour: { u: 0.1, at: now, by: 'statusline' } }];
-  ok(OW.enter(held, hand, { now }).whole === true && its.every((o) => OW.enter(held, { ...hand, ...o }, { now }).whole === false) && OW.enter(held, hand, { now, waits: true }).whole === false && OW.enter(held, { ...hand, fiveHourAbsentWitnesses: { 'ev:one': { at: now } } }, { now }).whole === true, '⑦ another hand\'s text is believed whole; one the tool left is known by the window it dates itself, or by its bookkeeping; a hub\'s own witness row is no sign of it; where the hub\'s own text still waits for the disk each is judged');
-  const ahead = say({ spend: null, sevenDay: { utilization: 0.9, resetsAt: WEEK, asOf: now + 9e5 } }); ok(ahead.whole === false && ahead.obj.sevenDay.utilization === 0.5, '⑦ a stamp ahead of the clock is no word', ahead);
+  const hand = { ...held, spend: { made: 5 }, sevenDay: { utilization: 0.1, resetsAt: WEEK, measuredAt: t0 - 5e6 } }, its = [{ sevenDay: { utilization: 0.1, resetsAt: WEEK, asOf: t0 + 1 } }, { heldFiveHour: { u: 0.1, at: now, by: 'statusline' } }];
+  ok(OW.enter(held, hand, { now }).whole === true && its.every((o) => OW.enter(held, { ...hand, ...o }, { now }).whole === false) && OW.enter(held, hand, { now, waits: true }).whole === false && ['ev:one', 'sl:one'].every((x) => OW.enter(held, { ...hand, source: 'passive', fiveHourAbsentWitnesses: { [x]: { at: now } } }, { now }).whole === true), '⑦ another hand\'s text is believed whole; one the tool left is known by the window it dates itself, or by the five-hour figure it kept beside; neither the name of the last writer nor a witness row is a sign of it, for a second hub leaves both; where the hub\'s own text still waits for the disk each is judged');
+  const ahead = say({ sevenDay: { utilization: 0.9, resetsAt: WEEK, asOf: now + 9e5 } }); ok(ahead.whole === false && ahead.obj.sevenDay.utilization === 0.5, '⑦ a stamp ahead of the clock is no word', ahead);
   const behind = say({ spend: { made: 3 }, fetchedAt: t0 - 1000, sevenDay: { utilization: 0.7, resetsAt: WEEK, asOf: t0 + 1000 } });
   ok(behind.obj.fetchedAt === t0 + 1 && behind.obj.source === 'on-demand', '⑦ a window that moved in a text with an older time moves the held time by one ms, its producer stays', behind.obj);
-  const over = (at, inUseNow) => ({ overage: { status: 'allowed', inUse: inUseNow, asOf: at } }), paid = { ...held, ...over(t0, false) }, later = OW.enter(paid, { ...paid, spend: { made: 9 }, source: 'passive', ...over(t0 + 5, true) }, { now });
-  ok(later.obj.overage.inUse === true && later.obj.spend.made === 1 && later.obj.fetchedAt === t0 && OW.enter(paid, { ...paid, source: 'passive', ...over(t0 - 5, true) }, { now }).obj.overage.inUse === false && OW.enter(paid, { ...paid, source: 'passive', ...over(now + 9e5, true) }, { now }).obj.overage.inUse === false, '⑦ paid overage stated later than the held one enters, alone; an older one does not, nor one ahead of the clock', later);
-  const words = OW.wordsAfter(null, paid, held, now), back = (at) => { const text = { ...paid, source: 'passive', ...over(at, true) }, r = OW.enter(held, text, { now, words }); return r.whole ? text : r.obj; };
+  const over = (at, inUseNow) => ({ overage: { status: 'allowed', inUse: inUseNow, asOf: at } }), paid = { ...held, ...over(t0, false) }, later = OW.enter(paid, { ...paid, ...TOOL, spend: { made: 9 }, ...over(t0 + 5, true) }, { now });
+  ok(later.obj.overage.inUse === true && later.obj.spend.made === 1 && later.obj.fetchedAt === t0 && OW.enter(paid, { ...paid, ...TOOL, ...over(t0 - 5, true) }, { now }).obj.overage.inUse === false && OW.enter(paid, { ...paid, ...TOOL, ...over(now + 9e5, true) }, { now }).obj.overage.inUse === false, '⑦ paid overage stated later than the held one enters, alone; an older one does not, nor one ahead of the clock', later);
+  const words = OW.wordsAfter(null, paid, held, now), back = (at) => { const text = { ...paid, ...TOOL, ...over(at, true) }, r = OW.enter(held, text, { now, words }); return r.whole ? text : r.obj; };
   ok(!back(t0).overage && back(t0 + 5).overage.inUse === true, '⑦ …taken away with a reading that was not the account\'s, it does not return; stated anew, it does', { words: [...words] });
+  // …and a window: with a take-back or a repair it ends with the figure that goes, with a full reading that no longer lists it with that reading
+  const capped = { ...held, scopedWeekly: [{ name: 'Made Up', utilization: 1, resetsAt: WEEK, measuredAt: t0 }] }, since = (o) => OW.wordsAfter(null, capped, { ...held, fetchedAt: t0 + 2e4 }, now, o).get('model:made-up') - t0;
+  ok(since({ replace: true }) === 0 && since({}) === 2e4, '⑦ a cap that was taken back is gone since its figure, one that a full reading no longer lists since that reading: what a terminal had heard in between stays out', [since({ replace: true }), since({})]);
+  const w2 = { measuredAt: now + 9e5, resetsAt: WEEK }, alone = OW.onBase({ ...held, sevenDay: { utilization: 1, ...w2 }, scopedWeekly: [{ name: 'Made Up', utilization: 1, ...w2 }] }, { fetchedAt: now, source: 'on-demand', fiveHour: { utilization: 0.2, resetsAt: FIVE, measuredAt: now } }, { now });
+  ok(alone.sevenDay.utilization === 1 && alone.scopedWeekly.length === 1 && alone.scopedWeekly[0].utilization === 1 && alone.fiveHour.utilization === 0.2, '⑦ a file nobody had read, its full week and a full cap dated ahead of the clock: the waiting reading says neither, both stay', alone);
+  const both = OW.onBase({ ...held, sevenDay: { utilization: 0.3, resetsAt: WEEK, measuredAt: t0 } }, { fetchedAt: now + 9e5, source: 'on-demand', sevenDay: { utilization: 0.6, ...w2 } }, { now }); ok(both.sevenDay.utilization === 0.6, '⑦ …where both say one, the hub\'s, dated ahead, counts as of now', both);
   // a file nobody had read, of a harness whose figures carry no time of their own (Codex), and «no five-hour limit» against a figure
   const win = (kind, p, at) => ({ kind, minutes: kind === '5h' ? 300 : 10080, usedPct: p, resetsAt: kind === '5h' ? FIVE : WEEK, measuredAt: at }), cx = (at, w5, w7, caps = []) => ({ fetchedAt: at, source: 'codex-live', ...(w5 != null ? { fiveHour: { usedPercent: w5, resetsAt: FIVE } } : {}), ...(w7 != null ? { sevenDay: { usedPercent: w7, resetsAt: WEEK } } : {}), limits: [{ limitId: 'codex', scope: 'plan', windows: [...(w5 != null ? [win('5h', w5, at)] : []), ...(w7 != null ? [win('7d', w7, at)] : [])], flags: {}, source: 'codex-live', fetchedAt: at }, ...caps] });
   const cap = { limitId: 'made-up-cap', name: 'Made Up', scope: 'model', windows: [win('5h', 100, t0)], flags: {}, source: 'codex-live', fetchedAt: t0 }, laid = OW.onBase(cx(t0, 10, 40, [cap]), cx(now, 30, null)), of = (id) => laid.limits.find((l) => l.limitId === id), pct = (l) => J(((l && l.windows) || []).map((x) => [x.kind, x.usedPct]).sort());

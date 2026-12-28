@@ -77,6 +77,12 @@ console.log('— _repaintRosterUsage over a fake document');
   ok('«not saved yet» on a row stands while a reading waits for the disk and goes when none does', waits === 1 && notes.length === 0, JSON.stringify({ waits, then: notes.length }));
   const MA = fs.readFileSync(new URL('../src/lib/manage-agents.js', import.meta.url), 'utf8');
   ok('…it is the note of a row that was read and has nothing else to say, and it wraps', /if \(!its\) \{ err\.className = 'acct-refresh-err acct-refresh-told usage-warn'; err\.dataset\.unsaved = '1'; \}/.test(MA));
+  { // RED: a repaint that leaves the note alone
+    const M9 = mutantCopies('roster-unsaved', REPO), Mod = await import(pathToFileURL(M9.write('src/lib/manage-agents.js', editAnchor(MA, 'if (!(this._usageFolder && this._usageFolder.unsaved)) { try {', 'if (false) { try {', 'src/lib/manage-agents.js'), 'note-stays')).href);
+    class App9 { } Mod.installManageAgents(App9, {}); const a9 = Object.assign(new App9(), { _acctUsageHtml: app._acctUsageHtml, _accountUsage: {}, _usageEstimates: {}, _rateLimit: {}, _usageFolder: { unsaved: null } });
+    notes = [{}]; for (const x of notes) x.remove = () => { notes = notes.filter((y) => y !== x); }; a9._repaintRosterUsage(); const left = notes.length; app._repaintRosterUsage();
+    ok('RED (a repaint that leaves the note alone): it says «not saved yet» for as long as the list is open', left === 1 && notes.length === 0, JSON.stringify({ left, then: notes.length }));
+  }
   globalThis.document = { querySelectorAll: () => [] };
   ok('no mounted roster ⇒ 0 and no throw', app._repaintRosterUsage() === 0);
   delete globalThis.document;

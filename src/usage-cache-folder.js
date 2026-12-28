@@ -116,12 +116,14 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   const parsed = (t) => { try { const v = JSON.parse(t); return v && typeof v === 'object' ? v : null; } catch { return null; } };
   const textOf = (n) => { const o = owing.get(n); if (o) return o.text; const t = reply ? reply.texts.get(n) : early.get(n); return typeof t === 'string' ? t : unreadable.has(n) ? unreadable.get(n) : null; };
   const hold = (n, text) => { if (!n.endsWith('.json')) return; unreadable.delete(n); if (reply) reply.texts.set(n, text); else early.set(n, text); };
+  /** a repair replaced this file while the pass that is out was reading: whatever the hub writes or looks at there since stands over what that pass saw (r2249) */
+  const standsOutright = (n) => { const was = own && own.get(n); return !!(was && was.replace); };
   /** the hub's own change of a reading, remembered: what it took back or lowered, and the change it said */
-  function noteWords(n, text, was) {
+  function noteWords(n, text, was, replace = false) {
     if (!isReading(n) || was == null || was === text) return;
     const a = parsed(was), b = parsed(text); if (!a || !b) return;
     const t = told.get(n) || { words: new Map(), said: null };
-    t.words = OTHER.wordsAfter(t.words, a, b, now());
+    t.words = OTHER.wordsAfter(t.words, a, b, now(), { replace });
     if (a.windowChangeUnsaid && !b.windowChangeUnsaid) t.said = a.windowChangeUnsaid;
     told.set(n, t);
   }
@@ -151,7 +153,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
       stand(state, text) {
         if (!isReading(n)) return null;
         if (state !== 'data') { const own0 = textOf(n); return parsed(own0) ? own0 : null; }
-        const t = meet(n, text); hold(n, t); if (own) own.set(n, { text: t, replace: false }); return t === text ? null : t;   // (a pass that is out read the file before this look)
+        const t = meet(n, text); hold(n, t); if (own) own.set(n, { text: t, replace: standsOutright(n) }); return t === text ? null : t;   // (a pass that is out read the file before this look)
       },
       /** what one who looks at the file goes by: what it says (null: it is not there) judged by what is held, and nothing is entered: a write or a pass does that · null: nothing is known of it */
       told(text) {
@@ -160,10 +162,10 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
         return !skipped.has(n) && !unreadable.has(n) && parsed(textOf(n)) ? textOf(n) : null;
       },
       ahead: () => (owing.has(n) && !skipped.has(n) ? owing.get(n).text : null),   // a file that cannot be read: its account is not known now, whatever is held
-      refused(text, code) {
+      refused(text, code, { replace = false } = {}) {
         const o = owing.get(n), was = textOf(n);
         if (!o || o.code === null) log(`[usage-folder] ${PLACE} ${fileWord(n)}: not saved (${code}) — the hub goes by what it holds, and writes it at a later pass`);
-        noteWords(n, text, was); missed.delete(n);
+        noteWords(n, text, was, replace); missed.delete(n);
         owing.delete(n); owing.set(n, { text, disk: o ? o.disk : was, since: o ? o.since : now(), code });
         hold(n, text); if (own) own.set(n, { text, replace: true });
         return true;
@@ -290,12 +292,12 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     const o = owing.get(n);
     if (o && o.code !== null) log(`[usage-folder] ${PLACE} ${fileWord(n)}: saved`);
     if (!n.endsWith('.json')) { owing.delete(n); return; }
-    noteWords(n, text, textOf(n)); owing.delete(n); missed.delete(n);
+    noteWords(n, text, textOf(n), replace); owing.delete(n); missed.delete(n);
     hold(n, text);
-    if (own) { const was = own.get(n); own.set(n, { text, replace: !!replace || !!(was && was.replace) }); }   // r2120 (1): a repair's replace stands over a read in flight; a reading keeps the later one — r2249: once a replace is noted in this read, a later own write for that name stands OUTRIGHT (the file holds its text)
+    if (own) own.set(n, { text, replace: !!replace || standsOutright(n) });   // r2120 (1): a repair's replace stands over a read in flight; a reading keeps the later one — r2249: once a replace is noted in this read, a later own write for that name stands OUTRIGHT (the file holds its text)
   }
   /** a text somebody read in the file between two passes (a look at one the last pass could not read): judged as a pass's own */
-  function found(name, text) { const t = meet(name, text); hold(name, t); if (own) own.set(name, { text: t, replace: false }); }
+  function found(name, text) { const t = meet(name, text); hold(name, t); if (own) own.set(name, { text: t, replace: standsOutright(name) }); }
   function state() {
     const t = now();
     const hung = !!inflight && t - startedAt >= everyMs;

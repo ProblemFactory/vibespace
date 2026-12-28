@@ -585,7 +585,7 @@ function standing(file) {
   return a.state === 'corrupt' ? { ...a, held } : held;
 }
 /** the disk refused `text` → true: the hub holds it and tries again (the folder's pass) · false: nobody holds it */
-function keepRefused(file, text, e) { const h = holderOf(file); return !!(h && h.refused(text, String((e && (e.code || e.name)) || 'error'))); }
+function keepRefused(file, text, e, how) { const h = holderOf(file); return !!(h && h.refused(text, String((e && (e.code || e.name)) || 'error'), how)); }
 /** A TEXT THE DISK REFUSED, OR DOES NOT HAVE YET, TRIED AGAIN (the folder's reader, at a pass that answered): the same look right before the rename
  *  as a reading's own write, so another writer's words are laid in first; a file that cannot be read is not renamed over */
 function landHeld(file) {
@@ -1146,7 +1146,7 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   try {
     atomicWrite(file, outText, { replace });
   } catch (e) {
-    if (keepRefused(file, outText, e)) unsaved = String((e && (e.code || e.name)) || 'error');
+    if (keepRefused(file, outText, e, { replace })) unsaved = String((e && (e.code || e.name)) || 'error');
     else return { ok: false, why: 'write failed: ' + e.message, code: (e && e.code) || null, writeFailed: true };   // F4: its code, for the replay's journal line; r12634 M1: a STORAGE answer (the replay keeps it at the head)
   }
   if (_missingHeld.delete(String(key)) && !_owed.has(String(key))) clearUnread(key);   // r3285 (4): the file is there again («started again»); F4: once no reading waits

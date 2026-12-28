@@ -521,6 +521,11 @@ try {
       const kT = repT.keys.find((k) => k.key === 'sub-r');
       ok(repT.refused === 1 && !!kT && kT.action === 'refused' && kT.why === 'write refused: EIO' && !SEEN.test(JSON.stringify(repT)),
         'r13008 (2) the unfold\'s write throwing a storage error that quotes the file\'s path: its refusal says the code (write refused: EIO) — the file spelling nowhere in the report', JSON.stringify(repT.keys));
+      // B-574d U2a: a reading that is held and not on the disk yet is no window repaired (the ledger must not say «done» of a file that would hold the old figures after a kill)
+      fs.writeFileSync(path.join(cT, 'sub-r.json'), JSON.stringify(incident));
+      UWm.writeCacheObject = (a) => { const r = realW(a); return a && a.key === 'sub-r' ? { ...r, unsaved: 'EROFS' } : r; };
+      let repH; try { repH = unfoldWeeklyLanes({ dataDir: dT, id: 'words-held' }); } finally { UWm.writeCacheObject = realW; }
+      const kH = repH.keys.find((k) => k.key === 'sub-r'); ok(repH.refused === 1 && !!kH && kH.action === 'refused' && kH.why === 'write refused: EROFS', 'B-574d: a window whose write waits for the disk counts as refused, by its code', JSON.stringify(repH.keys));
       // 主开发 r13008 (1): THE BACKFILL's JOURNAL LINE, through the registry itself (the journal lines are migrations.js's): two files of
       // keys holding an address are two LIST rows with the same word (a list never merges them); neither spelling in any line of the run
       const rootJ = path.join(tmp, 'inst-words'), cJ = path.join(rootJ, 'data', 'usage-cache'), SEEN2 = /example\.test|someone[@_]|another[@_]/;

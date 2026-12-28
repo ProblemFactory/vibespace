@@ -1413,6 +1413,10 @@ console.log('\n⑯ the round-3 defects: three ways a counting bucket stopped cou
       ok(POOL.quotaVerdict(after, nowSec).usable === true && POOL.weeklyDeadline(after, nowSec) === null,
         `⑯e MIGRATION: …and the account it describes stays USABLE with no fabricated deadline (${JSON.stringify(POOL.quotaVerdict(after, nowSec).reason)})`);
       migAfter = after;
+      // B-574d U2a: a stamp that waits for the disk is not counted as one
+      fs.writeFileSync(path.join(dir, '__global_codex__.json'), JSON.stringify(legacy)); const UWq = require(path.join(ROOT, 'src/usage-cache-write.js')), realQ = UWq.writeCacheObject, linesQ = [];
+      UWq.writeCacheObject = (a) => ({ ...realQ(a), unsaved: 'EROFS' }); let resQ; try { resQ = backfillLimits({ cacheDir: dir, archiveDir: path.join(dir, 'archive'), id: 'test-held', log: (l) => linesQ.push(l) }); } finally { UWq.writeCacheObject = realQ; }
+      ok(resQ.stamped === 0 && resQ.skipped === 1 && linesQ.some((l) => l.includes('not on the disk yet (EROFS)')), '⑯e MIGRATION: a stamp that waits for the disk is counted as skipped, and said by its code', JSON.stringify({ stamped: resQ.stamped, skipped: resQ.skipped, linesQ }));
     }
     // r12999 (主开发 r12994 / r12999): THE BACKFILL's TWO LINES NAME NO ADDRESS — its keys are the reading files' NAMES, where an address's
     // at sign is «_» (cacheFileName): a set that does not lift says the account by its journal word (usage-cache-write fileKeyWordOf: a dotted key by its
