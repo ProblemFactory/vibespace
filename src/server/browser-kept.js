@@ -34,6 +34,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const K = require('../browser-kept.js');
+const BB = require('../browser-builds.js');   // row B-e523: the engine's facts, by their own rule
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r3585 (B-f276 family's leftover): the list under the store-read law
 const LINE = require('./browser-env-line.js');   // row B-f36a: a removal's rename in the line of the conversation's own starts
@@ -299,6 +300,16 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
    * list handed in wins — the CDP read made at the stop), D2 decides `restore`, and an entry that keeps nothing (no
    * directory, no tab) is not written.
    */
+  /** Row B-e523: the engine's facts of a browser whose record goes (src/browser-builds.js ownEngineKept) → true: on the disk, or nothing is kept for it; false: not written, so the record stays. They go with the entry (Forget, the bound) */
+  async function noteEngine(bk, facts) {
+    if (!K.isParentKey(bk) || KN.isNotKept(bk)) return true;
+    if (isHeld()) return false;
+    const s = load(), e = s.entries[bk], engine = BB.ownEngineFacts(facts); if (!e || JSON.stringify(e.engine || null) === JSON.stringify(engine)) return true;
+    s.entries[bk] = { ...e, engine }; save();
+    return whenWritten();
+  }
+  /** …as they were noted, or null */
+  const engineOf = (bk) => { const e = load().entries[String(bk || '')]; return (e && e.engine) || null; };
   function noteStop(bk, { why = 'idle', hasDir = undefined, fenced = undefined, label = '', sessionId = null, tabs = undefined } = {}) {
     if (!K.isParentKey(bk)) return null;
     if (KN.isNotKept(bk)) return null;   // r4145 (2): not kept — no row
@@ -994,7 +1005,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   /** r3585: the bindings' hold (memory only, no read of the file) and their rebuild's count — for the panel */
   const bindingsHeld = () => { try { const bb = bindingsOf(); return typeof bb.heldFacts === 'function' ? bb.heldFacts() : null; } catch { return null; } };
   const bindingsRecovered = () => { try { const bb = bindingsOf(); return typeof bb.recoveredFacts === 'function' ? bb.recoveredFacts() : null; } catch { return null; } };
-  return { noteStart, noteTabs, noteStop, noteDeliberate, latestOf, has, keys, get, brief, list, limits, forget, adopted, sweep, checkThere /* B-7a30 r2: the acts' door */, recheckAll /* B-7a30 r2: the tick's pass */, boot, shutdown, dirOf, file, lastSweep: () => lastSweep, _load: load, _measure: measure,
+  return { noteStart, noteTabs, noteStop, noteEngine, engineOf /* row B-e523 */, noteDeliberate, latestOf, has, keys, get, brief, list, limits, forget, adopted, sweep, checkThere /* B-7a30 r2: the acts' door */, recheckAll /* B-7a30 r2: the tick's pass */, boot, shutdown, dirOf, file, lastSweep: () => lastSweep, _load: load, _measure: measure,
     heldFacts, heldWords, recoveredFacts, bindingsHeld, bindingsRecovered, _hold: hold, _rebuild: rebuildFromFolders,   // r3585
     reconcile, reconciled, startOrder, startGate, takeStartNote, noteStartCode, noteRules, startWord, startRefused, keyVerdict, notedKeys, _reconcileState: () => recState,   // r3786 / r3961
     setRestore, consumeRestore, wentOn, afterReopen, whenWritten /* B-0248 unit 2: the list on disk */ }; // lane B

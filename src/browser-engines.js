@@ -430,6 +430,8 @@ function missingOf({ id = '', machine = 'this computer' } = {}) { return { ok: f
  *  Agent browser panel. `ownRefusalText`: the same refusal, with the door that is there. */
 const ANOTHER_BUILD = 'choose another build (Change build…)', OWN_WAY = 'the person moves this conversation\'s browser to Chrome: «Use Chrome…» on its row in the Agent browser panel';
 const ownRefusalText = (text) => { const s = String(text || ''); return s.includes(ANOTHER_BUILD) ? s.split(ANOTHER_BUILD).join(OWN_WAY) : `${s}; or ${OWN_WAY}`; };
+/** …and the button that its row has, by its words */
+const ownRowDoor = (button) => `; or the person presses «${button}» on this conversation's row in the Agent browser panel`;
 
 /** A version string's major ("Chromium 150.0.7871.186 …" → 150), null when it names none. */
 function majorOfVersion(v) { const m = /(\d{2,4})\.\d{1,6}\.\d{1,6}(?:\.\d{1,6})?/.exec(String(v || '')); return m ? Number(m[1]) : null; }
@@ -549,7 +551,7 @@ module.exports = { placeIsolatedVerdict, ENGINE_CODES, PROTOCOL, ENGINE_ENV_KEYS
   ENVIRONMENT_WORD, APPLIED_ECHO, APPLIED_LOCATIONS, statesEnvironment, appliedEchoOf, echoMismatch,   // B-9584 U2a
   VAULT_FOCUS_PIN_WORD, VAULT_FOCUS_PIN_COMMAND, VAULT_FOCUS_PIN_CODES, VAULT_FOCUS_PIN_RELEASE_CODES, VAULT_FOCUS_PIN_TTL_MAX, PROBE_CAPABILITIES, vaultFocusPinAnswer, vaultFocusPinReleaseAnswer,   // the vault's focus pin (主开发 r7052 / r7070)
   TAB_WATCH_WORD, TAB_WATCH_COMMAND, TAB_WATCH_CODES, TAB_WATCH_LIMIT, PROBE_FLAGS, statesTabWatch, tabWatchAnswer,   // 主开发 r4689 / r4691: a watched tab draws while not in front
-  platformOf, engineWords, engineAnswerVerdict, kernelLiveVerdict, KERNEL_FEATURES, unansweredOf, missingOf, ownRefusalText, majorOfVersion, engineChoiceVerdict, engineArgs, engineLaunchEnv, engineWrapperText, choiceOfDefault, isDefaultEngineValue, defaultEngineOf,
+  platformOf, engineWords, engineAnswerVerdict, kernelLiveVerdict, KERNEL_FEATURES, unansweredOf, missingOf, ownRefusalText, ownRowDoor, majorOfVersion, engineChoiceVerdict, engineArgs, engineLaunchEnv, engineWrapperText, choiceOfDefault, isDefaultEngineValue, defaultEngineOf,
   egressRowOf, egressRowPath, egressArgs, PROXY_ARG_RE, withoutProxyArgs, PROXY_UDP_ARG, PROXY_UDP_RE,
   BINARY_ROW_KEY, binaryRowOf, binaryRowPath, ENGINE_OWNER_ROW_RE, engineSourceOf, programMagicOk, userBinaryVerdict, // lane engine-spi-egress L1b
   LAUNCHER_SWITCHES, LAUNCHER_ARG_RE, launcherArgsOf, // lane engine-spi-egress L1b r3

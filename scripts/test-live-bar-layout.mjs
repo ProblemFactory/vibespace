@@ -80,7 +80,7 @@ const judgeTables = (M) => {
   // the live view's REAL priority table over the audit's measured natural widths (zh, 11/10 px fonts; URL at its minimum)
   // (lane I verify r1: the badge folds LAST, priority 1 — it used to be a never-fold 0; see the split-floor rows below;
   // lane live-bind-door: bind, the window's defining act, at the badge's rank — it was 3 and folded before the URL)
-  const P = { take: 0, handback: 0, reconnect: 0, badge: 1, bind: 1, url: 2, open: 2, viewers: 3, rec: 3, backend: 4, tabs: 5, console: 5, trace: 5 };
+  const P = { take: 0, handback: 0, reconnect: 0, badge: 1, bind: 1, url: 2, open: 2, viewers: 3, rec: 3, backend: 4, backendLabel: 4, tabs: 5, console: 5, trace: 5 };
   const zhWatch = [['badge', 84], ['take', 45], ['bind', 27], ['url', 120], ['open', 27], ['viewers', 62], ['rec', 40], ['tabs', 70], ['console', 76], ['trace', 62]].map(([k, px]) => it(k, px, P[k]));
   const content = (w) => w - 2 - 16; // the window border + the bar's 8 px padding each side
   T('zh Watch at 1400: everything shown', { widthPx: content(1400), gapPx: 6, overflowPx: 27, items: zhWatch }, { shown: zhWatch.map((x) => x.key), overflow: [], fits: true });
@@ -90,7 +90,7 @@ const judgeTables = (M) => {
   T('…the PRE-FIX rank (bind 3) on the same bar: bind went first, before the URL', { widthPx: content(330), gapPx: 6, overflowPx: 27, items: zhWatch.map((x) => (x.key === 'bind' ? { ...x, priority: 3 } : x)) }, { shown: ['badge', 'take', 'url'], overflow: ['bind', 'open', 'viewers', 'rec', 'tabs', 'console', 'trace'], fits: true, need: 294 });
   // THE SPLIT FLOOR (lane I verify r1): the widths the verifier MEASURED on a bound pane dragged to the divider's clamp
   // (R6-floor-*.json: a 900 px host ⇒ a 134 px pane ⇒ 118 px of bar content; 1400 ⇒ 209 ⇒ 193), 6 px gap, 26 px ⋯
-  const measured = { // [key, px] in DOM order (backend / reconnect absent: the ephemeral browser, a healthy stream)
+  const measured = { // [key, px] in DOM order (reconnect absent: a healthy stream; the name of a conversation's own browser, row B-e523, was not there yet: `named` below)
     zhWatch: [['badge', 92], ['take', 39], ['bind', 26], ['url', 120], ['open', 26], ['viewers', 54], ['rec', 49], ['tabs', 64], ['console', 64], ['trace', 54]],
     jaWatch: [['badge', 125], ['take', 59], ['bind', 26], ['url', 120], ['open', 26], ['viewers', 65], ['rec', 59], ['tabs', 54], ['console', 84], ['trace', 54]],
     enTakeover: [['badge', 93], ['handback', 67], ['bind', 26], ['url', 120], ['open', 26], ['viewers', 56], ['rec', 77], ['tabs', 55], ['console', 71], ['trace', 67]],
@@ -101,6 +101,11 @@ const judgeTables = (M) => {
   T('split floor, zh Watch, 209 px pane: the badge still fits beside the toggle — only it stays', { widthPx: 193, gapPx: 6, overflowPx: 26, items: row(measured.zhWatch, P) }, { shown: ['badge', 'take'], overflow: rest(measured.zhWatch, ['badge', 'take']), fits: true, need: 169, floor: 71 });
   T('split floor, ja Watch, 209 px pane (the verifier\'s red at a 1400 px host): [引き継ぐ][⋯] fits', { widthPx: 193, gapPx: 6, overflowPx: 26, items: row(measured.jaWatch, P) }, { shown: ['take'], overflow: rest(measured.jaWatch, ['take']), fits: true, need: 91, floor: 91 });
   T('split floor, en Take over, 134 px pane: [Hand back][⋯] fits', { widthPx: 118, gapPx: 6, overflowPx: 26, items: row(measured.enTakeover, P) }, { shown: ['handback'], overflow: rest(measured.enTakeover, ['handback']), fits: true, need: 99, floor: 99 });
+  // row B-e523: a conversation's own browser says its engine («Chrome 153», a caption beside the counts: some 70 px), and folds behind the pane buttons, before the counts
+  const named = (m) => m.flatMap((x) => (x[0] === 'rec' ? [x, ['backendLabel', 70]] : [x])), panes = ['tabs', 'console', 'trace'];
+  T('a named browser at 600, zh Watch: the panes fold, the name stays', { widthPx: content(600), gapPx: 6, overflowPx: 26, items: row(named(measured.zhWatch), P) }, { shown: rest(named(measured.zhWatch), panes), overflow: panes, fits: true, need: 550 });
+  T('a named browser at 600, ja Watch: the name folds behind the panes, the counts stay', { widthPx: content(600), gapPx: 6, overflowPx: 26, items: row(named(measured.jaWatch), P) }, { shown: rest(named(measured.jaWatch), ['backendLabel', ...panes]), overflow: ['backendLabel', ...panes], fits: true, need: 548 });
+  T('…and so in en Take over', { widthPx: content(600), gapPx: 6, overflowPx: 26, items: row(named(measured.enTakeover), P) }, { shown: rest(named(measured.enTakeover), ['backendLabel', ...panes]), overflow: ['backendLabel', ...panes], fits: true, need: 533 });
   // …and the PRE-FIX table (the badge a never-fold 0) on the same inputs: the verifier's red, by arithmetic
   const P0 = { ...P, badge: 0 };
   T('PRE-FIX table (badge never folds), zh Watch, 134 px pane ⇒ fits:false, need 169 > 118 (the toggle cut, the ⋯ clipped out)', { widthPx: 118, gapPx: 6, overflowPx: 26, items: row(measured.zhWatch, P0) }, { shown: ['badge', 'take'], overflow: rest(measured.zhWatch, ['badge', 'take']), fits: false, need: 169, floor: 169 });

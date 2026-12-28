@@ -471,6 +471,9 @@ export function ownCannotWords(c, t) {
   switch (c && c.why) {
     case 'off': return t(i18nKey('{engine} is off on this computer, so this browser cannot start'), { engine });
     case 'gone': return t(i18nKey('{engine} has no program on this computer, so this browser cannot start'), { engine });
+    case 'silent': return t(i18nKey('{engine} does not answer, so this browser cannot start'), { engine });
+    case 'failed': return t(i18nKey('{engine} was started here and did not come up'), { engine });
+    case 'older': return t(i18nKey("A newer browser last opened this one, and {engine} here is older: it can't open its sign-ins"), { engine });
     case 'coming': return t(i18nKey('{engine} is being downloaded to this computer; this browser can start when it is here'), { engine });
     default: return t(i18nKey('{engine} cannot be run on this computer, so this browser cannot start'), { engine });
   }
@@ -494,6 +497,7 @@ export function ownNextWords(n, t) {
     case 'moves': return t(i18nKey('{engine} from its next start: it keeps nothing that could be lost'), { engine });
     case 'stays': return t(i18nKey('Your default is {engine}. This one stays: it may hold sign-ins'), { engine });
     case 'older': return t(i18nKey("{engine} {version} is older: it can't open this browser's sign-ins"), { engine, version: n.version });
+    case 'picked': return t(i18nKey('You chose {own} for this one. Your default is {engine}'), { own: String(n.own || ''), engine });
     case 'back': return t(i18nKey('{engine} did not start here, so this browser has the engine before it again'), { engine });
     default: return '';
   }
@@ -505,13 +509,29 @@ export function ownEnginesLine(d, t) {
   const can = rows.some((e) => e.next.is !== 'older'), n = rows.length;
   return { words: can ? t(i18nKey('Older conversations that keep the engine they have: {n}. They may hold sign-ins.'), { n }) : t(i18nKey("Older conversations that keep the engine they have: {n}. {engine} here is older and can't open their sign-ins."), { n, engine: name }), press: can ? t(i18nKey('Use {engine} for them too…'), { engine: name }) : '' };
 }
+/** those that stay, by name and with the reason: in the question, and again behind the press where it came out otherwise */
+const stayWords = (stay, engine, t) => (stay || []).map((s) => {
+  const name = temporaryBrowserWords(s.label, t);
+  switch (s.why) {
+    case 'older': return t(i18nKey('{name}: {engine} {version} is older than what opened it last'), { name, engine, version: s.version });
+    case 'unknown': return t(i18nKey('{name}: which version opened it last is not known'), { name });
+    case 'oneway': return t(i18nKey('{name}: an older engine could not open it again after that, and the question did not say so'), { name });
+    case 'gone': return t(i18nKey('{name}: it is not there any more'), { name });
+    default: return t(i18nKey('{name}: its folder did not answer'), { name });
+  }
+});
+/** what came of the press: how many go, and who of those that the question counted (`asked`) stays after all, and why */
+export function ownEnginesDone(r, t, asked = []) {
+  const engine = String((r && r.name) || ''), items = stayWords(((r && r.stay) || []).map((s) => (s.label ? s : { ...s, label: (asked.find((x) => x.profileId === s.profileId) || {}).label || '' })), engine, t);
+  return [t(i18nKey('Older conversations that run {engine} from their next start: {n}.'), { engine, n: ((r && r.go) || []).length }), ...(items.length ? [t(i18nKey('These stay as they are ({n}):'), { n: items.length }) + ' ' + items.join('; ')] : [])].join(' ');
+}
 /** …its question, by what the hub read of each: who goes, and by name who stays and why. `send: null` = nobody can go, so there is nothing to press */
 export function ownEnginesQuestion(v, t) {
   const engine = String((v && v.name) || ''), go = (v && v.go) || [], stay = (v && v.stay) || [];
-  const items = stay.map((s) => { const name = temporaryBrowserWords(s.label, t); return s.why === 'older' ? t(i18nKey('{name}: {engine} {version} is older than what opened it last'), { name, engine, version: s.version }) : s.why === 'unknown' ? t(i18nKey('{name}: which version opened it last is not known'), { name }) : t(i18nKey('{name}: its folder did not answer'), { name }); });
+  const items = stayWords(stay, engine, t);
   const left = stay.length ? t(i18nKey('These stay as they are ({n}):'), { n: stay.length }) : null;
   if (!go.length) return { title: t(i18nKey('No older conversation can use {engine} now'), { engine }), message: [left].filter(Boolean), items, confirmText: t('Close'), send: null };
-  return { title: t(i18nKey('Use {engine} for older conversations too ({n})?'), { engine, n: go.length }), message: [t(i18nKey('From the next start of each browser. Their sign-ins and tabs stay; a site may ask you to sign in once more.')), v.oneWay ? t(i18nKey('An older engine cannot open them again after that.')) : null, left].filter(Boolean), items, confirmText: t(i18nKey('Use {engine}'), { engine }), send: { engine: v.engine } };
+  return { title: t(i18nKey('Use {engine} for older conversations too ({n})?'), { engine, n: go.length }), message: [t(i18nKey('From the next start of each browser. Their sign-ins and tabs stay; a site may ask you to sign in once more.')), v.oneWay ? t(i18nKey('An older engine cannot open them again after that.')) : null, left].filter(Boolean), items, confirmText: t(i18nKey('Use {engine}'), { engine }), send: { engine: v.engine, ids: go.map((x) => x.profileId), oneWay: v.oneWay === true } };
 }
 /** The question before the press, by what the hub read (src/browser-builds.js ownMoveVerdict): the words of the confirm, and what a yes sends. An older engine cannot open what is there: it goes only emptied. */
 export function ownEngineQuestion(v, t) {
@@ -530,6 +550,9 @@ export function ownEngineRefusal(e, t) {
     case 'own_engine_moved': case 'not-found': return t(i18nKey('This browser is not there any more. Look at the panel again.'));
     case 'default_engine_moved': return t(i18nKey('The default engine was changed meanwhile. Look at the setting again.'));
     case 'build_noop': return t(i18nKey('This browser has that engine already.'));
+    case 'own_engine_older': return t(i18nKey('That engine is older than the browser that last opened this one, so it can only start empty. Press again to see that question.'));
+    case 'downgrade_unknown': return t(i18nKey('Which version last opened this browser is not known by now. Press again to see that question.'));
+    case 'not_kept': return t(i18nKey('This browser has no folder in the list of kept browsers, so it cannot be emptied from here.'));
     case 'kept_unconfirmed': return t(i18nKey('The folder of this browser did not answer. Try again in a moment.'));
     default: return buildRefusalWords(e, t);
   }

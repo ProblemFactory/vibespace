@@ -6,8 +6,8 @@
 //   ① Chrome is the default: the live view's bar and the panel's rows name Chrome and the version that runs, at a desk in English and on a phone in Chinese
 //   ② the default is the engine now: both rows say at once what that means for them, the live view keeps its name and says why in the hover; nothing is restarted
 //   ③ the person's press on the one that may hold sign-ins, while it runs: one question, its row says when, nothing is restarted; the line under the setting counts the older ones that are left, and its press moves them
-//   ④ their next commands: both run the engine, the sign-ins stand, each agent is told once, the live view and the rows name the engine
-//   ⑤ the plugin is turned off: the next command is refused by name, the row says why, and its press gives the conversation its browser back
+//   ④ their next commands: both run the engine, the sign-ins stand, each agent is told once, a helper of its own browser too; the live view and the rows name the engine
+//   ⑤ the plugin is turned off: the next command is refused by name, the row says why, and its press gives the conversation its browser back; the plugin is on again: it stays on what the person picked, and says so
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -140,7 +140,7 @@ const sock = new WebSocket(`ws://127.0.0.1:${PORT}/ws`), frames = []; sock.on('m
 const conversation = async (name) => {
   const reqId = `c-${++seq}`; sock.send(J({ type: 'create', backend: 'claude', mode: 'chat', cwd: WORK, cols: 80, rows: 24, reqId, sessionName: name })); const made = await until(() => frames.find((m) => m.type === 'created' && m.reqId === reqId), 20000), sid = made && made.sessionId;
   const env = await until(() => { for (const l of fs.readFileSync(PIDS, 'utf8').split('\n')) { const [s, pid] = l.split(' '); if (s !== sid || !(Number(pid) > 1)) continue; const e = Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter(Boolean).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)])); if (e.VIBESPACE_SESSION_TOKEN) return e; } return null; }, 15000);
-  const c = { sid, name, key: null, id: null, open: () => new Promise((done) => { const k = spawn(process.execPath, [path.join(wt, 'data/bin/vibespace-browser'), 'open', PAGE], { env: { ...env, FAKE_AB_STATE: STATE, TMPDIR: CLI_TMP }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = ''; k.stdout.on('data', (d) => { out += d; }); k.stderr.on('data', (d) => { err += d; });
+  const c = { sid, name, key: null, id: null, open: (more) => c.run(['open', PAGE], more), run: (args, more = {}) => new Promise((done) => { const k = spawn(process.execPath, [path.join(wt, 'data/bin/vibespace-browser'), ...args], { env: { ...env, ...more, FAKE_AB_STATE: STATE, TMPDIR: CLI_TMP }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = ''; k.stdout.on('data', (d) => { out += d; }); k.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => { try { k.kill('SIGKILL'); } catch { } }, 40000); k.on('close', (code) => { clearTimeout(t); done({ code, out: out.slice(0, 600), err: err.slice(0, 900), told: (err.match(/note: .*\[browser_engine\]/g) || []) }); }); }) };
   c.first = env ? await c.open() : { code: null, err: 'its environment was not read' };
   const e = await until(async () => ((await api('GET', '/api/browser/profiles')).json?.ephemerals || []).find((x) => x.sessionId === sid), 8000); c.key = e && e.browserKey; c.id = e && e.profileId; c.dir = path.join(wt, 'data/browser-profiles', String(c.key));
@@ -163,6 +163,10 @@ try {
   ok(all(l1) && all(b1) && (await desk.bar()).seen && said1, 'the live view names it by the browser\'s own word, «Chrome 153», whole in the hover; on the phone in the bar or behind its «⋯»', { l1, b1, m1, folded });
   const o1 = await each((p) => p.panel(flights.id)), r1 = await each(async (p) => [await p.reads(flights.id, 'Chrome 153', ''), await p.reads(look.id, 'Chrome 153', '')]); await each((p) => p.shot('panel-chrome'));
   ok(all(o1) && all(r1.flat()), 'so do both rows of the panel, with nothing more to say', { o1, r1 });
+
+  // a helper of that conversation: a handle and a browser of its own, which keeps nothing
+  const minted = await flights.run(['new-child']), handle = (/VIBESPACE_BROWSER=(\S+)/.exec(minted.out) || [])[1], asHelper = { VIBESPACE_BROWSER: handle }, h1 = handle ? await flights.open(asHelper) : minted, helper = { key: handle, id: ((await rowOf(handle)) || {}).profileId };
+  ok(h1.code === 0 && !!helper.id && runs(handle) === 'Chrome', 'a helper has a browser of its own, on Chrome too', { minted, h1 });
 
   console.log('② the default is the engine now');
   const n0 = counts(); await setting('browser.defaultEngine', ENGINE);
@@ -187,6 +191,8 @@ try {
   const still = [await stopped(flights), await stopped(look)], a4 = await flights.open(), b4 = await look.open(), c4 = await flights.open(), told = [`note: your browser runs ${NAME} 154 from now on, no longer Chrome 153 [browser_engine]`];
   ok(all(still) && [a4, b4, c4].every((x) => x.code === 0) && J([runs(flights.key), runs(look.key)]) === J(['the engine', 'the engine']) && signIn(), 'both run the engine, and the sign-ins stand', { still, a4, b4, c4, runs: [runs(flights.key), runs(look.key)], signIn: signIn() });
   ok(J([a4.told, b4.told, c4.told]) === J([told, told, []]), 'each agent hears it in the answer to that command, once', [a4.told, b4.told, c4.told, a4.err]);
+  const still4 = await stopped(helper), h4 = [await flights.open(asHelper), await flights.open(asHelper)];
+  ok(still4 && h4.every((x) => x.code === 0) && runs(handle) === 'the engine' && h4[0].told.length === 1 && new RegExp(`your browser runs ${NAME} 154 from now on, no longer Chrome( 153)? \\[`).test(h4[0].told[0]) && h4[1].told.length === 0, 'its helper hears it too, of the helper\'s own browser, once', { still4, h4 });
   await each((p) => p.panel(flights.id)); const r4 = await each(async (p) => [await p.reads(flights.id, `${NAME} 154`, ''), await p.reads(look.id, `${NAME} 154`, '')]); await each((p) => p.shot('panel-on-the-engine'));
   const l4 = await each((p) => p.live(flights.sid)), b4s = await each((p) => p.named(`${NAME} 154`, tipOf(p, NAME, ENGINE_IS, p.t('Your default for new browsers')))); await each((p) => p.shot('live-on-the-engine')); const m4 = await phone.bar(); if (!m4.seen) { await phone.more(); await phone.shot('live-on-the-engine-more'); await phone.less(); }
   ok(all(r4.flat()) && all(l4) && all(b4s), 'the rows and the live view name the engine and its version', { r4, l4, b4s });
@@ -197,6 +203,10 @@ try {
   ok(off.code !== 0 && /browser_engine_missing/.test(off.err + off.out) && r5.every((r) => !!r), 'its next command is refused by name; the row says why, with the engine\'s own name, and has the press', { off, r5: r5.map((r) => r && r.says), row: await desk.row(flights.id) });
   const back = await desk.act(flights.id, chromeUse(desk)), q5 = await desk.asked(); await desk.shot('the-question-older');
   ok(back === true && !!q5 && (q5.ok || []).includes('Remove and use Chrome'), 'the press asks first: this computer\'s Chrome is older than what wrote its folder last, so its sign-ins would go', { back, q5 });
+  const sure = q5 ? await desk.say('Remove and use Chrome') : null, moved5 = await until(async () => { const r = await rowOf(flights.key); return r && !r.cannot ? r : null; }, 12000), a5 = await flights.open(), r6 = await each((p) => p.reads(flights.id, 'Chrome 153', '')); await each((p) => p.shot('panel-chrome-again'));
+  ok(sure === true && !!moved5 && a5.code === 0 && runs(flights.key) === 'Chrome' && !signIn() && a5.told.length === 1 && new RegExp(`your browser runs Chrome( 153)? from now on, no longer ${NAME} 154, and starts empty \\[`).test(a5.told[0]) && all(r6), 'confirmed: the conversation has a browser again, empty, on Chrome; its row says so and its agent hears it', { sure, a5, r6 });
+  const on5 = await plugin(true), picked = (p) => p.t('You chose {own} for this one. Your default is {engine}', { own: 'Chrome', engine: NAME }), r7 = await each((p) => p.reads(flights.id, 'Chrome 153', picked(p), use(p))); await each((p) => p.shot('panel-picked'));
+  ok(on5.status === 200 && all(r7), 'the plugin is on again: it stays on what the person picked, and its row says whose choice that is, with the way back', { on5: on5.status, r7 });
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);

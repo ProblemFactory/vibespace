@@ -455,9 +455,9 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
                   // caption-or-label in the same order (a caption's words read from the very element the product reads them from)
                   // the menu as drawn and the product's own rows read in ONE script (r1394's class: two facts judged against each other)
                   const dw = await evaluate(`({ drawn: [...document.querySelector('.browser-live-more-menu').children].filter((e) => e.matches('.context-menu-caption, .context-menu-item')).map((e) => (e.classList.contains('context-menu-caption') ? 'caption: ' : 'item: ') + e.textContent), want: (() => { const L = (${LIVE})._browserLive, s = L.state(), root = L.el();
-                    const sel = { badge: '.browser-live-mode', kbd: '.browser-live-kbd-chip', viewers: '.browser-live-viewers', fit: '.browser-live-fit' };
+                    const sel = { badge: '.browser-live-mode', kbd: '.browser-live-kbd-chip', viewers: '.browser-live-viewers', fit: '.browser-live-fit', backendLabel: '.browser-live-backend-label' }, named = ${JSON.stringify(tr(lang, "Your agent's browser: {name}"))};   // row B-e523: a conversation's own browser says its engine
                     const keys = s.folded.filter((k) => !(k === 'open' && s.folded.includes('url')));   // the product's own skip: Open rides the URL row
-                    return s.foldedRows.map((r, i) => { if (r.label != null) return 'item: ' + r.label; const k = keys[i], e = sel[k] && root.querySelector(sel[k]); return 'caption: ' + (e ? (k === 'badge' ? (e.title || e.textContent) : e.textContent) : '<no element for ' + k + '>'); }); })() })`);
+                    return s.foldedRows.map((r, i) => { if (r.label != null) return 'item: ' + r.label; const k = keys[i], e = sel[k] && root.querySelector(sel[k]); return 'caption: ' + (e ? (k === 'badge' ? (e.title || e.textContent) : k === 'backendLabel' ? named.replace('{name}', e.textContent) : e.textContent) : '<no element for ' + k + '>'); }); })() })`);
                   const drawn = dw ? dw.drawn : undefined, want = dw ? dw.want : undefined;
                   await evaluate(`document.querySelectorAll('.context-menu').forEach((m) => m.remove())`);
                   const rows = drawn.filter((x) => x.startsWith('item: ')).map((x) => x.slice(6));

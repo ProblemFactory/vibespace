@@ -304,7 +304,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   login_bad_origin: 400, login_bad_user: 400, login_bad_field: 400, login_ref_unconfirmed: 409, bad_request: 400, login_fill_live: 409, login_fence_unavailable: 409, login_fence_not_on_disk: 503, login_channel_unmediated: 409, login_check_failed: 409, login_not_pending: 409, login_pending_exists: 409, login_no_previous: 409, login_no_otp: 409, code_paced: 429, target_not_found: 409, login_failed: 502, not_written: 503, card_changed: 409, card_gone: 410,
   // lane browser-admin 2a: which Chrome build a profile runs (src/browser-builds.js BUILD_CODES) + Change build…'s own
   browser_choice_invalid: 400, browser_choice_user_only: 403, browser_choice_provider: 400, builds_unsupported: 409, builds_unreadable: 503,
-  browser_build_missing: 409, browser_build_not_executable: 409, browser_path_missing: 409, browser_path_not_executable: 409, build_noop: 409, own_engine_older: 409, own_engine_running: 409, own_engine_moved: 409, default_engine_moved: 409 /* row B-e523 */, browsing_yourself: 409,
+  browser_build_missing: 409, browser_build_not_executable: 409, browser_path_missing: 409, browser_path_not_executable: 409, build_noop: 409, own_engine_older: 409, own_engine_running: 409, own_engine_moved: 409, own_engine_failed: 409, default_engine_moved: 409 /* row B-e523 */, browsing_yourself: 409,
   browser_driven: 409, // verify r1 (F1): the user drives that browser by hand right now — never restarted under his hands
   // lane engine-plugin: a browser ENGINE plugin's refusals (src/browser-engines.js ENGINE_CODES, merged into BUILD_CODES)
   browser_engine_missing: 409, browser_engine_kernel_missing: 409, browser_engine_not_executable: 409, browser_engine_protocol: 409, browser_engine_unanswered: 409, browser_engine_env: 409, engine_source_user: 409,
@@ -973,7 +973,8 @@ router.post('/api/browser/profiles/:id/build', async (req, res) => {
 /** Row B-e523: A CONVERSATION's OWN BROWSER ONTO ANOTHER ENGINE. GET `?engine=default|plugin:<id>` = what the question before the press is made of (does it hold anything, what the version
  *  ladder says); POST `{engine, empty?, confirmed?}` = the person's press, taken by the next start. Neither is an agent's. */
 const OWN_ENGINE_IS_USERS = 'which browser engine a conversation\'s own browser runs is the user\'s choice (its row in the Agent browser panel): an agent token may not set it';
-/** …and every older one by one press (the line under the setting «Default browser engine»): GET = who goes and who stays, POST `{engine}` = the press, `engine` the default the person was asked about */
+/** …and every older one by one press (the line under the setting «Default browser engine»): GET = who goes and who stays, POST `{engine, ids, oneWay?}` = the press: `engine` the default the person was asked about, `ids` those the question named as going, `oneWay` = it said that an older
+ *  engine cannot open them again */
 router.get('/api/browser/own-engines', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, OWN_ENGINE_IS_USERS)) return;
@@ -986,7 +987,7 @@ router.post('/api/browser/own-engines', async (req, res) => {
   if (refuseAgentBearer(req, res, OWN_ENGINE_IS_USERS)) return;
   const k = keeperOr503(res); if (!k) return;
   if (typeof k.ownEngines !== 'function') return res.status(503).json({ error: 'this keeper cannot change a browser engine', code: 'unavailable' });
-  try { res.json(await k.ownEngines({ act: true, engine: req.body?.engine })); } catch (e) { fail(res, e); }
+  try { res.json(await k.ownEngines({ act: true, engine: req.body?.engine, ids: Array.isArray(req.body?.ids) ? req.body.ids : [], oneWay: req.body?.oneWay === true })); } catch (e) { fail(res, e); }
 });
 router.get('/api/browser/profiles/:id/own-engine', async (req, res) => {
   if (refuseHost(req, res)) return;

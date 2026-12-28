@@ -3432,7 +3432,7 @@ function ephemeralHolderRefusal({ label = '', holderPid = null, holderName = '' 
   const who = `"${label || 'this profile'}"`;
   const conv = holderName ? `the conversation "${holderName}"` : 'a conversation';
   return { code: 'profile_locked', holderPid: Number.isInteger(holderPid) ? holderPid : null,
-    error: `${who} is open in ${conv}'s own browser (a pin from before this version handed it this profile's folder, or the folder was adopted while that browser ran) — ask the user to press Stop on that browser in the Agent browser panel (Ephemeral browsers), then run the command again; it also stops by itself a few minutes after that conversation's turn ends` };
+    error: `${who} is open in ${conv}'s own browser (a pin from before this version handed it this profile's folder, or the folder was adopted while that browser ran) — ask the user to press Stop on that browser in the Agent browser panel (Temporary browsers), then run the command again; it also stops by itself a few minutes after that conversation's turn ends` };
 }
 // ── LANE H VERIFY r5 (2026-09-25) MAJOR 1: A HEAL IS EVIDENCE-BOUND AND BUDGETED ──
 // r4's heal (the keeper's own `get cdp-url` relaunching a closed profile browser in its live daemon) remembered nothing but

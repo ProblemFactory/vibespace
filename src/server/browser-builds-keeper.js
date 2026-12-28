@@ -552,16 +552,19 @@ function create(ctx, slot) {
     return { written: wrote.length > 0, major: wrote.length && wrote.every((f) => f.major !== null) ? Math.max(...wrote.map((f) => f.major)) : null };
   }
   /** `engine` = a value of the setting «Default browser engine» ('default' = Chrome | 'plugin:<id>'). The automatic choice is judged by the newest build installed here, which it usually is */
-  async function ownEngineOf(profileId, engine, dir = undefined, fact = null) {
+  async function ownEngineOf(profileId, engine, dir = undefined, { fact = null, here: top = undefined, soon = false } = {}) {   // `fact`, `here`: read once by the caller for many; `soon`: a start asks, which waits a few seconds for an engine and no longer
     ensureLoaded();
     const p = profile(String(profileId || ''));
     if (!p || !isEph(p)) throw namedError('not-found', `no conversation's browser ${profileId}`);
     if (!ENG.isDefaultEngineValue(engine)) throw namedError('browser_choice_invalid', 'an engine is "default" (Chrome) or "plugin:<id>"');
-    const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? fact || await engineFactOf(to.id) : null, label: p.label });
+    const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? fact || await (soon ? engineSoon(to.id) : engineFactOf(to.id)) : null, label: p.label });
     if (!v.ok) throw namedError(v.code, v.error, { engine: to.id, ...(v.failed ? { failed: v.failed } : {}) });
-    const here = to.kind === 'default' ? newestHere() : v, folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir);
-    return { p, to, version: here ? here.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: here && Number.isInteger(here.major) ? here.major : null }) };
+    const here = to.kind === 'default' ? (top === undefined ? newestHere() : top) : v, folder = await ownFoldersOf(p, dir === undefined ? p.dir : dir);
+    return { p, to, folder, version: here ? here.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: here && Number.isInteger(here.major) ? here.major : null }) };
   }
+  /** an engine asked at a start: its plugin has a few seconds, for the browser that the start may go on with waits meanwhile */
+  const ENGINE_SOON_MS = 5000;
+  async function engineSoon(id) { const r = await boundedRead(engineFactOf(id), ENGINE_SOON_MS); return r && !r.e && r.v ? r.v : ENG.unansweredOf({ id }); }
   /** may it go without another word? `sure` = a person said so where one of the two versions is not known */
   const goes = (v, sure = false) => v.is === 'free' || v.is === 'keeps' || (v.is === 'unknown' && sure === true);
   /** ONE ACT AT A TIME on one conversation's engine: a press, or the look a start takes. Two commands at once are looked at one behind the other, and a start that comes while a folder is being emptied waits for the end of it */
@@ -582,7 +585,7 @@ function create(ctx, slot) {
    *  does it), what cannot be judged only with a word for it. Nothing is ever emptied where the engine can open it. The next command starts it there. */
   const setOwnEngine = ({ profileId, engine, empty = false, confirmed = false } = {}) => inTurn(String(profileId || ''), async () => {
     const { p, to, verdict } = await ownEngineOf(profileId, engine), name = engineNameFor(p, to);
-    if (BB.sameChoice(to, p.browser)) {   // a press that waits is taken back by one for the engine it has
+    if (BB.sameChoice(to, p.browser) && !(empty === true && verdict.is === 'older')) {   // a press that waits is taken back by one for the engine it has (and one whose folder no engine here may open starts empty on its own)
       if (!p.engineNext) throw namedError('build_noop', `this conversation's browser runs ${name} already`);
       delete p.engineNext; commit(); return { ok: true, profileId: p.id, label: p.label, to: { name }, emptied: false };
     }
@@ -594,48 +597,54 @@ function create(ctx, slot) {
     if (wipe) {   // only while it stands still; a command that comes meanwhile waits (inTurn), and finds the emptied folder and its new engine
       if (runsNow(p)) throw namedError('own_engine_running', 'this conversation\'s browser is running: stop it first, then press again');
       const ks = keptStore(); if (!ks) throw namedError('kept_unconfirmed', 'the kept browsers are not at hand: nothing was changed');
-      await ks.forget(p.owner.id, `emptied by the user: it goes on ${name}`); delete p.lastChromiumMajor; delete p.folderUsed; still();
+      await ks.forget(p.owner.id, `emptied by the user: it goes on ${BB.buildWords(to)}`); delete p.lastChromiumMajor; delete p.folderUsed; delete p.engineUnsure; still();   // (by its id: the label is the plugin's own text, and this line is the journal's)
     }
-    takeOwn(p, to, { engine, confirmed: confirmed === true, emptied: wipe });
+    takeOwn(p, to, { engine, confirmed: confirmed === true, emptied: wipe, picked: engine !== ctx.defaultEngineNow().value });
     return { ok: true, profileId: p.id, label: p.label, to: { name }, emptied: wipe };
   });
   /** EVERY OLDER ONE BY ONE PRESS (the line under the setting «Default browser engine»): the conversations' own browsers that a changed default leaves where they are (their rows' `next`), each judged as its own
    *  press judges it, its folder asked, six at a time, the engine's program looked at once. `act`: those it can open go, as by their own press; the others stay, named with the reason. Nothing is emptied here, and
-   *  nothing that is not known is taken for granted: that is asked for each one on its own row */
-  async function ownEngines({ act = false, engine = null } = {}) {
+   *  nothing that is not known is taken for granted: that is asked for each one on its own row. THE PRESS DOES WHAT ITS QUESTION COUNTED: `ids` = those it named as going; none beside them goes, and one of them that cannot
+   *  any more stays with its reason, also where it would go one way by now and the question had not said so (`oneWay`) */
+  async function ownEngines({ act = false, engine = null, ids = null, oneWay: saidOneWay = false } = {}) {
     ensureLoaded();
     const want = ctx.defaultEngineNow().value, to = ENG.choiceOfDefault(want) || { kind: 'default' }, go = [], stay = []; let oneWay = false, at = 0;
     if (act && String(engine) !== want) throw namedError('default_engine_moved', 'the default engine was changed meanwhile: look at the setting again');
-    const fact = to.kind === 'plugin' ? await engineFactOf(to.id) : null, all = ctx.reg.profiles.filter((p) => isEph(p) && ['stays', 'back', 'older'].includes((ownNextOf(p) || {}).is));
+    const counted = new Set(act && Array.isArray(ids) ? ids.map(String).slice(0, 5000) : []);
+    const fact = to.kind === 'plugin' ? await engineFactOf(to.id) : null, here = to.kind === 'plugin' ? undefined : newestHere(), all = ctx.reg.profiles.filter((p) => isEph(p) && (act ? counted.has(p.id) : ['stays', 'back', 'older'].includes((ownNextOf(p) || {}).is)));
     const one = async (p) => {
       let v = null;
-      try { v = (await ownEngineOf(p.id, want, undefined, fact)).verdict; } catch (e) { if (!e || (e.code !== 'kept_unconfirmed' && e.code !== 'not-found')) throw e; }
-      if (profile(p.id) !== p || BB.sameChoice(to, p.browser)) return;   // gone, or moved by its own press meanwhile
+      try { v = (await ownEngineOf(p.id, want, undefined, { fact, here })).verdict; } catch (e) { if (!e || (e.code !== 'kept_unconfirmed' && e.code !== 'not-found')) throw e; }
       const row = { profileId: p.id, label: p.label };
+      if (profile(p.id) !== p) { if (act) stay.push({ ...row, why: 'gone' }); return; }
+      if (BB.sameChoice(to, p.browser)) { if (act) go.push(row); return; }   // moved by its own press meanwhile
       if (!v || !goes(v)) { stay.push({ ...row, why: v ? v.is : 'unread', ...(v && v.is === 'older' ? { version: String(v.major) } : {}) }); return; }
+      if (act && v.oneWay === true && saidOneWay !== true) { stay.push({ ...row, why: 'oneway' }); return; }
       if (act) takeOwn(p, to, { engine: want, quiet: true });
       oneWay = oneWay || v.oneWay === true; go.push(row);
     };
+    for (const id of counted) if (!all.some((p) => p.id === id)) stay.push({ profileId: id, label: '', why: 'gone' });   // (its name is in the question)
     try { await Promise.all(Array.from({ length: Math.min(6, all.length) }, async () => { while (at < all.length) { const p = all[at++]; await (act ? inTurn(p.id, () => one(p)) : one(p)); } })); }
-    finally { if (act && go.length) commit(); }   // written and told once, for all of them
+    finally { if (act && all.length) commit(); }   // written and told once, for all of them
     return { ok: true, engine: want, name: engineNameFor(null, to), go, stay, ...(oneWay ? { oneWay } : {}) };
   }
   /** a press that is taken: at once where nothing of it runs, else by its next start. One that runs is never restarted for this, least of all in the middle of a turn */
-  function takeOwn(p, to, { engine, confirmed = false, emptied = false, quiet = false } = {}) {   // quiet: the caller commits and tells once
-    if (!runsNow(p)) { moveOwn(p, to, { by: 'the user', confirmed, emptied, quiet }); return; }
-    p.engineNext = { engine: String(engine), confirmed, ...(emptied ? { emptied } : {}) }; delete p.engineBack; if (!quiet) commit();
+  function takeOwn(p, to, { engine, confirmed = false, emptied = false, picked = false, quiet = false } = {}) {   // quiet: the caller commits and tells once; picked: it is not the default, so it is a pick of the person's own, which no later default moves
+    if (!runsNow(p)) { moveOwn(p, to, { by: 'the user', confirmed, emptied, picked, quiet }); return; }
+    p.engineNext = { engine: String(engine), confirmed, ...(emptied ? { emptied } : {}), ...(picked ? { picked } : {}) }; delete p.engineBack; if (!quiet) commit();
     log.log?.(`[browser] ${p.id}: this conversation's own browser goes on ${BB.buildWords(to)} at its next start, by the user (it runs ${BB.buildWords(BB.choiceView(p.browser))} now)`);
   }
-  /** ITS ENGINE IS ANOTHER ONE FROM ITS NEXT START. `engineWas` = the one that ran last, till the new one has run: it is put back where the new one does not start, or is too old by then (`stuck`: that one cannot run
-   *  here, so it is put back in the second case only, and refused by its name again). Moved back before a start came: nothing happened. The agent hears of it once, against the engine it had last */
-  function moveOwn(p, to, { by, confirmed = false, emptied = false, quiet = false } = {}) {
+  /** ITS ENGINE IS ANOTHER ONE FROM ITS NEXT START. `engineWas` = the one that ran last, till the new one has run: it is put back where the new one does not start and it does, or
+   *  where the new one is too old by then. Moved back before a start came: nothing happened. The agent hears of it once, against the engine it had last */
+  function moveOwn(p, to, { by, confirmed = false, emptied = false, picked = false, quiet = false } = {}) {
     const rec = ctx.reg.browsers[p.id], from = BB.choiceView(p.browser), w = p.engineWas && !ranSince(p, p.engineWas) ? p.engineWas : null, last = rec ? engineFactFor(rec) : null;
-    const was = w ? { browser: w.browser, ...(w.stuck ? { stuck: true } : {}) } : { browser: p.browser ? { ...p.browser } : null, ...(p.buildMissing ? { stuck: true } : {}) };
+    const was = w ? { browser: w.browser, ...(w.picked ? { picked: true } : {}) } : { browser: p.browser ? { ...p.browser } : null, ...(p.enginePicked ? { picked: true } : {}) };
+    const bare = emptied || !!(p.engineTell && p.engineTell.emptied);   // (its agent has not heard of it yet: still so after another press)
     if (p.buildMissing) { missingOver(p, 'moved-to-another-engine'); delete p.buildMissing; }
     if (to.kind === 'default') delete p.browser; else p.browser = { ...to };
-    delete p.engineWas; delete p.engineTell; delete p.engineNext; delete p.engineBack;
-    if (emptied || !BB.sameChoice(to, was.browser)) p.engineWas = { ...was, at: now(), ...(confirmed ? { confirmed: true } : {}), ...(emptied ? { emptied: true } : {}) };
-    if (emptied || !last || last.name !== engineNameFor(p, to)) p.engineTell = { from: last || { name: engineNameFor(p, was.browser), version: null }, ...(emptied ? { emptied: true } : {}) };
+    delete p.engineWas; delete p.engineTell; delete p.engineNext; delete p.engineBack; delete p.engineFailed; delete p.engineUnsure; delete p.enginePicked; if (picked) p.enginePicked = true;   // (unsure: the press has asked its folder)
+    if (!BB.sameChoice(to, was.browser)) p.engineWas = { ...was, at: now(), ...(confirmed ? { confirmed: true } : {}) };
+    if (bare || !last || last.name !== engineNameFor(p, to)) p.engineTell = { from: last || { name: engineNameFor(p, was.browser), version: p.lastChromiumMajor ? String(p.lastChromiumMajor) : null }, ...(bare ? { emptied: true } : {}) };
     p.engineOf = ctx.defaultEngineNow().value;
     if (!quiet) commit();
     log.log?.(`[browser] ${p.id}: this conversation's own browser runs ${BB.buildWords(to)} from its next start (was ${BB.buildWords(from)}), by ${by}${emptied ? '; what it kept is removed' : ''}`);
@@ -643,36 +652,78 @@ function create(ctx, slot) {
   /** has the engine it was moved to run since? `lastUsedAt` is written as a browser gets ready, so a later loss of it is no failed start */
   const ranSince = (p, w) => Number(p.lastUsedAt) > Number(w.at);
   /** AT ITS START (ensureEphemeral asks, and nothing of it runs). In this order: the last move is judged by what became of it; a person's press that waited; the default, which is another one than when
-   *  its engine was set. The folder of THIS start (`dir`) is asked each time. What is not known leaves it where it is, and a start is never refused here. */
-  const ownEngineAtStart = (p, dir) => inTurn(p.id, async () => { try { await atStart(p, dir); } catch (e) { log.log?.(`[browser] ${p.id}: its engine stays as it is for this start (${(e && e.code) || 'an error with no code'})`); } });
+   *  its engine was set. The folder of THIS start (`dir`) is asked each time. What is not known leaves it where it is. Refused here, by name, is only a start on an engine
+   *  that is older than what wrote its folder, and one that has failed twice with no way back (`ownRefused`) */
+  const ownEngineAtStart = (p, dir) => inTurn(p.id, async () => { try { await atStart(p, dir); } catch (e) { if (e && e.ownRefused) throw e; log.log?.(`[browser] ${p.id}: its engine stays as it is for this start (${(e && e.code) || 'an error with no code'})`); } });
   /** its start failed: noted against the move that no browser has run on yet, where the failure is the engine's own (BB.ownStartFailed). The next start gives it back */
-  function noteOwnFailed(browserKey, code) { const p = ctx.reg.profiles.find((x) => isEph(x) && x.owner.id === browserKey), w = p && p.engineWas; if (w && !ranSince(p, w) && BB.ownStartFailed(code)) { w.failed = String(code); ctx.dirty = true; } }
+  const ownRecord = (browserKey) => ctx.reg.profiles.find((x) => isEph(x) && x.owner.id === browserKey) || null;
+  function noteOwnFailed(browserKey, code) {
+    const p = ownRecord(browserKey), w = p && p.engineWas; if (!p || !BB.ownStartFailed(code)) return;
+    if (w && !ranSince(p, w)) w.failed = String(code);
+    // …and against the engine itself, for the row: ONE MARK for every such start (buildMissing has its own notice). A browser that is ready takes it away
+    const f = p.engineFailed, what = engineValue(p.browser);
+    p.engineFailed = { what, code: String(code), at: now(), n: f && f.what === what ? (Number(f.n) || 0) + 1 : 1, ...(f && f.what === what && f.noWayBack ? { noWayBack: true } : {}) }; commit();
+  }
+  function noteOwnReady(browserKey) { const p = ownRecord(browserKey); if (p && p.engineFailed) { delete p.engineFailed; commit(); } }
+  /** a refusal of the look itself, which the start says as it is, with the button that its row has (`to`: the engine it offers) */
+  const refusedOwn = (code, text, { to = null, empty = false } = {}) => Object.assign(namedError(code, text + (to ? ENG.ownRowDoor(`${empty ? 'Start empty on' : 'Use'} ${to.name}…`) : '')), { ownRefused: true });
+  /** every engine that may be asked is older than what wrote its folder: refused, and marked for its row, which offers to start empty */
+  function noneOpens(p, wrote) { p.engineFailed = { what: engineValue(p.browser), code: 'own_engine_older', at: now(), n: 1 }; commit(); throw refusedOwn('own_engine_older', BB.ownFolderNewerText({ wrote }), { to: { name: engineNameFor(p) }, empty: true }); }
+  /** A NEW RECORD OVER A FOLDER OF WHICH NOTHING WAS NOTED: the default does not stand on it unasked. One that nobody wrote in takes it; else the engine whose version wrote there keeps it (BB.ownEngineOfFolder), and
+   *  the row says how that stands to the default. Every engine here older, or a folder or an engine that gives no answer where it would decide: nothing is started, by name */
+  async function ownOfFolder(p, dir) {
+    let folder = null; try { folder = await ownFoldersOf(p, dir); } catch (e) { commit(); throw refusedOwn((e && e.code) || 'kept_unconfirmed', String((e && e.message) || 'its folder did not answer')); }
+    if (profile(p.id) !== p || !p.engineUnsure) return;
+    if (!folder.written) { delete p.engineUnsure; ctx.dirty = true; return; }
+    const want = ctx.defaultEngineNow().value, top = newestHere(), engines = [{ value: 'default', major: top ? top.major : null }], wrote = folder.major;
+    const others = [want, ...ctx.engineIds().map((id) => 'plugin:' + id)].filter((x, i, all) => x !== 'default' && all.indexOf(x) === i);
+    if (Number.isInteger(wrote) && engines[0].major !== wrote) for (const value of others) {
+      const id = ENG.choiceOfDefault(value).id, r = await engineSoon(id), v = BB.browserChoiceVerdict({ choice: { kind: 'plugin', id }, provider: p.provider, by: 'user', engine: r, label: p.label });
+      if (v.ok) engines.push({ value, major: Number.isInteger(v.major) ? v.major : null }); else if (value === want) throw refusedOwn(v.code, v.error, { to: { name: 'Chrome' } });
+      if (v.ok && v.major === wrote) break;
+    }
+    if (profile(p.id) !== p || !p.engineUnsure) return;
+    const has = BB.ownEngineOfFolder({ wrote, engines }), c = ENG.choiceOfDefault(has === null ? want : has);
+    if (c) p.browser = c; else delete p.browser;
+    p.engineOf = engineValue(p.browser); p.folderUsed = true; if (Number.isInteger(wrote)) p.lastChromiumMajor = wrote;
+    if (has === null) noneOpens(p, wrote);   // (unsure on: a newer engine may have come by the next command)
+    delete p.engineUnsure; delete p.engineFailed; commit();
+    log.log?.(`[browser] ${p.id}: a new record over a folder that Chromium ${wrote === null ? '(not known)' : wrote} last wrote: it has ${BB.buildWords(BB.choiceView(p.browser))}${has === want ? '' : `, not the default (${want})`}`);
+  }
   async function atStart(p, dir) {
     if (profile(p.id) !== p || B.isLiveBrowser(ctx.reg.browsers[p.id]) || starting.has(p.id)) return;   // the command before this one has started it
-    const w = p.engineWas;
+    if (p.engineUnsure) { await ownOfFolder(p, dir); return; }
+    const w = p.engineWas, soon = { soon: true };
     if (w && ranSince(p, w)) { delete p.engineWas; ctx.dirty = true; }
     else if (w) {
       let older = null;
-      if (w.failed) { if (w.stuck) return; }   // neither of the two starts here
-      else { const { verdict } = await ownEngineOf(p.id, engineValue(p.browser), dir); if (goes(verdict, w.confirmed)) return; if (verdict.is === 'older') older = verdict.major; }   // no start of it so far: the ladder is asked again, for its folder and its engine as they are now
-      if (!w.stuck && (await ownEngineOf(p.id, engineValue(w.browser || { kind: 'default' }), dir)).verdict.is === 'older') return;   // (it ran last there: not known is no reason to keep it from it)
+      if (!w.failed) { const { verdict } = await ownEngineOf(p.id, engineValue(p.browser), dir, soon); if (goes(verdict, w.confirmed)) return; if (verdict.is === 'older') older = verdict.major; }   // no start of it so far: the ladder is asked again, for its folder and its engine as they are now
+      // the engine before it is asked too, each time: its plugin may answer again. One that cannot run gives nothing back where this one failed (it throws: the start stays as it is); where this one is too old it is put back, and refused by its name
+      let b = null; try { b = await ownEngineOf(p.id, engineValue(w.browser || { kind: 'default' }), dir, soon); } catch (e) { if (w.failed) throw e; }
+      const stamp = b && b.folder.major, newerThere = b && b.verdict.is === 'unknown' && Number.isInteger(stamp) && Number.isInteger(p.lastChromiumMajor) && stamp > p.lastChromiumMajor;   // its own stamp says that the engine that failed has written there, and nobody knows the version of the one before
+      if (b && (b.verdict.is === 'older' || newerThere)) {   // (it ran last there: not known is, by itself, no reason to keep it from it)
+        if (older) noneOpens(p, b.verdict.wrote);
+        const f = p.engineFailed; if (f && !f.noWayBack) { f.noWayBack = true; commit(); }
+        const left = BB.ownRetryLeft(p.engineFailed, now()); if (left) throw refusedOwn('own_engine_failed', BB.ownNotTriedText({ name: engineNameFor(p), n: f.n, code: f.code, leftMs: left }), { to: (ctx.ownCannot(p) || {}).to });
+        return;
+      }
       const to = p.browser, tried = { name: engineNameFor(p), engine: engineValue(p.browser), ...(older ? { older } : {}) };
       if (p.buildMissing) { missingOver(p, 'put-back'); delete p.buildMissing; }
       if (w.browser) p.browser = { ...w.browser }; else delete p.browser;
-      delete p.engineWas; delete p.engineTell; if (w.failed || older) p.engineBack = tried; commit();
+      delete p.engineWas; delete p.engineTell; delete p.engineFailed; delete p.enginePicked; if (w.picked) p.enginePicked = true; if (w.failed || older) p.engineBack = tried; commit();
       log.warn?.(`[browser] ${p.id}: ${BB.buildWords(BB.choiceView(to))} did not start for this conversation, or is too old for its folder by now, so its browser has ${BB.buildWords(BB.choiceView(p.browser))} again`);
       return;
     }
     const ask = p.engineNext, want = ctx.defaultEngineNow().value;
     if (ask) {
-      const { to, verdict: v } = await ownEngineOf(p.id, ask.engine, dir);   // (an engine that cannot be asked just now: the press waits on)
-      if (goes(v, ask.confirmed)) { moveOwn(p, to, { by: 'the user', confirmed: ask.confirmed, emptied: ask.emptied === true }); return; }
+      const { to, verdict: v } = await ownEngineOf(p.id, ask.engine, dir, soon);   // (an engine that cannot be asked just now: the press waits on)
+      if (goes(v, ask.confirmed)) { moveOwn(p, to, { by: 'the user', confirmed: ask.confirmed, emptied: ask.emptied === true, picked: ask.picked === true }); return; }
       delete p.engineNext; if (v.is === 'older') p.engineBack = { name: engineNameFor(p, to), engine: ask.engine, older: v.major }; commit();
       return;
     }
-    if (want === (p.engineOf || engineValue(p.browser)) || BB.sameChoice(ENG.choiceOfDefault(want), p.browser)) return;
+    if (p.enginePicked || want === (p.engineOf || engineValue(p.browser)) || BB.sameChoice(ENG.choiceOfDefault(want), p.browser)) return;
     if ((await ownFoldersOf(p, dir)).written) { if (!p.folderUsed) { p.folderUsed = true; ctx.dirty = true; } return; }   // it may hold sign-ins: a person's press alone. (Asked first: an engine that does not answer holds up no start of one that stays)
-    const { to } = await ownEngineOf(p.id, want, dir);
+    const { to } = await ownEngineOf(p.id, want, dir, soon);
     if (profile(p.id) === p) moveOwn(p, to, { by: 'the default, which is another one now (it kept nothing)' });
   }
   /** verify r2 (B5): THE FALL-BACK — the new build closed within CHANGE_SETTLE_MS of the change: under `switching` (an agent
@@ -715,7 +766,7 @@ function create(ctx, slot) {
     beforeReattach: (m) => Object.assign(cbState, { version: String(m.version || ''), url: m.url || null, bytes: 0, total: m.bytes || null, etag: m.etag || null, code: null, abort: null }),
     afterRestart: finishChromeBuildAfterRestart,
     shutdown: () => { if (cbState.abort) { cbState.run++; try { cbState.abort.abort(); } catch { /* none */ } } } };
-  return { row: ROW, api: { buildsView, machineBuilds, setBrowserChoice, ownEngineView, ownEngines, setOwnEngine, ownEngineAtStart, noteOwnFailed, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
+  return { row: ROW, api: { buildsView, machineBuilds, setBrowserChoice, ownEngineView, ownEngines, setOwnEngine, ownEngineAtStart, noteOwnFailed, noteOwnReady, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
 }
 
 module.exports = { create };

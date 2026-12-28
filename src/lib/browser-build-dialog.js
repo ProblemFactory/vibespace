@@ -11,7 +11,7 @@ import { fetchJson, showToast, createModalShell, showConfirmDialog } from './uti
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { UI_ICONS } from './icons.js'; // lane engine-plugin: the «自研内核» card's glyph
-import { ownEngineQuestion, ownEngineRefusal, ownEnginesLine, ownEnginesQuestion, buildRefusalDoorOf, buildRows, choiceOfRow, choiceWords, cardBuildLine, temporaryBrowserWords, changeSentences, installHint, changedWords, buildRefusalWords,
+import { ownEngineQuestion, ownEngineRefusal, ownEnginesLine, ownEnginesQuestion, ownEnginesDone, buildRefusalDoorOf, buildRows, choiceOfRow, choiceWords, cardBuildLine, temporaryBrowserWords, changeSentences, installHint, changedWords, buildRefusalWords,
   pickerIntro, channelLabel, majorLabel, verdictLines, downloadConfirmWords, downloadRefusalWords, downloadProgressWords, installedWords, freeWords, removeConfirmWords, removedWords } from './browser-build-model.js';
 
 const DIALOG_ID = 'browser-build-dialog';
@@ -44,7 +44,7 @@ async function openOwnEngines() {
   if (!(await showConfirmDialog({ ...all })) || !all.send) return null;
   const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(all.send) });
   if (!r || r.error) return refused(r);
-  showToast(t('Older conversations that run {engine} from their next start: {n}.', { engine: r.name, n: (r.go || []).length }), { duration: 6000 });
+  showToast(ownEnginesDone(r, t, v.go), { duration: (r.stay || []).length ? 12000 : 6000 });
   return r;
 }
 /** lane engine-plugin: a row's glyph (the «自研内核» card) — a CONSTANT svg from icons.js; none for a row without one. Kept

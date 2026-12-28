@@ -41,6 +41,7 @@
  * the kept browser of a conversation that is RUNNING (a live session carries its key) removed whole (verify F2).
  */
 const CR = require('./channel-record.js');
+const BB = require('./browser-builds.js');   // row B-e523: the engine's facts, judged by their own rule
 
 const KEPT_VERSION = 1;
 const KEPT_FILE = 'browser-kept.json';
@@ -192,6 +193,7 @@ function normalizeEntry(key, e) {
     lastUsedAt: num0(src.lastUsedAt),
     bytes: numOrNull(src.bytes), cacheBytes: numOrNull(src.cacheBytes), bytesAt: num0(src.bytesAt), trimmedAt: numOrNull(src.trimmedAt),
     recovered: numOrNull(src.recovered),   // r3585: FOUND AGAIN from its folder after the list was damaged (the rebuild's time) — its facts are guessed: it ends only by a person's Forget, until its next real use (r3786: a folder with NO note only)
+    engine: BB.ownEngineFacts(src.engine),   // row B-e523: the engine of this conversation's browser, noted as its record goes and given back as it comes (null: nothing was noted)
     unmeasuredSince: num0(src.unmeasuredSince),   // r3786: the first sweep that could not measure it (0: measured) — the panel says «not measured» with its age
   };
 }

@@ -1332,7 +1332,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     row.dataset.profileId = String(e.profileId || '');
     const ident = el('div', 'bprof-ident'); ident.appendChild(el('span', 'bprof-label', ephemeralWords(e))); if (e.child) ident.appendChild(el('span', 'bprof-chip', t('sub-agent'))); ident.title = String(e.profileId || ''); row.appendChild(ident);
     // row B-e523: what it runs, or ran last, by the engine's own name (the version whole in the hover, beside the conversation's key), and where it stands to the default
-    const nx = e.next || null, engine = cell(row, 'bprof-conv', engineShort(e.engine), [engineTip(e.engine, { live: !!e.live, ran: !!e.startedAt }, t), String(e.browserKey || ''), e.sessionId ? t('session {id}', { id: String(e.sessionId) }) : ''].filter(Boolean).join(' · ')); // lane ui-plain-words browser-live-16: the browser key is the tooltip's, not a column of ids
+    const nx = e.next || null, engine = cell(row, 'bprof-conv', engineShort(e.engine), [engineTip(e.engine, { live: !!e.live, ran: !!e.startedAt && e.state !== 'failed' }, t), String(e.browserKey || ''), e.sessionId ? t('session {id}', { id: String(e.sessionId) }) : ''].filter(Boolean).join(' · ')); // lane ui-plain-words browser-live-16: the browser key is the tooltip's, not a column of ids
     const st = cell(row, 'bprof-state state-' + (e.live ? 'live' : 'kept'), ephemeralStateText(e));
     if (e.lastError) st.title = startText(e.lastError, t);
     if (e.live) usageLine(st, e.usage);
@@ -1346,10 +1346,10 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     stop.onclick = async () => { stop.disabled = true; const r = await act(`/api/browser/profiles/${encodeURIComponent(String(e.profileId || ''))}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (r) sayStop(r, String(e.label || '')); load(); };   // r9923 (ii): what the keeper replied
     const acts = el('div', 'bprof-own-acts');
     // row B-e523: the engine it was made with cannot run here, so no command starts it: said on its row, with the way out (the notice in For you names this very press)
-    if (e.cannot) { const why = el('div', 'bprof-own-cannot', ownCannotWords(e.cannot, t)), go = el('button', 'file-tool-btn bprof-btn bprof-own-engine', t('Use {engine}…', { engine: 'Chrome' })); go.onclick = () => openOwnEngine(e.profileId, 'default', { onDone: () => load() }); engine.append(why, go); }
+    if (e.cannot) { const why = el('div', 'bprof-own-cannot', ownCannotWords(e.cannot, t)), to = e.cannot.to; engine.append(why); if (to) { const go = el('button', 'file-tool-btn bprof-btn bprof-own-engine', e.cannot.why === 'older' ? t('Start empty on {engine}…', { engine: to.name }) : t('Use {engine}…', { engine: to.name })); go.onclick = () => openOwnEngine(e.profileId, to.engine, { onDone: () => load() }); engine.append(go); } }
     else if (nx) {
       const words = ownNextWords(nx, t); if (words) engine.appendChild(el('div', 'bprof-own-next' + (nx.is === 'older' || nx.is === 'back' ? ' bprof-own-cannot' : ''), words));
-      if (nx.is === 'stays' || nx.is === 'older' || nx.is === 'back') { const go = el('button', 'file-tool-btn bprof-btn bprof-own-engine', nx.is === 'older' ? t('Start empty on {engine}…', { engine: nx.name }) : t('Use {engine}…', { engine: nx.name })); go.onclick = () => openOwnEngine(e.profileId, nx.engine, { onDone: () => load() }); engine.appendChild(go); }
+      if (nx.is === 'stays' || nx.is === 'older' || nx.is === 'back' || nx.is === 'picked') { const go = el('button', 'file-tool-btn bprof-btn bprof-own-engine', nx.is === 'older' ? t('Start empty on {engine}…', { engine: nx.name }) : t('Use {engine}…', { engine: nx.name })); go.onclick = () => openOwnEngine(e.profileId, nx.engine, { onDone: () => load() }); engine.appendChild(go); }
     }
     acts.appendChild(stop); row.appendChild(acts);
     // r10133 (c) / r10136: A CONVERSATION's OWN BROWSER SET ASIDE (or a holder kept from its start) has the person's End on its row

@@ -14,7 +14,12 @@
 //     goes at its next start, never restarted; the ladder is asked again there, for a press that waited and for one that no start followed yet; its kept folder counts, also at a start without it; an engine that does not start gives it back, one that ran
 //     once does not; what a person picked stays; one that stays asks the engine nothing. RED each
 //   ⑥ WHAT RUNS IS NAMED by the browser's own word, till then by what its program was measured with
-//   ⑦ EVERY OLDER ONE BY ONE PRESS: those the engine can open go, one that runs at its next start; the others stay, by name and with the reason; what a person picked is not among them. RED: the verdict not asked
+//   ⑦ EVERY OLDER ONE BY ONE PRESS: those the engine can open go, one that runs at its next start; the others stay, by name and with the reason; what a person picked is not among them. The press does what its
+//     question counted: one that can go only since stays, one that cannot any more is named. RED each: the verdict not asked, the count made anew, a move one way that the question had not named
+//   ⑧ ITS RECORD GOES AND ITS FOLDER STAYS (its conversation ended and was resumed, its agent let it go, the hub started anew): its engine, a pick, a press that waits, what its agent has not heard come back with
+//     it; where nothing was noted its folder is asked, not the default of the day. RED each
+//   ⑨ AN ENGINE THAT FAILS: whatever it failed by, its row says so and has the press that the refusal names; one with no way back is tried twice, then not at every command; the engine before it is asked again
+//     each time, and is never let at a folder that a newer one wrote; an engine that gives no answer holds a start up for seconds. RED each
 // Run: node scripts/test-browser-own-engine.mjs
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
@@ -50,21 +55,22 @@ const env = { PATH: `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}
 // ── the engine table: one plugin, «Fixture Kernel»; `off` = its plugin is turned off, `gone` = its program is not there ──
 const EID = 'fixture.kernel', NAME = 'Fixture Kernel', KERNEL = path.join(ROOT, 'kernel', 'chrome');
 fs.mkdirSync(path.dirname(KERNEL), { recursive: true }); fs.writeFileSync(KERNEL, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-const table = { off: false, mute: false, gone: false, coming: false, version: 'Chromium 154.0.8012.20', asked: 0 };
+const OTHER = 'other.kernel', OTHER_NAME = 'Other Kernel';   // a second plugin with an engine, where a leg turns it on
+const table = { off: false, other: false, mute: false, silent: false, hang: null, gone: false, coming: false, version: 'Chromium 154.0.8012.20', asked: 0 };
 const engines = {
-  rows: () => (table.off ? [] : [{ id: EID, label: NAME, family: 'manifest', version: '1.0.0' }]),
-  probe: async (id) => (table.asked++, table.off || id !== EID ? ENG.missingOf({ id }) : (() => { const r = ENG.engineAnswerVerdict('probe', { status: 200, body: { installed: !table.gone, executable: !table.gone, binaryPath: KERNEL, version: table.gone ? null : table.version, protocol: 1, kinds: [], features: [] } }, { id: EID, label: NAME }); return r.ok ? { ok: true, fact: { ...r.fact, label: NAME, source: 'download' } } : r; })()),
+  rows: () => [...(table.off ? [] : [{ id: EID, label: NAME, family: 'manifest', version: '1.0.0' }]), ...(table.other ? [{ id: OTHER, label: OTHER_NAME, family: 'manifest', version: '1.0.0' }] : [])],
+  probe: async (id) => (table.asked++, await table.hang, table.silent ? ENG.unansweredOf({ id }) : !engines.rows().some((x) => x.id === id) ? ENG.missingOf({ id }) : (() => { const r = ENG.engineAnswerVerdict('probe', { status: 200, body: { installed: !table.gone, executable: !table.gone, binaryPath: KERNEL, version: table.gone ? null : table.version, protocol: 1, kinds: [], features: [] } }, { id: EID, label: NAME }); return r.ok ? { ok: true, fact: { ...r.fact, label: NAME, source: 'download' } } : r; })()),
   launchOptions: async (id, input) => (table.mute ? { ok: false, code: 'browser_engine_unanswered', error: 'the engine did not answer' } : ENG.engineAnswerVerdict('launchOptions', { status: 200, body: { executablePath: input.binaryPath, args: ['--fixture-kernel'], env: {} } }, { id, label: NAME })),
   statesEnvironment: () => true, statesTabWatch: () => false, held: () => null,
 };
 
 let n = 0;
 /** one hub's keeper and its kept store over a data folder of their own; `KM` a patched keeper */
-function world(tag, KM = K, more = {}) {
-  const dataDir = path.join(ROOT, `${tag}-${++n}`); fs.mkdirSync(dataDir, { recursive: true });
-  const w = { dataDir, todos: [], done: [], told: [], live: new Set(), fleet: { browserEngine: { plugin: EID, default: true } } };
+function world(tag, KM = K, { over = null, ...more } = {}) {   // `over`: a hub that has ended; this one is the next over its folder, with its conversations
+  const dataDir = over ? over.dataDir : path.join(ROOT, `${tag}-${++n}`); fs.mkdirSync(dataDir, { recursive: true }); n++;
+  const w = { dataDir, todos: [], done: [], told: [], said: [], ahead: 0, live: over ? over.live : new Set(), fleet: { browserEngine: { plugin: EID, default: true } } };
   const kept = KS.create({ dataDir, keeper: () => w.k, liveKeys: () => w.live, log: quiet, sweepEveryMs: 0 });
-  w.k = KM.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => w.live, broadcast: (m) => { if (m.type === 'browser-profiles-updated') w.told.push(m); }, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), limits: { ...LIMITS, CONCURRENT_CAP: 60 }, log: quiet, tickMs: 3600e3, install: false, kept,
+  w.k = KM.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => w.live, broadcast: (m) => { if (m.type === 'browser-profiles-updated') w.told.push(m); }, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), limits: { ...LIMITS, CONCURRENT_CAP: 60 }, now: () => Date.now() + w.ahead, log: { ...quiet, log: (line) => { w.said.push(String(line)); } }, tickMs: 3600e3, install: false, kept,
     engines: () => engines, engineDistribution: () => ({ kernelFact: () => ({ state: table.coming ? 'downloading' : table.gone ? 'absent' : 'installed', installedAt: table.landed || 1, measuredVersion: null }) }), fleetFacts: () => w.fleet,
     userTodos: { add: (src, it) => { w.todos.push(it); return { id: 'todo-' + w.todos.length }; }, get: (id) => ({ id, status: w.done.includes(id) ? 'done' : 'open' }), setStatus: (id, st) => { if (st === 'done') w.done.push(id); } }, ...more });
   w.kept = kept; w.be = BE.create({ dataDir, homeDir: HOME, log: quiet, socketDirBase: path.join(ROOT, 's' + n) });
@@ -74,8 +80,8 @@ function world(tag, KM = K, more = {}) {
 async function conversation(w, name, { wrote = '154.0.8012.20', folder = true } = {}) {
   const key = 'bk-' + (0xe5230000 + (++n)).toString(16); w.live.add(key);
   const spawn = folder ? await w.be.envFor({ browserKey: key, cwd: HOME }) : { pairs: B.browserEnvFor({ browserKey: key, variant: B.VARIANTS.N, idleMs: 600000 }), variant: 'N' };
-  const c = { key, name, dir: w.kept.dirOf(key), command: () => w.k.ensureEphemeral({ browserKey: key, sessionId: 'sess-' + key, envPairs: spawn.pairs, sessionName: name, variant: spawn.variant }), row: () => w.k.ephemeralFor(key), record: () => w.k.profile(w.k.ephemeralFor(key).profileId) };
-  await c.command(); c.id = c.row().profileId; if (wrote) w.k.noteRunning(c.id, 'Chrome/' + wrote);   // (the dialog watch hands that in: it asks each browser as its socket opens)
+  const c = { w, key, name, dir: w.kept.dirOf(key), command: () => c.w.k.ensureEphemeral({ browserKey: key, sessionId: 'sess-' + key, envPairs: spawn.pairs, sessionName: name, variant: spawn.variant }), row: () => c.w.k.ephemeralFor(key), record: () => c.w.k.profile(c.row().profileId), get id() { return c.row().profileId; } };
+  await c.command(); if (wrote) w.k.noteRunning(c.id, 'Chrome/' + wrote);   // (the dialog watch hands that in: it asks each browser as its socket opens)
   await w.k.stop(c.id, { why: 'turn-idle' });
   if (folder) { fs.mkdirSync(path.join(c.dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(c.dir, 'Default', 'Cookies'), 'a sign-in'); if (wrote) fs.writeFileSync(path.join(c.dir, 'Last Version'), wrote); }
   c.signIn = () => fs.existsSync(path.join(c.dir, 'Default', 'Cookies'));
@@ -90,7 +96,7 @@ console.log('① IT CANNOT START');
   const before = c.runs(); table.off = true;
   const e = await thrown(c.command), again = await thrown(c.command), row = c.row(), it = w.todos[0] || {};
   ok(before === 'the engine' && !!e && e.code === 'browser_engine_missing' && e.message.includes('«Use Chrome…» on its row in the Agent browser panel') && !e.message.includes('Change build') && !!again, 'its engine\'s plugin is off: refused by that name, and the way out it names is the press that is there', { before, said: e && e.message });
-  ok(J(row.cannot) === J({ name: NAME, why: 'off' }), 'its row says why, with the engine\'s own name, though the table has no such engine now', row.cannot);
+  ok(J(row.cannot) === J({ name: NAME, why: 'off', to: { engine: 'default', name: 'Chrome' } }), 'its row says why, with the engine\'s own name, though the table has no such engine now, and what its press offers', row.cannot);
   ok(w.todos.length === 1 && it.text === `The temporary browser of "Book the flights" cannot start: ${NAME} is off on this computer` && it.detail.includes('«Temporary browser · Book the flights»') && it.detail.includes('«Use Chrome…»') && !/Change build/.test(it.detail) && it.i18n.text.key === BB.OWN_NOTICE_WORDS.off && J(it.i18n.detail[0].params) === J({ task: 'Book the flights', plugin: NAME }), 'ONE notice for both starts: the conversation by its name, the engine by its own, the press by its words', it);
   table.off = false; const w2 = world('gone'), c2 = await conversation(w2, 'Read the news'); table.gone = true;
   const e2 = await thrown(c2.command), gone = c2.row().cannot; table.coming = true; const coming = c2.row().cannot; table.coming = false; table.gone = false; const still = c2.row().cannot; table.landed = Date.now() + 5; const landed = c2.row().cannot; table.landed = null;
@@ -167,6 +173,8 @@ const ENGINE = 'plugin:' + EID, onEngine = { browserEngine: { plugin: EID, defau
 /** a conversation of the days when Chrome was the default; now the engine is */
 async function older(w, name, how = {}) { w.fleet = onChrome; const c = await conversation(w, name, { wrote: '153.0.7990.11', ...how }); w.fleet = onEngine; return c; }
 const toEngine = (w, c, more = {}) => thrown(() => w.k.setOwnEngine({ profileId: c.id, engine: ENGINE, ...more })), stop = (w, c) => w.k.stop(c.id, { why: 'turn-idle' });
+/** its conversation ends and is resumed: nobody carries its key for a while, so its record goes */
+const resumed = async (w, c) => { const id = c.id; w.live.delete(c.key); await w.k.reconcile({ graceMs: 0 }).retired; const gone = c.row() === null && !!w.kept.has(c.key); w.live.add(c.key); return { id, gone }; };
 const FAILS = path.join(STATE, 'fail-plain'), builder = (tag, from, to) => keeperWithInstalls(M, REPO, { [BUILDER]: anchored(read(BUILDER), from, to, 'the move RED ' + tag) }, tag);
 
 console.log('⑤ THE DEFAULT IS ANOTHER ONE NOW');
@@ -215,16 +223,21 @@ console.log('⑤ THE DEFAULT IS ANOTHER ONE NOW');
   ok(!!lost && i.runs() === 'the engine' && i.row().next === null, 'it ran there: a later start that fails gives nothing back', { lost: lost && lost.code, runs: i.runs(), next: i.row().next });
   // there and back before any start: nothing happened
   const j = await older(w, 'Sort the mail'); await toEngine(w, j); const back = await press(w, j); await j.command();
-  ok(back === null && j.runs() === 'Chrome' && j.row().next === null && w.k.takeEngineNote(j.id) === null, 'there and back before it started: it runs what it ran, and its agent hears nothing', { back, runs: j.runs(), next: j.row().next });
+  ok(back === null && j.runs() === 'Chrome' && J(j.row().next) === J({ is: 'picked', engine: ENGINE, name: NAME, version: null, own: 'Chrome' }) && w.k.takeEngineNote(j.id) === null, 'there and back before it started: it runs what it ran, by the person\'s pick now, and its agent hears nothing', { back, runs: j.runs(), next: j.row().next });
   // one that stays asks the engine nothing at its start
   await stop(w, h); const asked0 = table.asked; await bare(w, h); ok(table.asked === asked0, 'one that stays asks the engine nothing at its start: an engine that does not answer holds nobody up', { asked: table.asked - asked0 });
   // a person's own pick
   const f = await conversation(w, 'Check the bank', { folder: false }); table.off = true; await thrown(f.command); await press(w, f); table.off = false; await f.command(); await stop(w, f); await f.command();
-  ok(f.runs() === 'Chrome' && f.row().next === null, 'moved to Chrome by a press while the engine was the default: it stays there, though the engine is back', { runs: f.runs(), next: f.row().next });
+  const fn = f.row().next, onOther = { browserEngine: { plugin: OTHER, default: true } }, third = async (x, c) => { await stop(x, c); await setImmediate(); table.other = true; x.fleet = onOther; await c.command(); const next = c.row().next; table.other = false; x.fleet = onEngine; await setImmediate(); return next; }, f3 = await third(w, f);
+  ok(f.runs() === 'Chrome' && J(fn) === J({ is: 'picked', engine: ENGINE, name: NAME, version: null, own: 'Chrome' }) && J(f3) === J({ is: 'picked', engine: 'plugin:' + OTHER, name: OTHER_NAME, version: null, own: 'Chrome' }), 'moved to Chrome by a press while the engine was the default: it stays there, though the engine is back and though it keeps nothing, and under a third engine that is the default later; its row says whose choice that is', { runs: f.runs(), fn, f3 });
+  // the command that finds a browser gone counts from the last one it served
+  const quietFor = async (x) => { const c = await conversation(x, 'Watch the parcel'); await c.command(); x.ahead += 10 * 60e3; await c.command(); endKnown(startedIn(STATE).at(-1), 'a stand-in browser that ended'); await new Promise((r) => setTimeout(r, 150)); x.ahead += 4 * 60e3; await c.command(); return x.said.map((l) => (/found gone within (\d+) s/.exec(l) || [])[1]).filter(Boolean).map(Number); }, near = (xs, s) => xs.length === 1 && xs[0] >= s && xs[0] < s + 30;
+  const gone = await quietFor(world('gone-by-itself')), wq = await quietFor(world('counted-too-early', M.load(KEEPER, anchored(read(KEEPER), "markEphemeralGone(r, 'a start', { unstamped: true })", "markEphemeralGone(r, 'a start')", 'the stamp'), 'counted-too-early')));
+  ok(near(gone, 240) && near(wq, 840), 'one that ended by itself, found by the next command: counted from the last command it served. RED: from the one before that', { gone, wq });
   // RED each
   const wa = world('moves-anyway', builder('moves-anyway', 'if ((await ownFoldersOf(p, dir)).written) {', 'if (false) {')), ra = await older(wa, 'Book the flights'); await ra.command();
-  const wp = world('pick-undone', builder('pick-undone', "if (want === (p.engineOf || engineValue(p.browser)) || BB.sameChoice(", 'if (BB.sameChoice(')), rp = await conversation(wp, 'Check the bank', { folder: false }); table.off = true; await thrown(rp.command); await press(wp, rp); table.off = false; await rp.command(); await stop(wp, rp); await rp.command();
-  const wb = world('not-given-back', builder('not-given-back', 'if (w.failed) { if (w.stuck) return; }', 'if (false) { }')), rb = await older(wb, 'Compare prices'); await toEngine(wb, rb); fs.writeFileSync(FAILS, '1'); await thrown(rb.command); fs.rmSync(FAILS); await rb.command();
+  const wp = world('pick-undone', builder('pick-undone', 'if (p.enginePicked || want === ', 'if (want === ')), rp = await conversation(wp, 'Check the bank', { folder: false }); table.off = true; await thrown(rp.command); await press(wp, rp); table.off = false; await rp.command(); await third(wp, rp);
+  const wb = world('not-given-back', builder('not-given-back', '    else if (w) {\n', '    else if (w && !w.failed) {\n')), rb = await older(wb, 'Compare prices'); await toEngine(wb, rb); fs.writeFileSync(FAILS, '1'); await thrown(rb.command); fs.rmSync(FAILS); await rb.command();
   const wd = world('not-asked-again', builder('not-asked-again', 'if (goes(v, ask.confirmed)) { moveOwn(', 'if (v) { moveOwn(')), rd = await older(wd, 'Read the invoices'); await rd.command(); await toEngine(wd, rd); await stop(wd, rd); table.version = 'Chromium 150.0.7871.186'; await rd.command();
   const wg = world('press-not-asked-again', builder('press-not-asked-again', 'if (goes(verdict, w.confirmed)) return; if (', 'return; if (')); table.version = 'Chromium 154.0.8012.20'; const rg = await older(wg, 'Plan the trip'); await toEngine(wg, rg); table.version = 'Chromium 150.0.7871.186'; await rg.command(); table.version = 'Chromium 154.0.8012.20';
   const wh = world('kept-folder-not-seen', builder('kept-folder-not-seen', '[...new Set([dir, kept].filter(Boolean).map(String))]', '[dir].filter(Boolean)')), rh = await older(wh, 'Read the contract', { wrote: '155.0.8100.4' }); await bare(wh, rh);
@@ -241,8 +254,8 @@ console.log('⑥ WHAT RUNS IS NAMED');
   ok(J(stopped) === J({ name: NAME, version: '154.0.8012.99' }) && late === false && J(w.k.list().defaultEngine) === J({ value: ENGINE, name: NAME }) && w.k.list().browsers[named.id].engine.name === 'Chrome', 'stopped: what it ran last; the default by its name, for the hover; a saved profile has its engine too', { stopped, late, def: w.k.list().defaultEngine });
   // (the table is read once for all that asks in one go: each of these turns of the plugin is a moment of its own, as the loader's are)
   const turned = async (off) => { await setImmediate(); table.off = off; }, tell = async () => { await setImmediate(); w.k.noteEngines(); };
-  await turned(true); const none = w.k.list().defaultEngine; await turned(false); const told0 = w.told.length; await tell(); await tell(); const same = w.told.length - told0; await turned(true); await tell(); await turned(false); await tell(); const moved = w.told.length - told0;
-  ok(J(none) === J({ value: ENGINE, name: null }) && same === 0 && moved === 2, 'a default that is off here has no name to show; its plugin turned off and on is told to the pages, another change of the plugins is not', { none, same, moved });
+  await turned(true); const none = w.k.list().defaultEngine; await turned(false); const told0 = w.told.length, since = () => w.told.length - told0; await tell(); const first = since(); await tell(); const same = since(); await turned(true); await tell(); await turned(false); await tell(); const moved = since();
+  ok(J(none) === J({ value: ENGINE, name: null }) && J([first, same, moved]) === J([1, 1, 3]), 'a default that is off here has no name to show; the first word of a plugin with an engine behind a hub\'s start is told to the pages, as it turned off and on; another change of the plugins is not', { none, first, same, moved });
 }
 
 console.log('⑦ EVERY OLDER ONE BY ONE PRESS');
@@ -252,15 +265,100 @@ console.log('⑦ EVERY OLDER ONE BY ONE PRESS');
     await out.form.command(); fs.rmSync(path.join(out.gone.dir, 'Last Version')); fs.mkdirSync(path.join(out.gone.dir, 'Last Version')); return out;   // one runs; one's folder cannot be read
   };
   const w = world('all'), c = await older5(w), mine = await conversation(w, 'My own pick', { wrote: '153.0.7990.11' }); await press(w, mine);
-  const at0 = fake.launches().length, plan = await w.k.ownEngines(), other = await thrown(() => w.k.ownEngines({ act: true, engine: 'default' })), before = Object.values(c).map((x) => x.record().browser || null);
-  const told0 = w.told.length, did = await w.k.ownEngines({ act: true, engine: ENGINE }), told = w.told.length - told0, rows = Object.fromEntries(Object.entries(c).map(([k, x]) => [k, x.row().next && x.row().next.is]));
-  fs.rmdirSync(path.join(c.gone.dir, 'Last Version')); fs.writeFileSync(path.join(c.gone.dir, 'Last Version'), '153.0.7990.11'); const names = (xs) => xs.map((x) => x.label.replace('(ephemeral) ', '')).sort(), again = await w.k.ownEngines();
+  const plan = await w.k.ownEngines(), other = await thrown(() => w.k.ownEngines({ act: true, engine: 'default' })), before = Object.values(c).map((x) => x.record().browser || null);
+  // between the question and the press: one that stays can go now, one that was to go cannot any more, one is not there any more
+  const ids = plan.go.map((x) => x.profileId), slow = await older(w, 'Water the plants'), left = await older(w, 'Pack the bags'), asked = [...ids, slow.id, left.id]; await resumed(w, left); fs.rmSync(path.join(slow.dir, 'Last Version')); fs.mkdirSync(path.join(slow.dir, 'Last Version'));
+  fs.rmdirSync(path.join(c.gone.dir, 'Last Version')); fs.writeFileSync(path.join(c.gone.dir, 'Last Version'), '153.0.7990.11'); const at1 = fake.launches().length;
+  const silent = await w.k.ownEngines({ act: true, engine: ENGINE, ids: asked }), told0 = w.told.length, did = await w.k.ownEngines({ act: true, engine: ENGINE, ids: asked, oneWay: true }), told = w.told.length - told0, rows = Object.fromEntries(Object.entries(c).map(([k, x]) => [k, x.row().next && x.row().next.is]));
+  const names = (xs) => xs.map((x) => x.label.replace('(ephemeral) ', '')).sort(), whys = (r) => r.stay.map((x) => [names([x])[0], x.why]).sort(), again = await w.k.ownEngines();
   ok(J(names(plan.go)) === J(['Book the flights', 'Fill in the form']) && J(plan.stay.map((x) => [x.label.replace('(ephemeral) ', ''), x.why, x.version || null]).sort()) === J([['Check the bank', 'unread', null], ['Read the invoices', 'older', '154']]) && plan.name === NAME && plan.oneWay === true && before.every((x) => x === null), 'the question: who goes and, by name, who stays and why; nothing is changed by asking; one that keeps nothing goes by itself, and a person\'s own pick is not among them', { plan, before });
-  ok(!!other && other.code === 'default_engine_moved' && J([did.go.length, did.stay.length]) === J([2, 2]) && J(rows) === J({ flights: 'asked', form: 'asked', newer: 'older', gone: 'stays', nothing: 'moves' }) && c.flights.record().browser.id === EID && !c.form.record().browser && fake.launches().length === at0, 'the press: one that stands still goes, one that runs goes at its next start, the others are as they were; asked about another default than there is now: refused', { other: other && other.code, did, rows });
-  ok(told === 1 && J(names(again.go)) === J(['Check the bank']) && c.flights.signIn(), 'the pages are told once for all of them; the one whose folder answers again can go now', { told, again });
-  const wr = world('all-anyway', builder('all-anyway', 'if (!v || !goes(v)) { stay.push(', 'if (!v) { stay.push(')), r = await older(wr, 'Read the invoices', { wrote: '155.0.8100.4' }); await wr.k.ownEngines({ act: true, engine: ENGINE });
+  ok(!!other && other.code === 'default_engine_moved' && J(names(did.go)) === J(['Book the flights', 'Fill in the form']) && J(whys(did)) === J([['', 'gone'], ['Water the plants', 'unread']]) && J(rows) === J({ flights: 'asked', form: 'asked', newer: 'older', gone: 'stays', nothing: 'moves' }) && c.flights.record().browser.id === EID && !c.form.record().browser && fake.launches().length === at1, 'the press: one that stands still goes, one that runs goes at its next start, the others are as they were, also the one that could go by now; one that was counted and cannot any more is named with the reason; asked about another default than there is now: refused', { other: other && other.code, did, rows });
+  ok(silent.go.length === 0 && J(whys(silent)) === J([['', 'gone'], ['Book the flights', 'oneway'], ['Fill in the form', 'oneway'], ['Water the plants', 'unread']]), 'one that would go one way by now, where the question had not said so, stays and is named', silent);
+  ok(told === 1 && J(names(again.go)) === J(['Check the bank']) && c.flights.signIn(), 'the pages are told once for all of them; the one whose folder answers again is in the next question', { told, again });
+  const wr = world('all-anyway', builder('all-anyway', 'if (!v || !goes(v)) { stay.push(', 'if (!v) { stay.push(')), r = await older(wr, 'Read the invoices', { wrote: '155.0.8100.4' }); await wr.k.ownEngines({ act: true, engine: ENGINE, ids: [r.id], oneWay: true });
   ok(r.record().browser && r.record().browser.id === EID, 'RED: the verdict not asked: one whose sign-ins the engine cannot open goes with the others', r.record().browser);
+  const wc = world('counted-anew', builder('counted-anew', "(act ? counted.has(p.id) : ['stays', 'back', 'older'].includes((ownNextOf(p) || {}).is))", "['stays', 'back', 'older'].includes((ownNextOf(p) || {}).is)")), ra = await older(wc, 'Book the flights'), rb = await older(wc, 'Check the bank'); await wc.k.ownEngines({ act: true, engine: ENGINE, ids: [ra.id], oneWay: true });
+  const wo = world('one-way-unsaid', builder('one-way-unsaid', 'if (act && v.oneWay === true && saidOneWay !== true) {', 'if (false) {')), ro = await older(wo, 'Book the flights'); await wo.k.ownEngines({ act: true, engine: ENGINE, ids: [ro.id] });
+  ok(!!rb.record().browser && !!ro.record().browser, 'RED each: counted anew at the press, one goes that the question had not named; one goes one way, which the question had not said', [rb.record().browser, ro.record().browser]);
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 26, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
+console.log('⑧ ITS RECORD GOES AND ITS FOLDER STAYS');
+/** nothing is noted of its engine, as in every list written before that was */
+const unnoted = (w, c, wrote) => { w.kept._load().entries[c.key].engine = null; if (wrote) fs.writeFileSync(path.join(c.dir, 'Last Version'), wrote); };
+const stands = (c) => ({ runs: c.runs(), next: c.row().next && [c.row().next.is, c.row().next.name], signIn: c.signIn(), heard: c.w.k.takeEngineNote(c.id) });
+{
+  const w = world('resumed'), a = await older(w, 'Book the flights'), ra = await resumed(w, a); await a.command(); const oa = stands(a);
+  ok(ra.gone && a.id !== ra.id && J(oa) === J({ runs: 'Chrome', next: ['stays', NAME], signIn: true, heard: null }), 'ended and resumed, and the default is another one meanwhile: a new record over its sign-ins, on the engine that it had; it stays till a person presses', { ra, oa });
+  const b = await older(w, 'Read the invoices'); await b.command(); const ib = b.id; w.k.detach({ browserKey: b.key, by: 'agent' }); await b.command(); const ob = stands(b);
+  ok(b.id !== ib && J(ob) === J({ runs: 'Chrome', next: ['stays', NAME], signIn: true, heard: null }), 'its agent lets its browser go and asks for one again: no agent moves an engine that way', { ob });
+  const c = await conversation(w, 'Check the bank', { wrote: '153.0.7990.11' }); await press(w, c); const rc = await resumed(w, c); await c.command(); const oc = stands(c);
+  ok(rc.gone && J(oc) === J({ runs: 'Chrome', next: ['picked', NAME], signIn: true, heard: `your browser runs Chrome from now on, no longer ${NAME} 153` }), 'what a person picked holds, and what its agent has not heard yet is said at the next command', { rc, oc });
+  const d = await older(w, 'Fill in the form'); await d.command(); await toEngine(w, d); const rd = await resumed(w, d); await d.command(); const od = stands(d);
+  ok(rd.gone && J(od) === J({ runs: 'the engine', next: null, signIn: true, heard: `your browser runs ${NAME} 154 from now on, no longer Chrome 153` }), 'a press that waited for its next start is taken by it', { rd, od });
+  const e = await older(w, 'Compare prices'); await toEngine(w, e); const re = await resumed(w, e); fs.writeFileSync(FAILS, '1'); const fell = await thrown(e.command); fs.rmSync(FAILS); await e.command(); const oe = stands(e);
+  ok(re.gone && !!fell && J(oe) === J({ runs: 'Chrome', next: ['back', NAME], signIn: true, heard: null }), 'a move that no start had followed: where the engine does not start, the one before it is still known', { re, fell: fell && fell.code, oe });
+  // the note is not on the disk: the record stays
+  const f = await older(w, 'Fix the page'), note = w.kept.noteEngine; w.kept.noteEngine = async () => false; const idf = f.id; w.live.delete(f.key); await w.k.reconcile({ graceMs: 0 }).retired; const held = f.row() && f.row().profileId === idf; w.kept.noteEngine = note; await w.k.reconcile({ graceMs: 0 }).retired; const then = f.row(); w.live.add(f.key);
+  ok(held === true && then === null, 'its engine could not be written beside its folder: the record stays, and goes at a later pass', { held, then });
+  // the hub ends: once with its conversations running on, once with the computer
+  const g = await older(w, 'Plan the trip'); await g.command(); await toEngine(w, g); await stop(w, g); const h = await older(w, 'Sort the mail'), hp = await toEngine(w, h), ends = async (x) => { x.k.shutdown(); x.kept.shutdown(); await new Promise((r) => setTimeout(r, 250)); }; await ends(w);
+  const w2 = world('resumed-2', K, { over: w }); g.w = h.w = w2; await w2.k.boot(); const ig = [g.row() && g.row().next.is, h.row() && h.row().next.is]; await g.command(); const og = stands(g);
+  ok(hp === null && J(ig) === J(['asked', 'asked']) && og.runs === 'the engine' && og.signIn && og.heard !== null, 'the next hub over the same folder: the presses that wait wait on, and are taken', { ig, og });
+  await stop(w2, g); await ends(w2); const carried = [...w2.live]; w2.live.clear(); const w3 = world('resumed-3', K, { over: w2 }); g.w = h.w = w3; await w3.k.boot(); await w3.k.reconcile({ graceMs: 0 }).retired; const none = [g.row(), h.row()]; carried.forEach((k) => w3.live.add(k)); await h.command(); w3.fleet = onChrome; await g.command();
+  ok(J(none) === J([null, null]) && h.runs() === 'the engine' && g.runs() === 'the engine' && J([g.row().next.is, g.row().next.name]) === J(['stays', 'Chrome']), 'the computer started anew: no conversation runs, so every record goes; each comes back as it was, under whatever default there is now', { none, h: stands(h), g: stands(g) });
+}
+{
+  // nothing was noted: the folder is asked
+  const w = world('unnoted'), back = async (name, wrote, how = older) => { const c = await how(w, name); await resumed(w, c); unnoted(w, c, wrote); const said = await thrown(c.command); return { c, said }; };
+  const a = await back('Book the flights'), oa = stands(a.c), b = await back('Read the invoices', '149.0.1.2'), ob = stands(b.c);
+  w.fleet = onChrome; const c = await back('Check the bank', '154.0.8012.20', conversation), oc = stands(c.c); w.fleet = onEngine;
+  ok(J([oa.runs, oa.next]) === J(['Chrome', ['stays', NAME]]) && J([ob.runs, ob.next]) === J(['Chrome', ['stays', NAME]]) && J([oc.runs, oc.next]) === J(['the engine', ['stays', 'Chrome']]) && [oa, ob, oc].every((x) => x.signIn && x.heard === null), 'its folder says which version wrote there: the engine of that version has it, else Chrome, which goes up by itself; never the default of the day over what an engine left', { oa, ob, oc });
+  const d = await back('Compare prices', '156.0.1.2'), cannot = d.c.row().cannot, n0 = fake.launches().length, again = await thrown(d.c.command), empty = await thrown(() => w.k.setOwnEngine({ profileId: d.c.id, engine: ENGINE, empty: true })); await d.c.command();
+  ok(!!d.said && d.said.code === 'own_engine_older' && d.said.message.includes(`«Start empty on ${NAME}…»`) && J(cannot) === J({ name: NAME, why: 'older', to: { engine: ENGINE, name: NAME } }) && again.code === 'own_engine_older' && empty === null && fake.launches().length === n0 + 1 && !d.c.signIn() && d.c.runs() === 'the engine', 'every engine here is older than what wrote there: nothing is started, by name, and its row has the press that the refusal names', { said: d.said && d.said.message, cannot, empty });
+  const f = await older(w, 'A slow disk'); await resumed(w, f); unnoted(w, f); fs.rmSync(path.join(f.dir, 'Last Version')); fs.mkdirSync(path.join(f.dir, 'Last Version')); const mute = await thrown(f.command); fs.rmdirSync(path.join(f.dir, 'Last Version')); fs.writeFileSync(path.join(f.dir, 'Last Version'), '153.0.7990.11'); await f.command();
+  ok(!!mute && mute.code === 'kept_unconfirmed' && f.runs() === 'Chrome' && f.signIn(), 'a folder that gives no answer: no engine is let at it unasked; it starts once the folder answers', { mute: mute && mute.code, runs: f.runs() });
+  const g = await older(w, 'Water the plants'); await resumed(w, g); unnoted(w, g, '149.0.1.2'); table.silent = true; const silent = await thrown(g.command), why = g.row().cannot; const way = await press(w, g); await g.command(); table.silent = false;
+  ok(!!silent && silent.code === 'browser_engine_unanswered' && silent.message.includes('«Use Chrome…»') && !!why && why.why === 'silent' && way === null && g.runs() === 'Chrome' && g.signIn(), 'the default engine gives no answer where that would decide: refused by name, and the press that is named is there and helps', { silent: silent && silent.message, why, way, runs: g.runs() });
+  // RED each: the new record on the default of the day; what was noted not given back
+  const keeperRed = (tag, from, to) => M.load(KEEPER, anchored(read(KEEPER), from, to, 'the record RED ' + tag), tag);
+  const wd = world('default-of-the-day', keeperRed('default-of-the-day', ' if (B.isBrowserKey(bk)) np.engineUnsure = true;', '')), rd = await older(wd, 'Book the flights'); await resumed(wd, rd); unnoted(wd, rd); await rd.command();
+  const wb = world('not-given-back-2', keeperRed('not-given-back-2', 'if (!ownKeptBack(np)) {', 'if (true) {')), rp = await conversation(wb, 'Check the bank', { wrote: '153.0.7990.11' }); await press(wb, rp); await resumed(wb, rp); await rp.command(); const rw = await older(wb, 'Fill in the form'); await rw.command(); await toEngine(wb, rw); await resumed(wb, rw); await rw.command();
+  ok(rd.runs() === 'the engine' && rd.signIn(), 'RED: the default of the day over a folder that Chrome wrote', stands(rd));
+  ok(rp.row().next.is === 'stays' && rw.runs() === 'Chrome', 'RED: what was noted is not given back: a person\'s pick and a press that waited are lost', [stands(rp), stands(rw)]);
+}
+
+console.log('⑨ AN ENGINE THAT FAILS');
+{
+  const w = world('fails'), stamp = (c, v) => fs.writeFileSync(path.join(c.dir, 'Last Version'), v), chromeTo = { engine: 'default', name: 'Chrome' };
+  const failing = async (fn) => { fs.writeFileSync(FAILS, '1'); try { return await thrown(fn); } finally { fs.rmSync(FAILS); } };
+  const a = await conversation(w, 'Book the flights'); table.silent = true; const said = await thrown(a.command), mute = a.row(), bill = w.todos.length; table.silent = false; await a.command();
+  ok(!!said && said.code === 'browser_engine_unanswered' && said.message.includes('«Use Chrome…» on its row') && J(mute.cannot) === J({ name: NAME, why: 'silent', to: chromeTo }) && mute.next === null && bill === 0 && a.row().cannot === null, 'the default engine gives no answer: the press that the refusal names is on its row; no notice is filed, and a browser that is ready ends it', { said: said && said.message, cannot: mute.cannot, bill });
+  await stop(w, a); const down = await failing(a.command), fell = a.row().cannot; await a.command();
+  ok(!!down && down.code === 'launch_failed' && J(fell) === J({ name: NAME, why: 'failed', to: chromeTo }) && a.row().cannot === null, 'one first made on an engine that does not come up: said on its row, with the press', { down: down && down.code, fell });
+  // moved, it wrote in the folder and did not come up: there is no way back
+  const none = async (x) => { const c = await older(x, 'Compare prices'); await toEngine(x, c); const out = [await failing(c.command)]; stamp(c, '154.0.8012.20'); out.push(await failing(c.command)); const asked = table.asked; out.push(await failing(c.command)); return { c, codes: out.map((e) => e && e.code), last: out[2], row: c.row(), starts: table.asked - asked }; };
+  const b = await none(w), before = b.c.runs(); w.ahead += 6 * 60e3; await b.c.command();
+  ok(J(b.codes) === J(['launch_failed', 'launch_failed', 'own_engine_failed']) && b.last.message.includes('«Use Chrome…»') && J(b.row.cannot) === J({ name: NAME, why: 'failed', to: chromeTo }) && before === 'Chrome' && b.c.runs() === 'the engine' && b.c.row().cannot === null && b.c.signIn(), 'an engine that wrote there and does not come up, with Chrome too old by then: tried twice, then not at every command, by name; its row has the press; some minutes later it is tried again', { codes: b.codes, said: b.last && b.last.message, cannot: b.row.cannot, runs: b.c.runs() });
+  // …no Chrome is installed here, so nobody knows its version: the folder's own stamp is the proof
+  const AWAY = BUILDS + '-away', nobody = async (x) => { const c = await older(x, 'Plan the trip'); await toEngine(x, c); await failing(c.command); stamp(c, '154.0.8012.20'); fs.renameSync(BUILDS, AWAY); try { await c.command(); } finally { fs.renameSync(AWAY, BUILDS); } return c.runs(); };
+  const kept = await nobody(w);
+  ok(kept === 'the engine', 'no build of Chrome is installed, so its version is not known: it is not let at a folder that the newer engine has written in since', { kept });
+  // Chrome was the way out, and does not come up; the plugin is on again
+  const out = async (x) => { table.version = 'Chromium 150.0.7871.186'; const c = await conversation(x, 'Call the plumber', { wrote: '150.0.7871.186' }); table.off = true; await thrown(c.command); const way = await press(x, c), first = await failing(c.command), still = await failing(c.command); table.off = false; await setImmediate(); const last = await thrown(c.command); table.version = 'Chromium 154.0.8012.20'; return { way, first: first && first.code, still: still && still.code, last: last && last.code, runs: c.runs(), next: c.row().next && [c.row().next.is, c.row().next.name] }; };
+  const c = await out(w);
+  ok(J(c) === J({ way: null, first: 'launch_failed', still: 'launch_failed', last: null, runs: 'the engine', next: ['back', 'Chrome'] }), 'moved to Chrome while its plugin was off, and Chrome does not come up here: the engine before it is asked at each start, and it has it again once its plugin is on', c);
+  // an engine that never answers holds up nobody for long
+  const held = async (x) => { const o = await older(x, 'Look something up', { folder: false }); let go = null; table.hang = new Promise((r) => { go = r; }); const at = Date.now(), run = o.command().then(() => o.runs(), (e) => e.code), first = await Promise.race([run, new Promise((r) => setTimeout(() => r('waits on'), 9000))]); table.hang = null; go(null); await run; return { first, s: Math.round((Date.now() - at) / 1000) }; };
+  const h = await held(w);
+  ok(h.first === 'Chrome' && h.s <= 8, 'the default is an engine that never answers: a browser that keeps nothing starts as it is, some seconds later', h);
+  // RED each
+  const wm = world('no-mark', builder('no-mark', "    p.engineFailed = { what, code: String(code)", "    if (false) p.engineFailed = { what, code: String(code)")), rm = await conversation(wm, 'Book the flights'); table.silent = true; await thrown(rm.command); table.silent = false; const unmarked = rm.row().cannot;
+  const we = world('without-end', builder('without-end', 'const left = BB.ownRetryLeft(p.engineFailed, now());', 'const left = 0;')), re = await none(we);
+  const wn = world('stamp-not-read', builder('stamp-not-read', "(b.verdict.is === 'older' || newerThere)", "(b.verdict.is === 'older')")), rn = await nobody(wn);
+  const wo = world('before-not-asked', builder('before-not-asked', '      let older = null;\n', '      let older = null; if (w.failed) return;\n')), ro = await out(wo);
+  const wh = world('no-bound', builder('no-bound', 'await (soon ? engineSoon(to.id) : engineFactOf(to.id))', 'await engineFactOf(to.id)')), rh = await held(wh);
+  ok(unmarked === null && re.codes[2] === 'launch_failed' && rn === 'Chrome' && ro.runs !== 'the engine' && rh.first === 'waits on', 'RED each: no mark, so no press on its row; the same engine tried at every command; an older Chrome let at the folder; the engine before it never asked; a start that waits as long as the engine does', { unmarked, codes: re.codes, rn, ro, rh });
+}
+
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 47, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
 report();

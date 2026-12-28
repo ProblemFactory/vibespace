@@ -23,6 +23,7 @@
 - (2026-12-25) EACH OLDER PAGE LEFT ITS FOLD HEADS IN THE SCREEN READER'S TREE FOR GOOD (r17659): the reader's band took the list's cards alone. 不变量 = the band judges every row of the list, and a row made anew far from the view is born out of the tree ⇒ «A FOLD'S HEAD IS A ROW OF THE BAND»
 - (2026-12-25) ONE NOTCH OF THE WHEEL NEAR THE TOP MOVED THE PAGE BY TWO as an older page landed (r17651). 不变量 = what a landing gives back is the notch less the room there was BEFORE the browser scrolled: a passive wheel listener is told after it ⇒ «ONE NOTCH, ONCE»
 - (2026-12-24) CODE OR XML PASTED WITHOUT A FENCE HELD EVERY PAGE THAT DREW IT (rows B-45c9, B-e95a): each `_` or `*` that opens is looked after to its end; what a refused tag holds is copied level by level. 不变量 = a message is read for a bounded time, whoever wrote it; what goes over stands as words
+- (2026-12-28) A RESUMED CONVERSATION's BROWSER TOOK THE DEFAULT ENGINE OF THE DAY OVER ITS KEPT SIGN-INS (row B-e523): its engine stood on a record that goes while the folder stays. 不变量 = a fact about a folder goes and comes with the folder ⇒ «THE RECORD WENT AND THE FOLDER STAYED»
 - (2026-12-27) A BROWSER THAT COULD NOT START SENT TO A DOOR THAT IT DOES NOT HAVE (row B-e523): a conversation's own, its engine's plugin off; the notice said «Change build…», a named profile's. 不变量 = a refusal names a way out that stands on the very thing it refuses ⇒ «A DOOR THAT WAS NOT THERE»
 - (2026-12-13) AN ANTIGRAVITY USAGE WINDOW STATED WITH NO RESET FIELD READ AS «NOT UNDERSTOOD» — a resting account never refreshed (agy 1.5.30, 主开发 r11691). 不变量 = a window wholly unused with no reset (the epoch, or NO field) has not started; a reset present and not a date stays unparsed
 
@@ -1602,7 +1603,19 @@ GATE: scripts/test-jobs-list-bound.mjs: the old functions kept beside the new ov
 - A refusal names a way out that stands on the very thing it refuses. Where two kinds of a thing share a refusal, each has its own door in it.
 - A press that moves a browser to another engine asks what its folder holds first, and the version ladder: an older engine never opens it. What it holds goes only by a person's word for it, and never where it need not.
 
-GATE: scripts/test-browser-own-engine.mjs ①.
+GATE: scripts/test-browser-own-engine.mjs ① ⑨.
+
+## THE RECORD WENT AND THE FOLDER STAYED (row B-e523, 主开发 r18715, lane card-door-in-chat, 2026-12-28)
+
+**What it was.** The engine of a conversation's own browser stood on the browser's record alone. That record goes with its conversation (two minutes behind its end, at a hub's start behind a restart of the computer, at a detach), while the folder with the sign-ins stays for the Resume. So a conversation that was ended and resumed got the default of the day over a folder that another engine had written: no question, no version ladder, and a person's own pick was lost.
+
+**What holds.**
+- A fact about what lies in a folder goes and comes with the folder, not with the record of who uses it now. It is on the disk before the record goes.
+- Where nothing was noted, the folder is asked before a default is written over it.
+- A press does what its question counted: it sends the ids it named, and one that came out otherwise is named with the reason.
+- A try that failed leaves one mark, whatever it failed by, and the row reads that mark; a refusal that names a button is read beside the row that has it.
+
+GATE: scripts/test-browser-own-engine.mjs ⑦ ⑧ ⑨.
 
 ## THE PHOTO THAT NOBODY NAMED (row B-3a40, 主开发 r18376, lane card-door-in-chat, 2026-12-27)
 
