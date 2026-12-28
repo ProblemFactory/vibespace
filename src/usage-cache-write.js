@@ -114,7 +114,8 @@ function listCacheDir(dir, { via = null } = {}) {
  *  tried again. A machine's agent, a one-shot and a tool have no holder: there the file is the text, as ever. A holder answers for one file:
  *  stand(state, text) the text a write stands on, given what the disk has now (null = the disk's own) · ahead() the text held that the disk
  *  has not (null = the disk has it) · told(text) what a look goes by, given what the file says · refused(text, code) it keeps a text the disk refused · mayMake() may the folder be made ·
- *  elsewhere() another folder stands at the path · unlanded() the names of the folder that are in no file yet */
+ *  elsewhere() another folder stands at the path · unlanded() the names of the folder that are in no file yet · writes (U2b): the landing is the hub's store
+ *  writer's, so a write only hands its text over · base() what a write stands on then, no look at the disk · code() the disk's refusal of its newest text, or null */
 const _holders = new Set();
 function heldBy(fn) { if (typeof fn === 'function') _holders.add(fn); return () => _holders.delete(fn); }
 function holderOf(file) { for (const fn of _holders) { const h = fn(path.resolve(String(file))); if (h) return h; } return null; }
@@ -129,12 +130,17 @@ function aheadOf(file) { const h = holderOf(file); return h ? h.ahead() : null; 
  *  the start, then hourly), a migration, and the stamp's writer — whose judgement is of the file. Throws as readCacheJson does.
  *  Another file beside them (`.slot-`, `.window-refused`) is never kept. */
 const KEPT_SIDE_RE = /^\.(?:window|apiwin)-(?!refused)/;
+const _sideWhole = new Set();   // B-574d U2b: the folders whose window files were all read at the start: one that is not kept is not there
 const KEPT_SIDE_MAX = 8192;   // two small files an account: far past any roster; the oldest is dropped, and read again when asked
 const _keptSide = new Map();  // the file (resolved) → its text · null = not there
-function keepSide(f, text) { _keptSide.delete(f); _keptSide.set(f, text); if (_keptSide.size > KEPT_SIDE_MAX) _keptSide.delete(_keptSide.keys().next().value); }
+function keepSide(f, text) { _keptSide.delete(f); _keptSide.set(f, text); if (_keptSide.size > KEPT_SIDE_MAX) { const old = _keptSide.keys().next().value; _keptSide.delete(old); _sideWhole.delete(path.dirname(old)); } }
+/** THE WINDOW FILES OF A FOLDER, HANDED BY THE START'S ONE PASS (B-574d U2b): from then on no ask reads one of them on the loop. `whole`: every one of them was read */
+function keepSidecars(dir, texts, { whole = false } = {}) { for (const [n, t] of texts) { let ok = false; try { ok = !!JSON.parse(t); } catch { } if (ok) keepSide(path.resolve(dir, n), t); else whole = false; } if (whole) _sideWhole.add(path.resolve(dir)); }
 function readSidecar(file, { fresh = false } = {}) {
-  const f = path.resolve(file), ahead = aheadOf(f);
+  const f = path.resolve(file), ahead = aheadOf(f), mine = KEPT_SIDE_RE.test(path.basename(f)) && (holderOf(f) || {}).writes === true;   // `mine` (U2b): the hub's writer lands them, so what is kept is the newer of the two, for one that asks the disk as well
   if (ahead != null) return JSON.parse(ahead);   // B-574d U2a: the disk refused it and it is the newer of the two, for one that asks the disk as well
+  if (mine) fresh = false;
+  if (mine && !_keptSide.has(f) && _sideWhole.has(path.dirname(f))) keepSide(f, null);
   if (!fresh && _keptSide.has(f)) {
     const t = _keptSide.get(f);
     if (t === null) throw Object.assign(new Error(`ENOENT: not there when last read or written, '${f}'`), { code: 'ENOENT' });
@@ -489,13 +495,14 @@ const _onWritten = new Set();
 function onWritten(fn) { if (typeof fn === 'function') _onWritten.add(fn); return () => _onWritten.delete(fn); }
 // `replace`: the write is a repair's REPLACE (writeCacheObject replace:true, the repair's fallback) — it stands over any reading a read in
 // flight took (r2120 (1)); a reading's write stands only when it is not older than what the read saw
-function noteWritten(file, text, { replace = false } = {}) {
+function noteWritten(file, text, { replace = false, held = false } = {}) {
   _looks.delete(path.resolve(String(file)));   // it is another text now
   if (KEPT_SIDE_RE.test(path.basename(String(file)))) keepSide(path.resolve(String(file)), String(text));   // B-54e3 U1b: a window file just written is what its readers are handed from now on (readSidecar)
-  for (const fn of _onWritten) { try { fn(file, text, { replace }); } catch { } }
+  for (const fn of _onWritten) { try { fn(file, text, { replace, held }); } catch { } }
 }
 function atomicWrite(file, text, { replace = false, made = false } = {}) {
   const h = holderOf(file);
+  if (h && h.writes) { noteWritten(file, text, { replace, held: true }); return; }   // B-574d U2b: the hub's landing is its store writer's, on its thread: the holder hands it over, and every hearer is told when the hub knows it
   if (h && h.elsewhere()) throw Object.assign(new Error('not the folder the hub read'), { code: 'EFOLDER' });
   try { fs.writeFileSync(file + '.tmp', text); } catch (e) {
     // THE FOLDER IS MADE WHERE A WRITE FINDS IT GONE (B-574d U2a, 主开发 r18497), not asked for before each: every call here is one the hub's loop waits for
@@ -577,14 +584,19 @@ function readStored(file) {
 }
 /** WHAT A WRITE STANDS ON: that read, and where the hub holds the account's text, the held one with whatever another writer has told since
  *  (`other`: the holder's judgement). A file that is gone or torn does not take from the hub what it knows; one that cannot be read does (its
- *  account stays unknown: another writer's word may be in it). `held` beside torn bytes = the text that goes in their place */
+ *  account stays unknown: another writer's word may be in it). `held` beside torn bytes = the text that goes in their place. Where the landing is the store
+ *  writer's (U2b) nothing is asked of the disk here: what is held is stood on, and another writer's words are met by a pass or by the landing's own look */
 function standing(file) {
-  const h = holderOf(file), a = h && h.elsewhere() ? SR.storeAnswer({ error: { code: 'ENOENT' } }) : readStored(file);
+  const h = holderOf(file), b = h ? h.base() : null;
+  if (b) return b.state === 'missing' || b.state === 'unreadable' ? b : { state: b.state, ...(b.state === 'data' ? { value: JSON.parse(b.text) } : {}), buf: Buffer.from(b.text, 'utf-8') };   // B-574d U2b: what is held, and no look at the disk
+  const a = h && h.elsewhere() ? SR.storeAnswer({ error: { code: 'ENOENT' } }) : readStored(file);
   const t = h && a.state !== 'unreadable' ? h.stand(a.state, a.buf ? a.buf.toString('utf-8') : null) : null;
   if (typeof t !== 'string') return a;
   const held = { state: 'data', value: JSON.parse(t), buf: Buffer.from(t, 'utf-8') };
   return a.state === 'corrupt' ? { ...a, held } : held;
 }
+/** B-574d U2b: a repair's text for one of these files, where the landing is the hub's writer's → true: handed over, the hub goes by it from here · false: its caller writes the file itself */
+function handText(file, text, { replace = false } = {}) { const h = holderOf(file); if (!h || !h.writes) return false; atomicWrite(file, text, { replace }); return true; }
 /** the disk refused `text` → true: the hub holds it and tries again (the folder's pass) · false: nobody holds it */
 function keepRefused(file, text, e, how) { const h = holderOf(file); return !!(h && h.refused(text, String((e && (e.code || e.name)) || 'error'), how)); }
 /** A TEXT THE DISK REFUSED, OR DOES NOT HAVE YET, TRIED AGAIN (the folder's reader, at a pass that answered): the same look right before the rename
@@ -1136,6 +1148,7 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   let unsaved = null;   // the code of a disk that refused it, where the hub holds it: known, and not saved yet
   try {
     atomicWrite(file, outText, { replace });
+    const h = holderOf(file); if (h && h.writes) unsaved = h.code();   // on its way, behind one the disk refused
   } catch (e) {
     if (keepRefused(file, outText, e, { replace })) unsaved = String((e && (e.code || e.name)) || 'error');
     else return { ok: false, why: 'write failed: ' + e.message, code: (e && e.code) || null, writeFailed: true };   // F4: its code, for the replay's journal line; r12634 M1: a STORAGE answer (the replay keeps it at the head)
@@ -1190,6 +1203,6 @@ module.exports = {
   writeCacheObject, writeReading, writeSidecar, readSidecar, refusalWords,
   readingUnread, readingsWait, readReading, shownReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
   carryUnmeasuredLimits, retireUnnamedScopes, markPlanAbsent, windowChangeOf, onWindowChange, PASSIVE_WITNESSES, onReading, onVendorReset, noteVendorResets, noteDirectWrite, onLanesRead, lanesReadAt,
-  onWritten, noteWritten, heldBy, landHeld, TORN_MARK,
+  onWritten, noteWritten, heldBy, landHeld, handText, keepSidecars, isWindowFile: (n) => KEPT_SIDE_RE.test(String(n)), TORN_MARK,
   DERIVED_KEYS,
 };

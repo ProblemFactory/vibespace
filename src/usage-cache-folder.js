@@ -26,6 +26,10 @@
  *    stated; the hub's words that such a text does not show are written again. A text the disk refused stays held (`owing`), every reader is
  *    handed it, and each pass that answers tries it again, one file a loop turn. A name leaves when TWO passes of the same folder do not find it; a folder that is
  *    gone, or another one mounted in its place (src/store-folder.js: the store writer's own rule), is a read that failed: nothing leaves, nothing is written there, the age runs.
+ *  - A LANDING NEVER HOLDS THE HUB'S LOOP (row B-574d U2b, 主开发 r16082 / r18249): the hub hands its STORE WRITER (`writer`), and a text goes to it: the newest one
+ *    when its turn comes, on the writer's thread. A write then stands on what is held and asks the disk nothing; what a status line had put there meanwhile is
+ *    found by the thread right before its rename (store-writer.js `look`), entered as a pass would, and written with the next text. A text waits (`owing`) until its
+ *    landing is heard. With no writer (a script, a suite) each write lands at once, on its own look at the file, as before.
  * `via` has run-reads' shape (readdir / readText) and serves only this folder's `.json` names: every reader of the folder
  * filters on that suffix (sidecars are read one by one by their own roads).
  */
@@ -40,6 +44,9 @@ const { dataWords } = require('./journal-place.js');   // B-ae8c unit 5 (主开�
 const EVERY_MS = 30000;
 const WAIT_MS = 2000;
 const CALL_MS = 5000;     // one file's read: past it the reply lands without it
+const LATE_MS = 10000;    // a text handed to the writer this long ago and not on the disk is said as not saved yet, though nothing refused it (a storage that hangs)
+const LATER = Symbol.for('vibespace.store-writer.later');   // src/store-writer.js: its bytes are not to be written now, and nobody is told they were
+const SAVED_MS = 3000;    // a person's press waits this long for its reading's landing
 const AT_ONCE = 4;        // files read at a time, and reads that may stay out: past that no other file is asked
 const readers = new Map();   // the folder (resolved) → its one reader
 // B-ae8c unit 6 (主开发 r12575 (b)) and its follow (r12711): THE NAMES THE JOURNAL MAY SAY — a reading file named in the house's own id
@@ -60,7 +67,8 @@ function laterOf(read, own) {
 }
 const enoent = (p) => Object.assign(new Error(`ENOENT: not in the usage folder's reply, '${p}'`), { code: 'ENOENT' });
 
-function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, log = () => { }, fillSync = true, clocks = AGE.CLOCKS, callMs = CALL_MS } = {}) {
+function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, log = () => { }, fillSync = true, clocks = AGE.CLOCKS, callMs = CALL_MS, writer = null, lateMs = LATE_MS } = {}) {
+  const W = writer && typeof writer.dirty === 'function' ? writer : null;   // B-574d U2b
   const DIR = path.resolve(dir);
   // B-ae8c unit 5 (主开发 r12537) / unit 6 (r12575): the JOURNAL says the folder by its place word («[the data store usage-cache]»), a
   // reading file only in an id's own shape (an email kind's file name holds the address, «@» as «_»), an error by its code, else its
@@ -93,7 +101,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     return a;
   }
   // B-574d U2a — WHAT THE HUB HOLDS AND THE DISK HAS NOT, and what it needs to judge another writer's text
-  const owing = new Map();     // name → { text, disk: the text last known in its file (null: never one), since, code: the disk's refusal (null: not tried yet) }
+  const owing = new Map();     // name → { text, disk: the text last known in its file (null: never one), since, code: the disk's refusal (null: none, or not tried yet), out: the text in the writer's hands (U2b) }
   const told = new Map();      // name → { words: a lane → when the hub last took it back or lowered it, said: the last unsaid change it said }
   const missed = new Set();    // the names the last pass did not find
   const unreadable = new Map();   // name → the text held when its file stopped being readable: shown to nobody (its account is not known now), judged against when it reads again
@@ -130,7 +138,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   /** a text of the disk beside the held one → { text: the account's reading, owes: the disk does not say all of it } */
   function weigh(n, found) {
     const o = owing.get(n);
-    if (o && found === o.disk) return { text: o.text, owes: found !== o.text };   // the text the disk had before it refused ours
+    if (o && (found === o.disk || found === o.out)) return { text: o.text, owes: found !== o.text };   // the text the disk had before ours, or an older one of ours that has just landed
     const held = textOf(n), h = held === null || found === held ? null : parsed(held);
     if (!h) return { text: found, owes: false };
     const t = parsed(found);
@@ -144,12 +152,71 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     if (!isReading(n)) return found;
     const o = owing.get(n), w = weigh(n, found);
     if (o && w.owes && found === o.disk) return w.text;   // …and its refusal stands as it was said
-    if (w.owes) owing.set(n, { text: w.text, disk: found, since: o ? o.since : now(), code: null }); else owing.delete(n);
+    owe(n, w.text, { disk: found, owes: w.owes });
     return w.text;
+  }
+  /** a text the disk does not have goes to it: kept as owed, and handed to the writer · `owes` false: the disk says all of it, unless an older text of ours is on its way over it */
+  function owe(n, text, { disk, owes = true } = {}) {
+    const o = owing.get(n), out = o && o.out != null ? o.out : null;
+    if (!owes && out === null) { owing.delete(n); return; }
+    owing.set(n, { text, disk, since: o ? o.since : now(), code: null, ...(out !== null ? { out } : {}) });
+    if (owes) hand(n);
+  }
+  // ── B-574d U2b: THE LANDING, by the store writer ──
+  const fileOf = (n) => path.join(DIR, n);
+  const whole = (t) => (typeof t === 'string' && parsed(t) ? t : null);
+  /** the text the hub last knew in the file: what its landing may go over without a word (null: none, or torn bytes, which are kept aside first) */
+  const diskOf = (n) => { const o = owing.get(n); return whole(o ? o.disk : reply ? reply.texts.get(n) : null); };
+  function hand(n) {
+    if (!W) return;
+    W.dirty(fileOf(n), { name: 'usage-readings.write', debounceMs: 0, makeDir: folder === null, onWritten: (good, e) => landed(n, good, e),
+      produce: (o) => { const w = owing.get(n); if (!w) return null; if (skipped.has(n)) return o && o.sync ? null : LATER; w.out = w.text; return w.text; },   // a file that cannot be read: nothing goes over it before a pass reads it again
+      ...(isReading(n) ? { look: { was: () => diskOf(n), found: (f) => foundAt(n, f), aside: usageWrite.TORN_MARK } } : {}) });
+  }
+  /** what another writer had put in the file, met by the thread as ours went over it: entered as an event of that writer's, and what it taught goes with the next text */
+  function foundAt(n, f) {
+    const o = owing.get(n), h = parsed(textOf(n)), t = typeof f.text === 'string' ? parsed(f.text) : null;
+    if (f.torn && f.fresh) log(`[usage-folder] ${PLACE} ${fileWord(n)}: did not parse — its bytes are kept aside beside the file, and what the hub holds is written in their place`);
+    if (!o || !h || !t) return;
+    const obj = o.disk === null ? OTHER.onBase(t, h, { ...(told.get(n) || {}), now: now() }) : OTHER.enter(h, t, { ...(told.get(n) || {}), waits: true, now: now() }).obj;
+    if (!obj || OTHER.same(obj, h)) return;
+    o.text = JSON.stringify(obj); hold(n, o.text); if (own) own.set(n, { text: o.text, replace: true });
+  }
+  /** the writer's word on a text of ours: it is on the disk, or it is not */
+  function landed(n, good, e) {
+    const o = owing.get(n); if (!o) return;
+    const out = o.out; o.out = null;
+    if (good) {
+      if (out == null) return;
+      if (o.code !== null) log(`[usage-folder] ${PLACE} ${fileWord(n)}: saved`);
+      if (o.text === out) owing.delete(n); else { owing.set(n, { text: o.text, disk: out, since: now(), code: null }); hand(n); }
+      return;
+    }
+    const code = String((e && (e.code || e.name)) || 'error');
+    if (code === 'EDROPPED') return;   // the writer's thread was lost with it: owed again by the writer itself, and no word of the disk
+    if (e && e.look === 'unread') { skip(n, { code }); const t = textOf(n); if (t !== null) unreadable.set(n, t); if (reply) reply.texts.delete(n); early.delete(n); return; }   // as a pass that cannot read it: its account is not known until one can, and nothing goes over the file
+    if (o.code === null) log(`[usage-folder] ${PLACE} ${fileWord(n)}: not saved (${code}) — the hub goes by what it holds, and writes it when the storage can`);
+    o.code = code;
+    if (code === 'ENOENT') remake();
+  }
+  /** the folder is gone while the hub runs: made again where its parent is still the disk it was on, never where a share went away */
+  let making = null;
+  function remake() {
+    if (making || folder === null) return;
+    making = fs.promises.stat(path.dirname(DIR)).then((st) => (devOf(st) === folder.dev ? fs.promises.mkdir(DIR, { recursive: true }) : null)).catch(() => { }).finally(() => { making = null; });
   }
   /** what a write, and who asks the disk, is told of one file (usage-cache-write.js heldBy) */
   function holder(n) {
     return {
+      writes: !!W,
+      /** WHAT A WRITE STANDS ON where the landing is the writer's: what is held, never the disk → { state, text | code }, as a read of the file would say · null: no pass has ever answered, the file is asked */
+      base() {
+        if (!W || (!reply && !early.has(n))) return null;
+        if (skipped.has(n)) return { state: 'unreadable', code: skipped.get(n) };
+        const t = textOf(n);
+        return t === null ? { state: 'missing' } : { state: parsed(t) ? 'data' : 'corrupt', text: t };
+      },
+      code: () => { const o = owing.get(n); return o ? o.code : null; },
       stand(state, text) {
         if (!isReading(n)) return null;
         if (state !== 'data') { const own0 = textOf(n); return parsed(own0) ? own0 : null; }
@@ -179,6 +246,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   /** the texts the disk has not, tried again after a pass that answered, one file a loop turn; the first one it refuses again ends the round, and goes last at the next */
   function landOwed() {
     const line = [...owing.keys()]; if (!line.length) return;
+    if (W) { for (const n of line) if (owing.get(n).out == null) hand(n); return; }   // (the writer keeps its own pace behind a refusal)
     const step = () => { const n = line.shift(); if (owing.has(n) && !out.has(n)) {   // a file whose read has not come back is asked nothing on the loop: it waits for a pass that read it
       let ok = false; try { ok = usageWrite.landHeld(path.join(DIR, n)).ok; } catch (e) { log(`[usage-folder] ${PLACE} ${fileWord(n)}: its landing threw (${(e && e.code) || 'error'})`); }
       if (!ok) { const o = owing.get(n); if (o) { owing.delete(n); owing.set(n, o); } return; }
@@ -287,9 +355,18 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   }
   function start() { if (!timer) { timer = setInterval(tick, everyMs); if (timer && timer.unref) timer.unref(); } return api; }
   function stop() { if (timer) { clearInterval(timer); timer = null; } }
-  function noteWritten(n, text, { replace = false } = {}) {
+  function noteWritten(n, text, { replace = false, held = false } = {}) {
     if (typeof n !== 'string' || typeof text !== 'string') return;
     const o = owing.get(n);
+    if (W && (held || (o && o.out != null))) {   // B-574d U2b: a text that is on its way to the disk, or one put there by hand while an older one of ours was
+      const disk = held ? (o ? o.disk : n.endsWith('.json') ? diskOf(n) : null) : text;
+      noteWords(n, text, textOf(n)); missed.delete(n); hold(n, text);
+      if (own) own.set(n, { text, replace: true });   // a pass that is out began before it: it judges nothing of this file
+      const code = held && o ? o.code : null, since = held && o ? o.since : now();
+      if (held && text === disk && !(o && o.out != null)) { owing.delete(n); return; }   // the file says it already
+      owing.set(n, { text, disk, since, code, ...(o && o.out != null ? { out: o.out } : {}) }); hand(n);
+      return;
+    }
     if (o && o.code !== null) log(`[usage-folder] ${PLACE} ${fileWord(n)}: saved`);
     if (!n.endsWith('.json')) { owing.delete(n); return; }
     noteWords(n, text, textOf(n), replace); owing.delete(n); missed.delete(n);
@@ -337,26 +414,43 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   /** the reading files the folder's last reply NAMED, one it could not read among them (its text is not here; the file is): for who asks which
    *  accounts have a file at all */
   const names = () => (reply ? [...new Set([...reply.texts.keys(), ...skipped.keys()])] : []);
-  /** the readings whose text the disk refused, for who shows it: a name → { since, code } (an account's window file is no reading of its own) */
-  const unsaved = () => new Map([...owing].filter(([n, o]) => o.code !== null && isReading(n)).map(([n, o]) => [n, { since: o.since, code: o.code }]));
-  const api = { dir: DIR, via, kept, answer, names, refresh, fresh, tick, start, stop, state, noteWritten, found, holder, unsaved, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
+  /** the readings whose text the disk refused, or has not taken in LATE_MS, for who shows it: a name → { since, code } (an account's window file is no reading of its own) */
+  const unsaved = () => new Map([...owing].filter(([n, o]) => isReading(n) && (o.code !== null || (W && now() - o.since >= lateMs))).map(([n, o]) => [n, { since: o.since, code: o.code || 'not-replying' }]));
+  /** B-574d U2b: who told a person «read» waits for the reading's landing, `ms` at the most → null (it is on the disk) | the code it is not saved by */
+  async function saved(n, { ms = SAVED_MS } = {}) {
+    const said = () => { const o = owing.get(n); return o ? o.code || 'not-replying' : null; };
+    if (!W || !owing.has(n)) { const u = unsaved().get(n); return u ? u.code : null; }
+    return (await W.durable(fileOf(n), { timeoutMs: ms })) && !(owing.has(n) && owing.get(n).code !== null) ? null : said();
+  }
+  /** the names of the files whose newest text is not on the disk: what a stop says it left behind */
+  const notLanded = () => [...owing.keys()];
+  const api = { dir: DIR, lands: !!W, via, kept, answer, names, refresh, fresh, tick, start, stop, state, noteWritten, found, holder, unsaved, saved, notLanded, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
   if (fillSync) {
     // THE BOOT'S ONE SYNCHRONOUS PASS (the boot read this folder synchronously before: the ingestion at setupUsage)
     try {
       const texts = new Map(), at = now(), seen = AGE.stamp(clocks);
       folder = { dev: devOf(fs.statSync(DIR)), id: undefined };   // B-574d U2a N3: the folder this hub reads
-      for (const n of jsonOnly(fs.readdirSync(DIR))) { try { texts.set(n, fs.readFileSync(path.join(DIR, n), 'utf8')); } catch (e) { if (!e || e.code !== 'ENOENT') skip(n, e); } }   // r2120 (2): one unreadable file skipped at the boot too
+      const all = fs.readdirSync(DIR);
+      if (W) {   // B-574d U2b: an account's two window files are read here too, so no ask reads them on the loop later
+        const side = new Map(); let every = true;
+        for (const n of all) if (usageWrite.isWindowFile(n)) { try { side.set(n, fs.readFileSync(path.join(DIR, n), 'utf8')); } catch (e) { if (!e || e.code !== 'ENOENT') every = false; } }
+        usageWrite.keepSidecars(DIR, side, { whole: every });
+      }
+      for (const n of jsonOnly(all)) { try { texts.set(n, fs.readFileSync(path.join(DIR, n), 'utf8')); } catch (e) { if (!e || e.code !== 'ENOENT') skip(n, e); } }   // r2120 (2): one unreadable file skipped at the boot too
       reply = { at, seen, texts, older: new Map() };
       const read = folder; identity().then((id) => { if (read.id === undefined) read.id = id; });   // which one it is, asked at once: a share mounted again before the first pass is the same folder
     } catch (e) { if (e && e.code === 'ENOENT') reply = { at: now(), seen: AGE.stamp(clocks), texts: new Map(), older: new Map() }; else { failed = { at: now(), code: (e && e.code) || 'error' }; sayHeld(`the first read failed (${failed.code})`); } }
   }
   return api;
 }
+/** B-574d U2b: the store writer that lands the readings of every folder asked for from now on (the hub's start, server.js: before the first one is) */
+let landsBy = null;
+function landBy(writer) { landsBy = writer; }
 /** THE one reader of a folder (made at its first ask; `opts` apply then). */
 function forDir(dir, opts) {
   const k = path.resolve(dir);
   let r = readers.get(k);
-  if (!r) { r = create(k, opts); readers.set(k, r); }
+  if (!r) { r = create(k, { writer: landsBy, ...opts }); readers.set(k, r); }
   return r;
 }
 /** the write path's notice (src/usage-cache-write.js): a file the hub wrote replaces its entry in its folder's reply */
@@ -367,4 +461,4 @@ function noteWrittenFile(file, text, opts) {
 usageWrite.onWritten(noteWrittenFile);
 usageWrite.heldBy((file) => { const r = readers.get(path.dirname(file)); return r ? r.holder(path.basename(file)) : null; });
 
-module.exports = { create, forDir, noteWrittenFile, laterOf, EVERY_MS, WAIT_MS };
+module.exports = { create, forDir, landBy, noteWrittenFile, laterOf, EVERY_MS, WAIT_MS };

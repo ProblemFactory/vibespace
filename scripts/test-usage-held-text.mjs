@@ -25,18 +25,17 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
-import { answered } from './lib/status-line-answer.mjs';
+import { toolOver as theTool } from './lib/status-line-answer.mjs';
 import './lib/ledger-asked.mjs';   // ②ᵐ: a guard that has been asked once, its ledger's write landed
 
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), ROOT = scratch('usage-held-text');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
 const W = require(path.join(REPO, 'src/usage-cache-write.js')), F = require(path.join(REPO, 'src/usage-cache-folder.js')), OW = require(path.join(REPO, 'src/usage-other-writer.js')), QM = require(path.join(REPO, 'src/quota-model.js'));
-const TOOL = path.join(REPO, 'data/bin/vibespace-usage'), { ok, report } = checker();
+const { ok, report } = checker();
 const NOW_S = Math.floor(Date.now() / 1000), FIVE = NOW_S + 7200, WEEK = NOW_S + 4 * 86400, KEY = 'sub-aaaa1111', J = JSON.stringify;
 const M = mutantCopies('usage-held-text', REPO), quiet = (fn) => { const o = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => { }; try { return fn(); } finally { [console.log, console.warn, console.error] = o; } };
 
@@ -70,15 +69,7 @@ function world({ first = true, folder = true, share = null, by = F, more = {} } 
   return w;
 }
 const run = () => new Promise((r) => setTimeout(r, 1));   // a new run of the loop: no look is left of the one before
-/** what the REAL tool leaves for a file that holds `text`, rendering `rl` right after an answer: run on a folder of its own */
-let tools = 0;
-function toolOver(text, rl) {
-  const dir = path.join(ROOT, `tool${++tools}`), f = path.join(dir, `${KEY}.json`), link = path.join(dir, 'link'); fs.mkdirSync(dir, { recursive: true });
-  real.writeFileSync(f, text); const old = new Date(Date.now() - 3600e3); fs.utimesSync(f, old, old); fs.symlinkSync(path.join(dir, KEY), link);
-  const p = spawnSync(process.execPath, [TOOL], { input: J(answered(dir, { session_id: 'conv-made', rate_limits: rl })), encoding: 'utf8', env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_LINK: link, HOME: dir }, timeout: 15000 });
-  const out = fs.readFileSync(f, 'utf8'); if (out === text) throw new Error('the tool wrote nothing: ' + (p.stderr || p.status));
-  return out;
-}
+const toolOver = (text, rl) => theTool(ROOT, KEY, text, rl);   // what the REAL tool leaves for a file that holds `text`
 const five = (p) => ({ five_hour: { used_percentage: p, resets_at: FIVE } }), week = (p) => ({ seven_day: { used_percentage: p, resets_at: WEEK } });
 const lane = (o, l) => { const x = QM.lanesOfReading(o).find((r) => r.lane === l); return x ? Math.round(x.usedPct) : null; };
 const inUse = (o) => !!(o && o.overage && o.overage.isUsingOverage);

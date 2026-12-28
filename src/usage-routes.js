@@ -384,6 +384,8 @@ const usageFolder = require('./usage-cache-folder.js').forDir(USAGE_CACHE_DIR, {
 /** B-574d U2a (主开发 r18497): A PRESS WHOSE READING THE DISK REFUSED SAYS SO. The account was read and the hub goes by it, so the answer is a success; it carries
  *  `unsaved`, the disk's code, while the text waits to be written (the page's words: account-wall-words.js refreshUnsavedWords) */
 const readAnswer = (key, body) => { const u = usageFolder.unsaved().get(usageWrite.cacheFileName(key)); return u ? { ...body, unsaved: u.code } : body; };
+/** …and where the landing is the hub's writer's (U2b) the answer waits for it, three seconds at the most: a reading still on its way then is said as not saved yet */
+const tellRead = (tell, key, body) => { if (!usageFolder.lands) { tell(readAnswer(key, body)); return; } usageFolder.saved(usageWrite.cacheFileName(key)).then((code) => tell(code ? { ...body, unsaved: code } : body), () => tell(body)); };
 // B-54e3 U1b: an account's reading for an ANSWER (never a base to write over): the engine's shownUsageCache — this folder's kept reply
 const shownOf = typeof shownUsageCache === 'function' ? shownUsageCache : (key) => usageWrite.readCacheObject(USAGE_CACHE_DIR, key);
 resetClaims.onChange(() => { try { accounts._notify?.(); } catch { } });   // every device redraws at once (the accounts frame re-reads usage)
@@ -1334,7 +1336,7 @@ app.post('/api/usage/refresh', async (req, res) => {
           // enumerating producer (r5) — see refreshViaCliPanel
           authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
         });
-        res.json(readAnswer(hkey2, { success: true, origin: 'device' }));
+        tellRead((b) => res.json(b), hkey2, { success: true, origin: 'device' });
       }).catch((e) => _deviceSaid(e, () => hosts.readRemoteSubOAuth(hid, aid, { by: pressOfReq(req) })).then((token) => {
         _onDemandUsageAt[tkey] = Date.now();
         if (!token) return res.json({ error: 'no currently-valid login for this account on the host — run a session on it there first', code: 'host-no-login' });
@@ -1351,7 +1353,7 @@ app.post('/api/usage/refresh', async (req, res) => {
           // enumerating producer (r5) — see refreshViaCliPanel
           authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
         });
-            res.json(readAnswer(hkey2, { success: true }));
+            tellRead((b) => res.json(b), hkey2, { success: true });
           });
         });
       }).catch((e) => res.json({ error: e?.code === 'host-unreachable'
@@ -1430,7 +1432,7 @@ app.post('/api/usage/refresh', async (req, res) => {
         // enumerating producer (r5) — see refreshViaCliPanel
         authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
       });
-      res.json(readAnswer(hkey1, { success: true, origin: 'device' }));
+      tellRead((b) => res.json(b), hkey1, { success: true, origin: 'device' });
     }).catch((e) => _deviceSaid(e, () => hosts.readRemoteOAuth(hid, { by: pressOfReq(req) })).then((token) => {
       _onDemandUsageAt['host:' + hid] = Date.now(); // stamp only after the probe reached the host
       if (!token) return res.json({ error: 'no currently-valid login token on the host — log in / run claude there first', code: 'host-no-login' });
@@ -1447,7 +1449,7 @@ app.post('/api/usage/refresh', async (req, res) => {
         // enumerating producer (r5) — see refreshViaCliPanel
         authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
       });
-          res.json(readAnswer(hkey1, { success: true }));
+          tellRead((b) => res.json(b), hkey1, { success: true });
         });
       });
     }).catch((e) => res.json({ error: e?.code === 'host-unreachable'
@@ -1467,7 +1469,9 @@ app.post('/api/usage/refresh', async (req, res) => {
       // path; the answer keeps it
       return `not read — ${String((b && b.code) || 'refused').slice(0, 160)}`;
     };
-    res.json = (said) => { const body = said && said.success ? readAnswer(key, said) : said; if (!lined) { lined = true; try { console.log(`[usage] ⟳ ${keyJournal(key)}: ${lineOf(body)}`); } catch { } } return json0(body); };
+    const tell = (body) => { if (!lined) { lined = true; try { console.log(`[usage] ⟳ ${keyJournal(key)}: ${lineOf(body)}`); } catch { } } return json0(body); };
+    let waits = false;   // B-574d U2b: a success that waits for its landing is the answer; nothing else is told meanwhile
+    res.json = (said) => { if (waits) return res; if (!(said && said.success)) return tell(said); if (!usageFolder.lands) return tell(readAnswer(key, said)); waits = true; tellRead(tell, key, said); return res; };
   }
   { const until = backoffFor(key); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }   // r6978: THIS account's backoff only
   // the pause after an old answer says that answer again (主开发 r18193 (4)): nothing was read, so «read less than a minute ago» would be false

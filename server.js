@@ -240,7 +240,7 @@ const USAGE_CACHE_FILE = path.join(__dirname, 'data', 'usage-cache.json');
 // named subscription. This is the ONLY usage source now — VibeSpace makes NO
 // background /api/oauth/usage calls with subscription tokens (that off-CLI
 // automated pattern is what gets Max/Pro accounts banned; see §ban-safety).
-const USAGE_CACHE_DIR = path.join(__dirname, 'data', 'usage-cache');
+const USAGE_CACHE_DIR = path.join(__dirname, 'data', 'usage-cache'); require('./src/usage-cache-folder.js').landBy(require('./src/store-writer.js').storeWriter()); // B-574d U2b: a usage reading reaches the disk on the store writer's thread, never on the loop
 const USAGE_SCANNER_PATH = path.join(__dirname, 'data', 'bin', 'vibespace-usage-scan');
 const PTY_WRAPPER = path.join(__dirname, 'data', 'bin', 'pty-wrapper.js');
 
