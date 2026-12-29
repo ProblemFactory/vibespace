@@ -1412,7 +1412,7 @@ export default {
   "Open login terminal": "打开登录终端",
   "Optional — anyone who can reach this server gets full shell access. A password gates pages, APIs, and terminals.": "可选——任何能访问此服务器的人都可获得完整的 shell 访问权限。密码会保护页面、API 和终端。",
   "Or type a custom answer...": "或输入自定义答案…",
-  "The agent asked something that this chat cannot show ({what}). It was told that nobody answered, and goes on.": "agent 问了一个这个聊天显示不了的问题（{what}）。已告诉它没有人回答，它会继续。",
+  "The agent asked something that this chat cannot show ({what}). The question was declined, and the agent goes on.": "agent 问了一个这个聊天显示不了的问题（{what}）。这个问题已被拒答，agent 会继续。",
   "Not sent: the answer to «{what}» does not fit what was asked. Answer it again.": "未发送：对「{what}」的回答不符合所问的内容。请重新回答。",
   "Not sent: nothing was answered. Pick or type an answer, or press Cancel.": "未发送：什么都没有回答。请选择或输入答案，或点「取消」。",
   "Type your answer": "输入你的回答",

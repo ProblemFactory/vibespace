@@ -5,7 +5,7 @@
  * (Claude's, Codex's), so a form becomes its questions and the answers become the form's content again.
  *   formOf(params)            → { message, questions, fields } | { no: what of it the card cannot draw }. THE WHOLE FORM OR NONE: a part left out in silence would be an answer nobody gave
  *   contentOf(form, answers)  → { content, said, wrong }: `answers` = the card's (by the text of each question). WHAT THE PERSON DID NOT ANSWER IS NOT IN IT, with its default neither; `wrong` = the
- *                               answers that are none for their field (a word where a number is asked), by the question's text: nothing is sent then
+ *                               answers that are none for their field (a word where a number is asked, a text too long for it), by the question's text: nothing is sent then
  * A schema is a flat object of fields: a text; a number; yes or no; one of several (`enum`, or `oneOf` of {const, title}); some of several (an array of those). A text field `<name>_custom` beside a
  * choice is that choice's «or type your own» (OpenCode's spelling). PURE; the wrapper (data/bin/acp-wrapper.js) loads it.
  */
@@ -31,7 +31,8 @@ function formOf(params) {
     const custom = choices && ownText(`${n}_custom`) ? `${n}_custom` : null; let q = text(p.description) || text(p.title) || n; for (let i = 2, one = q; used.has(q); i++) q = `${one} (${i})`; used.add(q);
     const header = text(p.description) && text(p.title) && text(p.title) !== text(p.description) ? text(p.title).slice(0, 60) : '';
     questions.push({ question: q, header, multiSelect: many, options: (choices || []).map(({ label, description }) => ({ label, description })), ...(p.type === 'boolean' ? { yesNo: true } : {}), ...(choices && !custom ? { choicesOnly: true } : {}), ...(must.has(n) || (custom && must.has(custom)) ? {} : { optional: true }) });
-    fields.push({ name: n, custom, question: q, type: many ? 'array' : p.type, choices, min: Number.isFinite(p.minimum) ? p.minimum : null, max: Number.isFinite(p.maximum) ? p.maximum : null });
+    const bound = (k) => (Number.isFinite(p[k]) ? p[k] : null), [lo, hi] = many ? ['minItems', 'maxItems'] : p.type === 'string' ? ['minLength', 'maxLength'] : ['minimum', 'maximum'];
+    fields.push({ name: n, custom, question: q, type: many ? 'array' : p.type, choices, min: bound(lo), max: bound(hi) });   // (a `pattern` or a `format` is the agent's to look at)
   }
   return { message: text(params.message), questions, fields };
 }
@@ -42,15 +43,15 @@ function labelsIn(joined, choices) {
   return choices.filter((c) => got.has(c));
 }
 function contentOf(form, answers) {
-  const content = {}, said = {}, wrong = [], given = obj(answers) || {};
+  const content = {}, said = {}, wrong = [], given = obj(answers) || {}, fits = (f, n) => (f.min === null || n >= f.min) && (f.max === null || n <= f.max);
   for (const f of form.fields) {
     const a = Object.prototype.hasOwnProperty.call(given, f.question) ? given[f.question] : null, v = Array.isArray(a) ? a.map(String).join(', ') : a == null ? '' : String(a).trim(); if (!v) continue;
     const put = (name, value) => { content[name] = value; said[f.question] = v; };
     if (f.choices) {
       const got = f.type === 'array' ? labelsIn(v, f.choices) : (f.choices.filter((c) => c.label === v).slice(0, 1));
-      if (got && got.length) put(f.name, f.type === 'array' ? got.map((c) => c.value) : got[0].value); else if (f.custom) put(f.custom, v); else wrong.push(f.question);
-    } else if (f.type === 'string') put(f.name, v);
-    else { const n = Number(v); if (!Number.isFinite(n) || (f.type === 'integer' && !Number.isInteger(n)) || (f.min !== null && n < f.min) || (f.max !== null && n > f.max)) wrong.push(f.question); else put(f.name, n); }
+      if (got && got.length && (f.type !== 'array' || fits(f, got.length))) put(f.name, f.type === 'array' ? got.map((c) => c.value) : got[0].value); else if (f.custom && !(got && got.length)) put(f.custom, v); else wrong.push(f.question);
+    } else if (f.type === 'string') { if (fits(f, v.length)) put(f.name, v); else wrong.push(f.question); }
+    else { const n = Number(v); if (!Number.isFinite(n) || (f.type === 'integer' && !Number.isInteger(n)) || !fits(f, n)) wrong.push(f.question); else put(f.name, n); }
   }
   return { content, said, wrong };
 }

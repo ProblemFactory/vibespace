@@ -2131,7 +2131,7 @@ class ChatRenderers {
       const icon = toolCardIcon(block.toolName);
       const fp = block.input?.file_path || '';
       const isFileOp = ['Edit', 'Write', 'Read'].includes(block.toolName);
-      const neverRan = !!msg.permission?.skipped, isPending = msg.status === 'pending' && !neverRan;   // (a tool that was skipped neither runs nor was interrupted: its card's head says what it is)
+      const neverRan = !!msg.permission?.skipped || !!msg.permission?.ownCard, isPending = msg.status === 'pending' && !neverRan;   // (a tool that was skipped neither runs nor was interrupted: its card's head says what it is; nor does a question that no call stands behind)
       // A RUNNING `clock.sleep` (2.369.58): a deliberate wait, shown as what it
       // is. Without this the agent went silent for up to 20 minutes behind a
       // generic spinner and read as a hang. The row carries its own deadline
@@ -2174,12 +2174,12 @@ class ChatRenderers {
     // lane agy-subagent-cards: a harness whose subagents show nothing beyond the row SAYS so on it (caps.subagents 'none')
     if (!(msg.taskInfo && msg.taskInfo.subId) && subagentView(this.backend) === 'none' && isSubagentToolRow(block, msg)) html += `<div class="chat-sub-none">${escHtml(t('This harness shows no subagent details'))}</div>`;
     if (msg.cardReading && msg.cardReading !== 'again' && !(msg.taskInfo && msg.taskInfo.subId)) html += `<div class="chat-sub-none chat-sub-reading">${escHtml(t('The card of this subagent is still being read'))}</div>`;   // row B-512b: the history never waits for it; the card takes this row when it is read
-    const skipped = !!msg.permission?.skipped;   // (a tool that never ran: no tick, and what became of it stays on its card)
+    const own = !!msg.permission?.ownCard, skipped = !!msg.permission?.skipped || (own && msg.permission.resolved !== 'allowed');   // (a tool that never ran: no tick, and what became of it stays on its card; a question with a card of its own: what was answered stays, and one that nobody answered has no tick)
     const toolLabel = msg.toolStatus === 'error' ? (callEnd(block, msg.permission)?.icon || '\u2717') : skipped && msg.status !== 'pending' ? '\u2717' : msg.status === 'pending' ? UI_ICONS.hourglass : '\u2713';
     this.wrapMsg(el, 'tool', toolLabel, html);
 
     // Permission overlay — only for pending or denied (resolved+complete = no overlay needed)
-    if (msg.permission && (skipped || !(msg.permission.resolved === 'allowed' && msg.status === 'complete' && !msg.permission.denyLate))) {   // a Deny that came too late stays said (B-3082)
+    if (msg.permission && (skipped || own || !(msg.permission.resolved === 'allowed' && msg.status === 'complete' && !msg.permission.denyLate))) {   // a Deny that came too late stays said (B-3082)
       this.renderPermissionOverlay(el, msg);
     }
     // A HELPER's asks on its Agent card (lane S1)
@@ -2919,6 +2919,8 @@ class ChatRenderers {
 
       const selections = new Map();
       const origInput = msg.permission.input || {};
+      const lead = String(msg.permission.message || origInput.message || '');   // what the agent, or a server of its tools, says above its questions: it may be the question itself
+      if (lead && !questions.some((q) => q.question === lead)) prompt.appendChild(Object.assign(document.createElement('div'), { className: 'chat-ask-header', textContent: lead }));
       let currentPage = 0;
 
       // Build pages \u2014 one per question

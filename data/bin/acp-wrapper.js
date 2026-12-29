@@ -912,12 +912,12 @@ function resolveForm(msg, key, p) {
   }
   done({ action: 'accept', content: r.content }, 'answered', r.said);
 }
-/** …and the question itself: `elicitation/create`, a form. One that the card cannot draw whole is declined at once, and the chat says so: the agent goes on, and nobody waits for an answer that nobody was asked for */
+/** …and the question itself: `elicitation/create`, a form. One that the card cannot draw whole is declined at once, and the chat says so: the agent goes on */
 function askForm(id, params) {
   const key = String(id), form = FORM.formOf(params), call = typeof params.toolCallId === 'string' && params.toolCallId ? params.toolCallId : null;
   if (form.no) {
     reply(id, { action: 'decline' });
-    const what = String(form.no).slice(0, 120); notice('error', `The agent asked something that this chat cannot show (${what}). It was told that nobody answered, and goes on.`, 'ask-not-shown', { says: { code: 'acp-ask-not-shown', what } }); return;
+    const what = String(form.no).slice(0, 120); notice('error', `The agent asked something that this chat cannot show (${what}). The question was declined, and the agent goes on.`, 'ask-not-shown', { says: { code: 'acp-ask-not-shown', what } }); return;
   }
   const ask = { requestId: key, sessionId: params.sessionId || meta.sessionId, toolCall: call ? { toolCallId: call } : null, askId: `ask-${Date.now().toString(36)}-${key}`, message: form.message, questions: form.questions, options: [] };
   pendingPermissions.set(key, { id, form, ask }); meta.pendingRequests[key] = { id, method: 'elicitation/create', toolCallId: call, options: [] };

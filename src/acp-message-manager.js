@@ -426,8 +426,8 @@ class AcpMessageManager extends MessageWindow {
     this._currentRk = AcpMessageManager.recordKey(record);
     this._currentTs = toTs(record.ts || record.timestamp);
     this._currentLine = Number.isFinite(record.__line) ? record.__line : null;
-    // the ws-handler echoes its own permission-response frame into the stream
-    if (record.type === 'permission-response') { this._resolvePermission(String(record.requestId), record.approved ? 'allowed' : 'denied', emit, record.optionId || null); return; }
+    // the ws-handler echoes its own permission-response frame into the stream. A form's is the wrapper's to settle (主开发 r19496): it says what was answered, or asks again; the echo is what the page sent before anybody looked at it
+    if (record.type === 'permission-response') { const p = this.pendingApprovals.get(String(record.requestId)); if (p && p.permission.askId) return; this._resolvePermission(String(record.requestId), record.approved ? 'allowed' : 'denied', emit, record.optionId || null); return; }
     if (record.type !== 'acp') return;
     switch (record.kind) {
       case 'session': return this._processSession(record, emit);
@@ -1193,9 +1193,11 @@ class AcpMessageManager extends MessageWindow {
     if (rec.ts && !(Array.isArray(rec.questions) && rec.via)) { const k = `${rec.ts} ${this._currentRk}`; if (this._asksDrawn.has(k)) return; this._asksDrawn.add(k); }
     const isNew = !!tc.toolCallId && !this.toolCards.has(tc.toolCallId), whole = isNew && !!rec.skipped;   // the card of a tool that was skipped goes out with its ask on it: a page that draws it first and hears of the ask after it says «running…»
     if (isNew) this._toolCall({ ...tc, status: tc.status || 'pending' }, emit, whole);
-    const own = !tc.toolCallId && typeof rec.askId === 'string' && rec.askId ? rec.askId : '';   // a question that no call of the agent's stands behind: a card of its own, found again by this when it is asked once more
-    const msgId = tc.toolCallId || own ? this.toolCards.get(tc.toolCallId || own) : null;
-    let existing = msgId ? this.messageIndex.get(msgId) : null; if (existing?.permission && own) this.pendingApprovals.delete(String(existing.permission.requestId));
+    // a question that no call of the agent's stands behind, or whose call has another one open: a card of its own, found again by its `askId` when it is asked once more
+    const askId = typeof rec.askId === 'string' ? rec.askId : '', onCall = askId && tc.toolCallId ? this.messageIndex.get(this.toolCards.get(tc.toolCallId))?.permission : null;
+    const own = askId && (!tc.toolCallId || this.toolCards.has(askId) || (onCall && !onCall.resolved && onCall.askId !== askId)) ? askId : '';
+    const cardKey = own || tc.toolCallId, msgId = cardKey ? this.toolCards.get(cardKey) : null;
+    let existing = msgId ? this.messageIndex.get(msgId) : null; if (askId && existing?.permission?.askId === askId) this.pendingApprovals.delete(String(existing.permission.requestId));   // (asked once more, under another id)
     // ASK cards (S9 remainder, B-eac2): a record carrying `questions` is the
     // harness-neutral "the agent is asking the user something" shape claude's
     // AskUserQuestion already renders (kind 'user_input'), not an approval.
@@ -1204,9 +1206,10 @@ class AcpMessageManager extends MessageWindow {
     const permission = ask ? {
       requestId: rec.requestId,
       toolName: existing?.toolName || 'AskUserQuestion',
-      input: existing?.content?.[0]?.input || (own ? { questions: ask, ...(rec.message ? { title: String(rec.message).slice(0, 400) } : {}) } : inputOf(tc)),
+      input: existing?.content?.[0]?.input || (own ? { questions: ask } : inputOf(tc)),
       questions: ask,
-      ...(own ? { ownCard: true } : {}),   // its card is over with the answer
+      ...(askId ? { askId } : {}), ...(own ? { ownCard: true } : {}),   // (its card is over with the answer)
+      ...(rec.message ? { message: String(rec.message).slice(0, 2000) } : {}),   // what the agent says above its questions
       resolved: rec.resolved || null,
       selectedAnswers: rec.answers && typeof rec.answers === 'object' ? rec.answers : undefined,
       via: rec.via || null,                 // which lane answers it (e.g. 'opencode-serve')
@@ -1227,8 +1230,8 @@ class AcpMessageManager extends MessageWindow {
       ...(rec.skipped ? { skipped: skippedOf(rec.skipped) } : {}),
     };
     if (!existing) {
-      existing = this._create({ role: 'tool', status: 'pending', content: [{ type: 'tool_call', toolCallId: tc.toolCallId || own || requestId, toolName: permission.toolName, input: permission.input }], toolCallId: tc.toolCallId || own || requestId, toolName: permission.toolName, permission });
-      if (tc.toolCallId || own) this.toolCards.set(tc.toolCallId || own, existing.id);
+      existing = this._create({ role: 'tool', status: 'pending', content: [{ type: 'tool_call', toolCallId: cardKey || requestId, toolName: permission.toolName, input: permission.input }], toolCallId: cardKey || requestId, toolName: permission.toolName, permission });
+      if (cardKey) this.toolCards.set(cardKey, existing.id);
       // an ALREADY-resolved card (a store replay of an answered ask) is not
       // pending — leaving it in the map would let a stray response echo flip
       // a historical answer
