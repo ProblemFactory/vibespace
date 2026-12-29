@@ -28,6 +28,7 @@ export const lostWords = (names, unsure = false, stays = []) => [Array.isArray(n
 
 const NO = {
   title_missing: () => t('Give the team a name first'),
+  too_long: (r) => t('Too long by {over}: at most {max} characters here. Nothing was sent; what you wrote stays in its box', { over: (Number(r.chars) || 0) - (Number(r.max) || 0), max: Number(r.max) || 0 }),   // (r19123: as too-long.js says it, which only a page can load)
   cannot_lead: (r) => t('That conversation cannot lead: {why}', { why: cannotLead(r) || r.error || '' }),
   in_other_team: (r) => t('That conversation is of the team “{team}”, and a conversation is of one team alone. Take it out of there first.', { team: r.team || '' }),
   members_elsewhere: () => t('This team stays where it is: some of its conversations are of another team by now. Take them out of here, or out of there, first.'),

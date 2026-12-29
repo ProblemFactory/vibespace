@@ -84,7 +84,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   /** …with the team `id` in it */
   const teamIn = (act, id) => { const h = store(act); if (!h.ok) return h; const team = h.tk.ledOf(id); return team ? { ok: true, tk: h.tk, team, raw: h.tk.get(id) } : no('no_team', 'that Task Group is no team, or it is not there any more'); };
   /** what the store refuses by a code is this act's answer; a fault of the program is none */
-  const asked = (fn) => { try { return { ok: true, v: fn() }; } catch (e) { if (e && typeof e.code === 'string') return no(e.code, e.message, { ...(e.team ? { team: e.team } : {}), ...(e.teamId ? { teamId: e.teamId } : {}) }); throw e; } };
+  const asked = (fn) => { try { return { ok: true, v: fn() }; } catch (e) { if (e && typeof e.code === 'string') return no(e.code, e.message, { ...(e.team ? { team: e.team } : {}), ...(e.teamId ? { teamId: e.teamId } : {}), ...(e.code === 'too_long' ? { field: e.field, max: e.max, chars: e.chars } : {}) }); throw e; } };
   const landed = async (tk) => ((await tk.persisted()) ? {} : { notOnDisk: true });
 
   // ── WHO CAN LEAD ──
