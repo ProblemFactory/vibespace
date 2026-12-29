@@ -339,7 +339,7 @@ function fail(res, e) {
   // B-f7ab verify r2 (LOW): a key minted by THIS call rides a refused answer too (`res.locals.minted`, set by needKey) — the
   // agent's first command may be refused (not_owner, launch_failed…) and it still needs to know nothing needs restarting
   // lane remote-profile-start: a machine's refusal keeps the user's one command (`step`) — never on an agent's route
-  res.status(STATUS[code] || 500).json({ error: agentRoad ? agentSafeText(String(e?.message || e), e?.failed) : String(e?.message || e), code, ...(typeof e?.word === 'string' && e.word ? { word: e.word } : {}), ...(e?.holders ? { holders: e.holders } : {}), ...(e?.why ? { why: e.why } : {}), ...(!agentRoad && e?.group ? { group: e.group } : {}), ...(!agentRoad && e?.computer ? { computer: e.computer, ...(e.oldWay === true ? { oldWay: true } : {}) } : {}), ...(e?.remedy ? { remedy: e.remedy } : {}), ...(e?.step && !/^\/api\/agent\//.test(String((res.req && res.req.path) || '')) ? { step: e.step } : {}), ...(res.locals && res.locals.minted ? { minted: res.locals.minted } : {}),
+  res.status(STATUS[code] || 500).json({ error: agentRoad ? agentSafeText(String(e?.message || e), e?.failed) : String(e?.message || e), code, ...(typeof e?.word === 'string' && e.word ? { word: e.word } : {}), ...(e?.holders ? { holders: e.holders } : {}), ...(e?.why ? { why: e.why } : {}), ...(!agentRoad && e ? require('../browser-profiles.js').refusalSays(e) : {}), ...(e?.remedy ? { remedy: e.remedy } : {}), ...(e?.step && !/^\/api\/agent\//.test(String((res.req && res.req.path) || '')) ? { step: e.step } : {}), ...(res.locals && res.locals.minted ? { minted: res.locals.minted } : {}),
     // P4 (§7.4): a refusal carries its ACTIONABLE way out (`action.openIntegration`), the ways out of a refused downgrade, and whether one human confirmation would do
     // MULTIVIEW D4: WHICH cap refused (this conversation's own, or the machine's) + the counts — never another session's name
     ...(e?.scope ? { scope: e.scope } : {}), ...(Number.isFinite(e?.others) ? { others: e.others } : {}), ...(Number.isFinite(e?.capOwn) ? { own: e.capOwn, cap: e.capOf } : {}),
@@ -1168,6 +1168,8 @@ router.post('/api/browser/adopt', async (req, res) => {
     // directory moved, its browser stopped, its logins every conversation's) for "a new, empty profile"
     const form = req.body && (req.body.form === 'keep' || req.body.form === 'empty') ? req.body.form : null;
     if (form && (form === 'keep') !== !!(plan.keep && be)) return res.status(409).json({ code: 'adopt_form_changed', form, now: plan.keep && be ? 'keep' : 'empty', error: `this conversation's browser ${plan.keep && be ? 'now keeps its own directory (its logins would become the profile)' : 'no longer keeps a directory of its own (the profile would be a new, empty one)'} — not what the dialog showed; nothing was created — open "New persistent profile…" again` });
+    // (rows B-1c15, B-5418) one that this very conversation, for which it is made, could not use: a paired computer leaves it out, or the list that is sent with it does. Asked what the pick below asks, BEFORE anything is made or moved: by then a profile stood that nobody was told of, and whose name was taken
+    pickRefused(k, { label: req.body?.label, exitVia: plan.keep && be ? null : req.body?.exitVia, ...useOpts }, f);
     if (plan.keep && be) {
       const kr = adoptKeepRefusal(req.body); // verify r1 (F7): the dialog's browser / machine / build are never dropped in silence
       if (kr) return res.status(409).json({ error: kr.error, code: kr.code, asks: kr.asks });
@@ -1184,8 +1186,6 @@ router.post('/api/browser/adopt', async (req, res) => {
       // rung D with keeping off / a fenced one (no directory of its own), N, none, H:
       // the honest form is an EMPTY profile, said plainly (§3.2.5)
       const { sessionId: _s, use: _u, label: _l, form: _f, ...fields } = req.body || {}; // (verify r2: `form` is the dialog's, never a profile field)
-      // row B-1c15: by a paired computer that does not lend its network to this very conversation, for which the profile is made: refused BEFORE it is made (the pick below refuses too, and by then a profile stood that nobody was told of, and whose name was taken)
-      if (fields.exitVia != null && typeof k.exitRefusal === 'function') { const no = k.exitRefusal({ label: req.body?.label, exitVia: fields.exitVia }, f); if (no) throw Object.assign(new Error(no.error), { code: no.code }); }
       profile = k.createProfile({ ...fields, label: req.body?.label }, { ...all, ...useOpts });
       note = 'this session\'s browser had no directory of its own to adopt (rung ' + (variant || 'none') + '), so an EMPTY persistent profile was created — the login you just completed was NOT saved; the next browser command opens the new profile and you log in once more';
     }
@@ -1693,6 +1693,8 @@ function pinAnswer(k, f, ref, o = {}) {
   clearPinnedDir(k, f).catch((e) => console.warn(`[browser] ${f.browserKey}: its indirection was not looked at (${(e && e.code) || 'unknown'})`));
   return answer;
 }
+/** A PICK THAT WOULD NOT LET THE CONVERSATION IN, for its Task Group is left out or the computer the profile goes out by leaves it out, is refused by that name before anything is written (rows B-1c15, B-5418; `what`: a profile's id, or one that is about to be made). A list that cannot be read is no such answer */
+function pickRefused(k, what, f) { const no = typeof k.onListRefuses === 'function' ? k.onListRefuses(what, f.browserKey, f) : null; if (no && !no.unknown) throw Object.assign(new Error(no.error), { code: no.code, ...require('../browser-profiles.js').refusalSays(no) }); }
 function pinNow(k, f, ref, { by = 'agent', quiet = false } = {}) { // lane browser-propose: `quiet` = a user pin whose telling rides the caller's own message (the approved proposal) — no second notice
   const B = require('../browser-profiles.js');
   let p = null;
@@ -1705,7 +1707,7 @@ function pinNow(k, f, ref, { by = 'agent', quiet = false } = {}) { // lane brows
     if (!p) throw Object.assign(new Error(`no profile ${ref}`), { code: 'not-found' });
     if (p.ambiguous) throw Object.assign(new Error(`"${ref}" names ${p.ambiguous.length} profiles — use the id`), { code: 'ambiguous' });
   }
-  if (p && by === 'user' && typeof k.onListRefuses === 'function') { const no = k.onListRefuses(p.id, f.browserKey, f); if (no && !no.unknown && (no.code !== 'excepted' || no.group)) throw Object.assign(new Error(no.error), { code: no.code, ...(no.group ? { group: no.group } : {}), ...(no.computer ? { computer: no.computer } : {}), ...(no.oldWay ? { oldWay: true } : {}) }); }   // rows B-1c15, B-5418: a pick that would not let it in, for the computer it goes out by leaves it out or its Task Group is left out: said by that name, and nothing is written. (A copy that waits is told until when: `waits`)
+  if (p && by === 'user') pickRefused(k, p.id, f);
   const before = k.setFor(f.browserKey);
   const prevPin = k.pinFor(f.browserKey);
   const pin0 = k.setPin(f.browserKey, p ? p.id : null, { origin: 'chosen', by: by === 'user' ? 'user' : 'agent', taskIds: Array.isArray(f.taskIds) ? f.taskIds : null, groupsUnreadable: !!f.groupsUnreadable });

@@ -2528,10 +2528,11 @@ class CodexMessageManager extends MessageWindow {
     }
     if (type === 'task_complete' || type === 'turn_aborted' || type === 'task_failed') {
       // (a failure that names no turn is a report in the middle of one, a line that could not be queued, a word of the server's: what the agent writes goes on, and the turn's own end comes)
-      const over = type !== 'task_failed' || !!event.turn_id || !this._turnRunning;
+      // (…and an end that names a turn begun before the one that runs is that one's, read late: the program's file and the wrapper's stream each tell it)
+      const named = String(event.turn_id || ''), before = named && named !== this._turnNow && this._placeOf(named) < this._placeOf(this._turnNow), over = !this._turnRunning || (named ? !before : type !== 'task_failed');
       if (over) this._turnRunning = false; // lane touch-chip-cause r3: the turn ended (codex's own fact)
       this._turnNamed(this._itemTurn = String(event.turn_id || '')); if (type === 'task_failed') this._compacting.length = 0;   // B-437e unit 3a: the line of its end is its own
-      if (over) this._finalizeStreaming(emit, { includeReasoning: true });
+      if (over || event.will_retry === true) this._finalizeStreaming(emit, { includeReasoning: true });   // (what the program tries again it writes anew, under another id: the half it had is not gone on with)
       if (type === 'task_failed') {
         const refusal = refusalBy(this._refusalOf, event);
         // 主开发 r13471 B3 (narrow): ONE REFUSAL, ONE CARD. The wrapper forwards the app-server's error notification AND the failed turn's
@@ -2560,7 +2561,7 @@ class CodexMessageManager extends MessageWindow {
         });
         if (emit) this._emit({ op: 'create', message: msg });
       }
-      if (emit) this._emit({ op: 'meta', subtype: 'turn_complete', data: { cost: 0, modelUsage: null } });
+      if (emit && over) this._emit({ op: 'meta', subtype: 'turn_complete', data: { cost: 0, modelUsage: null } });
       return;
     }
 

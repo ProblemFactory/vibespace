@@ -2496,6 +2496,8 @@ function usePatchVerdict({ profile, use, knownTask = () => false, knownKey = () 
   if (sv.mode === 'all') return { ok: true, row: { to: [{ kind: 'everyone' }, ...who.out], except: ex.out }, now: { mode: 'all', ...(who.wire.length ? { kept: who.wire } : {}) } };
   return { ok: true, row: { to: who.out.length ? who.out : kept, except: ex.out }, now: { mode: 'only', who: who.wire } };
 }
+/** what a refusal of onListRefuses (src/server/browser-keeper.js) says to the person's page beside its code */
+const refusalSays = (no) => ({ ...(no.group ? { group: no.group } : {}), ...(no.under ? { under: true } : {}), ...(no.computer ? { computer: no.computer } : {}), ...(no.oldWay ? { oldWay: true } : {}) });
 /** THE PICK WRITES THE LIST: the row a user's pick of this profile for conversation `conversationKey` leaves — the list
  *  plus that conversation (and, lane grants-unify, without it among the exceptions — the user's own pick lifts it), or
  *  null when nothing needs writing (every conversation may, it is already listed, the record has no list / an unreadable
@@ -4174,7 +4176,7 @@ module.exports = {
   remoteSessionRefusal, ownRow, agentLeaseRow, agentDigestView, // identity verify r2 (2026-09-28): a remote session never uses a profile; the agent's digest
   freshBrowserKey, FRESH_KEY_TRIES, // identity verify r4 (2026-09-28): the fresh-key rule — a key the store still names is never minted again
   agentBrowserView, agentAnswerView, echoesOf, BELT_EXCEPTIONS, MASKED_KEY, MASKED_ID, KEY_IN_TEXT_RE, BELT_MAX_DEPTH, // identity verify r3 (2026-09-28): the browser record's view + THE SERVER BELT every agent answer passes
-  useStamp, useBaseVerdict, useShapeVerdict, usePatchVerdict, rowWithConversation, rowWithEntry, rowForCreate, ownerForWrite, migrateWhoList,
+  useStamp, useBaseVerdict, useShapeVerdict, usePatchVerdict, refusalSays, rowWithConversation, rowWithEntry, rowForCreate, ownerForWrite, migrateWhoList,
   useOfRows, whoOfEntry, grantRowOf, judgedRowsOf, exceptEntryOf, exceptedRefusal, isUseKey,   // lane grants-unify; exceptEntryOf: unit what-it-may-use
   ownsLiveBrowser, conversationOwnCount, ephemeralHolderRefusal,
 };

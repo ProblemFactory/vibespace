@@ -71,8 +71,9 @@ const keptLinkRefused = (r) => !!r && r.code === 'bad_principal' && /the linked 
 /** AN ASK THAT IS NOT FILED, for its yes could give nothing: `no` = what the next command would hear with this conversation on the list (browser-keeper onListRefuses) → why, for the agent, or null: file it. The paired computer
  *  is not named: only whoever may go out by it is told which it is (row B-1c15) */
 function firstElsewhere(ref, no) {
-  const why = no && no.code === 'exit_not_allowed' ? 'this browser profile goes out by a paired computer of the user\'s, and that computer does not lend its network to this conversation, so the profile alone would not let you browse with it — ask in words (`vibespace-ask` without --grant): the user opens it under «Who can use it?» on that computer first'
-    : no && no.code === 'excepted' && no.group ? `this conversation is in the Task Group "${no.group}", which the user left out of this browser profile, and a yes to one conversation does not lift that — ask in words (\`vibespace-ask\` without --grant): the user takes the group out of the profile's Except list first` : null;
+  const why = no && no.code === 'exit_not_allowed' && no.oldWay ? 'the browser of this profile that runs now still goes out by a paired computer of the user\'s that does not lend its network to this conversation; from its next start it goes out as the profile says — ask in words (`vibespace-ask` without --grant): the user stops that browser in the Agent browser panel first'
+    : no && no.code === 'exit_not_allowed' ? 'this browser profile goes out by a paired computer of the user\'s, and that computer does not lend its network to this conversation, so the profile alone would not let you browse with it — ask in words (`vibespace-ask` without --grant): the user opens it under «Who can use it?» on that computer first'
+    : no && no.code === 'excepted' && no.group ? `this conversation is in ${no.under ? 'a Task Group under' : 'the Task Group'} "${no.group}", which the user left out of this browser profile, and a yes to one conversation does not lift that — ask in words (\`vibespace-ask\` without --grant): the user takes the group out of the profile's Except list first` : null;
   return why && `--grant browser:${ref}: ${why}; nothing was filed`;
 }
 

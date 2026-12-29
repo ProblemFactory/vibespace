@@ -525,7 +525,7 @@ export function inboxModel(app) {
     return postReply(rec.id, grantReplyText({ label, profileId: pid, already: !!plan.already }), {
       shown: itemShown,   // r10866: the closing reply judged on the same drawn copy
       movedSaid: (why) => t('{label}: this conversation may use it now — but the agent could not be told: {why}', { label, why }),   // r10866: the grant DID land: said with it
-      sentToast: plan.already ? t('{label} was already open to this conversation — the agent was told', { label }) : placeDone(rec, 'grant', { alone }) || t('{label}: this conversation may use it now — the agent was told', { label }),
+      sentToast: (plan.already ? t('{label} was already open to this conversation — the agent was told', { label }) : placeDone(rec, 'grant', { alone }) || t('{label}: this conversation may use it now — the agent was told', { label })) + (plan.waits ? ' · ' + t('not until this copy’s own conversation is known') : ''),
     });
   };
   /** lane setting-doors pick 2 — A PROPOSED CHANGE, TAKEN IN ONE PRESS: the owner's page POSTs the change the item carries (its key,

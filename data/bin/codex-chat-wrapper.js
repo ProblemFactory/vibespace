@@ -1665,6 +1665,8 @@ function handleNotification(method, params) {
       codexErrorInfo: params?.codexErrorInfo ?? params?.codex_error_info ?? params?.error?.codexErrorInfo ?? params?.error?.codex_error_info ?? null,
       resetsAt: params?.resetsAt ?? params?.resets_at ?? params?.error?.resetsAt ?? params?.error?.resets_at ?? null,
       rateLimits: params?.rateLimits ?? params?.rate_limits ?? params?.error?.rateLimits ?? null,
+      // (its turn, and whether the program tries again by itself, where the notification says so. Never as `turn_id`: that word is a turn's own end)
+      ...(params?.turnId ? { in_turn: String(params.turnId) } : {}), ...(typeof params?.willRetry === 'boolean' ? { will_retry: params.willRetry } : {}),
     });
   }
 }
