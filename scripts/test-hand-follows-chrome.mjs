@@ -90,7 +90,7 @@ const STYLED_MAX = 100, TIMES_MAX = 2, judged = (s) => ({ elements: s.elements =
 const picture = async (name, clip) => { const r = await P.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64')); console.log(`  picture ${name}`); };
 try {
   await hub.ready(); const target = await waitPageTarget(CDP, { polls: 60, everyMs: 250, child: chrome }); P = await open(target.webSocketDebuggerUrl); B = await open((await (await fetch(`http://127.0.0.1:${CDP}/json/version`)).json()).webSocketDebuggerUrl);
-  await P.send('Runtime.enable'); await P.send('Page.enable'); await P.send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  await P.send('Runtime.enable'); await P.send('Page.enable'); await P.send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] });   // (a machine with no mouse says «hover: none», and the strip takes no pointer there)
   const now = await scene(), is = judged(now); console.log('  measured ' + J(now));
   console.log('① the strip');
   ok(now.known >= TURNS && now.fewKnown >= 60, `the long conversation's strip knows all of its ${now.known} turns, the ordinary one's its ${now.fewKnown}`, now);

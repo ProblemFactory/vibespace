@@ -6271,8 +6271,13 @@ class ChatView {
       this._scrollElStable(targetEl);
     }
     if (this._search?.hasHighlight) this._search.applyHighlightLayer();
+    this._placeShown();
     return true;
   }
+
+  /** …where this window stands in the list is said beside it: the strip's own mark of it, and the pill. A jump's scrolls are the page's, and the scroll
+   *  handler, which says it otherwise, passes those by: both showed the place before the jump until the reader scrolled (r19473) */
+  _placeShown() { this._chatMinimap?.setViewport?.(this._windowStart, this._windowEnd, this._total); this._updatePosIndicator(); }
 
   // Jump to the bottom of the conversation. `user:false` = the resume re-tail
   // calling it on the reader's behalf — it must not stamp a navigation (that
@@ -6371,6 +6376,7 @@ class ChatView {
     this._setPinned(true, 'jumpToBottom');
     this._releaseTailHold(hold);   // pinned at the tail now: the held echo renders below the slab
     this._atEndAgain?.();
+    this._placeShown();
     if (this._search?.hasHighlight) this._search.applyHighlightLayer();
     if (land && land()) return true;    // a landing landed at the tail (it scrolled and unpinned itself)
 

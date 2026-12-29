@@ -323,6 +323,8 @@ function holdKit() {
 // ── 3d. THE STRIP ITSELF, AS A HAND MEETS IT (主开发 r19473): the label and the lit mark under the pointer, the window's own place, a drag by time, a touch screen, a theme that changes. Trusted input, and the colour is read off a picture:
 // what stands in the page's tree says nothing of what is painted
 {
+  // (a machine with no mouse says «hover: none», and the strip then takes no pointer, as on a touch screen: which of the two this page has is said here)
+  const hand = (touch) => cdp('Emulation.setEmulatedMedia', { features: touch ? [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] : [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] }); await hand(false);
   const mouse = (type, x, y, more = {}) => cdp('Input.dispatchMouseEvent', { type, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, button: type === 'mouseMoved' ? 'none' : 'left', ...more });
   const STRIP = `const mm = window.__view._chatMinimap, strip = mm._minimap, box = strip.getBoundingClientRect(), own = mm._turnMap.filter((t) => t.role === 'user');`;
   const at = (k) => evaljs(`(() => { ${STRIP} const t = own[${k}]; return { n: own.length, x: box.right - 3, y: box.top + (t.startIdx / mm._total) * box.height + 1, top: box.top, bottom: box.bottom, height: box.height }; })()`);
@@ -333,10 +335,10 @@ function holdKit() {
   check('3d: …and one mark is lit, that message\'s', rows.every(({ p, s }) => s.lit.length === 1 && Math.abs(s.lit[0].y - p.y) <= 4 && s.lit[0].h >= 3), JSON.stringify(rows.map((r) => r.s.lit)));
   await mouse('mouseMoved', rows[0].p.x - 300, rows[0].p.y); await sleep(80); const gone = await seen(); check('3d: gone once the pointer has left', !gone.shown && gone.lit.length === 0, JSON.stringify(gone));
 
-  // the window's own place on the strip follows the list
+  // the window's own place on the strip follows a jump (its scrolls are the page's own: it stood where it was till the reader scrolled)
   const thumbAt = async (frac) => { await evaljs(`window.__view.jumpToIndex(Math.floor(window.__view._total * ${frac})).then(() => 1)`); await sleep(1300); return evaljs(`(() => { ${STRIP} const r = mm._thumb.getBoundingClientRect(), v = window.__view; return { top: (r.top - box.top) / box.height, bottom: (r.bottom - box.top) / box.height, from: v._windowStart / v._total, to: v._windowEnd / v._total, pointer: getComputedStyle(mm._thumb).pointerEvents }; })()`); };
   const t1 = await thumbAt(0.3), t2 = await thumbAt(0.7), near = (t) => Math.abs(t.top - t.from) < 0.02 && t.bottom >= Math.min(1, t.to) - 0.02 && t.bottom <= 1.01 && t.bottom - t.top >= 0.049;
-  check('3d: the place of what is loaded stands on the strip, and moves with the list', near(t1) && near(t2) && t2.top - t1.top > 0.2 && t1.pointer === 'none', JSON.stringify([t1, t2]));
+  check('3d: the place of what is loaded stands on the strip, and moves with a jump', near(t1) && near(t2) && t2.top - t1.top > 0.2 && t1.pointer === 'none', JSON.stringify([t1, t2]));
 
   // by time: the whole file's map, a press and a drag along it; each gives the row itself, at most one in 150 ms, and the release ends it wherever it falls
   const T0 = Date.UTC(2026, 0, 5, 9), MIN = 60e3, WHENS = [0, 10, 20, 60, 100];
@@ -346,7 +348,7 @@ function holdKit() {
   for (let i = 0; i <= 24; i++) { await mouse('mouseMoved', box.x, yOf(0.25 + 0.5 * i / 24), { buttons: 1 }); await sleep(25); } await sleep(220); const dragged = await went();
   await mouse('mouseMoved', box.x - 400, yOf(0.65), { buttons: 1 }); await mouse('mouseReleased', box.x - 400, yOf(0.65), { clickCount: 1 }); await sleep(60); const after = await seen(), n = (await went()).length; await mouse('mouseMoved', box.x, yOf(0.95)); await sleep(260); const still = (await went()).length, hovered = await seen();
   check('3d: by time, a press goes to the row of that place, the very object', JSON.stringify(pressed.map((g) => g.slice(0, 3))) === JSON.stringify([[1, T0 + 10 * MIN, 10]]) && /by time 1$/.test(under.text), JSON.stringify({ pressed, under }));
-  check('3d: …a drag goes along with the hand and ends at its last row, never twice within 150 ms', dragged.at(-1)[0] === 3 && dragged.slice(1).every((g, i) => i === 0 || g[3] - dragged[i][3] >= 140) && dragged.length >= 3, JSON.stringify(dragged));
+  check('3d: …a drag goes along with the hand and ends at its last row, never twice within 150 ms', dragged.at(-1)?.[0] === 3 && dragged.slice(1).every((g, i) => i === 0 || g[3] - dragged[i][3] >= 140) && dragged.length >= 3, JSON.stringify(dragged));
   check('3d: …and the release ends it beside the strip too: no label, and a move after it goes nowhere', !after.shown && still === n && /by time 3$/.test(hovered.text), JSON.stringify({ after, n, still, hovered }));
 
   // the colour: read off a picture of the strip, at a mark and between two of them
@@ -364,11 +366,11 @@ function holdKit() {
   check('3d: CONTROL (the rows are right and no path is set): the picture has no mark, and these legs would say so', more(unpainted, 0) < 10 && more(unpainted, 0, 'newest') < 10, JSON.stringify(unpainted));
 
   // a touch screen: the strip is seen, takes no finger, and its button stands there
-  await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await sleep(300);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await hand(true); await sleep(300);
   const touch = await evaljs(`(() => { ${STRIP} const c = getComputedStyle(strip), b = getComputedStyle(mm._tocBtn), e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return { none: matchMedia('(hover: none)').matches, seen: c.display !== 'none' && c.visibility === 'visible' && box.width > 4, takes: c.pointerEvents, under: !!e && strip.contains(e), button: b.display !== 'none' && Number(b.opacity) >= 0.5 }; })()`);
-  await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.clearDeviceMetricsOverride'); await sleep(300); const back = await evaljs(`(() => { ${STRIP} const e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return !!e && strip.contains(e); })()`);
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.clearDeviceMetricsOverride'); await hand(false); await sleep(300); const back = await evaljs(`(() => { ${STRIP} const e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return !!e && strip.contains(e); })()`);
   check('3d: on a touch screen the strip is seen, takes no finger, and the outline\'s button stands there; with a mouse it takes the pointer', touch.none && touch.seen && touch.takes === 'none' && !touch.under && touch.button && back === true, JSON.stringify({ touch, back }));
-  await evaljs(`(() => { const mm = window.__view._chatMinimap; mm._jumpToTime = window.__kept.jump; mm.forgetExtent(); mm.render(window.__kept.map); return 1; })()`);
+  await evaljs(`(() => { const mm = window.__view._chatMinimap; mm._jumpToTime = window.__kept.jump; mm.forgetExtent(); mm.render(window.__kept.map); return 1; })()`); await cdp('Emulation.setEmulatedMedia', { features: [] });
 }
 
 // ── 3b. THE PERSON'S ROWS: the outline lists what the person said; the rest waits behind ONE chip ──
