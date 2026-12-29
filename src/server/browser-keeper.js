@@ -856,7 +856,9 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     const g = facts || groupsOfKey(browserKey), f = { browserKey, conversationKeys: g.keys || keysOfKey(browserKey), taskIds: g.ids, groupsUnreadable: g.unreadable }, ck = conversationOfKey(browserKey);
     // (its own name lets it in whatever else the list says, so nothing else of it is laid there: the places in a team that a list may name are read from the store as it stands, and would answer for the list before the act)
     const u = p.grantUse || {}, q = u.unknown || !ck ? p : { ...p, grantUse: { to: [{ kind: 'conversation', key: ck }], except: (u.except || []).filter((e) => !(e && e.kind === 'conversation' && e.key === ck)) } };
-    const v = mayAttachL(q, f); if (v.ok) return null; if (v.code !== 'excepted') return v;
+    const v = mayAttachL(q, f); if (v.ok) return null;
+    if (v.oldWay && viaOf(p)) { const by = viaAsk(p, viaOf(p), f, lineOf(f.taskIds), false); if (by && by.code === v.code) return by; }   // (the computer that the profile goes out by from its next start refuses it as well: stopping the browser would not help, so that one is named)
+    if (v.code !== 'excepted') return v;
     const x = B.exceptEntryOf(q, { ...f, inheritedTaskIds: lineOf(f.taskIds).inherited, forkOf: forkOfKey(browserKey) }); return x && x.kind === 'group' ? { ...v, group: String((typeof groupNameOf === 'function' && groupNameOf(x.id)) || x.id) } : v;
   }
   /** what refuses a command and says nothing of this conversation's right: the machines cannot be read, the computer is not paired any more, this server lends nothing. Whoever holds the browser keeps it: nobody took it away */
