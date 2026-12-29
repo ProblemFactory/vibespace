@@ -356,7 +356,7 @@ export function installSetupFlows(App) {
             + card('codex', 'Codex', 'codex login --device-auth', 'npm install -g @openai/codex@latest')
             + `<div class="ob-sub" style="margin-top:6px">${t('Tip: named accounts and account pools work without the machine-wide login — add them via “Accounts & pool…”.')}</div>`
             + `<button class="welcome-btn welcome-btn-secondary ob-recheck">${t('Re-check')}</button>`;
-          el.querySelector('.ob-accounts')?.addEventListener('click', () => {
+          for (const door of el.querySelectorAll('.ob-accounts')) door.addEventListener('click', () => {   // each row's (row B-6631: the second one did nothing)
             // Manage Agents as a MODAL above the wizard (z 99998 > wizard
             // 9600; forceModal skips the rail-panel redirect, which would
             // open BEHIND the wizard). Cards refresh on close so a fresh

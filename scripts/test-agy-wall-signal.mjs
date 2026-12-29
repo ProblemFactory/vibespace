@@ -679,13 +679,13 @@ console.log('⑨b THE TWO ROWS SAY THE TRUTH — one vendor each (the owner 2026
     gateOf(MA_SRC.includes("{ label: t('Re-check'), action: doRecheck },")) && !/⟳/.test(offW) && !/⟳/.test(A.description)
       && verdictOf([[(x) => x, 'Re-check'], [(x) => zh[x], zh['Re-check']], [(x) => ja[x], ja['Re-check']]].every(([tr, word]) => !!word && String(tr(offW)).includes(word) && String(tr(A.description)).includes(word))),
     JSON.stringify({ zh: [zh['Re-check'], zh[offW]], ja: [ja['Re-check'], ja[offW]] }));
-  // …and Claude's Off sentence says what is true in BOTH places: the popup hides its ⟳; the Agents panel keeps «Refresh all», which
+  // …and Claude's Off sentence says what is true in BOTH places: the popup hides its ⟳; the Agents panel keeps «Refresh Claude usage», which
   // answers Off with a toast naming the row by its title
-  ok('…Claude\'s «Off» sentence is true in both places: the popup hides its ⟳ under Off, and «Refresh all» stays and says it is off (its toast names «Claude usage refresh») — the button\'s own word in each language',
-    gateOf(C.description.includes('Off: never contacts Anthropic; the popup hides its ⟳, and Refresh all says it is off.')) && gateOf(/const refreshBtn = odMode === 'off' \? '' :/.test(read('src/lib/usage-meter.js')))
-      && gateOf(MA_SRC.includes("showToast(t('Claude usage refresh is off'), { type: 'error', action: settingsDoor(this, 'accounts.onDemandQuotaRefresh', { label: t('Turn on…') }) || undefined });")) && gateOf(MA_SRC.includes("refreshAll.innerHTML = `${UI_ICONS.refresh}<span>${t('Refresh all')}</span>`;"))
-      && gateOf(String(zh[C.description]).includes(zh['Refresh all'])) && gateOf(String(ja[C.description]).includes(ja['Refresh all'])) && !!zh['Claude usage refresh is off'] && !!ja['Claude usage refresh is off'],
-    JSON.stringify([zh['Refresh all'], ja['Refresh all']]));
+  ok('…Claude\'s «Off» sentence is true in both places: the popup hides its ⟳ under Off, and «Refresh Claude usage» stays and says it is off (its toast names «Claude usage refresh») — the button\'s own word in each language',
+    gateOf(C.description.includes('Off: never contacts Anthropic; the popup hides its ⟳, and Refresh Claude usage says it is off.')) && gateOf(/const refreshBtn = odMode === 'off' \? '' :/.test(read('src/lib/usage-meter.js')))
+      && gateOf(MA_SRC.includes("showToast(t('Claude usage refresh is off'), { type: 'error', action: settingsDoor(this, 'accounts.onDemandQuotaRefresh', { label: t('Turn on…') }) || undefined });")) && gateOf(MA_SRC.includes("refreshAll.innerHTML = `${UI_ICONS.refresh}<span>${t('Refresh Claude usage')}</span>`;"))
+      && gateOf(String(zh[C.description]).includes(zh['Refresh Claude usage'])) && gateOf(String(ja[C.description]).includes(ja['Refresh Claude usage'])) && !!zh['Claude usage refresh is off'] && !!ja['Claude usage refresh is off'],
+    JSON.stringify([zh['Refresh Claude usage'], ja['Refresh Claude usage']]));
   ok('…and no word anywhere names the old title «On-demand quota refresh» (the explainer, the toast, the pool\'s notice name «Claude usage refresh»)',
     gateOf(['src/lib/usage-meter.js', 'src/lib/manage-agents.js', 'src/server/usage-pool-engine.js'].every((f) => !/On-demand quota refresh/.test(read(f).replace(/\/\/[^\n]*/g, '')))) && verdictOf(Object.keys(zh).every((k) => !/On-demand quota refresh/.test(k))));
   // the select's width: every option of both rows no wider than the release's manual option (which fit the 390 phone)

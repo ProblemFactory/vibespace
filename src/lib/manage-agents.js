@@ -2701,7 +2701,8 @@ export function installManageAgents(App, ctx = {}) {
   // simultaneous volley of N identities from one IP risks tripping the shared
   // backoff. Rows still update independently as each answer lands; failures
   // render inline on their row (静默失败零容忍 — never silent).
-  async _refreshAllQuota(btn, bodyEl) {
+  /** `there`: the machines alone, else the accounts of this computer alone (row B-6631): a press asks for what stands on the page, and the button's words say whom */
+  async _refreshAllQuota(btn, bodyEl, { there = false } = {}) {
     if ((this.settings.get('accounts.onDemandQuotaRefresh') || 'manual') === 'off') {
       showToast(t('Claude usage refresh is off'), { type: 'error', action: settingsDoor(this, 'accounts.onDemandQuotaRefresh', { label: t('Turn on…') }) || undefined });
       return;
@@ -2711,8 +2712,8 @@ export function installManageAgents(App, ctx = {}) {
     try { acked = localStorage.getItem('vibespace.quotaRefreshAck') === '1'; } catch {}
     if (!acked) {
       const ok = await showConfirmDialog({
-        title: t('Check every account’s usage limits now?'),
-        message: t('VibeSpace asks Anthropic once for each signed-in account and machine how much of its usage limits is left — the same check Claude Code makes when you type /usage. It costs nothing and uses no tokens. It runs only when you press refresh, at most once a minute per account. You see this note once.'),
+        title: t('Check Claude’s usage limits now?'),
+        message: t('VibeSpace asks Anthropic once for each machine and each signed-in Claude account on this page how much of its usage limits is left — the same check Claude Code makes when you type /usage. It costs nothing and uses no tokens. It runs only when you press refresh, at most once a minute per account. You see this note once.'),
         confirmText: t('Check now'),
       });
       if (!ok) return;
@@ -2731,12 +2732,14 @@ export function installManageAgents(App, ctx = {}) {
       const claudeSubs = accts.filter(a => billingRow(a.backend).usage === 'accounts' && a.type === 'subscription');
       // Local CLI login (unless it IS a named account — that account's own
       // refresh covers the shared quota via the server-side merge).
-      if ((gl.loggedIn || gl.email) && !gl.accountId) targets.push({ host: '', id: '__global__', body: { account: '__global__' } });
-      for (const a of claudeSubs) if (a.loggedIn || signinUnread(a)) targets.push({ host: '', id: a.id, body: { account: a.id } });   // B-360d: the ⟳ reads a sign-in not read yet fresh (refused by name if it cannot)
-      for (const h of this._agentsHostsList || []) {
+      if (!there && (gl.loggedIn || gl.email) && !gl.accountId) targets.push({ host: '', id: '__global__', body: { account: '__global__' } });
+      for (const a of there ? [] : claudeSubs) if (a.loggedIn || signinUnread(a)) targets.push({ host: '', id: a.id, body: { account: a.id } });   // B-360d: the ⟳ reads a sign-in not read yet fresh (refused by name if it cannot)
+      for (const h of there ? this._agentsHostsList || [] : []) {
         targets.push({ host: h.id, id: '__global__', body: { host: h.id } });
         for (const [aid, v] of Object.entries(this._hostVerdicts?.[h.id] || {})) {
           if (v?.usable && v.how === 'host-held') targets.push({ host: h.id, id: aid, body: { host: h.id, account: aid } });
+          // …and one that runs there on a long-lived token, or on a sign-in that is sent there: its row on that card draws this computer's reading, asked once whatever the cards that list it
+          else if (v?.usable && (v.how === 'oat' || v.how === 'ship') && claudeSubs.some((a) => a.id === aid && (a.loggedIn || signinUnread(a))) && !targets.some((x) => !x.host && x.id === aid)) targets.push({ host: '', id: aid, body: { account: aid } });
         }
       }
       const rowOf = (tg) => bodyEl.querySelector(`.agents-machine-sec[data-host="${tg.host}"] .acct-key-row[data-id="${tg.id}"]`);
@@ -2816,7 +2819,7 @@ export function installManageAgents(App, ctx = {}) {
           }
         }
       };
-      if (!targets.length) { showToast(t('Nothing to refresh — no signed-in accounts or machines'), { type: 'error' }); return; }
+      if (!targets.length) { showToast(t('Nothing to refresh: no Claude account is signed in on this computer'), { type: 'error' }); return; }
       const jobs = targets.map((tg, i) => (async () => {
         await new Promise((r) => setTimeout(r, i * 1500)); // stagger starts
         await one(tg);
@@ -2953,8 +2956,8 @@ export function installManageAgents(App, ctx = {}) {
     }).join('');
     const note = selectedHost
       ? (ctx.racct?.verdicts
-          ? t('Only accounts usable on {host} are listed — the full roster lives under “This machine”. The “CLI login” row is {host}’s own login.', { host: escHtml(hostLabel) })
-          : t('Machine unreachable — account availability unknown. Accounts are managed under “This machine”.'))
+          ? t('Only accounts usable on {host} are listed; all of them are on the “Accounts” tab. The “CLI login” row is {host}’s own login.', { host: escHtml(hostLabel) })
+          : t('Machine unreachable — account availability unknown. The accounts are managed on the “Accounts” tab.'))
       : t('Each Codex session can pick its ChatGPT login (New Session dialog / card ⚙). Held in isolated logins, switchable per session; threads stay shared.');
     left.innerHTML = `<div class="acct-list">${globalRow}${keyLines}</div>
       <div class="agents-note">${note}</div>`;
@@ -2965,14 +2968,15 @@ export function installManageAgents(App, ctx = {}) {
     const addBtn = document.createElement('button'); addBtn.className = 'agent-btn acct-add' + (codexAccts.length ? '' : ' primary'); addBtn.textContent = '+ ' + t('Add ChatGPT account…');
     addBtn.title = t('Sign in another ChatGPT account — stored in VibeSpace (not on any one machine), switchable per session');
     addBtn.onclick = () => { done(); this._addCodexSubscription(); };
-    head.append(title, addBtn);
+    head.append(title);   // row B-6631: this button adds an account on this computer, so it stands on this computer's list alone
+    if (!selectedHost) head.append(addBtn);
     if (!selectedHost) { const pvBtn = document.createElement('button'); pvBtn.className = 'agent-btn acct-add'; pvBtn.textContent = '+ ' + t('Add a third-party model…'); pvBtn.onclick = () => { done(); openProviderWizard({ backend: 'codex', onDone: refresh }); }; head.append(pvBtn); } // lane lg-providers U5
     // codex pool (P2, cold-switch): same pseudo-account model as claude's —
     // needs ≥1 logged-in ChatGPT subscription to point at
     if (!selectedHost && codexAccts.some((x) => x.type === 'subscription' && (x.loggedIn || signinUnread(x)))) {
       const poolBtn = document.createElement('button'); poolBtn.className = 'agent-btn acct-add'; poolBtn.textContent = '+ ' + t('Add pooled account…');
       poolBtn.title = t('One account entry that internally switches between your logged-in ChatGPT accounts. Sessions pick it like any account; you (or auto-switching) choose which real account it currently uses — every switch restarts the session (Codex cannot switch hot).');
-      poolBtn.onclick = () => { done(); this._createPoolDialog('codex', () => this._refreshAgents?.()); };
+      poolBtn.onclick = () => { done(); this._createPoolDialog('codex', refresh); };
       head.append(poolBtn);
     }
     if (ctx.stale?.()) return; // a newer refresh took over mid-await
@@ -2995,7 +2999,7 @@ export function installManageAgents(App, ctx = {}) {
           // this REPLACES the machine's login (same semantics as claude).
           const okGo = await showConfirmDialog({
             title: t('Switch {host}’s own login?', { host: hostLabel }),
-            message: t('This opens codex login ON {host} and REPLACES that machine’s current ChatGPT login. VibeSpace’s named accounts are untouched — to add a switchable account instead, use “+ Add ChatGPT account…”.', { host: hostLabel }),
+            message: t('This opens codex login ON {host} and REPLACES that machine’s current ChatGPT login. VibeSpace’s named accounts are untouched — to add a switchable account instead, use “+ Add ChatGPT account…” on the “Accounts” tab.', { host: hostLabel }),
             confirmText: t('Open login terminal'),
           });
           if (!okGo) return;
@@ -3707,6 +3711,7 @@ export function installManageAgents(App, ctx = {}) {
               const rmBtn = document.createElement('button'); rmBtn.className = 'agent-btn'; rmBtn.textContent = t('Remove');
               rmBtn.title = t('Unregister the hook from both CLIs (sessions stop receiving Task Group context)');
               rmBtn.onclick = async () => {
+                if (!(await showConfirmDialog({ title: t('Remove the VibeSpace integration from this computer?'), message: t('The hook is taken out of Claude Code and Codex. Claude Code conversations, and Codex ones in a terminal, then no longer get the context of their Task Groups and your instructions for agents by themselves. It can be installed again here at any time.'), confirmText: t('Remove'), danger: true }))) return;   // row B-6631: as on another machine
                 rmBtn.disabled = true;
                 try { const r = await fetchJson('/api/agent-hooks/uninstall', { method: 'POST' }); if (!r || r.success === false || typeof r.error === 'string') showToast(t('The hooks were not removed — {reason}', { reason: (r && r.error) || t('server unreachable') }), { type: 'error' }); else showToast(t('Hook removed')); } catch {}   // B-ddf3 unit 2 (r1518): a removal that did not land is said
                 refresh();
@@ -3872,17 +3877,18 @@ export function installManageAgents(App, ctx = {}) {
       // Header: ONE ⟳ Refresh-all (HUMAN-CLICK-initiated only, §ban-safety:
       // never wire this to any timer). Not shown on the Instructions tab.
       if (tab !== 'instructions') {
-        const head = document.createElement('div');
+        const there = tab === 'machines', head = document.createElement('div');
         head.className = 'agents-overview-head btn-bar';
         const headNote = document.createElement('span');
         headNote.className = 'agents-note btn-bar-text';
         headNote.textContent = tab === 'accounts' ? t('Accounts & quota on this machine') : t('Accounts & quota by machine');
         const refreshAll = document.createElement('button');
         refreshAll.className = 'agent-btn agents-refresh-all';
-        refreshAll.innerHTML = `${UI_ICONS.refresh}<span>${t('Refresh all')}</span>`;
-        refreshAll.title = t('Fetch fresh quota for every signed-in account and machine below — one on-demand request per identity, only when you click (never scheduled)');
-        refreshAll.onclick = () => this._refreshAllQuota(refreshAll, body);
-        head.append(headNote, refreshAll);
+        refreshAll.innerHTML = `${UI_ICONS.refresh}<span>${t('Refresh Claude usage')}</span>`;
+        refreshAll.title = there ? t('Asks Anthropic once for the Claude sign-in of each machine below, and for the signed-in accounts on the cards you have opened, only when you press it')
+          : t('Asks Anthropic once for the usage of each Claude account that is signed in on this computer, only when you press it. No other program is asked.');
+        refreshAll.onclick = () => this._refreshAllQuota(refreshAll, body, { there });
+        head.append(headNote, ...(there && !hostsList.length ? [] : [refreshAll]));
         body.appendChild(head);
       }
       const mkSection = (label, hostId, sub, parent) => {
@@ -4189,9 +4195,9 @@ export function installManageAgents(App, ctx = {}) {
         const foot = document.createElement('div');
         foot.className = 'btn-bar agents-foot'; // lane ui-phone-and-fit pick 1 (test-ui-fit-chrome's first claim: «重新检查» squeezed to 48 px, one glyph a line, beside the note in a 128 px column) — THE BUTTON BAR: the note takes its 12 em, the button keeps its words and wraps whole
         const note = document.createElement('p'); note.className = 'agents-note btn-bar-text';
-        note.textContent = t('Actions open in a terminal window so you can see exactly what runs.');
+        note.textContent = t('A program’s Install and Log in open a terminal window, so that you see each step.');
         const recheck = document.createElement('button'); recheck.className = 'agent-btn'; recheck.textContent = t('Re-check');
-        recheck.onclick = () => refresh();
+        recheck.onclick = () => { if (tab === 'accounts') this._cliRecheckDue = true; refresh(); };   // row B-6631: it asks this computer's shell anew, as each row's own does; on the machines' tab it is a person's look at each open one
         foot.append(note, recheck);
         body.appendChild(foot);
       }
@@ -4513,8 +4519,8 @@ export function installManageAgents(App, ctx = {}) {
     }).join('');
     const note = selectedHost
       ? (racct?.verdicts
-          ? t('Only accounts usable on {host} are listed — the full roster lives under “This machine”. The “CLI login” row is {host}’s own login.', { host: escHtml(hostLabel) })
-          : t('Machine unreachable — account availability unknown. Accounts are managed under “This machine”.'))
+          ? t('Only accounts usable on {host} are listed; all of them are on the “Accounts” tab. The “CLI login” row is {host}’s own login.', { host: escHtml(hostLabel) })
+          : t('Machine unreachable — account availability unknown. The accounts are managed on the “Accounts” tab.'))
       : t('Each session can pick its account (New Session dialog / card ⚙). Subscriptions bill your Pro/Max plan; API keys bill pay-per-use. The starred account is the default when a session doesn’t pick one.');
     left.innerHTML = `<div class="acct-list">${globalRow}${keyLines}</div>
       <div class="agents-note">${note}</div>`;
@@ -4600,11 +4606,12 @@ export function installManageAgents(App, ctx = {}) {
         // to an existing account').
         items.push({ label: t('Add with a long-lived token (sign in or paste)…'), action: () => { done(); this._addSubscriptionViaOat(); } });
       }
-      items.push(
+      // (this computer alone: each of the three adds an account here, whatever machine's card the menu was opened on: row B-6631)
+      if (!selectedHost) items.push(
         { label: t('Add Console account…'), action: () => { done(); this._addConsoleAccount(); } },
         { label: t('Add API key…'), action: addApiKey },
         // lane lg-providers U5 (B-d578): a THIRD PARTY's model (DeepSeek, Kimi, GLM, MiniMax, OpenRouter, your own) — this machine only
-        ...(!selectedHost ? [{ label: t('Add a third-party model…'), action: () => { done(); openProviderWizard({ backend: 'claude', onDone: refresh }); } }] : []),
+        { label: t('Add a third-party model…'), action: () => { done(); openProviderWizard({ backend: 'claude', onDone: refresh }); } },
       );
       // Pooled pseudo-account (local only): one switchable identity over the
       // logged-in subscriptions. Needs at least one to point at.

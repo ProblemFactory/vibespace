@@ -571,7 +571,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const authLabel = !a || a.source === 'subscription' ? (a?.guessed ? t('Subscription (estimated from login state at spawn)') : t('Subscription (Pro/Max plan)'))
       : a.source === 'api-key' ? t('API key — {name}{tail} · pay per use{est}', { name: a.name || 'key', tail: badgeTail(a) ? ' (…' + badgeTail(a) + ')' : '', est: a.guessed ? t(' (estimated)') : '' })
       : a.source === 'api-console' ? t('API — Console login · pay per use{est}', { est: a.guessed ? t(' (estimated)') : '' })
-      : a.source === 'api-other' ? t('API — {detail} · pay per use', { detail: a.detail || t('other key source') })
+      : a.source === 'api-other' ? t('API — {detail} · pay per use', { detail: a.detail || (a.provider && a.name) || t('other key source') })
       // pooled (claude or codex) + the two codex shapes fell through to
       // "Unknown (started before tracking)" — a labeled identity is never
       // unknown (2.369.18)
