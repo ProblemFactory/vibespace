@@ -16,10 +16,12 @@ export { REPO, J, S, CID, tick, refusals };
 const M = mutantCopies('two-pages', REPO); export const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), D = 'desk-x', E = 'desk-y'; const SRC = read('src/lib/layout.js');
 /** the layout manager with these lines of it as they were */
 export const load = async (tag, ...edits) => (await import(pathToFileURL(M.write('src/lib/layout.js', edits.reduce((s, [from, to]) => anchored(s, from, to, tag), SRC), tag, { esm: true })).href)).LayoutManager;
+/** …and the desktop manager */
+export const loadDesk = async (tag, ...edits) => (await import(pathToFileURL(M.write('src/lib/desktop-manager.js', edits.reduce((s, [from, to]) => anchored(s, from, to, tag), read('src/lib/desktop-manager.js')), tag, { esm: true })).href)).DesktopManager;
 const t0 = performance.now(); export const part = (name) => console.log(`${name} (at ${Math.round(performance.now() - t0)} ms)`);
 /** two pages of one hub on one desktop, two windows on it; `P.waits`: what the hub sends that page is on its way, in its order, till `P.lands()` */
-export const pair = (LM) => {
-  const recs = () => ({ [D]: [files('x-1', 0), files('x-2', 1)], [E]: [files('y-1', 0)] }), H = hub(loadHandler(), DOC(recs())), page = () => world({ records: recs(), active: D, H, ...(LM ? { LM } : {}) });
+export const pair = (LM, DM) => {
+  const recs = () => ({ [D]: [files('x-1', 0), files('x-2', 1)], [E]: [files('y-1', 0)] }), H = hub(loadHandler(), DOC(recs())), page = () => world({ records: recs(), active: D, H, ...(LM ? { LM } : {}), ...(DM ? { DM } : {}) });
   const A = page(), B = page();
   for (const P of [A, B]) {
     P.lm._userDirty = false; P.open = (id, o = {}) => P.mkWin(id, D, { _openSpec: { action: 'openFile', path: `/srv/u/${id}` }, _bornAt: Date.now(), ...o }); P.has = () => [...P.wins.keys()].filter((id) => !/^[xy]-/.test(id)).sort();

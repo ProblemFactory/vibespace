@@ -16,7 +16,7 @@ import { checker } from './lib/check.mjs';
 import { untilFact } from './lib/disk-answers.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { REPO, J, tick, acts, read, D, E, load, part, pair, saves, applied, quietFor } from './lib/two-pages.mjs';
+import { REPO, J, tick, acts, read, D, E, load, loadDesk, part, pair, saves, applied, quietFor } from './lib/two-pages.mjs';
 const { ok, report } = checker(), lib = (rel) => import(pathToFileURL(path.join(REPO, 'src/lib', rel)).href);
 
 /** `ms`: how long the opener takes here (0: at once); `group`: it stands in one group with x-2, which is the tab in front */
@@ -86,8 +86,8 @@ part('④ THE WINDOW A PERSON IS TYPING IN');
   const idle = await types(null, { typed: null }), long = await types(null, { typed: 61e3 }), away = await types(null, { elsewhere: true }); ok(over(long) && over(away) && over(idle), 'where nobody types it takes the front as ever: a caret nobody used, one left a minute ago, one whose person went to another window since', { idle, long, away });
   // …and what the next save says of it. `then`: what the person does before that save. (The caret and the last act are one for this process, so each world has its turn with them; what the pages then hold back for
   //  a second and a half they hold back side by side)
-  const comes = async (LM, then = null) => {
-    const W = pair(LM), { A, B, H } = W, x1 = A.wins.get('x-1'), box = globalThis.document.createElement('textarea'), z = (P, id) => zOf(P.wins.get(id)), told = () => Object.fromEntries(H.disk().desktops[D].autoSave.windows.map((w) => [w.winId, w.zIndex])); x1.content.append(box); box.focus = () => { globalThis.document.activeElement = box; };
+  const comes = async (LM, then = null, DM = null) => {
+    const W = pair(LM, DM), { A, B, H } = W, x1 = A.wins.get('x-1'), box = globalThis.document.createElement('textarea'), z = (P, id) => zOf(P.wins.get(id)), told = () => Object.fromEntries(H.disk().desktops[D].autoSave.windows.map((w) => [w.winId, w.zIndex])); x1.content.append(box); box.focus = () => { globalThis.document.activeElement = box; };
     for (const P of [A, B]) { const wm = P.app.wm; wm.focusWindow = (id) => { wm.activeWindowId = id; P.wins.get(id).element.style.zIndex = wm.zIndex++; }; } const wm = A.app.wm;
     A.app.replayOpenSpec = (spec, id) => { const w = A.open(id); w.element.style.zIndex = wm.zIndex++; A.lm.onWindowCreated(w); wm.focusWindow(id); };
     for (const P of [A, B]) { P.wins.get('x-1').element.style.zIndex = 100; P.app.wm.zIndex = 101; } wm.activeWindowId = 'x-1'; globalThis.document.activeElement = box; acts(box);
@@ -95,8 +95,8 @@ part('④ THE WINDOW A PERSON IS TYPING IN');
     return async () => { if (then) await then(A, wm); came = applied(B); saves(A); await untilFact(came, 'this page\'s next save'); const d = told(), r = { ...before, still: z(B, 'theirs') > z(B, 'x-1'), record: d.theirs > d['x-1'], own: d.theirs === z(A, 'theirs'), shown: z(A, 'theirs') > z(A, 'x-1') }; return r; }; };
   const frontRaised = await load('front-raised', ['for (const [el, z] of heights) if ((parseInt(el.style.zIndex) || 0) > z) el.style.zIndex = z;', '']), heightAsShown = await load('height-as-shown', ['zIndex: ownHeight(el),', 'zIndex: parseInt(el.style.zIndex) || 0,']);
   const press = (A, wm) => { acts(A.wins.get('theirs').content); wm.focusWindow('theirs'); }, moved = (A) => { const w = A.wins.get('theirs'); w.gridBounds = { ...w.gridBounds, left: 0.6 }; w._boundsAt = Date.now(); };
-  const leaves = async (A) => { await A.dm.switchTo(E); await tick(1150); await A.dm.switchTo(D); await tick(1150); }, keeps = async (A) => { A.dm._hideWin = (w) => A.app.wm.setWindowHidden(w, { desktop: true }); await leaves(A); };
-  const made = []; for (const [LM, then] of [[], [frontRaised], [heightAsShown], [null, press], [null, (A, wm) => { press(A, wm); moved(A); }], [null, (A, wm) => { press(A, wm); acts(A.wins.get('x-1').content); wm.focusWindow('x-1'); }], [null, leaves], [null, keeps]]) made.push(await comes(LM, then));
+  const leaves = async (A) => { await A.dm.switchTo(E); await tick(1150); await A.dm.switchTo(D); await tick(1150); }, keeps = await loadDesk('height-kept', ['          heightBack(win.element);\n', '']);
+  const made = []; for (const [LM, then, DM] of [[], [frontRaised], [heightAsShown], [null, press], [null, (A, wm) => { press(A, wm); moved(A); }], [null, (A, wm) => { press(A, wm); acts(A.wins.get('x-1').content); wm.focusWindow('x-1'); }], [null, leaves], [null, leaves, keeps]]) made.push(await comes(LM, then, DM));
   const [silent, raisedFront, asShown, fronted, dragged, back, turned, kept] = await Promise.all(made.map((tells) => tells()));
   ok(silent.under && silent.there && silent.still && silent.record && !silent.own, 'this page\'s next save says nothing of it: on the other page the window just opened still lies in front, and in the record that a reload reads', silent);
   ok(raisedFront.under && raisedFront.there && !raisedFront.still && asShown.still && !asShown.record, 'RED: the front given back with a raise: the box covers that window there; the height saved as it stands here: a reload lays it behind', { raisedFront, asShown });

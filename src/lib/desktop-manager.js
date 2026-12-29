@@ -1391,6 +1391,7 @@ export class DesktopManager {
       // 2. Hide all windows for current desktop
       for (const [, win] of this.app.wm.windows) {
         if (win._desktopId === this._activeId && !win._hiddenByDesktop) {
+          heightBack(win.element);
           this._hideWin(win);
         }
       }
@@ -2366,7 +2367,6 @@ export class DesktopManager {
    *  (inc-munl8jkl-gaih: the Stage's show forgot one this method wrote — a blank, unclickable window). */
   _hideWin(win) {
     this.app.wm.setWindowHidden(win, { desktop: true });
-    heightBack(win.element);
   }
 
   /** Show a previously hidden window: the desktop reason goes; the marks follow from whatever reason is left. */
