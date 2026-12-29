@@ -194,7 +194,7 @@ if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this 
 // THE REPLY LETTER BY LETTER (row B-f955, unit two, 主开发 r18932 / r18936; src/claude-letters.js says the law): a chat whose start asked for them (the hub's
 // argument) has the program say each piece of its text too. They end here: joined, and said to the hub as a line of our own that is in no file and in no ring
 let CL = null; try { CL = require(path.join(__dirname, '..', '..', 'src', 'claude-letters.js')); } catch { CL = null; }
-const LETTERS = CL && SJ && SJ.createPieces ? CL.createReader({ pieces: SJ.createPieces({ write: (rec) => tell(rec), alone: true }), tell: (rec) => tell(rec) }) : null;
+const LETTERS = CL && SJ && SJ.createPieces ? CL.createReader({ pieces: SJ.createPieces({ write: (rec) => { landWithLetters(rec.id); tell(rec); }, alone: true }), tell: (rec) => tell(rec) }) : null;
 // THE CONVERSATION'S FACTS, KEPT WHERE THEY ARE BORN (lane conversation-facts, majordomo piece 2 — 主开发's ruling, road A):
 // this process reads every record from the CLI's first line and outlives every hub restart, so it keeps what a restarted hub
 // cannot read back — OBSERVATIONS only (it never updates; the hub judges them at read time): whether it saw the CLI's first
@@ -1979,6 +1979,20 @@ function settleHanded(state) {
   return ids;
 }
 
+/** the frames that rode the request which is answered now are in the conversation: the model speaks */
+function landRiders() {
+  const landed = handed.filter(rides);
+  for (const h of landed) handed.splice(handed.indexOf(h), 1);
+  const ids = landed.map((h) => h.msgId).filter(Boolean);
+  landedThisTurn.push(...ids);
+  record('input_handover', { state: 'landed', msg_ids: ids });
+  settleCopies(ids);
+}
+/** …WITH THE FIRST LETTERS OF THAT ANSWER (主开发 r19071; row B-f955), where a chat without letters lands them with its first whole record: else the answer grew above the question for as long as its first text was written. The one thing a
+ *  piece moves here. `rodeBehind`: the message that was being written as the tool's result came; it was asked for without them */
+let rodeBehind = null;
+function landWithLetters(id) { if (id !== rodeBehind && handed.some(rides)) landRiders(); }
+
 /** The BACKSTOP on every "until the CLI says so" flag (acceptance r2, re-derived r4): the window closes on the CLI's
  *  WORDS — never on a clock the product's own prompt hook can outrun (r2's 2 s, started at the interrupted result, ran
  *  out inside a 2.5–3 s hook: the follow-up went uninterrupted and was answered after Stop; an owed turn's hook let a held
@@ -2835,7 +2849,7 @@ function processLine(line) {
     log(`Non-JSON line: ${line.substring(0, 100)}`);
     return;
   }
-  // row B-f955: the pieces of a text end here, in front of every reader below: none of them ever counts one. A status «requesting» in front of each request comes with them alone (the program holds it back otherwise)
+  // row B-f955: the pieces of a text end here, in front of every reader below: none of them ever counts one (landWithLetters: what the first of an answer says of the person's message in it). A status «requesting» in front of each request comes with them alone (the program holds it back otherwise)
   if (msg.type === 'stream_event') { LETTERS?.event(msg); return; }
   LETTERS?.record(msg);
   if (msg.type === 'system' && msg.subtype === 'status' && msg.status === 'requesting') return;
@@ -2989,14 +3003,8 @@ function processLine(line) {
     if (handed.length) {
       if (msg.type === 'user' && !stopping && Array.isArray(msg.message?.content) && msg.message.content.some((b) => b && b.type === 'tool_result')) {
         for (const h of handed) if (h.phase === 'handed' && !unsure(h)) h.phase = 'riding';
-      } else if (msg.type === 'assistant' && handed.some(rides)) {
-        const landed = handed.filter(rides);
-        for (const h of landed) handed.splice(handed.indexOf(h), 1);
-        const ids = landed.map((h) => h.msgId).filter(Boolean);
-        landedThisTurn.push(...ids);
-        record('input_handover', { state: 'landed', msg_ids: ids });
-        settleCopies(ids);
-      }
+        rodeBehind = LETTERS ? LETTERS.of() : null;
+      } else if (msg.type === 'assistant' && !(rodeBehind && msg.message?.id === rodeBehind) && handed.some(rides)) landRiders();   // (a tool may end while its message is still being written: the rest of that one is no answer to it)
     }
     // B-28b1: the follow-up interrupted on its init SPOKE — its request had left before the CLI read the second interrupt
     if (msg.type === 'assistant' && stopping && stopping.followRun && msg.message?.model !== '<synthetic>') stopping.followRun.answered = true;   // a <synthetic> record sent nothing

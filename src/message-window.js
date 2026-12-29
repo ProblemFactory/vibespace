@@ -215,7 +215,6 @@ class MessageWindow {
     if (!q) return;
     for (let i = 0; i < w.messages.length; i++) {
       if (i % STEP === STEP - 1) yield;
-      if (w.messages[i].rewound === 'superseded') continue;   // the program made it anew: no page shows it
       const text = w._extractText(w.messages[i]);
       if (text.toLowerCase().includes(q)) {
         matches.push({ index: w.posOf(i), id: w.messages[i].id, type: w.messages[i].role, preview: text.slice(0, 120) });   // E8 cut (i): a position

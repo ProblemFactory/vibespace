@@ -35,8 +35,12 @@ function namedText(msg) {
 
 const FORMS = Object.freeze({ window: windowText, named: namedText });
 
-/** a card's searchable text in a form (an unknown form reads as the window's) */
-function cardSearchText(msg, form = 'window') { return (Object.prototype.hasOwnProperty.call(FORMS, form) ? FORMS[form] : windowText)(msg); }
+/** WHAT NO SEARCH FINDS: a card that was taken back, for the program gave that attempt up and made it anew (row B-f955; no page shows it). ONE question, asked where a card's words are made for a search: here for those of one
+ *  conversation (the bar over the file and the hub's own cards, a list's own), and in src/search-model.js `textOf` for the one over all of them, whose rows stay */
+const takenBack = (msg) => !!msg && msg.rewound === 'superseded';
+
+/** a card's searchable text in a form (an unknown form reads as the window's); '' of one that no search finds */
+function cardSearchText(msg, form = 'window') { return takenBack(msg) ? '' : (Object.prototype.hasOwnProperty.call(FORMS, form) ? FORMS[form] : windowText)(msg); }
 
 /** the form a normalizer instance declares (its class's `static SEARCH_FORM`) */
 const formOf = (mm) => (mm && mm.constructor && typeof mm.constructor.SEARCH_FORM === 'string' ? mm.constructor.SEARCH_FORM : 'window');
@@ -59,4 +63,4 @@ function previewAt(text, at, len, max = 160) {
   return (a > 0 ? '…' : '') + s.slice(a, to).replace(/\s+/g, ' ') + (to < s.length ? '…' : '');
 }
 
-module.exports = { cardSearchText, formOf, windowText, namedText, needlesOf, previewAt, FORMS };
+module.exports = { cardSearchText, takenBack, formOf, windowText, namedText, needlesOf, previewAt, FORMS };

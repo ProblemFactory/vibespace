@@ -1204,7 +1204,8 @@ console.log('⑫ B-ec25: the boot probes start no agent CLI the hub found by its
   const BD = path.join(DIR, 'ec25'), BIN = path.join(BD, 'bin'), REC = path.join(BD, 'argv.log');
   for (const d of [BIN, path.join(BD, 'home'), path.join(BD, 'root')]) fs.mkdirSync(d, { recursive: true });
   const stub = (name, out) => fs.writeFileSync(path.join(BIN, name), `#!/bin/sh\nprintf '%s %s\\n' '${name}' "$*" >> '${REC}'\n${out}exit 0\n`, { mode: 0o755 });
-  stub('claude', "printf '  --name <name>  a name for the session\\n'\n");
+  const NAMES = "printf '  --name <name>  a name for the session\\n'\n", PIECES = "printf '%s\\n' '  --include-partial-messages  each piece as it comes'\n";
+  stub('claude', NAMES + PIECES); stub('claude-of-before', NAMES);   // (the second: a program too old to know the switch for a reply letter by letter, row B-f955)
   stub('codex', 'exit 1\n');   // its sandbox probe FAILS: an answer read (false) is told from the default (true)
   const CHILD = path.join(BD, 'boot.cjs');
   fs.writeFileSync(CHILD, [
@@ -1220,7 +1221,7 @@ console.log('⑫ B-ec25: the boot probes start no agent CLI the hub found by its
     "const runs = () => { try { return fs.readFileSync(rec, 'utf8'); } catch { return ''; } };",
     "const guarded = said.some((l) => l.startsWith('[cli-probe] codex sandbox -- true not run'));",
     "const t0 = Date.now(); let ended = false; const cw = E.adapterRegistry.get('codex').config.codexSandboxAsked; if (cw) cw.then(() => { ended = true; }, (e) => { ended = String(e && e.code); });",
-    "const done = async () => { const cx = E.adapterRegistry.get('codex'); if (!C) await (cx && cx.config && cx.config.codexSandboxAsked); log0('RESULT ' + JSON.stringify({ said, ended, killed: ended0, supportsName: !!E.adapterRegistry.get('claude').config.supportsName, sandbox: cx && cx.config ? cx.config.codexSandboxSupported : null })); process.exit(0); };",
+    "const done = async () => { const cx = E.adapterRegistry.get('codex'); if (!C) await (cx && cx.config && cx.config.codexSandboxAsked); log0('RESULT ' + JSON.stringify({ said, ended, killed: ended0, supportsName: !!E.adapterRegistry.get('claude').config.supportsName, supportsLetters: E.adapterRegistry.get('claude').config.supportsLetters, sandbox: cx && cx.config ? cx.config.codexSandboxSupported : null })); process.exit(0); };",
     "(function wait() { if (process.platform !== 'linux' || C || /codex sandbox/.test(runs()) || (guarded && Date.now() - t0 > 300) || Date.now() - t0 > 15000) return setTimeout(done, 50); setTimeout(wait, 25); })();",
   ].join('\n') + '\n');
   const boot = (extra, mod = '') => {
@@ -1256,6 +1257,8 @@ console.log('⑫ B-ec25: the boot probes start no agent CLI the hub found by its
   ok('…and the defaults stand: no --name support read, the sandbox assumed supported', !!A.out && A.out.supportsName === false && A.out.sandbox === true, JSON.stringify(A.out));
   const B = boot({ VS_NO_REAL_CLI: '1', CLAUDE_CMD: path.join(BIN, 'claude'), CODEX_CMD: path.join(BIN, 'codex') });
   ok(`the stand-ins the env NAMES still run under the flag, each once (${B.runs.join(' · ') || 'none'}), and their answers are read (--name support; the failed sandbox)`, !!B.out && gateOf(same(B.runs, BOTH)) && B.out.supportsName === true && B.out.sandbox === !LINUX, B.err || JSON.stringify(B.out));
+  const O = boot({ VS_NO_REAL_CLI: '1', CLAUDE_CMD: path.join(BIN, 'claude-of-before'), CODEX_CMD: path.join(BIN, 'codex') });
+  ok('row B-f955: a reply letter by letter is asked of a program whose own help names that switch, and of no other: one that does not know it, or was not asked, would open no chat', !!B.out && B.out.supportsLetters === true && !!O.out && O.out.supportsName === true && O.out.supportsLetters === false && !!A.out && A.out.supportsLetters === false, JSON.stringify([B.out, O.out, A.out]));
 }
 
 // ── §T THE TWIN HOLDS ⑬ AND ITS RED CONTROL (B-7e49, lane bl-tests-a, 主开发 r5905: a leg cannot fall between the two files) ──────

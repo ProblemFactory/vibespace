@@ -6,7 +6,7 @@
   "server.js": {"s.mode !== 'chat'": {"verb": 1}},
   "src/adapters/acp.js": {"(mode === 'chat'": {"form": 1}},
   "src/adapters/agy.js": {"(mode === 'chat'": {"form": 1}},
-  "src/adapters/claude-code.js": {"(mode === 'chat'": {"form": 3}, "mode === 'terminal'": {"form": 1}, "(mode !== 'chat'": {"form": 1}, "mode === 'chat'": {"form": 1}},
+  "src/adapters/claude-code.js": {"(mode === 'chat'": {"form": 3}, "mode === 'terminal'": {"form": 1}, "(mode !== 'chat'": {"form": 1}, "mode === 'chat'": {"form": 2}},
   "src/adapters/codex.js": {"(mode === 'chat'": {"form": 1}},
   "src/adapters/shell.js": {"mode: 'terminal'": {"form": 1}},
   "src/agent-routes.js": {"(s?.mode === 'chat'": {"form": 1}, "s.mode !== 'chat'": {"window": 1}},

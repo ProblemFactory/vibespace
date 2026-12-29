@@ -34,7 +34,11 @@ const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff, callEndWhy 
 const { safetyStopOf } = require('./safety-stop.js'); // PURE (lane classifier-stop-card): the CENSUS of the CLI's own safety-stop sentences — the stop card's one reader
 
 // The program's own words that an answer it was writing is given up and made anew (row B-f955: _writingMeets)
-const givenUp = (raw) => raw.type === 'system' && (raw.subtype === 'api_retry' || raw.subtype === 'model_refusal_fallback');
+// A cut behind a block that stands whole (a text, or a thinking) has no retry: the program tells the model in a line of its own to go on, and the model writes that text anew under another id (measured on 2.1.358; 主开发 r19071). Any other line it writes
+// itself, a Stop hook's, is no such word; nor is a helper's
+const CUT_SHORT = /^Your response above was cut off mid-stream\b/;
+const givenUp = (raw) => (raw.type === 'system' ? raw.subtype === 'api_retry' || raw.subtype === 'model_refusal_fallback'
+  : raw.type === 'user' && raw.isSynthetic === true && !raw.parent_tool_use_id && [raw.message?.content].flat().some((b) => CUT_SHORT.test(typeof b === 'string' ? b : (b && b.type === 'text' && b.text) || '')));
 // System subtypes _processSystem actually renders/consumes — anything else
 // trips the unhandled-subtype breadcrumb (2.227.5). Keep in sync when adding
 // a branch; task_* are handled under the tool_use_id path.
@@ -1061,7 +1065,8 @@ class MessageManager extends MessageWindow {
    *  made after a live turn ended (every card made here passes `_create`; a tool card is minted by hand — it calls this too). */
   _create(fields) { return this._turnStartOf(super._create(fields)); }
   _turnStartOf(msg) {
-    if (this._turnStartPending && (msg.role === 'user' || msg.role === 'assistant' || msg.role === 'tool' || (msg.role === 'system' && msg.content?.[0]?.hookData))) {
+    // ('owed': the turn runs already, its first card was an attempt that was taken back; row B-f955. The mark is the next card's of the program's own: what a person or the hub adds meanwhile entered a running turn)
+    if (this._turnStartPending && (msg.role === 'assistant' || msg.role === 'tool' || (this._turnStartPending !== 'owed' && (msg.role === 'user' || (msg.role === 'system' && msg.content?.[0]?.hookData))))) {
       msg.turnStart = true;
       this._turnStartPending = false;
     }
@@ -1158,21 +1163,25 @@ class MessageManager extends MessageWindow {
   _leftOut(emit, again = false) {
     const { card } = this._writing; this._writing = null;
     if (this.messageIndex.get(card.id) !== card) return;
+    if (again && card.turnStart) { card.turnStart = false; this._turnStartPending = 'owed'; if (emit) this._emit({ op: 'edit', id: card.id, fields: { turnStart: false } }); }   // the turn begins with what is made anew
     if (again) { if (card.status === 'streaming') this._finalizeStreaming(emit); const ids = applyRewound(this.messages, [card.id], 'superseded'); if (ids.length && emit) this._emit(rewoundOp({ harness: 'claude', toMessageId: ids[0], ids, kind: 'superseded', ts: this._currentTs })); return; }
     card.notKept = this.harnessLabel; card.status = 'complete'; if (this._openText === card) this._openText = null;
     if (emit) this._emit({ op: 'edit', id: card.id, fields: { status: 'complete', notKept: card.notKept } });
   }
 
   _finalizeStreaming(emit) {
+    // …but the text whose letters still come (row B-f955): what is laid in its middle, a person's message, a tool's result, another agent's, ends nothing of it, and a search that looks just then would keep the half for the whole, for good. Every road that
+    // does end it lets go of it first (`_writing`: its record, its message's next line, the turn's result, the next init)
+    const held = this._writing ? this._writing.card : null;
     const close = (m) => {
-      if (m.status !== 'streaming') return;
+      if (m === held || m.status !== 'streaming') return;
       m.status = 'complete';
       if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: 'complete' } });
     };
     // B-4fba: THE OPEN TEXT, BY NAME. This manager opens one text card at a time (its one maker below, right after this step). A card
     // laid behind it between two records (another session's message, a notice of VibeSpace's own, a group's message) is of a person's role
     // and begins no turn, yet the walk below stops there: the text stood «streaming» for good and the page never drew its pictures. The walk below is the belt beside it
-    const open = this._openText; this._openText = null;
+    const open = this._openText; if (open !== held) this._openText = null;
     if (open && this.messageIndex.get(open.id) === open) close(open);
     for (let i = this.messages.length - 1; i >= 0; i--) {
       const m = this.messages[i];
@@ -3007,7 +3016,7 @@ class MessageManager extends MessageWindow {
       // THE DELIVERY ORDER (lane midturn-order): the person's message sent while a turn RUNS — the live send, or the
       // wrapper's copy of it (a copy is made only of such a frame) — is AFLOAT: below every card the turn draws until the
       // wrapper says what became of it (only a wrapper that publishes its queue says so)
-      const afloat = !!(raw._fromWebui && raw.msgId && (raw.webui_copy || (emit && this._turnLive && !this._turnStartPending && this._queuePublished)));
+      const afloat = !!(raw._fromWebui && raw.msgId && (raw.webui_copy || (emit && this._turnLive && this._turnStartPending !== true && this._queuePublished)));
       const msg = this._create({ role: 'user', status: 'complete', content: normalizedContent, turnIndex: this.turnIndex, afloat, startsTurn: !afloat && !metaNote });
       if (!raw._fromWebui && !raw.origin && typeof raw.uuid === 'string' && raw.uuid) {   // line 500's follow: the CLI's records drawn, by their stamps (a batch: every frame it names)
         // NEVER CAPPED (r2794): the unsettled copy it answers is carried for the life of the conversation object, so a cap would let
@@ -3104,12 +3113,12 @@ class MessageManager extends MessageWindow {
         // transcript — measured by the coordinator on real data, 2026-12-03: none (主开发 r8040)
         // …but of a text whose letters were drawn (row B-f955) the id is asked: its record settles that card, wherever it stands by now (another message's record has closed it before this: _writingMeets)
         const w = this._writing, own = w && raw.message?.id === w.of ? w.card : null, last = own || this._lastPlaced();
-        if (own) { this._writing = null; own.status = 'streaming'; own.uuid = this._currentUuid; this._openText = own; }
+        if (own) { this._writing = null; own.status = 'streaming'; own.uuid = this._currentUuid; own.ts = this._currentTs || own.ts; this._openText = own; }   // (its record's own name and time, as a card made of the record has them)
         if (last && last.role === 'assistant' && last.status === 'streaming' && last.content[0]?.type === 'text') {
           last.content = [{ type: 'text', text: block.text || '' }];
           last.meta = recMeta; // later records of the same message carry the final usage
           if (this._load && !`${last.id}.`.startsWith(`${this.sessionId}:${this._currentRk}.`)) this._load.cards.delete(last);   // another message's words now: the byte noted for the card is not where they stand (a landing finds none for it either)
-          if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, meta: recMeta, ...(own ? { status: 'streaming', uuid: own.uuid } : {}) } });
+          if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, meta: recMeta, ...(own ? { status: 'streaming', uuid: own.uuid, ts: own.ts } : {}) } });
         } else {
           this._finalizeStreaming(emit);
           const msg = this._openText = this._create({ role: 'assistant', status: 'streaming', content: [{ type: 'text', text: block.text || '' }], meta: recMeta });

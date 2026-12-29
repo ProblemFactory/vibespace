@@ -1,5 +1,5 @@
 'use strict';
-// GLOBAL SEARCH — THE PURE RULES (lane global-search, .221). Imports nothing:
+// GLOBAL SEARCH — THE PURE RULES (lane global-search, .221). Imports one pure rule (what no search finds):
 // the index worker (src/search-index-worker.js), the owner (src/server/
 // search-index.js) and the fixture tables of scripts/test-global-search.mjs
 // share every rule here.
@@ -12,6 +12,7 @@
 // itself, everything else is left to unicode61 (Latin words, digits,
 // punctuation). The SAME segment() runs at index time and at query time.
 
+const { takenBack } = require('./card-search-text.js');   // PURE
 const MAX_ROW_BYTES = 64 * 1024;          // one message's indexed text
 const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024; // one file's bytes read for the index
 const SNIPPET_SIDE = 60;                  // chars kept each side of the first hit
@@ -92,9 +93,9 @@ function capUtf8(s, max) {
 
 /** A NORMALIZED message (any harness's normalizer card) → its searchable text:
  *  role user | assistant, `text` blocks only — tool calls, tool results and
- *  thinking are never indexed. '' = not indexed. */
+ *  thinking are never indexed, nor is a card that was taken back. '' = not indexed. */
 function textOf(msg) {
-  if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) return '';
+  if (!msg || takenBack(msg) || (msg.role !== 'user' && msg.role !== 'assistant')) return '';
   const blocks = Array.isArray(msg.content) ? msg.content : typeof msg.content === 'string' ? [{ type: 'text', text: msg.content }] : [];
   const text = blocks.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n').trim();
   return text ? capUtf8(text, MAX_ROW_BYTES) : '';

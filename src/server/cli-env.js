@@ -12,6 +12,7 @@ const { execFile, execFileSync } = require('child_process');
 const { createAdapterRegistry } = require('../adapters');
 const { createCliCmds } = require('./cli-cmd.js');
 const { capsOf, setVerifiedCap } = require('../backend-caps');
+const { LETTERS_FLAG } = require('../harnesses/claude-transport.js');   // PURE
 const { codexFenceAnswer } = require('../codex-permission-table.js');   // PURE: what the check of codex's sandbox said
 const { realCliRefusal } = require('../machine-probes'); // B-ec25: no self-found agent CLI is started under VS_NO_REAL_CLI=1
 const SR = require('../store-read.js');   // B-f276 (s1126): the learned models list's read answers through the law
@@ -271,8 +272,8 @@ let PERMISSION_MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions', '
 // here — it's not an effortLevel value but a separate session mode (xhigh +
 // dynamic-workflow orchestration), appended as a pseudo-level client-side.
 let EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
-let CLAUDE_SUPPORTS_NAME = false;
-const HELP_NOT_RUN = CLAUDE_CMD ? realCliRefusal('claude', { cmd: CLAUDE_CMD }) : null;   // B-ec25: the modes, levels and --name support keep the defaults above
+let CLAUDE_SUPPORTS_NAME = false, CLAUDE_SUPPORTS_LETTERS = false;   // (letters: a program that does not know the flag would open no chat at all, and that switch is on for everybody; row B-f955)
+const HELP_NOT_RUN = CLAUDE_CMD ? realCliRefusal('claude', { cmd: CLAUDE_CMD }) : null;   // B-ec25: the modes, levels and what flags it knows keep the defaults above
 if (HELP_NOT_RUN) console.log(`[cli-probe] claude --help ${HELP_NOT_RUN} (permission modes, effort levels and --name support keep their defaults)`);
 else try {
   const help = execFileSync(CLAUDE_CMD, ['--help'], { encoding: 'utf-8', timeout: 5000 });
@@ -286,9 +287,11 @@ else try {
     EFFORT_LEVELS = effortMatch[1].split(',').map(s => s.trim()).filter(Boolean);
   }
   CLAUDE_SUPPORTS_NAME = /--name\b/.test(help);
+  CLAUDE_SUPPORTS_LETTERS = help.includes(LETTERS_FLAG);
 } catch {}
 // Propagate capability flags to the adapter
 adapterRegistry.get('claude').config.supportsName = CLAUDE_SUPPORTS_NAME;
+adapterRegistry.get('claude').config.supportsLetters = CLAUDE_SUPPORTS_LETTERS;
 // Discover available models per backend (cached, refreshed periodically)
 const CLAUDE_MODEL_ALIASES = [
   { id: '', label: 'Default' },

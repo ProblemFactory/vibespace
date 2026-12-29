@@ -136,7 +136,7 @@ const saidOf = (c, pred) => c.said.find((e) => pred(e.r));
 const ASK = { type: 'control_request', request_id: 'perm-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' } } };
 const TEXT = (t, id = 'msg-' + t) => ({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: t }] } });
 const TOOL = { type: 'assistant', message: { id: 'msg-tool', role: 'assistant', content: [{ type: 'tool_use', id: 'tu-1', name: 'Bash', input: { command: 'ls' } }] } };
-const EVENT = { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'x' } } };
+const EVENT = { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'x' } } }, PROGRESS = { type: 'tool_progress', tool_use_id: 'tu-1', tool_name: 'Bash', elapsed_time_seconds: 1 };
 const RESULT = { type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: 's' };
 const isAsk = (r) => r.type === 'control_request' && r.request_id === 'perm-1';
 // the whole file is written once src/said-journal.js REWRITE_AFTER bytes stand behind the last whole one (row B-f955): a line of that size, and the wrapper with a short timer
@@ -151,14 +151,14 @@ try {
       const c = await runClaude(root, { onSaid: (e, w) => { if (isAsk(e.r) && askAtSay === null) { askAtSay = e.inFile; try { w.kill('SIGKILL'); } catch { } } } });
       c.say([TEXT('ARM')]);   // the first said line arms the journal (the file becomes the ring)
       await until(() => !!saidOf(c, (r) => r.message && r.message.id === 'msg-ARM'));
-      c.say([TEXT('SAID-TEXT'), TOOL, EVENT, ASK]);   // ONE chunk of the CLI's output, the ask last — and the wrapper killed the moment it is said
+      c.say([TEXT('SAID-TEXT'), TOOL, PROGRESS, EVENT, ASK]);   // ONE chunk of the CLI's output, the ask last — and the wrapper killed the moment it is said
       await c.exited;
       const lines = c.said.filter((e) => !String(e.r.type || '').startsWith('_'));
-      return { lines: lines.map((e) => (e.r.type || '?') + (e.inFile ? '' : '✗')), askAtSay, askAfterKill: readFile(c.buf).includes(JSON.stringify(ASK) + '\n'), all: lines.length >= 5 && lines.every((e) => e.inFile) };
+      return { lines: lines.map((e) => (e.r.type || '?') + (e.inFile ? '' : '✗')), askAtSay, askAfterKill: readFile(c.buf).includes(JSON.stringify(ASK) + '\n'), pieces: c.said.filter((e) => e.r.type === 'stream_event').length, all: lines.some((e) => e.r.type === 'tool_progress') && lines.length >= 5 && lines.every((e) => e.inFile) };
     };
     const g = await life(REPO);
     const r = await life(mirror('no-journal', { [CW]: anchored(cwSrc, JOURNAL_PLANT, 'const JOURNAL = null;', 'the journal cut') }));
-    ok(g.all && g.askAtSay === true, `① every line the wrapper said was in its file at that moment — the permission ask, the assistant text, the tool line, the stream event (${g.lines.join(', ')})`, g);
+    ok(g.all && g.askAtSay === true && g.pieces === 0, `① every line the wrapper said was in its file at that moment — the permission ask, the assistant text, the tool line, how far the tool is; a piece of a text is not said (row B-f955) (${g.lines.join(', ')})`, g);
     ok(g.askAfterKill, '② a kill never beats it: the wrapper SIGKILLed the moment the ask was said — the file holds the ask', g);
     ok(r.askAtSay === false && !r.askAfterKill, `RED: the journal cut (the timer alone, the base) ⇒ the ask is said with nothing of it in the file, and the kill loses it (${r.lines.join(', ')})`, r);
   }
@@ -471,6 +471,10 @@ setInterval(() => {}, 1e3);
     ok(t2.lines.filter((l) => l === XT).length === 1 && t2.n[1] === 1, 'r5965 (2): at an exit, the exit read feeds a line\'s HEAD and the held part is its TAIL — NO drop where the exit read fed: the line is closed WHOLE, once (never left open to swallow the next record)', { whole: t2.lines.filter((l) => l === XT).length, n: t2.n });
     const t2r = await exitScene(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      if (held && ptyProcess._pipe && !(gx && gx.lost)) held = SJ.dropTornHead(held, session.buffer);\n', '      if (held && ptyProcess._pipe) held = SJ.dropTornHead(held, session.buffer);   /* MUTANT: the drop after the exit read */\n', 'exit-drop-tail'), 'exit-drop-tail')), 't2r'), { after: [recClaude(7), XT], live: [XT.slice(XT.length - 1) + '\n'], tag: 't2r' });
     ok(t2r.lines.filter((l) => l === XT).length === 0, 'RED: the drop judged after the exit read — the tail is eaten, the line never closes', { n: t2r.n });
+    // row B-f955: …and where the connect tore a line of letters, which stands in no file, the exit's read goes on around it as the fence's does, and its end is fed to nobody
+    const halfLine = '"at":0,"from":40,"text":"half of the letters"}\r\n', tornRun = { pipe: false, preamble: true, after: [recClaude(7), recClaude(8)], live: [halfLine, recClaude(8) + '\r\n'] }, tl = await exitScene(soOf(SO, 'tl'), { ...tornRun, tag: 'tl' });
+    const tlr = await exitScene(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, 'if (gx && gx.torn) held = SJ.dropSaid(held, 1);', '', 'exit-torn-letters'), 'exit-torn-letters')), 'tlr'), { ...tornRun, tag: 'tlr' });
+    ok(tl.n[1] === 1 && tl.n[2] === 1 && !tl.lines.some((l) => l.includes('half of the letters')) && tlr.lines.some((l) => l.includes('half of the letters')), 'an exit behind a line of letters that the connect tore: each said line once, the torn end nowhere. RED: it is in the ring', { n: tl.n, warns: tl.warns, red: tlr.n });
     // (3) NOTHING FALLS SILENTLY AT AN EXIT: the file's lines after what the stream LAST brought (journaled, never said before the end) are
     // DRAWN and counted, said; a skipped exit read is said
     const t3 = await exitScene(soOf(SO, 't3'), { after: [recClaude(7), recClaude(8)], live: [recClaude(7) + '\n'], tag: 't3' });
@@ -583,6 +587,7 @@ setInterval(() => {}, 1e3);
     const NOT_SAID = { [CW]: [
       ['KC.pinnedLines(', null, 1, 'the trim\'s pins: a held copy\'s line written again at the head'],
       ["type: '_remote_state'", null, 3, 'a transport record (filtered before the normalizer, never in the ring): connected, reconnecting, and the may-run end (B-0bd4 U2 (b), endMayRun)'],
+      ['function tell(rec) {', null, 1, 'letters of a text that is being written (row B-f955): for the hub that listens now, in no file and in no ring'],
       ['const TAIL_JS = ', null, 1, 'the transcript tail reader\'s OWN stdout (B-5a4d root, unit 2: a script the wrapper runs in a child of its own) — the child\'s pipe back to the wrapper, never the wrapper\'s stdout nor its ring'],
     ], [CX]: [
       ['JSON.stringify(nack)', null, 1, 'a torn stdin line\'s receipt (transport)'],
@@ -604,7 +609,7 @@ setInterval(() => {}, 1e3);
       const classify = (ln, i, what) => { const row = NOT_SAID[rel].find(([a, b]) => ln.includes(a) && (b === null || next(i).includes(b))); if (!row) unlisted.push(`${rel}:${i + 1} (${what})`); else seen.set(row, (seen.get(row) || 0) + 1); };
       L.forEach((ln, i) => {
         if (/\bbuffer \+= /.test(ln)) { if (ln.includes('JOURNAL.add(') || next(i).includes('JOURNAL.add(')) said++; else classify(ln, i, 'a ring add'); }
-        if (/process\.stdout\.write\(/.test(ln) && !L.slice(Math.max(0, i - 6), i + 1).some((x) => x.includes('JOURNAL.flush()') || x.includes('onDisk('))) classify(ln, i, 'a stdout write');
+        if (/process\.stdout\.write\(/.test(ln) && (ln.startsWith('function tell(') || !L.slice(Math.max(0, i - 6), i + 1).some((x) => x.includes('JOURNAL.flush()') || x.includes('onDisk(')))) classify(ln, i, 'a stdout write');
       });
       return { said, unlisted, wrong: NOT_SAID[rel].filter((row) => (seen.get(row) || 0) !== row[2]).map((row) => `«${row[0]}» ${seen.get(row) || 0} of ${row[2]}`) };
     };

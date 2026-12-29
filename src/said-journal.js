@@ -129,6 +129,7 @@ function create({ file, rewrite = null, say = () => { }, fs = FS, budget = APPEN
 // (feed `lost` before `live`; `drop` = the catch-up's partial last line the hub already holds), or { skipped: why } — fed nothing.
 const DTACH_CLEAR = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
 const isTransport = (l) => { if (l[0] !== '{') return false; try { const o = JSON.parse(l); return !!o && typeof o.type === 'string' && o.type[0] === '_'; } catch { return false; } };
+const isRecord = (l) => { try { const o = JSON.parse(l); return !!o && typeof o === 'object'; } catch { return false; } };
 const TRANSPORT_HEAD = /^\{"type":"_/;   // the same said cheaply, over a whole ring: these records are written by JSON.stringify, their type first
 /** the said lines of a text the hub read from the file: an earlier hub's fence that still stands in it is none (it is no live line either) */
 const saidLines = (text) => String(text || '').split('\n').filter((l) => l && !TRANSPORT_HEAD.test(l));
@@ -144,7 +145,7 @@ function fenceGap(cu, line, live, fed = '') {
     let j = F.length, head = '', last = -1;
     for (let i = LL.length - 1; i >= 0; i--) {
       let q = j - 1;
-      while (q >= 0 && !(i === 0 ? F[q].endsWith(LL[i]) : F[q] === LL[i])) q--;
+      while (q >= 0 && !(F[q] === LL[i] || (i === 0 && q === j - 1 && F[q].endsWith(LL[i])))) q--;   // (an end alone is looked for in the line right in front, never over lines: `"}` ends nearly every one)
       if (q < 0) return { miss: LL[i].length };
       if (i === 0 && F[q] !== LL[i]) head = F[q].slice(0, F[q].length - LL[i].length);   // the connect tore it: its head was dropped
       if (i === LL.length - 1) last = q;   // B-5a4d (r5965 (3)): the stream's LAST line's place — the file's lines after it are `rest`
@@ -164,9 +165,9 @@ function fenceGap(cu, line, live, fed = '') {
       if (same) { const m2 = match(L.slice(t)); if (m2.miss === undefined) { m = m2; twice = t; } }
     }
   }
-  // …or its first line is the end of one that is in no file: a transport's, letters of a text that is being written (row B-f955, some ten a second), torn by the connect. Every SAID line is in the file, so what matches none of them is none:
+  // …or its first line, no whole record, is the end of one that is in no file: a transport's, letters of a text that is being written (row B-f955, some ten a second), torn by the connect. (It may begin with a brace: a text holds code.) Every SAID line is in the file, so what matches none of them is none:
   // the rest is read as if it had not come, and `torn` tells the caller to feed it to nobody (dropSaid, one line)
-  if (m.miss !== undefined && L.length && L[0][0] !== '{' && (L.length < 2 || L[1][0] === '{')) { const r = fenceGap(cu, line, L.slice(1).map((l) => l + '\n').join(''), fed); if (!r.skipped) return { ...r, torn: true }; }
+  if (m.miss !== undefined && L.length && !isRecord(L[0]) && (L.length < 2 || L[1][0] === '{')) { const r = fenceGap(cu, line, L.slice(1).map((l) => l + '\n').join(''), fed); if (!r.skipped) return { ...r, torn: true }; }
   if (m.miss !== undefined) return { skipped: `a line the live stream brought is not in the file (${m.miss} bytes)` };
   return { lost: m.lost, rest: m.rest || '', drop: cu.drop || '', twice };   // rest (r5965 (3)): what the file holds after the stream's last line
 }

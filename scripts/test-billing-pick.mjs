@@ -107,11 +107,10 @@ console.log('— ① PURE: the rule, the reader, the words');
 
 console.log('— ② the REAL ws-create on the local dtach road');
 const { W, EXE, accountsStub, makeCreate, drive, lineOf, neutralized, carriesNone, within, BUF, CWD } = createsOf('bpick');   // the real create over its stand-ins: scripts/lib/billing-create.mjs
-// the session id and the token differ per create, and a build from before row B-f955 starts no letters; everything else on the line must not
-const plainLine = (l) => JSON.stringify(l.line.filter((w) => w !== LETTERS_FLAG).map((w) => w.replace(/sess-\d+-\d+/g, 'SID')));
-const sameLine = (a, b) => !!a.line && !!b.line && plainLine(a) === plainLine(b);
+// the session id and the token differ per create; everything else on the line must not
+const sameLine = (a, b) => !!a.line && !!b.line && JSON.stringify(a.line.map((w) => w.replace(/sess-\d+-\d+/g, 'SID'))) === JSON.stringify(b.line.map((w) => w.replace(/sess-\d+-\d+/g, 'SID')));
 
-const wsCreate = require(path.join(REPO, 'src/ws-create.js')), { LETTERS_FLAG } = require(path.join(REPO, 'src/claude-letters.js'));
+const wsCreate = require(path.join(REPO, 'src/ws-create.js'));
 const M = mutantCopies('billing-pick', REPO);
 const SRC = read('src/ws-create.js');
 // THE RELEASE's create, loaded beside the tree (its requires reach this tree's modules) — else (no history on this clone) the

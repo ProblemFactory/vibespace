@@ -12,6 +12,8 @@ const CHAT_TRANSPORT_ARGS = Object.freeze([
   ['--verbose'],
   ['--permission-prompt-tool', 'stdio'],
 ]);
+// THE REPLY LETTER BY LETTER (row B-f955; src/claude-letters.js reads what comes of it): beside that list and never in it, for a paired computer is started with the list, and there the program's output lies in a file that nothing bounds
+const LETTERS_FLAG = '--include-partial-messages';
 /** THE FLAGS KNOWN TO TAKE A VALUE. It holds ONLY such flags: one in it that takes none would hide what stands right behind it (a resume typed there, src/adapters/claude-code.js). It is written from knowledge and compared with no
  *  installed copy yet: to be checked against the program's own help (row B-0848) */
 const VALUE_FLAGS = new Set([...CHAT_TRANSPORT_ARGS.filter((a) => a.length > 1).map((a) => a[0]), '--model', '--fallback-model', '--effort', '--agent', '--agents', '--settings', '--setting-sources', '--system-prompt', '--system-prompt-file', '--append-system-prompt', '--append-system-prompt-file', '--permission-mode',
@@ -147,4 +149,4 @@ function claudeRestartCwd({ startArgs: line = [], announced = null, launch = nul
   if (Array.isArray(startArgs) && startArgs.some((x) => String(x).split('=')[0] === CLAUDE_WORKTREE_FLAG)) return typeof announced === 'string' && announced ? announced : null;
   return typeof launch === 'string' && launch ? launch : null;
 }
-module.exports = { CHAT_TRANSPORT_ARGS, VALUE_FLAGS, flagsEnd, flagWords, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, CLAUDE_WORKTREE_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeSpawnMode, claudeRestartArgs, claudeRestartCwd, claudeModeLost };
+module.exports = { CHAT_TRANSPORT_ARGS, LETTERS_FLAG, VALUE_FLAGS, flagsEnd, flagWords, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, CLAUDE_WORKTREE_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeSpawnMode, claudeRestartArgs, claudeRestartCwd, claudeModeLost };
