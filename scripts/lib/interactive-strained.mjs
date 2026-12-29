@@ -72,7 +72,7 @@ const LATER = {
   slow: async (a) => { slow(a, true); a.k = await a.key('z', a.t.shown().rev); a.kn = await a.t.session.keys('z', { now: true }); a.r = await a.t.session.play(waits('line 1', ['l'], 60000)); slow(a, false); await a.t.session.settled(); a.k2 = await a.key('l', a.t.shown().rev); await a.until(() => a.has(/^line \d$/), 'its row'); },
 };
 /** a hub that waits long for its wrapper: what ends a plan here is the wrapper */
-const waitsFor = (keysMs) => ({ hub: (o) => HUB.create({ ...o, keysMs }) }), patient = waitsFor(20000);
+const patient = { hub: (o) => HUB.create({ ...o, keysMs: 20000 }) };
 const STALE = 'if (stale() && !W.failed(playing, view(), held.size, readTo)) {', SRC = path.join(path.dirname(WRAPPER), '..', '..', 'src'), place = (w, name) => anchored(w, `require('${name}')`, `require(${J(require.resolve(name))})`, `where ${name} stands`), hasty = path.join(ROOT, 'hasty-wrapper.js'); let code = fs.readFileSync(WRAPPER, 'utf8');
 code = anchored(code, "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder'); code = anchored(code, 'v = W.look(p, view(), held.size, now(), readTo);', 'v = W.look(p, view(), held.size, now());', 'the clock alone');
 code = anchored(code, 'playTimer = setTimeout(() => afterLook(play), ms);', 'playTimer = setTimeout(play, ms);', 'nothing is read first'); code = anchored(code, STALE, 'if (false) {', 'nor again'); fs.writeFileSync(hasty, place(place(code, 'node-pty'), '@xterm/headless'));
@@ -91,5 +91,5 @@ const LONGER = ['FULL_MS = 200', 'FULL_MS = 2000', 'a longer silence'], FEWER = 
  *  whether the program gets its turn. And no look has failed since the last whole one: one that did, as the flood began, would tell the frames that it prints on · less lies there · a plan over its time waits a shorter while */
 const SLOWLY = [['const read = () => { run();', 'const read = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 24); run();', 'it reads slowly'], ['{ paused = true; child.pause(); }', "{ paused = true; if (!fs.existsSync(`${journalFile}.full`)) { vain = null; fs.writeFileSync(`${journalFile}.full`, ''); } child.pause(); }", 'it says when the program is stopped']];
 const LESS = ['waiting > MB', 'waiting > 262144', 'less lies unread'], SOONER = ['FLOOD_MS = 3000', 'FLOOD_MS = 600', 'a shorter while'], full = (a) => a.until(() => fs.existsSync(`${a.t.journal}.full`), 'so much lies unread that the program is stopped');
-return { ROOT, world, waits, wrote, says, hears, slept, LATER, patient, waitsFor, hasty, caught, STALE, OWED, LITTLE, LONGER, FEWER, SLOWLY, LESS, SOONER, full };
+return { ROOT, world, waits, wrote, says, hears, slept, LATER, patient, hasty, caught, STALE, OWED, LITTLE, LONGER, FEWER, SLOWLY, LESS, SOONER, full };
 }
