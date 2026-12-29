@@ -48,27 +48,6 @@
    ],
    "since": "2026-12-28"
   },
-  "src/secret-box.js › holdsCiphertext › readFileSync": {
-   "why": "with the look for the key file, on a hub that has made none yet: does a store hold a sealed value",
-   "by": [
-    "a clock of 5 s, src/server/channels-engine.js"
-   ],
-   "since": "2026-12-28"
-  },
-  "src/secret-box.js › holdsCiphertext › readdirSync": {
-   "why": "with the look for the key file, on a hub that has made none yet: does a store hold a sealed value",
-   "by": [
-    "a clock of 5 s, src/server/channels-engine.js"
-   ],
-   "since": "2026-12-28"
-  },
-  "src/secret-box.js › refusal › statSync": {
-   "why": "every 5 seconds on a hub that has made no secret key yet; one that has read its key keeps it and asks nothing",
-   "by": [
-    "a clock of 5 s, src/server/channels-engine.js"
-   ],
-   "since": "2026-12-28"
-  },
   "src/server/plugin-loader.js › saveRegistry › mkdirSync": {
    "why": "once a day, behind the look for new versions of the plugins: the list of the plugins and of what each may do is written where it is read back before anything of a plugin is loaded",
    "by": [
