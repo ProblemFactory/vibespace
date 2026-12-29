@@ -47,16 +47,17 @@ const OFF = `${OTHER}; off() { if [ "$(runs "$2")" = yes ] || { [ "$3" != own ] 
 const KNOWS = `"$1" help backend webdav 2>/dev/null | grep -q -e bearer-token-command && echo yes || echo no`;
 /** $1 the place; the pass is the first line of the input → «kept» */
 const KEEP = `umask 077; IFS= read -r p; [ -n "$p" ] || { echo 'no share pass on the input' >&2; exit 3; }; mkdir -p "$1/cache" && printf '%s\\n' "$p" > "$1/pass.new" && mv -f "$1/pass.new" "$1/pass" && echo kept`;
-/** $1 the place → «waits <n>» */
-const ASK = `${WAITS}; [ -d "$1" ] && echo "waits $(waits "$1/cache/vfsMeta")" || echo 'waits ?'`;
+/** $1 the place → «waits <n>», and where they are few, each by its path: «file <the program's own name for the remote>/<path>» */
+const ASK = `${WAITS}; [ -d "$1" ] && n=$(waits "$1/cache/vfsMeta") || n='?'; echo "waits $n"; case "$n" in [1-9]|1[0-9]|20) cd "$1/cache/vfsMeta" && grep -rl '"Dirty": *true' . 2>/dev/null | sed 's,^\\./,file ,' ;; esac`;
 /** $1 the mount point, $2 the place, $3 «own» or nothing: taken down so that it can be mounted again → «runs <yes|no|?>» and «waits <n>» */
 const DOWN = `${WAITS}; ${RUNS}; ${OFF}; off "$1" "$2" "$3"; echo "runs $r"; [ -d "$2" ] && echo "waits $(waits "$2/cache/vfsMeta")" || echo 'waits ?'`;
 /** $1 the mount point, $2 the place, $3 «own» or nothing: its end. The pass goes, and the place only when nothing waits in it → the same two lines, and «gone» or «kept» */
 const LEAVE = `${WAITS}; ${RUNS}; ${OFF}; case "$2" in */.vibespace/push/mm-????????) ;; *) echo 'not a place of a mount' >&2; exit 4 ;; esac; off "$1" "$2" "$3"; [ -d "$2" ] && n=$(waits "$2/cache/vfsMeta") || n='?'; echo "runs $r"; echo "waits $n"; rm -f "$2/pass" "$2/pass.new"; if [ "$r" = no ] && [ "$n" = 0 ]; then rm -rf "$2" && echo gone; else echo kept; fi`;
 /** $1 the mount point, $2 «own» or nothing: the end of a mount that has no place */
 const FREE = `${OTHER}; [ "$2" = own ] || other "$1" || fusermount -u "$1" 2>/dev/null || umount "$1" 2>/dev/null || true`;
-/** $1 the mount point: ends 0 where a mount of this program's stands there, by that machine's own table */
-const STANDS = `${OTHER}; ! other "$1" && [ -n "$s" ]`;
+/** $1 the mount point, $2 the mount's place where it has one: ends 0 where a mount of this program's stands there, by that machine's own table, and is not known to be another place's: a second folder of
+ *  that name, or another VibeSpace's, may have the point, and to its table all of them are one kind */
+const STANDS = `${OTHER}; ${RUNS}; ! other "$1" && [ -n "$s" ] && { [ -z "$2" ] || [ "$(runs "$2")" != no ]; }`;
 /** $1 the place, $2 the address the mount was made from: does it still lead to this hub? Asked with the pass that lies there, which no other hub takes; curl reads it from its input.
  *  «yes», «no» (not now, whatever the reason: another VibeSpace may stand there by now, which refuses the pass in the same words as this one
  *  would), or «?» (no curl or no pass there) */
@@ -66,11 +67,13 @@ const LEADS = `command -v curl >/dev/null 2>&1 && [ -s "$1/pass" ] || { echo '?'
  *  Then, behind $1, the names of the places that have a mount: the others are counted too → «places <n>» and «at <folder>» */
 const OLD = `${WAITS}; b="\${XDG_CACHE_HOME:-$HOME/.cache}/rclone"; [ "$(uname -s)" = Darwin ] && b="$HOME/Library/Caches/rclone"; n=0; for d in "$b"/vfsMeta/vsdav*; do [ -d "$d" ] || continue; k=$(waits "$d"); [ "$k" = '?' ] && { n='?'; break; }; [ "$k" -gt 0 ] && [ "$1" != all ] && k=$(find "$d" -type f -mmin "+$1" -exec grep -l '"Dirty": *true' {} + 2>/dev/null | wc -l | tr -d ' '); n=$((n+k)); done; echo "waits $n"; echo "in $b/vfs"; [ "$1" = all ] && exit 0; m=$1; shift; own=" $* "; p=0; for d in "$HOME"/.vibespace/push/mm-*; do case "$own" in *" \${d##*/} "*) continue ;; esac; [ -d "$d/cache/vfsMeta" ] || continue; k=$(find "$d/cache/vfsMeta" -type f -mmin "+$m" -exec grep -l '"Dirty": *true' {} + 2>/dev/null | wc -l | tr -d ' '); p=$((p+k)); done; echo "places $p"; echo "at $HOME/.vibespace/push"`;
 
-/** An answer's lines → { files, sure, runs, gone, folder, said }: `sure` only where a count was said; no answer is never «none» (`said`: the script ran to its end) */
+/** An answer's lines → { files, sure, runs, gone, folder, said, names }: `sure` only where a count was said; no answer is never «none» (`said`: the script ran to its end). `names`: which files wait, only
+ *  where every one of them was named and its name is plain letters (another alphabet's may be written in another form in that machine's folder), else null */
 function read(r) {
   const out = String((r && r.stdout) || ''), said = (k) => (new RegExp(`^${k} (.+)$`, 'm').exec(out) || [])[1];
   const n = said('waits'), sure = !!r && r.code === 0 && /^\d+$/.test(String(n || '')), p = Number(said('places')) || 0;
-  return { files: sure ? Number(n) : 0, sure, said: !!r && r.code === 0, runs: said('runs') || '?', gone: /^gone$/m.test(out), folder: said('in') || null, places: p, at: p ? said('at') || null : null };
+  const names = [...out.matchAll(/^file [^/\n]+\/([ -~]+)$/gm)].map((m) => m[1]);
+  return { names: sure && names.length === Number(n) ? names : null, files: sure ? Number(n) : 0, sure, said: !!r && r.code === 0, runs: said('runs') || '?', gone: /^gone$/m.test(out), folder: said('in') || null, places: p, at: p ? said('at') || null : null };
 }
 
 /** the folder that two paths lie in together */

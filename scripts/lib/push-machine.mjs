@@ -13,7 +13,7 @@ export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const PP = require(path.join(REPO, 'src/push-place.js')), MW = require(path.join(REPO, 'src/mount-error-words.js')), { MachineMounts } = require(path.join(REPO, 'src/machine-mounts.js'));
 /** the hub's own door for these mounts: the real /dav, each pass in its own folder */
 const app = require('express')();
-require(path.join(REPO, 'src/webdav.js')).registerWebdav(app, { tokens: { resolve: (raw) => all.map((x) => x.tokens.resolve(raw)).find(Boolean) || null, over: (id) => { const x = all.find((y) => y.passes.has(id)); return x && x.tokens.over ? x.tokens.over(id) : null; } } });
+require(path.join(REPO, 'src/webdav.js')).registerWebdav(app, { tokens: { resolve: (raw) => all.map((x) => x.tokens.resolve(raw)).find(Boolean) || null, over: (id, root) => { const x = all.find((y) => y.passes.has(id)); return x && x.tokens.over ? x.tokens.over(id, root) : null; } } });
 require(path.join(REPO, 'src/server/push-mount-door.js')).setApp(app);
 /** every line the hub said, for the leg that looks for a pass in them */
 export const heard = [];
@@ -48,21 +48,23 @@ exit 0`;
 const runsOver = (cache) => spawnSync('ps', ['ax', '-o', 'args='], { encoding: 'utf8' }).stdout.includes(`--cache-dir ${cache}`);
 let machines = 0;
 /** a paired machine and the hub's push mounts on it. `m.words`: every word the hub handed it; `m.taken`: ports that another program holds there; `m.breaks`:
- *  the script at which its link is lost; `m.blinks`: the same, and the link is back at once. `C`: another copy of the hub's class */
+ *  the script at which its link is lost; `m.blinks`: the same, and the link is back at once; `m.denies`: its list lets a person's press through and nothing that the hub asks by itself. `C`: another copy of the hub's class */
 export const machine = ({ old = false, dir = 'home-', transport = 'dial', C = MachineMounts } = {}) => {
-  const home = path.join(ROOT, `${dir}${++machines}`), words = [], m = { home, words, taken: new Set(), online: true, during: null, hold: null, says: null, breaks: null, blinks: null, tunnel: true, pub: null, casts: [], roots: new Map(), doors: new Map(), minted: [] }; tool(path.join(home, '.vibespace', 'bin'), 'rclone', PROGRAM); if (old) fs.writeFileSync(path.join(home, 'old-program'), '');
+  const home = path.join(ROOT, `${dir}${++machines}`), words = [], m = { home, words, taken: new Set(), online: true, during: null, hold: null, denies: false, says: null, breaks: null, blinks: null, tunnel: true, pub: null, casts: [], roots: new Map(), doors: new Map(), minted: [] }; tool(path.join(home, '.vibespace', 'bin'), 'rclone', PROGRAM); if (old) fs.writeFileSync(path.join(home, 'old-program'), '');
   all.push(m); const env = { HOME: home, PATH: `${home}/tools:${BIN}:${process.env.PATH}` }; let port = 50000;
   const run = (cmd, args, { stdin = '' } = {}) => new Promise((res) => {
     const c = spawn(cmd, args, { env, stdio: ['pipe', 'pipe', 'pipe'] }), out = { stdout: '', stderr: '' };
     for (const k of ['stdout', 'stderr']) c[k].on('data', (d) => { out[k] += d; }); c.on('error', () => res({ code: 127, ...out })); c.on('close', (code) => res({ code, ...out })); c.stdin.on('error', () => { }); c.stdin.end(stdin); });
-  const dm = { runCmd: async (cmd, args, o) => { words.push(...[cmd, ...args].map(String)); m.during?.(args); if (m.breaks?.(args)) { m.online = false; m.breaks = null; throw new Error('its link was lost (stand-in)'); } if (m.blinks?.(args)) { m.blinks = null; throw new Error('its link was lost for a moment (stand-in)'); } if (m.hold) await m.hold(args); const says = m.says?.(args); return says ? { code: 0, stdout: says, stderr: '' } : run(cmd, args, o); },
+  const dm = { runCmd: async (cmd, args, o) => { if (m.denies && /^system:/.test(String(o && o.by))) throw Object.assign(new Error('its list lets no act of the hub\'s own through (stand-in)'), { code: 'ask_standing' }); words.push(...[cmd, ...args].map(String)); m.during?.(args); if (m.breaks?.(args)) { m.online = false; m.breaks = null; throw new Error('its link was lost (stand-in)'); } if (m.blinks?.(args)) { m.blinks = null; throw new Error('its link was lost for a moment (stand-in)'); } if (m.hold) await m.hold(args); const says = m.says?.(args); return says ? { code: 0, stdout: says, stderr: '' } : run(cmd, args, o); },
   reverseForward: async ({ port: want, connectLocal }) => { if (!m.tunnel) throw new Error('no tunnel just now (stand-in)'); if (m.taken.has(want)) throw new Error(`listen EADDRINUSE: address already in use 127.0.0.1:${want}`); const at = want || ++port; m.doors.set(at, connectLocal); return { port: at }; }, reverseUnforward: async (p) => { m.doors.delete(p); } };
   const live = new Map(), id0 = machines, dataDir = fs.mkdtempSync(path.join(ROOT, 'hub-')); let minted = 0; m.passes = live;
-  m.tokens = { resolve: (raw) => { const [id] = [...live].find(([, r]) => r === raw) || []; return id ? { id, root: m.roots.get(id), mode: 'rw' } : null; }, readRoot: async (p) => ({ real: p }), mint: ({ root }) => { const id = `t${id0}-${++minted}`, raw = `vsmt_made-up-${id0}-${minted}`; live.set(id, raw); m.roots.set(id, root); m.minted.push(raw); return { raw, rec: { id } }; }, revoke: (id) => live.delete(id), list: () => [] };
+  m.tokens = { resolve: (raw) => { const [id] = [...live].find(([, r]) => r === raw) || []; return id ? { id, root: m.roots.get(id), mode: 'rw' } : null; }, readRoot: async (p) => ({ real: fs.realpathSync(p) }), mint: ({ root: typed, real: root = typed }) => { const id = `t${id0}-${++minted}`, raw = `vsmt_made-up-${id0}-${minted}`; live.set(id, raw); m.roots.set(id, root); m.minted.push(raw); return { raw, rec: { id } }; }, revoke: (id) => live.delete(id), list: () => [] };
   /** a hub over that data folder: the first, or the next one after its restart */
   m.hub = () => { const mm = m.mm = new C({ dataDir, localPort: () => 1, publicUrl: () => m.pub, rcloneBin: () => 'none', broadcast: (c) => { m.casts.push(c); }, log: (l) => { heard.push(String(l)); },
     hosts: { get: (id) => ({ id, name: 'made-up.example', transport, deviceId: 'd1' }), dialOnline: () => m.online, dataPlaneOn: () => true, deviceBounded: async () => { if (!m.online) throw new Error('not dialed in'); return dm; } },
     mountTokens: m.tokens }); clearInterval(mm._sweep); return mm; };
+  /** no device agent there: the hub reaches it over ssh alone (stood in for by the same shell) */
+  m.overSsh = () => { mm.hosts.deviceBounded = async () => { throw new Error('no device agent there (stand-in)'); }; mm._run = (id, cmd, args, { input = '' } = {}) => run(cmd, args, { stdin: input }); };
   let mm = m.hub(); m.restart = () => { clearInterval(mm._sweep); mm = m.hub(); return mm; };
   /** a request through the tunnel of that mount, as its program there would send it → { status, text } */
   m.knock = (method, name, { pass = m.passes.get(m.rec().tokenId), body = '', port: at = m.rec().tunnelPort, headers = {} } = {}) => new Promise((res, no) => {

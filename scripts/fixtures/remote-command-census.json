@@ -389,7 +389,7 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = await Promise.race([this._run(rec.hostId, 'sh', rec.place ? ['-c', PP.ASK, 'sh', rec.place] : ['-c', PP.OLD, 'sh', ...(old.length ? old : ['all'])], { by }).catch(() => null), late]).finally",
+   "at": "const r = await Promise.race([this._run(rec.hostId, 'sh', rec.place ? ['-c', PP.ASK, 'sh', rec.place] : ['-c', PP.OLD, 'sh', ...(old.length ? old : ['all'])], { by }).catch((e) => { no = refusedByName",
    "n": 1,
    "cls": "argv",
    "asks": "list"
@@ -452,7 +452,7 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const before = PP.read(await this._run(hostId, 'sh', ['-c', PP.DOWN, 'sh', String(rec.mountpoint), rec.place, ...this._sharesPoint(rec)], { by }));",
+   "at": "const asked = Date.now(), before = PP.read(await this._run(hostId, 'sh', ['-c', PP.DOWN, 'sh', String(rec.mountpoint), rec.place, ...this._sharesPoint(rec)], { by })); this._hears(rec, before, asked);",
    "n": 1,
    "cls": "argv",
    "asks": "list"

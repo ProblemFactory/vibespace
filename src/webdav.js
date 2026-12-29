@@ -346,10 +346,10 @@ async function keepHere(tmp, target, over) {
     await fsp.rename(target, to); return { back: () => fsp.rename(to, target) };
   });
 }
-/** the file at that name, where it was changed here after that moment and did not come in through this very mount since (`own`) → its stat, or null */
+/** the file at that name, where it was changed here after that moment and is news to this very mount (`own`: neither came in through it since, nor was read by it) → its stat, or null. An empty one holds nothing to keep */
 async function changedHere(p, over) {
   const s = await fsp.stat(p).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
-  return s && s.isFile() && Math.max(s.mtimeMs, s.ctimeMs) > over.since && s.ctimeMs !== over.own(p) ? s : null;
+  return s && s.isFile() && s.size && Math.max(s.mtimeMs, s.ctimeMs) > over.since(p) && s.ctimeMs !== over.own(p) ? s : null;
 }
 /** a free name beside that one, handed to `put` (→ null: taken meanwhile, the next one) */
 async function beside(p, put) {
@@ -433,6 +433,8 @@ function registerWebdav(app, { tokens }) {
     const rel = decodeURIComponent(req.path).replace(/\/+$/, '');
     const target = path.resolve(tok.root, '.' + (rel || '/'));
     if (target !== tok.root && !target.startsWith(tok.root + path.sep)) return res.status(403).end();
+    const over = tokens.over?.(tok.id, tok.root);   // 主开发 r19005 / r19047: a push mount's pass, and what is known of its machine as this request begins, however long it takes; its uploads are counted from here, refused ones too
+    if (over && req.method === 'PUT') over.began(res);
     if (req.method === 'PUT') uploadOf(`${tok.id}\0${target}`, res);   // B-7d92 (主开发 r19027): before the first question that may refuse it: a drive that comes and goes refuses the upload and is back for the DELETE
     if (DOOR.blocked(target)) return res.status(503).type('text/plain').send(DOOR.sentenceFor(target));   // B-afc4: answered, never read
     // B-fcc7 (主开发's small 1): what a WebDAV request ADDS — a PUT, a MKCOL here, a COPY's or a MOVE's destination below — into a
@@ -518,6 +520,7 @@ function registerWebdav(app, { tokens }) {
           if (st.size === 0) return res.end();   // an EMPTY file has no byte to read: a reader asked for bytes 0 to -1 throws, and the file answered 500
           const stream = fileReader(target, res, { start, end });   // closed with its reply (a mount that ends a read in the middle left the file open here); a file that does not open is answered by a status
           stream.once('end', () => { if (stream.bytesRead !== end - start + 1) res.destroy(); });   // shorter than its stat said by now: the length promised is not there, and the one who asked would wait for it on a connection that stays open
+          if (over && start === 0 && end === st.size - 1) stream.once('end', () => { if (stream.bytesRead === end + 1) over.seen(target, st.ctimeMs); });   // 主开发 r19047: read whole by that program: this version is no news to it
           return stream.pipe(res);
         }
         case 'PUT': {
@@ -531,7 +534,7 @@ function registerWebdav(app, { tokens }) {
           const w = fs.createWriteStream(tmp, { mode: 0o644 });
           w.on('error', (e) => { wFailed = wFailed || e || new Error('write failed'); fsp.unlink(tmp).catch(() => {}); if (!res.headersSent) res.status(500).end(); });
           req.pipe(w);
-          w.on('finish', () => { w.landing = landUpload(tmp, target, !!st, res, () => wFailed, tokens.over?.(tok.id)); });   // B-ddf3 unit 3: synced, then renamed (landUpload, above); its own promise kept on the stream (its end is a fact a reader can wait for)
+          w.on('finish', () => { w.landing = landUpload(tmp, target, !!st, res, () => wFailed, over); });   // B-ddf3 unit 3: synced, then renamed (landUpload, above); its own promise kept on the stream (its end is a fact a reader can wait for)
           req.on('aborted', () => { try { w.destroy(); } catch {} fsp.unlink(tmp).catch(() => {}); });
           return;
         }
@@ -545,8 +548,8 @@ function registerWebdav(app, { tokens }) {
           if (!(await exists(target))) return res.status(404).end();
           const sp = await isSpoilt(`${tok.id}\0${target}`, target), name = path.basename(target);   // B-7d92
           if (sp) return res.status(409).type('text/plain').send(sp === 'on' ? `${name} is still being uploaded, so it was not deleted. Try again when that has ended.` : `The last upload of ${name} failed, so it was not deleted. Try again in two minutes.`);
-          const over = tokens.over?.(tok.id), from = over?.from(target);   // 主开发 r19005: an editor there that keeps its old text under another name while it saves, and then takes that away: the text was changed here, so it stays, by its own name
-          if (from && await changedHere(target, over)) { await beside(from, (to) => fsp.rename(target, to).then(() => true)); over.kept(); return res.status(204).end(); }
+          const from = over?.from(target);   // 主开发 r19005: an editor there that keeps its old text under another name while it saves, and then takes that away: the text was changed here, so it stays, by its own name
+          if (from && (await fsp.stat(target)).isFile()) { await beside(from, (to) => fsp.rename(target, to).then(() => true)); over.kept(); return res.status(204).end(); }
           await fsp.rm(target, { recursive: true, force: true });
           return res.status(204).end();
         }
@@ -565,11 +568,11 @@ function registerWebdav(app, { tokens }) {
           const overwrite = (req.headers.overwrite || 'T').toUpperCase() !== 'F';
           const existed = await exists(dest);
           if (existed && !overwrite) return res.status(412).end();
-          const over = tokens.over?.(tok.id), moves = req.method === 'MOVE', its = over && moves ? await changedHere(target, over) : null, was = over && moves ? await fsp.stat(target) : null;
+          const moves = req.method === 'MOVE', its = over && moves ? over.from(target) || await changedHere(target, over) && target : null, was = over && moves ? await fsp.stat(target) : null;
           if (existed) await fsp.rm(dest, { recursive: true, force: true });
-          if (moves) await fsp.rename(target, dest);
+          if (moves) { await fsp.rename(target, dest); over?.carries(target, dest); }
           else await fsp.cp(target, dest, { recursive: true });
-          if (its) over.moved(dest, over.from(target) || target, (await fsp.stat(dest)).ctimeMs); else await cameIn(dest, over, was);   // a file that was changed here is that also under its new name
+          if (its) over.moved(dest, its, (await fsp.stat(dest)).ctimeMs); else await cameIn(dest, over, was);   // a file that was changed here is that also under its new name
           return res.status(existed ? 204 : 201).end();
         }
         case 'LOCK':
