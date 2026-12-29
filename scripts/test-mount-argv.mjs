@@ -304,8 +304,8 @@ try {
   const SETSID = '$(command -v setsid >/dev/null 2>&1 && echo setsid)';
   // B-1754: the line reads the pass from its input into rclone's own env (the old line spelled it in the env words)
   const READ_IN = `IFS= read -r VS_PASS; [ -n "$VS_PASS" ] || { echo 'no share pass on the input' >&2; exit 3; };`;
-  const ENV_IN = "RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='https://vs.example/dav' RCLONE_CONFIG_VSDAV_VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN=\"$VS_PASS\"";
-  const ENV = "RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='https://vs.example/dav' RCLONE_CONFIG_VSDAV_VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN='vsmt_TOKEN'";
+  const ENV_IN = "RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='https://vs.example/dav' RCLONE_CONFIG_VSDAV_VENDOR=rclone RCLONE_CONFIG_VSDAV_BEARER_TOKEN=\"$VS_PASS\"";   // the kind whose time it believes (r19284; test-push-place-real)
+  const ENV = "RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='https://vs.example/dav' RCLONE_CONFIG_VSDAV_VENDOR=rclone RCLONE_CONFIG_VSDAV_BEARER_TOKEN='vsmt_TOKEN'";
   const runSeen = (line, input) => {
     for (const x of ['.argv', '.env']) fs.rmSync(OUT + x, { force: true });
     try { execFileSync('/bin/sh', ['-c', line], { env: { PATH: EMPTY }, stdio: 'pipe', ...(input != null ? { input } : {}) }); } catch (e) { return { code: e.status ?? 1, argv: null, env: null, why: String(e.stderr || e.message).trim().slice(0, 200) }; }

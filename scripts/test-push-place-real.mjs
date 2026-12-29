@@ -7,8 +7,9 @@
 //     one is dead, the place, the port and the program's own cache folder are the same ones; the mount serves on
 //   ③ the same, and the file was changed HERE meanwhile: the one from there comes in and the one that was here lies beside it, byte for byte both; the row counts it.
 //     DAILY WORK, the link up: changed here, opened there, saved there on top of it: no copy; changed here again and saved there by somebody who never opened it: that one is kept
-//     THE SAME LENGTH (主开发 r19271): the program knows a file by its size alone here (fs/fingerprint.go: no time and no hash from this kind of server), so of a file that was saved there it goes on
-//     reading its own copy after a change here that keeps the length. Said, and pinned with the program; judged is that no word is lost: saved there on top of it, the one from here is kept
+//     THE SAME LENGTH (主开发 r19271 / r19284): a file saved there and then changed here to another text of the same length is read new there within a few lives of its listings, and saved there on top of
+//     that it leaves no copy: the mount names its server's kind as one whose time the program believes. RED, over the stand-in alone (box row 4558 saw it with the program): the kind «other», of which it
+//     believes nothing but the size (fs/fingerprint.go): its own old copy is what is read there, and the one from here is kept beside it
 //   ④ the pass stands in no command line, in no environment, in no word the hub handed that machine, in no log and in no file there but its own closed one
 //   ⑤ a mount point that is somebody else's mount already: it stands behind the refused first mount, and still serves; the same where a mount of this very program stands there, of another
 //     folder. Each twice: asked of the table before the start, and, the table's first answer held back, seen behind a start that the program ended WELL over it (主开发 r19271)
@@ -25,13 +26,14 @@
 //     mount among them (their home lies there too)
 //   · the machine is a home of its own under the scratch root (scripts/lib/push-machine.mjs), its fusermount, mount, umount, curl and sleep are this machine's
 // THE STAND-IN PROGRAM (STANDS_IN below) does what the suite needs of the real one: a daemon that watches its folder, keeps what it could not upload with its record under a name made of its
-// settings, takes that up at its next start, reads anew a file that is opened there and has another length (no kernel stands in front of it: `opens` names that file), and ends well and at once over a folder
+// settings, takes that up at its next start, reads anew a file that is opened there and has another length, or another time where it believes one (no kernel stands in front of it: `opens` names that file), and ends well and at once over a folder
 // that is mounted, while its second process gives up a moment later and says why in its log alone. It proves the SCENES, on every run, in front of the real half: a red there is the suite's, never the program's.
 // Run: node scripts/test-push-place-real.mjs   (with VS_STEP0_RCLONE: the box row)
-import { deadPort, endRootedProcesses } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
+import { anchored, deadPort, endRootedProcesses } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { untilFact } from './lib/disk-answers.mjs';
 import { notTheProgram } from './lib/s3-sign-standin.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { REPO, ROOT, PP, machine, heard, tool } from './lib/push-machine.mjs';
 import { idOf, endIds } from './lib/ends-by-identity.mjs';
 import crypto from 'node:crypto';
@@ -83,12 +85,12 @@ makes(); const word = (f, dirty) => fs.writeFileSync(path.join(meta, f), JSON.st
 for (const f of fs.readdirSync(mp)) known.set(f, seen(f));
 let out = false; const put = (f) => new Promise((res) => { const body = fs.readFileSync(path.join(data, f)), [c, ...rest] = cmd.split(' '), pass = execFileSync(c, rest).toString().trim();
   const q = http.request(url + '/' + encodeURIComponent(f), { method: 'PUT', headers: { Authorization: 'Bearer ' + pass, 'Content-Length': body.length } }, (r) => { r.resume(); r.on('end', () => res(r.statusCode < 300)); }); q.on('error', () => res(false)); q.end(body); });
-const get = (f, method = 'GET') => new Promise((res) => { const [c, ...rest] = cmd.split(' '), pass = execFileSync(c, rest).toString().trim(), q = http.request(url + '/' + encodeURIComponent(f), { method, headers: { Authorization: 'Bearer ' + pass, ...(method === 'GET' ? { Range: 'bytes=0-134217727' } : {}) } }, (r) => { const b = []; r.on('data', (d) => b.push(d)); r.on('error', () => res(null)); r.on('end', () => res(r.statusCode < 300 ? { size: Number(r.headers['content-length']), body: Buffer.concat(b) } : null)); }); q.on('error', () => res(null)); q.end(); });
-const last = new Map(), opens = () => { try { return fs.readFileSync(path.join(HOME, 'opens'), 'utf8'); } catch { return ''; } };
+const get = (f, method = 'GET') => new Promise((res) => { const [c, ...rest] = cmd.split(' '), pass = execFileSync(c, rest).toString().trim(), q = http.request(url + '/' + encodeURIComponent(f), { method, headers: { Authorization: 'Bearer ' + pass, ...(method === 'GET' ? { Range: 'bytes=0-134217727' } : {}) } }, (r) => { const b = []; r.on('data', (d) => b.push(d)); r.on('error', () => res(null)); r.on('end', () => res(r.statusCode < 300 ? { size: Number(r.headers['content-length']), time: r.headers['last-modified'], body: Buffer.concat(b) } : null)); }); q.on('error', () => res(null)); q.end(); });
+const TIME = process.env.RCLONE_CONFIG_VSDAV_VENDOR === 'rclone', marks = new Map(), markOf = (h) => h.size + (TIME ? ',' + h.time : ''), last = new Map(), opens = () => { try { return fs.readFileSync(path.join(HOME, 'opens'), 'utf8'); } catch { return ''; } };
 setInterval(async () => { if (!fs.existsSync(entry)) process.exit(0); if (!ours || out) return; out = true;
   for (const f of fs.readdirSync(mp)) { const is = seen(f), was = last.get(f); last.set(f, is); if (known.get(f) !== is && was === is) { known.set(f, is); fs.copyFileSync(path.join(mp, f), path.join(data, f)); word(f, true); waits.add(f); } }   // (one that is still being written is not taken yet)
-  for (const f of [...waits]) if (await put(f)) { waits.delete(f); word(f, false); }
-  const f = opens(); if (f && known.has(f) && !waits.has(f) && known.get(f) === seen(f)) { const h = await get(f, 'HEAD'); if (h && h.size !== fs.statSync(path.join(mp, f)).size) { const b = await get(f); if (b && known.get(f) === seen(f)) { fs.writeFileSync(path.join(mp, f), b.body); known.set(f, seen(f)); } } }
+  for (const f of [...waits]) if (await put(f)) { const h = await get(f, 'HEAD'); if (h) marks.set(f, markOf(h)); waits.delete(f); word(f, false); }
+  const f = opens(); if (f && known.has(f) && !waits.has(f) && known.get(f) === seen(f)) { const h = await get(f, 'HEAD'); if (h && (marks.has(f) ? marks.get(f) !== markOf(h) : h.size !== fs.statSync(path.join(mp, f)).size)) { const b = await get(f); if (b && known.get(f) === seen(f)) { fs.writeFileSync(path.join(mp, f), b.body); known.set(f, seen(f)); marks.set(f, markOf(b)); } } }
   out = false; }, 100);
 `;
 
@@ -96,8 +98,8 @@ setInterval(async () => { if (!fs.existsSync(entry)) process.exit(0); if (!ours 
 const half = async (title, real) => {
   console.log(`\n══ ${title} ══`); const tag = real ? 'real' : 'standin', say = (l) => console.log(`  (${l})`);
   /** a machine with the program on it, its link in this suite's hand (`shut`), and a folder of this hub's for it */
-  const world = async (n) => {
-    const k = machine({ dir: `${tag}-${n}-` }), bin = path.join(k.home, '.vibespace', 'bin'), tools = path.join(k.home, 'tools'); k.dir = path.join(ROOT, `${tag}-${n}-folder`); fs.mkdirSync(k.dir); k.shut = false;
+  const world = async (n, C = null) => {
+    const k = machine({ dir: `${tag}-${n}-`, ...(C ? { C } : {}) }), bin = path.join(k.home, '.vibespace', 'bin'), tools = path.join(k.home, 'tools'); k.dir = path.join(ROOT, `${tag}-${n}-folder`); fs.mkdirSync(k.dir); k.shut = false;
     if (real) tool(bin, 'rclone', `export HTTPS_PROXY=http://127.0.0.1:${DEAD} HTTP_PROXY=http://127.0.0.1:${DEAD}; exec '${real}' "$@"`); else fs.writeFileSync(path.join(bin, 'rclone'), STANDS_IN, { mode: 0o755 });
     for (const t of ['curl', 'sleep', ...(real ? ['mount', 'umount', 'fusermount', 'fusermount3'] : [])]) tool(tools, t, `PATH=${SYS}; export PATH; exec ${t} "$@"`);
     if (!real) { tool(tools, 'mount', 'echo "/dev/root on / type ext4 (rw)"; cat "$HOME"/table/* 2>/dev/null; exit 0'); for (const t of ['umount', 'fusermount', 'fusermount3']) tool(tools, t, 'case "$1" in -u*) shift ;; esac; f="$HOME/table/$(printf %s "$1" | sha256sum | cut -d" " -f1)"; [ -e "$f" ] && rm -f "$f"'); }
@@ -161,12 +163,18 @@ const half = async (title, real) => {
     ok(calm2 === true && J(w5b) === J([0, true]) && two.length === 1 && k.here(two[0]) === sha(v3) && k.row().kept === 2, 'changed here, and saved there by somebody who never opened it: that one comes in, and the one from here lies beside it', { calm2, w5b, copies: copies(), row: k.row() });
 
     console.log('③ A CHANGE HERE THAT KEEPS THE LENGTH');
-    const s0 = text('one and the same\n'), s1 = text('one or the other\n'), s2 = text('gone on with, there, from what was read\n'), saved7 = [await saveThere(point3, 'same.txt', s0), await comes(k, 'same.txt', sha(s0))], calm3 = await within(() => k.dirty(k.rec()) === 0, 'nothing waiting');
-    await k.sweep(); fs.writeFileSync(k.at('same.txt'), s1); if (!real) fs.writeFileSync(path.join(k.home, 'opens'), 'same.txt'); let last = null; const reads = new Set();
-    for (const until = Date.now() + (real ? 25000 : 1500); Date.now() < until;) { await new Promise((x) => setTimeout(x, 300)); last = await readThere(point3, 'same.txt'); reads.add(last); }   // (more than two lives of its listings)
-    fs.rmSync(path.join(k.home, 'opens'), { force: true }); const what = (x) => (x === sha(s0) ? 'the one that was saved there' : x === sha(s1) ? 'the one from here' : x); say(`a file saved there and then changed here to the same length is read there, ${real ? 25 : 1.5} s behind it, as ${what(last)}`);
-    const w7 = [await saveThere(point3, 'same.txt', s2), await comes(k, 'same.txt', sha(s2))], three = copies().filter((n) => n.startsWith('same '));
-    ok(s0.length === s1.length && calm3 === true && J([saved7, w7]) === J([[0, true], [0, true]]) && [...reads].join() === sha(s0) && three.length === 1 && k.here(three[0]) === sha(s1) && k.row().kept === 3, 'the program goes on reading its own copy of it; saved there on top of that, the one from here is not lost: it lies beside the one that came in', { calm3, saved7, w7, reads: [...reads].map(what), copies: copies(), row: k.row() });
+    /** a file saved there and brought in, changed here to the same length, opened there till it is read new or `most` ms are over, then saved there on top of what was read */
+    const sameLength = async (w, point, most) => {
+      const s0 = text('one and the same\n'), s1 = text('one or the other\n'), s2 = text('gone on with, there, from what was read\n'), was = w.row().kept || 0, saved = [await saveThere(point, 'same.txt', s0), await comes(w, 'same.txt', sha(s0))], calm = await within(() => w.dirty(w.rec()) === 0, 'nothing waiting');
+      await new Promise((x) => setTimeout(x, 1100)); await w.sweep(); fs.writeFileSync(w.at('same.txt'), s1); if (!real) fs.writeFileSync(path.join(w.home, 'opens'), 'same.txt'); let last = null; const t0 = Date.now();   // (a listing's time is told to the second)
+      while (last !== sha(s1) && Date.now() - t0 < most) { await new Promise((x) => setTimeout(x, 300)); last = await readThere(point, 'same.txt'); }
+      const after = Math.round((Date.now() - t0) / 100) / 10; fs.rmSync(path.join(w.home, 'opens'), { force: true }); const top = [await saveThere(point, 'same.txt', s2), await comes(w, 'same.txt', sha(s2))], kept = fs.readdirSync(w.dir).filter((n) => KEPT.test(n) && n.startsWith('same '));
+      return { good: s0.length === s1.length && calm === true && J([saved, top]) === J([[0, true], [0, true]]), read: last === sha(s1) ? 'the one from here' : last === sha(s0) ? 'the one that was saved there' : last, after, kept: kept.map((n) => w.here(n) === sha(s1)), more: (w.row().kept || 0) - was };
+    };
+    const same7 = await sameLength(k, point3, UP_MS); say(`a file saved there and then changed here to the same length is read there, ${same7.after} s behind the change, as ${same7.read}`);
+    ok(same7.good && same7.read === 'the one from here' && same7.kept.length === 0 && same7.more === 0, 'a file saved there and then changed here to the same length is read new there; saved there on top of it, nothing is put aside', same7);
+    if (!real) { const MM = fs.readFileSync(path.join(REPO, 'src/machine-mounts.js'), 'utf8'), other = await world('kind', mutantCopies('push-place-real', REPO).load('src/machine-mounts.js', anchored(MM, 'VENDOR=rclone RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND=', 'VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND=', 'the kind other'), 'kind-other').MachineMounts);
+      await other.push({ folder: other.dir }); const red = await sameLength(other, other.rec().mountpoint, 1500); await other.end(other.rec().id); await other.closes(); ok(red.good && red.read === 'the one that was saved there' && J(red.kept) === '[true]' && red.more === 1, 'RED (the kind «other»): its own old copy is what is read there; saved there on top of that, the one from here is not lost, it lies beside it', red); }
 
     console.log('④ THE PASS');
     ok(leaks.length === 3 && leaks.every((x) => x.length === 0), 'over three starts of the program its pass stands in no command line, no environment, no word handed to that machine, no log and no file there but its own', leaks);

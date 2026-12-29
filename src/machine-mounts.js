@@ -1029,7 +1029,8 @@ class MachineMounts {
       const READ_PASS = `IFS= read -r VS_PASS; [ -n "$VS_PASS" ] || { echo 'no share pass on the input' >&2; exit 3; };`;
       const passIn = { input: shareToken + '\n', secret: shareToken, by };
       const logf = `${home}/.vibespace/host-mount-${id}.log`, mark = `echo '${START_MARK}' >> ${shellWords([logf])} 2>/dev/null;`;   // 主开发 r19005: a mount keeps its log for its whole life, so each start says where its own lines begin
-      const env = `${mark} RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='${davUrl}' RCLONE_CONFIG_VSDAV_VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN="$VS_PASS"`;
+      // THE KIND «rclone», not «other» (主开发 r19284): of «other» the program believes no time, so it knew a file by its length alone, and one changed here to the same length was read old there for an hour and more
+      const env = `${mark} RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='${davUrl}' RCLONE_CONFIG_VSDAV_VENDOR=rclone RCLONE_CONFIG_VSDAV_BEARER_TOKEN="$VS_PASS"`;
       // FULL fd redirect (</dev/null >/dev/null 2>>log) is MANDATORY: without
       // it the --daemon rclone inherits the ssh channel's stdio and the
       // ControlMaster connection never frees, deadlocking the next
@@ -1061,7 +1062,7 @@ class MachineMounts {
       // …in its place there: the same words and its own cache folder, and the command that reads the pass where the pass would stand
       const runPlaced = async (via) => {
         const argv = rcloneMountArgs({ row: SSH_HOST_WEBDAV_ROW, via, remote: 'vsdav:', mountpoint: mp, readOnly: mode !== 'rw', logFile: logf, hostOs: osKind, folderName: path.basename(abs), cacheDir: PP.cacheOf(place) });
-        const placeEnv = `RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='${davUrl}' RCLONE_CONFIG_VSDAV_VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND="cat $1/pass"`;   // $1: its place
+        const placeEnv = `RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='${davUrl}' RCLONE_CONFIG_VSDAV_VENDOR=rclone RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND="cat $1/pass"`;   // $1: its place
         const r = await this._run(hostId, 'sh', ['-c', `${mark} ${placeEnv} ${setsid} ${shellWords([rclone, ...argv])} </dev/null >/dev/null 2>>${shellWords([logf])}`, 'sh', place], { by });
         if (r.code !== 0) { silent(r); throw await failed(argv[0], r); }
       };
