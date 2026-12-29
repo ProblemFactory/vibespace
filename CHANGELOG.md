@@ -2,6 +2,59 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.466 — 2026-12-29
+
+### Added
+- Teams, on VibeSpace's own machine: pick “A team” in New Session and one chat leads; it opens other agents, gives them work and ends them within limits you set.
+- Talk with a whole team, one member or a few in one window; the team's “Chart” shows who writes to whom, how much, and who may manage whom.
+- “What it may use” on a team's page lists each member's browsers, logins, channels, vault entries and more, and who gave them; you can take back what was given.
+- A team opens agents on accounts billed by use only after you allow it, under the team's limits in New Session.
+- Claude chats on VibeSpace's own machine now show a reply while it is being written, from a chat's next start; Settings › Chat has a switch to turn that off.
+- If the drive with VibeSpace's data stops answering, every page says since when and that changes are saved once it is back; reloading the page still works.
+- Manage Agents: a ChatGPT account can now be signed in again from its own row, without removing it; the row asks for it once a Codex chat fails to sign in.
+- Browser profiles on VibeSpace's own machine can now go online through a paired computer (“Goes out by…”, its agent updated); agents need access to its network.
+- Automation keys: if files let a Claude or Codex chat that a key opens act without asking you, that chat and the key in the Vault now say which files.
+- Automation keys have a new tick: the Claude chats a key opens ask you even where a settings file already allows every command, or a whole tool.
+
+### Changed
+- A message sent while the agent is still starting now stays in the chat, dimmed; if it cannot go, it is marked “Not delivered” or returns to the input box.
+- OneDrive (from the next connect): folder lists are kept a day, not an hour, so big scans hit its limit less; your own files still update in about a minute.
+- New automation keys open Claude and Codex chats in a folder new to VibeSpace without the hooks and servers it brings; the key's limits can allow them.
+
+### Fixed
+- Claude chats opened or resumed after this update: if you press Stop, or Claude quits, before it has read your message, the message returns to the input box.
+- Chats opened or resumed after this update: a long message put back into the input box, by Stop for instance, is now whole, no longer cut at 20,000 characters.
+- Codex, OpenCode and Antigravity chats: a reply still being written while VibeSpace restarts no longer appears twice or split in two.
+- Codex chats, and Claude chats that show a reply as it is written: the line above the chat box now says “responding” meanwhile, no longer “thinking…”.
+- Claude chats: the model button now writes a new model's name with its point, “Opus 5.6”, no longer “Opus 5 6”.
+- In a repository's subfolder, Claude with your own settings file now bills the subscription you picked, not an apiKeyHelper (paired machines: once updated).
+- Codex chats in an account pool on VibeSpace's own machine now move to another account when theirs can no longer sign in; send the failed message again.
+- Codex: VibeSpace no longer opens a conversation a second time while another window still has it open, which could mix them up; it names that window instead.
+- Codex terminals on VibeSpace's own Linux machine (recent Codex) now follow /new, /clear and /fork: Task Groups, tools and Restart go to the new conversation.
+- Claude sign-in card: a pasted code no longer vanishes when the page reconnects, as on a phone; a sign-in cut off by a restart now offers “Try again”.
+- “Pick a folder…” beside a path no longer freezes the page for a folder outside your home folder, and picking the folder already in the box works at once.
+- On another machine, typing / in a folder field or in Files now opens that machine's root folder instead of its home folder.
+- A window you open or bring to the front on another device no longer covers the window you are typing in; it now stays right behind it.
+- With VibeSpace opened at a plain http address on your network, the Vault, “What it may use” and two-step codes now load; before, they stayed empty or failed.
+- Plugins: the list no longer shifts while you move the mouse to a switch, so your click lands on the switch you aimed at.
+- On a computer, a pop-up notice no longer covers the bottom buttons of an open dialog, such as Create, Save or Cancel.
+- Task Groups: a note, a Backlog item or instructions that are too long are no longer cut silently; you see by how much, and your text stays in its box.
+- Task Groups: quick changes in the Context table no longer undo each other or drop a row an agent just added; an open Backlog edit stays when you switch tabs.
+- A full disk on a paired machine (its agent updated) no longer cuts off all chats and terminals there when one chat ends; new chats say so and wait for room.
+- If the drive with VibeSpace's data stops answering, windows no longer freeze when an account pool's chat answers, accounts are listed or channels are checked.
+- Task Groups: the folder shared with other machines no longer has a newer file replaced by an older copy; if two machines change one at once, both versions stay.
+- Vault without a second password: a slow drive with VibeSpace's data no longer freezes every page each time an account's or channel's stored sign-in is used.
+- Folders mounted onto a Linux or Mac machine from now on: files still waiting there to upload survive a re-mount; your change to the same file here is kept too.
+- On a Linux or Mac machine, mounting a folder where something is already mounted is now refused with the reason; before, it could wrongly show as mounted.
+
+### Security
+- The first Claude or Codex chat in a folder that brings its own programs or settings now asks whether to use them, and your answer is kept for that folder.
+- Opening a Codex chat no longer puts its folder on Codex's own list of trusted folders.
+- Automation keys: a Claude chat opened without naming a permission mode now starts in “Never ask” or “Auto” only where Claude Code itself would choose it.
+- On VibeSpace's own Linux machine, a Codex terminal (recent Codex) left out under “Except” stays out after a restart, and so does what you begin in it by /new.
+- VibeSpace no longer gets a public address without a sign-in, also when you pair a machine through the relay; unmap the address before you remove the password.
+- OpenCode chats: the server OpenCode opens for each chat now asks for a password made new at every start; versions before 1.14.34 say that they need an update.
+
 ## 2.369.465 — 2026-12-29
 
 ### Changed
