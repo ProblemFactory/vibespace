@@ -169,7 +169,7 @@ const ACC = require(path.join(REPO, 'src/server/desktop-access.js'));
 const hosts = { get: (id) => (dms[id] ? { id, name: 'MacBook' } : null), isLocal: (id) => id === 'local', deviceBounded: async (id) => dms[id] };
 const access = ACC.create({ hosts, install: false, log: quiet, vncPort: ard.port, probeMs: 3000 });
 const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
-const bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPort: (h, p) => access.forwardPort(h, p) });
+const bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 const express = require(path.join(REPO, 'node_modules/express'));
 const R = require(path.join(REPO, 'src/routes/desktop-apps.js'));
 R.setup({ access, stream: bridge, vnc: {} });

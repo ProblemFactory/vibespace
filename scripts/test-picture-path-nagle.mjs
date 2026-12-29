@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PICTURE PATH NAGLE — lane picture-path-nodelay (2026-10-12, owner "延迟更低"). A person's input on a paired
 // machine's desktop crosses three `net` hops we own: the bridge's RFB relay connect (src/server/stream-relay-rfb.js),
-// the hub's picture forward accept (src/server/desktop-access.js forwardPort) and the device's tcp-connect op
+// the hub's picture forward accept (src/server/desktop-access.js openForward; its end is a socket file since 2026-12-29, where Nagle has no word) and the device's tcp-connect op
 // (src/agentd/agentd.js). Node keeps Nagle ON for a net socket: a small write behind an un-ACKed one waits for the
 // peer's delayed ACK (~40 ms on Linux) — the mechanism lane https-demux-witness proved on the demux front. Every leg
 // runs the REAL path: a WebSocket viewer → the REAL bridge (desktop-stream) → the REAL hub forward → a REAL agentd
@@ -126,8 +126,8 @@ async function leg(label, dm, { hubBefore }) {
   neuter = hubBefore; neutered = 0;
   const hostId = 'dev-' + label;
   const hosts = { get: (h) => (h === hostId ? { id: h } : null), isLocal: () => false, deviceBounded: async (h) => { if (h !== hostId) throw new Error('unknown'); return dm; } };
-  const acc = ACC.create({ hosts, install: false, log: quiet });
-  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: vncPort, hostId }), forwardPort: (h, p) => acc.forwardPort(h, p), log: quiet });
+  const acc = ACC.create({ hosts, install: false, log: quiet, env: () => ({ TMPDIR: work }) });
+  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: vncPort, hostId }), forwardPicture: (h, p) => acc.forwardPicture(h, p), log: quiet });
   const srv = http.createServer((q, r) => { r.writeHead(404); r.end(); });
   srv.on('upgrade', (req, sock, head) => { const id = S.upgradeId(new URL(req.url, 'http://x').pathname); if (!id) { sock.destroy(); return; } bridge.handleUpgrade(req, sock, head, id); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));

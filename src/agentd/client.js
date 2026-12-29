@@ -2288,6 +2288,8 @@ class DeviceManager {
     // Layer 0 apps (docs/design-app-persistence.zh.md §3.1): the app-* actions are asked only of a daemon whose hello-ack
     // names `app-install` — an agent that predates them would refuse them by name, but the GATE is the capability
     if (/^app-/.test(String(action)) && !conn.info?.capabilities?.includes?.('app-install')) { const e = new Error('daemon lacks app-install (capabilities gate) -- upgrade the agent on this machine to install apps there'); e.code = 'host_needs_daemon'; throw e; }
+    // the agent gives an app's picture a file only to a hub that says it reaches one (an older hub never does, and gets a port)
+    if ((action === 'launch' || action === 'relaunch') && conn.info?.capabilities?.includes?.('picture-file')) params = { ...params, picture: 'file' };
     const r = await this._request({ op: 'desktop-serve', action, params, timeoutMs, by });
     if (r.error) throw new Error(r.error);
     // B-5278 (主开发 r4358): the device cut its list / status within its named size — what it left out is said ONCE (the family's form)
@@ -2634,8 +2636,10 @@ class DeviceManager {
    *  known to every agent) is put behind the last credit, and when nothing came before its answer the channel is empty — then
    *  onClose. The other way ends at once: what is written to a side that is gone is dropped and answers true, and a writer told
    *  «full» is told to go on (nobody else ever would). */
-  async tcpForward(port, host, { by } = {}) {
+  async tcpForward(port, host, { by } = {}) {   // `port` = `{ picture: <app id> }`: the picture of that desktop app, in place of a port — the agent finds it in its own record (src/agentd/agentd.js connectPicture)
     const conn = await this.connect();
+    const picture = port !== null && typeof port === 'object' ? String(port.picture) : null; if (picture !== null) { port = undefined; host = undefined; }
+    if (picture !== null && !conn.info?.capabilities?.includes?.('picture-file')) throw Object.assign(new Error('daemon lacks picture-file (capabilities gate) -- upgrade the agent on this machine'), { code: 'host_needs_daemon' });
     const noFlag = this._policyError(conn, { op: 'tcp-connect', port, ...(host && host !== '127.0.0.1' ? { host } : {}), by }, true); if (noFlag) throw noFlag; // lane device-allow-flags: before a channel is held
     const chan = conn.nextChan++;
     const early = []; let dataFn = null, closeFn = null, closed = false, owed = 0, came = 0, far = false, gone = false, asking = false;
@@ -2658,7 +2662,7 @@ class DeviceManager {
     conn.sessions.set(chan, { manualCredit: true, onData: (b) => { came += b.length; if (dataFn && !early.length) hand(b); else early.push(b); }, onFarClose: () => { noMore(); far = true; lastOf(); }, onClose: () => { noMore(); far = false; closed = true; drain(); }, onWritable: () => { try { handle.onWritable?.(); } catch { } } });   // cs M1: a write that said false hears when the channel can take more (a link riding it waits for this)
     // host defaults to loopback on the device; an explicit host reaches the
     // device's LAN (a user-driven forward to another internal machine)
-    try { await this._request({ op: 'tcp-connect', port, chan, ...(host && host !== '127.0.0.1' ? { host } : {}), by }); } // lane device-act-audit: another LAN host = an act (`by`); the loopback = a read
+    try { await this._request({ op: 'tcp-connect', ...(picture !== null ? { picture } : { port }), chan, ...(host && host !== '127.0.0.1' ? { host } : {}), by }); } // lane device-act-audit: another LAN host = an act (`by`); the loopback = a read
     catch (e) { if (e && (e.code === 'hub_act_denied' || e.code === 'ask_expired' || e.code === 'ask_unfiled')) conn.sessions.delete(chan); throw e; } // lane hub-act-ask: refused ⇒ no channel kept
     handle.write = (b) => gone || conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(b));   // the far side has ended: a write would make the channel's send state anew, a queue nobody grants
     handle.drained = () => { const n = owed; owed = 0; give(n); if (far) lastOf(); };

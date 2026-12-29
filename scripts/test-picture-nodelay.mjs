@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // PICTURE PATH noDelay — the fast unit of lane picture-path-nodelay (2026-10-12). The hub's own hop of a paired
 // machine's picture: the bridge's RFB relay CONNECTS to the hub forward (src/server/stream-relay-rfb.js), the forward
-// ACCEPTS it (src/server/desktop-access.js forwardPort) and pipes it into the device link. Both ends of that loopback
-// pipe must be noDelay (a key's release waited ~40 ms behind its press for the delayed ACK — test-picture-path-nagle
+// ACCEPTS it (src/server/desktop-access.js openForward) and pipes it into the device link. Its place is a socket file, where
+// no small write ever waits — but the same accept serves a loopback port (RemoteApp's) and the same relay dials one (a picture
+// from before the file), so both ends must be noDelay (a key's release waited ~40 ms behind its press for the delayed ACK — test-picture-path-nagle
 // measures it through a real daemon). The REAL bridge + the REAL forward over a fake device whose tcpForward echoes;
 // a spy on net.Socket#setNoDelay names the sockets it was called on. CONTROL: a copy of desktop-access.js without its
 // call ⇒ the accept assertion turns false (the spy tells the two apart). The daemon's tcp-connect is the census
 // (test-architecture §90) and the heavy suite's bundle check.
+import { scratchDir } from './scratch.mjs';
 import path from 'node:path';
 import net from 'node:net';
 import http from 'node:http';
@@ -32,6 +34,8 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const quiet = { log() { }, warn() { } };
+const ROOT = scratchDir('picnodelay');
+process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* gone */ } });
 
 const calls = [];
 const real = net.Socket.prototype.setNoDelay;
@@ -43,8 +47,8 @@ async function run(A) {
   const handle = () => { const h = { onData: null, onClose: null, write: (b) => setImmediate(() => h.onData && h.onData(b)), close: () => { } }; return h; };
   const dm = { desktopServe: async () => ({}), tcpForward: async () => handle() }; // desktopServe: the forward asks for a desktop-capable handle
   const hosts = { get: (h) => (h === 'dev-x' ? { id: h } : null), isLocal: () => false, deviceBounded: async () => dm };
-  const acc = A.create({ hosts, install: false, log: quiet });
-  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: 5900, hostId: 'dev-x' }), forwardPort: (h, p) => acc.forwardPort(h, p), log: quiet });
+  const acc = A.create({ hosts, install: false, log: quiet, env: () => ({ TMPDIR: ROOT }) });
+  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: 5900, hostId: 'dev-x' }), forwardPicture: (h, p) => acc.forwardPicture(h, p), log: quiet });
   const srv = http.createServer((q, r) => { r.writeHead(404); r.end(); });
   srv.on('upgrade', (req, sock, head) => bridge.handleUpgrade(req, sock, head, S.upgradeId(new URL(req.url, 'http://x').pathname)));
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -54,12 +58,13 @@ async function run(A) {
   await new Promise((r) => { ws.once('open', r); ws.once('error', r); });
   ws.send(Buffer.from('RFB 003.008\n'));
   const back = await echoed;
-  const fp = (acc.forwards()[0] || {}).localPort;
+  const fp = acc.forwards().length;
+  const atFile = (s) => s.remoteAddress === undefined && s.localPort === undefined;   // the viewer's own hop is a TCP socket of this machine; the forward's two ends are the file's
   const on = (pick) => calls.some((c) => c.on === true && pick(c.sock));
   const res = {
     back, fp,
-    relay: on((s) => s.remotePort === fp && s.remoteAddress === '127.0.0.1'),
-    accept: on((s) => s.localPort === fp && s.remotePort !== fp),
+    relay: on((s) => atFile(s) && !s.server),
+    accept: on((s) => atFile(s) && !!s.server),
   };
   ws.close(); acc.shutdown(); srv.close();
   return res;
@@ -67,9 +72,9 @@ async function run(A) {
 
 console.log('§1 both ends of the hub hop are noDelay');
 const r = await run(ACC);
-ok(gateOf(r.back) && r.fp > 0, `a viewer's bytes went through the bridge and the hub forward 127.0.0.1:${r.fp} to the device and back`);
+ok(gateOf(r.back) && r.fp === 1, 'a viewer\'s bytes went through the bridge and the hub\'s one forward, at a socket file, to the device and back', r);
 ok(verdictOf(r.relay), 'the bridge\'s RFB relay set noDelay on its connect to the forward (stream-relay-rfb.js)');
-ok(verdictOf(r.accept), 'the hub forward set noDelay on the socket it accepted (desktop-access.js forwardPort)');
+ok(verdictOf(r.accept), 'the hub forward set noDelay on the socket it accepted (desktop-access.js openForward)');
 
 console.log('§2 CONTROL: the forward without its call');
 const LINE = /\n[ \t]*sock\.setNoDelay\(true\);[^\n]*/;

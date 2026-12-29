@@ -354,7 +354,7 @@ console.log('\n§D014 a machine\'s whole desktop: fake VNC-auth and ARD-auth ser
   const bLogs = [];
   const bLog = { log: (m) => bLogs.push(String(m)), warn: (m) => bLogs.push(String(m)) };
   const mkBridge = (DSmod, opts = {}) => DSmod.create({ auth: { requestAuthed: () => true }, log: bLog, pingMs: 5000,
-    resolveTarget: (id) => accOf(id).machineDesktopTarget(id), forwardPort: (h, p) => (h === 'mac-a' ? accM : accW).forwardPort(h, p), ...opts });
+    resolveTarget: (id) => accOf(id).machineDesktopTarget(id), forwardPicture: (h, p) => (h === 'mac-a' ? accM : accW).forwardPicture(h, p), ...opts });
   const bridge = mkBridge(DS, { upstreamWhy: (id) => accOf(id).machineDesktopGone(id) });
   const hsrv = http.createServer((q, s) => { s.statusCode = 404; s.end(); });
   let cur = bridge;
@@ -451,7 +451,7 @@ console.log('\n§D014 a machine\'s whole desktop: fake VNC-auth and ARD-auth ser
     const w0 = fakeDevice('win32');
     const acc0 = ACC0.create({ hosts: hosts({ 'win-c': w0 }), install: false, log: aLog, vncPort: vncSrv.port, probeMs: 1500 });
     await acc0.openMachineDesktop('win-c');
-    const b0 = DS.create({ auth: { requestAuthed: () => true }, log: bLog, pingMs: 5000, resolveTarget: (id) => acc0.machineDesktopTarget(id), forwardPort: (h, p2) => acc0.forwardPort(h, p2) });
+    const b0 = DS.create({ auth: { requestAuthed: () => true }, log: bLog, pingMs: 5000, resolveTarget: (id) => acc0.machineDesktopTarget(id), forwardPicture: (h, p2) => acc0.forwardPicture(h, p2) });
     cur = b0;
     // the two windows opened ONE AFTER THE OTHER, so each machine-side socket is known by its own index (the census r2: x2's OWN socket is
     // judged — the old global count after a sleep was red whenever an earlier close landed in the window)

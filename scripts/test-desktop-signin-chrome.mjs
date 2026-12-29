@@ -126,7 +126,7 @@ const su = await eng.setup(VAULT_PW);
 const store = require(path.join(REPO, 'src/server/integration-store.js')).create({ dataDir, env: {}, broadcast: () => { }, log: quiet });
 const access = require(path.join(REPO, 'src/server/desktop-access.js')).create({ hosts, install: false, integrations: store, log: quiet, probeMs: 3000 });
 const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
-const mkBridge = (D) => D.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPort: (h, p) => access.forwardPort(h, p) });
+const mkBridge = (D) => D.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 let bridge = mkBridge(DS);
 // ⑧'s copy: the relay with the remembered sign-in never handed over
 const relaySrc = fs.readFileSync(path.join(REPO, 'src/server/stream-relay-rfb.js'), 'utf8');
@@ -447,7 +447,7 @@ console.log('⑬ B-e16b\'s follow: the marks file NOT READ — a remembered sign
   const accessH = require(path.join(REPO, 'src/server/desktop-access.js')).create({ hosts, install: false, integrations: store, log: quiet, probeMs: 3000, dataDir: heldDir });
   await accessH.marksRead();
   await accessH.openMachineDesktop(HOST);   // its probe first (a connection of its own): the window's count below is the window's alone
-  const bridgeH = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => accessH.machineDesktopTarget(id), forwardPort: (h, p) => accessH.forwardPort(h, p) });
+  const bridgeH = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => accessH.machineDesktopTarget(id), forwardPicture: (h, p) => accessH.forwardPicture(h, p) });
   const bridgeReal = bridge; bridge = bridgeH;
   const VNC_CTX = { status: async () => ({ available: true, running: false }) };
   R.setup({ access: accessH, stream: bridgeH, vnc: VNC_CTX });

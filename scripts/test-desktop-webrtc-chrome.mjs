@@ -253,7 +253,7 @@ const DW = require(path.join(REPO, 'src/server/desktop-webrtc.js'));
 const hosts = { list: () => [{ id: 'win-a', name: 'WIN-DESK1', transport: 'dial' }], linkState: () => 'online', connectedDevice: (id) => (id === 'win-a' ? dm : null), get: (id) => (id === 'win-a' ? { id, name: 'WIN-DESK1' } : null), isLocal: (id) => id === 'local', deviceBounded: async (id) => (id === 'win-a' ? dm : null) };
 const access = ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({ VIBESPACE_STREAM_FAKE_SOURCE: FIXTURE }) });
 const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
-const bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPort: (h, p) => access.forwardPort(h, p) });
+const bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 const express = require(path.join(REPO, 'node_modules/express'));
 const R = require(path.join(REPO, 'src/routes/desktop-apps.js'));
 const BASE = { access, stream: bridge, vnc: { status: async () => ({ available: true, running: false }) } };

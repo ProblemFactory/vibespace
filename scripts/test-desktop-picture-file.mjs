@@ -9,7 +9,7 @@
 //   ③ no folder, a server that never listens, a file held by another process: failed by name, and never a port instead
 //   ④ the next life of the hub adopts a file and a port side by side
 //   ⑤ a picture on a port is moved onto its file under the running app: the new server first, the record on disk, then the old one ended;
-//     a move that fails, a hub that does not move, a server that IS the display: nothing changes
+//     a move that fails, a port an older hub asked for, a server that IS the display: nothing changes
 //   ⑥ the bridge dials the file, both kinds
 // Run: node scripts/test-desktop-picture-file.mjs
 import { scratch } from './scratch.mjs';
@@ -99,6 +99,7 @@ try {
   ok((fs.statSync(folder).mode & 0o777) === 0o700 && fs.statSync(ra.sock).isSocket(), 'the folder is the user\'s alone (0700)');
   const la = listensOf(pidsOf(ra));
   ok(la.tcp.length === 0 && la.unix.length === 1 && la.unix[0] === ra.sock, 'none of its processes listens on a port; one listens at that file', la);
+  ok(a.pictureAt(A.id) === ra.sock && a.pictureAt('da-nobody') === null && a.pictureAt('__proto__') === null && a.pictureAt({ id: A.id }) === null, 'the agent\'s own question «where is the picture of this app» is answered for an app of this record alone');
   ok(A.sock === true && !JSON.stringify(A).includes(ra.sock) && !JSON.stringify(a.listApps()).includes(ra.sock), 'the view says there is a file and never which');
   ok(JSON.stringify(a.streamTarget(A.id)) === JSON.stringify({ kind: 'rfb', sock: ra.sock, backend: 'vnc-display' }), 'the bridge\'s target names the file and no port', a.streamTarget(A.id));
   const fileA = ra.sock, other = path.join(folder, 'da-another.sock'), outside = path.join(root, `${A.id}.sock`);
@@ -149,15 +150,15 @@ try {
 
   console.log('⑤ a picture on a port moves onto its file');
   /** one app as an older release left it (a port, no word about it), then the next life of the hub */
-  const older = async ({ backends = BESIDE, mod = DS, move = true, before = null } = {}) => {
+  const older = async ({ backends = BESIDE, mod = DS, asked: byHub = false, before = null } = {}) => {
     const seen = path.join(root, `seen-${worlds}.json`), w = world(backends, {}, mod);
     how = { more: [path.join(w.dataDir, DS.STORE_FILE), seen] };
     const r = await op(w, {}); how = {};
-    const file = path.join(w.dataDir, DS.STORE_FILE), disk = JSON.parse(fs.readFileSync(file, 'utf8')); delete disk.apps[r.id].picturePort; fs.writeFileSync(file, JSON.stringify(disk));
+    const file = path.join(w.dataDir, DS.STORE_FILE), disk = JSON.parse(fs.readFileSync(file, 'utf8')); if (!byHub) delete disk.apps[r.id].picturePort; fs.writeFileSync(file, JSON.stringify(disk));
     const was = { app: r.pids.app, x: r.pids.x, server: r.pids.server, port: r.port };
     dies(w);
     if (before) before();
-    const n = install(mod, w.dataDir, backends, move ? { movePictures: true } : {}); await n.adoptAll();
+    const n = install(mod, w.dataDir, backends); await n.adoptAll();
     return { n, id: r.id, was, seen, rec: () => recOf(n, r.id) };
   };
   const m1 = await older(), r1 = m1.rec();
@@ -172,8 +173,9 @@ try {
   await until(() => said.some((l) => l.includes(`${m2.id}: its picture stays on 127.0.0.1:${m2.was.port}`))); how = {};
   ok(r2.state === 'ready' && r2.port === m2.was.port && !r2.sock && r2.pids.server === m2.was.server && [m2.was.app, m2.was.x, m2.was.server].every((p) => D.pidAlive(p)) && !fs.existsSync(path.join(folder, `${m2.id}.sock`)), 'a new server that never listens: the app keeps the picture it had, and it is said', { port: r2.port, sock: r2.sock });
   await m2.n.stop(m2.id, { why: 'user' });
-  const m3 = await older({ move: false }), m4 = await older({ backends: IS }); await sleep(300);
-  ok(m3.rec().port === m3.was.port && !m3.rec().sock && D.pidAlive(m3.was.server) && m4.rec().port === m4.was.port && !m4.rec().sock && D.pidAlive(m4.was.server), 'a paired machine\'s keeper moves nothing (an older hub may be the one that shows it), and a server that IS the display stays as it is');
+  const m3 = await older({ asked: true }), m4 = await older({ backends: IS }); await sleep(300);
+  ok(m3.rec().port === m3.was.port && !m3.rec().sock && D.pidAlive(m3.was.server) && m4.rec().port === m4.was.port && !m4.rec().sock && D.pidAlive(m4.was.server), 'a port an older hub asked for stays its port (that hub can dial nothing else), and a server that IS the display stays as it is');
+  ok(m3.n.get(m3.id).pictureOnPort === true && m4.n.get(m4.id).pictureOnPort === true && r1.sock && m1.n.get(m1.id).pictureOnPort === undefined, 'the view of both says that opened again they would have a file; the moved one\'s does not');
   for (const w of [m3, m4]) await w.n.stop(w.id, { why: 'user' });
   const m5 = await older(); const stopped = m5.n.stop(m5.id, { why: 'user' }); await stopped;   // pressed while the move is on its way
   ok(m5.rec().state === 'exited' && (await until(() => !born.some((x) => x && D.sameProcess(x.pid, x.starttime) && D.environHas(x.pid, `${DS.SESSION_ENV}=${m5.id}`)))) === true, 'a Stop in the middle of a move: no server of either kind is left');

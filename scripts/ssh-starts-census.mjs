@@ -93,7 +93,7 @@ export const CONNECTS = {
   'src/server/claude-there.js': { linkOf: ['linked', 'D().deviceOf(host)'] },
   'src/server/conversation-deliver.js': { askThere: 'hub' },
   'src/server/conversation-ops.js': { settleBegun: ['linked', 'D().deviceOf(s.host)'], later: ['linked', 'D().deviceOf(s.host)'] },
-  'src/server/desktop-access.js': { forwardPort: ['opened', 'await hosts.openFor(hostId, by);'], readFile: 'hub', displayFacts: 'hub', linkPing: 'hub', handleIfConnected: ['paired', DIAL], probeDesktop: ['door', 'POST /machine-desktop/connect'], openMachineDesktop: ['door', 'POST /machine-desktop/connect'],
+  'src/server/desktop-access.js': { openForward: ['opened', 'await hosts.openFor(hostId, by);'], readFile: 'hub', displayFacts: 'hub', linkPing: 'hub', handleIfConnected: ['paired', DIAL], probeDesktop: ['door', 'POST /machine-desktop/connect'], openMachineDesktop: ['door', 'POST /machine-desktop/connect'],
     installPlan: ['door', 'GET /install-plan'], launchRemoteApp: ['door', 'POST /machine-desktop/remoteapp'], installedApps: ['door', 'GET /machine-desktop/apps'], streamFacts: ['door', 'GET /machine-desktop/stream/facts'],
     streamRung: ['door', 'POST /machine-desktop/stream/start'], streamWindows: ['door', 'GET /machine-desktop/stream/windows'], remoteappFacts: ['door', 'GET /machine-desktop/remoteapp/facts'], trustRemoteApp: ['door', 'POST /machine-desktop/remoteapp/trust'] },
   'src/server/dial-holds.js': { askStop: ['paired', 'dial'], lookAt: ['paired', 'dial'] },

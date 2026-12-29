@@ -160,7 +160,7 @@ const hosts = { list: () => [{ id: 'win-a', name: 'WIN-DESK1', transport: 'dial'
 const access = ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000 });
 await access.machines(); // the hub has probed the machine before (lane desktop-picker-instant: the picker's rows answer from the last probe)
 const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
-const bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPort: (h, p) => access.forwardPort(h, p) });
+const bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 const express = require(path.join(REPO, 'node_modules/express'));
 const R = require(path.join(REPO, 'src/routes/desktop-apps.js'));
 R.setup({ access, stream: bridge, vnc: { status: async () => ({ available: true, running: false }) } });

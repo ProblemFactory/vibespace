@@ -39,8 +39,9 @@
  *
  * A TARGET'S ADDRESS (src/sock-path.js netOf / wsUrlOf): the socket file its
  * picture server listens at (`sock`), or a port of 127.0.0.1 (`port`: a
- * picture started before there was a file, the shared desktop, the hub's end
- * of a paired machine's forward).
+ * picture started before there was a file, the shared desktop). A paired
+ * machine's (`hostId`): `app` names whose file it is there, or `port`; this
+ * hub's end of the forward is a socket file.
  *
  * TARGET KINDS: `rfb` relays to that address as raw bytes (websockify
  * semantics). `xpra` (P8-2, 2026-09-21) relays to the xpra server's OWN
@@ -255,8 +256,8 @@ function prevOf(url) {
  * @param {object} deps
  *   auth          — { requestAuthed(req) }
  *   resolveTarget — (id) => { kind:'rfb'|'xpra', sock | port, hostId? } | null   (sync; `hostId` = a PAIRED machine's app — lane C2)
- *   forwardPort   — (hostId, port) => Promise<{ localPort, close }>  (lane C2: src/server/desktop-access.js forwardPort —
- *                   a paired machine's loopback picture port as a hub loopback port; absent ⇒ a remote target is refused 502)
+ *   forwardPicture — (hostId, {app} | {port}) => Promise<{ at, close }>  (lane C2: src/server/desktop-access.js forwardPicture —
+ *                   a paired machine's picture as a socket file of this hub's; absent ⇒ a remote target is refused 502)
  *   onInput       — (id) => void  (throttled here; RELAYED input only)
  *   onDesktopSize — (id, w, h, viewerId) => void  (P8-2 x4: every SetDesktopSize a client sends, unthrottled — the keeper debounces)
  *   inputPolicy   — (id, viewerId) => { relay, code, why }  (P9b; absent = relay everything)
@@ -274,7 +275,7 @@ function prevOf(url) {
  *                   answering anything but 'free'), never elected, never blocked. `refresh(id)` re-applies it.
  *   log
  */
-function create({ auth, resolveTarget, forwardPort = null, onInput = () => { }, onDesktopSize = null, inputPolicy = null, pinned = null, onViewerLeft = null, viewerSeats = null, upstreamWhy = null, log = console, now = Date.now, pingMs = PING_MS, netemEnabled = false, WebSocketClient = WebSocket } = {}) {
+function create({ auth, resolveTarget, forwardPicture = null, onInput = () => { }, onDesktopSize = null, inputPolicy = null, pinned = null, onViewerLeft = null, viewerSeats = null, upstreamWhy = null, log = console, now = Date.now, pingMs = PING_MS, netemEnabled = false, WebSocketClient = WebSocket } = {}) {
   if (!auth || typeof auth.requestAuthed !== 'function') throw new Error('desktop-stream: auth.requestAuthed is required');
   if (typeof resolveTarget !== 'function') throw new Error('desktop-stream: resolveTarget is required');
   const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_MESSAGE_BYTES });
@@ -387,7 +388,7 @@ function create({ auth, resolveTarget, forwardPort = null, onInput = () => { }, 
   /**
    * THE UPSTREAM ENDPOINT of a target (lane C2, docs/design-desktop-apps-seamless §3.5 — the ONLY change lane C
    * made to this bridge): an app on THIS machine is reached at its socket file (or, started before there was one, at 127.0.0.1:<its port>); an app on a
-   * PAIRED machine at 127.0.0.1:<the hub-side forward port> (desktop-access.forwardPort: a hub loopback listener
+   * PAIRED machine at the hub's own end of a forward (desktop-access.forwardPicture: a listener at a socket file
    * piped over the agentd data plane, reference-counted — this bridge holds one reference per socket and releases
    * it when the socket closes). The protocol is end to end, so the x5 seats, the backpressure, the heartbeat, the
    * named closes and the clipboard / input policy below are untouched: they never learn which machine it is.
@@ -395,10 +396,10 @@ function create({ auth, resolveTarget, forwardPort = null, onInput = () => { }, 
    */
   function streamEndpointFor(target) {
     if (!target.hostId || target.hostId === 'local') return { at: target.sock || target.port, release: () => { }, local: true };
-    if (typeof forwardPort !== 'function') return Promise.reject(Object.assign(new Error('this bridge cannot reach another machine (no picture forward wired)'), { code: 'host_unavailable' }));
-    return Promise.resolve(forwardPort(target.hostId, target.port)).then((f) => {
+    if (typeof forwardPicture !== 'function') return Promise.reject(Object.assign(new Error('this bridge cannot reach another machine (no picture forward wired)'), { code: 'host_unavailable' }));
+    return Promise.resolve(forwardPicture(target.hostId, target.sock ? { app: target.app } : { port: target.port })).then((f) => {
       let released = false;
-      return { at: f.localPort, release: () => { if (released) return; released = true; try { f.close?.(); } catch { /* gone */ } }, local: false };
+      return { at: f.at, release: () => { if (released) return; released = true; try { f.close?.(); } catch { /* gone */ } }, local: false };
     });
   }
 
@@ -442,7 +443,7 @@ function create({ auth, resolveTarget, forwardPort = null, onInput = () => { }, 
       // || !socket.writable` ⇒ destroy) — `ws.once('close')` would never be registered and the forward leaked a ref.
       socket.once('close', e.release);
       if (socket.destroyed || !socket.readable || !socket.writable) { e.release(); try { socket.destroy(); } catch { /* gone */ } return; }
-      log.log?.(`[desktop-stream] ${id}: upstream on ${target.hostId}:${target.port} through the hub forward 127.0.0.1:${e.at}`);
+      log.log?.(`[desktop-stream] ${id}: upstream on ${target.hostId}:${target.sock ? target.app : target.port} through the hub's forward at ${e.at}`);
       socket.removeListener('error', parkedError); // ws attaches its own, synchronously, at the top of handleUpgrade
       upgrade(e.at, e.release);
     }, (e) => { log.warn?.(`[desktop-stream] ${id}: ${target.hostId} unreachable — ${e && e.message}`); refuse(socket, 502, 'Machine unreachable'); });

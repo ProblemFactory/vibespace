@@ -249,11 +249,11 @@ export function aboutWindowText(rec) {
   else if (typeof rec.portal === 'string' && rec.portal.startsWith('unavailable')) parts.push(t('file dialogs on your main desktop — {why}', { why: rec.portal.replace(/^unavailable:\s*/, '') }));
   return parts.length ? t('About this window: {facts}', { facts: parts.join(' · ') }) : '';
 }
-/** The ⋯ menu's quiet second line: an app of THIS machine whose picture was started by an earlier version and still listens where that
- *  one put it (a `port`, no `sock` — src/desktop-serve.js rule 3). It changes when the app is opened again, so the line says that; ''
- *  for every other record (one opened since; one that has ended; the shared desktop, which is not the app's own). */
+/** The ⋯ menu's quiet second line: an app whose picture was started by an earlier version and still listens where that one put it. The
+ *  machine it runs on says so (`pictureOnPort`, src/desktop-serve.js machineView: that machine would give it a file now) — an older
+ *  agent never does, and opening the app again there would change nothing. '' for every other record. */
 export function olderPictureText(rec) {
-  if (!rec || rec.state !== 'ready' || rec.sock || !rec.port || !cap(rec, 'ownsDisplay') || (rec.hostId && rec.hostId !== 'local')) return '';
+  if (!rec || rec.state !== 'ready' || rec.pictureOnPort !== true) return '';
   return t('Opened before VibeSpace was updated. Close it and open it again to finish the update for this app.');
 }
 /** A footprint in plain units — "131 MB" / "1.4 GB" (the metric's name stays in the tooltip). */

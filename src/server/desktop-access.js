@@ -27,15 +27,19 @@
  *                     desktopServe at all. Never a silent local fallback:
  *                     the local rung is taken ONLY for a falsy / 'local' id
  *
- * THE PICTURE FORWARD (`forwardPort`, the CDP forward verbatim): an app's
- * loopback picture port on a paired machine (xpra's ws, x11vnc/Xvnc's rfb)
- * becomes a hub-side loopback port — `net.createServer` on 127.0.0.1:0
- * piping each connection into `device.tcpForward(remotePort)` over the
- * existing agentd data plane. The device is resolved PER CONNECTION (a
+ * THE PICTURE FORWARD (`forwardPicture`): the picture of an app on a paired
+ * machine (xpra's ws, x11vnc/Xvnc's rfb) becomes a socket FILE of this hub's
+ * (desktop-display pictureFile: the folder of this machine's own pictures) —
+ * `net.createServer` at that file, piping each connection over the existing
+ * agentd data plane into `device.tcpForward`: the APP'S NAME where its machine
+ * has a file for it (the agent looks its own record up; this hub never names a
+ * path there), else its loopback port there (an older agent's app; a machine's
+ * whole desktop). `forwardPort` is the same with a loopback port at THIS end,
+ * for a program that can dial nothing else (RemoteApp's). The device is resolved PER CONNECTION (a
  * re-dial stop()s the old DeviceManager; a captured handle would go stale).
  * NAT-proof, nothing public, nothing on a LAN; xpra's protocol is end to end,
  * so clipboard / input / geometry / the x5 seats ride it untouched. ONE
- * listener per (hostId, remotePort), REFERENCE-COUNTED (two viewers' bridges
+ * listener per (hostId, app or remotePort), REFERENCE-COUNTED (two viewers' bridges
  * may name the same record); `shutdown()` and a forced close are the only
  * unconditional teardowns.
  */
@@ -52,7 +56,9 @@ const I = require('../installs.js'); // THE INSTALLABLES: one row each — this 
 const FFI = require('../ffmpeg-install.js'); // machine-needs pick 3c: the fetch's per-build codes (fetchRowsOf)
 const SYS = require('../app-system.js'); // Layer 1: a sys plan's digest binds what it runs (sysDigestPart)
 const MW = require('../machine-window.js'); // lane machine-app-crop: the run's launch report (one app as its own window)
-const D = require('../desktop-display.js'); // design 014 D1: the PURE RFB greeting read of the vnc-native rung
+const D = require('../desktop-display.js'); // design 014 D1: the PURE RFB greeting read of the vnc-native rung; the socket file of a picture forward
+const PA = require('../sock-path.js'); // a picture's address in words
+const APP_ID_RE = /^da-[\w-]{1,64}$/;   // an app's id, as src/desktop-serve.js reads one in an op
 const AGENT_VERSION = (() => { try { return require('../../package.json').version; } catch { return ''; } })(); // lane remoteapp-r1b: the agent version that answers `remoteapp-facts` = this hub's (its agents upgrade to it)
 const MI = require('../mic-install.js'); // lane stream-mic-road: the virtual microphone's exits
 const MIC = require('../mic-model.js'); // lane stream-mic-road: the machine's microphone state (PURE)
@@ -70,6 +76,7 @@ function access() {
   return installed || {
     call: async () => { const e = new Error('the desktop access layer is not wired on this instance'); e.code = 'host_unavailable'; throw e; },
     forwardPort: async () => { const e = new Error('the desktop access layer is not wired on this instance'); e.code = 'host_unavailable'; throw e; },
+    forwardPicture: async () => { const e = new Error('the desktop access layer is not wired on this instance'); e.code = 'host_unavailable'; throw e; },
     hostKnown: () => false, closeForward: () => false, forwards: () => [],
     machines: async () => [{ hostId: 'local', label: null, transport: 'local', link: 'online', connected: true, selectable: true, code: 'ready' }],
     installPlan: async () => { const e = new Error('the desktop access layer is not wired on this instance'); e.code = 'host_unavailable'; throw e; },
@@ -103,7 +110,7 @@ const INSTALL_LOG_NAME = `~/.vibespace/${SLOT.INSTALL_FILES.log}`; // how a mess
  * @param local   () => THIS machine's desktop-serve handle (the hub keeper's `machine`)
  */
 function create({ hosts = null, local = null, env = () => process.env, log = console, install = true, connectMs = 8000, installMs = 15 * 60 * 1000, holdMs = 60 * 60 * 1000, pollMs = 15000, vncPort = D.VNC_NATIVE.port, probeMs = 3000, audit = null, installedStore = null, helloListMs = 3000, rdpSetup = null, integrations = null, dataDir = null, broadcast = null, writer = null, readMarks = null, marksPace = null, marksBoundMs = null } = {}) {
-  const forwards = new Map(); // `${hostId}:${remotePort}` → { server, sockets, localPort, hostId, remotePort, refs }
+  const forwards = new Map(); // `${hostId}:${remotePort}` (a port at this end) or `${hostId}/<app or port>` (a file) → { server, sockets, localPort, at, hostId, remotePort, app, refs }
   const opening = new Map();  // key → the in-flight listen (a concurrent second caller joins it)
   const installs = new Map(); // machine key → { since, running } — THIS hub's follower; the machine's own slot is its pidfile (installState)
 
@@ -160,13 +167,31 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
    * `{localPort, close}`. For THIS machine no forward is made: the port is already ours.
    */
   async function forwardPort(hostId, remotePort) {
-    const rp = Number(remotePort);
-    if (!Number.isInteger(rp) || rp < 1 || rp > 65535) throw named('bad-request', `bad picture port ${JSON.stringify(remotePort)}`);
+    const rp = portOf(remotePort);
     if (isLocal(hostId)) return { localPort: rp, close: () => false, local: true };
-    const key = `${hostId}:${rp}`;
+    const { localPort, close } = await openForward({ key: `${hostId}:${rp}`, hostId, remotePort: rp });
+    return { localPort, close };
+  }
+  function portOf(v) {
+    const rp = Number(v);
+    if (!Number.isInteger(rp) || rp < 1 || rp > 65535) throw named('bad-request', `bad picture port ${JSON.stringify(v)}`);
+    return rp;
+  }
+  /** The bridge's way to a paired machine's picture: `{app}` = that app's own file there, `{port}` = a loopback port there. → `{at, close}`,
+   *  `at` = the socket file of this end. Idempotent per (hostId, app or port), a reference each. */
+  async function forwardPicture(hostId, { app = null, port = null } = {}) {
+    if (isLocal(hostId)) throw named('bad-request', 'this machine\'s own pictures need no forward');
+    if (app !== null && !APP_ID_RE.test(String(app))) throw named('bad-request', `bad app ${JSON.stringify(app)}`);
+    const rp = app === null ? portOf(port) : null;
+    const { at, close } = await openForward({ key: `${hostId}/${app === null ? rp : app}`, hostId, remotePort: rp, app, file: true });
+    return { at, close };
+  }
+  /** ONE listener of this hub's for one place on a paired machine, at a free loopback port or (`file`) at a socket file. */
+  async function openForward(f) {
+    const { key, hostId, remotePort, app = null, file = false } = f;
     const have = forwards.get(key);
-    if (have) { have.refs++; return { localPort: have.localPort, close: () => closeForward(key) }; }
-    if (opening.has(key)) { await opening.get(key); return forwardPort(hostId, rp); }
+    if (have) { have.refs++; return { localPort: have.localPort, at: have.at, close: () => closeForward(key) }; }
+    if (opening.has(key)) { await opening.get(key); return openForward(f); }
     const p = (async () => {
       await deviceOf(hostId); // fail loud NOW so the caller can say "device offline"
       const sockets = new Set();
@@ -176,7 +201,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
         sock.on('close', () => sockets.delete(sock));
         sock.on('error', () => { try { sock.destroy(); } catch { /* gone */ } });
         let h;
-        try { const dm = await deviceOf(hostId); h = await dm.tcpForward(rp); }
+        try { const dm = await deviceOf(hostId); h = await dm.tcpForward(app === null ? remotePort : { picture: app }); }
         catch (e) { log.warn?.(`[desktop] picture forward ${key}: upstream failed — ${e && e.message}`); try { sock.destroy(); } catch { /* gone */ } return; }
         if (sock.destroyed) { try { h.close(); } catch { /* gone */ } return; }
         h.onData = SLOW.toSocket(h, sock);   // no end by time here: the bridge behind this socket pauses it for a slow viewer, and has its own liveness rule
@@ -187,18 +212,22 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
         // (allowHalfOpen kept it open until the LAST viewer left; a Mac's Screen Sharing shows a viewer while one is connected)
         sock.on('end', () => { try { h.close(); } catch { /* gone */ } try { sock.destroy(); } catch { /* gone */ } });
       });
-      const localPort = await new Promise((resolve, reject) => {
+      // the file's name is this hub's own (its data folder) and that place's: the hub's next life finds a file it left, another hub never
+      const pf = file ? await D.pictureFile({ id: `far-${crypto.createHash('sha1').update(`${dataDir || ''}\n${key}`).digest('hex').slice(0, 16)}`, env: env(), dataDir: dataDir || '' }) : null;
+      if (pf && !pf.ok) throw named('no_picture_file', pf.why);
+      await new Promise((resolve, reject) => {
         server.once('error', reject);
-        server.listen(0, '127.0.0.1', () => resolve(server.address().port));
+        if (pf) server.listen(pf.path, resolve); else server.listen(0, '127.0.0.1', resolve);
       });
-      forwards.set(key, { server, sockets, localPort, hostId, remotePort: rp, refs: 1 });
-      log.log?.(`[desktop] picture forward: 127.0.0.1:${localPort} → ${hostId}:${rp}`);
-      return { localPort, close: () => closeForward(key) };
+      const localPort = pf ? null : server.address().port, at = pf ? pf.path : localPort;
+      forwards.set(key, { server, sockets, localPort, at, hostId, remotePort, app, refs: 1 });
+      log.log?.(`[desktop] picture forward: ${PA.wordsOf(at)} → ${hostId}:${app === null ? remotePort : app}`);
+      return { localPort, at, close: () => closeForward(key) };
     })();
     opening.set(key, p.catch(() => { }));
     try { return await p; } finally { opening.delete(key); }
   }
-  /** Release ONE reference on the (hostId:remotePort) forward; the listener and its connections go down when the last
+  /** Release ONE reference on a forward; the listener and its connections go down when the last
    *  holder releases (or on `force`). Returns true when THIS call tore the listener down. */
   function closeForward(key, { force = false } = {}) {
     const f = forwards.get(key);
@@ -210,7 +239,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     forwards.delete(key);
     return true;
   }
-  function listForwards() { return [...forwards.values()].map((f) => ({ hostId: f.hostId, remotePort: f.remotePort, localPort: f.localPort, connections: f.sockets.size, refs: f.refs })); }
+  function listForwards() { return [...forwards.values()].map((f) => ({ hostId: f.hostId, remotePort: f.remotePort, app: f.app, localPort: f.localPort, connections: f.sockets.size, refs: f.refs })); }
   function shutdown() { for (const k of [...forwards.keys()]) closeForward(k, { force: true }); }
 
   // ── LANE C2: the machine picker + the xpra INSTALL RUNG (design §3.5 "auto seamless setup", D6) ──
@@ -1255,7 +1284,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     try { return !!(hosts && typeof hosts.connectedDevice === 'function' && hosts.connectedDevice(hostId)); } catch { return false; }
   }
 
-  const layer = { call, openFor, forwardPort, closeForward, forwards: listForwards, hostKnown, isLocal, shutdown, machines, installPlan, installXpra, installPackage, installBusy, runArgv, readFile, connectedNow, setAppPlanner, planDigest, probeDesktop, machinesNow, openMachineDesktop, streamRung, machineDesktopTarget, machineDesktopGone, runOnDesktop, installedApps, installedNow, deviceOf, displayFacts, streamFacts, streamWindows, settingsOpen, linkPing, remoteappSetup, remoteappForward, setRdpSetup, launchRemoteApp, remoteappSignin, remoteappFacts, remoteappSetupView, saveRemoteappSetup, trustRemoteApp, signinsView, signinMarksState: () => ({ state: marks.state, why: marks.answer ? marks.answer.why : null }), marksRead: () => marks.reading || Promise.resolve(), rememberSignin, forgetSignin, micFacts, micDefault };
+  const layer = { call, openFor, forwardPort, forwardPicture, closeForward, forwards: listForwards, hostKnown, isLocal, shutdown, machines, installPlan, installXpra, installPackage, installBusy, runArgv, readFile, connectedNow, setAppPlanner, planDigest, probeDesktop, machinesNow, openMachineDesktop, streamRung, machineDesktopTarget, machineDesktopGone, runOnDesktop, installedApps, installedNow, deviceOf, displayFacts, streamFacts, streamWindows, settingsOpen, linkPing, remoteappSetup, remoteappForward, setRdpSetup, launchRemoteApp, remoteappSignin, remoteappFacts, remoteappSetupView, saveRemoteappSetup, trustRemoteApp, signinsView, signinMarksState: () => ({ state: marks.state, why: marks.answer ? marks.answer.why : null }), marksRead: () => marks.reading || Promise.resolve(), rememberSignin, forgetSignin, micFacts, micDefault };
   if (install) installed = layer;
   return layer;
 }

@@ -356,12 +356,9 @@ const settingsReader = (obj) => (key) => (obj && typeof obj === 'object' && SETT
  *                    forwardId, close }, signin(hostId) → { user, domain, password: () => string } }` (src/server/
  *                    desktop-access.js through the hub keeper; `signin` = lane remoteapp-r1b's first connection, which
  *                    needs no pin — it takes one); absent on a daemon, where RemoteApp is refused `remoteapp_unwired`
- *   movePictures   — the hub's own keeper: at the boot adoption a picture that still listens on a port is moved onto its file
- *                    where that is possible under the running app (movePicture); a daemon never does (an older hub may be the
- *                    one that shows it)
  */
 function install({ dataDir, env, serverSetting = () => undefined, singleton = null,
-  display = displayFacts, limits = LIMITS, registryRows = M.DEFAULT_REGISTRY, backends = M.DISPLAY_BACKENDS, log = console, now = Date.now, tickMs = TICK_MS, guardSampleMs = null, geometry = DEFAULT_GEOMETRY, hostId = null, fitSlowBeltMs = FIT_SLOW_BELT_MS, askCloseMs = ASK_CLOSE_MS, hooks = {}, apps = null, appsHome = null, remoteapp = null, writer = null, unreadRetry = null, movePictures = false } = {}) {
+  display = displayFacts, limits = LIMITS, registryRows = M.DEFAULT_REGISTRY, backends = M.DISPLAY_BACKENDS, log = console, now = Date.now, tickMs = TICK_MS, guardSampleMs = null, geometry = DEFAULT_GEOMETRY, hostId = null, fitSlowBeltMs = FIT_SLOW_BELT_MS, askCloseMs = ASK_CLOSE_MS, hooks = {}, apps = null, appsHome = null, remoteapp = null, writer = null, unreadRetry = null } = {}) {
   if (!dataDir) throw new Error('desktop-serve: dataDir is required');
   if (env && typeof env === 'object') { const e0 = env; env = () => e0; }
   if (typeof env !== 'function') throw new Error('desktop-serve: env must be a function returning the sanitised base env');
@@ -505,7 +502,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const b = rec.backend ? M.backendById(rec.backend, backends) : null;
     // `stream` / `wired` / `fitMode` / `caps` (the capability cells — the client reads these, never a rung id) are the rung's TABLE facts laid over the record in the VIEW (the stored record keeps facts only)
     const fp = M.fitPolicyOf(rec, backends);
-    return { ...rec, ...(rec.sock ? { sock: true } : {}) /* the path is this machine's own */, pids: { ...rec.pids }, starts: { ...rec.starts }, stream: b ? b.stream : null, wired: b ? b.wired !== false : null, fitMode: fp ? fp.mode : null, fitBy: fp ? fp.by : null, caps: M.capsOf(rec, backends), fb: rec.fb ? { ...rec.fb } : null, fit: rec.fit ? { ...rec.fit } : null };
+    return { ...rec, ...(rec.sock ? { sock: true } : rec.port && M.capsOf(rec, backends).ownsDisplay ? { pictureOnPort: true } : {}) /* `sock`: THAT there is a file, never which; `pictureOnPort`: opened again, it would have one */, pids: { ...rec.pids }, starts: { ...rec.starts }, stream: b ? b.stream : null, wired: b ? b.wired !== false : null, fitMode: fp ? fp.mode : null, fitBy: fp ? fp.by : null, caps: M.capsOf(rec, backends), fb: rec.fb ? { ...rec.fb } : null, fit: rec.fit ? { ...rec.fit } : null };
   }
   const view = (rec) => (typeof H.view === 'function' ? H.view(rec) : machineView(rec));
   function commit(act = false) { save(act); try { H.onCommit?.(); } catch (e) { log.warn?.(`[desktop] commit hook failed: ${e.message}`); } }
@@ -2053,6 +2050,9 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (!M.capsOf(rec, backends).ownsDisplay) { let s = null; try { s = singleton?.(); } catch { s = null; } return s && s.running && rec.state === 'ready' ? { kind: M.streamKindOf(rec, backends), port: s.port, backend: rec.backend } : null; }
     return M.streamTargetOf(rec);
   }
+  /** Where the picture of `id` listens on this machine — for the agent's own connect step (src/agentd/agentd.js connectPicture): the hub
+   *  names an app, never a path. null = no such app, or no picture yet. */
+  function pictureAt(id) { const t = typeof id === 'string' && Object.hasOwn(store.apps, id) ? streamTarget(id) : null; return (t && (t.sock || t.port)) || null; }
   /** The APPLICATION's windows on a record's display (P8-2 per-window facts):
    *  `enumerateWindows` (two spawns) over the record's own x11 env; on an xpra
    *  display xpra's own wrappers and 1x1 leaders are dropped
@@ -2193,7 +2193,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (verdict.state === 'ready') {
         rec.state = 'ready'; rec.adoptedAt = now();
         log.log?.(`[desktop] adopted ${rec.id} on ${rec.display} at ${PA.wordsOf(at)} (pid ${rec.pids.app})`);
-        if (movePictures && own && !rec.sock && typeof display.PICTURE_BESIDE?.[rec.recipe] === 'function') {
+        if (own && !rec.sock && !rec.picturePort && typeof display.PICTURE_BESIDE?.[rec.recipe] === 'function') {
           const p = movePicture(rec, f).catch((e) => log.warn?.(`[desktop] ${rec.id}: its picture could not be moved to its file, it stays where it is (${(e && e.message) || e})`));
           inflight.set(rec.id, p);   // a Stop waits for it, as for a bring-up
           p.finally(() => { if (inflight.get(rec.id) === p) inflight.delete(rec.id); }).catch(() => { });
@@ -2326,7 +2326,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   const isStopping = (id) => stopping.has(id);
 
   load();
-  return { held: () => !!held, heldWords, notifications, launch, launchDisplay, relaunch, trustRemoteApp, startDeferred, stop, reshapeStore, setPin, keepAlive, closeAsked, noteInput, noteDesktopSize, setWatchProbe, fitApp, get, list, listApps, liveRecords, streamTarget, x11EnvFor, windows, xpraWww, instancePrefs, facts, installFacts, installState, registry, adoptAll, start, shutdown, tick, sessionPids, apps,
+  return { held: () => !!held, heldWords, notifications, launch, launchDisplay, relaunch, trustRemoteApp, startDeferred, stop, reshapeStore, setPin, keepAlive, closeAsked, noteInput, noteDesktopSize, setWatchProbe, fitApp, get, list, listApps, liveRecords, streamTarget, pictureAt, x11EnvFor, windows, xpraWww, instancePrefs, facts, installFacts, installState, registry, adoptAll, start, shutdown, tick, sessionPids, apps,
     machineView, commit, markDirty, latestSample, isStopping, backends,
     storeFile, logRoot, STORE_FILE, LOG_DIR, SESSION_ENV, _store: () => store, _endNotes: endNotes };
 }

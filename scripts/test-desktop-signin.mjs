@@ -161,7 +161,7 @@ const su = await eng.setup(VAULT_PW);
 const frames = [], audits = [];
 const store = IS.create({ dataDir, env: {}, broadcast: (m) => frames.push(JSON.stringify(m)), log: spyLog });
 const access = A.create({ hosts, install: false, integrations: store, audit: (line) => { audits.push(JSON.stringify(line)); return line; }, log: spyLog, probeMs: 3000 });
-const mkBridge = (relayLog) => DS.create({ auth: { requestAuthed: () => true }, log: relayLog, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPort: (h, p) => access.forwardPort(h, p) });
+const mkBridge = (relayLog) => DS.create({ auth: { requestAuthed: () => true }, log: relayLog, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 let bridge = mkBridge(spyLog);
 R.setup({ access, stream: bridge, vnc: { status: async () => ({ available: true, running: false }) } });
 const app = express(); app.use(express.json()); app.use(R.router);
@@ -337,7 +337,7 @@ function bridgeWithGate(gateSrc, tag) {
   const regsCopy = MUT.write('src/server/stream-relays.js', editAnchor(regsSrc, "require('./stream-relay-rfb.js')", `require(${JSON.stringify(relayCopy)})`, 'src/server/stream-relays.js'), tag);
   const dsSrc = fs.readFileSync(path.join(repo, 'src/server/desktop-stream.js'), 'utf8');
   const DSc = MUT.load('src/server/desktop-stream.js', editAnchor(dsSrc, "require('./stream-relays.js')", `require(${JSON.stringify(regsCopy)})`, 'src/server/desktop-stream.js'), tag);
-  return DSc.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPort: (h, p) => access.forwardPort(h, p) });
+  return DSc.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 }
 const GATE_SRC = fs.readFileSync(path.join(repo, 'src/server/rfb-signin.js'), 'utf8');
 
@@ -586,7 +586,7 @@ await section('§5f THE STATE THE PAGE WORDS — said, never a refusal, never a 
   const ACC_SRC = fs.readFileSync(path.join(repo, 'src/server/desktop-access.js'), 'utf8');
   const AR = MUT.load('src/server/desktop-access.js', editAnchor(ACC_SRC, "      if (v.code === 'unusable' && taken != null) {", '      if (false) {', 'src/server/desktop-access.js'), 'release-said');
   const accessR = AR.create({ hosts: { ...hosts, onRemoved: () => () => { } }, install: false, integrations: store, log: quiet, probeMs: 3000 });
-  const bridgeR = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => accessR.machineDesktopTarget(id), forwardPort: (h, p) => accessR.forwardPort(h, p) });
+  const bridgeR = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => accessR.machineDesktopTarget(id), forwardPicture: (h, p) => accessR.forwardPicture(h, p) });
   await accessR.openMachineDesktop(MACX);
   const realB = bridge; bridge = bridgeR;
   const nR = mMacX.seen.length;
@@ -604,7 +604,7 @@ await section('§5g «REFUSED» OUTLIVES A START OF THE HUB — the marks file (
   const W = SW.create({ log: quiet });
   const mR = MACHINES[WINR].m;
   const layerOf = (dir, AA = A, o = {}) => AA.create({ hosts: { ...hosts, onRemoved: () => () => { } }, install: false, integrations: store, log: o.log || quiet, probeMs: 3000, dataDir: dir, writer: W, ...o });
-  const viaLayer = async (L, fn) => { const realB = bridge; bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => L.machineDesktopTarget(id), forwardPort: (h, p) => L.forwardPort(h, p) }); try { return await fn(); } finally { bridge = realB; } };
+  const viaLayer = async (L, fn) => { const realB = bridge; bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => L.machineDesktopTarget(id), forwardPicture: (h, p) => L.forwardPicture(h, p) }); try { return await fn(); } finally { bridge = realB; } };
   const MF = 'desktop-signin-marks.json';
   // ACROSS A START: the row sealed FIRST (before both layers start), then a layer refused, stopped; the next one reads the file
   const dR = path.join(root, 'marks-a'); fs.mkdirSync(dR, { recursive: true });
@@ -981,7 +981,7 @@ await section('CONTROLS — the census can see', async () => {
   const DSb = MUT.load('src/server/desktop-stream.js', editAnchor(dsSrc, "require('./stream-relays.js')", `require(${JSON.stringify(regs)})`, "src/server/desktop-stream.js"), 'blind');
   await api('POST', '/api/desktop/machine-desktop/signin', { host: HOST, password: PW });
   const real = bridge;
-  bridge = DSb.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPort: (h, p) => access.forwardPort(h, p) });
+  bridge = DSb.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
   const vb = await viewer(HOST);
   bridge = real;
   const vr = await viewer(HOST);

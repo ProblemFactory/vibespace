@@ -41,7 +41,7 @@
 //      it answers, a removed machine's records dropped, keeper.local, an id
 //      collision refused, byte-identical local list
 //   §8 lane C2: the bridge's ONE change — streamEndpointFor (local sync, remote
-//      through forwardPort, released once, no forward ⇒ refused; a viewer that
+//      through forwardPicture, released once, no forward ⇒ refused; a viewer that
 //      half-closes / goes away while the forward resolves still releases, once)
 //   §9 lane C2: the routes (host through, bad host 400, the picker, the plan, the
 //      install streamed as NDJSON, no_sudo by name with the plan)
@@ -496,11 +496,14 @@ console.log('§8 lane C2 — the bridge\'s ONE change: streamEndpointFor');
 {
   const S = require(path.join(REPO, 'src/server/desktop-stream.js'));
   const asked = [];
-  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => null, forwardPort: async (h, p) => { asked.push([h, p]); return { localPort: 40001, close: () => asked.push(['closed', h, p]) }; }, log: quiet });
+  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => null, forwardPicture: async (h, w) => { asked.push([h, w]); return { at: '/tmp/vs-pic-1/far-0a.sock', close: () => asked.push(['closed', h, w]) }; }, log: quiet });
   const loc = bridge.streamEndpointFor({ kind: 'xpra', port: 5000 });
   ok(gateOf(loc) && loc.local === true && loc.at === 5000 && typeof loc.then !== 'function' && asked.length === 0, 'this machine\'s target ⇒ 127.0.0.1:<its port>, synchronously, no forward (the pre-C2 path)');
   const rem = await bridge.streamEndpointFor({ kind: 'xpra', port: 5000, hostId: 'dev-a' });
-  ok(gateOf(rem) && rem.at === 40001 && !rem.local && JSON.stringify(asked[0]) === JSON.stringify(['dev-a', 5000]), 'a paired machine\'s target ⇒ the hub forward\'s port (forwardPort(hostId, port))');
+  ok(gateOf(rem) && rem.at === '/tmp/vs-pic-1/far-0a.sock' && !rem.local && JSON.stringify(asked[0]) === JSON.stringify(['dev-a', { port: 5000 }]), 'a paired machine\'s target on a port ⇒ this hub\'s end of a forward to that port (forwardPicture(hostId, {port}))');
+  const byName = await bridge.streamEndpointFor({ kind: 'xpra', sock: true, app: 'da-far-1', hostId: 'dev-a' }); byName.release();
+  ok(JSON.stringify(asked[1]) === JSON.stringify(['dev-a', { app: 'da-far-1' }]), 'a paired machine\'s app at a file ⇒ asked by its NAME, no path and no port', asked[1]);
+  asked.length = 0;
   rem.release(); rem.release();
   ok(asked.filter((a) => a[0] === 'closed').length === 1, 'the socket\'s reference is released exactly once');
   const none = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => null, log: quiet });
@@ -512,7 +515,7 @@ console.log('§8 lane C2 — the bridge\'s ONE change: streamEndpointFor');
   const http = require('http');
   const racing = async (Sm, how) => {
     let refs = 0, rel = 0;
-    const b = Sm.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'xpra', port: 1, hostId: 'host-x' }), forwardPort: () => new Promise((r) => { refs++; setTimeout(() => r({ localPort: 1, close: () => { rel++; } }), 250); }), log: quiet });
+    const b = Sm.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'xpra', port: 1, hostId: 'host-x' }), forwardPicture: () => new Promise((r) => { refs++; setTimeout(() => r({ at: 1, close: () => { rel++; } }), 250); }), log: quiet });
     const hs = http.createServer((q, r) => r.end());
     hs.on('upgrade', (req, sock, head) => b.handleUpgrade(req, sock, head, Sm.upgradeId(new URL(req.url, 'http://x').pathname)));
     await new Promise((r) => hs.listen(0, '127.0.0.1', r));
@@ -553,7 +556,7 @@ console.log('§8 lane C2 — the bridge\'s ONE change: streamEndpointFor');
     "const http = require('http'), net = require('net'); const Sm = require(process.argv[2]); const quiet = { log() { }, warn() { }, error() { } };",
     '(async () => {',
     '  let refs = 0, rel = 0;',
-    "  const b = Sm.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'xpra', port: 1, hostId: 'host-x' }), forwardPort: () => new Promise((r) => { refs++; setTimeout(() => r({ localPort: 1, close: () => { rel++; } }), 250); }), log: quiet });",
+    "  const b = Sm.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'xpra', port: 1, hostId: 'host-x' }), forwardPicture: () => new Promise((r) => { refs++; setTimeout(() => r({ at: 1, close: () => { rel++; } }), 250); }), log: quiet });",
     '  const hs = http.createServer((q, r) => r.end());',
     "  hs.on('upgrade', (req, sock, head) => b.handleUpgrade(req, sock, head, Sm.upgradeId(new URL(req.url, 'http://x').pathname)));",
     "  await new Promise((r) => hs.listen(0, '127.0.0.1', r));",
