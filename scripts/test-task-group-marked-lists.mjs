@@ -99,6 +99,9 @@ const USES = {
   'src/routes/browser.js': {
     'taskIds.length': [1, 'facts', 'the same, for a job that asks for a browser'],
   },
+  'src/server/browser-keeper.js': {
+    'leaversOf(f.taskIds).includes': [1, 'leavers', 'the Task Group that leaves a conversation out: one of its own, or one above; an archived one of its own is its own'],
+  },
   'src/server/channel-api.js': {
     'ctx.inheritedGroups.length': [2, 'stored', 'an empty list is not written; a marked one is'],
   },

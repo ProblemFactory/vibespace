@@ -711,7 +711,7 @@ Object.assign(SHAPES, {
   'codex:rollout:event/thread_settings_applied': sh(['type', 'thread_id', 'thread_settings']),
   'codex:rollout:event/item_completed': sh(['type', 'thread_id', 'turn_id', 'item', 'started_at_ms', 'completed_at_ms']), // `item` is judged by item/<type> below
   'codex:rollout:event/rate_limits_updated': sh(['type', 'rateLimits', 'resetCredits', 'onDemand', 'error', 'beforeReset', 'afterReset', 'idempotencyKey', 'asks']),   // the last four: the chat wrapper's own words on a reading round a usage reset (B-b79a)
-  'codex:rollout:event/task_failed': sh(['type', 'turn_id', 'error', 'codexErrorInfo', 'resetsAt', 'rateLimits']),
+  'codex:rollout:event/task_failed': sh(['type', 'turn_id', 'error', 'codexErrorInfo', 'resetsAt', 'rateLimits', 'in_turn', 'will_retry']),   // the last two: the wrapper names the turn an error came in, and whether the program tries again
   'codex:rollout:event/sub_agent_activity': sh(['type', 'event_id', 'occurred_at_ms', 'agent_thread_id', 'agent_path', 'kind', 'thread_id', 'detail']),
   'codex:rollout:event/web_search_end': sh(['type', 'call_id', 'query', 'action', 'results']),
   'codex:rollout:event/exec_command_begin': sh(['type', 'call_id', 'command', 'cwd', 'parsed_cmd', 'process_id', 'source']),
