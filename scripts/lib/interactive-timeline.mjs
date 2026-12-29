@@ -92,6 +92,11 @@ function besides({ rows, cursor }, other) {
   return more ? steadyRows(rows.slice(1), cursor.y - 1) : steadyRows(rows, cursor.y);
 }
 
+/** A POINT THAT LISTS THE CALLS THAT CAME. The program waits for the answer of each of them before it goes on, so they have an order; but for the one that shows the words of an answer: it goes out beside whatever comes next, over a connection of
+ *  its own, and which of the two is heard first is the machine's (first try of a hosted look, 12-29: Stop before it). So that one is judged as there or not there, the others by their order */
+const BESIDE = new Set(['MessageDisplay']), CAME = /^((?:OK|RED) the calls that came: )(.+)$/;
+const asWaited = (v) => v.replace(CAME, (m, head, l) => { const all = l.split(', '); return head + [...all.filter((e) => !BESIDE.has(e)), ...all.filter((e) => BESIDE.has(e)).map((e) => `(beside them) ${e}`)].join(', '); });
+
 /** the recorded timeline against the played one → a list of sentences, empty when they agree. `skip` = screens
  *  left out, `order: false` = words and calls are compared as a set (helpers run beside the turn), `tail: false` = the scene was over while the program went on: what comes
  *  behind the last screen is not compared, and of the file only as many rows as both hold */
@@ -116,7 +121,7 @@ export function differences(recorded, played, { order = true, files = true, skip
   if (tail) calls('behind the last screen', recorded.after.calls, played.after.calls); if (tail) lists('behind the last screen', 'words', recorded.after.words, played.after.words, order);
   if (recorded.exit !== played.exit) out.push(`it ends with ${played.exit || 'nothing'}, recorded ${recorded.exit || 'nothing'}`);
   const both = tail ? undefined : Math.min(recorded.files.length, played.files.length); if (files) lists('the conversation’s file', 'rows', recorded.files.slice(0, both), played.files.slice(0, both), order);
-  const [said, now] = [recorded, played].map((t) => t.verdicts.map((v) => v.replace(/(always allow access to )\/[^»]*/, '$1(the folder)'))); if (!same(said, now)) lists('the walk', 'verdicts', said, now, true);
+  const [said, now] = [recorded, played].map((t) => t.verdicts.map((v) => asWaited(v.replace(/(always allow access to )\/[^»]*/, '$1(the folder)')))); if (!same(said, now)) lists('the walk', 'verdicts', said, now, true);
   return out;
 }
 
