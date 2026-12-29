@@ -94,11 +94,13 @@ function sanitizeRows(rows, { selfId = null } = {}) {
 
 // AN ACT CHANGES ITS OWN ROW ALONE (r19123). A page wrote the whole table as it had it last: two acts close to each other undid each other, and a row an agent or
 // another device had added in between was written out, without a word. An act names its row by what it is, its path or its group, never by its place, and is laid on the
-// LIVE table: `ctxRow: { path | ref, set?: { path, note, tell, share, children }, tags?: { add, drop }, keys?: { add, drop }, remove?, prune? }` · `ctxAdd: row`.
+// LIVE table: `ctxRow: { path | ref, set?: { path, note, tell, share, children }, tags?: { add, drop }, keys?: { add, drop }, remove?, prune?, expect? }` · `ctxAdd: row`.
 // Refused by name, nothing written: ctx_row_gone (no row of that name any more) · ctx_row_there (another row has that path) · ctx_full, ctx_keys_full (`max`) ·
-// ctx_row_bad · and `within`'s too_long. `prune`: the row goes with its last verb. A page of before still writes the whole table (`ctx`)
-const ROW_REFUSALS = Object.freeze(['ctx_row_gone', 'ctx_row_there', 'ctx_full', 'ctx_keys_full', 'ctx_row_bad']);
+// ctx_row_moved (`expect: { share, children }` = whom the row was open to where the press saw it: it is open to more by now. A page sends it with a new path: no press may tell
+// a folder to more than were on the row as it was typed, 主开发 r19157) · ctx_row_bad · and `within`'s too_long. `prune`: the row goes with its last verb. A page of before still writes the whole table (`ctx`)
+const ROW_REFUSALS = Object.freeze(['ctx_row_gone', 'ctx_row_there', 'ctx_row_moved', 'ctx_full', 'ctx_keys_full', 'ctx_row_bad']);
 const ROW_SET = Object.freeze({ path: 'string', note: 'string', tell: 'string', share: 'string', children: 'boolean' });
+const ROW_WORDS = Object.freeze({ tell: TELL, share: SHARES });   // …and of these one of the words there are, or null
 function withRowAct(rows, { ctxRow, ctxAdd } = {}, { selfId = null, within = () => {} } = {}) {
   const no = (code, why, more = {}) => Object.assign(new Error(`${why}; nothing was written`), { code, ...more }), bad = (why) => no('ctx_row_bad', why);
   const out = (rows || []).map((r) => (r.ref ? { ...r } : { ...r, tags: [...(r.tags || [])], ...(r.keys ? { keys: [...r.keys] } : {}) }));
@@ -111,12 +113,16 @@ function withRowAct(rows, { ctxRow, ctxAdd } = {}, { selfId = null, within = () 
     if (!isObj(a) || (typeof a.path === 'string') === (typeof a.ref === 'string')) throw bad('ctxRow names its row by its path or by its group');
     const row = out.find((r) => nameOf(r) === (typeof a.ref === 'string' ? '@' + a.ref : a.path));
     if (!row) throw no('ctx_row_gone', 'that row is no longer in the Context table (it was taken away, or it has another path by now)');
+    if (a.expect !== undefined) {
+      const e = a.expect; if (!isObj(e) || !(e.share === null || SHARES.includes(e.share)) || typeof e.children !== 'boolean') throw bad('ctxRow.expect says whom the row was open to: share and children');
+      if (SHARES.indexOf(row.share) > SHARES.indexOf(e.share) || (row.children === true && !e.children)) throw no('ctx_row_moved', 'that row is open to more groups by now than it was where this was asked');
+    }
     if (a.remove === true) out.splice(out.indexOf(row), 1);
     else {
       const set = a.set === undefined ? {} : a.set, tags = a.tags === undefined ? {} : a.tags, keys = a.keys === undefined ? {} : a.keys;
       if (![set, tags, keys].every(isObj) || (row.ref && (a.tags !== undefined || a.keys !== undefined))) throw bad('ctxRow takes set, tags and keys, and a row that names a group its note alone');
       for (const [k, v] of Object.entries(set)) {
-        if (!Object.prototype.hasOwnProperty.call(ROW_SET, k) || (row.ref && k !== 'note') || !(typeof v === ROW_SET[k] || (v === null && (k === 'tell' || k === 'share')))) throw bad(`ctxRow.set takes ${row.ref ? 'note' : Object.keys(ROW_SET).join(', ')}, each of its kind`);
+        if (!Object.prototype.hasOwnProperty.call(ROW_SET, k) || (row.ref && k !== 'note') || !(typeof v === ROW_SET[k] || (v === null && ROW_WORDS[k])) || (v !== null && ROW_WORDS[k] && !ROW_WORDS[k].includes(v))) throw bad(`ctxRow.set takes ${row.ref ? 'note' : Object.keys(ROW_SET).join(', ')}, each of its kind`);
         if (k === 'note') within('rowNote', v);
         if (k === 'path') { const p = pathOf(v); if (there(p, row)) throw no('ctx_row_there', 'the Context table has a row for that path already'); row.path = p; } else row[k] = v;
       }
@@ -139,6 +145,7 @@ function withRowAct(rows, { ctxRow, ctxAdd } = {}, { selfId = null, within = () 
     within('rowNote', ctxAdd.note); if (typeof ctxAdd.path === 'string') pathOf(ctxAdd.path); for (const k of Array.isArray(ctxAdd.keys) ? ctxAdd.keys : []) keyOf(k);
     const row = sanitizeRow(ctxAdd, { selfId }); if (!row) throw bad('ctxAdd is a row with a path, or with another group');
     if (there(nameOf(row))) throw no('ctx_row_there', 'the Context table has a row for that already');
+    if (Array.isArray(ctxAdd.keys) && new Set(ctxAdd.keys.map(keyOf)).size > LIMITS.keys) throw no('ctx_keys_full', `a row names at most ${LIMITS.keys} key files`, { max: LIMITS.keys });
     if (out.length >= MAX_ROWS) throw no('ctx_full', `a Context table holds at most ${MAX_ROWS} rows`, { max: MAX_ROWS });
     out.push(row); if (row.tags && row.tags.includes('notes')) notesTo(row);
   }

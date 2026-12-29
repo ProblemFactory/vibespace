@@ -79,6 +79,7 @@ const JUDGED = [
   ['src/server/channels-outbound.js', 'conversationName(p.adapterId, p.convId) || p.title || p.convId', '③ after the ladder (an unknown outcome)'],
   ['src/server/channels-outbound.js', 'const rTitle = conversationName(p.adapterId, p.convId) || p.title || p.convId', '③ after the ladder (a receipt)'],
   ['src/task-groups.js', 'raw.title || raw.id', 'not a channel (a task group)'],
+  ['src/lib/task-detail.js', '(sidebar._taskById(id) || {}).title || id : row', 'not a channel (a task group) — r19123: the group a Context row that is gone referred to, named where its words stand'],
   ['src/task-groups.js', 'existing?.title || id', 'not a channel (a task group)'],
   ['src/task-groups.js', 'String(t.title || id) : String(id)', 'not a channel (a task group) — lane lg-group-parents U2: `_titleOf`, a group named in the cycle refusal\'s words'],
   ['src/task-groups.js', 'title: String(a.title || a.id)', 'not a channel (a task group) — lane lg-group-parents U4: a parent group\'s standing rules, told under its title'],

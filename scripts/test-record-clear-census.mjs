@@ -1103,7 +1103,7 @@ const titleCensus = (srcs) => {
       if (/^\s*(\/\/|\*|\/\*)/.test(l) || !/\bsetTitle\(|createWindow\(\{[^}]*\btitle:/.test(l) || !TITLE_WORDS.test(l)) return;
       // the window's own openSpec action: the nearest `action: '…'` above the line in the same file
       let action = null;
-      for (let k = i; k >= Math.max(0, i - 200) && !action; k--) { const m = /\baction: '(\w+)'/.exec(lines[k]); if (m) action = m[1]; }
+      for (let k = i; k >= Math.max(0, i - 300) && !action; k--) { const m = /\baction: '(\w+)'/.exec(lines[k]); if (m) action = m[1]; }
       rows.push({ at: `${rel}:${i + 1}`, action, line: l.trim().slice(0, 140) });
     });
   }
@@ -1274,9 +1274,11 @@ const CACHES = {
   'src/lib/task-log.js|userClosed': 'entry ids the user closed',
   'src/lib/task-detail.js|foldOpen': 'lane task-group-context: the 更多选项 fold left open, per Task Group id (an id → a flag; no record words)',
   'src/lib/task-detail.js|KEYS_TYPED': 'r18875 / r18889: a Task Group id → its Context rows\' keys → the key file\'s name being typed for one (the person\'s own typing — a file name, never a record\'s words): it stands over a repaint and the window\'s own end, and comes back when the hub refuses it',
-  'src/lib/task-detail.js|WORDS_TYPED': 'r19123: a Task Group id → the group\'s own boxes (its name, its standing instructions) → what a person wrote in one and the hub has not taken (too long, or refused): it stands over a repaint and the window\'s own end, and goes with the yes. No clear reaches either box: a group\'s name and its rules are no record of a conversation',
+  'src/lib/task-detail.js|WORDS_TYPED': 'r19123: a Task Group id → the group\'s own boxes (its name, its standing instructions, its Context rows\' notes) → what a person wrote in one and the hub has not taken (too long, or refused); and what was typed for a row that is gone, until it is let go. It stands over a repaint and the window\'s own end, and goes with the yes. No clear reaches one of these boxes: a group\'s name, its rules and its table are no record of a conversation',
   'src/lib/task-detail.js|unresolvedFill': 'B-b589: a Context row\'s key → the text a browser\'s FILL left in its box (the person\'s own box, never a record\'s words), per window — a repaint that refills that text keeps it a fill\'s (never committed when left)',
   'src/lib/task-detail.js|unresolved': 'lane task-group-context: the text typed into a Context row that did not resolve (the person\'s own typing — a path, never a record\'s words), per window',
+  'src/lib/task-detail.js|facts': 'r19157: a Context row\'s key → where it points (its folder and what kind it is, the hub\'s derived facts — never a record\'s words), per window, made anew with each table the hub sends',
+  'src/lib/task-detail.js|notTaken': 'r19157: a Context row\'s key, or the add box → the path typed there that was not taken, and why (the person\'s own typing — a path, never a record\'s words), per window; it goes when the box is emptied or the path is taken',
   'src/lib/task-detail.js|byRow': 'lane dialog-yield r5: a Context row\'s key (its path) → that row\'s live path field, carried across repaints so its open picker survives a tasks-updated (per window; the fields of rows gone are destroyed at the paint — never a record\'s words)',
   'src/lib/inbox-window.js|tailIds': 'the resolved tail\'s ids',
   'src/lib/jobs-panel.js|EXPANDED': 'expanded job ids',

@@ -21277,4 +21277,7 @@ export default {
   "Written for the row {path}, which is gone:": "もうない行 {path} に書いた内容:",
   "Let go of these words": "この文字を残さない",
   "Changed elsewhere meanwhile, to: {words}. Press Save again to write yours over it": "その間にほかで次のように変更されました: {words}。もう一度「保存」を押すと、あなたの内容で上書きします",
+  "Not taken: {path}. The row keeps {old}. Press Enter in the box to try again": "反映されていません: {path}。行は {old} のままです。欄で Enter を押すと再試行します",
+  "Not taken: {path}. Press Enter in the box to try again": "反映されていません: {path}。欄で Enter を押すと再試行します",
+  "The row {path} is open to more groups by now than when you typed: its new path was not taken. Look at its tags, then press Enter again": "{path} の行は、入力したときより多くのタスクグループに公開されています。新しいパスは反映していません。タグを確認してから、もう一度 Enter を押してください",
 };

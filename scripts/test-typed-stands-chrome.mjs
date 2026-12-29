@@ -9,7 +9,8 @@
 //   TAKEN, its answer lost: the note stands in the group once, also when it is left again.
 //   (seen in a picture of it) A LINE the page hears behind the hub's answer is one row.
 //   …and the other boxes that save as they are left: a Context row's key file, the Backlog's «+ Park an item».
-//   AN ACT ON THE CONTEXT TABLE changes its own row alone (r19123); what was typed for a row that is gone stands under the table.
+//   AN ACT ON THE CONTEXT TABLE changes its own row alone (r19123); what was typed for a row that is gone stands under the table. A row is itself under a new path (round 987), and one
+//     that was opened to more groups meanwhile takes no path typed before that.
 //   THE OPEN EDITOR of a Backlog item stands over another tab, a draw and its window's end (r19123).
 //   TOO LONG (r19123): nothing is sent, the line under the box says by how much, and the words stand until they are shortened.
 // Run: node scripts/test-typed-stands-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
@@ -19,8 +20,14 @@ import { typedPage, NO_TYPE, NO_ACTION } from './lib/typed-page.mjs';
 const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, press, type, key, val, text, inUse, over, sent, noToasts, scene, all, holds, group, line } = await typedPage('typed-stands', { copies: { before: {
   'blur-commit.js': [["left(input, () => commit('blur')); });", "afterPointerUp(() => commit('blur')); });"], ['export function left(input, fn) {\n', 'export function left(input, fn) {\n  if (fn) { afterPointerUp(fn); return; }\n']],   // every «blur» a leaving
   'task-detail.js': [NO_TYPE, ["from './task-log.js';", "from './task-log-before.js';"], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();'],
-    ['if (d || d === false) return;', 'if (d || !d) return;'], ['x_.onclick = () => rowAct(r, { keys: { drop: k } });', 'x_.onclick = () => patch({ ctx: (task.ctx || []).map((o) => (o === r ? { ...o, keys: keys.filter((v) => v !== k) } : o)) });'], ['if (gone) leftOver(r, words); return gone;', 'return gone;'], ['(note.dataset.noteOf = rowKeyOf(r)) && wordsBox(', 'wordsBox('], ['wordsTyped.set(key, box.value); if (busy) return;', 'if (busy) return; wordsTyped.set(key, box.value);'], ['stored = words; if (', 'if ('], ['(sanitizeRow({ path: act.set.path }) || {}).path', 'act.set.path'], ['task.ctx || []; strays();', 'task.ctx || [];'], ["add.value = keyTyped.get(rk) || '';", ''], ['if (line.stops() || !await send(words)) break;', 'if (!await send(words)) break;'], ['box.value = wordsTyped.has(key) ? wordsTyped.get(key) : stored;', 'box.value = stored;']],
+    ['if (d || d === false) return;', 'if (d || !d) return;'], ['x_.onclick = () => rowAct(h, { keys: { drop: k } });', 'x_.onclick = () => patch({ ctx: (task.ctx || []).map((o) => (o === r ? { ...o, keys: keys.filter((v) => v !== k) } : o)) });'], ['if (words) { leftOver(h, words); gone = true; }', 'if (words) gone = true;'], ['note.dataset.noteOf = h.key; ', ''], ['wordsTyped.set(keyOf(), box.value); if (busy) return;', 'if (busy) return; wordsTyped.set(keyOf(), box.value);'], ['stored = words; if (', 'if ('], ['(sanitizeRow({ path: a.set.path }) || {}).path', 'a.set.path'], ['for (const [k, words] of [...m]) if (', 'for (const [k, words] of [...m]) if (null && '], ["add.value = keyTyped.get(rk) || '';", ''], ['if (line.stops() || !await send(words)) break;', 'if (!await send(words)) break;'], ['box.value = wordsTyped.has(keyOf()) ? wordsTyped.get(keyOf()) : stored;', 'box.value = stored;']],
   'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (r && !r.error) continue;', 'if (!r || !r.error) continue;'], ['state.noteEnds?.(); parkEnds(); ', ''], ['if (!note || over.stops()) return;', 'if (!note) return;'], ['if ([addOver, ...(typedDetail ? [detOver] : [])].map((x) => x.stops()).includes(true)) return;', ''], ['if (!text || [tiOver, taOver].map((x) => x.stops()).includes(true)) return;', 'if (!text) return;'], ['return older.list.filter((p) => !has.has(keyOf(p))).concat(live); };', 'return older.list.concat(live); };']],
+}, drawn: {   // round 987: a row's new path in a map for as long as the window stands; the box compared, its words kept and its caret looked for by the row as it was drawn; an act that says nothing of what it saw; a refused path let go
+  'task-detail.js': [NO_TYPE, ['let handles = [];', 'let handles = []; const renamed = new Map();'], ['const was = h.key; h.key = to; h.next = null;', 'const was = h.key; h.key = to; h.next = null; renamed.set(was, to);'], ['if (!a || ((h.gone || h.said) && a.remove)) return true;', 'if (!a) return true;'], ['{ path: h.key }), ...a', '{ path: ctxNow().some((o) => o.path === h.key) ? h.key : renamed.get(h.key) || h.key }), ...a'],
+    ['(text === h.key && !h.next ? null : ', '(text === r.path ? null : '], ["return wordsBox(note, () => 'note:' + h.key,", "const at = 'note:' + h.key; return wordsBox(note, () => at,"], ['[data-note-of="${CSS.escape(_ae._row.key)}"]', '[data-note-of="${CSS.escape(_ae.dataset.noteOf)}"]'], ['...(to ? { expect: { share: saw.share, children: saw.children } } : {})', ''], ["pathAnswer('+add', text, d, why, addInput);", ''],
+    [", [byRow, '']]) if (m.has(of + was))", ']) if (m.has(of + was))'], ['for (const f of fields) fieldEnds(f);', 'for (const f of fields) f.destroy();'], ['[[notTaken, (n) => n.text], [unresolved, (v) => v]])', '[[notTaken, (n) => n.text]])'], [' task = sidebar._taskById(taskId) || task;', ''], ["share: h.share ? null : 'ro'", "share: r.share ? null : 'ro'"], ['if (a.remove) gone = h.said = true; if (words)', 'if (a.remove) return gone = true; if (words)'], ["h.tags.includes(key) ? 'drop'", "tags.includes(key) ? 'drop'"]],
+}, live: {   // …the same as it is now, but for what a path was typed upon (the tags as they are at the press) and the field that waits behind its tab (it is let run)
+  'task-detail.js': [NO_TYPE, ['const saw = h.typed || h;', 'const saw = h;'], ['if (h.waits && h.waits !== pf) {', 'if (null) {']],
 }, late: {   // r18889: «is it drawn» asked too late, behind the press that hides its pane
   'blur-commit.js': [['if (inUse(input) || !drawn(input)) return;', 'if (inUse(input)) return;'], ['if (input.isConnected !== false) afterPointerUp(', 'if (input.isConnected !== false && drawn(input)) afterPointerUp(']],
   'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-late.js';"]],
@@ -28,7 +35,7 @@ const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, pres
   'task-log.js': [NO_ACTION, ['headOf(here) === progAdd.value.trim();', 'headOf(here) === null;'], ['if (here.back.some(isIn)) layBack(', 'if (null) layBack('], ['if (!sent || state.blAdding || !now) return;', 'return;']],
 }, under: {   // round 972: the box set anew under the caret and an open input method; an item laid under a caret, and a browser's fill, taken for the person's words
   'task-log.js': [NO_ACTION, ['if (at) box.setSelectionRange(', 'if (null) box.setSelectionRange('], ['if (!h.composing) fn();', 'if (h) fn();'], ['if (draft[f] === draft.opened[k])', 'if (null)'], ['if (under.length && mine.told !== over)', 'if (null)'], ["if (o && state.blFocus && ['add', 'addDetail'].includes(state.blFocus.where)) {", 'if (null) {'], ["text: x.fill && x.text !== state.blLaid ? '' : x.text,", 'text: x.text,']],
-} }, probe: `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js'; export { openTaskLog as logLate } from './src/lib/task-log-late.js'; export { openTaskLog as logTwice } from './src/lib/task-log-twice.js'; export { openTaskLog as logUnder } from './src/lib/task-log-under.js';` });
+} }, probe: `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskDetail as detailDrawn } from './src/lib/task-detail-drawn.js'; export { openTaskDetail as detailLive } from './src/lib/task-detail-live.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js'; export { openTaskLog as logLate } from './src/lib/task-log-late.js'; export { openTaskLog as logTwice } from './src/lib/task-log-twice.js'; export { openTaskLog as logUnder } from './src/lib/task-log-under.js';` });
 const toasts = () => evalJs(`[...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent).join(' | ')`);
 /** what a box's words were sent as since the last look: a note, a Backlog row, a row's key files */
 const sentWords = async () => (await sent()).map((x) => x.body?.note || x.body?.backlogAdd?.text || x.body?.ctxRow?.keys?.add || (x.body?.ctx && x.body.ctx.flatMap((c) => c.keys || []).join())).filter(Boolean);
@@ -46,7 +53,7 @@ const notesOf = (id) => evalJs(`(async () => (await (await __ts.real('/api/tasks
 const change = (id, patch) => run(`await __ts.real('/api/tasks/${id}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: ${J(J(patch))} })`);
 const BOX = '.task-log-progadd', PARK = '.task-log-add:not(.task-log-progadd)', HALF = 'half a sen', FIND = '.task-log-search', SAVED = 'Saved when you left the box', TAB = (k) => `.task-detail-tabs .sidebar-subtab[data-tab="${k}"]`;
 const openLog = async (now, id, tab = 'activity', old = 'logBefore') => { await run(`${now ? 'app.openTaskLog' : `__typedProbe.${old}.bind(null, app)`}(${J(id)}, { tab: '${tab}' })`); const there = await until(`!!document.querySelector('.task-log-body')`); await sleep(300); return there; };
-const openGroup = async (now, id, tab) => { await run(`${now ? 'app.openTaskDetail' : '__typedProbe.detailBefore.bind(null, app)'}(${J(id)}, { tab: '${tab}', full: true })`); const there = await until(`!!document.querySelector('.task-detail-tabs')`); await sleep(300); return there; };
+const openGroup = async (now, id, tab, old = 'detailBefore') => { await run(`${now ? 'app.openTaskDetail' : `__typedProbe.${old}.bind(null, app)`}(${J(id)}, { tab: '${tab}', full: true })`); const there = await until(`!!document.querySelector('.task-detail-tabs')`); await sleep(300); return there; };
 const half = async (sel = BOX, words = HALF) => { await press(sel); await type(words); await run(`document.querySelector(${J(sel)}).dataset.was = '1'`); await sent(); };
 const stands = async (sel = BOX) => ({ same: await evalJs(`document.querySelector(${J(sel)})?.dataset.was === '1'`), inUse: await inUse(sel), words: await val(sel), sent: await sentWords() });
 const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.length === 0;
@@ -400,6 +407,105 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     await press('#ts-long'); await type('w'.repeat(503)); await press('.ctx-headrow'); await sleep(500); s.waits = (await table(id))[1].note; await change(id, { ctxRow: { path: '/nowhere/the-row', remove: true } }); await until(`document.querySelectorAll('${NOTE}').length === 1`, 5000); await sleep(300); s.left = ((await val(LEFT)) || '').length; s.said = (await toasts()).includes('The row /nowhere/the-row is gone');
   });
   ok(holds(() => W1.waits === '' && W1.left === 503 && W1.said && W2.left === 0), 'a note of 503 characters waits in its box, and another device takes its row away: it stands under the table, and that is said; RED: it is nowhere', [W1, W2]);
+}
+
+// ── A ROW IS ITSELF, WHATEVER IT IS CALLED BY NOW (round 987, 主开发 r19157) ── its new path was kept in a map for as long as the window stood, and the boxes held the row as it was drawn
+{
+  const NOTE = '.ctx-note-input', ROW = '.ctx-row[data-row="1"]', PATH = `${ROW} .ctx-path-input`, MINE = `${ROW} ${NOTE}`, table = async (id) => (await rowOf(id)).ctx;
+  /** a group whose second row is the folder `one`; `two` is another folder that is there */
+  const start = async (now, name, row = {}, old = 'detailDrawn') => {
+    const dir = async (x) => (await table(await group(`${name}-${x}-${now ? 'now' : 'old'}`)))[0].path, one = await dir('one'), two = await dir('two'), id = await group(`${name}-${now ? 'now' : 'old'}`); await change(id, { ctxAdd: { path: one, note: '', ...row } }); await sleep(400);
+    await openGroup(now, id, 'settings', old); await until(`!!document.querySelector(${J(PATH)})`, 8000); await run(`document.querySelector(${J(ROW)}).scrollIntoView({ block: 'center' })`); await sleep(300);
+    const said = (path, k = 1) => until(`((app.sidebar._taskById(${J(id)}).ctx || [])[${k}] || {}).path === ${J(path)}`, 6000), typed = async (path) => { await over(PATH, path); return until(`document.querySelector(${J(`${ROW} .path-field`)}).dataset.state === 'ok'`, 8000); };
+    return { id, one, two, dir, said, typed, name: (p) => (p === one ? 'one' : p === two ? 'two' : p), rows: async () => (await table(id)).slice(1) };
+  };
+  const [A1, A2] = await scene('a path that was a row\'s before is a row again, its cross pressed twice:', async (s, now) => {
+    const g = await start(now, 'again', { note: 'the first' }); await g.typed(g.two); await key('Enter', 13); s.there = await g.said(g.two); await press('.ctx-headrow'); await sleep(500); await change(g.id, { ctxAdd: { path: g.one, note: 'the second' } }); s.both = await g.said(g.one, 2); await until(`!!document.querySelector('.ctx-row[data-row="2"] .ctx-del')`, 4000); await sleep(300); await noToasts();
+    await run(`const x = document.querySelector('.ctx-row[data-row="2"] .ctx-del'); x.click(); x.click()`); await sleep(1500); s.said = await toasts(); s.rows = (await g.rows()).map((r) => [g.name(r.path), r.note]);
+  }, 'drawn');
+  ok(holds(() => A1.there && A2.there && A1.both && A2.both && J(A1.rows) === J([['two', 'the first']]) && A1.said === ''), 'a row\'s former path is a row of its own again, and its cross is pressed twice: that row goes, the other one stands, and nothing is said of the second press', A1);
+  ok(holds(() => J(A2.rows) === J([])), '…RED (a new path remembered for ever): the other row is gone as well', A2);
+
+  const [B1, B2] = await scene('a path changed, and changed back in the same box:', async (s, now) => {
+    const g = await start(now, 'back'); await g.typed(g.two); await key('Enter', 13); s.there = await g.said(g.two); await g.typed(g.one); await key('Enter', 13); await g.said(g.one); await sleep(300); s.path = g.name((await g.rows())[0].path);
+  }, 'drawn');
+  ok(holds(() => B1.there && B2.there && B1.path === 'one' && B2.path === 'two'), 'a path changed and put back at once, both by Enter: both are written; RED (compared with the row as it was drawn): the second one is dropped', [B1, B2]);
+
+  const [C1, C2] = await scene('a note typed right behind its row\'s new path:', async (s, now) => {
+    const g = await start(now, 'note'); await g.typed(g.two); await press(MINE); await type('hello'); s.there = await g.said(g.two); s.typing = await val(MINE); await key('Tab', 9); await sleep(1200); s.taken = (await g.rows())[0].note; await change(g.id, { ctxRow: { path: g.two, set: { note: 'world' } } }); await until(`((app.sidebar._taskById(${J(g.id)}).ctx || [])[1] || {}).note === 'world'`, 5000); await sleep(400);
+    s.shown = await val(MINE); if (s.shown !== null) await press(MINE); await press('.ctx-headrow'); await sleep(900); s.after = (await g.rows())[0].note; s.left = await val('.ctx-left input');
+  }, 'drawn');
+  ok(holds(() => C1.there && C2.there && C1.typing === 'hello' && C1.taken === 'hello' && C1.shown === 'world' && C1.after === 'world' && C1.left === null), 'a note typed while its row\'s new path is on its way is taken and no longer waits: another device\'s note is shown, and leaving the box writes nothing over it', C1);
+  ok(holds(() => C2.shown !== 'world' || C2.after !== 'world' || C2.left !== null), '…RED (waiting under the name of before): the words the hub has stand as not taken', C2);
+
+  const [D1, D2] = await scene('the caret in a note as its row\'s new path is drawn:', async (s, now) => {
+    const g = await start(now, 'caret'); await g.typed(g.two); await run(`document.querySelector(${J(MINE)}).dataset.old = '1'`); await press(MINE); s.there = await g.said(g.two); s.drawn = await until(`!!document.querySelector(${J(MINE)}) && !document.querySelector(${J(MINE)}).dataset.old`, 5000); await sleep(300); s.caret = await inUse(MINE); await type('goes here'); s.words = await val(MINE);
+  }, 'drawn');
+  ok(holds(() => D1.there && D2.there && D1.drawn && D2.drawn && D1.caret === true && D1.words === 'goes here' && D2.caret === false && D2.words === ''), 'the caret stands in the note of a row whose new path is drawn, and what is typed goes there; RED (looked for by the former name): it is in no box', [D1, D2]);
+
+  const [E1, E2] = await scene('a row opened to other groups while a path is typed in it:', async (s, now) => {
+    const g = await start(now, 'wider', {}, 'detailLive'), wide = async () => (await g.rows()).map((r) => [g.name(r.path), r.share, r.children === true]), LINE = `${ROW} .ctx-res.ctx-warn`; await g.typed(g.two); await change(g.id, { ctxRow: { path: g.one, set: { share: 'rw', children: true } } }); await until(`((app.sidebar._taskById(${J(g.id)}).ctx || [])[1] || {}).share === 'rw'`, 5000); await sleep(300);
+    await press('.ctx-headrow'); await sleep(1500); s.first = await wide(); s.box = g.name(await val(PATH)); s.line = await text(LINE); s.tag = await evalJs(`document.querySelector(${J(`${ROW} .ctx-tag[data-tag="share"]`)}).classList.contains('on')`);
+    if (now) { await shot('row-opened-meanwhile'); await press(TAB('members')); await sleep(400); await press(TAB('settings')); await until(`!!document.querySelector(${J(PATH)})`); await sleep(400); s.again = [g.name(await val(PATH)), ((await text(LINE)) || '').includes('open to more groups')]; await press(PATH); await key('Enter', 13); await g.said(g.two); await sleep(300); s.second = await wide(); }
+  }, 'live');
+  ok(holds(() => J(E1.first) === J([['one', 'rw', true]]) && E1.box === 'two' && E1.line.includes('open to more groups') && E1.tag === true), 'a path typed into a row that another device opened to other groups meanwhile is refused by name as the box is left: the row keeps its path, the typed one stands in its box, and the tags show what is new', E1);
+  ok(holds(() => J(E1.again) === J(['two', true]) && J(E1.second) === J([['two', 'rw', true]])), '…it stands there over a change of tab, with its line, and is not asked again by that; Enter, the tags seen, and it is taken', E1);
+  ok(holds(() => J(E2.first) === J([['two', 'rw', true]])), '…RED (the tags as they are at the press, not as the path was typed): the folder is open to them at once', E2);
+
+  const [F1, F2] = await scene('a path that is refused in «+ Add a path»:', async (s, now) => {
+    const g = await start(now, 'add'), ADD = '.ctx-add-input', at = `PATCH /api/tasks/${g.id}`, WARN = '.ctx-add .ctx-warn'; await run(`document.querySelector('${ADD}').scrollIntoView({ block: 'center' }); __ts.on[${J(at)}] = { status: 503, error: 'the scene refuses' }`); await over(ADD, g.two); await until(`document.querySelector('.ctx-add .path-field').dataset.state === 'ok'`, 8000); await key('Enter', 13); await sleep(1200); s.box = g.name(await val(ADD)); s.line = await text(WARN);
+    await press(TAB('members')); await sleep(400); await press(TAB('settings')); await until(`!!document.querySelector('${ADD}')`); await sleep(500); s.again = [g.name(await val(ADD)), await text(WARN)]; await run(`delete __ts.on[${J(at)}]`); if (now) { await press(ADD); await key('Enter', 13); s.taken = await g.said(g.two, 2); await sleep(600); s.empty = [await val(ADD), await text(WARN)]; }
+  }, 'drawn');
+  ok(holds(() => F1.box === 'two' && F1.line.includes('Not taken') && F1.again[0] === 'two' && F1.again[1].includes('Not taken') && F1.taken && J(F1.empty) === J(['', null])), 'a path refused in «+ Add a path» stands there and says that it was not taken, over a change of tab; Enter again, and it is a row', F1);
+  ok(holds(() => F2.again[0] === '' && F2.again[1] === null), '…RED: it is gone', F2);
+
+  // …and what a reader of the cure found beside them: orders of the answer, the hub's word and the next press
+  const [G1, G2] = await scene('a second path in the box of a new one, left by a press beside it:', async (s, now) => {
+    const g = await start(now, 'second'), three = await g.dir('three'); await g.typed(g.two); await key('Enter', 13); s.there = await g.said(g.two); await sleep(700); await g.typed(three); await press('.ctx-headrow'); s.taken = await g.said(three); s.path = (await g.rows())[0].path === three;
+  }, 'drawn');
+  ok(holds(() => G1.there && G2.there && G1.taken && G1.path && !G2.path), 'a row\'s new path is taken, and the next one typed in the same box is written as the box is left; RED (its field filed under the former name): a draw makes a new box, and that path goes without a word', [G1, G2]);
+
+  const [H1, H2] = await scene('a path left by a press on another tab, and by the window\'s cross:', async (s, now) => {
+    const g = await start(now, 'leave'), three = await g.dir('three'), ADD = '.ctx-add-input'; await g.typed(g.two); await press(TAB('members')); s.tab = await g.said(g.two); await press(TAB('settings')); await until(`!!document.querySelector('${ADD}')`); await run(`document.querySelector('${ADD}').scrollIntoView({ block: 'center' })`); await sleep(300);
+    await over(ADD, three); await until(`document.querySelector('.ctx-add .path-field').dataset.state === 'ok'`, 8000); await press('.window:has(.task-detail-tabs) .win-close'); s.cross = await g.said(three, 2);
+  }, 'drawn');
+  ok(holds(() => H1.tab && H1.cross && !H2.tab && !H2.cross), 'a path typed in a row and left by a press on another tab is written, and one typed in «+ Add a path» as the window is closed; RED: both go without a word', [H1, H2]);
+
+  const [I1, I2] = await scene('Enter, and then a press beside the box, in a row opened meanwhile:', async (s, now) => {
+    const g = await start(now, 'twice'), at = `PATCH /api/tasks/${g.id}`; await g.typed(g.two); await change(g.id, { ctxRow: { path: g.one, set: { share: 'rw' } } }); await until(`((app.sidebar._taskById(${J(g.id)}).ctx || [])[1] || {}).share === 'rw'`, 5000); await sleep(300); s.asked = 0;
+    await run(`__ts.hold = ${J(at)}`); await key('Enter', 13); s.held = await until('__ts.held.length === 1', 4000); await press('.ctx-headrow'); await sleep(600); await run('__ts.go()'); await sleep(1500); s.rows = (await g.rows()).map((r) => [g.name(r.path), r.share]); s.box = g.name(await val(PATH)); s.asked = (await sent()).filter((x) => x.to.endsWith(g.id)).length;
+  }, 'drawn');
+  ok(holds(() => I1.held && I2.held && I1.asked === 1 && J(I1.rows) === J([['one', 'rw']]) && I1.box === 'two' && J(I2.rows) === J([['two', 'rw']])), 'the box left while Enter\'s answer is on its way asks no second time: refused once, the row keeps its path; RED (nothing said of what the press saw): the folder is open to them', [I1, I2]);
+
+  const [K1, K2] = await scene('a path that is not there, typed in a row that goes:', async (s, now) => {
+    const g = await start(now, 'nowhere'), none = `${g.one}-nowhere`, n = (k) => `(app.sidebar._taskById(${J(g.id)}).ctx || []).length === ${k}`; await over(PATH, none); await key('Enter', 13); s.not = await until(`document.querySelector(${J(`${ROW} .path-field`)}).dataset.state === 'unresolved'`, 8000);
+    await press(TAB('members')); await sleep(300); await change(g.id, { ctxRow: { path: g.one, remove: true } }); await until(n(1), 5000); await press(TAB('settings')); await sleep(600); s.left = (await val('.ctx-left input')) === none; await change(g.id, { ctxAdd: { path: g.one, note: '' } }); await until(n(2), 5000); await until(`!!document.querySelector(${J(PATH)})`); await sleep(400); s.box = g.name(await val(PATH));
+  }, 'drawn');
+  ok(holds(() => K1.not && K2.not && K1.left && K1.box === 'one' && !K2.left && K2.box !== 'one'), 'a path that was not found stands under the table when its row goes behind another tab, and a later row of that path shows its own; RED: the words come back in the new row\'s box', [K1, K2]);
+
+  const [L1, L2] = await scene('a note left between the answer and the hub\'s word of its row\'s new path:', async (s, now) => {
+    const g = await start(now, 'between'), at = `PATCH /api/tasks/${g.id}`; await g.typed(g.two); await run(`__ts.hold = ${J(at)}`); await key('Enter', 13); s.held = await until('__ts.held.length === 1', 4000); await press(MINE); await type('hello'); await change(g.id, { objective: 'said meanwhile' }); await until(`app.sidebar._taskById(${J(g.id)}).objective === 'said meanwhile'`, 5000); await sleep(300); await noToasts();
+    await run('__ts.deaf(); __ts.go()'); s.there = await g.said(g.two); await press('.ctx-headrow'); await sleep(1200); s.left = await val('.ctx-left input'); s.said = await toasts(); s.note = (await g.rows())[0].note; await run('__ts.hears()');
+  }, 'drawn');
+  ok(holds(() => L1.held && L1.there && L2.there && L1.left === null && L1.said === '' && L1.note === 'hello' && L2.left === 'hello'), 'a note left as the new path of its row is answered and not yet told to the page is taken in peace; RED (drawn from the table of before): its row is said to be gone', [L1, L2]);
+
+  const [M1, M2] = await scene('a tag pressed twice, and the cross of a row that has another name by now:', async (s, now) => {
+    const g = await start(now, 'press'); await run(`const x = document.querySelector(${J(`${ROW} .ctx-tag[data-tag="share"]`)}); x.click(); x.click(); const y = document.querySelector(${J(`${ROW} .ctx-tag[data-tag="discover"]`)}); y.click(); y.click()`); await sleep(1500); const [row] = await g.rows(); s.share = row.share; s.tags = row.tags || []; await noToasts();
+    await run('__ts.deaf()'); await change(g.id, { ctxRow: { path: g.one, set: { path: g.two } } }); await run(`const x = document.querySelector(${J(`${ROW} .ctx-del`)}); x.click(); x.click()`); await sleep(1200); s.said = await toasts(); s.rows = (await g.rows()).map((r) => g.name(r.path)); await run('__ts.hears()');
+  }, 'drawn');
+  ok(holds(() => M1.share === null && J(M1.tags) === J([]) && M1.said.split('is gone').length === 2 && J(M1.rows) === J(['two']) && M2.share === 'ro' && J(M2.tags) === J(['discover']) && M2.said === ''), 'a tag pressed twice at once is as it was; the cross of a row that another device gave a new name says once that the row is gone; RED: the tags stay on, and the cross says nothing', [M1, M2]);
+
+  const [P1, P2] = await scene('a path left by a press on another tab before the machine answered, and a newer one:', async (s, now) => {
+    const g = await start(now, 'waits', {}, 'detailLive'), three = await g.dir('three'); await run(`__ts.hold = 'GET /api/dir-complete'`); await over(PATH, g.two); await sleep(400); await press(TAB('members')); await sleep(300); s.held = await evalJs('__ts.held.length > 0'); await run('__ts.hold = null');
+    await press(TAB('settings')); await until(`!!document.querySelector(${J(PATH)})`); await sleep(300); await g.typed(three); await key('Enter', 13); s.newer = await g.said(three); await run('for (const f of __ts.held.splice(0)) f()'); await sleep(2500); s.three = (await g.rows())[0].path === three;
+  }, 'live');
+  ok(holds(() => P1.held && P2.held && P1.newer && P2.newer && P1.three && !P2.three), 'a path that waits for its machine behind another tab gives way to the newer one typed in that row; RED (let run): the older path wins as its answer comes', [P1, P2]);
+
+  const [Q1, Q2] = await scene('Browse… pressed in a row that is opened to other groups meanwhile:', async (s, now) => {
+    const g = await start(now, 'browse', {}, 'detailLive'); await press(`${ROW} .pf-pick`); s.open = await until(`!!document.querySelector('.pf-picker')`, 5000); await change(g.id, { ctxRow: { path: g.one, set: { share: 'rw' } } }); await until(`document.querySelector(${J(`${ROW} .ctx-tag[data-tag="share"]`)}).classList.contains('on')`, 5000); await sleep(300);
+    await run(`document.querySelector(${J(PATH)})._pathField.set(${J(g.two)}, { commit: true, how: 'picker' })`); await sleep(1800); s.rows = (await g.rows()).map((r) => [g.name(r.path), r.share]);   // (what the picker's own press does)
+  }, 'live');
+  ok(holds(() => Q1.open && Q2.open && J(Q1.rows) === J([['one', 'rw']]) && J(Q2.rows) === J([['two', 'rw']])), 'a folder picked in Browse… counts from what the row showed as Browse… was pressed: opened to other groups since, it is refused by name; RED: the folder is open to them', [Q1, Q2]);
 }
 
 // ── THE OPEN EDITOR of a Backlog item (r19123) ── another tab of the window, and ✕, dropped it with what was typed in it

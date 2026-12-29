@@ -21278,4 +21278,7 @@ export default {
   "Written for the row {path}, which is gone:": "{path} 这一行已经不在了，这是为它写的：",
   "Let go of these words": "不再保留这些文字",
   "Changed elsewhere meanwhile, to: {words}. Press Save again to write yours over it": "这期间别处已把它改成：{words}。再按一次“保存”，就用你写的覆盖它",
+  "Not taken: {path}. The row keeps {old}. Press Enter in the box to try again": "没有生效：{path}。这一行仍是 {old}。在框里按回车可以再试一次",
+  "Not taken: {path}. Press Enter in the box to try again": "没有生效：{path}。在框里按回车可以再试一次",
+  "The row {path} is open to more groups by now than when you typed: its new path was not taken. Look at its tags, then press Enter again": "{path} 这一行现在对更多任务组开放，和你输入时不同，所以新路径没有生效。请看一下它的标签，再按一次回车",
 };

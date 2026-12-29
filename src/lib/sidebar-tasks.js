@@ -544,14 +544,15 @@ export function installSidebarTasks(SidebarClass) {
     return this.app.showNewSessionDialog({ ...first, ...extra, taskId: task.id });
   };
   /** AN ACT ON A GROUP's CONTEXT TABLE CHANGES ITS OWN ROW ALONE (r19123): `act` = { ctxRow } or { ctxAdd } (src/task-context.js withRowAct), the row named by what it is, on
-   *  the hub's own table; never this page's copy of the whole one. → the hub's answer · null: refused, and said. `onGone()` = the caller's own words for a row that is gone */
-  proto._ctxAct = async function(id, act, onGone = null) {
+   *  the hub's own table; never this page's copy of the whole one. → the hub's answer · null: refused, and said. `onNo(code, words)` hears a refusal first: true = the caller said it */
+  proto._ctxAct = async function(id, act, onNo = null) {
     const path = (act.ctxRow || act.ctxAdd).path || (this._taskById((act.ctxRow || act.ctxAdd).ref) || {}).title || '';
     const d = await this._taskUpdate(id, act, { onRefused: (a) => {
       const words = a.code === 'ctx_row_gone' ? tr('The row {path} is gone: nothing was changed', { path })
         : a.code === 'ctx_row_there' ? tr('The table has a row for {path} already: nothing was changed', { path: (act.ctxRow && act.ctxRow.set && act.ctxRow.set.path) || path })
-          : a.code === 'ctx_full' ? tr('A Context table holds at most {max} rows: nothing was added', { max: a.max }) : a.code === 'ctx_keys_full' ? tr('A row names at most {max} key files: nothing was added', { max: a.max }) : '';
-      if (words && !(a.code === 'ctx_row_gone' && onGone && onGone())) showToast(words, { type: 'error' });
+          : a.code === 'ctx_row_moved' ? tr('The row {path} is open to more groups by now than when you typed: its new path was not taken. Look at its tags, then press Enter again', { path })
+            : a.code === 'ctx_full' ? tr('A Context table holds at most {max} rows: nothing was added', { max: a.max }) : a.code === 'ctx_keys_full' ? tr('A row names at most {max} key files: nothing was added', { max: a.max }) : '';
+      if (words && !(onNo && onNo(a.code, words))) showToast(words, { type: 'error' });
       return !!words;
     } });
     if (d && !d.ctxRows) { showToast(tr('This page is newer than VibeSpace — reload it once VibeSpace has restarted (nothing changed)'), { type: 'error' }); return null; }   // (an older hub knows no act, and answers yes)
