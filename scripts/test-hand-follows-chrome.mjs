@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+// THE PAGE FOLLOWS THE HAND, WHATEVER ELSE STANDS ON IT (主开发 r19456, r19473). A key in a box, a pointer moving over an ordinary chat, over a very
+// long one, and over the strip beside it: each costs the page what an ordinary conversation costs it, not more because a long one is on show.
+//
+// The real hub, the real page, a real Chrome that records its own trace. NEVER A NUMBER OF MILLISECONDS IN A VERDICT (a busy machine makes every
+// one of them longer): counts (elements in the page, elements whose style is reckoned anew), and the work of one act beside the long
+// conversation against the same act beside an ordinary one, taken in turns in one run. No screen and no graphics here: this is the page's own
+// part; what the glass costs is not read.
+//   ① the strip beside a chat of 26000 turns: its elements, and one message more
+//   ② the hand: a key, a move over an ordinary chat, over the long one, over its strip
+//   ③ RED: the same page with an element for each turn (the release before) fails them
+//   ④ a conversation compacted hundreds of times, in the compact layout: a picture at rest and one under the pointer (--shots <dir> or VS_UI_SHOTS_DIR)
+// Run: node scripts/test-hand-follows-chrome.mjs   (SKIPs without chrome)
+import { anchored, freePorts, scratch, scratchDir, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
+import { checker } from './lib/check.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // THE ONE SCRUB of a browser's start
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url), WebSocket = require('ws'), REPO = path.resolve(new URL('..', import.meta.url).pathname), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { ok, report } = checker();
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p)); if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-hand-follows-chrome') : null;
+const [PORT, CDP] = await freePorts(2), root = mintRoot('hand-follows'), wt = path.join(root, 't'), home = path.join(root, 'home'), CWD = scratch('hand-follows-cwd'), PROJ = path.join(home, '.claude', 'projects', CWD.replace(/[/._]/g, '-')), TMP = scratchDir('hand-follows-tmp'); fs.chmodSync(TMP, 0o700);
+for (const d of ['home/.claude/projects', 'home/.claude/sessions', 'home/.config', 'home/.vibespace', 'chrome-home', 't']) fs.mkdirSync(path.join(root, d), { recursive: true }); fs.mkdirSync(PROJ, { recursive: true }); fs.mkdirSync(CWD, { recursive: true });
+
+// ── made-up conversations: the long one, two ordinary ones (one under the hand, one where the long one stood), and one compacted again and again ──
+const TURNS = 26000, LONG = fixtureSid('1'), HAND = fixtureSid('2'), OTHER = fixtureSid('3'), PRESSED = fixtureSid('4');
+const user = (i, at, content, more = {}) => J({ type: 'user', message: { role: 'user', content }, uuid: `u-${i}`, timestamp: at, ...more }), agent = (i, at, text) => J({ type: 'assistant', message: { id: `m-${i}`, role: 'assistant', model: 'claude-opus-4-1', content: [{ type: 'text', text }], usage: { input_tokens: 5, output_tokens: 3 } }, uuid: `a-${i}`, timestamp: at });
+const write = (sid, n, words) => { const lines = []; let t = Date.now() - (n + 1) * 60e3; const at = () => new Date(t += 30e3).toISOString(); for (let i = 0; i < n; i++) lines.push(user(i, at(), `question ${i}`, { promptSource: 'typed' }), agent(i, at(), `answer ${i} ${'word '.repeat(words)}`)); fs.writeFileSync(path.join(PROJ, sid + '.jsonl'), lines.join('\n') + '\n'); };
+write(LONG, TURNS, 3); write(HAND, 60, 40); write(OTHER, 60, 40);
+const COMPACTIONS = (() => { // twelve busy days, in each of them notices nobody typed, the person now and then, and more and more compactions; long enough on the disk to be drawn by the whole file's map
+  const lines = [], N = 4200, begin = Date.now() - 12 * 864e5; let pressed = 0;
+  for (let i = 0; i < N; i++) { const day = Math.floor(i / N * 12), t = begin + day * 864e5 + ((i / N * 12) % 1) ** 1.4 * 9 * 36e5, at = (s) => new Date(t + s * 1000).toISOString();
+    if (i % 90 === 7) lines.push(user(i, at(0), `what the person asked, ${i}`, { promptSource: 'typed' })); else if (i % (day > 6 ? 6 : 14) === 3 && pressed < 500) { pressed++; lines.push(user(i, at(0), 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion.', { isCompactSummary: true })); } else lines.push(user(i, at(0), `<task-notification>\n<task-id>t${i}</task-id>\n<summary>the run ${i} came home</summary>\n</task-notification>`, { origin: { kind: 'task-notification' } }));
+    lines.push(agent(i, at(5), `${'What came of it is told at some length, so that each of its lines reaches the right edge of the window. '.repeat(i > N - 40 ? 4 : 90)}(${i})`)); }
+  fs.writeFileSync(path.join(PROJ, PRESSED + '.jsonl'), lines.join('\n') + '\n'); return pressed; })();
+
+// ── the tree: a plain copy of this checkout; its bundle is built here, once as it is and once with an element for each turn ──
+for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) fs.cpSync(path.join(REPO, f), path.join(wt, f), { recursive: true }); fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules'));
+fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(REPO, 'package.json')).version)};\n`);
+const build = () => execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css --log-level=error', { cwd: wt, stdio: 'ignore' }); build();
+const STRIP = path.join(wt, 'src/lib/chat-minimap.js'), anElementATurn = () => { fs.writeFileSync(STRIP, anchored(fs.readFileSync(STRIP, 'utf8'), '    this._light(this._litTurn);\n  }\n', "    this._light(this._litTurn);\n    this._minimap.querySelectorAll('.planted').forEach((e) => e.remove());\n    for (const p of at) if (p !== null) { const e = document.createElement('div'); e.className = 'planted'; e.style.cssText = `position:absolute;width:100%;height:2px;background:var(--accent);opacity:.4;top:${p * 100}%`; this._minimap.appendChild(e); }\n  }\n", 'an element for each turn')); build(); };
+
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...await vncEnv(), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
+const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${path.join(root, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: TMP }), HOME: path.join(root, 'chrome-home') } });
+process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } try { fs.rmSync(CWD, { recursive: true, force: true }); } catch { } });
+
+const open = async (url) => { const ws = new WebSocket(url, { maxPayload: 1 << 29 }); await new Promise((r, j) => { ws.on('open', r); ws.on('error', j); }); let seq = 0; const pend = new Map(), on = {}; ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && on[m.method]) on[m.method](m.params); });
+  return { on, send: (method, params = {}) => new Promise((res) => { const id = ++seq; pend.set(id, res); ws.send(J({ id, method, params })); }) }; };
+let P, B; const ev = async (e) => { const r = await P.send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(J(r.result.exceptionDetails).slice(0, 500)); return r.result?.result?.value; };
+const until = async (e, ms = 60000) => { const t = Date.now(); for (;;) { const v = await ev(e).catch(() => null); if (v || Date.now() - t > ms) return v; await sleep(200); } };
+/** what the page's main thread did for `act`, n times → { work: of one, all the parts of a frame together; styled: elements whose style was reckoned } */
+const PARTS = ['EventDispatch', 'LayoutView::HitTest', 'UpdateLayoutTree', 'Layout', 'PrePaint', 'Paint', 'Layerize', 'Commit'];
+const traced = async (act, n = 1) => {
+  const got = []; let done; const end = new Promise((r) => { done = r; }); B.on['Tracing.dataCollected'] = (p) => { got.push(...p.value); }; B.on['Tracing.tracingComplete'] = () => done();
+  await B.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' });
+  for (let i = 0; i < n; i++) { await act(i); await ev('__painted()'); } await B.send('Tracing.end'); await end; const mine = got.filter((e) => e.ph === 'X' && PARTS.includes(e.name));
+  return { work: mine.reduce((s, e) => s + (e.dur || 0), 0) / 1000 / n, styled: mine.filter((e) => e.name === 'UpdateLayoutTree').reduce((s, e) => s + ((e.args && e.args.elementCount) || 0), 0), seen: mine.length };
+};
+const mid = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)], round = (x) => Math.round(x * 100) / 100, mouse = (x, y) => P.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+const view = (sid) => `[...app.sessions.values()].find((v) => v && v._messageList && v._getSessionIds && (v._getSessionIds().backendSessionId === ${J(sid)} || v._getSessionIds().sessionId === ${J(sid)}))`, middle = (sid) => ev(`(() => { const r = ${view(sid)}._messageList.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+const fresh = async () => { await P.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); if (!await until('!!(window.app && window.app.ready && window.app.wm)')) throw new Error('NOT FORMED: the page never stood');
+  await ev(`window.__painted = () => new Promise((r) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(1); c.port2.postMessage(0); })), 1`); await sleep(800); };
+const stands = async (sid, x) => { await ev(`app.viewSession(${J(sid)}, ${J(CWD)}, ${J('chat ' + sid.slice(-4))}), 1`); if (!await until(`(() => { const v = ${view(sid)}; return !!v && v._messageList.querySelectorAll('.chat-msg').length > 5 && v._chatMinimap && !v._chatMinimap._minimap.classList.contains('hidden'); })()`, 120000)) throw new Error('NOT FORMED: a chat, or its strip, never stood: ' + sid);
+  await ev(`(() => { const s = ${view(sid)}.winInfo.element.style; Object.assign(s, { left: '${x}px', top: '20px', width: '660px', height: '760px' }); })(), 1`); };
+
+/** the page anew: the chat under the hand on the left; on the right the long one and an ordinary one, one of them on show */
+const scene = async () => {
+  await fresh(); for (const [sid, x] of [[HAND, 10], [LONG, 700], [OTHER, 700]]) await stands(sid, x);
+  const show = async (sid) => { await ev(`(() => { const id = (s) => (s).winInfo.id; app.wm.minimize(id(${view(sid === LONG ? OTHER : LONG)})); app.wm.restore(id(${view(sid)})); app.wm.focusWindow(id(${view(HAND)})); })(), 1`); await sleep(700); };
+  const strip = (sid) => `${view(sid)}._chatMinimap`, facts = (sid) => ev(`(() => { const m = ${strip(sid)}; return [m.stripState().turns.length, m._minimap.querySelectorAll('*').length]; })()`), [known, elements] = await facts(LONG), [fewKnown, few] = await facts(OTHER);
+  await show(LONG); const at = await middle(HAND), spot = await middle(LONG), bar = await ev(`(() => { const r = ${strip(LONG)}._minimap.getBoundingClientRect(); return { x: r.right - 7, y: r.top + r.height / 2 }; })()`);
+  const more = (sid) => traced(() => ev(`(() => { const m = ${strip(sid)}; m.addTurn({ role: 'user', startIdx: m._total, ts: Date.now(), preview: 'one more' }, m._total + 1); })(), 1`)), styled = (await more(LONG)).styled;
+  await ev(`(() => { const t = document.createElement('textarea'); t.id = '__box'; t.style.cssText = 'position:absolute;left:20px;bottom:6px;width:300px;height:40px;z-index:99999'; document.body.appendChild(t); return 1; })()`);
+  const wander = (p, dy) => (i) => mouse(p.x + (i % 5), p.y + (i % 2 ? dy : -dy)), key = (i) => P.send('Input.dispatchKeyEvent', { type: 'char', text: 'abcde'[i % 5] }), ACTS = { hover: [at, 60], over: [spot, 60], strip: [bar, 150] };
+  const got = Object.fromEntries(['hover', 'over', 'strip', 'key'].map((w) => [w, { long: [], other: [] }]));
+  for (let r = 0; r < 5; r++) for (const [k, sid] of r % 2 ? [['other', OTHER], ['long', LONG]] : [['long', LONG], ['other', OTHER]]) {
+    await show(sid);
+    for (const [w, [p, dy]] of Object.entries(ACTS)) { await mouse(p.x, p.y); await ev('__painted()'); const under = await ev(`(() => { const e = document.elementFromPoint(${p.x}, ${p.y}), v = ${view(w === 'hover' ? HAND : sid)}; return !!e && ${w === 'strip' ? 'v._chatMinimap._minimap' : 'v._messageList'}.contains(e); })()`); if (!under) throw new Error(`NOT FORMED: the pointer is not over its ${w} (${k})`); got[w][k].push((await traced(wander(p, dy), 30)).work); }
+    await mouse(690, 5); await ev(`document.getElementById('__box').focus(), 1`); got.key[k].push((await traced(key, 25)).work); await ev(`document.getElementById('__box').value = '', 1`);
+  }
+  return { known, elements, fewKnown, few, styled, times: Object.fromEntries(Object.entries(got).map(([w, g]) => [w, round(mid(g.long) / mid(g.other))])), ms: Object.fromEntries(Object.entries(got).map(([w, g]) => [w, [round(mid(g.long)), round(mid(g.other))]])) };
+};
+const STYLED_MAX = 100, TIMES_MAX = 2, judged = (s) => ({ elements: s.elements === s.few, styled: s.styled <= STYLED_MAX, ...Object.fromEntries(Object.entries(s.times).map(([w, x]) => [w, x <= TIMES_MAX])) });
+const picture = async (name, clip) => { const r = await P.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64')); console.log(`  picture ${name}`); };
+try {
+  await hub.ready(); const target = await waitPageTarget(CDP, { polls: 60, everyMs: 250, child: chrome }); P = await open(target.webSocketDebuggerUrl); B = await open((await (await fetch(`http://127.0.0.1:${CDP}/json/version`)).json()).webSocketDebuggerUrl);
+  await P.send('Runtime.enable'); await P.send('Page.enable'); await P.send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  const now = await scene(), is = judged(now); console.log('  measured ' + J(now));
+  console.log('① the strip');
+  ok(now.known >= TURNS && now.fewKnown >= 60, `the long conversation's strip knows all of its ${now.known} turns, the ordinary one's its ${now.fewKnown}`, now);
+  ok(is.elements, `both are drawn with the same ${now.few} elements`, now.elements); ok(is.styled, `one message more in the long one: the style of ${now.styled} elements is reckoned anew, at most ${STYLED_MAX}`);
+  console.log('② the hand (beside the long conversation against an ordinary one, in turns)');
+  const WORDS = { key: 'a key in a box', hover: 'a move over another chat', over: 'a move over the chat itself', strip: 'a move along its strip' };
+  for (const [w, words] of Object.entries(WORDS)) ok(is[w], `${words}: ${now.times[w]} times the work, at most ${TIMES_MAX}`, now.ms[w]);
+
+  console.log('④ compacted hundreds of times');
+  await fresh(); await stands(PRESSED, 60); const s = `${view(PRESSED)}._chatMinimap`; await until(`!!${s}._fullExtent`, 60000);
+  const shown = await ev(`(() => { const m = ${s}, of = (k) => m._rows.filter((r) => r.kind === k), v = ${view(PRESSED)}; return { whole: !!m._fullExtent, compact: v._container.classList.contains('chat-compact'), marks: of('compact').length, stands: of('compact').reduce((n, r) => n + r.n, 0), own: of('own').length, height: m._height, rest: getComputedStyle(m._paths.compact).fillOpacity }; })()`);
+  ok(shown.whole && shown.compact && shown.stands === COMPACTIONS && shown.marks <= shown.height / 6 + 1 && shown.own > 20, `drawn by the whole file's map, in the compact layout: ${shown.marks} red marks for ${shown.stands} compactions, the person's messages beside them`, shown);
+  const box = await ev(`(() => { const r = ${view(PRESSED)}.winInfo.element.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`), bar = await ev(`(() => { const r = ${s}._minimap.getBoundingClientRect(); return { x: r.right - 3, y: r.top + r.height * 0.8 }; })()`);
+  await mouse(900, 900); await sleep(400); if (SHOTS) await picture('strip-compactions-at-rest.png', box); await mouse(bar.x, bar.y); await sleep(500); if (SHOTS) await picture('strip-compactions-hover.png', box);
+  const hovered = await ev(`getComputedStyle(${s}._paths.compact).fillOpacity`); ok(Number(shown.rest) <= 0.33 && Number(hovered) >= 0.8, 'the red marks, which lie over the ends of the text there, are pale at rest and full under the pointer', { rest: shown.rest, hovered });
+
+  console.log('③ RED: an element for each turn');
+  anElementATurn(); const old = await scene(), was = judged(old); console.log('  measured ' + J(old));
+  ok(!was.elements && !was.styled && !was.key && !was.over, `the same page with an element for each turn: ${old.elements} elements, ${old.styled} styled for one message more, a key ${old.times.key} times, a move over the chat ${old.times.over} times the work`, old.ms);
+} catch (e) { ok(false, 'the suite ran to its end', e && e.stack); }
+report();
