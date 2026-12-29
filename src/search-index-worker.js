@@ -189,6 +189,7 @@ function open() {
     cursor: db.prepare('SELECT size, mtime, lines, state FROM cursor WHERE file = ?'),
     putCursor: db.prepare('INSERT OR REPLACE INTO cursor (file, sid, host, size, mtime, lines, state) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     delCursors: db.prepare('DELETE FROM cursor WHERE sid = ? AND host = ?'),
+    otherFile: db.prepare('SELECT 1 FROM cursor WHERE sid = ? AND host = ? AND file != ? LIMIT 1'),   // row B-a417
     putMeta: db.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)'),
     getMeta: db.prepare('SELECT v FROM meta WHERE k = ?'),
   };
@@ -490,27 +491,30 @@ function dropTakenBack(sid, host, msgs, keep, spans) {
  *   · THE FILE'S RECORDS SAY IT, NEVER THE LIST OF CARDS (主开发 r19401): what is written there and shown nowhere is found as ever. The records at hand are asked first (`held`); before a row goes, every line of that part is
  *     read once more (`everyLine`), for a list leaves a helper's lines out. A file that cannot be read then takes nothing.
  *   · A FILE THAT ONLY GROWS costs one count over the table's own key and not one byte: as many rows of such names as the read has cards with words (`named`) says that none is gone, and no record is asked for its id.
- *   · WHAT WAS TOLD LIVE AND NEVER WRITTEN IS NOT GONE: a row told after the file's last write (`mtime`) stays till the file is written again. A paired machine's copy comes later than its file, so there the last card is the bound.
+ *   · WHAT WAS TOLD LIVE AND NEVER WRITTEN IS NOT GONE: a row told after the file's last write (`mtime`) stays till the file is written again. A paired machine's copy comes later than its file, so there the last card is the bound,
+ *     less CLOCKS: its records wear that machine's clock, and a word told here may wear this one's.
+ *   · TWO FILES OF ONE CONVERSATION on one machine: nothing is judged once both were read here, for neither speaks of what the other holds, and one that does not change would never bring its words back.
  *   · A FILE READ FOR THE FIRST TIME (no `was`) speaks from its first card on: another file of the conversation may hold what stood before.
  *   · OF A LONG FILE THE END ALONE IS READ (`from`: the byte it begins at), and a row above it is not gone. Moments do not say what stands above: a program may write old rows once more, further down. So only what was written since
- *     the last read (`was`: the file's size and time then) is judged, for that was written behind that read's end, and only where that end lies in this read, with room for what was taken out before it (ROOM). A program
- *     cuts its last rows (src/copy-end.js), so nothing older is owed.
- *  A conversation that runs is not judged: its file may not hold yet what its page shows. The caller holds the transaction → how many went */
-const ROOM = 1024 * 1024;
-function dropGone(sid, host, names, msgs, named, { from, was, mtime, held, everyLine }) {
+ *     the last read (`was`: the file's size and time then) is judged, for that was written behind that read's end, and only where that end lies in this read, with room for what was taken out before it (ROOM). What stood
+ *     there at the last read already and was cut since stays (LEFT, by name: how much was written in its last minutes is not known).
+ *  A conversation that runs is not judged: its file may not hold yet what its page shows. The caller holds the transaction → { gone: how many went } | { goneUnread: why the file could not be read again; none went } | null */
+const ROOM = 1024 * 1024, CLOCKS = 10 * 60000;
+function dropGone(sid, host, names, msgs, named, { file, from, was, mtime, held, everyLine }) {
   const owned = (mid) => names.some((n) => mid.startsWith(n));   // an id of the program's own
   let first = Infinity, last = 0;
   for (const m of msgs) { const ts = Number(m.ts) || 0; if (ts && owned(coreMid(m.mid || m.id))) { if (ts < first) first = ts; if (ts > last) last = ts; } }
-  if (!host) last = mtime;
+  last = host ? last - CLOCKS : mtime;
   const ranges = names.map((n) => [String(sid), host || '', n, n.slice(0, -1) + ';']);   // «;» is the character behind «:»
-  if (from > 0) { if (!was || !(was.size - from >= ROOM)) return 0; first = was.mtime; }
-  else if (ranges.reduce((n, r) => n + S.countNamed.get(...r).n, 0) === [...named].filter(owned).length) return 0;
+  if (from > 0) { if (!was || !(was.size - from >= ROOM)) return null; first = was.mtime; }
+  else if (ranges.reduce((n, r) => n + S.countNamed.get(...r).n, 0) === [...named].filter(owned).length) return null;
   else if (was) first = 0;
+  if (S.otherFile.get(String(sid), host || '', file)) return null;
   const missing = []; if (first <= last) for (const r of ranges) for (const x of S.namedBetween.iterate(...r, first, last)) if (!named.has(x.mid)) missing.push(x);
   let gone = missing;
-  try { for (const ids of [held, everyLine]) if (gone.length) { const of = ids(); gone = gone.filter((x) => !of.has(x.mid) && !of.has(x.mid.replace(/\.\d+$/, ''))); } } catch { return 0; }   // a record's second card wears its id and a number (src/message-window.js _nextId)
+  try { for (const ids of [held, everyLine]) if (gone.length) { const of = ids(); gone = gone.filter((x) => !of.has(x.mid) && !of.has(x.mid.replace(/\.\d+$/, ''))); } } catch (e) { return { goneUnread: codeOf(e) }; }   // a record's second card wears its id and a number (src/message-window.js _nextId)
   for (const x of gone) dropRow(x.id);
-  return gone.length;
+  return gone.length ? { gone: gone.length } : null;
 }
 /** Clear a conversation's rows (its transcript is gone; a rebuild of one). */
 function clearConversation({ sid, host = '' } = {}) {
@@ -564,13 +568,13 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   const records = reader.raw() || [], ids = store.rowsOfRecords || null, from = ids ? ids.beginsAt(records) : null, keysOf = (list) => new Set(list.map((r) => mm.constructor.recordKey(r)));
   await SP.withRows(Array.isArray(sent) ? sent : [], () => mm.convertHistoryAsync(records));   // B-9a2e: VibeSpace's own record of this conversation, handed as data
   const msgs = mm.messages || [];
-  let healed = 0, gone = 0;
+  let healed = 0, gone = null;
   const whole = !reader.notLoaded;   // r15844: a file of it that did not come (its copy tidied away between the unpacking and this read, its storage refusing): what was read is searched, and it is read again at the next walk (size -1: no file has it) — «done» is said of a whole read alone
   // THE STATE IT IS LEFT IN (主开发 r16162): «done» says that nothing of it is owed. A taken-back turn's time that was not read for a cause that
   // passes: read again at the next walk, as a file that did not come. A file of it this Node cannot unpack: 'part', left alone here
   const part = back.missed === 'node' || (reader.refusedParts || []).some((p) => p.readerCause === 'cannot-unpack'), read = whole && back.missed !== 'passes';
-  const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const named = read && from !== null && !keepTyped ? new Set() : null, n = insertMessages(sid, host, backend, msgs, named); if (named) gone = dropGone(sid, host, ids.names, msgs, named, { from, was: cur, mtime, held: () => keysOf(records), everyLine: () => keysOf(ids.everyLine(file, from)) }); healed = healTyped(sid, host, keepTyped).healed; S.putCursor.run(file, sid, host, read ? st.size : -1, mtime, msgs.length, read ? (part ? 'part' : 'done') : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
-  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(read ? (part ? { part } : {}) : { notRead: reader.notLoadedWhy || reader.notLoaded || 'the times of the taken-back turns' }), ...(healed ? { healed } : {}), ...(gone ? { gone } : {}) };
+  const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const named = read && from !== null && !keepTyped ? new Set() : null, n = insertMessages(sid, host, backend, msgs, named); if (named) gone = dropGone(sid, host, ids.names, msgs, named, { file, from, was: cur, mtime, held: () => keysOf(records), everyLine: () => keysOf(ids.everyLine(file, from)) }); healed = healTyped(sid, host, keepTyped).healed; S.putCursor.run(file, sid, host, read ? st.size : -1, mtime, msgs.length, read ? (part ? 'part' : 'done') : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
+  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(read ? (part ? { part } : {}) : { notRead: reader.notLoadedWhy || reader.notLoaded || 'the times of the taken-back turns' }), ...(healed ? { healed } : {}), ...gone };
 }
 
 function removeArtifactRow(host, p) {
