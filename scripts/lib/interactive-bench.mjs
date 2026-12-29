@@ -42,7 +42,9 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
   const W = { ROOT: root, HOME: dir('home'), CFG: dir('cfg'), PROJ: dir('proj'), TMP: dir('tmp'), BIN: dir('bin') }, SIDE = path.join(root, 'side.json');
   for (const t of TOOLS) { const from = ['/usr/bin/', '/bin/'].map((b) => b + t).find((f) => fs.existsSync(f)); if (from && !fs.existsSync(path.join(W.BIN, t))) fs.symlinkSync(from, path.join(W.BIN, t)); }
   fs.writeFileSync(path.join(W.PROJ, 'a.txt'), 'hello\n');
-  fs.writeFileSync(path.join(W.CFG, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark', lastOnboardingVersion: '2.1.358', numStartups: 5, projects: { [W.PROJ]: { hasTrustDialogAccepted: scene.trusted !== false, hasCompletedProjectOnboarding: true, projectOnboardingSeenCount: 4, allowedTools: [] } } }));
+  for (const [f, text] of Object.entries(scene.folder || {})) { const at = path.join(W.PROJ, f); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, text); }   // what the folder brings of its own
+  if (scene.trusted !== 'kept') fs.writeFileSync(path.join(W.CFG, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark', lastOnboardingVersion: '2.1.358', numStartups: 5, projects: { [W.PROJ]: { hasTrustDialogAccepted: scene.trusted !== false, hasCompletedProjectOnboarding: true, projectOnboardingSeenCount: 4, allowedTools: [] } } }));
+  // ('kept': its list stays as the start before this one left it)
   if (scene.own) fs.writeFileSync(path.join(W.CFG, 'settings.json'), JSON.stringify(scene.own));
   const TOKEN = crypto.randomBytes(18).toString('base64url');
 

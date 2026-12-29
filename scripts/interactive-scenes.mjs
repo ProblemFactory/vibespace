@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // THE SCENE RUNNER OF THE INTERACTIVE CLAUDE CODE (row B-1c52): plays scenes of scripts/interactive-scenes/ in a made-up world, prints
 // what happened, says what differs from the recording, writes a recording.
-//   node scripts/interactive-scenes.mjs                       the names of the scenes
+//   node scripts/interactive-scenes.mjs                       the names of the scenes, and which of them nobody has recorded yet
 //   node scripts/interactive-scenes.mjs <scene…|all>          on the stand-in; each is held to its recording
+//   node scripts/interactive-scenes.mjs wanted                those: nothing is said about how they come out, a recording is written whatever came
 //     --build=2.1.319   --pace=1   --quiet                    another build of the stand-in, its own clock, only the verdicts
 //     --write=<folder>                                        writes <scene>.txt and <scene>.pty there, names and folders made up
 //     --program=<path of a program> --start-the-real-program-in-a-made-up-world
@@ -31,7 +32,7 @@ export const RECORDED = Object.freeze({
   start: {}, dialogs: {}, keys: {}, late: {}, calls: { unkept: ['permission_suggestions'] }, draft: {}, helper: {}, three: {}, plan: {}, rewind: {}, refused: {}, trust: {}, queue: {}, wall: {}, tall: {}, box: {}, widths: {}, guard: {}, walk: {},
   clear: { excused: { 'call SubagentStop {"last_assistant_message":"ok 3","helper":true}': 'the program lets two side conversations write the summary', 'call SubagentStop {"last_assistant_message":"ok 4","helper":true}': 'the second of them' } },
   'ends-hup': { file: 'ends', pick: 'hup' }, 'ends-term': { file: 'ends', pick: 'term' }, 'walk-319': { file: 'walk', pick: 'older', build: '2.1.319' },
-  // asked for by name, for what the mode needed to know (three sittings and a short fourth one)
+  // asked for by name, for what the mode needed to know (three sittings and two short ones)
   'calls-listed': { file: 'opened', pick: 'callsListed' }, 'calls-off': { file: 'opened', pick: 'callsOff' }, resume: { file: 'opened', pick: 'resume' }, bypass: { file: 'opened', pick: 'bypass' }, 'status-line': { file: 'opened', pick: 'statusLine' }, auto: { file: 'opened', pick: 'auto' }, 'dont-ask': { file: 'opened', pick: 'dontAsk' }, 'plan-mode': { file: 'opened', pick: 'plan' }, fork: { file: 'opened', pick: 'fork' },
   pieces: { file: 'pieces' }, 'alt-keys': { file: 'pieces', pick: 'alt', faults: { escTimes: 6, escNote: 20 } }, picture: { file: 'pieces', pick: 'picture', tail: false },
   exit: { file: 'leaving', pick: 'exit' }, 'ctrl-c': { file: 'leaving', pick: 'ctrlC', faults: { notes: 6 } }, 'exit-held': { file: 'leaving', pick: 'exitHeld' },
@@ -43,21 +44,24 @@ export const RECORDED = Object.freeze({
   always: { file: 'answers', pick: 'always' }, 'own-words': { file: 'answers', pick: 'ownWords', tail: false }, 'question-keys': { file: 'answers', pick: 'questionKeys' }, 'plan-keys': { file: 'answers', pick: 'planKeys' }, 'helper-keys': { file: 'answers', pick: 'helperKeys' }, 'question-other': { file: 'answers', pick: 'questionOther' }, 'bash-keys': { file: 'answers', pick: 'bashKeys' }, 'file-keys': { file: 'answers', pick: 'fileKeys' }, 'one-no': { file: 'answers', pick: 'oneNo' },
   commands: { file: 'commands' },
   'always-rule': { file: 'again', pick: 'alwaysRule' }, 'between-now': { file: 'again', pick: 'betweenNow' }, 'behind-quiet': { file: 'again', pick: 'quiet' }, 'backslash-busy': { file: 'again', pick: 'backslash' },
+  'trust-yes': { file: 'folders', pick: 'trust' }, 'trust-again': { file: 'folders', pick: 'trustAgain' }, 'trust-brings': { file: 'folders', pick: 'brings' }, 'trust-and-mode': { file: 'folders', pick: 'both' }, 'trust-and-mode-again': { file: 'folders', pick: 'bothAgain' }, 'mode-no': { file: 'folders', pick: 'modeNo' },
 });
+/** ASKED FOR AND NOT RECORDED YET, in the order they are to be played: the stand-in plays them to their end and refuses by name what nobody has shown it; how the program answers is what the recording will say. Then its row moves up into RECORDED */
+export const WANTED = Object.freeze({});
 /** the second lot, asked for by name: played by two suites of its own (test-interactive-more, -more-wrapped) */
-export const MORE = Object.freeze(Object.keys(RECORDED).filter((n) => ['opened', 'pieces', 'leaving', 'lists', 'stop', 'waiting', 'errors', 'answers', 'commands', 'again'].includes(RECORDED[n].file)));
-export async function sceneOf(name) { const r = RECORDED[name]; if (!r) return null; const m = await import(new URL(`./interactive-scenes/${r.file || name}.mjs`, import.meta.url)); return { ...r, scene: m[r.pick || 'default'] }; }
+export const MORE = Object.freeze(Object.keys(RECORDED).filter((n) => ['opened', 'pieces', 'leaving', 'lists', 'stop', 'waiting', 'errors', 'answers', 'commands', 'again', 'folders'].includes(RECORDED[n].file)));
+export async function sceneOf(name) { const r = RECORDED[name] || WANTED[name]; if (!r) return null; const m = await import(new URL(`./interactive-scenes/${r.file || name}.mjs`, import.meta.url)); return { ...r, scene: m[r.pick || 'default'] }; }
 
 export const REAL_SWITCH = '--start-the-real-program-in-a-made-up-world';
 /** PURE: the command line → { names, program, build, pace, write, quiet } or { refuse } */
 export function readArgs(argv, env = process.env, has = fs.existsSync) {
   const flags = argv.filter((x) => x.startsWith('--')), names = argv.filter((x) => !x.startsWith('--')), of = (n) => { const f = flags.find((x) => x.startsWith(`--${n}=`)); return f ? f.slice(n.length + 3) : null; };
   const unknown = flags.find((f) => f !== REAL_SWITCH && f !== '--quiet' && !/^--(program|build|pace|write)=./.test(f)); if (unknown) return { refuse: `no such word: ${unknown}` };
-  const program = of('program'), sure = flags.includes(REAL_SWITCH), wrong = names.find((n) => n !== 'all' && !RECORDED[n]); if (wrong) return { refuse: `no such scene: ${wrong}` };
+  const program = of('program'), sure = flags.includes(REAL_SWITCH), wrong = names.find((n) => n !== 'all' && n !== 'wanted' && !RECORDED[n] && !WANTED[n]); if (wrong) return { refuse: `no such scene: ${wrong}` };
   if (sure && !program) return { refuse: `${REAL_SWITCH} needs --program=<path>` };
   const why = program ? mayStart(program, sure, env, has) : null, pace = Number(of('pace') || 1); if (why) return { refuse: why };
   if (!(pace >= 0.01 && pace <= 100)) return { refuse: '--pace wants a number' };
-  return { names: names.includes('all') ? Object.keys(RECORDED) : names, program, sure, build: of('build'), pace, write: of('write'), quiet: flags.includes('--quiet') };
+  return { names: names.includes('all') ? Object.keys(RECORDED) : names.flatMap((n) => (n === 'wanted' ? Object.keys(WANTED) : n)), program, sure, build: of('build'), pace, write: of('write'), quiet: flags.includes('--quiet') };
 }
 
 const OUTWARD = new Set(['ssh', 'git', 'curl', 'wget', 'gh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'socat', 'telnet', 'ping', 'dig', 'nslookup', 'host', 'getent', 'systemd-run', 'dbus-send', 'gdbus', 'busctl', 'docker', 'podman', 'tmux', 'at', 'xdg-open']);
@@ -123,8 +127,8 @@ export function mayStart(program, sure, env = process.env, has = fs.existsSync) 
  *  whether there is one). `terminal` = the wrapper of the product in place of the bench's own terminal (lib/interactive-wrapped.mjs) */
 export async function playScene(name, { program = null, sure = false, build = null, pace = 1, faults = {}, enough = false, terminal = null, root, say = () => { }, before = false } = {}) {
   const why = program ? mayStart(program, sure) : null; if (why) throw new Error(why);
-  const r = await sceneOf(name), scene = before ? r.scene.before : r.scene, bound = scene.bound || 60000;
-  if (scene.before) { const p = await playScene(name, { program, sure, build, pace, faults, terminal, root, say, before: true }); if (p.outside || p.faults.length) return p; }   // an earlier start in the same made-up world, under a tracer of its own
+  const r = await sceneOf(name), scene = before ? r.scene.before : r.scene, bound = scene.bound || (WANTED[name] ? 120000 : 60000);
+  if (scene.before) { const p = await playScene(name, { program, sure, build, pace, faults, terminal, root, say, before: true }); if (p.outside || p.faults.length) return { ...p, first: true }; }   // an earlier start in the same made-up world, under a tracer of its own. One that went wrong is what comes back (`first`), and it is never written under the name of the start behind it
   const tracer = program ? traced(program, path.join(root, before ? 'trace-before.txt' : 'trace.txt')) : null; let outside = null, a = null, watch = null;
   a = await openBench({ root: path.join(root, 'world'), scene, knobs: { build: build || r.build || '2.1.358', pace, faults: { ...(r.faults || {}), ...faults } }, launch: tracer && tracer.launch, sure, terminal, say });
   const stop = new Promise((done) => {
@@ -143,18 +147,19 @@ export async function playScene(name, { program = null, sure = false, build = nu
 
 async function main() {
   const o = readArgs(process.argv.slice(2)); if (o.refuse) { console.error(`interactive-scenes: ${o.refuse}`); return 2; }
-  if (!o.names.length) { for (const f of fs.readdirSync(SCENES).sort()) console.log(`${path.basename(f, '.mjs').padEnd(10)} ${fs.readFileSync(path.join(SCENES, f), 'utf8').split('\n')[0].replace(/^\/\/ /, '')}`); return 0; }
+  if (!o.names.length) { for (const f of fs.readdirSync(SCENES).sort()) console.log(`${path.basename(f, '.mjs').padEnd(10)} ${fs.readFileSync(path.join(SCENES, f), 'utf8').split('\n')[0].replace(/^\/\/ /, '')}`); if (Object.keys(WANTED).length) console.log(`not recorded yet: ${Object.keys(WANTED).join(' ')}`); return 0; }
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));   // the way out that takes the made-up world with it
   let code = 0; const leans = [];
   for (const name of o.names) {
     const root = scratchDir(`scene-${name}`); endScratchAtExit(root); const T0 = Date.now();
     const say = (kind, x) => { if (!o.quiet) console.log(`${String(Date.now() - T0).padStart(6)} ${kind.padEnd(6)} ${typeof x === 'string' ? x : JSON.stringify(x)}`.slice(0, 420)); };
     const p = await playScene(name, { ...o, root, say });
-    if (o.write && !p.outside && !p.faults.length) { fs.mkdirSync(o.write, { recursive: true }); fs.writeFileSync(path.join(o.write, `${name}.txt`), p.text); fs.writeFileSync(path.join(o.write, `${name}.pty`), cleaner(path.join(root, 'world')).bytes(p.bytes)); } else if (o.write) console.log(`  not written: ${name} did not play to its end`);
+    const wanted = !!WANTED[name] && !p.recorded; if (wanted) p.differs.length = 0;
+    if (o.write && !p.outside && !p.first && (wanted || !p.faults.length)) { fs.mkdirSync(o.write, { recursive: true }); fs.writeFileSync(path.join(o.write, `${name}.txt`), p.text); fs.writeFileSync(path.join(o.write, `${name}.pty`), cleaner(path.join(root, 'world')).bytes(p.bytes)); if (p.faults.length) fs.writeFileSync(path.join(o.write, `${name}.faults`), `${cleaner(path.join(root, 'world'))(p.faults.join('\n'))}\n`); } else if (o.write) console.log(`  not written: ${name} did not play to its end`);
     for (const l of [...p.faults, ...p.differs]) console.log(`  ✗ ${l}`); if (p.recorded && !p.outside) leans.push(...leansOn(p.recorded, p.played).map((x) => ({ scene: name, ...x })));
-    if (!o.program) for (const [l, reason] of Object.entries(RECORDED[name].excused || {})) console.log(`  · not played: ${l}: ${reason}`);
+    if (!o.program) for (const [l, reason] of Object.entries((RECORDED[name] || {}).excused || {})) console.log(`  · not played: ${l}: ${reason}`);
     for (const l of p.assumed) console.log(`  ? played without a recording: ${l}`);
-    console.log(`${p.outside ? 'ENDED ' : p.faults.length || p.differs.length ? 'DIFFERS' : 'AS RECORDED'} ${name} · ${p.played.screens.length} screens${p.outside ? ` · ${p.outside}` : ''}`);
+    console.log(`${p.outside ? 'ENDED ' : p.faults.length || p.differs.length ? 'DIFFERS' : wanted ? 'PLAYED' : 'AS RECORDED'} ${name} · ${p.played.screens.length} screens${p.outside ? ` · ${p.outside}` : ''}`);
     code = p.outside ? 3 : Math.max(code, p.faults.length || p.differs.length ? 1 : 0); if (p.outside) break;
   }
   const { missing, lines } = leansSaid(leans); for (const l of lines) console.log(l); if (missing) code = Math.max(code, 1);

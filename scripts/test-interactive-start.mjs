@@ -8,6 +8,7 @@
 //   ③ a run that was ended says its form in the record that is kept of it, by the real writer: a restart behind a restart of the hub comes back in it · RED
 //   ④ it leads no team
 //   ⑤ New Session's row stands for it: the hub says where one can start, and with its switch off nothing
+//   ⑥ a Claude Code from before the first version this form works with: refused by name, with both versions, before anything starts; one that does not say its version starts · RED
 import { anchored, scratchHome } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -22,9 +23,9 @@ const W = runWorld('interactive-start'), M = mutantCopies('interactive-start', R
 const BR = require('../src/server/boot-restore.js'), RC = require('../src/resume-continuity.js'), PRESS = require('../src/server/team-press.js'), { capsOf } = require('../src/backend-caps.js');
 
 /** one create by the real handler: `on` = the hub's switch, `person` = the page proved one → what was sent, what started, what was written */
-async function go(frame, { on = false, person = true, mod } = {}) {
+async function go(frame, { on = false, person = true, mod, ctx = {} } = {}) {
   if (on) process.env[VAR] = '1'; else delete process.env[VAR];
-  const active = new Map(), records = [], sent = [], H = W.creator(active, mod, { writeSessionMeta: (n, m) => { records.push(JSON.parse(J(m))); return Promise.resolve(true); } });
+  const active = new Map(), records = [], sent = [], H = W.creator(active, mod, { writeSessionMeta: (n, m) => { records.push(JSON.parse(J(m))); return Promise.resolve(true); }, ...ctx });
   const sp = await quiet(() => H.handle({ readyState: 1, _personPage: person, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', reqId: 'r1', backend: 'claude', cwd: W.CWD, mode: 'terminal', sessionName: 'Made', ...frame })); delete process.env[VAR];
   const [id, session] = [...active.entries()][0] || []; return { sp, sent, records, active, id, session, code: (sent.find((m) => m.type === 'error') || {}).code || null, created: sent.find((m) => m.type === 'created') || null };
 }
@@ -57,4 +58,12 @@ if (third.session) { Object.assign(third.session, { claudeSessionId: 'ab5eed00-0
 
 { const route = async (on) => { let get = null; require('../src/server/backend-status-route.js').create({ app: { get: (at, f) => { if (at === '/api/backend-status') get = f; } }, machineProbes: null, accounts: null }); if (on) process.env[VAR] = '1'; else delete process.env[VAR]; try { return await new Promise((json) => get({ query: { only: 'interactive' } }, { json })); } finally { delete process.env[VAR]; } }, off = await route(false), on = await route(true), START = require('../src/server/interactive-start.js');
   process.env[VAR] = '1'; const mac = START.offered('claude', 'darwin'), codex = START.offered('codex'); delete process.env[VAR]; ok(J(off) === '{}' && J(on) === J({ claude: { interactive: true } }) && mac === false && codex === false, '⑤ New Session asks the hub where one can start: with the switch off nowhere; on, with Claude Code alone, and on this system alone', { off, on, mac, codex }); }
+
+{ const MP = require('../src/machine-probes.js'), { tooOld, SINCE } = require('../src/interactive-claude.js'), real = MP.cliVersion, asks = [], says = async (v, frame = { form: 'interactive' }, more = {}) => { MP.cliVersion = async (cmd) => { asks.push(cmd); return v; }; try { return await go(frame, { on: true, ...more }); } finally { MP.cliVersion = real; } };
+  const old = await says('2.1.322 (Claude Code)'), error = old.sent.find((m) => m.type === 'error') || {}, starts = [await says(`${SINCE} (Claude Code)`), await says(null), await says('unparsed')], n = asks.length, terminal = await says('2.1.322 (Claude Code)', {});
+  ok(old.code === 'interactive-old' && nothing(old) && J((error.i18n || {}).params) === J({ version: '2.1.322', since: SINCE }) && error.message.includes(`Claude Code ${SINCE} and newer, and 2.1.322 is installed here`), '⑥ a Claude Code from before the first version it works with: refused by name, with both versions and the way on, and nothing is started', { ...seen(old), error });
+  ok(starts.every((x) => x.session && x.session.form === 'interactive') && n === 4 && !!terminal.session && asks.length === n, 'that first version starts, and so does one that does not say which it is; an ordinary terminal is asked nothing', { starts: starts.map(seen), asks });
+  asks.length = 0; await says('2.1.358', undefined, { ctx: { cliCmds: { current: () => '/of/the/hub/claude', forSpawn: async () => '/of/the/shell/claude' } } }); ok(J(asks) === J(['/of/the/shell/claude']), 'the program that is asked is the one that would start, not the one the hub had found by itself', asks);
+  const v = ['2.1.319', '2.1.331', '2.0.999', '1.9.9', '2.1.332', '2.1.332-dev.1', '2.1.358', '2.2.0', '3.0.0', 'x', ''].map((x) => tooOld(x)); ok(J(v) === J([true, true, true, true, false, false, false, false, false, false, false]), 'which one is older is a matter of its numbers, not of its letters', v);
+  const open = await says('2.1.322 (Claude Code)', undefined, { mod: M.load('src/ws-create.js', anchored(read('src/ws-create.js'), "if (version) { ws.send(JSON.stringify(THIRD.errorOf('old'", "if (false) { ws.send(JSON.stringify(THIRD.errorOf('old'", 'no floor'), 'no-floor') }); ok(!!open.session, 'RED: without that word it starts, and every message into a running turn stays on the program’s own line', seen(open)); }
 report();

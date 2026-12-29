@@ -6,13 +6,14 @@
 //   ① each scene as recorded, and none of them leans on something the stand-in only assumes · RED: one word of a screen renamed is caught
 //   ② the call with the words of an answer goes out beside whatever comes next: heard behind the end of the turn it is the same play · RED: not there at all, and a call
 //     that the program waits for in another place, are caught
+//   ③ a scene that nobody has recorded yet (WANTED) comes to its end whatever the stand-in says, so that one sitting with the real program is enough; what it refuses there it names. What it plays goes to the last point: a wait that nothing ends would say nothing of the real program either
 import fs from 'node:fs';
 import path from 'node:path';
 import { endScratchAtExit, scratchDir } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { playAll } from './lib/interactive-played.mjs';
 import { differences, readTimeline } from './lib/interactive-timeline.mjs';
-import { FIXTURES, MORE, playScene } from './interactive-scenes.mjs';
+import { FIXTURES, MORE, RECORDED, WANTED, playScene } from './interactive-scenes.mjs';
 const { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-more'), PACE = 0.1, T0 = Date.now(); endScratchAtExit(ROOT);
 
 console.log(`① ${MORE.length} scenes on the stand-in`);
@@ -24,5 +25,13 @@ console.log('② the call that goes out beside the others');
   ok(behind && !late.differs.length && !late.faults.length, 'heard behind the end of the turn: the same play', [`Stop ${at('Stop')}, the words ${at('MessageDisplay')}`, ...late.faults, ...late.differs]);
   const text = fs.readFileSync(path.join(FIXTURES, 'bypass.txt'), 'utf8'), LIST = 'PreToolUse, PostToolUse, MessageDisplay, Stop', as = (list) => { const t = text.replace(LIST, list); return t === text ? ['the recording has no such point'] : differences(readTimeline(text), readTimeline(t)); }, got = [as('PreToolUse, PostToolUse, Stop, MessageDisplay'), as('PreToolUse, PostToolUse, Stop'), as('PreToolUse, MessageDisplay, Stop'), as('PostToolUse, PreToolUse, MessageDisplay, Stop')].map((l) => l.filter((x) => /^the walk: verdicts/.test(x)).length);
   ok(got.join() === '0,1,1,1', 'RED: that call not there at all, another one not there, and one that the program waits for in another place: each is caught', got); }
+console.log(`③ ${Object.keys(WANTED).length} scenes that nobody has recorded yet`);
+{ const names = Object.keys(WANTED), REFUSED = /^the stand-in was asked for something no recording shows: /, UNKNOWN = /^RED (?:its own word about the mode is kept|the page of the mode does not come again|a hook of the folder ran behind the yes|n leaves)$/, BROKEN = / broke: |did not end in|the scene’s model|the scene's answer|without this start's token|another machine/;
+  ok(names.every((n) => !RECORDED[n] && !fs.existsSync(path.join(FIXTURES, `${n}.txt`))), 'a scene is recorded or not yet, never both', names);
+  await Promise.all(names.map(async (name) => {
+    const began = Date.now(), w = await playScene(name, { root: path.join(ROOT, `wanted-${name}`), pace: PACE }), refused = w.faults.filter((f) => REFUSED.test(f)).map((f) => f.replace(REFUSED, '')), own = w.faults.filter((f) => !REFUSED.test(f) && (!refused.length || BROKEN.test(f)));   // (behind something it refused a wait may fail too)
+    ok(!own.length && w.played.screens.length > 0, `${name}: it comes to its end (${Date.now() - began} ms, ${w.played.screens.length} screens${refused.length ? `; refused: ${refused.join(' · ')}` : ''}${w.assumed.length ? `; assumed: ${w.assumed.join(' · ')}` : ''})`, own.join('\n      '));
+    const red = w.played.verdicts.filter((v) => /^RED /.test(v) && !UNKNOWN.test(v)); ok(!red.length && w.played.verdicts.length > 2 && (name === 'mode-no' || w.played.verdicts.includes('OK a first message goes')), `${name}: every point it passes comes out, but for the ones only the program can answer`, w.played.verdicts.join('\n      '));
+  })); }
 console.log(`  (all ${Date.now() - T0} ms)`);
 report();

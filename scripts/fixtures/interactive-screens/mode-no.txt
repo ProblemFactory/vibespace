@@ -1,0 +1,42 @@
+# mode-no · Claude Code ?, its plain form · 240 x 400 · recorded 2026-12-29; made-up names and folders
+screen mode cursor=11,8
+|[Screen Reader Mode: on via env]
+|WARNING: Claude Code running in Bypass Permissions mode
+|In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands.
+|This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be restored if damaged.
+|By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.
+|https://code.claude.com/docs/en/security
+|y. Yes, I accept
+|n. No, exit
+|Enter y/n:
+|enter to confirm · esc to cancel
+verdict OK mode: a page stands before the start
+verdict OK mode: no call came yet
+screen letter cursor=12,8
+|[Screen Reader Mode: on via env]
+|WARNING: Claude Code running in Bypass Permissions mode
+|In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands.
+|This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be restored if damaged.
+|By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.
+|https://code.claude.com/docs/en/security
+|y. Yes, I accept
+|n. No, exit
+|Enter y/n: n
+|enter to confirm · esc to cancel
+verdict OK the number of «n. No, exit» stands behind the question
+word 7501 state=clear
+call SessionEnd {"reason":"other"}
+exit {"exitCode":1,"signal":0}
+verdict OK n leaves
+verdict RED no call came
+screen behind cursor=12,8
+|[Screen Reader Mode: on via env]
+|WARNING: Claude Code running in Bypass Permissions mode
+|In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands.
+|This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be restored if damaged.
+|By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.
+|https://code.claude.com/docs/en/security
+|y. Yes, I accept
+|n. No, exit
+|Enter y/n: n
+|enter to confirm · esc to cancel

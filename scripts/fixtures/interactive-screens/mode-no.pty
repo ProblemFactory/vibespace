@@ -1,0 +1,10 @@
+[Screen Reader Mode: on via env]
+7[r8[?25h[?2004h[?2031h[?1004hWARNING: Claude Code running in Bypass Permissions mode
+In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands.
+This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be restored if damaged.
+By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.
+https://code.claude.com/docs/en/security
+y. Yes, I accept
+n. No, exit
+Enter y/n:
+enter to confirm · esc to cancel[12G[1A[>0q[?u]7501;?[c[11G n[13G[?1004l[>4m[?2031l[?2004l(B[0m[?1016l[?1006l[?1003l[?1002l[?1000l[?7h[?25h7[r8]7501;state=clear
