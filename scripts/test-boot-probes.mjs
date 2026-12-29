@@ -297,7 +297,7 @@ try {
     // a duplicate's husk of our own for the fake fuser / pgrep to name — a SESSION's master (r5523): its wrapper's parent, the wrapper on the older's record
     const husk = async (x) => { const h = await sessionOf(); programAs(x, h.rec); return h.m; };
     const pend = (c) => [...c.X.api.probePending()].map(([f, q]) => q.join()).sort().join(' ');
-    const line = (c) => String(c.X.notes.filter((l) => String(l).startsWith('re-probe ')).at(-1) || '').replace(/^re-probe \d\/5/, 're-probe k/5');
+    const line = (c) => String(c.X.notes.filter((l) => String(l).startsWith('re-probe ')).at(-1) || '').replace(/^re-probe \d(?:\/5|, past its 5 tries)/, 're-probe k');
     try {
       for (const c of [C3.mine, C3.old, C3.na, C3.tip]) { await c.boot; await logged(async () => c.X.api.restoreSessions()); }
       ok(pend(C3.mine) === 'alive alive alive,dedup alive,dedup' && pend(C3.old) === pend(C3.mine) && pend(C3.na) === 'alive' && pend(C3.tip) === 'alive alive alive', `the boot's questions got no answer: every socket adopted probe-pending, the pair undecided (${pend(C3.mine)})`);

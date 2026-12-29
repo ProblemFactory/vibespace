@@ -607,11 +607,12 @@ process.exit(0);   // the witness's own beat would hold the child open; its last
         await held('told', { answers: true }); c.t += 1000; out.answer = w.longestOutMs();
         put('next', { answers: true }); c.runs = Date.now(); w.flushSync([at('next')], { budgetMs: 5000 }); c.runs = 0; out.next = w.pending(at('next')); out.aside = w.longestOutMs();   // another file's door meets it, a second old: it goes aside, the answer queue goes on
         S.unhold('told'); await done('told'); out.end = w.longestOutMs();
+        fs.mkdirSync(at('far')); S.holdUntil('point'); put('far/point'); await until(() => S.applied('point').length, 5000); c.t += 1000; out.far = [w.longestOutMs(), w.longestOutMs(at('near')), w.longestOutMs(at('far')), w.longestOutMs(at('fa'))]; S.unhold('point'); await done('far/point');   // a file in a storage's own folder: no word of the data drive
         return out;
       } finally { try { w.stop(); } catch { } }
     };
-    const want = { calm: 0, young: 400, old: 1000, back: 0, answer: 1000, next: false, aside: 1000, end: 0 }, g = await asks(SW, 'now');
-    ok(J(g) === J(want), 'F11 a write that hangs is told by its age, on either queue and set aside; none is told once it landed', g);
+    const want = { calm: 0, young: 400, old: 1000, back: 0, answer: 1000, next: false, aside: 1000, end: 0, far: [1000, 0, 1000, 0] }, g = await asks(SW, 'now');
+    ok(J(g) === J(want), 'F11 a write that hangs is told by its age, on either queue and set aside; none is told once it landed; and, asked of one folder, what lies in another says nothing of it', g);
     const ALL = '...LANES.flatMap((l) => [l, ...(l.sidelined || [])]).filter((c) => c.S && c.inflight && Atomics', one = writerCopy('out-one-queue', [[ALL, '...[LW].flatMap((l) => [l, ...(l.sidelined || [])]).filter((c) => c.S && c.inflight && Atomics']]), noSide = writerCopy('out-no-aside', [[ALL, '...LANES.flatMap((l) => [l]).filter((c) => c.S && c.inflight && Atomics']]);
     const [r1, r2] = await Promise.all([one ? asks(one, 'one-queue') : null, noSide ? asks(noSide, 'no-aside') : null]);
     ok(gateOf(r1) && J(r1) === J({ ...want, answer: 0, aside: 0 }) && gateOf(r2) && J(r2) === J({ ...want, aside: 0 }), 'F11 RED CONTROL (the answer queue not asked; what is set aside not asked): a drive that hangs is taken for one that answers', { r1, r2 });

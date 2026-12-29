@@ -906,7 +906,7 @@ const factsCutSaid = new Set();   // said once per socket: a read its bound cut,
  *  the hub serves, it asks the writer first: a write that has been out for a second and more says that the data drive hangs, and the retire
  *  is not begun ('waits': the re-probe asks again for as long as that lasts) — nobody waits. Its marks are read back from that file at once
  *  (orphanSays), so it cannot ride the landing */
-const driveHangs = () => { try { return require('../store-writer.js').storeWriter().longestOutMs() >= 1000; } catch { return false; } };
+const driveHangs = () => { try { return require('../store-writer.js').storeWriter().longestOutMs(path.dirname(META_DIR)) >= 1000; } catch { return false; } };
 /** B-882d's wider gap (主开发 r9145 line 5, r9147 (2)) — THE RECORD THIS HUB ITSELF KEPT FOR A SOCKET AT RUN TIME: the re-attach ladder's
  *  «process-gone» (keepGoneStopped leaves the socket file and the live record for the next boot), or a teardown's «exited-by-itself» (a
  *  belt: its socket is gone by then). Read OFF the loop — one fs.promises read of that socket's own `<sock>.json.stopped` — by the probe
@@ -2145,7 +2145,7 @@ async function reprobePass(onlyKeys = null) {
   }
   if (onlyKeys) { for (const [sockFile, p] of [...pendingProbes]) if (!p.q.size) pendingProbes.delete(sockFile); return tally; }   // the boot's own retire of its pairs' proven-ended members: no pass line, no try counted; what it answered leaves the list (its reader's find)
   for (const [sockFile, p] of [...pendingProbes]) { if (p.q.size) tally.open.push(sockFile); else { pendingProbes.delete(sockFile); tally.alive.push(sockFile); } }
-  say(`re-probe ${reprobeTries}/${REPROBE_MS.length}: ${tally.alive.length} alive, ${tally.dead.length} dead (retired), ${tally.duplicate.length} duplicate (retired), ${tally.open.length} still unanswered`);
+  say(`re-probe ${reprobeTries <= REPROBE_MS.length ? `${reprobeTries}/${REPROBE_MS.length}` : `${reprobeTries}, past its ${REPROBE_MS.length} tries`}: ${tally.alive.length} alive, ${tally.dead.length} dead (retired), ${tally.duplicate.length} duplicate (retired), ${tally.open.length} still unanswered`);
   sayDead(` (re-probe ${reprobeTries})`); // the same road as the boot's: what its dead ones became
   // the ladder's end, said once: at its last try, or later, when the data drive no longer holds what it was going on for
   const goesOn = [...pendingProbes.values()].some((p) => p.held); if (goesOn) overSaid = false;

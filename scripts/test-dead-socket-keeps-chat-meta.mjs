@@ -272,21 +272,21 @@ await section('§4b THE DATA DRIVE HANGS (主开发 r18896) — the late retire 
     const far = W.add(1, { name: 'There', cwd: '/srv/r', backend: 'claude', mode: 'chat', claudeSessionId: CID(5), host: 'h-1' }), here = reads ? null : W.add(2, { ...AGY_META, backendSessionId: UUID(5), name: 'Here' });
     if (reads) mine.add(path.join(W.BUF, W.json(far + '.json').webuiSessionId + '.json'));
     const look = () => ({ far: ['.json', '.json.orphan'].filter((x) => W.json(far + x)).join(), asked: A.probePending().has(far), here: here ? ['.json', '.json.stopped'].filter((x) => W.json(here + x)).join() : '', active: active.size });
-    return { tag, A, look, out: {}, gaveUp: () => notes.filter((l) => /gave up/.test(l)).length };
+    return { tag, d: W.d, A, look, out: {}, lines: () => notes.filter((l) => /^re-probe \d/.test(l)).map((l) => l.split(':')[0]), gaveUp: () => notes.filter((l) => /gave up/.test(l)).length };
   };
   const worlds = { g: make('now'), r: make('red', M4.load(BR, anchored(S4, '&& !dm.orphanedAt && driveHangs()) {', '&& !dm.orphanedAt && false) {', 'the drive not asked'), 'drive-not-asked')), rw: make('reads', BRm, { reads: true }), rr: make('reads-red', M4.load(BR, anchored(S4, 'if (f === null) { factsCut = true; p.cut = true; p.held = driveHangs();', 'if (f === null) { factsCut = true; p.cut = true;', 'a cut read is not held'), 'cut-read-not-held'), { reads: true }), hs: make('hold-stays', M4.load(BR, anchored(S4, '    p.held = false;   // this ask says anew', '    // this ask says anew', 'the last hold stays'), 'hold-stays')) };
   const each = (fn) => withPath(bin, () => quiet(() => Promise.all(Object.values(worlds).map(fn)))), pass = async (w) => { await w.A.reprobePending(); await w.A.stoppedSettled(); };
   /** passes side by side → how often each of these worlds armed the ladder's longest wait (a red's own copy is told by its file in the call) */
   const armedAll = async (ws) => { const n = ws.map(() => 0), st = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...a) => { if (ms === LAST) { const at = new Error().stack, i = ws.length < 2 ? 0 : ws.findIndex((w) => (w.tag === 'now' ? !/dsk-drive-hangs/.test(at) : at.includes(w.tag))); n[i]++; } return st(fn, ms, ...a); }; try { await withPath(bin, () => quiet(() => Promise.all(ws.map(pass)))); } finally { globalThis.setTimeout = st; } return n; };
   const armed = async (w) => (await armedAll([w]))[0];
-  process.env.VIBESPACE_PROBE_CAP_MS = '400';
+  const askedOf = new Set(); let passes = null; process.env.VIBESPACE_PROBE_CAP_MS = '400';
   try {
     await each(async (w) => { await w.A.probeSockets(); w.A.restoreSessions(); });
     fs.promises.readFile = (f, ...a) => (mine.has(path.resolve(String(f))) ? hung.then(() => readOwn.call(fs.promises, f, ...a)) : readOwn.call(fs.promises, f, ...a));
-    fs.writeFileSync(flag, ''); SW.longestOutMs = () => 1000;
+    fs.writeFileSync(flag, ''); SW.longestOutMs = (under) => { askedOf.add(under); return 1000; };
     await each(async (w) => { await pass(w); w.out.held = w.look(); for (let i = 0; i < 4; i++) await pass(w); });   // the ladder's five tries
     for (const w of Object.values(worlds)) { const n = await armed(w); w.out.on = { ...w.look(), armed: n }; }
-    SW.longestOutMs = () => 999;   // the write has ended…
+    passes = worlds.g.lines(); SW.longestOutMs = () => 999;   // the write has ended…
     worlds.rw.out.ends = { armed: await armed(worlds.rw), gaveUp: worlds.rw.gaveUp(), again: await armed(worlds.rw), said: worlds.rw.gaveUp() };   // …and the run's own file does not answer still: the ladder ends here, said once
     fs.unlinkSync(flag); const [n1, n2] = await armedAll([worlds.g, worlds.hs]); worlds.g.out.silent = { armed: n1, gaveUp: worlds.g.gaveUp() }; worlds.hs.out.silent = { armed: n2, gaveUp: worlds.hs.gaveUp() }; fs.writeFileSync(flag, '');   // …or the probe itself has no answer: no word of the drive
     lift(); for (const w of Object.values(worlds)) { const n = await armed(w); w.out.back = { ...w.look(), armed: n }; w.out.gaveUp = w.gaveUp(); }
@@ -295,6 +295,8 @@ await section('§4b THE DATA DRIVE HANGS (主开发 r18896) — the late retire 
   const HELD = { far: '.json', asked: true, here: '.json.stopped', active: 1 }, WANT = { held: HELD, on: { ...HELD, armed: 1 }, back: { far: '.json.orphan', asked: false, here: '.json.stopped', active: 0, armed: 0 }, gaveUp: 0 };
   const { silent, ...g0 } = g, { ends, ...rw0 } = rw;
   ok(J(g0) === J({ ...WANT, gaveUp: 1 }), '§4b a write has had no answer for a second: the paired machine\'s run stays as it is and is asked on, past the last try; one of this computer is retired all the same; and once the drive answers it is kept for its machine as ever', g);
+  ok(J([...askedOf].sort()) === J(Object.values(worlds).filter((w) => !/red$/.test(w.tag)).map((w) => w.d).sort()), '§4b …and the writer is asked of the data folder alone: a file in a storage\'s own folder says nothing of it', [...askedOf]);
+  ok(J(passes) === J(['re-probe 1/5', 're-probe 2/5', 're-probe 3/5', 're-probe 4/5', 're-probe 5/5', 're-probe 6, past its 5 tries']), '§4b a look past the last try is counted as that in the journal, never as the sixth of five', passes);
   ok(r.held.far === '.json.orphan' && !r.held.asked, '§4b RED CONTROL (the writer not asked): its record is written and renamed in place while the drive hangs', r);
   const RD = { ...HELD, here: '' };
   ok(J(silent) === J({ armed: 0, gaveUp: 1 }) && J(hs.silent) === J({ armed: 1, gaveUp: 0 }), '§4b the write has ended and the probe itself has no answer: the ladder ends as ever, and says so; RED (the last hold stays): it is asked for ever, though nothing hangs', { silent, red: hs.silent });

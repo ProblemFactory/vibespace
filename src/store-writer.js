@@ -1560,8 +1560,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // laneHeld is LANE-WIDE (r5209, a should): another store's job held on the same lane refuses this file's landing at once too
   const laneHeld = (file) => { const s = stores.get(file); const l = s && s.onS ? LS : s && s.lane === 'A' ? LA : LW; return !!(l && l.inflight && l.heldBy && l.heldBy === l.inflight); };   // round 6's amend: waits that ended by their poll, not the write's end
   /** 主开发 r18896: A DOOR THAT WOULD WAIT IN PLACE ASKS FIRST — for how long the longest write out now has had no answer, on any queue or set aside
-   *  (0: none is out). A data drive that hangs holds them all, whichever queue the door's own file takes. Nothing is waited for */
-  const longestOutMs = () => Math.max(0, ...LANES.flatMap((l) => [l, ...(l.sidelined || [])]).filter((c) => c.S && c.inflight && Atomics.load(c.S, 1) < c.posted).map((c) => now() - c.inflight.startedAt));
+   *  (0: none is out). A data drive that hangs holds them all, whichever queue the door's own file takes. Nothing is waited for. `under`: of what lies
+   *  in that folder alone (a file in a storage's own folder, the mail's sync point there, says nothing of the data drive) */
+  const longestOutMs = (under = null) => Math.max(0, ...LANES.flatMap((l) => [l, ...(l.sidelined || [])]).filter((c) => c.S && c.inflight && Atomics.load(c.S, 1) < c.posted && (!under || path.resolve(c.inflight.name).startsWith(path.resolve(under) + path.sep))).map((c) => now() - c.inflight.startedAt));
   return { LATER, notTaken, onNotTaken, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, removeAfter, durable, whenDurable, onExitBegin, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, longestOutMs, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
 }
 

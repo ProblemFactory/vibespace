@@ -3949,7 +3949,6 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     else {
     if (p.dir && reg.browsers[id]) { const rr = reg.browsers[id]; if (rr.state !== 'failed') rememberDir(p.dir, launchHostsFor(rr, p.dir), { retire: true }); else lineageLedger('retire-skipped-refused', { dir: dirKeyOf(p.dir), id }); }
     }
-    missingOver(p, isEph(p) ? 'its-conversation-is-gone' : 'its-profile-is-gone');   // row B-e523
     const goneRec = reg.profiles.find((x) => x.id === id) || null;
     reg.profiles = reg.profiles.filter((x) => x.id !== id);
     delete reg.browsers[id];
@@ -3971,6 +3970,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     // follows by itself at the landing — a second press finds it gone and nothing left half taken). The sweep's ephemeral retire
     // keeps its piece (its removal is written with the walk's piece; an ephemeral record retires again at the next boot's sweep)
     const step = () => {
+      missingOver(p, isEph(p) ? 'its-conversation-is-gone' : 'its-profile-is-gone');   // row B-e523: a kill before the landing brings the profile back, with its mark, and its notice is open still
       if (goneRec && goneRec.kernelLive) markCleared(goneRec.kernelLive, goneRec);   // B-cf42 cure: a removed profile's mark goes with it — the moved2 census: at the landing (the engine's For-you notice is marked done only then)
       // lane grants-unify: its list goes with it (a record re-made under its id starts at its own default)
       if (!isEph(p)) { try { const g = grantsOf(); if (g) g.remove('browser-profile', id, 'user'); } catch (e) { log.warn?.(`[browser] the grant row of ${id} was not removed — ${e && e.message}`); } }
