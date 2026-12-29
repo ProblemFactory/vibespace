@@ -39,7 +39,7 @@ const SR = require('../store-read.js');
 const PROXY_NAME = 'vibespace-instance';
 const SUB_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 // NO SIGN-IN, NO PUBLIC ADDRESS (主开发 r19339). The question stands where every publish meets (doPublish), and before an address that stands is handed to a machine that pairs (ensurePublished): that road
-// never asked it, and a start published again what a hub without a password still had. An address that stands already is no new one: a machine may still be paired by it, and what is open is said. A sign-in is not taken away while the address stands (src/auth.js asks `standing`). Where it went away all the same (its file,
+// never asked it, and a start published again what a hub without a password still had. An address that stands already is no new one: it is not taken down, a machine may be paired by it, and what is open is said; only the road that would publish it refuses. A sign-in is not taken away while the address stands (src/auth.js asks `standing`). Where it went away all the same (its file,
 // the environment), the start publishes nothing, the row says so (`open`) and one For-you item; only a person's Unmap takes the address down: a paired machine may dial in by it
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs)
 const noSignIn = () => Object.assign(new Error('publishing the whole instance would expose it to the internet with NO login — turn on a password or SSO in Settings first'), { code: 'publish_no_sign_in', status: 409 });
@@ -85,10 +85,13 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
   // status(undefined) — a `providerId` the object server.js hands this module never had — and the catch said «not configured»)
   const frp = () => { if (!plugins) return null; try { return plugins.relayStatus(); } catch (e) { return { readError: String((e && e.message) || e) }; } };
 
+  /** is this VibeSpace's address left out of the relay client that runs (leaveOut), for want of a sign-in? Down until one is on; still the person's to unmap */
+  const leftOutNow = () => !!state.url && !!state.waits && (signInUnread() || !authEnabled());
   /** The effective address + WHERE it came from. An `auto` publish is visible
    *  but never outranks the configured setting (see the header). */
   function effective() {
-    if (state.url && state.desired) return { url: state.url.replace(/\/+$/, ''), source: 'frp' };
+    const up = !!state.url && !leftOutNow();   // r19363: an address the relay client's start left out leads nowhere
+    if (up && state.desired) return { url: state.url.replace(/\/+$/, ''), source: 'frp' };
     const s = settingUrl();
     if (s) return { url: s.replace(/\/+$/, ''), source: 'setting' };
     const e = envUrl();
@@ -97,16 +100,16 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
     // everything the operator declared, before an auto publish; the auto-graduation gate does not count it (server.js)
     const h = (() => { try { return httpsUrl() || null; } catch { return null; } })();
     if (h) return { url: h.replace(/\/+$/, ''), source: 'https' };
-    if (state.url) return { url: state.url.replace(/\/+$/, ''), source: 'frp-auto' };
+    if (up) return { url: state.url.replace(/\/+$/, ''), source: 'frp-auto' };
     return { url: null, source: null };
   }
   const url = () => effective().url;
   let publishing = 0, waitsSignIn = false, waitSaid = false;   // a publish out at the relay · a start that did not publish for want of a sign-in, and whether the journal has it
   /** VibeSpace's own port as a row of Ports (src/port-forward.js publishesHub): true · 'owed' · false · null, nobody can say */
   const portRow = () => { try { return portAtRelay(); } catch { return null; } };
-  const relayThere = () => { const f = plugins ? frp() || {} : {}; return !!(f.configured || f.vaultLocked || f.readError); };   // without a relay there is no address
+  const relayThere = () => { const f = plugins ? frp() || {} : {}; return !!(f.configured || f.vaultLocked || f.readError || f.running || f.heldElsewhere); };   // without a relay there is no address (a client that still runs is one)
   /** has this VibeSpace a public address at the relay, as far as this hub knows: true (it stands, or a publish is out; or its own port has one) · 'owed', the relay has not confirmed its removal · false · null, nobody can say (a file is held, or was damaged and so says nothing) */
-  const standing = () => { const p = portRow(); if (publishing > 0 || p === true || (state.url && !state.unpublishOwed)) return true; return state.url || p === 'owed' ? 'owed' : hold.held() || p === null || (lost && relayThere()) ? null : false; };
+  const standing = () => { const p = portRow(); if (publishing > 0 || p === true || (state.url && !state.unpublishOwed)) return true; return state.url || p === 'owed' ? 'owed' : hold.held() || ((p === null || lost) && relayThere()) ? null : false; };
   /** no sign-in is on, and that is known: a start may still be asking for it (`signInUnread`), and the hub is closed until then */
   const noSignInOn = () => !signInUnread() && !authEnabled();
   const open = () => !!state.url && noSignInOn();
@@ -114,7 +117,7 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
    *  sign-in is on, or not known yet: what it leaves out, this VibeSpace's port and the names that stand for it; else null. `waits`, kept in the file: the address comes back with the sign-in (restore) */
   function leaveOut() {
     if (authEnabled() && !signInUnread()) return null;
-    if (state.url && !state.unpublishOwed && !state.waits) { state.waits = true; save(); }   // (one the person took down does not come back)
+    if (state.url && !state.unpublishOwed && !state.waits) { state.waits = true; save(); emit(); }   // (one the person took down does not come back)
     if (hold.held()) leftUnread = true;   // its file is not read yet: judged at the lift
     let names = []; try { names = portNames() || []; } catch { }
     return { port: Number(port), names: [PROXY_NAME, ...names] };
@@ -133,6 +136,7 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
       frpConfigured: !!f.configured, frpMissing: f.missing || [], frpVaultLocked: !!f.vaultLocked, frpReadError: f.readError || null, subDomainHost: f.subDomainHost || null,
       authEnabled: !!authEnabled(),
       open: open(),   // published, and no sign-in is on (r19339)
+      leftOut: leftOutNow(),   // …and down now: the relay client was started without it (r19363)
       published: !!state.url, desired: !!state.desired, auto: !!state.auto,
       url: state.url || null, sub: state.sub || f.selfDialSub || null, at: state.at || null, error: state.error || null,
       settingUrl: settingUrl(), envUrl: envUrl(),

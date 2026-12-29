@@ -217,11 +217,13 @@ function baseOfDialedHost(host, pairedBase = '') {
  * said so) | claim-held (verify-r6 L1: the same guess for a device whose only statement is a claim) | first-reachable
  * | only-loopback | none. Never throws.
  */
-function dialDefaultChoice({ candidates = [], dial = null, relayPublishable = false } = {}) {
+function dialDefaultChoice({ candidates = [], dial = null, relayPublishable = false, relayLeftOut = null } = {}) {
   const rows = Array.isArray(candidates) ? candidates.filter((c) => c && c.base) : [];
   const pick = (base, why) => {
     const a = authorityOf(base);
     const row = rows.find((c) => c.base === base) || (a ? rows.find((c) => authorityOf(c.base) === a) : null);
+    // 主开发 r19363: this VibeSpace's own address at the relay, down for want of a sign-in: the row that publishes it again, whose press says so, never the dead address typed into Custom…
+    if (!row && relayPublishable && relayLeftOut && a && authorityOf(relayLeftOut) === a) return { kind: 'relay-publish', why };
     return row ? { kind: 'row', base: row.base, why } : { kind: 'custom', value: base, why };
   };
   const d = dial && typeof dial === 'object' ? dial : null;

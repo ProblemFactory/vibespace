@@ -473,7 +473,7 @@ class Auth {
     const off = this._declared().turnOff; if (off) return off;
     if (this._clerk?.enabled || typeof this.published !== 'function') return null;
     let up = null; try { up = this.published(); } catch { }
-    return up === false ? null : up === 'owed' ? { code: 'signin-published-owed', why: 'the relay has not confirmed yet that this VibeSpace\'s public address is down (Ports says why): its password stays until it does' } : up ? { code: 'signin-published', why: 'this VibeSpace has a public address: unmap it first (Ports), then remove the password' } : { code: 'signin-published-unknown', why: 'it cannot be told right now whether this VibeSpace has a public address: try again in a few minutes' };
+    return up === false ? null : up === 'owed' ? { code: 'signin-published-owed', why: 'the relay has not confirmed yet that this VibeSpace\'s public address is down (Ports says why): its password stays until it does' } : up ? { code: 'signin-published', why: 'this VibeSpace has a public address: unmap it first (Ports), then remove the password' } : { code: 'signin-published-unknown', why: 'it cannot be told whether this VibeSpace has a public address (Ports says why): try again in a few minutes; if it stays so, restart VibeSpace, or publish it once and unmap it again' };
   }
   _signInMoved() { try { if (this.onSignInMoved) this.onSignInMoved(); } catch { } }
 

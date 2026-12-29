@@ -397,12 +397,14 @@ module.exports = {
      *  read (not LOCKED), the file is rewritten (the template; the old bytes overwritten) and a frpc running on it restarted
      *  onto the env road — at the boot replay and at every open of the vault. → whether it scrubbed one. */
     const frpScrubConf = () => {
+      if (restarting || swapping) return false;   // r19363: the start behind the stop writes it anew, and asks first which relay the last client had
       let text = '';
       try { text = fs.readFileSync(frpConf(), 'utf-8'); } catch { return false; }
       if (!/^auth\.token = "(?!\{\{)/m.test(text)) return false;
       if (frpCfg().vaultLocked || !frpConfigured()) return false;   // the token cannot be read now: the next open scrubs it
       if (frpDaemonPid() && !ownRunPid()) return false;   // B-1217: another instance's run holds the folder — its config is left alone
-      const running = !!frpDaemonPid();
+      const running = !!frpDaemonPid(), c = frpCfg();
+      if (running && relayIn(text) !== `${c.serverAddr}:${c.serverPort}`) { restartSoon({}, 'its config held the token, and its relay changed'); return true; }   // r19363: the start writes the file anew, behind the question
       if (running) { try { verbs.stop(); } catch { } }
       frpWriteConf();
       if (running) { try { verbs.start(); } catch (e) { console.warn('[plugins] frp: the relay did not restart after its config was scrubbed:', e.message); } }
@@ -659,10 +661,11 @@ module.exports = {
       if (frpDaemonPid() && !ownRunPid()) { heldRestart(opts, why); return Promise.resolve(); }   // B-1217: another instance's run is never restarted from here; r2638: one whose owner is not yet known — held
       const pid = frpDaemonPid();
       try { verbs.stop(); } catch { }
-      restarting = (async () => {
+      restarting = Promise.resolve().then(async () => {   // (a turn later: `restarting` stands when leaveOut looks at it)
         for (let i = 0; pid && i < 60 && pidAlive(pid) && pidCmdline(pid).includes('frpc'); i++) await new Promise((r) => setTimeout(r, 50));
+        await leaveOut();
         verbs.start(opts);
-      })().catch((e) => console.warn(`[plugins] frp: the relay did not restart (${why}):`, e.message)).finally(() => { restarting = null; });
+      }).catch((e) => console.warn(`[plugins] frp: the relay did not restart (${why}):`, e.message)).finally(() => { restarting = null; });
       return restarting;
     };
     let watch = null;
@@ -685,12 +688,18 @@ module.exports = {
       if (sub && p.frpcIdentity === 'instance') { const r = relayRead().rec; if (r && r.token && !r.subdomains.includes(sub)) { try { relayWrite(RT.withSub(r, sub)); } catch (e) { console.warn('[plugins] frp: the relay record kept no subdomain:', e.message); } } }
       retireLegacy();
     };
+    /** the relay a config names, «address:port»: frpc.toml is written by a start alone, so it names the one its client was started with */
+    const relayIn = (text) => { const a = /^serverAddr = "([^"\n]*)"$/m.exec(text), p = /^serverPort = (\d+)$/m.exec(text); return a && p ? `${a[1]}:${p[1]}` : null; };
+    /** does the next start go to another relay than the last client's? A config that cannot be read says nothing: yes, so that the question is asked */
+    const elsewhere = async () => { let was = null; try { was = relayIn(await fs.promises.readFile(frpConf(), 'utf8')); } catch { } const c = frpCfg(); return was !== `${c.serverAddr}:${c.serverPort}`; };   // (the settings last: they may have moved while the file was read)
     /** 主开发 r19339: NO SIGN-IN, NO PUBLIC ADDRESS. A client that starts where none ran serves every file of this folder again, VibeSpace's own too, though nobody published it. So the files that put VibeSpace itself up
      *  go first while no sign-in is on (`opts.ownAddressOff`, the hub's: its port and the names that stand for it; null: a sign-in is on). Told by the port a file leads to, whoever wrote it; by its name only where it is
-     *  not another hub's. A publish writes them anew. One that cannot be removed: the client is not started. A RESTART of a client that ran does not ask: what stands is taken down only by a person */
+     *  not another hub's. A publish writes them anew. One that cannot be removed: the client is not started. A RESTART of a client that ran does not ask, but where it goes to another relay (r19363): what stands is taken down only by a person */
     const leaveOut = async () => {
-      const off = h.opts && typeof h.opts.ownAddressOff === 'function' ? h.opts.ownAddressOff() : null;
-      if (!off || frpDaemonPid() || restarting || swapping) return;   // (between the end and the start of a restart none runs, and what stood still stands)
+      // (between the end and the start of a restart none runs. Onto the same relay what stood still stands; onto ANOTHER one it went with the old, and what would come up there is an address nobody published: 主开发 r19363)
+      if (restarting || swapping ? !(await elsewhere()) : frpDaemonPid()) return;
+      const off = h.opts && typeof h.opts.ownAddressOff === 'function' ? h.opts.ownAddressOff() : null;   // asked last: the hub notes that its address is left out (`waits`)
+      if (!off) return;
       try { await leftOut(off); } catch (e) { throw Object.assign(new Error(`VibeSpace's own public address could not be left out of the relay client's start (${(e && e.code) || 'an error'}), and no sign-in is on: the client was not started`), { code: 'relay_own_address' }); }
     };
     const leftOut = async (off) => {
@@ -701,7 +710,7 @@ module.exports = {
         const m = OWNER_RE.exec(text), at = /^localPort = (\d+)$/m.exec(text);
         if (!(at && Number(at[1]) === off.port) && !(off.names.includes(n.slice(0, -5)) && (!m || (hub && m[1] === hub)))) continue;
         if (!h.opts.ownAddressOff()) break;   // a sign-in came on meanwhile: a file may be its publish's
-        await fs.promises.unlink(path.join(dir, n)); left++;
+        try { await fs.promises.unlink(path.join(dir, n)); left++; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }   // (gone already: another start asked in the same moment)
       }
       if (left) console.log(`[plugins] frp: VibeSpace's own public address is left out of this start (${left} file(s)): no sign-in is on`);
     };
@@ -847,7 +856,7 @@ module.exports = {
       },
       /** a relay row changed (the settings store's write hook): a running relay restarts into it */
       applySettings() {
-        if (ownRunPid()) { swapping = true; try { verbs.stop(); } catch { } setTimeout(() => { swapping = false; try { verbs.start(); } catch { } }, 800); }   // B-1217: its own run only
+        if (ownRunPid()) { swapping = true; try { verbs.stop(); } catch { } setTimeout(async () => { try { await leaveOut(); verbs.start(); } catch (e) { if (e && e.code === 'relay_own_address') console.warn(`[plugins] frp: ${e.message}`); } finally { swapping = false; } }, 800); }   // B-1217: its own run only
         else heldRestart({}, 'a settings change');   // r2638: its folder still being read — held, applied when the answer makes it its own
       },
 
@@ -861,7 +870,7 @@ module.exports = {
         // minute look runs: no forward asking within WANT_MS (the addresses turned off, the forwards removed) closes it by itself; a cause
         // that still stands is met by the sweep well inside the bound (no flap)
         try { if (h.peek().relayUnprovenSaid) { unprovenAskAt = Date.now(); unprovenTicking(true); judgeAttended(); } } catch (e) { console.warn('[plugins] frp: the standing unproven notice was not judged at the start:', e && e.message); }
-        if (restarting) return;   // a relay restart in flight starts it
+        if (restarting || swapping) return;   // a relay restart in flight starts it
         try { frpScrubConf(); } catch (e) { console.warn('[plugins] frp: the config scrub failed:', e.message); }
         try { if (relayAdopt()) return; } catch (e) { console.warn('[plugins] frp: the relay identity was not adopted:', e.message); }
         if (ownRunPid()) watchLogin(true);   // a frpc a previous life started: its login is watched again (B-1217: its own run only)

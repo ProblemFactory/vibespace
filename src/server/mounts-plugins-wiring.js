@@ -1134,14 +1134,14 @@ app.get('/api/device/dial-addresses', (req, res) => {
     const DF = require('../dial-facts.js');
     const deviceId = DF.deviceIdOf(req.query.device); // THE one name rule
     const origin = req.headers.origin || require('../write-origin.js').ownOriginOf(req.headers, { encrypted: !!(req.socket && req.socket.encrypted) }); // the request's own origin: THE one rule (lane owner-write-origin)
-    let relay = null, relayPublishable = false;
-    try { const st = instanceUrl?.status?.() || {}; relay = st.effectiveUrl || null; relayPublishable = !!(st.frpConfigured && !st.published && !relay); } catch { }
+    let relay = null, relayPublishable = false, relayLeftOut = null;
+    try { const st = instanceUrl?.status?.() || {}; relay = st.effectiveUrl || null; relayPublishable = !!(st.frpConfigured && (!st.published || st.leftOut) && !relay); relayLeftOut = st.leftOut ? st.url : null;   /* r19363: one that is left out can be asked for again, and the press hears why it is down */ } catch { }
     // verify-r4 F3: the address this server's SOCKET is bound to (not the addresses the machine has) decides which
     // interface rows a device can reach — HOST=127.0.0.1 ("local-only", README) used to list four addresses that all
     // refused the connection, the tailnet one checked
     const bind = (() => { try { const a = server && typeof server.address === 'function' ? server.address() : null; return a && typeof a === 'object' && a.address ? a.address : (HOST || null); } catch { return HOST || null; } })();
     const candidates = DF.dialAddressCandidates({ origin, relay, hostname: os.hostname(), interfaces: os.networkInterfaces(), port: PORT, deviceId: deviceId || 'DEVICE', bind });
-    res.json({ candidates, deviceId, relayPublishable, listen: { address: bind, loopbackOnly: DF.bindAdmits(bind).loopbackOnly } });
+    res.json({ candidates, deviceId, relayPublishable, relayLeftOut, listen: { address: bind, loopbackOnly: DF.bindAdmits(bind).loopbackOnly } });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 // ② THE ONLY MINTER, called by two buttons ("Create pairing", "Generate a new command") — opening a dialog never

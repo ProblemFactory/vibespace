@@ -42,7 +42,7 @@ let seq = 0;
  * The address radio group. → `{el, value(): {base, viaRelay} | {error}, focus()}`. PURE dialDefaultChoice picks the checked row.
  * `relayPublishable` adds the "Publish through the relay and use that address" row (viaRelay on Generate).
  */
-export function dialAddressPicker({ candidates = [], relayPublishable = false, deviceId = 'DEVICE', onChange = null, dial = null, online = false, listen = null } = {}) {
+export function dialAddressPicker({ candidates = [], relayPublishable = false, relayLeftOut = null, deviceId = 'DEVICE', onChange = null, dial = null, online = false, listen = null } = {}) {
   const name = `dap-${++seq}`;
   const root = document.createElement('div');
   root.className = 'dap';
@@ -116,7 +116,7 @@ export function dialAddressPicker({ candidates = [], relayPublishable = false, d
   // through since the current command, else the one that command was made for (naive-user N-sheet: the sheet checked
   // the browser's origin and "Generate" moved a working device onto it); for a new one the first row a device
   // elsewhere can reach — never a loopback row while another exists (N-loop)
-  const first = dialDefaultChoice({ candidates, dial, relayPublishable });
+  const first = dialDefaultChoice({ candidates, dial, relayPublishable, relayLeftOut });
   const own = first.why === 'connected' || first.why === 'paired' || first.why === 'unstated' || first.why === 'claim-held';
   if (first.kind === 'custom') {
     // the device's own address no row names, or (verify-r4 F3) nothing another device can reach: Custom… — empty then

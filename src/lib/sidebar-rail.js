@@ -1087,11 +1087,11 @@ export function installSidebarRail(Sidebar) {
       // of the feature is that the setting survives underneath
       const note = document.createElement('div');
       note.className = 'ports-instance-note';
-      if (st.published && st.desired) {
+      if (st.published && st.desired && !st.leftOut) {
         note.textContent = st.settingUrl
           ? tr('Used as this instance\'s address everywhere; the configured {url} is kept and restored when you unmap', { url: st.settingUrl })
           : tr('Used as this instance\'s address everywhere (reverse mounts, agent installs, page links)');
-      } else if (st.published && st.auto) {
+      } else if (st.published && st.auto && !st.leftOut) {
         note.textContent = tr('Published automatically for a remote agent install — not used as this instance\'s address');
       } else if (st.settingUrl) {
         note.textContent = tr('Currently using the configured address: {url}', { url: st.settingUrl });
@@ -1099,7 +1099,7 @@ export function installSidebarRail(Sidebar) {
         note.textContent = tr('No public address configured — links fall back to the address each browser is using');
       }
       sec.appendChild(note);
-      if (st.open) sec.appendChild(Object.assign(document.createElement('div'), { className: 'ports-instance-note ports-instance-err', textContent: tr('No sign-in is on: while this address is up, whoever knows it gets in. VibeSpace does not publish it again. Set a password (⚙ → System → “Set password…”), or unmap it here.') }));   // r19339
+      if (st.open) sec.appendChild(Object.assign(document.createElement('div'), { className: 'ports-instance-note ports-instance-err', textContent: st.leftOut ? tr('This address is down now: no sign-in is on, so the relay client left it out when it started. VibeSpace publishes it again when a sign-in is on. Set a password (⚙ → System → “Set password…”), or unmap it here.') : tr('No sign-in is on: while this address is up, whoever knows it gets in. VibeSpace does not publish it again. Set a password (⚙ → System → “Set password…”), or unmap it here.') }));   // r19339
       if (st.error) {
         const err = document.createElement('div');
         err.className = 'ports-instance-note ports-instance-err';

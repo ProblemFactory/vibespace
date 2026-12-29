@@ -121,6 +121,9 @@ console.log('naive-user N-loop: a loopback address is the LAST row and never the
   // verify-r4 F3: nothing another device can reach ⇒ never a loopback row checked (was: "that row — a device on this very machine")
   eq(DF.dialDefaultChoice({ candidates: [{ base: 'http://127.0.0.1:1', loopback: true }] }), { kind: 'custom', value: '', why: 'only-loopback' }, 'F3: only loopback rows ⇒ Custom… EMPTY (the loopback row stays pickable, never checked for a device elsewhere)');
   eq(DF.dialDefaultChoice({ candidates: [{ base: 'http://127.0.0.1:1', loopback: true }], relayPublishable: true }), { kind: 'relay-publish', why: 'first-reachable' }, 'F3: …the relay-publish row when the relay can publish this server');
+  { const DEAD = 'https://box.relay.example', at = (more) => DF.dialDefaultChoice({ candidates: pub, dial: { mintedBase: DEAD }, relayPublishable: true, ...more });   // 主开发 r19363
+    eq(at({ relayLeftOut: DEAD + '/' }), { kind: 'relay-publish', why: 'paired' }, 'r19363: a machine paired by this VibeSpace\'s address at the relay, which is down for want of a sign-in: the row that publishes it again is checked, and its press says why');
+    eq([at({}), at({ relayLeftOut: 'https://other.relay.example/' })], [{ kind: 'custom', value: DEAD, why: 'paired' }, { kind: 'custom', value: DEAD, why: 'paired' }], 'r19363 CONTROL: not told so, or of another address, the dead one stands in Custom…, and Generate would make a command on it'); }
   eq(DF.dialDefaultChoice({ candidates: pub, relayPublishable: true }), { kind: 'row', base: 'https://ws.example.com', why: 'first-reachable' }, 'F3: a reachable row still wins over publishing to the relay');
   eq(DF.dialDefaultChoice({}), { kind: 'custom', value: '', why: 'none' }, 'no row ⇒ Custom…');
 }
@@ -147,7 +150,7 @@ console.log('verify-r4 F3: a row only for an address the server\'s SOCKET accept
   const pk3 = fs.readFileSync(path.join(REPO, 'src/lib/dial-address-picker.js'), 'utf8');
   const sm3 = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
   ok(gateOf(/const a = server && typeof server\.address === 'function' \? server\.address\(\) : null;/.test(wSrc3)) && gateOf(/deviceId: deviceId \|\| 'DEVICE', bind \}\);/.test(wSrc3)) && verdictOf(/listen: \{ address: bind, loopbackOnly: DF\.bindAdmits\(bind\)\.loopbackOnly \}/.test(wSrc3)), 'F3 wiring: the address route reads the socket\'s bound address and hands it to the candidates; answers `listen`');
-  ok(gateOf(/const first = dialDefaultChoice\(\{ candidates, dial, relayPublishable \}\);/.test(pk3)) && gateOf(/if \(listen && listen\.loopbackOnly\)/.test(pk3)) && (sm3.match(/listen: a\.listen \|\| null/g) || []).length === 2, 'F3 wiring: the picker says a loopback-only server in words (both dialogs pass `listen`) and asks the default with relayPublishable');
+  ok(gateOf(/const first = dialDefaultChoice\(\{ candidates, dial, relayPublishable, relayLeftOut \}\);/.test(pk3)) && gateOf(/if \(listen && listen\.loopbackOnly\)/.test(pk3)) && (sm3.match(/listen: a\.listen \|\| null/g) || []).length === 2, 'F3 wiring: the picker says a loopback-only server in words (both dialogs pass `listen`) and asks the default with relayPublishable');
 }
 console.log('naive-user N-sheet: a paired device\'s sheet checks the device\'s OWN address');
 {
@@ -211,7 +214,7 @@ console.log('naive-user N-sheet: a paired device\'s sheet checks the device\'s O
   ok(verdictOf(/hosts\.noteDial\(deviceId, 'minted', \{ host, base \}\)/.test(dpSrc)), 'wiring: the ONE minter hands the base to noteDial');
   ok(gateOf(/agentdMintDialPair\(deviceId, \{ host: DF\.hostOf\(dialUrl\), base, keepLink: pushV\.push, by: actBy, from: [^}]*\}\)/.test(wSrc)) && verdictOf(/agentdMintDialPair\(gradDevice, \{ host: require\('\.\.\/dial-facts\.js'\)\.hostOf\(dialUrl\), base, by, from \}\)/.test(wSrc)), 'wiring: both mint sites (the dial-pair route, graduate-dial) pass the base');
   ok(gateOf(/dial: existing \? \(h\.dial \|\| \{\}\) : null/.test(smSrc)) && verdictOf(/dial: h\.dial \|\| null/.test(smSrc)), 'wiring: the pairing sheet and the graduate dialog hand the device\'s dial facts to the picker (verify-r5 C3: a paired device with none yet hands `{}` — a paired device, never read as a new one)');
-  ok(verdictOf(/const first = dialDefaultChoice\(\{ candidates, dial, relayPublishable \}\);/.test(pkSrc)), 'wiring: the picker checks PURE dialDefaultChoice({candidates, dial, relayPublishable})');
+  ok(verdictOf(/const first = dialDefaultChoice\(\{ candidates, dial, relayPublishable, relayLeftOut \}\);/.test(pkSrc)), 'wiring: the picker checks PURE dialDefaultChoice({candidates, dial, relayPublishable, relayLeftOut})');
   // verify-r4 F1: the DEVICE states the address it dials on every attempt; the gate keeps it apart from the Host header
   const adSrc = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
   ok(verdictOf(/DF\.dialHeadersOf\(\{ streak: status\.streak \|\| 0, lastFail: status\.lastFail, version: VERSION, boot: BOOT_ID, dialUrl: cfg\.url[, }]/.test(adSrc)), 'F1 wiring: the daemon\'s every dial attempt states its dial URL\'s base (x-vibespace-dial-base)');

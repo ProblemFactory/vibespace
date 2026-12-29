@@ -2904,7 +2904,7 @@ export function installSidebarMounts(Sidebar) {
       let picker = null;
       try {
         const a = await api(`/api/device/dial-addresses?device=${encodeURIComponent(existing ? h.deviceId : 'DEVICE')}`);
-        picker = dialAddressPicker({ candidates: a.candidates || [], relayPublishable: !!a.relayPublishable, listen: a.listen || null, deviceId: existing ? h.deviceId : 'DEVICE', dial: existing ? (h.dial || {}) : null, online: !!(existing && (h.online || h.dialLive)), onChange: () => { err.textContent = ''; } }); // naive-user N-sheet: the device's own address checked (verify-r4 F1: as the device states it; the tense = the link's)
+        picker = dialAddressPicker({ candidates: a.candidates || [], relayPublishable: !!a.relayPublishable, relayLeftOut: a.relayLeftOut || null, listen: a.listen || null, deviceId: existing ? h.deviceId : 'DEVICE', dial: existing ? (h.dial || {}) : null, online: !!(existing && (h.online || h.dialLive)), onChange: () => { err.textContent = ''; } }); // naive-user N-sheet: the device's own address checked (verify-r4 F1: as the device states it; the tense = the link's)
         pickHost.textContent = '';
         pickHost.appendChild(picker.el);
         go.disabled = false;
@@ -3014,7 +3014,7 @@ export function installSidebarMounts(Sidebar) {
       body.appendChild(pickHost);
       let picker = null;
       api(`/api/device/dial-addresses?device=${encodeURIComponent(h.deviceId || ('grad-' + h.id))}`).then((a) => {
-        picker = dialAddressPicker({ candidates: a.candidates || [], relayPublishable: !!a.relayPublishable, listen: a.listen || null, deviceId: h.deviceId || ('grad-' + h.id), dial: h.dial || null, online: !!h.dialLive });
+        picker = dialAddressPicker({ candidates: a.candidates || [], relayPublishable: !!a.relayPublishable, relayLeftOut: a.relayLeftOut || null, listen: a.listen || null, deviceId: h.deviceId || ('grad-' + h.id), dial: h.dial || null, online: !!h.dialLive });
         pickHost.textContent = ''; pickHost.appendChild(picker.el);
       }).catch((e) => { pickHost.textContent = tr('Could not list this server’s addresses: {why}', { why: e.message || '' }); });
       const err = document.createElement('div'); err.className = 'tiny device-pair-err'; err.style.margin = '6px 0'; body.appendChild(err);
