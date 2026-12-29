@@ -109,7 +109,7 @@ function door(session, id, msg, { feedLive, serverSetting = settingOf, adapterRe
     taken: (why) => { if (why === 'replaced') waiting.get(session)?.delete(rid); else card(); } };   // off before it went (主开发 r15374): by a Deny on its card ⇒ that one answers; by a Stop ⇒ the card asks
   // THE one answer path (permission-answer.js), reached through helper-asks like every other answer
   const r = require('./helper-asks').answerUnasked(session, { requestId: v.requestId, approved: true, toolInput: v.input }, { adapterRegistry, feedLive, sessionId: id, told });
-  if (!r.ok) { try { log.warn(`[bypass] auto-allow could not answer ${v.tool} (${r.why}) — the card asks instead`); } catch { } return false; }
+  if (!r.ok) { try { log.warn(`${v.own ? '[own-call]' : '[bypass] auto-allow'} could not answer ${v.tool} (${r.why}) — the card asks instead`); } catch { } return false; }
   if (r.held) { if (!waiting.has(session)) waiting.set(session, new Set()); waiting.get(session).add(rid); }
   return true;
 }
@@ -122,7 +122,7 @@ function writeDown(session, id, v, { feedLive, log }) {
   const mark = { type: 'system', subtype: 'vs_auto_allow', request_id: v.requestId, tool_use_id: v.toolUseId, agent_id: v.agentId,
     tool: v.tool, reason_type: v.reasonType, reason: v.reason, head: v.head, input, ...(v.own ? { own: true } : {}), at: Date.now() };
   session.buffer = trimRing(session.buffer + JSON.stringify(mark) + '\n', session, id);
-  try { if (typeof feedLive === 'function') feedLive(session, mark); } catch (e) { try { log.warn(`[bypass] the auto-allow line was not drawn: ${e.message}`); } catch { } }
+  try { if (typeof feedLive === 'function') feedLive(session, mark); } catch (e) { try { log.warn(`${v.own ? '[own-call] its mark' : '[bypass] the auto-allow line'} was not drawn: ${e.message}`); } catch { } }
   try { log.log(`${v.own ? '[own-call] answered' : '[bypass] auto-allow'} ${JSON.stringify({ op: v.own ? 'own-call' : 'auto-allow', session: id, tool: v.tool, reasonType: v.reasonType, head: redactSecrets(v.head).text, helper: !!v.agentId })}`); } catch { }
   if (!v.own) try { global.__vsEvent?.('bypass-auto-allow', String(v.reasonType || 'none').slice(0, 40)); } catch { }
 }

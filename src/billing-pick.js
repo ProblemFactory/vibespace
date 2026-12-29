@@ -82,6 +82,12 @@ function ownSettingsPathOf(cwd, ownFile = null) {
   const f = typeof ownFile === 'string' ? ownFile.trim() : '';
   return !f ? null : f.startsWith('/') ? f : base ? `${base}/${f}` : null;
 }
+/** WHERE A HELPER OF THIS START IS LOOKED FOR → { cwd, ownFile } as the fact's read takes them. `apart`: the chat runs without what its folder brings (row B-d4c0), so its program never reads the folder's own two files nor the repository's, and a helper named there sets nothing aside: the folder is
+ *  not named, and the person's own file by its whole path. One written with a «~» needs the folder to be placed (both files it could be), so there the folder is read along */
+function helperPlaces({ cwd, ownFile = null, apart = false }) {
+  const own = typeof ownFile === 'string' ? ownFile.trim() : ''; if (!apart || own.startsWith('~')) return { cwd, ownFile };
+  const at = own ? ownSettingsPathOf(cwd, own) : null; return own && !at ? { cwd, ownFile } : { cwd: null, ownFile: at };
+}
 // B-e7c0: ownSettingsOf / MERGE_DROPS_KEYS live in src/settings-merge.js (PURE — the one merge a paired machine's agent runs too)
 
 /** THE FACT, on this machine: the CLI's settings file as read (`text`; `missing` = no such file) → true / false / null — the ONE rule
@@ -121,4 +127,4 @@ function helperNotice({ name, account, accountId, host = null, hostId = null, pr
 }
 
 const { ownSettingsOf, MERGE_DROPS_KEYS, LAYER_MAX, MERGE_SID_RE, DEVICE_MERGE_MS, layerRefusal, deviceMergeOf, settingsLayerOf, withSettingsPath } = require('./settings-merge.js');   // re-exported: one spelling
-module.exports = { LAYER_MAX, MERGE_SID_RE, DEVICE_MERGE_MS, layerRefusal, deviceMergeOf, settingsLayerOf, withSettingsPath, setsHelperAside, settingsFileOf, startFilesOf, nodeAt, ownSettingsPathOf, ownSettingsOf, MERGE_DROPS_KEYS, combinedFact, namesHelper, localHelperFact, remoteHelperFact, SETTINGS_READ_MAX, HELPER_SET_ASIDE, noticeKey, helperNotice };
+module.exports = { LAYER_MAX, MERGE_SID_RE, DEVICE_MERGE_MS, layerRefusal, deviceMergeOf, settingsLayerOf, withSettingsPath, setsHelperAside, settingsFileOf, startFilesOf, nodeAt, ownSettingsPathOf, helperPlaces, ownSettingsOf, MERGE_DROPS_KEYS, combinedFact, namesHelper, localHelperFact, remoteHelperFact, SETTINGS_READ_MAX, HELPER_SET_ASIDE, noticeKey, helperNotice };

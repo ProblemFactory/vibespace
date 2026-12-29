@@ -846,6 +846,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               break;
             }
           }
+          // row B-5418: a team's member does no more unasked than its lead may. BEFORE ITS FOLDER IS JUDGED: that door steps aside for a start whose own arguments say which settings files are read (`--setting-sources`), and this rule may leave those out
+          if (!data.fork) { if (data.resume && data.resumeId && !ws._headless) await require('./server/conversation-ops.js').teamResumes(data, { person: ws._personPage === true, adapter }); }
           // WHAT THE FOLDER BRINGS OF ITS OWN (src/server/folder-door.js): how this chat starts in it is settled here, before anything of it stands. A person who opens it may be asked first; the page sends the same start again with the answer
           // (`folderAnswer`). Not for the way back into a program that runs: nothing starts there
           data._folder = null;
@@ -987,8 +989,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             console.log(`[session] a fork of ${backend} ${String(data.resumeId).slice(0, 8)}: permission=${b.runs || '∅'}(${b.from})${b.keeps ? ' and what of its tools narrows' : ''}`);
           }
           // ROW B-4492 (主开发 r16952 / r16957): A STRICTER MODE A PERSON PICKED BY HAND WINS OVER THE INSTANCE'S «Default extra args», at every road that starts a conversation or starts it again: they end here
-          else { if (data.resume && data.resumeId && !ws._headless) await require('./server/conversation-ops.js').teamResumes(data, { person: ws._personPage === true, adapter });   // row B-5418: a team's member does no more unasked than its lead may
-          Object.assign(data, require('./server/hand-mode.js').atStart(data, { before: from, person: ws._personPage === true, strictest: SP.strictestPermission || '', adapter, ownArgs: () => {
+          else { Object.assign(data, require('./server/hand-mode.js').atStart(data, { before: from, person: ws._personPage === true, strictest: SP.strictestPermission || '', adapter, ownArgs: () => {
             try { return settingsHeldNow() ? null : harnessDeclares(backend, 'defaultExtraArgs') ? String(harnessSetting(backend, 'defaultExtraArgs') ?? '') : ''; } catch { return null; }
           } })); }
           const startRan = WINDOWS.startAsRan(startAsked, data);   // row B-0848: …and as these rules left it
@@ -1512,7 +1513,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const ownRead = {};   // B-e7c0: the fact's read of the person's own file leaves its text here (this start's)
           const helperFact = () => (helperFactP = helperFactP || readHelperFact({ hostId: data.hostId || null, by: pressedBy(ws, data), backend, creds: harness && harness.creds, sink: ownRead,
             env: { ...agentEnv(), ...((spawnAccount && spawnAccount.localEnv) || {}) },
-            cwd, ownFile: typeof adapter.ownSettingsFile === 'function' ? adapter.ownSettingsFile(extraArgs) : null }));
+            ...BILLPICK.helperPlaces({ cwd, ownFile: typeof adapter.ownSettingsFile === 'function' ? adapter.ownSettingsFile(extraArgs) : null, apart: !!data._folder && require('./server/folder-door.js').leftOut(data._folder.v) }) }));
           // (an ADOPTED process — keeperSid known here — keeps the argv it started with: nothing is asked, and its record reads the file as
           // GOVERNING — false — so no later push to the running CLI writes over a file it may hold; its reader's m1)
           const keyHelperNamed = keyHelperOff && typeof adapter.ownSettingsFile === 'function' && adapter.ownSettingsFile(extraArgs) !== null ? (data.keeperSid ? false : await helperFact()) : undefined;
@@ -2516,7 +2517,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           activeSessions.set(id, session);
           require('./server/boot-restore.js').windowStands(session);   // row B-1137: a window of this conversation that a silent machine kept from coming back at this hub's start comes back no more: what it held is judged now
           if (data._folder) require('./server/folder-door.js').installed().stands(id, data._folder.s, data._folder.v);   // row B-d4c0
-
           const led = OPS.leadBegins(data, id);   // row B-5418: the team of this press has its lead from here on
           if (chainOpen) require('./server/conversation-ops.js').typedRun.notes(session, chainOpen);   // (behind the window: whatever becomes of that note, a program that runs has one)
           // row B-a2bc: THE ACCOUNT A PERSON NAMED FOR THIS START IS SAVED HERE, by the hub, and the answer says so: the page saved it only where it heard that the start stands, and a socket that drops for two seconds was enough to lose it. Only where this run is on that very account
@@ -2988,7 +2988,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
           ws.send(JSON.stringify({
             type: 'created', sessionId: id, name: session.name, cwd, mode: sessionMode, ...(third ? { form: session.form } : {}), ...(data._formLeft === true ? { formLeft: true } : {}), reqId: data.reqId || undefined,
-            ...(data._folder && require('./server/folder-door.js').leftOut(data._folder.v) ? { folderWithout: true, folderBrings: require('./server/folder-door.js').installed().saidOf(id) } : {}), ...(data._folder && data._folder.v.unread ? { folderUnread: true } : {}), ...(require('./resume-line.js').asksOf(session._openedMode) ? { asksEach: true } : {}),   // row B-d4c0: it runs without what its folder brings · what a folder of another machine brings could not be read
+            ...(data._folder && require('./server/folder-door.js').leftOut(data._folder.v) ? { folderWithout: true, folderBrings: require('./server/folder-door.js').installed().saidOf(id) } : {}), ...(data._folder && data._folder.v.unread ? { folderUnread: true } : {}), ...(require('./resume-line.js').asksCommands(session._openedMode) ? { asksEach: true } : {}),   // row B-d4c0: it runs without what its folder brings · what a folder of another machine brings could not be read
             ...(led ? { leads: led.ok ? data.leads : null } : {}),   // row B-5418: which team it leads; null: it runs and leads none, and the page says so
             ...(nameFilled ? { nameFilled } : {}),   // row B-eccc: a conversation that a typed flag brought back is not named after the folder the form sent for a blank name
             ...(sessionMode === 'chat' ? { shownWord: true } : {}),   // C2 (stage C): this hub reads the page's view-shown frames

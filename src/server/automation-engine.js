@@ -1212,10 +1212,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     return { backend, mode: a.mode || 'chat', cwd: a.cwd, accountId: a.pool || d.accountId || null, model: a.model || d.model || null, permissionMode: a.permission || null };
   }
   /** THE FOLDER'S OWN MODE, read anew and judged against the key's list → { ok: true, mode } (null: nothing resolved — another harness — so the harness's own
-   *  stands) | the named refusal. Asked where no mode is known: an opening that names none, a resume whose record names none. */
-  async function folderMode(k, cwd, backend, way = '') {
+   *  stands) | the named refusal. Asked where no mode is known: an opening that names none, a resume whose record names none.
+   *  `left` (row B-d4c0): the chat is to run without what the folder brings, so its files settle nothing: the person's own setting does, or the narrower mode that such a folder hands over (`left.mode`) */
+  async function folderMode(k, cwd, backend, way = '', left = null) {
     let resolved = null;
-    try { resolved = await openFacts.permissionDefault(cwd, backend); }
+    try { resolved = await openFacts.permissionDefault(left ? '' : cwd, backend); if (left && left.mode && resolved && resolved.ok) resolved = { ...resolved, mode: left.mode }; }
     catch (e) { return named(A.LIMIT_CODES.permissionModes, `the CLI's own permission setting for ${cwd} could not be read (${String((e && e.message) || e).slice(0, 120)}) — this key allows only what that setting is`, { field: 'permissionModes', limits: k.limits }); }
     const pv = A.permissionResolvedVerdict(k.limits, resolved);
     const on = way && !pv.ok && pv.resolved.reason === 'settings-unread' ? way : '';
@@ -1293,7 +1294,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // against the key's list; a mode the open named was judged above by openLimitsVerdict
     let judged = null;
     if (!eff.permissionMode && typeof openFacts.permissionDefault === 'function') {
-      const own = await folderMode(k, v.cwd, eff.backend, ' — name one of them (--permission <mode>) and the opening does not ask that file');   // not known is refused, however many modes the key allows
+      const left = eff.mode === 'chat' && (A.limitsOf(k.limits) || {}).brings && typeof openFacts.folderLeft === 'function' ? await Promise.resolve(openFacts.folderLeft(v.cwd, eff.backend)).catch(() => null) : null;
+      const own = await folderMode(k, v.cwd, eff.backend, ' — name one of them (--permission <mode>) and the opening does not ask that file', left);   // not known is refused, however many modes the key allows
       if (!own.ok) return { ...own, args };
       judged = own.mode;
     }

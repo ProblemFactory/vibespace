@@ -751,7 +751,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     // lane automation-open-permission-resolve (q-049 M2): the CLI's own permission mode for the judged folder (its project layer follows it)
     permissionDefault: (cwd, backend) => require('./permission-rules.js').resolveDefaultMode({ backend, cwd, version: require('./permission-rules.js').versionHere(getAccounts()) }),
     // row B-73e4: what a mode really runs as on this machine, by its harness's own adapter (null: as it is named); and what of the files there answers in the person's place (row B-36ef)
-    permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; }, asks: asksSaid,
+    permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; }, asks: asksSaid, folderLeft: (cwd, agent) => { const d = require('./folder-door.js').installed(); return d ? d.leftFor(cwd, agent) : null; },
     // 2.369.359 (userW): the folder judge's real paths come from the SafeFs worker, bounded — the loop never waits on a storage mount
     realpathAsync: async (p) => { const sf = app.locals && app.locals.safeFs; if (!sf) throw Object.assign(new Error('the SafeFs pool is not up'), { code: 'safefs_down' }); const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; } } });
 process.once('exit', () => { try { automation.stop(); } catch { } });   // behind the store writer's last pass: the audit lines that reached no disk, told once

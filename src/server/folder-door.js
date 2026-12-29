@@ -140,7 +140,9 @@ function create({ brings, placeOf = async () => null, far = () => null, known, c
     const first = own === null ? { key: ANSWER[a.how], params: { folder: a.folder } } : { key: own ? ANSWER.trusts : ANSWER.trustsNot, params: { ...at, file: BR.plain(b.wordIn || '', 400) } };
     return { folder: a.folder, how: a.how, again: own === null && a.how !== 'ask', lines: [first, ...(unsure ? [{ key: ANSWER.mayTrust, params: { agent: at.agent } }] : []), ...(runs ? [{ key: runs === 'with' ? ANSWER.runsWith : ANSWER.runsWithout, params: {} }] : [])] };
   }
-  return { judge, refusal, stands, saidOf, answerOf, askAgain, answerWords, seed };
+  /** a new chat that a key without leave opens there: does it run without what the folder brings (src/server/automation-engine.js, which judges the mode it starts in) → { mode: the narrower one that the folder hands over, '' = none } | null: it takes them along, or does not start */
+  const leftFor = async (cwd, agent) => { const v = await judge({ agent, chat: true, hostId: '', cwd, person: false, answer: null, may: false, byKey: true, ofTeam: false, again: false, tree: false, kept: null, ran: false, goesOn: false, typed: false }); return v.how === 'without' ? { mode: (v.permissions || {}).defaultMode || '' } : null; };
+  return { judge, leftFor, refusal, stands, saidOf, answerOf, askAgain, answerWords, seed };
 }
 
 /** THE SEED: the folders that conversations of a machine ran in, as they are, by what this hub holds of them → (hostId) => [{ dir, agent }], null: the list did not answer. `sessions`: those that live, but not one that runs without what its folder

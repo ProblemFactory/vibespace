@@ -147,6 +147,8 @@ function openedAs({ named = null, again = false, prior = null, ofTeam = false, f
 }
 /** what a run asks about by itself → { tools: [name], but: [rule] } | null: it does not (`fact`: what its conversation was opened with) */
 const asksOf = (fact) => (fact && fact.asks && typeof fact.asks === 'object' && Array.isArray(fact.asks.tools) ? { tools: fact.asks.tools, but: Array.isArray(fact.asks.but) ? fact.asks.but : [] } : null);
+/** …and about every command: what a rule that allows them would change nothing of (the page: src/lib/chat-view.js) */
+const asksCommands = (fact) => { const a = asksOf(fact); return !!a && a.tools.includes('Bash'); };
 /** does a conversation run without what its folder brings → the instructions that are not read either ('' none) · null: it does not */
 const apartOf = (fact) => (!fact ? null : typeof fact.apart === 'string' ? fact.apart : fact.folder === 'without' ? '' : null);
 function openedFact({ named, again, prior }) {
@@ -186,4 +188,4 @@ function strangerRefusal(creator, block, r) {
 const LOOK_UNREAD = 'store_unread';
 const lookUnread = (machine) => ({ code: LOOK_UNREAD, look: true, message: `whether another program runs this conversation on ${machine || 'that machine'} could not be looked at just now, so nothing was ended and nothing started: ask again in a moment` });
 
-module.exports = { STILL_RUNS, attachRefusal, endsNone, strangerRefusal, LOOK_UNREAD, lookUnread, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, diskWaits, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, apartOf, asksOf, openedSaid, openedIn };
+module.exports = { STILL_RUNS, attachRefusal, endsNone, strangerRefusal, LOOK_UNREAD, lookUnread, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, diskWaits, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, apartOf, asksOf, asksCommands, openedSaid, openedIn };

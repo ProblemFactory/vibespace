@@ -2605,7 +2605,7 @@ class ChatView {
     if (!meta) return;
     if ('rewindOff' in meta) this._rewindOff = meta.rewindOff || null;   // B-437e unit 3: why THIS conversation cannot be rewound though its harness can (null: it can)
     if ('permissionNotKnown' in meta) this._statusBar?.setPermNotKnown?.(meta.permissionNotKnown === true);   // B-a69b: this window went into a run whose permission mode nobody has read
-    if ('asksEach' in meta) this._asksEach = meta.asksEach === true;   // row B-36ef U3: its key asks also where a file allows it, so «without asking in this folder» would change nothing here and is not offered
+    if ('asksEach' in meta) this._asksEach = meta.asksEach === true;   // row B-36ef U3: its start asks about every command by itself, so «without asking in this folder» would change nothing for them here and is not offered
     if ('folderBrings' in meta) this._folderBrings = meta.folderBrings || null;
     if ('folderWithout' in meta && meta.folderWithout === true) { this._folderBrings = this._folderBrings || null; this._folderNote(); }   // row B-d4c0
     if ('fileCheckpoints' in meta) this._fileCheckpoints = meta.fileCheckpoints === true;   // B-437e U3: the conversation's own files fact (U1 sets it) — the files confirm is asked only then
