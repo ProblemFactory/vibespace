@@ -1090,7 +1090,7 @@ class MachineMounts {
       }
       // …and behind every start, for one may have come in between: mounted is what stands there as OURS, with our program over it; else the try failed, with its own words (its first process's end says nothing).
       // A machine that gives no word on it: the row is made, and the minute's look says whether it stands
-      const stands = async (m) => { const r = await this._run(hostId, 'sh', ['-c', PP.UP, 'sh', mp, ...(m === 'mount_webdav' ? ['', 'dav'] : place ? [place, ...(mode === 'rw' ? ['rw'] : [])] : [])], { by }); if (/^not /m.test(String(r.stdout || ''))) throw m === 'mount_webdav' ? new Error('mount_webdav failed: what stands at the mount point is not this mount') : await failed(m === 'rclone-nfs' ? 'nfsmount' : 'mount', {}); };
+      const stands = async (m) => { const r = await this._run(hostId, 'sh', ['-c', PP.UP, 'sh', mp, ...(m === 'mount_webdav' ? ['', 'dav'] : place ? [place, ...(mode === 'rw' ? ['rw'] : [])] : [])], { by }); if (/^not /m.test(String(r.stdout || ''))) throw m === 'mount_webdav' ? new Error('mount_webdav failed: what stands at the mount point is not this mount') : await failed(SSH_HOST_WEBDAV_ROW.subs[m === 'rclone-nfs' ? 'nfs' : 'fuse'], {}); };
       const errs = [];
       for (const rung of rungs) {
         if (place && errs.length) {   // 主开发 r18809 B: what the try before may have left ends first, or no other one is made beside it
