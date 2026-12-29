@@ -3458,17 +3458,19 @@ class TaskGroupManager {
       ctx: rows.map((r) => ({ ...r, ...(r.tags ? { tags: [...r.tags] } : {}) })),
       ctxRes: res.map((x) => (x.ref ? { ref: true } : { abs: x.abs || null, kind: x.kind, via: x.via || null, ...(x.host ? { host: x.host } : {}), ...(x.kind === 'reading' && NOT_READ_WORDS[this._notReadOf(x.abs)] ? { why: this._notReadOf(x.abs) } : {}) })),   // B-422c: the page words a reader refusal
       folders: TC.discoverFolders(rows, res), contextDir: TC.notesDir(rows, res),
-      notesLeft: [...(this._notesLeft?.get(t.id) || [])].map(([host, files]) => ({ host, n: files.length, files: files.slice(0, LEFT_SHOWN) })),   // [] when none, as `left`
+      notesLeft: [...(this._notesLeft?.get(t.id) || [])].flatMap(([host, said]) => ['differ', 'unread'].map((what) => ({ host, what, n: said[what].length, files: said[what].slice(0, LEFT_SHOWN) })).filter((x) => x.n).concat(said.cut ? [{ host, what: 'cut', n: 0, files: [] }] : [])),   // [] when none, as `left`
       ...this.visibilityOf(t.id),   // int346: lane grants-unify's outside visibility (rows of the grants store) rides this ONE wire shape
     };
   }
   view(id) { return this._view(this.get(id)); }
-  /** 主开发 r19209: WHICH FILES OF THE GROUP'S FOLDER A COPY TO ANOTHER MACHINE LEFT AS THEY ARE, on both sides, though they are not the same (src/ctx-sync.js `left`:
-   *  [{rel, why}]), of its last pass: the folder's row names them. Of this hub's life, never stored; the next pass says it anew */
-  noteLeft(id, host, files) {
-    const all = (this._notesLeft ||= new Map()), of = all.get(id) || new Map(), now = (files || []).map((x) => ({ rel: String(x.rel), why: String(x.why) })).sort((a, b) => (a.rel < b.rel ? -1 : 1));
-    if (JSON.stringify(of.get(host) || []) === JSON.stringify(now)) return false;
-    if (now.length) of.set(host, now); else of.delete(host); if (of.size) all.set(id, of); else all.delete(id);
+  /** 主开发 r19209: WHICH FILES OF THE GROUP'S FOLDER A COPY TO ANOTHER MACHINE LEFT AS THEY ARE, on both sides (src/ctx-sync.js `left`: [{rel, why, differs}]), of its last pass: the
+   *  folder's row names them, those that are not the same (`differ`) apart from those that nobody could compare (`unread`); `cut`: that machine's list of its files ended early. Of this
+   *  hub's life, never stored; the next pass says it anew */
+  noteLeft(id, host, files, cut = false) {
+    const all = (this._notesLeft ||= new Map()), of = all.get(id) || new Map(), list = (files || []).map((x) => ({ rel: String(x.rel), why: String(x.why), d: !!x.differs })).sort((a, b) => (a.rel < b.rel ? -1 : 1));
+    const pick = (d) => list.filter((x) => x.d === d).map(({ rel, why }) => ({ rel, why })), now = list.length || cut ? { differ: pick(true), unread: pick(false), cut: !!cut } : null;
+    if (JSON.stringify(of.get(host) || null) === JSON.stringify(now)) return false;
+    if (now) of.set(host, now); else of.delete(host); if (of.size) all.set(id, of); else all.delete(id);
     if (this._has(id)) this._notify(id); return true;
   }
   /** …and of the copies that are still made (`<machine id>:<group id>`): what is said of another goes */

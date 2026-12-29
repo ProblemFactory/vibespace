@@ -14791,6 +14791,10 @@ export default {
   "over 16 MB there": "那边的超过 16 MB", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "a link here": "这里是一个链接", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "a link there": "那边是一个链接", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "a folder here": "这里是一个文件夹", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "a folder there": "那边是一个文件夹", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "Not compared with {machine}, and left as they are on both sides: {files}": "没有与 {machine} 上的比较过，两边都保持原样：{files}", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "{machine} gave only a part of its list of files: whatever is beyond it was left as it is": "{machine} 只给出了一部分文件列表：列表之外的文件都保持原样", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "more than 1000 files here": "这里的文件超过 1000 个", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "Its storage is not answering": "它所在的存储没有响应", // lane task-group-context
   "This machine may not read it (permission denied)": "这台机器不能读它（没有权限）", // 主开发 r18368

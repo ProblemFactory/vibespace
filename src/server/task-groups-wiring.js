@@ -528,10 +528,10 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
           try { serverNotice(`ctx-skip:${k}`, msg, { level: 2 }); } catch { }
         },
       });
-      if (r && Array.isArray(r.left)) {   // 主开发 r19209: what both have, not the same, and neither was laid over the other: the group's row names them
+      if (r && Array.isArray(r.left)) {   // 主开发 r19209: what both have, and neither was laid over the other: the group's row names them (the rsync pair names none, and what the link's last pass said goes)
         const n = {}; for (const x of r.left) n[x.why] = (n[x.why] || 0) + 1; const said = Object.keys(n).sort().map((w) => `${n[w]} ${w}`).join(', ');
-        if ((_ctxLeftSaid.get(key) || '') !== said) { if (said) _ctxLeftSaid.set(key, said); else _ctxLeftSaid.delete(key); console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${said ? `left as they are on both sides: ${said}` : 'no file is left as it is any more'}`); }
-        tasks.noteLeft?.(g.id, h.id, r.left);
+        if ((_ctxLeftSaid.get(key) || '') !== said) { if (said) _ctxLeftSaid.set(key, said); else _ctxLeftSaid.delete(key); if (said || r.via === 'device') console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${said ? `left as they are on both sides: ${said}` : 'no file is left as it is any more'}`); }
+        tasks.noteLeft?.(g.id, h.id, r.left, !!r.cut);
       }
       if (r && r.failed) failSaid(key, h, g, r.failed);   // the machine let the copy in, and files of it did not get through
       else _ctxFailSaid.delete(key);
@@ -567,7 +567,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   }
   setInterval(() => {
     try {
-      if (!integrationEnabled()) return notLetIn.round(new Set()); // master switch off ⇒ no ctx-folder pushes either
+      if (!integrationEnabled()) { tasks.leftOnly?.(new Set()); return notLetIn.round(new Set()); } // master switch off ⇒ no ctx-folder pushes either, and nothing is said of the last ones
       const seen = new Set(); let whole = !tasks.isHeldUnread?.();   // a round that could not read who is where ends no notice: the Task Groups held, a membership not read yet, the machines held
       for (const [id, s] of activeSessions) {
         if (!s.host) continue;

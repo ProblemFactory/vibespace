@@ -171,6 +171,8 @@ try {
       const e = rootSafe ? await tryRun(CS, hosts, host, g, dir) : new Error('not formed');
       safe.push({ what, ok: e === null && fs.existsSync(path.join(dir, 'notes.md')), e: e && e.message });
     }
+    const told = rootSafe ? await CS.syncGroupCtxOverRsync({ hosts, host, group: groupWith('notes.md'), remoteDir: path.join(m.home, 'told', '.vibespace', 'ctx', 'grp-told') }) : null;
+    ok(!!told && JSON.stringify(told) === '{"via":"rsync","left":[]}', 'this road names no file as left alone, so what the device link\'s last pass said goes from the group\'s row', told);
     const g1 = groupWith('notes.md'), d1 = path.join(m.home, 'pull', '.vibespace', 'ctx', g1.id);
     const e1 = rootSafe ? await tryRun(CS, hosts, host, g1, d1) : new Error('not formed');
     if (e1 === null) fs.writeFileSync(path.join(d1, 'far-made.md'), 'written on that machine\n');

@@ -194,11 +194,13 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     return pf;
   };
 
-  /** which files of the group's folder are not the same here and on that machine, and why neither was laid over the other (src/ctx-sync.js LEFT) */
-  const leftWords = ({ host, n, files }) => {
-    const WHY = { 'unread-here': () => t('could not be read here'), 'unread-there': () => t('could not be read there'), 'big-here': () => t('over 16 MB here'), 'big-there': () => t('over 16 MB there'), 'link-here': () => t('a link here'), 'link-there': () => t('a link there'), count: () => t('more than 1000 files here') };
+  /** which files of the group's folder stand here and on that machine and neither was laid over the other, and why (src/ctx-sync.js LEFT): those that are not the same, those that
+   *  nobody could compare, and that its list of them ended early (task-groups.js noteLeft) */
+  const leftWords = ({ host, what, n, files }) => {
+    const WHY = { 'unread-here': () => t('could not be read here'), 'unread-there': () => t('could not be read there'), 'big-here': () => t('over 16 MB here'), 'big-there': () => t('over 16 MB there'), 'link-here': () => t('a link here'), 'link-there': () => t('a link there'), 'folder-here': () => t('a folder here'), 'folder-there': () => t('a folder there'), count: () => t('more than 1000 files here') };
+    const machine = (sidebar._hostNameOf && sidebar._hostNameOf(host)) || host; if (what === 'cut') return t('{machine} gave only a part of its list of files: whatever is beyond it was left as it is', { machine });
     const names = files.slice(0, 3).map((f) => `${f.rel} (${WHY[f.why] ? WHY[f.why]() : f.why})`); if (n > names.length) names.push(t('and {n} more', { n: n - names.length }));
-    return t('Not the same on {machine}, and left as they are on both sides: {files}', { machine: (sidebar._hostNameOf && sidebar._hostNameOf(host)) || host, files: names.join(', ') });
+    return what === 'unread' ? t('Not compared with {machine}, and left as they are on both sides: {files}', { machine, files: names.join(', ') }) : t('Not the same on {machine}, and left as they are on both sides: {files}', { machine, files: names.join(', ') });
   };
   const rowKeyOf = (r) => (r.ref ? '@' + r.ref : r.path);
   /** every row's key in table order — a path written twice is `<path>#1`, … (two rows, two fields) */
@@ -664,7 +666,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const rows = task.ctx || [];
     const keys = rowKeysOf(rows);
     lostNow = sidebar._lostByMachine ? sidebar._lostByMachine(task, sidebar._allSessions || []) : [];
-    if (lostNow.length || (task.ctxRes || []).some((x) => x && x.kind === 'remote')) freshHosts();
+    if (lostNow.length || (task.notesLeft || []).length || (task.ctxRes || []).some((x) => x && x.kind === 'remote')) freshHosts();
     rows.forEach((r, i) => (r.ref ? refRow(table, r, i) : pathRow(table, r, i, keys[i], was, _ae)));
     if (!rows.length) {
       const empty = document.createElement('div'); empty.className = 'empty-hint';
