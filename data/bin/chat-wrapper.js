@@ -871,14 +871,12 @@ function goOn() { armBound(); drainPromptQueue(); }
 /** the messages still held behind one that cannot arrive: none of them can. They come back in the same record, after what was given, the oldest first; which
  *  of them come is a Stop's rule (dropHeldForStop): all but VibeSpace's own */
 function takeHeldBack(why) {
-  const all = promptQueue.filter((q) => !q.origin && !q.jump);
-  if (!all.length) return;
-  const back = [];   // those that the box takes (staysWhole)
-  for (const q of all) {
+  const back = promptQueue.filter((q) => !q.origin && !q.jump);
+  if (!back.length) return;
+  for (const q of back) {
     promptQueue.splice(promptQueue.indexOf(q), 1);
     record('queue_op_result', { op: 'remove', id: q.id, ok: true, msg_id: q.msgId, reason: why });
-    if (why === 'exit' && staysWhole(lineOf(q.line), q.line, q.ts)) continue;
-    back.push(q); refusedRows[why].push({ id: q.id, msgId: q.msgId, ts: q.ts, text: q.text, attachments: q.attachments });
+    refusedRows[why].push({ id: q.id, msgId: q.msgId, ts: q.ts, text: q.text, attachments: q.attachments });
   }
   endTakenBack(back.map((q) => q.msgId), why); settleCopies(back.map((q) => q.msgId));
   publishQueue();
@@ -1184,17 +1182,6 @@ function neverReached(o, via) {
 const unbegun = () => awaitingStart && !openers.includes(BEGUN) && openers.some((x) => x.line && !x.gone);
 /** the person's own among them, as rows for the box (read once each: a line may hold pictures). Not a command that was typed: it may be what ended the program */
 const openerRow = (x) => { if (x.row === undefined) { const o = lineOf(x.line); x.row = isPersons(o) && !isCommandFrame(o) ? { id: '', msgId: o.webui_msg_id, ts: x.at || null, text: frameText(o), attachments: frameAttachments(o) } : null; } return x.row; };
-/** NO WORD OF A PERSON'S IS CUT AT AN END (主开发 r19154, with r19151). The box takes BOX_MAX characters of a message and BOX_ALL of all together, and the bubble that has the rest is gone once the window starts anew. So one that it cannot take
- *  whole does not go there: it keeps its card, «Not delivered», whole and with its pictures, among the conversation's own records, and «Send again» stands on it when the conversation runs again. (A conversation without a name or without that folder has no such record: the box, then.) → did it? */
-function staysWhole(o, line, at) {
-  if (!isPersons(o) || !convId || !HANDED_DIR) return false;
-  const id = o.webui_msg_id, long = frameText(o).length;
-  if (long <= BOX_MAX && refusedRows.exit.reduce((n, r) => n + r.text.length, long) <= BOX_ALL) return false;
-  if (!HR.has(id)) keepDoubt({ id, uuid: o.uuid || null, line, at: at || Date.now() }, 'exit');
-  record('input_handover', { state: 'undelivered', msg_ids: [id], via: 'exit' });
-  log(`the CLI ended before it had read the person's message ${id}: the input box cannot take it whole, so its card keeps it`);
-  return true;
-}
 /** THE PROGRAM ENDED BEFORE ITS TURN'S FIRST WORD (主开发 r18857): the hooks on a prompt run before that word, and the program writes the message down behind them. So nobody read it, and no file has it. A person's words go
  *  into the same record as those that waited behind it, in front of them. One that was sent again has a record of its own, which has told what became of it */
 function openerBack() {
@@ -1209,7 +1196,6 @@ function unreadBack(list, why) {
   for (const x of list) {
     const o = x.line && !x.gone ? lineOf(x.line) : null, r = isPersons(o) ? HR.get(o.webui_msg_id) : null;
     if (!isPersons(o) || (why === 'exit' && isCommandFrame(o)) || (r && r.state !== 'handed')) continue;
-    if (why === 'exit' && staysWhole(o, x.line, x.at)) continue;
     refusedRows[why].push(neverReached(o, why));
     log(`the CLI ended before it had read the person's message ${o.webui_msg_id}: it goes back into the input box`);
   }
@@ -1385,7 +1371,6 @@ function refuseLine(line, why) {
     }
   } else if (isPersons(o)) {
     const mid = o.webui_msg_id;
-    if (why === 'exit' && staysWhole(o, line)) return;
     refusedRows[why === 'held' || why === 'unread' ? why : 'exit'].push(neverReached(o, why));
     if (!refusedFlush) refusedFlush = setImmediate(flushRefused);
     log(`input refused (${cause}): the person's message ${mid} put back into the input box`);
@@ -1560,7 +1545,6 @@ let queueSeq = 0;
 let typedNo = 0;         // B-a134: the place at which each message behind the turn was typed (`n`), for a Stop's put-back: on its row while it is held, on its copy once it is handed over; a command has no copy
 let dropSeq = 0;         // the put-back record's id: `${pid}-${n}` — the server's idempotency key
 const QUEUE_EDIT_MAX_CHARS = 20000;   // = codex/acp: a longer text offers no edit control (the server refuses a longer edit)
-const BOX_MAX = QUEUE_EDIT_MAX_CHARS, BOX_ALL = 100000;   // and what a put-back holds, of one message and in all (droppedRecordFor)
 // THE HAND-OVER (2.369.361 — the head of this file says why): frames given to the CLI while a turn runs
 const handed = [];          // [{id, msgId, ts, phase: 'handed' | 'riding'}] — written, not yet witnessed taken in
 let landedThisTurn = [];    // msgIds witnessed INTO the turn now running (the model read them): Stop's record names them
@@ -1701,7 +1685,7 @@ const frameAttachments = (o) => frameBlocks(o).filter((b) => b && typeof b.type 
  *  The BYTE-IDENTICAL inline twin of src/queue-putback.js droppedRecordFor:
  *  test-queue-putback pins this text to that one and drives both on one fixture. */
 function droppedRecordFor(rows, { dropId, turnId } = {}) {
-  const ITEM_MAX = 20000, TOTAL_MAX = 100000;
+  const ITEM_MAX = 1000000, TOTAL_MAX = 5000000;
   const items = []; let total = 0, omitted = 0;
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!r || typeof r !== 'object') continue;

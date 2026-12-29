@@ -18,8 +18,10 @@
 // (descriptors): the draft is a string. A PICTURE comes back beside it, out of the message's own card (row B-1e68, src/server/draft-pictures.js). PURE — imports nothing: the bundle (src/lib/chat-input.js),
 // the server door, ws-handler's belt and the normalizer base (src/message-window.js) share it.
 
-const PUTBACK_ITEM_MAX_CHARS = 20000;    // = the wrappers' QUEUE_EDIT_MAX_CHARS (the edit control refuses at the same bound)
-const PUTBACK_TOTAL_MAX_CHARS = 100000;  // text carried in ONE record; rows past it are counted (`omitted`), not carried
+// A person's words come back WHOLE (主开发 r19200): the box they were typed in and the drafts behind it know no length, and the bubble that has the rest goes with the next draw of the window. This bound is a million characters of a message, more than
+// a program can read in one go, and five of all together; it is there so that no record is without end. (It was 20000 of a message, the bound of an edit in the queue.)
+const PUTBACK_ITEM_MAX_CHARS = 1000000;
+const PUTBACK_TOTAL_MAX_CHARS = 5000000; // text carried in ONE record; rows past it are counted (`omitted`), not carried
 const PUTBACK_SEP = '\n\n';              // between put-back rows, and between the put-back and the draft it lands on
 const PUTBACK_MAX_ITEMS = 500;           // a record's rows, bounded (a reader never walks an unbounded array)
 const PUTBACK_BELT_MAX = 4;              // the put-backs a session remembers for the server belt (beltValue)
@@ -27,13 +29,13 @@ const PUTBACK_BELT_MAX = 4;              // the put-backs a session remembers fo
 const isVersion = (v) => Number.isSafeInteger(v) && v > 0;
 const IMAGE_TYPES = new Set(['image', 'localImage']);
 
-/** THE RECORD's payload — the person's rows Stop removed, oldest first, each text cut at 20000 (never inside a
- *  surrogate pair), rows past 100000 chars of text in one record counted as `omitted`, attachments as descriptors;
+/** THE RECORD's payload — the person's rows Stop removed, oldest first, whole up to a million characters (a cut is never inside a
+ *  surrogate pair), rows past five million in one record counted as `omitted`, attachments as descriptors;
  *  a row that had started and was stopped carries `started: true` (absent otherwise — the older shape, unchanged).
  *  Each wrapper carries a BYTE-IDENTICAL inline twin of this function; test-queue-putback
  *  pins every twin's text to this one and drives them on one fixture. */
 function droppedRecordFor(rows, { dropId, turnId } = {}) {
-  const ITEM_MAX = 20000, TOTAL_MAX = 100000;
+  const ITEM_MAX = 1000000, TOTAL_MAX = 5000000;
   const items = []; let total = 0, omitted = 0;
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!r || typeof r !== 'object') continue;
@@ -170,7 +172,7 @@ function landDraft({ focused, dirty, current, incoming, prepended, selStart, sel
 }
 
 /** The toast's facts: n = rows whose text came back, images / others = attachments named but not restored, cut = rows
- *  shortened to 20000, omitted = rows past the record's 100000 chars (not carried at all), started = those of the n that
+ *  shortened (ITEM_MAX), omitted = rows past the record's TOTAL_MAX (not carried at all), started = those of the n that
  *  had already started and were stopped (`started: true`, codex — the toast names them), kept = messages handed to the
  *  stopped turn that the CLI still held — they stay with it, unanswered; landed = handed messages the model had already
  *  read (claude, lane claude-steer-inject — the toast names each count that is not 0); acts = answers and commands of the person that

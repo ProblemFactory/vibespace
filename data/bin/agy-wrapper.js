@@ -1256,7 +1256,7 @@ const preview = (t) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); 
  *  The BYTE-IDENTICAL inline twin of src/queue-putback.js droppedRecordFor (the record of this wrapper's end is written with that one: LEFT):
  *  test-queue-putback pins this text to that one and drives both on one fixture. */
 function droppedRecordFor(rows, { dropId, turnId } = {}) {
-  const ITEM_MAX = 20000, TOTAL_MAX = 100000;
+  const ITEM_MAX = 1000000, TOTAL_MAX = 5000000;
   const items = []; let total = 0, omitted = 0;
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!r || typeof r !== 'object') continue;

@@ -141,13 +141,13 @@ for (const backend of CHATS) {
   ok(is(r, { box: box('look at /tmp/a b.txt'), chip: 'removed', toast: ['1,0'], ring: 1 }) && rows.length === 1 && bytes === 'iVBORw0KGgo=', `${backend}: with the hub's list of pictures the picture comes back too, byte for byte, and nobody is asked to attach it again`, { r, rows, bytes });
 }
 
-// …a long one stands in a file: nobody will read that any more, and its words come back cut, as a wrapper's queue gives them back
+// …a long one stands in a file: nobody will read that any more, and its words come back whole, as a wrapper's queue gives them back (主开发 r19200)
 const LONG = 'a long story '.repeat(6000), long = async (K) => {
   const v = inTurn(K, { draws: true }); v.s._wrapperFrameFile = true; await v.typed.landing(v.id, LONG, { msgId: 'long' }); replace(v); v.type(LONG, { msgId: 'long' });
-  const file = JSON.parse(v.s._bridgeHeldInputs.lines.at(-1)).path || '', stood = fs.existsSync(file); v.stop(); const gone = await until(() => !fs.existsSync(file), of(K, 4000, 200)); v.done(); return { stood, gone, cut: v.box() === box(LONG.slice(0, 20000)), toast: toast(v) };
+  const file = JSON.parse(v.s._bridgeHeldInputs.lines.at(-1)).path || '', stood = fs.existsSync(file); v.stop(); const gone = await until(() => !fs.existsSync(file), of(K, 4000, 200)); v.done(); return { stood, gone, whole: v.box() === box(LONG), toast: toast(v) };
 };
 const lo = await long(REAL), rlo = await long(copyOf('its-file-stays', { [TYPED]: [['for (const o of off) if (o.file) dropFrame(o.file);', '']] }));
-ok(is(lo, { stood: true, gone: true, cut: true, toast: ['1,0'] }), 'a message of 78 000 characters: its file goes, and 20 000 of them stand in the box', lo);
+ok(is(lo, { stood: true, gone: true, whole: true, toast: ['1,0'] }), 'a message of 78 000 characters: its file goes, and all of them stand in the box', lo);
 ok(rlo.stood && !rlo.gone, 'RED (its file is left): it stands there for good', rlo);
 
 // …«Send again» on a message that was not delivered: the new one is taken back, so the old bubble takes a press again
