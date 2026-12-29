@@ -1350,7 +1350,7 @@ class LayoutManager {
    *  TOLD TO NOBODY: a record only raises, and two people who type would raise their windows on each other's page for ever. So the front costs no height, and what lies lower here is saved at its own (`lendHeight`) */
   _typed() { return this.app.isMobile ? null : typedWindow(this.app.wm); }
   _typedStays({ win, field }) {
-    const wm = this.app.wm, hostOf = (w) => (w._tabChain && wm.windows.get(w._tabChain.tabs[0])) || w, onShow = (w) => !w.isMinimized && !w._hiddenByDesktop && !w._hiddenByStage, zOf = (w) => parseInt(w.element.style.zIndex) || 0;
+    const wm = this.app.wm, hostOf = (w) => (w._tabChain && wm.windows.get(w._tabChain.tabs[0])) || w, onShow = (winInfo) => !winInfo.isMinimized && !winInfo._hiddenByDesktop && !winInfo._hiddenByStage, zOf = (winInfo) => parseInt(winInfo.element.style.zIndex) || 0;
     const frame = hostOf(win), z = zOf(frame), chain = win._tabChain; if (wm.windows.get(win.id) !== win || !onShow(frame)) return;
     if (wm.activeWindowId !== win.id) wm.focusWindow(frame.id);
     if (chain && (wm.activeWindowId !== win.id || !displayedPanes(chain).includes(win.id))) wm.switchTab(chain, chain.tabs.indexOf(win.id), { follow: false });
