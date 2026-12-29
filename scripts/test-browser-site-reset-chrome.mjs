@@ -390,11 +390,20 @@ try {
     // longer DRIVE the orphan (before this lane B switched there and its own `open` made it loop). The orphan loops the way a
     // restored first tab does (driven here over CDP — no conversation's command); the rule under test stands: B, holding tabs of
     // its own, hears of it as a KIND when its own verb fails, and its `stop` is refused by name
-    r = await s2.cliB(['tab', 't1']);
-    ok(r.code === 1 && verdictOf(/\[not_your_tab\]/.test(r.err)), '⑩ B\'s `tab t1` (the browser\'s first tab — nobody\'s: each holder\'s session is in a window of its own) is refused BY NAME — an agent never drives a tab named to nobody', r);
+    // 主开发 r19320 (box row 4572, a Chrome 159): it asked for `t1`, and there `t1` was B's OWN blank tab, so the switch was right. The number is the driver's, by the
+    // order in which a browser lists its targets to that session, and that order is nobody's promise. So the tab of nobody is found by its true id, and asked for by
+    // the number that B's own session of the driver gives THAT id in its whole list (never by what B is shown: there a tab of nobody is a count). Has it no
+    // number there, it is asked for by the id itself, which an agent may write too. The line says whose each number was
     const w10 = s2.dialogs._watches.get(s2.prof.id);
     const sc10 = [[s2.KEY, 'sess-shared'], [s2.KEY_B, 'sess-shared-b']].map(([bk, sid]) => s2.dialogs.scopeFor({ profileId: s2.prof.id, browserKey: bk, sessionId: sid, ephemeral: false }));
     const orphan10 = w10 ? [...w10.targets.keys()].find((id) => sc10.every((sc) => !(sc instanceof Set && sc.has(id)))) : null;
+    const same10 = (a, b) => !!a && !!b && String(a).toUpperCase() === String(b).toUpperCase();
+    const whose10 = (id) => (same10(id, orphan10) ? "nobody's" : ["A's", "B's"].filter((_, i) => sc10[i] instanceof Set && [...sc10[i]].some((x) => same10(x, id))).join(' and ') || "nobody's too");
+    let list10 = null, why10 = ''; try { const o10 = await s2.kk.leaseCliOpts(s2.prof.id, s2.KEY_B), a10 = o10 ? await Ff.createBrowserRuntime({ env: s2.kenv }).exec(s2.kk._reg().browsers[s2.prof.id].ns, ['tab', 'list', '--json'], { timeout: 30000, ...o10 }) : null; list10 = a10 && a10.ok && a10.json && a10.json.data && Array.isArray(a10.json.data.tabs) ? a10.json.data.tabs : null; if (!list10) why10 = String((a10 && a10.error) || 'no answer').slice(0, 160); } catch (e) { why10 = String(e && e.message).slice(0, 160); }
+    const n10 = ((list10 || []).find((x) => same10(x.targetId, orphan10)) || {}).tabId || null, ref10 = n10 || orphan10;
+    console.log(`  · ⑩ whose each number is in B's own session of the driver: ${list10 ? list10.map((x) => `${x.tabId} ${whose10(x.targetId)}${x.active ? ', its current one' : ''}`).join(' · ') : `its list did not answer (${why10})`} — nobody's tab is asked for by ${n10 ? `its number, ${n10}` : 'its true id: it has no number there'}`);
+    r = ref10 ? await s2.cliB(['tab', ref10]) : null;
+    ok(!!orphan10 && !!list10 && !!r && r.code === 1 && verdictOf(/\[not_your_tab\]/.test(r.err)), `⑩ B's \`tab <the number of nobody's tab>\` (${n10 || 'by its true id'}; the browser's first tab — nobody's: each holder's session is in a window of its own) is refused BY NAME — an agent never drives a tab named to nobody`, { r, orphan10, n10, why10 });
     const nav10 = orphan10 ? await require('../src/server/browser-viewport.js').navigateTarget(s2.kk._reg().browsers[s2.prof.id].cdpUrl, orphan10, U('/pd/login')) : null;
     let f10 = null; for (let i = 0; i < 40; i++) { f10 = s2.dialogs.factFor({ profileId: s2.prof.id, browserKey: s2.KEY_B, sessionId: 'sess-shared-b', ephemeral: false, consume: false }); if (f10 && f10.loopShared) break; await sleep(200); }
     ok(!!orphan10 && gateOf(nav10) && gateOf(nav10.ok) && gateOf(f10) && f10.loopShared === true && !f10.loopAny, 'setup: the orphan tab (named to no holder) loops — for B a loop on a tab it cannot tell is its, never its own', { orphan10, nav10, loopShared: f10 && f10.loopShared, loopAny: !!(f10 && f10.loopAny) });
