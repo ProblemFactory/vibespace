@@ -48,6 +48,7 @@ export const STORES = [
   ['src/server/hooks-late.js', 'told', 'window', 'a program that started before the hooks were there is told once', 'by hand'],
   ['src/server/input-road.js', 'owed presses ackers busy switched typedOf starting unsaid unread names', 'chat', "a chat's lines on their way to its wrapper"],
   ['src/server/input-road.js', 'handHeld', 'chat', "a mode a person picked for that chat's program, waiting behind a long message (row B-5418)"],
+  ['src/server/queue-putback.js', 'backAtEnd', 'chat', "a chat's messages that went back into its box as it ended: none of them goes back twice"],
   ['src/server/left-behind-door.js', 'SAID PRESSING', 'window', "what a Stop left running under the window's program"],
   ['src/server/local-index.js', 'attachedAt', 'window', 'when a page last showed it', 'by hand'],
   ['src/server/main-asks.js', 'perSession persistedKey forgotten', 'chat', "a chat's questions"],

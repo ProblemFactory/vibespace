@@ -19,16 +19,17 @@ export const FILE = 'data/bin/chat-wrapper.js', SRC = fs.readFileSync(path.join(
 const QUICK = anchored(anchored(SRC, 'const delay = [1000, 2000, 5000, 10000, 30000]', 'const delay = [30, 30, 30, 30, 30]', 'short pauses between two links'), 'const DOUBT_MS = 2000,', 'const DOUBT_MS = 100,', 'said soon');
 
 // ── the stand-in link: `out` is the program's output (the leg writes it), `in` what the program was given, `eaten` what the link swallowed, `err` what the link says beside its own words. The n-th link: `up.n` it has begun (in
-// it: the names it was given), `eats.n` it swallows, `quiet.n` it does not say its word, `drop.n` it ends; `down`: none begins ──
+// it: the names it was given), `eats.n` it swallows, `quiet.n` it does not say its word, `drop.n` it ends; `after`: a helper of it still has its output as it ends, and writes there what stands in `last` once that is there; `down`: none begins ──
 const LINK = `const fs = require('fs'), d = process.env.LD_DIR, has = (f) => fs.existsSync(d + '/' + f), word = process.env.LD_WORD, at = { out: Number(process.argv[2]), err: 0 }; let took = 0, n = 0, said = false;
 const pour = (f, to) => { const b = fs.readFileSync(d + '/' + f); if (b.length > at[f]) { to.write(b.subarray(at[f])); at[f] = b.length; } };
 process.stdin.on('data', (x) => { took += x.length; fs.appendFileSync(d + (has('eats.' + n) ? '/eaten' : '/in'), x); }); process.stdin.on('end', () => process.exit(0));
 const t = setInterval(() => {
   if (!n) { if (has('down')) return; n = 1; while (has('up.' + n)) n++; }
-  if (has('drop.' + n)) { clearInterval(t); process.stderr.write(/agentd/.test(word) ? '[agentd-attach] took ' + took + ' bytes of its input\\n' : '', () => process.exit(3)); return; }
+  if (has('drop.' + n)) { clearInterval(t); if (has('after')) require('child_process').spawn(process.execPath, [require('path').join(__dirname, 'after.cjs')], { stdio: ['ignore', 1, 'ignore'] }).unref(); process.stderr.write(/agentd/.test(word) ? '[agentd-attach] took ' + took + ' bytes of its input\\n' : '', () => process.exit(3)); return; }
   if (!said && word && !has('quiet.' + n)) { said = true; process.stderr.write(word + '\\n'); }
   pour('out', process.stdout); pour('err', process.stderr); if (!has('up.' + n)) fs.writeFileSync(d + '/up.' + n, String(process.env.VIBESPACE_INPUT_NAMES));
 }, 5);`;
+const AFTER = `const fs = require('fs'), f = process.env.LD_DIR + '/last'; setTimeout(() => process.exit(0), 40000); setInterval(() => { if (!fs.existsSync(f)) return; fs.writeSync(1, fs.readFileSync(f)); process.exit(0); }, 5);`;
 export const AGENT = '[agentd-attach] attached sid=x pid=1 existing=true offset=0', KEEPER = '[keeper] attached sid=x';
 export const CONV = 'c0ffee00-0000-4000-8000-000000000001', U = (id) => 'e2e00000-0000-4000-8000-' + Buffer.from(id.padStart(6, '0')).toString('hex'), WORDS = 'stop that and read this first', OTHER = 'and this as well', FROM = 'worker one';
 export const said = (id, more = {}) => J({ uuid: U(id), type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'the words of ' + id }] }, webui_msg_id: id, ...more }), steer = { webui_steer: true };
@@ -44,18 +45,19 @@ export const stage = (tag) => {
   const CLEAN = { ...process.env, HOME: HOMEN, VIBESPACE_SKIP_AGENT_HOOKS: '1' };
   for (const k of Object.keys(CLEAN)) if (/^CLAUDE_|^VIBESPACE_(?!SKIP_AGENT_HOOKS)/.test(k)) delete CLEAN[k];
   const CW = MUT.write(FILE, QUICK, 'quick'), red = (tag, ...edits) => MUT.write(FILE, edits.reduce((t, [from, to]) => anchored(t, from, to, tag), QUICK), tag);
-  const LINK_FILE = path.join(T, 'link.cjs'); fs.writeFileSync(LINK_FILE, LINK);
+  const LINK_FILE = path.join(T, 'link.cjs'); fs.writeFileSync(LINK_FILE, LINK); fs.writeFileSync(path.join(T, 'after.cjs'), AFTER);
   let seq = 0;
   /** one conversation over such links → its scene's facts · `given`: what the program was given, by kind, in its order · `told`: the receiver's lines · `back`: what the hub is told of the message · `listed`: how often it stands in the last list */
-  const scene = async (wrapper, run, { word = AGENT, names = true, bound = 60000, here = false, again = false, late = false, early = false } = {}) => {   // `late`: this reader hears nothing behind the word «unsure» till the wrapper is gone; `early`: it looks before that · `here`: the program runs on this machine, with no link between · `again`: the message `old` is known not to have been delivered, by its record and by the conversation's own file
+  const scene = async (wrapper, run, { word = AGENT, names = true, bound = 60000, here = false, again = false, late = false, early = false, nobody = false, stands = null, conv = CONV } = {}) => {   // `nobody`: a new chat, whose program has begun no turn before the scene; `stands`: the messages that its own file holds (that of `conv`) · `late`: this reader hears nothing behind the word «unsure» till the wrapper is gone; `early`: it looks before that · `here`: the program runs on this machine, with no link between · `again`: the message `old` is known not to have been delivered, by its record and by the conversation's own file
     const d = path.join(T, 's' + ++seq), f = {}; fs.mkdirSync(d); const at = (n) => path.join(d, n), text = (n) => { try { return fs.readFileSync(at(n), 'utf8'); } catch { return ''; } };
-    fs.writeFileSync(at('err'), ''); fs.writeFileSync(at('out'), [state('running'), init(...(names ? [U('z0')] : [])), RESULT, state('idle')].map((x) => J(x) + '\n').join(''));
+    fs.writeFileSync(at('err'), ''); fs.writeFileSync(at('out'), (nobody ? [state('idle')] : [state('running'), init(...(names ? [U('z0')] : [])), RESULT, state('idle')]).map((x) => J(x) + '\n').join(''));
+    if (stands) { const file = path.join(d, 'cfg', 'projects', FG.encodeCwd(process.cwd()), conv + '.jsonl'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, ['z0', ...stands].map((id) => J({ type: 'user', uuid: U(id), timestamp: '2026-01-01T00:00:00.000Z', message: { role: 'user', content: 'the words of ' + id } }) + '\n').join('')); }
     if (again) {
       const file = path.join(d, 'cfg', 'projects', FG.encodeCwd(process.cwd()), CONV + '.jsonl'), day = '2026-01-01T00:00:00.000Z'; for (const x of [path.dirname(file), at('handed')]) fs.mkdirSync(x, { recursive: true });
       fs.writeFileSync(file, J({ type: 'user', uuid: U('z0'), timestamp: day, message: { role: 'user', content: 'an earlier one' } }) + '\n');
       fs.writeFileSync(at('handed/' + CONV + '.json'), J({ v: 1, conv: CONV, frames: [{ msgId: 'old', cliUuid: U('old'), copy: J({ type: 'user', msgId: 'old', message: { role: 'user', content: [{ type: 'text', text: 'the words of old' }] } }), cli: null, state: 'undelivered', at: Date.parse(day), settledAt: Date.parse(day), via: 'exit' }] }));
     }
-    const w = spawn(process.execPath, [wrapper, at('s.buf'), at('s.json'), process.execPath, LINK_FILE, here ? '0' : '__VS_OFFSET__'], { env: { ...CLEAN, ...(here ? {} : { VIBESPACE_REMOTE_SID: 'jt-' + seq }), LD_DIR: d, ...(again ? { CLAUDE_CONFIG_DIR: path.join(d, 'cfg') } : {}), LD_WORD: here ? '' : word, CLAUDE_WEBUI_JUMP_STOP_MS: String(bound) }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const w = spawn(process.execPath, [wrapper, at('s.buf'), at('s.json'), process.execPath, LINK_FILE, here ? '0' : '__VS_OFFSET__'], { env: { ...CLEAN, ...(here ? {} : { VIBESPACE_REMOTE_SID: 'jt-' + seq }), LD_DIR: d, ...(again || stands ? { CLAUDE_CONFIG_DIR: path.join(d, 'cfg') } : {}), LD_WORD: here ? '' : word, CLAUDE_WEBUI_JUMP_STOP_MS: String(bound) }, stdio: ['pipe', 'pipe', 'pipe'] });
     kids.add(w); const recs = []; let part = '', marks = 0, kept = null;
     const hears = (l) => { if (kept) { kept.push(l); return; } try { recs.push(JSON.parse(l)); } catch { return; } if (late && recs.at(-1).jump?.unsure) { kept = []; late = false; } };
     const ended = new Promise((r) => w.on('close', () => { const rest = kept || []; kept = null; rest.forEach(hears); r(); }));   // (its pipe is read to the end by then)
@@ -69,6 +71,8 @@ export const stage = (tag) => {
       recs, text, journal: () => text('chat-wrapper.log'), tells: (l) => fs.appendFileSync(at('err'), l + '\n'), mark: (n) => fs.writeFileSync(at(n), ''), clear: (n) => fs.unlinkSync(at(n)), ended: () => until(over), signal: (s) => w.kill(s),
       raw: (o) => w.stdin.write((typeof o === 'string' ? o : J(o)) + '\n'), of: (file, k) => lines(file).filter((o) => kind(o) === k), has: (file, k, ms) => until(() => S.of(file, k).length > 0, ms), kinds: (file) => lines(file).map(kind),
       says: async (...xs) => { const m = 'jt-' + ++marks; fs.appendFileSync(at('out'), xs.concat({ type: 'system', subtype: 'status', ld: m }).map((x) => J(x) + '\n').join('')); return until(() => recs.some((r) => r.ld === m)); },
+      /** its last words, which come behind its end */
+      lasts: (...xs) => { fs.writeFileSync(at('last.new'), xs.map((x) => J(x) + '\n').join('')); fs.renameSync(at('last.new'), at('last')); },
       writes: (...xs) => fs.appendFileSync(at('out'), xs.map((x) => J(x) + '\n').join('')),
       drops: async (n) => { S.mark('drop.' + n); return until(() => text('up.' + (n + 1)) !== ''); },   // (its names, not their file, which is there before them: test-wrapper-link-doubt ⑳)
       rows: () => (recs.findLast((r) => r.type === 'queue_changed') || { items: [] }).items.filter((x) => x.kind === 'peer'), listed: () => S.rows().length, caps: () => { try { return JSON.parse(text('s.json')).caps.jumpLevels || null; } catch { return null; } },

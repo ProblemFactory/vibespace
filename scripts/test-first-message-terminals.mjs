@@ -85,7 +85,7 @@ for (const w of ['chat-wrapper', 'codex-chat-wrapper', 'acp-wrapper', 'agy-wrapp
 console.log('④ a program that ends before it reads');
 const BIN = path.join(ROOT, 'tree/data/bin');   // RED: copies of the wrappers that say nothing of it
 fs.cpSync(path.join(REPO, 'data/bin'), BIN, { recursive: true }); for (const d of ['src', 'node_modules']) fs.symlinkSync(path.join(REPO, d), path.join(ROOT, 'tree', d));
-for (const [w, at, to] of [['chat-wrapper', 'const kept = neverBegan();', 'const kept = [];'], ['codex-chat-wrapper', 'if (exit) for (const m of atGate) {', 'if (false) for (const m of atGate) {']]) { const f = path.join(BIN, w + '.js'); fs.writeFileSync(f, anchored(fs.readFileSync(f, 'utf8'), at, to, w)); }
+for (const [w, at, to] of [['chat-wrapper', "  if (ids.length) record('input_handover', { state: 'undelivered', msg_ids: ids, via: 'exit' });", ''], ['codex-chat-wrapper', 'if (exit) for (const m of atGate) {', 'if (false) for (const m of atGate) {']]) { const f = path.join(BIN, w + '.js'); fs.writeFileSync(f, anchored(fs.readFileSync(f, 'utf8'), at, to, w)); }
 const PROJECTS = path.join(ROOT, 'home/.claude/projects');
 /** a message right behind the word → what the wrapper says of it: `undelivered`, `unconfirmed`, or `back` with its words */
 async function unread(wrapper, o = {}) {
@@ -101,6 +101,6 @@ const [told, red, [again, dark, no]] = await Promise.all([Promise.all(ALL.map(([
 for (const [i, [w, as]] of ALL.entries()) { const r = told[i]; ok(r.said && J(r.got) === J([as]), `${w}: its message is told of, once: ${as === 'back' ? 'its words come back' : 'not delivered'}`, r); }
 for (const [i, w] of REDS.entries()) { const r = red[i]; ok(r.said && r.got.length === 0, `RED (${w} says nothing): the message stands in the chat as if it had gone`, r); }
 ok(J(no.got) === J(['back']), 'codex-chat-wrapper, whose app-server stands and refuses the start: its words come back too', no);
-ok(J(again.got) === J(['undelivered']), 'a conversation that was resumed: its transcript has no such message, so it was not delivered', again);
-ok(J(dark.got) === J(['unconfirmed']), '…and where no transcript can be read, that it may not have reached it', dark);
+ok(J(again.got) === J(['back']), 'a conversation that was resumed: its transcript has no such message, and it has a box, so the words come back as those of the others do (主开发 r19154; one that its transcript holds: test-claude-stop-early 14)', again);
+ok(J(dark.got) === J(['back']), '…and where no transcript can be read: the same, for the program said no first word', dark);
 report();

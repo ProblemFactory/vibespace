@@ -43,6 +43,12 @@ const beltsOf = (store) => { if (!endedBelts.has(store)) endedBelts.set(store, n
 function keepBelt(store, id, belt) { const all = beltsOf(store); all.delete(id); if (!Array.isArray(belt) || !belt.length) return; all.set(id, belt); if (all.size > ENDED_MAX) all.delete(all.keys().next().value); }
 const endedBelt = (store, id) => beltsOf(store).get(id) || null;
 
+/** WHAT WAS GIVEN BACK AS THE RUN ENDED, by whom ever, is not given back once more (r19154): a wrapper that took a line down in its file and was ended before it could say that it had it leaves the hub two witnesses of one
+ *  message, that file and the line without an answer (src/server/input-road.js neverRead) */
+const backAtEnd = new WeakMap();   // session → the ids of those messages
+const noteBack = (session, items) => { const ids = backAtEnd.get(session) || new Set(); for (const it of items) if (it.msgId) ids.add(it.msgId); backAtEnd.set(session, ids); };
+const notYetBack = (session, d) => { const had = backAtEnd.get(session), items = had ? d.items.filter((it) => !had.has(it.msgId)) : d.items; return items.length === d.items.length ? d : { ...d, items }; };
+
 function create({ getSyncStore = () => null, activeSessions = null, log = (...a) => console.log(...a), pictures = () => require('./draft-pictures.js').current() } = {}) {
   const draftsOf = () => { try { return getSyncStore('drafts') || null; } catch { return null; } };
   /** is this record new to the run? (idempotent per dropId) */
@@ -97,7 +103,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
       const store = draftsOf();
       if (!store) { log(`[queue-putback] ${id}: drafts store not up — ${d.items.length} message(s) NOT put back (dropId ${d.dropId})`); return; }
       land(session, 'chat:' + id, d, store); bring(session, id, d);
-      if (d.by === 'exit') { session._waitedBack = leftMark(d); return true; }   // its file goes on saying them (`left`), and it may live on for a while (a jump whose restart failed): the caller keeps the mark
+      if (d.by === 'exit') { noteBack(session, d.items); session._waitedBack = leftMark(d); return true; }   // its file goes on saying them (`left`), and it may live on for a while (a jump whose restart failed): the caller keeps the mark
     } catch (e) { log(`[queue-putback] ${id}: put-back failed (dropId ${d.dropId}): ${e && e.message ? e.message : e}`); }
   }
   /** the box where the words of the run `id` stand now: its own, or that of the run its conversation went on with (goesOn), as far as that one has ended as well */
@@ -123,7 +129,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
         if (gone.length || (left && left.unread)) log(`[queue-putback] ${id}: ended, and ${left && left.unread ? `what waited with its wrapper could not be read (${left.unread})` : "its wrapper's file does not hold all that waited with it"}: ${gone.length ? `${gone.length} message(s) are not given back (${gone.slice(0, 8).join(', ')})` : 'none is known of'}`);
         if (gone.length) facts = { ...putbackNotice(null), n: gone.length, lost: true };
       }
-      const d = left && !left.unread ? queueDroppedOf(left) : null, fresh = !!d && firstSeen(session, d.dropId), store = draftsOf(), words = fresh ? mergeDraft('', d.items).text.trim() : '';
+      const all = left && !left.unread ? queueDroppedOf(left) : null, news = !!all && firstSeen(session, all.dropId), d = news ? notYetBack(session, all) : all, fresh = news && (d === all || d.items.length > 0 || d.omitted > 0), store = draftsOf(), words = fresh ? mergeDraft('', d.items).text.trim() : '';
       if (fresh) facts = { ...putbackNotice(d, conv ? bring(session, store ? boxNow(store, id).slice(5) : id, d) : null), ...(gone.length ? { missing: gone.length } : {}) };
       if (!conv) pictures()?.drop(id);   // nobody can resume it: what its record brought back ends with it
       if (store && words) {   // (a run found dead at the hub's start: its record may have been read in the hub's life before)
