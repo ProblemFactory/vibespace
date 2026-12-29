@@ -170,7 +170,4 @@ function withRows(rows, fn) {
 /** The rows' signature (a scan's cache key): what changes when a row is added or leaves. */
 const sigOf = (rows) => (Array.isArray(rows) && rows.length ? `${rows.length}:${rows[rows.length - 1].at}:${rows[0].at}` : '');
 
-/** row B-5418: a card of a line that came into a running turn, read back from the program's file: the messages of a group that the person had handed over stand there like a typed one, and this record says whose they are → the card, or the same as a message of another's */
-const handedOver = (c, conv) => (conv && c && c.midTurn === true && c.typed === true && c.role === 'user' && kindFor({ conv, at: Number(c.ts), text: (Array.isArray(c.content) ? c.content : []).map((b) => (b && b.type === 'text' && b.text) || '').join('') }) === 'peer' ? { ...c, typed: false, originKind: 'peer-message' } : c);
-
-module.exports = { handedOver, KINDS, WINDOW_MS, LATE_MS, SKEW_MS, ID_RE, HAND_IDS_MAX, HAND_ROWS_MAX, fold, digestOf, rowOf, okRow, matchKind, setSource, setLinks, setPlaces, setScope, setGate, rowsOf, kindFor, withRows, sigOf, holdFor, idsFor, sentFor, mayHandMore };
+module.exports = { KINDS, WINDOW_MS, LATE_MS, SKEW_MS, ID_RE, HAND_IDS_MAX, HAND_ROWS_MAX, fold, digestOf, rowOf, okRow, matchKind, setSource, setLinks, setPlaces, setScope, setGate, rowsOf, kindFor, withRows, sigOf, holdFor, idsFor, sentFor, mayHandMore };

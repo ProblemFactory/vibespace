@@ -23,7 +23,6 @@
 const OWED = require('../room-owed.js');
 const { lastTurn, typedOn } = require('../private-room.js');
 const { isNews } = require('../team-room.js');
-const { handedOver } = require('../sent-provenance.js');
 const { endFacts } = require('./turn-facts.js');
 const { capsOf } = require('../backend-caps.js');
 const ENDS_MAX = 1000;   // chats whose last end is kept
@@ -40,7 +39,7 @@ function create({ groups, update, append, aloneOf = () => null, changed = () => 
   /** …`rows`: what waits there · `begins`: the turn that begins now, by the hub's own hand, is asked about */
   const typedIn = (cid, session, rows = [], { begins = false } = {}) => { const t = typedBy(cid, inputOf(session)); return t === true || (!begins && unseen(session)) || (t === null && old(rows)) || goesOnWith(cid, session, now()); };
   /** may the person wait for an answer there, though no end of that chat is known? */
-  const mayWait = (cid, session, until) => { const list = listOf(session); return !list || session._historyLoaded !== true || list.some((c) => Number(c && c.ts) <= until && !!typedOn(handedOver(c, cid))); };
+  const mayWait = (cid, session, until) => { const list = listOf(session); return !list || session._historyLoaded !== true || list.some((c) => Number(c && c.ts) <= until && !!typedOn(c)); };
   /** does the turn there go on, by the hub's own continue, with one that was the person's, or may have been? */
   const goesOnWith = (cid, session, until) => { const e = ends.get(cid); return (!e || e.theirs) && OWED.goesOn(listOf(session), e ? e.at : began, until) && (!!e || mayWait(cid, session, until)); };
   const howOf = (rec, { stopped, reason }) => { const kind = rec && rec.payload && rec.payload.type; return kind !== 'task_failed' && ranWell(rec, reason) ? null : stopped || reason === 'cancelled' || kind === 'turn_aborted' ? 'stopped' : 'failed'; };
@@ -66,7 +65,7 @@ function create({ groups, update, append, aloneOf = () => null, changed = () => 
   async function talkSaid(cid, session, at) {
     const room = aloneOf(cid); if (!room) return null;
     if (session && session._rebuildPromise) try { await session._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
-    const turn = lastTurn(listOf(session), { as: (c) => handedOver(c, cid), until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
+    const turn = lastTurn(listOf(session), { until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
     if (!isNews(room, turn)) return null;
     return update((gr) => { const g = gr.groups[room.id]; if (!g || g.archivedAt || !isNews(g, turn)) return wrote([]); g.said = { at, of: turn.said.at }; return wrote([g.id]); });
   }

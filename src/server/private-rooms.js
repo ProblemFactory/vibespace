@@ -22,7 +22,6 @@ const { addressableId } = require('../claude-lock-capture.js');
 const { NOT_LOOKED } = require('../transcript-service.js');
 const { transcriptFoldsAsync } = require('../adapters/codex.js');
 const { bornHere, takenBack } = require('./card-lines.js');
-const { handedOver } = require('../sent-provenance.js');
 const { capsOf } = require('../backend-caps.js');
 
 const LOOKED_MAX = 3;          // rows of the map read for each turn that is asked for: some of them are commands, which are no talk
@@ -47,8 +46,8 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   const cut = (t) => { const own = clipped(t.text, textMax), said = t.said && clipped(t.said.text, textMax); return { ...t, ...own, said: said ? { ...t.said, ...said } : null }; };
 
   /** the newest `limit` turns of some cards, `open` at their time and before `before` → { turns: the newest first, first: the oldest time the source holds, floor } */
-  function ofCards(cards, { open, before, limit, conv = null, late = false }) {
-    const all = ROOM.turnsOf(cards.map((c) => handedOver(c, conv)), { late }).filter((t) => open(t.at) && t.at < before).reverse(), turns = all.slice(0, limit);
+  function ofCards(cards, { open, before, limit, late = false }) {
+    const all = ROOM.turnsOf(cards, { late }).filter((t) => open(t.at) && t.at < before).reverse(), turns = all.slice(0, limit);
     return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity };
   }
   /** …of the list of a chat that runs here: from its end, and no further back than the page needs, or than the talk is the team's (`since`: a member that came with a long chat behind it has few turns in it) */
@@ -94,7 +93,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   }
   /** …of one conversation */
   async function ofOne(backend, cid, q0, { by, press }) {
-    const q = { ...q0, conv: cid, late: capsOf(backend).peerDelivery === 'cli-inbox' };
+    const q = { ...q0, late: capsOf(backend).peerDelivery === 'cli-inbox' };
     const s = liveOf(backend, cid); if (s && s._rebuildPromise) try { await s._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
     let own = { turns: [], first: Infinity, floor: -Infinity };
     if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = ofLive(s._normalizer.messages, q); if (own.floor > -Infinity || bornHere(s)) return own; if (own.turns.length >= q.limit) return { ...own, floor: own.turns[own.turns.length - 1].at }; }
