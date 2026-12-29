@@ -1331,7 +1331,7 @@ console.log('⑨ the source map beside the bundle is served to nobody (lane vaul
     && r9.fresh.status === 200 && r9.fresh.text === 'export default 1;' && r9.bare.status === 200 && r9.bfresh.status === 200 && r9.css.status === 200,
     `a script with a sanitizer under ANOTHER build's ?v= ⇒ 302 to its own, no-store (/mermaid.js?v=1 → ${r9.stale.location}; /bundle.js?v=1 → the index route's ?v=); its own ?v=, no ?v=, another file (style.css?v=1) ⇒ served as before`, r9);
   await P.close();
-  const cut = fs.readFileSync(SP_PATH, 'utf8').replace('return (req, res, next) => (buildOnly(req.path) ? next() : serve(req, res, next));', 'return serve;');
+  const cut = fs.readFileSync(SP_PATH, 'utf8').replace('return (req, res, next) => (buildOnly(req.path) || ROADS_RE.test(req.path) ? next() : PF.of(publicDir)', 'return (req, res, next) => (ROADS_RE.test(req.path) ? next() : PF.of(publicDir)');
   const M = await serve(load(SP_PATH, cut));
   const leak = await get(M.port, '/bundle.js.map');
   ok(cut !== fs.readFileSync(SP_PATH, 'utf8') && leak.status === 200 && verdictOf(leak.text.includes('SECRET-MAP-BYTES')), 'MUTANT (the guard cut: express.static alone) ⇒ RED — GET /bundle.js.map answers 200 with the map', leak.status);

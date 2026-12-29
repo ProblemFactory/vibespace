@@ -17,8 +17,12 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const { PARSE_SCRIPTS } = require('../app-csp.js');
+const PF = require('./page-files.js');
 
 const BUILD_ONLY_RE = /\.map$/i;
+/** the hub's own roads, never a file of public/. Each of their questions was looked for there first, one call on the drive that holds VibeSpace; while that drive did not answer, not one of them
+ *  came to its route, and what the hub knows by heart was not told either (row B-e5ba) */
+const ROADS_RE = /^\/(?:api|dav|proxy)\//;
 
 /** A request path no static file answers: a source map. */
 function buildOnly(reqPath) {
@@ -32,13 +36,13 @@ function stampOf(file) {
   try { return String(Math.floor(fs.statSync(file).mtimeMs)); } catch { return null; }
 }
 
+/** is that stamp asked for: a script with a sanitizer, under a `?v=` */
+const asksStamp = (req) => (req.method === 'GET' || req.method === 'HEAD') && PARSE_SCRIPTS.includes(req.path) && !!req.query && typeof req.query.v === 'string';
 /** The address a request for a PARSE_SCRIPTS script should have had — its own stamp — when its `?v=` names another build;
- *  else null (serve it). */
-function ownStamp(publicDir, req) {
-  if ((req.method !== 'GET' && req.method !== 'HEAD') || !PARSE_SCRIPTS.includes(req.path)) return null;
-  const v = req.query && req.query.v;
-  if (typeof v !== 'string') return null;
-  const own = stampOf(path.join(publicDir, req.path.slice(1)));
+ *  else null (serve it). `own`: the stamp the door read beside the loop (row B-e5ba); without it the file is asked here. */
+function ownStamp(publicDir, req, own = stampOf(path.join(publicDir, String(req.path).slice(1)))) {
+  if (!asksStamp(req)) return null;
+  const v = req.query.v;
   return own && own !== v ? `${req.path}?v=${own}` : null;
 }
 
@@ -59,11 +63,17 @@ function headersFor(publicDir, file, res) {
   if (row) for (const [k, v] of Object.entries(row)) res.setHeader(k, v);
 }
 
-/** The middleware server.js mounts: express.static(publicDir) for every path but a source map's. */
+/** The middleware server.js mounts: express.static(publicDir) for every path but a source map's; the page's own files from memory while the drive that holds
+ *  them does not answer (src/server/page-files.js). Nothing of it asks the disk on the hub's thread (row B-e5ba). */
 function create(publicDir, opts = { etag: true, lastModified: true, maxAge: 0 }) {
   const files = express.static(publicDir, { ...opts, setHeaders: (res, file) => headersFor(publicDir, file, res) });
-  const serve = (req, res, next) => { const to = ownStamp(publicDir, req); if (!to) return files(req, res, next); res.set('Cache-Control', 'no-store'); return res.redirect(302, to); };
-  return (req, res, next) => (buildOnly(req.path) ? next() : serve(req, res, next));
+  const serve = (req, res, next) => {
+    if (!asksStamp(req)) return files(req, res, next);
+    return fs.promises.stat(path.join(publicDir, req.path.slice(1))).then((st) => String(Math.floor(st.mtimeMs)), () => null).then((own) => {
+      const to = ownStamp(publicDir, req, own); if (!to) return files(req, res, next); res.set('Cache-Control', 'no-store'); return res.redirect(302, to);
+    }).catch(next);
+  };
+  return (req, res, next) => (buildOnly(req.path) || ROADS_RE.test(req.path) ? next() : PF.of(publicDir).serve(req, res, () => serve(req, res, next)));
 }
 
-module.exports = { create, buildOnly, BUILD_ONLY_RE, stampOf, ownStamp, FILE_HEADERS, headersFor };
+module.exports = { create, buildOnly, BUILD_ONLY_RE, ROADS_RE, stampOf, ownStamp, FILE_HEADERS, headersFor };

@@ -15,6 +15,8 @@
  *     call, and the asker may come again: that is what takes a thread more each time. (To the hub a jump looks like its thread held that long; it says so.)
  *   THE DRIVE GONE AWAY: a call beside the loop on that folder is taken and does not answer, as one of the hub's thirty-two threads would stand in it. Who
  *     asked is written down; in the hub's other threads too, for the threads that make such calls are the process's own, whoever asks.
+ *     WITH `threads` a thread of the hub's that asks that folder a synchronous call stands in it as well, as it would there (the store writer's thread, the readers'):
+ *     it hears no message while it stands, so a file beside the suite's door says that the folder is away.
  *
  * Asked over a socket of the suite's, a line of JSON each way.
  */
@@ -22,7 +24,7 @@ const { isMainThread, BroadcastChannel } = require('worker_threads');
 const fs = require('fs'), path = require('path'), net = require('net');
 const DATA = process.env.QUIET_HUB_DATA, TREE = process.env.QUIET_HUB_TREE, DOOR = process.env.QUIET_HUB_DOOR;
 const HELPERS = /\/src\/(?:server\/(?:loop-blame|sync-fs-witness)|run-reads|module-guard|read-exact|fd-close|timed-sync|kept-age)\.js$/;   // round a call, never its asker
-const real = { readlinkSync: fs.readlinkSync, now: Date.now.bind(Date) };
+const real = { readlinkSync: fs.readlinkSync, existsSync: fs.existsSync, readFileSync: fs.readFileSync, writeFileSync: fs.writeFileSync, rmSync: fs.rmSync, now: Date.now.bind(Date) }, FLAG = `${DOOR}.away`;
 
 const pathOf = (a) => {
   if (typeof a === 'string') return path.resolve(a);
@@ -56,7 +58,7 @@ const chain = (fr) => fr.slice(0, 7).map((x) => `${x.file.split('/').pop()}:${x.
 
 const bc = new BroadcastChannel('the quiet hub'); bc.unref();
 const held = [];   // the calls that stand in the folder that is away: { key, files, by, go }
-let away = false, afar = [];   // `afar`: the other threads' held calls, by name
+let away = false, gone1 = DATA, afar = [], stood = [];   // `afar`: the other threads' held calls, by name; `stood`: the calls such a thread stood in itself
 const origins = isMainThread ? new (require('async_hooks').AsyncLocalStorage)() : null;
 const origin = () => { const o = origins && origins.getStore(); return o ? o.words : 'an event'; };
 function hold(name, args, go) {
@@ -64,7 +66,7 @@ function hold(name, args, go) {
   held.push(row); if (!isMainThread) bc.postMessage({ held: row.key, at: row.at, files: row.files });
 }
 const letGo = () => { for (const h of held.splice(0)) { try { h.go(); } catch { /* its asker is gone */ } } };
-const gone = (name, args) => away && filesOf(name, args).some((p) => under(p, DATA));
+const gone = (name, args) => away && filesOf(name, args).some((p) => under(p, gone1));   // the data folder, or the whole install with it (its program and its page lie on one drive with it, as a rule)
 
 // ── the calls beside the loop: held while the folder is away ──
 const carry = (w, f) => { for (const k of Reflect.ownKeys(f)) if (!Object.prototype.hasOwnProperty.call(w, k)) Object.defineProperty(w, k, Object.getOwnPropertyDescriptor(f, k)); return w; };
@@ -77,15 +79,26 @@ for (const k of Object.keys(fs)) {
 setImmediate(() => fs.promises.open(__filename, 'r').then((h) => {   // …and what is asked of an open file (behind the hub's first turn: the first call beside the loop fixes how many threads there are, and the hub's own first lines say how many)
   const P = Object.getPrototypeOf(h);
   for (const k of ['read', 'write', 'readv', 'writev', 'stat', 'sync', 'datasync', 'truncate', 'readFile', 'writeFile', 'appendFile', 'close']) if (typeof P[k] === 'function') {
-    const f = P[k]; P[k] = function (...args) { return away && under(pathOf(this), DATA) ? new Promise((res, rej) => hold(`${k} of an open file`, [this], () => f.apply(this, args).then(res, rej))) : f.apply(this, args); };
+    const f = P[k]; P[k] = function (...args) { return away && under(pathOf(this), gone1) ? new Promise((res, rej) => hold(`${k} of an open file`, [this], () => f.apply(this, args).then(res, rej))) : f.apply(this, args); };
   }
   return h.close();
 }).catch(() => { }));
 bc.onmessage = (e) => {
   const m = e.data || {};
-  if (isMainThread) { if (m.held) afar.push({ key: m.held, at: m.at, files: m.files, by: 'a thread of the hub' }); return; }
-  if ('away' in m) { away = m.away; if (!away) letGo(); }
+  if (isMainThread) { if (m.stood) stood.push({ key: m.stood, files: m.files }); if (m.held) afar.push({ key: m.held, at: m.at, files: m.files, by: 'a thread of the hub' }); return; }
+  if ('away' in m) { away = m.away; gone1 = m.whole ? TREE : DATA; if (!away) letGo(); }
 };
+
+if (!isMainThread) {   // ── a thread of the hub's stands in the folder that is away ──
+  const cell = new Int32Array(new SharedArrayBuffer(4)), nap = Atomics.wait;
+  const stand = (name, args) => {
+    let whole; try { if (!real.existsSync(FLAG)) return; whole = real.readFileSync(FLAG, 'utf8') === 'whole'; } catch { return; }
+    const files = filesOf(name, args).filter((p) => under(p, whole ? TREE : DATA)); if (!files.length) return;
+    bc.postMessage({ stood: key(askerOf(frames()) || { file: 'a thread of the hub', fn: '?' }, name), files: files.map((p) => path.relative(DATA, p)) });
+    while (real.existsSync(FLAG)) nap(cell, 0, 0, 40);
+  };
+  for (const k of Object.keys(fs)) { if (typeof fs[k] !== 'function' || !/^[a-z]\w*Sync$/.test(k)) continue; const f = fs[k], over = (g) => carry(function (...args) { stand(k, args); return g.apply(this, args); }, g); fs[k] = over(f); if (typeof f.native === 'function') fs[k].native = over(f.native); }
+}
 
 if (isMainThread) {
   // ── the calls on the loop, written down ──
@@ -142,10 +155,10 @@ if (isMainThread) {
   const answer = (m) => {
     if (m.do === 'arm') { armed = !!m.on; if (m.fresh) { calls.clear(); own.clear(); for (const r of clocks.values()) { r.ran = 0; r.stood = true; } } return { armed }; }
     if (m.do === 'jump') return { ran: jump(Number(m.ms) || 0) };
-    if (m.do === 'away') { away = !!m.on; bc.postMessage({ away }); if (away) afar = []; else letGo(); return { away }; }
-    if (m.do === 'read') return { calls: [...calls.values()], own: [...own.values()], held: [...held.map(({ go, ...h }) => h), ...afar], clocks: [...clocks.values()].filter((r) => !r.once).map(({ words: w, ran, stood }) => ({ words: w, ran, stood: !!stood })) };
+    if (m.do === 'away') { away = !!m.on; gone1 = m.whole ? TREE : DATA; bc.postMessage({ away, whole: !!m.whole }); if (away) { afar = []; stood = []; if (m.threads) real.writeFileSync(FLAG, m.whole ? 'whole' : 'data'); } else { real.rmSync(FLAG, { force: true }); letGo(); } return { away }; }
+    if (m.do === 'read') return { calls: [...calls.values()], own: [...own.values()], held: [...held.map(({ go, ...h }) => h), ...afar], stood, clocks: [...clocks.values()].filter((r) => !r.once).map(({ words: w, ran, stood }) => ({ words: w, ran, stood: !!stood })) };
     return { error: 'no such ask' };
   };
   const srv = net.createServer((c) => { let b = ''; c.unref(); c.on('error', () => { }); c.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 1); let r; try { r = answer(JSON.parse(l)); } catch (e) { r = { error: String((e && e.stack) || e).slice(0, 600) }; } c.write(JSON.stringify(r) + '\n'); } }); });
-  srv.on('error', (e) => { console.error(`[quiet-hub] its door did not open: ${e.message}`); }); srv.listen(DOOR); srv.unref();
+  srv.on('error', (e) => { console.error(`[quiet-hub] its door did not open: ${e.message}`); }); try { fs.unlinkSync(DOOR); } catch { /* none was left */ } srv.listen(DOOR); srv.unref();   // (a hub started a second time in one root finds the first one's name)
 }

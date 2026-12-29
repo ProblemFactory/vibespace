@@ -169,13 +169,9 @@ require('./src/server/frame-host.js').register(app); // lane design-frame-host (
 // after an update until a hard refresh. Versioning the URL forces a fresh fetch
 // whenever the file changes — no hard refresh ever needed.
 app.get(['/', '/index.html'], (req, res, next) => {
-  try {
-    const pub = path.join(__dirname, 'public');
-    let html = fs.readFileSync(path.join(pub, 'index.html'), 'utf-8');
-    html = html.replace(/(href|src)="\/([^"?]+\.(?:js|css))"/g, (m, attr, file) => {
-      try { return `${attr}="/${file}?v=${Math.floor(fs.statSync(path.join(pub, file)).mtimeMs)}"`; }
-      catch { return m; }
-    });
+  // row B-e5ba: read beside the loop, with those stamps, and from memory while the drive that holds it does not answer
+  require('./src/server/page-files.js').of(path.join(__dirname, 'public')).page().then((html) => {
+    if (html === null) return next();
     const launchGround = require('./src/launch-ground.js'); // PURE (B-78db, r4463 fault 2) — required INSIDE the route: test-csp-report runs this route from its own text
     const launchImage = require('./src/launch-image.js'); // PURE (B-78db (B), r4481) — inside the route for the same reason
     const ground = launchGround.groundOf(req.headers.cookie); // the launch ground's OWN cookie (vs_ground: a colour or nothing) — never the session's; test-auth declares this one read
@@ -184,7 +180,7 @@ app.get(['/', '/index.html'], (req, res, next) => {
     res.set('Cache-Control', 'no-cache'); res.set(...cspReports.header()); // the app page: Content-Security-Policy-Report-Only (the enforcing switch is a later lane's)
     res.set(...require('./src/app-csp.js').FRAMED_HERE); // B-9d93 (主开发 r11764 F2): …but its frame-ancestors is ENFORCED, alone — no framer but this origin
     res.type('html').send(html);
-  } catch { next(); }
+  }).catch(() => next());
 });
 // THE LAUNCH IMAGE (B-78db (B), 主开发 r4481): a home-screen copy's startup image — ONE solid colour of a listed size, made on request
 // (src/launch-image.js; any other size is a 404, any other colour today's dark). A page behind the sign-in like every other
@@ -208,6 +204,7 @@ const jsonBody = express.json({ limit: '50mb' }), OWN_BODY_RE = /^\/(?:proxy\/|s
 app.use((req, res, next) => (OWN_BODY_RE.test(req.path) || (persistenceRouter.ownsBody && persistenceRouter.ownsBody(req.path)) ? next() : jsonBody(req, res, next)));   // lane sidebar-echo-order r13 (law C): the ops door reads its own body — skipped here by its parser's OWN match (the router's), never a second expression
 app.use((req, res, next) => require('./src/server/window-standing.js').current().gate(req, res, next));   // row B-0848: THE ONE GATE — a terminal whose program runs a conversation that is not its own has none of our tools, by its token (header or body: behind the body's reader), whichever path is asked
 app.use('/api', require('./src/server/grants-store.js').answerAfterLanding); // B-574d (主开发 r17398): the reply of a request that changed who may use what goes out behind the landing of data/grants.json, or says «not saved» and which half stands
+app.use(require('./src/server/data-drive.js').pageGuard);   // row B-e5ba: while the drive with the data does not answer, a page's question under /api gets a word in its place
 
 app.get('/xterm.css', (req, res) => {
   res.sendFile(path.join(__dirname, 'node_modules/@xterm/xterm/css/xterm.css'));
@@ -827,6 +824,7 @@ global.__vsEvent = (name, detail) => { try { telemetry.record({ kind: 'event', n
 // ── Threadpool canary (2.108.6; off the main thread since design 011 lane 1) ── src/server/fs-canary.js says why: the
 // stat is timed in its own SafeFs worker and the main loop's delay is a second fact, so a blocked loop never reads as
 const mountHealth = require('./src/server/mount-health-watch.js').create({ file: path.join(__dirname, 'package.json'), getUserTodos: () => userTodos, ownerIds: (procs) => memoryPressure.ownerIds(procs), log: console }); // a slow mount. Three stats past 5 s in a row still kick the mount health sweep; lane fuse-canary-notice (B-b327): every answered probe drives the mount-health EPISODE — ONE For-you item naming the mount + who presses it, the server's own scans paused on it (src/server/mount-health-watch.js)
+const dataDrive = require('./src/server/data-drive.js').create({ app, dataDir: path.join(__dirname, 'data'), verdict: () => dataFolder.status(), writer: require('./src/store-writer.js').storeWriter(), tell: (view) => { const m = JSON.stringify({ type: 'data-drive', ...view }); for (const c of wss.clients) if (c.readyState === WS_OPEN) { try { c.send(m); } catch { /* that page asks at its reconnect */ } } } });   // row B-e5ba: does the drive that holds the data answer: said on every page while it does not (src/lib/data-drive-line.js)
 const dataFolder = require('./src/server/data-folder-notice.js').create({ dataDir: path.join(__dirname, 'data'), rootDir: __dirname, getUserTodos: () => userTodos, app }); // B-8797 (lane hub-loop-stalls, 主开发 r5195; at MODULE scope — the witness's block below is its own): the data folder on a network or user-space drive is SAID once (For you) and readable in Settings (GET /api/data-folder) — its look is armed by the listen (below), never in the start's path
 { const syncFs = require('./src/server/sync-fs-witness.js').create().wire({ record: (ev) => telemetry.record(ev), guardOn: () => serverSetting('mounts.mainThreadSyncGuard') !== false, registry: () => mounts.storageRoots(), samplingOn: () => serverSetting(require('./src/server/sync-fs-witness.js').SAMPLING_SETTING) !== false }); try { syncFs.holds()?.register(app); } catch {} // lane hub-loop-stalls: the watchdog names what held the loop — the setting read at every beat; GET /api/loop-holds (src/server/loop-holds.js) // lane hub-fuse-sync-guard: the witness boot-trace started gets telemetry, the setting and the storage rows (mounts exists later: a ReferenceError until then = no rows)
   try { require('./src/server/loop-day-report.js').wire({ witness: syncFs, sessions: () => activeSessions.entries(), socketsDir: SOCKETS_DIR, buffersDir: BUFFERS_DIR, sizes: () => ({ conversations: activeSessions.size, pageSockets: wss.clients.size, deviceLinks: (deviceMgr && deviceMgr._conn ? 1 : 0) + agentdDialWss.clients.size }), threads: () => channelsWiring.channels.threadIxStanding() }); } catch (e) { console.warn('[loop-hour] the hourly report did not start:', (e && e.message) || e); } // lane hub-loop-stalls «loop-day-report»: ONE [loop-hour] journal line per UTC hour + ONE [loop-exit] (src/server/loop-day-report.js); ⚙ Diagnostics reads its hours
@@ -1715,6 +1713,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
   // server to stop, proven by data/hub-run.json or by this number with the file's time and the server's shape, never by the number
   // alone (B-55ac); the respawn loop starts us again; dtach sessions live in the same PID namespace and survive).
   try { fs.writeFileSync(path.join(__dirname, 'data', 'server.pid'), String(process.pid)); } catch {}
+  dataDrive.start(); require('./src/server/page-files.js').of(path.join(__dirname, 'public')).take();   // row B-e5ba: the drive's watch; the page's own files, read once beside the loop
   dataFolder.arm(); // B-8797: the data folder's look, 30 s on (an unref'd timer: the mount table only — never the start's path)
   memSampler.start(); try { hubMemory.boot(); } catch {} try { readingsMark.say(); } catch {} // r12252: the previous run's mark read OFF this turn (a setImmediate), then this run's own written · the jobs (1.5 s), the apps (2.5 s) and the engine distribution (4 s) are armed in the listen step's LAST turn (below, B-cd4b: they never run before the step has ended, however many conversations) · lane engine-distribution: the fleet's engine plugin (fleet.json browserEngine) — ONE async job, never on the boot path // Background Work engine: adopt-first, never blocks boot; Layer 0 apps: a rebuilt machine's apps put back (the replay marker hit = nothing)
   console.log(`  dtach: ${DTACH_CMD}, node: ${NODE_CMD}, claude: ${CLAUDE_CMD}, codex: ${CODEX_CMD}`);

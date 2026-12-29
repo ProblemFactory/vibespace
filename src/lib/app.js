@@ -88,6 +88,7 @@ import { openDesign as openDesignFn, openDesignPublishDialog, installDesignWindo
 import { openArtifacts as openArtifactsFn } from './artifacts-window.js'; // lane artifacts-list-scale: the Artifacts window (window type `artifacts`) — the chip's list at full size behind its ⤢
 import { openDoc as openDocFn } from './doc-window.js'; // lane doc-window: the Doc window (window type `doc`) — a markdown file read, edited and annotated in one rendered view; the editor itself is the lazy public/doc-editor.js
 import { DesktopManager } from './desktop-manager.js';
+import { noteDataDrive, refreshDataDrive } from './data-drive-line.js';   // row B-e5ba: the drive that holds the data does not answer
 import { noteStoreHeld, noteStoreLifted, noteStoreUnsaved, noteStoreSaved, noteStoreStop, noteStoreStopOver, onStoreLift, refreshStoreHolds, setStoreDoors } from './store-held.js'; // B-225b R7: the page's ONE strip for a held store
 import { StageManager, STAGE_ID } from './stage-manager.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
@@ -396,9 +397,10 @@ class App {
     onStoreLift('settings.json', () => { try { this.settings.refetch(); } catch { } });
     onStoreLift('custom-themes.json', () => { try { this._loadCustomThemes(); } catch { } });
     onStoreLift('user-state.json', () => { try { this.sidebar?._fetchUserState?.(); } catch { } });
-    refreshStoreHolds();
+    refreshStoreHolds(); refreshDataDrive(fetchJson);
     this.ws.onGlobal((msg) => {
-      if (msg.type === 'store-held') noteStoreHeld(msg);
+      if (msg.type === 'data-drive') { if (noteDataDrive(msg)) this._askAgain?.(); }
+      else if (msg.type === 'store-held') noteStoreHeld(msg);
       else if (msg.type === 'store-lifted') noteStoreLifted(msg.file);
       else if (msg.type === 'store-unsaved') noteStoreUnsaved(msg);   // B-225b's second half: a write the storage refused — kept, written again
       else if (msg.type === 'store-saved') noteStoreSaved(msg.file);
@@ -727,11 +729,8 @@ class App {
     // PURE reconnectSlot). A drop resets it — the next pass supersedes.
     this._reconnectQueue = createReconnectQueue({ rankOf: (view) => this._reconnectRank(view), pageInFlight: () => this.ws?.attachesInFlight?.() ?? 0 });   // B-a26e r4686: a held window's retry waits under the page's cap of attaches in flight
 
-    // Re-attach all terminal sessions on reconnect (chat sessions handle their own)
-    this.ws.onStateChange((connected) => {
-      if (!connected) { this._reconnectQueue.reset(); return; }
-      this._checkBundleFreshness(); // stale-bundle tab after a server update → one-shot reload
-      if (!this._vncAvailable) this._probeVncAvailability(); // may have failed during a restart-window page load
+    /** what a page asks again when it may have missed it: at every reconnect, and when the drive that holds the data answers again (row B-e5ba: a question asked meanwhile got a word in its place) */
+    this._askAgain = () => {
       // Broadcast-only stores go stale across an outage — refetch once per
       // reconnect (2.219.0 audit: maintenance banner + settings missed
       // changes made while this tab was disconnected)
@@ -742,6 +741,7 @@ class App {
       try { this.refreshBrowserProfiles?.(); } catch {} // row B-e523: the browsers' digest too (what each conversation's browser runs, how it stands to the default)
       refreshStoreHolds();   // B-225b R7: a hold said — or lifted — while this page was away (its word never arrives)
       refreshHeldLists().catch(() => { });   // B-f276 unit B (r3212 must 1): the held lists re-read at every reconnect — a lift's one broadcast may have gone out while this page was away
+      refreshDataDrive(fetchJson);   // row B-e5ba: the same for the drive's line
       // user-state too (2.223.4 — the userW names/stars/archives blackout):
       // a boot-time fetch that failed during a restart window left the tab
       // permanently stateless; reconnect re-applies the authoritative copy.
@@ -754,6 +754,14 @@ class App {
       // pins task-detail windows on "Loading task…" forever).
       try { this.sidebar?._fetchTasks?.(); } catch {}
       try { this.sidebar?._fetchStatuses?.(); } catch {} // generation-guarded: an answer older than a status frame that landed meanwhile is dropped (lane-redact verify r6)
+    };
+
+    // Re-attach all terminal sessions on reconnect (chat sessions handle their own)
+    this.ws.onStateChange((connected) => {
+      if (!connected) { this._reconnectQueue.reset(); return; }
+      this._checkBundleFreshness(); // stale-bundle tab after a server update → one-shot reload
+      if (!this._vncAvailable) this._probeVncAvailability(); // may have failed during a restart-window page load
+      this._askAgain();
       for (const [winId, session] of this.sessions) {
         if (session instanceof TerminalSession && session.sessionId) {
           this.ws.send({ type: 'attach', sessionId: session.sessionId, ...itselfWord(asksByItself(this.wm.windows.get(winId), this)) });   // row B-0577: the socket came back; whose the window is, asks

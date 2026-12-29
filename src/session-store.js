@@ -502,7 +502,7 @@ function transcriptPathOf(claudeSessionId, cwd) {
 // the transcript — the folder was listed, and every candidate de-duplicated against the list, before that path was asked; 30 calls in one
 // loop turn 508 ms; 300 folders: 1.5 ms, 48 ms): the cwd's own path is asked FIRST — a hit lists no folder; only a miss (no cwd, a
 // conversation that moved) walks the project folders and the remote cache, in the same order as before.
-function findSessionJsonlPath(claudeSessionId, cwd) {
+function findSessionJsonlPath(claudeSessionId, cwd, { copies = true } = {}) {   // `copies: false`: not among the copies of other machines' transcripts, which lie on the data's drive (copyOf)
   const firstThere = (list) => { for (const fp of list) { try { if (fs.existsSync(fp)) return fp; } catch {} } return null; };
   const own = cwd ? transcriptPathOf(claudeSessionId, cwd) : null;
   if (own) { const hit = firstThere([own]); if (hit) return hit; }
@@ -514,7 +514,7 @@ function findSessionJsonlPath(claudeSessionId, cwd) {
   // Remote-host transcripts fetched over ssh (hosts.fetchSessionJsonl) land in
   // data/remote-jsonl/<hostId>/<id>.jsonl — session ids are UUIDs, so scanning
   // the cache here makes every history consumer remote-capable for free.
-  try {
+  if (copies) try {
     const cacheRoot = path.join(__dirname, '..', 'data', 'remote-jsonl');
     for (const hostDir of fs.readdirSync(cacheRoot)) {
       candidates.push(path.join(cacheRoot, hostDir, claudeSessionId + '.jsonl'));
@@ -522,13 +522,21 @@ function findSessionJsonlPath(claudeSessionId, cwd) {
   } catch {}
   return firstThere(candidates);
 }
+/** row B-e5ba: among those copies alone, beside the loop: a page that opens a window asked their folder on the hub's thread, and a drive that did not answer held every page. ONE look at the folder
+ *  is out, whoever asks, and the wait has a bound → path | null */
+let copiesOut = null;
+function copyOf(id) {
+  let t = null; const readdir = (root) => (copiesOut || (copiesOut = fs.promises.readdir(root).finally(() => { copiesOut = null; })));
+  const found = findSessionJsonlPathAsync(id, null, { copiesAlone: true, fsp: { readdir, access: (fp) => fs.promises.access(fp) } });
+  return Promise.race([found, new Promise((ok) => { t = setTimeout(ok, 2000, null); })]).finally(() => clearTimeout(t));
+}
 /** The same file, looked for OFF the loop (B-54e3, 主开发 r15710): the cwd's own path, the path found before (`known`), then every project
  *  folder and the remote cache in the order above, one call after another, each through `call` (src/disk-turn.js) → path | null; never rejects. */
-async function findSessionJsonlPathAsync(claudeSessionId, cwd, { call = (fn) => fn(), known = null, fsp = fs.promises } = {}) {
+async function findSessionJsonlPathAsync(claudeSessionId, cwd, { call = (fn) => fn(), known = null, fsp = fs.promises, copiesAlone = false } = {}) {
   const isThere = (fp) => call(() => fsp.access(fp)).then(() => true, () => false);
   const own = cwd ? transcriptPathOf(claudeSessionId, cwd) : null;
   for (const fp of [own, known]) if (fp && await isThere(fp)) return fp;
-  for (const root of [path.join(os.homedir(), '.claude', 'projects'), path.join(__dirname, '..', 'data', 'remote-jsonl')]) {
+  for (const root of [...(copiesAlone ? [] : [path.join(os.homedir(), '.claude', 'projects')]), path.join(__dirname, '..', 'data', 'remote-jsonl')]) {
     for (const dir of await call(() => fsp.readdir(root)).catch(() => [])) {
       const fp = path.join(root, dir, claudeSessionId + '.jsonl');
       if (await isThere(fp)) return fp;
@@ -1038,7 +1046,7 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
   }
   let tasks = null;
   try {
-    const fp = findSessionJsonlPath(claudeSessionId, cwd);
+    const fp = findSessionJsonlPath(claudeSessionId, cwd, { copies: false }) || await copyOf(claudeSessionId);
     if (!fp) return false;
     knowFp(claudeSessionId, fp);
     if (C().fileStorageHung(fp)) return false;   // found now, and the memory calls it the storage's: no stat (the next warm: the pool alone)

@@ -2319,9 +2319,12 @@ export function grantHalfWords(half, kept = null) {
 }
 /** …and whether what was taken away stands (`taken`, `both`): then the list has moved by this very Save, and a window that saves the whole list it drew is drawn anew on what stands (its next Save would be refused over the old stamp) */
 export function halfStands(r) { return !!r && r.code === 'not_written' && (r.grantHalf === 'taken' || r.grantHalf === 'both'); }
+/** row B-e5ba: the hub's word in the place of an answer that waits for the drive with the data (src/server/data-drive.js) */
+export function driveAwayWords() { return t("The drive that holds VibeSpace's data does not answer. Try again when it does."); }
 function refusalWords(body) {
   const gw = body && typeof body === 'object' && (body.code === 'not_written' || body.grantKept) ? grantHalfWords(body.grantHalf, body.grantKept) : null;
   if (gw) return { ...body, said: body.error, error: gw };
+  if (body && typeof body === 'object' && body.code === 'storage_drive_away') return { ...body, said: body.error, error: driveAwayWords() };   // row B-e5ba: the hub's word in the place of an answer that waits for the drive (src/server/data-drive.js)
   if (body && typeof body === 'object' && body.code === 'store_unread') return { ...body, said: body.error, error: storeHeldWords(body.held) };   // B-225b: a held store, in the page's words
   if (body && typeof body === 'object' && body.code === 'store_unsaved') return { ...body, said: body.error, error: storeRestoreUnsavedWords(body.unsaved && body.unsaved.code) };   // B-225b's second half: a restore whose write the storage refused
   if (body && typeof body === 'object' && body.code === 'store_appeared') return { ...body, said: body.error, error: t('A saved file appeared since VibeSpace started — it was read and kept; this change was not made. Make it again.') };

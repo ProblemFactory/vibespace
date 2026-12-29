@@ -186,9 +186,9 @@ ok(/esbuild src\/mermaid-entry\.js --bundle --outfile=public\/mermaid\.js --form
 ok(/^public\/mermaid\.js$/m.test(read('.gitignore')), 'the built file is gitignored like public/novnc.js');
 const ix = read('public/index.html');
 ok(/<link rel="vs-lazy-bundle" href="\/mermaid\.js">/.test(ix), 'index.html names the lazy bundle by a link that fetches nothing (an unknown rel)');
-const srvRe = /html = html\.replace\((\/[^\n]+\/g), \(m, attr, file\) =>/.exec(read('server.js'));
+const srvRe = /page-files\.js'\)\.of\(path\.join\(__dirname, 'public'\)\)\.page\(\)/.test(read('server.js')) ? /const LOCAL = (\/[^\n]+\/g);/.exec(read('src/server/page-files.js')) : null;   // row B-e5ba: the route's text is made there
 const stamped = srvRe ? ix.replace(eval(srvRe[1]), (m, a, f) => `${a}="/${f}?v=1792800000000"`) : '';
-ok(srvRe && /<link rel="vs-lazy-bundle" href="\/mermaid\.js\?v=1792800000000">/.test(stamped), 'the index route\'s own stamping regex (read off server.js) gives it ?v=<mtime> like bundle.js — a stale tab never runs an old copy', srvRe && srvRe[1]);
+ok(srvRe && /<link rel="vs-lazy-bundle" href="\/mermaid\.js\?v=1792800000000">/.test(stamped), 'the index route\'s own stamping regex (read off src/server/page-files.js, which it asks) gives it ?v=<mtime> like bundle.js — a stale tab never runs an old copy', srvRe && srvRe[1]);
 const mr = read('src/lib/mermaid-render.js');
 ok(mr.includes(`document.querySelector('link[rel="vs-lazy-bundle"][href^="/mermaid.js"]')`) && /import\(mermaidHref\(\)\)/.test(mr) && /new URL\(\(link && link\.getAttribute\('href'\)\) \|\| '\/mermaid\.js', location\.origin\)/.test(mr), 'the door imports the stamped address from THIS origin');
 const csp = require(path.join(REPO, 'src/app-csp.js'));

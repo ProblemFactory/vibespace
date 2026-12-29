@@ -973,6 +973,20 @@ html, body {
 #pod-update-dialog .pud-list { margin: 0; padding-left: 18px; }
 #pod-update-dialog .pud-list li { margin: 2px 0; }
 #pod-update-dialog .pud-said { color: var(--red, #ef4444); margin: 0; padding: 8px 14px 0; } /* 主开发 r7204: seated between the scrolled body and the dialog's footer */
+/* row B-e5ba (lane hub-loop-stalls): THE DRIVE THAT HOLDS THE DATA DOES NOT ANSWER (src/lib/data-drive-line.js) — the shape and the place of the other standing lines;
+   words alone; quiet once it is over; it wraps on a phone. */
+#data-drive-strip {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 5px 12px; font-size: 12px; flex-shrink: 0; text-align: center;
+  background: color-mix(in srgb, var(--yellow, #f59e0b) 15%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--yellow, #f59e0b) 40%, transparent);
+  color: var(--text);
+}
+#data-drive-strip .dds-ic { display: inline-flex; align-items: center; flex-shrink: 0; width: 14px; height: 14px; color: var(--yellow, #f59e0b); }
+#data-drive-strip .dds-ic svg { width: 14px; height: 14px; }
+#data-drive-strip .dds-text { overflow-wrap: anywhere; min-width: 0; }
+#data-drive-strip.is-over { background: var(--bg-secondary, transparent); border-bottom-color: var(--border); }
+#data-drive-strip.is-over .dds-ic { color: var(--text-secondary); }
 /* B-225b (lane lg-store-writes, R7): THE ONE STRIP for a HELD store (src/lib/store-held.js) — the vault strip's shape and place (a flex
    child of #main-wrapper, below the maintenance banner and the lock strip), an amber tone, kept for the whole hold, NOT dismissable;
    Details opens the rows (the file, its kind, its code) and a damaged store's door. */

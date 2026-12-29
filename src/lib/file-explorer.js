@@ -765,7 +765,7 @@ class FileExplorer {
       if (data.error) {
         // If path is a file (not a directory), open it in a viewer
         if (info && !info.isDirectory) { this.app.openFile(dirPath, dirPath.split('/').pop(), { host: this._host || undefined, attended }); return; }   // B-23e5: a pressed path that is a file opens by the same press
-        throw Object.assign(new Error(fsErrorText(data)), { agentOld: isAgentOld(data.code) }); // verify-r2: a refusal in the reader's language; B-bd27 X1: an old agent's refusal keeps its door
+        throw Object.assign(new Error(fsErrorText(data)), { agentOld: isAgentOld(data.code), noAnswer: /^storage_/.test(String(data.code || '')) }); // verify-r2: a refusal in the reader's language; B-bd27 X1: an old agent's refusal keeps its door
       }
       if (this.currentPath !== data.path) { this._selection.clear(); this._selAnchor = null; if (this._selectMode) this._exitSelectMode(); }
       this._drawPath(data.path, attended); this.currentPath = data.path; this.items = data.items;
@@ -777,6 +777,7 @@ class FileExplorer {
       this._phone?.paint(data.path);
     } catch (err) {
       if (seq !== this._navSeq) return; // superseded — its error is not this view's truth
+      if (err && err.noAnswer && !this.currentPath && dirPath) { this._drawPath(dirPath, attended); this.currentPath = dirPath; this.winInfo._explorerPath = dirPath; }   // row B-e5ba: a window that comes back while its storage does not answer keeps its folder: ↻ asks for it again, and the layout does not forget it
       this.listEl.innerHTML = `<div class="empty-hint" style="color:var(--red)">${escHtml(err.message)}</div>`;
       if (err && err.agentOld) { const d = document.createElement('div'); d.className = 'empty-hint empty-hint-door'; d.style.flexBasis = '100%'; d.style.gridColumn = '1 / -1'; d.append(agentUpdateDoor(this._host, { cls: 'btn-cancel agent-update-door', app: this.app })); this.listEl.append(d); } // B-bd27 X1: its own slot (never inside the red words)
     } finally { donePending(); }

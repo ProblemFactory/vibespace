@@ -1686,6 +1686,7 @@ function registerWsHandler(wss, ctx) {
     try { ws._personPage = require('./server/rewind-requests.js').personOfUpgrade(req); } catch { ws._personPage = false; } // B-437e: a person on this page, proven at the handshake
     ws._isAlive = true;
     ws.on('pong', () => { ws._isAlive = true; });
+    try { require('./server/claude-signin.js'); require('./server/interactive-door.js'); } catch { }   // row B-e5ba: what its end asks (below) is read now: a page is reloaded while the drive with VibeSpace is away, and a part of the program read for the first time then holds the hub
     require('./server/live-socket.js').holdSocket(ws, 'a page\'s socket');   // row B-e351 (主开发 r10134): a receiver fault (a message over the bound, a broken frame, bad UTF-8) ends THIS socket, said once — never the hub
     measurePageLife(ws);   // row B-b025: how this connection ends and how long it lived, one number at its close
     // loop-day-report M5: the hour's page-socket messages out — every send to this page counted where it leaves (one add)

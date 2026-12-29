@@ -42,7 +42,6 @@ const ok = (c, n, detail) => { if (typeof c !== 'boolean') throw new TypeError(`
 const PROOFS = new Set(['local-only', 'via-safefs', 'guarded', 'owed']);
 // [file, scope, n, proof, why, match?]
 const ROWS = [
-  ["server.js", "<module>", 2, "local-only", "主开发 r15331 (3) (lane bl-accounts) −4: the 30 s boot sweep of data/agentd and data/chat-frames walks off the loop (src/server/wrapper-files.js sweepAgedFiles). GET / reads <checkout>/public/index.html + its asset stats."],
   ["server.js", "ensureDir", 2, "local-only", "callers pass only data dirs: USAGE_CACHE_FILE's dir (usage-routes), SOCKETS_DIR/BUFFERS_DIR (ws-create), AGENTD_DIR (spawn/ssh, spawn/dial)."],
   ["server.js", "checkAgentHookHealth", 1, "local-only", "HOOK_CMD = <checkout>/data/bin/vibespace-hook.mjs (agent-tool-generators.js). B-f276 (s1126): the opt-out mark is asked through the generators' optOutMarkNow (its stat on <checkout>/data/.agent-hooks-optout, a constant there) — hooksWanted has no sync site of its own since."],
   ["src/account-material.js", "repointPoolSymlink", 4, "local-only", "linkPath/creds under <dataDir>/subs (accounts.js pool/session links); a browser's link (data/browser-env/<key>.profile) is made off the loop by browser-env.js itself since row B-f36a; targetDir is only symlink text."],

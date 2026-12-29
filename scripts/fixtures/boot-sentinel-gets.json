@@ -361,6 +361,7 @@
   "/api/chat-picture/:tx/:key/:n",
   "/api/draft-picture/:run/:id",
   "/api/chat-attachments/usage",
+  "/api/data-drive",
   "/api/data-folder",
   "/api/chat-attachments/orphans",
   "/api/channels/api/files/orphans",
