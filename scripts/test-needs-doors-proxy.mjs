@@ -358,7 +358,7 @@ console.log('THE FIELD «GOES OUT BY» (row B-1c15): its three choices, what it 
   /** the field by itself; `left(host)` answers whom that computer leaves out */
   const field = (Of, left = async () => ({ ok: true, n: 0, names: [] })) => {
     const box = DOC.createElement('div'); DOC.body.appendChild(box);
-    const f = Of.WF.mountWayField(box, { app: {}, who: () => ({ profileId: 'bp-0000000a' }), fetchJson: (u, o) => (u === '/api/vault/proxy-logins' ? Promise.resolve({ logins: [] }) : u === '/api/browser/exit-computers' ? Promise.resolve({ ok: true, computers: ROWS }) : u === '/api/browser/exit-computers/left-out' ? left(JSON.parse(o.body).host) : Promise.reject(new Error(u))) });
+    const f = Of.WF.mountWayField(box, { app: {}, who: () => ({ profileId: 'bp-0000000a' }), fetchJson: (u, o) => (/^\/api\/vault\/proxy-logins(?:\/read)?$/.test(u) ? Promise.resolve({ logins: [] }) : u === '/api/browser/exit-computers' ? Promise.resolve({ ok: true, computers: ROWS }) : u === '/api/browser/exit-computers/left-out' ? left(JSON.parse(o.body).host) : Promise.reject(new Error(u))) });
     const pick = async (value, root = box) => { const i = root.querySelectorAll('input').find((x) => x.type === 'radio' && x.value === value); i.checked = true; i.onchange(); await tick(10); };
     return { f, box, pick, reads: async () => { const r = await f.read(); return r.ok ? [r.proxy, r.exitVia] : r.code; }, says: () => box.querySelectorAll('.bway-left-out').map((x) => x.textContent).join('|'), over: () => { f.stop(); Nd.prototype.remove.call(box); } };
   };
@@ -374,7 +374,7 @@ console.log('THE FIELD «GOES OUT BY» (row B-1c15): its three choices, what it 
   /** the card's dialog: what its Save sends */
   const sends = async (row, ...picks) => {
     const before = new Set(DOC.body.children), seen = new Set(DOC.body.querySelectorAll('.global-toast-body')), bodies = [], leg = stray('the field');
-    FETCH = async (url, o) => { const u = String(url); if (u === '/api/vault/proxy-logins') return answerOf({ logins: [] }); if (u === '/api/browser/exit-computers') return answerOf({ ok: true, computers: ROWS }); if (u === '/api/browser/exit-computers/left-out') return answerOf({ ok: true, n: 0, names: [] }); if (u === '/api/browser/profiles/bp-0000000a' && o && o.method === 'PATCH') { bodies.push(JSON.parse(o.body)); return answerOf({ ok: true, changed: {} }); } return leg(url, o); };
+    FETCH = async (url, o) => { const u = String(url); if (/^\/api\/vault\/proxy-logins(?:\/read)?$/.test(u)) return answerOf({ logins: [] }); if (u === '/api/browser/exit-computers') return answerOf({ ok: true, computers: ROWS }); if (u === '/api/browser/exit-computers/left-out') return answerOf({ ok: true, n: 0, names: [] }); if (u === '/api/browser/profiles/bp-0000000a' && o && o.method === 'PATCH') { bodies.push(JSON.parse(o.body)); return answerOf({ ok: true, changed: {} }); } return leg(url, o); };
     W.PD.openProxyDialog({}, { id: 'bp-0000000a', label: 'Shop', ...row }); await tick(10); const dlg = DOC.body.querySelector('.bproxy-dialog');
     for (const v of picks) { const i = dlg.querySelectorAll('input').find((x) => x.type === 'radio' && x.value === v); i.checked = true; i.onchange(); await tick(15); }
     dlg.querySelector('.bproxy-save').click(); await tick(30); dropToasts(seen); for (const n of DOC.body.children.filter((c) => !before.has(c))) Nd.prototype.remove.call(n); FETCH = noFetch; return bodies;
