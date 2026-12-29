@@ -3590,11 +3590,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (l.length) keepPosts(cid, word === 'gone' ? [] : l.filter((e) => word === 'begins' || !(e.begun || (word === 'rests' && e.behind))));
     if (word !== 'rests') for (const e of l) e.behind = true;
   }
-  function notePromptCut(cid, n = 1) {
-    const lost = [];
+  function notePromptCut(cid, n = 1) {   // `n`: so many were that prompt (two that waited for a turn to end are one)
+    const lost = [], posted = inboxPosts.get(cid) || [];
     while (lost.length < Math.max(1, n)) { const l = inboxPosts.get(cid) || [], e = (inTurn.has(cid) && l.find((x) => x.begun)) || nextPost(l); if (!e) break; lost.push(e); keepPosts(cid, l.filter((x) => x !== e)); }
     wasCut.add(cid);   // the turn that begins now is that one's. (Where the program tells of no hook its result alone says it: that turn had begun, and so had the post)
-    for (const e of lost) heldBackStash(cid)(null, { text: queuedWakes.REPEAT_HEAD + e.text, frame: e.text, kind: e.kind, fromName: e.fromName, maybe: true });
+    for (const e of lost.sort((a, b) => posted.indexOf(a) - posted.indexOf(b))) heldBackStash(cid)(null, { text: queuedWakes.REPEAT_HEAD + e.text, frame: e.text, kind: e.kind, fromName: e.fromName, maybe: true });
     log(`[deliver] ${cid}: a Stop came before the prompt of a turn was checked: ${lost.length ? `${lost.length} message(s) that went into its inbox wait for the next turn` : 'nothing of this hub\'s waited in its inbox'}`);
     return lost.length;
   }

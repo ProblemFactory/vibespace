@@ -1217,7 +1217,7 @@ function unreadBack(list, why) {
 /** THE PROGRAM NEVER READ THEM (row B-2f5a, above): what the cut turn was opened with, `names`: the stamps its own word gives (null: a program that writes none, so all of `lines`; none at all of one that does: nothing that bears a stamp is ours, but a command, which it may not name). A person's words go back into
  *  the box, their pictures with them out of the message's own card (src/server/draft-pictures.js), the bubble marked as one that had begun when the Stop cut it off; so does a message that this Stop counted among what
  *  the program holds. Another agent's goes back to the hub (jumpBack), a goal's clearing gives the goal its place again; a line of VibeSpace's own that carries nobody's words ends here */
-function neverChecked(names, lines, entry) {
+function neverChecked(names, lines, entry, began = startedThere) {
   const mine = (o) => !names || !o.uuid || names.includes(o.uuid) || (!names.length && isCommandFrame(o)), rows = [], given = new Set(), known = new Set(); let bare = 0;
   const back = (o) => {
     const id = o.webui_msg_id, r = HR.get(id); if (given.has(id)) return; given.add(id);
@@ -1243,7 +1243,8 @@ function neverChecked(names, lines, entry) {
     const r = [...HR.values()].find((x) => x.cliUuid === u && x.copy), o = r && wordsOf(r.msgId); if (o) { known.add(u); back({ ...o, webui_msg_id: r.msgId }); }
   }
   const others = (names || []).filter((x) => !known.has(x)).length - bare;   // (a line of ours with no stamp may be named by one the program gave it)
-  if (others > 0 || !known.size) record('prompt_cut', { n: Math.max(1, others) });   // it came by the program's own inbox: the hub, which posted it, gives it back (src/server/conversation-deliver.js notePromptCut)
+  const beside = began.filter((u) => !known.has(u) && !(names || []).includes(u) && !lines.some((l) => l.includes(u))).length;   // …of which the program said «started», and no line of ours is it
+  if (others > 0 || !known.size) record('prompt_cut', { n: Math.max(1, others, beside) });   // it came by the program's own inbox: the hub, which posted it, gives it back (src/server/conversation-deliver.js notePromptCut)
   if (!rows.length) return;
   record('queue_dropped', droppedRecordFor(rows, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }));
   log(`stopped before its prompt was checked: ${rows.map((r) => r.msgId).join(', ')} never read, back in the input box`);
@@ -1541,6 +1542,8 @@ let stopOut = false, hookCut = false, opening = null, openEntry = null, begins =
  *  within a turn that runs alone: where one is waited for, it is the word of a turn of its own, whichever line of ours the wait is for (as noteNames and jumpNamed have it). The record of the message (`attachment`) is known of one that
  *  was handed over; that the queue's two words, `started` and `completed`, come of one typed in another prompt's hook rests on no recording */
 let ownTurn = [];
+/** THE MESSAGES THAT THE PROGRAM HAS SAID «STARTED» OF since a turn last said its first word or ended (主开发 r19399, recorded on 2.1.358). Two of other agents that waited for a running turn to end are ONE prompt: both are started, the hook runs once over the two, and one turn answers both. So a Stop there cuts two */
+let startedThere = [];
 function joined(msg) {
   const u = msg.type === 'attachment' ? msg.attachment && msg.attachment.source_uuid : msg.type === 'command_lifecycle' && (msg.state === 'completed' || (msg.state === 'started' && turnBusy && !awaitingStart)) ? msg.command_uuid : '';
   if (typeof u === 'string' && u) ownTurn = ownTurn.filter((x) => !x.line.includes(u));
@@ -2636,7 +2639,7 @@ function openGateAfterKill() {
   if (stopping) settleStop("its CLI was ended by a jump's kill");   // the Stop window's own settle (its frames, its held interrupt)
   turnBusy = false; awaitingStart = false; cliOwesTurn = false; handed.length = 0; landedThisTurn = []; cliState = null;
   if (earlyStop) dropEarly();   // B-2f5a: nothing of the ended CLI's turn is waited for
-  stopOut = hookCut = begins = false; opening = openEntry = null;
+  stopOut = hookCut = begins = false; opening = openEntry = null; startedThere = [];
   if (ownTurn.length) { unreadBack(ownTurn.splice(0), 'held'); if (!refusedFlush) refusedFlush = setImmediate(flushRefused); }   // typed beside another one's message: the program that had them is over, and the new one never hears of them
   clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
 }
@@ -2924,18 +2927,21 @@ function processLine(line) {
     if (msg.type === 'system' && msg.subtype === 'init') { if (typeof msg.cwd === 'string' && msg.cwd) cliCwd = msg.cwd; if (typeof msg.permissionMode === 'string' && msg.permissionMode) relayed.now.permissionMode = msg.permissionMode; }   // r13973 J1 / J4: where the CLI runs and the mode it runs in, by its own word
     if (msg.type === 'system' && msg.subtype === 'init') { if (personMode === null) personMode = (typeof RSM === 'function' && RSM(args)) || (typeof msg.permissionMode === 'string' ? msg.permissionMode : null); if (jumpAwait && !JUMP_THERE) jumpAwait = null; }   // r13983 N7: the person's start mode; N6: the drained jump is the CLI's now
     if (ownTurn.length) joined(msg);
+    if (msg.type === 'command_lifecycle' && msg.state === 'started' && typeof msg.command_uuid === 'string' && msg.command_uuid) startedThere.push(msg.command_uuid);
     noteBegins(msg);   // B-2f5a, down to the end of `if (over)`: before anything below takes this turn's first word for a proof
     const first = msg.type === 'system' && msg.subtype === 'init', cut = first && hookCut, over = msg.type === 'result' || (msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle');
     if (first) {
       const names = initNames(msg, initNamesSeen), waited = ownTurn.concat(openers.filter((x) => x.line)), lines = waited.map((x) => x.line), entry = openEntry; openEntry = null; ownTurn = waited.filter((x) => notNamed(x.line, names));
       if (earlyStop && stopping && stopping.held > 0) { stopping.heldInterrupt = earlyStop.line; dropEarly(); } else earlyGoes('the turn has begun');   // (a window that interrupts this very line has one interrupt: that one)
-      opening = cut ? null : { lines, entry, names }; stopOut = hookCut = false; begins = true;
+      opening = cut ? null : { lines, entry, names, began: startedThere }; stopOut = hookCut = false; begins = true;
       if (cut) neverChecked(names, lines, entry);
+      startedThere = [];
     } else if (msg.type === 'assistant') opening = null;
-    if (msg.type === 'result' && opening && Array.isArray(msg.errors) && PROMPT_CHECK.test(String(msg.errors[0]))) neverChecked(opening.names, opening.lines, opening.entry);   // no hook said it: the result does
+    if (msg.type === 'result' && opening && Array.isArray(msg.errors) && PROMPT_CHECK.test(String(msg.errors[0]))) neverChecked(opening.names, opening.lines, opening.entry, opening.began);   // no hook said it: the result does
     if (over) {
       if (hookCut && awaitingStart) { hookCut = false; neverChecked(null, openers.map((x) => x.line).filter(Boolean), openEntry); openEntry = null; openers = []; if (msg.type !== 'result') awaitingStart = false; }   // it ended with no first word: none of these is waited for any longer
       if (msg.type === 'result' || !awaitingStart) { opening = null; stopOut = hookCut = false; if (earlyStop) earlyOver(); }
+      startedThere = [];
       if (msg.type !== 'result') ownTurn = [];
     }
     if (OFFSET_MODE) noteNames(msg);
