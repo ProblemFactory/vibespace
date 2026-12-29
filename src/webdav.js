@@ -30,6 +30,7 @@ const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked
 const SR = require('./store-read.js');
 const { fileReader } = require('./server/file-reply.js');
 const { readExact } = require('./read-exact.js');   // the hub's one counted reader
+const { beside } = require('./kept-beside.js');   // the one rule for the name of a version that is kept
 const HOLD = require('./store-read-hold.js');   // B-f276 family unit 1: mount-tokens.json under the store-read law
 
 const TOKEN_PREFIX = 'vsmt_';
@@ -350,18 +351,6 @@ async function keepHere(tmp, target, over) {
 async function changedHere(p, over) {
   const s = await fsp.stat(p).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
   return s && s.isFile() && s.size && Math.max(s.mtimeMs, s.ctimeMs) > over.since(p) && s.ctimeMs !== over.own(p) ? s : null;
-}
-/** a free name beside that one, handed to `put` (→ null: taken meanwhile, the next one) */
-async function beside(p, put) {
-  let { dir, name, ext } = path.parse(p); if (Buffer.byteLength(ext) > 20) { name += ext; ext = ''; }
-  while (Buffer.byteLength(name) > 200) name = [...name].slice(0, -1).join('');
-  const now = new Date(), two = (n) => String(n).padStart(2, '0'), at = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}.${two(now.getMinutes())}`;
-  for (let i = 1; i < 100; i++) {
-    const to = path.join(dir, `${name} (kept here ${at}${i > 1 ? ` ${i}` : ''})${ext}`);
-    if (await fsp.lstat(to).then(() => true, (e) => e.code !== 'ENOENT')) continue;
-    const r = await put(to); if (r) return r;
-  }
-  throw Object.assign(new Error('no free name beside it'), { code: 'EEXIST' });
 }
 /** what a mount's own upload, or its rename, put at a name is no change made here: while it is that very file (`was`: its stat before it took the name), and nobody here wrote on it since */
 const cameIn = (target, over, was = null) => (over ? fsp.stat(target).then((st) => { if (!was || (st.size === was.size && st.mtimeMs === was.mtimeMs)) over.landed(target, st.ctimeMs); }, () => {}) : null);

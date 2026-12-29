@@ -515,7 +515,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
       // dial=hashed with a SILENT 2MB/400-file cap) meant a 3MB context file
       // reached every ssh host and never reached a dial device, invisibly.
       const r = await syncGroupCtx({
-        hosts: hosts(), host: h, group: g, remoteDir: rdir, away: () => !!tasks.storageAway?.(g.contextDir),
+        hosts: hosts(), host: h, group: g, remoteDir: rdir, names: { here: process.env.VIBESPACE_INSTANCE_NAME || require('os').hostname(), there: h.name || h.id }, away: () => !!tasks.storageAway?.(g.contextDir),
         onSkip: (rel, why, size) => {
           const k = `${key}:${rel}:${why}`;
           if (_ctxSkipNoticed.has(k)) return;
@@ -533,6 +533,8 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
         if ((_ctxLeftSaid.get(key) || '') !== said) { if (said) _ctxLeftSaid.set(key, said); else _ctxLeftSaid.delete(key); if (said || r.via === 'device') console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${said ? `left as they are on both sides: ${said}` : 'no file is left as it is any more'}`); }
         tasks.noteLeft?.(g.id, h.id, r.left, !!r.cut);
       }
+      if (r && Array.isArray(r.beside)) tasks.noteKept?.(g.id, r.beside);   // 主开发 r19231: the earlier versions that lie beside their files
+      if (r && r.kept) console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${r.kept} file${r.kept === 1 ? '' : 's'} changed on both sides: the later one stands, the earlier one is kept beside it`);
       if (r && r.failed) failSaid(key, h, g, r.failed);   // the machine let the copy in, and files of it did not get through
       else _ctxFailSaid.delete(key);
       notLetIn.over(key);

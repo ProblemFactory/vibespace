@@ -42,6 +42,7 @@ const fsp = require('fs').promises;
 const path = require('path');
 const crypto = require('crypto');
 const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
+const KB = require('./kept-beside.js');   // the one rule for the name of a version that is kept
 const RC = require('./remote-command.js');   // B-3972 unit 3 (主开发 r14604): the rsync fallback's far commands, the one builder's
 
 // Bounds: a sync must stay bounded (this runs on a 60s timer over a mux that
@@ -58,10 +59,23 @@ const MAX_FILES = 1000;            // per group dir
 // and the other side's copy was laid over it: a folder that gave no answer, a file over a bound, a link, a list cut short by its bound. And
 // a copy's own time is the moment it was laid, by that side's clock: what a person saved while it was on its way, or within the clocks'
 // difference behind it, read as older than the copy and was taken back at the next pass.
-/** What both sides held when they were last the same (`<machine> <folder> <folder there>` → name → sha256): the side that has not moved since is the
- *  older one. Of this hub's life; behind a start, as between two that never met, the times decide */
+/** What both sides held when they were last the same (name → sha256), one map a pair of folders: the side that has not moved since is the older one, and where
+ *  neither stands as it did, both were changed. Kept in the folder's own `.vibespace` (which no copy carries), so it goes on behind a start of the hub, and with
+ *  the folder wherever that goes. What cannot be read there is not known: then both may have been changed */
 const inStep = new Map(), IN_STEP_MOST = 200, pairOf = (hostId, local, remoteDir) => `${hostId}\0${local}\0${remoteDir}`;
-function stepOf(key) { const m = inStep.get(key) || new Map(); inStep.delete(key); if (inStep.size >= IN_STEP_MOST) inStep.delete(inStep.keys().next().value); inStep.set(key, m); return m; }
+const stepFile = (local, hostId) => path.join(local, '.vibespace', `in-step-${String(hostId).replace(/[^\w.-]/g, '_')}.json`);
+async function stepOf(hostId, local, remoteDir) {
+  const key = pairOf(hostId, local, remoteDir); let m = inStep.get(key);
+  if (!m) { m = { files: new Map(), was: '' }; try { m.was = await fsp.readFile(stepFile(local, hostId), 'utf8'); const o = JSON.parse(m.was); if (o.v === 1 && o.there === remoteDir) for (const [k, v] of Object.entries(o.files)) if (/^[0-9a-f]{64}$/.test(v)) m.files.set(k, v); } catch { /* none, or not read: nothing is known of this pair */ } }
+  inStep.delete(key); if (inStep.size >= IN_STEP_MOST) inStep.delete(inStep.keys().next().value); inStep.set(key, m); return m;
+}
+/** …and written where it moved, whole or not at all. A folder that does not take it leaves what this life of the hub knows */
+async function keepStep(m, hostId, local, remoteDir) {
+  const text = JSON.stringify({ v: 1, there: remoteDir, files: Object.fromEntries([...m.files].sort((a, b) => (a[0] < b[0] ? -1 : 1))) }), file = stepFile(local, hostId); if (text === m.was) return;
+  try { await fsp.mkdir(path.dirname(file), { recursive: true }); await require('./fd-close.js').renameSyncedAsync(`${file}.tmp`, file, text, { where: '[ctx-sync] what two folders last had in common', say: (l) => console.warn(l) }); m.was = text; } catch { /* asked again at the next pass */ }
+}
+/** 主开发 r19231: how many earlier versions of one file lie beside it at the most. Two that are written by turns would fill the folder; past it both stay as they are, and the row says so */
+const KEPT_MOST = 5;
 const hashOf = (b) => crypto.createHash('sha256').update(b).digest('hex'), EMPTY = hashOf('');
 /** WHAT WENT THERE AND IS NOT KNOWN TO STAND THERE (`<pair> <name>` → {sha, data}), noted before it goes: a write that ended half way (a full disk, a quota that
  *  shows itself to no question beforehand) leaves the begin of it or an empty file, dated now, and one whose answer was lost stands whole. Neither is somebody's
@@ -72,13 +86,16 @@ function sending(key, data) {
   let n = 0; for (const s of [...sent.values()].reverse()) { n += s.data ? s.data.length : 0; if (n > FILE_CAP) s.data = null; }
   return sha;
 }
-/** the rsync pair writes on both sides and tells nobody what: nothing is known of this pair any more */
-function forget(pair) { inStep.delete(pair); for (const k of [...sent.keys()]) if (k.startsWith(`${pair}\0`)) sent.delete(k); }
+/** the rsync pair writes on both sides and tells nobody what: nothing is known of this pair any more, in the folder's own record too */
+async function forget(hostId, local, remoteDir) {
+  for (const k of [...sent.keys()]) if (k.startsWith(`${pairOf(hostId, local, remoteDir)}\0`)) sent.delete(k);
+  const m = await stepOf(hostId, local, remoteDir); if (m.files.size) { m.files.clear(); await keepStep(m, hostId, local, remoteDir); }
+}
 /** the disk's own word that nothing stands there (a paired machine's comes as its message alone) */
 const isGone = (e) => /\bENOENT\b/.test(`${(e && e.code) || ''} ${(e && e.message) || ''}`);
 /** why a file that both sides have is left as it is on both (the page has the words: src/lib/task-detail.js) */
-const LEFT = Object.freeze(['unread-here', 'unread-there', 'big-here', 'big-there', 'link-here', 'link-there', 'folder-here', 'folder-there', 'count']);
-const DIFFERS = new Set(['big-there', 'folder-here', 'folder-there', 'count']);   // …where the two were compared and are not the same; of the others nobody knows
+const LEFT = Object.freeze(['unread-here', 'unread-there', 'big-here', 'big-there', 'link-here', 'link-there', 'folder-here', 'folder-there', 'count', 'kept-most']);
+const DIFFERS = new Set(['big-there', 'folder-here', 'folder-there', 'count', 'kept-most']);   // …where the two were compared and are not the same; of the others nobody knows
 // a file on its way to its name is no file of the folder: this copy's own (`.vs-ctx-`: the only name it ever removes), and a save's (`.vs-save-`, of a person or of
 // a paired machine's agent: passed over and never touched, where a save was cut short it is the one whole text)
 const STAGED = /(?:^|\/)\.vs-(?:ctx|save)-[0-9a-f]{12}(?:\.part)?$/, OWN_TEMP = /^\.vs-ctx-[0-9a-f]{12}(?:\.part)?$/;
@@ -138,13 +155,14 @@ function kindOf(e, words = '') {
  * @param {object} o.group       Task Group ({id, contextDir})
  * @param {string} o.remoteDir   <remoteHome>/.vibespace/ctx/<groupId>
  * @param {function} [o.onSkip]  (rel, why:'size'|'count'|'size-there'|'size-far', size) — REQUIRED honesty channel (the last two: over the bound on that machine, with one here or none)
+ * @param {object} [o.names]     {here, there}: what this computer and that machine are called in the name of a version that is kept (src/kept-beside.js)
  * @param {number} [o.connectMs]
  * @param {function} [o.away]    () → true while the storage of the group's folder HERE is not connected, or nobody may ask it (主开发 r18456): it can go while the machine is being reached, and its bare folder is neither read for
  *                               the one it stands for nor filled with what that machine has
  * @param {boolean} [o.consent]  the machine's Hub automation list is not asked: a machine reached by SSH, whose shared folders are kept in step whatever
  *                               the list says (decided, row B-0577; the dialog where the list is picked says so)
  */
-async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip = () => { }, connectMs = 15000, consent = false, away = () => false }) {
+async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip = () => { }, connectMs = 15000, consent = false, away = () => false, names = {} }) {
   const local = group.contextDir.replace(/\/+$/, '');
   const blockedMp = DOOR.blocked(local);   // B-afc4: a context folder on a storage that is not answering — never walked
   if (blockedMp) throw DOOR.refusal(blockedMp);
@@ -197,15 +215,43 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
   };
   stillHere(away); await walk(local, ''); stillHere(away);   // (a list that was read while it went, or before it came, lacks files that are there)
   const shaOf = async (p) => { try { return hashOf(await fsp.readFile(p)); } catch (e) { return isGone(e) ? null : undefined; } };   // null: gone meanwhile · undefined: it cannot be read
-  const mkdirs = new Set(), toPull = new Set(), left = [], pair = pairOf(hostId, local, remoteDir), base = stepOf(pair);
+  const mkdirs = new Set(), toPull = new Set(), left = [], pair = pairOf(hostId, local, remoteDir), step = await stepOf(hostId, local, remoteDir), base = step.files, both = new Set();
   const localByRel = new Map(localFiles.map((f) => [f.r, f]));
-  let pushed = 0, pulled = 0, failed = null;
+  let pushed = 0, pulled = 0, failed = null; const made = [];
   // a file that did not get through: the pass goes on with the others, and its end hands on how many and the first one's cause; a file gone meanwhile is none
   const lost = (code, e) => { if (isGone(e)) return; failed = failed || { files: 0, code, copyKind: kindOf(e) }; failed.files++; };
   /** both sides have it, and neither is laid over the other: said by its name (`why`: LEFT; `differs`: the two were compared and are not the same) */
   const leave = (rel, why) => { left.push({ rel, why, ...(DIFFERS.has(why) ? { differs: true } : {}) }); };
   /** WHICH OF TWO THAT DIFFER GOES OVER THE OTHER: the one that has not moved since both were the same is the older, whatever two clocks say of it (a copy's own time is when it was laid); where that is not known, or both moved, the time of the last change */
-  const overThere = (f, rm) => { const was = base.get(f.r); return was && was === rm.sha ? true : was && was === f.sha ? false : rm.mt <= f.mt + 1; };
+  const overThere = (f, rm) => { const was = base.get(f.r); if (was && was === rm.sha) return true; if (was && was === f.sha) return false; if (!KB.isKept(f.r)) both.add(f.r); return rm.mt <= f.mt + 1; };
+  /** BOTH WERE CHANGED since they were the same (`both`; or nothing is known of when they were): the later one stands at the name, and the earlier one's words are not thrown away (主开发 r19231).
+   *  They lie beside it under a name that says whose they are and when they were put there, on this side first; the next pass takes that file to the other as it does any. The same words are not
+   *  kept twice, an empty one holds none. → may the later one be laid now */
+  const keepEarlier = async (rel, sha, from, put) => {
+    if (sha === EMPTY) return true; let n = 0;
+    for (const q of new Set([...remote.keys(), ...localByRel.keys()])) {
+      if (!KB.isKept(q, rel)) continue; n++;
+      const l = localByRel.get(q); if (l && l.sha === undefined) l.sha = await shaOf(l.p);
+      if ((l && l.sha === sha) || (remote.get(q) || {}).sha === sha) return true;
+    }
+    if (n >= KEPT_MOST) { leave(rel, 'kept-most'); return false; }
+    made.push(path.relative(local, await KB.beside(path.resolve(local, rel), put, { from }))); return true;
+  };
+  /** A KEPT VERSION THAT A PERSON TOOK AWAY on one side goes from the other too (this copy takes nothing else away, and would bring it back every minute): the name is one of this rule's, both sides had
+   *  these very words, and the file it belongs to still stands on the side it is gone from (a folder that was emptied, or lost, is no tidying) */
+  const tidied = (rel, sha, side) => KB.isKept(rel) && base.get(rel) === sha && [...side.keys()].some((n) => !KB.isKept(n) && KB.isKept(rel, n));
+  /** a whole file of that machine's → its bytes · 'big' · null: not read, or not whole (the next pass reads it again) */
+  const readThere = async (rel) => {
+    const r = await dm.fsReadRange(`${remoteDir}/${rel}`, 0, FILE_CAP + 1);
+    if (!r?.data) return null;
+    if (r.data.length > FILE_CAP) return { big: r.data.length };
+    // r7308 (the short-read law, lane card-door-in-chat): only a WHOLE read is written here — a short count (the file's size as the
+    // device stated it at the read) is «not read», and an older agent's padded bytes stand only when the file did not shrink under the
+    // read (r7522: the ONE rule, src/read-stood-whole.js — a file that only grew lands); else nothing is written (the next pass reads it again)
+    if (typeof r.size === 'number' && r.data.length !== Math.min(r.size, FILE_CAP + 1)) return null;
+    if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(`${remoteDir}/${rel}`)).stat; } catch { s2 = null; } if (!require('./read-stood-whole.js').stoodWhole({ size: r.size }, s2, r.data.length)) return null; }   // r7522 (1): the ONE rule
+    return { data: r.data };
+  };
   /** what stands at that place there, asked right before it is written: {mt, size, isDir, link} · null: nothing · undefined: that machine's own disk does not say. A link that is gone, or a
    *  question with no answer in its time, says nothing of a file: it is thrown, a failure of the pass */
   const there = async (rel) => {
@@ -227,6 +273,7 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
     if (rm && rm.sha === f.sha) { base.set(f.r, f.sha); sent.delete(name); continue; }      // identical — nothing to move either way
     if (rm && !(rm.sha && rm.mt)) { leave(f.r, 'unread-there'); continue; }
     try {
+      if (!rm && !cut && tidied(f.r, f.sha, remote) && await there(f.r) === null) { await fsp.unlink(f.p); f.sha = null; base.delete(f.r); continue; }
       if (rm && await ownThere(f, rm)) base.set(f.r, rm.sha);      // (that side has not moved: what stands there is this copy's own)
       if (rm && !overThere(f, rm)) { toPull.add(f.r); continue; }      // the pull pass owns it
       // THE PLACE IS ASKED ONCE MORE BEFORE IT IS WRITTEN: what the list lacks may stand there (a folder that let nobody in, a list cut
@@ -235,6 +282,11 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       if (at && at.isDir) { leave(f.r, 'folder-there'); continue; }
       if (at === undefined || (at && !rm)) { if (!(at && cut)) leave(f.r, at && at.link ? 'link-there' : 'unread-there'); continue; }
       if (at && rm && at.mt !== rm.raw) continue;   // (the next pass has its new form)
+      if (at && both.has(f.r)) {   // theirs is the earlier one: its words come here first, and it must stand as it was read
+        const r = await readThere(f.r); if (!r) continue; if (r.big) { leave(f.r, 'big-there'); continue; } if (away()) break;
+        if (hashOf(r.data) !== rm.sha || !await keepEarlier(f.r, rm.sha, names.there, async (to) => { await landHere(to, r.data, async () => true); return to; })) continue;
+        const still = await there(f.r); if (!still || still.mt !== rm.raw) continue;
+      }
       const dir = path.posix.dirname(`${remoteDir}/${f.r}`);
       if (dir !== remoteDir && !mkdirs.has(dir)) { try { await dm.fsMkdir(dir, { by: BY, ...LET }); } catch { } mkdirs.add(dir); }
       const buf = await fsp.readFile(f.p), went = sending(name, buf);
@@ -261,6 +313,7 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       leave(rel, !st ? 'unread-here' : st.isDirectory() ? 'folder-here' : st.isSymbolicLink() ? 'link-here' : st.size > FILE_CAP ? 'big-here' : 'unread-here'); return false;
     };
     try {
+      if (!lf && tidied(rel, rm.sha, localByRel) && await here(lp) === null) { const at = await there(rel); if (at && at.mt === rm.raw) { await dm.runCmd('rm', ['-f', '--', `${remoteDir}/${rel}`], { timeoutMs: 10000, by: BY, ...LET }); base.delete(rel); } continue; }
       if (!lf && overCount) {   // past the thousandth file the list here ends, and what stands beyond it is compared by itself: only what is not the same, and not known, is left
         const st = await here(lp);
         if (st && st.isFile() && st.size <= FILE_CAP) {
@@ -272,23 +325,20 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
         }
       }
       if (!await free()) continue;
-      const r = await dm.fsReadRange(`${remoteDir}/${rel}`, 0, FILE_CAP + 1);
-      if (!r?.data) continue;
-      if (r.data.length > FILE_CAP) { onSkip(rel, was ? 'size-there' : 'size-far', r.data.length); if (was) leave(rel, 'big-there'); continue; }
-      // r7308 (the short-read law, lane card-door-in-chat): only a WHOLE read is written here — a short count (the file's size as the
-      // device stated it at the read) is «not read», and an older agent's padded bytes stand only when the file did not shrink under the
-      // read (r7522: the ONE rule, src/read-stood-whole.js — a file that only grew lands); else nothing is written (the next pass reads it again)
-      if (typeof r.size === 'number' && r.data.length !== Math.min(r.size, FILE_CAP + 1)) continue;
-      if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(`${remoteDir}/${rel}`)).stat; } catch { s2 = null; } if (!require('./read-stood-whole.js').stoodWhole({ size: r.size }, s2, r.data.length)) continue; }   // r7522 (1): the ONE rule
+      const r = await readThere(rel);
+      if (!r) continue;
+      if (r.big) { onSkip(rel, was ? 'size-there' : 'size-far', r.big); if (was) leave(rel, 'big-there'); continue; }
       if (away()) break;
       await fsp.mkdir(path.dirname(lp), { recursive: true });
+      if (lf && both.has(rel) && !await keepEarlier(rel, lf.sha, names.here, async (to) => { const was = await fsp.readFile(lp); if (hashOf(was) !== lf.sha) throw Object.assign(new Error('changed meanwhile'), { code: 'ENOENT' }); await landHere(to, was, async () => true); return to; })) continue;
       if (!await landHere(lp, r.data, free)) continue;
       base.set(rel, hashOf(r.data)); sent.delete(`${pair}\0${rel}`); pulled++;
     } catch (e) { if (e && e.begun) base.set(rel, e.begun); lost('ctx_sync_pull_failed', e); }   // (…`begun`: this side has not moved either, and is no newer than what it is the begin of)
   }
   for (const rel of base.keys()) if (!remote.has(rel) && !localByRel.has(rel)) base.delete(rel);
+  if (!away()) await keepStep(step, hostId, local, remoteDir);
   if (cut && !failed) failed = { files: 0, code: 'ctx_sync_list_cut', copyKind: cut };
-  return { pushed, pulled, via: 'device', left, cut: !!cut, ...(failed ? { failed } : {}) };
+  return { pushed, pulled, via: 'device', left, cut: !!cut, kept: made.length, beside: [...localFiles.filter((f) => KB.isKept(f.r) && f.sha !== null).map((f) => f.r), ...made].sort(), ...(failed ? { failed } : {}) };
 }
 
 // ── B-3972 unit 3 (主开发 r14604 / r14613, round 365): THE FOLDER NEVER BECOMES TEXT OF A FAR COMMAND ──
@@ -362,17 +412,17 @@ async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir, away = () 
     const ended = r.err.code != null ? r.err.code : (r.err.signal || '?'), kind = kindOf({ killed: r.err.killed }, r.se);   // its own message is the command line: never read
     throw Object.assign(new Error((noPath(r.se).trim() || `rsync ended with exit status ${ended}`).slice(0, 200)), { code, copyKind: kind === 'other' ? `rsync exit ${ended}` : kind });
   };
-  stillHere(away); forget(pairOf(host.id, group.contextDir.replace(/\/+$/, ''), remoteDir));
+  stillHere(away); await forget(host.id, group.contextDir.replace(/\/+$/, ''), remoteDir);
   await rsync('ctx_sync_push_failed', [...opts, local, remote]); // push newer local files
   await rsync('ctx_sync_pull_failed', [...opts, remote, local]); // pull newer remote artifacts back
-  return { via: 'rsync', left: [] };   // (nothing is left by name on this road)
+  return { via: 'rsync', left: [], beside: [] };   // (nothing is left by name on this road, and nobody looks what lies beside a file)
 }
 
 /** The one entry point. Tries the device link first on EVERY transport;
  *  ssh degrades to rsync, dial/others surface the device error. */
-async function syncGroupCtx({ hosts, host, group, remoteDir, onSkip, away }) {
+async function syncGroupCtx({ hosts, host, group, remoteDir, onSkip, away, names }) {
   try {
-    return await syncGroupCtxOverDevice({ hosts, hostId: host.id, group, remoteDir, onSkip, away, consent: host.transport !== 'dial' });
+    return await syncGroupCtxOverDevice({ hosts, hostId: host.id, group, remoteDir, onSkip, away, names, consent: host.transport !== 'dial' });
   } catch (e) {
     if (host.transport === 'dial') throw e;
     return await syncGroupCtxOverRsync({ hosts, host, group, remoteDir, away });

@@ -199,6 +199,7 @@ const OWNERS = Object.freeze([
       name('terminal-cards'),   // row B-1c52: the cards of a live terminal, drawn from its conversation's file and going on with it while a page shows them
       name('subagent-transcript'),   // lane lg-recovery (主开发 r2374): a finished agent's transcript found and read off the loop — the sub-agent attach, the route, the live watcher's finder
       name('copy-stands'),   // B-1309 step A (主开发 r16393 / r16400): the copies of paired machines' files that stand still — the hub's note (the fetch writes it, both readers lay its line, the ws-handler tells the open windows)
+      name('kept-beside'),   // 主开发 r19005 / r19231: the name of a version that is kept, for the share's door and the copy of a Task Group's folder
       name('copy-end'),   // B-1309 step B (主开发 r18244 / r18294): the end of such a copy fetched alone — where the two part (PURE) and its landing beside the copy, off the loop (hosts.js endAnew)
       name('bulk-read'),   // B-cd4b r1062: the bulk mark's ONE place — a paced resume's FIRST history read only (PURE; transcript-service, ws-handler)
       name('notice-ring'),   // C1 (stage C, r7047): VibeSpace's own notices kept on the conversation (PURE; normalizers.js — a device-bundle input)

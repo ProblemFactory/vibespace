@@ -3459,6 +3459,7 @@ class TaskGroupManager {
       ctxRes: res.map((x) => (x.ref ? { ref: true } : { abs: x.abs || null, kind: x.kind, via: x.via || null, ...(x.host ? { host: x.host } : {}), ...(x.kind === 'reading' && NOT_READ_WORDS[this._notReadOf(x.abs)] ? { why: this._notReadOf(x.abs) } : {}) })),   // B-422c: the page words a reader refusal
       folders: TC.discoverFolders(rows, res), contextDir: TC.notesDir(rows, res),
       notesLeft: [...(this._notesLeft?.get(t.id) || [])].flatMap(([host, said]) => ['differ', 'unread'].map((what) => ({ host, what, n: said[what].length, files: said[what].slice(0, LEFT_SHOWN) })).filter((x) => x.n).concat(said.cut ? [{ host, what: 'cut', n: 0, files: [] }] : [])),   // [] when none, as `left`
+      notesKept: ((k) => ({ n: k.length, files: k.slice(0, LEFT_SHOWN) }))(this._notesKept?.get(t.id) || []),
       ...this.visibilityOf(t.id),   // int346: lane grants-unify's outside visibility (rows of the grants store) rides this ONE wire shape
     };
   }
@@ -3473,8 +3474,13 @@ class TaskGroupManager {
     if (now) of.set(host, now); else of.delete(host); if (of.size) all.set(id, of); else all.delete(id);
     if (this._has(id)) this._notify(id); return true;
   }
-  /** …and of the copies that are still made (`<machine id>:<group id>`): what is said of another goes */
-  leftOnly(keys) { for (const [id, of] of [...(this._notesLeft || [])]) for (const host of [...of.keys()]) if (!keys.has(`${host}:${id}`)) this.noteLeft(id, host, []); }
+  /** 主开发 r19231: THE EARLIER VERSIONS THAT LIE BESIDE THEIR FILES in the group's folder, because two machines changed one at once (src/kept-beside.js): the folder's row says them once, whichever machine it was, as long as they lie there */
+  noteKept(id, files) {
+    const all = (this._notesKept ||= new Map()), now = [...new Set((files || []).map(String))].sort(); if (JSON.stringify(all.get(id) || []) === JSON.stringify(now)) return false;
+    if (now.length) all.set(id, now); else all.delete(id); if (this._has(id)) this._notify(id); return true;
+  }
+  /** …and of the copies that are still made (`<machine id>:<group id>`): what is said of another goes, and what lies beside a file of a folder that nobody copies any more, for nobody looks whether it still does */
+  leftOnly(keys) { for (const id of [...(this._notesKept || new Map()).keys()]) if (![...keys].some((k) => k.endsWith(`:${id}`))) this.noteKept(id, []); for (const [id, of] of [...(this._notesLeft || [])]) for (const host of [...of.keys()]) if (!keys.has(`${host}:${id}`)) this.noteLeft(id, host, []); }
 
   get(id) {
     const t = this._state.tasks[id];
