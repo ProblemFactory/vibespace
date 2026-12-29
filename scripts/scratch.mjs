@@ -154,11 +154,11 @@ export function driverHome(home, { args = [], config = {} } = {}) {
 // scripts/chrome-store-census.mjs attachCensus + test-architecture §47f: a world that wires a real display keeper and a real Chrome
 // without this program is red by name.
 export const NAMES_PROGRAM_MARK = 'VIBESPACE-CHROME-NAMES-PROGRAM';
-/** the program's TEXT (PURE): `real` = the real Chrome's absolute path, `rule` = the names rule, each single-quoted for sh */
-export const chromeNamesProgramText = (real, rule) => {
+/** the program's TEXT (PURE): `real` = the real Chrome's absolute path, `rule` = the names rule, `more` = the switches behind it, each single-quoted for sh */
+export const chromeNamesProgramText = (real, rule, more = []) => {
   const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
   if (!String(real || '').startsWith('/')) throw new Error(`chromeNamesProgramText: the real Chrome «${real}» is no absolute path`);
-  return `#!/bin/sh\n# ${NAMES_PROGRAM_MARK} (B-8695): the names rule first, then the product's own argv; exec keeps the pid\nexec ${q(real)} ${q(rule)} "$@"\n`;
+  return `#!/bin/sh\n# ${NAMES_PROGRAM_MARK} (B-8695): the names rule first, then the product's own argv; exec keeps the pid\nexec ${[real, rule, ...more].map(q).join(' ')} "$@"\n`;
 };
 /** writes the program into `dir` (the suite's OWN world folder) over `env` (the world's keeper env) → { dir, program, real, rule, env }
  *  (`env` = a copy of that env with `dir` FIRST on its PATH: hand it to the KEEPER alone), or null when that PATH finds no Chrome */
@@ -572,6 +572,11 @@ export function driverCachedChrome(dir, { list = (d) => { try { return fs.readdi
   for (const e of list(dir).filter((n) => n.startsWith(DRIVER_CACHE.prefix)).sort().reverse()) for (const bn of DRIVER_CACHE.binaries) { const f = path.join(dir, e, bn); if (exists(f)) return f; }
   return null;
 }
+/** A BUILD FROM OUTSIDE HAS NO SANDBOX OF ITS OWN HERE (主开发 r19306, box row 4568): this system lets a browser make its sandbox only where a rule of the
+ *  system names the program's path, and that is Chrome's own folder. A build that lies elsewhere ends at its start («No usable sandbox!»), before a leg. So the
+ *  one program over each build of a folder named from outside brings --no-sandbox, on every road a suite takes: its own spawn, a keeper's driver, a paired
+ *  machine's, the google-chrome of a PATH. Where the folder named is a driver's own cache (its path ends so) it is started to the letter as before. PURE */
+export const outsideSwitches = (named) => (String(named).endsWith(path.join(path.sep, ...DRIVER_CACHE.rel)) ? [] : ['--no-sandbox']);
 function placeBrowsers(home, me) {
   const b = browsersDoor({ named: HANDED[DRIVER.browsersEnv], isDir: isDirAt });
   if (!b.named) return null;
@@ -608,7 +613,7 @@ function placeBrowsers(home, me) {
   try {
     fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
     tmp = fs.mkdtempSync(path.join(parent, '.browsers-'));
-    for (const x of builds) { const d = path.join(tmp, x.name); fs.mkdirSync(d, { mode: 0o700 }); fs.writeFileSync(path.join(d, 'chrome'), chromeNamesProgramText(x.real, rule), { mode: 0o700 }); }
+    for (const x of builds) { const d = path.join(tmp, x.name); fs.mkdirSync(d, { mode: 0o700 }); fs.writeFileSync(path.join(d, 'chrome'), chromeNamesProgramText(x.real, rule, outsideSwitches(real)), { mode: 0o700 }); }
     fs.writeFileSync(path.join(tmp, BROWSERS_STAMP), JSON.stringify({ form: BROWSERS_FORM, named: real, builds: builds.map((x) => x.name), pid: process.pid }));
     fs.renameSync(tmp, at); tmp = null;   // whole or not at all: a sibling never reads a half-made cache
   } catch (e) {

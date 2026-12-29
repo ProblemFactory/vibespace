@@ -77,7 +77,7 @@ const holdKid = (c, kind) => { const id = c && c.pid && c.exitCode === null && c
 const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: path.join(ROOT, 'tmp') }), DBUS_SESSION_BUS_ADDRESS: 'disabled:', NO_AT_BRIDGE: '1' };
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true }); fs.mkdirSync(path.join(ROOT, 'tmp'), { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8964 (C)): the temp folder every program of the run is handed
 let cleaned = false;
-const cleanup = () => { if (cleaned) return; cleaned = true; try { theEnd(holdWorlds); } catch { } try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
+const cleanup = () => { if (cleaned) return; cleaned = true; try { theEnd(holdWorlds); } catch { try { endHeld(held); } catch { } /* the store legs run before `theEnd` stands: a browser that dies at its start left their display (主开发 r19307) */ } try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
 for (const sg of ['SIGINT', 'SIGTERM']) process.on(sg, () => { cleanup(); process.exit(130); });
 const done = () => { const bad = fail + notFormedN; console.log(bad ? `\n${fail} FAILED, ${notFormedN} NOT FORMED (${pass} passed, ${skipped} skipped)` : `\nALL PASS (${pass}, ${skipped} skipped)`); process.exit(bad ? 1 : 0); };   // r10966 R2: NOT FORMED counted apart
