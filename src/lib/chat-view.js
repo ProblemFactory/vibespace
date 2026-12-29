@@ -6603,7 +6603,7 @@ class ChatView {
   _onCreateMessage(msg, place = null) {
     this._cameBack(msg, place);   // from before the floor, back at the end
     if (this._renderedMsgIds.has(msg.id)) { this._mapLiveTurn?.(msg); return; }
-    if (msg.cardReading === 'ask') this._askCards?.();
+    if (msg.cardReading === 'ask') { this._cardsAsked?.delete(msg.toolCallId); this._askCards?.(); }   // (laid anew, a page read again: what was answered before was the row that went)
     if (place && place.late) { this._onLateCard(msg, place); return; }   // a card of the past: at its own place, never a new message
     if (this._readOnly) this._queueEnded?.(msg);   // B-f3d9 U2b (r10243 (1)): a stopped session's rebuild — a bubble still «Queued» was never delivered
     // (the model chip reads no record it draws — not a `/model` echo, not an init: its facts are the SERVER's, the attach status and
@@ -7037,7 +7037,7 @@ class ChatView {
     if (typeof now.text === 'string') this._onEditMessage(op.id, { content: [{ ...block, text: now.text }] });
   }
   /** THE CARDS OF THE HELPERS WHOSE ROWS SAY «being read» (row B-512b), asked for by their calls where the list these rows came from is kept nowhere (`cardReading: 'ask'`: a View
-   *  History, an older page, the first page of the window that made its chat). Each comes as an edit of its row, to this window alone. Once a row, and again on a new socket
+   *  History, an older page, the first page of the window that made its chat). Each comes as an edit of its row, to this window alone. Once a row that is laid, and again on a new socket
    *  (`anew`): what the old one was owed went with it. Behind the drawing, one ask for all it laid */
   _askCards({ anew = false } = {}) {
     if (anew) this._cardsAsked = null;

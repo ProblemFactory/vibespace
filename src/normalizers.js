@@ -379,7 +379,12 @@ async function helperCardsAsked(session, calls, say, open = () => true) {
     if (!recs.length || !open()) return;
     const mm = createMessageManager(session.backend || 'claude', 'cards');
     mm.cardsLate = true; mm.convertHistory(recs); mm.onOp(say);
-    lateCards(session, { awaited: () => (open() ? mm.cardsAwaited() : null), route: (list) => { for (const r of list) if (r.kind !== 'sub') mm.processLive(r); }, list: false });
+    const route = (list) => {
+      const steps = list.filter((r) => r.kind === 'sub');   // of a conversation that runs: where a card opens them, and into a timeline that is open
+      if (steps.length && typeof session._acpLate === 'function') session._acpLate(steps);
+      for (const r of list) if (r.kind !== 'sub') mm.processLive(r);
+    };
+    lateCards(session, { awaited: () => (open() ? mm.cardsAwaited() : null), route, list: false });
   } catch (e) { cardsUnread(e); }
 }
 // lane browser-propose step 3: the conversation's PROPOSAL cards (the keeper's claim records carrying a proposal, as

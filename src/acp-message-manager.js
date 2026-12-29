@@ -987,12 +987,12 @@ class AcpMessageManager extends MessageWindow {
   }
   /** A HELPER'S CARD THAT IS STILL BEING READ (row B-512b, 主开发 r19448: the history never waits for one): its start's row says so (`cardReading`:
    *  the list's own `cardsLate`), and the card that comes takes that very row (`_processSubagent`). `reading: false` = there is none, or it
-   *  could not be read: the row stands as it is. A list whose drawer named no road says nothing, for nobody would take the word back. A row that
-   *  has its card already (a helper that works, read again) says nothing, and waits all the same. */
+   *  could not be read: the row stands as it is. A list whose drawer named no road says nothing, for nobody would take the word back. A row of which
+   *  something is known (`quiet`: its card, of a helper that works, or that the store had none) says nothing, and waits all the same. */
   _processReading(rec, emit) {
     const toolCallId = String(rec.toolCallId || ''), msg = this.messageIndex.get(this.toolCards.get(toolCallId));
     if (rec.reading === false) { if (!this._cardsAwaited.delete(toolCallId) || !msg || !msg.cardReading) return; }
-    else { if (!msg || !this.cardsLate || !rec.start) return; this._cardsAwaited.set(toolCallId, rec.start); if (msg.taskInfo && msg.taskInfo.subId) return; }
+    else { if (!msg || !this.cardsLate || !rec.start) return; this._cardsAwaited.set(toolCallId, rec.start); if (rec.quiet === true || (msg.taskInfo && msg.taskInfo.subId)) return; }
     msg.cardReading = rec.reading === false ? false : this.cardsLate;
     if (emit) this._emit({ op: 'edit', id: msg.id, fields: { cardReading: msg.cardReading, toolCallId } });
   }

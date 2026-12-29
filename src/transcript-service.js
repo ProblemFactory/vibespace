@@ -947,7 +947,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (copyFailed) await sayThere(sm, r, copyFailed);   // B-574d
     const mm = createMessageManager(r.backend, 'api', { threadId: r.sessionId }); // the rendered conversation's id (codex ledger key)
     if (sm.fromStart === false) mm.recordsFromStart = false;   // as rebuildHistory says it: what a rewind took back may lie above these records
-    mm.cardsLate = 'ask';   // row B-512b: a helper's card that is still being read is no part of this answer; the window that shows its row asks for it (`cards-ask`)
+    if (require('./hub-pool').hubOnly('view-list.js')) mm.cardsLate = 'ask';   // row B-512b: a helper's card that is still being read is no part of this answer; the window that shows its row asks the hub for it (`cards-ask`). A machine's agent reads them in place, and nobody could ask it
     await gateRun(r, () => mm.convertHistoryAsync(sm.raw()));   // a paired machine's transcript read here: the device road's gate
     // row B-422c: a history the transcript reader refused (its kept copy, or the live buffer alone) is SAID in every answer built on
     // it — `notLoaded`, the page's «not loaded yet» — never a short history passed off as the whole one

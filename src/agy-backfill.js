@@ -227,19 +227,21 @@ const readInPlace = () => !!(_pool && _pool.inPlace);
 const isLive = (session) => typeof session._acpLate === 'function';
 /** a live row younger than LIVE_AFTER_MS is its wrapper's own to card (never two writers of one card), or the turn end's */
 const youngRow = (session, sp, now) => { const t = Date.parse(sp.ts || ''); return isLive(session) && Number.isFinite(t) && now - t < LIVE_AFTER_MS; };
-/** Is the card of this start still to be read: a call for it is out, the last one failed, or answered without a read it could go by? */
+/** Is the card of this start still to be read (a call for it is out, the last one failed, or answered without a read it could go by)? → true ·
+ *  'known': something is known of it already, its card or that the store had none, and it is only looked at again: its row says nothing of that */
 function stillRead(session, id) {
-  const k = cardKey(session, id), e = cardOf(session, id);
-  return cardsInflight.has(k) || (!(e && e.card) && (cardsFailed.has(k) || !!(e && !e.neg)));
+  if (!homeOf(session, { stat: false })) return false;   // another machine's: nothing is read here, whatever bears that id
+  const k = cardKey(session, id), e = cardOf(session, id), known = !!(e && (e.card || e.neg));
+  return cardsInflight.has(k) ? (known ? 'known' : true) : !(e && e.card) && (cardsFailed.has(k) || !!(e && !e.neg));
 }
 /** What a drawn list is told of one start: its card and the steps not fed yet, all `past` (row B-512b): of a helper that ran before the list was
  *  drawn, so its steps are no news on its card, and what it wrote is no birth (acp-events routeLate). `list` false: a window's own rows, which
- *  the conversation's list may not have — what that one was shown stays as it is, and the steps wait where a card opens them */
+ *  the conversation's list may not have — the card that one was shown stays as it is; the steps go where a card opens them, an open timeline too */
 function lateRecords(session, e, list) {
-  const seen = seenOf(session), was = seen.get(e.toolCallId), fed = (was && was.fed) || 0, card = { ...e.card, past: true }, routed = list && isLive(session);
-  if (!routed) seedSubs(session, e);
+  const seen = seenOf(session), was = seen.get(e.toolCallId), fed = (was && was.fed) || 0, card = { ...e.card, past: true };
+  if (!isLive(session)) seedSubs(session, e);
   seen.set(e.toolCallId, { sig: list ? sigOf(e) : (was && was.sig) || '', fed: Math.max(fed, e.subs.length) });
-  return routed ? [card, ...e.subs.slice(fed).map((r) => ({ ...r, past: true }))] : [card];
+  return isLive(session) ? [card, ...e.subs.slice(fed).map((r) => ({ ...r, past: true }))] : [card];
 }
 /** THE CARDS OF A WINDOW's OWN ROWS (row B-512b; the descriptor's store.cardsFor): the starts it names by their calls are asked for (kept, being
  *  read, or anew) → the records of those rows alone, each with the word that its card is being read, for a list that waits for them (lateCards) */
@@ -267,7 +269,7 @@ function lateCards(session, { awaited, route, list = true, retryMs = CARDS_RETRY
       if (!open.has(sp.toolCallId)) continue;
       const e = cardOf(session, sp.toolCallId);
       if (e && e.card) recs.push(...lateRecords(session, e, list));
-      else if (last || (e && e.neg && !stillRead(session, sp.toolCallId))) { cardsFailed.delete(cardKey(session, sp.toolCallId)); recs.push({ type: 'acp', kind: 'subagent_reading', toolCallId: sp.toolCallId, reading: false }); }
+      else if (last || (e && e.neg && !cardsFailed.has(cardKey(session, sp.toolCallId)))) { cardsFailed.delete(cardKey(session, sp.toolCallId)); recs.push({ type: 'acp', kind: 'subagent_reading', toolCallId: sp.toolCallId, reading: false }); }
       else again.push(sp);
     }
     if (recs.length) route(recs);
@@ -324,14 +326,14 @@ function askUnseen(session, records) {
 }
 
 /** THE HISTORY: the journal's records with each card-less invoke_subagent row's KEPT card placed right after it, and behind the row of a start
- *  whose card is still being read (or, of a working helper, read again) the word that it is: `start` = what a later ask of it needs. */
+ *  whose card is still being read the word that it is (`quiet`: it is only looked at again, and its row says nothing): `start` = what a later ask of it needs. */
 function withCards(session, records) {
   const { spawns, byLine } = startsOf(session, records);
   if (!spawns.length && !byLine.anchors.size && !byLine.folded.size) return records;
   const starts = new Map([...spawns, ...byLine.anchors.values()].map((sp) => [sp.toolCallId, sp]));
   const got = new Map(refresh(session, [...starts.values()]).map((e) => [e.toolCallId, e]));
   const out = [], seen = seenOf(session), now = Date.now();
-  const reading = (id, ts) => { const sp = starts.get(id); if (sp && stillRead(session, id) && !youngRow(session, sp, now)) out.push({ ts, type: 'acp', kind: 'subagent_reading', toolCallId: id, reading: true, start: sp }); };
+  const reading = (id, ts) => { const sp = starts.get(id), still = sp && stillRead(session, id); if (still && !youngRow(session, sp, now)) out.push({ ts, type: 'acp', kind: 'subagent_reading', toolCallId: id, reading: true, ...(still === 'known' ? { quiet: true } : {}), start: sp }); };
   for (let i = 0; i < records.length; i++) {
     const r = records[i];
     if (byLine.folded.has(i)) continue;   // a start's second line: never drawn
