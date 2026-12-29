@@ -2,7 +2,7 @@
 // test-mount-start-log — THE LOG OF A STORAGE'S START, WHERE THE DISK UNDER IT DOES NOT ANSWER (主开发 r18809, lane bl-storage; the other half of test-mounts-data-away).
 // The starter opens the log of a program it starts for good (src/server/child-starter.js openStartLog: its folder, its turn at a size, its marker), beside its own loop.
 //   ① in the real starter: a log that does not open holds that start alone, «LOG_AWAY» at its bound, and what opens later starts nothing; the marker and the rotation; a disk that
-//     refuses it. The question to the drive with the hub's data finds its program in the system's folders alone
+//     refuses it; one that opens past the request's last instant begins nothing. The question to the drive with the hub's data finds its program in the system's folders alone
 //   ② the old road, in the hub's own process after two faults, the same: the log asked once for the starts that wait for it, and closed again
 //   ③ RED: the log opened on the starter's own thread, and another storage's start has no answer either; the starter ends with the hub though a log still stands, RED: its last word cut
 // The log is a pipe nobody reads or writes: its opening stands in the kernel, as on such a disk. Run: node scripts/test-mount-start-log.mjs
@@ -43,6 +43,13 @@ const two = async (S, tag) => {
   const log = path.join(ROOT, 'turn', 'logs', 't.log'); fs.mkdirSync(path.dirname(log), { recursive: true }); fs.writeFileSync(log, 'the words of an earlier one\n'); const t = await starts(S, log, 'turn.ran', 20000, { mark: '=== a marker', rotateAt: 10 });
   await untilFact(() => /up/.test(fs.readFileSync(log, 'utf8')), 'the program\'s own line'); ok(t.started && fs.readFileSync(log, 'utf8') === '=== a marker\nup\n' && fs.readFileSync(log + '.1', 'utf8') === 'the words of an earlier one\n', 'past its size the log is moved aside; the marker stands first, the program\'s lines behind it', fs.readFileSync(log, 'utf8'));
   fs.writeFileSync(path.join(ROOT, 'a-file'), ''); const no = await starts(S, path.join(ROOT, 'a-file', 'x.log'), 'none', 20000); ok(no.started === false && /^LOG E[A-Z]+$/.test(no.error), 'a disk that refuses the log: its own code', no);
+  // a log that opens past the request's last instant (row B-44c1: its asker has heard «unknown» by then), and a start behind it on the same log
+  const BY = "    if (h !== null && Number(m.by) > 0 &&", LATE = PSRC.split('\n').find((l) => l.startsWith(BY)) + '\n', tooLate = async (script, tag) => {
+    const L = CS.createChildStarter({ ...(script ? { script } : {}), log: quietLog }), at = pipe(`${tag}.stuck`); own.push(L); await L.run('true', [], { timeoutMs: 20000 });
+    L._proc().stdin.write(J({ op: 'detach', id: 900001, by: Number(process.hrtime.bigint()) / 1e6 + 1000, cmd: 'touch', args: [mark(`${tag}.ran`)], env: {}, log: at, timeoutMs: 20000 }) + '\n'); await sleep(1100); letGo(at);
+    const next = await starts(L, at, `${tag}.next`, 20000); await untilFact(() => fs.existsSync(mark(`${tag}.next`)), 'the next one\'s program'); if (script) await untilFact(() => fs.existsSync(mark(`${tag}.ran`)), 'the late one\'s program'); return { next: next.started, ran: fs.existsSync(mark(`${tag}.ran`)) }; };
+  const [l, lR] = await Promise.all([tooLate(null, 'late'), tooLate(MC.write(PROC, anchored(PSRC, LATE, '', 'begun-late'), 'begun-late'), 'late-red')]);
+  ok(l.next === true && !l.ran && lR.ran, 'a log that opens once its asker has heard «unknown»: nothing is begun behind that, and the next start goes on. RED (not asked behind the opening): it is begun', { l, lR });
   console.log('② THE OLD ROAD');
   const fault = path.join(ROOT, 'fault.js'); fs.writeFileSync(fault, 'process.exit(3);\n'); const O = CS.createChildStarter({ script: fault, log: quietLog }); own.push(O); for (let k = 0; k < 2; k++) await O.run('true', [], { timeoutMs: 3000 });
   const o = await two(O, 'old'); ok(O.stats().direct === true && o.a === 'LOG_AWAY' && o.b === true && o.again === 'LOG_AWAY' && o.later.length === 0 && o.once === 1 && o.held === 1, 'the old road, in the hub\'s own process, the same: the log asked once for the two starts, and what it opened later closed again (this suite\'s own end is left)', o);
