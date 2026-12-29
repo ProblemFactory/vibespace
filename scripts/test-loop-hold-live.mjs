@@ -689,7 +689,7 @@ const askedOf = (r, want, word) => {
   const law = { asked: !!c && c.asks >= want, held: !!h, ends: !!h && endOf(h) <= c.beatAt + 5, printed: !!h && holdLines(r).includes(h.line), word: !!h && word(h.line) };   // (5: two clocks)
   return { c, h, line: h ? h.line : null, wrong: Object.keys(law).filter((k) => !law[k]).join() };
 };
-const askedFacts = (a) => (a.c ? `held ${a.c.to - a.c.from} ms by its own notes, ${a.c.asks} ask(s) come in${a.h ? `, the first beat ${a.c.beatAt - a.c.to} ms behind it` : ', no hold covers it'}` : 'no notes of the child');
+const askedFacts = (a) => (a.c ? `held ${a.c.to - a.c.from} ms by its own notes, ${a.c.asks} ask(s) come in${a.h ? `, the first beat ${a.c.beatAt - a.c.to} ms behind it, its end said ${endOf(a.h) - a.c.beatAt} ms from that beat` : ', no hold covers it'}` : 'no notes of the child');
 const ASKED = { timeoutMs: 90000, atClose: true };
 const HOG2 = /busyHog \(src\/hogs\.js:2\)/, HOG3 = /bootHog \(src\/hogs\.js:3\)/, HOG7 = /\(built-in\) ← regexHog \(src\/hogs\.js:7\)/, HOG12 = /src\/hogs\.js:12/;
 
@@ -834,6 +834,13 @@ async function legBootCapSwitch() {
   };
   const { r: never, a: neverA } = await bootOf({ tree: lateTree('r18286-never-boot', "const beforeLoop = (() => { try { return require('perf_hooks').performance.nodeTiming.loopStart < 0; } catch { return false; } })();", 'const beforeLoop = false;   /* MUTANT: a boot is an ordinary hold from the witness\'s own start */') });
   ok(gateOf(neverA.h) && neverA.wrong === 'word' && neverA.h.boot === false, `CONTROL (a witness that never says the boot, in a copy): the same hold by its instants, red by its word and by nothing else (${askedFacts(neverA)}; wrong: ${neverA.wrong || 'nothing'}): ${neverA.line}`, never.lines);
+  // 主开发 r19122: A WATCHDOG THAT LOOKS LATE (a loaded machine wakes it behind): planted, it sees the loop's beats from the fourth on. The boot ends at the first all the same, for the main
+  // thread noted that itself. RED: the beat found then is taken for the first, and the boot is said some beats too long
+  const lookTree = (name, ...pairs) => { const t = path.join(ROOT, 'mut-' + name), f = 'src/server/sync-fs-witness-worker.js'; fs.cpSync(path.join(REPO, 'src'), path.join(t, 'src'), { recursive: true }); fs.writeFileSync(path.join(t, f), pairs.reduce((s, [a, b]) => anchored(s, a, b, name), fs.readFileSync(path.join(REPO, f), 'utf8'))); return t; };
+  const LATE_LOOK = ['  if (beat !== lastBeat) {   // the loop turned', '  if (beat !== lastBeat && !(hold && hold.first && beat < 4)) {   // PLANTED: this thread looks three beats late'], ends = (a) => (a.h ? endOf(a.h) - a.c.beatAt : null);
+  const { r: lookR, a: look } = await bootOf({ tree: lookTree('r19122-looks-late', LATE_LOOK) }), { r: tookR, a: took } = await bootOf({ tree: lookTree('r19122-takes-what-it-finds', LATE_LOOK, ['(h.first && T[2]) || T[1] || now', 'T[1] || now']) });
+  ok(gateOf(look.h) && look.h.boot === true && !look.wrong.split(',').includes('ends'), `a watchdog that looks three beats late dates the boot's end at the first beat all the same (${ends(look)} ms behind the child's own; ${askedFacts(look)}): ${look.line}`, lookR.lines);
+  ok(gateOf(took.h) && took.h.boot === true && took.wrong.split(',').includes('ends') && ends(took) >= 40, `CONTROL (it takes the beat it finds for the first, in a copy): the same boot is said too long, red by its end (${ends(took)} ms behind the child's own): ${took.line}`, tookR.lines);
   const early = await run({ plan: 'late', tree: lateTree('r18254-dated-early', 'const startedAt = now(), bootAt', 'const startedAt = now() - 900, bootAt   /* MUTANT: it says it began 0.9 s before it did */') }, { timeoutMs: 90000, atClose: true });
   ok(gateOf(lateOf(early).h) && verdictOf(wrongOf(early) === 'begins'), `CONTROL (a witness that dates its own start 0.9 s too early, in a copy): an ordinary hold in every word, its end and its length right, red by where it begins and by nothing else (${wrongOf(early)}; ${facts(early)}): ${(lateOf(early).h || {}).line}`, early.lines);
   const aged = await run({ plan: 'late', tree: lateTree('r18254-always-boot', "const beforeLoop = (() => { try { return require('perf_hooks').performance.nodeTiming.loopStart < 0; } catch { return false; } })();", 'const beforeLoop = true;   /* MUTANT: whenever it is started, it says the boot */') }, { timeoutMs: 90000, atClose: true });

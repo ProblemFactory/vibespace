@@ -63,8 +63,8 @@ const REFUSAL = 'refused: a synchronous fs call on a storage mount from the main
 // the live slot's SharedArrayBuffer: Int32 [0 seq, 1 fn index, 2 path bytes, 3 heartbeat, 4 in flight, 5 store index + 1,
 // 6 flags (1 sampling on, 2 a debugger port open, 4 heap used past PROFILE_HEAP_SHARE of its limit, 8 the setting KNOWN
 // — all read HERE, on the main thread: inspector.url() in a worker is always undefined), 7 EXITING (B-f534: stored HERE at
-// the process's 'exit', read by the watchdog before every connect)] · Float64 [startedAt, the last beat's time, the main thread's OWN largest beat gap since the
-// watchdog last acknowledged (a hold exists only when the main thread's own beats say so)] · path
+// the process's 'exit', read by the watchdog before every connect)] · Float64 [startedAt, the last beat's time, the FIRST beat's time (主开发 r19122: the boot's hold ends there,
+// however late the watchdog looks: a loaded machine woke it a beat or two behind, and the beat it found then was taken for the first)] · path
 const SLOT_INTS = 8, SLOT_FLOATS = 3, SLOT_PATH = 1024;
 const EXIT_SLOT = 7, HELD_SLOT = 7;   // B-f534: the live slot's [7] = this thread is exiting (it writes) · the note slot's [7] = sessions the watchdog holds (it writes)
 // B-f534: ONE 'exit' listener for the process, whatever the number of witnesses a suite makes (never one listener each: past ten,
@@ -379,6 +379,7 @@ function create({ rootDir = null, dataDir = null, home = os.homedir(), cwd = pro
       const t = now(), g = T[1] ? t - T[1] : 0;
       // ONLY a hold enters the ring (the one bar, src/loop-hold.js isGapHold): a gap that is not one never evicts one
       if (LH.isGapHold(g, beatMs, holdMs)) { const k = GI[0] % GAPS; GF[2 * k] = t; GF[2 * k + 1] = g; Atomics.store(GI, 0, GI[0] + 1); }   // before the beat moves
+      if (!T[1]) T[2] = t;
       T[1] = t; bump(3);
     } finally { inBeat = false; }
   }

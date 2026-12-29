@@ -355,7 +355,7 @@ const afterWait = new Set();
 function endHold(h, g, now) {
   if (mine(h)) settleAsk(now);   // an answer already in the note slot is the hold's (or after it) — read before judging
   h.ended = true;
-  const end = g ? g.end : (T[1] || now);
+  const end = g ? g.end : (h.first && T[2]) || T[1] || now;   // the boot's: the first beat, as the main thread noted it (T[1] is a later one where this thread looked late)
   if (h.first) { h.toM = end; h.ms = Math.max(0, end - h.fromM); h.msHi = h.ms; }   // the boot: from the process's start to the first beat
   else if (g) { h.fromM = g.end - g.gap; h.toM = g.end; h.msHi = g.gap; h.ms = Math.max(0, g.gap - beatMs); }   // at least the gap less one beat, at most the gap
   else { h.toM = end; const gap = Math.max(0, end - h.fromM); h.msHi = gap; h.ms = Math.max(0, gap - beatMs); }
