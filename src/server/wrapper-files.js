@@ -169,7 +169,7 @@ const QUEUE_OP_MAX_BYTES = 64 * 1024;
  *  build) keeps the derived rule above. */
 /** THE CAPS a wrapper's side file states (its meta object, or null: no side file) — the one parse both roads below answer by */
 function capsOfMeta(m) {
-  if (!m) return { frameFile: false, peerMessage: false, peerAsk: null, inputQueue: false, queueVerbs: [], jumpLevels: [], notificationSteer: false, queueResync: false, responseStyle: false, permissionRules: false, caps: null, reason: 'no-sidecar', startedAt: null, pid: null };
+  if (!m) return { frameFile: false, peerMessage: false, peerThere: false, peerAsk: null, inputQueue: false, queueVerbs: [], jumpLevels: [], notificationSteer: false, queueResync: false, responseStyle: false, permissionRules: false, caps: null, reason: 'no-sidecar', startedAt: null, pid: null };
   const caps = (m && m.caps && typeof m.caps === 'object') ? m.caps : null;
   const inputQueue = !!(caps && caps.inputQueue);
   const queueVerbs = Array.isArray(caps && caps.queueVerbs)
@@ -181,7 +181,7 @@ function capsOfMeta(m) {
   // its harness or a version: absent (every wrapper before U2) = none, so the hub serves it as before; a word the hub's list lacks is dropped
   const jumpLevels = Array.isArray(caps && caps.jumpLevels) ? [...new Set(caps.jumpLevels.map((v) => String(v)).filter((v) => JUMP_LEVELS.includes(v)))] : [];
   // r10645: the peer ask's word is STATED (true | false) or not (null) — a word a wrapper never had says nothing about what it does
-  return { frameFile: !!(caps && caps.frameFile), peerMessage: !!(caps && caps.peerMessage), peerAsk: caps && typeof caps.peerAsk === 'boolean' ? caps.peerAsk : null, inputQueue, queueVerbs, jumpLevels, notificationSteer, queueResync: !!(caps && caps.queueResync), responseStyle: !!(caps && caps.responseStyle), permissionRules: !!(caps && caps.permissionRules), caps, reason: caps ? 'ok' : 'no-caps', startedAt: (m && m.startedAt) || null, pid: (m && m.pid) || null };
+  return { frameFile: !!(caps && caps.frameFile), peerMessage: !!(caps && caps.peerMessage), peerThere: !!(caps && caps.peerThere), peerAsk: caps && typeof caps.peerAsk === 'boolean' ? caps.peerAsk : null, inputQueue, queueVerbs, jumpLevels, notificationSteer, queueResync: !!(caps && caps.queueResync), responseStyle: !!(caps && caps.responseStyle), permissionRules: !!(caps && caps.permissionRules), caps, reason: caps ? 'ok' : 'no-caps', startedAt: (m && m.startedAt) || null, pid: (m && m.pid) || null };
 }
 
 /** (f) (lane hub-loop-stalls, 主开发 r6052 / r6367 / r6410): A WRAPPER's CAPS, HELD IN MEMORY, ANSWER WHAT THE RELEASE's READ OF ITS SIDE

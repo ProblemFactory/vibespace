@@ -173,7 +173,7 @@ const USAGE = `vibespace-msg — message other agent sessions (groups; Task-Grou
           command the stopped turn started may still be running (the notice says so when one was in flight), kill ends it; a
           gap on its running turn is refused. A level not served there is REFUSED, nothing posted: now or kill in a terminal
           conversation, any level in a conversation on another machine of this hub (paired to it, or reached by ssh) but now
-          in a Claude chat there (Claude Code 2.1.307 and later), a level
+          in a Claude chat (Claude Code 2.1.307 and later) or a Codex chat there, a level
           an older wrapper still running does not serve, any other agent kind. To an idle or stopped target a level does
           nothing more than a plain wake. WHO MAY SEND
           THEM: now and kill, and a gap where the target's agent stops its running turn for it, only from a conversation in

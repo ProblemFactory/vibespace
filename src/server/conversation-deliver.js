@@ -2764,7 +2764,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const read = peer ? [] : all.filter((e) => onlyHeld(e) && mayHaveRead(e));
     if (read.length && liveForWake(cid)) { for (const e of read) fellRetry(e, 'not-reachable', 'it was handed over and no answer came back; it runs with no inbox on this machine now'); all = all.filter((e) => !read.includes(e)); if (!all.length) return; }
     // an owed wake's target may live on another rung (a codex wrapper, another machine): the ladder itself carries that frame — and that of a first try the gate held (r16886)
-    const byLadder = (e) => isOwed(e) || neverTried(e), ladderRoad = !peer && all.some(byLadder) && !!(findRpcPeer(cid) || ownerHostOf(cid));
+    const byLadder = (e) => isOwed(e) || neverTried(e), ladderRoad = !peer && all.some(byLadder) && !!(findRpcPeer(cid) || inboxHostOf(cid));
     if (ladderRoad) { for (const e of all.filter((x) => !byLadder(x))) fellRetry(e, 'not-running', 'the conversation is no longer running (no live inbox on this machine)'); all = all.filter(byLadder); }
     else if (!peer) {
       // a LIVE session with no inbox at this instant (its CLI restarting) keeps an owed wake on the backoff, to the bound; a conversation that is gone, or whose harness takes no message mid-session, cannot be woken: said now
@@ -3203,13 +3203,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         if (capsOf(s.backend).peerDelivery !== lane) continue;
         if (isStarting(s)) continue;   // row B-fea9: its wrapper stands and does not read yet: as one that has not written what it serves — whoever waits for it asks again, and nothing is written, so nothing cut counts as delivered
         const wc = wrapperCaps(path.join(dataDir, 'session-buffers'), wid, s.socketPath);
-        if (!takes(wc)) continue;
+        if (!takes(wc, s)) continue;
         return { wid, s, wc };
       }
     } catch { }
     return null;
   }
-  function findRpcPeer(cid) { return findWrapperPeer(cid, 'rpc-queue', (wc) => !!wc.peerMessage); }
+  // row B-60a0 (r19526): …AND ONE WHOSE PROGRAM RUNS ON ANOTHER MACHINE (Codex by ssh), where its wrapper says that it takes a message over a link (`peerThere`): that wrapper runs here. Until then every message to it
+  // was asked of that machine's own inboxes, which are Claude's alone: it reached nobody, and its sender read that the conversation does not run
+  function findRpcPeer(cid) { return findWrapperPeer(cid, 'rpc-queue', (wc, s) => !!wc.peerMessage && (!s.host || !!wc.peerThere), { far: true }); }
   function findChatJumper(cid) { return findWrapperPeer(cid, 'cli-inbox', (wc) => Array.isArray(wc.jumpLevels) && wc.jumpLevels.length > 0, { far: true }); }
 
   // THE MISS SAYS WHICH (lane agy-peer-wake, 2026-10-24 — the owner's wake of a LIVE Antigravity conversation answered
@@ -3222,7 +3224,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function liveWithoutLane(cid) { const st = liveStateOf(cid); return st ? st.why : null; }
   function liveStateOf(cid) {
     const s = localSessionFor(cid);   // THE addressing predicate (verify r6) — this only asks how that session is reachable
-    if (!s || s.host) return null;
+    if (!s || (s.host && capsOf(s.backend).peerDelivery !== 'rpc-queue')) return null;   // (one there whose harness takes a message by its CLI's own inbox: that machine answers for it)
     // r11718 U2 (L1): A CONVERSATION BEING MOVED to another account (its row written, its end under way) is RUNNING for this ladder and no
     // lane reaches it now: the message is HELD (the stash keeps it; the wake waits for the block to lift) and reaches it once it runs there
     if (s._moveHold) return { cause: 'moving', why: 'this conversation is being moved to another account — the message is kept and reaches it once it runs there' };
@@ -3235,6 +3237,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       for (const [w, x] of activeSessions) if (x === s) { wid = w; break; }
       const wc = wid ? wrapperCaps(path.join(dataDir, 'session-buffers'), wid, s.socketPath) : null;
       if (wc && wc.reason !== 'no-sidecar' && !wc.peerMessage) return { cause: 'predates', why: "this conversation is running, but its agent's process predates live messages — restart the session to receive them at once" };
+      if (wc && s.host && wc.peerMessage && !wc.peerThere) return { cause: 'predates', why: "this conversation is running on another machine, and the VibeSpace process that runs it here is older than messages to it — restart the session to receive them at once" };
     } catch { }
     return null;
   }
@@ -3422,6 +3425,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       return hid && hid !== 'local' ? hid : null;
     } catch { return null; }
   }
+
+  /** row B-60a0: …THE MACHINE WHOSE OWN INBOXES MAY HOLD IT. Those are Claude's (src/peer-messaging.js): a conversation that a window here runs and whose harness takes a message through its wrapper has none there, and that machine's «no inbox» would be read as «it does not run» */
+  function inboxHostOf(cid) { const s = localSessionFor(cid); return s && capsOf(s.backend).peerDelivery === 'rpc-queue' ? null : ownerHostOf(cid); }
 
   // ── EVERY frame we wrote on the rpc rung, awaiting the wrapper's verdict ───
   // Keyed by conversation id. An entry carries `withheld` = the charge this
@@ -3765,7 +3771,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  word, never its harness's name or a version) is served by that wrapper — the rpc rung writes the frame with the level (outcome
    *  'jump'); a wrapper that adverts none (every one before U2) is refused as before.
    *  r13239 (2): ONE PREDICATE — the verdict serves a level only on the wrapper the rpc rung will write into (findRpcPeer: its own
-   *  exclusions — a pending fork, a move in flight, a far host, a wrapper whose own word names no peer frame — are the verdict's too),
+   *  exclusions — a pending fork, a move in flight, a wrapper whose own word names no peer frame (over a link: `peerThere`) — are the verdict's too),
    *  so the route never judges served what the door then refuses.
    *  → { ok: true, outcome: 'idle'|'into-turn'|'jump' } | { ok: false, code, why } */
   function jumpVerdict(cid, level) {
@@ -3774,8 +3780,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // r12158 S2: ONE RULE for a conversation another machine runs, whichever record the hub holds of it — a local record of a far
     // session (its `host`) or only a machine's claim (ownerHostOf): refused, but for ONE LEVEL (r18712): «now», for a chat that this hub runs there and whose own wrapper adverts it
     // (data/bin/chat-wrapper.js jumpLevels: a program that names the messages it takes, on the device agent's road). An idle one is the wake it is
-    const far = s ? !!s.host : !!ownerHostOf(cid), there = far && s && level === 'now' ? findChatJumper(cid) : null;
-    if (far && !(there && there.wc.jumpLevels.includes(level))) return { ok: false, code: 'jump-unserved', why: `it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and ${level === 'now' ? 'a jump does not reach it: «now» is served there only to a chat whose agent has named a message it took (vibespace-docs msg says which do)' : `a «${level}» jump does not reach that machine`} — nothing was sent; send it without --jump` };
+    const far = s ? !!s.host : !!ownerHostOf(cid), there = far && s && level === 'now' ? findRpcPeer(cid) || findChatJumper(cid) : null;
+    if (far && !(there && there.wc.jumpLevels.includes(level))) return { ok: false, code: 'jump-unserved', why: `it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and ${level === 'now' ? (s && capsOf(s.backend).peerDelivery === 'rpc-queue' ? 'a jump does not reach it: «now» is served there to a chat alone, and by no VibeSpace process that is older than that (restart the session)' : 'a jump does not reach it: «now» is served there only to a chat whose agent has named a message it took (vibespace-docs msg says which do)') : `a «${level}» jump does not reach that machine`} — nothing was sent; send it without --jump` };
     if (there && linkDownWord(s)) return { ok: false, code: 'jump-unserved', why: 'the connection to its machine is down right now, and a jump has to be given at once — nothing was sent; send it without --jump and it goes the way this conversation takes any message' };
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (s.form === 'interactive') return { ok: false, code: 'jump-unserved', why: 'it runs in a terminal that VibeSpace drives (Chat (interactive)), and what others send it waits for the next prompt its person sends: no jump reaches it — nothing was sent; send it without --jump' };   // row B-1c52: its harness row says cli-inbox, and that inbox is closed for this form
@@ -4042,6 +4048,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // a delivery — the wrapper may still report ok:false, which re-stashes
       // and re-renders at drain, so a card emitted now would be a phantom.
       const rpc = findRpcPeer(cid);
+      // row B-60a0: the link to its machine is down, as far as is known. Its wrapper would keep the frame, and the hub could not say of it whether it waits or runs: nothing is written or charged, and the words ride its next turn
+      if (rpc && rpc.s.host && linkDownWord(rpc.s)) return { ok: false, lane: 'rpc-queue', kind, reason: 'the connection to its machine is down right now' };
       if (rpc) {
         // The PREDICTION (see `spent`): this frame joins the turn already running
         // and opens none. It is only a prediction — the turn can end between this
@@ -4141,7 +4149,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (jumpServed) return doorRefusal;
       // rung 2: the owning machine's daemon posts to ITS local registry
       if (noWake) return { ok: false, reason: 'no free lane for this conversation — a delivery now would open a billed turn', refused: 'no-wake' };
-      const hid = ownerHostOf(cid);
+      const hid = inboxHostOf(cid);
       let undo2 = null; notPosted = () => { };
       if (hid) {
         try {
@@ -4240,7 +4248,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function peerReachable(cid) {
     try { if (peerMsg.findPeer(cid)) return true; } catch { }
     if (findRpcPeer(cid)) return true;
-    return !!ownerHostOf(cid); // a remote owner MAY be reachable — optimistic preview, the ladder decides for real
+    return !!inboxHostOf(cid); // a remote owner MAY be reachable — optimistic preview, the ladder decides for real
   }
   /** THE LADDER AS EVERY PRODUCER CALLS IT (B-574d, 主开发 r15568 (1)): a delivery refused ONLY because the spend ledger's own write has not
    *  landed, and which the park did not keep, waits for that landing — a few milliseconds on a storage that answers — and goes through the

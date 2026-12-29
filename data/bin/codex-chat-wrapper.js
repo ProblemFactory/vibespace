@@ -489,7 +489,8 @@ const meta = {
   // {readFirst:true}` takes ONE account/rateLimits/read BEFORE the consume, pushes it as `rate_limits_updated
   // {beforeReset, idempotencyKey}` and consumes only on the server's `codex-reset-credit-go {go:true}` — a wrapper
   // without this advert ignores the flag and consumes at once (the server's dialog says which it will do)
-  caps: { peerMessage: true, frameFile: true, threadScoped: true, inputQueue: true, queueVerbs: QUEUE_VERBS_SERVED, responseStyle: true, permissionRules: true, queueResync: true, resetCreditKey: true, resetCreditReadFirst: true, receipts: true, modeFrom: MODE_FROM },
+  // peerThere (row B-60a0, r19526): …and for a program on another machine too: what comes while the link is down waits in the one line of B-a134. The hub writes no message to one that does not say it
+  caps: { peerMessage: true, peerThere: true, frameFile: true, threadScoped: true, inputQueue: true, queueVerbs: QUEUE_VERBS_SERVED, responseStyle: true, permissionRules: true, queueResync: true, resetCreditKey: true, resetCreditReadFirst: true, receipts: true, modeFrom: MODE_FROM },
   // The response style (codex Personality) this session actually runs with.
   // '' = the user made no choice ⇒ the key is never sent and ~/.codex/config.toml
   // decides. Reported so Session Properties can name the EFFECTIVE value.
@@ -511,10 +512,11 @@ const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => { if (writeTim
 if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this wrapper's fence (session-stdout's gate)
 const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, clock: now }) : null;   // a text that grows, joined for a tenth of a second (row B-f955)
 // B-60a0 U4 (主开发 r14060): A MESSAGE THAT JUMPS THE QUEUE — the agent's head line, the words and the one kill road are src/jump-kill.js
-// (PURE, every wrapper's); the advert names the levels this wrapper serves (U2's contract: the hub reads it). None on a paired machine's
-// transport, and none rides that road: the hub's door refuses a jump to that machine (r14768).
+// (PURE, every wrapper's); the advert names the levels this wrapper serves (U2's contract: the hub reads it). For a program on another
+// machine «now» alone (r19526): each step of it is an ask that Codex answers, and its interrupt names the turn it means, so one that
+// arrives late stops no other. By force there is not built: that needs an act of that machine's agent.
 let JK = null; try { JK = require(path.join(__dirname, '..', '..', 'src', 'jump-kill.js')); } catch { JK = null; }
-const JUMP_SERVED = REMOTE_SID || !JK || typeof JK.jumpHead !== 'function' || typeof JK.jumpNoticeText !== 'function' ? [] : typeof JK.killWithDescendants === 'function' ? ['now', 'kill'] : ['now'];   // r14085 (5): «kill» — the one kill road is in the file
+const JUMP_SERVED = !JK || typeof JK.jumpHead !== 'function' || typeof JK.jumpNoticeText !== 'function' ? [] : typeof JK.killWithDescendants === 'function' && !REMOTE_SID ? ['now', 'kill'] : ['now'];   // r14085 (5): «kill» — the one kill road is in the file
 if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED;
 // THE FENCE (row B-cd4b — src/said-journal.js; the hub's half is src/server/session-stdout.js setupSessionPty `fence`): the answer to
 // a restoring hub's `webui_fence` is in the file AT ITS PLACE before it is said; it rides the ring for FENCE_KEEP_MS, then leaves it
@@ -2348,7 +2350,7 @@ function linkReadOn(from) {
     return Promise.resolve(owed === meta.activeTurnId ? interruptTurn(owed) : true).then((answered) => { stopOwed = answered || unheardStop !== owed ? '' : owed; if (cut) cut.over(answered); if (answered) return turnEnds(owed); });
   }).then(() => { if (here()) linkIsRead(); });
 }
-function linkIsRead() { const g = linkRead; linkRead = null; linkReadAt = Date.now(); tellMode(); if (g) g.open(); }
+function linkIsRead() { const g = linkRead; linkRead = null; jumpBounds(); linkReadAt = Date.now(); tellMode(); if (g) g.open(); }
 /** WHAT WAITS HERE: one row a message, a person's or another conversation's (`peer`: how it is said to its sender), in the order they came. Its bubble says that it waits (publishQueue says
  *  it again with each list) → false: it went back, it goes nowhere. `from`: who sent it where that is no person (another conversation's dispatch types /compact).
  *  B-b79a: FROM THE FIRST ONE THAT WAITS FOR ITS OWN MODE ON EVERY ROW IS LISTED, behind the program's (listedRows): the strip is what runs next, on every page. A listed row has an id of its
@@ -3541,6 +3543,9 @@ function sayJump(entry) {
   record('event_msg', { type: 'jump_notice', jump: j, text: JK.jumpNoticeText(j) });
 }
 function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; } }
+/** row B-60a0: AN ACT THAT ENDS BEFORE ITS TURN DOES ASKS FOR NO STOP ANY MORE. Its message goes back or stays in the queue; where the link to its machine goes then, an interrupt that nobody answered would be asked again on the next one (linkReadOn),
+ *  and stop that turn for nobody. Not where a person's Stop is at work: that one rides on the same ask (interruptTurn) */
+function stopOff(entry) { if (REMOTE_SID && jumpAct && jumpAct.entry === entry && !jumpAct.ended && !stopsOut.size && interruptInFlight?.turnId === jumpAct.turnId) interruptInFlight = null; }
 /** B-60a0 U5 (r14364 C5; r14382 M1): THE RESTART WATCH ENDS WHEN THE END OF THE ACT IS OVER — after jumpEnd's verdict (its finally), at
  *  the message's witness, at the kept end of the run bound, at a person's Stop or removal (jumpLeft) — never at actOff: jumpEnd calls it
  *  BEFORE jumpRowGone reads the count of turns begun after the proof */
@@ -3549,7 +3554,7 @@ function restartWatchEnd(entry) { if (entry && entry.level === 'kill' && restart
  *  ends, it is said once (jump_result lost) and, where the receiver was told, ONE more line (by its code). */
 function jumpLeft(entry, why, code) {
   const i = jumpsQueued.indexOf(entry.cid); if (i >= 0) jumpsQueued.splice(i, 1);
-  actOff(entry);
+  stopOff(entry); actOff(entry);
   if (entry.left) return;
   if (entry.level === 'kill' && !entry.settled && (jumpKillEntries.has(entry.cid) || entry.paused)) { jumpKillSettle(entry, { ended: jumpKillEntries.has(entry.cid), unrun: true, keepPause: code === 'stop' || code === 'removed' }).then(() => jumpLeft(entry, why, code), () => jumpLeft(entry, why, code)); return; }   // r14241 M-B: a person's Stop or removal keeps the pause, said; (4): a row removed before the kill settles too   // r14198 F1: the pause given back or said, the notice once, then the one more line
   entry.left = true;
@@ -3609,7 +3614,7 @@ async function jumpEnd(entry, meant, why, code, given = null) {   // `given`: a 
   try { await jumpEndOf(entry, meant, why, code, given); } finally { restartWatchEnd(entry); }   // r14382 M1: the watch ends AFTER the verdict
 }
 async function jumpEndOf(entry, meant, why, code, given) {
-  actOff(entry);
+  stopOff(entry); actOff(entry);
   if (cidTurns.has(entry.cid)) return;   // its own turn began meanwhile: it runs
   if (entry.level === 'kill' && entry.proof && entry.proof.state !== 'held' && !entry.stayed) entry.stayed = 'unrun';   // B-60a0 U5 (r14363): no proof its row is held — the notice claims no run
   if (entry.level === 'kill') await jumpKillSettle(entry);   // a kill's end: the pause given back or said, its ONE notice before its one more line (r14198 F1)
@@ -3631,7 +3636,7 @@ async function jumpEndOf(entry, meant, why, code, given) {
 }
 /** the stop's bound: the turn it meant never ended after the interrupt — the act's end */
 function jumpStopBound(entry) {
-  if (!jumpAct || jumpAct.entry !== entry || jumpAct.ended) return;
+  if (!jumpAct || jumpAct.entry !== entry || jumpAct.ended || linkAway()) return;   // (linkIsRead begins it anew)
   log(`jump now: the running turn did not end within ${JUMP_STOP_BOUND_MS} ms of the interrupt — the act ends (the message back where it can be taken back)`);
   jumpEnd(entry, jumpAct.turnId, `the running turn did not stop within ${JUMP_STOP_BOUND_MS} ms of the interrupt`, 'bound');
 }
@@ -3642,13 +3647,21 @@ function jumpMeantEnded(turnId) {
   if (!jumpAct || jumpAct.ended || !turnId || turnId !== jumpAct.turnId) return false;
   const entry = jumpAct.entry;
   jumpAct.ended = true;
-  clearTimeout(jumpAct.bound);
-  jumpAct.bound = setTimeout(() => { jumpRunBound(entry); }, JUMP_RUN_BOUND_MS);
-  if (jumpAct.bound.unref) jumpAct.bound.unref();
+  jumpBounds();
   return true;
 }
+/** …AND BOTH BOUNDS OF THE ACT STAND STILL WHILE THE LINK TO ITS MACHINE IS DOWN, or what was said there meanwhile is not read (row B-60a0): nobody can answer then. They begin anew once it is read (linkIsRead), where its interrupt was asked again already (linkReadOn). An act
+ *  that ended before that would have given the message back, and that interrupt, asked behind it, would stop the turn for nobody */
+const linkAway = () => !linkTakes || !!linkRead;
+function jumpBounds() {
+  if (!jumpAct) return;
+  const { entry, ended } = jumpAct;
+  clearTimeout(jumpAct.bound);
+  jumpAct.bound = setTimeout(() => { if (ended) jumpRunBound(entry); else jumpStopBound(entry); }, ended ? JUMP_RUN_BOUND_MS : JUMP_STOP_BOUND_MS);
+  if (jumpAct.bound.unref) jumpAct.bound.unref();
+}
 async function jumpRunBound(entry) {
-  if (!jumpAct || jumpAct.entry !== entry || cidTurns.has(entry.cid)) return;
+  if (!jumpAct || jumpAct.entry !== entry || cidTurns.has(entry.cid) || linkAway()) return;
   const meant = jumpAct.turnId;
   if (meta.activeTurnId) {   // a turn began — its own witness may still be on its way: never a second start beside a drain that began
     await awaitCidTurns([entry.cid], Date.now() + JUMP_RUN_BOUND_MS);
@@ -3690,6 +3703,7 @@ async function takeJumpFrame(msg, c, metHold = null) {
   const refuse = (reason) => emitTaskEvent('peer_message_result', { ok: false, mode: 'undelivered', reason, text: c.text, fromName: c.fromName, kind: c.peerKind });
   if (c.peerKind !== 'peer' || !JUMP_SERVED.includes(level)) { refuse(`this agent's wrapper serves no «${level}» jump`); return; }
   if (!meta.threadId) { refuse('its conversation has not started yet'); return; }
+  if (linkAway()) { refuse('the connection to its machine is down'); return; }   // r18753: a jump has to be given at once; its words go the ordinary way
   if (heldFor) { const at = meta.activeTurnId; log(`jump ${level}: held through a kill's restart — taken while ${at ? `the turn ${at} runs${cidTurns.get(heldFor.cid) === at ? ", the kill's own message" : ''}` : 'no turn runs'}, the kill's act ${jumpAct ? 'standing' : 'ended'}`); }   // r14581: the take's own fact — r14583 (2): after the two refusals, a served level only
   const sender = c.fromName || 'another session';
   const entry = { level, jumpId: typeof msg.jumpId === 'string' && msg.jumpId ? msg.jumpId.slice(0, 80) : null, sender, fromName: c.fromName, text: c.text, n: ++jumpSeq, cid: '', qid: '', told: false, left: false, ending: false, under: c.as.permission };
@@ -3739,8 +3753,8 @@ async function takeJumpFrame(msg, c, metHold = null) {
   if (lined) {
     c.record(false, entry.cid, headed);
     if (level === 'kill') { jumpKill(entry, meant, c); return; }   // the line set, the message first: the process ends (the new one's resume refreshes the queue)
-    jumpAct = { entry, turnId: meant, ended: false, bound: setTimeout(() => { jumpStopBound(entry); }, JUMP_STOP_BOUND_MS) };
-    if (jumpAct.bound.unref) jumpAct.bound.unref();
+    jumpAct = { entry, turnId: meant, ended: false, bound: null };
+    jumpBounds();
     if (commandOpenIn(meant)) entry.cmdRunning = true;   // r14303: «now» only (a kill ends the command, measured): the turn it stops has a command still running
     sayJump(entry);
     c.answered = true;

@@ -304,7 +304,7 @@ console.log('F — a chat whose program runs on another machine: «now» where i
   const seam = async (note) => { const L = far(); await jumpTo(L); L.deliver.settleRpcDelivery(B, { ok: true, mode: 'queued', did: 'asked' }); note({ claudeSessionId: B }, 'w', { type: 'peer_result', ok: false, maybe: true, reason: 'the program on that machine did not say whether it ran', text: L.frames[0].text, fromName: FROM, peerKind: 'peer' }, L.deliver, { refreshPids: () => { } }); return [L.deliver.stashCount(B), L.deliver.stashCount(SENDER)].join(); };
   const NJM = M.load(CS1, editAnchor(read(CS1), "msg.reason || null, msg.maybe === true, msg.mode === 'undelivered')", "msg.reason || null, false, msg.mode === 'undelivered')", CS1), 'maybe-dropped').noteJumpRecords, sg = await seam(require(path.join(REPO, CS1)).noteJumpRecords), sr = await seam(NJM);
   ok(sg === '0,1' && sr === '1,0', 'r18753: the wrapper says that nobody knows whether it ran: the reader hands that on, the words go to nobody again and the sender hears it · RED (that word lost on the way): they ride the next turn', { green: sg, red: sr });
-  const DF = M.load(LADDER, editAnchor(LSRC, ", { far: true }); }", "); }", LADDER), 'near-alone');
+  const DF = M.load(LADDER, editAnchor(LSRC, "wc.jumpLevels.length > 0, { far: true }); }", "wc.jumpLevels.length > 0); }", LADDER), 'near-alone');
   ok(says(far({ DELIVER: DF }), 'now') === 'jump-unserved', 'RED CONTROL (the finder as it stood, this machine\'s alone): «now» never reaches it');
 }
 
