@@ -1443,6 +1443,51 @@ for (const [size, metrics] of [[1280, D1280], [390, P390]]) {
   check(`390 LONG ACCOUNT LABEL: a REAL press on the whole control expands into 17 stacked rows`, gateOf(lp?.hit) && gateOf(le) && gateOf(le.expanded) && le.n === 17 && verdictOf(le.stacked), JSON.stringify({ lp, n: le?.n, stacked: le?.stacked }));
 }
 
+// ── NOTHING IS FITTED TWICE, AND NOBODY'S WINDOW LAYS THE PAGE OUT (主开发 r19458). Every message that came to a chat measured each strip of it again, also in a window on another desktop, and each measure laid the whole
+// page out under the hand. `reads`: how often something of a strip was measured (a rect of the box or of what is in it, the width of the box or of its line), each of which lays out a page that was written to
+// …and dragged narrower, a little at each picture, past the width that one chip and the fold need (`minWidth`: a longer account label or a larger chat font has the same want at the narrowest window there is): the box of
+// the strip stays in its line, so nothing of the fold's control is cut off with the card. `over`: how far the box stands out of its line
+const DRAG = `window.__tc.drag = async (win, from, to) => { const T = window.__tc; win.element.style.minWidth = '0px'; for (let px = from; px >= to; px -= 10) { win.element.style.width = px + 'px'; await new Promise((r) => requestAnimationFrame(() => r())); }
+  await new Promise((r) => setTimeout(r, 300)); const s = T.strip(T.holder()), box = T.holder().querySelector('.chat-channel-touches'), at = (e) => e.getBoundingClientRect().right; return s && { n: s.n, inside: s.inside, moreWhole: s.moreWhole, boxW: s.boxW, over: Math.round(at(box) - at(box.parentElement)) }; }; true`;
+for (const pct of [100, 125]) {
+  if (pct !== 100) await evaljs(`localStorage.setItem('vibespace.uiScale', '${pct}'); true`);
+  await tcLoad(cdp, evaljs, D1280); await evaljs(DRAG);
+  const F = await evaljs(`(async () => {
+    const o = await window.__tc.open({ maximize: true }), T = window.__tc, cv = T.cv, tv = cv._channelTouches, wait = (ms) => new Promise((r) => setTimeout(r, ms)), pics = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(() => r())); };
+    let reads = 0; const inBox = (el) => !!el.closest('.chat-channel-touches'), ofLine = (el) => el.matches('.chat-channel-touches') || !!el.querySelector(':scope > .chat-channel-touches');
+    const P = Element.prototype, rect = P.getBoundingClientRect, rects = P.getClientRects, w = Object.getOwnPropertyDescriptor(P, 'clientWidth');
+    P.getBoundingClientRect = function () { if (inBox(this)) reads++; return rect.call(this); }; P.getClientRects = function () { if (inBox(this)) reads++; return rects.call(this); };
+    Object.defineProperty(P, 'clientWidth', { configurable: true, get() { if (ofLine(this)) reads++; return w.get.call(this); } });
+    const box = () => T.holder().querySelector('.chat-channel-touches'), during = async (f, ms = 350) => { await wait(200); await pics(); reads = 0; await f(); const now = reads; await wait(ms); await pics(); return { now, all: reads }; };
+    const shape = () => { const n = reads, s = T.strip(T.holder()); reads = n; return s && { n: s.n, total: s.total, readable: s.readable, inside: s.inside, more: s.more }; };
+    const messages = () => { const cards = [...T.list.querySelectorAll(':scope > .chat-msg')]; for (let i = 0; i < 20; i++) tv.observe(cards[i % cards.length]); }, one = (id, title) => ({ id: 'tc-n' + id, op: 'read', adapterId: 'lark', convId: 'fx-n' + id, title, account: 'Lark / 飞书', icon: 'chat', kind: 'group', count: 1, at: Number(T.card(0).dataset.ts) + 1690 + id });
+    const out = { ok: o.ok, before: shape() };
+    out.again = await during(messages);                                                   // twenty messages that change no chip
+    for (const b of T.list.querySelectorAll('.chat-channel-touches')) b._fit = null; out.red = await during(messages);   // RED CONTROL: nobody remembers a fit
+    cv.setHidden('desktop', true); out.away = await during(() => { tv.onTouch({ sessionId: cv.sessionId, touches: [one(1, 'A room nobody has seen yet')] }); messages(); }); out.owes = !!(cv._chipsOwed && cv._chipsOwed.has('touch-fit'));
+    reads = 0; cv.setHidden('desktop', false); out.shown = { reads, fitted: !!box()._fit, ...shape() };                     // …in the very call that shows it: before any picture
+    out.settled = await during(async () => { await pics(); });
+    cv.setHidden('desktop', true); const door = cv._chipRead; cv._chipRead = undefined; out.redAway = await during(() => { tv.onTouch({ sessionId: cv.sessionId, touches: [one(2, 'Another room')] }); }); cv._chipRead = door; delete cv._chipRead; cv.setHidden('desktop', false);   // RED CONTROL: a hidden view that owes nothing
+    const win = [...window.app.wm.windows.values()].find((x) => x.element && x.element.contains(T.list)); if (win.isMaximized) window.app.wm.toggleMaximize(win.id); await wait(500); out.narrow = { ...(await during(async () => { win.element.style.width = '430px'; })), ...shape() };   // the width is news
+    out.dragged = await T.drag(win, 420, 260);
+    P.getBoundingClientRect = rect; P.getClientRects = rects; Object.defineProperty(P, 'clientWidth', w); return out;
+  })()`);
+  const at = pct === 100 ? '' : ` (UI scale ${pct} %)`;
+  check(`r19458${at}: twenty messages that change no chip measure nothing of a strip (${F?.again?.all} reads; RED CONTROL, with every fit forgotten: ${F?.red?.all})`, gateOf(F?.ok) && F.before.n >= 1 && F.again.all === 0 && F.red.all > 0, JSON.stringify(F));
+  check(`r19458${at}: a chat that nobody sees measures nothing when a new conversation is touched, and owes the fit (RED CONTROL, a view that owes nothing: ${F?.redAway?.all} reads)`, F?.away?.all === 0 && gateOf(F.owes) && F.redAway.all > 0, JSON.stringify({ away: F?.away, owes: F?.owes, red: F?.redAway }));
+  check(`r19458${at}: …it is fitted as it is shown, before its first picture: every chip readable, inside, the new one counted; and then it stands`, gateOf(F?.shown?.fitted) && F.shown.reads > 0 && F.shown.total === 18 && F.shown.readable === F.shown.n && gateOf(F.shown.inside) && F.settled.all === 0, JSON.stringify({ shown: F?.shown, settled: F?.settled }));
+  check(`r19458${at}: a narrower window is news: the strip is fitted to it`, F?.narrow?.all > 0 && F.narrow.readable === F.narrow.n && gateOf(F.narrow.inside) && F.narrow.n <= F.before.n, JSON.stringify({ before: F?.before, narrow: F?.narrow }));
+  check(`r19458${at}: …and dragged on until one chip hardly has room, the fold's control is whole (the box is ${F?.dragged?.boxW} px)`, F?.dragged?.n === 1 && gateOf(F.dragged.inside) && gateOf(F.dragged.moreWhole) && F.dragged.over <= 1, JSON.stringify(F?.dragged));
+}
+await evaljs(`localStorage.removeItem('vibespace.uiScale'); true`);
+{
+  // RED CONTROL: a view that watches its boxes and not the lines they stand in. A box that a fit gave a min-width does not shrink with its line, and nobody hears of it
+  await tcLoad(cdp, evaljs, D1280); await evaljs(DRAG);
+  const red = await evaljs(`(async () => { const see = ResizeObserver.prototype.observe; ResizeObserver.prototype.observe = function (el, ...a) { if (!el.matches('.chat-channel-touches') && el.querySelector(':scope > .chat-channel-touches')) return undefined; return see.call(this, el, ...a); };
+    await window.__tc.open(); const T = window.__tc, win = [...window.app.wm.windows.values()].find((x) => x.element && x.element.contains(T.list)); if (win.isMaximized) window.app.wm.toggleMaximize(win.id); await new Promise((r) => setTimeout(r, 500)); const got = await T.drag(win, 430, 260); ResizeObserver.prototype.observe = see; return got; })()`);
+  check(`r19458 RED CONTROL: with nobody watching the line, the box stands ${red?.over} px out of it, and the fold's control is cut off with the card`, red?.over > 1, JSON.stringify(red));
+}
+
 // RED CONTROL: the pre-lane view — a patched channel-touch-view.js whose calls carry no kind and whose binder sees no note
 // rows (the pre-lane binding: time alone) and whose strip is never fitted — served to a second page at 390: the owner's 17
 // land on vibespace-status, H2's reads on vibespace-status, and the chips sit below their readable minimum
@@ -1451,7 +1496,7 @@ for (const [size, metrics] of [[1280, D1280], [390, P390]]) {
   const CUTS = [
     ["      return { id: c.dataset.toolId, start, end, text: callText(c), kind: callKind(c), ...callBackground(c), el: c };", "      return { id: c.dataset.toolId, start, end, text: callText(c), el: c };"],
     ["const { byCall, byNote } = T.bindToCall(st.touches, calls, { tail, notes, turns: turnsOf(list) });", "const { byCall, byNote } = T.bindToCall(st.touches, calls, { tail });"],
-    ["const strip = !!card && card.classList.contains('chat-channel-compact') && box.dataset.expanded !== '1';", "const strip = false;"],
+    ["return !!card && card.classList.contains('chat-channel-compact') && box.dataset.expanded !== '1'; };", "return false; };"],
   ];
   check('control: each pre-lane cut finds its line exactly once in channel-touch-view.js', verdictOf(CUTS.every(([from]) => TVSRC.split(from).length === 2)));
   const MUT = mutantCopies('fold-ux-touch-cause', repo);

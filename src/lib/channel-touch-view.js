@@ -66,6 +66,12 @@ import { heldProposalLookup } from './outbox-feed.js';   // lane outbox-chip-doo
 
 const REBIND_MS = 80;
 const REFETCH_MS = 250;
+/** HOW WIDE THE CUT NAMES ARE (主开发 r19458): the font a name is drawn in + its words → CSS px, measured once for every chat of the page. A face that came later begins it anew */
+const FONT = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing'], widths = new Map(), WIDTHS_MOST = 4000;
+let faces = 0;
+try { document.fonts.addEventListener('loadingdone', () => { faces++; widths.clear(); }); } catch { /* no page, or one that does not say */ }
+/** a name's font, with the zoom of its box where the browser says that (a chip that is folded away has none of its own): read off the styles, nothing is laid out for it */
+const fontOf = (name, box) => { const s = getComputedStyle(name); return [...FONT.map((p) => s[p]), box.currentCSSZoom ?? '', faces].join('|'); };
 const clock = (at) => { const d = new Date(Number(at) || 0); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 /** The ONE way a touched conversation is opened (the card row, the chip's menu). The verdict is PURE
@@ -355,82 +361,85 @@ export function createChannelTouchView(view) {
   }
   /** The ZOOM the box is drawn at (the UI scale × the chat's font scale): a rect is ON-SCREEN px, a CSS width is not —
    *  measured as the on-screen width of a 1000 CSS px ruler in the box's own tree (the codebase's uiScale rule for
-   *  viewport → CSS px, with the list's zoom in it). */
-  function zoomOf(ruler) {
-    ruler.textContent = '';
-    ruler.style.width = '1000px';
-    const z = ruler.getBoundingClientRect().width / 1000;
-    ruler.style.width = '';
-    return z > 0 ? z : 1;
+   *  viewport → CSS px, with the list's zoom in it). 0: the box is not laid out. */
+  const zoomOf = (ruler) => ruler.getBoundingClientRect().width / 1000;
+  /** A ruler: a hidden span laid out like `name` (the browser's own shaping — CJK, a fallback font) IN THE BOX'S OWN TREE (its zoom is
+   *  the names' zoom), out of the flow, gone after. `text`: what it measures; without a name it is 1000 CSS px long (zoomOf). */
+  function rulerIn(box, text = '', name = null) {
+    const ruler = document.createElement('span');
+    ruler.style.cssText = `position:absolute;left:0;top:0;display:inline-block;visibility:hidden;white-space:pre;pointer-events:none${name ? '' : ';width:1000px'}`;
+    if (name) { const ns = getComputedStyle(name); for (const p of FONT) ruler.style[p] = ns[p]; ruler.textContent = text; }
+    box.appendChild(ruler);
+    return ruler;
   }
-  /** A chip's MINIMUM (CSS px) keeping `cut` UTF-16 units of its name (+ the «…» a longer name is cut with): from its
-   *  left edge to the end of that prefix, laid out by `ruler` in the name's own font, + the gap before its words, its
-   *  right padding and border. Every rect is divided by `z` — ONE unit (r2: on-screen px added to CSS px gave 129 px
-   *  for a 156 px minimum at 80 %). 0 when it cannot be measured (the CSS floor stands). */
-  function minFor(chip, ruler, z, cut) {
-    const name = chip.querySelector('.cct-name');
-    if (!name || !ruler || !chip._row) return 0;
-    const text = name.textContent || '';
-    const n = Math.min(text.length, cut);
-    const cs = getComputedStyle(chip), ns = getComputedStyle(name);
-    for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing']) ruler.style[p] = ns[p];
-    ruler.textContent = text.slice(0, n) + (n < text.length ? '…' : '');
-    const w = ruler.getBoundingClientRect().width / z;
+  /** `cut` UTF-16 units of a chip's name (+ the «…» a longer name is cut with). A chip's READABLE MINIMUM keeps the account whole + 12 code points of the title (T.readableCut) */
+  const cutName = (chip, cut) => { const text = chip.querySelector('.cct-name')?.textContent || '', n = Math.min(text.length, cut); return text.slice(0, n) + (n < text.length ? '…' : ''); };
+  /** the names a fit goes by → a chip → { readable, tight }: how each is called in `widths`. One that names nothing is not among them (the CSS floor stands) */
+  const cutsOf = (box, chips) => new Map(chips.filter((c) => c._row && c.querySelector('.cct-name')).map((c) => { const at = fontOf(c.querySelector('.cct-name'), box) + '\n'; return [c, { readable: at + cutName(c, T.readableCut(c._row)), tight: at + cutName(c, T.tightCut(c._row)) }]; }));
+  /** What stands round a chip's name (CSS px): from its left edge to the name, and behind it the gap before its words, its right padding and border. Every rect is divided by `z` — ONE unit
+   *  (r2: on-screen px added to CSS px gave 129 px for a 156 px minimum at 80 %). */
+  function roundName(chip, z) {
+    const name = chip.querySelector('.cct-name'), words = chip.querySelector('.cct-words'), cs = getComputedStyle(chip);
     const left = (name.getBoundingClientRect().left - chip.getBoundingClientRect().left) / z;
-    const words = chip.querySelector('.cct-words');
     const gap = words && getComputedStyle(words).display !== 'none' ? parseFloat(cs.columnGap) || 0 : 0;
-    return Math.ceil(left + w + gap + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0) + 1);
+    return left + gap + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0) + 1;
   }
-  /** A chip's READABLE MINIMUM: the account whole + 12 code points of the title (T.readableCut). */
-  const readableMin = (chip, ruler, z) => minFor(chip, ruler, z, T.readableCut(chip._row));
+  const isStrip = (box) => { const card = box.closest('.chat-msg'); return !!card && card.classList.contains('chat-channel-compact') && box.dataset.expanded !== '1'; };
+  /** WHAT A FIT FOLLOWS FROM, the line's width apart (the observer tells that): the names as they are cut, what each chip is, their font and zoom, the words of the fold. Nothing is laid out for it */
+  const fitKey = (chips, cuts, rows) => JSON.stringify([chips.map((c) => [c.className, cuts.get(c)]), t('+{n} more', { n: rows.length - 1 })]);
+  /** the strips of a view that nobody sees, fitted as it is shown, before its first picture (ChatView._askOwedChips) */
+  const owed = new Set(), payFits = () => { const due = [...owed]; owed.clear(); for (const b of due) if (b.isConnected) fitStrip(b); };
   /**
    * A STRIP NEVER SQUEEZES A CHIP UNREADABLE (lane touch-chip-cause — the owner's screenshot: «+14 more» pressed, ten
    * chips squeezed to «Lar…» / «Gm…» on one line). While the card is COMPACT (a closed run's one line) and the box is
    * not expanded, every chip's min-width is its measured readable minimum; the chips that fit the box beside the fold
    * stay, the rest join "+N more" (always at least one chip — the box drops under its head, the card's flex-wrap, when
    * one readable chip and the fold do not fit beside it). Expanded, or not compact, the rows are ROWS (CSS) and every
-   * inline width this pass set is cleared. Re-run on every render and on every width change (the view's ONE observer).
+   * inline width this pass set is cleared. Asked on every render and on every width change (the view's ONE observer).
    * r2: every width in CSS px (zoomOf); THE FOLD CONTROL IS NEVER CLIPPED — when chip 0's readable minimum and the
    * control do not fit the line, chip 0 gives its name down to T.tightCut (the glyph + 6 characters + «…»; a long
    * account label at phone width) before the control leaves the box.
+   * 主开发 r19458: NOTHING IS FITTED TWICE (`box._fit`: what it followed from, how wide the box was then, how many chips stood): a message that changes no chip lays nothing out. A view that nobody
+   * sees owes the fit. A name's width is measured once per font (`widths`). A fit writes, reads all, writes, reads the box's width, writes: the page is laid out twice for it, however many chips.
    */
   function fitStrip(box) {
     const chips = [...box.querySelectorAll(':scope > .chat-channel-touch')];
     const rows = box._rows || [];
-    const card = box.closest('.chat-msg');
-    const strip = !!card && card.classList.contains('chat-channel-compact') && box.dataset.expanded !== '1';
-    if (!strip) {
+    if (!isStrip(box)) {
+      box._fit = null; owed.delete(box);
       for (const c of chips) { if (c.hidden) c.hidden = false; if (c.style.minWidth) c.style.minWidth = ''; }
       if (box.style.minWidth) box.style.minWidth = '';
       setMore(box, rows, chips.length);
       return;
     }
-    if (!box.getClientRects().length) { setMore(box, rows, chips.length); return; }   // not laid out: the observer fits it when it is
+    if (view._suspended && typeof view._chipRead === 'function') { owed.add(box); view._chipRead('touch-fit', payFits); return; }
+    const cuts = cutsOf(box, chips), key = fitKey(chips, cuts, rows), was = box._fit;
+    if (ro && was && was.key === key && was.chips.length === chips.length && chips.every((c, i) => c === was.chips[i])) { setMore(box, rows, was.k); return; }
+    box._fit = null;
+    // ── written: every chip on show, the rulers of what is not known yet, the fold's widest words (one chip shown, the rest behind it)
     for (const c of chips) if (c.hidden) c.hidden = false;
-    // ONE ruler for this fit: a hidden span laid out like the name (the browser's own shaping — CJK, a fallback font) IN
-    // THE BOX'S OWN TREE (its zoom is the names' zoom), out of the flow, gone after
-    const ruler = document.createElement('span');
-    ruler.style.cssText = 'position:absolute;left:0;top:0;display:inline-block;visibility:hidden;white-space:pre;pointer-events:none';
-    box.appendChild(ruler);
+    const more = rows.length > 1 ? moreOf(box, true) : null, keep = more ? more.textContent : '';
+    if (more) { more.textContent = t('+{n} more', { n: rows.length - 1 }); if (box.lastElementChild !== more) box.appendChild(more); }
+    if (widths.size > WIDTHS_MOST) widths.clear();
+    const ruler = rulerIn(box), rulers = new Map();
+    for (const [c, cut] of cuts) for (const k of c === chips[0] ? [cut.readable, cut.tight] : [cut.readable]) if (!widths.has(k) && !rulers.has(k)) rulers.set(k, rulerIn(box, k.slice(k.indexOf('\n') + 1), c.querySelector('.cct-name')));
+    const away = () => { ruler.remove(); for (const r of rulers.values()) r.remove(); if (more) more.textContent = keep; };
+    // ── read: all of it, the page laid out once
     const z = zoomOf(ruler);
-    const mins = chips.map((c) => readableMin(c, ruler, z));
-    const tight0 = chips.length ? minFor(chips[0], ruler, z, T.tightCut(chips[0]._row)) : 0;
-    ruler.remove();
+    if (!z) { away(); setMore(box, rows, chips.length); return; }   // not laid out: the observer fits it when it is
+    for (const [k, r] of rulers) widths.set(k, r.getBoundingClientRect().width / z);
+    const round = new Map([...cuts.keys()].map((c) => [c, roundName(c, z)]));
+    const minOf = (c, cut) => (cuts.has(c) ? Math.ceil(round.get(c) + widths.get(cuts.get(c)[cut])) : 0);   // 0 when it cannot be measured (the CSS floor stands)
+    const mins = chips.map((c) => minOf(c, 'readable'));
+    const tight0 = chips.length ? minOf(chips[0], 'tight') : 0;
     const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
-    // the fold's widest words: one chip shown, the rest behind it
-    let moreW = 0;
-    if (rows.length > 1) {
-      const more = moreOf(box, true);
-      const keep = more.textContent;
-      more.textContent = t('+{n} more', { n: rows.length - 1 });
-      if (box.lastElementChild !== more) box.appendChild(more);
-      moreW = Math.ceil(more.getBoundingClientRect().width / z);
-      more.textContent = keep;
-    }
+    const moreW = more ? Math.ceil(more.getBoundingClientRect().width / z) : 0;
     const line = box.parentElement;
     const ls = line ? getComputedStyle(line) : null;
     const lineW = line ? Math.max(0, line.clientWidth - (parseFloat(ls.paddingLeft) || 0) - (parseFloat(ls.paddingRight) || 0)) : 0;
     const tail = rows.length > 1 ? gap + moreW : 0;
+    // ── written: each chip's room
+    away();
     // the control has priority over chip 0: its name gives way down to the tight cut before the control leaves the line
     if (lineW && mins[0] && mins[0] + tail > lineW) mins[0] = Math.max(Math.min(tight0 || mins[0], mins[0]), Math.floor(lineW - tail));
     chips.forEach((c, i) => { const v = mins[i] ? `${mins[i]}px` : ''; if (c.style.minWidth !== v) c.style.minWidth = v; });
@@ -446,21 +455,30 @@ export function createChannelTouchView(view) {
     }
     chips.forEach((c, i) => { const h = i >= k; if (c.hidden !== h) c.hidden = h; });
     setMore(box, rows, k);
+    box._fit = { key, chips, k, w: avail, line: lineW };
   }
   // ONE ResizeObserver per view (the listener-lifecycle law: never a per-render listener): a strip re-fits when its box
-  // changes width — a resize, its run closing / opening, the box dropping under its head. Fitted in the next frame
-  // (never inside the observer's own delivery); a box no longer in the document is let go at the next rebind.
-  const watched = new Set(), fitDue = new Set();
+  // or THE LINE IT STANDS IN changes width — a resize, its run closing / opening, the box dropping under its head. (The line too:
+  // a box that a fit has given a min-width does not shrink with a line that goes on narrowing, and says nothing.) Fitted in the
+  // next frame (never inside the observer's own delivery); a box no longer in the document is let go at the next rebind.
+  const watched = new Map(), boxIn = new WeakMap(), fitDue = new Set();   // a box → its line, and back
   const apiBoxes = new Set();   // B-d3d3: the boxes rewordApi patches
   let apiOff = null;
   let fitFrame = 0;
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
     if (st.disposed) return;
-    for (const e of entries) fitDue.add(e.target);
-    if (!fitFrame) fitFrame = requestAnimationFrame(() => { fitFrame = 0; const due = [...fitDue]; fitDue.clear(); if (!st.disposed) for (const b of due) if (b.isConnected) fitStrip(b); });
+    for (const e of entries) {   // (a strip that stands as it was fitted has no news here: its own fit is told too. What is told is the width inside the padding, before the rounding)
+      const b = boxIn.get(e.target) || e.target, f = b._fit; if (f && isStrip(b) && Math.abs((b === e.target ? f.w : f.line) - e.contentRect.width) <= 1) continue;
+      b._fit = null; fitDue.add(b);
+    }
+    if (fitDue.size && !fitFrame) fitFrame = requestAnimationFrame(() => { fitFrame = 0; const due = [...fitDue]; fitDue.clear(); if (!st.disposed) for (const b of due) if (b.isConnected) fitStrip(b); });
   }) : null;
-  function watchBox(box) { if (ro && !watched.has(box)) { watched.add(box); ro.observe(box); } }
-  function sweepBoxes() { if (ro) for (const b of [...watched]) if (!b.isConnected) { ro.unobserve(b); watched.delete(b); fitDue.delete(b); } }
+  function watchBox(box) {
+    const line = box.parentElement; if (!ro || watched.get(box) === line) return;
+    letBox(box); watched.set(box, line); ro.observe(box); if (line) { boxIn.set(line, box); ro.observe(line); }
+  }
+  function letBox(box) { const line = watched.get(box); if (!watched.delete(box)) return; ro.unobserve(box); if (line) { boxIn.delete(line); ro.unobserve(line); } }
+  function sweepBoxes() { if (ro) for (const b of [...watched.keys()]) if (!b.isConnected) { letBox(b); fitDue.delete(b); owed.delete(b); } }
   function turnAt() { return Math.max(st.turnAtServer, st.turnAtLocal); }
   function updateChip() {
     const v = T.chipView(st.touches, turnAt());
@@ -507,7 +525,7 @@ export function createChannelTouchView(view) {
     if (st.refetch) clearTimeout(st.refetch);
     if (ro) ro.disconnect();
     if (fitFrame) cancelAnimationFrame(fitFrame);
-    watched.clear(); fitDue.clear();
+    watched.clear(); fitDue.clear(); owed.clear();
     letGoApi();
     apiBoxes.clear();
   }
