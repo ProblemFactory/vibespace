@@ -746,7 +746,7 @@ async function childVerdict(w, v) {
 }
 /** the kernel's own word that a path names nothing: ENOENT — any other failure proves nothing (procGone: /proc/<pid>) */
 async function pathGone(p) { try { await fs.promises.access(p); return false; } catch (e) { return !!e && e.code === 'ENOENT'; } }
-async function procGone(pid) { return pathGone('/proc/' + pid); }
+async function procGone(pid) { return (await pathGone('/proc/' + pid)) || PIB.hasEnded(pid); }   // …or it has ended and nobody collects it (r19368): its folder stands for good
 /** A listed holder's program name, for the words of a leave (r5523: «with the holder's number and program name») — never a decision. */
 async function commOf(pid) { try { return String(await fs.promises.readFile(`/proc/${Number(pid)}/comm`, 'utf-8')).trim().slice(0, 40) || 'no name'; } catch { return 'its name not read'; } }
 /** a held program proven GONE: its birth read and not its own (recycled), a zombie, or no such process by the kernel's word */

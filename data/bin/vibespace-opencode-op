@@ -237,9 +237,15 @@ function tokenVerdict(pid, token, bootId, io) {
   return 'same';
 }
 // ── SHIPPED TWIN END ──
+/** has it ended, though its number still answers (src/proc-identity.js hasEnded, r19368)? Until somebody collects it, and nobody may ever: in a container whose first process collects nobody a
+ *  serve that was gone stood as «alive but unresponsive» for good. One whose first thread ended while others go on still runs (num_threads) */
+function hasEnded(pid) {
+  try { const s = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); return /[Xx]/.test(r[0]) || (r[0] === 'Z' && !(Number(r[17]) > 1)); } catch { return false; }
+}
 function pidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+  try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }
+  return !hasEnded(pid);
 }
 // PARITY TWIN of src/cli-identity.js `readPsIdentity` (B-eac2 residual (c)
 // collapsed the four spellings into that module — this is the ONE copy that

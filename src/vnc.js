@@ -197,7 +197,7 @@ class VncManager {
   /** r2489 (1): our X server, STILL the same process — this hub's own spawn (`_own`), else the one the display's record names
    *  (after a restart) — its pid's start time still the one recorded (stop()'s check); null = not ours (dead, replaced, adopted) */
   _ourX() {
-    const live = (o) => !!(o && o.pid > 1 && o.start && procStart(o.pid) === o.start);
+    const live = (o) => !!(o && o.pid > 1 && o.start && procStart(o.pid) === o.start && !require('./proc-identity.js').hasEnded(o.pid));
     if (live(this._own)) return this._own;
     const r = recordedDisplay(this._stateFile, this.port, { whole: true });
     return r && live(r) && String(r.display) === String(this.display) ? { pid: r.pid, start: r.start } : null;

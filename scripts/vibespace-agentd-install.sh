@@ -493,6 +493,7 @@ vs_same_proc() {
   case "$vs_sp_state" in Z|X|x) VS_SAME_WHY=zombie; return 1;; esac
   VS_SAME_WHY=same; return 0
 }
+vs_ended() { vs_e=; [ -r "/proc/$1/stat" ] && while IFS= read -r vs_l; do vs_e=$vs_l; done 2>/dev/null < "/proc/$1/stat"; vs_e=${vs_e##*) }; case "$vs_e" in [Xx]*) return 0 ;; Z*) [ ! "$(printf '%s\n' "$vs_e" | cut -d' ' -f18)" -gt 1 ] ;; *) return 1 ;; esac; }
 seen_start() { # $1 = a pid → SEEN_START = its start token now ('' when gone or not read) · SEEN_WHY = the twin's word for it
   vs_sp_cur=; vs_same_proc "$1" l0 "" >/dev/null 2>&1 || true   # the twin reads the start (vs_sp_cur) before it compares; l0 is no start
   SEEN_START=$vs_sp_cur; SEEN_WHY=$VS_SAME_WHY
@@ -660,7 +661,7 @@ vs_hub_teardown() { # $1 = the folder's name, guarded before this file's blocks 
   # The lock's number is set aside only where the record PROVED that number is not the agent now (gone: no process, or another start)
   if [ "$agent" = none ] || [ "$agent" = gone ]; then
     if [ "$lrc" = 2 ]; then agent=left-not-read
-    elif [ -n "$lp" ] && { [ "$agent" = none ] || [ "$lp" != "$bp" ]; } && kill -0 "$lp" 2>/dev/null; then
+    elif [ -n "$lp" ] && { [ "$agent" = none ] || [ "$lp" != "$bp" ]; } && kill -0 "$lp" 2>/dev/null && ! vs_ended "$lp"; then
       if [ "$agent" = gone ]; then agent=left-differs; else agent=left-no-birth; fi; apid=$lp
     fi
   fi
@@ -674,7 +675,7 @@ vs_hub_teardown() { # $1 = the folder's name, guarded before this file's blocks 
     if [ "$crc" = 2 ]; then vs_td_left - not-read; continue; fi
     if [ $((SECONDS - t0)) -ge $((lim + 5)) ]; then vs_td_left - time; continue; fi   # past even its reads' bound: not read in time
     cs=$(sed -n 's/.*[{,]"startTime":"\([^"]*\)".*/\1/p' "$f" | head -1)
-    if [ -z "$cs" ]; then kill -0 "$cp" 2>/dev/null && vs_td_left "$cp" no-birth; continue; fi
+    if [ -z "$cs" ]; then kill -0 "$cp" 2>/dev/null && ! vs_ended "$cp" && vs_td_left "$cp" no-birth; continue; fi
     if vs_same_proc "$cp" "$cs" ""; then
       if vs_td_late; then vs_td_left "$cp" time; else vs_td_judged "$cp" "$cs"; fi
     elif [ "$VS_SAME_WHY" = unknown ]; then vs_td_left "$cp" not-read; fi
@@ -957,7 +958,7 @@ fi
 daemon_up() {
   P=$(cat "$ROOT/state/agentd.lock" 2>/dev/null)
   [ -n "$P" ] || return 1
-  kill -0 "$P" 2>/dev/null || return 1
+  { kill -0 "$P" 2>/dev/null && ! vs_ended "$P"; } || return 1
   case "$(ps -p "$P" -o command= 2>/dev/null)" in *vibespace-device*|*agentd*|"") return 0;; *) return 1;; esac
 }
 i=0; while [ $i -lt 8 ] && ! daemon_up; do sleep 1; i=$((i+1)); done

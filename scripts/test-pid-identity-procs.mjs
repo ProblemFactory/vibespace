@@ -419,6 +419,23 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   for (const o of [AS, ASt, AR, ARt]) { for (const x of [o.C, o.K]) { try { x && x.c.kill('SIGKILL'); } catch { } } }   // this suite's own children, by their handles
 }
 
+// 主开发 r19368: A STOP WHOSE CHILD ENDS AND IS COLLECTED BY NOBODY (its parent became a program that collects none, as a container's first process often is): it ended at the first signal, and the stop says so.
+// RED (its liveness by signal 0 alone, as it was): «not stopped», its record left open, at every stop for good
+{
+  const orphan = async (file, tag) => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'run-')), sid = 'pid-uncollected-' + tag, P = spawn('sh', ['-c', 'sleep 300 & echo $!; exec sleep 300'], { stdio: ['ignore', 'pipe', 'ignore'] }); let child = null; try {
+    const pid = Number(await new Promise((r) => { let b = ''; P.stdout.on('data', (d) => { b += d; if (b.includes('\n')) r(b.trim()); }); P.on('exit', () => r('')); })), comm = (p) => { try { return fs.readFileSync(`/proc/${p}/comm`, 'utf8').trim(); } catch { return ''; } };
+    child = pid > 1 ? PI.identityOf(pid) : null; for (let i = 0; i < 1500 && !(comm(P.pid) === 'sleep' && comm(pid) === 'sleep'); i++) await new Promise((r) => setTimeout(r, 10));
+    fs.writeFileSync(path.join(dir, sid + '.json'), JSON.stringify(CASES.trueBirth(pid))); fs.writeFileSync(path.join(dir, sid + '.out'), '');
+    const r = await keeperRun(file, dir, ['stop', sid]), state = PI.stateOf(pid), after = JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8'));
+    return { said: r.out.trim(), state, exited: after.exited };
+    } finally { try { if (child) E.endId(child, 'SIGKILL'); } catch { } try { P.kill('SIGKILL'); } catch { } }
+  };
+  const mAlone = mutKeeper('keeper-number-alone', 'return !hasEnded(pid); }', 'return true; }'), [now, red] = await Promise.all([orphan(KEEPER, 'now'), orphan(mAlone, 'red')]);
+  ok(/^stopped$/m.test(now.said) && now.state === 'Z' && now.exited === 130, `a stop whose child ended at its signal and is collected by nobody: «stopped», its end written (${JSON.stringify(now)})`);
+  ok(/^not stopped$/m.test(red.said) && red.state === 'Z' && red.exited === undefined, `RED (a copy that asks signal 0 alone): «not stopped» of a program that has ended, nothing written (${JSON.stringify(red)})`);
+}
+
 // ── THE TWO SH KILLS, executed over a local `sh` with a fake HOME (no ssh): an agentd session meta naming a REAL sleep with
 //    its true startTime / a wrong one / none. The writer sweep's shared legs print SWEPT / REFUSED / LEGACY; the ssh kill
 //    line (src/ws-handler.js, its template evaluated as written) kills / refuses by name / keeps today's rung
@@ -451,8 +468,8 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   ok(R['ssh:wrong'].lived && R['ssh:wrong'].out === `REFUSED:${R['ssh:wrong'].pid}:pid-recycled`, `ssh kill, a WRONG startTime: REFUSED by name, nothing signalled (${R['ssh:wrong'].out})`);
   ok(R['ssh:none'].lived && R['ssh:none'].out === `UNPROVEN:${R['ssh:none'].pid}`, `ssh kill, a birth-less meta: UNPROVEN, nothing signalled, the sleep lives (${R['ssh:none'].out})`);
   // RED: the release's LEGACY rung planted back into each shell — it signals the birth-less sleep
-  const relSweep = `RID=rid-777\n${editAnchor(WS.sweepSharedLegs(), 'kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"', 'echo "LEGACY:$cpid"; kill -TERM "$cpid" 2>/dev/null && echo "SWEPT:$cpid"', 'src/writer-sweep.js')}`;
-  const relSsh = editAnchor(sshKill, 'if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi;', '[ -n "$P" ] && [ -z "$T" ] && echo "LEGACY:$P";', 'src/ws-handler.js');   // stale-pins: kept
+  const relSweep = `RID=rid-777\n${editAnchor(WS.sweepSharedLegs(), 'kill -0 "$cpid" 2>/dev/null && ! vs_ended "$cpid" && echo "UNPROVEN:$cpid"', 'echo "LEGACY:$cpid"; kill -TERM "$cpid" 2>/dev/null && echo "SWEPT:$cpid"', 'src/writer-sweep.js')}`;
+  const relSsh = editAnchor(sshKill, 'if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && ! vs_ended "$P" && echo "UNPROVEN:$P"; P=; fi;', '[ -n "$P" ] && [ -z "$T" ] && echo "LEGACY:$P";', 'src/ws-handler.js');   // stale-pins: kept
   const [rs, rh] = await Promise.all([shCase('sweep', births.none, relSweep), shCase('ssh', births.none, relSsh)]);
   ok(!rs.lived && !rh.lived, `CONTROL: the release's LEGACY rung signals the birth-less sleep in both shells (sweep ${JSON.stringify(rs.out)}, ssh ${JSON.stringify(rh.out)}) — RED`);
 }

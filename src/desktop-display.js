@@ -301,7 +301,7 @@ async function profileLockFact({ home, dir, hostname = os.hostname() } = {}) {
   try { stat = await fs.promises.readFile(`/proc/${f.pid}/stat`, 'latin1'); } catch { stat = null; }
   const tail = stat ? stat.slice(stat.lastIndexOf(')') + 2).split(' ') : null; // after "pid (comm) ": state ppid pgrp session …
   const sid = tail && /^\d+$/.test(tail[3] || '') ? Number(tail[3]) : null;
-  return { dir: full, pid: f.pid, sid, live: !!stat };
+  return { dir: full, pid: f.pid, sid, live: !!stat && !require('./proc-identity.js').endedRow(tail) };
 }
 
 /** `{ hostId, bins: { name: path|null }, xpra: { version, raw } | null, browsers: { name: { path, confinement } }, office, at }`.
@@ -969,7 +969,7 @@ const RECIPES = Object.freeze({
 });
 
 // ── liveness + identity (pid AND starttime) ──────────────────────────────────
-function pidAlive(pid) { if (!Number.isInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); return true; } catch (e) { return e && e.code === 'EPERM'; } }
+function pidAlive(pid) { if (!Number.isInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); } catch (e) { if (!e || e.code !== 'EPERM') return false; } return !require('./proc-identity.js').hasEnded(pid); }   // r19368: one that nobody collects «survived» every signal
 /** starttime ticks for a live pid, or null (no evidence). */
 function procStart(pid, opts = {}) { const s = cliIdentity.procSample(pid, opts); return s ? s.starttime : null; }
 /**

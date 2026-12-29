@@ -108,7 +108,7 @@ const recordShellFns = () => `vs_rec_lives() {
   cst=$(sed -n -e 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' -e 's/.*"childStart":"\\([^"]*\\)".*/\\1/p' "$1" 2>/dev/null | head -1)
   cbt=$(sed -n 's/.*"bootId":"\\([^"]*\\)".*/\\1/p' "$1" 2>/dev/null | head -1)
   if [ -n "$cst" ]; then vs_same_proc "$2" "$cst" "$cbt" || [ "$VS_SAME_WHY" = unknown ]
-  else kill -0 "$2" 2>/dev/null; fi
+  else kill -0 "$2" 2>/dev/null && ! vs_ended "$2"; fi
 }
 vs_rec_forks() { grep -q -e "--resume[^0-9A-Za-z]*$2['\\", ]*--fork-session" "$1" 2>/dev/null; }
 vs_rec_names() {
@@ -299,7 +299,7 @@ function sweepSharedRun() {
   cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$kf" | head -1)
   [ -n "$cpid" ] || continue
   cst=$(sed -n 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' "$kf" | head -1)
-  if [ -z "$cst" ]; then kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"
+  if [ -z "$cst" ]; then kill -0 "$cpid" 2>/dev/null && ! vs_ended "$cpid" && echo "UNPROVEN:$cpid"
   elif vs_same_proc "$cpid" "$cst"; then kill -TERM "$cpid" 2>/dev/null && echo "SWEPT:$cpid"
   else case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$cpid:$VS_SAME_WHY";; esac; fi
 done

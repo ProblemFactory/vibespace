@@ -45,7 +45,8 @@ const PI = require('./proc-identity.js');   // SHARED: /proc/<pid>/stat field 22
 const REGISTRY_DIR = path.join(os.homedir(), '.claude', 'sessions');
 
 function pidAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+  try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }
+  return !PI.hasEnded(pid);
 }
 
 // THE IDENTITY RULE (lane peer-registry-identity, 2026-10-14 — the owner's 「现在交给它」 answered 「联系不上这个
@@ -87,7 +88,7 @@ function isSocket(p) {
 }
 /** this machine's facts for registryIdentityOk (one per lookup) */
 function liveProbe() {
-  return { hasProc: PI.hasProc(), starttime: (pid) => PI.starttimeOf(pid), alive: pidAlive, isSocket };
+  return { hasProc: PI.hasProc(), starttime: (pid) => (PI.hasEnded(pid) ? null : PI.starttimeOf(pid)), alive: pidAlive, isSocket };
 }
 
 // THE CHOICE RULE: EVERY record of the session id is judged. A conversation resumed after a crash or a reboot has more

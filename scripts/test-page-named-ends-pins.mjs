@@ -237,7 +237,7 @@ await section('§ 4 a lock whose number another process has now', async () => {
   const takes = M.load(FACTS, anchored(read(FACTS), 'dead.has(l) ? null : l.sessionId || null', 'l.sessionId || null', 'takes its own'), 'takes-its-own');
   ok(folder(takes, 'next,', ...left, next) === 'dead remote-running 41 l77 and next remote-running 43 l79', 'RED (a copy whose dead lock takes its own transcript): the dead number runs again, and the file\'s writer stands beside it under another name', folder(takes, 'next,', ...left, next));
   // and the ssh road asks: the listing's script reads the start of EVERY live lock's process, one that states its own included
-  const HS = read(HOSTS), at = HS.indexOf('kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"'), line = HS.slice(at, HS.indexOf('\n', at));
+  const HS = read(HOSTS), at = HS.indexOf('kill -0 "$pid" 2>/dev/null && ! vs_ended "$pid" && { echo "LOCK $(cat "$f")"'), line = HS.slice(at, HS.indexOf('\n', at));
   ok(at > 0 && /; vs_st=\$\(vs_start_tok "\$pid"\); \[ -n "\$vs_st" \] && echo "LT \$pid \$vs_st"; \}$/.test(line) && !/procStart/.test(line), 'the ssh listing reads that start for every live lock, one that states its own included', line.slice(-160));
 });
 

@@ -1220,7 +1220,7 @@ function acquireSingleton() {
           try { cmd = require('child_process').execFileSync('ps', ['-p', String(pid), '-o', 'command='], { timeout: 3000 }).toString().trim(); } catch { }
         }
         let alive = false;
-        try { process.kill(pid, 0); alive = true; } catch { }
+        try { process.kill(pid, 0); alive = !PI.hasEnded(pid); } catch { }   // r19368: an agent that has ended and that nobody collects kept every later one from its start, where there is no `ps` to name it
         // recognize our own daemon by EITHER the bundle name or the process
         // title (process.title='vibespace-device' overwrites /proc/cmdline on
         // Linux, so the old 'agentd'-only check could miss a live sibling)
@@ -1800,6 +1800,7 @@ const pipeSessions = {
   _childAlive(m, seen) {   // r7364: `seen` (optional) keeps the verdict judged here (seen.v) for the proof at the same press
     if (!m || !m.childPid) return false;
     try { process.kill(m.childPid, 0); } catch { return false; }
+    if (!m.startTime && PI.hasEnded(m.childPid)) return false;   // r19368: with no birth to judge by, the number was all: one that has ended and that nobody collects was a program that runs, for good (with a birth the judge says «zombie»)
     this._answered.add(m);
     // identity check (pid reuse): prefer the exec-proof start time recorded at
     // spawn — see pidStartTime. The old argv0-vs-cmdline substring check is

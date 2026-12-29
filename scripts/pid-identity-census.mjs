@@ -22,7 +22,7 @@ const COMMENT = /^\s*(\/\/|\/?\*|#)/;
 const OP = 'data/bin/vibespace-opencode-op', RK = 'data/bin/vibespace-remote-keeper', CI = 'scripts/ci.mjs', AG = 'src/agentd/agentd.js', IN = 'scripts/vibespace-agentd-install.sh';
 // [file, needle, kind, guard|why, signals, win = 12 lines above, sites = 1]
 export const ROWS = [
-  [OP, "process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'", 'probe', 'existence half of the serve verdict (cmdline + uid read beside it)', 'nothing'],
+  [OP, "try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }", 'probe', 'existence half of the serve verdict (cmdline + uid read beside it)', 'nothing'],
   [OP, "process.kill(pid, 'SIGTERM')", 'identity', "bv !== 'same'", 'a recorded opencode serve: its RECORDED BIRTH judged same in the same call, after the cmdline+uid verdict (B-0bd4 U2 H: a birth-less record or a start not read now is refused, never signalled)', 14],
   [OP, "process.kill(child.pid, 'SIGTERM')", 'handle', 'child.pid', 'its own spawned serve'],
   [RK, 'function pidAlive(pid) { try { process.kill(pid, 0)', 'probe', 'liveness polls of the keeper\'s child', 'nothing'],
@@ -35,12 +35,12 @@ export const ROWS = [
   // 主开发 r8020: THE DEVICE INSTALLER the hub serves (/agentd-install.sh) and every paired machine runs — its lock holds a bare pid, so
   // a signal reaches only the process the check saw: its start read at the check and again (vs_same_proc) at every signal
   [IN, 'kill -$3 "$1" 2>/dev/null || true', 'starttime', 'vs_same_proc "\\$1" "\\$2" ""', 'the running agent the check saw, by its start read again at this signal (signal_seen: TERM, then KILL after the wait)', 4],
-  [IN, 'if [ -n "$OLDPID" ] && kill -0 "$OLDPID" 2>/dev/null; then', 'probe', 'the take-over: this root\'s lock pid, alive? (its stop is end_seen\'s)', 'nothing'],
-  [IN, 'if [ -n "$SP" ] && kill -0 "$SP" 2>/dev/null; then', 'probe', 'the retire: a retired sibling\'s lock pid, alive? (its stop is end_seen\'s)', 'nothing'],
-  [IN, 'kill -0 "$P" 2>/dev/null || return 1', 'probe', 'daemon_up: the new agent\'s lock pid, alive? (reported only)', 'nothing'],
-  [IN, '|| [ "$lp" != "$bp" ]; } && kill -0 "$lp" 2>/dev/null; then', 'probe', 'the hub\'s teardown (B-a40d, r8749 / r8804): the lock\'s number of an agent no record proves, alive? (LEFT and said, never signalled)', 'nothing'],
-  [IN, 'if [ -z "$cs" ]; then kill -0 "$cp" 2>/dev/null && vs_td_left', 'probe', 'the hub\'s teardown: a conversation whose meta has no start, alive? (left «no-birth» and said, never signalled)', 'nothing'],
-  [IN, 'kill -0 "$bj" 2>/dev/null && [ $((SECONDS - t0)) -lt $((lim - 10)) ]', 'probe', 'the hub\'s teardown (r8930 (2)): its OWN background child — launchd\'s stop it asked — still running? (waited for until 10 s of the budget are left, never signalled)', 'nothing'],
+  [IN, 'if [ -n "$OLDPID" ] && kill -0 "$OLDPID" 2>/dev/null; then', 'probe', 'the take-over: this root\'s lock pid, alive? (its stop is end_seen\'s) — ENDED: `ps` names one that has ended «<defunct>», never the agent; one that cannot say leaves the lock, and the new agent clears it (its own row asks)', 'nothing'],
+  [IN, 'if [ -n "$SP" ] && kill -0 "$SP" 2>/dev/null; then', 'probe', 'the retire: a retired sibling\'s lock pid, alive? (its stop is end_seen\'s) — ENDED: `ps` names one that has ended «<defunct>», never the agent; one that cannot say ends nothing', 'nothing'],
+  [IN, '{ kill -0 "$P" 2>/dev/null && ! vs_ended "$P"; } || return 1', 'probe', 'daemon_up: the new agent\'s lock pid, alive? (reported only)', 'nothing'],
+  [IN, '|| [ "$lp" != "$bp" ]; } && kill -0 "$lp" 2>/dev/null && ! vs_ended "$lp"; then', 'probe', 'the hub\'s teardown (B-a40d, r8749 / r8804): the lock\'s number of an agent no record proves, alive? (LEFT and said, never signalled)', 'nothing'],
+  [IN, 'if [ -z "$cs" ]; then kill -0 "$cp" 2>/dev/null && ! vs_ended "$cp" && vs_td_left', 'probe', 'the hub\'s teardown: a conversation whose meta has no start, alive? (left «no-birth» and said, never signalled)', 'nothing'],
+  [IN, 'kill -0 "$bj" 2>/dev/null && [ $((SECONDS - t0)) -lt $((lim - 10)) ]', 'probe', 'the hub\'s teardown (r8930 (2)): its OWN background child — launchd\'s stop it asked — still running? (waited for until 10 s of the budget are left, never signalled) — ENDED: its own child: the shell collects it', 'nothing'],
   [IN, 'stop it yourself and run this command again: kill $OLDPID"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
   [IN, 'stop it yourself: kill $SP"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
   [IN, 'stop it yourself, then run this command again: kill $OLDPID"', 'user', 'a command PRINTED for the person — the start not read again after the stop signal (r8037): nothing more sent', 'a pid the person names'],
@@ -48,18 +48,18 @@ export const ROWS = [
   [CI, "process.kill(child.pid, 'SIGKILL'", 'handle', 'child.pid', 'a held gate child'],
   [CI, 'process.kill(-child.pid, sig)', 'handle', '-child.pid', "the heavy run's own build group (runBuildAsync, spawned detached) BEFORE its leader's exit is seen (`exitCode` and `signalCode` still null): the run's signal handler, its cleanup and the build's own 600 s bound — the leader is unreaped, the group is ours (主开发 r7553, lane bl-ci)"],
   [CI, 'process.kill(o.pid, sig)', 'starttime', 'sameProcess\\(o,', 'the reaper\'s victims (own copy: rows from the same /proc pass; a starttime-less row is never signalled, said — B-5ee1)'],
-  [CI, 'const alive = (pid) => { try { process.kill(pid, 0)', 'probe', 'the reaper\'s liveness wait', 'nothing'],
-  ['src/agentd/stream-screen.js', 'try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === \'EPERM\'); }', 'probe', 'lane machine-needs-at-pairing pick 2: is the ffmpeg fetch still running (its PowerShell\'s pid in ffmpeg.fetching, written within 2 h) — the answer only holds the hub\'s install slot; a recycled pid reads ALIVE (fail closed: the hub\'s own bound frees the slot)', 'nothing'],
-  ['src/server/conversation-deliver.js', 'try { process.kill(n, 0); return true; }', 'probe', 'lane queued-is-not-woke: a held frame\'s wrapper pid (its own sidecar) at the boot sweep — a recycled pid reads ALIVE, which keeps the frame and its unit counted (fail closed); only a DEAD pid lets the hub settle it', 'nothing'],
+  [CI, 'const alive = (pid) => { try { process.kill(pid, 0)', 'probe', 'the reaper\'s liveness wait — ENDED: the reaper\'s wait is bounded, and a lock\'s record names its command line, which one that has ended has not', 'nothing'],
+  ['src/agentd/stream-screen.js', 'try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === \'EPERM\'); }', 'probe', 'lane machine-needs-at-pairing pick 2: is the ffmpeg fetch still running (its PowerShell\'s pid in ffmpeg.fetching, written within 2 h) — the answer only holds the hub\'s install slot; a recycled pid reads ALIVE (fail closed: the hub\'s own bound frees the slot) — ENDED: Windows alone: a process there has no such state', 'nothing'],
+  ['src/server/conversation-deliver.js', 'try { process.kill(n, 0); return !require(', 'probe', 'lane queued-is-not-woke: a held frame\'s wrapper pid (its own sidecar) at the boot sweep — a recycled pid reads ALIVE, which keeps the frame and its unit counted (fail closed); only a DEAD pid lets the hub settle it', 'nothing'],
   [CI, "process.kill(-old.pid, 'SIGTERM')", 'scan', 'looksLikeHeavyRun\\(old\\.pid\\)', 'a superseded heavy run (lock record, its cmdline read now)'],
   // B-0bd4 U1: the interrupt's birth-less SIGINT rung RETIRED (src/adapters/claude-code.js) — no birth: the second step is withheld and SAID once
-  [AG, 'let alive = false; try { process.kill(pid, 0)', 'probe', 'a claude lock pid — discovery liveness', 'nothing'],
-  [AG, 'try { process.kill(pid, 0); alive = true; }', 'probe', 'a session pid — discovery liveness', 'nothing'],
+  [AG, 'let alive = false; try { process.kill(pid, 0)', 'probe', 'a claude lock pid — discovery liveness — ENDED: pidLooksClaude beside it: one that has ended has no command line', 'nothing'],
+  [AG, 'try { process.kill(pid, 0); alive = !PI.hasEnded(pid); }', 'probe', 'a session pid — discovery liveness', 'nothing'],
   [AG, 'try { process.kill(m.childPid, 0); }', 'probe', 'the existence half of _childAlive (adoption liveness); signals need _childProven', 'nothing'],
   [AG, "process.kill(m.childPid, 'SIGTERM')", 'identity', '_childProven\\(m(, seen\\.v)?\\)', 'a session child on TERMINATE (fixed: was _childAlive, which assumed alive when unverifiable); r7364: the proof is the press\'s one verdict, handed in'],
   [AG, "process.kill(m.childPid, 'SIGKILL')", 'identity', '_childProven\\(m\\)', 'the same, 2.5 s later (fixed)'],
   ['src/browser-facts.js', "try { process.kill(pid, 0); } catch (e) { return !!(e && e.code === 'EPERM'); }", 'probe', 'pidAlive: existence + zombie; identity is sameProcess (proc-identity)', 'nothing'],
-  ['src/cli-identity.js', 'kill -0 "$1" 2>/dev/null && return 0', 'probe', 'shell liveness inside the CLI identity fns', 'nothing'],
+  ['src/cli-identity.js', 'kill -0 "$1" 2>/dev/null && return 0', 'probe', 'shell liveness inside the CLI identity fns — ENDED: beside vs_same_proc, whose «zombie» is what is said of it; alone it is the honest edge test-writer-sweep states', 'nothing'],
   // int237: daemon-orphan-end's `end-daemon` op (a paired machine's daemon with no browser) — the keeper's endProcess shape
   ['src/browser-serve.js', "try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ }", 'starttime', 'same\\(\\)', 'a daemon with no browser the hub named by pid+starttime (end-daemon)', 8],
   ['src/browser-serve.js', "if (same()) { try { process.kill(pid, 'SIGKILL')", 'starttime', 'same\\(\\)', 'the same, 5 s later'],
@@ -85,29 +85,29 @@ export const ROWS = [
   ['src/desktop-serve.js', "if (leaderPid) { try { process.kill(-leaderPid, 'SIGTERM')", 'starttime', 'partIsOurs|leaderPid = ', 'the proven leader\'s group', 24],
   ['src/desktop-serve.js', "if (leaderPid) { try { process.kill(-leaderPid, 'SIGKILL')", 'starttime', 'partIsOurs|leaderPid = ', 'the proven leader\'s group', 28],
   ['src/device-mount.js', "process.kill(-rc.pid, 'SIGKILL')", 'handle', '-rc.pid', 'its own rclone'],
-  ['src/device-mount.js', 'const kernel = () => { try { process.kill(pid, 0); return false; }', 'probe', 'B-323e its follow (主开发 r1782 (3)): lifeOf, a stuck unmount child\'s witness when its caller gives none, with no /proc or for a pid /proc says nothing of — a recycled pid reads ALIVE, which keeps that mount point «hung» for that process\'s life', 'nothing'],
+  ['src/device-mount.js', 'const kernel = () => { try { process.kill(pid, 0); return false; }', 'probe', 'B-323e its follow (主开发 r1782 (3)): lifeOf, a stuck unmount child\'s witness when its caller gives none, with no /proc or for a pid /proc says nothing of — a recycled pid reads ALIVE, which keeps that mount point «hung» for that process\'s life — ENDED: asked where the table says nothing; its state is read first', 'nothing'],
   ['src/device-mount.js', "process.kill(rc.pid, 'SIGTERM')", 'handle', 'rc.pid', 'its own rclone'],
   ['src/harnesses/claude.js', 'kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"', 'scan', 'vs_is_cli "\\$1"', 'a transcript writer (fd scan + vs_is_cli, same pass)', 3],
-  ['src/harnesses/claude.js', 'kill -0 "$pid" 2>/dev/null || continue', 'probe', 'lock liveness in the sweep', 'nothing'],
+  ['src/harnesses/claude.js', 'kill -0 "$pid" 2>/dev/null || continue', 'probe', 'lock liveness in the sweep — ENDED: vs_claude_kill reads its program: one that has ended has none', 'nothing'],
   ['src/harnesses/codex.js', 'kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"', 'scan', 'vs_sid_of "\\$1"', 'a transcript writer (fd scan + its thread id, same pass)', 3],
   ['src/agentd/worker-pool.js', "process.kill(process.pid, 'SIGKILL')", 'self', 'process.pid', 'itself'],
   ['src/server/child-starter-proc.js', "process.kill(process.pid, 'SIGKILL')", 'self', 'process.pid', 'itself'],   // 主开发 r18809 (lane bl-storage): the starter at its end while the log of a start still stands on a drive that does not answer
   ['src/left-behind.js', "try { process.kill(Number(m.pid), 'SIGTERM'); sent.push(m); }", 'starttime', 'same\\(first, m\\)', 'B-69a7 (c): a left-behind row on macOS, a person\'s press — its lstart read again at the signal (endPs), to that pid alone'],
   ['src/left-behind.js', "if (same(t, m)) { try { process.kill(Number(m.pid), 'SIGKILL')", 'starttime', 'same\\(t, m\\)', 'the same, after the grace: its lstart read again'],
   ['src/proc-identity.js', 'const kill = opts.kill || ((p, s) => process.kill(p, s));', 'identity', "verdict !== 'same'", 'THE choke point: a recorded identity judged same now'],
-  ['src/hosts.js', 'kill -0 "$pid" 2>/dev/null && { echo "LOCK', 'probe', 'a remote lock — listing only', 'nothing'],
+  ['src/hosts.js', 'kill -0 "$pid" 2>/dev/null && ! vs_ended "$pid" && { echo "LOCK', 'probe', 'a remote lock — listing only', 'nothing'],
   ['src/hosts.js', 'kill -TERM ${p} && echo VS_OK', 'starttime', "then if vs_same_proc \\$\\{p\\} '\\$\\{t\\}'; then kill", 'a remote CLI the owner named: its number and the start its row carried, proven again on the signal\'s own line (B-55ac; vs_is_cli beside it)', 0],
-  ['src/mounts.js', 'try { process.kill(pid, 0); return Math.floor(process.uptime() * 100); }', 'probe', 'cpu-ticks fallback on no-/proc', 'nothing'],
-  ['src/machine-mounts.js', 'const kernel = () => { try { process.kill(pid, 0); return false; }', 'probe', 'B-323e (lane bl-machines-b): heldChild\'s witness with no /proc, or for a pid /proc says nothing of — a held probe child still there; a recycled pid reads ALIVE, which keeps the single flight held (fail closed: no second child stacked); only a DEAD pid releases it', 'nothing'],
-  ['src/opencode-serve.js', "try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }", 'probe', 'the serve record\'s liveness (verdict reads cmdline beside it)', 'nothing'],
+  ['src/mounts.js', 'try { process.kill(pid, 0); return Math.floor(process.uptime() * 100); }', 'probe', 'cpu-ticks fallback on no-/proc — ENDED: where there is no table to read', 'nothing'],
+  ['src/machine-mounts.js', 'const kernel = () => { try { process.kill(pid, 0); return false; }', 'probe', 'B-323e (lane bl-machines-b): heldChild\'s witness with no /proc, or for a pid /proc says nothing of — a held probe child still there; a recycled pid reads ALIVE, which keeps the single flight held (fail closed: no second child stacked); only a DEAD pid releases it — ENDED: asked where the table says nothing; its state is read first', 'nothing'],
+  ['src/opencode-serve.js', "try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }", 'probe', 'the serve record\'s liveness (verdict reads cmdline beside it)', 'nothing'],
   // B-0bd4 U1: src/opencode-serve.js signalServe's birth-less rung RETIRED — a serve record with no birth is never signalled (every door says «not stopped»)
-  ['src/peer-messaging.js', "try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }", 'probe', 'a peer\'s lock liveness', 'nothing'],
+  ['src/peer-messaging.js', "try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }", 'probe', 'a peer\'s lock liveness', 'nothing'],
   ['src/plugins/frp.js', "try { process.kill(pid, 'SIGTERM'); } catch { }   // THAT process only", 'starttime', 'const start = startOf\\(pid\\);', 'the person\'s own take-over (B-1217 its round, 主开发 r2175 (1)): the pid file\'s process read again — its number, its start and that it is a relay client — in the same tick as the signal; never the watch, the boot, a timer or a token', 4],
   ['src/plugins/frp.js', "if (pid) { try { process.kill(pid, 'SIGTERM')", 'starttime', 'ownRunPid\\(\\)', 'its OWN run: the pid and start time it recorded at its start (B-1217 — another instance\'s client is never signalled)', 4],
   // B-55ac: two commands PRINTED for the person about an old device agent on ANOTHER machine — this hub sends nothing
   ['src/dial-health.js', "'launchctl bootout gui/$(id -u)/cc.vibespace.device.device-<x>', 'kill $(cat ~/.vibespace/device@<x>/state/agentd.lock)'", 'user', 'a command shown to the person, to type on a Mac whose agent this hub cannot reach', 'a pid the person names'],
   ['src/dial-health.js', "'systemctl --user disable --now vibespace-device-device-<x>.service', 'kill $(cat ~/.vibespace/device@<x>/state/agentd.lock)'", 'user', 'the same, on Linux', 'a pid the person names'],
-  ['src/plugins/proc.js', 'function pidAlive(pid) { try { process.kill(pid, 0)', 'probe', 'plugin liveness', 'nothing'],
+  ['src/plugins/proc.js', 'function pidAlive(pid) { try { process.kill(pid, 0)', 'probe', 'plugin liveness — ENDED: each caller reads its command line beside it: one that has ended has none', 'nothing'],
   // B-55ac (主开发 r16088): Stop's plain signal goes through signalIdentity (the identity road: no row); this is its one act with the highest rights
   ['src/plugins/tailscale.js', 'if vs_same_proc "$1" "$2"; then kill -TERM "$1"; else exit ${WITHHELD}; fi', 'identity', 'vs_same_proc "\\$1" "\\$2"', 'its own tailscaled, started through sudo (its start read again on the line above the signal)', 0],
   // B-55ac: the two rows of kind `scan` of this machine's presses (Terminate in src/routes/sessions.js, an orphaned listener's Kill in
@@ -115,7 +115,7 @@ export const ROWS = [
   // B-b2d3 step 2 (主开发 r5028 / r5032, lane nl-starts): the duplicate retire's row of kind `scan` (a `pgrep -f <socket path>`, SIGTERM to every
   // pid it named) LEFT WITH THE SEARCH — the retire now signals only its held records through proc-identity's signalIdentity (its own row)
   // B-fb3d (lane bl-paired-term, 主开发 r15172): a paired machine's held terminal — texts run by THAT machine's sh over the mark the held program's own first sh wrote
-  ['src/spawn/dial-hold.js', 'unknown-identity) if kill -0 "$P" 2>/dev/null; then ST=nobirth; else ST=dead; fi;;', 'probe', 'a mark with no birth to compare: does its number still answer? (it is LEFT then and said, «no birth», never signalled)', 'nothing'],
+  ['src/spawn/dial-hold.js', 'unknown-identity) if kill -0 "$P" 2>/dev/null && ! vs_ended "$P"; then ST=nobirth; else ST=dead; fi;;', 'probe', 'a mark with no birth to compare: does its number still answer? (it is LEFT then and said, «no birth», never signalled)', 'nothing'],
   ['src/spawn/dial-hold.js', 'kill -$g "$P" 2>/dev/null', 'identity', 'vs_same_proc "\\$P" "\\$T" "\\$B" \\|\\| break', 'STOP: the held program by its recorded start and boot, proven again on the line above each of its three signals (hangup, stop, force)', 1],
   ['src/spawn/dial-hold.js', 'vs_hold_end() { vs_same_proc "$1" "$2" "$CB" && kill -$3 "$1" 2>/dev/null; }', 'identity', 'vs_same_proc "\\$1" "\\$2" "\\$CB" && kill', 'a window\'s client left behind by an agent that is proven gone (主开发 r15737): its shell (hangup), then itself (force; a program with no holder: a hangup first) — each by its own recorded start and boot, read in the same line as the signal', 0],
   ['src/server/bridge-watch.js', 'kill = (pid, sig) => process.kill(pid, sig)', 'scan', 'procRoot', 'listOrphans: cmdline+stat read in the same pass', 2],
@@ -134,21 +134,21 @@ export const ROWS = [
   // lane stream-mic-road: a Mac's Core Audio daemon BY NAME — restarted as root inside the virtual microphone's install / removal
   // (the plug-in loads only into a fresh coreaudiod: the probe's measured restart), after the owner's administrator password
   ['src/mic-install.js', "const RESTART_COREAUDIO = 'launchctl kickstart -kp system/com.apple.audio.coreaudiod || killall coreaudiod';", 'scan', 'coreaudiod', 'the Mac\'s Core Audio daemon, by its name at that moment (launchd\'s kickstart first)'],
-  ['src/server/ops-routes.js', 'process.kill(_selfUpdate.pid, 0); return res.json', 'probe', 'an in-flight self-update (in-memory spawn record) — answer only', 'nothing'],
-  ['src/server/ops-routes.js', 'process.kill(_selfUpdate.pid, 0); running = true;', 'probe', 'the same — status only', 'nothing'],
-  ['src/server/ops-routes.js', 'process.kill(row.pid, 0); live = true;', 'probe', 'a CI run record — status only', 'nothing'],
-  ['src/server/session-stdout.js', 'if (!HAS_PROC) { try { process.kill(pid, 0)', 'probe', 'no-/proc liveness', 'nothing'],
-  ['src/server/vault-files.js', "try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); }", 'probe', 'lane lg-vault-file: the boot sweep of a stale <id>.vfile.tmp-<pid>-<hex> (another live process\'s temp newer than a minute is kept) — existence probe only; signals nothing', 'nothing'],
-  ['src/server/vault-engine.js', "try { process.kill(pid, 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); }", 'probe', 'boot sweep of orphan vault.json.tmp-<pid>-<hex> files (existence probe only; signals nothing)', 'nothing'],
+  ['src/server/ops-routes.js', 'process.kill(_selfUpdate.pid, 0); return res.json', 'probe', 'an in-flight self-update (in-memory spawn record) — answer only — ENDED: its own child: node collects it', 'nothing'],
+  ['src/server/ops-routes.js', 'process.kill(_selfUpdate.pid, 0); running = true;', 'probe', 'the same — status only — ENDED: its own child: node collects it', 'nothing'],
+  ['src/server/ops-routes.js', 'process.kill(row.pid, 0); live = !require(', 'probe', 'a CI run record — status only', 'nothing'],
+  ['src/server/session-stdout.js', 'if (!HAS_PROC) { try { process.kill(pid, 0)', 'probe', 'no-/proc liveness — ENDED: where there is no table to read', 'nothing'],
+  ['src/server/vault-files.js', "try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); }", 'probe', 'lane lg-vault-file: the boot sweep of a stale <id>.vfile.tmp-<pid>-<hex> (another live process\'s temp newer than a minute is kept) — existence probe only; signals nothing — ENDED: a minute at most: the file\'s age decides beside it', 'nothing'],
+  ['src/server/vault-engine.js', "try { process.kill(pid, 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); }", 'probe', 'boot sweep of orphan vault.json.tmp-<pid>-<hex> files (existence probe only; signals nothing) — ENDED: a minute at most: the file\'s age decides beside it', 'nothing'],
   // B-55ac: the System panel's six signals. This machine's two rows (`user`: a bare number, and a probe after it) LEFT: they end through
   // src/server/page-end.js → signalIdentity, and what is read afterwards is that process's own identity
   ['src/server/sysinfo-wiring.js', '&& kill -${sig} ${p} 2>/dev/null; then', 'starttime', "if vs_same_proc \\$\\{p\\} '\\$\\{t\\}' && kill", 'a process of a paired machine the panel showed: its number and the start its row carried, proven again on the signal\'s own line', 0],
   ['src/server/window-targets-engine.js', 'const pidAlive = (pid) => { try { process.kill(pid, 0)', 'probe', 'a window\'s pid — liveness for listing', 'nothing'],
-  ['src/session-store.js', 'try { process.kill(pid, 0); return true; } catch { return false; }', 'probe', 'a claude lock pid (isLockClaude proves procStart)', 'nothing'],
+  ['src/session-store.js', 'try { process.kill(pid, 0); } catch { return false; }', 'probe', 'a claude lock pid (isLockClaude proves procStart)', 'nothing'],
   ['src/vnc.js', "try { process.kill(own.pid, 'SIGTERM'); } catch { return false; }", 'starttime', 'procStart\\(own\\.pid\\) !== own\\.start', 'its own VNC server (pid+start)', 3],
   ['src/writer-sweep.js', 'vs_same_proc "$cpid" "$cst"; then kill -TERM "$cpid"', 'identity', 'vs_same_proc "\\$cpid" "\\$cst"', 'a daemon session\'s CLI (its meta startTime still names it)', 0],
-  ['src/writer-sweep.js', 'else kill -0 "$2" 2>/dev/null; fi', 'probe', 'B-a69b: does a record still name its process (vs_rec_lives) — a record that holds no birth; one that does is asked by vs_same_proc. It ends nothing: the look for a run that still stands lists it (a resume goes into it, or is refused by name), and the sweep passes over the program of a fork or of a window on another conversation', 'nothing'],
-  ['src/writer-sweep.js', 'kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"', 'probe', 'B-0bd4 U1: a birth-less daemon meta\'s pid — does it answer (UNPROVEN: the resume is refused by name, never a signal)', 'nothing'],
+  ['src/writer-sweep.js', 'else kill -0 "$2" 2>/dev/null && ! vs_ended "$2"; fi', 'probe', 'B-a69b: does a record still name its process (vs_rec_lives) — a record that holds no birth; one that does is asked by vs_same_proc. It ends nothing: the look for a run that still stands lists it (a resume goes into it, or is refused by name), and the sweep passes over the program of a fork or of a window on another conversation', 'nothing'],
+  ['src/writer-sweep.js', 'kill -0 "$cpid" 2>/dev/null && ! vs_ended "$cpid" && echo "UNPROVEN:$cpid"', 'probe', 'B-0bd4 U1: a birth-less daemon meta\'s pid — does it answer (UNPROVEN: the resume is refused by name, never a signal)', 'nothing'],
   // int237: fork-flag-server-side's fork-resumed-parent kill — the pid is the lock the proof step read in the same pass
   ['src/ws-create.js', "try { process.kill(Number(lock.pid), 'SIGKILL'); } catch { }", 'scan', 'captureForkProof\\(', 'a pending fork\'s own CLI holding its parent\'s id (B-8b7b: the lock dir, the ppid walk to its wrapper and lockWrittenByItsPid read in the same proof step, 2 sightings)'],
   // B-318f (主开发 r8919 / r8920, lane bl-chat-c): the Terminate's SIGTERM by number to each dtach master the scan named LEFT — a local
@@ -189,6 +189,7 @@ export const RECORDS = [
 
 const strip = (l) => l.replace(/\s\/\/\s.*$/, '');
 /** files: [[repoRelPath, text]] → { rows: [printable], red: [], dead: [], counts: {kind: n} } */
+const ENDED_ASKED = /\bhasEnded\(|\bvs_ended\b|\bendedRow\(|\[ZXx\]/;
 export function judgeCensus(files, rows = ROWS) {
   const used = new Map(), red = [], out = [];
   const byFile = new Map();
@@ -206,6 +207,8 @@ export function judgeCensus(files, rows = ROWS) {
       if (kind === 'legacy') red.push(`${f}:${i + 1} LEGACY ROW (B-0bd4 U2: the kind is retired — a birth-less record is never signalled): ${line.trim().slice(0, 100)}`);
       if (kind === 'identity' || kind === 'starttime' || kind === 'scan' || kind === 'legacy') proven = new RegExp(g).test(lines.slice(Math.max(0, i - win), i + 1).join('\n'));
       else if (kind === 'handle' || kind === 'self') proven = line.includes(g);
+      // 主开发 r19368: a number answers signal 0 after its program has ended, for good where nobody collects it: a probe asks the state beside it, or its row says why it need not
+      if (kind === 'probe' && !ENDED_ASKED.test(lines.slice(i, i + 5).filter((l) => !COMMENT.test(l)).map(strip).join('\n')) && !/ENDED: \S/.test(g)) red.push(`${f}:${i + 1} ASKS BY SIGNAL NOUGHT ALONE (hasEnded beside it, or «ENDED: why not» in its row): ${line.trim().slice(0, 100)}`);
       if (!proven) red.push(`${f}:${i + 1} PROOF MISSING (${kind}: ${g}): ${line.trim().slice(0, 100)}`);
       out.push(`${f}:${i + 1} → ${signals} → ${kind}${kind === 'probe' || kind === 'unknown' || kind === 'user' ? ' (' + g + ')' : kind === 'legacy' ? ' (' + legacyWhy + ')' : ''}`);
     });
@@ -253,11 +256,11 @@ export const STATE_READERS = [
   ['src/jobs.js', ['through'], 'what a stop left'], ['src/job-logs-sweep.js', ['through'], 'a killed child'], ['src/device-mount.js', ['through', 'none'], 'a stuck child; asleep in the kernel (D)'], ['src/machine-mounts.js', ['through'], 'a stuck child'],
   ['src/plugins/frp.js', ['through'], 'did the one taken over end'], ['src/plugins/tailscale.js', ['through'], 'a listed program that has ended'], ['src/server/cli-models-door.js', ['through'], 'its own child'],
   ['src/server/provider-test.js', ['through'], 'its own child'], ['src/server/marked-walk.js', ['through'], 'is a parent a hub'],
-  ['data/bin/vibespace-browser', ['none'], 'a start'], ['data/bin/vibespace-hook.mjs', ['none'], 'a parent and a start'], ['src/server/agent-tool-generators.js', ['none'], 'a parent and a start, in a written tool'],
-  ['src/desktop-display.js', ['none'], 'a session\'s number'], ['src/loop-hold.js', ['none'], 'a thread\'s times; running, asleep or stopped'], ['src/server/bridge-watch.js', ['none'], 'a parent and a terminal'],
+  ['data/bin/vibespace-browser', ['one'], 'does the browser the answer names still run'], ['data/bin/vibespace-hook.mjs', ['none'], 'a parent and a start'], ['src/server/agent-tool-generators.js', ['none'], 'a parent and a start, in a written tool'],
+  ['src/desktop-display.js', ['through'], 'who holds a browser\'s folder'], ['src/loop-hold.js', ['none'], 'a thread\'s times; running, asleep or stopped'], ['src/server/bridge-watch.js', ['none'], 'a parent and a terminal'],
   ['src/server/browser-keeper.js', ['none'], 'the first process\' start'], ['src/server/disk-pressure-watch.js', ['none'], 'the first process\' start'], ['src/server/hub-memory.js', ['none'], 'its own start'],
   ['src/server/loop-day-report.js', ['none'], 'a start'], ['src/server/mount-health-watch.js', ['none'], 'a name and a parent'], ['src/server/pod-update-quiet-facts.js', ['none'], 'times'], ['src/sysinfo.js', ['none'], 'times and a start'],
-  ['src/lib/sidebar-rail.js', ['shows'], 'the process list: ps\' own letter, «zombie»'], ['src/vnc.js', ['none'], 'a start'], ['src/x-display-leftovers.js', ['none'], 'a start: one that nobody collected is kept, the safe side'],
+  ['src/lib/sidebar-rail.js', ['shows'], 'the process list: ps\' own letter, «zombie»'], ['src/vnc.js', ['through'], 'does our display\'s server run'], ['src/x-display-leftovers.js', ['one'], 'is the server gone whose files are left'],
 ];
 const OWN_STAT = /lastIndexOf\('\) ?'\)/, ASKS_Z = /[!=]==? *['"]Z['"]|= Z \]/, NAMES_X = /['"]X['"]/, ONE_STATE = /\bendedIsZ\(|\[ZXx\]|\bZ\|X\|x\)/;
 /** files: [[repoRelPath, text]] → { red: [], dead: [], rows: how many files, kinds: { kind: n } } */

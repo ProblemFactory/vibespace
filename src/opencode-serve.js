@@ -208,7 +208,8 @@ function freePort() {
 }
 function pidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+  try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }
+  return !PI.hasEnded(pid);   // r19368: one that has ended and that nobody collects kept the service off for good («alive but unresponsive»)
 }
 /** B-574d (lane bl-machines-b, 主开发 r4806): the serve's record (its port, pid and birth) is a RECORD — torn, it is held unread and
  *  the running serve can be neither adopted nor stopped by it — so it takes its name only after ONE sync, through THE device's

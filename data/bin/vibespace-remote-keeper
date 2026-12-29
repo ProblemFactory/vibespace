@@ -152,7 +152,12 @@ function tokenVerdict(pid, token, bootId, io) {
 function pidCmdline(pid) {
   try { return fs.readFileSync('/proc/' + pid + '/cmdline', 'utf-8').replace(/\0/g, ' '); } catch { return ''; }
 }
-function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch { return false; } }
+/** has it ended, though its number still answers (src/proc-identity.js hasEnded, r19368)? Until somebody collects it, and nobody may ever: in a container whose first process collects nobody a
+ *  stop said «not stopped» for good. One whose first thread ended while others go on still runs (num_threads) */
+function hasEnded(pid) {
+  try { const s = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); return /[Xx]/.test(r[0]) || (r[0] === 'Z' && !(Number(r[17]) > 1)); } catch { return false; }
+}
+function pidAlive(pid) { try { process.kill(pid, 0); } catch { return false; } return !hasEnded(pid); }
 function isKeeperPid(pid) {
   if (!pid || !pidAlive(pid)) return false;
   const c = pidCmdline(pid);

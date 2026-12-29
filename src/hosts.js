@@ -5030,7 +5030,7 @@ class HostManager {
       echo "OS $(uname -s 2>/dev/null)"
       find "$HOME"/.claude/sessions -maxdepth 1 -name '*.json' 2>/dev/null | while read -r f; do
         pid=$(basename "$f" .json)
-        kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"; vs_real "$(grep -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -n 1 | cut -d'"' -f4)"; vs_st=$(vs_start_tok "$pid"); [ -n "$vs_st" ] && echo "LT $pid $vs_st"; }
+        kill -0 "$pid" 2>/dev/null && ! vs_ended "$pid" && { echo "LOCK $(cat "$f")"; vs_real "$(grep -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -n 1 | cut -d'"' -f4)"; vs_st=$(vs_start_tok "$pid"); [ -n "$vs_st" ] && echo "LT $pid $vs_st"; }
       done
       # -printf is GNU-only — on macOS/BSD ssh hosts it errored into the
       # 2>/dev/null and the WHOLE remote history silently vanished (audit
@@ -5056,7 +5056,7 @@ class HostManager {
       find "$HOME/.vibespace/$(vs_own_agent)/state/sessions" -maxdepth 1 -name '*.json' -type f -exec ls -t {} + 2>/dev/null | head -200 | while read -r cf; do
         grep -q '"exited"' "$cf" 2>/dev/null && continue
         vs_cp=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$cf" 2>/dev/null | head -n 1); vs_cs=$(sed -n 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' "$cf" 2>/dev/null | head -n 1)
-        [ -n "$vs_cp" ] && [ -n "$vs_cs" ] && [ "$(vs_start_tok "$vs_cp")" = "$vs_cs" ] || continue
+        [ -n "$vs_cp" ] && [ -n "$vs_cs" ] && [ "$(vs_start_tok "$vs_cp")" = "$vs_cs" ] && ! vs_ended "$vs_cp" || continue
         vs_cv=; grep -q 'CODEX_WEBUI_FORK=1' "$cf" 2>/dev/null || vs_cv=$(grep -o 'CODEX_WEBUI_RESUME_ID=[0-9A-Za-z_-]*' "$cf" 2>/dev/null | head -n 1 | cut -d= -f2)
         vs_fk=$(sed -n "s/.*--resume[^0-9A-Za-z]*\\([0-9A-Za-z_-][0-9A-Za-z_-]*\\)['\\", ]*--fork-session.*/\\1/p" "$cf" 2>/dev/null | head -n 1)
         printf 'CHAT %s\\t{"pid":%s,"start":"%s","conv":"%s","fork":"%s"}\\n' "$(basename "$cf" .json)" "$vs_cp" "$vs_cs" "$vs_cv" "$vs_fk"

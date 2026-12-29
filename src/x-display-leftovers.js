@@ -41,13 +41,14 @@ async function startOf(pid, procRoot = '/proc') {
   try {
     const s = await fs.promises.readFile(path.join(procRoot, String(pid), 'stat'), 'latin1');
     const f = s.slice(s.lastIndexOf(')') + 2).split(' ');
+    if (/[ZXx]/.test(f[0]) && !(f[0] === 'Z' && Number(f[17]) > 1)) return null;   // r19368: it has ended, its last thread too, though nobody collected it (src/proc-identity.js endedRow; node's own modules alone here)
     return f[19] || null;
   } catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ESRCH') ? null : { unread: (e && e.code) || 'error' }; }
 }
 
 /** The server's state now: 'gone' (no process at `pid`, or one under another start time — a recycled pid) · 'alive' ·
  *  'unread:<code>' (its process table could not be read: never taken for gone). A dead but UNREAPED server (a zombie keeps its
- *  stat and its start) reads 'alive' — kept, the safe direction. */
+ *  stat and its start) is gone too, once its last thread has ended: where nobody collects it its files were kept for good (r19368). */
 async function serverState({ pid, start, procRoot = '/proc' } = {}) {
   const now = await startOf(pid, procRoot);
   if (now && typeof now === 'object') return `unread:${now.unread}`;

@@ -793,7 +793,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   }
   function inputStateFor(handle) { return { ...(inputs.get(handle) || T.newInputState()) }; }
   // ── P10: the OTHER class — windows on the user's own desktop ──
-  const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } };
+  const pidAlive = (pid) => { try { process.kill(pid, 0); } catch (e) { if (!e || e.code !== 'EPERM') return false; } return !require('../proc-identity.js').hasEnded(pid); };
   function ourPids() { const out = []; for (const rec of keeper.listApps() || []) for (const p of pidsOf(rec)) out.push(p); return out; }
   /** The desktop record a `dw-<pid>` handle resolves to, or null: the pid was
    *  seen on the bus by a `list` (or `trustPid` — a lease WE persisted names

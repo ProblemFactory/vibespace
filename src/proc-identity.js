@@ -45,6 +45,14 @@ const pidOk = (pid) => Number.isInteger(Number(pid)) && Number(pid) > 1;
  *  quarter of a second at a load of 50; `x` on an older kernel), and signal 0 is answered for both. Whoever asked «does it live» compared with Z alone, and took the second for a program that runs: «still
  *  running», «survived SIGKILL», a schedule's run left out. The kernel's table alone: in macOS' own `ps` an X beside the state is a process that is traced, and one that is traced lives */
 const endedIsZ = (state) => (state === 'X' || state === 'x' ? 'Z' : state);
+/** HAS IT ENDED, THOUGH ITS NUMBER STILL ANSWERS (主开发 r19368, its second part)? Signal 0 is answered for a process that runs nothing any more until somebody collects it, and nobody may ever: left by its
+ *  parent it falls to the first process of its machine, in a container often a program that collects nobody. Whoever asked by the number alone said «still running» of it for good. `endedRow` answers by the fields
+ *  of its line (statRest's), `hasEnded` by its number; false where the table cannot be read (a Mac has none: there its number alone answers, as before). ONE Z STILL RUNS: its first thread ended while others
+ *  go on (num_threads, field 20, above one); X never does */
+const endedRow = (r) => !!r && endedIsZ(r[0]) === 'Z' && !(r[0] === 'Z' && Number(r[17]) > 1);
+const hasEnded = (pid, opts) => endedRow(statRest(pid, opts));
+/** …and in sh, `vs_ended <pid>`: no program is started for one that lives; the file's last line is asked, for a program's name may hold a line's end */
+const ENDED_SH = `vs_ended() { vs_e=; [ -r "/proc/$1/stat" ] && while IFS= read -r vs_l; do vs_e=$vs_l; done 2>/dev/null < "/proc/$1/stat"; vs_e=\${vs_e##*) }; case "$vs_e" in [Xx]*) return 0 ;; Z*) [ ! "$(printf '%s\\n' "$vs_e" | cut -d' ' -f18)" -gt 1 ] ;; *) return 1 ;; esac; }`;
 /** The fields after comm (rest[0] = state, field 3; rest[19] = starttime, field 22), or null. */
 function statRest(pid, opts) {
   if (!pidOk(pid)) return null;
@@ -795,7 +803,8 @@ function identityFromToken(pid, token, bootId) {
 const shownStart = (t) => (typeof t === 'string' && (/^l\d{1,20}$/.test(t) || (t[0] === 'u' && LSTART_FORM.test(t.slice(1)))) ? t : null);
 /** …and its sh reader for the ssh listing: `vs_start_tok <pid>` prints that token, or nothing (gone, or not readable there) */
 function startTokShellFn() {
-  return `vs_start_tok() { if [ -r "/proc/$1/stat" ]; then vs_st_s=$(cat "/proc/$1/stat" 2>/dev/null); vs_st_t=$(printf '%s\\n' "\${vs_st_s##*) }" | cut -d' ' -f20); case "$vs_st_t" in ''|*[!0-9]*) ;; *) printf 'l%s\\n' "$vs_st_t" ;; esac; else vs_st_t=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//;s/ *$//;s/  */ /g'); [ -n "$vs_st_t" ] && printf 'u%s\\n' "$vs_st_t"; fi; return 0; }`;
+  return `vs_start_tok() { if [ -r "/proc/$1/stat" ]; then vs_st_s=$(cat "/proc/$1/stat" 2>/dev/null); vs_st_t=$(printf '%s\\n' "\${vs_st_s##*) }" | cut -d' ' -f20); case "$vs_st_t" in ''|*[!0-9]*) ;; *) printf 'l%s\\n' "$vs_st_t" ;; esac; else vs_st_t=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//;s/ *$//;s/  */ /g'); [ -n "$vs_st_t" ] && printf 'u%s\\n' "$vs_st_t"; fi; return 0; }
+${ENDED_SH}`;
 }
 
 /** THE SH TWIN (B-5ee1): `vs_same_proc <pid> <token> [bootId]` returns 0 only while <pid> is still the process whose
@@ -811,7 +820,7 @@ function startTokShellFn() {
 // (vs_same_proc), a birth-less pid that answers said UNPROVEN and never signalled
 function sshTerminateScript() {
   return `${procIdentityShellFns()}\nM="$HOME/.vibespace/agentd/state/sessions/$1.json"; P=$(grep -o '"childPid":[0-9]*' "$M" 2>/dev/null | cut -d: -f2); T=$(sed -n 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' "$M" 2>/dev/null | head -1); `
-    + `if [ -n "$P" ] && [ -n "$T" ] && ! vs_same_proc "$P" "$T"; then case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$P:$VS_SAME_WHY";; esac; P=; fi; if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi; [ -n "$P" ] && kill $P 2>/dev/null; `
+    + `if [ -n "$P" ] && [ -n "$T" ] && ! vs_same_proc "$P" "$T"; then case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$P:$VS_SAME_WHY";; esac; P=; fi; if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && ! vs_ended "$P" && echo "UNPROVEN:$P"; P=; fi; [ -n "$P" ] && kill $P 2>/dev/null; `
     + `node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop "$1" </dev/null 2>/dev/null; `
     + `sleep 2; [ -n "$P" ] && vs_same_proc "$P" "$T" && kill -9 $P 2>/dev/null; true; rm -f "$HOME/.vibespace/bin/.tok-$1" "$HOME/.vibespace/bin/.tok-$2"`;
 }
@@ -842,7 +851,8 @@ function procIdentityShellFns() {
   [ "$vs_sp_cur" = "$2" ] || { VS_SAME_WHY=pid-recycled; return 1; }
   case "$vs_sp_state" in Z|X|x) VS_SAME_WHY=zombie; return 1;; esac
   VS_SAME_WHY=same; return 0
-}`;
+}
+${ENDED_SH}`;
 }
 
 /** The words a WITHHELD signal reaches the user with (the no-silent-failures law): the kill answer / exit record / notice
@@ -954,7 +964,7 @@ function hubShapedIn(pid, checkout, popts) {
   if (!args.some((a) => a === 'server.js' || a === './server.js')) return no;
   try { const at = fs.readlinkSync(`${root}/${p}/cwd`) === co; return tri ? (at ? 1 : 0) : at; } catch { return unread; }
 }
-module.exports = { hubShapedIn, endedIsZ,
+module.exports = { hubShapedIn, endedIsZ, endedRow, hasEnded,
   childTreeOf, keptByChain, hubChain, hubChainListed, actListing, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, startReadableNow, startReadable, START_PROBE_MS, setProcRoot, LSTART_FORM, fromListing, readOnce, bootIdOf, starttimeOf, stateOf, commOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,

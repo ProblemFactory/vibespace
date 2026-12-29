@@ -3636,7 +3636,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   });
   const turnStartListeners = new Set(), processGoneListeners = new Set();
   /** Is a process alive? true / false / undefined (cannot be told) — a FACT about the holder's process, never «not attached yet». */
-  const pidAlive = (pid) => { const n = Number(pid); if (!Number.isInteger(n) || n <= 0) return undefined; try { process.kill(n, 0); return true; } catch (e) { return e && e.code === 'ESRCH' ? false : e && e.code === 'EPERM' ? true : undefined; } };
+  const pidAlive = (pid) => { const n = Number(pid); if (!Number.isInteger(n) || n <= 0) return undefined; try { process.kill(n, 0); return !require('../proc-identity.js').hasEnded(n); } catch (e) { return e && e.code === 'ESRCH' ? false : e && e.code === 'EPERM' ? true : undefined; } };
   function noteProcessGone(cid, why = 'its process is gone') {
     if (!cid) return [];
     for (const fn of processGoneListeners) { try { fn(cid); } catch (e) { log('[deliver] a listener for the end of a program threw:', (e && e.code) || 'an error without a code'); } }   // row B-5418: a turn that is cut short by it has no end record

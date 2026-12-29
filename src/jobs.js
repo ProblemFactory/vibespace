@@ -5147,7 +5147,7 @@ class JobManager {
     if (!stamp) return 'pid.json unreadable';
     if (!stamp.pid || !stamp.bootId || !Number.isFinite(Number(stamp.starttime))) return 'pid.json incomplete';
     // round 8: a start of 0 is none (the wrapper's own read of it failed) — proof only that NO process holds its pid now
-    if (!(Number(stamp.starttime) > 0)) return stamp.bootId === bootId() && PI.stateOf(stamp.pid) ? 'pid.json incomplete' : '';
+    if (!(Number(stamp.starttime) > 0)) return stamp.bootId === bootId() && PI.stateOf(stamp.pid) && !PI.hasEnded(stamp.pid) ? 'pid.json incomplete' : '';
     if (stamp.bootId !== bootId()) return '';
     const a = PI.aliveIdentity(stamp);
     return a === false ? '' : a === true ? 'alive' : '/proc cannot read it';

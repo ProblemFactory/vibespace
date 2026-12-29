@@ -226,7 +226,7 @@ app.get('/api/ci-heavy', (req, res) => {
         scope: rec.scope === 'affected' ? 'affected' : 'full', selected: Array.isArray(rec.selected) ? rec.selected.length : 0, lanes: Number(rec.lanes) || 0,
         // U2 L4 (主开发 r5567): a green that PASSED WITH PLACED LINES (scripts/fixtures/placed-reds.json) says how many — the report never reads it GREEN
         placed: Array.isArray(rec.placed) ? rec.placed.reduce((a, x) => a + (Number(x && x.n) || 0), 0) : 0 };
-      if (m[2] === 'pid') { let live = false; try { process.kill(row.pid, 0); live = true; } catch {} if (live) running.push(row); }
+      if (m[2] === 'pid') { let live = false; try { process.kill(row.pid, 0); live = !require('../proc-identity.js').hasEnded(row.pid); } catch {} if (live) running.push(row); }
       else runs.push(row);
     }
   } catch { /* no directory yet = no runs; not an error */ }

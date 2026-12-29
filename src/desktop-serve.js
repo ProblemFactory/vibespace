@@ -1559,6 +1559,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (h && h.pid === pid) return handleLive(h);
     return display.sameProcess(pid, rec.starts[part]);
   }
+  /** its leader has ended and nobody collected it (r19368): it runs no more (`partIsOurs`), but its number is still its own, so what stands in its session is ours by construction, marker or none (rule 8) */
+  const endedLeaderStands = (rec, part) => rec.starts[part] != null && display.procStart(rec.pids[part]) === rec.starts[part];
 
   // ── stop / teardown (rule 4: a SESSION, verified empty) ──
   const signalAll = (pids, sig) => { for (const p of pids) { try { process.kill(p, sig); } catch { /* gone or not ours */ } } };
@@ -1593,7 +1595,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   async function killSessionVerified(rec, part, handles = null, { fresh = true, evidence = () => evidenceCensus([rec]) } = {}) {
     const pid = rec.pids[part];
     if (!pid) return true;
-    const leaderOk = partIsOurs(rec, part, handles);
+    const leaderOk = partIsOurs(rec, part, handles) || endedLeaderStands(rec, part);
     let members = display.sessionMembers(pid, { fresh }).filter((p) => p !== pid);
     if (!leaderOk && members.length) {
       let c = null; try { c = await evidence(); } catch (e) { log.warn?.(`[desktop] ${rec.id}: the look for its marker failed (${(e && e.code) || 'error'}) — the ${part} session's members are not proven its own and are left alone`); }
@@ -2061,7 +2063,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     for (const rec of Object.values(store.apps)) {
       if (M.isLiveState(rec.state)) continue;
       for (const part of PARTS) {
-        if (!rec.pids[part] || !partIsOurs(rec, part, null)) continue;
+        const pid = rec.pids[part];
+        if (!pid || !(partIsOurs(rec, part, null) || (endedLeaderStands(rec, part) && display.sessionMembers(pid, { fresh: true }).some((p) => p !== pid && display.pidAlive(p))))) continue;
         log.warn?.(`[desktop] ${rec.id} (${rec.state}) still has its recorded ${part} (pid ${rec.pids[part]}, same starttime) at boot — reaping its session`);
         if (!(await killSessionVerified(rec, part, null))) { survived.add(rec.id); rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}a leftover ${part} survived SIGKILL at boot — check ${LOG_DIR}/${rec.id}/app.log`; }
       }

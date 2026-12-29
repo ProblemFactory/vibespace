@@ -136,7 +136,7 @@ vs_hold_state() {
   case "$VS_SAME_WHY" in
     gone|zombie) ST=dead;;
     pid-recycled) ST=recycled;;
-    unknown-identity) if kill -0 "$P" 2>/dev/null; then ST=nobirth; else ST=dead; fi;;
+    unknown-identity) if kill -0 "$P" 2>/dev/null && ! vs_ended "$P"; then ST=nobirth; else ST=dead; fi;;
     *) ST=unread;;
   esac
   return 0

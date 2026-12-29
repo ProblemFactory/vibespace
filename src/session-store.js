@@ -30,7 +30,8 @@ const SESSIONS_DIR = path.join(os.homedir(), '.claude', 'sessions');
 // ── Helpers ──
 
 function isPidAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch { return false; }
+  try { process.kill(pid, 0); } catch { return false; }
+  return !PI.hasEnded(pid);   // r19368: its number answers until somebody collects it
 }
 
 function cwdToProjectDir(cwd) {

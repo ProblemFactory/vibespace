@@ -3857,7 +3857,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
   /** Is a browser still on the source's directory — the recorded browser (pid + starttime) or the directory's lock holder? */
   function cloneHolderAlive(p) {
     const b = (reg.browsers[p.id] || {}).browser;
-    if (b && Number.isInteger(b.pid) && (b.starttime != null ? F.sameProcess(b.pid, b.starttime) : F.pidAlive(b.pid))) return true;
+    if (b && Number.isInteger(b.pid) && (b.starttime != null ? standsAtAll(b) : F.pidAlive(b.pid))) return true;   // (standsAtAll: one that has ended and that nobody collects holds nothing, r19368)
     const f = F.lockHolderFacts(p.dir) || {};   // r6936 (e): the lock read ONCE a poll (its holder's facts from the same read)
     const l = f.lock;
     if (!l || l.host !== os.hostname()) return false;
