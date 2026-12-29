@@ -67,11 +67,20 @@ const RECORD_KILL_POLL_MS = 150;
 function out(obj) { process.stdout.write(JSON.stringify(obj) + '\n'); }
 function fail(msg) { out({ ok: false, error: String(msg && msg.message ? msg.message : msg) }); process.exit(0); }
 
-function req(port, method, route, { body = null, timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = 0 } = {}) {
+// THE WORD OF THIS MACHINE'S SERVE (the twin of src/opencode-serve.js): a person's own, of the environment, by either of its two names, stands; else one is made at each start, given to the serve in its environment and kept in
+// a file beside its record (0600, gone with it), for the next op. The record says whose it is (`asks`); one that does not is of an older VibeSpace, whose serve has no word: it is replaced by one that has, while nobody uses it
+const WORD = path.join(BASE, 'opencode-serve.word');
+const WORD_NAMES = ['OPENCODE_SERVER_PASSWORD', 'OPENCODE_PASSWORD'];
+const personsWord = () => WORD_NAMES.map((n) => process.env[n]).find(Boolean) || null;
+const authOf = (word, user = 'opencode') => (word ? 'Basic ' + Buffer.from(`${user}:${word}`).toString('base64') : null);
+const personsAuth = () => authOf(personsWord(), process.env.OPENCODE_SERVER_USERNAME || 'opencode');
+let AUTH = null;   // what each request of this run carries
+
+function req(port, method, route, { body = null, timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = 0, auth = AUTH } = {}) {
   return new Promise((resolve, reject) => {
     const payload = body != null ? Buffer.from(JSON.stringify(body)) : null;
     const r = http.request({ host: '127.0.0.1', port, method, path: route, timeout: timeoutMs,
-      headers: Object.assign({ accept: 'application/json' }, payload ? { 'content-type': 'application/json', 'content-length': payload.length } : {}) },
+      headers: Object.assign({ accept: 'application/json' }, auth ? { authorization: auth } : {}, payload ? { 'content-type': 'application/json', 'content-length': payload.length } : {}) },
       (res) => {
         const chunks = []; let n = 0; let over = false;
         res.on('data', (c) => { n += c.length; if (maxBytes && n > maxBytes) { over = true; res.destroy(); return; } chunks.push(c); });
@@ -79,7 +88,7 @@ function req(port, method, route, { body = null, timeoutMs = DEFAULT_TIMEOUT_MS,
           if (over) return reject(new Error(`${method} ${route} response exceeded ${maxBytes} bytes`));
           const text = Buffer.concat(chunks).toString('utf8');
           let json = null; try { json = text ? JSON.parse(text) : null; } catch { }
-          if (res.statusCode >= 400) return reject(new Error(`${method} ${route} -> HTTP ${res.statusCode}${json && json.data && json.data.message ? ': ' + json.data.message : ''}`));
+          if (res.statusCode >= 400) return reject(Object.assign(new Error(`${method} ${route} -> HTTP ${res.statusCode}${json && json.data && json.data.message ? ': ' + json.data.message : ''}`), { status: res.statusCode }));
           resolve(json);
         });
         res.on('error', reject);
@@ -137,7 +146,20 @@ function readRecord() {
   // r3675: words an agent may read never say «stop any serve» (a person's own serve could be hit): the serve from before the damaged record, and the one way out that works here
   throw new Error(`the record of the OpenCode serve on this machine (~/.vibespace/opencode-serve.json) was damaged${kept ? ` (its bytes are kept beside it as ${kept})` : ''} — the serve from before the damaged record may still be running, and a damaged record cannot name it, so none is started over it. It is read again at the next op; a person may remove it to start fresh`);
 }
-function deleteRecord() { try { fs.unlinkSync(RECORD); } catch { } }
+function deleteRecord() { for (const f of [RECORD, WORD]) try { fs.unlinkSync(f); } catch { } }
+/** the word kept for the serve of `rec`; null = the file is not there or is another serve's */
+function wordOf(rec) {
+  let text; try { text = fs.readFileSync(WORD, 'utf8'); } catch (e) {
+    if (e && e.code === 'ENOENT') return null;
+    throw new Error(`the word of the OpenCode serve on this machine (~/.vibespace/opencode-serve.word) could not be read (${(e && (e.code || e.name)) || 'unreadable'}) — nothing was started or stopped. Try again.`);
+  }
+  let w = null; try { w = JSON.parse(text); } catch { }
+  return w && w.port === rec.port && w.pid === (rec.pid || null) && w.start === (rec.start || null) && typeof w.word === 'string' && w.word ? w.word : null;
+}
+function keepWord(w) {
+  try { fs.mkdirSync(BASE, { recursive: true }); renameSynced(WORD + '.tmp', WORD, JSON.stringify(w), { mode: 0o600, where: "the word of this machine's OpenCode serve", say: (l) => console.error(l) }); }
+  catch (e) { console.error(`the word of the OpenCode serve on this machine could not be written (${(e && (e.code || e.name)) || 'error'}) — the next ask starts a new serve`); }
+}
 function writeRecord(r) {
   try {
     fs.mkdirSync(BASE, { recursive: true });
@@ -326,7 +348,7 @@ async function waitForExit(pid, budgetMs) {
  *  throws = we may neither adopt nor replace it, and the reason SAYS SO
  *  (there is no park to fall back on out here: the op fails honestly and the
  *  hub surfaces the machine-side message). */
-async function settleRecordedServe(rec) {
+async function settleRecordedServe(rec, open = false) {   // `open`: it answers, and is to be ended all the same (endedOpen)
   const pid = Number.isInteger(rec.pid) && rec.pid > 0 ? rec.pid : null;
   if (!pidAlive(pid)) { deleteRecord(); return 'clear'; }
   const v = classifyRecordedPid(rec, {
@@ -341,7 +363,7 @@ async function settleRecordedServe(rec) {
     throw new Error(`a recorded \`opencode serve\` (pid ${pid}, port ${rec.port}) is alive but unresponsive and could not be verified — ${v.why}. Refusing to start a second serve over it: stop that process, or delete ${RECORD}, on that machine.`);
   }
   // 'ours' — one LONGER probe first: a cold 1.18.29 needs ~1.2s, and slow is not wedged
-  if (await healthy(rec.port, RECORD_CONFIRM_TIMEOUT_MS)) return 'answered';
+  if (!open && await healthy(rec.port, RECORD_CONFIRM_TIMEOUT_MS)) return 'answered';
   // B-0bd4 U2 (H, 主开发 r6855 / r7640): its command line says «serve», but only its RECORDED BIRTH proves it is the serve this record
   // was written for: signalled only while that start names it now. Another process holding the pid ⇒ not ours (cleared, never
   // signalled); a record with no start (an older op wrote it) or a start not read now ⇒ NOT STOPPED, refused by name, the record kept
@@ -363,24 +385,39 @@ async function settleRecordedServe(rec) {
   return 'clear';
 }
 
+/** A serve of an older VibeSpace, which has no word → true once it is ended, by its recorded start, while no turn runs in it and no terminal stands in it; what is not known leaves it as it is. One that a device agent runs
+ *  here (its record names the `command`, ours never does) is that agent's: it would start it again */
+async function endedOpen(rec) {
+  if (rec.asks || rec.command || !rec.start) return false;
+  try {
+    await req(rec.port, 'GET', '/global/health', { timeoutMs: 2500, auth: null });   // it answers without a word
+    const [turns, terminals] = await Promise.all([req(rec.port, 'GET', '/session/status'), req(rec.port, 'GET', '/pty').catch((e) => { if (e.status === 404) return []; throw e; })]);
+    if (Object.values(turns || {}).some((s) => s && s.type && s.type !== 'idle') || !Array.isArray(terminals) || terminals.some((p) => p && p.status !== 'exited')) return false;
+    return await settleRecordedServe(rec, true) === 'clear';
+  } catch { return false; }
+}
 /** Reuse the recorded serve when it still answers, else settle it and start one. */
 async function locate() {
-  const rec = readRecord();
+  let rec = readRecord();
+  if (rec) AUTH = rec.asks === 'ours' ? authOf(wordOf(rec)) : personsAuth();
+  if (rec && await endedOpen(rec)) rec = null;
   if (rec) {
     if (await healthy(rec.port)) return rec.port;
     if (await settleRecordedServe(rec) === 'answered') return rec.port;
   }
   await ensureCwd();
   const port = await freePort();
+  const own = personsWord(), word = own || require('crypto').randomBytes(32).toString('base64url');
+  AUTH = own ? personsAuth() : authOf(word);
   const child = spawn(CMD, ['serve', '--port', String(port), '--hostname', '127.0.0.1', '--log-level', 'WARN'],
-    { cwd: CWD, env: process.env, detached: true, stdio: 'ignore' });
+    { cwd: CWD, env: { ...process.env, [WORD_NAMES[0]]: word, ...(own ? {} : { OPENCODE_SERVER_USERNAME: 'opencode' }) }, detached: true, stdio: 'ignore' });
   child.unref();
   // B-0bd4 U2 (H): its BIRTH, read at the spawn tick (the hub's twin: src/opencode-serve.js) — a start not read now is said «unread»
   const born = child.pid ? startTokenOf(child.pid) : { token: '', unread: false }, boot = bootToken();
   const until = Date.now() + BOOT_TIMEOUT_MS;
   while (Date.now() < until) {
     await sleep(300);
-    if (await healthy(port)) { writeRecord({ port, pid: child.pid || null, start: born.token || null, bootId: boot || null, ...(born.unread ? { birth: 'unread' } : {}), startedAt: Date.now(), cwd: CWD }); return port; }
+    if (await healthy(port)) { if (!own) keepWord({ port, pid: child.pid || null, start: born.token || null, word }); writeRecord({ port, pid: child.pid || null, start: born.token || null, bootId: boot || null, asks: own ? 'person' : 'ours', ...(born.unread ? { birth: 'unread' } : {}), startedAt: Date.now(), cwd: CWD }); return port; }
   }
   try { process.kill(child.pid, 'SIGTERM'); } catch { }
   throw new Error(`opencode serve did not answer on 127.0.0.1:${port} within ${BOOT_TIMEOUT_MS}ms (is \`${CMD}\` installed on this host?)`);

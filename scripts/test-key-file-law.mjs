@@ -139,6 +139,7 @@ const RANDOM32 = new Map([
   ['src/link-proof.js', [1, 'challenge: a link greeting\'s NONCE (the separation, 主开发 r1087) — sent once as the interface\'s challenge on the link\'s control channel, held in memory for that one link, never a key and never persisted']],
   ['src/login-tie.js', [1, 'PRINT_KEY: the random part of a sign-in\'s fingerprint (row B-f8f8, 主开发 r18581) — in memory for this run of the hub, compared there and nowhere else; never a key of a store, never on disk']],
   ['src/device-mount.js', [1, 'deviceFolderMount: the secret of ONE folder serve (主开发 r15982) — held in memory on both ends for as long as that mount stands, handed to the mount program by its environment; never a key, never on disk']],
+  ['src/opencode-serve.js', [1, 'the word of the OpenCode background service (主开发 r19361), new at each start: a password of that one process on this machine, kept beside its record (data/opencode-serve.word, 0600, gone with it) for the next run of the hub — a named exception in src/vault.js SECRETS_AT_REST; never a key of a store']],
   ['src/relay-token.js', [1, 'tokenOf: an instance\'s OWN relay token (vsrt_, design q-051) — the owner\'s named exception in src/vault.js SECRETS_AT_REST (data/relay-token.json, 0600, never in the vault so a restart re-publishes without the second password); never a store key']], // lane relay-token-per-instance
 ]);
 const KEYNAME_RE = /^(\.[a-z0-9][a-z0-9._-]*[-.]key|[a-z0-9][a-z0-9._-]*\.key)$/; // a dotfile ending -key / .key, or any *.key (key-file-law-fix: dots too — '.vault.key')

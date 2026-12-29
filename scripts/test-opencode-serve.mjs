@@ -349,7 +349,7 @@ console.log('— ④ locator / keeper');
   const PI8 = require(path.join(REPO, 'src/proc-identity.js'));
   const run8 = spawn('sleep', ['300'], { stdio: 'ignore' }); children.add(run8);
   for (let i = 0; i < 40 && !PI8.startToken(run8.pid); i++) await sleep(25);
-  fs.writeFileSync(path.join(dir8, 'opencode-serve.json'), JSON.stringify({ port: mock8.port, pid: run8.pid, start: PI8.startToken(run8.pid), bootId: PI8.bootToken(), startedAt: Date.now(), cwd: path.join(dir8, 'opencode-serve', 'cwd') }));
+  fs.writeFileSync(path.join(dir8, 'opencode-serve.json'), JSON.stringify({ port: mock8.port, pid: run8.pid, start: PI8.startToken(run8.pid), bootId: PI8.bootToken(), startedAt: Date.now(), asks: 'person' /* of this release: one of a release before is replaced while nobody uses it (test-opencode-serve-word) */, cwd: path.join(dir8, 'opencode-serve', 'cwd') }));
   let t8 = 1_000_000, proc8 = { cpuTicks: 0, memBytes: 300 * 2 ** 20, memMetric: 'pss', rssBytes: 320 * 2 ** 20 }, killed8 = 0;
   const tele8 = [], errs8 = [], states8 = [];
   const loc8 = serve.createServeLocator({
@@ -557,7 +557,7 @@ console.log('— ⑦ wiring pins');
   ok('test-architecture places src/opencode-serve.js in SHARED; ci.mjs runs this suite', gateOf(/SHARED = new Set\(\[[\s\S]*?'src\/opencode-serve\.js'[\s\S]*?\]\);/.test(read('scripts/test-architecture.mjs'))) && verdictOf(/'test-opencode-serve'/.test(read('scripts/ci.mjs'))));
   const oc = read('src/opencode-serve.js');
   ok('opencode-serve talks to 127.0.0.1 only, never a vendor host, never a secret in argv', gateOf(/http:\/\/127\.0\.0\.1:\$\{port\}/.test(oc)) && gateOf(/'--hostname', '127\.0\.0\.1'/.test(oc)) && !/api\.anthropic\.com|api\.openai\.com|Bearer sk-/.test(oc) && !/OPENCODE_SERVER_PASSWORD.*args/.test(oc));
-  ok('the record is written atomically through the device\'s one door (B-574d: one sync of its temp, then its name) and the serve is spawned detached with ignored stdio under the caller env', gateOf(/DFILE\.writeDurable\(\{ file, tmp: /.test(oc)) && gateOf(/stdio: 'ignore', detached: true/.test(oc)) && verdictOf(/env: env\(\)/.test(oc)));
+  ok('the record is written atomically through the device\'s one door (B-574d: one sync of its temp, then its name) and the serve is spawned detached with ignored stdio under the caller env, with its word', gateOf(/DFILE\.writeDurable\(\{ file, tmp: /.test(oc)) && gateOf(/stdio: 'ignore', detached: true/.test(oc)) && verdictOf(/const e0 = env\(\) \|\| \{\}/.test(oc) && /env: \{ \.\.\.e0, \[OWN_WORD\.names\[0\]\]: word, /.test(oc)));
   ok('docs: kb-file-structure essay + design S9 row + its INDEX-head line', gateOf(/src\/opencode-serve\.js — /.test(read('docs/kb-file-structure.md'))) && gateOf(/\| S9 ✅/.test(read('docs/design-harness-plugins.md'))) && verdictOf(/opencode-serve\.js — /.test(indexHead('docs/kb-file-structure.md'))));
   ok('the manual live script exists', verdictOf(fs.existsSync(path.join(REPO, 'scripts/dev/opencode-serve-live.mjs'))));
 }

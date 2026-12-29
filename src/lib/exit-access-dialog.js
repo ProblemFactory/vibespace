@@ -80,7 +80,7 @@ export function lastRunText(lr) {
  *  row, src/server/device-upgrade-watch.js), until the device reports the version; '' otherwise. */
 export function agentUpgradeText(h) {
   const u = h && h.agentUpgrade;
-  return [upgradeLineOf(u), unitCureText(u && u.cure), ...((h && h.hubHeld) || []).map(hubHeldText)].filter(Boolean).join(' · ');
+  return [upgradeLineOf(u), unitCureText(u && u.cure), ...((h && h.hubHeld) || []).map(hubHeldText), h && h.opencodeOpen ? t('The OpenCode service that VibeSpace’s agent runs there gets a password of its own when that agent is updated.') : ''].filter(Boolean).join(' · ');
 }
 /** row B-0577: what a machine's Hub automation list holds back there now, a word each (`hubHeld` on the /api/hosts row, src/server/hub-act-ask.js heldThere). 'agent-old' has its press beside it
  *  (agentUpdateNow) */

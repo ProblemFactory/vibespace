@@ -116,6 +116,7 @@ const PI = require('./proc-identity');            // the record's BIRTH (B-5ee1)
 const HOLD = require('./store-read-hold.js');     // r3334 (lane bl-chat-b): data/opencode-serve.json under the store-read law (its hold, read again, the torn bytes' copy)
 const DFILE = require('./agentd/durable-file.js'); // B-574d (lane bl-machines-b): THE device's one door — the serve's record takes its name only after ONE sync
 const SR = require('./store-read.js');            // …the ONE read's answer (data / missing / unreadable / torn)
+const crypto = require('crypto');
 const { nameFromText } = require('./discovery-facts');
 const { AcpSessionMessages } = require('./acp-message-manager');
 
@@ -164,6 +165,11 @@ const CONFIG_MAX_BYTES = 512 * 1024;  // the v1 /config read (permission rules) 
 const LIMITS = require('./keeper-limits');
 const { GUARD_SAMPLE_MS, GUARD_CPU_PCT, GUARD_CPU_SUSTAIN_MS, RUNAWAY_COOLDOWN_MS } = LIMITS;
 const RG = require('./runaway-guard'); // the ONE runaway verdict (2026-09-25 — this file carried an inline copy)
+/** THE WORD OF A SERVER THAT OPENCODE OPENS — a chat's own (src/harnesses/opencode.js `ownWord`) and the background service below: the variables it is read from (1.x the first, 2.x the second and then the first; the first is the
+ *  one that is filled), and the first version whose own ACP client sends it. A person's own word, by either name, stands */
+const OWN_WORD = Object.freeze({ names: Object.freeze(['OPENCODE_SERVER_PASSWORD', 'OPENCODE_PASSWORD']), since: '1.14.34' });
+const personsWord = (e) => OWN_WORD.names.map((n) => e && e[n]).find(Boolean) || null;
+const OPEN_LOOK_MS = 60 * 1000;   // how often a service of an older release, which has no word, is looked at again: in use, or may it be replaced
 // ── the RECORDED-SERVE settlement (round 10) ──
 /** A recorded serve that missed the 1.5s budget gets ONE longer probe before
  *  we conclude it is wedged: a busy 1.18.29 answers /global/health in hundreds
@@ -214,9 +220,9 @@ function pidAlive(pid) {
 /** B-574d (lane bl-machines-b, 主开发 r4806): the serve's record (its port, pid and birth) is a RECORD — torn, it is held unread and
  *  the running serve can be neither adopted nor stopped by it — so it takes its name only after ONE sync, through THE device's
  *  one door (this module rides the device bundle); a refused sync is said once (`say`) and the record still lands. */
-function writeJsonAtomic(file, value, say = null) {
+function writeJsonAtomic(file, value, say = null, { mode = null, what = 'the OpenCode serve\'s record' } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  DFILE.writeDurable({ file, tmp: `${file}.${process.pid}.tmp`, data: JSON.stringify(value, null, 2), log: say, what: 'the OpenCode serve\'s record' });
+  DFILE.writeDurable({ file, tmp: `${file}.${process.pid}.tmp`, data: JSON.stringify(value, null, 2), mode, log: say, what });
 }
 const isoOf = (ms) => new Date(Number.isFinite(ms) && ms > 0 ? ms : Date.now()).toISOString();
 const isConnErr = (e) => e && (e.code === 'network' || e.code === 'ECONNREFUSED' || e.code === 'ECONNRESET');
@@ -865,6 +871,7 @@ function createServeLocator({
   // r3675 (round wf_2d351a7c-4b1's must): a locator with NO person's Start on its machine (the device agent installs this module with
   // its autostart on, and no op starts the serve on a person's behalf): its words name only what works there (no Start, no For you)
   personStart = true,
+  inUse: usedElse = null, openLookMs = OPEN_LOOK_MS,   // `inUse()` → true while a terminal of this service is being opened (createFacts knows it): a service of an older release is not replaced under it
 } = {}) {
   if (!dataDir) throw new Error('createServeLocator: dataDir is required (the record lives at data/opencode-serve.json)');
   const recordPath = path.join(dataDir, 'opencode-serve.json');
@@ -875,8 +882,50 @@ function createServeLocator({
   let respawnTimer = null;
   const autostartOn = () => !!(typeof autostart === 'function' ? autostart() : autostart);
   const commandOf = () => (typeof command === 'function' ? command() : command) || null;
-  const authOf = () => { const e = env() || {}; return e.OPENCODE_SERVER_PASSWORD ? { username: e.OPENCODE_SERVER_USERNAME || 'opencode', password: e.OPENCODE_SERVER_PASSWORD } : null; };
-  const mkClient = (port) => new OpencodeServeClient(`http://127.0.0.1:${port}`, { fetchImpl, auth: authOf() });
+  // THE WORD OF THIS SERVICE. A person's own one, of the environment, stands; else we make one at each start: it goes into the service's environment and into a file beside its record (0600, gone with it), where the next run of
+  // VibeSpace finds it. The record says whose it is (`asks`: 'ours' | 'person'); a record without that is of a release before the word
+  const wordPath = path.join(dataDir, 'opencode-serve.word');
+  const ours = (word) => ({ username: 'opencode', password: word });
+  const authOf = () => { const e = env() || {}, w = personsWord(e); return w ? { username: e.OPENCODE_SERVER_USERNAME || 'opencode', password: w } : null; };
+  const mkClient = (port, auth = authOf()) => new OpencodeServeClient(`http://127.0.0.1:${port}`, { fetchImpl, auth });
+  /** …the word kept for the service of `rec` → {word}, null where the file is not there or is another service's; {unread} = its code */
+  async function wordOf(rec) {
+    let text; try { text = await fs.promises.readFile(wordPath, 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? { word: null } : { word: null, unread: (e && e.code) || 'unreadable' }; }
+    let w = null; try { w = JSON.parse(text); } catch { }
+    return { word: w && w.port === rec.port && w.pid === (rec.pid || null) && w.start === (rec.start || null) && typeof w.word === 'string' && w.word ? w.word : null };
+  }
+  /** asked without a word: does it answer all the same → true / false, null = not known */
+  async function answersAnyone(port) {
+    try { await mkClient(port, null).health({ timeoutMs: DEFAULT_TIMEOUT_MS }); return true; } catch (e) { return e && (e.status === 401 || e.status === 403) ? false : null; }
+  }
+  /** a turn runs in it, a terminal stands in it or is being opened; what is not known counts as in use */
+  async function inUse(client) {
+    try {
+      if (usedElse && usedElse()) return true;
+      const [turns, terminals] = await Promise.all([client.sessionStatus({ timeoutMs: READ_TIMEOUT_MS }), client.ptyList({ timeoutMs: READ_TIMEOUT_MS }).catch((e) => { if (e.status === 404) return []; throw e; })]);
+      return Object.values(turns || {}).some((s) => s && s.type && s.type !== 'idle') || !Array.isArray(terminals) || terminals.some((p) => p && p.status !== 'exited');
+    } catch { return true; }
+  }
+  /** A SERVICE OF A RELEASE BEFORE THE WORD is replaced by one that has a word, while nobody uses it → why, or null: it is adopted as it is, and `lookAgain` asks once more. One whose record names no start is never
+   *  signalled, so it stays (the card says so) */
+  async function openReuseReason(probe, rec) {
+    if (rec.asks || !commandOf() || !autostartOn() || PI.tokenVerdict(rec.pid, rec.start, rec.bootId) !== 'same' || (await answersAnyone(rec.port)) !== true) return null;
+    return (await inUse(probe)) ? null : 'it is of a release before the service had a word of its own, and nobody uses it';
+  }
+  let openTimer = null;
+  function lookAgain() {
+    clearTimeout(openTimer); openTimer = null;
+    if (!state.client || state.open !== true || !state.before || !state.start) return;
+    openTimer = setTimeout(async () => {
+      const c = state.client; openTimer = null;
+      if (!c || state.stopping || !autostartOn()) return;
+      if (await inUse(c)) { if (state.client === c) lookAgain(); return; }
+      if (state.client !== c || state.stopping || state.child) return;
+      state.client = null; state.port = null; state.pid = null; state.source = null;   // …and the ladder, which reads the record, decides anew
+      notify(); ensure().catch(() => { });
+    }, openLookMs);
+    if (openTimer.unref) openTimer.unref();
+  }
   const notify = () => { try { onState?.(snapshot()); } catch { } };
   // r3334 (主开发; lane bl-chat-b — the store family's law r3019 / r3104 / r3122 / r3168, the GO r3341): THE RECORD UNDER THE STORE-READ
   // LAW (src/store-read-hold.js). The release read ANY failure of data/opencode-serve.json as «no record»: the ladder started a SECOND
@@ -977,7 +1026,12 @@ function createServeLocator({
     else if (b) torn.size = b.length;   // r3675: too large to keep — the decision is by its size
     else { torn.decided = false; torn.undecidable = true; }   // r3675: its copy could not be read — the decision cannot be tied to the bytes: said (remove the record by hand)
   }
-  function writeRecord(r) { try { writeJsonAtomic(recordPath, r, (l) => log?.warn?.(`[opencode-serve] ${l}`)); } catch (e) { log?.warn?.(`[opencode-serve] record write failed: ${e.message}`); } }
+  /** the word goes first (`word`: one we made): what the record names has it. One that could not be written: the next run of VibeSpace starts a new serve */
+  function writeRecord(r, word = null) {
+    for (const [file, value, o, what] of [...(word ? [[wordPath, word, { mode: 0o600, what: 'the word of the OpenCode serve' }, 'the write of its word failed']] : []), [recordPath, r, undefined, 'record write failed']]) {
+      try { writeJsonAtomic(file, value, (l) => log?.warn?.(`[opencode-serve] ${l}`), o); } catch (e) { log?.warn?.(`[opencode-serve] ${what}: ${(e && e.code) || 'an error'}`); }
+    }
+  }
   /** THE SERVE SIGNAL (B-5ee1) — every signal to a serve pid this process holds no handle for (a runaway park of an
    *  adopted serve, the replace rung, settle's stop, stop({killRecorded})): the record's BIRTH (`start` + `bootId`,
    *  written beside the pid at the spawn tick, carried by adopt) must still name it — PI.signalIdentity, a refusal
@@ -1016,7 +1070,7 @@ function createServeLocator({
       if (owns.port != null && r.port !== owns.port) return false;
       if ((r.pid ?? null) !== (owns.pid ?? null)) return false;
     }
-    try { fs.unlinkSync(recordPath); } catch { }
+    for (const f of [recordPath, wordPath]) try { fs.unlinkSync(f); } catch { }
     return true;
   }
   // /global/health carries the CLI version ({healthy, version:'1.18.29'}); /doc's info.version is the API doc's own
@@ -1059,15 +1113,21 @@ function createServeLocator({
    *  fires `onExternal`, for a service they just disabled. Reproduced through
    *  the real wiring (install() + locator.start() + locator.stop()) with a
    *  busy serve, and again with a stop landing inside the boot probe. */
-  async function adopt(port, pid, source, epoch, birth = null) {
+  async function adopt(port, pid, source, epoch, birth = null, { auth, before = false, made = false } = {}) {
     if (cancelled(epoch)) return null;
-    state.client = mkClient(port);
+    const mine = state.client = mkClient(port, auth);
+    state.open = null; state.before = before; state.made = made;   // `made`: the word it asks for is ours, no person's
     if (birth) { state.start = birth.start || null; state.bootId = birth.bootId || null; }
     state.port = port; state.pid = pid; state.source = source; state.startedAt = Date.now(); state.lastError = null;
     state.cpuNice = source === 'spawned' ? (state.startFact || null) : null;   // B-460d's remainder: a serve ADOPTED from another life claims nothing
     guard.prev = null; guard.hotSince = 0; armGuard();
     notify();
-    await probeCaps(state.client);
+    const [open] = await Promise.all([answersAnyone(port), probeCaps(state.client)]);
+    if (state.client === mine && open !== null) {
+      state.open = open;
+      if (open) log?.warn?.(`[opencode-serve] pid ${pid || '?'} on 127.0.0.1:${port} answers without a word: ${before ? 'it is of a release before, and is started anew once nobody uses it' : 'this OpenCode does not keep to the one it was given, update it'}`);
+      lookAgain();
+    }
     notify();
     return state.client;
   }
@@ -1369,7 +1429,11 @@ function createServeLocator({
       if (cancelled(epoch)) return null;   // `git init` is an await too: a disable landing in it used to reach the spawn below
     }
     if (rec) {
-      const probe = mkClient(rec.port);
+      const kept = rec.asks === 'ours' ? await wordOf(rec) : null;
+      if (cancelled(epoch)) return null;
+      if (kept && kept.unread && pidAlive(rec.pid)) { blockOnRecord(`the word of the recorded \`opencode serve\` (pid ${rec.pid}, port ${rec.port}) could not be read (${kept.unread}): it is left running, and read again in a few minutes`); return null; }
+      const auth = kept && kept.word ? ours(kept.word) : authOf();   // (its word lost: it answers us no more, and is settled below as any that does not)
+      const probe = mkClient(rec.port, auth);
       // the ownership claim every clear in this rung makes: we may only delete
       // the record if it is still THIS one (round 9 — see clearRecord)
       const owned = { port: rec.port, pid: rec.pid || null };
@@ -1404,8 +1468,8 @@ function createServeLocator({
         // off (no way left to stop it). "Off" means the process is gone.
         const bad = serveEnvOverride() === false
           ? 'VIBESPACE_OPENCODE_SERVE=0 is set on this instance — the ops kill switch stops an adopted serve too'
-          : await unsafeReuseReason(probe, rec);
-        if (!bad) return adopt(rec.port, rec.pid || null, 'reused', epoch, { start: rec.start || null, bootId: rec.bootId || null });
+          : (await unsafeReuseReason(probe, rec)) || (await openReuseReason(probe, rec));
+        if (!bad) return adopt(rec.port, rec.pid || null, 'reused', epoch, { start: rec.start || null, bootId: rec.bootId || null }, { auth, before: !rec.asks, made: !!(kept && kept.word) });
         // …AND THE VERDICT IS AN AWAIT OF ITS OWN (round 9): `unsafeReuseReason`
         // probes `GET /project/current` on that same busy serve. Round 8 made
         // two ladders concurrent for the first time (`stop()` detaches the
@@ -1432,12 +1496,13 @@ function createServeLocator({
     const port = await freePort();
     if (cancelled(epoch)) return null;   // never START a third-party daemon for a service that was turned off mid-ladder
     if (recordHeld()) { parkOnRecord(); return null; }   // r3334: a read that failed meanwhile (a clear's, a stop's): no serve over the record
+    const e0 = env() || {}, own = personsWord(e0), word = own || crypto.randomBytes(32).toString('base64url'), auth = own ? authOf() : ours(word);
     let child;
     try {
       let pre = null; try { pre = typeof startPrefix === 'function' ? startPrefix() : null; } catch { pre = null; }   // a verdict that cannot be read starts as the release
       const preArgv = pre && Array.isArray(pre.argv) ? pre.argv : [], serveArgs = ['serve', '--port', String(port), '--hostname', '127.0.0.1', '--log-level', 'WARN'];
       state.startFact = pre && pre.fact ? pre.fact : null;   // THIS start's fact — kept only once the serve it started is ready (adopt 'spawned')
-      child = spawnImpl(preArgv.length ? preArgv[0] : cmd, preArgv.length ? [...preArgv.slice(1), cmd, ...serveArgs] : serveArgs, { cwd: state.cwd || cwd || os.homedir(), env: env(), stdio: 'ignore', detached: true, windowsHide: true }); // lane win-run-hide-console: a detached child on Windows = its own console window
+      child = spawnImpl(preArgv.length ? preArgv[0] : cmd, preArgv.length ? [...preArgv.slice(1), cmd, ...serveArgs] : serveArgs, { cwd: state.cwd || cwd || os.homedir(), env: { ...e0, [OWN_WORD.names[0]]: word, ...(own ? {} : { OPENCODE_SERVER_USERNAME: 'opencode' }) }, stdio: 'ignore', detached: true, windowsHide: true }); // lane win-run-hide-console: a detached child on Windows = its own console window
     } catch (e) { state.lastError = `spawn failed: ${e.message}`; state.crashes++; if (state.crashes >= maxCrashes) { state.parked = true; state.parkedKind = 'crash'; state.retryAfter = 0; } notify(); return null; }
     if (typeof child.unref === 'function') child.unref();
     state.child = child; state.pid = child.pid || null; state.startedAt = Date.now();
@@ -1445,8 +1510,8 @@ function createServeLocator({
     child.once('error', (e) => { state.lastError = `spawn failed: ${e.message}`; });
     child.on('exit', (code, signal) => onChildExit(child, code, signal, port));
     if (torn && torn.decided && !torn.started) { torn.started = true; afterTornKids.add(child); }   // r3334: the person's Start after torn bytes
-    writeRecord({ port, pid: child.pid || null, start: state.start, bootId: state.bootId, ...(state.birth ? { birth: state.birth } : {}), startedAt: state.startedAt, command: cmd, cwd: state.cwd || cwd || null });
-    const probe = mkClient(port);
+    writeRecord({ port, pid: child.pid || null, start: state.start, bootId: state.bootId, asks: own ? 'person' : 'ours', ...(state.birth ? { birth: state.birth } : {}), startedAt: state.startedAt, command: cmd, cwd: state.cwd || cwd || null }, own ? null : { port, pid: child.pid || null, start: state.start, word });
+    const probe = mkClient(port, auth);
     const t0 = Date.now();
     /** A boot we walk away from must not leave the child behind. `stop()` ran
      *  BEFORE this child existed, so it had nothing to kill and its
@@ -1489,7 +1554,7 @@ function createServeLocator({
         if (cancelled(epoch)) return abandon({ why: cancelWhy() });
         log?.log?.(`[opencode-serve] started pid ${child.pid} on 127.0.0.1:${port} (${Date.now() - t0}ms)`);
         afterTornKids.delete(child);
-        return adopt(port, child.pid || null, 'spawned', epoch);
+        return adopt(port, child.pid || null, 'spawned', epoch, null, { auth, made: !own });
       }
       await wait(200);
     }
@@ -1548,7 +1613,7 @@ function createServeLocator({
     // now resolves null — an Enable that silently did nothing).
     state.stopEpoch++;
     ensuring = null;
-    clearTimeout(respawnTimer); respawnTimer = null;
+    clearTimeout(respawnTimer); respawnTimer = null; clearTimeout(openTimer); openTimer = null;
     if (guard.timer) { clearInterval(guard.timer); guard.timer = null; }
     const ch = state.child;
     const livePid = state.pid, liveBirth = { start: state.start, bootId: state.bootId };
@@ -1605,7 +1670,7 @@ function createServeLocator({
     notify();
   }
   function snapshot() {
-    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
+    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, open: !!state.client && state.open === true, openBefore: !!state.client && state.open === true && !!state.before, recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
   }
   if (stopOnExit) process.once('exit', () => { try { stop(); } catch { } });
   /** r3334: a person's Start / Disable while the record is HELD (a read that failed) → the refusal BY NAME (503 serve_record_unread),
@@ -1615,7 +1680,7 @@ function createServeLocator({
   const stopRefusal = () => (recHold.held() && !state.client && !state.child ? recHold.refusal('turning the OpenCode background service off') : null);
   /** r3334: the person dismissed the card's line about a serve from before the damaged record (the torn state itself stays as it is) */
   function dismissRecordNotice() { if (torn && torn.notice) { torn.notice = false; notify(); } return { dismissed: true }; }
-  return { client, ensure, start, stop, invalidate, state: snapshot, command: commandOf, recordPath, startRefusal, stopRefusal, dismissRecordNotice, dispose: () => recHold.stop(), _sampleGuard: sampleGuard };
+  return { client, ensure, start, stop, invalidate, state: snapshot, madeWord: () => !!(state.client && state.made), command: commandOf, recordPath, startRefusal, stopRefusal, dismissRecordNotice, dispose: () => recHold.stop(), _sampleGuard: sampleGuard };
 }
 
 // ── the store facts ──
@@ -2096,6 +2161,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
     // by hand in this terminal drops them like every other road's (src/server/throwaway-root.js dropHandedAtBoot)
     { const CE = require('./conversation-env.js'), mark = CE.floorMarkOf(process.env); if (mark) env = { ...(env && typeof env === 'object' ? env : {}), [CE.HANDED_MARK]: mark }; }
     const client = await userClient(timeoutMs);
+    if (locator.madeWord?.()) env = { ...(env && typeof env === 'object' ? env : {}), [OWN_WORD.names[0]]: '' };   // the shell is a person's: the word of the service it stands in is not handed on to what is started there
     let pty;
     // THE ONE WINDOW THE REAPER CANNOT REASON ABOUT is between "the serve made
     // the pty" and "we learned its id": a sweep listing right there would see a
@@ -2270,7 +2336,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
       liveLane: laneSt, liveLaneHealthy: laneHealthy(), pendingQuestions: questionsWarm() ? live.questions.size : 0, busySessions: live.statuses.size, dirty: !!cache.dirty };
   }
   return { discover, sessionModel, readConversation, readConfig, forkSession, invalidate, state: stateOf, reasonUnavailable, locator, _names: names,
-    revertTo, unrevert, pendingQuestions, answerQuestion, rejectQuestion, openPty, closePty, resizePty, reapPtys, todos, statusMap,
+    revertTo, unrevert, pendingQuestions, answerQuestion, rejectQuestion, openPty, closePty, resizePty, reapPtys, opening: () => live.ptyOpening > 0, todos, statusMap,
     armLive, stopLive, _live: live };
 }
 
@@ -2340,6 +2406,7 @@ function install(opts) {
   const laneRef = { lane: null, lastPort: null, facts: null, sync: () => { } };
   const locatorOpts = opts.locator ? opts : {
     ...opts,
+    inUse: () => !!laneRef.facts?.opening?.(),
     onState: (st) => {
       try { opts.onState?.(st); } catch (e) { (opts.log || console).warn?.(`[opencode-serve] onState failed: ${e.message}`); }
       // THE LANE LIVES AND DIES WITH THE SERVICE (round 5, see below): every
@@ -2436,7 +2503,7 @@ function uninstall() { const f = installed; installed = null; try { f?.stopLive?
 module.exports = {
   OpencodeServeClient, OpencodeServeError, createServeLocator, createFacts, OpencodeServeSessionMessages,
   messagesToAcpRecords, acpKindOfTool, acpStatusOfState, sessionTitle, install, facts, uninstall,
-  bootstrappableWorktree, unsafeWorktreeReason, ensureServeCwd, serveCwdPath, readProcUsage,
+  OWN_WORD, bootstrappableWorktree, unsafeWorktreeReason, ensureServeCwd, serveCwdPath, readProcUsage,
   classifyRecordedPid, readProcCmdline, readProcUid, readPsIdentity, RECORD_CONFIRM_TIMEOUT_MS, RECORD_KILL_WAIT_MS, RECORD_KILL_POLL_MS, BLOCKED_RETRY_MS,
   normalizeAskQuestions, askAnswerMap, askAnswersToPositional, revertNoticeText, EXTERNAL_WINDOW_MS, OWN_WRITE_WINDOW_MS,
   serveEnvOverride, decideAutostart, SERVICE_PLUGIN_ID: 'opencode-serve',

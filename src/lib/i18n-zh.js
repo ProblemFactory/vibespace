@@ -13436,6 +13436,7 @@ export default {
   "This machine is reached by SSH: the shared folders of your Task Groups are still kept in step with it, and conversations there are still read.": "这台机器通过 SSH 连接：任务组的共享文件夹仍在同步，那里的对话也仍会被读取。", // row B-0577
   "VibeSpace’s agent is not at work there: this machine’s Hub automation holds back installing and starting it. A chat you start there does it.": "VibeSpace 的代理没有在那里工作：这台机器的「Hub 自动化」没有放行安装和启动。你在那里开始一个对话时会一并做好。", // row B-0577
   "VibeSpace’s agent there stays at an older version: this machine’s Hub automation holds its update back.": "那里的 VibeSpace 代理停在旧版本：这台机器的「Hub 自动化」没有放行更新。", // row B-0577
+  "The OpenCode service that VibeSpace’s agent runs there gets a password of its own when that agent is updated.": "那里的 VibeSpace 代理所运行的 OpenCode 服务，在代理更新后才会有自己的密码。",
   "Token usage there is not recorded: this machine’s Hub automation holds back reading it.": "那里的用量没有记录：这台机器的「Hub 自动化」没有放行读取。", // row B-0577
   "Update it now": "现在更新", // row B-0577
   "Its update is on the way.": "正在更新。", // row B-0577
@@ -18868,6 +18869,8 @@ export default {
   "The new serve ended before it answered. The serve from before the damaged record may still be running: stop it by hand, then turn the switch on again.": "新的 serve 在应答之前就结束了。损坏记录之前的 serve 可能仍在运行：请先手动停止它，再打开开关。",
   "A serve from before the damaged record may still be running — VibeSpace could not stop it. Its damaged bytes are kept beside the record as {copy}. Stop the serve by hand if it runs.": "损坏记录之前的 serve 可能仍在运行——VibeSpace 无法停止它。损坏的字节另存在记录旁边，名为 {copy}。如果那个 serve 在运行，请手动停止。",
   "A serve from before the damaged record may still be running — VibeSpace could not stop it. Stop the serve by hand if it runs.": "损坏记录之前的 serve 可能仍在运行——VibeSpace 无法停止它。如果那个 serve 在运行，请手动停止。",
+  "This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.": "这个服务是由旧版 VibeSpace 启动的，没有自己的密码。等到没有人在用它时，会带着密码重新启动。",
+  "This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.": "这个 OpenCode 不检查 VibeSpace 给它的服务设置的密码。请更新 OpenCode。",
   "the record of the OpenCode background service": "OpenCode 后台服务的记录",   // lane bl-chat-b r3334 unit 1: the held list's plain name
   "The record of the OpenCode background service was damaged, so VibeSpace starts no serve by itself — one from before may still be running. Stop it by hand if it runs; turning the switch off and on again starts a new one.": "OpenCode 后台服务的记录已损坏，所以 VibeSpace 不会自行启动 serve——之前的那个可能仍在运行。如果它在运行，请手动停止；把开关关掉再打开会启动一个新的。", // lane bl-chat-b r3675 (line 812's cure)
   "The record of the OpenCode background service was damaged, and its bytes could not be compared with their kept copy — one from before may still be running. Remove that damaged record from VibeSpace's data folder by hand to start fresh.": "OpenCode 后台服务的记录已损坏，而且它的字节无法与另存的副本比对——之前的 serve 可能仍在运行。请手动从 VibeSpace 的数据文件夹里删除这份损坏的记录，以便重新开始。",

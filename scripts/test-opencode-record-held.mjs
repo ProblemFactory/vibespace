@@ -416,7 +416,7 @@ console.log('④ THE ROUTE answers a plugin\'s own held code (503 + its code)');
 
 console.log('⑤ THE RECORD\'s ROADS — one read, one write, one removal, each behind the hold');
 {
-  const roads = (src) => ({ reads: src.split('fs.readFileSync(recordPath').length - 1, writes: src.split('writeJsonAtomic(recordPath').length - 1, removes: src.split('fs.unlinkSync(recordPath)').length - 1 });
+  const roads = (src) => ({ reads: src.split('fs.readFileSync(recordPath').length - 1, writes: src.split('[recordPath, r, undefined, ').length - 1 /* behind the word of the service, in one loop */, removes: src.split('for (const f of [recordPath, wordPath]) try { fs.unlinkSync(f); }').length - 1 });
   const r = roads(OSRC);
   const guard = /function clearRecord\(owns = null\) \{\n    if \(recordHeld\(\)\) return false;/.test(OSRC) && /function readRecord\(\) \{\n    if \(recHold\.held\(\)\) return null;/.test(OSRC);
   ok('the module reads, writes and removes data/opencode-serve.json at ONE site each, and the read and the removal ask the hold first', r.reads === 1 && r.writes === 1 && r.removes === 1 && guard, r);

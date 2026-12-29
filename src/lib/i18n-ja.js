@@ -13435,6 +13435,7 @@ export default {
   "This machine is reached by SSH: the shared folders of your Task Groups are still kept in step with it, and conversations there are still read.": "このマシンには SSH で接続しています。タスクグループの共有フォルダーは引き続き同期され、そこの会話も引き続き読み取られます。", // row B-0577
   "VibeSpace’s agent is not at work there: this machine’s Hub automation holds back installing and starting it. A chat you start there does it.": "VibeSpace のエージェントはそこで動いていません：このマシンの「Hub 自動化」がインストールと起動を止めています。そこでチャットを始めると一緒に行われます。", // row B-0577
   "VibeSpace’s agent there stays at an older version: this machine’s Hub automation holds its update back.": "そこの VibeSpace エージェントは古いバージョンのままです：このマシンの「Hub 自動化」が更新を止めています。", // row B-0577
+  "The OpenCode service that VibeSpace’s agent runs there gets a password of its own when that agent is updated.": "そこの VibeSpace エージェントが動かしている OpenCode サービスには、エージェントの更新後に専用のパスワードが付きます。",
   "Token usage there is not recorded: this machine’s Hub automation holds back reading it.": "そこのトークン使用量は記録されていません：このマシンの「Hub 自動化」が読み取りを止めています。", // row B-0577
   "Update it now": "今すぐ更新する", // row B-0577
   "Its update is on the way.": "更新しています。", // row B-0577
@@ -18867,6 +18868,8 @@ export default {
   "The new serve ended before it answered. The serve from before the damaged record may still be running: stop it by hand, then turn the switch on again.": "新しい serve は応答する前に終了しました。壊れた記録より前の serve がまだ動いている可能性があります。手動で止めてから、もう一度スイッチをオンにしてください。",
   "A serve from before the damaged record may still be running — VibeSpace could not stop it. Its damaged bytes are kept beside the record as {copy}. Stop the serve by hand if it runs.": "壊れた記録より前の serve がまだ動いている可能性があります——VibeSpace は止められませんでした。壊れたバイトは記録の横に {copy} として保存してあります。動いていれば手動で止めてください。",
   "A serve from before the damaged record may still be running — VibeSpace could not stop it. Stop the serve by hand if it runs.": "壊れた記録より前の serve がまだ動いている可能性があります——VibeSpace は止められませんでした。動いていれば手動で止めてください。",
+  "This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.": "このサービスは古い VibeSpace が起動したもので、専用のパスワードがありません。誰も使わなくなりしだい、パスワード付きで起動し直されます。",
+  "This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.": "この OpenCode は、VibeSpace がサービスに設定したパスワードを確認しません。OpenCode を更新してください。",
   "the record of the OpenCode background service": "OpenCode バックグラウンドサービスの記録",   // lane bl-chat-b r3334 unit 1: the held list's plain name
   "The record of the OpenCode background service was damaged, so VibeSpace starts no serve by itself — one from before may still be running. Stop it by hand if it runs; turning the switch off and on again starts a new one.": "OpenCode バックグラウンドサービスの記録が壊れているため、VibeSpace は自分では serve を起動しません——以前のものがまだ動いている可能性があります。動いていれば手動で止めてください。スイッチを一度オフにしてからオンにすると新しいものを起動します。", // lane bl-chat-b r3675 (line 812's cure)
   "The record of the OpenCode background service was damaged, and its bytes could not be compared with their kept copy — one from before may still be running. Remove that damaged record from VibeSpace's data folder by hand to start fresh.": "OpenCode バックグラウンドサービスの記録が壊れていて、そのバイトを保存したコピーと比べられませんでした——以前の serve がまだ動いている可能性があります。最初からやり直すには、VibeSpace のデータフォルダからその壊れた記録を手動で削除してください。",

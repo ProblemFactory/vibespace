@@ -55,6 +55,7 @@ const SLICE_HUNG_MS = 30e3;          // a typed folder that never landed: marked
 const SLICE_HOLD_MS = 30e3;          // a rest that did not land holds the machine's rest this long, doubling on each miss in a row…
 const SLICE_HOLD_MAX_MS = 600e3;     // …up to this
 const LIST_FRESH_REMOTE_MS = 2000;   // a landed rest older than this is said LATE while a new one is out (the rung's LIST_FRESH_MS)
+const knowsServeWord = (hello) => !!(hello && Array.isArray(hello.capabilities) && hello.capabilities.includes('opencode-serve-word'));
 const helloOf = (dm) => { try { return typeof dm.helloInfo === 'function' ? dm.helloInfo() : dm.status().info; } catch { return null; } };
 /** B-9644 (主开发 r12253 item 21): A WINDOWS paired machine's home for the hub's acts there — its hello's own home (the agent's
  *  os.homedir(), «C:\Users\x») with forward slashes («C:/Users/x»): the agent's file ops AND the machine's Git Bash read it as ONE
@@ -407,6 +408,7 @@ const holdsClaudeLogin = (file) => `tr -d "\\n\\r" 2>/dev/null < "${file}" | gre
 
 class HostManager {
   constructor({ dataDir }) {
+    this._serveOpen = new Set();   // machines whose agent, of an older release, runs the OpenCode service there (_serveOpenThere)
     STANDS.recordsBy((fp) => this._copyRecord(fp));   // B-1309 step A: a copy's record, asked at its first reader where no look read it yet
     this._seatFp = new Map(); // lane lg-remote-hardening (主开发 00:36Z small 2): `${id}|${road}|${code}` → the fingerprint that refusal was said with
     this._upgrades = new Map(); // lane lg-remote-hardening (unit 3's cure, at the restack): id → the open upgrade attempt's mark
@@ -590,13 +592,21 @@ class HostManager {
   /** B-48a4 cure: why the last save is not on disk yet (the writer's own words: queued behind N writes, or its failure) — null when it is */
   whyNotDurable() { if (this._unread) return { why: 'held', code: this._unread.code }; const W = this._storeWriter || require('./store-writer.js').storeWriter(); return (typeof W.whyNotDurable === 'function' && W.whyNotDurable(this._file)) || null; }
 
+  /** an agent of a release before the word of the OpenCode service runs that service on this machine (asked for in this life of the hub); until it is connected with one that knows the word */
+  _serveOpenThere(id) {
+    if (!this._serveOpen?.has(id)) return false;
+    let hello = null; try { hello = helloOf(this.connectedDevice(id)); } catch { }
+    if (hello && knowsServeWord(hello)) { this._serveOpen.delete(id); return false; }
+    return true;
+  }
+
   list() {
     // dial hosts carry a live `online` field (server wires dialOnline to the
     // dialed-in stream registry) — the ONE machine list is the whole roster,
     // there is no separate device API anymore (B-f3e8).
     // lane device-upgrade-stuck: `agentUpgrade` = the agent's failed update (src/server/device-upgrade-watch.js rowOf) —
     // the row's line until the device reports the version
-    const up = (h) => { const u = this.agentUpgradeOf?.(h.id); return u ? { agentUpgrade: u } : {}; };
+    const up = (h) => { const u = this.agentUpgradeOf?.(h.id); return { ...(u ? { agentUpgrade: u } : {}), ...(this._serveOpenThere?.(h.id) ? { opencodeOpen: true } : {}) }; };
     // lane host-stale-dialer (B-6136): `dialHealth` = a second agent with an old token knocking while the device is in (src/dial-health.js)
     const dh = (h) => { const v = h.deviceId ? this.dialHealthOf?.(h) : null; return v ? { dialHealth: v } : {}; };
     // lane device-node-version: `runtime` = the node its agent runs on, judged against the floor table (src/device-runtime.js)
@@ -4840,7 +4850,9 @@ class HostManager {
       try {
         const dm = await this.deviceBounded(hostId);
         let start = null; if (typeof startOf === 'function') { try { start = startOf(helloOf(dm), h); } catch { start = null; } }   // a verdict that cannot be read: the release's start
-        return await dm.opencodeServe(op, params, { timeoutMs, ...(start ? { start } : {}) });
+        const r = await dm.opencodeServe(op, params, { timeoutMs, ...(start ? { start } : {}) });
+        if (!knowsServeWord(helloOf(dm))) this._serveOpen?.add(hostId);   // the service that this agent runs there now has no word: the machine's row says so (list)
+        return r;
       } catch (e) {
         // a dial device has NO ssh fallback — reporting the ssh path's error
         // instead of the device one misdiagnoses the failure (2.271.0 T3-6).

@@ -353,6 +353,7 @@ export function installPluginsUI(App) {
             x.onclick = () => act(() => api('config', { body: JSON.stringify({ dismiss: 'record-notice' }) }));
             fact.append(words, x);
           }
+          else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openBefore ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
           swDisabled = (p.envForced !== null && p.envForced !== undefined) || !p.installed;
           // ONE switch: the server keeps enabled and desiredUp together (on = start now AND on every boot)
           onSwitch = (on) => act(() => api('enabled', { body: JSON.stringify({ enabled: on }) }));
