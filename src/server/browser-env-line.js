@@ -96,7 +96,8 @@ async function step(folder, work, { ms = STEP_MS, first = false } = {}) {
 }
 
 // ── 3. the looks ──
-/** one shelf of looks, its count its own → `look(file, read, { ms })`: what `read(file)` answers, or its error, or ETIMEDOUT (`pastBound`) `ms` after the
+/** one shelf of looks, its count its own (`looks` is handed out too: WHOEVER ASKS A FILE BY A CLOCK HAS ONE LOOK OUT, 主开发 r18912, for a bound ends the wait and never the call:
+ *  wrapper-files.js, terminal-cards.js, cli-model-catalog.js) → `look(file, read, { ms })`: what `read(file)` answers, or its error, or ETIMEDOUT (`pastBound`) `ms` after the
  *  look began (at once, where a read of that file is late already; `notAsked` where it was never begun). `rest`: how long a `stillOut` read counts as late */
 function looks() {
   const LOOKS = new Map();   // file → { file, go, ms, rest, answer, no }: asked, out, or late
@@ -125,4 +126,4 @@ function looks() {
 }
 const look = looks(), lookHome = looks();
 
-module.exports = { inLine, taken, step, look, lookHome, pastBound, STEP_MS, STEPS_OUT, LOOK_MS, LOOKS_OUT, LOOKS_LATE, LOOK_REST_MS };
+module.exports = { inLine, taken, step, looks, look, lookHome, pastBound, STEP_MS, STEPS_OUT, LOOK_MS, LOOKS_OUT, LOOKS_LATE, LOOK_REST_MS };

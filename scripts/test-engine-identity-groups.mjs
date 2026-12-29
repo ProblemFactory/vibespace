@@ -536,7 +536,7 @@ for (const [mod, red] of [[null, false], ...(RByAccount.err ? [] : [[RByAccount,
   const before = redCopy('src/routes/account-tails.js', atSrc, [["  try { const same = sameAccountRowsOf(identityGroups, (out.accounts || []).map((a) => a.id)); if (Object.keys(same).length) out.sameAccount = same; } catch { }\n", '']], "the list's same-account rows (before (d))");
   ok(typeof before.accountsAnswer === 'function' && !('sameAccount' in before.accountsAnswer({ accounts: W.am, identityGroups: memo })), 'RED: the list before (d) names nobody, the same memo handed', before.err || '');
   const AUR = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8'), MAG = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
-  ok(AUR.includes('accountsAnswer({ accounts, hosts, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null })') && !/accountsAnswer\([^\n]*usageIdentityGroupsCached/.test(AUR)
+  ok(AUR.includes('accountsAnswer({ accounts, hosts, machine, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null })') && !/accountsAnswer\([^\n]*usageIdentityGroupsCached/.test(AUR)
     && /const sameIds = \(accts\.sameAccount && accts\.sameAccount\[a\.id\]\) \|\| \[\];/.test(MAG) && MAG.includes('prov: sameTag + provTag'),
     "10. the route hands the hub's memo (never a build on a request) and the roster's row draws the list's own field (never a comparison of the page's)");
   await W.close(); }

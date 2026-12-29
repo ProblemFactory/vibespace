@@ -94,6 +94,7 @@ async function openList({ id, conv, cwd, host, file, held = false }, { createSes
   return { mm, at: end && stamp ? { ino: Number(stamp.ino), offset: end.at } : null, empty: !rows.length, stamp,
     facts: { chatStatus: sm.chatStatus(), ...(sm.notFound || !rows.length ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null, ...(require('../copy-stands.js').lineIn(rows) ? { copyStands: true } : {}) } };
 }
+const lookOwn = require('./browser-env-line.js').looks();   // the looks at a conversation's own folder: one out a file, four late at the most (主开发 r18912)
 const walks = new Map();   // a conversation's id → its walk that is out, or whose answer waits to be taken
 function walkOf(conv, begin) {
   const had = walks.get(conv); if (had) return had;
@@ -102,14 +103,16 @@ function walkOf(conv, begin) {
   return walk;
 }
 /** the file of a conversation of this computer, off the loop → its path or null (a machine's copy is none of it). `wide`: every project folder is looked through, else the two names its own folder may have. A disk
- *  that hangs is asked nothing here: the name its file should have is the answer, and whoever reads it is refused by the disk's name. So it is where its own folder gives no answer in time. A walk through the others
+ *  that hangs is asked nothing here: the name its file should have is the answer, and whoever reads it is refused by the disk's name. So it is where its own folder gives no answer in time, at once where a look
+ *  at it is late already: a page's list asks again by a clock, and the bound ends the wait, never the call (`lookOwn`). A walk through the others
  *  that gives none is undefined, not null: nobody knows yet. It goes on by itself, ONE A CONVERSATION for the whole hub (`walks`), and whoever looks next takes its answer: a folder that never answers holds one of the hub's file threads, however many windows look and however often. An answer nobody took is no more one after a minute */
 async function findFile({ conv, cwd }, { wide = false, slowMs = SLOW_MS, find = (...a) => require('../session-store.js').findSessionJsonlPathAsync(...a), fsp = fs.promises } = {}) {
   const own = cwd ? require('../session-store.js').transcriptPathOf(conv, cwd) : null;
   const other = own ? path.join(path.dirname(path.dirname(own)), cwd.replace(/[^A-Za-z0-9]/g, '-'), path.basename(own)) : null, names = [...new Set([own, other])].filter(Boolean);
   for (const fp of names) if (hungAt(fp)) return fp;
   const within = (looks, late) => { let t = null; return Promise.race([looks(), new Promise((r) => { t = setTimeout(r, slowMs, late); })]).finally(() => clearTimeout(t)); };
-  const fp = await within(async () => { for (const n of names) if (await fsp.access(n).then(() => true, () => false)) return n; return null; }, own);
+  const near = async () => { for (const n of names) if (await fsp.access(n).then(() => true, () => false)) return n; return null; };
+  const fp = own ? await within(() => lookOwn(own, near, { ms: slowMs }).catch(() => own), own) : null;
   if (fp || !wide) return fp;
   const walk = walkOf(conv, () => find(conv, cwd, { known: other, fsp })), at = await within(() => walk, undefined);
   if (at !== undefined) walk.taken();

@@ -543,7 +543,7 @@ function ingestPassiveUsage() {
   //   2. email match (~/.claude.json oauthAccount vs account emails) — the
   //      original heuristic, still the only signal before any ⟳ was clicked.
   try {
-    const st = accounts.subscriptionStatus();
+    const st = typeof accounts.machineLogin === 'function' ? accounts.machineLogin() : accounts.subscriptionStatus();   // row B-e5ba: read beside the loop right before this pass (machineLoginSeen); at the start, on the thread
     const em = st.loggedIn && st.email ? String(st.email).toLowerCase() : null;
     const droster = dec.filter((a) => oauthUsageAccount(a));
     const emailMatch = em ? droster.find((a) => a.email && String(a.email).toLowerCase() === em) : null;
@@ -611,7 +611,10 @@ usageFolder.onReply(() => ingestPassiveUsage());   // ONE CLOCK (B-360d U3): eve
 // runs the ingestion: the ONE 30-s clock of the usage folder (src/usage-cache-folder.js)
 // r1976 (c): while the folder is HELD (its read failed or has not replied) no reply comes — the pass runs the ingestion over the KEPT
 // reply itself, so its memory-only work goes on (removed accounts dropped, the machine login's link decided again on confirmed facts)
-const ingestConfirmed = () => accounts.signinFactsSettled().catch(() => null).then(() => { try { usageFolder.tick(); if (usageFolder.state().held) ingestPassiveUsage(); } catch { } });
+/** row B-e5ba: the machine's own sign-in, two files of the person's home, read beside the loop before a pass that links it to a named account (they were read on the thread, every 30 s and at
+ *  every GET /api/usage); bounded: a home that does not answer leaves what was known last */
+const machineLoginSeen = () => (typeof accounts.machineLoginNow === 'function' ? accounts.machineLoginNow().catch(() => null) : Promise.resolve(null));
+const ingestConfirmed = () => Promise.all([accounts.signinFactsSettled().catch(() => null), machineLoginSeen()]).then(() => { try { usageFolder.tick(); if (usageFolder.state().held) ingestPassiveUsage(); } catch { } });
 ingestConfirmed();
 setInterval(ingestConfirmed, 30000); // the folder read off the loop — no network
 // Normalizer-visible settings (chat.hideEmptyHooks) — lazy, store-safe getter.
@@ -2067,6 +2070,7 @@ app.get('/api/usage', async (req, res) => {
   // pick up whatever active sessions' statuslines just wrote: a refresh asked NOW, off the loop — its reply runs the ingestion
   // (one clock); a folder that does not reply within its bound answers the kept reply, and `usageFolder` says how old
   const tails = codexTails.fresh();   // beside it, the freshest Codex rollouts (the same bound; a read that is out longer is waited for by nobody)
+  await machineLoginSeen();   // before the folder's reply: its landing runs the ingestion
   try { await usageFolder.fresh(); } catch { }
   await tails;
   // B-360d U3 (r1976 (a)): the answer after the await answers an error BY NAME — a throw there (the codex summary, the account list)

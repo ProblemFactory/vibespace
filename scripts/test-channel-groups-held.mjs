@@ -365,44 +365,44 @@ console.log('§2b a torn groups.json is HELD (damaged), never set aside at a sta
     ok(!hpx.journalBack && hpx.aside.length === 1, 'r2 S1 CONTROL (no roll back): the journal stays under the dated name beside a held index — red', JSON.stringify(hpx));
     // r2 S3: a stamps JOURNAL that appeared (a late mount) while the stamps read missing — never appended to, the stamps held at once
     const LOG = '["fake/a",1795000000000,null,null]\n';
-    const logRun = async (mk, tag) => {
+    const logRun = async (mk, tag) => {   // (its first line is the writer's job: row B-e5ba)
       const d = path.join(ROOT, `store-logappear-${tag}`, 'channels'); fs.mkdirSync(d, { recursive: true });
       const s10 = mk({ dir: d, log: qlog });
       fs.writeFileSync(path.join(d, 'poll-stamps.log'), LOG);
-      s10.stamps.set('fake/b', { lastPollAt: 1795000001000 });
+      s10.stamps.set('fake/b', { lastPollAt: 1795000001000 }); await s10.stamps.written();
       const q = (s10.quarantined || []).find((x) => x.file === 'poll-stamps.json') || {};
       s10.close();
       return { kind: q.kind || null, kept: fs.readFileSync(path.join(d, 'poll-stamps.log'), 'utf8') === LOG };
     };
     const lr = await logRun(createChannelStore, 'head');
     ok(lr.kind === 'appeared' && lr.kept, 'r2 S3: a poll-stamps.log that APPEARED while the stamps read missing is kept byte for byte — its first open is an exclusive create; the stamps held at once', JSON.stringify(lr));
-    const lrx = await logRun(MC.load('src/channel-store.js', anchored(SSRC, "psLoad.readMissing && !journalWas ? 'ax' : 'a'", "'a'", 'the journal opened for append'), 'r2-s3').createChannelStore, 'cut');
+    const lrx = await logRun(MC.load('src/channel-store.js', anchored(SSRC, 'ownOnly: !!psLoad.readMissing && !journalRead', 'ownOnly: false', 'the journal opened for append'), 'r2-s3').createChannelStore, 'cut');
     ok(!lrx.kept, 'r2 S3 CONTROL (the journal opened for append): this life\'s stamp is appended to the journal that came — red', JSON.stringify(lrx));
     // B-f276 1c FOLLOW (its round whfrsuwsp, 主开发 r1588 (2) and (6)): the journal's first open FAILS (EIO: the stamp stays in memory)
     // and the side file's first write lands (missing false; readMissing stays true for the life). (2) a journal that appears AFTER
     // that is met by the life-long flag: the stamps held by name, never a once-a-minute retry nobody hears of; (6a) a journal that
     // appears BEFORE that landing is never truncated by its fold (this life never read nor opened it)
+    const SWR = require(path.join(REPO, 'src/store-writer.js')), LATE = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'stand-late'));
     const stampsLateRun = async (mk, tag, before) => {
       const d = path.join(ROOT, `store-stampslate-${tag}`, 'channels'); fs.mkdirSync(d, { recursive: true });
-      const s16 = mk({ dir: d, log: qlog });
-      const lg = path.resolve(path.join(d, 'poll-stamps.log')), realOpen = fs.openSync;
-      let failed = 0;
-      fs.openSync = function (p, ...a) { if (!failed && path.resolve(String(p)) === lg) { failed++; throw Object.assign(new Error('EIO'), { code: 'EIO' }); } return realOpen.call(this, p, ...a); };
-      try { s16.stamps.set('fake/a', { lastPollAt: 1795000000000 }); } finally { fs.openSync = realOpen; }
-      if (before) fs.writeFileSync(lg, LOG);   // (6a) a journal came before the side file landed
-      s16.stamps.flush();   // the side file's first write: the exclusive create lands — its fold meets a journal this life never opened
-      if (!before) { fs.writeFileSync(lg, LOG); s16.stamps.set('fake/b', { lastPollAt: 1795000001000 }); }   // (2) a journal came after: its 'ax' open answers EEXIST
+      const lg = path.resolve(path.join(d, 'poll-stamps.log')), came = () => { fs.writeFileSync(lg + '.other', LOG); fs.renameSync(lg + '.other', lg); };   // another's file under that name
+      const w16 = SWR.create({ log: qlog, workerPath: LATE.path }), s16 = mk({ dir: d, log: qlog, writer: w16, stampsDebounceMs: 20 });
+      LATE.failOn('poll-stamps.log', true); s16.stamps.set('fake/a', { lastPollAt: 1795000000000 });   // its lines are the writer's thread's (row B-e5ba): the storage refuses them there
+      const failed = (await s16.stamps.written()) === false ? 1 : 0; if (before) came();   // (6a) a journal came before the side file landed
+      LATE.failOn('poll-stamps.log', false);
+      s16.stamps.flush(); await s16.stamps.written(); await new Promise((r) => setTimeout(r, 50));   // the side file's first write: the exclusive create lands — its fold meets a journal this life never opened
+      if (!before) { came(); s16.stamps.set('fake/b', { lastPollAt: 1795000001000 }); await s16.stamps.written(); }   // (2) a journal came after: its own-only open answers EEXIST
       const q = (s16.quarantined || []).find((x) => x.file === 'poll-stamps.json') || {};
-      s16.close();
+      s16.close(); w16.stop();
       return { failed, json: fs.existsSync(path.join(d, 'poll-stamps.json')), kind: q.kind || null, kept: fs.existsSync(lg) && fs.readFileSync(lg, 'utf8') === LOG };
     };
     const sl = await stampsLateRun(createChannelStore, 'head', false);
     ok(sl.failed === 1 && sl.json && sl.kind === 'appeared' && sl.kept, 'B-f276 1c follow (r1588 (2)): a poll-stamps.log that appears AFTER the side file\'s first write landed is met by the life-long flag — the stamps held «appeared» by name, the journal kept byte for byte', JSON.stringify(sl));
-    const slx = await stampsLateRun(MC.load('src/channel-store.js', anchored(SSRC, "if (e && e.code === 'EEXIST' && (psLoad.missing || psLoad.readMissing)) {", "if (e && e.code === 'EEXIST' && psLoad.missing) {", 'the old flag'), 'f-stampslate').createChannelStore, 'cut', false);   // stale-pins: kept (the control restores the 1c tip's text)
+    const slx = await stampsLateRun(MC.load('src/channel-store.js', anchored(SSRC, "err.code === 'EEXIST' && (psLoad.missing || psLoad.readMissing)) { tookAppeared(psLoad", "err.code === 'EEXIST' && psLoad.missing) { tookAppeared(psLoad", 'the old flag'), 'f-stampslate').createChannelStore, 'cut', false);   // stale-pins: kept (the control restores the 1c tip's text)
     ok(slx.json && slx.kind !== 'appeared', 'B-f276 1c follow (r1588 (2)) CONTROL (the branch asks the old flag, the 1c tip): the stamps are never held — the journal retried once a minute, the person never told — red', JSON.stringify(slx));
     const sf = await stampsLateRun(createChannelStore, 'fold', true);
     ok(sf.failed === 1 && sf.json && sf.kept, 'B-f276 1c follow (r1588 (6)): THE STAMPS FOLD\'S GUARD — a journal that appeared before the side file landed is never truncated by the fold (this life never read nor opened it)', JSON.stringify(sf));
-    const sfx = await stampsLateRun(MC.load('src/channel-store.js', anchored(SSRC, "    if (journalFd === null && psLoad.readMissing && !journalWas) {", "    if (false) {", 'no fold guard'), 'f-foldguard').createChannelStore, 'foldcut', true);
+    const sfx = await stampsLateRun(MC.load('src/channel-store.js', anchored(SSRC, 'ownOnly: !!psLoad.readMissing && !journalRead', 'ownOnly: false', 'the writer not told'), 'f-foldguard').createChannelStore, 'foldcut', true);
     ok(sfx.json && !sfx.kept, 'B-f276 1c follow (r1588 (6)) CONTROL (no fold guard): the fold truncates by name the journal that came — red', JSON.stringify(sfx));
     // B-f276 1c MOVED (the meeting with B-360d unit 1, 主开发 r1568 (1a / 2a) / r1864): EVERY index change rides the journal now — a journal
     // that is not this store's own (a late mount, after the first act made its own) meets the next DURABLE act: refused BY NAME
@@ -586,8 +586,21 @@ console.log('§2b a torn groups.json is HELD (damaged), never set aside at a sta
     };
     const dn = await doorOwnRun(createChannelStore, 'head');
     ok(dn.door === 'pass' && dn.first && dn.kind === 'appeared' && dn.kept, 'B-f276 1c follow (r1588 (6)): a family STARTED EMPTY by the damaged door is own-only again — its first write lands, a file not its own that takes the name is never written over (held «appeared», kept)', JSON.stringify(dn));
-    const dnx = await doorOwnRun(MC.load('src/channel-store.js', anchored(anchored(SSRC, 'fam.missing = true; fam.readMissing = true; fam.appearing = null;', 'fam.missing = true; fam.appearing = null;', 'the door keeps readMissing as read (1)'), '      fam.readMissing = true; if (fam === psLoad) journalWas = false;', '      if (fam === psLoad) journalWas = false;', 'the door keeps readMissing as read (2)'), 'f-doorown').createChannelStore, 'cut');   // stale-pins: kept (the control restores the door's text before 1c)
+    const dnx = await doorOwnRun(MC.load('src/channel-store.js', anchored(anchored(SSRC, 'fam.missing = true; fam.readMissing = true; fam.appearing = null;', 'fam.missing = true; fam.appearing = null;', 'the door keeps readMissing as read (1)'), '      fam.readMissing = true; if (fam === psLoad) journalWas = journalRead = false;', '      if (fam === psLoad) journalWas = journalRead = false;', 'the door keeps readMissing as read (2)'), 'f-doorown').createChannelStore, 'cut');   // stale-pins: kept (the control restores the door's text before 1c)
     ok(dnx.first && !dnx.kept, 'B-f276 1c follow (r1588 (6)) CONTROL (the door leaves the family «read»): the second write renames over the index that came — red', JSON.stringify(dnx));
+    // row B-e5ba (its reader's find): THE STAMPS STARTED EMPTY by the same door, whose journal this life had read: a journal that then takes the name is another's, never appended to, never written over
+    const doorStampsRun = async (mk, tag) => {
+      const d = path.join(ROOT, `store-doorstamps-${tag}`, 'channels'), lg = path.join(d, 'poll-stamps.log'); fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, 'poll-stamps.json'), '{"v":1,"fields":['); fs.writeFileSync(lg, LOG);   // a torn side file, and a journal beside it
+      const s20 = mk({ dir: d, log: qlog, stampsDebounceMs: 20 }), door = await s20.startDamagedEmpty('poll-stamps.json'), aside = !fs.existsSync(lg);
+      fs.writeFileSync(lg + '.other', LOG); fs.renameSync(lg + '.other', lg);
+      s20.stamps.set('fake/a', { lastPollAt: 1795000002000 }); await s20.stamps.written(); s20.close();
+      return { door: door && door.state, aside, kept: fs.readFileSync(lg, 'utf8') === LOG };
+    };
+    const ds = await doorStampsRun(createChannelStore, 'head');
+    ok(ds.door === 'pass' && ds.aside && ds.kept, 'row B-e5ba: the poll stamps STARTED EMPTY by the damaged door: a journal that takes the name afterwards is kept byte for byte', JSON.stringify(ds));
+    const dsx = await doorStampsRun(MC.load('src/channel-store.js', anchored(SSRC, 'if (fam === psLoad) journalWas = journalRead = false;', 'if (fam === psLoad) journalWas = false;', 'the door keeps the journal as read'), 'f-doorstamps').createChannelStore, 'cut');
+    ok(dsx.aside && !dsx.kept, 'row B-e5ba CONTROL (the door leaves the journal «read»): this life writes into the journal that came — red', JSON.stringify(dsx));
     // S2 + S3: the writer's thread — a temp left as a second name is never opened again; our own link answered EEXIST is our link landed
     const WSRC = fs.readFileSync(path.join(REPO, 'src/store-writer-worker.js'), 'utf-8');
     const workerRun = (WK, tag) => {

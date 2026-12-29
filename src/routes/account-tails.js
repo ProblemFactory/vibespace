@@ -111,11 +111,12 @@ function sameAccountRowsOf(groups, rowIds) {
   return out;
 }
 
-function accountsAnswer({ accounts, hosts = null, identityGroups = null }) {
+/** `machine`: the machine's own sign-in, read beside the loop before this step (accounts.machineLoginNow, row B-e5ba); none handed: read here, on the thread */
+function accountsAnswer({ accounts, hosts = null, identityGroups = null, machine = null }) {
   const out = {
     ...accounts.list(),
-    subscription: accounts.subscriptionStatus(),
-    cliKey: accounts.cliPrimaryKey(),
+    subscription: machine ? machine.subscription : accounts.subscriptionStatus(),
+    cliKey: machine ? machine.cliKey : accounts.cliPrimaryKey(),
   };
   if (typeof accounts.tailsGen === 'function') out.tailsGen = accounts.tailsGen();   // read AFTER the CLI key (a different one just seen moves it)
   // Host id → display name map (2.244.1, real screenshot: the roster's
@@ -123,12 +124,7 @@ function accountsAnswer({ accounts, hosts = null, identityGroups = null }) {
   // hosts data wasn't loaded yet; the server always knows the names)
   try { out.hostNames = Object.fromEntries((hosts?.list?.() || []).map((h) => [h.id, h.name || h.id])); } catch { }
   // LOCAL verdicts (B-f531): same authority as the per-host ones
-  try {
-    out.verdicts = {};
-    for (const a of (out.accounts || [])) {
-      try { out.verdicts[a.id] = accounts.evaluateOnHost(accounts.get(a.id), null, {}); } catch { }
-    }
-  } catch { }
+  try { out.verdicts = accounts.verdictsHere(); } catch { out.verdicts = {}; }
   // B-87fd identity item (d): a row the one comparison puts in another row's group says so on its row (the engine's groups, above)
   try { const same = sameAccountRowsOf(identityGroups, (out.accounts || []).map((a) => a.id)); if (Object.keys(same).length) out.sameAccount = same; } catch { }
   return out;

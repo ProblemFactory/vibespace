@@ -174,6 +174,20 @@ const noMember = (o) => Object.freeze(Object.defineProperty(o, 'member', { get()
 const notThere = () => Object.assign(new Error('not there'), { code: 'ENOENT' });   // a kept link that is not there, as the disk says it
 /** a member that may not carry a pool's link: the words for who asked, the code for the journal (a message may name a person) */
 const refused = (code, text) => Object.assign(new Error(text), { code });
+/** THE MACHINE'S OWN SIGN-IN, as its two files under the person's home say it (row B-e5ba: one reading for the read on the thread and the one beside it).
+ *  `json(path)` reads one and throws as a read does. `keyOf` → the console key's tail and its organisation; null for a torn or unreadable file, which is no sight of a key */
+const homeFiles = () => [path.join(os.homedir(), '.claude', '.credentials.json'), path.join(os.homedir(), '.claude.json')];
+const homeJson = (p) => JSON.parse(fs.readFileSync(p, 'utf-8'));
+const signInOf = (json) => {
+  const [creds, own] = homeFiles(); let loggedIn = false, who = null;
+  try { loggedIn = !!json(creds)?.claudeAiOauth?.accessToken; } catch { }
+  if (loggedIn) { try { who = json(own)?.oauthAccount || null; } catch { } }
+  return { loggedIn, email: who?.emailAddress || null, org: who?.organizationName || null };
+};
+const keyOf = (json) => {
+  try { const own = json(homeFiles()[1]), k = own?.primaryApiKey, is = typeof k === 'string' && /^sk-ant-/.test(k); return { tail: is ? k.slice(-8) : null, org: is ? own.oauthAccount?.organizationName || null : null }; }
+  catch (e) { return e && e.code === 'ENOENT' ? { tail: null, org: null } : null; }
+};
 const DEFAULT_FIRST = new Error('the pool\'s default is set first'), SIGN_IN_WORDS = new Set(['signed-out', 'not-a-subscription']), SLOW_WORDS = new Set(['timeout', 'ETIMEDOUT', 'ENOTREAD', 'path-hung', 'path-trying', 'no-worker', 'no-idle-worker']);   // B-04b2: what ends a start's step that must set the default first (_defaultFor); a member that went away meanwhile; a sign-in that did not come in its own bound
 /** …and whom that step's answer runs on, where no link of its own says it: {poolId, member} */
 const whoStarts = (v) => ({ poolId: v.pool ? v.pool.id : v.onMember || v.pinnedMember ? v.id : null, member: v.pinnedMember || v.onMember || v.id });
@@ -3263,8 +3277,10 @@ class AccountManager {
     return { held: [...held.values()], emptied };
   }
   /** The members some pool LISTS that the hub's CLI keeps out because it was never measured with their token file
-   *  (R1's For-you item, oat-file-sync) → [{id, name}], each once. */
-  cliUnmeasuredMembers() {
+   *  (R1's For-you item, oat-file-sync) → [{id, name}], each once. `shown` (row B-e5ba): for the notice, asked every minute with nobody at a page: over what the hub keeps
+   *  of the sign-ins, however old, and where one of them is not known the answer before stands. Who DECIDES by it (the check of a new build) asks the files */
+  cliUnmeasuredMembers({ shown = false } = {}) {
+    if (shown) { const look = PICTURE.known(() => this.cliUnmeasuredMembers(), { mostMs: Infinity }); if (!look.missing.length) this._unmeasuredShown = look.value; return this._unmeasuredShown || []; }
     const out = new Map();
     for (const p of this._state.accounts) {
       if (this._acctType(p) !== 'pooled') continue;
@@ -3282,7 +3298,7 @@ class AccountManager {
     // item only once it runs late, fails, cannot run or was stopped (each with what differed and the «check again» press)
     const lf = localFacetOf(c).local;
     if (lf && lf.state === 'checking' && !lf.late) return null;
-    const members = this.cliUnmeasuredMembers();
+    const members = this.cliUnmeasuredMembers({ shown: true });
     if (!members.length) return null;
     return { cli: c.cli, members, prefix: cliCaps.cliUnmeasuredPrefix(c.cli), state: lf ? lf.state + (lf.late ? ':late' : '') : 'none', item: cliCaps.cliUnmeasuredItem({ cli: c.cli, names: members.map((m) => m.name), local: lf }) };
   }
@@ -3771,6 +3787,24 @@ class AccountManager {
     if (d.unknown) return noMember({ ...d });
     const age = AGE.oldest(listedAge, d.age), mark = marked(marks.default);
     return d.gone ? noMember({ nobody: mark ? 'unplaced' : 'no-default', own: false, mark, raw: null, age }) : named(d.to, false, age, mark);
+  }
+  /** WHOM A CONVERSATION'S LINK NAMES, FROM MEMORY ALONE (row B-e5ba, 主开发 r18781). Every answer of a running conversation asks who pays it, for no press and for no
+   *  decision; asked of the disk, that stood on the hub's own thread at each of them, and a drive that does not answer held every page. THE BOUND: older than
+   *  `mostMs` it is not known. This hub's own writes tell the keeper in their own step, so the next answer has them; a move on its way leaves the program on the
+   *  account that the link still names, until its landing; a link that another hand moved is read by the beat (30 s), and what is asked in between is told the
+   *  account before.
+   *  → { id: the member, or null, own, nobody: why there is none, or null } · null: not known · undefined: no beat reads the links of this store: ask the link itself */
+  linkWithin(poolId, sessKey = null, mostMs = PICTURE.MOST_MS) {
+    if (!this._linkReader) return undefined;
+    const still = () => { const s = this.linkShown(poolId, sessKey); return { id: s.id, own: s.own, nobody: s.id ? null : 'no-default' }; };
+    if (sessKey != null && this.linkMoving(poolId, sessKey)) return still();
+    const k = this.linkKnown(poolId, sessKey);
+    if (k.unknown === 'writing' && this.linkMoving(poolId)) return still();   // it follows the default, and that one moves
+    if (k.unknown || !(k.age <= mostMs)) {   // read now, beside the loop, so that the next answer has it: a conversation taken up between two beats, a write that did not do what it asked
+      for (const key of [sessKey, null]) { const what = `${poolId}|${this._linkName(key)}`, l = this._links.known(poolId, this._linkName(key)); if ((l.unknown === 'never' || l.unknown === 'unread') && !this._linkAsks.has(what)) this._askLink(poolId, key); }
+      return null;
+    }
+    return k.nobody ? { id: null, own: !!k.own, nobody: k.nobody } : { id: k.member, own: k.own, nobody: null };
   }
   /** ONE QUESTION OF A LOOK ON WHAT IS KNOWN (src/known-picture.js), under pool-links: a conversation's own link, by its place («pool/conversation»). A pool
    *  whose harness's process reads none has none: not there, as linkKnown has it. The folder of a pool's links: its names */
@@ -4697,40 +4731,40 @@ class AccountManager {
   // ── Read-only probes of the CLI's own login state (NEVER written) ──
 
   // Subscription = global OAuth login present in ~/.claude/.credentials.json.
-  subscriptionStatus() {
-    let loggedIn = false;
-    try {
-      const raw = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', '.credentials.json'), 'utf-8'));
-      loggedIn = !!raw?.claudeAiOauth?.accessToken;
-    } catch { }
-    let email = null, org = null;
-    if (loggedIn) {
-      try {
-        const cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude.json'), 'utf-8'));
-        email = cfg?.oauthAccount?.emailAddress || null;
-        org = cfg?.oauthAccount?.organizationName || null;
-      } catch { }
-    }
-    return { loggedIn, email, org };
-  }
+  subscriptionStatus() { return signInOf(homeJson); }
 
   // The CLI's console login mints primaryApiKey in ~/.claude.json — importable.
-  cliPrimaryKey() {
-    try {
-      const cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude.json'), 'utf-8'));
-      const pk = cfg?.primaryApiKey;
-      if (typeof pk === 'string' && /^sk-ant-/.test(pk)) {
-        const tail = pk.slice(-8);
-        this._noteCliTail(tail);   // B-ee0a: a different CLI key than last seen moves the tails generation (and pushes the list)
-        return {   // NO tail beside the list (B-ba7d): `imported` says what the page compared it for; the person's read is keyTails().cliKey
-          present: true,
-          org: cfg?.oauthAccount?.organizationName || null,
-          imported: this._state.accounts.some((a) => a.tail === tail),
-        };
-      }
-      this._noteCliTail(null);   // parsed, no key in it
-    } catch (e) { if (e && e.code === 'ENOENT') this._noteCliTail(null); }   // a torn or unreadable file (a CLI writing it) is no sight: it moves nothing
-    return { present: false };
+  cliPrimaryKey() { return this._cliKeyShown(keyOf(homeJson)); }
+  _cliKeyShown(k) {
+    if (k) this._noteCliTail(k.tail);   // B-ee0a: a different CLI key than last seen moves the tails generation (and pushes the list); a file that says nothing moves nothing
+    // NO tail beside the list (B-ba7d): `imported` says what the page compared it for; the person's read is keyTails().cliKey
+    return k && k.tail ? { present: true, org: k.org, imported: this._state.accounts.some((a) => a.tail === k.tail) } : { present: false };
+  }
+
+  /** THE SAME TWO ANSWERS, READ BESIDE THE LOOP (row B-e5ba, 主开发 r18781). GET /api/accounts and GET /api/usage, both of a page's first calls, read these files on the
+   *  hub's thread at every ask, and the second grows with its history. The list's keeper reads them now: their stamps at each ask, their text once a change; what stays is
+   *  whether somebody is signed in, who, and the key's tail. A home that does not answer holds an answer `mostMs` at the most, which then says what was known last (never
+   *  read yet: signed out, as for a file that cannot be read) */
+  async machineLoginNow({ mostMs = 1000 } = {}) {
+    const files = homeFiles(), at = path.dirname(files[0]); let t = null;
+    const read = this._display.refresh(at, files, (rd) => ({ signIn: signInOf((p) => rd.json(p)), cliKey: keyOf((p) => rd.json(p)) }), { after: this._display.clock(), keep: () => null, urgent: true });
+    await Promise.race([read.catch(() => { }), new Promise((r) => { t = setTimeout(r, mostMs); })]); clearTimeout(t);
+    const d = this._display.get(at), had = this._machineLogin || null;
+    if (d.state === 'read' && d.auth && d.auth.signIn) this._machineLogin = { signIn: d.auth.signIn, cliKey: d.auth.cliKey || (had && had.cliKey) };   // (a torn file is no sight of a key)
+    else if (d.state === 'unreadable' && d.reason !== 'timeout') this._machineLogin = null;   // the disk's own word: as the read on the thread answers it
+    return { subscription: this.machineLogin({ orNobody: true }), cliKey: this._cliKeyShown(this._machineLogin && this._machineLogin.cliKey) };
+  }
+  /** …the sign-in as that last said it, in one step; nobody asked yet: read on the thread, as at a start */
+  machineLogin({ orNobody = false } = {}) { return this._machineLogin ? { ...this._machineLogin.signIn } : orNobody ? { loggedIn: false, email: null, org: null } : this.subscriptionStatus(); }
+
+  /** WHICH ACCOUNTS CAN START HERE, as the list says it beside its rows (row B-e5ba): the same verdict a start asks for, over what the hub keeps of the links and the sign-in
+   *  folders, however old, for the row beside it says its age. What is not known has no verdict. No file is asked: each ask read every account's sign-in on the thread */
+  verdictsHere() {
+    const out = {};
+    for (const { id } of this._state.accounts) {
+      try { const look = PICTURE.known(() => this.evaluateOnHost(this.get(id), null, {}), { mostMs: Infinity }); if (!look.missing.length) out[id] = look.value; } catch { }
+    }
+    return out;
   }
 
   *importingFromCli() {

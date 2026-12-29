@@ -6319,7 +6319,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
       (left || unsent ? out.reported : out.ended).push({ pid: d.pid, why: v.why, result });
     }
   }
-  const orphanDirs = () => { const d = [CONFIG_DIR]; try { d.push(fs.realpathSync(CONFIG_DIR)); } catch { /* not yet */ } return d; };
+  const orphanDirs = async () => { const real = configDirReal || await fs.promises.realpath(CONFIG_DIR).catch(() => null /* not yet */); return real ? [CONFIG_DIR, real] : [CONFIG_DIR]; };   // row B-e5ba: asked once a minute while a browser runs, never on the loop; the one resolved at the start where the folder stood then
   async function endOrphan(d, v, { rec, p, conversation, idleMs, rowIdleMs = idleMs, seenBy }) {
     const end = endIdentity || ((pid, st) => endProcess(pid, st, { termMs: 5000 })); // SIGTERM, SIGKILL after 5 s
     noteDoor(rec ? rec.profileId : p ? p.id : null, 'the sweep of leftover browsers', d.pid); // B-346d U1: named BEFORE it acts
@@ -6411,7 +6411,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     orphanRun = (async () => {
       let rows = [];
       try { rows = await (daemonTable || F.daemonRows)(); } catch (e) { log.warn?.(`[browser] the daemon census could not read the process table: ${e && e.message}`); rows = []; rows.unread = true; }   // row B-a2fc C7: a thrown read is an UNREAD table (not read is never empty)
-      const live = liveKeys(); const dirs = orphanDirs(); const out = { ended: [], kept: [], reported: [], reowned: [] }; let pending = 0;
+      const dirs = await orphanDirs(), live = liveKeys(); const out = { ended: [], kept: [], reported: [], reowned: [] }; let pending = 0;
       const daemons = O.daemonsFromRows(rows); // lane ledger-dedup-law r12: once a pass (the forget below re-derived it per daemon seen)
       const rowStart = new Map(rows.filter((r) => r && Number.isInteger(r.pid)).map((r) => [r.pid, r.starttime == null ? null : r.starttime])); let leaseWatch = 0;   // row B-a2fc: the table's own starts (C6), the daemons the tick watches (C9)
       const plainFiles = dirs.map((x) => path.join(x, 'machine.json'));   // row B-a2fc C2: this keeper's plain file, in its folder and that folder's real path

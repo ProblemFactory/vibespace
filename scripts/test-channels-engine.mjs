@@ -6980,7 +6980,7 @@ console.log('\n§ design 011 lane 2: the poll stamps — a restart keeps every d
     const was = Object.fromEntries(keys.map((k) => [k, a.store.stamps.lane(a.store.index.peek(k)).lastPollAt]));
     // kill: the next engine boots on the data dir AS IT STOOD after the index's own (debounced) write — a kill -9 writes
     // nothing more: no close, no side file
-    if (kill) a.store.index.flush();
+    if (kill) { a.store.index.flush(); await a.store.stamps.written(); }
     if (kill) fs.cpSync(path.join(ROOT, name), path.join(ROOT, name + '-killed'), { recursive: true });
     a.stop();
     off += 1000;   // one second later: the restart
@@ -6995,9 +6995,9 @@ console.log('\n§ design 011 lane 2: the poll stamps — a restart keeps every d
   const hk = await run(ENG, 'q011-kill', { kill: true });
   ok(hk.n > 0 && hk.polled === hk.n && hk.due === 0 && verdictOf(hk.same), `design 011 lane 2: after a KILL (the data dir as the kill left it: no close, no side file) NO conversation is due early either — ${hk.due} of ${hk.n} due, every lastPollAt read back from the journal (a lost one read as "never polled": a restored window fetched it ahead of discovery)`, JSON.stringify(hk));
   const ssrc = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
-  const JOURNAL = '    journal(k);\n    stampsCompactIfDue();';   // B-360d: the side file is the journal's compaction — with no line, none comes due
+  const JOURNAL = '    noteLines(k);   // B-360d: QUIET IS FREE';   // B-360d: the side file is the journal's compaction — with no line, none comes due
   ok(ssrc.split(JOURNAL).length === 2, 'design 011 lane 2 · CONTROL setup: stamps.set appends the journal line where the control cuts it');
-  const scQ = patchPath('src', 'channel-store'); writeCopy(scQ, ssrc.replace(JOURNAL, '    stampsCompactIfDue();'));
+  const scQ = patchPath('src', 'channel-store'); writeCopy(scQ, ssrc.replace(JOURNAL, '    // B-360d: QUIET IS FREE'));
   const ecQ = patchPath('src/server', 'channels-engine'); writeCopy(ecQ, engineSource(REPO).replace("require('../channel-store.js')", `require(${JSON.stringify(scQ)})`));
   const c = await run(require(ecQ), 'q011-nojournal', { kill: true });
   ok(c.n > 0 && c.due === c.n, `design 011 lane 2 · CONTROL: no journal (the side file alone) — after the same kill ${c.due} of ${c.n} conversations are due at once — red`, JSON.stringify(c));

@@ -498,7 +498,8 @@ console.log('⑪ THE SHAPES, WHO ASKS, AND THE WRITERS');
   ok(none.nobody === 'no-default' && none.mark === null && says(null) === 'nobody (no-default)', 'no link of its own and no default, with no mark of a removal: nobody', none);
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.js$/.test(e.name) ? [path.join(d, e.name)] : []));
   const askers = [...walk(path.join(REPO, 'src')), path.join(REPO, 'server.js')].filter((f) => /\.linkKnown\(/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(REPO, f));
-  ok(askers.length === 0, 'nobody in the product asks linkKnown yet: its first asker comes with the bound it holds the age to', askers);
+  const within = /\n  linkWithin\(poolId, sessKey = null, mostMs = PICTURE\.MOST_MS\) \{\n[\s\S]*?\n  \}\n/.exec(fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8'));
+  ok(JSON.stringify(askers) === '["src/accounts.js"]' && !!within && /\.linkKnown\(/.test(within[0]) && fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8').split('.linkKnown(').length === 2, 'one function of the product asks linkKnown, `linkWithin` (row B-e5ba), and it holds the age to the picture\'s bound', askers);
   // THE WRITERS, by search: each re-point of the store tells the keeper in its own step (the slot row's one door), each removal goes through one door, a device's word is one
   const L = SRC.am.split('\n'), sites = [];
   L.forEach((l, i) => {

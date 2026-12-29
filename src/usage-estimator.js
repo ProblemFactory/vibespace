@@ -436,7 +436,8 @@ function rateTtlMs(identityKey) {
 const BURN_WINDOW_MS = 10 * 60e3;
 const VIEW_READ_MS = 10e3;   // B-f8f8: a call of a view's read that does not answer is a read that failed after this long (its window, then asked anew) — never one everybody joins for good
 /** `p`, or a failure by the storage's own word once VIEW_READ_MS is over */
-function answered(p, ms) { let t = null; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('the storage did not answer'), { code: 'ETIMEDOUT' })), ms); })]).finally(() => clearTimeout(t)); }
+function answered(p, ms) { let t = null; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(noAnswer()), ms); })]).finally(() => clearTimeout(t)); }
+const noAnswer = () => Object.assign(new Error('the storage did not answer'), { code: 'ETIMEDOUT' });
 function burnRates({ rates, costFn, nowMs, windowMs = BURN_WINDOW_MS }) {
   if (!rates || !costFn || !(windowMs > 0)) return {};
   let c = null;
@@ -1213,12 +1214,17 @@ class UsageEstimator {
     if (!out) { out = { since: [], p: null }; this._keptReads.set(fp, out); out.p = this._keptBytes(key, fp, out).finally(() => { if (this._keptReads.get(fp) === out) this._keptReads.delete(fp); }); }
     return { ...(await out.p), parts: [], inv };
   }
+  /** …ONE LOOK OUT A FILE (主开发 r18912): the bound ends the wait, never the call. While a read stands past it the file is not asked again: its next asker hears so at once, and no thread more stands there */
+  _readOnce(fp) {
+    const out = this._readsOut || (this._readsOut = new Set()); if (out.has(fp)) return Promise.reject(noAnswer());
+    out.add(fp); const p = fs.promises.readFile(fp), home = () => { out.delete(fp); }; p.then(home, home); return answered(p, this.viewReadMs || VIEW_READ_MS);
+  }
   /** THE ONE READ of a kept file, off the loop: its bytes, and behind them the lines the queue owes it that they do not hold (queued before
    *  the read, or while it was out: a line that landed meanwhile stands in the bytes or it does not, told by the line itself). */
   async _keptBytes(key, fp, out) {
     for (;;) {
       const epoch = this._keptEpoch, before = this._store.owedLines(key); out.since = [];
-      let buf = null; try { buf = await answered(fs.promises.readFile(fp), this.viewReadMs || VIEW_READ_MS); } catch (e) { if (!(e && e.code === 'ENOENT')) throw e; }
+      let buf = null; try { buf = await this._readOnce(fp); } catch (e) { if (!(e && e.code === 'ENOENT')) throw e; }
       if (epoch !== this._keptEpoch) continue;   // dropped under the read (a rewrite, a line given up): read again
       if (this._notReadMarks) this._notReadMarks.delete(fp);
       const owed = [...before, ...out.since], had = new Set();

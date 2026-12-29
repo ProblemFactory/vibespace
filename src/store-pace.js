@@ -71,11 +71,11 @@ const maxAgeMs = (bytes, writeMs = 0, o = {}) => minGapMs(bytes, o) + ownTimeMs(
 function dueAt({ dirtySince, lastEndAt = null, bytes = 0, debounceMs = MIN_GAP_FLOOR_MS, failures = 0, failedAt = null, lastMs = 0 } = {}, o = {}) {
   let t = (Number.isFinite(dirtySince) ? dirtySince : 0) + Math.max(0, debounceMs || 0);
   if (Number.isFinite(lastEndAt)) t = Math.max(t, lastEndAt + Math.max(minGapMs(bytes, o), ownTimeMs(lastMs, o)));
-  if (failures > 0 && Number.isFinite(failedAt)) t = Math.max(t, failedAt + retryMs(failures));
+  if (failures > 0 && Number.isFinite(failedAt)) t = Math.max(t, failedAt + retryMs(failures, o));
   return t;
 }
 /** PURE: the backoff after `failures` failed writes in a row (1 s, 2 s, 4 s … 60 s). */
-const retryMs = (failures) => Math.min(RETRY_CEIL_MS, RETRY_FLOOR_MS * 2 ** Math.min(6, Math.max(0, failures - 1)));
+const retryMs = (failures, { retryFloorMs = RETRY_FLOOR_MS } = {}) => Math.min(RETRY_CEIL_MS, retryFloorMs * 2 ** Math.min(6, Math.max(0, failures - 1)));   // `retryFloorMs`: a suite's, beside its `floorMs`
 /** PURE: of the dirty stores, which ONE is written next (the writer keeps ONE write in flight across ALL stores — a slow
  *  storage takes one thread, never the fs threadpool). ROUND 3 (law 1): THE QUEUE HAS TWO STATED BOUNDS, AND BOTH HOLD
  *  UNDER ANY STREAM. Two classes: URGENT (a store an act waits on — durable(); oldest act first) and PACED. SINCE

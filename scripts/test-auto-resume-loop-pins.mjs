@@ -81,7 +81,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
     ['noteOatFileGen', /const key = wallSlotFor\(session\)\.key;/],
     ['requestSlotFor', /if \(!poolId \|\| accounts\.get\(poolId\)\?\.type !== 'pooled'\) \{ const w = wallSlotFor\(session\); return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \}; \}/],
     ['requestSlotFor', /if \(heldPoolMemberFor\(session, poolId\)\) \{ const w = wallSlotFor\(session\); return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \}; \}/],
-    ['requestSlotFor', /\n    const w = first \|\| nobody \? null : wallSlotFor\(session, \{ login \}\), stood = [^\n]*\n[\s\S]{0,700}\n    return \{ key: w\.key, slotOk: w\.slotOk === null \? null : !!w\.slotOk, reqAt: t \};/],   // `login` (B-54e3, 主开发 r17942 (b)): an answer of the model asks the name alone
+    ['requestSlotFor', /\n    const w = first \|\| nobody \? null : known \? \{ key: known\.id [^\n}]*\} : wallSlotFor\(session, \{ login \}\), stood = [^\n]*\n[\s\S]{0,700}\n    return \{ key: w\.key, slotOk: w\.slotOk === null \? null : !!w\.slotOk, reqAt: t \};/],   // `login` (B-54e3, 主开发 r17942 (b)): an answer of the model asks the name alone, and of memory where a beat reads the links (`known`, row B-e5ba)
   ];
   const wallReaders = (src) => {
     const want = {}; for (const [n] of WALL_READERS) want[n] = (want[n] || 0) + 1;

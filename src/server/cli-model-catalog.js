@@ -222,12 +222,16 @@ async function namedIn(fh, size, lists, gone) {
   return rows.filter((r) => names.has(r.label));
 }
 
+const lateReads = new Set();   // the files whose last read is still out past its bound (readBinary)
 /** THE READ: the bytes of one binary → a ledger entry. Never runs it. Bounded (law D): opened O_NONBLOCK (a FIFO swapped in
  *  between the stat and the open answers at once), the open file must be the one the stat saw (dev + ino) and a regular
  *  file, and the whole read races READ_TIMEOUT_MS — past it the entry says `timeout` and a later tick tries again. */
 async function readBinary(file, { version = null, expect = null, timeoutMs = READ_TIMEOUT_MS, open = null, lists = null } = {}) {
   const t0 = Date.now();
   const entry = { cli: version || null, builtAt: null, size: null, readAt: new Date().toISOString(), reader: CMC.READER_VERSION, state: 'unreadable', models: [], aliases: {}, latestPerFamily: {}, best: null, refused: [], plans: null, evidence: { road: 'strings' } };
+  // ONE READ OUT A FILE (主开发 r18912): the bound below ends the wait, never the read. A disk that has not answered the last one is asked no second time at the next tick: one more of
+  // the hub's file threads each quarter of an hour, until none is left. «Not read, try again», and the tick after its answer reads it
+  if (lateReads.has(file)) { entry.reason = { code: 'timeout', at: 0 }; entry.retry = true; entry.evidence.ms = 0; return entry; }
   let timer = null, fh = null, abandoned = false;
   // the file was read whole and is a build with no source text: only the names' pass was still out (round 422). `named: null` with
   // `evidence.namesCut` = why (the bound, or the read's own code) — a verdict about the bytes stays one, said without the names
@@ -302,7 +306,7 @@ async function readBinary(file, { version = null, expect = null, timeoutMs = REA
       if (fh) { const h = fh; fh = null; try { await h.close(); } catch { } }
     }
   })();
-  const bound = new Promise((resolve) => { timer = setTimeout(() => { abandoned = true; resolve({ ...entry, evidence: { ...entry.evidence }, state: 'unreadable', reason: kindStands() ? entry.reason : { code: 'timeout', at: 0 } }); }, timeoutMs); }); // cleared after the race (never unref'd: an awaiting caller needs it)
+  const bound = new Promise((resolve) => { timer = setTimeout(() => { abandoned = true; lateReads.add(file); work.finally(() => lateReads.delete(file)); resolve({ ...entry, evidence: { ...entry.evidence }, state: 'unreadable', reason: kindStands() ? entry.reason : { code: 'timeout', at: 0 } }); }, timeoutMs); }); // cleared after the race (never unref'd: an awaiting caller needs it)
   const out = await Promise.race([work, bound]);
   clearTimeout(timer);
   out.evidence = { ...out.evidence, ms: Date.now() - t0 };
@@ -423,6 +427,7 @@ function apply({ save = true } = {}) {
   return { view, disagreements: dis };
 }
 
+const lookAt = require('./browser-env-line.js').looks();   // the looks at where the program really is (noteBinary)
 /** THE TRIGGER (oat-file-sync's --version tick). Never throws; resolves when the binary is read (or known). */
 function noteBinary({ cmd, version = null, dataDir = null, which = null, event = null, log = null, timeoutMs = READ_TIMEOUT_MS, open = null, fsx = {} } = {}) {
   if (event) st.event = event;
@@ -433,14 +438,11 @@ function noteBinary({ cmd, version = null, dataDir = null, which = null, event =
     try { file = typeof which === 'function' ? which(cmd) : (cmd && path.isAbsolute(cmd) ? cmd : null); } catch { file = null; }
     if (!file) return null;
     let real, s;
-    // small r2 (2): realpath and stat are inside the bound too (a mount that never answers leaves no later tick pending)
-    let tm = null;
+    // small r2 (2): realpath and stat are inside the bound too (a mount that never answers leaves no later tick pending); one look out a file, as the read has (主开发 r18912)
     try {
-      const meta = await Promise.race([(async () => { const r = await (fsx.realpath ? fsx.realpath(file) : fs.promises.realpath(file)); return { r, st: await (fsx.stat ? fsx.stat(r) : fs.promises.stat(r)) }; })(), // the reads stay direct calls (the §86 census sees them); fsx = a test's stand-in
-        new Promise((resolve) => { tm = setTimeout(() => resolve(null), timeoutMs); })]);
-      if (!meta) return null;
+      const meta = await lookAt(file, async () => { const r = await (fsx.realpath ? fsx.realpath(file) : fs.promises.realpath(file)); return { r, st: await (fsx.stat ? fsx.stat(r) : fs.promises.stat(r)) }; }, { ms: timeoutMs });   // the reads stay direct calls (the §86 census sees them); fsx = a test's stand-in
       real = meta.r; s = meta.st;
-    } catch { return null; } finally { clearTimeout(tm); }
+    } catch { return null; }
     if (!s.isFile()) return null;
     const key = `${version || '?'}|${s.dev}:${s.ino}:${s.size}:${Math.round(s.mtimeMs)}`;
     let l = loadLedger(dataDir);

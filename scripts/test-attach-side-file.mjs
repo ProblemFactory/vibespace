@@ -13,6 +13,7 @@
 //      never a throw, no synchronous read); the late read lands for the next ask.
 //   ④ (c) the streaming backstop's sidecar facts (src/server/wrapper-files.js readSidecarFacts): off the loop, the same pair the
 //      synchronous resolver gives (a fake /proc too); the attach reads them in its PENDING window (the wiring).
+//      Asked by clocks as well, so ONE LOOK OUT A CONVERSATION and four late at the most (主开发 r18912): the bound ends the wait, never the call.
 //   ⑤ (d) the list's sign-in root (routes/sessions.js _sweepOnce) by fs.promises (the wiring).
 //   ⑥ (e) the side file HELD IN MEMORY (src/server/side-facts.js) for the synchronous usage readers: none at the first ask, never a
 //      disk read in the ask, the read lands for the next; the cap; the stream wall's bounds kept; the wiring. RED: the release's reader
@@ -25,6 +26,7 @@ import cp from 'node:child_process';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';   // a control's edit fails by name when its anchor moves
+import { mutantCopies } from './mutant-copy.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -141,6 +143,19 @@ console.log('— ④ (c) the streaming backstop\'s sidecar facts, off the loop')
   fs.writeFileSync(path.join(proc2, '5151', 'cmdline'), ['/usr/bin/dtach', '-c', '/srv/other.sock', '/usr/bin/node', SOCK + '/chat-wrapper.js', path.join(BUF, 'w-stranger.buf')].join('\0'));
   const s2 = WF.resolveWrapperFiles(BUF, 'w-gone2', SOCK, { procDir: proc2 }), a2 = await WF.resolveWrapperFilesAsync(BUF, 'w-gone2', SOCK, { procDir: proc2 });
   ok(JSON.stringify(s2) === JSON.stringify(a2) && a2.sidecar === path.join(BUF, 'w-gone2.json'), 'a stranger whose command line only CONTAINS the socket path is no master — both resolvers answer the expected pair', { s2, a2 });
+  // 主开发 r18912: A DATA FOLDER THAT GIVES NO ANSWER, asked again and again by clocks: one look out a conversation, four late at the most, and who asks a late one hears so at once; it answers, and each is read anew
+  const asks = async (Mod) => {
+    const ids = [1, 2, 3, 4, 5, 6].map((i) => `w-silent-${i}`), out = []; let calls = 0, away = true; ids.forEach((x) => putSide(x));
+    const fsp = { ...fs.promises, access: (p) => { calls++; return away ? new Promise((res) => { out.push(res); }) : fs.promises.access(p); } }, ask = (x, boundMs) => Mod.readSidecarFacts(BUF, x, SOCK, { boundMs, procDir: proc, fsp });
+    const said = await Promise.all(ids.map((x) => ask(x, 20))), one = calls; for (let k = 0; k < 3; k++) said.push(...await Promise.all(ids.map((x) => ask(x, 20))));
+    let quick = null; const long = ask(ids[0], 600000).then((x) => { quick = x === null; }); await Promise.race([long, sleep(300)]);
+    const held = calls, soon = quick; away = false; out.forEach((go) => go()); await sleep(50);
+    const now = await Promise.all(ids.map((x) => ask(x, 5000)));
+    return { none: said.every((x) => x === null), one, held, soon, now: now.filter((x) => x && x.streaming === true).length };
+  };
+  const al = await asks(WF), alRed = await asks(mutantCopies('attach-side-one-look', REPO).load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), "const lookSide = require('./browser-env-line.js').looks();", 'const lookSide = (file, look) => look();', 'one look'), 'one-look'));
+  ok(al.none && al.held === 4 && al.soon === true && al.now === 6, `a data folder that gives no answer, six conversations asked by a clock: ${al.held} calls stand there however often it asks, a late one is answered at once, and once the folder answers all six are read`, al);
+  ok(alRed.held === 25 && alRed.soon === null, `RED (the bound ends the wait alone): ${alRed.held} calls stand there after five rounds, one more at each ask`, alRed);
   const WS = read('src/ws-handler.js'), a = WS.indexOf('sidecarFacts = await require(\'./server/wrapper-files.js\').readSidecarFacts(BUFFERS_DIR, data.sessionId'), b = WS.indexOf('const left = activeSessions.get(data.sessionId) !== s0');
   ok(a > 0 && b > a && !WS.includes('fs.statSync(wf.sidecar)') && !WS.includes('fs.readFileSync(wf.sidecar') && /session === waitedFor && sidecarFacts\) \{\s*sidecar = \{ streaming: sidecarFacts\.streaming, ageMs: Date\.now\(\) - sidecarFacts\.mtimeMs \};/.test(WS),
     'the wiring: the attach reads the sidecar\'s facts in its PENDING window (before the join) and reconciles from hand — no stat, no read of the sidecar between the join and the verdict'); }

@@ -924,7 +924,7 @@ ck(`READINGS: the rows that abstain in every scene are the wall's scope (${absta
 // the cost writer's ONE ANSWER (usage-attribution memberAnswerFor, handed by the hub's wiring) — H7, H8 and H9 at nought above ──
 console.log('THE READINGS STAGE\'s CURE (r9206): the served-by stamp and the cache\'s «lost» from the one answer');
 {
-  const SERVED_ASK = "  if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session) || null; } catch (e) { if (!_servedWireSaid) { _servedWireSaid = true; console.warn(`[pool] the cost writer's one answer did not answer (${String((e && e.message) || e).slice(0, 160)}) — the served-by stamp and the cache's «lost» say nobody while it does not (said once)`); } return null; } }\n";
+  const SERVED_ASK = "  if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session, known ? { known } : undefined) || null; } catch (e) { if (!_servedWireSaid) { _servedWireSaid = true; console.warn(`[pool] the cost writer's one answer did not answer (${String((e && e.message) || e).slice(0, 160)}) — the served-by stamp and the cache's «lost» say nobody while it does not (said once)`); } return null; } }\n";
   const engLinkRead = engText.split(SERVED_ASK).length === 2 ? M.load(ENG_REL, withExports(anchored(engText, SERVED_ASK, '  /* RED: the link\'s reading, as the release read it */\n', 'served-by-the-link')), 'served-link') : null;
   const REQ = (model) => ({ type: 'assistant', message: { model, usage: { input_tokens: 12, output_tokens: 3 } }, timestamp: new Date().toISOString() });
   // RED of the table: the two places read the link — the partings come back in H7, H8 and H9, and only there

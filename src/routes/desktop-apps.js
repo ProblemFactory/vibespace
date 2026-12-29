@@ -1005,10 +1005,10 @@ router.get('/api/desktop/apps/:id/viewers', (req, res) => {
   res.json(ctx.keeper.viewersView(req.params.id));
 });
 // lane app-display-notify-sink: the app's last notifications (the window's ⋯ ▸ Notifications) and "the person raised it"
-router.get('/api/desktop/apps/:id/notifications', (req, res) => {
+router.get('/api/desktop/apps/:id/notifications', async (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (!ctx.keeper.get(req.params.id)) return res.status(404).json({ error: `no desktop app ${req.params.id}`, code: 'not-found' });
-  res.json(ctx.keeper.notifications ? ctx.keeper.notifications(req.params.id) : { notify: 'off', notes: [] });
+  res.json(ctx.keeper.notifications ? await ctx.keeper.notifications(req.params.id) : { notify: 'off', notes: [] });
 });
 router.post('/api/desktop/apps/:id/notifications/seen', (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });

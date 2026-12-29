@@ -80,7 +80,8 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
   const T = Date.UTC(2026, 10, 21, 6, 0, 0), N = 1000;   // a side file of N keys: under the 64 KB floor of the bound (the journal reaches it in (m2))
   const keyOf = (i) => `acct/t${i}`;
   const jLines = (st) => { try { return fs.readFileSync(st.stamps.log, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
-  const logBytes = (st) => { try { return fs.statSync(st.stamps.log).size; } catch { return 0; } };
+  const logBytes = (st) => st.stamps.stats().journal.length;   // on the disk, or handed to the writer (row B-e5ba)
+  const diskBytes = (st) => { try { return fs.statSync(st.stamps.log).size; } catch { return 0; } };
   const turn = () => new Promise((r) => setImmediate(r));
   // a folder of N rows and a side file of N stamps (a first store's close wrote it whole and folded its journal)
   const seedDir = async (tag) => {
@@ -93,7 +94,7 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
     return dir;
   };
   const open = (M, dir, o = {}) => { const w = SW.create({ log: quiet, workerPath: STAND, pace: PACED }); return { w, st: M.createChannelStore({ dir, log: quiet, writer: w, stampsDebounceMs: DEB, ...o }) }; };
-  const settle = async (w, st, ms = 4000) => { const end = performance.now() + ms; while (performance.now() < end && w.pending(st.stamps.file)) await sleep(25); };
+  const settle = async (w, st, ms = 4000) => { const end = performance.now() + ms; while (performance.now() < end && (w.pending(st.stamps.file) || w.pending(st.stamps.log))) await sleep(25); };   // the side file, and the journal's lines and its fold behind it (row B-e5ba)
 
   // (m1) quiet is free
   const quietRun = async (tag, cut) => {
@@ -120,10 +121,10 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
     const bound = Math.max(64 * 1024, Math.floor(fs.statSync(path.join(dir, 'poll-stamps.json')).size / 2));
     const last = {}; let n = 0;
     const set1 = () => { const k = keyOf((n * 7) % N); st.stamps.set(k, { lastPollAt: T + n }); last[k] = T + n; n++; };
-    while (logBytes(st) < bound - 80) set1();   // up to one line under the bound: nothing asked
+    while (logBytes(st) < bound - 80) { set1(); if (n % 500 === 0) await st.stamps.written(); }   // up to one line under the bound: nothing asked (a key waits once, whatever is set of it: its lines grow as they land)
     await sleep(AFTER_PACE_MS); await settle(w, st);
     const under = { bytes: logBytes(st), writes: st.stamps.stats().writes, owed: w.pending(st.stamps.file) };
-    while (logBytes(st) < bound) set1();   // the line that passes it
+    while (logBytes(st) < bound) { set1(); if (n % 500 === 0) await st.stamps.written(); }   // the line that passes it
     const end = performance.now() + 15000;
     while (performance.now() < end && st.stamps.stats().compactions < 1) await sleep(25);
     await settle(w, st);
@@ -167,7 +168,7 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
     st.close();
     let side = {}; try { side = JSON.parse(fs.readFileSync(path.join(dir, 'poll-stamps.json'), 'utf8')).stamps; } catch { }
     const wrong = Object.entries(last).filter(([k, v]) => !Array.isArray(side[k]) || side[k][0] !== v).length;
-    const r = { mid, wrong, keys: Object.keys(side).length, journal: logBytes(st) };
+    const r = { mid, wrong, keys: Object.keys(side).length, journal: diskBytes(st) };
     w.stop();
     return r;
   };
@@ -223,7 +224,7 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
   ok(wns.held && (wns.a !== T + 9e6 + 1 || wns.d !== null), `(m3b) CONTROL: the «set since» note dropped from a set — the reborn store reads the made key's older stamp (${wns.a}) or the deleted one back (${wns.d}) — red`, wns);
 
   // (m3c) A ROW BORN AGAIN UNDER A KEY THAT LEFT (r4642 (3))
-  const NOREBORN = ['      if (stampMap.delete(key)) { stampsDirty = true; stampSeq++; stampsSince.add(key); journal(key); }', '      if (stampMap.delete(key)) { stampsDirty = true; journal(key); }'];   // stale-pins: kept (the RED control restores the release's line)
+  const NOREBORN = ['      if (stampMap.delete(key)) { stampsDirty = true; stampSeq++; stampsSince.add(key); noteLines(key); }', '      if (stampMap.delete(key)) { stampsDirty = true; noteLines(key); }'];   // stale-pins: kept (the RED control restores the release's line)
   const HOLD_MS = 400;   // the stand-in thread holds the side file's (or the index's) write this long; the leg's changes inside it take a few ms
   const flying = (w, f) => !!(w.stats().find((s) => s.file === f) || {}).inflight;   // the writer's own fact: that file's write on its thread now
   const rebornRun = async (tag, cut) => {
@@ -268,7 +269,7 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
     await sleep(AFTER_PACE_MS);
     const end = performance.now() + 15000;
     while (performance.now() < end && st.stamps.stats().compactions < 1 && (w.pending(st.stamps.file) || st.stamps.stats().slices > 0)) await sleep(25);
-    await settle(w, st);
+    { const end2 = performance.now() + 4000; while (performance.now() < end2 && w.pending(st.stamps.file)) await sleep(5); }   // the side file alone: the journal's line is owed as long as its place refuses it
     let side = {}; try { side = JSON.parse(fs.readFileSync(path.join(dir, 'poll-stamps.json'), 'utf8')).stamps; } catch { }
     const r = { compactions: st.stamps.stats().compactions, carried: Array.isArray(side[keyOf(5)]) && side[keyOf(5)][0] === T + 9e6 };
     w.stop();
@@ -278,6 +279,30 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
   ok(fl.compactions === 1 && fl.carried, `(m5) A JOURNAL LINE THAT CANNOT BE WRITTEN asks the compaction at once: the side file carries the stamp (${fl.compactions} compaction)`, fl);
   const flc = await failRun('jfail-c', NOFAILASK);
   ok(flc.compactions === 0 && !flc.carried, `(m5) CONTROL: the failed append asks nothing — the stamp lives in memory only (${flc.compactions} compaction) — red`, flc);
+
+  // (m5b) row B-e5ba, its reader's first find: THE FOLD IS REFUSED, OR ITS THREAD DIES WITH IT, and a kill follows before any other stamp. What the fold took over stands on the disk all the same: a note
+  // of before it must not come back over one of behind the side file's bytes. PLACED: the side file's write is held; the note is set between its landing and the fold's making
+  const foldRun = async (tag, how, cut) => {
+    const dir = await seedDir(tag), said = [], w = SW.create({ log: quiet, workerPath: STAND, pace: PACED }), log = { log() { }, info() { }, warn: (m) => said.push(String(m)), error: (m) => said.push(String(m)) };
+    const st = loadCut(cut).createChannelStore({ dir, log, writer: w, stampsDebounceMs: DEB, stampsBound: { min: 64, max: 64 } }), k = keyOf(7), c0 = st.stamps.stats().compactions, f0 = st.stamps.stats().journal.folds;
+    const until = async (is, what) => { const end = performance.now() + 15000; while (!is() && performance.now() < end) await sleep(1); if (!is()) console.error(`  HARNESS (m5b ${tag}): ${what}: not seen`); return is(); };
+    try {
+      st.stamps.set(k, { lastPollAt: T + 1 }); await st.stamps.written(); SAND.clearApplied('poll-stamps.log');
+      for (let i = 20; i < 26; i++) st.stamps.set(keyOf(i), { lastPollAt: T + i });   // past the bound: a side file
+      const landed = await until(() => st.stamps.stats().compactions > c0, 'the side file'); if (how === 'refused') failOn('poll-stamps.log', true); else SAND.die('poll-stamps.log');
+      st.stamps.set(k, { lastPollAt: T + 2 });
+      const met = await until(() => (how === 'refused' ? said.some((m) => /not folded/.test(m)) : st.stamps.stats().journal.folds > f0), 'the fold\'s end'); failOn('poll-stamps.log', false);
+      await st.stamps.written(); await until(() => !w.pending(st.stamps.log), 'the lines behind it');
+      const disk = FR.readStamps(dir).map;   // …as a start behind a kill reads it
+      return { landed, met, folds: st.stamps.stats().journal.folds - f0, at: ((disk.get(k) || {}).lastPollAt || 0) - T };
+    } finally { failOn('poll-stamps.log', false); w.stop(); }
+  };
+  const fr = await foldRun('foldrefused', 'refused', null);
+  ok(fr.landed && fr.met && fr.folds === 0 && fr.at === 2, `(m5b) A FOLD THE STORAGE REFUSED: what it took over goes behind the old lines at once — a kill then finds the newest note (${fr.at})`, fr);
+  const frc = await foldRun('foldrefused-c', 'refused', ['        if (foldOwed === out.fold) { foldOwed = null; again(); }', '        if (foldOwed === out.fold) foldOwed = null;']);
+  ok(frc.landed && frc.met && frc.at !== 2, `(m5b) CONTROL: nothing put back — a kill brings back the note of before (${frc.at}) — red`, frc);
+  const fd = await foldRun('foldlost', 'die', null);
+  ok(fd.landed && fd.met && fd.folds === 1 && fd.at === 2, `(m5b) A FOLD LOST WITH ITS THREAD is made again, whole (${fd.folds} fold, the newest note on the disk: ${fd.at})`, fd);
 
   // (m6) rollback: 2.369.414's reader
   const rollRun = async (tag, cut) => {
@@ -289,11 +314,12 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
     await sleep(AFTER_PACE_MS); await settle(w, st);
     for (let n = 0; n < 20; n++) { const k = keyOf((n * 101) % N); st.stamps.set(k, { lastPollAt: T + 8e6 + n }); last[k] = T + 8e6 + n; }   // under the bound: lines past the side file
     const diff = (m) => Object.entries(last).filter(([k, v]) => ((m.get(k) || {}).lastPollAt || null) !== v).length;
+    await st.stamps.written();
     const midRead = FR.readStamps(dir);
     const mid = { compactions: st.stamps.stats().compactions, journal: jLines(st), wrong: diff(midRead.map), aside: midRead.side.aside || null };
     st.close();
     const endRead = FR.readStamps(dir);
-    const r = { mid, end: { wrong: diff(endRead.map), journal: logBytes(st), aside: endRead.side.aside || null } };
+    const r = { mid, end: { wrong: diff(endRead.map), journal: diskBytes(st), aside: endRead.side.aside || null } };
     w.stop();
     return r;
   };

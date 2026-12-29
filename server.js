@@ -777,7 +777,7 @@ const memSampler = require('./src/server/memory-sampler.js').create({ onReading:
 // Server performance metrics — RSS/heap, event-loop lag, live session count. Every 5 min; names-and-numbers only, same ndjson ledger as everything else.
 {
   let lagProbeAt = Date.now();
-  let maxLagMs = 0;
+  let maxLagMs = 0, buffersOut = null;   // `buffersOut`: the look at the buffers' folder that is out, one at a time (主开发 r18912)
   setInterval(() => { // 1s cadence lag probe (cheap): drift beyond the interval = loop blocked
     const now = Date.now();
     const lag = now - lagProbeAt - 1000;
@@ -803,7 +803,7 @@ const memSampler = require('./src/server/memory-sampler.js').create({ onReading:
       }
       telemetry.record({ kind: 'metric', name: 'srv-subagent-watchers', value: watchers });
       telemetry.record({ kind: 'metric', name: 'srv-normalizer-msgs', value: normMsgs });
-      try { telemetry.record({ kind: 'metric', name: 'srv-buffer-files', value: fs.readdirSync(BUFFERS_DIR).length }); } catch {}
+      if (!buffersOut) buffersOut = fs.promises.readdir(BUFFERS_DIR).then((names) => telemetry.record({ kind: 'metric', name: 'srv-buffer-files', value: names.length })).catch(() => {}).finally(() => { buffersOut = null; });   // row B-e5ba: beside the loop (it stood on the thread every five minutes)
       if (_httpWin.n) {
         telemetry.record({ kind: 'metric', name: 'srv-http-reqs-5min', value: _httpWin.n });
         telemetry.record({ kind: 'metric', name: 'srv-http-avg-ms', value: Math.round(_httpWin.sum / _httpWin.n) });

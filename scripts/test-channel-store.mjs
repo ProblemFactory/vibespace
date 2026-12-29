@@ -1437,6 +1437,7 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
     const w0 = st.index.flushStats().writes, i0 = ino(st.indexFile);
     for (let p = 1; p <= 10; p++) { await quietPass(st, ['c1', 'c300', 'c599'], T + p * 5e3, inRow); st.index.flush(); }
     const fs1 = st.index.flushStats();
+    await st.stamps.written();
     const r = { writes: fs1.writes - w0, skipped: fs1.skipped, sameFile: ino(st.indexFile) === i0, lastOnDisk: fs.readFileSync(st.indexFile, 'utf8').includes(String(T + 50e3)), stamp: st.stamps.lane(st.index.peek('a/c300')).lastPollAt, disk: fs.readFileSync(st.indexFile, 'utf8') === JSON.stringify(st.index.snapshot(), RT, 1), journal: logLines(path.join(dir, 'poll-stamps.log')), jbytes: logBytes(path.join(dir, 'poll-stamps.log')) };   // 主开发 r2287 (3): the journal FILE, never the store's own counter
     st.close();
     return r;
@@ -1444,7 +1445,7 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
   const head = await quietRun(S, 'head', false);
   // B-360d unit 1 (line 267, 主开发 r2081): a quiet pass makes no journal line and owes the index nothing, so flush() asks no write
   // at all — the law judged: no index write, the inode kept, the stamp journal's lines (the equal-bytes skip is not met on this road — its own scene below)
-  ok(head.writes === 0 && gateOf(head.sameFile) && head.stamp === T + 50e3 && head.journal === 30, `⑭ ten passes that bring nothing (three rows each, the engine's own update shape): ${head.writes} index writes, the same file (inode kept), ${head.skipped} flushes skipped; the last stamp reads back through stamps.lane(); the journal FILE holds one line per stamp (poll-stamps.log read back: ${head.journal} lines, ${head.jbytes} bytes)`, JSON.stringify(head));
+  ok(head.writes === 0 && gateOf(head.sameFile) && head.stamp === T + 50e3 && head.journal >= 3 && head.journal <= 30, `⑭ ten passes that bring nothing (three rows each, the engine's own update shape): ${head.writes} index writes, the same file (inode kept), ${head.skipped} flushes skipped; the last stamp reads back through stamps.lane(); the journal FILE holds the three rows' stamps, those of one append a line a row (poll-stamps.log read back: ${head.journal} lines, ${head.jbytes} bytes)`, JSON.stringify(head));
   const headRow = await quietRun(S, 'head-inrow', true);
   ok(headRow.writes === 0 && headRow.stamp === T + 50e3 && verdictOf(headRow.disk), `⑭ a pass that still stamps the ROW (a write past the door) is healed where the row is serialized and at the update's end (主开发 r2081): ${headRow.writes} writes, the stamp taken into the side map, the file = the whole-file bytes`, JSON.stringify(headRow));
   const KEEP = ['  const s = JSON.stringify(value, INDEX_KEYS, 1);', '  const s = JSON.stringify(value, RUNTIME_KEYS, 1);'];
@@ -1456,14 +1457,14 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
   // channel-store-off-loop (.407 cure): THE ORDER LAW kept, its carrier changed — a healed stamp reaches the disk in the
   // JOURNAL (one synchronous append on the main thread, at the heal), before the index that no longer holds it is handed
   // to the writer's thread (was: the side file written first, inline). The control cuts that append.
-  const OWED = ['    if (took.length) journal(took);', '    if (took.length && false) journal(took);'];
+  const OWED = ['    if (took.length) noteLines(took);', '    if (took.length && false) noteLines(took);'];
   const LOADHEAL = ['if (healRow(k, conv[k])) healCount++; ', ''];   // r12339: the load's heal is healKeys' body (the open's, and the stepped read's landing's)
   const PRUNE = ['    if (!hasOwn(conv, k)) { stampMap.delete(k); return null; }\n', ''];   // B-360d: ONE helper for the sliced and the whole road
-  const BIRTH = ['      if (stampMap.delete(key)) { stampsDirty = true; stampSeq++; stampsSince.add(key); journal(key); }   // design 011 lane 2: a row born under a key that left keeps none of its stamps — B-360d (r4642 (3)): a change of that key for the compaction\'s window (its removal line kept by the fold)\n', ''];
+  const BIRTH = ['      if (stampMap.delete(key)) { stampsDirty = true; stampSeq++; stampsSince.add(key); noteLines(key); }   // design 011 lane 2: a row born under a key that left keeps none of its stamps — B-360d (r4642 (3)): a change of that key for the compaction\'s window (its removal line kept by the fold)\n', ''];
   const SAID = ['      else if (lost) warn(', '      else if (lost && false) warn('];
-  const JOURNAL = ['    journal(k);\n    stampsCompactIfDue();', '    stampsCompactIfDue();'];   // B-360d: the side file is the journal's compaction
+  const JOURNAL = ['    noteLines(k);   // B-360d: QUIET IS FREE', '    // B-360d: QUIET IS FREE'];   // B-360d: the side file is the journal's compaction
   const REPLAY = ['      if (Object.keys(st).length) stampMap.set(a[0], st); else stampMap.delete(a[0]);\n', ''];
-  const FOLD = ['    try { if (journalFd !== null) fs.ftruncateSync(journalFd, 0); else fs.truncateSync(stampsLog, 0); journalTorn = false; }', '    try { journalTorn = false; }'];   // the fold runs in the side file's LANDED callback (stampsWritten)
+  const FOLD = ['  function oweFold(after) {\n', '  function oweFold(after) { foldLanded(after); return;\n'];   // the fold is owed by the side file's LANDED callback (stampsWritten)
   const cuts = { KEEP, HEAL, HEAL2, SKIP, QUIET, CLOSE, OWED, LOADHEAL, PRUNE, BIRTH, SAID, JOURNAL, REPLAY, FOLD };
   const missing = Object.entries(cuts).filter(([, [from]]) => src.split(from).length !== 2).map(([k]) => k);
   ok(!missing.length, `⑭ CONTROL setup: the fourteen rules are where the controls cut them (missing: ${missing.join(', ') || 'none'})`);
@@ -1507,6 +1508,7 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
     await quietPass(st, ['c3', 'c7'], T + 1000, false);
     st.stamps.set('a/c9', { lastScanAt: T + 2000 });
     st.index.flush();
+    await st.stamps.written();
     const before = fs.existsSync(st.stamps.file), writesBefore = (st.stamps.stats() || {}).writes || 0;   // B-360d: a store with no side file writes one once its journal holds a line
     st.close();
     const logBytes = fs.existsSync(st.stamps.log) ? fs.statSync(st.stamps.log).size : 0;   // the journal, folded by close()'s write
@@ -1526,12 +1528,12 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
   ok(rf.c3 === T + 1000 && rf.logBytes > 0, `⑭ CONTROL: the side file written without the fold — every journal line stays behind it (${rf.logBytes} bytes, replayed again at every start, growing) — red`, JSON.stringify(rf));
 
   // THE JOURNAL: a process KILLED (SIGKILL, its own) after three passes' stamps and before the side file's first write
-  const killRun = (file, tag, { tear = false } = {}) => {
+  const killRun = async (file, tag, { tear = false } = {}) => {
     const dir = path.join(ROOT, `qk-${tag}`); fs.mkdirSync(dir, { recursive: true });
     const child = `(async () => { const M = require(${JSON.stringify(file)}); const st = M.createChannelStore({ dir: ${JSON.stringify(dir)}, log: { log() {}, info() {}, warn() {}, error() {} } });
       await st.index.update(() => { for (let i = 0; i < 40; i++) st.index.entry('a', 'c' + i).title = 't' + i; }); st.index.flush();
       for (let p = 1; p <= 3; p++) for (let i = 0; i < 40; i++) st.stamps.set('a/c' + i, { lastPollAt: ${T} + p * 1000 + i, walkStartedAt: ${T} + p * 1000 });
-      process.kill(process.pid, 'SIGKILL'); })()`;
+      await st.stamps.written(); process.kill(process.pid, 'SIGKILL'); })()`;   // what a kill takes before the writer's answer is polled once more (主开发 r18781)
     const k = spawnSync(process.execPath, ['-e', child], { encoding: 'utf8', timeout: 30e3 });
     if (tear) fs.appendFileSync(path.join(dir, 'poll-stamps.log'), '["a/c39",' + (T + 9000));   // a line the kill cut short
     const M = require(file);
@@ -1541,7 +1543,7 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
     const r = { signal: k.signal, side: fs.existsSync(re.stamps.file), exact: 0, walk: 0, torn: (re.stamps.stats().journal || {}).torn || 0, said: say.slice(n0).find((w) => /poll-stamps\.log/.test(w)) || '' };
     for (let i = 0; i < 40; i++) { if (g(i).lastPollAt === T + 3000 + i) r.exact++; if (g(i).walkStartedAt === T + 3000) r.walk++; }
     if (tear) {   // the next set after a torn tail starts on its own line, and a second kill keeps it
-      re.stamps.set('a/c0', { lastPollAt: T + 7000 });
+      re.stamps.set('a/c0', { lastPollAt: T + 7000 }); await re.stamps.written();
       const re2 = M.createChannelStore({ dir, log: slog });
       r.after = re2.stamps.get('a/c0').lastPollAt || null; r.torn2 = (re2.stamps.stats().journal || {}).torn;
       re2.close();
@@ -1549,13 +1551,13 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
     re.close();
     return r;
   };
-  const kh = killRun(path.join(REPO, 'src/channel-store.js'), 'head');
+  const kh = await killRun(path.join(REPO, 'src/channel-store.js'), 'head');
   ok(kh.signal === 'SIGKILL' && !kh.side && kh.exact === 40 && kh.walk === 40 && kh.torn === 0, `⑭ THE JOURNAL: a process killed (SIGKILL) after three passes' stamps, before the side file's first write — the next start reads all ${kh.exact} of 40 last poll instants back (walkStartedAt ${kh.walk}/40), no side file needed`, JSON.stringify(kh));
-  const kt = killRun(path.join(REPO, 'src/channel-store.js'), 'tear', { tear: true });
+  const kt = await killRun(path.join(REPO, 'src/channel-store.js'), 'tear', { tear: true });
   ok(kt.exact === 40 && kt.torn === 1 && gateOf(/1 line\(s\) unreadable/.test(kt.said)) && kt.after === T + 7000 && kt.torn2 === 1, `⑭ …a line the kill cut short is skipped, counted and said ("${kt.said.slice(0, 120)}"), its conversation keeping its older instant; the next stamp after it starts on its own line and survives a second kill`, JSON.stringify(kt));
-  const kj = killRun(cutFile('qk-nojournal', JOURNAL), 'c-nojournal');
+  const kj = await killRun(cutFile('qk-nojournal', JOURNAL), 'c-nojournal');
   ok(kj.signal === 'SIGKILL' && kj.exact === 0, `⑭ CONTROL: no journal (the side file alone: with no journal line its compaction never comes due, B-360d) — the same kill loses every stamp (${kj.exact} of 40 read back): each row "never polled" after the restart — red`, JSON.stringify(kj));
-  const kr = killRun(cutFile('qk-noreplay', REPLAY), 'c-noreplay');
+  const kr = await killRun(cutFile('qk-noreplay', REPLAY), 'c-noreplay');
   ok(kr.exact === 0, `⑭ CONTROL: the journal written but not replayed at the start — ${kr.exact} of 40 read back — red`, JSON.stringify(kr));
 
   // a legacy row (an index written before this lane) is read, said, and healed — its stamps reach the disk BEFORE the index
@@ -1568,6 +1570,7 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
     const n0 = say.length;
     const st = M.createChannelStore({ dir, log: slog });
     const read = st.stamps.lane(st.index.peek('a/l7')).lastPollAt;
+    await st.stamps.written();
     const jl = (() => { try { return fs.readFileSync(st.stamps.log, 'utf8').split('\n').filter(Boolean); } catch { return []; } })();   // BEFORE any index write
     await st.index.update(() => { st.index.entry('a', 'l1').title = 'changed'; });   // one real change: the index is written
     st.index.flush();

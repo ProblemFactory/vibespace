@@ -72,8 +72,8 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
     const m = new Module(CS_FILE, null); m.filename = CS_FILE; m.paths = Module._nodeModulePaths(path.dirname(CS_FILE)); m._compile(src, CS_FILE); return m.exports;
   };
   const T = Date.UTC(2026, 10, 21, 6, 0, 0);
-  const logBytes = (st) => { try { return fs.statSync(st.stamps.log).size; } catch { return 0; } };
-  const settle = async (w, st, ms = 4000) => { const end = performance.now() + ms; while (performance.now() < end && w.pending(st.stamps.file)) await sleep(25); };
+  const logBytes = (st) => st.stamps.stats().journal.length;   // on the disk, or handed to the writer (row B-e5ba)
+  const settle = async (w, st, ms = 4000) => { const end = performance.now() + ms; while (performance.now() < end && (w.pending(st.stamps.file) || w.pending(st.stamps.log))) await sleep(25); };   // the side file, and the journal's lines and its fold behind it (row B-e5ba)
   const TICK_MS = 10;
   const flying = (w, f) => !!(w.stats().find((s) => s.file === f) || {}).inflight;   // the writer's own fact: that file's write on its thread now
   { const CHA = fs.readFileSync(path.join(REPO, 'src/server/channels-auth.js'), 'utf8'), PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
@@ -121,7 +121,7 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
       failOn('poll-stamps.json', false);   // the storage heals: the writer's retry lands
       const last = first === 'pending' ? await Promise.race([pr.stamps, sleep(BOUND_MS).then(() => 'timeout')]) : first;
       const end2 = performance.now() + BOUND_MS;
-      while ((st.stamps.stats().compactions <= c0 || w.pending(st.stamps.file)) && performance.now() < end2) await sleep(DEB);
+      while ((st.stamps.stats().compactions <= c0 || (w.pending(st.stamps.file) || w.pending(st.stamps.log))) && performance.now() < end2) await sleep(DEB);
       if (st.stamps.stats().compactions <= c0) console.error(`  HARNESS (m8b ${tag}): no compaction landed within ${BOUND_MS} ms of the heal`);
       r = { failed, dropped, before, first, namesAtFirst, last, landedAfter: st.stamps.stats().compactions - c0, ...onDiskOf(st) };
     } finally { failOn('poll-stamps.json', false); }
@@ -165,7 +165,7 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
   // (m8d) A FAMILY HELD BETWEEN A PURGE's ASK AND THE WRITER's TURN (r4642 (2)). THE LAW (r17080): the purge answers true only where bytes made after its ask landed and no
   // name of the account is on the disk; whether the family is held by then does not say it. Which of the two writes comes first is MADE here, never waited for: the thread holds
   // the index's first write until the leg lifts it, and the side file's own next write is behind it (`made` false) or has its bytes already (`made`)
-  const NOLANDDOOR = ['    return W().durable(stampsFile).then((ok) => ok !== false && stampsLandedAfter >= ask, () => false);', '    return W().durable(stampsFile);'];   // stale-pins: kept (the RED control restores the tip's answer)
+  const NOLANDDOOR = ['    return W().durable(stampsFile).then((ok) => (ok === false ? false : foldOwed ? W().durable(stampsLog) : true)).then((ok) => ok !== false && stampsLandedAfter >= ask, () => false);', '    return W().durable(stampsFile);'];   // stale-pins: kept (the RED control restores the tip's answer)
   const NAMESSTAY = ['if (String(k).startsWith(pre)) { stampMap.delete(k); stampsDirty = true; purgedStamps = true; }', 'if (String(k).startsWith(pre)) { stampsDirty = true; purgedStamps = true; }'];
   const heldRun = async (tag, cut, { made = false } = {}) => {
     const dir = path.join(ROOT, `m-${tag}`); fs.mkdirSync(dir, { recursive: true });   // a fresh folder: the index read missing (its first write the exclusive create)
@@ -183,7 +183,7 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
       const inFlight = await seen('the index\'s first write on the thread', () => SAND.applied('index.json').includes('hold'));
       fs.writeFileSync(ixFile, '{"v":1,"conversations":{}}\n');   // the file that APPEARED (a late mount's) — its exclusive create will meet it
       if (made) stamped();   // the side file's first bytes are asked with the purge, in one turn: made after its ask, beside the index's write, and they wait for the thread
-      const d0 = onDiskOf(st), before = made ? d0.inSide || d0.inJournal : d0.inSide, c0 = st.stamps.stats().compactions, p = st.purgeAccount('gone');
+      const d0 = onDiskOf(st), before = made ? logBytes(st) > 0 && !!st.stamps.get('gone/g0') : d0.inSide, c0 = st.stamps.stats().compactions, p = st.purgeAccount('gone');
       const askedInFlight = flying(w, ixFile);   // the purge's ask (synchronous at its call) inside the index's flight
       const waits = !made || await seen('the side file\'s bytes, made and waiting', () => flying(w, st.stamps.file));
       SAND.unhold('index.json');
@@ -233,7 +233,7 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
       const pr = await st.purgeAccount('gone');
       const answer = await Promise.race([pr.stamps, sleep(BOUND_MS).then(() => 'timeout')]);
       const end = performance.now() + BOUND_MS;
-      while (w.pending(st.stamps.file) && performance.now() < end) await sleep(DEB);
+      while ((w.pending(st.stamps.file) || w.pending(st.stamps.log)) && performance.now() < end) await sleep(DEB);
       const lost = said.some((m) => /stopped \(it exited/.test(m));
       if (!lost) console.error(`  HARNESS (m8f ${tag}): the writer never said its thread stopped — the placed loss did not happen`);
       const sw = statOf(w, st.stamps.file), ss = st.stamps.stats();

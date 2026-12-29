@@ -428,18 +428,17 @@ console.log('⑤ a close of a written file says a failed close once (its code, w
   { const drift = (FILES['data/bin/pty-wrapper.js'] || '').replace('— what was written may not be on disk`); } catch { } } return null; };', '— it may be lost`); } catch { } } return null; };');
     const m = FALL.exec(drift); const fb = m ? new Function('fs', `return ${m[1]};`)(fs) : null; const got = []; if (fb) placed(() => fb(424242, 'a stand-in store', (l) => got.push(l)));   // eslint-disable-line no-new-func
     ok(drift !== FILES['data/bin/pty-wrapper.js'] && !!fb && got.length === 1 && got[0] !== WORDS, 'CONTROL (a fallback whose words drifted, in its text): it no longer says the helper\'s words — red', got); }
-  // THE SITES go through it (pins): the hub's two, the three wrappers' overwrite, the job's log rotation (its number forgotten), the CLI
+  // THE SITES go through it (pins): the hub's one, the three wrappers' overwrite, the job's log rotation (its number forgotten), the CLI
   const P = (f, re) => re.test(FILES[f] || '');
   const sites = {
     hosts: P('src/hosts.js', /\} finally \{ fh = await FC\.closeWrittenHandle\(fh, `the hosts delta \(\$\{path\.basename\(cachePath\)\}\)`, \(l\) => \{ closeFailed = true; console\.warn\(`\[hosts\] \$\{l\}`\); \}\); \}[^\n]*\n\s*if \(closeFailed\) return false;/),
-    channels: P('src/channel-store.js', /journalFd = FC\.closeWritten\(journalFd, 'the channels journal', \(l\) => warn\(`\[channels\] \$\{l\}`\)\);/),
     chat: P('data/bin/chat-wrapper.js', /\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, log\); \}/),
     codex: P('data/bin/codex-chat-wrapper.js', /\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, log\); \}/),
     pty: P('data/bin/pty-wrapper.js', /\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, \(l\) => \{ whole = false; log\(l\); \}\); \}[^\n]*\n\s*return whole \|\| !sure;/),
     job: P('data/bin/job-wrapper.js', /logFd = closeWritten\(logFd, "the job's log \(its rotation\)", \(l\) => \{ logOwed = l; \}\);/) && !/fs\.closeSync\(logFd\)/.test(FILES['data/bin/job-wrapper.js'] || '') && !/fs\.writeSync\(logFd, /.test((FILES['data/bin/job-wrapper.js'] || '').replace(/function logOpen\(\) \{[\s\S]*?\n\}\n/, '')),
     cli: P('data/bin/vibespace-channels', /if \(fh\) fh = await closeWrittenHandle\(fh, 'the attachment being saved', \(w\) => \{ closeSaid = w; \}\);\n\s*if \(closeSaid\) console\.error\(`vibespace-channels: \$\{closeSaid\}`\);/),
   };
-  ok(Object.values(sites).every(Boolean), '⑤ THE SITES go through the helper: the hosts delta, the channels journal, the chat / codex / pty wrappers\' overwrite in place (their own log), the job\'s log rotation (the number forgotten — a reopen that throws leaves none, never a closed one), the channels CLI\'s attachment (pins)', sites);
+  ok(Object.values(sites).every(Boolean), '⑤ THE SITES go through the helper: the hosts delta, the chat / codex / pty wrappers\' overwrite in place (their own log), the job\'s log rotation (the number forgotten — a reopen that throws leaves none, never a closed one), the channels CLI\'s attachment (pins)', sites);
   // a hub site DRIVEN: the hosts delta's close refused (placed) — said once in the journal by its name
   // (B-574d, 主开发 r15452: the delta is written off the loop, through a FileHandle — the refusal is that handle's own close)
   const { HostManager } = require(path.join(REPO, 'src/hosts.js'));
@@ -463,30 +462,14 @@ console.log('⑤ a close of a written file says a failed close once (its code, w
   ok(xd.landed === true && xd.said === 0, 'CONTROL (the hosts delta\'s old swallow, in a copy): its close refused and NOTHING said — red', xd);
 }
 
-// ── ⑤b ITS FOLLOW (round wrm8730fx, 主开发 r831): every road a PLACED close failure, never only a pin on its text — the channels
-// journal (a real store), a wrapper's in-place rewrite and the job log's rotation (each built from its own file's text), the channels
+// ── ⑤b ITS FOLLOW (round wrm8730fx, 主开发 r831): every road a PLACED close failure, never only a pin on its text — a wrapper's in-place rewrite and the job log's rotation (each built from its own file's text), the channels
 // CLI's attachment (the real CLI, a child, its FileHandle's close refused by a preload). REDs (in copies): each road's old line.
-console.log('⑤b every close road, driven: the channels journal, a wrapper\'s rewrite in place, the job log\'s rotation with a reopen that throws, the CLI\'s attachment');
+console.log('⑤b every close road, driven: a wrapper\'s rewrite in place, the job log\'s rotation with a reopen that throws, the CLI\'s attachment');
 {
   const FCm = require(path.join(REPO, 'src/fd-close.js'));
   const eio = () => Object.assign(new Error('EIO: a stand-in refused close'), { code: 'EIO' });
   const placed = (fn, refuse = () => true) => { const cs = fs.closeSync; let n = 0; fs.closeSync = function (fd, ...a) { if (refuse(fd)) { n++; throw eio(); } return cs.call(this, fd, ...a); }; try { return { r: fn(), n }; } finally { fs.closeSync = cs; } };
-  // THE CHANNELS JOURNAL: a real store, one stamp (the journal opens), its close refused for the journal's descriptor only
-  const CSREL = 'src/channel-store.js';
-  const journalScene = async (CS, tag) => {
-    const d = scratchDir('fdc-journal-' + tag); const warns = [];
-    const st = CS.createChannelStore({ dir: d, log: { warn: (...a) => warns.push(a.join(' ')), log() { } } });
-    await st.index.update(() => { st.index.entry('acct', 'c1', { create: true }); });
-    st.stamps.set('acct/c1', { lastPollAt: 1000 });
-    const jl = st.stamps.log;
-    const r = placed(() => st.close(), (fd) => { try { return fs.readlinkSync(`/proc/self/fd/${fd}`) === jl; } catch { return false; } });
-    return { refused: r.n, said: warns.filter((l) => /\[channels\] the channels journal: the file could not be closed \(EIO\) — what was written may not be on disk/.test(l)).length };
-  };
-  const js = await journalScene(require(path.join(REPO, CSREL)), 'real');
-  ok(js.refused === 1 && js.said === 1, '⑤b the channels journal, driven (a real store): its close refused (placed) is SAID once in the hub\'s journal by its name', js);
-  const XJ = mutantCopies('fdc-journal-swallow', REPO).load(CSREL, anchored(FILES[CSREL], /^ {4}journalFd = FC\.closeWritten\(journalFd, 'the channels journal'[^\n]*\n/m, '    if (journalFd !== null) { try { fs.closeSync(journalFd); } catch { } journalFd = null; }   // MUTANT: the old swallow\n', 'journal-swallow'), 'journal-swallow');
-  const xj = await journalScene(XJ, 'red');
-  ok(xj.refused === 1 && xj.said === 0, 'CONTROL (the journal\'s old swallow, in a copy): its close refused and NOTHING said — red', xj);
+  // (the channels journal has no descriptor on this thread since row B-e5ba: its lines are the store writer's)
   // A WRAPPER'S REWRITE IN PLACE (pty-wrapper's overwriteIfPresent, built from its own text): the session meta it rewrites
   const owOf = (src) => { const a = src.indexOf('function overwriteIfPresent('), b = src.indexOf('\n}\n', a) + 3; return new Function('fs', 'path', 'closeWritten', 'log', `${src.slice(a, b)}\nreturn overwriteIfPresent;`); };   // eslint-disable-line no-new-func
   const owScene = (src, tag) => {

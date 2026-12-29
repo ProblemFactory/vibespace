@@ -109,15 +109,17 @@ const returns = async (T) => {
   ok(J(sh) === '["","fault","fault","live",null,null]', 'the disk hangs at the opening: said after fifteen seconds, to a page that comes meanwhile too; and the cards come once it answers', sh); ok(shRed[1] === '', 'RED (nothing is said): an empty window for as long as it hangs', shRed); ok(meRed[2] === '', 'RED (who comes meanwhile hears nothing)', meRed);
   /** the finder of this computer: which look had no answer */
   const finds = async (T) => {
-    const C = conv(), at = { conv: C, cwd: '/srv/nobody' }, how = (more, of = { ...at }) => T.findFile(of, { wide: true, slowMs: 5, ...more }).then((x) => (x === undefined ? 'nobody knows' : x)), own = await how({ fsp: { access: () => new Promise(() => { }) } });
+    const C = conv(), at = { conv: C, cwd: '/srv/nobody' }, how = (more, of = { ...at }) => T.findFile(of, { wide: true, slowMs: 5, ...more }).then((x) => (x === undefined ? 'nobody knows' : x)), own = [], back = [], silent = { fsp: { access: () => new Promise((_, no) => { back.push(no); }) } };
+    for (let i = 0; i < 3; i++) own.push(await how(silent)); const asked = back.length; for (const no of back) no(new Error('ENOENT')); await new Promise((r) => setImmediate(r));
     let n = 0, free = null; const walk = { fsp: NONE, find: () => { n++; return new Promise((r) => { free = r; }); } }, out = [];
     for (let i = 0; i < 3; i++) out.push(await how(walk, at)); free('/srv/a-worktree/x.jsonl'); out.push(await how(walk, at));
-    return [own.endsWith(`-srv-nobody/${C}.jsonl`), out.join(), n, await how({ fsp: NONE, find: async () => null })];
+    return [own.every((x) => x.endsWith(`-srv-nobody/${C}.jsonl`)), asked, out.join(), n, await how({ fsp: NONE, find: async () => null })];
   };
   const NONE = { access: async () => { throw new Error('ENOENT'); } }, OWN_WALK = ['each look its own walk', 'const walk = walkOf(conv, () => find(conv, cwd, { known: other, fsp }))', 'const walk = Object.assign(find(conv, cwd, { known: other, fsp }).catch(() => null), { taken() { } })'], SLOW_NONE = ['a slow walk found none', 'await within(() => walk, undefined);', 'await within(() => walk, null);'];
-  const fd = await finds(REAL), fdRed = await finds(red(...OWN_WALK)), noRed = await finds(red(...SLOW_NONE));
-  ok(J(fd) === '[true,"nobody knows,nobody knows,nobody knows,/srv/a-worktree/x.jsonl",1,null]', 'its own folder gives no answer: the name its file should have; a walk through the others that gives none: nobody knows yet, and the next look waits for the same walk and takes its answer', fd);
-  ok(fdRed[2] === 4, 'RED (each look its own walk): each holds one of the hub\'s file threads for good', fdRed); ok(noRed[1].startsWith(',,'), 'RED (a slow walk found none): a file that stands there is said not to be', noRed);
+  const fd = await finds(REAL), fdRed = await finds(red(...OWN_WALK)), noRed = await finds(red(...SLOW_NONE)), oneRed = await finds(red('each look its own thread', "const lookOwn = require('./browser-env-line.js').looks();", 'const lookOwn = (file, read) => read();'));
+  ok(oneRed[1] === 3, 'RED (the bound ends the wait alone): three looks by a clock hold three of the hub\'s file threads', oneRed);
+  ok(J(fd) === '[true,1,"nobody knows,nobody knows,nobody knows,/srv/a-worktree/x.jsonl",1,null]', 'its own folder gives no answer: the name its file should have, and one look out there however often it is asked; a walk through the others that gives none: nobody knows yet, and the next look waits for the same walk and takes its answer', fd);
+  ok(fdRed[3] === 4, 'RED (each look its own walk): each holds one of the hub\'s file threads for good', fdRed); ok(noRed[2].startsWith(',,'), 'RED (a slow walk found none): a file that stands there is said not to be', noRed);
   /** …in a list: a folder of conversations stands on a disk that gives no answer, and then it does (`what`: with the file · with none · its terminal ended meanwhile · another window looks for it too, and the first one comes back after its list is gone) */
   const walks = async (T, what) => {
     let n = 0, free = null; const real = (_w, track) => ({ find: (f, o) => track(T.findFile(f, { ...o, slowMs: 5, fsp: NONE, find: () => { n++; return new Promise((r) => { free = r; }); } })) }), w = world(T, { real }), C = conv(), a = page(), fp = w.elsewhere(C); w.term('t1', { conv: C });

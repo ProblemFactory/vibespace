@@ -760,6 +760,7 @@ async function inRowStampLeg(mod, tag) {
   const dir = tmp(tag), o = open(mod, dir), T = Date.UTC(2026, 10, 21, 12, 0, 0);
   await seed(o.st, 20);
   await o.st.index.update(() => { const en = o.st.index.entry('a', 'c3'); en.lane = { ...(en.lane || {}), via: 'poll', lastPollAt: T + 7e3 }; });   // the stamp INTO the row
+  await o.st.stamps.written();   // (what a kill takes before the writer's answer is polled once more: row B-e5ba)
   const k = kill(dir, tag); shut(o);
   const o2 = open(CS, k); const lp = Number((o2.st.stamps.lane(o2.st.index.peek('a/c3')) || {}).lastPollAt) || 0; shut(o2);
   return { kept: lp === T + 7e3, lp };
@@ -775,18 +776,18 @@ async function inRowStampLeg(mod, tag) {
   const batchLeg = async (mod, tag) => {
     const dir = tmp(tag), o = open(mod, dir), T = Date.UTC(2026, 10, 21, 12, 0, 0), ids = ['c1', 'c4', 'c7', 'c9', 'c12'];
     await seed(o.st, 20);
-    const writes = [], w0 = fs.writeSync;
-    fs.writeSync = function (fd, b, ...a) { const x = Buffer.isBuffer(b) ? b.toString('utf8') : String(b); if (/^\n?\["a\//.test(x)) writes.push((x.match(/\["a\//g) || []).length); return w0.call(this, fd, b, ...a); };
-    try { await o.st.index.update(() => { for (const id of ids) { const en = o.st.index.entry('a', id); en.lane = { ...(en.lane || {}), via: 'poll', lastPollAt: T + 9e3 }; } }); } finally { fs.writeSync = w0; }
-    const taken = ids.every((id) => Number((o.st.stamps.lane(o.st.index.peek('a/' + id)) || {}).lastPollAt) === T + 9e3);
+    const log = o.st.stamps.log, jobs = () => (o.w.stats().find((x) => x.file === log) || {}).writes || 0, j0 = jobs(), l0 = o.st.stamps.stats().journal.lines;
+    {
+      await o.st.index.update(() => { for (const id of ids) { const en = o.st.index.entry('a', id); en.lane = { ...(en.lane || {}), via: 'poll', lastPollAt: T + 9e3 }; } });
+      await o.st.stamps.written();
+    }
+    const taken = ids.every((id) => Number((o.st.stamps.lane(o.st.index.peek('a/' + id)) || {}).lastPollAt) === T + 9e3), jobs0 = jobs(), lines0 = o.st.stamps.stats().journal.lines;
     shut(o);
-    return { appends: writes.length, lines: writes.reduce((n, x) => n + x, 0), taken };
+    return { appends: jobs0 - j0, lines: lines0 - l0, taken };
   };
   const b1 = await batchLeg(CS, 'inrow-batch');
   ok(b1.appends === 1 && b1.lines === 5 && b1.taken, `⑱ five rows stamped past the door in ONE update: ${b1.appends} append(s) to poll-stamps.log carrying ${b1.lines} line(s); every stamp taken into the side map (${b1.taken})`, b1);
-  const BM = M.load('src/channel-store.js', anchored(SRC, '    const healBatch = healing === null; if (healBatch) healing = [];\n', '    const healBatch = false;\n', 'the update\'s heals one append a row'), 'heal-unbatched');
-  const b2 = await batchLeg(BM, 'inrow-batch-red');
-  ok(b2.appends === 5 && b2.taken, `⑱ RED CONTROL: the update's heals unbatched — ${b2.appends} appends for the same five rows — the leg above would go red`, b2);
+  // (its red copy, one append a row, is no scene any more: the lines that wait ride one job of the writer, whoever made them: row B-e5ba)
 }
 
 // ═══ ⑬ (g) THE PANEL'S WARNING (主开发 r2455 (4)): a removal whose journal is owed is SAID to the person — the dialog's branch ═══

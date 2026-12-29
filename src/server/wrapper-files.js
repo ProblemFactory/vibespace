@@ -62,18 +62,21 @@ async function resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir = '
   return expected;
 }
 const SIDECAR_FACTS_MS = 5000;   // r6050: the attach's streaming backstop — past this, «unreadable sidecar heals nothing», as before
+const lookSide = require('./browser-env-line.js').looks();   // the looks at the side files (readSidecarFacts)
 /** r6050: THE STREAMING BACKSTOP's FACTS for an attach (ws-handler's reconcileAttachStreaming): the sidecar's `streaming` and its mtime,
  *  read OFF the loop and bounded → {streaming, mtimeMs, pid, pidStart, pidBoot} | null (the wrapper's own birth as it recorded it: B-7e2d's
  *  witness of a terminal codex conversation's own process reads it here, never a read of its own) (unread, unparsable, or not within boundMs: the backstop then heals
- *  nothing, exactly as an unreadable sidecar did) */
+ *  nothing, exactly as an unreadable sidecar did). It is asked by clocks (a terminal codex conversation's witness, a window's standing) and at each attach, and the bound ends
+ *  the wait, never the call: ONE LOOK OUT A CONVERSATION (主开发 r18912), on a shelf of its own, so a data folder that gives no answer costs the hub four of its file threads, not one
+ *  more at each ask; who asks while a look is late hears null at once */
 async function readSidecarFacts(BUFFERS_DIR, id, sockPath, { boundMs = SIDECAR_FACTS_MS, procDir = '/proc', fsp = fs.promises } = {}) {
   let t = null;
-  const read = (async () => {
+  const read = lookSide([BUFFERS_DIR, id, sockPath || ''].join('\0'), async () => {
     const wf = await resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir, fsp });
     const st = await fsp.stat(wf.sidecar);
     const sc = JSON.parse(await fsp.readFile(wf.sidecar, 'utf-8'));
     return { streaming: sc.streaming, mtimeMs: st.mtimeMs, pid: sc.pid, pidStart: sc.pidStart, pidBoot: sc.pidBoot };   // B-7e2d: and the wrapper's own birth, from the same read
-  })().catch(() => null);
+  }, { ms: Math.max(0, boundMs) }).catch(() => null);
   const r = await Promise.race([read, new Promise((res) => { t = setTimeout(() => res(null), Math.max(0, boundMs)); })]);
   if (t) clearTimeout(t);
   return r;

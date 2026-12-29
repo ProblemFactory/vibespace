@@ -37,7 +37,7 @@
  *
  * ONE door of the product runs a look on it, the spend guard's (src/server/spend-guard.js, handed by the pool engine): over the facts of a turn nobody
  * typed (`factsOf`), and for whoever sends that turn and asks first whom it bills (`looked`). ONE decides on it, the pools' pass, whose own snapshot for the
- * device is a look too (src/server/usage-pool-engine.js); and a move looks so at the sign-in it has just read again (src/accounts.js `_signedInNow`). Class ENGINE. Gates: scripts/test-known-picture.mjs, scripts/test-spend-looks.mjs, scripts/test-pass-known.mjs.
+ * device is a look too (src/server/usage-pool-engine.js); and a move looks so at the sign-in it has just read again (src/accounts.js `_signedInNow`). The accounts list SHOWS by one, who can start here, however old (`verdictsHere`). Class ENGINE. Gates: scripts/test-known-picture.mjs, scripts/test-spend-looks.mjs, scripts/test-pass-known.mjs.
  */
 const path = require('path');
 const RR = require('./run-reads.js');

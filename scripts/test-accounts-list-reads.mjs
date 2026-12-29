@@ -11,6 +11,7 @@
 //   ③ a start: every row «not read yet» (never «signed out»), ONE broadcast when the reads land
 //   ④ a writer sets the facts in its own step: a sign-in, then the very next list (no wait) shows it; a switch, at once
 //   ⑤ THE DECISION ROAD: unknown decides nothing; confirmed within its bound; a person's act reads now; a dead share by name
+//   ⑩ A PAGE'S ASK (GET /api/accounts): the rows, the machine's own sign-in and who can start here, no file asked on the thread (row B-e5ba)
 //   ⑥ the census: each reader of a row's sign-in fields is a row of one kind (DISPLAY / TURN / PERSON / TIMER), pinned in its file
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 import { createRequire } from 'node:module';
@@ -39,9 +40,9 @@ const STALL_MS = 2;   // placed; the number at 60 ms: the header
 
 // ── the synchronous road's placed stall + its count (only paths under the stand-in's data dir) ─────────────────────────────
 const SYNC = ['openSync', 'readFileSync', 'statSync', 'lstatSync', 'readlinkSync', 'realpathSync', 'existsSync', 'readdirSync', 'accessSync'];
-const syncAsks = { n: 0, stall: false, by: new Map() };
+const syncAsks = { n: 0, stall: false, by: new Map(), also: null };   // `also`: whose asks count beside the data folder's (⑩: all of the stand-in, its home too)
 const sab = new Int32Array(new SharedArrayBuffer(4));
-const under = (p) => typeof p === 'string' && p.startsWith(DATA);
+const under = (p) => typeof p === 'string' && (p.startsWith(DATA) || (!!syncAsks.also && p.startsWith(syncAsks.also)));
 const ORIG = {};
 for (const name of SYNC) {
   const orig = fs[name]; ORIG[name] = orig;
@@ -475,7 +476,7 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
   for (const id of [LA, LB, CA, CB]) amL.displayRefresh(id);
   await amL.displaySettled();
   let mClaude = emailOf(81), mCodex = 'ca@example.test';
-  amL.subscriptionStatus = () => ({ loggedIn: true, email: mClaude });
+  amL.machineLogin = amL.subscriptionStatus = () => ({ loggedIn: true, email: mClaude });
   amL.codexGlobalStatus = () => ({ loggedIn: true, email: mCodex });
   const uroutes = {};
   const cacheL = path.join(LD, 'data', 'usage-cache'); fs.mkdirSync(cacheL, { recursive: true });
@@ -508,7 +509,7 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
     const XB = amM.createCodexSubscription({ name: 'Merge Cx B' }).id; cxOn(XB, 'xb@example.test');
     for (const id of [MA, MB, XA, XB]) amM.displayRefresh(id);
     await amM.displaySettled();
-    amM.subscriptionStatus = () => ({ loggedIn: true, email: emailOf(91) });
+    amM.machineLogin = amM.subscriptionStatus = () => ({ loggedIn: true, email: emailOf(91) });
     amM.codexGlobalStatus = () => ({ loggedIn: true, email: 'xa@example.test' });
     const cacheM = path.join(MD, 'data', 'usage-cache'); fs.mkdirSync(cacheM, { recursive: true });
     const machineFile = path.join(MD, 'data', 'usage-cache.json');
@@ -652,6 +653,46 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
   ck(`(d) B-5279: the door refused BY THE ROW «refresh-off»: the attempt is given back — no failure booked (${off.probes.length} asks over two ticks)`, off.probes.length === 2, JSON.stringify({ off: off.probes.length }));
 }
 
+// ── ⑩ the list's answer to a page (row B-e5ba, lane hub-loop-stalls, 主开发 r18781) ──
+console.log('\n⑩ GET /api/accounts — the rows, the machine\'s own sign-in and who can start here, and no file asked on the thread:');
+{
+  const { accountsAnswer } = require(path.join(REPO, 'src/routes/account-tails.js')), login = path.join(HOME, '.claude', '.credentials.json'), own = path.join(HOME, '.claude.json');
+  const KEY = (n) => ['sk', 'ant', 'stand', 'in', String(n).repeat(8)].join('-'), homeOf = (i, key = null) => { fs.mkdirSync(path.dirname(login), { recursive: true });
+    fs.writeFileSync(login, JSON.stringify({ claudeAiOauth: { accessToken: `${ACCESS}-home-${i}` } })); fs.writeFileSync(own, JSON.stringify({ oauthAccount: { emailAddress: emailOf(i), organizationName: 'Org ' + i }, ...(key ? { primaryApiKey: key } : {}) })); };
+  const dir = () => fs.mkdtempSync(path.join(ROOT, 'page-')), world = async (AM = AccountManager, D = dir()) => {
+    const am = new AM({ dataDir: D, safeFs: door }), ids = [0, 1, 2].map((i) => { const { id } = am.createSubscription({ name: 'Page ' + i }); if (i < 2) signIn(am, id, 200 + i); return id; });
+    for (const id of ids) am.displayRefresh(id); await am.displaySettled(); const { id: pool } = am.createPool({ name: 'Page pool', members: ids.slice(0, 2) }); am.setPoolTarget(pool, ids[1]); await am.displaySettled(); return { am, ids, pool, D }; };
+  /** a page's ask, as the route answers it → the answer, and how many files under the data folder or the home it asked on the thread */
+  const wide = async (fn) => { syncAsks.also = ROOT; const n0 = syncAsks.n; try { const out = await fn(); return { out, n: syncAsks.n - n0 }; } finally { syncAsks.also = null; } };
+  const asked = (am, o) => wide(async () => { const machine = o === null ? null : await am.machineLoginNow(o); return accountsAnswer({ accounts: am, machine }); });
+  homeOf(300, KEY(3)); const w = await world(), { am, ids, pool } = w, a = await asked(am);
+  ck('no file is asked on the thread, of the data folder or of the home', a.n === 0, String(a.n));
+  ck('…the machine\'s own sign-in and its console key as its files say them, no tail of the key beside the list', a.out.subscription.loggedIn === true && a.out.subscription.email === emailOf(300) && a.out.subscription.org === 'Org 300' && a.out.cliKey.present === true && a.out.cliKey.imported === false && !JSON.stringify(a.out).includes('3'.repeat(8)), JSON.stringify([a.out.subscription, a.out.cliKey]));
+  const at0 = await wide(() => [...ids, pool].map((id) => am.evaluateOnHost(am.get(id), null, {})));   // what the release's list asked of the data folder, and its answers
+  ck(`…who can start here is what a start is told (${at0.n} asks on the thread for that)`, at0.n >= 5 && JSON.stringify([...ids, pool].map((id) => a.out.verdicts[id])) === JSON.stringify(at0.out) && at0.out[0].usable && !at0.out[2].usable && at0.out[3].usable, JSON.stringify([a.out.verdicts, at0.out]));
+  const nt = await wide(() => am.cliUnmeasuredMembers({ shown: true })), nd = await wide(() => am.cliUnmeasuredMembers());
+  ck(`the minute's notice of members that wait for the check of a new program asks no file either; who decides by the same list asks them (${nd.n})`, nt.n === 0 && nd.n >= 2 && JSON.stringify(nt.out) === JSON.stringify(nd.out), JSON.stringify([nt, nd]));
+  const old = await asked(am, null); ck(`the control: with the machine's sign-in read where the list is made, ${old.n} files of the home on the thread`, old.n === 3 && JSON.stringify([old.out.subscription, old.out.cliKey]) === JSON.stringify([a.out.subscription, a.out.cliKey]), String(old.n));
+  homeOf(301); const b = await asked(am); ck('another sign-in there is in the very next answer, and a key that is gone', b.n === 0 && b.out.subscription.email === emailOf(301) && b.out.cliKey.present === false, JSON.stringify([b.out.subscription, b.out.cliKey]));
+  homeOf(301, KEY(4)); await asked(am); fs.writeFileSync(own, '{"primaryApi'); const torn = await asked(am); ck('a file a CLI is writing is no sight of a key: the one seen last stands', torn.out.cliKey.present === true && torn.out.subscription.loggedIn === true, JSON.stringify(torn.out.cliKey)); homeOf(301);
+  await asked(am); const fresh = await world(), hold = door.holdMs; door.deadUnder.add(HOME); door.holdMs = 150;
+  const away = await asked(am, { mostMs: 20 }); ck('a home that does not answer holds the answer so long as it was told, and it says what was known last', away.n === 0 && away.out.subscription.email === emailOf(301), JSON.stringify(away.out.subscription));
+  await am.displaySettled(); const still = await asked(am, { mostMs: 5000 }); ck('…and so it does once the read has ended without an answer', still.n === 0 && still.out.subscription.email === emailOf(301), JSON.stringify(still.out.subscription));
+  const none = await asked(fresh.am, { mostMs: 20 }); ck('…one that never answered: nobody is signed in, as for a file that cannot be read, and the thread asks nothing', none.n === 0 && none.out.subscription.loggedIn === false && none.out.cliKey.present === false, JSON.stringify(none.out.subscription));
+  await am.displaySettled(); await fresh.am.displaySettled(); door.deadUnder.delete(HOME); door.holdMs = hold;
+  const again = await asked(am); fs.rmSync(login); const gone = await asked(am); ck('it answers again, and a sign-in that is gone is gone', again.out.subscription.loggedIn === true && gone.out.subscription.loggedIn === false && gone.out.subscription.email === null, JSON.stringify([again.out.subscription, gone.out.subscription]));
+  const start = new AccountManager({ dataDir: w.D, safeFs: door }), cold = accountsAnswer({ accounts: start, machine: { subscription: {}, cliKey: {} } });
+  ck('at a start a folder not read yet has no verdict, never «signed in nowhere»', ids.every((id) => !(id in cold.verdicts)) && cold.accounts.length === 4, JSON.stringify(cold.verdicts));
+  const MP = mutantCopies('acctpage', REPO), F = 'src/accounts.js', S = fs.readFileSync(path.join(REPO, F), 'utf8'), red = async (from, to, tag) => world(MP.load(F, anchored(S, from, to), tag).AccountManager);
+  const r1 = await red('const look = PICTURE.known(() => this.evaluateOnHost(this.get(id), null, {}), { mostMs: Infinity });', 'const look = { value: this.evaluateOnHost(this.get(id), null, {}), missing: [] };', 'verdicts-from-files'), x1 = await asked(r1.am);
+  ck(`a copy whose verdicts ask the files is caught (${x1.n} on the thread)`, x1.n >= 5, String(x1.n));
+  const r2 = await red('if (!look.missing.length) out[id] = look.value;', 'out[id] = look.value;', 'unknown-is-signed-out'), cold2 = accountsAnswer({ accounts: new r2.am.constructor({ dataDir: r2.D, safeFs: door }), machine: { subscription: {}, cliKey: {} } });
+  ck('…and one that takes «not known» for an answer', r2.ids.some((id) => cold2.verdicts[id] && cold2.verdicts[id].usable === false), JSON.stringify(cold2.verdicts));
+  homeOf(302); const r3 = await red("{ after: this._display.clock(), keep: () => null, urgent: true });\n    await Promise.race(", "{ after: 0, keep: () => null, urgent: true });\n    if (!this._machineLogin) await Promise.race(", 'answers-from-before'); await asked(r3.am); homeOf(303); const x3 = await asked(r3.am);
+  ck('…and one that answers with what it knew before the ask', x3.out.subscription.email === emailOf(302), JSON.stringify(x3.out.subscription));
+  for (const o of [w, fresh, r1, r2, r3]) { await o.am.displaySettled(); o.am.close(); } start.close();
+}
+
 // ── ⑥ the census ─────────────────────────────────────────────────────────────────────────────────────────────────────
 console.log('\n⑥ the census — each reader of a row\'s sign-in fields, one kind (DISPLAY / TURN / PERSON / TIMER):');
 // ── ⑨ the expiry sweep's TWO instants (主开发 r2067): the settle's `since` (what the decision road may read) is not the ledger's
@@ -728,7 +769,8 @@ const CENSUS = [
   { f: 'src/usage-routes.js', kind: 'PERSON', who: '⟳ and the tick\'s pick (refreshViaCliPanel), what a press may begin at (ownPanel) + the token road\'s same-account email', has: ['await accounts.signinFactsNow([key])', 'probeEligibility(accounts.decisionRowOf(key, { since })) === PROBEABLE', 'await accounts.signinFactsNow(compared)', 'const rowsNow = accounts.decisionList({ since }).accounts || [];'], unread: 'read now, awaited', unreadable: 'refused by name, no spawn, never «re-login»' },
   { f: 'src/server/auto-cli-loop.js', kind: 'TIMER', who: 'the automatic usage read\'s tick', has: ['await d.accounts.signinFactsSettled();', 'd.accounts.decisionList({ since: factsSince })', 'probeEligibility(a) === SIGNIN_UNKNOWN) continue;', 'if (ticking) return;'], not: ['d.accounts.list().accounts'], unread: 'NO probe this tick', unreadable: 'NO probe this tick' },   // stale-pins: kept — `not` checks the release's read is GONE
   { f: 'src/server/login-expiry-watch.js', kind: 'TIMER', who: 'the login-expiry sweep (its notices)', has: ['accounts.decisionLoginStateOf(a.id, t, ', 'accounts.signinFactsSettled()', 'sweep({ since: settled && settled.since })'], not: ['accounts.loginStateOf(a.id, t)'], unread: 'no notice, no retraction', unreadable: 'no notice, no retraction' },   // stale-pins: kept — `not` checks the release's read is GONE
-  { f: 'src/usage-routes.js', kind: 'TIMER', who: 'the machine login\'s link and merge (ingestPassiveUsage)', has: ['const dec = accounts.decisionList().accounts || [];', 'const gid = linkUndecided ? null : _usageGlobalLink.accountId;', 'const gid = _codexLinkUndecided ? null : _codexUsageGlobalLink.accountId;', 'const ingestConfirmed = () => accounts.signinFactsSettled()'], unread: 'no link decided, no merge', unreadable: 'no link decided, no merge' },
+  { f: 'src/accounts.js', kind: 'DISPLAY', who: 'who can start here, beside the list\'s rows (verdictsHere, row B-e5ba)', has: ['const look = PICTURE.known(() => this.evaluateOnHost(this.get(id), null, {}), { mostMs: Infinity }); if (!look.missing.length)'], unread: 'no verdict', unreadable: 'no verdict' },
+  { f: 'src/usage-routes.js', kind: 'TIMER', who: 'the machine login\'s link and merge (ingestPassiveUsage)', has: ['const dec = accounts.decisionList().accounts || [];', 'const gid = linkUndecided ? null : _usageGlobalLink.accountId;', 'const gid = _codexLinkUndecided ? null : _codexUsageGlobalLink.accountId;', 'const ingestConfirmed = () => Promise.all([accounts.signinFactsSettled().catch(() => null), machineLoginSeen()])'], unread: 'no link decided, no merge', unreadable: 'no link decided, no merge' },
   { f: 'src/server/usage-pool-engine.js', kind: 'TIMER', who: 'the boot / hourly / manual identity repair (the rows it keys on)', has: ['accounts.decisionList(since != null ? { since } : {})'], unread: 'no email: never grouped by one', unreadable: 'the same' },
   { f: 'server.js', kind: 'TIMER', who: 'the boot and hourly repairs await the facts first', has: ["repairIdentityAnchors('boot', { since: settled && settled.since })", "repairIdentityAnchors('hourly', { since: settled && settled.since })"], unread: '—', unreadable: '—' },
   { f: 'src/usage-routes.js', kind: 'PERSON', who: 'the manual identity repair (a person\'s press: read now, bounded, at the head of the queue)', has: ['settled = await accounts.signinFactsNow(null)', "repairIdentityAnchors('manual', { since: settled && settled.since })"], unread: 'read now within the person\'s bound', unreadable: 'no email: never grouped by one' },

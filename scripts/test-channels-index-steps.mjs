@@ -115,6 +115,7 @@ try {
   ok(hA.healed === hB.healed && hA.healed > 0 && hA.keys === hB.keys, `④ the same heal of the rows' old poll times (${hA.healed} healed, ${hA.keys} keys)`, { hA, hB });
   // r12632 R1: what the two roads leave ON DISK — the stamps journal (poll-stamps.log) carries the heal's poll times on both
   const stampLines = (d) => { try { return fs.readFileSync(path.join(d, 'poll-stamps.log'), 'utf8').split('\n').filter(Boolean).sort(); } catch { return []; } };
+  await stA.stamps.written(); await stB.stamps.written();   // the heal's lines are the writer's (row B-e5ba)
   const jA = stampLines(A), jB = stampLines(B);
   ok(jB.length > 0 && JSON.stringify(jA) === JSON.stringify(jB), `④ the same stamps journal ON DISK (poll-stamps.log: ${jA.length} lines read in steps, ${jB.length} read at the creation) — the heal's poll times journaled at the landing as at the creation`, { jA: jA.length, jB: jB.length });
   await stA.index.update((x) => { x.stepsLeg = { at: 1 }; });
@@ -134,6 +135,7 @@ try {
     const w1 = SW.create({ log: quiet }), s1 = rHeal.createChannelStore({ dir: D, log: quiet, writer: w1, indexSteps: true });
     await s1.index.read();
     const w2 = SW.create({ log: quiet }), s2 = CS.createChannelStore({ dir: E, log: quiet, writer: w2 });
+    for (const st of [s1, s2]) await st.stamps.written();   // (the lines go by the writer: row B-e5ba)
     const a1 = stampLines(D), a2 = stampLines(E);
     ok(a2.length > 0 && a1.length === 0, `RED (the heal's end before the swap — 5fd42c793's order): the stepped road's stamps journal holds ${a1.length} lines where the read at the creation holds ${a2.length} — ④'s disk compare above is red on it`, { a1: a1.length, a2: a2.length });
     try { s1.close(); } catch { } try { s2.close(); } catch { } try { w1.stop(); } catch { } try { w2.stop(); } catch { }

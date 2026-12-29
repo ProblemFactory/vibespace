@@ -346,7 +346,7 @@ console.log('⑨ the wiring');
   const src = (d) => fs.readdirSync(path.join(REPO, d), { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('vendor')).map((f) => path.join(d, f));
   const files = [...src('src'), 'server.js'], who = (word) => files.filter((f) => read(f).includes(word));
   const runs = who('/known-picture.js').flatMap((f) => [...read(f).matchAll(/(?:known-picture\.js'\)|\bKP|\bPICTURE)\.known\(/g)].map(() => f));
-  ok(same(runs.sort(), ['src/accounts.js', 'src/server/usage-pool-engine.js', 'src/server/usage-pool-engine.js']), 'three doors of the product run a look on it: the engine\'s, handed to the spend guard; its snapshot of a pool for the device, made in a decision; a move\'s, of the sign-in it has just read again (row B-f8f8)', runs);
+  ok(same(runs.sort(), ['src/accounts.js', 'src/accounts.js', 'src/accounts.js', 'src/server/usage-pool-engine.js', 'src/server/usage-pool-engine.js']), 'five doors of the product run a look on it: the engine\'s, handed to the spend guard; its snapshot of a pool for the device, made in a decision; a move\'s, of the sign-in it has just read again (row B-f8f8); the accounts list\'s, who can start here, and the minute\'s notice of members that wait for a check (row B-e5ba)', runs);
   const decides = who('/known-picture.js').flatMap((f) => [...read(f).matchAll(/(?:\bKP|\bPICTURE)\.decided\(/g)].map(() => f));
   ok(same(decides, ['src/server/usage-pool-engine.js']), '…and one decides on it: the engine\'s onWhatIsKnown', decides);
   const says = files.filter((f) => { const s = read(f), m = /(\w+) = require\('[./]*\/known-picture\.js'\)/.exec(s); return s.includes("/known-picture.js').keeps(") || (!!m && s.includes(`${m[1]}.keeps(`)); }).sort();

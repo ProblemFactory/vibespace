@@ -360,7 +360,8 @@ try {
     const cutAt = async (X) => {
       const real = globalThis.setTimeout; let fire = null;
       globalThis.setTimeout = (fn, ms, ...a) => (ms === BOUND ? ((fire = fn), real(() => { }, 0)) : real(fn, ms, ...a));
-      try { return await read(X, held(() => { fire(); return new Promise((res) => setImmediate(() => res({ bytesRead: 0 }))); })); } finally { globalThis.setTimeout = real; }
+      let shut = null; const over = new Promise((r) => { shut = r; }), open = held(() => { fire(); return new Promise((res) => setImmediate(() => res({ bytesRead: 0 }))); });   // …and that read is home before the next one is asked (one read out a file)
+      try { return await read(X, async (f) => { const h = await open(f); return { ...h, close: () => h.close().finally(() => setImmediate(shut)) }; }); } finally { globalThis.setTimeout = real; await over; }
     };
     const said1 = (x) => [x.reason && x.reason.code, x.retry === true, x.level, x.named, x.cli, x.evidence.namesCut || null];
     const cutT = await cutAt(CAT), cutE = await read(CAT, fails), whole = await read(CAT, null);
@@ -802,17 +803,24 @@ try {
     ok(ec.state === 'unreadable' && !w.ok && w.parsed <= CMC.START_TRIES && w.spent <= CMC.PARSE_BUDGET + text.length, `a crafted file (11 nested openings before the anchor, ~520 KB never closing): refused (${ec.reason.code}) after ${w.parsed} of ${w.candidates} starts and ${w.spent} characters parsed (the bound: ≤ ${CMC.START_TRIES} starts, ${CMC.PARSE_BUDGET} characters + one window)`, JSON.stringify({ parsed: w.parsed, spent: w.spent }));
     const ai = text.indexOf(CMC.ANCHOR), opens = [...text.slice(Math.max(0, ai - 4096), ai)].filter((c) => c === '{').length;
     red(opens >= 11 && opens * (text.length - ai) > 4 * CMC.PARSE_BUDGET, `r1's tip parsed EVERY opening within 4 KB before the anchor (up to 64) to the window's end: ${opens} × ~${Math.round((text.length - ai) / 1000)} KB here (it held the loop 339–364 ms)`);
-    const never = () => new Promise(() => { });
+    // an open that gives no answer until this suite lets it (`home`); `opened`: how many stand or stood there
+    let opened = 0, back = null; const never = () => { opened++; return new Promise((_, no) => { back = () => no(Object.assign(new Error('the disk is back'), { code: 'ESTALE' })); }); }, home = async () => { back(); for (let k = 0; k < 3; k++) await new Promise((r) => setImmediate(r)); };
     const en = await CAT.readBinary(cli900, { open: never, timeoutMs: 20 });
     ok(en.state === 'unreadable' && en.reason.code === 'timeout' && en.retry === true, 'a read whose open never returns (a FIFO swapped in): bounded by the read\'s own timeout (20 ms here, READ_TIMEOUT_MS in the hub) — `timeout`, marked to try again', JSON.stringify(en.reason));
+    // 主开发 r18912: ONE READ OUT A FILE. The bound ends the wait, never the open: asked again while it stands there, a file is not opened a second time
+    const twice = async (X) => { opened = 0; const l = []; for (let k = 0; k < 3; k++) l.push(await X.readBinary(cli900, { open: never, timeoutMs: 20 })); const n = opened; await home(); return { n, codes: l.map((e) => `${e.reason && e.reason.code} ${e.retry === true}`).join() }; };
+    await home(); const tw = await twice(CAT), after900 = await CAT.readBinary(cli900, {}), twRed = await twice(mutantCopies('cunn-one-read', ROOT).load('src/server/cli-model-catalog.js', anchored(fs.readFileSync(path.join(ROOT, 'src/server/cli-model-catalog.js'), 'utf8'), 'if (lateReads.has(file)) {', 'if (false) {', 'one-read'), 'one-read'));
+    ok(tw.n === 1 && tw.codes === 'timeout true,timeout true,timeout true' && after900.state === 'read', 'three ticks over a disk that does not answer: one open stands there, each tick says «not read, try again», and once it is home the file is read', JSON.stringify([tw.n, tw.codes, after900.state]));
+    red(twRed.n === 3 && twRed.codes === tw.codes, 'the bound ends the wait alone: one more open, and one more of the hub\'s file threads, at each tick', JSON.stringify([twRed.n, twRed.codes]));
     const nd = path.join(dir, 'fifo-standin'); fs.mkdirSync(nd, { recursive: true });
     const ed = await CAT.readBinary(nd, {});
     ok(gateOf(ed.reason) && ed.reason.code === 'not-a-file' && ed.retry === true, 'a path that is not a regular file when opened: refused by name (not-a-file), never read');
     const cli903 = fakeCli({ version: '2.1.903', builtAt: '2026-12-04T00:00:00Z', catalog: NEW });
     const p1 = CAT.noteBinary({ cmd: cli903, version: '2.1.903', dataDir: path.join(dir, 'data'), which: (c) => c, open: never, timeoutMs: 20 });
     const r1 = await p1; // bounded by the read's own timeout: a stuck open never holds the chain
-    const r2 = await CAT.noteBinary({ cmd: cli903, version: '2.1.903', dataDir: path.join(dir, 'data'), which: (c) => c });
-    ok(gateOf(r1) && r1.retry === true && gateOf(r2) && r2.state === 'read', 'the stuck read blocks nothing after it: the next tick reads the same binary', JSON.stringify([r1 && r1.reason, r2 && r2.state]));
+    const tick = () => CAT.noteBinary({ cmd: cli903, version: '2.1.903', dataDir: path.join(dir, 'data'), which: (c) => c });
+    const rs = await tick(), ro = await CAT.noteBinary({ cmd: cli900, version: '2.1.900', dataDir: path.join(dir, 'data'), which: (c) => c }); await home(); const r2 = await tick();
+    ok(gateOf(r1) && r1.retry === true && gateOf(rs) && rs.retry === true && gateOf(ro) && ro.state === 'read' && gateOf(r2) && r2.state === 'read', 'the stuck read blocks nothing after it: another binary is read at once, the same one at the first tick after its open came back', JSON.stringify([r1 && r1.reason, rs && rs.reason, ro && ro.state, r2 && r2.state]));
     await note(cli900, '2.1.900');
   }
 
@@ -848,10 +856,12 @@ try {
     const eb = await CAT.readBinary(fakeCli({ version: '2.1.907', builtAt: '2026-12-08T00:00:00Z', catalog: big }), {});
     ok(eb.state === 'unreadable' && eb.reason.code === 'literal-long' && !eb.retry, 'a catalog larger than the bound (~650 KB) is refused as `literal-long` — not unterminated-string / bad-key — and kept as a content verdict', JSON.stringify(eb.reason));
     // small r2 (2): realpath / stat inside the bound — one that never answers leaves no later tick pending
-    const hang = () => new Promise(() => { });
-    const rp = await CAT.noteBinary({ cmd: cli900, version: '2.1.900', dataDir: d2, which: (c) => c, fsx: { realpath: hang }, timeoutMs: 20 });
+    let looked = 0, letGo = null; const hang = () => { looked++; return new Promise((_, no) => { letGo = () => no(new Error('the disk is back')); }); };
+    const ask900 = () => CAT.noteBinary({ cmd: cli900, version: '2.1.900', dataDir: d2, which: (c) => c, fsx: { realpath: hang }, timeoutMs: 20 });
+    const rp = await ask900(); await ask900(); const looks900 = looked;
     const after = await CAT.noteBinary({ cmd: locked, version: '2.1.904', dataDir: d2, which: (c) => c });
-    ok(rp === null && gateOf(after) && after.state === 'read', 'a realpath that never answers is bounded (null, nothing stored) and the next tick for another binary proceeds');
+    letGo(); await new Promise((r) => setImmediate(r));
+    ok(rp === null && looks900 === 1 && gateOf(after) && after.state === 'read', 'a realpath that never answers is bounded (null, nothing stored), asked once while it stands there, and the next tick for another binary proceeds', String(looks900));
     // small r2 (3): an entry the reader could not have produced is dropped at load — never a menu that throws for ever
     const d3 = path.join(dir, 'data-shape'); fs.mkdirSync(d3, { recursive: true });
     await CAT._landed(); const good = JSON.parse(fs.readFileSync(path.join(d2, CAT.LEDGER), 'utf8'));

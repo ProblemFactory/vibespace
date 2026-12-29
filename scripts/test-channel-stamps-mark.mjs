@@ -30,8 +30,9 @@
 //          the stand-in thread — the row ends on its landing; its RED CONTROL is the old form («within four paces»), red there.
 //   (m10h) the page's words pinned: the stamps-only, the held and the mixed rows; purgeLeftText names the kind.
 //   (m10j) 主开发 r17097: the side file lands and the storage REFUSES TO CUT THE JOURNAL, where the account's names stand too: the purge answers false and the row stands; stamps that come on ask no compaction
-//          within the minute, the first one behind it does, and that landing ends the row; or «Try again», at once; or a second account's removal, asked while the refused landing was on its way.
-//          CONTROLS: the release's order (the answer true, no row, the names on disk); no minute; a minute that holds a purge's own ask too.
+//          within the minute, the first one behind it does, and that landing ends the row; or «Try again», at once; or two
+//          accounts' removals within the minute, the second asked while the first one's write is on its way. CONTROLS: the release's order (the answer true, no row, the names on disk); a press that waits for the
+//          writer's next try; no minute; a minute that holds a purge's own ask too.
 //   (m10k) 主开发 r17097: a stamp set for an account behind its purge makes no line. CONTROL: the look cut — its name stands in the journal again — red.
 //   The mark's law «nothing removes an account's data at a start or on a timer» (test-channel-store-forget) has
 //   the ONE named exception (r4666 (2)): the poll times an entry notes owed («stamps») leave at a start, by its names only.
@@ -76,14 +77,14 @@ console.log('(m10) B-360d: the removal\'s row for its poll times — noted, ende
   const T = Date.UTC(2026, 10, 21, 6, 0, 0);
   const BOUND_MS = 10000, START_BOUND_MS = DEB * 40;   // a fact not seen within BOUND_MS is a HARNESS line; a start's compaction lands within forty stated paces
   const text = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
-  const settle = async (w, st, ms = 4000) => { const end = performance.now() + ms; while (performance.now() < end && w.pending(st.stamps.file)) await sleep(25); };
+  const settle = async (w, st, ms = 4000) => { const end = performance.now() + ms; while (performance.now() < end && (w.pending(st.stamps.file) || w.pending(st.stamps.log))) await sleep(25); };   // the side file, and the journal's lines and its fold behind it (row B-e5ba)
   const until = async (fact, ms = BOUND_MS) => { const end = performance.now() + ms; while (!fact() && performance.now() < end) await sleep(DEB); return !!fact(); };
   const listed = (st) => (st.pendingList() || []).find((x) => x.id === 'gone') || null;
   // B-3dbd (主开发 r5969): A ROW's END IS JUDGED ONCE ITS LANDING IS IN — the writer owes nothing more on the poll times' file or on the
   // mark (rewritten, a person's act, at the compaction's landing: owed before the press's answer comes) — within the harness bound
   // (a fact not seen in BOUND_MS is a HARNESS line); never four stated paces, which a loaded machine's landing outran ((m10e) red once,
   // box zone, load near fifty: the row had ended by the settle after the leg's 600 ms)
-  const rowEnded = async (w, st, dir) => { const mark = path.join(dir, 'purge-pending.json'); const quietNow = await until(() => !w.pending(mark) && !w.pending(st.stamps.file)); return quietNow && !listed(st) && !markOnDisk(dir); };
+  const rowEnded = async (w, st, dir) => { const mark = path.join(dir, 'purge-pending.json'); const quietNow = await until(() => !w.pending(mark) && !(w.pending(st.stamps.file) || w.pending(st.stamps.log))); return quietNow && !listed(st) && !markOnDisk(dir); };
   const markOnDisk = (dir) => { try { const v = JSON.parse(text(path.join(dir, 'purge-pending.json'))); return (v && v.ids && v.ids.gone) || null; } catch { return null; } };
   const names = (st) => ({ inSide: text(st.stamps.file).includes('"gone/'), inJournal: text(st.stamps.log).includes('"gone/'), keepOnDisk: text(st.stamps.file).includes('"keep/k3"') });
   // a first life: both accounts' rows and stamps, closed — the side file is THERE at the next start (no own-only life: the stand-in
@@ -310,38 +311,36 @@ console.log('(m10) B-360d: the removal\'s row for its poll times — noted, ende
   const rac = await readdRun('readd-c', NORECORDCHECK);
   ok(rac.kept < 30, `(m10d) CONTROL: a start blind to the account's record — ${rac.kept} of 30 new stamps kept — red`, rac);
 
-  // (m10j) 主开发 r17097: THE JOURNAL'S CUT IS REFUSED (placed: its truncate answers EIO while `refuseCut`) — the side file lands without the account's names, its lines in the journal stay. The store's clock is the leg's own
-  let refuseCut = false;
-  const cutCalls = { ftruncateSync: fs.ftruncateSync, truncateSync: fs.truncateSync };
-  for (const [name, call] of Object.entries(cutCalls)) fs[name] = function (...a) { if (refuseCut) { if (refuseCut === 'once') refuseCut = false; throw Object.assign(new Error('EIO: i/o error, ftruncate (placed)'), { code: 'EIO' }); } return call.apply(this, a); };
+  // (m10j) 主开发 r17097: THE JOURNAL'S CUT IS REFUSED (placed: the writer's job of that file answers EIO; its cut is that file's whole write since row B-e5ba) — the side file lands without the account's names, its lines in the journal stay. The store's clock is the leg's own
+  // The writer waits longer behind each failed write of a file; how long at first is stated here: a moment (every leg but the next), or a minute (`again`: a press waits for none of it)
   const refusedRun = async (tag, cut, { again = false } = {}) => {
     const dir = path.join(ROOT, `m-${tag}`); fs.mkdirSync(dir, { recursive: true });
     await seed(dir);
     let clock = T + 3600e3;
-    const w = SW.create({ log: quiet, workerPath: STAND, pace: PACED });
+    const w = SW.create({ log: quiet, workerPath: STAND, pace: { ...PACED, retryFloorMs: again ? 60e3 : 4 } });
     const st = loadCut(cut).createChannelStore({ dir, log: quiet, writer: w, stampsDebounceMs: DEB, now: () => clock });
     const landings = () => st.stamps.stats().compactions, r = {};
     try {
       for (let i = 0; i < 5; i++) st.stamps.set(`gone/g${i}`, { lastPollAt: T + 100 + i });   // this life's lines: the names stand in the journal
-      r.inJournalFirst = names(st).inJournal;
+      await st.stamps.written(); r.inJournalFirst = names(st).inJournal;
       await st.purgeBegin('gone', { service: 'Gmail', label: 'work' });
       await st.index.update((ix) => { for (const k of Object.keys(ix.conversations)) if (k.startsWith('gone/')) delete ix.conversations[k]; }, { durable: true });
-      refuseCut = true;
+      failOn('poll-stamps.log', true);
       const pr = await st.purgeAccount('gone');
       r.answer = await Promise.race([pr.stamps, sleep(BOUND_MS).then(() => 'timeout')]);
       r.refused = { landed: landings(), ...names(st), folds: st.stamps.stats().journal.folds };
       if (r.answer === false) r.noted = await until(() => { const m = markOnDisk(dir), l = listed(st); return !!(l && l.left && l.left.includes('stamps') && m && Array.isArray(m.left) && m.left.includes('stamps')); });
       else r.noRow = await rowEnded(w, st, dir);
-      // the storage goes on refusing: five stamps of the other account within the minute (each line is on the disk when its call returns, a compaction it asks is owed at once)
+      // the storage goes on refusing: five stamps of the other account within the minute (each line refused too: what asks the compaction at once, but for the minute)
       const before = landings(); r.asked = w.pending(st.stamps.file);
-      for (let i = 0; i < 5; i++) { clock += 1000; st.stamps.set(`keep/k${i}`, { lastPollAt: T + 200 + i }); r.asked = r.asked || w.pending(st.stamps.file); }
+      for (let i = 0; i < 5; i++) { clock += 1000; st.stamps.set(`keep/k${i}`, { lastPollAt: T + 200 + i }); if (!again) await st.stamps.written(); r.asked = r.asked || w.pending(st.stamps.file); }
       r.asked = r.asked || landings() !== before;
-      refuseCut = false;   // the storage heals
-      if (again) { const a = await st.purgeAccount('gone'); r.again = await Promise.race([a.stamps, sleep(BOUND_MS).then(() => 'timeout')]); }
-      else { clock += 61e3; st.stamps.set('keep/k9', { lastPollAt: T + 300 }); r.askedAfter = w.pending(st.stamps.file); }
-      r.ended = await rowEnded(w, st, dir);
+      failOn('poll-stamps.log', false);   // the storage heals
+      if (again) { const a = await st.purgeAccount('gone'); r.again = await Promise.race([a.stamps, sleep(cut ? ONE_PACE_MS * 3 : BOUND_MS).then(() => 'timeout')]); }
+      else { clock += 61e3; st.stamps.set('keep/k9', { lastPollAt: T + 300 }); await st.stamps.written(); r.askedAfter = w.pending(st.stamps.file); }
+      r.ended = !(again && cut) && await rowEnded(w, st, dir);   // (the copy that waits for the writer's next try owes that file for a minute)
       r.after = { ...names(st), kept: (st.stamps.get('keep/k4') || {}).lastPollAt === T + 204 };
-    } finally { refuseCut = false; }
+    } finally { failOn('poll-stamps.log', false); }
     w.stop();
     return r;
   };
@@ -350,40 +349,45 @@ console.log('(m10) B-360d: the removal\'s row for its poll times — noted, ende
   const jr = await refusedRun('cut-refused', null), jt = await refusedRun('cut-refused-again', null, { again: true });
   ok(cutRefused(jr) && jr.answer === false && jr.noted && !jr.asked && jr.askedAfter && clean(jr),
     '(m10j) THE JOURNAL NOT CUT: the side file landed, the account\'s names stand in the journal — the purge answered false and the row stands, in memory and on disk; five stamps within the minute asked nothing, the first one behind it did: no name on the disk, the row ended', jr);
-  ok(cutRefused(jt) && jt.answer === false && jt.noted && !jt.asked && jt.again === true && clean(jt), '(m10j) …or «Try again» once the storage heals: asked at once, inside the minute — answered true, no name on the disk, the row ended', jt);
-  const jc = await refusedRun('cut-refused-c', ['    if (folded) {\n', '    if (true) {\n']);
+  ok(cutRefused(jt) && jt.answer === false && jt.noted && !jt.asked && jt.again === true && clean(jt), '(m10j) …or «Try again» once the storage heals: asked at once, inside the minute, and the writer\'s own next try of that file a minute away — answered true, no name on the disk, the row ended', jt);
+  const jw = await refusedRun('cut-refused-w', ['keys: new Set(stampsSince) }; askJournal(true); return; }', 'keys: new Set(stampsSince) }; askJournal(); return; }'], { again: true });
+  ok(cutRefused(jw) && jw.answer === false && jw.again !== true, '(m10j) CONTROL, the cut waits for the writer\'s next try of the file: the press has no answer — red', jw);
+  const jc = await refusedRun('cut-refused-c', [['  function oweFold(after) {\n', '  function oweFold(after) {\n    foldLanded(after);\n'], ['foldOwed ? W().durable(stampsLog) : true', 'true']]);
   ok(cutRefused(jc) && jc.answer === true && jc.noRow, '(m10j) CONTROL, the release\'s order: the answer is true and no row stands while the account\'s names are on the disk — red', jc);
   const MINUTE = 'stampsPurgeAsks <= stampsMadeAfter && Math.abs(now() - foldRefusedAt) < FOLD_AGAIN_MS';
   const jm = await refusedRun('cut-refused-m', [`    if (foldRefusedAt !== null && ${MINUTE}) return;`, '']);
   ok(cutRefused(jm) && jm.answer === false && jm.asked, '(m10j) CONTROL, no minute: a storage that refuses is asked again and again — red', jm);
-  // …and a SECOND account removed while the first one's write is on its way (held in the thread until the leg lifts it), whose cut alone is refused: the second one's ask is made behind that landing, no minute between
+  // …and TWO REMOVALS WITHIN THE MINUTE of a cut that was refused, the storage refusing it still: the first one's write is on its way (held in the thread until the leg lifts it) as the second asks. The second one's own write waits for no
+  // minute: its names leave the side file at once. Both answer false; behind the healing each «Try again» answers true, with the writer's own next try of the journal a minute away
   const twoRun = async (tag, cut) => {
     const dir = path.join(ROOT, `m-${tag}`); fs.mkdirSync(dir, { recursive: true });
     await seed(dir);
-    const w = SW.create({ log: quiet, workerPath: STAND, pace: PACED }), clock = T + 3600e3;
+    const w = SW.create({ log: quiet, workerPath: STAND, pace: { ...PACED, retryFloorMs: 60e3 } }), clock = T + 3600e3;
     const st = loadCut(cut).createChannelStore({ dir, log: quiet, writer: w, stampsDebounceMs: DEB, now: () => clock }), r = {};
     const said = async (p) => { const pr = await p; return Promise.race([pr.stamps, sleep(BOUND_MS).then(() => 'timeout')]); };
     try {
-      st.stamps.set('gone/g1', { lastPollAt: T + 100 }); st.stamps.set('keep/k1', { lastPollAt: T + 101 });
+      st.stamps.set('gone/g1', { lastPollAt: T + 100 }); st.stamps.set('keep/k1', { lastPollAt: T + 101 }); await st.stamps.written();
       for (const id of ['gone', 'keep']) await st.purgeBegin(id, { service: 'Gmail', label: id });
-      await st.index.update((ix) => { for (const k of Object.keys(ix.conversations)) delete ix.conversations[k]; }, { durable: true });
-      SAND.clearApplied('poll-stamps.json'); SAND.holdUntil('poll-stamps.json');   // (the thread does one write at a time: a purge asks in its first step and answers behind the hold)
+      const out = (id) => (ix) => { for (const k of Object.keys(ix.conversations)) if (k.startsWith(id + '/')) delete ix.conversations[k]; };
+      await st.index.update(out('gone'), { durable: true });
+      const folds0 = st.stamps.stats().journal.folds; failOn('poll-stamps.log', true); r.refused = await said(st.purgeAccount('gone'));
+      const c0 = st.stamps.stats().compactions; SAND.clearApplied('poll-stamps.json'); SAND.holdUntil('poll-stamps.json');   // (the thread does one write at a time: a purge asks in its first step and answers behind the hold)
       const first = st.purgeAccount('gone'); r.onItsWay = await until(() => SAND.applied('poll-stamps.json').includes('hold'));
-      const second = st.purgeAccount('keep'); r.landedBefore = st.stamps.stats().compactions;
-      refuseCut = 'once'; SAND.unhold('poll-stamps.json');
-      r.first = await said(first); r.second = await said(second); r.refusedOnce = refuseCut === false;
-      r.listEmpty = await until(() => !(st.pendingList() || []).length, r.second === true ? BOUND_MS : ONE_PACE_MS);
+      st.index.update(out('keep')); await until(() => !Object.keys(st.index.live()).some((k) => k.startsWith('keep/')));   // (its rows go once the first one's bytes are made: they hold its names)
+      const second = st.purgeAccount('keep'); r.landedBefore = st.stamps.stats().compactions - c0; SAND.unhold('poll-stamps.json');
+      r.first = await said(first); r.second = await said(second); r.cut = st.stamps.stats().journal.folds - folds0; r.landed = st.stamps.stats().compactions - c0; r.inSide = ['gone', 'keep'].filter((id) => text(st.stamps.file).includes(`"${id}/`));
+      if (cut) return r;
+      failOn('poll-stamps.log', false); r.again = []; for (const id of ['gone', 'keep']) r.again.push(await said(st.purgeAccount(id)));
+      r.listEmpty = await until(() => !(st.pendingList() || []).length);
       r.onDisk = ['gone', 'keep'].filter((id) => text(st.stamps.file).includes(`"${id}/`) || text(st.stamps.log).includes(`"${id}/`));
-    } finally { refuseCut = false; SAND.unhold('poll-stamps.json'); }
-    w.stop();
+    } finally { failOn('poll-stamps.log', false); SAND.unhold('poll-stamps.json'); w.stop(); }
     return r;
   };
-  const placed = (r) => r.onItsWay && r.landedBefore === 0 && r.refusedOnce && r.first === false;
+  const placed = (r) => r.refused === false && r.onItsWay && r.landedBefore === 0 && r.first === false && r.second === false && r.cut === 0;
   const tw = await twoRun('two', null);
-  ok(placed(tw) && tw.second === true && tw.listEmpty && !tw.onDisk.length, '(m10j) TWO REMOVALS, the first one\'s cut refused while the second one\'s ask waits behind it: the second is asked at once and answers true, no name of either on the disk, no row left', tw);
+  ok(placed(tw) && tw.landed === 2 && !tw.inSide.length && JSON.stringify(tw.again) === '[true,true]' && tw.listEmpty && !tw.onDisk.length, '(m10j) TWO REMOVALS WITHIN THE MINUTE of a refused cut, the second asked while the first one\'s write is on its way: each has its own write at once, no name of either in the side file; the storage heals, and each «Try again» answers true, no name on the disk, no row left', tw);
   const twc = await twoRun('two-c', ['stampsPurgeAsks <= stampsMadeAfter && Math.abs(', 'Math.abs(']);
-  ok(placed(twc) && twc.second === false && !twc.listEmpty, '(m10j) CONTROL, the minute holds a purge\'s own ask too: the second answers false though the storage has healed, and both rows stand — red', twc);
-  for (const [name, call] of Object.entries(cutCalls)) fs[name] = call;
+  ok(placed(twc) && twc.landed === 1 && JSON.stringify(twc.inSide) === '["keep"]', '(m10j) CONTROL, the minute holds a purge\'s own ask too: the second one\'s write is not made, its names stay in the side file — red', twc);
 
   // (m10k) 主开发 r17097: a stamp set for the account BEHIND its purge (a fetch that ends late)
   const lateRun = async (tag, cut) => {
@@ -395,6 +399,7 @@ console.log('(m10) B-360d: the removal\'s row for its poll times — noted, ende
     await st.index.update((ix) => { for (const k of Object.keys(ix.conversations)) if (k.startsWith('gone/')) delete ix.conversations[k]; }, { durable: true });
     const pr = await st.purgeAccount('gone'), answer = await Promise.race([pr.stamps, sleep(BOUND_MS).then(() => 'timeout')]), was = names(st);
     st.stamps.set('gone/g5', { lastPollAt: T + 500 }); st.stamps.set('keep/k3', { lastPollAt: T + 501 });
+    await st.stamps.written();
     const r = { answer, was, inJournal: names(st).inJournal, keepLine: text(st.stamps.log).includes('"keep/k3"'), held: !!(st.stamps.get('gone/g5') || {}).lastPollAt };
     w.stop();
     return r;

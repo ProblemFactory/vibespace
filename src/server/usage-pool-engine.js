@@ -3147,7 +3147,9 @@ function requestSlotFor(session, at = Date.now(), { requestOutAt = null, login =
     // (the closure look, M1): the link's history is not its requests' account — the held member is, as wallSlotFor answers it
     if (heldPoolMemberFor(session, poolId)) { const w = wallSlotFor(session); return { key: w.key, slotOk: !!w.slotOk, reqAt: t }; }
     const sid = session?._webuiId || null;
-    const hasOwnLink = sessionHasOwnLink(poolId, sid);
+    const known = login || typeof accounts.linkWithin !== 'function' ? undefined : accounts.linkWithin(poolId, sid);   // row B-e5ba: the name alone is asked of memory; undefined: of the link itself
+    if (known === null) return { key: null, held: true, unread: true, reqAt: t };
+    const hasOwnLink = known ? known.own : sessionHasOwnLink(poolId, sid);
     let rows;
     try { rows = slotTransitions.all(); } catch (e) { if (isLedgerHeld(e)) return { key: null, held: true, reqAt: t }; throw e; }   // HELD: the request's account cannot be read — filed nowhere (readingSlotFor)
     let first = null, placed = false; // rows ascend: walking back from the newest, the last row seen after the request is the FIRST move after it
@@ -3164,7 +3166,7 @@ function requestSlotFor(session, at = Date.now(), { requestOutAt = null, login =
       if (its) { first = r; placed = false; }
     }
     const nobody = placed ? stoodOnNobody(poolId, hasOwnLink ? sid : null, t) : !!(first && first.unplaced) && !accounts.get(first.from);
-    const w = first || nobody ? null : wallSlotFor(session, { login }), stood = w && w.key ? stoodOn(poolId, sid, hasOwnLink) : undefined;
+    const w = first || nobody ? null : known ? { key: known.id || (known.nobody === 'bound' ? poolId : null), slotOk: null, slotReason: 'login-not-asked' } : wallSlotFor(session, { login }), stood = w && w.key ? stoodOn(poolId, sid, hasOwnLink) : undefined;
     if (nobody || stood === null) return { key: null, held: true, nobody: true, reqAt: t };
     const from = first ? first.from : stood && stood !== w.key ? stood : null;   // B-f8f8: a move renamed and not told yet is the first move after it as well; behind the landing its row says the same
     if (from) {
@@ -8183,7 +8185,7 @@ function noteModelRequest(session, rec, now = Date.now()) {
   if (recordIsLate(session, rec)) return;
   session._lastRequestAt = now;
   noteTurnAsk(session, rec.message.model); // LAW 2 (P2): which model this turn asked of which account
-  session._lastRequestMember = servedMemberOf(session); // WHERE the cache now lives — the member that served it (round 4; the one answer, B-87fd (3) r9206)
+  session._lastRequestMember = servedMemberOf(session, { known: true }); // WHERE the cache now lives — the member that served it (round 4; the one answer, B-87fd (3) r9206)
   if (rec.parent_tool_use_id || rec.isSidechain) return; // a sub-agent's prefix is not the conversation's cache
   session._cacheFact = recordCacheFact(u, session._cacheFact); // what this response SAYS about the cache (amendment 1)
   session._compactedAt = null; // the new context's first request: the compaction's reset is over
@@ -8244,9 +8246,9 @@ const linkLost = (told, poolId) => linkUnsaid(told) || (told.why === 'absent' &&
  *  «lost» — the warm hold then ends one cache TTL after the last request, and the next request stamps again. THE LINK's READING BELOW IS
  *  FOR A TEST WORLD ONLY (an engine made without the hub's wire); the hub's wiring (server.js) is pinned, red without it */
 let _servedWireSaid = false;   // 主开发 r9244 (5): a wire that throws is said ONCE — seen at run time, not only by its pin
-function servedMemberOf(session, { shown = false } = {}) {
+function servedMemberOf(session, { shown = false, known = false } = {}) {   // `known` (row B-e5ba): asked at every answer, of memory alone
   if (shown && typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session, { shown: true }) || null; } catch { /* asked again and said below */ } }   // B-54e3 U1c: a list's ask, the link from memory
-  if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session) || null; } catch (e) { if (!_servedWireSaid) { _servedWireSaid = true; console.warn(`[pool] the cost writer's one answer did not answer (${String((e && e.message) || e).slice(0, 160)}) — the served-by stamp and the cache's «lost» say nobody while it does not (said once)`); } return null; } }
+  if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session, known ? { known } : undefined) || null; } catch (e) { if (!_servedWireSaid) { _servedWireSaid = true; console.warn(`[pool] the cost writer's one answer did not answer (${String((e && e.message) || e).slice(0, 160)}) — the served-by stamp and the cache's «lost» say nobody while it does not (said once)`); } return null; } }
   return linkMemberOf(session);   // a test world only: no hub wiring handed the one answer
 }
 /** B-87fd's remainder (主开发 r12929 (a)): THE LIVE COST IS PRICED ON THE RECORD's ONE ANSWER, as the ledger is — never the link at the
@@ -8274,9 +8276,9 @@ function liveCostKeyFor(session, opts = {}) {
   if (accountsHeld()) return liveCostDropped('the accounts list unread');
   const handed = !!opts && Object.prototype.hasOwnProperty.call(opts, 'requestOutAt');
   const req = handed && !(Number(opts.requestOutAt) > 0) ? null : requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null, login: false });
-  if (req && req.held) return liveCostDropped(req.nobody ? 'placed anew while its request was out' : 'the slot record held');
+  if (req && req.held) return liveCostDropped(req.nobody ? 'placed anew while its request was out' : req.unread ? 'its pool\'s link not known now' : 'the slot record held');
   if (req && req.movedAt && req.key) return req.key;
-  const one = servedMemberOf(session);
+  const one = servedMemberOf(session, { known: true });
   return one != null ? one : liveCostDropped('no member the record can name');
 }
 /** THE STAMP SURVIVES A RESTART (主开发's ruling, r1a′): written to the session meta at a live TURN END and in the shutdown

@@ -555,7 +555,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived, exitLast, flushed, syncDir, keeper, look } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived, exitLast, flushed, syncDir, keeper, look, answered = false } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -599,12 +599,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (typeof rotateTo === 'string' && rotateTo && rotateTo !== file && path.dirname(rotateTo) === path.dirname(file)) s.rotateTo = rotateTo;   // B-574d family 2's follow (主开发 r11562 G7): the ring's rolled file under ITS OWN name (the release's), in the same folder and never the ring itself (r11619: a ring rolled onto itself never rolls) — else `.1`
     if (typeof onWritten === 'function') s.onWritten = onWritten;
     if (!s.dirty) { s.dirty = true; s.dirtySince = now(); }
+    if (answered) s.failedAt = null;   // row B-e5ba: its owner has just seen another file of the same folder land, so the storage takes writes again: this file's next try waits for no backoff (its failures stay counted: the next one waits as it would have)
     // `urgent`: an act nobody waits on here (its answer waits through durable() elsewhere, or none does) — the writer's next
     // writes, as durable() asks, without a waiter or its timer (lane lg-store-writes, the U4/U5 cure)
     if (urgent) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }   // r5851 (2): its place among the acts = the moment it became urgent
     schedule();
   }
-  const backoffEnd = (s) => (s.failures > 0 && Number.isFinite(s.failedAt) ? s.failedAt + P.retryMs(s.failures) : -Infinity);
+  const backoffEnd = (s) => (s.failures > 0 && Number.isFinite(s.failedAt) ? s.failedAt + P.retryMs(s.failures, pace) : -Infinity);
   // 主开发 r5776: a paced row says when it is OVERDUE (its oldest change past its max age — store-pace overdueAt):
   // only then may it take a turn ahead of a waiting act
   const rowOf = (s) => {
@@ -1095,7 +1096,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const why = err && (err.code === 'EBADBYTES' || err.code === 'EEMPTY') ? `${err.code} — its store gave no bytes to write` : code;
     // round 6's amend: at the exit there is no «retrying in 1 s» — the rank-0 pass's failure gets the exit's last pass, the
     // last pass's failure is named in the exit's own line (never a promise the next line takes back)
-    const next = !exiting ? `kept in memory, retrying in ${Math.round(P.retryMs(s.failures) / 1000)} s` : exited ? 'not retried at the exit — named in its exit line' : 'the exit\'s last pass tries it once more';
+    const next = !exiting ? `kept in memory, retrying in ${Math.round(P.retryMs(s.failures, pace) / 1000)} s` : exited ? 'not retried at the exit — named in its exit line' : 'the exit\'s last pass tries it once more';
     if (exiting || s.failures === 1 || s.failures % 10 === 0) say(`[store-write] ${storeWordOf(s)} not written (${why}; attempt ${s.failures}) — ${next}`);
     if (s.onWritten) { try { s.onWritten(false, err); } catch { } }
   }

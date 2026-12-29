@@ -273,7 +273,7 @@ for (const id of chatHarnessIds()) {
     const OLD = "cmd.includes(sockPath) && cmd.includes('dtach\\0-c\\0') && /(chat|acp)-wrapper\\.js/.test(cmd) ?";
     const mut = editAnchor(editAnchor(editAnchor(editAnchor(src, NEW, OLD, "src/server/wrapper-files.js"), "require('../backend-caps.js')", `require(${JSON.stringify(path.join(REPO, 'src/backend-caps.js'))})`, "src/server/wrapper-files.js"), "require('../channel-groups.js')", `require(${JSON.stringify(path.join(REPO, 'src/channel-groups.js'))})`, "src/server/wrapper-files.js"), "require('../cli-identity.js')", `require(${JSON.stringify(path.join(REPO, 'src/cli-identity.js'))})`, "src/server/wrapper-files.js");   // B-60a0 U2: the jump's levels' one list
     const file = path.join(d, 'wrapper-files-substring.js');
-    fs.writeFileSync(file, mut);
+    fs.writeFileSync(file, editAnchor(mut, "require('./browser-env-line.js')", `require(${JSON.stringify(path.join(REPO, 'src/server/browser-env-line.js'))})`, "src/server/wrapper-files.js"));
     const red = mut.includes(OLD) && !mut.includes(NEW) ? require(file).wrapperCaps(d, 'sess-missing', '/x', { procDir: proc }) : null;
     ok(!!red && red.queueResync === true, 'CONTROL: the substring match put back in a copy reads the STRANGER\'s sidecar for \'/x\' (queueResync true from cw-other.json)', red ? red.reason : 'the swap anchor moved');
   }

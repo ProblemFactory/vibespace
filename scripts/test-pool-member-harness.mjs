@@ -192,7 +192,7 @@ console.log('\nB-e381 (2) a removal heals the pools of a member of any harness t
   // (c) THE PAYLOAD: the accounts answer's local verdict for a Codex pool, its link read through its own harness
   const AT = require(path.join(REPO, 'src/routes/account-tails.js'));
   const vOf = (AM, tag) => { const w = cxPool(AM, tag); const out = AT.accountsAnswer({ accounts: w.m }); return out.verdicts && out.verdicts[w.P]; };
-  const v = vOf(AccountManager, 'v-tip'), vRel = vOf(Rel2AM, 'v-release');
+  const v = vOf(AccountManager, 'v-tip'), wRel = cxPool(Rel2AM, 'v-release'), vRel = wRel.m.evaluateOnHost(wRel.m.get(wRel.P), null, {});   // (the copy's own verdict: the list tells what is known alone, and of the folder that reader asks for nothing is)
   ok('B-e381 (2): the accounts answer\'s local verdict for a Codex pool reads its link through its own harness — usable, on this machine', !!v && v.usable === true && v.how === 'local-env' && v.reason === null, JSON.stringify(v));
   ok('B-e381 (2) RED — the release\'s verdict (the Claude reader) calls the signed-in Codex pool «pool-no-target»', !!vRel && vRel.usable === false && vRel.reason === 'pool-no-target', JSON.stringify(vRel));
 }

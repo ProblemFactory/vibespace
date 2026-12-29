@@ -143,6 +143,7 @@ const STORES = Object.freeze({
   'channels-feed-miss.write': row('write', 'channels/<account>/feed-misses', 'src/channel-store.js', ['feedMissWrite']),   // B-360d r1360: the change feed's miss memo, the same road
   'channels-lru.write': row('write', 'channels/attachments/<account>/lru', 'src/channel-store.js', ['lruSave']),   // B-0248 row 5 (r3322): the attachment ledger, through the store writer (its thread makes the account's folder)
   'channels-stamps.write': row('write', 'channels/poll-stamps', 'src/channel-store.js', ['oweStamps', 'stampsFlush']),
+  'channels-stamps-journal.write': row('write', 'channels/poll-stamps-journal', 'src/channel-store.js', ['askJournal']),   // row B-e5ba (主开发 r18781): its lines and its fold, through the store writer
   'decision-memo.write': row('write', 'decision-memo', 'src/server/decision-engine.js', ['saveMemo']),   // through the store writer (lane lg-store-writes, B-0248 U1: the judge's memo — paced, the hub's own cache)
   'decision-usage.write': row('write', 'decision-usage', 'src/server/decision-engine.js', ['saveUsage']),   // through the store writer (lane lg-store-writes, B-0248 U1: the day's counter — money, an act)
   'decision-journal.write': row('write', 'decision-journal', 'src/server/decision-engine.js', ['journal']),   // B-0248's next part (r2417): the decision journal's lines and its trim, through the store writer (money: rank 0, urgent; a call's reservation lands before its ask)

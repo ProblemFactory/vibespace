@@ -1023,8 +1023,8 @@ console.log('⑳ the key tails: the person\'s read only');
   ok(cd.ps === 200 && verdictOf(anyTail(cd.pb).includes(T_API)), 'CONTROL: the tails door without the person verdict answers the conversation\'s credential ⇒ the refusal leg goes RED', [cd.ps, anyTail(cd.pb)]);
   const cpv = await run(AccountManager, null, mutant([["localOnly: true,   // NO key tail", "localOnly: true, tail: p.tail || null,   // CONTROL"]]).rosterRowsOf);
   ok(gateOf(anyTail(cpv.gb).includes(T_PV)) && verdictOf(anyTail(cpv.push).includes(T_PV)), 'CONTROL: a provider row with its tail (as before this row) hands it to the conversation\'s credential AND the push ⇒ the provider-row leg goes RED', anyTail(cpv.gb));
-  const CLI = "the person's read is keyTails().cliKey\n          present: true,\n";
-  const ccl = await run(patched('src/accounts.js', [[CLI, "the person's read is keyTails().cliKey\n          present: true, tail,\n"]]).AccountManager);
+  const CLI = 'return k && k.tail ? { present: true, org: k.org,';
+  const ccl = await run(patched('src/accounts.js', [[CLI, 'return k && k.tail ? { present: true, tail: k.tail, org: k.org,']]).AccountManager);
   ok(verdictOf(anyTail(ccl.gb).includes(T_CLI)), 'CONTROL: the CLI key\'s facts with its tail (as before this row) hand it to the conversation\'s credential ⇒ the CLI-key leg goes RED', anyTail(ccl.gb));
   // a key added WITHOUT a name: never «API key …<tail>» (its reader's M2) — and a record stored under that old default name is SHOWN as «API key»
   process.env.HOME = TH;
@@ -1066,7 +1066,7 @@ console.log('⑳ the key tails: the person\'s read only');
     ok(m3.get('acct-old-3').name === OLD, 'CONTROL: a store whose rename does nothing keeps «API key …<tail>» as the NAME after the migration ⇒ the migration leg goes RED', m3.get('acct-old-3').name);
   } finally { process.env.HOME = HOME0; }
   const aur = read('src/server/account-usage-routes.js');
-  ok(gateOf(aur.includes("require('../routes/account-tails.js').registerAccountTailRoutes(app, { accounts, providers });")) && gateOf(aur.includes("app.get('/api/accounts', (req, res) => res.json(require('../routes/account-tails.js').accountsAnswer({ accounts, hosts, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null })));"))
+  ok(gateOf(aur.includes("require('../routes/account-tails.js').registerAccountTailRoutes(app, { accounts, providers });")) && gateOf(aur.includes("app.get('/api/accounts', async (req, res) => {\n  try {\n    const machine = await accounts.machineLoginNow();") && aur.includes("res.json(require('../routes/account-tails.js').accountsAnswer({ accounts, hosts, machine, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null }));"))
     && aur.indexOf("registerAccountTailRoutes(app, { accounts, providers })") < aur.indexOf("app.post('/api/accounts', (req, res) => asAct("),
     'the hub serves exactly these two: the accounts list through accountsAnswer, the tails through the person\'s door');
 }

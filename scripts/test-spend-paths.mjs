@@ -2370,7 +2370,7 @@ console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice d
   const c = sceneC(SWF7, 'cure');
   ok('§3g F7 (c) r12682 THE PACE GROWS, shown by a TIME: each failed write asks its next try at twice the last — 1 s, 2, 4 … — up to the ceiling (60 s), never at the first pace for ever',
     J(c.asked) === J([500, 1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]), J(c));
-  const RC = redWriter('src/store-pace.js', 'RETRY_FLOOR_MS * 2 ** Math.min(6, Math.max(0, failures - 1))', 'RETRY_FLOOR_MS', 'r12682 (c) a fixed pace');
+  const RC = redWriter('src/store-pace.js', 'retryFloorMs * 2 ** Math.min(6, Math.max(0, failures - 1))', 'retryFloorMs', 'r12682 (c) a fixed pace');
   ok('§3g F7 (c) RED CONTROL: the patch hit the writer\'s pace', !RC.err, RC.err || '');
   if (!RC.err) { const cr = sceneC(RC, 'red'); ok('§3g F7 (c) RED CONTROL (a fixed pace): every try asks the first pace — the time shows it', J(cr.asked.slice(1)) === J(Array(8).fill(1000)), J(cr)); }
   // (d) (g) A SPEND EVENT WHILE A TRY STANDS (r12682 / r12724, changed by name in B-574d): it asks nothing nearer and writes nothing — the

@@ -63,8 +63,8 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
   const NORETRY = ['    if (!ok) { stampsDirty = true; stampsCompactOwed = true;', '    if (!ok) { stampsDirty = true;'];
   const T = Date.UTC(2026, 10, 21, 6, 0, 0);
   const jLines = (st) => { try { return fs.readFileSync(st.stamps.log, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
-  const logBytes = (st) => { try { return fs.statSync(st.stamps.log).size; } catch { return 0; } };
-  const settle = async (w, st, ms = 4000) => { const end = performance.now() + ms; while (performance.now() < end && w.pending(st.stamps.file)) await sleep(25); };
+  const logBytes = (st) => st.stamps.stats().journal.length;   // on the disk, or handed to the writer (row B-e5ba)
+  const settle = async (w, st, ms = 4000) => { const end = performance.now() + ms; while (performance.now() < end && (w.pending(st.stamps.file) || w.pending(st.stamps.log))) await sleep(25); };   // the side file, and the journal's lines and its fold behind it (row B-e5ba)
 
   // (m7) round wkovlam1t's MUST — A WRITE NEVER SCHEDULES THE NEXT WRITE: a small account (40 keys: its compaction is ONE slice)
   //      polled steadily for 3 s from its first stamp — the side file is written ONCE (the first compaction: there was none), the
@@ -153,7 +153,7 @@ console.log('(m) B-360d: quiet is free — the side file is the journal\'s compa
     // any more (it wrote, or it settled «equal to the disk») — bounded by two floors; then read what the disk holds
     const end = performance.now() + PACE.RETRY_FLOOR_MS * 2;
     await sleep(PACE.RETRY_FLOOR_MS / 2);
-    while (performance.now() < end && w.pending(st.stamps.file)) await sleep(DEB);
+    while (performance.now() < end && (w.pending(st.stamps.file) || w.pending(st.stamps.log))) await sleep(DEB);
     let side = {};
     try { side = JSON.parse(fs.readFileSync(st.stamps.file, 'utf8')).stamps; } catch { side = {}; }
     const r = { flushed, carried: Array.isArray(side['acct/r9']) && side['acct/r9'][0] === T + 509 };

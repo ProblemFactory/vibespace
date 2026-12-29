@@ -6,7 +6,7 @@
 // same-bytes twins (the outbox, the aliases) now hand their bytes to the store writer's thread. FAST, in process:
 //   (a) THE PLACED STALL: the real store, the real writer thread, a scratch dir; scripts/fixtures/fs-stall.cjs holds the
 //       main thread STALL_MS in EVERY synchronous write-family fs call under the store's dir (the doors this unit LISTS,
-//       not moves, are counted by name and not stalled; the poll-stamps journal is the named exception). The drive is one
+//       not moves, are counted by name and not stalled). The drive is one
 //       real pass of the fake adapter (append, stamp, journal) plus the doors' own calls (a group verb, an alias, an
 //       outbox attempt, a new account's people, wake pace, dispatch, audit, the stamps' flush — wake pace and dispatch MOVED
 //       doors since lg-store-writes U3, the message logs and the audit since B-574d). The measure: a 10 ms
@@ -63,7 +63,7 @@ const STALL_MS = 400, TICK_MS = 10;
 function lateMeter() { let last = performance.now(), worst = 0; const t = setInterval(() => { const n = performance.now(); worst = Math.max(worst, n - last - TICK_MS); last = n; }, TICK_MS); return { stop() { clearInterval(t); return Math.round(worst); } }; }
 // THE ROWS NOT MOVED (scripts/test-store-write-census.mjs names each) and the named exception, by path. B-574d (主开发 r15481): the
 // message logs, the audit log, the memos' drops and the outbox's files LEFT this list — a call of theirs on this thread stalls it now
-const LISTED = [[/^attachments\//, 'lru / attachment metas'], [/^poll-stamps\.log$/, 'THE JOURNAL (the named exception)']];
+const LISTED = [[/^attachments\//, 'lru / attachment metas']];   // row B-e5ba (主开发 r18781, a ruling taken back): the poll-stamps journal was a named exception here («a stamp a kill took reads as never polled»). It leaves the loop like every other line: what a kill takes in between is polled once more, one question to a mail or chat service, and a drive that does not answer holds no page
 const bytesUnder = (d) => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? bytesUnder(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size; } catch { } return n; };
 const rowOf = (dir) => (p) => { const r = path.relative(dir, p); const hit = LISTED.find(([re]) => re.test(r)); return hit ? hit[1] : null; };
 
@@ -100,6 +100,7 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
     r.paceOnFlush = readJson(path.join(dir, 'wake-pace.json')); r.dispatchOnFlush = readJson(path.join(dir, 'dispatch-ledger.json'));
     await st.audit({ at: Date.now(), kind: 'loop-free', who: 'suite' });
     r.audited = fs.readFileSync(st.auditFile, 'utf8').includes('"kind":"loop-free"');
+    st.stamps.set('fake-poll/fake-poll-rush', { lastPollAt: 1233 }); await st.stamps.written(); r.line = fs.readFileSync(st.stamps.log, 'utf8').includes('["fake-poll/fake-poll-rush",1233,');   // the journal's line, landed
     st.stamps.set('fake-poll/fake-poll-ops', { lastPollAt: 1234 }); st.stamps.flush();
     await sleep(300);   // the writer's paced writes (people, the pass stamp) land on its thread while the meter runs
   } finally { r.late = meter.stop(); S.restore(); }
@@ -113,7 +114,7 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
   // once in the 72 h tally), never the store's: the stall's own count above is the verdict on the store; such a run says so by name
   if (r.late >= STALL_MS && stalled.length === 0) console.log(`  ⊘ SKIP (a) the timer's lateness — the machine held the loop ${r.late} ms with NO stalled call under the store's dir (the stall's own count above is the store's verdict) — not judged`);
   else ok(r.late < STALL_MS, `(a) the timer was never held a stall's length: worst lateness ${r.late} ms < ${STALL_MS} ms (one stall)`, { late: r.late });
-  ok(r.logs > 0 && r.audited === true && byRow['THE JOURNAL (the named exception)'] > 0, `(a) the drive was real: a record went to its message log (${r.logs} bytes) and the audit line stands in its file (${r.audited}), neither by a call on this thread (B-574d); its stamps reached the journal, a LISTED row, counted by name`, { byRow, logs: r.logs, audited: r.audited });
+  ok(r.logs > 0 && r.audited === true && r.line === true, `(a) the drive was real: a poll's line stands in the journal (${r.line}, row B-e5ba), a record went to its message log (${r.logs} bytes) and the audit line stands in its file (${r.audited}), neither by a call on this thread (B-574d); its stamps reached the journal, a LISTED row, counted by name`, { byRow, logs: r.logs, audited: r.audited });
   ok(!!(r.paceOnFlush && r.paceOnFlush.pairs && r.paceOnFlush.pairs.a === 1 && r.dispatchOnFlush && r.dispatchOnFlush.entries && r.dispatchOnFlush.entries.d),
     '(a) U3 (B-0248): the wake-pace and dispatch ledgers are MOVED doors — no main-thread call of theirs under the stall, and each file holds its bytes once its flush() returns (through the writer)', { pace: r.paceOnFlush, dispatch: r.dispatchOnFlush });
   const gOk = r.groupsOnResolve && r.groupsOnResolve.groups && r.groupsOnResolve.groups['g-loop'], oOk = r.outboxOnResolve && r.outboxOnResolve.proposals && r.outboxOnResolve.proposals['p-loop-1'] && r.outboxOnResolve.proposals['p-loop-1'].attemptAt === 77;
@@ -286,7 +287,7 @@ console.log('(d) a synchronous flush behind a flying write: it waits — measure
   const d3 = st.stamps.flush();   // returns at the bound, its write still in flight
   st.stamps.set('acct/c1', { lastPollAt: 201 });   // after the side file's bytes were made: the journal's line only
   for (let k = 0; k < 600 && (w.stats().find((x) => x.file === st.stamps.file) || {}).inflight; k++) await sleep(10);
-  unhold('poll-stamps.json');
+  unhold('poll-stamps.json'); await st.stamps.written();   // the fold is the journal's next job (row B-e5ba)
   const onDisk = readJson(st.stamps.file), journal = (() => { try { return fs.readFileSync(st.stamps.log, 'utf8'); } catch { return ''; } })();
   const reborn = CS.createChannelStore({ dir: path.join(ROOT, 'd'), log: quiet, writer: SW.create({ log: quiet, workerPath: STAND }) });   // the store a kill leaves (no close)
   const seen = (reborn.stamps.get('acct/c1') || {}).lastPollAt;

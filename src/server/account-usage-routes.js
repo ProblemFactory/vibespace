@@ -350,7 +350,12 @@ app.post('/api/usage-stats/pricing', (req, res) => {
 // B-ba7d: the accounts list carries NO key tail (the owner's decision 2026-11-18); the person's read of the tails is POST
 // /api/accounts/tails (src/routes/account-tails.js — behind the person verdict)
 require('../routes/account-tails.js').registerAccountTailRoutes(app, { accounts, providers });
-app.get('/api/accounts', (req, res) => res.json(require('../routes/account-tails.js').accountsAnswer({ accounts, hosts, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null })));   // B-87fd (d): the groups the hub last built, never built here
+app.get('/api/accounts', async (req, res) => {
+  try {
+    const machine = await accounts.machineLoginNow();   // row B-e5ba: the two files of the person's home beside the loop, bounded
+    res.json(require('../routes/account-tails.js').accountsAnswer({ accounts, hosts, machine, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null }));   // B-87fd (d): the groups the hub last built, never built here
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 // the B-f276 family (lane bl-windows, 主开发 r2947 (2)): a change over accounts that could not be read is refused BY NAME — 503 with its
 // code and words (the dialog says nothing was changed and that it reads again by itself); every other refusal as before (400)
 app.post('/api/accounts', (req, res) => asAct(res, function* () { res.json({ success: true, account: yield* accounts.adding(req.body || {}) }); }));

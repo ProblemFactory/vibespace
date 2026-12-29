@@ -213,7 +213,7 @@
  * settings `desktop.backendPrefs` (a row's own `backendPrefs` still wins).
  */
 const fs = require('fs');
-const { readExactSync, readWhole } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { readExact, readWhole } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const os = require('os');
 const path = require('path');
 const SP = require('./storage-path.js'); // lane hub-fuse-sync-guard: the witness's storage roots
@@ -1178,27 +1178,34 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   // on the dir + every tick), keeps the last NOTIFY_JOURNAL_MAX per app (the window's ⋯ ▸ Notifications) and hands each
   // new one to the hub (`hooks.onNotify` — a daemon installs none: its ring answers the hub's read). A restart reads the
   // file's tail into the ring without re-announcing it.
-  const notes = new Map(); // id -> { off, tail, ring: [], watch: FSWatcher|null }
+  // THE LOOK STANDS BESIDE THE LOOP (row B-e5ba, 主开发 r18781): asked every five seconds for each running app, it stood on the hub's own thread, and a drive that
+  // does not answer held every page. One look out at a time an app; what is asked meanwhile is one more behind it.
+  const notes = new Map(); // id -> { off, tail, ring: [], watch: FSWatcher|null, quiet: the next look announces nothing, out: the look under way, again }
   const NOTE_READ_MAX = 256 * 1024;
-  function drainNotes(rec, { announce = true } = {}) {
-    if (!rec || rec.notify !== 'on') return;
-    const dir = path.join(logRoot, rec.id, 'portal'), file = path.join(dir, 'notify.jsonl');
+  function drainNotes(rec, { fresh = false } = {}) {   // `fresh`: its app is being launched now, and is announced from its first byte
+    if (!rec || rec.notify !== 'on') return null;
     let n = notes.get(rec.id);
-    const first = !n;
-    if (first) {
-      n = { off: 0, tail: '', ring: [], watch: null };
+    if (!n) {
+      n = { off: 0, tail: '', ring: [], watch: null, quiet: !fresh, out: null, again: false };
       notes.set(rec.id, n);
-      try { n.watch = fs.watch(dir, (ev, name) => { if (name === 'notify.jsonl') drainNotes(store.apps[rec.id]); }); n.watch.on('error', () => {}); } catch { /* the tick still drains */ }
+      try { n.watch = fs.watch(path.join(logRoot, rec.id, 'portal'), (ev, name) => { if (name === 'notify.jsonl') drainNotes(store.apps[rec.id]); }); n.watch.on('error', () => {}); } catch { /* the tick still drains */ }
     }
+    if (n.out) { n.again = true; return n.out; }
+    const look = async () => { do { n.again = false; await lookNotes(rec, n); } while (n.again); };
+    n.out = look().catch((e) => log.warn?.(`[desktop] ${rec.id}: its notifications were not read (${(e && e.code) || 'error'})`)).finally(() => { n.out = null; });
+    return n.out;
+  }
+  async function lookNotes(rec, n) {
+    const file = path.join(logRoot, rec.id, 'portal', 'notify.jsonl'), quiet = n.quiet; n.quiet = false;
     let size = 0;
-    try { size = fs.statSync(file).size; } catch { return; }
+    try { size = (await fs.promises.stat(file)).size; } catch { return; }
     if (size < n.off) { n.off = 0; n.tail = ''; } // a new bus wrote a new file
     if (size === n.off) return;
     const from = Math.max(n.off, size - NOTE_READ_MAX), buf = Buffer.alloc(size - from);
     // r7308 (the short-read law, lane card-door-in-chat; this file is lane bl-windows', this ONE read touched): read to the length
     // asked at its start; the cursor moves by the bytes READ and only those bytes are lines — a zero count moves nothing
-    let fd = null, got = 0;
-    try { fd = fs.openSync(file, 'r'); got = readExactSync(fd, buf, 0, buf.length, from);   /* r7700: the hub's one counted reader — the cursor moves by the count: short ⇒ read again from it at the next drain */ } catch (e) { log.warn?.(`[desktop] ${rec.id}: notifications not read — ${e.message}`); return; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ } }
+    let fh = null, got = 0;
+    try { fh = await fs.promises.open(file, 'r'); got = await readExact(fh, buf, 0, buf.length, from);   /* r7700: the hub's one counted reader — the cursor moves by the count: short ⇒ read again from it at the next drain */ } catch (e) { log.warn?.(`[desktop] ${rec.id}: notify journal read failed: ${e.message}`); return; } finally { if (fh) await fh.close().catch(() => { }); }
     n.off = from + got;
     const lines = (n.tail + buf.toString('utf8', 0, got)).split('\n');
     n.tail = lines.pop();
@@ -1208,12 +1215,14 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (note.closed) { const o = n.ring.find((x) => x.nid === note.nid); if (o) o.closed = true; continue; }
       n.ring.push(note);
       if (n.ring.length > M.NOTIFY_JOURNAL_MAX) n.ring.splice(0, n.ring.length - M.NOTIFY_JOURNAL_MAX);
-      if (announce && !first) { try { H.onNotify?.(rec, note); } catch (e) { log.warn?.(`[desktop] ${rec.id}: notification hook failed: ${e.message}`); } }
+      if (!quiet) { try { H.onNotify?.(rec, note); } catch (e) { log.warn?.(`[desktop] ${rec.id}: notification hook failed: ${e.message}`); } }
     }
   }
+  /** its app ended: nothing of it is kept or watched. A look that is out by then goes on to its end, and what the app said last (it is finished, say) is still told */
   function endNotes(id) { const n = notes.get(id); if (n && n.watch) { try { n.watch.close(); } catch { /* closed */ } } notes.delete(id); }
-  /** The app's last notifications (newest last) — the window's ⋯ ▸ Notifications. */
-  function notifications(id) { const rec = store.apps[id]; if (rec) drainNotes(rec); return { notify: (rec && rec.notify) || 'off', notes: ((notes.get(id) || {}).ring || []).map((x) => ({ ...x })) }; }
+  /** The app's last notifications (newest last) — the window's ⋯ ▸ Notifications: with what a look finds now, waited for a second at most (a drive that does
+   *  not answer: the ones known). */
+  async function notifications(id) { const rec = store.apps[id], out = rec && drainNotes(rec); if (out) { let t = null; await Promise.race([out, new Promise((r) => { t = setTimeout(r, 1000); })]); clearTimeout(t); } return { notify: (rec && rec.notify) || 'off', notes: ((notes.get(id) || {}).ring || []).map((x) => ({ ...x })) }; }
   const sessionMarker = (id) => `${SESSION_ENV}=${id}`;
   /** The environ needles that PROVE a pid belongs to `rec` (2026-09-22): the
    *  marker every process the keeper starts inherits, and — on a display of
@@ -1332,7 +1341,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         if (secrets && secrets.files.length) plan.files.push(...secrets.files);
         if (!plan.ok) rec.portal = `unavailable: ${plan.why}`;
         else {
-          try { const pc = await display.startPortalBus({ plan, env: ctx.x11Env(up.display), logFd }); ctx.onPart('portal', pc, {}); rec.portal = 'on'; rec.notify = plan.notify; portalEnv = plan.appEnv; drainNotes(rec); } // drainNotes: a launch announces from byte 0
+          try { const pc = await display.startPortalBus({ plan, env: ctx.x11Env(up.display), logFd }); ctx.onPart('portal', pc, {}); rec.portal = 'on'; rec.notify = plan.notify; portalEnv = plan.appEnv; drainNotes(rec, { fresh: true }); } // drainNotes: a launch announces from byte 0
           catch (e) { rec.portal = `unavailable: ${e.message}`; }
         }
         if (secrets) rec.secrets = rec.portal === 'on' ? secrets.secrets : `unavailable: no private bus (${rec.portal})`; // lane app-display-secrets
@@ -2197,7 +2206,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   load();
   return { held: () => !!held, heldWords, notifications, launch, launchDisplay, relaunch, trustRemoteApp, startDeferred, stop, reshapeStore, setPin, keepAlive, closeAsked, noteInput, noteDesktopSize, setWatchProbe, fitApp, get, list, listApps, liveRecords, streamTarget, x11EnvFor, windows, xpraWww, instancePrefs, facts, installFacts, installState, registry, adoptAll, start, shutdown, tick, sessionPids, apps,
     machineView, commit, markDirty, latestSample, isStopping, backends,
-    storeFile, logRoot, STORE_FILE, LOG_DIR, SESSION_ENV, _store: () => store };
+    storeFile, logRoot, STORE_FILE, LOG_DIR, SESSION_ENV, _store: () => store, _endNotes: endNotes };
 }
 
 const STOP_WHYS = Object.freeze(['user', 'idle', 'relaunch']);
