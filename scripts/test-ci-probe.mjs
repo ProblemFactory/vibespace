@@ -162,11 +162,11 @@ try {
     if (y.split('\n').filter((l) => /^\s+(?:- )?run:.*scripts\/ci\.mjs/.test(l)).length !== 1 || !y.includes(LINE + '\n')) bad.push('not ONE suite line in the probe form');   // run lines only: the header's words name ci.mjs too
     const inputsAt = y.split('\n').filter((l) => /\$\{\{[^}]*\b(?:inputs|github\.event)\b|GITHUB_EVENT_PATH/.test(l)).map((l) => l.trim());   // every spelling of an input: inputs.x, github.event.inputs.x, the event file
     if (inputsAt.join('|') !== 'PROBE_SUITES: ${{ inputs.suites }}|PROBE_COUNT: ${{ inputs.count }}' || !y.includes(WRITE + '\n') || JSON.stringify(suiteEnv(y, WRITE)) !== '["PROBE_SUITES","PROBE_COUNT"]') bad.push('the inputs are not handed only to the step that writes them to the file');
-    const own = suiteEnv(y, 'run: node scripts/ci.mjs'), heavyEnv = suiteEnv(CI_YML, 'run: node scripts/ci-step-bound.mjs --job heavy-shards -- node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard').filter((n) => n !== 'VIBESPACE_CI_OAT');
-    if (own.join() !== heavyEnv.join() || !y.includes("VS_NO_REAL_CLI: '1'")) bad.push(`the suite step's environment is not EXACTLY the heavy shards' own less the sign-in (${own.join(', ')} vs ${heavyEnv.join(', ')})`);
+    const own = suiteEnv(y, 'run: node scripts/ci.mjs'), heavyEnv = suiteEnv(CI_YML, 'run: node scripts/ci-step-bound.mjs --job heavy-shards -- node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard');
+    if (own.join() !== heavyEnv.join() || !y.includes("VS_NO_REAL_CLI: '1'")) bad.push(`the suite step's environment is not EXACTLY the heavy shards' own (${own.join(', ')} vs ${heavyEnv.join(', ')})`);
     return bad;
   };
-  okd(judge(WF).length === 0, 'probe.yml: started by hand only, no secret, one probe at a time, a 30-min bound, a count of 1 to 5, ONE suite line with the inputs as names, the heavy shards\' environment less the sign-in', judge(WF));
+  okd(judge(WF).length === 0, 'probe.yml: started by hand only, no secret, one probe at a time, a 30-min bound, a count of 1 to 5, ONE suite line with the inputs as names, the heavy shards\' own environment', judge(WF));
   const red = (tag, y, wants) => { const got = judge(y); okd(got.length === wants.length && wants.every((w, k) => w.test(got[k])), `RED (a copy of probe.yml with ${tag}) gives exactly its ${wants.length} finding(s)`, got); };
   const ENV_AT = "          VS_NO_REAL_CLI: '1'\n";
   red('a push trigger', WF.replace('  workflow_dispatch:\n', '  push:\n    branches: [probe/**]\n  workflow_dispatch:\n'), [/triggers/]);

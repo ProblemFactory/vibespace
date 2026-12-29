@@ -2086,7 +2086,7 @@ console.log('\n§2r no real agent CLI on the hosted runner but the legs sanction
   /** → the problems (none = the rules hold): the workflow text, and { file → text } of every file that names the sanction */
   const judge = (yml, readers) => {
     const steps = suiteSteps(yml), heavy = steps.filter((x) => x.kind === 'heavy'), probs = [];
-    const hn = C.workflowHeavyNodesAt(yml), fp = C.workflowFastPartsAt(yml);
+    const fp = C.workflowFastPartsAt(yml);
     if (!heavy.length) probs.push('no heavy suite step found (`- run: node scripts/ci.mjs --heavy …`)');
     const ALL = Object.keys(SANCTIONS);
     for (const h of heavy) {
@@ -2107,7 +2107,11 @@ console.log('\n§2r no real agent CLI on the hosted runner but the legs sanction
     // every line that runs ci.mjs's tiers is a step this judge reads (a `run: |` block or another argument order would be unread)
     const runs = yml.split('\n').filter((l) => !/^\s*#/.test(l) && /scripts\/ci\.mjs\b[^\n]*\s--(?:heavy(?=\s|$)|fast)/.test(l)).length;
     if (runs !== steps.length) probs.push(`${runs} lines run ci.mjs --heavy / --fast, the judge reads ${steps.length} suite steps — a step in another shape (a run: | block, another argument order) is unread`);
-    for (const h of heavy) if (hn && hn.all && hn.all.length > 1 && h.env.has('VIBESPACE_CI_OAT') && h.env.get('VIBESPACE_CI_OAT') !== '${{ matrix.node == ' + hn.primary + ' && secrets.VIBESPACE_CI_OAT || \'\' }}') probs.push(`the heavy step at line ${h.line} hands the CI sign-in as «${h.env.get('VIBESPACE_CI_OAT')}» on an axis job — not to the Node ${hn.primary} shards alone`);
+    // 主开发 r19075: the CI sign-in goes to the quick parts of one major and nowhere else — no slow suite takes it (scripts/ci.mjs SIGNIN_ROWS), so a slow step
+    // that names it is red, in whatever form, and so is any other place of the workflow (a job's own env)
+    for (const h of heavy) if (h.env.has('VIBESPACE_CI_OAT')) probs.push(`the heavy step at line ${h.line} names the CI sign-in («${h.env.get('VIBESPACE_CI_OAT')}») — no slow suite takes it`);
+    const signs = yml.split('\n').filter((l) => !/^\s*#/.test(l) && l.includes('VIBESPACE_CI_OAT')).length, fastSteps = steps.filter((x) => x.kind === 'fast').length;
+    if (signs !== fastSteps) probs.push(`the workflow names the CI sign-in on ${signs} line(s), its fast suite steps are ${fastSteps} — nothing else is handed it`);
     const named = yml.split('VS_REAL_CLI_SANCTIONED:').length - 1;
     if (named !== heavy.length) probs.push(`the workflow names VS_REAL_CLI_SANCTIONED ${named} time(s), its heavy suite steps are ${heavy.length}`);
     const others = Object.keys(readers).filter((f) => !Object.values(SANCTIONS).includes(f)).sort();
@@ -2130,12 +2134,12 @@ console.log('\n§2r no real agent CLI on the hosted runner but the legs sanction
   const real = judge(yml, readers);
   const hv = steps.find((x) => x.kind === 'heavy'), hs = hv && byMajor(hv.env.get('VS_REAL_CLI_SANCTIONED'));
   ok(real.length === 0, `the hosted heavy step runs under VS_NO_REAL_CLI '1' and sanctions BY NAME «${hs ? names(hs.on).join('; ') : '?'}» on every major (the wire leg ⓕ left it: r2084); the fast job's sign-in and real turn on its Node 22 jobs alone; the sanction read by ${Object.keys(readers).join(', ') || 'none'} — ${steps.map((x) => `${x.kind}@${x.line} {${[...x.env.keys()].join(', ')}}`).join(' · ')}${real.length ? ' — ' + real.join(' · ') : ''}`);
-  // THE COUNT, STATED (r144): how many jobs of a run carry the CI sign-in — the fast parts and the heavy shards of ONE major each (heavy 9
-  // since THE SHARD LAW's ninth shard, 主开发 r19072, lane bl-ci 2026-12-29: it carries the sign-in as the eight did, and as the eighth did, r9742 (8))
+  // THE COUNT, STATED (r144): how many jobs of a run carry the CI sign-in — the fast parts of ONE major (no heavy
+  // shard since 主开发 r19075, lane bl-ci 2026-12-29: eight carried it, and no slow suite took it)
   { const fpC = C.workflowFastPartsAt(yml), shC = C.workflowShardsAt(yml), hnC = C.workflowHeavyNodesAt(yml), fs1 = steps.find((x) => x.kind === 'fast'), hs1 = steps.find((x) => x.kind === 'heavy');
     const carry = (st, slots, majors, primary) => (!st || !st.env.has('VIBESPACE_CI_OAT') ? 0 : slots * (byMajorOat(st.env.get('VIBESPACE_CI_OAT'), primary) ? 1 : majors));
     const fastN = carry(fs1, fpC ? fpC.n : 1, fpC && fpC.nodes ? fpC.nodes.length : 1, fpC && fpC.primary), heavyN = carry(hs1, shC ? shC.n : 0, hnC && hnC.all ? hnC.all.length : 1, hnC && hnC.primary);
-    ok(fastN === FAST_PARTS && heavyN === 9, `the CI sign-in reaches ${fastN + heavyN} jobs of a run: fast ${fastN} of ${fpC && fpC.nodes ? fpC.n * fpC.nodes.length : '?'} (the Node 22 parts), heavy ${heavyN} of ${shC ? shC.n : '?'} — of ${shC && hnC && hnC.all ? shC.n * hnC.all.length : '?'} on a ci/cut… or ci/proof… run (the Node 22 shards); its one reader is test-chat-e2e (fast): ONE real turn a run, and test-stdout-registry's wire leg starts no claude on the runner (it left the sanction list, r2084)`); }
+    ok(fastN === FAST_PARTS && heavyN === 0, `the CI sign-in reaches ${fastN + heavyN} jobs of a run: fast ${fastN} of ${fpC && fpC.nodes ? fpC.n * fpC.nodes.length : '?'} (the Node 22 parts), heavy ${heavyN} of ${shC ? shC.n : '?'}; its one reader is test-chat-e2e (fast): ONE real turn a run, and test-stdout-registry's wire leg starts no claude on the runner (it left the sanction list, r2084)`); }
   // CONTROLS — each planted fault, through the same judge, is named (the anchors are this tree's own lines)
   const FLAG = "          VS_NO_REAL_CLI: '1'\n", SANC = /( {10}VS_REAL_CLI_SANCTIONED: ')([^']*)('\n)/;
   const FAST_OAT = "          VIBESPACE_CI_OAT: ${{ matrix.node == 22 && secrets.VIBESPACE_CI_OAT || '' }}\n", FAST_FLAG = "          VS_NO_REAL_CLI: ${{ matrix.node != 22 && '1' || '' }}\n";
@@ -2151,9 +2155,8 @@ console.log('\n§2r no real agent CLI on the hosted runner but the legs sanction
     ['the sanction on the fast step too', () => judge(anchored(yml, FAST_FLAG, FAST_FLAG + "          VS_REAL_CLI_SANCTIONED: 'test-chat-e2e'\n", 'fast-sanction'), readers), /the fast step at line \d+ carries a sanction/],
     ['the fast sign-in to every major', () => judge(anchored(yml, FAST_OAT + FAST_FLAG, '          VIBESPACE_CI_OAT: ${{ secrets.VIBESPACE_CI_OAT }}\n' + FAST_FLAG, 'fast-oat-all'), readers), /hands the CI sign-in as «\$\{\{ secrets\.VIBESPACE_CI_OAT \}\}», not to the Node 22 jobs alone/],
     ['the fast job\'s other majors without the flag', () => judge(anchored(yml, FAST_FLAG, '', 'fast-flag'), readers), /sets VS_NO_REAL_CLI «undefined», not/],
-    // the heavy step's sign-in line is named by ITS OWN comment line above it (r2070): the line after it is the train's to move — B-ba47's
-    // two VS_UI_SHOTS_DIR comment lines came in between and the old anchor («…\n          VS_UI_SHOTS_DIR») went, crashing the suite
-    ['the heavy sign-in handed plainly on the axis job', () => judge(anchored(yml, "heavy 9 (test-ci-gate §2r).\n          VIBESPACE_CI_OAT: ${{ matrix.node == 22 && secrets.VIBESPACE_CI_OAT || '' }}\n", 'heavy 9 (test-ci-gate §2r).\n          VIBESPACE_CI_OAT: ${{ secrets.VIBESPACE_CI_OAT }}\n', 'heavy-oat-plain'), readers), /heavy step at line \d+ hands the CI sign-in as «\$\{\{ secrets\.VIBESPACE_CI_OAT \}\}» on an axis job/],
+    ['the sign-in back on the heavy step, to one major alone', () => judge(anchored(yml, FLAG, FLAG + FAST_OAT, 'heavy-oat'), readers), /the heavy step at line \d+ names the CI sign-in/],
+    ['the sign-in in the slow job\'s own env', () => judge(anchored(yml, '  heavy-shards:\n', '  heavy-shards:\n    env:\n      VIBESPACE_CI_OAT: ${{ secrets.VIBESPACE_CI_OAT }}\n', 'heavy-job-oat'), readers), /names the CI sign-in on 2 line\(s\), its fast suite steps are 1/],
     ['a second heavy step in a run: | block, no flag', () => judge(anchored(yml, '      - name: Upload the shard\'s fail and skip logs + chrome-suite screenshots (every run, green or red)\n', '      - run: |\n          node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/7\n      - name: Upload the shard\'s fail and skip logs + chrome-suite screenshots (every run, green or red)\n', 'heavy-block-step'), readers), /3 lines run ci\.mjs --heavy \/ --fast, the judge reads 2 suite steps/],
     ['a second reader (a product file)', () => judge(yml, { ...readers, 'src/server/cli-env.js': "if (process.env.VS_REAL_CLI_SANCTIONED) run();" }), /read by src\/server\/cli-env\.js/],
     ['the fence dropped from the steer suite', () => judge(yml, { ...readers, 'scripts/test-claude-steer-chrome.mjs': anchored(steerSrc, FENCE['scripts/test-claude-steer-chrome.mjs'], 'const NO_REAL_CLI = false;', 'steer-fence') }), /test-claude-steer-chrome\.mjs's fence is not/],

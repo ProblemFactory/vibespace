@@ -412,9 +412,8 @@ jobs:
           echo "::notice title=ci-runner-image::${i//%/%25}"
       - run: node scripts/ci-step-bound.mjs --job heavy-shards -- node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/9
         env:
-          # THE CI SIGN-IN TO ONE MAJOR'S JOBS IN EACH TIER (the coordinator's law, r144): the Node 22 shards alone (no heavy suite reads
-          # it today — test-chat-e2e, the fast tier's, is its one reader); a run hands it to 13 jobs: fast 4, heavy 9 (test-ci-gate §2r).
-          VIBESPACE_CI_OAT: ${{ matrix.node == 22 && secrets.VIBESPACE_CI_OAT || '' }}
+          # NO SIGN-IN HERE (主开发 r19075): no slow suite takes the CI's own (scripts/ci.mjs SIGNIN_ROWS names its one reader, a quick one), so no slow job is
+          # handed it; test-ci-gate §2r is red if this step, or this job, names it
           # /tmp, never ${{ runner.temp }} (/home/runner/work/_temp): a suite handed the account home runs re-homed
           # (B-ba47) and drops every value naming a path under it — this one too
           VS_UI_SHOTS_DIR: /tmp/ci-ui-shots
