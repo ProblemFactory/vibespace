@@ -329,7 +329,7 @@ const TRIM_KEEP_VIEWPORTS = 1;
 const CARRY_LINE_VIEWPORTS = 4;
 // …and how long wheel px that no page is on its way for are still the same gesture: the time _autoPagingBlocked takes a person's act for intent
 const CARRY_GESTURE_MS = 1500;
-const NOTCH_REST_MS = 250;   // no notch and no scroll told for so long: the browser moves nothing any more of what it was given (_overNotch)
+const NOTCH_REST_MS = 250;   // no notch and no scroll told for so long, or so long since the page wrote the list's place itself: the browser moves nothing any more of what it was given before (_overNotch)
 const MOVED_TWICE_MS = 60000;   // a View's list refused again within this of its redraw, nothing of it answered between: it is said, not drawn again by itself (_residentMoved)
 // r4686: the hold sends NO attach of its own (an acked attach is always answered or its socket closes); after the release's own
 // 15-minute bound (the ladder waited that long on fresh acks) its bar says what a person can do — words only, no control
@@ -1067,6 +1067,7 @@ class ChatView {
       // frame the page scrolls itself what of the notch that place had no room for, from the place the landing left. The rest of it the
       // browser scrolls, whatever is said here: a passive listener holds no scroll back (its preventDefault does nothing)
       if (this._landingFrame && px > 0 && (e.deltaY < 0 ? roomUp : roomDown) >= px) {
+        this._ownWrite();
         if (over > 0) { list.scrollTop += e.deltaY < 0 ? -over : over; this._gapSettle?.notch?.(list.scrollTop - roomUp); this._trace('wheelSelf', { dir: e.deltaY < 0 ? 'up' : 'down', px: Math.round(over), st: Math.round(list.scrollTop) }); }
         return;
       }
@@ -4598,24 +4599,44 @@ class ChatView {
    *  passive, so when it is told the browser may have moved nothing, the whole notch or a part of it, and several small notches may
    *  come told in one frame that all moved already: `room`, read now, is then what is LEFT, and px of it were kept for a landing though
    *  they had been scrolled (a notch from 316 px to 16 gave 284 more). So the room is the one there was before the list moved: from the
-   *  place where the last scroll was told (`_geomSeen`; a notch's own scroll is told after it), less what earlier notches have given the
+   *  place where the last scroll was told (`_toldAt`; a notch's own scroll is told after it), less what earlier notches have given the
    *  browser and it has not moved yet (`_notchRest`). In a landing's own frame it is the room of the place before the landing alone.
-   *  WHAT THE BROWSER WAS GIVEN IS THE BROWSER'S: a landing never adds it, though its scroll may still be running then */
+   *  WHAT THE BROWSER WAS GIVEN IS THE BROWSER'S: a landing never adds it, though its scroll may still be running then.
+   *  THE PAGE WRITES THE LIST'S PLACE TOO, and that is no way of the browser's (主开发 r19073: a landing went 6000 px the other way while the browser
+   *  scrolled 61; they were never taken off, and the next page's edge gave them a second time). So the page's own way is known apart (`_ownMove`).
+   *  Whether the browser goes on with a scroll over such a write nobody says: what it still had to do then (`cut`) lives by its own time, never renewed
+   *  by the next notch, unless the list goes on before another notch is turned: then nothing was cut */
   _overNotch(dir, px, room) {
     if (!(px > 0)) return 0;
-    const st = this._messageList.scrollTop, g = this._geomSeen, now = Date.now(), before = g ? Math.max(0, dir === 'up' ? g.st - st : st - g.st) : 0;
+    const st = this._messageList.scrollTop, g = this._geomSeen, told = this._toldAt(), was = told + (this._ownMove || 0), now = Date.now(), before = g ? Math.max(0, dir === 'up' ? was - st : st - was) : 0;
     let rest = this._notchRest;
-    if (!rest || rest.dir !== dir || now - Math.max(rest.at, g ? g.t : 0) > NOTCH_REST_MS) rest = this._notchRest = { dir, px: 0, at: now };
-    const had = this._landingFrame && room >= px ? (!g ? 0 : dir === 'up' ? g.st : g.sh - g.st - g.ch) : room + before;
+    if (!rest || rest.dir !== dir || now - Math.max(rest.at, g ? g.t : 0) > NOTCH_REST_MS) rest = this._notchRest = { dir, px: 0, at: now, cut: 0, cutAt: 0, turned: true };
+    if (rest.cut && now - rest.cutAt > NOTCH_REST_MS) { rest.px -= rest.cut; rest.cut = 0; }
+    const had = this._landingFrame && room >= px ? (!g ? 0 : dir === 'up' ? told : g.sh - told - g.ch) : room + before;
     const takes = Math.min(px, Math.max(0, had - rest.px));
-    rest.px += takes; rest.at = now;
+    rest.px += takes; rest.at = now; rest.turned = true;
     return px - takes;
   }
-  /** …a scroll is told, the new place not noted yet: the way the list went is off what the browser had still to move */
+  /** …a scroll is told, the new place not noted yet: the way the list went, less the page's own, is off what the browser had still to move */
   _notchMoved() {
-    const g = this._geomSeen, rest = this._notchRest, st = this._messageList.scrollTop;
-    if (g && rest) rest.px = Math.max(0, rest.px - Math.max(0, rest.dir === 'up' ? g.st - st : st - g.st));
+    const rest = this._notchRest, st = this._messageList.scrollTop, own = this._ownMove || 0, was = this._toldAt() + own;
+    if (this._geomSeen && rest) {
+      const went = Math.max(0, rest.dir === 'up' ? was - st : st - was);
+      rest.px = Math.max(0, rest.px - went); rest.cut = went > 0 && !rest.turned ? 0 : Math.min(rest.cut, rest.px);
+      if (rest.px > 0 && (Math.abs(own) >= 1 || this._pinned)) { if (!rest.cut) rest.cutAt = Date.now(); rest.cut = rest.px; rest.turned = false; }   // (a pinned view does not read its own way: _ownWrite)
+    }
+    this._toldY = st; this._ownMove = 0;
   }
+  /** Where the last scroll was told, to the part of a px (`_geomSeen` holds whole ones: every small step of a trackpad would leave its part behind) */
+  _toldAt() { const g = this._geomSeen, y = this._toldY; return !g ? 0 : Math.round(y) === g.st ? y : g.st; }
+  /** The page is about to write the list's place itself (its writers stamp first, `_traceExpect`; the wheel's listener asks by itself): how far that went is read
+   *  as the task ends, before the browser can move the list again. Not in a pinned view, whose end is written with every piece of a reply: there each write counts
+   *  as one that may have cut the scroll (_notchMoved) */
+  _ownWrite() {
+    if (this._ownFrom != null || this._pinned || !this._messageList) return;
+    this._ownFrom = this._messageList.scrollTop; queueMicrotask(() => this._ownWritten());
+  }
+  _ownWritten() { if (this._ownFrom == null) return; this._ownMove = (this._ownMove || 0) + this._messageList.scrollTop - this._ownFrom; this._ownFrom = null; }
   /** Accumulate the part of a wheel notch the browser could not deliver in its
    *  direction (`_overNotch`), up to what the page it waits for may give back
    *  (`_carryMost`); a change of direction starts over, and so does a new gesture
@@ -10689,7 +10710,7 @@ class ChatView {
    *  stamps its author so the coarse `scroll` sample can tell OUR write from
    *  native anchoring / content growth (`writeAgo`, `by`). Three assignments: the count (B-a7a9) lets the fine trace
    *  tell a scroll event that FOLLOWS a stamped write from one the browser made on its own. */
-  _traceExpect(by) { this._lastStWriteAt = Date.now(); this._lastStWriteBy = by || ''; this._stWriteSeq = (this._stWriteSeq || 0) + 1; this._gapSettle?.wrote(by); }   // B-3e8b: a stamped writer owns the position it writes (the settle watch re-seeds after it)
+  _traceExpect(by) { this._lastStWriteAt = Date.now(); this._lastStWriteBy = by || ''; this._stWriteSeq = (this._stWriteSeq || 0) + 1; this._gapSettle?.wrote(by); this._ownWrite?.(); }   // B-3e8b: a stamped writer owns the position it writes (the settle watch re-seeds after it)
   /** THE FINE SCROLL TRACE (lane run-open-jump, B-a7a9 — inc-mvzai8oc-j70t): the coarse sampler below logs only moves
    *  ≥ 400 px, and its `from` is the last LOGGED position, so a capture of «826 → 59 in one event» could not say what
    *  happened in between. For FINE_SCROLL_MS after a person's run toggle or the ↓, EVERY scroll event is kept (st, sh,
