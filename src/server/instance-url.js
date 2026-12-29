@@ -46,6 +46,7 @@ const noSignIn = () => Object.assign(new Error('publishing the whole instance wo
 const INBOX_KEY = 'instance-url', OPEN_ITEM = 'public-address-no-sign-in';
 const OPEN_WORDS = Object.freeze({ text: i18nKey('This VibeSpace keeps a public address, but no sign-in is on.'), detail: i18nKey('While the address is up, whoever knows it gets in. VibeSpace does not publish it again before a sign-in is on; an address that is up stays up, for a paired machine may reach VibeSpace by it. Set a password (⚙ → System → “Set password…”), or unmap or unpublish the address under Ports.') });
 const OWED_WAIT_MS = 20000;   // r5486: a press waits at most this long for a retry already out at the relay (the forwards' own relay bound), then asks itself
+const PROVEN_LASTS_MS = 30 * 86400000, PROVEN_RENEW_MS = 86400000;   // row B-e978: the name that proved itself
 const OWED_PACE_MS = 5 * 60000;   // B-73c4 (r5334): a refused removal of this VibeSpace's address is asked again on this pace
 
 // B-574d «mounts-and-forwards» (主开发 r4751, lane nl-mounts): a SYNCED replace through the tree's one door (src/fd-close.js
@@ -57,7 +58,7 @@ function writeJsonAtomic(file, obj) {
   require('../fd-close.js').renameSynced(file + '.tmp', file, JSON.stringify(obj, null, 2), { where: 'instance-url.json', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; console.warn(`[instance-url] ${w}`); } } });
 }
 
-function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, httpsNames = () => [], authEnabled = () => true, signInUnread = () => false, portAtRelay = () => false, portNames = () => [], portUrls = () => [], todos = () => null, broadcast = () => { }, log = () => { }, owedPaceMs = OWED_PACE_MS, owedWaitMs = OWED_WAIT_MS }) {
+function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, httpsNames = () => [], authEnabled = () => true, signInUnread = () => false, portAtRelay = () => false, portNames = () => [], portUrls = () => [], todos = () => null, broadcast = () => { }, log = () => { }, owedPaceMs = OWED_PACE_MS, owedWaitMs = OWED_WAIT_MS, now = () => Date.now() }) {
   const file = path.join(dataDir, 'instance-url.json');
   let state = { desired: false, auto: false, sub: null, url: null, proto: null, at: null, error: null };
   // r3009 (B-f276 family, lane bl-machines-a): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure as «not
@@ -72,12 +73,12 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
     file, valid: SHAPE, code: 'instance_url_unread', aside: (mark) => file + '.corrupt-' + mark,
     words: (h) => `instance-url.json in VibeSpace's data folder could not be read (${h.code}); VibeSpace reads it again every few minutes. The published address is not lost: nothing is written over it, and Publish and Unpublish wait until it reads.`,
     log: (m) => log('[instance-url] ' + m),
-    onLift: (v, f) => { Object.assign(state, v || {}); tornCopy = (f && f.setAside) || null; lost = !!tornCopy; if (leftUnread && state.url && !state.unpublishOwed) { state.waits = true; save(); } emit(); if (restoreAsked) { const o = restoreAsked; restoreAsked = null; restore(o); } },   // r3104: torn bytes — the copy's base name kept for the panel
+    onLift: (v, f) => { const proven = state.proven; Object.assign(state, v || {}); provenSaved = null; if (proven && !provenNow()) state.proven = proven;   /* the one in the file stood first */ tornCopy = (f && f.setAside) || null; lost = !!tornCopy; if (leftUnread && state.url && !state.unpublishOwed) { state.waits = true; save(); } emit(); if (restoreAsked) { const o = restoreAsked; restoreAsked = null; restore(o); } },   // r3104: torn bytes — the copy's base name kept for the panel
   });
   { let read; try { read = { text: fs.readFileSync(file, 'utf-8') }; } catch (error) { read = { error }; } const a = SR.storeAnswer(read, { valid: SHAPE }); if (hold.start(a) === 'data') Object.assign(state, a.value || {}); }
   let healTimer = null, nextTry = null;   // nextTry: the running restore cycle's next attempt (null = no cycle)
 
-  const save = () => { if (!hold.writable('a publish change')) return; try { writeJsonAtomic(file, state); } catch (e) { log('[instance-url] persist failed: ' + e.message); } };   // r3009: held ⇒ nothing written over the file
+  const save = () => { if (!hold.writable('a publish change')) return false; try { writeJsonAtomic(file, state); return true; } catch (e) { log('[instance-url] persist failed: ' + e.message); return false; } };   // r3009: held ⇒ nothing written over the file
   const settingUrl = () => { try { return String(serverSetting('agentd.publicUrl') || '').trim() || null; } catch { return null; } };
   const envUrl = () => String(process.env.VIBESPACE_PUBLIC_URL || '').trim() || null;
   // the relay's state through the manager's relay door (whichever plugin DECLARES 'relay' — src/plugins.js relayStatus). A read
@@ -113,8 +114,24 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
   /** no sign-in is on, and that is known: a start may still be asking for it (`signInUnread`), and the hub is closed until then */
   const noSignInOn = () => !signInUnread() && !authEnabled();
   const open = () => !!state.url && noSignInOn();
+  /** THE NAME THAT PROVED ITSELF (row B-e978, src/own-names.js provenBy: a page was opened by it over https): { name, at: when it last was }. ONE AT A TIME, and the first stands until thirty days went by without
+   *  such an opening: https says that the name is no website's trick, not whose it is, and a front that many share (a content network, a proxy that asks for a certificate for whatever name) may hand on a name that
+   *  somebody else put there. Whoever comes later by another name takes nothing from the one that stands; that person tells it (agentd.publicUrl). A SIGNED-IN opening is certain, and takes its place. The file is
+   *  written when the name is new (at most once a minute), and once a day after, at an opening (a write here is synced) → does the name pass now? */
+  const provenNow = () => { const p = state.proven; return p && typeof p.name === 'string' && typeof p.at === 'number' && now() - p.at >= 0 && now() - p.at < PROVEN_LASTS_MS ? p : null; };
+  let provenSaved = null, provenOwed = false;   // when the file last took it · a new one that it has not taken yet
+  function nameProven(name, { signedIn = false } = {}) {
+    const p = provenNow(); if (provenSaved === null) provenSaved = p ? p.at : 0;
+    if (p && p.name !== name && !signedIn) return false;
+    const fresh = !p || p.name !== name, since = now() - provenSaved;
+    state.proven = { name, at: now() };
+    provenOwed = provenOwed || fresh;
+    if (since < 0 || since >= (provenOwed ? 60000 : PROVEN_RENEW_MS)) { provenSaved = now(); provenOwed = save() !== true; }
+    if (fresh) log(`[instance-url] a page of this VibeSpace was opened over https by a name of its own${signedIn ? ', signed in' : ', and no sign-in is on'}: that name passes from now on (the first alone, for thirty days from the last such opening)`);
+    return true;
+  }
   /** the addresses this VibeSpace was told it has, and the ones made at the relay, which nobody gets in by without a sign-in (src/own-names.js; asked by src/auth.js while none is on) */
-  const ownNames = () => { let p = []; try { p = portUrls() || []; } catch { } let own = []; try { own = [httpsUrl(), ...(httpsNames() || [])]; } catch { } return { set: [settingUrl(), envUrl(), ...own].filter(Boolean), never: [state.url, ...p].filter(Boolean) }; };
+  const ownNames = () => { let p = []; try { p = portUrls() || []; } catch { } let own = []; try { own = [httpsUrl(), ...(httpsNames() || [])]; } catch { } return { set: [settingUrl(), envUrl(), ...own, provenNow() && provenNow().name].filter(Boolean), never: [state.url, ...p].filter(Boolean) }; };
   /** asked by the relay client's own start (src/plugins/frp.js `leaveOut`): it serves every file of its folder again, so a machine that was started anew brought the address up with no publish at all. While no
    *  sign-in is on, or not known yet: what it leaves out, this VibeSpace's port and the names that stand for it; else null. `waits`, kept in the file: the address comes back with the sign-in (restore) */
   function leaveOut() {
@@ -321,7 +338,7 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
     });
   }
 
-  return { url, effective, operatorUrl, standing, leaveOut, ownNames, signInMoved, noteOpen, status, publish, ensurePublished, unpublish, restore, stop, registerRoutes, onChange, PROXY_NAME, _hold: hold };
+  return { url, effective, operatorUrl, standing, leaveOut, ownNames, nameProven, signInMoved, noteOpen, status, publish, ensurePublished, unpublish, restore, stop, registerRoutes, onChange, PROXY_NAME, _hold: hold };
 }
 
 module.exports = { create, PROXY_NAME };

@@ -282,7 +282,7 @@ class App {
     };
     this._loadSettingHolds = () => fetchJson('/api/setting-holds').then((d) => { if (d && Array.isArray(d.holds)) this._setSettingHolds(d.holds); });
     this.themeManager = new ThemeManager();
-    this.ws = new WsManager();
+    this.ws = new WsManager(); this.ws.holdsWork = () => this._pageHoldsWork();   // row B-e978: asked before that socket's own reload
     this.wm = new WindowManager(document.getElementById('workspace'));
     this.wm.app = this; // mediator back-ref (title-bar billing badge → switcher)
     this.wm._settings = this.settings;

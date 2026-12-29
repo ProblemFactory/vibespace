@@ -4,7 +4,7 @@
 // (Origin, Sec-Fetch-Site) with the Host of the same request, and the two agree. With a sign-in on, the login's cookie belongs to the name it was given at, so such a page has none. With none on, the name
 // is the one thing that tells it apart: so there a request passes only by names that no website can point here.
 //   passes     an address in figures; localhost and what stands below it; a name without a dot; the ends of LOCAL_ENDS; the machine's own name; the address this VibeSpace was told it has (`set`),
-//              and the names of a certificate of the person's own
+//              and the names of a certificate of the person's own; and a name that PROVED ITSELF (provenBy, below), kept by src/server/instance-url.js
 //   never      the address made at the relay (`never`), whatever else says: whoever knows it would get in (主开发 r19339)
 // EVERY NAME A REQUEST CARRIES IS JUDGED, and one stranger is enough: the Host, each X-Forwarded-Host, each host of Forwarded, and the Origin. A page's script can set the forwarded ones as it likes, so none of
 // them may let a request pass; it can set neither Host nor Origin. The Origin is there for a proxy in front that writes a local Host and says nothing of the name it was asked by: a press and a socket carry it.
@@ -54,10 +54,30 @@ function ownName(x, own = {}) {
   return set.some((u) => { const n = hostOfUrl(u); return !!n && stands(n.name, x.name); });
 }
 
-/** → null, or the first name of this request that may be a stranger's: { from, name, at (with its port), relay? (the address made at the relay) } */
+/** → null, or the stranger's name of this request: { from, name, at (with its port), relay? (the address made at the relay), behind? }. Where more than one is strange it is the one the browser itself used (the
+ *  Origin, else a forwarded one, else the Host), for that is the one the person can tell. `behind`: the Host does not say it, a proxy in front wrote another there, and has to pass the true one on */
 function strangerIn(headers, own) {
-  for (const x of namesOf(headers)) if (!ownName(x, own)) return { from: x.from, name: x.name || '', at: x.at || '', ...(x.name && relayed(x, own || {}) ? { relay: true } : {}) };
-  return null;
+  const all = namesOf(headers), l = all.filter((x) => !ownName(x, own)); if (!l.length) return null;
+  const pick = l.find((x) => x.name && relayed(x, own || {})) || ['origin', 'x-forwarded-host', 'forwarded'].map((f) => l.find((x) => x.from === f && x.name)).find(Boolean) || l[0];
+  const x = l.find((y) => y.name === pick.name), host = l.find((y) => y.from === 'host');
+  return { from: x.from, name: x.name || '', at: x.at || '', ...(x.name && relayed(x, own || {}) ? { relay: true } : {}), ...(x.name && (x.from === 'origin' || (host && host.name !== x.name)) ? { behind: true } : {}) };
 }
 
-module.exports = { LOCAL_ENDS, hostOf, hostOfUrl, namesOf, ownName, strangerIn };
+/** THE NAME THIS VERY REQUEST PROVES TO BE NO STRANGER'S → a name, or null (row B-e978, 主开发 r19351: whoever has a sign-in of a company in front, and none here, never meets a closed door).
+ *  A name pointed at this machine by a website cannot be opened over https: nothing on this side has a certificate for it. That a page came by https is said by the proxy that opened it
+ *  (X-Forwarded-Proto), but a script may write that word on a request to its own name. So the BROWSER has to say its half too: `Sec-Fetch-Mode: navigate` with `Sec-Fetch-Dest: document`, which it sends for a
+ *  page that is opened, over https or at localhost alone, and which no script can write (every Sec- header is the browser's own; measured: scripts/test-own-names-chrome.mjs). A browser too old to say it proves
+ *  nothing.
+ *  ONE NAME, and nothing beside it: a program that comes through a proxy may write any forwarded name next to the true one. Two strange names in one request prove neither, nor does one next to the address made at the
+ *  relay; a name is letters, figures, dots and hyphens, never a pattern (`*.name` means a certificate's names elsewhere) */
+const PLAIN = /^(?=.{3,253}$)[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9])?$/;
+function provenBy({ method = 'GET', headers = {} } = {}, own = {}) {
+  const h = headers || {}, word = (k) => String(h[k] == null ? '' : h[k]).split(',')[0].trim().toLowerCase();
+  if (method !== 'GET' || h.origin != null || word('sec-fetch-mode') !== 'navigate' || word('sec-fetch-dest') !== 'document' || word('x-forwarded-proto') !== 'https') return null;
+  const { machine, port, never } = own || {}, all = namesOf(h);
+  if (all.some((x) => !x.name || relayed(x, { never, port }))) return null;
+  const strange = [...new Set(all.filter((x) => !ownName(x, { machine, port })).map((x) => x.name))];
+  return strange.length === 1 && PLAIN.test(strange[0]) ? strange[0] : null;
+}
+
+module.exports = { LOCAL_ENDS, hostOf, hostOfUrl, namesOf, ownName, strangerIn, provenBy };

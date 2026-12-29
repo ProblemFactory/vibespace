@@ -38,7 +38,7 @@ const appCsp = require('./app-csp.js'); // PURE: the sign-in page's report-only 
 const { crossSiteVerdict, ownOriginOf } = require('./write-origin.js');
 const loginSockets = require('./login-sockets.js');   // B-2c22 U1 (主开发 r9862 L1): every page road's live socket, kept by the login it rode in on
 const os = require('os');
-const { strangerIn } = require('./own-names.js'), { strangerAnswer } = require('./stranger-page.js');   // row B-e978: the names a VibeSpace without a sign-in answers to
+const { strangerIn, provenBy } = require('./own-names.js'), { strangerAnswer } = require('./stranger-page.js');   // row B-e978: the names a VibeSpace without a sign-in answers to
 const { doorClassOf } = require('./door.js');   // THE DOOR CLASS: one pure function, the middleware judges every request through it
 /** B-ae8c (主开发 r11999): a sign-in line said ONCE a key (`said`: the Auth's own set of the keys said) — a function of the file, never
  *  a method, so the journal-names census reads every line handed to it */
@@ -99,7 +99,7 @@ class Auth {
     this._attempts = new Map(); // ip -> { fails, lockUntil }
     this.sockets = loginSockets.create();   // B-2c22 U1 (L1): the raw upgrade sockets of the page roads, by login digest — every revoke below ends its own
     this._clerk = clerk; // optional ClerkAuth (src/clerk-auth.js)
-    this.ownNames = null; this.port = null;   // row B-e978 (server.js hands both): () => { set, never }, the addresses this VibeSpace was told it has and the ones made at the relay · the port it listens on
+    this.ownNames = null; this.port = null; this.nameProven = null;   // row B-e978 (server.js hands both): () => { set, never }, the addresses this VibeSpace was told it has and the ones made at the relay · the port it listens on
     this.published = null; this.onSignInMoved = null;   // 主开发 r19339 (server.js hands both): () => has this VibeSpace a public address (true · 'owed': its removal is not confirmed · false · null: nobody can say) · heard when the sign-in goes on or off here
     // B-9d93 U2 (主开发 r11746): the sign-in table cuts the single-sign-on provider's own cookie names from what the hub forwards for a
     // page WHILE this hub signs in through it — its live state, asked at each cut (a person may turn it on or off while the hub runs).
@@ -785,6 +785,17 @@ class Auth {
 
   /** the names this VibeSpace has while nobody signs in to it (src/own-names.js) */
   _names() { let o = null; try { o = this.ownNames && this.ownNames(); } catch { } return { machine: os.hostname(), port: this.port, ...(o || {}) }; }
+  /** a page opened over https proves the name it was opened by (src/own-names.js provenBy): kept (src/server/instance-url.js nameProven), so it passes from this request on. Asked at the app's own page
+   *  alone, spelled as a browser spells it: a proxy in front may leave a webhook's path open to everybody, and reads `//hook/x` or `/%68ook/x` as that path, which here is none. While a sign-in is on only a signed-in
+   *  opening is asked: anybody may knock there by any name. → true: it passes now · false: another name stands (one at a time) · undefined: nothing was proven */
+  _noteProven(req, signedIn = false) {
+    if (typeof this.nameProven !== 'function' || req.method !== 'GET' || req.headers['sec-fetch-mode'] !== 'navigate') return undefined;
+    if (req.path !== '/' && req.path !== '/index.html') return undefined;
+    try {
+      const n = provenBy({ method: req.method, headers: req.headers }, this._names());
+      return n ? !!this.nameProven(n, { signedIn }) : undefined;
+    } catch { return undefined; }
+  }
   /** a request under a stranger's name, said at most five times a minute: never the name itself, which is a stranger's text or a person's own address */
   _logStranger(req, s) {
     const now = Date.now(), w = this._snLog || (this._snLog = { at: 0, n: 0 });
@@ -827,14 +838,15 @@ class Auth {
       // Judged on the WHOLE request line on purpose (originalUrl): a copy of this gate under a mounted router keeps judging what
       // the files' handler and the routes will read, never a path cut at its mount point ──
       if (PD.dotSegment(req.originalUrl || req.url)) { const r = PD.refusal(); return res.status(r.status).json(r.body); }
+      const other = !this.enabled && this._noteProven(req) === false;   // over https too, but another name stands: the page says so
       // THE DOOR CLASS (src/door.js — the lines that stood here, lifted verbatim): a door, a cross-site refusal, the open
       // instance, the login flow — or a page, which the owner's cookie decides below
       const d = doorClassOf({ method: req.method, path: req.path, headers: req.headers, encrypted: !!(req.socket && req.socket.encrypted) }, { enabled: this.enabled, names: this.enabled ? null : this._names() });
       if (d.kind === 'refused') { this._logCrossSite(req, d.verdict); return res.status(403).json({ error: 'cross-site', origin: d.verdict.origin, own: d.verdict.own }); }
-      if (d.kind === 'stranger') { this._logStranger(req, d.stranger); return this._answerStranger(req, res, d.stranger); }
+      if (d.kind === 'stranger') { this._logStranger(req, d.stranger); return this._answerStranger(req, res, other ? { ...d.stranger, other } : d.stranger); }
       if (PASSES.has(d.kind)) return next();   // a door, the open instance, the login flow
       if (d.kind !== 'page') { console.warn(`[auth] refused a request of a door class nobody named («${String(d.kind).slice(0, 40)}») — the gate fails closed`); return res.status(500).json({ error: 'unclassed', kind: String(d.kind).slice(0, 40) }); }
-      { const tok = Auth.cookieToken(req); if (this.checkToken(tok)) { this._slideCookie(req, res, tok); return next(); } }
+      { const tok = Auth.cookieToken(req); if (this.checkToken(tok)) { this._noteProven(req, true); this._slideCookie(req, res, tok); return next(); } }
       // Browsers navigating to pages get the login form; API calls get 401
       const wantsHtml = req.method === 'GET' && (req.headers.accept || '').includes('text/html');
       if (wantsHtml) return res.redirect('/login');

@@ -619,6 +619,8 @@ function beforeGate(src) {
   // no second origin rule: who reads Sec-Fetch-Site / Origin in the hub tree, and why
   const READERS = [
     ['src/write-origin.js', 'THE rule'],
+    ['src/own-names.js', /word\('sec-fetch-mode'\) !== 'navigate' \|\| word\('sec-fetch-dest'\) !== 'document' \|\| word\('x-forwarded-proto'\) !== 'https'\) return null;/, 'a PROOF, not an origin rule (row B-e978): the browser\'s own word that a page was opened, which it says over https alone, proves the NAME it was opened by; THE rule has judged the request already'],
+    ['src/auth.js', /req\.headers\['sec-fetch-mode'\] !== 'navigate'\) return undefined;/, 'the same proof\'s door: everything but the opening of a page goes by without it'],
     ['src/agent-routes.js', /req\.headers\['sec-fetch-site'\]\)\) return res\.status\(403\)\.json\(\{ error: 'only the agent that (?:proposed it can withdraw|drafted it can ask to resend)/, 'a ROLE refusal, not an origin rule: a browser (the owner\'s own tab too) holds no agent identity — withdraw is the drafting agent\'s verb, refused by name (verify r2 LOW 6, test-channels-engine)'],
     ['src/server/mounts-plugins-wiring.js', /const origin = req\.headers\.origin \|\| /, 'a FACT, not a rule: the browser\'s Origin is the first dial-address row (test-dial-facts\' receiver census)'],
     ['src/routes/frontend-door.js', /const originOf = \(req\) => req\.headers\.origin;/, 'a FACT, not a rule: the pair door echoes the asking origin on its own answer and records it on the request (the signature decides; «null» refused by name — row B-3dc8 P2 U2b)'],

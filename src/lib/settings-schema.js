@@ -1184,7 +1184,7 @@ const SETTINGS_SCHEMA = {
   'agentd.publicUrl': {
     type: 'string', default: '',
     label: t('This instance\'s public address (for reverse mounts)'),
-    description: t('The https/http URL a remote machine uses to reach THIS VibeSpace (reverse mounts, remote agent installs, page share links). Leave blank to let each browser use its own address; with no sign-in on, a name of your own opens VibeSpace only if it stands here. The Ports panel\'s "This VibeSpace" row can map the whole instance to an frp URL, which takes precedence while mapped WITHOUT changing this value.'),
+    description: t('The https/http URL a remote machine uses to reach THIS VibeSpace (reverse mounts, remote agent installs, page share links). Leave blank to let each browser use its own address; with no sign-in on, a name of your own over plain http opens VibeSpace only if it stands here. The Ports panel\'s "This VibeSpace" row can map the whole instance to an frp URL, which takes precedence while mapped WITHOUT changing this value.'),
     tier: 'advanced',
     category: t('Session'), liveApply: true,
   },
