@@ -2,6 +2,44 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.464 — 2026-12-28
+
+### Added
+- Plugins now tell you when a new version is out (one look a day, can be turned off) and show what changed, new rights and the download size before you update.
+- Codex terminals (recent Codex) now say “working”, “waits for you” or “idle”; a minute's wait reminds you in For you (other machines: new or resumed ones).
+- Within a Task Group, an agent's queue-jumping message can now also stop a Claude chat's turn on a paired machine (chats opened or resumed after this update).
+- Settings › Agent browser: after the first browser without a proxy, VibeSpace asks a public service (GeoJS) where it goes online; turn it off or type the place.
+
+### Changed
+- Agent browsers on VibeSpace's own machine without a proxy now show sites the time zone and language of where it goes online; old profiles only on “Automatic”.
+- Temporary agent browsers now show their engine and version; after you change the default engine, one press in the Agent browser panel moves older ones along.
+- After VibeSpace ends unexpectedly, turns nobody typed go one at a time on an account until it is clear whether paid overage is in use; yours go at once.
+
+### Fixed
+- The line “Resumed … to deliver …” above the chat box can now be closed and goes by itself once you write there; press it to see why, and every name.
+- If the network drive with VibeSpace's data stops answering, the regular clean-up of files attached to channel messages no longer freezes every page.
+- While the drive with VibeSpace's data does not answer, idle conversations no longer stop files on your other, healthy disks from opening and saving.
+- Once the network drive with VibeSpace's data is back, what changed meanwhile is saved within about a minute; before, it could take as long as it was away.
+- Usage readings the disk could not save are now shown as “not saved yet”, still count, and are written as soon as the disk allows.
+- On a slow disk, windows no longer freeze while an account pool changes accounts, a conversation starts or a browser profile is saved.
+- Text you type no longer vanishes when new data comes in: a background job's answer or memory bound, agent instructions, a Windows sign-in, an app you add.
+- A half-typed note in a Task Group's Activity tab is no longer sent by itself, and a note that could not be sent comes back into its box.
+- New browser profile: the profile you copy logins from now stays picked, so they are really copied; if it is gone, you are told before anything is created.
+- Claude chats: after a compaction, “Rewind to here” no longer shows on messages the agent no longer has, where it always failed; the compaction's card says so.
+- Chats: after “Rewind to here” (Claude, Codex) or a compaction (OpenCode 2), the agent now gets its Task Groups again with the next message.
+- Codex and Antigravity chats: /clear alone no longer goes out as a message that uses a turn; you are offered a new session with the same folder and Task Groups.
+- Claude chats: a message still waiting as /clear takes effect now keeps its card after VibeSpace restarts, and Stop puts it back with its pictures.
+- On VibeSpace's own machine, a temporary agent browser closed and reopened at once no longer stays empty; one that did not start says so, with Restart.
+- Claude terminals: Cards now say so if the newest part of a long conversation on another machine comes later, or a terminal could not be read after a restart.
+- A message you send while a chat of an account pool waits to restart on another account is no longer cut off; the chat restarts after the answer.
+- Codex terminals: a message or a job's result that arrives while a helper is at work now reaches your conversation, no longer only the helper.
+- Claude chats on other machines (from their next start): /clear no longer takes a “Not confirmed” message along once a later message had its turn.
+- The menus no longer say that Plan mode changes nothing (Claude, OpenCode, Antigravity): it proposes before it edits, but a command can still change files.
+- A plugin no longer stays stopped when its update fails, and plugins installed from a GitHub release can now be updated.
+
+### Security
+- New browser profile: “Who can use it” stays as you narrowed it if Create has to show the form again; a pick that is gone is named before anything is created.
+
 ## 2.369.463 — 2026-12-27
 
 ### Added
