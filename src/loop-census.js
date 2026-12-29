@@ -180,6 +180,7 @@ const OWNERS = Object.freeze([
       name('view-list'),   // E8 cut (ii), unit 11 (主开发 r16307, lane lg-vault-file): a View History's own list and its mark (PURE; session-store, transcript-service, ws-handler): the records put back and the cards laid, once an ask
       name('history-floor'),   // E8 cut (ii), unit 11 (主开发 r16307, lane lg-vault-file): the ONE step that sets the floor a conversation's list begins at (its caller: history-trim) and the mark of a page that cannot read about one (ORCH; ws-handler, ws-create, history-release)
       name('history-trim'),   // …and unit 14 (主开发 r17699 / r17826): when the oldest cards of a long conversation go, how far and in what portions (ORCH, behind history.trimWindow; the memory census's minute asks it)
+      name('steps-behind'),   // 主开发 r19447 (row B-512b): the long look for a conversation's steps, behind its window's first answer (ORCH; ws-handler's attach)
       name('short-load'),   // …and the load that begins where the trim would end (主开发 r18345): may a long conversation's newest part be its list (ORCH, behind the same switch; ws-handler's attach, normalizers' rebuildHistory)
       name('hook-command'),   // B-1bdf the hooks' spelling (lane card-door-in-chat, 主开发 r9286 (b)): the hook's command per platform (PURE; the register embeds its text, the hub's hooks status and check spell through it)
       name('card-search-text'),   // E5 (主开发 r9267): THE ONE card-text extractor a search judges by — the window's own search and the transcript pool's search op read it (PURE)

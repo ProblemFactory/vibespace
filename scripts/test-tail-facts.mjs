@@ -425,7 +425,7 @@ try {
     ok(halfWay.chatStatus.model === 'claude-two' && unended.chatStatus.model === 'claude-two' && unended.chatStatus.lastUsage.input_tokens === 22003 && word(ended) === word(tc) && ended.taskState.tasks['gb-3'].status === 'running' && SS._tailFacts.of(c).messages.length === LONG + 2,
       'a line half written, then whole without its end, then ended: read again each time, one record of it kept', { half: word(halfWay), unended: word(unended), ended: word(ended), truth: word(tc) });
 
-    const NOFACTS = MC.load('src/session-store.js', anchored(SSRC, '  if (f && !wholeOf(id)) { const e = await factsNow(id, cwd, f); if (e !== undefined) return e; }\n', '', 'the facts kept and never asked'), 'facts-not-asked');
+    const NOFACTS = MC.load('src/session-store.js', anchored(SSRC, '  if (f && !wholeOf(id)) { const e = await factsNow(id, cwd, f, turn); if (e !== undefined) return e; }\n', '', 'the facts kept and never asked'), 'facts-not-asked');
     const d = sidOf(5); await readyWith(d);
     const n = await round(hub(NOFACTS), d);
     ok(n.load === 1 && n.after >= 10, `RED (the tail let go, its facts never asked): the ten rounds read the tail ${n.after} times more`, { load: n.load, after: n.after });

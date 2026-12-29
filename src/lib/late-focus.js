@@ -148,6 +148,8 @@ export function openStart(app, { quiet = false, given = null } = {}) {
   if (g) return { at: g.at, by: g.by ? 'road' : null };
   return { at: openClock(), by: null };
 }
+/** HOW LONG A PERSON HAS WAITED since the press that opened this window (row B-512b) → ms, or null: nobody pressed for it (what the page restored by itself) */
+export const waitedSince = (start) => { const s = asStart(start); return s && s.by ? openClock() - s.at : null; };
 
 /** is `target` inside the opening window `win` itself — its own content or its frame's chrome, never another tab's content in the
  *  same frame (a tab group's host element holds every member's content) */

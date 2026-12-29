@@ -369,7 +369,7 @@ console.log('— ⑤ thread/read fallback for a thread with NO rollout (0.153 pa
   ok(gateOf(/harnessOf\(r\.backend \|\| 'claude'\)\.store\?\.warmTranscript/.test(tsv)) && !/if \(r\.backend === 'claude'\) \{\s*\n\s*try \{ await warmSessionJsonlAsync/.test(tsv), 'transcript-service.view warms through the descriptor');
   ok(gateOf(/require\('\.\.\/codex-thread-read'\)\.configure\(\{ codexCmd: CODEX_CMD \|\| null, enabled: !!CODEX_CMD \}\)/.test(read('src/server/cli-env.js'))) && !/codex-thread-read/.test(read('server.js')), 'cli-env configures the fallback where CODEX_CMD is resolved (disabled when codex is absent; server.js untouched — the size ratchet)');
   ok(verdictOf(/'src\/codex-thread-read\.js'[,\]]/.test(read('scripts/test-architecture.mjs'))), 'the module is registered in the SHARED tier');
-  ok(HARNESSES.claude.store.warmTranscript === require(path.join(REPO, 'src/session-store.js')).warmSessionJsonlAsync, 'claude\'s hook is still the worker parse-cache warm (unchanged)');
+  ok(/^\(id, cwd, opts\) => store\.warmSessionJsonlAsync\(id, cwd, \{ \.\.\.\(opts \|\| \{\}\), steps: 'behind' \}\)$/.test(String(HARNESSES.claude.store.warmTranscript)) && HARNESSES.claude.store.warmTaskState === require(path.join(REPO, 'src/session-store.js')).warmSessionJsonlAsync, 'claude\'s hook is still the worker parse-cache warm; a window\'s own waits for no long look for its steps (主开发 r19447)');
 }
 
 console.log("— ⑥ multi-agent v2: sub-agent chatter is ATTRIBUTED, never a root reply (B-7473)");

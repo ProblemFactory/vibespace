@@ -193,7 +193,7 @@ console.log('— ④ THE WIRING');
   // B-54e3 THE KEPT HEAD (主开发 r14746 (e)): the law holds at its tip — the status's await gained one word, statusOnly (round 354 M5 (a):
   // a status reads no kept head; a codex reader takes no notice of it), and both calls still await rawAsync before any raw(). RED (by
   // construction): the service with one of the two awaits taken out is caught
-  const AWAIT_FIRST = /if \(typeof sm\.rawAsync === 'function'\) await sm\.rawAsync\(\{ bulk: bulkOf\(r\)(?:, statusOnly: true)? \}\);/g;
+  const AWAIT_FIRST = /if \(typeof sm\.rawAsync === 'function'\) await sm\.rawAsync\(\{ bulk: bulkOf\(r\)(?:, statusOnly: true, steps: !r\.stepsLater)? \}\);/g;
   const awaitsIn = (t) => (t.match(AWAIT_FIRST) || []).length, tsvOneAwait = tsv.replace(AWAIT_FIRST, (m, at) => (at === tsv.search(AWAIT_FIRST) ? '/* the await taken out */' : m));
   ok(awaitsIn(tsv) === 2 && awaitsIn(tsvOneAwait) === 1 && ws.includes("await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN });") && /readyState === WS_OPEN \}\);[^\n]*\n\s*if \(ws\.readyState !== WS_OPEN\) break;/.test(ws),
     'the read-only view (ws-handler — the restore opens every stopped conversation as one) and the transcript service\'s view and status await rawAsync first (the status with its statusOnly word); RED: one await taken out is caught');

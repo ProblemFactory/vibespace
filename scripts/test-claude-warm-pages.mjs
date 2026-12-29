@@ -125,7 +125,7 @@ try {
     const withIt = (d, a, b) => { const x = d.split(','); return x.indexOf(b) === x.indexOf(a) + 1; };
     // BOTH joins taken away: the file's (this suite's) and row B-422c's of the SESSION around it (one warm a session at a time — A
     // and A' are one session's asks, so that join alone would resolve A' with A and hide the file's join from this control)
-    const noJoin = anchored(anchored(ssSrc, '    let w = _warmInFlight.get(fp);', '    let w = null;', 'warm-no-join'), '  if (was && (bulk || !was.bulk)) return was.p;', '  if (false) return was.p;', 'warm-no-session-join');
+    const noJoin = anchored(anchored(ssSrc, '    let w = _warmInFlight.get(fp);', '    let w = null;', 'warm-no-join'), '  if (was && (bulk || !was.bulk)) return answerOf(', '  if (false) return answerOf(', 'warm-no-session-join');
     const noFresh = anchored(noJoin, '  if (fresh && fresh()) return { fresh: true };', '  if (false) return { fresh: true };', 'warm-no-fresh');
     const SJ = require(M.write('src/session-store.js', noJoin, 'warm-no-join'));   // the fresh check's own pair runs on one lane (below)
     const g5 = await order5(S), r5 = await order5(SJ);
@@ -451,7 +451,7 @@ try {
       return { n: sends.length, unlisted, wrong };
     };
     const ss = sendsCensus(wsS), ssPlanted = sendsCensus(wsS + "\n      ws.send(JSON.stringify({ type: 'attached', sessionId: planted }));");
-    ok(!ss.unlisted.length && !ss.wrong.length && ss.n === 6 && ssPlanted.unlisted.length === 1 && /const bulkRead = BULK\.isBulk\(session\);/.test(wsS) && /\{ bulk: BULK\.isBulk\(session\), standing: session\._historyLoaded === true, short: SHORT\.wants\(session\) \}/.test(wsS),   // B-54e3 unit 7: …and whether its history is loaded
+    ok(!ss.unlisted.length && !ss.wrong.length && ss.n === 6 && ssPlanted.unlisted.length === 1 && /const bulkRead = BULK\.isBulk\(session\);/.test(wsS) && /\{ bulk: BULK\.isBulk\(session\), standing: session\._historyLoaded === true, short: SHORT\.wants\(session\), steps: 'behind' \}/.test(wsS),   // B-54e3 unit 7: …and whether its history is loaded
       `THE SOCKET: its ${ss.n} history replies classified — a chat attach, a terminal's attach and View History consume right after their send, while the socket is open (a hang-up keeps the mark); the subagents' three are no door (${ss.wrong.join(', ') || 'each as pinned'}); CONTROL a planted reply named (${ssPlanted.unlisted.join()}); its first attach and task warm read through isBulk`, { ss, ssPlanted });
     const rsSrc = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
     ok((rsSrc.match(/gone: \(\) => !!\(req\.socket && req\.socket\.destroyed\)/g) || []).length === 2 && /try \{ page = await transcripts\.searchPage\(ref, fp, String\(req\.query\.search\), /.test(rsSrc) && !/transcripts\.searchFull(?:Stream)?\(/.test(rsSrc),   // stale-pins: kept (a negative pin: the retired whole-file calls stay ABSENT from the routes)

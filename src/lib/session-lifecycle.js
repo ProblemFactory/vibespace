@@ -31,7 +31,7 @@ import { locateVerdict, LOCATE_WORDS } from '../locate-verdict.js'; // lane thin
 const LOCATE_WAIT_MS = 3000; // the bounded wait for the row (the list's next frame draws it; a folder's lazy cards are built on the way)
 import { refusedByName } from '../device-acts.js'; // row B-0577: a machine's «no» to an ask nobody pressed, by its name
 import { notLookedWords } from './reader-words.js';
-import { lateFocus, openStart, PAGE_START, unattendedOpen, asksByItself, itselfWord, owesAsk, carryPress, becomesPersons } from './late-focus.js'; // B-c87d: THE ONE late-focus door (the keyboard stays where the person last put it; an open dialog keeps the keys first)
+import { lateFocus, openStart, waitedSince, PAGE_START, unattendedOpen, asksByItself, itselfWord, owesAsk, carryPress, becomesPersons } from './late-focus.js'; // B-c87d: THE ONE late-focus door (the keyboard stays where the person last put it; an open dialog keeps the keys first)
 // B-c87d (r364 MUST 1): «nobody on this page started it» is a FACT of the page (late-focus.js unattendedOpen), never an id an open reuses
 import { forkGroupPlan } from './fork-groups.js'; // a fork lands in its source's Task Groups (2026-09-25)
 import { forkNameOf, nameRoom } from '../conversation-spec.js'; // PURE: a fork's name, as long as the hub keeps one
@@ -65,6 +65,9 @@ const machineOfOver = (wm, id, live) => {
   return at.size === 1 ? [...at][0] || undefined : undefined;
 };
 const turnOf = (fn) => inTurn(fn); // B-864f: the conversations whose folder waited for the vault resume in the bulk resume's lane, one create in flight
+
+/** FROM THE PRESS TO THE FIRST CARD ON THE PAGE (主开发 r19447, row B-512b): a reading a window that a person opened and sees, once, as its first answer is drawn; a resume's stands by itself, for its program is started in that time */
+const tellFirstCard = (view, openAt, name = 'chat-first-card-ms') => { const ms = waitedSince(openAt); if (ms !== null && pageSeen(!!view._suspended, typeof document !== 'undefined' ? document.visibilityState : null)) metric(name, ms); };
 
 export function installSessionLifecycle(App, ctx = {}) {
   Object.assign(App.prototype, {
@@ -812,13 +815,13 @@ export function installSessionLifecycle(App, ctx = {}) {
           // only because attach/view paths had already cached their transcript.
           if (resumeId) {
             chatView.noteHistoryInFlight(true); // until this page lands nothing is known about what lies above (inc-mvl02dkn-gop0)
-            fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd||'')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&withStatus=1${hostId ? `&host=${encodeURIComponent(hostId)}${byAgent ? '&by=agent' : ''}` : ''}${forkAtUuid ? `&untilUuid=${encodeURIComponent(forkAtUuid)}` : ''}${hostId ? '' : `&historyFloor=${HISTORY_FLOOR}`}`, askInit({ byItself: asksByItself(winInfo, this) }))
+            fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd||'')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&withStatus=1&steps=later${hostId ? `&host=${encodeURIComponent(hostId)}${byAgent ? '&by=agent' : ''}` : ''}${forkAtUuid ? `&untilUuid=${encodeURIComponent(forkAtUuid)}` : ''}${hostId ? '' : `&historyFloor=${HISTORY_FLOOR}`}`, askInit({ byItself: asksByItself(winInfo, this) }))
               .then(r => r.json())
               .then(data => {
                 if (data && data.code === 'storage_drive_away') Object.assign(data, { notLoaded: data.code, storageHung: true });   // row B-e5ba: the drive's word in the place of its history: said where it stands, and asked again, never a blank window
                 if (chatView._firstPageLate?.(data)) return;   // B-1309 step A: the socket attached again meanwhile, and what it drew stands
                 chatView._ofAgent = !!hostId && data.byAgent === true;   // B-1309 step A: whose page it is drawn from, told before the draw (which asks for its map)
-                if (data.messages?.length) chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined);   // E8 cut (ii): where the hub's list begins
+                if (data.messages?.length) { chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined); tellFirstCard(chatView, openAt, 'chat-first-card-resumed-ms'); }   // E8 cut (ii): where the hub's list begins
                 else if (data.absent === 'until-uuid' && !data.notLoaded) chatView._renderers?.appendSystem?.(t('The message this fork starts from is not in the part of the conversation read here, so the messages before it are not shown.'));   // E8 cut (i) (主开发 r14499): the fork's place absent, said by name — never another place
                 if (data.notLoaded) chatView._sayHistoryNotLoaded?.(data.notLoaded, { info: { storageHung: !!data.storageHung, readerGone: !!data.readerGone, readerCause: data.readerCause || null, readerDetail: data.readerDetail || null, notKnownYet: data.notKnownYet || false, retryAt: data.retryAt || null, retryIn: data.retryIn ?? null } });   // row B-422c: a resumed history the reader refused says so
                 else if (data.chatStatus) chatView.applyStatus(data.chatStatus);
@@ -1383,7 +1386,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // view-only pipeline in place: saved history + Resume bar.
         const bsid = openSpec.backendSessionId;
         if (isChat && bsid && !/^sess-\d/.test(bsid)) {
-          this._viewIntoWindow(winInfo, { backend, backendSessionId: bsid, cwd, name, hostId: openSpec.hostId });
+          this._viewIntoWindow(winInfo, { backend, backendSessionId: bsid, cwd, name, hostId: openSpec.hostId, openAt });
           try { track('event', 'chat-attach-rescued'); } catch { }
         } else {
           // Not rescuable (terminal window / synthetic id): removing the
@@ -1408,7 +1411,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             // The attach payload IS the meta (2.368.4): this hand-copied key
             // list silently dropped outputStyle/autoResume/streamingKind — the
             // whitelist-drift class, fifth strike.
-            chatView.loadHistory(msg.messages, msg.totalCount, msg.isStreaming, msg);
+            chatView.loadHistory(msg.messages, msg.totalCount, msg.isStreaming, msg); tellFirstCard(chatView, openAt);
           } else {
             chatView._applyLiveMeta?.(msg); // zero messages still has live state
           }
@@ -2827,6 +2830,7 @@ export function installSessionLifecycle(App, ctx = {}) {
 
   // Open a stopped session as view-only (load JSONL, no claude --resume)
   viewSession(sessionId, cwd, sessionName, { syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, offerService = true } = {}) {
+    const openAt = openStart(this);
     cwd = stripCwdHostLabel(cwd);
     this._closeSidebarOnMobile();
     this._hideWelcome();
@@ -2854,7 +2858,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       openSpec,
       titleMeta: this._buildTitleMeta(openSpec),
     });
-    this._viewIntoWindow(winInfo, { backend, backendSessionId: resolvedSessionId, cwd, name: sessionName, hostId,
+    this._viewIntoWindow(winInfo, { backend, backendSessionId: resolvedSessionId, cwd, name: sessionName, hostId, openAt,
       // A sub-agent's own conversation (claude Task viewer, codex collab child
       // thread) is read-only by NATURE, not by death — no Resume bar.
       subagentView: (agentKind || 'primary') === 'subagent' || sourceKind === 'subagent' });
@@ -2892,7 +2896,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   // 'attached'. Shared by viewSession and attachSession's dead-session rescue
   // (the blank-window class: a stale serverId replayed after the server lost
   // its sessions used to leave a bare shell with no ChatView at all).
-  _viewIntoWindow(winInfo, { backend = 'claude', backendSessionId, cwd, name, hostId, subagentView = false } = {}) {
+  _viewIntoWindow(winInfo, { backend = 'claude', backendSessionId, cwd, name, hostId, subagentView = false, openAt = null } = {}) {
     const viewId = viewIdFor(backend, backendSessionId);
     const chatView = new ChatView(winInfo, this.ws, viewId, this, { readOnly: true, subagentView });
     this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); // a view born hidden (mobile/tab/minimized) starts suspended (inc-mu6bfv1t-4drq)
@@ -2937,7 +2941,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         loadingEl?.remove();
         chatView._noteResidentMark?.(msg);   // E8 unit 11 (主开发 r16307): the mark of the list this window draws (of a paired machine's copy: B-1309 step A3), before its draw: the minimap's ask at the draw carries it
         if (msg.messages?.length) {
-          chatView.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus });
+          chatView.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus }); tellFirstCard(chatView, openAt);
         } else if (!msg.historyNotLoaded) {
           // Zero messages (empty/aborted transcript, or a brand-new session
           // whose JSONL hasn't flushed yet) — say so instead of a silent blank

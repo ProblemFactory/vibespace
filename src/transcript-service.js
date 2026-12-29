@@ -731,6 +731,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     memo: ref.memo && typeof ref.memo === 'object' ? ref.memo : null,   // ONE REQUEST, ONE READ (lane resume-all-paced L3 cure)
     webuiId: typeof ref.webuiId === 'string' && ref.webuiId ? ref.webuiId : null,   // B-952b smalls: the window's OWN conversation (a fork's)
     byAgent: ref.byAgent === true,   // B-1309 step A: the asking window was drawn by the machine's agent, past a copy of another file
+    stepsLater: ref.stepsLater === true,   // a status whose asker shows no steps: a long look through the whole file for them is not waited for (主开发 r19447)
     agentOld: ref.agentOld === true,   // …and that agent, asked a moment ago, is too old for what was asked (`listFor`)
     once: ref.once === true,   // on a machine's agent: the asking hub reads a record once (tryDevice)
     floorWord: ref.floorWord === true,   // E8 cut (ii) unit 11: the asking page reads that a list may begin at a floor (its window: webuiId)
@@ -841,7 +842,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  whole sessions store with a synchronous listing to find a rollout and may start a codex app-server for a thread this
    *  machine does not hold, at every Properties refetch. A harness with none warms nothing. Never throws. */
   async function taskWarmOf(r) {
-    try { const warm = harnessOf(r.backend || 'claude').store?.warmTaskState; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, bulk: bulkOf(r), standing: loadedNow(r) }); } catch { }
+    try { const warm = harnessOf(r.backend || 'claude').store?.warmTaskState; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, bulk: bulkOf(r), standing: loadedNow(r), ...(r.stepsLater ? { steps: 'behind' } : {}) }); } catch { }
   }
   /** B-54e3 unit 7 (主开发 r15241): a live conversation whose history is loaded — its status and its steps are read from the facts kept in
    *  place of its transcript's tail (src/session-store.js `_facts`), at every Properties refetch */
@@ -1136,7 +1137,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (await notItsCopy(r)) return { chatStatus: session?._permissionMode ? { permissionMode: session._permissionMode } : null, taskState: null };   // B-1309 step A: nor the copy's model and numbers beside the agent's cards; the mode is this hub's own word
     await taskWarmOf(r); // B-299b A2: the task-tool scan (claude) is read off the loop before taskState answers
     const sm = await sideFileOf(readerFor(r, session));
-    if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r), statusOnly: true }); // B-54e3 (round 354 M5 (a)): a status reads no kept head · lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
+    if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r), statusOnly: true, steps: !r.stepsLater }); // B-54e3 (round 354 M5 (a)): a status reads no kept head · lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
     const chatStatus = sm.chatStatus();
     if (session?._permissionMode && chatStatus && !chatStatus.permissionMode) {
@@ -1161,7 +1162,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // B-54e3 unit 7: THE TRANSCRIPT's WARM IS THE LAST WAIT before taskState() reads — of a conversation whose history is loaded, its kept
     // facts (its own reader's ask); of any other, its warm. A wait between the two is a turn in which the warmed tail may be let go (its
     // history released, a window of it closed), and the read would then parse it whole on this loop
-    if (fromTranscript && loadedNow(r) && typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r), statusOnly: true });
+    if (fromTranscript && loadedNow(r) && typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r), statusOnly: true, steps: true });
     else await taskWarmOf(r); // B-299b A2: GET /api/session-todos (a Properties window re-asks at every broadcast) — the scan off the loop
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
     const st = sm.taskState() || {};

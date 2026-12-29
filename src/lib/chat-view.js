@@ -7591,7 +7591,7 @@ class ChatView {
       this._statusBar.updateUsage(op.data);
     } else if (op.subtype === 'todos') {
       if (this._chatInput) {
-        this._chatInput.updateTodos(op.data, { news: true });
+        this._chatInput.updateTodos(op.data, { news: op.late !== true });   // `late`: the list that the first answer did not wait for (src/server/steps-behind.js), no news
       } else {
         // readOnly mode: update local todos + display
         this._todos = op.data;
@@ -9036,6 +9036,8 @@ class ChatView {
       if (runId && !this._cards) { const nm = workflowNameFromAck(m.content?.[0]?.input, out); this._statusBar.trackWorkflow(runId, nm ? shortWorkflowName(nm) : null, nm || null); }
     }
 
+    // THE STEPS ARE STILL LOOKED FOR (主开发 r19447): the answer did not wait for them. What stands here stays, and they come by themselves, as `todos`
+    if (taskState?.stepsDue === true) { this._statusBar.render(); return; }
     const todos = Array.isArray(taskState?.todos) ? taskState.todos : [];
     if (this._chatInput) {
       this._chatInput.updateTodos(todos);

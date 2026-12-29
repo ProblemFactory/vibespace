@@ -326,7 +326,7 @@ const up = () => ({ calls: [], call(op, payload) { this.calls.push(op); return P
   const askedTails = tails(D);
   if (release) release();
   const [o1, o2] = await Promise.all([w1, w2]);
-  ok(w1 === w2 && askedTails === 1 && o1 === true && o2 === true, `two warms of one session at once are ONE (the same read: ${askedTails} tail read asked of the pool)`, { same: w1 === w2, askedTails });
+  ok(askedTails === 1 && o1 === true && o2 === true, `two warms of one session at once are ONE read (${askedTails} tail read asked of the pool); each asker has an answer of its own, for one may wait for the steps and the other not (主开发 r19447)`, { askedTails, o1, o2 });
   // A LATE REFUSAL NEVER HIDES A CURRENT COPY: the file read (the cache IS the file), then a refusal of it lands — the parse reads
   // nothing on the loop and answers the copy LOADED (one stat shows it is the file)
   C._setTranscriptPoolForTest(refusing({ status: 503, code: 'no-worker' })); try { await C.readJsonlTailAsync(claudeFp, { dropSubagent: true }); } catch { }   // a HISTORY read refused (a gap read's refusal says nothing of the tail)

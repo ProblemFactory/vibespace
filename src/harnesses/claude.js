@@ -387,7 +387,7 @@ module.exports = {
     // So a claude resume commands neither knob and the CLI's own session
     // record — variant-exact — decides. Adding a hook back here is all it takes
     // if a future CLI records the commanded value.
-    warmTranscript: store.warmSessionJsonlAsync,   // worker-side parse cache
+    warmTranscript: (id, cwd, opts) => store.warmSessionJsonlAsync(id, cwd, { ...(opts || {}), steps: 'behind' }),   // worker-side parse cache: a conversation's records, and never the wait for a long look through its whole file for the steps (主开发 r19447): warmTaskState has those
     noteUnanswered: store.noteHostUnanswered,      // 主开发 r7942: hosts.fetchTranscript's failure (a cause) or its answer (null) — the load says «not loaded»
     hostUnanswered: store.hostUnansweredOf,        // …and the gap family reads it when its own fetch was throttled
     forgetUnanswered: store.forgetHostUnanswered,  // r8097 (3): a removed machine's notes go with it (src/hosts.js remove)

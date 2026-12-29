@@ -271,13 +271,14 @@ const WS_CTX_CONTRACT = [
 
 // B-299b A2 r2: the attach's task-state warm, BOUNDED — a worker queue past ATTACH_TASK_WARM_MS never holds an attach (the
 // answer is then the state kept so far; the warm ends on its own and the next answer reads it). Never throws.
+// The look through the whole file for the steps is none of it (主开发 r19447, `steps: 'behind'`): it goes behind the answer (src/server/steps-behind.js)
 const ATTACH_TASK_WARM_MS = 10000;
 async function warmTaskStateFor(session) {
   let t = null;
   try {
     const wts = harnessOf(session.backend || 'claude').store?.warmTaskState;
     if (!wts) return;
-    await Promise.race([Promise.resolve().then(() => wts(session.claudeSessionId || session.backendSessionId, session.cwd, { bulk: BULK.isBulk(session), standing: session._historyLoaded === true, short: SHORT.wants(session) })).catch(() => { }), new Promise((r) => { t = setTimeout(r, ATTACH_TASK_WARM_MS); })]);   // r935: a bulk resume's first attach warms in the bulk line
+    await Promise.race([Promise.resolve().then(() => wts(session.claudeSessionId || session.backendSessionId, session.cwd, { bulk: BULK.isBulk(session), standing: session._historyLoaded === true, short: SHORT.wants(session), steps: 'behind' })).catch(() => { }), new Promise((r) => { t = setTimeout(r, ATTACH_TASK_WARM_MS); })]);   // r935: a bulk resume's first attach warms in the bulk line
   } catch { } finally { if (t) clearTimeout(t); }
 }
 
@@ -2969,6 +2970,7 @@ function registerWsHandler(wss, ctx) {
                 turnMap: session._normalizer ? session._normalizer.turnMap() : [],
               })));
               if (ws.readyState === WS_OPEN && !livePayload.historyNotLoaded) BULK.replied(session);   // B-cd4b r1093, THE DOOR: the attach replied the history (whatever served it: its read, the hub's copy, a replay) — a socket gone first keeps the mark   // row B-422c at the move: a «not loaded» reply is a refusal said — it consumes nothing (bulk-read.js: the retry is still the first read)
+              if (livePayload.taskState?.stepsDue === true) require('./server/steps-behind.js').behind(session);   // 主开发 r19447: the look that this answer did not wait for
               // THE OLDER PART IS READ BEHIND THE OPEN, NEVER BEFORE IT (主开发 r9600 law a, r18016): the answer has gone, and only then is this conversation's pass walked, so that its older pages come as the
               // whole conversation draws them. Only when the PAGE stated that a person sees it now (`seen`); one walk a conversation (src/transcript-service.js attachWalk)
               if (ws.readyState === WS_OPEN) { const conv = session.claudeSessionId || session.backendSessionId || null; SHORT.walkFor(session, { prefix: data.sessionId, conv }, (rows) => require('./transcript-service').attachWalk({ backend: session.backend || 'claude', conv, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, stamp: session._residentStart || (require('./server/card-lines.js').bornHere(session) ? { byte: 0 } : null), rows })).catch(() => { }); }   // …and a conversation begun here is held from its first line before any stamp says so
