@@ -120,11 +120,11 @@ const { turnOfItem, opensTurn, saidOf, cutOff, saidTooEarly, TOLD_TWICE } = requ
 const waitsForWitness = (s) => !!s && !s.host && s.mode !== 'chat' && !s.backendSessionId && !s.claudeSessionId && !!s._ownWrapper;   // _ownWrapper: set by the codex capture alone
 /** The threads held open by the OWN process of a live hub conversation not yet adopted: threadId → { id, session } — no listing row
  *  and never «external» before its id is known (assembleCodexThreads, F1: the roster's row is its one row); no picker's candidate (F4). */
-function ownedThreads(activeSessions, holders) {
+function ownedThreads(activeSessions, holders, { nobodys = false } = {}) {   // `nobodys` (row B-9a0f): also the one in front of a window that is nobody: no first conversation of it, so the list shows its row, and no neighbour's first one either
   const owned = new Map();
   if (!Array.isArray(holders)) return owned;
   for (const [id, s] of activeSessions || []) {
-    if (!waitsForWitness(s)) continue;
+    if (!waitsForWitness(s) || (s._nobody && !nobodys)) continue;
     const v = ownThreadOf(s._ownWrapper, holders);
     if (v.threadId && !owned.has(v.threadId)) owned.set(v.threadId, { id, session: s });
   }
@@ -133,7 +133,7 @@ function ownedThreads(activeSessions, holders) {
 /** F4 (主开发 r11503): ONE THREAD, ONE CONVERSATION — the threads held by the OWN process of a waiting conversation other than `exceptId`
  *  (the kept holders walk): never a picker's candidate. */
 function ownedThreadIds(activeSessions, exceptId = null) {
-  return new Set([...ownedThreads(activeSessions, keptHolders())].filter(([, v]) => v.id !== exceptId).map(([t]) => t));
+  return new Set([...ownedThreads(activeSessions, keptHolders(), { nobodys: true })].filter(([, v]) => v.id !== exceptId).map(([t]) => t));
 }
 /** S1 (主开发 r11625, r11628): F4's LAW AT THE PICK — while another LOCAL conversation waits for its witness, a thread the folder-and-time
  *  picker chose is adopted only on a holders walk that BEGAN AFTER the pick, and only when that walk shows the thread held by no waiting
@@ -452,11 +452,17 @@ function collectCodexThreadMetas() {
   return { metas, mergedThreadIds: [...mergedThreadIds], ...(takenBack.length ? { takenBack } : {}) };
 }
 
+/** row B-9a0f: THE CONVERSATIONS AN OPEN TERMINAL OF THIS COMPUTER HAS OPEN THOUGH ITS WINDOW GOES BY ANOTHER, OR BY NONE: Codex lets go of none before it ends. They run inside VibeSpace, so none of them is «external»: the card says which terminal, and a start of one is asked there (window-standing refusedBy) */
+function openInTerminals(activeSessions) {
+  const W = require('./window-reach.js'), ids = new Set();
+  for (const [, s] of activeSessions || []) if (W.byLocks(s)) { const n = W.nobodyOf(s); for (const x of [...W.openIn(s), ...(n ? [n.was, n.named] : [])]) if (x) ids.add(x); }
+  return ids;
+}
 /** Pass 2: metas + live sessions + open rollouts → the session-list entries
  *  (merged fork sources hidden; live/external/stopped status). */
 function assembleCodexThreads({ metas, mergedThreadIds }, { activeSessions, openThreadIds, livenessUnknown = false, owned = null }) {
   const sessions = [];
-  const activeByThreadId = new Map();
+  const activeByThreadId = new Map(), inTerminals = openInTerminals(activeSessions);
   const merged = new Set(mergedThreadIds || []);
   for (const [id, session] of activeSessions || []) {
     if (session.backend !== 'codex') continue;
@@ -472,7 +478,7 @@ function assembleCodexThreads({ metas, mergedThreadIds }, { activeSessions, open
     // conversation (keyed by its window: no thread id yet) is its one row on the page until the adoption, and the thread stays out of
     // the external set; after the adoption the listing's row and the roster's meet by the thread id, as every conversation's do
     if (!active && owned && owned.has(meta.threadId)) continue;
-    const isExternal = !active && openThreadIds.has(meta.threadId);
+    const isExternal = !active && openThreadIds.has(meta.threadId) && !inTerminals.has(meta.threadId);
     sessions.push({
       backend: 'codex',
       backendSessionId: meta.threadId,

@@ -832,7 +832,7 @@ const BEGUN_MS = 2000;
  *  The id tells its making; beside the time of its lock that tells one begun there at that moment (some ms apart; BEGUN_MS) from an older one that a person brought back. `at`: when the walk began, by this computer's clock
  *  → { state: 'own', cid, readAt, since, made, firstAt, bornAt, parent, answered, spoke, dir } · { state, readAt }: 'none' (no program, or it holds nothing) · 'unread' (not known now: the next look) · 'no-front' (what it holds never says which one is in front: a version without locks, two
  *  programs side by side, two taken in one moment). `since`: its lock was taken · `made`: 'now' | 'before' | null (an id of another form tells nothing) · `parent`: the one it was forked from · `answered`: it has a file, so somebody has spoken in it; one without a file is an answer too: the
- *  window takes it at the command (主开发 r18828) and waits for its first word · `spoke`: all of them that have a file · `dir`: the folder of its locks, which tells of the next change */
+ *  window takes it at the command (主开发 r18828) and waits for its first word · `spoke`: all that the same program has open and that have a file, no helper's among them · `dir`: the folder of its locks, which tells of the next change */
 function frontAnswer(wrapper, holders, { at = Date.now() } = {}) {
   const say = (state) => ({ state, readAt: at });
   if (!Array.isArray(holders)) return say('unread');
@@ -840,7 +840,7 @@ function frontAnswer(wrapper, holders, { at = Date.now() } = {}) {
   if (v.unread) return say('unread');
   if (!r) return say(v.ambiguous || v.threadId ? 'no-front' : 'none');   // (by its open file alone: nothing says when it was taken up)
   const born = madeAt(r.threadId), made = born === null ? null : Math.abs(r.lockAt - born) <= BEGUN_MS ? 'now' : 'before';
-  return { ...say('own'), cid: r.threadId, since: r.lockAt, made, firstAt: made === 'now' ? r.lockAt : born, bornAt: born, parent: r.from || null, answered: r.silent !== true, spoke: v.held.filter((id) => holders.some((h) => h && h.threadId === id && h.path)), dir: r.lockDir || null };
+  return { ...say('own'), cid: r.threadId, since: r.lockAt, made, firstAt: made === 'now' ? r.lockAt : born, bornAt: born, parent: r.from || null, answered: r.silent !== true, spoke: v.held.filter((id) => holders.some((h) => h && h.threadId === id && h.path && h.kind === 'primary' && h.pid === r.pid && h.start === r.start)), dir: r.lockDir || null };
 }
 /** B-7e2d (主开发 r14696): THE DEVICE's ANSWER for a terminal conversation it opened — `birth` is the root as the device recorded it at
  *  that open (never a request's), the holders walk is THIS machine's, the judge is ownThreadOf above. Runs in the device's walk child,

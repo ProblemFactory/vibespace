@@ -1060,7 +1060,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         || (sessLike.backendSessionId && x.sessionId === sessLike.backendSessionId)) || sessLike;
     const chatWaits = !!live.standing && live.webuiMode === 'chat';   // row B-8656: a chat that was cleared, its new conversation not held yet: that one is started again, once it can be (_restartId asks, and says why not)
     if (live.standing && !chatWaits) { this.restartAnew?.(live.webuiId); return; }   // row B-0848: this terminal runs a conversation that is not its own: Restart begins a new one there
-    if (live.unspoken) { this.restartAnew?.(live.webuiId); return; }   // row B-9a0f: a Codex terminal in which nobody has spoken: there is nothing to bring back, so it begins anew, started as it was
+    // row B-9a0f: a Codex terminal in which nobody has spoken: there is nothing to bring back, so it begins anew, started as it was. This page's list may be behind, and what a person has written there since would be left: the hub looks first, and where it says otherwise that conversation is started again
+    if (live.unspoken && !sessLike.asked) { this._restartUnspoken(live); return; }
     const cid = (sessLike.asked && sessLike.sessionId) || (chatWaits && live.standing.named) || live.sessionId || live.backendSessionId;
     if (!cid || live.early?.fork) { showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' }); return; }
     if (this._forkHolds?.({ backend: live.backend, id: cid, hostId: live.host, except: live.webuiId || sessLike.webuiId, mode: live.webuiMode, go: (m) => this.restartConversationInPlace({ ...sessLike, webuiId: live.webuiId || sessLike.webuiId, at: m && m.openAt }) })) return;   // (`go`, row B-0848: an open terminal runs it too, and the person has it ended: then what was pressed is done, never the conversation just shown)
@@ -1084,6 +1085,13 @@ export function installSessionLifecycle(App, ctx = {}) {
     this.ws.onGlobal(onExit);
     this.killSession(webuiId, cid);
     setTimeout(go, 15000); // a lost exited must not strand the restart
+  },
+
+  async _restartUnspoken(live) {
+    const at = this._openStartNow(), r = await this.askStanding(live.webuiId, { anew: true });
+    if (r.is === 'nobody') { this._restartId(live, '', { exact: true }); return; }
+    if (r.is !== 'own' || r.unspoken) { this.restartAnew(live.webuiId, { asked: r }); return; }
+    if (r.id) this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: r.id, asked: true, at }); else showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' });   // (somebody has just spoken there, and its id is not known yet)
   },
 
   // RESPAWN AFTER AN UNEXPECTED EXIT (B-f698): the server judged a dead conversation's exit unexpected

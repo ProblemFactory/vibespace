@@ -49,12 +49,12 @@ const INSIDE_MS = 60 * 1000;                              // a program inside a 
 const SEEN = ['_groupSeenAt', '_ctxSig', '_groupSnap', '_sigStale', '_listCuts', '_toolsIntroSeen', '_preambleSeen', '_mgrIntroSeen', '_teamTold', '_marksRestored', '_seenMarksKey', '_jobsEventsSeenTs'];   // what a start call told on two facts alone moved
 
 /** nothing installed: every answer is the one of before */
-const NONE = Object.freeze({ follows: () => { }, begins: () => null, nameLeftOut: async () => null, firstId: () => { }, nameAgain: () => { }, rings: () => { }, startHeld: () => null, paid: () => null, typedHeld: async () => null, owesYet: () => true, payAll: () => { }, grantsLanded: () => { }, heard: () => false, answers: () => 'own', word: () => { }, toldStart: () => false, scopeOf: (id) => id, early: () => { }, gate: (req, res, next) => next(), goesYet: () => false, askNow: async () => 'unread', askPrograms: async () => true, programsSeen: async () => null, askAll: async () => null, ended: () => { }, wentPast: () => '', witnesses: () => [], programNow: async () => undefined, windowOver: async () => null, recordOf: async () => null, recordsHang: () => false, saysOnce: () => false, there: () => true, anew: () => { }, inDoubt: () => false, said: () => { }, stats: () => ({}) });
+const NONE = Object.freeze({ follows: () => { }, anewHeld: () => null, begins: () => null, nameLeftOut: async () => null, firstId: () => { }, nameAgain: () => { }, rings: () => { }, startHeld: () => null, paid: () => null, typedHeld: async () => null, owesYet: () => true, payAll: () => { }, grantsLanded: () => { }, heard: () => false, answers: () => 'own', word: () => { }, toldStart: () => false, scopeOf: (id) => id, early: () => { }, gate: (req, res, next) => next(), goesYet: () => false, askNow: async () => 'unread', askPrograms: async () => true, programsSeen: async () => null, askAll: async () => null, ended: () => { }, wentPast: () => '', witnesses: () => [], programNow: async () => undefined, windowOver: async () => null, recordOf: async () => null, recordsHang: () => false, saysOnce: () => false, there: () => true, anew: () => { }, inDoubt: () => false, said: () => { }, stats: () => ({}) });
 let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;
 
-function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => { }, notice = () => { }, kept = () => false, keptReady = async () => { }, startsNow = () => false, moves = () => true, carries = null, along = () => true, landing = async () => { }, stillOwed = () => true, owedYet = () => [], leaves = () => false, byName = () => true, byId = () => true, letsGo = () => { }, fullRow = () => null, owes = () => false, forgets = () => { }, asksGo = () => { }, cut = () => { }, cleared = () => { }, drawsAnew = async () => null, sessionsDir = path.join(os.homedir(), '.claude', 'sessions'), projectsDir = path.join(os.homedir(), '.claude', 'projects'),
+function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => { }, notice = () => { }, kept = () => false, keptReady = async () => { }, startsNow = () => false, moves = () => true, carries = null, along = () => true, landing = async () => { }, stillOwed = () => true, owedYet = () => [], leaves = () => false, byName = () => true, could = () => true, byId = () => true, letsGo = () => { }, fullRow = () => null, owes = () => false, forgets = () => { }, asksGo = () => { }, cut = () => { }, cleared = () => { }, drawsAnew = async () => null, sessionsDir = path.join(os.homedir(), '.claude', 'sessions'), projectsDir = path.join(os.homedir(), '.claude', 'projects'),
   locks = null, procDir = '/proc', fsp = fs.promises, hung = (fp) => require('../adapters/codex').fileStorageHung(fp), sidecar = (id) => require('./wrapper-files.js').readSidecarFacts(buffersDir, id, null), now = Date.now, later = setTimeout, drop = clearTimeout, log = console, isClaude = (pid) => require('../cli-identity.js').isCliProcess(pid, 'claude') } = {}) {
   /** what is known of a window beside its fact: its program { pid, start } (`witness`; `mute`: one whose lock carries no stamp of its writer, so that nothing here can prove what it runs), when it was last heard to run what it holds, its chain, and what was told on the way */
   const KEPT = new WeakMap();
@@ -63,7 +63,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   const counts = { own: 0, other: 0, unread: 0, back: 0, clear: 0, branch: 0, nobody: 0 };
   const stands = (id, s) => activeSessions.get(id) === s, isHere = (s) => W.byRecord(s) && !s.host;   // (`isHere`: a Claude terminal of this computer: its record, its files and its processes are read here)
   const told = (s) => !!s.host || W.byLocks(s);   // (…and one that is asked: a paired machine's, of its agent · a Codex terminal of this computer, of the locks its program holds. Both answer in the words of farOf)
-  const LOCKS = locks || require('./codex-here.js').create({ sidecar, now, later, drop, log, waitsWord: (s) => waitsWord(s) });
+  const LOCKS = locks || require('./codex-here.js').create({ sidecar, now, later, drop, log, waitsWord: (s) => waitsWord(s), tells: (s) => require('./terminal-says.js').hasTold(s) });
   const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = later(() => r(undefined), ms); if (t && t.unref) t.unref(); })]).finally(() => drop(t)); };
   const remember = (map, x, v) => { map.delete(x); map.set(x, v); if (map.size > W.RAN_MAX) map.delete(map.keys().next().value); };   // (the newest last, and no more of them than a window may have run)
   const keepMeta = (id, s, patch) => { if (!s.sockName || typeof patchMeta !== 'function') return undefined; try { return Promise.resolve(patchMeta(s.sockName, patch, { owner: id, durable: true })).catch(() => false); } catch (e) { log.warn(`[standing] ${id}: its record did not take the change (${(e && e.code) || 'an error'}); a restart reads its program's lock again`); return Promise.resolve(false); } };   // → its landing, false: the disk refused it
@@ -169,8 +169,10 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   /** …FROM ITS FIRST ID ON its bells stand (codex-here follow), and what one of them brings goes the road of a paired machine's answer (`there`) → true: that told enough. A window that was nobody as this hub started has them too */
   function follows(id, s) {
     if (!W.byLocks(s) || !stands(id, s) || !(W.heldIdOf(s) || W.nobodyOf(s))) return;
-    LOCKS.follow(id, s, (a) => !stands(id, s) || a.cannot === true || there(id, s, a));
+    LOCKS.follow(id, s, (a) => !stands(id, s) || a.cannot === true || (a.state === 'own' && forGood(s, a.cid)) || there(id, s, a));   // (one judged for good is judged once: its neighbours in that folder ring all day)
   }
+  /** has the window, which is nobody, been judged for good in front of `x`: nothing a later look reads would change it */
+  const forGood = (s, x) => { const n = W.nobodyOf(s); return !!n && n.left && n.named === x && !n.heard && x !== n.was && (n.why === 'held' || n.why === 'older' || n.why === 'branch') && !(s._outOwed || []).some((o) => o.id === x); };
   /** IN DOUBT (r17915): a call named another conversation than the window's, and whose call that was is not known before its machine has said what the terminal's own program runs. Until then the window is held to be nobody's for whoever would hand something INTO it (a message, a wake, a tick, a
    *  Task Group); its own calls and tools go on. Its machine is asked on the chain's own looks: another one → the window has gone on · the held one, by a look that began after that call: a program inside it called · no such answer by the last look: as before this row. THE MINUTE OF THOSE LOOKS COUNTS ONLY WHILE THE LINK STANDS (主开发 r17993): a machine that is away holds the doubt, looked for every five
    *  seconds in memory alone, and so does one that is back and does not hold this terminal again yet (`passing`: r18037, a link that died and came back between two looks); the looks begin anew after that. One that is there and names nothing for a minute leaves all as before this row. `calls`: each program that called meanwhile, by the conversation it named */
@@ -415,6 +417,12 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     letsGo(x); log.warn(`[standing] ${id}: a restart begins nothing: what ${was || ran[ran.length - 1]} was left out of could not be written for it (${r})`);
     return W.anewRefusal(W.OUT_WHY[r] || 'list');
   }
+  /** WOULD A RESTART OF THIS WINDOW, which ends its program first, BE REFUSED BEHIND THAT END (nameLeftOut, above; round 1 of step two)? Asked by the page before it ends anything, and nothing is written → null, or why, in a person's words. (A Claude's new window is nobody till that is written, and begins all the same) */
+  function anewHeld(id, s) {
+    if (!W.byLocks(s) || !stands(id, s)) return null;
+    const name = byItsName(id), ran = [...new Set([...(s._letGoThreads || []).slice(-1), ...((W.startAsNow(s) || {}).ran || []), name])], r = ops.marksUnread && ops.marksUnread() ? 'grants_unread' : leaves(ran) ? could(ran, name) : true;
+    return r === true ? null : W.anewHeldWords(W.OUT_WHY[r] || 'list');
+  }
   /** …AND THE FIRST ID SUCH A TERMINAL HAS IS LEFT OUT WHERE ITS WINDOW'S NAME WAS (主开发 r19078), before that id is set: the next window of that conversation has another name, and nobody knew any more what a person had left it out of. Exceptions alone, never a grant: an older conversation may have
    *  been brought back in it. On each list in the place of the window's name, for one open window that stands there twice is one that no dialog can save. What cannot be written now waits in the store's own note under the id: the window is left out by its name till then, and a start of that
    *  conversation asks for it (startHeld) */
@@ -460,7 +468,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     if (head && head.answered && stands(id, s) && W.heldIdOf(s) === x) word(id, s);
   }
   /** SOMEBODY SPEAKS TO THE CONVERSATION OF NOW: a person's message, a wake, a job's word, or its program's own answer. What its window's start gave it is paid, where a press by hand did not do that already (conversation-ops waitsYet), and then its browser is its own (row B-8656, 主开发 r18431: a press is no word there) */
-  function word(id, s) { if (s._nextWaits === true) ops.firstPrompt(id, s); browser().spoken(id, s); }
+  function word(id, s) { if (s._nextWaits === true) { ops.firstPrompt(id, s); if (W.byLocks(s)) broadcast(); } browser().spoken(id, s); }   // (a Codex terminal's row says that nobody has spoken in it: no longer)
   const waitsWord = (s) => s._nextWaits === true || require('./browser-goes-on.js').waits(s);
   /** A CONVERSATION THAT WAITS, AND THAT THE PROGRAM GOES ON FROM, TO `x` (`on`: another than the one it named): what is owed to it is saved with it, and whose settings `x` takes is said */
   function onFrom(id, s, n, x, on, goes) {
@@ -666,7 +674,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const held = W.heldIdOf(s); if (held === call.id) { hears(); return; }
     const spoke = () => { if (W.SPEAKS.includes(req.path)) marked(id, s, call.id, 'spoken'); };   // (row B-69d0: a word to one that waits is heard by its own call, as of one the window holds: its window may end before a look reads the answer)
     const n = W.nobodyOf(s); if (n && waiting(s, call.id)) { hears(); spoke(); }   // (one that waits is heard here too: a branch of it is younger than that)
-    if (!n) { if (!held) return; enter(id, s, call.id); } else if (n.left && n.named === call.id && !n.heard && call.id !== n.was && (n.why === 'held' || n.why === 'older' || n.why === 'branch') && !(s._outOwed || []).some((o) => o.id === call.id)) return;   // (judged for good: nothing a later look reads would change it)
+    if (!n) { if (!held) return; enter(id, s, call.id); } else if (forGood(s, call.id)) return;
     else if (!n.left) W.runsNow(n, call.id);
     ring(id, s, call.id);
     const r = await within(look(id, s), W.CALL_MS); if (!stands(id, s)) return; spoke(); if (!r) return;
@@ -824,7 +832,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   }
   /** has the agent of this window heard the sentence of this standing already → true once */
   const saysOnce = (s, word) => { const n = W.nobodyOf(s), k = of(s), key = n ? `${n.since}:${n.named}:${word}` : ''; if (k.said === key) return false; k.said = key; return true; };
-  return { follows, heard, answers, word, toldStart, gate, scopeOf, early, goesYet, askNow, askPrograms, programsSeen, askAll, begins, nameLeftOut, firstId, nameAgain, rings, startHeld, paid, typedHeld, owesYet, payAll, grantsLanded, ended, wentPast, witnesses, programNow, windowOver, recordOf: lockOf, recordsHang: () => hung(sessionsDir), saysOnce, look, there, anew, inDoubt, said, stats: () => ({ ...counts }) };
+  return { follows, heard, answers, word, toldStart, gate, scopeOf, early, goesYet, askNow, askPrograms, programsSeen, askAll, begins, nameLeftOut, anewHeld, firstId, nameAgain, rings, startHeld, paid, typedHeld, owesYet, payAll, grantsLanded, ended, wentPast, witnesses, programNow, windowOver, recordOf: lockOf, recordsHang: () => hung(sessionsDir), saysOnce, look, there, anew, inDoubt, said, stats: () => ({ ...counts }) };
 }
 
 /** NOTHING IS POSTED INTO A TERMINAL THAT IS NOBODY: the delivery's lookups of a program's inbox (src/server/conversation-deliver.js), all through this one. The registry names what a program runs NOW, so
@@ -859,7 +867,7 @@ function alongIn(grants, nameOf = () => null) {
     if (r === true) { unsaid.delete(x); return true; }
     if (r !== 'not_landed' && !unsaid.has(x)) { unsaid.add(x); console.warn(`[standing] ${id}: what conversation ${left[0] || 'before'} is left out of could not be written for ${x} (${r}): the window is nobody until it is`); }
     return r;
-  }, { still, all, byName: (x, ran, instead = '', whole = true) => said(x, () => grants().leaveOutAlong(ran, x, whole ? 'window-restarted' : 'window-went-on', { window: true, instead, whole })), byId: (x, ran, instead, here = '', on = '') => said(x, () => grants().leaveOutAlong(ran, x, 'window-went-on', { here, on, instead })), letsGo: (x) => { try { grants().leftOutLetGo(x); } catch { } }, row: (x) => full.get(x) || null, leaves: (names) => { try { return grants().leavesOut(names); } catch { return true; } }, owes: (x) => { try { const w = grants().leftOutWaits(x); return !!w && w.code !== 'marks_undecided'; } catch { return true; } } });
+  }, { still, all, could: (ran, instead) => { try { return grants().leftOutCould(ran, instead); } catch (e) { return String((e && e.code) || 'an error'); } }, byName: (x, ran, instead = '', whole = true) => said(x, () => grants().leaveOutAlong(ran, x, whole ? 'window-restarted' : 'window-went-on', { window: true, instead, whole })), byId: (x, ran, instead, here = '', on = '') => said(x, () => grants().leaveOutAlong(ran, x, 'window-went-on', { here, on, instead })), letsGo: (x) => { try { grants().leftOutLetGo(x); } catch { } }, row: (x) => full.get(x) || null, leaves: (names) => { try { return grants().leavesOut(names); } catch { return true; } }, owes: (x) => { try { const w = grants().leftOutWaits(x); return !!w && w.code !== 'marks_undecided'; } catch { return true; } } });
 }
 
 /** row B-f7b2: A COPY THAT NOBODY COULD TELL ITS OWN CONVERSATION WAS SERVED UNDER ITS WINDOW'S NAME (src/caller-facts.js), and the agent of its machine, updated since, tells it after all (row B-8656). What stands under
@@ -903,13 +911,13 @@ function wire({ app = null, activeSessions, sessionStatus, userTodos, grants, ro
     if (serverNotice(key, text, opts) !== 0 || !wss || typeof wss.once !== 'function') return;
     waiting.push([key, text, opts]); if (waiting.length === 1) wss.once('connection', () => { for (const a of waiting.splice(0)) notice(...a); });
   };
-  // one look, for a person's press that would act on what the page last heard (src/lib/window-standing-view.js askStanding); `quiet`: it is no press, it is the pool's own restart
+  // one look, for a person's press that would act on what the page last heard (src/lib/window-standing-view.js askStanding); `quiet`: it is no press, it is the pool's own restart · `anew`: the press ends the program and begins a new conversation: would that be refused behind its end (`held`)
   if (app) app.post('/api/sessions/:id/standing', async (req, res) => {
     const id = String(req.params.id), s = activeSessions.get(id); if (!s) return res.status(404).json({ error: 'no such active session', code: 'no_window' });
-    try { const is = await current().askNow(id, s, { patient: !!req.body && req.body.quiet === true }), page = !require('../write-origin.js').pressBearer(req.headers || {}); res.json({ is, ...(page ? { id: W.heldIdOf(s), standing: W.standingShown(s), ...(require('../codex-session-store.js').restsCodex(s) ? { unspoken: true } : {}) } : {}) }); } catch (e) { res.status(500).json({ error: 'VibeSpace could not ask which conversation this terminal runs' }); }
+    try { const is = await current().askNow(id, s, { patient: !!req.body && req.body.quiet === true }), page = !require('../write-origin.js').pressBearer(req.headers || {}); res.json({ is, ...(page ? { id: W.heldIdOf(s), standing: W.standingShown(s), ...(require('../codex-session-store.js').restsCodex(s) ? { unspoken: true } : {}), ...(req.body && req.body.anew === true && current().anewHeld(id, s) ? { held: current().anewHeld(id, s) } : {}) } : {}) }); } catch (e) { res.status(500).json({ error: 'VibeSpace could not ask which conversation this terminal runs' }); }
   });
   const along = alongIn(grants, rowName); grants().onLanded?.(() => current().grantsLanded?.());
-  return install(create({ activeSessions, ...deps, moves, carries, along, landing: (x) => grants().leftOutLanding?.(x), stillOwed: along.still, owedYet: along.all, leaves: along.leaves, byName: along.byName, byId: along.byId, letsGo: along.letsGo, fullRow: along.row, owes: along.owes, forgets, asksGo, notice, cut: () => exitProxy.rejudgeAll('window-standing'), cleared: (_id, s, x, before) => require('./cleared-line.js').told(s, x, before), drawsAnew: (id, s) => require('./history-release.js').drawAnew(s, id), kept: boot.keptHoldsNow, keptReady: boot.keptReadyNow, startsNow: (x, backend) => require('../ws-create.js').resumeInFlight(backend, x) }));
+  return install(create({ activeSessions, ...deps, moves, carries, along, landing: (x) => grants().leftOutLanding?.(x), stillOwed: along.still, owedYet: along.all, leaves: along.leaves, byName: along.byName, could: along.could, byId: along.byId, letsGo: along.letsGo, fullRow: along.row, owes: along.owes, forgets, asksGo, notice, cut: () => exitProxy.rejudgeAll('window-standing'), cleared: (_id, s, x, before) => require('./cleared-line.js').told(s, x, before), drawsAnew: (id, s) => require('./history-release.js').drawAnew(s, id), kept: boot.keptHoldsNow, keptReady: boot.keptReadyNow, startsNow: (x, backend) => require('../ws-create.js').resumeInFlight(backend, x) }));
 }
 
 

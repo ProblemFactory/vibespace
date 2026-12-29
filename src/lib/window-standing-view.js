@@ -197,7 +197,7 @@ export function installWindowStanding(App) {
     },
 
     /** one look by the hub, for a press that would act on what this page last heard (`quiet`: no press of anybody's; the hub gives a paired machine some seconds to answer then) → { is: 'own' | 'nobody' | 'unread' | 'gone' (the hub has no such window any more: it was started again on another page, say), id: the conversation the window holds, standing } */
-    async askStanding(webuiId, { quiet = false } = {}) { const r = await fetchJson(`/api/sessions/${encodeURIComponent(webuiId)}/standing`, { method: 'POST', ...(quiet ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quiet: true }) } : {}) }).catch(() => null); return r && !r.error ? r : { is: r && r.code === 'no_window' ? 'gone' : 'unread', id: null, standing: null }; },
+    async askStanding(webuiId, { quiet = false, anew = false } = {}) { const r = await fetchJson(`/api/sessions/${encodeURIComponent(webuiId)}/standing`, { method: 'POST', ...(quiet || anew ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(quiet ? { quiet: true } : { anew: true }) } : {}) }).catch(() => null); return r && !r.error ? r : { is: r && r.code === 'no_window' ? 'gone' : 'unread', id: null, standing: null }; },
     /** a live window whose program can go on by itself, by its caps row (of a paired machine too, row B-8656: one that nobody can ask is answered as the hub holds it). A chat too, where its own line says so, to the
      *  hub; this page may have slept through it, or not be told yet, and its list would name the one that was cleared */
     _goesOnByItself(row) { return !!row && !!row.webuiId && row.status !== 'stopped' && (isChat(row) ? capsOf(row.backend).chatGoesOn === true : (row.webuiMode || '') === 'terminal' && goesOn(row)); },
@@ -277,9 +277,11 @@ export function installWindowStanding(App) {
       }
       open(fromWin || win);
     },
-    /** «RESTART» OF SUCH A WINDOW: its program ends, and a new conversation begins in its place, started as that window was */
-    async restartAnew(webuiId) {
+    /** «RESTART» OF SUCH A WINDOW: its program ends, and a new conversation begins in its place, started as that window was. A Codex one is not begun where what the person left the one before out of cannot be saved for it (row B-9a0f): the hub is asked before anything ends (`asked`: it was, by whoever comes here) */
+    async restartAnew(webuiId, { asked = null } = {}) {
       const s = this._rowOfWindow(webuiId), openAt = this._openStartNow?.(), win = this._winOfSession(webuiId); if (!s || this._standOnce(webuiId, s.webuiName || s.name)) return;
+      const held = (asked || (capsOf(s.backend).threadLocks === true && !onOf(s) ? await this.askStanding(webuiId, { anew: true }) : {})).held;
+      if (held) { this._standActs.delete(webuiId); showToast(t(held.key, i18nParams(held)), { type: 'warn', duration: 12000 }); return; }
       showToast(t('Restarting the session…'));
       const over = await this._endForGood(webuiId);
       if (over === 'gone') { this._standActs.delete(webuiId); showToast(t('VibeSpace does not find this terminal any more, so nothing was started. For a new conversation, press New Session.'), { type: 'warn', duration: 12000 }); return; }   // (restarted elsewhere, or lost at a start of the hub: a second new conversation nobody asked for)

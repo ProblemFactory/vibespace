@@ -592,7 +592,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   const WAITS_MAX = 2000;
   const marker = (door, more) => markers.set(door, { ...markerOf(door), ...more });
   /** who writes a row of `door` when a name is left out along (its members carry a mark): `write(resource, except, {by})` */
-  api.markedBy = (door, write) => { marker(door, { write }); };
+  api.markedBy = (door, write, shut = null) => { marker(door, { write, shut }); };   // (`shut()`: the code its writer refuses every write with now, or null)
   /** the same one's words for what a write did not carry to the disk (src/server/vault-use-grants.js): `entry` / `says` (GM.narrower), `mark(resource, row)` → { row, note } | null (it cannot now), `back(resource)` → the row's note (`back: true`), `undecide(resource)` → the note of a row that nobody has decided:
    *  the row is the disk's again, with its marks, `lost(resource)` → the row on the disk is one whose marks were lost: it holds nobody till a Save decides it, `vouched(resource, row, disk)` → the row by its members whose mark holds (`disk`: by the numbers the disk has) | null | undefined (it cannot tell now), `landed([{resource, note}])`: these rows are on disk, each with the `note` it was set with */
   api.marksOf = (door, words) => { marker(door, words); };
@@ -610,6 +610,13 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   api.payLeftOut = () => { for (const w of [...waits.values()]) api.leaveOutAlong(w.from, w.to, w.by, w); };
   /** is one of `names` left out of anything, or owed it → true also where nobody can read that now (a Restart asks: src/server/window-standing.js begins) */
   api.leavesOut = (names) => !!(owed || unreadable) || names.some((n) => waits.has(String(n))) || inTheAir(names) || [...rows.values()].some((r) => GM.normRow(r).ok && GM.leaveOutAlong(r, names, 'the-next-one').added > 0);
+  /** COULD that be written now for a window that is to begin in the place of `instead` → true | the code it would be refused with; nothing is written (a Restart asks before it ends anything, row B-9a0f). A write that fails on the disk is not foreseen */
+  api.leftOutCould = (from, instead = '') => {
+    if (owed || unreadable) return owed ? 'store_owed' : 'store_unreadable';
+    const names = from.map(String).flatMap((n) => [n, ...(waits.get(n) || { from: [] }).from]);
+    for (const r of rows.values()) { const m = GM.normRow(r).ok ? GM.leaveOutAlong(r, names, 'webui:the-next-one', [], { window: true, instead }) : { added: 0 }, { shut } = markerOf(r.door), no = !m.added ? null : m.full ? 'too_many' : m.marked && shut ? shut() : null; if (no) return no; }
+    return true;
+  };
   /** …nothing is owed to `to` any more: the start it was for did not come about (row B-9a0f) */
   api.leftOutLetGo = (to) => { if (waits.delete(String(to))) saveWaits(); };
   api.leaveOutAlong = (from, to, by = 'window-went-on', { here = '', on = '', window = false, instead = '', whole = false } = {}) => {   // (here: the program `to` began in on this machine, row B-2484, GM.leaveOutAlong · window, instead: a window's own name, and the one `to` stands in the place of, row B-9a0f, there too; whole: leaveOutNow · on: the paired machine it began on, row B-8656: a start that names no conversation waits for what is owed on its own machine alone, window-standing.js typedHeld)

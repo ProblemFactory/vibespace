@@ -674,7 +674,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   /** r3104 (a): the hold's words while the marks are held (a second road's lookup — the agent's list — says it), else null */
   const marksUnread = () => { if (!unlocked()) return null; loadGen(); return marksHeld() ? marksHold.words() : null; };
   try { writing(); } catch { }   // a row of this door may change before the first write here (a Task Group that is deleted), and fail
-  return { landing: (fn, then, how) => GS.landing(store(), fn, then, how), answering: (fn, how) => GS.answering(store(), fn, how), _marksHold: marksHold, marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, share, revoke, revokeWindow, pruneWindows, leaveOutMore, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
+  return { landing: (fn, then, how) => GS.landing(store(), fn, then, how), answering: (fn, how) => GS.answering(store(), fn, how), _marksHold: marksHold, shutNow: () => (unlocked() ? null : 'vault_locked'), marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, share, revoke, revokeWindow, pruneWindows, leaveOutMore, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
 }
 
 module.exports = { create, widens, STATUS, WORDS };

@@ -9,13 +9,15 @@
  *                         its terminal that it works, where nobody is known to have spoken there yet, or the folder is not watched (src/server/terminal-says.js) · its own start. The hook's call is the fourth, and has a road of its own (window-standing judgedThere)
  *   leave(s)              the window is closed
  *
- * AT REST NOTHING IS ASKED: a look follows a bell, and the looks behind one that told nothing end with STEPS_MS. A look is the walk of the transcript worker (codex-session-store holdersWalkSince): off this loop, one for all who wait.
+ * AT REST NOTHING IS ASKED: a look follows a bell, and the looks behind one that told nothing end with STEPS_MS. ONE EXCEPTION, as for a terminal's first conversation (codex-session-store armCodexWitness): a program that has told its terminal no word at all, in a conversation where nobody is known to have
+ * spoken yet. Its first message might ring nothing (no hook, no word; the file is written, and the folder of the locks is as it was), and a Restart would then leave behind what a person worked in: it is looked at each SLOW_MS till its file is there. A look is the walk of the transcript worker (codex-session-store holdersWalkSince): off this loop, one for all who wait.
  */
 const CS = require('../codex-session-store.js'), { frontAnswer } = require('../discovery-facts.js');
 const STEPS_MS = Object.freeze([250, 1000, 5000, 15000, 60000]);   // the looks behind one that told nothing yet: a lock so young that it may be a helper's, a program that is still starting, a file that is on its way
+const SLOW_MS = 30000;
 const GAP_MS = 1000;   // between two looks for the folder alone: every Codex that shares it, and each of its helpers, writes there
 
-function create({ sidecar, holdersSince = CS.holdersWalkSince, readable = CS.witnessReadable, watch = require('../watch-door.js').watch, waitsWord = () => false, now = Date.now, steady = () => performance.now(), later = setTimeout, drop = clearTimeout, log = console }) {
+function create({ sidecar, holdersSince = CS.holdersWalkSince, readable = CS.witnessReadable, watch = require('../watch-door.js').watch, waitsWord = () => false, tells = () => true, now = Date.now, steady = () => performance.now(), later = setTimeout, drop = clearTimeout, log = console }) {
   const ROOTS = new WeakMap(), FOLLOWED = new WeakMap();   // window → its wrapper as that noted itself at its start · its bells
   const timer = (fn, ms) => { const t = later(fn, ms); if (t && t.unref) t.unref(); return t; };
   /** its wrapper's birth, read once → { pid, start, boot } · { noBirth }: it noted none · null: not written yet */
@@ -24,7 +26,7 @@ function create({ sidecar, holdersSince = CS.holdersWalkSince, readable = CS.wit
     const from = at ?? steady(), readAt = now() - Math.max(0, Math.round(steady() - from)), say = (state, more) => ({ state, readAt, here: true, ...more });
     if (!readable()) return say('no-procfs', { cannot: true });
     const root = await rootOf(id, s); if (!root) return say('unread'); if (root.noBirth) return say('no-birth', { cannot: true });
-    const a = frontAnswer(root, await holdersSince(from), { at: readAt });
+    const a = frontAnswer(root, await holdersSince(from), { at: readAt }); if (a.state === 'own') s._codexOpen = a.spoke;   // (…all that its program has open, for whoever would start one of them elsewhere: window-reach holdsOpen)
     return { ...a, here: true, ...(a.state === 'no-front' ? { cannot: true } : {}) };
   }
 
@@ -41,7 +43,8 @@ function create({ sidecar, holdersSince = CS.holdersWalkSince, readable = CS.wit
         if (told && word && !a.cannot && a.answered !== true) told = false;   // (somebody speaks there: its file is on its way, and it is what says so)
         if (told) f.word = false;
         if (f.due || again) { const due = f.due || {}; f.i = 0; f.word = f.word || due.word === true; after(due.word ? 0 : again ? STEPS_MS[0] : GAP_MS); return; }
-        if (!told && f.i < STEPS_MS.length) after(STEPS_MS[f.i++]); else f.word = false;
+        if (!told && f.i < STEPS_MS.length) { after(STEPS_MS[f.i++]); return; }
+        f.word = false; if (waitsWord(s) && !tells(s)) after(SLOW_MS);
       });
     };
     const after = (ms) => { drop(f.timer); f.timer = timer(() => { f.timer = null; if (!f.over) look(); }, ms); };
@@ -57,4 +60,4 @@ function create({ sidecar, holdersSince = CS.holdersWalkSince, readable = CS.wit
   function leave(s) { const f = s && FOLLOWED.get(s); if (!f) return; f.over = true; drop(f.timer); f.timer = null; FOLLOWED.delete(s); CS.leaveCodex(s, f.ring); }
   return { once, follow, leave, follows: (s) => FOLLOWED.has(s), moment: steady };
 }
-module.exports = { create, STEPS_MS, GAP_MS };
+module.exports = { create, STEPS_MS, GAP_MS, SLOW_MS };

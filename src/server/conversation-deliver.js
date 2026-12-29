@@ -135,7 +135,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const inDoubt = (s) => require('./window-standing.js').current().inDoubt(s);   // (…or of a Codex terminal of this computer, whose locks are asked the same: row B-9a0f)
   const inTerminal = (cid) => { const s = cid ? localSessionFor(cid) : null; return s ? inDoubt(s) : !!cid && !!require('../window-standing.js').windowMayRun(activeSessions, cid); };
   const whyInTerminal = (cid) => (localSessionFor(cid) ? DOUBT_WHY : TERMINAL_WHY), DOUBT_WHY = 'the machine of this terminal is being asked which conversation runs in it now: nothing is sent into it before the answer';
-  const TERMINAL_WHY = 'an open terminal may be running this conversation: nothing is sent into that terminal and no second copy is started; it waits until that terminal ends or goes on';
+  const TERMINAL_WHY = 'an open terminal may be running this conversation: nothing is sent into that terminal and no second copy is started; it waits until that terminal ends, or no longer has it open';
   // B-f276 family (主开发 r3003 (a), lane hub-loop-stalls): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of
   // this file — a failed read, torn bytes — as an EMPTY stash, and the next write (the hub's own stop, any stash or drain) wrote it
   // over: every message, job result and receipt waiting for a conversation's next turn gone, said nowhere. HELD: nothing is written

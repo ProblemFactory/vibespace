@@ -152,8 +152,10 @@ const shownIn = (s) => !!s && s.mode === 'terminal' && !s.isTmuxView, caps = (s)
 const byRecord = (s) => shownIn(s) && (!s.host || s._agentdSession === true) && caps(s).terminalRecord === true && caps(s).terminalGoesOn === true;
 const byLocks = (s) => shownIn(s) && !s.host && caps(s).threadLocks === true && caps(s).terminalGoesOn === true;
 const standsFor = (s) => byRecord(s) || byLocks(s);
-/** …and one whose program holds `cid` open though it has another one in front: it lets go of none it had open before it ends (row B-449d), so that one is opened nowhere else meanwhile, and nobody ends a run of it to begin it anew */
-const holdsOpen = (s, cid) => byLocks(s) && !!cid && Array.isArray(s._letGoThreads) && s._letGoThreads.includes(cid) && (s.backendSessionId || s.claudeSessionId) !== cid;
+/** …and one whose program holds `cid` open though it has another one in front: it lets go of none it had open before it ends (row B-449d), so that one is opened nowhere else meanwhile, and nobody ends a run of it to begin it anew. `openIn`: all of them: what the window has let go, and what the last
+ *  look at its locks named (`_codexOpen`: one that was only brought back in it, and left again, is no conversation the window ever held) */
+const openIn = (s) => (byLocks(s) ? [...new Set([...(s._letGoThreads || []), ...(s._codexOpen || [])])].filter((x) => x && x !== (s.backendSessionId || s.claudeSessionId)) : []);
+const holdsOpen = (s, cid) => !!cid && openIn(s).includes(cid);
 /** …AND A CHAT WHOSE PROGRAM CAN (its caps row: Claude), on whichever machine: it says so itself, by a line of its own on its stream (a clear, a plan accepted with a fresh start), so no lock of it is read and nobody is asked */
 const saysFor = (s) => !!s && s.mode === 'chat' && capsOf(s.backend).chatGoesOn === true;
 /** …the fact that such a window is nobody now, or null; whether its program has gone on, or may have; and the names it carries beside the conversation's own id: none from then on */
@@ -706,7 +708,7 @@ module.exports = {
   pointOnDisplay,
   unshownFrames, windowOfNode, // lane window-dialog-member
   LEVELS, RANK, PRINCIPAL_KINDS, EVERYONE_ID, GRANT_ORIGINS, MODES, RESOLVED_MODES, REFUSALS, refuse, PIXELS_SENTENCE, NOT_EXPOSED_SENTENCE, REACH_UNREADABLE_SENTENCE, REACH_UNREAD_BOUND_SENTENCE, EXCEPTED_SENTENCE, NOTE_MAX, CONTAINER_ROLES, TREE_VERBS,
-  standsFor, byRecord, byLocks, holdsOpen, saysFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf, // row B-0848: src/window-standing.js hands them on
+  standsFor, byRecord, byLocks, openIn, holdsOpen, saysFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf, // row B-0848: src/window-standing.js hands them on
   sessionKeyOf, callerKeys, normPrincipal, principalKey, sessionKeyNow,
   emptyRecord, normRecord, recordOfRows, rowOfRecord, setExcept, setOnly, grant, revoke, setMode, openerGrant, reachFor, lineageOfReach, isExposed,
   usableNodes, resolveMode, REASON_MAX, verbGate, launchModeVerdict,

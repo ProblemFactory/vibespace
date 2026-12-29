@@ -62,6 +62,7 @@ export const STORES = [
   ['src/server/stdout/acp-events.js', 'overWaiting', 'chat', "what a chat's wider mode was picked over while it waits for the running turn: gone once no turn runs in another"],
   ['src/server/claude-there.js', 'waits', 'window', "a terminal on a paired machine whose first conversation is asked there: over once it holds one, and its next step takes the row away", 'by hand'],
   ['src/server/claude-there.js', 'unheld', 'window', "since when its machine says that it holds no such terminal, and over which link: a word about the terminal, whichever conversation it shows, gone at any other answer"],
+  ['src/server/codex-here.js', 'ROOTS FOLLOWED', 'window', "a Codex terminal of this computer: its wrapper as that noted itself, and the bells that ask which conversation its program has in front: they go with the window, whichever that is (row B-9a0f)"],
   ['src/server/short-load.js', 'whole', 'chat', "a chat's history: its newest part alone was no list, and its next load is a whole one, which ends that"],
   ['src/server/short-load.js', 'long', 'chat', "a chat's history: the helpers that ran above its newest part, and while one of them runs its next load is a whole one"],
   ['src/server/short-load.js', 'lost found', 'chat', "a chat's history: the messages sent before its newest part that no record is known to have, and till they are ended, or found in its file, its next load is a whole one"],
