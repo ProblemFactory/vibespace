@@ -75,6 +75,7 @@ let childA;
   await until(() => { try { return !fs.readFileSync(`/proc/${childA}/cmdline`, 'utf8').includes('sh'); } catch { return false; } }, 3000);
   let cmdline = ''; try { cmdline = fs.readFileSync(`/proc/${childA}/cmdline`, 'utf8').replace(/\0/g, ' ').trim(); } catch { }
   check('child exec\'d away from argv0 (cmdline lacks "sh")', verdictOf(cmdline.startsWith('sleep')), cmdline);
+  await until(() => { try { return !!JSON.parse(fs.readFileSync(sessFile('adopt-a', '.json'), 'utf8')).childPid; } catch { return false; } }, 10000);   // its number is written behind the answer (row B-a89e)
   const meta = JSON.parse(fs.readFileSync(sessFile('adopt-a', '.json'), 'utf8'));
   check('meta records exec-proof startTime', !!meta.startTime, JSON.stringify(meta));
 

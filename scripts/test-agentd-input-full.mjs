@@ -180,7 +180,9 @@ const agent = async (name, src = SRC) => {
   };
   await up();
   /** this agent ends without a word, by the suite's own handle, and a new one of the same root takes over what it finds. `still`: it stands still instead (stopped), so it collects none of its programs that end */
-  const again = async (still = false) => { const old = c, end = new Promise((r) => old.once('exit', r)); old.kill(still ? 'SIGSTOP' : 'SIGKILL'); if (still) { try { fs.unlinkSync(path.join(state, 'agentd.lock')); } catch { } } else await end; try { fs.unlinkSync(at); } catch { } try { fs.unlinkSync(path.join(state, 'socket-path')); } catch { } await up(); };
+  // the number of each program it started is on the disk first: it is written behind the start's answer (row B-a89e), and an agent that is killed or stopped before that leaves «not known»
+  const told = () => { try { const dir = path.join(state, 'sessions'); return fs.readdirSync(dir).filter((n) => n.endsWith('.json')).every((n) => { const m = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')); return !!m.childPid || m.exited !== undefined; }); } catch { return false; } };
+  const again = async (still = false) => { if (!await until(told, 10000)) throw new Error('the scene never formed: a program\'s number did not reach the disk'); const old = c, end = new Promise((r) => old.once('exit', r)); old.kill(still ? 'SIGSTOP' : 'SIGKILL'); if (still) { try { fs.unlinkSync(path.join(state, 'agentd.lock')); } catch { } } else await end; try { fs.unlinkSync(at); } catch { } try { fs.unlinkSync(path.join(state, 'socket-path')); } catch { } await up(); };
   const link = async () => {
     const s = net.connect({ path: at }), said = [], got = new Map();
     await new Promise((res, rej) => { s.once('connect', res); s.once('error', rej); });
