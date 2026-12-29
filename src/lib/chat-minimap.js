@@ -29,7 +29,7 @@ const turnWords = (turn) => turnText(turn) || (kindOf(turn) === 'own' ? t('(pict
 const unknownRunsOf = (ext) => {
   const lines = Array.isArray(ext?.unjudged?.lines) ? [...new Set(ext.unjudged.lines.filter(Number.isFinite))].sort((a, b) => a - b) : [];
   if (!lines.length) return [];
-  const judged = (Array.isArray(ext.fullTurns) ? ext.fullTurns : []).filter((x) => x && Number.isFinite(x.line)).sort((a, b) => a.line - b.line);   // the fold's turns, in line order (a live turn carries no line until it learns its own: learnLine — it stands at the list's end by then)
+  const judged = (Array.isArray(ext.fullTurns) ? ext.fullTurns : []).filter((x) => x && Number.isFinite(x.line) && !x.mid).sort((a, b) => a.line - b.line);   // the fold's turns, in line order: a line typed into a running turn says when it was sent, not when what stands around it was written (a live turn carries no line until it learns its own: learnLine — it stands at the list's end by then)
   const runs = [];
   let k = 0;
   for (const line of lines) {
@@ -107,7 +107,7 @@ export class ChatMinimap {
     this._label.className = 'chat-minimap-label hidden';
     container.appendChild(this._label);
 
-    this._litTurn = null;   // the turn the lit mark stands for (its row object)
+    this._litTurn = null;   // the turn under the pointer (its row object): the lit mark's, the label's
     this._height = 0;       // the strip's height in layout px, as last read (syncBounds)
     this._owed = false;     // a draw that was asked and not made
     this._rows = [];        // what is drawn (strip-rows.js)
@@ -190,7 +190,7 @@ export class ChatMinimap {
   _light(turn) {
     if (!this._lit) return;
     const p = turn ? placeOf(turn, this.stripState()) : null;
-    this._litTurn = p === null ? null : turn;
+    this._litTurn = turn || null;   // one that is no mark too: its words stand beside the pointer
     this._lit.classList.toggle('hidden', p === null);
     if (p === null) return;
     this._lit.dataset.kind = kindOf(turn);
@@ -199,9 +199,9 @@ export class ChatMinimap {
 
   /** the list or the map was made anew: a lit turn that is none of its turns is let go, and its label with it (a drag's own next step says it anew) */
   _letGo(turns) {
-    if (!this._litTurn || turns.includes(this._litTurn)) return;
+    if (this._litTurn && turns.includes(this._litTurn)) return;
     this._light(null);
-    if (!this._scrubbing) this._label.classList.add('hidden');
+    if (!this._scrubbing) this._label?.classList.add('hidden');
   }
 
   /**
