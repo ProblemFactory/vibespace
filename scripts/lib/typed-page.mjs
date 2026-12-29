@@ -85,7 +85,7 @@ export async function typedPage(name, { copies, probe, synced = false }) {
       if (ts.lost === at) return ts.real(u, o).then(async () => { if (ts.after) await ts.after(); throw new TypeError('the scene: the answer is lost'); });
       const words = a === undefined ? null : JSON.stringify(a);
       const answer = () => (words === null ? ts.real(u, o) : Promise.resolve(new Response(words, { status: Number.isInteger(a && a.status) ? a.status : 200, headers: { 'Content-Type': 'application/json' } })));
-      if (ts.hold === at) return new Promise((res) => ts.held.push(() => res(answer())));
+      if (ts.hold === at) return new Promise((res, rej) => { const go = () => res(answer()); ts.held.push(go); o?.signal?.addEventListener('abort', () => { const i = ts.held.indexOf(go); if (i >= 0) { ts.held.splice(i, 1); rej(new DOMException('the scene: let go of', 'AbortError')); } }, { once: true }); });   // (one the page lets go of ends there, as a real one does: held on, it kept its place among the four that a page asks at once)
       return ts.slow[at] ? new Promise((res) => setTimeout(() => res(answer()), ts.slow[at])) : answer();
     };
     return true; })()`;

@@ -691,7 +691,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const title = document.createElement('input');
     title.className = 'task-detail-input task-detail-title';
     title.title = t('Task Group title');
-    const titleLine = wordsBox(title, () => 'title', 'title', task.title, (v) => (v.trim() && v.trim() !== task.title ? patch({ title: v.trim() }) : true));   // B-b589 (r6188: a name written in words is prose)
+    const titleLine = wordsBox(title, () => 'title', 'title', task.title, (v) => (v.trim() && v.trim() !== (sidebar._taskById(taskId) || task).title ? patch({ title: v.trim() }) : true));   // B-b589 (r6188: a name written in words is prose). Compared with the name as it is NOW: this window's own copy is a broadcast behind its last answer, and a name put back at once was not written
     nameSec.append(title, titleLine);
 
     // lane lg-group-parents U5a: 父组 — the groups this one inherits from (the owner's rule ①: several = the union). The store
