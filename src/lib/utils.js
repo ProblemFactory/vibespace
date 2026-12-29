@@ -839,7 +839,7 @@ export function chromeAvoidRects(x0, x1, over = () => false, more = []) {
 function _toastAvoid(sr = null) { // (`sr`: the stack's rect its placement already read)
   if (!sr) { const st = document.getElementById('global-toasts'); sr = st ? st.getBoundingClientRect() : null; }
   const dlg = _openModalDialog();
-  return [...avoidRects(onPage('.context-menu, .taskbar-context-menu, [data-popover], .ut-announce'), (el) => el.id === 'global-toasts' || !!el.closest('#global-toasts') || (!!dlg && el.contains(dlg))),
+  return [...avoidRects(once('floats', () => onPage('.context-menu, .taskbar-context-menu, [data-popover], .ut-announce')), (el) => el.id === 'global-toasts' || !!el.closest('#global-toasts') || (!!dlg && el.contains(dlg))),
     ...dlg ? avoidRects(dialogFoot(dlg)) : chromeAvoidRects(sr ? sr.left : 0, sr ? sr.right : window.innerWidth, (e) => !!e.closest?.('#global-toasts, .ut-announce'), formFeet())];
 }
 /** r14: the For-you announce MOVED (its placement follows the window chrome now) — the toasts placed clear of it ask again */
@@ -869,7 +869,7 @@ function _placeDeskToasts(stack) {
   const tb = document.getElementById('toolbar'), tr = tb ? tb.getBoundingClientRect() : null;
   const rect = stack.getBoundingClientRect();
   const desk = toastDeskSpot({ rect, avoid: _toastAvoid(rect), topY: tr && tr.height ? tr.bottom : 0, vh: window.innerHeight, scale: uiScale() });
-  _placedOn = [_toastCfg.getAnchor?.(), ...(_look?.get('chrome') || [])].filter((e) => e && !e.closest?.('.chat-message-list, .window-controls')); _placedBy = _placeKey(rect);
+  _placedOn = [_toastCfg.getAnchor?.(), ...(_look?.get('chrome') || []).filter((e) => !e.closest?.('.chat-message-list, .window-controls')), ...(_look?.get('floats') || []).filter((e) => !e.closest?.('#global-toasts'))].filter(Boolean); _placedBy = _placeKey(rect);
   if (desk) { stack.style.top = 'auto'; stack.style.bottom = desk.bottom + 'px'; }
   // B-7a51 — THE OPEN FOR-YOU PANEL IS NO PLACE FOR A TOAST (K41: an Undo over «… more — expand», the press outside the panel closed
   // it). A stack that still meets the open panel: ABOVE it, clear of everything else too, when there is room; else BESIDE it — its
@@ -946,7 +946,8 @@ function _composerTop() {
 }
 let _toastWatch = null, _toastPlaceQueued = false, _toastPanelSize = null;
 /** WHAT ITS PLACE FOLLOWED FROM: the stack's own size, the screen's, every window as the window manager holds it (where it stands, how high, on which desktop), and the boxes of `_placedOn`: the button it stands beside and
- *  each message box and strip that the placement found (words that a refused send puts back make their box grow a frame behind the notice that says so). null: nobody can say (no such list), and it is placed */
+ *  each message box, strip and open menu that the placement found (words that a refused send puts back make their box grow a frame behind the notice that says so; a menu that stays open takes a new first row in the act
+ *  that shows one). Left out on purpose: a transcript's cards and a title bar's buttons, which give way to a notice where there is no room for both. null: nobody can say (no such list), and it is placed */
 let _placedBy = null, _placedOn = [], _toastNews = false;
 const _boxKey = (e) => { if (!showsHere(e)) return ''; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join(' '); };
 const _placeKey = (r) => { const w = _toastCfg.windows?.(); return w ? [r.width, r.height, window.innerWidth, window.innerHeight, ...[...w].map((e) => `${e.style.cssText} ${e.className}`), ..._placedOn.map(_boxKey)].join('|') : null; };
