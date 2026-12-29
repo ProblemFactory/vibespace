@@ -85,7 +85,7 @@
   "src/server/terminal-says.js": {"s.mode === 'terminal'": {"form": 1}},
   "src/server/turn-facts.js": {"s.mode === 'chat'": {"form": 1}},
   "src/server/undelivered-door.js": {"session.mode !== 'chat'": {"verb": 1}},
-  "src/server/usage-pool-engine.js": {"session.mode !== 'chat'": {"verb": 4}, "s.mode !== 'chat'": {"verb": 4}, "said(s.mode === 'chat'": {"verb": 1}, "s.mode === 'chat'": {"form": 2, "verb": 2}, "(s.mode !== 'chat'": {"verb": 1}, "(s.mode === 'chat'": {"verb": 2}, "x.mode === 'chat'": {"verb": 2}},
+  "src/server/usage-pool-engine.js": {"session.mode !== 'chat'": {"verb": 4}, "s.mode !== 'chat'": {"verb": 4}, "said(s.mode === 'chat'": {"verb": 1}, "s.mode === 'chat'": {"form": 2, "verb": 2}, "(s.mode !== 'chat'": {"verb": 1}, "(s.mode === 'chat'": {"verb": 2}, "x.mode === 'chat'": {"verb": 2}, "s2.mode !== 'chat'": {"verb": 1}},
   "src/server/user-input.js": {"session.mode === 'chat'": {"verb": 3}},
   "src/server/window-standing.js": {"s.mode === 'terminal'": {"form": 1}},
   "src/shown-clock.js": {"s.mode !== 'chat'": {"window": 1}, "s.mode === 'chat'": {"window": 1}},

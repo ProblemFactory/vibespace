@@ -76,7 +76,7 @@ export async function world(be, { tags = 'AB', reads = {}, never = false, order 
   await tick();
   const tagOf = (x) => Object.keys(id).find((t) => id[t] === x) || (x == null ? 'nobody' : String(x));
   Object.assign(W, {
-    am, eng, P, id, sessions, notices, armed, tagOf, fileOf: (t) => FILE[be](am, id[t]), rowsTold: () => rowsTold, freshReads: reads2,
+    am, eng, P, id, root, sessions, notices, armed, tagOf, fileOf: (t) => FILE[be](am, id[t]), rowsTold: () => rowsTold, freshReads: reads2,
     /** the hub looks at its pools' links every half minute; where a scene's clock jumps, it looks here: the real beat, once (what is older than two minutes is spent on by nobody) */
     looks: async () => { const beat = links || linksOf(); await beat.beat(); if (!keepers) return beat.stop(); for (const x of [...Object.values(id), P]) am.displayRefresh(x); await am.displaySettled(); await eng.usageFolder.refresh(); await tick(); },
     /** the pool's default is held on its way: → what lets it land · refused by the disk: → what takes that back */
@@ -94,10 +94,10 @@ export async function world(be, { tags = 'AB', reads = {}, never = false, order 
     now: (t = 'A') => { const p = eng.gatherPlan(P, id[t]); return [p.ok ? 'a press moves here' : 'a press: ' + p.why, eng.healthyPoolMembers(P).some((m) => m.id === id[t]) ? 'a pass may choose it' : 'no pass', eng.switchCandidates(P).some((m) => m.id === id[t]) ? 'on the switch\'s list' : 'off the list'].join(', '); },
     refusedRow: (t) => { const r = am.list().accounts.find((x) => x.id === id[t]); return !!(r && r.signInRefused && r.signInRefused.at > 0); },
     def: () => tagOf(am.poolCurrent(P)),
-    /** a conversation whose process holds `on`, open on a page that hears what the hub asks of it: `asked()` = where the restarts it was asked for land; `hears(record)` = its bridge brings that line */
-    talk: (on, { busy = false, name = 'Made Up Talk', conv = null, mode = 'chat' } = {}) => {
+    /** a conversation whose process holds `on` (`bound`: it is bound to that account itself, no pool; `host`: it runs on that machine), open on a page that hears what the hub asks of it: `asked()` = where the restarts it was asked for land; `hears(record)` = its bridge brings that line */
+    talk: (on, { busy = false, name = 'Made Up Talk', conv = null, mode = 'chat', bound = false, host = null } = {}) => {
       const sid = `sess-refused-${++convs}`, page = { readyState: 1, sent: [], send(x) { this.sent.push(JSON.parse(x)); } }, wrote = [];
-      const s = { backend: be, mode, host: null, _webuiId: sid, sockName: 'cw-' + sid, _accountId: P, _heldPoolMember: id[on], backendSessionId: conv || 'thread-' + sid, cwd: root, name: `${name} ${convs}`, createdAt: Date.now(), buffer: '', _isStreaming: busy, _turnState: busy ? 'running' : 'idle', clients: new Map([[page, {}]]) };
+      const s = { backend: be, mode, host, _webuiId: sid, sockName: 'cw-' + sid, _accountId: bound ? id[on] : P, _heldPoolMember: bound ? null : id[on], backendSessionId: conv || 'thread-' + sid, cwd: root, name: `${name} ${convs}`, createdAt: Date.now(), buffer: '', _isStreaming: busy, _turnState: busy ? 'running' : 'idle', clients: new Map([[page, {}]]) };
       let feed = null; const pty = { onData: (cb) => { feed = cb; }, onExit() { }, write(x) { wrote.push(String(x)); } };
       s.pty = pty; sessions.set(sid, s);
       if (be === 'codex') Cx.create({ engine: eng, deliverRef: null, permissionRulesRef: null }).attach(s, sid, pty, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, patchSessionMeta() { }, updateSessionTodos() { } });

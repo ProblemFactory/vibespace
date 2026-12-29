@@ -2598,7 +2598,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           const isLive = !!live?.webuiId;
           const pinId = isLive ? (live?.poolPin?.memberId || null) : (this.sidebar?.getSessionConfig?.(cfgKey)?.poolPin?.memberId || null);
           const roster = this._accounts?.accounts || [];
-          const stateOf = (id) => { const x = roster.find((y) => y.id === id) || {}; return memberState({ serve: x.serve || null, loggedIn: x.loggedIn !== false, loginState: x.loginState || null, usage: accountUsageStore(this, backend)?.[id] || null, nowSec: Date.now() / 1000 }); };
+          const stateOf = (id) => { const x = roster.find((y) => y.id === id) || {}; return memberState({ serve: x.serve || null, refused: !!x.signInRefused, loggedIn: x.loggedIn !== false, loginState: x.loginState || null, usage: accountUsageStore(this, backend)?.[id] || null, nowSec: Date.now() / 1000 }); };
           const paysOf = (id) => pinPaysOf(accountUsageStore(this, backend)?.[id] || null);   // r5608 (2) / r5623: the pin's one law, over the reading the page holds
           const model = poolSubmenuModel({ pool: a, auth, pinId, live: isLive, paysOf, applies: (a.hotSupported !== false && a.hot) ? 'now' : 'restart', stateOf });
           const fmtTime = (ms) => when(ms);

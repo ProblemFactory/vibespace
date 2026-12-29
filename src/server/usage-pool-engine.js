@@ -165,6 +165,7 @@ const _memberAuthFail = new Map();
 const _authNoteAt = new Map(); // member:sid → last evict attempt (throttle)
 const _authNoticeAt = new Map(); // memberId → last user notice (anti-spam)
 const _defaultWaitsSaidAt = new Map(); // poolId → the last «the default waits by the pool's own setting» notice (r5525, once an hour)
+const RENEWED_MS = 2 * 60e3;   // row B-8764: a sign-in made this short before a refusal, since the refused turn began, was made by another program in the same moment
 const AUTH_FAIL_TTL_MS = 10 * 60e3;
 // ── A TURN THAT ENDED ON ITS SIGN-IN (row B-8764, 主开发 r18762 (B); noteSignInRefused) ──
 const _refusalMove = new Map();   // pool id → { at, from, to, served }: the last time a refused sign-in moved this pool, and whether a turn was served on `to` since
@@ -11160,25 +11161,33 @@ const carriedKey = (s) => { const id = s && (s.claudeSessionId || s.backendSessi
  *   - who pays is the pool's own setting (takeoverOf), for the member the default stands on already too;
  *   - a conversation a person pinned to the refused account stays there. Beside the one whose turn it was, only the chats go along that run on the refused account and are in no
  *     turn: a turn that runs is never cut, it ends well or comes here by itself, and goes then where the pool went (`behind`); a terminal does not tell its turns, so it is left;
- *   - the turn is not given again, and nothing is continued: no wall is noted here.
- *  → what it did, a word for the suites, or null (no pool's conversation, or its account is not known) */
+ *   - the turn is not given again, and nothing is continued: no wall is noted here;
+ *   - A SIGN-IN MADE ANEW IN THE SAME MOMENT, SINCE THE TURN BEGAN, IS NOT THE REFUSED ONE: two programs renewed it, and the slower one was told that it is used up. The account is good,
+ *     and that program reads the file again before it asks for the next renewal: nobody is set aside, nothing moves. One made long before the refusal, or by its date after it, is it;
+ *   - a conversation bound to the account itself, without a pool, sets the same mark: the row says it, the pools that hold the account hear of it, and nothing moves.
+ *  → what it did, a word for the suites, or null (on another machine, one with a link of its own, or its account is not known) */
 function noteSignInRefused(session, now = Date.now()) {
   try {
     const poolId = session && session._accountId, a = poolId ? accounts.get(poolId) : null, sid = session && session._webuiId;
-    if (!sid || !a || a.type !== 'pooled' || session.host || memberBoundPool(a) || hasOwnPoolLink(poolId, sid)) return null;
-    const from = servedMemberOf(session);
+    if (!sid || !a || session.host) return null;
+    const alone = a.type === 'subscription'; if (!alone && (a.type !== 'pooled' || memberBoundPool(a) || hasOwnPoolLink(poolId, sid))) return null;
+    const from = servedMemberOf(session) || (alone ? poolId : null);
     if (!from || !accounts.get(from)) { console.log(`[pool] sign-in refused ${poolId}/${sid}: the account its turn ran on cannot be named: nobody is set aside and nothing is moved`); return null; }
+    const began = Number(session._turnOpenedAt) || 0, made = began ? accounts.signInMadeAt(from) : null;
+    if (made > began && made <= now && now - made <= RENEWED_MS) { console.log(`[pool] sign-in refused ${poolId}/${sid}: the one in ${from}'s folder was made in this moment, since that turn began, so it is another one: nobody is set aside`); return 'renewed'; }
     const known = memberAuthFailed(from), stood = known || signInStillRefused(from);   // `stood`: it was refused before this turn ended, also behind the ten minutes
     if (!known) {
-      _memberAuthFail.set(from, { at: now, reason: 'its sign-in was refused', tok: credsTokenSig(from), seen: AGE.stamp(), signIn: true });
+      const was = stood ? _memberAuthFail.get(from) : null;
+      _memberAuthFail.set(from, { at: now, reason: 'its sign-in was refused', tok: credsTokenSig(from), seen: AGE.stamp(), signIn: true, told: (was && was.told) || new Set() });   // `told`: the pools that have said it
       try { global.__vsEvent?.('pool-member-auth-failed', { detail: `${journalWordOf(from)}: its sign-in was refused` }); } catch { }
       tellRows();
     }
+    if (alone) { console.log(`[pool] sign-in refused ${from}/${sid}: no pool's conversation: its account's row says it, and nothing moves`); return 'alone'; }
     const def = goesTo(poolId) || accounts.poolCurrent(poolId), pinnedHere = (s) => (poolPinOf(s, poolId) || {}).memberId === from, key = carriedKey(session), hour = Math.floor(now / 3600000);
     for (const [k, c] of _refusalCarried) if (now - c.at > AUTH_FAIL_TTL_MS) _refusalCarried.delete(k);
     const last = _refusalMove.get(poolId), held = !!last && !last.served && now - last.at <= AUTH_FAIL_TTL_MS;
     const behind = stood && !!def && def !== from && !memberAuthFailed(def);   // of a refusal that stood already, heard later: it goes where the pool went, from an account that is set aside to one that is not, so no ring comes of it
-    const says = (what, s, twin) => sayPoolNotice(`pool-signin-${what}-${poolId}-${from}-${what === 'pinned' ? sid + '-' : ''}${what === 'moved' ? now : what === 'stays' && last ? last.at : hour}`, s, { level: 'warn', journal: `${poolId}/${sid}: ${twin}` });
+    const told = (_memberAuthFail.get(from) || {}).told || new Set(), says = (what, s, twin) => { told.add(poolId); sayPoolNotice(`pool-signin-${what}-${poolId}-${from}-${what === 'pinned' ? sid + '-' : ''}${what === 'moved' ? now : what === 'stays' && last ? last.at : hour}`, s, { level: 'warn', journal: `${poolId}/${sid}: ${twin}` }); };
     const stay = (what, s, twin) => { says(what, s, twin); console.log(`[pool] sign-in refused ${poolId}/${sid}: ${from} is set aside; ${twin}`); return what; };
     const name = nameOf(from), pinned = pinnedHere(session);
     if (!behind && (held || (key && _refusalCarried.has(key)))) return stood && def !== from ? stay('nobody', said(PNK.signInNobody, { pool: a.name, name }), 'its refusal stood already, and the account the pool went to was refused too: nothing is moved')
@@ -11202,6 +11211,7 @@ function noteSignInRefused(session, now = Date.now()) {
       if (on === from) { if (stands) _refusalMove.delete(poolId); return; }   // …or put it back, or a move of somebody else's came to nothing: nobody went anywhere, and the next refusal there is a first one
       if (signInStillRefused(on)) return;   // refused itself while the move was out, and said then: nobody is carried there
       if (stands) mine.to = on;   // where it came to rest, which may be another than was decided: a turn served there ends the row
+      if (def !== from && !told.has(poolId)) says('moved', said(PNK.signInMoved, { pool: a.name, name, to: nameOf(on) }), `it stands on ${on}`);   // the pool was there already: that this account was refused is said like any other, once, whoever heard it first
       const list = [];
       for (const [id2, s2] of activeSessions) {
         if (s2._accountId !== poolId || s2.host || hasOwnPoolLink(poolId, id2) || (id2 !== sid && (def !== from || s2.mode !== 'chat' || inTurnOf(s2)))) continue;

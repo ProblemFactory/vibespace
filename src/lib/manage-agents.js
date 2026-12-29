@@ -805,6 +805,9 @@ export function serveLapsedChipHtml(a, { mode = 'manual', pooled = true } = {}) 
     + ` title="${head} ${tail}">${label} · ${escHtml(t('Re-check'))}</span>`;
 }
 
+/** The login chip is role=button: Enter/Space must do what a click does. One handler for every roster that draws it */
+const loginChipKeys = (e) => { const c = (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.acct-login-chip'); if (c) { e.preventDefault(); c.click(); } };
+
 export function acctExtrasHtml({ login = '', oat = '', oatWarn = false, prov = '', note = '' } = {}) {
   const hard = login + (oatWarn ? oat : '');
   let soft = prov + (oatWarn ? '' : oat) + note;
@@ -1602,6 +1605,7 @@ export function installManageAgents(App, ctx = {}) {
       if (await showConfirmDialog({ title: t('Sign in again'), message: t('A sign-in for “{name}” is open in a terminal already. Finish it there, or start over here: the other one then counts for nothing.', { name }), confirmText: t('Start over') })) await this._signInCodexAgain(id, a, { over: r.attempt || null });
       return;
     }
+    if (r?.code === 'signin_unread') { showToast(t('could not read the account folder ({code})', { code: r.why || '?' }), { type: 'error' }); return; }
     if (r?.code === 'signin_unmatched') { showToast(t('VibeSpace cannot tell whose account “{name}” is, so a new sign-in could not be matched to it. Add it anew with “+ Add ChatGPT account…”.', { name }), { type: 'error', duration: 10000 }); return; }
     if (!r?.loginCmd) { showToast(r?.error || t('Could not start — server unreachable'), { type: 'error' }); return; }
     this.openSignInTerminal(undefined, { initialCommand: r.loginCmd });
@@ -1614,7 +1618,7 @@ export function installManageAgents(App, ctx = {}) {
     const key = `signin-again-${attempt}`, until = Date.now() + 17 * 60e3; let over = false;
     markOwnNotice(key);
     const iv = setInterval(async () => {
-      const r = await fetchJson(`/api/accounts/${encodeURIComponent(id)}/signin-again/${encodeURIComponent(attempt)}`);
+      const r = await fetchJson(`/api/accounts/${encodeURIComponent(id)}/signin-again/${encodeURIComponent(attempt)}`, { method: 'POST' });
       if (over || !(r?.ended || r?.code === 'signin_gone' || Date.now() > until)) return;
       over = true; clearInterval(iv);
       if (r?.ended) showToast(noticeWords(r, t), { type: r.level >= 2 ? 'error' : undefined, duration: 10000 }); else takeOwnNotice(key);
@@ -2276,7 +2280,7 @@ export function installManageAgents(App, ctx = {}) {
     const allWords = bound ? t('All {login} accounts', { login: boundLogin }) : codex ? t('All ChatGPT accounts') : t('All subscriptions');
     const savedNow = () => poolSavedNow({ now: JSON.parse(st0), st, hand, nameOf: (id) => subs.find((x) => x.id === id)?.name, keyName: (id) => fbChoices.find((c) => c.id === id)?.name, allWords }, t), beside = (x) => poolSavedNowHtml(x, t, escHtml);
     const nowSec = () => Date.now() / 1000;
-    const stateOf = (id) => { const x = subs.find((y) => y.id === id) || {}; return (bound ? boundMemberState : memberState)({ serve: x.serve || null, loggedIn: signinUnread(x) ? true : !!x.loggedIn, loginState: x.loginState || null, usage: this._accountUsage?.[id] || null, nowSec: nowSec() }); };
+    const stateOf = (id) => { const x = subs.find((y) => y.id === id) || {}; return (bound ? boundMemberState : memberState)({ serve: x.serve || null, refused: !!x.signInRefused, loggedIn: signinUnread(x) ? true : !!x.loggedIn, loginState: x.loginState || null, usage: this._accountUsage?.[id] || null, nowSec: nowSec() }); };
     const fmtTime = (ms) => when(ms);
     const draw = () => {
       // B-2083 unit B: how many live conversations of THIS pool are pinned to each member (the row's «Back to automatic» shows only then)
@@ -2935,7 +2939,7 @@ export function installManageAgents(App, ctx = {}) {
       // Redesign (2.178.0): star + ⋯ menu, same as the Anthropic roster
       return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}"${blocked ? ' data-blocked="1"' : ''}${isPool ? ' data-pooled="1"' : ''}>
         <span class="acct-type-icon" title="${iconTitle}">${isPool ? POOL : CROWN}</span>
-        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${isPool ? '' : loginExpiryChipHtml(a, { local: !selectedHost })}${(isPool ? a.current : a.loggedIn) ? creditsSlotHtml(this._codexAccountUsage?.[isPool ? a.current : a.id]) : ''}${!isPool && a.loggedIn ? resetSlot(a.id) : ''}</span></span>
+        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${(isPool ? a.current : a.loggedIn) ? creditsSlotHtml(this._codexAccountUsage?.[isPool ? a.current : a.id]) : ''}${!isPool && a.loggedIn ? resetSlot(a.id) : ''}</span>${acctExtrasHtml({ login: isPool ? '' : loginExpiryChipHtml(a, { local: !selectedHost }) })}</span>
         <span class="acct-usage-cell"${isPool ? (a.current ? ` data-usage-src="codex" data-usage-key="${escHtml(a.current)}"` : '') : ((a.loggedIn || signinUnread(a)) ? ` data-usage-src="codex" data-usage-key="${escHtml(a.id)}"` : '')}>${usageCell}</span>
         <span class="acct-key-actions">
           <button class="acct-icon acct-def ${isDef ? 'on' : ''}" title="${isDef ? t('Default for new sessions — click to clear') : t('Set as default for new sessions')}">${isDef ? STAR_F : STAR_O}</button>
@@ -2970,6 +2974,7 @@ export function installManageAgents(App, ctx = {}) {
     row.append(head, left);
     body.appendChild(row);
     if (!selectedHost) renderProviderRows(body, 'codex', { refresh, sessions: () => namedLiveRows(this) }).catch(() => { }); // lane lg-providers U5: this machine's third-party providers that serve Codex
+    left.onkeydown = loginChipKeys;
     left.onclick = async (e) => {
       const keyRow = e.target.closest?.('.acct-key-row');
       if (!keyRow) return;
@@ -3067,7 +3072,7 @@ export function installManageAgents(App, ctx = {}) {
         // pool: Switch target / Members… / Auto-switch / hot — the SAME block
         // the Anthropic roster uses (2.369.18)
         if (a?.pooled && !selectedHost) items.splice(0, 1, ...this._poolMenuItems(id, a, refresh));
-        if (!a?.pooled && !selectedHost) items.splice(1, 0, { label: t('Sign in again'), action: doSignIn });   // row B-8764
+        if (!a?.pooled && !selectedHost && (a?.loggedIn || a?.signInRefused || signinUnread(a))) items.splice(1, 0, { label: t('Sign in again'), action: doSignIn });   // row B-8764: not on one that was never signed in, whose new sign-in could be matched to nobody
         if (!a?.pooled && a?.loggedIn && (!a.email || a.emailDeclared)) items.push({ label: a.email ? t('edit email') : t('set email…'), action: doEmail });
         items.push({ label: t('Models…'), title: t('The model provider of this account and the models it may use'), action: () => openAccountModelsDialog({ accountId: id, name: a?.name || '', onTest: (model) => doTest(model) }) });
         if (!selectedHost) items.push(...this._excludeFromPoolItems(a, codexAccts, refresh)); // one click off a pool (B-ad05)
@@ -4619,8 +4624,7 @@ export function installManageAgents(App, ctx = {}) {
     body.appendChild(row);
     if (!selectedHost) renderProviderRows(body, 'claude', { refresh, sessions: () => namedLiveRows(this) }).catch(() => { }); // lane lg-providers U5: this machine's third-party providers that serve Claude Code
     // Per-key row actions (event delegation on the section)
-    // The login chip is role=button: Enter/Space must do what a click does.
-    left.onkeydown = (e) => { const c = (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.acct-login-chip'); if (c) { e.preventDefault(); c.click(); } };
+    left.onkeydown = loginChipKeys;
     left.onclick = async (e) => {
       const keyRow = e.target.closest?.('.acct-key-row');
       if (!keyRow) return;

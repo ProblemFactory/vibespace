@@ -3422,6 +3422,11 @@ class AccountManager {
     const be = this._acctBackend(a), creds = this._credsOf(be); if (!creds || typeof creds.signInMark !== 'function') return null;
     try { return signInPrint(creds.signInMark(JSON.parse(RR.facts(path.join(this._acctDir(be, id), creds.authFile)).text))); } catch { return null; }   // B-403e: the run's one ask
   }
+  /** …and when it was made, in ms, by its harness's own word in the same file (`creds.signInMadeAt`), or null where nothing says it */
+  signInMadeAt(id) {
+    const a = this.get(id), be = a && this._acctBackend(a), creds = a && this._credsOf(be); if (!creds || typeof creds.signInMadeAt !== 'function') return null;
+    try { return creds.signInMadeAt(JSON.parse(RR.facts(path.join(this._acctDir(be, id), creds.authFile)).text)); } catch { return null; }
+  }
 
   /** Row B-8764 (主开发 r18776): A SIGN-IN MADE ANEW BESIDE ACCOUNT `id` TAKES THE OLD ONE's PLACE — one rename, inside its folder; the old file stands until then. Whose it is was judged
    *  by its one caller (src/server/signin-again.js). A pool's folder is a link to this one, so it reads the new one in the same moment */

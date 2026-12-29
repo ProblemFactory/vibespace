@@ -19,8 +19,8 @@ const code = (f) => read(f).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test
 
 {
     const engSrc = code('src/server/usage-pool-engine.js');
-    ok('§5b WIRING: maybePoolAutoSwitchForPool decides on switchCandidates, and the act sites keep healthyPoolMembers',
-      /const members = switchCandidates\(poolId\)/.test(engSrc) && /const alive = healthyPoolMembers\(poolId\)/.test(engSrc), '');
+    ok('§5b WIRING: the pool\'s pass (decidePool, maybePoolAutoSwitchForPool\'s one judge) decides on switchCandidates (less those whose sign-in was refused, row B-8764), and the act sites keep healthyPoolMembers',
+      /\nfunction decidePool\((?:(?!\n\}\n)[\s\S])*?const members = neverRefused\(switchCandidates\(poolId\), currentId\);/.test(engSrc) && /const alive = healthyPoolMembers\(poolId\)/.test(engSrc), '');
 }
 
 // ── §7 the session-less producer is keyed by its spawn's config dir ─────────

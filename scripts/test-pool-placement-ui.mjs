@@ -41,6 +41,10 @@ console.log('§1 a member\'s state, in words');
   const out = st({ usage: spent });
   ok(out.code === 'out' && out.key === 'out of quota until {time}' && out.params.atMs === (NOW + 3600) * 1000, 'a spent member says until WHEN (the pool\'s own hard bars decide "spent")', out);
   ok(st({ usage: fine }).code === 'usable' && st({}).code === 'unknown', 'usable / no reading yet');
+  // row B-8764: one whose sign-in the vendor refused, in the words of its own row
+  const no = st({ usage: fine, refused: true, serve: { state: 'lapsed' } }), src = (f) => require('node:fs').readFileSync(path.resolve(f), 'utf8');
+  ok(no.code === 'signin-refused' && tEn(no.key) === 'its sign-in was refused — sign in again' && tZh(no.key) === '登录被拒绝——请重新登录' && tJa(no.key) !== no.key && st({ refused: true, loginState: { state: 'expired' } }).code === 'login-expired' && st({ usage: fine, refused: false }).code === 'usable', 'a member whose sign-in was refused says so, though its quota would read «usable» (en / zh / ja)', [no, tJa(no.key)]);
+  ok(['src/lib/manage-agents.js', 'src/lib/session-lifecycle.js'].every((f) => { const at = [...src(f).matchAll(/emberState\)?\(\{ serve: x\.serve \|\| null, ([\w]+): /g)]; return at.length === 1 && at[0][1] === 'refused'; }), '…and both places that draw a member hand it what the account\'s row holds');
   ok(tZh(out.key, { time: '周二 14:00' }) === '额度用完，周二 14:00 恢复' && tJa(out.key, { time: 'X' }) === 'X まで上限到達', 'zh / ja words', [tZh(out.key, { time: '周二 14:00' }), tJa(out.key, { time: 'X' })]);
 }
 

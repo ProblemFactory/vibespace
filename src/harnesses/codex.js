@@ -418,6 +418,8 @@ module.exports = {
     // the access token, `last_refresh`), so it changes the word too, and rightly: codex itself, at a 401, reads the file again and drops the failure it had kept
     // where the stored sign-in is another one (login/src/auth/manager.rs, UnauthorizedRecovery and the guarded reload). A refresh that failed writes nothing
     signInMark: (o) => (o && o.tokens && o.tokens.access_token) || null,
+    // …and when it was made: codex writes the time beside it at every sign-in and every renewal (`last_refresh`)
+    signInMadeAt: (o) => Date.parse(o && o.last_refresh) || null,
     // A SIGN-IN MADE ANEW ON AN ACCOUNT THAT STANDS (row B-8764, src/server/signin-again.js): the line a terminal runs, for the vendor's own sign-in into the fresh folder `dir`. Behind it,
     // however it ends (done, Ctrl-C, its terminal closed), the line writes its code there; where the hub took the folder away meanwhile, it takes away what codex made of it since
     signInAgain: { command: (dir, prog = 'codex') => { const q = (x) => `"${String(x).replace(/(["\\$\x60])/g, '\\$1')}"`; return `sh -c '${SIGN_IN_AGAIN}' vibespace-sign-in ${q(dir)} ${q(prog)}`; } },

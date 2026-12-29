@@ -13,16 +13,17 @@
 // Manual priority ON seeds the order with the member the pool sits on at the top,
 // so the default does not move by the switch itself; turning it OFF clears the list.
 import { wallWords } from './account-wall-words.js'; // PURE (lane account-reset-door)
-import { quotaVerdict } from '../account-pool-auto.js';
+import { quotaVerdict, unplaceableSaid } from '../account-pool-auto.js';
 
 const i18nKey = (s) => s;
 
 /** A member's state in words: {code, key, params}. `usage` = the member's passive
  *  usage row, judged ONLY through the pool's own quotaVerdict; `loginState` = the roster's
- *  login reader answer; `serve` = the account's serve record (a LAPSED subscription, 2026-10-08).
- *  Order: not signed in › login expired › subscription inactive › out of quota › usable
+ *  login reader answer; `serve` = the account's serve record (a LAPSED subscription, 2026-10-08);
+ *  `refused` = the vendor refused its sign-in in a turn (row B-8764): the account's row's own words.
+ *  Order: not signed in › login expired › sign-in refused › subscription inactive › out of quota › usable
  *  (a quota reading about a member that cannot serve is beside the point). */
-export function memberState({ loggedIn = true, loginState = null, usage = null, serve = null, nowSec = Date.now() / 1000 } = {}) {
+export function memberState({ loggedIn = true, loginState = null, usage = null, serve = null, refused = false, nowSec = Date.now() / 1000 } = {}) {
   // NO TYPE YET (lane oat-add-door, acceptance r1 MUST 1): a pasted token the CLI cannot be handed for want of its subscription
   // type never signed in — the guided door's words before any login word (`oatChoose`: way ② offered on this hub)
   if (loginState && typeof loginState === 'object' && loginState.oatNoType && !loginState.oatFile) return { code: 'oat-no-type', key: loginState.oatChoose === false ? i18nKey('no subscription type yet — sign in once') : i18nKey('no subscription type yet — sign in once, or choose the type'), params: {} };
@@ -32,6 +33,7 @@ export function memberState({ loggedIn = true, loginState = null, usage = null, 
   // session reads the member's credential file and can never be handed the token ⇒ dead here —
   // UNLESS the token sits IN that file (`oatFile`, lane pool-oat-materialize): then the slot serves
   if (st === 'expired' || st === 'logged-out' || (st === 'oat-only' && !loginState.oatFile)) return { code: 'login-expired', key: i18nKey('login expired'), params: {} };
+  if (refused) return { code: 'signin-refused', key: unplaceableSaid({ code: 'signin-refused' }).key, params: {} };
   if (serve && typeof serve === 'object' && serve.state === 'lapsed') return { code: 'lapsed', key: i18nKey('skipped — subscription inactive'), params: {} };
   let v = null;
   try { v = usage ? quotaVerdict(usage, nowSec, { tier: 'hard' }) : null; } catch { v = null; }

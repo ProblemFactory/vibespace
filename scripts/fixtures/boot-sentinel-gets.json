@@ -31,7 +31,6 @@
   "/api/accounts/:id/oat-shape",
   "/api/accounts/:id/reset-credit",
   "/api/accounts/:id/signin",
-  "/api/accounts/:id/signin-again/:attempt",
   "/api/accounts/:id/signin/screen",
   "/api/accounts/:poolId/pin-all",
   "/api/accounts/pool-terminal/plan",

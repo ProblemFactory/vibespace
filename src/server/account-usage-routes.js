@@ -1314,15 +1314,15 @@ const signInAgain = require('./signin-again.js').create({
 });
 { const t = setTimeout(() => { signInAgain.resume().catch(() => { }); }, 3000); if (t.unref) t.unref(); }   // a sign-in the hub's stop cut
 app.post('/api/accounts/:id/signin-again', async (req, res) => {
-  if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });   // a person's sign-in: never an agent's or a job's
+  if (!pinAllPerson(req, res)) return;   // a person's sign-in, by the tree's one verdict: no bearer of any kind (an agent's, a job's, an automation's), no other site
   try {
     const r = await signInAgain.begin(req.params.id, { over: req.body && typeof req.body.over === 'string' ? req.body.over : null });
     if (r.ok) return res.json({ success: true, id: req.params.id, attempt: r.attempt, loginCmd: r.loginCmd });
-    return res.status(r.status).json({ code: r.code, ...(r.at ? { at: r.at } : {}), ...(r.attempt ? { attempt: r.attempt } : {}), error: r.code === 'signin_open' ? 'a sign-in for this account is open in a terminal already' : r.code === 'signin_done' ? 'the sign-in this one would end was finished just now and stands' : r.code === 'signin_unmatched' ? 'whose account this is cannot be told, so a new sign-in could not be matched to it: add the account anew' : 'this account has no sign-in VibeSpace can open here' });
+    return res.status(r.status).json({ code: r.code, ...(r.at ? { at: r.at } : {}), ...(r.attempt ? { attempt: r.attempt } : {}), ...(r.why ? { why: r.why } : {}), error: r.code === 'signin_unread' ? `this account's folder could not be read (${r.why})` : r.code === 'signin_open' ? 'a sign-in for this account is open in a terminal already' : r.code === 'signin_done' ? 'the sign-in this one would end was finished just now and stands' : r.code === 'signin_unmatched' ? 'whose account this is cannot be told, so a new sign-in could not be matched to it: add the account anew' : 'this account has no sign-in VibeSpace can open here' });
   } catch (e) { failAcct(res, e); }
 });
-app.get('/api/accounts/:id/signin-again/:attempt', async (req, res) => {
-  if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });   // it names the address that signed in
+app.post('/api/accounts/:id/signin-again/:attempt', async (req, res) => {   // a question, and a POST: over plain http a page's own GET says neither where it comes from nor that it is this hub's, and would be refused
+  if (!pinAllPerson(req, res)) return;   // it names the address that signed in
   try {
     const r = await signInAgain.outcome(req.params.id, req.params.attempt);
     if (!r) return res.status(404).json({ error: 'this sign-in counts for nothing any more', code: 'signin_gone' });
