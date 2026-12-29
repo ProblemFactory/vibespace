@@ -515,7 +515,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
       // dial=hashed with a SILENT 2MB/400-file cap) meant a 3MB context file
       // reached every ssh host and never reached a dial device, invisibly.
       const r = await syncGroupCtx({
-        hosts: hosts(), host: h, group: g, remoteDir: rdir, names: { here: process.env.VIBESPACE_INSTANCE_NAME || require('os').hostname(), there: h.name || h.id }, away: () => !!tasks.storageAway?.(g.contextDir),
+        hosts: hosts(), host: h, group: g, remoteDir: rdir, names: { here: process.env.VIBESPACE_INSTANCE_NAME || require('os').hostname(), there: h.name || h.id }, kept: tasks.keptOf?.(g.id), away: () => !!tasks.storageAway?.(g.contextDir),
         onSkip: (rel, why, size) => {
           const k = `${key}:${rel}:${why}`;
           if (_ctxSkipNoticed.has(k)) return;

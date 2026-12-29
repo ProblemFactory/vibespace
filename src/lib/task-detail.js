@@ -203,7 +203,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     return what === 'unread' ? t('Not compared with {machine}, and left as they are on both sides: {files}', { machine, files: names.join(', ') }) : t('Not the same on {machine}, and left as they are on both sides: {files}', { machine, files: names.join(', ') });
   };
   /** the earlier versions that lie beside their files (src/kept-beside.js): said once, whichever machines it was */
-  const keptWords = ({ n, files }) => t('May have been changed on two machines at once, so the earlier version is kept beside the file: {files}. You can delete it once you have what you want from it.', { files: [...files.slice(0, 3), ...(n > 3 ? [t('and {n} more', { n: n - 3 })] : [])].join(', ') });
+  const keptWords = ({ n, files }) => t('May have been changed on two machines at once, so the earlier version is kept beside the file, on this computer: {files}. You can delete it once you have what you want from it.', { files: [...files.slice(0, 3), ...(n > 3 ? [t('and {n} more', { n: n - 3 })] : [])].join(', ') });
   const rowKeyOf = (r) => (r.ref ? '@' + r.ref : r.path);
   /** every row's key in table order — a path written twice is `<path>#1`, … (two rows, two fields) */
   const rowKeysOf = (rows) => { const n = new Map(); return rows.map((r) => { const k = rowKeyOf(r); const c = n.get(k) || 0; n.set(k, c + 1); return c ? `${k}#${c}` : k; }); };

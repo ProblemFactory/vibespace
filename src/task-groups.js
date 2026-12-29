@@ -3476,11 +3476,12 @@ class TaskGroupManager {
     if (now) of.set(host, now); else of.delete(host); if (of.size) all.set(id, of); else all.delete(id);
     if (this._has(id)) this._notify(id); return true;
   }
-  /** 主开发 r19231: THE EARLIER VERSIONS THAT LIE BESIDE THEIR FILES in the group's folder, because two machines changed one at once (src/kept-beside.js): the folder's row says them once, whichever machine it was, as long as they lie there */
+  /** 主开发 r19231: THE EARLIER VERSIONS THAT LIE BESIDE THEIR FILES in the group's folder, because two machines changed one at once (src/kept-beside.js; on this computer alone): the folder's row says them once, whichever machine it was, as long as they lie there */
   noteKept(id, files) {
     const all = (this._notesKept ||= new Map()), now = [...new Set((files || []).map(String))].sort(); if (JSON.stringify(all.get(id) || []) === JSON.stringify(now)) return false;
     if (now.length) all.set(id, now); else all.delete(id); if (this._has(id)) this._notify(id); return true;
   }
+  keptOf(id) { return [...(this._notesKept?.get(id) || [])]; }
   /** …and of the copies that are still made (`<machine id>:<group id>`): what is said of another goes. The versions kept beside a file stay said until a copy finds them gone */
   leftOnly(keys) { for (const [id, of] of [...(this._notesLeft || [])]) for (const host of [...of.keys()]) if (!keys.has(`${host}:${id}`)) this.noteLeft(id, host, []); }
 

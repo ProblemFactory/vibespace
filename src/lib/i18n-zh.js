@@ -14799,7 +14799,7 @@ export default {
   "{machine} gave only a part of its list of files: whatever is beyond it was left as it is": "{machine} 只给出了一部分文件列表：列表之外的文件都保持原样", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "more than 1000 files here": "这里的文件超过 1000 个", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "5 earlier versions of it are kept already": "已经保留了它的 5 个较早版本", // lane hub-loop-stalls, 主开发 r19231
-  "May have been changed on two machines at once, so the earlier version is kept beside the file: {files}. You can delete it once you have what you want from it.": "可能在两台机器上同时被修改过，较早的版本保留在原文件旁边：{files}。不再需要时可以删除。", // lane hub-loop-stalls, 主开发 r19231
+  "May have been changed on two machines at once, so the earlier version is kept beside the file, on this computer: {files}. You can delete it once you have what you want from it.": "可能在两台机器上同时被修改过，较早的版本保留在这台电脑上，在原文件旁边：{files}。不再需要时可以删除。", // lane hub-loop-stalls, 主开发 r19231
   "Its storage is not answering": "它所在的存储没有响应", // lane task-group-context
   "This machine may not read it (permission denied)": "这台机器不能读它（没有权限）", // 主开发 r18368
   "Not read now: its storage did not answer in time — look again in a moment": "暂未读取：它所在的存储没有及时回应——请稍后再看", // lane mask-value-shape B-422c
