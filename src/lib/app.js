@@ -3173,8 +3173,15 @@ class App {
       // while the preview stayed on the stage).
       doFlash();
     } else if (dm && targetWin._desktopId && targetWin._desktopId !== dm.activeDesktopId) {
-      const at = since ?? startNow();   // a window that is not shown yet takes no keys: it gets them as the switch lands, where the person has not gone on elsewhere, and where somebody pressed at all
-      dm.switchTo(targetWin._desktopId).then(() => { doFlash(); const session = this.sessions.get(win.id); if (session && press) lateFocus(session, { win, since: at }); });
+      // a window that is not shown yet takes no keys: it gets them as the switch lands, where the person has not gone on elsewhere, and where somebody pressed at all. A switch inside the last one's second is only noted down,
+      // its promise answered before anything moved (desktop-manager.js switchTo): it is looked at until it lands, and left alone where another desktop was asked for meanwhile
+      const at = since ?? startNow(), desk = targetWin._desktopId; let waited = false;
+      const land = () => {
+        if (dm._pendingSwitch === desk && dm.activeDesktopId !== desk) { waited = true; setTimeout(land, 50); return; }
+        const shown = dm.activeDesktopId === desk || !!this.stage?.isActive; if (waited && !shown) return;
+        doFlash(); const session = this.sessions.get(win.id); if (session && press && shown) lateFocus(session, { win, since: at });
+      };
+      dm.switchTo(desk).then(land);
       return;
     } else {
       doFlash();

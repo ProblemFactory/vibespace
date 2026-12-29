@@ -368,15 +368,16 @@ ok(LF.lateFocus(null, { win: WC, since: 0 }) === false, 'no view: nothing focuse
 // 主开发 r19232 (4) — A GO-TO WHOSE WINDOW STANDS ON ANOTHER DESKTOP: a window that is not shown takes no keys, so they come as the switch lands, by the door
 {
   const APP = read('src/lib/app.js'), from = APP.indexOf('\n  goToWinId(winId, {'), METHOD = from < 0 ? 'goToWinId() { }' : APP.slice(from + 1, APP.indexOf('\n  }\n', from) + 4);
-  const LANDS = "then(() => { doFlash(); const session = this.sessions.get(win.id); if (session && press) lateFocus(session, { win, since: at }); });\n      return;";
-  const goes = async (text, { desk = 'd1', elsewhere = false, how = undefined } = {}) => {
-    const did = [], win = { id: 'wC', content: contC, _desktopId: 'd2', element: { classList: { add() { }, remove() { } } } }; let land = () => { };
-    const app = { sessions: new Map([['wC', { focus: () => did.push('keys') }]]), wm: { windows: new Map([['wC', win]]), revealWindow: () => did.push('shown') }, desktopManager: { activeDesktopId: desk, switchTo: () => new Promise((r) => { land = r; }) } };
-    new Function('lateFocus', 'startNow', 'setTimeout', `return { ${text} }`)(LF.lateFocus, LF.startNow, () => 0).goToWinId.call(app, 'wC', how); did.push('|');
-    await tick(); if (elsewhere) pressAt(inA); await tick(); land(); await tick(); return did.join(' ');
+  const goes = async (text, { desk = 'd1', elsewhere = false, how = undefined, noted = null } = {}) => {   // `noted`: the switch comes inside the last one's second, is noted down, and lands later on this desktop
+    const did = [], win = { id: 'wC', content: contC, _desktopId: 'd2', element: { classList: { add() { }, remove() { } } } }, timers = [], run = () => { for (const f of timers.splice(0)) f(); }; let land = () => { };
+    const app = { sessions: new Map([['wC', { focus: () => did.push('keys') }]]), wm: { windows: new Map([['wC', win]]), revealWindow: () => did.push('shown') }, desktopManager: { activeDesktopId: desk, switchTo: () => (noted ? (app.desktopManager._pendingSwitch = 'd2', Promise.resolve()) : new Promise((r) => { land = () => { app.desktopManager.activeDesktopId = 'd2'; r(); }; })) } };
+    new Function('lateFocus', 'startNow', 'setTimeout', `return { ${text} }`)(LF.lateFocus, LF.startNow, (f, ms) => { if (ms < 1000) timers.push(f); }).goToWinId.call(app, 'wC', how); did.push('|');
+    await tick(); if (elsewhere) pressAt(inA); await tick(); if (noted) { run(); did.push('noted'); Object.assign(app.desktopManager, { _pendingSwitch: null, activeDesktopId: noted }); run(); } else land(); await tick(); return did.join(' ');
   };
-  const g = [await goes(METHOD, { desk: 'd2' }), await goes(METHOD), await goes(METHOD, { elsewhere: true }), await goes(METHOD, { how: { press: false } })], old = METHOD.split(LANDS), red = old.length === 2 ? await goes(old.join('then(doFlash);')) : 'ITS ANCHOR IS GONE';
-  ok(from > 0 && JSON.stringify(g) === JSON.stringify(['shown keys |', '| shown keys', '| shown', '| shown']) && red === 'keys | shown', 'a go-to on this desktop has the keys at once; one to another desktop as the switch lands, but not from a person who has gone on elsewhere, nor where nobody pressed (RED: they were given to a window that is still hidden, and to nobody)', { g, red });
+  const g = [await goes(METHOD, { desk: 'd2' }), await goes(METHOD), await goes(METHOD, { elsewhere: true }), await goes(METHOD, { how: { press: false } }), await goes(METHOD, { noted: 'd2' }), await goes(METHOD, { noted: 'd3' })];
+  const without = async (a, z, to, how) => { const i = METHOD.indexOf(a), j = METHOD.indexOf(z, i); return i > 0 && j > i ? goes(METHOD.slice(0, i) + to + METHOD.slice(j + z.length), how) : 'ITS ANCHOR IS GONE'; };
+  const red = await without('      const land = () => {', '.then(land);\n      return;\n', '      dm.switchTo(desk).then(doFlash);\n'), early = await without('        if (dm._pendingSwitch === desk', 'return; }\n', '', { noted: 'd2' });
+  ok(from > 0 && JSON.stringify(g) === JSON.stringify(['shown keys |', '| shown keys', '| shown', '| shown', '| noted shown keys', '| noted']) && red === 'keys | shown' && early === '| shown noted', 'a go-to on this desktop has the keys at once; one to another desktop as the switch lands, but not from a person who has gone on elsewhere, nor where nobody pressed; one inside the last switch\'s second waits until that lands, and is let go where another desktop was asked for (RED: they were given to a window that is still hidden, and to nobody · the noted switch is not waited for, and nobody has them)', { g, red, early });
 }
 
 console.log('§4 THE CENSUS: every focus after an await, a timer or a reply in the page\'s code — by file, by words, by count');

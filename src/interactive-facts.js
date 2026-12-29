@@ -59,8 +59,9 @@ function callEnd(f, o, now) {
   if (o.by === 'answer' && f.said === 'blocked' && (o.id === f.stood || (!f.open.some((x) => x.id === f.stood) && f.open.some((x) => x.id === o.id && !x.agentId)))) f.sentAt = now;   // (the one that stood is answered already: this is the next one, which asks for the very same)
   drop(f, (x) => x.id === o.id);
 }
-/** WHAT ITS PERSON IS ASKED NOW: the one whose dialog stands, then those of helpers that wait for our reply. What the program asks behind its dialog is not asked yet */
-const asksNow = (f) => (f.ended ? [] : f.open.filter((o) => Number.isInteger(o.id) && (unseen(o) || (f.said === 'blocked' && o.id === f.stood))));   // (a call that could not be taken has no number: nothing can be said of that one)
+/** WHAT ITS PERSON IS ASKED NOW: the one whose dialog stands, then those of helpers that wait for our reply. What the program asks behind its dialog is not asked yet; but once the one that stood is answered the next one is, also where it asks for
+ *  the very same, for then the program's word says nothing new (`word`, `view`) */
+const asksNow = (f) => { const next = f.open.some((o) => o.id === f.stood) ? null : f.open.find((o) => !unseen(o)), stood = next ? next.id : f.stood; return f.ended ? [] : f.open.filter((o) => Number.isInteger(o.id) && (unseen(o) || (f.said === 'blocked' && o.id === stood))); };   // (a call that could not be taken has no number: nothing can be said of that one)
 /** THE HELD CALLS NOBODY WAITS FOR ANY MORE: answered with Yes in the terminal the program goes on and leaves our call open. Whoever has the wrapper lets them go */
 const loose = (f) => f.held.filter((id) => !f.open.some((o) => o.id === id));
 /** one line of the wrapper → the same facts, moved on */
