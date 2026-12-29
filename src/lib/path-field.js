@@ -912,6 +912,7 @@ export function pathField(input, opts = {}) {
     else if (x.search) { const b = x.m.rows.find((r) => !r.isNew && !r.file); if (b) { K.q = textNow(); K.sel = b.path; } }
     if (!K.sel) { try { const m = localStorage.getItem(memKey()); if (m) K.sel = m; } catch { } }
     if (!K.sel) K.sel = (inputsNow().bases[0] || { path: '~' }).path;
+    K.sel = joinPath(K.sel, '');   // (a stroke too many, or «..», as it was typed: every step below is one folder)
     for (let q = K.sel; q && q !== '/' && q.includes('/'); q = parentOf(q)) K.open.add(q);   // the root is its own parent: the climb ends below it
     K.open.add(K.sel);
     // the folder it opens at: the tree has a place for it, and for each one above it, wherever it lies — under home, on a mount, or outside both
@@ -928,7 +929,7 @@ export function pathField(input, opts = {}) {
     qIn.value = K.q;
     const L = () => world(hk()).L;
     const kidsOf = (p) => (L().dirs[p] && L().dirs[p].kids || []).map((k) => toTilde(L().home, joinPath(p, k)));   // (the home folder, seen in the one above it, is «~» there too: one folder, one name)
-    const stepTo = (f, p) => (f !== p && liesUnder(f, p) ? joinPath(p, f.slice(p === '/' ? 1 : p.length + 1).split('/')[0]) : null);   // the folder in `p` on the way to `f`
+    const stepTo = (f, p) => { const k = f !== p && liesUnder(f, p) ? joinPath(p, f.slice(p === '/' ? 1 : p.length + 1).split('/')[0]) : null; return k && parentOf(k) === p ? k : null; };   // the folder in `p` on the way to `f`: never `p` itself, nor one above it
     const away = (k) => (W.self ? isExcludedPath(k, { home: L().home, roots: W.self.roots }) : '');
     // in a dot-folder that is on show, what lies in it goes by its own name; the instance's checkout and data dir stay out wherever they lie
     const inDot = (k, p) => away(k) === 'dot' && away(p) === 'dot' && !baseName(k).startsWith('.') && !(W.self.roots || []).map(stripSlash).some((r) => r.length > 1 && liesUnder(fromTilde(L().home, k), r));
@@ -945,10 +946,11 @@ export function pathField(input, opts = {}) {
       }
       const node = (p, depth) => {
         const y = L().dirs[p]; if (!y) return '';
-        // the step on the way to the folder it opened at, and to the chosen one: drawn though its name begins with a dot, or a long listing was cut before it, or it is a link — a person put it there. A folder
-        // that a whole listing of `p` does not name is not drawn: it is gone
+        // the step on the way to the folder it opened at, and to the chosen one: drawn though its name begins with a dot, or a long listing was cut before it — a person put it there. A folder that a whole
+        // listing of `p` does not name is not drawn: it is gone. It names one as a link too (another machine's, never followed: `unchecked`), and by its own case (a Mac takes «projects» for «Projects»)
+        const told = (k) => !y.kids || y.more || !!(L().links || {})[k] || !!(L().unchecked || {})[k] || y.kids.some((n) => n.toLowerCase() === baseName(k).toLowerCase());
         const steps = [at, K.sel].map((f) => stepTo(f, p)).filter((k, i, a) => k && L().dirs[k] && a.indexOf(k) === i), all = kidsOf(p);
-        const kids = [...steps.filter((k) => !all.includes(k) && (!y.kids || y.more || (L().links || {})[k])), ...all].filter((k) => k !== '~' && L().dirs[k] && (steps.includes(k) || !away(k) || groupOf(k) || inDot(k, p)));   // never offered unasked: the checkout, its data dir, dot-folders
+        const kids = [...steps.filter((k) => !all.includes(k) && told(k)), ...all].filter((k) => k !== '~' && L().dirs[k] && (steps.includes(k) || !away(k) || groupOf(k) || inDot(k, p)));   // never offered unasked: the checkout, its data dir, dot-folders
         const links = Object.entries(L().links || {}).filter(([lk]) => !steps.includes(lk) && parentOf(lk) === p);
         const isOpen = K.open.has(p);
         const canOpen = !y.kids || kids.length || links.length;

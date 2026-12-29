@@ -1374,8 +1374,8 @@ console.log('\n── ⑪c BROWSE… OPENS WHERE THE BOX STANDS, OUTSIDE THE HOM
   const open3 = await browse(), s3 = await until(async () => { const s = await seen(); return s && s.marked === '/' && s.inView && s.home > 0 ? s : null; }, 8000);
   ok('⑪c the root itself, the one remembered: marked, in view, named «/»', kept3 === 1 && gateOf(open3) && !!s3 && s3.outside && s3.name === '/', s3 ? { name: s3.name, outside: s3.outside } : { kept3, open3 });
   await cancel();
-  const held13 = await hold('/'); await ev(`document.getElementById('cwd').focus(); true`); await key('Enter'); const c13 = await until(async () => (await log()).find((x) => x.ev === 'commit') || null, 4000);
-  ok('⑪c the stroke alone in the box, and Enter: the root is taken (it was home; its red: test-path-field-model ⑧)', gateOf(held13) && gateOf(c13) && c13.how === 'enter' && c13.path === '/', { held13, c13 });
+  const held13 = await hold('/', 'h-mac'); await ev(`document.getElementById('cwd').focus(); true`); await key('Enter'); const c13 = await until(async () => (await log()).find((x) => x.ev === 'commit') || null, 4000);
+  ok('⑪c the stroke alone in the box of a field on my-mac, and Enter: the root there is taken (it was the home folder there; its red: test-path-field-model ⑧)', gateOf(held13) && gateOf(c13) && c13.how === 'enter' && c13.path === '/', { held13, c13 });
   await clean();
   const held4 = await hold(HIDDEN), open4 = await browse(), s4 = await marks(HIDDEN);
   ok('⑪c a folder behind a dot-folder, the box holding it: marked in the home folder\'s own tree (still never offered unasked: no other dot-folder)', gateOf(held4) && gateOf(open4) && !!s4 && !s4.outside && !(await tn('~/.config')), s4 || { held4, open4, seen: await seen() });

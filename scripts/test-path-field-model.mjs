@@ -40,7 +40,7 @@
 //      fetchJson( of the file, a late ask dropped if its text moved, one id a folder of the picker tree — + REDs
 //   ⑦ THE PICKER'S CLIMB ENDS: from the folder it opens at up to home or the root, run from the page's own line under a bound (the root is
 //      its own parent) + RED (the climb without its end: a count past the bound, never a suite that hangs); no other loop climbs by the parent
-//   ⑧ THE STROKE ALONE IS THE ROOT, never home: what a field takes for it, what the Files window then opens, and the first letters of a name in
+//   ⑧ THE STROKE ALONE IS THE ROOT, never home: what a field on another machine takes for it, what the Files window then opens, and the first letters of a name in
 //      the root (one stroke) + REDs (the lines as they were); home by its own names as before
 // Run: node scripts/test-path-field-model.mjs   (PFM_SEED_ONLY=<seed> replays one seed of the law with its whole sequence)
 import fs from 'node:fs';
@@ -683,17 +683,18 @@ console.log('\n── ⑥ the page\'s one gate · each ask\'s cause · the facts
 // step. The root is its own parent, so a climb that waits for a path with no slash in it never ends for a folder outside home
 {
   const { parentOf, joinPath } = require('../src/path-candidates.js');
-  const BOUND = 64, HEAD = 'for (let q = K.sel; ';
+  const BOUND = 64, HEAD = "K.sel = joinPath(K.sel, '');";   // (the page's two lines: what was typed as one folder a step, then the climb)
   const climbOf = (src) => { const i = src.indexOf(HEAD), end = 'K.open.add(q);', j = src.indexOf(end, i); if (i < 0 || j < 0) throw new Error('⑦ the picker\'s climb is not where this leg reads it'); return src.slice(i, j + end.length); };
   const climb = (src, sel) => {
     const seen = [];
     const open = { add: (p) => { if (seen.length >= BOUND) throw new Error('past the bound'); seen.push(p); } };
-    try { new Function('K', 'parentOf', climbOf(src))({ sel, open }, parentOf); } catch (e) { if (e.message !== 'past the bound') throw e; return { past: true, steps: seen.length }; }
+    try { new Function('K', 'parentOf', 'joinPath', climbOf(src))({ sel, open }, parentOf, joinPath); } catch (e) { if (e.message !== 'past the bound') throw e; return { past: true, steps: seen.length }; }
     return seen;
   };
   const ROWS7 = [
     ['/data/projects/plan', ['/data/projects/plan', '/data/projects', '/data'], 'outside home'],
     ['/data', ['/data'], 'at the top of the disk'],
+    ['/data//projects/../projects/plan/', ['/data/projects/plan', '/data/projects', '/data'], 'typed with a stroke too many, and a «..»'],
     ['/', [], 'the root itself'],
     ['~/work/payments', ['~/work/payments', '~/work'], 'under home'],
     ['~', [], 'home'],
@@ -715,6 +716,17 @@ console.log('\n── ⑥ the page\'s one gate · each ask\'s cause · the facts
   ok('⑦ a folder made in the picker, a file and a folder listed in it: one slash at home, at the root and below it', JSON.stringify(n7) === NAMED, n7);
   const n7red = named(anchored(WIRE, 'const np = joinPath(dir, nm);', "const np = (dir === '~' ? '~/' : dir + '/') + nm;", 'the picker\'s new folder as it was named'));   // stale-pins: kept (the old line, planted by its RED)
   ok('⑦ RED CONTROL: as it was named, a folder made in the root has two slashes', n7red[0][1] === '//a b', n7red[0]);
+  // the step of the tree on the way to a folder, and which of them a listing leaves room for: the page's own two lines
+  const lineOf = (src, head) => { const i = src.indexOf(head), j = src.indexOf('\n', i); if (i < 0) throw new Error(`⑦ «${head}» is not where this leg reads it`); return src.slice(i, j); };
+  const stepOf = (src) => new Function('liesUnder', 'joinPath', 'parentOf', `${lineOf(src, 'const stepTo = (f, p) => ')}\nreturn stepTo;`)(require('../src/path-candidates.js').under, joinPath, parentOf);
+  const STEPS = [['/data/a/b', '/data', '/data/a'], ['/data', '/', '/data'], ['~/a/b', '~', '~/a'], ['/data', '/data', null], ['/database', '/data', null], ['/data//a', '/data', null], ['/data/../etc', '/data', null]];
+  const stepNow = stepOf(WIRE), stepOld = stepOf(anchored(WIRE, 'return k && parentOf(k) === p ? k : null; };', 'return k; };', 'a step that is no step'));
+  ok('⑦ the step on the way to a folder is the one right below, or none: never the folder itself (a tree that draws itself in itself has no end)', STEPS.every(([f, p, want]) => stepNow(f, p) === want), STEPS.map(([f, p]) => [f, p, stepNow(f, p)]));
+  ok('⑦ RED CONTROL: without its last word, a stroke too many makes a folder its own step', stepOld('/data//a', '/data') === '/data', stepOld('/data//a', '/data'));
+  const toldOf = (src, y) => new Function('y', 'L', 'baseName', `${lineOf(src, 'const told = (k) => ')}\nreturn told;`)(y, () => ({ links: { '~/合同': '~/work/contracts' }, unchecked: { '~/Dropbox': '/Volumes/box' } }), require('../src/path-candidates.js').baseName);
+  const WHOLE = { kids: ['Projects', 'work'], more: false }, TOLD = [['~/projects', true], ['~/合同', true], ['~/Dropbox', true], ['~/gone', false]], told7 = toldOf(WIRE, WHOLE);
+  ok('⑦ a whole listing leaves out a folder that is gone; one it names by another case, as a link or as one never followed stands; a listing that was cut, or has not come, leaves out none', TOLD.every(([k, want]) => told7(k) === want) && toldOf(WIRE, { ...WHOLE, more: true })('~/gone') === true && toldOf(WIRE, {})('~/gone') === true, TOLD.map(([k]) => [k, told7(k)]));
+  ok('⑦ RED CONTROL: drawn whatever the listing says, a folder that is gone stands in the tree', toldOf(anchored(WIRE, 'const told = (k) => !y.kids || ', 'const told = (k) => true || !y.kids || ', 'every step drawn'), WHOLE)('~/gone') === true, null);
   // what the tree draws in a dot-folder that is on show: the page's own rule, over a home whose checkout lies in one
   const inDotOf = (src) => { const PCM = require('../src/path-candidates.js'), stripSlash = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p), line = (head) => { const i = src.indexOf(head), j = src.indexOf('\n', i); if (i < 0) throw new Error(`⑦ «${head}» is not where this leg reads it`); return src.slice(i, j); };
     return new Function('W', 'L', 'isExcludedPath', 'baseName', 'fromTilde', 'liesUnder', 'stripSlash', `${line('const away = (k) => ')}\n${line('const inDot = (k, p) => ')}\nreturn inDot;`)({ self: { roots: ['/home/me/.local/share/vibespace/', '/home/me/.vs-data'] } }, () => ({ home: '/home/me' }), PCM.isExcludedPath, PCM.baseName, PCM.fromTilde, PCM.under, stripSlash); };
@@ -726,7 +738,8 @@ console.log('\n── ⑥ the page\'s one gate · each ask\'s cause · the facts
 
 /* ═══ ⑧ THE STROKE ALONE IS THE ROOT ═══ */
 // The slash at a typed path's end is cut before the path is looked up; of the stroke alone nothing was left, and nothing stood for home: a
-// person who asked for the root was taken home, in a field and in the Files window
+// person who asked for the root of ANOTHER machine was taken home there, in a field and in the Files window. (On this machine the field goes
+// by the hub's own word for the text, and that was the root: only what the page finds by itself was home here)
 {
   const PCF = path.join(REPO, 'src', 'path-candidates.js'), PCS = fs.readFileSync(PCF, 'utf8'), FXS = fs.readFileSync(path.join(REPO, 'src', 'lib', 'file-explorer.js'), 'utf8');
   const loadPC = (src) => { const mod = { exports: {} }; new Function('module', 'exports', 'require', src)(mod, mod.exports, createRequire(PCF)); return mod.exports; };
