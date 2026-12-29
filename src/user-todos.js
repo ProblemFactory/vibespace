@@ -672,11 +672,12 @@ class UserTodoManager {
         if (this._heldIntent) {
           let hi = this._heldIntent; this._heldIntent = null;
           if (hi === 'reread') {   // the boot could not read the intent itself (the folder unreadable then): read now, off the loop
-            const t = await fs.promises.readFile(this._intentPath(), 'utf-8').then((x) => x, () => null);
+            const t = await fs.promises.readFile(this._intentPath(), 'utf-8').then((x) => x, (e) => (e && e.code === 'ENOENT' ? null : undefined));
             let o = null; try { o = t ? JSON.parse(t) : null; } catch { o = null; }
-            hi = o && typeof o.to === 'string' && /^user-todos\.json\.corrupt-[\w-]+$/.test(o.to) ? { why: String(o.why || 'torn').slice(0, 120), to: o.to } : null;
+            hi = t === undefined ? undefined : o && typeof o.to === 'string' && /^user-todos\.json\.corrupt-[\w-]+$/.test(o.to) ? { why: String(o.why || 'torn').slice(0, 120), to: o.to } : null;
           }
-          if (hi && await fs.promises.access(path.join(path.dirname(this._file), hi.to)).then(() => true, () => false)) aside = hi; else this._dropIntentOff();
+          const there = hi ? await fs.promises.access(path.join(path.dirname(this._file), hi.to)).then(() => true, (e) => (e && e.code === 'ENOENT' ? false : undefined)) : false;
+          if (there) aside = hi; else if (hi !== undefined && there !== undefined) this._dropIntentOff();   // (either of the two not answered: it stays, and the next start judges it)
           if (this._unreadStopped || !this._unread) return !this._unread;
         }
       } else if (a.state === 'corrupt') {

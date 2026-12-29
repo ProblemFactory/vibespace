@@ -24,6 +24,8 @@
 //      RED taken as no mark: rows twice.
 //   ⑧ R3 THE READERS NEVER LEFT CAPPED: the cursors' hand-over throws — the cap lifted, the next read sees the pass; RED capped.
 //   ⑨ THE MARK's WRITE FAILS ⇒ nothing appended; RED the failure swallowed: rows with no mark under them.
+//   ⑨b A SHARD THAT GAVE NO ANSWER AT THE MARK is never «no such shard» (row B-e5ba): nothing appended; RED taken for a new file: while
+//      the slices run, whoever reads the ledger anew sees nothing of that month.
 //   ⑩ THE CURSORS RELOADED between two slices ⇒ the mark stays, the next walk refuses what landed; RED the mark removed on that road.
 //   ⑪ A READ OF A MARKED SHARD THAT COMES SHORT ⇒ the walk dropped by name; RED a short read taken as the end: rows twice.
 //   ⑫ R6 A SHARD OF ANOTHER FILE SINCE THE MARK (a rename over it): its entry left to the other roads — rows may stand twice in the
@@ -81,6 +83,7 @@ const UH_NONL = M.load('src/usage-history.js', cut(small, 'const torn = this._co
 const UH_UNREADNONE = M.load('src/usage-history.js', cut(small, "return { unread: `${COMMIT_MARK}: ${(e && e.code) || (e && e.message) || e}`, cause: `mark|${(e && e.code) || 'error'}` }; }", 'return null; }   // RED R1: not read taken as no mark', 'unread as none'), 'unread-as-none').UsageHistory;
 const UH_SHAPENONE = M.load('src/usage-history.js', cut(small, "      mark = { v: COMMIT_MARK_V, shards: Object.fromEntries(passShards.map((fn) => [fn, { size: 0, ino: null }])) };", '      return { ids: new Set(), mark: null };   // RED R1: no mark of this shape taken as none', 'shape as none'), 'shape-as-none').UsageHistory;
 const UH_CAPPED = M.load('src/usage-history.js', cut(SRC, '    } finally { this._scanning = false; if (this._commitCaps) this._liftCaps(); }', '    } finally { this._scanning = false; }   // RED R3', 'left capped'), 'left-capped').UsageHistory;
+const UH_NOSHARD = M.load('src/usage-history.js', cut(small, "catch (e) { if (!(e && e.code === 'ENOENT')) throw e; st = null; }", 'catch { st = null; }   // RED ⑨b: no answer taken for no shard', 'no answer is no shard'), 'no-answer-no-shard').UsageHistory;
 const UH_SWALLOW = M.load('src/usage-history.js', cut(small, "{ where: `[usage-history] ${COMMIT_MARK}`, say: (l) => console.warn(l) }));", "{ where: `[usage-history] ${COMMIT_MARK}`, say: (l) => console.warn(l) })).catch(() => { });   // RED ⑨: the mark's failure swallowed", 'mark failure swallowed'), 'mark-swallowed').UsageHistory;
 const UH_RELOADCLEAR = M.load('src/usage-history.js', cut(small, "              if (this._cursors !== cursorsAtStart) { this._liftCaps(); return { added: 0, filesTouched, dropped: 'cursors-reloaded' }; }", "              if (this._cursors !== cursorsAtStart) { this._liftCaps(); await this._clearUnlandedIf(this._commitMarkGen); return { added: 0, filesTouched, dropped: 'cursors-reloaded' }; }   // RED ⑩ (r10917 M1: the commit's own generation's name)", 'reload clears'), 'reload-clears').UsageHistory;
 const UH_SHORTEND = M.load('src/usage-history.js', cut(small, "          if (!(bytesRead > 0)) return { unread: `${fn}: ${pos - at.size} of ${st.size - at.size} bytes`, cause: `${fn}|short` };", '          if (!(bytesRead > 0)) break;   // RED ⑪: a short read taken as the end', 'short as end'), 'short-as-end').UsageHistory;
@@ -266,6 +269,20 @@ console.log('⑨ THE MARK\'s WRITE FAILS ⇒ nothing appended');
   const g = await run(UsageHistory), r = await run(UH_SWALLOW);
   ok(g.r && !!g.r.error && g.rows === 0 && !g.mark, `the mark's write failed: the walk ends with its error, nothing appended (${g.rows} bytes)`, g);
   ok(r.rows > 0 && !r.mark, `RED (the mark's failure swallowed): ${r.rows} bytes appended with no mark under them`, r);
+}
+
+console.log('⑨b A SHARD THAT GAVE NO ANSWER AT THE MARK is never «no such shard»');
+{
+  const run = async (UH) => {
+    const sc = scene(), HAD = 40, seen = [], anew = (h) => { h._evCache = null; h._loadEvents(); let k = 0; for (let i = 1; i <= HAD; i++) if (h.ledgerKnowsId('req_' + i)) k++; return k; };   // whoever reads the ledger from its files now: how many of the rows that stood there
+    plant(sc, 1, HAD); await quiet(() => walk(open(sc, UH))); plant(sc, HAD + 1, HAD + N);
+    let h2 = null; h2 = open(sc, UH, { onSlice: () => { if (h2 && h2._commitCaps) seen.push(anew(h2)); } }); const before = ledger(h2).lines, mark = h2._markUnlanded, real = fs.promises.stat; let asked = 0;
+    h2._markUnlanded = async function (...a) { fs.promises.stat = function (f, ...x) { if (SHARD_FILE.test(String(f))) { asked++; return Promise.reject(Object.assign(new Error('the drive gave no answer'), { code: 'EIO' })); } return real.call(this, f, ...x); }; try { return await mark.apply(this, a); } finally { fs.promises.stat = real; } };
+    const r = await quiet(() => walk(h2)), after = ledger(h2).lines; h2._markUnlanded = mark; const h3 = open(sc, UH); await quiet(() => walk(h3)); return { error: !!(r && r.error), asked, before, after, seen, led: ledger(h3), all: HAD + N };
+  };
+  const g = await run(UH_SMALL), r = await run(UH_NOSHARD);
+  ok(g.asked > 0 && g.error && g.before === 40 && g.after === 40 && g.seen.length === 0 && g.led.lines === g.all && g.led.distinct === g.all, `the walk ends with that error, nothing appended (${g.after} rows as before); the next one adds every request once (${g.led.distinct} of ${g.all})`, g);
+  ok(r.asked > 0 && !r.error && r.seen.length > 0 && Math.min(...r.seen) < 40, `RED (no answer taken for a new file): between two slices a reader finds ${r.seen.length ? Math.min(...r.seen) : '?'} of the 40 rows that stood there`, r);
 }
 
 console.log('⑩ THE CURSORS RELOADED BETWEEN TWO SLICES ⇒ the mark stays, the next walk refuses what landed');

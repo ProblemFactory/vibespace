@@ -155,7 +155,7 @@ function create({ home, env = () => process.env, runner, log = console, now = Da
     try { await fsp.mkdir(shimDir, { recursive: true, mode: 0o755 }); } catch { return null; }
     const existing = [];
     let names = [];
-    try { names = await fsp.readdir(shimDir); } catch { /* none */ }
+    try { names = await fsp.readdir(shimDir); } catch (e) { if (!(e && e.code === 'ENOENT')) return null; }   // not listed: what stands there is not known, so nothing is written over it
     for (const n of names) { const st = await lst(path.join(shimDir, n)); if (st && st.isFile() && st.size < 8192 && !n.startsWith('.')) existing.push({ name: n, text: await fsp.readFile(path.join(shimDir, n), 'utf8').catch(() => '') }); }
     const plan = S.shimPlan({ existing, exports });
     for (const w of plan.write) { const tmp = path.join(shimDir, `.${w.name}.vs-tmp`); await fsp.writeFile(tmp, w.text, { mode: 0o755 }); await fsp.chmod(tmp, 0o755); await fsp.rename(tmp, path.join(shimDir, w.name)); }

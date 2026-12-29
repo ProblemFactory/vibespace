@@ -2,7 +2,7 @@
 // B-f37d C1b (lane bl-scratch, 主开发 r6756 / r7257 / r7298): THE COLD ARCHIVE's READER — ONE worker thread, the only reader of an
 // account's archive (data/channels/<account>/cold/: manifest.json and seg-<6 digits>.vsc, every name from the manifest — the
 // folder is never listed). Made by src/channel-cold-store.js at the first need after its start() (who calls that: the head there).
-// THE MAIN THREAD READS NOTHING OF THE ARCHIVE (kb-design-lessons §19): every byte is read here, by fs.promises, a file opened,
+// THE MAIN THREAD READS NOTHING OF THE ARCHIVE (kb-design-lessons §19): every byte is read here, by fs.promises (this thread's own: src/own-thread-fs.js), a file opened,
 // read and closed inside ONE call (no descriptor kept between calls); the main thread gets parsed answers and the arrays.
 // THE ONE-WRITER LAW (r7298 (1)): this thread builds a generation's H A O K T F in SharedArrayBuffers (C1a's index with the shared
 // allocator) and posts them; after the post it never writes them again. F is the main thread's alone from then on: a merge here
@@ -11,11 +11,12 @@
 // ITS BOUND IS PROGRESS (主开发 r8142 (2)): a walk says when it STARTS and after each segment (`progress`), so the store bounds a step, never
 // the wait in this thread's queue. A SEGMENT IS READ AT THE MANIFEST's SIZE (r8142 (6)): a file of another size is torn «size» before
 // anything is allocated for it.
-// ITS ORDER: a keyed read (rows, manifest) starts at once; builds, merges, scans and the newest's walk run one at a time and yield
+// ITS ORDER: a keyed read (rows, manifest) starts at once, that is as soon as the one ask that stands has come back; builds, merges, scans and the newest's walk run one at a time and yield
 // between segments, so a keyed read is never behind a whole build. A forget drops what is queued for that folder and answers once
 // nothing of it is in flight (no descriptor open).
 const { parentPort, workerData } = require('worker_threads');
 const fs = require('fs');
+require('./own-thread-fs.js').install();   // row B-e5ba: each of its asks stands in THIS thread, never in one of the file threads the whole hub shares
 const path = require('path');
 const crypto = require('crypto');
 const { answerMemory } = require('./worker-memory.js');

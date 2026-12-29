@@ -41,6 +41,7 @@ const DEADLINE_MS = 30000;           // a reader STEP's bound (r8142 (2)): a key
                                      // never the wait in the reader's queue; past it 503, the thread ended through its handle, made again at the next need
 const BOOT_MS = 30000;               // r8359 (2): a reader thread's own start — not a step: its calls' bounds start when it says it is up
 const KEYED = new Set(['manifest', 'rows', 'forget', 'runPage', 'runKey']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
+const ENDED_MAX = 2;                 // row B-e5ba: readers ended at their deadline whose thread still stands at the disk; past it none is started
 const READS_MAX = 4;                 // B-f37d C3 (主开发 r8393 (h)): an account's keyed cold reads in flight at once — the rest wait in memory
 const SLICE = 5000;                  // C3 (r8393 must 1): hot prints set again a slice — then a turn (m4: a slice under 7 ms on the quiet machine)
 const HEADS_MAX = 64, HEADS_MAX_BYTES = 64 * 1024;   // C4a (主开发 r8567 line 8): an account's kept heads — 64 rows or 64 KB, whichever first
@@ -102,6 +103,13 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
   // ── THE READER: one thread, made at the first need after start(); ended through its own handle (never a pid) ──
+  // row B-e5ba (主开发 r19344): A THREAD ENDED AT A DISK THAT IS AWAY LEAVES WHEN THAT DISK ANSWERS, not before. ENDED_MAX may stand there; the next need makes no third: it waits for one to
+  // leave, as long as a step may take, and is refused by the name of any read that did not come
+  let endedStand = 0; const room = new Set();
+  const roomOrRefused = () => new Promise((resolve, reject) => {
+    const go = () => { clearTimeout(t); room.delete(go); resolve(); }, t = setTimeout(() => { room.delete(go); reject(named('archive-unreadable', `${endedStand} ended readers of the cold archive still stand at its disk: none is started beside them`, 503)); }, deadlineMs);
+    if (t.unref) t.unref(); room.add(go);
+  });
   function ensureWorker() {
     if (worker || !started || stopped) return worker;
     const { Worker } = require('worker_threads');
@@ -133,9 +141,10 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     return w;
   }
   /** THIS thread ended through its own handle (never a pid); a thread already replaced is not the current one's business */
-  function endReader(w, why) { if (!w || w.coldEnded) return; w.coldEnded = true; if (worker === w) worker = null; warn(`[channels] the cold archive's reader was ended (${why}) — the next need starts it again`); w.terminate().catch(() => { }); }
-  function call(op, payload, { onStep: os = null } = {}) {
-    const w = ensureWorker();
+  function endReader(w, why) { if (!w || w.coldEnded) return; w.coldEnded = true; if (worker === w) worker = null; warn(`[channels] the cold archive's reader was ended (${why}) — the next need starts it again`); endedStand++; w.terminate().catch(() => { }).then(() => { endedStand--; for (const go of [...room]) go(); }); }
+  function call(op, payload, how = {}) {
+    if (!worker && endedStand >= ENDED_MAX) return roomOrRefused().then(() => call(op, payload, how));
+    const w = ensureWorker(), os = how.onStep || null;
     if (!w) return Promise.reject(named('cold-not-started', 'the cold archive is not started', 503));
     return new Promise((resolve, reject) => {
       const id = seq++;
@@ -838,7 +847,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   /** 主开发 r14105 W2: THIS archive's rows by the take-back's own measure (its manifest's segments not torn, as archivesOf counts an
    *  orphan) — the newest manifest this process holds (a write owed counts), null when none is read */
   const rowsOf = (acct) => { const A = accts.get(acct); const m = A ? (A.want || A.manifest) : null; if (!m || !Array.isArray(m.segs)) return null; const torn = new Set((Array.isArray(m.torn) ? m.torn : []).map((t) => t.seg)); return m.segs.filter((x) => !torn.has(x.seg)).reduce((k, x) => k + (Number(x.rows) || 0), 0); };
-  const stats = () => ({ started, stopped, reader: !!worker, accounts: accts.size, calls: calls.size });
+  const stats = () => ({ started, stopped, reader: !!worker, endedStand, accounts: accts.size, calls: calls.size });
   /** the account's live generation, READ ONLY (its suite's look at the arrays: who writes them, their buffers) */
   const genOf = (acct) => { const A = accts.get(acct); return A ? A.gen : null; };
 

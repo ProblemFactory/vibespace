@@ -2279,7 +2279,7 @@ async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDi
   // any other failure to make it (a link that dropped, a probe out of time) is this move's failure, said — never «not refused»
   try { await make(); } catch (me) { if ((me && /^(EACCES|EPERM|EROFS)$/.test(me.code || '')) || /Permission denied|Read-only file system/.test(String(me && me.message))) return null; throw me; }   // nothing made (a folder that may not be written: the merge refuses it by name)
   try {
-    const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, RC.remoteCommand(`${dec('s', 1)}; ${atHome('s')}; if [ -d "$s" ]; then echo seen; else echo not-seen; fi`, [seen])))) : await fs.promises.lstat(safePath(seen)).then((st) => st.isDirectory(), () => false);
+    const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, RC.remoteCommand(`${dec('s', 1)}; ${atHome('s')}; if [ -d "$s" ]; then echo seen; else echo not-seen; fi`, [seen])))) : await fs.promises.lstat(safePath(seen)).then((st) => st.isDirectory(), (e) => { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return false; throw e; });   // (no answer is not «not seen»: the move fails by it)
     return there ? words : null;
   } finally { await drop(); }
 }
@@ -2537,7 +2537,7 @@ async function crossHostTransfer(req, res, { move }) {
     try {
       dPath = safePath(destPath);
       // B-e0df M8: a FOLDER standing at the destination is refused by name before any byte (a link there is replaced by the rename)
-      { let dst = null; try { dst = await fs.promises.lstat(dPath); } catch { dst = null; } if (dst && dst.isDirectory()) throw Object.assign(new Error(`a folder stands at ${destPath}: a file is not copied over it`), { vsCode: 'dest_is_folder', vsParams: { dest: destPath, move: !!move } }); }
+      { let dst = null; try { dst = await fs.promises.lstat(dPath); } catch (e) { if (!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'))) throw e; } if (dst && dst.isDirectory()) throw Object.assign(new Error(`a folder stands at ${destPath}: a file is not copied over it`), { vsCode: 'dest_is_folder', vsParams: { dest: destPath, move: !!move } }); }
       await fs.promises.mkdir(path.dirname(dPath), { recursive: true });   // r6340 (5)
     } catch (e) { return res.status(400).json({ error: e.message, ...(e.vsCode ? { code: e.vsCode, params: e.vsParams } : {}) }); }
   }

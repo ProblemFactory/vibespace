@@ -21450,4 +21450,5 @@ export default {
   "Claude's answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat's next start. Not for chats on a paired computer yet, nor with an earlier Claude Code that cannot do this.": "Claude の回答を、段落が書き終わるのを待たずに、書かれるそばから表示します。使用量は増えません。チャットの次の開始から有効です。ペアリングしたコンピューターのチャットと、対応していない以前の Claude Code では、まだ使えません。",
   "Not kept by {name}": "{name} はこの文章を残していません",
   "{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.": "{name} が自分の会話記録にこの文章を書き込みませんでした。VibeSpace が次にこの会話を読み込むと、表示されなくなることがあります。",
+  "Reads and writes waiting for it: {n}.": "応答を待っている読み書き：{n} 件。",
 };

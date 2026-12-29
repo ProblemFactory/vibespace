@@ -3,7 +3,8 @@
 // written later; nobody was told, and a page that stands still looks like a broken program. Every page shows ONE standing line from here, as long as it is so, and
 // once more when it is over (src/lib/data-drive-line.js).
 //   · THE LOOK: every `EVERY_MS` one question to the data folder, off the loop: is there a file of a name nobody ever used. No cache can answer it, and nothing is read
-//     or written. «Not there» is the answer. ONE look is out at a time: a drive that is away holds one thread of the pool here, however long.
+//     or written. «Not there» is the answer. ONE look is out at a time: a drive that is away holds one thread of the pool here, however long. It goes past the line in front of a drive
+//     (src/server/drive-gate.js): it asks whether the drive answers, not whether other drives leave it a place.
 //   · AWAY: a look without an answer for `SAY_AFTER_MS`, by the steady clock (a machine that slept is no drive that was away), or looks that came back with a fault of
 //     the drive's for as long. It counts from the instant the look was really sent, and before it is said the hub's own thread takes one turn more: a hub that was held
 //     itself has the answer lying there unread, and blames no drive. `since` is the wall clock's instant at which the first of them was sent; the page says it in the person's own clock.
@@ -43,13 +44,15 @@ const FAULTS = new Set(['EIO', 'ENOTCONN', 'ESTALE', 'ETIMEDOUT', 'EHOSTDOWN', '
 /** an error that is the drive's own: it said nothing of the file (src/server/page-files.js asks the same) */
 const isFault = (e) => FAULTS.has(e && e.code);
 
-function create({ dataDir, app = null, tell = () => { }, verdict = async () => null, writer = null, stat = (p) => fs.promises.stat(p), table = () => fs.promises.readFile('/proc/self/mountinfo', 'utf8'), land = (p) => fs.promises.realpath(p), now = Date.now, steady = () => performance.now(), set = setTimeout, clear = clearTimeout, log = console,
+function create({ dataDir, app = null, tell = () => { }, verdict = async () => null, writer = null, gate = null, stat = (p) => { const ask = () => fs.promises.stat(p); return gate ? gate.past(ask) : ask(); }, table = () => fs.promises.readFile('/proc/self/mountinfo', 'utf8'), land = (p) => fs.promises.realpath(p), now = Date.now, steady = () => performance.now(), set = setTimeout, clear = clearTimeout, log = console,
   everyMs = EVERY_MS, sayAfterMs = SAY_AFTER_MS, backShownMs = BACK_SHOWN_MS, answerMs = ANSWER_MS, sweepMs = SWEEP_MS } = {}) {
-  let n = 0, out = null, first = null, away = null, back = null, net = false, next = null, say = null, gone = null, unhook = null, stopped = true;
+  let n = 0, out = null, first = null, away = null, back = null, net = false, next = null, say = null, gone = null, unhook = null, ungate = null, stopped = true;
   const later = (fn, ms) => { const t = set(fn, ms); if (t && t.unref) t.unref(); return t; };
   /** what the drive has not taken, as the store writer tells it now, or null */
   const unsaved = () => { const f = writer && writer.notTaken(dataDir); return f ? { files: f.files, since: f.sinceMs, why: f.why, ...(f.code ? { code: f.code } : {}) } : null; };
-  const view = () => ({ away: away ? { since: away.since } : null, unsaved: unsaved(), back: back ? { ...back } : null, net });
+  /** the calls that wait in memory in front of the data folder's drive (src/server/drive-gate.js), or null: what waits for another one is no word of this */
+  const line = () => { const at = gate && gate.driveOf(dataDir), d = at && gate.facts().drives.find((x) => x.at === at.at); return d && d.waiting ? { calls: d.waiting, since: d.since } : null; };
+  const view = () => ({ away: away ? { since: away.since } : null, unsaved: unsaved(), waiting: line(), back: back ? { ...back } : null, net });
   const told = () => { try { tell(view()); } catch (e) { log.warn?.(`[data-drive] the pages were not told (${(e && e.code) || 'error'})`); } };
   const iso = (at) => new Date(at).toISOString();   // (the journal's time)
 
@@ -130,8 +133,8 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
   async function kind() { if (asked) return; asked = true; try { const v = await verdict(); if (v && v.state !== 'unknown') net = v.state === 'remote' && !(v.view && v.kind !== 'network'); else asked = false; } catch { asked = false; } }
   if (app && typeof app.get === 'function') app.get('/api/data-drive', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(view()); });
   const it = {
-    start() { if (!stopped) return; stopped = false; if (writer) unhook = writer.onNotTaken(told); tick(); },
-    stop() { stopped = true; for (const t of [next, say, gone, sweep]) if (t) clear(t); next = say = gone = sweep = null; if (unhook) unhook(); unhook = null; },
+    start() { if (!stopped) return; stopped = false; if (writer) unhook = writer.onNotTaken(told); if (gate) ungate = gate.on(told); tick(); },
+    stop() { stopped = true; for (const t of [next, say, gone, sweep]) if (t) clear(t); next = say = gone = sweep = null; if (unhook) unhook(); if (ungate) ungate(); unhook = ungate = null; },
     view, look, guard,
   };
   if (app) current = it;   // the hub's one: `pageGuard` stands in front of the routes and asks it

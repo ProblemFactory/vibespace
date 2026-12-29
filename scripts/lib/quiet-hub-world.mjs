@@ -15,7 +15,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const until = async (fn, ms, step = 100) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(step); } };
 
 /** the hub up, with everything in it at work; `ok` / `report`: the suite's own checker (a hub that does not come up ends it) */
-export async function quietHub({ ok, report, name = 'quiet-hub' }) {
+export async function quietHub({ ok, report, name = 'quiet-hub', drive = false }) {   // `drive`: the gate in front of a drive is told that the hub's tree lies on one
 // ── the tree, the home, the program that stands in ──
 const root = mintRoot(name), wt = path.join(root, 't'), HOME = path.join(root, 'home'), DATA = path.join(wt, 'data'), CWD = path.join(HOME, 'proj'), DOOR = path.join(root, 'd.sock');
 for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace', 'proj', 'notes']) fs.mkdirSync(path.join(HOME, d), { recursive: true });
@@ -58,7 +58,7 @@ setInterval(function plantedHourly() { fs.existsSync(path.join(__dirname, '..', 
 { const f = path.join(wt, 'server.js'), s = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, s + "\nrequire('./src/planted-here.js');\n"); }
 
 const [PORT] = await freePorts(1);
-const hub = startHub({ root, tree: wt, port: PORT, nodeArgs: ['-r', path.join(repo, 'scripts/lib/quiet-hub-watch.cjs')], env: { ...strippedEnv(), ...(await vncEnv()), HOME, CLAUDE_CMD: stub, CODEX_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', QUIET_HUB_DATA: DATA, QUIET_HUB_TREE: wt, QUIET_HUB_DOOR: DOOR } });
+const hub = startHub({ root, tree: wt, port: PORT, nodeArgs: ['-r', path.join(repo, 'scripts/lib/quiet-hub-watch.cjs')], env: { ...strippedEnv(), ...(await vncEnv()), HOME, CLAUDE_CMD: stub, CODEX_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', ...(drive ? { QUIET_HUB_DRIVE: '1' } : {}), QUIET_HUB_DATA: DATA, QUIET_HUB_TREE: wt, QUIET_HUB_DOOR: DOOR } });
 const up = await hub.ready({ ms: 90000 });
 ok(!!up, 'the hub answers', up ? undefined : hub.log().slice(-3000));
 if (!up) report();

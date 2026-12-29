@@ -21451,4 +21451,5 @@ export default {
   "Claude's answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat's next start. Not for chats on a paired computer yet, nor with an earlier Claude Code that cannot do this.": "Claude 的回答一边写一边显示，不再等一整段写完才出现。不额外消耗用量。从对话下次启动起生效。已配对电脑上的对话暂时还不行，不支持它的早期 Claude Code 也不行。",
   "Not kept by {name}": "{name} 没有保留这段文字",
   "{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.": "{name} 没有把这段文字写进自己的对话记录。VibeSpace 下次重新加载这个对话时，它可能就不在了。",
+  "Reads and writes waiting for it: {n}.": "等待它的读写：{n} 个。",
 };

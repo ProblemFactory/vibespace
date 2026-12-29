@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url), J = JSON.stringify, { ok, report
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 
-const { hub, ask, answers, chat, wt, CWD, PORT, end } = await quietHub({ ok, report, name: 'drive-page' });
+const { hub, ask, answers, chat, wt, CWD, PORT, end } = await quietHub({ ok, report, name: 'drive-page', drive: true });
 
 // ── the page ──
 const [CDP_PORT] = await freePorts(1), PROFILE = scratch('drive-page-chrome'), SHOTS = scratch('drive-page-shots'), TMP = scratch('drive-page-tmp'); for (const d of [SHOTS, TMP]) fs.mkdirSync(d, { recursive: true });
@@ -70,7 +70,7 @@ ok(well.booted > 0 && well.see.rows > 0 && !!laid && laid.lines === 0, 'the page
 const again0 = await load('1-again'); ok(!!kept && again0.see.windows === laid?.windows && !!again0.see.shelf && again0.see.shelf.items > 0, 'CONTROL: loaded again while all is well, both windows are there', { kept: !!kept, ...again0.see });
 
 console.log('② THE DRIVE IS AWAY');
-const T = /(?: Files not saved yet: [1-9]\d*\. Do not restart VibeSpace before they are\.)$/, bare = (line) => String(line).replace(T, '');   // the line without what it says of files not saved yet: their number moves
+const T = / Files not saved yet: [1-9]\d*\. Do not restart VibeSpace before they are\./, L = / Reads and writes waiting for it: [1-9]\d*\.$/, bare = (line) => String(line).replace(L, '').replace(T, '');   // the line without what it says of files not saved yet and of calls that wait: their numbers move
 await ask({ do: 'away', on: true, whole: true, threads: true });   // the hub's own threads that ask there stand in it too: the store writer's, the readers'
 const looks = await until(async () => (await ask({ do: 'read' })).held.some((h) => /data-drive/.test(h.at + h.key)), 14000);   // its next look goes out by the real clock, within ten seconds
 ok(!!looks, 'the hub\'s look at the drive stands there'); for (const ms of [10e3, 11e3]) { await ask({ do: 'jump', ms }); await sleep(400); }
@@ -101,7 +101,10 @@ const stands = await ask({ do: 'read' }), by = new Map(); for (const h of stands
 console.log(`\n  ${stands.held.length} calls stand at the drive, of the hub's 32 threads: ${[...by].map(([k, n]) => `${n} × ${k}`).join('; ')}`);
 console.log(`  threads of the hub that stand there themselves: ${[...new Set(stands.stood.map((h) => `${h.key} (${h.files[0]})`))].join('; ') || 'none'}`);
 const twice = [...new Set(stands.held.map((h) => J([h.key, h.files])))].map((k) => [k, stands.held.filter((h) => J([h.key, h.files]) === k).length]).filter(([, n]) => n > 2);
-ok(stands.held.length > 0 && twice.length === 0, 'the scene is real, calls stand there, and nobody asks one file again and again while its last call is out (how MANY may stand there at once is the gate\'s in front of that drive, a unit of its own, 主开发 r19076)', twice);
+ok(stands.held.length > 0 && twice.length === 0, 'the scene is real, calls stand there, and nobody asks one file again and again while its last call is out', twice);
+const view = await (await fetch(hub.url('/api/data-drive'))).json(), line2 = (await ev(LOOK)).line; console.log(`  ${view.waiting ? view.waiting.calls : 0} calls more wait in memory`);
+const atGate = stands.held.filter((h) => h.key.startsWith('src/server/drive-gate.js › go ')), past = stands.held.filter((h) => !atGate.includes(h)).map((h) => h.key);   // past it, one of each at a time: the look that asks whether a file thread still answers (src/server/fs-canary-worker.js), and the one that asks whether this drive does (src/server/data-drive.js, by the gate's `past`)
+ok(atGate.length > 0 && atGate.length <= 14 && past.length <= 2 && new Set(past).size === past.length && past.every((k) => k.startsWith('src/server/fs-canary-worker.js ') || k.startsWith('src/server/drive-gate.js › stat ')) && !!view.waiting && view.waiting.calls > 0 && L.test(line2), 'THE GATE IN FRONT OF THE DRIVE: fourteen of the hub\'s 32 threads stand there at the most, whoever asks, and past it one look each of its two own checks; the others wait in memory, and the line says how many', { standing: atGate.length, past, waiting: view.waiting, line2 });
 ok(stands.held.length - before <= 4, 'one more load leaves next to nothing more there: what stands is not asked a second time', { before, after: stands.held.length, stand: [...by] });
 
 console.log('④ IT ANSWERS AGAIN');

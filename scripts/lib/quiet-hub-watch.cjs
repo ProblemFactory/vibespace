@@ -17,6 +17,7 @@
  *     asked is written down; in the hub's other threads too, for the threads that make such calls are the process's own, whoever asks.
  *     WITH `threads` a thread of the hub's that asks that folder a synchronous call stands in it as well, as it would there (the store writer's thread, the readers'):
  *     it hears no message while it stands, so a file beside the suite's door says that the folder is away.
+ *   A NETWORK DRIVE (QUIET_HUB_DRIVE): the gate in front of a drive (src/server/drive-gate.js) reads in the table of mounts that the whole tree lies on one; nobody else does.
  *
  * Asked over a socket of the suite's, a line of JSON each way.
  */
@@ -100,6 +101,9 @@ if (!isMainThread) {   // ── a thread of the hub's stands in the folder that
   for (const k of Object.keys(fs)) { if (typeof fs[k] !== 'function' || !/^[a-z]\w*Sync$/.test(k)) continue; const f = fs[k], over = (g) => carry(function (...args) { stand(k, args); return g.apply(this, args); }, g); fs[k] = over(f); if (typeof f.native === 'function') fs[k].native = over(f.native); }
 }
 
+if (isMainThread && process.env.QUIET_HUB_DRIVE) {
+  const read = fs.readFileSync; fs.readFileSync = carry(function (p, ...a) { const t = read.call(this, p, ...a); if (p !== '/proc/self/mountinfo') return t; const by = askerOf(frames()); return by && by.file === 'src/server/drive-gate.js' ? `${t}9999 1 0:9999 / ${TREE} rw,relatime - nfs4 made:/up rw\n` : t; }, read);
+}
 if (isMainThread) {
   // ── the calls on the loop, written down ──
   const calls = new Map(), own = new Map();

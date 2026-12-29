@@ -46,6 +46,7 @@ const KEPT = {
   'src/transcript-rescue-worker.js rewrite': [1, 'a stream: the transcript read piece by piece (sequential) into the one line carry (src/line-bound.js), each piece consumed as it comes, to its end (a nought read); the bytes it carried are then compared with the size the rescue began with (r7308: RESCUE_SHORT_READ, nothing replaced) — 主开发 r10792 P1: the rewrite moved here from the hub\'s own stream'],
   'src/transcript-rescue-worker.js backup': [1, 'a stream: the transcript copied piece by piece (sequential) to its staged backup, each piece written as it comes, to its end (a nought read); the swap reads its size again before the name moves (r10125)'],
   'src/transcript-picture.js extend': [1, 'a stream: each chunk used as it comes, no length asked — a session transcript, picture index'],
+  'src/own-thread-fs.js file': [1, 'a pass-through: FileHandle.read as node words it, done by the thread that asks — the count goes back to the caller, whose own site is judged here'],
   'src/usage-cold-walk.js readLineAt': [1, 'a stream: each chunk used as it comes, no length asked — a usage ledger shard line'],
   'src/usage-cold-walk.js readLineAtSync': [1, 'a stream: each chunk used as it comes, no length asked — a usage ledger shard line'],
   'src/usage-cold-walk.js readLinesAt': [1, 'a stream: each chunk used as it comes, no length asked — a usage ledger shard, rows at places'],

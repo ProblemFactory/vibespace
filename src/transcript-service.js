@@ -57,6 +57,7 @@ function gatedRead({ host = null, conv = null, from = null } = {}, fn) {
 // lane chat-attachments-persist (the cut): pictures are read in ONE transcript worker of their own (its indexes are kept
 // and extended there — one copy, never one per pool thread); inline (the pool down) the op answers «unavailable»
 let _picturePool = null;
+const PICTURES_ENDED_MAX = 6;   // threads that were ended at their deadline and still stand at a disk (row B-e5ba): one a conversation, and so many in all
 const path = require('path');
 const PICTURE_WORKER = path.join(__dirname, 'transcript-worker.js');   // a checkout constant (the device bundle has no such file)
 function picturePool() {
@@ -69,6 +70,10 @@ function picturePool() {
   _picturePool = new SafeFs({ workerPath: PICTURE_WORKER, name: 'transcript-picture', poolSize: 1, timeouts: { default: 120000 } });
   return _picturePool;
 }
+const stuckPictures = new Map();   // a conversation → what was asked of the thread that still stands for it
+let heardPool = null;
+/** the thread that was asked `payload` has really gone: that conversation's pictures are looked for again */
+function heardOf(pool) { if (heardPool === pool || typeof pool.onWorkerEnded !== 'function') return; heardPool = pool; pool.onWorkerEnded((call) => { for (const [k, q] of stuckPictures) if (call && call.payload === q) stuckPictures.delete(k); }); }
 const isDeviceHandle = (fp) => typeof fp === 'string' && fp.startsWith(DEVICE_HANDLE);
 /** B-437e unit 1 B2: one page of the search on disk, read from ONE file of a conversation in several (`at`: { fp, from, lines }) → the page in the
  *  conversation's own lines; that file's start is not the conversation's: the next page goes on in the file before it. PURE */
@@ -592,7 +597,7 @@ function lateInList(conv, mark, cards, n) {
   const ST = require('./session-store'), list = ST.viewListOf(conv, mark);
   if (list && !list.gone && !(cards && require('./hub-pool').hubOnly('view-list.js').late(list, cards, n))) ST.dropViewList(list);
 }
-function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null }) {
+function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null, pictures = picturePool }) {
   // STAGE B (主开发 r7043, its ten lines 4 — memo 1 law 6): THE PER-REQUEST ROAD PASSES THE LOAD LINE. A view of a conversation whose
   // history is not loaded reads its whole tail into the main heap: it enters the hub's ONE line (`loadLine`, src/server/load-line.js —
   // the hub hands it; a device's service has none and reads as before) BEFORE its warm and its read, and holds the slot until its
@@ -1998,7 +2003,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     const st = harnessOf(r.backend || 'claude').store, now = st && typeof st.presentFile === 'function' ? st.presentFile(r.sessionId) : null;   // B-437e unit 1 B2: the hub's list saw a later file of it; that thread walked before and would not look again
     if (now) q.present = now;
-    return picturePool().call('picture', q);
+    // row B-e5ba: a thread ended at a drive that is away leaves when that drive answers. Until then no other one is sent for a picture of the same conversation (the view says «finding» and asks
+    // again), and the pictures of every other conversation go on
+    const pool = pictures(), at = `${r.backend || 'claude'} ${r.sessionId}`; heardOf(pool);
+    if (stuckPictures.has(at) || (typeof pool.stats === 'function' && pool.stats().ending >= PICTURES_ENDED_MAX)) return { unavailable: true };
+    try { return await pool.call('picture', q); } catch (e) {
+      if (e && e.safeFsTimeout && !e.neverStarted && pool.onWorkerEnded) stuckPictures.set(at, q); else if (!(e && e.neverStarted)) throw e;   // (one that stood behind it was never looked for)
+      return { unavailable: true };
+    }
   }
   /** THE DEVICE'S ANSWER (its agent's transcript-op `picture`): the same reader over this machine's own transcript, the
    *  picture's base64 text included (the hub decodes it). */

@@ -6,7 +6,7 @@
 //   ① nobody presses: the minute's question (a shared bucket, asked every round), the half hour's (a OneDrive) and a reconnect, on the real MountManager over a data
 //     folder that does not answer. Not one call of the hub's thread there, one question out beside it whatever is asked, nothing asked of a provider, no storage that is well
 //     is touched; the storage that would start says why, and starts by itself with the first round behind the answer. A drive that goes in the middle of a round; a question that
-//     never returns; an Unmount while it is out; what a mail folder, a CephFS, the evidence of a hang and a start that is coming up do meanwhile; the paths that are blocked stay so.
+//     never returns; a look for the program that stands, asked anew only at another mount (row B-e5ba); an Unmount while it is out; what a mail folder, a CephFS, the evidence of a hang and a start that is coming up do meanwhile; the paths that are blocked stay so.
 //     RED: the question left out and the release's look for the program; the key's state asked of the file for every list; a mail folder's sign-in renewed with no question
 //   ② where the program is: remembered; gone at a start ⇒ one new look and one more try, then the start's own refusal; laid by hand ⇒ met by a look of the sweep
 //   ③ the last lines of a log that does not answer are none, asked beside the loop; the two sentences of the row in three languages; a parked storage's own try is not counted;
@@ -106,6 +106,17 @@ const round = async (M) => {
   ok(place.away.onLoop.some((c) => c === `existsSync ${path.join('bin', 'rclone')}`), 'RED: the release\'s look for the program stands there too', place.away.onLoop);
   ok(list.away.onLoop.some((c) => /\.mounts-key$/.test(c)) && list.away.asks.length === 0, 'RED: the key\'s state asked of its file for every list: the word that the drive is away reads that drive', list.away.onLoop);
   ok(/^const DISK_WAIT_MS = 5000; /m.test(MSRC), 'the wait this leg shortens is the product\'s five seconds');
+}
+{
+  // a look that stands in one of the hub's own file threads, over hours: the same mount ⇒ one, however long; another one laid there ⇒ asked at once; nobody can say which ⇒ by the clock
+  const looks = async (M) => {
+    const { mm } = world(M), n = () => drive.out.filter((q) => q === `stat ${path.join('bin', 'rclone')}`).length, hour = async () => { mm._outs.prog.at -= 3600e3; await mm._lookProg(); }, got = []; let as = { mount: '41', answered: null }; mm._standsAt = () => as;
+    await mm._lookProg(); goes(mm); await mm._lookProg();   // (the first look of its life went out as it was made)
+    for (let i = 0; i < 3; i++) await hour(); got.push(n()); as = { mount: '41', answered: performance.now() }; await hour(); got.push(n()); as = { mount: '77', answered: null }; await mm._lookProg(); await mm._lookProg(); got.push(n()); as = null; await mm._lookProg(); got.push(n()); await hour(); got.push(n()); await comes(); return got.join();
+  };
+  const one = await looks(MountManager), more = await looks(MC.load('src/mounts.js', anchored(MSRC, 'known ? at.mount === was.mount && (early || at.answered === null || at.answered <= was.at) : early', 'early', 'by the clock alone'), 'by-the-clock').MountManager);
+  ok(one === '1,2,3,3,4', 'the look for the program stands once at a drive that is away, however many hours; where that drive has answered others since, the look was lost and is asked again; a drive that was taken off and laid there anew is asked at once, and where nobody can tell the clock decides', one);
+  ok(more !== one && more.startsWith('4,'), 'RED: by the clock alone one more stands there after five minutes, ten, twenty', more);
 }
 {
   const w = world(MountManager), { mm } = w, LV = require(path.join(REPO, 'src/mount-liveness.js')); await mm._lookProg(); const fine = w.answer, down = mm._state.mounts[2]; down.desired = 'unmounted';

@@ -1543,7 +1543,7 @@ class UsageHistory {
     for (const sh of order) {
       const fn = path.basename(sh); let st = null, size = 0, whole = true;
       await this._lanes.run(sh, async () => {   // B-574d: in the shard's lane — a paired machine's append in flight lands first, never measured half written
-        try { st = await fs.promises.stat(sh); } catch { st = null; }
+        try { st = await fs.promises.stat(sh); } catch (e) { if (!(e && e.code === 'ENOENT')) throw e; st = null; }   // (no answer is not «no such shard»: nothing of the pass is appended, as where the mark's own write fails)
         size = st && st.isFile() ? st.size : 0;
         if (size > 0) whole = await this._endsInLine(sh, size);
       });

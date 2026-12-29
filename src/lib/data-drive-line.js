@@ -13,7 +13,7 @@ const clock = (at, now) => stampAt(at, { words: true, now });
 
 /** is there something a restart would lose. Not where every file's folder was removed (ENOENT): that never ends while the hub runs, and a restart makes the folder again */
 const owes = (u) => !!u && u.files > 0 && Number.isFinite(u.since) && u.code !== 'ENOENT';
-const and = (said, u) => (owes(u) ? joinSentences(said, t('Files not saved yet: {n}. Do not restart VibeSpace before they are.', { n: u.files })) : said);
+const and = (said, u, w = null) => { let s = owes(u) ? joinSentences(said, t('Files not saved yet: {n}. Do not restart VibeSpace before they are.', { n: u.files })) : said; if (w && w.calls > 0) s = joinSentences(s, t('Reads and writes waiting for it: {n}.', { n: w.calls })); return s; };
 
 /** THE WORDS (PURE): of what the hub says, or null: nothing to say. A network drive has a word of its own in some languages */
 export function driveWords(view, now = Date.now()) {
@@ -21,7 +21,7 @@ export function driveWords(view, now = Date.now()) {
   if (v.away && Number.isFinite(v.away.since)) {
     const time = clock(v.away.since, now);
     return and(v.net ? tc('network drive', "The drive that holds VibeSpace's data has not answered since {time}. Conversations wait until it does; your changes are saved then.", { time })
-      : t("The drive that holds VibeSpace's data has not answered since {time}. Conversations wait until it does; your changes are saved then.", { time }), v.unsaved);
+      : t("The drive that holds VibeSpace's data has not answered since {time}. Conversations wait until it does; your changes are saved then.", { time }), v.unsaved, v.waiting);
   }
   if (owes(v.unsaved) && (v.unsaved.why === 'refused' || !v.back)) {   // it answers, and does not take what is written: it is full, or it says no, or that write alone hangs (just back: what waited lands now, see below)
     const time = clock(v.unsaved.since, now);

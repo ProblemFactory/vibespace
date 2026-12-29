@@ -745,6 +745,8 @@ console.log('⑯ EVERY SITE THAT PUTS A FUNCTION ON fs IS ROWED WITH ITS UNDO �
   const ROWS = {
     'src/run-reads.js': [1, 'the helper itself: its wrappers are installed once per process at the first watch() and never taken off'],
     'src/server/loop-blame.js': [3, 'the loop witness: wraps every Sync function, realpathSync.native and Dir.readSync (reads) once and NEVER takes a wrapper off'],
+    'src/server/drive-gate.js': [2, 'the gate in front of a drive (row B-e5ba): installed once, before the first call beside the loop, and never taken off; no synchronous call goes through it'],
+    'src/own-thread-fs.js': [1, 'a helper thread\'s own fs.promises (row B-e5ba): installed in that thread, never on the main one (it refuses there), and never taken off; it assigns no synchronous function'],
     'src/server/boot-trace.js': [2, 'the boot trace (VIBESPACE_BOOT_TRACE=1): its window\'s end restores the original ONLY while its wrapper is the outermost — otherwise it turns into a pass-through'],
   };
   const files = execFileSync('git', ['-C', REPO, 'ls-files', '-z', '--', 'src', 'server.js'], { encoding: 'utf8' }).split('\0').filter((f) => /\.(c|m)?js$/.test(f));
@@ -793,9 +795,11 @@ console.log('⑯ EVERY SITE THAT PUTS A FUNCTION ON fs IS ROWED WITH ITS UNDO �
   const undoProbe = path.join(tmpdir('vs-pool-reads-undo-'), 'undo.cjs');
   fs.writeFileSync(undoProbe, `'use strict';
 const fs = require('fs'); const path = require('path');
-const [rrPath, which, dir, lbPath, btPath] = process.argv.slice(2);
+const [rrPath, which, dir, lbPath, btPath, dgPath] = process.argv.slice(2);
 const RR = require(rrPath);
 if (which === 'loop-blame-first') require(lbPath).install({ fsMod: fs });     // the witness installed BEFORE the first watch
+if (which === 'own-thread') require(require('path').join(require('path').dirname(rrPath), 'own-thread-fs.js')).install();   // refuses on the main thread
+if (which === 'drive-gate') require(dgPath).create({ fs, readTable: () => '' }).install();   // never undone, and no synchronous call goes through it
 let unwrap = null; if (which === 'boot-trace') unwrap = require(btPath).wrapSync({ ops: [], now: () => 0 });
 RR.watch(dir);
 if (which === 'loop-blame-after') require(lbPath).install({ fsMod: fs });     // …and AFTER it
@@ -806,10 +810,10 @@ const fd = fs.openSync(path.join(dir, 'g'), 'w'); const c = RR.readText(f); fs.w
 fs.renameSync(path.join(dir, 'g'), f); const d = RR.readText(f);
 process.stdout.write(JSON.stringify({ pass: a === 'one' && b === 'two' && c === 'two' && d === 'x', a, b, c, d }));
 `);
-  const undoRun = (which) => { try { return JSON.parse(execFileSync(process.execPath, [undoProbe, RRpath, which, fs.mkdtempSync(path.join(path.dirname(undoProbe), 'w-')), LB, path.join(REPO, 'src/server/boot-trace.js')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })); } catch (e) { return { pass: false, err: String(e.stderr || e.message).slice(0, 200) }; } };
-  const UNDOS = [['loop-blame-first', 'src/server/loop-blame.js'], ['loop-blame-after', 'src/server/loop-blame.js'], ['boot-trace', 'src/server/boot-trace.js']];
+  const undoRun = (which) => { try { return JSON.parse(execFileSync(process.execPath, [undoProbe, RRpath, which, fs.mkdtempSync(path.join(path.dirname(undoProbe), 'w-')), LB, path.join(REPO, 'src/server/boot-trace.js'), path.join(REPO, 'src/server/drive-gate.js')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })); } catch (e) { return { pass: false, err: String(e.stderr || e.message).slice(0, 200) }; } };
+  const UNDOS = [['loop-blame-first', 'src/server/loop-blame.js'], ['loop-blame-after', 'src/server/loop-blame.js'], ['boot-trace', 'src/server/boot-trace.js'], ['drive-gate', 'src/server/drive-gate.js'], ['own-thread', 'src/own-thread-fs.js']];
   const undone = UNDOS.map(([w, f]) => [w, f, undoRun(w)]);
-  ok(gateOf(undone.every(([, , r]) => r.pass)) && verdictOf(Object.keys(ROWS).filter((f) => f !== 'src/run-reads.js').every((f) => UNDOS.some(([, uf]) => uf === f))), `after each rowed site's install and undo (the loop witness before and after the first watch, the boot trace's window), a path write, a descriptor write and a rename under a watched folder still drop the memo`, undone.map(([w, , r]) => `${w}: ${JSON.stringify(r)}`));
+  ok(gateOf(undone.every(([, , r]) => r.pass)) && verdictOf(Object.keys(ROWS).filter((f) => f !== 'src/run-reads.js').every((f) => UNDOS.some(([, uf]) => uf === f))), `after each rowed site's install and undo (the loop witness before and after the first watch, the boot trace's window, the gate in front of a drive), a path write, a descriptor write and a rename under a watched folder still drop the memo`, undone.map(([w, , r]) => `${w}: ${JSON.stringify(r)}`));
 }
 
 // ── READ AHEAD (B-54e3, 主开发 r15710): a round that begins of itself asks its files OFF the loop, right before it decides ──

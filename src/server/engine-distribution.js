@@ -1488,7 +1488,7 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
       return { ok: true, plugin: id, outcome: fleetLast.outcome, kernel: { ok: true, untrusted: !mine }, restored };
     }
     await landNext(id); // a kernel that waited takes its place when no browser runs the current one
-    let present = false; try { await fsp.stat(planOf(id).exe); present = true; } catch { present = false; }
+    let present = false; try { await fsp.stat(planOf(id).exe); present = true; } catch (e) { present = !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')); }   // (no answer is no reason to fetch it anew)
     const due = present ? await kernelDue(id) : { due: false };
     const waiting = !!(record.engines[id] && record.engines[id].next); // r4 (N3): a kernel kept beside the place is judged at the next start or run — never downloaded again
     if (fe.preinstall === true && (!present || due.due) && !waiting && kernelFact(id).state !== 'downloading') {

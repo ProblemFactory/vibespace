@@ -452,7 +452,7 @@ try {
       const keepT = setInterval(() => { }, 1000);
       let h = null, out = null;
       try {
-        h = Mod.create({ file: f, code: 'w', aside: (m) => (badAside ? path.join(d, 'no-such-folder', 'w.json.corrupt-' + m) : f + '.corrupt-' + m), words: () => 'w', onLift: () => { }, readMs: () => 30 });
+        h = Mod.create({ file: f, code: 'w', aside: (m) => (badAside ? path.join(d, 'no-such-folder', 'w.json.corrupt-' + m) : f + '.corrupt-' + m), words: () => 'w', onLift: () => { }, readMs: () => 10000 });   // (nothing hangs here: a bound of 30 ms took a busy disk's real answer for a late one, 2026-12-29)
         h.start({ state: 'unreadable', code: 'EIO', why: 'the read failed (placed)' });
         await h.again();   // ① the first empty: held, read once more
         const one = h.held() ? h.held().code : null;

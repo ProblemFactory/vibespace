@@ -490,7 +490,7 @@ console.log('⑩ the sync-fs guard + RED controls');
   const own = ['src/server/chat-attachments.js', 'src/routes/chat-attachments.js', 'src/transcript-picture.js'].map((f) => [f, strip(read(f))]);
   ok(verdictOf(own.every(([, s]) => !/\bfs\.\w+Sync\(/.test(s))), 'no synchronous file call in the store, the route or the reader', own.filter(([, s]) => /\bfs\.\w+Sync\(/.test(s)).map(([f]) => f));
   const ts = read('src/transcript-service.js');
-  ok(gateOf(/return picturePool\(\)\.call\('picture', q\);/.test(ts)) && gateOf(/poolSize: 1/.test(ts)) && verdictOf(/case 'picture':/.test(read('src/transcript-worker.js'))), 'on the hub every reading runs in ONE transcript worker of its own (one copy of each index)');
+  ok(gateOf(/loadLine = null, pictures = picturePool \}/.test(ts)) && gateOf(/const pool = pictures\(\)[,;]/.test(ts)) && gateOf(/return await pool\.call\('picture', q\);/.test(ts)) && gateOf(/poolSize: 1/.test(ts)) && verdictOf(/case 'picture':/.test(read('src/transcript-worker.js'))), 'on the hub every reading runs in ONE transcript worker of its own (one copy of each index)');
   // RED CONTROL 1: a reader that reads every file again from the start — the LAW 3 leg's count must see it
   // a mutant copy lives in a scratch dir: its harness registry is the tree's own (absolute), or it would find no shape at all
   const src = read('src/transcript-picture.js').split("require('./harnesses')").join(`require(${JSON.stringify(path.join(REPO, 'src/harnesses'))})`), anchor = 'let pos = ix.to, lineAt = ix.to, skipping = false;';

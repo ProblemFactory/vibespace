@@ -110,7 +110,7 @@ console.log('A. the program runs on until its new package lies ready');
   ok(t1.said[0] === '0.2.0' && /being moved right now/.test(t1.said[1]) && t1.away && t1.meanwhile === 'stopped' && t1.has === '0.2.0' && t2.away && t2.meanwhile !== 'stopped', 'A two updates at once: one lands, the other is told that the plugin is on the move, and its program starts from the new folder alone (RED CONTROL: started while the folder is away)', { t1, t2 });
 
   // THE MOVE ITSELF FAILS: the old folder is in the trash already, and the new one cannot take its place
-  const FAIL = ['try { await moveDir(root, target); }', "try { throw new Error('no space left on device'); }"], BACK = ["if (prev && !(await stands(target)))", 'if (false)'];
+  const FAIL = ['try { await moveDir(root, target); }', "try { throw new Error('no space left on device'); }"], BACK = ["if (prev && !(await stands(target).catch(() => true)))", 'if (false)'];
   const [back, lost] = [copyOf('move-fails', { inst: [FAIL] }), copyOf('not-put-back', { inst: [FAIL, BACK] })];
   const moved = async (create) => {   // (such a copy installs nothing: the plugin is put there by the real loader, and this one takes the same root over)
     const x = await from(real); x.w.L.shutdown(); pack(x.at, '0.2.0');

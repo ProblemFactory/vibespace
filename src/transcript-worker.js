@@ -405,6 +405,7 @@ function runOp(op, payload = {}) {
       // ASYNC (fs.promises): the inline fallback (SafeFs awaits it) never holds the hub's loop
       // the place's file through the harness's own locate (a walk may take its time HERE, never on the hub's loop)
       if (isMainThread) return { result: { unavailable: true } };
+      require('./own-thread-fs.js').install();   // row B-e5ba: its reads stand in THIS thread, never in one of the file threads the whole hub shares
       const TP = require('./transcript-picture.js'), q = payload || {};
       const h = require('./harnesses').list().find((x) => x && x.id === q.backend);   // transcript-service named it (its norm)
       const locate = h && h.store && typeof h.store.locate === 'function' ? (id, cwd) => h.store.locate(id, cwd) : null;

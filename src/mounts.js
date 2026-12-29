@@ -33,7 +33,7 @@ const FASTBIN_RETRY_MS = 15 * 60e3;   // B-323e (r1381 (4)): a FAILED local copy
 const PROG_EVERY_MS = 5 * 60e3;   // how often the sweep looks where the program is (_lookProg)
 const DISK_WAIT_MS = 5000;        // how long a question to a disk is waited for
 const DISK_ASK_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';   // where the program of that question is looked for
-const GIVE_UP_MS = 5 * 60e3;      // when a question that stands is given up and asked anew (oneOut, _dataAnswers)
+const GIVE_UP_MS = 5 * 60e3;      // when a question that stands is given up and asked anew (_dataAnswers; oneOut where nobody can say which mount it stands at)
 const DATA_FRESH_MS = 1000;       // how long an answer of the drive with the data holds for the next asker
 const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM']);   // a disk's own «there is no such file» (or none for us); any other failure says nothing of the file
 const path = require('path');
@@ -57,12 +57,17 @@ const viaStarter = (cmd, args, o) => Promise.resolve().then(() => require('./ser
 const endedOk = (r) => !!r && r.started !== false && !r.unknown && !r.timedOut && !r.overflow && r.code === 0;
 /** what `p` answers, or `none` once DISK_WAIT_MS have passed */
 const waited = (p, none) => { let t; return Promise.race([p, new Promise((r) => { t = setTimeout(() => r(none), DISK_WAIT_MS); t.unref?.(); })]).finally(() => clearTimeout(t)); };
-/** ONE QUESTION OF ITS KIND OUT AT A TIME, its answer for all who ask meanwhile. One that stands is given up after five minutes, the next after ten, twenty … (its drive
- *  may have been taken off and mounted anew: the old question never returns): a drive that is away for a day holds a handful of threads */
-function oneOut(mm, kind, ask) {
-  const all = (mm._outs = mm._outs || {}), was = all[kind], now = performance.now();
-  if (was && now - was.at < was.patience) return was.p;
-  const mine = all[kind] = { at: now, patience: was ? was.patience * 2 : GIVE_UP_MS, p: null };
+/** where a path stands → { mount: the kernel's number for the mount, answered: when its drive last answered anybody } or null: nobody can say (no table of mounts, as on a Mac) */
+const theGate = () => { try { return require('./server/drive-gate.js').current(); } catch { return null; } };
+const standsAt = (p) => { try { const g = theGate(); return g ? g.standsAt(p) : null; } catch { return null; } };
+/** ONE QUESTION OF ITS KIND OUT AT A TIME, its answer for all who ask meanwhile. One that stands at `place` is asked anew only where a drive was taken off there and another one laid
+ *  (the old question never returns), or where its drive has answered others since, five minutes later, the next time ten, twenty (it was lost on the way): a drive that is away holds one thread
+ *  for it, however long (row B-e5ba). Where nobody can say which mount it is, by that clock alone */
+function oneOut(mm, kind, ask, place) {
+  const all = (mm._outs = mm._outs || {}), was = all[kind], now = performance.now(), at = place ? (mm._standsAt || standsAt)(place) : null;
+  const early = was && now - was.at < was.patience, known = was && at && was.mount;
+  if (was && (known ? at.mount === was.mount && (early || at.answered === null || at.answered <= was.at) : early)) return was.p;
+  const mine = all[kind] = { at: now, mount: at && at.mount, patience: was ? was.patience * 2 : GIVE_UP_MS, p: null };
   return (mine.p = Promise.resolve().then(ask).finally(() => { if (all[kind] === mine) delete all[kind]; }));
 }
 const dataAnswers = async (mm) => !mm._dataAnswers || mm._dataAnswers();   // (suites call the checks on a bare `this`)
@@ -605,7 +610,7 @@ class MountManager {
       if (this._prog && this._prog.key && this._prog.key !== key) this._newProgram();
       this._prog = { use, own: !!st, key };
       return !!st;
-    }).catch(() => null), null);
+    }, this.dataDir).catch(() => null), null);
   }
 
   /** Another program than the one that was asked: what was learnt from the old one is forgotten */
@@ -2952,7 +2957,7 @@ class MountManager {
   async _logOwners(read = (k, p) => p) {
     const real = (this._logReal ??= new Map());
     for (const d of new Set([this._logDir, ...this._state.mounts.map((m) => logHome(this, m))])) if (!real.has(d)) {   // a dir not made yet: asked again; ONE realpath in flight — a stalled one is joined by every walk until it is given up (oneOut)
-      const p = oneOut(this, `log folder ${d}`, () => fs.promises.realpath(d).then((r) => { real.set(d, r); }, () => { }));
+      const p = oneOut(this, `log folder ${d}`, () => fs.promises.realpath(d).then((r) => { real.set(d, r); }, () => { }), d);
       await read(null, p);   // bounded like every read of the walk
     }
     const out = new Map(), claim = (d, id) => { for (const at of new Set([d, real.get(d)].filter(Boolean))) { const f = path.join(at, `${id}.log`); out.set(f, id); out.set(f + '.1', id); } };
@@ -3259,7 +3264,7 @@ class MountManager {
       let mine = null; const ended = () => { if (mine && this._dataHeld === mine) this._dataHeld = null; };
       const r = await viaStarter('test', ['-e', name], { timeoutMs: DISK_WAIT_MS, envAdd: { PATH: DISK_ASK_PATH }, onLateExit: ended, onLost: ended,
         onTimeout: () => { mine = this._dataHeld = { at: performance.now(), patience: held ? Math.min(held.patience * 2, 4 * GIVE_UP_MS) : GIVE_UP_MS }; } });
-      const there = !!r && !!r.timedOut ? false : !!r && !r.unknown && r.started !== false ? true : await waited(oneOut(this, 'data by a thread', () => fs.promises.stat(name).then(() => true, () => true)), false);
+      const there = !!r && !!r.timedOut ? false : !!r && !r.unknown && r.started !== false ? true : await waited(oneOut(this, 'data by a thread', () => { const g = theGate(), ask = () => fs.promises.stat(name).then(() => true, () => true); return g ? g.past(ask) : ask(); }, this.dataDir), false);
       if (there) { this._dataOkAt = performance.now(); this._dataHeld = null; }
       return there;
     }).catch(() => true);
@@ -3888,7 +3893,7 @@ class MountManager {
     }
     if (!this._state.mounts.some((x) => x.id === m.id)) return null;   // removed meanwhile: its evidence left with it
     const f = this._evidenceFile(m.id), E = MountManager.EVIDENCE;
-    let old = ''; try { old = await fs.promises.readFile(f, 'utf8'); } catch { }
+    let old = ''; try { old = await fs.promises.readFile(f, 'utf8'); } catch (e) { if (!(e && e.code === 'ENOENT')) { await fs.promises.appendFile(f, text, { mode: 0o600 }); return f; } }   // not read is not «empty»: this one goes behind what stands there
     let next = old + text;
     if (rootKeep) {   // r9718: a hung root check's sections keep only the newest `rootKeep` — their own keep, never a wedge's account
       const parts = next.split(/(?=^=== )/m), isRoot = (x) => /^=== \S+ the root check hung/.test(x);
@@ -3970,7 +3975,7 @@ class MountManager {
         const size = (await h.stat()).size, len = Math.min(size, 65536), b = Buffer.alloc(len);
         return b.subarray(0, await readExact(h, b, 0, len, size - len)).toString('utf8');
       } finally { await h.close(); }
-    }).catch(() => ''), '');
+    }, logHome(this, this._state?.mounts?.find((m) => m.id === id))).catch(() => ''), '');
     if (current) { const at = text.lastIndexOf(MountManager.LOG_MARK); if (at >= 0) text = text.slice(at).split('\n').slice(1).join('\n'); }
     return text.split('\n').filter((l) => l.trim()).slice(-n);
   }

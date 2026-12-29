@@ -170,9 +170,9 @@ function hashFile(p) {
 }
 
 /** Does it stand? — existsSync's answer, off the loop (B-574d: every look and every write of a stage, a move and the trash). */
-const stands = (p) => fsp.stat(p).then(() => true, () => false);
-/** …of a file that a package must have: only «there is none» is the package's fault (a disk or a file table in trouble is no answer) */
-const holds = (p) => fsp.stat(p).then(() => true, (e) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; });
+const stands = (p) => fsp.stat(p).then(() => true, (e) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; });   // a disk or a file table in trouble is no answer: whoever asked fails by it, and moves nothing on it
+/** …of a file that a package must have: only «there is none» is the package's fault */
+const holds = stands;
 
 /** The directory inside `stage` that holds the manifest: the root, or a single
  *  top-level folder (GitHub zips / cp of a folder wrap the package once). */
@@ -630,7 +630,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
           await fsp.mkdir(pluginsDir, { recursive: true });
           try { await moveDir(root, target); }
           catch (e) {
-            if (prev && !(await stands(target))) await moveDir(path.join(prev, 'plugin'), target).catch((x) => log.warn?.(`[plugins] ESPECIAL: ${id}: the new package could not take its place, and the one before could not be put back (${(x && x.code) || 'error'}) — it is in ${prev}`));
+            if (prev && !(await stands(target).catch(() => true))) await moveDir(path.join(prev, 'plugin'), target).catch((x) => log.warn?.(`[plugins] ESPECIAL: ${id}: the new package could not take its place, and the one before could not be put back (${(x && x.code) || 'error'}) — it is in ${prev}`));
             throw e;
           }
           if (prev) await fsp.rm(path.join(prev, MOVING), { force: true }).catch(() => { });

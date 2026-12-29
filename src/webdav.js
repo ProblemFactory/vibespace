@@ -396,7 +396,9 @@ function registerWebdav(app, { tokens }) {
 
   // lane hub-fuse-sync-guard: the share is any folder a person picked — a storage mount too — and a mounted client asks
   // continuously: every read and write below is ASYNC fs (a slow mount holds this request, never the server's loop)
-  const exists = (p) => fsp.access(p).then(() => true, () => false);
+  // …and only «there is none» is «no»: a disk that gave no answer fails the request (500). Taken for «no», a move that must not overwrite went over the file that stands there
+  const none = (e) => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'), exists = (p) => fsp.access(p).then(() => true, (e) => { if (none(e)) return false; throw e; });
+  const answered = (e) => none(e) || (!!e && ['ELOOP', 'EACCES', 'EPERM', 'ENAMETOOLONG'].includes(e.code));   // …the disk did answer, and nothing here is for this request (a link that leads to itself, a folder that is closed to VibeSpace)
   app.use('/dav', async (req, res) => {
     // ── auth: Bearer mount token (rclone) OR Basic with the token as the
     // password (macOS Finder / Windows Explorer WebDAV clients only speak
@@ -439,10 +441,11 @@ function registerWebdav(app, { tokens }) {
         try {
           const real = await fsp.realpath(probe);
           return real === tok.root || real.startsWith(tok.root + path.sep);
-        } catch { const up = path.dirname(probe); if (up === probe) return false; probe = up; }
+        } catch (e) { if (!answered(e)) return null; const up = path.dirname(probe); if (up === probe) return false; probe = up; }   // (not there yet: its folder decides; no answer: nobody knows, and the request says so)
       }
     };
-    if (!(await containedReal(target))) return res.status(403).end();
+    const unread = () => res.status(503).type('text/plain').send('the storage of this folder does not answer');
+    const inside = await containedReal(target); if (!inside) return inside === null ? unread() : res.status(403).end();
 
     const davBase = '/dav';
     const relFromRoot = path.relative(tok.root, target);
@@ -476,7 +479,7 @@ function registerWebdav(app, { tokens }) {
         }
         case 'PROPFIND': {
           let st;
-          try { st = await fsp.stat(target); } catch { return res.status(404).end(); }
+          try { st = await fsp.stat(target); } catch (e) { if (!answered(e)) throw e; return res.status(404).end(); }
           const depth = req.headers.depth === '0' ? 0 : 1;
           const out = [propfindEntry(hrefFor(davBase, relFromRoot, st.isDirectory()), path.basename(target) || '/', st)];
           if (depth === 1 && st.isDirectory()) {
@@ -484,7 +487,7 @@ function registerWebdav(app, { tokens }) {
               try {
                 const cst = await fsp.stat(path.join(target, name));
                 out.push(propfindEntry(hrefFor(davBase, path.join(relFromRoot, name), cst.isDirectory()), name, cst));
-              } catch { /* dangling entry */ }
+              } catch (e) { if (!answered(e)) throw e; }   // (a link that leads nowhere is left out; a file whose disk gives no answer is not: left out, the client takes it for deleted)
             }
           }
           res.status(207).set('Content-Type', 'application/xml; charset=utf-8');
@@ -493,7 +496,7 @@ function registerWebdav(app, { tokens }) {
         case 'HEAD':
         case 'GET': {
           let st;
-          try { st = await fsp.stat(target); } catch { return res.status(404).end(); }
+          try { st = await fsp.stat(target); } catch (e) { if (!answered(e)) throw e; return res.status(404).end(); }
           if (st.isDirectory()) return res.status(403).end(); // clients list via PROPFIND
           res.set({ 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Last-Modified': new Date(st.mtimeMs).toUTCString() });
           const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
@@ -552,7 +555,7 @@ function registerWebdav(app, { tokens }) {
           const dest = path.resolve(tok.root, '.' + (destRel || '/'));
           if (dest !== tok.root && !dest.startsWith(tok.root + path.sep)) return res.status(403).end();
           { const w = await pullRefusal(dest); if (w) return res.status(503).type('text/plain').send(w); }   // B-fcc7: a destination in a pull folder that is not mounted
-          if (!(await containedReal(dest))) return res.status(403).end();
+          const destInside = await containedReal(dest); if (!destInside) return destInside === null ? unread() : res.status(403).end();
           if (!(await exists(target))) return res.status(404).end();
           const overwrite = (req.headers.overwrite || 'T').toUpperCase() !== 'F';
           const existed = await exists(dest);

@@ -40,7 +40,7 @@ function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod 
 }
 {
   const { w, c, told, asks, from } = watch(); w.start(); await turn(); await c.go(60e3);
-  ok(asks.length === 7 && new Set(asks).size === 7 && told.length === 0 && J(w.view()) === J({ away: null, unsaved: null, back: null, net: false }), 'all is well: a look every ten seconds, each for a name nobody asked before, and nobody is told anything', { asks: asks.length, told });
+  ok(asks.length === 7 && new Set(asks).size === 7 && told.length === 0 && J(w.view()) === J({ away: null, unsaved: null, waiting: null, back: null, net: false }), 'all is well: a look every ten seconds, each for a name nobody asked before, and nobody is told anything', { asks: asks.length, told });
   const g = gate(); let sent = 0; from(() => { sent++; return g.p.then(NOT_THERE); }); await c.go(10e3); const since = c.wall; await c.go(19e3); const early = told.length; await c.go(1e3);
   ok(early === 0 && told.length === 1 && told[0].away.since === since && sent === 1, 'a look without an answer: after twenty seconds the pages are told, from the instant it was sent', { early, told, since });
   await c.go(30 * 60e3); ok(sent === 1 && told.length === 1, 'half an hour on: still that one look, and nobody was told a second time', { sent, told: told.length });
@@ -116,6 +116,11 @@ function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod 
 }
 
 {
+  // WHAT WAITS FOR IT IN MEMORY (src/server/drive-gate.js) is told of this drive alone
+  const says = (drives, at = { at: '/made-up/data' }) => J(DD.create({ dataDir: '/made-up/data', gate: { driveOf: () => at, facts: () => ({ waiting: 9, since: 1, drives }), on: () => () => { } } }).view().waiting), D1 = { at: '/made-up/data', waiting: 4, since: 7 }, D2 = { at: '/srv/mail', waiting: 5, since: 1 };
+  ok(says([D2, D1]) === J({ calls: 4, since: 7 }) && says([D2]) === 'null' && says([D2], null) === 'null', 'the calls that wait for the data folder\'s drive are told, never those of another one', [says([D2, D1]), says([D2])]);
+}
+{
   // A HANDLER THAT ENDS IN AN ERROR, too late: express closes the connection of an answer that has begun, and by then the browser asks for something else on it
   const rides = async (Mod) => {
     const express = require('express'), { w, c, from } = watch({ Mod }), app = express(), g = gate(), d = gate(); app.set('env', 'test'); app.use((req, res, next) => w.guard(req, res, next));
@@ -189,6 +194,7 @@ console.log('② THE WORDS');
   ok(said.gone === away + T && said.lands === back + T, 'while files are not saved, the drive\'s own sentence says how many, and that a restart comes too early; just back, until they have landed', said);
   ok(said.no === S1 + T && said.hangs === S1 + T && said.full === S2 + T && said.quota === S2 + T && said.still === S2 + T, 'a drive that answers and takes no change has its own sentence, a full one says what cures it', said);
   const S3 = `Some changes have not been saved since ${hm(14, 5)}: VibeSpace is not allowed to write to its own data folder. They are saved when it is.`; ok(said.owner === S3 + T, 'a file that VibeSpace may not write is no word of the drive', said.owner);
+  const w = say({ away: { since: at(14, 3) }, waiting: { calls: 26, since: at(14, 4) } }); ok(w === away + ' Reads and writes waiting for it: 26.', 'and how many reads and writes wait for it in memory', w);
   const nf = u({ code: 'ENOENT' }); ok(say({ unsaved: nf }) === null && say({ away: { since: at(14, 3) }, unsaved: nf }) === away && say({ back: { from: at(14, 3), to: at(14, 37) }, unsaved: nf }) === back, 'files whose folder was removed: that never ends while the hub runs, so nothing is said of a restart, and no line stands for it');
   ok(J([{ away: { since: 5 } }, { away: { since: 5 }, unsaved: null }, { away: null, back: { from: 5, to: 9 } }, { away: null }, null].map((v) => L.noteDataDrive(v))) === J([false, false, true, false, false]), 'the page is told once that the drive is back, and asks again then');
   // an answer that was on its way while a frame came is older than the frame; of two answers the one to the later ask counts
