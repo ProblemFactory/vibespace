@@ -1,21 +1,25 @@
 /**
  * VncManager — in-container desktop through VibeSpace's OWN auth.
  *
- * A VNC server (TigerVNC Xvnc) runs bound to LOCALHOST ONLY; browsers reach it
- * through the cookie-authenticated /api/vnc WebSocket bridge (server.js) and
- * the `desktop` window type renders it with noVNC. Single login — no second
- * password, no per-user VNC ports exposed, no -desktop subdomain.
+ * A VNC server (TigerVNC Xvnc) listens at a socket FILE of this hub's own and
+ * at no port (2026-12-29; the folder and its proof: desktop-display.js
+ * pictureFile); browsers reach it through the cookie-authenticated /api/vnc
+ * WebSocket bridge (server.js) and the `desktop` window type renders it with
+ * noVNC. Single login — no second password, no per-user VNC ports exposed, no
+ * -desktop subdomain.
  *
  * Lifecycle: lazy. Nothing runs until the first desktop window calls
  * POST /api/vnc/start. The X server + session are spawned DETACHED (setsid)
  * so an app-only VibeSpace restart (git pull → systemctl restart) does not
- * kill the desktop — on boot ensureRunning() ADOPTS whatever already listens
- * on the port. A port that is already listening is always adopted, which is
- * also the manual-test path (Xvfb+x11vnc) and the bring-your-own-VNC path
- * (e.g. KasmVNC on the same port).
+ * kill the desktop — on boot ensureRunning() ADOPTS the one that answers at
+ * this hub's file, else whatever already listens on the port. A port that is
+ * already listening is adopted, which is a Desktop started before there was a
+ * file (it keeps its port until its X server ends), the manual-test path
+ * (Xvfb+x11vnc) and the bring-your-own-VNC path (e.g. KasmVNC on that port).
+ * Nothing this hub starts listens on it any more.
  *
- * Availability = an Xvnc-style binary on PATH (Xtigervnc/Xvnc) OR the port
- * already listening. The desktop menu entry hides when unavailable, so
+ * Availability = an Xvnc-style binary on PATH (Xtigervnc/Xvnc) OR a desktop
+ * that already answers. The desktop menu entry hides when unavailable, so
  * non-desktop deployments see nothing.
  *
  * NAMES + SHUTDOWN (2026-09-25, the heavy RED on 69720f2b): `:7` and 5901 are
@@ -38,8 +42,9 @@
  * it with `-displayfd 3`, and when it is held (Xvnc exits "server already
  * active") it is started again with `-displayfd` alone — the X server picks a
  * free display itself, race-free. The display it reported is RECORDED in
- * data/vnc.json `{display, port, pid, start}`; a restart that finds the port
- * listening adopts THAT display (the desktop-singleton rung and the session
+ * data/vnc.json `{display, port, sock, pid, start}` (`port` = the configured
+ * one, the record's own name; `sock` = the file); a restart that finds it
+ * answering adopts THAT display (the desktop-singleton rung and the session
  * run on it), never the configured name.
  */
 
@@ -48,6 +53,7 @@ const path = require('path');
 const net = require('net');
 const { spawn } = require('child_process');
 const { serviceEnv } = require('./agent-env.js');
+const PA = require('./sock-path.js');   // where the picture's file lives; an address (a file or a port) in its spellings
 
 const VNC_PORT = parseInt(process.env.VIBESPACE_VNC_PORT || '', 10) || 5901;
 const VNC_DISPLAY = process.env.VIBESPACE_VNC_DISPLAY || ':7'; // the PREFERRED display (B-956d) — held ⇒ -displayfd picks one
@@ -60,9 +66,10 @@ const VNC_GEOMETRY = process.env.VIBESPACE_VNC_GEOMETRY || '1920x1080';
 // refresh: a box with no Xvnc paid two synchronous forks of the hub a minute)
 const lookup = (cmd, o) => require('./plugins/which-kept.js').whichFreshAnswer(cmd, o);   // {path, known} — known false: no reply
 
-function portListening(port, timeoutMs = 700) {
+/** Does anybody listen at `at` (a socket file, or a port of 127.0.0.1)? */
+function portListening(at, timeoutMs = 700) {
   return new Promise((resolve) => {
-    const s = net.connect({ port, host: '127.0.0.1' });
+    const s = net.connect(PA.netOf(at));
     const done = (v) => { try { s.destroy(); } catch {} resolve(v); };
     s.once('connect', () => done(true));
     s.once('error', () => done(false));
@@ -94,12 +101,14 @@ function recordedDisplay(file, port, { whole = false } = {}) {
 }
 /** B-574d (r4874): a record's KEY — what it says, its time (`at`) left out: two records with the same key are the same record */
 function recordKey(o) {
-  return JSON.stringify({ display: o.display, port: o.port, pid: o.pid || null, start: o.pid ? (o.start == null ? null : o.start) : null, ...(Array.isArray(o.sessionNoReply) && o.sessionNoReply.length ? { sessionNoReply: o.sessionNoReply } : {}) });
+  return JSON.stringify({ display: o.display, port: o.port, ...(o.sock ? { sock: o.sock } : {}), pid: o.pid || null, start: o.pid ? (o.start == null ? null : o.start) : null, ...(Array.isArray(o.sessionNoReply) && o.sessionNoReply.length ? { sessionNoReply: o.sessionNoReply } : {}) });
 }
 
 class VncManager {
   /** `display` / `port` / `xvncBin` default to the env / PATH (server.js passes none; the suites pass stand-ins). */
-  constructor({ dataDir, stopOnShutdown = false, display = VNC_DISPLAY, port = VNC_PORT, xvncBin = null, storeWriter = null, xFilesRoot = XL.X_ROOT }) {
+  constructor({ dataDir, stopOnShutdown = false, display = VNC_DISPLAY, port = VNC_PORT, xvncBin = null, storeWriter = null, xFilesRoot = XL.X_ROOT, env = process.env }) {
+    this._dataDir = dataDir; this._env = env;   // the folders its file may lie in are named by the environment (sock-path.js pictureRungs)
+    this._fileId = `desktop-${PA.rootHash(`${path.resolve(dataDir)}:${port}`)}`;   // one Desktop a data folder and configured port (the record's own key): this hub's next life finds the file by its name, another hub's never
     this._xFilesRoot = xFilesRoot;   // r7311 (lane bl-windows): where the X server's socket + lock live (X's own folder; a suite's scratch folder)
     this.afterStop = null;           // r7311: the judgement of the stopped Xvnc's own files (a promise; a suite awaits it)
     this._storeWriter = storeWriter;   // B-574d «doors-small-state» (主开发 r4867 / r4874, lane nl-mounts): the store writer vnc.json is written by (a suite's; else the process's)
@@ -108,7 +117,8 @@ class VncManager {
     this.port = port;
     this._preferred = display;
     this.display = recordedDisplay(this._stateFile, port) || display; // B-956d: a running Desktop is on the display it TOOK
-    { const r0 = recordedDisplay(this._stateFile, port, { whole: true }); this._recKey = r0 ? recordKey(r0) : null; }   // B-574d (r4874): the record on disk, the time left out
+    { const r0 = recordedDisplay(this._stateFile, port, { whole: true }); this._recKey = r0 ? recordKey(r0) : null; this._sock = r0 && PA.isPictureFile(r0.sock, this._fileId) ? r0.sock : null; }   // B-574d (r4874): the record on disk, the time left out
+    this._at = null;       // where it answered at the last look: its file, or the port (at())
     this._starting = null; // in-flight ensureRunning promise (dedupe)
     this._xvncBin = xvncBin;
     this._running = false;  // last status() answer — the desktop-app keeper's `desktop-singleton` rung reads it
@@ -121,7 +131,18 @@ class VncManager {
    *  last status() answer, refresh = a fresh probe. No auth cookie — our Xvnc
    *  runs without one (see _startSession). */
   singletonFacts() {
-    return { running: this._running, display: this.display, port: this.port, authFile: null, refresh: () => this.status() };
+    const at = this.at();
+    return { running: this._running, display: this.display, port: PA.isFileAt(at) ? null : at, sock: PA.isFileAt(at) ? at : null, authFile: null, refresh: () => this.status() };
+  }
+
+  /** Where the bridge finds the Desktop: where it answered at the last look; before any look, the file its record names, else the port. */
+  at() { return this._at || this._sock || this.port; }
+  /** Where it answers NOW: this hub's own file — the recorded one, then its name in each folder it may lie in (a record that never landed,
+   *  or one an older release wrote over) —, else the port; null = nowhere. A folder without the file answers at once. */
+  async _look() {
+    const files = [this._sock, ...PA.pictureRungs({ id: this._fileId, tmpdir: this._env.TMPDIR, xdgRuntimeDir: this._env.XDG_RUNTIME_DIR, dataDir: this._dataDir, uid: typeof process.getuid === 'function' ? process.getuid() : null, platform: process.platform }).rungs.map((r) => r.path)];
+    for (const f of new Set(files.filter(Boolean))) if (await portListening(f)) { this._sock = f; return (this._at = f); }
+    return (this._at = (await portListening(this.port)) ? this.port : null);
   }
 
   /** → {path, known}: known false = the lookup got no reply (r1381: never said as «not installed»); `fresh` = a person's Start
@@ -135,10 +156,10 @@ class VncManager {
   }
 
   async status() {
-    const running = await portListening(this.port);
+    const at = await this._look(), running = at !== null;
     this._running = running;
     const x = running ? null : await this._findXvnc();
-    return { available: running || !!(x && x.path), running, port: this.port, ...(x && !x.known ? { lookup: 'no-reply' } : {}) };
+    return { available: running || !!(x && x.path), running, port: PA.isFileAt(at) ? null : this.port, ...(x && !x.known ? { lookup: 'no-reply' } : {}) };
   }
 
   /** Start (or adopt) the desktop stack. Resolves to status(). */
@@ -149,7 +170,7 @@ class VncManager {
   }
 
   async _ensureRunning() {
-    if (await portListening(this.port)) {   // adopt — on the RECORDED display (constructor), B-956d
+    if (await this._look() !== null) {   // adopt — on the RECORDED display (constructor), B-956d
       // B-323e follow (主开发 r2262 MUST 1): a display OURS whose desktop session was not started for a no-reply — the reopen the
       // toast names runs the session's lookups again and starts it there (once it starts, never again; a second no-reply is said again).
       // r2489 (1)+(2): OURS = our X server STILL the same process (the identity stop() checks) — this hub's own spawn, or the one the
@@ -160,6 +181,9 @@ class VncManager {
     const found = await this._findXvnc({ fresh: true });
     if (!found.path) throw new Error(found.known ? 'no VNC server installed (Xtigervnc/Xvnc not on PATH)' : 'could not check whether a VNC server is installed — the lookup got no answer in time; try again');
     const xvnc = found.path;
+    const pf = await require('./desktop-display.js').pictureFile({ id: this._fileId, env: this._env, dataDir: this._dataDir });
+    if (!pf.ok) throw new Error(pf.why);
+    this._sock = pf.path;
     // the flags' reasons (-localhost, SecurityTypes None, -UseBlacklist 0) live on _spawnX
     // B-956d: the preferred display first; held ⇒ the X server picks a free one itself (-displayfd)
     let r = await this._spawnX(xvnc, this._preferred);
@@ -167,18 +191,18 @@ class VncManager {
       console.warn(`[vnc] ${this._preferred} is not free (${r.why}) — starting the Desktop on a display the X server picks (-displayfd)`);
       r = await this._spawnX(xvnc, null);
     }
-    if (!r.display) throw new Error(`VNC server failed to start (${r.why})`);
+    if (!r.display) throw new Error(`VNC server failed to start (${r.why}) — if it is too old to listen on a file, update it (TigerVNC)`);
     const x = r.child;
     this.display = r.display;
     if (x.pid) this._own = { pid: x.pid, start: procStart(x.pid), display: r.display };   // r7311: the number it took, recorded with its identity
     try { fs.writeFileSync(this._pidFile, String(x.pid)); } catch {}
     this._record(x.pid);   // B-574d (r4935): handed to the writer at once (urgent) — the start waits on no landing, whoever called it
-    // Wait for the RFB port, then start the desktop session on that display.
+    // Wait for the picture at its file, then start the desktop session on that display.
     for (let i = 0; i < 50; i++) {
-      if (await portListening(this.port)) break;
+      if (await portListening(this._sock)) break;
       await new Promise((r) => setTimeout(r, 100));
     }
-    if (!(await portListening(this.port))) throw new Error('VNC server failed to start');
+    if (await this._look() !== this._sock) throw new Error('VNC server failed to start');
     return this._sessionOn(await this._startSession());   // r2030 (3c): a bare screen says why
   }
 
@@ -219,17 +243,17 @@ class VncManager {
 
   /** Start Xvnc on `display` (null = the X server picks a free one) with `-displayfd 3`: resolves `{ child, display }`
    *  once the server wrote its display number (it is listening then), `{ display: null, why }` when it exited first
-   *  (a held display: "server already active") or never answered. -localhost + SecurityTypes None is safe BECAUSE
-   *  the only route in is the cookie-authed WS bridge; never expose the raw port. -UseBlacklist=0 is REQUIRED, not
+   *  (a held display: "server already active") or never answered. It listens at this hub's file alone (`-rfbport -1`: no port);
+   *  SecurityTypes None is safe BECAUSE the only route in is the cookie-authed WS bridge. -UseBlacklist=0 is REQUIRED, not
    *  optional: TigerVNC blacklists a source host after N unauthenticated connect-then-drop attempts (default 5,
-   *  timeout doubles each strike). EVERY connection here is 127.0.0.1 (the bridge), AND our own `portListening`
+   *  timeout doubles each strike). EVERY connection here is one caller's (the bridge), AND our own `portListening`
    *  health probe connects+immediately destroys the socket — which TigerVNC counts as a failed attempt. A few status
    *  polls poisoned the blacklist and locked the desktop out with "Too many security failures" (real report). Auth
    *  is done by the bridge, so the blacklist protects nothing and only self-DoSes. */
   _spawnX(xvnc, display) {
     const xArgs = [...(display ? [display] : []), '-displayfd', '3', '-localhost', '-SecurityTypes', 'None',
       '-UseBlacklist', '0',
-      '-rfbport', String(this.port), '-geometry', VNC_GEOMETRY, '-depth', '24'];
+      '-rfbport', '-1', '-rfbunixpath', this._sock, '-rfbunixmode', '0600', '-geometry', VNC_GEOMETRY, '-depth', '24'];
     return new Promise((resolve) => {
       let x;
       // a service's env (src/agent-env.js serviceEnv): the X server never holds the hub's secrets (lane spawn-env-census)
@@ -267,11 +291,11 @@ class VncManager {
     // next start the older record — an X server spawned just before is adopted on the older (or the preferred) display, and a
     // no-reply mark just set is lost (a reopened Desktop adopts the bare display without running the session's lookups again, until
     // its X server is started anew). A refused landing is the writer's own line and stays owed
-    const rec = { display: this.display, port: this.port, pid: pid || null, start: pid ? procStart(pid) : null, ...(Array.isArray(sessionNoReply) && sessionNoReply.length ? { sessionNoReply } : {}) };
+    const rec = { display: this.display, port: this.port, ...(this._sock ? { sock: this._sock } : {}), pid: pid || null, start: pid ? procStart(pid) : null, ...(Array.isArray(sessionNoReply) && sessionNoReply.length ? { sessionNoReply } : {}) };
     const key = recordKey(rec);
     if (key === this._recKey) return;
     this._recKey = key;
-    try { this._writer().dirty(this._stateFile, { name: 'vnc.write', urgent: true, produce: () => JSON.stringify({ display: rec.display, port: rec.port, pid: rec.pid, start: rec.start, at: Date.now(), ...(rec.sessionNoReply ? { sessionNoReply: rec.sessionNoReply } : {}) }) + '\n' }); }
+    try { this._writer().dirty(this._stateFile, { name: 'vnc.write', urgent: true, produce: () => JSON.stringify({ display: rec.display, port: rec.port, ...(rec.sock ? { sock: rec.sock } : {}), pid: rec.pid, start: rec.start, at: Date.now(), ...(rec.sessionNoReply ? { sessionNoReply: rec.sessionNoReply } : {}) }) + '\n' }); }
     catch (e) { console.warn(`[vnc] could not record the Desktop's display (${e.message}) — a restart adopts ${this._preferred}`); }
   }
   _writer() { return this._storeWriter || require('./store-writer.js').storeWriter(); }
@@ -323,8 +347,9 @@ class VncManager {
     // took at its start, under the identity recorded with it (src/x-display-leftovers.js: never a link, never a listened-on
     // socket, never a listing). A SIGTERMed Xvnc removes them itself; this takes them only when it died without doing so.
     // Asynchronous: stop() answers at once, as before (only the hub's own shutdown calls it)
-    const disp = own.display || this.display;
+    const disp = own.display || this.display, sock = this._sock;
     this.afterStop = XL.waitServerGone({ pid: own.pid, start: own.start, waitMs: VNC_STOP_WAIT_MS })
+      .then(async (st) => { if (st === 'gone' && PA.isPictureFile(sock, this._fileId)) { try { await fs.promises.unlink(sock); } catch { /* it took its file along */ } } return st; })
       .then((st) => (st === 'gone' ? XL.removeEndedDisplayFiles({ display: disp, serverPid: own.pid, serverStart: own.start, root: this._xFilesRoot })
         : { display: disp, removed: [], kept: true, said: st === 'alive' ? `display ${disp}: its Xvnc outlived ${VNC_STOP_WAIT_MS} ms — its files are its own` : `display ${disp}: kept — not read (its process table: ${String(st).slice(7)})` }))
       // r7369 (3): ONE journal line for every outcome (removed, absent, every «kept», the wait outlived)

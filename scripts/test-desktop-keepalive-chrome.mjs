@@ -60,7 +60,7 @@ const ourXvnc = () => until(() => {
   const r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'vnc.json'), 'utf8')), id = { pid: Number(r.pid), starttime: r.start };
   if (PI.aliveIdentity(id) !== true) return null;
   const a = fs.readFileSync(`/proc/${id.pid}/cmdline`, 'utf8').split('\0');
-  return /^X(tiger)?vnc$/.test(path.basename(a[0])) && a.includes(VNC_DISPLAY) && a[a.indexOf('-rfbport') + 1] === VNC_PORT ? id : null;
+  return /^X(tiger)?vnc$/.test(path.basename(a[0])) && a.includes(VNC_DISPLAY) && String(r.port) === VNC_PORT && !!r.sock && a[a.indexOf('-rfbunixpath') + 1] === r.sock ? id : null;
 }, 10000, 200);
 const { endKnown } = heldEnds((name, answer) => check(name, false, answer));
 // B-1279 / B-442c (主开发 r9074): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of what it started

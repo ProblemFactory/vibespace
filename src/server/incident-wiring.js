@@ -85,7 +85,7 @@ function _incidentServerState() {
     const d = getDesktop ? getDesktop() : null;
     if (d) {
       out.desktop = {};
-      try { const f = d.vnc.singletonFacts(); out.desktop.singleton = { running: f.running, display: f.display, port: f.port }; } catch (e) { out.desktop.singleton = 'failed: ' + e.message; }
+      try { const f = d.vnc.singletonFacts(); out.desktop.singleton = { running: f.running, display: f.display, port: f.port, atFile: !!f.sock }; } catch (e) { out.desktop.singleton = 'failed: ' + e.message; }
       try { out.desktop.apps = d.keeper.listApps().slice(0, 40); } catch (e) { out.desktop.apps = 'failed: ' + e.message; }
       try { out.desktop.streams = d.stream.stats(); } catch (e) { out.desktop.streams = 'failed: ' + e.message; }
     } else out.desktop = null;

@@ -517,7 +517,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     try { s = singleton?.() || null; } catch { s = null; }
     if (!s) return null;
     if (typeof s.refresh === 'function') {
-      try { const st = await s.refresh(); if (st && typeof st.running === 'boolean') s = { ...s, running: st.running, port: st.port || s.port }; }
+      try { const st = await s.refresh(); if (st && typeof st.running === 'boolean') s = { ...s, ...(singleton?.() || {}), running: st.running }; }   // …and where it answers now (its file, or a port): the look moves it
       catch (e) { log.warn?.(`[desktop] shared desktop probe failed (${e.message}) — using its last answer (running=${!!s.running})`); }
     }
     return s;
@@ -2047,7 +2047,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   function streamTarget(id) {
     const rec = store.apps[id];
     if (!rec) return null;
-    if (!M.capsOf(rec, backends).ownsDisplay) { let s = null; try { s = singleton?.(); } catch { s = null; } return s && s.running && rec.state === 'ready' ? { kind: M.streamKindOf(rec, backends), port: s.port, backend: rec.backend } : null; }
+    if (!M.capsOf(rec, backends).ownsDisplay) { let s = null; try { s = singleton?.(); } catch { s = null; } return s && s.running && rec.state === 'ready' ? { kind: M.streamKindOf(rec, backends), ...(s.sock ? { sock: s.sock } : { port: s.port }), backend: rec.backend } : null; }
     return M.streamTargetOf(rec);
   }
   /** Where the picture of `id` listens on this machine — for the agent's own connect step (src/agentd/agentd.js connectPicture): the hub
@@ -2182,7 +2182,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         app: partIsOurs(rec, 'app', null),
       };
       // the same READY question the bring-up asked (`probe`: the RFB banner, or xpra's HTTP answer); an older record without one is an RFB rung
-      const at = rec.sock || rec.port;
+      const at = own ? rec.sock || rec.port : shared && (shared.sock || shared.port);   // the shared desktop may have moved since
       let portOk = at ? await display.portAnswers(rec.probe || 'rfb', at, 1500) : false;
       if (portOk && own && alive.server) {
         const serverPid = rec.pids.server || rec.pids.x;

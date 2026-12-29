@@ -521,14 +521,13 @@ let n = /^:\\d+$/.test(a[0] || '') ? Number(a[0].slice(1)) : null;
 if (n !== null && fs.existsSync(lock(n))) { process.stderr.write('Server is already active for display ' + n + '\\n'); process.exit(1); }
 if (n === null) { n = 0; while (fs.existsSync(lock(n))) n++; }
 fs.writeFileSync(lock(n), String(process.pid));
-const port = Number(a[a.indexOf('-rfbport') + 1]);
-net.createServer((c) => c.end()).listen(port, '127.0.0.1', () => { if (a.includes('-displayfd')) fs.writeSync(Number(a[a.indexOf('-displayfd') + 1]), n + '\\n'); });
+net.createServer((c) => c.end()).listen(a[a.indexOf('-rfbunixpath') + 1], () => { if (a.includes('-displayfd')) fs.writeSync(Number(a[a.indexOf('-displayfd') + 1]), n + '\\n'); });
 process.on('SIGTERM', () => { try { fs.unlinkSync(lock(n)); } catch {} process.exit(0); });
 `, { mode: 0o755 });
   const net = req('net');
   // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   const started = [];
-  const mk = (M, port, display = ':7') => { const v = new M.VncManager({ dataDir, display, port, xvncBin: fake }); v._startSession = () => null; return v; };
+  const mk = (M, port, display = ':7') => { const v = new M.VncManager({ dataDir, display, port, xvncBin: fake, env: { TMPDIR: xdir } }); v._startSession = () => null; return v; };
   const locks = () => fs.readdirSync(xdir).filter((f) => /^\.X\d+-lock$/.test(f)).sort();
   try {
     // positive control: the preferred display free ⇒ it is the one taken (the historic name is kept when it can be)
@@ -549,7 +548,7 @@ process.on('SIGTERM', () => { try { fs.unlinkSync(lock(n)); } catch {} process.e
     try { require('../src/store-writer.js').storeWriter().flushSync([path.join(dataDir, 'vnc.json')]); } catch { }   // B-574d (r4935): vnc.json rides the store writer and the start waits on no landing — landed before the file is read
     const rec = (() => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'vnc.json'), 'utf8')); } catch { return null; } })();
     ok(!!st && gateOf(st.running) && v.display !== ':7' && gateOf(/^:\d+$/.test(v.display)) && v.singletonFacts().display === v.display, `the preferred :7 held ⇒ the Desktop starts on the display the X server picked (${v.display}), and the desktop-singleton rung reads it`, { st, err, display: v.display });
-    ok(!!rec && rec.display === v.display && rec.port === port && rec.pid === (v._own && v._own.pid), 'that display is RECORDED in data/vnc.json (with its port and pid)', rec);
+    ok(!!rec && rec.display === v.display && rec.port === port && rec.pid === (v._own && v._own.pid) && rec.sock === v.at() && !(await portListening(port)), 'that display is RECORDED in data/vnc.json (with its file and pid); the configured port stays shut', rec);
     // a restart (a new manager on the same data/): the recorded display is adopted, nothing new is started
     const before = locks();
     const v2 = mk({ VncManager }, port);
@@ -714,7 +713,7 @@ console.log('\nspawn-env-census: the Desktop\'s Xvnc and its session never see t
   const xdir = scratch('vncenv-x'), bin = path.join(xdir, 'bin'), saw = path.join(xdir, 'saw.jsonl');
   fs.mkdirSync(bin, { recursive: true });
   const rec = (role, body) => `#!${process.execPath}\nconst fs = require('fs'), crypto = require('crypto');\nconst sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');\nfs.appendFileSync(${JSON.stringify(saw)}, JSON.stringify({ role: ${JSON.stringify(role)}, pid: process.pid, starttime: (() => { try { const t = fs.readFileSync('/proc/self/stat', 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } })(), keys: Object.keys(process.env).sort(), sha: Object.values(process.env).map(sha), display: process.env.DISPLAY || null }) + '\\n');\nprocess.on('SIGTERM', () => process.exit(0));\n${body}\n`;
-  fs.writeFileSync(path.join(xdir, 'fake-xserver'), rec('xvnc', "const a = process.argv.slice(2); require('net').createServer((c) => c.end()).listen(Number(a[a.indexOf('-rfbport') + 1]), '127.0.0.1', () => fs.writeSync(Number(a[a.indexOf('-displayfd') + 1]), '57\\n'));"), { mode: 0o755 });
+  fs.writeFileSync(path.join(xdir, 'fake-xserver'), rec('xvnc', "const a = process.argv.slice(2); require('net').createServer((c) => c.end()).listen(a[a.indexOf('-rfbunixpath') + 1], () => fs.writeSync(Number(a[a.indexOf('-displayfd') + 1]), '57\\n'));"), { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'dbus-launch'), rec('session', 'setInterval(() => {}, 1000);'), { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'xfce4-session'), rec('xfce4-session', ''), { mode: 0o755 });
   const r8 = () => crypto.randomBytes(8).toString('hex');
@@ -727,7 +726,7 @@ console.log('\nspawn-env-census: the Desktop\'s Xvnc and its session never see t
   const runOnce = async (M, tag) => {
     fs.rmSync(saw, { force: true });
     const dataDir = scratch('vncenv-data-' + tag); fs.mkdirSync(dataDir, { recursive: true });
-    const v = new M.VncManager({ dataDir, display: ':57', port: await freePort(), xvncBin: path.join(xdir, 'fake-xserver'), stopOnShutdown: true });
+    const v = new M.VncManager({ dataDir, display: ':57', port: await freePort(), xvncBin: path.join(xdir, 'fake-xserver'), stopOnShutdown: true, env: { TMPDIR: xdir } });
     try { await v.ensureRunning(); } catch (e) { return { err: e.message }; }
     for (let i = 0; i < 100 && sawAll().length < 2; i++) await sleep(30);
     const all = sawAll();

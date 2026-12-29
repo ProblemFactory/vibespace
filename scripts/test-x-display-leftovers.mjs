@@ -67,11 +67,11 @@ fs.writeFileSync(STAND_IN, `#!${process.execPath}
 const net = require('net'), fs = require('fs'), path = require('path');
 let args = process.argv.slice(2);
 let [rootDir, n, mode, noLock] = args;
-// the Desktop's form: --root R --mode M, then the server's own [':N', '-displayfd', '3', ..., '-rfbport', P]
+// the Desktop's form: --root R --mode M, then the server's own [':N', '-displayfd', '3', ..., '-rfbunixpath', F]
 let rfb = null;
 if (rootDir === '--root') {
   rootDir = args[1]; mode = args[3]; noLock = ''; const a = args.slice(4);
-  const i = a.indexOf('-rfbport'); rfb = i >= 0 ? Number(a[i + 1]) : null;
+  const i = a.indexOf('-rfbunixpath'); rfb = i >= 0 ? a[i + 1] : null;
   n = String(a[0]).startsWith(':') ? a[0].slice(1) : String(30000 + (process.pid % 1000));
 }
 const dir = path.join(rootDir, '.X11-unix'); fs.mkdirSync(dir, { recursive: true });
@@ -80,7 +80,7 @@ if (noLock !== 'nolock') fs.writeFileSync(lock, String(process.pid).padStart(10)
 const srv = net.createServer((c) => c.end());
 srv.listen(sock, () => {
   const say = () => { try { fs.writeSync(3, n + '\\n'); } catch {} process.stdout.write('ready\\n'); };
-  if (rfb) { const t = net.createServer((c) => c.end()); t.listen(rfb, '127.0.0.1', say); } else say();
+  if (rfb) { const t = net.createServer((c) => c.end()); t.listen(rfb, say); } else say();
 });
 process.on('SIGTERM', () => {
   if (mode === 'stubborn') return;
@@ -371,13 +371,13 @@ try {
       // the Desktop's server binary: a wrapper that hands the stand-in its root and mode as its first words (vnc.js spawns it with a service env)
       const BINW = path.join(root, `desktop-server-${tag}`);
       fs.writeFileSync(BINW, `#!/bin/sh\nexec '${process.execPath}' '${STAND_IN}' --root '${R}' --mode keep "$@"\n`, { mode: 0o755 });
-      const v = new VncManager({ dataDir, display: ':41', port, xvncBin: BINW, stopOnShutdown: true, xFilesRoot: R, storeWriter: { dirty: () => {} } });
+      const v = new VncManager({ dataDir, display: ':41', port, xvncBin: BINW, stopOnShutdown: true, xFilesRoot: R, storeWriter: { dirty: () => {} }, env: { TMPDIR: root } });
       v._startSession = async () => null;   // no desktop session program: the leg is the X server's end alone
       let started = null; try { started = await v.ensureRunning(); } catch (e) { started = { error: e.message }; }
-      const premise = exists(sockOf(41)) && exists(lockOf(41));
+      const premise = exists(sockOf(41)) && exists(lockOf(41)), file = { at: v.at(), stood: exists(String(v.at())) };
       const stopped = v.stop();
       const r = await Promise.race([v.afterStop, sleep(6000).then(() => 'no answer')]);
-      return { started, premise, stopped, r };
+      return { started, premise, stopped, r, file };
     };
     const real = XL.removeEndedDisplayFiles;
     XL.removeEndedDisplayFiles = async () => ({ removed: [], socket: 'kept: cut', lock: 'kept: cut', said: 'cut' });
@@ -386,7 +386,7 @@ try {
     ok(red.premise && red.stopped === true && exists(sockOf(41)) && exists(lockOf(41)), 'RED: stop() without the call — the dead server\'s socket and lock stay (the release)', red);
     try { fs.unlinkSync(sockOf(41)); fs.unlinkSync(lockOf(41)); } catch { }
     const green = await scene('green');
-    ok(green.premise && green.stopped === true && green.r && green.r.socket === 'removed' && green.r.lock === 'removed' && !exists(sockOf(41)) && !exists(lockOf(41)), 'stop() → its server gone → its OWN socket and lock removed by the number it took', green);
+    ok(green.premise && green.stopped === true && green.r && green.r.socket === 'removed' && green.r.lock === 'removed' && !exists(sockOf(41)) && !exists(lockOf(41)) && green.file.stood && !exists(green.file.at), 'stop() → its server gone → its OWN socket and lock removed by the number it took, and the file its picture listened at', green);
   }
   console.log('⑫ the standing guard: every start of a display server under scripts/ ends SIGTERM first');
   {

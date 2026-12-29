@@ -1005,7 +1005,7 @@ const RECIPES = Object.freeze({
   shared: async (ctx) => {
     const s = await ctx.singleton();
     if (!s || !s.running) throw namedError('shared-desktop-down', 'the shared desktop is not running');
-    return { display: s.display, port: s.port, shared: true, authFile: s.authFile || null };
+    return { display: s.display, port: s.sock ? null : s.port, sock: s.sock || null, shared: true, authFile: s.authFile || null };
   },
   /**
    * ONE xpra per app session (P8-2): xpra starts its own Xvfb and is the

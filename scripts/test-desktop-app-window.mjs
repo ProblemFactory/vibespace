@@ -62,6 +62,7 @@
 // Run: node scripts/test-desktop-app-window.mjs
 import { execSync, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -210,7 +211,7 @@ const sameStart = (pid, start) => { const n = idOf(pid); return !!n && String(n.
 const ourXvnc = () => {
   let r = null; try { r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'vnc.json'), 'utf8')); } catch { return []; }
   const pid = Number(r && r.pid); if (!(pid > 1) || !r.start || !sameStart(pid, r.start)) return [];
-  try { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); return /^X(tiger)?vnc$/.test(path.basename(a[0])) && a.includes(VNC_DISPLAY) && a[a.indexOf('-rfbport') + 1] === VNC_PORT ? [pid] : []; } catch { return []; }
+  try { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); return /^X(tiger)?vnc$/.test(path.basename(a[0])) && a.includes(VNC_DISPLAY) && String(r.port) === VNC_PORT && !!r.sock && a[a.indexOf('-rfbunixpath') + 1] === r.sock ? [pid] : []; } catch { return []; }
 };
 // the processes a server started on our display (the Xvnc's session: xterm / xfce4-session …), by LINEAGE — the server's own tree, read
 // from its own /proc entries while it still runs (a detached child is its child until it ends), each one's DISPLAY read from its own
@@ -883,7 +884,7 @@ try {
   check(`the singleton Desktop window renders through the shared component — its status chip says what this box produces: ${XVNC ? `"Connected" (${path.basename(XVNC)} on PATH)` : 'the server\'s own "no VNC server installed" text (no Xvnc on PATH)'}; saw ${JSON.stringify(singleton)}`, !!singleton && (XVNC ? singleton === 'Connected' : verdictOf(/no VNC server installed/.test(singleton))), { expected, singleton });
   check('the singleton window carries the counter-zoom rule on its container', verdictOf(await p1.evalJs(`(() => { const w = [...app.wm.windows.values()].find((w) => w._isDesktop); return w.content.firstChild.style.zoom === 'calc(1 / var(--ui-scale, 1))'; })()`)));
   const vst = await p1.evalJs(`fetch('/api/vnc/status').then((r) => r.json())`);
-  check(`the singleton runs on THIS run's names (${VNC_DISPLAY} / ${VNC_PORT}), never the machine-global :7 / 5901`, String(vst.port) === VNC_PORT && VNC_DISPLAY !== ':7' && VNC_PORT !== '5901', vst);
+  check(`the singleton runs on THIS run's display (${VNC_DISPLAY}), never the machine-global :7, and at a file: no port is said, and the one it is configured with stays shut`, vst.port === null && VNC_DISPLAY !== ':7' && VNC_PORT !== '5901' && (!XVNC || await new Promise((r) => { const s = net.connect(Number(VNC_PORT), '127.0.0.1'); s.once('connect', () => { s.destroy(); r(false); }); s.once('error', () => r(true)); })), vst);
   if (!XVNC) console.log('  · SKIP the stop-at-shutdown legs: no Xtigervnc/Xvnc on PATH (nothing is started, so nothing can survive)');
   else {
     const mine = ourXvnc();

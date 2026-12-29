@@ -11,6 +11,8 @@
 //   ⑤ a picture on a port is moved onto its file under the running app: the new server first, the record on disk, then the old one ended;
 //     a move that fails, a port an older hub asked for, a server that IS the display: nothing changes
 //   ⑥ the bridge dials the file, both kinds
+//   ⑦ the shared Desktop (src/vnc.js): the one this hub starts listens at a file, is found there again by its next life (its record or no
+//     record), and a server that somebody else runs on the configured port is adopted there as ever
 // Run: node scripts/test-desktop-picture-file.mjs
 import { scratch } from './scratch.mjs';
 import fs from 'node:fs';
@@ -199,6 +201,33 @@ try {
   const xg = await view('x', hello); ok(gateOf(/hello/.test(xg.got || '')) && heard.length === 1, 'an xpra picture is relayed from its file, both ways', { xg, heard: heard.length });
   ok((await view('none')).status === 404, 'a target with neither a file nor a port is no such display (404)');
   const ep = br.streamEndpointFor(targets.v); ok(ep.local === true && ep.at === vfile && br.streamEndpointFor({ kind: 'rfb', port: 5901 }).at === 5901, 'the endpoint is the file, or the port of a picture from before', ep);
+
+  console.log('⑦ the shared Desktop');
+  const { VncManager } = require('../src/vnc.js'), SS = require('../src/server/stream-sources.js');
+  // an X server that is its own picture server: names its display on fd 3, then listens where `-rfbunixpath` says (or, as an older release started it, at `-rfbport`)
+  const XVNC = path.join(root, 'xvnc');
+  fs.writeFileSync(XVNC, `#!${process.execPath}\nconst net = require('net'), fs = require('fs'); const a = process.argv.slice(2), v = (f) => { const i = a.indexOf(f); return i < 0 ? null : a[i + 1]; };\nconst say = () => fs.writeSync(3, '4096\\n'); const s = net.createServer((c) => { c.on('error', () => { }); c.end('RFB 003.008\\n'); }); v('-rfbunixpath') ? s.listen(v('-rfbunixpath'), say) : s.listen(Number(v('-rfbport')), '127.0.0.1', say);\nprocess.on('SIGTERM', () => process.exit(0)); setInterval(() => { }, 1000);\n`, { mode: 0o755 });
+  const dd = path.join(root, 'desk'); fs.mkdirSync(dd);
+  const records = {}, store = { dirty: (f, o) => { records[f] = o.produce(); fs.writeFileSync(f, records[f]); } };
+  const dport = await D.freePort(), desk = (extra = {}) => { const m = new VncManager({ dataDir: dd, port: dport, display: ':4096', xvncBin: XVNC, xFilesRoot: root, storeWriter: store, env: { TMPDIR: root }, stopOnShutdown: true, ...extra }); m._startSession = async () => null; return m; };
+  const place = (m) => SS.create({ vnc: m, keeper: { noteInput() { }, get: () => null, streamTarget: () => null }, engine: { noteUserInput() { } } })[0].target();
+  const d1 = desk(), s1 = await d1.ensureRunning(); if (d1._own) born.push(idOf(d1._own.pid));
+  ok(s1.running === true && s1.port === null && PA.isPictureFile(d1.at(), d1._fileId) && listensOf([d1._own.pid]).tcp.length === 0 && listensOf([d1._own.pid]).unix[0] === d1.at() && JSON.stringify(place(d1)) === JSON.stringify({ kind: 'rfb', sock: d1.at() }), 'the Desktop this hub starts listens at its file and on no port; the bridge is told the file, the page neither', { s1, at: d1.at() });
+  const d2 = desk(), at0 = d2.at(), s2 = await d2.ensureRunning();
+  ok(at0 === d1.at() && s2.running === true && d2._own === null && d2.at() === d1.at() && d2.singletonFacts().sock === d1.at() && d2.singletonFacts().port === null, 'the next life of the hub knows the file from the record and adopts that Desktop', { at0, s2 });
+  fs.rmSync(path.join(dd, 'vnc.json')); const d3 = desk(), s3 = await d3.ensureRunning();
+  ok(s3.running === true && d3._own === null && d3.at() === d1.at(), 'with the record gone (never landed, or written over by an older release) it is found by its name', s3);
+  const facts = [], stale = install(DS, path.join(root, 'shared'), IS, { singleton: () => ({ running: true, display: ':4096', port: facts.length ? null : dport, sock: facts.length ? d1.at() : null, refresh: async () => { facts.push(1); return { running: true }; } }) });
+  stale._store().apps['da-shared'] = { ...M.newRecord({ id: 'da-shared', label: 's', exec: '/bin/sleep', args: [], source: 'registry', backend: 'desktop-singleton', via: 'shared', now: Date.now() }), state: 'ready', recipe: 'shared', port: dport, pids: { x: null, server: null, wm: null, app: keep(await D.spawnDetached('sleep', ['600'], { env: { PATH: '/usr/bin:/bin' }, name: 'app' }).spawned).pid } };
+  stale._store().apps['da-shared'].starts = { x: null, server: null, wm: null, app: D.procStart(stale._store().apps['da-shared'].pids.app) };
+  await stale.adoptAll(); const sh = recOf(stale, 'da-shared');
+  ok(sh.state === 'ready' && !!sh.adoptedAt && stale.streamTarget('da-shared').sock === d1.at(), 'an app on the shared Desktop is adopted where the Desktop answers NOW, not where its own record was made', { state: sh.state, err: sh.lastError, at: stale.streamTarget('da-shared') });
+  d1.stop(); await d1.afterStop;
+  ok(!fs.existsSync(d1.at()), 'stopped, its file goes with it');
+  const own = net.createServer((c) => { c.on('error', () => { }); c.end('RFB 003.008\n'); }); await new Promise((r) => own.listen(dport, '127.0.0.1', r));
+  const d4 = desk(), s4 = await d4.ensureRunning();
+  ok(s4.running === true && s4.port === dport && d4._own === null && JSON.stringify(place(d4)) === JSON.stringify({ kind: 'rfb', port: dport }), 'a VNC server that somebody runs on the configured port (or a Desktop from before the file) is adopted there, and nothing is started beside it', s4);
+  await new Promise((r) => own.close(r));
   hub.close(); hub.closeAllConnections?.(); xwss.close(); xhttp.close(); vsrv.close();
 } catch (e) { ok(false, 'the suite ran to its end', { stack: e && e.stack }); }
 finally {
