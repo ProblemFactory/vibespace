@@ -28,7 +28,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { procIds } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
-const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — a restart world reads what the last life saved
+const SWR = require('../src/store-writer.js'), { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — a restart world reads what the last life saved
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 // The negative control's patched engine is written OUTSIDE the tree
 // (scripts/mutant-copy.mjs, `require` re-bound on line 1 to the real module's
@@ -114,6 +114,10 @@ console.log('\n§3 the route over the real engine');
 {
   const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
   waitEverySave(AccountManager);
+  // THE LEDGER OF ONE LIFE IS ON DISK BEFORE THE NEXT LIFE READS IT (主开发 r19140). A charge is written half a second after it is made, by the store writer, and the restarts here gave it 600 ms by the clock: where the
+  // storage took more than the tenth of a second left, the next engine read a ledger without the charge (S53 on a hosted machine: «engine ledger 0≠1»). A hub that is stopped writes it before it ends
+  // (server.js: the guard's stop, then the writer's exit flush). What the old life owes is written here, ledger and marker; what cannot be is no restart, and said by its name
+  const ledgerLanded = (w) => { for (const f of ['spend-budget.json', 'spend-budget.born.json'].map((x) => path.join(w.root, 'data', x))) { const left = SWR.storeWriter().flushSync([f], { waitedBy: 'a suite: the next life reads the ledger' }).left.find((x) => x.file === f); if (left) throw new Error(`${path.basename(f)} was not written before the restart (${left.why})`); } };
   const engMod = require(path.join(REPO, 'src/server/usage-pool-engine.js'));
   const { registerResetCreditRoutes } = require(path.join(REPO, 'src/routes/reset-credit.js'));
   const roots = [];
@@ -1209,7 +1213,7 @@ console.log('\n§3 the route over the real engine');
             // THE DEATH: the old engine's timers never run again (a process that died has none) — else its ack / floor timer
             // would settle the open record and persist it before the "new" engine reads the file (a harness artefact)
             for (const t of cur.eng._resetCreditTries.values()) for (let x = t; x; x = x.prior) { try { clearTimeout(x.ackTimer); clearTimeout(x.timer); } catch { } }
-            await sleep(600); // the spend guard flushes its ledger 500 ms after a charge — the next engine reads it from disk
+            await sleep(600); ledgerLanded(cur); // the spend guard writes its ledger 500 ms after a charge — the next engine reads it from disk
             cur = world({ root: cur.root, credits: null, engine: engP, ackMs: engAck, sends: false, todos: { add: () => ({ id: 'ut-p' }) } }); cur.s1.stubHold = hold(n);
             const st = RC.attemptStep(T, { type: kind, now: Date.now() }, o()); T = st.t; ledger0 = cur.charged() - (st.effects.charge ? 1 : 0); tableCharges = st.effects.charge ? 1 : 0;
           }
@@ -1311,7 +1315,7 @@ console.log('\n§3 the route over the real engine');
       // THE RESTART: a new engine over the same root; the old one's timers never run again (a dead process has none)
       // the For-you box is first asked during the new engine's first preview, INSIDE world(): it names w2 only once w2 exists (it threw
       // «Cannot access 'w2' before initialization» there, the engine logged «could not file the For-you notice» and filed at a later preview)
-      const boot4 = (engine) => async (w, o = {}) => { w.killTimers(); await sleep(600); let w2 = null, filed = false; const todos = { add: () => { filed = true; if (w2) w2.tornFiled = true; return { id: 'ut-r4' }; } }; w2 = world({ root: w.root, credits: null, acct: w.A, engine, ...w.opts, ...o, todos }); if (filed) w2.tornFiled = true; return w2; };
+      const boot4 = (engine, ends = ledgerLanded) => async (w, o = {}) => { w.killTimers(); await sleep(600); ends(w); let w2 = null, filed = false; const todos = { add: () => { filed = true; if (w2) w2.tornFiled = true; return { id: 'ut-r4' }; } }; w2 = world({ root: w.root, credits: null, acct: w.A, engine, ...w.opts, ...o, todos }); if (filed) w2.tornFiled = true; return w2; };
       const depsFor = (engine = engMod) => ({ world: (o) => world({ engine, ...o }), stubEnv: stubEnv4, STUB, RC, until, past: past4, boot: boot4(engine), quietly: quietly4, sleep, makeTorn });
       const rows = await runScenarios(depsFor());
       for (const r of rows) ok(`r4 T1 ${r.id}: ${r.title}`, gateOf(r.agree.engine) && gateOf(r.agree.table) && verdictOf(r.agree.oracle), (r.why.join('; ') || '') + ' | chain ' + r.chain);
@@ -1365,6 +1369,15 @@ console.log('\n§3 the route over the real engine');
         ok('r6085: S34 under the SAME hold with the cure (the helper\'s own attempt keeps the product\'s order: its wall inside the ack window) — the hold ran its whole span, the scene judged after it, and engine, table and oracle agree',
           !!r34c && cured34.hs.length === 1 && cured34.hs[0].end - cured34.hs[0].at >= START_MS && cured34.judgedAt > cured34.hs[0].end && gateOf(r34c.agree.engine) && gateOf(r34c.agree.table) && verdictOf(r34c.agree.oracle),
           r34c ? holdSaid(cured34) + ' | ' + (r34c.why.join('; ') || 'agreed') + ' | chain ' + r34c.chain : 'no row'); }
+      // ── 主开发 r19140: S53'S RACE PLACED BY A HOLD (the hosted run 52444120953, red on try 1). The ledger's write is asked for three seconds after the charge, not half a one: the restart that waits 600 ms by the clock reads a
+      // ledger without it, RED at will; with the old life's write landed the same scene agrees, and so it does where that life ends as a stopped hub's does (the guard's own stop first) ──
+      { const W = SWR.storeWriter(), dirty0 = W.dirty; let asked = 0;
+        W.dirty = (file, o = {}) => { const held = o.name === 'spend-budget.write'; if (held) asked++; return dirty0(file, held ? { ...o, debounceMs: 3000 } : o); };
+        const run53 = async (ends) => (await runScenarios({ ...depsFor(), boot: boot4(engMod, ends) }, { only: ['S53'] }))[0] || null, says = (r) => (r ? (r.why.join('; ') || 'agreed') + ' | chain ' + r.chain : 'no row'), whole = (r) => !!r && r.agree.engine && r.agree.table && r.agree.oracle;
+        let old53 = null, cured53 = null, stop53 = null;
+        try { old53 = await run53(() => { }); cured53 = await run53(ledgerLanded); stop53 = await run53((w) => { w.eng.spendGuard.stop(); ledgerLanded(w); }); } finally { W.dirty = dirty0; }
+        ok('r19140 RED (the restart as it was, the ledger\'s write HELD): the next engine reads a ledger without the charge, though the attempt says that it was charged', asked > 0 && !!old53 && !old53.agree.engine && gateOf(old53.why.some((x) => /engine ledger 0≠1/.test(x))) && old53.chain === 'settled:unanswered:C:not-landed', says(old53));
+        ok('r19140: S53 under the SAME hold, the old life\'s ledger landed before the next one reads it, and one that ended as a stopped hub does: engine, table and oracle agree', whole(cured53) && whole(stop53), says(cured53) + ' || ' + says(stop53)); }
       const agreed = rows.filter((r) => r.agree.engine && r.agree.table && r.agree.oracle).length;
       // verify r5: ≥ 44 — thirteen scenarios from the pool's reality (a grant between the send and the reading, the carried cache
       // file, a late record, a pool move, a lagging slot, keys crossing, the read-first seam, a replayed answer)
@@ -1676,7 +1689,7 @@ console.log('\n§4d a press that straddles a restart, the two clocks, two conver
   const J = []; const jl = (fn) => { const o = console.log; console.log = (...a) => J.push(a.join(' ')); try { return fn(); } finally { console.log = o; } };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const rec = (t) => t && ({ phase: RC.phaseOf(t), outcome: t.outcome, sent: !!t.sentAt, charged: !!t.charged, readFirst: t.readFirst === true, revived: !!t.revivedAt, reopened: !!t.reopenedAt, settled: t.settled && t.settled.how });
-  const bootW = async (w, engine) => { w.killTimers(); await sleep(600); return world({ engine, root: w.root, credits: null, acct: w.A, ...w.opts }); };
+  const bootW = async (w, engine) => { w.killTimers(); await sleep(600); ledgerLanded(w); return world({ engine, root: w.root, credits: null, acct: w.A, ...w.opts }); };
   const press = (w) => { const pv = w.call('GET', w.A).body; return jl(() => w.call('POST', w.A, { body: { sessionId: 'cx1', expect: { resetsAtSec: pv.resetsAtSec } } })); };
   // ② the restart BEFORE the wrapper's push: the boot revives the record unknown + charged (S10); then the push reaches the new engine
   const legPush = async (engine, { slow = false, sends = true, stand = 0 } = {}) => { J.length = 0; const w = world({ engine }); w.s1.stubHold = true; press(w); const key = w.keyOf(0); const held = w.held().splice(0);
@@ -1747,7 +1760,7 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
   const until = async (pred, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (pred()) return true; await sleep(40); } return false; };
   const rec = (t) => t && ({ phase: RC.phaseOf(t), outcome: t.outcome, sent: !!t.sentAt, charged: !!t.charged, revived: !!t.revivedAt, reopened: !!t.reopenedAt, guessed: t.sentGuessed === true, settled: t.settled && t.settled.how });
   const block = (w) => RC.attemptBlock(w.tries(), { now: Date.now() });
-  const bootW = async (w, engine, over = {}) => { w.killTimers(); await sleep(600); return world({ engine, root: w.root, credits: null, acct: w.A, ...w.opts, ...over }); };
+  const bootW = async (w, engine, over = {}) => { w.killTimers(); await sleep(600); ledgerLanded(w); return world({ engine, root: w.root, credits: null, acct: w.A, ...w.opts, ...over }); };
   const press = (w, sid = 'cx1') => { const pv = w.call('GET', w.A, { query: { sessionId: sid } }).body; return jl(() => w.call('POST', w.A, { body: { sessionId: sid, expect: { resetsAtSec: pv.resetsAtSec } } })); };
   const age = (t, ms) => { for (const k of ['at', 'sentAt', 'goAt', 'outcomeAt', 'revivedAt']) if (t[k]) t[k] -= ms; };
   // ① TWO identical pushes for one revived press (a duplicated stream): the first gets the yes, every later one «no, answered» (r15989: the
