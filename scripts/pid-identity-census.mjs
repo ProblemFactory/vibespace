@@ -7,7 +7,10 @@
 //   scan      — the pid was read from a FRESH /proc / pgrep / cmdline scan in the same pass (`guard` = that scan)
 //   handle    — the pid is this process's own ChildProcess handle (`guard` = the handle text on the line)
 //   self      — process.pid
-//   probe     — an existence probe whose answer never feeds a signal (display / a liveness wait)
+//   probe     — an existence probe whose answer never feeds a signal (display / a liveness wait). It asks beside the signal whether the program has ENDED
+//               (hasEnded, vs_ended), in its own function, or its row says «ENDED: why not» (主开发 r19368). THE LIMIT: this sees who SIGNALS. A place that
+//               takes a start alone for a life (no state asked), that asks whether the folder /proc/<pid> stands, or that goes by sameProcess (one that
+//               has ended is the same process still) is quiet here: test-pid-identity holds the ones there are, each by a leg
 //   user      — the owner named the pid in the process panel (his explicit kill)
 //   legacy    — RETIRED (B-0bd4 U2, 主开发 r6722 / r6855): a birth-LESS record is never signalled anywhere (the keeper's last cmdline
 //               rung left with U2) — a row of this kind is RED, dated or not
@@ -50,7 +53,7 @@ export const ROWS = [
   [CI, 'process.kill(o.pid, sig)', 'starttime', 'sameProcess\\(o,', 'the reaper\'s victims (own copy: rows from the same /proc pass; a starttime-less row is never signalled, said — B-5ee1)'],
   [CI, 'const alive = (pid) => { try { process.kill(pid, 0)', 'probe', 'the reaper\'s liveness wait — ENDED: the reaper\'s wait is bounded, and a lock\'s record names its command line, which one that has ended has not', 'nothing'],
   ['src/agentd/stream-screen.js', 'try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === \'EPERM\'); }', 'probe', 'lane machine-needs-at-pairing pick 2: is the ffmpeg fetch still running (its PowerShell\'s pid in ffmpeg.fetching, written within 2 h) — the answer only holds the hub\'s install slot; a recycled pid reads ALIVE (fail closed: the hub\'s own bound frees the slot) — ENDED: Windows alone: a process there has no such state', 'nothing'],
-  ['src/server/conversation-deliver.js', 'try { process.kill(n, 0); return !require(', 'probe', 'lane queued-is-not-woke: a held frame\'s wrapper pid (its own sidecar) at the boot sweep — a recycled pid reads ALIVE, which keeps the frame and its unit counted (fail closed); only a DEAD pid lets the hub settle it', 'nothing'],
+  ['src/server/conversation-deliver.js', 'try { process.kill(n, 0); return stands(); }', 'probe', 'lane queued-is-not-woke: a held frame\'s wrapper pid (its own sidecar) at the boot sweep — a recycled pid reads ALIVE, which keeps the frame and its unit counted (fail closed); only a DEAD pid lets the hub settle it', 'nothing'],
   [CI, "process.kill(-old.pid, 'SIGTERM')", 'scan', 'looksLikeHeavyRun\\(old\\.pid\\)', 'a superseded heavy run (lock record, its cmdline read now)'],
   // B-0bd4 U1: the interrupt's birth-less SIGINT rung RETIRED (src/adapters/claude-code.js) — no birth: the second step is withheld and SAID once
   [AG, 'let alive = false; try { process.kill(pid, 0)', 'probe', 'a claude lock pid — discovery liveness — ENDED: pidLooksClaude beside it: one that has ended has no command line', 'nothing'],
@@ -189,7 +192,9 @@ export const RECORDS = [
 
 const strip = (l) => l.replace(/\s\/\/\s.*$/, '');
 /** files: [[repoRelPath, text]] → { rows: [printable], red: [], dead: [], counts: {kind: n} } */
-const ENDED_ASKED = /\bhasEnded\(|\bvs_ended\b|\bendedRow\(|\[ZXx\]/;
+const ENDED_ASKED = /\bhasEnded\(|\bvs_ended\b|\bendedRow\(|\[ZXx\]/, FN_EDGE = /^\}|^\s*(?:async\s+)?function\b|^\s*(?:const|let)\s+\w+\s*=\s*(?:async\s*)?\(?[\w\s,]*\)?\s*=>/;
+/** the five lines from a probe on, or fewer: to the end of its function, or to the next one's head */
+const probeReach = (lines, i) => { const l = lines.slice(i, i + 5), e = l.findIndex((x, k) => k > 0 && FN_EDGE.test(x)); return (e < 0 ? l : l.slice(0, e)).filter((x) => !COMMENT.test(x)).map(strip).join('\n'); };
 export function judgeCensus(files, rows = ROWS) {
   const used = new Map(), red = [], out = [];
   const byFile = new Map();
@@ -208,7 +213,7 @@ export function judgeCensus(files, rows = ROWS) {
       if (kind === 'identity' || kind === 'starttime' || kind === 'scan' || kind === 'legacy') proven = new RegExp(g).test(lines.slice(Math.max(0, i - win), i + 1).join('\n'));
       else if (kind === 'handle' || kind === 'self') proven = line.includes(g);
       // 主开发 r19368: a number answers signal 0 after its program has ended, for good where nobody collects it: a probe asks the state beside it, or its row says why it need not
-      if (kind === 'probe' && !ENDED_ASKED.test(lines.slice(i, i + 5).filter((l) => !COMMENT.test(l)).map(strip).join('\n')) && !/ENDED: \S/.test(g)) red.push(`${f}:${i + 1} ASKS BY SIGNAL NOUGHT ALONE (hasEnded beside it, or «ENDED: why not» in its row): ${line.trim().slice(0, 100)}`);
+      if (kind === 'probe' && !ENDED_ASKED.test(probeReach(lines, i)) && !/ENDED: \S/.test(g)) red.push(`${f}:${i + 1} ASKS BY SIGNAL NOUGHT ALONE (hasEnded beside it, or «ENDED: why not» in its row): ${line.trim().slice(0, 100)}`);
       if (!proven) red.push(`${f}:${i + 1} PROOF MISSING (${kind}: ${g}): ${line.trim().slice(0, 100)}`);
       out.push(`${f}:${i + 1} → ${signals} → ${kind}${kind === 'probe' || kind === 'unknown' || kind === 'user' ? ' (' + g + ')' : kind === 'legacy' ? ' (' + legacyWhy + ')' : ''}`);
     });

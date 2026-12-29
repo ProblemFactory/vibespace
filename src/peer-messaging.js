@@ -88,7 +88,8 @@ function isSocket(p) {
 }
 /** this machine's facts for registryIdentityOk (one per lookup) */
 function liveProbe() {
-  return { hasProc: PI.hasProc(), starttime: (pid) => (PI.hasEnded(pid) ? null : PI.starttimeOf(pid)), alive: pidAlive, isSocket };
+  const starttime = (pid) => { const r = PI.statRest(pid); return r && r[19] && !PI.endedRow(r) ? Number(r[19]) : null; };   // one that has ended is not there
+  return { hasProc: PI.hasProc(), starttime, alive: pidAlive, isSocket };
 }
 
 // THE CHOICE RULE: EVERY record of the session id is judged. A conversation resumed after a crash or a reboot has more
