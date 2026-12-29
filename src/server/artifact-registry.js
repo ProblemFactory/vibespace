@@ -56,7 +56,7 @@ function configure(d = {}) {
   deps = { ...deps, ...d };
   try { normalizers().setArtifactStoreSource(storeRowsOf); } catch (e) { deps.log.warn?.(`[artifacts] store-rows seam not set: ${e.message}`); }
   try { normalizers().setArtifactServiceSource(servicesOf); } catch (e) { deps.log.warn?.(`[artifacts] service-rows seam not set: ${e.message}`); }
-  try { normalizers().setArtifactHelperSource(helperOps, helperPrefetch); } catch (e) { deps.log.warn?.(`[artifacts] helper seam not set: ${e.message}`); }
+  try { normalizers().setArtifactHelperSource(helperOps, helperPrefetch, learnHelpers); } catch (e) { deps.log.warn?.(`[artifacts] helper seam not set: ${e.message}`); }
   try { normalizers().setArtifactPersistSink((s) => persistSoon(s, 0)); } catch (e) { deps.log.warn?.(`[artifacts] persist seam not set: ${e.message}`); }
   try { normalizers().setArtifactQuoteSource(askIdOf); } catch (e) { deps.log.warn?.(`[artifacts] quote seam not set: ${e.message}`); }
   return api;
@@ -354,7 +354,8 @@ const helperSettled = (session) => Promise.resolve(session && session._helperArt
  *  looks through the conversation's subagents folder: that folder is listed at most ONCE for the whole walk (`looked` — every record here is
  *  past), whatever number of helpers the history names. */
 const NO_FILES = Object.freeze([]);
-/** `runs` (E8 unit 11): the helpers started before these records, in a list whose first part was walked already. `above`: asked for what stands above an open list (learnAbove), which no window waits for */
+/** `runs` (E8 unit 11): the helpers started before these records, in a list whose first part was walked already. `above`: asked for what stands above an open list (learnAbove), which no window waits for; 'whole': …and nobody asks again, so every transcript is read before it answers.
+ *  `behind` in the answer (row B-512b: a harness's word `helperFilesBehind`): NOTHING was waited for, what is kept of the last reads was folded, and whoever draws a list that goes on learns the rest behind it (learnHelpers) */
 async function helperPrefetch(session, records, { runs = new Map(), above = false } = {}) {
   const h = session && harnessHooks(session);
   if (!h || !Array.isArray(records) || (session.host && session.host !== 'local')) return null;
@@ -379,7 +380,7 @@ async function helperPrefetch(session, records, { runs = new Map(), above = fals
   if (!names.size && !looks.length) return { files, ops: got, left: 0, done: Promise.resolve() };
   // r1384 (1): the reads a history open awaits take the person's share too (never a crawl behind two live folds); once the open's
   // bound is over nobody waits on them: the rest is read in the background's share
-  const fg = { on: true };
+  const fg = { on: above !== 'whole' }, behind = !above && h.helperFilesBehind === true;
   let timer = null, over = false;   // over: the bound is, and what the history is told by then stands
   const read = async (file) => { if (!got.has(file)) got.set(file, await helperFileOps(h.artifactsOf, file, fg, dates.get(file))); };
   for (const l of looks) l.named.then((list) => { l.home = true; if (over || !list.length) return; files.set(l.rec, list); for (const { file } of list) names.add(file); });
@@ -387,7 +388,7 @@ async function helperPrefetch(session, records, { runs = new Map(), above = fals
     for (const file of [...names]) await read(file);
     for (const { named } of looks) for (const { file } of await named) await read(file);   // each list is read as it lands, never behind the looks after it
   })().catch(() => { });
-  const late = await Promise.race([done.then(() => false), new Promise((r) => { timer = setTimeout(() => r(true), HELPER_PREFETCH_MS); })]);
+  const late = behind ? true : above === 'whole' ? await done.then(() => false) : await Promise.race([done.then(() => false), new Promise((r) => { timer = setTimeout(() => r(true), HELPER_PREFETCH_MS); })]);
   clearTimeout(timer); fg.on = false; over = true;
   const now = late ? new Map(got) : got, unlooked = looks.filter((l) => !l.home).length, unread = names.size - now.size, left = unlooked + unread;
   if (late) {   // what was not asked in time stands as it was last: an end not looked up by the last list of its folder, a transcript by its last read
@@ -395,12 +396,12 @@ async function helperPrefetch(session, records, { runs = new Map(), above = fals
     for (const l of looks) if (!l.home) { const list = helperFilesOf(session, l.rec, { runs: state.runs, kept: true }); if (Array.isArray(list) && list.length) { files.set(l.rec, list); for (const { file } of list) last.add(file); } }
     for (const file of last) if (!now.has(file) && _helperOps.has(file)) now.set(file, _helperOps.get(file).ops);
   }
-  if (left) {
+  if (left && !behind) {
     _helperStats.left += left;
     const before = [unlooked && `${unlooked} of ${looks.length} ended helpers or workflows were looked up`, unread && `${unread} of ${names.size} helper transcripts were read`].filter(Boolean).join(' and ');
     deps.log.log?.(`[artifacts] ${session.claudeSessionId || session.backendSessionId || '?'}: ${above ? `what stands above its list was told before ${before}` : `the history opened before ${before}`} (${HELPER_PREFETCH_MS} ms) — the rows the conversation kept stand; the looks and the reads go on, the next open folds what they brought`);
   }
-  return { files, ops: now, left, done };
+  return { files, ops: now, left, done, behind };
 }
 /** THE REBUILD'S FOLD (sync): the ops a record that ENDS a helper brings — from `read` (helperPrefetch's), never from the disk. */
 function helperOps(session, record, state = { runs: new Map(), seen: new Set() }, read = null) {
@@ -423,6 +424,13 @@ async function learnAbove(session, made, same) {
   persistSoon(session);
   tellChanged(session, { above: true });
   return true;
+}
+
+/** WHAT HELPERS WROTE THAT ENDED BEFORE A LIST WAS DRAWN, LEARNED BEHIND IT (row B-512b): `asks` = the records that ended them. By the same fold and the same merge: a file of that day is in the list of files with its counts, no
+ *  card is laid at the chat's end, nothing opens by itself, and a file that was kept is not counted twice. Never rejects */
+async function learnHelpers(session, asks, same) {
+  try { return asks.length ? await learnAbove(session, { rows: {}, asks, whole: true }, same) : false; }
+  catch (e) { deps.log.warn?.(`[artifacts] what earlier helpers wrote was not learned: ${(e && e.code) || 'an error'}`); return false; }
 }
 
 // ── THE HAND-OVER (lane artifacts-handover) — a helper CONVERSATION's own rows → its upstream conversation ──
@@ -733,5 +741,5 @@ function hostNamesOf(ids) {
 }
 function mount(app) { app.get('/api/artifacts', (req, res) => res.json(listFor(req.query && req.query.sessionId))); return api; }
 
-const api = { configure, mount, listFor, observe, learnAbove, helperOps, helperPrefetch, helperSettled, helperReadStats, _setHelperPrefetchMsForTest, _setHelperClockForTest, _pacerForTest: pacer, _helperShareForTest: () => ({ fgLive: _fgLive, fgOpen: _fgOpen, bgBudget: bgBudget() }), handover, judgeAsk, presentAsk, ownerOf, holdersOf, noteEdit, touch, notePage, noteDesign, noteUploads, storeRowsOf, servicesOf, noteService, noteForwards, DOC_EDIT_FROM };
+const api = { configure, mount, listFor, observe, learnAbove, learnHelpers, helperOps, helperPrefetch, helperSettled, helperReadStats, _setHelperPrefetchMsForTest, _setHelperClockForTest, _pacerForTest: pacer, _helperShareForTest: () => ({ fgLive: _fgLive, fgOpen: _fgOpen, bgBudget: bgBudget() }), handover, judgeAsk, presentAsk, ownerOf, holdersOf, noteEdit, touch, notePage, noteDesign, noteUploads, storeRowsOf, servicesOf, noteService, noteForwards, DOC_EDIT_FROM };
 module.exports = api;

@@ -78,6 +78,7 @@ function homeOf(session, { dataDir = null, stat = true } = {}) { // stat false (
 // for every reader of the conversation; a live session holds its own references too (session._agyCards). What a session was
 // SHOWN — the card's form, the sub steps fed — is its own (session._agySeen: toolCallId → {sig, fed}).
 const cardCache = new Map(), cardsInflight = new Map();
+const cardsFailed = new Set();   // the rows whose last call failed: nothing is known of them yet, so they are «being read» still (row B-512b)
 const cardKey = (session, id) => `${accountOf(session) || ''}\0${id}`;
 const memoOf = (session) => session._agyCards || (session._agyCards = new Map());
 const seenOf = (session) => session._agySeen || (session._agySeen = new Map());
@@ -142,7 +143,7 @@ async function refreshAsync(session, spawns, { dataDir = null, now = Date.now(),
     const chunk = want.slice(Math.max(0, end - CARD_CHUNK), end), keys = chunk.map((sp) => cardKey(session, sp.toolCallId));
     const p = askCards(session, chunk, { home, now, log, pool }).then((ok) => { if (!ok && stats) stats.failed = (stats.failed || 0) + 1; return ok; });
     for (const k of keys) cardsInflight.set(k, p);
-    const done = () => { for (const k of keys) if (cardsInflight.get(k) === p) cardsInflight.delete(k); };
+    const done = (ok) => { if (cardsFailed.size > CARD_CACHE_MAX) cardsFailed.clear(); for (const k of keys) { if (cardsInflight.get(k) === p) cardsInflight.delete(k); if (ok === true) cardsFailed.delete(k); else cardsFailed.add(k); } };
     p.then(done, done);
     waits.push(p);
   }
@@ -226,22 +227,38 @@ const readInPlace = () => !!(_pool && _pool.inPlace);
 const isLive = (session) => typeof session._acpLate === 'function';
 /** a live row younger than LIVE_AFTER_MS is its wrapper's own to card (never two writers of one card), or the turn end's */
 const youngRow = (session, sp, now) => { const t = Date.parse(sp.ts || ''); return isLive(session) && Number.isFinite(t) && now - t < LIVE_AFTER_MS; };
-/** What a drawn list is told of one start: its card (`past`: of a helper that ran before the list was drawn, so what it wrote is no birth now:
- *  acp-events routeLate), and — where a live conversation's late road takes them — the steps not fed yet */
-function lateRecords(session, e) {
-  const seen = seenOf(session), was = seen.get(e.toolCallId), fed = Math.max((was && was.fed) || 0, 0);
-  seen.set(e.toolCallId, { sig: sigOf(e), fed: Math.max(fed, e.subs.length) });
-  const card = { ...e.card, past: true };
-  if (isLive(session)) return [card, ...e.subs.slice(fed)];
-  seedSubs(session, e);
-  return [card];
+/** Is the card of this start still to be read: a call for it is out, the last one failed, or answered without a read it could go by? */
+function stillRead(session, id) {
+  const k = cardKey(session, id), e = cardOf(session, id);
+  return cardsInflight.has(k) || (!(e && e.card) && (cardsFailed.has(k) || !!(e && !e.neg)));
+}
+/** What a drawn list is told of one start: its card and the steps not fed yet, all `past` (row B-512b): of a helper that ran before the list was
+ *  drawn, so its steps are no news on its card, and what it wrote is no birth (acp-events routeLate). `list` false: a window's own rows, which
+ *  the conversation's list may not have — what that one was shown stays as it is, and the steps wait where a card opens them */
+function lateRecords(session, e, list) {
+  const seen = seenOf(session), was = seen.get(e.toolCallId), fed = (was && was.fed) || 0, card = { ...e.card, past: true }, routed = list && isLive(session);
+  if (!routed) seedSubs(session, e);
+  seen.set(e.toolCallId, { sig: list ? sigOf(e) : (was && was.sig) || '', fed: Math.max(fed, e.subs.length) });
+  return routed ? [card, ...e.subs.slice(fed).map((r) => ({ ...r, past: true }))] : [card];
+}
+/** THE CARDS OF A WINDOW's OWN ROWS (row B-512b; the descriptor's store.cardsFor): the starts it names by their calls are asked for (kept, being
+ *  read, or anew) → the records of those rows alone, each with the word that its card is being read, for a list that waits for them (lateCards) */
+async function cardsFor(session, calls, opts = {}) {
+  const ids = [...new Set((Array.isArray(calls) ? calls : []).slice(0, MAX_SPAWNS).map(String))].map((id) => /^([0-9a-f-]{36}):(\d{1,6})$/i.exec(id)).filter((m) => m && AS.isId(m[1]));
+  if (!ids.length) return [];
+  const conv = convIdOf(session);
+  if (conv) await warmHistory(conv, { session });   // a start's time and what it was asked stand in the conversation's own transcript
+  const e = historyOf(session), known = new Map([...(e && conv ? keptSpawns(e, conv) : []), ...spawnsOf(session)].map((sp) => [sp.toolCallId, sp]));
+  const starts = ids.map((m) => known.get(m[0]) || { toolCallId: m[0], parentId: m[1], step: Number(m[2]), ts: null });
+  refreshAsync(session, starts, opts);
+  return starts.flatMap((sp) => [rowOfStart(sp, sp.ts), { ts: sp.ts, type: 'acp', kind: 'subagent_reading', toolCallId: sp.toolCallId, reading: true, start: sp }]);
 }
 /** THE CARDS BEHIND THE HISTORY (row B-512b; the descriptor's store.lateCards). `awaited()` = the starts a drawn list still waits for
  *  (AcpMessageManager cardsAwaited), null when nobody shows that list any more; `route(records)` = its late road. Each is told as the call that
- *  reads it answers: the card, or that there is none («not found»: the mark goes). A call that FAILED is made ONCE more, CARDS_RETRY_MS later,
- *  and the row says «being read» until then; after that the mark goes too. What came by another road meanwhile (the wrapper's own card, a turn's
- *  end) is awaited no more, so it is never drawn a second time. → is anything awaited? Never throws. */
-function lateCards(session, { awaited, route, retryMs = CARDS_RETRY_MS, ...opts } = {}) {
+ *  reads it answers: the card, or that there is none («not found»: the mark goes). A call that FAILED, before the list was drawn or after, is
+ *  made ONCE more, CARDS_RETRY_MS later, and the row says «being read» until then; after that the mark goes too. What came by another road
+ *  meanwhile (the wrapper's own card, a turn's end) is awaited no more, so it is never drawn a second time. → is anything awaited? Never throws. */
+function lateCards(session, { awaited, route, list = true, retryMs = CARDS_RETRY_MS, ...opts } = {}) {
   const first = (session && awaited()) || [];
   if (!first.length) return false;
   const tell = (starts, last) => {
@@ -249,8 +266,8 @@ function lateCards(session, { awaited, route, retryMs = CARDS_RETRY_MS, ...opts 
     for (const sp of starts) {
       if (!open.has(sp.toolCallId)) continue;
       const e = cardOf(session, sp.toolCallId);
-      if (e && e.card) recs.push(...lateRecords(session, e));
-      else if (last || (e && e.neg)) recs.push({ type: 'acp', kind: 'subagent_reading', toolCallId: sp.toolCallId, reading: false });
+      if (e && e.card) recs.push(...lateRecords(session, e, list));
+      else if (last || (e && e.neg && !stillRead(session, sp.toolCallId))) { cardsFailed.delete(cardKey(session, sp.toolCallId)); recs.push({ type: 'acp', kind: 'subagent_reading', toolCallId: sp.toolCallId, reading: false }); }
       else again.push(sp);
     }
     if (recs.length) route(recs);
@@ -314,7 +331,7 @@ function withCards(session, records) {
   const starts = new Map([...spawns, ...byLine.anchors.values()].map((sp) => [sp.toolCallId, sp]));
   const got = new Map(refresh(session, [...starts.values()]).map((e) => [e.toolCallId, e]));
   const out = [], seen = seenOf(session), now = Date.now();
-  const reading = (id, ts) => { const sp = starts.get(id); if (sp && cardsInflight.has(cardKey(session, id)) && !youngRow(session, sp, now)) out.push({ ts, type: 'acp', kind: 'subagent_reading', toolCallId: id, reading: true, start: sp }); };
+  const reading = (id, ts) => { const sp = starts.get(id); if (sp && stillRead(session, id) && !youngRow(session, sp, now)) out.push({ ts, type: 'acp', kind: 'subagent_reading', toolCallId: id, reading: true, start: sp }); };
   for (let i = 0; i < records.length; i++) {
     const r = records[i];
     if (byLine.folded.has(i)) continue;   // a start's second line: never drawn
@@ -749,6 +766,6 @@ async function stopReached({ id, accountId = null, since = 0 } = {}, { dataDir =
   return at == null ? null : at >= Math.floor(Number(since) / 1000) * 1000;
 }
 
-module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, lateCards, readInPlace, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
+module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, lateCards, cardsFor, readInPlace, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
   CARD_CHUNK, CARDS_ONCE_WAIT_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
-  warmHistory, historyOf, withHistory, fillHoles, landDropped, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsPool: cardsPool };
+  warmHistory, historyOf, withHistory, fillHoles, landDropped, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsFailed: cardsFailed, _cardsPool: cardsPool };

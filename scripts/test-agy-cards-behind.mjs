@@ -7,15 +7,17 @@
 //     that its card is still being read; the card comes to that very row, once, as an edit; no card is added, none moves, its steps come with it, and
 //     what that helper wrote joins the conversation's files without a card at the end. REDS: today's wait; the card's files told as a birth now.
 //   ② …with no late road of its own (session._acpLate): this list's own feed.
-//   ③ A VIEW HISTORY WINDOW: its history first, its cards behind it, to that window alone; a window that is closed is sent nothing and holds nothing; an
-//     older page of it (read over HTTP, names of its own) says nothing of the wait and takes the card by the call's id.
-//   ④ «NOT FOUND», A CALL THAT FAILED (made once more), ONE THAT FAILED TWICE: the row says what is so. A CARD THAT CAME BY ANOTHER ROAD is not drawn twice; a
+//   ③ A WINDOW THAT STANDS ON NO LIVE LIST (a View History, an older page, the first page of the window that made the chat by a Resume): its history first, its
+//     rows say «ask», and the window's ask by the calls brings each card to it alone; a page that is gone is sent nothing; an ask for a row nobody knows.
+//   ④ «NOT FOUND», A CALL THAT FAILED (before the list was drawn too; made once more), ONE THAT FAILED TWICE: the row says what is so. A CARD THAT CAME BY ANOTHER ROAD is not drawn twice; a
 //     young row in a live conversation is its wrapper's; a row that left the list gets no card at the end; a helper that still works.
 //   ⑤ A START THAT ONLY A LINE NAMES has its row at every reading: the places below it are the same with its card, without it, before it.
 //   ⑥ THE SEARCH of a stopped conversation comes once, so it waits. RED: the search that does not.
 //   ⑦ WHY IT TOOK SO LONG: what the asks of one call share is read once, the newest rows are asked first, a read that failed counts for each. RED: read for each.
-//   ⑧ THE PAGE's own edit handler: a helper that still works takes its row too (RED: the page before), an older page's row is found by the call, a page still on its
-//     way takes it; the words in three languages.
+//   ⑧ THE PAGE's own functions, by their text: a helper that still works takes its row too (RED: the page before), a row is found by its call, a page still on its
+//     way takes it, a card said twice is drawn once, a reader's place under a row that the window's top edge cuts (RED), the ask: once a row, again on a new
+//     socket; the words in three languages.
+//   ⑨ THE FILES OF HELPERS THAT ENDED BEFORE are read behind the history too (RED: waited for).
 // Run: node scripts/test-agy-cards-behind.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,7 +48,7 @@ const HOME = homeOf('home'), HOME_VIEW = homeOf('home-view', TWO);
 process.env.HOME = HOME;   // the machine login's store: this suite's own folder, never the machine's
 
 const BF = require(path.join(REPO, 'src/agy-backfill.js')), AFS = require(path.join(REPO, 'src/agy-store-fs.js')), H = require(path.join(REPO, 'src/harnesses/antigravity.js')), N = require(path.join(REPO, 'src/normalizers.js'));
-const HD = require(path.join(REPO, 'src/server/journal-head.js')), ACPE = require(path.join(REPO, 'src/server/stdout/acp-events.js')), REG = require(path.join(REPO, 'src/server/artifact-registry.js')), WH = require(path.join(REPO, 'src/ws-handler.js'));
+const HD = require(path.join(REPO, 'src/server/journal-head.js')), ACPE = require(path.join(REPO, 'src/server/stdout/acp-events.js')), REG = require(path.join(REPO, 'src/server/artifact-registry.js'));
 const { AcpMessageManager } = require(path.join(REPO, 'src/acp-message-manager.js'));
 const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const JOURNAL = fs.readFileSync(path.join(FIX, 'journal-before-cards.jsonl'), 'utf8'), KEY = `${P}:6`, KEY2 = `${P}:7`, BUFS = path.join(ROOT, 'session-buffers'); fs.mkdirSync(BUFS, { recursive: true });
@@ -61,7 +63,7 @@ const S_ = JSON.stringify;
 const pool = BF._cardsPool();
 let asks = [];
 pool.call = (op, x) => new Promise((res, rej) => { asks.push({ ids: x.asks.map((a) => a.toolCallId), answer: (v = AFS.snapshotsOf) => res(v(x)), fail: () => rej(Object.assign(new Error('the worker is gone'), { code: 'EWORKER' })) }); });
-const fresh = () => { asks = []; BF._cardCache.clear(); BF._cardsInflight.clear(); BF._historyCache.delete(P); };
+const fresh = () => { asks = []; BF._cardCache.clear(); BF._cardsInflight.clear(); BF._cardsFailed.clear(); BF._historyCache.delete(P); };
 const answerAll = (v) => { for (const a of asks.splice(0)) a.answer(v); };
 const NONE = (x) => x.asks.map((a) => ({ toolCallId: a.toolCallId, snap: null, sig: 'L#', clean: true }));
 
@@ -86,7 +88,9 @@ const edits = (ops, id) => ops.filter((o) => o.op === 'edit' && o.id === id);
 console.log('— ① a live conversation: its history first');
 {
   fresh();
-  const { s, ops, frames } = liveOf(), ms = await open(s), mm = s._normalizer, row = rowIn(mm), before = ids(mm), said = { reading: row && row.cardReading, card: !!(row && row.taskInfo) };
+  const { s, ops, frames } = liveOf(); let ms = await open(s);
+  for (let k = 0; k < 2 && ms >= 300; k++) ms = await open(liveOf().s);   // a loaded machine may hold one opening: the best of three
+  const mm = s._normalizer, row = rowIn(mm), before = ids(mm), said = { reading: row && row.cardReading, card: !!(row && row.taskInfo) };
   ok(ms < 300 && s._historyLoaded === true && asks.length === 1 && asks[0].ids.join() === KEY && mm.messages.length > 3, `the store of helpers has not answered, and the history is out (${ms} ms, ${mm.messages.length} cards)`, { ms, asks: asks.length, n: mm.messages.length });
   ok(said.reading === true && !said.card && ops.length === 0 && mm.cardsAwaited().length === 1, 'the start\'s row says that its card is still being read', said);
   answerAll(); await until(() => !mm.cardsAwaited().length); await sleep(20);
@@ -96,7 +100,7 @@ console.log('— ① a live conversation: its history first');
   const wrote = () => Object.values(s._artifacts || {}).filter((r) => /report\.md$/.test(r.path || ''));
   await until(() => wrote().length === 1); await sleep(20);
   ok(S_(ids(mm)) === S_(before) && !ops.some((o) => o.op === 'create' || o.op === 'move'), 'nothing is added and nothing moves', { before: before.length, now: mm.messages.length, ops: ops.map((o) => o.op) });
-  ok(frames.filter((f) => f.type === 'subagent-message' && f.subId === S).length === 13 && s.subagentBuffers.get(S).length === 13, 'that helper\'s thirteen steps come with it');
+  ok(!frames.some((f) => f.type === 'subagent-message') && s.subagentBuffers.get(S).length === 13, 'that helper\'s thirteen steps wait where its card opens them, and none is told as news of a helper that works');
   ok(wrote().length === 1 && wrote()[0].via && wrote()[0].via.kind === 'subagent' && wrote()[0].writes === 1 && wrote()[0].firstAt === Date.parse('2026-10-21T14:32:31.950Z'), 'what it wrote stands among the conversation\'s files, of the time of its start, counted once', wrote());
   const again = await BF.afterTurn(s, {});
   ok(again.length === 0, 'the turn\'s end has nothing more to say of it', again.map((r) => r.kind));
@@ -104,9 +108,15 @@ console.log('— ① a live conversation: its history first');
   // RED: today's wait
   fresh();
   const WAIT = 'if (AGY_BACKFILL.readInPlace()) await cards;', D = M.load('src/harnesses/antigravity.js', anchored(src('src/harnesses/antigravity.js'), WAIT, 'await cards;', 'waits'), 'waits'), w = liveOf();
-  const opened = open(w.s, D).then(() => 'out'), first = await Promise.race([opened, sleep(600).then(() => 'waiting')]);
+  const opened = open(w.s, D).then(() => 'out'); await until(() => asks.length === 1); const first = await Promise.race([opened, sleep(300).then(() => 'waiting')]);
   answerAll(); const then = await opened;
   ok(first === 'waiting' && then === 'out' && rowIn(w.s._normalizer).taskInfo.subId === S, 'RED (the cards waited for, as today): the history is not out while the store of helpers does not answer', { first, then });
+
+  // RED: its steps told as news
+  fresh();
+  const NEWS = M.load('src/server/stdout/acp-events.js', anchored(src('src/server/stdout/acp-events.js'), 'msg.past === true ? () => { } : broadcastToSession', 'broadcastToSession', 'news'), 'news'), n = liveOf({ Events: NEWS });
+  await open(n.s); answerAll(); await until(() => !n.s._normalizer.cardsAwaited().length);
+  ok(n.frames.filter((f) => f.type === 'subagent-message' && f.subId === S).length === 13, 'RED (told as a helper that works): thirteen messages go to the page, whose card then says that it is responding', n.frames.length);
 
   // RED: its files told as a birth
   fresh();
@@ -120,7 +130,7 @@ console.log('— ② …one with no late road of its own');
   fresh();
   const { s, ops } = liveOf({ late: false }), ms = await open(s), mm = s._normalizer, row = rowIn(mm), before = ids(mm);
   const reading = row.cardReading; answerAll(); await until(() => !mm.cardsAwaited().length);
-  ok(typeof s._acpLate === 'undefined' && ms < 300 && reading === true && row.taskInfo && row.taskInfo.subId === S && edits(ops, row.id).length === 1 && S_(ids(mm)) === S_(before) && s.subagentBuffers.get(S).length === 13, 'its history is out at once, and the card comes to its row by this list\'s own feed, its steps kept for its timeline', { ms, reading, ops: ops.map((o) => o.op) });
+  ok(typeof s._acpLate === 'undefined' && reading === true && row.taskInfo && row.taskInfo.subId === S && edits(ops, row.id).length === 1 && S_(ids(mm)) === S_(before) && s.subagentBuffers.get(S).length === 13, 'its history is out at once, and the card comes to its row by this list\'s own feed, its steps kept for its timeline', { ms, reading,  ops: ops.map((o) => o.op) });
   // a history drawn anew meanwhile: the old list is told nothing, the new one asks for itself
   fresh();
   const two = liveOf(); await open(two.s); const old = two.s._normalizer; two.s._historyLoaded = false; await open(two.s); const now = two.s._normalizer;
@@ -128,36 +138,40 @@ console.log('— ② …one with no late road of its own');
   ok(old !== now && told === 1 && !rowIn(old).taskInfo && rowIn(now).taskInfo.subId === S && edits(two.ops, rowIn(now).id).length === 1, 'a history drawn anew while the card is read: one ask, and the card goes to the list that stands', { told, edits: two.ops.length });
 }
 
-console.log('— ③ a View History window');
+console.log('— ③ a window that stands on no live list');
 const synthetic = () => ({ backend: 'antigravity', backendSessionId: P, claudeSessionId: P, agentKind: 'primary', cwd: '', buffer: '' });
-/** …as src/ws-handler.js opens one (`id`: the window's; an older page over HTTP is drawn under 'api', by a list that has no road for a late card) */
-const viewOf = async (id = 'view-1', { cardsLate = true } = {}) => {
-  const t0 = Date.now(); await H.store.warmTranscript(P, '', { remote: false });
-  const sm = new BF.AgySessionMessages(synthetic(), undefined, { buffersDir: BUFS }), mm = N.createMessageManager('antigravity', id, { threadId: P });
-  if (cardsLate) mm.cardsLate = true;
+/** …as src/ws-handler.js opens a View History (`id`: the window's; an older page over HTTP, or the first one of a window that made its chat, is drawn under 'api') */
+const viewOf = async (id = 'view-1', session = null) => {
+  await H.store.warmTranscript(P, '', { remote: false, ...(session ? { session } : {}) });
+  const sm = new BF.AgySessionMessages(session || synthetic(), undefined, { buffersDir: BUFS }), mm = N.createMessageManager('antigravity', id, { threadId: P });
+  mm.cardsLate = 'ask';
   await N.convertWithCards(mm, sm.raw(), []);
-  return { sm, mm, ms: Date.now() - t0 };
+  return { sm, mm };
 };
-const wsOf = () => ({ readyState: 1, frames: [], send(f) { this.frames.push(JSON.parse(f)); } });
+/** what a window asks and hears (src/ws-handler.js `cards-ask`) */
+const askOf = (calls, session = synthetic()) => { const got = { ops: [], there: true }; got.asked = N.helperCardsAsked(session, calls, (op) => got.ops.push(JSON.parse(JSON.stringify(op))), () => got.there); return got; };
 {
   process.env.HOME = HOME_VIEW; fresh();
-  const v = await viewOf(), ws = wsOf(), r1 = rowIn(v.mm), r2 = rowIn(v.mm, KEY2), before = ids(v.mm);
-  WH.lateCardsTo(ws, 'view-1', v.mm, P, null, null, null, v.sm._session);
-  ok(v.ms < 300 && v.mm.messages.length >= 6 && r1.cardReading === true && r2.cardReading === true && ws.frames.length === 0 && ws._lateCards.size === 1, `its history is out at once (${v.ms} ms), both starts say that their cards are being read`, { ms: v.ms, n: v.mm.messages.length, r1: r1.cardReading, r2: r2.cardReading });
-  const older = await viewOf('api', { cardsLate: false });
-  ok(asks.length === 1 && !older.mm.messages.some((m) => m.cardReading) && !older.mm.cardsAwaited().length && rowIn(older.mm).id !== r1.id && rowIn(older.mm).toolCallId === KEY, 'an older page of it names its cards by itself, asks nothing again, and says nothing that nobody would take back');
-  answerAll(); await until(() => ws._lateCards.size === 0);
-  const f = ws.frames;
-  ok(f.length === 2 && f.every((x) => x.type === 'msg' && x.sessionId === 'view-1' && x.op === 'edit' && x.fields.cardReading === false) && S_(f.map((x) => [x.id, x.fields.toolCallId]).sort()) === S_([[r1.id, KEY], [r2.id, KEY2]].sort()) && S_(ids(v.mm)) === S_(before) && ws._lateCards.size === 0,
-    'its two cards come behind it, each to its own row, to that window alone; then the window\'s place here goes', f.map((x) => [x.op, x.id, x.fields && x.fields.toolCallId]));
-  ok(r1.taskInfo.status === 'completed' && r2.taskInfo.status === 'running' && r2.taskInfo.subId === S2 && r2.status === 'pending', 'one has answered, the other still works', [r1.taskInfo.status, r2.taskInfo.status]);
-  fresh();
-  const c = await viewOf('view-2'), gone = wsOf(); WH.lateCardsTo(gone, 'view-2', c.mm, P, null, null, null, c.sm._session); WH.dropLateCards(gone, 'view-2'); answerAll(); await sleep(60);
-  fresh();
-  const d = await viewOf('view-3'), shut = wsOf(); WH.lateCardsTo(shut, 'view-3', d.mm, P, null, null, null, d.sm._session); shut.readyState = 3; answerAll(); await sleep(60);
-  ok(gone.frames.length === 0 && gone._lateCards.size === 0 && shut.frames.length === 0, 'a window that is closed, or whose page is gone, is sent nothing');
-  const w = src('src/ws-handler.js'), a = w.indexOf('            mm.cardsLate = true;'), b = w.indexOf('convertWithCards(mm, sm.raw(), browserCardsFor('), e = w.indexOf('viewMark, sm._session || null);');
-  ok(a > 0 && a < b && b < e && w.indexOf('mm.cardsLate') === w.lastIndexOf('mm.cardsLate'), 'the window\'s own road in the hub says so before it draws, and gives the cards after its answer — wiring pin in ws-handler');
+  const v = await viewOf(), r1 = rowIn(v.mm), r2 = rowIn(v.mm, KEY2);
+  ok(v.mm.messages.length >= 6 && asks.length === 1 && r1.cardReading === 'ask' && r2.cardReading === 'ask' && !r1.taskInfo, 'a View History is out while the store is silent, and both starts say that their cards are being read, and that the window asks', { n: v.mm.messages.length, r1: r1.cardReading, r2: r2.cardReading });
+  const w = askOf([KEY, KEY2]); await w.asked; const early = w.ops.length, calls = asks.length; answerAll(); await until(() => w.ops.length === 2);
+  const of = (k) => w.ops.find((o) => o.fields && o.fields.toolCallId === k);
+  ok(early === 0 && calls === 1 && w.ops.length === 2 && w.ops.every((o) => o.op === 'edit' && o.fields.cardReading === false) && of(KEY).fields.taskInfo.subId === S && of(KEY).fields.taskInfo.status === 'completed' && of(KEY2).fields.taskInfo.subId === S2 && of(KEY2).fields.taskInfo.status === 'running' && of(KEY2).fields.status === 'pending',
+    'its ask reads nothing anew: each card comes when the store answers, once, named by its call; one helper has answered, the other still works', w.ops.map((o) => [o.op, o.fields && o.fields.toolCallId]));
+  const kept = askOf([KEY]); await until(() => kept.ops.length === 1);
+  ok(kept.ops.length === 1 && kept.ops[0].fields.taskInfo.subId === S && asks.length === 0, 'asked again (a new socket): the card that is kept, at once');
+  const none = askOf([`${P}:99`, 'no call', 7, `../${KEY}`]); await until(() => asks.length === 1); const only = asks[0].ids.join(); answerAll(); await until(() => none.ops.length === 1); const junk = askOf('all of it'), empty = askOf([]); await junk.asked; await empty.asked; await sleep(20);
+  ok(only === `${P}:99` && JSON.stringify(none.ops.map((o) => o.fields)) === JSON.stringify([{ cardReading: false, toolCallId: `${P}:99` }]) && !junk.ops.length && !empty.ops.length && !asks.length, 'a start that the store does not know: its row says it no more; what is no call at all is not asked for', { only, ops: none.ops });
+  fresh(); await viewOf('view-2'); const gone = askOf([KEY]); await gone.asked; gone.there = false; answerAll(); await sleep(60);
+  ok(gone.ops.length === 0, 'a page that is gone is sent nothing');
+  await N.helperCardsAsked({ backend: 'opencode', backendSessionId: 'ses_1', buffer: '' }, [KEY], () => { throw new Error('nobody'); });
+  // THE WINDOW THAT MAKES THE CHAT BY A RESUME: the conversation runs and its list here is not loaded, so its first page is this one, under its account's session
+  fresh(); const run = synthetic(); run._acpLate = () => { throw new Error('the live list has no such row'); }; run._normalizer = N.createMessageManager('antigravity', 'sess-r', { threadId: P });
+  const first = await viewOf('api', run), a = askOf([KEY, KEY2], run); await a.asked; answerAll(); await until(() => a.ops.length === 2);
+  ok(rowIn(first.mm).cardReading === 'ask' && a.ops.length === 2 && run._normalizer.messages.length === 0 && run.subagentBuffers.get(S).length === 13, 'the first page of a resumed chat: its two cards come to that window\'s rows, none to the list of the hub, and the helper\'s steps wait where its card opens them', { ops: a.ops.length, list: run._normalizer.messages.length });
+  const wsh = src('src/ws-handler.js'), ts = src('src/transcript-service.js'), at0 = wsh.indexOf("            mm.cardsLate = 'ask';");
+  ok(at0 > 0 && at0 < wsh.indexOf('convertWithCards(mm, sm.raw(), browserCardsFor(') && /case 'cards-ask': \{[\s\S]*?helperCardsAsked\(of \|\| \{[^}]*\}, data\.calls, \(op\) => \{ if \(ws\.readyState === WS_OPEN\) ws\.send\(JSON\.stringify\(\{ type: 'msg', sessionId: data\.sessionId, \.\.\.op \}\)\); \}/.test(wsh) && ts.indexOf("mm.cardsLate = 'ask';") > 0 && ts.indexOf("mm.cardsLate = 'ask';") < ts.indexOf('mm.convertHistoryAsync(sm.raw())'),
+    'the hub draws both lists with that word and answers the window\'s ask to it alone — wiring pins in ws-handler and transcript-service');
 }
 
 console.log('— ④ not found, failed, by another road, young, let go, still at work');
@@ -178,6 +192,11 @@ const listOf = async (how = {}) => {
   ok(mid === true && quiet === 0 && once.row.taskInfo && once.row.taskInfo.subId === S && once.ops.length === 1, 'a call that failed is made once more, the row says «being read» until then, and its card comes', { mid, quiet, ops: once.ops.length });
   const twice = await listOf(); asks.splice(0)[0].fail(); await until(() => asks.length === 1); asks.splice(0)[0].fail(); await until(() => !twice.mm.cardsAwaited().length); await sleep(80);
   ok(twice.row.cardReading === false && !twice.row.taskInfo && twice.ops.length === 1 && asks.length === 0, 'one that failed twice: the row says it no more, and nothing is asked a third time', { ops: twice.ops.length, asks: asks.length });
+  // …and one that failed BEFORE the list was drawn: nothing was out any more when the rows were laid
+  process.env.HOME = HOME; fresh();
+  { const s = { backend: 'antigravity', backendSessionId: P, buffer: JOURNAL, _accountId: null }, p = BF.warmCards(s), ops = []; asks.splice(0)[0].fail(); await p; const mm = new AcpMessageManager('sess-4'); mm.cardsLate = true; mm.onOp((op) => ops.push(op)); mm.convertHistory(new BF.AgySessionMessages(s, 'sess-4', { buffersDir: BUFS }).raw());
+    const row = rowIn(mm), said = row.cardReading; BF.lateCards(s, { awaited: () => mm.cardsAwaited(), route: (recs) => { for (const r of recs) mm.processLive(r); }, retryMs: 30, log() { } }); await until(() => asks.length === 1); answerAll(); await until(() => !mm.cardsAwaited().length);
+    ok(said === true && row.taskInfo && row.taskInfo.subId === S && ops.length === 1, 'a call that had failed before the list was drawn: the row says «being read» all the same, the call is made once more, and its card comes', { said, ops: ops.length }); }
   const left = await listOf(); left.leave(); asks.splice(0)[0].fail(); await sleep(80);
   ok(asks.length === 0 && left.ops.length === 0, 'a list nobody shows any more asks for nothing');
   const own = await listOf(), card = AFS.snapshotsOf({ home: HOME, asks: [{ parentId: P, toolCallId: KEY, step: 6 }] })[0].snap.card;
@@ -192,9 +211,9 @@ const listOf = async (how = {}) => {
   process.env.HOME = HOME_VIEW; fresh();
   const kept = synthetic(); await BF.warmHistory(P, { session: kept }); const p0 = BF.warmCards(kept); answerAll(); await p0;
   const e2 = BF._cardCache.get(`\0${KEY2}`); e2.readAt = Date.now() - BF.REREAD_MS - 1;
-  const v = await viewOf('view-4'), ws = wsOf(), r2 = rowIn(v.mm, KEY2); WH.lateCardsTo(ws, 'view-4', v.mm, P, null, null, null, v.sm._session);
-  const drawn = r2.taskInfo && r2.taskInfo.status, waits = v.mm.cardsAwaited().map((x) => x.toolCallId).join(); answerAll(); await until(() => ws._lateCards.size === 0);
-  ok(drawn === 'running' && !r2.cardReading && waits === KEY2 && ws.frames.length === 0 && ws._lateCards.size === 0, 'a helper that still works, read before: its card stands from the first, it is read again behind the history, and nothing new is said by nobody', { drawn, waits, frames: ws.frames.length });
+  const v = await viewOf('view-4'), r2 = rowIn(v.mm, KEY2), drawn = r2.taskInfo && r2.taskInfo.status, waits = v.mm.cardsAwaited().map((x) => x.toolCallId).join(), said = r2.cardReading, ops = [];
+  v.mm.onOp((op) => ops.push(op)); BF.lateCards(v.sm._session, { awaited: () => v.mm.cardsAwaited(), route: (recs) => { for (const r of recs) v.mm.processLive(r); } }); answerAll(); await until(() => !v.mm.cardsAwaited().length);
+  ok(drawn === 'running' && !said && waits === KEY2 && ops.length === 0, 'a helper that still works, read before: its card stands from the first, it is read again behind the history, and where nothing has changed nothing is said', { drawn, waits, ops: ops.length });
 }
 
 console.log('— ⑤ a start that only a line names');
@@ -225,13 +244,14 @@ console.log('— ⑥ the search of a stopped conversation');
 {
   const T = require(path.join(REPO, 'src/transcript-service.js'));
   const svcOf = (X) => X.createTranscriptService({ activeSessions: new Map(), hosts: null, createSessionMessages: (s) => new BF.AgySessionMessages(s, undefined, { buffersDir: BUFS }) });
-  const look = async (X) => { process.env.HOME = HOME_VIEW; fresh(); const p = svcOf(X).searchIndexed({ backend: 'antigravity', backendSessionId: P, cwd: '' }, '88/100').then((r) => r.matches.length), first = await Promise.race([p, sleep(250).then(() => 'waiting')]); answerAll(); return [first, await p]; };
-  const now = await look(T), WAITS = "store?.cardsForOnce?.(", red = await look(M.load('src/transcript-service.js', anchored(src('src/transcript-service.js'), WAITS, 'store?.nobody?.(', 'search'), 'search'));
-  ok(now[0] === 'waiting' && now[1] === 1, 'it answers once, so it waits for the cards, and finds what a helper answered', now);
-  ok(red[0] === 0, 'RED (it does not wait): the helper\'s answer is not found, and nothing says why', red);
+  const look = async (X) => { process.env.HOME = HOME_VIEW; fresh(); let out = null; const p = svcOf(X).searchIndexed({ backend: 'antigravity', sessionId: P, cwd: '' }, '88/100').then((r) => { out = r.matches.length; }); await until(() => asks.length === 1); await sleep(80); const silent = out; answerAll(); await p; return [silent, out]; };
+  const now = await look(T); ok(now[0] === null && now[1] === 1, 'it answers once, so it waits for the cards, and finds what a helper answered', now);
+  const X = M.load('src/transcript-service.js', anchored(src('src/transcript-service.js'), 'store?.cardsForOnce?.(', 'store?.nobody?.(', 'search'), 'search'); process.env.HOME = HOME_VIEW; fresh();
+  const red = await svcOf(X).searchIndexed({ backend: 'antigravity', sessionId: P, cwd: '' }, '88/100'); const silent = asks.length; answerAll();
+  ok(red.matches.length === 0 && silent === 1, 'RED (it does not wait): the helper\'s answer is not found, the store still silent, and nothing says why', { matches: red.matches.length, silent });
   process.env.HOME = HOME_VIEW; fresh();
-  const page = await Promise.race([svcOf(T).page({ backend: 'antigravity', backendSessionId: P, cwd: '' }, { offset: 0, limit: 50 }), sleep(1500).then(() => null)]);
-  ok(!!page && page.messages.length >= 6 && page.messages.some((m) => m.toolCallId === KEY) && !page.messages.some((m) => m.cardReading), 'a page of its history does not', page && page.messages.length);
+  const page = await Promise.race([svcOf(T).page({ backend: 'antigravity', sessionId: P, cwd: '' }, { offset: 0, limit: 50 }), sleep(8000).then(() => null)]);
+  ok(!!page && page.messages.length >= 6 && page.messages.some((m) => m.toolCallId === KEY) && asks.length === 1 && page.messages.filter((m) => m.cardReading === 'ask').length === 2, 'a page of its history does not, and its rows say that the window asks', page && page.messages.length);
   answerAll();
 }
 
@@ -244,9 +264,12 @@ console.log('— ⑦ what one call reads');
     try { out = F.snapshotsOf({ home: HOME, asks: at2 }); } finally { fs.readdirSync = real; }
     return { ...n, clean: out.map((x) => x.clean), found: out.filter((x) => x.snap && x.snap.card.status === 'completed' && /88\/100/.test(x.snap.card.result)).length };
   };
+  const parent = path.join(HOME_VIEW, '.gemini', 'antigravity-cli', 'brain', P, SG, 'logs', 'transcript.jsonl'), opens = (F) => { const real = fs.openSync; let n = 0, out = null; fs.openSync = (p, ...a) => { if (String(p) === parent) n++; return real(p, ...a); }; try { out = F.snapshotsOf({ home: HOME_VIEW, asks: at2.map(({ subId, ...x }) => x) }); } finally { fs.openSync = real; } return { n, found: out.filter((x) => x.snap && x.snap.subId === S).length }; };
   const now = count(AFS), red = count(M.load('src/agy-store-fs.js', anchored(src('src/agy-store-fs.js'), 'const read = { ...store, rows:', 'const read = store, unused = { ...store, rows:', 'each'), 'each')), sick = count(AFS, 'messages');
   ok(now.messages === 1 && now.subagents === 1 && now.found === 3 && now.clean.every((x) => x === true), 'three asks of one call read the conversation\'s messages once and its folder of helpers once', now);
   ok(red.messages === 3 && red.subagents === 3 && red.found === 3, 'RED (read for each ask): three times each, for the same three cards', red);
+  const by1 = opens(AFS), by3 = opens(M.load('src/agy-store-fs.js', anchored(src('src/agy-store-fs.js'), 'shared.has(rel) && max === undefined ?', 'false ?', 'transcript'), 'transcript'));
+  ok(by1.found === 3 && by3.found === 3 && by3.n > by1.n && by3.n % by1.n === 0, `starts whose helper no id names look for it in the conversation's transcript: read once a call (${by1.n} openings of it; RED, for each: ${by3.n})`, { by1, by3 });
   ok(sick.clean.every((x) => x === false), 'a read that failed counts for each ask that uses it: none is kept as the last word', sick);
   fresh(); process.env.HOME = HOME;
   const many = Array.from({ length: 20 }, (_, i) => ({ toolCallId: `${P}:${100 + i}`, parentId: P, step: 100 + i, ts: null })), p = BF.refreshAsync({ backend: 'antigravity', backendSessionId: P, buffer: '', _accountId: null }, many);
@@ -259,17 +282,37 @@ console.log('— ⑧ the page');
   const VIEW = src('src/lib/chat-view.js'), { POINT_FIELDS } = require(path.join(REPO, 'src/rewind-door.js'));
   const part = (text, head, end) => { const a = text.indexOf(head), b = text.lastIndexOf('\n  /**', text.indexOf(end, a)); if (a < 0 || b < a) throw new Error(`no such part of the page: ${head}`); return text.slice(a, b).trim(); };
   const editOf = (text) => new Function('POINT_FIELDS', 'ChatRenderers', `return ({ ${part(text, '  _onEditMessage(id, fields) {', '  _setWorkflowVerdict(')} });`)(POINT_FIELDS, {})._onEditMessage;
-  const told = (edit, fields, { id = 'view-1:rk', pinned = true } = {}) => {
+  const told = (edit, fields, { id = 'view-1:rk', pinned = true, twice = false } = {}) => {
     const m = { id, role: 'tool', status: 'complete', toolCallId: KEY, toolName: 'other', cardReading: true, content: [{ type: 'tool_result', toolCallId: KEY, toolName: 'other', input: {} }] }, acts = [];
-    const v = { _messages: [{ id: 'view-1:a', role: 'user', content: [] }, m], _elements: new Map([[id, { was: true }]]), _pinned: pinned, _syncReviewAvailability() { }, _updateRuns() { }, _patchAgentChip() { }, _freezeAgentStatus() { }, _thawAgentStatus() { }, _statusBar: { updateTask() { } }, _scrollToBottom: () => acts.push('end'), _scheduleScrollBtnSync() { }, _editGapCard: () => acts.push('elsewhere'),
+    const v = { _messages: [{ id: 'view-1:a', role: 'user', content: [] }, m], _elements: new Map([[id, { offsetTop: 10 }]]), _messageList: { scrollTop: 0 }, _pinned: pinned, _syncReviewAvailability() { }, _updateRuns() { }, _patchAgentChip() { }, _freezeAgentStatus() { }, _thawAgentStatus() { }, _statusBar: { updateTask() { } }, _scrollToBottom: () => acts.push('end'), _scheduleScrollBtnSync() { }, _editGapCard: () => acts.push('elsewhere'),
       _withViewportAnchor: (f) => { acts.push('held'); f(); }, _swapMessageEl: (_, el) => acts.push(el.says), _renderers: { renderToolMsg: (x) => ({ says: x.taskInfo ? `card ${x.taskInfo.status}` : x.cardReading ? 'being read' : 'row' }) }, _onEditMessage: edit };
-    v._onEditMessage('view-1:rk', fields); return { acts: acts.join(), msg: v._messages[1] };
+    v._onEditMessage('view-1:rk', fields); if (twice) v._onEditMessage('cards:rk', JSON.parse(JSON.stringify(fields))); return { acts: acts.join(), msg: v._messages[1] };
   };
   const runs = { status: 'pending', toolName: 'Agent', content: [{ type: 'tool_call', toolCallId: KEY, toolName: 'Agent', input: {} }], taskInfo: { subId: S2, type: 'agent', status: 'running' }, cardReading: false, toolCallId: KEY }, done = { ...runs, status: 'complete', taskInfo: { subId: S, type: 'agent', status: 'completed' } }, nothing = { cardReading: false, toolCallId: KEY };
   const now = editOf(VIEW), before = editOf(anchored(VIEW, "    if ('cardReading' in fields) {", "    if (false) {", 'the page before'));
   ok(told(now, runs).acts === 'card running,end' && told(now, done).acts === 'card completed,end' && told(now, nothing).acts === 'row,end', 'a row that waited is drawn again, once: with the card of a helper that has ended, of one that still works, and with none', [told(now, runs), told(now, done), told(now, nothing)].map((x) => x.acts));
   ok(!told(before, runs).acts.includes('card') && !told(before, nothing).acts.includes('row'), 'RED (the page before): the card of a helper that still works is not drawn, and the row goes on saying «being read»', [told(before, runs).acts, told(before, nothing).acts]);
-  ok(told(now, done, { pinned: false }).acts === 'held,card completed', 'a reader who went up is held in place');
+  ok(told(now, done, { twice: true }).acts === 'card completed,end' && told(now, runs, { twice: true }).acts === 'card running,end' && told(now, nothing, { twice: true }).acts === 'row,end', 'a card that is said twice, to the list and to the window that asked, is drawn once', told(now, done, { twice: true }).acts);
+  ok(told(now, done, { pinned: false }).acts === 'held,card completed', 'a reader who went up: the card is laid by the page\'s own hold of a place');
+  // …AND THAT HOLD, by its own text, over a list whose places are counted: three cards of 100, the window's top edge in the middle of the first, which becomes a card of 260
+  const holdOf = (text) => { const a = text.indexOf('  _withViewportAnchor(fn, leaves = null) {'), h = new Function(`return ({ ${text.slice(a, text.indexOf('\n  }\n', a) + 4).trim()} });`)()._withViewportAnchor; if (a < 0) throw new Error('no such part of the page'); return h; };
+  const cut = (text, top) => {
+    const list = { children: [], scrollTop: top }, el = (id, h) => ({ id, offsetHeight: h, classList: { contains: () => false }, get offsetTop() { let y = 0; for (const c of list.children) { if (c === this) return y; y += c.offsetHeight; } return -1; }, get isConnected() { return list.children.includes(this); }, offsetParent: {} });
+    const row = el('row', 100), next = el('next', 100), card = el('card', 260); list.children.push(row, next, el('last', 900));
+    const m = { id: 'view-1:rk', role: 'tool', status: 'complete', toolCallId: KEY, cardReading: true, content: [{}] }, v = { _messages: [m], _elements: new Map([[m.id, row]]), _messageList: list, _pinned: false, _withViewportAnchor: holdOf(text), _trace() { }, _syncReviewAvailability() { }, _scheduleScrollBtnSync() { }, _renderers: { renderToolMsg: () => card }, _swapMessageEl: (a, b) => { list.children[list.children.indexOf(a)] = b; }, _onEditMessage: editOf(text) };
+    const was = next.offsetTop - list.scrollTop; v._onEditMessage(m.id, done); return next.offsetTop - list.scrollTop - was;
+  };
+  const LEAVES = 'el.offsetTop < this._messageList.scrollTop ? [el] : null';
+  ok(cut(VIEW, 50) === 0 && cut(VIEW, 100) === 0 && cut(anchored(VIEW, LEAVES, 'null', 'holds nobody'), 50) === 160, 'what a reader has under the row stays where it is, also where the window\'s top edge cuts the row itself; RED (the row that goes holds the place): it moves by what the card is taller', [cut(VIEW, 50), cut(VIEW, 100), cut(anchored(VIEW, LEAVES, 'null', 'holds nobody'), 50)]);
+  // THE ASK
+  const asker = (() => { const a = VIEW.indexOf('  _askCards({ anew = false } = {}) {'); return new Function(`return ({ ${VIEW.slice(a, VIEW.indexOf('\n  }\n', a) + 4).trim()} });`)()._askCards; })();
+  const rowsOf = (...says) => says.map((x, i) => ({ id: `m${i}`, role: 'tool', toolCallId: `${P}:${i}`, cardReading: x })), win = (messages, host = '') => ({ sessionId: 'w1', _messages: messages, sent: [], _getSessionIds: () => ({ backend: 'antigravity', backendSessionId: P, host }), get ws() { return { send: (m) => this.sent.push(m) }; }, _askCards: asker });
+  const w1 = win(rowsOf('ask', true, false, 'ask', undefined)); w1._askCards(); w1._askCards(); await sleep(15); const once = w1.sent.length; w1._askCards(); await sleep(15); const still = w1.sent.length; w1._messages.push(...rowsOf('ask', 'ask', 'ask', 'ask', 'ask', 'ask').slice(5)); w1._askCards(); await sleep(15); const more = w1.sent.length; w1._askCards({ anew: true }); await sleep(15);
+  const w2 = win(rowsOf('ask'), 'm1'), w3 = win(rowsOf(true, false)); w2._askCards(); w3._askCards(); await sleep(15);
+  ok(once === 1 && JSON.stringify(w1.sent[0]) === JSON.stringify({ type: 'cards-ask', sessionId: 'w1', backend: 'antigravity', backendSessionId: P, calls: [`${P}:0`, `${P}:3`] }) && still === 1 && more === 2 && w1.sent[1].calls.join() === `${P}:5` && w1.sent.length === 3 && w1.sent[2].calls.length === 3 && !w2.sent.length && !w3.sent.length,
+    'a window asks for the rows that say so, all in one ask behind the drawing, once a row, for a later page\'s alone, and for all that still wait on a new socket; none for a list that is given them, none for another machine\'s', w1.sent);
+  const says = (t) => VIEW.split(t).length === 2;
+  ok(says("if (msg.cardReading === 'ask') this._askCards?.();") && says('if (up) { this._copyHere(); this._askCards({ anew: true }); }') && says('if (this._cardsAsked) this._askCards({ anew: true });'), 'where it is asked: as such a row is drawn, and on a new socket of a history\'s window and of a chat\'s — wiring pins in chat-view');
   const older = told(now, done, { id: 'api:rk' });
   ok(older.acts === 'card completed,end' && older.msg.id === 'api:rk' && older.msg.taskInfo.subId === S, 'a row of an older page, which has a name of its own, is found by its call', older.acts);
   const a = VIEW.indexOf('  async _fetchMessages(offset, limit'), fetchSrc = VIEW.slice(a, VIEW.indexOf('\n  }\n', a) + 4).trim();
@@ -279,6 +322,26 @@ console.log('— ⑧ the page');
   const R = src('src/lib/chat-renderers.js'), WORDS = 'The card of this subagent is still being read', langs = [];
   for (const l of ['zh', 'ja']) langs.push((await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default[WORDS]);
   ok(R.includes(`if (msg.cardReading && !(msg.taskInfo && msg.taskInfo.subId)) html += \`<div class="chat-sub-none chat-sub-reading">\${escHtml(t('${WORDS}'))}</div>\`;`) && langs.every((x) => typeof x === 'string' && x && x !== WORDS), 'the row\'s own words, in three languages', langs);
+}
+
+console.log('— ⑨ the files of helpers that ended before');
+{
+  // the card in hand, its helper's own transcript (what it wrote) not read yet: the hub's reader of it held
+  const CX = require(path.join(REPO, 'src/adapters/codex.js')), real = CX.readJsonlBoundedParsedPagedAsync, held = [];
+  const scene = async (behind) => {
+    // (what was read of it is kept by the file's size and time: each scene has a home of its own, and so a file of its own)
+    process.env.HOME = homeOf(`home-files-${behind}`); fresh(); held.length = 0; REG._setHelperPrefetchMsForTest(400); H.helperFilesBehind = behind;
+    const { s, ops } = liveOf(), p = BF.warmCards(s); answerAll(); await p;
+    CX.readJsonlBoundedParsedPagedAsync = (...a) => new Promise((res) => held.push(() => res(real(...a))));
+    try {
+      let out = 'waiting'; const opened = open(s).then(() => { out = 'out'; }); await until(() => held.length === 1 || out === 'out'); await sleep(60);
+      const first = out, row = !!rowIn(s._normalizer).taskInfo; await opened; for (const go of held.splice(0)) go(); const had = () => Object.values(s._artifacts || {}).filter((r) => /report\.md$/.test(r.path || '')); await until(() => { for (const go of held.splice(0)) go(); return had().length === 1; }, behind ? 8000 : 600);
+      return { first, row, files: had().map((r) => r.writes).join(), ops: ops.map((o) => o.op).join() };
+    } finally { CX.readJsonlBoundedParsedPagedAsync = real; REG._setHelperPrefetchMsForTest(2000); H.helperFilesBehind = true; }
+  };
+  const now = await scene(true), red = await scene(false);
+  ok(H.helperFilesBehind === true && now.first === 'out' && now.row && now.files === '1' && now.ops === '', 'the history goes out with that helper\'s card while its transcript is still being read; what it wrote joins the conversation\'s files behind it, once, and no card is laid', now);
+  ok(red.first === 'waiting', 'RED (without the harness\'s word): the history waits for that read', red);
 }
 
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed)`);

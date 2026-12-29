@@ -353,19 +353,34 @@ function browserCardsLate(who, q, owed, placed = null) {
     placed(floatCount(mm) ? null : said);
   }).catch((e) => console.warn('[normalizer] late browser session cards not placed:', (e && e.code) || 'an error'));
 }
-/** THE HELPERS' CARDS THAT ARE STILL BEING READ (row B-512b, 主开发 r19448): a history is drawn and sent without waiting for them, each start's
- *  row says «being read» (the normalizer's `cardsLate`, said before the records are converted), and here the harness's store is asked to
- *  give each card to that row as it comes (its descriptor's `lateCards`; a store without one draws no such row). `who()` = the list, null
- *  when nobody shows it any more: asked, never handed over, as the browser's cards are. A live conversation takes them by its own late
- *  road where it has one (`_acpLate`: a helper's steps and the files it wrote with them); one with none, and a View History window, by
- *  this list's own ops; `told` = after each time some were given. → is anything awaited? */
-function helperCardsLate(session, who, told = null) {
+/** THE HELPERS' CARDS THAT ARE STILL BEING READ (row B-512b, 主开发 r19448): a history is drawn and sent without waiting for them, and each
+ *  start's row says «being read» (the normalizer's `cardsLate`, said before the records are converted). TWO ROADS give the card to that row.
+ *  (1) A LIVE CONVERSATION's LIST is the hub's own, so it is given each card as it is read (here, at the end of its rebuild; the descriptor's
+ *  `lateCards`), and every window of it by the list's ops: through the conversation's late road (`_acpLate`: a helper's steps and the files it
+ *  wrote with them), or its own feed where it has none. `who()` = the list, null when it is that no more: asked, never handed over. */
+const cardsUnread = (e) => console.warn('[normalizer] the helpers\' cards still being read were not asked for:', (e && e.code) || 'an error');
+const cardStoreOf = (session) => harnessReg.harnessOf(session.backend || 'claude').store || {};
+function helperCardsLate(session, who) {
   try {
-    const give = harnessReg.harnessOf(session.backend || 'claude').store?.lateCards;
-    if (typeof give !== 'function' || !who()) return false;
-    const route = typeof session._acpLate === 'function' ? session._acpLate : (recs) => { for (const r of recs) if (session._normalizer) feedLive(session, r); else who()?.processLive(r); if (told) told(); };
-    return give(session, { awaited: () => who()?.cardsAwaited?.() || null, route }) === true;
-  } catch (e) { console.warn('[normalizer] the helpers\' cards still being read were not asked for:', (e && e.code) || 'an error'); return false; }
+    const give = cardStoreOf(session).lateCards;
+    if (typeof give !== 'function' || !who()) return;
+    give(session, { awaited: () => who()?.cardsAwaited?.() || null, route: typeof session._acpLate === 'function' ? session._acpLate : (recs) => { for (const r of recs) feedLive(session, r); } });
+  } catch (e) { cardsUnread(e); }
+}
+/** (2) EVERY OTHER LIST IS A WINDOW's ALONE (a View History's, an older page's over HTTP, the first page of the window that made the chat, which never
+ *  attaches): it is kept nowhere here, so the window asks for the cards its rows wait for, by their calls (`cards-ask`), again on a new socket.
+ *  A list of those rows alone is made here, and each card's edit of it is handed to `say`, `open()` = is the asker still there. The edit names the
+ *  call: the window's own row bears another id. Never throws. */
+async function helperCardsAsked(session, calls, say, open = () => true) {
+  try {
+    const { cardsFor, lateCards } = cardStoreOf(session);
+    if (typeof cardsFor !== 'function' || typeof lateCards !== 'function') return;
+    const recs = await cardsFor(session, calls);
+    if (!recs.length || !open()) return;
+    const mm = createMessageManager(session.backend || 'claude', 'cards');
+    mm.cardsLate = true; mm.convertHistory(recs); mm.onOp(say);
+    lateCards(session, { awaited: () => (open() ? mm.cardsAwaited() : null), route: (list) => { for (const r of list) if (r.kind !== 'sub') mm.processLive(r); }, list: false });
+  } catch (e) { cardsUnread(e); }
 }
 // lane browser-propose step 3: the conversation's PROPOSAL cards (the keeper's claim records carrying a proposal, as
 // SW.proposalCardBlock blocks) — the SAME seam: a rebuild and a view-only history place them by time with the session cards
@@ -520,15 +535,15 @@ function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, 
     try { read = await artifactHelperPrefetch(who, records, { runs, ...(above ? { above } : {}) }); if (read) hstate.runs = runs; } catch { read = null; }
   };
   // `before` answers the previous record's fold — a promise when it is paced (the conversion awaits it); `end` is awaited
-  return { prefetch, before: (raw) => { const p = prev ? fold(prev) : null; prev = raw; return p; }, end: async () => { if (prev) await fold(prev); prev = null; return rows; }, state: () => ({ rows, runs: hstate.runs, seen: hstate.seen }) };
+  return { prefetch, behind: () => !!(read && read.behind === true), before: (raw) => { const p = prev ? fold(prev) : null; prev = raw; return p; }, end: async () => { if (prev) await fold(prev); prev = null; return rows; }, state: () => ({ rows, runs: hstate.runs, seen: hstate.seen }) };
 }
 /** THE ROWS OF A WHOLE FILE, as the reader's walk folded them (主开发 r18345 c; src/walk-made.js), finished here → the rows | null. What a tray answer quotes and what a helper wrote is folded as a rebuild folds it, by itself, for it stands among the
  *  walk's own by its time and not behind them: the two parts are joined (AF.join: who made a file first, who changed it last, the counts added) */
-async function artifactsAbove(session, { rows, asks }) {
+async function artifactsAbove(session, { rows, asks, whole = false }) {
   const mm = session && session._normalizer, o = mm ? artifactsOptsOf(session, mm.sessionId) : null;
   if (!o) return null;
   if (!asks.length) return rows;
-  const derive = artifactDeriver(null, { ...o, above: true, artifactsOf: (x) => x.quotes || [] });
+  const derive = artifactDeriver(null, { ...o, above: whole ? 'whole' : true, artifactsOf: (x) => x.quotes || [] });
   await derive.prefetch(asks);
   let from = Date.now();
   for (const x of asks) { await derive.before(x); if (Date.now() - from < DERIVE_TURN_MS) continue; await new Promise((r) => setImmediate(r)); from = Date.now(); }   // a turn of the loop once that much of one went
@@ -545,8 +560,9 @@ function setArtifactServiceSource(fn) { artifactServiceSource = typeof fn === 'f
 // lane artifacts-handover: THE HELPER DOOR (src/server/artifact-registry.js helperOps, set by its configure) — a record
 // that ends a Task / workflow agent brings the helper transcript's writes as this conversation's rows (via: subagent);
 // B-299b: `prefetch` reads every helper the records name OFF the loop before the derivation — the fold reads none
-let artifactHelperSource = null, artifactHelperPrefetch = null;
-function setArtifactHelperSource(fn, prefetch = null) { artifactHelperSource = typeof fn === 'function' ? fn : null; artifactHelperPrefetch = typeof prefetch === 'function' ? prefetch : null; }
+// `learn` (row B-512b): of a harness whose histories do not wait for those reads, the live list learns the files behind its answer
+let artifactHelperSource = null, artifactHelperPrefetch = null, artifactHelperLearn = null;
+function setArtifactHelperSource(fn, prefetch = null, learn = null) { artifactHelperSource = typeof fn === 'function' ? fn : null; artifactHelperPrefetch = typeof prefetch === 'function' ? prefetch : null; artifactHelperLearn = typeof learn === 'function' ? learn : null; }
 // lane artifacts-by-intent r6: THE REBUILD'S STAMP PERSISTED (src/server/artifact-registry.js persistSoon, set by its
 // configure) — a merge that stamped a row `shown` the persisted rows lacked writes the rows at once, like any op would
 let artifactPersistSink = null;
@@ -808,7 +824,7 @@ async function convertWithCards(mm, records, cards, opts = {}) {
   if (derive) await derive.prefetch(view && view.n ? records.slice(view.n) : records);
   await mm.convertHistoryAsync(records, { ...rest, beforeRecord, goesOn: !!view });
   if (view) { first(); while (kept.length) lay(kept.shift().c); }
-  if (derive) mm.derivedArtifacts = await derive.end();
+  if (derive) { mm.derivedArtifacts = await derive.end(); mm.helperFilesOwed = derive.behind(); }
   while (due.length) lay(due.shift());
   if (view) {
     for (const x of laid) if (isArtifactBlock(x.c)) { const m = mm.messageIndex.get(x.key); if (m) x.c = m.content[0]; }   // …as the records behind it left it
@@ -1094,7 +1110,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       if (typeof mm.sealPendingAsks === 'function') { try { mm.sealPendingAsks(); } catch { } }
       if (session._normalizer === mm) { seedHelperViews(session); notifyAsks(session); }
       browserCardsLate(() => (session._normalizer === mm ? mm : null), { session }, cardsOwed);
-      { const drawn = session._normEpoch; helperCardsLate(session, () => (session._normEpoch === drawn ? session._normalizer : null)); }
+      { const drawn = session._normEpoch, stands = () => session._normEpoch === drawn; helperCardsLate(session, () => (stands() ? session._normalizer : null)); if (mm.helperFilesOwed && artifactHelperLearn) artifactHelperLearn(session, records.filter((r) => r && r.kind === 'subagent'), stands); }
     } finally {
       if (mm._load) mm._load.at = null;   // converted: the table of the records goes, the cards' stays till their lines are known (src/server/card-lines.js loadLines)
       // Even a FAILED rebuild must not lose the records held meanwhile
@@ -1112,7 +1128,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
 }
 
 module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, redrawAsk, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
-  setBrowserCardSource, browserCardsReady, browserCardsOwed, browserCardsLate, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard, helperCardsLate,
+  setBrowserCardSource, browserCardsReady, browserCardsOwed, browserCardsLate, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard, helperCardsLate, helperCardsAsked,
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource, setClearedSource,
   drawDues, keptAside, placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
   setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };

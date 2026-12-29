@@ -371,9 +371,11 @@ module.exports = {
       if (AGY_BACKFILL.readInPlace()) await cards;   // (a machine's agent ships no worker: they are read already)
       return ok;
     },
-    // what a drawn list still waits for, given to its rows as it is read (src/normalizers.js helperCardsLate), and the one answer that waits for
-    // the cards because it comes once: the search of a stopped conversation (src/transcript-service.js searchIndexed)
+    // what a drawn list still waits for, given to its rows as it is read (src/normalizers.js helperCardsLate, helperCardsAsked: `cardsFor` = the rows a
+    // window names by their calls), and the one answer that waits for the cards because it comes once: the search of a stopped conversation
+    // (src/transcript-service.js searchIndexed)
     lateCards: (session, how) => AGY_BACKFILL.lateCards(session, how),
+    cardsFor: (session, calls) => AGY_BACKFILL.cardsFor(session, calls),
     cardsForOnce: async (id, { session = null } = {}) => { await AGY_BACKFILL.warmHistory(id, { session }); await AGY_BACKFILL.warmCards(session || { backend: 'antigravity', backendSessionId: id, buffer: '' }, { waitMs: AGY_BACKFILL.CARDS_ONCE_WAIT_MS }); },
     // the turn end of a conversation an OLD wrapper still serves (dtach kept its code across the update): the cards of
     // its card-less invoke_subagent rows, read from the store — records acp-events routes as if journaled
@@ -424,6 +426,7 @@ module.exports = {
   // lane agy-subagent-cards: ui.subagents 'cards' — each invoke_subagent row is a card (the wrapper reads the store) that
   // opens the sub's own timeline as the virtual session sub-<id>; a finished sub's writes reach the Artifacts chip
   helperTranscriptsOf: agyHelperTranscripts,
+  helperFilesBehind: true,   // row B-512b: a history does not wait for the files its helpers wrote (their transcripts are read beside it, up to 2 s long before): they are learned behind it
   inject: { kind: 'acp', hookFile: null, hookEvents: [], sessionStartHonoured: false },
   brand: '/brand/antigravity.svg',
 };

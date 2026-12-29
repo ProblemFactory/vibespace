@@ -319,7 +319,7 @@ class AcpMessageManager extends MessageWindow {
     this._turnSubStarts = new Set();      // U2b: the toolCallIds of the invoke_subagent starts the stream showed in THIS turn
     this._stepErrorRun = null;            // B-f3d9 U3 (主开发 r10543 line 2 (a)): the error-step line still open to the next error step {id, promptId, n, turn} — `_processStepError`
     this._stepErrorsSeen = new Set();     // U3: `${sessionId}:${step}` of every error step drawn — one line per step
-    this.cardsLate = false;               // row B-512b: said by whoever draws this list and has a road by which a helper's card can come to it later (a live conversation, a View History window)
+    this.cardsLate = false;               // row B-512b: said by whoever draws this list: how a helper's card that is still being read comes to it later — true: this list is given it (a live conversation's); 'ask': the window that shows it asks (`cards-ask`: a list that is kept nowhere)
     this._cardsAwaited = new Map();       // …the starts whose cards it waits for: toolCallId → what a later ask needs
     this._turnNo = 0;                     // U3's follow (主开发 r10779 R4): moved at every prompt_start, prompt_end and dead turn's end — an error-step line is joined only inside the turn it was opened in
   }
@@ -985,15 +985,15 @@ class AcpMessageManager extends MessageWindow {
     Object.assign(msg, fields, { collapseKind: null });
     if (emit) this._emit({ op: 'edit', id: msg.id, fields: { ...fields, collapseKind: null } });
   }
-  /** A HELPER'S CARD THAT IS STILL BEING READ (row B-512b, 主开发 r19448: the history never waits for one): its start's row says so, and the card
-   *  that comes takes that very row (`_processSubagent`). `reading: false` = there is none, or it could not be read: the row stands as it is.
-   *  Only in a list that has a road by which the card can come (`cardsLate`): elsewhere nobody would take the word back. A row that has its
-   *  card already (a helper that works, read again) says nothing, and waits all the same. */
+  /** A HELPER'S CARD THAT IS STILL BEING READ (row B-512b, 主开发 r19448: the history never waits for one): its start's row says so (`cardReading`:
+   *  the list's own `cardsLate`), and the card that comes takes that very row (`_processSubagent`). `reading: false` = there is none, or it
+   *  could not be read: the row stands as it is. A list whose drawer named no road says nothing, for nobody would take the word back. A row that
+   *  has its card already (a helper that works, read again) says nothing, and waits all the same. */
   _processReading(rec, emit) {
     const toolCallId = String(rec.toolCallId || ''), msg = this.messageIndex.get(this.toolCards.get(toolCallId));
     if (rec.reading === false) { if (!this._cardsAwaited.delete(toolCallId) || !msg || !msg.cardReading) return; }
     else { if (!msg || !this.cardsLate || !rec.start) return; this._cardsAwaited.set(toolCallId, rec.start); if (msg.taskInfo && msg.taskInfo.subId) return; }
-    msg.cardReading = rec.reading !== false;
+    msg.cardReading = rec.reading === false ? false : this.cardsLate;
     if (emit) this._emit({ op: 'edit', id: msg.id, fields: { cardReading: msg.cardReading, toolCallId } });
   }
   /** the starts whose cards this list still waits for */

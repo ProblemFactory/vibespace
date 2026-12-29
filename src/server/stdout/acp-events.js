@@ -132,10 +132,10 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
       // row B-512b: a helper that ran BEFORE this list was drawn, its card read behind it (`past`): what it wrote joins the conversation's rows as what stands above
       // a list does (the rebuild's own fold and merge), never as a birth now: no card at the chat's end, nothing that opens by itself, no file counted twice
       const past = list.filter((m) => m && m.past === true && ended(m)), drawn = session._normalizer;
-      if (past.length) { try { require('../artifact-registry.js').learnAbove(session, { rows: {}, asks: past }, () => session._normalizer === drawn).catch((e) => console.warn('[acp] what an earlier helper wrote was not learned:', (e && e.code) || 'an error')); } catch (e) { console.warn('[acp] what an earlier helper wrote was not learned:', (e && e.code) || 'an error'); } }
+      if (past.length) require('../artifact-registry.js').learnHelpers(session, past, () => session._normalizer === drawn);
       for (const msg of list) {
         try {
-          if (msg.kind === 'sub') { require('../acp-subagents.js').feed(session, id, msg, broadcastToSession); continue; }
+          if (msg.kind === 'sub') { require('../acp-subagents.js').feed(session, id, msg, msg.past === true ? () => { } : broadcastToSession); continue; }   // (`past`: steps of before the list was drawn, no news on its card; a viewer that is open has them)
           if (ended(msg) && msg.past !== true) { try { require('../artifact-registry.js').observe(session, msg); } catch (e) { console.warn('[acp] subagent artifacts failed:', e.message); } }
           feedLive(session, msg);
         } catch (e) { console.error(`[acp] late record handling failed (${msg && msg.kind}): ${e.message}`); }

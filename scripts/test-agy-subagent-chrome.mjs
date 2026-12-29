@@ -26,6 +26,9 @@
 //      the update (the new wrapper file on disk, the server restarted, the chat re-attached while its running wrapper keeps the
 //      old code): the rebuilt history draws the two cards where the lines were, one line a start   agy-1525-release-lines.png,
 //                                                                                                   agy-1525-history-cards.png
+//   K8 row B-512b (主开发 r19448): A STORE OF HELPERS THAT ANSWERS AFTER TEN SECONDS (the server's own reader of it, slowed), the hub started anew each time so
+//      that no card is kept: the live chat, its View History after it was ended, and its Resume. Each has its history on the page while the store still
+//      stands, both starts saying that their cards are being read; then each card comes to its own row, and no row is added or moved   agy-late-*.png
 // Requires google-chrome + dtach (SKIP without). Run: node scripts/test-agy-subagent-chrome.mjs   (pictures: $VS_UI_SHOTS_DIR/test-agy-subagent-chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -332,9 +335,43 @@ try {
   check('…each history card\'s Task is what the parent\'s planner gave its call (its transcript), and it says «Its reply is not shown here»', verdictOf(await waitFor(SAYS_TRUE(sid7), 15000)), await evalJs(CARDSAY(sid7)));
   await evalJs(`(() => { const c = ${CARDOF(sid7, S1)}; c && c.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(300);
   await shot('agy-1525-history-cards.png');
-  try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid7 })); } catch {}
-  await sleep(500);
   check('no page error in K6 / K7', pageErrors.length === 0, pageErrors);
+
+  console.log('K8 row B-512b: a store of helpers that answers after TEN seconds — the history at once, each card later, in its own row');
+  const CARDS8 = path.join(wt, 'src/agy-cards.js'), csrc = fs.readFileSync(CARDS8, 'utf8'), DOOR8 = "const { snapshotsOf } = require('./agy-store-fs');\n";
+  check('the reader of the store is where the ten seconds go in', csrc.split(DOOR8).length === 2);
+  fs.writeFileSync(CARDS8, csrc.replace(DOOR8, "const { snapshotsOf: read } = require('./agy-store-fs');\nconst snapshotsOf = (x) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000); return read(x); };\n"));
+  const anew = async () => {   // the hub forgets every card it has read
+    try { srv.kill('SIGKILL'); } catch {}
+    await sleep(500); startServer(); await waitServer();
+    await cdp('Page.reload', { ignoreCache: true }); await waitApp(); await sleep(500);
+    try { liveWs.close(); } catch {}
+    await openWs();
+  };
+  const OF = (ro) => `[...app.sessions.values()].find((v) => v && v._messageList && !!v._readOnly === ${ro} && v._getSessionIds && v._getSessionIds().backendSessionId === ${JSON.stringify(P0)})`;
+  const comesLate = async (what, V, openIt, pic, starts = false) => {
+    const L = `(${V})?._messageList`, reads = `(${L})?.querySelectorAll('.chat-sub-reading').length`, ids = `[...((${L})?.querySelectorAll('[data-msg-id]') || [])].filter((e) => !e.querySelector('.chat-artifact-card')).map((e) => e.dataset.msgId)`;
+    const t0 = Date.now(); await openIt();
+    const there = verdictOf(await waitFor(`${reads} === 2 && !(${L}).querySelector('.chat-sub-card')`, 9000)), ms = Date.now() - t0, before = await evalJs(ids);
+    check(`${what}: its history is on the page after ${ms} ms, the store still silent; both starts say that their cards are being read`, there && before.length >= 3, { before, text: await evalJs(`(${L})?.innerText?.slice(-400) || ''`) });
+    await shot(`agy-late-${pic}-reading.png`);
+    check('…each card comes to its own row, and the row says it no more', verdictOf(await waitFor(`${reads} === 0 && [${JSON.stringify(S1)}, ${JSON.stringify(S2)}].every((id) => (${L}).querySelectorAll('.chat-sub-card[data-sub-id="' + id + '"]').length === 1)`, 25000)), await evalJs(`(${L})?.innerText?.slice(-400) || ''`));
+    const after = await evalJs(ids);
+    check(`…no row${starts ? ' above what the started program says' : ''} is added, none moves`, JSON.stringify(starts ? after.slice(0, before.length) : after) === JSON.stringify(before), { before, after });
+    await shot(`agy-late-${pic}-cards.png`);
+  };
+  await anew();
+  await comesLate('the live chat', VIEW(sid7), () => attach(sid7, 'agy 1.5.25 old'), 'live');
+  try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid7 })); } catch {}
+  await sleep(1500); await anew();
+  await comesLate('its View History', OF(true), () => evalJs(`app.viewSession(${JSON.stringify(P0)}, ${JSON.stringify(CWD)}, 'agy 1.5.25 old', { backend: 'antigravity', backendSessionId: ${JSON.stringify(P0)} }); true`), 'view');
+  await evalJs(`(() => { for (const [id, v] of [...app.sessions]) if (v && v._readOnly) app.wm.closeWindow(id); return true; })()`);
+  await sleep(500); await anew();
+  await comesLate('its Resume, in the window that makes the chat', OF(false), () => evalJs(`app.resumeSession(${JSON.stringify(P0)}, ${JSON.stringify(CWD)}, 'agy 1.5.25 again', { mode: 'chat', backend: 'antigravity', backendSessionId: ${JSON.stringify(P0)} }); true`), 'resume', true);
+  { const sid8 = await evalJs(`(${OF(false)})?.sessionId || ''`); if (sid8) try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid8 })); } catch {} }
+  await sleep(500);
+  fs.writeFileSync(CARDS8, csrc);
+  check('no page error in K8', pageErrors.length === 0, pageErrors);
 
   console.log('K5 CONTROL: the pre-lane normalizer (no `subagent` case) — the owner\'s state');
   const NORM = path.join(wt, 'src/acp-message-manager.js');
