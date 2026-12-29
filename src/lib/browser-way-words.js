@@ -41,6 +41,7 @@ export function computerLine(row, t) {
 export function computerWho(row, t) {
   const u = (row && row.use) || {};
   if (u.mode === 'everyone') return t('Every conversation may use its network.');
+  if (u.mode === 'only' && u.team === true) return u.n > 0 ? t('Only what its own list names, and whoever has it through a team, may use its network. Any other conversation is refused this browser.') : t('Only whoever has it through a team may use its network. Any other conversation is refused this browser.');   // (row B-5418: who that is stands under that list)
   if (u.mode === 'only' && u.n > 0) return u.n === 1 ? t('Only what its own list names may use its network: 1 entry. Any other conversation is refused this browser.') : t('Only what its own list names may use its network: {n} entries. Any other conversation is refused this browser.', { n: u.n });
   return t('No conversation may use its network yet, so only you can drive this browser.');
 }

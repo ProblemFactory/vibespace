@@ -17633,6 +17633,8 @@ export default {
   "Every conversation may use its network.": "すべての会話がこのネットワークを使えます。",
   "Only what its own list names may use its network: 1 entry. Any other conversation is refused this browser.": "このネットワークを使えるのは、そのコンピューターのリストにあるものだけです（1 件）。ほかの会話はこのブラウザを使えません。",
   "Only what its own list names may use its network: {n} entries. Any other conversation is refused this browser.": "このネットワークを使えるのは、そのコンピューターのリストにあるものだけです（{n} 件）。ほかの会話はこのブラウザを使えません。",
+  "Only what its own list names, and whoever has it through a team, may use its network. Any other conversation is refused this browser.": "このネットワークを使えるのは、そのコンピューターのリストにあるものと、チーム経由のものだけです。ほかの会話はこのブラウザを使えません。",
+  "Only whoever has it through a team may use its network. Any other conversation is refused this browser.": "このネットワークを使えるのは、チーム経由のものだけです。ほかの会話はこのブラウザを使えません。",
   "No conversation may use its network yet, so only you can drive this browser.": "このネットワークを使える会話はまだないため、このブラウザを操作できるのはあなただけです。",
   "goes out by {computer}": "{computer} 経由で接続",
   "goes out by a paired computer": "ペアリングしたコンピューター経由で接続",

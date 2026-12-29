@@ -1404,7 +1404,7 @@ class ExitProxyManager {
     const no = (code, error = E.profileExitText(code, { machine: this.machineName(hostId) })) => ({ ok: false, code, error });
     if (this._unread()) return no('exit_unread');
     if (!this._raw(hostId)) return no('exit_unpaired');
-    const v = E.exitVerdict(this.access(hostId), 'use', ctxOfFacts(facts));
+    const v = E.exitVerdict(this.lent(hostId), 'use', ctxOfFacts(facts));   // (as it holds today, as at every verdict: row B-5418, whoever leads a team, and whom one of it lets use the network too)
     return v.code === 'unknown_shape' ? no('exit_unread', E.refusalText('unknown_shape', { machine: this.machineName(hostId), grant: 'use' })) : v;
   }
   /** is the list of machines held, because it could not be read? */
@@ -1427,7 +1427,7 @@ class ExitProxyManager {
     return Promise.all(this._hosts().map(async (h) => {
       let caps = null; try { const dm = typeof this.hosts.connectedDevice === 'function' ? this.hosts.connectedDevice(h.id) : null, i = dm && dm.status ? dm.status().info : null; caps = i && Array.isArray(i.capabilities) ? i.capabilities : null; } catch { caps = null; }
       const state = caps ? (caps.includes('socks-reach') ? 'ready' : 'old') : h.transport !== 'dial' ? 'unasked' : this._connected(h) ? 'here' : 'away', u = this.accessOf(h).use || null;
-      return { id: h.id, name: String(h.name || h.id), state, place: state === 'ready' ? await this.localeOf(h.id, { by }) : null, use: { mode: u ? u.mode : 'nobody', n: u && Array.isArray(u.who) ? u.who.length : 0 } };
+      return { id: h.id, name: String(h.name || h.id), state, place: state === 'ready' ? await this.localeOf(h.id, { by }) : null, use: { mode: u ? u.mode : 'nobody', n: u && Array.isArray(u.who) ? u.who.length : 0, ...(u && u.mode === 'only' && u.places ? { team: true } : {}) /* row B-5418: somebody has it through a team, beside whoever is counted */ } };
     }));
   }
   /** …is it here? One that dials in says so by its link; one reached over SSH is found out by asking: what the last try met holds for five seconds, then a request tries again */

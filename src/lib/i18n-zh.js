@@ -17634,6 +17634,8 @@ export default {
   "Every conversation may use its network.": "每个对话都可以使用它的网络。",
   "Only what its own list names may use its network: 1 entry. Any other conversation is refused this browser.": "只有它自己的名单里的才能使用它的网络：1 项。其他对话用不了这个浏览器。",
   "Only what its own list names may use its network: {n} entries. Any other conversation is refused this browser.": "只有它自己的名单里的才能使用它的网络：{n} 项。其他对话用不了这个浏览器。",
+  "Only what its own list names, and whoever has it through a team, may use its network. Any other conversation is refused this browser.": "只有它自己的名单里的，还有通过小组的，才能使用它的网络。其他对话用不了这个浏览器。",
+  "Only whoever has it through a team may use its network. Any other conversation is refused this browser.": "只有通过小组的才能使用它的网络。其他对话用不了这个浏览器。",
   "No conversation may use its network yet, so only you can drive this browser.": "还没有任何对话可以使用它的网络，所以这个浏览器只有你自己能操作。",
   "goes out by {computer}": "从 {computer} 上网",
   "goes out by a paired computer": "从配对的电脑上网",

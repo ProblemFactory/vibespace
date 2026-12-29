@@ -10,6 +10,7 @@
 //   ⑥ while who is in what cannot be read, a door says so, and does not say «no»
 //   ⑦ a browser that somebody HOLDS by its place in the team goes when another leads, and a browser shared in a team is nobody's own
 //   ⑰ a connection that is open through a machine ends as the share is cut, or another one leads
+//   ⑱ a browser that goes out by a machine (row B-1c15): the machine's own list says who may use its network, a place in the team counts there as on the browser's own list, and is never let through on that one's word; it is asked again as another one leads
 //   ⑧ one login shared by somebody who may use every login of its site: that login, and no other one
 //   ⑩ an automation key: a share stands in the row of whoever shares it, with that grant's mode and reach, and goes with it
 //   ⑪ a vault entry: the seal is looked at before anything is worked out; hosts and ends only get narrower; an hour's leave is one conversation's; a use is counted for the place
@@ -81,6 +82,24 @@ console.log('⑰ a machine\'s exit that is held');
   const taken = await scene(exit, () => lays('exit', USE, [post, conv('out')])), led = await scene(exit, () => tasks.setTeamLead(T, key(WHO.two))), W = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), WIRE = "grants.onChange(({ door }) => { if (door === 'exit') { try";
   ok(same(taken, [0, ['one'], ['lead', 'out'], ['one']]) && same(led, [0, ['lead', 'one'], ['out'], ['lead', 'one']]) && W.split(WIRE).length === 2, '⑰ the share is taken back: its connection through the machine is cut, and no other; another one leads: whoever led and whom that one let use it are cut; the hub looks at each change of a machine\'s list', { taken, led });
   const first = real.heldRows, asWas = real.rowsFor('exit', USE); let kept; try { const stale = [post, share('one', 'lead'), conv('out')]; lays('exit', USE, stale); const then = first('exit', USE); lays('exit', USE, asWas[0] ? asWas[0].to : []); real.heldRows = (d, ...a) => (d === 'exit' && a[0] === USE ? then : first(d, ...a)); kept = await scene(exit, () => lays('exit', USE, [post, conv('out')])); } finally { real.heldRows = first; } ok(same(kept, [0, [], ['lead', 'one', 'out'], []]), '⑰ RED (the list as it held when the connection was opened): it goes on through the machine', kept);
+}
+console.log('⑱ a browser that goes out by a machine');
+{
+  const USE = 'host-1:use', MACHINE = 'the machine', CODES = { not_owner: NO, exit_not_allowed: MACHINE, groups_unreadable: WAIT }, k = keeperOf(src('server/browser-keeper.js'), 'browser-out', { exits: exit }), was = exit.onRejudged; k.updateProfile(PROFILE, { exitVia: { host: 'host-1', reach: 'public' } });
+  const may = () => Object.fromEntries(IDS.map((w) => { try { k.setPin(bk(w), PROFILE, { by: 'agent' }); return [w, IN]; } catch (e) { return [w, CODES[e.code] || `? ${e.code || e.message}`]; } })), both = (browser, machine) => { tasks.setTeamLead(T, key(WHO.lead)); lays('browser-profile', PROFILE, browser); lays('exit', USE, machine); }, places2 = [post, share('one', 'lead')];
+  const drives = (...l) => { const reg = k._reg(); reg.leases = l.map((w) => ({ profileId: PROFILE, browserKey: bk(w), sessionId: `w-${w}`, targetId: null, since: 1, input: 'agent', viewers: 0, carrierLostAt: null })); }, left = () => k._reg().leases.map((l) => IDS.find((w) => bk(w) === l.browserKey)).sort();
+  both(places2, [conv('out')]); const own = may(); both(places2, places2); const two = may(); both(places2, [post]); const lead = may(); both([TEAM], places2); const team = may();
+  ok(same(own, is(MACHINE, MACHINE, NO)) && same(two, is(IN, IN, NO)) && same(lead, is(IN, MACHINE, NO)) && same(team, is(IN, IN, MACHINE)), '⑱ whoever has the browser by its place in the team is refused by the machine\'s name while its list names nobody of the team, and may once that list has the place too: each list for itself, the lead and the one it shares with', { own, two, lead, team });
+  exit.lent = exit.access; const stored = may(); delete exit.lent; ok(same(stored, is(MACHINE, WAIT, MACHINE)), '⑱ RED (the machine\'s list is read as it is stored): the lead, whom it lends its network to, is refused, and of the member it cannot say', stored);
+  // who drives it: another one leads, and nothing is written of either list
+  exit.onRejudged = () => k.exitsRejudged(); drives('lead', 'one'); exit.rejudgeAll('a trial'); const still = left(); flags.unread = true; exit.rejudgeAll('task-groups'); flags.unread = false; const dark = left(); tasks.setTeamLead(T, key(WHO.two)); exit.rejudgeAll('task-groups'); const after = left(), now = may();
+  exit.onRejudged = null; tasks.setTeamLead(T, key(WHO.lead)); drives('lead', 'one'); tasks.setTeamLead(T, key(WHO.two)); exit.rejudgeAll('task-groups'); const deaf = left(), W = [['server.js', 'exitProxy.onRejudged = () => { k()?.exitsRejudged?.(); }'], ['src/server/task-groups-wiring.js', "try { exitProxy().rejudgeAll('task-groups'); }"]].map(([f, x]) => fs.readFileSync(path.join(REPO, f), 'utf8').split(x).length);
+  ok(same([still, dark, after], [['lead', 'one'], ['lead', 'one'], []]) && same(now, is(MACHINE, MACHINE, IN)) && same(W, [2, 2]), '⑱ another one leads: whoever drove it by a place on the machine\'s list is off it at once, and the next lead may; while nobody can read who is in what, whoever drives it keeps it', { still, dark, after, now, W });
+  ok(same(deaf, ['lead', 'one']), '⑱ RED (the browsers are not asked again as the machines are): they go on in it', deaf);
+  // the machine is kept from one member by the lead's word
+  both([TEAM], [TEAM]); keeps({ door: 'exit', resource: USE }); const kept = may(); lets({ door: 'exit', resource: USE }); const again = may(); ok(same(kept, is(IN, MACHINE, IN)) && same(again, is(IN, IN, IN)), '⑱ the lead keeps that machine\'s network from one member: that one has the browser and may not drive it, until the word is taken back', { kept, again });
+  const page = async (l) => { lays('exit', USE, l); return (await exit.offers()).map((x) => x.use); }, says = [await page([post]), await page([post, conv('out')]), await page([conv('out')])]; ok(same(says, [[{ mode: 'only', n: 0, team: true }], [{ mode: 'only', n: 1, team: true }], [{ mode: 'only', n: 1 }]]), '⑱ where the person chooses the computer: that somebody has its network through a team is said beside the count', says);
+  drives(); exit.onRejudged = was; both([], []);
 }
 console.log('⑧ one login of a site');
 {
