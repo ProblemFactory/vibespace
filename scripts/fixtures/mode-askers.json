@@ -98,6 +98,7 @@
   "src/team-opening.js": {"mode === 'terminal'": {"form": 1}},
   "src/usage-routes.js": {"(session.mode !== 'chat'": {"form": 1}},
   "src/window-reach.js": {"s.mode === 'terminal'": {"form": 1}, "s.mode === 'chat'": {"form": 1}},
+  "src/window-standing.js": {"s.mode === 'chat'": {"window": 1}},
   "src/ws-create.js": {"data.mode !== 'chat'": {"form": 1}, "data.mode === 'chat'": {"form": 5}, "(data.mode === 'chat'": {"form": 1}, "data.mode === 'terminal'": {"form": 1}, "sessionMode === 'terminal'": {"form": 3}, "(sessionMode === 'chat'": {"form": 3, "window": 1}, "sessionMode === 'chat'": {"form": 3}, "...(sessionMode === 'terminal'": {"form": 1}, "...(sessionMode === 'chat'": {"window": 1, "form": 1}, "mode !== 'chat'": {"form": 1}},
   "src/ws-handler.js": {"session.mode === 'chat'": {"window": 1, "verb": 2}, "pre.mode !== 'chat'": {"form": 1}, "(pre.mode === 'chat'": {"verb": 1}, "(session.mode === 'chat'": {"verb": 5, "window": 1}, "(session.mode !== 'chat'": {"form": 1}, "s.mode === 'chat'": {"verb": 1, "window": 1}, "session.mode !== 'chat'": {"verb": 2, "window": 1}, "(session?.mode === 'chat'": {"verb": 1}, "mode: 'chat'": {"window": 5}, "s0.mode === 'chat'": {"verb": 1}, "(s.mode !== 'chat'": {"verb": 1}, "s.mode !== 'chat'": {"verb": 1}}
 }
