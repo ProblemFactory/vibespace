@@ -533,7 +533,7 @@ const runLimits = (mod, lims = LIMS) => LT.filter(([, spec, want]) => limWord(mo
 {
   const bad = runLimits(A);
   ok(!bad.length, `the ${LT.length}-row limits table: inside / below / a link in ⇒ ok; /, /etc, /tmp/../etc, \`..\` out, a link out, a prefix sibling, a missing or relative folder ⇒ cwd_outside_roots; then account_not_allowed · permission_not_allowed · model_not_allowed · mode_not_allowed`, bad);
-  eq(Object.values(A.LIMIT_CODES), ['cwd_outside_roots', 'agent_not_allowed', 'account_not_allowed', 'permission_not_allowed', 'model_not_allowed', 'mode_not_allowed', 'running_full'], 'ONE code per field (folders › agents › accounts › permission modes › models › modes › how many run at a time; the two of row B-5418: test-automation-key-places)');
+  eq(Object.values(A.LIMIT_CODES), ['cwd_outside_roots', 'agent_not_allowed', 'account_not_allowed', 'permission_not_allowed', 'model_not_allowed', 'mode_not_allowed', 'running_full', 'folder_programs_not_allowed'], 'ONE code per field (folders › agents › accounts › permission modes › models › modes › how many run at a time › what a folder brings; the two of row B-5418: test-automation-key-places)');
   ok(verdictOf(Object.values(A.LIMIT_CODES).every((c) => A.CODES[c] === 403)), 'each limits code answers 403 at the door');
   const viaLink = A.openLimitsVerdict(LIMS, { ...OK_SPEC, cwd: path.join(LOUT, 'back-in') }, { realpath: RP });
   ok(gateOf(viaLink.ok) && viaLink.cwd === RP(IN), 'a folder reached through a link is opened at its REAL path (the judged path is the spawned one)', viaLink);
@@ -552,7 +552,7 @@ const runLimits = (mod, lims = LIMS) => LT.filter(([, spec, want]) => limWord(mo
   ok(gateOf(lexical.ok) && lexical.cwd === '/srv/x/y', 'without an injected realpath (the browser bundle) the lexical fold stands in');
   // the owner's pick (limitsPlan — the mint and 边界… doors)
   const plan = A.limitsPlan({ cwdRoots: ['/a/../b/', '/b'], accounts: 'any' }, ['conversations.open']);
-  eq(plan.limits, { cwdRoots: ['/b'], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] }, 'limitsPlan: the folders folded + deduped; a field left out takes a fresh key\'s default (the harness\'s own permission mode, any model, chat)');
+  eq(plan.limits, { cwdRoots: ['/b'], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'], brings: ['without'] }, 'limitsPlan: the folders folded + deduped; a field left out takes a fresh key\'s default (the harness\'s own permission mode, any model, chat, and nothing of what a folder nobody knows brings)');
   const refusals = [
     [{ cwdRoots: ['/x'], accounts: 'any', bogus: 1 }, /unknown limit "bogus"/],
     [{ cwdRoots: ['relative'], accounts: 'any' }, /"relative" is not an absolute folder/],
@@ -572,7 +572,7 @@ const runLimits = (mod, lims = LIMS) => LT.filter(([, spec, want]) => limWord(mo
   ok(bare.code === 'bad_args' && bare.why === 'a key that resumes conversations names at least one permission mode' && verdictOf(some.ok), 'a key that resumes and never opens names its permission modes (none is refused in its own words), and no folder or account', { bare: bare.why || bare, some: some.why || some.ok });
   const mp = A.mintPlan({ name: 'opener', scopes: ['conversations.open'], randomBytes: crypto.randomBytes, sha256 });
   const mp2 = A.mintPlan({ name: 'opener', scopes: ['conversations.open'], limits: LIMS, randomBytes: crypto.randomBytes, sha256 });
-  ok(mp.code === 'bad_args' && gateOf(/at least one folder/.test(mp.why)) && gateOf(mp2.ok) && JSON.stringify(mp2.record.limits) === JSON.stringify(A.limitsOf(LIMS)), 'mintPlan: a fresh opening key without a pick ⇒ refused by name (the owner picks); with one ⇒ the record carries it', { mp, lim: mp2.record && mp2.record.limits });
+  ok(mp.code === 'bad_args' && gateOf(/at least one folder/.test(mp.why)) && gateOf(mp2.ok) && JSON.stringify(mp2.record.limits) === JSON.stringify(A.limitsOf({ ...LIMS, brings: ['without'] })), 'mintPlan: a fresh opening key without a pick ⇒ refused by name (the owner picks); with one ⇒ the record carries it', { mp, lim: mp2.record && mp2.record.limits });
   ok(A.mintPlan({ name: 'x', scopes: ['conversations.open'], limits: null, randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args', 'a NEW opening key can never be minted with no bounds (limits: null ⇒ bad_args — the owner must pick a folder)');
   ok(A.limitsWords(LIMS) === `folders ${LROOT} (with subfolders) · accounts ${POOL} · permission modes default, bypassPermissions · models opus, default · modes chat` && verdictOf(/refused until/.test(A.limitsWords(null))), 'limitsWords: names only; a null (pre-limits) key words the fail-closed state', A.limitsWords(LIMS));
 }
@@ -682,7 +682,7 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(onDisk(path.join(w.dir, A.STO
   const w = await mkWorld('judge');
   const e = judgeEngine(ENG, w, rig);
   const k = e.mint({ name: 'limited', scopes: ['conversations.open'], limits: LIM_OPEN });
-  ok(gateOf(k.ok) && JSON.stringify(k.key.limits) === JSON.stringify(A.limitsOf(LIM_OPEN)), 'mint with limits: the key\'s public record carries them (names only)', k);
+  ok(gateOf(k.ok) && JSON.stringify(k.key.limits) === JSON.stringify(A.limitsOf({ ...LIM_OPEN, brings: ['without'] })), 'mint with limits: the key\'s public record carries them (names only)', k);
   e.grant(k.key.id, ['session:conv-1']);
   const r1 = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: LOUT, name: 'outside' } });
   ok(r1.code === 'cwd_outside_roots' && !rig.calls.length && JSON.stringify(r1.limits) === JSON.stringify(k.key.limits) && r1.field === 'cwdRoots',
@@ -1656,7 +1656,7 @@ console.log('⑫b MUTANT — the limits judged AFTER the spend authorizer (insid
       if (!lim.ok) return done(lim, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
       runArgs = lim.args;
     }`;
-  const act = '    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, modeNamed: v0.args.permission != null, reopenMode: comesBack, still, keeps: () => { keeps = true; }, over: () => { hasRested = true; if (place) { place.over(); gaveBack = true; } } }); }';   // + scopes: lane login-request-card
+  const act = '    try { result = await impl(runArgs, { caller, keyId: key.id, mayFolder: !((A.limitsOf(key.limits) || A.limitsOf(A.DEFAULT_LIMITS)).brings), scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, modeNamed: v0.args.permission != null, reopenMode: comesBack, still, keeps: () => { keeps = true; }, over: () => { hasRested = true; if (place) { place.over(); gaveBack = true; } } }); }';   // + scopes: lane login-request-card
   ok(ESRC.split(judge).length === 2 && ESRC.split(act).length === 2, 'ANCHOR: the judge and the act are each spelled once');
   const MX = M.load('src/server/automation-engine.js', editAnchor(editAnchor(ESRC, judge, '    let runArgs = v0.args;', "src/server/automation-engine.js"), act, `    try { result = await impl(runArgs, { caller, keyId: key.id, identity: A.identityOf(key.id), grant: verdict.grant, reach }); if (verb === 'conversations.open') { const lim = await limitsJudge(keyById(key.id) || key, v0.args); if (!lim.ok) result = lim; } }`, "src/server/automation-engine.js"), 'limits-after');
   const rig = judgeRig();

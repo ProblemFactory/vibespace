@@ -140,9 +140,12 @@ function rowDesktopOf(layouts, sessionKey) {
  *  `named`: what this start names; `again`: it resumes or forks a conversation, whose fact is `prior`. A start that names a mode is a new beginning, except where it names the
  *  opening's own word (a key's resume does).
  *  `ofTeam: true` = whoever may in a TEAM opened it (row B-5418). Said at its opening, it stands on every later start; a fork is another conversation, and none of the team's */
-function openedAs({ named = null, again = false, prior = null, ofTeam = false, fork = false } = {}) {
-  const f = openedFact({ named, again, prior }); return ofTeam || (again && !fork && prior && prior.ofTeam === true) ? { ...f, ofTeam: true } : f;
+function openedAs({ named = null, again = false, prior = null, ofTeam = false, fork = false, folder = undefined, apart = undefined } = {}) {
+  const f = { ...openedFact({ named, again, prior }), ...(ofTeam || (again && !fork && prior && prior.ofTeam === true) ? { ofTeam: true } : {}) }, its = folder !== undefined ? folder : again && !fork && prior && prior.folder ? prior.folder : null, away = apart !== undefined ? apart : again && !fork && prior ? prior.apart : null;
+  return { ...f, ...(its ? { folder: its } : {}), ...(typeof away === 'string' ? { apart: away } : {}) };   // `folder`: 'without' what its folder brings, or 'with' it on the person's word (src/server/folder-door.js); undefined: nobody judged that at this start, and the run before says it. `apart`: this run is without them, on whoever's word, and which of the folder's own instructions is not read either ('' none)
 }
+/** does a conversation run without what its folder brings → the instructions that are not read either ('' none) · null: it does not */
+const apartOf = (fact) => (!fact ? null : typeof fact.apart === 'string' ? fact.apart : fact.folder === 'without' ? '' : null);
 function openedFact({ named, again, prior }) {
   const was = again && prior && prior.named === '' && typeof prior.is === 'string' && prior.is ? { named: '', is: prior.is } : null;
   if (typeof named === 'string' && named) return was && was.is === named ? was : { named, is: null };
@@ -180,4 +183,4 @@ function strangerRefusal(creator, block, r) {
 const LOOK_UNREAD = 'store_unread';
 const lookUnread = (machine) => ({ code: LOOK_UNREAD, look: true, message: `whether another program runs this conversation on ${machine || 'that machine'} could not be looked at just now, so nothing was ended and nothing started: ask again in a moment` });
 
-module.exports = { STILL_RUNS, attachRefusal, endsNone, strangerRefusal, LOOK_UNREAD, lookUnread, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, diskWaits, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };
+module.exports = { STILL_RUNS, attachRefusal, endsNone, strangerRefusal, LOOK_UNREAD, lookUnread, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, diskWaits, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, apartOf, openedSaid, openedIn };

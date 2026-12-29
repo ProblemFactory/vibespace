@@ -248,9 +248,10 @@ ok(readMeta()?.personality === '', 'the sidecar reports the EFFECTIVE style — 
 
 // ① a LIVE change → thread/settings/update
 sendLine({ type: 'set-response-style', style: 'friendly' });
-ok(verdictOf(await waitFor(() => rpc().some((m) => m.method === 'thread/settings/update'))), 'a live style change sends thread/settings/update');
+const styled = (m) => m.method === 'thread/settings/update' && 'personality' in (m.params || {});   // (the first one of a new thread names its permission mode: tellFirst)
+ok(verdictOf(await waitFor(() => rpc().some(styled))), 'a live style change sends thread/settings/update');
 {
-  const u = rpc().find((m) => m.method === 'thread/settings/update');
+  const u = rpc().find(styled);
   ok(u.params.threadId === 'th-h' && u.params.personality === 'friendly', '…with {threadId, personality} exactly as the 0.153.4 schema names them', JSON.stringify(u.params));
   ok(verdictOf(await waitFor(() => readMeta()?.personality === 'friendly')), 'the sidecar now reports the new effective style');
   ok(verdictOf(events().some((e) => e.payload?.type === 'command_applied' && e.payload.command === 'style' && e.payload.value === 'friendly')), 'the change is VISIBLE in the transcript (command_applied)');

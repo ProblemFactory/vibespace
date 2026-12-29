@@ -1739,8 +1739,16 @@ async function resumeFileBytes() {
   try { const st = await fs.promises.stat(fp); return st.isFile() ? st.size : null; } catch { return null; }
 }
 
+/** WHAT THIS CHAT WAS GIVEN AS THE WORD ABOUT ITS FOLDER (src/server/folder-door.js `trust`: { is: 'trusted' | 'untrusted', dirs }), as the config of a request → { projects } | null, nobody has said anything. It counts for the threads of this process, over
+ *  what the person's own file says, and is written nowhere (measured on 0.177.3: a start, a resume and a fork each want it). EVERY request that opens a thread carries it: scripts/test-folder-opens.mjs counts them */
+const folderTrust = (() => {
+  let v = null; try { v = JSON.parse(process.env.CODEX_WEBUI_FOLDER || 'null'); } catch { return null; }
+  const dirs = v && ['trusted', 'untrusted'].includes(v.is) && Array.isArray(v.dirs) ? v.dirs.filter((d) => typeof d === 'string' && d) : []; return dirs.length ? { projects: Object.fromEntries(dirs.map((d) => [d, { trust_level: v.is }])) } : null;
+})();
+
 async function startThread() {
-  const perm = intoARun ? NOT_READ : currentPermission;   // one picked before the resume went is for what is typed behind it: named here it would reach the message before it, which names none
+  const picked = intoARun ? NOT_READ : currentPermission;   // one picked before the resume went is for what is typed behind it: named here it would reach the message before it, which names none
+  const perm = resumeId || intoARun || picked.sandbox === 'read-only' || folderTrust ? picked : permissionRow(picked.approvalPolicy, 'read-only');   // a new thread that carries no word about its folder: tellFirst
   const params = {
     cwd: baseCwd,
     approvalPolicy: perm.approvalPolicy,
@@ -1752,6 +1760,7 @@ async function startThread() {
   if (personality && !(resumeId && isFork)) params.personality = threadStyle = personality;
   if (model) params.model = model;
   if (sessionName && !intoARun) params.config = { 'thread.name': sessionName };
+  if (folderTrust) params.config = { ...params.config, ...folderTrust };
   const method = resumeId ? (isFork ? 'thread/fork' : 'thread/resume') : 'thread/start';
   if (resumeId) params.threadId = resumeId;
   let resp;
@@ -1778,7 +1787,7 @@ async function startThread() {
     if (!resumeLoad.done) { resumeLoad.done = true; resumeLoadRecord('loaded', { ms: Date.now() - resumeLoad.startedAt }); }
   } else resp = await asked;
   updateMetaFromThread(resp || {});
-  tellMode();   // one picked meanwhile
+  if (perm !== picked) tellFirst(); else tellMode();   // one picked meanwhile
 
   // Query goal state from app-server (authoritative source)
   if (meta.threadId) {
@@ -2061,12 +2070,24 @@ function tellMode() {
     if (samePolicy(want, currentPermission) && !modeTold && !linkRead && !jumpRestartHold && !shuttingDown) { modeTold = true; says('mode-not-taken'); }
   });
 }
+/** A NEW THREAD IS ASKED FOR READ-ONLY, WHATEVER MODE IS PICKED, and is told the picked one right behind the answer, before anything else goes to it. The program keeps a word about the folder by what its `thread/start` may do
+ *  there (its source, 0.120.0 to 0.177.3), and that word is the person's to give; no later request of ours writes one. A message names its mode by itself; a goal and a review wait until this is answered (`firstMode`,
+ *  pickFirst). Where it is not taken (before 0.133.0 the program has no such request) the thread may only read until the first message, and a goal or a review before that says so */
+let firstMode = null, onlyReads = null;   // `onlyReads`: what the thread was started with, where the picked mode was not taken
+function tellFirst() {
+  const want = currentPermission, had = startPolicy;
+  if (!meta.threadId || want === NOT_READ || samePolicy(want, threadPolicy)) return;
+  const asked = modeAsked(want), at = tells;
+  firstMode = asked.then(() => { if (tells === at) toldAt = at; }, (e) => { onlyReads = had; log('the thread did not take the permission mode it was opened for: ' + codeOf(e)); }).then(() => { firstMode = null; });   // (taken, it is what the thread was opened with: `mayQueue`)
+}
 /** A GOAL AND A REVIEW NAME NO MODE: the program runs them in the thread's. Of a run that stood there before (`intoARun`) nobody here has read that one. So they go at once only in a mode that
  *  the program itself has said yes to since (`modeTaken`), no wider than the one picked before them, and with no other one asked for behind it; what we told it and what we believe is not enough. Else the picked one is told first, and
  *  they go once it is taken. Where it is not, or a Stop comes first, or a row waits in the program's queue that it might widen, they do not go, and that is said (`why`) */
 function pickFirst(picked, out, go) {
-  if (!intoARun || picked === NOT_READ || (!modesOut && modeTaken && samePolicy(modeTaken, threadPolicy) && noWider(modeTaken, picked))) return go();   // …in this very step, as any start
   const not = (why) => { throw Object.assign(new Error(`it was not sent (${why})`), { why, rpcCode: 0 }); };   // (no turn is due)
+  const goes = () => { if (onlyReads && startPolicy === onlyReads) says('starts-read-only'); return go(); };
+  if (firstMode) return Promise.race([firstMode, stopGate.promise.then(() => 'stop')]).then((why) => { if (why) not(why); out.as = threadUnder(); return goes(); });
+  if (!intoARun || picked === NOT_READ || (!modesOut && modeTaken && samePolicy(modeTaken, threadPolicy) && noWider(modeTaken, picked))) return goes();   // …in this very step, as any start
   if (rowsWait() && !noWider(picked, modeTaken || NOT_READ)) not('waits');
   const told = modeAsked(picked).then(() => (modeTaken ? '' : 'mode'), (e) => { log('the permission mode was not taken: ' + codeOf(e)); return 'mode'; });
   return Promise.race([told, stopGate.promise.then(() => 'stop')]).then((why) => { if (why) not(why); out.as = threadUnder(); return go(); });
@@ -3864,6 +3885,7 @@ async function jumpRestartGo(r) {
   if (personality) params.personality = threadStyle = personality;
   { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }   // r14198 F6: a model only where one is pinned now (the person's «no model» passes none)
   if (asksExcludeTurns()) params.excludeTurns = true;
+  if (folderTrust) params.config = folderTrust;
   restartWatch = true; restartTurnCount = 0; restartTurnIds.length = 0; restartCid = r.entry ? r.entry.cid : '';   // B-60a0 U5: the new process's turns, from its resume on
   const resp = await request('thread/resume', params, JUMP_RESTART_BOUND_MS, (e, has) => { if (!e) threadTaken(params, has); });
   updateMetaFromThread(resp || {});

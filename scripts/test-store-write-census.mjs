@@ -1271,6 +1271,7 @@ const STORE_READS = [
   { file: 'src/server/channels-attention.js', store: 'decision-examples.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: EX_SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? fromDoc\(a0\.value\) : \[\];/ },   // 主开发 r3005, lane card-door-in-chat
   { file: 'src/server/cleared-line.js', store: 'cleared-lines.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-8656 (lane lg-providers): under the law from its birth
   { file: 'src/server/id-changes-store.js', store: 'id-changes.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-f2a0 (lane bl-fleet): under the law from its birth
+  { file: 'src/server/folder-known.js', store: 'known-folders.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // rows B-f1e6 / B-d4c0 (lane bl-tests-chrome): under the law from its birth
   { file: 'src/server/connections-store.js', store: 'connections.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-2565 «Connections» U1 (lane bl-tests-chrome): under the law from its birth
   { file: 'src/server/frontends-store.js', store: 'frontends.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-3dc8 P2 U2a (lane bl-tests-chrome): the paired frontends, under the law from its birth
   { file: 'src/server/channel-api.js', store: 'channels/api-proposals.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: PROPOSALS_SHAPE \}\);\n    const j = hold\.start\(a0\) === 'data' \? a0\.value : \{\};/ },   // 主开发 r3005, lane card-door-in-chat
@@ -1302,6 +1303,7 @@ SITES['src/server/host-tokens.js'] = 2;   // B-f276 (r4721): a link token's torn
 SITES['src/server/draft-pictures.js'] = 1;   // row B-1e68 (lane card-door-in-chat): the prefix of its list's kept copies, for the question which picture they name
 SITES['src/server/cleared-line.js'] = 1;   // row B-8656 (lane lg-providers): cleared-lines.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/id-changes-store.js'] = 1;   // row B-f2a0 (lane bl-fleet): id-changes.json's torn bytes kept aside once (the helper's copy, named here)
+SITES['src/server/folder-known.js'] = 1;   // rows B-f1e6 / B-d4c0 (lane bl-tests-chrome): known-folders.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/connections-store.js'] = 1;   // row B-2565 «Connections» U1 (lane bl-tests-chrome): connections.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/frontends-store.js'] = 1;   // row B-3dc8 P2 U2a (lane bl-tests-chrome): frontends.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/automation-engine.js'] = 1;   // B-f276 r5716 (1) (lane login-request-card): automation-keys.json's TORN bytes kept aside once by the helper (another shape is held in place, never set aside)
@@ -2751,6 +2753,7 @@ console.log('⑯ the urgent and rank-0 writers by class (主开发 r13209 / r132
   ["src/server/automation-engine.js", "automation-keys.write", "act", "what an automation key may do: a person's edit, or a grant for one call spent before it runs"],
   ["src/server/cleared-line.js", "cleared-lines.write", "act", "which conversation a cleared chat was before: the line in its window opens it"],
   ["src/server/id-changes-store.js", "id-changes.write", "act", "a conversation's id that changed: a store held then follows by it at a later start"],
+  ["src/server/folder-known.js", "known-folders.write", "act", "what the person answered about the programs a folder brings: the next chat there goes by it"],
   ["src/server/conversation-deliver.js", "msg-stash.write", "act", "a message held for a conversation"],
   ["src/server/conversation-deliver.js", "msg-retry.write", "act", "a delivery owed again"],
   ["src/server/stash-handover.js", "stash-handover.write", "act", "a hand-over delivered, or owed back to its lists"],

@@ -172,6 +172,7 @@ const HOOK_ROWS = {
   'src/server/hub-memory.js · hub-run.write': 'acts on TRUE only (the reading it landed — record 4240); a false, a drop or a failure, takes nothing as landed and the writer writes the owed mark again — nothing said',
   'src/server/cleared-line.js · cleared-lines.write': 'acts on EEXIST only (the hold appeared) — a drop runs nothing; the writer writes the lines again from memory',
   'src/server/id-changes-store.js · id-changes.write': 'acts on EEXIST only (the hold appeared) — a drop runs nothing; the writer writes the list again from memory',
+  'src/server/folder-known.js · known-folders.write': 'acts on EEXIST only (the hold appeared) — a drop runs nothing; the writer writes the list again from memory',
   'src/server/pod-update-engine.js · STORE_NAME': 'acts on EEXIST only (the hold appeared) — a drop runs nothing',
   'src/server/session-stdout.js · session-meta.write': 'metaWritten lets go of what flew; the pending meta and its owed patch stay (owed again) — nothing said',
 };

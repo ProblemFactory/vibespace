@@ -1,7 +1,9 @@
 import { UI_ICONS } from './icons.js';
 import { escHtml, copyText, showConfirmDialog, stripCwdHostLabel, taskGroupColor, askInit, fetchJson, showToast, showContextMenu, statusListHeldWords, heldWordsOf } from './utils.js';
+import { lineWords } from './folder-ask.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a status entry's menu + the cleared sentence
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
+import { capsOf as hubCapsOf } from '../backend-caps.js';   // the hub's own row of a program
 import { getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps, accountBound, memberBound } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { loadInto, renderInto } from './permission-rules-view.js';
@@ -67,6 +69,28 @@ function ownedJobs(conv, onChange) {
     }).catch(() => { if (gen === ownedJobsGen) ownedJobsMemo.set(conv, { ...(ownedJobsMemo.get(conv) || {}), busy: false, at: Date.now() }); });
   }
   return ownedJobsMemo.get(conv);
+}
+/** row B-d4c0: WHAT THE PERSON ANSWERED ABOUT THIS CONVERSATION'S FOLDER, for its program (src/server/folder-door.js): asked as the browser sessions are. → { q, answer } | null: that program is not asked about */
+const folderAnswers = new Map();   // the question → { answer, at, busy }
+function folderAnswer(s, onChange) {
+  if (!s.cwd || !(hubCapsOf(s.backend || 'claude').asks || {}).without || (s.status !== 'stopped' && (s.webuiMode || s.mode) !== 'chat')) return null;   // (in a terminal the program asks by itself, and nothing is left out)
+  const q = { backend: s.backend || 'claude', cwd: stripCwdHostLabel(s.cwd), host: s.host || '', session: s.webuiId || '' }, k = JSON.stringify(q), c = folderAnswers.get(k);
+  if (!c || (!c.busy && Date.now() - c.at > 15000)) {
+    const was = c ? c.answer : null; folderAnswers.set(k, { answer: was, at: Date.now(), busy: true });
+    fetchJson('/api/folder-answer?' + new URLSearchParams(q)).then((r) => { const answer = r && r.ok ? r.answer : was; folderAnswers.set(k, { answer, at: Date.now(), busy: false }); if (JSON.stringify(answer) !== JSON.stringify(was)) onChange(); });
+  }
+  return { q, answer: folderAnswers.get(k).answer };
+}
+/** …the line of it: what new chats there do, how this one runs, and the way to take the answer back: the next chat there is asked about anew, and those that ran go on as they were opened */
+function folderAnswerRow(s, row, redraw) {
+  const a = folderAnswer(s, redraw); if (!a || !a.answer) return;
+  const r = row(t('What this folder brings of its own'), escHtml((a.answer.lines || []).map(lineWords).join(' '))); if (!a.answer.again) return;
+  const b = document.createElement('button'); b.className = 'task-detail-btn folder-ask-again'; b.textContent = t('Ask again next time'); r.appendChild(b);
+  b.onclick = async () => {
+    b.disabled = true; const x = await fetchJson('/api/folder-answer/ask-again', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a.q) });
+    if (!x || !x.ok) { b.disabled = false; showToast(x && x.code === 'not_saved' ? t('Not saved: the storage did not write it (it is slow or failing). It is as it was before. Try again.') : t('Nothing was changed. Try again.'), { type: 'error' }); return; }
+    folderAnswers.set(JSON.stringify(a.q), { answer: x.answer, at: Date.now(), busy: false }); redraw();
+  };
 }
 function browserSessionsCount(s, onChange) {
   const k = browserSessionsAsk(s);
@@ -961,6 +985,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
 
     // lane bypass-no-prompts: the asks the bypass door answered for this conversation (this run)
     if (s.autoAllowed > 0) row(cfgSection(), t('Auto-allowed under bypass'), escHtml(t('{n} this run', { n: String(s.autoAllowed) })));
+    folderAnswerRow(s, (label, html) => row(cfgSection(), label, html, { wrap: true }), () => { if (root.isConnected) render(); });   // row B-d4c0
     // ── Permission rules (READ-ONLY, owner ruling 10) ──
     // "Where does this rule come from" for THIS session. Gated on the caps row
     // (`permissionRules`), never on a backend id — a harness with no rule

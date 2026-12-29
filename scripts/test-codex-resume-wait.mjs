@@ -174,7 +174,7 @@ const NO_END_ROAD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, ' 
 // …and one that tells this window's own permission once the resume landed, whosever run it is (B-a69b)
 const NO_MODE_GUARD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  if (!asItRuns) meta.permissionMode = permissionMode;', '  meta.permissionMode = permissionMode;', 'the mode of a run gone back into'), 'no-mode-guard');
 // …and one that takes the window's own mode for that run's
-const AS_OURS = MK.write('data/bin/codex-chat-wrapper.js', anchored(anchored(WSRC, 'let currentPermission = asItRuns ? NOT_READ : ', 'let currentPermission = ', 'a run nobody read under this window\'s own mode'), 'const perm = intoARun ? NOT_READ : currentPermission;', 'const perm = currentPermission;', '…taken up under it'), 'as-ours');
+const AS_OURS = MK.write('data/bin/codex-chat-wrapper.js', anchored(anchored(WSRC, 'let currentPermission = asItRuns ? NOT_READ : ', 'let currentPermission = ', 'a run nobody read under this window\'s own mode'), 'const picked = intoARun ? NOT_READ : currentPermission;', 'const picked = currentPermission;', '…taken up under it'), 'as-ours');
 const legs = await Promise.all([
   // ② a resume answered after the (shortened) start deadline still lands; the loading record says the file's bytes
   (async () => {
@@ -309,7 +309,7 @@ const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady
   const begunWith = (line, asItRuns) => new Function('asItRuns', 'withToolsPick', 'resolvePermissionMode', 'permissionMode', `${lineOf('const NOT_READ = ')}\n${line}\nreturn currentPermission;`)(asItRuns, (p) => p, () => ({ approvalPolicy: 'never', sandbox: 'danger-full-access' }), '');
   const resumesBy = async (currentPermission) => {
     let sent = null; const own = { shuttingDown: false, lineParts: [], lineLen: 0, lineOver: false, startChild() { }, persistMeta() { }, clientInfo: {}, notify() { }, baseCwd: '/p', currentPermission, jumpRestartHold: null, threadPolicy: null, threadStyle: '', meta: { threadId: 'th-old' }, personality: '', model: '',
-      asksExcludeTurns: () => false, restartWatch: false, restartTurnCount: 0, restartTurnIds: [], restartCid: '', JUMP_RESTART_BOUND_MS: 1, request: async (m, p) => { if (m === 'thread/resume') { sent = p; throw new Error('seen'); } return {}; } };
+      asksExcludeTurns: () => false, folderTrust: null, restartWatch: false, restartTurnCount: 0, restartTurnIds: [], restartCid: '', JUMP_RESTART_BOUND_MS: 1, request: async (m, p) => { if (m === 'thread/resume') { sent = p; throw new Error('seen'); } return {}; } };
     await new Function('own', `with (own) { return ${GO}; }`)(own)({ old: null, entry: null }).catch(() => { }); return sent && Object.keys(JSON.parse(JSON.stringify(sent))).join(' ');   // as it goes out: JSON leaves out what is not said
   };
   const again = [await resumesBy(begunWith(FIRST, true)), await resumesBy(begunWith(FIRST, false)), await resumesBy(begunWith(anchored(FIRST, 'asItRuns ? NOT_READ : ', '', 'the restart asks nothing'), true))];

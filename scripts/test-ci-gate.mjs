@@ -2396,6 +2396,7 @@ console.log('\n§2q one suite-built client bundle: a suite builds src/client.js 
     "scripts/test-first-message-chrome.mjs",
     "scripts/test-claude-wrapper-queue.mjs",
     "scripts/test-cli-missing-chrome.mjs",
+    "scripts/test-folder-ask-chrome.mjs",
     "scripts/test-connection-notice-chrome.mjs",
     "scripts/test-connection-notice-slowlink-chrome.mjs",
     "scripts/test-desktop-move.mjs",

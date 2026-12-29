@@ -1135,6 +1135,13 @@
    "n": 1,
    "cls": "built",
    "asks": "person"
+  },
+  {
+   "file": "src/server/folder-far.js",
+   "at": "hosts._hostShell(h, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; ${SCRIPT}`, [folder]), { timeoutMs: ASK_MS, by }),",
+   "n": 1,
+   "cls": "built",
+   "asks": "read"
   }
  ]
 }

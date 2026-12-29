@@ -30,6 +30,7 @@ const SETTINGS_FILE_WORDS = Object.freeze({
   outputStyle: '{name}: your settings file is used as it is — the output style you picked in VibeSpace is not applied; put it into the file, or drop the --settings flag',
   noFallback: '{name}: your settings file is used as it is — «Disable model fallback» from VibeSpace is not applied; put it into the file, or drop the --settings flag',
   jobNotices: '{name}: your settings file is used as it is — VibeSpace does not set crossSessionInbound, so Background Work notices reach it only if the file accepts them; or drop the --settings flag',
+  folderSwitch: '{name}: your settings file is used as it is — the folder’s own limit on the permission mode is not applied in this chat, which runs without what its folder brings; put it into the file, or drop the --settings flag',
   billing: '{name} bills the subscription chosen for it and the Claude settings of its machine name an apiKeyHelper, so your settings file was set aside for this start, all of it — to use the file, set its billing to «CLI login»',
   billingUnread: '{name} bills the subscription chosen for it, and whether the Claude settings of its machine name an apiKeyHelper could not be read, so your settings file was set aside for this start, all of it — to use the file, set its billing to «CLI login»',
 });

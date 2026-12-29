@@ -181,6 +181,7 @@ export const OPENERS = {
   'dialog:chan-wh-paircode': { open: `M['channel-webhook'].showPairCodeOnce({ code: '482193', expiresAt: performance.timeOrigin + performance.now() + 600000, path: 'a-path-of-the-web-hook' })`, mods: ['src/lib/channel-webhook.js'] },
   'dialog:chan-wh-join': { open: `M['channel-webhook'].showJoinDialog(app)`, mods: ['src/lib/channel-webhook.js'] },
   'dialog:cli-missing-dialog': { open: `M['cli-missing-dialog'].openCliMissingDialog(app, { backend: 'codex' })`, mods: ['src/lib/cli-missing-dialog.js'] },
+  'dialog:folder-ask-dialog': { open: `M['folder-ask'].askAboutFolder({ folder: '/srv/a/project', agent: 'claude', lines: [{ key: 'Hooks: {names}', params: { names: { list: ['SessionStart'], more: 0 } }, files: [{ file: '/srv/a/project/.claude/settings.json', name: '.claude/settings.json' }] }] }, { app })`, mods: ['src/lib/folder-ask.js'] },
   'dialog:design-publish-dialog': { open: `M['design-window'].openDesignPublishDialog(app, { host: '', dir: '/srv/designs/a-design-with-a-long-folder-name', title: 'A design' })`, mods: ['src/lib/design-window.js'] },
   'dialog:desktop-launch-dialog': { open: `M['desktop-app-launcher'].showLaunchDialog(app, {})`, mods: ['src/lib/desktop-app-launcher.js'] },
   'dialog:agents-dialog-overlay': { open: `app._showAgentsDialog({})` },

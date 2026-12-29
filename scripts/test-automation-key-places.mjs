@@ -80,7 +80,7 @@ console.log('① the law');
   ok(same(seen, ['claude 2', 'claude 2', 'any none']), 'a save that does not name them (the key\'s form has no field for them yet) leaves them standing; the owner\'s own word takes them away', seen);
   // a key with neither is the key of before: any agent, as many as are asked, nothing of either on file or in the answer
   const plain = x.key('neither'), had = []; for (const backend of ['claude', 'codex', 'claude', 'claude']) had.push((await x.open(plain, { backend })).slice(0, 2)); const rec = x.engine.list().keys.find((r) => r.id === plain).limits;
-  ok(same(had, ['ok', 'ok', 'ok', 'ok']) && !('agents' in rec) && !('running' in rec) && same(Object.keys(rec).sort(), Object.keys(A.limitsOf(LIMITS)).sort()), 'a key with neither set opens as before: on any agent, as many as are asked, and its record has neither', { had, rec });
+  ok(same(had, ['ok', 'ok', 'ok', 'ok']) && !('agents' in rec) && !('running' in rec) && same(Object.keys(rec).sort(), [...Object.keys(A.limitsOf(LIMITS)), 'brings'].sort()), 'a key with neither set opens as before: on any agent, as many as are asked, and its record has neither', { had, rec });
 }
 
 console.log('② who is counted');

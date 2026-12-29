@@ -356,6 +356,7 @@ const OPT_INS = {
   '.chat-permission-cmd, .chat-helper-ask-cmd': 'the command a permission card asks about (copied to check it)',
   '.ut-text, .ut-detail, .ut-hist-msg': 'For-you item text and history (agent-written words a person copies)',
   '.iw-title': 'the For-you window\'s item title',
+  '.folder-not-opened': 'the window of a chat that was not opened: the message the person had typed for it stands there, to be copied (row B-d4c0)',
   '.ut-app-dline': 'an app install card\'s Details lines — the plan\'s facts and commands a person copies to check (design 009, lane apps-one-card; classified at the 2.369.203 integration)',
   '.chanmsg-facts-details': 'a message\'s facts (To / Cc / Bcc, sender, list, subject…) — addresses a person copies (lane message-facts B-f066; classified at the 2.369.203 integration)',
   '.iw-detail': 'the For-you window\'s item body',

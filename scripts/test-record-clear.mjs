@@ -609,6 +609,7 @@ const sigCensus = (src) => {
 const ROW_HELPERS = {   // a callee handed the row whole → [its file, the start of its body, the line that ends it]: its reads of `s`
   startBarOf: ['src/lib/session-props.js', 'function startBarOf(', '\n}\n'],
   browserSessionsCount: ['src/lib/session-props.js', 'function browserSessionsAsk(', '\n}\n'],   // it hands the row to browserSessionsAsk: these are its reads
+  folderAnswerRow: ['src/lib/session-props.js', 'function folderAnswer(', '\n}\n'],   // it hands the row to folderAnswer: these are its reads (row B-d4c0)
   modelStaysNote: ['src/lib/resume-account-bar.js', 'export function modelStaysNote(', '\n}\n'],   // row B-206b
   filesSwitchModel: ['src/lib/file-checkpoints-words.js', 'export function switchModel(', '\n}\n'],
   'app.browserPinSummaryHtml': ['src/lib/browser-profile-picker.js', 'App.prototype.browserPinSummaryHtml = function (s) {', '\n  };\n'],

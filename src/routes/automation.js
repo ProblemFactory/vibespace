@@ -53,6 +53,7 @@ const WORDS = Object.freeze({
   permission_not_allowed: 'that permission mode is not one of this key\'s', model_not_allowed: 'that model is not one of this key\'s',
   mode_not_allowed: 'that mode is not one of this key\'s', agent_not_allowed: 'that agent is not one of this key\'s',
   running_full: 'as many of this key\'s conversations run as it may have at a time',   // row B-5418: `why` names them
+  folder_programs_not_allowed: 'this key opens a folder nobody here knows without the programs it brings',   // row B-d4c0
   ask_unknown: 'that question is gone', ask_settled: 'already answered',
   except_unnamed: GM.EXCEPT_UNNAMED_WORDS,   // lane held-except-doors: a Save that leaves a 除了 out without naming it
   ...require('../list-stamp.js').WORDS,   // list_changed, base_needed (row B-acf4)

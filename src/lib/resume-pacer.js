@@ -113,6 +113,7 @@ function whyNotResumed(r) {
   if (r.how === 'refused' && r.msg && r.msg.code === 'resume-in-terminal') return t('it runs, or may run, in an open terminal');   // row B-0848
   if (r.how === 'refused' && r.msg && r.msg.code === 'resume-in-chat') return t('it is open in another chat');   // row B-449d
   if (r.how === 'refused' && r.msg && r.msg.code === 'resume-left-out') return t('a permission of the conversation before it is not settled for it yet');
+  if (r.how === 'refused' && r.msg && r.msg.code === 'folder-asks') return t('its folder brings its own programs: resume it alone');   // row B-d4c0: a question each, and nobody reads fifty
   // 主开发 r16145 (a): its record did not reach the disk (src/ws-create.js) — short, for the line is cut at 60 characters
   if (r.how === 'refused' && r.msg && r.msg.code === 'record-not-saved') return r.msg.slow ? t('the disk is slow: its record was not saved') : t('its record could not be saved');
   if (r.how === 'refused' && r.msg && (r.msg.code === 'accounts-wait' || r.msg.code === 'home-wait')) return t('the disk is slow: nothing was started');   // B-04b2: short, as the record's

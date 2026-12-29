@@ -75,37 +75,43 @@ process.stdin.on('data', (d) => { buf += d; let i;
   while ((i = buf.indexOf('\\n')) !== -1) { const line = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.method) fs.appendFileSync(process.env.CX_RPC, JSON.stringify({ method: m.method, params: m.params || null }) + '\\n');
     if (m.id === undefined) continue;
-    send({ id: m.id, result: m.method === 'thread/start' ? { thread: { id: 'th-new' } } : m.method === 'turn/start' ? { turn: { id: 't-1' } } : m.method === 'thread/queue/list' ? { data: [], nextCursor: null } : m.method === 'thread/goal/get' ? { goal: null } : {} }); } });
+    send({ id: m.id, result: /^thread\\/(start|resume|fork)$/.test(m.method) ? { thread: { id: 'th-new' } } : m.method === 'turn/start' ? { turn: { id: 't-1' } } : m.method === 'thread/queue/list' ? { data: [], nextCursor: null } : m.method === 'thread/goal/get' ? { goal: null } : {} }); } });
 `;
 let runs = 0;
 /** one wrapper, one thread, one message → what thread/start and turn/start carried: «approval sandbox · approval policy network»; `chat`: with it, the notices of a missing table
  *  it wrote into the conversation, read once its first word on the queue stands there (the boot writes that after the notice's place) */
-async function wrapperSays({ mode = '', tools = true, pick = '', live = null, wrapper = path.join(REPO, WRAPPER), chat = false } = {}) {
+async function wrapperSays({ mode = '', tools = true, pick = '', live = null, wrapper = path.join(REPO, WRAPPER), chat = false, folder = null, resume = '', fork = '' } = {}) {
   const dir = path.join(TMP, `r${++runs}`), rpc = path.join(dir, 'rpc.log'); fs.mkdirSync(dir, { recursive: true });
   const w = spawn(process.execPath, [wrapper, path.join(dir, 'w.buf'), path.join(dir, 'w.json'), process.execPath, '-e', STUB], { stdio: ['pipe', 'pipe', 'ignore'],
-    env: { ...process.env, CODEX_WEBUI_CWD: dir, CODEX_WEBUI_RESUME_ID: '', CODEX_WEBUI_PERMISSION_MODE: mode, CODEX_WEBUI_TOOLS_PICK: pick, VIBESPACE_API: tools ? 'http://hub.invalid' : '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', CX_RPC: rpc } });
+    env: { ...process.env, CODEX_WEBUI_CWD: dir, CODEX_WEBUI_RESUME_ID: resume, CODEX_WEBUI_FORK: fork, CODEX_WEBUI_FOLDER: folder || '', CODEX_WEBUI_PERMISSION_MODE: mode, CODEX_WEBUI_TOOLS_PICK: pick, VIBESPACE_API: tools ? 'http://hub.invalid' : '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', CX_RPC: rpc } });
   let out = ''; w.stdout.setEncoding('utf8'); w.stdout.on('data', (d) => { out += d; });
   const events = () => out.split('\n').slice(0, -1).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((r) => r && r.type === 'event_msg').map((r) => r.payload);
   LIVE.add(w); const ended = new Promise((r) => w.on('exit', () => { LIVE.delete(w); r(); })), of = (method) => { try { return fs.readFileSync(rpc, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((x) => x.method === method) || null; } catch { return null; } };
   const until = async (f) => { for (let i = 0; i < 400; i++) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } return null; };
   try {
-    const start = await until(() => of('thread/start')); if (!start) return 'no thread/start';
+    const start = await until(() => of('thread/start') || of('thread/resume') || of('thread/fork')); if (!start) return 'no thread/start';
     if (live !== null) w.stdin.write(JSON.stringify({ type: 'set-permission-mode', mode: live }) + '\n');
     w.stdin.write(JSON.stringify({ type: 'chat-input', text: 'hello', msgId: 'm-1' }) + '\n');
     const turn = await until(() => of('turn/start')); if (!turn) return 'no turn/start';
-    const p = turn.params.sandboxPolicy || {}, says = `${start.params.approvalPolicy} ${start.params.sandbox} · ${turn.params.approvalPolicy} ${p.type} ${'networkAccess' in p ? p.networkAccess : '-'}`; if (!chat) return says;
+    const p = turn.params.sandboxPolicy || {}, first = live === null ? of('thread/settings/update') : null, then = first ? ` then ${first.params.approvalPolicy} ${(first.params.sandboxPolicy || {}).type}` : '', says = `${start.params.approvalPolicy} ${start.params.sandbox}${then} · ${turn.params.approvalPolicy} ${p.type} ${'networkAccess' in p ? p.networkAccess : '-'}`; if (folder !== null) return `${start.method} ${JSON.stringify((start.params.config || {}).projects || null)} ${says}`; if (!chat) return says;
     return (await until(() => events().some((e) => e.type === 'queue_changed'))) ? { says, chat: events().filter((e) => e.type === 'mode_table_missing') } : 'no word on the queue';
   } finally { w.kill('SIGKILL'); await ended; }
 }
 /** …at most four at a time */
 async function each(list) { const out = []; for (let i = 0; i < list.length; i += 4) out.push(...await Promise.all(list.slice(i, i + 4).map(wrapperSays))); return out; }
-const said = (approval, sandbox, type, network) => { const p = policy(type, network); return `${approval} ${sandbox} · ${approval} ${p.type} ${'networkAccess' in p ? p.networkAccess : '-'}`; };
+// (a new thread is asked for read-only, whatever the mode, and told the mode behind the answer: data/bin/codex-chat-wrapper.js tellFirst)
+const said = (approval, sandbox, type, network) => { const p = policy(type, network); return `${approval} read-only${sandbox === 'read-only' ? '' : ` then ${approval} ${p.type}`} · ${approval} ${p.type} ${'networkAccess' in p ? p.networkAccess : '-'}`; };
 {
   const on = await each(WAS.map(([mode]) => ({ mode }))), off = await each([{ mode: '', tools: false }, { mode: 'read-only', tools: false }, { mode: 'plan' }]);
-  ok(same(on, WAS.map(([, a, s, t]) => said(a, s, t, true))), 'every mode: the thread starts with the table\'s two words and the first turn carries them, the network open for VibeSpace\'s agent tools', on);
+  ok(same(on, WAS.map(([, a, s, t]) => said(a, s, t, true))), 'every mode: the thread starts read-only, is told the table\'s row behind that, and the first turn carries it, the network open for VibeSpace\'s agent tools', on);
   ok(same(off, [said('on-request', 'workspace-write', 'workspaceWrite', false), said('never', 'read-only', 'readOnly', false), said('on-request', 'workspace-write', 'workspaceWrite', true)]), '…without those tools the network stays closed; a word nobody knows is the default mode', off);
   const P = (o) => JSON.stringify(o), picks = await each([{ mode: 'safe-yolo', pick: P({ sandbox: 'read-only' }) }, { pick: P({ approval: 'never', sandbox: 'danger-full-access' }) }, { pick: P({ approval: 'always', sandbox: 'none' }) }, { mode: 'yolo', live: 'read-only' }]);
-  ok(same(picks, [said('on-failure', 'read-only', 'readOnly', true), said('never', 'danger-full-access', 'dangerFullAccess', true), said('on-request', 'workspace-write', 'workspaceWrite', true), 'never danger-full-access · never readOnly true']), '…a pick replaces the half it names, words that are none replace nothing, and a change while it runs is the table\'s row of the new mode', picks);
+  ok(same(picks, [said('on-failure', 'read-only', 'readOnly', true), said('never', 'danger-full-access', 'dangerFullAccess', true), said('on-request', 'workspace-write', 'workspaceWrite', true), 'never read-only · never readOnly true']), '…a pick replaces the half it names, words that are none replace nothing, and a change while it runs is the table\'s row of the new mode', picks);
+  // THE WORD ABOUT THE FOLDER (src/server/folder-door.js `trust`) GOES WITH EACH REQUEST THAT OPENS A THREAD, as its own config, and then nothing is written by that start: it is asked for in its mode at once
+  const F = (is) => P({ is, dirs: ['/a', '/b c'] }), its = (is) => P({ '/a': { trust_level: is }, '/b c': { trust_level: is } }), W = 'on-request workspace-write · on-request workspaceWrite true';
+  const words = await each([{ folder: F('trusted') }, { folder: F('untrusted') }, { folder: F('trusted'), resume: 'th-old' }, { folder: F('trusted'), resume: 'th-old', fork: '1' }]), none = await each([{ folder: '' }, { folder: '{"is":"yes","dirs":["/a"]}' }, { folder: 'not json' }, { folder: F('trusted'), wrapper: MK.write(WRAPPER, anchored(text(WRAPPER), "  if (folderTrust) params.config = { ...params.config, ...folderTrust };\n", '', 'the word is not sent'), 'word-not-sent') }]);
+  ok(same(words, [`thread/start ${its('trusted')} ${W}`, `thread/start ${its('untrusted')} ${W}`, `thread/resume ${its('trusted')} ${W}`, `thread/fork ${its('trusted')} ${W}`]), 'a yes, or a no, about the folder goes with a start, a resume and a fork', words);
+  const plain = `thread/start null ${said('on-request', 'workspace-write', 'workspaceWrite', true)}`; ok(same(none, [plain, plain, plain, `thread/start null ${W}`]), 'with none, or one that is no word, the start is one that writes nothing; RED (the word stays with the wrapper): a start that may write goes without it, and Codex trusts the folder for good', none);
 }
 
 console.log('④ the three move with the table');
@@ -138,7 +144,7 @@ console.log('⑤ no second table');
   const mute = path.join(TMP, 'mute', 'data', 'bin', 'codex-chat-wrapper.js'), SAYS_IT = "  if (noModeTable) emitTaskEvent('mode_table_missing', { why: noModeTable });\n"; fs.mkdirSync(path.dirname(mute), { recursive: true }); fs.writeFileSync(mute, anchored(text(WRAPPER), SAYS_IT, '', 'only its log says it'));
   for (const d of ['lone', 'open', 'mute']) needsAt(path.join(TMP, d));   // what no wrapper starts without; the table is not among it
   const [told, whole, unsaid, guess] = await each([{ mode: 'yolo', wrapper: lone, pick: '{"sandbox":"danger-full-access"}', chat: true }, { mode: 'yolo', chat: true }, { mode: 'yolo', wrapper: mute, chat: true }, { mode: 'yolo', wrapper: open }]), alone = [told.says, guess];
-  ok(alone[0] === said('never', 'read-only', 'readOnly', true) && alone[1] === said('on-request', 'workspace-write', 'workspaceWrite', true), 'a wrapper that cannot read the table starts read-only and asks nothing, whatever its mode or pick says (RED: a guess in its place writes)', alone);
+  ok(alone[0] === said('never', 'read-only', 'readOnly', true) && alone[1] === 'on-request read-only · on-request workspaceWrite true', 'a wrapper that cannot read the table starts read-only and asks nothing, whatever its mode or pick says (RED: a guess in its place writes)', alone);
   // …and the chat says it, once (round 617 C1): the page goes on showing the mode a person picked, so without a word the agent just fails to write
   ok(same(told.chat, [{ type: 'mode_table_missing', why: 'MODULE_NOT_FOUND' }]) && same(whole.chat, []) && unsaid.says === told.says && same(unsaid.chat, []), 'it writes that into the conversation, once; a wrapper with its table writes nothing (RED: one that tells its log alone leaves the chat without a word)', { told, whole, unsaid });
   const drawn = (R) => { const mm = new R.CodexMessageManager('w-1'); for (const payload of told.chat || []) mm.processLive({ timestamp: '2026-12-23T00:00:00.000Z', type: 'event_msg', payload }); return mm.messages.filter((m) => m.noticeKind === 'harness-informational').map((m) => m.content[0]); };

@@ -859,6 +859,18 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               break;
             }
           }
+          // WHAT THE FOLDER BRINGS OF ITS OWN (src/server/folder-door.js): how this chat starts in it is settled here, before anything of it stands. A person who opens it may be asked first; the page sends the same start again with the answer
+          // (`folderAnswer`). Not for the way back into a program that runs: nothing starts there
+          data._folder = null;
+          { const door = require('./server/folder-door.js').installed();
+            if (door && !data.heldSid && !data.keeperSid) {
+              const unpressed = !!(ws && ws._headless) || data.byItself === true, again = !!(data.resume && data.resumeId && !data.fork);
+              const s = { by: pressedBy(ws, data), agent: backend, chat: data.mode === 'chat', hostId: data.hostId || '', cwd, person: !unpressed, answer: ws && ws._personPage === true && !unpressed && ['with', 'without'].includes(data.folderAnswer) ? data.folderAnswer : null, may: !!(ws && ws._mayFolder), byKey: !!(ws && ws._byKey), ofTeam: !!((ws && ws._ofTeam) || (openedBefore && openedBefore.ofTeam)), again, tree: !!data.worktree, kept: (!data.fork && openedBefore && openedBefore.folder) || null, ran: !data.fork && !!openedBefore && require('./resume-line.js').apartOf(openedBefore) === null,
+                goesOn: !!data.restartOf || (unpressed && again && !(ws && ws._byKey)), typed: require('./harnesses/claude-transport.js').flagWords(splitExtraArgs(data.extraArgs)).flags.some((a) => a === '--setting-sources' || a.startsWith('--setting-sources=')) };
+              const v = await door.judge(s); if (v.asked || v.no) { ws.send(JSON.stringify({ ...(v.asked ? door.refusal(v.asked, data.reqId) : { type: 'error', reqId: data.reqId, ...v.no }), ...await endNamed() })); break; }
+              data._folder = { s, v };
+            }
+          }
           // PER-SESSION GIT WORKTREE preflight (owner ruling 9). `--worktree`
           // makes the CLI exit 1 outside a git repo BEFORE the session exists
           // ("Error: Can only use --worktree in a git repository, but <dir> is
@@ -1521,6 +1533,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const ownGot = keyHelperNamed !== undefined && keyHelperNamed !== false && !data.hostId && !onProvider ? BILLPICK.ownSettingsOf(ownRead.text) : null;
           const ownSettings = ownGot && !BILLPICK.namesHelper(ownGot.settings, harness && harness.creds && harness.creds.keyHelper) ? ownGot.settings : null;
           const ownDropped = ownSettings ? ownGot.dropped : [];   // the names the merged copy does not carry — said once at the start
+          // row B-d4c0: a folder that is left out hands its narrower mode over, and the person's own settings FILE stands beside it: the mode that this one picks goes before the folder's, as it does with the folder's files. '' none, null: not read
+          const besideFile = !!data._folder && data._folder.v.how === 'without' && !!(data._folder.v.permissions || {}).defaultMode && typeof adapter.ownSettingsFile === 'function' && adapter.ownSettingsFile(extraArgs) !== null; if (besideFile && !data.hostId) await helperFact();
+          const fileMode = !besideFile ? '' : (() => { try { const o = JSON.parse(ownRead.text), m = o && o.permissions && o.permissions.defaultMode; return typeof m === 'string' ? m : ''; } catch { return null; } })();
           // B-ddf3 unit 2 line 1 (the coordinator's r1407 (a)): a LOCAL start waits, bounded, for this machine's CLI config to land
           // (the shipped helper's run through the starter). A person is never refused their conversation for it: past the bound,
           // or after a failed landing, it STARTS and says once, by name, what may be missing (below, after the start)
@@ -1584,6 +1599,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // THE 「可用工具」 PICK (lane new-session-form): the harness's own tool switch — each adapter judges it with
             // backend-caps toolAllowlistArgs (claude --allowedTools/--disallowedTools, codex sandbox + approval)
             tools: data.tools && typeof data.tools === 'object' ? data.tools : undefined,
+            ...(data._folder && data._folder.v.how === 'without' ? { folderWithout: { deny: data._folder.v.deny, ask: data._folder.v.ask, permissions: data._folder.v.permissions, tree: data._folder.v.tree, fileMode } } : {}), folderTrust: (data._folder && data._folder.v.trust) || null,   // what the folder brings: left out · Codex: the word about it that goes with each request
             // EVERY declared spawn row of this harness, typed, in ONE bag
             // (design-harness-settings §5): --brief, the prompt-cache trio,
             // disableModelFallback, tuiRenderer, … — INSTANCE settings read
@@ -1744,7 +1760,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // are stdout-only) — remember what this session was started with
             // so attach can restore the status bar immediately
             _permissionMode: data.permissionMode || null,
-            _openedMode: require('./resume-line.js').openedAs({ named: data.permissionMode, again: !!(data.resume && data.resumeId), prior: openedBefore, ofTeam: !!ws && ws._ofTeam === true, fork: !!data.fork }),   // …beside what its conversation was OPENED with (r16227 (4)): a key's resume is judged as that opening was
+            _openedMode: require('./resume-line.js').openedAs({ named: data.permissionMode, again: !!(data.resume && data.resumeId), prior: openedBefore, ofTeam: !!ws && ws._ofTeam === true, fork: !!data.fork, folder: data._folder ? data._folder.v.word : undefined, apart: !data._folder ? undefined : require('./server/folder-door.js').leftOut(data._folder.v) ? data._folder.v.noDoc || '' : null }),   // …beside what its conversation was OPENED with (r16227 (4)): a key's resume is judged as that opening was
             _modeSaid: sessionSpec && (sessionSpec.oursAsked === true || sessionSpec.modeNamed) ? { ...(sessionSpec.oursAsked === true ? { oursAsked: true } : {}), ...(sessionSpec.modeNamed ? { named: sessionSpec.modeNamed } : {}) } : null,   // what is STATED of the permission it runs under (src/mode-reach.js): the start's own fact now, the program's words as they come
             // Effort is never reported back by claude — remember the commanded
             // value (spawn flag now, set-effort later) for the status bar
@@ -2504,6 +2520,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (typedHere) require('./server/conversation-ops.js').typedRun.begins(session, nameTyped);   // row B-eccc: where a folder was mistyped beside the flag, this run says nothing of that conversation's last one
           activeSessions.set(id, session);
           require('./server/boot-restore.js').windowStands(session);   // row B-1137: a window of this conversation that a silent machine kept from coming back at this hub's start comes back no more: what it held is judged now
+          if (data._folder) require('./server/folder-door.js').installed().stands(id, data._folder.s, data._folder.v);   // row B-d4c0
           const led = OPS.leadBegins(data, id);   // row B-5418: the team of this press has its lead from here on
           if (chainOpen) require('./server/conversation-ops.js').typedRun.notes(session, chainOpen);   // (behind the window: whatever becomes of that note, a program that runs has one)
           // row B-a2bc: THE ACCOUNT A PERSON NAMED FOR THIS START IS SAVED HERE, by the hub, and the answer says so: the page saved it only where it heard that the start stands, and a socket that drops for two seconds was enough to lose it. Only where this run is on that very account
@@ -2975,6 +2992,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
           ws.send(JSON.stringify({
             type: 'created', sessionId: id, name: session.name, cwd, mode: sessionMode, ...(third ? { form: session.form } : {}), ...(data._formLeft === true ? { formLeft: true } : {}), reqId: data.reqId || undefined,
+            ...(data._folder && require('./server/folder-door.js').leftOut(data._folder.v) ? { folderWithout: true, folderBrings: require('./server/folder-door.js').installed().saidOf(id) } : {}), ...(data._folder && data._folder.v.unread ? { folderUnread: true } : {}),   // row B-d4c0: it runs without what its folder brings · what a folder of another machine brings could not be read
             ...(led ? { leads: led.ok ? data.leads : null } : {}),   // row B-5418: which team it leads; null: it runs and leads none, and the page says so
             ...(nameFilled ? { nameFilled } : {}),   // row B-eccc: a conversation that a typed flag brought back is not named after the folder the form sent for a blank name
             ...(sessionMode === 'chat' ? { shownWord: true } : {}),   // C2 (stage C): this hub reads the page's view-shown frames

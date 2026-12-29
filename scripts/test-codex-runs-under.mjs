@@ -9,6 +9,7 @@
 //   ⑤ what the turn's record says, and what the page shows for the next one; the model its answer bears   ⑥ what the person is told: each sentence by a
 //   code, in the page's own words; a goal that was not changed is no news of a cleared one   ⑦ which mode is no wider than which
 //   ⑧ a window that went back into a run whose mode nobody here has read (B-a69b): a message names none, a pick is for what comes behind it, a read-only one is told at once
+//   ⑨ the mode that a new thread is told behind its read-only start (row B-f1e6): a goal waits for the answer; refused, it goes in a thread that may only read, which is said; a Stop meanwhile takes it back
 // A red copy for each part.
 import { anchored, scratch } from './scratch.mjs';
 import { spawn } from 'node:child_process';
@@ -29,7 +30,7 @@ const dir = scratch('codex-runs-under'); fs.mkdirSync(dir, { recursive: true });
 
 // the program: it notes each request; its first answer waits for the file `go`; a turn it begins runs on until the file `end` is there
 const PROGRAM = path.join(dir, 'program.cjs');
-fs.writeFileSync(PROGRAM, `const fs = require('fs'), D = process.argv[2]; let b = '', n = 0, turn = null, rows = [], refuse = Number(process.env.REFUSE_MODE) || 0, clears = 0, two = !!process.env.TWO_STARTS, behind = !!process.env.REFUSE_BEHIND;
+fs.writeFileSync(PROGRAM, `const fs = require('fs'), D = process.argv[2]; let b = '', n = 0, turn = null, rows = [], refuse = Number(process.env.REFUSE_MODE) || 0, clears = 0, two = !!process.env.TWO_STARTS, behind = !!process.env.REFUSE_BEHIND, opens = false;
 const set = { model: 'm-a', effort: 'low', personality: process.env.ITS_STYLE || null, approvalPolicy: null };
 const put = (o) => process.stdout.write(JSON.stringify(o) + '\\n'), take = (p) => { for (const k of Object.keys(set)) if (p[k] !== undefined) set[k] = p[k]; };
 const when = (file, then) => { const t = setInterval(() => { if (!fs.existsSync(D + '/' + file)) return; clearInterval(t); then(); }, 5); };
@@ -38,8 +39,9 @@ process.stdin.on('end', () => process.exit(0));
 setInterval(() => { if (!turn || !fs.existsSync(D + '/end')) return; fs.unlinkSync(D + '/end'); const id = turn; turn = null; put({ method: 'turn/completed', params: { threadId: 'th-under', turn: { id, status: 'completed' } } }); }, 5);
 process.stdin.on('data', (x) => { b += x; let i; while ((i = b.indexOf('\\n')) >= 0) { const line = b.slice(0, i); b = b.slice(i + 1); let m; try { m = JSON.parse(line); } catch { continue; }
   if (m.id === undefined || !m.method) continue;
+  const say = (result) => put({ id: m.id, result }), p = m.params || {}, first = opens; opens = m.method === 'thread/start' && p.sandbox === 'read-only';
+  if (first && m.method === 'thread/settings/update' && p.sandboxPolicy) { fs.writeFileSync(D + '/opened', JSON.stringify(p)); if (process.env.FIRST_MODE === 'refused') { put({ id: m.id, error: { code: -32600, message: 'not now' } }); continue; } const yes = () => { take(p); say({}); }; if (process.env.FIRST_MODE === 'late') when('mode', yes); else yes(); continue; }   // the mode a new thread is told behind its start (tellFirst): a file of its own, for no scene here is about it, and no word on what else the thread has, which each scene says itself
   fs.appendFileSync(D + '/in', line + '\\n');
-  const say = (result) => put({ id: m.id, result }), p = m.params || {};
   if (m.method === 'initialize' && process.env.INIT_HELD) { when('init', () => say({})); continue; }
   if (m.method === 'thread/start' || m.method === 'thread/fork') { const t = setInterval(() => { if (!fs.existsSync(D + '/go')) return; clearInterval(t); const said = process.env.EFFORT_SAID; say({ thread: { id: 'th-under' }, model: 'm-a', ...(said ? {} : { reasoningEffort: 'low' }) }); if (said === 'later') put({ method: 'thread/settings/updated', params: { threadId: 'th-under', threadSettings: { ...set } } }); }, 5); continue; }
   if (m.method === 'turn/start' && two) { if (two === true) { two = { id: m.id }; continue; } put({ ...two, error: { code: -32600, message: 'not now' } }); two = false; }   // two at once: the first is refused as the second is here
@@ -82,7 +84,7 @@ const scene = async (file, { mode = 'default', loads = false, env = {} }, play) 
   const a = { n: 0, held: [], open: loads, nudge: '', ends: [] }; asked.set(word, a);
   if (!loads) fs.writeFileSync(path.join(d, 'go'), '');
   const w = spawn(process.execPath, [file, path.join(d, 'w.buf'), path.join(d, 'w.json'), process.execPath, PROGRAM, d], { stdio: ['pipe', 'pipe', 'ignore'],
-    env: { ...process.env, CODEX_WEBUI_CWD: d, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_API: HUB, VIBESPACE_SESSION_TOKEN: word, VIBESPACE_REMOTE_SID: '', CODEX_WEBUI_RESUME_ID: '', CODEX_WEBUI_FORK: '', CODEX_WEBUI_TOOLS_PICK: '', CODEX_WEBUI_PERMISSION_MODE: mode, CODEX_WEBUI_MODEL: '', CODEX_WEBUI_EFFORT: '', CODEX_WEBUI_PERSONALITY: '', ...env } });
+    env: { ...process.env, CODEX_WEBUI_CWD: d, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_API: HUB, VIBESPACE_SESSION_TOKEN: word, VIBESPACE_REMOTE_SID: '', CODEX_WEBUI_RESUME_ID: '', CODEX_WEBUI_FORK: '', CODEX_WEBUI_FOLDER: '', CODEX_WEBUI_TOOLS_PICK: '', CODEX_WEBUI_PERMISSION_MODE: mode, CODEX_WEBUI_MODEL: '', CODEX_WEBUI_EFFORT: '', CODEX_WEBUI_PERSONALITY: '', ...env } });
   let out = ''; w.stdout.on('data', (x) => { out += x; }); w.stdin.on('error', () => { });
   const gone = new Promise((r) => w.on('exit', r));
   const s = {
@@ -189,7 +191,7 @@ const picks = [m1, { type: 'set-model', model: 'm-b' }, { type: 'set-effort', ef
 const back = [{ type: 'set-effort', effort: 'high' }, { type: 'set-effort', effort: '' }, m1], later = [m1, { type: 'set-effort', effort: 'high' }];
 const picked = { CODEX_WEBUI_EFFORT: 'medium', CODEX_WEBUI_PERSONALITY: 'pragmatic' }, forked = { CODEX_WEBUI_RESUME_ID: 'th-old', CODEX_WEBUI_FORK: '1', CODEX_WEBUI_PERSONALITY: 'friendly', EFFORT_SAID: 'later' };
 const [lW, lWr, lN, dW, dWr, dN, dNr, dNt, dNw, idN, idR, idW, all, allM, allE, allS, none, noneR, clears, clearsR, unsaid, unsaidR, soon, soonR, pW, pWr, jW, jWr, two, twoR, twoP, twoPr, three, threeR, goal, goalR, same, stop, said, typed, typedR, model, modelR, after, afterR, nudge, nudgeR, late, lateR, again, againR, apart, apartR, stopR, spawned, spawnedR, since1, since1R, behind, behindR, meets, meetsR, out, outR, held, heldR, stays, staysR, fork, forkR, jumps, jumpsR, both, bothR, old, oldR, kept, keptR, itsOwn, itsOwnR] = await Promise.all([
-  loading(REAL, 'read-only', 1, m1, mode('yolo')), loading(redOf('read-late', ['? ALONE : standing(under);', '? ALONE : standing();']), 'read-only', 1, m1, mode('yolo')), loading(REAL, 'yolo', 3, m1, mode('read-only')),
+  loading(REAL, 'read-only', 1, m1, mode('yolo')), loading(redOf('read-late', ['? ALONE : standing(under);', '? ALONE : standing();']), 'read-only', 1, m1, mode('yolo')), loading(REAL, 'yolo', 2, m1, mode('read-only')),
   during(REAL, 'read-only', 1, [m1, mode('yolo')]), during(redOf('start-late', LATE), 'read-only', 1, [m1, mode('yolo')]), during(REAL, 'yolo', 3, [m1, mode('read-only')]), during(redOf('start-late-n', LATE), 'yolo', 3, [m1, mode('read-only')]),
   during(redOf('not-told', ['    tellSince(as);\n', '']), 'yolo', 2, [m1, mode('read-only')]), during(redOf('told-wider', [' || !noWider(want, had)) return;', ') return;']), 'read-only', 3, [m1, mode('yolo')]),
   idle(REAL, 'yolo', 'read-only'), idle(redOf('not-at-once', ['  currentPermission = resolvePermissionMode(permissionMode); modeTold = false;\n  tellMode();\n', '  currentPermission = resolvePermissionMode(permissionMode); modeTold = false;\n']), 'yolo', 'read-only'), idle(REAL, 'read-only', 'yolo'),
@@ -212,7 +214,7 @@ const [lW, lWr, lN, dW, dWr, dN, dNr, dNt, dNw, idN, idR, idW, all, allM, allE, 
   goalOfOld(REAL), goalOfOld(redOf('model-picked', ['...(threadModel === null ? {} : { model: threadModel })', ''])), goalAfter(REAL), goalAfter(redOf('goal-first', ['(alone && startOtherwise(alone))', 'false'])),
   nudged(REAL), nudged(redOf('nudge-under', ["\n    }, as);\n    if (id) record(", "\n    });\n    if (id) record("], ['as.alone || s.apart ||', 'as.alone ||'])), nudgedLate(REAL), nudgedLate(redOf('nudge-into', ['const first = () => linkRead || linkLast || meta.activeTurnId || rowsWait() || startOtherwise(ALONE);', 'const first = () => linkRead || linkLast;'])),
   refused(REAL), refused(redOf('refused-once', ["    tellMode();   // where it was not taken: a goal's next turn is to have it; behind the line above, for that turn may have begun without it\n", ''])),
-  loadingAs(REAL, 'yolo', 3, { BEGINS_LATER: '1' }, m1, mode('read-only')), loadingAs(redOf('answer-first', ['turnUnder = answered || (activeTurnOwned ? startUnder : null);', 'turnUnder = turnStartsInFlight > 0 ? startUnder : null;']), 'yolo', 3, { BEGINS_LATER: '1' }, m1, mode('read-only')),
+  loadingAs(REAL, 'yolo', 2, { BEGINS_LATER: '1' }, m1, mode('read-only')), loadingAs(redOf('answer-first', ['turnUnder = answered || (activeTurnOwned ? startUnder : null);', 'turnUnder = turnStartsInFlight > 0 ? startUnder : null;']), 'yolo', 2, { BEGINS_LATER: '1' }, m1, mode('read-only')),
   during(redOf('not-given-back', ['function stopPressed() { heldBack(); ', 'function stopPressed() { ']), 'yolo', 4, [m1, mode('read-only'), m2, { type: 'interrupt' }]),
   dueGoal(REAL, { CODEX_WEBUI_EFFORT: 'high' }, m1), dueGoal(redOf('effort-picked', [", effort: '', threadEffort: effortSaid === null ? threadEffort : effortSaid, byDefault: false, personality: threadStyle,", ',']), { CODEX_WEBUI_EFFORT: 'high' }, m1),
   dueGoal(REAL, {}, m1, mode('read-only')), dueGoal(redOf('told-since', [' || (s.theirs && (otherwise(threadUnder(), as) || (s.was && !samePolicy(s.was, as.permission))));', ';']), {}, m1, mode('read-only')),
@@ -240,7 +242,7 @@ hub.close(); hub.closeAllConnections();
 console.log('① the permission mode, a message and a pick behind it in one piece of input');
 ok(is(lW, [`start one: ${NARROW}${AS_IT_IS}`]) && is(dW, [`start one: ${NARROW}${AS_IT_IS}`]), 'a narrow one, and a wide one picked behind it: the message runs narrow, while its conversation loads and while its context goes in; nothing wider is told to the program for it', show([lW, dW]));
 const first = [`told: ${NARROW}`, `start one: ${WIDE}${AS_IT_IS}`, `told: ${NARROW}`];
-ok(is(lN, first) && is(dN, first), 'a wide one, and a narrow one picked behind it: the message runs as it was typed, and the program is told the narrow one as it is picked and again behind that start, for what it begins by itself', show([lN, dN]));
+ok(is(lN, first.slice(1)) && is(dN, first), 'a wide one, and a narrow one picked behind it: the message runs as it was typed, and the program is told the narrow one as it is picked (where the thread was not opened with it already) and again behind that start, for what it begins by itself', show([lN, dN]));
 ok(is(lWr, [`start one: ${WIDE}${AS_IT_IS}`]) && is(dWr, [`start one: ${WIDE}${AS_IT_IS}`]) && is(dNr, [`told: ${NARROW}`, `start one: ${NARROW}${AS_IT_IS}`, `told: ${NARROW}`]), 'RED: read after the wait, or at the start itself: the message runs under what was picked behind it', show([lWr, dWr, dNr]));
 ok(is(dNt, first.slice(0, 2)), 'RED: not told again: what the program begins by itself would go on under the wide one', show(dNt));
 ok(is(dNw, [`told: ${WIDE}`, `start one: ${NARROW}${AS_IT_IS}`, `told: ${WIDE}`]), 'RED: a wider one told as well: it is on its way while that turn begins', show(dNw));
@@ -330,7 +332,7 @@ ok(show(lN.told) === '["runs-as-sent"]' && show(lW.told) === '[]' && show(X.sent
 ok(show(X.twice.told) === '["mode-not-taken"]' && show(X.twiceR.told) === '["mode-not-taken","mode-not-taken"]', 'a narrower mode the program does not take: once a pick, however often it is refused, and the log names the code alone; RED: each time', show([X.twice, X.twiceR]));
 ok(show(X.more.told) === '["mode-not-taken"]' && show(X.moreR.told) === '[]', 'also where the same one is picked again before the answer; RED (held to that very pick): not a word', show([X.more, X.moreR]));
 ok(show(nudge.told) === '[]' && show(X.nudgeR.told) === '["runs-as-sent"]', 'of the stop nudge\'s turn, which nobody sent, nothing is said; RED: that it runs in the mode it was sent in', show([nudge.told, X.nudgeR.told]));
-const whys = ['stop', 'end', 'full', 'unanswered', 'mode', 'waits'], every = [...['runs-as-sent', 'mode-not-taken', 'removed-or-queued', 'removal-unanswered', 'stopped-or-not', 'goal-left-paused', 'goal-not-resumed', 'goal-waits', 'goal-not-paused', 'waits-unanswered', 'row-refused'].map((code) => ({ code })), ...['goal-unchanged', 'review-not-started', 'command-not-run', 'automatic-not-run'].flatMap((code) => whys.map((why) => ({ code, why }))), ...['model', 'effort', 'response-style'].flatMap((what) => whys.map((why) => ({ code: 'pick-not-told', what, why })))];
+const whys = ['stop', 'end', 'full', 'unanswered', 'mode', 'waits'], every = [...['runs-as-sent', 'mode-not-taken', 'starts-read-only', 'removed-or-queued', 'removal-unanswered', 'stopped-or-not', 'goal-left-paused', 'goal-not-resumed', 'goal-waits', 'goal-not-paused', 'waits-unanswered', 'row-refused'].map((code) => ({ code })), ...['goal-unchanged', 'review-not-started', 'command-not-run', 'automatic-not-run'].flatMap((code) => whys.map((why) => ({ code, why }))), ...['model', 'effort', 'response-style'].flatMap((what) => whys.map((why) => ({ code: 'pick-not-told', what, why })))];
 const worded = every.filter((p) => { const x = CodexMessageManager.wrapperSays(p); const page = x && x.text ? wrapperWords(x.says, (k) => `«${k}»`) || '' : ''; return !page || page.replace(/[«»]/g, '') !== x.text || page.replace(/«[^»]*»/g, '').trim() !== ''; });
 ok(worded.length === 0, `each of the ${every.length} sentences has its words in the hub's record and the same ones on the page, each of them asked for in its reader's language`, show(worded));
 const PLAIN = ['anchor-gone', 'busy', 'empty', 'empty-text', 'error', 'gone', 'incomplete', 'no-thread', 'not-editable', 'stopped', 'timeout', 'unchanged', 'unknown-op'];   // …of a queue op: a word for the machine beside words of its own (`detail`)
@@ -381,7 +383,7 @@ console.log('⑧ a run that stood there already, its mode read by nobody here');
     inIt(REAL, 1, m1, mode('yolo')), inIt(redOf('as-ours', ['let currentPermission = asItRuns ? NOT_READ : ', 'let currentPermission = ']), 1, m1, mode('yolo')), between(REAL),
     inIt(REAL, 2, m1, mode('read-only')), inIt(redOf('nothing-known', ['{ least: () => true, most:', '{ least: () => false, most:']), 1, m1, mode('read-only')),
     inIt(redOf('names-nothing', ['if (as.permission === NOT_READ && threadPolicy) as = ', 'if (false) as = ']), 2, m1, mode('read-only')), inIt(REAL, 1, m1, mode('default')),
-    early(REAL), early(redOf('taken-up-by-the-pick', ['const perm = intoARun ? NOT_READ : currentPermission;', 'const perm = currentPermission;']))]);
+    early(REAL), early(redOf('taken-up-by-the-pick', ['const picked = intoARun ? NOT_READ : currentPermission;', 'const picked = currentPermission;']))]);
   ok(is(wide, [`start one:${AS_IT_IS}`]) && wide.told.length === 0 && is(some, [`start one:${AS_IT_IS}`]) && some.told.length === 0, 'a message, and another mode picked behind it: it names no mode, so that run goes on as it runs, and nothing is said of a mode nobody knows', show([wide, some]));
   ok(is(wideR, [`start one: workspaceWrite${AS_IT_IS}`]), 'RED (this window\'s mode taken for that run\'s): the message puts it on the run', show(wideR));
   ok(soon.named === 'none none' && is(soon, [`start one:${AS_IT_IS}`]) && soon.told.length === 0, '…nor where both came before the conversation was taken up: it is taken up under no mode of ours', show(soon));
@@ -390,5 +392,16 @@ console.log('⑧ a run that stood there already, its mode read by nobody here');
   ok(is(less, [`told: ${NARROW}`, `start one: ${NARROW}${AS_IT_IS}`]) && less.told.length === 0, 'a read-only one does no more than any: it is told at once, and the message runs in it', show(less));
   ok(is(lessR, [`start one:${AS_IT_IS}`]), 'RED (nothing is known to be narrower): it is not told', show(lessR));
   ok(is(lessN, [`told: ${NARROW}`, `start one:${AS_IT_IS}`, `told: ${NARROW}`]), 'RED (what the thread was told since is not looked at): the message is taken for one that runs wider', show(lessN));
+}
+{
+  const goal = { type: 'set-goal', goal: 'g' }, toldNow = (s) => fs.writeFileSync(path.join(s.dir, 'mode'), '');
+  const refused = (file) => scene(file, { env: { FIRST_MODE: 'refused' } }, async (s) => { await s.piece(goal); await s.until(() => s.got().includes('goal')); await s.readOn(); return { got: s.got(), told: s.told() }; });
+  const late = (file) => scene(file, { env: { FIRST_MODE: 'late' } }, async (s) => { await s.piece(goal); await s.readOn(); await s.orNever(() => s.got().includes('goal'), file === REAL ? 400 : 5000); const early = s.got(); toldNow(s); await s.until(() => s.got().includes('goal')); return { early, got: s.got(), told: s.told() }; });
+  const stopped = (file) => scene(file, { env: { FIRST_MODE: 'late' } }, async (s) => { await s.piece(goal); await s.readOn(); await s.piece({ type: 'interrupt' }); await s.readOn(); toldNow(s); await s.readOn(); await s.orNever(() => s.got().includes('goal'), 400); return { got: s.got() }; });
+  const [no, slow, slowR, stop] = await Promise.all([refused(REAL), late(REAL), late(redOf('goal-does-not-wait', ['  if (firstMode) return Promise.race(', '  if (false) return Promise.race('])), stopped(REAL)]);
+  ok(is(no, ['goal']) && show(no.told) === show(['starts-read-only']), 'the mode of a new thread is refused: its goal goes in a thread that may only read, and one line says so', show(no));
+  ok(show(slow.early) === show([]) && is(slow, ['goal']) && slow.told.length === 0, 'its answer is late: the goal waits for it, and then goes in the picked mode', show(slow));
+  ok(show(slowR.early) === show(['goal']), 'RED (it does not wait): the goal runs before the thread has its mode', show(slowR));
+  ok(is(stop, []), 'a Stop before that answer: the goal does not go behind it', show(stop));
 }
 report();

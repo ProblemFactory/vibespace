@@ -222,14 +222,25 @@ const PRESSED = /[\\/]rules[\\/]default\.rules$/;   // where Codex writes «alwa
 
 /**
  * CODEX. `configs`: [{ file, base, dir?, entries: [{ path, kind, value }] } | { file, base, error }], the weakest first. `base`: 'system' and 'admin' (the file over all, and the one that sets the bounds) are an administrator's, 'home' the
- * person's, 'folder' stands in the .codex of `dir`, the nearest last. `rules`: [{ file, base, dir?, text, got? }] (`got`: its text taken apart already, codexRules), `hooks`: [{ file, base, dir?, json }], each with `error` in the place of what was not read. `root`: the folder the repository starts in.
- * → { allows, may, narrow, unread }
+ * person's, 'folder' stands in the .codex of `dir`, the nearest last. `rules`: [{ file, base, dir?, text, got? }] (`got`: its text taken apart already, codexRules), `hooks`: [{ file, base, dir?, json }], each with `error` in the place of what was not read. `root`: the folder the repository starts in, `main`:
+ * its main checkout, for a linked worktree. WHAT A FOLDER BRINGS COUNTS ONLY ONCE SOMEBODY HAS TRUSTED IT, and a start of ours is nobody's word (data/bin/codex-chat-wrapper.js tellFirst). `trusts`: this start trusts it, so that word is given with it. `without`: this chat was opened without what its folder brings, so nothing of it counts, whatever that word is. `idle`: the folder's files that would let more go on unasked and do not count for want of that word
+ * → { allows, may, narrow, unread, idle }
  */
-function codexAnswers({ configs = [], rules = [], hooks = [] }, { root = null } = {}) {
+function codexAnswers(files, { root = null, main = null, trusts = false, without = false } = {}) {
+  // each folder is judged by its own word of trust, else by its project's, else by the main checkout's (rust-v0.177.3, config/src/loader decision_for_dir). Nothing is read of the .codex of one the person called untrusted
+  const wordOf = codexTrust(files.configs), word = (x) => (x.base !== 'folder' ? 'trusted' : without ? 'untrusted' : wordOf([x.dir, root, main]) || (trusts ? 'trusted' : undefined)), said = [...list(files.configs), ...list(files.rules), ...list(files.hooks)], dead = new Set(said.filter((x) => word(x) === undefined).map((x) => x.file));
+  const got = codexCounts(files, (x) => word(x) === 'trusted'); if (!dead.size) return { ...got, idle: [] };
+  const all = codexCounts(files, (x) => word(x) !== 'untrusted'); return { ...got, idle: [...new Set([...all.allows, ...all.may].map((x) => x.file))].filter((f) => dead.has(f)) };
+}
+/** the word of trust that the person's files, or an administrator's, hold about the first of these folders they name one for: 'trusted' · 'untrusted' · undefined */
+function codexTrust(configs) {
+  const trust = new Map(list(configs).filter((c) => c.base !== 'folder').flatMap((c) => list(c.entries)).filter((e) => e.path.length === 3 && e.path[0] === 'projects' && e.path[2] === 'trust_level').map((e) => [e.path[1], e.value]));
+  return (dirs) => dirs.map((d) => trust.get(d)).find((w) => w !== undefined);
+}
+/** …of the files that are `here` */
+function codexCounts({ configs = [], rules = [], hooks = [] }, here) {
   const allows = [], may = [], unread = [], narrow = tally(), miss = (file, why) => { if (!unread.some((x) => x.file === file)) unread.push({ file, why }); }, keep = (x) => { if (!x.error) return true; miss(x.file, x.error); return false; };
-  // each folder is judged by its own word of trust, else by the repository's: nothing is read of the .codex of one the person called untrusted
-  const trust = new Map(configs.filter((c) => c.base !== 'folder').flatMap((c) => list(c.entries)).filter((e) => e.path.length === 3 && e.path[0] === 'projects' && e.path[2] === 'trust_level').map((e) => [e.path[1], e.value]));
-  const here = (x) => x.base !== 'folder' || (trust.has(x.dir) ? trust.get(x.dir) : trust.get(root)) !== 'untrusted', cs = configs.filter(here).filter(keep), last = new Map(), plugins = new Map();
+  const cs = configs.filter(here).filter(keep), last = new Map(), plugins = new Map();
   for (const c of cs) for (const e of c.entries) {
     // (the servers of a plugin stand under its name)
     const path = e.path[0] === 'plugins' && e.path[2] === 'mcp_servers' ? e.path.slice(2) : e.path, key = path[path.length - 1], one = { path, kind: e.kind, value: e.value, file: c.file };
@@ -288,6 +299,7 @@ const S = Object.freeze({
   skillPlugin: i18nKey('{file} makes this skill a plugin of its own. A hook of it may answer in your place.'),
   skill: i18nKey('While {file} is in use, some steps may not be asked about ({on}).'),
   helper: i18nKey('{file} opens a helper in the permission mode {on}, which may ask less.'),
+  idle: i18nKey('{file} would let more go on without asking you. It does not count here, because nobody has trusted this folder in {agent}.'),
   unread: i18nKey('Not looked at: {file} ({why}).'),
   late: i18nKey('it did not answer in time'),
   large: i18nKey('it is too large'),
@@ -314,12 +326,12 @@ const lineOf = (key, params = {}) => ({ key: S[key], params });
 /** why a file was not read, as the reader says it → words a person reads. The reader's own words stay in the journal of whoever asks it */
 const WHY = [['late', /not answered within|not responding|did not answer in time/], ['large', /too large|bytes/], ['many', /such files|such folders|deeper than|longer than/], ['denied', /EACCES|EPERM/], ['gone', /ENOENT|ENOTDIR/], ['form', /not valid JSON|TOML|plain rules|not read here|no object/]];
 const whyLine = (why) => { const w = String(why || ''), hit = WHY.find(([, re]) => re.test(w)); return hit ? lineOf(hit[0]) : lineOf('error', { code: (/\b(E[A-Z0-9]{2,}|LATE)\b/.exec(w) || ['', 'not read'])[1] }); };
-/** AN ANSWER IN WORDS → { allows, may, not, own }, each [{ key, params, then? }]; `own`: what the program says of its asking itself. The page says each in the reader's language (src/lib/notice-words.js noticeWords), the answer to an agent in English (`english`). `label`: the program's name. `named`: the start names a permission mode · `terminal`: it is no chat */
+/** AN ANSWER IN WORDS → { allows, may, idle, not, own }, each [{ key, params, then? }]; `own`: what the program says of its asking itself. The page says each in the reader's language (src/lib/notice-words.js noticeWords), the answer to an agent in English (`english`). `label`: the program's name. `named`: the start names a permission mode · `terminal`: it is no chat */
 function wordsOf(a, { label = (x) => x, named = false, terminal = false } = {}) {
   const agent = label(a.agent);
   const allows = list(a.allows).map((x) => ({ ...lineOf(x.of, { file: x.file, rule: x.rule, name: x.name, names: { list: list(x.names), more: Math.max(0, (x.n || 0) - list(x.names).length) } }), ...(x.trust ? { then: lineOf('trust') } : {}) }));
   const may = list(a.may).map((x) => (x.by === 'hook' ? lineOf(x.trust ? 'hookTrusted' : 'hook', { file: x.file, on: x.on }) : x.by === 'plugins' ? lineOf(x.n === 1 ? 'plugins1' : 'plugins', { file: x.file, n: x.n }) : { ...lineOf(x.by, { file: x.file, on: x.on }), ...(x.trust ? { then: lineOf('trust') } : {}) }));
-  return { allows, may, not: [...(['elsewhere', 'unknown', 'nowhere', 'failed'].includes(a.how) ? [lineOf(a.how, { agent })] : a.how === 'skips' ? [lineOf('ofItsOwn', { agent })] : []), ...(a.noHome ? [lineOf('home', { agent })] : []), ...list(a.unread).map((u) => lineOf('unread', { file: u.file, why: whyLine(u.why) }))], own: a.how === 'skips' ? [...(named ? [] : [lineOf('setting', { agent })]), ...(terminal ? [] : [lineOf('skips', { agent })])] : a.how === 'own' ? [lineOf('own', { agent })] : [] };
+  return { allows, may, idle: list(a.idle).map((file) => lineOf('idle', { file, agent })), not: [...(['elsewhere', 'unknown', 'nowhere', 'failed'].includes(a.how) ? [lineOf(a.how, { agent })] : a.how === 'skips' ? [lineOf('ofItsOwn', { agent })] : []), ...(a.noHome ? [lineOf('home', { agent })] : []), ...list(a.unread).map((u) => lineOf('unread', { file: u.file, why: whyLine(u.why) }))], own: a.how === 'skips' ? [...(named ? [] : [lineOf('setting', { agent })]), ...(terminal ? [] : [lineOf('skips', { agent })])] : a.how === 'own' ? [lineOf('own', { agent })] : [] };
 }
 /** does a start in this mode promise to ask? `asks`: the program's capability row (src/backend-caps.js); no mode named: the program's own, which may */
 const promises = (asks, mode) => !asks || !asks.modes || !mode || asks.modes.includes(mode);
@@ -334,4 +346,4 @@ const anyFolder = () => lineOf('folders');
 /** the line of a key that may open on accounts whose own rules and hooks were not looked at. `agent`: the program's name · `names`: theirs */
 const accountsLeft = (agent, names) => lineOf('homes', { agent, names: { list: names.slice(0, 6), more: Math.max(0, names.length - 6) } });
 
-module.exports = { CARD_HEAD, RULES_MAX, HEAD_MAX, accountsLeft, anyFolder, promises, wideRule, short, claudeAnswers, codexRules, codexAnswers, wordsOf, english };
+module.exports = { CARD_HEAD, RULES_MAX, HEAD_MAX, accountsLeft, anyFolder, promises, wideRule, short, claudeAnswers, codexRules, codexAnswers, codexTrust, wordsOf, english };

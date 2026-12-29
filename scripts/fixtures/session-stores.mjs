@@ -42,6 +42,7 @@ export const STORES = [
   ['src/server/dial-holds.js', 'onWay going', 'window', 'its owed end on its way to the disk and off it', 'by hand'],
   ['src/server/dial-holds.js', 'dark soon next seen left owed', 'window', "one look's own lists of the holders it met"],
   ['src/server/feedback-store.js', 'lastPost', 'window', 'the pace of its reports'],
+  ['src/server/folder-door.js', 'told', 'window', 'how its chat was opened in a folder that brings programs of its own, for the answer of that very start: ten minutes, and as long as there are not two thousand where it runs without them'],
   ['src/server/goal-sync.js', 'looks', 'begun-again', "the goal's look at a transcript: another id is another file"],
   ['src/server/groups-engine.js', 'begunIn', 'window', 'the team it was opened in before it had a conversation of its own; gone once that conversation has its room there, or the window is of that team no more (row B-5418)'],
   ['src/server/helper-asks.js', 'syncAtRead perSession forgotten ends waited restored onTheWay', 'chat', "a chat's helpers' questions"],

@@ -213,6 +213,7 @@ export const ROWS = [
   ['src/server/delivery-wake.js', 'own-tree', 2, null, `${CLI}; place-8 (piece 7): the resumed session's attach socket (statSync isSocket — VibeSpace's own wrapper socket) and ONE shared read a tick of the CLI registry ~/.claude/sessions, as src/peer-messaging.js reads it`],
   ['src/server/cleared-line.js', 'own-tree', 1, null, DATA],   // row B-8656 (lane lg-providers): data/cleared-lines.json read once at create (its ONE writer is the store writer)
   ['src/server/id-changes-store.js', 'own-tree', 1, null, DATA],   // row B-f2a0 (lane bl-fleet): data/id-changes.json read once at create (its ONE writer is the store writer)
+  ['src/server/folder-known.js', 'own-tree', 1, null, DATA],   // rows B-f1e6 / B-d4c0 (lane bl-tests-chrome): data/known-folders.json read once at create (its ONE writer is the store writer)
   ['src/server/connections-store.js', 'own-tree', 1, null, DATA],   // row B-2565 «Connections» U1 (lane bl-tests-chrome): data/connections.json read once at create (its ONE writer is the store writer)
   ['src/server/frontends-store.js', 'own-tree', 1, null, DATA],   // row B-3dc8 P2 U2a (lane bl-tests-chrome): data/frontends.json read once at create (its ONE writer is the store writer)
   ['src/server/channels-attention.js', 'own-tree', 1, null, DATA],   // lane decision-attention: data/decision-examples.json (its ONE writer)

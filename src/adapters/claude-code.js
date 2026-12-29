@@ -297,6 +297,22 @@ class ClaudeCodeAdapter extends BackendAdapter {
       const sjson = JSON.stringify(settingsObj);
       if (si >= 0) args[si + 1] = sjson; else args.push('--settings', sjson);
     };
+    // A FOLDER'S OWN PROGRAMS LEFT OUT (`folderWithout`: { deny, ask, permissions, tree }, src/server/folder-door.js; measured on 2.1.358, 主开发 r18836): only the person's own settings are read, so no hook, server, helper command or variable of the folder. Named as a further
+    // folder, with that variable, its CLAUDE.md and its rules are read all the same; its skills, commands and helpers are not. The folder's rules that deny or ask go along by the start's own settings: the chat may never do more than it could with them.
+    // Where the person's own settings FILE rules this start it is left as it is: they stand as tools that are denied, those that would ask too, the mode goes by its own flag where that file picks none (`fileMode`: '' none, null: it was not
+    // read, and then only a mode that no other one is narrower than), and what cannot go, as a switch against a mode, is said (settings-file-words.js).
+    // `permissions`: the folder's narrower mode, where this start names none, and its switches against a mode.
+    // `tree`: the program makes a worktree of the folder and runs there, and a folder that is named is one it may write in: the checkout itself is not, so its CLAUDE.md is not read either
+    if (options.folderWithout) {
+      const W = options.folderWithout, deny = Array.isArray(W.deny) ? W.deny : [], ask = Array.isArray(W.ask) ? W.ask : [], more = { ...(W.permissions || {}) };
+      if (/"defaultMode"/.test(String(args[args.indexOf('--settings') + 1]))) delete more.defaultMode;   // (the person's own words for this start name one)
+      args.push(...(W.tree ? [] : ['--add-dir', cwd || os.homedir()]), '--setting-sources', 'user'); if (!W.tree) env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD = '1';
+      if (fileGoverns) {
+        const i = args.indexOf('--disallowedTools'), all = [...new Set([...deny, ...ask])].join(','), { defaultMode: its, ...switches } = more; if (all && i >= 0 && args[i + 1]) args[i + 1] += `,${all}`; else if (all) args.push('--disallowedTools', all);
+        const free = !!its && !spawnPermissionMode(args), goes = free && (W.fileMode === null ? ['plan', 'dontAsk'].includes(its) : !W.fileMode);
+        if (goes) args.push('--permission-mode', its); if (Object.keys(switches).length || (free && !goes && W.fileMode === null)) standDown('folderSwitch', 'the folder\'s narrower mode, or its switch against a wider one,');
+      } else if (deny.length + ask.length + Object.keys(more).length) mergeSettings({ permissions: { ...more, ...(deny.length ? { deny } : {}), ...(ask.length ? { ask } : {}) } });   // (the one merge rule keeps a person's own rules beside them)
+    }
     if (effort === 'ultracode') {
       if (userSettingsMergeable) mergeSettings({ ultracode: true });
       else notes.push(`ultracode stands down: the session's own --settings ${JSON.stringify(String(xa[xa.indexOf('--settings') + 1] || ''))} is not inline JSON, so its file governs — effort runs as xhigh without the ultracode mode (add "ultracode": true to that file to have it)`);

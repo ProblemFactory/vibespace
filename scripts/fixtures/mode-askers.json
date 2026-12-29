@@ -33,7 +33,8 @@
   "src/lib/manage-agents.js": {"mode: 'terminal'": {"window": 2}},
   "src/lib/new-session-model.js": {"s.mode === 'terminal'": {"window": 1}},
   "src/lib/session-card.js": {"s.webuiMode === 'terminal'": {"window": 1}, "c.s.webuiMode !== 'chat'": {"window": 1}, "iconMode === 'chat'": {"window": 1}, "escHtml(iconMode === 'chat'": {"window": 1}, "resumeMode === 'chat'": {"window": 2}, "(resumeMode === 'chat'": {"window": 1}, "resumeMode !== 'chat'": {"window": 1}, "c.s.webuiMode === 'chat'": {"verb": 1}},
-  "src/lib/session-lifecycle.js": {"mode: 'terminal'": {"form": 2, "window": 2}, "sessionMode === 'chat'": {"window": 4}, "createArgs.instead?.mode === 'chat'": {"window": 1}, "(sessionMode === 'chat'": {"window": 2}, "(msg.mode === 'chat'": {"window": 2}, "live.webuiMode === 'chat'": {"window": 2}, "mode === 'chat'": {"window": 1}, "sessionMode === 'terminal'": {"window": 1}, "(mode !== 'chat'": {"window": 1}},
+  "src/lib/session-lifecycle.js": {"mode: 'terminal'": {"form": 2, "window": 2}, "sessionMode === 'chat'": {"window": 5}, "createArgs.instead?.mode === 'chat'": {"window": 1}, "(sessionMode === 'chat'": {"window": 2}, "(msg.mode === 'chat'": {"window": 2}, "live.webuiMode === 'chat'": {"window": 2}, "mode === 'chat'": {"window": 1}, "sessionMode === 'terminal'": {"window": 1}, "(mode !== 'chat'": {"window": 1}},
+  "src/lib/session-props.js": {"s.mode) !== 'chat'": {"window": 1}},
   "src/lib/setup-flows.js": {"mode: 'terminal'": {"window": 1}},
   "src/lib/sidebar-team.js": {"s.webuiMode === 'chat'": {"window": 1}},
   "src/lib/team-model.js": {"w.mode === 'chat'": {"form": 1}, "s.webuiMode) === 'chat'": {"window": 1}},
@@ -59,6 +60,7 @@
   "src/server/design-engine.js": {"(s.mode === 'chat'": {"window": 1}},
   "src/server/dial-holds.js": {"m.mode === 'terminal'": {"form": 1}, "(s.mode === 'chat'": {"form": 1}, "s.mode !== 'chat'": {"form": 1}},
   "src/server/doc-engine.js": {"(s.mode === 'chat'": {"window": 1}},
+  "src/server/folder-door.js": {"s.mode === 'chat'": {"form": 1}},
   "src/server/fork-start.js": {"ask.mode !== 'chat'": {"form": 1}, "(live.mode === 'chat'": {"form": 1}, "s.mode !== 'chat'": {"form": 1}},
   "src/server/groups-engine.js": {"s.mode === 'terminal'": {"form": 1}, "s.mode === 'chat'": {"form": 1}},
   "src/server/hand-mode.js": {"(data.mode === 'chat'": {"form": 1}, "data.mode !== 'chat'": {"form": 1}},
@@ -101,6 +103,6 @@
   "src/usage-routes.js": {"(session.mode !== 'chat'": {"form": 1}},
   "src/window-reach.js": {"s.mode === 'terminal'": {"form": 1}, "s.mode === 'chat'": {"form": 1}},
   "src/window-standing.js": {"s.mode === 'chat'": {"window": 1}},
-  "src/ws-create.js": {"data.mode !== 'chat'": {"form": 1}, "(data.mode !== 'chat'": {"form": 2}, "data.mode === 'chat'": {"form": 4}, "(data.mode === 'chat'": {"form": 2}, "data.mode === 'terminal'": {"form": 1}, "sessionMode === 'terminal'": {"form": 3}, "(sessionMode === 'chat'": {"form": 3, "window": 1}, "sessionMode === 'chat'": {"form": 3}, "...(sessionMode === 'terminal'": {"form": 1}, "...(sessionMode === 'chat'": {"window": 1, "form": 1}, "mode !== 'chat'": {"form": 1}},
+  "src/ws-create.js": {"data.mode !== 'chat'": {"form": 1}, "(data.mode !== 'chat'": {"form": 2}, "data.mode === 'chat'": {"form": 5}, "(data.mode === 'chat'": {"form": 2}, "data.mode === 'terminal'": {"form": 1}, "sessionMode === 'terminal'": {"form": 3}, "(sessionMode === 'chat'": {"form": 3, "window": 1}, "sessionMode === 'chat'": {"form": 3}, "...(sessionMode === 'terminal'": {"form": 1}, "...(sessionMode === 'chat'": {"window": 1, "form": 1}, "mode !== 'chat'": {"form": 1}},
   "src/ws-handler.js": {"session.mode === 'chat'": {"window": 1, "verb": 2}, "pre.mode !== 'chat'": {"form": 1}, "(pre.mode === 'chat'": {"verb": 1}, "(session.mode === 'chat'": {"verb": 5, "window": 1}, "(session.mode !== 'chat'": {"form": 1}, "s.mode === 'chat'": {"verb": 1, "window": 1}, "session.mode !== 'chat'": {"verb": 2, "window": 1}, "(session?.mode === 'chat'": {"verb": 1}, "mode: 'chat'": {"window": 5}, "s0.mode === 'chat'": {"verb": 1}, "(s.mode !== 'chat'": {"verb": 1}, "s.mode !== 'chat'": {"verb": 1}}
 }

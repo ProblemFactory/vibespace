@@ -2926,6 +2926,7 @@ function registerWsHandler(wss, ctx) {
                 ...(session.host ? { copyStands: session._copyStood === true, ...(session._copyMark ? { residentMark: String(session._copyMark) } : {}) } : {}),   // B-1309 step A: what a window whose session ends has drawn
                 leftBehind: (() => { try { return require('./server/left-behind-door.js').linesOf(session); } catch { return []; } })(),   // B-69a7 (d): a reload draws them again
                 rewindOff: require('./server/rewind-requests.js').rewindOffOf(session) || null,   // B-437e unit 3: why this one conversation cannot be rewound (null: it can, or it is not known yet)
+                ...require('./server/folder-door.js').toPage(data.sessionId, session._openedMode),   // row B-d4c0: it runs without what its folder brings (src/server/folder-door.js), and its page says so, behind a restart of the hub too
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
                 ...takenAnswerOf(session, data.awaiting),   // 主开发 r11504: the page's doubtful sends, answered — which of them this hub took, and how far back it knows
                 ...(session._historyFloor ? { historyFloor: session._historyFloor } : {}),   // E8 cut (ii) unit 11: where the hub's list begins, on the slab and on the replay alike; absent while none was set

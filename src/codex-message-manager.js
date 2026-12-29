@@ -841,6 +841,7 @@ class CodexMessageManager extends MessageWindow {
     const whole = {
       'runs-as-sent': 'This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.',
       'mode-not-taken': 'The agent has not taken the narrower permission mode: a turn it begins by itself, for a goal or a queued message, may still run in the one before. A message you send while it is idle runs in the new one.',
+      'starts-read-only': 'The agent has not taken the permission mode you picked. What it does by itself now, for a goal or a review, can only read files. A message you send runs in the mode you picked.',
       'removed-or-queued': 'The connection dropped while this message was being taken out of the queue, and the queue could not be read again: it was removed, or it is still queued and will run.',
       'removal-unanswered': 'The agent did not answer while this message was being taken out of the queue: it was removed, or it is still queued and will run.',
       'stopped-or-not': 'The turn of this message had begun as the connection dropped: whether it was stopped is not known.',

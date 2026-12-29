@@ -10,7 +10,7 @@
 //   unread  a file that has a say was not read. Never «sets nothing»
 //
 // CODEX's files stand elsewhere and count the same way (row B-36ef, 主开发 r18726 (4)): .codex/config.toml, .codex/rules and .codex/hooks.json, in the folder and above it up to the one its repository starts in. Codex keeps `.codex` read-only for
-// itself alone, and a chat of it that may write calls a repository it does not know trusted by itself (its source, rust-v0.177.3), so what another program wrote there counts for whoever is opened next.
+// itself alone; what another program wrote there counts for whoever is opened next in a folder that is trusted. (A start of ours trusts none by itself: src/server/folder-door.js. In one nobody trusted the question is asked all the same.)
 const PR = require('./permission-rules.js');
 const UN = require('./unasked.js');   // PURE: the one reading of a Codex rule
 

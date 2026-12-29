@@ -41,6 +41,7 @@ import { readerKindOf, readerFinal, readerAskWords, readerLineWords } from './re
 import { valueWord } from './value-words.js'; // lane ui-language: the message details' stored values in words (the walk's chat-core-4)
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (chat / tour / Manage agents)
 import { waitingTurnOf, signinWallOf } from '../signin-model.js'; // PURE (lane door-signin-fixes): the turn waiting at the wall; which wall a death gets
+import { folderLine, restartWithThem } from './folder-ask.js'; // row B-d4c0: a chat that runs without what its folder brings says so
 import { isAgentMemoryPath, effortDisplay, getBackendMeta, backendFeatureCaps, noteMemoryPaths, initHealthIssues, initFrameOf, notificationDeliveryFor, billingRow, viewIdFor, legacyIdFor, BACKEND_META } from './agent-meta.js';
 import { forkCutOf } from './fork-dialog.js';
 import { rewindPointOf, newestSeenOf, inSaidOrder, isSummary, rewindPlanOf, rewindAnswerOf, REWIND_LIFE_MS, POINT_FIELDS, REWIND_REQUEST_PREFIX, textOf } from '../rewind-door.js'; // PURE (B-437e): the rewind door's static half + its plan (the confirm's count)
@@ -2560,6 +2561,12 @@ class ChatView {
    *  that was held back never puts an old state over a «connected» heard meanwhile */
   _hearLink(rs, at = performance.now()) { if (this._linkAt > at) return; this._linkAt = at; this._statusBar?.setRemoteState?.(rs || null); }
 
+  /** row B-d4c0: A CHAT THAT RUNS WITHOUT WHAT ITS FOLDER BRINGS SAYS SO, once on the page: a list that is drawn anew says it again. `behind`: it goes behind what was drawn since */
+  _folderNote(behind = false) {
+    const old = [...(this._messageList?.querySelectorAll('.chat-folder-without') || [])]; if (this._folderBrings === undefined || (old.length && !behind)) return; old.forEach((x) => x.remove());
+    folderLine((text) => this._renderers?.appendSystem?.(text), { agent: this._getSessionIds?.()?.backend || 'claude', noDoc: this._folderBrings?.noDoc || '', restart: this._readOnly || !this.app ? null : (begins) => restartWithThem(this, this._folderBrings, begins) });
+  }
+
   // Live per-session state (output style, auto-resume) from a server payload.
   // Update ONLY when the payload CARRIES the key: this also runs on partial-
   // meta refresh paths (subagent viewer, dead-session view), and resetting the
@@ -2572,6 +2579,8 @@ class ChatView {
     if (!meta) return;
     if ('rewindOff' in meta) this._rewindOff = meta.rewindOff || null;   // B-437e unit 3: why THIS conversation cannot be rewound though its harness can (null: it can)
     if ('permissionNotKnown' in meta) this._statusBar?.setPermNotKnown?.(meta.permissionNotKnown === true);   // B-a69b: this window went into a run whose permission mode nobody has read
+    if ('folderBrings' in meta) this._folderBrings = meta.folderBrings || null;
+    if ('folderWithout' in meta && meta.folderWithout === true) { this._folderBrings = this._folderBrings || null; this._folderNote(); }   // row B-d4c0
     if ('fileCheckpoints' in meta) this._fileCheckpoints = meta.fileCheckpoints === true;   // B-437e U3: the conversation's own files fact (U1 sets it) — the files confirm is asked only then
     // THE OP-SEQ ADVERT (perf lane chunk D), carries-the-key guarded like every
     // fact here: a server that stamps its ops says the last seq this socket is
@@ -9644,6 +9653,7 @@ class ChatView {
       // only when the rebuild itself ran through (a throw above keeps it poisoned)
       this._seqPoisoned = false;
       if (msg && msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { again: true, of: msg.attachId, info: msg.historyNotLoadedInfo || null });   // row B-422c: the reset removed the line — said again over the new slab, after the heal (test-hidden-view-suspend: nothing between the rebuild and it)
+      this._folderNote?.();   // row B-d4c0: the reset removed that line too
     } catch (e) { this._seqPoisoned = true; this._placeThrown?.(); throw e; }
     this._drainResetQueue(held, msg);
     if (this._connNoticeOwed) { this._connNoticeOwed = false; this._connNotice?.answered(true); }

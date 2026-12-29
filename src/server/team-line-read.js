@@ -14,7 +14,7 @@
  *   answersOf  what of the folder, of the home and of an administrator ANSWERS IN THE PERSON'S PLACE (src/unasked.js): the start of an automation key says it. A program whose files nobody reads here, a file that was not
  *              read, another machine: each is an answer of its own, never «nothing»
  * CODEX's files: config.toml, rules/*.rules and hooks.json, in the `.codex` of the folder and of each one above it up to the one its repository starts in (outside a repository in the folder's own alone), and for `answersOf` those of its home and
- * of /etc/codex. Not read, and so not covered: what a paired machine, a cloud policy or a device's management hands Codex; for a linked worktree the main checkout's hooks and its word of trust.
+ * of /etc/codex. Not read, and so not covered: what a paired machine, a cloud policy or a device's management hands Codex; for a linked worktree the main checkout's hooks.
  * Nothing here writes, and no agent program is started.
  */
 const crypto = require('crypto');
@@ -24,7 +24,9 @@ const { capsOf } = require('../backend-caps.js');
 const RULES = require('./permission-rules.js');
 const TL = require('../team-line.js');
 const UN = require('../unasked.js');
+const BR = require('../folder-brings.js');
 const { tomlTokenize } = require('../harness-config.js');
+const { repoOf } = require('./repo-root.js');
 
 /** how long one line may take, all its files together (主开发 r16127) */
 const BOUND_MS = 5000;
@@ -158,9 +160,10 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
     if (mine) await headsUnder(mine, r, { person: true }); return r.out;
   }
 
-  /** the files of Codex, the weakest first → { configs, rules, hooks, root }. `real`: the folder (null: any) · `all`: those of its home and of an administrator too. `own`: the home of the account that pays, where it is not the hub's own login: its
+  /** the files of Codex, the weakest first → { configs, rules, hooks, root, main }. `real`: the folder (null: any) · `all`: those of its home and of an administrator too. `own`: the home of the account that pays, where it is not the hub's own login: its
    *  rules and hooks stand there apart, its config.toml is a link to the hub's (src/harnesses/codex.js seedDir) · null: nobody knows which account, so the home's rules and hooks are left out. Each of a folder's says of which (`dir`); `root`: where its project starts, by
-   *  the marks the person's own file names (`project_root_markers`), else by `.git`, and a `.git` folder without a HEAD is none (the program's own way: rust-v0.177.3, discover_project_root) */
+   *  the marks the person's own file names (`project_root_markers`), else by `.git`, and a `.git` folder without a HEAD is none (the program's own way: rust-v0.177.3, discover_project_root). `main`: the main checkout,
+   *  whose word of trust counts for its worktrees; asked for only where a folder has a file at all */
   async function codexFiles(real, files, { all = false, own } = {}) {
     const mine = own || codexHome() || path.join(home(), '.codex'), homeReal = await files.real(mine).catch(() => mine), configs = reading(files), rules = reading(files), hooks = reading(files), torn = () => [configs, rules, hooks].some((x) => x.done());
     const config = (file, more) => configs.one(file, more, (text) => ({ entries: configEntries(text) })), from = async (at, more) => {
@@ -181,7 +184,8 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
       const at = path.join(d, '.codex'); if (at !== mine && at !== homeReal) await from(at, { base: 'folder', dir: d });   // (opened in the home folder: its .codex is the person's own)
     }
     if (all) { await config(path.join(codexSystem, 'managed_config.toml'), { base: 'admin' }); await config(path.join(codexSystem, 'requirements.toml'), { base: 'admin' }); }   // (over every other file; the second sets bounds, and may bring hooks)
-    return { configs: configs.out, rules: rules.out, hooks: hooks.out, root };
+    let main = null; if (all && real && [configs, rules, hooks].some((x) => x.out.some((f) => f.base === 'folder'))) { try { main = ((await repoOf(real, files)) || {}).main || null; } catch (e) { configs.torn(path.join(real, '.git'), e); } }
+    return { configs: configs.out, rules: rules.out, hooks: hooks.out, root, main };
   }
 
   const sourceOf = (agent) => (capsOf(agent).permissionRules || {}).source;
@@ -198,12 +202,13 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
   }
 
   /**
-   * WHO ANSWERS IN THE PERSON'S PLACE where this agent starts → { agent, how, folder, allows, may, narrow, unread } (src/unasked.js), never throws. `how`: 'read' · 'unread', some of it was not · 'skips' | 'own', the program's own way of asking
+   * WHO ANSWERS IN THE PERSON'S PLACE where this agent starts → { agent, how, folder, allows, may, narrow, unread, idle } (src/unasked.js), never throws. `how`: 'read' · 'unread', some of it was not · 'skips' | 'own', the program's own way of asking
    * (`asks` of its capability row) · 'elsewhere', another machine · 'nowhere', the folder is not known · 'unknown', a program whose files nobody reads here. `folder` null: every folder, so the home's files and an administrator's alone; '': nobody knows which. `mode`: the one it starts in
-   * `own`: { dir, show }, the home of the account that pays, whose files are named by `show`, or null: nobody knows which account it is (`noHome` of the answer) · undefined: the hub's own login · `heads` false: the home's skills were told already
+   * `own`: { dir, show }, the home of the account that pays, whose files are named by `show`, or null: nobody knows which account it is (`noHome` of the answer) · undefined: the hub's own login · `heads` false: the home's skills were told already · `brought`: how the chat was
+   * opened (src/server/folder-door.js): 'without' what the folder brings, so nothing of it counts, or 'with' it, which is its trust
    */
-  async function answersOf(agent, folder = null, { mode = null, elsewhere = false, own, heads = true } = {}) {
-    const said = (how, more = {}) => ({ agent, how, folder, allows: [], may: [], narrow: [], unread: [], ...more }), asks = (capsOf(agent).asks || {}).by;
+  async function answersOf(agent, folder = null, { mode = null, elsewhere = false, own, heads = true, brought = null } = {}) {
+    const said = (how, more = {}) => ({ agent, how, folder, allows: [], may: [], narrow: [], unread: [], idle: [], ...more }), asks = (capsOf(agent).asks || {}).by;
     if (['skips', 'own'].includes(asks)) return said(asks);
     if (asks !== 'files') return said('unknown');
     if (elsewhere) return said('elsewhere');
@@ -214,17 +219,60 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
       let got = null;
       if (sourceOf(agent) === 'config-read') {
         const f = await codexFiles(real, files, { all: true, own: own ? own.dir : own }), dirs = own ? [own.dir, await files.real(own.dir).catch(() => own.dir)] : [];
-        const as = (x) => { const d = dirs.find((y) => x.file.startsWith(y + path.sep)); return d ? { ...x, file: own.show + x.file.slice(d.length) } : x; }; got = UN.codexAnswers(f, { root: f.root });
+        const as = (x) => { const d = dirs.find((y) => x.file.startsWith(y + path.sep)); return d ? { ...x, file: own.show + x.file.slice(d.length) } : x; }; got = UN.codexAnswers(f, { root: f.root, main: f.main, trusts: brought === 'with', without: brought === 'without' });
         for (const k of ['allows', 'may', 'narrow', 'unread']) got[k] = got[k].map(as); if (own === null) got.noHome = true;
       }
       else {
-        const layers = await RULES.readClaudeLayers({ cwd: real || '', home: home(), configDir: configDir(), files }), found = await headsFor(real, files, await files.real(home()).catch(() => home()), heads ? configDir() || path.join(home(), '.claude') : null);
+        const left = brought === 'without', layers = (await RULES.readClaudeLayers({ cwd: real || '', home: home(), configDir: configDir(), files })).filter((l) => !left || !['projectSettings', 'localSettings'].includes(l.layer)), found = await headsFor(left ? null : real, files, await files.real(home()).catch(() => home()), heads ? configDir() || path.join(home(), '.claude') : null);
         got = UN.claudeAnswers({ layers, heads: found.map((f) => (f.error ? f : f.kind === 'plugin' ? { file: f.file, plugin: true, ...(f.person ? {} : { trust: true }) } : { file: f.file, entries: TL.headEntries(f.text) })) }, { mode, version: cliVersion() });
       }
       return said(got.unread.length || got.noHome ? 'unread' : 'read', { folder: real, ...got });
     } catch (e) { return said('unread', { folder: real, unread: [{ file: real || home(), why: `the settings could not be read (${e.code || 'error'})` }] }); }
   }
-  return { lineOf, answersOf };
+  /** the biggest file of its own that Claude Code's word of trust is looked for in; it holds much else */
+  const OWN_FILE_MAX = 8 << 20;
+  /** has the person told Claude Code that they trust this folder → true · false · null: nobody knows. In a repository the word is for its main checkout, outside of one for the folder or one above it; the home folder's is never written down (the manual's
+   *  «Project allow rules and workspace trust») */
+  async function claudeTrusts(real, root) {
+    let own = null; const dir = configDir(), h = home();
+    try { own = JSON.parse((await call('readText', { path: path.join(dir || h, '.claude.json'), maxSize: OWN_FILE_MAX }, { timeoutMs: boundMs })).content); } catch (e) { return absent(e) ? false : null; }
+    const of = own && typeof own.projects === 'object' && own.projects ? own.projects : {}, yes = (d) => Object.hasOwn(of, d) && !!of[d] && of[d].hasTrustDialogAccepted === true;
+    if (root) return yes(root);
+    for (let d = real; ; d = path.dirname(d)) { if (d !== h && yes(d)) return true; if (path.dirname(d) === d) return false; }
+  }
+  /**
+   * WHAT THE FOLDER RUNS OR ALLOWS BY ITSELF where a chat of this agent starts in it and nobody has been asked (src/folder-brings.js; rows B-f1e6 / B-d4c0) → { agent, folder, home, root, rows, unread, trusted, fences, dirs? }, never throws; null: that
+   * agent's files are not read here. `folder` comes back REAL, `root`: its repository's main checkout (its own top where no repository answers for it), null outside of one. `trusted`: the program's own word about it, true · false (it was asked, and the
+   * answer was no: Codex alone says that) · null, nobody has said or it is not known. `fences`: what the folder holds back (src/folder-brings.js claudeFences) · `dirs`: Codex alone, the names its word of trust is kept by: the folder, its project's, the main checkout
+   * `wordIn`: the file that holds the program's word, as it is shown · `wordUnread`: Codex alone, a list of the person's or of an administrator's could not be read, so nobody knows its word
+   */
+  const tilde = (file) => { const h = home(); return h && file.startsWith(h + path.sep) ? '~' + file.slice(h.length) : file; };
+  const NO_FENCES = Object.freeze({ deny: [], ask: [], permissions: {}, unread: [] });   // (where the folder itself did not answer, it is named there: nobody knows what it holds back, so no chat starts without its files)
+  async function bringsOf(agent, folder) {
+    const source = sourceOf(agent); if (!['settings-files', 'config-read'].includes(source)) return null;
+    const files = filesUntil(now() + boundMs), said = (more) => ({ agent, folder, home: mine, root: null, rows: [], unread: [], trusted: null, fences: NO_FENCES, ...more }); let real = null, mine = home();
+    try { real = await files.real(folder); } catch (e) { return said({ unread: [{ file: folder, why: `the folder could not be read (${e.code || 'error'})` }], fences: { ...NO_FENCES, unread: [folder] } }); }
+    try {
+      mine = await files.real(mine).catch(() => mine); if (real === mine) return said({ folder: real });   // (the home folder brings nothing of a stranger's: what stands there is the person's own)
+      const repo = await repoOf(real, files), top = repo ? repo.top : real, main = repo ? repo.main || repo.top : null, root = main === mine ? null : main;   // (a home that is a repository of its own stands for nothing below it)
+      if (source === 'config-read') {
+        const f = await codexFiles(real, files, { all: true }), at = [real, f.root, main], word = UN.codexTrust(f.configs)(at), its = f.configs.filter((c) => UN.codexTrust([c])(at) !== undefined).pop(), lists = [codexHome() || path.join(home(), '.codex'), codexSystem];
+        return said({ folder: real, root, dirs: [...new Set(at.filter((d) => d && d !== mine))], ...BR.codexBrings(f), trusted: word === 'trusted' ? true : word === 'untrusted' ? false : null, wordUnread: f.configs.some((c) => !!c.error && lists.some((d) => c.file.startsWith(d + path.sep))), ...(its ? { wordIn: tilde(its.file) } : {}) });
+      }
+      const layers = await RULES.readClaudeLayers({ cwd: real, home: home(), configDir: configDir(), files }), person = (layers.find((l) => l.layer === 'userSettings') || {}).file || null, r = reading(files);
+      for (let d = real, inside = true, up = null; d; d = up === d ? null : up) {   // (the servers of every folder above it count, past a repository's own as well; skills, commands and helpers up to that: as `besides` reads them)
+        if (d !== mine) { await r.one(path.join(d, '.mcp.json'), { kind: 'servers' }, json); if (inside) await headsUnder(path.join(d, '.claude'), r); }
+        if (repo && d === top) inside = false; up = path.dirname(d);
+      }
+      const got = BR.claudeBrings({ layers, files: r.out, person, cwd: real });
+      return said({ folder: real, root, ...got, fences: BR.claudeFences({ layers, person, cwd: real }), trusted: BR.asks(got) && (await claudeTrusts(real, main)) ? true : null, wordIn: tilde(path.join(configDir() || home(), '.claude.json')) });
+    } catch (e) { return said({ folder: real, unread: [{ file: real, why: `the settings could not be read (${e.code || 'error'})` }], fences: { ...NO_FENCES, unread: [real] } }); }
+  }
+  /** …and where it stands alone → { folder, home, root } as above, null where that did not answer */
+  async function placeOf(folder) {
+    const files = filesUntil(now() + boundMs); try { const real = await files.real(folder), mine = await files.real(home()).catch(() => home()), repo = await repoOf(real, files), main = repo ? repo.main || repo.top : null; return { folder: real, home: mine, root: main === mine ? null : main }; } catch { return null; }
+  }
+  return { lineOf, answersOf, bringsOf, placeOf };
 }
 
 module.exports = { create, digest, configEntries, BOUND_MS, BYTES_MAX, FILES_MAX };

@@ -40,12 +40,18 @@ vibespace-api audit [--key <name|id>] [--since <ISO time>] [--limit N]   this co
   folder's own allow rules and hooks still apply in every mode, and where they allow everything it asks nothing.
 - **What answers in the user's place.** Such files are no reason to refuse a start; the start says them. The answer of `open`
   and of `resume` carries `asks`: `allows` (what a file lets the conversation do without asking, by file and rule), `mayAnswer` (a
-  hook, a plugin or a skill that may answer instead of the user: the file does not say whether it does), `notLookedAt` (a file
+  hook, a plugin or a skill that may answer instead of the user: the file does not say whether it does), `notCounted` (files of
+  the folder that would let more go on, and do not count because nobody has trusted the folder in that program), `notLookedAt` (a file
   that was not read, a folder on another machine, a program whose files are not read here: never take it for «nothing»; a file
   named `CODEX_HOME/…` stands in the folder of the account the conversation runs on),
   `narrowRules` (how many rules allow one command or tool), and `itself` where the program has no way to ask in a chat, or asks by
   its own setting alone. `looked` is `whole`, `in part` or `no`. No `asks` at all: the mode the conversation runs in promises no question. If the
   work needs the user's yes at each step and `allows` is not empty, tell the user before you go on.
+- **A folder nobody here knows.** A repository may bring hooks, servers and settings that run as soon as a chat opens in it. A
+  key opens such a folder without them, and the answer says so: `folder` = `leftOut` (what was left out, by name) and `why`.
+  The folder's CLAUDE.md or AGENTS.md is read all the same, unless `why` says that it is not. If the work needs what was left out, ask the user: they can let the
+  key take it along (its limits in the Vault window), or open one chat there and say yes. Where you name no permission mode, the key's bounds are
+  held against the mode that the folder's files pick, also where the chat then runs without those files.
 
 ## Calling a verb
 
@@ -144,6 +150,8 @@ vibespace-api conversations propose <target>[,<target>…] --why "…"   propose
 | `model_not_allowed` | the model is not one of the key's; no `--model` = the instance's default model, else `default` |
 | `mode_not_allowed` | the mode is not one of the key's (a key opens chat unless the user ticked terminal) |
 | `running_full` | as many conversations this key opened run as it may have at a time (`at most N running at a time`); the answer names them. An idle one counts, and one the user resumed. End one you need no more, or ask again later: nothing waits in a line for a place. A resume by any key is judged by the number of the key that OPENED the conversation. `not_ready` = the hub has just started and does not know yet who runs: ask again in a moment |
+| `folder_programs_not_allowed` | the agent has no way to start without what a folder brings of its own (OpenCode, Antigravity), and no conversation of it has run in that folder yet: name another agent, or ask the user to let the key take along what folders bring (its limits in the Vault window) |
+| `folder-unread` | the chat was to start without what its folder brings, and the folder's rules that hold something back could not be read, so it was not started: ask again in a moment |
 
   Example: `vibespace-api: that folder is outside this key's folders: "/etc" is outside this key's folders (/var/tmp/lanes) (cwd_outside_roots)`
   then `  this key's limits: folders /var/tmp/lanes (with subfolders) · accounts pool-… · permission modes default, bypassPermissions · models any · modes chat` (exit 1).

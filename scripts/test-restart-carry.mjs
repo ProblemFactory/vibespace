@@ -312,7 +312,7 @@ say('— ⑥ THE PURE RULE\'s rows, and the census of the doors');
   // THE CENSUS: every place of src/lib that ends a run. A door that starts the conversation again NAMES the run it ended
   // (excludeWebuiId, which the resume hands on as restartOf); a new one is a row here
   const KILLS = [['chat-view.js', '_afterLiveCli(then) {', 'again'], ['chat-view.js', '_restartWithPermission(mode) {', 'again'], ['manage-agents.js', '_poolColdRestart(sess, poolId) {', 'again'], ['session-lifecycle.js', 'restartConversationInPlace(sessLike = {}) {', 'again'],
-    ['session-lifecycle.js', 'showBillingSwitcher(winId, anchor) {', 'again'], ['session-lifecycle.js', 'terminate', 'ends', 2], ['chat-view.js', 'the cancelled resume', 'ends'], ['setup-flows.js', 'a setup terminal', 'ends', 2], ['sidebar-workbench.js', 'terminate and archive', 'ends']];
+    ['session-lifecycle.js', 'showBillingSwitcher(winId, anchor) {', 'again'], ['session-lifecycle.js', 'terminate', 'ends', 2], ['chat-view.js', 'the cancelled resume', 'ends'], ['setup-flows.js', 'a setup terminal', 'ends', 2], ['folder-ask.js', 'a chat in which nothing was sent, started once more', 'ends'], ['sidebar-workbench.js', 'terminate and archive', 'ends']];
   const files = [...new Set(KILLS.map(([f]) => f))], text = Object.fromEntries(files.map((f) => [f, read('src/lib/' + f)]));
   const calls = (t) => (t.match(/\.killSession(?:\?\.)?\(/g) || []).length;
   const elsewhere = fs.readdirSync(path.join(REPO, 'src/lib')).filter((f) => f.endsWith('.js') && !files.includes(f) && calls(read('src/lib/' + f)) > 0);

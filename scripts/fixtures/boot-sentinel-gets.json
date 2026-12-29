@@ -242,6 +242,7 @@
   "/api/file/stat",
   "/api/file/transfer-status",
   "/api/files",
+  "/api/folder-answer",
   "/api/fonts",
   "/api/frontends",
   "/api/frontends/requests/:id",

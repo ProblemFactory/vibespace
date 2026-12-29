@@ -182,8 +182,9 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
    * unless a CLAUDE_CONFIG_DIR was really set for the session; pointing it at
    * an account dir would show a directory that holds no settings at all.
    */
-  async function readClaudeRules({ cwd = '', home = os.homedir(), configDir = '', flagSettings = '', managed = '', scope = 'session', host = null } = {}) {
-    return PR.claudeRulesRecord(await readClaudeLayers({ cwd, home, configDir, flagSettings, managed }), { cwd: cwd || null, host, scope });
+  async function readClaudeRules({ cwd = '', home = os.homedir(), configDir = '', flagSettings = '', managed = '', scope = 'session', host = null, without = false } = {}) {
+    const layers = await readClaudeLayers({ cwd, home, configDir, flagSettings, managed });   // (`without`, row B-d4c0: a chat that was opened without what its folder brings reads none of the folder's files)
+    return PR.claudeRulesRecord(without ? layers.filter((l) => !['projectSettings', 'localSettings'].includes(l.layer)) : layers, { cwd: cwd || null, host, scope });
   }
 
   // ── codex INSTANCE scope: DELETED, and the deletion is the fix ──
@@ -371,7 +372,8 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
       return PR.unavailable(backend, 'unsupported-harness', generic, { cwd: q.cwd || null, scope });
     }
     if (caps.source === 'settings-files') {
-      return readClaudeRules({ cwd: scope === 'session' ? (q.cwd || '') : '', scope, host: null });
+      const live = scope === 'session' && q.sessionId && activeSessions ? activeSessions.get(String(q.sessionId)) : null;
+      return readClaudeRules({ cwd: scope === 'session' ? (q.cwd || '') : '', scope, host: null, without: !!live && require('../resume-line.js').apartOf(live._openedMode) !== null });
     }
     if (caps.source === 'serve-config') {
       return readOpencodeRules({ cwd: q.cwd || '', scope, host: null });

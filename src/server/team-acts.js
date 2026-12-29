@@ -57,6 +57,7 @@ const TOOK_STEP_MS = 100;
  * @param {(frame: object) => Promise<object>} o.press   a model, an effort, a mode or a stop on one that runs (src/ws-handler.js hubPress) → { ok: true } | a refusal
  * @param {(s: object) => string|null} o.modelOf     the model a live conversation was last told to run on
  * @param {(agent: string, folder: string) => Promise<object|null>} o.lineOf   what a folder's own files set for that program (src/server/team-line-read.js); null: nothing that VibeSpace reads
+ * @param {(webuiId: string) => object|null} o.folderOf   what of its folder a chat was opened without (src/server/asks-said.js folderOf)
  * @param {(what: object) => object} o.ask   the person is asked for a folder, or for the settings in one (src/server/team-asks.js) → a refusal that says how that stands
  * @param {string} o.dataDir   where the hub keeps its data: the words of an agent are masked before they are kept, by the secrets it knows (src/agent-output-belt.js)
  * @param {(what: object) => Promise<object>} o.say   a line to the person in a group of the team (src/server/groups-engine.js report), which asks for the right in the very write
@@ -66,7 +67,7 @@ const TOOK_STEP_MS = 100;
  * @param {(text: string, max: number) => string} o.belt    a word of the person's or of another agent, as an agent may be told it
  * @param {number} o.tookMs   how long a running program may take to answer that it runs in another mode now (`took`)
  */
-function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, shares = {}, belt = (t) => String(t), block = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
+function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, folderOf = () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, shares = {}, belt = (t) => String(t), block = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
   const mask = (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, message: true });   // agent-output-sinks: BEFORE it lands
   let fenced = false;   // (the machine's answer, read again before each time the steps are)
   const askFence = async () => { fenced = (await fence()) === true; };
@@ -209,10 +210,11 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const mine = { T: w.T, webuiId: null }; coming.add(mine); let stays = false;
     try {
       const r = await verbs['conversations.open']({ cwd: real, backend: program, mode: 'chat', name: String(name).trim(), ...(model ? { model } : {}), ...(v.effort ? { effort: v.effort } : {}), permission: c.mode, task: w.T, ...(account ? { pool: account } : {}) },
-        ctxOf(caller, w, 'open', null, { says: { for: words, mode: c.word }, pick: c.pick, modeNamed: false, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } }));
+        ctxOf(caller, w, 'open', null, { says: { for: words, mode: c.word }, pick: c.pick, modeNamed: false, mayFolder: !!found, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } }));
       if (!r || !r.ok) return r || no('failed', 'the opening gave no answer');
       log(`${w.T}: ${w.me} opened ${r.sessionKey || `webui:${r.sessionId}`} (${program}, ${c.word})`);
-      return { ok: true, sessionId: r.sessionId, sessionKey: r.sessionKey || null, pending: !!r.pending, name: String(name).trim(), agent: program, cwd: real, model: runsOn, effort: v.effort || null, mode: c.word, ...(c.picked ? { modePicked: true } : {}), ...(v.effortPicked ? { effortPicked: true } : {}), ...(r.notOnDisk ? { notOnDisk: true } : {}) };
+      const left = folderOf(r.sessionId);   // row B-d4c0: nobody has said yes to what its folder brings
+      return { ok: true, sessionId: r.sessionId, sessionKey: r.sessionKey || null, pending: !!r.pending, ...(left ? { folder: left } : {}), name: String(name).trim(), agent: program, cwd: real, model: runsOn, effort: v.effort || null, mode: c.word, ...(c.picked ? { modePicked: true } : {}), ...(v.effortPicked ? { effortPicked: true } : {}), ...(r.notOnDisk ? { notOnDisk: true } : {}) };
     } finally { if (!stays) coming.delete(mine); }
   }
 
@@ -236,11 +238,11 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     if (liveOf(t.key)) return { ok: true, already: true, sessionKey: t.key };
     let ran = null;
     const judge = async ({ ranIn, saved, hostId = null, cwd = null }) => { const a = allowed(caller, 'end', { on: t.key, T }); if (!a.ok) return a; const r = await started(t.key, { ranIn, saved, hostId, cwd, T, by: a.me }), is = allowed(caller, 'end', { on: t.key, T }); return is.ok ? r : is; };   // (…and once more behind what was read for it: a right that was taken back meanwhile starts nobody)
-    return verbs['conversations.resume']({ target: t.key }, ctxOf(caller, t.w, 'end', t.key, {
+    const r = await verbs['conversations.resume']({ target: t.key }, ctxOf(caller, t.w, 'end', t.key, {
       reopenMode: async (f) => (ran = await judge(f)),
       // its turn in the hub's line has come, and minutes may have passed
       still: async (f) => { const now = await judge({ ...f, hostId: null }); return !now.ok ? now : ran && now.mode === ran.mode && JSON.stringify(now.pick) === JSON.stringify(ran.pick) ? null : no('mode_moved', 'it would come back in another permission mode than when this was asked for: ask again'); },
-    }));
+    })), left = r && r.ok && r.sessionId ? folderOf(r.sessionId) : null; return left ? { ...r, folder: left } : r;
   }
 
   async function archive({ member, force = false } = {}, caller) {

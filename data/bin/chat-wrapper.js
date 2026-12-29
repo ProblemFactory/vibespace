@@ -1630,7 +1630,8 @@ function promptHookCensus() {
   const user = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const managed = process.platform === 'darwin' ? '/Library/Application Support/ClaudeCode' : (process.platform === 'win32' ? 'C:\\Program Files\\ClaudeCode' : '/etc/claude-code');
   const cliArgs = process.argv.slice(5);
-  const sources = [path.join(user, 'settings.json'), path.join(process.cwd(), '.claude', 'settings.json'), path.join(process.cwd(), '.claude', 'settings.local.json'), path.join(managed, 'managed-settings.json')];
+  const of = argSettings(cliArgs, '--setting-sources').pop(), reads = (s) => of === undefined || of.split(',').map((x) => x.trim()).includes(s);   // (a start that names them reads no others)
+  const sources = [...(reads('user') ? [path.join(user, 'settings.json')] : []), ...(reads('project') ? [path.join(process.cwd(), '.claude', 'settings.json')] : []), ...(reads('local') ? [path.join(process.cwd(), '.claude', 'settings.local.json')] : []), path.join(managed, 'managed-settings.json')];
   let dropIns = [];
   try { dropIns = fs.readdirSync(path.join(managed, 'managed-settings.d')).filter((n) => n.endsWith('.json')).sort().map((n) => path.join(managed, 'managed-settings.d', n)); } catch (e) { if (e && e.code !== 'ENOENT') return { hooks: [], unknown: `${path.join(managed, 'managed-settings.d')} unreadable` }; }
   sources.push(...dropIns, ...argSettings(cliArgs, '--settings'), ...argSettings(cliArgs, '--managed-settings'));

@@ -261,7 +261,7 @@ const CODES = Object.freeze({
   // q-048 verify M1: the caller went away while its first-use card waited (withdrawn; nothing ran — the audit line is the record)
   caller_gone: 410,
   // lane automation-open-limits (q-048 verify M2): the open asks for what its key's limits do not allow (one code per field)
-  cwd_outside_roots: 403, account_not_allowed: 403, permission_not_allowed: 403, model_not_allowed: 403, mode_not_allowed: 403, agent_not_allowed: 403, running_full: 403,
+  cwd_outside_roots: 403, account_not_allowed: 403, permission_not_allowed: 403, model_not_allowed: 403, mode_not_allowed: 403, agent_not_allowed: 403, running_full: 403, folder_programs_not_allowed: 403,
   // lane feedback-handled-verb: the feedback store could not write the change (data/feedback.json) — nothing changed
   write_failed: 503,
   // lane conversations-archive-verb: the target's turn is running (`force` ends it anyway) · the target has open For-you asks
@@ -650,8 +650,9 @@ function editPlan(key, { scopes, limits } = {}) {
   const sc = scopes === undefined ? { ok: true, scopes: k.scopes } : scopesPlan(scopes);
   if (!sc.ok) return sc;
   // a page or a script from before a bound knows nothing of it and leaves it out: what the key has stands (said away only by its own word, LIMITS_SPARE)
-  const kept = limits && typeof limits === 'object' && !Array.isArray(limits) && k.limits ? Object.fromEntries(Object.keys(LIMITS_SPARE).filter((f) => limits[f] === undefined && k.limits[f] !== undefined).map((f) => [f, k.limits[f]])) : {};
-  const lim = limitsPlan(limits === undefined ? k.limits : limits && typeof limits === 'object' && !Array.isArray(limits) ? { ...limits, ...kept } : limits, sc.scopes);
+  // (…and a bound the key has not is no fresh key's either: it is said to be none)
+  const next = limits === undefined ? k.limits : limits, plain = !!next && typeof next === 'object' && !Array.isArray(next), kept = plain && k.limits ? Object.fromEntries(Object.keys(LIMITS_SPARE).filter((f) => next[f] === undefined).map((f) => [f, k.limits[f] === undefined ? LIMITS_SPARE[f] : k.limits[f]])) : {};
+  const lim = limitsPlan(plain ? { ...next, ...kept } : next, sc.scopes);
   if (!lim.ok) return lim;
   return { ok: true, scopes: sc.scopes, limits: lim.limits, added: sc.scopes.filter((v) => !k.scopes.includes(v)), removed: k.scopes.filter((v) => !sc.scopes.includes(v)) };
 }
@@ -664,11 +665,12 @@ const identityOf = (keyId) => `automation:${keyId}`;
 
 // ── LIMITS (lane automation-open-limits — the q-048 verify's M2: an open key had NO bounds — any cwd incl. `/` and an
 // unnormalized `/tmp/../etc`, any account, any model, bypassPermissions, terminal — the grant was the only fence) ──
-const LIMIT_FIELDS = Object.freeze(['cwdRoots', 'agents', 'accounts', 'permissionModes', 'models', 'modes', 'running']);
+const LIMIT_FIELDS = Object.freeze(['cwdRoots', 'agents', 'accounts', 'permissionModes', 'models', 'modes', 'running', 'brings']);
 /** One refusal code per field (403 at the door — CODES below). */
-const LIMIT_CODES = Object.freeze({ cwdRoots: 'cwd_outside_roots', agents: 'agent_not_allowed', accounts: 'account_not_allowed', permissionModes: 'permission_not_allowed', models: 'model_not_allowed', modes: 'mode_not_allowed', running: 'running_full' });
-/** row B-5418 (U3): the two a key may have or not. Not there = no such bound, as every key before them; a value nobody can read is the NARROW one (no agent, no place), never none */
-const LIMITS_SPARE = Object.freeze({ agents: 'any', running: null });   // field → what takes the bound away (the owner's word; it is not stored)
+const LIMIT_CODES = Object.freeze({ cwdRoots: 'cwd_outside_roots', agents: 'agent_not_allowed', accounts: 'account_not_allowed', permissionModes: 'permission_not_allowed', models: 'model_not_allowed', modes: 'mode_not_allowed', running: 'running_full', brings: 'folder_programs_not_allowed' });
+/** `brings` (row B-d4c0, 主开发 r18836): ['without'] = a chat of this key in a folder that nobody here knows opens without the programs and settings that folder brings (src/server/folder-door.js). A fresh key has that bound, a key from before it none.
+ *  row B-5418 (U3): the ones a key may have or not. Not there = no such bound, as every key before them; a value nobody can read is the NARROW one (no agent, no place), never none */
+const LIMITS_SPARE = Object.freeze({ agents: 'any', running: null, brings: 'any' });   // field → what takes the bound away (the owner's word; it is not stored)
 const OPEN_MODES = Object.freeze(['chat', 'terminal']);
 const HARNESS_DEFAULT = 'default';     // a permission mode / model the open did not name: the harness's own choice (no flag)
 const SUBSCRIPTION = 'subscription';   // the CLI's own login — the account an open bills when it names none and no default is set
@@ -690,7 +692,7 @@ const ALL_PATHS = '/';
 const allPaths = (limits) => { const L = limitsOf(limits); return !!L && L.cwdRoots.includes(ALL_PATHS); };
 /** A FRESH key's limits: no folder and no account until the owner picks them; the harness's own permission mode; any
  *  model; chat only. */
-const DEFAULT_LIMITS = Object.freeze({ cwdRoots: Object.freeze([]), accounts: Object.freeze([]), permissionModes: Object.freeze([HARNESS_DEFAULT]), models: 'any', modes: Object.freeze(['chat']) });
+const DEFAULT_LIMITS = Object.freeze({ cwdRoots: Object.freeze([]), accounts: Object.freeze([]), permissionModes: Object.freeze([HARNESS_DEFAULT]), models: 'any', modes: Object.freeze(['chat']), brings: Object.freeze(['without']) });
 /** An absolute path, lexically normalized (`.` / `..` / `//` folded — `/tmp/../etc` is `/etc`); null = not absolute. */
 function normPath(p) {
   const s = str(p);
@@ -713,6 +715,7 @@ function limitsOf(raw) {
     modes: OPEN_MODES.filter((m) => Array.isArray(raw.modes) && raw.modes.includes(m)),
     ...(raw.agents === undefined || raw.agents === LIMITS_SPARE.agents ? {} : { agents: ids(raw.agents, limitIdOk) }),
     ...(raw.running === undefined || raw.running === LIMITS_SPARE.running ? {} : { running: Number.isInteger(raw.running) && raw.running >= 1 && raw.running <= RUNNING_MAX ? raw.running : 0 }),
+    ...(raw.brings === undefined || raw.brings === LIMITS_SPARE.brings ? {} : { brings: ['without'] }),
   };
 }
 /**
@@ -743,7 +746,8 @@ function limitsPlan(raw, scopes = []) {
       || listOf('models', limitModelOk, 'a model id', { any: true })
       || listOf('modes', (x) => OPEN_MODES.includes(x), 'chat or terminal')
       || (v.agents === undefined ? null : listOf('agents', limitIdOk, 'an agent', { any: true }) || (Array.isArray(v.agents) && !v.agents.length ? bad('agents names at least one agent, or any') : null))
-      || (v.running === undefined || v.running === LIMITS_SPARE.running || (Number.isInteger(v.running) && v.running >= 1 && v.running <= RUNNING_MAX) ? null : bad(`running is a whole number from 1 to ${RUNNING_MAX}, or null for no such limit`));
+      || (v.running === undefined || v.running === LIMITS_SPARE.running || (Number.isInteger(v.running) && v.running >= 1 && v.running <= RUNNING_MAX) ? null : bad(`running is a whole number from 1 to ${RUNNING_MAX}, or null for no such limit`))
+      || (v.brings === undefined || v.brings === LIMITS_SPARE.brings || (Array.isArray(v.brings) && v.brings.length === 1 && v.brings[0] === 'without') ? null : bad('brings is ["without"], or any'));
   })();
   if (e) return e;
   const lim = limitsOf(v);
@@ -765,7 +769,7 @@ function keyFacts(key) {
 }
 const keyStamp = (key) => stampOf(keyFacts(key));
 const ANY_LIMITS = Object.freeze({ cwdRoots: Object.freeze([ALL_PATHS]), accounts: 'any', permissionModes: Object.freeze([HARNESS_DEFAULT]), models: 'any', modes: OPEN_MODES });
-const ASKED_AS = Object.freeze({ agents: 'backend', accounts: 'accountId', permissionModes: 'permissionMode', models: 'model', modes: 'mode' });   // a limit → what an open says of it
+const ASKED_AS = Object.freeze({ agents: 'backend', accounts: 'accountId', permissionModes: 'permissionMode', models: 'model', modes: 'mode', brings: 'brings' });   // a limit → what an open says of it
 const ONE_MORE = 'one-that-no-list-names';
 /**
  * WHAT WOULD `next` LET THROUGH THAT THE STANDING KEY REFUSES (主开发 r16933) → by name, [] = nothing: such a save only takes away. Each limit is asked of the judge of the opens itself
@@ -832,7 +836,7 @@ function limitsWords(limits, tables = null) {
   const said = (v, table) => { const w = limitSetView(v, table); return w.any ? 'any' : w.names.join(', ') || 'none'; };
   // lane key-folder-picker-all: `/` is said as all paths, never a bare slash; a root covers its subfolders and says so
   const folders = L.cwdRoots.includes(ALL_PATHS) ? 'all paths' : L.cwdRoots.length ? `${L.cwdRoots.join(', ')} (with subfolders)` : 'none';
-  return `folders ${folders} · accounts ${said(L.accounts, tb.accounts)} · permission modes ${said(L.permissionModes, tb.permissionModes)} · models ${said(L.models, tb.models)} · modes ${said(L.modes, OPEN_MODES)}${L.agents ? ` · agents ${L.agents.join(', ') || 'none'}` : ''}${L.running === undefined ? '' : ` · at most ${L.running} running at a time`}`;
+  return `folders ${folders} · accounts ${said(L.accounts, tb.accounts)} · permission modes ${said(L.permissionModes, tb.permissionModes)} · models ${said(L.models, tb.models)} · modes ${said(L.modes, OPEN_MODES)}${L.agents ? ` · agents ${L.agents.join(', ') || 'none'}` : ''}${L.running === undefined ? '' : ` · at most ${L.running} running at a time`}${L.brings ? ' · in a folder that is not known here, without the programs and settings the folder brings' : ''}`;
 }
 /**
  * THE JUDGMENT OF AN OPEN AGAINST ITS KEY'S LIMITS (on the hub — src/server/automation-engine.js use(): after the grant,
@@ -871,6 +875,7 @@ function openLimitsVerdict(limits, spec = {}, { realpath = null } = {}) {
   if (L.models !== 'any' && !L.models.includes(model)) return no('models', `the model ${model} is not one of this key's (${named(L.models)})`);
   const mode = str(s.mode) || 'chat';
   if (!L.modes.includes(mode)) return no('modes', `the mode ${mode} is not one of this key's (${named(L.modes)})`);
+  if (L.brings && s.brings !== undefined && !L.brings.includes(str(s.brings))) return no('brings', 'this key opens a folder that is not known here without the programs it brings');
   return { ok: true, cwd };
 }
 /** HOW MANY OF A KEY'S CONVERSATIONS RUN AT ONCE (row B-5418, U3): `running` = the names of those that run now or have a place already (the hub counts: src/server/automation-engine.js

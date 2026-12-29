@@ -595,6 +595,7 @@ console.log('①c the person\'s words: the files router says a remembered dead p
       ['src/lib/chat-view.js', "onOpenArtifact: (b) => this._openArtifact(b, { pressed: true }), // lane artifacts-model", 'the Artifacts chip\'s row, pressed'],
       ['src/lib/chat-view.js', "onOpenArtifact: (b) => this._openArtifact(b, { pressed: true }), // lane artifacts-registries", 'an artifact card pressed (the card and the chip\'s row share ONE door)'],
       ['src/lib/chat-view.js', "...(pressed && !quiet ? { attended: true } : {}) });", 'the chat\'s artifact door: marked only when pressed — never the auto open (quiet)'],
+      ['src/lib/folder-ask.js', "{ host: hostId || undefined, attended: true }); if (!w) return;", 'a file named in the question about a folder, pressed (row B-d4c0)'],
       ['src/lib/channel-window.js', "app.openFile(file.dataset.path, file.dataset.path.split('/').pop(), { host: (of && of.raw && of.raw.host) || undefined, attended: true }); return; }", 'a file that a member of a team reported, pressed in a group'],
       ['src/lib/team-private-room.js', "b.onclick = () => app.openFile(f, f.split('/').pop(), { host: raw.host || undefined, attended: true });", 'the same in a private talk'],
       ['src/lib/command-mode.js', "run: (c) => c.app.openFileExplorer(undefined, { attended: true }) });", 'the command «Open file explorer» (a person\'s command)'],

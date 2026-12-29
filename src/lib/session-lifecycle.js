@@ -48,6 +48,7 @@ import { resumeAccountVerdict, machineLoginWords, machineLoginKey } from '../res
 import { apartStorageText, resumeAccountBar, barStands, redrawBar } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
 import { hubNow, hubClock } from './user-todos-row.js'; // row B-a2bc: the moment of a press by the hub's clock
 import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conversation whose folder waits for the vault resumes once it is unlocked
+import { askAboutFolder, notOpened } from './folder-ask.js'; // row B-d4c0: a folder that brings programs of its own is asked about before a chat opens in it
 import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk resume — never two creates in flight
 import { openCliMissingDialog, cliMissingWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: a CLI the person's login shell cannot find is refused by name — a dialog
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
@@ -147,7 +148,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, form, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, startsBeside, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, afterExit = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null, leads = null, leadsFrom = undefined }) {
+  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, form, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, startsBeside, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, folderAnswer = null, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, afterExit = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null, leads = null, leadsFrom = undefined }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -234,7 +235,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (lostWatch && how !== 'watchdog') { this.ws.offStateChange?.(lostWatch); lostWatch = null; } if (resumeKey && this._resumeWins?.get(resumeKey) === winInfo) this._resumeWins.delete(resumeKey);
       if (how === 'closed') winClosed = true;   // its read (3): a window closed AFTER an earlier end (lost, an unnamed error) is still closed
       if (how === 'created' || how === 'refused') answered = true;   // …and a create the hub answered after an unnamed error (another create's) was answered
-      if (how === 'refused' && msg?.sentAnew) endSaid = true;   // B-fb3d: the same resume is sent once more, and THAT create's end is told
+      if (how === 'refused' && (msg?.sentAnew || msg?.asksFirst)) endSaid = true;   // B-fb3d: the same start is sent once more, and THAT create's end is told
       if (how && how !== 'watchdog' && !endSaid) { endSaid = true; endHow = how; try { onCreateEnd?.(how, msg, winInfo); } catch { } }
     };
     this._placeCarried(winInfo, winBounds); // the place the window takes from the one it replaces (box, z, maximize, desktop)
@@ -310,6 +311,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // server honours it only for a member of the pool this spawn bills, and never on a fork)
       poolPin: (!fork && poolPin && typeof poolPin.memberId === 'string') ? { memberId: poolPin.memberId, at: poolPin.at || null, ...(poolPin.poolId ? { poolId: poolPin.poolId } : {}) } : undefined,
       recreateCwd: recreateCwd || undefined, // B-7812: user danger-confirmed rebuilding a missing cwd
+      folderAnswer: folderAnswer || undefined,   // row B-d4c0: what the person said about the programs this folder brings ('with' | 'without')
       ignoreNoConvo: ignoreNoConvo || undefined, // 2.227.3: user chose to retry past the no-transcript breaker
       restartOf: (resumeId && !fork && restartOf) || undefined, // r15027: the run this create starts again, {run, states} — its own values are the hub's to lay over
       keepAccount: (resumeId && !fork && accountId && onCreateResult?.keepAccount?.()) || undefined,   // row B-a2bc: a press named this account FOR THE CONVERSATION (_persistAccountOnCreate): the hub saves it once the start runs on it, for this page may not hear that it does
@@ -394,12 +396,14 @@ export function installSessionLifecycle(App, ctx = {}) {
         // B-fb3d: THIS PAGE'S LIST WAS OLD. It named a holder (`instead.led`: no press on its card did) that is gone: nothing runs there, so what the press asked for, a
         // resume, is sent now, once, with what it was to start with. A press on that very card hears the refusal below
         if (msg.code === 'held-gone' && createArgs.instead?.led === true && this._winIs(winInfo)) msg.sentAnew = true;
+        // row B-d4c0: the person is asked about the folder, and the same start goes once more with the answer: THAT one's end is told, and no «refused» meanwhile. Not a start that nobody pressed, or one of many: its refusal stands as any other's
+        const asksFirst = msg.asksFirst = msg.code === 'folder-asks' && !folderAnswer && !quiet && !amongMany;
         // B-864f: a refusal this window resumes BY ITSELF at the unlock (its folder waits for the vault: a local chat resume, not a
         // fork) — said on the answer BEFORE its end is told, so a bulk resume counts it as waiting, never as failed
         if (msg.code === 'vault_locked' && msg.cwd && !hostId && resumeId && !fork && sessionMode === 'chat') msg.resumesAtUnlock = true;
         pending.remove(); settled('refused', msg);
         if (resumeKey) this._markResume(winInfo.id); // the answer's own turn is the resume's too (r4 N5)
-        try { onCreateResult?.(false, msg); } catch { }
+        try { if (!asksFirst) onCreateResult?.(false, msg); } catch { }
         if (msg.sentAnew) {
           const re = this._reopenWin(winInfo.id), { heldSid: _h, instead, syncId: _s, winBounds: _w, ...asked } = createArgs; // the row, re-opened (r2 N1)
           this.createSession({ ...asked, ...instead, winBounds: winBounds || re?.place, syncId: re?.id, personsRow: re?.persons });
@@ -577,6 +581,18 @@ export function installSessionLifecycle(App, ctx = {}) {
           });
           return true;
         }
+        // row B-d4c0 (主开发 r18836): THE FOLDER BRINGS PROGRAMS OF ITS OWN and nobody has said yes to it: the person who opens the chat is asked, and the same start goes again with the answer. Closed: nothing was started, and what was typed goes back
+        if (asksFirst) {
+          if (itsConv && !fork) keepWindow();   // (a fork's window is never a view of its source)
+          const over = (end) => { try { onCreateEnd?.(end, msg, winInfo); } catch { } try { onCreateResult?.(false, msg); } catch { } };
+          askAboutFolder(msg, { app: this, into: winInfo.content, signal: winInfo._listenerCtl?.signal }).then((how) => {
+            if (!this._winIs(winInfo)) { over('closed'); return; } // the answer came after the window was re-made / closed (r3 N4)
+            if (!how) { over('refused'); if (resumeId && !fork && sessionMode === 'chat') { rescueViewOnly(); return; } winInfo.content.appendChild(notOpened({ cwd, message: createArgs.initialMessage })); this.wm.setTitle(winInfo.id, sessionName || t('Not opened')); return; }
+            const re = this._reopenWin(winInfo.id), { syncId: _s, winBounds: _w, ...asked } = createArgs;
+            this.createSession({ ...asked, folderAnswer: how, winBounds: winBounds || re?.place, syncId: re?.id, personsRow: re?.persons });
+          });
+          return true;
+        }
         // B-fb3d (主开发 r16746): THE PROGRAM OF THIS CONVERSATION STILL RUNS THERE AND NO WINDOW CAN REACH IT. The hub ended nothing; the person who pressed is asked.
         // The yes is that person's ask for its end (`endHeld`: that very program) and starts what the press would have started (`instead`: a way back names no
         // account, and its start is not one on the default). A resume nobody pressed, or one of many, asks nobody: its refusal stands as any other's
@@ -702,6 +718,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // couldn't verify no other process was writing this conversation on a
         // laggy host — the resume proceeded, but the user must know a double-
         // write is possible so they don't mistake duplicated messages for a bug.
+        if (msg.folderUnread) showToast(t('What this folder brings of its own could not be read on its machine. The chat was opened as it is.'), { duration: 9000 });   // row B-d4c0
         if (msg.warning) { try { showToast(noticeWords({ text: msg.warning, i18n: msg.warningI18n }, t), { type: 'error', duration: 9000 }); } catch { } }
         // 主开发 r7397 (3): a new conversation placed on an account a person marked reset, as that mark's one proof — said where it starts
         if (msg.billing && msg.billing.proof) { try { showToast(t('Started on {name}: you marked it reset, not yet confirmed — its first turn tells.', { name: String(msg.billing.proof.name || '').slice(0, 80) }), { duration: 9000 }); } catch { } }
@@ -749,7 +766,8 @@ export function installSessionLifecycle(App, ctx = {}) {
           // …the message this start was to send. Back in a run that stood there (`heldSid`, B-a69b) nobody asked for a turn of THAT one: the words stand in the box, unsent
           const firstWords = () => { if (heldSid) chatView._chatInput?._wordsBack?.(initialMessage); else this._sendChatMessage(msg.sessionId, initialMessage, chatView); };
           // …AND A START WHOSE ASKED END WAS ANOTHER PROGRAM's (its terminal's) went into the chat's run that still stood: said in the window, with how to end it
-          const saysBack = () => { if (msg.backInRun === true) chatView._renderers?.appendSystem?.(t('Nothing new was started: this conversation still ran in a chat on {machine}, and this window is back in that run. To end it, terminate this session, then start the conversation again.', { machine: this._hostLabel(hostId) || t('another machine') })); };
+          const saysBack = () => { chatView._folderNote?.(true); if (msg.backInRun === true) chatView._renderers?.appendSystem?.(t('Nothing new was started: this conversation still ran in a chat on {machine}, and this window is back in that run. To end it, terminate this session, then start the conversation again.', { machine: this._hostLabel(hostId) || t('another machine') })); };
+          if (msg.folderWithout === true) { const { onCreateEnd: _e, onCreateResult: _r, syncId: _s, winBounds: _w, ...asked } = createArgs; chatView._startedAs = asked; }   // row B-d4c0: the same start once more, with what the folder brings
           chatView._saidShown = true;   // C2: the hub counts the creating page as showing the window it opened
           this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); // a view born hidden (mobile/tab/minimized) starts suspended (inc-mu6bfv1t-4drq)
           chatView._noteShownWord?.(msg);   // C2: a hub that reads view-shown said so on `created`; a hider applied at birth is said
@@ -1069,7 +1087,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (!sessLike.asked && this._goesOnByItself?.(live)) {   // row B-0848: one look first: its program may have gone on, and this page not have heard
       const at = this._openStartNow(), chat = live.webuiMode === 'chat';
       const on = !chat || chatWaits ? cid : [sessLike.sessionId, sessLike.backendSessionId].find((x) => x && x !== live.webuiId) || cid;   // row B-8656: a press on a chat is for the conversation the person saw there, as another mode and another account are: where it has gone on since, nothing ends, and the person presses again
-      this._restartId(live, on, { exact: chat }).then((id) => { if (id) this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: id, asked: true, at }); });
+      this._restartId(live, on, { exact: chat }).then((id) => { if (id) this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: id, asked: true, at, folderAnswer: sessLike.folderAnswer }); });
       return;
     }
     if (live.early && cid === live.webuiId && !terminalOnly(live.backend)) { showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' }); return; }   // row B-9a0f: its row goes by the window's own name till it has one. That name is no conversation: it was ended, and nothing could be brought back
@@ -1077,7 +1095,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const name = this.sidebar?.getCustomName?.({ backend: live.backend, backendSessionId: cid }) || live.name || '';
     const mode = live.webuiMode || 'chat';
     const at = sessLike.at || this._openStartNow();   // B-c87d r671: the restart's start is its press, read before the kill and its exit's wait (up to 15 s)
-    const finish = () => this.resumeSession(cid, live.cwd || '', name, { mode, backend: live.backend || 'claude', backendSessionId: cid, hostId: live.host || machineOfOver(this.wm, cid, live), excludeWebuiId: webuiId || undefined, endHeld: !!webuiId && live.status !== 'stopped', openAt: at });   // B-fb3d (r16746): a Restart asks for the end of the run it restarts (`endHeld`); of one that is over it is the window menu's «Resume session», and asks for none
+    const finish = () => this.resumeSession(cid, live.cwd || '', name, { mode, backend: live.backend || 'claude', backendSessionId: cid, hostId: live.host || machineOfOver(this.wm, cid, live), excludeWebuiId: webuiId || undefined, endHeld: !!webuiId && live.status !== 'stopped', folderAnswer: sessLike.folderAnswer || null, openAt: at });   // B-fb3d (r16746): a Restart asks for the end of the run it restarts (`endHeld`); of one that is over it is the window menu's «Resume session», and asks for none
     if (!webuiId || live.status === 'stopped') { finish(); return; }  // already dead — just resume
     showToast(t('Restarting the session…'));
     let done = false;
@@ -1712,7 +1730,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
   /** is session `webuiId` a fork that waits for its first message (it names its source's id until then)? row B-34bd */
   _isWaitingFork(webuiId) { return !!webuiId && (this.sidebar?._allSessions || []).some((s) => s.early?.fork && s.webuiId === webuiId); },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, form, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, afterExit = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false, restartAs = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, form, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, afterExit = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false, restartAs = null, folderAnswer = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1865,6 +1883,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       permissionByHand: !!byHandOf(savedCfg) && byHandOf(savedCfg) === (permission !== undefined ? permission : savedMode(savedCfg)),   // row B-4492: said here too, for the save of a pick made a moment ago can still be on its way
       effort: effort !== undefined ? effort : savedCfg.effort,
       outputStyle: savedCfg.outputStyle,   // 2.368.0: spawn-only settings key, so a resume is where a change lands
+      folderAnswer: folderAnswer || undefined,
       fileCheckpoints: savedCfg.fileCheckpoints,   // B-437e U1: the files switch — the CLI reads it at its start, so a resume (or a restart in place) is where it lands
       worktree: worktree !== undefined ? worktree : savedCfg.worktree, // owner ruling 9: the choice rides resume/restart (and a fork, which the CLI strips)
       tools: savedCfg.tools, // lane new-session-form: the conversation's 「可用工具」 pick — the CLI records none of it, so a resume re-passes it

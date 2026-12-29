@@ -87,6 +87,7 @@
   "scripts/test-claude-steer-chrome.mjs": {"n": 1, "wait": "browser"},
   "scripts/test-claude-wrapper-queue.mjs": {"n": 1, "wait": "page"},
   "scripts/test-cli-missing-chrome.mjs": {"n": 1, "wait": "browser"},
+  "scripts/test-folder-ask-chrome.mjs": {"n": 1, "wait": "browser"},
   "scripts/test-client-boot.mjs": {"n": 1, "wait": "page"},
   "scripts/test-collab-live-counter.mjs": {"n": 1, "wait": "page"},
   "scripts/test-connection-notice-chrome.mjs": {"n": 1, "wait": "page"},

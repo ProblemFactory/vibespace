@@ -4881,6 +4881,17 @@ div.cfg-row-held:hover { background: none; }
    action row — every button in a dialog's action row stands at the footer button's size (.btn-create / .btn-cancel: 5 × 14,
    12 px, --radius-sm) whichever class drew it; the row's primary is .mounts-btn-primary / .btn-create, Cancel on its left */
 .dialog-actions > .mounts-btn, .dialog-actions > .btn-create, .dialog-actions > .btn-cancel { padding: 5px 14px; font-size: 12px; line-height: normal; border-radius: var(--radius-sm); }
+.folder-ask-where { font-family: var(--font-mono, monospace); font-size: 12px; overflow-wrap: anywhere; }
+.folder-ask-list { max-height: 30vh; overflow: auto; }
+.folder-ask-list li { overflow-wrap: anywhere; }
+.folder-ask-files { margin-left: 4px; }
+.folder-ask-file { padding: 0 2px; border: 0; background: none; color: var(--text-dim); font-family: var(--font-mono, monospace); font-size: 11px; text-align: left; overflow-wrap: anywhere; }
+button.folder-ask-file { min-height: 24px; color: var(--accent); cursor: pointer; }
+button.folder-ask-file:hover { text-decoration: underline; }
+.folder-waits .mounts-btn { display: block; margin: 8px auto 0; }
+.folder-ask .dialog-actions { flex-wrap: wrap; }
+.folder-not-opened { padding: 24px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.chat-folder-with { margin-left: 6px; }
 /* …and the owner's odd 建立… (Install plugin…'s Credential row): a dialog FIELD row that cannot be a <label> (a button beside
    its field — a label forwards its clicks) reads like every other field: its name on the line above (the .dialog-body label
    look), the field and its button on ONE line at ONE height */

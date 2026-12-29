@@ -655,7 +655,7 @@ console.log('⑬b B-8dcf item two (ruled 2026-11-18 01:19Z): a person\'s own set
   }
   const all = run(ClaudeCodeAdapter, { outputStyle: 'Explanatory', settings: { disableModelFallback: true }, acceptPeerMessages: true, extraArgs: file });
   ok(JSON.stringify(all.notes) === JSON.stringify(['outputStyle', 'noFallback', 'jobNotices']) && all.flag === FILE, '⑬b all three at once: each said once, in order; the file intact', all.notes);
-  ok(gateOf(SFW.SETTINGS_FILE_KINDS.every((k) => typeof SFW.SETTINGS_FILE_WORDS[k] === 'string')) && JSON.stringify(SFW.SETTINGS_FILE_KINDS) === JSON.stringify(['outputStyle', 'noFallback', 'jobNotices', 'billing', 'billingUnread'])
+  ok(gateOf(SFW.SETTINGS_FILE_KINDS.every((k) => typeof SFW.SETTINGS_FILE_WORDS[k] === 'string')) && JSON.stringify(SFW.SETTINGS_FILE_KINDS) === JSON.stringify(['outputStyle', 'noFallback', 'jobNotices', 'folderSwitch', 'billing', 'billingUnread'])
     && JSON.stringify(SFW.GOVERNED_KINDS) === JSON.stringify(['outputStyle', 'noFallback', 'jobNotices']), '⑬b every kind has its words (src/settings-file-words.js); a governing file covers the three');
   // RED controls: the release's adapter overwrote the person's file with the three; a copy where the billing one stands down like the three
   let base = ''; try { base = (await import('node:child_process')).execFileSync('git', ['show', 'b06f36e90:src/adapters/claude-code.js'], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch { base = ''; }

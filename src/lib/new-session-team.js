@@ -174,6 +174,7 @@ export function installNewSessionTeam(App) {
   App.prototype._nsTeamStart = async function (send) {
     const ns = this._ns, title = send.name, r = await this._nsTeamMake(null); if (!r) return false; const id = r.team;
     this.createSession({ ...send, ticked: { channels: [], keys: [] }, taskId: id, taskIds: [id], leads: id, onCreateEnd: (how, msg) => {
+      if (how === 'closed' && msg && msg.asksFirst) { this._nsTeamDrop(id); return; }   // (its window was closed over the question about its folder: nothing has run, and nothing will)
       if (how === 'refused') { this._nsTeamDrop(id); this._nsLeadRefused(ns, t('The team “{team}” was not made: its lead could not be started.', { team: title })); return; }
       if (how !== 'created') return; this.sidebar?._teamFold?.(id, true);
       this._nsLedSaid(id, title, msg);

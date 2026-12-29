@@ -342,7 +342,7 @@ const AGY_MODE_REACH = Object.freeze({
 //                  'files' = it asks, and its own files may answer in the person's place, which src/server/team-line-read.js answersOf reads ·
 //                  'skips' = a chat of it has no way to ask: what needs a yes is left out · 'own' = it asks where its own configuration says so,
 //                  and by itself it says so nowhere. `modes`: the permission modes in which there is something to ask (null: each of them); in
-//                  any other nobody expects a question. Read by a key's start and by its limits (src/server/asks-said.js), never by a harness's id
+//                  any other nobody expects a question. `without`: a chat of it can start without what its folder brings (src/server/folder-door.js). Read by a key's start and by its limits (src/server/asks-said.js), never by a harness's id
 // permissionRules names WHERE this harness's permission rules can be READ from
 // and at which SCOPE — the read-only "where does this rule come from" view
 // (owner ruling 10 of design-harness-features §5.1) gates on THIS row, never
@@ -548,7 +548,7 @@ const BACKEND_CAPS = {
     // user / project / local settings.json + permissions.allow|deny|ask).
     // No session needed and no live verb: the files ARE the answer.
     permissionRules: { source: 'settings-files', session: true, instance: true, liveVerb: false },
-    asks: Object.freeze({ by: 'files', modes: Object.freeze(['default', 'manual', 'acceptEdits', 'plan']) }),   // (src/agent-tool-rules.js ASK_RULE_MODES)
+    asks: Object.freeze({ by: 'files', without: true, modes: Object.freeze(['default', 'manual', 'acceptEdits', 'plan']) }),   // (src/agent-tool-rules.js ASK_RULE_MODES)
     // PLACEHOLDER — src/harnesses/index.js writes the DERIVED row from the
     // descriptor at registration (see deriveAutoResume above).
     // THE PROMPT-CACHE FACT (lane cache-warmth-tiles, 2026-11-02 — replaces the 2026-09-22 belief «5 minutes unless the
@@ -636,7 +636,7 @@ const BACKEND_CAPS = {
     // instance'`; test-vendor-whitelist asserts THIS row and that entry agree,
     // so re-enabling it without re-measuring fails the build.
     permissionRules: { source: 'config-read', session: true, instance: false, liveVerb: true },
-    asks: Object.freeze({ by: 'files', modes: Object.freeze(['default', 'safe-yolo']) }),   // (src/codex-permission-table.js: whose approval is not «never») its config.toml, its rules/*.rules and its hooks (the source above is a running session's; these are read as files)
+    asks: Object.freeze({ by: 'files', without: true, modes: Object.freeze(['default', 'safe-yolo']) }),   // (src/codex-permission-table.js: whose approval is not «never») its config.toml, its rules/*.rules and its hooks (the source above is a running session's; these are read as files)
     toolAllowlist: CODEX_TOOL_ALLOWLIST, // --sandbox + --ask-for-approval over the permission mode's default
     modeReach: CODEX_MODE_REACH,
     // DECLARED (主开发 r18488): a typed «/clear» is no command in a chat of this program. Its wrapper serves the commands of its own closed list (SLASH_COMMANDS, data/bin/codex-chat-wrapper.js) and hands every other line on as a
