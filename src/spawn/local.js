@@ -102,7 +102,7 @@ async function prepare(c) {
               // NEVER ran (caught in a fleet console ring: "sweep skipped:
               // shq is not defined"). Inline the same quoting.
               const shqL = (v) => `'${String(v).replace(/'/g, `'\''`)}'`;
-              const known = !capsOf(backend).terminalGoesOn || await require('../server/window-standing.js').current().askPrograms();   // row B-0848: which programs the open terminals run; where that could not be read the sweep ends none, and one that runs this conversation refuses the start (sweepBlock)
+              const known = !capsOf(backend).terminalRecord || await require('../server/window-standing.js').current().askPrograms();   // row B-0848: which programs the open terminals run; where that could not be read the sweep ends none, and one that runs this conversation refuses the start (sweepBlock)
               const r = await sweepWriters(lookBy(hosts, sweepOpts(null).look, c.execFileAsync), null, data.resumeId, { shq: shqL, connectMs: 8000, ...sweepOpts(null), ...(known ? {} : { protectPids: null }) });
               if (r.swept.length) session._resumeSwept = { host: 'this machine', pids: r.swept };
               // row B-0848: an open terminal's program runs it: left running, and the start is refused by the words of that terminal

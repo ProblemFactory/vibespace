@@ -64,7 +64,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   /** of each terminal: its word (`says`), the wait that stands (`wait`: `told` once its item stands, with the conversation it was told of, `cid`; `over` once the window let that one go), the timer of the next look, when it was read last (`readAt`) and how often it could not be */
   const KEPT = new WeakMap();
   const of = (s) => { let k = KEPT.get(s); if (!k) KEPT.set(s, k = { says: null, wait: null, timer: null, torn: 0, readAt: 0, seen: false, met: false }); return k; };
-  const here = (s) => W.standsFor(s) && !s.host, there = (s) => W.standsFor(s) && !!s.host;   // a terminal of this computer · of a paired machine, whose agent reads its record (askThere)
+  const here = (s) => W.byRecord(s) && !s.host, there = (s) => W.byRecord(s) && !!s.host;   // a terminal of this computer · of a paired machine, whose agent reads its record (askThere)
   const tells = (s) => (s && s.mode === 'terminal' && !s.isTmuxView && !s._metaUnread && capsOf(s.backend).terminalWord) || null;   // …and one whose own program tells its terminal, wherever it runs → the name that program says
   const ours = (s) => here(s) || there(s) || !!tells(s);
   const stands = (id, s) => activeSessions.get(id) === s;

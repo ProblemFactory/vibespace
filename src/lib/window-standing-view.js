@@ -1,4 +1,4 @@
-// WHAT A PAGE SAYS OF A CLAUDE TERMINAL WHOSE PROGRAM WENT ON WITH ANOTHER CONVERSATION, AND THE WAYS ON (row B-0848).
+// WHAT A PAGE SAYS OF A TERMINAL WHOSE PROGRAM WENT ON WITH ANOTHER CONVERSATION, AND THE WAYS ON (row B-0848; of a program whose caps row says that it can: Claude's, and Codex's since row B-9a0f).
 //
 // The rule and the facts are the hub's (src/window-standing.js standingShown; a live row carries them as `standing` while the window is nobody, and as
 // `wentOn` once it has let a conversation go). Here: the words, one table for the bar in the terminal and for the rows of the list, and the two acts. Both
@@ -192,15 +192,15 @@ export function installWindowStanding(App) {
       const s = this._rowOfWindow(webuiId), st = s && s.standing; if (!st) return undefined;
       if (press === 'restart') return this.restartAnew(webuiId);
       const x = this._knownOf(st.named, webuiId);
-      if (press === 'go') return x.at ? this.attachSession(x.at.id, x.at.name, x.win.cwd, { mode: x.win.webuiMode, backend: 'claude', backendSessionId: idOf(x.win), hostId: x.win.host || undefined }) : undefined;   // its window here is raised, else one is opened on it
+      if (press === 'go') return x.at ? this.attachSession(x.at.id, x.at.name, x.win.cwd, { mode: x.win.webuiMode, backend: x.win.backend || 'claude', backendSessionId: idOf(x.win), hostId: x.win.host || undefined }) : undefined;   // its window here is raised, else one is opened on it
       return this.openInsteadOf({ terminal: webuiId, window: s.webuiName || s.name || 'Session', id: st.named, name: x.name, cwd: x.cwd || s.cwd, hostId: onOf(s) });
     },
 
     /** one look by the hub, for a press that would act on what this page last heard (`quiet`: no press of anybody's; the hub gives a paired machine some seconds to answer then) → { is: 'own' | 'nobody' | 'unread' | 'gone' (the hub has no such window any more: it was started again on another page, say), id: the conversation the window holds, standing } */
     async askStanding(webuiId, { quiet = false } = {}) { const r = await fetchJson(`/api/sessions/${encodeURIComponent(webuiId)}/standing`, { method: 'POST', ...(quiet ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quiet: true }) } : {}) }).catch(() => null); return r && !r.error ? r : { is: r && r.code === 'no_window' ? 'gone' : 'unread', id: null, standing: null }; },
-    /** a live window that runs Claude: the one kind whose program can go on by itself (of a paired machine too, row B-8656: one that nobody can ask is answered as the hub holds it). A chat too: its own line says so, to the
+    /** a live window whose program can go on by itself, by its caps row (of a paired machine too, row B-8656: one that nobody can ask is answered as the hub holds it). A chat too, where its own line says so, to the
      *  hub; this page may have slept through it, or not be told yet, and its list would name the one that was cleared */
-    _goesOnByItself(row) { return goesOn(row) && !!row.webuiId && row.status !== 'stopped' && ((row.webuiMode || '') === 'terminal' || isChat(row)); },
+    _goesOnByItself(row) { return !!row && !!row.webuiId && row.status !== 'stopped' && (isChat(row) ? capsOf(row.backend).chatGoesOn === true : (row.webuiMode || '') === 'terminal' && goesOn(row)); },
     /** …AND BEFORE IT IS ENDED TO BE STARTED AGAIN BY ID `id` → the id it is to be started by, or null: said, and nothing ends. `exact`: this press cannot go on with another id than the one it was made on.
      *  No answer from the program: a person's press goes on, for its end was asked for; the pool's own (`quiet`) does not, and is asked again at its next decision */
     async _restartId(row, id, { exact = false, quiet = false } = {}) {
@@ -208,6 +208,9 @@ export function installWindowStanding(App) {
       const chat = isChat(row), r = row.standing && !chat ? { is: 'nobody' } : await this.askStanding(row.webuiId, { quiet });
       const say = (words, more) => { if (!quiet) showToast(words, { type: 'warn', ...more }); return null; };
       if ((r.is === 'unread' || (r.is === 'gone' && !chat)) && quiet) return null;
+      if (r.unspoken) {   // row B-9a0f: a Codex terminal that has just begun another conversation, and nobody has spoken in that one: there is nothing to bring back. A Restart begins a new one; another press has nothing to act on yet
+        if (!exact && !quiet) this.restartAnew(row.webuiId); else say(t('This terminal has just begun a new conversation, and nobody has written in it yet. Write something in it first, then try again.')); return null;
+      }
       if (chat && r.is === 'unread') return say(t('“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.', { name: row.webuiName || row.name || 'Session' }));
       if (chat && r.is === 'nobody') return say(t('This chat was not restarted yet. {why}', { why: (chatWords(r.standing || row.standing) || { text: '' }).text }).trim(), { duration: 12000 });   // (its new conversation cannot be started while that is not saved, and the one before it is never what a restart brings back)
       if (chat && exact && r.id && r.id !== id) return say(t('This chat has just begun a new conversation. Press again to act on that one.'));
@@ -229,8 +232,8 @@ export function installWindowStanding(App) {
       const x = this._knownOf(id, null, hostId || null); if (x.at && x.at.id !== except) return '';
       const inside = insideOf(this.sidebar._standRows.filter((r) => !(this._standFree?.get(`${r.webuiId} ${id}`) > Date.now() - FREE_MS)), { id, name: name || x.name, except, hostId: hostId || null }); if (!inside) return '';
       if (!quiet && !ask) { showToast(inside.text, { type: 'error', ...(inside.out ? { duration: 12000 } : {}) }); if (inside.out) this.askStanding(inside.terminal); }   // (the hub's look saves it where it can now: the next press finds it so)
-      else if (!quiet && inside.out) this.openInsteadOf({ ...inside, id, name: name || x.name, cwd: cwd || x.cwd, hostId, mode, fromWin, go, no });   // (nothing to ask yet: no end of that terminal opens the way)
-      else if (!quiet) this.askOpenInstead({ ...inside, id, name: name || x.name, cwd: cwd || x.cwd, hostId, mode, fromWin, go, no });
+      else if (!quiet && inside.out) this.openInsteadOf({ ...inside, id, name: name || x.name, cwd: cwd || x.cwd, hostId, backend, mode, fromWin, go, no });   // (nothing to ask yet: no end of that terminal opens the way)
+      else if (!quiet) this.askOpenInstead({ ...inside, id, name: name || x.name, cwd: cwd || x.cwd, hostId, backend, mode, fromWin, go, no });
       return inside.text;
     },
     /** …THAT A CHAT HOLDS OPEN (row B-449d, `resume-in-chat`): no chat is ended for it. Said with a press that shows that chat, where this page has its row */
@@ -250,9 +253,9 @@ export function installWindowStanding(App) {
     },
     /** «TERMINATE AND OPEN»: the terminal's program ends, and once the hub has said so the conversation opens, in the window it was asked in (`fromWin`) or in that terminal's place, by the list's own Resume.
      *  Not ended: nothing is opened, and what is said stays */
-    async openInsteadOf({ terminal, window = '', id, name = '', cwd = '', hostId = null, maybe = false, out = false, text = '', mode = 'terminal', fromWin = null, go = null, no = null }) {
+    async openInsteadOf({ terminal, window = '', id, name = '', cwd = '', hostId = null, backend = (this._rowOfWindow(terminal) || {}).backend || 'claude', maybe = false, out = false, text = '', mode = 'terminal', fromWin = null, go = null, no = null }) {
       const busy = this._standOnce(terminal, window); if (busy) { if (no) no(busy); return; }
-      const openAt = this._openStartNow?.(), start = go || ((more) => this.resumeSession(id, stripCwdHostLabel(cwd || ''), name, { mode, backend: 'claude', backendSessionId: id, hostId: hostId || undefined, ...more }));
+      const openAt = this._openStartNow?.(), start = go || ((more) => this.resumeSession(id, stripCwdHostLabel(cwd || ''), name, { mode, backend, backendSessionId: id, hostId: hostId || undefined, ...more }));
       const open = (from) => { (this._standFree ||= new Map()).set(`${terminal} ${id}`, Date.now()); start({ openAt, standingAsked: true, ...(from ? { fromWin: from } : {}) }); };   // (what goes on asks again, and finds this terminal in its way no more)
       if (maybe || out) {   // one look first: by now that terminal may be known to have left it, or to run it as its own (then its window is shown)
         const now = await this.askStanding(terminal), st = now.standing;
@@ -260,8 +263,8 @@ export function installWindowStanding(App) {
         // `out`: what a person left the one before it out of was not saved when this page last heard. The look saved it where it could: then the way on is asked as ever; where not, why is said, and nothing ends
         if (out) {
           this._standActs.delete(terminal);
-          const at = st && insideOf([{ backend: 'claude', webuiId: terminal, webuiName: window, standing: st }], { id, name });
-          if (at && !at.out) { this.askOpenInstead({ ...at, id, name, cwd, hostId, mode, fromWin, go, no }); return; }
+          const at = st && insideOf([{ backend, webuiId: terminal, webuiName: window, standing: st }], { id, name });
+          if (at && !at.out) { this.askOpenInstead({ ...at, id, name, cwd, hostId, backend, mode, fromWin, go, no }); return; }
           const said = at ? at.text : text; showToast(said, { type: 'error', duration: 12000 }); if (no) no(said); return;
         }
       }

@@ -5302,7 +5302,7 @@ function terminalMovePlan(key, now = Date.now()) {
   const member = servedMemberOf(s._webuiId === sid ? s : { ...s, _webuiId: sid });
   const base = { poolId, poolName: pool.name || poolId, sid, title: convName(s, sid), member: member || null, memberName: member ? nameOf(member) : null, turnSeen: false };
   if (!member) return { ok: false, code: 'nobody', status: 409, ...base };   // nobody is never anybody
-  if (!(s.claudeSessionId || s.backendSessionId)) return { ok: false, code: 'no-id', status: 409, ...base };   // r9719 (c): no resume id, nothing a restart could resume
+  if (!(s.claudeSessionId || s.backendSessionId) || nothingToResume(s)) return { ok: false, code: 'no-id', status: 409, ...base };   // r9719 (c): no resume id, nothing a restart could resume
   const fork = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, s.claudeSessionId || s.backendSessionId, sid);
   if (fork) return { ok: false, code: 'fork-waits', status: 409, ...base, fork: fork.name || '' };   // row B-34bd: said before a move is offered
   { const may = require('../window-standing.js').windowMayRun(activeSessions, s.claudeSessionId || s.backendSessionId, { but: sid, on: s.host || null }); if (may) return { ok: false, code: 'in-terminal', status: 409, ...base, window: may[1].name || '' }; }   // row B-0848
@@ -5387,7 +5387,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     if (turns && inTurnOf(s) && turnMark(s) !== turns.get(t.serverId)) {   // B-f8f8: a turn began while the move was on its way; one that ran as it was decided, a limit's own, is restarted as ever
       out.waits.push({ serverId: t.serverId, why: 'turn-began' }); letRest(t.serverId, turnMark(s)); console.log(`[pool] restart ${poolId}/${t.serverId}: a turn began since that was decided — ${waitsForTurn(poolId, t, s)}`); continue;
     }
-    if (!t.backendSessionId) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: no conversation id to resume it by — nothing asked`); continue; }
+    if (!t.backendSessionId || nothingToResume(s)) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: no conversation id to resume it by — nothing asked`); continue; }
     if (!isPress(pressed) && !pastRest && restsNow(t.serverId, s, now)) {   // B-4b27 (1): its restart gave way to the turn that still runs, or its end was sent and not seen
       const unseen = now - (_restartsRest.get(t.serverId).end || 0) < HELD_RESTART_GAP_MS; out.waits.push({ serverId: t.serverId, why: unseen ? 'end-not-confirmed' : 'turn-began' });
       if (plainRestart(t)) { if (unseen) restartLine(poolId, t, s, 'waitsEnd'); else waitsForTurn(poolId, t, s); }
@@ -5479,6 +5479,7 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   // row B-34bd: a fork of it that waits for its first message came while this place waited (sendColdRestart asks the same): nothing is ended
   const waitsOn = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, t.backendSessionId, t.serverId);
   if (waitsOn) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: waitsOn.name || '?' }); waited('fork-waits'); return { ok: false, why: 'a fork of it waits for its first message' }; }
+  if (nothingToResume(s)) { try { s._heldRestartAskedAt = 0; } catch { } waited('no-id'); return { ok: false, why: 'its terminal began another conversation, and nobody has spoken in that one yet' }; }   // row B-9a0f: since its place was taken
   // row B-0848: …or an open terminal runs it, or may (sendColdRestart asks the same)
   const mayRun = t.backendSessionId ? require('../window-standing.js').windowMayRun(activeSessions, t.backendSessionId, { but: t.serverId, on: t.host || null }) : null;
   if (mayRun) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsOpenTerminal', 'in-terminal', { window: mayRun[1].name || '?' }); waited('in-terminal'); return { ok: false, why: 'an open terminal runs it, or may' }; }
@@ -5619,6 +5620,8 @@ function askedOfPage(poolId, t, s, place, { carried = null, nth = 0, byPerson = 
   };
   place.within(waits);
 }
+/** row B-9a0f: a Codex terminal whose conversation nobody has spoken in yet has an id and no file: its resume would fail, and the terminal be gone. It is asked again at the pool's next decision */
+const nothingToResume = (s) => require('../codex-session-store.js').restsCodex(s);
 /** row B-0848: the open terminal of its machine that runs that conversation, or may → [its id, it], or null (src/window-standing.js) */
 const inOpenTerminal = (id, s, sid) => (!id || !s ? null : require('../window-standing.js').windowMayRun(activeSessions, id, { but: sid, on: s.host || null }));
 /** …THE PAGE's OWN QUESTION, at the instant before it ends the conversation: is the restart it was asked for at `asked` still wanted? Not one given up above, not one
@@ -11432,7 +11435,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
   const open = (() => { try { for (const c of wss.clients) if (c.readyState === WS_OPEN) return true; } catch { } return false; })() || (isPress(pressed) && typeof toPage === 'function');   // B-ca30 (r13566 (8)): a person's press brings its pressing page
   // (r5961 (e)) with no page at all the HUB's road restarts it when it can (built, local, a chat, an id to resume by): the move is the
   // conversation's way off members that cannot serve, so it never waits for a page the hub does not need; else it waits, nothing re-pointed
-  const hubNo = open ? null : (!(s2.claudeSessionId || s2.backendSessionId) ? 'no-id' : hubRoadWhyNot(restartRoadNow(), s2, s2.host || null));
+  const hubNo = open ? null : (!(s2.claudeSessionId || s2.backendSessionId) || nothingToResume(s2) ? 'no-id' : hubRoadWhyNot(restartRoadNow(), s2, s2.host || null));
   if (!open && hubNo) { console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} waits — no connected page, and the hub cannot restart it now (${hubNo}); a re-point alone would switch provider silently`); return { moved: false, why: 'no-client' }; }
   const bsid = s2.claudeSessionId || s2.backendSessionId || null;
   // (主开发 r6039 (2)) THE MOVE IS MADE ONLY WHEN ITS RESTART GOES. Its re-point, carry, owed line, dwell and words are `go`, run by the door

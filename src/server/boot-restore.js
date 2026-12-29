@@ -561,7 +561,7 @@ function idRecapture() {
     require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
     if (m && m.name) s.name = m.name;
     if (m && m.cwd) s.cwd = m.cwd;
-    delete s._codexPicking;
+    delete s._codexPicking; require('./window-standing.js').current().follows(id, s);   // row B-9a0f, step two
     if (s.backendSessionId && s.sockName) {
       try { const ch = { name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }; if (patchSessionMeta) patchSessionMeta(s.sockName, ch, { durable: true }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...ch }, { durable: true }); } catch {}   // r10208: patched OFF the loop (durable); the one-read write for a caller with no patch
     }
@@ -573,6 +573,7 @@ function idRecapture() {
     for (const [id, s] of activeSessions) {
       if (only && id !== only) continue;
       if (s.backend === 'codex' && !s.backendSessionId) {
+        if (s._nobody) continue;   // row B-9a0f: it had one, and its program went on: which one it runs is asked by that law (window-standing askAll), and none is taken for its first
         if ((s._codexPicking && !restorePicks.has(id)) || s._codexWitness === 'waiting') continue;   // S4 (主开发 r11625): a capture already running (the create's picker, a witness) is its own — never swept, never marked ended
         // F2: another machine — nothing on this hub reaches its file; its refusal says so (never a restart's promise)
         if (s.host) {

@@ -146,11 +146,14 @@ function sessionKeyOf(s, webuiId) {
   const bsid = s && (s.backendSessionId || s.claudeSessionId);
   return bsid ? `${(s && s.backend) || 'claude'}:${bsid}` : `webui:${webuiId}`;
 }
-/** Row B-0848 (the rule and its words: src/window-standing.js, which hands these on). A terminal whose program can go on with another conversation by itself, and says which one by its own lock (its caps row: Claude): of this computer, or behind the agent of a paired
- *  machine, which reads that lock there (row B-8656; whether it can tell is asked where it is asked: src/server/window-standing.js)… */
-const standsFor = (s) => !!s && (!s.host || s._agentdSession === true) && s.mode === 'terminal' && capsOf(s.backend).terminalGoesOn === true && !s.isTmuxView;
-/** …and a terminal whose start is noted, for a Restart that begins a NEW conversation there (src/window-standing.js startAs): these, and one of this computer whose program keeps a lock for each conversation it has open (its caps row: Codex, row B-9a0f), where nobody has spoken yet */
-const notesStart = (s) => standsFor(s) || (!!s && !s.host && s.mode === 'terminal' && capsOf(s.backend).threadLocks === true && !s.isTmuxView);
+/** Row B-0848 (the rule and its words: src/window-standing.js, which hands these on). A terminal whose program can go on with another conversation by itself, and says which one by what it keeps on disk (its caps row). `byRecord`: by one record of its own (Claude): of this computer, or behind the agent of a paired
+ *  machine, which reads that record there (row B-8656; whether it can tell is asked where it is asked: src/server/window-standing.js) · `byLocks`: by a lock for each conversation it has open (Codex, row B-9a0f): of this computer alone, for a paired machine's agent does not read them yet */
+const shownIn = (s) => !!s && s.mode === 'terminal' && !s.isTmuxView, caps = (s) => capsOf(s.backend);
+const byRecord = (s) => shownIn(s) && (!s.host || s._agentdSession === true) && caps(s).terminalRecord === true && caps(s).terminalGoesOn === true;
+const byLocks = (s) => shownIn(s) && !s.host && caps(s).threadLocks === true && caps(s).terminalGoesOn === true;
+const standsFor = (s) => byRecord(s) || byLocks(s);
+/** …and one whose program holds `cid` open though it has another one in front: it lets go of none it had open before it ends (row B-449d), so that one is opened nowhere else meanwhile, and nobody ends a run of it to begin it anew */
+const holdsOpen = (s, cid) => byLocks(s) && !!cid && Array.isArray(s._letGoThreads) && s._letGoThreads.includes(cid) && (s.backendSessionId || s.claudeSessionId) !== cid;
 /** …AND A CHAT WHOSE PROGRAM CAN (its caps row: Claude), on whichever machine: it says so itself, by a line of its own on its stream (a clear, a plan accepted with a fresh start), so no lock of it is read and nobody is asked */
 const saysFor = (s) => !!s && s.mode === 'chat' && capsOf(s.backend).chatGoesOn === true;
 /** …the fact that such a window is nobody now, or null; whether its program has gone on, or may have; and the names it carries beside the conversation's own id: none from then on */
@@ -703,7 +706,7 @@ module.exports = {
   pointOnDisplay,
   unshownFrames, windowOfNode, // lane window-dialog-member
   LEVELS, RANK, PRINCIPAL_KINDS, EVERYONE_ID, GRANT_ORIGINS, MODES, RESOLVED_MODES, REFUSALS, refuse, PIXELS_SENTENCE, NOT_EXPOSED_SENTENCE, REACH_UNREADABLE_SENTENCE, REACH_UNREAD_BOUND_SENTENCE, EXCEPTED_SENTENCE, NOTE_MAX, CONTAINER_ROLES, TREE_VERBS,
-  standsFor, notesStart, saysFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf, // row B-0848: src/window-standing.js hands them on
+  standsFor, byRecord, byLocks, holdsOpen, saysFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf, // row B-0848: src/window-standing.js hands them on
   sessionKeyOf, callerKeys, normPrincipal, principalKey, sessionKeyNow,
   emptyRecord, normRecord, recordOfRows, rowOfRecord, setExcept, setOnly, grant, revoke, setMode, openerGrant, reachFor, lineageOfReach, isExposed,
   usableNodes, resolveMode, REASON_MAX, verbGate, launchModeVerdict,

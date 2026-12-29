@@ -692,7 +692,7 @@ function codexLaterFile(a, b) {
  *  predicate's own argv read and the held rollout's head: no process's environment.
  *  Row B-9a0f, a program that keeps a lock for each conversation it has open: `lockAt`, that lock file's time on disk (made anew each time
  *  the program takes it: at a beginning, and at each bringing back), and one row more for a lock whose conversation has no file yet:
- *  { silent: true, path: null, kind: null }, `young` in its first moments (a helper's file comes some 60 ms behind its lock). The locks of
+ *  { silent: true, path: null, kind: null }, `young` in its first moments (a helper's file comes some 60 ms behind its lock). `from`: the conversation that its own head says it was forked from. The locks of
  *  a home whose conversation files lie elsewhere than this walk looks count for nothing: «no file» would only mean that it is not seen. */
 const HOLDER_HEAD_BYTES = 262144;   // adapters/codex THREAD_META_HEAD_BYTES: the session_meta line carries the instructions
 // F5 (主开发 r11503): A HEAD IS READ ONCE FOR THE LIFE OF ITS HOLDER — a rollout's own head never changes; its kind is kept by its path
@@ -709,9 +709,9 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
   const kindOf = (fp, tid, start) => {
     const key = fp + '\t' + start;
     if (kept.has(key)) { seen.set(key, kept.get(key)); return kept.get(key); }
-    const kind = readKind(fp, tid);
-    if (kind) seen.set(key, kind);
-    return kind;
+    const read = readKind(fp, tid);
+    if (read.kind) seen.set(key, read);
+    return read;
   };
   function readKind(fp, tid) {
     try {
@@ -720,10 +720,10 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
         let r; try { r = JSON.parse(line); } catch { continue; }
         const p = r && r.type === 'session_meta' ? r.payload : null;
         if (!p || (tid && String(p.id || '').toLowerCase() !== String(tid).toLowerCase())) continue;   // a sub-agent's rollout carries a COPY of its parent's meta
-        return classifyCodexThread(p).agentKind || null;
+        return { kind: classifyCodexThread(p).agentKind || null, ...(isCodexId(p.forked_from_id) ? { from: p.forked_from_id } : {}) };
       }
     } catch { }
-    return null;
+    return { kind: null };
   }
   const out = [];
   // S3 F1 (主开发 r11810): NOT KNOWN IS NEVER NONE — a Codex process OF THE HUB's OWN USER whose open files cannot be read makes the walk
@@ -761,7 +761,7 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
         chain.push({ pid: p, start: st.start }); under = st.start; p = st.ppid;
       }
       const who = { pid: Number(pid), start: me.start, boot, chain }, lockOf = (id) => { const l = taken.get(String(id || '').toLowerCase()); return l ? { lockAt: l.at, lockDir: l.dir } : {}; };
-      for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, ...who, kind: kindOf(fp, threadId, me.start), ...lockOf(threadId) }); }
+      for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, ...who, ...kindOf(fp, threadId, me.start), ...lockOf(threadId) }); }
       const spoken = new Set(paths.map((fp) => String(codexThreadIdOf(fp) || '').toLowerCase()));
       for (const [id, l] of taken) if (!spoken.has(id)) out.push({ path: null, threadId: id, ...who, kind: null, ...lockOf(id), silent: true, ...(Math.abs(Date.now() - l.at) < YOUNG_LOCK_MS ? { young: true } : {}) });
     },
@@ -823,7 +823,24 @@ function frontOf(w, mine) {
   if (!first) return { ...byFileOf(mine.filter((h) => !(h.lockAt > 0) && depth(h) <= near)), held };   // (its helpers' locks alone count, its own went by another name: the file that it has open says it)
   if (first.silent ? first.young : first.kind == null) return { unread: [first.threadId], held };
   if (second && second.threadId !== first.threadId && first.lockAt - second.lockAt <= SAME_LOCK_MS) return two([first, second]);
-  return first.silent ? { waits: first.threadId, dir: first.lockDir, held } : { threadId: first.threadId, pid: first.pid, held };
+  return first.silent ? { waits: first.threadId, dir: first.lockDir, held, row: first } : { threadId: first.threadId, pid: first.pid, held, row: first };
+}
+/** when an id of today's form was made (a v7 id: its first 48 bits are that moment), or null */
+const madeAt = (id) => (V7_ID_RE.test(String(id || '')) ? parseInt(String(id).replace(/-/g, '').slice(0, 12), 16) : null);
+const BEGUN_MS = 2000;
+/** PURE — THE SAME IN THE WORDS OF THE LAW OF A WINDOW THAT WENT ON (row B-9a0f, step two): what the terminal's own program has in front now, and how that came to stand there, as src/server/window-standing.js farOf hears it from a paired machine for Claude.
+ *  The id tells its making; beside the time of its lock that tells one begun there at that moment (some ms apart; BEGUN_MS) from an older one that a person brought back. `at`: when the walk began, by this computer's clock
+ *  → { state: 'own', cid, readAt, since, made, firstAt, bornAt, parent, answered, spoke, dir } · { state, readAt }: 'none' (no program, or it holds nothing) · 'unread' (not known now: the next look) · 'no-front' (what it holds never says which one is in front: a version without locks, two
+ *  programs side by side, two taken in one moment). `since`: its lock was taken · `made`: 'now' | 'before' | null (an id of another form tells nothing) · `parent`: the one it was forked from · `answered`: it has a file, so somebody has spoken in it; one without a file is an answer too: the
+ *  window takes it at the command (主开发 r18828) and waits for its first word · `spoke`: all of them that have a file · `dir`: the folder of its locks, which tells of the next change */
+function frontAnswer(wrapper, holders, { at = Date.now() } = {}) {
+  const say = (state) => ({ state, readAt: at });
+  if (!Array.isArray(holders)) return say('unread');
+  const v = ownThreadOf(wrapper, holders), r = v.row;
+  if (v.unread) return say('unread');
+  if (!r) return say(v.ambiguous || v.threadId ? 'no-front' : 'none');   // (by its open file alone: nothing says when it was taken up)
+  const born = madeAt(r.threadId), made = born === null ? null : Math.abs(r.lockAt - born) <= BEGUN_MS ? 'now' : 'before';
+  return { ...say('own'), cid: r.threadId, since: r.lockAt, made, firstAt: made === 'now' ? r.lockAt : born, bornAt: born, parent: r.from || null, answered: r.silent !== true, spoke: v.held.filter((id) => holders.some((h) => h && h.threadId === id && h.path)), dir: r.lockDir || null };
 }
 /** B-7e2d (主开发 r14696): THE DEVICE's ANSWER for a terminal conversation it opened — `birth` is the root as the device recorded it at
  *  that open (never a request's), the holders walk is THIS machine's, the judge is ownThreadOf above. Runs in the device's walk child,
@@ -1449,7 +1466,7 @@ module.exports = {
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh
-  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile,
+  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, frontAnswer, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile,
   ZSTD_SUPPORTED, ZSTD_MAGIC, isZstPath, isZstBuffer, zstdDecompressFrames, zstdDecompressHead, readHeadText,
   ZSTD_CUT_OK, isSkippableFrame, // the walk over a record's frames (src/zst-plain.js)
 };

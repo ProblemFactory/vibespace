@@ -1302,11 +1302,11 @@ function opsOver(getDeps) {
    *  has what its own create stated, at once, as any new one. A name typed for the window while it was nobody goes before the one its start stated (row B-04ef) → the fields its record takes */
   function beginsHere(s, cid, { first = false } = {}) {
     const owed = birthBindOwed(s);   // (asked while the window has no id: the groups of its start, and whose place in them it takes)
-    s.claudeSessionId = cid; s.backendSessionId = cid;
+    const ids = require('../window-standing.js').idFields(s, cid); Object.assign(s, ids);
     require('./sent-record.js').adoptFor(s);
     s._begunId = cid; s._begunNot = null; s._birthBind = owed; s._nextWaits = !first; const ticks = D().ticks;   // (row B-604a: what was ticked at its window's start is owed to each that begins there; the first after a Restart has it owed by that create)
     const gives = { ...s._startGave, ...(s._nameExplicit === true && s.name ? { name: s.name } : {}) }, pressed = PICKS.pressedOf(s); if (!first) s._picks = !Object.keys(gives).length && !pressed ? { ...PICKS.SAVED } : s.mode === 'chat' ? { over: [], ...gives, ...pressed } : gives;   // (a chat's: what is pressed in it by hand goes over what comes along from the one before, the name its start gave into an empty place alone)
-    return { claudeSessionId: cid, backendSessionId: cid, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: !first, ...(ticks && !first ? { ticked: ticks.owesNext(s) } : {}) };
+    return { ...ids, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: !first, ...(ticks && !first ? { ticked: ticks.owesNext(s) } : {}) };
   }
   /** …and one that is left before anybody spoke to it is owed nothing of what was ticked; come back to, it waits for its first word again and is owed it anew (`waits`; row B-604a) → the fields its record takes */
   const ticksOf = (s, { waits = false } = {}) => { const ticks = D().ticks; return ticks ? { ticked: waits ? ticks.owesNext(s) : ticks.unspoken(s) } : {}; };

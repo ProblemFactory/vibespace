@@ -994,11 +994,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE ONE SPLIT (src/spawn/line.js), shared with the start's failure card (B-3972 (ii-c), r11890 M2)
           const extraArgs = splitExtraArgs(data.extraArgs);
           // …arguments that bring a conversation back: not one that a person's narrower word is owed to (row B-0848; a Resume was asked by its id above)
-          { const out = !data.fork && !data.resumeId && capsOf(backend).terminalGoesOn === true && adapter?.bringsBack?.(extraArgs) ? await STANDING.current().typedHeld(extraArgs, cwd, data.hostId || null) : null; if (out) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...out })); break; } }
-          // row B-9a0f (主开发 r19021): A RESTART OF A TERMINAL NOBODY HAD SPOKEN IN, OF A PROGRAM WHOSE GOING-ON IS NOT FOLLOWED: what a person left that terminal out of, by its window's name, this one is left out of too, on the disk before it starts, and it is out of the Task Groups that one was taken out of; where that cannot be written it does not start.
+          { const out = !data.fork && !data.resumeId && capsOf(backend).terminalGoesOn === true && (adapter?.bringsBack?.(extraArgs) || (data.mode !== 'chat' && WINDOWS.listsBack(backend, extraArgs))) ? await STANDING.current().typedHeld(extraArgs, cwd, data.hostId || null, { backend }) : null; if (out) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...out })); break; } }
+          // row B-9a0f (主开发 r19021): A RESTART OF A TERMINAL NOBODY HAD SPOKEN IN, OF A PROGRAM THAT TELLS ITS FIRST CONVERSATION ONLY ONCE SOMEBODY HAS (Codex; its window goes by its name alone till then): what a person left that terminal out of, by its window's name, this one is left out of too, on the disk before it starts, and it is out of the Task Groups that one was taken out of; where that cannot be written it does not start.
           // The marks of the groups come last, behind the exceptions: a start that is refused leaves nothing of a window that never was. Pressed on a row that is out of date, the terminal had a conversation by then: what that one was taken out and left out of goes along too (`ran`; r19078).
           // (Of the others the window is nobody till its first conversation is left out: STANDING.begins, below)
-          if (over && !(data.mode !== 'chat' && capsOf(backend).terminalGoesOn === true)) {
+          if (over && !(data.mode !== 'chat' && capsOf(backend).terminalRecord === true)) {
             const O = require('./server/conversation-ops.js'), unread = O.marksUnread(), out = unread ? WINDOWS.anewRefusal(unread) : await STANDING.current().nameLeftOut(id, over.ran, over.of, over.seen), late = out ? null : O.outAlong(over.of, id, over.ran.filter((x) => !/^webui:/.test(x)).map((x) => `${backend}:${x}`));
             if (out || late) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(out || WINDOWS.anewRefusal(late)) })); break; } over.rested = true;
           }
@@ -1791,9 +1791,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           };
           session._beforePlan = OPS.planAtStart(data, { ended, from, birth: session._picks.permission === 'plan', at: session.createdAt });   // row B-4e07: what it was in before the plan it starts in
           session._startGave = sessionMode === 'terminal' && !session._picks.saved ? STATED.startGaveOf(session._picks) : null; session._nextWaits = false;   // row B-0848: what a next conversation of this window is owed too; it is «before its first id», never nobody
-          const anew = over && WINDOWS.standsFor(session) && !session._begunNot; session._nobody = anew ? STANDING.current().begins(over.ran) : null;   // …but where a Restart began it and what ran before is left out of something: nobody until its first conversation is left out there too
+          const anew = over && WINDOWS.byRecord(session) && !session._begunNot; session._nobody = anew ? STANDING.current().begins(over.ran) : null;   // …but where a Restart began it and what ran before is left out of something: nobody until its first conversation is left out there too
           if (anew && session._poolPin) session._picks = { ...session._picks, poolPin: { ...session._poolPin, poolId: data._poolPinPool } };   // …and the member a person pinned that window to is saved with the new one, as at a clear
-          session._startAs = WINDOWS.notesStart(session) ? { ...WINDOWS.startAsNew(startRan, !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs)), ...(data._pickNotServed || (startRan.model && !data._pickedAs) ? { model: '' } : {}), ...(session._argsLeftOut ? { argsLeft: true } : {}) } : null;   // …and how this window was started: a Restart of it, once it is nobody, begins the next conversation so ('': a picked model that this start left behind, or that its provider does not serve, is not asked for again: the account's own default, as it ran)
+          session._startAs = WINDOWS.standsFor(session) ? { ...WINDOWS.startAsNew(startRan, !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs)), ...(data._pickNotServed || (startRan.model && !data._pickedAs) ? { model: '' } : {}), ...(session._argsLeftOut ? { argsLeft: true } : {}) } : null;   // …and how this window was started: a Restart of it, once it is nobody, begins the next conversation so ('': a picked model that this start left behind, or that its provider does not serve, is not asked for again: the account's own default, as it ran)
           // row B-16eb: the OTHER groups a fork joins (src/lib/fork-groups.js) come with its create, in a field of their own (`taskIds` says besides that a form judged the browser profile): owed by its start as the first is,
           // and added by the one writer once the fork has its own id. They came later, from the page that opened it, and were lost with it
           if (data.fork && Array.isArray(data.joinIds)) { const all = [...new Set([...spawnGroups, ...spawnGroupIds({ taskIds: data.joinIds })])]; if (all.length) session._birthBind = { groupId: all[0], groupIds: all, by: null }; }
@@ -2858,6 +2858,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               },
             });
           }
+          require('./server/window-standing.js').current().follows(id, session);   // row B-9a0f: a Codex terminal of this computer opened on a conversation: from here on its program's locks say which one is in front (one with no id yet: as it has its first, below)
           OPS.askedThere.arm(id, session);   // row B-8656: a Claude terminal on a paired machine: that machine is asked which conversation its program runs (src/server/claude-there.js; a no for any other)
 
           // B-7e2d (主开发 r11456): A LOCAL TERMINAL codex conversation learns its thread BY ITS OWN PROCESS — the rollout its CLI (a
@@ -2917,6 +2918,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               delete session._codexThreadBaseline;
               delete session._captureReservedThreadId;
               delete session._codexPicking;
+              require('./server/window-standing.js').current().follows(id, session);   // row B-9a0f, step two
               broadcastActiveSessions();
               return true;
           };

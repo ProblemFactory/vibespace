@@ -47,7 +47,7 @@ const SEARCH = Object.freeze({ op: 'run-cmd', by: 'system:transcript-fetch' }); 
 
 const kindOf = (s) => (!s.host ? 'here' : s._agentdSession === true ? 'paired' : 'ssh');
 /** a terminal whose program keeps its conversation in a file this can follow */
-const hasCards = (s) => !!s && s.mode === 'terminal' && capsOf(s.backend).terminalGoesOn === true && !s.isTmuxView;
+const hasCards = (s) => !!s && s.mode === 'terminal' && capsOf(s.backend).terminalRecord === true && !s.isTmuxView;
 /** WHICH CONVERSATION ITS PROGRAM RUNS NOW → { conv } · { wait: true }: it is being asked · { none: why }: 'unknown' (nobody can say), 'not-yet' (its first id is not known), and never will be 'ssh' (such a machine is not asked), 'no-procfs' · 'agent-older' · 'not-held' (what a
  *  paired machine said for good: src/server/claude-there.js) */
 function convOf(s) {

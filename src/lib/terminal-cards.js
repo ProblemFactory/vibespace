@@ -258,7 +258,7 @@ export class TerminalCards {
 /** THE FACES OF A TERMINAL WHOSE PROGRAM KEEPS ITS CONVERSATION IN A FILE (src/lib/session-lifecycle.js _wireTerminalWindow): given once it is the window's session */
 export function giveFaces(term, app, backend) {
   const until = sentTo.get(term.sessionId) || 0; sentTo.delete(term.sessionId);
-  if (capsOf(backend).terminalGoesOn !== true) return;
+  if (capsOf(backend).terminalRecord !== true) return;
   term.cards = new TerminalCards(term, app); if (keptFace(term.sessionId) === 'cards' && !(until > Date.now())) term.cards.show('cards');
   app._mobileNav?.updateTitle?.();
 }

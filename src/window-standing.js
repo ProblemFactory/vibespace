@@ -19,16 +19,17 @@
 // is not on the disk for the next one too (`why`: left-out). No older one is ever brought back in it.
 //
 // A hook's call only ASKS (a claim, whoever makes it); the lock the program itself keeps is the proof, and only the proof moves a standing.
-// This file is the rule alone: what a call means, what a lock says, what proves a beginning. PURE (two requires: the keys of a session, and what a run is known to have): it reads nothing and starts
+// This file is the rule alone: what a call means, what a lock says, what proves a beginning. PURE (it requires PURE files alone: the keys of a session, what a run is known to have, what each program can): it reads nothing and starts
 // nothing. src/server/window-standing.js reads the files, asks on its clock and writes the outcome.
 //
-// For a terminal that runs Claude, on this computer or behind the agent of a paired machine (which answers for its own: row B-8656), and for nothing else: a chat's program says its id in its own stream, a Codex terminal's
-// thread is read by its own witness, a machine reached by SSH alone is not asked, and a computer without process files is left as it was (row B-9eb4).
+// For a terminal that runs Claude, on this computer or behind the agent of a paired machine (which answers for its own: row B-8656), and for one of this computer that runs Codex (row B-9a0f): there the proof is no record of the program but the locks it holds, one for each conversation it has
+// open, the newest in front (src/server/codex-here.js, by discovery-facts frontAnswer). A Codex terminal has its first id by a road of its own (codex-session-store armCodexWitness); from then on this law holds. For nothing else: a chat's program says its id in its own stream, a machine reached by
+// SSH alone is not asked, a Codex terminal of a paired machine is not followed yet, and a computer without process files is left as it was (row B-9eb4).
 // which terminals this is about, the fact itself, and what carries a window's name (the words are below, above windowSince): they stand beside a session's keys, for a machine's agent holds that file and not this one
-const { standsFor, notesStart, saysFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf } = require('./window-reach.js');   // (…and what the head of a transcript says: that agent reads it for a terminal of its own machine, row B-8656)
+const { standsFor, byRecord, byLocks, holdsOpen, saysFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf } = require('./window-reach.js');   // (…and what the head of a transcript says: that agent reads it for a terminal of its own machine, row B-8656)
 const { runValuesOf, savedPicksOf, nameGiven } = require('./resume-continuity.js');
 const { endsHere } = require('./start-ticks.js');   // PURE (row B-604a)
-const { stoodBack } = require('./stated-picks.js');
+const { stoodBack } = require('./stated-picks.js'), { capsOf } = require('./backend-caps.js');
 
 /** when its lock is looked at after a call that names another conversation, counted from that call: one chain a window */
 const LOOKS_MS = Object.freeze([50, 250, 1000, 5000, 15000, 60000]);
@@ -50,6 +51,8 @@ const WHY = Object.freeze(['held', 'older', 'branch', 'no-answer', 'no-file', 'n
 const i18nKey = (k) => k;
 
 const heldIdOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;
+/** THE TWO FIELDS OF A WINDOW'S CONVERSATION, and its record's: a Claude's id stands in both, another program's in the general one alone */
+const idFields = (s, cid) => ({ claudeSessionId: (s.backend || 'claude') === 'claude' ? cid : null, backendSessionId: cid });
 /** WHICH CONVERSATION A CHAT ENDS IN THAT IS NOBODY for the moment (`why`: left-out, longer than some ms where the vault is locked): the one its own clear's line named, which its program ran last and which can be opened again like any other. So what waited there, and
  *  the box of this run, are that one's. null: a terminal, for what a hook named is no proof, and a window that holds one */
 const endsIn = (s) => (saysFor(s) && !heldIdOf(s) && (nobodyOf(s) || {}).named) || null;
@@ -84,7 +87,7 @@ function nobodyBack(s, meta) {
 }
 
 /** …and what a record says of it, at a start of the hub (boot-restore, beside task-membership startBack) */
-const standingBack = (s, meta) => ({ _nobody: nobodyBack(s, meta), _nextWaits: !!meta && meta.nextWaits === true, _startAs: notesStart(s) && meta ? startAsBack(meta.startAs) : null, _outOwed: (standsFor(s) || saysFor(s)) && meta ? outOwedBack(meta.outOwed) : null, _outDone: standsFor(s) && meta ? outDoneBack(meta.outDone) : null });
+const standingBack = (s, meta) => ({ _nobody: nobodyBack(s, meta), _nextWaits: !!meta && meta.nextWaits === true, _startAs: standsFor(s) && meta ? startAsBack(meta.startAs) : null, _outOwed: (standsFor(s) || saysFor(s)) && meta ? outOwedBack(meta.outOwed) : null, _outDone: standsFor(s) && meta ? outDoneBack(meta.outDone) : null });
 /** the ones it has left out once though they are not proven its own (leftWithToo `done`), as a record holds them → a list, or null */
 const outDoneBack = (raw) => { const list = (Array.isArray(raw) ? raw : []).filter(idOk).slice(-RAN_MAX); return list.length ? list : null; };
 
@@ -121,9 +124,9 @@ function startAsRunning(s) {
  *  (`_birthBind`), and those it was put into since, which the Task Groups know by that name (`byName`: src/server/conversation-ops.js startAsOf); so it is wherever a start still owes.
  *  ONE THAT HAS A CONVERSATION BY NOW, WHILE THE PAGE THAT WAS PRESSED DID NOT KNOW IT (r19078): that is the one the next comes after, for what was taken from it since is kept under its id; not where it was there before this window (`_begunNot`): no group of the start took that one */
 function startAsNow(s) {
-  const as = s && (s._startAs || (notesStart(s) ? startAsRunning(s) : null)); if (!as) return null;
+  const as = s && (s._startAs || (standsFor(s) ? startAsRunning(s) : null)); if (!as) return null;
   const n = nobodyOf(s), list = Array.isArray(s._letGoThreads) ? s._letGoThreads : [], held = !!(n && !n.left && n.was && !n.waits), last = held ? (n.older ? null : n.was) : s._letGoOlder ? null : list[list.length - 1], owed = !held && !s._letGoOlder && s._birthBind;
-  const own = n ? null : heldIdOf(s), stood = own && !s._birthBind && !(s._begunNot && s._begunNot.is === 'older') ? own : last, after = stood ? `${s.backend || 'claude'}:${stood}` : (owed && owed.follows) || null, pin = s._poolPin && s._poolPin.memberId ? { memberId: s._poolPin.memberId, at: s._poolPin.at, poolId: s._poolPin.poolId || s._accountId || undefined } : null, ran = [...new Set(n ? [...(n.ran || []), n.named, n.was] : [heldIdOf(s)])].filter(Boolean), ticksHere = endsHere(s, n ? (held ? n.was : null) : heldIdOf(s));
+  const own = n || s._nextWaits === true ? null : heldIdOf(s), stood = own && !s._birthBind && !(s._begunNot && s._begunNot.is === 'older') ? own : last, after = stood ? `${s.backend || 'claude'}:${stood}` : (owed && owed.follows) || null, pin = s._poolPin && s._poolPin.memberId ? { memberId: s._poolPin.memberId, at: s._poolPin.at, poolId: s._poolPin.poolId || s._accountId || undefined } : null, ran = [...new Set(n ? [...(n.ran || []), n.named, n.was] : [heldIdOf(s)])].filter(Boolean), ticksHere = endsHere(s, n ? (held ? n.was : null) : heldIdOf(s));
   const owes = n ? null : s._birthBind ? s._birthBind.groupIds || [s._birthBind.groupId] : own || list.length || s._letGoOlder ? null : [];
   return { ...as, ...(owes ? { taskId: owes[0], taskIds: owes.length ? [...owes] : undefined, byName: true } : {}), ...(typeof s._startedByKey === 'boolean' ? { byKey: s._startedByKey } : {}), ...(typeof s._autoResume === 'boolean' ? { autoResume: s._autoResume } : {}), ...(after ? { after } : {}), ...(pin ? { poolPin: pin } : {}), ...(ticksHere ? { ticksHere } : {}), ...(nameGiven(s) ? { sessionName: nameGiven(s) } : {}), ran };
 }
@@ -180,8 +183,8 @@ function leftWithToo(n, x, { held, from = null, came = '', born = null, since = 
   return held === false && ours && !brought && !(done || []).includes(x) ? [...new Set([...leftWith(n), from])].filter((y) => y && y !== x) : null;
 }
 function windowMayRun(sessions, id, { but = null, on } = {}) {   // `on`: the machine that start is for (null: this computer), where it is known: another one's terminal runs nothing of it, though a copy of that conversation may lie there
-  if (id) for (const [wid, s] of sessions || []) if (wid !== but && nobodyOf(s) && (on === undefined || (s.host || null) === (on || null)) && mayRunIds(s).includes(id)) return [wid, s];
-  return null;
+  const by = (runs) => [...(sessions || [])].find(([wid, s]) => wid !== but && s && (on === undefined || (s.host || null) === (on || null)) && runs(s)) || null;
+  return id ? by((s) => nobodyOf(s) && mayRunIds(s).includes(id)) || by((s) => holdsOpen(s, id)) : null;   // (one that has it in front, or may, goes before one that only has it open still)
 }
 
 /** A START OF A CONVERSATION THAT AN OPEN TERMINAL RUNS, OR MAY RUN, IS REFUSED BY NAME (`resume-in-terminal`, the sister of `resume-fork-waits`): no start ends a program that lives and whose end nobody asked
@@ -201,8 +204,8 @@ function heldInWindow({ id, name, win: [wid, s] }) {
   const chat = s.mode === 'chat', key = chat ? HELD_IN_CHAT : HELD_IN_TERMINAL, r = inTerminalRefusal({ id, name, window: s.name, inId: wid }), message = key.replace(/\{(\w+)\}/g, (m, k) => r.i18n.params[k]);
   return { ...r, message, i18n: { ...r.i18n, key }, ...(chat ? { code: 'resume-in-chat', unnamed: 'this conversation is open in a chat: the user ends that chat, or makes a copy of the conversation' } : {}) };
 }
-/** …of the live window [wid, s] that may run `id` */
-const refusedBy = ([wid, s], id, name) => inTerminalRefusal({ id, name, window: s.name, inId: wid, cannotTell: !!(nobodyOf(s) && nobodyOf(s).named !== id) });
+/** …of the live window [wid, s] that may run `id`, or has it open still behind another one (holdsOpen) */
+const refusedBy = ([wid, s], id, name) => (!(nobodyOf(s) && mayRunIds(s).includes(id)) && holdsOpen(s, id) ? heldInWindow({ id, name, win: [wid, s] }) : inTerminalRefusal({ id, name, window: s.name, inId: wid, cannotTell: !!(nobodyOf(s) && nobodyOf(s).named !== id) }));
 
 /** WHAT A HOOK SAYS OF ITS OWN PROGRAM (three headers of data/bin/vibespace-hook.mjs) → { id, source, parents: [{ pid, start, file }], whole } or null: an older hook, or a claim that is no id.
  *  `parents`: the processes above the hook, the nearest first; `file` names the program file a process runs (its device and number, never a path); `whole`: the list reached the top */
@@ -281,6 +284,10 @@ function typedBack(args) {
   });
   return { ids, last, any: any || !(last || ids.length) };
 }
+/** …AND OF A PROGRAM THAT DOES IT BY A WORD OF ITS OWN (Codex: `resume`; one that names its conversation is taken for the Resume it is, codex.js typedResume): does that start bring one back that is not known before it runs → true: it is asked as `any` above */
+const listsBack = (backend, args) => { const { threadLocks } = capsOf(backend), words = (args || []).map(String), end = words.indexOf('--'); return threadLocks === true && (end < 0 ? words : words.slice(0, end)).includes('resume'); };
+/** …the form of such an id: it carries the moment it was made (discovery-facts madeAt); a Claude's does not */
+const madeByCodex = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/i.test(String(id || ''));
 /** the refusals of a start that end by themselves: who asked for it by itself waits (a wake: src/server/delivery-wake.js) */
 const WAITS_FOR_WINDOW = Object.freeze(['resume-in-terminal', 'resume-in-chat', 'resume-left-out']);
 /** what a window that is nobody stands at → a key of SENTENCE, or null: it is somebody */
@@ -317,17 +324,18 @@ function lockSays(lock, witness) {
  *    a clear    its head names no parent, and its first dated record is no earlier than the moment the program went on with it (GRACE_MS)
  *    a branch   its head names the conversation this window held at THIS going-on, and its file was born after the hub last heard that one run here
  *  `head` = headOf's answer or null (no file) · `born` = its file's birth, null where this home keeps none · `was` = the conversation held, or the one that waits its head names · `heardAt` = when it was last heard here
+ *  `made` (a program whose id tells its own making, row B-9a0f): 'before': older than the moment it was taken up here, by more than the two could lie apart, so it was brought back, though that was within the minute
  *  → { own: 'clear' | 'branch' } · { not: a word of WHY } for good · { wait: a word of WHY } the next look may tell */
-function beganHere({ held, head, moment, was, born = null, heardAt = 0 }) {
+function beganHere({ held, head, moment, was, born = null, heardAt = 0, made = null }) {
   if (held) return { not: 'held' };
   if (held === null) return { wait: 'no-answer' };
   if (!head) return { wait: 'no-file' };
   if (!(head.at > 0)) return { wait: 'no-file' };
   if (head.parent) {
     if (!was || head.parent !== was) return { not: 'older' };
-    return born !== null && heardAt > 0 && born >= heardAt ? { own: 'branch' } : { not: 'branch' };
+    return made !== 'before' && born !== null && heardAt > 0 && born >= heardAt ? { own: 'branch' } : { not: 'branch' };
   }
-  return moment > 0 && head.at >= moment - GRACE_MS ? { own: 'clear' } : { not: 'older' };
+  return made !== 'before' && moment > 0 && head.at >= moment - GRACE_MS ? { own: 'clear' } : { not: 'older' };
 }
 
 /** WHAT ONE LOOK MEANS. `n` = the fact as it stands · `says` = lockSays' answer · `mine(id)` = may this window take back the conversation it ran last (no other window may run it, no start of it is on its way)
@@ -353,4 +361,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, anewRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, notesStart, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, heldInWindow, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { idFields, sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, anewRefusal, typedBack, listsBack, madeByCodex, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, byRecord, byLocks, holdsOpen, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, heldInWindow, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };

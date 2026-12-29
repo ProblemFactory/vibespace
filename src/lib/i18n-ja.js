@@ -5080,6 +5080,7 @@ export default {
   "That one is not in {groups}, where this one was put by hand.": "この会話は手動で{groups}に追加されましたが、移った先の会話は入っていません。",
   "This terminal runs another conversation now, so it was not restarted. The terminal itself says how to go on.": "このターミナルは別の会話を実行しているため、再起動しませんでした。続け方はターミナルに表示されています。",
   "This terminal has just begun a new conversation. Press again to act on that one.": "このターミナルで新しい会話が始まったところです。その会話に対して行うには、もう一度押してください。",
+  "This terminal has just begun a new conversation, and nobody has written in it yet. Write something in it first, then try again.": "このターミナルで新しい会話が始まったところで、まだ何も書かれていません。先に何か送信してから、もう一度お試しください。",
   "The terminal “{window}” was not terminated, so “{name}” was not opened.": "ターミナル「{window}」が終了しなかったため、「{name}」は開いていません。",
   "The terminal was not terminated, so nothing was started.": "ターミナルが終了しなかったため、何も開始していません。",
   "The terminal “{window}” has not confirmed yet that it ended, so “{name}” was not opened. Look at that terminal before you try again.": "ターミナル「{window}」が終了したことをまだ確認できないため、「{name}」は開いていません。そのターミナルを確認してから、もう一度お試しください。",

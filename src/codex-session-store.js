@@ -181,13 +181,15 @@ const SETTLE_MS = 100;         // one look for all that changed in the folder in
 const BELLS = new WeakMap();   // session → ring(word)
 /** something rang for that window (`word`: somebody speaks there, so its file is on its way) → a promise, kept once it has its conversation or three looks were made, or null: nobody waits for its first id */
 function ringCodex(session, word = true, at = null) { const ring = session && BELLS.get(session); return ring ? ring(word, at) : null; }   // (`at`: the moment of a change that rings for several windows. One walk begun since then answers them all)
-/** is it at rest: its program is there and nobody has spoken yet? */
-const restsCodex = (session) => !!session && session._codexRests === true && !session.backendSessionId && !session.claudeSessionId;
-/** the window is closed: it waits for nothing any more, and no folder is watched for it */
-function leaveCodex(session) { if (!session) return; BELLS.delete(session); unwatchLocks(session); delete session._codexRests; }
+/** is there nothing to bring back in it: its program is there and nobody has spoken yet, neither in its first conversation (which has no id here before that) nor in the one it went on to (`_nextWaits`: that one has its id at the command, and Codex writes its file at the first message)? */
+const restsCodex = (session) => !!session && (session._codexRests === true ? !session.backendSessionId && !session.claudeSessionId : session._nextWaits === true && session.backend === 'codex' && session.mode === 'terminal' && !session.host);
+/** …from its first id on another bell stands for it (src/server/codex-here.js, on this hub's own computer) */
+const bellOf = (session, ring) => { BELLS.set(session, ring); };
+/** the window is closed: it waits for nothing any more, and no folder is watched for it. `mine`: the wait for its first id is over; where the other bell stands by then, that one goes on, and so does its watch */
+function leaveCodex(session, mine = null) { if (!session) return; delete session._codexRests; if (mine && BELLS.has(session) && BELLS.get(session) !== mine) return; BELLS.delete(session); unwatchLocks(session); }
 const DOORS = new Map();   // a folder of locks → { door, due, waits: the windows that wait whose program keeps its locks there }
 const LOCK_NAME_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.lock$/i;
-const watchesLocks = (dir, session) => !!DOORS.get(dir)?.waits.has(session);
+const watchesLocks = (dir, session) => !!DOORS.get(dir)?.waits.has(session), watchedLocks = (session) => [...DOORS.values()].some((d) => d.waits.has(session));
 function watchLocks(dir, session, watch, schedule) {
   let d = DOORS.get(dir);
   if (!d) {
@@ -228,7 +230,7 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
   const over = () => activeSessions.get(id) !== session || !!session.backendSessionId || !!session.claudeSessionId;
   const shows = (rests) => { if (!!session._codexRests === rests) return; if (rests) session._codexRests = true; else delete session._codexRests; try { if (typeof announce === 'function') announce(); } catch { } };
   const answered = () => { if (bell) for (const f of bell.heard.splice(0)) f(); };
-  const end = () => { turn++; answered(); leaveCodex(session); WITNESS_ARMED.delete(session); if (session._codexWitness === 'waiting') delete session._codexWitness; };
+  const end = () => { turn++; answered(); leaveCodex(session, ring); WITNESS_ARMED.delete(session); if (session._codexWitness === 'waiting') delete session._codexWitness; };
   const due = (ms) => { const mine = ++turn, t = schedule(() => { if (mine === turn) step(); }, ms); if (t && typeof t.unref === 'function') t.unref(); };
   const next = () => {
     if (bell && bell.i >= HOOK_LOOKS) answered();
@@ -1883,7 +1885,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
-  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, ringCodex, restsCodex, leaveCodex, BELL_MS, SETTLE_MS, noteProgramOpened, programsOpened, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
+  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, ringCodex, restsCodex, leaveCodex, bellOf, watchLocks, watchesLocks, watchedLocks, BELL_MS, SETTLE_MS, noteProgramOpened, programsOpened, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,
   assembleCodexThreads,

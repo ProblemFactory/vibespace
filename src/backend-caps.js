@@ -557,10 +557,13 @@ const BACKEND_CAPS = {
     // src/image-attach-rule.js judges a picture with THIS row; a harness whose row is null states none and gets no numeric cap
     imageLimits: Object.freeze({ b64PerPicture: 5 * 1024 * 1024, sidePx: 8000, requestB64: 32 * 1000 * 1000 }),
     terminalOnly: false, oauthUsage: true, globalUsageKey: '__global__', // lane dc-harness-tail: the rows' essay is at capsOf
-    // DECLARED, never derived (row B-0848): in a terminal, this program can go on with another conversation by itself (a clear, a resume inside it), and its own lock
-    // file says which one it runs. src/window-standing.js asks it (standsFor), and the page's words with it. Carried only where a row says so: a missing key = the
-    // window keeps the conversation it shows (Codex names its next thread by a road of its own; the others give a terminal none)
+    // DECLARED, never derived (row B-0848): in a terminal, this program can go on with another conversation by itself (a clear, a resume inside it), and what it keeps on
+    // disk says which one it runs. src/window-standing.js asks it (standsFor), and the page's words with it. Carried only where a row says so: a missing key = the
+    // window keeps the conversation it shows. HOW it says so is a word of its own beside it: `terminalRecord` here, `threadLocks` in Codex's row
     terminalGoesOn: true,
+    // …by ONE record a program, `sessions/<its number>.json` in its home, which names the conversation, and the conversation's file beside it can be followed as it grows. What hangs on that record or that file asks this word: the sweep
+    // before a start, a terminal's Cards, what its terminal says, the first id after a Restart, and a terminal of a paired machine, whose agent reads that record there (row B-8656)
+    terminalRecord: true,
     chatGoesOn: true,   // …and in a chat it says so itself, by a line of its own on its stream (row B-8656: `conversation_reset`; window-reach saysFor). Another program's chat keeps the conversation it shows
     interactiveForm: true,   // row B-1c52: it has a plain form that a wrapper of ours can read and press in (src/interactive-claude.js); a missing key = there is none
     subagents: 'virtual', // lane agy-subagent-cards: a live virtual session per helper (essay at subagentView)
@@ -642,8 +645,9 @@ const BACKEND_CAPS = {
     // a row says so: a missing key = no word of a terminal's output counts for it
     terminalWord: 'codex',
     // DECLARED (row B-9a0f): in a terminal, it keeps one lock file for each conversation it has open, `thread-writer-locks/<id>.lock` in its home, taken anew at each beginning and each bringing back, so the newest
-    // one is the conversation in front (discovery-facts frontOf; measured of 0.177.3). Carried only where a row says so: a missing key = nothing says that nobody has spoken there yet
+    // one is the conversation in front (discovery-facts frontOf; measured of 0.177.3). It lets none of them go before it ends. Carried only where a row says so: a missing key = nothing says that nobody has spoken there yet
     threadLocks: true,
+    terminalGoesOn: true,   // …so a terminal of this computer is followed as one of Claude is (row B-0848), by those locks (src/server/codex-here.js); one of a paired machine is not yet: its agent does not read them
   },
   shell: {
     // RESUME CONTINUES (the manager design's piece 4, 主开发 2026-11-17): may a resume with NOTHING sent start a turn by itself?

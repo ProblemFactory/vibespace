@@ -132,7 +132,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   peerMsg = require('./window-standing.js').inboxes(peerMsg, { sessions: activeSessions, holds: (cid) => !!localSessionFor(cid), now: () => clock.now() });
   // …nor into one of a paired machine that was called for by another conversation than the one it shows, until its machine has said which one it runs (row B-8656: `inDoubt`). That is seconds, a minute at the most while its link stands: such a window runs, so no wake of it is owed as of an
   // ended one; its words wait for its next turn, and a group's wake is kept in the park and goes once that is known (`asking`: groups-engine parkAsking)
-  const inDoubt = (s) => !!s.host && require('./window-standing.js').current().inDoubt(s);
+  const inDoubt = (s) => require('./window-standing.js').current().inDoubt(s);   // (…or of a Codex terminal of this computer, whose locks are asked the same: row B-9a0f)
   const inTerminal = (cid) => { const s = cid ? localSessionFor(cid) : null; return s ? inDoubt(s) : !!cid && !!require('../window-standing.js').windowMayRun(activeSessions, cid); };
   const whyInTerminal = (cid) => (localSessionFor(cid) ? DOUBT_WHY : TERMINAL_WHY), DOUBT_WHY = 'the machine of this terminal is being asked which conversation runs in it now: nothing is sent into it before the answer';
   const TERMINAL_WHY = 'an open terminal may be running this conversation: nothing is sent into that terminal and no second copy is started; it waits until that terminal ends or goes on';

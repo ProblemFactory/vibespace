@@ -5080,6 +5080,7 @@ export default {
   "That one is not in {groups}, where this one was put by hand.": "这个会话是手动加入{groups}的，那个会话不在其中。",
   "This terminal runs another conversation now, so it was not restarted. The terminal itself says how to go on.": "这个终端现在运行的是另一个会话，所以没有重启。终端里写明了可以怎么做。",
   "This terminal has just begun a new conversation. Press again to act on that one.": "这个终端刚刚开始了一个新会话。如果要对新会话操作，请再按一次。",
+  "This terminal has just begun a new conversation, and nobody has written in it yet. Write something in it first, then try again.": "这个终端刚刚开始了一个新会话，里面还没有任何消息。请先在里面发一条消息，再试一次。",
   "The terminal “{window}” was not terminated, so “{name}” was not opened.": "终端“{window}”没有终止，所以没有打开“{name}”。",
   "The terminal was not terminated, so nothing was started.": "这个终端没有终止，所以什么都没有启动。",
   "The terminal “{window}” has not confirmed yet that it ended, so “{name}” was not opened. Look at that terminal before you try again.": "终端“{window}”还没有确认已经结束，所以没有打开“{name}”。请先看看那个终端，再重试。",
