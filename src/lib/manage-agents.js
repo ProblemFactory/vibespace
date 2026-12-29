@@ -1601,11 +1601,13 @@ export function installManageAgents(App, ctx = {}) {
     if (!over && a?.loggedIn && !a.signInRefused && !(await showConfirmDialog({ title: t('Sign in again'), message: t('The sign-in of “{name}” works, as far as VibeSpace knows. Sign in again anyway?', { name }), confirmText: t('Sign in again') }))) return;
     const r = await fetchJson(`/api/accounts/${encodeURIComponent(id)}/signin-again`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(over ? { over } : {}) });
     if (r?.code === 'signin_done') return;   // it was finished meanwhile: that is said by itself
-    if (r?.code === 'signin_open') {
-      if (await showConfirmDialog({ title: t('Sign in again'), message: t('A sign-in for “{name}” is open in a terminal already. Finish it there, or start over here: the other one then counts for nothing.', { name }), confirmText: t('Start over') })) await this._signInCodexAgain(id, a, { over: r.attempt || null });
+    if (r?.code === 'signin_open' || r?.code === 'signin_left') {
+      const message = r.code === 'signin_left' ? t('VibeSpace cannot look into the folder of “{name}” just now ({code}); a sign-in begun earlier may lie there. Try again in a moment, or start over here: an earlier one then counts for nothing.', { name, code: r.why || '?' })
+        : t('A sign-in for “{name}” is open in a terminal already. Finish it there, or start over here: the other one then counts for nothing.', { name });
+      if (await showConfirmDialog({ title: t('Sign in again'), message, confirmText: t('Start over') })) await this._signInCodexAgain(id, a, { over: r.attempt || null });
       return;
     }
-    if (r?.code === 'signin_unread') { showToast(t('could not read the account folder ({code})', { code: r.why || '?' }), { type: 'error' }); return; }
+    if (r?.code === 'signin_unread') { showToast(t('VibeSpace could not read the sign-in of “{name}” just now ({code}). Try again in a moment.', { name, code: r.why || '?' }), { type: 'error' }); return; }
     if (r?.code === 'signin_unmatched') { showToast(t('VibeSpace cannot tell whose account “{name}” is, so a new sign-in could not be matched to it. Add it anew with “+ Add ChatGPT account…”.', { name }), { type: 'error', duration: 10000 }); return; }
     if (!r?.loginCmd) { showToast(r?.error || t('Could not start — server unreachable'), { type: 'error' }); return; }
     this.openSignInTerminal(undefined, { initialCommand: r.loginCmd });
@@ -1618,7 +1620,7 @@ export function installManageAgents(App, ctx = {}) {
     const key = `signin-again-${attempt}`, until = Date.now() + 17 * 60e3; let over = false;
     markOwnNotice(key);
     const iv = setInterval(async () => {
-      const r = await fetchJson(`/api/accounts/${encodeURIComponent(id)}/signin-again/${encodeURIComponent(attempt)}`, { method: 'POST' });
+      const r = await fetchJson(`/api/accounts/${encodeURIComponent(id)}/signin-again/${encodeURIComponent(attempt)}`, { method: 'POST', byItself: true });
       if (over || !(r?.ended || r?.code === 'signin_gone' || Date.now() > until)) return;
       over = true; clearInterval(iv);
       if (r?.ended) showToast(noticeWords(r, t), { type: r.level >= 2 ? 'error' : undefined, duration: 10000 }); else takeOwnNotice(key);

@@ -82,7 +82,7 @@ await bundle('old.js', [stub, { name: 'old', setup(b) { b.onLoad({ filter: /[\\/
 const SHEETS = [...fs.readFileSync(path.join(REPO, 'public/index.html'), 'utf8').matchAll(/<link rel="stylesheet" href="\/([\w-]+\.css)">/g)].map((m) => m[1]).filter((f) => fs.existsSync(path.join(REPO, 'public', f)));   // the page's own, in its order (one that the build makes may not lie there)
 for (const f of SHEETS) fs.copyFileSync(path.join(REPO, 'public', f), path.join(WWW, f));
 for (const [html, js] of [['index.html', 'page.js'], ['old.html', 'old.js']]) fs.writeFileSync(path.join(WWW, html), '<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' + SHEETS.map((f) => `<link rel="stylesheet" href="/${f}">`).join('') + '</head><body><div id="body" style="padding:12px;max-width:760px"></div><script>localStorage.setItem("vibespace.lang", new URLSearchParams(location.search).get("lang") || "zh")</' + 'script><script src="/' + js + '"></' + 'script></body></html>');
-const app = express(); app.use(express.json());
+const questions = []; const app = express(); app.use(express.json()); app.use((req, res, next) => { if (/\/signin-again(\/|$)/.test(req.path)) questions.push([/signin-again\/./.test(req.path) ? 'question' : 'press', req.headers['x-vibespace-by-itself'] || 'a person'].join()); next(); });
 ROUTES.create({ app, rootDir: ROOT, activeSessions: new Map(), auth: {}, engine: { signInRefusedAt: (id) => refused.get(id) || null, noteSignedIn: (id) => { refused.delete(id); } }, serverSetting: () => undefined, recordUsageAttribution() { }, liveAccountIdSet: () => new Set(),
   getAccounts: () => am, getHosts: () => ({ list: () => [] }), getMounts: () => ({}), getTelemetry: () => ({}), getUsageHistory: () => ({}), getLoginExpiryWatch: () => null, openPages: () => 1,
   serverNotice: (key, text, o) => heard.push({ type: 'server-notice', key, level: o.level, text, i18n: o.i18n }) });   // → how many: said
@@ -165,6 +165,7 @@ try {
   await goto('old.html?lang=zh'); await ev('window.draw()'); const secure = await ev('window.isSecureContext'); ok((await offered()).includes('重新登录'), '§3 RED CONTROL: offered on every row, one that never signed in has it too');
   await ev(`${chip(ROW)}.focus()`); await key('Enter'); await sleep(300); ok(await lines() === 0, '§4 RED CONTROL: where no key is heard, Enter on the line does nothing', await lines());
   ok(secure === false, 'the page stood on plain http all the while: what the page that pressed heard, it heard there', secure);
+  ok(new Set(questions.filter((x) => x.startsWith('question'))).size === 1 && questions.includes('question,1') && !questions.includes('press,1'), 'the page says of its own question that nobody pressed it, and of a press that somebody did', [...new Set(questions)]);
   ok(errors.length === 0, 'no page exception', errors);
 } catch (e) { ok(false, 'the suite ran to its end', String((e && e.stack) || e).slice(0, 600)); }
 finally {

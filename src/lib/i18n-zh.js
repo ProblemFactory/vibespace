@@ -19542,6 +19542,8 @@ export default {
   "The sign-in on “{name}” was not finished. The old one stands as it was.": "“{name}”上的登录没有完成，原来的登录保持不变。",
   "The new sign-in on “{name}” could not be put in place ({code}). The old one stands; sign in again.": "“{name}”的新登录无法保存到位（{code}）。原来的登录保持不变；请重新登录。",
   "The sign-in of “{name}” works, as far as VibeSpace knows. Sign in again anyway?": "据 VibeSpace 所知，“{name}”的登录是正常的。仍要重新登录吗？",
+  "VibeSpace cannot look into the folder of “{name}” just now ({code}); a sign-in begun earlier may lie there. Try again in a moment, or start over here: an earlier one then counts for nothing.": "VibeSpace 现在看不了“{name}”的账号目录（{code}），里面可能有一次之前开始的登录。请稍后再试，或在这里重新开始：之前那次就作废了。",
+  "VibeSpace could not read the sign-in of “{name}” just now ({code}). Try again in a moment.": "VibeSpace 暂时读不了“{name}”的登录信息（{code}）。请稍后再试。",
   "A sign-in for “{name}” is open in a terminal already. Finish it there, or start over here: the other one then counts for nothing.": "“{name}”的登录已经在一个终端里打开。请在那里完成，或在这里重新开始：之前那次就作废了。",
   "VibeSpace cannot tell whose account “{name}” is, so a new sign-in could not be matched to it. Add it anew with “+ Add ChatGPT account…”.": "VibeSpace 无法确定“{name}”是哪个账号，无法核对新的登录。请用“+ 添加 ChatGPT 账号…”重新添加它。",
   "A terminal opened — sign in there with the ChatGPT account of “{name}”. The old sign-in stands until the new one is done; VibeSpace notices it by itself.": "已打开终端——请在里面用“{name}”的 ChatGPT 账号登录。新的登录完成之前，原来的登录保持不变；VibeSpace 会自动识别。",

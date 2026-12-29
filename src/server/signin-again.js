@@ -7,14 +7,14 @@
  *   INTO A FRESH FOLDER inside the account's (`.vibespace-signin-<attempt>`, 0700): it is no account and no list names it. The old sign-in stands untouched until the new one is there.
  *   WHOSE IT IS is judged before anything is moved, by the one law (src/account-identity.js, its before and after): the SAME person in the SAME workspace, by what each file itself says.
  *     Another account, another workspace, a file that names nobody (the old one or the new): nothing is changed, and the person is told, with the way to add it. A file that could not be
- *     READ says nothing about whose it is: it is asked again (READ_MS; one that a stop of the hub left, for the disk may come later than the hub, MOST_MS), and only then is it an end.
+ *     READ says nothing about whose it is: it is asked again (READ_MS, counted while the same trouble stands at every look; one that a stop of the hub left, for the disk may come later than the hub, MOST_MS), and only then is it an end.
  *   IT LANDS BY ONE RENAME (accounts.landSignIn), its bytes on disk before it. A program that runs on this account and holds the old one in memory does not put it back: codex reads the file
  *     again before it asks for a refresh and takes a changed one instead, and a refused refresh writes nothing (its published source, login/src/auth/manager.rs at 0.153.4 and 0.177.3; from
  *     the second on it also writes only over the very sign-in it had read).
  *   IT IS TAKEN AWAY AT EVERY END: landed, refused, cancelled, its terminal closed, its time over (MOST_MS: the vendor's code is good for 15 minutes), the account removed (its folder goes with
  *     it). A new start of the hub takes up what stood (`resume`): one that was finished meanwhile is judged, one whose terminal lives on is watched on. What the vendor's program writes
  *     after an end, the command line takes away itself. Where the look at such a start failed for another reason than «not there», nothing of that account is taken up or away: it is
- *     asked again, and a press there is told that one is open, with «start over».
+ *     asked again (at every look for BLIND_MS, then every SLOW_MS), and a press there is told that nobody can look, with «start over».
  *   HOW IT ENDED IS HEARD: by the page that pressed, which asks for it (`outcome`: on a phone its socket sleeps while the person signs in elsewhere), and by every other page through a notice,
  *     which waits until a page is open.
  *   ONE AT A TIME for an account: a second press is told so; «start over» names the one it ends.
@@ -29,7 +29,7 @@ const crypto = require('crypto');
 const IDENT = require('../account-identity.js');
 
 const PREFIX = '.vibespace-signin-', UNREAD = 'unread' /* the name of an attempt that cannot be looked at */, BEGUN = '.begun', ENDED = '.ended', LANDING = '.landing';
-const MOST_MS = 16 * 60e3, LOOK_MS = 2000, READ_MS = 60e3, TELL_MS = 24 * 3600e3;
+const MOST_MS = 16 * 60e3, LOOK_MS = 2000, READ_MS = 60e3, BLIND_MS = 5 * 60e3, SLOW_MS = 60e3, TELL_MS = 24 * 3600e3;
 const i18nKey = (s) => s;
 const WORDS = Object.freeze({
   same: i18nKey('✓ Signed in again on “{name}”.'),
@@ -53,11 +53,11 @@ const codeOf = (e) => (e && e.code) || 'failed';
 /** `programOf(harness)`: the program the hub's own conversations run (or null: the one the terminal's shell finds) · `notice(key, words, params, { level, journal })` → how many pages it reached ·
  *  `pages()`: how many are open */
 function create({ accounts, harnessOf, programOf = () => null, signedIn = () => { }, notice = () => 0, pages = () => 1, log = console, now = Date.now, lookMs = LOOK_MS, mostMs = MOST_MS, readMs = READ_MS }) {
-  const standing = new Map();    // account id → { attempt, dir, at, unread? }
+  const standing = new Map();    // account id → { attempt, dir, at, left?: a stop of the hub left it, stuck?: { what, at, look } }
   const ended = new Map();       // account id → how its last one ended: { attempt, what, params, at, told }
   const beginning = new Set();   // a press that is being answered
-  const blind = new Map();       // account id → why what a stop of the hub left there could not be looked at
-  let timer = null, looking = null, taken = null, waits = null;
+  const blind = new Map();       // account id → { why, since, next, said }: what a stop of the hub left there could not be looked at
+  let timer = null, due = 0, looks = 0, looking = null, taken = null, waits = null;
 
   const held = () => { try { return !!(typeof accounts.held === 'function' && accounts.held()); } catch { return true; } };
   const credsOf = (a) => { try { const c = a && harnessOf(a.backend || 'claude').creds; return c && c.signInAgain && a.type === 'subscription' ? c : null; } catch { return null; } };
@@ -78,7 +78,12 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
   /** the fresh folders that lie in an account's → { dirs } | { unread: why } */
   const leftIn = async (id, a) => { let names; try { names = await fsp.readdir(folderOf(id, a)); } catch (e) { if (codeOf(e) !== 'ENOENT') return { unread: codeOf(e) }; names = []; } return { dirs: names.filter((n) => n.startsWith(PREFIX)).map((n) => path.join(folderOf(id, a), n)) }; };
   const untold = () => [...ended.values()].some((e) => !e.told);
-  const arm = () => { if (timer || !(standing.size || blind.size || untold())) return; timer = setTimeout(() => { timer = null; look().catch(() => { }); }, lookMs); if (timer.unref) timer.unref(); };
+  /** the next look: soon while something stands or waits to be told, and for one that nobody can look at when it is asked again; a clock that is set for later gives way */
+  const arm = () => {
+    const wait = standing.size || untold() ? lookMs : blind.size ? Math.max(lookMs, Math.min(...[...blind.values()].map((b) => b.next)) - now()) : 0;
+    if (!wait || (timer && due <= now() + wait)) return;
+    clearTimeout(timer); due = now() + wait; timer = setTimeout(() => { timer = null; look().catch(() => { }); }, wait); if (timer.unref) timer.unref();
+  };
 
   /** THE PRESS → { ok, attempt, loginCmd } | a refusal by name: { status, code, at?, attempt? }. Nothing is opened where nothing could be matched later. `over`: the attempt this one ends */
   async function begin(id, { over = null } = {}) {
@@ -89,13 +94,14 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
     try {
       await resume(); await look();   // what a stop of the hub cut, and what was finished since the last look, count first
       if (blind.has(id)) { await takeIn([id]); await look(); }
-      const open = standing.get(id) || (blind.has(id) ? { attempt: UNREAD, at: now() } : null);   // …one that cannot be looked at may be finished: it goes only where a person starts over
+      const nobody = blind.get(id), open = standing.get(id);
+      if (nobody && over !== UNREAD) return { status: 409, code: 'signin_left', why: nobody.why, attempt: UNREAD };   // one that a person finished may lie there: it goes only where a person starts over
       if (open && over !== open.attempt) return { status: 409, code: 'signin_open', at: open.at, attempt: open.attempt };
       let old = await whoIn(a, c, folderOf(id, a));
       for (let i = 0; i < 3 && old.unread; i++) { await pause(100); old = await whoIn(a, c, folderOf(id, a)); }
-      if (old.unread) return { status: 409, code: 'signin_unread', why: old.unread };   // that is no word about whose it is
-      if (judge(old.who, old.who) !== 'same') return { status: 409, code: 'signin_unmatched' };   // it would not even match itself: no address, or no workspace beside it
-      const last = ended.get(id); if (over && last && last.attempt === over && last.what === 'same') return { status: 409, code: 'signin_done' };   // the one it would end was finished, and has landed
+      if (old.unread && old.unread !== 'half-written') return { status: 409, code: 'signin_unread', why: old.unread };   // that is no word about whose it is; one that stays torn names nobody
+      if (old.unread || judge(old.who, old.who) !== 'same') return { status: 409, code: 'signin_unmatched' };   // it would not even match itself: no address, or no workspace beside it
+      const last = ended.get(id); if (over && last && (last.attempt === over || over === UNREAD) && last.what === 'same') return { status: 409, code: 'signin_done' };   // the one it would end was finished, and has landed, were it in this very press
       standing.delete(id); ended.delete(id); blind.delete(id);
       for (const dir of (await leftIn(id, a)).dirs || []) await gone(id, dir);   // the one that is started over, or one that no hub remembers
       const attempt = crypto.randomBytes(6).toString('hex'), dir = path.join(folderOf(id, a), PREFIX + attempt), at = now();
@@ -141,9 +147,9 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
     const a = accounts.get(id), c = credsOf(a); if (!c) return undefined;   // the next look says what became of it
     const fresh = path.join(st.dir, c.authFile), before = await whoIn(a, c, folderOf(id, a)), after = await whoIn(a, c, st.dir);
     const mark = after.unread || after.who ? {} : await textOf(path.join(st.dir, LANDING)), unread = after.unread || before.unread || mark.unread;
-    /** the disk did not let it: the next look tries again, and only when that has lasted is it an end */
-    const notYet = (why) => { st.unread = st.unread || now(); return now() - st.unread <= (st.left && why !== 'half-written' ? mostMs : readMs) ? undefined : finish(id, st, why === 'half-written' ? 'unmatched' : 'unplaced', { code: why }); };
-    if (unread) return notYet(unread);
+    /** it could not be done at this look: the next one tries again, and only where the SAME trouble has stood at every look for that long is it an end. `what`: 'half-written', 'unread', 'step' (the last one before the rename) */
+    const notYet = (what, why) => { const s = st.stuck; if (!s || s.what !== what || s.look < looks - 1) st.stuck = { what, at: now() }; st.stuck.look = looks; return now() - st.stuck.at <= (st.left && what !== 'half-written' ? mostMs : readMs) ? undefined : finish(id, st, what === 'half-written' ? 'unmatched' : 'unplaced', { code: why }); };
+    if (unread) return notYet(unread === 'half-written' ? unread : 'unread', unread);
     if (!after.who && typeof mark.text === 'string') { try { signedIn(id); } catch { } return finish(id, st, 'same'); }   // a stop of the hub fell between the rename and this folder's end
     const v = judge(before.who, after.who);
     if (v === 'another' && after.who.address) return finish(id, st, after.who.address === before.who.address ? 'workspace' : 'another', { who: after.who.address });
@@ -153,12 +159,13 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
       await fsp.writeFile(path.join(st.dir, LANDING), '', { mode: 0o600 });
       if (standing.get(id) !== st || held() || !accounts.get(id)) return undefined;   // started over while this was read (its folder went with it), or the account was removed: the next look says so
       accounts.landSignIn(id, fresh);
-    } catch (e) { return notYet(codeOf(e)); }
+    } catch (e) { return notYet('step', codeOf(e)); }
     try { signedIn(id); } catch { }
     return finish(id, st, 'same');
   }
   async function lookOnce() {
-    if (blind.size && !held()) await takeIn([...blind.keys()].filter((id) => !beginning.has(id)));   // a press asks for its own
+    looks++; const again = [...blind].filter(([id, b]) => !beginning.has(id) /* a press asks for its own */ && now() >= b.next).map(([id]) => id);
+    if (again.length && !held()) await takeIn(again);
     for (const [id, st] of [...standing]) {
       if (held()) return;
       if (!accounts.get(id)) { standing.delete(id); await gone(id, st.dir); continue; }
@@ -175,11 +182,11 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
    *  could not be read nothing is decided for that account: the next look asks again */
   async function takeIn(ids) {
     for (const id of ids) {
-      if (held()) { if (!blind.has(id)) blind.set(id, 'held'); continue; }
+      if (held()) { if (!blind.has(id)) blind.set(id, { why: 'held', since: now(), next: 0 }); continue; }
       const rec = accounts.get(id); if (!credsOf(rec) || standing.has(id)) { blind.delete(id); continue; }
       const found = [], left = await leftIn(id, rec); let why = left.unread || null;
       for (const dir of left.dirs || []) { const b = await textOf(path.join(dir, BEGUN)); if (b.unread) { why = b.unread; break; } let at = 0; try { at = Number(JSON.parse(b.text).at) || 0; } catch { at = 0; } found.push({ dir, attempt: path.basename(dir).slice(PREFIX.length), at: Math.min(at, now()) }); }
-      if (why) { if (blind.get(id) !== why) log.warn(`[signin-again] ${id}: what a stop of the hub left there could not be read (${why}); it is asked again`); blind.set(id, why); continue; }
+      if (why) { const b = blind.get(id) || { since: now() }; if (!b.said) log.warn(`[signin-again] ${id}: what a stop of the hub left there could not be read (${why}); it is asked again`); blind.set(id, { why, since: b.since, said: true, next: now() - b.since > BLIND_MS ? now() + SLOW_MS : 0 }); continue; }
       blind.delete(id); found.sort((x, y) => y.at - x.at);
       const go = found[0] && found[0].at > 0 ? found.shift() : null;
       for (const x of found) await gone(id, x.dir);

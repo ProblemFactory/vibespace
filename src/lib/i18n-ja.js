@@ -19541,6 +19541,8 @@ export default {
   "The sign-in on “{name}” was not finished. The old one stands as it was.": "「{name}」のログインは完了しませんでした。元のログインはそのままです。",
   "The new sign-in on “{name}” could not be put in place ({code}). The old one stands; sign in again.": "「{name}」の新しいログインを配置できませんでした（{code}）。元のログインはそのままです。もう一度ログインしてください。",
   "The sign-in of “{name}” works, as far as VibeSpace knows. Sign in again anyway?": "VibeSpace の知るかぎり「{name}」のログインは有効です。それでも再ログインしますか？",
+  "VibeSpace cannot look into the folder of “{name}” just now ({code}); a sign-in begun earlier may lie there. Try again in a moment, or start over here: an earlier one then counts for nothing.": "VibeSpace はいま「{name}」のフォルダーを確認できません（{code}）。前に始めたログインが残っているかもしれません。少し待ってからもう一度試すか、ここでやり直してください（前のものは無効になります）。",
+  "VibeSpace could not read the sign-in of “{name}” just now ({code}). Try again in a moment.": "VibeSpace はいま「{name}」のログイン情報を読み取れませんでした（{code}）。しばらくしてからもう一度お試しください。",
   "A sign-in for “{name}” is open in a terminal already. Finish it there, or start over here: the other one then counts for nothing.": "「{name}」のログインはすでにターミナルで開いています。そこで完了するか、ここでやり直してください（前のものは無効になります）。",
   "VibeSpace cannot tell whose account “{name}” is, so a new sign-in could not be matched to it. Add it anew with “+ Add ChatGPT account…”.": "「{name}」がどのアカウントか確認できないため、新しいログインを照合できません。「+ ChatGPT アカウントを追加…」で追加し直してください。",
   "A terminal opened — sign in there with the ChatGPT account of “{name}”. The old sign-in stands until the new one is done; VibeSpace notices it by itself.": "ターミナルを開きました——そこで「{name}」の ChatGPT アカウントにログインしてください。完了するまで元のログインはそのままで、VibeSpace が自動で検知します。",
