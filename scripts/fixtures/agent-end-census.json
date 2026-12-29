@@ -540,6 +540,11 @@
    "ender": "endDaemonsAndWait",
    "end": "for (const h of devHomes) { try { const r = endDaemonsAndWait(h, { signal: 'SIGKILL' }); if (!r.gone) console.log(`  (a device agent under ${h} still stands: ${r.pids.join(', ')})`); } catch (e) { console.log(`  (the device agent under ${h}: ${e.message})`); } }",
    "start": "bootServer();"
+  },
+  "scripts/test-agentd-disk-full.mjs": {
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const c = spawn(process.execPath, [path.join(d.root, 'current', 'agentd.js')], { detached: true, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: d.root, VIBESPACE_DEVICE_ROOT: d.root } });"
   }
  }
 }

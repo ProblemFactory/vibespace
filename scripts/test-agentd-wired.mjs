@@ -139,9 +139,9 @@ const oneAttach = async (sid, { lost = false, ...more } = {}) => {
 const over = await oneAttach('wired-1');
 check('a session that has ended: the attach\'s word says so, with its code, and nothing is given to it', / exited=7$/.test(over.word) && !over.given, JSON.stringify(over));
 // …and one whose program died while no agent was up to see it: its record names a process that is gone, and no end
-const RED_ROOT = path.join(tmp, 'agentd-red'), redInst = path.join(RED_ROOT, version), redState = path.join(RED_ROOT, 'state'), SAYS_ENDED = /(existing: true), exited: 143 \}/g, bundled = fs.readFileSync(daemonBundle, 'utf8');
+const RED_ROOT = path.join(tmp, 'agentd-red'), redInst = path.join(RED_ROOT, version), redState = path.join(RED_ROOT, 'state'), SAYS_ENDED = /(existing: true), exited: (this\._endFound\(sid, m\)) \}/g, bundled = fs.readFileSync(daemonBundle, 'utf8');
 if ((bundled.match(SAYS_ENDED) || []).length !== 1) throw new Error('the agent\'s answer to the open of a session whose program is gone stands ' + (bundled.match(SAYS_ENDED) || []).length + ' times in its bundle');
-fs.mkdirSync(redInst, { recursive: true }); fs.symlinkSync(redInst, path.join(RED_ROOT, 'current')); fs.writeFileSync(path.join(redInst, 'agentd.js'), bundled.replace(SAYS_ENDED, '$1 }'));
+fs.mkdirSync(redInst, { recursive: true }); fs.symlinkSync(redInst, path.join(RED_ROOT, 'current')); fs.writeFileSync(path.join(redInst, 'agentd.js'), bundled.replace(SAYS_ENDED, '$1, ...($2, {}) }'));
 fs.mkdirSync(redState, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(redState, 'token'), TOKEN, { mode: 0o600 });
 const { exited: _ended, ...unseen } = JSON.parse(fs.readFileSync(path.join(stateDir, 'sessions', 'wired-1.json'), 'utf8'));
 for (const s of [stateDir, redState]) { fs.mkdirSync(path.join(s, 'sessions'), { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(s, 'sessions', 'wired-4.json'), JSON.stringify(unseen)); }

@@ -40,12 +40,12 @@ console.log('— B-0bd4 U0: the birth road at the spawn and the signal, the kill
   const pins = (ag) => {
     const alive = bodyOf(ag, '  _childAlive(m, seen) {'), proven = bodyOf(ag, '  _childProven(m, given) {'), kill = bodyOf(ag, '  kill(sid) {'), verdict = bodyOf(ag, '  _birthVerdict(m, seen) {');   // r7364: each takes the press's verdict
     return {
-      spawn: /const born = PI\.birthOf\(child\.pid\);\n\s*fs\.writeFileSync\(P2\.meta, JSON\.stringify\(\{ childPid: child\.pid, startedAt: Date\.now\(\), cmd: \[cmd, \.\.\.\(args \|\| \[\]\)\], startTime: born\.token, \.\.\.\(born\.unread \? \{ birth: 'unread' \} : \{\}\) \}\)\);/.test(ag),   // U1: the birth by the one road, an unread one said
+      spawn: /const born = PI\.birthOf\(child\.pid\);\n\s*this\._rec\.write\(sid, \{ childPid: child\.pid, startedAt, cmd: \[cmd, \.\.\.\(args \|\| \[\]\)\], startTime: born\.token, \.\.\.\(born\.unread \? \{ birth: 'unread' \} : \{\}\) \}\);/.test(ag),   // U1: the birth by the one road, an unread one said
       // U1 cure (r6991): the signal proves the birth by the ONE judge (a Windows birth by U0's one read of its creation time)
       proven: proven.includes('const v = given !== undefined ? given : this._birthVerdict(m);') && proven.includes("return v === 'same' || v === 'zombie';")
         && verdict.includes("if (String(m.startTime)[0] === 'w') { const b = PI.birthToken(m.childPid);") && verdict.includes("return PI.tokenVerdict(m.childPid, m.startTime, '', seen ? { seen } : undefined);"),
       poll: alive.indexOf("if (String(m.startTime || '')[0] === 'w') return true;") > 0 && alive.indexOf("if (String(m.startTime || '')[0] === 'w') return true;") < alive.indexOf('this._birthVerdict(m, seen)') && !alive.includes('birthToken'),
-      answer: kill.includes("if (!m) return { ok: false, why: 'no-session' };") && kill.includes("out = { ok: false, why: !m.startTime ? 'unprovable' : b === 'pid-recycled' ? 'recycled' : b === 'gone' ? 'gone' : 'unread', ...(b === 'unknown' && seen.differs ? { differs: true } : {}), pid: m.childPid };") && /\n    return out;$/.test(kill),
+      answer: kill.includes("return { ok: false, why: this._rec.read(sid).state === 'none' ? 'no-session' : 'unread' };") && kill.includes("out = { ok: false, why: !m.startTime ? 'unprovable' : b === 'pid-recycled' ? 'recycled' : b === 'gone' ? 'gone' : 'unread', ...(b === 'unknown' && seen.differs ? { differs: true } : {}), pid: m.childPid };") && /\n    return out;$/.test(kill),
       handler: ag.includes("if (msg.op === 'kill-pipe-session') { let r = { ok: false, why: 'error' }; try { r = pipeSessions.kill(msg.sid) || r; } catch { } if (msg.id != null) mux.control({ op: 'kill-result', id: msg.id, ...r }); return; }"),
       caps: /'probe-sandbox' \/\*[^*]*\*\/, 'kill-result' \/\*[^*]*\*\/, 'usage-scan'/.test(ag),   // the pick form: the release's probe-sandbox keeps its pinned place after producer-bounds
     };
@@ -58,7 +58,7 @@ console.log('— B-0bd4 U0: the birth road at the spawn and the signal, the kill
   check('the client routes kill-result to its pending ask (the same list as cmd-result)', /m\.op === 'cmd-result'[^\n]*m\.op === 'kill-result'[^\n]*\) \{\n\s*const r = pending\.get\(m\.id\);/.test(CL));
   // CONTROLS: the release's lines fail these pins
   // the two plants below are the release's own lines (its spawn's pidStartTime, its silent handler): the control's copy
-  const rel = AG.replace("startTime: born.token, ...(born.unread ? { birth: 'unread' } : {}) }));", 'startTime: pidStartTime(child.pid) }));')   // stale-pins: kept
+  const rel = AG.replace("startTime: born.token, ...(born.unread ? { birth: 'unread' } : {}) });", 'startTime: pidStartTime(child.pid) });')   // stale-pins: kept
     .replace("if (String(m.startTime || '')[0] === 'w') return true;", '')
     .replace("if (msg.op === 'kill-pipe-session') { let r = { ok: false, why: 'error' }; try { r = pipeSessions.kill(msg.sid) || r; } catch { } if (msg.id != null) mux.control({ op: 'kill-result', id: msg.id, ...r }); return; }", "if (msg.op === 'kill-pipe-session') { try { pipeSessions.kill(msg.sid); } catch { } return; }");   // stale-pins: kept
   const R = pins(rel);
@@ -93,7 +93,7 @@ console.log('— B-0bd4 U0: the birth road at the spawn and the signal, the kill
 console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birth) is adopted and never ended; a Terminate is never told «stopped» unproven —');
 {
   const AG = fs.readFileSync(path.join(repo, 'src/agentd/agentd.js'), 'utf8');
-  const PIreal = require('../src/proc-identity.js'), ARreal = require('../src/agentd/attach-roads.js');
+  const PIreal = require('../src/proc-identity.js'), ARreal = require('../src/agentd/attach-roads.js'), SRECreal = require('../src/agentd/session-record.js');
   const REL = 'Mon Nov 30 09:15:02 2026', CUTC = 'Mon Nov 30 17:15:02 2026', OTHER = 'Mon Nov 30 09:15:07 2026';
   const LCT = process.env.LC_TIME;
   process.env.LC_TIME = 'en_US.UTF-8';   // the reader's own way carries LC_TIME (psOwnEnv); the C / UTC way never does (psBirthEnv)
@@ -112,8 +112,8 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
     const signals = [], ticks = [], logs = [], timeouts = [];   // r7364: the scene keeps its timers (the second step is driven by hand)
     const proc = { kill: (pid, sig) => { signals.push([pid, sig]); return true; }, env: {}, platform: 'darwin', pid: 1 };
     const noSpawn = (m) => { throw new Error('the scene spawns nothing (' + m + ')'); };
-    const o = new Function('fs', 'path', 'PI', 'pidStartTime', 'pidCmdline', 'SESS_DIR', 'log', 'process', 'require', 'spawnEnv', 'AR', 'setInterval', 'setTimeout', 'clearInterval', 'return ' + objText(src))(
-      fs, path, piOf(relText), pidStartTimeNow, () => '', dir, (l) => logs.push(l), proc, noSpawn, undefined, ARreal, (fn) => { ticks.push(fn); return { unref() { } }; }, (fn) => { timeouts.push(fn); return { unref() { } }; }, () => { });
+    const o = new Function('fs', 'path', 'PI', 'pidStartTime', 'pidCmdline', 'SESS_DIR', 'log', 'process', 'require', 'spawnEnv', 'AR', 'SREC', 'setInterval', 'setTimeout', 'clearInterval', 'return ' + objText(src))(
+      fs, path, piOf(relText), pidStartTimeNow, () => '', dir, (l) => logs.push(l), proc, noSpawn, undefined, ARreal, SRECreal, (fn) => { ticks.push(fn); return { unref() { } }; }, (fn) => { timeouts.push(fn); return { unref() { } }; }, () => { });
     const read = () => ({ meta: JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')), out: fs.readFileSync(path.join(dir, sid + '.out'), 'utf8') });
     return { o, sid, signals, ticks, timeouts, read, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
   };

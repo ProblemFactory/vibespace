@@ -15064,6 +15064,8 @@ export default {
   "{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it": "回答またはコマンド {n} 件がエージェントに届きませんでした。続く場合は、会話を終了してから再開してください",
   "A message that held only attachments did not reach the agent": "添付だけのメッセージ 1 件がエージェントに届きませんでした",
   "{n} answer(s) or command(s) did not reach the agent: it had ended": "回答またはコマンド {n} 件がエージェントに届きませんでした：エージェントはすでに終了していました",
+  "The disk of that machine is full, so the agent was not started there. VibeSpace tries again by itself; it starts once there is room.": "そのマシンのディスクがいっぱいのため、エージェントは起動していません。VibeSpace が自動で再試行し、空きができれば起動します。",
+  "not started · disk full there": "未起動 · 相手のディスクが満杯",
   "The agent there was busy and more was sent to it than its machine keeps waiting. It still runs. What it did not take in comes back into the input box.": "向こうのエージェントは処理中で、送られた量がそのマシンで待たせておける量を超えました。まだ動いています。受け取られなかった内容は入力欄に戻ります。",
   "This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send in this conversation starts it.": "この会話には今つながりません：そのマシンで VibeSpace のエージェントが動いておらず、マシンの「Hub 自動化」が VibeSpace による自動の起動を許可していません。この会話でメッセージを送ると起動します。", // row B-0577
   "VibeSpace’s agent does not run there now, and this machine’s Hub automation does not let VibeSpace start it by itself. Picking it starts it.": "そこでは今 VibeSpace のエージェントが動いておらず、このマシンの「Hub 自動化」が VibeSpace による自動の起動を許可していません。このマシンを選ぶと起動します。", // row B-0577

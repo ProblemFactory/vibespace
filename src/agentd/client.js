@@ -946,7 +946,7 @@ class DeviceManager {
                 if (m.op === 'stream-ice' || m.op === 'stream-stats') { const f = this._streamWatches?.get(m.sid); if (m.ended) this._streamWatches?.delete(m.sid); try { f?.(m); } catch { } return; } // lane stream-p1a-transport: a stream session's candidates / numbers (unsolicited push branch)
                 if (m.op === 'session-open' || m.op === 'pipe-session-open') { sessions.get(m.chan)?.onOpen?.(m); return; }
                 if (m.op === 'session-exit') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onExit?.(m.code); return; }
-                if (m.op === 'session-error') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onError?.(m.error); return; }
+                if (m.op === 'session-error') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onError?.(m.error, m.code); return; }
                 if (m.op === 'input-lost') { this._log(`[agentd] ${this._machineName() || 'the machine'}: what was sent to the conversation ${m.sid} did not reach its program after byte ${m.taken} (${m.code})`); try { sessions.get(m.chan)?.onInputLost?.(m); } catch { } return; } // B-4f35: what its program did not take, `over` where that program has ended (unsolicited push branch; the agent's hello says that it can say it: 'input-lost')
                 if (m.op === 'earlier-input-lost') { this._log(`[agentd] ${this._machineName() || 'the machine'}: what an earlier link had brought for the conversation ${m.sid} did not reach its program after byte ${m.taken} of ${m.arrived} (${m.code})`); try { sessions.get(m.chan)?.onEarlierLost?.(m); } catch { } return; } // B-4816: of an attach before this one, by its name (unsolicited push branch)
                 prevControl(m);
@@ -1230,7 +1230,7 @@ class DeviceManager {
       manualCredit: manualCredit === true,   // opt-in, as openSession's (the dial bridge)
       onWritable: () => { if (drainThenClose) { const f = drainThenClose; drainThenClose = null; f(); return; } handle.onWritable?.(); },
       onOpen: (m) => { handle.pid = m.pid; resolveReady({ pid: m.pid, existing: !!m.existing, exited: m.exited, inputs: m.inputs }); },
-      onError: (e) => rejectReady(new Error(e)),
+      onError: (e, code) => rejectReady(typeof code === 'string' ? Object.assign(new Error(e), { code }) : new Error(e)),   // B-a89e: why that machine started nothing, by its own word
       onData: (buf) => handle.onData?.(buf),
       // Pre-ready link death (2.271.0 T1-6, the pre-ready twin of the B-b87b
       // CRITICAL): mux.onDead fires onExit(-1)/onClose before the daemon's

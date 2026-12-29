@@ -355,7 +355,7 @@ class DialSessionBridge {
             mux.control({ op: 'pipe-session-open', chan, pid: ready.pid, existing: !!ready.existing, exited: ready.exited, ...(ready.inputs ? { inputs: ready.inputs } : {}) });
             wire(chan);   // after the open: the kept bytes (a replay's first part) follow it, in order
           } catch (e) {
-            mux.control({ op: 'session-error', chan, error: e.message });
+            mux.control({ op: 'session-error', chan, error: e.message, ...(/^(no-room|record-unread)$/.test(e.code) ? { code: e.code } : {}) });   // B-a89e: said on: the attach makes «not known» of it (src/agentd/attach-cli.js)
           }
           return;
         }

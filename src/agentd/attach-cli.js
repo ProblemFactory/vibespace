@@ -262,6 +262,9 @@ if (cfg.pty) {
       if (msg.op === 'pipe-session-open') { opened = true; for (const r of Array.isArray(msg.inputs) ? msg.inputs : []) sayEarlier(r); const ended = msg.exited === undefined ? '' : ' exited=' + msg.exited; log(`attached sid=${cfg.sid} pid=${msg.pid} existing=${!!msg.existing} offset=${offset}${ended}`); if (msg.exited === undefined) takeInput(); return; }   // B-4f35: an ended conversation's last output is read; there is nobody to give anything to
       if (msg.op === 'auth-fail') { log(msg.code ? `refused by the device (${msg.code}): ${String(msg.error || '').slice(0, 200)}` : 'auth failed — host token mismatch'); process.exit(4); }
       if (msg.op === 'proto-mismatch') { log('protocol mismatch'); process.exit(4); }
+      // B-a89e: that machine cannot tell whether this conversation's program still runs, and started nothing: neither «ended» nor a link to try again.
+      // Said as the keeper says it (its mark, which the wrapper reads: data/bin/chat-wrapper.js endMayRun), so the row says «may still run there» and a person's Resume begins anew
+      if (msg.op === 'session-error' && msg.code === 'record-unread') { log('session error: ' + msg.error); process.stdout.write(JSON.stringify({ type: '_remote_mayrun', pid: null, why: 'unread' }) + '\n', () => process.exit(6)); return; }
       if (msg.op === 'session-error') { log('session error: ' + msg.error); process.exit(6); }
       // B-4f35: that machine could not hand the program what came after byte N. The first line is the wrapper's (it puts those words back:
       // data/bin/chat-wrapper.js INPUT_LOST). A program that is over: its last output is still read here, to its own last line. One that lives: the

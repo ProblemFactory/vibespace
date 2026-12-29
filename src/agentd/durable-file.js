@@ -82,4 +82,26 @@ function writeDurable({ fs = nodeFs, file, tmp, data, mode = null, chmod = null,
   return { synced };
 }
 
-module.exports = { writeDurable, syncRefusal, refusedSyncWords, sayOnce, NOT_OFFERED, SYNC_OPEN };
+/** THE SAME DOOR BESIDE THE LOOP (row B-a89e, 主开发 r19130): a RECORD in THE ORDER above, each step awaited, so that a disk that takes a second for one
+ *  sync holds nobody of the process that asks. A refused sync is said once and the record still lands; any other failure removes the temp and rejects.
+ *  One file is one caller's at a time: its caller keeps the order (src/agentd/session-record.js) → a promise of { synced } */
+async function writeDurableBeside({ fs = nodeFs, file, tmp, data, mode = 0o666, log = null, what = null } = {}) {
+  if (!file) throw new Error('durable-file: a file is required');
+  const temp = tmp || file + '.' + process.pid + '.tmp', io = fs.promises, buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data == null ? '' : data));
+  let h = null, synced = false;
+  try { await io.unlink(temp); } catch { /* no stale temp */ }
+  try {
+    h = await io.open(temp, 'wx', mode);
+    for (let off = 0; off < buf.length;) { const n = (await h.write(buf, off, buf.length - off)).bytesWritten; if (!(n > 0)) throw Object.assign(new Error('a write that took nothing'), { code: 'ESHORT' }); off += n; }
+    try { await h.sync(); synced = true; SAID.delete(file); } catch (e) { sayOnce(file, refusedSyncWords(what || nodePath.basename(file), e && (e.code || e.name)), log); }
+    const open = h; h = null; await open.close();
+    await io.rename(temp, file);
+  } catch (e) {
+    if (h) { try { await h.close(); } catch { /* it failed already */ } }
+    try { await io.unlink(temp); } catch { /* already gone */ }
+    throw e;
+  }
+  return { synced };
+}
+
+module.exports = { writeDurable, writeDurableBeside, syncRefusal, refusedSyncWords, sayOnce, NOT_OFFERED, SYNC_OPEN };

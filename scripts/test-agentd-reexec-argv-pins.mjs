@@ -32,7 +32,7 @@ console.log('(d) the daemon lands the repoint and says a failure (source pins)')
   // the daemon WIRES it and SAYS a failure; the re-exec's console is hidden
   const src = fs.readFileSync(path.join(repo, 'src/agentd/agentd.js'), 'utf-8');
   check('agentd.js lands the repoint through repointCurrent (no inline symlink swap left)', src.includes('repointCurrent(fs, { root: ROOT, dir });') && !src.includes('fs.symlinkSync(dir, curTmp)'));
-  check('agentd.js says a failed landing: its log + `upgrade-failed` to the hub', /log\(`upgrade to \$\{version\} FAILED/.test(src) && src.includes("mux.control({ op: 'upgrade-failed', version, error: why })"));
+  check('agentd.js says a failed landing: its log + `upgrade-failed` to the hub', /log\(`upgrade to \$\{version\} FAILED/.test(src) && src.includes("mux.control({ op: 'upgrade-failed', version, ...diskSaid(e), error: why })"));
   check('the re-exec spawn hides its console on Windows (windowsHide)', src.includes("detached: true, stdio: 'ignore', windowsHide: true,"));
 }
 

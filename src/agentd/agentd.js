@@ -530,6 +530,7 @@ if (process.argv.includes('--discovery-snapshot-child')) {
 const net = require('net'); require('../loopback-share.js').install();   // B-4893: the same for the agent's own loopback connections (on the hub's machine they would keep rclone's sign-in port)
 const { Mux, PROTO_VERSION } = require('./mux.js');
 const AR = require('./attach-roads.js'); // B-beaf: the pipe pump and the terminal road stop when the link holds them back
+const SREC = require('./session-record.js');   // B-a89e: the ONE writer of a pipe conversation's record and end mark
 const { utf8Stream } = require('../utf8-stream.js');   // B-b968: the chat tail's read edge decodes ONE stream (a character cut by a read)
 const { ptyInput } = require('./pty-input.js');   // B-5019: one UTF-8 decoder per pty session (a character split across frames)
 // PURE (bundled): the ONE spawn-env sanitizer the orchestrator's agentEnv()
@@ -773,6 +774,16 @@ function leaveNow(code) {
   if (workerPool) workerPool.exit(code);
   process.exit(code);
 }
+// THE NET (row B-a89e, 主开发 r19130), as the hub's own (server.js): an error nobody caught leaves this process in a state nobody knows, so it ENDS, and says
+// first, by code and place, what ended it (before, its log held no word of it). The conversations' programs run on beside it, its terminals end, its unit
+// starts it again. A promise nobody heard is a lost answer, no torn state: said, and the agent goes on. The disk may be the cause: each write in its own try
+const netWords = (e) => {
+  const frames = String((e && e.stack) || '').split('\n').map((l) => (/([^\s()]+:\d+:\d+)\)?\s*$/.exec(l) || [])[1]).filter(Boolean), at = frames.find((f) => !f.startsWith('node:')) || frames[0];
+  return `${String((e && (e.code || e.name)) || 'an error').replace(/[^\w-]/g, '').slice(0, 40) || 'an error'}${at ? ` at ${path.basename(at)}` : ''}`;
+};
+const netSay = (line) => { try { log(line); } catch { /* no log */ } try { fs.writeSync(2, line + '\n'); } catch { /* nobody reads it */ } };
+process.on('uncaughtException', (e) => { netSay(`an error nobody caught ends this agent: ${netWords(e)} (its conversations run on, its terminals end)`); try { leaveNow(1); } catch { process.exit(1); } });
+process.on('unhandledRejection', (e) => netSay(`a promise nobody heard, this agent goes on: ${netWords(e)}`));
 // loop-lag canary: if the DAEMON loop ever stalls, sessions are at risk —
 // log it so a regression that puts weight back on the loop is visible.
 let loopLagMax = 0;
@@ -1397,6 +1408,8 @@ let closeAfterStay = false;
 // …and the stay's failure lines go to the ERROR STREAM too: on a full file table its log file cannot be appended, so the
 // supervisor's journal carries «it could not stay … exit 75» beside the status
 const handOverLog = (line) => { log(line); try { process.stderr.write(`vibespace-device: ${line}\n`); } catch { } };
+// B-a89e: a disk that took no byte, by the word the hub's row has for it («the machine could not write the update to its disk (is it full?)»)
+const diskSaid = (e) => (['ENOSPC', 'EDQUOT', 'EFBIG', 'EROFS', 'EIO'].includes(e && e.code) ? { code: 'bundle-not-synced' } : {});
 function beginUpgrade(mux, { version, size, sig = null, localProof = null }, { dialed = false } = {}) {
   // the version names a DIRECTORY under the root: a version-shaped string or nothing (never a path out of it)
   if (typeof version !== 'string' || !SIG.VERSION_RE.test(version)) {
@@ -1404,16 +1417,23 @@ function beginUpgrade(mux, { version, size, sig = null, localProof = null }, { d
     try { mux.control({ op: 'upgrade-failed', version: String(version).slice(0, 40), code: 'malformed', error: 'malformed: the upgrade names no version' }); } catch { }
     return { data(buf) { mux.credit(1, buf.length); } };
   }
-  const dir = path.join(ROOT, version);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const tmp = path.join(dir, 'agentd.js.tmp');
-  const fd = fs.openSync(tmp, 'w', 0o700);
-  let got = 0, done = false;
-  log(`upgrade to ${version} (${size} bytes) begins`);
+  const dir = path.join(ROOT, version), tmp = path.join(dir, 'agentd.js.tmp');
+  let got = 0, done = false, fd = null;
+  // B-a89e: a disk that takes no byte: the update is over, SAID (as a landing that throws is, below), and this version goes on. Unheard, the throw
+  // ended this agent and every link of its machine over the socket, and over the hub's own link nobody was told (ws-min.js swallows what its reader throws)
+  const cut = (e) => {
+    done = true; const why = `${(e && e.code) || 'error'}: ${String((e && e.message) || e).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200)}`;
+    if (fd !== null) { try { fs.closeSync(fd); } catch { /* its bytes are dropped below */ } }
+    try { fs.unlinkSync(tmp); } catch { /* none was made */ }
+    log(`upgrade to ${version} FAILED — ${why} — still running ${VERSION}`);
+    try { mux.control({ op: 'upgrade-failed', version, ...diskSaid(e), error: why }); } catch { }
+  };
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fd = fs.openSync(tmp, 'w', 0o700); } catch (e) { cut(e); }
+  if (!done) log(`upgrade to ${version} (${size} bytes) begins`);
   return {
     data(buf) {
       if (done) { mux.credit(1, buf.length); return; }
-      fs.writeSync(fd, buf);
+      try { for (let o = 0; o < buf.length;) o += fs.writeSync(fd, buf, o, buf.length - o); } catch (e) { mux.credit(1, buf.length); cut(e); return; }
       got += buf.length;
       mux.credit(1, buf.length);
       if (got >= size) {
@@ -1435,7 +1455,7 @@ function beginUpgrade(mux, { version, size, sig = null, localProof = null }, { d
         } catch (e) {
           const why = `${(e && e.code) || 'error'}: ${String((e && e.message) || e).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200)}`;
           log(`upgrade to ${version} FAILED — ${why} — still running ${VERSION}`);
-          try { mux.control({ op: 'upgrade-failed', version, error: why }); } catch { }
+          try { mux.control({ op: 'upgrade-failed', version, ...diskSaid(e), error: why }); } catch { }
           return;
         }
         mux.control({ op: 'upgrade-done', version, ...(tofuIds ? { tofu: tofuIds } : {}) });
@@ -1729,7 +1749,30 @@ const pipeSessions = {
       err: path.join(SESS_DIR, sid + '.err'),
     };
   },
-  _meta(sid) { try { return JSON.parse(fs.readFileSync(this._paths(sid).meta, 'utf-8')); } catch { return null; } },
+  // B-a89e: the record and the end mark have ONE writer (session-record.js), which a full disk never makes throw and which keeps what the
+  // disk did not take. `_meta` = the record, null where there is none OR it cannot be read: who would START something asks `_known`
+  _recs: null, get _rec() { return (this._recs ||= SREC.sessionRecords({ fs, paths: (sid) => this._paths(sid), log })); },
+  _meta(sid) { try { return this._rec.read(sid).rec; } catch { return null; } },
+  /** what is known of `sid`'s program, for a start or a way back into it: its record, or null (nobody ever started one). A record that says nothing
+   *  (cut by a disk that was full, or a start that was never told): the END MARK in its output says that it ended, and how. No mark either: NOT
+   *  KNOWN, thrown by name: it may run, nothing is started beside it */
+  _known(sid) {
+    const r = this._rec.read(sid); if (r.state === 'none') return null;
+    if (r.rec && r.rec.childPid) return r.rec;
+    if (r.rec && r.rec.exited !== undefined) return r.rec;   // a start that never happened, told
+    if (r.errno) throw new Error(`the record of this conversation's program could not be read just now (${r.code}): nothing was started`);   // …the next try reads it (a full table of handles is no torn record)
+    const mark = this._rec.marked(sid);
+    if (mark) { const rec = { ...(r.rec || {}), exited: mark.code, ...(mark.signal ? { exitSignal: mark.signal } : {}), exitedAt: Date.now(), byMark: true }; this._rec.write(sid, rec); return rec; }
+    throw Object.assign(new Error(`the record of this conversation's program on this machine cannot be read (${r.code || 'its start was never told'}): it may still run, and nothing was started`), { code: 'record-unread' });
+  },
+  /** its program is gone and nothing told its end: by the mark in its output where the record alone is late, else as a crash (never silently started again: B-0343) */
+  _endFound(sid, m) {
+    const mark = this._rec.marked(sid), exited = mark ? mark.code : 143;
+    const rec = { ...m, exited, ...(mark && mark.signal ? { exitSignal: mark.signal } : {}), ...(mark ? { exitedAt: Date.now(), byMark: true } : { crashed: true }) };
+    if (mark) this._rec.write(sid, rec); else this._rec.end(sid, { type: '_remote_exit', code: 143, crashed: true }, rec);
+    this._feeds.get(sid)?.end();   // B-4f35
+    return exited;
+  },
   _own: new Set(), // pids WE spawned this incarnation (have a real exit waiter)
   _adoptWatch: new Map(), // sid → liveness poll timer for adopted children
   // B-0bd4 U0: what the looks at ONE meta object found — the pid answered (kill 0) / the birth read at the signal — so a refused kill
@@ -1791,8 +1834,7 @@ const pipeSessions = {
       if (!cur || cur.exited !== undefined) { clearInterval(t); this._adoptWatch.delete(sid); return; }
       const seen = {}; if (this._childAlive(cur, seen) && seen.v !== 'zombie') return;   // B-4f35: one that has ended and whose parent does not collect it is over: writeStdin answers so, and its last line must come
       // the exit code of a non-child is unknowable — report a plain end
-      try { fs.appendFileSync(this._paths(sid).out, JSON.stringify({ type: '_remote_exit', code: 0, adopted: true }) + '\n'); } catch { }
-      try { fs.writeFileSync(this._paths(sid).meta, JSON.stringify({ ...cur, exited: 0, exitedAt: Date.now(), adopted: true })); } catch { }
+      this._rec.end(sid, { type: '_remote_exit', code: 0, adopted: true }, { ...cur, exited: 0, exitedAt: Date.now(), adopted: true });
       this._feeds.get(sid)?.end();   // B-4f35: as at the end of a child of its own, below
       clearInterval(t); this._adoptWatch.delete(sid);
     }, 4000);
@@ -1800,23 +1842,53 @@ const pipeSessions = {
     this._adoptWatch.set(sid, t);
   },
   stat(sid) {
-    const m = this._meta(sid);
+    if (this._starting.has(sid)) throw new Error('its start is on its way: ' + sid);
+    const m = this._known(sid);
     if (!m) throw new Error('no such pipe session: ' + sid);
     return { pid: m.childPid, exited: m.exited, alive: this._childAlive(m) };
   },
-  open({ sid, cmd, args, cwd, env }) {
-    fs.mkdirSync(SESS_DIR, { recursive: true, mode: 0o700 });
-    const P2 = this._paths(sid);
-    const m = this._meta(sid);
-    if (m && m.exited === undefined && this._childAlive(m)) { this._adopt(sid, m); return { pid: m.childPid, existing: true }; }
+  /** → what stands, at once; a START is a promise: its program begins once its record is on the disk (`stands()`: whether the link and the channel of the one
+   *  who asked are still there) */
+  open({ sid, cmd, args, cwd, env }, stands = () => true) {
+    const P2 = this._paths(sid), before = this._starting.get(sid);
+    // one start at a time of one conversation: what came of it is read then. A stop meanwhile is for all who wait for it, not for the first alone
+    if (before) return before.over.then(() => { if (before.ended) throw new Error('ended before it began: nothing was started'); return this.open({ sid, cmd, args, cwd, env }, stands); });
+    const m = this._known(sid);
+    if (m && m.exited === undefined && (this._own.has(m.childPid) || this._childAlive(m))) { this._adopt(sid, m); return { pid: m.childPid, existing: true }; }   // (one of its own that is gone a moment ago: its exit is on its way here and tells its end, with its code)
     if (m && m.exited !== undefined) return { pid: m.childPid, existing: true, exited: m.exited }; // drain-only: sentinel in buffer (B-4f35: said, as an attach's answer says it: nothing is to be given to it)
-    if (m && !this._childAlive(m)) {
-      // crashed without a sentinel — synthesize (never silently respawn: B-0343)
-      try { fs.appendFileSync(P2.out, JSON.stringify({ type: '_remote_exit', code: 143, crashed: true }) + '\n'); } catch { }
-      fs.writeFileSync(P2.meta, JSON.stringify({ ...m, exited: 143, crashed: true }));
-      this._feeds.get(sid)?.end();   // B-4f35
-      return { pid: m.childPid, existing: true, exited: 143 };
-    }
+    if (m) return { pid: m.childPid, existing: true, exited: this._endFound(sid, m) };   // crashed without a sentinel, or its end was told in its output alone (never silently respawn: B-0343)
+    const st = { ran: false, ended: false }, going = this._begin({ sid, cmd, args, cwd, env, P2, st, stands });
+    st.over = going.then(() => { }, () => { }).finally(() => { if (this._starting.get(sid) === st) this._starting.delete(sid); });
+    this._starting.set(sid, st);
+    return going;
+  },
+  _starting: new Map(),   // sid → a start whose record is on its way to the disk
+  /** B-a89e: NO PROGRAM WITHOUT A RECORD («starting»; its number and birth are written behind, once it has them). A disk that takes no record takes no output either: no program starts, and the one who asked is told why. The
+   *  loop does not stand for that disk (session-record.js), so between the ask and the start somebody may have ended the conversation, or gone */
+  async _begin({ sid, cmd, args, cwd, env, P2, st, stands }) {
+    const startedAt = Date.now(), full = (e) => ['ENOSPC', 'EDQUOT', 'EFBIG'].includes(e && e.code);
+    try { await fs.promises.mkdir(SESS_DIR, { recursive: true, mode: 0o700 }); await this._rec.must(sid, { starting: true, startedAt, cmd: [cmd, ...(args || [])] }); }
+    catch (e) { throw Object.assign(new Error(`${full(e) ? 'the disk of this machine is full' : 'this machine\'s disk refused the record of a start'} (${(e && e.code) || 'error'}): nothing was started`), { code: 'no-room' }); }
+    try {
+      if (st.ended) throw new Error('ended before it began: nothing was started');
+      if (!stands()) throw new Error('who asked for it is gone: nothing was started');
+      return this._start({ sid, cmd, args, cwd, env, P2, startedAt, st });
+    } catch (e) { if (!st.ran) { this._rec.drop(sid); try { await fs.promises.unlink(P2.meta); } catch { /* its next try says that it does not know */ } } throw e; }   // no program came of it: none is recorded
+  },
+  /** what comes on a channel before the start it waits for is answered keeps its place: held here (one link window at the most: nothing of it is given back),
+   *  handed on once the conversation is open. → { gone(): the channel was closed meanwhile · done(attach) } */
+  _early: new Map(),   // mux → Map(chan → { held: [], closed })
+  earlyOf(mux, chan) {
+    let of = this._early.get(mux); if (!of) { of = new Map(); this._early.set(mux, of); } const w = { held: [], closed: false }; of.set(chan, w);
+    return { gone: () => w.closed, done: (attach) => {
+      of.delete(chan); if (!of.size && this._early.get(mux) === of) this._early.delete(mux);
+      let e = null; if (attach && !w.closed) { try { attach(); } catch (x) { e = x; } }
+      for (const b of w.held) if (!attach || e || w.closed || !this.writeStdin(mux, chan, b)) mux.credit(chan, b.length);
+      if (e) throw e;
+    } };
+  },
+  early(mux, chan, buf) { const w = this._early.get(mux)?.get(chan); if (!w) return false; if (buf) w.held.push(buf); else w.closed = true; return true; },
+  _start({ sid, cmd, args, cwd, env, P2, startedAt, st }) {
     // fresh spawn: setsid-detached, stdout→file fd, stdin←O_RDWR fifo
     this._feeds.get(sid)?.end(); this._inputs.drop(sid);   // B-4f35: what still waited was another program's; B-4816: and so was what is counted
     try { fs.unlinkSync(P2.fifo); } catch { }
@@ -1837,20 +1909,17 @@ const pipeSessions = {
     const child = require('child_process').spawn(cmd, args || [], {
       detached: true, stdio: [inFd, outFd, errFd], windowsHide: true,
       cwd: useCwd, env: spawnEnv(env),
-    });
+    }); st.ran = true;
     // a spawn failure (ENOENT cmd, EACCES, EMFILE etc.) arrives async — WITHOUT this
     // listener it is an uncaught 'error' that kills the daemon. Turn it into
     // the normal exit sentinel so the wrapper finalizes instead of hanging.
     // B-147f: and it comes FIRST — the meta write below opens a file on the very table that failed the start (a full table):
     // it threw before the listener was attached, and the queued error then ended the daemon
-    // its end in node's OWN words (the error's message), written ONCE — the mark set only when the sentinel LANDED (a full table
-    // can refuse the write too: one retry a beat later, when the handles below are closed)
+    // its end in node's OWN words (the error's message), written ONCE (a full table can refuse the write too: the writer tries again)
     let endSaid = false;
-    const sayEnd = (why, retry = true) => {
-      if (endSaid) return;
-      try { fs.appendFileSync(P2.out, JSON.stringify({ type: '_remote_exit', code: 127, spawnError: why }) + '\n'); endSaid = true; }
-      catch { if (retry) { setTimeout(() => sayEnd(why, false), 250).unref?.(); } return; }
-      try { const cur = this._meta(sid) || {}; fs.writeFileSync(P2.meta, JSON.stringify({ ...cur, exited: 127, exitedAt: Date.now() })); } catch { }
+    const sayEnd = (why) => {
+      if (endSaid) return; endSaid = true;
+      this._rec.end(sid, { type: '_remote_exit', code: 127, spawnError: why }, { ...(this._meta(sid) || {}), exited: 127, exitedAt: Date.now() });
     };
     child.on('error', (e) => { sayEnd(String(e && e.message || e)); log(`pipe-session ${sid} spawn error: ${e && e.message}`); });
     child.unref();
@@ -1862,16 +1931,14 @@ const pipeSessions = {
     // B-0bd4 U0: its BIRTH by the one road (Windows: its creation time). U1: a birth the kernel could not give NOW is SAID in the record
     // (birth: 'unread' beside an empty startTime: never signalled, never guessed later)
     const born = PI.birthOf(child.pid);
-    fs.writeFileSync(P2.meta, JSON.stringify({ childPid: child.pid, startedAt: Date.now(), cmd: [cmd, ...(args || [])], startTime: born.token, ...(born.unread ? { birth: 'unread' } : {}) }));
+    this._rec.write(sid, { childPid: child.pid, startedAt, cmd: [cmd, ...(args || [])], startTime: born.token, ...(born.unread ? { birth: 'unread' } : {}) });
     // we CAN wait on our own detached child — write the real exit sentinel
     // (code, signal) — B-3052 r2: a killed CLI is `code null` + the signal;
     // `code ?? 0` stays the exit every reader acts on, `signal` is ADDED so the
     // wrapper's record (and the server's exit line) can name the kill.
     child.on('exit', (code, signal) => {
       this._own.delete(child.pid);
-      try { fs.appendFileSync(P2.out, JSON.stringify({ type: '_remote_exit', code: code ?? 0, ...(signal ? { signal } : {}) }) + '\n'); } catch { }
-      const cur = this._meta(sid) || {};
-      fs.writeFileSync(P2.meta, JSON.stringify({ ...cur, exited: code ?? 0, ...(signal ? { exitSignal: signal } : {}), exitedAt: Date.now() }));
+      this._rec.end(sid, { type: '_remote_exit', code: code ?? 0, ...(signal ? { signal } : {}) }, { ...(this._meta(sid) || {}), exited: code ?? 0, ...(signal ? { exitSignal: signal } : {}), exitedAt: Date.now() });   // B-a89e: it stood here in place and in no try, and a full disk ended this whole agent with it
       this._feeds.get(sid)?.end();   // B-4f35: nothing waits for a program that is over (one it left behind may hold its pipe open)
     });
     fs.closeSync(outFd); fs.closeSync(errFd); fs.closeSync(inFd); // child holds its own copies (B-147f, ALSO CURED: the fifo's too — its own stdin is O_RDWR, so it never reads EOF; each write opens its own; one handle leaked a start)
@@ -1891,7 +1958,13 @@ const pipeSessions = {
     // channel is writable again (pipeSessions.writable), one window + one chunk queued at most; the timer's pass reads nothing
     // while held; the wake reads only a HELD tail (the mux says writable after every flushed send)
     const tail = AR.fileTail({ file: P2.out, offset, fs, send: (b) => mux.data(chan, b) });
-    const timer = setInterval(tail.pass, 150);
+    // B-a89e: an end mark that the disk does not take is said on the channel itself, behind the last byte of the output: the chat hears the end now, not when there is room
+    const pass = () => {
+      tail.pass(); const mark = tail.held ? null : this._rec.owedMark(sid); if (!mark) return;
+      let size = 0; try { size = fs.statSync(P2.out).size; } catch { /* no output */ }
+      if (tail.pos >= size) { clearInterval(timer); mux.data(chan, Buffer.from('\n' + JSON.stringify(mark) + '\n')); }
+    };
+    const timer = setInterval(pass, 150);
     tail.pass();
     let tails = this._tails.get(mux);
     if (!tails) { tails = new Map(); this._tails.set(mux, tails); }
@@ -1964,7 +2037,8 @@ const pipeSessions = {
   // birth: never signalled) · 'unread' (its birth could not be read now: it may run on)
   kill(sid) {
     const m = this._meta(sid);
-    if (!m) return { ok: false, why: 'no-session' };
+    const going = this._starting.get(sid); if (going && !going.ran) { going.ended = true; return { ok: true }; }   // its program has not begun, and will not
+    if (!m || (!m.childPid && m.exited === undefined)) return { ok: false, why: this._rec.read(sid).state === 'none' ? 'no-session' : 'unread' };   // B-a89e: a record that says nothing is no proof that nothing runs
     let out = { ok: false, why: 'gone' };
     // B-0bd4 U0: the pid ANSWERS (kill 0 — even where the legacy cmdline rung says «not ours»): then its birth alone decides, and a
     // refusal is never answered «gone» while that pid lives
@@ -1996,7 +2070,7 @@ const pipeSessions = {
     return out;
   },
   _gcFiles(sid) {
-    this._feeds.get(sid)?.end(); this._inputs.drop(sid);   // B-4f35, B-4816
+    this._feeds.get(sid)?.end(); this._inputs.drop(sid); this._rec.drop(sid);   // B-4f35, B-4816, B-a89e
     const P2 = this._paths(sid);
     for (const f of [P2.out, P2.err, P2.fifo, P2.meta]) { try { fs.unlinkSync(f); } catch { } }
     const w = this._adoptWatch.get(sid);
@@ -2017,7 +2091,7 @@ const pipeSessions = {
       const sid = fn.slice(0, -5);
       known.add(sid);
       const m = this._meta(sid);
-      if (!m || this._childAlive(m)) continue;
+      if (!m || (!m.childPid && m.exited === undefined) || this._childAlive(m)) continue;   // B-a89e: a start that was never told may run: its record is all that keeps a second one from beside it
       let mt = 0;
       try { mt = fs.statSync(path.join(SESS_DIR, fn)).mtimeMs; } catch { }
       // newest signal wins: a recently-ended session stays drainable/attachable
@@ -2043,6 +2117,7 @@ const SETTINGS_DIR = path.join(STATE, 'settings');
 // (its conversation's state by this agent's OWN records: 'ended' | 'alive' | 'unknown' — the keeper's meta read off the loop)
 const mergedState = async (sid) => {
   const pm = pipeSessions._meta(sid);
+  if (pm && !pm.childPid && pm.exited === undefined) return 'unknown';   // B-a89e: a start whose program has not begun, or was never told
   if (pm) return pm.exited !== undefined || !pipeSessions._childAlive(pm) ? 'ended' : 'alive';
   try {
     const km = JSON.parse(await fs.promises.readFile(path.join(process.env.VIBESPACE_KEEPER_DIR || path.join(os.homedir(), '.vibespace', 'run'), sid + '.json'), 'utf8'));
@@ -2054,6 +2129,7 @@ const mergedState = async (sid) => {
   } catch { return 'unknown'; }
 };
 const sweepSettings = () => { machineProbes.sweepMergedSettings(SETTINGS_DIR, { stateOf: mergedState }).catch(() => { }); };
+process.on('exit', () => { try { pipeSessions._rec.flush(); } catch { } });   // B-a89e: what the disk had not taken is offered once more
 const _pipeSweep = setInterval(() => { try { pipeSessions.sweep(); } catch { } sweepSettings(); }, 3600000);
 if (_pipeSweep.unref) _pipeSweep.unref();
 setTimeout(() => { try { pipeSessions.sweep(); } catch { } sweepSettings(); }, 30000); // boot pass, off the startup hot path
@@ -2641,11 +2717,17 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // connection reattaches by byte offset. Registry survives daemon
       // restarts (state/sessions/<sid>.json). ──
       if (msg.op === 'open-pipe-session') {
-        try {
-          const r = pipeSessions.open(msg), input = pipeSessions.inputOf(msg, mux);
+        const opened = (r) => {
+          const input = pipeSessions.inputOf(msg, mux);
           mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: r.pid, existing: r.existing, exited: r.exited, ...(input.said.length ? { inputs: input.said } : {}) });
           pipeSessions.attach(msg.sid, msg.chan, mux, Number(msg.offset) || 0, input.row);
-        } catch (e) { mux.control({ op: 'session-error', chan: msg.chan, error: e.message }); }
+        }, refused = (e) => mux.control({ op: 'session-error', chan: msg.chan, error: e.message, ...(/^(no-room|record-unread)$/.test(e.code) ? { code: e.code } : {}) });
+        try {
+          let w = null; const r = pipeSessions.open(msg, () => !mux._dead && !(w && w.gone()));   // B-a89e: what stands is answered here and now; a start once its record is on the disk
+          if (!r || typeof r.then !== 'function') { opened(r); return; }
+          w = pipeSessions.earlyOf(mux, msg.chan);
+          r.then((x) => { if (mux._dead) { w.done(null); return; } try { w.done(() => opened(x)); } catch (e) { refused(e); } }, (e) => { refused(e); w.done(null); });   // (a link that is dead by then reads nothing: no tail for it)
+        } catch (e) { refused(e); }
         return;
       }
       if (msg.op === 'attach-pipe-session') {
@@ -2657,7 +2739,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           const input = pipeSessions.inputOf(msg, mux);
           mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: st.pid, existing: true, exited: st.exited, ...(input.said.length ? { inputs: input.said } : {}) });
           pipeSessions.attach(msg.sid, msg.chan, mux, at, input.row);
-        } catch (e) { mux.control({ op: 'session-error', chan: msg.chan, error: e.message }); }
+        } catch (e) { mux.control({ op: 'session-error', chan: msg.chan, error: e.message, ...(e.code === 'record-unread' ? { code: e.code } : {}) }); }
         return;
       }
       if (msg.op === 'kill-pipe-session') { let r = { ok: false, why: 'error' }; try { r = pipeSessions.kill(msg.sid) || r; } catch { } if (msg.id != null) mux.control({ op: 'kill-result', id: msg.id, ...r }); return; }   // B-0bd4 U0: asked with an id, it ANSWERS (kill-result)
@@ -3738,6 +3820,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
     onData(chan, buf) {
       if (!authed) return;
       if (chan === 1 && upgrade) { upgrade.data(buf); return; }
+      if (pipeSessions.early(mux, chan, buf)) return;
       const sx = sessions.get(chan);
       if (sx) { try { sx.input(buf); } catch { } mux.credit(chan, buf.length); return; }
       if (pipeSessions.writeStdin(mux, chan, buf)) return;   // B-4f35: credited as its program's pipe takes it
@@ -3748,6 +3831,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
     onClose(chan) {
       // peer half-closed a byte channel — tear down the matching local socket; B-beaf (3): or end a pipe session's TAIL on
       // that channel (the hub's attach client left — an older hub never sends it, an older daemon ignores it: no capability)
+      if (pipeSessions.early(mux, chan, null)) return;   // left before its start was answered: no program begins for it
       if (pipeSessions.detach(mux, chan)) return;
       const t = tcpChans.get(chan);
       if (t) { tcpChans.delete(chan); t._vsTunnel.left(true); }   // the hub's own door has ended, or a forward's caller has left (主开发 r16338): the program is given what is here for it, then the end (the hub counts a door's until our tcp-close)
@@ -3793,7 +3877,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // and normalizing every session's output for a link nobody hears — in a daemon that outlives the hub. A re-arm on a new
       // link is that link's own watch; nothing a connection armed outlives the connection.
       if (this._sessEvWatch) { try { clearInterval(this._sessEvWatch.timer); } catch { } try { this._sessEvWatch.tails.clear(); } catch { } this._sessEvWatch = null; }
-      pipeSessions.detachAll(mux);
+      pipeSessions.detachAll(mux); pipeSessions._early.delete(mux);
     },
     // lane lg-remote-hardening (B-7f0b D8): an answer or a push over the line's bound is refused BY NAME — that ONE op (its id
     // kept) or a `line-refused` naming the push, the link kept (the usage push's worst case used to end the link); the
