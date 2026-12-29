@@ -158,11 +158,14 @@ const connectPage = async (wsUrl) => {
   };
   const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await evalJs(expr)) return true; await sleep(150); } return evalJs(expr); };
   const waitApp = () => evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 200); })(); })');
+  /** A DESKTOP OF ITS OWN (主开发 r19121): every page of this suite is another device of the one person, and a window that one of them opens comes to every other that shows the same desktop, in front on a wide one. A page
+   *  loads on the first desktop: each goes to its own before it opens anything, and the first one stays empty (a window of a desktop that is not shown would stand in the document all the same) */
+  const ownDesk = () => evalJs(`(async () => { const dm = app.desktopManager, id = dm.createDesktop(); await dm.switchTo(id); for (let i = 0; i < 100 && (dm._restoring || dm.activeDesktopId !== id); i++) await new Promise((r) => setTimeout(r, 50)); return dm.activeDesktopId === id && app.wm.windows.size === 0; })()`);
   const bring = () => cdp('Page.bringToFront');
   const front = async () => { await bring(); becameFront(FS, wsUrl, bring); };
   const shot = async (name) => { try { const r = await frontShot(FS, wsUrl, bring, () => cdp('Page.captureScreenshot', { format: 'png' }), { name: `the picture ${name}` }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); } catch {} };
   becameFront(FS, wsUrl, bring);   // connected right after its tab opened: the launch's own tab, or a Target.createTarget tab in front
-  return { cdp, send, evalJs, waitFor, waitApp, front, shot, pageErrors };
+  return { cdp, send, evalJs, waitFor, waitApp, ownDesk, front, shot, pageErrors };
 };
 // the page's event log (window CAPTURE — before the door can stop anything) + every menu build, from the first script
 const INSTRUMENT = `(() => { window.__log = []; window.__menus = 0;
@@ -219,6 +222,7 @@ try {
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
   await phone.waitApp();
   await sleep(1000);
+  check('the phone works on a desktop of its own, empty', verdictOf(await phone.ownDesk()));
   const env = await evalJs(`({ mobile: app.isMobile, touch: app.isTouch, iw: innerWidth, dpr: devicePixelRatio })`);
   check(`the phone: app.isMobile + app.isTouch at ${env.iw} px, DPR ${env.dpr}`, gateOf(env.mobile) && gateOf(env.touch) && env.iw === 390 && env.dpr === 3, env);
   await evalJs(`app.viewSession(${JSON.stringify(SID)}, ${JSON.stringify(CWD)}, 'mobile select'); true`);
@@ -372,6 +376,7 @@ try {
   await desk.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT });
   await desk.cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
   await desk.waitApp(); await sleep(800);
+  check('…the desktop page too', verdictOf(await desk.ownDesk()));
   await desk.front();
   const denv = await desk.evalJs(`({ touch: app.isTouch, mobile: app.isMobile })`);
   if (!(await desk.evalJs(`document.querySelectorAll('.chat-view .chat-text p').length >= 4`))) {
@@ -405,6 +410,7 @@ try {
   await tab.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT });
   await tab.cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
   await tab.waitApp(); await sleep(800);
+  check('…and the tablet page', verdictOf(await tab.ownDesk()));
   await tab.front();
   if (!(await tab.evalJs(`document.querySelectorAll('.chat-view .chat-msg-more').length >= 12`))) await tab.evalJs(`app.viewSession(${JSON.stringify(SID)}, ${JSON.stringify(CWD)}, 'mobile select'); true`);
   check('the tablet page: isTouch, not isMobile, the … buttons present', verdictOf(await tab.waitFor(`app.isTouch && !app.isMobile && document.querySelectorAll('.chat-view .chat-msg-more').length >= 12`, 20000)));
@@ -460,7 +466,7 @@ try {
   const small10 = p10.flatMap((r) => r.tools.filter((t) => t.shown && (t.w < 44 || t.h < 44 || t.font < 12)).map((t) => `${r.kind} ${t.label} ${t.w}×${t.h} ${t.font}px`));
   check(`every shown tool is a finger's target — ≥ 44×44 px, words ≥ 12 px (${p10.flatMap((r) => r.tools).slice(0, 2).map((t) => `${t.label} ${t.w}×${t.h} ${t.font}px`).join(', ')})`, small10.length === 0, small10.slice(0, 6));
   // THE TAP (round 2 — the acceptance found this leg red 7 of 8 there; measured, r2 probe): the suite's own ⑧ desktop and
-  // ⑨ tablet pages open this session on the same hub, and the hub's window sync reaches THIS page during ⑩ —
+  // ⑨ tablet pages opened this session on this page's desktop then (each has its own since r19121; a person's two devices do not), and the hub's window sync reached THIS page during ⑩ —
   // _createRemoteWindow focuses the remote window, then ours: on the narrow layout a 4-ms hide/show of this chat
   // (setHidden 'mobile' on → off), which arms the view's RESUME (re-tail rungs at 1.24 / 2 s; for 2.8 s an INPUT-LESS
   // scroll away from the tail is displacement — unpinSkipResume — and goes back to the tail). r1's scrollIntoView is

@@ -75,7 +75,7 @@ import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE,
 // a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
 // no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
-import { frontState, becameFront, frontShot, bringTab } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1354)
+import { frontState, becameFront, frontShot, pageClosed, bringTab } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1354)
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
@@ -258,7 +258,9 @@ const WebSocket = require('ws');
 /** test-mobile-select's phone (the chat's proven Android shape) */
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36';
 // A PICTURE IS OF THE PAGE IN FRONT (主开发 r1354; test-ci-gate §2o's page factory): newPage() opens each page with /json/new, which Chrome puts in FRONT
-// (p2…p6, pa, p5 and pk opened after p1 and stay open: legs(p1)'s pictures were of a page behind them). A page's front key is
+// (p2…p6, pa, p5 and pk opened after p1 and stayed open: legs(p1)'s pictures were of a page behind them). A page whose legs are done is
+// CLOSED FOR GOOD (主开发 r19121): every page here shows the one desktop, a page left open goes on as another device of the same person, and
+// the window it opened by a script (no press: it had told nobody) came to p1 at p1's next save, in front of the one that p1's leg had open. A page's front key is
 // frontKey (its `key` presses a key).
 // ONE front state; every picture goes through frontShot (its page brought to the front only when it is not there, bounded,
 // one retry said by name, the front handed back to the page that had it, so each other leg runs with the page in front it had)
@@ -297,7 +299,7 @@ async function newPage({ lang = 'zh', phone = false, font = false, width = 360, 
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
   let ready = false;
   for (let i = 0; i < 160; i++) { try { if (await evaljs("!!(window.app && window.app.wm && window.app.openChannel) && !document.getElementById('loading-screen')")) { ready = true; break; } } catch {} await sleep(250); }
-  const bring = bringTab(CDP_PORT, t.id);   // the browser's own door: close() below drops only the socket, the tab stays
+  const bring = bringTab(CDP_PORT, t.id);   // the browser's own door
   becameFront(FS, t.id, bring);   // /json/new put this tab in front
   const shot = async (file) => { if (!SHOTS) return; try { fs.mkdirSync(SHOTS, { recursive: true }); const r3 = await frontShot(FS, t.id, bring, () => cdp('Page.captureScreenshot', { format: 'png' }), { name: `the picture ${file}` }); if (r3.result && r3.result.data) fs.writeFileSync(path.join(SHOTS, file), Buffer.from(r3.result.data, 'base64')); } catch {} };
   // `text` (lane reaction-hover): a key that ACTIVATES a focused button (Enter / Space) needs its char — CDP sends no
@@ -310,7 +312,7 @@ async function newPage({ lang = 'zh', phone = false, font = false, width = 360, 
   const click = async (x, y) => { await move(x, y); for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
   // a clip of the page as base64 PNG (deviceScaleFactor 1 on the desktop page: one pixel = one CSS px)
   const capture = async ({ name = null, x, y, width: w, height: h }) => { const r3 = await frontShot(FS, t.id, bring, () => cdp('Page.captureScreenshot', { format: 'png', clip: { x, y, width: w, height: h, scale: 1 } }), { name: `the picture ${name || 'a crop'}` }); const d = r3.result && r3.result.data; if (d && SHOTS && name) { try { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(d, 'base64')); } catch {} } return d || null; };
-  return { frontKey: t.id, bring, cdp, evaljs, ready, shot, key, wheel, touch, move, click, capture, errors, close: () => { try { ws.close(); } catch {} } };
+  return { frontKey: t.id, bring, cdp, evaljs, ready, shot, key, wheel, touch, move, click, capture, errors, close: async () => { try { ws.close(); } catch {} pageClosed(FS, t.id); try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t.id}`); } catch {} } };
 }
 for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); break; } catch { await sleep(250); } }
 
@@ -925,7 +927,7 @@ console.log('(e) another client\'s reaction, live');
   })()`);
   ok(gateOf(e16.chip) && gateOf(e16.fresh) && e16.kept === setup.stamped, `attack 16: a window that missed a patch (its chip removed) gets it back from the next message broadcast's re-read — reconciled by key, the new message appended, ${e16.kept}/${setup.stamped} rows the same nodes`, J(e16));
   await p2.evaljs(`fetch('/api/channels/fake-poll/fake-poll-big/messages/' + encodeURIComponent(${J(setup.vid)}) + '/reactions/' + encodeURIComponent(${J(K2)}), { method: 'DELETE' }).then((r) => r.status)`);
-  p2.close();
+  await p2.close();
 }
 
 // ── (g) THE PHONE: the who-list on a long press, a tap toggles, the + never alone; (b) at 360 px: stacked + Back ──
@@ -1034,7 +1036,7 @@ console.log('(g) the phone (360 × 740, touch)');
   // attack 21: a chip that would wrap in ja at 360 px — every pill measured whole
   ok(zh.length >= 4 && gateOf(zh.every((x) => x.ok)) && gateOf(zh.some((x) => x.what === 'chip' && /条回复/.test(x.text))) && gateOf(zh.some((x) => x.what === 'placeholder' && x.text === '在话题中回复…')) && verdictOf(zh.every((x) => !x.text.includes('线程'))), `zh: every chip / tag / pane word drawn whole (${zh.length}: ${[...new Set(zh.map((x) => x.text))].slice(0, 5).join(' | ')})`, J(zh.filter((x) => !x.ok)));
   await p3.shot('h-zh.png');
-  p3.close();
+  await p3.close();
   const p4 = await newPage({ lang: 'ja', phone: true, font: true });
   await p4.evaljs(OPEN('fake-poll', 'fake-poll-big', 'big', { min: 10 }));
   await sleep(1200);
@@ -1069,7 +1071,7 @@ console.log('(g) the phone (360 × 740, touch)');
     return { whole, cutAt360, narrowed, lineW, boxW, cutNow, wholeAtBox, wrapped, font: getComputedStyle(n).fontFamily.slice(0, 60), text: n.textContent };
   })()`);
   ok(gateOf(cut) && gateOf(cut.whole) && gateOf(cut.cutNow) && gateOf(cut.wholeAtBox) && gateOf(cut.wrapped) && verdictOf(/すぐに送信/.test(cut.text)), `CONTROL (naive-user ⑥): the pane's composer line "${cut && cut.text}" is whole in ja at 360 px, and the pre-fix nowrap rule cuts it${cut && cut.narrowed !== null ? ` (this machine's font draws the line ${cut.lineW} px, narrower than its ${cut.boxW} px box — the rule judged at a ${cut.narrowed} px box: pre-fix cut, product wrapped whole)` : ' (at the natural 360 px box)'}`, J(cut));
-  p4.close();
+  await p4.close();
 }
 
 // ── (p) THE PHONE AT 390 px (lane reaction-hover): no hover there, so the bar is not drawn — a LONG PRESS on a message
@@ -1127,7 +1129,7 @@ console.log('(p) the phone at 390 px: the long-press menu and the geometry');
     ok(a.sel.trim().length > 0 && verdictOf(a.inBody), `a LONG PRESS on the words is the platform's SELECTION ("${a.sel.trim()}", user-select ${a.us})`, J({ sel: a.sel, inBody: a.inBody, us: a.us }));
     ok(gateOf(a.log.some((r) => r.type === 'selectstart')) && trustedCm.length === 1 && trustedCm[0].ptype === 'touch' && trustedCm[0].prevented === false, 'the native long press happened (selectstart, then a TRUSTED touch contextmenu) and the page did NOT cancel it', J(a.log));
     ok(synthCm.length === 0 && a.menus === 0 && a.built === 0, `no synthetic contextmenu (the door armed no timer on the words), no menu built or open (${a.built} / ${a.menus})`, J({ synth: synthCm, menus: a.menus, built: a.built }));
-    pa.close();
+    await pa.close();
     await p6.cdp('Page.bringToFront'); becameFront(FS, p6.frontKey, p6.bring);   // p6's own touch legs need the page in front again (else they never return)
   }
   // iOS-SHAPED (raw touch events, no native gesture): our door arms no timer on text ⇒ no menu either
@@ -1159,7 +1161,7 @@ console.log('(p) the phone at 390 px: the long-press menu and the geometry');
   const after = await p6.evaljs(`(async () => { const row = document.querySelector('[data-geo="phone"]'); for (let i = 0; i < 60 && row.querySelector('.chanmsg-rx'); i++) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 200)); return 1; })()`).then(() => p6.evaljs(PG));
   ok(!after.strip && after.h === before.h && after.next === before.next, `taken back with a tap, the row closes up EXACTLY (${grown.h} → ${after.h} px = ${before.h} px; next row ${after.next} = ${before.next})`, J({ before, after }));
   await p6.shot('p-phone-390.png');
-  p6.close();
+  await p6.close();
   // DESKTOP unchanged: no … anywhere (created only on a touch-first device); the hover bar is the door there
   const desk = await p1.evaljs(`({ more: document.querySelectorAll('.chanmsg-tmore').length, bars: document.querySelectorAll('.chanmsg > .chanmsg-bar').length })`);
   ok(desk.more === 0 && desk.bars > 0, `the desktop page draws no … (${desk.more}) beside its ${desk.bars} hover bars`, J(desk));
@@ -1181,7 +1183,7 @@ console.log('(f) the reaction trickle under a scroll storm');
   ok(gateOf(rx) && rx.calls60s >= 1 && rx.calls60s <= 20 && rx.listedThisMinute <= 20, `attack 7: the storm spent ${rx && rx.calls60s} reaction-list calls (${rx && rx.listedThisMinute} counted this minute) — the per-account ceiling of ${rx && rx.perMinute}/min holds; every leg before it counted too — the ceiling holds under the storm`, J(rx));
   ok(drawn.rows > o.rows && drawn.withChips >= 3, `the wheels paged older rows in (${o.rows} → ${drawn.rows}) and the rows the trickle asked are drawn with their chips (${drawn.withChips})`, J(drawn));
   await p5.shot('f-trickle.png');
-  p5.close();
+  await p5.close();
 }
 
 
@@ -1229,7 +1231,7 @@ for (const geo of [{ tag: 'desk', opt: { lang: 'zh' } }, { tag: 'phone', opt: { 
   const ctl = await pk.evaljs(LATE('plant'));
   ok(Math.abs(ctl.moved - 260) <= 1, `(k ${geo.tag}) CONTROL: the same growth in a node the row anchor does not observe (a planted unrouted writer) moves the reader's row ${ctl.moved} px`, J(ctl));
   await pk.shot(`k-${geo.tag}-mailframe.png`);
-  pk.close();
+  await pk.close();
 }
 
 // ── (l) A PAGE BEFORE ITS PLACES (B-54e3): drawn whole, said once, and mended in place at the word ──
@@ -1285,7 +1287,7 @@ console.log('(l) a page drawn before its replies and threads are known: they com
   ok(verdictOf(v.kept), '(l) a recalled message gains its quote inside its fold', J(v));
   ok(verdictOf(String(v.chip || '').includes(String(v.told.thread.count + 1))), `(l) a count told while the page was asked again stands ("${v.chip}", the page said ${v.told.thread.count})`, J(v));
   ok(pl.errors.length === 0, '(l) no page threw', J(pl.errors));
-  pl.close();
+  await pl.close();
 }
 
 // ── (n) WHAT IS NOT HERE YET, AT ITS SPOT (B-7169 / B-24f6): the server's word about a stretch, made in the page over its real answers; the line stands
@@ -1349,7 +1351,7 @@ for (const geo of [{ tag: 'desk', opt: { lang: 'zh' } }, { tag: 'phone', opt: { 
   ok(!!mid && mid.lines === 1 && mid.before === 1 && mid.rows >= 2 && mid.inside === true && /的消息还在补取…$/.test(mid.text), `(n ${geo.tag}) in a thread, right before its last reply: "${mid && mid.text}"`, J(mid));
   ok(!!end && end.lines === 1 && end.before === 0 && end.inside === true && end.text === '这个话题后面的回复还在补取…', `(n ${geo.tag}) …and behind it, where the later replies are missing: "${end && end.text}"`, J(end));
   ok(pn.errors.length === 0, `(n ${geo.tag}) no page threw`, J(pn.errors));
-  pn.close();
+  await pn.close();
 }
 
 // ── (m) THE ROW AT A PAGE'S SEAM (B-54e3): the first row of the page drawn first stands right under its day line; an older page of the
@@ -1418,7 +1420,7 @@ console.log("(m) the row at a page's seam grows later: its new gap is counted on
   ok(pl.told === true && pl.anchoring === 'auto' && pl.n0 === 51 && pl.came === 50 && pl.from === 300 && !!pl.vid && Math.abs(pl.moved) <= 1 && pl.place > 300,
     `(m) a thread's older page (${pl.came} replies) lands under a reader who scrolled 300 px on while it was read: the reply they were at moved ${pl.moved} px (±1), the place went ${pl.place} px along`, J(pl));
   ok(pm.errors.length === 0, '(m) no page threw', J(pm.errors));
-  pm.close();
+  await pm.close();
 }
 
 // ── (u) lane composer-file-only-send (B-dce6): A FILE BY ITSELF, AND A FILE ON A PROPOSAL — the fake's NAMED files seam
@@ -1526,7 +1528,7 @@ console.log('(u) a file by itself from the reply box; a proposal carrying a file
   ok(verdictOf(pu.ready), '(u) the phone page loaded (zh, 360 × 740, touch)');
   await legs(pu, 'phone', (x, y) => pu.touch(x, y, 60));
   ok(p1.errors.length === e0 && !pu.errors.length, '(u) no page threw', J([...p1.errors.slice(e0), ...pu.errors]));
-  pu.close();
+  await pu.close();
   try { fs.rmSync(FX, { recursive: true, force: true }); } catch {}
 }
 
