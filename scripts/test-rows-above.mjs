@@ -173,8 +173,10 @@ await section('§6 THE SEARCH INDEX', async () => {
 
 await section('§7 WHY NONE COME', async () => {
   const rowsAsked = () => door.seen.filter((q) => 'rows' in q).length, fresh = async (S = LOAD) => { const w = await short(); door.seen.length = 0; const word = await home(w, { S }); await until(() => door.seen.length); return [word, rowsAsked(), w.mm()._leftRows && w.mm()._leftRows.n, door.seen.length > 0]; };
-  world.on = false; const off = await fresh(), FREE = require(copy('no-switch', [[' || asked.has(mm) || !TRIM.mayCut()) return null;', ' || asked.has(mm)) return null;']])), free = await fresh(FREE); world.on = true;
-  ok(J(off) === '[null,0,null,true]' && free[0] === 'home' && free[1] > 0, 'the switch off: the walk goes as ever, and is asked for none; RED (not asked): they come', { off, free });
+  world.on = false; const off = await fresh(), FREE = require(copy('no-switch', [[' || asked.has(mm) || !rowsOn()) return null;', ' || asked.has(mm)) return null;']])), free = await fresh(FREE); world.on = true;
+  ok(J(off) === '[null,0,null,true]' && free[0] === 'home' && free[1] > 0, 'both switches off: the walk goes as ever, and is asked for none; RED (not asked): they come', { off, free });
+  world.on = false; world.trim = true; const trims = await fresh(), ALONE = require(copy('its-own-alone', [['const rowsOn = () => TRIM.opensNewest() || TRIM.mayCut();', 'const rowsOn = () => TRIM.opensNewest();']])), alone = await fresh(ALONE); world.on = true; world.trim = false;
+  ok(trims[0] === 'home' && trims[1] > 0 && J(alone) === '[null,0,null,true]', 'the trim\'s switch alone: they come too, for a list whose oldest cards went is one of these; RED (the short load\'s own asked alone): none', { trims, alone });
   const w = await short(), at = LOAD.rowsFrom(w.session), no = (more, back = {}) => { Object.assign(w.session, more); const r = LOAD.rowsFrom(w.session); Object.assign(w.session, back); return r; }, stamp = w.session._residentStart;
   const why = [no({ _historyLoaded: false }, { _historyLoaded: true }), no({ host: 'h-1' }, { host: null }), no({ _residentStart: { ...stamp, byte: 0 } }, { _residentStart: stamp }), no({ _residentStart: null }, { _residentStart: stamp })];
   w.list()[5].saidAbove = true; why.push(LOAD.rowsFrom(w.session)); const word = LOAD.above(w.session, w.mm()); delete w.list()[5].saidAbove;

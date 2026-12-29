@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url), { ok, report } = checker(), sect
 v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc');
 
 await section('§1 WHILE THEY ARE ON THEIR WAY', async () => {
-  const id35 = (w) => `${w.sid}:u:${RECS[35].uuid}`, open = (S) => hubOf(S ? MUT.load(SOCKET, changed(SOCKET, [["require('./server/short-load.js')", `require(${J(S)})`]], 'its-own-load'), 'its-own-load') : undefined, { setting: (k) => (k === 'history.trimWindow' ? world.on : undefined) })({ person: true }), DOOR = open();
+  const id35 = (w) => `${w.sid}:u:${RECS[35].uuid}`, open = (S) => hubOf(S ? MUT.load(SOCKET, changed(SOCKET, [["require('./server/short-load.js')", `require(${J(S)})`]], 'its-own-load'), 'its-own-load') : undefined, { setting: (k) => (k === 'history.openNewest' ? world.on : undefined) })({ person: true }), DOOR = open();
   /** a list whose rows wait for `go()`: their ask stands at the reader's door by then, however long it took to come there (a machine under load: it came after the 40 ms that a leg gave it, and was counted as one more) */
   const waits = async (S = LOAD, make = short) => { const n = door.seen.length; let on; door.hold = new Promise((x) => { on = x; }); const w = await make(); Object.assign(w.session, { _fileCheckpoints: true, _fileCheckpointsFacts: { on: true, at: when(600) } }); await answered(w, { S }); const way = S.onWay(w.mm()); await until(() => door.seen.slice(n).some((q) => q.kind === 'rows')); return { w, way, go: async () => { door.hold = null; on(); return way; } }; };
   /** …and a press on its line 35: the frame goes out, its answer comes when it comes */
@@ -123,7 +123,7 @@ await section('§3 A CHAT THAT IS CLEARED', async () => {
   const w = await short(); await home(w); const had = [dry(w, 35).ok, marked(w)]; w.mm().processLive(clear()); const n = w.ops.length; w.mm().processLive(shut());
   const now = [dry(w, 35).reason, marked(w), w.ops.slice(n).filter((o) => o.subtype === 'compacted-away').length];
   ok(J(had) === '[true,[false,true]]' && J(now) === '["not-a-point",[true,true],0]', 'the rows that are here say so: no rewind goes to one, and a later compaction, of the new conversation, speaks of none of them', { had, now });
-  const DOOR = hubOf(undefined, { setting: (k) => (k === 'history.trimWindow' ? world.on : undefined) })({ person: true });
+  const DOOR = hubOf(undefined, { setting: (k) => (k === 'history.openNewest' ? world.on : undefined) })({ person: true });
   const onWay = async (S) => { let on; door.hold = new Promise((y) => { on = y; }); const v = await short(); await answered(v, { S }); const way = S.onWay(v.mm()); return { w: v, go: () => { door.hold = null; on(); return way; } }; };
   const late = async (S) => { const { w: x, go } = await onWay(S); x.mm().processLive(clear()); const reqId = `rq-${uid()}`; DOOR.say({ type: 'rewind', sessionId: x.sid, msgId: `${x.sid}:u:${RECS[35].uuid}`, reqId, dryRun: true, lastSeenUuid: SEEN }); const word = await go(), r = await until(() => DOOR.frames.find((f) => f.reqId === reqId)); return [word, x.mm()._leftRows === null, r && r.reason]; };
   const right = await late(LOAD), DEAF = require(copy('deaf-to-a-clear', [[' && mm.recordsFromStart === false;', ';']])), wrong = await late(DEAF);

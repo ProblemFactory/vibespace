@@ -6,7 +6,7 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it) 
 
 const { MessageManager } = require('./message-manager');
 const { refusedByName } = require('./device-acts.js');   // row B-0577: a machine's «no» to a look nobody pressed, by its name
-const SHORT = require('./server/short-load.js');   // 主开发 r18345: a long conversation is loaded from its newest part alone, where that part may be its list (history.trimWindow, off)
+const SHORT = require('./server/short-load.js');   // 主开发 r18345: a long conversation is loaded from its newest part alone, where that part may be its list (history.openNewest, on)
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies of paired machines' files that stand still
 const LC = require('./server/loop-counts.js');   // loop-day-report M5: the hour's counts — bound ONCE (a bump on a hot path is an add)
 const { createMessageManager, feedLive, feedPeerCard, rebuildHistory, seedHelperView, convertWithCards, browserCardsFor, browserCardsOwed, browserCardsLate, helperCardsAsked, artifactDeriveOpts } = require('./normalizers');

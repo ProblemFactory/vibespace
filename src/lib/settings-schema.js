@@ -528,13 +528,20 @@ const SETTINGS_SCHEMA = {
     when: { setting: 'chat.showHookCards', is: true },
     category: t('Chat'), liveApply: true,
   },
-  'history.trimWindow': {   // E8 cut (ii), unit 14 (主开发 r17547 / r17699): read by src/server/history-trim.js alone, live: at each pass, and for whoever asks its mayCut (an attach, an older page, the walk behind it: src/server/short-load.js)
+  'history.trimWindow': {   // E8 cut (ii), unit 14 (主开发 r17547 / r17699): read by src/server/history-trim.js alone, live: at each pass, and for whoever asks its mayCut (an older page, the walk behind an answer: src/server/short-load.js)
     held: 'the hub lets the oldest cards of a long conversation go only once 主开发 switches it on, by the figures a running instance shows: no row is drawn until then (主开发 r17699) ⇒ docs/kb-file-structure.md «A FLOOR»',
     type: 'boolean', default: false,
     label: t('Keep only the newest part of a long conversation in memory'),
-    description: t('Once a conversation holds more than about 8 million characters, VibeSpace keeps the newest 4 million in memory and reads older messages from its file as you scroll up to them. A conversation whose file is larger than 12 MiB opens with its newest 8 MiB. Off keeps all of it in memory.'),
+    description: t('Once a conversation holds more than about 8 million characters, VibeSpace keeps the newest 4 million in memory and reads older messages from its file as you scroll up to them. Off keeps all of it in memory.'),
     details: [t('Only for a Claude conversation on this machine.')],
     category: t('Chat'),   // its tier is chosen when it is lifted (a held row is never drawn)
+  },
+  'history.openNewest': {   // 主开发 r19475 (row B-512b): read by src/server/history-trim.js opensNewest, live, at each load (src/server/short-load.js)
+    held: 'on for everybody: how a conversation opens is nothing a person has to choose. The row is the way back for an instance on which it goes wrong: no row is drawn ⇒ docs/kb-file-structure.md «A FLOOR», THE SHORT LOAD',
+    type: 'boolean', default: true,
+    label: t('Open a long conversation with its newest messages'),
+    description: t('A Claude conversation on this machine whose file is larger than 12 MiB opens with its newest 8 MiB; older messages are read from its file as you scroll up to them. Off reads up to 32 MiB of it before it opens.'),
+    category: t('Chat'),
   },
   'chat.enterSends': {
     type: 'boolean', default: true,

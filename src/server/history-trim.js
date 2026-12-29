@@ -92,8 +92,10 @@ function quit(word, code = '') {
 /** { activeSessions, serverSetting }: the hub's, once (src/ws-handler.js) */
 function wire(d) { deps = d && typeof d === 'object' ? d : null; }
 const isOn = () => { try { return !!deps && deps.serverSetting('history.trimWindow') === true; } catch { return false; } };
-/** may a list begin inside its file for the hub's sake at all: the switch, and the trim did not stop by itself (src/server/short-load.js asks it too) */
+/** may a card leave a list for the hub's sake at all: the switch, and the trim did not stop by itself */
 const mayCut = () => isOn() && !off && !stopped;
+/** THE SHORT LOAD's OWN SWITCH (主开发 r19475), `history.openNewest`, on as shipped and read live at each load: asked by src/server/short-load.js, read here, where the hub hands its settings in. No trim goes with it */
+const opensNewest = () => { try { return !!deps && !stopped && deps.serverSetting('history.openNewest') !== false; } catch { return false; } };
 
 /** MAY THIS LIST BE CUT AT ALL, as the hub knows it now (the step has its own verdicts; these two it does not read, or reads after a walk over the file) */
 function bar(session) {
@@ -402,4 +404,4 @@ function seams({ window: w, clock: c, journal: j, portion: p, slowMost: s } = {}
   st = fresh(); stopped = false; off = null; still = false; slows = { cut: [], tried: [] }; minutes = 0; pages = none(); round = null; unreached = []; dry = p || PORTION.first; silent = 0; slowAt = new WeakMap(); faults = new WeakMap();
 }
 
-module.exports = { wire, isOn, mayCut, lastTurn, tick, trim, trialOf, stop, paged, stats, seams, HOLD_MS, PORTION, PLACES, WORTH, REST_MAX, HOUR, BEGIN, AGAIN_MS };
+module.exports = { wire, isOn, mayCut, opensNewest, lastTurn, tick, trim, trialOf, stop, paged, stats, seams, HOLD_MS, PORTION, PLACES, WORTH, REST_MAX, HOUR, BEGIN, AGAIN_MS };

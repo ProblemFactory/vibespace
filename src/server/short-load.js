@@ -2,7 +2,7 @@
 /**
  * short-load.js — A LONG CONVERSATION IS LOADED FROM ITS NEWEST PART ALONE, WHERE THAT PART MAY BE ITS LIST (主开发 r18345, r18380; lane lg-vault-file) ⇒ kb-file-structure «THE SHORT LOAD».
  *
- * Behind the trim's own switch (`history.trimWindow`, off): what the trim would let go a minute later is not read, drawn and weighed first. A file longer than twelve MiB is read from its last eight
+ * Behind a switch of its own (`history.openNewest`, on: 主开发 r19475), with the trim (`history.trimWindow`) or without it: nobody waits for what nobody sees yet. A file longer than twelve MiB is read from its last eight
  * (src/adapters/codex.js SHORT_TAIL), and the list begins where that part does, as the list of every file past the tail bound begins inside its file: the same stamp, the same older pages by their lines.
  *
  * ONE RULE FOR WHAT MAY STAND ABOVE A LIST, THE TRIM's, ASKED OF CARDS (`above`): the last turn begins in it, a hundred cards stay, and nothing that waits stands above it. What waits up there no card of the list can say: that is
@@ -12,7 +12,7 @@
  *
  * THE ROWS OF WHAT STANDS ABOVE IT (`bringRows`). A card that a cut lets go leaves a row, by which a rewind goes back to it and beyond it; of the cards above a list's begin the hub never had any. The walk that goes behind the
  * answer to a window a person sees writes them (src/walk-rows.js), and here they are put in front of the table of what left the list since: no position a page was told moves (src/history-rows.js `base`). Wherever a list begins
- * inside its file, while the switch is on: behind a whole load of a file longer than its bound too, whose older messages had no row either. OF A FILE TOO LONG FOR ALL OF THEM those of its newest part come, as far up as a whole load would read (主开发 r19331):
+ * inside its file, while this switch is on or the trim's: behind a whole load of a file longer than its bound too, whose older messages had no row either. OF A FILE TOO LONG FOR ALL OF THEM those of its newest part come, as far up as a whole load would read (主开发 r19331):
  * what a person could go back to with the switch off, they can with it, at every size.
  * AND THE SEARCH INDEX, which is handed the cards of a list alone, is asked by these names whether it has the words of those that a whole load would have had in its list (`askIndex`).
  * AND THE DELIVERABLES that only the records above the list know (the last portion brings them, src/walk-made.js) join those the conversation has: src/server/artifact-registry.js learnAbove.
@@ -43,10 +43,14 @@ function lookedFor(session, mm) {
 }
 const stillRuns = (session, mm) => { const tasks = long.get(session); if (!tasks) return false; const now = new Set([...running(session).map(([, task]) => task), ...(mm.backgroundTasks() || []).map((t) => t.id)]); if (tasks.some((t) => now.has(t))) return true; long.delete(session); return false; };
 
+/** a list that begins inside its file has the rows of what stands above it by either switch */
+const rowsOn = () => TRIM.opensNewest() || TRIM.mayCut();
+
 /** MAY THE NEXT LOAD OF THIS CONVERSATION BE A SHORT ONE: asked before each of its reads, and a yes binds nobody (who asked for a short tail may be given a longer one). A page that cannot read about a list that begins inside its
- *  file waits for none, by the trim's own bar */
+ *  file waits for none, by the trim's own bar. NOR IS IT ONE WHERE A REWIND PUTS FILES BACK (`_fileCheckpoints`, a person's own setting): what the agent did to a file is judged by records that reach the first one
+ *  (src/server/rewind-files-door.js), and a file of up to thirty-four MiB is loaded whole today */
 function wants(session) {
-  if (!session || session.mode !== 'chat' || session._historyLoaded === true || session.host || whole.has(session) || !TRIM.mayCut()) return false;
+  if (!session || session.mode !== 'chat' || session._historyLoaded === true || session.host || session._fileCheckpoints === true || whole.has(session) || !TRIM.opensNewest()) return false;
   const mm = session._normalizer;
   return !!mm && mm.constructor.CARD_UUID === true && FLOOR.wordlessSince(session) === null && !stillRuns(session, mm) && !stillLost(session);
 }
@@ -106,7 +110,7 @@ const parted = (list) => list.some((m) => m && m.saidAbove === true);
 /** WHERE A LIST BEGINS WHOSE ROWS ARE WANTED → the byte its load began at, or null: it holds its file from the first line, or the switch is off, or they were asked for */
 function rowsFrom(session) {
   const mm = session && session._normalizer, stamp = session && session._residentStart;
-  if (!mm || !stamp || session._historyLoaded !== true || session.host || mm.constructor.CARD_UUID !== true || asked.has(mm) || !TRIM.mayCut()) return null;
+  if (!mm || !stamp || session._historyLoaded !== true || session.host || mm.constructor.CARD_UUID !== true || asked.has(mm) || !rowsOn()) return null;
   const byte = Number.isFinite(stamp.began) ? stamp.began : stamp.byte;   // a floor's stamp says its own place, and the load's
   return byte > 0 && stamp.ino != null && !parted(mm.messages) ? byte : null;
 }
@@ -193,7 +197,7 @@ function tellGone(mm, rows) {
 /** are the rows of this list on their way? → the ask, or null */
 const onWay = (mm) => { const way = mm ? asked.get(mm) : null; return way && way.word === 'way' ? way.done : null; };
 /** …or did they fail to come, and a press asks for them again (`onceMore`)? Then an older page drawn now offers it as one drawn on the way does */
-const hoped = (mm) => !!onWay(mm) || (!!mm && failed.has(mm) && !asked.has(mm) && TRIM.mayCut());
+const hoped = (mm) => !!onWay(mm) || (!!mm && failed.has(mm) && !asked.has(mm) && rowsOn());
 const onceMore = (session, mm) => { const f = failed.get(mm); if (!f || rowsFrom(session) === null) return null; f.n++; return f.go(); };
 const WAIT_MS = 12000;   // a page asks again after fifteen seconds
 /** A PRESS ON A MESSAGE THAT STANDS ABOVE THE LIST, WHILE ITS ROW IS ON ITS WAY, waits for it (the page says so meanwhile: src/lib/chat-view.js _rewindFromMessage) → null: there is nothing to wait for; else a promise, true = it is known now
@@ -208,7 +212,7 @@ function awaited(session, id) {
   return Promise.race([way.then((word) => word === 'home' || never.has(mm) || cleared(session)), new Promise((r) => { t = setTimeout(() => r(false), WAIT_MS); })]).finally(() => clearTimeout(t));
 }
 /** NO ROWS STAND ABOVE THIS LIST AND NONE COME (`never`, or the walk brought none that is not in the list): a page drawn while they were still has «Rewind to here» up there, and takes it away at the first press's answer (chat-view.js _noRows; r16782: no door offers what the press refuses) */
-const rowless = (session) => { const mm = session && session._normalizer, way = mm ? asked.get(mm) : null; return !!mm && TRIM.mayCut() && !(mm._leftRows && mm._leftRows.base > 0) && (way ? way.word === 'home' : never.has(mm)); };
+const rowless = (session) => { const mm = session && session._normalizer, way = mm ? asked.get(mm) : null; return !!mm && rowsOn() && !(mm._leftRows && mm._leftRows.base > 0) && (way ? way.word === 'home' : never.has(mm)); };
 
 /** …AND NONE COME FOR THE CHAT WAS CLEARED WHILE THEY WERE ON THEIR WAY (row B-8656): what stands up there is of the conversation before, and no «try again» helps a press on it (主开发 r18625) */
 const cleared = (session) => { const mm = session && session._normalizer, way = mm ? asked.get(mm) : null; return !!way && way.word === 'left' && mm.recordsFromStart === true; };

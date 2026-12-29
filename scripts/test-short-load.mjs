@@ -129,22 +129,25 @@ await section('§2 ITS READ', async () => {
 });
 
 const session = (more = {}) => { const w = { sid: `s-${uid()}`, conv: uid() }; return sessionOf(w, N, { mode: 'chat', ...more }); };
-TRIM.wire({ activeSessions: LIVE, serverSetting: (k) => (k === 'history.trimWindow' ? world.on : undefined) });
+TRIM.wire({ activeSessions: LIVE, serverSetting: (k) => (k === 'history.openNewest' ? world.on : undefined) });
 
 await section('§3 WHO MAY', async () => {
   const page = (caps) => new Map([[{ readyState: 1 }, { cols: 1, rows: 1, caps }]]), copy = (tag, from, to = '') => RED(SHORT, tag, [[from, to]]);
   const no = [
     ['a terminal', () => ({ mode: 'terminal' }), " || session.mode !== 'chat'"],
     ['one whose history is loaded', () => ({ _historyLoaded: true }), ' || session._historyLoaded === true'],
-    ['a paired machine\'s', () => ({ host: 'h-1' }), ' || session.host || whole.has(session)', ' || whole.has(session)'],
+    ['a paired machine\'s', () => ({ host: 'h-1' }), ' || session.host || session._fileCheckpoints', ' || session._fileCheckpoints'],
+    ['one whose rewind puts files back too, for it asks for the first record', () => ({ _fileCheckpoints: true }), ' || session._fileCheckpoints === true'],
     ['a page that has no word for it', () => ({ clients: page([]) }), ' && FLOOR.wordlessSince(session) === null'],
     ['one whose cards wear no record\'s name', () => ({ _normalizer: { constructor: { CARD_UUID: false } } }), ' && mm.constructor.CARD_UUID === true'],
   ];
   ok(LOAD.wants(session()) && LOAD.wants(session({ clients: page(WORD) })), 'a conversation of this machine, not loaded yet, with no page or one that knows the word');
   for (const [name, more, term, to] of no) { const M = copy(name.replace(/\W+/g, '-'), term, to); ok(LOAD.wants(session(more())) === false && M.wants(session(more())) === true, `${name}: whole, as ever; RED (not asked): short`); }
-  const FREE = copy('no-switch', ' || whole.has(session) || !TRIM.mayCut()', ' || whole.has(session)'), said1 = [LOAD.wants(session()), FREE.wants(session())]; world.on = false; const off = [LOAD.wants(session()), FREE.wants(session())]; world.on = true;
+  const FREE = copy('no-switch', ' || whole.has(session) || !TRIM.opensNewest()', ' || whole.has(session)'), said1 = [LOAD.wants(session()), FREE.wants(session())]; world.on = false; const off = [LOAD.wants(session()), FREE.wants(session())]; world.on = true;
   TRIM.stop(); const ended = [LOAD.wants(session()), FREE.wants(session())]; TRIM.seams({}); const back = LOAD.wants(session());
-  ok(J([said1, off, ended, back]) === '[[true,true],[false,true],[false,true],true]', 'the switch off, or the trim stopped by itself: whole; RED (not asked): short', { said1, off, ended, back });
+  ok(J([said1, off, ended, back]) === '[[true,true],[false,true],[false,true],true]', 'the switch off, or the hub ends: whole; RED (not asked): short', { said1, off, ended, back });
+  world.on = undefined; const shipped = [LOAD.wants(session()), TRIM.mayCut()]; world.on = true;
+  ok(J(shipped) === '[true,false]', 'as shipped, with nothing said in the settings: short, and no card is let go for it', shipped);
   // one that was refused: its next load is a whole one, and ends that
   const few = (S) => { const s = session({ _residentStart: { short: true, byte: 9 } }), mm = s._normalizer, a = [S.may(s, mm), S.wants(s), S.owed(s)]; s._residentStart = { byte: 0 }; return [...a, S.may(s, mm), S.wants(s), S.owed(s)]; };
   const told = few(LOAD), deaf = few(copy('asks-again', ' || whole.has(session)'));
@@ -153,7 +156,7 @@ await section('§3 WHO MAY', async () => {
 
 // ── THE HUB's ATTACH over these conversations ──
 const hub = (WSH = mod(SOCKET)) => {
-  const open = hubOf(WSH, { setting: (k) => (k === 'history.trimWindow' ? world.on : undefined) });
+  const open = hubOf(WSH, { setting: (k) => (k === 'history.openNewest' ? world.on : undefined) });
   return async (w, caps = WORD) => {
     const page = w.page = open(), said = () => page.frames.find((f) => (f.type === 'attached' || f.type === 'error') && f.sessionId === w.sid);
     await page.say({ type: 'attach', sessionId: w.sid, caps }); await until(said);
@@ -315,7 +318,7 @@ await section('§5 WHAT STANDS ABOVE THE LIST THAT HAS TO BE IN IT', async () =>
 await section('§6 THE SWITCH OFF', async () => {
   const recs = talk(560), off = await opened(recs, { on: false }), keys = [...new Set(off.asks.flatMap((q) => Object.keys(q)))].sort();
   ok(off.loaded && off.reads === 'whole' && off.from === 0 && !off.short && !keys.includes('short'), 'one read, of today\'s tail, and no word of another in what the worker is asked', { reads: off.reads, keys });
-  const FREE = RAN('switch-unread', [['|| whole.has(session) || !TRIM.mayCut()', '|| whole.has(session)']]), red = await opened(recs, { on: false, attach: FREE });
+  const FREE = RAN('switch-unread', [['|| whole.has(session) || !TRIM.opensNewest()', '|| whole.has(session)']]), red = await opened(recs, { on: false, attach: FREE });
   ok(red.reads === 'short' && red.short, 'RED (the switch not asked): the newest part alone', { reads: red.reads });
 });
 

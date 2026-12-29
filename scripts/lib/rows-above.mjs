@@ -5,9 +5,9 @@ import { laterOf } from './twice-written.mjs';
 
 const ONCE = mod('src/read-once.js'), HOMES = mod('src/card-homes.js'), TRIM = mod('src/server/history-trim.js'), TS = mod('src/transcript-service.js');
 export const { HistoryRows } = mod('src/history-rows.js'), LOAD = mod('src/server/short-load.js'), WALK = mod('src/walk-rows.js');
-/** the switch these rows stand behind */
-export const world = { on: true };
-TRIM.wire({ activeSessions: LIVE, serverSetting: (k) => (k === 'history.trimWindow' ? world.on : undefined) });
+/** the switches these rows stand behind: the short load's own, and the trim's */
+export const world = { on: true, trim: false };
+TRIM.wire({ activeSessions: LIVE, serverSetting: (k) => (k === 'history.openNewest' ? world.on : k === 'history.trimWindow' ? world.trim : undefined) });
 
 // what can be read of a row: every word of its class (src/history-rows.js Row), never a list kept here
 const one = new HistoryRows(); one.stage({ id: 'x', role: 'user' }); one.commit();
