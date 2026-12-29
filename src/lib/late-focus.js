@@ -194,13 +194,16 @@ const seenNow = (el) => {
   return true;
 };
 
-/** THE WINDOW A PERSON IS TYPING IN (主开发 r19159): the caret stands in a field of it that is on show, and what the person did last on this page, a minute ago at most, was done in it → { win, field }, or null.
- *  An embedded page keeps its keys to itself, and nothing the person does in it is stamped here: there the caret tells, while this browser window has the keys at all */
+/** THE WINDOW A PERSON IS TYPING IN (主开发 r19159, r19332): the caret stands in a field of it that is on show, and what the person did last on this page, a minute ago at most, was done in it → { win, field }, or null.
+ *  THE PERSON'S OWN HAND: where another window is in front, that act must be later than the moment it came there (`_frontAt`, window.js focusWindow). One that an Enter in this very field opened stays in front till the next key.
+ *  An embedded page keeps its keys to itself, and nothing the person does in it is stamped here: there the caret tells, while this browser window has the keys at all and no other window is in front.
+ *  Where the caret stands in no field, no layout is asked */
 const TYPING_MS = 60e3;
 export function typedWindow(wm) {
-  const field = document.activeElement, on = !!field && fieldHoldsKeys({ typing: isTypingField(field), connected: field.isConnected !== false, drawn: typeof field.getClientRects === 'function' ? field.getClientRects().length > 0 : true, visible: seenNow(field) });
-  const win = on ? [...wm.windows.values()].find((w) => insideWindow(w, field)) : null; if (!win) return null;
-  const a = lastPersonAct(), here = String(field.tagName).toUpperCase() === 'IFRAME' ? typeof document.hasFocus !== 'function' || document.hasFocus() : (!!a && pageClock() - a.at <= TYPING_MS && actInside(win, a));
+  const field = document.activeElement; if (!isTypingField(field) || !fieldHoldsKeys({ typing: true, connected: field.isConnected !== false, drawn: typeof field.getClientRects === 'function' ? field.getClientRects().length > 0 : true, visible: seenNow(field) })) return null;
+  const win = [...wm.windows.values()].find((w) => insideWindow(w, field)); if (!win) return null;
+  const frameOf = (w) => (w._tabChain && wm.windows.get(w._tabChain.tabs[0])) || w, front = wm.windows.get(wm.activeWindowId), other = !!front && frameOf(front) !== frameOf(win), a = lastPersonAct();
+  const here = String(field.tagName).toUpperCase() === 'IFRAME' ? !other && (typeof document.hasFocus !== 'function' || document.hasFocus()) : (!!a && pageClock() - a.at <= TYPING_MS && actInside(win, a) && (!other || a.at > (wm._frontAt || 0)));
   return here ? { win, field } : null;
 }
 /** …and the caret is back in that field, where what the page laid took it away and nothing else has it since */

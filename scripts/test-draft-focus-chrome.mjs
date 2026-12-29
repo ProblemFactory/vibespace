@@ -18,7 +18,7 @@
 //      kept. RED CONTROL: B's page with the release's apply (nothing taken, and a window the hub has not heard of not held: 主开发 r18848)
 //      ⇒ its window of the conversation is closed
 //   ⑥ 主开发 r19159: A types in the chat while B's person opens Files there and maximizes it, and then raises it once more ⇒ it stands on A's page, behind the chat: every letter in A's box, the caret there,
-//      nothing over the box; a minute's silence is not waited for here (test-layout-window-front ④). RED CONTROL: A's page with nobody typing in its eyes ⇒ Files lies over the box
+//      nothing over the box; a minute's silence is not waited for here (test-layout-window-typed ⑤). RED CONTROL: A's page with nobody typing in its eyes ⇒ Files lies over the box
 // RED CONTROLS: ①/④ the 2.369.354 landing (the box OVERWRITTEN — its own autosave then saves what landed) patched into the
 // live composers of a second conversation; ③ a judge AT the blur (no press wait) added to a third one.
 // Run: node scripts/test-draft-focus-chrome.mjs   (SKIPs without chrome)

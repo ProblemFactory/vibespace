@@ -1661,6 +1661,7 @@ class WindowManager {
       return;
     }
     this._mobileYieldSidebar();
+    if (this.activeWindowId !== id) this._frontAt = performance.now();   // 主开发 r19332: when another window took the front (late-focus.js typedWindow)
     for (const tid of (win._tabChain ? win._tabChain.tabs : [win.id])) this.windows.get(tid)?.element.classList.remove('window-arrived'); // the person came to it — its group's frame shows it (markArrived)
     // If this window is a grouped guest, focus the host and switch to this tab
     if (win._tabChain && win._tabChain.tabs[0] !== win.id) {
@@ -1718,7 +1719,7 @@ class WindowManager {
     if (!win) return;
     if (reasons && Object.prototype.hasOwnProperty.call(reasons, 'desktop')) win._hiddenByDesktop = !!reasons.desktop;
     if (reasons && Object.prototype.hasOwnProperty.call(reasons, 'stage')) win._hiddenByStage = !!reasons.stage;
-    if (win._hiddenByDesktop || win._hiddenByStage) heightBack(win.element);   // 主开发 r19315: a height that was lent while the person typed ends here
+    if (win._hiddenByDesktop || win._hiddenByStage) heightBack(win.element);   // r19315: a lent height ends here
     this.syncFrameHiders(win);
   }
 
