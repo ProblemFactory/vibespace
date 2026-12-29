@@ -15,7 +15,7 @@
  *           written there: 'trusted' for a yes, 'untrusted' for «without» where its list says yes. With neither, the wrapper's start is one that may not write, which leaves the list as it is (measured on 0.177.3, 主开发 r18898).
  *           Under «untrusted», ours or its list's own, the folder's AGENTS.md is not read either (r18902): `noDoc`, so that no chat says it is
  */
-const BR = require('../folder-brings.js'), { apartOf } = require('../resume-line.js'), { noPageHeaders } = require('../write-origin.js');
+const BR = require('../folder-brings.js'), { apartOf } = require('../resume-line.js');
 
 const i18nKey = (s) => s;   // the extractor's marker for a declared human-visible string
 /** what a chat without them has not, by program */
@@ -156,13 +156,13 @@ const ranBefore = ({ sessions, rows, found }) => async (hostId = '') => {
 function routes(app, door, { sessionOf = () => null } = {}) {
   const of = (x) => ({ agent: String((x && x.backend) || 'claude').slice(0, 40), cwd: String((x && x.cwd) || '').slice(0, 4096), host: String((x && x.host) || '').slice(0, 200) });
   // (a look is no press, as src/routes/teams.js: over plain http at a network address a browser says neither of the two headers a press is known by. A bearer is refused there too; what changes something stays with the strict verdict)
-  const press = (req) => require('../routes/vault.js').personVerdict(req), look = (req) => { const who = press(req); return who.ok || who.code === 'human_only' || !noPageHeaders(req.headers || {}) ? who : { ok: true }; };
+  const press = (req) => require('../routes/vault.js').personVerdict(req), look = (req) => require('../routes/vault.js').lookVerdict(req);
   const personsPage = (is, fn) => async (req, res) => {
     res.set('Cache-Control', 'no-store'); const who = is(req); if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person\'s press only' });
     try { const r = await fn(req); res.status(r.ok ? 200 : r.code === 'no_answer' ? 404 : 503).json(r); } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: (e && (e.code || e.name)) || 'an error' }); }
   };
   const told = (x) => door.answerWords(of(x), (x && x.session && sessionOf(String(x.session).slice(0, 200))) || null);
-  app.get('/api/folder-answer', personsPage(look, async (req) => ({ ok: true, answer: await told(req.query) })));
+  app.get('/api/folder-answer', personsPage((req) => look(req), async (req) => ({ ok: true, answer: await told(req.query) })));   // (its question is asked here, in the route: scripts/test-person-reads.mjs reads it there)
   app.post('/api/folder-answer/ask-again', personsPage(press, async (req) => {
     const saved = await door.askAgain(of(req.body)); if (saved === null) return { ok: false, code: 'no_answer', error: 'nothing was answered about that folder' };
     return saved ? { ok: true, answer: await told(req.body) } : { ok: false, code: 'not_saved', error: 'the list of folders was not written' };

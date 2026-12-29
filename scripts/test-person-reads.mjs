@@ -134,6 +134,7 @@ const OTHERWISE = {
   '/api/mounts/:id/config': { own: 'the same (row B-ee0a)' },
   '/api/channels/api/proposals/:id/parts/:n': { look: 'a picture: an <img> asks by GET; it goes by the second form, which lets by what carries neither header' },
   '/api/channels/reach-requests/:id': { look: 'the request card: shipped with the second form' },
+  '/api/folder-answer': { look: 'what the person answered about a folder, on the page of its conversation: made with the second form (row B-d4c0)' },
   '/api/vault/web-logins/merge-words': { nobody: 'the words before two logins are made one; the page that comes to ask them asks by POST' },
   ...Object.fromEntries(['leaders', 'places', ':id', ':id/chart', ':id/uses', ':id/told'].map((p) => [`/api/teams/${p}`, { look: 'a look of a team\'s page: the six were made with the second form' }])),
 };
