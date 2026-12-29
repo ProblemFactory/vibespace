@@ -27,7 +27,7 @@
 //     appendChild (it would reload) — it keeps its shape.
 // Every form gets a HANDLE here (its shape — 'sheet' | 'window' — moves; the shell asks the handle, never the shape).
 import { registerWindowType, svgIcon16 } from './window-types.js';
-import { setFormHost } from './utils.js';
+import { setFormHost, placeToastsSoon } from './utils.js';
 import { formOpenVerdict, formBox, formMaxDialog, formPlace, formFocusVerdict, formInside, typedLastVerdict, sheetHomeVerdict, rehostWaitVerdict, PRESS_MAX_MS, BLOCKING_LAYERS } from './form-yield.js'; // PURE: the verdicts (node-read by scripts/test-dialog-yield.mjs)
 import { VC_PHONE_MEDIA, isPhoneClass } from '../viewport-class.js'; // the phone paths' ONE media list — a crossing into it turns the open forms into sheets
 
@@ -200,6 +200,7 @@ export function installFormHost(app) {
         // the WHOLE form stays inside (its dialog grew after its first place, the viewport shrank) — the least move, never a re-centre
         const k = formInside({ at: { left: parseFloat(win.element.style.left) || 0, top: parseFloat(win.element.style.top) || 0 }, box, ws });
         if (k) { win.element.style.left = k.left + 'px'; win.element.style.top = k.top + 'px'; }
+        placeToastsSoon();   // 主开发 r19322: a toast that stood there leaves its row of buttons, at its opening and as it grows (moved by hand it is like any window: the next placement sees it)
       };
       /** its WINDOW (at the open, or a sheet re-hosted): front = the person's, behind = the system's / a typing person's / under a layer */
       const makeWindow = (place) => {

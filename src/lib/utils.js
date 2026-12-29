@@ -9,7 +9,7 @@ import { enterSubmits } from './chat-enter-keys.js';
 import { arrivalVerdict } from '../sync-arrival.js'; // PURE: StateSync's arrival rule (lane statesync-last-arrival)
 import { VOICE_UI } from '../voice-focus.js'; // PURE: the voice UI outside every box — never an outside press (lane phone-tray-voice-done)
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
-import { DIALOG_ROOTS, SHEET_ROOTS, reopenVerdict, undismissableVerdict, escapeVerdict, typedVerdict, ownFloat } from './form-yield.js'; // PURE (lane dialog-yield r2/r3): the ONE dialog predicate set + the shell's verdicts
+import { DIALOG_ROOTS, SHEET_ROOTS, FORM_ROOTS, reopenVerdict, undismissableVerdict, escapeVerdict, typedVerdict, ownFloat } from './form-yield.js'; // PURE (lane dialog-yield r2/r3): the ONE dialog predicate set + the shell's verdicts
 import { splitSettingLinks, hasScheme as hasSettingScheme } from '../internal-link.js'; // PURE (CJS): THE scheme's ONE grammar (lane setting-doors pick 1's settings row; a toast — the product's own words — draws only that row)
 
 export function formatSize(b) { if(b<1024) return b+' B'; const kb = (b/1024).toFixed(1); if(b<1048576 && Number(kb) < 1024) return kb+' KB'; return (b/1048576).toFixed(1)+' MB'; }   // B-e0c3 (主开发 r8127 (3a)): a size that rounds to 1024.0 of a unit is said in the next («1.0 MB», never «1024.0 KB»)
@@ -771,15 +771,33 @@ export function seenAt(l, t, r, b, fronts, nine = true) {
   const pts = nine ? xs.flatMap((x) => ys.map((y) => [x, y])) : [[xs[0], ys[0]], [xs[2], ys[0]], [xs[1], ys[1]], [xs[0], ys[2]], [xs[2], ys[2]]];
   return pts.some(([x, y]) => !fronts.some((f) => x >= f.left && x <= f.right && y >= f.top && y <= f.bottom));
 }
+/** THE FOOT OF A DIALOG (主开发 r19322): the buttons of its lowest row, whatever that row is called (each kind of dialog has a class of its own for it, so none is asked for).
+ *  A button that a scrolled box between it and the dialog does not show is none, nor is one that is hidden; the rows above are not counted, or a stack would climb the
+ *  whole form. Each scrolled box is read once. → the elements, [] for a dialog without a button on show */
+function dialogFoot(dlg) {
+  const clips = new Map(), clipOf = (p) => { if (!clips.has(p)) clips.set(p, p.clientHeight > 0 && p.scrollHeight > p.clientHeight + 1 ? p.getBoundingClientRect() : null); return clips.get(p); };
+  const all = [];
+  for (const el of dlg.querySelectorAll('button, [role="button"]')) {
+    const r = el.getBoundingClientRect(), y = (r.top + r.bottom) / 2; if (!(r.width > 0 && r.height > 0) || !showsHere(el)) continue;
+    let on = true; for (let p = el.parentElement; on && p; p = p === dlg ? null : p.parentElement) { const c = clipOf(p); if (c && (y < c.top || y > c.bottom)) on = false; }
+    if (on) all.push({ el, r });
+  }
+  const low = all.reduce((m, x) => (m && m.r.bottom >= x.r.bottom ? m : x), null);
+  return low ? all.filter(({ r }) => r.bottom > low.r.top && r.top < low.r.bottom).map(({ el }) => el) : [];
+}
+/** …and of each form that stands in a window (a form is no backdrop: its foot is kept free as a chat's composer is). For the toasts alone: the For-you announce steps
+ *  aside whole while a form stands under it (its own annAside); moved off the buttons it would stand over the form's fields */
+const formFeet = () => [...document.querySelectorAll(FORM_ROOTS)].flatMap((f) => dialogFoot(f));
 /** THE CHROME A PERSON SEES in the column [x0, x1] (lane needs-card-tail r14 — ⑱ on fb61162f9: the composers and strips of
  *  windows COVERED by the For-you window pushed the toasts and the announce into each other, a toast over the card pressed):
  *  chromeAvoidEls' rects of which a point inside the column is clear of every box in front of it (frontRects — the windows
  *  stacked above its window, the open floats; the overlays `over(el)` passed over) — a covered window's controls are no control
- *  to keep clear of; outside the column nothing meets. NO hit test (lane window-close-stall: it was nine a control). */
-export function chromeAvoidRects(x0, x1, over = () => false) {
+ *  to keep clear of; outside the column nothing meets. NO hit test (lane window-close-stall: it was nine a control). `more`: controls that the caller
+ *  alone keeps clear of, read the same way. */
+export function chromeAvoidRects(x0, x1, over = () => false, more = []) {
   const out = [], fronts = new Map(), boxes = new Map(); // (the boxes in front of one window, read once a call; a list's / a message's own box, once)
   const boxOf = (e) => { if (!boxes.has(e)) boxes.set(e, e.getBoundingClientRect()); return boxes.get(e); };
-  for (const el of chromeAvoidEls()) {
+  for (const el of [...chromeAvoidEls(), ...more]) {
     if (!showsHere(el)) continue;
     // B-9a64: a transcript's press point is seen only inside its list's scrolled box (a card scrolled out of it is no obstacle);
     // its MESSAGE's box is read first — a message outside the list's box is skipped before a rect inside it is asked for
@@ -803,12 +821,15 @@ export function chromeAvoidRects(x0, x1, over = () => false) {
 }
 /** what the desktop tier's stack must not stand on: every open menu / float, THE window chrome it would meet (chromeAvoidRects in
  *  its own column) and the For-you announce's stack (`.ut-announce`, no popover since lane needs-card-tail r11) — viewport px.
+ *  AN OPEN DIALOG STANDS BEFORE EVERY WINDOW (主开发 r19322): its foot is what the next press is for, so the stack keeps off that (dialogFoot),
+ *  and off no composer behind it: a stack that had risen above one stood over the dialog's Create and took the press meant for it.
  *  (THE OPEN For-you panel has its own step after these — _placeDeskToasts, B-7a51: a tall obstacle in this list would send a stack
  *  that cannot clear it back to its own place, onto a composer it used to rise above.) */
 function _toastAvoid(sr = null) { // (`sr`: the stack's rect its placement already read)
   if (!sr) { const st = document.getElementById('global-toasts'); sr = st ? st.getBoundingClientRect() : null; }
-  return [...avoidRects(document.querySelectorAll('.context-menu, .taskbar-context-menu, [data-popover], .ut-announce'), (el) => el.id === 'global-toasts' || !!el.closest('#global-toasts')),
-    ...chromeAvoidRects(sr ? sr.left : 0, sr ? sr.right : window.innerWidth, (e) => !!e.closest?.('#global-toasts, .ut-announce'))];
+  const dlg = _openModalDialog();
+  return [...avoidRects(document.querySelectorAll('.context-menu, .taskbar-context-menu, [data-popover], .ut-announce'), (el) => el.id === 'global-toasts' || !!el.closest('#global-toasts') || (!!dlg && el.contains(dlg))),
+    ...dlg ? avoidRects(dialogFoot(dlg)) : chromeAvoidRects(sr ? sr.left : 0, sr ? sr.right : window.innerWidth, (e) => !!e.closest?.('#global-toasts, .ut-announce'), formFeet())];
 }
 /** r14: the For-you announce MOVED (its placement follows the window chrome now) — the toasts placed clear of it ask again */
 export function placeToastsSoon() { _queueToastPlace(); }
@@ -845,7 +866,8 @@ function _placeDeskToasts(stack) {
   // an error, an action toast and a pinned notice never yield — placed clear when the smaller stack now fits, else over the
   // panel's edge. The panel's open, close and growth re-place the stack. A stack that meets no panel is placed exactly as before.
   const fy = document.getElementById('user-todos-popup');
-  const fr = fy && !fy.classList.contains('hidden') && fy.getClientRects().length ? fy.getBoundingClientRect() : null;
+  const dlg = _openModalDialog();   // (it stands before the panel too)
+  const fr = !dlg && fy && !fy.classList.contains('hidden') && fy.getClientRects().length ? fy.getBoundingClientRect() : null;
   const onPanel = (r) => r.left < fr.right && r.right > fr.left && r.top < fr.bottom && r.bottom > fr.top;
   if (fr && onPanel(stack.getBoundingClientRect())) {
     const topY = tr && tr.height ? tr.bottom : 0;
@@ -872,12 +894,24 @@ function _placeDeskToasts(stack) {
       }
     }
   }
-  if (!_toastWatch) { _toastWatch = new MutationObserver(_queueToastPlace); _toastWatch.observe(document.body, { childList: true }); }
+  if (!_toastWatch) {
+    _toastWatch = new MutationObserver(_queueToastPlace); _toastWatch.observe(document.body, { childList: true });
+    const st = document.getElementById('dialog-overlay');   // the page's own dialogs open and close by its class (a shell's is a child of the body)
+    if (st) _toastWatch.observe(st, { attributes: true, attributeFilter: ['class'] });
+  }
   _toastWatch.observe(stack, { childList: true });
+  _watchDialog(dlg);
   // …and the panel opening or closing (a persistent element: its class and its place change, never the body's children) or GROWING
   // from its content (a band opened, rows arrived — its round's MUST) re-places it
   if (fy) _toastWatch.observe(fy, { attributes: true, attributeFilter: ['class', 'style'] });
   if (fy && !_toastPanelSize && typeof ResizeObserver === 'function') { _toastPanelSize = new ResizeObserver(_queueToastPlace); _toastPanelSize.observe(fy); }
+}
+/** …and a dialog that grows from its content under a toast moves its foot: the one that is open now is watched, none once the stack is empty */
+let _toastDlg = null, _toastDlgSize = null;
+function _watchDialog(dlg) {
+  if (dlg === _toastDlg) return;
+  _toastDlgSize?.disconnect(); _toastDlg = dlg;
+  if (dlg && typeof ResizeObserver === 'function') { _toastDlgSize ||= new ResizeObserver(_queueToastPlace); _toastDlgSize.observe(dlg); }
 }
 const _toastTier = () => { try { return matchMedia(VC_PHONE_MEDIA).matches || isTouchDevice(); } catch { return false; } }; // int355: the phone paths' ONE media list (duo-build-1's law, test-viewport-class)
 /** the dialog of the topmost open app modal (createModalShell's overlay or the static #dialog-overlay), else null */
@@ -926,8 +960,9 @@ function _placeToastStackNow() {
   for (const r of document.querySelectorAll('.gt-room')) if (r !== room) r.remove();
   if (!live || !spot) {
     if (live) { stack.style.top = ''; stack.style.bottom = ''; }
-    // the desktop tier, anchored or centred (lane desktop-small fence ⑨): never on an open menu or a composer
-    if (shown && !_toastTier() && !_openModalDialog()) { _placeDeskToasts(stack); return; }
+    // the desktop tier, anchored or centred (lane desktop-small fence ⑨): never on an open menu, a composer or an open dialog's foot
+    if (shown && !_toastTier()) { _placeDeskToasts(stack); return; }
+    _watchDialog(null);
     if (!live && _toastWatch) { _toastWatch.disconnect(); _toastWatch = null; }
     return;
   }

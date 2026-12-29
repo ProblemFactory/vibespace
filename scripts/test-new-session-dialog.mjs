@@ -1833,8 +1833,25 @@ try {
       const ran = await evalJs('window.__releaseKeys'), late = gOfNow(await keysNow(), kLate.id);
       await evalJs('(() => { delete app._nsKeyTicks; return true; })()');
       check('ⓛ RED CONTROL — the release\'s Create (no keys sent, its call witnessed): the conversation is made and the ticked key has NO grant — the leg above would be red', ticked && ran === 1 && gateOf(made) && late.length === 0, { ticked, ran, made, late }); }
+    { // 主开发 r19322: A NOTICE KEEPS OFF AN OPEN DIALOG'S FOOT, in the order of the press that was lost: the lock of the vault says itself in For you, by a toast, and then the form opens under it. On a page this low
+      // the form is as high as it may be, and the toast's own place (beside the For-you button) reaches its buttons: read where the toast stands, what it would meet there, and Cancel is pressed beside it
+      const secs = await evalJs(`app.settings.get('taskbar.toastSeconds') ?? null`), noToasts = `document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); true`;
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 600, deviceScaleFactor: 1, mobile: false });
+      await evalJs(`app.hideDialogs(); app.settings.set('taskbar.toastSeconds', 60); ${noToasts}`);
+      await papi('POST', '/api/vault/lock');
+      const came = await waitFor(`!!document.querySelector('#global-toasts .global-toast[data-todo-id]')`, 8000);
+      await openNs({ taskIds: [gOps] }); await waitFor(`${KEYROWS}.length === 4`, 8000);
+      const at = await evalJs(`(async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+        const st = document.getElementById('global-toasts'), dlg = document.getElementById('dialog-new-session'), forYou = document.getElementById('taskbar-user-todos'), foot = [...dlg.querySelectorAll('.btn-cancel, .btn-create')].filter((b) => b.getClientRects().length); if (!st || !forYou || foot.length !== 2) return null;
+        const box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const read = () => ({ stack: box(st), drawn: st.getBoundingClientRect().height > 0, meets: foot.some((b) => meets(st.getBoundingClientRect(), b.getBoundingClientRect())) });
+        const now = read(), was = [st.style.top, st.style.bottom]; st.style.top = 'auto'; st.style.bottom = (innerHeight - forYou.getBoundingClientRect().top + 8) + 'px'; const own = read(); [st.style.top, st.style.bottom] = was;
+        return { now, own, foot: foot.map(box), dialog: box(dlg), page: innerHeight }; })()`);
+      const cancelled = await realClick('#dialog-new-session .btn-cancel'), shut = !!(await waitFor(`!(${dialogVisible})`, 3000));
+      check('ⓛ a toast that stood before the form opened stands clear of its buttons, and Cancel takes its press beside it (主开发 r19322). RED (its own place, where nothing moved it from while a dialog was open): it lies over them', gateOf(came) && gateOf(at) && gateOf(at.own.drawn) && gateOf(at.own.meets) && gateOf(at.now.drawn) && verdictOf(!at.now.meets) && gateOf(cancelled) && gateOf(shut), { at, cancelled, miss: cancelled ? null : realClick.lastMiss && realClick.lastMiss.why, shut });
+      await evalJs(`app.settings.set('taskbar.toastSeconds', ${JSON.stringify(secs == null ? 6 : secs)}); ${noToasts}`); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
+    }
     // THE VAULT LOCKED: said by name, the ticks still offered (a ticked key is granted now, works after the unlock)
-    await papi('POST', '/api/vault/lock');
     await openNs({ taskIds: [gOps] });
     await waitFor(`(${SAY} || {}).kind === 'locked'`, 8000);
     const locked = await evalJs(SAY), r2 = await evalJs(KEYROWS);
@@ -1842,8 +1859,7 @@ try {
     { // …and Create REALLY pressed while it is locked (r5943 (5)): the ticked key's grant is written through the page's own door
       const ticked = await tickKey(kLate.id);
       await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ locked create'; true`);
-      // the lock says itself in For you, by a toast that stands above the composer of the chat made just now: over this button, from whenever it lands (row B-5418's run: between the measure and the press)
-      const pressed = await realClick('#dialog-new-session .btn-create', { uncover: () => evalJs(`document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); true`) });
+      const pressed = await realClick('#dialog-new-session .btn-create');
       let late = []; const t1 = Date.now();
       while (Date.now() - t1 < 30000) { late = gOfNow(await keysNow(), kLate.id).filter((g) => /^session:/.test(g.subject)); if (late.length) break; await sleep(250); }
       check('ⓛ the vault locked, Create pressed: the ticked key\'s ONE grant is written to the new conversation (it works once the vault opens)', ticked && gateOf(pressed) && late.length === 1 && late[0].reach === 'opened', { ticked, pressed, miss: pressed ? null : realClick.lastMiss && realClick.lastMiss.why, late });

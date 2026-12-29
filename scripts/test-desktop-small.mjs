@@ -519,7 +519,7 @@ console.log('§6 the wiring — every door asks its rule');
     && !keyed(U.replace('  if (menuKey) _menuOwnKeyAt = 0;', ''), VCSS)
     && !keyed(U.replace(' if (isMenuKey(e)) _menuOwnKeyAt = Date.now();', ''), VCSS),
     'CONTROL: the checkpoint\'s shapes and the reader\'s finds — a key-opened menu that takes no focus, a close that leaves the focus nowhere, a redrawn menu that forgets its opener, a pointer press painting a row, a page-long document listener of the menu\'s own (103af4972: the block checkpoint\'s red), the first focus skipping an off row for a live one, the guard counting fields only (its round ① ②), the guard judging the opener alone (the person\'s menu key in a field took no focus — 09:53Z), the menu key never stamped, its stamp never consumed — are each refused');
-  ok(gateOf(/if \(shown && !_toastTier\(\) && !_openModalDialog\(\)\) \{ _placeDeskToasts\(stack\); return; \}/.test(U)) && verdictOf(/const rect = stack\.getBoundingClientRect\(\);\n  const desk = toastDeskSpot\(\{ rect, avoid: _toastAvoid\(rect\),/.test(U)), 'the desktop tier\'s toast stack (anchored or centred) is placed off every open menu and composer');
+  ok(gateOf(/if \(shown && !_toastTier\(\)\) \{ _placeDeskToasts\(stack\); return; \}/.test(U)) && verdictOf(/const rect = stack\.getBoundingClientRect\(\);\n  const desk = toastDeskSpot\(\{ rect, avoid: _toastAvoid\(rect\),/.test(U)), 'the desktop tier\'s toast stack (anchored or centred) is placed off every open menu and composer, and off an open dialog\'s row of buttons (§8 drives it)');
   const PANEL = strip(read('src/lib/user-todos-panel.js')), CSS = read('public/style.css');
   // B-7a51 + its round's MUST (A TOAST THAT YIELDS IS NEVER LOST): above the open panel → beside it (left, else right) → its PLAIN
   // toasts held (their time stopped), what stays placed clear when it now fits; every placement measures the whole stack and
@@ -788,7 +788,7 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
     get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return !!DOC && n === DOC.body; }
     get parentElement() { return this.parentNode; }
     contains(t) { for (let n = t; n; n = n.parentNode) if (n === this) return true; return false; }
-    matches(sel) { return String(sel).split(',').map((x) => x.trim()).some((x) => (/^\.[\w-]+(\.[\w-]+)*$/.test(x) ? x.slice(1).split('.').every((c) => this._cls.has(c)) : /^#[\w-]+$/.test(x) ? this.id === x.slice(1) : false)); }
+    matches(sel) { return String(sel).split(',').map((x) => x.trim()).some((x) => (/^\.[\w-]+ \.[\w-]+$/.test(x) ? this.matches(x.split(' ')[1]) && !!this.parentNode && !!this.parentNode.closest(x.split(' ')[0]) : x === '[data-popover]' ? this.dataset.popover !== undefined : x === 'button' ? this.tagName === 'BUTTON' : /^\.[\w-]+(\.[\w-]+)*$/.test(x) ? x.slice(1).split('.').every((c) => this._cls.has(c)) : /^#[\w-]+$/.test(x) ? this.id === x.slice(1) : false)); }
     closest(sel) { for (let n = this; n; n = n.parentNode) if (n.matches(sel)) return n; return null; }
     querySelectorAll(sel) { const scope = /^\s*:scope > /.test(sel), q = String(sel).replace(/:scope > /g, ''), out = []; const walk = (n) => { for (const c of n.children) { if (c.matches(q)) out.push(c); if (!scope) walk(c); } }; walk(this); return out; }
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
@@ -831,13 +831,14 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
     return { panel, btn };
   };
   const fire = () => { for (const o of [...OBS]) o.cb([]); };   // the panel's class / size changed: what the page's observers report
+  const fireAt = (el, what) => { for (const o of [...OBS]) if (o.on.some(([e, how]) => e === el && (what === 'size' ? how === 'size' : how.attributes === true && (!how.attributeFilter || how.attributeFilter.includes(what))))) o.cb([]); };   // …its class, or its size: heard by whoever watches that of it, and by nobody else
   const store = new Map();
   const G = {
     window: globalThis, innerWidth: VW, innerHeight: VH, devicePixelRatio: 1,
     localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); }, clear: () => store.clear() },
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-    MutationObserver: class { constructor(cb) { this.cb = cb; OBS.push(this); } observe() {} disconnect() {} },
-    ResizeObserver: class { constructor(cb) { this.cb = cb; OBS.push(this); } observe() {} disconnect() {} },
+    MutationObserver: class { constructor(cb) { this.cb = cb; this.on = []; OBS.push(this); } observe(el, how) { this.on.push([el, how || {}]); } disconnect() { this.on = []; } },
+    ResizeObserver: class { constructor(cb) { this.cb = cb; this.on = []; OBS.push(this); } observe(el) { this.on.push([el, 'size']); } disconnect() { this.on = []; } },
     requestAnimationFrame: (fn) => globalThis.setTimeout(fn, 16),
     dispatchEvent: () => true,
   };
@@ -944,6 +945,31 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
   const fresh = (name) => { const f = MUT.write('src/lib/utils.js', read('src/lib/utils.js'), name, { esm: true, same: true }); copies.push(f); return import(pathToFileURL(f).href); };   // a fresh, deliberately UNPATCHED copy of this tree's utils.js: its own stack state
   // every copy is IMPORTED before a scene builds its page: at import a module with a `document` arms its page-long chrome
   // (the instant tooltip's listeners) — the copies load as on a page that has none yet, the scenes' DOM comes after
+  /** AN OPEN DIALOG (主开发 r19322): its lowest row of buttons is kept free as a chat's composer is, and that row has no name here. A chat whose composer stands at the
+   *  page's foot, a dialog of the page itself (the static overlay, opened by its class) whose foot is where the stack would stand, one in the middle, one that grows, one
+   *  with a row above its foot, one whose body is scrolled, a form in a window, the open For-you panel behind, an overlay that carries the Esc protocol's mark.
+   *  → where the one toast stands, step by step: «top bottom», or «held» */
+  const LOW = 474, MID = 314;   // where the foot's buttons begin (32 high)
+  const dialogScene = (M, what) => {
+    clock.install(); store.clear(); page({ panelOpen: what === 'panel' }); arm(M);
+    const put = (parent, cls, box, id = '', tg = 'div') => { const e = new El(tg); e.className = cls; e.id = id; if (box) e._box = () => (e.closest('.hidden') ? R(0, 0, 0, 0) : R(...(typeof box === 'function' ? box() : box))); parent.appendChild(e); return e; };
+    try {
+      let foot = what === 'grows' || what === 'middle' ? MID : LOW;
+      const win = put(DOC.body, 'window', [300, 100, 640, 448]), ov = put(DOC.body, 'dialog-overlay hidden', [0, 0, VW, VH], 'dialog-overlay'), dlg = put(ov, 'dialog', () => [200, 40, 640, foot + 6]), body = put(dlg, 'a-body', () => [200, 80, 640, foot - 94]), feet = put(dlg, 'a-row', () => [200, foot - 14, 640, 60]);
+      for (const x of [600, 710]) put(feet, '', () => [x, foot, 100, 32], '', 'button');
+      if (what === 'rows') put(body, '', [500, 430, 80, 28], '', 'button');
+      if (what === 'scrolled') { body.clientHeight = 380; body.scrollHeight = 900; put(body, '', [500, 508, 80, 30], '', 'button'); }
+      if (what === 'form') put(put(put(win, 'dialog-form', [300, 140, 640, 400]), 'dialog', [300, 140, 640, 400]), '', [700, 490, 100, 32], '', 'button'); else if (what !== 'panel') put(win, 'chat-input-area', [300, 500, 640, 48]);
+      if (what === 'marked') ov.dataset.popover = '1';
+      const at = () => { const T = kids()[0]; if (!T || !drawn(T)) return 'held'; const r = T.getBoundingClientRect(); return `${r.top} ${r.bottom}`; }, turn = () => { fireAt(ov, 'class'); clock.advance(20); }, seen = [];
+      const first = ['before', 'grows', 'form'].includes(what); if (!first) ov.classList.remove('hidden');
+      M.showToast(`t1 ${LONG}`); clock.advance(20); seen.push(at()); if (what === 'form') return seen;
+      if (first) { ov.classList.remove('hidden'); turn(); seen.push(at()); }
+      if (what === 'grows') { foot = LOW; fireAt(dlg, 'size'); clock.advance(20); seen.push(at()); }
+      ov.classList.add('hidden'); turn(); seen.push(at());
+      return seen;
+    } finally { clock.restore(); }
+  };
   const MODS = { cap: await fresh('s8-cap'), capRed: await patched('src/lib/utils.js', [[`  for (let k = stack.children.length; k > 4; k--) {
     const others = [...stack.children].filter((c) => c !== el && !c.classList.contains('global-toast-pinned'));
     const at = toastCapPick(others.map((c) => ({ yields: _toastYields(c), drawn: !!c._toastDrawn })));
@@ -952,7 +978,36 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
     if (!drop._toastDrawn && drop._toastKey) _markToastSeen(drop._toastKey, false);
     drop.remove();
   }`, "  for (let k = stack.children.length; k > 4; k--) { const drop = [...stack.children].find((c) => !c.classList.contains('global-toast-pinned') && !c.classList.contains('global-toast-held')) || [...stack.children].find((c) => !c.classList.contains('global-toast-pinned')); if (!drop) break; drop.remove(); }"]], 's8-cap-round2'), law2: await fresh('s8-law2'), law2Red: await patched('src/lib/utils.js', [['  facts.forEach((f, i) => { const rank = (f && f.yields ? 0 : 2) + (f && f.drawn ? 0 : 1); if (rank < best) { best = rank; at = i; } });', '  facts.forEach((f, i) => { const rank = 0; if (rank < best) { best = rank; at = i; } });']], 's8-law2-oldest'), time: await fresh('s8-time'), timeRed: await patched('src/lib/utils.js', [["  clearTimeout(el._toastTimer); el._toastTimer = null;\n  el.classList.add('global-toast-held');", "  el.classList.add('global-toast-held');"]], 's8-time-hold-runs'), smalls: await fresh('s8-smalls'), burst: await fresh('s8-burst'), burstRed: await patched('src/lib/utils.js', [["frame(() => { if (el.isConnected && !el.classList.contains('global-toast-held')) el._toastDrawn = true; });", 'el._toastDrawn = true;']], 's8-burst-drawn-at-birth'), remove: await fresh('s8-remove'), removeRed: await patched('src/lib/utils.js', [['  el.remove = () => { clearTimeout(el._toastTimer); el._toastTimer = null; detach(); };\n', '']], 's8-remove-time-runs') };
+  // the dialog's scenes: a module of its own for each (it keeps its watches), and the same scene over the copy that lacks the one thing it is about
+  const FOOT = [
+    ['before', 'a toast that had risen above a chat\'s composer: the dialog opens, and it leaves the dialog\'s row of buttons; the dialog closes, and it is above the composer again', ['452 492', '426 466', '452 492'],
+      'as it was, nothing is placed while a dialog is open', [["    if (shown && !_toastTier()) { _placeDeskToasts(stack); return; }", "    if (shown && !_toastTier() && !_openModalDialog()) { _placeDeskToasts(stack); return; }"]], ['452 492', '452 492', '452 492']],   // stale-pins: kept (the line as it was, planted)
+    ['before', 'the page\'s own dialog opens by its class', null, 'that class is not watched', [["    if (st) _toastWatch.observe(st, { attributes: true, attributeFilter: ['class'] });\n  }\n  _toastWatch.observe(stack, { childList: true });\n  _watchDialog(dlg);", "  }\n  _toastWatch.observe(stack, { childList: true });\n  _watchDialog(dlg);"]], ['452 492', '452 492', '452 492']],
+    ['born', 'a toast that comes while the dialog is open stands above its lowest row of buttons', ['426 466', '452 492'],
+      'the dialog\'s foot is no obstacle', [["    ...dlg ? avoidRects(dialogFoot(dlg)) : chromeAvoidRects(", "    ...dlg ? [] : chromeAvoidRects("]], ['501 541', '452 492']],
+    ['rows', 'a row of buttons above the foot is not counted: the toast does not climb the form', ['426 466', '452 492'],
+      'every button on show is', [['  return low ? all.filter(({ r }) => r.bottom > low.r.top && r.top < low.r.bottom).map(({ el }) => el) : [];', '  return all.map(({ el }) => el);']], ['382 422', '452 492']],
+    ['scrolled', 'a button that the scrolled body does not show is no foot, though its place lies beneath the real one', ['426 466', '452 492'],
+      'it is taken for it', [['p.clientHeight > 0 && p.scrollHeight > p.clientHeight + 1 ? p.getBoundingClientRect() : null', 'null']], ['460 500', '452 492']],
+    ['middle', 'behind a dialog in the middle of the page a composer is no obstacle: the toast stands in its own place, clear of the dialog\'s foot', ['501 541', '452 492'],
+      'the composer behind is one', [["    ...dlg ? avoidRects(dialogFoot(dlg)) : chromeAvoidRects(", "    ...(dlg ? avoidRects(dialogFoot(dlg)) : []), ...chromeAvoidRects("]], ['452 492', '452 492']],
+    ['grows', 'a dialog that grows under a toast moves its foot, and the toast goes on', ['452 492', '501 541', '426 466', '452 492'],
+      'its size is not watched', [['_toastDlgSize.observe(dlg);', '']], ['452 492', '501 541', '501 541', '452 492']],
+    ['form', 'a form that stands in a window has its row of buttons as a chat has its composer', ['442 482'],
+      'no form\'s foot is asked for', [["'#global-toasts, .ut-announce'), formFeet())];", "'#global-toasts, .ut-announce'))];"]], ['501 541']],   // stale-pins: kept (the call without them, planted)
+    ['panel', 'with the For-you panel open behind the dialog a plain toast is not held: the dialog stands before it', ['426 466', 'held'],
+      'the panel behind counts', [['  const fr = !dlg && fy &&', '  const fr = fy &&']], ['held', 'held']],
+    ['marked', 'an overlay that carries the mark of what Escape closes is not itself an obstacle', ['426 466', '452 492'],
+      'it is', [[" || (!!dlg && el.contains(dlg))", '']], ['501 541', '452 492']],
+  ];
+  const footRuns = [];
+  for (const [i, [what, , , , cut]] of FOOT.entries()) footRuns.push([await fresh(`s8-foot-${i}`), await patched('src/lib/utils.js', cut, `s8-foot-red-${i}`), what]);
   try {
+    let last = null;
+    for (const [i, [what, name, want, redName, , redWant]] of FOOT.entries()) {
+      const got = dialogScene(footRuns[i][0], what), red = dialogScene(footRuns[i][1], what), need = want || last; last = need;
+      ok(verdictOf(same(got, need)) && verdictOf(same(red, redWant)), `AN OPEN DIALOG'S FOOT IS KEPT FREE (主开发 r19322): ${name}. RED (${redName})`, { got, need, red, redWant });
+    }
     const c = capScene(MODS.cap);
     ok(gateOf(c.heldAll) && gateOf(c.eThere) && gateOf(c.eDrawn) && JSON.stringify(c.dropped) === '["p1"]' && c.n === 4 && c.p1Line === false && c.e1Line === true,
       'THE CAP (round 3\'s MUST): four plain toasts HELD (the panel open, no room), the person\'s failed act born — it is DRAWN, the OLDEST held one goes, its history line UNSEEN (it was never drawn); the error\'s line seen (drawn a moment after the press)', c);

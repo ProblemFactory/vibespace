@@ -504,7 +504,7 @@ console.log('⑪ r20 (lane needs-card-tail, the r19 acceptance) — the REAL for
 {
   const { execFileSync } = await import('node:child_process');
   const VC_URL = pathToFileURL(path.join(repo, 'src/viewport-class.js')).href, FY_URL = pathToFileURL(path.join(repo, 'src/lib/form-yield.js')).href;
-  fs.writeFileSync(path.join(tmp, 'st-utils.mjs'), 'export const setFormHost = (h) => { globalThis.__fwHost = h; };\n');
+  fs.writeFileSync(path.join(tmp, 'st-utils.mjs'), 'export const setFormHost = (h) => { globalThis.__fwHost = h; };\nexport const placeToastsSoon = () => { globalThis.__fwPlaced = (globalThis.__fwPlaced || 0) + 1; };\n');
   fs.writeFileSync(path.join(tmp, 'st-wt.mjs'), "export const registerWindowType = () => {}; export const svgIcon16 = () => '';\n");
   fs.writeFileSync(path.join(tmp, 'st-nav.mjs'), 'export class MobileNav { constructor() {} }\n');
   fs.writeFileSync(path.join(tmp, 'st-back.mjs'), 'export const installMobileBack = () => ({});\n');
@@ -570,6 +570,8 @@ else if (SCEN === 'stuck-press') { fire('pointerdown'); crossTo(390); advance(10
 else if (SCEN === 'move-ends-press') { fire('pointerdown'); advance(10); fire('pointermove', { buttons: 0 }); advance(10); crossTo(390); advance(700); }
 else if (SCEN === 'blur-ends-press') { fire('pointerdown'); advance(10); for (const f of W.blur || []) f({}); advance(10); crossTo(390); advance(700); }
 else if (SCEN === 'no-press') { crossTo(390); advance(300); }
+else if (SCEN === 'form-asks') { const placed = () => globalThis.__fwPlaced || 0, dlg = Object.assign(el('dialog'), { offsetWidth: 480, offsetHeight: 300 }), root = Object.assign(el('root2'), { querySelector: (q) => (q === ':scope > .dialog' ? dlg : null) });
+  const h2 = globalThis.__fwHost.open({ id: 'f2', title: 'F2' }), n0 = placed(); h2.adopt(root); h2.bind({ dismiss() {}, closed() {} }); advance(40); const n1 = placed(); dlg.offsetHeight = 420; h2.refit(); out.asked = { f2: h2.mode(), opened: n1 - n0, grown: placed() - n1 }; }
 else if (SCEN === 'noform-held') { fire('pointerdown'); advance(20); crossTo(390); advance(200); out.at200 = { vc: app._vc, log: log.slice() }; fire('pointerup'); advance(500); }
 else if (SCEN === 'code-open-held') { fire('pointerdown'); advance(20); crossTo(390); advance(200); const h2 = globalThis.__fwHost.open({ id: 'f2', title: 'F2', opener: 'system' }); h2.adopt(el('root2')); out.atOpen = { f1: h.mode(), f2: h2.mode(), vc: app._vc, log: log.slice() }; advance(300); out.held = { f1: h.mode(), f2: h2.mode(), log: log.slice() }; fire('pointerup'); advance(700); out.f2 = h2.mode(); }
 else if (SCEN === 'wall-steps-back') { fire('pointerdown'); fire('pointerup'); wallOffset -= 60000; advance(50); crossTo(390); advance(600); }
@@ -606,6 +608,9 @@ process.exit(0);
   ok(gateOf(firstOk(B)) && gateOf(B.held) && B.held.mode === 'window' && !B.held.log.some((x) => /setPhoneMode|refit/.test(x)) && B.mode === 'sheet',
     `RED-able (r20 — b4271577f built the phone around the form window under the held press): a press DOWN, the viewport crosses into the phone tier ⇒ while it is down nothing moves and no phone rule runs (${J(B.held)}); the press UP ⇒ the crossing, the forms first — ${J(B.log)}`, B);
   ok(gateOf(firstOk(N)) && N.mode === 'sheet', `no press anywhere ⇒ the crossing as it always was: the forms first (${J(N.log)})`, N);
+  // 主开发 r19322: a toast that stood where the form's window comes to stand leaves its row of buttons: the window asks for the toasts' place as it takes its size
+  const ask = (r) => !!r.asked && r.asked.f2 === 'window' && r.asked.opened > 0 && r.asked.grown > 0, FA = scenOf(fwCopy, vsCopy, 'form-asks'), FAred = scenOf(swap(fwCopy, [['        placeToastsSoon();', '        ;']]), vsCopy, 'form-asks');
+  ok(gateOf(!FA.threw) && verdictOf(ask(FA)) && gateOf(!FAred.threw) && !!FAred.asked && FAred.asked.f2 === 'window' && FAred.asked.opened === 0 && FAred.asked.grown === 0, `a form's window asks for the toasts' place anew when it opens and when it grows (${J(FA.asked)}). RED (without that line): it never does (${J(FAred.asked)})`, { FA, FAred });
   const RT = scenOf(fwCopy, vsCopy, 'round-trip'), RV = scenOf(fwCopy, vsCopy, 'reverse-trip');
   ok(!RT.threw && RT.mode === 'window' && RT.vc === 'desktop' && RT.width === 1280 && !RV.threw && RV.phone === 'sheet' && RV.mode === 'sheet' && RV.vc === 'compact' && RT.pending === 0 && RV.pending === 0,
     `RED-able (r20 — b4271577f: every form a SHEET on a 1280 px desktop after the round trip): desktop → phone → desktop inside one held press ⇒ the form a ${RT.mode} on the ${RT.width} px ${RT.vc}; phone → desktop → phone ⇒ a ${RV.mode} on the ${RV.vc} — ONE retry re-hosts to what the viewport IS, nothing left pending (${RT.pending}, ${RV.pending})`, { RT, RV });
