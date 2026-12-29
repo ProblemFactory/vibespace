@@ -21107,6 +21107,7 @@ export default {
   "Some changes have not been saved since {time}: the drive that holds VibeSpace's data does not take them. They are saved when it does.": "从 {time} 起，有些改动还没有保存：存放 VibeSpace 数据的磁盘不接受写入。恢复后会自动保存。",
   "network drive::Some changes have not been saved since {time}: the drive that holds VibeSpace's data does not take them. They are saved when it does.": "从 {time} 起，有些改动还没有保存：存放 VibeSpace 数据的网盘不接受写入。恢复后会自动保存。",
   "Some changes have not been saved since {time}: the drive that holds VibeSpace's data is full. They are saved when there is room again.": "从 {time} 起，有些改动还没有保存：存放 VibeSpace 数据的磁盘已满。腾出空间后会自动保存。",
+  "Some changes have not been saved since {time}: VibeSpace is not allowed to write to its own data folder. They are saved when it is.": "从 {time} 起，有些改动还没有保存：VibeSpace 没有写入自己数据文件夹的权限。有了权限后会自动保存。",
   "network drive::Some changes have not been saved since {time}: the drive that holds VibeSpace's data is full. They are saved when there is room again.": "从 {time} 起，有些改动还没有保存：存放 VibeSpace 数据的网盘已满。腾出空间后会自动保存。",
   "Files not saved yet: {n}. Do not restart VibeSpace before they are.": "还有 {n} 个文件没有保存，保存完之前请不要重启 VibeSpace。",
 };

@@ -535,9 +535,21 @@ process.exit(0);   // the witness's own beat would hold the child open; its last
       const { S, w, heard, c, put } = rig(SWm, tag);
       try { put('no-folder/x.json', 'x', { name: 'x.write' }); await until(() => w.stats().every((s) => s.failures === 1), 5000); c.t += 60; await until(() => heard.length >= 1, 5000); S.holdUntil('a.json'); put('a.json', 'a'); await until(() => S.applied('a.json').length, 5000); c.t += 60; await until(() => heard.length >= 2, 5000); return heard.map((h) => `${h.files} ${h.why}`); } finally { S.unhold('a.json'); try { w.stop(); } catch { } }
     };
-    const anyNo = writerCopy('taken-any-no', [[' || (bad.length === untaken.files.size ? bad[0] : null);', ' || bad[0];']]), [gn, gr] = await Promise.all([gone(SW, 'gone'), anyNo ? gone(anyNo, 'gone-red') : null]);
+    const anyNo = writerCopy('taken-any-no', [[' || (bad.length === files.length ? bad[0] : null);', ' || bad[0];']]), [gn, gr] = await Promise.all([gone(SW, 'gone'), anyNo ? gone(anyNo, 'gone-red') : null]);
     ok(J(gn) === J(['1 refused ENOENT', '2 no answer']), 'F10 the folder of one was removed, and later the drive goes away: «refused ENOENT» alone, then «no answer» for both', gn);
     ok(gateOf(gr) && gr[1] === '2 refused ENOENT', 'F10 RED CONTROL (whichever no came first): the drive that is away is told as a folder that is gone', gr);
+    // of one folder's files alone (row B-e5ba): a mailbox may be kept on another drive, and that drive's no is no word of the one that holds the data
+    const folders = async (SWm, tag) => {
+      const { S, w, heard, c, put } = rig(SWm, tag), dir = path.join(path.dirname(S.path), '..'), own = path.join(dir, 'data'), of = (x) => (x ? `${x.files} ${x.why} ${x.sinceMs - WALL}` : 'none');
+      try {
+        for (const d of ['data', 'mail']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+        S.failOn('cursor.json', true); put('mail/cursor.json', 'x'); await until(() => w.stats().every((s) => s.failures === 1), 5000); c.t += 60; await until(() => heard.length >= 1, 5000); const mail = `${of(w.notTaken())} / ${of(w.notTaken(own))}`;
+        S.holdUntil('list.json'); put('data/list.json', 'y'); await until(() => S.applied('list.json').length, 5000); c.t += 60; await until(() => heard.some((h) => h.files === 2), 5000); return [mail, `${of(w.notTaken())} / ${of(w.notTaken(own))}`];
+      } finally { try { w.stop(); } catch { } }
+    };
+    const every = writerCopy('taken-every', [['under === null ? () => true : (f) => f.startsWith(path.resolve(under) + path.sep)', '() => true']]), [fo, foRed] = await Promise.all([folders(SW, 'folders'), every ? folders(every, 'folders-red') : null]);
+    ok(J(fo) === J(['1 refused 1000 / none', '2 refused 1000 / 1 no answer 1060']), 'F10 asked for one folder: a file elsewhere is none of it, and its own count, its own reason and its own time stand', fo);
+    ok(gateOf(foRed) && foRed[0] === '1 refused 1000 / 1 refused 1000', 'F10 RED CONTROL (every file counted): another drive\'s no is told of this folder', foRed);
     // «no answer» becomes «refused»: the drive comes back, and it is full. The count and the time stand; who listens hears the reason, for that is what a person can cure
     const turns = async (SWm, tag, bound) => {
       const { S, w, heard, c, put } = rig(SWm, tag); w.onNotTaken(() => { throw new Error('a listener of this suite'); });

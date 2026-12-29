@@ -742,6 +742,8 @@ class App {
       refreshStoreHolds();   // B-225b R7: a hold said — or lifted — while this page was away (its word never arrives)
       refreshHeldLists().catch(() => { });   // B-f276 unit B (r3212 must 1): the held lists re-read at every reconnect — a lift's one broadcast may have gone out while this page was away
       refreshDataDrive(fetchJson);   // row B-e5ba: the same for the drive's line
+      if (!this._vncAvailable) this._probeVncAvailability();   // the doors a page asks for once: it may have failed while the hub restarted, or while the drive was away (the socket never dropped then)
+      try { this._probeDesktopApps?.(); } catch { }
       // user-state too (2.223.4 — the userW names/stars/archives blackout):
       // a boot-time fetch that failed during a restart window left the tab
       // permanently stateless; reconnect re-applies the authoritative copy.
@@ -760,7 +762,6 @@ class App {
     this.ws.onStateChange((connected) => {
       if (!connected) { this._reconnectQueue.reset(); return; }
       this._checkBundleFreshness(); // stale-bundle tab after a server update → one-shot reload
-      if (!this._vncAvailable) this._probeVncAvailability(); // may have failed during a restart-window page load
       this._askAgain();
       for (const [winId, session] of this.sessions) {
         if (session instanceof TerminalSession && session.sessionId) {
@@ -2821,7 +2822,7 @@ class App {
     fetchJson('/api/vnc/status').then((d) => {
       // fetchJson resolves null/undefined on HTTP errors — treat as a failed
       // probe (retry), not as "server says unavailable".
-      if (d == null) throw new Error('probe failed');
+      if (d == null || d.code === 'storage_drive_away') throw new Error('probe failed');   // (row B-e5ba: the drive's word in the place of an answer is none)
       // B-323e follow (r2030 (3c)): a lookup that got NO REPLY is not «not installed» — the Desktop entry stays (opening it looks
       // again and says why), the picker's local row says it, and the probe asks again on the same back-off as a failed one
       this._vncLookup = d.lookup === 'no-reply' ? 'no-reply' : null;

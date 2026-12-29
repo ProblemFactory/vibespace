@@ -796,6 +796,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd||'')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&withStatus=1${hostId ? `&host=${encodeURIComponent(hostId)}${byAgent ? '&by=agent' : ''}` : ''}${forkAtUuid ? `&untilUuid=${encodeURIComponent(forkAtUuid)}` : ''}${hostId ? '' : `&historyFloor=${HISTORY_FLOOR}`}`, askInit({ byItself: asksByItself(winInfo, this) }))
               .then(r => r.json())
               .then(data => {
+                if (data && data.code === 'storage_drive_away') Object.assign(data, { notLoaded: data.code, storageHung: true });   // row B-e5ba: the drive's word in the place of its history: said where it stands, and asked again, never a blank window
                 if (chatView._firstPageLate?.(data)) return;   // B-1309 step A: the socket attached again meanwhile, and what it drew stands
                 chatView._ofAgent = !!hostId && data.byAgent === true;   // B-1309 step A: whose page it is drawn from, told before the draw (which asks for its map)
                 if (data.messages?.length) chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined);   // E8 cut (ii): where the hub's list begins

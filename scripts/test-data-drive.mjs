@@ -4,6 +4,8 @@
 //     ends it, with from when to when, and that goes some minutes later; a fault of the drive's is no answer; a machine that slept is no drive that was away
 //     while it is away a page's question gets an answer in the drive's place, one that has begun, an agent's and one about another machine are left alone, and what a handler says too late
 //     goes nowhere; the same question again takes no second thread. RED: the guard without its list of what stands there
+//     a hub that was held itself blames no drive; a question that has a bound and words of its own, and is not about that drive (a file on another one, a sign-in's landing, a vendor's
+//     search), gets its own answer after four seconds; a handler that ends in an error too late closes nobody's connection; each with its red copy
 //   ② the words (src/lib/data-drive-line.js): the two sentences, the day where it was not today, a network drive's own word in Chinese and Japanese
 //   ③ the page's own files (src/server/page-files.js): from the disk while it answers, a new build seen at once; from memory while it does not, whole: the page, what it names, the fonts;
 //     nobody waits twice; one look is out; a build that is under way, and a set past its bound, are not kept. The same where the drive says no at once, where a mount answers out of its
@@ -19,7 +21,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), { ok, report } = checker(), ROOT = scratchDir('data-drive'), J = JSON.stringify;
 const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; }, turn = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -30,9 +32,9 @@ const DD = require(path.join(REPO, 'src/server/data-drive.js'));
 const clocks = () => { const c = { wall: Date.UTC(2026, 11, 1, 12, 0, 0), steady: 1000, timers: [] }; return Object.assign(c, { set: (fn, ms) => { const t = { fn, at: c.steady + ms, off: false }; c.timers.push(t); return t; }, clear: (t) => { t.off = true; },
   go: async (ms) => { const to = c.steady + ms; for (;;) { const t = c.timers.filter((x) => !x.off && x.at <= to).sort((a, b) => a.at - b.at)[0]; if (!t) break; t.off = true; c.wall += t.at - c.steady; c.steady = t.at; t.fn(); await turn(); } c.wall += to - c.steady; c.steady = to; await turn(); }, sleep: (ms) => { c.wall += ms; } }); };
 const NOT_THERE = () => Promise.reject(Object.assign(new Error('not there'), { code: 'ENOENT' }));
-function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod = DD } = {}) {
+function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod = DD, table = async () => { throw new Error('no such table'); } } = {}) {
   const c = clocks(), told = [], asks = []; let answer = NOT_THERE;
-  const w = Mod.create({ dataDir: '/made-up/data', tell: (v) => told.push(JSON.parse(J(v))), verdict, writer, stat: (p) => { asks.push(p); return answer(p); }, now: () => c.wall, steady: () => c.steady, set: c.set, clear: c.clear, log: { warn() { } } });
+  const w = Mod.create({ dataDir: '/made-up/data', tell: (v) => told.push(JSON.parse(J(v))), verdict, writer, stat: (p) => { asks.push(p); return answer(p); }, table, land: async (p) => p, now: () => c.wall, steady: () => c.steady, set: c.set, clear: c.clear, log: { warn() { } } });
   return { w, c, told, asks, from: (fn) => { answer = fn; } };
 }
 {
@@ -59,11 +61,23 @@ function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod 
 }
 
 {
+  // THE HUB ITSELF STOOD STILL for twenty-five seconds, and the drive had answered: a timer that is due runs before that answer is read
+  const SRC0 = fs.readFileSync(path.join(REPO, 'src/server/data-drive.js'), 'utf8'), MH = mutantCopies('data-drive-held', REPO), copy = (tag, from, to) => MH.load('src/server/data-drive.js', anchored(SRC0, from, to, tag), tag);
+  const due = (c) => { for (const t of c.timers.filter((x) => !x.off && x.at <= c.steady)) { t.off = true; t.fn(); } }, still = (c) => { c.wall += 25e3; c.steady += 25e3; };
+  const held = async (Mod) => { const { w, c, told, from } = watch({ Mod }), g = gate(); w.start(); await turn(); from(() => g.p.then(NOT_THERE)); await c.go(10e3); still(c); due(c); g.open(); await turn(); await c.go(100); w.stop(); return told.length; };
+  const h = await held(DD), hRed = await held(copy('no-turn-more', '    if (!sure) { say = later(() => isAway(true), 0); return; }', '    void 0;'));
+  ok(h === 0, 'a hub that stood still over a look reads the answer that lies there before it says anything: no drive was away', h); ok(hRed === 2, 'RED CONTROL: said at once: «away», and a moment later «it answers again»', hRed);
+  // …and at a start: the first look is asked for, and the start's own work goes on for as long before it is sent
+  const starts = async (Mod) => { const { w, c, told, from } = watch({ Mod }), g = gate(); from(() => g.p.then(NOT_THERE)); w.start(); still(c); await turn(); await c.go(100); const n = told.length; g.open(); await turn(); w.stop(); return n; };
+  const s = await starts(DD), sRed = await starts(copy('from-the-asking', 'if (first && first.unsent) { first = { at: now(), steady: steady() }; say = later(isAway, sayAfterMs); }', 'if (first && first.unsent) { first.unsent = false; say = later(isAway, sayAfterMs - (steady() - first.steady)); }'));
+  ok(s === 0 && sRed === 1, 'a look counts from the instant it was sent (RED: from the instant it was asked for: a drive that has had no question yet is away)', { s, sRed });
+}
+{
   // WHAT IS NOT SAVED: the store writer's fact, heard when it moves, read when a page asks
-  let fact = null, hear = null; const { w, c, told } = watch({ writer: { notTaken: () => fact, onNotTaken: (fn) => { hear = fn; return () => { hear = null; }; } } });
+  let fact = null, hear = null, asked = null; const { w, c, told } = watch({ writer: { notTaken: (under) => { asked = under; return fact; }, onNotTaken: (fn) => { hear = fn; return () => { hear = null; }; } } });
   const early = hear; w.start(); await turn(); await c.go(30e3); const quiet = told.length;
   fact = { files: 3, sinceMs: 77, why: 'no answer' }; hear(fact); fact = { files: 2, sinceMs: 77, why: 'refused', code: 'ENOSPC' }; hear(fact); const live = w.view(); fact = null; hear(null);
-  ok(early === null && quiet === 0 && J(told.map((v) => v.unsaved)) === J([{ files: 3, since: 77, why: 'no answer' }, { files: 2, since: 77, why: 'refused', code: 'ENOSPC' }, null]) && J(live.unsaved) === J(told[1].unsaved) && told.every((v) => v.away === null), 'what the store writer says of the files that are not saved goes to the pages as it moves, beside the look: that drive answers', { told, live });
+  ok(early === null && quiet === 0 && J(told.map((v) => v.unsaved)) === J([{ files: 3, since: 77, why: 'no answer' }, { files: 2, since: 77, why: 'refused', code: 'ENOSPC' }, null]) && J(live.unsaved) === J(told[1].unsaved) && told.every((v) => v.away === null) && asked === '/made-up/data', 'what the store writer says of the files that are not saved, asked of the data folder\'s alone, goes to the pages as it moves, beside the look: that drive answers', { told, live, asked });
   w.stop(); ok(hear === null, '…and a watch that has ended hears it no more');
 }
 {
@@ -75,28 +89,62 @@ function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod 
   app.get(['/api/late', '/api/hosts/h-1/slow'], async (req, res) => { await g.p; res.json({ late: 'far' }); });
   app.get('/api/slow', async (req, res) => { runs++; await g.p; try { res.set('X-Late', '1'); res.status(200).json({ late: true }); late.push('said'); } catch (e) { crashed = e; } });
   app.get('/api/file-late', async (req, res) => { await g.p; res.sendFile('/made-up/none', (e) => late.push(e ? e.code : 'sent')); });
+  app.get('/api/zip-late', async (req, res) => { res.set('Content-Type', 'application/zip'); res.set('Content-Disposition', 'attachment; filename="made.zip"'); await g.p; res.end('late'); });
   app.get('/api/begun', async (req, res) => { res.write('one '); await g.p; res.end('two'); });
   app.post('/api/slow', async (req, res) => { await g.p; res.json({ late: 'post' }); });
   const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const agent = new http.Agent({ keepAlive: true, maxSockets: 1 }), port = srv.address().port;
-  const get = (p, { method = 'GET', own = false } = {}) => new Promise((res, rej) => { const q = http.request({ host: '127.0.0.1', port, path: p, method, agent: own ? undefined : agent }, (r) => { let b = ''; r.on('data', (d) => { b += d; }); r.on('end', () => res({ status: r.statusCode, body: b, late: r.headers['x-late'] || null })); }); q.on('error', rej); q.end(); });
-  const seen = {}, note = (k, p) => { p.then((r) => { seen[k] = r; }, (e) => { seen[k] = { error: e.message }; }); return p; }, landed = () => new Promise((r) => setTimeout(r, 60));
-  w.start(); await turn(); note('slow', get('/api/slow')); note('behind', get('/api/known')); note('agent', get('/api/agent/slow', { own: true })); note('begun', get('/api/begun', { own: true })); note('post', get('/api/slow', { method: 'POST', own: true })); note('host', get('/api/slow?host=h-1', { own: true })); note('named', get('/api/hosts/h-1/slow', { own: true })); note('file', get('/api/file-late', { own: true })); await landed();
+  const get = (p, { method = 'GET', own = false } = {}) => new Promise((res, rej) => { const q = http.request({ host: '127.0.0.1', port, path: p, method, agent: own ? undefined : agent }, (r) => { let b = ''; r.on('data', (d) => { b += d; }); r.on('end', () => res({ status: r.statusCode, body: b, late: r.headers['x-late'] || null, as: `${r.headers['content-type'] || ''} ${r.headers['content-disposition'] || ''}` })); }); q.on('error', rej); q.end(); });
+  // (`landed`: the loopback's own time, for what must NOT have come; what must come is waited for: `here`)
+  const seen = {}, note = (k, p) => { p.then((r) => { seen[k] = r; }, (e) => { seen[k] = { error: e.message }; }); return p; }, landed = () => new Promise((r) => setTimeout(r, 60)), here = (...ks) => untilFact(() => ks.every((k) => seen[k]), `the answers to ${ks.join(', ')}`);
+  w.start(); await turn(); note('slow', get('/api/slow')); note('behind', get('/api/known')); note('agent', get('/api/agent/slow', { own: true })); note('begun', get('/api/begun', { own: true })); note('post', get('/api/slow', { method: 'POST', own: true })); note('host', get('/api/slow?host=h-1', { own: true })); note('named', get('/api/hosts/h-1/slow', { own: true })); note('file', get('/api/file-late', { own: true })); note('zip', get('/api/zip-late', { own: true })); await landed();
   await c.go(9e3); await landed(); const well = Object.keys(seen);
-  const d = gate(); from(() => d.p.then(NOT_THERE)); await c.go(1e3); await c.go(20e3); await landed();
+  const d = gate(); from(() => d.p.then(NOT_THERE)); await c.go(1e3); await c.go(20e3); await here('slow', 'behind', 'file', 'zip'); await landed();
   const s1 = seen.slow || {}, body = s1.body ? JSON.parse(s1.body) : {};
   ok(well.length === 0 && s1.status === 503 && body.code === 'storage_drive_away' && Number.isFinite(body.since) && /does not answer/.test(body.error) && !!seen.behind && seen.behind.status === 200, 'a page\'s question that waits for the drive holds its connection while nobody knows; the moment the drive is known to be away it is answered in its place, and the one behind it on that connection comes through', { well, slow: s1, behind: seen.behind });
   ok(!seen.agent && !seen.begun && !seen.post && !seen.host && !seen.named, 'left alone: an agent\'s, one whose answer has begun, one that changes something, and one about another machine', Object.keys(seen));
-  const ran = runs; note('again', get('/api/slow')); await landed(); ok(!!seen.again && seen.again.status === 503 && runs === ran, 'the same question once more, its handler still at the drive: answered at the door, and no second one stands there', { again: seen.again, ran, runs });
-  const t = get('/api/late'); note('second', t); await landed(); await c.go(2e3); await landed(); const early = !!seen.second; await c.go(1e3); await landed();
+  ok(seen.zip.status === 503 && /^application\/json/.test(seen.zip.as) && !/attachment/.test(seen.zip.as) && JSON.parse(seen.zip.body).code === 'storage_drive_away', 'the word goes out as itself, not under the name and the type its handler had set for a file', seen.zip);
+  const ran = runs; note('again', get('/api/slow')); await here('again'); ok(!!seen.again && seen.again.status === 503 && runs === ran, 'the same question once more, its handler still at the drive: answered at the door, and no second one stands there', { again: seen.again, ran, runs });
+  const t = get('/api/late'); note('second', t); await landed(); await c.go(2e3); await landed(); const early = !!seen.second; await c.go(1e3); await here('second');
   ok(!early && !!seen.second && seen.second.status === 503, 'and one that is asked while it is away waits two and a half seconds, no longer', { early, second: seen.second });
   const n = get('/api/known'); const quick = await n; ok(quick.status === 200 && JSON.parse(quick.body).known === true, 'what the hub knows by heart is answered as ever', quick);
-  from(NOT_THERE); g.open(); d.open(); await landed(); await landed();
+  from(NOT_THERE); g.open(); d.open(); await here('begun', 'agent', 'post'); await untilFact(() => late.filter((x) => x === 'said').length >= 2 && late.includes('ECONNABORTED'), 'what the handlers say too late');
   ok(late.filter((x) => x === 'said').length >= 2 && late.includes('ECONNABORTED') && !!seen.file && seen.file.status === 503 && crashed === null && seen.slow.late === null && !!seen.begun && seen.begun.body === 'one two' && !!seen.agent && seen.agent.status === 200 && !!seen.post && seen.post.status === 200, 'the drive is back: what the handlers say too late goes nowhere and breaks nothing, the others get their answer', { late, crashed: crashed && crashed.message, begun: seen.begun, agent: seen.agent, post: seen.post });
   const after = await get('/api/slow'); ok(after.status === 200 && JSON.parse(after.body).late === true && runs === ran + 1, '…and that connection serves on, to its handler again', { after, runs });
   w.stop(); agent.destroy(); srv.close();
 }
 
+{
+  // A HANDLER THAT ENDS IN AN ERROR, too late: express closes the connection of an answer that has begun, and by then the browser asks for something else on it
+  const rides = async (Mod) => {
+    const express = require('express'), { w, c, from } = watch({ Mod }), app = express(), g = gate(), d = gate(); app.set('env', 'test'); app.use((req, res, next) => w.guard(req, res, next));
+    app.get('/api/fails-late', async (req, res, next) => { await g.p; next(new Error('of this leg')); }); app.get('/api/behind', async (req, res) => { res.write('one '); await g.p; await turn(); res.end('two'); });
+    const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    const get = (p, begun = null) => new Promise((res) => { const q = http.get({ host: '127.0.0.1', port: srv.address().port, path: p, agent }, (r) => { let b = ''; r.on('data', (x) => { b += x; if (begun) begun(); }); r.on('end', () => res(`${r.statusCode} ${b.slice(0, 7)}`)); r.on('error', (e) => res(e.code)); }); q.on('error', (e) => res(e.code)); });
+    try { w.start(); await turn(); from(() => d.p.then(NOT_THERE)); await c.go(10e3); await c.go(21e3); let first = null; get('/api/fails-late').then((x) => { first = x; }); for (let i = 0; i < 400 && !first; i++) { await new Promise((r) => setTimeout(r, 5)); await c.go(500); }
+      const on = gate(), behind = get('/api/behind', () => on.open()); await on.p; g.open(); return `${String(first).slice(0, 3)}, ${await behind}`; } finally { d.open(); w.stop(); agent.destroy(); srv.close(); }
+  };
+  const SRC2 = fs.readFileSync(path.join(REPO, 'src/server/data-drive.js'), 'utf8'), r = await rides(DD), rRed = await rides(mutantCopies('data-drive-rides', REPO).load('src/server/data-drive.js', anchored(SRC2, "if (req) res.once('finish',", "if (false) res.once('finish',", 'the socket stays its own'), 'socket-stays'));
+  ok(r === '503, 200 one two', 'a handler that fails once its page has the word closes nothing: what the browser asked behind it on that connection comes whole', r); ok(rRed === '503, ECONNRESET', 'RED CONTROL: its connection is closed under the next answer', rRed);
+}
+{
+  // LEFT ALONE: a question that has a bound and words of its own and is not about that drive has its own answer, here after four seconds, while the drive is away
+  const TABLE = async () => '21 1 8:1 / / rw - ext4 /dev/made-up rw\n36 21 0:40 / /made-up/data rw - nfs4 far:/data rw\n';
+  const four = async (urls, { Mod = DD, table = TABLE } = {}) => {
+    const { w, c, from } = watch({ Mod, table }), g = gate(), got = []; w.start(); await turn(); await c.go(10e3); from(() => g.p.then(NOT_THERE)); await c.go(31e3);
+    urls.forEach((url, i) => { const res = { headersSent: false, set() { }, removeHeader() { }, once() { }, status(n) { got[i] = n; return res; }, json() { res.headersSent = true; return res; } }; w.guard({ method: 'GET', originalUrl: url, query: Object.fromEntries(new URL('http://x' + url).searchParams) }, res, () => c.set(() => { if (!res.headersSent) { res.headersSent = true; got[i] = 200; } }, 4e3)); });
+    await c.go(5e3); w.stop(); g.open(); await turn(); return got.join();
+  };
+  const ALONE = ['/api/files?path=/srv/big', '/api/file/stat?path=/srv/big&du=1', '/api/file/excel?path=/srv/a.xlsx', '/api/file/raw?path=/srv/a.png', '/api/download?path=/srv/a.iso', '/api/download-zip?path=/srv/big', '/api/archive/list?path=/srv/a.tar.gz', '/api/dir-complete?path=/srv/b&bases=["/srv"]', '/api/home-folders', '/api/files', '/api/files?path=/made-up/data-of-mine',
+    '/api/channels/oauth/cb/made?code=1', '/api/channels/search/full?q=a', '/api/apps/search?q=a', '/api/browser/builds/available?lists=older'];
+  const ITS = ['/api/sessions', '/api/files?path=/made-up/data', '/api/files?path=/made-up/data/notes', '/api/files?path=/srv/../made-up/data/x', '/api/archive/list?path=/made-up/data/a.tar', '/api/dir-complete?path=b&bases=["/made-up/data/x"]', '/api/filesystems?path=/srv/big', '/api/channels/oauth/status'], all = (n, k) => Array(n).fill(k).join();
+  const SRC3 = fs.readFileSync(path.join(REPO, 'src/server/data-drive.js'), 'utf8'), cut = mutantCopies('data-drive-alone', REPO).load('src/server/data-drive.js', anchored(anchored(SRC3, 'ELSEWHERE.test(url) || ', '', 'every road of somebody else'), '!row.paths || row.paths.some(onIt);', 'true;', 'every path'), 'cuts-all');
+  const a = await four(ALONE), its = await four(ITS), aRed = await four(ALONE, { Mod: cut });
+  ok(a === all(ALONE.length, 200), 'a listing, a folder\'s size, a workbook, a download, an archive on another drive, the home\'s folders, a sign-in\'s landing, a vendor\'s search: each has its own answer after four seconds', a);
+  ok(its === all(ITS.length, 503), '…and a path on the data folder\'s own mount, by whichever name, waits no longer than any other question of the page', its);
+  ok(aRed === all(ALONE.length, 503), 'RED CONTROL: with that taken out every one of them is told that the drive with the data does not answer', aRed);
+  const none = await four(['/api/files?path=/srv/big', '/api/files?path=/made-up/x'], { table: async () => { throw new Error('no such table'); } }); ok(none === '200,503', 'no table of mounts (macOS): what lies in the folder VibeSpace is installed in is taken to be on that drive', none);
+}
 {
   // ONE OF A KIND STANDS AT THE DRIVE: a page that is loaded again and again takes no thread more each time
   const reloads = async (Mod, { known = 31e3, gone = 0, wait = 4e3, answers = 0 } = {}) => {   // `gone`: the page is left after so long, without its answer · `answers`: its handler has one by itself, so much later
@@ -106,7 +154,7 @@ function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod 
   };
   const SRC1 = fs.readFileSync(path.join(REPO, 'src/server/data-drive.js'), 'utf8'), one = await reloads(DD), five = await reloads(mutantCopies('data-drive-guard', REPO).load('src/server/data-drive.js', anchored(SRC1, '    if (standing.has(url) && silent()) return void instead(res);\n', '', 'no list of what stands there'), 'no-list'));
   ok(one.stood === 1 && one.codes === '503,503,503,503,503', 'five loads while the drive is away: each question is answered, and one of its kind stands at the drive', one); ok(five.stood === 5, 'RED CONTROL: without that list each load leaves one more there', five);
-  const EARLY = { known: 10e3, gone: 1, wait: 1e3 }, quick = await reloads(DD, EARLY), quickRed = await reloads(mutantCopies('data-drive-guard', REPO).load('src/server/data-drive.js', anchored(SRC1, 'if (!res.headersSent && (away || first)) later(', 'if (false) later(', 'who leaves is forgotten'), 'who-leaves'), EARLY);
+  const EARLY = { known: 10e3, gone: 1, wait: 1e3 }, quick = await reloads(DD, EARLY), quickRed = await reloads(mutantCopies('data-drive-guard', REPO).load('src/server/data-drive.js', anchored(SRC1, 'if (!res.headersSent && (away || first) && itsOwn(row)) later(', 'if (false) later(', 'who leaves is forgotten'), 'who-leaves'), EARLY);
   ok(quick.stood === 3 && quick.codes === '503,503', 'a person who reloads every second before anybody knows: from two and a half seconds on no load leaves one more there', quick); ok(quickRed.stood === 5, 'RED CONTROL: a page that left is forgotten, and its handler with it: one more each time', quickRed);
   const OWN = { gone: 1, wait: 1e3, answers: 2e3 }, own = await reloads(DD, OWN), ownRed = await reloads(mutantCopies('data-drive-guard', REPO).load('src/server/data-drive.js', anchored(SRC1, 'Math.max(0, answerMs - (steady() - row.at))', '0', 'who leaves counts at once'), 'at-once'), OWN);
   ok(own.stood === 5 && own.codes === '', 'a question that has its answer after two seconds (the list of conversations): the page that left before it takes it from nobody', own); ok(ownRed.codes.includes('503'), 'RED CONTROL: who leaves counts at once: the next page is refused what the hub knows', ownRed);
@@ -122,14 +170,26 @@ console.log('② THE WORDS');
   const old = L.driveWords({ away: { since: at(23, 50, 0) } }, now); ok(/Nov 30/.test(old) && old.includes(PT.stampAt(at(23, 50, 0), { words: true, now })), 'since yesterday: with the day', old);
   const u = (o) => ({ files: 3, since: at(14, 5), why: 'refused', ...o }), T = ' Files not saved yet: 3. Do not restart VibeSpace before they are.', say = (v) => L.driveWords({ away: null, back: null, ...v }, now);
   const S1 = `Some changes have not been saved since ${hm(14, 5)}: the drive that holds VibeSpace's data does not take them. They are saved when it does.`, S2 = `Some changes have not been saved since ${hm(14, 5)}: the drive that holds VibeSpace's data is full. They are saved when there is room again.`;
-  const said = { gone: say({ away: { since: at(14, 3) }, unsaved: u({ why: 'no answer' }) }), no: say({ unsaved: u({ code: 'EROFS' }) }), full: say({ unsaved: u({ code: 'ENOSPC' }) }), quota: say({ unsaved: u({ code: 'EDQUOT' }) }), hangs: say({ unsaved: u({ why: 'no answer' }) }), lands: say({ back: { from: at(14, 3), to: at(14, 37) }, unsaved: u({ why: 'no answer' }) }), still: say({ back: { from: at(14, 3), to: at(14, 37) }, unsaved: u({ code: 'ENOSPC' }) }) };
+  const said = { gone: say({ away: { since: at(14, 3) }, unsaved: u({ why: 'no answer' }) }), no: say({ unsaved: u({ code: 'EROFS' }) }), full: say({ unsaved: u({ code: 'ENOSPC' }) }), quota: say({ unsaved: u({ code: 'EDQUOT' }) }), owner: say({ unsaved: u({ code: 'EACCES' }) }), hangs: say({ unsaved: u({ why: 'no answer' }) }), lands: say({ back: { from: at(14, 3), to: at(14, 37) }, unsaved: u({ why: 'no answer' }) }), still: say({ back: { from: at(14, 3), to: at(14, 37) }, unsaved: u({ code: 'ENOSPC' }) }) };
   ok(said.gone === away + T && said.lands === back + T, 'while files are not saved, the drive\'s own sentence says how many, and that a restart comes too early; just back, until they have landed', said);
   ok(said.no === S1 + T && said.hangs === S1 + T && said.full === S2 + T && said.quota === S2 + T && said.still === S2 + T, 'a drive that answers and takes no change has its own sentence, a full one says what cures it', said);
+  const S3 = `Some changes have not been saved since ${hm(14, 5)}: VibeSpace is not allowed to write to its own data folder. They are saved when it is.`; ok(said.owner === S3 + T, 'a file that VibeSpace may not write is no word of the drive', said.owner);
   const nf = u({ code: 'ENOENT' }); ok(say({ unsaved: nf }) === null && say({ away: { since: at(14, 3) }, unsaved: nf }) === away && say({ back: { from: at(14, 3), to: at(14, 37) }, unsaved: nf }) === back, 'files whose folder was removed: that never ends while the hub runs, so nothing is said of a restart, and no line stands for it');
   ok(J([{ away: { since: 5 } }, { away: { since: 5 }, unsaved: null }, { away: null, back: { from: 5, to: 9 } }, { away: null }, null].map((v) => L.noteDataDrive(v))) === J([false, false, true, false, false]), 'the page is told once that the drive is back, and asks again then');
+  // an answer that was on its way while a frame came is older than the frame; of two answers the one to the later ask counts
+  const late = []; for (const say of [(v) => L.noteDataDrive(v), (v) => L.refreshDataDrive(async () => v)]) { L.noteDataDrive(null); let come; const first = L.refreshDataDrive(() => new Promise((r) => { come = r; })); await say({ away: { since: 5 }, unsaved: { files: 2, since: 5, why: 'no answer' } }); const said = L.driveSaysUnsaved(); come({ away: null, unsaved: null }); await first; late.push(said && L.driveSaysUnsaved() && L.noteDataDrive({ away: null })); }
+  ok(J(late) === '[true,true]', 'an answer to the page\'s first question that comes behind a newer word changes nothing: the drive is still away', late);
+  const CL = mutantCopies('data-drive-line', REPO), LR = await import(pathToFileURL(CL.write('src/lib/data-drive-line.js', anchored(fs.readFileSync(path.join(REPO, 'src/lib/data-drive-line.js'), 'utf8'), 'was !== frames || n < taken', 'false', 'whatever comes last'), 'last-wins', { esm: true })).href);
+  let come; const first = LR.refreshDataDrive(() => new Promise((r) => { come = r; })); LR.noteDataDrive({ away: { since: 5 } }); come({ away: null }); await first; ok(LR.noteDataDrive({ away: null }) === false, 'RED CONTROL: whatever comes last is believed: the line is gone while the drive is away');
+  // ONE OF THE TWO STANDING LINES SPEAKS of files that are not saved: the drive's, with the cause and how many; the strip of single stores keeps what is its own
+  const SH = await import(path.join(REPO, 'src/lib/store-held.js')), strip = () => SH.unsavedSaidHere().map((x) => x.file).join(); SH.noteStoreUnsaved({ file: 'layouts.json', code: 'ENOSPC', since: 5 }); SH.noteStoreUnsaved({ file: 'layout-history', code: 'ENOSPC', since: 5, lost: 2 });
+  const alone = strip(); L.noteDataDrive({ away: null, unsaved: { files: 3, since: 5, why: 'refused', code: 'ENOSPC' } }); const beside = strip(); L.noteDataDrive(null); const again = strip(); SH.noteStoreSaved('layouts.json'); SH.noteStoreSaved('layout-history');
+  ok(alone === 'layouts.json,layout-history' && beside === 'layout-history' && again === alone, 'a full drive is said by its own line; the strip names what the storage refused where that line says nothing, and in any case the rollback points that are lost', { alone, beside, again });
   const D = {}; for (const l of ['zh', 'ja']) D[l] = (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default;
   const K = ["The drive that holds VibeSpace's data has not answered since {time}. Conversations wait until it does; your changes are saved then.", 'The drive answers again. It was away from {from} to {to}.', "Some changes have not been saved since {time}: the drive that holds VibeSpace's data does not take them. They are saved when it does.", "Some changes have not been saved since {time}: the drive that holds VibeSpace's data is full. They are saved when there is room again."];
   ok(K.every((k) => /磁盘/.test(D.zh[k]) && /网盘/.test(D.zh[`network drive::${k}`]) && /ディスク/.test(D.ja[k]) && /ネットワークドライブ/.test(D.ja[`network drive::${k}`])), 'Chinese and Japanese have both, and call a network drive one only where it is one', K.map((k) => [D.zh[k], D.zh[`network drive::${k}`]]));
+  const W = "The drive that holds VibeSpace's data does not answer. Try again when it does.", O = 'Some changes have not been saved since {time}: VibeSpace is not allowed to write to its own data folder. They are saved when it is.';
+  ok(/磁盘/.test(D.zh[W]) && /ディスク|ドライブ/.test(D.ja[W]) && /权限/.test(D.zh[O]) && /権限/.test(D.ja[O]) && [D.zh[O], D.ja[O]].every((x) => x.includes('{time}')), 'the word that stands in the place of an answer, and the one of a file that may not be written, in both', [D.zh[W], D.ja[W], D.zh[O], D.ja[O]]);
   ok(typeof I.tc === 'function' && ['zh', 'ja'].every((l) => /\{n\}/.test(D[l]['Files not saved yet: {n}. Do not restart VibeSpace before they are.'])), 'the page\'s own words, and the number of files in both');
 }
 
@@ -143,23 +203,36 @@ function folder() {
   put('../node_modules/@xterm/xterm/css/xterm.css', '.xterm{}'); return { pub, put };
 }
 // THE DISK off the loop: every call under a folder of these legs waits while `away`
-const raw = {}, disk = { away: null, out: 0, peak: 0, fault: '', cache: false };   // `fault`: it says no at once, by that code; `cache`: a name that is there is answered while the rest waits, as a mount does
-for (const n of ['stat', 'readFile']) { raw[n] = fs.promises[n]; fs.promises[n] = async function (p, ...a) { if (disk.fault && String(p).startsWith(ROOT)) throw Object.assign(new Error('the drive\'s own'), { code: disk.fault }); if (!disk.away || !String(p).startsWith(ROOT) || (disk.cache && n === 'stat' && fs.existsSync(p))) return raw[n].call(this, p, ...a); disk.out++; disk.peak = Math.max(disk.peak, disk.out); try { await disk.away.p; } finally { disk.out--; } return raw[n].call(this, p, ...a); }; }
+const raw = {}, disk = { away: null, out: 0, peak: 0, fault: '', cache: false, during: null };   // `fault`: it says no at once, by that code; `cache`: a name that is there is answered while the rest waits, as a mount does
+for (const n of ['stat', 'readFile']) { raw[n] = fs.promises[n]; fs.promises[n] = async function (p, ...a) { if (disk.fault && String(p).startsWith(ROOT)) throw Object.assign(new Error('the drive\'s own'), { code: disk.fault }); if (!disk.away || !String(p).startsWith(ROOT) || (disk.cache && n === 'stat' && fs.existsSync(p))) { const said = await raw[n].call(this, p, ...a); if (disk.during) disk.during(n, p); return said; } disk.out++; disk.peak = Math.max(disk.peak, disk.out); try { await disk.away.p; } finally { disk.out--; } return raw[n].call(this, p, ...a); }; }
+const cbStat = fs.stat; fs.stat = function (p, ...a) { if (!disk.away || !String(p).startsWith(ROOT)) return cbStat.call(this, p, ...a); disk.away.p.then(() => cbStat.call(this, p, ...a)); };   // (the static door asks so)
 const goes = () => { disk.away = gate(); disk.peak = 0; }, comes = async () => { const g = disk.away; disk.away = null; g.open(); await diskAnswered(); };
 const v = (html, name) => (new RegExp(`/${name.replace('.', '\\.')}\\?v=(\\d+)`).exec(html) || [])[1] || null;
 {
-  const { pub, put } = folder(), waits = [], pf = PF.create(pub, { boundMs: 40, later: (fn, ms) => { waits.push(ms); return setTimeout(fn, ms); } }); await pf.take();
+  const { pub, put } = folder(), waits = [], pf = PF.create(pub, { later: (fn) => { waits.push(fn); return fn; }, clear() { } }); await pf.take();   // the bound lies in the leg's hand: it passes where the leg says so
   const a = await pf.page(); fs.utimesSync(path.join(pub, 'bundle.js'), 5e8, 5e8); put('bundle.js', 'the second build'); fs.utimesSync(path.join(pub, 'bundle.js'), 6e8, 6e8);
-  const b = await pf.page(); await untilFact(() => pf.facts().bytes > 0, 'the set'); await diskAnswered();
+  const b = await pf.page(); await pf.take();   // (the set that this page asked for)
   ok(!!v(a, 'bundle.js') && v(b, 'bundle.js') === String(6e8 * 1000) && a !== b && /src="\/not-built\.js"/.test(b) && !!v(b, 'xterm.css'), 'each asset wears its own stamp, a new build is seen by the next page, and a file that is not there is named as it stands', { a: v(a, 'bundle.js'), b: v(b, 'bundle.js') });
-  goes(); waits.length = 0; const c = await pf.page(), first = waits.length, d = await pf.page(), second = waits.length - first;
+  goes(); waits.length = 0; const asked = pf.page(); await turn(); const first = waits.length; waits.forEach((passes) => passes()); const c = await asked, d = await pf.page(), second = waits.length - first;
   ok(c === b && d === b, 'the drive is away: the same page, with the stamps of the build that is kept', { c: v(c, 'bundle.js') });
   ok(first === 1 && second === 0 && pf.facts().late && disk.peak === 1, 'the first one waits for its look until the bound, the next one not at all, and one look is out', { first, second, peak: disk.peak, facts: pf.facts() });
   await comes(); put('bundle.js', 'the third build'); fs.utimesSync(path.join(pub, 'bundle.js'), 7e8, 7e8); ok(v(await pf.page(), 'bundle.js') === String(7e8 * 1000), 'it answers again: the disk\'s own is served, and the build of meanwhile seen');
 }
 {
-  const { pub } = folder(), pf = PF.create(pub, { boundMs: 40 }); goes(); const none = await pf.page(); await comes(); ok(none === null, 'a drive that never answered since the start: nothing is kept, and the page says so by its absence, as before');
-  const big = PF.create(pub, { boundMs: 40, mostBytes: 10, log: { warn() { } } }); await big.take(); ok(big.facts().kept === 0, 'a set past its bound is not kept', big.facts());
+  // NOTHING IS KEPT YET (the first moments after a start) and the drive takes its time: the page comes late and whole. RED: a bound there too, and what the browser got was the raw file
+  const early = async (Mod) => { const { pub } = folder(), pf = Mod.create(pub, { later: (fn) => { process.nextTick(fn); return null; }, clear() { } }); goes(); let said; const p = pf.page().then((x) => { said = x; }); await turn(20); const waits = said === undefined; await comes(); await p; return `${waits ? 'waits' : 'answered'}, ${said ? (v(said, 'bundle.js') ? 'whole' : 'raw') : 'nothing'}`; };
+  const e = await early(PF), eRed = await early(mutantCopies('data-drive-early', REPO).load('src/server/page-files.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/page-files.js'), 'utf8'), "await (set ? within('page', readPage) : look('page', readPage))", "await within('page', readPage)", 'a bound with nothing kept'), 'bound-with-nothing'));
+  ok(e === 'waits, whole' && eRed === 'answered, nothing', 'a page asked for before any set is kept waits for the drive and comes with its stamps (RED: a bound there leaves the raw file)', { e, eRed });
+  const { pub } = folder(), big = PF.create(pub, { boundMs: 40, mostBytes: 10, log: { warn() { } } }); await big.take(); ok(big.facts().kept === 0, 'a set past its bound is not kept', big.facts());
+}
+
+{
+  // A BUILD THAT IS UNDER WAY while the set is read: a file that moves under its own read, and one that moves behind it, before the last one is read
+  const SRC2 = fs.readFileSync(path.join(REPO, 'src/server/page-files.js'), 'utf8'), MB = mutantCopies('data-drive-build', REPO), copy = (tag, a) => MB.load('src/server/page-files.js', anchored(SRC2, a, '', tag), tag);
+  const built = async (Mod, when) => { const { pub, put } = folder(), pf = Mod.create(pub, { log: { warn() { } } }); disk.during = (n, p) => { if (n === when[0] && String(p).endsWith(when[1])) { disk.during = null; put('bundle.js', 'the next build, half of it'); fs.utimesSync(path.join(pub, 'bundle.js'), 9e8, 9e8); } }; try { await pf.take(); } finally { disk.during = null; } return pf.facts().kept; };
+  const UNDER = ['readFile', 'bundle.js'], BEHIND = ['stat', 'made.svg'], u1 = await built(PF, UNDER), b1 = await built(PF, BEHIND), whole = await built(PF, ['stat', 'no such file']);
+  const u2 = await built(MB.load('src/server/page-files.js', anchored(anchored(SRC2, '      if (after.mtimeMs !== before.mtimeMs || after.size !== before.size || body.length !== after.size) return false;\n', '', 'its own read'), '    for (const [name, f] of files) if (stampOf(await fs.promises.stat(at(name))) !== f.stamp) return null;', '    void 0;', 'the second look'), 'no-look'), UNDER), b2 = await built(copy('one-look', '    for (const [name, f] of files) if (stampOf(await fs.promises.stat(at(name))) !== f.stamp) return null;'), BEHIND);
+  ok(u1 === 0 && b1 === 0 && whole === 6, 'a set is one build or it is not kept: a file that moves while it is read, and one that moves before the last file is read', { u1, b1, whole }); ok(u2 === 6 && b2 === 6, 'RED CONTROL: without those looks each is kept, two builds in one', { u2, b2 });
 }
 
 {
@@ -181,7 +254,7 @@ console.log('④ THE STATIC DOOR');
 {
   const { pub } = folder(), express = require('express'), SP = require(path.join(REPO, 'src/server/static-public.js')), app = express(); app.use(SP.create(pub)); app.use((req, res) => res.status(404).end('none'));
   const srv = await new Promise((r) => { const s = http.createServer(app).listen(0, '127.0.0.1', () => r(s)); });
-  const get = (p, headers = {}) => new Promise((resolve, reject) => { http.get({ host: '127.0.0.1', port: srv.address().port, path: p, headers }, (res) => { let t = ''; res.on('data', (x) => { t += x; }); res.on('end', () => resolve({ status: res.statusCode, text: t, etag: res.headers.etag, type: res.headers['content-type'], at: res.headers.location || null })); }).on('error', reject); });
+  const get = (p, headers = {}) => new Promise((resolve, reject) => { http.get({ host: '127.0.0.1', port: srv.address().port, path: p, headers }, (res) => { let t = ''; res.on('data', (x) => { t += x; }); res.on('end', () => resolve({ status: res.statusCode, text: t, etag: res.headers.etag, type: res.headers['content-type'], keep: res.headers['cache-control'], modified: res.headers['last-modified'], at: res.headers.location || null })); }).on('error', reject); });
   try {
     await PF.of(pub).take(); const own = String(Math.floor(fs.statSync(path.join(pub, 'bundle.js')).mtimeMs)), ASKS = [`/bundle.js?v=${own}`, '/fonts.css', '/fonts/Made-400-latin.woff2', '/brand/made.svg'];
     const well = []; for (const p of ASKS) well.push(await get(p));
@@ -203,7 +276,7 @@ console.log('④ THE STATIC DOOR');
     ok(seen.length === 1, 'RED CONTROL: the stamp asked as the release\'s door did stands on the thread, and is counted', seen);
   } finally { srv.close(); }
 }
-for (const n of Object.keys(raw)) fs.promises[n] = raw[n];
+for (const n of Object.keys(raw)) fs.promises[n] = raw[n]; fs.stat = cbStat;
 
 console.log('⑤ A WINDOW THAT IS OPENED');
 {
@@ -216,6 +289,36 @@ console.log('⑤ A WINDOW THAT IS OPENED');
   };
   const a = await asks(require(path.join(REPO, 'src/session-store.js'))), b = await asks(mutantCopies('data-drive-copies', REPO).load('src/session-store.js', anchored(fs.readFileSync(path.join(REPO, 'src/session-store.js'), 'utf8'), '{ copies: false }) || await copyOf(claudeSessionId);', '{ copies: true });', 'the copies on the thread'), 'on-the-thread'));
   ok(a.loop === 0 && a.beside === 1 && a.copy === `h-1/${ID}.jsonl`, 'the copies\' folder is asked beside the thread, and a copy is found there', a); ok(b.loop === 1 && b.beside === 0, 'RED CONTROL: as it stood, on the thread', b);
+  // …and that folder gives no answer: «no answer yet» is not «no copy», and whoever then reads the conversation on the thread does not ask it there
+  const silent = async (SS, id) => {
+    const was = { s: fs.readdirSync, d: fs.promises.readdir, t: globalThis.setTimeout }, g = gate(), far = (p) => /remote-jsonl$/.test(String(p)); let loop = 0; const says = (l) => `${l.notLoaded ? 'not loaded' : 'empty'}${l.storageHung ? ', its storage' : ''}`;
+    fs.readdirSync = function (p, ...x) { if (far(p)) { loop++; return []; } return was.s.call(this, p, ...x); }; fs.promises.readdir = async function (p, ...x) { if (far(p)) { await g.p; return []; } return was.d.call(this, p, ...x); };
+    globalThis.setTimeout = (fn, ms, ...x) => was.t(fn, ms === 2000 ? 1 : ms, ...x);   // (the look's bound)
+    try { await SS.warmSessionJsonlAsync(id, path.join(ROOT, 'nowhere')); const first = `${says(SS.parseSessionJsonl(id, path.join(ROOT, 'nowhere')))} ${loop}`; g.open(); await turn(20); return `${first} | ${says(SS.parseSessionJsonl(id, path.join(ROOT, 'nowhere')))}`; } finally { g.open(); fs.readdirSync = was.s; fs.promises.readdir = was.d; globalThis.setTimeout = was.t; }
+  };
+  const SS1 = fs.readFileSync(path.join(REPO, 'src/session-store.js'), 'utf8'), c = await silent(require(path.join(REPO, 'src/session-store.js')), ID.replace('d00d', 'd00e')), d = await silent(mutantCopies('data-drive-late', REPO).load('src/session-store.js', anchored(SS1, 'const late = copiesLate > 0,', 'const late = false,', 'no answer is no copy'), 'late-is-none'), ID.replace('d00d', 'd00f'));
+  ok(c === 'not loaded, its storage 0 | empty', 'a folder of copies that gives no answer: the conversation is not loaded, its storage is named, and the thread never asks it; once it has answered, there is none', c); ok(d === 'empty 1 | empty', 'RED CONTROL: taken for «no copy»: asked on the thread, and an empty conversation', d);
+}
+
+console.log('⑥ THE DOORS A PAGE ASKS FOR ONCE');
+{
+  // whether there are apps here, and a desktop: asked at the page's load. The drive's word is no answer: their own pauses run, and the drive's return asks them again (the socket never dropped)
+  const APP = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8'), LAUNCH = fs.readFileSync(path.join(REPO, 'src/lib/desktop-app-launcher.js'), 'utf8'), cutOf = (src, re, what) => { const m = re.exec(src); if (!m) throw new Error(`ANCHOR: ${what}`); return m[1]; };
+  const doors = async ({ app = APP, launch = LAUNCH } = {}) => {
+    let away = true; const pauses = [], button = { style: { display: 'none' } }, AWAY = { error: 'said', code: 'storage_drive_away' }, answers = { '/api/vnc/status': { available: true }, '/api/desktop/apps': { availability: { backend: 'made-up' } } }, asked = [];
+    const fetchJson = async (url) => { asked.push(url); return away ? AWAY : answers[url] || null; }, later = (fn, ms) => { pauses.push(ms); }, page = new Function('fetchJson', 'document', 'setTimeout', `return { ${cutOf(app, /(\n  _probeVncAvailability\(attempt = 0\) \{[\s\S]*?\n  \}\n)/, 'the desktop\'s probe')} };`)(fetchJson, { getElementById: () => button }, later);
+    page.settings = { get: () => undefined }; page._desktopAppsAvailable = false;
+    new Function('fetchJson', 'app', 'setTimeout', cutOf(launch, /(\n  const probe = \(attempt = 0\) => \{[\s\S]*?\n  \};\n  probe\(\);\n  app\._probeDesktopApps = [^\n]*\n)/, 'the apps\' probe'))(fetchJson, page, later); page._probeVncAvailability(); await turn();
+    const state = () => `desktop ${page._vncAvailable ? 'shown' : 'hidden'}, apps ${page._desktopAppsAvailable ? 'shown' : page._desktopAppsKnown ? 'none here' : 'not known'}`, during = `${state()}, ${pauses.filter((ms) => ms === 3000).length} asked again later`;
+    away = false; new Function('fetchJson', 'refreshStoreHolds', 'refreshHeldLists', 'refreshDataDrive', cutOf(app, /this\._askAgain = \(\) => \{([\s\S]*?)\n    \};/, 'what a page asks again')).call(page, fetchJson, () => { }, async () => { }, () => { }); await turn();
+    return { during, back: `${state()}${button.style.display === '' ? '' : ', no button'}` };
+  };
+  const at = await doors(), CODE = " || d.code === 'storage_drive_away'", asAnswer = await doors({ app: anchored(APP, CODE, '', 'the word as an answer'), launch: anchored(anchored(LAUNCH, CODE, '', 'the word as an answer'), "if (m && m.code === 'storage_drive_away') throw new Error('probe failed'); ", '', 'nor that of the machines') });
+  ok(at.during === 'desktop hidden, apps not known, 2 asked again later' && at.back === 'desktop shown, apps shown', 'a page loaded while the drive is away does not take its word for «no»; when the drive is back both doors are there', at);
+  ok(asAnswer.during === 'desktop hidden, apps none here, 0 asked again later', 'RED CONTROL: the word read as an answer: «no apps here», and nobody asks again', asAnswer);
+  const forgot = await doors({ app: anchored(anchored(APP, '      if (!this._vncAvailable) this._probeVncAvailability();   // the doors', '      // the doors', 'the desktop is not asked again'), '      try { this._probeDesktopApps?.(); } catch { }\n', '', 'nor the apps') });
+  ok(forgot.back === 'desktop hidden, apps not known, no button', 'RED CONTROL: two that are not among what a page asks again: gone until the next load', forgot);
+  ok(/if \(noteDataDrive\(msg\)\) this\._askAgain\?\.\(\);/.test(APP), 'the drive\'s return is what asks again');
 }
 clearInterval(up);
 report();

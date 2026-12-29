@@ -6,7 +6,9 @@
 //     a build without a restart is seen by the next page, as before.
 //   · WHERE THAT LOOK HAS NO ANSWER WITHIN `BOUND_MS`, or comes back with a fault of the drive's (a mount whose program died says so at once), the kept set answers, for this request and for every one behind it until the look comes back: ONE look is out at a
 //     time, whatever is asked, so a drive that is away holds one thread of the pool and no page waits twice.
-//   · THE SET IS ONE BUILD: it is replaced whole, once every file of it was read and stood still while it was read; the page from memory names the stamps of the
+//   · WHILE NO SET IS KEPT (the first moments after a start) the page waits for its look without a bound, as it always did: what stood in its place would be the raw file, without
+//     its stamps and its headers, off the same drive.
+//   · THE SET IS ONE BUILD: it is replaced whole, once every file of it was read and stood still while all of it was read; the page from memory names the stamps of the
 //     kept files, never of others.
 //   · THE BOUND: `MOST_BYTES` for the whole set. A set past it is not kept, and that is said once: a reload then waits for the drive, as before.
 // What is loaded later (the diagrams, the viewers' own programs) is not in it: it comes when the drive does.
@@ -45,9 +47,9 @@ function create(publicDir, { boundMs = BOUND_MS, mostBytes = MOST_BYTES, againMs
     if (!set || html !== set.html || [...stamps].some(([name, v]) => v != null && (set.files.get(name) || {}).stamp !== v)) take();
     return { html, stamps };
   }
-  /** THE PAGE: what the disk holds now, else the kept one → its text, or null: neither (the caller goes on as for a file that is not there) */
+  /** THE PAGE: what the disk holds now, else the kept one → its text, or null: no such file, or the drive said no and nothing is kept (the caller goes on as for a file that is not there) */
   async function page() {
-    let seen = null; try { seen = await within('page', readPage); } catch (e) { if (!isFault(e)) return null; }   // no such file, or not readable: as before
+    let seen = null; try { seen = await (set ? within('page', readPage) : look('page', readPage)); } catch (e) { if (!isFault(e)) return null; }   // no such file, or not readable: as before
     if (seen) return stamped(seen.html, (name) => seen.stamps.get(name));
     return set ? stamped(set.html, (name) => (set.files.get(name) || {}).stamp) : null;
   }
@@ -68,6 +70,7 @@ function create(publicDir, { boundMs = BOUND_MS, mostBytes = MOST_BYTES, againMs
     if (css) for (const [, name] of css.body.toString('utf-8').matchAll(FONT)) { try { if (!files.has(name) && !(await read(name))) return null; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } }
     const marks = await fs.promises.readdir(at('brand')).catch((e) => { if (e && e.code === 'ENOENT') return []; throw e; });
     for (const name of marks) if (/^[\w.-]+\.svg$/.test(name) && !(await read(`brand/${name}`))) return null;
+    for (const [name, f] of files) if (stampOf(await fs.promises.stat(at(name))) !== f.stamp) return null;   // a build that landed between two of them: a set of two builds
     tooLarge = false;
     return { html, files };
   }

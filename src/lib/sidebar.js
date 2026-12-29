@@ -1,5 +1,5 @@
 import { Resizer } from './resizer.js';
-import { agoText, escHtml, createPopover, hostStateChip, sessionMatchesFilter, showContextMenu, showToast } from './utils.js';
+import { agoText, escHtml, createPopover, hostStateChip, sessionMatchesFilter, showContextMenu, showToast, driveAwayWords } from './utils.js';
 import { t as tr } from './i18n.js';
 import { BACKEND_META, createAgentKindIcon, createBackendIcon, getAgentKindMeta, getBackendMeta, getSessionKey, AGENT_KIND_FILTER_KEY, agentKindFilterAtLoad, passesAgentKindFilter, agentKindsIn, accountBound } from './agent-meta.js';
 import { installSidebarState } from './sidebar-state.js';
@@ -1279,7 +1279,7 @@ class Sidebar {
         // (empty↔full flicker under sustained lag). Keep the last good
         // snapshot and MARK it stale instead.
         if (!res.ok || !data || data.error || !Array.isArray(data.sessions)) {
-          pollErr = data?.error || `${res.status} ${res.statusText || 'session list unavailable'}`;
+          pollErr = data?.code === 'storage_drive_away' ? driveAwayWords() : data?.error || `${res.status} ${res.statusText || 'session list unavailable'}`;
         } else {
           sessions = data.sessions;
           rescuesAnswer = data.rescues && typeof data.rescues === 'object' ? data.rescues : null;   // 主开发 r10125 (iii): a rescue running or just ended

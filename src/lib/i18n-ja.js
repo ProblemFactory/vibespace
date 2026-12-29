@@ -21106,6 +21106,7 @@ export default {
   "Some changes have not been saved since {time}: the drive that holds VibeSpace's data does not take them. They are saved when it does.": "{time} から、一部の変更がまだ保存されていません。VibeSpace のデータがあるディスクが書き込みを受け付けていません。受け付けるようになると自動で保存されます。",
   "network drive::Some changes have not been saved since {time}: the drive that holds VibeSpace's data does not take them. They are saved when it does.": "{time} から、一部の変更がまだ保存されていません。VibeSpace のデータがあるネットワークドライブが書き込みを受け付けていません。受け付けるようになると自動で保存されます。",
   "Some changes have not been saved since {time}: the drive that holds VibeSpace's data is full. They are saved when there is room again.": "{time} から、一部の変更がまだ保存されていません。VibeSpace のデータがあるディスクに空きがありません。空きができると自動で保存されます。",
+  "Some changes have not been saved since {time}: VibeSpace is not allowed to write to its own data folder. They are saved when it is.": "{time} から、一部の変更がまだ保存されていません。VibeSpace に自分のデータフォルダーへ書き込む権限がありません。権限が戻ると自動で保存されます。",
   "network drive::Some changes have not been saved since {time}: the drive that holds VibeSpace's data is full. They are saved when there is room again.": "{time} から、一部の変更がまだ保存されていません。VibeSpace のデータがあるネットワークドライブに空きがありません。空きができると自動で保存されます。",
   "Files not saved yet: {n}. Do not restart VibeSpace before they are.": "まだ保存されていないファイルが {n} 件あります。保存が終わるまで VibeSpace を再起動しないでください。",
 };

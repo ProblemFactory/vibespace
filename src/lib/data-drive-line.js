@@ -1,7 +1,8 @@
 // THE DRIVE THAT HOLDS VIBESPACE'S DATA DOES NOT ANSWER: SAID ON EVERY PAGE (row B-e5ba, cure 2, 主开发 r18781, lane hub-loop-stalls). ONE standing line, in the place of
 // the page's other standing lines (the first children of #main-wrapper; the phone too), as long as it is so, and once when it is over: then the same line says from when to when,
 // until the hub takes it back some minutes later. A drive that answers and takes no change (full, read-only) has a sentence of its own there, and either says how many files are
-// not saved yet: a restart before they are loses them. No press in it, and no toast. The hub knows it from memory (src/server/data-drive.js): GET /api/data-drive at the
+// not saved yet: a restart before they are loses them. What it says of files that are not saved, the strip of single stores (src/lib/store-held.js) leaves out: one of the two
+// speaks. No press in it, and no toast. The hub knows it from memory (src/server/data-drive.js): GET /api/data-drive at the
 // page's load and at each reconnect, a `data-drive` frame when it changes. The times are the person's own clock, with the day where it was not today.
 import { t, tc } from './i18n.js';
 import { UI_ICONS } from './icons.js';
@@ -26,6 +27,7 @@ export function driveWords(view, now = Date.now()) {
     const time = clock(v.unsaved.since, now);
     if (/^(ENOSPC|EDQUOT)$/.test(v.unsaved.code || '')) return and(v.net ? tc('network drive', "Some changes have not been saved since {time}: the drive that holds VibeSpace's data is full. They are saved when there is room again.", { time })
       : t("Some changes have not been saved since {time}: the drive that holds VibeSpace's data is full. They are saved when there is room again.", { time }), v.unsaved);
+    if (/^(EACCES|EPERM)$/.test(v.unsaved.code || '')) return and(t('Some changes have not been saved since {time}: VibeSpace is not allowed to write to its own data folder. They are saved when it is.', { time }), v.unsaved);   // a file's owner or its rights: no word of the drive
     return and(v.net ? tc('network drive', "Some changes have not been saved since {time}: the drive that holds VibeSpace's data does not take them. They are saved when it does.", { time })
       : t("Some changes have not been saved since {time}: the drive that holds VibeSpace's data does not take them. They are saved when it does.", { time }), v.unsaved);
   }
@@ -36,11 +38,19 @@ export function driveWords(view, now = Date.now()) {
   return null;
 }
 
-let last = null;
-/** → true: it was away and answers again, so what the page asked meanwhile is to be asked once more */
-export function noteDataDrive(view) { const back = !!(last && last.away) && !(view && view.away); last = view || null; draw(); return back; }
-/** what the hub knows now: at the load and at a reconnect (its frame may have gone out while this page was away) */
-export function refreshDataDrive(fetchJson) { return Promise.resolve(fetchJson('/api/data-drive')).then((v) => { if (v && !v.error) noteDataDrive(v); }).catch(() => { /* the next reconnect asks again */ }); }
+let last = null, frames = 0, asks = 0, taken = 0; const hears = new Set();
+function take(view) { const back = !!(last && last.away) && !(view && view.away); last = view || null; draw(); for (const fn of hears) { try { fn(); } catch (e) { console.warn('[data-drive] who hears of the line failed', e); } } return back; }
+/** the hub's frame → true: it was away and answers again, so what the page asked meanwhile is to be asked once more */
+export function noteDataDrive(view) { frames++; return take(view); }
+/** what the hub knows now: at the load and at a reconnect (its frame may have gone out while this page was away). An answer that comes behind a frame, or behind the answer to a later ask, is older than what
+ *  the page knows, and is dropped */
+export function refreshDataDrive(fetchJson) {
+  const was = frames, n = ++asks;
+  return Promise.resolve(fetchJson('/api/data-drive')).then((v) => { if (!v || v.error || was !== frames || n < taken) return; taken = n; take(v); }).catch(() => { /* the next reconnect asks again */ });
+}
+/** does the line say how many files are not saved (the strip of single stores then leaves them out); `fn` hears when what the hub says has moved */
+export const driveSaysUnsaved = () => owes(last && last.unsaved);
+export const onDriveWord = (fn) => { hears.add(fn); return () => hears.delete(fn); };
 
 function draw() {
   if (typeof document === 'undefined') return;

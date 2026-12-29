@@ -152,4 +152,4 @@ function zipReply(child, res, { base = 'archive', notice = null } = {}) {
   if (replyGone(res)) left(); else res.on('close', left);   // gone while the folder was still being found: its archive is not made
 }
 
-module.exports = { fileReader, endsWithReply, replyGone, zipReply, zipLeftOut, zipSaid, zipLeftOutWords, ZIP_WORDS, ZIP_LEFT_OUT };
+module.exports = { fileReader, endsWithReply, replyGone, dropBodyHeaders, zipReply, zipLeftOut, zipSaid, zipLeftOutWords, ZIP_WORDS, ZIP_LEFT_OUT };

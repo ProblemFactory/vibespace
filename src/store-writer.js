@@ -882,26 +882,28 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  once that change is on disk (or its store is gone), and it is OVER when none is left: not at the first landing. Said in the journal
    *  at its begin and at its end; `onNotTaken` hears the begin, the end (null), and between them what moved, one look every
    *  NOT_TAKEN_EVERY_MS (`takenMs: null`, a suite's: no look). `why`: «no answer» (a write is out), or «refused» where the storage's own no came back for one of them, with its code
-   *  (a full disk is a thing a person can cure): refused goes first. A folder exchanged for another one has its own word (onFolder) and is not counted; the exit has its own line */
+   *  (a full disk is a thing a person can cure): refused goes first. A folder exchanged for another one has its own word (onFolder) and is not counted; the exit has its own line.
+   *  `notTaken(under)`: of the files under that folder alone, since the first of them (who words it as that folder's drive: a mailbox may be kept on another one) */
   let untaken = null, takenTimer = null, toldTaken = 'null'; const takenHooks = new Set();   // toldTaken: the fact as the listeners heard it last
   /** what is no loss to tell a person of: gone, not ready yet, made again at the next start, or in a refused folder */
   const noneOwed = (s) => !s || s.forgotten || s.later || s.rederived || folderHeld(s);
   /** a write the STORAGE failed (never bytes its store could not make, nor a write that is final: refused for its lock or a file that appeared) */
   function driveFailed(s, since, err) { const n = s.failures; fail(s, since, err); if (s.failures > n && err.code !== 'EBYREF' && err.code !== 'EPIECE') { s.failingCode = codeOf(err); if (s.failingSince == null) { s.failingSince = now(); watchTaken(); } } }
   function onNotTaken(fn) { if (typeof fn === 'function') takenHooks.add(fn); return () => takenHooks.delete(fn); }
-  const notTaken = () => {
-    if (!untaken || !untaken.files.size) return null;
+  const notTaken = (under = null) => {
+    const its = under === null ? () => true : (f) => f.startsWith(path.resolve(under) + path.sep), files = untaken ? [...untaken.files.keys()].filter(its) : []; if (!files.length) return null;
     // ENOENT comes last, and only where it is every one's: a file whose folder was removed fails for as long as the hub lives, and its reader must be able to tell that from a drive
-    const bad = [...untaken.files.keys()].map((f) => stores.get(f)).filter((s) => s && s.failingSince != null), no = bad.find((s) => s.failingCode !== 'ENOENT') || (bad.length === untaken.files.size ? bad[0] : null);
-    return { files: untaken.files.size, sinceMs: untaken.sinceMs, why: no ? 'refused' : 'no answer', ...(no ? { code: no.failingCode } : {}) };   // the code held beside failingSince: a door's own bound that passes says why IT is not on disk, and takes no code away
+    const bad = files.map((f) => stores.get(f)).filter((s) => s && s.failingSince != null), no = bad.find((s) => s.failingCode !== 'ENOENT') || (bad.length === files.length ? bad[0] : null);
+    const first = under === null ? untaken.began : Math.max(untaken.began, Math.min(...[...untaken.first].filter(([f]) => its(f)).map(([, at]) => at)));   // (`first`: of every file of it, also one that has landed since: the time stands)
+    return { files: files.length, sinceMs: untaken.sinceMs + first - untaken.began, why: no ? 'refused' : 'no answer', ...(no ? { code: no.failingCode } : {}) };   // the code held beside failingSince: a door's own bound that passes says why IT is not on disk, and takes no code away
   };
   function watchTaken(ms = takenMs ? takenMs.after : 0) { if (!takenMs || takenTimer || stopped || exiting) return; takenTimer = setTimeout(lookTaken, Math.max(1, ms)); takenTimer.unref?.(); }
   function lookTaken() {
     takenTimer = null; if (stopped || exiting) return;
-    const t = now(), files = new Set(); let from = Infinity, next = Infinity;
+    const t = now(), files = new Map(); let from = Infinity, next = Infinity;   // files: each with the instant it began at
     const old = (at) => { if (t - at >= takenMs.after) return true; next = Math.min(next, at + takenMs.after - t); return false; };
     const out = (c) => !!c.inflight && !jobEnded(c);   // one that ended in its cells is home: this loop stood still, and its answer is still to be read
-    const add = (at, names) => { for (const n of names) if (!noneOwed(stores.get(n))) { files.add(n); from = Math.min(from, at); } };
+    const add = (at, names) => { for (const n of names) if (!noneOwed(stores.get(n))) { files.set(n, Math.min(at, files.get(n) ?? at)); from = Math.min(from, at); } };
     for (const l of LANES) {
       for (const x of (l.sidelined || [])) if (out(x) && !x.inflight.unlink && old(x.inflight.startedAt)) add(x.inflight.startedAt, [x.inflight.name]);
       if (!out(l) || !old(l.inflight.startedAt)) continue;
@@ -911,9 +913,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     }
     for (const s of stores.values()) if (s.failingSince != null && (s.dirty || holder(s.file)) && old(s.failingSince)) add(s.failingSince, [s.file]);   // its retry out: still one
     const begins = !untaken && files.size > 0;
-    if (begins) untaken = { began: from, sinceMs: wall() - (t - from), files: new Map(), landed: 0, other: 0 };
+    if (begins) untaken = { began: from, sinceMs: wall() - (t - from), files: new Map(), first: new Map(), landed: 0, other: 0 };
     if (untaken) {
-      for (const f of files) untaken.files.set(f, stores.get(f).version);
+      for (const [f, at] of files) { untaken.files.set(f, stores.get(f).version); if (!untaken.first.has(f)) untaken.first.set(f, at); }
       for (const [f, v] of untaken.files) { const s = stores.get(f); const landed = !!s && s.writtenVersion >= v; if (landed || noneOwed(s) || (!s.dirty && !holder(f))) { untaken.files.delete(f); untaken[landed ? 'landed' : 'other']++; } }
       const n = untaken.files.size, u = untaken, count = (k) => `${k} file${k === 1 ? '' : 's'}`;
       if (begins) { const names = [...u.files.keys()].map((f) => storeWordOf(stores.get(f))), more = names.length - 3; say(`[store-write] ${count(n)} hold${n === 1 ? 's' : ''} changes the storage has not taken since ${new Date(u.sinceMs).toTimeString().slice(0, 5)} (${names.slice(0, 3).join(', ')}${more > 0 ? ` and ${more} more` : ''}) — kept in memory, written when it answers; a process ended before that loses them`); }

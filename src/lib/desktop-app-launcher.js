@@ -620,22 +620,22 @@ export function installDesktopAppLauncher(app) {
   // Layer 0 apps (owner D4): the file explorer's "Install this package…" on a .deb — THE plan, on the machine that holds it
   app.openDebInstall = ({ host = null, path = '' } = {}) => openDebInstall(app, { hostId: host || 'local', label: host || null }, { path });
 
-  // Probed at startup AND on every ws reconnect (the Desktop button's lesson:
+  // Probed at startup AND with everything a page asks again (the Desktop button's lesson:
   // a page loaded during a restart window must self-heal without an F5).
   const probe = (attempt = 0) => {
     fetchJson('/api/desktop/apps').then(async (d) => {
-      if (d == null) throw new Error('probe failed');
+      if (d == null || d.code === 'storage_drive_away') throw new Error('probe failed');   // (row B-e5ba: the drive's word in the place of an answer is none: asked again, never «no apps here»)
       let ok = !!(d.availability && d.availability.backend);
       // lane C2: no display backend HERE but a paired machine that could run apps (or take the install rung) — the
       // entry stays reachable (the dialog greys what cannot run and offers "Install xpra on <machine>…")
-      if (!ok) { const m = await fetchJson('/api/desktop/machines'); ok = !!(m && Array.isArray(m.machines) && m.machines.some((x) => x.hostId !== 'local' && x.code !== 'no_x11')); }
+      if (!ok) { const m = await fetchJson('/api/desktop/machines'); if (m && m.code === 'storage_drive_away') throw new Error('probe failed'); ok = !!(m && Array.isArray(m.machines) && m.machines.some((x) => x.hostId !== 'local' && x.code !== 'no_x11')); }
       app._desktopAppsAvailable = ok;
       app._desktopAppsKnown = true; // the probe ANSWERED (Settings: an unanswered probe hides nothing — settings-view.js)
       app._applyChromeSettings?.();
     }).catch(() => { if (attempt < 5) setTimeout(() => probe(attempt + 1), [3000, 8000, 20000, 45000, 90000][attempt]); });
   };
   probe();
-  app.ws.onStateChange?.((connected) => { if (connected && !app._desktopAppsAvailable) probe(); });
+  app._probeDesktopApps = () => { if (!app._desktopAppsAvailable) probe(); };   // at every reconnect and when the drive with the data is back (app.js _askAgain)
 }
 
 // ── lane stream-mic-road: 「安装虚拟麦克风」 + its uninstall door — the plan's facts above its commands (PURE words) ──

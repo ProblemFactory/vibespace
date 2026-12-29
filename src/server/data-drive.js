@@ -5,9 +5,10 @@
 //   · THE LOOK: every `EVERY_MS` one question to the data folder, off the loop: is there a file of a name nobody ever used. No cache can answer it, and nothing is read
 //     or written. «Not there» is the answer. ONE look is out at a time: a drive that is away holds one thread of the pool here, however long.
 //   · AWAY: a look without an answer for `SAY_AFTER_MS`, by the steady clock (a machine that slept is no drive that was away), or looks that came back with a fault of
-//     the drive's for as long. `since` is the wall clock's instant at which the first of them was sent; the page says it in the person's own clock.
+//     the drive's for as long. It counts from the instant the look was really sent, and before it is said the hub's own thread takes one turn more: a hub that was held
+//     itself has the answer lying there unread, and blames no drive. `since` is the wall clock's instant at which the first of them was sent; the page says it in the person's own clock.
 //   · BACK: the first look that is answered. `back` = from when to when, kept for `BACK_SHOWN_MS`, so that a person who comes a few minutes later still reads why; then gone.
-//   · WHAT IS NOT SAVED (`unsaved`): the store writer's one fact (notTaken, 主开发 r18853): how many files hold changes the drive has not taken, since when, and whether it gave
+//   · WHAT IS NOT SAVED (`unsaved`): the store writer's one fact (notTaken, 主开发 r18853), of the files under the data folder alone (a mailbox may be kept on another drive): how many hold changes the drive has not taken, since when, and whether it gave
 //     no answer or said no, with its code. It stands beside the look: a drive may answer a look and take nothing (full, read-only).
 //   · WHAT IT IS CALLED: `net`: a network drive, by the verdict the Settings row shows (src/server/data-folder-notice.js, from the kernel's mount table), taken while
 //     all is well; else a disk.
@@ -15,49 +16,80 @@
 //     of them stop the whole page, what the hub knows by heart with them. While the drive is away, a page's GET that has had no answer for `ANSWER_MS` gets one:
 //     503, code `storage_drive_away` (the family of codes that the Files window, a viewer and a link read as «its storage did not answer»); what its handler says later goes
 //     nowhere. ONE OF A KIND STANDS THERE: while that handler has not come back, the same question is answered at the door, so that a page that asks and is loaded again and
-//     again takes no thread more each time. When the drive is back the page asks again what a reconnect asks; an open window is the person's to ask again. Left alone: an answer
-//     that has begun, a question about another machine (`host`, /api/hosts/<id>/…: a round of its own, no word of this drive), an agent's.
+//     again takes no thread more each time. When the drive is back the page asks again what a reconnect asks; an open window is the person's to ask again.
+//   · LEFT ALONE, for the word would be false, or its asker has a bound and words of its own: an answer that has begun; a question about another machine (`host`,
+//     /api/hosts/<id>/…); an agent's; a sign-in's landing and a search at a vendor (`ELSEWHERE`); and the file roads (`FILE_ROADS`: a listing, a download, an archive, a workbook:
+//     bounds of 15 to 60 s, words of their own), but for a path on the mount that the data folder lies on. Which mount a path lies on is asked of the kernel's table, read while
+//     all is well: by its name alone, no disk is asked. Where there is no such table (macOS), it is the folder VibeSpace is installed in.
 // Memory alone: GET /api/data-drive and the page's socket are answered without the drive. Not told: a hub whose own thread stands still tells nobody anything; what of
 // the hub still asks the drive there is the table of scripts/test-quiet-hub.mjs.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { mountOf } = require('../local-index.js');
+const { dropBodyHeaders } = require('./file-reply.js');
 
+const FILE_ROADS = /^\/api\/(?:files|file\/[\w-]+|download|download-zip|archive\/[\w-]+|dir-complete|home-folders)(?:\?|$)/;
+const ELSEWHERE = /^\/api\/(?:channels\/oauth\/cb\/|(?:channels\/search\/full|apps\/search|browser\/builds\/available)(?:\?|$))/;
+const TABLE_MS = 60e3;   // the kernel's table of mounts: read again behind an answered look, a minute later at the earliest
 const EVERY_MS = 10e3, SAY_AFTER_MS = 20e3, BACK_SHOWN_MS = 10 * 60e3, ANSWER_MS = 2500, SWEEP_MS = 500;
 const AWAY_WORDS = "The drive that holds VibeSpace's data does not answer. Try again when it does.";
 const FAULTS = new Set(['EIO', 'ENOTCONN', 'ESTALE', 'ETIMEDOUT', 'EHOSTDOWN', 'EHOSTUNREACH', 'ENETDOWN', 'ENETUNREACH', 'ECONNABORTED', 'EREMOTEIO', 'ENXIO', 'ENODEV', 'ESHUTDOWN']);
 /** an error that is the drive's own: it said nothing of the file (src/server/page-files.js asks the same) */
 const isFault = (e) => FAULTS.has(e && e.code);
 
-function create({ dataDir, app = null, tell = () => { }, verdict = async () => null, writer = null, stat = (p) => fs.promises.stat(p), now = Date.now, steady = () => performance.now(), set = setTimeout, clear = clearTimeout, log = console,
+function create({ dataDir, app = null, tell = () => { }, verdict = async () => null, writer = null, stat = (p) => fs.promises.stat(p), table = () => fs.promises.readFile('/proc/self/mountinfo', 'utf8'), land = (p) => fs.promises.realpath(p), now = Date.now, steady = () => performance.now(), set = setTimeout, clear = clearTimeout, log = console,
   everyMs = EVERY_MS, sayAfterMs = SAY_AFTER_MS, backShownMs = BACK_SHOWN_MS, answerMs = ANSWER_MS, sweepMs = SWEEP_MS } = {}) {
   let n = 0, out = null, first = null, away = null, back = null, net = false, next = null, say = null, gone = null, unhook = null, stopped = true;
   const later = (fn, ms) => { const t = set(fn, ms); if (t && t.unref) t.unref(); return t; };
   /** what the drive has not taken, as the store writer tells it now, or null */
-  const unsaved = () => { const f = writer && writer.notTaken(); return f ? { files: f.files, since: f.sinceMs, why: f.why, ...(f.code ? { code: f.code } : {}) } : null; };
+  const unsaved = () => { const f = writer && writer.notTaken(dataDir); return f ? { files: f.files, since: f.sinceMs, why: f.why, ...(f.code ? { code: f.code } : {}) } : null; };
   const view = () => ({ away: away ? { since: away.since } : null, unsaved: unsaved(), back: back ? { ...back } : null, net });
   const told = () => { try { tell(view()); } catch (e) { log.warn?.(`[data-drive] the pages were not told (${(e && e.code) || 'error'})`); } };
   const iso = (at) => new Date(at).toISOString();   // (the journal's time)
 
-  const waiting = new Set();   // the pages' GETs that have no answer yet: { res, at, url }
+  let mounts = '', home = path.resolve(dataDir), landed = false, tableAt = null;
+  /** where the data folder lies, by its links' end and the kernel's table: while all is well */
+  async function places() {
+    if (tableAt !== null && steady() - tableAt < TABLE_MS) return; tableAt = steady();
+    try { if (!landed) { home = String(await land(home)); landed = true; } } catch { /* asked again behind a later look */ }
+    try { mounts = String(await table()); } catch { /* no such table: by the install's folder */ }
+  }
+  /** does this path lie on the data folder's drive, by its name */
+  const onIt = (p) => { const mine = mountOf(home, mounts), its = mine && mountOf(p, mounts), own = path.dirname(home); return mine ? !!its && its.target === mine.target : p === own || p.startsWith(own + path.sep); };
+  /** the paths a file road is asked about, as the road reads them (`~` is the home, and so is no path at all); null: no file road */
+  function pathsOf(req, url) {
+    if (!FILE_ROADS.test(url)) return null;
+    const q = req.query || {}, one = (v) => { const s = String(Array.isArray(v) ? v[0] : v); return path.resolve(s === '~' || s.startsWith('~/') ? os.homedir() + s.slice(1) : s); };
+    let bases = []; try { bases = JSON.parse(String(q.bases || '[]')); } catch { bases = []; }
+    return [q.path || q.dir || q.root || '~', ...(Array.isArray(bases) ? bases : []).filter((b) => typeof b === 'string' && b)].map(one);
+  }
+  const waiting = new Set();   // the pages' GETs that have no answer yet: { res, at, url, paths }
+  /** may the drive's word stand in the place of this one's answer? */
+  const itsOwn = (row) => !row.paths || row.paths.some(onIt);
   const standing = new Set();   // the questions whose page has its word, or is gone, and whose handler has not come back yet, by their address
   /** the look has no answer for as long as a question may wait: known to be away, or as good as (a person reloads before the twenty seconds are over) */
   const silent = () => !!away || (!!first && steady() - first.steady >= answerMs);
   let sweep = null;
   function guard(req, res, next) {
-    const url = req.originalUrl || ''; if (req.method !== 'GET' || !url.startsWith('/api/') || url.startsWith('/api/agent/') || /^\/api\/hosts\/[^/?]+\//.test(url) || (req.query && req.query.host)) return next();
+    const url = req.originalUrl || ''; if (req.method !== 'GET' || !url.startsWith('/api/') || url.startsWith('/api/agent/') || /^\/api\/hosts\/[^/?]+\//.test(url) || ELSEWHERE.test(url) || (req.query && req.query.host)) return next();
     if (standing.has(url) && silent()) return void instead(res);
-    const row = { res, at: steady(), url }; waiting.add(row); res.once('close', () => { waiting.delete(row); if (!res.headersSent && (away || first)) later(() => { if (!res.headersSent && !res.writableEnded && silent()) park(res, url); }, Math.max(0, answerMs - (steady() - row.at))); });   // (its page left: it counts as one that stands there once it has stood as long as any may wait; many answer before)
+    const row = { res, at: steady(), url, paths: pathsOf(req, url) }; waiting.add(row); res.once('close', () => { waiting.delete(row); if (!res.headersSent && (away || first) && itsOwn(row)) later(() => { if (!res.headersSent && !res.writableEnded && silent()) park(res, url); }, Math.max(0, answerMs - (steady() - row.at))); });   // (its page left: it counts as one that stands there once it has stood as long as any may wait; many answer before)
     res.once('finish', () => waiting.delete(row)); if (away) sweepSoon(); next();
   }
   function sweepSoon() { if (!sweep && !stopped) sweep = later(answerAll, sweepMs); }
   function answerAll() {
     sweep = null; if (!away) return;
-    for (const row of waiting) if (steady() - row.at >= answerMs) { waiting.delete(row); if (!row.res.headersSent) refuse(row.res, row.url); }
+    for (const row of waiting) if (steady() - row.at >= answerMs) { waiting.delete(row); if (!row.res.headersSent && itsOwn(row)) refuse(row.res, row.url); }
     if (waiting.size) sweepSoon();
   }
-  const instead = (res) => { try { res.set('Cache-Control', 'no-store'); res.status(503).json({ error: AWAY_WORDS, code: 'storage_drive_away', since: away ? away.since : first.at }); return true; } catch { return false; } };
+  let failed = false;
+  const instead = (res) => { try { dropBodyHeaders(res); res.set('Cache-Control', 'no-store'); res.status(503).json({ error: AWAY_WORDS, code: 'storage_drive_away', since: away ? away.since : first.at }); return true; } catch (e) { if (!failed) log.warn?.(`[data-drive] a page's question could not be given the word in its answer's place (${(e && e.code) || 'error'}); said once`); failed = true; return false; } };
   /** the answer in place of its handler's, which comes when the drive does and is dropped then */
-  const refuse = (res, url) => { if (instead(res)) park(res, url); };
+  const refuse = (res, url) => {
+    if (!instead(res)) return; const req = res.req; park(res, url);
+    if (req) res.once('finish', () => { try { const its = req.socket; Object.defineProperty(req, 'socket', { configurable: true, value: Object.create(its, { destroy: { value: () => its } }) }); } catch { } });   // a handler that ends in next(error) has express close its connection, and by then the browser asks for something else on it (the rest of it stays the real one's: node goes on reading there)
+  };
   /** nobody waits for this answer any more; its handler stands there until it says something */
   function park(res, url) {
     standing.add(url);
@@ -67,22 +99,23 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
     res.write = () => true;
   }
 
-  function isAway() {
+  function isAway(sure = false) {
     say = null; if (away || !first) return;
     const left = sayAfterMs - (steady() - first.steady); if (left > 0) { say = later(isAway, left); return; }
+    if (!sure) { say = later(() => isAway(true), 0); return; }   // a timer runs before what the disk said while this thread stood still: one turn more, and an answer that lies there is heard
     away = { since: first.at }; back = null; if (gone) { clear(gone); gone = null; }
     log.warn?.(`[data-drive] the drive with the data folder has not answered since ${iso(away.since)}: the pages say so`); told(); answerAll();
   }
   function answered() {
-    first = null; if (say) { clear(say); say = null; } kind();
+    first = null; if (say) { clear(say); say = null; } kind(); places();
     standing.clear(); if (!away) return;
     const began = away.since, ended = now(); back = { from: began, to: ended }; away = null; log.warn?.(`[data-drive] the drive with the data folder answers again: it was away from ${iso(began)} to ${iso(ended)}`); told();
     gone = later(() => { gone = null; back = null; told(); }, backShownMs);
   }
   function look() {
     if (out || stopped) return out;
-    if (!first) { first = { at: now(), steady: steady() }; say = later(isAway, sayAfterMs); }
-    out = Promise.resolve().then(() => stat(path.join(dataDir, `.is-the-drive-there-${process.pid}-${++n}`))).then(() => null, (e) => (e && e.code) || 'error').then((code) => { out = null; if (!stopped && !isFault({ code })) answered(); });
+    if (!first) first = { at: now(), steady: steady(), unsent: true };
+    out = Promise.resolve().then(() => { if (first && first.unsent) { first = { at: now(), steady: steady() }; say = later(isAway, sayAfterMs); } return stat(path.join(dataDir, `.is-the-drive-there-${process.pid}-${++n}`)); }).then(() => null, (e) => (e && e.code) || 'error').then((code) => { out = null; if (!stopped && !isFault({ code })) answered(); });
     return out;
   }
   function tick() { next = null; if (stopped) return; look(); next = later(tick, everyMs); }

@@ -2,7 +2,7 @@ import { isScopedRefusal, whenRead } from './ws.js';   // 主开发 r11325 G2: t
 import { workflowNameFromAck, shortWorkflowName } from '../workflow-name.js';
 import { quietOpenVerdict, teachVerdict, TAUGHT_KEY } from './artifact-auto-open.js'; // lane artifacts-auto-open-quiet: the doc's automatic open is quiet
 import { agentUpdateDoor, agentUpdateAction, isAgentOld } from './agent-update-door.js';   // B-bd27: «Update its agent…» on the row that says a machine's agent is too old
-import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, askInit, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx, lastPersonAct } from './utils.js';
+import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, askInit, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx, lastPersonAct, driveAwayWords } from './utils.js';
 import { installChatSeek } from './chat-view-seek.js';
 import { installChatPicture } from './chat-picture.js';   // 主开发 r16897 (2a prime): the old cards stay while the reader's page is on its way
 import { installChatFloor } from './chat-floor.js';   // E8 cut (ii): the hub's list may begin later than the conversation
@@ -3829,6 +3829,7 @@ class ChatView {
     // it as "no more history" and pagination silently died. Throw instead so
     // the scroll paths can surface a retry row (静默失败零容忍).
     if (res.status === 409 && (await res.json().catch(() => null))?.code === HISTORY_FLOOR) throw floorRefusal(null);   // the hub's list begins later than this ask, and the ask did not say that it reads about that
+    if (res.status === 503 && (await res.json().catch(() => null))?.code === 'storage_drive_away') throw Object.assign(new Error(driveAwayWords()), { code: 'storage_drive_away', away: true });   // row B-e5ba: the drive's word, in the page's language
     if (!res.ok) throw Object.assign(new Error(t('Server error {code}', { code: res.status })), { away: res.status > 501 });   // `away`: no hub was there to answer (src/lib/chat-picture.js asks once more)
     const data = await res.json();
     // row B-422c: a history the transcript reader refused (its kept copy, or nothing) is a FAILED fetch — the view that stands is never

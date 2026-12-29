@@ -17,6 +17,7 @@ import { t } from './i18n.js';
 import { fetchJson, showToast, showConfirmDialog, storeHeldWords, storeWhatOf, storeUnsavedWords, storeStopWords } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
+import { driveSaysUnsaved, onDriveWord } from './data-drive-line.js';   // row B-e5ba: while the drive's own line says how many files are not saved, and why, this strip leaves them out: one of the two speaks
 // B-225b's REMAINDER (login-request-card, 主开发 r1310 / r1318): two more facts on the same strip. (1) The ROLLBACK POINTS' save the
 // storage refused (or took too late) rides `store-unsaved` / `store-saved` by its own file name (`layout-history`) with its own
 // sentence and the count it could not keep (`lost`) — it says nothing of the desktops, which their own row says (r1387 (4)). (2) THE LAST STOP, told at this start (`store-stop-unsaved`;
@@ -175,9 +176,12 @@ async function noteStopPressed() {
   else showToast((r && r.error) || t('It could not be noted — try again.'), { type: 'error' });
 }
 
+/** what this strip says of the files that are not saved: all it knows, or, beside the drive's own line, the rollback points alone (what is lost of them is lost) */
+export const unsavedSaidHere = () => (driveSaysUnsaved() ? [...UNSAVED.values()].filter((u) => u.file === 'layout-history') : [...UNSAVED.values()]);
+onDriveWord(() => draw());
 function draw() {
   if (typeof document === 'undefined') return;
-  const m = stripModel([...HELD.values()], { scratch, unsaved: [...UNSAVED.values()], stop: STOP });
+  const m = stripModel([...HELD.values()], { scratch, unsaved: unsavedSaidHere(), stop: STOP });
   let strip = document.getElementById('store-held-strip');
   if (!m) { strip?.remove(); detailsOpen = false; return; }
   const wrap = document.getElementById('main-wrapper');

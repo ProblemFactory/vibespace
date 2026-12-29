@@ -523,12 +523,13 @@ function findSessionJsonlPath(claudeSessionId, cwd, { copies = true } = {}) {   
   return firstThere(candidates);
 }
 /** row B-e5ba: among those copies alone, beside the loop: a page that opens a window asked their folder on the hub's thread, and a drive that did not answer held every page. ONE look at the folder
- *  is out, whoever asks, and the wait has a bound → path | null */
-let copiesOut = null;
+ *  is out, whoever asks, and the wait has a bound → path | null. A look that is still out past its bound says «no answer yet», never «no copy»: while one is, whoever then reads the transcript on the
+ *  thread does not ask that folder there (parseSessionJsonl) and says that the storage has not answered */
+let copiesOut = null, copiesLate = 0;
 function copyOf(id) {
   let t = null; const readdir = (root) => (copiesOut || (copiesOut = fs.promises.readdir(root).finally(() => { copiesOut = null; })));
   const found = findSessionJsonlPathAsync(id, null, { copiesAlone: true, fsp: { readdir, access: (fp) => fs.promises.access(fp) } });
-  return Promise.race([found, new Promise((ok) => { t = setTimeout(ok, 2000, null); })]).finally(() => clearTimeout(t));
+  return Promise.race([found, new Promise((ok) => { t = setTimeout(() => { copiesLate++; found.finally(() => { copiesLate--; }); ok(null); }, 2000); })]).finally(() => clearTimeout(t));
 }
 /** The same file, looked for OFF the loop (B-54e3, 主开发 r15710): the cwd's own path, the path found before (`known`), then every project
  *  folder and the remote cache in the order above, one call after another, each through `call` (src/disk-turn.js) → path | null; never rejects. */
@@ -1165,7 +1166,8 @@ function parseSessionJsonl(claudeSessionId, cwd, host = '', whole = false) {
     noteAwaiting(claudeSessionId);
     return taggedKeptOf(kept.messages, info);   // BEHIND the file (or its storage hung): a copy of its list, tagged — never the cache's own array
   }
-  const fp = findSessionJsonlPath(claudeSessionId, cwd);
+  const late = copiesLate > 0, fp = findSessionJsonlPath(claudeSessionId, cwd, { copies: !late });   // row B-e5ba: the copies' folder has not answered (copyOf): not asked here, on the thread
+  if (!fp && late) { noteAwaiting(claudeSessionId); return notLoadedList({ storageHung: true }); }
   if (!fp) {
     const cause = _hostUnanswered.get(unansweredKey(claudeSessionId, host));   // 主开发 r7942: no copy here BECAUSE its machine did not answer — «not loaded» with that cause (r8097 (3): that machine's)
     if (!cause) return [];
