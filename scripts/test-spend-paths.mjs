@@ -427,8 +427,8 @@ const PRIMITIVES = [
   // of a THIRD PARTY's own key; the census must SEE every caller (a timer or an agent calling it would be a spend nobody pressed)
   { id: 'provider-test', re: /\brunProviderTest\s*\(/g, why: 'runs a harness CLI once against a third-party provider with its own key (src/server/provider-test.js) — one short billed request' },
   // row B-1c52 (r19129): THE THIRD MODE, Chat (interactive). Its program is typed into: a plan, a key or the reply to an ask, by the hub's half of the conversation
-  // (src/server/interactive-session.js). Each caller is a site, and so is who takes that half into a name of its own; and who hands the person's acts in
-  { id: 'typed-plan', re: /\.interactive\s*(?:\?\.|\.)\s*(?:play|keys|answer)\s*\(|=\s*(?:[\w$]+\s*&&\s*)?[\w$.?]+\.interactive\b(?=\s*[;,)])|\}\s*=\s*[\w$.?]+\.interactive\b/g, why: "types into an interactive conversation's program, presses a key there or answers what it asks — a turn, or a yes, nobody gave" },
+  // (src/server/interactive-session.js). Each caller is a site, and so is who takes that half into a name of its own or hands it on (`spec.interactive` is a start's own words, `dm.interactive` a record); and who hands the person's acts in
+  { id: 'typed-plan', re: /\.interactive\s*(?:\?\.|\.)\s*(?:play|keys|answer)\s*\(|=\s*(?:[\w$]+\s*&&\s*)?[\w$.?]+\.interactive\b(?=\s*[;,)])|\}\s*=\s*[\w$.?]+\.interactive\b|[(,]\s*(?!(?:spec|dm)\b)[\w$.?]+\.interactive\s*(?=[,)])|\breturn\s+[\w$.?]+\.interactive\s*[;}]|\[\s*\Winteractive\W\s*\]/g, why: "types into an interactive conversation's program, presses a key there or answers what it asks — a turn, or a yes, nobody gave" },
   { id: 'person-act', re: /interactive-hand\.js'\)\s*\.act\s*\(|\{[^{}\n]*\bact\b[^{}\n]*\}\s*=\s*require\('[^'\n]*interactive-hand\.js'\)|=\s*require\('[^'\n]*interactive-hand\.js'\)\s*[;,]/g, why: "hands an act of a person (a message, a Stop, an answer) to an interactive conversation" },
 ];
 // GATED = the file ASKS THE GATE. It must be a CALL, never a mention: r2 found
@@ -923,10 +923,10 @@ function trackedServerSource() {
     const scratch = tmpdir('vs-spend-census-');
     fs.mkdirSync(path.join(scratch, 'src', 'server'), { recursive: true });
     {
-      const forms = ['function go(session) { return session.interactive.play([]); }', 'function go(s) { return s.interactive?.keys(\'x\'); }', 'function go(s) { s.interactive.answer(1, { ok: true }); }', 'function go(session) { const half = session && session.interactive; return half.play([]); }', 'function go(s) { const { play } = s.interactive; return play([]); }', "function go(ws, s) { return require('./interactive-hand.js').act(ws, s, {}); }", "const HAND = require('./interactive-hand.js');", "const { act } = require('./interactive-hand.js');"];
+      const forms = ['function go(session) { return session.interactive.play([]); }', 'function go(s) { return s.interactive?.keys(\'x\'); }', 'function go(s) { s.interactive.answer(1, { ok: true }); }', 'function go(session) { const half = session && session.interactive; return half.play([]); }', 'function go(s) { const { play } = s.interactive; return play([]); }', 'function go(s) { helper(s.interactive); }', 'function go(s) { return s.interactive; }', "function go(s) { return s['interactive'].play([]); }", "function go(ws, s) { return require('./interactive-hand.js').act(ws, s, {}); }", "const HAND = require('./interactive-hand.js');", "const { act } = require('./interactive-hand.js');"];
       const found = forms.map((f, i) => { const rel = `src/server/third-${i}.js`; fs.writeFileSync(path.join(scratch, rel), `'use strict';\n${f}\n`); return censusOver(scratch, [rel]).map((h) => `${h.prim}${h.gated ? ' gated' : ''}`).join(); }), road = read('src/server/interactive-road.js').match(/\.answer\([^)\n]*\)/g) || [];
       ok('§2 THE THIRD MODE (row B-1c52): whoever would type into an interactive conversation, press a key there, answer what it asks or hand an act in, by a name of its own too, is CAUGHT; its road answers with nothing but «let go»',
-        found.join('|') === [...Array(5).fill('typed-plan'), ...Array(3).fill('person-act')].join('|') && road.join() === '.answer(call)', JSON.stringify({ found, road }));
+        found.join('|') === [...Array(8).fill('typed-plan'), ...Array(3).fill('person-act')].join('|') && road.join() === '.answer(call),.answer(o.id)', JSON.stringify({ found, road }));
     }
     const producer = "'use strict';\nfunction notifyOwner(session, text) {\n  const { stdinPayload } = adapter.formatChatInput(text, 'x');\n  session.pty.write(stdinPayload + '\\n');\n}\nmodule.exports = { notifyOwner };\n";
     fs.writeFileSync(path.join(scratch, 'src/server/new-producer.js'), producer);
@@ -6618,7 +6618,7 @@ console.log('§B-64c1 the attended tally, worded for the Diagnostics report (a r
   const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), SF = fs.readFileSync(path.join(REPO, 'src/lib/setup-flows.js'), 'utf8'), AU = fs.readFileSync(path.join(REPO, 'src/auth.js'), 'utf8');
   const routeLine = SRV.split('\n').find((l) => l.includes("res.json({ ...(await telemetry.summary(")) || '';   // B-360d unit 2: the summary is awaited (its worker)
   const pins = {
-    onlyWithDrift: /\.\.\.\(req\.query\.drift === '1' \? \{ driftLedger: driftLedgerRows\(\), attended: \(\(\) => \{ try \{ return spendGuard\.snapshot\(\)\.attended; \} catch \{ return null; \} \}\)\(\) \} : \{\}\)/.test(routeLine),
+    onlyWithDrift: /\.\.\.\(req\.query\.drift === '1' \? \{ driftLedger: driftLedgerRows\(\), attended: \(\(\) => \{ try \{ return spendGuard\.snapshot\(\)\.attended; \} catch \{ return null; \} \}\)\(\), interactive: await \(require\('\.\/src\/server\/interactive-counts\.js'\)\.shared\(\)\?\.shown\(\) \?\? null\) \} : \{\}\)/.test(routeLine),   // (beside it a sum of the third mode, row B-1c52)
     behindTheCookieGate: !AU.includes("'/api/telemetry/summary'") && !/p\.startsWith\('\/api\/telemetry/.test(AU),
     afterTheEventsTables: SF.includes("<h2>${esc(t('By version'))}</h2><table>${kv(d.byVersion)}</table>\n    ${attendedSection(d.attended, { t, esc })}"),
     reportAsksDrift: SF.includes("fetchJson('/api/telemetry/summary?days=14&drift=1'),"),

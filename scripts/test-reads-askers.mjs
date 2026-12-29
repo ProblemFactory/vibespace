@@ -277,6 +277,7 @@ console.log('\n⑦ EVERY MODULE THAT IS HANDED ITS PARTS AFTER ITS LOAD');
   const ELSEWHERE = {
     'server.js ./src/server/local-index.js': 'the list the person\'s own command reads: its one writer, asked by no measured road',
     'src/server/cli-env.js ../codex-thread-read': 'where the codex program lies: the world starts no program', 'src/server/usage-pool-engine.js ../codex-thread-read.js': 'the same place, asked for', 'src/codex-reset-helper.js ./codex-thread-read.js': 'the same, in a program of its own',
+    'src/server/session-stdout.js ./interactive-counts.js': 'where the third mode\'s own sum lies (row B-1c52): no conversation of that mode runs in the world',
     'src/server/memory-pressure-watch.js ../watch-door.js': 'who is told of a watch the machine refuses: none is refused here — NOT MEASURED',
   };
   const every = (src) => src.flatMap(([f, t]) => [...t.matchAll(/(?:require\('([^']+)'\)|([\w$.]+))\.configure\(/g)].map((m) => `${f} ${m[1] || m[2]}`));

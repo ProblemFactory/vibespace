@@ -7,6 +7,7 @@
 //     for other conversations stays shut, where an ordinary terminal's is opened · RED: the word that shuts it taken away
 //   ③ a run that was ended says its form in the record that is kept of it, by the real writer: a restart behind a restart of the hub comes back in it · RED
 //   ④ it leads no team
+//   ⑤ New Session's row stands for it: the hub says where one can start, and with its switch off nothing
 import { anchored, scratchHome } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -48,7 +49,12 @@ if (third.session) { Object.assign(third.session, { claudeSessionId: 'ab5eed00-0
   ok(meta.form === 'interactive' && back.run && back.run.form === 'interactive' && !('form' in was), '③ the record kept of the ended run says its form, and a restart reads it there; a terminal’s has none', { kept: meta.form, back });
   const lost = M.load('src/resume-continuity.js', anchored(read('src/resume-continuity.js'), ' ...(v.form ? { form: v.form } : {}), ...(v.beforePlan', ' ...(v.beforePlan', 'the record does not say the form'), 'kept-without-form'), { form, ...rest } = meta; ok(!!form && !('form' in lost.keptRunFacts(third.session)) && !RC.keptRunValues(rest, { id: third.id }).run.form, 'RED: a record without it: the conversation comes back as a plain terminal, and nobody says so', lost.keptRunFacts(third.session)); }
 
+{ const was = { form: 'interactive', name: 'made', interactive: { who: '7', words: [{ act: 'say', texts: ['a person’s words'] }] } }, kept = BR.forkFactsKeptOf(was); ok(J(kept) === J({ form: 'interactive', name: 'made' }) && !!was.interactive, '…and the record of a run found dead at a start of the hub keeps its form, not what the hub knew of its wrapper: a person’s words on their way stand in the draft by then', kept); }
+
 { const why = async (s, P = PRESS) => (await P.create({ tasks: () => ({ isHeldUnread: () => false, teamsWith: () => [] }), sessions: () => new Map([['w-1', { backend: 'claude', name: 'Made', ...s }]]), keyOf: () => 'claude:c-1', program: () => ({ caps: capsOf('claude'), told: true }) }).leaders()).leaders[0].reason || 'it may';
   const third1 = { mode: 'terminal', form: 'interactive' }, all = [await why(third1), await why({ mode: 'terminal' }), await why({ mode: 'chat' })], red = await why(third1, M.load('src/server/team-press.js', anchored(read('src/server/team-press.js'), "mode !== 'chat' ? 'in_terminal' : ", '', 'a terminal may lead'), 'a-terminal-leads'));
   ok(J(all) === J(['in_terminal', 'in_terminal', 'it may']), '④ it leads no team: only a chat does, and it has the mode of a terminal, where what others tell it waits for its person', all); ok(red === 'it may', 'RED: nobody asks for the mode, and it is offered as a lead', red); }
+
+{ const route = async (on) => { let get = null; require('../src/server/backend-status-route.js').create({ app: { get: (at, f) => { if (at === '/api/backend-status') get = f; } }, machineProbes: null, accounts: null }); if (on) process.env[VAR] = '1'; else delete process.env[VAR]; try { return await new Promise((json) => get({ query: { only: 'interactive' } }, { json })); } finally { delete process.env[VAR]; } }, off = await route(false), on = await route(true), START = require('../src/server/interactive-start.js');
+  process.env[VAR] = '1'; const mac = START.offered('claude', 'darwin'), codex = START.offered('codex'); delete process.env[VAR]; ok(J(off) === '{}' && J(on) === J({ claude: { interactive: true } }) && mac === false && codex === false, '⑤ New Session asks the hub where one can start: with the switch off nowhere; on, with Claude Code alone, and on this system alone', { off, on, mac, codex }); }
 report();

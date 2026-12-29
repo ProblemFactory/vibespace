@@ -11,11 +11,13 @@ const J = JSON.stringify, START = C.wrapperStart();
 export const SID = 'made';
 /** THE ROAD IS WIRED ONCE, as in a hub; a session belongs to one world, so worlds may play beside each other. (`making`: the half of the session that is being joined, in the same turn) */
 const OF = new WeakMap(); let making = null;
-ROAD.wire({ dir: 'made', toPages: (s, id, f) => OF.get(s).pages.push(JSON.parse(J(f))), moved: () => { }, patch: (s, id, f) => { const H = OF.get(s); H.writes++; Object.assign(H.rec, JSON.parse(J(f))); }, left: (s, id) => { OF.get(s).left.push(id); }, words: (s) => HAND.takeOver(s, (texts) => OF.get(s).back(texts)), make: (p) => making(p) });
+ROAD.wire({ dir: 'made', toPages: (s, id, f) => OF.get(s).pages.push(JSON.parse(J(f))), moved: () => { }, patch: (s, id, f) => { const H = OF.get(s); H.writes++; Object.assign(H.rec, JSON.parse(J(f))); }, left: (s, id) => { OF.get(s).left.push(id); }, count: (s, act, code) => { OF.get(s)?.counted.push(`${act} ${code}`); }, words: (s) => HAND.takeOver(s, (texts) => OF.get(s).back(texts)), make: (p) => making(p) });
 
+/** a session that a suite made itself belongs to this world */
+export const known = (session, H) => { OF.set(session, H); return session; };
 /** each hub that comes joins its own terminal by the road; `rec` = the record, `pages` = every frame to the pages */
 export function hubs({ guarded = true } = {}) {
-  const H = { rec: {}, pages: [], writes: 0, session: null, ptys: [], left: [], laid: [], back: (texts) => { H.laid.push(texts); return true; } };   // `back`: what the hub lays in front of the draft · `left`: a conversation that is over, asked for what waited
+  const H = { rec: {}, pages: [], writes: 0, session: null, ptys: [], left: [], counted: [], laid: [], back: (texts) => { H.laid.push(texts); return true; } };   // `back`: what the hub lays in front of the draft · `left`: a conversation that is over, asked for what waited · `counted`: each act, and each ask that went to its own screen, as the hub's sum hears it
   H.make = (o) => {
     const heard = []; H.pty = { write: (t) => o.write(t), resize: () => { H.sized = (H.sized || 0) + 1; }, onData: (cb) => { heard.push(cb); } }; H.ptys.push(H.pty);
     const session = H.session = { form: ROAD.FORM, mode: 'terminal', name: SID, pty: H.pty, ...(H.rec.interactive ? { _interactiveKept: JSON.parse(J(H.rec.interactive)) } : {}) };
