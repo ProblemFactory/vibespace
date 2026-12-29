@@ -1040,7 +1040,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     { const w = termWorld({ D: PAYING, Q: BILLS_NONE }), sid = 'sess-term-noid'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const s = w.sessions.get(sid); delete s.claudeSessionId; delete s.backendSessionId;
       const p = w.eng.terminalMovePlan('webui:' + sid);   // r9776 (2): the name a conversation with no id is filed under
       ck(`B-ca30 unit 2 follow (r9719 (c)) no resume id: refused by name (${p.code}: ${PTM.refusalLine(p.code, p).key})`, p.ok === false && p.code === 'no-id' && /^It has no conversation id to resume it by/.test(PTM.refusalLine(p.code, p).key), p); }
-    { const engNoId = M.load(ENG_REL, anchored(engText, "  if (!(s.claudeSessionId || s.backendSessionId)) return { ok: false, code: 'no-id', status: 409, ...base };", "  /* RED: no id refusal */", 'the plan without its no-id refusal'), 'terminal-plan-noid');
+    { const engNoId = M.load(ENG_REL, anchored(engText, "  if (!(s.claudeSessionId || s.backendSessionId) || nothingToResume(s)) return { ok: false, code: 'no-id', status: 409, ...base };", "  /* RED: no id refusal */", 'the plan without its no-id refusal'), 'terminal-plan-noid');
       const w = termWorld({ D: PAYING, Q: BILLS_NONE }, engNoId), sid = 'sess-term-noid-red'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const s = w.sessions.get(sid); delete s.claudeSessionId; delete s.backendSessionId;
       const p = w.eng.terminalMovePlan('webui:' + sid);
       ck(`B-ca30 unit 2 follow RED (r9776 (2), the plan without its no-id line): a conversation with no id is offered a move (${p.code || 'ok'} onto ${p.to})`, p.ok === true && p.to === w.id.Q, p); }   // r9868 (a): the plan stands
