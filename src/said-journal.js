@@ -130,6 +130,7 @@ function create({ file, rewrite = null, say = () => { }, fs = FS, budget = APPEN
 const DTACH_CLEAR = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
 const isTransport = (l) => { if (l[0] !== '{') return false; try { const o = JSON.parse(l); return !!o && typeof o.type === 'string' && o.type[0] === '_'; } catch { return false; } };
 const isRecord = (l) => { try { const o = JSON.parse(l); return !!o && typeof o === 'object'; } catch { return false; } };
+const FEW = 8;   // letters: an end no longer than this is no line's own (fenceGap)
 const TRANSPORT_HEAD = /^\{"type":"_/;   // the same said cheaply, over a whole ring: these records are written by JSON.stringify, their type first
 /** the said lines of a text the hub read from the file: an earlier hub's fence that still stands in it is none (it is no live line either) */
 const saidLines = (text) => String(text || '').split('\n').filter((l) => l && !TRANSPORT_HEAD.test(l));
@@ -161,7 +162,7 @@ function fenceGap(cu, line, live, fed = '') {
     const FD = saidLines(fed);
     for (let t = Math.min(L.length, FD.length); t > 0 && !twice; t--) {
       let same = true;
-      for (let i = 0; i < t && same; i++) same = i === 0 ? FD[FD.length - t + i].endsWith(L[i]) : FD[FD.length - t + i] === L[i];
+      for (let i = 0; i < t && same; i++) { const l = FD[FD.length - t + i]; same = l === L[i] || (i === 0 && (t > 1 || L[0].length > FEW) && l.endsWith(L[0])); }   // (FEW, 主开发 r19143: nearly every line ends in `"}`; so short an end alone says nothing of whose it is)
       if (same) { const m2 = match(L.slice(t)); if (m2.miss === undefined) { m = m2; twice = t; } }
     }
   }

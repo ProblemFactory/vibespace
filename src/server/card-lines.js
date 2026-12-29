@@ -215,7 +215,8 @@ const REKEY_HOLDERS = [
   ...['seq', 'turnIndex', 'fedChars', 'initsHeard', 'initsCarded', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut', 'leftChars', '_handedFrom'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count) · leftChars: of the characters fed, those its cards hold no more (src/server/history-trim.js) · _handedFrom: a position
   row('mm', '_load', 'cannot', 'a load\'s own table till its cards\' lines are known (主开发 r18268): the cards themselves, by the byte their record begins at — no id'),
   row('mm', '_leftRows', 'cannot', 'one row of each card that stands above the list, let go of or never in it (src/history-rows.js): a re-key is of a card the list holds'),
-  ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive', '_turnStartPending'].map((n) => row('mm', n, 'cannot', BOOL)),
+  ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive'].map((n) => row('mm', n, 'cannot', BOOL)),
+  row('mm', '_turnStartPending', 'cannot', 'yes, no, or «owed» (row B-f955: the turn\'s first card was taken back): no card id'),
   // ── the hub's session ──
   row('session', '_searchIx', 'moved', 'the search index\'s live cursor (src/server/search-index.js): the ids it sent and walked move, so the re-keyed card is never sent as a second row', (x, from, to) => { if (x && typeof x === 'object') { MAPSET(x.sent, from, to); MAPSET(x.walked, from, to); } }),
   row('session', '_opRing', 'stable', 'the ops by their seq: the `lines` op rides the ring after the card\'s create, so a page that replays it re-keys in order'),

@@ -1259,6 +1259,31 @@ console.log('⑫ B-ec25: the boot probes start no agent CLI the hub found by its
   ok(`the stand-ins the env NAMES still run under the flag, each once (${B.runs.join(' · ') || 'none'}), and their answers are read (--name support; the failed sandbox)`, !!B.out && gateOf(same(B.runs, BOTH)) && B.out.supportsName === true && B.out.sandbox === !LINUX, B.err || JSON.stringify(B.out));
   const O = boot({ VS_NO_REAL_CLI: '1', CLAUDE_CMD: path.join(BIN, 'claude-of-before'), CODEX_CMD: path.join(BIN, 'codex') });
   ok('row B-f955: a reply letter by letter is asked of a program whose own help names that switch, and of no other: one that does not know it, or was not asked, would open no chat', !!B.out && B.out.supportsLetters === true && !!O.out && O.out.supportsName === true && O.out.supportsLetters === false && !!A.out && A.out.supportsLetters === false, JSON.stringify([B.out, O.out, A.out]));
+  // …AND ASKED AGAIN WHILE THE HUB RUNS (主开发 r19143): a program the login shell finds later, one that was updated where it stands, one whose help gave no answer at the boot. `how`: the shell is asked, or the version tick tells what it read
+  const LATE = path.join(BD, 'late.cjs'), TOO_OLD = NAMES, NEW = NAMES + PIECES, MUTE = 'exit 1\n', ENV = 'src/server/cli-env.js';
+  fs.writeFileSync(LATE, [
+    "const fs = require('fs'), path = require('path'), [mod, dir, how, wait] = process.argv.slice(2);",
+    "const said = [], log0 = console.log; console.log = (...a) => { said.push(a.join(' ')); };",
+    "const at = path.join(dir, 'old', 'claude'), E = require(mod).create({ rootDir: path.join(dir, 'root'), CLAUDE_CMD_RAW: how === 'found' ? 'claude' : at, CODEX_CMD_RAW: path.join(dir, 'no-codex'), resolveCmd: (n) => (n === 'claude' ? at : null), getOAuthToken: (cb) => cb(null), usagePollingEnabled: () => false, refreshHarnessModels: () => {} });",
+    "const c = E.adapterRegistry.get('claude').config, seen = [c.supportsLetters];",
+    "(async () => {",
+    "  if (how === 'found') { await E.cliCmds.check('claude', { reask: true }); seen.push(c.supportsLetters); }",
+    "  else { fs.copyFileSync(path.join(dir, 'next'), at); global.__vsCliBinary({ cmd: E.cliCmds.current('claude'), version: '2.1.2', dataDir: null }); }",
+    "  for (const t = Date.now(); c.supportsLetters !== true && Date.now() - t < Number(wait);) await new Promise((r) => setTimeout(r, 20));",
+    "  seen.push(c.supportsLetters); log0('RESULT ' + JSON.stringify({ seen, cmd: path.relative(dir, String(c.claudeCmd)), said: said.filter((l) => l.startsWith('[cli-probe] claude at ')).map((l) => l.replaceAll(dir, '')) })); process.exit(0);",
+    "})();",
+  ].join('\n') + '\n');
+  const LATE_SH = mkShell('late-sh', RUN_C()); let lates = 0;   // (a stand-in for the login shell: no machine's own profile moves its PATH)
+  const late = (how, was, now, mod = path.join(REPO, ENV), wait = 15000) => new Promise((resolve) => {
+    const d = path.join(BD, `late${++lates}`), put = (rel, out) => { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.writeFileSync(path.join(d, rel), `#!/bin/sh\n${out}exit 0\n`, { mode: 0o755 }); };
+    put('old/claude', was); put(how === 'found' ? 'new/claude' : 'next', now); for (const x of ['root', 'home']) fs.mkdirSync(path.join(d, x));
+    execFile(process.execPath, [LATE, mod, d, how, String(wait)], { encoding: 'utf8', timeout: 40000, env: { PATH: `${d}/new:/usr/bin:/bin`, HOME: path.join(d, 'home'), SHELL: LATE_SH, LANG: 'C.UTF-8' } }, (e, out, err) => { let r = null; try { r = JSON.parse(String(out).split('\n').find((l) => l.startsWith('RESULT ')).slice(7)); } catch { } resolve(r || { err: String((e && e.message) || err).slice(-300) }); });
+  });
+  const never = (name, from, to) => M.write(ENV, editAnchor(read(ENV), from, to, ENV), name), LOST = never('found-and-not-asked', ' askSwitches(p); }', ' }'), DEAF = never('the-tick-does-not-ask', 'if (o) askSwitches(o.cmd, o.version || null); ', '');
+  const [found, updated, mute, lost, deaf] = await Promise.all([late('found', TOO_OLD, NEW), late('tick', TOO_OLD, NEW), late('tick', MUTE, NEW), late('found', TOO_OLD, NEW, LOST, 400), late('tick', MUTE, NEW, DEAF, 400)]);
+  const OLDER = "[cli-probe] claude at '/old/claude' does not know --include-partial-messages — its chats show each reply a paragraph at a time, whatever the setting says (asked again when its version is another)", SILENT = "[cli-probe] claude at '/old/claude' gave no answer to --help — its chats show each reply a paragraph at a time, whatever the setting says (asked again within 15 minutes)";
+  ok('…and again while the hub runs: a program that is found later, one that was updated where it stands, one that gave no answer at the boot: the next chat has letters. Until then none is asked for, and the journal says why, once', JSON.stringify([found, updated, mute]) === JSON.stringify([{ seen: [false, false, true], cmd: 'new/claude', said: [OLDER] }, { seen: [false, true], cmd: 'old/claude', said: [OLDER] }, { seen: [false, true], cmd: 'old/claude', said: [SILENT] }]), JSON.stringify([found, updated, mute]));
+  ok('RED (not asked where a program is adopted; not asked at the version tick): the hub\'s chats have none till its next start', JSON.stringify([lost.seen, lost.cmd, deaf.seen]) === JSON.stringify([[false, false, false], 'new/claude', [false, false]]), JSON.stringify([lost, deaf]));
 }
 
 // ── §T THE TWIN HOLDS ⑬ AND ITS RED CONTROL (B-7e49, lane bl-tests-a, 主开发 r5905: a leg cannot fall between the two files) ──────

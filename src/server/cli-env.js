@@ -129,7 +129,7 @@ const adapterRegistry = createAdapterRegistry({
 // whose path has gone (an Update restart inside an installer's window) asks
 // once more and hands the new path to the adapter ⇒ src/server/cli-cmd.js
 const cliCmds = createCliCmds();
-cliCmds.register('claude', { name: CLAUDE_CMD_RAW, current: CLAUDE_CMD, apply: (p) => { const ad = adapterRegistry.get('claude'); if (ad) ad.config.claudeCmd = p; } });
+cliCmds.register('claude', { name: CLAUDE_CMD_RAW, current: CLAUDE_CMD, apply: (p) => { const ad = adapterRegistry.get('claude'); if (ad) ad.config.claudeCmd = p; askSwitches(p); } });
 cliCmds.register('codex', { name: CODEX_CMD_RAW, current: CODEX_CMD, apply: (p) => { const ad = adapterRegistry.get('codex'); if (ad) ad.config.codexCmd = p; require('../codex-thread-read').configure({ codexCmd: p, enabled: true }); } });
 for (const id of Object.keys(ACP_COMMANDS)) {
   cliCmds.register(id, { name: ACP_RAW[id], current: ACP_COMMANDS[id], apply: (p) => { ACP_COMMANDS[id] = p; const ad = adapterRegistry.get(id); if (ad) ad.config.command = p; } });
@@ -272,7 +272,34 @@ let PERMISSION_MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions', '
 // here — it's not an effortLevel value but a separate session mode (xhigh +
 // dynamic-workflow orchestration), appended as a pseudo-level client-side.
 let EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
-let CLAUDE_SUPPORTS_NAME = false, CLAUDE_SUPPORTS_LETTERS = false;   // (letters: a program that does not know the flag would open no chat at all, and that switch is on for everybody; row B-f955)
+let CLAUDE_SUPPORTS_NAME = false;
+// WHICH SWITCHES THIS CLAUDE CODE KNOWS, by its own help (row B-f955: one that does not know LETTERS_FLAG would open no chat at all, and that switch is on for everybody). Read here at the boot, and asked again beside the loop (主开发 r19143) where another
+// program is adopted (cliCmds' `apply`), and at the version tick (global.__vsCliBinary) where the version is another or no answer came yet. `switches`: whose answer the adapter holds. Until a program that was just found has answered, no letters are asked of it.
+// Where it cannot take them the journal says so, once for each such program: the setting stands on, and nothing else would tell why a reply still comes a paragraph at a time
+const switches = { cmd: CLAUDE_CMD, version: null, read: false, asking: null, n: 0, said: null };
+const claudeKnows = (k) => Object.assign(adapterRegistry.get('claude').config, k);
+function noteSwitches(help) {
+  switches.read = !!help;
+  if (help) claudeKnows({ supportsName: /--name\b/.test(help), supportsLetters: help.includes(LETTERS_FLAG) });   // (no answer: what is held stands)
+  const line = adapterRegistry.get('claude').config.supportsLetters || !path.isAbsolute(String(switches.cmd || '')) ? null : `[cli-probe] claude at '${switches.cmd}' ${help ? `does not know ${LETTERS_FLAG}` : 'gave no answer to --help'} — its chats show each reply a paragraph at a time, whatever the setting says (asked again ${help ? 'when its version is another' : 'within 15 minutes'})`;
+  if (line && line !== switches.said) console.log(line);
+  switches.said = line;
+}
+/** its `--help`, asked of the hub's starter as the version tick asks `--version`: no start from this process, and nobody waits for it, so its bound is wide → the text · null: no answer */
+const helpOf = (cmd) => Promise.resolve().then(() => require('./child-starter.js').childStarter().run(cmd, ['--help'], { timeoutMs: 20000, capture: true, maxBuffer: 1024 * 1024, envAdd: {} }))
+  .then((r) => (r && r.started !== false && !r.unknown && !r.timedOut && !r.overflow && r.code === 0 ? String(r.stdout || '') : null), () => null);
+function askSwitches(cmd, version = null) {
+  const S = switches, other = cmd !== S.cmd;
+  if (!cmd) return null;
+  if (!other && (S.read || S.asking) && (!version || !S.version || version === S.version)) { S.version = S.version || version; return S.asking; }
+  if (other) { S.read = false; claudeKnows({ supportsLetters: false }); }
+  S.cmd = cmd; S.version = version;
+  const n = ++S.n;
+  if (!path.isAbsolute(cmd) || realCliRefusal('claude', { cmd })) { S.asking = null; return null; }   // (no program here; B-ec25: said at the boot)
+  S.asking = helpOf(cmd).then((help) => { if (n === S.n) { S.asking = null; noteSwitches(help); } });
+  return S.asking;
+}
+claudeKnows({ supportsName: false, supportsLetters: false });
 const HELP_NOT_RUN = CLAUDE_CMD ? realCliRefusal('claude', { cmd: CLAUDE_CMD }) : null;   // B-ec25: the modes, levels and what flags it knows keep the defaults above
 if (HELP_NOT_RUN) console.log(`[cli-probe] claude --help ${HELP_NOT_RUN} (permission modes, effort levels and --name support keep their defaults)`);
 else try {
@@ -287,11 +314,8 @@ else try {
     EFFORT_LEVELS = effortMatch[1].split(',').map(s => s.trim()).filter(Boolean);
   }
   CLAUDE_SUPPORTS_NAME = /--name\b/.test(help);
-  CLAUDE_SUPPORTS_LETTERS = help.includes(LETTERS_FLAG);
-} catch {}
-// Propagate capability flags to the adapter
-adapterRegistry.get('claude').config.supportsName = CLAUDE_SUPPORTS_NAME;
-adapterRegistry.get('claude').config.supportsLetters = CLAUDE_SUPPORTS_LETTERS;
+  noteSwitches(help);
+} catch { noteSwitches(null); }
 // Discover available models per backend (cached, refreshed periodically)
 const CLAUDE_MODEL_ALIASES = [
   { id: '', label: 'Default' },
@@ -431,7 +455,7 @@ function noteHarnessModels(backend, models) {
   AVAILABLE_MODELS[backend] = [{ id: '', label: 'Default' }, ...cur.values()];
 }
 const CMCS = require('./cli-model-catalog.js');
-global.__vsCliBinary = (o) => CMCS.noteBinary(o); // oat-file-sync's --version tick tells it which binary the sessions spawn
+global.__vsCliBinary = (o) => { if (o) askSwitches(o.cmd, o.version || null); return CMCS.noteBinary(o); }; // oat-file-sync's --version tick tells it which binary the sessions spawn
 let claudeBaseIds = new Set(AVAILABLE_MODELS.claude.map((r) => r.id));
 let claudeBehind = [];   // rows from elsewhere that wait behind a base row of the same id (CMC.rejoined)
 CMCS.onView((view) => {

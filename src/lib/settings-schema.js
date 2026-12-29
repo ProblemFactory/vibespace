@@ -482,7 +482,7 @@ const SETTINGS_SCHEMA = {
   'chat.replyLetters': {
     type: 'boolean', default: true,
     label: t('Show Claude\'s replies letter by letter'),
-    description: t('Claude\'s answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat\'s next start. Chats on a paired computer still show a paragraph at a time.'),
+    description: t('Claude\'s answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat\'s next start. Chats on a paired computer, and those with an earlier Claude Code that cannot do this, still show a paragraph at a time.'),
     category: t('Chat'), liveApply: true,
   },
   'chat.showHookCards': {
