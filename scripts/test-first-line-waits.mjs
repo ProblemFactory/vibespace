@@ -233,7 +233,7 @@ console.log('⑩ what no page keeps any more');
 /** a page's own message: `at` = its socket. Refused, its page gives the words back; where that socket is closed the hub does (src/ws-handler.js, in the step of the refusal) */
 const OPEN = { readyState: 1 }, GONE = { readyState: 3 };
 const paged = async (v, text, page = GONE, names = null, refused = null) => {
-  const msgId = `${Date.now()}-p${++sends}`, wait = v.typed.landing(v.id, text, { msgId, page, names }); if (wait) await wait; const r = refused ? { ok: false, code: refused } : v.typed.send(v.id, text, { msgId }); if (!r.ok) v.typed.refusedHeld(v.s, msgId); return { ...r, msgId };
+  const msgId = `${Date.now()}-p${++sends}`, wait = v.typed.landing(v.id, text, { msgId, page, names }); if (wait) await wait; const r = refused ? { ok: false, code: refused } : v.typed.send(v.id, text, { msgId }); if (!r.ok) v.typed.refusedHeld(v.s, msgId, r.code); return { ...r, msgId };
 };
 const notice = (v) => v.ops.filter((o) => o.subtype === 'queue-putback').map((o) => [o.n, o.by || 'stop', o.images, (o.names || []).join('+')].join()).join(' ');
 const reloaded = async (K, { how = (v) => v.typed.stopAsked(v.id), box = 'typed since', names = ['shot.png'], page = GONE, back = null, conv = null } = {}) => {
@@ -243,7 +243,7 @@ const reloaded = async (K, { how = (v) => v.typed.stopAsked(v.id), box = 'typed 
 };
 const THREE = 'one\n\ntwo\n\nwith a picture', shutDown = (v) => v.K.IR.heldEnds(v.s);
 const [ka, kb, kc, kd, ke, kf, rka] = await Promise.all([reloaded(REAL), reloaded(REAL, { box: 'two' }), reloaded(REAL, { page: OPEN }), reloaded(REAL, { back: OPEN }), reloaded(REAL, { how: shutDown, conv: 'c-1' }), reloaded(REAL, { how: shutDown }),
-  reloaded(copyOf('the-hub-keeps-quiet', { [TYPED]: [['T.msgId === msgId && unkept(T)) (line.back', 'false) (line.back']] }))]);
+  reloaded(copyOf('the-hub-keeps-quiet', { [TYPED]: [['T.msgId === msgId && unkept(T)) {', 'false) {']] }))]);
 ok(is(ka, { codes: 'stopped_first', box: `${THREE}\n\ntyped since`, says: '3,stop,1,shot.png', lists: '-', row: ['shot.png'], given: 3, heard: 0 }), 'three messages of a page that was reloaded, then a Stop: the hub gives them back, whole, in the order they were sent, in front of what was typed since; the picture that does not come back is said by its name; nobody hears them', ka);
 ok(kb.box.trim() === THREE, '…one of them that the store of the boxes still held is not there twice', kb);
 ok(kc.box === 'typed since' && kc.says === '' && kc.given === 0, '…and nothing of it where their page is there: that one gives them back itself', kc);
@@ -252,16 +252,16 @@ ok(ke.codes === 'no_session' && ke.box === `${THREE}\n\ntyped since` && ke.says.
 ok(kf.codes === 'no_session' && kf.box === 'typed since' && kf.says === '', '…and where nobody can resume it, no box is promised: its bubbles say that they were not delivered', kf);
 ok(rka.box === 'typed since' && rka.says === '', 'RED (the refusal is all there is): the words stand nowhere, and nothing is said', rka);
 /** refused one by one for another reason than a Stop (a move, a rewind): each is called right behind the one before it */
-const oneByOne = async (K) => { const v = born(K), all = ['one', 'two', 'three'].map((w) => paged(v, w, GONE, null, 'rewind_out')); await sleep(5); word(v.b); await Promise.all(all); await sleep(20); const r = [v.box().trim(), notice(v)]; v.done(); return r; };
-const [ob, rob] = await Promise.all([oneByOne(REAL), oneByOne(copyOf('each-by-itself', { [TYPED]: [[' || (next && unkept(next) && next.ready && !next.moves)) return;', ') return;']] }))]);
-ok(is(ob, ['one\n\ntwo\n\nthree', '3,held,0,']), 'refused one by one for another reason, a rewind that is out: they stand in their order too', ob);
+const oneByOne = async (K, why = 'rewind_out') => { const v = born(K), all = ['one', 'two', 'three'].map((w) => paged(v, w, GONE, null, why)); await sleep(5); word(v.b); await Promise.all(all); await sleep(20); const r = [v.box().trim(), notice(v)]; v.done(); return r; };
+const [ob, obl, rob] = await Promise.all([oneByOne(REAL), oneByOne(REAL, 'reconnecting'), oneByOne(copyOf('each-by-itself', { [TYPED]: [[' || (next && unkept(next) && next.ready && !next.moves)) return;', ') return;']] }))]);
+ok(is(ob, ['one\n\ntwo\n\nthree', '3,refused,0,']) && is(obl, ['one\n\ntwo\n\nthree', '3,held,0,']), 'refused one by one for another reason, a rewind that is out: they stand in their order too, and no restart is named as the cause; a connection that did not come is', { ob, obl });
 ok(rob[0] === 'three\n\ntwo\n\none', 'RED (each comes back by itself, in front of the last): the wrong way round', rob);
 const shutWindow = async () => { const v = born(REAL), t = paged(v, 'one', OPEN), t2 = paged(v, 'two', OPEN); await sleep(5); v.typed.letGo(v.s, [v.typed.waitingOf(v.s)[0].msgId], OPEN); v.typed.stopAsked(v.id); await Promise.all([t, t2]); await sleep(20); const r = v.box().trim(); v.done(); return r; };
 const sw = await shutWindow(); ok(sw === 'one', 'a page that is there, and whose window of this chat was closed, keeps nothing of it any more: the hub gives back what that window sent', sw);
 const LONGEST = 'w '.repeat(15000) + 'end', veryLong = async (box) => { const v = born(REAL), t = paged(v, LONGEST), t2 = paged(v, 'two'); v.box(box); await sleep(5); v.typed.stopAsked(v.id); const got = await Promise.all([t, t2]); await sleep(20); const r = { whole: v.box().includes(LONGEST), two: v.box().startsWith('two\n\n'), given: (require(path.join(REPO, 'src/server/session-broadcast.js')).takenAnswerOf(v.s, got.map((x) => x.msgId)).given || []).length, says: notice(v) }; v.done(); return r; };
 const [vl, vs] = await Promise.all([veryLong(LONGEST), veryLong('typed since')]);
-ok(is(vl, { whole: true, two: true, given: 2, says: '1,stop,0,' }), 'one that is longer than a record carries, and that the store of the boxes still has: it stays there, whole', vl);
-ok(vs.given === (vs.whole ? 2 : 1), '…and where that is gone, its page is not told that it came back whole', vs);
+ok(vl.whole && vl.two && vl.says === '1,stop,0,', 'one that is longer than a record carries, and that the store of the boxes still has: it stays there, whole', vl);
+ok([vl, vs].every((x) => x.given === 1) && vs.says.startsWith('2,stop'), '…and a page that comes back after all is not told of it, there or where the store lost it: it has the whole of it, and gives it back itself', { vl, vs });
 const goalBehind = async (K) => { const v = born(K), t = paged(v, 'one'), g = v.typed.behind(v.id, { turn: true, pin: '/goal be done' }); v.box('/goal be done'); await sleep(5); v.typed.stopAsked(v.id); await Promise.all([t, g]); await sleep(20); const r = v.box().trim(); v.done(); return r; };
 const [gb, rgb] = await Promise.all([goalBehind(REAL), goalBehind(copyOf('its-pin-stays', { [TYPED]: [['if (P.no && P.pin) unpin(sessionId, P.pin);', '']] }))]);
 ok(gb === 'one', 'a /goal that its page had pinned there too, dropped by the same Stop: it is no part of the message that comes back', gb);

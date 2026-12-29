@@ -1812,6 +1812,7 @@ export class ChatInput {
   // means the session never processed it (dead wrapper / stale session id).
   _markGoalPending(text) {
     clearTimeout(this._goalTimer);
+    clearTimeout(this._draftTimer); this._draftTimer = null;   // (as at a message: the save that the last key still owes would write the empty box over the goal's words)
     saveDraft('chat', this._sessionId, text);
     this._pendingGoal = { text };
     this._showPending(t('Setting goal…'));

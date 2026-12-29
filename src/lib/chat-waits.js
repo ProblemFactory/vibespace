@@ -20,7 +20,7 @@ export const wordsOfMessage = (m) => (Array.isArray(m && m.content) ? m.content 
 /** `draw(msg)` → the bubble of a message, `chip(el, msg)` its mark (both the view's own renderer's); `follow()`: the list's height changed under a reader who stands at its end; `stands(row)` → 'drawn' (in the conversation) ·
  *  'box' (back in this page's input box, with its pictures) · '' */
 export function createWaits({ draw, chip, follow = () => {}, stands = () => '' }) {
-  const el = document.createElement('div'), box = document.createElement('div'), rows = new Map();   // msgId → { id, el, lost, leaves, text, cut, n, names, at }
+  const el = document.createElement('div'), box = document.createElement('div'), rows = new Map();   // msgId → { id, el, lost, leaves, text, cut, n, names, sent }
   el.className = 'chat-waits hidden'; box.className = 'chat-waits-in'; el.appendChild(box);
   const words = (r, starting) => [r.cut ? t('shown in part') : '', r.attachments ? t('{n} attachment(s)', { n: r.attachments }) : '', starting ? t('Waiting for the agent to start') : t('Waiting to go')].filter(Boolean).join(' · ');
   const never = (x) => [t('Not delivered'), x.cut ? t('shown in part') : '', x.names.length ? x.names.join(', ') : x.n ? t('{n} attachment(s)', { n: x.n }) : ''].filter(Boolean).join(' · ');   // (its pictures are not drawn here: by their names)
@@ -29,7 +29,7 @@ export function createWaits({ draw, chip, follow = () => {}, stands = () => '' }
   const add = (r) => {
     const b = draw({ id: 'waits-' + r.msgId, role: 'user', status: 'complete', ts: r.at || null, typed: true, content: [{ type: 'text', text: String(r.text || '') + (r.cut ? '…' : '') }] }) || document.createElement('div');
     b.classList.add('chat-msg', 'chat-msg-waits'); b.dataset.waits = r.msgId; delete b.dataset.msgId; box.appendChild(b);
-    const x = { id: r.msgId, el: b, lost: false, leaves: null, text: String(r.text || ''), cut: r.cut === true, n: r.attachments || 0, names: Array.isArray(r.names) ? r.names.map(String) : [], at: r.at || 0 }; rows.set(r.msgId, x); return x;
+    const x = { id: r.msgId, el: b, lost: false, leaves: null, text: String(r.text || ''), cut: r.cut === true, n: r.attachments || 0, names: Array.isArray(r.names) ? r.names.map(String) : [], sent: Number(r.at) }; rows.set(r.msgId, x); return x;
   };
   const drop = (id) => { const x = rows.get(id); if (!x) return false; x.el.remove(); rows.delete(id); return true; };
   const giveUp = (x) => { x.lost = true; x.leaves = null; mark(x, '', true); };

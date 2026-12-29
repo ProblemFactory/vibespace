@@ -1725,10 +1725,10 @@ function registerWsHandler(wss, ctx) {
         const pick = data && (PICKS.has(data.type) || (data.type === 'set-goal' && data.action !== 'status') || turn) && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth, person: ws._personPage === true } : { turn, pin: turn && typeof data.typed === 'string' ? data.typed : null }) : null;
         if (pick) { saysGoalWaits(data, true); pick.then((its) => { if (its) saysGoalWaits(data, false); else if (turn) saysStopped(data); }); }
         if (pick && (!(await pick) || refusedUnread(data) || refusedMoving(data) || refusedOver(data))) return;   // a narrower mode went ahead of it, a card switched the mode after it, or the conversation takes nothing any more
-        if (pick && turn && data.typed && ws.readyState !== WS_OPEN) { console.log(`[ws] ${data.sessionId}: a typed goal waited, and its page is gone: it stands in the box again, and is not set as well`); return; }
+        if (pick && turn && data.typed && ws.readyState !== WS_OPEN && sendUserInput.pinStands?.(data.sessionId, String(data.typed))) { console.log(`[ws] ${data.sessionId}: a typed goal waited, and its page is gone: it stands in the box, and is not set as well`); return; }   // …where the box has other words by now it is set, as it was typed
         try { await handleMessage(data, nth); }
         finally { if (held) sendHeldEnds(held, ws, data.sessionId, data.msgId, data.answered); }   // …and what became of it, wherever its page stands now — a send that threw waits no more either
-        if (held && data.answered && !data.answered.ok) sendUserInput.refusedHeld?.(held, data.msgId);   // …and its words come back from here where no page keeps them
+        if (held && data.answered && !data.answered.ok) sendUserInput.refusedHeld?.(held, data.msgId, data.answered.code);   // …and its words come back from here where no page keeps them
       } catch (err) {
         // A malformed/unexpected client message must never crash the server
         // (observed: array extraArgs → .trim() TypeError killed the process).

@@ -2588,7 +2588,7 @@ class ChatView {
   }
   /** …and one that the hub's list does not name any more: does it stand in the conversation, or in the box again? By its id; a message read back from the transcript may have none, and then its words say it */
   _standsElsewhere(x) {
-    const same = (m) => m.role === 'user' && !m.webuiMsgId && !!x.text && (m.ts || 0) >= (x.at || 0) && (x.cut ? wordsOfMessage(m).startsWith(x.text) : wordsOfMessage(m) === x.text);
+    const same = (m) => m.role === 'user' && !m.webuiMsgId && !!x.text && Number(m.ts) >= x.sent && (x.cut ? wordsOfMessage(m).startsWith(x.text) : wordsOfMessage(m) === x.text);
     return (this._messages || []).some((m) => m && (String(m.webuiMsgId || '') === x.id || same(m))) ? 'drawn' : this._chatInput?.holdsWords?.(x) ? 'box' : '';
   }
 
@@ -7478,10 +7478,11 @@ class ChatView {
       showToast(said.join(' · '), { type: 'error', duration: 6000 });
       return;
     }
+    if (op.subtype === 'queue-putback' && op.by === 'refused') op = { ...op, by: 'held', plain: true };   // row B-fea9: refused for a rewind, a move, a file that was not stored: the same facts, and no restart named
     // r14953 (item 5): a message the input that waits (a restart, a reconnect) could not hold — refused at its bound, put back, said
     // B-4f35: «unread» — the agent on another machine lives and did not take it in
     if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'full' || op.by === 'unread' || op.by === 'mode') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.alone > 0 || op.others > 0)) {
-      const said = !(op.n > 0) || op.by === 'mode' ? [] : [op.by === 'unread' ? t('The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it', { n: op.n }) : op.by === 'full' ? t('Too much is waiting for the agent already — {n} message(s) put back into the input box', { n: op.n }) : t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
+      const said = !(op.n > 0) || op.by === 'mode' ? [] : [op.plain ? t('{n} message(s) could not go to the agent — put back into the input box', { n: op.n }) : op.by === 'unread' ? t('The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it', { n: op.n }) : op.by === 'full' ? t('Too much is waiting for the agent already — {n} message(s) put back into the input box', { n: op.n }) : t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
       if (!(op.n > 0) && (op.images > 0 || op.alone > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));
       if (op.back > 0) said.push(t('{k} picture(s) put back into the input box', { k: op.back }));   // row B-1e68: as many as stand in the box
       if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));

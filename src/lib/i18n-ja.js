@@ -7818,6 +7818,7 @@ export default {
   "The new effort level has not reached the agent yet: it goes with the next connection.": "新しい推論強度はまだエージェントに届いていません：次に接続したときに送られます。",
   "Stop came first: no goal was set.": "Stop が先に届いたため、ゴールは設定されませんでした。",
   "Stop came first: no goal was set. It was left out of the input box: {goal}": "Stop が先に届いたため、ゴールは設定されず、入力欄にも戻していません: {goal}",
+  "{n} message(s) could not go to the agent — put back into the input box": "メッセージ {n} 件をエージェントに渡せませんでした — 入力欄に戻しました",
   "This message did not reach the agent. Copy it from here to send it again.": "このメッセージはエージェントに届いていません。ここからコピーして、もう一度送ってください。",
   "Stop came first: no review was started.": "Stop が先に届いたため、レビューは開始されませんでした。",
   "{n} attachment(s)": "添付 {n} 件",

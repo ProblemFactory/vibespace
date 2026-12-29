@@ -510,7 +510,7 @@ class MessageWindow {
     seen.push(d.dropId); if (seen.length > 32) seen.shift();
     if (d.by === 'torn') this._tornBack = (this._tornBack || 0) + 1;
     const facts = putbackNotice(d, this._picsBack && this._picsBack.dropId === d.dropId ? this._picsBack : null);
-    if (emit && (facts.n || facts.images || facts.alone || facts.others || facts.cut || facts.omitted || facts.kept || facts.landed || facts.acts)) this._emit({ op: 'meta', subtype: 'queue-putback', dropId: d.dropId, ...facts, ...(['exit', 'held', 'full', 'unread', 'mode'].includes(d.by) ? { by: d.by } : {}), ...(d.by === 'torn' ? { by: 'torn' } : {}) }); // nothing to say ⇒ no toast (started ⊆ n); r14953 (item 5): «held» — the input that waits was at its bound; B-a134: «full» — the Codex wrapper's, whose link may stand; B-b79a: «mode» — the agent did not take the mode it was typed in; B-4f35: «unread» — its machine says the agent did not take it
+    if (emit && (facts.n || facts.images || facts.alone || facts.others || facts.cut || facts.omitted || facts.kept || facts.landed || facts.acts)) this._emit({ op: 'meta', subtype: 'queue-putback', dropId: d.dropId, ...facts, ...(['exit', 'held', 'full', 'unread', 'mode'].includes(d.by) ? { by: d.by } : {}), ...(d.by === 'torn' || d.by === 'refused' ? { by: d.by } : {}) }); // nothing to say ⇒ no toast (started ⊆ n); r14953 (item 5): «held» — the input that waits was at its bound; B-a134: «full» — the Codex wrapper's, whose link may stand; B-b79a: «mode» — the agent did not take the mode it was typed in; B-4f35: «unread» — its machine says the agent did not take it
   }
 
   // Session-state reads the attach payload asks every normalizer for; a

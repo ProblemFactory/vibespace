@@ -224,23 +224,26 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
   /** …and a page whose window of this conversation was closed keeps none of them any more, though it is there (`sends-let-go`) */
   function letGo(session, ids, page) { const line = session && LINES.get(session); if (line && Array.isArray(ids)) for (const T of line.q) if (T.page === page && ids.includes(T.msgId)) T.page = NOBODY; }
   const NOBODY = { readyState: 3 }, unkept = (T) => !!T.page && T.page.readyState !== 1;
-  function refusedHeld(session, msgId) {
+  function refusedHeld(session, msgId, why = null) {
     const line = session && LINES.get(session), T = line && line.at;
-    if (T && !T.pick && !T.sent && T.msgId === msgId && unkept(T)) (line.back = line.back || []).push(T);
+    if (T && !T.pick && !T.sent && T.msgId === msgId && unkept(T)) { T.why = why; (line.back = line.back || []).push(T); }
   }
+  /** does the store of the boxes hold exactly these words now? */
+  const pinStands = (sessionId, words) => unpin(sessionId, words, { stays: true }) === true;
+  const NO_LINK = new Set(['reconnecting', 'attach_failed']);   // of the refusals those that the sentence about a restart or a reconnect is true of; the others (a rewind that is out, a move, a file that was not stored) name no cause
   function heldToBox(sessionId, session, line) {
     const next = line.q.find((T) => !T.pick);
     if (!line.back || line.q.some((T) => !T.pick && (T.stopped || T.over)) || (next && unkept(next) && next.ready && !next.moves)) return;   // …together, once the last of them was refused (one whose turn comes in the next step may be: a move, a rewind)
     const rows = line.back, over = rows.some((T) => T.over); line.back = null;
     if (over && !(addressableId(session) || endsIn(session))) return;   // nobody can resume it, so no box of it is shown again: its bubbles keep the words («Not delivered»)
     // (the store of the boxes may hold one of them already, as its page had pinned it. It comes back with the others; a very long one, of which a record carries only the beginning, stays there as it is, whole)
-    const whole = new Set(droppedRecordFor(rows.map(givenBack)).items.filter((it) => !it.cut).map((it) => it.msgId)), long = rows.find((T) => !whole.has(String(T.msgId)) && unpin(sessionId, rowOf(T).words, { stays: true })), put = rows.filter((T) => T !== long);
+    const whole = new Set(droppedRecordFor(rows.map(givenBack)).items.filter((it) => !it.cut).map((it) => it.msgId)), long = rows.find((T) => !whole.has(String(T.msgId)) && pinStands(sessionId, rowOf(T).words)), put = rows.filter((T) => T !== long);
     for (const T of put) unpin(sessionId, rowOf(T).words);
     for (const P of line.q) if (P.no && P.pin) unpin(sessionId, P.pin);   // a /goal that this Stop drops as well: behind them it would be sent as the end of a message (its words are said)
     require('./draft-pictures.js').current()?.takeOut(put.flatMap((T) => (Array.isArray(T.rows) ? T.rows : [])));   // …pictures that had come back once already were sent out of the tray: they come out of the message now
-    require('./session-broadcast.js').noteGivenBack(session, rows.filter((T) => T === long || whole.has(String(T.msgId))).map((T) => T.msgId));   // (a page that has more of one than is given back here gives it back itself)
+    require('./session-broadcast.js').noteGivenBack(session, rows.filter((T) => whole.has(String(T.msgId))).map((T) => T.msgId));   // (a page that has more of one than is given back here gives it back itself, whole: a very long one too, for one typed key takes that out of the store)
     log(`[${sessionId}] ${rows.length} message(s) that waited were refused, and the page that sent them is gone: back into the box`);
-    if (put.length) intoBox(sessionId, session, put, over ? 'exit' : rows.every((T) => T.stopped) ? null : 'held');
+    if (put.length) intoBox(sessionId, session, put, over ? 'exit' : rows.every((T) => T.stopped) ? null : rows.every((T) => T.stopped || NO_LINK.has(T.why)) ? 'held' : 'refused');
   }
   /** The landing this send belongs to, while its door's step runs — null for a send that had none. */
   const landedOf = (session, msgId, text) => { const line = LINES.get(session), T = line && line.at; return T && !T.sent && T.msgId === msgId && T.text === text ? T : null; };
@@ -525,8 +528,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (c && c.frameFile) { s._wrapperFrameFile = true; return true; }
     return !(c && c.reason === 'no-sidecar');
   }
-  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked; send.behind = behind; send.heldBack = heldBack; send.waitingOf = waitingOf; send.wentOf = wentOf; send.keptBy = keptBy; send.letGo = letGo; send.refusedHeld = refusedHeld;
-  return { send, framesReady, landing, stopAsked, behind, heldBack, waitingOf, wentOf, keptBy, letGo, refusedHeld };
+  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked; send.behind = behind; send.heldBack = heldBack; send.waitingOf = waitingOf; send.wentOf = wentOf; send.keptBy = keptBy; send.letGo = letGo; send.pinStands = pinStands; send.refusedHeld = refusedHeld;
+  return { send, framesReady, landing, stopAsked, behind, heldBack, waitingOf, wentOf, keptBy, letGo, pinStands, refusedHeld };
 }
 
 module.exports = { createUserInputSender, ASKERS };

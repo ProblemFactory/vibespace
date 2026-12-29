@@ -140,7 +140,7 @@ function landDraftPrepend({ current, selStart, selEnd, value, prepended } = {}) 
  *  → {act:'replace', why, value, selStart?, selEnd?, save?} | {act:'hold', why} | {act:'drop', why}; DRAFT_LANDING_TABLE
  *  lists the rows in their order. */
 const DRAFT_LANDING_TABLE = Object.freeze([
-  Object.freeze({ why: 'putback', act: 'replace', when: 'the op carries `prepended` > 0 (Stop put the dropped queue back)', then: 'the PREFIX lands in front of the live box (landDraftPrepend), saved once where that differs from the op' }),
+  Object.freeze({ why: 'putback', act: 'replace', when: 'the op carries `prepended` > 0 (Stop put the dropped queue back)', then: 'the PREFIX lands in front of the live box (landDraftPrepend), saved once where that differs from the op; a box that begins with those very words keeps them, once' }),
   Object.freeze({ why: 'superseded', act: 'drop', when: 'a held value the store no longer holds', then: 'this client saved since — its own typing is the newer fact' }),
   Object.freeze({ why: 'same', act: 'drop', when: 'the value equals the box', then: 'nothing to land (a held value goes too)' }),
   Object.freeze({ why: 'focused', act: 'hold', when: 'the box is focused', then: 'a person is in it — judged again at the blur' }),
@@ -160,6 +160,9 @@ function landDraft({ focused, dirty, current, incoming, prepended, selStart, sel
   const cur = typeof current === 'string' ? current : '';
   const inc = typeof incoming === 'string' ? incoming : '';
   if (Number.isSafeInteger(prepended) && prepended > 0) {
+    // A box that begins with those very words has them already (its page put them there itself, away from the hub: row B-fea9): not a second time; what it holds is saved over the store, where they stand twice
+    const prefix = inc.slice(0, prepended), whole = prefix.endsWith(PUTBACK_SEP) ? prefix.trimEnd() : '';
+    if (whole && (cur === whole || cur.startsWith(prefix))) return { act: 'replace', why: 'putback', value: cur, selStart: Number.isSafeInteger(selStart) ? selStart : cur.length, selEnd: Number.isSafeInteger(selEnd) ? selEnd : cur.length, save: cur !== inc };
     const r = landDraftPrepend({ current: cur, selStart, selEnd, value: inc, prepended });
     return { act: 'replace', why: 'putback', value: r.value, selStart: r.selStart, selEnd: r.selEnd, save: r.value !== inc };
   }

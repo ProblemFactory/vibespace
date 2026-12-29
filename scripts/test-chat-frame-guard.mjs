@@ -605,8 +605,8 @@ setInterval(() => {}, 1e3);
     // ⑧ the page's socket: what the page sends in one packet keeps its order, a Stop acts at once, a small one alone is typed before the
     //    handler returns
     const WS_REL = 'src/ws-handler.js', WS_SRC = fs.readFileSync(path.join(REPO, WS_REL), 'utf8');
-    const page = (WSH, wrap = (send) => send, Mod = LIVE) => {
-      const S = scene(Mod), sessions = new Map([[S.id, S.session]]);
+    const page = (WSH, wrap = (send) => send, Mod = LIVE, more = {}) => {
+      const S = scene(Mod, more), sessions = new Map([[S.id, S.session]]);
       const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, adapterRegistry: { get: () => ad }, BUFFERS_DIR: LB, SOCKETS_DIR: LD, fs, path, os, telemetry: { record() { } }, sendUserInput: wrap(S.send),
         serverNotice: () => 1, activeSessionsPayload: () => [], broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { },
         readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), readLayouts: () => ({}), writeLayouts() { } },
@@ -742,6 +742,16 @@ setInterval(() => {}, 1e3);
     const ends13R = await left13(M.load(WS_REL, anchored(WS_SRC, 'if (s && !s._ending && !s._endState) return false;', 'if (s) return false;', 'an end under way is not asked'), 'pick-into-an-end'), (P) => { P.session._ending = true; });
     ok(ends13 === ' | conversation-over set-permission-mode, conversation-over set-model' && ends13R !== ends13, '4b ⑬ …and one that is being ended and still stands in the list: the same words; RED (only its place in the list is asked): the picks go to a program that is on its way out', JSON.stringify({ ends13, ends13R }));
     ok(away13 === ' | conversation-moving set-permission-mode, conversation-moving set-model' && over13 === ' | conversation-over set-permission-mode, conversation-over set-model' && away13R === 'acceptEdits claude-opus-4-6 | ', '4b ⑬ the conversation moves, or ends, while they wait: nothing goes to it, and the page is told by name; RED (not asked again): they go to a conversation that is being moved', JSON.stringify({ away13, over13, away13R }));
+    // ⑭ (row B-fea9) a /goal typed behind it whose page is gone at its turn: its words are in the store of the boxes, where its page pinned them, or the box has something else by now
+    const goal14 = async (WSH, stands, { there = false } = {}) => {
+      const box = { v: stands }, P = page(WSH, undefined, LIVE, { unpin: (id, words, { stays = false } = {}) => { const it = box.v === words; if (it && !stays) box.v = ''; return it; } }); mode = 'hold'; syncIn = 0;
+      const all = [P.say({ type: 'chat-input', text: BIG, msgId: 'k-1' })]; await asked(1); all.push(P.say({ type: 'set-goal', goal: 'be done', typed: '/goal be done' })); if (!there) P.close(); await letGo(); await Promise.all(all); await until(() => files().length === 1, 2000);
+      for (const f of files()) fs.rmSync(path.join(LF, f), { force: true }); return `${P.lines.some((l) => l.includes('"set-goal"')) ? 'set' : 'not set'}, box «${box.v}»`;
+    };
+    const GOAL14 = '/goal be done', g14 = [await goal14(WS13, GOAL14), await goal14(WS13, 'a draft typed since'), await goal14(WS13, ''), await goal14(WS13, GOAL14, { there: true })];
+    const g14R = await goal14(M.load(WS_REL, anchored(WS_SRC, ' && sendUserInput.pinStands?.(data.sessionId, String(data.typed))', '', 'the box is not asked'), 'goal-box-not-asked'), 'a draft typed since');
+    ok(JSON.stringify(g14) === JSON.stringify([`not set, box «${GOAL14}»`, 'set, box «a draft typed since»', 'set, box «»', `set, box «${GOAL14}»`]), '4b ⑭ A /goal WHOSE PAGE IS GONE AT ITS TURN: its words stand in the box: it is not set as well; the box holds something else, or nothing: it is set; and as ever where its page is there', JSON.stringify(g14));
+    ok(g14R === 'not set, box «a draft typed since»', 'RED (the box is not asked): no goal, no words, and nobody is told', g14R);
     // which of two modes is the narrower is judged in one place, for the hub and for the wrappers (src/waits-as-typed.js, scripts/test-waits-as-typed.mjs); Codex's wrapper reads its table, and the hub the names' order: they are held together here
     const { narrows } = require(path.join(REPO, 'src/server/press-road.js')), { orderOf } = require(path.join(REPO, 'src/mode-args.js')), nar = (backend, a, b) => narrows({ backend, _permissionMode: b }, a), CX = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
     const fnOf = (name) => { const a = CX.indexOf(`function ${name}(`), z = CX.indexOf('\n}\n', a); if (a < 0 || z < 0) throw new Error(`not in the wrapper: ${name}`); return CX.slice(a, z + 2); }, lineOf = (name) => { const m = CX.match(new RegExp(`^const ${name} = .*;`, 'm')); if (!m) throw new Error(`not in the wrapper: ${name}`); return m[0]; };

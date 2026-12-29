@@ -7819,6 +7819,7 @@ export default {
   "The new effort level has not reached the agent yet: it goes with the next connection.": "新的推理强度还没有送达 agent：下次连上时会送过去。",
   "Stop came first: no goal was set.": "Stop 先到：目标没有设置。",
   "Stop came first: no goal was set. It was left out of the input box: {goal}": "Stop 先到：目标没有设置，也没有放回输入框：{goal}",
+  "{n} message(s) could not go to the agent — put back into the input box": "{n} 条消息没能送给 agent — 已放回输入框",
   "This message did not reach the agent. Copy it from here to send it again.": "这条消息没有送到 agent。可以从这里复制，再发一次。",
   "Stop came first: no review was started.": "Stop 先到：审查没有开始。",
   "{n} attachment(s)": "{n} 个附件",
