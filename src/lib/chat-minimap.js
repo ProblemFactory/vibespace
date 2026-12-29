@@ -16,7 +16,7 @@ import { movedIndex } from '../queue-chips.js'; // PURE (lane midturn-order r2 F
 // What a turn's drag label and outline row say (B-40f8): a VibeSpace note to the
 // assistant (the Stop nudge, an injection turn — src/assistant-note.js turnPreviewOf
 // marks it `note`) says its sentence in the device's language, never its raw text.
-const turnText = (turn) => (turn.note ? t(noteSentence(turn.note)) : turn.preview || '');
+const turnText = (turn) => (turn.note ? t(noteSentence(turn.note)) : turn.isCompact ? t('Context compacted') : turn.preview || '');
 // …and a message of the person's without a word is a picture alone (the whole file's map marks it `picture`; the other two builders give such a turn no preview at all)
 const turnWords = (turn) => turnText(turn) || (kindOf(turn) === 'own' ? t('(picture)') : '');
 
@@ -49,6 +49,7 @@ const unknownRunsOf = (ext) => {
 // the chip is on. Per device, default folded. The strip counts every turn in a row that tells whose it is, and the drag label names every one (B-40f8, r19473).
 const SHOW_OTHER_KEY = 'vibespace.minimap.showOther';
 const TOC_PAGE = 300;   // rows of the outline drawn at once
+const DRAG_SLOP_PX = 4; // a press moved less than this is still a press
 const readShowOther = () => { try { return localStorage.getItem(SHOW_OTHER_KEY) === '1'; } catch { return false; } };
 const writeShowOther = (on) => { try { localStorage.setItem(SHOW_OTHER_KEY, on ? '1' : '0'); } catch {} };
 
@@ -115,6 +116,7 @@ export class ChatMinimap {
     this._order = null;     // the turns by their places: made when a pointer first asks after a draw
     this._runs = [];        // the whole file's lines nobody could read, their places found once, when the map came
     this._scrubbing = false;
+    this._gone = new AbortController();   // the view went away: a drag under way ends, and jumps nowhere
 
     // TOC button: opens a filterable outline of the user's own messages —
     // the fastest way to find a spot you remember sending something at.
@@ -199,7 +201,7 @@ export class ChatMinimap {
 
   /** the list or the map was made anew: a lit turn that is none of its turns is let go, and its label with it (a drag's own next step says it anew) */
   _letGo(turns) {
-    if (this._litTurn && turns.includes(this._litTurn)) return;
+    if (this._litTurn && turns?.includes(this._litTurn)) return;
     this._light(null);
     if (!this._scrubbing) this._label?.classList.add('hidden');
   }
@@ -392,10 +394,6 @@ export class ChatMinimap {
   }
 
   _setupDrag() {
-    let dragging = false;
-    let jumpTimer = null;
-    let pendingJumpIdx = null;
-
     const getFracAtY = (e) => {
       const rect = this._minimap.getBoundingClientRect();
       return Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
@@ -417,19 +415,28 @@ export class ChatMinimap {
 
     // Full-extent (time) mode: THE ONE PICK of the label, the lit mark, the press and the drag (r19473): the person's own message near the pointer, else
     // the turn at or before it (PURE stripPick)
-    const getFullTurnAtY = (e) => {
+    const getFullTurnAtY = (y) => {
       const turns = this._fullExtent?.fullTurns || [], height = this._height;
       this._order ??= stripOrder(turns.slice(0, this._at.length), this._at);
-      return turns[stripPick({ order: this._order, at: this._at, y: getFracAtY(e) * height, height })] || null;
+      return turns[stripPick({ order: this._order, at: this._at, y, height })] || null;
     };
 
-    const nearMark = (e, row, px = REACH) => { const y = getFracAtY(e) * this._height; return y >= row.y - px && y <= row.y + row.h + px; };
-    // the row of lines nobody could read under the pointer, or null (E5 commit 3: its sentence is said beside the turn that a press there goes to)
-    const unknownAtY = (e) => (this._fullExtent && this._rows ? this._rows.find((r) => r.kind === 'unknown' && nearMark(e, r, 1)) : null) || null;
+    const near = (row, y, px = REACH) => y >= row.y - px && y <= row.y + row.h + px;
+    const rowAt = (kind, y) => this._rows?.find((r) => r.kind === kind && near(r, y, 1)) || null;
 
-    const updateLabel = (e, turn) => {
+    /** WHAT A HAND MEANS → { y, turn }, by the list with the place too: { y, idx, turn }. ON A RED MARK, which stands beside the band, it means that compaction,
+     *  whoever's message is near (r19532, as every mark was pressed before r19473); where the mark is several, the last of them at or before the hand */
+    const meantAt = (e) => {
+      const y = getFracAtY(e) * this._height, red = e.target && e.target === this._paths?.compact ? rowAt('compact', y) : null;
+      const pressed = red ? this.stripState().turns[red.of.filter((i) => this._at[i] * this._height <= y).pop() ?? red.of[0]] : null;
+      if (this._fullExtent) return { y, turn: pressed || getFullTurnAtY(y) };
+      const idx = pressed ? pressed.startIdx : getIdxAtY(e);
+      return { y, idx, turn: pressed || getTurnAtIdx(idx) };
+    };
+
+    const updateLabel = (e, { y, turn }) => {
       if (!this._label) return;
-      const unread = unknownAtY(e), said = [];
+      const said = [];
       this._light(turn);   // the turn's mark lights up, so the eye can find it on the strip
       if (turn) {
         // Two-line card: dim time on top, message preview below (textContent — previews are raw user text)
@@ -438,10 +445,11 @@ export class ChatMinimap {
         said.push(['time', when(new Date(turn.ts)) + (who ? ' · ' + who : '')]);   // the ONE formatter: today drops the date (lane ui-language)
         if (preview) said.push(['preview', preview]);
         const mark = kind === 'own' ? rowOf(this._rows, kind, this.stripState().turns.indexOf(turn)) : null;   // one mark may stand for several
-        if (mark && mark.n > 1 && nearMark(e, mark)) said.push(['note', t('{n} more of yours here', { n: mark.n - 1 })]);
+        if (mark && mark.n > 1 && near(mark, y)) said.push(['note', t('{n} more of yours here', { n: mark.n - 1 })]);
       }
-      const pressed = this._rows?.find((r) => r.kind === 'compact' && nearMark(e, r, 1));   // the red mark under the pointer, whichever turn is meant there
-      if (pressed && pressed.n > 1) said.push(['note', t('{n} compactions here', { n: pressed.n })]);
+      const red = rowAt('compact', y);   // the red mark at the hand's height is said whichever turn is meant there, one compaction or many
+      if (red && (red.n > 1 || kindOf(turn) !== 'compact')) said.push(['note', red.n > 1 ? t('{n} compactions here', { n: red.n }) : t('Context compacted')]);
+      const unread = this._fullExtent ? rowAt('unknown', y) : null;   // lines nobody could read (E5 commit 3): said beside the turn that a press there goes to
       if (unread) said.push(['note', t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n: unread.n })]);
       if (!said.length) { this._label.classList.add('hidden'); return; }
       this._label.classList.remove('hidden');
@@ -450,66 +458,48 @@ export class ChatMinimap {
       this._label.style.top = toLayoutPx(this._label, e.clientY - containerRect.top) + 'px'; // viewport→layout px, through the door (r5808)
     };
 
-    const jumpNow = () => {
-      clearTimeout(jumpTimer); jumpTimer = null;
-      if (pendingJumpIdx != null) this._jumpToIndex(pendingJumpIdx, getTurnAtIdx(pendingJumpIdx));
-      pendingJumpIdx = null;
-    };
-    const scheduleJump = (idx) => { pendingJumpIdx = idx; jumpTimer ||= setTimeout(jumpNow, 100); };
+    // A PRESS JUMPS AT ONCE, A DRAG GOES ALONG WITH THE HAND: at most once in 100 ms by the list, in 150 ms by time (a seek to the turn's line in the file),
+    // and never again to where this press went last. It begins where the hand has really moved: a press that shakes is one jump (r19532)
+    let dragging = false, moved = false, pressY = 0, gone = null, owed = null, timer = null;
+    const byList = (m) => m.idx !== undefined;
+    const go = (m) => { gone = m; if (byList(m)) this._jumpToIndex(m.idx, m.turn); else this._jumpToTime?.(m.turn.ts, m.turn.line, m.turn); };
+    const goOwed = () => { clearTimeout(timer); const m = owed; timer = owed = null; if (m && !(gone && gone.idx === m.idx && gone.turn === m.turn)) go(m); };
 
     const onMove = (e) => {
-      if (this._fullExtent) {
-        const turn = getFullTurnAtY(e);
-        updateLabel(e, turn);
-        if (dragging && turn) scheduleFullJump(turn);
-        return;
-      }
-      const idx = getIdxAtY(e);
-      updateLabel(e, getTurnAtIdx(idx));
-      if (dragging) scheduleJump(idx);
+      if (!moved && Math.abs(e.clientY - pressY) < DRAG_SLOP_PX) return;
+      moved = true;
+      const m = meantAt(e);
+      updateLabel(e, m);
+      if (byList(m) || m.turn) { owed = m; timer ||= setTimeout(goOwed, byList(m) ? 100 : 150); }
     };
-
-    // Debounced jump in time mode (drag): seek to the turn's file line
-    let fullJumpTimer = null, pendingTurn = null;
-    const fullJumpNow = () => {
-      clearTimeout(fullJumpTimer); fullJumpTimer = null;
-      if (pendingTurn && this._jumpToTime) this._jumpToTime(pendingTurn.ts, pendingTurn.line, pendingTurn);
-      pendingTurn = null;
-    };
-    const scheduleFullJump = (turn) => { pendingTurn = turn; fullJumpTimer ||= setTimeout(fullJumpNow, 150); };
 
     // THE DOOR (verify r2 census): a pointer press captured on the minimap; the one feed ends the scrub on every end kind (a
     // release over another window's iframe used to never arrive — the next move kept jumping the chat)
     this._minimap.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.isPrimary === false || dragging) return;
-      dragging = this._scrubbing = true;
-      if (this._fullExtent) {
-        const turn = getFullTurnAtY(e);
-        if (turn && this._jumpToTime) this._jumpToTime(turn.ts, turn.line, turn);
-        updateLabel(e, turn);
-      } else {
-        const idx = getIdxAtY(e);
-        this._jumpToIndex(idx, getTurnAtIdx(idx));
-        updateLabel(e, getTurnAtIdx(idx));
-      }
+      dragging = this._scrubbing = true; moved = false; pressY = e.clientY; gone = null;
+      const m = meantAt(e);
+      if (byList(m) || m.turn) go(m);
+      updateLabel(e, m);
       startPointerDrag(this._minimap, e, { onMove, onEnd: (ev, why) => {
         dragging = this._scrubbing = false;
         this._light(null);
         this._label.classList.add('hidden');
-        // THE HAND LETS GO (主开发 r19511): the jump that still waited is made at once, to what the label named last, and none comes later. Not where
-        // the chat's window went away under the hand
-        if (why === 'owner-gone') { clearTimeout(jumpTimer); clearTimeout(fullJumpTimer); jumpTimer = fullJumpTimer = pendingJumpIdx = pendingTurn = null; }
-        jumpNow(); fullJumpNow();
-      } });
+        // THE HAND LETS GO (主开发 r19511): the jump that still waited is made at once, to what the label named last, and none comes later. None at all where
+        // the chat's window went away under the hand (dispose)
+        if (why === 'owner-gone') owed = null;
+        goOwed();
+      }, signal: this._gone?.signal });
     });
     this._minimap.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); }); // the compat press: no selection
 
     this._minimap.addEventListener('mousemove', (e) => {
-      if (dragging) return;
-      updateLabel(e, this._fullExtent ? getFullTurnAtY(e) : getTurnAtIdx(getIdxAtY(e)));
+      if (e.target !== this._paths?.compact && !this._minimap.classList.contains('wide')) this._minimap.classList.add('wide');   // never taken back while the hand stays: the marks would go from under it
+      if (!dragging) updateLabel(e, meantAt(e));
     });
 
     this._minimap.addEventListener('mouseleave', () => {
+      this._minimap.classList.remove('wide');
       if (!dragging) { this._light(null); this._label.classList.add('hidden'); }
     });
   }
@@ -542,8 +532,9 @@ export class ChatMinimap {
     const list = document.createElement('div');
     list.className = 'chat-minimap-toc-list';
     pop.appendChild(list);
-    // THE LIST DRAWS WHAT IS SEEN (r19473): the newest rows, and a page more as the reader comes near its top. The filter and the counts ask all of them
-    let rows = [], drawn = 0;   // the rows the filter leaves, oldest first ({ turn } | { run }); how many of them stand in the list, from its end
+    // THE LIST DRAWS WHAT IS SEEN (r19473): its rows stand in parts, each an empty box about as tall as its rows till the reader comes near it. So its bar is
+    // the whole conversation's, and one pull to its top reaches the first message (r19532). The filter and the counts ask all of them
+    let rows = [], parts = [];   // the rows the filter leaves, oldest first ({ turn } | { run }); the parts: { box, of: its rows, drawn }
     const turnAt = new WeakMap();   // a row of the list → its turn
     const rowEl = (cls, when_, words) => {
       const row = document.createElement('div');
@@ -567,13 +558,16 @@ export class ChatMinimap {
       turnAt.set(row, turn);
       return row;
     };
-    const drawOlder = () => {
-      const to = rows.length - drawn, from = Math.max(0, to - TOC_PAGE);
-      if (from === to) return;
-      const below = list.scrollHeight - list.scrollTop;
-      list.prepend(...rows.slice(from, to).map(drawRow));
-      drawn = rows.length - from;
-      list.scrollTop = list.scrollHeight - below;   // the row under the reader's eye stays there
+    const drawPart = (part) => { part.drawn = true; part.box.style.height = ''; part.box.append(...part.of.map(drawRow)); };
+    const drawNear = () => {
+      for (const part of parts) {
+        if (part.drawn) continue;
+        const head = part.box.offsetTop, foot = head + part.box.offsetHeight, eye = list.scrollTop, seen = list.clientHeight;
+        if (foot < eye - seen || head > eye + 2 * seen) continue;
+        const below = list.scrollHeight - eye;
+        drawPart(part);
+        if (foot <= eye) list.scrollTop = list.scrollHeight - below;   // it stands above what is read, and is a little taller or lower than its box was: the row under the reader's eye stays there
+      }
     };
     const toEnd = () => { list.scrollTop = list.scrollHeight; };   // recent messages are what users usually remember
     const renderRows = (f) => {
@@ -585,14 +579,21 @@ export class ChatMinimap {
       chip.setAttribute('aria-pressed', String(showOther));
       chip.classList.toggle('on', showOther);
       const pending = runAt.slice();
-      rows = []; drawn = 0;
+      rows = []; parts = [];
       for (const turn of listed) {
         while (pending.length && pending[0].pos <= idxOf.get(turn)) rows.push({ run: pending.shift().r });
         if (!q || turnWords(turn).toLowerCase().includes(q)) rows.push({ turn });
       }
       while (pending.length) rows.push({ run: pending.shift().r });
       list.innerHTML = '';
-      drawOlder();
+      for (let to = rows.length; to > 0; to -= TOC_PAGE) parts.unshift({ box: document.createElement('div'), of: rows.slice(Math.max(0, to - TOC_PAGE), to), drawn: false });
+      list.append(...parts.map((part) => part.box));
+      const newest = parts[parts.length - 1];
+      if (newest) {
+        drawPart(newest);
+        const tall = newest.box.offsetHeight / newest.of.length || 40;
+        for (const part of parts) if (!part.drawn) part.box.style.height = Math.round(tall * part.of.length) + 'px';
+      }
       if (!rows.length) {
         const empty = document.createElement('div');
         empty.className = 'chat-minimap-toc-row';
@@ -603,7 +604,7 @@ export class ChatMinimap {
       toEnd();
     };
     renderRows('');
-    list.addEventListener('scroll', () => { if (list.scrollTop < list.clientHeight) drawOlder(); }, { passive: true });
+    list.addEventListener('scroll', drawNear, { passive: true });
     list.addEventListener('click', (e) => {
       const turn = turnAt.get(e.target.closest('.chat-minimap-toc-row'));
       if (!turn) return;
@@ -625,6 +626,7 @@ export class ChatMinimap {
   }
 
   dispose() {
+    this._gone?.abort();
     if (this._ro) this._ro.disconnect();
     if (this._frame) cancelAnimationFrame(this._frame);
     this._tocPop?.remove();   // its rows press into this view

@@ -200,7 +200,7 @@ class MessageWindow {
       if (turnIndex === lastTurn && !m.ownNotice) continue;
       const entry = { turnIndex, startIdx: w.posOf(i), ts: m.ts, role: m.role };   // E8 cut (i): a position
       if (m.isCompact) { entry.isCompact = true; entry.preview = COMPACT_PREVIEW; }
-      if (m.role === 'user') Object.assign(entry, turnPreviewOf(m)); // B-40f8: THE preview rule (a note says its sentence)
+      if (m.role === 'user') Object.assign(entry, turnPreviewOf(m) || (personRow(m).person ? null : { other: personRow(m).why })); // B-40f8: THE preview rule (a note says its sentence); without a word it still says whose it is: the pages of a PDF, first in a list that let go of what stood before them, are not the person's
       turns.push(entry);
       lastTurn = turnIndex;
     }

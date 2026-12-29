@@ -192,7 +192,7 @@ await leg('§1 a reconnect\'s catch-up', async () => {
 globalThis.document = doc0;
 {
   const map = read(MAP_JS), view = read(VIEW_JS);
-  ok((map.match(/this\._jumpToTime\((turn|pendingTurn)\.ts, \1\.line, \1\)/g) || []).length === 3 && (map.match(/this\._jumpToTime\(/g) || []).length === 3, 'wiring: the map\'s three presses (click, drag, the list\'s row) each hand the row itself');
+  ok((map.match(/this\._jumpToTime(?:\?\.)?\((turn|m\.turn)\.ts, \1\.line, \1\)/g) || []).length === 2 && (map.match(/this\._jumpToTime(?:\?\.)?\(/g) || []).length === 2, 'wiring: the map\'s presses (the one jump of a click and a drag, the list\'s row) each hand the row itself');
   ok(/\(ts, line, turn\) => \{ const at = this\._mapLine \? this\._mapLine\(line\) : line, of = this\._gapMapFile \|\| null; this\._noteUserNav\('minimap-time'\); return this\._jumpToFileTime\(ts, at, turn, of\); \}/.test(view) && (view.match(/_chatMinimap\.knowTurn\?\.\(/g) || []).length === 2, 'wiring: the view passes the row on, and tells the map of a live turn on both roads one arrives by (the live append, a reconnect\'s catch-up)');
 }
 
@@ -1087,10 +1087,10 @@ await leg('§4 a drag on the strip', async () => {
     return { asked: jumps.map((j) => j[0]).join(), said: x.seen.said, at: x.seen.landed.length ? x.seen.landed[x.seen.landed.length - 1].dataset.msgId : null };
   };
   const long = await drag(ChatMinimap, 300), short = await drag(ChatMinimap, 12);
-  ok(long.asked === '285,299,299' && long.at === 's:u:299' && long.said.length === 0, 'to the strip\'s bottom edge and past it, a conversation of 300 cards: the last message, nothing said', long);
-  ok(short.asked === '11,11,11' && short.at === 's:u:11' && short.said.length === 0, 'a conversation of twelve: the same', short);
+  ok(long.asked === '285,299' && long.at === 's:u:299' && long.said.length === 0, 'to the strip\'s bottom edge and past it, a conversation of 300 cards: the last message, asked for once, nothing said', long);
+  ok(short.asked === '11' && short.at === 's:u:11' && short.said.length === 0, 'a conversation of twelve: the same', short);
   const M = (await import(pathToFileURL(MU.write(MAP_JS, anchored(read(MAP_JS), 'return Math.min(n - 1, Math.floor(getFracAtY(e) * n)); };', 'return Math.floor(getFracAtY(e) * n); };', `the cure in ${MAP_JS}`), 'edge', { esm: true })).href)).ChatMinimap, r = await drag(M, 300);
-  ok(r.asked === '285,300,300' && r.said.length === 2 && r.said.every((s) => s.includes(SAID.part)), 'RED (the total itself asked for): the same drag says «couldn\'t load» at every step below the edge', r);
+  ok(r.asked === '285,300' && r.said.length === 1 && r.said.every((s) => s.includes(SAID.part)), 'RED (the total itself asked for): the same drag says «couldn\'t load» below the edge', r);
 });
 
 // ── §5 ──
@@ -1682,6 +1682,12 @@ await leg('§8 the landing\'s jump', async () => {
   ok(shut.every((x) => x === true) && open.every((x) => x === false), '«Jumping to that point…» goes at every end of the landing; RED: it stands for ever', { shut, open });
   const bare = await landOn(NC, 2404, { box: false }), empty = await landOn(NC, 2404, { answer: (what) => (what === 2104 ? { ok: true, data: { fromLine: 2104, toLine: 2704, tailStartLine: 6000, messages: [] } } : undefined) });
   ok(bare.res === null && bare.said === NO_BOX && bare.out.back === 1 && empty.res === null && empty.said === NO_BOX && empty.kept && empty.out.back === 0, 'the record is found and has nothing drawn: said, and the reader is put back at the end they were at; its page comes with no card at all: said, and nothing moved', { bare: [bare.res, bare.said, bare.out.back], empty: [empty.res, empty.said, empty.kept] });
+});
+
+await leg('the end is said', async () => {
+  const way = async (Of) => { const said = [], list = { st: 0, get scrollTop() { return this.st; }, set scrollTop(x) { this.st = Math.min(x, 900); }, scrollHeight: 1000, clientHeight: 100 }; Object.assign(Object.create(Of.prototype), { _messageList: list, _windowStart: 250, _windowEnd: 300, _total: 300, _gapMinimapActive: true, _trace() { }, _traceExpect() { }, _reportVisibleTsRange() { said.push(`times ${list.scrollTop}`); }, _updatePosIndicator() { said.push('pill'); }, _chatMinimap: { setViewport: (...p) => said.push(p.join()) } })._forceScrollToBottom(); await tick(200); return said.join(' '); };
+  const e = [await way(ChatView), await way(await viewWithout('endsaid', [['this._fsbActive = false; this._placeShown?.(); requestAnimationFrame(', 'this._fsbActive = false; requestAnimationFrame(']])), await way(await viewWithout('endtimes', [['    if (this._gapMinimapActive) this._reportVisibleTsRange?.();\n    this._updatePosIndicator();', '    this._updatePosIndicator();']]))];
+  ok(J(e) === J(['250,300,300 times 900 pill', '', '250,300,300 pill']), 'the way to the newest message ends, and where the window stands is said once, there: its place in the list, the times on show, the pill (r19532); RED (not said): nothing, till the reader scrolls; (not the times): the strip of a long conversation keeps the place before', e);
 });
 
 report();

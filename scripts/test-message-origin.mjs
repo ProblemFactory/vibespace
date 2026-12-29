@@ -378,7 +378,7 @@ console.log('§2 THE READERS — the renderer and the list ask the verdict; ever
   const srows = read('src/strip-rows.js');
   ok('the strip and the drag label keep every turn (B-40f8), and the strip tells whose it is by the stamp, in one place (r19473)', (mmap.match(/\.other\b/g) || []).length === (toc.match(/\.other\b/g) || []).length + 2 && gateOf(/other: turn\.other \};/.test(mmap)) && gateOf(/otherWord\(turn\.other, t\)/.test(mmap)) && (srows.match(/\.other\b/g) || []).length === 1 && verdictOf(/return turn\.isCompact \? 'compact' : turn\.other \? 'other' : 'own';/.test(srows)));
   for (const [f, re, what] of [
-    ['src/message-window.js', /if \(m\.role === 'user'\) Object\.assign\(entry, turnPreviewOf\(m\)\);/, 'the attach slab\'s turnMap'],
+    ['src/message-window.js', /if \(m\.role === 'user'\) Object\.assign\(entry, turnPreviewOf\(m\) \|\| \(personRow\(m\)\.person \? null : \{ other: personRow\(m\)\.why \}\)\);/, 'the attach slab\'s turnMap, a row without a word too'],
     ['src/adapters/codex.js', /\.\.\.\(p\.other \? \{ other: p\.other \} : \{\}\)/, 'the huge-session scan'],
     ['src/lib/chat-view.js', /role: 'user', \.\.\.turnPreviewOf\(msg\) \};/, 'the live append'],
     ['src/lib/chat-view.js', /role: 'user', \.\.\.turnPreviewOf\(m\) \}, this\._total\)/, 'the catch-up after missed messages'],

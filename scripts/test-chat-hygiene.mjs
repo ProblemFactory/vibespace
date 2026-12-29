@@ -670,7 +670,7 @@ const CXreal = require(path.join(REPO, 'src/adapters/codex.js'));
     .concat(NORMALIZERS.filter((f) => !/extends MessageWindow/.test(read(f)) || /^  turnMap\(\)/m.test(read(f))));
   ok(`CENSUS: every turn builder asks turnPreviewOf and none keeps its own cut or compact test (${BUILDERS.length} builders; the ${NORMALIZERS.length} normalizers share the window's)`, own.length === 0, own);
   const mm = read('src/lib/chat-minimap.js');
-  ok('the minimap\'s drag label AND the outline row say a note\'s sentence in the device\'s language (turnText → t(noteSentence))', gateOf(/const turnText = \(turn\) => \(turn\.note \? t\(noteSentence\(turn\.note\)\) : turn\.preview \|\| ''\);/.test(mm)) && gateOf(/const turnWords = \(turn\) => turnText\(turn\) \|\|/.test(mm)) && (mm.match(/const preview = turnWords\(turn\);/g) || []).length === 1 && gateOf(/turnWords\(turn\) \|\| t\('\(empty\)'\)\);/.test(mm)) && verdictOf(/note: turn\.note, line: turn\.line/.test(mm)));
+  ok('the minimap\'s drag label AND the outline row say a note\'s sentence in the device\'s language (turnText → t(noteSentence))', gateOf(/const turnText = \(turn\) => \(turn\.note \? t\(noteSentence\(turn\.note\)\) : turn\.isCompact \? t\('Context compacted'\) : turn\.preview \|\| ''\);/.test(mm)) && gateOf(/const turnWords = \(turn\) => turnText\(turn\) \|\|/.test(mm)) && (mm.match(/const preview = turnWords\(turn\);/g) || []).length === 1 && gateOf(/turnWords\(turn\) \|\| t\('\(empty\)'\)\);/.test(mm)) && verdictOf(/note: turn\.note, line: turn\.line/.test(mm)));
   ok('the note TEXT rule is ONE: chat-run-summary\'s assistantNoteOf reads src/assistant-note.js (no second marker / tag table)', gateOf(/import \{ NOTE_MARKER, noteKindOfText, userNoteOf \} from '\.\.\/assistant-note\.js';/.test(read('src/lib/chat-run-summary.js'))) && !/const NOTE_TAGS|function noteOfText/.test(read('src/lib/chat-run-summary.js')) && RS.NOTE_MARKER === AN.NOTE_MARKER);
 }
 // ② the live hook card — the stream-json hook_response, verbatim shape from a 2026-10-03 session buffer
@@ -704,7 +704,7 @@ console.log('§7 NEGATIVE CONTROLS — the pre-fix builders go red');
   // the turn rule lives in the window base (dc-twins M10): a CLOSED-WORLD pair — the patched base, and the claude
   // normalizer whose require of it points at that copy
   const winSrc = read('src/message-window.js');
-  const NEW_TM = "      if (m.role === 'user') Object.assign(entry, turnPreviewOf(m));";
+  const NEW_TM = "      if (m.role === 'user') Object.assign(entry, turnPreviewOf(m) || (personRow(m).person ? null : { other: personRow(m).why }));";
   const p1 = editAnchor(winSrc, NEW_TM, "      if (m.role === 'user') { const raw = (m.content || []).map(b => b.text || '').join('').trim(); if (raw) entry.preview = raw.length > 60 ? raw.substring(0, 60) + '…' : raw; }", "src/message-window.js");
   ok('(the pre-fix claude turnMap patch applied)', p1 !== winSrc);
   const winCopy = M.write('src/message-window.js', p1, 'pre-b40f8-turnmap');

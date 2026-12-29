@@ -87,7 +87,7 @@ function stripPaths(rows) {
     if (before && before.y + before.h >= row.y) before.h = Math.max(before.h, row.y + row.h - before.y); else list.push({ y: row.y, h: row.h });
   }
   const box = (x, w) => ({ y, h }) => ['M', x, ' ', y, 'h', w, 'v', h, 'h-', w, 'z'].join(''), dashes = [0, 0.4, 0.8].map((x) => box(x, 0.2));
-  const drawn = { unknown: (p) => dashes.map((d) => d(p)).join(''), compact: box(VIEW_X.from, 1.4) };
+  const drawn = { unknown: (p) => dashes.map((d) => d(p)).join(''), compact: box(VIEW_X.from, -VIEW_X.from) };
   return Object.fromEntries(STRIP_PATHS.map((k) => [k, parts[k].map(drawn[k] || box(0, 1)).join('')]));
 }
 

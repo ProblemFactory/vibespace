@@ -563,7 +563,7 @@ try {
       'names its card: a list that let go of it answers null, and the map of the file is asked': ['chat-view-seek.js _jumpToFileTime'],
       'lays a page that is home: nothing is asked': ['chat-picture.js _pageOverSlab'],
       'only past the floor': ['chat-floor.js _jumpByShare'],
-      'handed over to the bar and to the strip': ['chat-view.js _mountSearch ×2', 'chat-minimap.js _setupDrag ×2', 'chat-minimap.js _showToc'],
+      'handed over to the bar and to the strip': ['chat-view.js _mountSearch ×2', 'chat-minimap.js _setupDrag', 'chat-minimap.js _showToc'],
     }],
     'moves the window\'s edges': [/\b(?:_windowStart|_windowEnd)\s*(?:[-+]?=)(?!=)|\b_windowEnd(?:\+\+|--)/g, {
       'by what came, or what went': ['chat-view.js loadHistory ×2', 'chat-view.js _extendTop', 'chat-view.js _extendBottom', 'chat-view.js _trimEdge ×2', 'chat-view.js jumpToIndex ×2', 'chat-view.js jumpToBottom ×2', 'chat-view.js _reattachCatchUp ×2', 'chat-view.js _startReadOnlyPolling'],

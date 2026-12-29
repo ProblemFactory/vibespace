@@ -368,9 +368,9 @@ function holdKit() {
 
   // a touch screen: the strip is seen, takes no finger, and its button stands there
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await sleep(300);
-  const touch = await evaljs(`(() => { ${STRIP} const c = getComputedStyle(strip), b = getComputedStyle(mm._tocBtn), e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return { none: matchMedia('(hover: none)').matches, seen: c.display !== 'none' && c.visibility === 'visible' && box.width > 4, takes: c.pointerEvents, under: !!e && strip.contains(e), button: b.display !== 'none' && Number(b.opacity) >= 0.5 }; })()`);
+  const touch = await evaljs(`(() => { ${STRIP} const c = getComputedStyle(strip), b = getComputedStyle(mm._tocBtn), e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return { none: matchMedia('(hover: none)').matches, seen: c.display !== 'none' && c.visibility === 'visible' && box.width > 4, takes: [c.pointerEvents, getComputedStyle(mm._paths.compact).pointerEvents].join(), under: !!e && strip.contains(e), button: b.display !== 'none' && Number(b.opacity) >= 0.5 }; })()`);
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.clearDeviceMetricsOverride'); await sleep(300); const back = await evaljs(`(() => { ${STRIP} const e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return !!e && strip.contains(e); })()`);
-  check('3d: on a touch screen the strip is seen, takes no finger, and the outline\'s button stands there; with a mouse it takes the pointer', touch.none && touch.seen && touch.takes === 'none' && !touch.under && touch.button && back === true, JSON.stringify({ touch, back }));
+  check('3d: on a touch screen the strip is seen, takes no finger, and the outline\'s button stands there; with a mouse it takes the pointer', touch.none && touch.seen && touch.takes === 'none,none' && !touch.under && touch.button && back === true, JSON.stringify({ touch, back }));
   await evaljs(`(() => { const mm = window.__view._chatMinimap; mm._jumpToTime = window.__kept.jump; mm.forgetExtent(); mm.render(window.__kept.map); return 1; })()`);
 }
 

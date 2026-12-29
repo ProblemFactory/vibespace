@@ -6271,13 +6271,9 @@ class ChatView {
       this._scrollElStable(targetEl);
     }
     if (this._search?.hasHighlight) this._search.applyHighlightLayer();
-    this._placeShown();
+    this._placeShown?.();
     return true;
   }
-
-  /** …where this window stands in the list is said beside it: the strip's own mark of it, and the pill. A jump's scrolls are the page's, and the scroll
-   *  handler, which says it otherwise, passes those by: both showed the place before the jump until the reader scrolled (r19473) */
-  _placeShown() { this._chatMinimap?.setViewport?.(this._windowStart, this._windowEnd, this._total); this._updatePosIndicator(); }
 
   // Jump to the bottom of the conversation. `user:false` = the resume re-tail
   // calling it on the reader's behalf — it must not stamp a navigation (that
@@ -6377,8 +6373,7 @@ class ChatView {
     this._releaseTailHold(hold);   // pinned at the tail now: the held echo renders below the slab
     this._atEndAgain?.();
     if (this._search?.hasHighlight) this._search.applyHighlightLayer();
-    this._placeShown();
-    if (land && land()) return true;    // a landing landed at the tail (it scrolled and unpinned itself)
+    if (land && land()) { this._placeShown?.(); return true; }    // a landing landed at the tail (it scrolled and unpinned itself)
 
     // Temporarily disable content-visibility so the browser computes real heights
     // for all elements, then scroll to bottom, then re-enable
@@ -6460,7 +6455,7 @@ class ChatView {
       // write handed OUR OWN displacement to the boundary decision as if a
       // reader had produced it — the guard exists to reject exactly that.
       // Guarded by `_fsbActive` so a chain restarted in between keeps its mute.
-      else { this._fsbActive = false; requestAnimationFrame(() => { if (!this._fsbActive) this._programmaticScroll = false; }); }
+      else { this._fsbActive = false; this._placeShown?.(); requestAnimationFrame(() => { if (!this._fsbActive) this._programmaticScroll = false; }); }
     };
     requestAnimationFrame(step);
   }
@@ -9890,6 +9885,15 @@ class ChatView {
   }
 
   // Minimap extracted to ChatMinimap class (src/lib/chat-minimap.js)
+
+  /** WHERE THE VIEW STANDS IS SAID BESIDE IT: the window's place on the strip (by index, and by the times on show where the strip is the whole file's map)
+   *  and the pill. The scroll handler says it as the reader scrolls and passes the page's own scrolls by: who makes one says it behind it — a jump, and
+   *  the way to the newest message once it stands there. Else both showed the place before till the reader scrolled (r19473, r19532) */
+  _placeShown() {
+    this._chatMinimap?.setViewport?.(this._windowStart, this._windowEnd, this._total);
+    if (this._gapMinimapActive) this._reportVisibleTsRange?.();
+    this._updatePosIndicator();
+  }
 
   _updatePosIndicator() {
     if (!this._posIndicator || !this._total) return;
