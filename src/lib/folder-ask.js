@@ -3,6 +3,7 @@
 import { createModalShell, showToast } from './utils.js';
 import { t } from './i18n.js';
 import { BACKEND_META } from './agent-meta.js';
+import { wordsOfMessage } from './chat-waits.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 /** a value of a line: a list is its names, and how many more there are */
@@ -73,17 +74,35 @@ export function folderLine(put, { agent = '', noDoc = '', restart = null } = {})
   return at;
 }
 /** …and that way back: what the folder brings is told first, for whoever sees the chat may not be who opened it, and the yes is kept for the folder. `view`: the chat (src/lib/chat-view.js), `brings`: { folder, lines, hostId, hostName } as the hub had them at
- *  its start, null behind a restart of the hub. A chat in which nothing was sent yet has no conversation to go back into: the same start goes once more, with what stands in its box. `begins`: called once the answer is there */
-export async function restartWithThem(view, brings = null, begins = () => { }) {
+ *  its start, null behind a restart of the hub. A chat in which nothing was said yet has no conversation to go back into, whatever id it has (`saidIn`): the same start goes once more, with what stands in its box. What cannot be started
+ *  again is said BEFORE anything ends. `begins`: called once the answer is there · `ask`: the question */
+export async function restartWithThem(view, brings = null, begins = () => { }, ask = askAboutFolder) {
   const app = view.app, at = app._openStartNow?.(), ids0 = view._getSessionIds?.() || {}, webuiId = view.sessionId;
-  if (await askAboutFolder({ folder: (brings && brings.folder) || ids0.cwd || '', agent: ids0.backend || 'claude', lines: (brings && brings.lines) || [], hostId: (brings && brings.hostId) || '', hostName: (brings && brings.hostName) || '', again: true, of: webuiId },
+  if (await ask({ folder: (brings && brings.folder) || ids0.cwd || '', agent: ids0.backend || 'claude', lines: (brings && brings.lines) || [], hostId: (brings && brings.hostId) || '', hostName: (brings && brings.hostName) || '', again: true, of: webuiId },
     { app, signal: view.winInfo?._listenerCtl?.signal }) !== 'with' || view._disposed || view.sessionId !== webuiId) return;
   begins();
-  const id = (view._getSessionIds?.() || {}).backendSessionId, asked = view._startedAs;
-  if (id && id !== webuiId) { app.restartConversationInPlace({ webuiId, folderAnswer: 'with', at }); return; }
-  if (!asked || asked.initialMessage || asked.resumeId) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }
-  const win = view.winInfo && view.winInfo.id, words = view._chatInput?._textarea?.value || ''; app.killSession(webuiId);
-  await new Promise((r) => { setTimeout(r, 900); });   // (its program ends)
-  if (!view._ownsWindow()) return; const re = app._reopenWin(win);
-  app.createSession({ ...asked, folderAnswer: 'with', openAt: at, winBounds: re?.place, syncId: re?.id, personsRow: re?.persons, onCreateResult: (ok) => { if (ok && words) setTimeout(() => { app.sessions.get(re?.id || win)?._chatInput?._wordsBack?.(words); }, 0); } });
+  const id = (view._getSessionIds?.() || {}).backendSessionId, asked = view._startedAs, said = asked && (asked.resumeId || asked.fork) ? 'said' : saidIn(view);
+  if (said === 'waits') { showToast(t('Your message has not reached the agent yet. Press again once it has.'), { type: 'error' }); return; }
+  if (said === 'said') { if (id && id !== webuiId) app.restartConversationInPlace({ webuiId, folderAnswer: 'with', at }); else showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }
+  if (!asked) { showToast(t('Nothing has been said in this chat yet, so there is nothing to go back into. Send it a first message, then press again.'), { type: 'error' }); return; }   // (another page opened it, or this one was reloaded: how it was started is not known here)
+  // whoever leads a team starts again in its own place. Where another one leads by now, it is a member as it was
+  const { initialMessage: _said, leads, leadsFrom: _from, ...start } = asked, team = leads ? app.sidebar?._taskById?.(leads) : null, itLeads = !!leads && (!team || !team.led || [`webui:${webuiId}`, `${asked.backend || 'claude'}:${id}`].includes(team.led.lead));
+  const win = view.winInfo && view.winInfo.id, before = unsent(view); app.killSession(webuiId);
+  await new Promise((r) => { setTimeout(r, AGAIN_MS); });   // (its program ends)
+  if (!view._ownsWindow()) return; const now = unsent(view), words = now.includes(before) ? now : before, re = app._reopenWin(win), at2 = re?.id || win;   // (read once more: what the hub gave back meanwhile stands there too)
+  const back = () => { if (!words) return; const next = app.sessions.get(at2); if (next?._chatInput) { next._chatInput._wordsBack?.(words); return; } app.wm.windows.get(at2)?.content?.appendChild(el('div', 'empty-hint folder-not-opened', [t('Your message was not sent:'), words].join('\n'))); };   // (refused: its window has no box, and says them)
+  app.createSession({ ...start, ...(itLeads ? { leads, leadsFrom: `webui:${webuiId}`, leadsAgain: true } : {}), folderAnswer: 'with', openAt: at, winBounds: re?.place, syncId: re?.id, personsRow: re?.persons,
+    onCreateResult: (ok, msg) => { setTimeout(back, 0); if (ok && itLeads && team) app._nsLedSaid?.(leads, team.title, msg); } });
+}
+const AGAIN_MS = 900, OPEN_YET = ['queued', 'handed', 'unconfirmed'];
+/** WHAT BECAME OF WHAT WAS SAID IN A CHAT → 'said': its program's own file has it, and another run can go on there · 'waits': it is on its way, or nobody knows whether it came · 'none'. The conversation's id is no word of that: the hub reads one off
+ *  Claude Code's lock seconds after its start, the file comes with the first message, and a start that is to go on without a file ends at once (measured by 主开发 2026-12-29 on 2.1.358, offline) */
+export function saidIn(view) {
+  const its = (view._messages || []).filter((m) => m && (m.role === 'assistant' || (m.role === 'user' && m.queueState !== 'undelivered' && m.queueState !== 'removed')));
+  if (view._teleported || view._windowStart > 0 || its.some((m) => m.role === 'assistant' || !OPEN_YET.includes(m.queueState))) return 'said';
+  return its.length || view._waits?.has?.() || [...(view._chatInput?._sentAwaiting?.values?.() || [])].some((p) => p && !p.action) ? 'waits' : 'none';
+}
+/** …and the words there that no program has: of a message that was not delivered, and what stands in the box */
+function unsent(view) {
+  const box = view._chatInput?._textarea?.value || '', lost = (view._messages || []).filter((m) => m && m.role === 'user' && m.queueState === 'undelivered').map(wordsOfMessage).filter((w) => w.trim() && !box.includes(w)); return [...lost, ...(box ? [box] : [])].join('\n\n');
 }

@@ -27,7 +27,7 @@ let made = 0;
 function hub({ P = TP, O = OPS, C = at(CF), now = Date.now, wider = undefined, tighten = undefined, picked = undefined, accountOf = undefined } = {}) {
   const dir = scratchDir(`tpress-${++made}`), tg = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home') }), active = new Map([['w-1', chat('c-one')], ['w-2', chat('c-two')]]), stub = () => { };
   const keyOf = (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend}:${c}` : null; }, deps = { activeSessions: active, tasks: tg, WS_OPEN: 1, getSessionKey: keyOf, keepStart: stub, keepBegun: stub }, ops = O.opsOver(() => deps);
-  const press = P.create({ tasks: () => tg, sessions: () => active, keyOf, copyWaits: LOCK.liveForkPending, program: (a) => ({ caps: capsOf(a), told: H.has(a) && !!H.get(a).inject }), bindWindow: (key, T) => ops.bindConversation({ sessionKey: key }, T, { kind: 'human', actBy: null }), now, wider, tighten, picked, accountOf, programs: () => H.chatHarnessIds() });
+  const press = P.create({ tasks: () => tg, sessions: () => active, keyOf, copyWaits: LOCK.liveForkPending, program: (a) => ({ caps: capsOf(a), told: H.has(a) && !!H.get(a).inject }), bindWindow: (key, T) => ops.bindConversation({ sessionKey: key }, T, { kind: 'human', actBy: null }), now, wider, tighten, picked, accountOf, programs: () => H.chatHarnessIds(), lastWindow: (key) => { const i = key.indexOf(':'); return O.lastChatOf(active, key.slice(0, i), '', key.slice(i + 1)); } });
   const maker = W.creator(active, C);
   /** …and of the next start of VibeSpace, over the same store */
   const later = (P2 = P) => P2.create({ tasks: () => tg, sessions: () => active, keyOf, copyWaits: LOCK.liveForkPending, program: (a) => ({ caps: capsOf(a), told: true }), now: () => Date.now() + 1000 });
@@ -36,6 +36,8 @@ function hub({ P = TP, O = OPS, C = at(CF), now = Date.now, wider = undefined, t
     start: async (frame, person = true) => { OPS.provide({ teamPress: press, ...deps }); const sent = [], had = new Set(active.keys()); await quiet(() => maker.handle({ readyState: 1, _personPage: person, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', backend: 'claude', mode: 'chat', cwd: ROOT, reqId: 'r1', ...frame })); const id = [...active.keys()].find((k) => !had.has(k)) || null; return { answer: sent.find((m) => m.type === 'created' || m.type === 'error') || null, id, s: active.get(id) || null }; },
     /** its first message went out: the conversation has an id of its own */
     begins: async (id, cid) => { Object.assign(active.get(id), { claudeSessionId: cid, backendSessionId: cid, _begunId: cid }); await x.settle(); },
+    /** the window ends, as every end does it */
+    ends: async (id) => { await quiet(async () => { O.noteRun(active, id, active.get(id)); active.delete(id); }); await x.settle(); },
     settle: async () => { await quiet(async () => { ops.settleBirthGroups(); await tick(0); }); } };
   return x;
 }
@@ -102,6 +104,24 @@ say('②b a new conversation at the head of a team that is made');
   y.tg.update(t, { archived: true }); const away = await y.start({ leads: t, taskIds: [t], leadsFrom: 'claude:c-two' }); ok(away.answer.code === 'team_away' && away.answer.i18n.key === away.answer.message && !away.id, 'nobody is started for a team that is put away, and that is what is said', away.answer.code);
   const z = hub({ P: without(PF, "if (!team.making && (data.leadsFrom === undefined || !stillLeads(data.leadsFrom, team.lead))) return say('lead_changed', TAKEN);", '', 'the-start-is-not-asked-whom-it-follows') }), t2 = (await go(() => z.press.make({ title: 'Quay', lead: 'claude:c-one' }))).team, red = await z.start({ leads: t2, taskIds: [t2], leadsFrom: 'claude:c-two' });
   ok(red.answer.type === 'created' && !!red.id, 'RED (whom it follows is not asked before the start): a conversation is started that leads nobody', red.answer.type);
+}
+
+say('②c a lead in whose chat nothing was said yet is started anew (src/lib/folder-ask.js restartWithThem)');
+{
+  /** a team with a new lead, whose window ends; `cid`: the id that the hub had read off its program's lock; `then`: what becomes of the team meanwhile → what the second start came to */
+  const anew = async (o = {}, { cid = null, then = null, ends = true, says = true } = {}) => {
+    const x = hub(o), T = (await go(() => x.press.make({ title: 'Harbour works' }))).team, a = await x.start({ leads: T, taskIds: [T] }); if (cid) await x.begins(a.id, cid); else await x.settle(); if (ends) await x.ends(a.id); if (then) await go(() => then(x, T));
+    const b = await x.start({ leads: T, taskIds: [T], leadsFrom: `webui:${a.id}`, ...(says ? { leadsAgain: true } : {}) }), led = x.led(T); return [b.answer.type === 'created' ? 'runs' : b.answer.code, 'leads' in b.answer ? b.answer.leads === T : null, !!led && led.lead === `webui:${b.id}`, !!led && !!b.id && x.on(T).includes(`webui:${b.id}`)];
+  };
+  const LEADS = ['runs', true, true, true], MEMBER = ['runs', false, false, true];
+  const two = (x, T) => x.press.lead(T, { lead: 'claude:c-two', from: x.led(T).lead }), nobody = (x, T) => x.press.lead(T, { lead: null, from: x.led(T).lead }), nobodyAgain = async (x, T) => { await two(x, T); await nobody(x, T); };
+  const its = [await anew(), await anew({}, { cid: 'c-empty' }), await anew({}, { cid: 'c-empty', ends: false })]; ok(its.every((r) => same(r, LEADS)), 'its window has ended for that start: it leads again, by the id it had or by its window\'s name, and also where its end is not through yet', its);
+  const other = [await anew({}, { then: two }), await anew({}, { cid: 'c-empty', then: two }), await anew({}, { then: nobodyAgain }), await anew({}, { cid: 'c-empty', then: nobody })]; ok(other.every((r) => same(r, MEMBER)), 'another one was put there meanwhile, or nobody: it runs as a member, takes nobody\'s place, and the page is told', other);
+  const away = await anew({}, { then: (x, T) => x.tg.update(T, { archived: true }) }), gone = await anew({}, { then: (x, T) => x.tg.remove(T, { answer: () => { } }) }); ok(same([away, gone].map((r) => r.slice(0, 3)), [['runs', false, false], ['runs', false, false]]), 'its team was put away or deleted meanwhile: the chat that was ended is started all the same', { away, gone });
+  const plain = [await anew({}, { says: false }), await anew({}, { cid: 'c-empty', says: false })]; ok(plain.every((r) => r[0] === 'lead_changed'), 'a start that does not say so is asked whom it follows, as ever', plain);
+  const JUDGED = without(PF, 'if (data.leadsAgain !== true) {', 'if (data) {', 'judged-behind-its-end'), r1 = [await anew({ P: JUDGED }), await anew({ P: JUDGED }, { cid: 'c-empty' })]; ok(r1.every((r) => r[0] === 'lead_changed' && !r[3]), 'RED (judged as any other start): the chat was ended, and nothing runs in its place', r1);
+  const r2 = await anew({ P: without(PF, ' && !(again && ledTillNow(id, from, was))', '', 'its-place-is-lost') }, { cid: 'c-empty' }); ok(same(r2, MEMBER), 'RED (its own place is another\'s): the team has no lead that runs', r2);
+  const r3 = await anew({ P: without(PF, 'was === null ? headed.get(id) === from : lastWindow(was) === from.slice(\'webui:\'.length)', 'true', 'whoever-leads') }, { cid: 'c-empty', then: two }); ok(same(r3, LEADS), 'RED (not asked who led it): it takes the place of the one that the person has put there', r3);
 }
 
 say('③ its window ends before its first message');

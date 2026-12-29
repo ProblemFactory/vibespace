@@ -5513,7 +5513,7 @@ export default {
   "Nothing was done.": "什么也没有做。",
   "This conversation takes no messages now. The hub said: «{cause}»": "这个对话现在不接收消息。hub 的原话：「{cause}」",
   "The conversation did not take your message ({cause}).": "对话没有接收你的消息（{cause}）。",
-  "You pressed Stop before this went out.": "你在它发出之前按了停止。",   // B-574d «big message» (lane bl-accounts)
+  "This was stopped before it went out.": "还没发出就被停止了。",   // B-574d «big message» (lane bl-accounts)
   "This message is too large to send without storing it first, and the storage did not take it.": "这条消息太大，必须先存到磁盘才能发送，但存储没有接受它。",
   "The conversation refused your message.": "对话拒绝了你的消息。",
   "Its pictures come back to the tray when the edit closes.": "它的图片会在编辑结束后回到附件栏。",
@@ -20364,6 +20364,8 @@ export default {
   "Open and use them": "打开并使用",
   "Open without them": "不带它们打开",
   "Other settings: {names}": "其他设置：{names}",
+  "Your message has not reached the agent yet. Press again once it has.": "你的消息还没有送到 agent。等它收到后再按一次。",
+  "Nothing has been said in this chat yet, so there is nothing to go back into. Send it a first message, then press again.": "这个对话里还没有说过话，没有可以接着的内容。先发第一条消息，再按一次。",
   "Restart with them": "带上它们重新启动",
   "Rules that hold a command back: {n}": "会拦住命令的规则：{n}",
   "Rules that let something go on without asking you: {n}": "不问你就放行的规则：{n}",

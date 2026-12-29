@@ -365,7 +365,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     const T = landedOf(session, givenMsgId, text);   // «big message»: what its landing left (above) — null for every send that had none
     if (T && T.over) return { ok: false, code: 'no_session', error: 'this conversation ended before its program could take this message' };   // row B-fea9: its row may stand a moment longer
     // a Stop pressed while it stood in the line: a turn the person did not want would begin AFTER their Stop — not sent, the words go back
-    if (T && T.stopped) return { ok: false, code: 'stopped_first', i18n: { key: 'You pressed Stop before this went out.', params: {} }, error: 'you pressed Stop before this went out — it was not sent' };
+    if (T && T.stopped) return { ok: false, code: 'stopped_first', i18n: { key: 'This was stopped before it went out.', params: {} }, error: 'this was stopped before it went out: it was not sent' };   // (nobody is named: whoever leads a team may stop a member too)
     const human = origin !== 'dispatch' && !handing;   // lane worker-dispatch: an agent's dispatch typing `/compact` is not the owner
     if (human) session._userInputAt = Date.now();   // the owner's own turn (§22 D2: the next-turn reports ride it as they ride any turn)
     else session._machineInputAt = Date.now();      // a machine turn: the next-turn group reports ride it under the echo guard's words

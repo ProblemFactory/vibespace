@@ -5512,7 +5512,7 @@ export default {
   "Nothing was done.": "何も実行していません。",
   "This conversation takes no messages now. The hub said: «{cause}»": "この会話は今メッセージを受け付けていません。ハブの説明：「{cause}」",
   "The conversation did not take your message ({cause}).": "会話はあなたのメッセージを受け取りませんでした（{cause}）。",
-  "You pressed Stop before this went out.": "これが送られる前に停止が押されました。",   // B-574d «big message» (lane bl-accounts)
+  "This was stopped before it went out.": "送られる前に停止されました。",   // B-574d «big message» (lane bl-accounts)
   "This message is too large to send without storing it first, and the storage did not take it.": "このメッセージは大きいため先に保存しないと送れませんが、ストレージが受け付けませんでした。",
   "The conversation refused your message.": "会話はあなたのメッセージを拒否しました。",
   "Its pictures come back to the tray when the edit closes.": "その画像は編集を閉じると添付トレイに戻ります。",
@@ -20363,6 +20363,8 @@ export default {
   "Open and use them": "開いて使う",
   "Open without them": "これらなしで開く",
   "Other settings: {names}": "その他の設定：{names}",
+  "Your message has not reached the agent yet. Press again once it has.": "メッセージはまだエージェントに届いていません。届いてからもう一度押してください。",
+  "Nothing has been said in this chat yet, so there is nothing to go back into. Send it a first message, then press again.": "このチャットではまだ何も話されていないため、戻る会話がありません。最初のメッセージを送ってから、もう一度押してください。",
   "Restart with them": "これらを使って再起動",
   "Rules that hold a command back: {n}": "コマンドを止めるルール：{n}",
   "Rules that let something go on without asking you: {n}": "確認なしで進めるルール：{n}",

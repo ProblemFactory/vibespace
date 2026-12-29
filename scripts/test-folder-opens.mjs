@@ -9,12 +9,14 @@
 //   ⑥ the door: who is asked, who is not, what starts when nobody pressed
 //   ⑦ another machine: one question, run here by a real shell, read as the folder itself is
 //   ⑧ what the two programs are started with; what a conversation keeps of it; a key's own bound
+//   ⑨ «Restart with them»: by whether anything was said, never by whether an id is known; a team's lead; the words
 import { scratch, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const { ok, report } = checker();
@@ -244,6 +246,34 @@ console.log('⑧ what is started, what is kept, a key\'s bound');
   const lim = { cwdRoots: ['/w'], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] }, fresh = A.limitsPlan(lim, ['conversations.open']).limits, old = A.limitsOf(lim), edit = (key, limits) => A.editPlan({ id: 'ak-000000000000', name: 'k', scopes: ['conversations.open'], ...key }, { limits }), K = (limits) => ({ limits });
   const e1 = edit(K(old), lim), e2 = edit(K(fresh), lim), e3 = edit(K(fresh), { ...lim, brings: 'any' }), e4 = A.editPlan({ id: 'ak-000000000000', name: 'k', scopes: ['conversations.open'], limits: old }, { scopes: ['conversations.open', 'conversations.resume'] });
   ok(same(fresh.brings, ['without']) && old.brings === undefined && (!e1.ok || e1.limits.brings === undefined) && (!e2.ok || same(e2.limits.brings, ['without'])) && (!e3.ok || e3.limits.brings === undefined) && (!e4.ok || e4.limits.brings === undefined) && [e1, e2, e3, e4].every((e) => e.ok) && !A.limitsPlan({ ...lim, brings: ['with'] }, ['conversations.open']).ok, 'a fresh key has the bound, one from before it none, and a save that says nothing of it moves neither; the tick takes it away', { fresh: fresh.brings, e: [e1, e2, e3, e4].map((e) => (e.ok ? e.limits.brings || null : e.why)) });
+}
+
+console.log('⑨ «Restart with them»');
+{
+  // the real module of the page, its dialog and its toast as stand-ins; a chat of Claude Code has an id seconds after its start, and no file before its first message
+  const ASK = 'src/lib/folder-ask.js', esm = async (tag, edits = []) => import(pathToFileURL(MK.write(ASK, [["import { createModalShell, showToast } from './utils.js';", 'const createModalShell = null, showToast = (x) => { globalThis.__again.push(x); };'], ...edits].reduce((s, [a, b]) => anchored(s, a, b, ASK), text(ASK)), tag, { esm: true })).href), had = globalThis.document, toasts = globalThis.__again = [];
+  globalThis.document = { createElement: () => ({ className: '', textContent: '' }) };
+  const says = (role, t, more = {}) => ({ role, content: [{ type: 'text', text: t }], ...more }), START = { cwd: '/w', backend: 'claude', model: 'm-1' }, LED = { ...START, taskIds: ['T-1'], leads: 'T-1', leadsFrom: null };
+  const press = async (F, { messages = [], asked = START, id = 'c-1', box = '', waits = false, sent = null, lead, refuse = false, meanwhile = null, yes = 'with', leads = 'T-1' } = {}) => {
+    const did = [], tell = [], win = { id: 'w', content: { appendChild: (n) => tell.push(n.textContent) } }, app = { _openStartNow: () => 7, sessions: new Map(), wm: { windows: new Map([['w', win]]) }, sidebar: { _taskById: () => (lead === undefined ? null : { title: 'Quay', led: { lead } }) }, _reopenWin: () => ({ id: 'w' }), _nsLedSaid: (T, title, msg) => did.push(`leads ${msg.leads}`), restartConversationInPlace: (o) => did.push(`goes on ${o.folderAnswer}`) };
+    const view = { app, sessionId: 's-1', winInfo: win, _messages: messages, _startedAs: asked, _waits: { has: () => waits }, _chatInput: { _textarea: { value: box }, _sentAwaiting: sent }, _getSessionIds: () => ({ cwd: '/w', backend: 'claude', backendSessionId: id }), _ownsWindow: () => true }; let start = null;
+    app.killSession = (x) => { did.push(`ends ${x}`); if (meanwhile) meanwhile(view); }; app.createSession = (a) => { start = a; did.push('starts'); if (!refuse) app.sessions.set('w', { _chatInput: { _wordsBack: (x) => tell.push(x) } }); a.onCreateResult(!refuse, { leads }); };
+    const n = toasts.length; await F.restartWithThem(view, null, () => { }, async () => yes); await new Promise((r) => { setTimeout(r, 20); }); const { onCreateResult: _r, winBounds: _w, personsRow: _p, ...s } = start || {}; return { did: did.join(', '), start: start && s, tell, toast: toasts.length > n };
+  };
+  const F = await esm('again'), ID = await esm('again-by-its-id', [[': saidIn(view);', ": (id && id !== webuiId ? 'said' : 'none');"]]), LOST = await esm('again-words-lost', [['setTimeout(back, 0); if (ok', 'if (ok) setTimeout(back, 0); if (ok']]), EARLY = await esm('again-box-read-once', [['now.includes(before) ? now : before', 'before']]), BLIND = await esm('again-over-another', [['itLeads = !!leads && (', 'itLeads = !!leads && (true || ']]);
+  const NEW = 'ends s-1, starts', [e, u, rid, c1, c2, c3, c4, off] = await Promise.all([press(F, { box: 'typed' }), press(F, { id: null }), press(ID), press(F, { messages: [says('user', 'one')] }), press(F, { messages: [says('user', 'one', { queueState: 'unconfirmed' }), says('assistant', 'a')] }), press(F, { asked: { ...START, resumeId: 'c-1' } }), press(F, { messages: [says('user', 'one')], asked: null }), press(F, { yes: null })]);
+  ok([e, u].every((x) => x.did === NEW && x.start.model === 'm-1' && x.start.folderAnswer === 'with' && x.start.openAt === 7 && x.start.syncId === 'w' && !x.start.resumeId && !x.toast) && same(e.tell, ['typed']), 'nothing was said yet, with an id or without one: the same start once more, with what stood in the box', { e, u });
+  ok(rid.did === 'goes on with', 'RED (parted by whether an id is known): the chat ends, and is to go on in a conversation that has no file', rid);
+  ok([c1, c2, c3, c4].every((x) => x.did === 'goes on with') && off.did === '' && !off.toast, 'something was said, or a resume stands behind it: the conversation goes on, on a page that did not open it too; closed, it stays as it is', { c1, c2, c3, c4, off });
+  const held = await Promise.all([press(F, { waits: true }), press(F, { sent: new Map([['m', { text: 'x' }]]) }), press(F, { messages: [says('user', 'one', { queueState: 'unconfirmed' })] }), press(F, { asked: null }), press(F, { messages: [says('user', 'one')], id: null })]);
+  ok(held.every((x) => x.did === '' && x.toast), 'a message that is on its way, a page that does not know how the chat was started, an id that is not known yet: it is said, and nothing ends', held);
+  const gave = (view) => { view._chatInput._textarea.value = 'given back\n\ntyped'; }, [w1, w2, rw2, no, rno, acts] = await Promise.all([press(F, { messages: [says('user', 'lost one', { queueState: 'undelivered' })], box: 'typed', asked: { ...START, initialMessage: 'lost one' } }), press(F, { box: 'typed', meanwhile: gave }), press(EARLY, { box: 'typed', meanwhile: gave }), press(F, { box: 'typed', refuse: true }), press(LOST, { box: 'typed', refuse: true }), press(F, { sent: new Map([['m', { text: '', action: true }]]) })]);
+  ok(w1.did === NEW && same(w1.tell, ['lost one\n\ntyped']) && !('initialMessage' in w1.start) && same(w2.tell, ['given back\n\ntyped']) && acts.did === NEW, 'the words that no program has go along: of a message that was not delivered, and those that the hub gives back while its program ends', { w1, w2, acts });
+  ok(same(rw2.tell, ['typed']), 'RED (the box is read once, before the end): what waited at the hub is lost', rw2);
+  ok(no.did === NEW && same(no.tell, ['Your message was not sent:\ntyped']) && same(rno.tell, []), 'that start is refused: its window says the words. RED (only where it runs): they stand nowhere', { no, rno });
+  const lead = (F2, o) => press(F2, { asked: LED, ...o }), [l1, l2, l3, l4, rl] = await Promise.all([lead(F, { lead: 'webui:s-1' }), lead(F, { lead: 'claude:c-1' }), lead(F, { lead: 'claude:c-9' }), lead(F, {}), lead(BLIND, { lead: 'claude:c-9' })]), ofTeam = (x) => [x.start.leads || '', x.start.leadsFrom || '', x.start.leadsAgain === true, same(x.start.taskIds, ['T-1'])];
+  ok([l1, l2, l4].every((x) => same(ofTeam(x), ['T-1', 'webui:s-1', true, true])) && l1.did === `${NEW}, leads T-1` && l4.did === NEW && same(ofTeam(l3), ['', '', false, true]) && l3.did === NEW, 'a team\'s new lead takes its own place again, by the window that ended; where another one leads by now it starts as a member', { l1, l2, l3, l4 });
+  ok(rl.start.leads === 'T-1', 'RED (not asked who leads): it asks for the place of another one', ofTeam(rl)); if (had === undefined) delete globalThis.document; else globalThis.document = had; delete globalThis.__again;
 }
 
 await pool.close(); try { await WR.close?.(); } catch { }

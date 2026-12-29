@@ -571,7 +571,7 @@ setInterval(() => {}, 1e3);
       const after = S.door('a new thought', 'm-3');
       await turns(); const next = after.waited ? await after.r : after.r;
       await letGo(); await until(() => files().length === 0, 2000);
-      return { n, codes: rs.map((r) => r.code || 'sent').join(' '), said: rs.every((r) => !!r.i18n && r.i18n.key === 'You pressed Stop before this went out.'), typed, next: next.ok === true, left: files().length };
+      return { n, codes: rs.map((r) => r.code || 'sent').join(' '), said: rs.every((r) => !!r.i18n && r.i18n.key === 'This was stopped before it went out.'), typed, next: next.ok === true, left: files().length };
     };
     const s4 = await four(LIVE);
     ok(s4.n === 2 && s4.codes === 'stopped_first stopped_first' && s4.said && s4.typed === 0 && s4.next && s4.left === 0, '4b ④ A STOP pressed while the file is being written waits for no disk: the big message and the one behind it are not sent, each said by name; a message after the Stop goes; the late file is removed', JSON.stringify(s4));

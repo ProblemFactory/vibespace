@@ -1679,7 +1679,7 @@ say('— §9 the page\'s door');
       pageSend(src).call({ ws: { send: (f) => sent.push(f) } }, 'sess-1', '  the first words ', v); said.length = 0;
       onErr(CVT).call(v, { type: 'error', code: 'send-refused', scope: 'action', reason, sessionId: 'sess-1', msgId: sent[0].msgId, error: 'x' });
       return { sent: sent.length, box: b._textarea.value, said: said.map((x) => x[0]) }; };
-    const HELD_WHY = { stopped_first: 'You pressed Stop before this went out.', not_stored: 'This message is too large to send without storing it first, and the storage did not take it.', conversation_moving: 'It is being moved to another account — this was not sent to it. Send it again once it runs there.' };
+    const HELD_WHY = { stopped_first: 'This was stopped before it went out.', not_stored: 'This message is too large to send without storing it first, and the storage did not take it.', conversation_moving: 'It is being moved to another account — this was not sent to it. Send it again once it runs there.' };
     const fk = Object.keys(HELD_WHY).map((r) => [r, forkRefused(SLT, r)]);
     ok(fk.every(([r, x]) => J(x) === J({ sent: 1, box: 'the first words', said: [`${HELD_WHY[r]} Your message was not sent; it is back in the box.`] })), `§9 «big message» (round 438): the Fork dialog's first message refused after the hub held it (${Object.keys(HELD_WHY).join(', ')}) — back in that window's box, each reason said in its own sentence, once`, J(fk));
     const fkRed = forkRefused(anchored(SLT, "    chatView?._chatInput?.keepSend?.(msgId, t);   // refused by the hub: its words come back into that window's box, said\n", '', 'its id told to no box'), 'stopped_first');

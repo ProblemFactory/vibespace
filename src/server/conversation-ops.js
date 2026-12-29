@@ -1973,7 +1973,7 @@ async function teamResumes(data, { person = false, adapter = null } = {}) {
   if (t && !t.ok) { const C = require('../team-ceiling.js'), c = C.ceiling({ agent: data.backend || 'claude', bounds: [C.ASK], alone: 'ask', fence: require('./hand-mode.js').fenceAt(adapter, data.hostId) }); t = c.ok ? { mode: c.mode, ...(c.pick ? { pick: c.pick } : {}) } : null; }
   if (t && !t.byHand) Object.assign(data, { permissionMode: t.mode, extraArgs: undefined, ...(t.pick !== undefined ? { tools: t.pick || undefined } : {}), ...(t.mode !== PLAN ? { _planJudged: true } : {}) });
 }
-const leadBegins = (data, id) => (data.leads ? shared.teamPress.begins(data.leads, id, data.leadsFrom) : null);
+const leadBegins = (data, id) => (data.leads ? shared.teamPress.begins(data.leads, id, data.leadsFrom, data.leadsAgain === true) : null);
 /** …what the conversation of window `id` is told of its place in a team, as it stands now (src/server/team-acts.js told) → { mark, text } | null: nothing can be said now */
 const teamTold = (s, id) => (shared.teamActs ? shared.teamActs.told(s, id) : null);
 /** A TERMINAL THAT IS NOBODY (row B-0848) owes what its start gave to the conversation it held, until that one is proven left: it is read as the terminal of that one, whose beginning is judged as ever. One that a Restart began owes it to

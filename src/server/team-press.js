@@ -74,10 +74,11 @@ const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
  * @param {(team: string) => void} o.tighten        …and is put under it
  * @param {() => boolean} o.open   may a person make a team here (src/team-record.js teamsOpen)
  * @param {(key: string, team: string) => void} o.bindWindow   a window with no id yet, by its name, is put into a group by the person (src/server/conversation-ops.js bindConversation): its start owes that add no more
+ * @param {(key: string) => string|null} o.lastWindow   the window in which a conversation's last chat here has ended (src/server/conversation-ops.js lastChatOf)
  * @param {(said: { text: string, i18n: object }) => void} o.notice   a line for the open pages: who has a thing no more, because the person took somebody else off its list
  * @param {object} o.shares   what src/server/team-gives.js asks beside this: { grants, teams, answers, groupName, doors }
  */
-function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, talk = () => null, bindWindow = () => { }, open = TR.teamsOpen, notice = () => { }, now = Date.now, log = () => { } } = {}) {
+function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, talk = () => null, bindWindow = () => { }, lastWindow = () => null, open = TR.teamsOpen, notice = () => { }, now = Date.now, log = () => { } } = {}) {
   const began = now();   // (this start of VibeSpace: what a page makes from here on has that page behind it)
   /** the store, or why nothing can be done to it now */
   const store = (act) => { const tk = tasks(); return !tk ? no('not_ready', 'the server is still starting: try again in a moment') : tk.isHeldUnread() ? no('TASK_GROUPS_UNREAD', tk.unreadRefusal(act)) : { ok: true, tk }; };
@@ -133,21 +134,27 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   }
   /** does `from`, as a page read it, name the one that leads: the same key, or the window's name of one that has its own id since */
   const stillLeads = (from, was) => (from || null) === was || (!!from && !!was && (liveOf(from) || {}).key === was);
-  /** a start that shall lead a team is judged before anything runs (src/ws-create.js): a new team, or one that is made and is led by `leadsFrom` as the page showed it → { ok } | a refusal, in the words of the page */
+  /** A CHAT THAT LED AND WAS ENDED TO BE STARTED ANEW (`leadsAgain`: src/lib/folder-ask.js restartWithThem, one in which nothing was said). `from` names its window: has nobody else led since? By the id that it had as it ended; where it had none, nobody leads, and that window was the last to be put there */
+  const headed = new Map();   // the group → the window that a start put at its head
+  const ledTillNow = (id, from, was) => typeof from === 'string' && from.startsWith('webui:') && (was === null ? headed.get(id) === from : lastWindow(was) === from.slice('webui:'.length));
+  /** a start that shall lead a team is judged before anything runs (src/ws-create.js): a new team, or one that is made and is led by `leadsFrom` as the page showed it → { ok } | a refusal, in the words of the page. One that is started anew was
+   *  judged as it was opened, and has been ended for this start: nothing about its team refuses it. As its window stands it leads, or it does not, and the page says so (`begins`) */
   function mayStart(data, { person = false } = {}) {
-    const say = (code, key) => ({ ok: false, code, message: key, i18n: { key } }), h = store('a new team'); if (!h.ok) return say(h.code, NOT_READY);
-    const id = data.leads, team = typeof id === 'string' ? h.tk.ledOf(id) : null, p = program(data.backend || 'claude');
-    if (team && h.tk.get(id).archived) return say('team_away', AWAY);
-    if (!team || (team.making && team.lead) || !(Array.isArray(data.taskIds) && data.taskIds.includes(id))) return say('team_gone', GONE);
-    if (!team.making && (data.leadsFrom === undefined || !stillLeads(data.leadsFrom, team.lead))) return say('lead_changed', TAKEN);
+    const say = (code, key) => ({ ok: false, code, message: key, i18n: { key } }), p = program(data.backend || 'claude');
+    if (data.leadsAgain !== true) {
+      const h = store('a new team'); if (!h.ok) return say(h.code, NOT_READY); const id = data.leads, team = typeof id === 'string' ? h.tk.ledOf(id) : null;
+      if (team && h.tk.get(id).archived) return say('team_away', AWAY);
+      if (!team || (team.making && team.lead) || !(Array.isArray(data.taskIds) && data.taskIds.includes(id))) return say('team_gone', GONE);
+      if (!team.making && (data.leadsFrom === undefined || !stillLeads(data.leadsFrom, team.lead))) return say('lead_changed', TAKEN);
+    }
     return person && data.mode === 'chat' && !data.hostId && !data.resume && !data.fork && p.told && hears(p.caps) ? { ok: true } : say('cannot_lead', CANNOT);
   }
   /** …and its window stands: it leads, before it has an id, by the window's name → { ok } | what the page says: the conversation runs and leads nobody. Who led may have been changed while it started: then it stays a member */
-  function begins(id, webuiId, from) {
-    const h = teamIn('a new team', id); if (!h.ok) return h; const fresh = h.team.making === true, was = h.team.lead;
-    const key = `webui:${webuiId}`, r = asked(() => { bindWindow(key, id); if (!fresh && !stillLeads(from, was)) throw Object.assign(new Error('another one leads it by now'), { code: 'lead_changed' }); return h.tk.setTeamLead(id, key); });
+  function begins(id, webuiId, from, again = false) {
+    const h = teamIn('a new team', id); if (!h.ok) return h; if (again && h.raw.archived) return no('team_away', 'that team is put away'); const fresh = h.team.making === true, was = h.team.lead;
+    const key = `webui:${webuiId}`, r = asked(() => { bindWindow(key, id); if (!fresh && !stillLeads(from, was) && !(again && ledTillNow(id, from, was))) throw Object.assign(new Error('another one leads it by now'), { code: 'lead_changed' }); return h.tk.setTeamLead(id, key); });
     log(!r.ok ? `${key} runs and does not lead ${id}: ${r.why}` : fresh ? `${id} was made, the new conversation ${key} leads it` : `${id}: the new conversation ${key} leads it now, before it was ${was || 'nobody'}`);
-    if (r.ok && !fresh) tighten(id); return r.ok ? { ok: true } : r;
+    if (r.ok) headed.set(id, key); if (r.ok && !fresh) tighten(id); return r.ok ? { ok: true } : r;
   }
   /** a team that is still being made goes: its lead's start was refused. One that is whole ends by its Task Group's own door */
   async function drop(id) {
@@ -179,7 +186,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
     const who = key === null ? { ok: true, key: null } : leader(h.tk, key, id); if (!who.ok) return who;
     const was = h.team.lead; if (was === who.key) return { ok: true, lead: was, was };
     if (from === undefined || !stillLeads(from, was)) return no(from === undefined ? STAMP.BASE_NEEDED : 'lead_changed', from === undefined ? 'nothing was changed: say with `from` who led as this was read' : 'who leads was changed elsewhere since: nothing was changed', { lead: was });
-    const r = asked(() => h.tk.setTeamLead(id, who.key)); if (!r.ok) return r; log(`${id}: ${who.key || 'nobody'} leads it now, before it was ${was || 'nobody'}`); tighten(id);
+    const r = asked(() => h.tk.setTeamLead(id, who.key)); if (!r.ok) return r; headed.delete(id); log(`${id}: ${who.key || 'nobody'} leads it now, before it was ${was || 'nobody'}`); tighten(id);
     return { ok: true, lead: who.key, was, ...(await landed(h.tk)) };
   }
 
