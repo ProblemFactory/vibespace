@@ -145,6 +145,21 @@ ok(marks(torn) === 'true,false,true,true' && marks(exit) === 'true,false,true,tr
 ok(marks(out) === 'false,true,false,false' && /\.chat-queue-chip-removed \{ text-decoration: line-through; \}/.test(read('public/chat.css')), 'one that a person took out keeps the struck «Removed»', out);
 ok(/ chat-queue-chip-removed\b/.test(rl.cls), 'RED: drawn as one that was taken out, struck through: nobody learns that it was not delivered', rl);
 
+console.log('③c what waited, and is on the hub\'s list no more (src/lib/chat-waits.js)');
+const CW = anchored(read('src/lib/chat-waits.js'), 'const ASKED_MS = [60, 300, 1200, 3000];', 'const ASKED_MS = [2, 6, 12, 20];', 'the moments it asks at'), rest = (ms) => new Promise((f) => setTimeout(f, ms));
+const waitsOf = async (name, contents) => { const outfile = path.join(dir, name + '.mjs'); await esbuild.build({ stdin: { contents, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'chat-waits.js', loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile, logLevel: 'silent' }); return (await import(pathToFileURL(outfile).href)).createWaits; };
+const rowsOf = (w) => w.el.children[0].children.map((b) => [b.words, b.state, b.mark].join(': ')).join(' / '), ROWS = [{ msgId: 'a', at: 1, text: 'one' }, { msgId: 'b', at: 2, text: 'two' }, { msgId: 'c', at: 3, text: 'three', attachments: 1, names: ['shot.png'] }];
+const waitsIn = (make) => { const at = {}, w = make({ draw: (m) => Object.assign(mkEl(), { words: m.content[0].text }), chip: (el, m) => { el.state = m.queueState; el.mark = m.waitsFor; }, stands: (x) => at[x.id] || '' }); return { w, at }; };
+const leaves = async (make) => { const { w, at } = waitsIn(make); w.set(ROWS, { starting: true }); const before = rowsOf(w); w.set([], { went: ['a'] }); const first = rowsOf(w); at.b = 'box'; await rest(120); const then = rowsOf(w); w.landed('z', 'three'); return { before, first, then, again: rowsOf(w) }; };
+const Waits = await waitsOf('waits', CW), lv = await leaves(Waits), rlv = await leaves(await waitsOf('waits-red', anchored(CW, 'else if (!x.lost && !x.leaves) leave(x);', 'else if (!x.lost) drop(id);', 'the row that leaves RED'))), W1 = 'Waiting for the agent to start', NEVER = 'three: undelivered: Not delivered · shot.png';
+ok(lv.before === `one: queued: ${W1} / two: queued: ${W1} / three: queued: 1 attachment(s) · ${W1}` && !lv.first.includes('one') && lv.first.includes('two') && lv.first.includes('three'), 'one that went leaves at once; of the others nobody has said where they are', lv);
+ok(lv.then === NEVER && lv.again === '', '…one that stands in the box a moment later goes; one that stands nowhere stays with its words, «Not delivered», its picture by name; sent again, it is not there twice', lv);
+ok(rlv.then === '', 'RED (it leaves with the list): its words are gone in silence', rlv);
+const { w: w2, at: at2 } = waitsIn(Waits); w2.set([{ msgId: 'l', at: 1, text: 'long', cut: true }, ROWS[1]]); w2.lost('l'); w2.lost('b'); w2.set([]); const both2 = rowsOf(w2); at2.b = 'box'; w2.set([]); const live2 = rowsOf(w2); w2.set([], { fresh: true }); const fresh2 = rowsOf(w2); at2.l = 'drawn'; w2.judge(); const drawn2 = rowsOf(w2);
+ok(both2 === 'long…: undelivered: Not delivered · shown in part / two: undelivered: Not delivered' && live2 === both2 && fresh2 === 'long…: undelivered: Not delivered · shown in part' && drawn2 === '', 'an end leaves them standing, a long one says that it is shown in part; the answer to an attach takes off what stands in the box by then, and a history that is drawn what stands in it', { both2, live2, fresh2, drawn2 });
+const nv = draw(Real, STOPPED, { ...msgOf('undelivered'), waitsFor: 'Not delivered · shown in part' });
+ok(nv.text.includes('<span>Not delivered · shown in part</span>') && nv.title === 'This message did not reach the agent. Copy it from here to send it again.' && / chat-queue-chip-undelivered\b/.test(nv.cls), 'the real chip says the same, and on a press what to do', nv);
+
 console.log('④ the view\'s wiring and the words in both tables');
 const CV = read('src/lib/chat-view.js');
 const ctor = CV.slice(CV.indexOf('this._renderers = new ChatRenderers({'), CV.indexOf('this._renderers = new ChatRenderers({') + 4000);
@@ -152,7 +167,7 @@ ok(ctor.includes('undeliveredActsOf: (m) => this._undeliveredActsOf(m),') && /\n
   && /_setReadOnly\(\) \{[\s\S]*?this\._refreshQueueChips\?\.\(\);[^\n]*\n  \}/.test(CV),
   'the view builds its renderer WITH its answer, asks the PURE rule with its own facts, and repaints the chips when it turns read-only');
 const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
-const keys = [...Object.values(T), 'Send again', 'undelivered::Dismiss', 'Sent again', 'Removed, not delivered', 'The picture could not be read just now', 'The picture could not be read just now, so nothing was sent'];
+const keys = [...Object.values(T), 'This message did not reach the agent. Copy it from here to send it again.', 'Send again', 'undelivered::Dismiss', 'Sent again', 'Removed, not delivered', 'The picture could not be read just now', 'The picture could not be read just now, so nothing was sent'];
 const missing = keys.filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
 ok(missing.length === 0, `every word of the three states is in both tables (zh / ja): ${keys.length} keys`, missing);
 

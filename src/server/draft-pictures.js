@@ -87,7 +87,7 @@ function create({ dataDir, activeSessions = null, roadOf = () => null, broadcast
 
   /** THE PICTURES OF A PUT-BACK's MESSAGES, in the step in which its words land in the box of `id`. `picturesOf(msgId)` → what the card holds now, [{ nth, mediaType, data }]; asked only for a message
    *  whose record names one (Antigravity's names none: its words say the path). `owe`: no page hears the answer, so what does not come back is marked.
-   *  → { back, alone: those of a message without words, left: those that do not come back and that no mark says } */
+   *  → { back, alone: those of a message without words, left: those that do not come back and that no mark says, names?: of those } */
   function take(id, items, picturesOf, { owe = false } = {}) {
     const key = 'chat:' + id, out = { back: 0, alone: 0, left: 0 };
     let full = 0, owed = 0;
@@ -112,6 +112,7 @@ function create({ dataDir, activeSessions = null, roadOf = () => null, broadcast
       }
       const got = out.back - before, miss = Math.max(0, asked - (got - there.length));
       out.left += miss;
+      if (miss) { const no = named.filter((a, nth) => a.name && !allAt(key).some((r) => r.msgId === msgId && r.nth === nth)).map((a) => a.name); if (no.length) out.names = [...(out.names || []), ...no]; }   // said by its name, where its page gave it one
       if (owe && miss) store.whenRead((late) => {   // …read late, that list may name this message itself: then it says what became of its pictures
         if (late && msgId && allAt(key).some((r) => r.msgId === msgId)) return;
         lay(key, [...allAt(key), { id: newId(), lost: miss, msgId }]); if (late) tell(key); else owed += miss;

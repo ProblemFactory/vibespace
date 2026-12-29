@@ -1712,7 +1712,7 @@ function registerWsHandler(wss, ctx) {
         if (refusedMoving(data)) return;   // r11718 U2 (L1): a conversation being moved takes nothing that reaches its CLI
         // «big message» (B-574d): a message over 64 KB has its file written off the loop BEFORE its case runs, and what the person sends
         // after it waits behind it (src/server/user-input.js landing: null = nothing to wait for, the case runs in this very step)
-        const landing = data && data.type === 'chat-input' && sendUserInput && typeof sendUserInput.landing === 'function' ? sendUserInput.landing(data.sessionId, data.text, { msgId: data.msgId, steer: data.steer === true }) : null;
+        const landing = data && data.type === 'chat-input' && sendUserInput && typeof sendUserInput.landing === 'function' ? sendUserInput.landing(data.sessionId, data.text, { msgId: data.msgId, steer: data.steer === true, page: ws, names: data.pictures, rows: data.draftPictures }) : null;
         const held = landing ? activeSessions.get(data.sessionId) : null;
         if (held) {   // its page is told that the hub holds it (r15279 (3)); one closed or reloaded meanwhile changes nothing here: the message goes
           data.answered = null; sendHeld(held, ws, data.sessionId, data.msgId);
@@ -1722,11 +1722,13 @@ function registerWsHandler(wss, ctx) {
         const nth = data?.type === 'set-permission-mode' ? require('./server/input-road.js').nthAct() : undefined;   // …its place among the person's acts, once and here: a card answered while it waits is the later one
         // (…a goal and a review as well, row B-fea9: they open a turn of their own, and the message typed before them comes first)
         const turn = !!data && (data.type === 'review-start' || (data.type === 'set-goal' && (data.action === 'resume' || (!data.action && !!data.goal))));
-        const pick = data && (PICKS.has(data.type) || (data.type === 'set-goal' && data.action !== 'status') || turn) && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth, person: ws._personPage === true } : { turn }) : null;
-        if (pick && turn) pick.then((its) => { if (!its) saysStopped(data); });
+        const pick = data && (PICKS.has(data.type) || (data.type === 'set-goal' && data.action !== 'status') || turn) && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth, person: ws._personPage === true } : { turn, pin: turn && typeof data.typed === 'string' ? data.typed : null }) : null;
+        if (pick) { saysGoalWaits(data, true); pick.then((its) => { if (its) saysGoalWaits(data, false); else if (turn) saysStopped(data); }); }
         if (pick && (!(await pick) || refusedUnread(data) || refusedMoving(data) || refusedOver(data))) return;   // a narrower mode went ahead of it, a card switched the mode after it, or the conversation takes nothing any more
+        if (pick && turn && data.typed && ws.readyState !== WS_OPEN) { console.log(`[ws] ${data.sessionId}: a typed goal waited, and its page is gone: it stands in the box again, and is not set as well`); return; }
         try { await handleMessage(data, nth); }
         finally { if (held) sendHeldEnds(held, ws, data.sessionId, data.msgId, data.answered); }   // …and what became of it, wherever its page stands now — a send that threw waits no more either
+        if (held && data.answered && !data.answered.ok) sendUserInput.refusedHeld?.(held, data.msgId);   // …and its words come back from here where no page keeps them
       } catch (err) {
         // A malformed/unexpected client message must never crash the server
         // (observed: array extraArgs → .trim() TypeError killed the process).
@@ -1754,10 +1756,13 @@ function registerWsHandler(wss, ctx) {
       try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-moving', scope: 'action', sessionId: id, msgId: data.msgId ?? null, reqId: data.reqId ?? null, id: typeof data.id === 'string' ? data.id : null, of: String(data.type).slice(0, 40), error: MOVING_WORDS, message: MOVING_WORDS })); } catch { }
       return true;
     }
-    /** a goal or a review that a Stop found waiting: it would have opened a turn behind that Stop */
+    /** a goal waits here, or goes now: its page's own ten seconds for an answer rest meanwhile */
+    function saysGoalWaits(data, waits) { if (data.type === 'set-goal') { try { ws.send(JSON.stringify({ type: 'goal-waits', sessionId: data.sessionId, waits })); } catch { } } }
+    /** a goal or a review that a Stop found waiting: it would have opened a turn behind that Stop. Told to its page; where that one is gone, to those that are there, with the words that were typed */
     function saysStopped(data) {
-      const words = data.type === 'review-start' ? 'Stop came first: no review was started.' : 'Stop came first: no goal was set.';
-      try { ws.send(JSON.stringify({ type: 'error', code: 'turn-stopped', scope: 'action', sessionId: data.sessionId, reqId: data.reqId ?? null, of: data.type, error: words, message: words })); } catch { }
+      const words = data.type === 'review-start' ? 'Stop came first: no review was started.' : 'Stop came first: no goal was set.', gone = ws.readyState !== WS_OPEN, all = gone ? activeSessions.get(data.sessionId)?.clients : null;
+      const text = JSON.stringify({ type: 'error', code: 'turn-stopped', scope: 'action', sessionId: data.sessionId, reqId: data.reqId ?? null, of: data.type, error: words, message: words, ...(gone && data.typed ? { typed: String(data.typed) } : {}) });
+      for (const c of gone ? (all ? [...all.keys()] : []) : [ws]) if (c.readyState === WS_OPEN) { try { c.send(text); } catch { } }
     }
     // row B-b79a: …and one that waited behind a long message until its conversation was gone, or is being ended: said by name to the page that picked it
     function refusedOver(data) {
@@ -2206,6 +2211,9 @@ function registerWsHandler(wss, ctx) {
           break;
         }
 
+        // a window was closed whose box kept the words of messages that wait here: were they refused, nobody would give them back (src/server/user-input.js letGo)
+        case 'sends-let-go': { sendUserInput?.letGo?.(activeSessions.get(data.sessionId), data.ids, ws); break; }
+
         case 'set-goal': {
           const session = activeSessions.get(data.sessionId);
           if (session?.mode === 'chat') {
@@ -2535,6 +2543,7 @@ function registerWsHandler(wss, ctx) {
               waitedFor = s0;
               if (s0._historyLoaded && landedSince(s0) && !copyStandsNow(s0)) letCopyGo(s0, data.sessionId);   // B-1309 step A3: a file landed over its copy and nobody was told: every ask of that history would be refused
               s0.clients.set(ws, { cols: 120, rows: 30, caps: clientCaps(data), pending: true }); attachedSessions.add(data.sessionId);
+              sendUserInput?.keptBy?.(s0, data.awaiting, ws);   // a page that came back on another socket keeps the words of what it sent, as before: from the step on in which it hears of a refusal
               if (s0._keptLoad) { try { await s0._keptLoad; } catch { } }
               // r6974 THE LOAD LINE (the heap incident of 2.369.425: a reconnect's storm of first loads piled read tails in the heap): a
               // conversation whose history is not loaded enters the hub's ONE line HERE — in the pending window, before its first whole-
@@ -2575,6 +2584,7 @@ function registerWsHandler(wss, ctx) {
             // once `attached` is written below).
             session.clients.set(ws, { cols: 120, rows: 30, caps: clientCaps(data) });
             attachedSessions.add(data.sessionId);
+            sendUserInput?.keptBy?.(session, data.awaiting, ws);
             if (session.mode === 'chat') SHOWN.noteShown(session, ws, !(data.shown === false && (clientCaps(data) || []).includes(HISTORY_ON_SHOW)), Date.now());   // C2: the first value is the attach's OWN word (no default of «not shown»); a hidden attach replacing a shown one is a way out of shown
             if (session.mode === 'chat') {
               // Remote session: pull its transcript into the local cache BEFORE
@@ -2935,7 +2945,7 @@ function registerWsHandler(wss, ctx) {
                 rewindOff: require('./server/rewind-requests.js').rewindOffOf(session) || null,   // B-437e unit 3: why this one conversation cannot be rewound (null: it can, or it is not known yet)
                 ...require('./server/folder-door.js').toPage(data.sessionId, session._openedMode),   // row B-d4c0: it runs without what its folder brings (src/server/folder-door.js), and its page says so, behind a restart of the hub too
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
-                waitingSends: sendUserInput?.waitingOf?.(session) || [], startsNow: require('./server/input-road.js').isStarting(session),   // 主开发 r19146: what a person sent and no program has yet
+                waitingSends: sendUserInput?.waitingOf?.(session) || [], wentSends: sendUserInput?.wentOf?.(session, data.standing) || [], startsNow: require('./server/input-road.js').isStarting(session),   // 主开发 r19146: what a person sent and no program has yet
                 ...takenAnswerOf(session, data.awaiting),   // 主开发 r11504: the page's doubtful sends, answered — which of them this hub took, and how far back it knows
                 ...(session._historyFloor ? { historyFloor: session._historyFloor } : {}),   // E8 cut (ii) unit 11: where the hub's list begins, on the slab and on the replay alike; absent while none was set
                 shownWord: true,   // C2: this hub reads the page's `view-shown` frames (an older hub never says so: the page sends none)

@@ -1986,9 +1986,9 @@ say('— §9 the page\'s door');
     // view's own judgement (lifted) gives them back by the refusal's road. RED (the release's order: oldest first, each in front): backwards
     const IDA = `${T0 - 9000}-mfirst`, IDB = `${T0 - 7000}-msecond`;
     const JUDGE_ONE = "ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs })";
-    const order = (cvt) => { const sx = waitBox({ typed: 'my typing', drop: (b) => { const w = b._sentAwaiting.get(DW_ID); b._sentAwaiting.clear(); b._sentAwaiting.set(IDA, { text: 'first', attachments: [] }); b._sentAwaiting.set(IDB, { text: 'second', attachments: [] }); b._sentAwaiting.set(DW_ID, w); b.setDisconnected(true); } });
+    const order = (cvt, src = CIT) => { const sx = waitBox({ src, typed: 'my typing', drop: (b) => { const w = b._sentAwaiting.get(DW_ID); b._sentAwaiting.clear(); b._sentAwaiting.set(IDA, { text: 'first', attachments: [] }); b._sentAwaiting.set(IDB, { text: 'second', attachments: [] }); b._sentAwaiting.set(DW_ID, w); b.setDisconnected(true); } });
       resume(sx.b, { cvt }); return { box: sx.b._textarea.value, kept: [...sx.b._sentAwaiting.keys()].length, waiting: !!sx.b._wordWait }; };
-    const inOrder = order(CVT), backwards = order(anchored(CVT, `${JUDGE_ONE}.reverse())`, `${JUDGE_ONE})`, "the release's give-back order"));
+    const inOrder = order(CVT), backwards = order(anchored(CVT, `${JUDGE_ONE}.reverse())`, `${JUDGE_ONE})`, "the release's give-back order"), anchored(CIT, 'this._amongThoseBack?.(', 'null?.(', "the box that knows no order of its own"));   // (row B-fea9: the box itself sets each in its place by now, `_amongThoseBack`; test-queue-putback ⑨)
     ok(J(inOrder) === J({ box: 'first\n\nsecond\n\nW words\n\nmy typing', kept: 0, waiting: false }), `§9 r11715: three sends the hub took none of, given back at one judgement — the box reads them in the order they were sent, then what was typed (${J(inOrder)})`);
     ok(backwards.box === 'W words\n\nsecond\n\nfirst\n\nmy typing', `RED (oldest first, each in front): the box reads them backwards (${J(backwards)})`);
     // ── 主开发 r11684 (the dead-socket unit's SHORT round): M1–M4, S1, S4 — THROUGH THE VIEW's OWN HANDLERS where the page calls them ──

@@ -83,6 +83,7 @@ export const STORES = [
   ['src/server/usage-pool-engine.js', '_pageMissed', 'begun-again', "a page that did not make a restart asked of it: the note names the conversation, and another one begins anew"],
   ['src/server/usage-pool-engine.js', '_goOnOut', 'released', 'a continue asked of the queue'],
   ['src/server/user-input.js', 'LINES', 'chat', "a chat's messages in their order"],
+  ['src/server/user-input.js', 'WENT', 'chat', 'the last of them that went, for a page that missed it'],
   ['src/server/webui-pids.js', 'held lateSaid out', 'window', "its programs' process ids", 'by hand'],
   ['src/normalizers.js', 'ASIDE', 'chat', "a chat's cards kept aside"],
   ['src/session-store.js', '_bufRecsOf', 'chat', "a chat's ring, parsed"],

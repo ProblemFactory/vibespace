@@ -84,17 +84,18 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
    *  comes back is told to the list that says the toast. WHERE NO PAGE HEARS THAT TOAST (a run found dead at the hub's start; one that no page shows, for the list of it is
    *  empty behind a restart until one does; one that a page is still loading) what did not come back is owed: the first page that shows this box, or the one it goes on in, says it. null: no store of pictures: the toast says of each that it did not come back, as
    *  before */
+  let unsent = null;   // …of messages that waited in front of their door and have no card yet: out of their own frames, for the one step of `onLiveRecord` (src/server/user-input.js intoBox)
   function bring(session, box, d) {
     try {
       const pics = pictures(), list = session && session._normalizer, cards = !!list && typeof list.picturesOf === 'function';
       if (!pics || !d.items.some((it) => it.attachments.length)) return null;
       const heard = cards && [...(session.clients || new Map()).values()].some((page) => !(page && (page.pending || (Array.isArray(page.caps) && !page.resumeArmed) || page.viewerOnly)));   // its attach is not answered yet: it stands in the line for its history, or that is being read (`resumeArmed` comes behind the answer: ws-handler.js; the page that began the run states no `caps`); or it shows a helper of the run alone (old-page.js)
-      const got = pics.take(box, d.items, cards ? (msgId) => list.picturesOf(msgId) : () => [], { owe: !heard });
+      const got = pics.take(box, d.items, unsent ? (msgId) => unsent.get(String(msgId)) || [] : cards ? (msgId) => list.picturesOf(msgId) : () => [], { owe: !heard });
       if (cards) list.notePicturesBack(d.dropId, got);
       return got;
     } catch (e) { log(`[queue-putback] ${box}: the pictures of the messages did not come back (dropId ${d.dropId}): ${(e && (e.code || e.name)) || 'error'}`); return null; }
   }
-  function onLiveRecord(session, id, msg) {
+  function onLiveRecord(session, id, msg, { pictures: own = null } = {}) {
     if (!session || !msg || typeof msg !== 'object') return;
     let d;
     try { d = queueDroppedOf(msg); } catch { return; }
@@ -104,14 +105,15 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
       if (!d.items.length && !d.omitted) return;
       const store = draftsOf();
       if (!store) { log(`[queue-putback] ${id}: drafts store not up — ${d.items.length} message(s) NOT put back (dropId ${d.dropId})`); return; }
+      unsent = own;
       land(session, 'chat:' + id, d, store); bring(session, id, d);
-      if (d.by === 'exit') { noteBack(session, d.items); session._waitedBack = leftMark(d); return true; }   // its file goes on saying them (`left`), and it may live on for a while (a jump whose restart failed): the caller keeps the mark
-    } catch (e) { log(`[queue-putback] ${id}: put-back failed (dropId ${d.dropId}): ${e && e.message ? e.message : e}`); }
+      if (d.by === 'exit') { noteBack(session, d.items); if (!d.dropId.startsWith('hub-')) { session._waitedBack = leftMark(d); return true; } }   // its file goes on saying them (`left`), and it may live on for a while (a jump whose restart failed): the caller keeps the mark
+    } catch (e) { log(`[queue-putback] ${id}: put-back failed (dropId ${d.dropId}): ${e && e.message ? e.message : e}`); } finally { unsent = null; }
   }
   /** A MESSAGE THAT WAITED WENT (row B-fea9): the page that sent it had pinned its words as the draft, against a hub that ends. That page takes them off itself; one that was reloaded meanwhile knows nothing of the send, and the
-   *  words stood in the box beside their own bubble. Taken off here too, where they still are exactly those words */
-  function wentOff(id, words) {
-    try { const store = draftsOf(), key = 'chat:' + id; if (words && store && !(typeof store.held === 'function' && store.held()) && store.get(key) === words) store.set(key, ''); } catch (e) { log(`[queue-putback] ${id}: the words of a message that went stay in its box: ${(e && (e.code || e.name)) || 'error'}`); }
+   *  words stood in the box beside their own bubble. Taken off here too, where they still are exactly those words; `went` (how many characters, and the first of them) says so to the pages: a box into which a person typed the same words once more keeps them. → were they there? (`stays`: it is only asked) */
+  function wentOff(id, words, { stays = false } = {}) {
+    try { const store = draftsOf(), key = 'chat:' + id, there = !!words && !!store && !(typeof store.held === 'function' && store.held()) && store.get(key) === words; if (there && !stays) store.set(key, '', null, undefined, { went: { chars: words.length, head: words.slice(0, 200) } }); return there; } catch (e) { log(`[queue-putback] ${id}: the words of a message that went stay in its box: ${(e && (e.code || e.name)) || 'error'}`); }
   }
   /** the box where the words of the run `id` stand now: its own, or that of the run its conversation went on with (goesOn), as far as that one has ended as well */
   function boxNow(store, id) {

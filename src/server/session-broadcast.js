@@ -129,8 +129,11 @@ function takenAnswerOf(session, awaiting, now = monoNow()) {
   const s = takenSetOf(session, now);
   if (!Array.isArray(awaiting)) return {};
   const asked = awaiting.slice(0, AWAITING_MAX).filter((id) => typeof id === 'string' && SEND_ID_RE.test(id));   // r11607 T2: bounded BEFORE it is tested
-  return { taken: asked.filter((id) => s.ids.has(id)), waiting: asked.filter((id) => s.held.has(id)), takenReachMs: Math.max(0, now - s.floor) };
+  const given = s.given ? asked.filter((id) => s.given.has(id)) : [];
+  return { taken: asked.filter((id) => s.ids.has(id)), waiting: asked.filter((id) => s.held.has(id)), takenReachMs: Math.max(0, now - s.floor), ...(given.length ? { given } : {}) };
 }
+/** …and those that the hub gave back into the box itself, for the page that sent them was gone (src/server/user-input.js heldToBox): a page that comes back after all does not lay them there a second time */
+function noteGivenBack(session, ids) { const s = takenSetOf(session, monoNow()); s.given = new Set([...(s.given || []), ...ids].slice(-AWAITING_MAX)); }
 
 // B-574d «big message» (主开发 r15279 (3)): A SEND THE HUB HOLDS — its frame file still lands, or it stands behind such a one (src/server/
 // user-input.js landing). It is the hub's from that moment: in the taken set, so a page that came back on another socket meanwhile is never
@@ -160,4 +163,4 @@ function sendHeldEnds(session, ws, sessionId, msgId, r) {
   for (const client of r.ok ? [ws, ...others] : others) if (client.readyState === WS_OPEN) { try { client.send(text); } catch { } }
 }
 
-module.exports = { createSessionBroadcast, armResume, clientCaps, opRingOf, hasOpSeqCap, resumeFor, attachedFrameText, WS_OPEN, noteTaken, takenAnswerOf, sendHeld, sendHeldEnds, TAKEN_MAX, AWAITING_MAX };
+module.exports = { createSessionBroadcast, armResume, clientCaps, opRingOf, hasOpSeqCap, resumeFor, attachedFrameText, WS_OPEN, noteTaken, noteGivenBack, takenAnswerOf, sendHeld, sendHeldEnds, TAKEN_MAX, AWAITING_MAX };

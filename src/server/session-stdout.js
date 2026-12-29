@@ -89,7 +89,7 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   const putback = require('./queue-putback.js').create({ getSyncStore, activeSessions });
   const helpersFor = (id) => ({ ...stdoutHelpers, feedLive: (s, m) => { if (putback.onLiveRecord(s, id, m)) keepMark(s, id); stdoutHelpers.feedLive(s, m); } });
   /** …and what THE HUB held of the person's as a Stop came (row B-b4bf, src/server/user-input.js heldBack): the same record by the same writer */
-  const giveBack = (session, id, record) => { putback.onLiveRecord(session, id, record); drawLive(session, record); };
+  const giveBack = (session, id, record, o) => { putback.onLiveRecord(session, id, record, o); drawLive(session, record); };
   /** B-b79a: what a run's end gave back is said in its own record once the drafts are on the disk: whoever finds that run and its wrapper's file later gives the same words back no second time */
   const keepMark = (session, id) => { if (session.sockName) putback.keptBack(session).then((mark) => (mark ? patchSessionMeta(session.sockName, { waitedBack: mark }, { owner: id }) : null)).catch(() => { }); };
 // ── PTY setup helper (onData + onExit wiring) ──
@@ -170,7 +170,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   // hand-over is old enough for the wrapper to have published it (src/server/conversation-move.js pressLive)
   if (ptyProcess && typeof ptyProcess.write === 'function' && !INPUT_STAMPED.has(ptyProcess)) {
     const write = ptyProcess.write;
-    try { ptyProcess.write = function stampedWrite(...a) { session._inputAt = Date.now(); return write.apply(this, a); }; INPUT_STAMPED.add(ptyProcess); } catch { }   // a frozen stand-in keeps its own write
+    try { ptyProcess.write = function stampedWrite(...a) { session._inputAt = Date.now(); inputRoad.wrote(session, ptyProcess, a[0]); return write.apply(this, a); }; INPUT_STAMPED.add(ptyProcess); } catch { }   // a frozen stand-in keeps its own write
   }
 
   // LIVENESS STAMP — the ONE place every pty (local node-pty, daemonPtyShim,
@@ -1762,7 +1762,7 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
   return { setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,
-    reattachLocalPty, ptyQuietSince, writeSessionInput, takeUngiven, giveBack, unpin: (id, words) => putback.wentOff(id, words),
+    reattachLocalPty, ptyQuietSince, writeSessionInput, takeUngiven, giveBack, unpin: (id, words, o) => putback.wentOff(id, words, o),
     inRing: stdoutHelpers.inRing, attachConnected: (p) => connectedPtys.has(p) }; // r6587 (3): the attach's own CONNECTED fact, read (a suite waits on it, never a span); the ONE healer + the ONE liveness reader (ws-handler's input detector shares both) + the ONE typed-input write (B-c20d)
 }
 module.exports = { create };

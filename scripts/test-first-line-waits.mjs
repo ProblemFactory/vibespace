@@ -32,7 +32,7 @@ const atWord = async (K) => {
   const v = born(K); v.type('one'); mode(v); v.type('two'); const before = v.lines(); word(v.b); const at = v.lines(), words = [...v.words];
   await sleep(HEAL_MS); v.done(); return { before, at, words, end: v.lines(), codes: v.codes() };
 };
-const w1 = await atWord(REAL), r1 = await atWord(copyOf('written-at-once', { [SS]: [['if (newWrapper && session.mode', 'if (false && session.mode']] })), r1b = await atWord(copyOf('word-unheard', { [ROAD]: [['  reads(session, true);   // whatever it says of a line', '  // whatever it says of a line']] }));
+const [w1, r1, r1b] = await Promise.all([atWord(REAL), atWord(copyOf('written-at-once', { [SS]: [['if (newWrapper && session.mode', 'if (false && session.mode']] })), atWord(copyOf('word-unheard', { [ROAD]: [['  reads(session, true);   // whatever it says of a line', '  // whatever it says of a line']] }))]);
 ok(w1.before === '' && w1.at === `user,${PICK},user` && is(w1.words, ['one', 'two']) && w1.end === w1.at && w1.codes === '', 'two messages and a mode picked between them wait, and go at the word: once each, in the order they were given', w1);
 ok(r1.before === `user,${PICK},user`, 'RED (no word is waited for): all three are written into terminals that still keep lines', r1);
 ok(r1b.at === '', 'RED (the word is not heard): they wait on behind it', r1b);
@@ -42,7 +42,7 @@ const after = async () => { const v = born(REAL); word(v.b); v.type('one'); cons
 const af = await after(); ok(af.at === 'user' && af.end === 'user' && af.codes === '', 'what is sent behind the word goes at once, and once', af);
 
 const page = async (K) => { const v = born(K), a = door(v, 'one'), b = door(v, 'two'); await sleep(20); const before = [v.lines(), v.words.length, bubble(v), v.s._isStreaming]; word(v.b); const got = await Promise.all([a, b]); await sleep(HEAL_MS); v.done(); return { before, words: v.words, got: got.map((x) => x.ok) }; };
-const pg = await page(REAL), rpg = await page(copyOf('no-wait-at-the-door', { [TYPED]: [['const opens = whenReads(session, T);', 'const opens = null;']] }));
+const [pg, rpg] = await Promise.all([page(REAL), page(copyOf('no-wait-at-the-door', { [TYPED]: [['const opens = whenReads(session, T);', 'const opens = null;']] }))]);
 ok(is(pg.before, ['', 0, null, false]) && is(pg.words, ['one', 'two']) && is(pg.got, [true, true]), 'a person\'s message waits in front of its door: nothing is drawn or set running before the word, and at it both go in their order', pg);
 ok(rpg.before[2] !== null, 'RED (the door does not wait): its bubble stands there while nobody heard it', rpg);
 
@@ -88,7 +88,7 @@ console.log('③ a Stop meanwhile');
 const stopped = async (K) => { const v = born(K); v.type('one'); v.K.PR.pressStop(v.s, v.id, v.K.adapterRegistry.get('claude'), { person: true }); const box = v.box(), runs = v.s._isStreaming; word(v.b); await sleep(HEAL_MS); v.done(); return { box, runs, lines: v.lines() }; };
 const st = await stopped(REAL); ok(st.box.includes('one') && st.runs === false && st.lines === '', 'the message stands in the box again, nothing runs, and at the word nothing goes', st);
 const idle = async (K) => { const v = born(K), told = []; v.K.PR.pressStop(v.s, v.id, v.K.adapterRegistry.get('claude'), { person: true, lost: (why) => told.push(why) }); await sleep(SAYS + 40); const codes = v.codes(); word(v.b); await sleep(HEAL_MS); v.done(); return { told, codes, lines: v.lines() }; };
-const id = await idle(REAL), rid = await idle(copyOf('a-stop-for-nothing', { [PRESS]: [['if (isStarting(session) && turnMark(session).live !== true) {', 'if (false) {']] }));
+const [id, rid] = await Promise.all([idle(REAL), idle(copyOf('a-stop-for-nothing', { [PRESS]: [['if (isStarting(session) && turnMark(session).live !== true) {', 'if (false) {']] }))]);
 ok(is(id.told, ['no turn runs']) && id.codes === '' && id.lines === '', 'pressed while nothing runs: nothing is sent, and nothing is said to wait', id);
 ok(rid.lines === 'interrupt', 'RED (it waits like any press): the program reads a Stop as the first thing of its life', rid);
 const atDoor = async () => { const v = born(REAL), t = door(v, 'one'); await sleep(5); const n = v.typed.stopAsked(v.id), got = await t; await sleep(SAYS + 40); const codes = v.codes(); word(v.b); await sleep(HEAL_MS); v.done(); return { n, code: got.code, lines: v.lines(), codes }; };
@@ -100,13 +100,16 @@ const turns = async (K) => {
   const v = born(K), t = door(v, 'one'); await sleep(5); const goal = v.typed.behind(v.id, { turn: true }), model = v.typed.behind(v.id); v.typed.stopAsked(v.id); const got = await t, r = { code: got.code, goal: await goes(goal), model: await goes(model) };
   const t2 = door(v, 'two'); await sleep(5); word(v.b); await goes(t2); v.done(); return { ...r, words: v.words };
 };
-const tn = await turns(REAL), rtn = await turns(copyOf('a-goal-goes-behind-the-stop', { [TYPED]: [['const out = line.q.filter((T) => T !== line.at && !T.turn), turns = line.q.filter((T) => T !== line.at && T.turn);', 'const out = line.q.filter((T) => T !== line.at), turns = [];']] }));
+const [tn, rtn] = await Promise.all([turns(REAL), turns(copyOf('a-goal-goes-behind-the-stop', { [TYPED]: [['T.go(!T.no);', 'T.go();']] }))]);
 ok(is(tn, { code: 'stopped_first', goal: false, model: true, words: ['two'] }), 'a goal that waits behind that message is dropped with it: it would open a turn behind the Stop; a model picked there goes, and what is typed after the Stop goes at the word', tn);
 ok(rtn.goal === true, 'RED (it is taken for a pick like any other): it opens a turn behind the Stop', rtn);
 const goalAlone = async (K, stop) => { const v = born(K), p = v.typed.behind(v.id, { turn: true }), before = p ? await goes(p) : 'at once'; if (stop) v.typed.stopAsked(v.id); else word(v.b); const at = p ? await goes(p) : null; if (stop) word(v.b); await sleep(5); const t = door(v, 'one'); await goes(t || 0); await sleep(20); v.done(); return { before, at, words: v.words }; };
-const ga = [await goalAlone(REAL, false), await goalAlone(REAL, true)], rga = await goalAlone(copyOf('an-empty-line-stands', { [TYPED]: [['    if (!line.q.length) LINES.delete(session);   // (a goal stood there alone)\n', '']] }), true);
+const [ga, rga] = await Promise.all([Promise.all([goalAlone(REAL, false), goalAlone(REAL, true)]), goalAlone(copyOf('a-goal-hears-no-stop', { [TYPED]: [['if (T.turn) T.no = true; else T.stopped = true;', 'if (!T.turn) T.stopped = true;'], ['for (const T of all) { leaves(session, T);', 'for (const T of out) { leaves(session, T);']] }), true)]);
 ok(is(ga, [{ before: 'waits', at: true, words: ['one'] }, { before: 'waits', at: false, words: ['one'] }]), 'a goal set alone into a chat that still starts: it goes at the word; a Stop before that drops it, and the next message goes as ever', ga);
-ok(is(rga.words, []), 'RED (the empty line stays): the next message stands behind nothing, for ever', rga);
+ok(rga.at === 'waits', 'RED (the Stop passes it over): it waits on, and opens its turn behind the Stop', rga);
+/** the page hears what became of each in the order it typed them: a goal that is dropped first would take the box, and the message would come to stand in front of it */
+const order = async (K) => { const v = born(K), seen = [], t = door(v, 'one').then((r) => seen.push(r.code)), g = v.typed.behind(v.id, { turn: true }).then((its) => seen.push(`goal ${its}`)); await sleep(5); v.typed.stopAsked(v.id); await Promise.all([t, g]); v.done(); return seen.join(); };
+const od = await order(REAL); ok(od === 'stopped_first,goal false', 'a message and a goal behind it, then a Stop: the message is refused first', od);
 const later = async () => { const v = born(REAL); word(v.b); const p = v.typed.behind(v.id, { turn: true }); v.done(); return p; };
 ok((await later()) === null, '…and once the program reads, with nothing in the line, it goes at once', null);
 
@@ -143,7 +146,7 @@ const d1 = await died(REAL, false), d2 = await died(REAL, true), rd = await died
 ok(d1.sent === 'user' && d1.box.includes('one') && d1.drawn === 'removed,exit', 'written, and its wrapper was gone before it read the line: the words come back, the bubble says so', d1);
 ok(d2.sent === 'user' && d2.box === '' && d2.drawn === ',', '…one that the wrapper read is the wrapper\'s to tell of', d2);
 const relinked = async (K) => { const v = born(K); word(v.b); v.prog.acks = null; v.type('one', { msgId: 'a' }); opens(v); v.E.reattachLocalPty(v.id, v.s, 'a heal'); await sleep(HEAL_MS); const sent = v.words.length; K.IR.heldEnds(v.s); const r = { sent, box: v.box(), drawn: bubble(v) }; v.done(); return r; };
-const rl = await relinked(REAL), rrl = await relinked(copyOf('the-old-connection-counts', { [ROAD]: [['if (up && unread.has(session)) unread.set(', 'if (false) unread.set(']] }));
+const rl = await relinked(REAL), rrl = await relinked(copyOf('the-old-connection-counts', { [ROAD]: [['if (up && unread.has(session) && !unsaid.has(session)) unread.set(', 'if (false) unread.set(']] }));
 ok(rl.sent === 1 && rl.box === '' && rl.drawn === ',', '…and one whose connection was replaced before the word came: that word may have been said to nobody, so nothing is claimed of it', rl);
 ok(rrl.drawn === 'removed,exit', 'RED (it is claimed all the same): a message that may have run is told as not delivered', rrl);
 ok(rd.box === '' && rd.drawn === ',', 'RED (nobody asks what was never read): it stands there as if it had gone', rd);
@@ -153,7 +156,7 @@ const others = async (K, { heals = false } = {}) => {
   const v = born(K); v.s.pty.write('{"type":"set-goal","goal":"g"}\n'); v.type('one'); if (heals) { opens(v); v.E.reattachLocalPty(v.id, v.s, 'a heal'); await sleep(HEAL_MS); v.s.pty.write('{"type":"queue-resync"}\n'); }
   const before = v.lines(); await sleep(SAYS + 40); const codes = v.codes(); word(v.s.pty); await sleep(HEAL_MS); v.s.pty.write('{"type":"queue-resync"}\n'); const end = v.lines(); v.done(); return { before, end, codes };
 };
-const o1 = await others(REAL), o2 = await others(REAL, { heals: true }), ro = await others(copyOf('at-the-doors-alone', { [SS]: [['  if (inputRoad.isStarting(session) && !ptyProcess._pipe) {', '  if (false) {']] }));
+const o2 = await others(REAL, { heals: true }), [o1, ro] = await Promise.all([others(REAL), others(copyOf('at-the-doors-alone', { [SS]: [['  if (inputRoad.isStarting(session) && !ptyProcess._pipe) {', '  if (false) {']] }))]);
 ok(o1.before === '' && o1.end === 'set-goal,user,queue-resync', 'a goal, a setting, a name: held at the terminal itself, in the one line, and behind the word written as ever', o1);
 ok(o2.before === '' && o2.end === 'set-goal,user,queue-resync,queue-resync', '…so too through a connection that took the first one\'s place', o2);
 ok(ro.before === 'set-goal', 'RED (each door by itself): one that does not know of the start writes into it', ro);
@@ -168,21 +171,33 @@ const torn = async (K, { bytes, more = false, first = true } = {}) => {
   v.b.say({ type: '_stdin_ack', msg_id: 'a' }); nack(v.b, bytes); if (more) v.b.say({ type: '_stdin_ack', msg_id: 'c' }); await sleep(20);
   const r = { box: v.box().trim() === LONG, drawn: ['short', LONG, LONG + 'c'].map((w) => markOf(v, w)), runs: v.s._isStreaming, by: v.ops.filter((o) => o.subtype === 'queue-putback').map((o) => o.by).join() }; v.done(); return r;
 };
-const t1 = await torn(REAL), t2 = await torn(REAL, { more: true }), t3 = await torn(REAL, { bytes: 900000 }), t4 = await torn(REAL, { first: false }), rt = await torn(copyOf('nobody-is-told', { [ROAD]: [["  if (torn) tell(() => l[i].typed.torn('torn'));", '']] }));
+const t1 = await torn(REAL), t2 = await torn(REAL, { more: true }), t3 = await torn(REAL, { bytes: 900000 }), t4 = await torn(REAL, { first: false }), rt = await torn(copyOf('nobody-is-told', { [ROAD]: [["  if (torn && l[i].typed) tell(() => l[i].typed.torn('torn'));", '']] }));
 ok(t1.box && is(t1.drawn, [',', 'removed,torn', '']) && t1.runs === true && t1.by === 'torn', 'its bubble says that it was not delivered, and its words stand in the box; the one before it, which was read, stays as it is and runs', t1);
 ok(t4.box && t4.drawn[1] === 'removed,torn' && t4.runs === false, '…and where it was the only one, nothing is said to run', t4);
 ok(is(t2.drawn, [',', 'removed,torn', ',']), 'of two long ones it is the older: a wrapper answers its lines in their order', t2);
 ok(is(t3.drawn, [',', ',', '']) && !t3.box, 'a piece that is longer than any of them is somebody else\'s line: nothing is marked', t3);
 ok(is(rt.drawn, [',', ',', '']) && !rt.box, 'RED (the wrapper\'s word goes unheard): the bubble stands there as if it had gone', rt);
 
-const given = async (K, { read = false } = {}) => {   // a group hand-over's frame has no name, and goes into the same line of answers
-  const v = born(K); word(v.b); v.prog.acks = null; v.writeSide({ pid: -1, streaming: true, caps: { receipts: true, inputQueue: true, queueVerbs: ['remove', 'steer'] } }); v.type('short', { msgId: 'a' }); v.b.say({ type: '_stdin_ack', msg_id: 'a' }); v.s._turnLive = true;
-  const h = v.type(LONG + 'g', { origin: 'group-handover', msgId: 'h' }); v.type(LONG, { msgId: 'b' }); if (read) v.b.say({ type: '_stdin_ack' }); nack(v.b); await sleep(20); const r = { h: h.ok, drawn: markOf(v, LONG), box: v.box().trim() === LONG }; v.done(); return r;
+const given = async (K, { read = false, line = false } = {}) => {   // a group hand-over's frame has no name, and goes into the same line of answers
+  const v = born(K); word(v.b); v.prog.acks = null; v.writeSide({ pid: -1, streaming: true, caps: { receipts: true, inputQueue: true, queueVerbs: ['remove', 'steer'] } }); v.type('short', { msgId: 'a' }); v.b.say({ type: '_stdin_ack', msg_id: 'a' }); v.s._turnLive = true; if (line) v.s.pty.write('{"type":"set-goal","goal":"g"}\n');
+  const h = v.type(LONG + 'g', { origin: 'group-handover', msgId: 'h' }); v.type(LONG, { msgId: 'b' }); if (read || line) v.b.say({ type: '_stdin_ack' }); nack(v.b); await sleep(20); const r = { h: h.ok, drawn: markOf(v, LONG), box: v.box().trim() === LONG }; v.done(); return r;
 };
-const g8 = [await given(REAL), await given(REAL, { read: true })], rg8 = [await given(copyOf('not-of-the-line', { [TYPED]: [['torn: handing ? () => { } : function', 'torn: handing ? null : function']] })), await given(copyOf('its-answer-says-nothing', { [ROAD]: [['nameless ? !e.named : String(', 'nameless ? false : String(']] }), { read: true })];
+const UNCOUNTED = ["  const l = unread.get(session) || []; for (const line of String(text).split('\\n'))", "  return; const l = []; for (const line of String(text).split('\\n'))"];
+const g8 = [await given(REAL), await given(REAL, { read: true })], rg8 = [await given(copyOf('not-of-the-line', { [TYPED]: [['torn: handing ? () => { } : function', 'torn: handing ? null : function']], [ROAD]: [UNCOUNTED] })), await given(copyOf('its-answer-says-nothing', { [ROAD]: [['nameless ? l.findIndex((e) => !e.named) : own', 'nameless ? -1 : own']] }), { read: true })];
 ok(is(g8, [{ h: true, drawn: ',', box: false }, { h: true, drawn: 'removed,torn', box: true }]), 'group messages handed over in front of a long message: torn, they are not laid on that message; read, the torn one is that message', g8);
 ok(rg8[0].drawn === 'removed,torn', 'RED (the hand-over is not kept in the line): a message that ran says that it was not delivered', rg8[0]);
 ok(rg8[1].drawn === ',', 'RED (its nameless answer is passed over): the message that was torn stands there as if it had gone', rg8[1]);
+const gc = await given(REAL, { line: true }), rgc = await given(copyOf('the-rest-is-not-counted', { [ROAD]: [UNCOUNTED] }), { line: true });
+ok(is(gc, { h: true, drawn: ',', box: false }), 'a goal written in front of them, and answered behind: that answer bears no name either, and it is the goal\'s; the hand-over is still the one that was torn', gc);
+ok(rgc.drawn === 'removed,torn', 'RED (only what has a sender is counted): the goal\'s answer takes the hand-over off the line, and a message that ran is told as not delivered', rgc);
+/** written at the bound, and its connection is replaced before the wrapper says one word (r19242): it has read none of it yet */
+const between = async (K) => {
+  const v = born(K); v.prog.acks = null; v.type(LONG, { msgId: 'a' }); await until(() => v.words.length > 0, BOUND * 2); opens(v); v.E.reattachLocalPty(v.id, v.s, 'a heal'); const c = v.s.pty; await sleep(HEAL_MS); nack(c); await sleep(20);
+  const r = { box: v.box().trim() === LONG, drawn: markOf(v, LONG) }; v.done(); return r;
+};
+const [bt, rbt] = await Promise.all([between(REAL), between(copyOf('it-went-with-the-old-one', { [ROAD]: [['if (up && unread.has(session) && !unsaid.has(session)) unread.set(', 'if (up && unread.has(session)) unread.set(']] }))]);
+ok(is(bt, { box: true, drawn: 'removed,torn' }), 'sent at the bound, its connection replaced before the wrapper\'s first word, and then refused as torn: its bubble says so and its words are back', bt);
+ok(is(rbt, { box: false, drawn: ',' }), 'RED (what went into the old connection is let go of): the bubble stands there as if it had gone', rbt);
 
 const OLD = { claude: { type: 'system', subtype: 'informational', level: 'warning', content: 'the wrapper says it itself' }, codex: { type: 'event_msg', payload: { type: 'task_failed', error: 'the wrapper says it itself' } } }, NOTICE = { type: 'acp', kind: 'notice', level: 'error', text: 'the wrapper says it itself', noticeKind: 'lost-input' };
 const lines = (backend, { back = true, mark = true, twice = false } = {}) => {
@@ -213,6 +228,51 @@ ok(is(bx, [['one', ''], ['one more', 'one more']]), 'the page that sent it keeps
 ok(rbx[1] === 'one', 'RED (they stay there): a page that was reloaded meanwhile shows them in its box beside their own bubble', rbx);
 const long = async () => { const v = born(REAL), t = door(v, BIG); await sleep(5); const [row] = v.typed.waitingOf(v.s); word(v.b); await t; v.done(); return [row.text.length, row.cut === true]; };
 const lg = await long(); ok(is(lg, [20000, true]), 'of a very long one the first 20,000 characters are told, and that it goes on', lg);
+
+console.log('⑩ what no page keeps any more');
+/** a page's own message: `at` = its socket. Refused, its page gives the words back; where that socket is closed the hub does (src/ws-handler.js, in the step of the refusal) */
+const OPEN = { readyState: 1 }, GONE = { readyState: 3 };
+const paged = async (v, text, page = GONE, names = null, refused = null) => {
+  const msgId = `${Date.now()}-p${++sends}`, wait = v.typed.landing(v.id, text, { msgId, page, names }); if (wait) await wait; const r = refused ? { ok: false, code: refused } : v.typed.send(v.id, text, { msgId }); if (!r.ok) v.typed.refusedHeld(v.s, msgId); return { ...r, msgId };
+};
+const notice = (v) => v.ops.filter((o) => o.subtype === 'queue-putback').map((o) => [o.n, o.by || 'stop', o.images, (o.names || []).join('+')].join()).join(' ');
+const reloaded = async (K, { how = (v) => v.typed.stopAsked(v.id), box = 'typed since', names = ['shot.png'], page = GONE, back = null, conv = null } = {}) => {
+  const v = born(K); if (conv) v.s.claudeSessionId = conv; const all = [paged(v, 'one', page), paged(v, 'two', page), paged(v, PIC, page, names)]; await sleep(5); v.box(box); if (back) v.typed.keptBy(v.s, [(await Promise.resolve(v.typed.waitingOf(v.s)))[0].msgId], back);
+  const row = v.typed.waitingOf(v.s)[2]; how(v); const got = await Promise.all(all); await sleep(20);
+  const r = { codes: [...new Set(got.map((x) => x.code))].join(), box: v.box(), says: notice(v), lists: lists(v).split(' ').pop(), row: row && row.names, given: (require(path.join(REPO, 'src/server/session-broadcast.js')).takenAnswerOf(v.s, got.map((x) => x.msgId)).given || []).length }; word(v.b); await sleep(HEAL_MS); r.heard = v.words.length; v.done(); return r;
+};
+const THREE = 'one\n\ntwo\n\nwith a picture', shutDown = (v) => v.K.IR.heldEnds(v.s);
+const [ka, kb, kc, kd, ke, kf, rka] = await Promise.all([reloaded(REAL), reloaded(REAL, { box: 'two' }), reloaded(REAL, { page: OPEN }), reloaded(REAL, { back: OPEN }), reloaded(REAL, { how: shutDown, conv: 'c-1' }), reloaded(REAL, { how: shutDown }),
+  reloaded(copyOf('the-hub-keeps-quiet', { [TYPED]: [['T.msgId === msgId && unkept(T)) (line.back', 'false) (line.back']] }))]);
+ok(is(ka, { codes: 'stopped_first', box: `${THREE}\n\ntyped since`, says: '3,stop,1,shot.png', lists: '-', row: ['shot.png'], given: 3, heard: 0 }), 'three messages of a page that was reloaded, then a Stop: the hub gives them back, whole, in the order they were sent, in front of what was typed since; the picture that does not come back is said by its name; nobody hears them', ka);
+ok(kb.box.trim() === THREE, '…one of them that the store of the boxes still held is not there twice', kb);
+ok(kc.box === 'typed since' && kc.says === '' && kc.given === 0, '…and nothing of it where their page is there: that one gives them back itself', kc);
+ok(kd.box === `two\n\nwith a picture\n\ntyped since` && kd.given === 2, '…nor of the one that a page named as it came back on another connection', kd);
+ok(ke.codes === 'no_session' && ke.box === `${THREE}\n\ntyped since` && ke.says.startsWith('3,exit'), 'the conversation ends meanwhile: they stand in the box of its next run', ke);
+ok(kf.codes === 'no_session' && kf.box === 'typed since' && kf.says === '', '…and where nobody can resume it, no box is promised: its bubbles say that they were not delivered', kf);
+ok(rka.box === 'typed since' && rka.says === '', 'RED (the refusal is all there is): the words stand nowhere, and nothing is said', rka);
+/** refused one by one for another reason than a Stop (a move, a rewind): each is called right behind the one before it */
+const oneByOne = async (K) => { const v = born(K), all = ['one', 'two', 'three'].map((w) => paged(v, w, GONE, null, 'rewind_out')); await sleep(5); word(v.b); await Promise.all(all); await sleep(20); const r = [v.box().trim(), notice(v)]; v.done(); return r; };
+const [ob, rob] = await Promise.all([oneByOne(REAL), oneByOne(copyOf('each-by-itself', { [TYPED]: [[' || (next && unkept(next) && next.ready && !next.moves)) return;', ') return;']] }))]);
+ok(is(ob, ['one\n\ntwo\n\nthree', '3,held,0,']), 'refused one by one for another reason, a rewind that is out: they stand in their order too', ob);
+ok(rob[0] === 'three\n\ntwo\n\none', 'RED (each comes back by itself, in front of the last): the wrong way round', rob);
+const shutWindow = async () => { const v = born(REAL), t = paged(v, 'one', OPEN), t2 = paged(v, 'two', OPEN); await sleep(5); v.typed.letGo(v.s, [v.typed.waitingOf(v.s)[0].msgId], OPEN); v.typed.stopAsked(v.id); await Promise.all([t, t2]); await sleep(20); const r = v.box().trim(); v.done(); return r; };
+const sw = await shutWindow(); ok(sw === 'one', 'a page that is there, and whose window of this chat was closed, keeps nothing of it any more: the hub gives back what that window sent', sw);
+const LONGEST = 'w '.repeat(15000) + 'end', veryLong = async (box) => { const v = born(REAL), t = paged(v, LONGEST), t2 = paged(v, 'two'); v.box(box); await sleep(5); v.typed.stopAsked(v.id); const got = await Promise.all([t, t2]); await sleep(20); const r = { whole: v.box().includes(LONGEST), two: v.box().startsWith('two\n\n'), given: (require(path.join(REPO, 'src/server/session-broadcast.js')).takenAnswerOf(v.s, got.map((x) => x.msgId)).given || []).length, says: notice(v) }; v.done(); return r; };
+const [vl, vs] = await Promise.all([veryLong(LONGEST), veryLong('typed since')]);
+ok(is(vl, { whole: true, two: true, given: 2, says: '1,stop,0,' }), 'one that is longer than a record carries, and that the store of the boxes still has: it stays there, whole', vl);
+ok(vs.given === (vs.whole ? 2 : 1), '…and where that is gone, its page is not told that it came back whole', vs);
+const goalBehind = async (K) => { const v = born(K), t = paged(v, 'one'), g = v.typed.behind(v.id, { turn: true, pin: '/goal be done' }); v.box('/goal be done'); await sleep(5); v.typed.stopAsked(v.id); await Promise.all([t, g]); await sleep(20); const r = v.box().trim(); v.done(); return r; };
+const [gb, rgb] = await Promise.all([goalBehind(REAL), goalBehind(copyOf('its-pin-stays', { [TYPED]: [['if (P.no && P.pin) unpin(sessionId, P.pin);', '']] }))]);
+ok(gb === 'one', 'a /goal that its page had pinned there too, dropped by the same Stop: it is no part of the message that comes back', gb);
+ok(rgb === 'one\n\n/goal be done', 'RED (its pin stays): one Enter sends it as the end of the message', rgb);
+/** an end in the wait: each bubble is marked by its message's own refusal, so its row stands in the list until then */
+const endOf = async (K, n) => { const v = born(K), at = [], all = Array.from({ length: n }, (x, i) => door(v, `m${i + 1}`).then(() => at.push(lists(v)))); await sleep(5); v.K.IR.heldEnds(v.s); await Promise.all(all); await sleep(20); const r = { at: at.map((x) => x.split(' ').pop()), end: lists(v).split(' ').slice(n - 1).join(' ') }; v.done(); return r; };
+const [e2, e3, re3] = await Promise.all([endOf(REAL, 2), endOf(REAL, 3), endOf(copyOf('the-list-is-short-at-once', { [TYPED]: [['!T.stopped && T.msgId != null)', '!T.stopped && !T.over && T.msgId != null)']] }), 3)]);
+ok(is(e2, { at: ['m1+m2', 'm2'], end: 'm1+m2 m2 -' }) && is(e3, { at: ['m1+m2+m3', 'm2+m3', 'm3'], end: 'm1+m2+m3 m2+m3 m3 -' }), 'two and three messages, and an end before the word: each leaves the list behind its own refusal', { e2, e3 });
+ok(re3.at[1] === '-', 'RED (all leave it with the first): the second and the third are taken off each page, and their refusals find nothing to mark', re3);
+const gone9 = async () => { const v = born(REAL), t = door(v, 'one'), t2 = door(v, 'two'); await sleep(5); word(v.b); await Promise.all([t, t2]); await sleep(20); const r = told9(v).map((f) => (f.went || []).length).join(); v.done(); return r; };
+const gn = await gone9(); ok(gn === '0,0,1,2', 'the list says which of them went last: a page that misses one in both keeps it, for it has not gone', gn);
 
 giveConsoleBack();
 report();

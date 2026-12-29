@@ -301,6 +301,7 @@ export class ChatInput {
       // would each autosave their own box).
       if (v.why === 'putback') { if (active) { try { this._textarea.setSelectionRange(v.selStart, v.selEnd); } catch { } } }
       else this._draftTaken = v.value;
+      if (v.value === value) this._draftTaken = value;   // (words that were put back into an empty box are the store's as well)
       this._autoSize?.();
       if (v.save) saveDraft('chat', this._sessionId, v.value);
       return v;
@@ -314,6 +315,12 @@ export class ChatInput {
       // restore when the edit finishes instead of on the live textarea.
       if (this._pendingEdit) { this._pendingEdit.draftBefore = value || ''; return; }
       if (this._editingQueueId) { this._editDraftBefore = value || ''; return; }
+      // THE HUB TOOK A MESSAGE THAT WENT OFF THE STORE (row B-fea9; `went`: how long its words are, and how they begin). A box that only shows them, in use or not, lets go of them; where the same words were typed HERE once more they stay, in both
+      const box = this._textarea.value;
+      if (op && op.went && !value && box && box.length === op.went.chars && box.startsWith(op.went.head)) {
+        if (box !== this._draftTaken) { saveDraft('chat', this._sessionId, box); return; }
+        this._heldDraft = null; clearTimeout(this._draftTimer); this._draftTimer = null; this._textarea.value = this._draftTaken = ''; this._autoSize?.(); return;
+      }
       this._landDraft(value || '', op); this.waitingHere?.();
     };
     const sync = getStateSync();
@@ -1389,7 +1396,7 @@ export class ChatInput {
     if (this._pendingSend && this._pendingSend.msgId === msgId) this._pendingSend = null;
     this._wordWaitEnds('given', msgId);   // r11634: the refusal's road speaks for a send that waited for the hub's word
     if (p.action) return 'action';            // an action (Compact now): nothing goes back into the box; the view says it
-    const put = this._wordsBack(p ? p.text : '');
+    const put = this._wordsBack(p ? p.text : '', msgId);
     // the pictures come back WITH the words, after any the person added since — none of theirs removed (主开发 r6527); an open queue
     // edit refuses pictures, so they wait in the tray for the box's next send, as a person's own picked ones would
     const pics = !!(p && p.attachments && p.attachments.length);
@@ -1403,10 +1410,11 @@ export class ChatInput {
    *  put-back's own landing (src/queue-putback.js landDraftPrepend: every typed character kept, the caret with the person's own text),
    *  one save; a queued message open for editing owns the box, so they go in front of the draft the edit hands back, and into the
    *  draft store (the road an upload's paths take then). Never over a person's words. Answers restored · prefixed · stashed · none */
-  _wordsBack(text) {
+  _wordsBack(text, id = null) {
     if (!text) return 'none';
+    const among = id == null || !this._textarea ? null : this._amongThoseBack?.(this._pendingEdit ? this._pendingEdit.draftBefore : this._editingQueueId ? this._editDraftBefore : this._textarea.value, id, text);
     if (this._editingQueueId || this._pendingEdit) {
-      const before = (prev) => { const s = typeof prev === 'string' ? prev : ''; return s.trim() ? text + PUTBACK_SEP + s : text; };
+      const before = (prev) => { const s = typeof prev === 'string' ? prev : ''; return among ? among.value : s.trim() ? text + PUTBACK_SEP + s : text; };
       if (this._pendingEdit) this._pendingEdit.draftBefore = before(this._pendingEdit.draftBefore);
       else this._editDraftBefore = before(this._editDraftBefore);
       saveDraft('chat', this._sessionId, this._pendingEdit ? this._pendingEdit.draftBefore : this._editDraftBefore);
@@ -1415,13 +1423,22 @@ export class ChatInput {
     const put = this.putBack(text);
     if (put !== 'kept' || !this._textarea) return put === 'kept' ? 'none' : put;
     const prefix = text + PUTBACK_SEP;
-    const r = landDraftPrepend({ current: this._textarea.value, selStart: this._textarea.selectionStart, selEnd: this._textarea.selectionEnd, value: prefix, prepended: prefix.length });
+    const r = among || landDraftPrepend({ current: this._textarea.value, selStart: this._textarea.selectionStart, selEnd: this._textarea.selectionEnd, value: prefix, prepended: prefix.length });
     clearTimeout(this._draftTimer); this._draftTimer = null;   // no pending autosave writes back the box it read before
     this._textarea.value = r.value;
     if (typeof document !== 'undefined' && document.activeElement === this._textarea) { try { if (typeof this._textarea.setSelectionRange === 'function') this._textarea.setSelectionRange(r.selStart, r.selEnd); } catch { } }   // r6573 (2): only the box the person is in
     this._autoSize?.();
     saveDraft('chat', this._sessionId, r.value);
-    return 'prefixed';
+    return among && !among.since ? 'restored' : 'prefixed';
+  }
+  /** SEVERAL OF THEM STAND IN THE ORDER THEY WERE SENT, whichever comes back first: a Stop refuses what waited one by one, the oldest first; an attach names the lost ones newest first. `_backHead`: those that stand at the head of the box, as they
+   *  came back. → the box with this one in its place among them (`since`: something was typed behind them); null: none stands there any more as it came, so this one is the first */
+  _amongThoseBack(value, id, text) {
+    const now = typeof value === 'string' ? value : '', was = this._backHead || [], head = was.map((x) => x.text).join(PUTBACK_SEP), stand = was.length > 0 && now.startsWith(head) && (now.length === head.length || now.startsWith(PUTBACK_SEP, head.length));
+    const sentAt = (x) => Number(String(x).split('-')[0]), list = this._backHead = stand ? [...was] : []; let i = list.length; while (i > 0 && sentAt(list[i - 1].id) > sentAt(id)) i--;
+    list.splice(i, 0, { id, text }); if (!stand) return null;
+    const at = i ? list.slice(0, i).map((x) => x.text).join(PUTBACK_SEP).length : 0, box = this._textarea, rest = now.slice(head.length), moved = (n) => (n > at || (n === at && (!i || !rest)) ? n + text.length + PUTBACK_SEP.length : n);   // (the caret stays behind them all where nothing was typed since)
+    return { value: list.map((x) => x.text).join(PUTBACK_SEP) + rest, selStart: moved(box.selectionStart), selEnd: moved(box.selectionEnd), since: rest.trim() !== '' };
   }
 
   /** These words go to the agent by another press now («Send my message again» of the sign-in card): they leave the box, where the end of the conversation had put them back, and the rest stands as it
@@ -1458,17 +1475,44 @@ export class ChatInput {
   }
   /** THE WORDS OF A MESSAGE THAT STANDS IN THE CHAT, WAITING, DO NOT STAND IN A BOX AS WELL (row B-fea9). The page that sent it pins them as the draft, against a hub that ends in between; every other page of the
    *  conversation, a reload of that one too, drew that draft, and one Enter sent them twice. Here they are only not SHOWN: the stored draft stays until the message goes (the hub takes it off as well: src/server/queue-putback.js
-   *  wentOff), and shows again where the message comes back. `rows`: the hub's list; none given: the last one (a draft came behind it). `went`: the one that is drawn now: its words do not show again */
-  waitingHere(rows = this._waitRows || [], { went = null } = {}) {
-    const box = this._textarea, same = (r, v) => typeof v === 'string' && v !== '' && (r.cut ? v.startsWith(r.text) : v === r.text), stored = () => loadDraft('chat', this._sessionId);
-    const drawn = went == null ? null : rows.find((r) => String(r.msgId) === String(went)), stand = this._waitRows = rows.filter((r) => r !== drawn), waits = (v) => stand.some((r) => same(r, v));
+   *  wentOff), and shows again where the message comes back. `rows`: the hub's list; none given: the last one (a draft came behind it). `went`: the one that is drawn now, `off`: those the hub says went: their words do not show again. `handed`: an edit is over, and the box has its draft from there */
+  waitingHere(rows = this._waitRows || [], { went = null, off = null, handed = false } = {}) {
+    const box = this._textarea, same = (r, v) => typeof v === 'string' && v !== '' && (r.cut ? v.startsWith(r.text) && (r.chars == null || v.length === r.chars) : v === r.text), stored = () => loadDraft('chat', this._sessionId);
+    const gone = new Set([went, ...(off || [])].filter((id) => id != null).map(String)), drawn = [...(this._waitRows || []), ...rows].filter((r) => gone.has(String(r.msgId))), stand = this._waitRows = rows.filter((r) => !gone.has(String(r.msgId))), waits = (v) => stand.some((r) => same(r, v));
     const show = (v) => { box.value = v; this._draftTaken = v; this._autoSize?.(); };
     if (!box || this._editingQueueId || this._pendingEdit) return;
-    if (waits(box.value) && stored() === box.value && this._draftTaken === box.value) { this._standsInChat = box.value; show(''); return; }   // (taken from the store: the same words typed here once more are a person's)
+    if (waits(box.value) && stored() === box.value && (handed || this._draftTaken === box.value)) { this._standsInChat = box.value; show(''); return; }   // (taken from the store: the same words typed here once more are a person's)
     const v = this._standsInChat;
     if (!v || waits(v)) return;
     this._standsInChat = null;
-    if (!(drawn && same(drawn, v)) && !box.value && stored() === v) show(v);
+    if (!drawn.some((r) => same(r, v)) && !box.value && stored() === v) show(v);
+  }
+  /** Do the words of a message that waited stand in this box again (or in what an open edit hands back to it), and its `n` pictures in the tray (src/lib/chat-waits.js)? As a paragraph of their own, for that is how they come back */
+  holdsWords({ text, cut, n = 0 }) {
+    const edit = this._pendingEdit ? this._pendingEdit.draftBefore : this._editingQueueId ? this._editDraftBefore : null, box = edit != null ? edit : (this._textarea && this._textarea.value) || '';
+    if (this._element?.style?.display === 'none' || (n && !this._traysHold(n))) return false;   // (a box that nobody sees holds nothing for anybody; and what the store has and the box does not show is not seen either)
+    if (!text) return n > 0;
+    for (let i = box.indexOf(text); i >= 0; i = box.indexOf(text, i + 1)) { const end = i + text.length; if ((i === 0 || box.startsWith(PUTBACK_SEP, i - PUTBACK_SEP.length)) && (cut || end === box.length || box.startsWith(PUTBACK_SEP, end))) return true; }
+    return false;
+  }
+  _traysHold(n) { return this._attachments.length + (this._picsAfterEdit || []).length + (this._given ? this._given.chips().length : 0) >= n; }
+  /** …and a send that this box still keeps, whose words the store has brought into it already: a hub gave them back while this page was away, and it, or the conversation, has ended since, so nobody says so (`given`, below). → true: it is let go of,
+   *  with nothing put in front of what stands there; pictures that did not come back that way come from here */
+  standsGivenBack(id) {
+    const p = this._sentAwaiting ? this._sentAwaiting.get(id) : null, pics = (p && p.attachments) || [];
+    if (!p || p.action || !p.text || !this.holdsWords({ text: p.text })) return false;
+    if (pics.length && !this._traysHold(pics.length)) this._picsBack(pics);
+    this.sendsGivenBack([id]);
+    return true;
+  }
+  /** THE HUB GAVE THESE BACK ITSELF (row B-fea9; `given` in an attach's answer): they were refused while no page was there to keep them, and stand in the store of the boxes already, with their pictures. This box lets go of them, and says nothing */
+  sendsGivenBack(ids) {
+    for (const id of Array.isArray(ids) ? ids.map(String) : []) {
+      if (!this._sentAwaiting || !this._sentAwaiting.delete(id)) continue;
+      if (this._pendingSend && this._pendingSend.msgId === id) this._pendingSend = null;
+      if (this._inDoubt) this._inDoubt.delete(id);
+      this._wordWaitEnds('given', id);
+    }
   }
   /** The words of a send this box still keeps, '' = none */
   sentWords(msgId) { const p = msgId && this._sentAwaiting ? this._sentAwaiting.get(msgId) : null; return p && !p.action && typeof p.text === 'string' ? p.text : ''; }
@@ -1543,6 +1587,8 @@ export class ChatInput {
     const held = new Set(waiting.map(String));
     for (const id of taken.map(String)) this.sendWaits(id, held.has(id));
   }
+  /** Which sends that its hub holds this box still keeps the words of */
+  keptWaiting() { return [...(this._sentAwaiting || new Map())].filter(([, p]) => p.waits && !p.action).map(([id]) => id); }
   /** Does this box keep a send its hub said it holds? The re-attach then names it, whatever it asks for */
   holdsSends() { return [...(this._sentAwaiting || new Map()).values()].some((p) => p.waits); }
   /** THE HELD SENDS IN DOUBT, JUDGED AT THE NEXT ANSWER THAT IS NO RESUME (a restarted hub's, a rebuilt view's, a refused attach): `took` =
@@ -1769,6 +1815,11 @@ export class ChatInput {
     saveDraft('chat', this._sessionId, text);
     this._pendingGoal = { text };
     this._showPending(t('Setting goal…'));
+    this._awaitGoal();
+  }
+  /** WHILE THE HUB HOLDS IT (the agent still starts, or a message stands in front of it: row B-fea9) nobody can confirm it: its ten seconds rest, and begin when it goes */
+  goalWaits(waits) { if (!this._pendingGoal) return; clearTimeout(this._goalTimer); this._goalTimer = null; if (!waits) this._awaitGoal(); }
+  _awaitGoal() {
     this._goalTimer = setTimeout(() => {
       const pending = this._pendingGoal;
       this._pendingGoal = null;
@@ -1801,9 +1852,21 @@ export class ChatInput {
     if (!this._pendingGoal) return;
     clearTimeout(this._goalTimer);
     this._goalTimer = null;
-    this._pendingGoal = null;
+    const { text } = this._pendingGoal; this._pendingGoal = null;
     this._clearPending();
-    saveDraft('chat', this._sessionId, '');   // r11782 (2): the clear goes through the wrapped writer — a standing wait's words stay
+    this._unpinGoal(text);
+  }
+  /** its words leave the store (r11782 (2): through the wrapped writer — a standing wait's words stay), and they alone: it may have waited for a while (row B-fea9), and what was typed meanwhile is the person's */
+  _unpinGoal(text) {
+    const stored = loadDraft('chat', this._sessionId) || '', behind = PUTBACK_SEP + text;
+    if (stored === text) saveDraft('chat', this._sessionId, ''); else if (stored.endsWith(behind)) saveDraft('chat', this._sessionId, stored.slice(0, -behind.length));
+  }
+  /** A STOP FOUND THIS /goal WAITING (row B-fea9). It goes back into an empty box, and only `alone`: beside a message that comes back, or a draft, it would be sent as a part of one. → { put: 'restored' | 'kept' | null (this box sent none), text } */
+  stoppedGoal(alone) {
+    const p = this._pendingGoal; if (!p) return { put: null, text: '' };
+    clearTimeout(this._goalTimer); this._goalTimer = null; this._pendingGoal = null; this._clearPending();
+    const put = alone ? this.putBack(p.text) : 'kept'; if (put === 'kept') this._unpinGoal(p.text);
+    return { put, text: p.text };
   }
 
   // Transient "still working on it" line in the stream-status slot. Deliberately
@@ -2029,9 +2092,9 @@ export class ChatInput {
       } else if (goalArg === 'clear') {
         this._ws.send({ type: 'set-goal', sessionId: this._sessionId, goal: null });
       } else if (goalArg === 'resume') {
-        this._ws.send({ type: 'set-goal', sessionId: this._sessionId, action: 'resume' });
+        this._ws.send({ type: 'set-goal', sessionId: this._sessionId, action: 'resume', typed: text });   // `typed`: this box has it again where its page goes before it is set, so the hub does not set it as well
       } else {
-        this._ws.send({ type: 'set-goal', sessionId: this._sessionId, goal: goalArg });
+        this._ws.send({ type: 'set-goal', sessionId: this._sessionId, goal: goalArg, typed: text });
       }
       this._textarea.value = '';
       this._textarea.style.height = '';
@@ -2113,7 +2176,7 @@ export class ChatInput {
       if (text) content.push({ type: 'text', text });
       const msg = JSON.stringify({ type: 'user', message: { role: 'user', content } });
       const rows = this._attachments.map((a) => a.rowId).filter(Boolean);   // row B-1e68: the hub's own rows among them: over once it took this message
-      this._ws.send({ type: 'chat-input', sessionId: this._sessionId, text: msg, msgId, ...steer, ...(rows.length ? { draftPictures: rows } : {}) });
+      this._ws.send({ type: 'chat-input', sessionId: this._sessionId, text: msg, msgId, ...steer, ...(rows.length ? { draftPictures: rows } : {}), pictures: this._attachments.map((a) => String(a.name || '').slice(0, 200)) });   // …by their names: one that has to come back, and cannot, is said by its own
       this._given?.sent(rows);
       this._attachments = [];
       this._renderAttachments();
@@ -2417,7 +2480,7 @@ export class ChatInput {
     if (ok) {
       this._textarea.value = typeof p.draftBefore === 'string' ? p.draftBefore : '';
       this._autoSize?.();
-      bail();
+      bail(); this.waitingHere?.(undefined, { handed: true });
       return;
     }
     const live = this._queue.some((it) => String(it.id || '') === p.id);
@@ -2535,8 +2598,9 @@ export class ChatInput {
     // row describes the op that was refused, and it outlives the edit exactly
     // like every other verb's refusal — until the row leaves the queue or its
     // next op succeeds.
+    const handed = this._editDraftBefore !== null;
     if (this._editDraftBefore !== null) { this._textarea.value = this._editDraftBefore; this._autoSize?.(); }
-    this._editDraftBefore = null;
+    this._editDraftBefore = null; if (handed) this.waitingHere?.(undefined, { handed: true });   // (…but for what waits in the chat meanwhile)
     this._editOriginalText = null;
     if (!keepPics) this._releasePicsAfterEdit();   // r6573 (3): the given-back pictures waited for this (not when another edit opens at once)
     this._renderQueue();

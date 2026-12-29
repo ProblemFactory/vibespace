@@ -7817,6 +7817,8 @@ export default {
   "The new model has not reached the agent yet: it goes with the next connection.": "新しいモデルはまだエージェントに届いていません：次に接続したときに送られます。", // 主开发 r15374 (9): a pick that waits (src/server/press-road.js WISHES)
   "The new effort level has not reached the agent yet: it goes with the next connection.": "新しい推論強度はまだエージェントに届いていません：次に接続したときに送られます。",
   "Stop came first: no goal was set.": "Stop が先に届いたため、ゴールは設定されませんでした。",
+  "Stop came first: no goal was set. It was left out of the input box: {goal}": "Stop が先に届いたため、ゴールは設定されず、入力欄にも戻していません: {goal}",
+  "This message did not reach the agent. Copy it from here to send it again.": "このメッセージはエージェントに届いていません。ここからコピーして、もう一度送ってください。",
   "Stop came first: no review was started.": "Stop が先に届いたため、レビューは開始されませんでした。",
   "{n} attachment(s)": "添付 {n} 件",
   "shown in part": "先頭だけを表示",

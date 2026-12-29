@@ -167,6 +167,7 @@ const DROP = { dropId: '4242-1', by: 'stop', turnId: 'p1-4242', omitted: 0, item
   ok(beltValue(belt, 'typed', 9) === 'P2\n\nP1\n\ntyped', 'beltValue: a set based below BOTH put-backs keeps both prefixes, newest first (as the merges stacked them)');
   ok(beltValue(belt, 'P1\n\ntyped', 12) === 'P2\n\nP1\n\ntyped', 'beltValue: a set that saw the first put-back but not the second gets only the second');
   ok(beltValue(belt, 'P2\n\nP1\n\ntyped', 14) === 'P2\n\nP1\n\ntyped' && beltValue(belt, 'x', 20) === 'x', 'beltValue: basedOn ≥ every put-back ⇒ stored as-is (no double prefix)');
+  ok(beltValue(belt, 'P1\n\ntyped', 9) === 'P2\n\nP1\n\ntyped' && beltValue(belt, 'P2', 12) === 'P2', 'beltValue: a page that kept those very words itself while it was away does not get them a second time (row B-fea9)');
   ok(beltValue(belt, 'x', undefined) === 'x' && beltValue(belt, 'x', -1) === 'x' && beltValue([], 'x', 0) === 'x' && beltValue(null, 'x', 0) === 'x', 'beltValue: no basedOn / no belt ⇒ as-is (nothing proves the client missed it)');
   ok(beltValue(belt, '', 13) === 'P2\n\n' && beltValue(belt, null, 13) === 'P2\n\n', 'beltValue: an emptied box (a send) based below a put-back keeps the put-back — clearing was no decision about words not yet seen');
   let b = []; for (let v = 1; v <= 9; v++) b = noteBelt(b, { version: v, prefix: 'p' + v });
@@ -1031,6 +1032,30 @@ async function waitsRun(how, { value = 'one', ...opts } = {}) {
   ok(focus.says === '|' && long.says === '|', '⑨ …nor when a box that held the draft lets go of it, nor for a message whose row has only its beginning', { focus, long: long.says.length });
   const typed = await waitsRun(({ w, B, note, at }) => { B.focus(); B.type('one').fire(); w.clock.run(); at(WAITROW); note(); }), other = await waitsRun(({ sets, note, at }) => { sets('one more'); at(WAITROW); note(); });
   ok(typed.says === 'one|one' && other.says === 'one more|one more', '⑨ the same words typed here once more stay, and so does a draft that only begins like it', { typed, other });
+  // …and once the first of them went the hub empties the store where it still holds exactly those words: `went`
+  const again = ({ w, B, note, at }) => { B.type('one').fire(); w.clock.run(); B.composer._draftTimer = null; at(WAITROW); note(); at(undefined, { went: 'm1' }); w.door.wentOff(SID, 'one'); w.clock.run(); };
+  const shows = (used, back) => ({ w, B, sets, note }) => { sets('one'); if (used) B.focus(); note(); w.door.wentOff(SID, 'one'); if (back) w.feed(w.record('hub-9', [{ id: '', msgId: 'm1', ts: 1, text: 'one', cut: false, attachments: [] }])); w.clock.run(); };
+  const KEEPS = 'if (op && op.went && !value && box && box.length === op.went.chars && box.startsWith(op.went.head)) {', redOf = { handlerSrc: anchored(HANDLER, KEEPS, 'if (false) {', 'the box that keeps what was typed') };
+  const kept = await waitsRun(again), taken = await waitsRun(shows(false)), redAgain = await waitsRun(again, redOf), used = await waitsRun(shows(true, true)), redUsed = await waitsRun(shows(true, true), redOf);
+  ok(S(kept) === S({ says: 'one|one', store: 'one', sent: 2 }) && S(taken) === S({ says: 'one|', store: '', sent: 0 }), '⑨ the same short words typed again on purpose stay in the box that wrote them, and are saved once more; a box that only showed the store is emptied with it', { kept, taken });
+  ok(used.says.trim() === 'one|one' && used.store.trim() === 'one', '⑨ …though somebody is about to write in it: the hub gives the message back a moment later, and it stands there once', used);
+  ok(redUsed.says.trim() !== 'one|one', 'RED CONTROL (a box in use holds on to them): they stand there twice, one Enter from a doubled message', redUsed);
+  const elsewhere = await waitsRun(({ w, B, sets, note }) => { B.focus(); B.type('half a').fire(); w.clock.run(); B.composer._draftTimer = null; sets('half a line, whole'); note(); w.door.wentOff(SID, 'half a line, whole'); });
+  ok(elsewhere.sent === 1 && elsewhere.store === '', '⑨ a box in use that holds other words of its own writes nothing back as a message goes', elsewhere);
+  const again2 = await waitsRun(({ w, B, note, at }) => { w.feed(w.record('hub-8', [{ id: '', msgId: 'm1', ts: 1, text: 'one', cut: false, attachments: [] }])); w.clock.run(); note(); w.store.set(KEY, 'one'); w.clock.run(); at(WAITROW); note(); w.door.wentOff(SID, 'one'); });
+  ok(again2.says.split('|').map((x) => x.trim()).join('|') === 'one||' && again2.store === '' && again2.sent === 0, '⑨ words that came back into it, and were sent again on another page, are the store\'s: hidden while they wait, gone once they went', again2);
+  ok(redAgain.says === 'one|' && redAgain.store === '', 'RED CONTROL (every box follows the store): the second «one» is taken out of the box it was typed in', redAgain);
+  const cutTold = await waitsRun(({ sets, note, at }) => { sets('o'.repeat(20001)); at([{ ...LONGROW[0], chars: 30000 }]); note(); }), off = await waitsRun(({ sets, note, at }) => { sets('one'); at(WAITROW); note(); at([], { off: ['m1'] }); note(); });
+  ok(cutTold.says.length === 40003 && off.says === '||', '⑨ a draft that shares only the beginning of a very long one is not hidden for it; and the words of one that the list says went do not show again in that step', { cut: cutTold.says.length, off });
+}
+{ // several that come back to the page that sent them, one by one: a Stop refuses the oldest first, an attach names the newest first
+  const a0 = ci.indexOf('  _amongThoseBack('), SRC = ci.slice(a0, ci.indexOf('\n  }\n', a0) + 4), run = (src, ids, box = '', touch = null) => {
+    const c = { _textarea: { selectionStart: box.length, selectionEnd: box.length }, among: new Function('PUTBACK_SEP', `return { ${src} }._amongThoseBack;`)('\n\n') }; let v = box;
+    for (const [k, id] of ids.entries()) { const text = { 1: 'one', 2: 'two', 3: 'three' }[id[0]], r = c.among(v, id, text); v = r ? r.value : v ? `${text}\n\n${v}` : text; c._textarea.selectionStart = c._textarea.selectionEnd = r ? r.selEnd : v.length; if (touch && !k) v = touch(v); } return `${v.replaceAll('\n\n', ' / ')} @${v.length - c._textarea.selectionEnd}`;
+  };
+  const UP = ['1-a', '2-b', '3-c'], DOWN = [...UP].reverse(), got = [run(SRC, UP), run(SRC, DOWN), run(SRC, UP, 'typed'), run(SRC, DOWN, 'typed'), run(SRC, UP.slice(0, 2), '', (v) => v + '!')], red = run(anchored(SRC, 'let i = list.length; while (i > 0 && sentAt(list[i - 1].id) > sentAt(id)) i--;', 'const i = 0;', 'the newest in front'), UP);
+  ok(S(got.map((x) => x.split(' @')[0])) === S(['one / two / three', 'one / two / three', 'one / two / three / typed', 'one / two / three / typed', 'two / one!']) && got.slice(0, 4).every((x) => x.endsWith('@0')), '⑨ they stand in the order they were sent, whichever comes back first, in front of what was typed since, and the caret stays behind all of it; words a person has changed meanwhile are the person\'s, and the next one comes in front of them', got);
+  ok(red.startsWith('three / two / one'), 'RED CONTROL (each in front of the last): they stand the wrong way round', red);
 }
 async function interleave(gap, opts = {}) {
   const w = world(opts);

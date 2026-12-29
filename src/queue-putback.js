@@ -191,7 +191,8 @@ function putbackNotice(d, pics = null) {
   const kept = d && Number.isSafeInteger(d.kept) && d.kept > 0 ? d.kept : 0;
   const landed = d && Number.isSafeInteger(d.landed) && d.landed > 0 ? d.landed : 0;
   if (pics) images = pics.left;
-  return { n, images, ...(pics && pics.back > 0 ? { back: pics.back } : {}), ...(pics && pics.alone > 0 ? { alone: pics.alone } : {}), others, cut, omitted: d && Number.isSafeInteger(d.omitted) && d.omitted > 0 ? d.omitted : 0, started, ...(kept ? { kept } : {}), ...(landed ? { landed } : {}), ...(d && Number.isSafeInteger(d.acts) && d.acts > 0 ? { acts: d.acts } : {}), ...(d && d.goal === true ? { goal: true } : {}) };
+  const names = images > 0 && !pics ? items.flatMap((it) => (it && Array.isArray(it.attachments) ? it.attachments : [])).filter((a) => a && IMAGE_TYPES.has(a.type) && a.name).map((a) => a.name) : images > 0 && pics.names || [];   // of the pictures that do not come back, where they have one
+  return { n, images, ...(names.length ? { names: names.slice(0, 8) } : {}), ...(pics && pics.back > 0 ? { back: pics.back } : {}), ...(pics && pics.alone > 0 ? { alone: pics.alone } : {}), others, cut, omitted: d && Number.isSafeInteger(d.omitted) && d.omitted > 0 ? d.omitted : 0, started, ...(kept ? { kept } : {}), ...(landed ? { landed } : {}), ...(d && Number.isSafeInteger(d.acts) && d.acts > 0 ? { acts: d.acts } : {}), ...(d && d.goal === true ? { goal: true } : {}) };
 }
 
 /** A row the app-server DRAINED under codex's Stop sweep (`{deleted:false}` — it left the queue to run): was it STOPPED?
@@ -215,7 +216,8 @@ function beltValue(belt, value, basedOn) {
   const newer = belt.filter((e) => e && isVersion(e.version) && e.version > basedOn && typeof e.prefix === 'string' && e.prefix)
     .sort((a, b) => b.version - a.version);
   if (!newer.length) return value;
-  return newer.map((e) => e.prefix).join('') + (typeof value === 'string' ? value : '');
+  // …oldest first: a page whose box holds those very words at its head already (it had kept them itself while it was away) does not get them a second time
+  return newer.reduceRight((v, { prefix }) => (v.startsWith(prefix) || (v !== '' && v === prefix.trimEnd()) ? v : prefix + v), typeof value === 'string' ? value : '');
 }
 
 /** The session's belt after one more put-back (bounded to the newest PUTBACK_BELT_MAX). */

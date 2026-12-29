@@ -1366,7 +1366,7 @@ class ChatRenderers {
     const handed = state === 'queued' && !settling && !!handing;
     const wait = state === 'queued' && !settling && !handed && msg?.queueWait && Number(msg.queueWait.since) > 0 && (steerStops || typeof onSteer !== 'function') ? msg.queueWait : null;
     const waitPress = wait && steerStops && typeof onSteer === 'function' ? 'stop' : '';
-    const ahead = state === 'queued' && typeof msg.waitsFor === 'string' ? msg.waitsFor : '';   // 主开发 r19146: it stands in front of the agent, in no queue of a turn; src/lib/chat-waits.js says what it waits for
+    const ahead = (state === 'queued' || state === 'undelivered') && typeof msg.waitsFor === 'string' ? msg.waitsFor : '';   // 主开发 r19146: it stands in front of the agent, in no queue of a turn; src/lib/chat-waits.js says what it waits for, and what of one that never went is not seen
     const label = ahead ? ahead : settling ? (settling.running ? t('Held — the previous turn’s follow-up is running') : t('Held — the turn is settling')) : state === 'queued' ? t('Queued') : state === 'steered' ? t('Steered') : state === 'stopped' ? t('Started, then stopped') : state === 'undelivered' ? t('Not delivered') : state === 'unconfirmed' ? t('Not confirmed')
       : state === 'resent' ? t('Sent again') : state === 'dismissed' ? t('Removed, not delivered')
       : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : state === 'read' ? t('Read after the Stop — it went with a later message') : lost ? t('Not delivered') : frame ? t('Not delivered — handed back to VibeSpace') : t('Removed');
@@ -1374,7 +1374,7 @@ class ChatRenderers {
     // into `localUntil` with the hub's `now` when the edit arrived; a restored page has no such pair and shows no seconds)
     const until = settling && !settling.running && Number(settling.localUntil) > 0 ? Number(settling.localUntil) : 0;
     chip.innerHTML = `${icon}<span>${escHtml(label)}</span>${until ? ` <span class="chat-settle-remaining" data-settle-until="${until}">${escHtml(formatSettleRemaining(until - Date.now()))}</span>` : ''}`;
-    chip.title = ahead ? ahead : settling
+    chip.title = ahead ? (state === 'queued' ? ahead : t('This message did not reach the agent. Copy it from here to send it again.')) : settling
       ? (settling.running ? t('Claude is running a message you handed over as a turn of its own — this one runs after it')
         : settling.why === 'handover' ? t('The turn ended before Claude took a message you handed over — it runs that one first; this message waits for it, and goes if it does not start in time')
           : settling.hook ? t('The stopped turn is running its prompt hook — this message waits until the turn settles') : t('The stopped turn is settling — this message waits for it; if the turn does not answer in time it is delivered then'))

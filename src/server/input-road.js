@@ -416,20 +416,28 @@ function dropPress(session, slot) { const p = presses.get(session)?.get(slot); r
 
 /** THE MESSAGES A WRAPPER HAS NOT ANSWERED YET (row B-fea9), as they were written, the oldest first: it answers each line, in their order. One that it refused as torn names nothing, for its name may be what was cut:
  *  it is the oldest of these that is longer than the piece. Kept for a wrapper that names what it reads (each one that this hub started), and for a line whose sender wants to hear of it (`typed.torn`) */
-const unread = new WeakMap(), names = new WeakSet(), UNREAD_MAX = 32;
+const unread = new WeakMap(), names = new WeakSet(), UNREAD_MAX = 128;
+/** …and every other line that goes into its terminal, whoever writes it (session-stdout's one stamped write): most of them bear no name a sender knows, so an answer without one is that of the oldest such line, and no other's */
+function wrote(session, pty, text) {
+  if (!names.has(session)) return;
+  const l = unread.get(session) || []; for (const line of String(text).split('\n')) if (line.trim()) l.push({ chars: line.length, typed: null, into: pty, named: false });
+  unread.set(session, l.slice(-UNREAD_MAX));
+}
 function written(session, line, typed) {
   if (!typed || !typed.torn || !names.has(session)) return;
-  const l = (unread.get(session) || []).filter((e) => e.typed !== typed); l.push({ chars: line.length, typed, into: session.pty, named: typed.msgId != null && line.includes(String(typed.msgId)) });
+  const l = (unread.get(session) || []).filter((e) => e.typed !== typed), named = typed.msgId != null && line.includes(String(typed.msgId)), at = l.findLastIndex((e) => !e.typed && e.into === session.pty && e.chars === line.length);
+  if (at >= 0) Object.assign(l[at], { typed, named }); else l.push({ chars: line.length, typed, into: session.pty, named });   // (its line was written a moment ago: `wrote`)
   unread.set(session, l.slice(-UNREAD_MAX));
 }
 function answered(session, msg) {
   const l = unread.get(session);
   if (!l || !l.length || msg.reads === true) return;
-  const torn = msg.type === '_stdin_nack', nameless = !torn && msg.msg_id == null;   // (a group hand-over's frame has no name, and its answer none either: the oldest such one is read, and says nothing of the rest)
-  const i = l.findIndex((e) => (torn ? e.chars > (Number(msg.bytes) || 0) : nameless ? !e.named : String(e.typed.msgId) === String(msg.msg_id)));
+  const torn = msg.type === '_stdin_nack', own = torn || msg.msg_id == null ? -1 : l.findIndex((e) => e.named && String(e.typed.msgId) === String(msg.msg_id));
+  const nameless = !torn && own < 0;   // (a group hand-over's frame has no name and its answer none either; a setting's name is known to nobody here: the oldest such line is read, and that says nothing of the rest)
+  const i = torn ? l.findIndex((e) => e.chars > (Number(msg.bytes) || 0)) : nameless ? l.findIndex((e) => !e.named) : own;
   if (i < 0) return;
   unread.set(session, nameless ? l.filter((e, k) => k !== i) : l.slice(i + 1));
-  if (torn) tell(() => l[i].typed.torn('torn'));
+  if (torn && l[i].typed) tell(() => l[i].typed.torn('torn'));
 }
 /** …and the conversation ended: those that its wrapper would have named and never did were not read. (Each wrapper names a line before it does anything with it. A word said while no connection stood reached nobody:
  *  of what went into one that another has replaced nothing is known, `heard`, and it is told of nobody) */
@@ -450,7 +458,7 @@ function acked(session, msg) {
  *  that followed typed lines goes behind them: the healer writes those a moment later and calls here again. Lines that were held for a press in
  *  front of them go behind it, now (`release`). */
 function heard(session, pty, up) {
-  if (up && unread.has(session)) unread.set(session, unread.get(session).filter((e) => e.into === pty));
+  if (up && unread.has(session) && !unsaid.has(session)) unread.set(session, unread.get(session).filter((e) => e.into === pty));   // (…but where a new wrapper has not said one word yet, it has read none of them: written at the bound, they still wait to be judged)
   const s = starting.get(session);
   if (s) { if (up) s.up = pty; return; }   // the holder's client is there; the wrapper does not read yet
   const held = session._bridgeHeldInputs;
@@ -490,4 +498,4 @@ function giveUp(session, why) {
   inOrder(session, () => { for (const a of l) tell(a.lost, why); });
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, STARTS_MS, SAYS_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, starts, isStarting, whenReads, leaves, saysWaits, writtenBlind, unrepeated, written, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, nthAct, modeSwitched, switchedSince, sendPress, dropPress, onItsWay, handWaits, handOnItsWay, pending, release, forwarded, takenOff, typedOf, heldEnds, unanswered, typedBehind, acked, heard, between, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, STARTS_MS, SAYS_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, starts, isStarting, whenReads, leaves, saysWaits, writtenBlind, unrepeated, written, wrote, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, nthAct, modeSwitched, switchedSince, sendPress, dropPress, onItsWay, handWaits, handOnItsWay, pending, release, forwarded, takenOff, typedOf, heldEnds, unanswered, typedBehind, acked, heard, between, giveUp };

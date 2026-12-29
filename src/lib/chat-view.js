@@ -59,7 +59,7 @@ import { moveVerdict, queueRowSteerable, queueRowOwn } from '../queue-chips.js';
 import { turnPreviewOf, wordsBack } from '../assistant-note.js'; // PURE (B-40f8): THE preview of a user turn — the server's turnMap builders read the same rule; a message's words as a rewind gives them back
 import { collabTrafficStats, collabHeadText, collabRunPart, subAgentStreamLabel } from '../collab-row.js';
 import { TEXT_WINDOW } from '../text-window.js';
-import { createWaits } from './chat-waits.js'; // 主开发 r19146: what a person sent and no program has yet
+import { createWaits, wordsOfMessage } from './chat-waits.js'; // 主开发 r19146: what a person sent and no program has yet
 import { createConnectionNotice } from './connection-notice.js'; // a connection state is ONE live notice (lane connection-notice-once)
 import { keepEnd, AT_END_PX, HAND_MS } from './chat-end.js'; // B-7b3d: a view that stands at its end stays there when the list's box or a line of the page's own takes the room
 import { timeOn } from './owner-facts.js'; // the notice's time is the owner's clock: 24-hour, the page's zone (src/when-words.js)
@@ -612,6 +612,7 @@ class ChatView {
     this._applyFontSize = (size) => {
       this._chatScale = size / BASE_FONT;
       this._messageList.style.zoom = this._chatScale;
+      if (this._waits) this._waits.el.style.zoom = this._chatScale;   // what waits stands beside the list, and is as large as the message it will be
     };
 
     // Role indicator style
@@ -832,7 +833,8 @@ class ChatView {
     this._posIndicator.className = 'chat-pos-indicator hidden';
     if (this._chatScale !== 1) this._messageList.style.zoom = this._chatScale;
     container.appendChild(this._messageList);
-    this._waits = createWaits({ draw: (m) => this._renderers.renderUserMsg(m), chip: (el, m) => ChatRenderers.applyQueueChip(el, m, null), follow: () => { if (this._pinned) this._scrollToBottom(); } });
+    this._waits = createWaits({ draw: (m) => this._renderers.renderUserMsg(m), chip: (el, m) => ChatRenderers.applyQueueChip(el, m, null), follow: () => { if (this._pinned) this._scrollToBottom(); }, stands: (x) => this._standsElsewhere(x) });
+    if (this._chatScale !== 1) this._waits.el.style.zoom = this._chatScale;
     container.appendChild(this._waits.el);   // (beside the list, never in it)
     container.appendChild(this._posIndicator);
     // lane chat-needs-you-card: what THIS conversation asks of you (its For-you items) — cards inside the records that filed them
@@ -1591,9 +1593,11 @@ class ChatView {
         this._chatInput?.confirmDelivery?.();
         if (msg.op === 'create' && msg.message && msg.message.webuiMsgId) this._chatInput?.sentLanded?.(msg.message.webuiMsgId); // B-437e: a person's send carries one, and so does a queued or a peer's message of Codex («peer-…»): an id this page did not send lands nothing
         this._onLiveOp(msg);
-        if (msg.op === 'create' && msg.message && msg.message.webuiMsgId && this._waits?.landed(msg.message.webuiMsgId)) this._chatInput?.waitingHere?.(undefined, { went: msg.message.webuiMsgId });   // …in the step that draws it
+        if (msg.op === 'create' && msg.message && msg.message.webuiMsgId && this._waits?.landed(msg.message.webuiMsgId, wordsOfMessage(msg.message))) this._chatInput?.waitingHere?.(undefined, { went: msg.message.webuiMsgId });   // …in the step that draws it
       } else if (msg.type === 'waiting-sends' && msg.sessionId === sessionId) {
-        this._waits.set(msg.sends, { starting: msg.starting === true }); this._chatInput?.waitingHere?.(msg.sends);
+        this._waits.set(msg.sends, { starting: msg.starting === true, went: msg.went }); this._chatInput?.waitingHere?.(msg.sends, { off: msg.went });
+      } else if (msg.type === 'goal-waits' && msg.sessionId === sessionId) {   // the hub holds this window's /goal while the agent starts, or passes it on now
+        this._chatInput?.goalWaits?.(msg.waits === true);
       } else if (msg.type === 'send-wait' && msg.sessionId === sessionId) {   // B-574d «big message»: the hub holds a send of this box, or its wait ended
         this._chatInput?.sendWaits?.(msg.msgId, msg.waits === true);
       } else if (msg.type === 'draft-pictures' && msg.sessionId === sessionId) {   // row B-1e68: the pictures that came back into this conversation's box, by row
@@ -2038,6 +2042,7 @@ class ChatView {
         if (this._total > 0 && domCount === 0) track('event', 'chat-view-blank-persistent', this._telemDetail(`total=${this._total} dom=0`));
       }, 2500);
     } catch {}
+    this._waits?.judge();   // a message that is drawn now stands no more as one that waits, or was not delivered
     this._scheduleAttachFill();
   }
 
@@ -2577,8 +2582,14 @@ class ChatView {
   /** 主开发 r19146: WHAT WAITS, out of the answer to an attach, in the step it comes: from this view's own handler, and from the opener of its window, whose first answer that handler never hears. Never with the history: that may be
    *  drawn a moment later, and a chat that still starts has none */
   _noteWaits(msg) {
+    this._chatInput?.sendsGivenBack?.(msg.given);   // …and what it gave back into the box while this page was away
     if (!Array.isArray(msg.waitingSends)) return;   // (an older hub)
-    this._waits?.set(msg.waitingSends, { starting: msg.startsNow === true, fresh: true }); this._chatInput?.waitingHere?.(msg.waitingSends);
+    this._waits?.set(msg.waitingSends, { starting: msg.startsNow === true, fresh: true, went: msg.wentSends }); this._chatInput?.waitingHere?.(msg.waitingSends, { off: msg.wentSends });
+  }
+  /** …and one that the hub's list does not name any more: does it stand in the conversation, or in the box again? By its id; a message read back from the transcript may have none, and then its words say it */
+  _standsElsewhere(x) {
+    const same = (m) => m.role === 'user' && !m.webuiMsgId && !!x.text && (m.ts || 0) >= (x.at || 0) && (x.cut ? wordsOfMessage(m).startsWith(x.text) : wordsOfMessage(m) === x.text);
+    return (this._messages || []).some((m) => m && (String(m.webuiMsgId || '') === x.id || same(m))) ? 'drawn' : this._chatInput?.holdsWords?.(x) ? 'box' : '';
   }
 
   // Live per-session state (output style, auto-resume) from a server payload.
@@ -3244,6 +3255,7 @@ class ChatView {
     const put = this._chatInput?.refusedSend?.(msg && msg.msgId);
     if (!put) return null;
     if (over && this.app?._wordsUnsent) { this.app._wordsUnsent(null, over); return put; }   // …the words are said whole, to be read and copied (they wait in the box of a Resume too)
+    if (!(msg.code === 'send-refused' && msg.reason === 'no_session')) this._waits?.back(msg.msgId);   // its words stand in this box again: no longer in the chat as well
     if (msg.code === 'rewind-out') this._sayRefusedSend(put, msg.left);
     else if (msg.code === 'connection-lost') { if (put !== 'action') this._chatInput.sayMaybeUnsent(put); }   // B-574d «big message»: held by a hub that is gone — it MAY not have gone
     else if (put === 'restored' || put === 'prefixed' || put === 'stashed') showToast((msg.code === 'send-refused' ? sendRefusedWords(msg) + ' ' : '') + (put === 'restored' ? t('Your message was not sent; it is back in the box.') : put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))
@@ -7461,6 +7473,7 @@ class ChatView {
       if (op.back > 0) said.push(t('{k} picture(s) put back into the input box', { k: op.back }));
       if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
       if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
+      if (op.names) said.push(op.names.join(', '));
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       showToast(said.join(' · '), { type: 'error', duration: 6000 });
       return;
@@ -7472,6 +7485,7 @@ class ChatView {
       if (!(op.n > 0) && (op.images > 0 || op.alone > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));
       if (op.back > 0) said.push(t('{k} picture(s) put back into the input box', { k: op.back }));   // row B-1e68: as many as stand in the box
       if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
+      if (op.names) said.push(op.names.join(', '));   // …by their names, where the page that sent them gave any
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
       if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
@@ -7483,7 +7497,7 @@ class ChatView {
       const parts = [];
       if (op.n > 0) parts.push(t('Stop put {n} queued message(s) back into the input box', { n: op.n }) + (op.started > 0 ? t(', {n} had already started and was stopped — put back too', { n: op.started }) : '')); // codex: a drained row this Stop cut off (lane codex-interrupted-putback)
       if (op.back > 0) parts.push(t('{k} picture(s) put back into the input box', { k: op.back }));
-      if (op.images > 0) parts.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
+      if (op.images > 0) parts.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }), ...(op.names || []));
       if (op.others > 0) parts.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) parts.push(t('{m} message(s) came back shortened', { m: op.cut }));
       if (op.omitted > 0) parts.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
@@ -9249,6 +9263,7 @@ class ChatView {
       this._nameDoubt(attachFrame, attachId);   // 主开发 r11504: a resume names the sends in doubt
     }
     if (attachFrame.sinceSeq == null && this._chatInput?.holdsSends?.()) this._nameDoubt(attachFrame, attachId);   // B-574d: a held send too
+    const standing = this._waits?.ids() || []; if (standing.length) attachFrame.standing = standing.slice(-64);   // …and what still waits on this page, whoever sent it: the hub says which of it went
     // THE SLAB IT ASKS FOR (perf r1): a view nobody is looking at (suspended —
     // the queued reconnect of a hidden window) or one behind another attach in
     // flight (a burst) takes the floor (tail(50)); a displayed one the text window.
@@ -9500,7 +9515,7 @@ class ChatView {
     if (!refused && !(this._awaitingNamed && this._awaitingNamed.attachId === msg.attachId)) return;
     const ids = (list, of) => new Set((Array.isArray(list) ? list : []).map((x) => (x && of(x) ? String(of(x)) : null)).filter(Boolean));
     const lost = refused ? ci.heldSendsLost() : ci.heldSendsLost({ took: ids(msg.taken, (x) => x), drawn: ids(msg.messages, (m) => m.webuiMsgId), queued: ids(msg.queue, (r) => r.msgId) });
-    for (const id of lost.reverse()) this._giveRefusedBack({ msgId: id, code: 'connection-lost' });
+    for (const id of lost.reverse()) if (ci.standsGivenBack?.(id)) { this._waits?.back(id); ci.sayMaybeUnsent('restored'); } else this._giveRefusedBack({ msgId: id, code: 'connection-lost' });
     if (!refused) ci.sendsStillHeld?.(msg.taken, msg.waiting);
   }
 
@@ -9722,6 +9737,7 @@ class ChatView {
     if (op.alone > 0) said.push(t('{k} picture(s) of a message without words were kept: they stand in the input box when you resume it', { k: op.alone }));   // row B-1e68
     else if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));   // B-4f35
     if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));   // B-4f35: as at every other put-back
+    if (op.names) said.push(op.names.join(', '));
     if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
     if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
     if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
@@ -10119,7 +10135,12 @@ class ChatView {
       if (msg.code === 'start-waits' && this._waits?.has()) return;   // (the words stand there and say it themselves)
       if (msg.code === 'start-waits') { this._renderers.appendSystem(t('The agent is still starting. What was sent waits here and goes to it as soon as it is ready.')); return; }
       if (msg.code === 'start-unsaid') { this._renderers.appendSystem(t('The agent has not said that it is ready yet. What was sent has been passed on to it now. If no answer comes, send it again.')); return; }
-      if (msg.code === 'turn-stopped') { if (msg.of === 'set-goal') this._chatInput?.refusedGoal?.(); this._renderers.appendSystem(msg.of === 'review-start' ? t('Stop came first: no review was started.') : t('Stop came first: no goal was set.')); return; }   // row B-fea9: what this window pressed and a Stop found waiting
+      if (msg.code === 'turn-stopped' && msg.of === 'review-start') { this._renderers.appendSystem(t('Stop came first: no review was started.')); return; }   // row B-fea9: what this window pressed and a Stop found waiting
+      if (msg.code === 'turn-stopped') {   // …its /goal goes back into an empty box alone: beside a message, or a draft, it would be sent as a part of it
+        const g = this._chatInput?.stoppedGoal?.(!this._waits?.has());
+        const out = g && g.put === 'kept' ? g.text : msg.typed && !this._chatInput?.holdsWords?.({ text: msg.typed }) ? String(msg.typed) : '';   // (`typed`: the page that typed it is gone)
+        this._renderers.appendSystem(out ? t('Stop came first: no goal was set. It was left out of the input box: {goal}', { goal: out }) : t('Stop came first: no goal was set.')); return;
+      }
       // 主开发 r15374 (9): a pick that waits for the next connection is no refusal — the running line stays, the chip keeps the pick, one line says it
       if (msg.code === 'mode-waits') { this._renderers.appendSystem(t('The new permission mode has not reached the agent yet: it goes with the next connection, before what was typed after it.')); return; }   // row B-b79a
       if (msg.code === 'model-waits') { this._renderers.appendSystem(t('The new model has not reached the agent yet: it goes with the next connection.')); return; }
@@ -10180,6 +10201,7 @@ class ChatView {
     // fleet report). Only when even that can't work, show the bare error.
     this._giveHeldBack?.(msg, true);   // B-574d «big message»: nobody holds this conversation's sends any more — the held ones in doubt come back first
     this._chatInput?.endWordWait?.();   // 主开发 r11684 M3: the re-attach's REFUSAL ends a wait no answer reached — today's road, before the window turns read-only or is rescued
+    this._waits?.set([]);   // …and none that this page did not send waits any more either: what stands nowhere else stays, «Not delivered»
     this._hideTyping();
     // 主开发 r13606 / r13614 (the must): A WINDOW THAT HELD A FORK's LOAD NEVER TAKES A RESUME's RESCUE ON THE SOURCE — an ended fork's window
     // names no conversation, a held one waits for the hub's word (nothing to rescue); a fork's load that stood here and had not landed when
@@ -11434,6 +11456,7 @@ class ChatView {
   dispose() {
     this._statusBar?.dispose?.();
     clearTimeout(this._rewindAnswerTimer); this._rewindCancel?.(); // B-437e: a closed view says nothing about a rewind
+    const kept = this._chatInput?.keptWaiting?.() || []; if (kept.length) { try { this.ws.send({ type: 'sends-let-go', sessionId: this.sessionId, ids: kept }); } catch { } }   // what waits in the hub, and this box alone kept the words of
     this._endForkHoldListeners();   // 主开发 r13622 P1: a held window's two listeners end with it
     this._endKeptView?.(); // B-437e U3 (r2372 (2)): «Checking the files…» and the strip's size watcher end with the view
     clearTimeout(this._followOwed);

@@ -580,6 +580,7 @@ console.log('§4 THE CENSUS — every role === \'user\' site in src/lib/ reads t
     ['src/lib/chat-view.js', "if (this._gapMinimapActive && next + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn(", true], // B-4735
     ['src/lib/chat-view.js', "const own = !requestId && ids.slice(0, ids.indexOf(late.msgId))", 'whose take-back it is (B-437e): any user record, whoever wrote it, begins a turn, so a cut that takes one before the pressed message is not that press\'s; no list of the person\'s words'],
     ['src/lib/chat-view.js', "if (this._shownTo && !this._loadingHistory && msg.role === 'user' && this._awayFromEnd()) this._shownTo = null;", 'what this page has shown (B-437e): any user record, whoever wrote it, begins a turn that an older part does not show; no list of the person\'s words'],
+    ['src/lib/chat-view.js', "const same = (m) => m.role === 'user' && !m.webuiMsgId && !!x.text", 'whether the one message that this page still shows as waiting stands in the conversation by now, by its very words, where its card has no id of the send (row B-fea9); no list of the person\'s words'],
     ['src/lib/search-window.js', "const hitWho = (h) => (h.role === 'user'", true], // B-19bd (was a NAMED GAP): the index keeps the verdict per row
   ];
   const READS = { "src/lib/chat-minimap.js|: this._turnMap.filter(t => t.role === 'user');": (s) => /const listed = showOther \? turns : turns\.filter\(\(tt\) => !tt\.other\);/.test(s),

@@ -68,6 +68,7 @@ const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText, acti
 const { watchStdin, nthAct, whenReads, leaves, isStarting, handWaits } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
 const { dropStop, narrows, undone, notReached, BY_A_CARD } = require('./press-road.js');
 const { droppedRecordFor } = require('../queue-putback.js');
+const { addressableId } = require('../claude-lock-capture.js'), { endsIn } = require('../window-standing.js');
 /** WHO TYPES THROUGH THIS DOOR, and what each does with a line that a Stop took back before any connection had it (row B-b4bf, `heldBack` below; pinned: scripts/test-stop-held-askers.mjs). `box`: a person's words, they go back into the
  *  conversation's input box, as what waits in a wrapper does. Else its asker is told (`told.back`), does no more of what it asked for, and wakes the conversation by itself for nothing of it. */
 const ASKERS = Object.freeze({
@@ -87,11 +88,13 @@ const SENT = require('./sent-record.js'); // B-9a2e: what VibeSpace itself sent 
 /** The words a send carries: a client-built frame (a picture beside them) is its text blocks — what the transcript keeps. */
 const framed = (text) => { try { const j = JSON.parse(text), c = j && j.type === 'user' && j.message ? j.message.content : null; return Array.isArray(c) ? c : []; } catch { return []; } };
 /** What a send gives back (row B-b4bf), as a wrapper does with one of its own: the words, and the pictures and files beside them by name, never carried (src/queue-putback.js). Its frame is read once: the Stop goes behind this */
-function givenBack({ text, msgId, at }) {
+function givenBack({ text, msgId, at, names = null }) {
   const blocks = framed(text), b = blocks.filter((x) => x && x.type);
   return { msgId, ts: at, text: blocks.length ? b.filter((x) => x.type === 'text' && typeof x.text === 'string').map((x) => x.text).join('\n') : text,
-    attachments: b.filter((x) => x.type !== 'text').map((x) => ({ type: x.type, mime: x.source && x.source.media_type, name: x.title })) };
+    attachments: b.filter((x) => x.type !== 'text').map((x, i) => ({ type: x.type, mime: x.source && x.source.media_type, name: x.title || (names && names[i]) || undefined })) };
 }
+/** …and the pictures themselves, for a message that no card shows yet (src/server/queue-putback.js bring); `names`: as the page called them, for a picture that does not come back is said by its name */
+const picturesIn = (text) => framed(text).filter((b) => b && b.type === 'image').map((b, nth) => ({ nth, mediaType: b.source && b.source.media_type, data: b.source && b.source.data })).filter((p) => typeof p.data === 'string' && p.data);
 function wordsOfFrame(text) { try { const j = JSON.parse(text); if (j && j.type === 'user' && j.message) { const c = j.message.content; return Array.isArray(c) ? c.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('') : String(c == null ? '' : c); } } catch { } return text; }
 /** B-574d «big message»: under this many characters a text's frame is under 64 KiB in every harness's form, however it is escaped (a
  *  character becomes 6 at the most, plus the marks) — such a send is never weighed; the wait for a frame's file is bounded by the second */
@@ -142,12 +145,12 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       return stdinPayload.length > 64 * 1024 ? { msgId: id, stdinPayload, userMsg } : null;
     } catch { return null; }   // the poison guard: send() meets it again and says it
   }
-  function landing(sessionId, text, { msgId = null, steer = false, door = null } = {}) {
+  function landing(sessionId, text, { msgId = null, steer = false, door = null, page = null, names = null, rows = null } = {}) {
     const session = activeSessions.get(sessionId);
     if (!session || typeof text !== 'string') return null;
     let line = LINES.get(session);
     const made = weigh(sessionId, session, text, { msgId, steer, door });
-    const T = { msgId, text, at: Date.now(), made, file: null, failed: null, stopped: false, over: false, sent: false, ready: !made, moves: false, go: null, settle: null };
+    const T = { msgId, text, page, rows, names: Array.isArray(names) ? names.slice(0, 32).map((x) => (typeof x === 'string' ? x.slice(0, 200) : '')) : null, at: Date.now(), made, file: null, failed: null, stopped: false, over: false, sent: false, ready: !made, moves: false, go: null, settle: null };
     let out = null; try { out = linkOut ? linkOut(session) : null; } catch { out = null; }
     const opens = whenReads(session, T);
     if (opens) out = Promise.all([opens, out]).then(([up]) => {
@@ -183,11 +186,12 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     const T = line.q[0];
     if (line.at || !T || !T.ready || T.moves) return;
     line.at = T;
-    T.go();
+    T.go(!T.no);
     setImmediate(() => {
-      line.q.shift(); line.at = null;
+      line.q.shift(); line.at = null; if (T.sent && T.msgId != null) WENT.set(session, [...wentOf(session), T.msgId].slice(-32));
       if (T.file && !T.sent) dropFrame(T.file);   // refused, or its conversation is gone: nobody will read it
       if (!T.pick) tellWaiting(sessionId, session, line);   // (behind its bubble, or its refusal)
+      heldToBox(sessionId, session, line);
       if (line.q.length) callNext(sessionId, session, line); else LINES.delete(session);
     });
   }
@@ -197,14 +201,46 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
   function rowOf(T) {
     if (T.row) return T.row;
     const { text, attachments } = givenBack({ text: T.text, msgId: T.msgId, at: T.at }), words = String(text || '');
-    return (T.row = { words, msgId: T.msgId, at: T.at, text: words.slice(0, WAITS_CHARS), ...(words.length > WAITS_CHARS ? { cut: true } : {}), ...(attachments.length ? { attachments: attachments.length } : {}) });
+    return (T.row = { words, msgId: T.msgId, at: T.at, text: words.slice(0, WAITS_CHARS), ...(words.length > WAITS_CHARS ? { cut: true, chars: words.length } : {}), ...(attachments.length ? { attachments: attachments.length, ...(T.names && T.names.some(Boolean) ? { names: T.names.filter(Boolean) } : {}) } : {}) });
   }
-  function waitingOf(session) { const line = session && LINES.get(session); return line ? line.q.filter((T) => !T.pick && T !== line.at && !T.stopped && !T.over && T.msgId != null).map((T) => { const { words, ...row } = rowOf(T); return row; }) : []; }
+  /** (one whose conversation ended stands in it until its own refusal, which marks it on each page) */
+  function waitingOf(session) { const line = session && LINES.get(session); return line ? line.q.filter((T) => !T.pick && T !== line.at && !T.stopped && T.msgId != null).map((T) => { const { words, ...row } = rowOf(T); return row; }) : []; }
+  /** …and which of them went last: a row that a page misses in the list and not here has not gone, and stands on that page until it stands somewhere else (src/lib/chat-waits.js ⑤) */
+  const WENT = new WeakMap();
+  /** `standing`: the ids that a page still shows, at its attach: those that stand in the conversation went as well, though a hub that was started since then has no list of them */
+  function wentOf(session, standing = null) {
+    const went = (session && WENT.get(session)) || [], asked = new Set(Array.isArray(standing) ? standing.slice(0, 64).map(String) : []);
+    return asked.size && session && session._normalizer ? [...went, ...(session._normalizer.messages || []).filter((m) => m && m.webuiMsgId && asked.has(String(m.webuiMsgId))).map((m) => String(m.webuiMsgId))] : went;
+  }
   function tellWaiting(sessionId, session, line) {
-    const sends = waitingOf(session), starting = isStarting(session), told = JSON.stringify([starting, ...sends.map((r) => r.msgId)]);
+    const sends = waitingOf(session), went = wentOf(session), starting = isStarting(session), told = JSON.stringify([starting, went[went.length - 1] || null, ...sends.map((r) => r.msgId)]);
     if (line.told === told) return;   // (a Stop took it out already)
     line.told = told;
-    broadcastToSession(session, sessionId, { type: 'waiting-sends', sessionId, sends, starting });
+    broadcastToSession(session, sessionId, { type: 'waiting-sends', sessionId, sends, went, starting });
+  }
+  /** WHO KEEPS THE WORDS OF WHAT WAITS: the page that sent it, by its socket (`page`; src/ws-handler.js), or the socket on which it came back and named it (`keptBy`). Refused, it gives them back into its box itself. ONE THAT NO PAGE KEEPS ANY MORE (it was
+   *  reloaded, or closed) comes back from here, whole, by the one writer of what goes back: in front of what was typed since, several in the order they were sent, with their pictures. `refusedHeld`: in the step of its refusal */
+  function keptBy(session, ids, page) { const line = session && LINES.get(session); if (line && Array.isArray(ids)) for (const T of line.q) if (T.page && ids.includes(T.msgId)) T.page = page; }
+  /** …and a page whose window of this conversation was closed keeps none of them any more, though it is there (`sends-let-go`) */
+  function letGo(session, ids, page) { const line = session && LINES.get(session); if (line && Array.isArray(ids)) for (const T of line.q) if (T.page === page && ids.includes(T.msgId)) T.page = NOBODY; }
+  const NOBODY = { readyState: 3 }, unkept = (T) => !!T.page && T.page.readyState !== 1;
+  function refusedHeld(session, msgId) {
+    const line = session && LINES.get(session), T = line && line.at;
+    if (T && !T.pick && !T.sent && T.msgId === msgId && unkept(T)) (line.back = line.back || []).push(T);
+  }
+  function heldToBox(sessionId, session, line) {
+    const next = line.q.find((T) => !T.pick);
+    if (!line.back || line.q.some((T) => !T.pick && (T.stopped || T.over)) || (next && unkept(next) && next.ready && !next.moves)) return;   // …together, once the last of them was refused (one whose turn comes in the next step may be: a move, a rewind)
+    const rows = line.back, over = rows.some((T) => T.over); line.back = null;
+    if (over && !(addressableId(session) || endsIn(session))) return;   // nobody can resume it, so no box of it is shown again: its bubbles keep the words («Not delivered»)
+    // (the store of the boxes may hold one of them already, as its page had pinned it. It comes back with the others; a very long one, of which a record carries only the beginning, stays there as it is, whole)
+    const whole = new Set(droppedRecordFor(rows.map(givenBack)).items.filter((it) => !it.cut).map((it) => it.msgId)), long = rows.find((T) => !whole.has(String(T.msgId)) && unpin(sessionId, rowOf(T).words, { stays: true })), put = rows.filter((T) => T !== long);
+    for (const T of put) unpin(sessionId, rowOf(T).words);
+    for (const P of line.q) if (P.no && P.pin) unpin(sessionId, P.pin);   // a /goal that this Stop drops as well: behind them it would be sent as the end of a message (its words are said)
+    require('./draft-pictures.js').current()?.takeOut(put.flatMap((T) => (Array.isArray(T.rows) ? T.rows : [])));   // …pictures that had come back once already were sent out of the tray: they come out of the message now
+    require('./session-broadcast.js').noteGivenBack(session, rows.filter((T) => T === long || whole.has(String(T.msgId))).map((T) => T.msgId));   // (a page that has more of one than is given back here gives it back itself)
+    log(`[${sessionId}] ${rows.length} message(s) that waited were refused, and the page that sent them is gone: back into the box`);
+    if (put.length) intoBox(sessionId, session, put, over ? 'exit' : rows.every((T) => T.stopped) ? null : 'held');
   }
   /** The landing this send belongs to, while its door's step runs — null for a send that had none. */
   const landedOf = (session, msgId, text) => { const line = LINES.get(session), T = line && line.at; return T && !T.sent && T.msgId === msgId && T.text === text ? T : null; };
@@ -212,12 +248,10 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
   function stopAsked(sessionId) {
     const session = activeSessions.get(sessionId), line = session && LINES.get(session);
     if (!line) return 0;
-    const out = line.q.filter((T) => T !== line.at && !T.turn), turns = line.q.filter((T) => T !== line.at && T.turn);   // (what was picked behind them goes all the same, `behind`: it is not the turn's)
-    if (turns.length) { line.q = line.q.filter((T) => !turns.includes(T)); for (const T of turns) { leaves(session, T); T.go(false); } }   // …but a goal and a review would each open one, behind the Stop
-    for (const T of out) T.stopped = true;
-    for (const T of out) { leaves(session, T); T.moves = false; if (!T.ready) T.settle('stopped'); }
+    const all = line.q.filter((T) => T !== line.at), out = all.filter((T) => !T.turn);   // (what was picked behind them goes all the same, `behind`: it is not the turn's)
+    for (const T of all) { if (T.turn) T.no = true; else T.stopped = true; }   // …but a goal and a review would each open one, behind the Stop: each is dropped at its place in the line
+    for (const T of all) { leaves(session, T); T.moves = false; if (!T.ready) T.settle('stopped'); }
     if (out.some((T) => !T.pick)) tellWaiting(sessionId, session, line);
-    if (!line.q.length) LINES.delete(session);   // (a goal stood there alone)
     callNext(sessionId, session, line);   // …told now: the link's landing is waited for no more
     return out.length;
   }
@@ -227,10 +261,10 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
    *  A MODE KNOWN TO BE NARROWER than what stands, and than each that waits here, waits for nothing (src/server/press-road.js narrows), and the modes that still wait are not sent after it: the last one picked is the one that holds.
    *  A GOAL AND A REVIEW (`turn`; row B-fea9) open a turn of their own: a Stop drops them (false), and into a program that does not read yet they wait here even where no message stands before them, or a Stop would not find them.
    *  `nth` = the pick's place among the person's acts, taken as it came in (src/ws-handler.js): the same one goes with it to the program (`pressMode`). `person`: one picked it by hand. */
-  function behind(sessionId, { mode = null, by, nth = nthAct(), turn = false, person = false } = {}) {
+  function behind(sessionId, { mode = null, by, nth = nthAct(), turn = false, pin = null, person = false } = {}) {
     const session = activeSessions.get(sessionId); let line = session && LINES.get(session);
     if (turn && session && (line || isStarting(session))) {
-      const P = { pick: true, turn, ready: true, moves: false, go: null }, its = new Promise((res) => { P.go = (yes = true) => res(yes); }), opens = whenReads(session, P);
+      const P = { pick: true, turn, pin, ready: true, moves: false, go: null }, its = new Promise((res) => { P.go = (yes = true) => res(yes); }), opens = whenReads(session, P);
       if (!line) LINES.set(session, line = { q: [], at: null });
       line.q.push(P); const at = line;
       if (opens) { P.moves = true; opens.then(() => { P.moves = false; callNext(sessionId, session, at); }); }
@@ -254,7 +288,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
   function intoBox(sessionId, session, rows, by = null) {
     const record = adapterRegistry.get(session.backend).droppedRecord({ ...droppedRecordFor(rows.map(givenBack), { dropId: `hub-${Date.now().toString(36)}-${++backSeq}` }), ...(by ? { by } : {}) });
     session.buffer = trimRing(session.buffer + JSON.stringify(record) + '\n', session, sessionId);
-    giveBack(session, sessionId, record);
+    const pictures = new Map(rows.map((o) => [String(o.msgId), picturesIn(o.text)]).filter(([, l]) => l.length));   // no card shows them yet: a message that waited in front of its door
+    giveBack(session, sessionId, record, { pictures });
   }
   function heldBack(sessionId) {
     const session = activeSessions.get(sessionId), off = session ? takeUngiven(session, (typed) => { if (idleWithout(session, typed)) labelOff(sessionId, session); }) : [];
@@ -490,8 +525,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (c && c.frameFile) { s._wrapperFrameFile = true; return true; }
     return !(c && c.reason === 'no-sidecar');
   }
-  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked; send.behind = behind; send.heldBack = heldBack; send.waitingOf = waitingOf;
-  return { send, framesReady, landing, stopAsked, behind, heldBack, waitingOf };
+  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked; send.behind = behind; send.heldBack = heldBack; send.waitingOf = waitingOf; send.wentOf = wentOf; send.keptBy = keptBy; send.letGo = letGo; send.refusedHeld = refusedHeld;
+  return { send, framesReady, landing, stopAsked, behind, heldBack, waitingOf, wentOf, keptBy, letGo, refusedHeld };
 }
 
 module.exports = { createUserInputSender, ASKERS };
