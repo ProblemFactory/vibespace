@@ -1753,12 +1753,29 @@ class WindowManager {
     this._applyHiderMarks(w, windowMarks(reasons, { type: w.type }));
     const off = HIDE_REASONS.some((r) => reasons[r]);
     if (w._offScreen && !off) shownByPress(this._app, w);   // row B-0577: its tab, its desktop, its place in the task bar pressed — before its view is told it shows, so the show asks as the person
+    if (off !== !!w._offScreen) this._marksOf(w, !off);
     w._offScreen = off;
     const sess = this._app?.sessions?.get(w.id);
     if (sess && typeof sess.setHidden === 'function') {
       for (const r of HIDE_REASONS) { try { sess.setHidden(r, reasons[r]); } catch { } }
     }
     return reasons;
+  }
+
+  /** WORDS MARKED IN A WINDOW THAT GOES OUT OF SIGHT ARE LET GO, AND GIVEN BACK AS IT IS SHOWN AGAIN (主开发 r19456 (3), r19511). The browser looks for the drawn
+   *  place of a selection's ends in every frame, and where they are drawn no more it walks for them: a few words marked in a long chat, left on another
+   *  desktop, slowed the pointer everywhere. A box and an editor keep their own (the browser takes the focus out of a hidden one by itself). Not given back
+   *  where words were marked elsewhere meanwhile, where the person stands in a box, or where the text is drawn anew */
+  _marksOf(w, shown) {
+    const sel = typeof document !== 'undefined' && typeof document.getSelection === 'function' ? document.getSelection() : null, kept = w._marksKept; if (!sel) return;
+    const boxed = (n) => !!(n && (n.nodeType === 1 ? n : n.parentElement)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
+    if (shown) {
+      w._marksKept = null;
+      if (kept && (!sel.rangeCount || sel.isCollapsed) && !boxed(document.activeElement) && kept[0].isConnected && kept[2].isConnected) try { sel.setBaseAndExtent(...kept); } catch { /* its text is a shorter one now */ }
+    } else if (sel.rangeCount && !sel.isCollapsed && w.content?.contains?.(sel.anchorNode) && w.content.contains(sel.focusNode) && !boxed(sel.anchorNode) && !(w.content.contains(document.activeElement) && boxed(document.activeElement))) {
+      w._marksKept = [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset];
+      sel.removeAllRanges();
+    }
   }
 
   /** Write the derived marks where the element differs (a stray mark is healed, an equal one is not touched — no

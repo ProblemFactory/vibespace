@@ -21,6 +21,7 @@
 //   §4 NEGATIVE CONTROLS (scripts/mutant-copy.mjs): the Stage's pre-fix show + borrow ⇒ §2 B RED; the desktop's pre-fix
 //      _hideWin / _showWin and the tab-group's pre-fix _matchFrameVisibility ⇒ the census RED by name; a windowMarks
 //      that forgets aria-hidden / the Stage reason ⇒ §1 RED
+import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -973,6 +974,23 @@ console.log('— §4 negative controls (patched copies, scripts/mutant-copy.mjs)
     ok(verdictOf(failed.some((n) => /X21 an id that lands AFTER leave\(\)/.test(n))), `control landing-on-stage-only: a landing gated on the Stage turns §2 X21's off-Stage landing RED (${failed.length}: ${failed.slice(0, 2).join(' | ').slice(0, 200)})`);
   }
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 12 })) ok(verdictOf(r.pass), r.name, r.detail);
+}
+
+// ── §4b WORDS MARKED IN A WINDOW THAT GOES OUT OF SIGHT (主开发 r19456 (3), r19511): the REAL door (_deriveHiders) over a stand-in selection ──
+console.log('— §4b marked words: let go with their window, given back with it');
+{
+  const doc0 = globalThis.document, plain = { nodeType: 1, closest: () => null }, box = { nodeType: 1, closest: () => box }, text = (up = plain) => ({ nodeType: 3, isConnected: true, parentElement: up });
+  /** words marked in window A; it goes, `meanwhile`, it comes back → what is marked while it is gone, and behind it */
+  const goes = (Cls, { at = plain, focus = plain, meanwhile = () => { }, elsewhere = false } = {}) => {
+    const a = text(at), f = text(at), inA = [a, f, focus], sel = { put(...x) { [this.anchorNode, this.anchorOffset, this.focusNode, this.focusOffset] = x; this.rangeCount = 1; this.isCollapsed = false; }, removeAllRanges() { this.anchorNode = this.focusNode = null; this.rangeCount = 0; this.isCollapsed = true; }, setBaseAndExtent(...x) { this.put(...x); } }, doc = { activeElement: focus, getSelection: () => sel };
+    sel.put(a, 3, f, 9); globalThis.document = doc; const w = { id: 'w-1', type: 'chat', element: fakeEl(), content: { classList: cls(), contains: (n) => !elsewhere && inA.includes(n) } }, wm = Object.assign(Object.create(Cls.prototype), { windows: new Map([['w-1', w]]), _app: { sessions: new Map() } }), said = () => (sel.rangeCount ? [sel.anchorNode === a && sel.focusNode === f ? 'its own' : 'others', sel.anchorOffset, sel.focusOffset].join(' ') : 'none');
+    try { wm._deriveHiders(w, false); w._hiddenByDesktop = true; wm._deriveHiders(w, false); wm._deriveHiders(w, false); const gone = said(); meanwhile({ sel, doc, a, f }); w._hiddenByDesktop = false; wm._deriveHiders(w, false); return `${gone} · ${said()}`; } finally { globalThis.document = doc0; }
+  };
+  const other = text(), got = { plain: goes(WindowManager), others: goes(WindowManager, { meanwhile: ({ sel }) => sel.put(other, 1, other, 4) }), writes: goes(WindowManager, { meanwhile: ({ doc }) => { doc.activeElement = box; } }), anew: goes(WindowManager, { meanwhile: ({ f }) => { f.isConnected = false; } }), box: goes(WindowManager, { at: box }), inUse: goes(WindowManager, { focus: box }), elsewhere: goes(WindowManager, { elsewhere: true }) };
+  ok(got.plain === 'none · its own 3 9', '§4b words marked in a chat that a desktop hides are let go, and stand marked again, end by end, as it is shown', J(got));
+  ok(got.others === 'none · others 1 4' && got.writes === 'none · none' && got.anew === 'none · none', '§4b not given back over words marked elsewhere meanwhile, to a person who writes in a box, or into a text that was drawn anew', J(got));
+  ok(got.box === 'its own 3 9 · its own 3 9' && got.inUse === got.box && got.elsewhere === got.box, '§4b what is marked in a box or an editor, or in another window, stays as it is', J(got));
+  const M = mutantCopies('stagevis-marks', REPO), { WindowManager: Old } = await import(M.write('src/lib/window.js', anchored(read('src/lib/window.js'), '    if (off !== !!w._offScreen) this._marksOf(w, !off);\n', '', 'the marks are left'), 'marks-left', { esm: true })); ok(goes(Old) === 'its own 3 9 · its own 3 9', '§4b RED (the release): the words stay marked in a window that nobody sees', goes(Old));
 }
 
 // ── §5 wiring ──

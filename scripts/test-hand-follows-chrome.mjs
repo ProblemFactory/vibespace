@@ -8,6 +8,7 @@
 // part; what the glass costs is not read.
 //   ① the strip beside a chat of 26000 turns: its elements, and one message more
 //   ② the hand: a key, a move over an ordinary chat, over the long one, over its strip
+//   ⑤ words marked in the long one, which is left on another desktop: the pointer pays for them no more, and they stand marked again on the way back
 //   ③ RED: the same page with an element for each turn (the release before) fails them
 //   ④ a conversation compacted hundreds of times, in the compact layout: a red mark under the hand, a press that shakes, the way back to the newest
 //     message; a picture at rest and one under the pointer (--shots <dir> or VS_UI_SHOTS_DIR)
@@ -59,13 +60,14 @@ const open = async (url) => { const ws = new WebSocket(url, { maxPayload: 1 << 2
   return { on, send: (method, params = {}) => new Promise((res) => { const id = ++seq; pend.set(id, res); ws.send(J({ id, method, params })); }) }; };
 let P, B; const ev = async (e) => { const r = await P.send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(J(r.result.exceptionDetails).slice(0, 500)); return r.result?.result?.value; };
 const until = async (e, ms = 60000) => { const t = Date.now(); for (;;) { const v = await ev(e).catch(() => null); if (v || Date.now() - t > ms) return v; await sleep(200); } };
-/** what the page's main thread did for `act`, n times → { work: of one, all the parts of a frame together, the thread's own time (not what a busy machine made it wait); styled: elements whose style was reckoned } */
+/** what the page's main thread did for `act`, n times → { work: of one, all the parts of a frame together, the thread's own time (not what a busy machine made it wait); styled: elements whose style was reckoned; walks: how often the browser looked for the drawn place of a selection's end } */
 const PARTS = ['EventDispatch', 'LayoutView::HitTest', 'UpdateLayoutTree', 'Layout', 'PrePaint', 'Paint', 'Layerize', 'Commit'];
-const traced = async (act, n = 1) => {
+const CATS = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink'];
+const traced = async (act, n = 1, cats = CATS) => {
   const got = []; let done; const end = new Promise((r) => { done = r; }); B.on['Tracing.dataCollected'] = (p) => { got.push(...p.value); }; B.on['Tracing.tracingComplete'] = () => done();
-  await B.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' });
+  await B.send('Tracing.start', { traceConfig: { includedCategories: cats, excludedCategories: ['*'] }, transferMode: 'ReportEvents' });
   for (let i = 0; i < n; i++) { await act(i); await ev('__painted()'); } await B.send('Tracing.end'); await end; const mine = got.filter((e) => e.ph === 'X' && PARTS.includes(e.name));
-  return { work: mine.reduce((s, e) => s + (e.tdur ?? e.dur ?? 0), 0) / 1000 / n, styled: mine.filter((e) => e.name === 'UpdateLayoutTree').reduce((s, e) => s + ((e.args && e.args.elementCount) || 0), 0), seen: mine.length };
+  return { work: mine.reduce((s, e) => s + (e.tdur ?? e.dur ?? 0), 0) / 1000 / n, styled: mine.filter((e) => e.name === 'UpdateLayoutTree').reduce((s, e) => s + ((e.args && e.args.elementCount) || 0), 0), walks: got.filter((e) => e.name === 'VisibleUnits::canonicalPosition').length };
 };
 const mid = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)], round = (x) => Math.round(x * 100) / 100, mouse = (x, y) => P.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
 const view = (sid) => `[...app.sessions.values()].find((v) => v && v._messageList && v._getSessionIds && (v._getSessionIds().backendSessionId === ${J(sid)} || v._getSessionIds().sessionId === ${J(sid)}))`, middle = (sid) => ev(`(() => { const r = ${view(sid)}._messageList.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -127,6 +129,20 @@ try {
   ok(gone2.top < 0.3 && back0.pinned && back0.bottom < 0.5, 'RED (nobody says where it ended): the place stays where the reader had been', { gone2, back0 });
   await mouse(900, 900); await sleep(400); if (SHOTS) await picture('strip-compactions-at-rest.png', box); await mouse(bar.x, bar.y); await sleep(500); if (SHOTS) await picture('strip-compactions-hover.png', box);
   const hovered = await ev(`getComputedStyle(${s}._paths.compact).fillOpacity`); ok(Number(shown.rest) <= 0.33 && Number(hovered) >= 0.8, 'the red marks, which lie over the ends of the text there, are pale at rest and full under the pointer', { rest: shown.rest, hovered });
+
+  console.log('⑤ words marked in a chat that is left on another desktop');
+  const D = 'app.desktopManager', left = async (cured) => {
+    await fresh(); const first = await ev(`${D}._activeId`); await stands(LONG, 10); await sleep(800); const second = await ev(`${D}.createDesktop('two')`);
+    const go = async (d, hidden) => { await until(`!${D}._restoring`, 5000); await ev(`Promise.resolve(${D}.switchTo(${J(d)})).then(() => 1)`); if (!await until(`${D}._activeId === ${J(d)} && !${D}._restoring`, 8000)) throw new Error('NOT FORMED: the desktop did not come'); await sleep(600); await ev(`(() => { const w = ${view(LONG)}.winInfo; if (!!w._hiddenByDesktop !== ${hidden}) { w._desktopId = ${J(first)}; ${D}.${hidden ? '_hideWin' : '_showWin'}(w); } })(), 1`); if (await ev(`getComputedStyle(${view(LONG)}.winInfo.element).visibility === 'hidden'`) !== hidden) throw new Error('NOT FORMED: the long chat is not ' + (hidden ? 'hidden' : 'shown')); };
+    await go(second, true); await stands(OTHER, 10); await go(first, false); if (!cured) await ev('app.wm._marksOf = () => { }, 1');
+    const said = await ev(`(() => { const e = ${view(LONG)}._messageList.querySelector('.chat-msg:nth-last-child(2)'), r = document.createRange(); document.activeElement?.blur?.(); r.selectNodeContents(e); getSelection().removeAllRanges(); getSelection().addRange(r); return String(getSelection()); })()`);
+    await go(second, true); const gone = await ev('getSelection().rangeCount'), p = await middle(OTHER); await mouse(p.x, p.y); await ev('__painted()'); const walks = (await traced((i) => mouse(p.x + (i % 5), p.y + (i % 2 ? 60 : -60)), 40, [...CATS, 'cc', 'loading', 'benchmark', 'rail', 'input', 'blink.debug', 'disabled-by-default-blink.debug', 'disabled-by-default-blink.debug.layout', 'disabled-by-default-blink.debug.display_lock'])).walks;
+    await go(first, false); return { gone, walks, words: said.length, back: await ev('String(getSelection())') === said };
+  };
+  const freed = await left(true), stuck = await left(false);
+  console.log('  measured ' + J({ freed, stuck }));
+  ok(freed.words > 10 && freed.gone === 0 && freed.walks === 0 && freed.back, 'they are let go with their window: no move of the pointer looks for their place, and on the way back the same words are marked', freed);
+  ok(stuck.gone === 1 && stuck.walks > 0 && stuck.back, `RED (they stay): the browser walks for their place ${stuck.walks} times in 40 moves over another chat`, stuck);
 
   console.log('③ RED: an element for each turn');
   anElementATurn(); const old = await scene(), was = judged(old); console.log('  measured ' + J(old));
