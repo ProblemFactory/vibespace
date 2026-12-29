@@ -4,6 +4,7 @@ import { createModalShell, showToast } from './utils.js';
 import { t } from './i18n.js';
 import { BACKEND_META } from './agent-meta.js';
 import { wordsOfMessage } from './chat-waits.js';
+import { personRow } from '../assistant-note.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 /** a value of a line: a list is its names, and how many more there are */
@@ -102,7 +103,7 @@ export function saidIn(view) {
   if (view._teleported || view._windowStart > 0 || its.some((m) => m.role === 'assistant' || !OPEN_YET.includes(m.queueState))) return 'said';
   return its.length || view._waits?.has?.() || [...(view._chatInput?._sentAwaiting?.values?.() || [])].some((p) => p && !p.action) ? 'waits' : 'none';
 }
-/** …and the words there that no program has: of a message that was not delivered, and what stands in the box */
+/** …and the words there that no program has: of a message of the person's that was not delivered, and what stands in the box */
 function unsent(view) {
-  const box = view._chatInput?._textarea?.value || '', lost = (view._messages || []).filter((m) => m && m.role === 'user' && m.queueState === 'undelivered').map(wordsOfMessage).filter((w) => w.trim() && !box.includes(w)); return [...lost, ...(box ? [box] : [])].join('\n\n');
+  const box = view._chatInput?._textarea?.value || '', lost = (view._messages || []).filter((m) => m && m.role === 'user' && m.queueState === 'undelivered' && personRow(m).person).map(wordsOfMessage).filter((w) => w.trim() && !box.includes(w)); return [...lost, ...(box ? [box] : [])].join('\n\n');
 }
