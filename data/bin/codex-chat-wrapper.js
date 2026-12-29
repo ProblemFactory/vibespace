@@ -1702,7 +1702,7 @@ function askedAgain(asked, params, left = OPEN_ASKS) {
   return asked.catch(async (e) => {
     if (!heldElsewhere(e) || left <= 0) throw e;
     await new Promise((r) => setTimeout(r, OPEN_AGAIN_MS)); if (resumeLoad.done) throw e;   // (it is over meanwhile: its app-server went)
-    const again = request('thread/resume', params, null, (e2, has) => { if (!e2) threadTaken(params, has); }); resumeLoad.askId = again.askId;
+    const again = request('thread/resume', { ...params, threadId: params.threadId }, null, (e2, has) => { if (!e2) threadTaken(params, has); }); resumeLoad.askId = again.askId;   // (the id by its name: scripts/codex-protocol-census.mjs reads off each request what it always sends)
     return askedAgain(again, params, left - 1);
   });
 }
