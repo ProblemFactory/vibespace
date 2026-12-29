@@ -38,11 +38,12 @@
 //   SECOND ROAD ALONE — the pre-fix writer with the rows road LEFT as it is: the page hears the move within 12 s by a
 //   frame whose one change is that link (an edit that silences the rows road is red there, by name); and the CONTROL
 //   cuts the rows road for its own window only (the store's own _notifyRowsSoon over the shared one, removed in a
-//   finally) and says so on its line. THE ROAD HAS THREE NAMED CALLERS (this suite's census, 主开发 r12400): a pool's DEFAULT
+//   finally) and says so on its line. THE ROAD HAS FOUR NAMED CALLERS (this suite's census, 主开发 r12400): a pool's DEFAULT
 //   link landing with another target than a list shows (B-54e3 U1c; a conversation's own link, the one moved here, is not
 //   told by it), the kept sign-in facts' landing (B-360d), and since B-4373 slice 1b (764408a09) the home-storage reading's
 //   landing when its word changed (the storage word, read OFF the loop whenever a list finds its reading missing or old,
-//   so it CAN land inside the control's window). Each calls this._notifyRowsSoon(), the very member the cut replaces, so
+//   so it CAN land inside the control's window), and since row B-8764 a refused sign-in's mark that came or went (the pool engine's
+//   word; no conversation of this hub has one refused). Each calls this._notifyRowsSoon(), the very member the cut replaces, so
 //   each is held BY CONSTRUCTION; and a push already ARMED before the cut (the shared method's 100 ms timer, from any
 //   caller) would still be sent — so the cut is refused while one is armed, and the control asks again until none is.
 //   THE THIRD ROAD (主开发 r12634; the void's two reads, r12438 / r12502): the LINKS road has writers other than a link
@@ -136,18 +137,26 @@ const PRE = M.write('src/accounts.js', preSrc, 'pre-fix');
 // PURPOSE, the hosted red of 155c7c78c): (1) the landing's handler holds EXACTLY two statements since 0c578dfdc (B-87fd identity
 // unit 4, 主开发 r3680): the landing counter that accounts.landedEpoch() reads, and its call of the rows road — nothing else (a second
 // broadcast beside it would not match); (2) the home-storage reading's landing pushes ONLY when its word changed; (3) a pool's DEFAULT link landing with
-// another target than a list shows (B-54e3 U1c, `_tellShown`: a link read off the loop is told by its landing). Each named caller is
-// present, the calls in the file number exactly the named ones (a FOURTH, unnamed caller is red here), and the method's header stays as
+// another target than a list shows (B-54e3 U1c, `_tellShown`: a link read off the loop is told by its landing); (4) a sign-in that the
+// vendor refused in a turn (row B-8764): the store's own method is the call alone, so what bounds it is read where it stands, in the pool
+// engine, whose `tellRows` alone calls it, at two places: a mark that is SET where none of the last ten minutes stood, and one of such a
+// refusal that GOES. Both change what the account's row shows (`signInRefused`, its time). Each named caller is
+// present, the calls in the file number exactly the named ones (a FIFTH, unnamed caller is red here), and the method's header stays as
 // it was (hosted run 45584145109, 主开发 r4209). Each caller reaches the page through the member the control cuts (the head above).
 const ROWS_CALLERS = [
   ['the kept sign-in facts\' landing (B-360d): onLanded → its landing counter + the rows road', /onLanded: \(\) => \{ this\._landedN = \(this\._landedN \|\| 0\) \+ 1; this\._notifyRowsSoon\(\); \}/],
   ['the home-storage reading\'s landing, only when its word changed (B-4373 slice 1b, 764408a09)', /if \(storageVerdictOf\(named, machine\) !== before\) this\._notifyRowsSoon\(\);/],
   ['a pool\'s default link landing, only when what a list shows of it changed (B-54e3 U1c)', /if \(now\.id === before\.id && now\.own === before\.own\) return;\n    if \(words\) words\.links = true; else this\._notifyLinks\(\);\n    if \(sessKey == null\) \{[^\n]*this\._notifyRowsSoon\(\); \}/],
+  ['a refused sign-in\'s mark that came or went, at most once in ten minutes for one sign-in (row B-8764; its bound stands in the pool engine)', /\n  noteSignInRefusals\(\) \{ this\._notifyRowsSoon\(\); \}\n/],
 ];
+const engSrc = fs.readFileSync(path.join(wt, 'src/server/usage-pool-engine.js'), 'utf8'), times = (word) => engSrc.split(word).length - 1;
+const BOUND_THERE = times('accounts.noteSignInRefusals') === 1 && /\nconst tellRows = \(\) => \{ try \{ accounts\.noteSignInRefusals\?\.\(\); \} catch \{ \} \};\n/.test(engSrc) && times('tellRows();') === 2
+  && /const known = memberAuthFailed\(from\)[^\n]*\n    if \(!known\) \{\n(?:      [^\n]*\n)+?      tellRows\(\);\n    \}\n/.test(engSrc)   // set: none of the last ten minutes stood
+  && /\nfunction liftAuthMark\(id\) \{\n  const m = _memberAuthFail\.get\(id\); _memberAuthFail\.delete\(id\);\n  if \(!m \|\| !m\.signIn\) return;\n(?:  [^\n]*\n)+?  tellRows\(\);\n\}\n/.test(engSrc);   // gone: once, for it was there
 const rowsCalls = (accSrc.match(/\._notifyRowsSoon\(/g) || []).length;
 check(`the rows road the control cuts has its ${ROWS_CALLERS.length} NAMED callers and no other — ${ROWS_CALLERS.map(([w]) => w).join('; ')} — ${rowsCalls} call(s) of it in src/accounts.js`,
-  gateOf(ROWS_CALLERS.every(([, re]) => re.test(accSrc))) && gateOf(rowsCalls === ROWS_CALLERS.length) && verdictOf(/\n  _notifyRowsSoon\(\) \{/.test(accSrc)),
-  { rowsCalls, named: ROWS_CALLERS.map(([w, re]) => [w, re.test(accSrc)]) });
+  gateOf(ROWS_CALLERS.every(([, re]) => re.test(accSrc))) && gateOf(rowsCalls === ROWS_CALLERS.length) && gateOf(BOUND_THERE) && verdictOf(/\n  _notifyRowsSoon\(\) \{/.test(accSrc)),
+  { rowsCalls, boundThere: BOUND_THERE, named: ROWS_CALLERS.map(([w, re]) => [w, re.test(accSrc)]) });
 
 // ── the in-process hook: capture the server's AccountManager; a command file drives the ENGINE's writer ──
 const CMD = path.join(ROOT, 'cmd.json'), RES = path.join(ROOT, 'res.json');
@@ -494,7 +503,7 @@ try {
         frames = (await evalJs('__bb.frames')) - f0; syncs = (await evalJs('__bb.syncs')) - s0;
       } finally { back = await command({ op: 'rows', mode: 'restore' }); }
       const held = (back && back.at) ? back.at.length : 0;
-      console.log(`  · control attempt ${attempt}: the rows road (both its named callers: the kept sign-in facts' landing, B-360d, and the storage word's landing, slice 1b) CUT for this window only, taken when no push was armed — the bug under test is the missing links frame, and that road tells the page of every link move by design; ${held} landing(s) held`);
+      console.log(`  · control attempt ${attempt}: the rows road (each of its named callers, the census above) CUT for this window only, taken when no push was armed — the bug under test is the missing links frame, and that road tells the page of every link move by design; ${held} landing(s) held`);
       if (!cut.ok || !back || !back.ok) { console.log(`  · control attempt ${attempt} void: the cut or its removal failed — ${S({ cut, back })}`); continue; }
       if (frames > 0) { const what = await evalJs(`JSON.stringify(__bb.diffs.slice(-${frames}).map((d) => d.error ? 'error: ' + d.error : (d.changed.length ? d.changed.join(' ') : 'nothing changed') + ' (' + d.n + ' sessions)'))`); console.log(`  · control attempt ${attempt} void: ${frames} unrelated frame(s) reached the page — what changed in it: ${what}`); continue; }
       judged = { from, to, r, serverSays, c0, c1, frames, syncs, held };
