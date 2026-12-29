@@ -146,6 +146,16 @@ console.log('② THE STDIN ROAD — the value on xdotool\'s stdin, never its arg
   const ups2 = read('argv').filter((x) => /^keyup$/m.test(x));
   ok(ups2.length >= 1 && ups2.some((u) => valueKeys.some((v) => u.includes(v))), 'RED CONTROL: without argvModsOnly the release\'s argv fallback names the value\'s own keys', ups2.map((x) => x.split('\n').length));
   clear();
+  // ONE RELEASE A KILLED TYPING: without python the pass falls to xdotool, and once — the program that cannot be started says «error» and «close», and each asked for a pass of its own; the second was
+  // waited for by nobody, so it let go of Shift in whatever was typed next. (The second one comes at once or never: 300 ms are given to it here, and as long as it takes in the copy)
+  const releases = async (WTX, ms) => {
+    clear(); fs.writeFileSync(path.join(XD, 'hold'), ''); const keyups = () => read('argv').filter((x) => /^keyup$/m.test(x)).length;
+    await WTX.injectTypeStdin({ bins: { xdotool: SCRIPT }, xenv, text: SECRET, timeout: 150, python: path.join(DIR, 'no-such-python') });
+    fs.rmSync(path.join(XD, 'hold'), { force: true }); await until(() => keyups() >= 2, ms); return keyups();
+  };
+  const once = await releases(WT, 300), twice = await releases(MUT.load('src/window-targets.js', anchored(SRC('src/window-targets.js'), 'const fall = (why) => { if (fell) return; fell = true;', 'const fall = (why) => { fell = true;', 'test-window-fill ② a release at each word of the child'), 'release-twice'), 8000);
+  ok(once === 1 && twice === 2, 'a killed typing on a machine without python lets go of its modifiers ONCE, and that is over before the answer; RED (one at each word of the child that could not be started): twice', { once, twice });
+  clear();
   // r6256 (3): THE KILLED ANSWER — a typing cancelled while it runs (the person's end), its release pass through a stand-in helper
   // that answers as the XTEST one does (how many keys it released: the value's own distinct keys)
   const PY = path.join(DIR, 'release-helper');

@@ -530,18 +530,21 @@ function releaseHeld({ bins = null, xenv, keysyms = [], buttons = [], python = '
     return r.err ? { ok: false, via: 'xdotool', why: `${why}; xdotool keyup failed: ${String(r.err.message || r.err).split('\n')[0]}` } : { ok: true, via: 'xdotool', keys: keys.length, buttons: bs, partial: keys.length < ks.length, why };
   };
   return new Promise((resolve) => {
-    let child, out = '', done = false;
+    let child, out = '', done = false, fell = false;
     const finish = (v) => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
-    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* gone */ } fallback(`the XTEST release did not answer within ${timeout} ms`).then(finish); }, timeout);
+    // ONE fallback a release: a program that cannot be started says «error» AND «close», and one over its time is killed and closes too. A second pass is waited for by nobody: it let go of the modifiers
+    // of the text that was typed next
+    const fall = (why) => { if (fell) return; fell = true; fallback(why).then(finish); };
+    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* gone */ } fall(`the XTEST release did not answer within ${timeout} ms`); }, timeout);
     try { child = spawn(python, ['-c', RELEASE_PY], { env: xenv, stdio: ['pipe', 'pipe', 'ignore'] }); }
-    catch (e) { clearTimeout(timer); fallback(`${python} could not be spawned: ${e.message}`).then(finish); return; }
-    child.on('error', (e) => { if (!done) fallback(`${python}: ${e && e.message}`).then(finish); });
+    catch (e) { clearTimeout(timer); fall(`${python} could not be spawned: ${e.message}`); return; }
+    child.on('error', (e) => { if (!done) fall(`${python}: ${e && e.message}`); });
     child.stdout.on('data', (d) => { if (out.length < 65536) out += d; });
     child.on('close', () => {
       if (done) return;
       let j = null; try { j = JSON.parse(out.trim().split('\n').pop() || 'null'); } catch { j = null; }
       if (j && j.ok) finish({ ok: true, via: 'xtest', keycodes: j.keycodes, buttons: j.buttons || [] });
-      else fallback((j && j.why) || 'the XTEST release answered nothing').then(finish);
+      else fall((j && j.why) || 'the XTEST release answered nothing');
     });
     child.stdin.on('error', () => { /* it exited first — 'close' answers */ });
     child.stdin.end(JSON.stringify({ keysyms: ks, buttons: bs }));
