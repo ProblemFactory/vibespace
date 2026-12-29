@@ -27,6 +27,8 @@ function typedOn(m) {
   const raw = textOf(m), ans = who.why === 'tray-answer' ? parseReply(raw) : null, pictures = (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image').length, text = ans ? ans.reply.trim() : raw;
   return text || pictures ? { text, ...(ans && ans.quote ? { quote: askedOn(ans.quote) } : {}), ...(pictures ? { pictures } : {}) } : null;
 }
+/** may this card hold the agent's last words? A text that it is still writing is none yet: half a sentence, and it stands in the list from its first letters on */
+const saysOn = (c) => c.role === 'assistant' && c.status !== 'streaming' && isTextCard(c);
 /** will it stand in the room, as it is typed now? */
 const isTalk = (text) => !!typedOn({ role: 'user', typed: true, content: [{ type: 'text', text }] });
 /** a card in a person's place that nobody typed: does it end what was open? 'no' (it is passed over), 'words' (it ends the words where there are some), 'stopped', 'yes' */
@@ -47,7 +49,7 @@ function turnsOf(cards, { late = false } = {}) {
       if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue;
       const t = typedOn(c); if (t) { end(at); out.push(open = { at, card: c.id || null, ...t, said: null, until: Infinity }); continue; }
       const how = endOf(c); if (how === 'yes' && c.midTurn === true && c.turnStart !== true) rode = true; else if (how === 'no' && c.midTurn === true) goesOn = true; else if (how === 'yes' || how === 'stopped') end(at, how === 'stopped'); else if (how === 'words' && open && open.said) shut = true;
-    } else if (open && !shut && c.role === 'assistant' && isTextCard(c)) { const text = textOf(c); if (text) open.said = { text, at, card: c.id || null }; }
+    } else if (open && !shut && saysOn(c)) { const text = textOf(c); if (text) open.said = { text, at, card: c.id || null }; }
   }
   return out;
 }
@@ -61,7 +63,7 @@ function lastSaid(cards, { since = 0, until = Infinity, most = Infinity } = {}) 
   for (const c of most < list.length ? list.slice(-most) : list) {
     const ts = Number(c && c.ts); if (!c || !(ts >= since) || !(ts <= until)) continue;
     if (c.role === 'user') { if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue; const how = typedOn(c) ? 'yes' : endOf(c); if (how === 'words') shut = shut || !!said; else if (how !== 'no') shut = false; }
-    else if (!shut && c.role === 'assistant' && isTextCard(c)) { const text = textOf(c); if (text) said = { text, ts, id: c.id || null }; }
+    else if (!shut && saysOn(c)) { const text = textOf(c); if (text) said = { text, ts, id: c.id || null }; }
   }
   return said;
 }

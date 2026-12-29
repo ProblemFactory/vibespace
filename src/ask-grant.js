@@ -1,6 +1,6 @@
 'use strict';
 /**
- * PURE (it loads src/who-rows.js only, the one map of «who may use it» rows; CJS so the agent route, the For-you bundle and the suites share ONE spelling) — AN ASK THAT
+ * PURE (CJS so the agent route, the For-you bundle and the suites share ONE spelling) — AN ASK THAT
  * NAMES A GRANT (lane controls-that-lie, naive study round 4 on 2.369.344, R1).
  *
  * Measured: an agent that could not reach a browser profile asked `vibespace-ask "Share 'Lark (company login)' with me"
@@ -10,16 +10,16 @@
  *
  *   · `vibespace-ask "…" --grant browser:<label|id>` files an item whose action is the grant ITSELF
  *     (`{type:'browser-grant', profileId, label}` — built by the agent route from the keeper's own list, never from the
- *     agent's words); the tray draws «Let this conversation use <label>», which writes «Who can use it» through the
- *     owner's own door (GET /api/browser/profiles/:id/use + the whole-list PATCH with its `base`) and THEN answers the
- *     agent (the reply road, `grantReplyText`) with the door it now has (`vibespace-browser use <id>`);
+ *     agent's words); the tray draws «Let this conversation use <label>», whose press names the window that asked
+ *     (PATCH /api/browser/profiles/:id {asked}: the keeper's `letAsker` puts that conversation, or its place in its team,
+ *     on «Who can use it», and refuses by name what would give it nothing) and THEN answers the agent (the reply road,
+ *     `grantReplyText`) with the door it now has (`vibespace-browser use <id>`);
  *   · a family whose grant has another typed road is refused BY NAME with that road (nothing filed): a channel
  *     conversation (`vibespace-channels request`, whose card's Approve grants it), a machine (the owner's «Who can use
  *     it» on the machine row — no agent-side ask exists, so the agent asks in words);
  *   · a plain `--options` label is a REPLY and reads as one («Reply: <label>», src/lib/user-todos-row.js) — it never
  *     wears an action verb.
  */
-const WR = require('./who-rows.js');   // 主开发 r7813: THE ONE MAP of «who may use it» rows (PURE)
 
 const GRANT_FAMILIES = Object.freeze(['browser', 'channel', 'machine']);
 // a family the hub does not grant from an ask: the road that does, named in the refusal (nothing is filed)
@@ -62,41 +62,14 @@ function grantItemFields(profile) {
   return { action: { type: 'browser-grant', profileId: String(profile.id), label: String(profile.label || profile.id).slice(0, 120) } };
 }
 
-/**
- * THE PRESS, planned: what the owner's «Who can use it» PATCH must carry so THIS conversation may use the profile.
- * `view` = GET /api/browser/profiles/:id/use's answer ({use:{mode, who:[…]}, base}); `sessionId` = the asking
- * conversation's live webui id. → {already:true} (All agents, or this conversation is on the list) |
- * {use, base} (the whole list + this conversation, as the dialog's wire rows) | {error:'unknown'|'no-session'}.
- */
-function grantUseBody(view, sessionId) {
-  const sid = typeof sessionId === 'string' ? sessionId : '';
-  if (!sid) return { error: 'no-session' };
-  const use = view && view.use && typeof view.use === 'object' ? view.use : null;
-  if (!use || use.mode === 'unknown') return { error: 'unknown' };
-  if (use.mode === 'all') return { already: true };
-  const who = Array.isArray(use.who) ? use.who : [];
-  if (who.some((w) => w && w.kind === 'session' && w.sessionId === sid)) return { already: true };
-  // 主开发 r7813: THE ONE MAP's wire — the whole list goes back as it was read (a linked VibeSpace's row and a group's «仅本组» were
-  // dropped here; a row the map does not name goes back as read, so the write refuses it by name: nothing is lost)
-  const wire = who.map((w) => WR.whoRowAs(w, 'wire')).filter(Boolean);
-  // row B-98ea unit 3 R5 (主开发 r11206): THE ROW's EXCEPTIONS go back too, as read (a linked VibeSpace's left-out conversation among them)
-  // — the press only ADDS its conversation; written without them the one writer refused it as «changed while the dialog was open», untrue
-  const except = (Array.isArray(use.except) ? use.except : []).map((w) => WR.whoRowAs(w, 'wire')).filter(Boolean);
-  return { use: { mode: 'only', who: [...wire, { kind: 'session', session: sid }], ...(except.length ? { except } : {}) }, base: view.base };
-}
+/** 主开发 r7853 (5): a press REFUSED because the list still keeps a linked VibeSpace's row (a press never drops a grant by itself)
+ *  whose link no longer stands — the store refuses that entry (`bad_principal`), and its sentence names the link (主开发 r7996 (3):
+ *  told apart by ITS OWN REASON, never by another entry's). The press adds whoever asked and nothing else, so the link it names is
+ *  one the list has. → true: the page sends the person to the dialog to untick it. */
+const keptLinkRefused = (r) => !!r && r.code === 'bad_principal' && /the linked VibeSpace pl-[0-9a-f]{8} is not linked now/.test(String(r.error || ''));
 
-/** 主开发 r7853 (5): a press REFUSED because the list it wrote back still keeps a linked VibeSpace's row (the tray never drops a
- *  grant by itself) whose link no longer stands — the store's write refuses that entry (`bad_principal`). → true when that is the
- *  refusal: the page then sends the person to the dialog to untick it. */
-function keptLinkRefused(r, plan) {
-  if (!r || r.code !== 'bad_principal') return false;
-  // 主开发 r7996 (3): told apart by ITS OWN REASON — the grant model's sentence names the link that is not linked now, and that link is a
-  // row the plan keeps (another entry's bad row never sends the person to untick a linked VibeSpace)
-  const m = /the linked VibeSpace (pl-[0-9a-f]{8}) is not linked now/.exec(String(r.error || ''));
-  if (!m) return false;
-  const who = plan && plan.use && Array.isArray(plan.use.who) ? plan.use.who : [];
-  return who.some((w) => w && WR.whoRowAs(w, 'section') === 'linked' && w.peer === m[1]);
-}
+/** …and an ask that is not filed: the profile goes out by a paired computer whose own list leaves this conversation out (row B-1c15). The computer is not named: only whoever may go out by it is told which it is */
+const computerFirst = (ref) => `--grant browser:${ref}: this browser profile goes out by a paired computer of the user's, and that computer does not lend its network to this conversation, so the profile alone would not let you browse with it — ask in words (\`vibespace-ask\` without --grant): the user opens it under «Who can use it?» on that computer first; nothing was filed`;
 
 /** THE ANSWER the agent reads (agent-facing, English — the reply road quotes the item above it): the grant that ran
  *  (or that it was already open), and the door it now has. */
@@ -108,4 +81,4 @@ function grantReplyText({ label, profileId, already = false } = {}) {
     + ` Attach it with \`vibespace-browser use ${id}\`.`;
 }
 
-module.exports = { GRANT_FAMILIES, OTHER_ROADS, parseGrantSpec, browserGrantTarget, grantItemFields, grantUseBody, grantReplyText, keptLinkRefused };
+module.exports = { GRANT_FAMILIES, OTHER_ROADS, parseGrantSpec, browserGrantTarget, grantItemFields, grantReplyText, keptLinkRefused, computerFirst };

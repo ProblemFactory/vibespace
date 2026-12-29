@@ -850,6 +850,8 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
   }
   /** …a person's pick, before anything is written for it: does a computer it goes out by refuse this conversation? → the refusal, or null */
   const viaRefuses = (p, f) => { const v = viaMay(p, f, lineOf(f && f.taskIds), false, { ok: true }); return v.ok ? null : v; };
+  /** …of the conversation that browses with this key, by what it is and is of now */
+  const viaRefusesKey = (p, browserKey) => { const g = groupsOfKey(browserKey); return viaRefuses(p, { browserKey, conversationKeys: g.keys, taskIds: g.ids, groupsUnreadable: g.unreadable }); };
   /** what refuses a command and says nothing of this conversation's right: the machines cannot be read, the computer is not paired any more, this server lends nothing. Whoever holds the browser keeps it: nobody took it away */
   const VIA_KEEPS = ['exit_unread', 'exit_unpaired', 'exit_failed'];
   /** one of them asked → null (it may) or the refusal */
@@ -4059,6 +4061,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
       if (!ck) throw namedError('unknown_conversation', `${browserKey} names no conversation this release can find: nothing was changed`);
       const w = whom(ck);
       if (!w.ok) throw namedError(w.code, w.error);
+      { const no = viaRefusesKey(p, browserKey); if (no) throw namedError(no.code, no.error); }   // (row B-1c15: a paired computer that this profile goes out by and that leaves the asker out would refuse its first command all the same)
       const row = B.rowWithEntry(p, w.to, ck);
       if (!row) return { profile: pview(p), already: true, detached: [] };
       writeUseRow(p, row, 'user', [`conversation:${ck}`]);
@@ -14520,6 +14523,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     exitMoved, goesOutBy: (id) => viasOf(profile(String(id || ''))).length > 0,
     exitRefuses: (id, f = {}) => { const p = profile(String(id || '')), v = p && viasOf(p).length ? mayAttachL(p, { browserKey: f.browserKey, conversationKeys: f.conversationKeys || keysOfKey(f.browserKey), taskIds: f.taskIds || [], groupsUnreadable: !!f.groupsUnreadable, forkOf: f.forkOf || null }) : null; return !!v && (v.code === 'exit_not_allowed' || (VIA_KEEPS.includes(v.code) && v.code)); },   // …for the list an agent is shown: true, or by its name why it cannot be said now
     exitRefusal: (id, f = {}) => { const p = id && typeof id === 'object' ? { label: String(id.label || ''), exitVia: id.exitVia } /* (one that is about to be made: judged before anything is) */ : profile(String(id || '')); return p && !isEph(p) ? viaRefuses(p, { browserKey: f.browserKey, conversationKeys: f.conversationKeys || keysOfKey(f.browserKey), taskIds: f.taskIds || [], groupsUnreadable: !!f.groupsUnreadable, forkOf: f.forkOf || null }) : null; },   // …and before a pick is written, or a claim taken: null, or the refusal
+    exitRefusesKey: (id, browserKey) => { const p = profile(String(id || '')); return p && !isEph(p) ? viaRefusesKey(p, browserKey) : null; },   // …and of an ask that is about to be filed
     exitLeavesOut,   // …and whom one of them leaves out
     exitOffers: (o) => { const x = exitsOf(); return x ? x.offers(o) : Promise.resolve([]); }, // …the computers that a person's «Goes out by» offers
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog

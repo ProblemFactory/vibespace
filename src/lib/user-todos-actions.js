@@ -40,9 +40,10 @@ import { askArtifactRow, askArtifactProbe, linkTarget } from './foryou-links.js'
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): THE confirm dialog + request path; a cleared item's words
 import { revealLeftMs, revealHeaders, askRevealPassword, forgetReveal, heldPressWords } from './vault-reveal.js'; // lane vault-run-door: a held run's «always» asks 验证是你 FIRST, in the press's own task
 import { replyBoxView } from '../inbox-reply.js'; // PURE (lane inbox-reply-dead-session): THE reply box both surfaces draw — never disabled
-import { grantUseBody, grantReplyText, keptLinkRefused } from '../ask-grant.js'; // PURE (lane controls-that-lie): an ask that names a grant — the PATCH it plans, the answer the agent reads
+import { grantReplyText, keptLinkRefused } from '../ask-grant.js'; // PURE (lane controls-that-lie): an ask that names a grant — the answer the agent reads
 import { openTakeover } from './browser-takeover-queue.js'; // lane browser-takeover-queue: a takeover request's item opens its live view
 import { refusalWords as whoRefusalWords } from './browser-who-model.js'; // «Who can use it»'s own refusal words (the dialog's)
+import { wayWords } from './browser-way-words.js';   // row B-1c15: …and those of a paired computer that it goes out by
 import { restartRefusalWords } from './browser-build-model.js'; // B-53df: the browser-restart item's refusal by its code (PURE words)
 import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { PROXY_REFUSALS } from './browser-proxy-model.js'; // B-7aef (主开发 r2863): the restart's proxy refusal …
@@ -55,7 +56,7 @@ import { postSecretAnswer, answerJobSecrets } from './vault-paste-box.js'; // la
 import { refusalText as pictureRefusalText } from './image-attach.js'; // B-51dd: a picture the route refused — the picture door's own words
 import { dropSentPictures } from './reply-pictures.js'; // B-51dd: a sent reply removes exactly the pictures it carried, and every box showing the item redraws
 import { noteHubClock, settingCardOf, noteSettingPresent, untilClock, proposalTicksOf, PROPOSAL_TICKS, paintWorking } from './user-todos-row.js'; // lane wake-approve-card r8: THE hub clock a card's countdown counts by (every snapshot — the broadcast, the GETs — carries the server's `now`; setTodos notes it)
-import { placeOf as teamPlaceOf, saidWith, doneOf, tFor, SAYS as PLACE_SAYS } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asked — what a press says of the place its card drew, and who has it then
+import { saidWith, doneOf, tFor, SAYS as PLACE_SAYS } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asked — what a press says of the place its card drew, and who has it then
 import { isPointer, clockWords, headWordOf, doorOf, arrivalWords, onScreen } from '../foryou-actions.js'; // PURE (lane wake-approve-card r3): a pointer hides — its ✕ is «Hide», no Undo; r4: an expired ask's end in words; lane ui-needs-a-button pick 6: the door a row declares
 import { PROPOSABLE, isSettingChange } from '../ask-setting.js';
 import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter of a time a person reads — the agent's reply says the owner's clock through it (lane setting-doors pick 2) // PURE (CJS, lane setting-doors pick 2): a held row's default (a hold's `before` null)
@@ -489,8 +490,8 @@ export function inboxModel(app) {
   /** The item's context-menu rows (the popup's and the window's): today only Clear content…. */
   const menuFor = (id) => { const it = byId(id); return it && !isCleared(it) ? [{ label: t('Clear content…'), action: () => { clearContent(id); } }] : []; };
   /** AN ASK THAT NAMES A GRANT, PERFORMED (lane controls-that-lie, naive study round 4 R1 — «Granted access» only typed two
-   *  words): «Who can use it» gains the asking conversation through the owner's OWN door — the dialog's fresh GET + its
-   *  whole-list PATCH with the `base` it read (src/lib/browser-who-dialog.js) — and ONLY THEN the agent is answered on the
+   *  words): «Who can use it» gains the asking conversation by the owner's own press (PATCH {asked}: the keeper's `letAsker`,
+   *  which writes that one line and asks what the press would give) — and ONLY THEN the agent is answered on the
    *  reply road (the item resolves `by your reply`, the words in it are `grantReplyText`'s). A refusal is said by name and
    *  the item stays open; nothing is typed to the agent before the grant landed. Resolves true when both ran.
    *  主开发 r10869 (A PRESS SAYS WHAT IT SAW — the heaviest allowing press): THE ORDER TURNED — the item's own door is asked FIRST
@@ -500,6 +501,13 @@ export function inboxModel(app) {
   const placeWhy = (r) => (r && PLACE_SAYS[r.code] ? t(PLACE_SAYS[r.code]) : null);
   /** …and who has it, once it was given → its words | null (no team: the door's own) */
   const placeDone = (rec, answer, extra) => { const w = doneOf(rec, answer, !!(extra && extra.alone)); return w ? t(w.key, w.params) : null; };
+  /** …and why nothing was given: the toast, in the page's own words where it knows the code */
+  const grantRefused = (r, label) => {
+    const err = (w, duration = 9000) => [w, { type: 'error', duration }], code = (r && r.code) || '', own = placeWhy(r) || whoRefusalWords(code === 'groups_unreadable' ? { code: 'TASK_GROUPS_UNREAD' } : r, t); if (own) return err(own);
+    // 主开发 r7853 (5): a kept linked VibeSpace's row whose link no longer stands — to the dialog, to untick it (never dropped here)
+    if (keptLinkRefused(r)) return err(t('{label} still lists a linked VibeSpace that is not linked now — open the Agent browser panel → {label} → Who can use it, untick it, then press again', { label }), 12000);
+    return err(t('Could not change who can use it') + ' — ' + (wayWords(code, t) || (code === 'store_unread' ? t('the list could not be read; open the Agent browser panel → {label} → Who can use it', { label }) : (r && r.error) || t('server unreachable'))));
+  };
   const grantBrowser = async (rec, { itemShown = null, alone = false } = {}) => {
     const pid = String(rec.action.profileId || ''), label = String(rec.action.label || pid);
     pressed(rec.id);
@@ -510,27 +518,10 @@ export function inboxModel(app) {
     }
     const live = sessionFor(rec.sessionKey);
     const sid = live && live.webuiId ? String(live.webuiId) : '';
-    let plan = null;
-    if (teamPlaceOf(rec)) {   // row B-5418: one of a team asked: the hub puts its place, or this one, on the list; no list of this page's own goes there
-      if (!sid) { showToast(t('The conversation that asked is not running — open it, then press again'), { type: 'error', duration: 9000 }); return false; }
-      const r = await fetchJson(`/api/browser/profiles/${encodeURIComponent(pid)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ asked: sid, ...saidWith(rec, 'grant', alone) }) });
-      if (!r || r.error) { showToast(placeWhy(r) || (t('Could not change who can use it') + ' — ' + ((r && r.error) || t('server unreachable'))), { type: 'error', duration: 9000 }); return false; }
-      plan = { already: r.already };
-    } else for (let attempt = 0; attempt < 2; attempt++) {   // a list another window changed between the read and the write (409 list-changed): read it again, once
-      const view = sid ? await fetchJson(`/api/browser/profiles/${encodeURIComponent(pid)}/use`) : null;
-      if (sid && (!view || view.error)) { showToast(t('Could not change who can use it') + ' — ' + ((view && view.error) || t('server unreachable')), { type: 'error', duration: 9000 }); return false; }
-      plan = grantUseBody(view, sid);
-      if (plan.error === 'no-session') { showToast(t('The conversation that asked is not running — open it, then press again'), { type: 'error', duration: 9000 }); return false; }
-      if (plan.error) { showToast(t('Could not change who can use it') + ' — ' + t('the list could not be read; open the Agent browser panel → {label} → Who can use it', { label }), { type: 'error', duration: 9000 }); return false; }
-      if (plan.already) break;
-      const r = await fetchJson(`/api/browser/profiles/${encodeURIComponent(pid)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: plan.use, base: plan.base }) });
-      if (r && !r.error) break;
-      if (r && r.code === 'list-changed' && attempt === 0) continue;
-      // 主开发 r7853 (5): a kept linked VibeSpace's row whose link no longer stands — to the dialog, to untick it (never dropped here)
-      if (keptLinkRefused(r, plan)) { showToast(t('{label} still lists a linked VibeSpace that is not linked now — open the Agent browser panel → {label} → Who can use it, untick it, then press again', { label }), { type: 'error', duration: 12000 }); return false; }
-      showToast(whoRefusalWords(r, t) || (t('Could not change who can use it') + ' — ' + ((r && r.error) || t('server unreachable'))), { type: 'error', duration: 9000 });
-      return false;
-    }
+    if (!sid) { showToast(t('The conversation that asked is not running — open it, then press again'), { type: 'error', duration: 9000 }); return false; }
+    // the hub puts whoever asked on the list (one of a team: its place there, or this one alone), and nobody else's line: no list of this page's own goes there. What the paired computer that it goes out by says is asked there too, before anything is written
+    const plan = await fetchJson(`/api/browser/profiles/${encodeURIComponent(pid)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ asked: sid, ...saidWith(rec, 'grant', alone) }) });
+    if (!plan || plan.error) { showToast(...grantRefused(plan, label)); return false; }
     return postReply(rec.id, grantReplyText({ label, profileId: pid, already: !!plan.already }), {
       shown: itemShown,   // r10866: the closing reply judged on the same drawn copy
       movedSaid: (why) => t('{label}: this conversation may use it now — but the agent could not be told: {why}', { label, why }),   // r10866: the grant DID land: said with it

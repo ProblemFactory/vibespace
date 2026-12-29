@@ -2513,7 +2513,8 @@ function rowWithEntry(profile, entry, conversationKey) {
   if (U.mode === 'all' && !excepted) return null;
   const key = GM.principalKey(entry), of = (l) => (l || []).find((e) => GM.principalKey(e) === key), stands = of(profile.grantUse.to) || of(profile.grantUse.places), has = !!stands && !(entry.keeps && !stands.keeps);
   if (!excepted && has) return null;
-  return { to: has && of(row.to) ? row.to : [...row.to.filter((e) => GM.principalKey(e) !== key), entry], except: row.except.filter((e) => !(e.kind === 'conversation' && e.key === K)) };
+  const names = new Map([...(profile.grantUse.to || []), ...(profile.grantUse.except || [])].filter((e) => e && e.kind === 'peer' && e.name).map((e) => [GM.principalKey(e), e.name])), as = (e) => (names.has(GM.principalKey(e)) ? { ...e, name: names.get(GM.principalKey(e)) } : e);   // (a linked VibeSpace's conversation keeps the name that instance gave it: nobody here could say it again)
+  return { to: (has && of(row.to) ? row.to : [...row.to.filter((e) => GM.principalKey(e) !== key), entry]).map(as), except: row.except.filter((e) => !(e.kind === 'conversation' && e.key === K)).map(as) };
 }
 /** The `owner` field a NEW record still carries (lane grants-unify: the record's pre-unify field — kept so a downgrade
  *  reads something sane; never read by this release): `instance`, or a non-empty list handed in, normalized. The grant

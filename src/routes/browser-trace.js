@@ -130,6 +130,8 @@ const STATUS = {
   sharing_refused: 400, pinned: 409, not_editable: 409,
   // "Who can use it" is a LIST (2026-09-27): the whole-list rule + the write's refusals + the resolver's
   place_moved: 409, place_unread: 503,   // row B-5418 (src/team-answer.js)
+  // row B-1c15: a profile that goes out by a paired computer, each refusal by its name, as src/routes/browser.js has them
+  exit_not_allowed: 403, exit_unread: 503, exit_and_proxy: 400, exit_unusable: 400, exit_off_machine: 400, exit_cloud_browser: 400, exit_external_browser: 409, exit_by_computer: 409, exit_unpaired: 409, exit_failed: 502, groups_unreadable: 409,
   'list-changed': 409, base_needed: 409, empty_list: 400, too_many: 400, unknown_task: 400, unknown_conversation: 400, no_browser_key: 409, 'session-gone': 410,
   except_unnamed: 409,   // lane held-except-doors: a Save that leaves a «除了» out without naming it (the ONE writer's refusal)
   // recording (D7)
@@ -455,7 +457,7 @@ router.patch('/api/browser/profiles/:id', async (req, res) => {
     if (patch.asked !== undefined) {
       if (typeof patch.asked !== 'string' || Object.keys(patch).some((f) => !['asked', 'place', 'alone'].includes(f))) return res.status(400).json({ error: '`asked` (the window that asked) goes with `place` and `alone` alone', code: 'bad-request' });
       asker = await ctx.keyForPickedSession(patch.asked);
-      if (!asker.ok) return res.status(STATUS[asker.code] || 409).json({ error: asker.error, code: asker.code });
+      if (!asker.ok) return res.status(STATUS[asker.code] || 409).json({ error: asker.error, code: asker.code, ...(asker.name ? { name: asker.name } : {}), ...(asker.why ? { why: asker.why } : {}) });
     }
     const r = asker ? k.letAsker(req.params.id, asker.key, answerTo(req)) : k.updateProfile(req.params.id, patch, { knownKeys }), person = !isAgentBearer(req) && !require('../write-origin.js').pressBearer(req.headers);
     // a narrowing's detached conversations each hear it on their next message (layer ②, zero billed turns)

@@ -10,6 +10,7 @@
 //   ⑥ the pages: the third button beside the answer that lasts, one line under them, and the lines that said «this conversation» · ⑦ the band of the Vault window has the same · ⑩ which of the two was pressed reaches the hub, at each kind
 //   ⑧ what a run's card, and a standing request's, says it replaces is what its press replaces: in the lead's place, and the first press lands
 //   ⑨ «only this one» stays where the person saves the entry's list for another reason · ⑪ the hub's own routes and wires, line by line
+//   ⑫ a browser profile that goes out by a paired computer (row B-1c15): whom that computer's own list leaves out is refused at the press by its name, in the page's words, and nothing is written
 // Run: node scripts/test-team-answer.mjs
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
@@ -17,7 +18,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, src, quiet, flags, finish, sub, GM, cid, key, WHO, IDS, live, real, grants, tasks, store, T, statusKey, groupsOf, lineageOf, post, share, conv, IN, NO, said, PROFILE, bk, keeper, FEED, OPS, asker, caller, facts, is } from './team-doors-world.mjs';
+import { REPO, src, quiet, flags, finish, sub, GM, cid, key, WHO, IDS, live, real, grants, tasks, store, T, statusKey, groupsOf, lineageOf, post, share, conv, IN, NO, said, PROFILE, bk, keeper, keeperOf, exit, lays, FEED, OPS, asker, caller, facts, is } from './team-doors-world.mjs';
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b), M = mutantCopies('team-answer', REPO), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const TA = src('team-answer.js'), TF = src('server/team-facts.js'), U = src('vault-use-grant.js'), { UserTodoManager } = src('user-todos.js'), POST = GM.principalKey(post), lead = (w) => tasks.setTeamLead(T, key(WHO[w]));
 
@@ -249,6 +250,33 @@ console.log('⑪ the hub hands on who gets it');
   const calls = (read) => ['automation', 'browser-trace', 'channels', 'vault'].map((f) => read(`src/routes/${f}.js`).split('answerTo(req)').length - 1), lacks = (read = text) => [...ROUTES, ...WIRES].filter(([f, what]) => read(f).split(what).length !== 2).map(([f, what]) => `${f}: ${what.slice(0, 60)}`);
   ok(same(lacks(), []) && same(calls(text), [1, 1, 1, 3]), '⑪ six answers that last hand on whom the card drew (a key, a browser, a chat, a password, a run, a standing request), and the hub knows who leads what: for the cards, for the vault, for the grants, and for a raw road that ends', { lacks: lacks(), calls: calls(text) });
   const red = ROUTES.map(([f, what]) => lacks((g) => (g === f ? text(g).replace(what, what.replace(/,? ?(?:to: )?answerTo\(req\),?/, '')) : text(g))).length); ok(red.every((n) => n === 1), 'RED ⑪ (one of them says nothing of it): it stands here by name', red);
+}
+
+console.log('⑫ a browser that goes out by a paired computer');
+{
+  const KF = 'src/server/browser-keeper.js', AF = 'src/lib/user-todos-actions.js', USE = 'host-1:use', RES = ['browser-profile', PROFILE], by = (Mod, dir) => { const k = keeperOf(Mod, dir, { exits: exit }); k.updateProfile(PROFILE, { exitVia: { host: 'host-1', reach: 'public' } }); return k; };
+  const PLACE = { lead: `${T}:lead`, one: `${T}:member` }, press = (k, w) => { try { const r = k.letAsker(PROFILE, bk(w), toOf(PLACE[w] ? { place: PLACE[w] } : {})); return r.already ? 'already' : 'given'; } catch (e) { return e.code || e.message; } }, drives = (k, w) => { try { k.setPin(bk(w), PROFILE, { by: 'agent' }); return IN; } catch (e) { return e.code; } };
+  /** each of three asks and is allowed, the lists as `browser` and `machine` say → what the press came to, what the profile's list names then, and whether the one who asked may drive it */
+  const scene = (k, browser, machine) => Object.fromEntries(['lead', 'one', 'out'].map((w) => { lead('lead'); lays(...RES, browser); lays('exit', USE, machine); const p = press(k, w); return [w, [p, listed(rowAt(...RES)).length - browser.length, drives(k, w)]]; }));
+  const k = by(src('server/browser-keeper.js'), 'browser-lent'), nobody = scene(k, [], []), other = scene(k, [], [conv('two')]), lent = scene(k, [], [post, conv('one'), conv('out')]), stood = scene(k, [post, conv('one'), conv('out')], []), all3 = (x) => ({ lead: x, one: x, out: x }), REFUSED = ['exit_not_allowed', 0, 'not_owner'];
+  ok(same(nobody, all3(REFUSED)) && same(other, all3(REFUSED)), '⑫ the computer lends its network to nobody, or to another one alone: the lead, a member and one of no team are each refused by its name, and the profile\'s list stands as it was', { nobody, other });
+  ok(same(lent, all3(['given', 1, IN])), '⑫ …and once its list has them the same press gives it, and the agent may drive that browser', lent);
+  ok(same(stood, all3(['exit_not_allowed', 0, 'exit_not_allowed'])), '⑫ one that the profile\'s list has already, and the computer leaves out, is not told that it may use it already', stood);
+  lead('lead'); lays(...RES, []); lays('exit', USE, [post]); flags.unread = true; const dark = press(k, 'out'); flags.unread = false; ok(dark === 'groups_unreadable' && listed(rowAt(...RES)).length === 0, '⑫ while nobody can read who is in what, nothing is given: by its name, and the ask can be answered again', dark);
+  const blind = by(M.load(KF, anchored(text(KF), '{ const no = viaRefusesKey(p, browserKey); if (no) throw namedError(no.code, no.error); }', '', 'the computer is asked at the press'), 'gives-it-all-the-same'), 'browser-lent-red'), red = scene(blind, [], []);
+  ok(same(red, all3(['given', 1, 'exit_not_allowed'])), 'RED ⑫ (the computer is not asked): the press says it is given, the list has one more, and the next command of each is refused', red);
+  lays(...RES, []); lays('exit', USE, []);
+
+  // the page: every asker by the one road, and why nothing was given in the reader's own words
+  const sent = [], toasts = []; let answers = null; globalThis.__pressed = { fetchJson: async (u, o) => { if (!o || !o.body) return null; sent.push([o.method, u, JSON.parse(o.body)]); return u.endsWith('/reply') ? { ok: true } : answers; }, showToast: (w, o) => toasts.push([String(w), (o && o.type) || 'said']) };
+  const model = async (name, change = (s) => s) => (await import(pathToFileURL(M.write(AF, change(anchored(text(AF), "import { fetchJson, showToast } from './utils.js';", 'const { fetchJson, showToast } = globalThis.__pressed;', 'the page asks this suite')), name, { esm: true })).href)).inboxModel({ sidebar: { _allSessions: [{ webuiId: 'w-one', sessionId: WHO.one }], _getSessionStateKey: () => key(WHO.one) } });
+  const allow = async (m, team, a) => { sent.length = toasts.length = 0; answers = a; const yes = await m.runAction({ ...CARD('browser-grant'), ...(team ? { team } : {}) }, 'grant', {}); return { yes, sent: sent.map(([how, u, b]) => (u.endsWith('/reply') ? 'answered' : [how, u, b])), toasts: toasts.slice() }; };
+  const m = await model('allows'), URL0 = `/api/browser/profiles/${PROFILE}`, NOT = { error: 'this conversation may use the profile and not the network of MacBook', code: 'exit_not_allowed' }, SAID = 'Could not change who can use it — That computer does not lend its network to this conversation.';
+  const none = await allow(m, null, { already: false }), member = await allow(m, THERE, { already: false }), no1 = await allow(m, null, NOT), no2 = await allow(m, THERE, NOT), unread = await allow(m, null, { error: 'x', code: 'groups_unreadable' }), torn = await allow(m, null, { error: 'x', code: 'store_unread' });
+  ok(none.yes === true && same(none.sent, [['PATCH', URL0, { asked: 'w-one' }], 'answered']) && same(member.sent, [['PATCH', URL0, { asked: 'w-one', place: `${T}:member` }], 'answered']), '⑫ the page names the window that asked, and for one of a team the place its card drew; it reads and sends no list of its own', { none, member });
+  ok([no1, no2].every((x) => x.yes === false && x.sent.length === 1 && same(x.toasts, [[SAID, 'error']])) && [unread, torn].every((x) => x.yes === false && x.sent.length === 1) && /^Task Groups cannot be read right now/.test(unread.toasts[0][0]) && / — the list could not be read; /.test(torn.toasts[0][0]), '⑫ refused: the person reads why in the page\'s own words, the agent is told nothing, and the ask stands to be answered again', { no1, no2, unread, torn });
+  const bare = await model('in-the-hubs-words', (s) => anchored(s, '(wayWords(code, t) || ', '(', 'the page\'s words for that computer')), r1 = await allow(bare, null, NOT); ok(r1.toasts[0][0].endsWith(NOT.error), 'RED ⑫ (the page has no words for it): the person reads the hub\'s English', r1);
+  for (const f of ['i18n-zh', 'i18n-ja']) { const d = (await import(pathToFileURL(path.join(REPO, `src/lib/${f}.js`)).href)).default, lacks = SAID.split(' — ').filter((x) => !d[x]); ok(!lacks.length, `⑫ both sentences stand in ${f}`, lacks); }
 }
 
 await channels.stop(); tray.stop(); vault.lock?.('the suite ends'); await finish(); report();

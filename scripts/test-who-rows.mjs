@@ -18,7 +18,7 @@
 //      names every kind the model names, in every form (MAP_FORMS), none answering its «unknown» form; (b) THE STORE's ROW COMES
 //      BACK AS ITSELF: for every kind, a profile whose grant holds that kind's entry (made by the model's own useOfRows) is read back
 //      by the model (whoMayUse), the digest (useDigestOf), the whole-list stamp (two rows of a kind ⇒ two stamps), the view, and the
-//      tray's grant ask (ask-grant grantUseBody: its whole-list write carries the row); (c) THE READERS' CENSUS: every reader of a
+//      press of a grant ask in For you (browser-profiles rowWithConversation: the row it writes has the entry still); (c) THE READERS' CENSUS: every reader of a
 //      profile's «who may use it» rows by name — through the map (its text calls whoRowAs), one kind by name, behind the map's
 //      section (the page's picker rows only), or the old shape before the unify — and a sweep of the readers' files finds no
 //      «kind === '…' ?» choice outside the census.
@@ -113,6 +113,7 @@ const STORED = {
 /** a profile whose grant holds ONE entry — its grant made by the model's own maker (useOfRows), never typed (主开发 r7813 (2)) */
 const profileWith = (entry, id = 'bp-0000e001') => ({ id, label: 'work', grantUse: B.useOfRows([{ door: 'browser-profile', resource: id, to: [entry], except: [] }]) });
 const isUnknown = (as, v) => (as === 'key' ? String(v).startsWith('?:') : as === 'stamp' ? !Array.isArray(v) || !v.length || v[0][0] === '?' : as === 'words' ? /^a row of kind /.test(String(v)) : as === 'section' ? v === 'none' : !v || v.unknown === true);
+const ZED = 'conv-zed-9';   // whoever asks in For you: on no list yet
 /** ④ (a) + (b) over a map and a model → the problems, each named */
 function wayBack(kinds, map, Bm = B) {
   const problems = [];
@@ -129,9 +130,10 @@ function wayBack(kinds, map, Bm = B) {
     if (Bm.useStamp(p1) === Bm.useStamp(p2)) problems.push(`«${kind}»: two different rows of it give ONE whole-list stamp (${J(Bm.useStamp(p1))}) — a write over the other is never seen`);
     const v = map.whoRowAs(row, 'view', {});
     if (!v || v.kind !== kind) problems.push(`«${kind}»: the VIEW (what a person sees) reads it back as ${J(v)}`);
-    const body = AG.grantUseBody({ use: { mode: 'only', who: [v] }, base: 'b0' }, 'sess-zed');
-    const back = body && body.use && body.use.who ? body.use.who.filter((w) => w && w.kind === kind && map.whoRowAs(w, 'key') === map.whoRowAs(v, 'key')) : [];
-    if (back.length !== 1) problems.push(`«${kind}»: the tray's grant ask writes the whole list back WITHOUT it (${J(body)})`);
+    for (const entry of st) {
+      const p3 = profileWith(entry, 'bp-0000e003'), row3 = Bm.rowWithConversation(p3, ZED);
+      if (!row3 || row3.to.length !== 2 || J(row3.to[0]) !== J(entry) || row3.to[1].key !== ZED) problems.push(`«${kind}»: the press of a grant ask leaves ${J(entry)} not as it stands on the list: ${J(row3)}`);
+    }
   }
   return problems;
 }
@@ -148,7 +150,6 @@ const READERS = [
   { file: 'src/server/browser-keeper.js', at: '  const whoWords = ', via: 'map', what: 'the keeper\'s log words' },
   { file: 'src/server/browser-keeper.js', at: '        const wasRows = new Set(', via: 'map', what: 'the PATCH answer\'s rows before' },
   { file: 'src/server/browser-keeper.js', at: '        added = (nowUse.who || [])', via: 'map', what: 'the PATCH answer\'s added rows' },
-  { file: 'src/ask-grant.js', at: 'function grantUseBody(', via: 'map', what: 'the tray\'s grant ask (its whole-list write)' },
   { file: 'src/lib/browser-who-model.js', at: 'export function whoChips(', via: 'map', what: 'the panel\'s chips (the map\'s section)' },
   { file: 'src/lib/browser-who-model.js', at: 'export function pickerRows(', via: 'map', what: 'the dialog\'s picker and its exceptions (the map\'s section)' },
   { file: 'src/lib/browser-who-model.js', at: 'export function chipKeyOf(', via: 'behind', what: 'a chip\'s and a picker row\'s key (its callers hand it picker rows only)' },
@@ -156,7 +157,6 @@ const READERS = [
   { file: 'src/server/browser-keeper.js', at: '  function knownKeysOf(', via: 'one', what: 'the keys the keeper knows (sessions)' },
   { file: 'src/browser-profiles.js', at: '  const convOfCur = new Map(', via: 'one', what: 'the write\'s conversation of a stored key (sessions)' },
   { file: 'src/browser-profiles.js', at: "      if (!w || who.some((x) => x.kind === 'session' && x.id === w.id)) continue;", via: 'one', what: 'the pick\'s fold of pins (sessions)' },
-  { file: 'src/ask-grant.js', at: "  if (who.some((w) => w && w.kind === 'session' && w.sessionId === sid)) return { already: true };", via: 'one', what: 'the tray\'s «already in the list» (sessions)' },
   { file: 'src/browser-stuck.js', at: 'function siteResetOwn(', via: 'one', what: 'a site reset\'s own-profile rule (one session)' },
   { file: 'src/grant-model.js', at: 'function fromBrowserOwner(', via: 'old', what: 'the old owner shape, read once into the grant row' },
   // 主开发 r7853 (2): the census made whole
@@ -294,11 +294,12 @@ console.log('row B-98ea unit 3 (主开发 r11081): two conversations of ONE link
   const lOne = BWM3.loseCount(used, { mode: 'only', keys: ['bk-00000003'], peerChoices: new Map([[L, { all: false, allow: [{ key: 'k-ada' }], leave: [] }]]) });
   ok(verdictOf(lAll === 0 && lOut === 1 && lOne === 1), 'R4: the linked holders a Save detaches are counted WHOLE, each by its own key — under «All» with Bee left out nobody holding loses it (0); leaving out the copy\'s own key, it does (1); allowing only Ada, the copy does (1); a local holder still picked loses nothing', { lAll, lOut, lOne });
   // R5: the For-you press keeps the row's exceptions (a linked one among them)
-  const AG5 = require(path.join(REPO, 'src/ask-grant.js'));
-  const press = AG5.grantUseBody({ use: { mode: 'only', who: [{ kind: 'peer', peer: L, of: 'everyone' }], except: [{ kind: 'peer', peer: L, of: 'conversation', key: 'k-bee', name: 'Bee' }] }, base: 'b0' }, 'sess-zed');
-  ok(verdictOf(!!press.use && J(press.use.except) === J([{ kind: 'peer', peer: L, of: 'conversation', key: 'k-bee', name: 'Bee' }]) && press.use.who.some((w) => w.kind === 'session' && w.session === 'sess-zed')), 'R5: the For-you «allow this conversation» press sends the row\'s exceptions back as read (a linked left-out one) — only its conversation is added', press);
+  const LEFT = { kind: 'peer', peer: L, of: 'conversation', key: 'k-bee', name: 'Bee' }, press = B.rowWithConversation({ id: 'bp-0000e005', label: 'work', grantUse: B.useOfRows([{ door: 'browser-profile', resource: 'bp-0000e005', to: [{ kind: 'peer', peer: L, of: 'everyone' }], except: [LEFT] }]) }, ZED);
+  ok(verdictOf(!!press && J(press.except) === J([LEFT]) && press.to.length === 2 && press.to.some((e) => e.kind === 'conversation' && e.key === ZED)), 'R5: the For-you «allow this conversation» press leaves the row\'s exceptions as they stand (a linked left-out one) — only its conversation is added', press);
   const MU = mutantCopies('who-rows-unit3', REPO);
   try {
+    const nameless = MU.load('src/browser-profiles.js', anchored(fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8'), "as = (e) => (names.has(GM.principalKey(e)) ? { ...e, name: names.get(GM.principalKey(e)) } : e);", 'as = (e) => e;', 'the linked names are put back'), 'names-are-lost'), lost = wayBack(['peer'], WR, nameless);
+    ok(verdictOf(lost.length === 2 && lost.every((x) => x.includes('not as it stands on the list'))), 'RED as it must be (the names are not put back): the two conversations of a linked VibeSpace that are named on the list lose their names at somebody else\'s press', lost);
     const srcW = fs.readFileSync(path.join(REPO, 'src/who-rows.js'), 'utf8');
     const WRold = MU.load('src/who-rows.js', anchored(srcW, "    if (as === 'key') return 'p:' + String(w.peer) + ':' + String(w.of) + (one ? ':' + String(w.key) : '');", "    if (as === 'key') return 'p:' + String(w.peer) + ':' + String(w.of);", 'peer-key-unit1'), 'peer-key-unit1');   // stale-pins: kept (the red's replacement — unit 1's key)
     ok(verdictOf(WRold.whoRowAs(c1, 'key') === WRold.whoRowAs(c2, 'key')), 'RED: unit 1\'s key (link and kind only) — two conversations of one link collapse into ONE row (the leg above would be red)');
@@ -387,17 +388,14 @@ console.log('⑥ whoever may use a profile is drawn on its row: a linked grant i
 
 console.log('⑦ the tray\'s press, a kept linked row whose link no longer stands: to the dialog (主开发 r7853 (5))');
 {
-  const plan = AG.grantUseBody({ use: { mode: 'only', who: [{ kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' }] }, base: 'b0' }, 'sess-zed');
-  const plain = AG.grantUseBody({ use: { mode: 'only', who: [{ kind: 'task', id: 'tg-team' }] }, base: 'b0' }, 'sess-zed');
   const refused = { error: 'the linked VibeSpace pl-0a1b2c3d is not linked now — nothing was written', code: 'bad_principal' };
   const UT = read('src/lib/user-todos-actions.js'), GMT = read('src/grant-model.js');
-  // 主开发 r7996 (3): told apart by ITS OWN REASON — another entry's bad row, or another link's, never sends the person to untick this one
+  // 主开发 r7996 (3): told apart by ITS OWN REASON — another entry's bad row never sends the person to untick a linked one. (The press adds whoever asked and sends no list, so a link that the store names stands on the list.)
   const otherWhy = { error: '{"kind":"group","id":""} is not one of: everyone, a Task Group {kind:\'group\', id}, a conversation', code: 'bad_principal' };
-  const otherLink = { error: 'the linked VibeSpace pl-99990000 is not linked now — nothing was written', code: 'bad_principal' };
-  ok(verdictOf(!AG.keptLinkRefused(otherWhy, plan) && !AG.keptLinkRefused(otherLink, plan)), 'the tray\'s words come only for ITS OWN REASON: a bad row of another entry, or another link not linked now, beside the kept linked row — no words to untick it', { otherWhy, otherLink });
-  ok(verdictOf(AG.keptLinkRefused(refused, plan) && !AG.keptLinkRefused(refused, plain) && !AG.keptLinkRefused({ code: 'list-changed' }, plan)
-    && UT.includes('if (keptLinkRefused(r, plan))') && UT.includes('untick it, then press again') && GMT.includes("if (why) return no('bad_principal', why);") && GMT.includes('is not linked now — nothing was written')),
-    'the tray\'s press refused because the list it wrote back keeps a linked VibeSpace whose link no longer stands (the store\'s `bad_principal`): the words send the person to the dialog to untick it — never for another refusal, never for a list with no linked row', { plan });
+  ok(verdictOf(!AG.keptLinkRefused(otherWhy)), 'the tray\'s words come only for ITS OWN REASON: a bad row of another entry beside the kept linked row — no words to untick it', { otherWhy });
+  ok(verdictOf(AG.keptLinkRefused(refused) && !AG.keptLinkRefused({ code: 'not-found', error: refused.error }) && !AG.keptLinkRefused(null)
+    && UT.includes('if (keptLinkRefused(r))') && UT.includes('untick it, then press again') && GMT.includes("if (why) return no('bad_principal', why);") && GMT.includes('is not linked now — nothing was written')),
+    'the tray\'s press refused because the list keeps a linked VibeSpace whose link no longer stands (the store\'s `bad_principal`): the words send the person to the dialog to untick it — never for another refusal', { refused });
 }
 
 console.log('RED CONTROLS');

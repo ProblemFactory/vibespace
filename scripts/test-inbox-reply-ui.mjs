@@ -490,7 +490,7 @@ try {
     await waitFrames(before5g + 1, 8000);
     const f5g = stdinFrames()[before5g] || '';
     const useAfter = await getUse(LARK);
-    check('«Who can use it» of Lark now lists THIS conversation (the owner\'s own door: GET …/use + the whole-list PATCH) — the Task Group row kept', gateOf(mineIn(useAfter)) && verdictOf((useAfter.use.who || []).some((w) => w.kind === 'task' && w.id === taskId)), useAfter.use);
+    check('«Who can use it» of Lark now lists THIS conversation (the press names the window that asked) — the Task Group row kept', gateOf(mineIn(useAfter)) && verdictOf((useAfter.use.who || []).some((w) => w.kind === 'task' && w.id === taskId)), useAfter.use);
     check('…and THEN the agent was answered: the quoted reply says «Granted» and the door it now has', gateOf(f5g.startsWith(`[For you reply #${g.item.id}]`)) && f5g.split('\n\n').pop() === `Granted — this conversation may now use the browser profile «Lark (company login)» (${LARK}). Attach it with \`vibespace-browser use ${LARK}\`.`, f5g.slice(-400));
     check('…the row resolves in place, and the toast names the grant (not just «Reply sent»)', gateOf(await waitFor(`document.querySelector(${JSON.stringify(gSel)})?.classList.contains('ut-item-inplace')`, 5000))
       && verdictOf(await waitFor(`[...document.querySelectorAll('#global-toasts .global-toast')].some((x) => x.textContent.includes('Lark (company login): this conversation may use it now — the agent was told'))`, 5000)));

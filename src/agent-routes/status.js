@@ -86,6 +86,7 @@ app.post('/api/agent/user-todo', async (req, res) => {
         if (!k || typeof k.list !== 'function') return res.status(503).json({ error: '--grant browser: the Agent browser is not available on this instance; nothing was filed', code: 'grant-unavailable' });
         const tg = AG.browserGrantTarget((k.list() || {}).profiles, g.ref);
         if (!tg.ok) return res.status(tg.code === 'grant-not-found' ? 404 : 409).json({ error: tg.error, code: tg.code });
+        { const no = s._browserKey && typeof k.exitRefusesKey === 'function' ? k.exitRefusesKey(tg.profile.id, s._browserKey) : null; if (no && no.code === 'exit_not_allowed') return res.status(403).json({ error: AG.computerFirst(g.ref), code: no.code }); }   // row B-1c15: no card whose «Allow» could give nothing
         grantFields = AG.grantItemFields(tg.profile);
       }
       // lane setting-doors pick 2 (主开发's GO 2026-11-15): `--propose <row>=<value> [--until …]` — the ask carries ONE change of ONE row
