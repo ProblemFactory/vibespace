@@ -52,7 +52,7 @@ const endedIsZ = (state) => (state === 'X' || state === 'x' ? 'Z' : state);
 const endedRow = (r) => !!r && endedIsZ(r[0]) === 'Z' && !(r[0] === 'Z' && Number(r[17]) > 1);
 const hasEnded = (pid, opts) => endedRow(statRest(pid, opts));
 /** …and in sh, `vs_ended <pid>`: no program is started for one that lives; the file's last line is asked, for a program's name may hold a line's end */
-const ENDED_SH = `vs_ended() { vs_e=; [ -r "/proc/$1/stat" ] && while IFS= read -r vs_l; do vs_e=$vs_l; done 2>/dev/null < "/proc/$1/stat"; vs_e=\${vs_e##*) }; case "$vs_e" in [Xx]*) return 0 ;; Z*) [ ! "$(printf '%s\\n' "$vs_e" | cut -d' ' -f18)" -gt 1 ] ;; *) return 1 ;; esac; }`;
+const ENDED_SH = `vs_ended() { vs_e=; [ -r "/proc/$1/stat" ] && while IFS= read -r vs_l; do vs_e=$vs_l; done 2>/dev/null < "/proc/$1/stat"; vs_e=\${vs_e##*) }; case "$vs_e" in [Xx]' '*) return 0 ;; Z' '*) [ ! "$(printf '%s\\n' "$vs_e" | cut -d' ' -f18)" -gt 1 ] ;; *) return 1 ;; esac; }`;
 /** The fields after comm (rest[0] = state, field 3; rest[19] = starttime, field 22), or null. */
 function statRest(pid, opts) {
   if (!pidOk(pid)) return null;

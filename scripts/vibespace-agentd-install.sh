@@ -493,7 +493,7 @@ vs_same_proc() {
   case "$vs_sp_state" in Z|X|x) VS_SAME_WHY=zombie; return 1;; esac
   VS_SAME_WHY=same; return 0
 }
-vs_ended() { vs_e=; [ -r "/proc/$1/stat" ] && while IFS= read -r vs_l; do vs_e=$vs_l; done 2>/dev/null < "/proc/$1/stat"; vs_e=${vs_e##*) }; case "$vs_e" in [Xx]*) return 0 ;; Z*) [ ! "$(printf '%s\n' "$vs_e" | cut -d' ' -f18)" -gt 1 ] ;; *) return 1 ;; esac; }
+vs_ended() { vs_e=; [ -r "/proc/$1/stat" ] && while IFS= read -r vs_l; do vs_e=$vs_l; done 2>/dev/null < "/proc/$1/stat"; vs_e=${vs_e##*) }; case "$vs_e" in [Xx]' '*) return 0 ;; Z' '*) [ ! "$(printf '%s\n' "$vs_e" | cut -d' ' -f18)" -gt 1 ] ;; *) return 1 ;; esac; }
 seen_start() { # $1 = a pid → SEEN_START = its start token now ('' when gone or not read) · SEEN_WHY = the twin's word for it
   vs_sp_cur=; vs_same_proc "$1" l0 "" >/dev/null 2>&1 || true   # the twin reads the start (vs_sp_cur) before it compares; l0 is no start
   SEEN_START=$vs_sp_cur; SEEN_WHY=$VS_SAME_WHY

@@ -80,7 +80,7 @@ export const ROWS = [
   // r14130 M10 (B-1e09, lane lg-providers): src/mounts.js sweepDirectOrphans — a marked rclone of a hub provably gone is signalled through
   // proc-identity's signalIdentity, by the identity read BEFORE its environment was. No row: signalIdentity is the identity road
   // B-6bb9: what a vibespace-vault run left (a stray that carries the run's MARK) is signalled through proc-identity's signalIdentity, by the pid AND the start src/mark-carriers.js read it with. No row: that is the identity road
-  ['src/desktop-display.js', 'function pidAlive(pid) {', 'probe', 'the existence half of desktop-display.sameProcess (pid+starttime)', 'nothing'],
+  ['src/desktop-display.js', 'function numberStands(pid) {', 'probe', 'the existence half of desktop-display.sameProcess (pid+starttime) — ENDED: pidAlive, right below it, asks; the browser keeper\'s look at each call reads no file (round 378), and its tick asks', 'nothing'],
   ['src/desktop-serve.js', 'const signalAll = (pids, sig) => { for (const p of pids) { try { process.kill(p, sig)', 'starttime', 'partIsOurs|display\\.sameProcess', 'a desktop session\'s proven parts', 16],
   ['src/desktop-serve.js', "if (leaderPid) { try { process.kill(-leaderPid, 'SIGTERM')", 'starttime', 'partIsOurs|leaderPid = ', 'the proven leader\'s group', 24],
   ['src/desktop-serve.js', "if (leaderPid) { try { process.kill(-leaderPid, 'SIGKILL')", 'starttime', 'partIsOurs|leaderPid = ', 'the proven leader\'s group', 28],

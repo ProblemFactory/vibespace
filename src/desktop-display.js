@@ -969,7 +969,9 @@ const RECIPES = Object.freeze({
 });
 
 // ── liveness + identity (pid AND starttime) ──────────────────────────────────
-function pidAlive(pid) { if (!Number.isInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); } catch (e) { if (!e || e.code !== 'EPERM') return false; } return !require('./proc-identity.js').hasEnded(pid); }   // r19368: one that nobody collects «survived» every signal
+/** does its number answer (signal 0)? No file is read: the browser keeper asks it at every call (round 378), and its own look at the record, which does read, ends a record whose program has ended */
+function numberStands(pid) { if (!Number.isInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } }
+function pidAlive(pid) { return numberStands(pid) && !require('./proc-identity.js').hasEnded(pid); }   // r19368: one that nobody collects «survived» every signal
 /** starttime ticks for a live pid, or null (no evidence). */
 function procStart(pid, opts = {}) { const s = cliIdentity.procSample(pid, opts); return s ? s.starttime : null; }
 /**
@@ -1667,7 +1669,7 @@ module.exports = {
   listenerInode, pidHoldsInode, listenerHeldBy,
   spawnDetached, X_SERVER_ARGS, startXServer, startX11vnc, startWindowManager, startApp, applyXResources, waitForXftDpi, RECIPES, rdpBuildFacts, rdpTrustRun,
   XPRA_ARGS, XPRA_GEOMETRY_MAX, XPRA_BIND_REFUSALS, startXpra, xpraWwwDir, seamlessWindows, appWindowRow,
-  pidAlive, procStart, sameProcess, procSample,
+  numberStands, pidAlive, procStart, sameProcess, procSample,
   sessionMembers, refreshSessions, sessionCensus, environHas, sessionSample, sessionSampleSync, markerCensus, environCensus,
   parseWininfoTree, windowTree, viewableWindows, enumerateWindows, displaySize, setDisplaySize, applyWindowPlan, xpraVersion, installFacts, installState,
   UTF8_LOCALE, utf8Env, utf8LocaleEnv, appStartEnv, ctypeLocaleOnce, ctypeNameFor, CTYPE_WALK_MS, CTYPE_START_MS, CTYPE_RETRY_MS,

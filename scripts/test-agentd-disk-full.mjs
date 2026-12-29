@@ -224,7 +224,7 @@ const leftThere = async (d, { red = false } = {}) => {
   start(d); const o = {}, L = await link(d); if (!L) return { up: false };
   const said = (x) => (x.r.op === 'session-error' ? x.r.code || (/could not be read just now/.test(x.r.error) ? 'try again' : x.r.error) : `exited ${x.r.exited}`);
   for (const k of ['cut', 'late', 'dark', 'half', 'now']) o[k] = said(await L.open(k, ...prog(d)));
-  await until(() => runs(d).length, red ? 10000 : 300); o.runs = mine(d); o.marks = text(d, 'late.out').split('_remote_exit').length - 1; o.kept = (rec(d, 'cut') || {}).exited ?? null;
+  await until(() => runs(d).length, red ? 10000 : 300); o.runs = mine(d); o.marks = text(d, 'late.out').split('_remote_exit').length - 1; if (!red) await until(() => (rec(d, 'cut') || {}).exited !== undefined, 10000); o.kept = (rec(d, 'cut') || {}).exited ?? null;
   L.send({ op: 'attach-pipe-session', chan: 7, sid: 'dark', offset: 0 }); o.back = said({ r: await L.wait((m) => m.chan === 7) });
   // the same refusal through the hub's own client, as a paired machine's conversation goes
   const { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js')), dir2 = path.join(d.root, 'hub'); fs.mkdirSync(dir2);
