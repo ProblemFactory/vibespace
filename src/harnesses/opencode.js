@@ -36,6 +36,8 @@ const harness = acpHarness({
   },
   brand: '/brand/opencode.svg',
   terminal: { args: [], resumeFlag: '--session', modelFlag: '--model' },
+  // `opencode acp` serves its own conversation over this machine's loopback; 1.x reads the first name, 2.x the second and then the first. Its own client sends the word from 1.14.34 on (read in its source, tag by tag)
+  ownWord: { names: ['OPENCODE_SERVER_PASSWORD', 'OPENCODE_PASSWORD'], since: '1.14.34' },
 });
 
 // it has no mode of its own that asks before each act, so it names none (`strictestPermission`)

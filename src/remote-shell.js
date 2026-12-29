@@ -140,6 +140,19 @@ function buildRemoteExec({ cwd, shq, pre = '', browser = '', resolve = '', token
     + 'exec env ' + parts.join(' ') + tail;
 }
 
+/** THE WORD OF THE SERVER A PROGRAM OPENS FOR ITSELF, for a chat that runs on another machine: made THERE, by its shell, new at each start and in that shell's environment alone; never carried from here, in no argument and
+ *  no line that anybody keeps. `env` = the start's names, where the program's descriptor says which variable it reads (`ownWord`, src/harnesses/acp.js; the wrapper has the same rule for this machine: data/bin/acp-wrapper.js
+ *  childEnv), `cmd` = the program as the start spells it. The person's own word there, by any of its names, stands. A program older than `since` gets none, for it could not speak with its own server; one that does not say its
+ *  version is taken for a new one. It rides in the `browser` slot of buildRemoteExec, behind the `cd` and the PATH, so its name is in the mark. '' where there is nothing to make */
+function ownWordThere(env, cmd) {
+  const names = String((env && env.ACP_WEBUI_OWN_WORD) || '').split(' ').filter((n) => /^[A-Z][A-Z0-9_]*$/.test(n)), v = /^(\d+)\.(\d+)\.(\d+)$/.exec(String((env && env.ACP_WEBUI_OWN_WORD_SINCE) || '0.0.0'));
+  if (!names.length || !cmd || !v) return '';
+  const [n, ...more] = names, num = (a, b, c) => a * 1e6 + b * 1e3 + c;
+  return `if [ -z "\${${n}:-}" ] && ${cmd} --version </dev/null 2>/dev/null | awk -F. '/^v?[0-9]+\\.[0-9]+\\.[0-9]/ { sub(/^v/, ""); at = $1 * 1000000 + $2 * 1000 + $3; old = (at > 0 && at < ${num(+v[1], +v[2], +v[3])}) } END { exit old ? 1 : 0 }'; then `
+    + `vs_w=${more.length ? `"\${${more[0]}:-}"` : ''}; [ -n "$vs_w" ] || vs_w="$(od -An -N32 -tx1 /dev/urandom 2>/dev/null | tr -d ' \\n')"; `
+    + `if [ -n "$vs_w" ]; then ${n}="$vs_w"; export ${n}; else echo 'vibespace: this machine gave no random bytes: the program starts without a word of its own' >&2; fi; unset vs_w; fi; `;
+}
+
 /** THE ACCOUNT ASSIGNMENT SHAPES of the remote roads, ONE spelling each (B-ba47 pick B's re-land, 主开发 r1043 item 4: the class
  *  leg drives these, never pairs of its own): the folder an account lives in, double-quoted so a `$HOME/…` expands on the far
  *  side; a secret read from its 0600 file by $(cat), never a value in argv. Both ride buildRemoteExec's acctEnv / tokenAssign. */
@@ -312,4 +325,4 @@ const AGENT_LOOK = REACH_SCRIPT + `if [ -n "$VS_NODE" ] && "$VS_NODE" -e "$p" lo
 /** what the look said → { agent: 'runs' | 'lies' | 'none', keeper }, or null: it did not run to its end */
 const agentLookOf = (out) => { const m = /^AGENT:(runs|lies|none)$/m.exec(String(out || '')); return m ? { agent: m[1], keeper: /^KEEPER:lies$/m.test(String(out)) } : null; };
 
-module.exports = { REMOTE_PRELUDE, AGENT_STDIO, AGENT_REACH, AGENT_LOOK, AGENT_ASK, AGENT_NONE, agentLookOf, shqSh, saveScriptOf, saveArgsOf, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, remoteWrittenNames, acctFolderAssign, acctSecretAssign, RUN_ACCOUNT_FN, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };
+module.exports = { REMOTE_PRELUDE, AGENT_STDIO, AGENT_REACH, AGENT_LOOK, AGENT_ASK, AGENT_NONE, agentLookOf, shqSh, saveScriptOf, saveArgsOf, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, ownWordThere, remoteWrittenNames, acctFolderAssign, acctSecretAssign, RUN_ACCOUNT_FN, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };

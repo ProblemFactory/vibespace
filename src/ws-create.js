@@ -26,6 +26,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { spawnFor } = require('./spawn'); // decoupling wave 2b: the per-transport spawn ladders (local / ssh / dial)
 const HOLD = require('./spawn/dial-hold.js'); // PURE (B-fb3d): the way back into a program a paired machine still holds
+const { ownWordThere } = require('./remote-shell');
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
 const { machineLoginOf, machineLoginKey } = require('./resume-account.js');   // PURE (row B-a69b): whose another machine's own login is, and that as one word
@@ -2223,7 +2224,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const ta = adapter && typeof adapter.chatTransportArgs === 'function' ? adapter.chatTransportArgs() : [];
             for (const fl of ta) { if (!rargs.includes(fl[0])) rargs.push(...fl); }
             rargs.push(...typedText);
-            const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs }));
+            const own = data.keeperSid || data.heldSid ? '' : ownWordThere(sessionSpec.env, rcmdR);   // the word of the server that program opens for itself, made on that machine; a run that stands there has its own
+            const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs, spawnBrowserPre: spawnBrowserPre + own }));
             if (!sp) return; // the ladder answered the socket
             // B-a69b: back in a run that stood there on its own (`_wentInto`: by the way back, by a resume that named no account and met it, or by one that named the very account it is on; `keeperSid` alone: its card named it, and nobody looked) — nobody read what THAT
             // one runs with, so no account, billing road, token or permission of this create, nor that it left the instance's mode arguments out (row B-4492; on the way back its effort too) is told as its own: the badge says «unknown», and a restart of it takes what is saved

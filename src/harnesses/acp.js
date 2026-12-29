@@ -25,7 +25,7 @@ const ACP_DEFAULT_CAPS = Object.freeze({
 const updateOf = (r) => (r && r.type === 'acp' && r.kind === 'update' && !r.replay && r.update) || {};
 const compactionSaid = Object.freeze({ words: ['"compaction_update"'], of: (r) => { const u = updateOf(r); return u.sessionUpdate === 'compaction_update' && u.status === 'completed' && u.compactionId ? { id: String(u.compactionId), at: r.ts } : null; } });
 
-function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = {}, brand = null, terminal = {}, caps = null } = {}) {
+function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = {}, brand = null, terminal = {}, caps = null, ownWord = null } = {}) {
   if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) throw new Error(`acpHarness: id must be a lowercase slug (got ${JSON.stringify(id)})`);
   if (typeof command !== 'string' || !command) throw new Error(`acpHarness('${id}'): command (the agent executable name) is required`);
   const capsRow = caps || BACKEND_CAPS[id] || ACP_DEFAULT_CAPS;
@@ -52,6 +52,7 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
       terminalResumeFlag: terminal.resumeFlag || null,
       terminalModelFlag: terminal.modelFlag || null,
       modeOrder: capsRow.modeOrder || '',   // row B-b79a: which of its modes is narrower; a mode that is not in it counts as wider
+      ownWord,   // {names, since}: an agent that opens a server of its own for a chat, the names of the variable its word is read from (the first is the one filled) and the first version that speaks with that server under one
     }),
     wrapper: 'data/bin/acp-wrapper.js',
     Normalizer: AcpMessageManager,

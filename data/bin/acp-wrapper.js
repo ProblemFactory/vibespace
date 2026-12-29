@@ -17,6 +17,8 @@
 //                                session/resume when it adverts sessionCapabilities.resume, else LOUD notice + new)
 //         ACP_WEBUI_SESSION_NAME VibeSpace session name (recorded only — ACP has no session naming)
 //         ACP_WEBUI_BACKEND      harness id stamped into meta/records ('opencode')
+//         ACP_WEBUI_OWN_WORD     the names under which the agent reads the word of the server it opens for itself (its descriptor's
+//                                `ownWord`; the first is the one filled), ACP_WEBUI_OWN_WORD_SINCE the first version that speaks with it under one
 //         VIBESPACE_API / VIBESPACE_SESSION_TOKEN — task-context prompt prefix + stop-time bookkeeping nudge
 //
 // 'acp-events' RECORD SHAPE (every line: {ts, type:'acp', kind, …}):
@@ -1134,16 +1136,45 @@ function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own ex
 // its own signal: what is held of a text goes into the file, then it ends as it ever did
 for (const [sig, n] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) process.on(sig, () => { try { if (PIECES && fs.existsSync(bufferFile)) PIECES.now(); } catch { } process.exit(128 + n); });
 
+// THE WORD OF THE SERVER AN AGENT OPENS FOR ITSELF: a program whose descriptor says that it serves its own conversation gets a long random word at each start, so that server answers this conversation alone. It stands in the
+// child's environment and nowhere else: no line, no record and no file of ours holds it. The person's own one, by any of its names, stands. Not for a chat on another machine: there its shell makes it (src/remote-shell.js
+// ownWordThere). A program older than the version its descriptor names cannot speak with its own server under a word: it says its version in its first answer, and is started once more as it always was
+const OWN_WORD = String(process.env.ACP_WEBUI_OWN_WORD || '').split(' ').filter((n) => /^[A-Z][A-Z0-9_]*$/.test(n));
+let wordGiven = false, withoutWord = false;
+function childEnv() {
+  const [name] = OWN_WORD, mark = process.env.VIBESPACE_HANDED;
+  wordGiven = !!name && !withoutWord && !process.env[name] && !process.env.VIBESPACE_REMOTE_SID;
+  if (!wordGiven) return process.env;
+  return { ...process.env, [name]: OWN_WORD.map((n) => process.env[n]).find(Boolean) || require('crypto').randomBytes(32).toString('base64url'), ...(mark === undefined ? {} : { VIBESPACE_HANDED: [mark, name].filter(Boolean).join(',') }) };
+}
+/** older than the first version that knows the word; a version that names none (a build of one's own: 0.0.0, a word) is taken for a new one */
+function beforeWord(version) {
+  const of = (v) => (/^v?(\d+)\.(\d+)\.(\d+)/.exec(String(v || '')) || []).slice(1).map(Number), a = of(version), b = of(process.env.ACP_WEBUI_OWN_WORD_SINCE);
+  if (!OWN_WORD.length || !a.length || !b.length || a.every((n) => n === 0)) return false;
+  const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && a[i] < b[i];
+}
+/** …started once more without: its input is closed, which ends it, and the next one begins when it is gone */
+async function startWithoutWord() {
+  const old = child, gone = new Promise((r) => old.once('exit', r)); child = null; withoutWord = true;
+  try { old.stdin.end(); } catch { }
+  const slow = [setTimeout(() => { try { old.kill(); } catch { } }, 3000), setTimeout(() => { try { old.kill('SIGKILL'); } catch { } }, 6000)];
+  await gone; slow.forEach(clearTimeout);
+  lineBufB = Buffer.alloc(0);
+  startChild();
+}
+
 function startChild() {
   try {
-    child = spawn(cmd, args, { cwd: baseCwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] });
+    child = spawn(cmd, args, { cwd: baseCwd, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (err) { log(`failed to spawn ${cmd}: ${err.message}`); notice('error', `Could not start the agent (${cmd}): ${err.message}`, 'spawn-failed'); finalizeExit(1); return; }
+  const me = child;
   child.stdin.on('error', () => { });   // 主开发 r8121: the agent's input has its error listener from the spawn (its write's callback says it)
   meta.childPid = child.pid;
   { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
   scheduleMeta();
   log(`spawned ${cmd} ${args.join(' ')} pid=${child.pid}`);
   child.stdout.on('data', (chunk) => {
+    if (child !== me) return;
     lineBufB = lineBufB.length ? Buffer.concat([lineBufB, chunk]) : chunk;
     let idx;
     while ((idx = lineBufB.indexOf(10)) !== -1) {
@@ -1156,6 +1187,7 @@ function startChild() {
   child.stderr.on('data', (chunk) => { const t = chunk.trim(); if (t) log(`[stderr] ${clip(t, 2000)}`); });
   child.on('error', (err) => { log(`child error: ${err.message}`); notice('error', `Agent process error: ${err.message}`, 'child-error'); });
   child.on('exit', (code, signal) => {
+    if (child !== me) return;   // the one that `startWithoutWord` ended
     for (const [, p] of pendingRequests) p.reject(new Error(`agent exited (${signal || code})`));
     pendingRequests.clear();
     if (!shuttingDown && activePrompt) record('prompt_end', { promptId: activePrompt.id, stopReason: 'error', error: { message: `agent exited (${signal || code})`, says: { code: 'acp-exited', exit: String(signal || code) } } });
@@ -1172,11 +1204,16 @@ function startChild() {
 let markReadyDone = false;
 
 async function setupSession() {
-  const init = await request('initialize', {
+  const hello = () => request('initialize', {
     protocolVersion: PROTOCOL_VERSION,
     clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
     clientInfo: CLIENT_INFO,
   }, 60000);
+  let init = await hello();
+  if (beforeWord(init?.agentInfo?.version)) {
+    if (wordGiven) { await startWithoutWord(); init = await hello(); }
+    notice('info', `This is ${init?.agentInfo?.name || cmd} ${init?.agentInfo?.version || ''}. From ${process.env.ACP_WEBUI_OWN_WORD_SINCE} on it can keep other programs of its machine out of this conversation: update it there.`, 'own-word-old');
+  }
   meta.acp = {
     agentInfo: init?.agentInfo || null,
     capabilities: init?.agentCapabilities || {},

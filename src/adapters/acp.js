@@ -48,6 +48,7 @@ class AcpAdapter extends BackendAdapter {
           ACP_WEBUI_MODE_ORDER: this.config.modeOrder || '',
           ACP_WEBUI_RESUME_ID: resumeId || '',
           ACP_WEBUI_SESSION_NAME: sessionName || '',
+          ...(this.config.ownWord ? { ACP_WEBUI_OWN_WORD: this.config.ownWord.names.join(' '), ACP_WEBUI_OWN_WORD_SINCE: this.config.ownWord.since } : {}),
         },
       };
     }
