@@ -33,7 +33,9 @@
 // lost without a word (a new field that took an existing counter's name lost the counter). The same walk reads every object literal
 // of every product file — page code too — for its plain keys (a getter and its setter, a spread, a computed key and __proto__ apart);
 // its own LEDGER (scripts/fixtures/duplicate-keys-debt.json: file → key → count, each row «said») only falls, founded on the seven
-// the train's tip held; a RED CONTROL plants a real file's first key again.
+// the train's tip held; a RED CONTROL plants a real file's first key again. BESIDE IT (r19318) a class that holds a
+// member twice and a body that declares two functions of one name, the same loss: the rule of the three is scripts/lib/named-twice.mjs,
+// which the check before a tip (scripts/tip-check.mjs, part N) asks of every script a range changed, the suites among them.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,6 +43,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { checker } from './lib/check.mjs';
+import { namedTwice } from './lib/named-twice.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 
 const { ok, report } = checker({ whole: true });
@@ -272,44 +275,24 @@ function findUndeclared(ast, lists) {
   visit(ast, null);
   return out;
 }
-/** ONE LITERAL, ONE KEY TWICE (主开发 r12144 (4) / r12149): every object literal's plain keys — an identifier's name or a literal's
- *  value; a getter and its setter, a spread, a computed key and __proto__ apart — → [{ key, at }], each key met AGAIN in its own
- *  literal (the language keeps the last: the earlier value is lost without a word). The whole tree of the file is read (page code too). */
-function duplicateKeys(ast) {
-  const out = [], stack = [ast];
-  while (stack.length) {
-    const n = stack.pop();
-    if (!n || typeof n !== 'object') continue;
-    if (Array.isArray(n)) { for (const x of n) stack.push(x); continue; }
-    if (n.type === 'ObjectExpression') {
-      const seen = new Set();
-      for (const p of n.properties) {
-        if (p.type !== 'Property' || p.computed || p.kind !== 'init') continue;
-        const k = p.key.type === 'Identifier' ? p.key.name : p.key.type === 'Literal' ? String(p.key.value) : null;
-        if (k === null || k === '__proto__') continue;
-        if (seen.has(k)) out.push({ key: k, at: p.start }); else seen.add(k);
-      }
-    }
-    for (const k of Object.keys(n)) if (!SKIP.has(k)) { const v = n[k]; if (v && typeof v === 'object') stack.push(v); }
-  }
-  return out;
-}
-/** one text → { misses: [{ name, line }], dups: [{ key, line }], isModule } (a text acorn cannot read throws) */
+/** ONE NAME TWICE IN ONE PLACE (主开发 r12144 (4) / r12149, r19318): scripts/lib/named-twice.mjs over the whole tree of the file (page code too): the
+ *  keys of one object literal → `dups`; the members of one class and the functions of one body → `twins`, each `{ key, line }` met AGAIN in its own place. */
+/** one text → { misses: [{ name, line }], dups: [{ key, line }], twins: [{ key, line }], isModule } (a text acorn cannot read throws) */
 function judgeText(text, lists = null, rel = '', cls = { page: new Set(), hub: new Set() }) {
-  const { ast, isModule } = parseOf(text, rel);
+  const { ast, isModule } = parseOf(text, rel), twice = namedTwice(ast);
   const found = findUndeclared(ast, lists || globalsFor(rel, cls, isModule));
   let starts = null;
   const lineOf = (at) => { if (!starts) { starts = [0]; for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1); } let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= at) lo = mid; else hi = mid - 1; } return lo + 1; };
-  return { misses: found.map((m) => ({ name: m.name, line: lineOf(m.at) })), dups: duplicateKeys(ast).map((d) => ({ key: d.key, line: lineOf(d.at) })), isModule };
+  return { misses: found.map((m) => ({ name: m.name, line: lineOf(m.at) })), dups: twice.filter((x) => x.place === 'key').map((x) => ({ key: x.name, line: lineOf(x.at) })), twins: twice.filter((x) => x.place !== 'key').map((x) => ({ key: `${x.place} ${x.name}`, line: lineOf(x.at) })), isModule };
 }
 const countsOf = (misses) => { const c = {}; for (const m of misses) c[m.name] = (c[m.name] || 0) + 1; return c; };
 const dupCountsOf = (dups) => { const c = {}; for (const d of dups) c[d.key] = (c[d.key] || 0) + 1; return c; };
 /** the duplicate keys' ledger → [findings] (empty = green): a file above its row (a NEW key twice, or one more), a row above its file */
-function dupFindings(dc, rows) {
+function dupFindings(dc, rows, where = 'literal') {
   const out = [];
   for (const [f, dups] of Object.entries(dc)) {
     const row = rows[f] || {}, c = dupCountsOf(dups);
-    for (const [k, v] of Object.entries(c)) if (v > (row[k] || 0)) out.push(`${f}: «${k}» held twice in one literal ${v} time(s), its row ${row[k] || 0} — the language keeps the last (at ${dups.filter((d) => d.key === k).map((d) => d.line).join(', ')})`);
+    for (const [k, v] of Object.entries(c)) if (v > (row[k] || 0)) out.push(`${f}: «${k}» held twice in one ${where} ${v} time(s), its row ${row[k] || 0} — the language keeps the last (at ${dups.filter((d) => d.key === k).map((d) => d.line).join(', ')})`);
   }
   for (const [f, row] of Object.entries(rows)) {
     const c = dc[f] ? dupCountsOf(dc[f]) : {};
@@ -335,12 +318,12 @@ function ledgerFindings(census, rows) {
 // ── THE CENSUS OF THE TREE ─────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const cls = productFiles(REPO);
-  const census = {}, dupCensus = {}, unread = [];
+  const census = {}, dupCensus = {}, twinCensus = {}, unread = [];
   let total = 0, modules = 0;
   const bothUnreached = [];
   for (const f of cls.files) {
     const text = cls.text.get(f) ?? fs.readFileSync(path.join(REPO, f), 'utf8');
-    try { const j = judgeText(text, null, f, cls); if (j.isModule) modules++; if (j.isModule && f.startsWith('src/') && !cls.page.has(f) && !cls.hub.has(f)) bothUnreached.push(f); if (j.misses.length) { census[f] = j; total += j.misses.length; } if (j.dups.length) dupCensus[f] = j.dups; }
+    try { const j = judgeText(text, null, f, cls); if (j.isModule) modules++; if (j.isModule && f.startsWith('src/') && !cls.page.has(f) && !cls.hub.has(f)) bothUnreached.push(f); if (j.misses.length) { census[f] = j; total += j.misses.length; } if (j.dups.length) dupCensus[f] = j.dups; if (j.twins.length) twinCensus[f] = j.twins; }
     catch (e) { unread.push(`${f}: ${String(e && e.message).slice(0, 160)}`); }
   }
   const pageSide = cls.files.filter((f) => cls.page.has(f)).length, both = cls.files.filter((f) => cls.page.has(f) && cls.hub.has(f)).length;
@@ -370,6 +353,9 @@ function ledgerFindings(census, rows) {
   ok(!dUnsaid.length && !dSaidAlone.length, `each duplicate-key row says what it is, and no «said» line stands without its row: ${Object.entries(DUP.said || {}).map(([f, w]) => `${f} — ${w}`).join('; ')}`, { dUnsaid, dSaidAlone });
   ok(d0.length === 0, 'no object literal holds a key twice beyond the ledger (scripts/fixtures/duplicate-keys-debt.json), and no row above its file: the ledger only falls', d0);
   if (d0.length) { const now = {}; for (const f of Object.keys(dupCensus).sort()) now[f] = Object.fromEntries(Object.entries(dupCountsOf(dupCensus[f])).sort()); console.log(`  THE TREE'S DUPLICATE-KEY LEDGER NOW: ${JSON.stringify(now)}`); }
+  // …and its two neighbours (r19318): a class that holds a member twice, a body that declares two functions of one name: the later is the one that is called
+  const twins = dupFindings(twinCensus, DUP.twins || {}, 'class or body');
+  ok(twins.length === 0, `no class of the product holds a member twice and no body two functions of one name beyond the ledger's «twins» (${Object.keys(DUP.twins || {}).length} file(s)): the later replaces the earlier without a word`, twins);
 }
 
 // ── PLANTED (each built here, judged by the same walk) ─────────────────────────────────────────────────────────────────────
@@ -404,6 +390,12 @@ function ledgerFindings(census, rows) {
     'a getter and its setter, a spread, a computed key, and one key in two literals: no finding': same(dk('const o = { get v() { return 1; }, set v(x) { }, ...p, [k]: 1, [k]: 2 };\nconst q = { a: 1 }, r = { a: 2 };\n'), []),
     'a literal inside page code (a function turned into text) is read too': same(dk('const inPage = () => ({ a: 1, a: 2 });\nconst js = `(${inPage})()`;\n'), ['a:1']),
   };
+  const tw = (src) => judgeText(src, NODE_FILE, 'x.js').twins.map((d) => `${d.key}:${d.line}`);
+  Object.assign(dlegs, {
+    'two getters of one name are one key twice, a value behind its getter too': same(dk('const o = { get v() { return 1; }, get v() { return 2; } };\nconst p = { get w() { return 1; }, w: 2 };\n'), ['v:1', 'w:2']),
+    'a class that holds a method twice, and a body with two functions of one name: found at the second': same(tw('class A {\n  a() { return 1; }\n  b() { }\n  a() { return 2; }\n}\nfunction make() {\n  function go() { return 1; }\n  function go() { return 2; }\n  return go;\n}\n'), ['member a:4', 'function go:8']),
+    'a getter and its setter of a class, a static beside the plain one, a private beside the public one, a computed member, one function name in two bodies: no finding': same(tw('class A { get v() { return 1; } set v(x) { } static f() { } f() { } #f() { } [k]() { } [k]() { } constructor() { } }\nconst a = () => { function go() { } go(); }, b = () => { function go() { } go(); };\n'), []),
+  });
   const dbad = Object.entries(dlegs).filter(([, v]) => !v).map(([k]) => k);
   ok(dbad.length === 0, `PLANTED (r12149): ${Object.keys(dlegs).join('; ')}`, dbad);
   const td = { 'a.js': { k: 1 } };

@@ -440,7 +440,7 @@ function world(DM, LM, { records, active = 'desk-fin', failReplay = [], desks = 
   const app = {
     ws: { onGlobal: (fn) => handlers.push(fn), onStateChange: (fn) => stateHandlers.push(fn), send: (m) => { const c = JSON.parse(JSON.stringify(m)); if (app.ws.connected === false) pending.push(c); else deliver(c); } },
     settings: null, sessions: new Map(), stage: null,
-    wm: { windows: wins, grid: null, zIndex: 100, setGrid() {}, _reflowWindows() {}, _applyGridBounds() {}, _captureGridBounds() {}, focusWindow() {}, setWindowHidden(w, r = {}) { if (!w) return; if ('desktop' in r) w._hiddenByDesktop = !!r.desktop; if ('stage' in r) w._hiddenByStage = !!r.stage; }, toggleMaximize() {}, minimize() {}, restore() {},
+    wm: { windows: wins, grid: null, zIndex: 100, setGrid() {}, _reflowWindows() {}, _applyGridBounds() {}, _captureGridBounds() {}, focusWindow() {}, toggleMaximize() {}, minimize() {}, restore() {},
       // the ONE retirement, as window.js does it: purge every held record + the held close
       closeWindow: (id) => { if (!wins.has(id)) return; wins.delete(id); closed.push(id); dm.purgeClosedWindow(id); lm.noteClosed?.(id, null); },
       // the chain's two breakers (tab-group.js), spied (verify r2: a record of the desktop on show broke hidden groups)

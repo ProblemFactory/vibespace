@@ -856,7 +856,7 @@ const PRINTS = {
     'p.name': 'judged:msgPeerRow', 'p.stateReason': 'judged:msgPeerRow — a peer agent\'s self-set status reason',
     'r.added': 'judged:msgGroupOpAnswer — the invite echo', 'r.already': 'judged:msgGroupOpAnswer — the invite echo', 'r.woke': 'judged:msgGroupOpAnswer — the create / invite echo', 'r.refused': 'judged:msgGroupOpAnswer — the create / invite echo',
     'r.archived': `${V}:a flag`, 'r.noop': `${V}:a noop code`, 'r.notify': `${V}:the notify mode`, 'r.pairCreated': `${V}:a flag`,
-    'r.group.id': `${V}:a group id`, 'r.group.pair': `${V}:a flag`, 'r.group.name': 'judged:msgSendAnswer (the send echo) / msgReadAnswer (the read head)',
+    'r.group.id': `${V}:a group id (the pair group's too)`, 'r.group.pair': `${V}:a flag`, 'r.group.name': 'judged:msgSendAnswer (the send echo; the pair group\'s name, msgName) / msgReadAnswer (the read head)',
     'r.lane': `${V}:the legacy lane's name`, 'r.machine': `${V}:a host id`, 'r.note': `${V}:the legacy lane's note`, 'r.reason': `${V}:the legacy lane's reason words`,
     'r.peerName': 'judged:msgName — the legacy direct lane\'s target session name',
     'r.records[].at': `${V}:the oldest record's instant (the --before hint; verify r3 F3 — the bracket grammar spells the field the r2 walker stopped before)`, 'x.at': `${V}:an instant`, 'x.kind': `${V}:the engine's record kind`,
@@ -887,7 +887,6 @@ const PRINTS = {
     'flags.file': `${O}:the caller's own --file path`, 'e.code': `${V}:node's fs error code`,
     // verify r1: the compaction's own count (a boolean) and the replay flag (a boolean) — our facts, never a peer's words
     'r.replay': `${V}:the server's replay flag — this brief had already reached the worker (boolean)`,
-    'r.group.name': 'judged:msgSendAnswer — the pair group\'s name (msgName)', 'r.group.id': `${V}:the pair group's id`,
     // verify r2: how the worker's reply reaches the dispatcher (dispatch-model replyWords — a closed set of our sentences) and
     // the --again attempt nonce (minted by the hub as hex, or the caller's own value sanitized to [A-Za-z0-9_-] at the route)
     'rec.reply.words': `${V}:our sentence for the pair-group notify the dispatch left (replyWords — a closed set)`,
@@ -936,7 +935,7 @@ const PRINTS = {
     'r.proposal.result': 'judged:apiAnswer — the approved call\'s answer (status, headers, body), belted', 'r.creds': 'user:the credentials the user granted (account labels + ids + tiers)',
     'JSON.stringify(r.creds, null, 2)': 'user:the credentials the user granted (account labels + ids + tiers)', 'sub': `${O}:the api sub-verb the caller named`,
     'JSON.stringify(r.lines, null, 2)': `${O}:the caller's own audit lines (its method, path, query keys, status)`, 'r.lines': `${O}:the caller's own audit lines`,
-    'JSON.stringify(r, null, 2)': `${V}:the docs answer (the vendor table: reference URLs, hosts, the fence)`, 'r': `${V}:the docs answer`,
+    'JSON.stringify(r, null, 2)': `${V}:the docs answer (the vendor table: reference URLs, hosts, the fence)`,
     'r.code': `${V}:the refusal code`, 'r.bytes': `${V}:a byte count`, 'r.status': `${V}:the vendor's HTTP status`, 'r.truncated': `${V}:a flag`,
     'r.headers': 'judged:apiAnswer — the allow-listed response headers, belted', 'r.json': 'judged:apiAnswer — the vendor\'s JSON answer, belted',
     'r.scopeSays': 'judged:apiAnswer — the scope line (our words + the challenge\'s scope names cut to the token alphabet), belted', 'shown': 'judged:apiAnswer — the vendor answer (status, headers, body), belted', 'JSON.stringify(shown, null, 2)': 'judged:apiAnswer — the vendor answer, belted',
@@ -952,7 +951,7 @@ const PRINTS = {
     'x': `${V}:one caller's answer row handed to showInlineReceipt (its receiptText — the rendered receipt block above; its proposal — p.* rows)`,
     'r.collectWindowMs': `${V}:the hub's collect window in ms (a number the engine sends)`, 'windowMs': `${V}:that window, a number (the fallback line prints its seconds)`, 'cr.note': `${V}:why the receipt is still pending (one fixed sentence of ours, channels-outbound.js ACCESS_UNREAD_NOTE)`,
     'r.receipt': `${V}:the API card's receipt words (PURE src/channel-api-card.js receiptText — the agent's OWN frozen request: method, host, path, the credential label; the status + byte count; the user's reject reason; our refusal sentence) — the words the "[Channels · API]" receipt message carries`,
-    'r': `${V}:the route's answer handed to printReplaced (its fields r.replaces / r.replaceError / r.replaceCode — rows)`,
+    'r': `${V}:the docs answer; the route's answer handed to printReplaced (its fields r.replaces / r.replaceError / r.replaceCode — rows)`,
     'r.conversations': `${V}:the conversation rows (c.* — rows)`, 'r.results': `${V}:the search hits (m.* — rows)`, 'r.access': `${V}:the access rows (a.* — rows)`, 'r.records': `${V}:the record rows (m.* — rows)`, 'c.access': `${V}:the access record (acc.* — rows)`, 'c.assigned': `${V}:a flag`, 'c.assignedVia': `${V}:an enum`, 'c.authority': `${V}:the authority enum`, 'm.placeText': `${V}:the place record (pl.* — rows)`, 'm.attachments': `${V}:the attachment rows (a.* — rows)`,
     'REPLY_USAGE': `${V}:usage text`, 'USAGE': `${V}:usage text`, 'how': `${V}:the placement flags table`,
     // design 005 §2.B (B-fd1f): --attach — the refusal sentence around the path the agent itself named (stderr), and the

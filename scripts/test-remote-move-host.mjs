@@ -353,7 +353,7 @@ try {
   const gr = await grewFetch(RelU.RemoteFs);
   ok(gr.threw && gr.threw.code === 'not_read_whole', `r7522 RED CONTROL (the rule before: equal size and time): a file that only GREW is refused — a live log never lands while it grows (${gr.threw && gr.threw.code})`);
   // (2) the downloads, into a response as the route hands it
-  const resOf = () => { const r = { headersSent: false, code: 200, chunks: [], ended: false, destroyed: false, json: null, h: {},
+  const resOf = () => { const r = { headersSent: false, code: 200, chunks: [], ended: false, destroyed: false, h: {},
     on() { return r; }, once() { return r; }, write(b) { r.headersSent = true; r.chunks.push(Buffer.from(b)); return true; }, end() { r.ended = true; r.headersSent = true; },
     destroy(e) { r.destroyed = true; r.err = e; }, status(c) { r.code = c; return r; }, json(o) { r.json = o; r.headersSent = true; r.ended = true; },
     removeHeader(k) { delete r.h[k]; }, setHeader(k, v) { r.h[k] = v; } }; return r; };

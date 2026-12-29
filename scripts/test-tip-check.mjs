@@ -25,6 +25,8 @@
 //   ⑬ AN ANSWER THAT COMES LATER NOW (r18323, scripts/lib/late-replies.mjs): a function of src/ became async and a call reads its answer in place:
 //     each way to read it is a find in its own words, each way to wait for it and each other function of that name says nothing, what the text
 //     cannot tell is for the eye; on the page a find is exit 1, an eye's row is none, a reading that failed is NOT READ
+//   ⑭ ONE NAME TWICE IN ONE PLACE (r19318, scripts/lib/named-twice.mjs): a key of a table, a member of a class, a function of a body that stands once more
+//     than at the base is a find with both its lines, in a suite, the product and a program of data/bin/; what the base held twice is none
 // Run: node scripts/test-tip-check.mjs
 import { scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
@@ -33,7 +35,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { gitEnvFrom } from './git-env.mjs';
-import { tipCheck, pageOf, exitOf, stalePins, secretsOf, lateOf, NEVER, TABLES } from './tip-check.mjs';
+import { tipCheck, pageOf, exitOf, stalePins, secretsOf, lateOf, twiceOf, NEVER, TABLES } from './tip-check.mjs';
 import { lateReplies } from './lib/late-replies.mjs';
 import { readOnlyWorld } from './lib/suite-slice.mjs';
 import { SUITES, suiteInputs, affectedSuites } from './ci.mjs';
@@ -323,7 +325,25 @@ console.log('⑬ an answer that comes later now, and who reads it in place');
   const eyeOnly = await late.with({ 'src/ready.js': READY.replace('function ready(', 'async function ready('), 'scripts/test-fx-hands.mjs': `${HEAD}ok((await told('/x')).ok);\n`, 'data/bin/fx-tool': '#!/usr/bin/env node\n' });
   ok(exitOf(eyeOnly) === 0 && /· CLEAN ·/.test(pageOf(eyeOnly)) && /BY EYE/.test(pageOf(eyeOnly)), `⑬ what is only for the eye leaves the page CLEAN and the exit ${exitOf(eyeOnly)}`, pageOf(eyeOnly));
   const failed = lateOf({ world: { root: late.dir, textOf: () => LATER, git: () => ({ status: 0 }) }, base: late.base, changed: ['src/ready.js'] }), blind = { ...still, late: failed }, dumb = await late.with({ 'src/ready.js': `${LATER}const = ;\n` });
-  ok(typeof failed.error === 'string' && exitOf(blind) === 3 && !/CLEAN/.test(pageOf(blind)) && last(blind).startsWith('NOT READ: 1 — the answers that come later now (') && dumb.late.dumb.join() === 'src/ready.js' && exitOf(dumb) === 3 && !/CLEAN/.test(pageOf(dumb)) && last(dumb).includes('the answers in 1 file(s) no parser reads (src/ready.js)'), `⑬ a reading that failed, or a changed file no parser reads, is NOT READ (exit ${exitOf(blind)} / ${exitOf(dumb)}), never clean: ${last(dumb).slice(0, 90)}`, [failed, pageOf(blind), pageOf(dumb)]);
+  ok(typeof failed.error === 'string' && exitOf(blind) === 3 && !/CLEAN/.test(pageOf(blind)) && last(blind).startsWith('NOT READ: 1 — the answers that come later now (') && dumb.late.dumb.join() === 'src/ready.js' && exitOf(dumb) === 3 && !/CLEAN/.test(pageOf(dumb)) && last(dumb).startsWith('NOT READ: 1 — ') && last(dumb).includes('the answers and the names in 1 file(s) no parser reads (src/ready.js)'), `⑬ a reading that failed, or a changed file no parser reads, is NOT READ (exit ${exitOf(blind)} / ${exitOf(dumb)}), never clean: ${last(dumb).slice(0, 90)}`, [failed, pageOf(blind), pageOf(dumb)]);
+}
+
+console.log('⑭ one name twice in one place');
+{
+  // the table two lanes put a line into: each side alone holds the name once, and git lays both
+  const TABLE = "export const REDS = {\n  first: 1,\n  second: 2,\n};\nexport class Door { open() { return 1; } get at() { return 1; } set at(v) { } }\nexport function make() { function go() { return 1; } return go; }\nexport const OLD = { k: 1, k: 2 };\n";
+  const twice = made('twice', { 'scripts/lib/fx-table.mjs': TABLE, 'src/map.js': 'module.exports = { a: 1 };\n', 'data/bin/fx-prog': '#!/usr/bin/env node\nconst t = { a: 1 };\nconsole.log(t);\n' });
+  const tail = (r) => pageOf(r).split('\n').at(-1), finds = (r) => r.twice.red.map((x) => `${x.file}:${x.line} ${x.place} ${x.name} <${x.first}`);
+  const one = await twice.with({ 'scripts/lib/fx-table.mjs': TABLE.replace('  second: 2,', '  second: 2,\n  first: 3,') }), page = pageOf(one);
+  ok(finds(one).join() === 'scripts/lib/fx-table.mjs:4 key first <2' && exitOf(one) === 1 && !/CLEAN/.test(page) && page.includes('1 name(s) twice in one place') && page.includes('\nN · ONE NAME TWICE IN ONE PLACE') && page.includes('  scripts/lib/fx-table.mjs:4 a key of one object literal «first» — it stood already at line 2, and that line is lost'),
+    `⑭ a name laid a second time into a suite's table is a find with both its lines, exit ${exitOf(one)}; the one that stood twice before the range is none`, page);
+  const three = await twice.with({ 'scripts/lib/fx-table.mjs': TABLE.replace('get at() {', 'open() { return 2; } get at() {').replace('return go;', 'function go() { return 2; } return go;').replace('k: 2 }', 'k: 2, k: 3 }'), 'src/map.js': "module.exports = { a: 1, 'a': 2 };\n", 'data/bin/fx-prog': '#!/usr/bin/env node\nconst t = { a: 1, a: 2 };\nconsole.log(t);\n' });
+  ok(finds(three).sort().join(' | ') === ['data/bin/fx-prog:2 key a <2', 'scripts/lib/fx-table.mjs:5 member open <5', 'scripts/lib/fx-table.mjs:6 function go <6', 'scripts/lib/fx-table.mjs:7 key k <7', 'src/map.js:1 key a <1'].join(' | '),
+    '⑭ a member of one class, a function of one body, a key once more than at the base, the product and a program of data/bin/ without an ending: each a find', finds(three));
+  const still = await twice.with({ 'scripts/lib/fx-table.mjs': TABLE.replace('  second: 2,', '  second: 2,\n  third: 3,').replace('const OLD', 'const MORE = { first: 1 };\nexport const OLD') });
+  ok(finds(still).length === 0 && exitOf(still) === 0 && /· CLEAN ·/.test(pageOf(still)), `⑭ GREEN: a new name, a getter beside its setter, one name in two literals, the base's own doubled one: CLEAN, exit ${exitOf(still)}`, pageOf(still));
+  const failed = twiceOf({ world: { root: twice.dir, textOf: () => TABLE, git: () => { throw new Error('no git'); } }, base: twice.base, changed: ['scripts/lib/fx-table.mjs'] }), blind = { ...still, twice: failed };
+  ok(failed.error === 'no git' && exitOf(blind) === 3 && !/CLEAN/.test(pageOf(blind)) && tail(blind).startsWith('NOT READ: 1 — the names that stand twice ('), `⑭ a reading that failed is NOT READ (exit ${exitOf(blind)}), never clean`, [failed, tail(blind)]);
 }
 
 report();

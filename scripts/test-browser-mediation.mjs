@@ -773,7 +773,7 @@ function fakeBrowser({ browser = 'Fake/1.0', versionFails = 0 } = {}) {   // lan
       });
     });
   });
-  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => { port = srv.address().port; resolve({ port, url: `ws://127.0.0.1:${port}/devtools/browser/RAW-ID`, targets, closes, seen, held, version, emit: (o) => { for (const s of socks) { try { s.send(JSON.stringify(o)); } catch { /* gone */ } } }, release: () => { const hs = held.splice(0); for (const h of hs) h(); return hs.length; }, emit: (o) => { for (const s of socks) s.send(JSON.stringify(o)); }, close: () => { for (const s of socks) { try { s.terminate(); } catch { /* none */ } } srv.close(); } }); }));
+  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => { port = srv.address().port; resolve({ port, url: `ws://127.0.0.1:${port}/devtools/browser/RAW-ID`, targets, closes, seen, held, version, release: () => { const hs = held.splice(0); for (const h of hs) h(); return hs.length; }, emit: (o) => { for (const s of socks) s.send(JSON.stringify(o)); }, close: () => { for (const s of socks) { try { s.terminate(); } catch { /* none */ } } srv.close(); } }); }));
 }
 function cdpClient(url) {
   const ws = new WebSocket(url); let id = 0; const waits = new Map(); const events = [];
