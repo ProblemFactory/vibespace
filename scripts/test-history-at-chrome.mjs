@@ -776,7 +776,8 @@ try {
   // place (src/lib/chat-floor.js _forgetOlder): the plant keeps it where it was)
   const TODAY_JUDGE = 'const fo = v._forgetOlder; v._forgetOlder = function (from) { const s = this._seekSentinel, e = s && s._gapEpoch, r = fo.call(this, from); if (s) s._gapEpoch = e; return r; }; const ask0 = v._askRecord.bind(v); v._askRecord = (door, file) => { const r = ask0(door, file), s = v._seekSentinel, at = s && s._gapCursor; if (door === \'up\' && s) r.markBack = () => { s._gapCursor = at; }; return r; }; v._askStill = (rec) => { if (rec && rec.markBack) rec.markBack(); return true; }; v._atJudge = (rec, data) => ((data && data.refused === \'file-moved\') ? \'moved\' : (rec && rec.door === \'up\' && data && data.file && v._atHeldFile(v._seekSentinel) && data.file !== v._atHeldFile(v._seekSentinel)) ? \'moved\' : \'read\');';
   const STILL_02832 = 'v._askStill = (rec, { jumps = true } = {}) => { if (v._disposed) return false; if (!rec) return true; return rec.redraws === (v._gapRedraws || 0) && rec.forgets === (v._gapForgets || 0) && (!jumps || rec.jumps === (v._gapJumps || 0)); };';
-  const PLANT = { R665: TODAY_JUDGE, L1: STILL_02832, W: `${TODAY_JUDGE} v._atJudge = () => 'read';` };
+  // (W: of an OLDER page alone. The jump that makes the view's ground is refused by the hub once, by name: a judge that called that read made no ground, and the cell did not form)
+  const PLANT = { R665: TODAY_JUDGE, L1: STILL_02832, W: `${TODAY_JUDGE} const judgeW = v._atJudge; v._atJudge = (rec, data) => (rec && rec.door === 'up' ? 'read' : judgeW(rec, data));` };
   const STALE_CELL = (c) => TLANDS.includes(c.l) && (c.l === 'REDRAW' || (c.l === 'JUMP2' && c.d !== 'PRESS'));   // a map probe's facts are the file's: a jump leaves it current
   // each cell's law, in one phrase (printed in its row)
   const OUTCOME = (c) => (c.l === 'ORDER' ? 'the newer jump lands, the older writes nothing'
