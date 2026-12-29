@@ -53,6 +53,9 @@ fs.writeFileSync(LOGIN_SH, `#!/bin/sh\nPATH='${BIN}':/usr/bin:/bin; export PATH\
 const wt = path.join(ROOT, 'tree');
 for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) fs.cpSync(path.join(repo, f), path.join(wt, f), { recursive: true });
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+// five seconds and once more a minute after its start a hub writes one short line of its own into each running chat (src/server/jobs-wiring.js pushAcceptToLiveSessions). Where that moment falls into scene ④'s hold, the line goes first at the bound,
+// and behind a whole line a terminal cuts nothing: the message is heard, whole. Scene ④ is of a message that goes alone
+fs.writeFileSync(path.join(wt, 'data', 'settings.json'), J({ 'agents.jobNotify': false }));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(repo, 'package.json')).version)};\n`);
 { const f = path.join(wt, 'data/bin/chat-wrapper.js');   // THE SLOW START: the program loads, and does nothing for as long as the scene's file says; under zero it ends at once
   fs.writeFileSync(f, anchored(fs.readFileSync(f, 'utf8'), '#!/usr/bin/env node\n', `#!/usr/bin/env node\ntry { const ms = Number(require('fs').readFileSync(${J(HOLD)}, 'utf8')) || 0; if (ms < 0) process.exit(1); if (ms) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { }\n`, 'the slow start')); }
@@ -123,7 +126,7 @@ try {
   { const pg = await newPage('zh'), t = text(6000, 'D'), cwd = await start(pg, 'd', t, 24000);
     const u = await until(async () => { const x = await pg.ev(SEEN('D')); return x && x.lines.some((l) => l.includes('agent 还没有报告自己已就绪')) ? x : null; }, 40000), s = await until(async () => { const x = await pg.ev(SEEN('D')); return x && x.box.includes(t) && x.chip ? x : null; }, 30000); await sleep(500); await pg.shot('torn.png');
     check('at the bound the chat says that the message was passed on without its word', !!u, u && u.lines);
-    check('it arrived torn: nobody heard it, its one bubble says «not delivered», and the words are back in the box', heard(cwd).length === 0 && !!s && s.bubbles === 1 && s.chip === '未送达' && s.struck === false, s ? { ...s, box: s.box.length } : await pg.ev(SEEN('D'))); await pg.close(); }
+    check('it arrived torn: nobody heard it, its one bubble says «not delivered», and the words are back in the box', heard(cwd).length === 0 && !!s && s.bubbles === 1 && s.chip === '未送达' && s.struck === false, { heard: heard(cwd).map((x) => x.length), ...(s ? { ...s, box: s.box.length } : await pg.ev(SEEN('D'))) }); await pg.close(); }
 
   console.log('⑤ a program that ends before it reads');
   { fs.writeFileSync(ENDS, '1'); const pg = await newPage('zh'), t = text(300, 'E'), cwd = await start(pg, 'e', t, 0); const s = await until(async () => { const x = await pg.ev(SEEN('E')); return x && x.chip ? x : null; }, 30000); await sleep(1500); await pg.shot('unread.png'); const now = await pg.ev(SEEN('E')); fs.unlinkSync(ENDS);
