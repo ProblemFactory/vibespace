@@ -25,6 +25,18 @@ export const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN);
 export const tool = (dir, name, text) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 }); };
 for (const n of ['fusermount', 'fusermount3']) tool(BIN, n, '[ "$1" = -u ] && [ -e "$2/.mounted" ] && [ ! -e "$2.busy" ] && rm -f "$2/.mounted"');
 tool(BIN, 'umount', '[ -e "$1/.mounted" ] && [ ! -e "$1.busy" ] && rm -f "$1/.mounted"'); tool(BIN, 'sleep', 'exec /bin/sleep 0.05'); tool(BIN, 'mount', 'if [ "$(uname -s)" = Darwin ]; then echo "/dev/disk1 on / (apfs, local)"; k="(nfs, nodev)"; else echo "/dev/root on / type ext4 (rw)"; k="type fuse (rw)"; fi; for d in "$HOME"/vibespace-remote/*; do [ -e "$d/.mounted" ] && { s=; IFS= read -r s < "$d/.mounted"; printf "%s\\n" "$s on $d $k"; }; done; exit 0');   // (what stands there says whose it is; the table of a Mac has another form; asked some hundred times, so it starts one program and no more)
+/** the shells that are here, each by its words */
+export const SHELLS = [['sh'], ['dash'], ['bash'], ['busybox', 'sh'], ['zsh', '--emulate', 'sh']].filter(([c, ...a]) => { const r = spawnSync(c, [...a, '-c', 'echo up'], { encoding: 'utf8' }); return r.status === 0 && r.stdout === 'up\n'; });
+/** What stands before a script under one of them, '' for a shell that asks the PATH. A busybox may be built to run its own mount, ps and sleep before any on the PATH (Debian's and Ubuntu's are; 2026-12-29: a machine without
+ *  busybox had read these legs green): it never asks a stand-in there, but looks for a function first, so it is given each stand-in as one. `dirs`: where they lie, the first wins */
+const own = new Map();
+export const standIns = (sh, dirs) => {
+  const k = sh.join(' '), names = ['mount', 'ps', 'uname', 'sleep 0'];
+  if (!own.has(k)) { const d = path.join(ROOT, 'asks-the-path'); for (const n of names) tool(d, n.split(' ')[0], 'echo asked'); const r = spawnSync(sh[0], [...sh.slice(1), '-c', names.join('; ')], { encoding: 'utf8', env: { HOME: ROOT, PATH: `${d}:${process.env.PATH}` } }); own.set(k, r.stdout !== 'asked\n'.repeat(names.length)); }
+  if (!own.get(k)) return '';
+  const at = new Map(); for (const d of dirs) if (fs.existsSync(d)) for (const n of fs.readdirSync(d)) if (!at.has(n) && fs.statSync(path.join(d, n)).mode & 0o100) at.set(n, path.join(d, n));
+  return [...at].map(([n, f]) => `${n}() { '${f}' "$@"; }; `).join('');
+};
 // the tunnel's own check, and the question whether an address still leads to this hub: it is asked with the pass on the input
 tool(BIN, 'curl', 'printf "%s\\n" "$*" >> "$HOME/curls"; case "$*" in *PROPFIND*) cat >> "$HOME/asked-with"; cat "$HOME/leads" 2>/dev/null ;; esac; [ ! -e "$HOME/no-tunnel" ]');
 // its mount program: a cache folder named after its settings, what waits in that folder uploaded at the start, and a process that lives as long as the mount (`dies`: it ends and its mount stays in the table).

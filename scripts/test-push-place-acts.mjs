@@ -8,7 +8,7 @@
 import './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { untilFact } from './lib/disk-answers.mjs';
-import { ROOT, PP, MW, MachineMounts, BIN, tool, quiet, machine, ends } from './lib/push-machine.mjs';
+import { ROOT, PP, MW, MachineMounts, BIN, SHELLS as shells, standIns, tool, quiet, machine, ends } from './lib/push-machine.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,8 +38,8 @@ const { ok, report } = checker(), J = JSON.stringify;
 }
 {
   console.log('② THE SCRIPTS, UNDER EVERY SHELL HERE');
-  const shells = [['sh'], ['dash'], ['bash'], ['busybox', 'sh'], ['zsh', '--emulate', 'sh']].filter(([c, ...a]) => { const r = spawnSync(c, [...a, '-c', 'echo up'], { encoding: 'utf8' }); return r.status === 0 && r.stdout === 'up\n'; }), bad = [];
-  const run = ([c, ...a], script, args, home = ROOT) => { const r = spawnSync(c, [...a, '-c', script, 'sh', ...args], { encoding: 'utf8', env: { HOME: home, PATH: `${home}/tools:${BIN}:${process.env.PATH}` } }); return { code: r.status, stdout: r.stdout, stderr: r.stderr }; };
+  const bad = [];
+  const run = ([c, ...a], script, args, home = ROOT) => { const dirs = [`${home}/tools`, BIN], r = spawnSync(c, [...a, '-c', standIns([c, ...a], dirs) + script, 'sh', ...args], { encoding: 'utf8', env: { HOME: home, PATH: [...dirs, process.env.PATH].join(':') } }); return { code: r.status, stdout: r.stdout, stderr: r.stderr }; };
   const live = PP.placeOf(path.join(ROOT, 'live'), 'mm-0123abcd'), prog = spawn(process.execPath, ['-e', 'setInterval(() => { }, 1000)', '--', '--cache-dir', `${live}/cache`], { stdio: 'ignore' });   // a program that runs there
   shells.forEach((sh, i) => {
     const home = path.join(ROOT, `shell-${i}`), at = PP.placeOf(home, 'mm-0123abcd'), meta = path.join(at, 'cache/vfsMeta/vsdav{abcde}'); fs.mkdirSync(path.join(meta, 'a folder'), { recursive: true }); fs.writeFileSync(path.join(at, 'pass'), 'made up\n');

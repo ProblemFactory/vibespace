@@ -9,15 +9,15 @@
 // The whole road through the hub: test-push-place-point. The machine's stand-ins: scripts/lib/push-machine.mjs. Run: node scripts/test-push-place-table.mjs
 import './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
-import { ROOT, PP, BIN, tool, ends } from './lib/push-machine.mjs';
+import { ROOT, PP, BIN, SHELLS as shells, standIns, tool, ends } from './lib/push-machine.mjs';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 const { ok, report } = checker(), J = JSON.stringify;
-const shells = [['sh'], ['dash'], ['bash'], ['busybox', 'sh'], ['zsh', '--emulate', 'sh']].filter(([c, ...a]) => { const r = spawnSync(c, [...a, '-c', 'echo up'], { encoding: 'utf8' }); return r.status === 0 && r.stdout === 'up\n'; }), bad = [];
+const bad = [];
 // that machine's list of programs is this suite's own word, one line for each and the asking shell's: the real one costs a walk over every program here, some hundred times (test-push-place-point asks the real one)
 const LIST = path.join(ROOT, 'list'), running = (...lines) => fs.writeFileSync(path.join(LIST, 'programs'), lines.map((l) => `its-program ${l}\n`).join('')); tool(LIST, 'ps', `echo 'sh -c a script'; while IFS= read -r x; do printf '%s\\n' "$x"; done < '${LIST}/programs'`);
-const run = ([c, ...a], script, args, home) => { const r = spawnSync(c, [...a, '-c', script, 'sh', ...args], { encoding: 'utf8', env: { HOME: home, PATH: `${home}/tools:${LIST}:${BIN}:${process.env.PATH}` } }); return { code: r.status, stdout: r.stdout, stderr: r.stderr }; };
+const run = ([c, ...a], script, args, home) => { const dirs = [`${home}/tools`, LIST, BIN], r = spawnSync(c, [...a, '-c', standIns([c, ...a], dirs) + script, 'sh', ...args], { encoding: 'utf8', env: { HOME: home, PATH: [...dirs, process.env.PATH].join(':') } }); return { code: r.status, stdout: r.stdout, stderr: r.stderr }; };
 const UP = PP.UP.replace('-ge 10', '-ge 2');   // (a wait that ends in «not»: three looks tell what ten do)
 const live = PP.placeOf(path.join(ROOT, 'live'), 'mm-0123abcd'), young = PP.placeOf(path.join(ROOT, 'young'), 'mm-0123abcd'), ran = [live, young].map((p) => `vsdav: /elsewhere --cache-dir ${p}/cache`);   // the programs of two places that run: one with its cache folder, one that has made none
 shells.forEach((sh, i) => { running(...ran);   // (the words as they were, RED, under the first shell alone: they are no words of this tree)
