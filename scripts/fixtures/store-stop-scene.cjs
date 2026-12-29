@@ -45,8 +45,9 @@ const port = { on: (ev, fn) => parentPort.on(ev, ev !== 'message' ? fn : (m) => 
 }), postMessage: (x) => (posts ? posts.push(x) : parentPort.postMessage(x)) };
 require(${J(path.join(REPO, 'src/store-writer-worker.js'))}).serve(port, OWN, fsx);
 `;
-// the helper: steps [{ files: { name: text }, events: ['begin a.json 2'], never: [name], lift: [name] }] — a step is over when its files hold their text and
-// its events have come: what is missing then is written down, its holds are lifted (`after` ms later, where the step says so). `never` = what cannot come in
+// the helper: steps [{ files: { name: text }, events: ['begin a.json 2'], stood, never: [name], lift: [name] }] — a step is over when its files hold their text
+// and its events have come; with `stood`, when after that the exit STANDS WAITING on what hangs, too (a file on disk says nothing of it: its writer may not have
+// looked yet). What is missing then is written down, its holds are lifted. `never` = what cannot come in
 // a red while the hold stands, however long: it is waited for a moment (NEVER_MS), and only once everything else of the step is there
 const NEVER_MS = 700;
 const HELPER = `const { workerData: d } = require('worker_threads'); const fs = require('fs'), P = require('path'); const Z = new Int32Array(new SharedArrayBuffer(4));
@@ -55,11 +56,13 @@ const read = (n) => { try { return fs.readFileSync(P.join(d.dir, n), 'utf8'); } 
 const missing = (s) => [...Object.keys(s.files || {}).filter((n) => read(n) !== s.files[n]), ...(s.events || []).filter((e) => { const [ev, name, n = 1] = e.split(' '); return (read('events') || '').split('\\n').filter((l) => l === ev + ' ' + name).length < Number(n); })];
 const wait = (more, ms) => { const t0 = Date.now(); while (more() && Date.now() - t0 < ms) Atomics.wait(Z, 0, 0, 5); };
 const out = [];
-for (const s of d.steps) { const never = new Set(s.never || []); wait(() => missing(s).some((n) => !never.has(n)), ${PATIENCE}); if (never.size) wait(() => missing(s).length, ${NEVER_MS}); out.push(missing(s)); if (s.after) Atomics.wait(Z, 0, 0, s.after); fs.writeFileSync(P.join(d.dir, 'steps'), JSON.stringify(out)); for (const n of s.lift) fs.unlinkSync(P.join(d.dir, 'hold-' + n)); }`;
+for (const s of d.steps) { const never = new Set(s.never || []); wait(() => missing(s).some((n) => !never.has(n)), ${PATIENCE}); if (s.stood) wait(() => !Atomics.load(new Int32Array(d.stood), 0), ${PATIENCE}); if (never.size) wait(() => missing(s).length, ${NEVER_MS}); out.push(missing(s)); fs.writeFileSync(P.join(d.dir, 'steps'), JSON.stringify(out)); for (const n of s.lift) fs.unlinkSync(P.join(d.dir, 'hold-' + n)); }`;
 
 /** one stop. `hang` = the files held; `slow`, `lifts`, `fail`, `waits`, `die` = the stand-in's others; `speed` = the writer's clock against the wall;
  *  `late` = the files whose write is meant to outlast the writer's second though nothing holds it (it waits for another's), and from which one on; `starts` = ms every thread of
  *  the writer sleeps before it hears anything: a machine that starts threads late;
+ *  `dawdles` = the exit is slow to look on once a write that nothing holds is answered: { ms }, or { behind, until }: behind that file's answer, until that
+ *  other's stands too;
  *  `stands` = { at, files, gone, never }: that clock stands `at` ms behind the stop's begin until these files are on disk and those gone (`never`: in a red
  *  they do not come: a moment of the wall in which nothing healthy is out); `signal` = the
  *  signal came so many ms (of that clock) before the exit began; `between` = a file whose write in flight ends before the last pass begins (what
@@ -67,22 +70,31 @@ for (const s of d.steps) { const never = new Set(s.never || []); wait(() => miss
  *  `settled` = the changes on disk before anything hangs; `before` = the
  *  changes made while the hub serves (in flight when it stops); `owed` = those the stop finds; `again` = how often a landing changes its file
  *  once more; `removal` = a file whose removal is out when the stop begins; `steps` for the helper */
-const stop = async (dir, SWx, { hang = [], slow = {}, lifts = {}, waits = {}, die = [], late = {}, starts = 0, speed = 10, stands = null, signal = 0, between = null, fail = {}, settled = [], before = [], owed, steps, graceMs = 90000, removal = null, again = 0 }) => {
+const stop = async (dir, SWx, { hang = [], slow = {}, lifts = {}, waits = {}, die = [], late = {}, starts = 0, dawdles = null, speed = 10, stands = null, signal = 0, between = null, fail = {}, settled = [], before = [], owed, steps, graceMs = 90000, removal = null, again = 0 }) => {
   const at = (n) => path.join(dir, n), said = [], STAND = at('stand.cjs'); fs.writeFileSync(STAND, STAND_TEXT);
   for (const [word, of] of Object.entries({ 'slow-': slow, 'lifts-': lifts, 'fail-': fail })) for (const n of Object.keys(of)) fs.writeFileSync(at(word + n), String(of[n]));
   for (const n of Object.keys(waits)) fs.writeFileSync(at('waits-' + n), J(waits[n])); for (const n of die) fs.writeFileSync(at('die-' + n), '1');
   // every thread the writer starts, as the writer knows it: what it was given (posted) against its count of answers (its cells)
-  const clk = new Int32Array(new SharedArrayBuffer(4)), out = new Set(), given = new Map();
+  const clk = new Int32Array(new SharedArrayBuffer(4)), stood = new Int32Array(new SharedArrayBuffer(4)), out = new Set(), given = new Map(); let fresh = false;   // fresh: a healthy job was given out since the exit last looked with none out
   WT.Worker = class extends Worker {
     constructor(file, o = {}) { const mine = file === STAND; super(file, mine ? { ...o, workerData: { ...o.workerData, clk: clk.buffer, starts } } : o); if (mine) { this.cells = new Int32Array(o.workerData.sab); this.jobs = []; out.add(this); this.once('exit', () => out.delete(this)); } }
-    postMessage(m, ...a) { if (this.jobs && m && m.file) { const n = path.basename(m.file); this.jobs.push(n); given.set(n, (given.get(n) || 0) + 1); } return super.postMessage(m, ...a); }
+    postMessage(m, ...a) { if (this.jobs && m && m.file) { const n = path.basename(m.file); this.jobs.push(n); Atomics.store(stood, 0, 0); if (!held(n)) fresh = true; given.set(n, (given.get(n) || 0) + 1); } return super.postMessage(m, ...a); }
     terminate() { out.delete(this); return super.terminate(); }
   };
   const flying = () => [...out].flatMap((t) => t.jobs.slice(Atomics.load(t.cells, 1)));
   const held = (n) => n in slow || given.get(n) >= late[n] || die.includes(n) || fs.existsSync(at('hold-' + n));   // meant to take its time
+  // the exit stands: it waits on the cells of a thread whose job is held, and nothing healthy is out. So from there to the next job it gives out
+  const realWait = Atomics.wait;
+  Atomics.wait = (ia, ...a) => { if ([...out].some((t) => t.cells.buffer === ia.buffer && t.jobs.slice(Atomics.load(t.cells, 1)).some(held)) && flying().every(held)) Atomics.store(stood, 0, 1); return realWait(ia, ...a); };
   // the clock: the wall's, times `speed`, while nothing healthy is out (`stands` as said above)
   let began = null, v = 0, last = performance.now(), wasOut = false, over = !stands, idle = 0, since = null;
+  const dawdle = () => {
+    const Z = new Int32Array(new SharedArrayBuffer(4)), t0 = Date.now(); if (dawdles.ms) realWait(Z, 0, 0, dawdles.ms);
+    if (dawdles.until && given.has(dawdles.behind)) while (flying().includes(dawdles.until) && Date.now() - t0 < PATIENCE) realWait(Z, 0, 0, 5);
+    last = performance.now();
+  };
   const clock = () => {
+    if (dawdles && fresh && flying().every(held)) { fresh = false; dawdle(); }
     const t = performance.now(); let healthy = flying().some((n) => !held(n)); since = healthy ? since ?? t : null; if (healthy && t - since > PATIENCE) healthy = false;   // (a thread that never answers is the scene's end, not its hang)
     let d = healthy || wasOut ? 0 : (t - last) * speed;
     if (!over && began !== null && v + d > began + stands.at) {
@@ -92,7 +104,7 @@ const stop = async (dir, SWx, { hang = [], slow = {}, lifts = {}, waits = {}, di
     last = t; wasOut = healthy; v += d; Atomics.store(clk, 0, Math.floor(v)); return v;
   };
   const w = SWx.create({ log: { warn: (l) => said.push(String(l)) }, workerPath: STAND, graceMs, now: clock });
-  const go = new SharedArrayBuffer(4), helper = new Worker(HELPER, { eval: true, workerData: { go, dir, steps } });
+  const go = new SharedArrayBuffer(4), helper = new Worker(HELPER, { eval: true, workerData: { go, dir, steps, stood: stood.buffer } });
   let more = again; const change = ([n, text, o = {}]) => w.dirty(at(n), { name: n, produce: () => { if (o.mark) fs.writeFileSync(at(o.mark), '1'); return o.append ? { append: text } : text + (again ? more : ''); }, debounceMs: 0, ...(again ? { onWritten: (good) => { if (good && more > 0) { more--; change([n, text, o]); } } } : {}), ...(o.asks ? { onWritten: () => { asked.push(...w.flushSync([at(o.asks)]).left.map((x) => x.why)); fs.writeFileSync(at('asked'), '1'); } } : {}), ...o.opts }), asked = [];
   try {
     await new Promise((r, j) => { helper.once('online', r); helper.once('error', j); });
@@ -112,7 +124,7 @@ const stop = async (dir, SWx, { hang = [], slow = {}, lifts = {}, waits = {}, di
     const last = w.exitFlush({ debtMs: 0 }); fs.writeFileSync(at('over'), '1');
     const files = Object.fromEntries([...before, ...owed].map(([n]) => [n, read(at(n))]));
     return { missing: JSON.parse(read(at('steps')) || '[]'), atFirst, left: last.all.left.map((x) => x.name), files, events: events(), asked, removed, there: removal ? fs.existsSync(at(removal)) : null, line: said.filter((l) => l.startsWith('[store-write] exit')).join(' | '), waits: said.filter((l) => / pass.* waited /.test(l)).map((l) => l.replace(/\d+\.\d s/, 'N s')) };
-  } finally { WT.Worker = Worker; try { w.stop(); } catch { } try { await helper.terminate(); } catch { } }
+  } finally { WT.Worker = Worker; Atomics.wait = realWait; try { w.stop(); } catch { } try { await helper.terminate(); } catch { } }
 };
 if (parentPort && workerData && workerData.scene) stop(workerData.dir, require(workerData.writer), workerData.scene).then((r) => parentPort.postMessage(r), (e) => parentPort.postMessage({ error: String((e && e.stack) || e) }));
 module.exports = { stop };

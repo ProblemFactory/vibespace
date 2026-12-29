@@ -82,12 +82,12 @@ try {
   });
 
   part('② a person\'s act hangs in the first pass', async (tell) => {
-    const scene = { hang: ['hung-act.json'], owed: [['hung-act.json', 'h', act], ['big-act.json', 'b'.repeat(4000), act], ['list.json', 'l'], ['told.json', 't', answers]], graceMs: 30000, stands: { at: 5000, files: ['big-act.json', 'told.json'] }, steps: [{ files: { 'big-act.json': 'b'.repeat(4000), 'list.json': 'l', 'told.json': 't' }, lift: ['hung-act.json'] }] };   // `stands`: the third is over once the healthy two are on disk, however long that took
+    const scene = { hang: ['hung-act.json'], owed: [['hung-act.json', 'h', act], ['big-act.json', 'b'.repeat(4000), act], ['list.json', 'l'], ['told.json', 't', answers]], graceMs: 30000, stands: { at: 5000, files: ['big-act.json', 'told.json'] }, steps: [{ files: { 'big-act.json': 'b'.repeat(4000), 'list.json': 'l', 'told.json': 't' }, stood: true, lift: ['hung-act.json'] }] };   // `stands`: the third is over once the healthy two are on disk, however long that took
     const brief = (r) => ({ waits: r.waits, missing: r.missing, atFirst: r.atFirst, left: r.left, hung: r.files['hung-act.json'], line: r.line });
     const gIs = stop(PRODUCT, 'two', scene);
     const idleIs = stop(copy('rest-waits', '&& oneOfTheRest()) continue;', '&& false) continue;'), 'two-idle', { ...scene, stands: { ...scene.stands, never: true } });
     // it lands within the third, changed meanwhile: its newest state is on disk before the first pass is over, before the rest of its queue
-    const backIs = stop(PRODUCT, 'two-back', { hang: ['hung-act.json'], before: [['hung-act.json', 'h1', act]], owed: [['hung-act.json', 'h2', act], ['list.json', 'l'], ['told.json', 't', answers]], stands: { at: 5000, gone: ['hold-hung-act.json'] }, steps: [{ files: { 'told.json': 't' }, lift: ['hung-act.json'] }] });
+    const backIs = stop(PRODUCT, 'two-back', { hang: ['hung-act.json'], before: [['hung-act.json', 'h1', act]], owed: [['hung-act.json', 'h2', act], ['list.json', 'l'], ['told.json', 't', answers]], stands: { at: 5000, gone: ['hold-hung-act.json'] }, steps: [{ files: { 'told.json': 't' }, stood: true, lift: ['hung-act.json'] }] });
     const lateIs = stop(PRODUCT, 'two-late', { ...scene, starts: 400 });   // every thread of the writer starts four of its seconds late
     const rIs = stop(copy('first-no-bound', 'const until = exited ? Infinity : (exitFrom != null ? exitFrom : t0) + syncBound,', 'const until = Infinity,'), 'two-red', never(scene, ['list.json']));
     // the signal came a whole third before the exit began: the first pass has nothing left to wait
@@ -131,15 +131,20 @@ try {
   part('③ more writes hang than a lane may set aside', async (tell) => {
     const LIMIT = ['EXIT_ASIDE_MAX = 8;', 'EXIT_ASIDE_MAX = 1;'], few = anchored(SRC, ...LIMIT, 'one-aside');
     const scene = { hang: ['h1.json', 'h2.json'], owed: [['h1.json', '1'], ['h2.json', '22'], ['list.json', 'l'.repeat(50)], ['told.json', 't', answers], ['log.txt', 'x\n', log]],
-      steps: [{ files: { 'told.json': 't', 'log.txt': 'x\n' }, lift: ['h2.json'] }, { files: { 'list.json': 'l'.repeat(50) }, lift: ['h1.json'] }] };
+      steps: [{ files: { 'told.json': 't', 'log.txt': 'x\n' }, stood: true, lift: ['h2.json'] },   // two hang by then, and the exit stands before them
+         { files: { 'list.json': 'l'.repeat(50) }, lift: ['h1.json'] }] };
     const gIs = stop(M.write('src/store-writer.js', few, 'one-aside'), 'three', scene);
-    const rIs = stop(M.write('src/store-writer.js', anchored(few, 'while (!cells.some(jobEnded)) {', 'while (!jobEnded(cells[0])) {', 'one-after-other'), 'one-after-other'), 'three-red', never(scene, [], ['list.json']));
-    const other = { ...scene, steps: [{ files: { 'told.json': 't', 'log.txt': 'x\n' }, lift: ['h1.json'] }, { files: { 'list.json': 'l'.repeat(50) }, lift: ['h2.json'] }] };
+    const ONE_AFTER = M.write('src/store-writer.js', anchored(few, 'while (!cells.some(jobEnded)) {', 'while (!jobEnded(cells[0])) {', 'one-after-other'), 'one-after-other'), rIs = stop(ONE_AFTER, 'three-red', never(scene, [], ['list.json']));
+    // the two orders, each on purpose: an exit that is late to look finds both hanging still, for the step waits until it stands before them; where the second had ended by then, there is nothing to stand behind, and the copy cannot be told
+    const early = { ...scene, steps: [{ ...scene.steps[0], stood: false }, scene.steps[1]], dawdles: { behind: 'log.txt', until: 'h2.json' } };
+    const rlIs = stop(ONE_AFTER, 'three-red-late', { ...never(scene, [], ['list.json']), dawdles: { ms: 200 } }), reIs = stop(ONE_AFTER, 'three-red-early', early);
+    const other = { ...scene, steps: [{ files: { 'told.json': 't', 'log.txt': 'x\n' }, stood: true, lift: ['h1.json'] }, { files: { 'list.json': 'l'.repeat(50) }, lift: ['h2.json'] }] };
     const g2Is = stop(M.write('src/store-writer.js', few, 'one-aside'), 'three-b', other);
     const r2Is = stop(M.write('src/store-writer.js', anchored(few, 'else if (!l.inflight.unlink || behind(l)) free(l); }', 'else if (!stuck.has(l)) free(l); }', 'stuck-for-good'), 'stuck-for-good'), 'three-b-red', never(other, [], ['list.json']));
-    const [g, r, g2, r2] = await Promise.all([gIs, rIs, g2Is, r2Is]);
+    const [g, r, g2, r2, rl, re] = await Promise.all([gIs, rIs, g2Is, r2Is, rlIs, reIs]);
     tell(J(g.missing) === '[[],[]]' && g.left.length === 0 && g.files['h1.json'] === '1', '③ with one lane stuck the other lanes\' files were written; the second hung write ended first, and the lane went on while the first still hung', g);
     tell(J(r.missing) === J([[], ['list.json']]), '③ RED (one after the other): the lane stood behind the first though the second had ended', r);
+    tell(J(rl.missing) === J([[], ['list.json']]) && J(re.missing) === '[[],[]]', '③ …the same RED where the exit comes to its wait late, for the second is let go only once the exit stands before both; let go before that, there is nothing to stand behind and the copy goes free', { rl, re });
     tell(J(g2.missing) === '[[],[]]' && g2.left.length === 0 && g2.files['h2.json'] === '22', '③ the one set aside ended first: its place is free, the lane\'s own hung write goes there and the lane goes on', g2);
     tell(J(r2.missing) === J([[], ['list.json']]), '③ RED (a lane once stuck stays so): it stood though a place had come free', r2);
   });
@@ -180,7 +185,7 @@ try {
   part('⑥ what cannot be made again goes first when a lane comes free', async (tell) => {
     const few = anchored(SRC, 'EXIT_ASIDE_MAX = 8;', 'EXIT_ASIDE_MAX = 1;', 'one-aside'), a2 = (t) => ['act.json', t, act];
     // the act wrote before (its lane is known: it stays owed behind its stuck lane), the list never did (its job is made, and stands there first)
-    const scene = { settled: [a2('0')], hang: ['h1.json', 'h2.json'], owed: [['h1.json', '1', act], ['h2.json', '22', act], a2('a'), ['list.json', 'l', { mark: 'list-made' }]], graceMs: 3000, steps: [{ files: { 'list-made': '1' }, after: 150, lift: ['h2.json', 'h1.json'] }] };
+    const scene = { settled: [a2('0')], hang: ['h1.json', 'h2.json'], owed: [['h1.json', '1', act], ['h2.json', '22', act], a2('a'), ['list.json', 'l', { mark: 'list-made' }]], graceMs: 3000, steps: [{ files: { 'list-made': '1' }, stood: true, lift: ['h2.json', 'h1.json'] }] };
     const order = (r) => r.events.filter((e) => /^begin (act|list)\.json$/.test(e)).slice(1).map((e) => e.split(' ')[1]).join(' ');
     const gIs = stop(M.write('src/store-writer.js', few, 'one-aside'), 'six', scene);
     const rIs = stop(M.write('src/store-writer.js', anchored(few, 'const turn = (s) => (s.rank === 0) === first;', 'const turn = () => first;', 'made-first'), 'made-first'), 'six-red', scene);
