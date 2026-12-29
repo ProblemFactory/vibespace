@@ -6952,6 +6952,7 @@ export default {
   "shown with {backend} — {why}": "通过 {backend} 显示 — {why}",
   "shown with {backend}": "通过 {backend} 显示",
   "About this window: {facts}": "关于这个窗口：{facts}",
+  "Opened before VibeSpace was updated. Close it and open it again to finish the update for this app.": "这个应用是在 VibeSpace 更新之前打开的。关掉再重新打开，它的更新才算完成。",
   "Starting… {n} s": "正在启动… {n} 秒",
   "Starting…": "正在启动…",
   "Calculator (GNOME)": "计算器（GNOME）",

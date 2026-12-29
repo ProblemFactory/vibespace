@@ -7,9 +7,10 @@
  * `bridgeOf(ctx)`; this module owns the protocol — its client→server classifier and its byte pump. It is ONE line in
  * src/server/stream-relays.js; the bridge asks that registry by the target's `kind` and spells no kind.
  * A relay row: { STREAM_KIND, serverName, maxMessageBytes, netem, bridgeOf(ctx) → (a) => void }, where `a` =
- * { ws, id, port, viewerId, netem, req }.
+ * { ws, id, at, viewerId, netem, req } — `at` = where the picture server listens: its socket file, or a port of 127.0.0.1.
  */
 const net = require('net');
+const PA = require('../sock-path.js'); // the picture's address in its three spellings
 const RS = require('./rfb-signin.js'); // lane desktop-vnc-remember: the hub answers a machine's sign-in itself (a remembered row)
 
 const RFB_MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
@@ -149,7 +150,7 @@ function rfbInputSieve({ onDesktopSize = null } = {}) {
 function bridgeOf(ctx) {
   const { BLOCKED_CLOSE, BLOCKED_REASON, ENDED_CLOSE, INPUT_REPORT_MS, KA, WS_HIGH_WATER, WS_LOW_WATER, closeCodeOf, closeOversize, closed, inputPolicy, lastClose, leaveOnCut, log, now, onDesktopSize, onInput, onViewerLeft, opened, pingMs, resolveTargetSafe, seatState, stats, takeSeat, upstreamWhy, viewers, wsOversize } = ctx;
   /** RFB over WebSocket (websockify semantics: binary frames ↔ raw TCP). */
-  function bridgeRfb(ws, id, port, viewerId = null, req = {}, signIn = null) {
+  function bridgeRfb(ws, id, at, viewerId = null, req = {}, signIn = null) {
     stats.opened++; opened(id);
     let sock = null;      // the TCP side — opened at once, or (x5) only while this viewer is not blocked
     let cutDone = false;  // x5: this socket was cut (it became blocked while connected) — it never reconnects upstream
@@ -192,9 +193,9 @@ function bridgeOf(ctx) {
       if (sock || cutDone || ws.readyState !== 1) return;
       let creds = null;
       if (signIn && !signInAsked) { signInAsked = true; try { creds = signIn.take(); } catch (e) { log.warn?.(`[desktop-stream] ${id}: the remembered sign-in could not be read — ${(e && e.code) || 'error'}`); } }
-      const mine = sock = net.connect(port, '127.0.0.1');
+      const mine = sock = net.connect(PA.netOf(at));
       sock.setNoDelay(true); // a key's release no longer waits ~40 ms behind its press for the delayed ACK (Nagle)
-      log.log?.(`[desktop-stream] ${id}: bridge opened → 127.0.0.1:${port}${viewerId ? ` (viewer ${viewerId})` : ''}`);
+      log.log?.(`[desktop-stream] ${id}: bridge opened → ${PA.wordsOf(at)}${viewerId ? ` (viewer ${viewerId})` : ''}`);
       if (creds) {
         const kind = creds.auth;
         gate = RS.signInGate(creds, {
@@ -279,7 +280,7 @@ function bridgeOf(ctx) {
     ws.on('close', (code, reason) => { finish(`the browser closed, code ${code}${reason && reason.length ? ' ' + String(reason).slice(0, 60) : ''}`); try { sock?.destroy(); } catch { /* gone */ } });
     ws.on('error', (e) => { closedBy = closedBy || wsOversize(e, id, viewerId, 'rfb') || `browser socket error ${(e && e.code) || ''}`.trim(); try { sock?.destroy(); } catch { /* gone */ } });
   }
-  return (a) => bridgeRfb(a.ws, a.id, a.port, a.viewerId, a.req, a.signIn || null);
+  return (a) => bridgeRfb(a.ws, a.id, a.at, a.viewerId, a.req, a.signIn || null);
 }
 
 module.exports = { STREAM_KIND: 'rfb', serverName: 'VNC server', maxMessageBytes: RFB_MAX_MESSAGE_BYTES, netem: false, bridgeOf, RFB_MAX_MESSAGE_BYTES, RFB_INPUT_TYPES, RFB_FIXED_LEN, rfbInputSieve };

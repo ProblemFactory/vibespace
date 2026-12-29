@@ -145,7 +145,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   async function call(hostId, action, params = {}, { by = null } = {}) {
     if (!S.DESKTOP_SERVE_OPS.includes(action)) throw named('bad-request', `unknown desktop-serve op '${action}'`);
     let r;
-    if (isLocal(hostId)) r = await S.runDesktopServeOp(localOf(), action, params);
+    if (isLocal(hostId)) r = await S.runDesktopServeOp(localOf(), action, { ...params, picture: 'file' });   // this hub reaches the files of its own machine
     else {
       const who = DA.validBy(by) ? by : DA.byOfWho(params && params.by, 'system:desktop-access'), dm = await deviceOf(hostId, who);
       try { r = await dm.desktopServe(action, params, { by: who }); }

@@ -7,8 +7,9 @@
  * `bridgeOf(ctx)`; this module owns the protocol — its client→server classifier and its byte pump. It is ONE line in
  * src/server/stream-relays.js; the bridge asks that registry by the target's `kind` and spells no kind.
  * A relay row: { STREAM_KIND, serverName, maxMessageBytes, netem, bridgeOf(ctx) → (a) => void }, where `a` =
- * { ws, id, port, viewerId, netem, req }.
+ * { ws, id, at, viewerId, netem, req } — `at` = where the picture server listens: its socket file, or a port of 127.0.0.1.
  */
+const PA = require('../sock-path.js'); // the picture's address in its three spellings
 const zlib = require('zlib'); // r3: a brotli-compressed window announcement (xpra's second compressor) is read on its way down
 
 const XPRA_MAX_PACKET_BYTES = 16 * 1024 * 1024;
@@ -468,7 +469,7 @@ function bridgeOf(ctx) {
    * bridgeRfb; `netem` = { rttMs, kbps } | null. x5: the upstream exists only
    * while this viewer is not blocked (see `seats` above).
    */
-  function bridgeXpra(ws, id, port, viewerId = null, netem = null, req = {}) {
+  function bridgeXpra(ws, id, at, viewerId = null, netem = null, req = {}) {
     stats.opened++; opened(id);
     const openedAt = now();
     let lastInputReport = 0, down = 0, up = 0, closedBy = null, logged = false, dropped = 0, lastRefusal = null, oversized = false;
@@ -537,8 +538,8 @@ function bridgeOf(ctx) {
     const relayUp = (out) => { if (!answered) { if (helloUp) { owed.push(out); return; } helloUp = true; } stats.relayed++; if (q) q.up.send(out.length, () => sendUp(out)); else sendUp(out); };
     const openUpstream = (why) => {
       if (upstream || cutDone || ws.readyState !== 1) return;
-      upstream = new WebSocketClient(`ws://127.0.0.1:${port}/`, ['binary'], { perMessageDeflate: false, maxPayload: 64 * 1024 * 1024 });
-      log.log?.(`[desktop-stream] ${id}: bridge opened → ws://127.0.0.1:${port}/ (xpra)${viewerId ? ` (viewer ${viewerId})` : ''}${netem ? ` [netem rtt ${netem.rttMs} ms, ${netem.kbps || '∞'} kbps]` : ''}${why ? ` — ${why}` : ''}`);
+      upstream = new WebSocketClient(PA.wsUrlOf(at), ['binary'], { perMessageDeflate: false, maxPayload: 64 * 1024 * 1024 });
+      log.log?.(`[desktop-stream] ${id}: bridge opened → ${PA.wordsOf(at)} (xpra)${viewerId ? ` (viewer ${viewerId})` : ''}${netem ? ` [netem rtt ${netem.rttMs} ms, ${netem.kbps || '∞'} kbps]` : ''}${why ? ` — ${why}` : ''}`);
       upstream.on('message', (d, isBinary) => {
         const buf = isBinary ? d : Buffer.from(String(d));
         down += buf.length;
@@ -778,7 +779,7 @@ function bridgeOf(ctx) {
     ws.on('close', (code, reason) => { releaseDowns('the socket closed'); finish(`the browser closed, code ${code}${reason && reason.length ? ' ' + String(reason).slice(0, 60) : ''}`); try { upstream?.close(); } catch { /* gone */ } try { upstream?.terminate(); } catch { /* gone */ } });
     ws.on('error', (e) => { closedBy = closedBy || wsOversize(e, id, viewerId, 'xpra') || `browser socket error ${(e && e.code) || ''}`.trim(); try { upstream?.terminate(); } catch { /* gone */ } });
   }
-  return (a) => bridgeXpra(a.ws, a.id, a.port, a.viewerId, a.netem, a.req);
+  return (a) => bridgeXpra(a.ws, a.id, a.at, a.viewerId, a.netem, a.req);
 }
 
 module.exports = { rencodePlus, xpraFields, lz4Inflate, xpraBody, xpraWindowWatch, XPRA_WINDOW_TYPES, XPRA_POPUP_OPEN_MS, XPRA_POPUP_GAP_PX, XPRA_HOVER_REACH_PX, XPRA_SCOPE_ASK_MS, XPRA_TELL_QUIET_MS, PIN_OUTSIDE_MS, XPRA_SCOPED_INPUT, XPRA_CLIPBOARD_TYPES, XPRA_SEAT_PACKET, pinDesktopPacket, STREAM_KIND: 'xpra', serverName: 'xpra server', maxMessageBytes: XPRA_MAX_PACKET_BYTES, netem: true, bridgeOf, XPRA_MAX_PACKET_BYTES, XPRA_INPUT_TYPES, XPRA_WATCH_TYPES, XPRA_KEYMAP_TYPES, XPRA_KEYMAP_HOLD_BYTES, XPRA_DISPLAY_TYPES, XPRA_DISPLAY_HOLD_BYTES, XPRA_GEOMETRY_TYPES, XPRA_GEOMETRY_HOLD_BYTES, XPRA_HELLO_HOLD_BYTES, XPRA_HELD_KINDS, XPRA_LIFECYCLE_TYPES, XPRA_HEADER, XPRA_FLAGS_ENCODER, xpraPacketType, xpraStrings, xpraInputSieve };

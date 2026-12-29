@@ -972,7 +972,7 @@ await section('CONTROLS — the census can see', async () => {
   ok(sealCensus(dataDir.replace(/data$/, 'data-c1')) === 'GREEN' && sealCensus(dir3) === 'RED', 'CONTROL: the row\'s password NOT secret ⇒ integrations.json holds the plaintext — the seal census is RED (GREEN on the real row)');
   // (c) a relay that ignores the remembered sign-in ⇒ §3's viewer is asked
   const relaySrc = fs.readFileSync(path.join(repo, 'src/server/stream-relay-rfb.js'), 'utf8');
-  const pass1 = '  return (a) => bridgeRfb(a.ws, a.id, a.port, a.viewerId, a.req, a.signIn || null);\n';
+  const pass1 = '  return (a) => bridgeRfb(a.ws, a.id, a.at, a.viewerId, a.req, a.signIn || null);\n';
   ok(verdictOf(relaySrc.includes(pass1)), 'the relay\'s signIn hand-over line');
   const blindRelay = MUT.write('src/server/stream-relay-rfb.js', editAnchor(relaySrc, pass1, pass1.replace('a.signIn || null', 'null'), "src/server/stream-relay-rfb.js"), 'blind');
   const regsSrc = fs.readFileSync(path.join(repo, 'src/server/stream-relays.js'), 'utf8');

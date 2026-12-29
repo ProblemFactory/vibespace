@@ -6951,6 +6951,7 @@ export default {
   "shown with {backend} — {why}": "{backend} で表示 — {why}",
   "shown with {backend}": "{backend} で表示",
   "About this window: {facts}": "このウィンドウについて：{facts}",
+  "Opened before VibeSpace was updated. Close it and open it again to finish the update for this app.": "このアプリは VibeSpace の更新前に開かれました。閉じてもう一度開くと、このアプリの更新が完了します。",
   "Starting… {n} s": "起動中… {n} 秒",
   "Starting…": "起動中…",
   "Calculator (GNOME)": "電卓（GNOME）",

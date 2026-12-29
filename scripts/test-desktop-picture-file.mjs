@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+// scripts/test-desktop-picture-file.mjs — THE PICTURE OF A DESKTOP APP LISTENS AT A FILE OF ITS OWN (src/desktop-serve.js rule 3; the
+// folders: src/sock-path.js pictureRungs, its table in test-sock-path). The REAL machine keeper and the REAL bridge; the X display and
+// the picture servers are small programs of this suite that listen where they are told and answer as a VNC server does, so what is
+// asked here is asked of real processes, real sockets and the kernel's own tables — no X, no xpra (those: test-desktop-display).
+//   ① an app opened by the hub: its picture at a file (0700 folder), no port held by any of its processes; the view names no path;
+//     a Stop takes the file along, and only a file of the app's own name in that folder
+//   ② an app opened over the op: a hub that says it reaches files gets one; one that says nothing gets a port, its relaunch too
+//   ③ no folder, a server that never listens, a file held by another process: failed by name, and never a port instead
+//   ④ the next life of the hub adopts a file and a port side by side
+//   ⑤ a picture on a port is moved onto its file under the running app: the new server first, the record on disk, then the old one ended;
+//     a move that fails, a hub that does not move, a server that IS the display: nothing changes
+//   ⑥ the bridge dials the file, both kinds
+// Run: node scripts/test-desktop-picture-file.mjs
+import { scratch } from './scratch.mjs';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { mutantCopies } from './mutant-copy.mjs';
+import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
+import { listensOf } from './lib/listens-of.mjs';
+const require = createRequire(import.meta.url);
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const D = require('../src/desktop-display.js');
+const DS = require('../src/desktop-serve.js');
+const M = require('../src/desktop-apps.js');
+const PA = require('../src/sock-path.js');
+const WebSocket = require('ws');
+
+let pass = 0, fail = 0;
+const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${extra === undefined ? '' : ` — ${JSON.stringify(extra).slice(0, 900)}`}`); } };
+const { endKnown } = heldEnds((name, r) => ok(false, name, r));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, ms = 6000, step = 20) => { const t = Date.now() + ms; while (Date.now() < t) { const v = await fn(); if (v) return v; await sleep(step); } return null; };
+const root = scratch('picfile'); fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(root, { recursive: true });
+const MUT = mutantCopies('picfile', REPO);
+const src = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+function editAnchor(text, from, to, file) {
+  const n = text.split(from).length - 1;
+  if (n !== 1) ok(false, `ANCHOR (${file}): ${JSON.stringify(from).slice(0, 100)} — found ${n} times, wanted once`);
+  return text.replace(from, to);
+}
+
+// ── the stand-ins ──
+// a picture server: listens at the file or port it is handed and says a VNC server's first words; asked to end, it first writes down
+// what the keeper's record names at that instant (⑤ reads the order from it) and leaves its file behind, as x11vnc does
+const SERVER = path.join(root, 'picture.cjs');
+fs.writeFileSync(SERVER, `const net = require('net'), fs = require('fs'); const [, , at, record, seen] = process.argv;
+if (at !== 'nowhere') net.createServer((c) => { c.on('error', () => { }); c.end('RFB 003.008\\n'); }).listen(/^\\d+$/.test(at) ? { port: Number(at), host: '127.0.0.1' } : { path: at });
+process.on('SIGTERM', () => { try { if (record) fs.writeFileSync(seen, fs.readFileSync(record)); } catch { } process.exit(0); }); setInterval(() => { }, 1000);\n`);
+const born = [];   // every process of a scene, by its identity: ended at the end by it
+const keep = (c) => { born.push(idOf(c.pid)); return c; };
+const FAKE = ':4095';   // nothing listens there; no X call reaches it
+const asked = { ports: 0 };
+let how = {};           // what the next bring-up's server does: { at } = where it really listens
+const serve = (ctx, at, more = []) => D.spawnDetached(process.execPath, [SERVER, String(how.at || at.sock || at.port), ...more], { env: ctx.base || ctx.x11Env(FAKE), logFd: ctx.logFd, name: 'picture' }).spawned.then(keep);
+const placeOf = async (ctx) => (ctx.sock ? { sock: ctx.sock, port: null } : { sock: null, port: await ctx.freePort() });
+const display = {
+  ...D, xFilesRoot: root,
+  pictureFile: (o) => D.pictureFile({ ...o, env: { TMPDIR: root }, ...(how.noFolder ? { env: { TMPDIR: how.noFolder }, tmpBase: how.noFolder } : {}) }),
+  freePort: () => { asked.ports++; return D.freePort(); },
+  hostFacts: async () => ({ hostId: null, bins: { one: '/bin/true', two: '/bin/true' }, xpra: null, browsers: {}, office: { exec: null, path: null, program: null, confinement: null, modules: null }, at: Date.now() }),
+  RECIPES: Object.freeze({
+    'is-display': async (ctx) => { const at = await placeOf(ctx); const c = await serve(ctx, at); ctx.onPart('x', c, { display: FAKE, ...at, alsoServer: true }); return { display: FAKE, ...at, shared: false, wm: false }; },
+    'beside-display': async (ctx) => { const x = keep(await D.spawnDetached('sleep', ['600'], { env: ctx.base, logFd: ctx.logFd, name: 'x' }).spawned); ctx.onPart('x', x, { display: FAKE }); const at = await placeOf(ctx); const c = await serve(ctx, at, how.more); ctx.onPart('server', c, { ...at }); return { display: FAKE, ...at, shared: false, wm: false }; },
+  }),
+  PICTURE_BESIDE: Object.freeze({ 'beside-display': async (ctx) => { const at = await placeOf(ctx); return { at, child: await serve(ctx, at) }; } }),
+  waitForListen: (kind, at, o) => D.waitForListen(kind, at, { ...o, deadlineMs: 1500, stepMs: 20 }),
+  enumerateWindows: async () => ({ ok: true, why: null, windows: [] }), displaySize: async () => ({ ok: true, width: 1280, height: 800 }), applyWindowPlan: async () => ({ ok: true }),
+  waitForXftDpi: async () => ({ ok: true }), applyXResources: async () => ({ ok: true }),
+};
+const vnc = M.DISPLAY_BACKENDS.find((b) => b.id === 'vnc-display');
+const rung = (need, recipe) => Object.freeze([Object.freeze({ ...vnc, needs: Object.freeze([Object.freeze([need])]), recipes: Object.freeze({ [need]: recipe }), scales: true /* so an app can be relaunched */ })]);
+const IS = rung('one', 'is-display'), BESIDE = rung('two', 'beside-display');
+const ROWS = [{ id: 'app', label: 'An app', exec: '/bin/sleep', args: ['600'], category: 'app' }];
+const noApps = { catalogRows: () => [], refreshCatalog: async () => { }, witnessRows: () => [] };
+const said = [];
+const log = { log: (s) => said.push(String(s)), warn: (s) => said.push(String(s)), error: (s) => said.push(String(s)) };
+let worlds = 0;
+const install = (mod, dataDir, backends, extra = {}) => mod.install({ dataDir, env: () => ({ PATH: '/usr/bin:/bin', HOME: root }), display, backends, registryRows: ROWS, log, tickMs: 3600e3, apps: noApps, ...extra });
+const world = (backends, extra, mod = DS) => { const dataDir = path.join(root, `w${++worlds}`); return Object.assign(install(mod, dataDir, backends, extra), { dataDir }); };
+const settled = (ds, id) => until(() => { const r = ds.get(id); return r && r.state !== 'launching' ? r : null; });
+const recOf = (ds, id) => ds._store().apps[id];
+const pidsOf = (rec) => D.sessionCensus(Object.values(rec.pids).filter(Boolean), { fresh: true });
+const folder = path.join(root, `vs-pic-${process.getuid()}`);
+
+try {
+  console.log('① an app opened by the hub');
+  const a = world(IS);
+  const A = await settled(a, (await a.launch({ appId: 'app' })).id), ra = recOf(a, A.id);
+  ok(A.state === 'ready' && ra.sock === path.join(folder, `${A.id}.sock`) && ra.port === null && asked.ports === 0, 'ready with its picture at a file of its own name; no port was looked for', { state: A.state, err: A.lastError, sock: ra.sock, port: ra.port });
+  ok((fs.statSync(folder).mode & 0o777) === 0o700 && fs.statSync(ra.sock).isSocket(), 'the folder is the user\'s alone (0700)');
+  const la = listensOf(pidsOf(ra));
+  ok(la.tcp.length === 0 && la.unix.length === 1 && la.unix[0] === ra.sock, 'none of its processes listens on a port; one listens at that file', la);
+  ok(A.sock === true && !JSON.stringify(A).includes(ra.sock) && !JSON.stringify(a.listApps()).includes(ra.sock), 'the view says there is a file and never which');
+  ok(JSON.stringify(a.streamTarget(A.id)) === JSON.stringify({ kind: 'rfb', sock: ra.sock, backend: 'vnc-display' }), 'the bridge\'s target names the file and no port', a.streamTarget(A.id));
+  const fileA = ra.sock, other = path.join(folder, 'da-another.sock'), outside = path.join(root, `${A.id}.sock`);
+  fs.writeFileSync(other, ''); fs.writeFileSync(outside, '');
+  await a.stop(A.id, { why: 'user' });
+  ok(a.get(A.id).state === 'exited' && !fs.existsSync(fileA) && fs.existsSync(other), 'a Stop takes its file along and leaves the one beside it');
+  const wrongPath = async (mod) => { const w = world(IS, {}, mod); const r = await settled(w, (await w.launch({ appId: 'app' })).id); const real = recOf(w, r.id).sock; const away = path.join(root, `x-${r.id}.sock`); fs.writeFileSync(away, 'a person\'s'); recOf(w, r.id).sock = away; await w.stop(r.id, { why: 'user' }); fs.rmSync(real, { force: true }); return fs.existsSync(away); };
+  ok(await wrongPath(DS) === true, 'a record that names a file elsewhere: that file is not touched');
+  const loose = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), 'if (PA.isPictureFile(rec.sock, rec.id)) { try', 'if (true) { try', 'src/desktop-serve.js'), 'anyfile');
+  ok(await wrongPath(loose) === false, 'CONTROL: without that question the file a record names is removed, whatever it is');
+
+  console.log('② an app opened over the op');
+  const b = world(IS);
+  const op = async (ds, params) => { const r = await DS.runDesktopServeOp(ds, 'launch', { body: { appId: 'app' }, ...params }); return recOf(ds, (await settled(ds, r.app.id)).id); };
+  const bf = await op(b, { picture: 'file' });
+  ok(bf.state === 'ready' && !!bf.sock && bf.port === null && bf.picturePort === undefined, 'a hub that says it reaches files: a file', { sock: bf.sock, port: bf.port });
+  const n0 = asked.ports, bp = await op(b, {});
+  ok(bp.state === 'ready' && !bp.sock && bp.port > 0 && asked.ports === n0 + 1 && listensOf(pidsOf(bp)).tcp.length === 1 && b.streamTarget(bp.id).port === bp.port, 'a hub that says nothing can only dial a port: it gets one, as ever', { sock: bp.sock, port: bp.port });
+  const rl = await DS.runDesktopServeOp(b, 'relaunch', { id: bp.id, body: { scale: 1 } }), next = rl.ok ? recOf(b, (await settled(b, rl.app.id)).id) : {};
+  ok(rl.ok === true && next.id !== bp.id && next.state === 'ready' && !next.sock && next.port > 0, 'its relaunch gets a port as well: that hub still reaches the app', { rl: rl.error || rl.code, sock: next.sock, port: next.port });
+  const deaf = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), "      if (p.picture !== 'file') opts.picturePort = true;", '', 'src/desktop-serve.js'), 'deaf');
+  const c = world(IS, {}, deaf), cr = await deaf.runDesktopServeOp(c, 'launch', { body: { appId: 'app' } }), cp = recOf(c, (await settled(c, cr.app.id)).id);
+  ok(!!cp.sock && !cp.port, 'CONTROL: a keeper that does not listen for the word hands the older hub a file it cannot reach', { sock: !!cp.sock, port: cp.port });
+
+  console.log('③ failed by name, never a port instead');
+  const n1 = asked.ports, planted = path.join(root, 'planted'); fs.mkdirSync(planted); fs.writeFileSync(path.join(planted, `vs-pic-${process.getuid()}`), 'a file where the folder should be');
+  how = { noFolder: planted };
+  const e = world(BESIDE), E = await settled(e, (await e.launch({ appId: 'app' })).id);
+  ok(E.state === 'failed' && verdictOf(/^no folder for the app's picture could be used — .*not a directory.*then open the app again$/.test(E.lastError || '')) && Object.values(E.pids).every((p) => !p), 'no folder that holds: nothing was started, and the reason says which folder and what to do', { err: E.lastError, pids: E.pids });
+  how = { at: 'nowhere' };
+  const F = await settled(e, (await e.launch({ appId: 'app' })).id);
+  ok(F.state === 'failed' && verdictOf(/^picture server did not answer on \/.*\.sock within \d+ ms — .*update it, then open the app again$/.test(F.lastError || '')) && await until(() => Object.values(F.pids).filter(Boolean).every((p) => !D.pidAlive(p))) === true, 'a picture server that never listens there: the reason says so, and nothing of the app is left', { err: F.lastError });
+  how = {};
+  const stranger = net.createServer((s) => { s.on('error', () => { }); s.end('RFB 003.008\n'); });
+  const held = { ...display, RECIPES: Object.freeze({ 'is-display': async (ctx) => { await new Promise((r) => stranger.listen(ctx.sock, r)); how = { at: 'nowhere' }; const c1 = await serve(ctx, { sock: ctx.sock }); how = {}; ctx.onPart('x', c1, { display: FAKE, sock: ctx.sock, alsoServer: true }); return { display: FAKE, sock: ctx.sock, port: null, shared: false, wm: false }; } }) };
+  const g = world(IS, { display: held }), G = await settled(g, (await g.launch({ appId: 'app' })).id);
+  ok(G.state === 'failed' && verdictOf(/answered an RFB banner but the socket is not held by the picture server .* its file was taken by another process/.test(G.lastError || '')), 'another process listens at the file: never shown as this app\'s picture', { err: G.lastError });
+  await new Promise((r) => stranger.close(r));
+  ok(asked.ports === n1, 'in none of the three was a port looked for');
+
+  console.log('④ the next life of the hub');
+  const b2 = install(DS, b.dataDir, IS); await b2.adoptAll();
+  const af = b2.get(bf.id), live = recOf(b2, next.id);
+  ok(af.state === 'ready' && !!af.adoptedAt && recOf(b2, bf.id).sock === bf.sock && live.state === 'ready' && live.port > 0 && !!live.adoptedAt, 'the one at a file and the one on a port are both adopted, each where it listens', { file: af.state, err: af.lastError, port: live.state, perr: live.lastError });
+  for (const id of [bf.id, live.id]) await b2.stop(id, { why: 'user' });
+  ok(!fs.existsSync(bf.sock), 'a Stop in this life takes the file along too');
+
+  console.log('⑤ a picture on a port moves onto its file');
+  /** one app as an older release left it (a port, no word about it), then the next life of the hub */
+  const older = async ({ backends = BESIDE, mod = DS, move = true, before = null } = {}) => {
+    const seen = path.join(root, `seen-${worlds}.json`), w = world(backends, {}, mod);
+    how = { more: [path.join(w.dataDir, DS.STORE_FILE), seen] };
+    const r = await op(w, {}); how = {};
+    const file = path.join(w.dataDir, DS.STORE_FILE), disk = JSON.parse(fs.readFileSync(file, 'utf8')); delete disk.apps[r.id].picturePort; fs.writeFileSync(file, JSON.stringify(disk));
+    const was = { app: r.pids.app, x: r.pids.x, server: r.pids.server, port: r.port };
+    if (before) before();
+    const n = install(mod, w.dataDir, backends, move ? { movePictures: true } : {}); await n.adoptAll();
+    return { n, id: r.id, was, seen, rec: () => recOf(n, r.id) };
+  };
+  const m1 = await older(), r1 = m1.rec();
+  await until(() => r1.sock && !D.pidAlive(m1.was.server));
+  ok(r1.state === 'ready' && r1.sock === path.join(folder, `${m1.id}.sock`) && r1.port === null && r1.pids.server !== m1.was.server && D.listenerHeldBy(r1.sock, [r1.pids.server]) === r1.pids.server, 'moved: the record names the file and the new server, which holds it', { sock: r1.sock, port: r1.port, pids: r1.pids, was: m1.was });
+  ok(D.pidAlive(m1.was.app) && D.pidAlive(m1.was.x) && r1.pids.app === m1.was.app && r1.pids.x === m1.was.x && !D.pidAlive(m1.was.server) && listensOf(pidsOf(r1)).tcp.length === 0, 'the app and its display went on, the old server is gone, and no port is left');
+  const atEnd = fs.existsSync(m1.seen) ? JSON.parse(fs.readFileSync(m1.seen, 'utf8')).apps[m1.id] : null;
+  ok(!!atEnd && atEnd.sock === r1.sock && atEnd.port === null && atEnd.pids.server === r1.pids.server, 'as the old server was asked to end, the record ON DISK named the new one already: a hub that dies in between loses no picture', atEnd && { sock: atEnd.sock, port: atEnd.port });
+  process.kill(r1.pids.server, 'SIGKILL');
+  ok((await until(() => r1.state !== 'ready')) === true && verdictOf(/^picture server exited/.test(r1.lastError || '')), 'the moved server is watched like any other: its end is the app\'s failure, by name', { state: r1.state, err: r1.lastError });
+  const m2 = await older({ before: () => { how = { at: 'nowhere' }; } }), r2 = m2.rec();
+  await until(() => said.some((l) => l.includes(`${m2.id}: its picture stays on 127.0.0.1:${m2.was.port}`))); how = {};
+  ok(r2.state === 'ready' && r2.port === m2.was.port && !r2.sock && r2.pids.server === m2.was.server && [m2.was.app, m2.was.x, m2.was.server].every((p) => D.pidAlive(p)) && !fs.existsSync(path.join(folder, `${m2.id}.sock`)), 'a new server that never listens: the app keeps the picture it had, and it is said', { port: r2.port, sock: r2.sock });
+  await m2.n.stop(m2.id, { why: 'user' });
+  const m3 = await older({ move: false }), m4 = await older({ backends: IS }); await sleep(300);
+  ok(m3.rec().port === m3.was.port && !m3.rec().sock && D.pidAlive(m3.was.server) && m4.rec().port === m4.was.port && !m4.rec().sock && D.pidAlive(m4.was.server), 'a paired machine\'s keeper moves nothing (an older hub may be the one that shows it), and a server that IS the display stays as it is');
+  for (const w of [m3, m4]) await w.n.stop(w.id, { why: 'user' });
+  const m5 = await older(); const stopped = m5.n.stop(m5.id, { why: 'user' }); await stopped;   // pressed while the move is on its way
+  ok(m5.rec().state === 'exited' && (await until(() => !born.some((x) => x && D.sameProcess(x.pid, x.starttime) && D.environHas(x.pid, `${DS.SESSION_ENV}=${m5.id}`)))) === true, 'a Stop in the middle of a move: no server of either kind is left');
+  const early = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), "    const w = await display.waitForListen(rec.probe || 'rfb', pf.path,", "    process.kill(old.pid, 'SIGTERM');\n    const w = await display.waitForListen(rec.probe || 'rfb', pf.path,", 'src/desktop-serve.js'), 'early');
+  const m6 = await older({ mod: early }); await until(() => m6.rec().sock);
+  const tooSoon = fs.existsSync(m6.seen) ? JSON.parse(fs.readFileSync(m6.seen, 'utf8')).apps[m6.id] : null;
+  ok(!!tooSoon && !tooSoon.sock && tooSoon.port === m6.was.port, 'CONTROL: with the old server ended first, the record on disk still names the port nobody holds any more', tooSoon && { sock: tooSoon.sock, port: tooSoon.port });
+  await m6.n.stop(m6.id, { why: 'user' });
+
+  console.log('⑥ the bridge');
+  const S = require('../src/server/desktop-stream.js');
+  const vfile = path.join(root, 'v.sock'), xfile = path.join(root, 'x.sock');
+  const vsrv = net.createServer((s) => { s.on('error', () => { }); s.write('RFB 003.008\n'); }); await new Promise((r) => vsrv.listen(vfile, r));
+  const xhttp = http.createServer(), xwss = new WebSocket.Server({ server: xhttp }), heard = []; xwss.on('connection', (w) => w.on('message', (d) => { heard.push(Buffer.from(d)); w.send(Buffer.from('P\x10\0\0\0\0\0\x05hello')); })); await new Promise((r) => xhttp.listen(xfile, r));
+  const targets = { v: { kind: 'rfb', sock: vfile }, x: { kind: 'xpra', sock: xfile }, none: { kind: 'rfb' } };
+  const br = S.create({ auth: { requestAuthed: () => true }, resolveTarget: (id) => targets[id] || null, log });
+  const hub = http.createServer(); hub.on('upgrade', (q, s, h) => br.handleUpgrade(q, s, h, S.upgradeId(new URL(q.url, 'http://x').pathname))); await new Promise((r) => hub.listen(0, '127.0.0.1', r));
+  const view = (id, first) => new Promise((r) => { const w = new WebSocket(`ws://127.0.0.1:${hub.address().port}${S.streamPath(id)}?viewer=p-${id}`, ['binary']); const t = setTimeout(() => { w.terminate(); r({ timeout: true }); }, 4000); const end = (v) => { clearTimeout(t); try { w.terminate(); } catch { } r(v); }; w.on('open', () => { if (first) w.send(first); }); w.on('message', (d) => end({ got: Buffer.from(d).toString('latin1') })); w.on('unexpected-response', (q, res) => end({ status: res.statusCode })); w.on('error', () => { }); });
+  const vg = await view('v'); ok(vg.got === 'RFB 003.008\n', 'a VNC picture is relayed from its file', vg);
+  const hello = Buffer.concat([Buffer.from([0x50, 0x10, 0, 0, 0, 0, 0, 7]), Buffer.from([0xc3, 0x85]), Buffer.from('hello')]);
+  const xg = await view('x', hello); ok(gateOf(/hello/.test(xg.got || '')) && heard.length === 1, 'an xpra picture is relayed from its file, both ways', { xg, heard: heard.length });
+  ok((await view('none')).status === 404, 'a target with neither a file nor a port is no such display (404)');
+  const ep = br.streamEndpointFor(targets.v); ok(ep.local === true && ep.at === vfile && br.streamEndpointFor({ kind: 'rfb', port: 5901 }).at === 5901, 'the endpoint is the file, or the port of a picture from before', ep);
+  hub.close(); hub.closeAllConnections?.(); xwss.close(); xhttp.close(); vsrv.close();
+} catch (e) { ok(false, 'the suite ran to its end', { stack: e && e.stack }); }
+finally {
+  for (const id of born) if (id && D.sameProcess(id.pid, id.starttime)) endKnown(id, 'a stand-in of a scene', 'SIGKILL');
+  fs.rmSync(root, { recursive: true, force: true });
+}
+console.log(`${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

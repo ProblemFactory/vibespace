@@ -7,13 +7,14 @@
 // names, on the real server:
 //   §1 bring-up over POST /api/desktop/apps: the default ladder picks xpra
 //      (DA1), the record's facts, xpra's session files under the app's OWN
-//      dir (`--socket-dir`/`--sessions-dir`), NO unix socket anywhere
-//      (`--bind=none`), nothing under $HOME/.xpra;
-//   §2 THE BINDING CHECK: the xpra listener is bound to 127.0.0.1 only
-//      (/proc/net/tcp, no tcp6 row) and a raw TCP connect to this box's
-//      non-loopback address on that port is REFUSED while 127.0.0.1 answers —
-//      the raw port reaches a browser only through the relay; the product's
-//      own port (0.0.0.0) is the control;
+//      dir (`--socket-dir`/`--sessions-dir`), NO unix socket in it (its
+//      picture's one file lies in the pictures' folder), nothing under
+//      $HOME/.xpra;
+//   §2 THE BINDING CHECK: no process of the session listens on a port of any
+//      kind (the kernel's tables, read by what each process holds); xpra
+//      listens at ONE file, 0600 in a 0700 folder, held by its own pid, and a
+//      raw caller at the file is answered — the relay's own upstream; the
+//      product's own port (0.0.0.0) is the control;
 //   §3 relay auth on the real server: no cookie ⇒ 401, cookie + a foreign id
 //      ⇒ 404, cookie + the id ⇒ 101 and a REAL hello handshake through the
 //      relay (rencodeplus from the INSTALLED html5 client's rencode.js, loaded
@@ -49,8 +50,6 @@
 // Run: node scripts/test-desktop-xpra.mjs
 import { execSync, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
@@ -67,11 +66,13 @@ import { holdGroup, idOf } from './lib/ends-by-identity.mjs';
 import { heldEnds } from './lib/held-ends.mjs';
 import * as P from '../src/lib/xpra-proto.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { listensOf } from './lib/listens-of.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const D = require('../src/desktop-display.js');
 const L = require('../src/keeper-limits.js');
+const PA = require('../src/sock-path.js');
 const WebSocket = require('ws');
 const bin = (n) => D.binOnPath(n, { env: process.env });
 const XPRA = bin('xpra'), XAUTH = bin('xauth'), XVFB = bin('Xvfb'), XCLIP = bin('xclip');
@@ -217,7 +218,6 @@ const tcpListeners = (port) => { // /proc/net/tcp + tcp6 rows in LISTEN for this
   for (const f of ['/proc/net/tcp', '/proc/net/tcp6']) { let txt = ''; try { txt = fs.readFileSync(f, 'utf8'); } catch { continue; } for (const line of txt.split('\n').slice(1)) { const c = line.trim().split(/\s+/); if (c.length < 4) continue; const [addr, hexPort] = c[1].split(':'); if (parseInt(hexPort, 16) === port && c[3] === '0A') rows.push({ file: path.basename(f), addr }); } }
   return rows;
 };
-const tcpConnect = (host, port, ms = 3000) => new Promise((res) => { const s = net.connect({ host, port }); const t = setTimeout(() => { s.destroy(); res({ ok: false, why: 'timeout' }); }, ms); s.once('connect', () => { clearTimeout(t); s.destroy(); res({ ok: true }); }); s.once('error', (e) => { clearTimeout(t); res({ ok: false, why: e.code || e.message }); }); });
 
 check('worktree server boots (password auth on)', verdictOf(await waitServer()));
 check('an unauthenticated API call is refused 401 (the gate is real)', (await fetch(`${ORIGIN}/api/desktop/apps`)).status === 401);
@@ -234,33 +234,28 @@ try {
   A = await launch();
   check('POST /api/desktop/apps answers a launching record on xpra (stream xpra, probe http)', !!A && A.state === 'launching' && A.backend === 'xpra' && A.via === 'xpra' && A.recipe === 'xpra-seamless' && A.stream === 'xpra' && A.fallbackWhy === null, A);
   A = await ready(A.id);
-  console.log(`  ${A.label} ready ${Date.now() - t0} ms after POST: display ${A.display}, port ${A.port}, pids ${JSON.stringify(A.pids)}`);
+  console.log(`  ${A.label} ready ${Date.now() - t0} ms after POST: display ${A.display}, its picture ${A.sock ? 'at a file' : `on port ${A.port}`}, pids ${JSON.stringify(A.pids)}`);
   check('the record reaches ready: ONE xpra pid is x AND server (it owns the Xvfb and the socket), the app its own pid, no WM of ours, probe http', A.state === 'ready' && A.probe === 'http' && A.pids.x > 0 && A.pids.server === A.pids.x && A.pids.app > 0 && A.pids.app !== A.pids.x && A.pids.wm === null && A.readyAt > 0, A);
   check(`GET /api/desktop/apps/:id says backend ${A.backend}, wired ${A.wired}, stream ${A.stream} (the rung's table facts laid over the record)`, A.backend === 'xpra' && A.wired === true && A.stream === 'xpra', { backend: A.backend, wired: A.wired, stream: A.stream });
   const xdir = path.join(appDir(A.id), 'xpra');
   const xdirEntries = fs.existsSync(xdir) ? fs.readdirSync(xdir) : null;
   const unixSockets = xdirEntries ? xdirEntries.filter((f) => { try { return fs.statSync(path.join(xdir, f)).isSocket(); } catch { return false; } }) : [];
   check(`xpra's session files live under the app's OWN dir (${path.relative(wt, xdir)}: ${xdirEntries ? xdirEntries.join(', ') : 'missing'}) — the scratch socket dir, never ~/.xpra`, gateOf(Array.isArray(xdirEntries)) && gateOf(xdirEntries.some((f) => /server\.pid|\.log$|^:?\d+/.test(f))) && !fs.existsSync(path.join(home, '.xpra')), { entries: xdirEntries, homeXpra: fs.existsSync(path.join(home, '.xpra')) });
-  check(`--bind=none: NO unix socket anywhere (${unixSockets.length} in the session dir, ~/.xpra absent)`, unixSockets.length === 0 && !fs.existsSync(path.join(home, '.xpra')), unixSockets);
+  check(`NO unix socket among them (${unixSockets.length} in the session dir, ~/.xpra absent)`, unixSockets.length === 0 && !fs.existsSync(path.join(home, '.xpra')), unixSockets);
   check('the per-app Xauthority is the pinned file (non-empty) — xpra never wrote the real ~/.Xauthority', gateOf(fs.existsSync(path.join(appDir(A.id), 'Xauthority'))) && fs.statSync(path.join(appDir(A.id), 'Xauthority')).size > 0 && !fs.existsSync(path.join(home, '.Xauthority')));
 
   // ── §2 the binding check ──
-  console.log('§2 the binding check: the xpra port is loopback-only, the product port is the control');
-  const xrows = tcpListeners(A.port);
-  const srows = tcpListeners(PORT);
-  console.log(`  xpra :${A.port} listens on ${JSON.stringify(xrows)}; the server :${PORT} on ${JSON.stringify(srows)}`);
-  check(`the xpra listener is bound to 127.0.0.1 ONLY (${xrows.length} LISTEN row(s), every one 0100007F, none in tcp6)`, xrows.length >= 1 && verdictOf(xrows.every((r) => r.file === 'tcp' && r.addr === '0100007F')), xrows);
-  check('CONTROL: the product\'s own port is bound to every address (00000000 / ::) — the box CAN listen wide, xpra just does not', srows.length >= 1 && verdictOf(srows.some((r) => /^0{8}$|^0{32}$/.test(r.addr))), srows);
-  const outer = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal);
-  const loop = await tcpConnect('127.0.0.1', A.port);
-  check('a raw TCP connect to 127.0.0.1:<port> is answered (that is the relay\'s own upstream)', verdictOf(loop.ok), loop);
-  if (!outer) skip('a raw connect from a non-loopback address', 'this box has no non-loopback IPv4 address');
-  else {
-    const far = await tcpConnect(outer.address, A.port);
-    check(`a raw TCP connect to ${outer.address}:${A.port} (this box's non-loopback address) is REFUSED — without the relay the picture is unreachable (${far.why || 'connected'})`, !far.ok && (far.why === 'ECONNREFUSED' || far.why === 'timeout'), far);
-    const farSrv = await tcpConnect(outer.address, PORT);
-    check(`CONTROL: the same connect to the product's port ${PORT} is answered`, verdictOf(farSrv.ok), farSrv);
-  }
+  console.log('§2 the binding check: no port at all, one file; the product port is the control');
+  const sessionPids = D.sessionCensus([A.pids.x, A.pids.app], { fresh: true });
+  const heldBy = listensOf(sessionPids), srows = tcpListeners(PORT);
+  const file = (recordedApps().find((a) => a.id === A.id) || {}).sock;
+  console.log(`  the ${sessionPids.length} processes of ${A.label} listen on ${JSON.stringify(heldBy)}; the server :${PORT} on ${JSON.stringify(srows)}`);
+  check(`none of the session's ${sessionPids.length} processes listens on a port, IPv4 or IPv6`, sessionPids.length >= 3 && heldBy.tcp.length === 0, heldBy);
+  check('CONTROL: the same reading finds the product\'s own port among the hub\'s sockets', listensOf([srv.pid]).tcp.length >= 1 && srows.length >= 1 && verdictOf(srows.some((r) => /^0{8}$|^0{32}$/.test(r.addr))), srows);
+  check('xpra listens at ONE file of the app\'s own name, and holds it itself', gateOf(!!file) && verdictOf(PA.isPictureFile(file, A.id)) && heldBy.unix.includes(file) && D.listenerHeldBy(file, sessionPids) === A.pids.x, { file, unix: heldBy.unix });
+  check('the file is 0600 and its folder 0700: this user alone', gateOf(!!file) && (fs.statSync(file).mode & 0o777) === 0o600 && (fs.statSync(path.dirname(file)).mode & 0o777) === 0o700);
+  check('the view names no path (the browser has no use for it)', A.sock === true && A.port === null && !JSON.stringify(A).includes(String(file)), { sock: A.sock, port: A.port });
+  check('a raw caller at the file is answered (the relay\'s own upstream)', verdictOf(await D.portAnswers('http', file, 3000)));
 
   // ── §3 relay auth + a real hello ──
   console.log('§3 relay auth on the real server, then a real hello through the relay');
@@ -390,7 +385,7 @@ try {
       const avBack = (await j('GET', '/api/desktop/apps')).body.availability;
       check('prefs cleared ⇒ the ladder is xpra-first again while the vnc-display session keeps running', avBack.backend === 'xpra' && avBack.prefs.length === 0);
     }
-    const before = (await j('GET', '/api/desktop/apps')).body.apps.filter((a) => a.state === 'ready').map((a) => ({ id: a.id, backend: a.backend, x: a.pids.x, sx: a.starts.x, app: a.pids.app, port: a.port }));
+    const before = (await j('GET', '/api/desktop/apps')).body.apps.filter((a) => a.state === 'ready').map((a) => ({ id: a.id, backend: a.backend, x: a.pids.x, sx: a.starts.x, app: a.pids.app, port: a.port, file: (recordedApps().find((r) => r.id === a.id) || {}).sock || null }));
     const exited = new Promise((r) => srv.once('exit', r));
     srv.kill('SIGKILL'); await exited;
     console.log(`  server SIGKILLed with ${before.length} live session(s): ${before.map((b) => `${b.id} (${b.backend})`).join(', ')}`);
@@ -405,7 +400,7 @@ try {
     if (adopted) {
       for (const b of before) {
         const a = adopted.find((x) => x.id === b.id);
-        check(`${b.id}: adopted as ${a.backend} — the backend it was BORN with (${b.backend}), same pids + starttime, same port`, a.backend === b.backend && a.pids.x === b.x && a.starts.x === b.sx && a.pids.app === b.app && a.port === b.port, { was: b, now: { backend: a.backend, pids: a.pids, starts: a.starts, port: a.port } });
+        check(`${b.id}: adopted as ${a.backend} — the backend it was BORN with (${b.backend}), same pids + starttime, its picture at the same file`, a.backend === b.backend && a.pids.x === b.x && a.starts.x === b.sx && a.pids.app === b.app && a.port === b.port && gateOf(!!b.file) && a.sock === true && recordedApps().find((r) => r.id === b.id).sock === b.file, { was: b, now: { backend: a.backend, pids: a.pids, starts: a.starts, port: a.port } });
       }
       const vAdopted = adopted.find((x) => x.backend === 'vnc-display');
       if (vAdopted) check('DA1: the vnc-display record was NEVER migrated to xpra although the ladder now picks xpra (stream rfb, via Xvfb+x11vnc / Xvnc)', vAdopted.backend === 'vnc-display' && vAdopted.stream === 'rfb' && verdictOf(/Xvnc|Xvfb\+x11vnc/.test(vAdopted.via)), vAdopted);

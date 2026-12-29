@@ -16,7 +16,8 @@ import net from 'node:net';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratch, freePort } from './scratch.mjs';
+import { scratch } from './scratch.mjs';
+import { listensOf } from './lib/listens-of.mjs';
 import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wait that runs out SAYS so
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -25,6 +26,7 @@ import { endChild, endId, idOf, holdGroup } from './lib/ends-by-identity.mjs';  
 import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PA = require('../src/sock-path.js');
 // r7304 / r7311 (lane bl-windows — the dead display sockets): every X server this suite starts ends SIGTERM first (it removes its own
 // socket and lock), a bounded wait, the hard end only after — then its display files judged by the number and identity recorded at
 // its start (src/x-display-leftovers.js: removed only when it died without them; xpra's own Xvfb holds its lock under ITS pid: kept)
@@ -196,6 +198,25 @@ else {
       ok((await D.rfbBanner(await D.freePort(), 500)) === null, 'a port nobody listens on ⇒ null (no hang)');
       v.kill('SIGTERM'); await sleep(400);
       ok(!D.pidAlive(v.pid), 'x11vnc dies on SIGTERM');
+      // the same server on a socket FILE — how an app's picture listens (RECIPES); the display stands, so this is also the keeper's move
+      const pf = await D.pictureFile({ id: 'da-x11vnc-leg', env: { TMPDIR: dir } });
+      ok(pf.ok === true && pf.via === 'tmpdir', 'a file for the picture, in the folder this run names', pf);
+      const beside = await D.PICTURE_BESIDE['x-then-server']({ bins: { x11vnc: facts.bins.x11vnc }, sock: pf.path, authFile: auth, x11Env: (d) => D.x11Env(base, { display: d, authFile: auth }) }, a.display);
+      const f = beside.child; kids.push(f);
+      const wf = await D.waitForListen('rfb', pf.path, { child: f, deadlineMs: 8000 });
+      ok(gateOf(wf.ok) && verdictOf(/^RFB 003\.\d{3}$/.test(wf.banner)), `x11vnc answers its RFB banner at the file (${wf.banner})`, wf);
+      ok(D.listenerHeldBy(pf.path, D.sessionCensus([f.pid], { fresh: true })) === f.pid, 'the socket that listens at the file is HELD by x11vnc itself (/proc/net/unix)');
+      ok(verdictOf(/^RFB /.test((await D.rfbBanner(pf.path, 3000)) || '')), 'a second caller at the file gets the banner too');
+      const lf = listensOf(D.sessionCensus([f.pid], { fresh: true }));
+      ok(lf.tcp.length === 0 && lf.unix.includes(pf.path), `its processes listen on NO port, IPv4 or IPv6 (${JSON.stringify(lf)})`, lf);
+      f.kill('SIGTERM'); await sleep(400);
+      // CONTROL: `-localhost` beside a file — x11vnc then refuses the caller of its own file (why the switch goes with a port only)
+      const lpf = await D.pictureFile({ id: 'da-x11vnc-control', env: { TMPDIR: dir } });
+      const lc = await D.spawnDetached(facts.bins.x11vnc, ['-display', a.display, '-auth', auth, '-localhost', '-rfbport', '0', '-unixsock', lpf.path, '-forever', '-shared', '-nopw', '-quiet'], { env: D.withoutWayland(D.x11Env(base, { display: a.display, authFile: auth })), name: 'x11vnc' }).spawned;
+      kids.push(lc);
+      const lw = await D.waitForListen('rfb', lpf.path, { child: lc, deadlineMs: 4000 });
+      ok(lw.ok === false && gateOf(D.listenerHeldBy(lpf.path, D.sessionCensus([lc.pid], { fresh: true })) === lc.pid) && verdictOf(/update it, then open the app again$/.test(lw.why)), 'CONTROL: with -localhost it listens at the file and refuses every caller; the wait ends by name and says what to do', lw);
+      lc.kill('SIGTERM'); await sleep(200);
     }
   } finally {
     for (const k of kids) { try { k.kill('SIGTERM'); } catch {} }
@@ -278,6 +299,28 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
   ok(gateOf(v6) && D.listenerInode(p6) === null && D.listenerHeldBy(p6, [process.pid]) === null, 'an [::1]-only listener is NOT a 127.0.0.1 listener (the measured x11vnc race shape: same number, wrong family)');
   if (v6) v6.close();
   ok(D.listenerInode(await D.freePort()) === null, 'a port nobody listens on ⇒ null');
+  // (c2) the same question of a socket FILE (/proc/net/unix)
+  const ufile = path.join(dir, 'own.sock');
+  const usrv = net.createServer((c) => c.end('RFB 003.008\n')); await new Promise((r) => usrv.listen(ufile, r));
+  ok(gateOf(Number.isInteger(D.fileListenerInode(ufile))) && D.listenerHeldBy(ufile, [process.pid]) === process.pid && D.listenerHeldBy(ufile, [1, 999999]) === null, 'listenerHeldBy finds OUR pid holding the socket that listens at a file; a candidate set without it ⇒ null');
+  ok(D.fileListenerInode(ufile.slice(0, -1)) === null && D.fileListenerInode(`${ufile}x`) === null && D.fileListenerInode(path.basename(ufile)) === null, 'only the whole path is that file: a shorter one, a longer one and its last part alone ⇒ null');
+  const caller = net.connect(ufile); await new Promise((r) => caller.once('data', r));
+  ok(D.listenerHeldBy(ufile, [process.pid]) === process.pid, 'a caller\'s own end carries the same path in the table and is not taken for the listener');
+  caller.destroy(); await new Promise((r) => usrv.close(r));
+  ok(D.fileListenerInode(ufile) === null && (await D.rfbBanner(ufile, 300)) === null, 'nobody listens any more ⇒ null, and the banner read answers null (no hang)');
+  // (c3) WHERE THE FILE IS PUT: made, verified, proven by a socket of our own; the next folder where one does not hold; by name where none does
+  const base1 = path.join(dir, 'pf1'), base2 = path.join(dir, 'pf2'); fs.mkdirSync(base1); fs.mkdirSync(base2);
+  const uid = process.getuid();
+  const p1 = await D.pictureFile({ id: 'da-one', env: { TMPDIR: base1 }, tmpBase: base2 });
+  ok(p1.ok === true && p1.path === path.join(base1, `vs-pic-${uid}`, 'da-one.sock') && (fs.statSync(path.dirname(p1.path)).mode & 0o777) === 0o700 && !fs.existsSync(p1.path), 'the first folder, made 0700; the proving socket went away with its file', p1);
+  fs.mkdirSync(path.join(dir, 'planted')); const base3 = path.join(dir, 'pf3'); fs.mkdirSync(base3); fs.symlinkSync(path.join(dir, 'planted'), path.join(base3, `vs-pic-${uid}`));
+  const p2 = await D.pictureFile({ id: 'da-two', env: { TMPDIR: base3 }, tmpBase: base2 });
+  ok(p2.ok === true && p2.via === 'tmp' && p2.path.startsWith(`${base2}/`) && fs.readdirSync(path.join(dir, 'planted')).length === 0, 'a folder that is a planted link is passed over for the next one, and nothing was written through it', p2);
+  const p3 = await D.pictureFile({ id: 'da-three', env: { TMPDIR: base3 }, tmpBase: base3 });
+  ok(p3.ok === false && verdictOf(/^no folder for the app's picture could be used — .*SYMLINK.* — put one of them right, then open the app again$/.test(p3.why)), 'no folder that holds ⇒ refused by name: which one, why, and what to do', p3);
+  const left = path.join(base1, `vs-pic-${uid}`, 'da-four.sock'); await new Promise((r) => { const s = net.createServer(); s.listen(left, () => { const alias = `${left}.keep`; fs.linkSync(left, alias); s.close(() => { fs.renameSync(alias, left); r(); }); }); });
+  const p4 = await D.pictureFile({ id: 'da-four', env: { TMPDIR: base1 }, tmpBase: base2 });
+  ok(p4.ok === true && p4.path === left && !fs.existsSync(left), 'the file an earlier life of the same app left behind is taken away, and the name serves again', p4);
   // (d) the session census + marker + sample
   const marker = 'VIBESPACE_DESKTOP_APP=da-display-suite';
   const lead = spawn('sh', ['-c', 'sleep 30 & exec sleep 30'], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, VIBESPACE_DESKTOP_APP: 'da-display-suite' } });
@@ -343,9 +386,11 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
 console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP listen probe, the www-dir fact, the seamless-window filter, ONE REAL BRING-UP');
 {
   // (a) the argv table — every flag chosen against `xpra start --help` on 6.5.3 and pinned by name
-  const args = D.XPRA_ARGS({ port: 4321, dir: '/tmp/vs-app-x' });
+  const args = D.XPRA_ARGS({ sock: '/tmp/vs-pic-1/da-x.sock', dir: '/tmp/vs-app-x' });
+  const onPort = D.XPRA_ARGS({ port: 4321, dir: '/tmp/vs-app-x' });
   const has = (f) => args.includes(f);
-  ok(args[0] === 'start' && gateOf(has('--daemon=no')) && gateOf(has('--displayfd=3')) && gateOf(has('--use-display=no')) && gateOf(has('--html=on')) && gateOf(has(`--bind-tcp=127.0.0.1:4321,${D.XPRA_BIND_REFUSALS}`)) && verdictOf(has('--bind=none')), 'xpra start: not daemonised (the keeper owns the pid), the display on fd 3, its OWN Xvfb, the html5 client on ONE loopback socket, no unix socket');
+  ok(args[0] === 'start' && gateOf(has('--daemon=no')) && gateOf(has('--displayfd=3')) && gateOf(has('--use-display=no')) && gateOf(has('--html=on')) && gateOf(has(`--bind=/tmp/vs-pic-1/da-x.sock,${D.XPRA_BIND_REFUSALS}`)) && verdictOf(!args.some((a) => /^--bind-/.test(a)) && args.filter((a) => /^--bind=/.test(a)).length === 1), 'xpra start: not daemonised (the keeper owns the pid), the display on fd 3, its OWN Xvfb, the html5 client on ONE socket file, no port of any kind');
+  ok(gateOf(onPort.includes(`--bind-tcp=127.0.0.1:4321,${D.XPRA_BIND_REFUSALS}`)) && onPort.includes('--bind=none') && same(onPort.filter((a) => !/^--bind/.test(a)), args.filter((a) => !/^--bind/.test(a))), 'without a file (an older hub asked for a port): one loopback port and no file, every other argument the same');
   ok(verdictOf(['stop', 'exit', 'detach', 'run', 'info', 'screenshot', 'print'].every((r) => D.XPRA_BIND_REFUSALS.split(',').includes(`${r}=no`))), `the socket refuses every hello request that acts on (or reads out) the session: ${D.XPRA_BIND_REFUSALS}`);
   ok(gateOf(has('--socket-dir=/tmp/vs-app-x/xpra')) && gateOf(has('--sessions-dir=/tmp/vs-app-x/xpra')) && verdictOf(has('--pidfile=/tmp/vs-app-x/xpra/server.pid')), 'socket/sessions/pid files live under the app dir (never ~/.xpra or $XDG_RUNTIME_DIR/xpra)');
   ok(gateOf(has('--resize-display=yes')) && gateOf(has('--clipboard=yes')) && verdictOf(has('--clipboard-direction=both')), 'the virtual screen follows the client; clipboard both ways');
@@ -367,6 +412,11 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
   const wk = await D.waitForListen('rdp', hp, { deadlineMs: 100 });
   ok(wk.ok === false && verdictOf(/unknown listen probe "rdp"/.test(wk.why)), 'an unknown probe kind is a named failure, never a hang');
   await new Promise((r) => httpSrv.close(r));
+  const hfile = path.join(dir, 'http.sock'); const httpAtFile = (await import('node:http')).createServer((req, res) => { res.end('hi'); }); await new Promise((r) => httpAtFile.listen(hfile, r));
+  ok((await D.httpProbe(hfile)) === 200 && (await D.portAnswers('http', hfile)) === true && (await D.waitForListen('http', hfile, { deadlineMs: 2000 })).ok === true, 'the same probes read a socket FILE');
+  await new Promise((r) => httpAtFile.close(r));
+  const wf = await D.waitForListen('http', hfile, { deadlineMs: 300, stepMs: 50 });
+  ok(wf.ok === false && wf.why.includes(`did not answer HTTP on ${hfile} within 300 ms`) && verdictOf(/update it, then open the app again$/.test(wf.why)), 'nobody at the file ⇒ the reason names the file and what to do', wf);
   // (c) the www-dir fact: an operator override, the prefix beside the binary, the packaging spellings; nothing ⇒ null
   const fakePrefix = path.join(dir, 'xprefix'); fs.mkdirSync(path.join(fakePrefix, 'bin'), { recursive: true }); fs.mkdirSync(path.join(fakePrefix, 'share/xpra/www'), { recursive: true }); fs.writeFileSync(path.join(fakePrefix, 'share/xpra/www/index.html'), '<html>');
   ok(D.xpraWwwDir({ binPath: path.join(fakePrefix, 'bin/xpra'), env: {} }) === path.join(fakePrefix, 'share/xpra/www'), 'xpraWwwDir finds <prefix>/share/xpra/www beside the binary');
@@ -402,7 +452,7 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
     const parts = []; let xpraG = null;   // xpra leads a group and a session of its own: ended by the record made when the recipe hands it over
     const homeAuth = path.join(process.env.HOME || '', '.Xauthority');
     const homeAuthBefore = fs.existsSync(homeAuth) ? fs.statSync(homeAuth).mtimeMs : null;
-    const ctx = { bins, dir: adir, authFile, cookie: D.newCookie(), geometry: '1280x800', base, logFd, dpi: 144, freePort: () => D.freePort(), x11Env: (disp) => D.x11Env(base, { display: disp, authFile }), writeAuth: () => {}, onPart: (part, child, facts) => { if (part === 'x') xpraG = holdGroup(child); parts.push({ part, pid: child.pid, facts }); }, singleton: async () => null };
+    const ctx = { bins, dir: adir, authFile, cookie: D.newCookie(), geometry: '1280x800', base, logFd, dpi: 144, freePort: () => { throw new Error('a port was asked for'); }, sock: (await D.pictureFile({ id: 'da-xpra-leg', env: { TMPDIR: dir } })).path, x11Env: (disp) => D.x11Env(base, { display: disp, authFile }), writeAuth: () => {}, onPart: (part, child, facts) => { if (part === 'x') xpraG = holdGroup(child); parts.push({ part, pid: child.pid, facts }); }, singleton: async () => null };
     let refused = null;
     try { await D.RECIPES['xpra-seamless']({ ...ctx, bins: { xpra: bins.xpra, xauth: null } }); } catch (e) { refused = e; }
     ok(gateOf(refused) && refused.code === 'exec-not-found' && verdictOf(/xauth/.test(refused.message)), 'without xauth the recipe refuses BY NAME before anything spawns');
@@ -410,15 +460,17 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
     let up = null, err = null;
     try { up = await D.RECIPES['xpra-seamless'](ctx); } catch (e) { err = e; }
     const tDisp = Date.now() - t0;
-    ok(gateOf(up) && gateOf(/^:\d+$/.test(up.display)) && up.port > 0 && up.shared === false && up.wm === false && up.probe === 'http', `the recipe answers { display ${up && up.display}, port ${up && up.port}, wm:false, probe:'http' } — the display number arrived on fd 3 in ${tDisp} ms${err ? ' — ERROR ' + err.message : ''}`, up || err);
+    ok(gateOf(up) && gateOf(/^:\d+$/.test(up.display)) && up.sock === ctx.sock && up.port === null && up.shared === false && up.wm === false && up.probe === 'http', `the recipe answers { display ${up && up.display}, sock ${up && up.sock}, wm:false, probe:'http' } — the display number arrived on fd 3 in ${tDisp} ms${err ? ' — ERROR ' + err.message : ''}`, up || err);
     const x = parts.find((p) => p.part === 'x');
-    ok(parts.length === 1 && gateOf(x) && x.facts.alsoServer === true && x.facts.display === (up && up.display) && x.facts.port === (up && up.port), 'ONE part handed back: x, marked alsoServer (one pid owns the display AND the picture socket)', parts);
+    ok(parts.length === 1 && gateOf(x) && x.facts.alsoServer === true && x.facts.display === (up && up.display) && x.facts.sock === (up && up.sock) && x.facts.port === null, 'ONE part handed back: x, marked alsoServer (one pid owns the display AND the picture socket)', parts);
     const xpid = x && x.pid;
     try {
-      const w = up ? await D.waitForListen('http', up.port, { deadlineMs: 15000 }) : { ok: false };
+      const w = up ? await D.waitForListen('http', up.sock, { deadlineMs: 15000 }) : { ok: false };
       const tHttp = Date.now() - t0;
-      ok(w.ok === true && verdictOf(/^HTTP 200$/.test(w.banner)), `the port answers HTTP 200 (the html5 client) ${tHttp} ms after spawn`, w);
-      ok(D.listenerHeldBy(up.port, D.sessionCensus([xpid], { fresh: true })) === xpid, 'the 127.0.0.1 LISTEN inode is held by the xpra pid');
+      ok(w.ok === true && verdictOf(/^HTTP 200$/.test(w.banner)), `the file answers HTTP 200 (the html5 client) ${tHttp} ms after spawn`, w);
+      ok(D.listenerHeldBy(up.sock, D.sessionCensus([xpid], { fresh: true })) === xpid, 'the socket that listens at the file is held by the xpra pid');
+      const lx = listensOf(D.sessionCensus([xpid], { fresh: true }));
+      ok(lx.tcp.length === 0 && lx.unix.includes(up.sock) && (fs.statSync(up.sock).mode & 0o777) === 0o600, `xpra and its display server listen on NO port; the file is 0600 (${JSON.stringify(lx)})`, lx);
       const auth = fs.readFileSync(authFile);
       ok(auth.length > 0 && verdictOf(auth.includes(Buffer.from(String(up.display).replace(/^:/, '')))) , `xpra wrote its cookie into OUR Xauthority (${auth.length} bytes, an entry for ${up.display}) — the recipe created the file itself (this leg handed it NO file: xpra treats a missing XAUTHORITY path as none and writes ~/.Xauthority, measured)`);
       if (homeAuthBefore !== null) ok(fs.statSync(homeAuth).mtimeMs === homeAuthBefore, 'the user\'s real ~/.Xauthority was NOT touched (the pinned file existed before xpra looked)');
@@ -490,7 +542,7 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
     // (reproduced: xpra dead within ~1 s, the record exited / failed). The recipe closes both on the SERVER: the socket
     // refuses the acting hello requests (XPRA_BIND_REFUSALS) and XPRA_CLIENT_CAN_SHUTDOWN=0 makes xpra ignore
     // `shutdown-server`. (`exit-server` has no server-side switch in 6.5.3 — the bridge drops it: test-desktop-apps §8
-    // + test-desktop-app-keeper §14.) Driven DIRECT to the port, the bridge out of the way; CONTROL = a patched copy of
+    // + test-desktop-app-keeper §14.) Driven DIRECT to the file, the bridge out of the way; CONTROL = a patched copy of
     // this module with the pre-fix argv/env (sibling file, swept by pid) — the same packets end its session.
     const www = realWww && fs.existsSync(path.join(realWww, 'js/lib/rencode.js')) ? realWww : null;
     if (!www) skip('no rencode.js in the installed html5 client — the lifecycle legs speak rencodeplus');
@@ -505,15 +557,15 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
         const sdir = path.join(dir, `xpra-life-${tag}`); fs.mkdirSync(sdir, { recursive: true });
         const sAuth = path.join(sdir, 'Xauthority'); const sLog = fs.openSync(path.join(sdir, 'app.log'), 'a');
         const sparts = [];
-        const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
+        const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), sock: (await D.pictureFile({ id: `da-life-${tag}`, env: { TMPDIR: dir } })).path, x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
         let pid = null, u = null, xid = null;
         try {
           u = await mod.RECIPES['xpra-seamless'](sctx);
           pid = sparts[0];
           xid = pid ? idOf(pid) : null;   // r7311: xpra's identity, recorded at its start
-          const w = await D.waitForListen('http', u.port, { deadlineMs: 15000 });
+          const w = await D.waitForListen('http', u.sock, { deadlineMs: 15000 });
           if (!w.ok) return { error: w.why };
-          const ws = new WebSocket(`ws://127.0.0.1:${u.port}/`, ['binary']);
+          const ws = new WebSocket(PA.wsUrlOf(u.sock), ['binary']);
           const back = []; ws.on('message', (m) => back.push(Buffer.from(m)));
           await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
           await talk((pk) => ws.send(frame(pk)), back);
@@ -537,7 +589,7 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
       ok(c.alive === true, `a negotiated client's shutdown-server is IGNORED by xpra (XPRA_CLIENT_CAN_SHUTDOWN=0) — xpra lives (${c.words.length} answers)`, c);
       // CONTROL: the pre-fix argv/env on the same three
       const srcD = fs.readFileSync(path.join(repo, 'src/desktop-display.js'), 'utf8');
-      const R1 = ["`--bind-tcp=127.0.0.1:${port},${XPRA_BIND_REFUSALS}`", '`--bind-tcp=127.0.0.1:${port}`'];
+      const R1 = ["`--bind=${sock},${XPRA_BIND_REFUSALS}`", '`--bind=${sock}`'];
       const R2 = ["XPRA_CLIENT_CAN_SHUTDOWN: '0', XPRA_SIZEHINTS_SIZE: '0' }", "XPRA_SIZEHINTS_SIZE: '0' }"];
       ok(srcD.split(R1[0]).length === 2 && srcD.split(R2[0]).length === 2, 'the bind refusals and the shutdown switch are each spelled once (the control patches exactly them)');
       const mfile = MUTDD.write('src/desktop-display.js', editAnchor(editAnchor(srcD, R1[0], R1[1], "src/desktop-display.js"), R2[0], R2[1], "src/desktop-display.js"), 'life');
@@ -559,12 +611,12 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
       const standing = async (mod, tag) => {
         const sdir = path.join(dir, `xpra-size-${tag}`); fs.mkdirSync(sdir, { recursive: true });
         const sAuth = path.join(sdir, 'Xauthority'), sLog = fs.openSync(path.join(sdir, 'app.log'), 'a'), sparts = [];
-        const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), dpi: 96, x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
+        const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), dpi: 96, sock: (await D.pictureFile({ id: `da-size-${tag}`, env: { TMPDIR: dir } })).path, x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
         let u = null, xid = null;
         try {
           u = await mod.RECIPES['xpra-seamless'](sctx);
           xid = sparts[0] ? idOf(sparts[0]) : null;
-          const w = await D.waitForListen('http', u.port, { deadlineMs: 15000 }); // answered by xpra's own loop, which runs only once it holds the window manager's place
+          const w = await D.waitForListen('http', u.sock, { deadlineMs: 15000 }); // answered by xpra's own loop, which runs only once it holds the window manager's place
           if (!w.ok) return { error: w.why };
           const said = await new Promise((res) => execFile(py || 'python3', ['-I', path.join(repo, 'scripts/fixtures/one-cell-hint-window.py')], { env: sctx.x11Env(u.display), timeout: 30000, encoding: 'utf8' }, (e, out, errOut) => res({ e, out: String(out || ''), errOut: String(errOut || '') })));
           try { return JSON.parse(said.out); } catch { return { error: `the client said no line of JSON (${said.e ? said.e.message.split('\n')[0] : 'exit 0'}) ${said.errOut.trim().slice(0, 300)}` }; }
@@ -610,6 +662,9 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
   const OLD_TREE_RE = /^(\s*)(0x[0-9a-fA-F]+)\s+(?:"((?:[^"\\]|\\.)*)"|\(has no name\))(?::\s*\((?:"((?:[^"\\]|\\.)*)"\s+"((?:[^"\\]|\\.)*)")?\))?\s+(\d+)x(\d+)\+(-?\d+)\+(-?\d+)\s+\+(-?\d+)\+(-?\d+)/;
   ok(!OLD_TREE_RE.test(odd[0]) && !OLD_TREE_RE.test(odd[1]), 'CONTROL: the pre-fix regex drops the quoted-UTF-8 and the COMPOUND_TEXT rows (the app window was invisible to the fit)');
   const argv = D.X_SERVER_ARGS.Xvnc({ authFile: '/a', geometry: '1280x800', depth: 24, rfbPort: 5 });
+  const argvFile = D.X_SERVER_ARGS.Xvnc({ authFile: '/a', geometry: '1280x800', depth: 24, sock: '/tmp/vs-pic-1/da-v.sock' });
+  const at = (a, f) => a[a.indexOf(f) + 1];
+  ok(at(argvFile, '-rfbport') === '-1' && at(argvFile, '-rfbunixpath') === '/tmp/vs-pic-1/da-v.sock' && at(argvFile, '-rfbunixmode') === '0600' && argvFile.includes('-localhost') && at(argv, '-rfbport') === '5' && !argv.includes('-rfbunixpath'), 'Xvnc on a file: its path, mode 0600 and `-rfbport -1` (no port); with a port: that port and no file', argvFile);
   ok(gateOf(argv.includes('-AcceptSetDesktopSize')) && argv.indexOf('-AcceptSetDesktopSize') < argv.indexOf('-rfbport') && !argv.some((a) => /AcceptSetDesktopSize=0/.test(a)), 'the Xvnc row SPELLS -AcceptSetDesktopSize (the measured lever; the default is on, the invariant lives in the argv)');
   ok(verdictOf(D.X_SERVER_ARGS.Xvfb({ authFile: '/a', geometry: '1280x800', depth: 24 }).every((a) => !/AcceptSetDesktopSize/.test(a))), 'CONTROL: Xvfb knows no such flag and its row does not carry it');
   // the keeper hands the probed `bins` in (a memoised YES is a probe answer; the refusal is judged on what the caller knows)
@@ -745,8 +800,8 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
   // THE MEASUREMENT AS A GATE: Xvnc with the keeper's exact argv follows a client's SetDesktopSize; the =0 control refuses it
   if (!facts.bins.Xvnc || !facts.bins.xdpyinfo) skip(`the SetDesktopSize follow needs Xvnc (${!!facts.bins.Xvnc}) + xdpyinfo (${!!facts.bins.xdpyinfo})`);
   else {
-    const setDesktopSize = (port, w, h) => new Promise((resolve) => {
-      const s = net.connect({ port, host: '127.0.0.1' }); let buf = Buffer.alloc(0), stage = 0; const t0 = Date.now(); let ask = 0;
+    const setDesktopSize = (at, w, h) => new Promise((resolve) => {
+      const s = net.connect(PA.netOf(at)); let buf = Buffer.alloc(0), stage = 0; const t0 = Date.now(); let ask = 0;
       const done = (v) => { try { s.destroy(); } catch {} resolve(v); }; const tm = setTimeout(() => done({ timeout: true }), 4000);
       s.on('error', (e) => { clearTimeout(tm); done({ error: e.message }); });
       s.on('data', (d) => { buf = Buffer.concat([buf, d]); for (;;) {
@@ -760,11 +815,10 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
         else if (stage === 4) { if (buf.length < 16) return; if (buf[0] !== 0) { clearTimeout(tm); return done({ msg: buf[0] }); } const x = buf.readUInt16BE(4), y = buf.readUInt16BE(6), rw = buf.readUInt16BE(8), rh = buf.readUInt16BE(10), et = buf.readInt32BE(12); clearTimeout(tm); return done({ enc: et, reason: x, status: y, w: rw, h: rh, ms: Date.now() - ask, total: Date.now() - t0 }); } } });
     });
     const dims = async (env) => { const r = await run(facts.bins.xdpyinfo, [], env); const m = /dimensions:\s+(\d+)x(\d+)/.exec(r.stdout); return m ? `${m[1]}x${m[2]}` : 'n/a'; };
-    // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
     for (const control of [false, true]) {
       const cookie = D.newCookie(); const auth = path.join(dir, `Xauthority-vnc-${control ? 'ctl' : 'real'}`); D.writeXauthority(auth, [{ display: '0', cookieHex: cookie }]);
-      const port = await freePort();
-      const args = D.X_SERVER_ARGS.Xvnc({ authFile: auth, geometry: '1280x800', depth: 24, rfbPort: port }).concat(control ? ['-AcceptSetDesktopSize=0'] : []);
+      const { path: sock } = await D.pictureFile({ id: `da-xvnc-${control ? 'ctl' : 'real'}`, env: { TMPDIR: dir } });
+      const args = D.X_SERVER_ARGS.Xvnc({ authFile: auth, geometry: '1280x800', depth: 24, sock }).concat(control ? ['-AcceptSetDesktopSize=0'] : []);
       const env0 = D.x11Env(base, { display: ':0', authFile: auth });
       const { child, spawned } = D.spawnDetached(facts.bins.Xvnc, args, { env: env0, extraStdio: 'pipe', name: 'Xvnc' });
       await spawned;
@@ -774,8 +828,10 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
         ok(!!display, `Xvnc (${control ? 'CONTROL: -AcceptSetDesktopSize=0 appended' : 'the keeper\'s exact argv'}) reported ${display}`);
         D.writeXauthority(auth, [{ display: '0', cookieHex: cookie }, { display, cookieHex: cookie }]);
         const env = D.x11Env(base, { display, authFile: auth });
+        const lv = listensOf(D.sessionCensus([child.pid], { fresh: true }));
+        ok(lv.tcp.length === 0 && lv.unix.includes(sock) && (fs.statSync(sock).mode & 0o777) === 0o600 && D.listenerHeldBy(sock, [child.pid]) === child.pid, `it listens at its file (0600) and on NO port (${JSON.stringify(lv)})`, lv);
         const before = await dims(env);
-        const r = await setDesktopSize(port, 900, 600);
+        const r = await setDesktopSize(sock, 900, 600);
         await sleep(150);
         const after = await dims(env);
         if (!control) ok(before === '1280x800' && r.enc === -308 && r.status === 0 && r.w === 900 && r.h === 600 && after === '900x600' && r.ms < 2000, `SetDesktopSize 900x600 ⇒ an ExtendedDesktopSize rect (status 0) in ${r.ms} ms and xdpyinfo reads 900x600 (was ${before}) — the framebuffer FOLLOWS the client`, r);

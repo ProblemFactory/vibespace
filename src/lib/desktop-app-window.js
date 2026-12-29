@@ -249,6 +249,13 @@ export function aboutWindowText(rec) {
   else if (typeof rec.portal === 'string' && rec.portal.startsWith('unavailable')) parts.push(t('file dialogs on your main desktop — {why}', { why: rec.portal.replace(/^unavailable:\s*/, '') }));
   return parts.length ? t('About this window: {facts}', { facts: parts.join(' · ') }) : '';
 }
+/** The ⋯ menu's quiet second line: an app of THIS machine whose picture was started by an earlier version and still listens where that
+ *  one put it (a `port`, no `sock` — src/desktop-serve.js rule 3). It changes when the app is opened again, so the line says that; ''
+ *  for every other record (one opened since; one that has ended; the shared desktop, which is not the app's own). */
+export function olderPictureText(rec) {
+  if (!rec || rec.state !== 'ready' || rec.sock || !rec.port || !cap(rec, 'ownsDisplay') || (rec.hostId && rec.hostId !== 'local')) return '';
+  return t('Opened before VibeSpace was updated. Close it and open it again to finish the update for this app.');
+}
 /** A footprint in plain units — "131 MB" / "1.4 GB" (the metric's name stays in the tooltip). */
 export function memSize(bytes) {
   const mb = Math.max(0, Number(bytes) || 0) / 1048576;
@@ -1066,6 +1073,7 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
     const items = [];
     const about = aboutWindowText(rec); // design 009 §B2: what the backend + memory chips said, one line
     if (about) items.push({ caption: about, title: [backendChip.title, liveChip.title].filter(Boolean).join(' — ') });
+    const older = olderPictureText(rec); if (older) items.push({ caption: older, style: 'min-width:18em;max-width:22em;white-space:normal' });
     for (const [el, key] of DESK_BAR_KEY) if (folded.includes(key) && key !== 'keep' && key !== 'stop' && el.textContent) items.push({ caption: el.textContent, title: el.title || '' });
     if (items.length) items.push({ separator: true });
     if (cap(rec, 'seamless')) items.push({ label: t('Show window frame'), children: frameItems() });

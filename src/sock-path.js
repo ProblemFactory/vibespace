@@ -132,6 +132,51 @@ function witnessOrRule({ root, platform = process.platform, tmpdir = '', xdgRunt
   return { path: pick.path, via: pick.via || pick.code };
 }
 
+// ── THE PICTURE OF A DESKTOP APP: a socket file of its own ──────────────────────────────────────────────────────────
+/**
+ * WHERE an app's picture server listens (src/desktop-display.js pictureFile): `<base>/vs-pic-<uid>/<app id>.sock`, the folder made
+ * 0700 and verified by src/socket-dir.js before a server is given a path in it. PURE: the folders to try, in this order —
+ *   1. tmpdir       the hub's own TMPDIR, where one is named (a suite's run folder)
+ *   2. tmp          the literal /tmp — where every X display's own socket lives (/tmp/.X11-unix), so the picture and the display it
+ *                   shows have ONE lifetime; that is why this rung stands before the next
+ *   3. runtime-dir  $XDG_RUNTIME_DIR (it goes away when its user's last sign-in ends, while an app may run on)
+ * A rung is left out, with its why, when its path is over the bound, when it lies under the data folder (a unix socket on a network
+ * or bind mount is refused by its kernel — mount-argv's reason) or when it holds a character a server's own argument would read as
+ * something else (xpra splits `--bind` at a comma and expands `$` and `~`). The record keeps the path that was used, so a hub that
+ * starts again under another environment still finds it.
+ */
+const PICTURE_DIR = 'vs-pic-';
+const PLAIN_PATH_RE = /^\/[A-Za-z0-9._/@+-]+$/;
+const PICTURE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+function pictureRungs({ id, tmpdir = '', xdgRuntimeDir = '', dataDir = '', uid = null, platform = 'linux', tmpBase = TMP_BASE } = {}) {
+  if (!PICTURE_ID_RE.test(String(id || ''))) return { rungs: [], left: [{ via: 'id', why: `${JSON.stringify(id)} is no file name` }] };
+  const own = `${PICTURE_DIR}${Number.isInteger(uid) && uid >= 0 ? uid : 'u'}`;
+  const bases = [['tmpdir', String(tmpdir || '')], ['tmp', String(tmpBase || TMP_BASE)], ['runtime-dir', String(xdgRuntimeDir || '')]];
+  const rungs = [], left = [];
+  for (const [via, base] of bases) {
+    if (!base.startsWith('/')) continue;
+    const dir = joinP(base, own), p = joinP(dir, `${id}.sock`), fit = socketPathFits(p, platform);
+    if (rungs.some((r) => r.dir === dir)) continue;
+    const data = String(dataDir || '').replace(/\/+$/, '');
+    if (!fit.fits) left.push({ via, why: `${dir}: a path of ${fit.bytes} bytes, over ${fit.max}` });
+    else if (!PLAIN_PATH_RE.test(p)) left.push({ via, why: `${dir} holds a character a picture server would read as something else` });
+    else if (data && (dir === data || dir.startsWith(`${data}/`))) left.push({ via, why: `${dir} lies under the data folder` });
+    else rungs.push({ via, dir, path: p });
+  }
+  return { rungs, left };
+}
+/** Is this the file `pictureRungs` names for `id`? A path read back from a record is only ever removed when it is. */
+function isPictureFile(p, id) {
+  const m = /^(\/.+)\/vs-pic-(?:\d+|u)\/([^/]+)\.sock$/.exec(String(p || ''));
+  return !!m && PICTURE_ID_RE.test(m[2]) && m[2] === String(id || '');
+}
+/** THE ADDRESS OF A PICTURE (`at`): the absolute path of a socket file, or a port number of 127.0.0.1 (a record of an older start, a
+ *  paired machine's end). Its three spellings — net.connect's options, the web socket client's URL, the words of a line. */
+const isFileAt = (at) => typeof at === 'string' && at.startsWith('/');
+const netOf = (at) => (isFileAt(at) ? { path: at } : { host: '127.0.0.1', port: at });
+const wsUrlOf = (at) => (isFileAt(at) ? `ws+unix://${at}:/` : `ws://127.0.0.1:${at}/`);
+const wordsOf = (at) => (isFileAt(at) ? at : `127.0.0.1:${at}`);
+
 /** The one log line the daemon writes when nothing fits (every rung's bytes). */
 function tooLongLine(pick) {
   const rungs = (pick && pick.tried || []).map((t) => `${t.via} ${t.bytes} B (${t.path})`).join('; ');
@@ -142,4 +187,5 @@ module.exports = {
   SUN_PATH_MAX, WITNESS_NAME, TMP_BASE, DIR_MODE, VIAS,
   maxBytes, utf8Bytes, socketPathFits, rootHash, isPerUserTmpdir, daemonSocketPath, socketDirOf,
   socketDirVerdict, ensureSocketDir, witnessPathOf, witnessOrRule, tooLongLine,
+  PICTURE_DIR, pictureRungs, isPictureFile, isFileAt, netOf, wsUrlOf, wordsOf,
 };

@@ -71,6 +71,25 @@ console.log('the rung ladder');
   eq(SP.socketDirOf(r40), null, 'the natural rung creates nothing new');
 }
 
+console.log('the socket file of an app\'s picture');
+{
+  const R = (o) => SP.pictureRungs({ id: 'da-mf3k2j1x-ab12', uid: 1000, ...o });
+  const all = R({ tmpdir: '/scratch/run', xdgRuntimeDir: '/run/user/1000' });
+  eq(all.rungs.map((r) => [r.via, r.path]), [['tmpdir', '/scratch/run/vs-pic-1000/da-mf3k2j1x-ab12.sock'], ['tmp', '/tmp/vs-pic-1000/da-mf3k2j1x-ab12.sock'], ['runtime-dir', '/run/user/1000/vs-pic-1000/da-mf3k2j1x-ab12.sock']], 'the folders in their order: the named TMPDIR, /tmp (where the X display\'s own socket lives), the runtime folder');
+  eq(R({}).rungs.map((r) => r.dir), ['/tmp/vs-pic-1000'], 'nothing named ⇒ /tmp alone');
+  eq(R({ tmpdir: '/tmp/', xdgRuntimeDir: 'relative' }).rungs.map((r) => r.via), ['tmpdir'], 'TMPDIR=/tmp is that same folder, once; a relative runtime folder is none');
+  const over = R({ tmpdir: `/scratch/${'d'.repeat(90)}` });
+  ok(over.rungs.map((r) => r.via).join() === 'tmp' && verdictOf(/over 107$/.test(over.left[0].why)), 'a path over the bound is left out, its bytes said', over);
+  const data = R({ tmpdir: '/srv/data/tmp', dataDir: '/srv/data/' });
+  ok(data.rungs.map((r) => r.via).join() === 'tmp' && verdictOf(/lies under the data folder$/.test(data.left[0].why)) && R({ tmpdir: '/srv/database', dataDir: '/srv/data' }).rungs[0].via === 'tmpdir', 'a folder under the data folder is left out; one whose name only begins the same is not', data);
+  ok(verdictOf([',', ' ', '$', '~', ':'].every((c) => R({ tmpdir: `/scratch/a${c}b` }).rungs.map((r) => r.via).join() === 'tmp')), 'a character a server\'s own argument would read as something else: left out');
+  ok(verdictOf(['../x', 'a/b', '', null, '.hidden'].every((id) => SP.pictureRungs({ id, uid: 1 }).rungs.length === 0)), 'an id that is no file name has no folder at all');
+  const p = '/tmp/vs-pic-1000/da-one.sock';
+  ok(SP.isPictureFile(p, 'da-one') === true && verdictOf([['/tmp/vs-pic-1000/da-two.sock', 'da-one'], ['/home/u/da-one.sock', 'da-one'], ['/tmp/vs-pic-1000/../../etc/da-one.sock', 'da-one'], [p, ''], [null, 'da-one'], ['vs-pic-1000/da-one.sock', 'da-one']].every(([f, id]) => SP.isPictureFile(f, id) === false)), 'isPictureFile: this app\'s own name in the pictures\' folder, nothing else a record might say');
+  eq([SP.netOf(p), SP.wsUrlOf(p), SP.wordsOf(p), SP.isFileAt(p)], [{ path: p }, `ws+unix://${p}:/`, p, true], 'the address of a file in its three spellings');
+  eq([SP.netOf(14500), SP.wsUrlOf(14500), SP.wordsOf(14500), SP.isFileAt(14500)], [{ host: '127.0.0.1', port: 14500 }, 'ws://127.0.0.1:14500/', '127.0.0.1:14500', false], '…and of a port');
+}
+
 console.log('the ownership verdict');
 {
   const st = (x) => ({ isSymbolicLink: () => !!x.link, isDirectory: () => x.dir !== false, uid: x.uid ?? 1000, mode: x.mode ?? 0o40700 });
@@ -159,9 +178,10 @@ const TABLE = {
   'src/server/apps-ops-door.js': 'the apps operator door ~/.vibespace/apps/operator/ops.sock (lane app-persist-layer1) — socketPathFits asked at open: over ⇒ the door stays off by name (path-too-long)',
   'data/bin/vibespace-app': 'the operator\'s `refresh` — a READER: connects to the door\'s own path (~/.vibespace/apps/operator/ops.sock)',
   'src/discovery-facts.js': 'a held terminal of a paired machine (row B-fb3d) — a READER: does /tmp/vs-<its id> stand, a socket of this user? src/spawn/dial-hold.js makes it; it builds no path of its own shape',
+  'src/desktop-display.js': 'the picture of a desktop app — pictureRungs\' folders (107 bytes, never under the data folder), the folder verified by src/socket-dir.js and proven by a socket of the hub\'s own',
   'src/x-env.js': 'the X display probe (主开发 r7303) — a READER: connects to the X servers\' own sockets in /tmp/.X11-unix (a connect test before any child), builds no socket path of its own',
 };
-const PRODUCER_RE = /\.sock['"`]|\bsockDir\b|\bsocketDir\b|agentd\.sock|ControlPath|\bdaemonSocketPath\b|\bwitnessOrRule\b|socketPathFits|data', 'sockets'|SOCKETS_DIR, 'cw-/;
+const PRODUCER_RE = /\.sock['"`]|\bsockDir\b|\bsocketDir\b|agentd\.sock|ControlPath|\bdaemonSocketPath\b|\bwitnessOrRule\b|\bpictureRungs\b|socketPathFits|data', 'sockets'|SOCKETS_DIR, 'cw-/;
 const codeLines = (src) => src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\s\/\/\s.*$/, ''));
 function census(read, list) {
   const found = list.filter((f) => codeLines(read(f)).some((l) => PRODUCER_RE.test(l)));

@@ -139,7 +139,7 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
   // THE MACHINE KEEPER of device #0 — in-process, ONE store shared with this registry; the policy is handed in as hooks
   // lane lg-store-writes (主开发 2026-11-20 03:10Z): the hub's record file is written by the process's store writer (off the loop;
   // a suite may hand its own, or null for the release's write at the call) — the device agent hands none
-  const machine = DS.install({ dataDir, env, serverSetting, singleton, display, limits, registryRows, backends, log, now, tickMs, guardSampleMs, geometry, hostId, fitSlowBeltMs,
+  const machine = DS.install({ dataDir, env, serverSetting, singleton, display, limits, registryRows, backends, log, now, tickMs, guardSampleMs, geometry, hostId, fitSlowBeltMs, movePictures: true,
     writer: writer === undefined ? require('../store-writer.js').storeWriter() : writer,
     hooks: { view, onCommit: () => { dirty = false; notify(); }, idle: idleVerdict, readyTick, onSample: reportSample, onTeardown, onWitness: notifyWitness, onNotify, onQuickExit },
     remoteapp: { setup: (h) => acc().remoteappSetup(h), forward: (h) => acc().remoteappForward(h), signin: (h) => acc().remoteappSignin(h) } }); // lane remoteapp-r1a: a RemoteApp's way to its machine (late-bound); r1b: + the first connection's sign-in
@@ -488,7 +488,7 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
     try { const r = await acc().call(ro.hostId, 'windows', { id }); return { ok: true, why: null, windows: r.windows || [] }; }
     catch (e) { return { ok: false, why: `${labelOf(ro.hostId)}: ${e && e.message}`, code: e && e.code, windows: [] }; }
   }
-  /** The bridge's target: THIS machine's port, or a paired machine's (with `hostId`, which the bridge turns into a
+  /** The bridge's target: THIS machine's socket file (or the port of a picture from before it), or a paired machine's port (with `hostId`, which the bridge turns into a
    *  hub-side loopback port through desktop-access.forwardPort — streamEndpointFor). null while it is not ready or
    *  its machine does not answer. */
   function streamTarget(id) {

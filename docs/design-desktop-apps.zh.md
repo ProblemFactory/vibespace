@@ -120,7 +120,7 @@
 | 项 | 实测 |
 |---|---|
 | `POST /api/desktop/apps` 到 ready | 1.53 s（display :4，一个 xpra pid 同为 x 与 server，应用自己的 pid，无我们的 WM，probe http） |
-| xpra 的会话文件 | `data/desktop-apps/<id>/xpra/`（`4`、`server.pid`）；`--bind=none` ⇒ 任何地方都没有 unix socket；`~/.xpra`、`~/.Xauthority` 不存在 |
+| xpra 的会话文件 | `data/desktop-apps/<id>/xpra/`（`4`、`server.pid`）；`--bind=none` ⇒ 任何地方都没有 unix socket（2026-12-29 起反过来：只有一个 socket 文件，没有端口，见 kb-file-structure.md «A PICTURE'S FILE»）；`~/.xpra`、`~/.Xauthority` 不存在 |
 | 绑定检查 | xpra 端口在 `/proc/net/tcp` 里只有一行 `0100007F`（无 tcp6 行）；对本机非回环地址的裸 TCP 连接 ECONNREFUSED，对 127.0.0.1 应答；对照：产品自己的端口绑 `00000000`，非回环连接应答 |
 | 中继鉴权（真服务器） | 无 cookie ⇒ 升级 401；cookie + 陌生 id ⇒ 404；cookie + id ⇒ 101 |
 | 经中继的真 hello（已安装客户端的 rencode.js 装进套件自己的 realm） | 512–515 ms 应答，xpra 6.5，98 个 packet-types（含 display-configure、keyboard-config、configure-window、clipboard-token） |

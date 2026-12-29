@@ -437,7 +437,7 @@ function profileRetireVerdict(rec) {
 /**
  * Boot ADOPTION (§4): a record is alive only when its X server AND its
  * picture server AND its app are the processes it recorded — pid AND
- * starttime — and the picture port still answers. `alive` = { x, server, app }
+ * starttime — and the picture still answers at its address. `alive` = { x, server, app }
  * booleans the keeper measured; `portOk` = the LISTEN probe of the rung's own
  * kind (the RFB banner, or xpra's HTTP answer — P8-2). The backend a record
  * was BORN with is never re-resolved here (DA1: a vnc-display session
@@ -452,11 +452,12 @@ function adoptVerdict(rec, alive, portOk) {
   return { state: 'ready', adopted: true };
 }
 
-/** The ws bridge target for a record: null until the picture server listens. */
+/** The ws bridge target for a record: null until the picture server listens. `sock` = the file it listens at; `port` = a picture
+ *  started before there was one, or asked for by an older hub. */
 function streamTargetOf(rec) {
-  if (!rec || rec.state !== 'ready' || !rec.port) return null;
+  if (!rec || rec.state !== 'ready' || !(rec.sock || rec.port)) return null;
   const b = backendById(rec.backend);
-  return { kind: b ? b.stream : 'rfb', port: rec.port, backend: rec.backend };
+  return { kind: b ? b.stream : 'rfb', ...(rec.sock ? { sock: rec.sock } : { port: rec.port }), backend: rec.backend };
 }
 
 /** New record shape (§4) — facts only. */

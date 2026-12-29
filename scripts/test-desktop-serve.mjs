@@ -157,7 +157,7 @@ const MUT = mutantCopies('dserve', REPO);
 const quiet = { log() { }, warn() { }, error() { } };
 /** A machine keeper on a FAKE display: every fact answers, nothing is spawned (the facts carry no picture server,
  *  so a launch is refused by name before anything starts). */
-const fakeDisplay = { ...D, hostFacts: async () => ({ hostId: 'local', bins: {}, xpra: null }), binOnPath: () => null };
+const fakeDisplay = { ...D, hostFacts: async () => ({ hostId: 'local', bins: {}, xpra: null }), binOnPath: () => null, pictureFile: (o) => D.pictureFile({ ...o, env: { TMPDIR: root } }) /* its own folder for a picture's file, never the shared /tmp */ };
 let seq = 0;
 const machine = (extra = {}) => DS.install({ dataDir: path.join(root, `m${++seq}`), env: () => ({ PATH: '/usr/bin:/bin', HOME: root }), display: fakeDisplay, log: quiet, ...extra });
 
@@ -498,9 +498,9 @@ console.log('§8 lane C2 — the bridge\'s ONE change: streamEndpointFor');
   const asked = [];
   const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => null, forwardPort: async (h, p) => { asked.push([h, p]); return { localPort: 40001, close: () => asked.push(['closed', h, p]) }; }, log: quiet });
   const loc = bridge.streamEndpointFor({ kind: 'xpra', port: 5000 });
-  ok(gateOf(loc) && loc.local === true && loc.port === 5000 && typeof loc.then !== 'function' && asked.length === 0, 'this machine\'s target ⇒ 127.0.0.1:<its port>, synchronously, no forward (the pre-C2 path)');
+  ok(gateOf(loc) && loc.local === true && loc.at === 5000 && typeof loc.then !== 'function' && asked.length === 0, 'this machine\'s target ⇒ 127.0.0.1:<its port>, synchronously, no forward (the pre-C2 path)');
   const rem = await bridge.streamEndpointFor({ kind: 'xpra', port: 5000, hostId: 'dev-a' });
-  ok(gateOf(rem) && rem.port === 40001 && !rem.local && JSON.stringify(asked[0]) === JSON.stringify(['dev-a', 5000]), 'a paired machine\'s target ⇒ the hub forward\'s port (forwardPort(hostId, port))');
+  ok(gateOf(rem) && rem.at === 40001 && !rem.local && JSON.stringify(asked[0]) === JSON.stringify(['dev-a', 5000]), 'a paired machine\'s target ⇒ the hub forward\'s port (forwardPort(hostId, port))');
   rem.release(); rem.release();
   ok(asked.filter((a) => a[0] === 'closed').length === 1, 'the socket\'s reference is released exactly once');
   const none = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => null, log: quiet });

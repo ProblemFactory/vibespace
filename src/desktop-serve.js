@@ -82,10 +82,16 @@
  *      leaves a record the teardown and the next boot can reap. Every spawn
  *      is awaited and keeps an `error` listener (desktop-display), so a spawn
  *      failure is a `failed` record, never an uncaught exception.
- *   3. THE PICTURE PORT IS A MEASURED FACT. The banner proves SOMEBODY listens;
- *      `listenerHeldBy` proves it is OUR picture server's session before the
- *      record turns `ready` (x11vnc keeps the same number on `[::1]` when the
- *      IPv4 bind loses a race — the bridge would relay a stranger's display).
+ *   3. THE PICTURE'S ADDRESS IS A MEASURED FACT. It is a socket FILE of the
+ *      app's own (`rec.sock`; display.pictureFile) — a port that was free when
+ *      it was picked may be another process's when the server binds it. The
+ *      banner proves SOMEBODY listens; `listenerHeldBy` proves it is OUR
+ *      picture server's session before the record turns `ready`. A record with
+ *      a `port` was started before there was a file, or for an older hub that
+ *      can only dial a port (`picturePort`); it is judged by the same two
+ *      questions (x11vnc keeps the same number on `[::1]` when the IPv4 bind
+ *      loses a race — the bridge would relay a stranger's display). A machine
+ *      that cannot give the file fails the app by name: never a quiet port.
  *   4. A SESSION IS A SET OF PROCESSES, NOT THREE PIDS. Every leader is spawned
  *      detached (sid == pid) and stamped `VIBESPACE_DESKTOP_APP=<id>` in its
  *      env; stop signals the leader's whole SESSION (group + every member),
@@ -218,6 +224,7 @@ const { readExact, readWhole } = require('./read-exact.js');   // r7700: the hub
 const os = require('os');
 const path = require('path');
 const SP = require('./storage-path.js'); // lane hub-fuse-sync-guard: the witness's storage roots
+const PA = require('./sock-path.js'); // the picture's address: its socket file, or a port
 const DFILE = require('./agentd/durable-file.js'); // B-93e7's last site (lane bl-machines-b, 主开发 r5680): THE device's one door — the desktop apps' store on a paired machine
 const SR = require('./store-read.js'); // lane lg-store-writes (主开发 2026-11-20 03:10Z): THE STORE-READ LAW — a record file that cannot be read is HELD, never read as empty
 const M = require('./desktop-apps');
@@ -349,9 +356,12 @@ const settingsReader = (obj) => (key) => (obj && typeof obj === 'object' && SETT
  *                    forwardId, close }, signin(hostId) → { user, domain, password: () => string } }` (src/server/
  *                    desktop-access.js through the hub keeper; `signin` = lane remoteapp-r1b's first connection, which
  *                    needs no pin — it takes one); absent on a daemon, where RemoteApp is refused `remoteapp_unwired`
+ *   movePictures   — the hub's own keeper: at the boot adoption a picture that still listens on a port is moved onto its file
+ *                    where that is possible under the running app (movePicture); a daemon never does (an older hub may be the
+ *                    one that shows it)
  */
 function install({ dataDir, env, serverSetting = () => undefined, singleton = null,
-  display = displayFacts, limits = LIMITS, registryRows = M.DEFAULT_REGISTRY, backends = M.DISPLAY_BACKENDS, log = console, now = Date.now, tickMs = TICK_MS, guardSampleMs = null, geometry = DEFAULT_GEOMETRY, hostId = null, fitSlowBeltMs = FIT_SLOW_BELT_MS, askCloseMs = ASK_CLOSE_MS, hooks = {}, apps = null, appsHome = null, remoteapp = null, writer = null, unreadRetry = null } = {}) {
+  display = displayFacts, limits = LIMITS, registryRows = M.DEFAULT_REGISTRY, backends = M.DISPLAY_BACKENDS, log = console, now = Date.now, tickMs = TICK_MS, guardSampleMs = null, geometry = DEFAULT_GEOMETRY, hostId = null, fitSlowBeltMs = FIT_SLOW_BELT_MS, askCloseMs = ASK_CLOSE_MS, hooks = {}, apps = null, appsHome = null, remoteapp = null, writer = null, unreadRetry = null, movePictures = false } = {}) {
   if (!dataDir) throw new Error('desktop-serve: dataDir is required');
   if (env && typeof env === 'object') { const e0 = env; env = () => e0; }
   if (typeof env !== 'function') throw new Error('desktop-serve: env must be a function returning the sanitised base env');
@@ -495,7 +505,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const b = rec.backend ? M.backendById(rec.backend, backends) : null;
     // `stream` / `wired` / `fitMode` / `caps` (the capability cells — the client reads these, never a rung id) are the rung's TABLE facts laid over the record in the VIEW (the stored record keeps facts only)
     const fp = M.fitPolicyOf(rec, backends);
-    return { ...rec, pids: { ...rec.pids }, starts: { ...rec.starts }, stream: b ? b.stream : null, wired: b ? b.wired !== false : null, fitMode: fp ? fp.mode : null, fitBy: fp ? fp.by : null, caps: M.capsOf(rec, backends), fb: rec.fb ? { ...rec.fb } : null, fit: rec.fit ? { ...rec.fit } : null };
+    return { ...rec, ...(rec.sock ? { sock: true } : {}) /* the path is this machine's own */, pids: { ...rec.pids }, starts: { ...rec.starts }, stream: b ? b.stream : null, wired: b ? b.wired !== false : null, fitMode: fp ? fp.mode : null, fitBy: fp ? fp.by : null, caps: M.capsOf(rec, backends), fb: rec.fb ? { ...rec.fb } : null, fit: rec.fit ? { ...rec.fit } : null };
   }
   const view = (rec) => (typeof H.view === 'function' ? H.view(rec) : machineView(rec));
   function commit(act = false) { save(act); try { H.onCommit?.(); } catch (e) { log.warn?.(`[desktop] commit hook failed: ${e.message}`); } }
@@ -769,7 +779,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  id this launch replaces (it is about to stop, so it does not count against the cap); `id` + `deferBringUp` = a
    *  browser relaunch's successor, minted and recorded now, brought up by startDeferred(id) once the record it
    *  replaces has stopped and handed over its profile (2.369.176; never reachable through the op); `settings` = the hub's
-   *  settings when the call arrived as an op (in-process the hub's own reader). The cap is THIS MACHINE's: a
+   *  settings when the call arrived as an op (in-process the hub's own reader); `picturePort` = the hub that asked can
+   *  only dial a port (runDesktopServeOp: its op names no `picture`). The cap is THIS MACHINE's: a
    *  bound on its own resources, counted over its own live sessions. */
   async function launch(body, opts = {}) {
     refuseIfHeld('opening an app');   // the record file HELD: a launch would make a record nothing can write
@@ -917,6 +928,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (office) { rec.office = office.module; rec.profileDir = office.profileDir; } // §7.9
     if (doc) { rec.file = doc.file; rec.fileMtimeAtLaunch = doc.mtime; } // §7.9: the after-edit fact's baseline
     rec.recipe = resolved.recipe;
+    if (opts.picturePort === true) rec.picturePort = true;
     // lane app-display-portal: a sandboxed app (or a `portal: true` row, or every app under `desktop.appPortal = all`) gets its OWN
     // portal on its own display — decided once, here, from the setting; the bring-up starts it (M.portalWanted / M.portalPlan)
     const portalWhy = M.portalWanted(row, { mode: serverSetting('desktop.appPortal'), ownsDisplay: M.capsOf({ backend: backend.id }, backends).ownsDisplay });
@@ -1125,7 +1137,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  on its record (stop() MOVES the profile dir onto the successor's path once every part is gone), then bring the
    *  successor up on that profile. The seat carries exactly as for any other app.
    *  → { app, replaced } */
-  async function relaunch(id, body, { settings = null, onSuccessor = null, cwdGate = null } = {}) {   // cwdGate: 主开发 r8170 (5) — the launch's own gate (this machine's)
+  async function relaunch(id, body, { settings = null, onSuccessor = null, cwdGate = null, picturePort = false } = {}) {   // cwdGate: 主开发 r8170 (5) — the launch's own gate (this machine's)
     refuseIfHeld('a relaunch');
     const rec = store.apps[id];
     if (!rec) throw namedError('not-found', `no desktop app ${id}`);
@@ -1139,6 +1151,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (rec.launchedBy) lopts.launchedBy = rec.launchedBy; // lane app-launch-singleton: and who started it
     if (rec.remoteapp) lopts.remoteappDoor = true; // lane remoteapp-r1a: the relaunch of a RemoteApp session a person started reconnects it
     if (settings) lopts.settings = settings;
+    if (picturePort) lopts.picturePort = true;
     if (typeof cwdGate === 'function') lopts.cwdGate = cwdGate;   // 主开发 r8170 (5): the successor's start asks the same gate as a launch
     // §7.9: a LibreOffice session relaunches the same way — its document is LOCKED by the running instance
     // (.~lock.<name>#: a successor started beside it would open "Document in use"), and its profile goes with it
@@ -1325,8 +1338,17 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       const cookie = display.newCookie();
       const authFile = path.join(dir, 'Xauthority');
       display.writeXauthority(authFile, [{ display: '0', cookieHex: cookie }]);
+      // rule 3: the file its picture listens at, made ready before anything starts (a port only for a hub that asked for one; the
+      // shared desktop brings its own address, the recipe never looks at this one)
+      let sock = null;
+      if (!rec.picturePort && M.capsOf(rec, backends).ownsDisplay && typeof display.pictureFile === 'function') {
+        const pf = await display.pictureFile({ id, env: base, dataDir });
+        if (gone()) return;
+        if (!pf.ok) { await failed(pf.why); return; }
+        sock = pf.path;
+      }
       const ctx = {
-        bins: f.bins, dir, authFile, cookie, geometry: bornGeometry(rec), base, logFd, dpi: rec.dpi || 96,
+        bins: f.bins, dir, authFile, cookie, geometry: bornGeometry(rec), base, logFd, dpi: rec.dpi || 96, sock,
         freePort: () => display.freePort(),
         x11Env: (disp) => display.x11Env(base, { display: disp, authFile }),
         writeAuth: (disp) => display.writeXauthority(authFile, [{ display: '0', cookieHex: cookie }, { display: disp, cookieHex: cookie }]),
@@ -1338,6 +1360,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
           if (facts.alsoServer) { rec.pids.server = child.pid; rec.starts.server = rec.starts[part]; }
           if (facts.display) rec.display = facts.display;
           if (facts.port) rec.port = facts.port;
+          if (facts.sock) rec.sock = facts.sock;
           child.once('exit', (code, signal) => onPartExit(id, part, code, signal));
           commit();
           // rule 7: a part that arrives AFTER the record died is killed the
@@ -1351,7 +1374,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       };
       const up = await recipe(ctx);
       if (gone()) return; // died during the bring-up (a part exited, or a stop)
-      rec.display = up.display; rec.port = up.port; rec.probe = up.probe || 'rfb'; // the READY probe's kind is a FACT of the record (boot adoption asks the same one)
+      rec.display = up.display; rec.port = up.port || null; if (up.sock) rec.sock = up.sock; rec.probe = up.probe || 'rfb'; // the READY probe's kind is a FACT of the record (boot adoption asks the same one)
       const own = !up.shared;
       const sessionAuth = own ? authFile : (up.authFile || null);
       if (own && up.wm !== false) { // a recipe that IS the window manager (xpra) says wm:false
@@ -1436,16 +1459,17 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       const a = M.isDisplayForBrowser(rec) ? null : await display.startApp({ exec: rec.exec, args: rec.args, cwd: rec.cwd, env: seat ? { ...appEnv, XDG_CONFIG_HOME: seat.configDir } : appEnv, logFd, ...(seat ? { stdinOnce: () => { const line = stdinLine; stdinLine = null; return line; } } : {}) });
       if (a) ctx.onPart('app', a, {}); // lane one-browser-b1: a browser's display-only session starts no app (its browser keeper spawns Chrome)
       if (gone()) return;
-      const w = await display.waitForListen(rec.probe, up.port, { deadlineMs: RFB_DEADLINE_MS, child: handles.server || handles.x, now });
+      const at = up.sock || up.port;
+      const w = await display.waitForListen(rec.probe, at, { deadlineMs: RFB_DEADLINE_MS, child: handles.server || handles.x, now });
       if (gone()) return; // died during the wait
       if (!w.ok) { await failed(w.why); return; }
       if (own) {
-        // rule 3: the banner proved SOMEBODY listens on 127.0.0.1:<port>; the
+        // rule 3: the banner proved SOMEBODY listens at that address; the
         // record turns ready only when that somebody is our picture server's
         // session (an Xvnc shim's real listener is its child).
         const serverPid = rec.pids.server || rec.pids.x;
-        const holder = display.listenerHeldBy(up.port, display.sessionCensus([serverPid], { fresh: true }));
-        if (!holder) { await failed(`127.0.0.1:${up.port} answered ${rec.probe === 'http' ? 'HTTP' : 'an RFB banner'} but the socket is not held by the picture server (pid ${serverPid}) — the port was taken by another process; nothing was recorded as ready`); return; }
+        const holder = display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }));
+        if (!holder) { await failed(`${PA.wordsOf(at)} answered ${rec.probe === 'http' ? 'HTTP' : 'an RFB banner'} but the socket is not held by the picture server (pid ${serverPid}) — ${up.sock ? 'its file' : 'the port'} was taken by another process; nothing was recorded as ready`); return; }
       }
       if (gone()) return;
       // THE ADOPTABLE RECORD LANDS BEFORE «READY» (主开发 2026-11-20 04:59Z, list line 117's must — test-desktop-app-keeper §3 kills the
@@ -1460,7 +1484,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (!(await landedForReady(id))) return;
       rec.state = M.transition(rec.state, 'server-listening') || rec.state;
       rec.readyAt = now();
-      log.log?.(`[desktop] ${id} ready on ${rec.display} via ${rec.backend}/${rec.via} (${rec.recipe}) port ${rec.port}${rec.fallbackWhy ? ` (${rec.fallbackWhy})` : ''}`);
+      log.log?.(`[desktop] ${id} ready on ${rec.display} via ${rec.backend}/${rec.via} (${rec.recipe}) at ${PA.wordsOf(at)}${rec.fallbackWhy ? ` (${rec.fallbackWhy})` : ''}`);
       commit();
       if (!M.isDisplayForBrowser(rec)) armFirstFit(id); // P8-2 x4: the app's window may map seconds after ready (GTK ~1-2 s) — fitted the moment it exists
     } catch (e) {
@@ -1657,6 +1681,13 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       return r;
     }, (e) => { log.warn?.(`[desktop] ${rec.id}: its display's own files could not be judged (${e.message})`); return null; }).catch(() => null);   // a logger that throws loses nothing
   }
+  /** The file an ended app's picture listened at goes with it (its server may have taken it along) — only a file of THIS app's name in
+   *  the pictures' own folder, whatever a record says. Awaited: a successor of the same id may bind the name next. */
+  async function dropPictureFile(rec) {
+    if (!rec.sock) return;
+    if (PA.isPictureFile(rec.sock, rec.id)) { try { await fs.promises.unlink(rec.sock); } catch { /* gone already */ } }
+    rec.sock = null;
+  }
   /** app → picture server → WM → X, each session verified empty (ONE fresh
    *  session-table read for the whole pass), THEN whatever still carries the
    *  session marker (rule 10 — the members the sid table lost). Every
@@ -1684,6 +1715,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (!(await signalVerified(rec, 'session marker leftover', escaped, null))) clean = false;
     }
     if (unread) { doubts.set(rec.id, unread); log.warn?.(`[desktop] ${rec.id}: its end goes on, but something of it may still run: ${unread}`); } else doubts.delete(rec.id);   // row B-6bb9
+    if (own && clean) await dropPictureFile(rec);
     if (own && xGone) displayFilesAfter(rec); // r7311: NOT awaited — a person's Stop answers exactly as before
     if (rec.portal === 'on') { try { await display.unmountUnder(path.join(logRoot, rec.id, 'portal')); } catch (e) { log.warn?.(`[desktop] ${rec.id}: portal unmount failed: ${e.message}`); } } // the document portal's FUSE outlives a killed portal
     // lane display-secret-fd: the key is handed over ONCE — the service unlinks it as it starts. An app that never asked
@@ -2091,8 +2123,42 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         log.warn?.(`[desktop] ${rec.id} (${rec.state}) still has its recorded ${part} (pid ${rec.pids[part]}, same starttime) at boot — reaping its session`);
         if (!(await killSessionVerified(rec, part, null))) { survived.add(rec.id); rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}a leftover ${part} survived SIGKILL at boot — check ${LOG_DIR}/${rec.id}/app.log`; }
       }
+      if (!survived.has(rec.id)) await dropPictureFile(rec);
     }
     return survived;
+  }
+  /** A picture that listens on a port, moved onto its file UNDER the running app — only where the picture server is a program beside
+   *  the display (display.PICTURE_BESIDE). The new one first: started, answering, proven ours, recorded, the record ON DISK; then the
+   *  old one is ended. So the app has a picture at every instant, and a hub that dies in between adopts the one its record names (a
+   *  second server it never recorded carries the app's marker and goes with it). What fails leaves the old one, said. → moved? */
+  async function movePicture(rec, f) {
+    const id = rec.id, old = { pid: rec.pids.server, start: rec.starts.server, at: rec.port };
+    const lost = () => rec.state !== 'ready' || stopping.has(id);
+    const pf = await display.pictureFile({ id, env: env(), dataDir });
+    if (lost()) return false;
+    if (!pf.ok) { log.warn?.(`[desktop] ${id}: its picture stays on ${PA.wordsOf(old.at)}: ${pf.why}`); return false; }
+    const dir = path.join(logRoot, id), authFile = path.join(dir, 'Xauthority'), base = { ...env(), [SESSION_ENV]: id };
+    const logTo = await fs.promises.open(path.join(dir, 'app.log'), 'a');
+    let child;
+    try { child = (await display.PICTURE_BESIDE[rec.recipe]({ bins: f.bins, sock: pf.path, authFile, x11Env: (d) => display.x11Env(base, { display: d, authFile }), logFd: logTo.fd }, rec.display)).child; }
+    finally { await logTo.close(); }
+    const w = await display.waitForListen(rec.probe || 'rfb', pf.path, { deadlineMs: RFB_DEADLINE_MS, child, now });
+    const ours = w.ok && !!display.listenerHeldBy(pf.path, display.sessionCensus([child.pid], { fresh: true }));
+    if (lost() || !ours) {
+      await signalVerified(rec, 'a second picture server', [child.pid], child.pid);
+      try { await fs.promises.unlink(pf.path); } catch { /* it never listened, or took its file along */ }
+      if (!lost()) log.warn?.(`[desktop] ${id}: its picture stays on ${PA.wordsOf(old.at)}: ${w.why || 'the file is not held by the server started for it'}`);
+      return false;
+    }
+    children.set(id, { x: null, wm: null, app: null, ...(children.get(id) || {}), server: child });
+    rec.pids.server = child.pid; rec.starts.server = display.procStart(child.pid);
+    rec.sock = pf.path; rec.port = null;
+    child.once('exit', (code, signal) => onPartExit(id, 'server', code, signal));
+    commit();
+    if (!(await landedForReady(id))) return true;   // it ended meanwhile: its teardown has every part, the old server by the marker it carries
+    if (old.pid && display.sameProcess(old.pid, old.start)) await signalVerified(rec, 'its former picture server', [old.pid, ...display.sessionMembers(old.pid, { fresh: true }).filter((p) => p !== old.pid)], old.pid);
+    log.log?.(`[desktop] ${id}: its picture moved from ${PA.wordsOf(old.at)} to ${PA.wordsOf(rec.sock)}, the app went on`);
+    return true;
   }
   async function adoptAll() {
     // THE ADOPTION JUDGES ONLY WHAT THE PREVIOUS LIFE LEFT (主开发 2026-11-20 04:33Z): its list is taken HERE, before its first await —
@@ -2116,16 +2182,22 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         app: partIsOurs(rec, 'app', null),
       };
       // the same READY question the bring-up asked (`probe`: the RFB banner, or xpra's HTTP answer); an older record without one is an RFB rung
-      let portOk = rec.port ? await display.portAnswers(rec.probe || 'rfb', rec.port, 1500) : false;
+      const at = rec.sock || rec.port;
+      let portOk = at ? await display.portAnswers(rec.probe || 'rfb', at, 1500) : false;
       if (portOk && own && alive.server) {
         const serverPid = rec.pids.server || rec.pids.x;
-        if (!display.listenerHeldBy(rec.port, display.sessionCensus([serverPid], { fresh: true }))) { portOk = false; rec.lastError = rec.lastError || `127.0.0.1:${rec.port} answers but is not held by the recorded picture server (pid ${serverPid})`; }
+        if (!display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }))) { portOk = false; rec.lastError = rec.lastError || `${PA.wordsOf(at)} answers but is not held by the recorded picture server (pid ${serverPid})`; }
       }
       const verdict = M.adoptVerdict(rec, alive, portOk);
       if (!verdict) continue;
       if (verdict.state === 'ready') {
         rec.state = 'ready'; rec.adoptedAt = now();
-        log.log?.(`[desktop] adopted ${rec.id} on ${rec.display} port ${rec.port} (pid ${rec.pids.app})`);
+        log.log?.(`[desktop] adopted ${rec.id} on ${rec.display} at ${PA.wordsOf(at)} (pid ${rec.pids.app})`);
+        if (movePictures && own && !rec.sock && typeof display.PICTURE_BESIDE?.[rec.recipe] === 'function') {
+          const p = movePicture(rec, f).catch((e) => log.warn?.(`[desktop] ${rec.id}: its picture could not be moved to its file, it stays where it is (${(e && e.message) || e})`));
+          inflight.set(rec.id, p);   // a Stop waits for it, as for a bring-up
+          p.finally(() => { if (inflight.get(rec.id) === p) inflight.delete(rec.id); }).catch(() => { });
+        }
         armFirstFit(rec.id); // P8-2 x4: its window exists — fitted now, not at the first tick
       } else {
         // verify r1 (B-04da ④): a LibreOffice session whose display AND app survived is never signalled for its picture
@@ -2351,6 +2423,7 @@ async function runDesktopServeOp(ds, action, params = {}) {
       if (settings) opts.settings = settings;
       if (p.scaleChoice != null) opts.scaleChoice = p.scaleChoice;
       if (typeof p.replacing === 'string') opts.replacing = p.replacing;
+      if (p.picture !== 'file') opts.picturePort = true;   // the hub that asks says when it can reach a file (src/server/desktop-access.js); an older one never does
       return { ok: true, app: await ds.launch(p.body, opts) };
     }
     if (op === 'status' && p.id == null) {
@@ -2381,7 +2454,7 @@ async function runDesktopServeOp(ds, action, params = {}) {
       return { ok: true, fit: await ds.fitApp(id, 'hub') };
     }
     // relaunch
-    return { ok: true, ...(await ds.relaunch(id, p.body || {}, { settings })) };
+    return { ok: true, ...(await ds.relaunch(id, p.body || {}, { settings, picturePort: p.picture !== 'file' })) };
   } catch (e) {
     return { ok: false, code: (e && e.code) || 'op_failed', error: String((e && e.message) || e) };
   }

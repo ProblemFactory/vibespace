@@ -135,7 +135,7 @@ try {
   appId = launch && launch.id;
   check('POST /api/desktop/apps launches on the xpra rung', !!appId && launch.backend === 'xpra' && launch.stream === 'xpra', launch);
   rec = await until(() => p1.evalJs(`fetch('/api/desktop/apps/${appId}').then((r) => r.json()).then((r) => (r.state === 'ready' ? r : null))`), 30000);
-  check(`the record reaches ready (${rec && rec.display}, port ${rec && rec.port})`, !!rec && rec.state === 'ready', rec && rec.lastError);
+  check(`the record reaches ready (${rec && rec.display}, its picture ${rec && rec.sock ? 'at a file' : 'on a port'})`, !!rec && rec.state === 'ready', rec && rec.lastError);
   const xenv = { ...process.env, DISPLAY: rec.display, XAUTHORITY: path.join(wt, 'data', 'desktop-apps', appId, 'Xauthority') };
 
   // ── the window, drawn by us ──

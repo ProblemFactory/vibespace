@@ -37,9 +37,14 @@
  * later frame counts — today's rule, the direction that never reaps a live
  * user. `onInput(id)` is still throttled per socket.
  *
- * TARGET KINDS: `rfb` relays to 127.0.0.1:<port> as raw TCP (websockify
+ * A TARGET'S ADDRESS (src/sock-path.js netOf / wsUrlOf): the socket file its
+ * picture server listens at (`sock`), or a port of 127.0.0.1 (`port`: a
+ * picture started before there was a file, the shared desktop, the hub's end
+ * of a paired machine's forward).
+ *
+ * TARGET KINDS: `rfb` relays to that address as raw bytes (websockify
  * semantics). `xpra` (P8-2, 2026-09-21) relays to the xpra server's OWN
- * WebSocket on 127.0.0.1:<port> — `bridgeXpra`: ws↔ws, binary frames both
+ * WebSocket there — `bridgeXpra`: ws↔ws, binary frames both
  * ways, the SAME backpressure numbers (the upstream `ws` client is paused
  * while the browser's buffer is above WS_HIGH_WATER and resumed below
  * WS_LOW_WATER), the same 20 s ping + two-silent-rounds rule, the same NAMED
@@ -249,7 +254,7 @@ function prevOf(url) {
 /**
  * @param {object} deps
  *   auth          — { requestAuthed(req) }
- *   resolveTarget — (id) => { kind:'rfb'|'xpra', port, hostId? } | null   (sync; `hostId` = a PAIRED machine's app — lane C2)
+ *   resolveTarget — (id) => { kind:'rfb'|'xpra', sock | port, hostId? } | null   (sync; `hostId` = a PAIRED machine's app — lane C2)
  *   forwardPort   — (hostId, port) => Promise<{ localPort, close }>  (lane C2: src/server/desktop-access.js forwardPort —
  *                   a paired machine's loopback picture port as a hub loopback port; absent ⇒ a remote target is refused 502)
  *   onInput       — (id) => void  (throttled here; RELAYED input only)
@@ -276,7 +281,7 @@ function create({ auth, resolveTarget, forwardPort = null, onInput = () => { }, 
   const stats = { opened: 0, refused: 0, relayed: 0, dropped: 0, held: 0, netem: 0, lifecycle: 0, oversize: 0, blocked: 0, cut: 0 };
   const lastClose = new Map(); // lane desktop-keepalive K3: id → {why, code, at, afterS} of its LAST close (one row per stream id)
   if (viewerSeats && (typeof viewerSeats.join !== 'function' || typeof viewerSeats.leave !== 'function' || typeof viewerSeats.state !== 'function')) throw new Error('desktop-stream: viewerSeats needs join / leave / state');
-  const resolveTargetSafe = (id) => { try { const t = resolveTarget(id); return t && t.port ? t : null; } catch { return null; } };
+  const resolveTargetSafe = (id) => { try { const t = resolveTarget(id); return t && (t.sock || t.port) ? t : null; } catch { return null; } };
   const netems = new Map(); // id → { rttMs, kbps } (dev-only, see the header)
   /** Remember a netem spec for an id (the hosted-client route). Ignored unless enabled. */
   function setNetem(id, spec) { if (!netemEnabled) return null; const n = parseNetem(spec); if (n) netems.set(id, n); else netems.delete(id); return n; }
@@ -381,19 +386,19 @@ function create({ auth, resolveTarget, forwardPort = null, onInput = () => { }, 
 
   /**
    * THE UPSTREAM ENDPOINT of a target (lane C2, docs/design-desktop-apps-seamless §3.5 — the ONLY change lane C
-   * made to this bridge): an app on THIS machine is reached at 127.0.0.1:<its port>, exactly as before; an app on a
+   * made to this bridge): an app on THIS machine is reached at its socket file (or, started before there was one, at 127.0.0.1:<its port>); an app on a
    * PAIRED machine at 127.0.0.1:<the hub-side forward port> (desktop-access.forwardPort: a hub loopback listener
    * piped over the agentd data plane, reference-counted — this bridge holds one reference per socket and releases
    * it when the socket closes). The protocol is end to end, so the x5 seats, the backpressure, the heartbeat, the
    * named closes and the clipboard / input policy below are untouched: they never learn which machine it is.
-   * → `{ port, release }` (sync for this machine) or a Promise of it (a paired machine).
+   * → `{ at, release }` (`at` = the file or the port; sync for this machine) or a Promise of it (a paired machine).
    */
   function streamEndpointFor(target) {
-    if (!target.hostId || target.hostId === 'local') return { port: target.port, release: () => { }, local: true };
+    if (!target.hostId || target.hostId === 'local') return { at: target.sock || target.port, release: () => { }, local: true };
     if (typeof forwardPort !== 'function') return Promise.reject(Object.assign(new Error('this bridge cannot reach another machine (no picture forward wired)'), { code: 'host_unavailable' }));
     return Promise.resolve(forwardPort(target.hostId, target.port)).then((f) => {
       let released = false;
-      return { port: f.localPort, release: () => { if (released) return; released = true; try { f.close?.(); } catch { /* gone */ } }, local: false };
+      return { at: f.localPort, release: () => { if (released) return; released = true; try { f.close?.(); } catch { /* gone */ } }, local: false };
     });
   }
 
@@ -402,7 +407,7 @@ function create({ auth, resolveTarget, forwardPort = null, onInput = () => { }, 
     if (!auth.requestAuthed(req)) { refuse(socket, 401, 'Unauthorized'); return; }
     let target = null;
     try { target = resolveTarget(id); } catch (e) { log.warn?.(`[desktop-stream] resolveTarget(${id}) threw: ${e.message}`); }
-    if (!target || !target.port) { refuse(socket, 404, 'No such display'); return; }
+    if (!target || !(target.sock || target.port)) { refuse(socket, 404, 'No such display'); return; }
     if (!Object.hasOwn(STREAM_RELAYS, target.kind)) { refuse(socket, 501, `unknown stream kind ${String(target.kind)}`); return; }
     const relay = STREAM_RELAYS[target.kind];
     // design 014 D1: a machine's WHOLE DESKTOP is for people only — an agent's token is refused by name (a page never
@@ -415,14 +420,14 @@ function create({ auth, resolveTarget, forwardPort = null, onInput = () => { }, 
     // takeover (the old map `.set` REPLACED the holder). Refused 409 by name; a
     // pane reconnecting after a silent drop mints a fresh id (desktop-app-window).
     if (viewerId && viewerAlive(id, viewerId)) { stats.held++; log.warn?.(`[desktop-stream] ${id}: a second socket claimed live viewer ${viewerId} — refused (409 viewer id held)`); refuse(socket, 409, 'viewer id held'); return; }
-    const upgrade = (port, release) => {
+    const upgrade = (at, release) => {
       // dev-only netem (a relay that declares `netem`): the upgrade url's own `?netem=` wins, else what the hosted-client route remembered for this id
       let netem = null;
       if (relay.netem && netemEnabled) { const q = netemOfUrl(req.url); netem = q != null ? parseNetem(q) : netemOf(id); }
-      wss.handleUpgrade(req, socket, head, (ws) => { require('./live-socket.js').holdSocket(ws, 'a desktop stream', { saysItself: true }); ws.once('close', release); bridges[target.kind]({ ws, id, port, viewerId, netem, req, signIn: target.signIn || null }); }); // lane desktop-vnc-remember: a remembered sign-in the relay answers with
+      wss.handleUpgrade(req, socket, head, (ws) => { require('./live-socket.js').holdSocket(ws, 'a desktop stream', { saysItself: true }); ws.once('close', release); bridges[target.kind]({ ws, id, at, viewerId, netem, req, signIn: target.signIn || null }); }); // lane desktop-vnc-remember: a remembered sign-in the relay answers with
     };
     const ep = streamEndpointFor(target);
-    if (ep.local) { upgrade(ep.port, ep.release); return; }
+    if (ep.local) { upgrade(ep.at, ep.release); return; }
     // A SOCKET PARKED ON A PROMISE HAS NO ERROR LISTENER (verify r2 F1, 2026-09-25): node's http server removed its own
     // at 'upgrade' and ws attaches one only inside wss.handleUpgrade — which this path reaches AFTER the forward (4–600
     // ms). A viewer whose connection RESETS meanwhile (a phone switching networks, a killed browser, ETIMEDOUT) emitted
@@ -437,9 +442,9 @@ function create({ auth, resolveTarget, forwardPort = null, onInput = () => { }, 
       // || !socket.writable` ⇒ destroy) — `ws.once('close')` would never be registered and the forward leaked a ref.
       socket.once('close', e.release);
       if (socket.destroyed || !socket.readable || !socket.writable) { e.release(); try { socket.destroy(); } catch { /* gone */ } return; }
-      log.log?.(`[desktop-stream] ${id}: upstream on ${target.hostId}:${target.port} through the hub forward 127.0.0.1:${e.port}`);
+      log.log?.(`[desktop-stream] ${id}: upstream on ${target.hostId}:${target.port} through the hub forward 127.0.0.1:${e.at}`);
       socket.removeListener('error', parkedError); // ws attaches its own, synchronously, at the top of handleUpgrade
-      upgrade(e.port, e.release);
+      upgrade(e.at, e.release);
     }, (e) => { log.warn?.(`[desktop-stream] ${id}: ${target.hostId} unreachable — ${e && e.message}`); refuse(socket, 502, 'Machine unreachable'); });
   }
 

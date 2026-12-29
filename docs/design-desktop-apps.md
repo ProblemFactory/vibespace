@@ -116,7 +116,7 @@ The record stores **facts** only (pids / port / display / chosen rung), never de
 | Item | Measured |
 |---|---|
 | `POST /api/desktop/apps` to ready | 1.53 s (display :4; ONE xpra pid is both x and server, the app its own pid, no WM of ours, probe http) |
-| xpra's session files | `data/desktop-apps/<id>/xpra/` (`4`, `server.pid`); `--bind=none` ⇒ no unix socket anywhere; `~/.xpra` and `~/.Xauthority` absent |
+| xpra's session files | `data/desktop-apps/<id>/xpra/` (`4`, `server.pid`); `--bind=none` ⇒ no unix socket anywhere (since 2026-12-29 the other way round: ONE socket file and no port, kb-file-structure.md «A PICTURE'S FILE»); `~/.xpra` and `~/.Xauthority` absent |
 | The binding check | the xpra port has ONE `/proc/net/tcp` LISTEN row, `0100007F` (no tcp6 row); a raw TCP connect to this box's non-loopback address is ECONNREFUSED while 127.0.0.1 answers; control: the product's own port is bound `00000000` and the non-loopback connect answers |
 | Relay auth (the real server) | no cookie ⇒ 401 at the upgrade; cookie + a foreign id ⇒ 404; cookie + the id ⇒ 101 |
 | A real hello through the relay (the installed client's rencode.js loaded into the suite's realm) | answered in 512–515 ms: xpra 6.5, 98 packet-types (incl. display-configure, keyboard-config, configure-window, clipboard-token) |

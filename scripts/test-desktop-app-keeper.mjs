@@ -51,6 +51,7 @@ import { scratch, freePort } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wait that runs out SAYS so
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { listensOf } from './lib/listens-of.mjs';
 import { endChild, endGroup, endIdsGraced, holdGroup, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its display processes end SIGTERM first
 const require = createRequire(import.meta.url);
 
@@ -80,6 +81,8 @@ const waitFact = async (fn, ms, what, step = 100) => { const v = await until(fn,
 const diskRecOf = (k, id) => { try { return JSON.parse(fs.readFileSync(k.storeFile, 'utf8')).apps[id] || null; } catch (e) { return { unread: (e && e.code) || String(e) }; } };
 
 const D = require('../src/desktop-display.js');
+const PA = require('../src/sock-path.js');
+const atOf = (k, id) => { const t = k.streamTarget(id); return t ? t.sock || t.port : null; };   // where its picture listens (the view names no path)
 const K = require('../src/server/desktop-app-keeper.js');
 const S = { ...require('../src/server/desktop-stream.js'), ...require('../src/server/stream-relay-rfb.js'), ...require('../src/server/stream-relay-xpra.js') } /* F-B4: the relays' classifiers live in their own modules */;
 const M = require('../src/desktop-apps.js');
@@ -257,7 +260,7 @@ if (!facts.bins.Xvfb || !facts.bins.x11vnc) { skip(`Xvfb (${!!facts.bins.Xvfb}) 
 if (!APP) { skip('none of xmessage/xterm/xlogo on PATH — no X application to launch'); console.log(`\nALL PASS (0, ${skipped} skipped)`); process.exit(0); }
 const [appName, appBin] = APP;
 const appArgs = appName === 'xmessage' ? ['-geometry', '400x200+10+10', 'vibespace desktop-app keeper'] : appName === 'xterm' ? ['-geometry', '80x24', '-T', 'vs-keeper'] : [];
-const baseEnv = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || 'wayland-0', XDG_SESSION_TYPE: 'wayland' });
+const baseEnv = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: root /* its pictures' files, never the shared /tmp */, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || 'wayland-0', XDG_SESSION_TYPE: 'wayland' });
 /** a keeper of `Kmod` (the real module, or a mutant() copy of it) with this suite's own defaults; mk = the real one */
 const mkOf = (Kmod, name, extra = {}) => {
   const dataDir = path.join(root, name); fs.mkdirSync(dataDir, { recursive: true });
@@ -291,9 +294,9 @@ async function nothingNames(needle, ms = 30000) {
   return left;
 }
 /** A real RFB client: read the banner, answer the version, read the security types. */
-function rfbHandshake(port) {
+function rfbHandshake(at) {
   return new Promise((resolve) => {
-    const s = net.connect({ port, host: '127.0.0.1' });
+    const s = net.connect(PA.netOf(at));
     let buf = Buffer.alloc(0), stage = 0, banner = null;
     const t = setTimeout(() => { s.destroy(); resolve({ banner, security: null }); }, 4000);
     s.on('data', (b) => {
@@ -316,14 +319,16 @@ console.log('§1 launch → listening → handshake → record → stop clean');
   let atReady;   // the file AT THE MOMENT «ready» is seen — read in the same turn as the look, no wait between (list line 133's law)
   const ready = await until(() => { const r = k.get(rec.id); if (r.state === 'ready') { atReady = diskRecOf(k, rec.id); return r; } return r.state === 'failed' ? r : null; });
   ok(gateOf(ready) && ready.state === 'ready', `ready in ${Date.now() - t0} ms`, ready && ready.lastError);
-  ok(gateOf(/^:\d+$/.test(ready.display)) && ready.port > 0 && ready.pids.x > 0 && ready.pids.server > 0 && ready.pids.app > 0 && ready.starts.x > 0 && ready.starts.server > 0 && ready.starts.app > 0, 'the record carries display, port, three pids AND three starttimes (facts only)', ready);
+  ok(gateOf(/^:\d+$/.test(ready.display)) && ready.sock === true && ready.port === null && ready.pids.x > 0 && ready.pids.server > 0 && ready.pids.app > 0 && ready.starts.x > 0 && ready.starts.server > 0 && ready.starts.app > 0, 'the record carries display, the picture\'s file (no port), three pids AND three starttimes (facts only)', ready);
   ok(ready.pids.x !== ready.pids.server && ready.pids.server !== ready.pids.app, 'X, picture server and app are three processes');
-  const hs = await rfbHandshake(ready.port);
+  const lp = listensOf(D.sessionCensus([ready.pids.x, ready.pids.server, ready.pids.app], { fresh: true }));
+  ok(lp.tcp.length === 0 && lp.unix.includes(atOf(k, rec.id)), 'none of the three listens on a port; the picture server listens at its file', lp);
+  const hs = await rfbHandshake(atOf(k, rec.id));
   ok(hs.banner === 'RFB 003.008\n' && gateOf(Array.isArray(hs.security)) && verdictOf(hs.security.includes(1)), `a real RFB client completes the version handshake and is offered security type None (${JSON.stringify(hs)})`);
   // THE RECORD ON DISK, two halves (主开发 05:38Z): (a) AT THE MOMENT «ready» is seen the file ALREADY holds what the next life adopts —
   // the same three pids and start times, the display and the port (read at once above, NO wait: a hub killed right after «ready»
   // adopts it); (b) the state «ready» itself is written right after it, off the loop: it lands within a bound, waited on the file
-  ok(!!ready && !!atReady && gateOf(M.isLiveState(atReady.state)) && gateOf(['x', 'server', 'app'].every((p) => atReady.pids && atReady.pids[p] === ready.pids[p] && atReady.starts && atReady.starts[p] === ready.starts[p])) && atReady.display === ready.display && atReady.port === ready.port, 'AT THE MOMENT «ready» is seen the record is ALREADY on disk: the same three pids and start times, the display and the port (read at once, no wait)', atReady && { state: atReady.state, pids: atReady.pids, starts: atReady.starts, display: atReady.display, port: atReady.port, unread: atReady.unread });
+  ok(!!ready && !!atReady && gateOf(M.isLiveState(atReady.state)) && gateOf(['x', 'server', 'app'].every((p) => atReady.pids && atReady.pids[p] === ready.pids[p] && atReady.starts && atReady.starts[p] === ready.starts[p])) && atReady.display === ready.display && atReady.sock === atOf(k, rec.id) && atReady.port === null, 'AT THE MOMENT «ready» is seen the record is ALREADY on disk: the same three pids and start times, the display and the port (read at once, no wait)', atReady && { state: atReady.state, pids: atReady.pids, starts: atReady.starts, display: atReady.display, port: atReady.port, unread: atReady.unread });
   let found = null;
   const landed = await until(() => { found = diskRecOf(k, rec.id); return found && found.state === 'ready' ? found : null; }, 10000, 50);
   ok(!!landed && landed.pids.app === ready.pids.app && landed.readyAt === ready.readyAt, `the state «ready» lands on disk within 10 s (the file says: ${landed ? 'ready' : found ? (found.state || `unread, ${found.unread}`) : 'no record'})`, found && { state: found.state, readyAt: found.readyAt, unread: found.unread });
@@ -332,7 +337,7 @@ console.log('§1 launch → listening → handshake → record → stop clean');
   const casts = k._events.filter((e) => e.type !== 'desktop-apps-witness'); // lane apps-dialog-fast: a witness listing that lands has its own broadcast
   const states = casts.map((e) => (e.apps.find((a) => a.id === rec.id) || {}).state);
   ok(gateOf(casts.every((e) => e.type === 'desktop-apps-updated')) && gateOf(states.includes('launching')) && verdictOf(states.includes('ready')), 'every change was broadcast as desktop-apps-updated (launching → ready)', states);
-  ok(gateOf(k.streamTarget(rec.id)) && k.streamTarget(rec.id).kind === 'rfb' && k.streamTarget(rec.id).port === ready.port, 'streamTarget names the rfb port for the bridge');
+  ok(gateOf(k.streamTarget(rec.id)) && k.streamTarget(rec.id).kind === 'rfb' && verdictOf(PA.isPictureFile(k.streamTarget(rec.id).sock, rec.id)), 'streamTarget names the picture\'s file for the bridge');
   const enumd = await D.enumerateWindows({ display: ready.display, authFile: path.join(k.logRoot, rec.id, 'Xauthority'), env: baseEnv() });
   ok(gateOf(enumd.ok) && verdictOf(enumd.windows.some((w) => w.mapped !== false && w.w > 0)), `the app's window is really on the private display (${enumd.windows.length} window(s))`, enumd);
   const during = procCensus(k.logRoot);
@@ -789,7 +794,7 @@ console.log('§7 the Xvnc SPELLING of vnc-display (the fleet image\'s rung) — 
   // the rung is driven through a SHIM that honours the exact argv the keeper
   // builds for it: a node process (shebang = this suite's own interpreter — the
   // r7 lesson) that owns an Xvfb + an x11vnc, forwards the display number on
-  // `-displayfd`, serves `-rfbport`, refuses argv without `-localhost`, and dies
+  // `-displayfd`, listens at `-rfbunixpath` (no port: `-rfbport -1`), refuses argv without `-localhost`, and dies
   // WITH its children on SIGTERM — the property the keeper leans on when
   // `pids.server === pids.x`. What this proves: the Xvnc recipe, the one-pid
   // record, the `server === x` branches of adoption and teardown, and that
@@ -801,8 +806,8 @@ console.log('§7 the Xvnc SPELLING of vnc-display (the fleet image\'s rung) — 
 const { spawn } = require('child_process'); const fs = require('fs');
 const a = process.argv.slice(2);
 const opt = (f) => { const i = a.indexOf(f); return i >= 0 ? a[i + 1] : null; };
-const fd = Number(opt('-displayfd')), port = opt('-rfbport'), geom = opt('-geometry') || '1024x768', depth = opt('-depth') || '24', auth = opt('-auth');
-if (!Number.isInteger(fd) || !port || !auth || !a.includes('-localhost') || opt('-SecurityTypes') !== 'None') { process.stderr.write('fake Xvnc: unexpected argv ' + JSON.stringify(a) + '\\n'); process.exit(2); }
+const fd = Number(opt('-displayfd')), sock = opt('-rfbunixpath'), geom = opt('-geometry') || '1024x768', depth = opt('-depth') || '24', auth = opt('-auth');
+if (!Number.isInteger(fd) || !sock || opt('-rfbport') !== '-1' || opt('-rfbunixmode') !== '0600' || !auth || !a.includes('-localhost') || opt('-SecurityTypes') !== 'None') { process.stderr.write('fake Xvnc: unexpected argv ' + JSON.stringify(a) + '\\n'); process.exit(2); }
 const kids = [];
 let dying = false;
 const die = (code) => { if (dying) return; dying = true; for (const k of kids) { try { k.kill('SIGTERM'); } catch {} } setTimeout(() => process.exit(code), 150); };
@@ -812,7 +817,7 @@ kids.push(xv); xv.on('exit', () => die(1));
 let buf = '';
 xv.stdio[3].on('data', (b) => {
   buf += b; const m = /^\\s*(\\d+)\\s*\\n/.exec(buf); if (!m || kids.length > 1) return;
-  const vnc = spawn(${JSON.stringify(facts.bins.x11vnc)}, ['-display', ':' + m[1], '-auth', auth, '-localhost', '-rfbport', port, '-forever', '-shared', '-nopw', '-quiet'], { stdio: 'inherit' });
+  const vnc = spawn(${JSON.stringify(facts.bins.x11vnc)}, ['-display', ':' + m[1], '-auth', auth, '-rfbport', '0', '-unixsock', sock, '-forever', '-shared', '-nopw', '-quiet'], { stdio: 'inherit' });
   kids.push(vnc); vnc.on('exit', () => die(1));
   fs.writeSync(fd, m[1] + '\\n');
 });
@@ -833,9 +838,9 @@ setInterval(() => {}, 1000);
   let argv = [];
   try { argv = fs.readFileSync(`/proc/${ready.pids.x}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch {}
   const has = (f, v) => { const i = argv.indexOf(f); return i >= 0 && (v === undefined || argv[i + 1] === v); };
-  ok(gateOf(has('-displayfd', '3')) && gateOf(has('-localhost')) && gateOf(has('-SecurityTypes', 'None')) && gateOf(has('-UseBlacklist', '0')) && gateOf(has('-rfbport', String(ready.port))) && gateOf(has('-auth', path.join(k.logRoot, rec.id, 'Xauthority'))) && verdictOf(has('-nolisten', 'tcp')), 'the Xvnc argv is the recipe src/vnc.js learned: -displayfd, -localhost, SecurityTypes None, UseBlacklist 0 (our own probes must not lock localhost out), the rfbport, the cookie file', argv);
-  const hs = await rfbHandshake(ready.port);
-  ok(hs.banner === 'RFB 003.008\n' && gateOf(Array.isArray(hs.security)) && verdictOf(hs.security.includes(1)), 'a real RFB client handshakes on the recorded port', hs);
+  ok(gateOf(has('-displayfd', '3')) && gateOf(has('-localhost')) && gateOf(has('-SecurityTypes', 'None')) && gateOf(has('-UseBlacklist', '0')) && gateOf(has('-rfbport', '-1')) && gateOf(has('-rfbunixpath', atOf(k, rec.id))) && gateOf(has('-auth', path.join(k.logRoot, rec.id, 'Xauthority'))) && verdictOf(has('-nolisten', 'tcp')), 'the Xvnc argv is the recipe src/vnc.js learned: -displayfd, -localhost, SecurityTypes None, UseBlacklist 0 (our own probes must not lock localhost out), the rfbport, the cookie file', argv);
+  const hs = await rfbHandshake(atOf(k, rec.id));
+  ok(hs.banner === 'RFB 003.008\n' && gateOf(Array.isArray(hs.security)) && verdictOf(hs.security.includes(1)), 'a real RFB client handshakes at the recorded file', hs);
   const during = procCensus(k.logRoot);
   ok(during.length >= 3, `census while running: ${during.length} process(es) name this keeper's dir (the shim + its X + its picture server)`);
   // ADOPTION of a one-pid record: a second keeper on the same store
@@ -939,11 +944,11 @@ console.log('§8 r2 — the round-1 verifier\'s findings, each reproduced on the
   try { process.kill(child1, 'SIGKILL'); } catch {}
   k1.shutdown();
 }
-{ // (c) the picture port is a MEASURED fact: a stranger on 127.0.0.1:<port> that speaks RFB never becomes "ready"
+{ // (c) a picture's PORT (an older hub asked for one: `picturePort`; a file is asked the same two questions, test-desktop-picture-file ③) is a MEASURED fact: a stranger on 127.0.0.1:<port> that speaks RFB never becomes "ready"
   const impostor = net.createServer((sock) => { sock.write('RFB 003.008\n'); }); await new Promise((r) => impostor.listen(0, '127.0.0.1', r));
   const port = impostor.address().port;
   const k = mk('r2c', { display: { ...NO_XVNC, freePort: async () => port } }); await k.adoptAll(); k.start();
-  const rec = await k.launch({ exec: appBin, args: appArgs, label: 'impostor' });
+  const rec = await k.launch({ exec: appBin, args: appArgs, label: 'impostor' }, { picturePort: true });
   const done = await until(() => { const r = k.get(rec.id); return r.state !== 'launching' ? r : null; }, 20000);
   ok(gateOf(done) && done.state === 'failed' && gateOf(/not held by the picture server/.test(done.lastError)) && verdictOf(/taken by another process/.test(done.lastError)), 'the record FAILS naming the port and the pid instead of turning ready on a stranger\'s display', done && done.lastError);
   await until(() => !alive(done.pids.server) && !alive(done.pids.x), 8000);
@@ -952,16 +957,16 @@ console.log('§8 r2 — the round-1 verifier\'s findings, each reproduced on the
   await new Promise((r) => impostor.close(r)); k.shutdown();
   // CONTROL: on a free port the same launch turns ready and the 127.0.0.1 listener IS the recorded picture server
   const k2 = mk('r2c2'); await k2.adoptAll(); k2.start();
-  const rec2 = await k2.launch({ exec: appBin, args: appArgs, label: 'own-port' });
+  const rec2 = await k2.launch({ exec: appBin, args: appArgs, label: 'own-port' }, { picturePort: true });
   const r2 = await until(() => { const r = k2.get(rec2.id); return r.state !== 'launching' ? r : null; });
   ok(gateOf(r2) && r2.state === 'ready' && D.listenerHeldBy(r2.port, D.sessionCensus([r2.pids.server])) === r2.pids.server, 'CONTROL: on a free port the record is ready and the 127.0.0.1 listener is held by the recorded x11vnc pid');
   // NEGATIVE CONTROL: the round-1 keeper (banner only) turns READY on the impostor's port
   const impostor2 = net.createServer((sock) => { sock.write('RFB 003.008\n'); }); await new Promise((r) => impostor2.listen(0, '127.0.0.1', r));
-  const { mod: K1 } = mutant('c', [["        const holder = display.listenerHeldBy(up.port, display.sessionCensus([serverPid], { fresh: true }));", "        const holder = serverPid; // pre-fix: the banner was the whole proof"]]);
+  const { mod: K1 } = mutant('c', [["        const holder = display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }));", "        const holder = serverPid; // pre-fix: the banner was the whole proof"]]);
   const dataDir = path.join(root, 'r2c-ctl'); fs.mkdirSync(dataDir, { recursive: true });
   const k3 = K1.create({ ...PINNED, dataDir, env: baseEnv, broadcast: () => {}, display: { ...D, freePort: async () => impostor2.address().port }, log: { log() {}, warn() {}, error() {} } }); keepers.push(k3);
   await k3.adoptAll(); k3.start();
-  const rec3 = await k3.launch({ exec: appBin, args: appArgs, label: 'impostor-ctl' });
+  const rec3 = await k3.launch({ exec: appBin, args: appArgs, label: 'impostor-ctl' }, { picturePort: true });
   const r3 = await until(() => { const r = k3.get(rec3.id); return r.state !== 'launching' ? r : null; }, 20000);
   ok(gateOf(r3) && r3.state === 'ready' && r3.port === impostor2.address().port && D.listenerHeldBy(r3.port, [r3.pids.server]) === null, `CONTROL: the pre-fix keeper records READY on port ${r3 && r3.port} whose 127.0.0.1 listener is NOT its x11vnc (the bridge would relay the stranger)`);
   await k3.stop(rec3.id); await new Promise((r) => impostor2.close(r)); k3.shutdown();
@@ -1061,7 +1066,7 @@ console.log('§8 r2 — the round-1 verifier\'s findings, each reproduced on the
   const rec = await k.launch({ exec: appBin, args: appArgs, label: 'fourth-rung', dpr: 2 });
   const r = await until(() => { const x = k.get(rec.id); return x.state !== 'launching' ? x : null; });
   ok(gateOf(r) && r.state === 'ready' && r.backend === 'fake-rung' && r.recipe === 'x-then-server-copy' && r.pids.x > 0 && r.pids.server > 0, 'a session comes up through a recipe name the keeper has never heard of — the record says the rung and the recipe', r && { state: r.state, lastError: r.lastError });
-  const hs = await rfbHandshake(r.port);
+  const hs = await rfbHandshake(atOf(k, rec.id));
   ok(hs.banner === 'RFB 003.008\n', 'and it streams');
   // THE CELLS DRIVE IT (no rung id, no stream kind): `scales` ⇒ the launch took the screen's scale and the app runs with its
   // knobs; `perWindow:false` ⇒ the whole-display window census; the view serves the cells; the bridge's target is the row's kind
@@ -1444,9 +1449,11 @@ console.log('§12 THE XPRA RUNG (P8-2): the default ladder picks it, one xpra pe
     await until(() => (k.get(rec.id).state !== 'launching' ? true : null), 30000);
     const r1 = k.get(rec.id);
     const readyMs = Date.now() - t0;
-    ok(r1.state === 'ready' && r1.probe === 'http' && gateOf(/^:\d+$/.test(r1.display)) && r1.port > 0, `ready in ${readyMs} ms on ${r1.display} port ${r1.port} (probe http) — lastError ${r1.lastError}`, r1);
+    ok(r1.state === 'ready' && r1.probe === 'http' && gateOf(/^:\d+$/.test(r1.display)) && r1.sock === true && r1.port === null, `ready in ${readyMs} ms on ${r1.display} at ${atOf(k, rec.id)} (probe http) — lastError ${r1.lastError}`, r1);
     ok(r1.pids.x > 0 && r1.pids.server === r1.pids.x && r1.starts.server === r1.starts.x && r1.pids.app > 0 && r1.pids.app !== r1.pids.x && r1.pids.wm === null, 'ONE xpra pid is recorded as x AND server (one process owns the Xvfb and the picture socket), the app is its own pid, no WM of ours (xpra is the WM)', r1.pids);
-    ok(D.listenerHeldBy(r1.port, D.sessionCensus([r1.pids.x], { fresh: true })) === r1.pids.x, 'the 127.0.0.1 listener is held by the xpra pid itself (rule 3 on this rung)');
+    ok(D.listenerHeldBy(atOf(k, rec.id), D.sessionCensus([r1.pids.x], { fresh: true })) === r1.pids.x, 'the socket that listens at its file is held by the xpra pid itself (rule 3 on this rung)');
+    const lx = listensOf(D.sessionCensus([r1.pids.x, r1.pids.app], { fresh: true }));
+    ok(lx.tcp.length === 0 && lx.unix.includes(atOf(k, rec.id)), 'xpra, its display server and the app listen on no port', lx);
     const members = D.sessionMembers(r1.pids.x, { fresh: true });
     ok(members.length >= 2 && verdictOf(members.includes(r1.pids.x)), `xpra's session holds its Xvfb too (${members.length} members) — the sid identity that survives xpra's environ rewrite`);
     // B-2a93: red on the box and the first test machine since 11-17 with no word of which half — the detail now says both

@@ -298,6 +298,7 @@ try {
     const APP = path.join(bin, 'stand-in-app'); fs.writeFileSync(APP, '#!/bin/sh\nexec sleep 600\n', { mode: 0o755 });
     const display = {
       ...D, xFilesRoot: R,
+      pictureFile: (o) => D.pictureFile({ ...o, env: { TMPDIR: root } }),   // its own folder for a picture's file, never the shared /tmp
       hostFacts: async () => ({ hostId: null, bins: { fakex: '/bin/true' }, xpra: null, browsers: {}, office: { exec: null, path: null, program: null, confinement: null, modules: null }, at: Date.now() }),
       RECIPES: Object.freeze({
         'fake-x': async (ctx) => {

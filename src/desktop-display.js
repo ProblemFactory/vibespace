@@ -122,6 +122,8 @@ const { INSTALL_FILES } = require('./install-slot'); // lane C verify r2 (F3/F4)
 const OFFICE = require('./office-open'); // §7.9: the LibreOffice binaries + each module's library name — ONE table, the PURE model's
 const MC = require('./mark-carriers.js'); // row B-6bb9: who carries a session's marker — read by a child of its own, ended at a bound, never here
 const SP = require('./storage-path.js'); // B-1425: the witness's mount roots (SHARED; none in a process nobody set — the daemon, a child)
+const PA = require('./sock-path.js'); // where a picture's socket file lives, and the one spelling of a picture's address (a file, or a port of 127.0.0.1)
+const { ownedSocketDirAsync } = require('./socket-dir.js'); // the folder of those files: made 0700, verified, never through a planted link
 
 const LOCAL_HOST_IDS = new Set([null, undefined, '', 'local']);
 function assertLocal(hostId, what) {
@@ -428,7 +430,39 @@ function writeXauthority(file, entries) {
   return file;
 }
 
-// ── ports + the RFB banner probe ─────────────────────────────────────────────
+// ── where a picture listens + the RFB banner probe ───────────────────────────
+/**
+ * THE SOCKET FILE of one app's picture (src/sock-path.js pictureRungs: which folders, in which order). Each folder is made and
+ * verified, then PROVEN by a socket of our own that listens at the very path and goes away again — a filesystem that takes no
+ * sockets is found here, by its own words, and not in a picture server's log. The first folder that holds is used.
+ * → `{ ok:true, path, via }` | `{ ok:false, why }` (every folder that was tried, and what a person can do).
+ */
+async function pictureFile({ id, env = process.env, dataDir = '', uid = (typeof process.getuid === 'function' ? process.getuid() : null), tmpBase } = {}) {
+  const { rungs, left } = PA.pictureRungs({ id, tmpdir: env.TMPDIR, xdgRuntimeDir: env.XDG_RUNTIME_DIR, dataDir, uid, platform: process.platform, ...(tmpBase ? { tmpBase } : {}) });
+  const why = left.map((l) => l.why);
+  for (const r of rungs) {
+    const d = await ownedSocketDirAsync(r.dir, { uid });
+    if (!d.ok) { why.push(`${r.dir}: ${d.why}`); continue; }
+    const e = await listensAt(r.path);
+    if (!e) return { ok: true, path: r.path, via: r.via };
+    why.push(`${r.dir}: no socket can listen there (${e.code || e.message})`);
+  }
+  return { ok: false, why: `no folder for the app's picture could be used — ${why.join('; ') || 'none was named'} — put one of them right, then open the app again` };
+}
+/** A socket of our own listens at `file` and is closed again (node removes the file as it closes) → null | the error. The name is one
+ *  app's alone, in the user's own folder: a file that is there already is what an earlier life of the same app left — removed, once. */
+async function listensAt(file) {
+  const once = () => new Promise((resolve) => {
+    const s = net.createServer((c) => c.destroy());
+    s.once('error', (e) => resolve(e));
+    s.listen(file, () => s.close(() => resolve(null)));
+  });
+  const e = await once();
+  if (!e || e.code !== 'EADDRINUSE') return e;
+  try { await fs.promises.unlink(file); } catch (x) { return x; }
+  return once();
+}
+const FILE_ADVICE = ' — it may be too old to listen on a file: update it, then open the app again';
 function freePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -436,13 +470,14 @@ function freePort() {
     s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
   });
 }
-/** Read the RFB banner from 127.0.0.1:port — resolves the banner string or
- *  null (refused / nothing within timeoutMs). Writes NOTHING. */
-function rfbBanner(port, timeoutMs = 1500) {
+/** Read the RFB banner of a picture (`at`: its socket file, or a port of
+ *  127.0.0.1) — resolves the banner string or null (refused / nothing within
+ *  timeoutMs). Writes NOTHING. */
+function rfbBanner(at, timeoutMs = 1500) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (done) return; done = true; clearTimeout(t); try { s.destroy(); } catch { } resolve(v); };
-    const s = net.connect({ port, host: '127.0.0.1' });
+    const s = net.connect(PA.netOf(at));
     const t = setTimeout(() => finish(null), timeoutMs);
     s.once('data', (b) => finish(b.toString('latin1')));
     s.once('error', () => finish(null));
@@ -451,61 +486,61 @@ function rfbBanner(port, timeoutMs = 1500) {
 /** Wait until the banner answers or the deadline passes / a watched child
  *  exits. Returns { ok, banner, why }. A banner is LIVENESS, never identity —
  *  the caller still asks `listenerHeldBy` who answered. */
-async function waitForRfb(port, { deadlineMs = 10000, child = null, now = Date.now, stepMs = 100 } = {}) {
+async function waitForRfb(at, { deadlineMs = 10000, child = null, now = Date.now, stepMs = 100 } = {}) {
   const until = now() + deadlineMs;
   let exited = null;
   if (child) child.once('exit', (code, signal) => { exited = { code, signal }; });
   while (now() < until) {
     if (exited) return { ok: false, banner: null, why: `picture server exited (${exited.signal || `code ${exited.code}`}) before listening` };
-    const b = await rfbBanner(port, Math.max(200, Math.min(1500, until - now())));
+    const b = await rfbBanner(at, Math.max(200, Math.min(1500, until - now())));
     if (b && /^RFB /.test(b)) return { ok: true, banner: b.trim(), why: null };
     await new Promise((r) => setTimeout(r, stepMs));
   }
-  return { ok: false, banner: null, why: `picture server did not answer on 127.0.0.1:${port} within ${deadlineMs} ms` };
+  return { ok: false, banner: null, why: `picture server did not answer on ${PA.wordsOf(at)} within ${deadlineMs} ms${PA.isFileAt(at) ? FILE_ADVICE : ''}` };
 }
 
-/** ONE HTTP GET against 127.0.0.1:port — resolves the status code, or null
- *  (refused / no answer within timeoutMs). xpra's `--bind-tcp` socket answers
- *  `GET /` with its html5 client the moment the server is ready (P8-2). */
-function httpProbe(port, { path: p = '/', timeoutMs = 1500 } = {}) {
+/** ONE HTTP GET against a picture's address — resolves the status code, or
+ *  null (refused / no answer within timeoutMs). xpra's socket, a file or a
+ *  port, answers `GET /` with its html5 client the moment the server is ready (P8-2). */
+function httpProbe(at, { path: p = '/', timeoutMs = 1500 } = {}) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (done) return; done = true; clearTimeout(t); resolve(v); };
     let req;
-    try { req = http.get({ host: '127.0.0.1', port, path: p, timeout: timeoutMs, headers: { connection: 'close' } }, (res) => { res.resume(); finish(res.statusCode); }); }
+    try { const { path: socketPath, ...tcp } = PA.netOf(at); req = http.get({ ...(socketPath ? { socketPath } : tcp), path: p, timeout: timeoutMs, headers: { connection: 'close' } }, (res) => { res.resume(); finish(res.statusCode); }); }
     catch { finish(null); return; }
     const t = setTimeout(() => { try { req.destroy(); } catch { } finish(null); }, timeoutMs);
     req.on('error', () => finish(null));
     req.on('timeout', () => { try { req.destroy(); } catch { } finish(null); });
   });
 }
-/** Like waitForRfb, for a port that speaks HTTP (xpra). */
-async function waitForHttp(port, { deadlineMs = 10000, child = null, now = Date.now, stepMs = 100 } = {}) {
+/** Like waitForRfb, for an address that speaks HTTP (xpra). */
+async function waitForHttp(at, { deadlineMs = 10000, child = null, now = Date.now, stepMs = 100 } = {}) {
   const until = now() + deadlineMs;
   let exited = null;
   if (child) child.once('exit', (code, signal) => { exited = { code, signal }; });
   while (now() < until) {
     if (exited) return { ok: false, banner: null, why: `picture server exited (${exited.signal || `code ${exited.code}`}) before listening` };
-    const st = await httpProbe(port, { timeoutMs: Math.max(200, Math.min(1500, until - now())) });
+    const st = await httpProbe(at, { timeoutMs: Math.max(200, Math.min(1500, until - now())) });
     if (st) return { ok: true, banner: `HTTP ${st}`, why: null };
     await new Promise((r) => setTimeout(r, stepMs));
   }
-  return { ok: false, banner: null, why: `picture server did not answer HTTP on 127.0.0.1:${port} within ${deadlineMs} ms` };
+  return { ok: false, banner: null, why: `picture server did not answer HTTP on ${PA.wordsOf(at)} within ${deadlineMs} ms${PA.isFileAt(at) ? FILE_ADVICE : ''}` };
 }
 /** The LISTEN probe of a rung's own kind: 'rfb' = the banner read, 'http' =
  *  xpra's GET /. A recipe says which (`probe`), the keeper never spells it. */
 const LISTEN_PROBES = Object.freeze({ rfb: waitForRfb, http: waitForHttp });
-function waitForListen(kind, port, opts = {}) {
+function waitForListen(kind, at, opts = {}) {
   const fn = LISTEN_PROBES[kind];
   if (!fn) return Promise.resolve({ ok: false, banner: null, why: `unknown listen probe ${JSON.stringify(kind)}` });
-  return fn(port, opts);
+  return fn(at, opts);
 }
-/** ONE shot of the same probe (boot adoption): does 127.0.0.1:port answer as
- *  `kind` right now? */
-async function portAnswers(kind, port, timeoutMs = 1500) {
-  if (!port) return false;
-  if (kind === 'http') return !!(await httpProbe(port, { timeoutMs }));
-  const b = await rfbBanner(port, timeoutMs);
+/** ONE shot of the same probe (boot adoption): does this address (a socket
+ *  file, or a port of 127.0.0.1) answer as `kind` right now? */
+async function portAnswers(kind, at, timeoutMs = 1500) {
+  if (!at) return false;
+  if (kind === 'http') return !!(await httpProbe(at, { timeoutMs }));
+  const b = await rfbBanner(at, timeoutMs);
   return !!(b && /^RFB /.test(b));
 }
 
@@ -542,12 +577,26 @@ function pidHoldsInode(pid, inode, { procRoot = '/proc' } = {}) {
   }
   return false;
 }
-/** Which of `pids` holds the 127.0.0.1:<port> LISTEN socket — that pid, or
+/** The inode of the socket that LISTENS at a file's path, from /proc/net/unix
+ *  (its flags word 00010000 = it listens; the path is the kernel's, as bound).
+ *  Two rows of one path (a server that took a dead one's name): the last. */
+function fileListenerInode(file, { procRoot = '/proc' } = {}) {
+  let text = '';
+  try { text = fs.readFileSync(`${procRoot}/net/unix`, 'utf8'); } catch { return null; }
+  let last = null;
+  for (const line of text.split('\n')) {
+    if (!line.endsWith(file)) continue;
+    const f = line.trim().split(/\s+/);
+    if (f.length === 8 && f[3] === '00010000' && f[7] === file && Number.isInteger(Number(f[6]))) last = Number(f[6]);
+  }
+  return last;
+}
+/** Which of `pids` holds the LISTEN socket of a picture's address — that pid, or
  *  null when none of them does (nobody listens, or a STRANGER does). The
  *  caller hands it the picture server's whole SESSION (an Xvnc shim's real
  *  x11vnc is its child), never the box's process table. */
-function listenerHeldBy(port, pids, opts = {}) {
-  const inode = listenerInode(port, opts);
+function listenerHeldBy(at, pids, opts = {}) {
+  const inode = PA.isFileAt(at) ? fileListenerInode(at, opts) : listenerInode(at, opts);
   if (inode == null) return null;
   for (const pid of pids || []) if (pidHoldsInode(pid, inode, opts)) return pid;
   return null;
@@ -597,7 +646,8 @@ const X_SERVER_ARGS = Object.freeze({
   // `-extension RANDR` only blinds xrandr on the X side and the client resize
   // still lands. The default is on; it is spelled so the invariant "the
   // display follows the window" is in the argv, not in a distro default.
-  Xvnc: ({ authFile, geometry, depth, rfbPort }) => ['-displayfd', '3', '-auth', authFile, '-nolisten', 'tcp', '-localhost', '-SecurityTypes', 'None', '-UseBlacklist', '0', '-AcceptSetDesktopSize', '-rfbport', String(rfbPort), '-geometry', geometry, '-depth', String(depth)],
+  // `sock` = the file it listens at, mode 0600, and `-rfbport -1` = no port (measured on 1.15, 2026-12-29).
+  Xvnc: ({ authFile, geometry, depth, rfbPort, sock = null }) => ['-displayfd', '3', '-auth', authFile, '-nolisten', 'tcp', '-localhost', '-SecurityTypes', 'None', '-UseBlacklist', '0', '-AcceptSetDesktopSize', ...(sock ? ['-rfbport', '-1', '-rfbunixpath', sock, '-rfbunixmode', '0600'] : ['-rfbport', String(rfbPort)]), '-geometry', geometry, '-depth', String(depth)],
 });
 /**
  * Start an X server and learn its display number from `-displayfd` (fd 3),
@@ -607,10 +657,10 @@ const X_SERVER_ARGS = Object.freeze({
  * unref'd: it must survive a VibeSpace restart, that is the whole point of
  * the keeper.
  */
-function startXServer({ bin, binPath, authFile, geometry = '1280x800', depth = 24, rfbPort = null, env, logFd = 'ignore', deadlineMs = 10000 }) {
+function startXServer({ bin, binPath, authFile, geometry = '1280x800', depth = 24, rfbPort = null, sock = null, env, logFd = 'ignore', deadlineMs = 10000 }) {
   const argsOf = X_SERVER_ARGS[bin];
   if (!argsOf) return Promise.reject(namedError('unknown-x-server', `startXServer: unknown X server ${bin}`));
-  const args = argsOf({ authFile, geometry, depth, rfbPort });
+  const args = argsOf({ authFile, geometry, depth, rfbPort, sock });
   return new Promise((resolve, reject) => {
     const { child, spawned } = spawnDetached(binPath || bin, args, { env: withoutWayland(env), logFd, extraStdio: 'pipe', name: bin });
     let settled = false;
@@ -629,11 +679,15 @@ function startXServer({ bin, binPath, authFile, geometry = '1280x800', depth = 2
   });
 }
 
-/** x11vnc bound to loopback on a private display: -forever (a client leaving
- *  does not end the server), -shared (N browsers on one display). Resolves
- *  the child once SPAWNED; rejects a spawn failure by name. */
-function startX11vnc({ binPath, display, authFile, rfbPort, env, logFd = 'ignore' }) {
-  const args = ['-display', display, '-auth', authFile, '-localhost', '-rfbport', String(rfbPort), '-forever', '-shared', '-nopw', '-quiet'];
+/** x11vnc on a private display: -forever (a client leaving does not end the
+ *  server), -shared (N browsers on one display). `sock` = the file it listens
+ *  at, with NO port (`-rfbport 0` shuts both families — measured 0.9.17 with
+ *  libvncserver 0.9.15, on 2026-12-29); `-localhost` goes with a port ONLY:
+ *  beside a file x11vnc calls its own caller «localhost», compares that with
+ *  127.0.0.1 and refuses it (measured). Resolves the child once SPAWNED;
+ *  rejects a spawn failure by name. */
+function startX11vnc({ binPath, display, authFile, rfbPort, sock = null, env, logFd = 'ignore' }) {
+  const args = ['-display', display, '-auth', authFile, ...(sock ? ['-rfbport', '0', '-unixsock', sock] : ['-localhost', '-rfbport', String(rfbPort)]), '-forever', '-shared', '-nopw', '-quiet'];
   return spawnDetached(binPath || 'x11vnc', args, { env: withoutWayland(env), logFd, name: 'x11vnc' }).spawned;
 }
 
@@ -646,7 +700,9 @@ function startX11vnc({ binPath, display, authFile, rfbPort, env, logFd = 'ignore
  *   --xvfb=…4096x2304x24   the framebuffer IS the RSS (98 MB vs 192 MB at the 8192x4096 default);
  *                          resize-display only shrinks to the client, so this is the ceiling a viewport can ask for
  *   --html=on              serve the html5 client on the same socket (the validation slice hosts it behind our auth)
- *   --bind-tcp=127.0.0.1:P one loopback socket: HTTP + WebSocket + the xpra protocol, sniffed;
+ *   --bind=<file>          one socket FILE: HTTP + WebSocket + the xpra protocol, sniffed, and no port at all (measured 6.5.4,
+ *                          2026-12-29: ready as fast, a ping as fast, a second viewer beside the first, the refusals below hold).
+ *                          Without a file (an older hub asked for a port): `--bind-tcp=127.0.0.1:P` + `--bind=none`. Both carry
  *                          `,stop=no,exit=no,detach=no,run=no,info=no,screenshot=no,print=no`
  *                          (XPRA_BIND_REFUSALS) refuses every hello `request` that ACTS on the
  *                          session — measured 6.5.3: without it a hello carrying `request: stop`
@@ -658,7 +714,7 @@ function startX11vnc({ binPath, display, authFile, rfbPort, env, logFd = 'ignore
  *                          makes xpra itself ignore `shutdown-server` (exit-server has no such
  *                          switch in 6.5.3 — the bridge is its only gate); beside it XPRA_SIZEHINTS_SIZE=0
  *                          (a new window keeps its own size, not the one its hint states: see startXpra)
- *   --bind=none            no unix socket (nothing under ~/.xpra or /run/user); --socket-dir/--sessions-dir
+ *                          The file is the ONLY one: nothing under ~/.xpra or /run/user; --socket-dir/--sessions-dir
  *                          keep xpra's session files under the app dir all the same
  *   --resize-display=yes   the virtual screen follows the client's viewport (RANDR)
  *   --clipboard=yes --clipboard-direction=both   text both ways (owner acceptance 2)
@@ -691,12 +747,12 @@ function startX11vnc({ binPath, display, authFile, rfbPort, env, logFd = 'ignore
  * future recipe may want one.
  */
 const XPRA_GEOMETRY_MAX = '4096x2304';
-/** Socket options on `--bind-tcp`: the hello `request`s that act on (or read out) the session, refused by xpra. */
+/** Socket options on `--bind` / `--bind-tcp`: the hello `request`s that act on (or read out) the session, refused by xpra. */
 const XPRA_BIND_REFUSALS = 'stop=no,exit=no,detach=no,run=no,info=no,screenshot=no,print=no';
-const XPRA_ARGS = ({ port, dir, geometryMax = XPRA_GEOMETRY_MAX, dpi = 96 }) => [
+const XPRA_ARGS = ({ port, sock = null, dir, geometryMax = XPRA_GEOMETRY_MAX, dpi = 96 }) => [
   'start', '--daemon=no', '--displayfd=3', '--use-display=no',
   `--xvfb=Xvfb -screen 0 ${geometryMax}x24 +extension GLX +extension RANDR +extension RENDER +extension Composite -extension DOUBLE-BUFFER -nolisten tcp -noreset -auth $XAUTHORITY`,
-  '--html=on', `--bind-tcp=127.0.0.1:${port},${XPRA_BIND_REFUSALS}`, '--bind=none', `--socket-dir=${dir}/xpra`, `--sessions-dir=${dir}/xpra`,
+  '--html=on', ...(sock ? [`--bind=${sock},${XPRA_BIND_REFUSALS}`] : [`--bind-tcp=127.0.0.1:${port},${XPRA_BIND_REFUSALS}`, '--bind=none']), `--socket-dir=${dir}/xpra`, `--sessions-dir=${dir}/xpra`,
   '--resize-display=yes', '--clipboard=yes', '--clipboard-direction=both',
   '--exit-with-children=no', '--terminate-children=no',
   '--notifications=no', '--audio=no', '--pulseaudio=no', '--speaker=disabled', '--microphone=disabled', '--printing=no',
@@ -708,15 +764,15 @@ const XPRA_ARGS = ({ port, dir, geometryMax = XPRA_GEOMETRY_MAX, dpi = 96 }) => 
   `--dpi=${Number.isInteger(dpi) && dpi >= 48 && dpi <= 288 ? dpi : 96}`,
 ];
 /**
- * Start ONE xpra seamless server on a free loopback port and learn its display
+ * Start ONE xpra seamless server on its socket file (or a free loopback port) and learn its display
  * from `--displayfd=3` (the same fd-3 discipline as startXServer; ~1.2 s
  * measured). Resolves { display, pid, child } once the number arrived — the
- * PORT is not ready yet at that instant (the keeper waits for the HTTP
+ * SOCKET is not ready yet at that instant (the keeper waits for the HTTP
  * answer through `waitForListen('http', …)`). Detached + unref'd like every
  * part; a spawn failure / exit-before-ready / deadline is a named rejection.
  */
-function startXpra({ binPath, port, dir, env, logFd = 'ignore', deadlineMs = 15000, geometryMax = XPRA_GEOMETRY_MAX, dpi = 96 }) {
-  const args = XPRA_ARGS({ port, dir, geometryMax, dpi });
+function startXpra({ binPath, port, sock = null, dir, env, logFd = 'ignore', deadlineMs = 15000, geometryMax = XPRA_GEOMETRY_MAX, dpi = 96 }) {
+  const args = XPRA_ARGS({ port, sock, dir, geometryMax, dpi });
   env = withoutWayland(env || process.env);
   return new Promise((resolve, reject) => {
     // XPRA_CLIENT_CAN_SHUTDOWN=0: xpra ignores a client's `shutdown-server` (server/base.py `_request_stop`) — the keeper stops it
@@ -896,27 +952,40 @@ function waitForXftDpi({ binPath, env, deadlineMs = 5000, stepMs = 100, now = Da
 // ── the bring-up RECIPES (one per name the PURE table can say) ──────────────
 /**
  * Each recipe brings up the DISPLAY HALF of a session and returns
- * `{ display, port, shared, authFile? }`; the keeper starts the window
+ * `{ display, port | sock, shared, authFile? }`; the keeper starts the window
  * manager and the application afterwards and records what the recipe hands
  * it THROUGH `ctx.onPart(part, child, facts)` — called the moment each pid is
  * known, so a failure one step later still leaves a reapable record. ctx =
  *   { bins, dir (the per-app dir), authFile, cookie, geometry, base (sanitised env), logFd,
  *     dpi (the display's font dpi — the xpra recipe spells it; 96 elsewhere),
+ *     sock (the socket file its picture listens at — null ONLY where an older hub asked for a port),
  *     freePort, x11Env(display), writeAuth(display), onPart, singleton() }
  * A recipe may add `wm:false` (it IS the window manager) and `probe:'http'`
  * (its READY fact is an HTTP answer, not an RFB banner) to what it returns.
  * Every spawn inside a recipe is re-statted and awaited (see the header);
  * a rejection is a named error the keeper turns into `failed` + teardown.
  */
+/** Where this bring-up's picture server listens: the file it was handed, else a free port. */
+const listenPlace = async (ctx) => (ctx.sock ? { sock: ctx.sock, port: null } : { sock: null, port: await ctx.freePort() });
+/** The recipes whose picture server is a program BESIDE the display: it can be started anew on a display that stands, with its app
+ *  (the keeper's movePicture; measured 2026-12-29: x11vnc ended and started again, the display and the app went on). Where the
+ *  picture server IS the display (Xvnc, xpra) there is no row. `ctx` = { bins, sock, authFile, x11Env, logFd, freePort? } */
+const PICTURE_BESIDE = Object.freeze({
+  'x-then-server': async (ctx, xDisplay) => {
+    assertExecutable(ctx.bins.x11vnc, 'x11vnc');
+    const at = await listenPlace(ctx);
+    return { at, child: await startX11vnc({ binPath: ctx.bins.x11vnc, display: xDisplay, authFile: ctx.authFile, rfbPort: at.port, sock: at.sock, env: ctx.x11Env(xDisplay), logFd: ctx.logFd }) };
+  },
+});
 const RECIPES = Object.freeze({
   /** ONE process is both the X server and the picture server (Xvnc). */
   'x-serves-rfb': async (ctx) => {
     assertExecutable(ctx.bins.Xvnc, 'Xvnc');
-    const port = await ctx.freePort();
-    const x = await startXServer({ bin: 'Xvnc', binPath: ctx.bins.Xvnc, authFile: ctx.authFile, geometry: ctx.geometry, rfbPort: port, env: ctx.x11Env(':0'), logFd: ctx.logFd });
-    ctx.onPart('x', x.child, { display: x.display, port, alsoServer: true });
+    const at = await listenPlace(ctx);
+    const x = await startXServer({ bin: 'Xvnc', binPath: ctx.bins.Xvnc, authFile: ctx.authFile, geometry: ctx.geometry, rfbPort: at.port, sock: at.sock, env: ctx.x11Env(':0'), logFd: ctx.logFd });
+    ctx.onPart('x', x.child, { display: x.display, ...at, alsoServer: true });
     ctx.writeAuth(x.display);
-    return { display: x.display, port, shared: false };
+    return { display: x.display, ...at, shared: false };
   },
   /** An X server (Xvfb), then a picture server (x11vnc) attached to it. */
   'x-then-server': async (ctx) => {
@@ -924,11 +993,9 @@ const RECIPES = Object.freeze({
     const x = await startXServer({ bin: 'Xvfb', binPath: ctx.bins.Xvfb, authFile: ctx.authFile, geometry: ctx.geometry, env: ctx.x11Env(':0'), logFd: ctx.logFd });
     ctx.onPart('x', x.child, { display: x.display });
     ctx.writeAuth(x.display);
-    assertExecutable(ctx.bins.x11vnc, 'x11vnc');
-    const port = await ctx.freePort();
-    const v = await startX11vnc({ binPath: ctx.bins.x11vnc, display: x.display, authFile: ctx.authFile, rfbPort: port, env: ctx.x11Env(x.display), logFd: ctx.logFd });
-    ctx.onPart('server', v, { port });
-    return { display: x.display, port, shared: false };
+    const { child, at } = await PICTURE_BESIDE['x-then-server'](ctx, x.display);
+    ctx.onPart('server', child, { ...at });
+    return { display: x.display, ...at, shared: false };
   },
   /** lane stream-p1a-transport: the `webrtc` row's recipe — a paired machine's AGENT brings its stream up (the `stream-offer`
    *  device op), never this hub's display keeper; the row is `remote` (off the local ladder), so reaching here is a bug,
@@ -942,7 +1009,7 @@ const RECIPES = Object.freeze({
   },
   /**
    * ONE xpra per app session (P8-2): xpra starts its own Xvfb and is the
-   * window manager AND the picture server on one loopback port; the keeper
+   * window manager AND the picture server on one socket file; the keeper
    * starts the app on the display afterwards like every other rung (no WM
    * of ours — `wm:false`; xpra IS the WM, a second one would fight it). The
    * READY probe is HTTP (`probe:'http'`), the stream kind is 'xpra'. XAUTHORITY
@@ -959,12 +1026,12 @@ const RECIPES = Object.freeze({
     // user's REAL ~/.Xauthority instead — the keeper writes a placeholder first, and
     // the recipe guarantees it on its own so no caller can reopen that hole.
     if (!fs.existsSync(ctx.authFile)) writeXauthority(ctx.authFile, [{ display: '0', cookieHex: ctx.cookie || newCookie() }]);
-    const port = await ctx.freePort();
+    const at = await listenPlace(ctx);
     const env = ctx.x11Env(':0');
     delete env.DISPLAY; // xpra starts the display; a stale DISPLAY would be "an existing display"
-    const x = await startXpra({ binPath: ctx.bins.xpra, port, dir: ctx.dir, env, logFd: ctx.logFd, dpi: ctx.dpi });
-    ctx.onPart('x', x.child, { display: x.display, port, alsoServer: true });
-    return { display: x.display, port, shared: false, wm: false, probe: 'http' };
+    const x = await startXpra({ binPath: ctx.bins.xpra, ...at, dir: ctx.dir, env, logFd: ctx.logFd, dpi: ctx.dpi });
+    ctx.onPart('x', x.child, { display: x.display, ...at, alsoServer: true });
+    return { display: x.display, ...at, shared: false, wm: false, probe: 'http' };
   },
 });
 
@@ -1675,10 +1742,10 @@ async function unmountUnder(dir, { env = process.env, mountinfo = '/proc/self/mo
 module.exports = {
   appSecretsFacts: (o) => require('./app-secrets').appSecretsFacts(o), appSecretsOf: (o) => require('./app-secrets').appSecretsOf(o), forgetAppSecrets: (o) => require('./app-secrets').forgetAppSecrets(o), // lane app-display-secrets (src/app-secrets.js)
   assertLocal, binOnPath, landMounts, resetBinMemo, forgetBin, assertExecutable, PROBE_BINS, probeBinsOf, BROWSER_BINS, browserConfinement, profileLockFact /* lane app-launch-singleton */, hostFacts, officeFacts, x11Env, NO_WAYLAND_DISPLAY, withoutWayland,
-  newCookie, writeXauthority, xauthEntry, freePort, rfbBanner, waitForRfb, httpProbe, waitForHttp, waitForListen, portAnswers, LISTEN_PROBES,
+  newCookie, writeXauthority, xauthEntry, freePort, pictureFile, rfbBanner, waitForRfb, httpProbe, waitForHttp, waitForListen, portAnswers, LISTEN_PROBES,
   useStarter,   // B-91aa: the hub hands its starter (src/server/desktop-app-keeper.js)
-  listenerInode, pidHoldsInode, listenerHeldBy,
-  spawnDetached, X_SERVER_ARGS, startXServer, startX11vnc, startWindowManager, startApp, applyXResources, waitForXftDpi, RECIPES, rdpBuildFacts, rdpTrustRun,
+  listenerInode, fileListenerInode, pidHoldsInode, listenerHeldBy,
+  spawnDetached, X_SERVER_ARGS, startXServer, startX11vnc, startWindowManager, startApp, applyXResources, waitForXftDpi, RECIPES, PICTURE_BESIDE, rdpBuildFacts, rdpTrustRun,
   XPRA_ARGS, XPRA_GEOMETRY_MAX, XPRA_BIND_REFUSALS, startXpra, xpraWwwDir, seamlessWindows, appWindowRow,
   numberStands, pidAlive, procStart, sameProcess, procSample,
   sessionMembers, refreshSessions, sessionCensus, environHas, sessionSample, sessionSampleSync, markerCensus, environCensus,
