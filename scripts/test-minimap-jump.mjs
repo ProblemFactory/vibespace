@@ -225,7 +225,8 @@ function holdKit() {
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
   const middle = () => { const r = list.getBoundingClientRect(); return { r, x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
   const off = (el) => (el && el.isConnected ? Math.round(el.getBoundingClientRect().top - middle().y) : null);   // the hold's own aim: the target's top at the middle
-  const prep = ({ bare = false, focus = false } = {}) => { if (bare) list.classList.remove('chat-minimap-active'); if (focus) list.focus({ preventScroll: true }); };
+  const strip = view._chatMinimap._minimap;   // the scrollbar's own scene: the strip stands aside, for it lies over the gutter and takes the pointer there
+  const prep = ({ bare = false, focus = false } = {}) => { if (bare) list.classList.remove('chat-minimap-active'); strip.style.pointerEvents = bare ? 'none' : ''; if (focus) list.focus({ preventScroll: true }); };
   let target = null, anchor = null, at = 0;
   window.__hold = {
     async jump(frac, how) {
@@ -257,7 +258,7 @@ function holdKit() {
       return { age: Date.now() - at, off: off(target), anchorTop: anchor && anchor.isConnected ? Math.round(anchor.getBoundingClientRect().top) : null, barUp: !view._pointerDownOnScrollbar };
     },
     blind(src) { view._scrollElStable = new Function(`return ({ ${src} })._scrollElStable;`)(); return Object.prototype.hasOwnProperty.call(view, '_scrollElStable'); },
-    unblind() { delete view._scrollElStable; return !Object.prototype.hasOwnProperty.call(view, '_scrollElStable') && typeof view._scrollElStable === 'function'; },
+    unblind() { delete view._scrollElStable; strip.style.pointerEvents = ''; list.classList.add('chat-minimap-active'); return !Object.prototype.hasOwnProperty.call(view, '_scrollElStable') && typeof view._scrollElStable === 'function'; },
   };
   return { ok: !!list };
 }
