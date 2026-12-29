@@ -822,6 +822,7 @@ const I_RECV = {
   'src/lib/channel-thread-pane.js|r.proposal': ['channel proposal', 'the outbox engine\'s failure reason for a send (the channel\'s own error words) — no record of the five kinds'],
   'src/lib/manage-agents.js|said': ['pool verdict', 'the gather route\'s answer worded by PURE gatherWords (members and counts) — lane pool-pin'],
   'src/lib/manage-agents.js|words': ['pool verdict', 'B-2083 unit B (lane lg-recovery, 主开发 r5591), judged at its site: the member row\'s press with nothing to pin says PURE pinAllConfirmWords\' sentence (src/lib/pool-priority-model.js) — the page\'s own translated words with counts and the pool\'s and the member\'s NAMES as the person named them (accounts, not a record a person clears), in a toast on that person\'s own page (and its device\'s toast history); no record\'s words, no notice, journal or Error'],
+  'src/lib/session-lifecycle.js|live': ['session', 'the pressed row\'s own name, in the toast that its Restart ended nothing (row B-9a0f)'],
   'src/lib/session-lifecycle.js|r': ['account', 'a pool member row (the conversation\'s pin menu) — lane pool-pin'],
   'src/lib/session-lifecycle.js|msg.billing.proof': ['account', '主开发 r7397 (3): the created frame\'s start proof — the account a person marked reset, named in the toast «Started on {name}…»'],
   'src/lib/session-lifecycle.js|msg.billing.hubChose': ['account', 'B-b189: the created frame\'s `hubChose` — the pool of the start and the member the hub chose for it, named in the toast «Started on {name}: pool «{pool}»…»'],

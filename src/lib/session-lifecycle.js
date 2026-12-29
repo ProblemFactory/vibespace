@@ -1093,7 +1093,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (r.unspoken && r.is !== 'unread') { this.restartAnew(live.webuiId, { asked: r }); return; }   // (known by a look of now: as the hub held it a moment ago, a first message may be on its way there)
     if (r.id && !r.unspoken) { this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: r.id, asked: true, at }); return; }   // (somebody has spoken there: also where the look had no answer in time, the hub knows that one)
     // nobody knows whether something was said there: nothing ends for it
-    if (r.is === 'unread') showToast(t('“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.', { name: live.webuiName || live.name || 'Session' }), { type: 'warn' });
+    if (r.is === 'unread') showToast(t('“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.', { name: live.webuiName || live.name || t('Session') }), { type: 'warn' });
     else if (r.is === 'gone') showToast(t('VibeSpace does not find this terminal any more, so nothing was started. For a new conversation, press New Session.'), { type: 'warn', duration: 12000 });
     else showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' });
   },
