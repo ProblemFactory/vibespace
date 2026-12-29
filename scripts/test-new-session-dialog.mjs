@@ -1842,10 +1842,11 @@ try {
     { // …and Create REALLY pressed while it is locked (r5943 (5)): the ticked key's grant is written through the page's own door
       const ticked = await tickKey(kLate.id);
       await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ locked create'; true`);
-      await realClick('#dialog-new-session .btn-create');
+      // the lock says itself in For you, by a toast that stands above the composer of the chat made just now: over this button, from whenever it lands (row B-5418's run: between the measure and the press)
+      const pressed = await realClick('#dialog-new-session .btn-create', { uncover: () => evalJs(`document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); true`) });
       let late = []; const t1 = Date.now();
       while (Date.now() - t1 < 30000) { late = gOfNow(await keysNow(), kLate.id).filter((g) => /^session:/.test(g.subject)); if (late.length) break; await sleep(250); }
-      check('ⓛ the vault locked, Create pressed: the ticked key\'s ONE grant is written to the new conversation (it works once the vault opens)', ticked && late.length === 1 && late[0].reach === 'opened', { ticked, late });
+      check('ⓛ the vault locked, Create pressed: the ticked key\'s ONE grant is written to the new conversation (it works once the vault opens)', ticked && gateOf(pressed) && late.length === 1 && late[0].reach === 'opened', { ticked, pressed, miss: pressed ? null : realClick.lastMiss && realClick.lastMiss.why, late });
       const kept = () => { try { return JSON.parse(fs.readFileSync(STORE, 'utf8')).grants.some((g) => g.id === late[0].id); } catch { return false; } }; for (const t2 = Date.now(); late.length && !kept() && Date.now() - t2 < 15000;) await sleep(100);   // (the page hears of it from memory; the scene below takes the file's bytes and writes over them, so what is owed lands first: B-574d)
       await openNs({ taskIds: [gOps] });
     }
