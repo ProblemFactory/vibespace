@@ -51,6 +51,9 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
       terminalArgs: terminal.args || [],
       terminalResumeFlag: terminal.resumeFlag || null,
       terminalModelFlag: terminal.modelFlag || null,
+      terminalPromptFlag: terminal.promptFlag || null,   // none: the first message is the bare last word
+      terminalFrom: terminal.from || null,   // {since, args, not, model}: from this version on its terminal is started in other words
+      terminalResumeModel: terminal.resumeModel || null,   // 'saved': a Resume in a terminal is handed the model saved with the conversation, or none
       modeOrder: capsRow.modeOrder || '',   // row B-b79a: which of its modes is narrower; a mode that is not in it counts as wider
       ownWord,   // {names, since}: an agent that opens a server of its own for a chat, the names of the variable its word is read from (the first is the one filled) and the first version that speaks with that server under one
     }),

@@ -28,6 +28,9 @@ class AcpAdapter extends BackendAdapter {
   /** Its own terminal program is started in no permission mode (chat hands one over in the environment, below): a start that must name one there is refused by name (row B-a545, src/server/fork-start.js) */
   get terminalTakesMode() { return false; }
 
+  /** A Resume in its terminal takes the model saved with the conversation, or none at all: never the default for new ones, which would move a conversation whose own model nobody could ask for (src/ws-create.js) */
+  get terminalResumesAsSaved() { return this.config.terminalResumeModel === 'saved'; }
+
   buildSessionArgs(options = {}) {
     const { cwd, model, permissionMode, resumeId, extraArgs = [], mode = 'chat', sessionName = '', initialPrompt = '' } = options;
     const command = this.config.command || this.config.commandName || this.config.harnessId || 'acp-agent';
@@ -54,12 +57,20 @@ class AcpAdapter extends BackendAdapter {
     }
     // Terminal: the agent's own TUI. Resume = the harness's terminal resume
     // flag when it declares one (opencode: `--session <id>`); model = `--model`.
-    const args = [...(this.config.terminalArgs || [])];
-    if (model && this.config.terminalModelFlag) args.push(this.config.terminalModelFlag, model);
+    const head = model && this.config.terminalModelFlag ? [this.config.terminalModelFlag, model] : [];
+    const args = [...head, ...(this.config.terminalArgs || [])];
     if (resumeId && this.config.terminalResumeFlag) args.push(this.config.terminalResumeFlag, resumeId);
     if (extraArgs.length) args.push(...extraArgs);
-    if (initialPrompt) args.push(initialPrompt);
-    return { cmd: command, args, wrapper: this.config.ptyWrapper, cwd: cwd || os.homedir(), mode, env: baseEnv };
+    if (initialPrompt) args.push(...(this.config.terminalPromptFlag ? [this.config.terminalPromptFlag] : []), initialPrompt);
+    return { cmd: command, args, wrapper: this.config.ptyWrapper, cwd: cwd || os.homedir(), mode, env: baseEnv, ...(this.config.terminalFrom ? { from: this._terminalFrom({ head, model, extraArgs }) } : {}) };
+  }
+
+  /** ITS TERMINAL FROM ONE VERSION ON (`terminal.from`, src/harnesses/opencode.js): `head` = the first words of the line above that a new one does not know, `args` = the ones it has in their place (none where the person
+   *  typed one of `not`: that is another choice of the same thing, and the two are refused together), `env` = where a picked model goes. Which of the two starts is said by the program that stands there: here
+   *  src/server/program-version.js terminalWords, on another machine src/remote-shell.js headThere */
+  _terminalFrom({ head, model, extraArgs }) {
+    const { since, args = [], not = [], model: m = null } = this.config.terminalFrom, typed = extraArgs.some((w) => [...args, ...not].includes(String(w).split('=')[0]));
+    return { since, head, args: typed ? [] : [...args], env: model && m ? [{ name: m.name, value: m.of(model), over: (own) => m.of(model, own) }] : [] };
   }
 
   /** row B-eccc: THE ONE CONVERSATION A PERSON'S OWN TYPED ARGUMENTS BRING BACK, by the flag this program resumes with (OpenCode: `--session`, `-s`): the create takes such a start as the Resume it is; beside `--fork` the program makes a copy by itself */

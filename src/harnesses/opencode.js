@@ -22,6 +22,13 @@
 // child, not a fork).
 const { acpHarness, updateOf } = require('./acp');
 const serve = require('../opencode-serve');
+/** A PIECE OF CONFIG IN THE ENVIRONMENT, which the program lays over its files: the model of one start in it. `own` = the piece that stands there already, whose other words stay → its text, or null: `own` is no plain JSON (it may
+ *  hold comments), and nothing is laid over what a person wrote */
+const CONTENT_VAR = 'OPENCODE_CONFIG_CONTENT';
+function contentWithModel(model, own = '') {
+  let o = {}; if (own) { try { o = JSON.parse(own); } catch { return null; } if (!o || typeof o !== 'object' || Array.isArray(o)) return null; }
+  return JSON.stringify({ ...o, model: String(model) });
+}
 
 const harness = acpHarness({
   id: 'opencode',
@@ -35,7 +42,11 @@ const harness = acpHarness({
     locate: () => null,
   },
   brand: '/brand/opencode.svg',
-  terminal: { args: [], resumeFlag: '--session', modelFlag: '--model' },
+  // ITS TERMINAL (主开发 r19497, r19504). From version 2 on the windows of an account share one background server, which keeps the environment it was begun with. Each terminal of ours is a conversation of its own, so each gets
+  // a server of its own, gone with it (not where the person typed `--server`: another choice of the same, and the program refuses the two together). `--model` is no word of that window any more: a picked model goes in the
+  // piece of config that the program reads from its environment (measured at 2.7.0: it stands above the home's own file, at a start and at a Resume). `resumeModel`: a Resume is handed the model saved with the conversation
+  // or none, never the default for new ones
+  terminal: { args: [], resumeFlag: '--session', modelFlag: '--model', promptFlag: '--prompt', resumeModel: 'saved', from: { since: '2.0.0', args: ['--standalone'], not: ['--server'], model: { name: CONTENT_VAR, of: contentWithModel } } },
   // `opencode acp` serves its own conversation over this machine's loopback; 1.x reads the first name, 2.x the second and then the first. Its own client sends the word from 1.14.34 on (read in its source, tag by tag)
   ownWord: serve.OWN_WORD,
 });

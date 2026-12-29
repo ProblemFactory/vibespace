@@ -67,6 +67,14 @@ function releaseOrder(a, b) {
   }
   return p.length - q.length;
 }
+/** DOES THE PROGRAM THAT SAYS THIS OF ITSELF COME BEFORE `since`? The first three numbers, wherever they stand in its line («opencode v2.7.0», «1.19.6»)
+ *  → true | false | null: it names none, or 0.0.0, somebody's own build: not known */
+function olderThan(line, since) {
+  const of = (s) => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(s == null ? '' : s)); return m ? m.slice(1, 4).map(Number) : null; }, a = of(line), b = of(since);
+  if (!a || !b || !a.some(Boolean)) return null;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+}
 /** THE NEWER COPY — shell: the version the shell's copy reads, others: [{version, pkgDir, folder}] the copies beside it
  *  → {version, pkgDir, folder, than} the newest of them, only when it is newer than the shell's | null (equal, older, not read) */
 function newerCopy(shell, others) {
@@ -118,4 +126,4 @@ function recipeFor(manager, version) {
   return null;
 }
 
-module.exports = { VERSION_NAME, MAX_VERSIONS, READ_MS, LINK_REFUSALS, TARGET_REFUSALS, USE_REFUSALS, inside, versionOrder, releaseOrder, newerCopy, versionShapeOf, neighbourPrefixes, binOf, linkVerdict, targetVerdict, recipeFor };
+module.exports = { VERSION_NAME, MAX_VERSIONS, READ_MS, LINK_REFUSALS, TARGET_REFUSALS, USE_REFUSALS, inside, versionOrder, releaseOrder, olderThan, newerCopy, versionShapeOf, neighbourPrefixes, binOf, linkVerdict, targetVerdict, recipeFor };

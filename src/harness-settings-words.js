@@ -200,7 +200,7 @@ const HARNESS_SETTINGS_WORDS = {
     rows: {
       defaultModel: {
         label: t("Default model"),
-        description: t("A model id the agent offers (provider/model, e.g. opencode/big-pickle) — the list fills from the agent once a session has started; empty keeps the agent default. Applies to NEW sessions: a resumed conversation keeps the model OpenCode’s own session record names (that needs the OpenCode background service; without it the default applies and the server log says which rung it used)."),
+        description: t("A model id the agent offers (provider/model, e.g. opencode/big-pickle) — the list fills from the agent once a session has started; empty keeps the agent default. Applies to NEW sessions: a resumed conversation keeps the model OpenCode’s own session record names (that needs the OpenCode background service; without it a chat takes this default, as the server log says, and a terminal is given no model)."),
         placeholder: t("e.g. opencode/big-pickle"),
         how: '--model',
         options: { [""]: t("Default") },

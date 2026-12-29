@@ -140,15 +140,31 @@ function buildRemoteExec({ cwd, shq, pre = '', browser = '', resolve = '', token
     + 'exec env ' + parts.join(' ') + tail;
 }
 
+/** Does the program that stands there not come before `since`? Its own word for it, the first three numbers wherever they stand in its first line that has them («1.19.6», «opencode v2.7.0»); one that names none, and 0.0.0, a
+ *  build of somebody's own, is taken for a new one. A shell condition; '' where `since` is no version. The hub's rule for this machine: src/cli-copies.js olderThan */
+const notOlderThere = (cmd, since) => {
+  const v = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(since)); if (!v) return '';
+  return `${cmd} --version </dev/null 2>/dev/null | awk 'n == 0 && match($0, /[0-9]+\\.[0-9]+\\.[0-9]+/) { n = 1; split(substr($0, RSTART, RLENGTH), p, "."); at = p[1] * 1000000 + p[2] * 1000 + p[3]; old = (at > 0 && at < ${v[1] * 1e6 + v[2] * 1e3 + +v[3]}) } END { exit old ? 1 : 0 }'`;
+};
+/** THE FIRST WORDS OF A TERMINAL'S LINE ON ANOTHER MACHINE, for a program that takes other ones from one version on (`from`: src/adapters/acp.js): which of the two, its own shell asks the very program that starts. → { pre: goes
+ *  into the `browser` slot of buildRemoteExec (behind the `cd` and the PATH, and what it exports is in the mark), cmd: the program with those words behind it; the rest of the line follows as ever }. Each word is a variable
+ *  of that shell alone, so none is read as shell text. What stands there of the names it would set is that machine's own, and stays: said in the terminal */
+function headThere({ since, head = [], args = [], env = [] }, cmd) {
+  const is = cmd ? notOlderThere(cmd, since) : '', n = Math.max(head.length, args.length); if (!is) return { pre: '', cmd: [cmd, ...head.map(shqSh)].join(' ') };
+  const names = Array.from({ length: n }, (_, i) => `vs_h${i}`), set = (list) => names.map((v, i) => `${v}=${i < list.length ? shqSh(list[i]) : ''}; `).join('');
+  const lay = env.map(({ name, value }) => `if [ -z "\${${name}:-}" ]; then ${name}=${shqSh(value)}; export ${name}; else echo 'vibespace: ${name} stands on this machine: what was picked is not handed to the program by it' >&2; fi; `).join('');
+  return { pre: `if ${is}; then ${set(args)}${lay}else ${set(head)}:; fi; `, cmd: cmd + names.map((v) => ` \${${v}:+"$${v}"}`).join('') };
+}
+
 /** THE WORD OF THE SERVER A PROGRAM OPENS FOR ITSELF, for a chat that runs on another machine: made THERE, by its shell, new at each start and in that shell's environment alone; never carried from here, in no argument and
  *  no line that anybody keeps. `env` = the start's names, where the program's descriptor says which variable it reads (`ownWord`, src/harnesses/acp.js; the wrapper has the same rule for this machine: data/bin/acp-wrapper.js
  *  ownWord), `cmd` = the program as the start spells it. The person's own word there, by any of its names, stands. A program older than `since` gets none, for it could not speak with its own server; one that does not say its
  *  version is taken for a new one. It rides in the `browser` slot of buildRemoteExec, behind the `cd` and the PATH, so its name is in the mark. '' where there is nothing to make */
 function ownWordThere(env, cmd) {
-  const names = String((env && env.ACP_WEBUI_OWN_WORD) || '').split(' ').filter((n) => /^[A-Z][A-Z0-9_]*$/.test(n)), v = /^(\d+)\.(\d+)\.(\d+)$/.exec(String((env && env.ACP_WEBUI_OWN_WORD_SINCE) || '0.0.0'));
-  if (!names.length || !cmd || !v) return '';
-  const [n, ...more] = names, num = (a, b, c) => a * 1e6 + b * 1e3 + c;
-  return `if [ -z "\${${n}:-}" ] && ${cmd} --version </dev/null 2>/dev/null | awk -F. '/^v?[0-9]+\\.[0-9]+\\.[0-9]/ { sub(/^v/, ""); at = $1 * 1000000 + $2 * 1000 + $3; old = (at > 0 && at < ${num(+v[1], +v[2], +v[3])}) } END { exit old ? 1 : 0 }'; then `
+  const names = String((env && env.ACP_WEBUI_OWN_WORD) || '').split(' ').filter((n) => /^[A-Z][A-Z0-9_]*$/.test(n)), since = notOlderThere(cmd, (env && env.ACP_WEBUI_OWN_WORD_SINCE) || '0.0.0');
+  if (!names.length || !cmd || !since) return '';
+  const [n, ...more] = names;
+  return `if [ -z "\${${n}:-}" ] && ${since}; then `
     + `vs_w=${more.length ? `"\${${more[0]}:-}"` : ''}; [ -n "$vs_w" ] || vs_w="$(od -An -N32 -tx1 /dev/urandom 2>/dev/null | tr -d ' \\n')"; `
     + `if [ -n "$vs_w" ]; then ${n}="$vs_w"; export ${n}; else echo 'vibespace: this machine gave no random bytes: the program starts without a word of its own' >&2; fi; unset vs_w; fi; `;
 }
@@ -325,4 +341,4 @@ const AGENT_LOOK = REACH_SCRIPT + `if [ -n "$VS_NODE" ] && "$VS_NODE" -e "$p" lo
 /** what the look said → { agent: 'runs' | 'lies' | 'none', keeper }, or null: it did not run to its end */
 const agentLookOf = (out) => { const m = /^AGENT:(runs|lies|none)$/m.exec(String(out || '')); return m ? { agent: m[1], keeper: /^KEEPER:lies$/m.test(String(out)) } : null; };
 
-module.exports = { REMOTE_PRELUDE, AGENT_STDIO, AGENT_REACH, AGENT_LOOK, AGENT_ASK, AGENT_NONE, agentLookOf, shqSh, saveScriptOf, saveArgsOf, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, ownWordThere, remoteWrittenNames, acctFolderAssign, acctSecretAssign, RUN_ACCOUNT_FN, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };
+module.exports = { REMOTE_PRELUDE, AGENT_STDIO, AGENT_REACH, AGENT_LOOK, AGENT_ASK, AGENT_NONE, agentLookOf, shqSh, saveScriptOf, saveArgsOf, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, ownWordThere, headThere, remoteWrittenNames, acctFolderAssign, acctSecretAssign, RUN_ACCOUNT_FN, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };

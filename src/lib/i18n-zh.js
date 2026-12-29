@@ -4930,7 +4930,7 @@ export default {
   "Plugin enabled": "插件已启用",
   "OpenCode": "OpenCode",
   "Build": "构建",
-  "A model id the agent offers (provider/model, e.g. opencode/big-pickle) — the list fills from the agent once a session has started; empty keeps the agent default. Applies to NEW sessions: a resumed conversation keeps the model OpenCode’s own session record names (that needs the OpenCode background service; without it the default applies and the server log says which rung it used).": "agent 提供的模型 id（provider/model，如 opencode/big-pickle）——列表在第一个会话启动后由 agent 填充；留空则使用 agent 默认值。适用于新建会话：恢复的对话保留 OpenCode 自己会话记录里的模型（需要 OpenCode 后台服务；没有它时则应用默认值，服务器日志会说明用的是哪一档）。",
+  "A model id the agent offers (provider/model, e.g. opencode/big-pickle) — the list fills from the agent once a session has started; empty keeps the agent default. Applies to NEW sessions: a resumed conversation keeps the model OpenCode’s own session record names (that needs the OpenCode background service; without it a chat takes this default, as the server log says, and a terminal is given no model).": "agent 提供的模型 id（provider/model，如 opencode/big-pickle）——列表在第一个会话启动后由 agent 填充；留空则使用 agent 默认值。适用于新建会话：恢复的对话保留 OpenCode 自己会话记录里的模型（需要 OpenCode 后台服务；没有它时，聊天采用此默认值，服务器日志会说明，终端则不指定模型）。",
   "Default OpenCode session mode for new sessions: build executes tools per its permission rules, plan proposes without editing the project’s files (a command can still change them).": "新 OpenCode 会话的默认模式：build 按其权限规则执行工具，plan 只提方案、不编辑项目文件（它运行的命令仍可能改动文件）。",
   "Extra OpenCode CLI args appended when starting an OpenCode session.": "启动 OpenCode 会话时追加的额外 CLI 参数。",
   "Install plugin…": "安装插件…",

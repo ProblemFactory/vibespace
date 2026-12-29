@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { spawnFor } = require('./spawn'); // decoupling wave 2b: the per-transport spawn ladders (local / ssh / dial)
 const HOLD = require('./spawn/dial-hold.js'); // PURE (B-fb3d): the way back into a program a paired machine still holds
-const { ownWordThere } = require('./remote-shell');
+const { ownWordThere, headThere } = require('./remote-shell');
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
 const { machineLoginOf, machineLoginKey } = require('./resume-account.js');   // PURE (row B-a69b): whose another machine's own login is, and that as one word
@@ -1095,6 +1095,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             picks.effort.origin = applyOriginHint(picks.effort.origin, hint.effort);
             if (carry && carry.effortOrigin) picks.effort.origin = carry.effortOrigin;   // r15027: the run's effort (laid ⇒ its origin is said, r15131) keeps the origin it had there — the page's hint speaks of what IT resolved, which had none
             if (carry && picks.effort.origin === 'instance' && !carry.effortOrigin) picks.effort = { value: '', origin: 'harness' };   // …and a restart never takes the instance's effort
+            if (isResume && data.mode !== 'chat' && picks.model.origin === 'instance' && adapter && adapter.terminalResumesAsSaved === true) picks.model = { value: '', origin: 'harness' };   // OpenCode's terminal (主开发 r19504): what is saved with the conversation, or none
             // A MODEL GOES WITH ITS PROVIDER (rows B-a545, B-a2bc, B-206b, B-fc32; 主开发 r17638), at a Resume and at a fork alike: the hub's one question (src/server/fork-start.js staysBehind) asks whether the picked word, or the one read back from the conversation, is another account's, a third
             // party's, that the account which pays now does not have: that one was removed since, or the conversation was moved, or the fork starts elsewhere. Then the start takes that account's default, what is saved stays, and it is said once it runs. The run keeps whose word it is (`_modelLeft`), for the next start of
             // that conversation, also where it was asked for since nobody knew whether that account has it; a fork that left one only where its program reads the model back from the conversation, for nothing of the pick is saved with it. Looked up only for a word that is none of the login's own (the adapter's
@@ -2188,6 +2189,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 ws.send(JSON.stringify(remoteRefusal(e, data.reqId))); return;
               }
             }
+            if (sessionSpec.from && !data.heldSid) {   // 主开发 r19497: …and there it is asked by that machine's own shell, at the start
+              const t = headThere(sessionSpec.from, rcmdT || (cliCmds?.remoteName ? cliCmds.remoteName(backend, spawnCmd) : path.basename(spawnCmd)));
+              spawnBrowserPre += t.pre; rcmdT = t.cmd; spawnArgs = spawnArgs.slice(sessionSpec.from.head.length);
+            }
             const sp = await spawnFor(h).terminal(ladderCtx({ h, shq, ...(rcmdT ? { rcmd: rcmdT } : {}) }));
             if (!sp) return; // the ladder answered the socket
             ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp); held.takeBack = sp.takeBack || null;
@@ -2272,6 +2277,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               return;
             }
             cliShellPath = cliCmds.spawnPath?.(backend) || null; // the shell found it ⇒ its PATH is the spawn's base
+          }
+          // 主开发 r19497: a program whose terminal is started in other words from one version on (OpenCode 2): asked of the very file that starts now
+          if (sessionSpec.from && !session.host) {
+            const t = await require('./server/program-version.js').shared().terminalWords({ id: backend, cmd: spawnCmd, from: sessionSpec.from, args: spawnArgs, own: agentEnv(), PATH: cliShellPath || '' });
+            spawnArgs = t.args; spawnEnvPairs.push(...t.pairs);
           }
           // 2.368.0: what this session was spawned with / prefers. undefined on
           // _autoResume means "follow the global default" — the tri-state is
