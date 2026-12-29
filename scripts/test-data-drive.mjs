@@ -137,11 +137,11 @@ function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod 
     await c.go(5e3); w.stop(); g.open(); await turn(); return got.join();
   };
   const ALONE = ['/api/files?path=/srv/big', '/api/file/stat?path=/srv/big&du=1', '/api/file/excel?path=/srv/a.xlsx', '/api/file/raw?path=/srv/a.png', '/api/download?path=/srv/a.iso', '/api/download-zip?path=/srv/big', '/api/archive/list?path=/srv/a.tar.gz', '/api/dir-complete?path=/srv/b&bases=["/srv"]', '/api/home-folders', '/api/files', '/api/files?path=/made-up/data-of-mine',
-    '/api/channels/oauth/cb/made?code=1', '/api/channels/search/full?q=a', '/api/apps/search?q=a', '/api/browser/builds/available?lists=older'];
-  const ITS = ['/api/sessions', '/api/files?path=/made-up/data', '/api/files?path=/made-up/data/notes', '/api/files?path=/srv/../made-up/data/x', '/api/archive/list?path=/made-up/data/a.tar', '/api/dir-complete?path=b&bases=["/made-up/data/x"]', '/api/filesystems?path=/srv/big', '/api/channels/oauth/status'], all = (n, k) => Array(n).fill(k).join();
+    '/api/channels/oauth/cb/made?code=1', '/api/channels/search/full?q=a', '/api/apps/search?q=a', '/api/browser/builds/available?lists=older', '/api/machine-mounts/m-1/not-uploaded'];
+  const ITS = ['/api/sessions', '/api/files?path=/made-up/data', '/api/files?path=/made-up/data/notes', '/api/files?path=/srv/../made-up/data/x', '/api/archive/list?path=/made-up/data/a.tar', '/api/dir-complete?path=b&bases=["/made-up/data/x"]', '/api/filesystems?path=/srv/big', '/api/channels/oauth/status', '/api/machine-mounts'], all = (n, k) => Array(n).fill(k).join();
   const SRC3 = fs.readFileSync(path.join(REPO, 'src/server/data-drive.js'), 'utf8'), cut = mutantCopies('data-drive-alone', REPO).load('src/server/data-drive.js', anchored(anchored(SRC3, 'ELSEWHERE.test(url) || ', '', 'every road of somebody else'), '!row.paths || row.paths.some(onIt);', 'true;', 'every path'), 'cuts-all');
   const a = await four(ALONE), its = await four(ITS), aRed = await four(ALONE, { Mod: cut });
-  ok(a === all(ALONE.length, 200), 'a listing, a folder\'s size, a workbook, a download, an archive on another drive, the home\'s folders, a sign-in\'s landing, a vendor\'s search: each has its own answer after four seconds', a);
+  ok(a === all(ALONE.length, 200), 'a listing, a folder\'s size, a workbook, a download, an archive on another drive, the home\'s folders, a sign-in\'s landing, a vendor\'s search, what a machine has not uploaded yet: each has its own answer after four seconds', a);
   ok(its === all(ITS.length, 503), '…and a path on the data folder\'s own mount, by whichever name, waits no longer than any other question of the page', its);
   ok(aRed === all(ALONE.length, 503), 'RED CONTROL: with that taken out every one of them is told that the drive with the data does not answer', aRed);
   const none = await four(['/api/files?path=/srv/big', '/api/files?path=/made-up/x'], { table: async () => { throw new Error('no such table'); } }); ok(none === '200,503', 'no table of mounts (macOS): what lies in the folder VibeSpace is installed in is taken to be on that drive', none);
@@ -153,12 +153,26 @@ function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod 
     for (let i = 0; i < 5; i++) { let left = null; const res = { headersSent: false, set() { }, once(ev, fn) { if (ev === 'close') left = fn; }, status(n) { codes.push(n); return res; }, json() { res.headersSent = true; return res; } }; w.guard({ method: 'GET', originalUrl: '/api/of-the-drive', query: {} }, res, () => { stood++; if (answers) c.set(() => res.json(), answers); }); await c.go(wait); if (gone && left) left(); }
     w.stop(); g.open(); await turn(); return { stood, codes: codes.join() };
   };
-  const SRC1 = fs.readFileSync(path.join(REPO, 'src/server/data-drive.js'), 'utf8'), one = await reloads(DD), five = await reloads(mutantCopies('data-drive-guard', REPO).load('src/server/data-drive.js', anchored(SRC1, '    if (standing.has(url) && silent()) return void instead(res);\n', '', 'no list of what stands there'), 'no-list'));
+  const SRC1 = fs.readFileSync(path.join(REPO, 'src/server/data-drive.js'), 'utf8'), one = await reloads(DD), five = await reloads(mutantCopies('data-drive-guard', REPO).load('src/server/data-drive.js', anchored(SRC1, '    if (standing.has(ask) && silent()) return void instead(res);\n', '', 'no list of what stands there'), 'no-list'));
   ok(one.stood === 1 && one.codes === '503,503,503,503,503', 'five loads while the drive is away: each question is answered, and one of its kind stands at the drive', one); ok(five.stood === 5, 'RED CONTROL: without that list each load leaves one more there', five);
   const EARLY = { known: 10e3, gone: 1, wait: 1e3 }, quick = await reloads(DD, EARLY), quickRed = await reloads(mutantCopies('data-drive-guard', REPO).load('src/server/data-drive.js', anchored(SRC1, 'if (!res.headersSent && (away || first) && itsOwn(row)) later(', 'if (false) later(', 'who leaves is forgotten'), 'who-leaves'), EARLY);
   ok(quick.stood === 3 && quick.codes === '503,503', 'a person who reloads every second before anybody knows: from two and a half seconds on no load leaves one more there', quick); ok(quickRed.stood === 5, 'RED CONTROL: a page that left is forgotten, and its handler with it: one more each time', quickRed);
   const OWN = { gone: 1, wait: 1e3, answers: 2e3 }, own = await reloads(DD, OWN), ownRed = await reloads(mutantCopies('data-drive-guard', REPO).load('src/server/data-drive.js', anchored(SRC1, 'Math.max(0, answerMs - (steady() - row.at))', '0', 'who leaves counts at once'), 'at-once'), OWN);
   ok(own.stood === 5 && own.codes === '', 'a question that has its answer after two seconds (the list of conversations): the page that left before it takes it from nobody', own); ok(ownRed.codes.includes('503'), 'RED CONTROL: who leaves counts at once: the next page is refused what the hub knows', ownRed);
+}
+{
+  // A PERSON'S READ BY POST (row B-fa62) is a question of the page like any other; what it asks for is a part of what stands there, and a POST that is no such read changes something and is let through
+  const reads = async (Mod) => {
+    const { w, c, from } = watch({ Mod }), g = gate(), codes = [], stood = []; w.start(); await turn(); from(() => g.p.then(NOT_THERE)); await c.go(31e3);
+    const asks = [['/api/automation/keys/read'], ['/api/automation/keys/read'], ['/api/may-use/read', { key: 'claude:a' }], ['/api/may-use/read', { key: 'claude:b' }], ['/api/may-use/read', { key: 'claude:a' }], ['/api/channels/made/up/read', {}], ['/api/automation/keys', {}]];
+    for (const [i, [url, body]] of asks.entries()) { codes[i] = 0; const res = { headersSent: false, set() { }, removeHeader() { }, once() { }, status(n) { codes[i] = n; return res; }, json() { res.headersSent = true; return res; } }; w.guard({ method: 'POST', originalUrl: url, query: {}, body }, res, () => stood.push(i)); await c.go(4e3); }
+    w.stop(); g.open(); await turn(); return `${codes.join()} | ${stood.join()}`;
+  };
+  const SRC4 = fs.readFileSync(path.join(REPO, 'src/server/data-drive.js'), 'utf8'), MP = mutantCopies('data-drive-posts', REPO), LIST = /^const READ_BY_POST = (\/.*\/);$/m;
+  const p = await reads(DD), never = await reads(MP.load('src/server/data-drive.js', anchored(SRC4, "req.method === 'POST' && READ_BY_POST.test(url.split('?')[0])", 'false', 'the page asks by GET alone'), 'get-alone')), blind = await reads(MP.load('src/server/data-drive.js', anchored(SRC4, 'JSON.stringify(req.body ?? null)', "''", 'what it asks for is not looked at'), 'by-address'));
+  ok(p === '503,503,503,503,503,0,0 | 0,2,3,5,6', 'five reads by POST while the drive is away: each is answered, one of each kind stands there; a conversation marked as read and a key that is made go to their routes', p);
+  ok(never === '0,0,0,0,0,0,0 | 0,1,2,3,4,5,6', 'RED CONTROL: with GET alone each of them waits for the drive and holds its connection', never); ok(blind === '503,503,503,503,503,0,0 | 0,2,5,6', 'RED CONTROL: by the address alone the question about the one conversation is refused for the other\'s', blind);
+  const mine = LIST.exec(SRC4), pages = LIST.exec(fs.readFileSync(path.join(REPO, 'src/lib/shared-gets.js'), 'utf8')); ok(!!mine && !!pages && mine[1] === pages[1], 'which they are is the page\'s own closed list, word for word', { mine: mine && mine[1], pages: pages && pages[1] });
 }
 
 console.log('② THE WORDS');

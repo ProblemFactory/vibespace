@@ -13,12 +13,12 @@
 //   · WHAT IT IS CALLED: `net`: a network drive, by the verdict the Settings row shows (src/server/data-folder-notice.js, from the kernel's mount table), taken while
 //     all is well; else a disk.
 //   · A PAGE'S QUESTION NEVER WAITS FOR THE DRIVE'S RETURN (`guard`): a browser has six connections for a hub, and each question without an answer holds one, so six
-//     of them stop the whole page, what the hub knows by heart with them. While the drive is away, a page's GET that has had no answer for `ANSWER_MS` gets one:
+//     of them stop the whole page, what the hub knows by heart with them. While the drive is away, a page's GET, or a read that it asks by POST (`READ_BY_POST`), that has had no answer for `ANSWER_MS` gets one:
 //     503, code `storage_drive_away` (the family of codes that the Files window, a viewer and a link read as «its storage did not answer»); what its handler says later goes
 //     nowhere. ONE OF A KIND STANDS THERE: while that handler has not come back, the same question is answered at the door, so that a page that asks and is loaded again and
 //     again takes no thread more each time. When the drive is back the page asks again what a reconnect asks; an open window is the person's to ask again.
 //   · LEFT ALONE, for the word would be false, or its asker has a bound and words of its own: an answer that has begun; a question about another machine (`host`,
-//     /api/hosts/<id>/…); an agent's; a sign-in's landing and a search at a vendor (`ELSEWHERE`); and the file roads (`FILE_ROADS`: a listing, a download, an archive, a workbook:
+//     /api/hosts/<id>/…, what a mount there has not uploaded yet); an agent's; a sign-in's landing and a search at a vendor (`ELSEWHERE`); and the file roads (`FILE_ROADS`: a listing, a download, an archive, a workbook:
 //     bounds of 15 to 60 s, words of their own), but for a path on the mount that the data folder lies on. Which mount a path lies on is asked of the kernel's table, read while
 //     all is well: by its name alone, no disk is asked. Where there is no such table (macOS), it is the folder VibeSpace is installed in.
 // Memory alone: GET /api/data-drive and the page's socket are answered without the drive. Not told: a hub whose own thread stands still tells nobody anything; what of
@@ -26,11 +26,16 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { createHash } = require('crypto');
 const { mountOf } = require('../local-index.js');
 const { dropBodyHeaders } = require('./file-reply.js');
 
 const FILE_ROADS = /^\/api\/(?:files|file\/[\w-]+|download|download-zip|archive\/[\w-]+|dir-complete|home-folders)(?:\?|$)/;
-const ELSEWHERE = /^\/api\/(?:channels\/oauth\/cb\/|(?:channels\/search\/full|apps\/search|browser\/builds\/available)(?:\?|$))/;
+const ELSEWHERE = /^\/api\/(?:channels\/oauth\/cb\/|(?:machine-mounts\/[^/?]+\/not-uploaded|channels\/search\/full|apps\/search|browser\/builds\/available)(?:\?|$))/;
+// a person's reads, which the page asks by POST at «…/read» (row B-fa62): the page's own closed list, word for word (src/lib/shared-gets.js). test-data-drive holds the two together, test-person-reads that list to the hub's routes
+const READ_BY_POST = /^\/api\/(?:vault|automation|may-use|accounts|hosts|connections|frontends)\/(?:.+\/)?read$/;
+/** what a question of the page stands at the drive as: its address, and for a read by POST what it asks for too (its print, never its words); null: no question, it changes something */
+const askOf = (req, url) => (req.method === 'GET' ? url : req.method === 'POST' && READ_BY_POST.test(url.split('?')[0]) ? `${url} ${createHash('sha256').update(JSON.stringify(req.body ?? null)).digest('hex')}` : null);
 const TABLE_MS = 60e3;   // the kernel's table of mounts: read again behind an answered look, a minute later at the earliest
 const EVERY_MS = 10e3, SAY_AFTER_MS = 20e3, BACK_SHOWN_MS = 10 * 60e3, ANSWER_MS = 2500, SWEEP_MS = 500;
 const AWAY_WORDS = "The drive that holds VibeSpace's data does not answer. Try again when it does.";
@@ -64,37 +69,38 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
     let bases = []; try { bases = JSON.parse(String(q.bases || '[]')); } catch { bases = []; }
     return [q.path || q.dir || q.root || '~', ...(Array.isArray(bases) ? bases : []).filter((b) => typeof b === 'string' && b)].map(one);
   }
-  const waiting = new Set();   // the pages' GETs that have no answer yet: { res, at, url, paths }
+  const waiting = new Set();   // the pages' questions that have no answer yet: { res, at, ask, paths }
   /** may the drive's word stand in the place of this one's answer? */
   const itsOwn = (row) => !row.paths || row.paths.some(onIt);
-  const standing = new Set();   // the questions whose page has its word, or is gone, and whose handler has not come back yet, by their address
+  const standing = new Set();   // the questions whose page has its word, or is gone, and whose handler has not come back yet, by their address (askOf)
   /** the look has no answer for as long as a question may wait: known to be away, or as good as (a person reloads before the twenty seconds are over) */
   const silent = () => !!away || (!!first && steady() - first.steady >= answerMs);
   let sweep = null;
   function guard(req, res, next) {
-    const url = req.originalUrl || ''; if (req.method !== 'GET' || !url.startsWith('/api/') || url.startsWith('/api/agent/') || /^\/api\/hosts\/[^/?]+\//.test(url) || ELSEWHERE.test(url) || (req.query && req.query.host)) return next();
-    if (standing.has(url) && silent()) return void instead(res);
-    const row = { res, at: steady(), url, paths: pathsOf(req, url) }; waiting.add(row); res.once('close', () => { waiting.delete(row); if (!res.headersSent && (away || first) && itsOwn(row)) later(() => { if (!res.headersSent && !res.writableEnded && silent()) park(res, url); }, Math.max(0, answerMs - (steady() - row.at))); });   // (its page left: it counts as one that stands there once it has stood as long as any may wait; many answer before)
+    const url = req.originalUrl || ''; if (!url.startsWith('/api/') || url.startsWith('/api/agent/') || /^\/api\/hosts\/[^/?]+\//.test(url) || ELSEWHERE.test(url) || (req.query && req.query.host)) return next();
+    const ask = askOf(req, url); if (ask === null) return next();
+    if (standing.has(ask) && silent()) return void instead(res);
+    const row = { res, at: steady(), ask, paths: pathsOf(req, url) }; waiting.add(row); res.once('close', () => { waiting.delete(row); if (!res.headersSent && (away || first) && itsOwn(row)) later(() => { if (!res.headersSent && !res.writableEnded && silent()) park(res, ask); }, Math.max(0, answerMs - (steady() - row.at))); });   // (its page left: it counts as one that stands there once it has stood as long as any may wait; many answer before)
     res.once('finish', () => waiting.delete(row)); if (away) sweepSoon(); next();
   }
   function sweepSoon() { if (!sweep && !stopped) sweep = later(answerAll, sweepMs); }
   function answerAll() {
     sweep = null; if (!away) return;
-    for (const row of waiting) if (steady() - row.at >= answerMs) { waiting.delete(row); if (!row.res.headersSent && itsOwn(row)) refuse(row.res, row.url); }
+    for (const row of waiting) if (steady() - row.at >= answerMs) { waiting.delete(row); if (!row.res.headersSent && itsOwn(row)) refuse(row.res, row.ask); }
     if (waiting.size) sweepSoon();
   }
   let failed = false;
   const instead = (res) => { try { dropBodyHeaders(res); res.set('Cache-Control', 'no-store'); res.status(503).json({ error: AWAY_WORDS, code: 'storage_drive_away', since: away ? away.since : first.at }); return true; } catch (e) { if (!failed) log.warn?.(`[data-drive] a page's question could not be given the word in its answer's place (${(e && e.code) || 'error'}); said once`); failed = true; return false; } };
   /** the answer in place of its handler's, which comes when the drive does and is dropped then */
-  const refuse = (res, url) => {
-    if (!instead(res)) return; const req = res.req; park(res, url);
+  const refuse = (res, ask) => {
+    if (!instead(res)) return; const req = res.req; park(res, ask);
     if (req) res.once('finish', () => { try { const its = req.socket; Object.defineProperty(req, 'socket', { configurable: true, value: Object.create(its, { destroy: { value: () => its } }) }); } catch { } });   // a handler that ends in next(error) has express close its connection, and by then the browser asks for something else on it (the rest of it stays the real one's: node goes on reading there)
   };
   /** nobody waits for this answer any more; its handler stands there until it says something */
-  function park(res, url) {
-    standing.add(url);
+  function park(res, ask) {
+    standing.add(ask);
     for (const k of ['setHeader', 'appendHeader', 'removeHeader', 'writeHead', 'flushHeaders']) res[k] = () => res;
-    const over = () => { standing.delete(url); return res; }, file = (...a) => { const cb = a[a.length - 1]; if (typeof cb === 'function') cb(Object.assign(new Error('nobody waits for this file any more'), { code: 'ECONNABORTED' })); return over(); };   // (as express tells its handler of a page that left)
+    const over = () => { standing.delete(ask); return res; }, file = (...a) => { const cb = a[a.length - 1]; if (typeof cb === 'function') cb(Object.assign(new Error('nobody waits for this file any more'), { code: 'ECONNABORTED' })); return over(); };   // (as express tells its handler of a page that left)
     res.end = res.redirect = over; res.sendFile = res.download = file;   // (json and send end in `end`)
     res.write = () => true;
   }
