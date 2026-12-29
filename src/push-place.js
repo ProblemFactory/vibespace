@@ -25,7 +25,12 @@
  * by now. The two scripts that take it down (OFF) let a mount alone whose SOURCE in that machine's table of mounts is another's: ours is this program's
  * name for its remote, `vsdav…:`, also behind a program that has died (on a Mac `localhost:`, and the address of a mount of the system's own). A caller
  * that does not know whether its start mounted anything there, or that knows another mount of this hub at the same point, says `own` as well, and then
- * the point is touched only while this place's own program is seen.
+ * a point whose source has no such name is touched only while this place's own program is seen.
+ *
+ * WHOSE OF THIS PROGRAM'S MOUNTS IT IS (主开发 r19271, seen with the real program). The `…` is a mark the program makes of the settings it was given (fs/newfs.go), another one for
+ * every mount, and it names the folder of its cache by the same word: a mount whose word is no folder of this place's cache is another's. That matters, for THE PROGRAM DOES NOT
+ * REFUSE A POINT THAT IS TAKEN: started with --daemon, its first process waits until something of this program stands at the point (cmd/mountlib WaitMountReady), finds the other one,
+ * and ends well; the second one gives up behind its back. So the table is asked before a start (TAKEN), and behind every start (UP).
  */
 const ID = /^mm-[0-9a-f]{8}$/;
 
@@ -41,7 +46,9 @@ const WAITS = `waits() { [ -d "$1" ] || { [ -e "$1" ] && echo '?' || echo 0; ret
 const RUNS = `runs() { l=$(ps axww -o args= 2>/dev/null); [ -n "$l" ] || l=$(cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' '); case "$l" in *"--cache-dir $1/cache"*) echo yes ;; *sh*) echo no ;; *) echo '?' ;; esac; }`;
 // other <mount point>: does somebody else's mount stand there, by that machine's own table? off <mount point> <place> [own]: taken down, and its program waited for, ten seconds at the most (it writes down what waits as it goes)
 const OTHER = `other() { l=$(mount 2>/dev/null | grep -F -e " on $1 type " -e " on $1 (" | tail -n 1); s=\${l%%" on $1 "*}; case "$s" in ''|vsdav*) return 1 ;; localhost:*|http*/dav|http*/dav/) [ "$(uname -s)" != Darwin ] ;; esac; }`;
-const OFF = `${OTHER}; off() { if [ "$(runs "$2")" = yes ] || { [ "$3" != own ] && ! other "$1"; }; then fusermount -u "$1" 2>/dev/null || fusermount3 -u "$1" 2>/dev/null || umount "$1" 2>/dev/null; fi; i=0; while r=$(runs "$2"); [ "$r" = yes ] && [ $i -lt 10 ]; do i=$((i+1)); sleep 1; done; }`;
+// named <place>: behind `other`: may that source be this place's? Only one of this program's with another word is not (no cache folder there: nothing tells)
+const NAMED = `named() { case "$s" in vsdav*) [ -z "$1" ] || [ ! -d "$1/cache/vfs" ] || [ -d "$1/cache/vfs/\${s%%:*}" ] ;; esac; }`;
+const OFF = `${OTHER}; ${NAMED}; off() { if ! other "$1" && named "$2" && { [ "$3" != own ] || { [ "\${s#vsdav}" != "$s" ] && [ -d "$2/cache/vfs" ]; } || [ "$(runs "$2")" = yes ]; }; then fusermount -u "$1" 2>/dev/null || fusermount3 -u "$1" 2>/dev/null || umount "$1" 2>/dev/null; fi; i=0; while r=$(runs "$2"); [ "$r" = yes ] && [ $i -lt 10 ]; do i=$((i+1)); sleep 1; done; }`;
 
 /** $1 the program → «yes» where it can have its pass read by a command */
 const KNOWS = `"$1" help backend webdav 2>/dev/null | grep -q -e bearer-token-command && echo yes || echo no`;
@@ -56,8 +63,13 @@ const LEAVE = `${WAITS}; ${RUNS}; ${OFF}; case "$2" in */.vibespace/push/mm-????
 /** $1 the mount point, $2 «own» or nothing: the end of a mount that has no place */
 const FREE = `${OTHER}; [ "$2" = own ] || other "$1" || fusermount -u "$1" 2>/dev/null || umount "$1" 2>/dev/null || true`;
 /** $1 the mount point, $2 the mount's place where it has one: ends 0 where a mount of this program's stands there, by that machine's own table, and is not known to be another place's: a second folder of
- *  that name, or another VibeSpace's, may have the point, and to its table all of them are one kind */
-const STANDS = `${OTHER}; ${RUNS}; ! other "$1" && [ -n "$s" ] && { [ -z "$2" ] || [ "$(runs "$2")" != no ]; }`;
+ *  that name, or another VibeSpace's, may have the point */
+const STANDS = `${OTHER}; ${NAMED}; ${RUNS}; ! other "$1" && [ -n "$s" ] && named "$2" && { [ -z "$2" ] || [ "$(runs "$2")" != no ]; }`;
+/** Before a start. $1 the mount point, $2 the place of a mount that is made again: «taken <what that machine's table names there>», or «free» (nothing, or what is left of this very mount) */
+const TAKEN = `${OTHER}; ${NAMED}; if other "$1" || { [ -n "$s" ] && { [ -z "$2" ] || ! named "$2"; }; }; then printf 'taken %s\\n' "$s"; else echo free; fi`;
+/** Behind a start that ended well. $1 the mount point, $2 the place where it has one, $3 «dav» for a mount of a Mac's own: «mine» as soon as this mount stands there and its program runs, waited for while that runs, ten seconds at the most;
+ *  else «not <what stands there>», or «?» where that machine lists no mounts at all */
+const UP = `${OTHER}; ${NAMED}; ${RUNS}; i=0; while :; do r=yes; [ -z "$2" ] || r=$(runs "$2"); if ! other "$1" && [ -n "$s" ] && named "$2" && [ "$r" != no ] && { [ "$3" != dav ] || [ "\${s#http}" != "$s" ]; }; then echo mine; exit 0; fi; if [ "$r" = no ] || [ $i -ge 10 ]; then break; fi; i=$((i+1)); sleep 1; done; [ -n "$(mount 2>/dev/null)" ] && printf 'not %s\\n' "\${s:-there}" || echo '?'`;
 /** $1 the place, $2 the address the mount was made from: does it still lead to this hub? Asked with the pass that lies there, which no other hub takes; curl reads it from its input.
  *  «yes», «no» (not now, whatever the reason: another VibeSpace may stand there by now, which refuses the pass in the same words as this one
  *  would), or «?» (no curl or no pass there) */
@@ -79,4 +91,4 @@ function read(r) {
 /** the folder that two paths lie in together */
 const above = (a, b) => { const x = String(a).split('/'), y = String(b).split('/'); let i = 0; while (i < x.length && x[i] === y[i]) i++; return x.slice(0, i).join('/') || '/'; };
 
-module.exports = { RUNS, above, placeOf, cacheOf, KNOWS, KEEP, ASK, DOWN, LEAVE, FREE, STANDS, LEADS, OLD, read };
+module.exports = { RUNS, above, placeOf, cacheOf, KNOWS, KEEP, ASK, DOWN, LEAVE, FREE, STANDS, TAKEN, UP, LEADS, OLD, read };

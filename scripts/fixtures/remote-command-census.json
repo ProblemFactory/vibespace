@@ -466,6 +466,20 @@
   },
   {
    "file": "src/machine-mounts.js",
+   "at": "{ const taken = /^taken (.*)$/m.exec(String((await this._run(hostId, 'sh', ['-c', PP.TAKEN, 'sh', mp, ...(again ? [again.place] : [])], { by })).stdout || '')); if (taken) throw MW.refusal('push_point",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const stands = async (m) => { const r = await this._run(hostId, 'sh', ['-c', PP.UP, 'sh', mp, ...(m === 'mount_webdav' ? ['', 'dav'] : place ? [place] : [])], { by }); if (/^not /m.test(String(r.stdou",
+   "n": 1,
+   "cls": "argv",
+   "asks": "list"
+  },
+  {
+   "file": "src/machine-mounts.js",
    "at": "const r = rec.place ? await this._run(rec.hostId, 'sh', ['-c', PP.LEAVE, 'sh', String(rec.mountpoint), rec.place, ...this._sharesPoint(rec)], { by })   // 主开发 r18809 B: its place goes with it where no",
    "n": 1,
    "cls": "argv",

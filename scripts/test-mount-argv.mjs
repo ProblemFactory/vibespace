@@ -289,7 +289,7 @@ try {
   ok(JSON.stringify(splitBySh(A.shellWords(WORDS))) === JSON.stringify(WORDS), '⑩ shellWords: a real sh hands back every word as written (quote, $, backtick, space, empty, glob, newline, UTF-8)', JSON.stringify(splitBySh(A.shellWords(WORDS))));
 
   console.log('⑪ byte parity: the real push mount vs the base\'s hand-built line, both run by sh');
-  const { MachineMounts } = require(path.join(REPO, 'src/machine-mounts.js'));
+  const { MachineMounts } = require(path.join(REPO, 'src/machine-mounts.js')), PP = require(path.join(REPO, 'src/push-place.js'));
   const HOME = path.join(D, 'home'), RCLONE = path.join(HOME, '.vibespace', 'bin', 'rclone'), EMPTY = path.join(D, 'empty-path');
   fs.mkdirSync(path.dirname(RCLONE), { recursive: true }); fs.mkdirSync(EMPTY);
   const OUT = path.join(D, 'rclone-seen');
@@ -324,6 +324,7 @@ try {
       if (cmd === 'sh' && /help backend webdav/.test(args[1])) return { code: 0, stdout: 'no', stderr: '' };   // a program that can have its pass read by no command: started as before (with one: test-push-place)
       if (cmd === 'sh' && /macfuse\.fs/.test(args[1])) return { code: 0, stdout: 'yes', stderr: '' };
       if (cmd === 'sh' && /pwd -P$/.test(args[1])) return { code: 0, stdout: `${args.at(-1)}\n`, stderr: '' };   // the mount point by its real path (test-push-place-link)
+      if (cmd === 'sh' && (args[1] === PP.TAKEN || args[1] === PP.UP)) return { code: 0, stdout: args[1] === PP.UP ? 'mine\n' : 'free\n', stderr: '' };   // nothing stands there before the start, ours behind it (test-push-place-link)
       if (cmd === 'sh') { lines.push(args[1]); inputs.push(o.input); }
       return { code: 0, stdout: '', stderr: '' };
     };
@@ -420,8 +421,11 @@ try {
     // sshd runs a command through the account's shell, the run's input on that line's stdin
     const stand = (n, body) => fs.writeFileSync(path.join(BIN, n), '#!/bin/sh\n' + body, { mode: 0o755 });
     stand('ssh', '[ -n "$SSH_DOWN" ] && { echo "ssh: connect to host h13.example.test port 22: Connection timed out" >&2; exit 255; }\nn=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/ssh-$n.argv"; cat > "$REC/ssh-$n.in"; seen=; line=; for a in "$@"; do if [ -n "$seen" ]; then line="${line:+$line }$a"; elif [ "$a" = "--" ]; then seen=1; fi; done; exec sh -c "$line" < "$REC/ssh-$n.in"\n');   // as sshd: every word after -- joined, run by the account's shell
-    stand('rclone', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/rclone-$n.argv"; printf \'%s\' "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN" > "$REC/rclone-$n.token"\n[ "$1 $2" = "nfsmount --help" ] && exit 0\n[ "$1" = nfsmount ] && [ -n "$NFS_REFUSED" ] && { echo \'nfs refused (stand-in)\' >&2; exit 1; }\n[ -n "$RC_ECHO_FAILS" ] && { echo "rclone: the bearer $RCLONE_CONFIG_VSDAV_BEARER_TOKEN was refused" >&2; exit 1; }\nexit 0\n');
-    stand('mount_webdav', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/mount_webdav-$n.argv"; [ -n "$MW_ECHO_FAILS" ] && { echo "mount_webdav: cannot reach $2" >&2; exit 1; }; exit 0\n');
+    stand('rclone', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/rclone-$n.argv"; printf \'%s\' "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN" > "$REC/rclone-$n.token"\n[ "$1 $2" = "nfsmount --help" ] && exit 0\n[ "$1" = nfsmount ] && [ -n "$NFS_REFUSED" ] && { echo \'nfs refused (stand-in)\' >&2; exit 1; }\n[ -n "$RC_ECHO_FAILS" ] && { echo "rclone: the bearer $RCLONE_CONFIG_VSDAV_BEARER_TOKEN was refused" >&2; exit 1; }\n[ "$1" = mount ] && echo "vsdav: on $3 type fuse.rclone (rw)" >> "$HOME/table"\nexit 0\n');
+    // that machine's table of mounts, which the hub asks before a start and behind it (主开发 r19271); `mac`: its Mac's form, once its own mount_webdav stood there
+    stand('mount', 'echo "/dev/root on / type ext4 (rw)"; cat "$HOME/table" 2>/dev/null; exit 0\n'); stand('uname', '[ -e "$HOME/mac" ] && echo Darwin || echo Linux\n');
+    for (const n of ['fusermount', 'umount']) stand(n, '[ "$1" = -u ] && shift; grep -v -F " on $1 " "$HOME/table" > "$HOME/table.new" 2>/dev/null; mv "$HOME/table.new" "$HOME/table"; exit 0\n');
+    stand('mount_webdav', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/mount_webdav-$n.argv"; [ -n "$MW_ECHO_FAILS" ] && { echo "mount_webdav: cannot reach $2" >&2; exit 1; }; : > "$HOME/mac"; echo "https://hub.example.test/dav/ on $3 (webdav, nodev)" >> "$HOME/table"; exit 0\n');
     const RC13 = path.join(BIN, 'rclone'), ENV13 = { PATH: `${BIN}:/usr/bin:/bin`, HOME: HOME13, REC, NFS_REFUSED: '1' };
     let echo13 = false, rcEcho13 = false, netEcho13 = false, sshDown13 = false;
     let netOut13 = 'Drive Z: is now connected to https://hub.example.test/dav.\r\n\r\nThe command completed successfully.\r\n';   // net use's answer (B-dfaf: the letter it chose)
@@ -453,7 +457,7 @@ try {
       mm.detectOS = async () => osKind || 'linux';   // the OS is the leg's to name (the box's own uname is no fact of the leg)
       return mm;
     };
-    const clear = () => { for (const f of fs.readdirSync(REC)) fs.rmSync(path.join(REC, f)); asks.length = 0; };
+    const clear = () => { for (const f of fs.readdirSync(REC)) fs.rmSync(path.join(REC, f)); for (const f of ['table', 'mac']) fs.rmSync(path.join(HOME13, f), { force: true }); asks.length = 0; };
     const recs = () => fs.readdirSync(REC).map((f) => ({ f, prog: f.replace(/-\d+\.\w+$/, ''), kind: f.split('.').pop(), t: fs.readFileSync(path.join(REC, f), 'utf8') }));
     // THE JUDGE of one push: which programs' argument lists held the pass; who received it
     const judge13 = (rs) => ({
@@ -675,6 +679,7 @@ try {
       ["    if (this._actRunning(key)) throw MW.refusal('push_running');", ''],   // r12412 (d): the one-act key, a later guard of the same road — the release had neither
       ["      if (this._actKindOf(rkey) === 'remount') throw MW.refusal('push_remount_running');", ''],   // r12770 (e): another re-mount of that folder said by name — the release had neither
       ["      if (this._actRunning(rkey)) throw MW.refusal('push_running');", ''],   // r12696 M-R (1): the re-mount asks the same key before its undo — the release had neither
+      ["if (taken) throw MW.refusal('push_point_taken', { mountpoint: mp });", ''],   // r19271: nor that machine's table asked before a start, where the first of the two stands by then
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b1754-swallow').MachineMounts;
     const hdr = await held13(MMswallow);
     ok(hd.e === '' && hd.rows === 1 && hd.minted === 2 && hdr.rows === 2 && hdr.minted === 3,

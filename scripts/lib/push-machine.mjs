@@ -24,25 +24,25 @@ const all = [];
 export const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN);
 export const tool = (dir, name, text) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 }); };
 for (const n of ['fusermount', 'fusermount3']) tool(BIN, n, '[ "$1" = -u ] && [ -e "$2/.mounted" ] && [ ! -e "$2.busy" ] && rm -f "$2/.mounted"');
-tool(BIN, 'umount', '[ -e "$1/.mounted" ] && [ ! -e "$1.busy" ] && rm -f "$1/.mounted"'); tool(BIN, 'sleep', 'exec /bin/sleep 0.05'); tool(BIN, 'mount', 'for d in "$HOME"/vibespace-remote/*; do [ -e "$d/.mounted" ] && echo "$(cat "$d/.mounted") on $d $([ "$(uname -s)" = Darwin ] && echo "(nfs, nodev)" || echo "type fuse (rw)")"; done; exit 0');   // (what stands there says whose it is; the table of a Mac has another form)
+tool(BIN, 'umount', '[ -e "$1/.mounted" ] && [ ! -e "$1.busy" ] && rm -f "$1/.mounted"'); tool(BIN, 'sleep', 'exec /bin/sleep 0.05'); tool(BIN, 'mount', '[ "$(uname -s)" = Darwin ] && echo "/dev/disk1 on / (apfs, local)" || echo "/dev/root on / type ext4 (rw)"; for d in "$HOME"/vibespace-remote/*; do [ -e "$d/.mounted" ] && echo "$(cat "$d/.mounted") on $d $([ "$(uname -s)" = Darwin ] && echo "(nfs, nodev)" || echo "type fuse (rw)")"; done; exit 0');   // (what stands there says whose it is; the table of a Mac has another form)
 // the tunnel's own check, and the question whether an address still leads to this hub: it is asked with the pass on the input
 tool(BIN, 'curl', 'printf "%s\\n" "$*" >> "$HOME/curls"; case "$*" in *PROPFIND*) cat >> "$HOME/asked-with"; cat "$HOME/leads" 2>/dev/null ;; esac; [ ! -e "$HOME/no-tunnel" ]');
-// its mount program: a cache folder named after its settings, what waits in that folder uploaded at the start, and a process that lives as long as the mount
+// its mount program: a cache folder named after its settings, what waits in that folder uploaded at the start, and a process that lives as long as the mount (`dies`: it ends and its mount stays in the table).
+// Over a point that is taken it does as the real one did (主开发 r19271): it ends WELL, mounts nothing, and only its log says why
 const PROGRAM = `case "$1" in
   version) echo 'rclone v0.0.0-stand-in'; exit 0 ;;
   help) [ -e "$HOME/old-program" ] || echo '      --webdav-bearer-token-command SpaceSepList   Command to run to get a bearer token'; exit 0 ;;
-  serve) while [ -e "$2/.mounted" ]; do /bin/sleep 0.05; done; exit 0 ;;
+  serve) while [ -e "$2/.mounted" ] && [ ! -e "$HOME/dies" ]; do /bin/sleep 0.05; done; exit 0 ;;
   mount|nfsmount) [ "$2" = --help ] && exit 0 ;;
   *) exit 2 ;;
 esac
-mp=$3; printf '%s\\n' "$*" >> "$HOME/argv"; cache="$HOME/.cache/rclone"; while [ $# -gt 0 ]; do [ "$1" = --cache-dir ] && cache=$2; shift; done
+mp=$3; printf '%s\\n' "$*" >> "$HOME/argv"; cache="$HOME/.cache/rclone"; log=/dev/null; while [ $# -gt 0 ]; do [ "$1" = --cache-dir ] && cache=$2; [ "$1" = --log-file ] && log=$2; shift; done
 [ -e "$HOME/fails" ] && { echo 'no such luck (stand-in)' >&2; exit 1; }; [ -e "$HOME/mute" ] && exit 1
-[ -e "$mp/.mounted" ] && { echo 'directory already mounted (stand-in)' >&2; exit 1; }
 name="vsdav{$(printf '%s|%s|%s' "$RCLONE_CONFIG_VSDAV_URL" "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN" "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND" | cksum | cut -c1-5)}"
 if [ -n "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND" ]; then set -f; $RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND; set +f; else printf '%s\\n' "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN"; fi >> "$HOME/passes"
-mkdir -p "$cache/vfs/$name" "$cache/vfsMeta/$name" "$mp"; printf '%s\\n' "$cache/vfsMeta/$name" >> "$HOME/folders"
+mkdir -p "$cache/vfs/$name" "$cache/vfsMeta/$name" "$mp"; [ -e "$mp/.mounted" ] && { echo 'directory already mounted (stand-in)' >> "$log"; exit 0; }; printf '%s\\n' "$cache/vfsMeta/$name" >> "$HOME/folders"
 for f in "$cache/vfsMeta/$name"/*; do [ -f "$f" ] && grep -q '"Dirty": true' "$f" && { basename "$f" >> "$HOME/uploaded"; printf '{\\n\\t"Dirty": false\\n}\\n' > "$f"; }; done
-echo vsdav: > "$mp/.mounted"; printf '%s\\n' "$mp" >> "$HOME/mounted"; "$0" serve "$mp" --cache-dir "$cache" </dev/null >/dev/null 2>&1 &
+echo "$name:" > "$mp/.mounted"; printf '%s\\n' "$mp" >> "$HOME/mounted"; "$0" serve "$mp" --cache-dir "$cache" </dev/null >/dev/null 2>&1 &
 [ ! -e "$HOME/leaves" ] || { echo 'gave up, and left what it began (stand-in)' >&2; exit 1; }
 exit 0`;
 const runsOver = (cache) => spawnSync('ps', ['ax', '-o', 'args='], { encoding: 'utf8' }).stdout.includes(`--cache-dir ${cache}`);
@@ -77,6 +77,8 @@ export const machine = ({ old = false, dir = 'home-', transport = 'dial', C = Ma
   /** the hub's own minute; and its row for that mount */
   m.sweep = () => quiet(() => mm._healthSweep()); m.row = () => mm.list()[0];
   m.restarts = () => fs.rmSync(path.join(m.rec().mountpoint, '.mounted'), { force: true }); m.idle = (r = m.rec()) => untilFact(() => !runsOver(`${r.place}/cache`), 'the end of its program');
+  /** its program ends there by itself, and its mount stays in that machine's table */
+  m.dies = async (r = m.rec()) => { fs.writeFileSync(path.join(home, 'dies'), ''); await m.idle(r); fs.rmSync(path.join(home, 'dies')); };
   return m;
 };
 for (const f of ['shared', 'second', 'third']) fs.mkdirSync(path.join(ROOT, f));

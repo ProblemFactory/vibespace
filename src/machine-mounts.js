@@ -50,7 +50,7 @@ const ASK_WAIT_MS = 15000;   // how long a person's press waits for that machine
 const UP_SAVED_MS = 600e3, KEPT_SAID_MS = 7 * 86400e3;   // 主开发 r19005: the time at which nothing waited on a push mount's machine is written down every ten minutes; a row says for a week what was kept here
 const LEFT_EVERY_MS = 900e3, LEFT_AGE_MIN = 10;   // …and how often the hub itself looks for files that older mounts left there, none of the last minutes
 const noWord = (r) => !String((r && r.stdout) || '').trim() && MachineMounts.prototype._notReached(r);   // a run that said nothing and was not reached
-const START_MARK = 'vibespace: a start of this mount', NOT_AGAIN = new Set(['push_again_failed', 'push_again_silent', 'push_again_goes_on', 'push_still_used', 'push_not_known', 'push_port_taken', 'push_address_changed']);
+const START_MARK = 'vibespace: a start of this mount', NOT_AGAIN = new Set(['push_again_failed', 'push_again_silent', 'push_again_goes_on', 'push_still_used', 'push_not_known', 'push_port_taken', 'push_point_taken', 'push_address_changed']);
 const PROBE_STUCK_MS = 60000;   // 主开发's small 2: a probe child still alive past this is said once (its folder not judged meanwhile)
 /** B-323e (its reader's M2): a child of THE STARTER whose end this hub may NEVER hear — killed at its bound and asleep in the kernel
  *  (a dead mount), or started by a starter that then stopped answering; a fault ends the starter, never its children — so its pid and
@@ -871,7 +871,7 @@ class MachineMounts {
     try { return await Promise.race([Promise.all([...set]).then(() => true), bound]); } finally { clearTimeout(t); }
   }
 
-  /** a LATER mount of this hub at the same point of that machine (two folders of one name; the program mounts over nothing that stands): what stands there is that one's, by the same name → the word «own» */
+  /** a LATER mount of this hub at the same point of that machine (two folders of one name; nothing of ours is mounted over what stands): what stands there is that one's, by the same name → the word «own» */
   _sharesPoint(rec) { return this._state.mounts.some((m) => m !== rec && m.dir === 'push' && m.hostId === rec.hostId && String(m.mountpoint) === String(rec.mountpoint) && (m.mountedAt || 0) > (rec.mountedAt || 0)) ? ['own'] : []; }
   /** 主开发 r19005: a mounting again that failed because that machine's link was lost on the way, wherever that was: its old mount may be down by then, so neither «nothing was changed» nor a word
    *  about that machine's program is true → what is so. Any other failure is its own words */
@@ -1006,6 +1006,8 @@ class MachineMounts {
       let rclone = await this._ensureRclone(hostId, osKind, { by });
       await this._run(hostId, 'mkdir', ['-p', mp], { by });
       if (!again) { const real = String((await this._run(hostId, 'sh', ['-c', 'cd -P -- "$1" && pwd -P', 'sh', mp], { by })).stdout || '').replace(/\n$/, ''); if (/^\/[^\n]*$/.test(real)) mp = there = real; }   // 主开发 r19005: as that machine's own table of mounts will name it (a link on the way)
+      // 主开发 r19271: THE PROGRAM DOES NOT REFUSE A POINT THAT IS TAKEN: it ended well over somebody else's mount, the row said «up», and what a person saved there went into that one's folder. Asked first, of that machine's own table
+      { const taken = /^taken (.*)$/m.exec(String((await this._run(hostId, 'sh', ['-c', PP.TAKEN, 'sh', mp, ...(again ? [again.place] : [])], { by })).stdout || '')); if (taken) throw MW.refusal('push_point_taken', { mountpoint: mp }); }
       // 主开发 r18809 B: its place there (src/push-place.js), with the pass in it — null where the program knows no command to read it with: started as before
       const placed = async () => {
         const at = again ? again.place : PP.placeOf(home, id), knows = at && await this._run(hostId, 'sh', ['-c', PP.KNOWS, 'sh', rclone], { by }); if (at) silent(knows);
@@ -1086,13 +1088,16 @@ class MachineMounts {
       } else {
         rungs.push({ method: 'rclone-webdav', run: () => runRclone('fuse') });
       }
+      // …and behind every start, for one may have come in between: mounted is what stands there as OURS, with our program over it; else the try failed, with its own words (its first process's end says nothing).
+      // A machine that gives no word on it: the row is made, and the minute's look says whether it stands
+      const stands = async (m) => { const r = await this._run(hostId, 'sh', ['-c', PP.UP, 'sh', mp, ...(m === 'mount_webdav' ? ['', 'dav'] : place ? [place] : [])], { by }); if (/^not /m.test(String(r.stdout || ''))) throw m === 'mount_webdav' ? new Error('mount_webdav failed: what stands at the mount point is not this mount') : await failed(m === 'rclone-nfs' ? 'nfsmount' : 'mount', {}); };
       const errs = [];
       for (const rung of rungs) {
         if (place && errs.length) {   // 主开发 r18809 B: what the try before may have left ends first, or no other one is made beside it
           const { runs } = PP.read(await this._run(hostId, 'sh', ['-c', PP.DOWN, 'sh', mp, place, 'own'], { by }));   // own: the try that failed may have failed over somebody else's mount (主开发 r19005)
           if (runs !== 'no') { errs.push(`[${rung.method}] not tried: the program of the try before may still run there`); break; }
         }
-        try { await rung.run(); method = rung.method; break; }
+        try { await rung.run(); await stands(rung.method); method = rung.method; break; }
         catch (e) { if (e && e.code === 'push_again_silent') throw e; if (refusedByName(e)) throw e; errs.push(`[${rung.method}] ${String(e.message || e)}`); console.warn(`[machine-mounts] push rung ${rung.method} failed on ${hostId}: ${(e && (e.code || e.name)) || 'error'}`); }
       }
       if (!method) throw (errs.length ? new Error(errs.join('\n')) : MW.refusal('no_mount_method'));   // B-af94: the rungs' list is the tools' own text
