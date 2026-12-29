@@ -358,11 +358,11 @@ export function installNewSessionForm(App) {
     this._nsPaintFoot();
   };
 
-  /** CHAT (INTERACTIVE), AN EXPERIMENT (row B-1c52): its row stands where the hub said that it can start one here (asked once an open form; its switch is the hub's, and an older hub says nothing), and on the hub's own machine alone. Not offered: no tick */
+  /** CHAT (INTERACTIVE), AN EXPERIMENT (row B-1c52): its row stands where the hub said that it can start one here (asked once an open form; its switch is the hub's, and an older hub says nothing), on the hub's own machine alone, and never for who begins a team as its lead (row B-5418: that one is a chat). Not offered: no tick */
   App.prototype._nsPaintThird = function () {
     const row = $('row-third'), box = $('input-third'), ns = this._ns; if (!row || !box || !ns) return;
     if (!ns.third) { const third = ns.third = { here: {} }; fetchJson('/api/backend-status?only=interactive').then((r) => { if (r && !r.error) third.here = r; if (this._ns && this._ns.third === third && Object.values(third.here).some((x) => x && x.interactive)) this._nsRender(); }); }
-    const on = (ns.third.here[$('input-backend')?.value || 'claude'] || {}).interactive === true && !$('input-host')?.value; row.classList.toggle('hidden', !on); if (!on) box.checked = false;
+    const on = (ns.third.here[$('input-backend')?.value || 'claude'] || {}).interactive === true && !$('input-host')?.value && !this._nsLeading?.(); row.classList.toggle('hidden', !on); if (!on) box.checked = false;
   };
   /** UNDER THE PERMISSION MODE (row B-73e4): what this machine makes of it where Codex's own sandbox does not work. The hub's check is read when such a harness is
    *  drawn, and again at each change of the mode (or chat / terminal) until it said no: a form opened in a hub's first seconds hears it too. Until it is read, and wherever it
