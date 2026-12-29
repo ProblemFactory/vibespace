@@ -552,7 +552,7 @@ export function installSidebarTasks(SidebarClass) {
         : a.code === 'ctx_row_there' ? tr('The table has a row for {path} already: nothing was changed', { path: (act.ctxRow && act.ctxRow.set && act.ctxRow.set.path) || path })
           : a.code === 'ctx_row_moved' ? tr('The row {path} is open to more groups by now than when you typed: its new path was not taken. Look at its tags, then press Enter again', { path })
             : a.code === 'ctx_full' ? tr('A Context table holds at most {max} rows: nothing was added', { max: a.max }) : a.code === 'ctx_keys_full' ? tr('A row names at most {max} key files: nothing was added', { max: a.max }) : '';
-      if (words && !(onNo && onNo(a.code, words))) showToast(words, { type: 'error' });
+      const said = onNo && onNo(a.code, words); if (words && !said) showToast(words, { type: 'error' });
       return !!words;
     } });
     if (d && !d.ctxRows) { showToast(tr('This page is newer than VibeSpace — reload it once VibeSpace has restarted (nothing changed)'), { type: 'error' }); return null; }   // (an older hub knows no act, and answers yes)

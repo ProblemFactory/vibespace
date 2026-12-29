@@ -49,7 +49,7 @@ const tilde = (p, home) => (home && p && (p === home || p.startsWith(home + '/')
 export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   const sidebar = app.sidebar;
   const existing = [...app.wm.windows.values()].find(w => w._taskDetailId === taskId);
-  if (existing) { app.wm.revealWindow(existing.id, { replay: !!syncId }); if (tab && existing._taskDetailSetTab) existing._taskDetailSetTab(tab); return existing; }
+  if (existing) { app.wm.revealWindow(existing.id, { replay: !!syncId }); if (tab && existing._taskDetailSetTab) (syncId ? existing._taskDetailSetTab : existing._taskDetailPressTab)(tab); return existing; }
 
   let task = sidebar._taskById(taskId);   // the group as last read: while the store is held unread it stays in hand (`held`), so whatever comes late still finds one
   let held = !task;   // set by render() alone: nothing is drawn over the window's words, and nothing is written from here
@@ -95,7 +95,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
         const b = document.createElement('button');
         b.className = 'sidebar-subtab';
         b.dataset.tab = key;
-        b.onclick = () => setTab(key);
+        b.onclick = () => pressTab(key);
         tabsBar.appendChild(b);
       }
     }
@@ -113,6 +113,11 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     mountTab();
   };
   winInfo._taskDetailSetTab = setTab;
+  let byPerson = false;   // a PERSON leaves the tab, or closes the window (window.js requestClose): only then is a path that stands in its box asked for. A layout record of another device closes the window too, or turns its tab: nobody left the box, and half a path can be a folder (主开发 r19199)
+  const pressTab = (key) => { byPerson = true; try { setTab(key); } finally { byPerson = false; } };
+  winInfo._taskDetailPressTab = pressTab;
+  const prevAsk = winInfo.onCloseRequest;
+  winInfo.onCloseRequest = (o) => { if (typeof prevAsk === 'function' && prevAsk(o) === false) return false; byPerson = true; return true; };
 
   // ── 设置 ──
   let fields = [];            // the path fields of the current paint (each holds document listeners — destroyed when its row goes)
@@ -167,11 +172,15 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   let previewSeq = 0, previewTimer = null;
   let settingsDirty = false;
 
-  /** a path field that goes with its tab or its window: what was typed in it and not asked yet is asked now (leaving the box does so 150 ms later, and the field would be gone), and the field goes behind that */
+  /** a path field that goes with its tab or its window as a PERSON presses that: what was typed in it and not asked yet is asked now (leaving the box does so 150 ms later, and the field would be gone), and the field goes behind that */
   const fieldEnds = (f) => {
     const h = f._row, v = f.input.value.trim(), key = () => (h ? h.key : '+add'), end = () => { try { f.destroy(); } catch { } };
-    if (!v || v === key() || [unresolved.get(key()), (notTaken.get(key()) || {}).text, h && h.asked].includes(v) || !personPut(f.input)) return end();
-    f.close(); if (h) h.waits = f;   // (the next path of this row lets go of it: the newest one counts)
+    if (!byPerson) {   // …else it stands in its box where the tab was only turned, and says that it was not taken
+      if (!closed && v && ![key(), h && h.asked].includes(v) && (sanitizeRow({ path: v }) || {}).path !== key() && !unresolved.has(key()) && personPut(f.input)) notTaken.set(key(), { text: v, why: '' });
+      return end();
+    }
+    if (!v || (v === key() && !(h && h.asked && f.input._put)) || [unresolved.get(key()), (notTaken.get(key()) || {}).text, h && h.asked].includes(v) || !personPut(f.input)) return end();   // (its own name typed back while another one is on its way is a change too)
+    f.close(); if (h) { const old = h.waits; h.waits = f; if (old && old !== f) old.destroy(); }   // (the next path of this row lets go of the one that waits: the newest counts)
     Promise.race([f.commit(), new Promise((z) => setTimeout(z, 10000))]).then((info) => {
       const says = info ? '' : f.verdict().text, late = h && h.waits !== f; if (h && !late) h.waits = null; end(); if (info || late) return;
       if (closed) { showToast(`${v} · ${says}`, { type: 'error' }); return; }
@@ -199,19 +208,25 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
    *  it was drawn. A draw carries a handle over by its name and drops the rest: nothing is remembered longer than what is on the page */
   let handles = [];
   const ctxNow = () => (sidebar._taskById(taskId) || task).ctx || [], liveOf = (h) => ctxNow().find((o) => rowKeyOf(o) === h.key) || {};
+  const seenNow = (h) => ({ share: h.share, children: h.children });
+  /** a tag pressed: its direction is fixed at the press, from the row as it is drawn and this window's own presses since (the handle moves at once, for the next one), never as its turn comes: a draw
+   *  behind the press has the hub's newest by then, and the press would turn round. Refused: it is as it was drawn */
+  const pressRow = (h, r, move, act) => { move(); rowAct(h, act).then((d) => { if (!d && h.row === r) Object.assign(h, rights(r)); }); };
+  const rights = (r) => ({ share: r.share || null, children: r.children === true, tags: r.tags || [] });
   const moveTo = (h, to) => {   // …and what waits for the row goes along
     const was = h.key; h.key = to; h.next = null; if (was === to) return; notTaken.delete(was);
     for (const [m, of] of [[wordsTyped, 'note:'], [keyTyped, ''], [unresolved, ''], [byRow, '']]) if (m.has(of + was)) { m.set(of + to, m.get(of + was)); m.delete(of + was); }
     const f = byRow.get(to); if (f) f.input.dataset.rowKey = to;   // (its field too: a draw between the next path typed there and its leaving would make another one, and that path would go without a word)
   };
   const drawHandles = (rows) => {
-    const names = new Set(rows.map(rowKeyOf)), before = handles.filter((h) => !h.gone);
+    const names = new Set(rows.map(rowKeyOf)), old = handles, before = old.filter((h) => !h.gone);
     for (const h of before) if (h.next && names.has(h.next) && !names.has(h.key)) moveTo(h, h.next);   // the hub's word of this window's own new path, before the answer
-    handles = rows.map((r) => Object.assign(before.find((h) => h.key === rowKeyOf(r)) || { key: rowKeyOf(r), next: null, gone: false, typed: null, sees: [], asked: null, waits: null }, { said: false, ref: r.ref || null, share: r.share || null, children: r.children === true, tags: r.tags || [] }));
-    // what waits for a row that is not there any more stands under the table
+    handles = rows.map((r) => Object.assign(before.find((h) => h.key === rowKeyOf(r)) || { key: rowKeyOf(r), next: null, gone: false, typed: null, sees: [], asked: null, waits: null }, { said: false, ref: r.ref || null, row: r, ...rights(r) }));
+    // what waits for a row that is not there any more stands under the table, but no path for a row that this window took away, nor one that is a row of the table by now (its answer never came)
+    const mine = new Set(old.filter((h) => h.gone || h.leaves).map((h) => h.key)), done = (k, v) => mine.has(k) || names.has((sanitizeRow({ path: v }) || {}).path);
     for (const [m, of] of [[wordsTyped, 'note:'], [keyTyped, '']]) for (const [k, words] of [...m]) if (k.startsWith(of) && !names.has(k.slice(of.length))) { m.delete(k); standsUnder(k.slice(of.length), words); }
-    for (const [m, of] of [[notTaken, (n) => n.text], [unresolved, (v) => v]]) for (const [k, v] of [...m]) if (k !== '+add' && !names.has(k)) { m.delete(k); if (m !== unresolved || unresolvedFill.get(k) !== v) standsUnder(k, of(v)); }
-    for (const f of byRow.values()) { const h = f._row, v = f.input.value.trim(); if (h && !h.gone && !handles.includes(h) && v && (sanitizeRow({ path: v }) || {}).path !== h.key && personPut(f.input)) standsUnder(h.key, v); }   // …and a path half typed in its box
+    for (const [m, of] of [[notTaken, (n) => n.text], [unresolved, (v) => v]]) for (const [k, v] of [...m]) if (k !== '+add' && !names.has(k)) { m.delete(k); if (!done(k, of(v)) && (m !== unresolved || unresolvedFill.get(k) !== v)) standsUnder(k, of(v)); }
+    for (const f of byRow.values()) { const h = f._row, v = f.input.value.trim(); if (h && !handles.includes(h) && v && (sanitizeRow({ path: v }) || {}).path !== h.key && !done(h.key, v) && personPut(f.input)) standsUnder(h.key, v); }   // …and a path half typed in its box
   };
   /** AN ACT ON THE TABLE CHANGES ITS OWN ROW ALONE (r19123, sidebar-tasks _ctxAct). One behind the other: the next one waits for the answer of the one before (10 s at most), and
    *  only then asks what it does (`act` may be a function: null = nothing to change by then). `typed` = the person's words in it. → the hub's answer, true where nothing was left to do ·
@@ -220,13 +235,14 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   const actOn = (send) => { const before = acting, mine = (async () => { await Promise.race([before, new Promise((z) => setTimeout(z, 10000))]); return held ? patch({}) : send(); })(); acting = mine.catch(() => { }); return mine; };
   const rowAct = (h, act, typed = '', onNo = null, saw = h) => actOn(async () => {
     const a = typeof act === 'function' ? act() : act, words = String(typed).trim(); if (!a || ((h.gone || h.said) && a.remove)) return true;   // (a second press on a cross: it is done, or said)
-    const to = a.set && a.set.path !== undefined ? (sanitizeRow({ path: a.set.path }) || {}).path : null; h.next = to || null;   // as the hub will spell it
-    let gone = false; const d = await sidebar._ctxAct(taskId, { ctxRow: { ...(h.ref ? { ref: h.ref } : { path: h.key }), ...a, ...(to ? { expect: { share: saw.share, children: saw.children } } : {}) } }, (code, says) => {
-      if (code !== 'ctx_row_gone') { onNo?.(code, says); return false; }
+    const to = a.set && a.set.path !== undefined ? (sanitizeRow({ path: a.set.path }) || {}).path : null; h.next = to || null; h.leaves = !!a.remove;   // as the hub will spell it
+    let gone = false, no = false; const d = await sidebar._ctxAct(taskId, { ctxRow: { ...(h.ref ? { ref: h.ref } : { path: h.key }), ...a, ...(to ? { expect: { share: saw.share, children: saw.children } } : {}) } }, (code, says) => {
+      no = true; if (code !== 'ctx_row_gone') { onNo?.(code, says); return false; }
       if (a.remove) gone = h.said = true; if (words) { leftOver(h, words); gone = true; } return !!words;
     });
-    h.next = null; h.sees = h.sees.filter((x) => x !== saw); if (gone) return !!a.remove;
-    if (d) { if (a.remove) h.gone = true; if (to) moveTo(h, to); for (const k of ['share', 'children']) if (a.set && a.set[k] !== undefined) for (const x of [h, h.typed || h, ...h.sees]) x[k] = a.set[k]; if (a.tags) h.tags = [...h.tags.filter((x) => !(a.tags.drop || []).includes(x)), ...(a.tags.add || [])]; }   // (what this window opened itself was seen)
+    h.leaves = false; if (d || no) h.next = null; if (gone) return !!a.remove;   // (nobody answered: `next` stands, for the hub's own word may say that it was taken)
+    if (!d && !no && to) { const now = ctxNow().map(rowKeyOf); if (!now.includes(h.key) && now.includes(to)) moveTo(h, to); }
+    if (d) { if (a.remove) h.gone = true; if (to) moveTo(h, to); for (const k of ['share', 'children']) if (a.set && a.set[k] !== undefined) for (const x of [h.typed || {}, ...h.sees]) x[k] = a.set[k]; }   // (what this window opened itself was seen)
     return d || (!!to && h.key === to) || d;   // (no answer came, and the hub's list shows the new path: it was taken)
   });
   const standsUnder = (row, words) => {   // `row` = its key
@@ -286,7 +302,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       // the add box from the stale entry, «Not applied … was not found» under it)
       onState: (v) => { const k = input.dataset.rowKey || ''; if (v.status === 'unresolved') unresolved.set(k, input.value); else if (v.status === 'ok' || v.status === 'empty') { unresolved.delete(k); if (v.status === 'empty') bind.onEmpty?.(); } },
     });
-    for (const ev of ['input', 'click']) pf.el.addEventListener(ev, () => { const h = input._row; if (h && !h.typed) h.sees.push(h.typed = { share: h.share, children: h.children }); }, true);
+    for (const ev of ['input', 'click']) pf.el.addEventListener(ev, () => { const h = input._row; if (h && !h.typed) h.sees.push(h.typed = seenNow(h)); input._put = input._put || ev === 'input'; }, true);
     input.addEventListener('input', () => { const k = input.dataset.rowKey || ''; if (fillHeld(input)) unresolvedFill.set(k, input.value); else unresolvedFill.delete(k); });   // B-b589: after person-input's own (capture) word
     pf._bind = bind;
     fields.push(pf);
@@ -327,7 +343,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // row's path never changed elsewhere — only the person's words differ from it). So a kept row is refilled ONLY when its box
     // is EMPTY and the person is not in it (inUse counts any typed words): this is no focus guard
     if (!kept) { input.value = want; if (unresolved.has(rowKeyOf(r)) && unresolvedFill.get(rowKeyOf(r)) === want) holdFill(input); } else if (!kept.inUse(ae) && input.value !== want) kept.set(want, { commit: false });
-    input.title = r.path; if (input.value === r.path && !(kept && kept.picking())) { h.sees = h.sees.filter((x) => x !== h.typed); h.typed = null; }
+    input.title = r.path; if (input.value === r.path && !h.asked && !(kept && kept.picking())) { h.sees = h.sees.filter((x) => x !== h.typed); h.typed = null; input._put = false; }
     if (!kept) pc.appendChild(input);
     const res = document.createElement('div'); res.className = 'ctx-res';
     const resWords = [];
@@ -373,7 +389,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
         // a hub row NOT FOUND here (written from that machine's Files before the rule) is RE-POINTED in place — its note, tell, tags
         // and place kept (the group's first folder stays first); else the one add door (_taskAddFolder: an existing row of that
         // spelling gets its «Discover sessions» back, never a duplicate)
-        if (repoint && !(sidebar._hubSessionsIn && sidebar._hubSessionsIn(o.path))) { if (!ctxNow().some((q) => !q.ref && q.path === p)) { rowAct(h, { set: { path: p }, tags: { drop: ['notes'] } }).then((d) => { const f = byRow.get(h.key); if (d && f && f.input.value.trim() === r.path) f.set(h.key, { commit: false }); }); return; } }   // a remote row holds no notes folder
+        if (repoint && !(sidebar._hubSessionsIn && sidebar._hubSessionsIn(o.path))) { if (!ctxNow().some((q) => !q.ref && q.path === p)) { rowAct(h, { set: { path: p }, tags: { drop: ['notes'] } }, '', null, seenNow(h)).then((d) => { const f = byRow.get(h.key); if (d && f && f.input.value.trim() === r.path) f.set(h.key, { commit: false }); }); return; } }   // a remote row holds no notes folder
         sidebar._taskAddFolder(task.id, p);
       };
       line.append(words, ' ', add);
@@ -384,19 +400,20 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       at: i, key: rk, was,
       // B-292f: a box the person EMPTIED drops its «Not applied: <their words>» line — the row's own words come back (r7 did it
       // for the add row only: an emptied row box kept naming the words that were deleted, until another client's edit)
-      onEmpty: () => { notTaken.delete(h.key); if (res.classList.contains('ctx-warn')) { res.classList.remove('ctx-warn'); res.textContent = resWords.join(' · '); } },
+      onEmpty: () => { notTaken.delete(h.key); if (res.classList.contains('ctx-warn')) { res.classList.remove('ctx-warn'); res.textContent = h.key === r.path ? resWords.join(' · ') : ''; } },
       onCommit: (info) => {
         const text = String(info.text || '').trim() || info.path;
-        if (info.how === 'blur' && [h.asked, (notTaken.get(h.key) || {}).text].includes(text)) return;   // on its way, or refused and left as it stands: only Enter, or a pick, asks again
-        if (h.waits && h.waits !== pf) { const old = h.waits; h.waits = null; old.destroy(); }
-        unresolved.delete(h.key); let why = ''; h.asked = text; const saw = h.typed || h;   // (the table is drawn as the box is left, before this: what counts is what was seen as it was typed)
+        if (info.how === 'blur' && ((text === r.path && !input._put) || [h.asked, (notTaken.get(h.key) || {}).text].includes(text))) return;   // nothing was typed in it; on its way; or refused and left as it stands: only Enter, or a pick, asks again
+        if (h.waits && h.waits !== pf && text !== h.key) { const old = h.waits; h.waits = null; old.destroy(); }
+        unresolved.delete(h.key); let why = ''; h.asked = text; const saw = h.typed || seenNow(h);   // (the table is drawn as the box is left, before this: what counts is what was seen as it was typed)
         // the verbs follow the kind (POC v2.1): a file never auto-joins nor holds the notes; B-06de: a whole machine never auto-joins (the row says so), and ONE rule — another machine's
         // row holds no notes folder (notesDir reads the hub's rows)
         const off = [...(info.isFile || isRootRow(text) ? ['discover'] : []), ...(info.isFile || /^[^:/\s]+::\//.test(text) ? ['notes'] : [])];
         // the row AS IT IS NOW, by its name, compared as its turn comes (put back at once in the same box is a change too): gone ⇒ said, never a silent drop (r5)
         rowAct(h, () => (text === h.key && !h.next ? null : { set: { path: text }, ...(off.length ? { tags: { drop: off } } : {}) }), text, (code, says) => { why = says; }, saw).then((d) => {   // (`next`: the answer before did not come in its ten seconds)
           if (h.asked === text) h.asked = null; if (h.typed === saw && input.value.trim() === text) h.typed = null;   // (another path is begun in the box: what was seen before it counts for that one too)
-          pathAnswer(h.key, text, d, why, input);
+          h.sees = h.sees.filter((x) => x === h.typed || x !== saw);
+          pathAnswer(h.key, text, d, why, input); if (d && !notTaken.has(h.key) && !unresolved.has(h.key)) pf._bind.onEmpty();   // («Not taken» goes with the yes, the caret still in the box)
         });
       },
     });
@@ -470,7 +487,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     };
     const isFile = kind === 'file';
     const toggle = (key) => {
-      rowAct(h, () => ({ tags: { [h.tags.includes(key) ? 'drop' : 'add']: [key] } }));   // (one row holds the notes, and a row that agents may not change is not it: the hub's rule)
+      const on = h.tags.includes(key); pressRow(h, r, () => { h.tags = on ? h.tags.filter((x) => x !== key) : [...h.tags, key]; }, { tags: { [on ? 'drop' : 'add']: [key] } });   // (one row holds the notes, and a row that agents may not change is not it: the hub's rule)
     };
     chip('discover', t('Discover sessions'), tags.includes('discover'), { disabled: isFile || (isRootRow(x && x.abs) && !tags.includes('discover')), title: t('Conversations started in this folder (or below it) join this group') }).onclick = () => toggle('discover');
     chip('notes', t('Agents keep notes here'), tags.includes('notes'), { disabled: isFile || (kind === 'remote' && !tags.includes('notes')), title: t("This group's shared memory: agents write their notes here (one row); its .vibespace/TASK.md mirrors the group") }).onclick = () => toggle('notes');
@@ -478,9 +495,9 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // lane lg-group-parents U5a: 含子组 — the row rides READ-ONLY to every child group (a child of a child too); drawn BEFORE the share
     // chip so the share's Read-only / Read-write switch stays beside its own chip (the U5a read, 7)
     const kids = chip('children', t('Child groups see it'), r.children === true, { title: r.children === true ? t('Every child Task Group (and theirs) is told this row, read-only') : (sidebar._tasks || []).some((g) => isTeam(g) && !g.archived && (g.parents || []).includes(task.id)) ? t('A team in this group is told every row. Press to tell every other child Task Group this one too, read-only') : t('Every child Task Group (and theirs) is told this row, read-only') });
-    kids.onclick = () => rowAct(h, () => ({ set: { children: !h.children } }));   // (from the row as it was seen and this window's own presses since: pressed twice, it is as it was)
+    kids.onclick = () => { const to = !h.children; pressRow(h, r, () => { h.children = to; }, { set: { children: to } }); };
     const share = chip('share', t('Other groups may reference it'), !!r.share, { title: t('Another Task Group can take this row into its own Context table') });
-    share.onclick = () => rowAct(h, () => ({ set: { share: h.share ? null : 'ro' } }));
+    share.onclick = () => { const to = h.share ? null : 'ro'; pressRow(h, r, () => { h.share = to; }, { set: { share: to } }); };
     if (r.share) {
       const sw = document.createElement('span'); sw.className = 'ctx-seg ctx-share';
       for (const [v, label] of [['ro', t('Read-only')], ['rw', t('Read-write')]]) {
@@ -489,7 +506,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
         b.dataset.share = v;
         b.textContent = label;
         b.disabled = v === 'rw' && tags.includes('readonly');
-        b.onclick = () => rowAct(h, () => (liveOf(h).share === v ? null : { set: { share: v } }));
+        b.onclick = () => { const was = h.share; pressRow(h, r, () => { h.share = v; }, () => { const now = liveOf(h).share || null; return now === v || (was && !now) ? null : { set: { share: v } }; }); };   // (which of the two, of a row that is open: closed by another device since, it stays closed)
         sw.appendChild(b);
       }
       gc.appendChild(sw);
@@ -1027,7 +1044,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     if (lostN) {
       const line = document.createElement('div'); line.className = 'task-detail-hint ctx-warn ctx-lost';
       line.append(t('{n} conversation(s) on another machine are in a folder this group names but not gathered — a folder row gathers its own machine\'s only.', { n: lostN }), ' ');
-      const go = document.createElement('button'); go.type = 'button'; go.className = 'task-detail-link ctx-door'; go.textContent = t('Context table'); go.onclick = () => setTab('settings');
+      const go = document.createElement('button'); go.type = 'button'; go.className = 'task-detail-link ctx-door'; go.textContent = t('Context table'); go.onclick = () => pressTab('settings');
       line.appendChild(go); host.appendChild(line);
     }
     const startRow = document.createElement('div'); startRow.className = 'task-detail-member-start';
