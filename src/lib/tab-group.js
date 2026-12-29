@@ -2,6 +2,8 @@ import { createAgentKindIcon } from './agent-meta.js';
 import { escHtml , uiScale, showToast, showContextMenu, showConfirmDialog } from './utils.js';
 import { t } from './i18n.js';
 import { saysMark } from './terminal-says-view.js'; // row B-1c52: …and its dot on the tab
+import { windowMark, wearSign } from './mute-marks.js'; // 主开发 r19459: a muted conversation's bell on its tab
+import { windowSign } from '../desktop-switch.js';
 import { UI_ICONS } from './icons.js';
 import { inboxCountText } from './title-chips.js'; // lane G: the inbox chip never grows past icon + '99+'
 import { showWindowContextMenu } from './taskbar.js';
@@ -89,7 +91,7 @@ const tabGroupMethods = {
       if (!bar) continue;
       for (const tab of bar.querySelectorAll('.tab-item')) { // the halves (split tabs v2) nest the tabs one level down
         const tw = this.windows.get(tab.dataset?.winId);
-        if (tw) tab.classList.toggle('waiting', tw.element.classList.contains('window-waiting'));
+        if (tw) wearSign(tab, windowSign(tw));
       }
     }
   },
@@ -892,9 +894,9 @@ const tabGroupMethods = {
 
       // A grouped guest's own titlebar is hidden — the tab carries its
       // waiting blink (kept live by refreshTabWaiting via the taskbar funnel).
-      if (tabWin.element.classList.contains('window-waiting')) tab.classList.add('waiting');
+      wearSign(tab, windowSign(tabWin));
       if (chain._pulseTab && chain._pulseTab.id === tabWinId && Date.now() < chain._pulseTab.until) tab.classList.add('tab-arrived'); // MULTIVIEW D5 (a): a quiet arrival pulses
-      tab.append(iconWrap, label);
+      const bell = windowMark(tabWin); tab.append(iconWrap, ...(bell ? [bell] : []), label);
       if (tabWin._says) tab.appendChild(saysMark(tabWin._says)); // row B-1c52: a terminal's own word, its dot (window.js _placeSays patches it)
       // §4.6: the OWNERSHIP badge (the session's own colour + name) rides the tab because the guest's title bar is hidden
       if (tabWin._ownerBadge && tabWin._ownerBadge.dots && tabWin._ownerBadge.dots.length) tab.appendChild(this._ownerBadgeEl(tabWin._ownerBadge));
@@ -1642,7 +1644,7 @@ const tabGroupMethods = {
     const existingTabBar = win.titleBar.querySelector('.tab-bar-tabs');
     if (existingTabBar) existingTabBar.remove();
     this._placeInboxBadge(win); // standalone again ⇒ its mini inbox badge is back on its own bar
-    this._placeSays?.(win);
+    this._placeSays?.(win); this.placeMute?.(win);
 
     this._normalizeChain(chain); // a pair member that left ⇒ layout collapses to tabs (never a dangling id)
     if (chain.tabs.length <= 1) {
@@ -1767,7 +1769,7 @@ const tabGroupMethods = {
     const tabBar = lastWin.titleBar.querySelector('.tab-bar-tabs');
     if (tabBar) tabBar.remove();
     this._placeInboxBadge(lastWin);
-    this._placeSays?.(lastWin);
+    this._placeSays?.(lastWin); this.placeMute?.(lastWin);
     lastWin.element.style.display = '';
     requestAnimationFrame(() => { if (lastWin.onResize) lastWin.onResize(); });
   },

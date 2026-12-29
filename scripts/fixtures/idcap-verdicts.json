@@ -50,6 +50,12 @@
    "why": "restoreShown waits for the id this tab showed before the reload, the id its record holds — re-keys move windows TO it — the RECORD's id — the four roads that change an id in place move a window TO a record's id and never re-key a window that is a row of its desktop's record (_takeKeptRow / takeRowsShown re-key the window NOT listed in the record, desktop-manager.js:598; the stage a stage-owned one, stage-manager.js:644; the remap one the restore just built, layout.js:1630): a wait by a record's id finds it"
   },
   {
+   "key": "mobile-nav.js · local-fn:signOf · shown · wm.activeWindowId",
+   "count": 1,
+   "verdict": "live",
+   "why": "the window on show, read at each patch of the switcher and compared with each window's id in the same pass; nothing keeps it"
+  },
+  {
    "key": "mobile-nav.js · local-fn:yielded · sv · this.split?.offer(win.id)",
    "count": 1,
    "verdict": "live",

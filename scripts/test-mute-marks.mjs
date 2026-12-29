@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+// lane bl-design (主开发 r19459 / r19462, the owner's wish: «switch off the blinking of one desktop, silence a conversation or a Task Group»): THE
+// MUTE, in-process.
+//   ① THE ONE DECISION (src/desktop-switch.js waitSign) over every combination: not muted, what waits blinks; muted, a finished turn shows
+//      nothing and whatever waits for an answer stands still. RED: the copies that would hide a question, or let a finished turn blink
+//   ② WHO IS MUTED (src/lib/mute-marks.js on stand-in windows): a conversation by its own mark, by its Task Group's, by that of a group above
+//      it, by its desktop's (a tab: the desktop its group's first window stands on); one that has no id of its own yet; an archived group mutes
+//      nobody; the mark drawn says which. A terminal that asks, or that says nothing of itself, keeps its point. Where nothing is muted nothing is looked at
+//   ③ WHAT COMES WITHOUT A POP-UP: an item of a muted conversation, one whose desktop this page has not opened yet among them; not one that has a
+//      window on another desktop. RED: the page that looks at its own windows alone
+//   ④ KEPT WHERE THE THING IS KEPT, for every screen: a Task Group's in the real store (its patch, a backup, a file read again), a desktop's by the
+//      hub's own message (the case's text run on a stand-in list), a conversation's among its settings (test-session-schema drives that writer)
+//   ⑤ NOBODY DRAWS A WAIT BY THE CLASS: the writers of `window-waiting` and its readers, by name. RED: a surface that reads it by itself
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+import { scratchDir, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify;
+const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8'), SW = require('../src/desktop-switch.js');
+
+console.log('① the one decision');
+const WHYS = [[], ['turn'], ['ask'], ['other'], ['turn', 'ask']];
+const table = (sign) => { const out = []; for (const muted of [false, true]) for (const waits of [false, true]) for (const asks of [false, true]) for (const why of WHYS) { const got = sign({ waits, why, asks, muted }), want = !muted ? (waits ? 'blinking' : 'none') : asks || (waits && J(why) !== '["turn"]') ? 'steady' : 'none'; if (got !== want) out.push({ muted, waits, asks, why, got, want }); } return out; };
+ok(table(SW.waitSign).length === 0 && SW.waitSign() === 'none', '① every combination of «it waits», why, «it asks» and «muted»', table(SW.waitSign));
+const src = read('src/desktop-switch.js'), load = (text) => { const m = { exports: {} }; new Function('module', 'exports', 'require', text)(m, m.exports, require); return m.exports; };
+const hides = load(anchored(src, "return asks || (waits && !(r.length && r.every((x) => x === 'turn'))) ? 'steady' : 'none';", "return 'none';", 'a mute that hides a question')), loud = load(anchored(src, "  if (!muted) return waits ? 'blinking' : 'none';", "  if (waits) return 'blinking';", 'a mute that nothing asks'));
+ok(table(hides.waitSign).some((x) => x.asks && x.want === 'steady') && table(loud.waitSign).some((x) => x.muted && x.got === 'blinking'), 'RED CONTROLS: a mute that hides a question; a mute that the decision does not ask');
+ok(SW.loudest(['none', 'steady', 'blinking']) === 'blinking' && SW.loudest(['none', 'steady']) === 'steady' && SW.loudest([]) === 'none', '① of several drawn as one, the loudest');
+const rowsOf = (wb) => SW.desktopRows({ desktops: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', muted: true }], activeId: 'a', windowsByDesktop: { b: wb } })[1];
+ok(rowsOf([{ id: '1', title: 'x', waiting: true, still: true }]).still === true && rowsOf([{ id: '1', title: 'x', waiting: true, still: true }, { id: '2', title: 'y', waiting: true, still: false }]).still === undefined && rowsOf([]).muted === true, '① a desktop\'s row in a list stands still only when each of its waits does, and says that it is muted');
+const doors = (muted) => SW.desktopDoors({ desk: 'b', desktops: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', ...(muted ? { muted: true } : {}) }] }).find((d) => d.id === 'mute').label;
+ok(doors(false) === 'Mute this desktop' && doors(true) === 'Unmute this desktop', '① the desktop\'s door says what a press does');
+
+console.log('② who is muted');
+// a page's document as far as a mark needs one
+class El { constructor(tag) { this.tag = tag; this.dataset = {}; this.attrs = {}; this.kids = []; this.cls = new Set(); this.classList = { contains: (c) => this.cls.has(c), add: (...c) => c.forEach((x) => this.cls.add(x)), remove: (...c) => c.forEach((x) => this.cls.delete(x)), toggle: (c, on) => { if (on === undefined ? !this.cls.has(c) : on) this.cls.add(c); else this.cls.delete(c); } }; }
+  set className(v) { this.cls = new Set(String(v).split(' ')); } get className() { return [...this.cls].join(' '); } append(...k) { this.kids.push(...k); } setAttribute(k, v) { this.attrs[k] = v; } }
+globalThis.document = { createElement: (t) => new El(t), addEventListener() { } };
+const MM = await import('../src/lib/mute-marks.js');
+const row = (id, over = {}) => ({ backend: 'claude', sessionId: id, claudeSessionId: id, sessionKey: 'claude:' + id, webuiId: 'w-' + id, status: 'live', ...over });
+const world = (over = null) => {
+  const rows = ['own', 'grp', 'under', 'free', 'arch', 'far'].map((x) => row(x)), member = { G: ['grp'], C: ['under'], A: ['arch'] };
+  const app = { calls: [], placed: [], settings: {}, sidebar: { _allSessions: rows, _sessionConfigs: { 'claude:own': { muted: true, model: 'm' } }, _lastAttnSig: 'x',
+    _tasks: [{ id: 'G', title: 'Night work', muted: true, sessions: [] }, { id: 'C', title: 'A team', ancestors: ['G'], sessions: [] }, { id: 'A', title: 'Old', muted: true, archived: true, sessions: [] }, { id: 'F', title: 'Free', sessions: [] }],
+    renders: 0, asked: 0, getSessionConfig(s) { return this._sessionConfigs[s.sessionKey] || null; }, _getSessionStateKey: (s) => s.sessionKey, _membership(g, s) { this.asked++; return (member[g.id] || []).includes(s.sessionId) ? 'listed' : ''; }, setSessionConfig(s, c) { app.calls.push([s.sessionKey, c]); this._sessionConfigs[s.sessionKey] = Object.fromEntries(Object.entries(c).filter(([, v]) => v)); }, _render() { this.renders++; } },
+    desktopManager: { desktops: [{ id: 'd1', name: 'One' }, { id: 'd2', name: 'Two', muted: true }], _savedStates: new Map([['d2', { windows: [{ winId: 'far', type: 'chat', openSpec: { action: 'attachSession', backend: 'claude', backendSessionId: 'far', serverId: 'w-far' } }, { winId: 'both', type: 'terminal', backendSessionId: 'free', openSpec: { action: 'attachSession', serverId: 'w-free' } }] }]]) }, updateTaskbar() { app.mutes.sync(); app.draws = (app.draws || 0) + 1; } };
+  const win = (id, desk, over = {}) => { const el = new El('div'); return { id, element: el, _desktopId: desk, _openSpec: { backend: 'claude', backendSessionId: id, serverId: 'w-' + id }, ...over }; };
+  app.wm = { windows: new Map([['own', 'd1'], ['grp', 'd1'], ['under', 'd1'], ['free', 'd1'], ['arch', 'd1']].map(([id, d]) => [id, win(id, d)])), placeMute: (w) => app.placed.push(w.id) };
+  app.wm.windows.set('host', win('host', 'd2', { _tabChain: { tabs: ['host', 'tab'] } })); app.wm.windows.set('tab', win('tab', 'd1', { _tabChain: { tabs: ['host', 'tab'] } }));
+  app.rowAsks = 0; app.mutes = (over || MM).createMutes(app, { rowOf: (w) => { app.rowAsks++; return rows.find((s) => s.sessionId === w.id) || null; } }); return app;
+};
+{
+  const app = world(); app.mutes.sync(); const by = (id) => { const m = app.wm.windows.get(id)._muted; return m ? m.by + (m.name ? ':' + m.name : '') : null; };
+  ok(by('own') === 'self' && by('grp') === 'group:Night work' && by('under') === 'group:Night work' && by('host') === 'desktop' && by('tab') === 'desktop' && by('free') === null && by('arch') === null, '② by its own mark, its group\'s, the group\'s above, its desktop\'s (a tab where its first window stands); an archived group mutes nobody', ['own', 'grp', 'under', 'host', 'tab', 'free', 'arch'].map(by));
+  const w = app.wm.windows.get('own'), sees = () => { app.mutes.sync(); return w.element.dataset.wait; }, seen = [sees()];
+  w.element.classList.add('window-waiting'); w._waitWhy = new Set(['turn']); seen.push(sees()); w._waitWhy.add('ask'); seen.push(sees()); w._waitWhy.clear(); w.element.classList.remove('window-waiting'); seen.push(sees()); w._inboxBadge = { count: 1 }; seen.push(sees()); w._inboxBadge = null; w._says = { is: 'waiting', kind: 'permission' }; seen.push(sees()); w._says = { is: 'waiting', kind: 'dialog' }; seen.push(sees());
+  ok(J(seen) === J(['none', 'none', 'steady', 'none', 'steady', 'steady', 'none']), '② its sign: nothing · its turn is over · a question came · looked at · the question stands open in For you · its terminal asks for a permission · a menu that the person opened', seen);
+  w._inboxBadge = { count: 1 }; app.mutes.sync(); const m1 = MM.windowMark(w), m2 = MM.windowMark(app.wm.windows.get('host')), m3 = MM.windowMark(app.wm.windows.get('free')), g = MM.windowMark(app.wm.windows.get('grp'));
+  ok(!!m1 && /svg/.test(m1.innerHTML) && m1.kids.length === 1 && m1.title.startsWith('It waits for your answer · Muted · ') && m2 === null && m3 === null && !!g && g.kids.length === 0 && g.title.startsWith('Muted with the Task Group “Night work” · '), '② the mark before the title: the bell with its still point, and by whom; a window muted with its desktop has none of its own', { m1: m1 && m1.title, m2, g: g && g.title });
+  app.wm.windows.get('host')._inboxBadge = { count: 2 }; app.mutes.sync(); const p = MM.windowMark(app.wm.windows.get('host')); ok(!!p && !p.innerHTML && p.kids.length === 1 && app.wm.windows.get('host').element.dataset.wait === 'steady', '② …but the still point where something of it waits for an answer');
+  app.sidebar._lastAttnSig = 'x'; app.mutes.sync(); const same = app.sidebar._lastAttnSig; app.mutes.toggle(app.sidebar._allSessions[0]);
+  ok(same === 'x' && J(app.calls) === J([['claude:own', { muted: undefined, model: 'm' }]]) && by('own') === null && w.element.dataset.wait === undefined && app.sidebar._lastAttnSig === null && app.draws === 1, '② a press takes it back: its other settings stay, the window blinks as before, the board looks again', { calls: app.calls, by: by('own') });
+}
+
+{ // a conversation that has no id of its own yet: its settings stand under its live session's name
+  const app = world(); app.sidebar._sessionConfigs['claude:sess-9'] = { muted: true }; const w = { id: 'new', element: new El('div'), _desktopId: 'd1', _openSpec: { backend: 'claude', serverId: 'sess-9' } }; app.wm.windows.set('new', w); app.mutes.sync();
+  ok(!!w._muted && w._muted.by === 'self' && app.mutes.arrives('claude:sess-9'), '② one that is muted before it has an id of its own is muted at once', w._muted);
+  // a terminal: its program's own word, and none at all
+  const at = (says, over = {}) => { const el = new El('div'); el.classList.add('window-waiting'); const t = { id: 't', type: 'terminal', element: el, _desktopId: 'd2', _waitWhy: new Set(['turn']), _says: says, _openSpec: { backend: 'claude', serverId: 'w-t' }, ...over }; app.wm.windows.set('t', t); app.mutes.sync(); return el.dataset.wait; };
+  const seen = [at({ is: 'waiting', kind: null }), at(null), at({ is: 'waiting', kind: 'permission' }), at({ is: 'idle', kind: null }), at({ is: 'waiting', kind: 'dialog' }), at(null, { _openSpec: { backend: 'shell', serverId: 'w-t' } })];
+  ok(J(seen) === J(['steady', 'steady', 'steady', 'none', 'none', 'none']), '② a muted terminal: it waits for what is not known, it says nothing of itself, it asks for a permission: the still point; its turn is over by its own word, a menu of the person\'s own, a plain shell: nothing', seen);
+}
+{ // nobody is muted: nothing is looked at
+  const app = world(); app.sidebar._sessionConfigs = {}; app.sidebar._tasks.forEach((g) => { delete g.muted; }); delete app.desktopManager.desktops[1].muted; let records = 0; Object.defineProperty(app.desktopManager, '_savedStates', { get() { records++; return new Map(); } });
+  app.mutes.sync(); const q = [app.mutes.quiet(app.sidebar._allSessions[0]), app.mutes.arrives('claude:far')]; const none = [app.sidebar.asked, app.rowAsks, records, app.placed.length, app.sidebar.renders]; await null;
+  app.desktopManager.desktops[0].muted = true; app.mutes.sync(); app.mutes.sync();
+  ok(J(q) === '[false,false]' && J(none) === '[0,0,0,0,0]' && app.sidebar.renders === 1, '② where nothing is muted no membership, no row and no record is read; the cards are drawn again once when a desktop is muted', { q, none, renders: app.sidebar.renders });
+}
+
+console.log('③ what comes without a pop-up');
+{
+  const app = world(), says = (a = app) => ['claude:own', 'claude:grp', 'claude:under', 'claude:host', 'claude:far', 'webui:w-far', 'claude:free', 'job:1', 'channels', null].map((k) => a.mutes.arrives(k));
+  ok(J(says()) === J([true, true, true, true, true, true, false, false, false, false]), '③ a muted conversation\'s item: by its own mark, its group\'s, its desktop\'s, also where this page has not opened that desktop yet; not one that has a window on another desktop too; no job\'s', says());
+  ok(app.mutes.arrives('channels', 'claude:own') && !app.mutes.arrives('channels', 'claude:free') && app.mutes.quiet(app.sidebar._allSessions[5]) && !app.mutes.quiet(app.sidebar._allSessions[3]), '③ an item that is about a muted conversation is that one\'s alike, and its card is quiet with its desktop');
+  const M = mutantCopies('mute-marks', repo), src2 = read('src/lib/mute-marks.js'), blind = await import(pathToFileURL(M.write('src/lib/mute-marks.js', anchored(src2, "for (const [desk, rec] of app.desktopManager?._savedStates || [])", 'for (const [desk, rec] of [])', 'the windows of this page alone'), 'own-windows', { esm: true })).href);
+  ok(J(says(world(blind))) === J([true, true, true, true, false, false, false, false, false, false]), 'RED CONTROL (a page that looks at its own windows alone): the desktop it has not opened yet pops up');
+  const panel = read('src/lib/user-todos-panel.js'), at = panel.indexOf('if (app.mutes?.arrives(i.sessionKey, i.about)) { annFlash(i); continue; }'), gate = panel.indexOf('if (!toastWorthy(attentionRow(i, now), attnPolicy())) continue;'), toast = panel.indexOf('const el = showToast(`${head} · ', gate);
+  ok(gate > 0 && at > gate && toast > at, '③ the arrival asks it after the one rule of what is worth a pop-up and before the pop-up; its window still learns that it asks', { gate, at, toast });
+}
+
+console.log('④ kept where the thing is kept');
+{
+  const dir = scratchDir('mute-marks'), { TaskGroupManager } = require('../src/task-groups.js'), told = [], store = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home'), onChange: (...x) => told.push(x) }), g = store.create({ title: 'Night work' });
+  store.update(g.id, { muted: true }); const on = store.get(g.id).muted, listed = (store.list().find((x) => x.id === g.id) || {}).muted, bundle = store.exportBundle();
+  store.update(g.id, { muted: 'yes' }); const odd = store.get(g.id).muted; store.update(g.id, { muted: true }); store.update(g.id, { muted: false }); const offNow = Object.hasOwn(store.get(g.id), 'muted');
+  ok(on === true && listed === true && odd === undefined && offNow === false && J(bundle).includes('"muted":true'), '④ a Task Group\'s: its patch, the list every page has, a backup; nothing but «true» mutes, and taken back it leaves no word', { on, listed, odd, offNow });
+  store.flush?.(); fs.rmSync(dir, { recursive: true, force: true });
+  const ws = read('src/ws-handler.js'), a = ws.indexOf("        case 'desktop-mute': {"), body = ws.slice(ws.indexOf('\n', a) + 1, ws.indexOf('          break;\n        }', a)); const lay = { desktopMeta: [{ id: 'd1', name: 'One' }, { id: 'd2', name: 'Two' }], desktops: {} }, writes = [], heard = [], me = { readyState: 1, send: (t) => heard.push(['me', t]) }, other = { readyState: 1, send: (t) => heard.push(['other', JSON.parse(t)]) };
+  const press = (data, held = false) => new Function('layoutsOrHeld', 'writeLayouts', 'wss', 'ws', 'WS_OPEN', 'data', 'for (;;) {' + body + '\nbreak; }')(() => (held ? null : lay), (x) => writes.push(J(x.desktopMeta)), { clients: new Set([me, other]) }, me, 1, data);
+  press({ desktopId: 'd2', muted: true }); const one = J(lay.desktopMeta); press({ desktopId: 'd2', muted: 'yes' }); const two = J(lay.desktopMeta); press({ desktopId: 'gone', muted: true }); press({ desktopId: 'd1', muted: true }, true);
+  ok(a > 0 && one === J([{ id: 'd1', name: 'One' }, { id: 'd2', name: 'Two', muted: true }]) && two === J([{ id: 'd1', name: 'One' }, { id: 'd2', name: 'Two' }]) && J(lay.desktopMeta) === two && writes.length === 3 && heard.every(([who, m]) => who === 'other' && m.type === 'desktop-updated') && heard[0][1].desktops[1].muted === true, '④ a desktop\'s: written into its record and told to every other screen; a store that cannot be read is left alone', { one, two, writes: writes.length, heard: heard.length });
+}
+
+console.log('⑤ nobody draws a wait by the class');
+{
+  // the class is the fact that something waits. Who may name it in src/lib, and how often: the writers, and what reads it for the fact's own sake
+  const MAY = { 'chat-view.js': 6, 'terminal.js': 2, 'user-todos-panel.js': 5, 'tab-group.js': 1, 'app.js': 1 };
+  const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
+  const named = (over = {}) => Object.fromEntries(fs.readdirSync(path.join(repo, 'src/lib')).filter((f) => f.endsWith('.js') && !f.startsWith('i18n-')).map((f) => [f, (code(over[f] || read('src/lib/' + f)).match(/window-waiting/g) || []).length]).filter(([, n]) => n));
+  ok(J(named()) === J(Object.fromEntries(Object.entries(named()).map(([f]) => [f, MAY[f]]))) && Object.keys(MAY).every((f) => named()[f] === MAY[f]), '⑤ only the writers name the class, and the count of waiting conversations, which asks the decision next', named());
+  const app = read('src/lib/app.js'); ok(/contains\('window-waiting'\)\) continue;\n\s+if \(this\.mutes\?\.hides\(winInfo\)\) continue;/.test(app) && /updateTaskbar\(\) \{\n\s+this\.mutes\?\.sync\(\);/.test(app), '⑤ the sidebar\'s count leaves out what a mute hides; who is muted is read before anything draws');
+  ok(named({ 'taskbar.js': read('src/lib/taskbar.js') + "\nif (w.element.classList.contains('window-waiting')) blink();\n" })['taskbar.js'] === 1, 'RED CONTROL: a surface that reads the class by itself is named');
+}
+report();

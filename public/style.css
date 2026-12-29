@@ -2802,6 +2802,21 @@ html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 18
   0%,100% { opacity: 0; }
   50% { opacity: 1; }
 }
+/* MUTED (主开发 r19459 / r19462, the owner's wish; src/lib/mute-marks.js): the struck bell before the title of what is muted, and for whatever of it
+   waits for an answer a yellow point and a yellow edge that stand still (desktop-switch.js waitSign says which: `data-wait` on a window, `wait-still`
+   on a tile, a tab, a chooser's or the phone's row). A finished turn shows neither */
+.mute-mark { display: inline-flex; align-items: center; gap: 3px; flex: none; margin-right: 4px; color: var(--text-dim); vertical-align: -1px; }
+.mute-mark svg { display: block; width: 12px; height: 12px; }
+.mute-mark > i { width: 7px; height: 7px; border-radius: 50%; background: var(--yellow, #e5c07b); }
+.tab-item > .mute-mark svg { width: 10px; height: 10px; }
+.desktop-preview-label > .mute-mark { margin-right: 2px; } .desktop-preview-label > .mute-mark svg { width: 8px; height: 8px; }
+.window-waiting[data-wait]:not(.window-find-flash) > .window-titlebar::after { content: none; }
+.window[data-wait="steady"] > .window-titlebar:not(:has(> .tab-bar-tabs)), .tab-item.wait-still, .taskbar-item.wait-still, .overlap-switcher-item.wait-still,
+.mobile-win-row.wait-still, .mobile-desk-tab.wait-still, .mdesk-menu .context-menu-item.mdesk-still { box-shadow: inset 3px 0 0 var(--yellow, #e5c07b); }
+.taskbar-item.wait-still, .overlap-switcher-item.wait-still, .mobile-win-row.wait-still, .mobile-desk-tab.wait-still { position: relative; }
+.taskbar-item.wait-still:not(.find-flash)::after, .overlap-switcher-item.wait-still::after { content: ''; position: absolute; left: 6px; top: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--yellow, #e5c07b); pointer-events: none; }
+.desktop-preview .desktop-preview-win.desktop-preview-win-still:not(.desktop-preview-find-flash) { background: var(--yellow, #e5c07b); opacity: 1; }
+.mnav-wait-dot.still, .task-attn-badge.still { animation: none; }
 /* THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10: «在手机上那个闪烁功能不能 reflect 到 desktop 跟对话的那个下拉选单里»):
    the phone's lists blink like the desk's chooser rows — the title switcher's conversation row and desktop tab, the Desktops
    sheet's desktop row — and none is state-coloured (a row's warmth tier is its band, never its fill), so each blinks yellow by
@@ -11368,3 +11383,7 @@ html[data-standalone] #main-wrapper { position: fixed; top: 0; right: 0; bottom:
 .window-fill-bar { display: flex; justify-content: flex-end; margin-top: 8px; }
 .window-fill-done { background: transparent; color: var(--text); border: 1px solid var(--border-active); border-radius: var(--radius-sm); padding: 5px 14px; font-weight: 600; cursor: pointer; }
 .window-fill-panel button, .window-fill-panel select, .window-fill-panel input { font-family: inherit; }   /* r6487 (3): the app's own font on every control of the panel (a button falls to the browser's own otherwise) */
+
+/* (muted, and it waits for an answer: the edge stays where a tab of a pair or the shown row of a group's list draws an edge of its own) */
+.tab-item.tab-pane.wait-still { box-shadow: inset 3px 0 0 var(--yellow, #e5c07b), -1px 0 0 var(--border), 1px 0 0 var(--border); }
+.taskbar-group-chooser .overlap-switcher-item.active.wait-still { box-shadow: inset 3px 0 0 var(--yellow, #e5c07b); }

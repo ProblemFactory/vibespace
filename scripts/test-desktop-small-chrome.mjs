@@ -262,7 +262,7 @@ const MUTANT4 = {};
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(MUT4, 'node_modules'));
   const sub = (rel, from, to) => { const f = path.join(MUT4, rel); const s = fs.readFileSync(f, 'utf8'); if (s.split(from).length !== 2) throw new Error(`mutant r4 anchor ${rel}: ${from.slice(0, 70)}`); fs.writeFileSync(f, s.replace(from, to)); };
   // ① an open list is never told of a remote change; a desk menu leaves every shut door out, a gone desktop's too
-  sub('src/lib/desktop-manager.js', '    if (JSON.stringify(this._desktops.map((d) => [d.id, d.name])) === before) return;\n', '    return;\n');
+  sub('src/lib/desktop-manager.js', '    if (JSON.stringify(this._desktops.map((d) => [d.id, d.name, !!d.muted])) === before) return;\n', '    return;\n');
   sub('src/desktop-switch.js', "draw: form === 'item' && !enabled && !phone && i >= 0 ? 'off' : form", "draw: form === 'item' && !enabled && !phone ? 'off' : form");
   buildClientBundle({ repo, root: MUT4, outFile: path.join(MUT4, 'bundle-mut.js') });
   MUTANT4.bundle = fs.readFileSync(path.join(MUT4, 'bundle-mut.js'));

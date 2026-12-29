@@ -17,7 +17,8 @@ import { t } from './i18n.js';
 import { storedNameWords } from './value-words.js'; // lane ui-language: «Desktop 1» in the reader's words
 import { escHtml, showContextMenu, uiScale } from './utils.js';
 import { UI_ICONS } from './icons.js';
-import { desktopRows, switchVerdict, sheetItems, followDesktops, windowWaits, waitingElsewhere } from '../desktop-switch.js';
+import { desktopRows, switchVerdict, sheetItems, followDesktops, windowSign, loudest, waitingElsewhere } from '../desktop-switch.js';
+import { muteBell, muteWords } from './mute-marks.js'; // 主开发 r19459: a muted desktop's struck bell
 
 /** The model's input from the live page: the manager's desktops, the windows this page built on each (with their stacking),
  *  the entries each held record lists that the page has not built. `drawn` = the rows an open list showed, redrawn on a
@@ -31,7 +32,7 @@ export function sheetRows(app, drawn = null) {
   for (const w of wm.windows.values()) {
     if (!w._desktopId || w._isStagePlaceholder) continue;
     // THE waiting fact (desktopRows rolls it up): a conversation that waits for the person — never the one ON SHOW, it says it itself
-    (windowsByDesktop[w._desktopId] ||= []).push({ id: w.id, title: w.title || '', z: zOf(w), waiting: windowWaits(w) && w.id !== wm.activeWindowId });
+    (windowsByDesktop[w._desktopId] ||= []).push({ id: w.id, title: w.title || '', z: zOf(w), waiting: windowSign(w) !== 'none' && w.id !== wm.activeWindowId, still: windowSign(w) === 'steady' });
   }
   for (const d of desktops) {
     const held = (dm._savedStates?.get(d.id)?.windows || []).filter((ws) => { const id = ws && (ws.winId || ws.id); return id && !wm.windows.has(id); });
@@ -41,17 +42,22 @@ export function sheetRows(app, drawn = null) {
 }
 
 /** THE CLOSED DOOR'S COUNT (MobileNav.updateDesktopsDoor; r2 (主开发 ⑤) — a function so its half of «never the one on show» is
- *  pinned on its own): what waits for the person anywhere but ON SHOW — PURE waitingElsewhere over THE fact (windowWaits). «On
+ *  pinned on its own): what waits for the person anywhere but ON SHOW — PURE waitingElsewhere over what each wait SHOWS (windowSign). «On
  *  show» = the active window: measured on the regular class too (820×1180 and 951×585 coarse) — one window is visible at a time. */
 export function doorWaiting(app) {
   const wm = app && app.wm;
-  return wm ? waitingElsewhere({ windows: [...wm.windows.values()].map((w) => ({ id: w.id, waiting: windowWaits(w) })), shownId: wm.activeWindowId }) : 0;
+  return wm ? waitingElsewhere({ windows: [...wm.windows.values()].map((w) => ({ id: w.id, waiting: windowSign(w) !== 'none' })), shownId: wm.activeWindowId }) : 0;
+}
+/** …and how it says it: it blinks, or it stands still where all of them are muted (主开发 r19459) */
+export function doorSign(app) {
+  const wm = app && app.wm;
+  return wm ? loudest([...wm.windows.values()].filter((w) => w.id !== wm.activeWindowId).map(windowSign)) : 'none';
 }
 
 let openCtl = null;
 let openSheet = null; // { menu, drawn } — the sheet on screen, PATCHED in place by patchDesktopSheet (lane phone-take-photo)
 
-const waitHtml = (words) => `<span class="mdesk-wait"><span class="mnav-wait-dot" aria-hidden="true"></span>${escHtml(words)}</span>`;
+const waitHtml = (words, still = false) => `<span class="mdesk-wait"><span class="mnav-wait-dot${still ? ' still' : ''}" aria-hidden="true"></span>${escHtml(words)}</span>`;
 
 /** THE WAITING ROLL-UP, LIVE (lane phone-take-photo, the owner 2026-11-10): the open sheet follows every waiting toggle — it rides
  *  the taskbar's funnel (app.updateTaskbar → desktopManager._renderSwitcher → MobileNav.updateDesktopsDoor → here), and each
@@ -64,11 +70,12 @@ export function patchDesktopSheet(app) {
   for (const el of o.menu.querySelectorAll(':scope > .context-menu-item[data-desktop-id]')) {
     const i = rows.findIndex((r) => r.id === el.dataset.desktopId);
     if (i < 0) continue;
-    const s = items[i], on = !!rows[i].waiting, chip = el.querySelector('.mdesk-wait'), sub = el.querySelector('.mdesk-titles');
+    const s = items[i], on = !!rows[i].waiting && !rows[i].still, chip = el.querySelector('.mdesk-wait'), sub = el.querySelector('.mdesk-titles');
     if (el.classList.contains('mdesk-waiting') !== on) { el.classList.toggle('mdesk-waiting', on); n++; }
-    if (s.waiting && !chip) el.querySelector('.mdesk-count')?.insertAdjacentHTML('beforebegin', waitHtml(s.waiting));
+    if (s.waiting && !chip) el.querySelector('.mdesk-count')?.insertAdjacentHTML('beforebegin', waitHtml(s.waiting, s.still));
     else if (s.waiting && chip.lastChild && chip.lastChild.textContent !== s.waiting) chip.lastChild.textContent = s.waiting;
     else if (!s.waiting && chip) chip.remove();
+    el.classList.toggle('mdesk-still', !!s.waiting && !!s.still); el.querySelector('.mdesk-wait > .mnav-wait-dot')?.classList.toggle('still', !!s.still);
     if (sub && s.sub && sub.textContent !== s.sub) sub.textContent = s.sub;
   }
   return n;
@@ -118,7 +125,7 @@ export function openDesktopSheet(app, anchor, { onSwitch, drawn = null } = {}) {
   const items = sheetItems(rows, { t }).map((s) => (s.door === 'new'
     ? { labelHtml: `${mark(UI_ICONS.plus)}<span class="mdesk-text"><span class="mdesk-name">${escHtml(s.label)}</span></span>`, action: () => { ctl.abort(); onSwitch(dm.createDesktop()); } }
     : {
-      labelHtml: `${mark(s.active ? UI_ICONS.check : '')}<span class="mdesk-text"><span class="mdesk-line"><span class="mdesk-name">${escHtml(storedNameWords('desktop', s.name, t))}</span>${s.waiting ? waitHtml(s.waiting) : ''}<span class="mdesk-count">${escHtml(s.count)}</span></span>${s.sub ? `<span class="mdesk-titles">${escHtml(s.sub)}</span>` : ''}</span>`,
+      labelHtml: `${mark(s.active ? UI_ICONS.check : '')}<span class="mdesk-text"><span class="mdesk-line"><span class="mdesk-name">${s.muted ? muteBell(muteWords()) : ''}${escHtml(storedNameWords('desktop', s.name, t))}</span>${s.waiting ? waitHtml(s.waiting, s.still) : ''}<span class="mdesk-count">${escHtml(s.count)}</span></span>${s.sub ? `<span class="mdesk-titles">${escHtml(s.sub)}</span>` : ''}</span>`,
       title: s.title,
       action: () => { ctl.abort(); go(rows.find((x) => x.id === s.id)); },
     }));
@@ -144,7 +151,7 @@ export function openDesktopSheet(app, anchor, { onSwitch, drawn = null } = {}) {
     el.dataset.desktopId = r.id;
     el.classList.toggle('active', r.active);
     el.classList.toggle('mdesk-gone', !!r.gone); // deleted on another screen while the sheet was open: greyed, its why on its second line
-    el.classList.toggle('mdesk-waiting', !!r.waiting); // a conversation waits there (THE roll-up — patchDesktopSheet keeps it live)
+    el.classList.toggle('mdesk-still', !!r.waiting && !!r.still); el.classList.toggle('mdesk-waiting', !!r.waiting && !r.still); // a conversation waits there (THE roll-up — patchDesktopSheet keeps it live)
     // a long press (touch: the synthesized contextmenu) / a right-click = the desktop's DOORS — the manager's ONE builder on
     // the phone tier (every door of THE table, a shut one greyed with its why; its handlers, its done/after guard: a
     // cancelled Rename… brings nothing back). Once an act is done: after a delete the desktop on show re-shows its window

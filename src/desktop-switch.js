@@ -25,6 +25,8 @@
 //     对话的那个下拉选单里»): the ONE reader of «this window waits for the person» for every surface that lists windows (the
 //     taskbar's tiles and lists, the phone's title switcher, its Desktops sheet, its closed doors); desktopRows rolls it up per
 //     desktop (`waiting` = how many, their titles named first) and waitingElsewhere counts what the closed doors say.
+//   · waitSign — WHAT A WAIT SHOWS, muted or not: none, steady or blinking (主开发 r19459, the owner's wish); windowSign = of a window,
+//     loudest = of several. No surface asks the fact alone what to draw.
 // The sheet (src/lib/desktop-switch-sheet.js), the nav's door and window switcher (src/lib/mobile-nav.js), the taskbar's
 // previews and compact list (src/lib/desktop-manager.js) and the ⧉ list (src/lib/taskbar.js) ask it;
 // scripts/test-desktop-switch.mjs pins it (⑧ the table, ⑨ the census of every surface that draws it, ⑩ the open lists' follow).
@@ -52,7 +54,7 @@ function desktopRows({ desktops = [], activeId = null, windowsByDesktop = {}, he
     const waiting = d.gone ? [] : built.filter((w) => w.waiting === true);
     const titles = [...[...waiting].sort(byZ), ...[...built.filter((w) => !waiting.includes(w)), ...held].sort(byZ)].map(titleOf).filter(Boolean).slice(0, TITLES_MAX);
     // r2 (主开发 ③b): ONE order — the conversation a tap lands on is the one the row NAMES first (`waitingIds`, the same sort)
-    return { id: String(d.id), name: String(d.name || d.id), active: !d.gone && d.id === activeId, windows: built.length + heldN, titles, held: heldN, ...(d.gone ? { gone: true } : {}), ...(waiting.length ? { waiting: waiting.length, waitingIds: [...waiting].sort(byZ).map((w) => w.id).filter((x) => x != null).map(String) } : {}) };
+    return { id: String(d.id), name: String(d.name || d.id), active: !d.gone && d.id === activeId, windows: built.length + heldN, titles, held: heldN, ...(d.gone ? { gone: true } : {}), ...(d.muted && !d.gone ? { muted: true } : {}), ...(waiting.length && waiting.every((w) => w.still === true) ? { still: true } : {}), ...(waiting.length ? { waiting: waiting.length, waitingIds: [...waiting].sort(byZ).map((w) => w.id).filter((x) => x != null).map(String) } : {}) };
   });
 }
 
@@ -104,6 +106,7 @@ function otherDesktopWindows({ desktops = [], activeId = null, built = [], held 
 const DOORS = [
   { id: 'switch', label: 'Switch desktop — {name}' },
   { id: 'rename', label: 'Rename…', dialog: { title: 'Rename Desktop', label: 'Desktop name', confirm: 'Rename', meanwhile: '“{was}” was renamed to “{now}” on another screen meanwhile — your name “{name}” replaces it' } },
+  { id: 'mute', label: 'Mute this desktop', on: 'Unmute this desktop' }, // ui-words: a door's t() keys, worded where they are drawn (doorItems), as its neighbours; 主开发 r19459: nothing on it blinks or pops up (waitSign)
   { id: 'delete', label: 'Delete', danger: true },
   { id: 'move-up', label: 'Move up', order: true },
   { id: 'move-down', label: 'Move down', order: true },
@@ -148,7 +151,7 @@ function desktopDoors({ desk = null, name = '', desktops = [], order = false, ti
   return DOORS.map((d) => {
     const why = shut(d.id), enabled = !why;
     const form = d.id === 'switch' || d.id === 'new' ? 'row' : d.order && !phone && !order ? 'drag' : 'item';
-    return { id: d.id, label: d.label, params, enabled, why, draw: form === 'item' && !enabled && !phone && i >= 0 ? 'off' : form, danger: !!d.danger, dialog: d.dialog || null };
+    return { id: d.id, label: d.on && i >= 0 && ds[i].muted ? d.on : d.label, params, enabled, why, draw: form === 'item' && !enabled && !phone && i >= 0 ? 'off' : form, danger: !!d.danger, dialog: d.dialog || null };
   });
 }
 
@@ -178,7 +181,7 @@ function sheetItems(rows, { t = fill } = {}) {
     const door = desktopDoors({ desk: row.id, name: row.name, desktops, tier: 'phone' }).find((d) => d.id === 'switch');
     if (!door.enabled) { const why = t(door.why, door.params); return { door: 'switch', id: String(row.id), name: String(row.name || ''), active: false, count: '', sub: why, title: why, gone: true }; }
     const w = rowWords(row, { t });
-    return { door: 'switch', id: String(row.id), name: String(row.name || row.id), active: !!row.active, count: w.count, ...(w.waiting ? { waiting: w.waiting } : {}), sub: [w.titles, w.held].filter(Boolean).join(' — '), title: t(door.label, door.params) };
+    return { door: 'switch', id: String(row.id), name: String(row.name || row.id), active: !!row.active, count: w.count, ...(w.waiting ? { waiting: w.waiting } : {}), ...(row.still ? { still: true } : {}), ...(row.muted ? { muted: true } : {}), sub: [w.titles, w.held].filter(Boolean).join(' — '), title: t(door.label, door.params) };
   });
   const add = desktopDoors({ desktops, tier: 'phone' }).find((d) => d.id === 'new');
   out.push({ door: 'new', id: null, label: t(add.label, add.params) });
@@ -195,6 +198,21 @@ function windowWaits(win) {
   const cl = win && win.element && win.element.classList;
   return !!(cl && typeof cl.contains === 'function' && cl.contains('window-waiting'));
 }
+
+/** WHAT A WAIT SHOWS (主开发 r19459 / r19462, the owner's wish: «switch off the blinking of one desktop, silence a conversation or a Task
+ *  Group») — THE ONE DECISION, and every surface draws only its answer: 'none' | 'steady' | 'blinking'. Not muted: what waits blinks.
+ *  Muted: a finished turn shows nothing; whatever waits for the person's ANSWER stands still in yellow until it is answered — an open
+ *  question or permission of its own (`asks`: For you's items, a terminal's own word), and a wait whose reason nobody told. A mute never
+ *  hides that something waits for an answer. `why` = the reasons of turnWaitStep's set ('turn' | 'ask' | 'other') */
+function waitSign({ waits = false, why = [], asks = false, muted = false } = {}) {
+  if (!muted) return waits ? 'blinking' : 'none';
+  const r = [...(why || [])];
+  return asks || (waits && !(r.length && r.every((x) => x === 'turn'))) ? 'steady' : 'none';
+}
+/** …of a window on this page (`_muted`, `_asks`: src/lib/mute-marks.js sync writes them, nobody else) */
+const windowSign = (win) => waitSign({ waits: windowWaits(win), why: (win && win._waitWhy) || [], asks: !!(win && win._asks), muted: !!(win && win._muted) });
+/** …of several drawn as one (a group's tile, a desktop's square, a closed door): the loudest */
+const loudest = (signs) => { const s = [...signs]; return s.includes('blinking') ? 'blinking' : s.includes('steady') ? 'steady' : 'none'; };
 
 /** THE FINISHED TURN'S MARK, the same on every client (lane phone-take-photo r2 (主开发 ①): «once answered — from any device —
  *  it no longer waits, on every device»). A window's waiting REASONS over the conversation's events: 'end' = a turn finished
@@ -246,9 +264,9 @@ function waitingElsewhere({ windows = [], shownId = null } = {}) {
  *  → [{ id, name, gone }] */
 function followDesktops({ drawn = [], desktops = [] } = {}) {
   const live = list(desktops).filter((d) => d.id), ids = new Set(live.map((d) => String(d.id)));
-  const out = live.map((d) => ({ id: String(d.id), name: String(d.name || d.id), gone: false }));
+  const out = live.map((d) => ({ id: String(d.id), name: String(d.name || d.id), gone: false, ...(d.muted ? { muted: true } : {}) }));
   list(drawn).forEach((d, k) => { if (d.id && !ids.has(String(d.id))) out.splice(Math.min(k, out.length), 0, { id: String(d.id), name: String(d.name || ''), gone: true }); });
   return out;
 }
 
-module.exports = { windowWaits, waitingElsewhere, turnWaitStep, turnSeq, TITLES_MAX, DOORS, DOOR_WHY, desktopRows, switchVerdict, rowWords, doorState, otherDesktopWindows, desktopDoors, doorItems, sheetItems, followDesktops };
+module.exports = { waitSign, windowSign, loudest, windowWaits, waitingElsewhere, turnWaitStep, turnSeq, TITLES_MAX, DOORS, DOOR_WHY, desktopRows, switchVerdict, rowWords, doorState, otherDesktopWindows, desktopDoors, doorItems, sheetItems, followDesktops };

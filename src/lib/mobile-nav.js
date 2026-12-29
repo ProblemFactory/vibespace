@@ -12,8 +12,9 @@ import { openDesktopPicker } from './desktop-picker.js';
 import { installNavFilesDoor, filesDoorWindow, filesDoorName } from './phone-files.js'; // lane phone-files-door: the nav's 文件 — one tap to the files
 import { columnShape } from './side-column.js'; // B-78db: the bar in the system's side column (the outer display too)
 import { installTrailingBar } from './trailing-bar.js'; // lane duo-build-1: the regular class's trailing bar (this nav, standing)
-import { openDesktopSheet, untilGone, patchDesktopSheet, doorWaiting } from './desktop-switch-sheet.js'; // lane desktop-switch-phone: the desktops' sheet (the nav's Desktops door)
-import { doorState, followDesktops, windowWaits } from '../desktop-switch.js';
+import { openDesktopSheet, untilGone, patchDesktopSheet, doorWaiting, doorSign } from './desktop-switch-sheet.js'; // lane desktop-switch-phone: the desktops' sheet (the nav's Desktops door)
+import { doorState, followDesktops, windowSign, loudest } from '../desktop-switch.js';
+import { muteBell, muteWords, wearSign } from './mute-marks.js'; // 主开发 r19459: what a wait shows, and a muted desktop's bell
 import { paintSwitcherRow } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): a switcher row's prompt-cache band
 import { windowListMark } from './agent-meta.js'; // lane phone-take-photo: a row wears its conversation's harness mark
 import { installPhoneSplit } from './phone-split-view.js'; // lane phone-six: side by side — two windows, left and right
@@ -392,7 +393,7 @@ export class MobileNav {
       if (icon._glyph !== g) { icon.innerHTML = g; icon._glyph = g; }
       icon.classList.toggle('mnav-more-ring', r.key === 'usage');
       row.classList.toggle('vault-locked', r.loud);
-      row.classList.toggle('mnav-more-waiting', !!r.waiting); this._waitDot(row, !!r.waiting); // r2 (主开发 ④): the Desktops row says what its door says
+      row.classList.toggle('mnav-more-waiting', !!r.waiting); this._waitDot(row, !!r.waiting, this.desktopsBtn?._door?.sign === 'steady'); // r2 (主开发 ④): the Desktops row says what its door says
       if (label.textContent !== r.label) label.textContent = r.label;
       if (val.textContent !== r.value) val.textContent = r.value;
     }
@@ -444,12 +445,12 @@ export class MobileNav {
     const s = doorState((dm?.desktops || []).map((d) => ({ id: d.id, name: dm.nameOf ? dm.nameOf(d) : d.name, active: d.id === dm.activeDesktopId })));
     // THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 17:10Z: «我并不能看出来现在有消息在等我»): something waits for
     // the person somewhere they are not looking ⇒ the closed door says it — a yellow dot and its words — so they need not open
-    // the sheet to find out; the conversation ON SHOW is never counted (it says it itself). THE waiting fact (windowWaits).
+    // the sheet to find out; the conversation ON SHOW is never counted (it says it itself). THE ONE decision of what a wait shows (windowSign).
     const waiting = doorWaiting(this.app); // r2 (主开发 ⑤): THE door's count — its exclusion of the one on show pinned on its own
     // ui-words: s.name is the desktop's name through dm.nameOf (the list above is read once, through the door)
     const label = (s.k ? t('Desktops — {name} ({k}/{n})', { name: s.name, k: s.k, n: s.n }) : t('Desktops')) + (waiting ? ' · ' + t('{n} waiting for input', { n: waiting }) : '');
-    b._door = { k: s.k, n: s.n, name: s.name, waiting, waitingWords: waiting ? t('{n} waiting for input', { n: waiting }) : '' }; // the ⋯ row's words (r3): the PLACE of the total and the name, as the label says them
-    this._waitDot(b, waiting > 0);
+    b._door = { k: s.k, n: s.n, name: s.name, waiting, sign: doorSign(this.app), waitingWords: waiting ? t('{n} waiting for input', { n: waiting }) : '' }; // the ⋯ row's words (r3): the PLACE of the total and the name, as the label says them
+    this._waitDot(b, waiting > 0, b._door.sign === 'steady');
     this._paintWaitingMore();
     // …and every OPEN list that names a waiting conversation follows — patched in place, on the taskbar's own funnel
     patchDesktopSheet(this.app);
@@ -460,12 +461,13 @@ export class MobileNav {
   }
 
   /** A door's waiting mark (lane phone-take-photo): the class and ONE yellow dot (aria-hidden — the door's label says it). */
-  _waitDot(el, on) {
+  _waitDot(el, on, still = false) {
     if (!el) return;
     el.classList.toggle('mnav-waiting', !!on);
     const dot = el.querySelector(':scope > .mnav-wait-dot');
     if (on && !dot) { const d = document.createElement('span'); d.className = 'mnav-wait-dot'; d.setAttribute('aria-hidden', 'true'); el.appendChild(d); }
     else if (!on && dot) dot.remove();
+    if (on) el.querySelector(':scope > .mnav-wait-dot').classList.toggle('still', !!still);   // 主开发 r19459: all of them muted — it stands still
   }
 
   /** ⋯ stands in for a FOLDED Desktops door ⇒ it says what that door would say (navMoreLoud's sibling): the dot while something
@@ -474,7 +476,7 @@ export class MobileNav {
     const more = document.getElementById('mobile-nav-overflow');
     if (!more) return;
     const n = (this._folded || []).includes('desktops') ? (this.desktopsBtn?._door?.waiting || 0) : 0;
-    this._waitDot(more, n > 0);
+    this._waitDot(more, n > 0, this.desktopsBtn?._door?.sign === 'steady');
     // r2 (主开发 ④): the dot is aria-hidden — ⋯'s NAME says the words, after the name the lock pass gave it (`_name`: the ONE
     // site that says «More — Vault locked»; never re-derived here)
     const base = more._name || t('More'), title = n ? base + ' · ' + t('{n} waiting for input', { n }) : base;
@@ -495,9 +497,9 @@ export class MobileNav {
   _patchSwitcherWaiting() {
     const p = document.querySelector('.mobile-win-switcher');
     if (!p) return;
-    const wm = this.app.wm, shown = wm.activeWindowId, waits = (w) => !!w && w.id !== shown && windowWaits(w);
-    for (const row of p.querySelectorAll('.mobile-win-row[data-win-id]')) { const on = waits(wm.windows.get(row.dataset.winId)); row.classList.toggle('waiting', on); this._waitDot(row, on); }
-    for (const tab of p.querySelectorAll('.mobile-desk-tab[data-desktop-id]')) { const on = [...wm.windows.values()].some((w) => w._desktopId === tab.dataset.desktopId && waits(w)); tab.classList.toggle('waiting', on); this._waitDot(tab, on); }
+    const wm = this.app.wm, shown = wm.activeWindowId, signOf = (w) => (w && w.id !== shown ? windowSign(w) : 'none'), wear = (el, sign) => { wearSign(el, sign); this._waitDot(el, sign !== 'none', sign === 'steady'); };
+    for (const row of p.querySelectorAll('.mobile-win-row[data-win-id]')) wear(row, signOf(wm.windows.get(row.dataset.winId)));
+    for (const tab of p.querySelectorAll('.mobile-desk-tab[data-desktop-id]')) wear(tab, loudest([...wm.windows.values()].filter((w) => w._desktopId === tab.dataset.desktopId).map(signOf)));
   }
 
   /** THE PHONE's PART OF AN ID CHANGED IN PLACE (主开发 r1793 / r1958 — B-1d87 lets a window take another page's id): window.js
@@ -543,7 +545,7 @@ export class MobileNav {
       // last one's second waits its turn, then lands with nobody showing its window: lane phone-six)
       if (dm.activeDesktopId !== desk) { if (dm._pendingSwitch === desk && ++tries < 16) setTimeout(look, 250); return; }
       const wantId = wantNow(), want = wantId && wm.windows.get(wantId);
-      if (here(want)) { if (wm.activeWindowId !== wantId) wm.focusWindow(wantId); if (show) this._seen(wantId); else if (seeing && windowWaits(want)) this._seen(wantId); this.updateTitle(); return; } // r2 (主开发 ②): a landing on a waiting conversation is seeing it
+      if (here(want)) { if (wm.activeWindowId !== wantId) wm.focusWindow(wantId); if (show) this._seen(wantId); else if (seeing && windowSign(want) !== 'none') this._seen(wantId); this.updateTitle(); return; } // r2 (主开发 ②): a landing on a waiting conversation is seeing it
       if (!here(wm.windows.get(wm.activeWindowId))) wm._focusMostRecent();
       this.updateTitle();
       if ((wantNow() || !here(wm.windows.get(wm.activeWindowId))) && ++tries < 16 && (app.layoutManager?._lastUserInputAt || 0) === since) setTimeout(look, 250);
@@ -848,7 +850,9 @@ export class MobileNav {
           const deskWindows = allWindows.filter(w => w._desktopId === desk.id);
           const shown = dm.nameOf ? dm.nameOf(desk) : desk.name;   // THE door for a desktop's name (lane ui-language)
           tab.textContent = desk.gone ? shown : `${shown} (${deskWindows.length + savedCount(desk.id)})`;
-          if (!desk.gone && [...wm.windows.values()].some((w) => w._desktopId === desk.id && w.id !== wm.activeWindowId && windowWaits(w))) { tab.classList.add('waiting'); this._waitDot(tab, true); } // the roll-up (lane phone-take-photo) — r2: a standing dot too, drawn AFTER the words (textContent wipes children)
+          if (desk.muted) tab.insertAdjacentHTML('afterbegin', muteBell(muteWords()));
+          const sign = desk.gone ? 'none' : loudest([...wm.windows.values()].filter((w) => w._desktopId === desk.id && w.id !== wm.activeWindowId).map(windowSign));
+          if (sign !== 'none') { wearSign(tab, sign); this._waitDot(tab, true, sign === 'steady'); } // the roll-up (lane phone-take-photo) — r2: a standing dot too, drawn AFTER the words (textContent wipes children)
           tab.title = dm._doorLabel('switch', desk.id, desk.name); // the tab IS the switch door: the table's words (a gone one's: its why, by the name it showed)
           tab.style.cssText = tabCss(isActive) + (desk.gone ? ';opacity:0.5' : '');
           tab.onclick = desk.gone ? () => dm._doorRefused(desk, 'switch') : () => { this.switchDesktop(desk.id, { seeing: true }).then(afterSwitch); }; // a gone one: the table's why (r3 ④); the window on show follows the desktop (§6b guard 10)
@@ -938,9 +942,10 @@ export class MobileNav {
     item._win = win;   // r1793: the row's window by INSTANCE (late-focus insideWindow) — a row its tap took off the page keeps naming it across a re-key
     // the waiting fact (lane phone-take-photo): a conversation that waits for the person blinks here as on the desk's chooser —
     // never the one on show; _patchSwitcherWaiting keeps it live while the list is open
-    if (win.id !== wm.activeWindowId && windowWaits(win)) { item.classList.add('waiting'); this._waitDot(item, true); } // r2: a standing dot too (reduced motion keeps it)
+    const sign = win.id === wm.activeWindowId ? 'none' : windowSign(win);
+    if (sign !== 'none') { wearSign(item, sign); this._waitDot(item, true, sign === 'steady'); } // r2: a standing dot too (reduced motion keeps it)
     // r2 (主开发 ②): a tap on a row that SAID «it waits» is seeing it (the row's own tap stays the switcher's one close + reveal)
-    item.addEventListener('click', () => { if (item.classList.contains('waiting')) this._seen(win.id); });
+    item.addEventListener('click', () => { if (item.classList.contains('waiting') || item.classList.contains('wait-still')) this._seen(win.id); });
     item.style.cssText = 'display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;border-bottom:1px solid var(--border);transition:background 0.1s';
     if (win.id === wm.activeWindowId) item.style.background = 'var(--accent-dim)';
     // Long-press → the window's own menu (design-mobile-gaps #7/#22): the

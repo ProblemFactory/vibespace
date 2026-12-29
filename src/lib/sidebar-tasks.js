@@ -1,5 +1,6 @@
 import { escHtml, createPopover, showContextMenu, showInputDialog, showConfirmDialog, showToast, taskGroupColor, seqTaskColor, stripCwdHostLabel, fetchJson, sayNotOnDisk, grantHalfWords, heldWordsOf } from './utils.js';
 import { UI_ICONS } from './icons.js';
+import { muteBell, muteWords } from './mute-marks.js'; // 主开发 r19459: a muted Task Group's struck bell
 import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
 import { overWords, refusedLong, cutWords } from './too-long.js'; // r19123: words past their bound are said, never cut in silence
@@ -128,6 +129,7 @@ export function installSidebarTasks(SidebarClass) {
     this._lastAttnSig = null; // declared attention may have changed
     this.refreshTaskAttention();
     this.app.onTasksUpdated?.(this._tasks);
+    const muted = (this._tasks || []).some((t) => t && t.muted); if ((muted || this._hadMuted) && metaChanged(msg)) this.app.updateTaskbar?.(); this._hadMuted = muted;   // 主开发 r19459: a group muted here or on another screen, or who is in it: its windows' signs
     if (msg && msg.local) for (const h of [...(this.app.ws?.globalHandlers || [])]) { try { h(msg); } catch { } }
   };
 
@@ -734,27 +736,28 @@ export function installSidebarTasks(SidebarClass) {
     const statuses = this._sessionStatuses || {};
     const anyStatus = Object.keys(statuses).length > 0;
     if (!waitingKeys.size && !task.attention && !anyStatus) return { waiting: 0, blocked: 0, declared: null };
-    let waiting = 0, blocked = 0;
+    let waiting = 0, blocked = 0; const mutes = this.app.mutes, hushed = (m, name) => (m.s ? mutes?.quiet(m.s) : mutes?.arrives(name)); let loud = !!task.attention && !mutes?.group(task);   // 主开发 r19459: whoever is muted raises no pulse
     // row B-34bd: each member by ITS OWN name (_memberKey: the one a window's blink is told by, app getWaitingSessionKeys) and its own status record, as its card
     // reads it — a brand-new conversation's is under webui:<id>; a source that was taken out never raises the badge for its fork, nor the other way round
     for (const [name, m] of this._membersOf(task, allSessions || this._allSessions || [])) {
       if (seen) { if (seen.has(name)) continue; seen.add(name); }
-      if (waitingKeys.has(name)) waiting++;
+      if (waitingKeys.has(name)) { waiting++; loud = loud || !hushed(m, name); }
       if (saysNeeds(m.s)) continue;   // row B-1c52: a terminal that waits is counted once, whatever its agent declared before
-      if ((m.s ? this.getSessionStatus(m.s) : statuses[name])?.state === 'blocked') blocked++; // agent/user-declared blocked feeds the task badge
+      if ((m.s ? this.getSessionStatus(m.s) : statuses[name])?.state === 'blocked') { blocked++; loud = loud || !hushed(m, name); } // agent/user-declared blocked feeds the task badge
     }
-    return { waiting, blocked, declared: task.attention || null };
+    return { waiting, blocked, declared: task.attention || null, ...(!loud && (waiting || blocked || task.attention) ? { still: true } : {}) };
   };
 
   /** …of a block of the list: a group's own, and that of the teams drawn in it (row B-5418). Whoever is in two of them is one conversation that waits */
   proto._attentionOf = function(tasks, sessions) {
     const seen = new Set(), all = tasks.map((t) => this._taskAttention(t, sessions, seen));
-    return { waiting: all.reduce((n, a) => n + (a.waiting || 0), 0), blocked: all.reduce((n, a) => n + (a.blocked || 0), 0), declared: (all.find((a) => a.declared) || {}).declared || null };
+    return { waiting: all.reduce((n, a) => n + (a.waiting || 0), 0), blocked: all.reduce((n, a) => n + (a.blocked || 0), 0), declared: (all.find((a) => a.declared) || {}).declared || null, ...(all.some((a) => a.still) && all.every((a) => a.still || !(a.waiting || a.blocked || a.declared)) ? { still: true } : {}) };
   };
 
-  proto.anyTaskAttention = function() {
+  /** `loud`: any that is not muted */
+  proto.anyTaskAttention = function(loud = false) {
     return (this._tasks || []).some(t => {
-      const a = this._taskAttention(t);
+      const a = this._taskAttention(t); if (loud && a.still) return false;
       return a.waiting > 0 || (a.blocked || 0) > 0 || !!a.declared;
     });
   };
@@ -777,6 +780,7 @@ export function installSidebarTasks(SidebarClass) {
         badge.textContent = '⚠';
         tab.appendChild(badge);
       } else if (!has && badge) badge.remove();
+      if (has) badge.classList.toggle('still', !this.anyTaskAttention(true));
     }
     this._railSetBadge?.('tasks', this.anyTaskAttention() ? '\u26a0' : '');
     // …and the board, where it was drawn from something else than this (`_attnDrawn`: what the last whole draw stood on, its states brought along by each word written on a card;
@@ -865,6 +869,7 @@ export function installSidebarTasks(SidebarClass) {
       } },
     ];
     // A Task Group (岗位) has no status — only archive.
+    if (!t.archived) items.push({ label: t.muted ? tr('Unmute this Task Group') : tr('Mute this Task Group'), action: () => this._taskUpdate(taskId, { muted: !t.muted }) });   // 主开发 r19459: for all its conversations
     items.push({ label: t.archived ? tr('Unarchive') : tr('Archive'), action: () => this._taskUpdate(taskId, { archived: !t.archived }) });
     if (t.kind !== 'task' && !team) {
       items.push({ label: tr('Convert to task'), action: () => this._taskUpdate(taskId, { kind: 'task' }) });
@@ -1118,7 +1123,7 @@ export function installSidebarTasks(SidebarClass) {
         const attnTip = attn.declared ? (attn.declared.reason || tr('needs attention'))
           : [attn.waiting ? tr('{n} waiting for input', { n: attn.waiting }) : '', attn.blocked ? tr('{n} blocked', { n: attn.blocked }) : ''].filter(Boolean).join(' · ');
         return (attnCount || attn.declared)
-          ? `<span class="task-attn-badge" title="${escHtml(attnTip)}">⚠${attnCount ? ' ' + attnCount : ''}</span>`
+          ? `<span class="task-attn-badge${attn.still ? ' still' : ''}" title="${escHtml(attnTip)}">⚠${attnCount ? ' ' + attnCount : ''}</span>`
           : '';
       };
       let attnHtml = attnBadge();
@@ -1126,6 +1131,7 @@ export function installSidebarTasks(SidebarClass) {
       const header = document.createElement('div');
       header.className = 'folder-header';
       header.innerHTML = `<span class="folder-chevron">▼</span>`
+        + (task.muted ? muteBell(muteWords()) : '')
         + `<span class="folder-path" style="direction:ltr">${escHtml(task.title)}<span style="color:var(--text-dim);font-weight:400;font-size:10px">${folderHint}</span></span>`
         + statusChip + attnHtml
         + `<span class="folder-count">${taskSessions.length}</span>`;
@@ -1269,7 +1275,7 @@ export function installSidebarTasks(SidebarClass) {
       const attn = this._attentionOf([...(team ? [] : [task]), ...teams.map((f) => f.team)], sessions);
       const card = document.createElement('div'); card.className = 'mobile-folder-card';
       card.innerHTML = MOBILE_ICON_TASK
-        + `<span class="mobile-folder-path">${escHtml(task.title)}${attn.waiting || attn.declared ? ' <span class="task-attn-badge">⚠</span>' : ''}</span>`
+        + `<span class="mobile-folder-path">${task.muted ? muteBell(muteWords()) : ''}${escHtml(task.title)}${attn.waiting || attn.declared ? ` <span class="task-attn-badge${attn.still ? ' still' : ''}">⚠</span>` : ''}</span>`
         + `<span class="mobile-folder-meta">${task.archived ? tr('archived') + ' · ' : team ? tr('Team') + ' · ' : ''}${tr('{n} sessions', { n: taskSessions.length })}${liveCount ? ' · ' + tr('{n} live', { n: liveCount }) : ''}</span>`
         + `<span class="mobile-folder-arrow">›</span>`;
       if (liveCount) card.classList.add('has-live');

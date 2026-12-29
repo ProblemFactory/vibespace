@@ -3218,6 +3218,16 @@ function registerWsHandler(wss, ctx) {
           break;
         }
 
+        case 'desktop-mute': {   // 主开发 r19459 (the owner's wish): nothing on a muted desktop blinks or pops up; the mark stands in its record, for every screen
+          const layoutData = layoutsOrHeld(ws, data); if (!layoutData) break;   // B-225b: held ⇒ `layout-held` by name
+          const meta = (layoutData.desktopMeta || []).find(d => d.id === data.desktopId);
+          if (meta) { if (data.muted === true) meta.muted = true; else delete meta.muted; }
+          writeLayouts(layoutData);
+          const broadcast = JSON.stringify({ type: 'desktop-updated', desktops: layoutData.desktopMeta || [] });
+          wss.clients.forEach(c => { if (c !== ws && c.readyState === WS_OPEN) try { c.send(broadcast); } catch {} });
+          break;
+        }
+
         case 'desktop-reorder': {
           // Reorder desktopMeta to the client-supplied id order (drag-to-reorder,
           // 2.250.0). Reconcile against the stored set so a stale client can't

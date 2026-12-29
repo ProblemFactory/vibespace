@@ -271,8 +271,8 @@ function placesKept(cur, next, serves) {
 //   moved    it is the going-on conversation's now, as its Task Groups and its grants are
 //   stays    it is no word about the conversation that goes on
 const SAVED_GOES = Object.freeze({ sessionConfigs: 'copied', customNames: 'copied', sessionModes: 'copied', starredSessions: 'moved', sessionGroups: 'moved', archivedSessions: 'stays', archivedFolders: 'stays', groupFolders: 'stays' });
-/** …and inside the settings: a power is one conversation's, as a grant is, and so is one that is only offered to it (`offered`, row B-604a); the rest is how it runs: copied */
-const SAVED_POWERS = Object.freeze(['groupManager', 'offered']);
+/** …and inside the settings: a power is one conversation's, as a grant is, and so are one that is only offered to it (`offered`, row B-604a) and a mute (`muted`, 主开发 r19459: what a person hushed is the one that goes on); the rest is how it runs: copied */
+const SAVED_POWERS = Object.freeze(['groupManager', 'offered', 'muted']);
 /** …A SETTING THAT MEANS SOMETHING ONLY BESIDE ANOTHER ONE'S VALUE goes with that one, or not at all (主开发 r17336): `permissionByHand` (⑪) names the mode that was picked, and says of no other one that it was, and `accountRan` (⑫) the account nobody picked, `modelThere` (⑬) the model picked on another account. So it goes
  *  where the mode it names goes, in the place of whatever mark stood there alone; where the new one has a mode of its own the old one's mark stays, and so does one that no longer names the mode beside it */
 const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission', accountRan: 'account', modelThere: 'model' });

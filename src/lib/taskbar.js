@@ -10,7 +10,8 @@ import { terminalOnly, windowListMark, landedAway } from './agent-meta.js'; // t
 import { visualTabOrder } from './chain-layout.js'; // the chooser lists a group in its STRIP order (split tabs v2: left half, then right)
 import { registerCommand, registerMenuItem, menuItems as contribMenuItems } from './contributions.js';
 import { moreHolds } from '../phone-head.js'; // PURE (主开发 2026-11-18 23:09Z): the bar's ⋯ stands only when the window's menu holds a row
-import { otherDesktopWindows, windowWaits } from '../desktop-switch.js'; // lane desktop-switch-phone: the ⧉ list's «Other desktops» group (PURE)
+import { otherDesktopWindows, windowSign, loudest } from '../desktop-switch.js'; // lane desktop-switch-phone: the ⧉ list's «Other desktops» group (PURE)
+import { wearSign } from './mute-marks.js';
 import { warmthDrawn, warmthRows, paintTile, paintOverflowChip, paintListRow, byRowTimeLeft, tileIds } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the rings, the «+N» dot, the lists' bands
 
 /** The ⧉ list's «Other desktops» group: folded (the active desktop's windows stay the list's view) until opened; this page's. */
@@ -418,7 +419,7 @@ function _rebuildTaskbarItems(app, container, entries) {
     if (group) { _buildGroupItem(app, container, item, win, starPrefix, group); continue; }
     if (id === app.wm.activeWindowId && !win.isMinimized) item.classList.add('active');
     if (win.isMinimized) item.classList.add('minimized');
-    if (windowWaits(win)) item.classList.add('waiting'); // THE waiting fact (desktop-switch.js windowWaits — the phone's doors read it too)
+    wearSign(item, windowSign(win)); // THE ONE decision of what a wait shows (desktop-switch.js waitSign — the phone's doors ask it too)
     if (win.element.classList.contains('window-arrived')) item.classList.add('arrived'); // an agent placed it (window.js markArrived)
     // Icon (the window's backend+mode icon, else its type icon) and the text column (title + subtitle): drawn by THE ONE
     // painter below (B-6cf9) — the same call paints them IN PLACE when only a title or a star changes later
@@ -565,6 +566,7 @@ export function registerWindowMenu() {
   // fork, never an external process), so this row adds only «a conversation's window». scripts/lib/session-menu-parity.js holds the two
   // menus to one table (scripts/test-locate-verdict.mjs).
   registerMenuItem({ menu: M, group: '2_session', order: 25, command: 'session.fork', kind: 'fork', when: hasSess });
+  registerMenuItem({ menu: M, group: '2_session', order: 28, command: 'session.toggleMute', kind: 'mute', when: hasSess });
   registerMenuItem({ menu: M, group: '2_session', order: 30, command: 'session.locate', kind: 'locate', when: (c) => hasSess(c) && wmVerbs(c) });
   // AGENT BROWSER — the live view from the session's OWN window (lane I, 2026-09-25: the owner was told to open it "from
   // the menu" and looked here; only the sidebar card had it). Offered on a live local session whose conversation HAS a
@@ -637,7 +639,7 @@ function _applyTaskbarItemState(app, el) {
   const ids = el.dataset.groupTabs ? el.dataset.groupTabs.split(',') : [hostId];
   el.classList.toggle('active', ids.includes(app.wm.activeWindowId) && !win.isMinimized);
   el.classList.toggle('minimized', win.isMinimized);
-  el.classList.toggle('waiting', ids.some(tid => windowWaits(app.wm.windows.get(tid))));
+  wearSign(el, loudest(ids.map((tid) => windowSign(app.wm.windows.get(tid)))));
   el.classList.toggle('arrived', ids.some(tid => app.wm.windows.get(tid)?.element.classList.contains('window-arrived')));
 }
 
@@ -923,7 +925,7 @@ export function showTabGroupList(app, anchor, chain, { hover = false, keyboard =
     if (tid === activeId) { item.classList.add('active'); item.setAttribute('aria-current', 'true'); }
     // carry the waiting blink into the list — the stacked icon only says "one
     // of these is waiting"; the row says WHICH
-    if (windowWaits(win)) item.classList.add('waiting');
+    wearSign(item, windowSign(win));
     const icon = document.createElement('span');
     icon.style.cssText = 'flex-shrink:0;display:inline-flex;align-items:center';
     icon.appendChild(_cloneTabIcon(win));
@@ -1085,7 +1087,7 @@ export function showWindowList(app, anchor, opts = {}) {
       // waiting blink — for a tab-group host, aggregate over ALL its tabs
       // (guests are skipped from this list, so the host row speaks for them)
       const tabIds = win._tabChain ? win._tabChain.tabs : [id];
-      if (tabIds.some(tid => windowWaits(app.wm.windows.get(tid)))) item.classList.add('waiting');
+      wearSign(item, loudest(tabIds.map((tid) => windowSign(app.wm.windows.get(tid)))));
 
       const icon = document.createElement('span');
       icon.appendChild(windowListMark(win, { className: 'window-backend-icon' })); // its harness's mark (lane phone-take-photo)

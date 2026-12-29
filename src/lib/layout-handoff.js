@@ -8,7 +8,7 @@
 // already left — a failed frame is sent again only when no newer save of its desktop has been made since (in the queue, in flight or
 // already sent: the socket's `lastLayoutOf`); else it is dropped (the page's own state is the newer one), said.
 const BUDGET = 60 * 1024;      // the keepalive quota a page may use, counted with the frames still in flight
-const DESK_OPS = new Set(['desktop-create', 'desktop-delete', 'desktop-rename', 'desktop-reorder']);
+const DESK_OPS = new Set(['desktop-create', 'desktop-delete', 'desktop-rename', 'desktop-mute', 'desktop-reorder']);
 const frameOf = (text) => { try { return JSON.parse(text); } catch { return null; } };
 const deskOf = (f) => (f && f.desktopId) || '';
 const bytesOf = (text) => { const s = String(text); let n = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); n += c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xd800 && c < 0xdc00) ? (i++, 4) : 3; } return n; };

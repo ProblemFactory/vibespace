@@ -2384,7 +2384,7 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
   try {
     // (B-7e49, r2522) the two pins over the tree's text stay here; (a)–(g), (i) and (m) run in the heavy twin scripts/test-store-write-census-scenes.mjs
       const WSRC = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-      ok((WSRC.match(/const layoutData = layoutsOrHeld\(ws, data\); if \(!layoutData\) (?:break|return);/g) || []).length === 5 && !/\n {10}const layoutData = readLayouts\(\);/.test(WSRC) && verdictOfGuard(/type: 'layout-held', op: /.test(WSRC)), '⑪ (e) the five ws layout doors (layout-sync, desktop-create / -delete / -rename / -reorder) read the desktops through ONE guard: held ⇒ `layout-held` by name to the sender, nothing applied (a pin)');
+      ok((WSRC.match(/const layoutData = layoutsOrHeld\(ws, data\); if \(!layoutData\) (?:break|return);/g) || []).length === 6 && !/\n {10}const layoutData = readLayouts\(\);/.test(WSRC) && verdictOfGuard(/type: 'layout-held', op: /.test(WSRC)), '⑪ (e) the six ws layout doors (layout-sync, desktop-create / -delete / -rename / -mute / -reorder) read the desktops through ONE guard: held ⇒ `layout-held` by name to the sender, nothing applied (a pin)');
       // the judge and the text-model client (pins: their refusal comes BEFORE any reservation)
       const DE = fs.readFileSync(path.join(REPO, 'src/server/decision-engine.js'), 'utf8'), TM = fs.readFileSync(path.join(REPO, 'src/server/text-model-client.js'), 'utf8'), MW = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
       const jc = DE.slice(DE.indexOf('async function judgeCall('), DE.indexOf('reserve(use,', DE.indexOf('async function judgeCall(')));

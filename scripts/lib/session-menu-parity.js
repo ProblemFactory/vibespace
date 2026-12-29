@@ -17,6 +17,7 @@ const CARD_TO_WINDOW = Object.freeze({
   'session.fork': { window: 'session.fork' },
   'session.opencodeTerminal': { na: 'a list-side helper: it opens a NEW terminal window in the folder, not an act on this window' },
   'session.toggleStar': { na: 'a list-side helper: it orders the sidebar list' },
+  'session.toggleMute': { window: 'session.toggleMute' },
   'session.toggleArchive': { na: 'a list-side helper: it orders the sidebar list' },
   'session.rename': { window: 'window.renameSession' },
   'session.setStatus': { na: 'a list-side helper: the status chip sits on the list row' },

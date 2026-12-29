@@ -5,8 +5,9 @@ import { t } from './i18n.js';
 import { storedNameWords } from './value-words.js'; // lane ui-language: a default desktop name («Desktop 1») is worded at display, never in storage
 import { switcherForm, TILE_MIN_PX, STRIP_MIN_TILES, OVERFLOW_CHIP_PX, OVERFLOW_CHIP_WARM_PX } from './taskbar-fit.js'; // PURE (lane desktop-small): the switcher folds to ONE button when the desktops crowd the tiles out
 import { sheetRows } from './desktop-switch-sheet.js'; // int358 seam: the compact list's rows = the phone sheet's (PURE desktopRows over ONE input)
-import { desktopDoors, doorItems } from '../desktop-switch.js'; // lane desktop-doors-table: THE desktop doors — one PURE table for every surface
+import { desktopDoors, doorItems, windowSign, loudest } from '../desktop-switch.js'; // lane desktop-doors-table: THE desktop doors — one PURE table for every surface
 import { UI_ICONS } from './icons.js'; // a compact-list row's ⋯ (lane desktop-small r2 ①)
+import { muteBell, muteWords } from './mute-marks.js'; // 主开发 r19459: a muted desktop's struck bell
 import { menuPlace } from './menu-place.js'; // PURE: THE ONE placement — the compact list at its open and after every patch (lane desktop-doors-table r4)
 import { stageRefusalSentence } from './stage-rules.js'; // inc-muly2izg-cks3: the Stage's move refusal, in words (PURE)
 import { mergeDesktopRecord, windowIds, captureForViewport, PHONE_KEEPS } from './desktop-record.js';
@@ -313,6 +314,15 @@ export class DesktopManager {
       this.app.ws.send({ type: 'desktop-rename', desktopId, name });
       this._renderSwitcher();
     }
+  }
+
+  /** MUTE A DESKTOP, OR LET IT SPEAK AGAIN (主开发 r19459, the owner's wish): the mark stands in its record beside its name, for every screen */
+  muteDesktop(desktopId) {
+    if (this._heldRefuse()) return;
+    const desk = this._desktops.find((d) => d.id === desktopId); if (!desk) return;
+    const muted = !desk.muted; if (muted) desk.muted = true; else delete desk.muted;
+    this.app.ws.send({ type: 'desktop-mute', desktopId, muted });
+    this.app.updateTaskbar();
   }
 
   // ── Desktop Switching ──
@@ -1495,7 +1505,7 @@ export class DesktopManager {
 
   _onRemoteDesktopUpdated(msg) {
     if (msg.desktops) {
-      const before = JSON.stringify(this._desktops.map((d) => [d.id, d.name])); // what an open list drew (r2 ①)
+      const before = JSON.stringify(this._desktops.map((d) => [d.id, d.name, !!d.muted])); // what an open list drew (r2 ①)
       const oldIds = new Set(this._desktops.map(d => d.id));
       const newIds = new Set(msg.desktops.map(d => d.id));
       this._desktops = msg.desktops;
@@ -1540,17 +1550,20 @@ export class DesktopManager {
       if (!newIds.has(this._activeId) && this._activeId !== '__stage__' && this._desktops.length > 0) {
         this.switchTo(activeHome || this._desktops[0].id);
       }
-      this._renderSwitcher();
+      if (this._mutesMoved(before)) this.app.updateTaskbar(); else this._renderSwitcher();   // 主开发 r19459: a desktop muted on another screen — its tiles and tabs too (the taskbar's funnel draws the strip as well)
       this._followOpenLists(before);
     }
   }
 
+  /** did another screen mute a desktop, or let it speak again? `before` = the list as it stood ([id, name, muted]) */
+  _mutesMoved(before) { const of = (rows) => rows.filter((r) => r[2]).map((r) => r[0]).sort().join(); return of(JSON.parse(before)) !== of(this._desktops.map((d) => [d.id, d.name, !!d.muted])); }
+
   /** Update desktop metadata from layout-sync message */
   updateFromMeta(desktopMeta) {
     if (!desktopMeta?.length) return;
-    const before = JSON.stringify(this._desktops.map((d) => [d.id, d.name]));
+    const before = JSON.stringify(this._desktops.map((d) => [d.id, d.name, !!d.muted]));
     this._desktops = desktopMeta;
-    this._renderSwitcher();
+    if (this._mutesMoved(before)) this.app.updateTaskbar(); else this._renderSwitcher();
     this._followOpenLists(before);
   }
 
@@ -1562,7 +1575,7 @@ export class DesktopManager {
    *  by row (its `_follow`, r3 ②: r2 rebuilt the whole popover, so the row under the pointer or a held drag was a new node);
    *  the phone's two hear `vs-desktops`. `before` = the list's [id, name] pairs before the change. */
   _followOpenLists(before) {
-    if (JSON.stringify(this._desktops.map((d) => [d.id, d.name])) === before) return;
+    if (JSON.stringify(this._desktops.map((d) => [d.id, d.name, !!d.muted])) === before) return;
     const list = document.querySelector('.desktop-switch-menu'), btn = document.querySelector('#desktop-previews .desktop-switch-compact');
     if (list?._follow && btn) list._follow(); // the same list, its rows patched — a sprung one stays the drag's list, its scroll where it was
     else if (list?._follow) { list.remove(); if (this._springList === list) this._springList = null; } // no compact button (the previews have room again): the list has no home
@@ -1613,10 +1626,10 @@ export class DesktopManager {
     // 2.151.0 class): flashWindow's cross-desktop preview flash sets it and
     // calls _renderSwitcher, but a mere card click changes nothing else, so
     // the digest matched and the flash never painted.
-    const digest = JSON.stringify([this._activeId, this._flashingWinId || 0, !!this.app.stage?.enabled, !!this.app.stage?.isActive, this.app.stage?.enabled ? this.app.stage.slotBounds() : 0, this._desktops.map(d => [d.id, d.name]),
+    const digest = JSON.stringify([this._activeId, this._flashingWinId || 0, !!this.app.stage?.enabled, !!this.app.stage?.isActive, this.app.stage?.enabled ? this.app.stage.slotBounds() : 0, this._desktops.map(d => [d.id, d.name, !!d.muted]),
       [...this.app.wm.windows.values()].map(w => [w._desktopId, w.isMinimized,
         !!w._hiddenByDesktop, !!w._hiddenByStage, !!w._onStage,
-        !!w.element?.classList.contains('window-waiting'),
+        windowSign(w),
         w.gridBounds ? [w.gridBounds.left, w.gridBounds.top, w.gridBounds.width, w.gridBounds.height] : w.element?.style.left]),
       // the held records draw the windows a desktop holds that the page has not built (userW inc-mun7qjmw-iksh)
       [...this._savedStates].map(([k, st]) => [k, (st?.windows || []).map((w) => [w.winId || w.id, w.isMinimized ? 1 : 0, w.gridBounds ? [w.gridBounds.left, w.gridBounds.top, w.gridBounds.width, w.gridBounds.height] : 0])])]);
@@ -1655,9 +1668,9 @@ export class DesktopManager {
             // waiting-blink + find-flash reach the Stage preview too (2.250.0,
             // real report: neither showed here — the desktop loop drew them,
             // this block didn't)
-            const waiting = win.element?.classList.contains('window-waiting');
+            const sign = windowSign(win), waiting = sign === 'blinking';
             const flash = this._flashingWinId === id;
-            r.className = 'desktop-preview-win' + (waiting ? ' desktop-preview-win-waiting' : '') + (flash ? ' desktop-preview-find-flash' : '');
+            r.className = 'desktop-preview-win' + (waiting ? ' desktop-preview-win-waiting' : sign === 'steady' ? ' desktop-preview-win-still' : '') + (flash ? ' desktop-preview-find-flash' : '');
             if (waiting) stageHasWaiting = true;
             r.dataset.winId = id;
             r.style.left = (win.gridBounds.left * 100) + '%';
@@ -1697,8 +1710,8 @@ export class DesktopManager {
       if (desk.id === this._activeId) {
         for (const [id, win] of this.app.wm.windows) {
           if (win._desktopId === desk.id && win.gridBounds && !win._hiddenByDesktop && !win.isMinimized) {
-            const waiting = win.element.classList.contains('window-waiting');
-            winEntries.push({ id, gridBounds: win.gridBounds, waiting });
+            const sign = windowSign(win), waiting = sign === 'blinking';
+            winEntries.push({ id, gridBounds: win.gridBounds, waiting, still: sign === 'steady' });
             if (waiting) deskHasWaiting = true;
           }
         }
@@ -1706,7 +1719,7 @@ export class DesktopManager {
         // Non-active: try live DOM windows first (they exist after first switch)
         for (const [id, win] of this.app.wm.windows) {
           if (win._desktopId === desk.id && win.gridBounds && !win.isMinimized) {
-            const waiting = win.element.classList.contains('window-waiting');
+            const sign = windowSign(win), waiting = sign === 'blinking';
             // A window currently BORROWED by the stage carries the stage
             // SLOT's geometry in its live gridBounds — its home desktop's
             // preview must draw where it actually lives when it returns
@@ -1717,7 +1730,7 @@ export class DesktopManager {
             // first fix read `._stageHomeBounds?.gridBounds` and was a NO-OP
             // (always undefined → slot geometry leaked; second real report).
             const gb = (win._onStage && win._stageHomeBounds) ? win._stageHomeBounds : win.gridBounds;
-            winEntries.push({ id, gridBounds: gb, waiting });
+            winEntries.push({ id, gridBounds: gb, waiting, still: sign === 'steady' });
             if (waiting) deskHasWaiting = true;
           }
         }
@@ -1742,7 +1755,7 @@ export class DesktopManager {
         if (!b) continue;
         const rect = document.createElement('div');
         const flash = this._flashingWinId === entry.id;
-        rect.className = 'desktop-preview-win' + (entry.waiting ? ' desktop-preview-win-waiting' : '') + (flash ? ' desktop-preview-find-flash' : '');
+        rect.className = 'desktop-preview-win' + (entry.waiting ? ' desktop-preview-win-waiting' : entry.still ? ' desktop-preview-win-still' : '') + (flash ? ' desktop-preview-find-flash' : '');
         if (entry.id) rect.dataset.winId = entry.id;
         rect.style.left = (b.left * 100) + '%';
         rect.style.top = (b.top * 100) + '%';
@@ -1773,6 +1786,7 @@ export class DesktopManager {
       const label = document.createElement('div');
       label.className = 'desktop-preview-label';
       label.textContent = storedNameWords('desktop', desk.name, t);
+      if (desk.muted) { label.insertAdjacentHTML('afterbegin', muteBell(muteWords({ by: 'self' }))); wrapper.classList.add('desktop-muted'); }
       wrapper.append(preview, label);
       wrapper.title = this._doorLabel('switch', desk.id); // the tile IS the switch door (lane desktop-doors-table: its words are the table's)
 
@@ -1874,11 +1888,12 @@ export class DesktopManager {
     word.className = 'dsc-btn-name'; pos.className = 'dsc-btn-pos';
     word.textContent = stage?.isActive ? t('Stage') : (desk?.name ? storedNameWords('desktop', desk.name, t) : '');
     if (!stage?.isActive) pos.textContent = i + 1 + '/' + this._desktops.length;
+    if (desk?.muted && !stage?.isActive) btn.insertAdjacentHTML('beforeend', muteBell(muteWords({ by: 'self' })));
     btn.append(word, pos);
     btn.setAttribute('aria-label', stage?.isActive ? t('Stage') : (desk ? this.nameOf(desk) : '') + ' — ' + t('Desktop {k}/{n}', { k: i + 1, n: this._desktops.length }));   // what a screen reader says goes through the door too
     btn.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>');
     btn.title = stage?.isActive ? t('Stage — sessions materialize here with their workspace') : this._doorLabel('switch', desk?.id); // the desktop on show's switch door — the table's words (r2 ④: the fence found it hand-written); the Stage: its tile's words
-    if ([...this.app.wm.windows.values()].some((w) => w._desktopId && w._desktopId !== this._activeId && w.element?.classList.contains('window-waiting'))) btn.classList.add('desktop-switch-waiting');
+    if (loudest([...this.app.wm.windows.values()].filter((w) => w._desktopId && w._desktopId !== this._activeId).map(windowSign)) !== 'none') btn.classList.add('desktop-switch-waiting');
     btn.addEventListener('click', (e) => { e.stopPropagation(); this._openDesktopList(btn); });
     btn.addEventListener('dragover', () => this.dragHover(btn)); // a taskbar tile held here springs the list open too (its rows take the drop)
     btn.addEventListener('dragleave', () => this._springStop()); // r3 ①: off the button before SPRING_MS — nothing springs later
@@ -1978,6 +1993,7 @@ export class DesktopManager {
     const part = (k) => el.querySelector(':scope > .dsc-' + k), why = part('why'), n = part('count');
     part('mark').textContent = r.on ? '\u2713' : '';
     part('name').textContent = storedNameWords('desktop', r.name, t);
+    if (r.desk?.muted) part('name').insertAdjacentHTML('afterbegin', muteBell(muteWords({ by: 'self' })));
     why.textContent = r.why || ''; why.hidden = !r.why;
     n.textContent = r.count == null ? '' : String(r.count); n.hidden = r.count == null; n.title = r.count == null ? '' : t('{n} windows', { n: r.count });
     el.classList.toggle('dsc-gone', !!r.gone);
@@ -2004,6 +2020,7 @@ export class DesktopManager {
     };
     const act = {
       rename: at('rename', () => done(this._startRename(desk))),
+      mute: at('mute', () => done(this.muteDesktop(desk.id))),
       delete: at('delete', () => done(this.deleteDesktop(desk.id))),
       'move-up': at('move-up', (prev) => done(this.reorderDesktop(desk.id, prev.id))),
       'move-down': at('move-down', (prev, next) => done(this.reorderDesktop(next.id, desk.id))),

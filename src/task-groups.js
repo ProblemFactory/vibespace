@@ -3855,6 +3855,7 @@ class TaskGroupManager {
     const ctxChanged = JSON.stringify(this._ctxRows(t)) !== ctxBefore;
     if (patch.color !== undefined) t.color = this._sanitizeColor(patch.color);
     if (patch.pattern !== undefined) t.pattern = this._sanitizePattern(patch.pattern);
+    if (patch.muted !== undefined) { if (patch.muted === true) t.muted = true; else delete t.muted; }   // 主开发 r19459 (the owner's wish): none of its conversations blinks or pops up (src/lib/mute-marks.js); no agent is told of it
     if (patch.injectContext !== undefined) t.injectContext = !!patch.injectContext;
     // Background-job owner-notify tri-state (2.344.0): true/false override the
     // global agents.jobNotify for jobs owned by this group's sessions; null =
@@ -5140,6 +5141,7 @@ class TaskGroupManager {
       ctx: existing ? this._ctxRows(existing) : [],   // lane task-group-context: the table is the store's, never the file's
       ...(existing && Array.isArray(existing.parents) ? { parents: [...existing.parents] } : {}),   // lane lg-group-parents (the U2 read, 5): the lineage too
       ...(existing && TR.isTeam(existing) ? { led: existing.led } : {}),   // row B-5418: a file says nothing of a team
+      ...(existing?.muted === true ? { muted: true } : {}),   // a file says nothing of it: the mark stays
       color: (typeof fm.color === 'string' && fm.color !== 'null' && !/[{};]/.test(fm.color)) ? fm.color.slice(0, 40) : (existing?.color || null),
       createdAt: existing?.createdAt || now,
       updatedAt: now,
@@ -5249,6 +5251,7 @@ class TaskGroupManager {
         ctx: Array.isArray(raw.ctx) ? TC.sanitizeRows(keep.rows(raw.ctx), { selfId: raw.id })
           : TC.rowsFromLegacy({ folders: this._sanitizeFolders(raw.folders), contextDir: (typeof raw.contextDir === 'string' && path.isAbsolute(raw.contextDir)) ? raw.contextDir : null }).rows,
         color: (typeof raw.color === 'string' && !/[{};]/.test(raw.color)) ? raw.color.slice(0, 40) : null,
+        ...(raw.muted === true ? { muted: true } : {}),
         // lane lg-group-parents: healed below, once every group is in (the cap AFTER the filter — the U2 read, 4); a BEARER's import
         // (the U2 read, 7) brings no lineage: an existing group keeps its own, a new one has none
         ...(bearer ? (this._state.tasks[raw.id] && Array.isArray(this._state.tasks[raw.id].parents) ? { parents: [...this._state.tasks[raw.id].parents] } : {})

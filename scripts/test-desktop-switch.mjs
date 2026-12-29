@@ -145,9 +145,9 @@ ok(M.otherDesktopWindows({ desktops: D, activeId: 'd1' }).length === 0 && M.othe
 console.log('⑥ wiring pins');
 {
   const pure = read('src/desktop-switch.js');
-  ok(!/\brequire\(|^\s*import\s/m.test(pure) && verdictOf(/module\.exports = \{ windowWaits, waitingElsewhere, turnWaitStep, turnSeq, TITLES_MAX, DOORS, DOOR_WHY, desktopRows, switchVerdict, rowWords, doorState, otherDesktopWindows, desktopDoors, doorItems, sheetItems, followDesktops \};/.test(pure)), 'src/desktop-switch.js is PURE (imports nothing) and CommonJS (a root src/ module)');
+  ok(!/\brequire\(|^\s*import\s/m.test(pure) && verdictOf(/module\.exports = \{ waitSign, windowSign, loudest, windowWaits, waitingElsewhere, turnWaitStep, turnSeq, TITLES_MAX, DOORS, DOOR_WHY, desktopRows, switchVerdict, rowWords, doorState, otherDesktopWindows, desktopDoors, doorItems, sheetItems, followDesktops \};/.test(pure)), 'src/desktop-switch.js is PURE (imports nothing) and CommonJS (a root src/ module)');
   const sh = read('src/lib/desktop-switch-sheet.js');
-  ok(gateOf(/import \{ desktopRows, switchVerdict, sheetItems, followDesktops, windowWaits, waitingElsewhere \} from '\.\.\/desktop-switch\.js';/.test(sh)) && gateOf(/const desktops = drawn \? followDesktops\(\{ drawn, desktops: dm\.desktops \}\) : dm\.desktops;/.test(sh)) && gateOf(/return desktopRows\(\{ desktops, activeId: dm\.activeDesktopId, windowsByDesktop, heldByDesktop \}\);/.test(sh)) && gateOf(/const items = sheetItems\(rows, \{ t \}\)\.map\(\(s\) => \(s\.door === 'new'/.test(sh)) && !/rowWords/.test(sh),
+  ok(gateOf(/import \{ desktopRows, switchVerdict, sheetItems, followDesktops, windowSign, loudest, waitingElsewhere \} from '\.\.\/desktop-switch\.js';/.test(sh)) && gateOf(/const desktops = drawn \? followDesktops\(\{ drawn, desktops: dm\.desktops \}\) : dm\.desktops;/.test(sh)) && gateOf(/return desktopRows\(\{ desktops, activeId: dm\.activeDesktopId, windowsByDesktop, heldByDesktop \}\);/.test(sh)) && gateOf(/const items = sheetItems\(rows, \{ t \}\)\.map\(\(s\) => \(s\.door === 'new'/.test(sh)) && !/rowWords/.test(sh),
     'the sheet reads the model — one count, one set of words (its rows are PURE sheetItems: rowWords + the table\'s doors)');
   ok(gateOf(/const menu = showContextMenu\(/.test(sh)) && gateOf(/menu\.classList\.add\('mobile-sheet'\)/.test(sh)) && !/createModalShell|document\.createElement\('dialog'\)/.test(sh),
     'the sheet is the product\'s own (showContextMenu + the phone\'s .mobile-sheet) — no new component');
@@ -190,7 +190,7 @@ console.log('⑦ §6b guard 10 across a switch — MobileNav._noteShown, run on 
 }
 
 console.log('⑧ desktopDoors — THE desktop doors, one table');
-const IDS = 'switch,rename,delete,move-up,move-down,new';
+const IDS = 'switch,rename,mute,delete,move-up,move-down,new';
 const D4 = [{ id: 'd1', name: 'Desktop 1' }, { id: 'd2', name: 'Desk B' }, { id: 'd3', name: 'Reading' }, { id: 'd4', name: 'Taxes' }];
 const by = (r) => Object.fromEntries(r.map((x) => [x.id, x]));
 {
@@ -203,11 +203,11 @@ const by = (r) => Object.fromEntries(r.map((x) => [x.id, x]));
     'move up shut on the first desktop, move down shut on the last — each with its why', { first: first['move-up'], last: last['move-down'] });
   ok(!only.delete.enabled && only.delete.why === 'Your only desktop — it cannot be deleted' && gateOf(only.rename.enabled) && gateOf(only.switch.enabled) && gateOf(only.new.enabled) && !only['move-up'].enabled && !only['move-down'].enabled,
     'the only desktop: delete shut with its why (never the last desktop), rename / switch / new open', only);
-  ok(gateOf(['switch', 'rename', 'delete', 'move-up', 'move-down'].every((id) => !gone[id].enabled && gone[id].why === '“{name}” is no longer there' && gone[id].params.name === 'Old desk')) && verdictOf(gone.new.enabled),
+  ok(gateOf(['switch', 'rename', 'mute', 'delete', 'move-up', 'move-down'].every((id) => !gone[id].enabled && gone[id].why === '“{name}” is no longer there' && gone[id].params.name === 'Old desk')) && verdictOf(gone.new.enabled),
     'a desktop gone meanwhile (another device): all its doors shut, said by THE NAME ITS ROW SHOWED — never its id (r2 ③: 8c680dcf pinned the id «zz» here); new stays open', gone);
-  ok(gateOf(['switch', 'rename', 'delete', 'move-up', 'move-down'].every((id) => !nameless[id].enabled && nameless[id].why === 'This desktop is no longer there' && nameless[id].params.name === '')) && JSON.stringify(nameless).indexOf('zz') < 0,
+  ok(gateOf(['switch', 'rename', 'mute', 'delete', 'move-up', 'move-down'].every((id) => !nameless[id].enabled && nameless[id].why === 'This desktop is no longer there' && nameless[id].params.name === '')) && JSON.stringify(nameless).indexOf('zz') < 0,
     'r2 ③: no name given — the nameless why; a raw id is never a word in a sentence', nameless.rename);
-  ok(JSON.stringify(mid.rename.dialog) === JSON.stringify({ title: 'Rename Desktop', label: 'Desktop name', confirm: 'Rename', meanwhile: '“{was}” was renamed to “{now}” on another screen meanwhile — your name “{name}” replaces it' }) && verdictOf(['switch', 'delete', 'move-up', 'move-down', 'new'].every((id) => mid[id].dialog === null)),
+  ok(JSON.stringify(mid.rename.dialog) === JSON.stringify({ title: 'Rename Desktop', label: 'Desktop name', confirm: 'Rename', meanwhile: '“{was}” was renamed to “{now}” on another screen meanwhile — your name “{name}” replaces it' }) && verdictOf(['switch', 'mute', 'delete', 'move-up', 'move-down', 'new'].every((id) => mid[id].dialog === null)),
     'r2 ④: the Rename door carries ITS DIALOG\'s words (t() keys) — the dialog reads them from the table (r3 ⑤: and what it says when another screen renamed the desktop meanwhile)', mid.rename);
   ok(mid.rename.label === 'Rename…' && mid.delete.label === 'Delete' && gateOf(mid.delete.danger) && mid['move-up'].label === 'Move up' && mid['move-down'].label === 'Move down' && mid.new.label === 'New desktop' && mid.switch.label === 'Switch desktop — {name}' && mid.switch.params.name === 'Desk B',
     'ONE label set: 『Rename…』 (the ellipsis rule — a dialog follows — on the phone too), Delete (danger), Move up / Move down, New desktop, the switch door by the desktop\'s name');
@@ -215,22 +215,22 @@ const by = (r) => Object.fromEntries(r.map((x) => [x.id, x]));
   ok(verdictOf(worlds.every((w) => [false, true].every((order) => strip(M.desktopDoors({ ...w, order, tier: 'desk' })) === strip(M.desktopDoors({ ...w, order, tier: 'phone' }))))),
     'the tier changes only HOW a door is drawn — never its label, its rule, its why');
   const draw = (o) => M.desktopDoors(o).map((r) => r.draw).join();
-  ok(draw({ desk: 'd2', desktops: D4, tier: 'desk' }) === 'row,item,item,drag,drag,row' && draw({ desk: 'd2', desktops: D4, tier: 'desk', order: true }) === 'row,item,item,item,item,row',
+  ok(draw({ desk: 'd2', desktops: D4, tier: 'desk' }) === 'row,item,item,item,drag,drag,row' && draw({ desk: 'd2', desktops: D4, tier: 'desk', order: true }) === 'row,item,item,item,item,item,row',
     'desk: the preview tile reorders by its DRAG (order false), a compact-list row by its menu items (order true); the tile / row itself and the «+» are rows');
-  ok(draw({ desk: 'd1', desktops: D4, tier: 'desk', order: true }) === 'row,item,item,off,item,row' && draw({ desk: 'd1', desktops: D4.slice(0, 1), tier: 'desk', order: true }) === 'row,item,off,off,off,row',
+  ok(draw({ desk: 'd1', desktops: D4, tier: 'desk', order: true }) === 'row,item,item,item,off,item,row' && draw({ desk: 'd1', desktops: D4.slice(0, 1), tier: 'desk', order: true }) === 'row,item,item,off,off,off,row',
     'desk: a shut door is LEFT OUT of a desk menu (the compact row\'s menu stays what it was)');
   const goneMenu = (order) => M.doorItems(M.desktopDoors({ desk: 'zz', name: 'Old desk', desktops: D4, tier: 'desk', order }), { t: tt });
   const gm = goneMenu(false), gr = goneMenu(true);
-  ok(gm.length > 0 && gm.map((x) => x.id).join() === 'rename,delete' && gr.filter((x) => !x.separator).map((x) => x.id).join() === 'rename,delete,move-up,move-down' && verdictOf([...gm, ...gr].every((x) => x.separator || (!x.enabled && x.why === '“Old desk” is no longer there'))),
+  ok(gm.length > 0 && gm.map((x) => x.id).join() === 'rename,mute,delete' && gr.filter((x) => !x.separator).map((x) => x.id).join() === 'rename,mute,delete,move-up,move-down' && verdictOf([...gm, ...gr].every((x) => x.separator || (!x.enabled && x.why === '“Old desk” is no longer there'))),
     'r2 ①: a desktop NO LONGER THERE on the DESK tier — the preview\'s menu and a compact row\'s are NOT empty: every door greyed with the why that names it (8c680dcf: [] — showContextMenu opened an empty box)', { gm, gr });
-  ok(draw({ desk: 'zz', name: 'Old desk', desktops: D4, tier: 'desk', order: true }) === 'row,item,item,item,item,row' && draw({ desk: 'zz', name: 'Old desk', desktops: D4, tier: 'desk' }) === 'row,item,item,drag,drag,row',
+  ok(draw({ desk: 'zz', name: 'Old desk', desktops: D4, tier: 'desk', order: true }) === 'row,item,item,item,item,item,row' && draw({ desk: 'zz', name: 'Old desk', desktops: D4, tier: 'desk' }) === 'row,item,item,item,drag,drag,row',
     'r2 ①: a desk menu leaves a shut door out only while its desktop is HERE (the first one\'s Move up, the only one\'s Delete) — a gone one\'s are drawn, on every tier');
-  ok(draw({ desk: 'd1', desktops: D4, tier: 'phone' }) === 'row,item,item,item,item,row' && draw({ desk: 'd1', desktops: D4.slice(0, 1), tier: 'phone', order: true }) === 'row,item,item,item,item,row',
+  ok(draw({ desk: 'd1', desktops: D4, tier: 'phone' }) === 'row,item,item,item,item,item,row' && draw({ desk: 'd1', desktops: D4.slice(0, 1), tier: 'phone', order: true }) === 'row,item,item,item,item,item,row',
     'phone: every door drawn, a shut one too (greyed with its why); its order doors are items with or without `order` (a phone has no drag)');
   const it = M.doorItems(M.desktopDoors({ desk: 'd1', desktops: D4, tier: 'phone' }), { t: tt });
-  ok(JSON.stringify(it.map((x) => (x.separator ? '|' : x.id + (x.enabled ? '' : '!' + x.why)))) === JSON.stringify(['rename', 'delete', '|', 'move-up!Already the first desktop', 'move-down']),
+  ok(JSON.stringify(it.map((x) => (x.separator ? '|' : x.id + (x.enabled ? '' : '!' + x.why)))) === JSON.stringify(['rename', 'mute', 'delete', '|', 'move-up!Already the first desktop', 'move-down']),
     'doorItems: the menu doors in order, the order doors after ONE separator, a shut one keeps its why', it);
-  ok(M.doorItems(M.desktopDoors({ desk: 'd1', desktops: D4.slice(0, 1), tier: 'desk', order: true })).map((x) => x.label).join() === 'Rename…' && M.doorItems(null).length === 0,
+  ok(M.doorItems(M.desktopDoors({ desk: 'd1', desktops: D4.slice(0, 1), tier: 'desk', order: true })).map((x) => x.label).join() === 'Rename…,Mute this desktop' && M.doorItems(null).length === 0,
     'doorItems: nothing drawn after the first group ⇒ no separator; junk ⇒ nothing');
   const si = M.sheetItems(rows, { t: tt });
   ok(si.length === rows.length + 1 && gateOf(si.slice(0, -1).every((x, k) => x.door === 'switch' && x.id === rows[k].id && x.title === 'Switch desktop — ' + rows[k].name)) && gateOf(si[1].active) && si[0].sub === 'Q3 decks · shell · refund retry · +1 more' && si[1].sub === 'payments · Files — 1 not opened on this screen yet' && JSON.stringify(si.at(-1)) === '{"door":"new","id":null,"label":"New desktop"}',
@@ -239,7 +239,7 @@ const by = (r) => Object.fromEntries(r.map((x) => [x.id, x]));
   ok(sg.length === 3 && !sg[0].gone && sg[0].count === '0 windows' && JSON.stringify(sg[1]) === JSON.stringify({ door: 'switch', id: 'd9', name: 'Old desk', active: false, count: '', sub: '“Old desk” is no longer there', title: '“Old desk” is no longer there', gone: true }),
     'r2 ①: sheetItems — a row deleted elsewhere while the sheet is open = its switch door SHUT: no count, its why (by the name it showed) on its second line and as its title', sg);
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
-  const keys = [...M.DOORS.map((d) => d.label), ...M.DOORS.flatMap((d) => (d.dialog ? Object.values(d.dialog) : [])), ...Object.values(M.DOOR_WHY)];
+  const keys = [...M.DOORS.map((d) => d.label), ...M.DOORS.map((d) => d.on).filter(Boolean), ...M.DOORS.flatMap((d) => (d.dialog ? Object.values(d.dialog) : [])), ...Object.values(M.DOOR_WHY)];
   const miss = keys.filter((k) => !zh.includes(`  ${JSON.stringify(k)}:`) || !ja.includes(`  ${JSON.stringify(k)}:`));
   ok(miss.length === 0 && gateOf(keys.includes('Rename Desktop')) && verdictOf(keys.includes('Desktop name')), `i18n: every door's label, every word of a door's dialog and every shut door's why is in zh + ja (${keys.length})`, miss);
 }
@@ -312,8 +312,8 @@ console.log('⑨ THE SURFACE CENSUS — every surface draws the table');
   ok(JSON.stringify(sites.sort()) === JSON.stringify([...SITES].sort()), `THE builder's call sites are the four surfaces: the preview (desk), a compact row (desk + order), the sheet and the window switcher's tab (phone) — ${sites.length}`, sites);
   // r2 ④: the fence reads BARE literals too — a door word, or a word of a door's dialog, in a title / label / confirmText /
   // innerText / textContent / placeholder of a surface file, t()-wrapped or not (8c680dcf: the Rename dialog's three)
-  const WORDS = ['Switch desktop — {name}', 'Rename…', 'Rename', 'Rename Desktop', 'Desktop name', '“{was}” was renamed to “{now}” on another screen meanwhile — your name “{name}” replaces it', 'Delete', 'Move up', 'Move down', 'New desktop', 'Add desktop'];
-  const tableWords = [...M.DOORS.map((d) => d.label), ...M.DOORS.flatMap((d) => (d.dialog ? Object.values(d.dialog) : []))];
+  const WORDS = ['Switch desktop — {name}', 'Rename…', 'Rename', 'Rename Desktop', 'Desktop name', '“{was}” was renamed to “{now}” on another screen meanwhile — your name “{name}” replaces it', 'Delete', 'Move up', 'Move down', 'New desktop', 'Add desktop', 'Mute this desktop', 'Unmute this desktop'];
+  const tableWords = [...M.DOORS.map((d) => d.label), ...M.DOORS.map((d) => d.on).filter(Boolean), ...M.DOORS.flatMap((d) => (d.dialog ? Object.values(d.dialog) : []))];
   ok(verdictOf(tableWords.every((w) => WORDS.includes(w))), 'the fence\'s words cover the table\'s (every door\'s label, every word of a door\'s dialog)', tableWords.filter((w) => !WORDS.includes(w)));
   const alt = WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   const FENCE = new RegExp(`\\bt\\((['"\`])(?:${alt})\\1|\\b(?:title|label|confirmText|innerText|textContent|placeholder)\\s*[:=]\\s*(['"\`])(?:${alt})\\2|'Add desktop'`, 'g');
@@ -454,8 +454,8 @@ console.log('⑩ followDesktops — an OPEN list follows a remote change (r2 ①
     'no drawn list (an open the person asked for) = the live list; junk in, nothing thrown');
   const dmSrc = read('src/lib/desktop-manager.js'), sh = read('src/lib/desktop-switch-sheet.js'), mn = read('src/lib/mobile-nav.js');
   const follow = (dmSrc.match(/\n  _followOpenLists\(before\) \{\n[\s\S]*?\n  \}\n/) || [''])[0];
-  ok((dmSrc.match(/this\._renderSwitcher\(\);\n\s*this\._followOpenLists\(before\);/g) || []).length === 2 && (dmSrc.match(/const before = JSON\.stringify\(this\._desktops\.map\(\(d\) => \[d\.id, d\.name\]\)\);/g) || []).length === 2,
-    'the manager redraws the open lists on BOTH roads a remote list arrives by (desktop-updated, the layout-sync meta) — after its own switcher');
+  ok((dmSrc.match(/if \(this\._mutesMoved\(before\)\) this\.app\.updateTaskbar\(\); else this\._renderSwitcher\(\);[^\n]*\n\s*this\._followOpenLists\(before\);/g) || []).length === 2 && (dmSrc.match(/const before = JSON\.stringify\(this\._desktops\.map\(\(d\) => \[d\.id, d\.name, !!d\.muted\]\)\);/g) || []).length === 2,
+    'the manager redraws the open lists on BOTH roads a remote list arrives by (desktop-updated, the layout-sync meta) — after its own switcher (the taskbar\'s funnel draws that one too, where a mute moved)');
   ok(gateOf(/if \(list\?\._follow && btn\) list\._follow\(\);/.test(follow)) && gateOf(/window\.dispatchEvent\(new CustomEvent\('vs-desktops'\)\);/.test(follow)) && gateOf(/menu\._deskRows = rows\.filter\(/.test(dmSrc)) && gateOf(/const now = this\._desktopListRows\(menu\._deskRows\)/.test(dmSrc)) && verdictOf(/el\.classList\.toggle\('dsc-gone', !!r\.gone\);/.test(dmSrc)),
     'the compact list follows from the rows it shows (a gone row greyed) — patched in place, so a sprung one is still THE DRAG\'s list (r3 ②); the phone\'s two are told (vs-desktops)');
   ok(gateOf(/window\.addEventListener\('vs-desktops', \(\) => \{/.test(sh)) && gateOf(/openDesktopSheet\(app, anchor, \{ onSwitch, drawn: rows \}\)/.test(sh)) && gateOf(/\}, \{ signal: ctl\.signal \}\);\n  return menu;/.test(sh)) && gateOf(/el\.classList\.toggle\('mdesk-gone', !!r\.gone\);/.test(sh)) && gateOf(/const desk = dm\.desktops\.find\(\(d\) => d\.id === r\.id\) \|\| \{ id: r\.id, name: r\.name \};/.test(sh)) && !/if \(!desk\) return;/.test(sh),
@@ -596,14 +596,14 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
   const wins = [{ id: 'x', waiting: true }, { id: 'y', waiting: true }, { id: 'z', waiting: false }];
   ok(M.waitingElsewhere({ windows: wins, shownId: 'x' }) === 1 && M.waitingElsewhere({ windows: wins, shownId: 'q' }) === 2 && M.waitingElsewhere({}) === 0,
     'THE CLOSED DOORS count what waits anywhere but ON SHOW — the conversation on show says it itself, never shouted twice');
-  // ONE SEAM: every surface that lists windows reads the fact through windowWaits — none reads the class itself
-  const READERS = { 'src/lib/taskbar.js': 4, 'src/lib/desktop-switch-sheet.js': 2, 'src/lib/mobile-nav.js': 3 };
-  const seam = (srcOf) => Object.entries(READERS).map(([f, min]) => { const x = srcOf(f).replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''); return { f, via: (x.match(/windowWaits\(/g) || []).length, min, raw: (x.match(/contains\(['"]window-waiting['"]\)/g) || []).length }; });
+  // ONE SEAM (主开发 r19459: what a wait SHOWS is one decision, muted or not): every surface that lists windows asks windowSign — none reads the class itself, nor the bare fact
+  const READERS = { 'src/lib/taskbar.js': 4, 'src/lib/desktop-switch-sheet.js': 4, 'src/lib/mobile-nav.js': 4, 'src/lib/desktop-manager.js': 5, 'src/lib/tab-group.js': 2, 'src/lib/window.js': 1 };
+  const seam = (srcOf) => Object.entries(READERS).map(([f, min]) => { const x = srcOf(f).replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''); return { f, via: (x.match(/windowSign(?:\(|\)(?!:))/g) || []).length, min, raw: (x.match(/contains\(['"]window-waiting['"]\)|windowWaits\(/g) || []).length }; });
   const seamOk = (c) => c.every((r) => r.via >= r.min && r.raw === 0);
-  ok(verdictOf(seamOk(seam(read))), 'ONE SEAM shared with the taskbar: the taskbar\'s tiles and lists, the Desktops sheet and the nav read «waiting» only through windowWaits — no second derivation', seam(read));
+  ok(verdictOf(seamOk(seam(read))), 'ONE SEAM shared with the taskbar: the taskbar\'s tiles and lists, the Desktops sheet and the nav the strip, the tabs and the chooser draw a wait only by windowSign — no second derivation', seam(read));
   const mn = read('src/lib/mobile-nav.js'), sh = read('src/lib/desktop-switch-sheet.js'), dmSrc = read('src/lib/desktop-manager.js');
   const door = mn.slice(mn.indexOf('  updateDesktopsDoor() {'), mn.indexOf('\n  }\n', mn.indexOf('  updateDesktopsDoor() {')));
-  ok(gateOf(/_renderSwitcher\(\) \{\n    this\.app\._mobileNav\?\.updateDesktopsDoor\?\.\(\);/.test(dmSrc)) && gateOf(/const waiting = doorWaiting\(this\.app\);/.test(door)) && gateOf(/patchDesktopSheet\(this\.app\);/.test(door)) && gateOf(/this\._patchSwitcherWaiting\(\);/.test(door)) && gateOf(/this\._waitDot\(b, waiting > 0\);/.test(door)) && verdictOf(/this\._paintWaitingMore\(\);/.test(door)),
+  ok(gateOf(/_renderSwitcher\(\) \{\n    this\.app\._mobileNav\?\.updateDesktopsDoor\?\.\(\);/.test(dmSrc)) && gateOf(/const waiting = doorWaiting\(this\.app\);/.test(door)) && gateOf(/patchDesktopSheet\(this\.app\);/.test(door)) && gateOf(/this\._patchSwitcherWaiting\(\);/.test(door)) && gateOf(/this\._waitDot\(b, waiting > 0, b\._door\.sign === 'steady'\);/.test(door)) && verdictOf(/this\._paintWaitingMore\(\);/.test(door)),
     'LIVE on the taskbar\'s own funnel (updateTaskbar → _renderSwitcher → updateDesktopsDoor): the closed door, the ⋯, the open sheet and the open switcher follow every waiting toggle — no second event plumbing');
   const patch = sh.slice(sh.indexOf('export function patchDesktopSheet('), sh.indexOf('\n}\n', sh.indexOf('export function patchDesktopSheet(')));
   ok(!!patch && !/openDesktopSheet\(|innerHTML\s*=|replaceChildren|\.remove\(\)\s*;\s*$/m.test(patch.replace(/chip\.remove\(\)/g, '')) && verdictOf(/el\.classList\.toggle\('mdesk-waiting', on\)/.test(patch)),
@@ -718,7 +718,7 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
   {
     const mn = read('src/lib/mobile-nav.js');
     ok(gateOf(/tab\.onclick = desk\.gone \? [^\n]*this\.switchDesktop\(desk\.id, \{ seeing: true \}\)\.then\(afterSwitch\);/.test(mn)) && gateOf(/switchDesktop\(id, \{ show = null, seeing = false \} = \{\}\)/.test(mn))
-      && gateOf(/land = \(\) => press\(\(\) => this\._showOnDesk\(id, show, seeing\)\);[^\n]*\n\s+return Promise\.resolve\(go\)\.then\(land, land\);/.test(mn)) && verdictOf(/if \(show\) this\._seen\(wantId\); else if \(seeing && windowWaits\(want\)\) this\._seen\(wantId\);/.test(mn)),
+      && gateOf(/land = \(\) => press\(\(\) => this\._showOnDesk\(id, show, seeing\)\);[^\n]*\n\s+return Promise\.resolve\(go\)\.then\(land, land\);/.test(mn)) && verdictOf(/if \(show\) this\._seen\(wantId\); else if \(seeing && windowSign\(want\) !== 'none'\) this\._seen\(wantId\);/.test(mn)),
       'THE SWITCHER\'S DESKTOP TAB (it wore the dot): its landing on the desktop\'s remembered window IS seeing it when that is the waiting conversation (r3 ②; the Chrome leg in test-mobile-gaps #W)');
   }
   // ⑤ PIN THE EXCLUSION — each half on its own: the sheet's rows (sheetRows) and the closed door's count (doorWaiting) never count the one on show
@@ -741,9 +741,9 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
     const real = judge(await loadSheet(sheetSrc));
     ok(verdictOf(real.rowsOk), 'THE SHEET\'S HALF: a desktop\'s roll-up never counts the conversation on show (this desktop: 1 — «here waits» — not 2)', real.rows.map((r) => [r.id, r.waiting, r.titles]));
     ok(verdictOf(real.doorOk), 'THE DOOR\'S HALF: the closed door counts what waits anywhere but on show (3, not 4)', real.door);
-    const mSheet = judge(await loadSheet(sheetSrc.replace('waiting: windowWaits(w) && w.id !== wm.activeWindowId });', 'waiting: windowWaits(w) });')));
+    const mSheet = judge(await loadSheet(sheetSrc.replace("waiting: windowSign(w) !== 'none' && w.id !== wm.activeWindowId,", "waiting: windowSign(w) !== 'none',")));
     ok(!mSheet.rowsOk && verdictOf(mSheet.doorOk), 'RED: the sheet counting the one on show ⇒ the sheet\'s half red by name (the door\'s stands)', mSheet.rows.map((r) => [r.id, r.waiting]));
-    const mDoor = judge(await loadSheet(sheetSrc.replace('waiting: windowWaits(w) })), shownId: wm.activeWindowId }) : 0;', 'waiting: windowWaits(w) })), shownId: null }) : 0;')));
+    const mDoor = judge(await loadSheet(sheetSrc.replace("waiting: windowSign(w) !== 'none' })), shownId: wm.activeWindowId }) : 0;", "waiting: windowSign(w) !== 'none' })), shownId: null }) : 0;")));
     ok(!mDoor.doorOk && verdictOf(mDoor.rowsOk), 'RED: the door counting the one on show ⇒ the door\'s half red by name (the sheet\'s stands)', mDoor.door);
     // ③ THE TAP LANDS WHERE THE ROW SAYS: ONE order (a tab-group guest ranks by its frame's z for the title AND the landing); live facts
     const r2 = real.rows[1];
@@ -755,7 +755,7 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
   // ② a landing through a door that said «it waits» IS seeing it (on this device); ④ ⋯ says the words
   {
     const mn = read('src/lib/mobile-nav.js');
-    ok(gateOf(/if \(show\) this\._seen\(wantId\);/.test(mn)) && gateOf(/item\.addEventListener\('click', \(\) => \{ if \(item\.classList\.contains\('waiting'\)\) this\._seen\(win\.id\); \}\);/.test(mn))
+    ok(gateOf(/if \(show\) this\._seen\(wantId\);/.test(mn)) && gateOf(/item\.addEventListener\('click', \(\) => \{ if \(item\.classList\.contains\('waiting'\) \|\| item\.classList\.contains\('wait-still'\)\) this\._seen\(win\.id\); \}\);/.test(mn))
       && verdictOf(/_seen\(id\) \{[\s\S]{0,260}v\._clearWaiting\(\);[\s\S]{0,120}v\._setWaiting\(false, \{ seen: true \}\);/.test(mn)),
       'REACHING IT THROUGH A DOOR THAT SAID «IT WAITS» IS SEEING IT: the sheet\'s landing and the switcher row\'s tap acknowledge it through the view\'s own road');
     const TC = await import(new URL('../src/lib/title-chips.js', import.meta.url).href);
@@ -766,8 +766,8 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
     ok(gateOf(/const base = more\._name \|\| t\('More'\), title = n \? base \+ ' · ' \+ t\('\{n\} waiting for input', \{ n \}\) : base;/.test(mn))
       && gateOf(/more\.title = loud \? t\('More — Vault locked'\) : t\('More'\); more\._name = more\.title;/.test(mn)) && (mn.match(/t\('More — Vault locked'\)/g) || []).length === 1,
       '⋯ standing in for the folded door SAYS it in its name (its dot is aria-hidden) — after the name the lock pass gave it (ONE site says «More — Vault locked»)');
-    ok(gateOf(/tab\.textContent = desk\.gone \? [^\n]*\n[^\n]*tab\.classList\.add\('waiting'\); this\._waitDot\(tab, true\);/.test(mn))
-      && !/tab\.classList\.add\('waiting'\); this\._waitDot\(tab, true\);[\s\S]{0,600}tab\.textContent = desk\.gone/.test(mn),
+    ok(gateOf(/tab\.textContent = desk\.gone \? [^\n]*\n(?:[^\n]*\n){2}[^\n]*wearSign\(tab, sign\); this\._waitDot\(tab, true, sign === 'steady'\);/.test(mn))
+      && !/wearSign\(tab, sign\); this\._waitDot\(tab, true[\s\S]{0,600}tab\.textContent = desk\.gone/.test(mn),
       'the switcher tab\'s standing dot is drawn AFTER its words (`textContent` wipes children — the first heavy run of #W r2 found the tab dot-less)');
   }
   // RED controls (planted copies): the roll-up dropped ⇒ the roll-up row red; a second derivation in the nav ⇒ the seam red
@@ -778,7 +778,7 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
     const mutant = pure.includes(from) ? rollUp(require(mf)) : { ok: true };
     ok(!mutant.ok, 'RED: the roll-up dropped from desktopRows ⇒ «THE ROLL-UP» red by name', mutant.r ? mutant.r[1] : 'the line was not found');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  const planted = seam((f) => (f === 'src/lib/mobile-nav.js' ? read(f).replace('if (win.id !== wm.activeWindowId && windowWaits(win)) { item.classList.add', "if (win.id !== wm.activeWindowId && win.element.classList.contains('window-waiting')) { item.classList.add") : read(f)));
+  const planted = seam((f) => (f === 'src/lib/mobile-nav.js' ? read(f).replace("const sign = win.id === wm.activeWindowId ? 'none' : windowSign(win);", "const sign = win.element.classList.contains('window-waiting') ? 'blinking' : 'none';") : read(f)));
   ok(!seamOk(planted), 'RED: a second derivation of «waiting» in the nav (its own class read) ⇒ the seam red', planted);
 }
 

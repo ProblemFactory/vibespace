@@ -11,6 +11,8 @@ import { layIn, isFrame, fillFrame } from './window-frame.js'; // row B-b8f0: a 
 import { bornByItself, becomesPersons, shownByPress, heightBack } from './late-focus.js'; // row B-0577: a window nobody opened asks the hub by itself until the person acts in it, or a press shows it
 import { t } from './i18n.js';
 import { saysMark } from './terminal-says-view.js'; // row B-1c52: a terminal's own word in its title bar
+import { windowMark, wearSign } from './mute-marks.js'; // 主开发 r19459: the struck bell and the still point before the title
+import { windowSign, loudest } from '../desktop-switch.js';
 import { showWindowContextMenu, sessionForWin, closeKeepsWord, sayClosedKeepsRunning } from './taskbar.js';
 import { installTabGroupMixin } from './tab-group.js';
 import { windowTypeIcon, windowWords, windowTitle } from './window-types.js';
@@ -2168,7 +2170,20 @@ class WindowManager {
     win._inboxBadge = count ? { count, urgency } : null;
     this._placeInboxBadge(win);
     if (win._tabChain && (win._inboxBadgeKey || '') !== key) this._renderTabBar(win._tabChain);
-    win._inboxBadgeKey = key;
+    const moved = (win._inboxBadgeKey || '') !== key; win._inboxBadgeKey = key;
+    if (moved && win._muted) this._app?.updateTaskbar?.();   // a muted one: its still point is this very item (mute-marks.js sync)
+  }
+
+  /** THE STRUCK BELL AND THE STILL POINT (主开发 r19459, mute-marks.js windowMark): before the title, or before the label of the window's tab; written
+   *  again only when it says something else. A strip that is drawn anew brings its own (_renderTabBar) */
+  placeMute(win) {
+    if (!win) return;
+    const own = win.titleBar.querySelector(':scope > .mute-mark'), tab = win._tabChain ? this.windows.get(win._tabChain.tabs[0])?.titleBar.querySelector(`.tab-item[data-win-id="${win.id}"]`) : null;
+    if (win._tabChain) own?.remove();
+    const had = win._tabChain ? tab?.querySelector(':scope > .mute-mark') : own, fresh = windowMark(win);
+    if ((had ? had.dataset.key : '') === (fresh ? fresh.dataset.key : '')) return;
+    had?.remove(); if (fresh) (win._tabChain ? tab?.querySelector(':scope > .tab-label') : win.titleSpan)?.before(fresh);
+    this._fitChipsSoon(win);
   }
 
   /** A TERMINAL'S OWN WORD (row B-1c52): `says` { is, kind } of the live row → a dot and the word after the title, or the dot alone on the window's
@@ -2179,6 +2194,7 @@ class WindowManager {
     if ((win._saysKey || '') === key) return;
     win._saysKey = key; win._says = says || null;
     this._placeSays(win);
+    if (win._muted) this._app?.updateTaskbar?.();   // …and what a muted terminal asks is its still point
   }
   _placeSays(win) {
     if (!win) return;
@@ -2568,7 +2584,7 @@ class WindowManager {
       item.className = 'overlap-switcher-item';
       // waiting blink — hosts aggregate their grouped tabs (guests skipped above)
       const tabIds = w._tabChain ? w._tabChain.tabs : [w.id];
-      if (tabIds.some(tid => this.windows.get(tid)?.element.classList.contains('window-waiting'))) item.classList.add('waiting');
+      wearSign(item, loudest(tabIds.map((tid) => windowSign(this.windows.get(tid)))));
       const icon = document.createElement('span');
       icon.appendChild(windowListMark(w, { className: 'window-backend-icon' })); // its harness's mark (lane phone-take-photo)
       icon.style.cssText = 'font-size:11px;flex-shrink:0;display:inline-flex;align-items:center';

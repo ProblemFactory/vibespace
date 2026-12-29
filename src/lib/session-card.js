@@ -11,6 +11,7 @@ import { registerCommand, registerMenuItem, menuItems } from './contributions.js
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
 import { shownStateOf, activityOf, waitKeyOf, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
 import { UI_ICONS } from './icons.js';
+import { muteBell, muteWords } from './mute-marks.js'; // 主开发 r19459: a muted conversation's struck bell
 import { shownText } from './record-clear-ui.js'; // "Clear content…": a cleared status reason is worded in this device's language
 import { sessionDisplayName } from '../session-name.js'; // lane session-title-record: THE name ladder
 import { defaultArgsSay } from './mode-args-said.js'; // row B-4492: the default extra args name a permission mode too
@@ -62,7 +63,7 @@ export function paintStateChip(card, s, state) {
     stateChip.dataset.tip = derived
       ? tr('{state} — {activity} (observed by VibeSpace; the agent can set its own state with vibespace-status). Click to set manually.', { state: meta.label, activity: activityOf(shown) || (waiting ? tr('finished, waiting for you') : tr('active')) }) + (declaredWords ? ' · ' + declaredWords : '')
       : declaredWords;
-    stateChip.classList.toggle('sess-state-urgent', st?.urgency === 'urgent');
+    stateChip.classList.toggle('sess-state-urgent', st?.urgency === 'urgent' && !card._muted);   // (a muted one: its colour, never the pulse)
     stateChip.onclick = (e) => { e.stopPropagation(); state._showSessionStatusPopover?.(stateChip, s); };
   }
   return stateChip;
@@ -154,6 +155,8 @@ export function registerSessionCardMenu() {
   // (that is what "Resume in Terminal" / the file explorer already give).
   registerCommand({ id: 'session.opencodeTerminal', title: () => tr('Open terminal in this session'), run: (c) => c.app.openOpencodeTerminal(c.s) });
   registerCommand({ id: 'session.toggleStar', title: (c) => (c.state.isStarred(c.s) ? tr('Unstar') : tr('Star')), run: (c) => c.state.toggleStar(c.s) });
+  // 主开发 r19459 (the owner's wish): no blink and no pop-up when its turn is over; a question keeps its still point and its place in For you. A fork before its first word is still its source
+  registerCommand({ id: 'session.toggleMute', title: (c) => (c.app.mutes?.isMuted(c.s) ? tr('Unmute this conversation') : tr('Mute this conversation')), run: (c) => c.app.mutes.toggle(c.s), when: (c) => !!c.app.mutes && !c.s.early?.fork });
   registerCommand({ id: 'session.toggleArchive', title: (c) => (c.state.isArchived(c.s) ? tr('Unarchive') : tr('Archive')), run: (c) => c.state.toggleArchive(c.s), when: (c) => !c.s.early?.fork });
   registerCommand({ id: 'session.rename', title: () => tr('Rename…'), run: (c) => c.onRename(c.s, c.originalName) });
   registerCommand({ id: 'session.setStatus', title: () => tr('Set status…'), run: (c) => c.state._showSessionStatusPopover?.(c.card, c.s) });
@@ -237,6 +240,7 @@ export function registerSessionCardMenu() {
   // 1_state: star / archive / rename / status / task groups
   registerMenuItem({ menu: M, group: '1_state', order: 0, separator: true });
   registerMenuItem({ menu: M, group: '1_state', order: 10, command: 'session.toggleStar' });
+  registerMenuItem({ menu: M, group: '1_state', order: 15, command: 'session.toggleMute' });
   registerMenuItem({ menu: M, group: '1_state', order: 20, command: 'session.toggleArchive' });
   registerMenuItem({ menu: M, group: '1_state', order: 30, command: 'session.rename' });
   registerMenuItem({ menu: M, group: '1_state', order: 40, command: 'session.setStatus' });
@@ -389,6 +393,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   card._forkName = s.early?.fork ? `webui:${s.webuiId}` : null;   // row B-34bd: what Locate looks for on a waiting fork's card
   card._webuiId = s.webuiId || null; // the live session's id — the sidebar patches the "N waiting" hint in place by it
   card._row = s; // whose it is: a status word is written on it in place (sidebar-status.js)
+  card._muted = !!app.mutes?.quiet(s);   // 主开发 r19459: by its own mark, its Task Group's or its desktop's
   card.draggable = true;
   card.addEventListener('dragstart', (e) => {
     e.dataTransfer.setData('application/x-session-id', s.sessionId);
@@ -442,7 +447,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   card.innerHTML = `<div class="session-card-row">
     <div class="session-card-lines">
       <div class="session-card-main">
-        <span class="session-card-name">${escHtml(displayName)}</span>
+        ${app.mutes?.isMuted(s) ? muteBell(muteWords()) : ''}<span class="session-card-name">${escHtml(displayName)}</span>
         ${agentRoleShort ? `<span class="session-card-badge badge-agent-role" data-tip="${escHtml(agentRoleLabel)}">${escHtml(agentRoleShort)}</span>` : ''}
         ${bill}
         ${s.hostName ? `<span class="session-host-badge" data-tip="Remote session on ${escHtml(s.hostName)}">${escHtml(s.hostName)}</span>` : ''}

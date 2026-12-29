@@ -56,7 +56,8 @@ import { SETTINGS_SCHEMA, registerHarnessSettings, isSettingKey } from './settin
 import { SettingsUI } from './settings-ui.js';
 import { openExternalEditor, closeExternalEditor } from './external-editor.js';
 import { CommandMode } from './command-mode.js';
-import { updateTaskbar as updateTaskbarFn } from './taskbar.js';
+import { updateTaskbar as updateTaskbarFn, sessionForWin } from './taskbar.js';
+import { createMutes } from './mute-marks.js'; // 主开发 r19459 (the owner's wish): a muted conversation, Task Group or desktop
 import { openBrowser as openBrowserFn } from './browser-window.js';
 import { openDesktop as openDesktopFn } from './desktop-window.js';
 import { openDesktopApp as openDesktopAppFn } from './desktop-app-window.js';
@@ -354,6 +355,7 @@ class App {
     this.sessions = new Map();
     this.attachedServerSessions = new Set();
     this.layoutManager = new LayoutManager(this);
+    this.mutes = createMutes(this, { rowOf: (w) => sessionForWin(this, w) });
     this.desktopManager = new DesktopManager(this);
     this.stage = new StageManager(this); // dynamic desktop view (docs/design-dynamic-desktop.md)
     // NOTE: stage.init() (its SyncStore registration) runs AFTER initStateSync
@@ -3009,6 +3011,7 @@ class App {
     const keys = new Set();
     for (const winInfo of this.wm.windows.values()) {
       if (!winInfo.element?.classList?.contains('window-waiting')) continue;
+      if (this.mutes?.hides(winInfo)) continue;   // 主开发 r19459: a muted one whose turn is over shows nothing (waitSign)
       const spec = winInfo._openSpec;
       let backend = spec?.backend || 'claude';
       let bsid = spec?.backendSessionId || null;
@@ -3379,6 +3382,7 @@ class App {
   }
 
   updateTaskbar() {
+    this.mutes?.sync();   // who is muted, and by whom: before anything draws a sign
     updateTaskbarFn(this);
     if (this.desktopManager) this.desktopManager._renderSwitcher();
     // Waiting-blink propagation to tab headers rides the same funnel (every
