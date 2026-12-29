@@ -1621,7 +1621,7 @@ SENTINELS.push(S_LOGIN, S_LOGIN2, S_NL);
     // a site another login holds under the same user ⇒ refused by name (one pair, one login), the item open
     const v = await S.agent(W.SESSION_TOKEN, { words: 'the forum again', purpose: 'p', kind: 'login', hosts: 'https://forum.example.test' });
     const clash = await S.hit(`/api/vault/secret-requests/${v.json.requestId}/answer`, { body: { answer: 'store', useLogin: PICK, username: 'second-user', allow: false } });
-    ok(clash.status >= 400 && clash.json.code === 'login_exists' && verdictOf(openReqs(W).some((i) => i.action.requestId === v.json.requestId)), 'a site whose user is ANOTHER login\'s there ⇒ login_exists by name (merge them instead), the item stays open', clash.json);
+    ok(clash.status >= 400 && clash.json.code === 'login_exists' && verdictOf(openReqs(W).some((i) => i.action.requestId === v.json.requestId)), 'a site whose user is ANOTHER login\'s there ⇒ login_exists by name (that one is deleted first), the item stays open', clash.json);
     await S.hit(`/api/vault/secret-requests/${v.json.requestId}/answer`, { body: { answer: 'deny' } });
     // (主开发 12:17Z, small) A SITE THE LOGIN HOLDS ALREADY: the login as it stands — a DIFFERENT name typed on the card is refused by
     // name (never ignored without a word), the item open; the same name ⇒ stored, and the receipt names the user it signs in with THERE
@@ -1635,8 +1635,8 @@ SENTINELS.push(S_LOGIN, S_LOGIN2, S_NL);
     ok(k.status === 200 && kEdited.status >= 400 && kEdited.json.code === 'login_site_exists' && kEdited.json.there === 'desk-owner' && gateOf(kOpen) && kSame.status === 200 && kSame.json.already === true && kSame.json.joined === true
       && rck.length === 1 && verdictOf(/https:\/\/desk\.example\.test was one of its sites already; it signs in there as desk-owner/.test(rck[0].text)),
       'A SITE THE LOGIN HOLDS ALREADY: a different name typed on the card ⇒ refused by name (login_site_exists, the name it keeps there said), the item open; the same name ⇒ the login as it stands, the receipt naming the user it signs in with THERE', { kEdited: kEdited.json, kSame: kSame.json, rc: rck[0] && rck[0].text });
-    // (主开发 13:02Z (3)) THE LOGIN'S FIRST SITE cannot be removed from it (login_site_first): a different name there is refused with
-    // the ONE door that works — a new login — never «remove that site»
+    // (主开发 13:02Z (3)) THE LOGIN'S FIRST SITE: a different name there is refused with the ONE door that works, on it as on an added
+    // site — a new login — never «remove that site»
     const fs1 = await S.agent(W.OTHER_TOKEN, { words: 'the shop itself', purpose: 'p', kind: 'login', hosts: SITE });
     const fsE = await S.hit(`/api/vault/secret-requests/${fs1.json.requestId}/answer`, { body: { answer: 'store', useLogin: PICK, username: 'someone-else', allow: true } });
     const fsW = String((fsE.json && fsE.json.words) || '');

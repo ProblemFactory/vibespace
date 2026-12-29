@@ -952,12 +952,10 @@ const I_RECV = {
   // lane vault-login: an existing web-login summary's pending kind ('register' | 'change' | null), compared to pick a fixed refusal
   'src/browser-login.js|dup': ['vault entry', 'an existing web-login entry summary\'s `pending` kind (\'register\' | \'change\' | null) compared to choose one of two fixed login_exists sentences — never a record\'s words'],
   // lane login-request-card: one login, several sites — another login's CLEAR name (the vault's names) in login_exists, and the person's own request
-  'src/browser-login.js|other': ['vault entry', 'another web-login entry\'s clear name (web-login:<origin>#<user>, the vault\'s names) named in login_exists so the person can merge the two — never a record\'s words'],
+  'src/browser-login.js|other': ['vault entry', 'another web-login entry\'s clear name (web-login:<origin>#<user>, the vault\'s names) named in login_exists so the person can delete that one first — never a record\'s words'],
   'src/server/browser-logins.js|h': ['vault entry', 'the login that already holds a (site, user) pair — its clear name (web-login:<origin>#<user>, the vault\'s names) named in login_exists at the doors that make a login, so the person changes it at that row — never a record\'s words'],
-  'src/browser-login.js|third.e': ['vault entry', 'a third web-login entry\'s clear name named in the merge\'s login_exists — never a record\'s words'],
   'src/routes/vault.js|req.params': ['caller', 'the name in the address of the person\'s own delete of a web login, handed to the web-login store; what goes on is that store\'s answer'],
   'src/routes/vault.js|a': ['caller', 'what the person\'s page asks before a site is added (its name, site and user: the body of its POST, or the query of an older page\'s GET, row B-fa62) — the login and the site, handed to the web-login store'],
-  'src/routes/vault.js|b': ['caller', 'the request body — the person\'s own login name, site and the name it signs in under there, or the two logins to merge, handed to the web-login store'],
   // ALSO CURED (the train's own red at 7c30f13eb, met by this unit's heavy read — B-225b's page half): the held store's row in its
   // «Start {what} empty?» dialog — `what` = storeWhatOf(file), the store's OWN fixed name (src/lib/store-held.js), never a record's words
   'src/lib/store-held.js|row': ['held store', 'a held store\'s row: `what` is the store\'s own fixed name (storeWhatOf), its file the store\'s file name — never a record\'s words'],

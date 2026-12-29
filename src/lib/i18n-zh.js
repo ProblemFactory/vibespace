@@ -16785,7 +16785,7 @@ export default {
   "The site is on the saved login, but the permission could not be written — allow it in Vault ▸ Web logins ▸ Use for…": "网站已在已保存的登录上，但权限没能写入 — 请在 保险库 ▸ 网站登录 ▸ 用于… 中允许",
   "That site was on the saved login already — the agent may now sign in with it there; VibeSpace never hands it the password": "这个网站本来就在已保存的登录上 — agent 现在可以在那里用它登录；VibeSpace 绝不会把密码交给它",
   "That site was on the saved login already — nothing was changed": "这个网站本来就在已保存的登录上 — 没有任何改动",
-  "{site} is on this login already and signs in there as {user} — to sign in there under another name, remove that site from the login in Vault ▸ Web logins first, or type a new login": "{site} 已在这个登录上，并在那里以 {user} 登录 — 要在那里用别的名字登录，请先在 保险库 ▸ 网站登录 中把这个网站从登录里移除，或填写一个新的登录",
+  "{site} is on this login already and signs in there as {user} — to sign in there under another name, type a new login": "{site} 已在这个登录上，并在那里以 {user} 登录 — 要在那里用别的名字登录，请填写一个新的登录",
   "{who} (except {names})": "{who}（{names} 除外）", // lane login-request-card: the use door's follow-up (主开发 13:02Z) — exceptions said, an owner not running, the first site's one door
   "the conversation that saved it, not running now ({key})": "保存它的对话，当前未运行（{key}）",
   "{site} is this login's own first site and signs in there as {user} — to sign in there under another name, type a new login": "{site} 是这个登录自己的第一个网站，并在那里以 {user} 登录 — 要在那里用别的名字登录，请填写一个新的登录",

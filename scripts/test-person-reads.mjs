@@ -128,14 +128,13 @@ function censusOf(override = {}) {
   return { reads, posts: posted, names: [...hub].sort(), methods: [...methods].sort() };
 }
 
-/** the reads that have no «/read» beside them, each with its reason, and what holds it to that: `own` = it has its POST at its own path; `look` = it asks the second form, and no other; `nobody` = no page asks it (③) */
+/** the reads that have no «/read» beside them, each with its reason, and what holds it to that: `own` = it has its POST at its own path; `look` = it asks the second form, and no other */
 const OTHERWISE = {
   '/api/accounts/:id/key': { own: 'asked by POST at its own path since row B-ee0a, where nothing else is posted; this GET is kept for a page loaded before' },
   '/api/mounts/:id/config': { own: 'the same (row B-ee0a)' },
   '/api/channels/api/proposals/:id/parts/:n': { look: 'a picture: an <img> asks by GET; it goes by the second form, which lets by what carries neither header' },
   '/api/channels/reach-requests/:id': { look: 'the request card: shipped with the second form' },
   '/api/folder-answer': { look: 'what the person answered about a folder, on the page of its conversation: made with the second form (row B-d4c0)' },
-  '/api/vault/web-logins/merge-words': { nobody: 'the words before two logins are made one; the page that comes to ask them asks by POST' },
   ...Object.fromEntries(['leaders', 'places', ':id', ':id/chart', ':id/uses', ':id/told'].map((p) => [`/api/teams/${p}`, { look: 'a look of a team\'s page: the six were made with the second form' }])),
 };
 const { readKeyOf } = await import('../src/lib/shared-gets.js');
@@ -171,7 +170,7 @@ const NOW = censusOf(), TWINS = NOW.reads.filter((r) => r.beside === 'read').map
     'a POST at its own path that went': [said(AC, "app.post('/api/accounts/:id/key', revealKeyDoor);", '', 'the key by GET alone'), 'and has none'],
     'a picture that asks the strict form': [said(CH, 'const who = lookVerdict(req); if (!who.ok)', 'const who = personVerdict(req); if (!who.ok)', 'the picture asked strictly'), 'and asks another'],
     'a wrapper of looks that asks the strict form': [said('src/routes/teams.js', 'const v = lookVerdict(req); return v.ok ?', 'const v = personVerdict(req); return v.ok ?', 'the looks asked strictly'), '/api/teams/:id/chart is on the list for the second form, and asks another'],
-    'a read on the list that got its POST': [said(VA, "    app.get('/api/vault/web-logins/merge-words', noStoreL(", "    app.post('/api/vault/web-logins/merge-words/read', noStoreL(person((req) => whyL(logins.mergeWordsFor(String(req.query.keep || ''), String(req.query.other || ''))))));\n    app.get('/api/vault/web-logins/merge-words', noStoreL(", 'the merge\'s words by POST'), 'it leaves the list'],
+    'a read on the list that got its POST': [said('src/routes/teams.js', "  app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));", "  app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));\n  app.post('/api/teams/:id/chart/read', look((id) => teams.chart(id)));", 'a team\'s chart by POST'), 'it leaves the list'],
     'a row of the list whose GET went': [said('src/routes/teams.js', "app.get('/api/teams/:id', look(", "app.get('/api/teams-of/:id', ((x) => x)(", 'the team\'s read unguarded'), 'no GET of that path comes'],
     'a write at «…/read»': [said(AU, AT, `${AT}  app.post('/api/automation/made-up/read', person((req) => engine.revoke(req)));\n`, 'a write under a read\'s name'), 'is no such read'],
   };
@@ -185,7 +184,7 @@ console.log('— ③ the page asks none of them by GET');
   const HOLE = '\u0001', CALLS = new Set(['fetchJson', 'fetch', 'api', 'post']);
   const textOf = (n) => (n.type === 'Literal' && typeof n.value === 'string' ? n.value : n.type === 'TemplateLiteral' ? n.quasis.map((q, i) => (q.value.cooked || '') + (i < n.expressions.length ? HOLE : '')).join('') : n.type === 'BinaryExpression' && n.operator === '+' ? textOf(n.left) + textOf(n.right) : HOLE);
   const methodOf = (init) => { const p = init && init.type === 'ObjectExpression' && init.properties.find((x) => x.type === 'Property' && (x.key.name || x.key.value) === 'method'); return p && p.value.type === 'Literal' ? String(p.value.value).toUpperCase() : init && init.type !== 'ObjectExpression' ? null : 'GET'; };
-  const NOBODY = Object.keys(OTHERWISE).filter((p) => OTHERWISE[p].nobody), shapes = [...TWINS, ...NOBODY].map((p) => [p, new RegExp(`^${p.split('/').map((s) => (s.startsWith(':') ? HOLE : s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/')}(?:\\?.*)?$`, 's')]), heads = [...new Set([...TWINS, ...NOBODY].map((p) => `/${p.split('/').filter((s) => !s.startsWith(':')).pop()}`))];   // the last word of each address that is written out: a file without any of them asks none
+  const shapes = TWINS.map((p) => [p, new RegExp(`^${p.split('/').map((s) => (s.startsWith(':') ? HOLE : s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/')}(?:\\?.*)?$`, 's')]), heads = [...new Set(TWINS.map((p) => `/${p.split('/').filter((s) => !s.startsWith(':')).pop()}`))];   // the last word of each address that is written out: a file without any of them asks none
   /** a file's asks: [the address, a hole where a value stands · the method, null where it is not written there] */
   const asksIn = (text) => { const out = []; walk(parse(text), (n) => { if (n.type !== 'CallExpression' || !n.arguments.length) return; const c = n.callee, name = c.type === 'MemberExpression' && !c.computed ? c.property.name : c.name; if (CALLS.has(name)) out.push([textOf(n.arguments[0]), name === 'post' ? 'POST' : methodOf(n.arguments[1])]); }); return out; };
   const PAGE_ASKS = new Map(), asksOf = (f, override) => { if (override[f] !== undefined) return asksIn(override[f]); if (!PAGE_ASKS.has(f)) PAGE_ASKS.set(f, asksIn(read(f))); return PAGE_ASKS.get(f); };
@@ -195,11 +194,11 @@ console.log('— ③ the page asks none of them by GET');
   } return { gets, posts }; };
   const now = asked();
   ok(now.posts.size >= 14 && now.posts.has('/api/frontends') && now.posts.has('/api/connections/record'), `the scene: ${now.posts.size} of the ${TWINS.length} are asked by POST where a page spells the address whole`, [...now.posts]);
-  ok(now.gets.length === 0, 'no page asks one of them by GET, and what the list says that nobody asks is asked by nobody', now.gets);
+  ok(now.gets.length === 0, 'no page asks one of them by GET', now.gets);
   const F = 'src/lib/vault-window.js', back = asked({ [F]: anchored(read(F), "fetchJson('/api/vault/contents/read', { method: 'POST', headers: revealHeaders() })", "fetchJson('/api/vault/contents', { headers: revealHeaders() })", 'the window\'s list by GET again') });
   const K = 'src/lib/sidebar-mounts.js', key = asked({ [K]: anchored(read(K), "/public-key/read`, { method: 'POST' })", '/public-key`)', 'the key by GET again') });
-  const N = 'src/lib/new-session-form.js', form = asked({ [N]: anchored(read(N), "fetchJson('/api/automation/keys/read', { method: 'POST' })", "fetchJson('/api/automation/keys/read', how)", 'a method kept elsewhere') }), W = 'src/lib/vault-login-row.js', merge = asked({ [W]: anchored(read(W), "fetchJson('/api/vault/web-logins/read', { method: 'POST' })", "fetchJson('/api/vault/web-logins/merge-words?keep=a')", 'the merge\'s words asked') });
-  ok(back.gets.length === 1 && back.gets[0].includes('/api/vault/contents') && key.gets.length === 1 && key.gets[0].includes('/public-key') && form.gets.length === 1 && form.gets[0].includes('not written there') && merge.gets.length === 1 && merge.gets[0].includes('merge-words'),
-    'RED: the Vault window\'s list and a machine\'s key asked by GET again, a method that is not written there, and a page that asks what the list says nobody asks are each named', [back.gets, key.gets, form.gets, merge.gets]);
+  const N = 'src/lib/new-session-form.js', form = asked({ [N]: anchored(read(N), "fetchJson('/api/automation/keys/read', { method: 'POST' })", "fetchJson('/api/automation/keys/read', how)", 'a method kept elsewhere') });
+  ok(back.gets.length === 1 && back.gets[0].includes('/api/vault/contents') && key.gets.length === 1 && key.gets[0].includes('/public-key') && form.gets.length === 1 && form.gets[0].includes('not written there'),
+    'RED: the Vault window\'s list and a machine\'s key asked by GET again, and a method that is not written there, are each named', [back.gets, key.gets, form.gets]);
 }
 report();

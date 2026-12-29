@@ -73,7 +73,7 @@ const STATUS = Object.freeze({
   owner_unread: 503, owner_not_shown: 409,   // row B-f2ad: whether a seed is one the conversation added is not known just now · not shown
   login_no_door: 409, login_totp_unknown: 400, login_site_required: 400, login_one_site: 400, login_words: 400, login_password_lines: 400,   // lane login-request-card: a website login asked for (src/server/vault-paste-door.js)
   login_no_entry: 404, login_not_pending: 409, login_pending_exists: 409, card_changed: 409, // lane vault-login r22/r23: human-only Confirm / Discard of pending web-login slots
-  login_site_exists: 409, login_sites_full: 409, login_site_first: 400, login_site_absent: 404, login_merge_same: 400, login_merge_clash: 409,   // lane login-request-card: one login, several sites (the person's add / remove, the merge)
+  login_site_exists: 409, login_sites_full: 409,   // lane login-request-card: one login, several sites (the person's add)
   job_secrets_answer: 400, job_secrets_busy: 409, job_secrets_gone: 404, job_secrets_not_a_file: 409, job_secrets_unreadable: 422, job_secrets_nothing: 409, job_secrets_leftover: 409, job_secrets_record_unreadable: 409, job_secrets_record_unwritable: 500, job_secrets_record_held: 503, job_secrets_undeletable: 500, job_secrets_value_shape: 422, job_secrets_changed: 409,   // B-ef1b (src/server/job-secrets-door.js)
 });
 const WORDS = Object.freeze({
@@ -166,11 +166,7 @@ const WORDS = Object.freeze({
   login_not_pending: 'that website login has no pending password waiting for your confirmation',
   login_pending_exists: 'that website login already has a pending password — confirm or discard it first',
   login_site_exists: 'that site is on this login already',   // lane login-request-card: one login, several sites — the answer's `why` says which
-  login_sites_full: 'a login keeps at most nine sites — remove one first',
-  login_site_first: 'the first site is the login itself — delete the login instead',
-  login_site_absent: 'that site is not on this login',
-  login_merge_same: 'pick two different logins',
-  login_merge_clash: 'a site is on both logins under two names — remove it from one first',
+  login_sites_full: 'a login keeps at most nine sites',
   card_changed: 'that website login changed after it was shown — nothing was changed; read it again',
   // B-ef1b: the retired job-secrets notice's buttons (src/server/job-secrets-door.js) — the client words them itself (zh / ja)
   job_secrets_answer: 'the answer is move or delete', job_secrets_busy: 'the file is being moved — try again in a moment',
@@ -411,19 +407,13 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     app.delete('/api/vault/web-logins/:name', noStoreL(person(async (req) => whyL(await logins.drop(String(req.params.name || ''), { who: whoL(req) })))));
     app.post('/api/vault/web-logins/grants', noStoreL(person((req) => { const b = bodyL(req); return logins.grant(String(b.name || ''), String(b.scope || ''), String(b.subject || ''), { by: `user:${whoL(req).slice(0, 24)}`, ...(Array.isArray(b.except) ? { except: b.except.map(String) } : {}), base: b.base }); })));   // + «除了» for a group / Everyone; `base`: the stamp of the row its page read (row B-708a)
     app.post('/api/vault/web-logins/ungrant', noStoreL(person((req) => { const b = bodyL(req); return logins.ungrant(String(b.resource || ''), String(b.principal || ''), { by: `user:${whoL(req).slice(0, 24)}` }); })));
-    // lane login-request-card — ONE LOGIN, SEVERAL SITES (the owner 2026-11-17; 主开发 20:05Z): the person adds a site to a login (exactly
-    // the site, an optional name it signs in under there) and removes one where it shows; two logins that are one account merge in
-    // ONE act (the secret never shown). The words before an add say the exact address, its ASCII form, a look-alike, and BY NAME
+    // lane login-request-card — ONE LOGIN, SEVERAL SITES (the owner 2026-11-17; 主开发 20:05Z): the words before the person adds a
+    // site to a login (the add itself: the login card's answer, src/server/vault-paste-door.js) say the exact address, its ASCII form, a look-alike, and BY NAME
     // who may then have it filled there. A refusal keeps its own sentence in `why` (which login, which site).
     const whyL = (r) => (r && r.ok === false && r.error && !r.why ? { ...r, why: r.error } : r);
     const siteWords = (req) => { const a = askedOf(req); return whyL(logins.siteWordsFor(String(a.name || ''), String(a.site || ''), { user: String(a.user || ''), subjects: subjects() })); };
     app.get('/api/vault/web-logins/site-words', noStoreL(person(siteWords)));
     app.post('/api/vault/web-logins/site-words/read', noStoreL(person(siteWords)));   // subjects: every principal NAMED as the Vault window's chips name it (主开发 12:17Z)
-    app.post('/api/vault/web-logins/sites', noStoreL(person((req) => { const b = bodyL(req); return whyL(logins.addSite(String(b.name || ''), { site: String(b.site || ''), user: String(b.user || '') }, { who: whoL(req) })); })));
-    app.post('/api/vault/web-logins/sites/remove', noStoreL(person(async (req) => { const b = bodyL(req); return whyL(await logins.removeSite(String(b.name || ''), String(b.site || ''), { who: whoL(req) })); })));
-    // the merge's words BEFORE the press (主开发 23:01Z, must 2): the sites that join, the two-step code dropped, the owner that loses its fill, who may then have it filled
-    app.get('/api/vault/web-logins/merge-words', noStoreL(person((req) => whyL(logins.mergeWordsFor(String(req.query.keep || ''), String(req.query.other || ''))))));
-    app.post('/api/vault/web-logins/merge', noStoreL(person((req) => { const b = bodyL(req); return whyL(logins.merge(String(b.keep || ''), String(b.other || ''), { who: whoL(req) })); })));
     // lane vault-agent-own: AN AGENT stores a login it holds itself (`vibespace-vault login add <origin> --user <name> --from-file |
     // --stdin [--totp <name>]`) — the password taken OFF the body (never the URL); a `web-login:` entry, provenance agent-typed,
     // owned by the storing conversation (its fill there needs no grant). The answer names the entry — never the password.

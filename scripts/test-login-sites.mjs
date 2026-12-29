@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // test-login-sites — ONE LOGIN, SEVERAL SITES (lane login-request-card; the owner 2026-11-17: «这两个login其实是同一个，似乎没法让agent复用
 // （在已有login上添加新的网站）»; 主开发's word 20:05Z — the shape, Q1–Q3, the hub side on the release). FAST, in-process: the PURE rules
-// (src/browser-login.js — sitesOf / userOnSite / loginResources / addSiteVerdict / removeSiteVerdict / mergeVerdict / siteWords and
-// the fill's verdict over them) and THE STORE (src/server/browser-logins.js addSite / removeSite / merge / siteWordsFor / resolveFill)
-// over a REAL vault engine on scratch data and the grants store in memory. Every law a leg with a red control by mutation:
-// a site added but not on the login's list never fills; a pair of site and user in two logins is refused; the four rows, each with a
-// leg; a merge loses no grant and widens none; the secret never in an audit line; today's one-site logins read as they are.
+// (src/browser-login.js — sitesOf / userOnSite / loginResources / addSiteVerdict / siteWords and the fill's verdict over them) and THE
+// STORE (src/server/browser-logins.js addSite / siteWordsFor / resolveFill / list / drop) over a REAL vault engine on scratch data and
+// the grants store in memory. ① the pure rules · ② the add's verdict · ③ the fill's rule · ④ the store: the add, the fill on an added
+// site, the list, a deleted login's rows, the words before an add, a locked vault · ⑤ the doors. Taking a site off a login and merging
+// two logins are gone: no page was ever built for them. Every law a leg with a red control by mutation: a site added but not on the
+// login's list never fills; a pair of site and user in two logins is refused; the four rows, each with a leg; a site's own row admits
+// the login there and nowhere else; the secret never in an audit line; today's one-site logins read as they are.
 import { landedFile } from './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -52,7 +54,7 @@ console.log('① THE PURE RULES — the sites of a login, the user each signs in
     'A LOOK-ALIKE IS SAID (主开发\'s addition 1): a site under ANOTHER registrable domain than every site of the login names both domains; a host that is not plain ASCII is shown with its ASCII form beside it', { sameDomain, lookalike, puny });
 }
 
-console.log('② THE ADD, THE REMOVE, THE MERGE — PURE verdicts');
+console.log('② THE ADD — the PURE verdict');
 {
   const one = rec();
   const entries = [{ name: BL.entryName(LMS, 'jdoe'), origin: LMS, user: 'jdoe' }, { name: BL.entryName(PORTAL, 'jdoe'), origin: PORTAL, user: 'jdoe' }];
@@ -61,19 +63,12 @@ console.log('② THE ADD, THE REMOVE, THE MERGE — PURE verdicts');
   const shapes = ['https://*.school.test', `${SSO}/login`, 'sso.school.test', `${SSO}?a=1`, 'http://sso.school.test', LMS].map((x) => BL.addSiteVerdict({ rec: one, name: entries[0].name, site: x, entries }));
   ok(gateOf(shapes.every((v) => v.ok === false)) && gateOf(shapes.slice(0, 5).every((v) => v.code === 'login_bad_origin')) && shapes[5].code === 'login_site_exists', 'EXACTLY THE SITE: a pattern, a path, a bare host, a query, plain http off this machine — refused by name; the login\'s own site is no second site', shapes.map((v) => v.code));
   const clash = BL.addSiteVerdict({ rec: one, name: entries[0].name, site: PORTAL, entries });
-  ok(clash.ok === false && clash.code === 'login_exists' && clash.other === entries[1].name, 'A PAIR OF SITE AND USER IN TWO LOGINS IS REFUSED — the other login named (merge them instead)', clash);
+  ok(clash.ok === false && clash.code === 'login_exists' && clash.other === entries[1].name && !/merge|take the site/i.test(clash.error) && /delete that login/.test(clash.error), 'A PAIR OF SITE AND USER IN TWO LOGINS IS REFUSED — the other login named, and what a person can do: nothing that no page has', clash);
   const clashMut = loadMutated('src/browser-login.js', (s) => s.replace("  const other = (entries || []).find((e) => e && e.name !== name && holdsPair(e, o, there));", '  const other = null;')).addSiteVerdict({ rec: one, name: entries[0].name, site: PORTAL, entries });
   ok(clashMut.ok === true, 'RED CONTROL: without the one-pair-one-login rule the same add lands — two logins would answer one site and user', clashMut);
   const full = BL.addSiteVerdict({ rec: rec({ origins: Array.from({ length: 8 }, (_, i) => `https://s${i}.school.test`) }), name: entries[0].name, site: SSO, entries });
-  ok(full.ok === false && full.code === 'login_sites_full', 'a login keeps at most nine sites (the first + eight) — said', full);
-  const rm = BL.removeSiteVerdict(add.record, SSO), rmFirst = BL.removeSiteVerdict(add.record, LMS), rmGone = BL.removeSiteVerdict(add.record, PORTAL);
-  ok(gateOf(rm.ok) && !rm.record.origins && !rm.record.siteUsers && rmFirst.code === 'login_site_first' && rmGone.code === 'login_site_absent', 'the REMOVE takes an added site and its name away; the first site is the login itself; a site not on it is said', { rm: rm.ok, rmFirst, rmGone });
-  const keep = rec(), other = rec({ origin: SSO, username: 'jdoe@school.test', current: { password: 'Other!' + 'y'.repeat(10), source: 'owner', strength: 'unknown', setAt: 2 }, totpName: 'school-2fa', origins: [PORTAL] });
-  const m = BL.mergeVerdict({ keep, keepName: entries[0].name, other, otherName: BL.entryName(SSO, 'jdoe@school.test'), entries: [entries[0], { name: BL.entryName(SSO, 'jdoe@school.test'), origin: SSO, user: 'jdoe@school.test', origins: [PORTAL] }] });
-  ok(gateOf(m.ok) && m.record.current.password === keep.current.password && m.record.origins.join() === `${SSO},${PORTAL}` && m.record.siteUsers[SSO] === 'jdoe@school.test' && m.record.siteUsers[PORTAL] === 'jdoe@school.test' && m.record.totpName === 'school-2fa',
-    'THE MERGE keeps the kept login\'s secret; the other\'s sites join under the name each signs in under; its two-step code comes along when the kept one has none (law 5)', m);
-  const mClash = BL.mergeVerdict({ keep: rec({ origins: [SSO], siteUsers: { [SSO]: 'someone' } }), keepName: entries[0].name, other, otherName: 'x', entries: [] });
-  ok(mClash.ok === false && mClash.code === 'login_merge_clash', 'a site on both logins under two names is refused — removed from one first', mClash);
+  const again = BL.addSiteVerdict({ rec: add.record, name: entries[0].name, site: SSO, user: 'someone', entries });
+  ok(full.ok === false && full.code === 'login_sites_full' && again.ok === false && again.code === 'login_site_exists' && !/remove|merge/i.test(`${full.error} ${again.error}`), 'a login keeps at most nine sites (the first + eight), and a site it has is not added again under another name — each said, and neither tells of an act that no page has', { full, again });
 }
 
 console.log('③ THE FILL\'S RULE — a site not on the login\'s list never fills; the four rows, each with a leg (PURE fillVerdict)');
@@ -84,7 +79,7 @@ console.log('③ THE FILL\'S RULE — a site not on the login\'s list never fill
   const verdict = (FV, tab, spec, rows) => FV({ tabOrigin: tab, spec: BL.parseVaultFillSpec(spec, { tabOrigin: tab }), entries: [L], grantRows: (r) => rows.filter((x) => x.resource === r), facts, vaultState: 'unlocked' });
   const fv = BL.fillVerdict;
   const legs = [
-    ['the LOGIN\'s own row', row(`${LMS}#jdoe`)], ['the SITE\'s own row (what a merged login\'s grants named)', row(`${SSO}#jdoe@school.test`)],
+    ['the LOGIN\'s own row', row(`${LMS}#jdoe`)], ['the SITE\'s own row', row(`${SSO}#jdoe@school.test`)],
     ['«any account on this site»', row(`${SSO}#*`)], ['«any site»', row('*')],
   ];
   for (const [name, r] of legs) {
@@ -97,7 +92,7 @@ console.log('③ THE FILL\'S RULE — a site not on the login\'s list never fill
   const none = verdict(fv, SSO, `${SSO.replace('https://', '')}#jdoe@school.test/password`, []);
   ok(none.ok === false && none.code === 'login_not_granted', 'no row ⇒ refused by name');
   const siteRowOnFirst = verdict(fv, LMS, `${LMS.replace('https://', '')}#jdoe/password`, [row(`${SSO}#jdoe@school.test`)]);
-  ok(siteRowOnFirst.ok === false, 'NONE WIDENED: a site\'s own row (a merged login\'s old grant) never admits the login on its OTHER sites', siteRowOnFirst);
+  ok(siteRowOnFirst.ok === false, 'NONE WIDENED: a site\'s own row never admits the login on its OTHER sites', siteRowOnFirst);
   const offList = verdict(fv, PORTAL, `${PORTAL.replace('https://', '')}#jdoe/password`, [row('*')]);
   const offMut = loadMutated('src/browser-login.js', (s) => s.replace("function userOnSite(e, origin) { const s = sitesOf(e).find((x) => x.origin === origin); return s ? s.user : null; }", 'function userOnSite(e, origin) { const s = sitesOf(e)[0]; return s ? s.user : null; }')).fillVerdict;
   const offR = verdict(offMut, PORTAL, `${PORTAL.replace('https://', '')}#jdoe/password`, [row('*')]);
@@ -114,7 +109,7 @@ console.log('③ THE FILL\'S RULE — a site not on the login\'s list never fill
   ok(verdictOf(nvR.some((x) => x.asItself.ok === true)), 'RED CONTROL: a site match by host text (not the exact origin) fills the login on a near site — the leg above would read it', nvR.map((x) => `${x.t}: ${x.asItself.ok}`));
 }
 
-console.log('④ THE STORE over a REAL vault engine — the add, the fill on the added site, the merge, the remove, the audit lines');
+console.log('④ THE STORE over a REAL vault engine — the add, the fill on the added site, the list, a deleted login\'s rows, the audit lines');
 {
   const VE = require(path.join(REPO, 'src/server/vault-engine.js'));
   const GS = require(path.join(REPO, 'src/server/grants-store.js'));
@@ -124,10 +119,10 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
   const eng = VE.create({ dataDir: DATA, kdf: { N: 1024, r: 8, p: 1 }, log: { log() { }, warn() { }, error() { } }, idleTimer: false });
   const UNLOCK = 'Sites#' + crypto.randomBytes(6).toString('hex');
   await eng.setup(UNLOCK);
-  const world = (mutate = null, { now = null } = {}) => {   // now: the store's clock, injected where a leg orders two writes in time
+  const world = (mutate = null, { rules = null } = {}) => {   // rules: a changed copy of the pure rules (src/browser-login.js) under the store
     const grants = GS.create({ memory: true });
-    const M = mutate ? loadMutated('src/server/browser-logins.js', mutate) : Lm;
-    return { grants, logins: M.create({ vault: eng, grants: () => grants, totpCode: (n) => (n === 'school-2fa' ? { ok: true, code: '482910' } : { ok: false }), forYou: { add() { return null; }, resolve() { }, list() { return []; } }, log: () => { }, ...(now ? { now } : {}) }) };
+    const M = mutate || rules ? loadMutated('src/server/browser-logins.js', mutate || ((s) => s), rules ? (id, base) => (id === '../browser-login.js' ? rules : base(id)) : null) : Lm;
+    return { grants, logins: M.create({ vault: eng, grants: () => grants, totpCode: (n) => (n === 'school-2fa' ? { ok: true, code: '482910' } : { ok: false }), forYou: { add() { return null; }, resolve() { }, list() { return []; } }, log: () => { } }) };
   };
   const PW1 = 'LmsPw!' + crypto.randomBytes(8).toString('hex'), PW2 = 'SsoPw!' + crypto.randomBytes(8).toString('hex');
   const audit = () => (fs.existsSync(landedFile(path.join(DATA, 'vault-audit.jsonl'))) ? fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8') : '');
@@ -143,6 +138,17 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
     w.logins.grant(BL.entryName(SSO, 'jdoe@school.test'), 'this-account', 'session:conv-m');
     return w;
   };
+  // …and that one account as ONE login: the second login deleted (one pair, one login), its site added to the first one under the name
+  // it signs in under there. That site's own row (<site>#<name there>, for conv-m) is written straight into the grants store: no door
+  // writes one for an added site
+  const SSO_ROW = `${SSO}#jdoe@school.test`;
+  const onBoth = (v) => {
+    const d = v.logins.drop(BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
+    const a = v.logins.addSite(BL.entryName(LMS, 'jdoe'), { site: SSO, user: 'jdoe@school.test' }, { who: 'owner' });
+    const g = v.grants.set(BL.DOOR, SSO_ROW, { to: [{ kind: 'conversation', key: 'conv-m' }] }, 'user');
+    if (!(d.ok && a.ok && g.ok)) throw new Error(`NOT FORMED: one login on two sites (${d.code || 'deleted'}, ${a.code || 'added'}, ${g.code || 'granted'})`);
+    return v;
+  };
   const w = await run();
   const words = w.logins.siteWordsFor(BL.entryName(LMS, 'jdoe'), PORTAL);
   ok(gateOf(words.ok) && words.site === PORTAL && !words.lookalike && words.widens.login.length === 1 && verdictOf(GM.principalKey(words.widens.login[0]).includes('conv-a')), 'THE WORDS BEFORE THE PRESS name, by their grants, who may then have the login filled on the new site (Q1 — the grant follows the login)', words);
@@ -155,27 +161,20 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
   ok(gateOf(f1.ok) && f1.value === PW1 && f1.name === BL.entryName(LMS, 'jdoe') && gateOf(fOtp.ok) && fOtp.value === '482910', 'ONE ACCOUNT, TYPED ONCE (law 1): the login fills on its added site with its one secret; the bound two-step code serves that site too (law 5)', { f1: f1.ok ? 'ok' : f1, fOtp: fOtp.ok ? 'ok' : fOtp });
   const fOff = fill(w.logins, 'https://elsewhere.school.test', 'elsewhere.school.test#jdoe/password', 'conv-a');
   ok(fOff.ok === false, 'a site not on the login\'s list fills nothing', fOff);
-  // THE MERGE: the sign-in site's login joins the course site's — its grant row stays on its site
-  const m0 = audit().length;
-  const mg = w.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
-  const mline = audit().slice(m0);
-  const gone = !eng.hasEntry(BL.entryName(SSO, 'jdoe@school.test'));
+  // THE SITE'S OWN ROW: the sign-in site is on the course login, and conv-m was let on that site alone
+  onBoth(w);
   const viaOwn = fill(w.logins, SSO, 'sso.school.test#jdoe@school.test/password', 'conv-m');
   const userThere = fill(w.logins, SSO, 'sso.school.test#jdoe@school.test/user', 'conv-m');
   const notWidened = fill(w.logins, LMS, 'lms.school.test#jdoe/password', 'conv-m');
-  ok(gateOf(mg.ok) && gateOf(gone) && gateOf(/"event":"vault-web-login-merged"/.test(mline)) && !mline.includes(PW1) && !mline.includes(PW2) && gateOf(viaOwn.ok) && viaOwn.value === PW1 && userThere.value === 'jdoe@school.test' && notWidened.ok === false,
-    'A MERGE LOSES NO GRANT AND WIDENS NONE (law 6): the other login is gone, its grant still admits ITS site (the kept secret, the name it signs in under there), never the kept login\'s first site; one audit line, no secret', { mg, gone, viaOwn: viaOwn.ok ? 'ok' : viaOwn, notWidened: notWidened.ok });
-  // THE REMOVE: an added site leaves, and its own row with it (a later login holding that pair must not inherit it)
-  const rmv = w.logins.removeSite(BL.entryName(LMS, 'jdoe'), SSO, { who: 'owner' });
-  const after = fill(w.logins, SSO, 'sso.school.test#jdoe@school.test/password', 'conv-m');
-  ok(gateOf(rmv.ok) && rmv.grantRemoved === `${SSO}#jdoe@school.test` && after.ok === false && verdictOf(/"event":"vault-web-login-site-removed"/.test(audit())), 'THE REMOVE: the site leaves the login and its own grant row goes with it — one audit line', { rmv, after: after.ok });
   const listed = w.logins.list().entries.find((e) => e.name === BL.entryName(LMS, 'jdoe'));
-  ok(gateOf(listed) && gateOf(Array.isArray(listed.sites)) && listed.sites.map((x) => x.origin).join() === PORTAL && !JSON.stringify(listed).includes(PW1), 'the owner\'s list names each login\'s added sites (the row\'s sites line lands on lane cli-update-needs-nothing\'s row) — never a secret', listed && listed.sites);
+  ok(gateOf(listed) && gateOf(Array.isArray(listed.sites)) && listed.sites.map((x) => x.origin).join() === `${PORTAL},${SSO}` && !JSON.stringify(listed).includes(PW1), 'the owner\'s list names each login\'s added sites (the row\'s sites line lands on lane cli-update-needs-nothing\'s row) — never a secret', listed && listed.sites);
   // (last: the red control's world re-makes both logins in the same vault)
-  const wr = await run((s) => s.replace("        const d = vault.secretDrop(otherName);", "        const d = vault.secretDrop(otherName); try { const g = store(); for (const r of [`${BL.parseName(otherName).origin}#${BL.parseName(otherName).user}`]) g.remove(BL.DOOR, r, 'user'); } catch { }"));
-  wr.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
-  const lost = fill(wr.logins, SSO, 'sso.school.test#jdoe@school.test/password', 'conv-m');
-  ok(lost.ok === false, 'RED CONTROL: a merge that takes the other login\'s grant row with it locks out the conversation the person had granted — the leg above would read it', lost);
+  const noOwnRow = loadMutated('src/browser-login.js', (s) => editAnchor(s, "  if (o && here) out.push(`${o}#${here}`);\n", '', 'src/browser-login.js'));
+  const wr = onBoth(await run(null, { rules: noOwnRow }));
+  const lost = fill(wr.logins, SSO, 'sso.school.test#jdoe@school.test/password', 'conv-m'), lmsRow = fill(wr.logins, SSO, 'sso.school.test#jdoe@school.test/password', 'conv-a');
+  ok(gateOf(viaOwn.ok) && viaOwn.value === PW1 && userThere.value === 'jdoe@school.test' && notWidened.ok === false,
+    'A SITE\'S OWN ROW LETS THE LOGIN BE FILLED THERE AND NOWHERE ELSE: with the login\'s one secret, under the name it signs in under there, never on the login\'s first site', { viaOwn: viaOwn.ok ? 'ok' : viaOwn, userThere: userThere.value, notWidened: notWidened.ok });
+  ok(lost.ok === false && lost.code === 'login_not_granted' && lmsRow.ok === true, 'RED CONTROL: a fill that does not ask the site\'s own row refuses the conversation that was let on that site (the login\'s own row still admits) — the leg above would read it', { lost: lost.ok ? 'ok' : lost.code, lmsRow: lmsRow.ok ? 'ok' : lmsRow.code });
 
   // ── the cure (主开发 23:01Z) ──
   // MUST 1 — ONE PAIR, ONE LOGIN AT EVERY DOOR THAT MAKES A LOGIN: the person's add, an agent's add, the save card's new login
@@ -192,112 +191,35 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
   };
   const p1 = await onePair();
   const names1 = [p1.own, p1.agent, p1.card].map((r) => r && r.other);
-  ok(gateOf([p1.own, p1.agent, p1.card].every((r) => r && r.ok === false && r.code === 'login_exists')) && gateOf(names1.every((n) => n === BL.entryName(LMS, 'jdoe'))) && gateOf(/change its password at that login's row/.test(p1.own.error)) && gateOf(/--vault https:\/\/portal\.school\.test#jdoe\/password/.test(p1.agent.error)) && !p1.second && gateOf(p1.fillNow.ok) && p1.fillNow.value === PW1,
+  ok(gateOf([p1.own, p1.agent, p1.card].every((r) => r && r.ok === false && r.code === 'login_exists')) && gateOf(names1.every((n) => n === BL.entryName(LMS, 'jdoe'))) && gateOf(/change its password at that login's row/.test(p1.own.error)) && !/remove/.test(p1.own.error) && gateOf(/--vault https:\/\/portal\.school\.test#jdoe\/password/.test(p1.agent.error)) && !p1.second && gateOf(p1.fillNow.ok) && p1.fillNow.value === PW1,
     'ONE PAIR, ONE LOGIN AT EVERY DOOR (must 1): a pair held as an ADDED site is refused login_exists at the person\'s add, an agent\'s add and the save card — each names the login that holds it (its row is the door; the agent is told the fill); no second login, the fill still types the one secret', { own: p1.own, agent: p1.agent, card: p1.card, second: p1.second });
   const p1r = await onePair((s) => s.replace('  function pairHolder(name, origin, user) {\n    if (vstate() !== \'unlocked\') return null;', '  function pairHolder(name, origin, user) {\n    return null;'));
   ok(p1r.own.ok === true && p1r.second === true, 'RED CONTROL: without the pair rule at those doors a SECOND login is written for a pair the first holds — the leg above would read it', { own: p1r.own, second: p1r.second });
 
-  // MUST 2 — A MERGE NEVER DESTROYS THE ONLY COPY OF A SECRET; and it says what it changes, before the press and in its answer
-  const pend = async (mutate = null) => {
-    const v = await run(mutate);
-    const other = BL.entryName(SSO, 'jdoe@school.test');
-    // the pending value set the way an agent's change sets it: a fill with --generate on the login mints it, sealed before typing
-    const g = v.logins.resolveFill({ tabOrigin: SSO, spec: 'sso.school.test#jdoe@school.test/password', conv: 'conv-m', actor: 'conv-m', facts: { conversationKeys: ['conv-m'] }, generate: true });
-    const pendingNow = (v.logins.list().entries.find((e) => e.name === other) || {}).pending || null;
-    const m = v.logins.merge(BL.entryName(LMS, 'jdoe'), other, { who: 'owner' });
-    return { v, g, pendingNow, m, kept: eng.hasEntry(other) };
-  };
-  const pd = await pend();
-  ok(gateOf(pd.pendingNow) && pd.m.ok === false && pd.m.code === 'login_pending_exists' && gateOf(/confirm or discard it at its row first/.test(pd.m.error)) && verdictOf(pd.kept),
-    'A LOGIN WITH A PENDING VALUE IS NOT MERGED AWAY (must 2 — chosen: refused by name, what to do first said): the other login and its unconfirmed password stay', { pendingNow: pd.pendingNow, m: pd.m, g: pd.g && (pd.g.ok ? 'ok' : pd.g) });
-  const pdr = await pend((s) => s.replace("    if (x.rec.pending) return named('login_pending_exists',", "    if (false) return named('login_pending_exists',"));
-  ok(!pd.pendingNow || (pdr.m.ok === true && pdr.kept === false), 'RED CONTROL: a merge that ignores the pending value drops the only copy of that site\'s new password — the leg above would read it', { m: pdr.m, kept: pdr.kept });
-  // the words: the other's two-step code dropped (both have one), the conversation that stored the other login loses its own fill
-  {
-    const v = await run();
-    eng.secretPut('totp:sso-2fa', 'JBSWY3DPEHPK3PXQ');
-    for (const n of [BL.entryName(SSO, 'jdoe@school.test')]) eng.secretDrop(n);
-    const ag = v.logins.addAgent({ origin: SSO, username: 'jdoe@school.test', password: PW2 }, { owner: 'conv-d', actor: 'conv-d' });
-    const words = v.logins.mergeWordsFor(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'));
-    const mg2 = v.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
-    ok(gateOf(ag.ok) && gateOf(words.ok) && words.ownerLoses === 'conv-d' && words.joined.map((x) => x.origin).join() === SSO && words.widens.login.length === 1 && gateOf(GM.principalKey(words.widens.login[0]).includes('conv-a')) && gateOf(mg2.ok) && mg2.ownerLoses === 'conv-d',
-      'THE MERGE SAYS WHAT IT CHANGES, before the press and in its answer: the sites that join, by name who may then have the kept login filled there (its own row), and the conversation that stored the other login and loses its own fill there', { words, mg2 });
-    const v2 = await run();
-    eng.secretPut('totp:sso-2fa', 'JBSWY3DPEHPK3PXQ');
-    eng.secretDrop(BL.entryName(SSO, 'jdoe@school.test'));
-    v2.logins.addOwn({ origin: SSO, username: 'jdoe@school.test', password: PW2, totpName: 'sso-2fa' }, { who: 'owner' });
-    const w2 = v2.logins.mergeWordsFor(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'));
-    const m3 = v2.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
-    const wr2 = (await run((s) => s.replace("    const dropsTotp = k.rec.totpName && x.rec.totpName && x.rec.totpName !== k.rec.totpName ? x.rec.totpName : null;", '    const dropsTotp = null;'))).logins;
-    eng.secretPut('totp:sso-2fa', 'JBSWY3DPEHPK3PXQ'); eng.secretDrop(BL.entryName(SSO, 'jdoe@school.test'));
-    wr2.addOwn({ origin: SSO, username: 'jdoe@school.test', password: PW2, totpName: 'sso-2fa' }, { who: 'owner' });
-    const w2r = wr2.mergeWordsFor(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'));
-    ok(gateOf(w2.ok) && w2.dropsTotp === 'sso-2fa' && gateOf(m3.ok) && m3.dropsTotp === 'sso-2fa' && !w2.ownerLoses && gateOf(w2r.ok) && !w2r.dropsTotp,
-      'THE TWO-STEP CODE DROPPED when both logins have one is NAMED, before the press and in the answer — RED CONTROL: a plan that does not compare the two says nothing', { w2, m3: { ok: m3.ok, dropsTotp: m3.dropsTotp }, w2r });
-  }
-
   // (a) THE LIST: each login's rows for EVERY site of it, each with the site it belongs to
   {
-    const v = await run();
-    v.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
+    const v = onBoth(await run());
     v.logins.grant(BL.entryName(LMS, 'jdoe'), 'any-account', 'session:conv-q');
     const L = v.logins.list().entries.find((e) => e.name === BL.entryName(LMS, 'jdoe'));
     const keyed = (L.grants || []).map((g) => `${g.site}|${g.resource}`);
-    ok(gateOf(keyed.includes(`${LMS}|${LMS}#jdoe`)) && gateOf(keyed.includes(`${SSO}|${SSO}#jdoe@school.test`)) && verdictOf(keyed.includes(`${LMS}|${LMS}#*`)),
-      '(a) THE LIST answers a login\'s rows for EVERY site of it, each with its site — after a merge the other login\'s kept row is seen (and removable) at the kept login', keyed);
-    const Lr = (await run((s) => s.replace("              ...(o && o.ok && o.rec ? BL.sitesOf(o.rec).slice(1).flatMap((x) => [...rowsAt(`${x.origin}#${BL.userOf(x.user)}`, x.origin), ...rowsAt(`${x.origin}#*`, x.origin)]) : []), ...wild],", '              ...wild],')));
-    Lr.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
+    ok(gateOf(keyed.includes(`${LMS}|${LMS}#jdoe`)) && gateOf(keyed.includes(`${SSO}|${SSO_ROW}`)) && verdictOf(keyed.includes(`${LMS}|${LMS}#*`)),
+      '(a) THE LIST answers a login\'s rows for EVERY site of it, each with its site — an added site\'s own row is seen (and removable) at the login', keyed);
+    const Lr = onBoth(await run((s) => s.replace("              ...(o && o.ok && o.rec ? BL.sitesOf(o.rec).slice(1).flatMap((x) => [...rowsAt(`${x.origin}#${BL.userOf(x.user)}`, x.origin), ...rowsAt(`${x.origin}#*`, x.origin)]) : []), ...wild],", '              ...wild],')));
     const LrE = Lr.logins.list().entries.find((e) => e.name === BL.entryName(LMS, 'jdoe'));
-    ok(!(LrE.grants || []).some((g) => g.resource === `${SSO}#jdoe@school.test`), 'RED CONTROL: a list of the first site\'s rows only hides the merged row that still admits the login — the leg above would read it');
-  }
-
-  // (b) + the remove's real claim: after a remove, a NEW login for that pair inherits nothing; the row goes FIRST
-  {
-    const v = await run();
-    v.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
-    v.logins.removeSite(BL.entryName(LMS, 'jdoe'), SSO, { who: 'owner' });
-    v.logins.addOwn({ origin: SSO, username: 'jdoe@school.test', password: 'Fresh!' + 'q'.repeat(10) }, { who: 'owner' });
-    const inh = fill(v.logins, SSO, 'sso.school.test#jdoe@school.test/password', 'conv-m');
-    const vr = await run((s) => s.replace("        const rr = g.remove(BL.DOOR, res, 'user');", "        const rr = { ok: true };   // the mutant: the site's row is never removed"));
-    vr.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
-    vr.logins.removeSite(BL.entryName(LMS, 'jdoe'), SSO, { who: 'owner' });
-    vr.logins.addOwn({ origin: SSO, username: 'jdoe@school.test', password: 'Fresh!' + 'q'.repeat(10) }, { who: 'owner' });
-    const inhR = fill(vr.logins, SSO, 'sso.school.test#jdoe@school.test/password', 'conv-m');
-    ok(inh.ok === false && inh.code === 'login_not_granted' && inhR.ok === true, 'A REMOVED SITE\'S ROW IS GONE: a NEW login saved later for that pair inherits nothing (the conversation the merged row named is refused) — RED CONTROL: a remove that keeps the row hands the new login\'s secret to it', { inh: inh.ok ? 'ok' : inh.code, inhR: inhR.ok });
-    const src = read('src/server/browser-logins.js');
-    const rmBody = src.slice(src.indexOf('  function removeSite('), src.indexOf('  function mergePlan('));
-    ok(rmBody.indexOf("g.remove(BL.DOOR, res, 'user')") > 0 && rmBody.indexOf("g.remove(BL.DOOR, res, 'user')") < rmBody.indexOf('writeEntry(name,'), '(b) the remove takes the grant row FIRST, then writes the record — a stop between the two can lose a grant, never leave a row a later login inherits');
+    ok(!(LrE.grants || []).some((g) => g.resource === SSO_ROW) && Lr.grants.rowsFor(BL.DOOR, SSO_ROW).length === 1, 'RED CONTROL: a list of the first site\'s rows only hides the added site\'s row that still admits the login — the leg above would read it');
   }
 
   // (d) a dropped login's ADDED-site rows go with it — a new login for that pair inherits nothing
   {
-    const v = await run();
-    v.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
+    const v = onBoth(await run());
     v.logins.drop(BL.entryName(LMS, 'jdoe'), { who: 'owner' });
     v.logins.addOwn({ origin: SSO, username: 'jdoe@school.test', password: 'Fresh!' + 'q'.repeat(10) }, { who: 'owner' });
     const inh = fill(v.logins, SSO, 'sso.school.test#jdoe@school.test/password', 'conv-m');
-    const vr = await run((s) => s.replace("    const own = [`${p.origin}#${p.user}`, ...(ex && ex.ok && ex.rec ? BL.sitesOf(ex.rec).slice(1).map((x) => `${x.origin}#${BL.userOf(x.user)}`) : [])];", '    const own = [`${p.origin}#${p.user}`];'));
-    vr.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
+    const vr = onBoth(await run((s) => s.replace("    const own = [`${p.origin}#${p.user}`, ...(ex && ex.ok && ex.rec ? BL.sitesOf(ex.rec).slice(1).map((x) => `${x.origin}#${BL.userOf(x.user)}`) : [])];", '    const own = [`${p.origin}#${p.user}`];')));
     vr.logins.drop(BL.entryName(LMS, 'jdoe'), { who: 'owner' });
     vr.logins.addOwn({ origin: SSO, username: 'jdoe@school.test', password: 'Fresh!' + 'q'.repeat(10) }, { who: 'owner' });
     const inhR = fill(vr.logins, SSO, 'sso.school.test#jdoe@school.test/password', 'conv-m');
     ok(inh.ok === false && inhR.ok === true, '(d) A DROPPED LOGIN\'S ADDED-SITE ROWS GO WITH IT: a new login for that pair inherits nothing — RED CONTROL: a drop that removes only the first site\'s row hands it on', { inh: inh.ok ? 'ok' : inh.code, inhR: inhR.ok });
-  }
-
-  // (d) a merge whose SECOND write fails leaves both logins as they were (the batch restores the first)
-  {
-    const v = await run();
-    const failing = Object.create(eng); failing.secretDrop = () => ({ ok: false, code: 'not_written', error: 'disk full (test)' });
-    const fl = (mutate) => (mutate ? loadMutated('src/server/browser-logins.js', mutate) : Lm).create({ vault: failing, grants: () => v.grants, forYou: { add() { return null; }, resolve() { }, list() { return []; } }, log: () => { } });
-    const before = v.logins.list().entries.find((e) => e.name === BL.entryName(LMS, 'jdoe'));
-    const mf = fl().merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
-    const afterL = v.logins.list().entries.find((e) => e.name === BL.entryName(LMS, 'jdoe'));
-    const both = eng.hasEntry(BL.entryName(SSO, 'jdoe@school.test')) && !(afterL.sites && afterL.sites.length);
-    const v3 = await run();
-    const mfr = fl((s) => s.replace("        const d = vault.secretDrop(otherName);\n        if (d && d.ok === false) throw Object.assign(new Error(d.error || d.code), { code: d.code || 'not_written' });", "        const d = vault.secretDrop(otherName);")).merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
-    const afterR = v3.logins.list().entries.find((e) => e.name === BL.entryName(LMS, 'jdoe'));
-    ok(mf.ok === false && gateOf(/both logins are as they were/.test(mf.error)) && gateOf(both) && !(before.sites && before.sites.length) && mfr.ok === true && gateOf(afterR.sites) && afterR.sites.length === 1,
-      '(d) A MERGE WHOSE SECOND WRITE FAILS leaves both logins as they were (the kept record restored by the batch) — RED CONTROL: a merge that ignores the failed drop leaves two logins holding one pair', { mf, both, mfr: mfr.ok });
   }
 
   // (c) THE LOCALHOST PRE-PASS (an agent names `localhost:<port>#…` with no scheme) asks the login's FOUR rows on the local site
@@ -305,18 +227,17 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
     const LOCAL = 'http://localhost';   // a login's origin only — no socket, and no port at all (§81 bans a fixed endpoint, also through a name)
     const pre = async (mutate = null) => {
       const v = await run(mutate);
-      v.logins.addOwn({ origin: LOCAL, username: 'jdoe', password: 'Local!' + 'w'.repeat(10) }, { who: 'owner' });
-      v.logins.grant(BL.entryName(LOCAL, 'jdoe'), 'any-account', 'session:conv-l');   // a row on the LOCAL site: http://localhost:<port>#*
-      const mg = v.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(LOCAL, 'jdoe'), { who: 'owner' });
+      const add = v.logins.addSite(BL.entryName(LMS, 'jdoe'), { site: LOCAL }, { who: 'owner' });
+      const row = v.grants.set(BL.DOOR, `${LOCAL}#*`, { to: [{ kind: 'conversation', key: 'conv-l' }] }, 'user');   // a row on the LOCAL site: http://localhost:<port>#*
       const r = v.logins.resolveFill({ skipOrigin: true, spec: 'localhost#jdoe/password', conv: 'conv-l', actor: 'conv-l', facts: { conversationKeys: ['conv-l'] } });
-      return { mg, r };
+      return { formed: add.ok === true && row.ok === true, r };
     };
     const c1 = await pre();
     const c1r = await pre((src) => src.replace("            const its = BL.loginResources(e, there);", "            const its = BL.grantResources(e.origin, e.user);"));   // stale-pins: kept — a red control whose mutant rebuilds the first site's three rows
     const c1t = await pre((src) => src.replace("httpMatches.some((e) => e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal))) ? httpLocal : httpMatches[0].origin;", "httpMatches.some((e) => e.origin === httpLocal) ? httpLocal : httpMatches[0].origin;"));   // stale-pins: kept — a red control whose mutant rebuilds the old rewrite target
-    ok(c1t.r.ok === false, 'RED CONTROL: a rewrite aimed at the matched login\'s FIRST site (not the local site it holds) refuses the fill — the leg below would read it', c1t.r.code);
-    ok(gateOf(c1.mg.ok) && c1.r.ok === true && c1.r.name === BL.entryName(LMS, 'jdoe') && c1r.r.ok === false,
-      '(c) THE LOCALHOST PRE-PASS asks the login\'s four rows on the local site: a merged login\'s row on the local site (http://localhost:<port>) admits it there — RED CONTROL: the first site\'s three rows refuse it', { r: c1.r.ok ? 'ok' : c1.r, red: c1r.r.ok ? 'ok' : c1r.r.code });
+    ok(gateOf(c1t.formed) && c1t.r.ok === false, 'RED CONTROL: a rewrite aimed at the matched login\'s FIRST site (not the local site it holds) refuses the fill — the leg below would read it', c1t.r.code);
+    ok(gateOf(c1.formed) && c1.r.ok === true && c1.r.name === BL.entryName(LMS, 'jdoe') && gateOf(c1r.formed) && c1r.r.ok === false,
+      '(c) THE LOCALHOST PRE-PASS asks the login\'s four rows on the local site: a row on the local site it was given (http://localhost:<port>) admits it there — RED CONTROL: the first site\'s three rows refuse it', { r: c1.r.ok ? 'ok' : c1.r, red: c1r.r.ok ? 'ok' : c1r.r.code });
   }
   // (my adversarial read) A HAND SIGN-IN ON A HELD SITE offers the UPDATE of the login that holds it — or nothing, the same password
   {
@@ -336,48 +257,32 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
     const hiR = await handIn((src) => src.replace("    if (holder) { const hx = open(holder.name); if (hx.ok && hx.rec) { n = holder.name; ex = hx; } }\n", ''));
     ok(hiR.same.same !== true && hiR.upd.update === false && hiR.ans.ok === false && hiR.ans.code === 'login_exists', 'RED CONTROL: an offer that looks only at the exact name files a new-login card for a held pair, and the press is refused — the leg above would read it', { same: hiR.same, ans: hiR.ans });
   }
-  // (my adversarial read) A FAILED ROW REMOVE is read: removeSite refuses, the site and its row stay — never «removed» with the row left
+  // (my adversarial read) A FAILED ROW REMOVE is read: the delete refuses, the login and its rows stay — never «removed» with a row left
   {
     const failRm = async (mutate = null) => {
-      const v = await run();
-      v.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'), { who: 'owner' });
+      const v = onBoth(await run());
       const failing = Object.create(v.grants); failing.remove = () => ({ ok: false, code: 'not_written', error: 'disk full (test)' });
       const st = (mutate ? loadMutated('src/server/browser-logins.js', mutate) : Lm).create({ vault: eng, grants: () => failing, forYou: { add() { return null; }, resolve() { }, list() { return []; } }, log: () => { } });
-      const r = st.removeSite(BL.entryName(LMS, 'jdoe'), SSO, { who: 'owner' });
-      const sites = (v.logins.list().entries.find((e) => e.name === BL.entryName(LMS, 'jdoe')).sites || []).map((x) => x.origin);
-      return { r, onLogin: sites.includes(SSO), rowStays: v.grants.rowsFor(BL.DOOR, `${SSO}#jdoe@school.test`).length > 0 };
+      const r = st.drop(BL.entryName(LMS, 'jdoe'), { who: 'owner' });
+      return { r, stays: eng.hasEntry(BL.entryName(LMS, 'jdoe')), rowStays: v.grants.rowsFor(BL.DOOR, SSO_ROW).length > 0 };
     };
     const fr = await failRm();
-    const frR = await failRm((src) => src.replace("        if (!rr || rr.ok === false) return named((rr && rr.code) || 'not_written',", "        if (false) return named((rr && rr.code) || 'not_written',"));
-    ok(fr.r.ok === false && fr.r.code === 'not_written' && gateOf(fr.onLogin) && gateOf(fr.rowStays) && frR.r.ok === true && !frR.onLogin && verdictOf(frR.rowStays),
-      'A FAILED ROW REMOVE IS READ (the grants store answers {ok:false}, it never throws): the remove refuses and nothing changes — RED CONTROL: a remove that trusts it says «removed», the site gone, its row left for a later login', { fr, frR });
+    const frR = await failRm((src) => src.replace("        if (rr && rr.ok === false) return named(rr.code || 'not_written',", "        if (false) return named(rr.code || 'not_written',"));
+    ok(fr.r.ok === false && fr.r.code === 'not_written' && gateOf(fr.stays) && gateOf(fr.rowStays) && frR.r.ok === true && !frR.stays && verdictOf(frR.rowStays),
+      'A FAILED ROW REMOVE IS READ (the grants store answers {ok:false}, it never throws): the delete of a login refuses and nothing changes — RED CONTROL: a delete that trusts it says «removed», the login gone, its rows left for a later login', { fr, frR });
   }
-  // (my adversarial read) THE KEPT LOGIN must hold a confirmed password: a registration waiting for confirmation is not merged into
-  {
-    const regMerge = async (mutate = null) => {
-      const v = await run(mutate);
-      v.logins.grant(BL.entryName(LMS, 'jdoe'), 'any-site', 'session:conv-n');
-      const g = v.logins.resolveFill({ tabOrigin: PORTAL, spec: 'new:portal.school.test#jdoe/password', generate: true, conv: 'conv-n', actor: 'conv-n', facts: { conversationKeys: ['conv-n'] } });
-      const m = v.logins.merge(BL.entryName(PORTAL, 'jdoe'), BL.entryName(LMS, 'jdoe'), { who: 'owner' });
-      return { g, m, lmsStays: eng.hasEntry(BL.entryName(LMS, 'jdoe')) };
-    };
-    const rm = await regMerge();
-    const rmR = await regMerge((src) => src.replace("    if (!k.rec.current) return named('login_pending_exists',", "    if (false) return named('login_pending_exists',"));
-    ok(gateOf(rm.g.ok) && rm.m.ok === false && rm.m.code === 'login_pending_exists' && gateOf(/no confirmed password yet/.test(rm.m.error)) && gateOf(rm.lmsStays) && rmR.m.ok === true && !rmR.lmsStays,
-      'A REGISTRATION WAITING FOR CONFIRMATION IS NOT THE KEPT LOGIN of a merge (the other\'s confirmed password would go) — refused by name; RED CONTROL: without the check the confirmed login is dropped', { g: rm.g.ok ? 'ok' : rm.g, m: rm.m, red: rmR.m.ok });
-  }
-  // (my adversarial read) THE WORDS NAME THE KEPT LOGIN'S OWNER — the conversation that stored it fills with no grant at all
+  // (my adversarial read) THE WORDS NAME THE LOGIN'S OWNER — the conversation that stored it fills with no grant at all
   {
     const ownerWords = async (mutate = null) => {
       const v = await run(mutate);
       eng.secretDrop(BL.entryName(LMS, 'jdoe'));
       v.logins.addAgent({ origin: LMS, username: 'jdoe', password: PW1 }, { owner: 'conv-o', actor: 'conv-o' });
-      return { mw: v.logins.mergeWordsFor(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test')), sw: v.logins.siteWordsFor(BL.entryName(LMS, 'jdoe'), PORTAL) };
+      return v.logins.siteWordsFor(BL.entryName(LMS, 'jdoe'), PORTAL);
     };
     const ow = await ownerWords();
-    const owR = await ownerWords((src) => src.replace("principalsAt(`${kp.origin}#${kp.user}`), ...(kOwner ? { owner: kOwner } : {}), ...(kBefore ? { ownerBefore: kBefore } : {}) } };", "principalsAt(`${kp.origin}#${kp.user}`) } };"));
-    ok(gateOf(ow.mw.ok) && ow.mw.widens.owner === 'conv-o' && gateOf(ow.sw.ok) && ow.sw.widens.owner === 'conv-o' && gateOf(owR.mw.ok) && owR.mw.widens.owner === undefined,
-      'THE WORDS BEFORE A MERGE AND BEFORE AN ADD name the kept login\'s OWNER (it fills with no grant on every site) — RED CONTROL: a plan that names only the row\'s principals leaves it out', { mw: ow.mw.widens, sw: ow.sw.widens, red: owR.mw.widens });
+    const owR = await ownerWords((src) => editAnchor(src, "...(owner ? { owner, ...(ownerName ? { ownerName } : {}) } : {}), ", '', 'src/server/browser-logins.js'));
+    ok(gateOf(ow.ok) && ow.widens.owner === 'conv-o' && gateOf(owR.ok) && owR.widens.owner === undefined,
+      'THE WORDS BEFORE AN ADD name the login\'s OWNER (it fills with no grant on every site) — RED CONTROL: words that name only the row\'s principals leave it out', { sw: ow.widens, red: owR.widens });
   }
   // (my adversarial read) A LOCKED VAULT cannot read a login's sites: its remove is refused by name (their rows would stay behind)
   {
@@ -501,20 +406,6 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
     real.push(pageId(WIRE)); red.push(pageId(WIRE.replace("webuiId: String(s._webuiId || id) /* lane login-request-card: a grant written under its page id names it too */, ", '')));
     ok(gateOf(real.every(Boolean)) && verdictOf(red.every((x) => x === false)), 'THE PICKER\'S WIRING, PINNED: its own row (ownRowOf), the added site\'s chip (chipSiteOf), the route\'s subjects to site-words, the subjects\' page id — RED CONTROLS: a first-scope match, a chip with no site, a route without the roster, subjects without the page id', { real, red });
   }
-  // (AS IF A MUST) THE MERGE SAYS THE OTHER LOGIN'S PASSWORD IS NOT KEPT, and which of the two was set later — dates only
-  {
-    const pw = async (mutate = null) => {
-      let clock = 1_790_000_000_000;   // the store's clock: the school's change is written a minute after the two logins
-      const v = await run(mutate, { now: () => clock });
-      clock += 60_000;
-      v.logins.addOwn({ origin: SSO, username: 'jdoe@school.test', password: 'Newer!' + 'n'.repeat(12) }, { who: 'owner' });   // the school changed it later
-      return v.logins.mergeWordsFor(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'));
-    };
-    const w1 = await pw();
-    const w1r = await pw((src) => src.replace("...(m.ownerLoses ? { ownerLoses: m.ownerLoses } : {}), otherPassword: m.otherPassword, widens: m.widens };\n  }\n  function merge(", "...(m.ownerLoses ? { ownerLoses: m.ownerLoses } : {}), widens: m.widens };\n  }\n  function merge("));   // stale-pins: kept — a red control whose mutant REBUILDS the words without the password line
-    ok(gateOf(w1.ok) && gateOf(w1.otherPassword) && w1.otherPassword.kept === false && w1.otherPassword.later === 'other' && w1.otherPassword.setAt > w1.otherPassword.keptSetAt && !JSON.stringify(w1).includes('Newer!') && gateOf(w1r.ok) && w1r.otherPassword === undefined,
-      'THE MERGE SAYS, BEFORE THE PRESS, THE OTHER LOGIN\'S PASSWORD IS NOT KEPT and that IT was set later (dates only, no byte shown) — RED CONTROL: words without it', { w1: w1.otherPassword, red: w1r.otherPassword });
-  }
   // (small) a drop that fails AFTER some grant rows went names them — lost permissions are said
   {
     const dropFail = async (mutate = null) => {
@@ -541,12 +432,12 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
     ok(gateOf(o.ok) && o.update === true && gateOf(/one of this login's sites/.test(d.key || '')) && gateOf(d.params) && gateOf(/lms\.school\.test/.test(d.params.sites)) && gateOf(/portal\.school\.test/.test(d.params.sites)) && verdictOf(/every one of them/.test(it.detail || '')),
       'THE SAVE CARD ON A HELD ADDED SITE says the update changes the login\'s ONE password on every one of its sites (named)', { key: d.key, params: d.params });
   }
-  // (d) the four new verbs on a LOCKED vault — refused by name, nothing written
+  // (d) the words before an add and the add on a LOCKED vault — refused by name, nothing written
   {
     const v = await run();
     eng.lock();
-    const r4 = [v.logins.siteWordsFor(BL.entryName(LMS, 'jdoe'), PORTAL), v.logins.addSite(BL.entryName(LMS, 'jdoe'), { site: PORTAL }), v.logins.removeSite(BL.entryName(LMS, 'jdoe'), SSO), v.logins.merge(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test')), v.logins.mergeWordsFor(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test'))];
-    ok(verdictOf(r4.every((r) => r && r.ok === false && r.code === 'vault_locked' && /unlock it, then/.test(r.error))), '(d) THE NEW VERBS ON A LOCKED VAULT (the words, the add, the remove, the merge and its words) refuse vault_locked by name', r4.map((r) => r && r.code));
+    const r2 = [v.logins.siteWordsFor(BL.entryName(LMS, 'jdoe'), PORTAL), v.logins.addSite(BL.entryName(LMS, 'jdoe'), { site: PORTAL })];
+    ok(verdictOf(r2.every((r) => r && r.ok === false && r.code === 'vault_locked' && /unlock it, then/.test(r.error))), '(d) ON A LOCKED VAULT the words before an add and the add refuse vault_locked by name', r2.map((r) => r && r.code));
     await eng.unlock(UNLOCK);
   }
 }
@@ -554,8 +445,8 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
 console.log('⑤ THE DOORS — the person\'s only; the words in three languages are the page side\'s (lane cli-update-needs-nothing\'s row)');
 {
   const routes = read('src/routes/vault.js');
-  ok(verdictOf(["app.get('/api/vault/web-logins/site-words', noStoreL(person(", "app.post('/api/vault/web-logins/sites', noStoreL(person(", "app.post('/api/vault/web-logins/sites/remove', noStoreL(person(", "app.post('/api/vault/web-logins/merge', noStoreL(person("].every((x) => routes.includes(x))),
-    'the add, the remove, the merge and the words before an add are the person\'s doors (THE person verdict — a bearer is refused by name)');
+  ok(verdictOf(["app.get('/api/vault/web-logins/site-words', noStoreL(person(", "app.post('/api/vault/web-logins/site-words/read', noStoreL(person("].every((x) => routes.includes(x)) && !routes.includes('web-logins/sites') && !routes.includes('web-logins/merge')),
+    'the words before an add are the person\'s door, by its two roads (THE person verdict — a bearer is refused by name); no route adds a site (the login card\'s answer does), takes one off or merges two logins');
 }
 
 console.log(fail ? `✗ test-login-sites: ${pass} passed, ${fail} failed` : `ALL PASS (${pass})`);

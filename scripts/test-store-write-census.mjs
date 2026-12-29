@@ -2871,7 +2871,7 @@ console.log('⑱ the vault\'s record (data/vault.json): who may write it, by nam
     'src/routes/vault.js': [6, 'person agent', 'the password set up and changed, the idle lock, an entry\'s kind; an agent\'s mint and put, one a command'],
     'src/server/vault-paste-door.js': [10, 'person', 'a paste card answered, an entry or a file added, exchanged, renamed or deleted in the Vault window'],
     'src/server/vault-totp.js': [3, 'person agent', 'a two-step code added or deleted; one an agent typed in'],
-    'src/server/browser-logins.js': [6, 'person agent', 'a site\'s login saved, confirmed, discarded, merged or removed, and the batch they go by'],
+    'src/server/browser-logins.js': [5, 'person agent', 'a site\'s login saved, confirmed, discarded or removed, and the batch they go by'],
     'src/server/browser-proxy-logins.js': [2, 'person', 'a proxy\'s login saved or removed'],
     'src/server/browser-peer-client.js': [4, 'person once', 'another VibeSpace linked or unlinked; what a link that never came to be left behind'],
     'src/server/automation-engine.js': [5, 'person once', 'an automation key made or revoked; its value taken back behind a refused save, and one that no row names dropped at a load'],

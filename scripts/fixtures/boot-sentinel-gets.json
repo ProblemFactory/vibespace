@@ -350,7 +350,6 @@
   "/api/vault/totp",
   "/api/vault/totp/:name",
   "/api/vault/web-logins",
-  "/api/vault/web-logins/merge-words",
   "/api/vault/web-logins/site-words",
   "/api/vault/proxy-logins",
   "/api/version",

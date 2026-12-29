@@ -70,8 +70,8 @@ const REFUSALS = Object.freeze([
   'login_check_failed',
   'code_paced',
   'target_not_found',
-  // lane login-request-card — one login, several sites: the person's add / remove of a site and the merge of two logins
-  'login_site_exists', 'login_sites_full', 'login_site_first', 'login_site_absent', 'login_merge_same', 'login_merge_clash',
+  // lane login-request-card — one login, several sites: the person's add of a site
+  'login_site_exists', 'login_sites_full',
 ]);
 
 /** Verbs an agent may run while a live vault fill is still unsubmitted on the tab (read verbs stay blocked -> 409 login_fill_live). */
@@ -178,7 +178,7 @@ function scopeOf(resource) { const r = str(resource); if (r === '*') return 'any
 // exactly (an origin: https, or plain http on this machine — never a pattern, a path or a frame); `siteUsers` the name a site signs
 // in under when it is not the login's. The secret slots, their history and the bound two-step code are the login's — every site.
 // THE GRANT FOLLOWS THE LOGIN (主开发 2026-11-17 20:05Z, Q1): the fill on site X of login L asks FOUR rows — L's own row (THE login,
-// every site of it), X's own row for the name X signs in under (what a merged login's grants named — it stays on its site), «any
+// every site of it), X's own row for the name X signs in under (it admits the login on X alone), «any
 // account on X», «any site». A login with one site asks today's three rows: every grant reads as it is.
 /** Every site of a login (a record, or a list entry that carries its sites) → [{origin, user}] — its first site first. `user` = the
  *  name that site signs in under (the user name a fill types there). */
@@ -229,7 +229,7 @@ function siteWords(rec, site, { decode = null } = {}) {
   const lookalike = mine.length && !mine.includes(reg) ? { domain: reg, loginDomains: mine } : null;
   return { site: o, ...(unicode ? { unicode, ascii: host } : {}), ...(lookalike ? { lookalike } : {}) };
 }
-/** THE ADD (the person's, at the login's row — and, later, the approved proposal): `rec` = the login, `site` + an optional name it
+/** THE ADD (the person's, by the card that an agent's request for a login opens): `rec` = the login, `site` + an optional name it
  *  signs in under there, `entries` = every login (each with its sites) for the one-pair-one-login rule. → {ok, record, origin, user}
  *  | a refusal by name. The fence stays: an exact origin, https (or plain http on this machine), never the login's first site twice. */
 function addSiteVerdict({ rec, name = '', site, user = '', entries = [] } = {}) {
@@ -245,49 +245,14 @@ function addSiteVerdict({ rec, name = '', site, user = '', entries = [] } = {}) 
   if (u && !userOf(u)) return no('login_bad_user', 'a user name (no spaces, no #)');
   const there = u || r.username;
   if (o === r.origin) return no('login_site_exists', `${o} is this login's own site already`);
-  if ((r.origins || []).includes(o)) return no('login_site_exists', `${o} is on this login's sites already — remove it first to change the name it signs in under`);
-  if ((r.origins || []).length >= SITES_MAX) return no('login_sites_full', `a login keeps at most ${SITES_MAX + 1} sites — remove one first`);
+  if ((r.origins || []).includes(o)) return no('login_site_exists', `${o} is on this login's sites already`);
+  if ((r.origins || []).length >= SITES_MAX) return no('login_sites_full', `a login keeps at most ${SITES_MAX + 1} sites`);
   const other = (entries || []).find((e) => e && e.name !== name && holdsPair(e, o, there));
-  if (other) return no('login_exists', `${userOf(there)} on ${o} is already the login ${other.name} — merge the two logins instead (one act, the secret never shown)`, { other: other.name });
+  if (other) return no('login_exists', `${userOf(there)} on ${o} is already the login ${other.name}, and one user name on one site belongs to one login. To have it here, delete that login first`, { other: other.name });
   const su = { ...(r.siteUsers || {}) };
   if (u && userOf(u) !== userOf(r.username)) su[o] = u.slice(0, USER_MAX);
   const record = recordOf({ ...r, origins: [...(r.origins || []), o], ...(Object.keys(su).length ? { siteUsers: su } : {}) });
   return record ? { ok: true, record, origin: o, user: there } : no('login_bad_origin', 'that site could not be kept');
-}
-/** THE REMOVE (where a site shows — 主开发 Q3: a wrong pick is undone in one press): an added site leaves; the first stays. */
-function removeSiteVerdict(rec, site) {
-  const r = recordOf(rec);
-  if (!r) return no('login_no_entry', 'that login could not be read from the vault');
-  const o = originOf(site);
-  if (o && o === r.origin) return no('login_site_first', 'the first site is the login itself — delete the login instead');
-  if (!o || !(r.origins || []).includes(o)) return no('login_site_absent', 'that site is not on this login');
-  const origins = r.origins.filter((x) => x !== o);
-  const su = { ...(r.siteUsers || {}) }; delete su[o];
-  const { origins: _o, siteUsers: _s, ...rest } = r; void _o; void _s;
-  const record = recordOf({ ...rest, ...(origins.length ? { origins } : {}), ...(Object.keys(su).length ? { siteUsers: su } : {}) });
-  return record ? { ok: true, record, origin: o } : no('login_no_entry', 'that login could not be kept');
-}
-/** THE MERGE (law 6 — two rows that are one account become one, in ONE act, the secret never shown or compared): `keep` keeps its
- *  secret slots, history, notes and its two-step code (it takes `other`'s code only when it has none); `other`'s sites join — its
- *  first site under the name it signs in under there. `entries` = every login (with sites), for the one-pair-one-login rule. The
- *  caller deletes `other` and LEAVES its grant rows: each names <site>#<user> of a site now on `keep`, admitted there (and only
- *  there) by the fill's second row — none lost, none widened. → {ok, record, joined: [{origin, user}]} | a refusal by name. */
-function mergeVerdict({ keep, keepName = '', other, otherName = '', entries = [] } = {}) {
-  const k = recordOf(keep), x = recordOf(other);
-  if (!k || !x) return no('login_no_entry', 'both logins must be readable from the vault (unlock it)');
-  if (keepName && keepName === otherName) return no('login_merge_same', 'pick two different logins');
-  const have = new Set(sitesOf(k).map((s) => s.origin));
-  const joined = sitesOf(x).filter((s) => !have.has(s.origin) || userOf(userOnSite(k, s.origin)) !== userOf(s.user));
-  const clash = joined.find((s) => have.has(s.origin));
-  if (clash) return no('login_merge_clash', `${clash.origin} is on both logins under two names (${userOf(userOnSite(k, clash.origin))} and ${userOf(clash.user)}) — remove it from one first`);
-  const third = joined.map((s) => ({ s, e: (entries || []).find((e) => e && e.name !== keepName && e.name !== otherName && holdsPair(e, s.origin, s.user)) })).find((t) => t.e);
-  if (third) return no('login_exists', `${userOf(third.s.user)} on ${third.s.origin} is already the login ${third.e.name} — merge that one first`, { other: third.e.name });
-  const origins = [...(k.origins || []), ...joined.map((s) => s.origin)];
-  if (origins.length > SITES_MAX) return no('login_sites_full', `the two logins hold ${origins.length + 1} sites — a login keeps at most ${SITES_MAX + 1}; remove some first`);
-  const su = { ...(k.siteUsers || {}) };
-  for (const s of joined) if (userOf(s.user) !== userOf(k.username)) su[s.origin] = str(s.user).slice(0, USER_MAX);
-  const record = recordOf({ ...k, origins, ...(Object.keys(su).length ? { siteUsers: su } : {}), ...(!k.totpName && x.totpName ? { totpName: x.totpName } : {}) });
-  return record ? { ok: true, record, joined } : no('login_no_entry', 'the merged login could not be kept');
 }
 
 // ── 3-slot record (`current` · `previous` · `pending`) & human-only transitions ──
@@ -1236,7 +1201,7 @@ module.exports = {
   valueShownVerdict, CHECK_TEXT_CAP, CHECK_PIECE_CAP, CHECK_NODE_CAP, credDestinationOk,
   LOCKED, HOLD_TOO_MUCH_TEXT, HOLD_UNKNOWN_TYPED, HOLD_VALUE_SHOWN, HOLD_AWAIT_VAULT, HOLD_ENTRY_GONE, HOLD_WORD_OF_REASON, HOLD_WORDS, HOLD_PHASES, isHoldWord,
   hasExplicitScheme, originOf, hostOf, siteOriginOf, secureOrigin, userOf, entryName, parseName, isEntryName, grantResources, resourceOk, scopeOf,
-  SITES_MAX, sitesOf, userOnSite, holdsPair, loginResources, registrableOf, siteWords, addSiteVerdict, removeSiteVerdict, mergeVerdict,   // one login, several sites
+  SITES_MAX, sitesOf, userOnSite, holdsPair, loginResources, registrableOf, siteWords, addSiteVerdict,   // one login, several sites
   recordOf, textOf, publicOf, resolveSlotValue, scrubSecretsOf, mintEntryGen,
   newRecord, mintChangeRecord, confirmPendingRecord, discardPendingRecord, ownerUpdatedRecord, previousSwappedRecord, totpBoundRecord,
   shouldRemindPending, pendingRemindKey,

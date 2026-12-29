@@ -135,7 +135,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     if (vstate() !== 'unlocked') return null;
     return namesWithSites().find((e) => e && e.name !== name && BL.holdsPair(e, origin, user)) || null;
   }
-  const heldPair = (h, origin, user) => named('login_exists', `${BL.userOf(user)} on ${origin} is already a site of the login ${h.name} — change its password at that login's row in the Vault window (or remove the site there first); nothing was saved`, { other: h.name });
+  const heldPair = (h, origin, user) => named('login_exists', `${BL.userOf(user)} on ${origin} is already a site of the login ${h.name} — change its password at that login's row in the Vault window; nothing was saved`, { other: h.name });
 
   /** THE ONE WRITER of a web-login entry (`vault.secretPut`). Row B-f2ad: the word of who stored it stays while the value changes, and so does when. */
   function writeEntry(name, rec, { actor = undefined, owner = undefined } = {}) {
@@ -895,7 +895,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
               ...(pub.totpName ? { totpName: pub.totpName } : {}),
               ...(BL.sitesOf(o.rec).length > 1 ? { sites: BL.sitesOf(o.rec).slice(1) } : {}),   // one login, several sites: its added sites, each with the name it signs in under
             } : {}),
-            // one login, several sites: the rows for EVERY site of it, each with the site it belongs to (after a merge the kept rows are seen and removable)
+            // one login, several sites: the rows for EVERY site of it, each with the site it belongs to (an added site's own row is seen and removable there)
             grants: [...rowsAt(`${e.origin}#${e.user}`, e.origin), ...rowsAt(`${e.origin}#*`, e.origin),
               ...(o && o.ok && o.rec ? BL.sitesOf(o.rec).slice(1).flatMap((x) => [...rowsAt(`${x.origin}#${BL.userOf(x.user)}`, x.origin), ...rowsAt(`${x.origin}#*`, x.origin)]) : []), ...wild],
             ...(byWhatSubjects ? { byWhat: BL.byWhatOf({ rows: { thisAccount: rawAt(`${e.origin}#${e.user}`), anyAccount: rawAt(`${e.origin}#*`), anySite: rawAt('*') }, subjects: byWhatSubjects }) } : {}),
@@ -1033,7 +1033,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     return { ok: true, name: n, origin: o, user };
   }
 
-  /** B-574d: THE ROWS FIRST means off the DISK first: a name signs in again under the very words of one that went, so the entry (or the site) goes behind the landing of its rows
+  /** B-574d: THE ROWS FIRST means off the DISK first: a name signs in again under the very words of one that went, so the entry goes behind the landing of its rows
    *  (`step`; at once where none of these rows waits for the disk, one that went a moment ago included, else a promise). Not on disk: the rows stay taken away, and are written by themselves; the login is as it was, `said` words it */
   const behindRows = (rows, step, said) => { const word = (w) => (w && w.half ? named('not_written', said, { grantHalf: w.half, grantKept: 'login' }) : w), r = landing(store(), rows, step, { own: true, again: true }); return r && typeof r.then === 'function' ? r.then(word) : word(r); };
   function drop(name, { who = null } = {}) {
@@ -1065,10 +1065,11 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     }, 'the login\'s grant rows are taken away, and not on disk yet (the storage is slow or failing) — the login was not removed: try again');
   }
 
-  // ── ONE LOGIN, SEVERAL SITES (lane login-request-card, the owner 2026-11-17; 主开发 20:05Z): the person's add and remove at the
-  //    login's row, the merge of two logins that are one account — THIS store's writes (writeEntry), each audited, never a secret
-  //    shown, logged or compared. THE GRANT FOLLOWS THE LOGIN: `siteWordsFor` says BY NAME, before the press, who may then have it
-  //    filled on the new site (the login's own row, and by their own rows «any account on that site» / «any site»).
+  // ── ONE LOGIN, SEVERAL SITES (lane login-request-card, the owner 2026-11-17; 主开发 20:05Z): the person's add of a site, by the
+  //    login card (vault-paste-door answerUseLogin) — THIS store's write (writeEntry), audited, never a secret shown or logged. No
+  //    page takes a site off a login or makes two logins one, and nothing here does (主开发 r19333). THE GRANT FOLLOWS THE LOGIN:
+  //    `siteWordsFor` says BY NAME, before the press, who may then have it filled on the new site (the login's own row, and by their
+  //    own rows «any account on that site» / «any site»).
   const principalsAt = (resource) => { const [row] = rowsOf(resource); const pub = row ? GM.publicRow(row) : null; return pub && !pub.unknown ? (pub.to || []) : []; };
   // the same public row's EXCEPTIONS (主开发 13:02Z: «Release crew, except X» — the owner asked for exceptions by name)
   const exceptAt = (resource) => { const [row] = rowsOf(resource); const pub = row ? GM.publicRow(row) : null; return pub && !pub.unknown ? (pub.except || []) : []; };
@@ -1116,91 +1117,6 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     if (!w.ok) return w;
     try { vault.audit?.('vault-web-login-site-added', { why: name, site: v.origin, by: 'human', who: who ? str(who).slice(0, 40) : null }); } catch { /* */ }
     return { ok: true, name, site: v.origin, user: v.user };
-  }
-  function removeSite(name, site, { who = null } = {}) {
-    if (!BL.parseName(name)) return named('not_found', 'no such web login');
-    if (vstate() !== 'unlocked') return named('vault_locked', 'the vault is locked — unlock it, then remove the site');
-    const read = () => { const o = open(name); if (!o.ok) return o; if (!o.rec) return named('not_found', 'no such web login'); const v = BL.removeSiteVerdict(o.rec, site); return v.ok ? { ok: true, v, there: BL.userOnSite(o.rec, BL.originOf(site)) } : v; };
-    const at = read(); if (!at.ok) return at;
-    const { v, there } = at;
-    // the site's own row (a merged login's grants named it) goes with the site — a later login holding that pair must not inherit it.
-    // The ROW FIRST (主开发 23:01Z (b)): a stop between the two writes then leaves a site without its own row (a grant lost, said),
-    // never a row a later login inherits
-    const res = `${v.origin}#${BL.userOf(there)}`;
-    let rowGone = false;
-    return behindRows(() => {
-      try {
-        const g = store();
-        if (g && g.rowsFor(BL.DOOR, res).length) {
-          // the grants store answers a refused write as {ok:false} — it never throws: read its answer
-          const rr = g.remove(BL.DOOR, res, 'user');
-          if (!rr || rr.ok === false) return named((rr && rr.code) || 'not_written', `the site's own grant row ${res} could not be removed (${(rr && rr.error) || 'not written'}) — nothing was changed`);
-          rowGone = true;
-        } else g?.asItStands?.(BL.DOOR, res);
-      } catch (e) { return named('not_written', `the site's own grant row ${res} could not be removed (${e && e.message}) — nothing was changed`); }
-      return { ok: true };
-    }, () => {
-      const is = vstate() === 'unlocked' ? read() : named('vault_locked', 'the vault was locked meanwhile — unlock it, then remove the site');   // the login as it is NOW: somebody may have changed it while the row's write was on its way
-      const w = is.ok ? writeEntry(name, { ...is.v.record, rev: is.v.record.rev + 1 }) : is;
-      if (!w.ok) return rowGone ? { ...w, error: `${w.error || w.code} — the site's own grant row ${res} was removed already; the site stays on the login` } : w;
-      try { vault.audit?.('vault-web-login-site-removed', { why: name, site: v.origin, by: 'human', who: who ? str(who).slice(0, 40) : null }); } catch { /* */ }
-      return { ok: true, name, site: v.origin, ...(rowGone ? { grantRemoved: res } : {}) };
-    }, `the site's own grant row ${res} is taken away, and not on disk yet (the storage is slow or failing) — the site stays on the login: try again`);
-  }
-  /** THE MERGE'S PLAN (主开发 23:01Z, must 2): the verdict, and what it CHANGES — said before the press (mergeWordsFor) and in its answer:
-   *  the sites that join, the other's two-step code dropped when both have one (by name), the other login's own conversation that loses
-   *  its no-grant fill there (an agent stored it), and BY NAME who may then have the kept login filled on the joined sites (its own
-   *  row). A MERGE NEVER DESTROYS THE ONLY COPY OF A SECRET: the other login holding a pending value (a change nobody confirmed —
-   *  maybe the only live copy of that site's password) is refused by name, nothing changed. */
-  function mergePlan(keepName, otherName) {
-    if (!BL.parseName(keepName) || !BL.parseName(otherName)) return named('not_found', 'two web logins by name');
-    if (vstate() !== 'unlocked') return named('vault_locked', 'the vault is locked — unlock it, then merge');
-    const k = open(keepName), x = open(otherName);
-    if (!k.ok) return k;
-    if (!x.ok) return x;
-    if (!k.rec || !x.rec) return named('not_found', 'no such web login');
-    if (x.rec.pending) return named('login_pending_exists', `${otherName} has a password waiting for your confirmation — confirm or discard it at its row first, then merge; nothing was changed`);
-    // the KEPT login must hold a confirmed password: a registration waiting for confirmation would drop the other's confirmed secret
-    if (!k.rec.current) return named('login_pending_exists', `${keepName} has no confirmed password yet (a registration waiting for your confirmation) — confirm it at its row first, then merge; nothing was changed`);
-    const v = BL.mergeVerdict({ keep: k.rec, keepName, other: x.rec, otherName, entries: namesWithSites() });
-    if (!v.ok) return v;
-    const km = metaOf(keepName), xm = metaOf(otherName);
-    const dropsTotp = k.rec.totpName && x.rec.totpName && x.rec.totpName !== k.rec.totpName ? x.rec.totpName : null;
-    const [kOwner, kBefore] = stored.opensTo(km), [xOwner, xBefore] = stored.opensTo(xm);   // row B-f2ad: one conversation that stored both, under two ids it had, loses nothing
-    const losesIt = (id) => (id && ![kOwner, kBefore].includes(id) ? id : null), ownerLoses = losesIt(xOwner), ownerBeforeLoses = losesIt(xBefore);   // whoever the dropped one opens to and the kept one does not, each by itself: one word on both is not enough (the kept one may be of after the copy was made, and then opens to the original alone), nor is one conversation that keeps both (its original, opened again, may lose)
-    const kp = BL.parseName(keepName);
-    // (主开发 10:54Z, as if a must) the other login's password is NOT kept — said before the press and in the answer, with which of
-    // the two was set later: DATES only, no byte compared or shown (a person who keeps the older login loses the newer password)
-    const kAt = Number(k.rec.current && k.rec.current.setAt) || 0, xAt = Number(x.rec.current && x.rec.current.setAt) || 0;
-    const otherPassword = { kept: false, setAt: xAt || null, keptSetAt: kAt || null, later: kAt && xAt ? (xAt > kAt ? 'other' : xAt < kAt ? 'kept' : 'same') : null };
-    return { ok: true, v, k, x, joined: v.joined.map((s) => ({ origin: s.origin, user: s.user })), ...(dropsTotp ? { dropsTotp } : {}), ...(ownerBeforeLoses ? { ownerBeforeLoses } : {}), ...(ownerLoses ? { ownerLoses } : {}), otherPassword,
-      widens: { login: principalsAt(`${kp.origin}#${kp.user}`), ...(kOwner ? { owner: kOwner } : {}), ...(kBefore ? { ownerBefore: kBefore } : {}) } };   // its owner fills with no grant at all
-  }
-  function mergeWordsFor(keepName, otherName) {
-    const m = mergePlan(keepName, otherName);
-    if (!m.ok) return m;
-    return { ok: true, keep: keepName, other: otherName, joined: m.joined, ...(m.dropsTotp ? { dropsTotp: m.dropsTotp } : {}), ...(m.ownerBeforeLoses ? { ownerBeforeLoses: m.ownerBeforeLoses } : {}), ...(m.ownerLoses ? { ownerLoses: m.ownerLoses } : {}), otherPassword: m.otherPassword, widens: m.widens };
-  }
-  function merge(keepName, otherName, { who = null } = {}) {
-    const m = mergePlan(keepName, otherName);
-    if (!m.ok) return m;
-    const { v, x } = m;
-    const xPending = x.rec.pending ? x.rec.pending.itemId : null;
-    let out = null;
-    try {
-      batchWrite(() => {
-        const w = writeEntry(keepName, { ...v.record, rev: v.record.rev + 1 });
-        if (!w.ok) throw Object.assign(new Error(w.error || w.code), { code: w.code });
-        const d = vault.secretDrop(otherName);
-        if (d && d.ok === false) throw Object.assign(new Error(d.error || d.code), { code: d.code || 'not_written' });
-        out = { ok: true, name: keepName, merged: otherName, joined: m.joined, ...(m.dropsTotp ? { dropsTotp: m.dropsTotp } : {}), ...(m.ownerBeforeLoses ? { ownerBeforeLoses: m.ownerBeforeLoses } : {}), ...(m.ownerLoses ? { ownerLoses: m.ownerLoses } : {}), otherPassword: m.otherPassword, widens: m.widens };
-      });
-    } catch (e) { return named(str(e && e.code) === 'vault_locked' ? 'vault_locked' : 'not_written', `the merge was not written (${(e && e.message) || 'not written'}) — both logins are as they were`); }
-    resolvePendingItemsForName(otherName, xPending);
-    // its grant rows STAY: each names <site>#<user> of a site now on the kept login, admitted there (and only there) by the fill's
-    // second row — none lost, none widened
-    try { vault.audit?.('vault-web-login-merged', { why: keepName, merged: otherName, sites: v.joined.map((s) => s.origin), by: 'human', who: who ? str(who).slice(0, 40) : null }); } catch { /* */ }
-    return out;
   }
 
   function resourceFor(name, scope) { const p = BL.parseName(name); if (scope === 'any-site') return '*'; if (!p) return null; return scope === 'any-account' ? `${p.origin}#*` : `${p.origin}#${p.user}`; }
@@ -1321,10 +1237,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     addAgent,
     drop,
     siteWordsFor,
-    mergeWordsFor,
     addSite,
-    removeSite,
-    merge,
     grant,
     givenOn,
     ungrant,
