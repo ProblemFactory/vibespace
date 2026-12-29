@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // OPENCODE 2 AND THE BACKGROUND SERVICE (主开发 r19496): `opencode serve` of version 2 is another program, so it is asked its version and never started as the service: no crash, no «starting…», no park. Where nobody
-// reads its conversations by its own commands (src/opencode-two.js; test-opencode-two), one sentence says so at every act that needs the service: a machine over ssh, an older device agent.
-//   ① the number and the sentence, PURE  ② the REAL locator over a stand-in program  ③ the facts behind it: the list, an opening, a fork, a roll-back, the rules  ④ the plugin's status  ⑤ the sentence in the page's languages  ⑥ the helper over ssh  ⑦ the routes
+// reads its conversations by its own commands (src/opencode-two.js; test-opencode-two), one sentence says so at every act that needs the service: an older device agent (over ssh: test-opencode-two too).
+//   ① the number and the sentence, PURE  ② the REAL locator over a stand-in program  ③ the facts behind it: the list, an opening, a fork, a roll-back, the rules  ④ the plugin's status  ⑤ the sentence in the page's languages  ⑥ the routes
 // A stand-in program of this suite's own; no real `opencode`, no network but the loopback. A red copy a rule.
 // Run: node scripts/test-opencode-other-version.mjs
 import { anchored, freePort, scratch } from './scratch.mjs';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -58,10 +58,10 @@ console.log('② the service');
 }
 
 /** a service of version 1 that a release before the word started, and which a run of VibeSpace meets where the program is version 2 by now */
-const older = async (w, dir = 'data', mine = {}) => {
+const older = async (w, dir = 'data') => {
   const port = await freePort(), c = spawn(process.execPath, [w.file, 'serve', '--port', String(port)], { env: w.env, stdio: 'ignore' }); w.gone = null; c.once('exit', (_c, sig) => { w.gone = sig || 'by itself'; }); w.oldEnds = () => c.kill('SIGTERM');
   await until(() => fetch(`http://127.0.0.1:${port}/global/health`).then((r) => r.ok, () => false)); fs.mkdirSync(path.join(w.d, dir), { recursive: true });
-  fs.writeFileSync(path.join(w.d, dir, 'opencode-serve.json'), J({ port, pid: c.pid, start: PI.startToken(c.pid), bootId: PI.bootToken() || null, startedAt: Date.now(), cwd: path.join(w.d, 'data', 'opencode-serve', 'cwd'), ...mine })); put(w.file, 'opencode v2.7.0'); return port;
+  fs.writeFileSync(path.join(w.d, dir, 'opencode-serve.json'), J({ port, pid: c.pid, start: PI.startToken(c.pid), bootId: PI.bootToken() || null, startedAt: Date.now(), cwd: path.join(w.d, 'data', 'opencode-serve', 'cwd') })); put(w.file, 'opencode v2.7.0'); return port;
 };
 {
   const run = async (mod) => { const w = world('1.19.6', { mod }), port = await older(w); await w.loc.ensure(); await sleep(400); const s = w.loc.state(), first = w.said.findIndex((x) => x.ready); return { w, port, s, gone: w.gone, left: w.said.slice(first).some((x) => !x.ready) }; };
@@ -115,18 +115,7 @@ console.log('④ the plugin, ⑤ the page');
   const dict = async (l) => (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default, [ZH, JA] = [await dict('zh'), await dict('ja')]; ok(!!ZH[KEY] && !!JA[KEY] && ZH[KEY].includes('{version}') && JA[KEY].includes('{version}'), 'the sentence stands in the two other languages');
 }
 
-console.log('⑥ over ssh');
-{
-  const OP = 'data/bin/vibespace-opencode-op', op = read(OP), w = world('opencode v2.7.0'), file = path.join(w.d, 'op.cjs'); fs.writeFileSync(file, op);
-  ok(op.includes(`const OTHER_VERSION_WORDS = '${KEY}';`) && op.includes(cut(SRC, 'const otherVersion = (line) =>', '\n')), 'the helper has the module\'s own rule and sentence');
-  const a = await new Promise((done) => { const c = execFile(process.execPath, [file], { env: { ...w.env, OPENCODE_CMD: w.file }, timeout: 30000 }, (e, out, err) => { let o = null; try { o = JSON.parse(String(out).trim().split('\n').pop()); } catch { } done(o || { e: String(e), err: String(err).slice(0, 300), out: String(out).slice(0, 300) }); }); c.stdin.end(J({ op: 'read', params: { id: 'ses_1' } })); });
-  ok(a.ok === false && a.error === SAYS && w.starts().length === 0, 'on a machine over ssh the program is asked first too, and nothing is started', { a, starts: w.starts() });
-  const met = async (text, tag) => { const o = world('1.19.6'), port = await older(o, '.vibespace'), g = path.join(o.d, 'op.cjs'); fs.writeFileSync(g, text); const r = await new Promise((done) => { const c = execFile(process.execPath, [g], { env: { ...o.env, OPENCODE_CMD: o.file }, timeout: 30000 }, (e, out) => { try { done(JSON.parse(String(out).trim().split('\n').pop())); } catch { done({ tag, out: String(out).slice(0, 200) }); } }); c.stdin.end(J({ op: 'state', params: {} })); }); await sleep(100); const gone = o.gone; if (!gone) o.oldEnds(); return { port, r, gone }; };
-  const [kept, red] = await Promise.all([met(op), met(anchored(op, "    if (otherVersion(await versionLineThere())) return false;   // (the hub's twin: openReuseReason) nothing could be started in its place\n", '', 'op-ended'), 'red')]);
-  ok(!kept.gone && kept.r.ok && kept.r.result.port === kept.port && red.gone === 'SIGTERM' && red.r.ok === false, '…and an older service there is gone on with, for nothing could be started in its place. RED: ended', { kept, red });
-}
-
-console.log('⑦ the routes');
+console.log('⑥ the routes');
 {
   const src = read('src/routes/opencode.js'), fail = new Function('otherVersionIn', `${cut(src, 'function fail(res, e) {', '\nfunction notify')}\nreturn fail;`)(REAL.otherVersionIn), res = () => { const r = { status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
   const far = fail(res(), new Error(SAYS)), other = fail(res(), Object.assign(new Error('no such message'), { status: 404 }));

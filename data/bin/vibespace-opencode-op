@@ -71,9 +71,10 @@ function fail(msg) { out({ ok: false, error: String(msg && msg.message ? msg.mes
 // a file beside its record (0600, gone with it), for the next op. The record says whose it is (`asks`); one that does not is of an older VibeSpace, whose serve has no word: it is replaced by one that has, while nobody uses it
 const WORD = path.join(BASE, 'opencode-serve.word');
 const WORD_NAMES = ['OPENCODE_SERVER_PASSWORD', 'OPENCODE_PASSWORD'];
-// A PROGRAM OF ANOTHER GENERATION (the twin of src/opencode-serve.js otherVersion / OTHER_VERSION_WORDS / versionLineThere): asked before a start, never started as the service
+// A PROGRAM OF ANOTHER GENERATION (the twin of src/opencode-serve.js otherVersion / TWO_NOT_WORDS / versionLineThere): asked before a start, never started as the service. One conversation is had by a command of its own (`exportedBy`, the twin
+// of src/opencode-two.js; the hub makes a chat of it); what it does not offer is refused by that sentence
 const otherVersion = (line) => { const m = /(\d+)\.\d+\.\d+/.exec(String(line == null ? '' : line)); return m && Number(m[1]) >= 2 ? m[0] : null; };
-const OTHER_VERSION_WORDS = 'This is OpenCode {version}. VibeSpace cannot list, open or fork its stopped conversations yet. New chats and terminals work.';
+const TWO_NOT_WORDS = 'This is OpenCode {version}. Rolling a conversation back, the questions and terminals of its service, and its permission rules are not to be had from it here.';
 const versionLineThere = () => new Promise((done) => { try { execFile(CMD, ['--version'], { timeout: 5000, maxBuffer: 64 * 1024 }, (e, out) => done(e ? null : String(out || '').trim().split('\n')[0] || null)); } catch { done(null); } });
 const personsWord = () => WORD_NAMES.map((n) => process.env[n]).find(Boolean) || null;
 const authOf = (word, user = 'opencode') => (word ? 'Basic ' + Buffer.from(`${user}:${word}`).toString('base64') : null);
@@ -397,10 +398,14 @@ async function endedOpen(rec) {
     await req(rec.port, 'GET', '/global/health', { timeoutMs: 2500, auth: null });   // it answers without a word
     const [turns, terminals] = await Promise.all([req(rec.port, 'GET', '/session/status'), req(rec.port, 'GET', '/pty').catch((e) => { if (e.status === 404) return []; throw e; })]);
     if (Object.values(turns || {}).some((s) => s && s.type && s.type !== 'idle') || !Array.isArray(terminals) || terminals.some((p) => p && p.status !== 'exited')) return false;
-    if (otherVersion(await versionLineThere())) return false;   // (the hub's twin: openReuseReason) nothing could be started in its place
     return await settleRecordedServe(rec, true) === 'clear';
   } catch { return false; }
 }
+/** One conversation as version 2 prints it: it starts nothing of the folder and leaves nothing running; WITHOUT --standalone it would begin the account's shared service */
+const exportedBy = (id) => new Promise((done, no) => execFile(CMD, ['session', 'export', String(id), '--standalone'], { cwd: CWD, timeout: 30000, maxBuffer: 48 << 20 }, (e, out, err) => {
+  if (e) return no(new Error(e.killed ? 'opencode did not answer within 30 s' : /maxBuffer/i.test(e.message) ? 'this conversation is longer than 48 MB' : String(err || '').trim().split('\n').pop().slice(0, 300) || 'opencode did not hand the conversation'));
+  let d = null; try { d = JSON.parse(out); } catch { } return d && d.info && Array.isArray(d.messages) ? done(d) : no(new Error('opencode exported something that is no conversation'));
+}));
 /** Reuse the recorded serve when it still answers, else settle it and start one. */
 async function locate() {
   let rec = readRecord();
@@ -411,7 +416,7 @@ async function locate() {
     if (await settleRecordedServe(rec) === 'answered') return rec.port;
   }
   await ensureCwd();
-  { const v = otherVersion(await versionLineThere()); if (v) throw new Error(OTHER_VERSION_WORDS.replace('{version}', v)); }   // (the hub's twin: src/opencode-serve.js lookVersion) a program of that generation is never started as the service
+  { const v = otherVersion(await versionLineThere()); if (v) throw Object.assign(new Error(TWO_NOT_WORDS.replace('{version}', v)), { two: v }); }   // (the hub's twin: src/opencode-serve.js lookVersion) a program of that generation is never started as the service
   const port = await freePort();
   const own = personsWord(), word = own || require('crypto').randomBytes(32).toString('base64url');
   AUTH = own ? personsAuth() : authOf(word);
@@ -476,8 +481,7 @@ async function main() {
   const fn = OPS[op];
   if (!fn) return fail(`unknown opencode op '${op}' (known: ${Object.keys(OPS).join(', ')})`);
   try {
-    const port = await locate();
-    const result = await fn(port, params);
+    let result; try { result = await fn(await locate(), params); } catch (e) { if (!e || !e.two || op !== 'read') throw e; result = { session: null, messages: [], records: null, exported: await exportedBy(params.id) }; }
     out({ ok: true, result });
   } catch (e) { return fail(e); }
   process.exit(0);

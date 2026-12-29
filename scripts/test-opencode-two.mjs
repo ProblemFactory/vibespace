@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // OPENCODE 2's OWN CONVERSATIONS (主开发 r19496; src/opencode-two.js): where the program is of version 2 there is no service to ask, so it is asked by two commands of its own: `opencode acp` for the list and the fork, `opencode session export … --standalone` for one
 // conversation. Nothing is left running, and nothing of the person's folders is started.
-//   ① an export as the records of a chat, PURE, drawn by the REAL list of messages  ② the list  ③ one conversation  ④ the fork  ⑤ a program that does not answer  ⑥ the hub's own child  ⑦ the facts behind the page: the list, an opening, a fork, what is not offered  ⑧ the plugin, its card, the offer
+//   ① an export as the records of a chat, PURE, drawn by the REAL list of messages  ② the list  ③ one conversation  ④ the fork  ⑤ a program that does not answer  ⑥ the hub's own child  ⑦ the facts behind the page: the list, an opening, a fork, what is not offered  ⑧ the plugin, its card, the offer  ⑨ a machine over ssh
 // A stand-in program of this suite's own that speaks as the measured one did (2.7.0, r19497); no real `opencode`, no network. A red copy a rule.
 // Run: node scripts/test-opencode-two.mjs
 import { anchored, scratch } from './scratch.mjs';
@@ -148,7 +148,17 @@ console.log('⑧ the plugin, its card, the offer');
   const dict = async (l) => (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default, both = [await dict('zh'), await dict('ja')]; ok(both.every((x) => x[S.TWO_NOT_WORDS] && x[S.TWO_NOT_WORDS].includes('{version}')), 'the refusal stands in the two other languages');
 }
 
-console.log('⑨ red copies');
+console.log('⑨ a machine over ssh');
+{
+  const OP = 'data/bin/vibespace-opencode-op', op = read(OP), run = (w, text, o) => new Promise((done) => { const file = path.join(w.d, 'op.cjs'); fs.writeFileSync(file, text); const c = execFile(process.execPath, [file], { env: { ...w.env, OPENCODE_CMD: w.file }, maxBuffer: 1 << 26 }, (e, out, err) => { try { done(JSON.parse(String(out).trim().split('\n').pop())); } catch { done({ e: String(e), err: String(err).slice(0, 300) }); } }); c.stdin.end(J(o)); });
+  ok(op.includes(`const TWO_NOT_WORDS = '${S.TWO_NOT_WORDS}';`) && op.includes(cut(read('src/opencode-serve.js'), 'const otherVersion = (line) =>', '\n')), 'the helper has the module\'s own rule and sentence');
+  const w = place(), one = await run(w, op, { op: 'read', params: { id: 'ses_1' } }), miss = await run(w, op, { op: 'read', params: { id: 'ses_9' } }), back = await run(w, op, { op: 'revert', params: { id: 'ses_1', messageID: 'm' } }), calls = w.calls().map((c) => c.args.join(' '));
+  ok(one.ok && one.result.records === null && one.result.exported.info.id === 'ses_1' && miss.error === 'Session not found: ses_9' && back.error === NOT && same(calls, ['session export ses_1 --standalone', 'session export ses_9 --standalone']), 'over ssh one conversation is had by the same command, a missing one is refused in its words, a roll-back by name; no service is started', { one: one.ok, miss, back, calls });
+  const A = require('../src/server/opencode-access.js').create({ hosts: { opencodeOp: async () => one.result }, facts: {} }), drawn = await A.readConversation('host-1', 'ses_1'); ok(drawn.session.title === 'Harbour' && drawn.records.length === 19, 'the hub makes a chat of it, as of its own', { n: drawn.records.length });
+  const shared = await run(w, anchored(op, "String(id), '--standalone']", 'String(id)]', 'op-shared'), { op: 'read', params: { id: 'ses_1' } }); ok(shared.ok && w.calls().at(-1).args.join(' ') === 'session export ses_1', 'RED (asked plainly): that machine\'s shared service would be begun', w.calls().at(-1).args);
+}
+
+console.log('⑩ red copies');
 {
   const w = place(), shared = redOf(TWO, 'shared', "String(id), '--standalone']", 'String(id)]'); await shared.reader({ command: w.file, env: w.env, cwd: w.d }).read('ses_1'); const last = w.calls().at(-1).args; ok(!last.includes('--standalone'), 'RED (its export asked plainly): the account\'s shared service would be begun behind the person\'s back', last);
   const w2 = place(undefined, { ROWS: '5' }), first = redOf(TWO, 'first-page', '    cursor = r.nextCursor;\n', '    break;\n'), few = await first.reader({ command: w2.file, env: w2.env, cwd: w2.d }).list(); ok(few.length === 2, 'RED (the first page alone): two of five', few.length);

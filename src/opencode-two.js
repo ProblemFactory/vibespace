@@ -136,18 +136,22 @@ function exportToAcpRecords(data) {
   }
 }
 
+/** …and with it what a chat's window is handed: the newest records within the bound; what is left out is said at the head → { session, records }. PURE */
+function conversationOf(d, shown = SHOWN_MAX) {
+  if (!d || !d.info || !Array.isArray(d.messages)) throw new OpencodeTwoError('opencode exported something that is no conversation', { code: 'shape' });
+  const i = d.info, time = obj(i.time), b = boundRead(null, exportToAcpRecords(d), shown);
+  if (b.truncated) b.records.splice(1, 0, { ts: b.records[0].ts, type: 'acp', replay: true, kind: 'notice', level: 'warn', noticeKind: 'older-left', text: `This conversation is too long to be shown whole here: its older part is left out (${b.total - b.kept} of ${b.total} steps).` });
+  return { session: { id: str(i.id), title: str(i.title), directory: str(obj(i.location).directory), model: modelOf(i.model), created: time.created || null, updated: time.updated || null, parentID: str(i.parentID) || null }, records: b.records };
+}
+
 /** the three questions, each asked of one child of this process */
 function reader({ command, env, cwd = null, spawnImpl = spawn, bounds = {} }) {
   const now = (v) => (typeof v === 'function' ? v() : v), at = async (ms) => ({ command: now(command), env: now(env), cwd: await now(cwd), spawnImpl, ms });
   return {
     list: async () => talk(await at(bounds.list || LIST_MS), walk),
-    /** → { session: {id, title, directory, model, updated, created, parentID}, records } */
     async read(id) {
       const text = await printed({ ...await at(bounds.read || READ_MS), max: bounds.max || READ_MAX }, ['session', 'export', String(id), '--standalone']); let d; try { d = JSON.parse(text); } catch { d = null; }
-      if (!d || !d.info || !Array.isArray(d.messages)) throw new OpencodeTwoError('opencode exported something that is no conversation', { code: 'shape' });
-      const i = d.info, time = obj(i.time), all = exportToAcpRecords(d), b = boundRead(null, all, bounds.shown || SHOWN_MAX);
-      if (b.truncated) b.records.splice(1, 0, { ts: b.records[0].ts, type: 'acp', replay: true, kind: 'notice', level: 'warn', noticeKind: 'older-left', text: `This conversation is too long to be shown whole here: its older part is left out (${b.total - b.kept} of ${b.total} steps).` });
-      return { session: { id: str(i.id), title: str(i.title), directory: str(obj(i.location).directory), model: modelOf(i.model), created: time.created || null, updated: time.updated || null, parentID: str(i.parentID) || null }, records: b.records };
+      return conversationOf(d, bounds.shown || SHOWN_MAX);
     },
     /** → { id }: the copy, which stands beside the first one; the folder has to be the conversation's own */
     async fork(id, folder) {
@@ -163,4 +167,4 @@ function readerBy(run) {
   return { list: () => ask('list'), read: (id) => ask('read', String(id)), fork: (id, folder) => ask('fork', String(id), String(folder || '')) };
 }
 
-module.exports = { reader, readerBy, exportToAcpRecords, OpencodeTwoError, READ_MAX, LIST_MS, READ_MS, FORK_MS, CHILD_KEY };
+module.exports = { reader, readerBy, exportToAcpRecords, conversationOf, OpencodeTwoError, READ_MAX, LIST_MS, READ_MS, FORK_MS, CHILD_KEY };

@@ -80,6 +80,7 @@ function create({ app = null, hosts = null, facts = null, broadcast = null, log 
   async function readConversation(hostId, id) {
     const r = await call(hostId, 'read', { id });
     if (Array.isArray(r?.records)) return { session: r.session || null, records: r.records, ...(r.truncated ? { truncated: true, total: r.total, kept: r.kept } : {}) };   // (r1155) the mark survives every rung
+    if (r?.exported) return require('../opencode-two.js').conversationOf(r.exported);   // …of a machine whose OpenCode is version 2 (主开发 r19496): its own export, made a chat here
     // ssh rung: raw v1 messages → the SHARED synthesis, here, once
     return boundRead(r?.session || null, messagesToAcpRecords(Array.isArray(r?.messages) ? r.messages : [], r?.session || {}));   // B-5278: the same bound as the other rungs
   }
