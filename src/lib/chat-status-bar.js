@@ -918,6 +918,7 @@ export class ChatStatusBar {
   }
 
   setReviewEnabled(enabled) {
+    if (this._lay && this._reviewEnabled === !!enabled) return;   // (drawn, and nothing new: it is asked at every message of a history, and the bar was drawn once for each, 主开发 r19458)
     this._reviewEnabled = !!enabled;
     this.render();
   }

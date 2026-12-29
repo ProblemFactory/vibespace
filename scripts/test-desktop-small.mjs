@@ -533,7 +533,7 @@ console.log('§6 the wiring — every door asks its rule');
     && /const others = \[\.\.\.stack\.children\]\.filter\(\(c\) => c !== el && !c\.classList\.contains\('global-toast-pinned'\)\);\s*const at = toastCapPick\(others\.map\(\(c\) => \(\{ yields: _toastYields\(c\), drawn: !!c\._toastDrawn \}\)\)\);\s*if \(at < 0\) break;\s*const drop = others\[at\];\s*if \(!drop\._toastDrawn && drop\._toastKey\) _markToastSeen\(drop\._toastKey, false\);\s*drop\.remove\(\);/.test(u)
     && (panelSrc.match(/press it again'\), \{ type: 'warn' \}\); return; \}/g) || []).length === 7   /* r6699 (c): + the paste box's Save */
     && !/stack\.style\.visibility = 'hidden'/.test(u)   // stale-pins: kept (an absence check: the base's whole-stack yield is gone)
-    && /const held = stack \? \[\.\.\.stack\.children\]\.filter\(\(t\) => t\.classList\.contains\('global-toast-held'\)\) : \[\];\s*for \(const t of held\) t\.classList\.remove\('global-toast-held'\);\s*try \{ _placeToastStackNow\(\); \} catch \{\s*\}\s*for \(const t of held\) if \(t\.isConnected && !t\.classList\.contains\('global-toast-held'\)\) _toastShow\(t\);/.test(u)
+    && /const held = stack \? \[\.\.\.stack\.children\]\.filter\(\(t\) => t\.classList\.contains\('global-toast-held'\)\) : \[\];\s*for \(const t of held\) t\.classList\.remove\('global-toast-held'\);\s*_placedBy = null; _placedOn = \[\];\s*try \{ lookOnce\(_placeToastStackNow\); \} catch \{\s*\}\s*for \(const t of held\) if \(t\.isConnected && !t\.classList\.contains\('global-toast-held'\)\) _toastShow\(t\);/.test(u)
     && /function _toastHold\(el\) \{\s*clearTimeout\(el\._toastTimer\); el\._toastTimer = null;\s*el\.classList\.add\('global-toast-held'\);\s*if \(!el\._toastBorn && el\._toastKey\) \{ el\._toastJudge = true; _markToastSeen\(el\._toastKey, false\); \}/.test(u)
     && /function _toastShow\(el\) \{\s*el\.classList\.remove\('global-toast-held'\);\s*_toastRun\(el\);\s*_markDrawn\(el\);\s*if \(el\._toastJudge\) \{ el\._toastJudge = false; if \(_seenAtShow\(el\._toastRef\)\) _markToastSeen\(el\._toastKey, true\); \}/.test(u)
     && /el\._toastKind = \{ type, action: acts\.length > 0, pinned, timed: !!timed \};/.test(u)
@@ -544,7 +544,7 @@ console.log('§6 the wiring — every door asks its rule');
     && (u.match(/el\.classList\.add\('global-toast-out'\)/g) || []).length === 1
     && /if \(fy\) _toastWatch\.observe\(fy, \{ attributes: true, attributeFilter: \['class', 'style'\] \}\);/.test(u)
     && /if \(fy && !_toastPanelSize && typeof ResizeObserver === 'function'\) \{ _toastPanelSize = new ResizeObserver\(_queueToastPlace\); _toastPanelSize\.observe\(fy\); \}/.test(u)
-    && /document\.querySelectorAll\('\.context-menu, \.taskbar-context-menu, \[data-popover\], \.ut-announce'\)/.test(u)
+    && /onPage\('\.context-menu, \.taskbar-context-menu, \[data-popover\], \.ut-announce'\)/.test(u)
     && /ignore: \(t\) => !!t\?\.closest\?\.\('[^']*#global-toasts[^']*'\)/.test(panelSrc)
     && /\n#global-toasts > \.global-toast\.global-toast-held \{ display: none; \}/.test(css);
   ok(verdictOf(yields(U, PANEL, CSS)), 'B-7a51 + its round\'s MUST: a stack still meeting the OPEN For-you panel rises above it when there is room, else stands beside it (left, else right) and off what stands there, else its PLAIN toasts are HELD (not drawn, their time stopped) while an error / an action toast / a pinned notice stays (placed clear when the smaller stack fits); every placement measures the whole stack and draws again — time WHOLE — what it no longer holds; a toast held at its birth loses `seen` and is judged when first drawn; the panel\'s open / close / growth re-place it; the panel is no obstacle in the general list; a toast press is no press outside the panel');
@@ -970,7 +970,26 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
       return seen;
     } finally { clock.restore(); }
   };
-  const MODS = { cap: await fresh('s8-cap'), capRed: await patched('src/lib/utils.js', [[`  for (let k = stack.children.length; k > 4; k--) {
+  /** A NOTICE LOOKS THE PAGE OVER ONCE (主开发 r19458): six windows, each with a composer in the stack's column, held by a window manager that says so. Counted: the searches of the whole document, from the act through the next frame. */
+  const onceScene = (M) => {
+    clock.install(); store.clear(); page({ panelOpen: false });
+    const wins = Array.from({ length: 6 }, (_, i) => { const w = new El('div'), c = new El('div'); w.className = 'window'; w.style = { zIndex: String(100 + i), cssText: `left: ${i}px` }; w._box = () => R(300, 100, 640, 448); c.className = 'chat-input-area'; c._box = () => R(300, 500, 640, 48); w.appendChild(c); DOC.body.appendChild(w); return w; });
+    M.configureToasts({ getAnchor: () => DOC.getElementById('taskbar-user-todos'), getSeconds: () => TTL / 1000, windows: () => wins });
+    let n = 0; const search = DOC.querySelectorAll; DOC.querySelectorAll = (q) => { n++; return search(q); };
+    const step = (f) => { n = 0; f(); clock.advance(20); return n; }, tell = (rec) => { for (const o of [...OBS]) if (o.on.some(([, how]) => how !== 'size')) o.cb([rec]); }, st = () => DOC.getElementById('global-toasts');
+    try {
+      const out = {}; let T = null;
+      out.born = step(() => { T = M.showToast(`t1 ${LONG}`); }); { const r = T.getBoundingClientRect(); out.at = `${r.top} ${r.bottom}`; }
+      out.second = step(() => M.showToast(`t2 ${LONG}`));
+      out.own = step(() => tell({ type: 'childList', target: st(), addedNodes: [T], removedNodes: [] }));
+      out.moved = step(() => { M.showToast(`t3 ${LONG}`); wins[2].style.cssText = 'left: 400px'; });       // the act that showed it moves a window
+      const menu = new El('div'); menu.className = 'context-menu'; out.menu = step(() => { DOC.body.appendChild(menu); tell({ type: 'childList', target: DOC.body, addedNodes: [menu], removedNodes: [] }); });
+      out.asked = step(() => M.placeToastsSoon());
+      out.grown = step(() => { M.showToast(`t4 ${LONG}`); for (const w of wins) w.children[0]._box = () => R(300, 400, 640, 148); }); out.foot = st().getBoundingClientRect().bottom;   // the act that showed it gives the box its words back, and it grows
+      return out;
+    } finally { clock.restore(); }
+  };
+  const MODS = { once: await fresh('s8-once'), onceTwice: await patched('src/lib/utils.js', [['if (anew || !_toastStands()) _placeToastStack(); });', '_placeToastStack(); });']], 's8-once-each-frame'), onceBlind: await patched('src/lib/utils.js', [[', ..._placedOn.map(_boxKey)]', ']']], 's8-once-no-boxes'), onceEach: await patched('src/lib/utils.js', [['try { lookOnce(_placeToastStackNow); }', 'try { _placeToastStackNow(); }']], 's8-once-each-question'), cap: await fresh('s8-cap'), capRed: await patched('src/lib/utils.js', [[`  for (let k = stack.children.length; k > 4; k--) {
     const others = [...stack.children].filter((c) => c !== el && !c.classList.contains('global-toast-pinned'));
     const at = toastCapPick(others.map((c) => ({ yields: _toastYields(c), drawn: !!c._toastDrawn })));
     if (at < 0) break;
@@ -1008,6 +1027,10 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
       const got = dialogScene(footRuns[i][0], what), red = dialogScene(footRuns[i][1], what), need = want || last; last = need;
       ok(verdictOf(same(got, need)) && verdictOf(same(red, redWant)), `AN OPEN DIALOG'S FOOT IS KEPT FREE (主开发 r19322): ${name}. RED (${redName})`, { got, need, red, redWant });
     }
+    const o1 = onceScene(MODS.once), o2 = onceScene(MODS.onceTwice), o3 = onceScene(MODS.onceEach), o4 = onceScene(MODS.onceBlind);
+    ok(JSON.stringify(o1) === JSON.stringify({ born: 2, at: '452 492', second: 2, own: 0, moved: 4, menu: 2, asked: 2, grown: 4, foot: 392 }), 'A NOTICE LOOKS THE PAGE OVER ONCE (主开发 r19458): two searches of the document for its place among six windows, clear of their composers; the look a frame later finds nothing new and searches nothing, unless the act that showed it moved a window, or made a message box grow (it stands above the grown one then); a menu, and whoever asks, have it placed anew', o1);
+    ok(o2.born === 4 && o2.own === 2 && o2.at === o1.at, 'RED (placed anew a frame later, whatever moved): twice as many', o2); ok(o3.born > 6 && o3.at === o1.at, 'RED (each question searches the page for itself): it stands at the same place', o3);
+    ok(o4.grown === 2 && o4.foot === 492 && o4.moved === 4, 'RED (the boxes it keeps clear of are not looked at again): it stands on the words that came back', o4);
     const c = capScene(MODS.cap);
     ok(gateOf(c.heldAll) && gateOf(c.eThere) && gateOf(c.eDrawn) && JSON.stringify(c.dropped) === '["p1"]' && c.n === 4 && c.p1Line === false && c.e1Line === true,
       'THE CAP (round 3\'s MUST): four plain toasts HELD (the panel open, no room), the person\'s failed act born — it is DRAWN, the OLDEST held one goes, its history line UNSEEN (it was never drawn); the error\'s line seen (drawn a moment after the press)', c);

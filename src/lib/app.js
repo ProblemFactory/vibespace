@@ -248,6 +248,7 @@ class App {
     configureToasts({
       getSeconds: () => this.settings.get('taskbar.toastSeconds'),
       getAnchor: () => document.getElementById('taskbar-user-todos'),
+      windows: () => (this.wm ? [...this.wm.windows.values()].map((w) => w.element).filter(Boolean) : null),   // the window manager's own list: a notice never searches the page for them (主开发 r19458)
     });
     // lane setting-doors pick 1: a toast's words (a server notice, a refusal) draw a `vibespace://settings/<key>` naming a known
     // row as a link to it — THE door, openSettingAt; every other word stays text

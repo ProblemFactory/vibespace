@@ -754,13 +754,24 @@ export function avoidRects(els, skip = null) {
  *  the open floats (FRONT_FLOATS: menus, popovers, the For-you window) — above every window; among floats the later one is in
  *  front. `skip(e)` passes over one (the toasts, the announce's stack). Viewport rects. */
 export const FRONT_FLOATS = '.context-menu, .taskbar-context-menu, [data-popover], #user-todos-popup';
+/** A PLACEMENT LOOKS THE PAGE OVER ONCE (主开发 r19458): a notice searched the whole document once for each question of its place, and for the floats and the windows once more for each window with controls of its own,
+ *  and all of that again a frame later. While `lookOnce(fn)` runs, whatever may lie in its way is found by ONE search (`PAGE_PARTS`) and handed on (`onPage`, `once`); the windows are the window manager's own list */
+const PAGE_PARTS = [FRONT_FLOATS, '.ut-announce', SHEET_ROOTS, FORM_ROOTS, '.gt-room'].join(', ');
+let _look = null;
+const lookOnce = (fn) => { if (_look) return fn(); _look = new Map(); try { return fn(); } finally { _look = null; } };
+const once = (what, find) => { if (!_look) return find(); if (!_look.has(what)) _look.set(what, find()); return _look.get(what); };
+const onPage = (sel) => (_look ? once('parts', () => [...document.querySelectorAll(PAGE_PARTS)]).filter((e) => e.matches(sel)) : [...document.querySelectorAll(sel)]);
+/** every window there is, by whoever holds them (configureToasts `windows`); where nobody says, by the page */
+const allWindows = () => [...(_toastCfg.windows?.() || document.querySelectorAll('.window'))];
 const zOfWin = (w) => parseInt(w && w.style ? w.style.zIndex : '', 10) || 0;
 const showsHere = (e) => !(typeof e.checkVisibility === 'function' && !e.checkVisibility({ visibilityProperty: true }));
-export function frontRects(el, skip = () => false) {
-  const out = [], take = (e) => { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }); };
+/** `page`: what one caller has read already, handed from one control to the next — the floats, the windows, the box of each */
+export function frontRects(el, skip = () => false, page = {}) {
+  const boxes = page.boxes ||= new Map(), boxOf = (e) => { if (!boxes.has(e)) boxes.set(e, e.getBoundingClientRect()); return boxes.get(e); };
+  const out = [], take = (e) => { const r = boxOf(e); if (r.width > 0 && r.height > 0) out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }); };
   const win = typeof el.closest === 'function' ? el.closest('.window') : null;
-  const floats = [...document.querySelectorAll(FRONT_FLOATS)], mine = floats.findIndex((f) => f === el || f.contains(el));
-  if (mine < 0 && win) { const z = zOfWin(win); for (const w of document.querySelectorAll('.window')) if (w !== win && !w.contains(el) && zOfWin(w) > z && !skip(w) && showsHere(w)) take(w); }
+  const floats = page.floats ||= onPage(FRONT_FLOATS), mine = floats.findIndex((f) => f === el || f.contains(el));
+  if (mine < 0 && win) { const z = zOfWin(win); for (const w of page.windows ||= allWindows()) if (w !== win && !w.contains(el) && zOfWin(w) > z && !skip(w) && showsHere(w)) take(w); }
   floats.forEach((f, i) => { if (i > mine && !f.contains(el) && !el.contains(f) && !(win && win.contains(f)) && !skip(f) && showsHere(f)) take(f); });
   return out;
 }
@@ -787,7 +798,7 @@ function dialogFoot(dlg) {
 }
 /** …and of each form that stands in a window (a form is no backdrop: its foot is kept free as a chat's composer is). For the toasts alone: the For-you announce steps
  *  aside whole while a form stands under it (its own annAside); moved off the buttons it would stand over the form's fields */
-const formFeet = () => [...document.querySelectorAll(FORM_ROOTS)].flatMap((f) => dialogFoot(f));
+const formFeet = () => onPage(FORM_ROOTS).flatMap((f) => dialogFoot(f));
 /** THE CHROME A PERSON SEES in the column [x0, x1] (lane needs-card-tail r14 — ⑱ on fb61162f9: the composers and strips of
  *  windows COVERED by the For-you window pushed the toasts and the announce into each other, a toast over the card pressed):
  *  chromeAvoidEls' rects of which a point inside the column is clear of every box in front of it (frontRects — the windows
@@ -795,9 +806,9 @@ const formFeet = () => [...document.querySelectorAll(FORM_ROOTS)].flatMap((f) =>
  *  to keep clear of; outside the column nothing meets. NO hit test (lane window-close-stall: it was nine a control). `more`: controls that the caller
  *  alone keeps clear of, read the same way. */
 export function chromeAvoidRects(x0, x1, over = () => false, more = []) {
-  const out = [], fronts = new Map(), boxes = new Map(); // (the boxes in front of one window, read once a call; a list's / a message's own box, once)
+  const out = [], fronts = new Map(), boxes = new Map(), page = { boxes }; // (the boxes in front of one window, read once a call; a list's / a message's own box, a window's, once)
   const boxOf = (e) => { if (!boxes.has(e)) boxes.set(e, e.getBoundingClientRect()); return boxes.get(e); };
-  for (const el of [...chromeAvoidEls(), ...more]) {
+  for (const el of [...once('chrome', chromeAvoidEls), ...more]) {
     if (!showsHere(el)) continue;
     // B-9a64: a transcript's press point is seen only inside its list's scrolled box (a card scrolled out of it is no obstacle);
     // its MESSAGE's box is read first — a message outside the list's box is skipped before a rect inside it is asked for
@@ -810,7 +821,7 @@ export function chromeAvoidRects(x0, x1, over = () => false, more = []) {
     r.width = r.right - r.left; r.height = r.bottom - r.top;
     if (!(r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) || r.right <= x0 || r.left >= x1) continue;
     const win = typeof el.closest === 'function' ? el.closest('.window') : null;
-    if (!fronts.has(win)) fronts.set(win, frontRects(el, over));
+    if (!fronts.has(win)) fronts.set(win, frontRects(el, over, page));
     if (!seenAt(Math.max(r.left, x0), r.top, Math.min(r.right, x1), r.bottom, fronts.get(win))) continue;
     // a title bar's buttons are SOFT: they give way first when there is no room clear of everything (toastDeskSpot); B-9a64: so
     // is a transcript's press point (the transcript scrolls — never the composer or the strip given up for it)
@@ -828,11 +839,11 @@ export function chromeAvoidRects(x0, x1, over = () => false, more = []) {
 function _toastAvoid(sr = null) { // (`sr`: the stack's rect its placement already read)
   if (!sr) { const st = document.getElementById('global-toasts'); sr = st ? st.getBoundingClientRect() : null; }
   const dlg = _openModalDialog();
-  return [...avoidRects(document.querySelectorAll('.context-menu, .taskbar-context-menu, [data-popover], .ut-announce'), (el) => el.id === 'global-toasts' || !!el.closest('#global-toasts') || (!!dlg && el.contains(dlg))),
+  return [...avoidRects(onPage('.context-menu, .taskbar-context-menu, [data-popover], .ut-announce'), (el) => el.id === 'global-toasts' || !!el.closest('#global-toasts') || (!!dlg && el.contains(dlg))),
     ...dlg ? avoidRects(dialogFoot(dlg)) : chromeAvoidRects(sr ? sr.left : 0, sr ? sr.right : window.innerWidth, (e) => !!e.closest?.('#global-toasts, .ut-announce'), formFeet())];
 }
 /** r14: the For-you announce MOVED (its placement follows the window chrome now) — the toasts placed clear of it ask again */
-export function placeToastsSoon() { _queueToastPlace(); }
+export function placeToastsSoon() { _queueToastPlace(true); }
 /** THE STACK'S OWN PLACE: beside the inbox button when it shows (customize mode can move it to any bar; a phone hides it ⇒
  *  the centred strip). Re-asked by the desktop tier's placement before it measures (lane desktop-small fence ⑨). */
 function _anchorToastStack(stack) {
@@ -858,6 +869,7 @@ function _placeDeskToasts(stack) {
   const tb = document.getElementById('toolbar'), tr = tb ? tb.getBoundingClientRect() : null;
   const rect = stack.getBoundingClientRect();
   const desk = toastDeskSpot({ rect, avoid: _toastAvoid(rect), topY: tr && tr.height ? tr.bottom : 0, vh: window.innerHeight, scale: uiScale() });
+  _placedOn = [_toastCfg.getAnchor?.(), ...(_look?.get('chrome') || [])].filter((e) => e && !e.closest?.('.chat-message-list, .window-controls')); _placedBy = _placeKey(rect);
   if (desk) { stack.style.top = 'auto'; stack.style.bottom = desk.bottom + 'px'; }
   // B-7a51 — THE OPEN FOR-YOU PANEL IS NO PLACE FOR A TOAST (K41: an Undo over «… more — expand», the press outside the panel closed
   // it). A stack that still meets the open panel: ABOVE it, clear of everything else too, when there is room; else BESIDE it — its
@@ -870,6 +882,7 @@ function _placeDeskToasts(stack) {
   const fr = !dlg && fy && !fy.classList.contains('hidden') && fy.getClientRects().length ? fy.getBoundingClientRect() : null;
   const onPanel = (r) => r.left < fr.right && r.right > fr.left && r.top < fr.bottom && r.bottom > fr.top;
   if (fr && onPanel(stack.getBoundingClientRect())) {
+    _placedBy = null;   // (some of it may be held: it is looked at again)
     const topY = tr && tr.height ? tr.bottom : 0;
     const clear = () => {
       const r2 = stack.getBoundingClientRect();
@@ -916,7 +929,7 @@ function _watchDialog(dlg) {
 const _toastTier = () => { try { return matchMedia(VC_PHONE_MEDIA).matches || isTouchDevice(); } catch { return false; } }; // int355: the phone paths' ONE media list (duo-build-1's law, test-viewport-class)
 /** the dialog of the topmost open app modal (createModalShell's overlay or the static #dialog-overlay), else null */
 function _openModalDialog() {
-  const ovs = [...document.querySelectorAll(SHEET_ROOTS)].filter((o) => !o.classList.contains('hidden') && o.getClientRects().length); // (a form's WINDOW is no modal: toasts stand clear of a sheet only)
+  const ovs = onPage(SHEET_ROOTS).filter((o) => !o.classList.contains('hidden') && o.getClientRects().length); // (a form's WINDOW is no modal: toasts stand clear of a sheet only)
   const ov = ovs[ovs.length - 1];
   return ov ? [...ov.children].find((d) => d.classList.contains('dialog') && !d.classList.contains('hidden') && d.getClientRects().length) || null : null;
 }
@@ -932,11 +945,21 @@ function _composerTop() {
   return top;
 }
 let _toastWatch = null, _toastPlaceQueued = false, _toastPanelSize = null;
-const _queueToastPlace = () => {
+/** WHAT ITS PLACE FOLLOWED FROM: the stack's own size, the screen's, every window as the window manager holds it (where it stands, how high, on which desktop), and the boxes of `_placedOn`: the button it stands beside and
+ *  each message box and strip that the placement found (words that a refused send puts back make their box grow a frame behind the notice that says so). null: nobody can say (no such list), and it is placed */
+let _placedBy = null, _placedOn = [], _toastNews = false;
+const _boxKey = (e) => { if (!showsHere(e)) return ''; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join(' '); };
+const _placeKey = (r) => { const w = _toastCfg.windows?.(); return w ? [r.width, r.height, window.innerWidth, window.innerHeight, ...[...w].map((e) => `${e.style.cssText} ${e.className}`), ..._placedOn.map(_boxKey)].join('|') : null; };
+const _toastStands = () => { const st = document.getElementById('global-toasts'); return !!st && _placedBy !== null && _placeKey(st.getBoundingClientRect()) === _placedBy; };
+const _ofToasts = (m) => !!m.target && (m.target.id === 'global-toasts' || (m.target === document.body && m.type === 'childList' && [...m.addedNodes, ...m.removedNodes].every((n) => n.id === 'global-toasts')));
+/** its place asked again, a frame later. `news` = something beside the toasts moved (an observer's records, `true`): it is placed anew. Without any (the look behind each toast, the stack's own coming and going) only
+ *  where its size, a window or a box it has to keep clear of is another one since (主开发 r19458) */
+const _queueToastPlace = (news) => {
+  if (news && !(Array.isArray(news) && news.length && news.every(_ofToasts))) _toastNews = true;
   if (_toastPlaceQueued) return;
   _toastPlaceQueued = true;
   const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f) => setTimeout(f, 16);
-  frame(() => { _toastPlaceQueued = false; _placeToastStack(); });
+  frame(() => { _toastPlaceQueued = false; const anew = _toastNews; _toastNews = false; if (anew || !_toastStands()) _placeToastStack(); });
 };
 /** Put the stack where toastSpot says; re-run (one frame later) whenever a toast comes or goes, a modal opens or closes
  *  (a shell overlay added to / removed from <body>, the static #dialog-overlay's classes) or the viewport resizes.
@@ -947,7 +970,8 @@ function _placeToastStack() {
   const stack = document.getElementById('global-toasts');
   const held = stack ? [...stack.children].filter((t) => t.classList.contains('global-toast-held')) : [];
   for (const t of held) t.classList.remove('global-toast-held');
-  try { _placeToastStackNow(); } catch { /* the toast still shows — in the stylesheet's place */ }
+  _placedBy = null; _placedOn = [];
+  try { lookOnce(_placeToastStackNow); } catch { /* the toast still shows — in the stylesheet's place */ }
   for (const t of held) if (t.isConnected && !t.classList.contains('global-toast-held')) _toastShow(t);
 }
 function _placeToastStackNow() {
@@ -957,7 +981,7 @@ function _placeToastStackNow() {
   const dlg = live ? _openModalDialog() : null;
   const spot = live ? toastSpot({ tier: _toastTier(), modal: !!dlg, composerTop: dlg ? null : _composerTop(), vh: window.innerHeight, scale: uiScale() }) : null;
   let room = spot && spot.room ? dlg.querySelector(':scope > .gt-room') : null;
-  for (const r of document.querySelectorAll('.gt-room')) if (r !== room) r.remove();
+  for (const r of onPage('.gt-room')) if (r !== room) r.remove();
   if (!live || !spot) {
     if (live) { stack.style.top = ''; stack.style.bottom = ''; }
     // the desktop tier, anchored or centred (lane desktop-small fence ⑨): never on an open menu, a composer or an open dialog's foot
@@ -989,7 +1013,7 @@ function _placeToastStackNow() {
   stack.style.top = '';
   stack.style.bottom = spot.bottom + 'px';
 }
-if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('resize', () => { if (document.getElementById('global-toasts')) _queueToastPlace(); });
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('resize', () => { if (document.getElementById('global-toasts')) _queueToastPlace(true); });
 // WORDS A PERSON TYPED (lane think-tools-phone — the stale page's law): the mark lives in PURE src/lib/stale-watch.js, re-exported here
 // for every box's owner (markTyped / carryUnsaved at a carry, markLanded / markLandedOnSave only where a save PROVED a success)
 export { markTyped, markLanded, markLandedOnSave, carryUnsaved, wasTyped } from './stale-watch.js';

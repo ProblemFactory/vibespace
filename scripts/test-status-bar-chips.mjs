@@ -1745,6 +1745,20 @@ console.log('— ⑫ the doors, pressed: the context door and «⚙ 对话设置
     const ageless = await way(await barCopy('no-age', editAnchor(barText, '    if (rs && Number.isFinite(rs.left) && !this._disposed) this._remoteOld = setTimeout(() => this.setRemoteState(null), rs.left);\n', '', 'src/lib/chat-status-bar.js')));
     ok(J(ageless) === J({ ...want, reconnecting: [true, true], 'agent-held': [true, true] }), '⑭ RED: a copy that reads no age shows an idle conversation as reconnecting for good', J(ageless));
   } catch (e) { ok(false, '⑭ the way\'s leg ran to its end', String(e && e.stack || e).slice(0, 500)); }
+  // ⑮ A HISTORY DRAWS THE BAR FOR WHAT IS NEW IN IT, NOT FOR EACH MESSAGE (主开发 r19458): the chat asks at every message whether a review may be asked for (chat-view _syncReviewAvailability); a hundred of them, the bar's
+  // draws counted. A bar that was not drawn yet is drawn by the first word it is given, whatever it says
+  try {
+    const J = JSON.stringify, cv = read('src/lib/chat-view.js'), ask = new Function('backendFeatureCaps', `return function () ${/\n  _syncReviewAvailability\(\) (\{[\s\S]*?\n  \})\n/.exec(cv)[1]};`)(() => ({ review: true }));
+    const history = (K, drawn = true) => {
+      const bar = mkBar(K, { backend: 'codex', allowReview: true }), draw = bar.render; let n = 0; if (drawn) bar.applyStatus({ ...firstStatus }); bar.render = function () { n++; return draw.call(this); };
+      const view = { _messages: [], _statusBar: bar, _getSessionIds: () => ({ backend: 'codex' }), _awayFromEnd: () => false };
+      for (let i = 0; i < 100; i++) { view._messages.push({ role: i % 4 === 3 ? 'assistant' : 'user', status: 'complete' }); ask.call(view); if (!i) view.first = n; }
+      const out = { draws: n, first: view.first, on: bar._reviewEnabled }; bar.dispose(); return out;
+    };
+    const now = history(ChatStatusBar), fresh = history(ChatStatusBar, false), red = history(await barCopy('each-message', editAnchor(barText, "    if (this._lay && this._reviewEnabled === !!enabled) return;", '    ', 'src/lib/chat-status-bar.js')));
+    ok(J(now) === J({ draws: 1, first: 0, on: true }) && fresh.first === 1 && fresh.draws === 2, '⑮ a hundred messages draw the bar once, for the first answer among them; one that stands there undrawn is drawn by the first word', J({ now, fresh }));
+    ok(red.draws === 100, '⑮ RED (as it was): once for each message', J(red));
+  } catch (e) { ok(false, '⑮ the history\'s leg ran to its end', String(e && e.stack || e).slice(0, 500)); }
   globalThis.document = doc0; if (gcs0) globalThis.getComputedStyle = gcs0; else delete globalThis.getComputedStyle; if (win0) globalThis.window = win0; else delete globalThis.window;
 }
 

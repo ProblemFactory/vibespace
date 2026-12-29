@@ -775,7 +775,8 @@ const runViewport = async ([VW, VH], font) => {
     // and 79 in the frame after, 10.8 ms each on the owner's page): the OTHER chat maximized (its composer and title bar in the stack's
     // column), nothing focused, every elementsFromPoint and every read of the stack's rect (one a placement) counted from the
     // close through the toast's ✕. RED on 5c77612ef (nine a control, each placement).
-    const tcSet = await evalJs(`(() => { window.__tc = { hits: 0, placed: 0 }; if (!window.__tcWrapped) { window.__tcWrapped = true; const e = Document.prototype.elementsFromPoint; Document.prototype.elementsFromPoint = function (...a) { if (window.__tc) window.__tc.hits++; return e.apply(this, a); }; const g = Element.prototype.getBoundingClientRect; Element.prototype.getBoundingClientRect = function () { if (window.__tc && this.id === 'global-toasts') window.__tc.placed++; return g.call(this); }; }
+    const tcSet = await evalJs(`(() => { window.__tc = { hits: 0, placed: 0 }; if (!window.__tcWrapped) { window.__tcWrapped = true; const e = Document.prototype.elementsFromPoint; Document.prototype.elementsFromPoint = function (...a) { if (window.__tc) window.__tc.hits++; return e.apply(this, a); }; const g = Element.prototype.getBoundingClientRect; Element.prototype.getBoundingClientRect = function () { if (window.__tc && this.id === 'global-toasts') window.__tc.placed++; return g.call(this); };
+        const q = Document.prototype.querySelectorAll; Document.prototype.querySelectorAll = function (s) { if (window.__tc && /context-menu|data-popover|dialog-overlay|dialog-form|gt-room|chat-input-area|^\\.window$/.test(s)) (window.__tc.looks ||= []).push(String(s).slice(0, 60)); return q.call(this, s); }; }   // (主开发 r19458: whatever a notice looks for on the page, by a search of the whole document)
       const chats = [...app.wm.windows.values()].filter((w) => w.type === 'chat'), keep = chats[1]; if (keep) app.wm.toggleMaximize(keep.id); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); window.__tcKeep = keep ? keep.id : null;
       return { chats: chats.length, maximized: !!keep, composer: !!(keep && keep.element.querySelector('.chat-input-area')) }; })()`);
     // r2984 / r2989 (主开发): the leg judges ITS toast. A toast the page showed before the close (on Chrome 158 a second one stood
@@ -794,7 +795,7 @@ const runViewport = async ([VW, VH], font) => {
     // frame) between the close's arrival and its ✕, 150 ms apart, each its own placement pass — line 603's bounds alone are red for them
     if (!TC_PORT_CTL.done) {
       TC_PORT_CTL.done = true; TC_PORT_CTL.tag = tag; TC_PORT_CTL.ports = [23000 + Math.floor(Math.random() * 4000), 27000 + Math.floor(Math.random() * 4000)];
-      for (const port of TC_PORT_CTL.ports) { await evalJs(relayBroadcastJs(`{ type: 'machine-ports-new', hostId: '__local__', hostName: 'This machine', ports: [{ port: ${port}, proc: 'zz-control' }] }`)); await sleep(150); }
+      for (const port of TC_PORT_CTL.ports) { await evalJs('(window.__tc.looks = [], 1)'); await evalJs(relayBroadcastJs(`{ type: 'machine-ports-new', hostId: '__local__', hostName: 'This machine', ports: [{ port: ${port}, proc: 'zz-control' }] }`)); await sleep(150); (TC_PORT_CTL.looks ||= []).push(await evalJs('window.__tc.looks')); }
       await sleep(300);
     }
     const tcX = await evalJs(`(() => { const x = document.querySelector('#global-toasts .global-toast[data-tc-own="1"] .global-toast-x'); if (x) x.click(); return !!x; })()`); await sleep(400);
@@ -807,6 +808,7 @@ const runViewport = async ([VW, VH], font) => {
     if (TC_PORT_CTL.tag === tag && !TC_PORT_CTL.judged) {
       TC_PORT_CTL.judged = true;
       const named = TC_PORT_CTL.ports.every((port) => tcLife.left.some((w) => w.includes(`port ${port}`)));
+      check(`⑧ ${tag} (主开发 r19458): each of the two looks the page over once for its place: ${TC_PORT_CTL.looks.map((l) => l.length).join(' and ')} searches of the whole document, three at the most`, TC_PORT_CTL.looks.length === 2 && verdictOf(TC_PORT_CTL.looks.every((l) => l.length >= 1 && l.length <= 3)), TC_PORT_CTL.looks);
       const old603 = tcLife.hits === 0 && tcLife.placed <= 4;   // line 603's life bound, the arrivals counted as the close's
       check(`⑧ ${tag} CONTROL (r3574): two notices of a new listening port (ports ${TC_PORT_CTL.ports.join(', ')}) arrived inside the window through the page's own handler — line 603's bound alone is RED for that named cause (${tcLife.placed} placements > 4), the leg's judgment with each arrival's own bound green`, gateOf(named) && !old603 && gateOf(tcLife.ownGone) && tcLife.placed <= 4 + TC_ARRIVAL * tcLife.left.length, { named, old603, tcLife });
     }
@@ -941,6 +943,13 @@ const runViewport = async ([VW, VH], font) => {
     const sw = await evalJs(`({ active: app.desktopManager.activeDesktopId === app.desktopManager.desktops[1].id, label: (() => { const b = document.querySelector('.desktop-switch-compact'); return b ? [...b.querySelectorAll('span')].map((x) => x.textContent.trim()).filter(Boolean).join(' ') : null; })() })`);
     check(`⑥ ${tag}: …a row switches to that desktop («${sw.label}»)`, gateOf(sw.active) && sw.label === 'Desktop 2 2/8', sw);
     await evalJs(`app.desktopManager.switchTo(app.desktopManager.desktops[0].id)`); await sleep(700);
+    // 主开发 r19458: A SEND THAT IS REFUSED PUTS THE WORDS BACK, and the box grows in the frame behind the notice that says so: the notice stands above the grown box, never on the words
+    const back = await evalJs(`(async () => { const id = window.__tcKeep, ci = id && app.sessions.get(id)?._chatInput, w = id && app.wm.windows.get(id); if (!ci || !w) return null; const wait = (ms) => new Promise((r) => setTimeout(r, ms)), box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+      document.querySelectorAll('#global-toasts').forEach((t) => t.remove()); app.wm.toggleMaximize(id); await wait(500); const area = w.element.querySelector('.chat-input-area'), was = box(area), held = ci._textarea.value; ci._textarea.value = '';
+      const put = ci._announceUnsent(Array(9).fill('a line that comes back').join('\n'), { restoredMsg: 'zz not sent: your words are back in the box', keptMsg: 'zz kept' }); await wait(250);
+      const at = [...document.querySelectorAll('#global-toasts .global-toast')].find((t) => /zz not sent/.test(t.textContent)), a = box(area), n = at && box(at), out = { put, was, area: a, notice: n, over: !!n && n[0] < a[2] && n[2] > a[0] && n[1] < a[3] && n[3] > a[1] };
+      ci._textarea.value = held; ci._textarea.dispatchEvent(new Event('input', { bubbles: true })); if (at) at.remove(); await wait(450); app.wm.toggleMaximize(id); await wait(300); return out; })()`);
+    check(`⑧ ${tag} (主开发 r19458): a refused send's words are back in the box, which grew from ${back && back.was[3] - back.was[1]} to ${back && back.area[3] - back.area[1]} px a frame behind its notice: the notice stands clear of it`, back?.put === 'restored' && back.area[3] - back.area[1] > back.was[3] - back.was[1] + 20 && verdictOf(!!back.notice && !back.over), back);
     await shot(`${tag}-p22-taskbar.png`);
 
     console.log(`— ⑨ the toast (${tag})`);
