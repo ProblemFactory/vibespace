@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // test-push-place-kept — WHAT WAITED ON A MACHINE COMES IN OVER A FILE THAT WAS CHANGED HERE MEANWHILE (主开发 r19005 / r19008, row B-b8a3, lane bl-storage; src/webdav.js keepHere,
-// src/machine-mounts.js _comesIn). The mount program there lets its own file win over a changed one, and sends no time with it. So this hub asks one thing: was the file HERE changed
+// src/machine-mounts.js _comesIn). The mount program there lets its own file win over a changed one, and the time it sends is its own clock's, which is not taken up here. So this hub asks one thing: was the file HERE changed
 // after that machine last said that nothing waits there? Then it stays, beside the one that comes in, under a name that its own program still opens.
 //   ① mounted again after two days: the one that was here is kept once, the row and one notice say how many and where; the old pass is refused at the door, the fresh one is served
 //   ② nothing is kept where nothing was lost: a file not changed since that word, the same bytes, a new file. While something waits the word is not given, however often it is asked
