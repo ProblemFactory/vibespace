@@ -30,7 +30,9 @@
  * WHOSE OF THIS PROGRAM'S MOUNTS IT IS (主开发 r19271, seen with the real program). The `…` is a mark the program makes of the settings it was given (fs/newfs.go), another one for
  * every mount, and it names the folder of its cache by the same word: a mount whose word is no folder of this place's cache is another's. That matters, for THE PROGRAM DOES NOT
  * REFUSE A POINT THAT IS TAKEN: started with --daemon, its first process waits until something of this program stands at the point (cmd/mountlib WaitMountReady), finds the other one,
- * and ends well; the second one gives up behind its back. So the table is asked before a start (TAKEN), and behind every start (UP).
+ * and ends well, before the second one has so much as made its folder; that one gives up behind its back. So the table is asked before a start (TAKEN), and behind every start (UP), and there the
+ * folder of that name must be there: «not told» is not «mine». A READ-ONLY mount keeps no cache (`--vfs-cache-mode off`: the program makes no folder at all), so nothing on that machine tells its source from
+ * another of this kind: mine is then one that stands there while this place's program still runs a second later, for one that gives up has ended by then.
  */
 const ID = /^mm-[0-9a-f]{8}$/;
 
@@ -65,11 +67,12 @@ const FREE = `${OTHER}; [ "$2" = own ] || other "$1" || fusermount -u "$1" 2>/de
 /** $1 the mount point, $2 the mount's place where it has one: ends 0 where a mount of this program's stands there, by that machine's own table, and is not known to be another place's: a second folder of
  *  that name, or another VibeSpace's, may have the point */
 const STANDS = `${OTHER}; ${NAMED}; ${RUNS}; ! other "$1" && [ -n "$s" ] && named "$2" && { [ -z "$2" ] || [ "$(runs "$2")" != no ]; }`;
-/** Before a start. $1 the mount point, $2 the place of a mount that is made again: «taken <what that machine's table names there>», or «free» (nothing, or what is left of this very mount) */
-const TAKEN = `${OTHER}; ${NAMED}; if other "$1" || { [ -n "$s" ] && { [ -z "$2" ] || ! named "$2"; }; }; then printf 'taken %s\\n' "$s"; else echo free; fi`;
-/** Behind a start that ended well. $1 the mount point, $2 the place where it has one, $3 «dav» for a mount of a Mac's own: «mine» as soon as this mount stands there and its program runs, waited for while that runs, ten seconds at the most;
+/** Before a start. $1 the mount point, $2 the place of a mount that is made again: «taken <what that machine's table names there>», «left <…>» where that is what is left of this very mount (it was to be
+ *  taken down right before, so something still uses it), or «free» */
+const TAKEN = `${OTHER}; ${NAMED}; if other "$1" || { [ -n "$s" ] && { [ -z "$2" ] || ! named "$2"; }; }; then printf 'taken %s\\n' "$s"; elif [ -n "$s" ]; then printf 'left %s\\n' "$s"; else echo free; fi`;
+/** Behind a start that ended well. $1 the mount point, $2 the place where it has one, $3 «rw» where it keeps a cache, «dav» for a mount of a Mac's own: «mine» as soon as this mount stands there and its program runs, waited for while that runs, ten seconds at the most;
  *  else «not <what stands there>», or «?» where that machine lists no mounts at all */
-const UP = `${OTHER}; ${NAMED}; ${RUNS}; i=0; while :; do r=yes; [ -z "$2" ] || r=$(runs "$2"); if ! other "$1" && [ -n "$s" ] && named "$2" && [ "$r" != no ] && { [ "$3" != dav ] || [ "\${s#http}" != "$s" ]; }; then echo mine; exit 0; fi; if [ "$r" = no ] || [ $i -ge 10 ]; then break; fi; i=$((i+1)); sleep 1; done; [ -n "$(mount 2>/dev/null)" ] && printf 'not %s\\n' "\${s:-there}" || echo '?'`;
+const UP = `${OTHER}; ${RUNS}; ours() { case "$s" in vsdav*) [ "$2" != dav ] && { [ -z "$1" ] || [ -d "$1/cache/vfs/\${s%%:*}" ] || { [ "$2" != rw ] && [ ! -d "$1/cache/vfs" ] && [ $i -gt 0 ]; }; } ;; http*) [ "$2" = dav ] ;; *) [ "$2" != dav ] ;; esac; }; i=0; while :; do r=yes; [ -z "$2" ] || r=$(runs "$2"); if ! other "$1" && [ -n "$s" ] && [ "$r" != no ] && ours "$2" "$3"; then echo mine; exit 0; fi; if [ "$r" = no ] || [ $i -ge 10 ]; then break; fi; i=$((i+1)); sleep 1; done; [ -n "$(mount 2>/dev/null)" ] && printf 'not %s\\n' "\${s:-there}" || echo '?'`;
 /** $1 the place, $2 the address the mount was made from: does it still lead to this hub? Asked with the pass that lies there, which no other hub takes; curl reads it from its input.
  *  «yes», «no» (not now, whatever the reason: another VibeSpace may stand there by now, which refuses the pass in the same words as this one
  *  would), or «?» (no curl or no pass there) */

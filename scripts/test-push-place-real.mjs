@@ -25,8 +25,8 @@
 //     mount among them (their home lies there too)
 //   · the machine is a home of its own under the scratch root (scripts/lib/push-machine.mjs), its fusermount, mount, umount, curl and sleep are this machine's
 // THE STAND-IN PROGRAM (STANDS_IN below) does what the suite needs of the real one: a daemon that watches its folder, keeps what it could not upload with its record under a name made of its
-// settings, takes that up at its next start, reads anew a file that is opened there and has another length (no kernel stands in front of it: `opens` names that file), and ends well over a folder
-// that is mounted, mounts nothing there and says why in its log alone. It proves the SCENES, on every run, in front of the real half: a red there is the suite's, never the program's.
+// settings, takes that up at its next start, reads anew a file that is opened there and has another length (no kernel stands in front of it: `opens` names that file), and ends well and at once over a folder
+// that is mounted, while its second process gives up a moment later and says why in its log alone. It proves the SCENES, on every run, in front of the real half: a red there is the suite's, never the program's.
 // Run: node scripts/test-push-place-real.mjs   (with VS_STEP0_RCLONE: the box row)
 import { deadPort, endRootedProcesses } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
@@ -73,12 +73,13 @@ if (a[0] === 'version') { console.log('rclone v0.0.0-stand-in'); process.exit(0)
 if (a[0] === 'help') { console.log('      --webdav-bearer-token-command SpaceSepList   Command to run to get a bearer token'); process.exit(0); }
 const daemon = a[0] === 'serve', [, remote, mp] = a, entry = path.join(TABLE, hash(mp)), url = process.env.RCLONE_CONFIG_VSDAV_URL, cmd = process.env.RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND;
 const ours = remote === 'vsdav:', name = ours ? 'vsdav{' + hash(url + '|' + cmd).slice(0, 5) + '}' : remote, cache = a[a.indexOf('--cache-dir') + 1], data = path.join(cache, 'vfs', name), meta = path.join(cache, 'vfsMeta', name);
-for (const d of [data, meta]) fs.mkdirSync(d, { recursive: true });
+const makes = () => { for (const d of [data, meta]) fs.mkdirSync(d, { recursive: true }); };
+if (a[0] === 'gives-up') { setTimeout(() => { makes(); fs.appendFileSync(a[a.indexOf('--log-file') + 1] || '/dev/null', 'directory already mounted (stand-in)\\n'); process.exit(0); }, 400); return; }
 if (!daemon) {
-  fs.mkdirSync(TABLE, { recursive: true }); if (fs.existsSync(entry)) { fs.appendFileSync(a[a.indexOf('--log-file') + 1] || '/dev/null', 'directory already mounted (stand-in)\\n'); process.exit(0); }
+  fs.mkdirSync(TABLE, { recursive: true }); if (fs.existsSync(entry)) { spawn(process.execPath, [__filename, 'gives-up', ...a.slice(1)], { detached: true, stdio: 'ignore' }).unref(); process.exit(0); }
   fs.writeFileSync(entry, name + ': on ' + mp + ' type fuse.rclone (rw,nosuid,nodev)\\n'); spawn(process.execPath, [__filename, 'serve', ...a.slice(1)], { detached: true, stdio: 'ignore' }).unref(); process.exit(0);
 }
-const word = (f, dirty) => fs.writeFileSync(path.join(meta, f), JSON.stringify({ Dirty: dirty }, null, '\\t')), waits = new Set(fs.readdirSync(meta).filter((f) => /"Dirty": true/.test(fs.readFileSync(path.join(meta, f), 'utf8')))), known = new Map(), seen = (f) => { const s = fs.statSync(path.join(mp, f)); return s.mtimeMs + '.' + s.size; };
+makes(); const word = (f, dirty) => fs.writeFileSync(path.join(meta, f), JSON.stringify({ Dirty: dirty }, null, '\\t')), waits = new Set(fs.readdirSync(meta).filter((f) => /"Dirty": true/.test(fs.readFileSync(path.join(meta, f), 'utf8')))), known = new Map(), seen = (f) => { const s = fs.statSync(path.join(mp, f)); return s.mtimeMs + '.' + s.size; };
 for (const f of fs.readdirSync(mp)) known.set(f, seen(f));
 let out = false; const put = (f) => new Promise((res) => { const body = fs.readFileSync(path.join(data, f)), [c, ...rest] = cmd.split(' '), pass = execFileSync(c, rest).toString().trim();
   const q = http.request(url + '/' + encodeURIComponent(f), { method: 'PUT', headers: { Authorization: 'Bearer ' + pass, 'Content-Length': body.length } }, (r) => { r.resume(); r.on('end', () => res(r.statusCode < 300)); }); q.on('error', () => res(false)); q.end(body); });

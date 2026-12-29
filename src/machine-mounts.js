@@ -1007,7 +1007,7 @@ class MachineMounts {
       await this._run(hostId, 'mkdir', ['-p', mp], { by });
       if (!again) { const real = String((await this._run(hostId, 'sh', ['-c', 'cd -P -- "$1" && pwd -P', 'sh', mp], { by })).stdout || '').replace(/\n$/, ''); if (/^\/[^\n]*$/.test(real)) mp = there = real; }   // 主开发 r19005: as that machine's own table of mounts will name it (a link on the way)
       // 主开发 r19271: THE PROGRAM DOES NOT REFUSE A POINT THAT IS TAKEN: it ended well over somebody else's mount, the row said «up», and what a person saved there went into that one's folder. Asked first, of that machine's own table
-      { const taken = /^taken (.*)$/m.exec(String((await this._run(hostId, 'sh', ['-c', PP.TAKEN, 'sh', mp, ...(again ? [again.place] : [])], { by })).stdout || '')); if (taken) throw MW.refusal('push_point_taken', { mountpoint: mp }); }
+      { const stood = /^(taken|left) /m.exec(String((await this._run(hostId, 'sh', ['-c', PP.TAKEN, 'sh', mp, ...(again ? [again.place] : [])], { by })).stdout || '')); if (stood) throw MW.refusal(stood[1] === 'left' ? 'push_still_used' : 'push_point_taken', { mountpoint: mp }); }
       // 主开发 r18809 B: its place there (src/push-place.js), with the pass in it — null where the program knows no command to read it with: started as before
       const placed = async () => {
         const at = again ? again.place : PP.placeOf(home, id), knows = at && await this._run(hostId, 'sh', ['-c', PP.KNOWS, 'sh', rclone], { by }); if (at) silent(knows);
@@ -1090,7 +1090,7 @@ class MachineMounts {
       }
       // …and behind every start, for one may have come in between: mounted is what stands there as OURS, with our program over it; else the try failed, with its own words (its first process's end says nothing).
       // A machine that gives no word on it: the row is made, and the minute's look says whether it stands
-      const stands = async (m) => { const r = await this._run(hostId, 'sh', ['-c', PP.UP, 'sh', mp, ...(m === 'mount_webdav' ? ['', 'dav'] : place ? [place] : [])], { by }); if (/^not /m.test(String(r.stdout || ''))) throw m === 'mount_webdav' ? new Error('mount_webdav failed: what stands at the mount point is not this mount') : await failed(m === 'rclone-nfs' ? 'nfsmount' : 'mount', {}); };
+      const stands = async (m) => { const r = await this._run(hostId, 'sh', ['-c', PP.UP, 'sh', mp, ...(m === 'mount_webdav' ? ['', 'dav'] : place ? [place, ...(mode === 'rw' ? ['rw'] : [])] : [])], { by }); if (/^not /m.test(String(r.stdout || ''))) throw m === 'mount_webdav' ? new Error('mount_webdav failed: what stands at the mount point is not this mount') : await failed(m === 'rclone-nfs' ? 'nfsmount' : 'mount', {}); };
       const errs = [];
       for (const rung of rungs) {
         if (place && errs.length) {   // 主开发 r18809 B: what the try before may have left ends first, or no other one is made beside it

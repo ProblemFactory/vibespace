@@ -28,19 +28,21 @@ tool(BIN, 'umount', '[ -e "$1/.mounted" ] && [ ! -e "$1.busy" ] && rm -f "$1/.mo
 // the tunnel's own check, and the question whether an address still leads to this hub: it is asked with the pass on the input
 tool(BIN, 'curl', 'printf "%s\\n" "$*" >> "$HOME/curls"; case "$*" in *PROPFIND*) cat >> "$HOME/asked-with"; cat "$HOME/leads" 2>/dev/null ;; esac; [ ! -e "$HOME/no-tunnel" ]');
 // its mount program: a cache folder named after its settings, what waits in that folder uploaded at the start, and a process that lives as long as the mount (`dies`: it ends and its mount stays in the table).
-// Over a point that is taken it does as the real one did (主开发 r19271): it ends WELL, mounts nothing, and only its log says why
+// Over a point that is taken it does as the real one did (主开发 r19271): its first process ends WELL and at once; the second one makes its cache folder a moment later, gives up, and only its log says why. A
+// read-only mount has no cache folder (`--vfs-cache-mode off`)
 const PROGRAM = `case "$1" in
   version) echo 'rclone v0.0.0-stand-in'; exit 0 ;;
   help) [ -e "$HOME/old-program" ] || echo '      --webdav-bearer-token-command SpaceSepList   Command to run to get a bearer token'; exit 0 ;;
   serve) while [ -e "$2/.mounted" ] && [ ! -e "$HOME/dies" ]; do /bin/sleep 0.05; done; exit 0 ;;
+  gives-up) /bin/sleep 0.4; [ -z "$5" ] || mkdir -p "$4/vfs/$5" "$4/vfsMeta/$5"; echo 'directory already mounted (stand-in)' >> "$6"; exit 0 ;;
   mount|nfsmount) [ "$2" = --help ] && exit 0 ;;
   *) exit 2 ;;
 esac
-mp=$3; printf '%s\\n' "$*" >> "$HOME/argv"; cache="$HOME/.cache/rclone"; log=/dev/null; while [ $# -gt 0 ]; do [ "$1" = --cache-dir ] && cache=$2; [ "$1" = --log-file ] && log=$2; shift; done
+mp=$3; printf '%s\\n' "$*" >> "$HOME/argv"; cache="$HOME/.cache/rclone"; log=/dev/null; while [ $# -gt 0 ]; do [ "$1" = --cache-dir ] && cache=$2; [ "$1" = --log-file ] && log=$2; [ "$1" = --vfs-cache-mode ] && how=$2; shift; done
 [ -e "$HOME/fails" ] && { echo 'no such luck (stand-in)' >&2; exit 1; }; [ -e "$HOME/mute" ] && exit 1
 name="vsdav{$(printf '%s|%s|%s' "$RCLONE_CONFIG_VSDAV_URL" "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN" "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND" | cksum | cut -c1-5)}"
 if [ -n "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND" ]; then set -f; $RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND; set +f; else printf '%s\\n' "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN"; fi >> "$HOME/passes"
-mkdir -p "$cache/vfs/$name" "$cache/vfsMeta/$name" "$mp"; [ -e "$mp/.mounted" ] && { echo 'directory already mounted (stand-in)' >> "$log"; exit 0; }; printf '%s\\n' "$cache/vfsMeta/$name" >> "$HOME/folders"
+made=$name; [ "$how" = off ] && made=; [ -e "$mp/.mounted" ] && { "$0" gives-up "$mp" --cache-dir "$cache" "$made" "$log" </dev/null >/dev/null 2>&1 & exit 0; }; mkdir -p "$mp"; [ -z "$made" ] || mkdir -p "$cache/vfs/$name" "$cache/vfsMeta/$name"; printf '%s\\n' "$cache/vfsMeta/$name" >> "$HOME/folders"
 for f in "$cache/vfsMeta/$name"/*; do [ -f "$f" ] && grep -q '"Dirty": true' "$f" && { basename "$f" >> "$HOME/uploaded"; printf '{\\n\\t"Dirty": false\\n}\\n' > "$f"; }; done
 echo "$name:" > "$mp/.mounted"; printf '%s\\n' "$mp" >> "$HOME/mounted"; "$0" serve "$mp" --cache-dir "$cache" </dev/null >/dev/null 2>&1 &
 [ ! -e "$HOME/leaves" ] || { echo 'gave up, and left what it began (stand-in)' >&2; exit 1; }

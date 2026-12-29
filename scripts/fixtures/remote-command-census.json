@@ -466,14 +466,14 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "{ const taken = /^taken (.*)$/m.exec(String((await this._run(hostId, 'sh', ['-c', PP.TAKEN, 'sh', mp, ...(again ? [again.place] : [])], { by })).stdout || '')); if (taken) throw MW.refusal('push_point",
+   "at": "{ const stood = /^(taken|left) /m.exec(String((await this._run(hostId, 'sh', ['-c', PP.TAKEN, 'sh', mp, ...(again ? [again.place] : [])], { by })).stdout || '')); if (stood) throw MW.refusal(stood[1] ",
    "n": 1,
    "cls": "argv",
    "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const stands = async (m) => { const r = await this._run(hostId, 'sh', ['-c', PP.UP, 'sh', mp, ...(m === 'mount_webdav' ? ['', 'dav'] : place ? [place] : [])], { by }); if (/^not /m.test(String(r.stdou",
+   "at": "const stands = async (m) => { const r = await this._run(hostId, 'sh', ['-c', PP.UP, 'sh', mp, ...(m === 'mount_webdav' ? ['', 'dav'] : place ? [place, ...(mode === 'rw' ? ['rw'] : [])] : [])], { by })",
    "n": 1,
    "cls": "argv",
    "asks": "list"
