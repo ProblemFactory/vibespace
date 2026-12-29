@@ -243,7 +243,7 @@ console.log('⑤ between the ask and the create');
   const JOIN = 'r && (r.ofAsker || [require(', p = await reply(), pr = await reply({ road: M.load('src/server/inbox-reopen.js', anchored(text('src/server/inbox-reopen.js'), JOIN, 'r && ([require(', 'joined-refusal'), 'joined-refusal') });
   ok(p.r && p.r.ok === true && p.W.told() === 'starts: old · frames: none · old refused id_changed · owed 0', '⑤ …and a person who opens the earlier one just then opens it: the delivery starts nothing, the press does', { said: p.r, told: p.W.told() });
   ok(pr.r && pr.r.ok === false && pr.r.code === 'id_changed' && pr.W.starts.length === 0, '⑤ RED, the refusal shared: a person\'s own press is refused for the delivery', { said: pr.r, told: pr.W.told() });
-  const KJOIN = 'r && r.ofAsker ? reopen(item, { by, accountId, judged, byKey, still }) : r && r.ok', k = await reply({}, 'byKey'), kr = await reply({ road: M.load('src/server/inbox-reopen.js', anchored(text('src/server/inbox-reopen.js'), KJOIN, 'r && r.ok', 'joined-key-refusal'), 'joined-key-refusal') }, 'byKey');
+  const KJOIN = 'r && r.ofAsker ? reopen(item, { by, accountId, judged, byKey, still, leave }) : r && r.ok', k = await reply({}, 'byKey'), kr = await reply({ road: M.load('src/server/inbox-reopen.js', anchored(text('src/server/inbox-reopen.js'), KJOIN, 'r && r.ok', 'joined-key-refusal'), 'joined-key-refusal') }, 'byKey');
   ok(k.r && k.r.ok === true && k.W.starts.join() === 'old' && kr.r && kr.r.ok === false && kr.r.code === 'id_changed', '⑤ …and so does an automation key\'s resume that joined it (RED beside it: refused for the delivery)', { said: k.r, starts: k.W.starts, red: kr.r });
 }
 

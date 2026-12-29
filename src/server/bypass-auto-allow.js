@@ -24,15 +24,17 @@
  * replayed ask off its card), the server console ring the incident bundle carries (`[bypass] auto-allow {…}`,
  * secrets redacted), and the per-session count Session Properties shows (`session._autoAllowed`, this run).
  * If the answer cannot be written (no live process) the door steps aside and the card forms — never silent.
- * A KEY THAT ASKS AT EACH STEP (row B-36ef U3, 主开发 r18726): its start asks for the rules that a file allows whole, and a bare `Bash` among them would have each vibespace-* command of the agent's asked about, which the start allows by name
+ * A KEY THAT ASKS AT EACH STEP (row B-36ef U3, 主开发 r18726): its start asks about each tool that a file lets through whole, and `Bash` among them would have each vibespace-* command of the agent's asked about, which the start allows by name
  * (src/agent-tool-rules.js). Those are answered here as well (`ownAsk`): ONE plain call that the table lets through, whatever a shell makes of the line (`oneOwnCall`), and only where that rule of the start's is all that asks. The record says so
  * (measured on 2.1.358, 主开发 r18943): the reason is a rule, its source the start's own settings, and nothing else stands beside it. A rule of the person's or the folder's, a hook, a path, a second rule of the start's, or a word nobody here
- * knows is a card, and so is each of them where the start was not handed our rules. No line is drawn and none is counted (`own`): the bypass mode has no part in it.
+ * knows is a card, and so is each of them where the start was not handed our rules. BUT A FOLDER'S OWN RULE THAT ASKS STANDS IN THE START'S SETTINGS TOO where the folder's files were left out, and the record names no difference: so the run's record says
+ * what it was started with (`asks` of `_openedMode`, 主开发 r19337), and this steps aside where the start asks about no commands by itself, and where a rule of a file's asks about this very line (src/unasked.js asksAbout).
+ * No line is drawn and none is counted (`own`), and the journal has a word of its own for it, `[own-call]`: the bypass mode has no part in it.
  * One no bridge has taken yet (src/server/input-road.js: an ask read in a restore's catch-up, before its attach connected) is written down when
  * it went; judged again just before: the mode left meanwhile, or no bridge at all ⇒ the card opens; the CLI took the ask back ⇒ nothing.
  */
 const { redactSecrets } = require('../secret-shapes');
-const { oneOwnCall } = require('../agent-tool-rules.js'), { hiddenCharsOf } = require('../helper-ask.js');   // PURE
+const { oneOwnCall } = require('../agent-tool-rules.js'), { hiddenCharsOf } = require('../helper-ask.js'), { asksOf } = require('../resume-line.js'), { asksAbout } = require('../unasked.js');   // PURE
 const { trimRing } = require('../chat-ring.js');   // B-5a4d: the ring's ONE trim (the held copy + its queue records carried while owed)
 
 const SETTING = 'permissions.bypassAnswersAsks';
@@ -61,10 +63,10 @@ function leavingBypass(session) {
 const OWN_ASK = new Set(['subtype', 'tool_name', 'display_name', 'input', 'description', 'decision_reason_type', 'decision_reason_rule_source', 'server_policy_ask_only', 'tool_use_id', 'agent_id']), OWN_INPUT = new Set(['command', 'description', 'timeout', 'run_in_background']);
 /** PURE: a plain call of a tool of ours, asked about by nothing but the rule that its key's tick put into the start */
 function ownAsk(session, r) {
-  const i = r.input;
-  return !!session._openedMode && session._openedMode.asks === true && !(session._modeSaid && session._modeSaid.oursAsked === true)
+  const i = r.input, its = asksOf(session._openedMode);
+  return !!its && its.tools.includes('Bash') && !(session._modeSaid && session._modeSaid.oursAsked === true)
     && r.tool_name === 'Bash' && r.decision_reason_type === 'rule' && r.decision_reason_rule_source === 'flagSettings' && !r.server_policy_ask_only && Object.keys(r).every((k) => OWN_ASK.has(k))
-    && !!i && typeof i === 'object' && Object.keys(i).every((k) => OWN_INPUT.has(k)) && !hiddenCharsOf(i).length && oneOwnCall(i.command);
+    && !!i && typeof i === 'object' && Object.keys(i).every((k) => OWN_INPUT.has(k)) && !hiddenCharsOf(i).length && oneOwnCall(i.command, (line) => asksAbout(its.but, line));
 }
 /** PURE: does this record get answered here? → the facts the answer and its notes need, else null. */
 function judge(session, msg, { enabled = true } = {}) {
@@ -121,8 +123,8 @@ function writeDown(session, id, v, { feedLive, log }) {
     tool: v.tool, reason_type: v.reasonType, reason: v.reason, head: v.head, input, ...(v.own ? { own: true } : {}), at: Date.now() };
   session.buffer = trimRing(session.buffer + JSON.stringify(mark) + '\n', session, id);
   try { if (typeof feedLive === 'function') feedLive(session, mark); } catch (e) { try { log.warn(`[bypass] the auto-allow line was not drawn: ${e.message}`); } catch { } }
-  try { log.log(`[bypass] auto-allow ${JSON.stringify({ op: 'auto-allow', session: id, tool: v.tool, reasonType: v.reasonType, head: redactSecrets(v.head).text, helper: !!v.agentId })}`); } catch { }
-  try { global.__vsEvent?.('bypass-auto-allow', String(v.reasonType || 'none').slice(0, 40)); } catch { }
+  try { log.log(`${v.own ? '[own-call] answered' : '[bypass] auto-allow'} ${JSON.stringify({ op: v.own ? 'own-call' : 'auto-allow', session: id, tool: v.tool, reasonType: v.reasonType, head: redactSecrets(v.head).text, helper: !!v.agentId })}`); } catch { }
+  if (!v.own) try { global.__vsEvent?.('bypass-auto-allow', String(v.reasonType || 'none').slice(0, 40)); } catch { }
 }
 
 module.exports = { SETTING, HEAD_MAX, judge, door, headOf };

@@ -55,7 +55,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
   taskFor = () => null, log = console.log, teamStart = null, keptOf = (key) => require('./boot-restore.js').keptRecordOf(key) } = {}) {
   const inflight = new Map(); // conversation key → the reopen in flight
 
-  async function run(item, by, accountId = null, judged = null, byKey = false, still = null, endsNone = false) {
+  async function run(item, by, accountId = null, judged = null, byKey = false, still = null, endsNone = false, leave = null) {
     const key = String(item.sessionKey || '');
     if (!conversationOfKey(key)) return reopenCreate({ key }); // the PURE refusal by name
     const open = typeof getOpenConversation === 'function' ? getOpenConversation() : null;
@@ -131,7 +131,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       if (team) { if (!team.byHand && team.mode !== 'plan') spec.data._planJudged = true; spec.data.permissionMode = team.mode || undefined; spec.data.extraArgs = undefined; if (team.pick !== undefined) spec.data.tools = team.pick || undefined; if (spec.data.restartOf) spec.data.restartOf.states = [...spec.data.restartOf.states, 'permission']; }
     }
     { const no = typeof still === 'function' ? still({ hostId: spec.data.hostId || null }) : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). It is told on which machine this start will be, by the conversation's own row: the record it judged by may name another (row B-7c5e). That asker's alone: whoever joined asks for itself (`reopen` below)
-    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', !!team || !!(judged && judged.here), byKey || endsNone, judged || {});   // (…and a later restart of a team's member adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
+    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', !!team || !!(judged && judged.here), byKey || endsNone, typeof leave === 'function' ? leave() : {});   // (…and a later restart of a team's member adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
     try { await open(spec.data, { kind: 'human', actBy: typeof by === 'string' ? by : null }, { ws: sock, attachedSessions: new Set() }); }
@@ -161,14 +161,14 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
 
   /** `accountId` (the manager design's piece 7): the account a DELIVERY's gate judged — the reopen spawns on exactly that one
    *  (never the pool's or the default's other pick: a limit on the paying account means wait, never a turn elsewhere). */
-  function reopen(item, { by = null, accountId = null, judged = null, byKey = false, still = null, endsNone = false } = {}) {
+  function reopen(item, { by = null, accountId = null, judged = null, byKey = false, still = null, endsNone = false, leave = null } = {}) {   // `leave`: () => { mayFolder, asksEach }, what the key of whoever asks says of this start (src/server/automation-engine.js), read as it goes: it may have rested for hours
     const key = String((item && item.sessionKey) || '');
     // …and a delivery's start (`endsNone`) asks for itself after a refusal with no word to go by, a person's: that start may have met a program that nobody could judge, which refuses a person for good and leaves a wake owed (row B-de11). Not where a run may stand (`created`)
     // …and an asker that is no automation goes on with a program that still runs: where the start it met was refused beside one, it asks for itself (row B-8893: as it does where a delivery took its own start back: a person who opens the earlier conversation opens it)
     if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && (r.ofAsker || [require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD].includes(r.code) || (endsNone && !r.ok && !r.code && r.created !== true)) ? reopen(item, { by, accountId, judged, still, endsNone }) : r));
     // (only a caller with the mark comes this far: one that hands a judged mode WITHOUT it is answered in the line above, and would have to say `already` there)
-    if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ofAsker ? reopen(item, { by, accountId, judged, byKey, still }) : r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
-    const p = run(item || {}, by, accountId, judged, byKey === true, still, endsNone === true).finally(() => inflight.delete(key));
+    if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ofAsker ? reopen(item, { by, accountId, judged, byKey, still, leave }) : r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
+    const p = run(item || {}, by, accountId, judged, byKey === true, still, endsNone === true, leave).finally(() => inflight.delete(key));
     inflight.set(key, p);
     return p;
   }

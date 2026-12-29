@@ -215,7 +215,7 @@ function limitsEditor(initial, data, now = null, beside = {}) {   // beside: a f
     ...itselfLines(ch, L));   // row B-36ef: a program that has no way to ask, or asks by its own setting alone, says so here
   // …AND THE CURE BESIDE WHAT THE FILES SAY (row B-36ef U3, 主开发 r18726): off for every key. Under Edit… the files' own lines stand right above it
   const each = limitPick('each', t('Ask me also where a file allows every command, or a whole tool'), !!L.asks && L.asks !== 'any', 'vw-ak-pick vw-ak-asks-each');
-  permPart.append(...(beside.asks ? [beside.asks] : []), each.node, el('div', 'vw-ak-hint', t('For chats of Claude Code on this machine, in a mode that asks. What a file allows for one command alone, such as “git push”, goes on without a question, and so may what a skill, a hook or Claude Code’s own sandbox lets through. The rules of Codex are not asked about.')));
+  permPart.append(...(beside.asks ? [beside.asks] : []), each.node, el('div', 'vw-ak-hint', t('For chats of Claude Code on this machine that start in a mode that asks. Where somebody picks another mode in a running chat, this holds from its next start. What a file allows for one command alone, such as “git push”, goes on without a question, unless a file lets every command through. What a skill, a hook or Claude Code’s own sandbox lets through may go on too. The rules of Codex are not asked about.')));
   box.append(permPart);
   // MODELS — any, or chips: the harness tables' models + another id typed in
   const modelAny = limitPick('any', t('Any model'), L.models === 'any', 'vw-ak-pick vw-ak-model-any');

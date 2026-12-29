@@ -48,8 +48,10 @@ vibespace-api audit [--key <name|id>] [--since <ISO time>] [--limit N]   this co
   its own setting alone. `looked` is `whole`, `in part` or `no`. No `asks` at all: the mode the conversation runs in promises no question. If the
   work needs the user's yes at each step and `allows` is not empty, tell the user before you go on.
 - **A key that asks where files allow it.** The user may tick that for a key. Its chats of Claude Code then ask the user about each whole tool, and about every
-  command, where a file would let all of it through (`askedAnyway` names those files), so such a chat may wait for an answer where another would go on. What a file
-  allows for one command alone (`narrowRules`) still goes on. A plain call of a VibeSpace command is not asked about; one with a redirection, or beside another command, is.
+  command, where a file would let all of it through (`askedAnyway` names those files), so such a chat may wait for an answer where another would go on. The answer says
+  `asksEach: true`. That stays with the conversation, whichever key resumes it. What a file allows for one command alone (`narrowRules`) goes on, unless a file lets every command through:
+  then each command is asked about. A plain call of a VibeSpace command is not asked about, unless a file asks about it by itself; one with a redirection, or beside another command, is, and with
+  a Claude Code older than 2.1.358 each may be.
 - **A folder nobody here knows.** A repository may bring hooks, servers and settings that run as soon as a chat opens in it. A
   key opens such a folder without them, and the answer says so: `folder` = `leftOut` (what was left out, by name) and `why`.
   The folder's CLAUDE.md or AGENTS.md is read all the same, unless `why` says that it is not. If the work needs what was left out, ask the user: they can let the

@@ -4,6 +4,7 @@
 //   ① what each road says of itself: who pressed, whose answer counts, whose leave there is, what goes on, what the conversation's own word was
 //   ② what becomes of the door's answer: a question and a refusal start nothing, «without» goes into the start and into its record
 //   ③ the leave of a key and of a team, from the call to the door: at an opening, and at a resume by the line
+//   ④ a key whose chats ask at each step (row B-36ef U3 / U4, 主开发 r19337), over the same real start: what a restart, a wake, a move of the account, a resume by a key and one by a person begin with, and who is asked in Codex
 import { anchored, scratchHome } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -92,7 +93,46 @@ say('③ the leave of a key and of a team');
   ok(same([await opens(true), await opens(false)], [[[true, true]], [[true, false]]]), 'an opening by a key: its leave is there where the key has it, and else not');
   const resumes = async (mayFolder) => { heard = []; verdict = PLAIN; const active = new Map(), H = W.creator(active), id = CID();
     const road = IR.create({ activeSessions: active, discover: async () => ({ cwd: CWD, name: 'Its work' }), keptOf: async () => null, log() { }, getOpenConversation: () => async (spec, _by, o) => H.handle(o.ws, spec, o.attachedSessions) });
-    await quiet(() => LINE.startThrough(road)({ target: `claude:${id}`, payload: { cwd: CWD, actBy: 'automation:ak1', judged: { permission: 'default' }, byKey: true, mayFolder } })); return heard.map((s) => [s.byKey, s.may, s.again]); };
+    await quiet(() => LINE.startThrough(road)({ target: `claude:${id}`, payload: { cwd: CWD, actBy: 'automation:ak1', judged: { permission: 'default' }, byKey: true, leave: () => ({ mayFolder }) } })); return heard.map((s) => [s.byKey, s.may, s.again]); };
   ok(same([await resumes(true), await resumes(false)], [[[true, true, true]], [[true, false, true]]]), '…and at a resume, by the line and the hub\'s own reopening: without it, the chats of a key that has the leave would come back without their folder\'s settings');
+}
+
+say('④ a key whose chats ask at each step');
+{
+  const SAID = load('src/server/asks-said.js'), looked = []; let files = { tools: ['Bash'], but: [] };   // (what the files say is test-asks-said's: a stand-in)
+  SAID.install({ rulesFor: async (q) => { looked.push([q.agent, q.mode, q.brought, q.fences]); return q.agent === 'claude' ? files : null; } });
+  const TICK = { ...KEY, _asksEach: true }, WAKE = { _headless: true }, A1 = { tools: ['Bash'], but: [] };
+  // what a conversation of before says of itself comes out of its kept record, which this world has none of: handed in here, in that read's place
+  let before = null; globalThis.__openedBefore = () => before; const HERE = anchored(SRC, 'await openedModeOf({ backend, id: data.resumeId, activeSessions })', 'globalThis.__openedBefore()', 'the kept record'), REAL = M.load(WC, HERE, 'with-a-record');
+  const got = (r) => { const s = [...r.active.values()].pop(), a = r.sp ? r.sp.args : [], i = a.indexOf('--settings'), ask = i < 0 ? [] : ((JSON.parse(a[i + 1]).permissions || {}).ask || []); return [ask.includes('Bash'), s ? (s._openedMode || {}).asks || null : 'none', r.made ? r.made.asksEach === true : 'none']; };
+  const begin = async (create, frame, ws, was = null, more = {}) => { before = was; return got(await start(frame, ws, { create, ...more })); };
+  /** a run, ended, and the start that goes on from it, over the hub's own note of that run */
+  const again = async (create, ws, { opened = TICK } = {}) => { const id = CID(); before = null; const one = await start({ resume: true, resumeId: id }, opened, { create }), [run, session] = [...one.active.entries()][0] || []; if (!session) return 'nothing started'; OPS.noteRun(one.active, run, session); one.active.delete(run); return got(await start({ resume: true, resumeId: id, restartOf: { run, states: [] } }, ws, { create, active: one.active })); };
+  const move = async (create) => { const id = CID(); before = null; const one = await start({ resume: true, resumeId: id, accountId: 'pool-p1' }, TICK, { create }), [run, session] = [...one.active.entries()][0] || []; if (!session) return 'nothing started'; OPS.noteRun(one.active, run, session); one.active.delete(run); return got(await start({ resume: true, resumeId: id, accountId: 'pool-p1', restartOf: { run, states: ['account'], goOn: 'g1', alone: true } }, WAKE, { create, active: one.active })); };
+  const fork = async (create) => { const id = CID(); before = null; const one = await start({ resume: true, resumeId: id }, TICK, { create }), s = [...one.active.values()][0]; if (!s) return 'nothing started'; s.claudeSessionId = s.claudeSessionId || id; before = O(A1); return got(await start({ resume: true, resumeId: id, fork: true }, PAGE, { create, active: new Map(one.active) })); };
+  const ON = [true, A1, true], OFF = [false, null, false], KEPT = [false, 'kept', false], O = (asks) => ({ named: '', is: null, asks });
+  const roads = async (create) => ({
+    'a key with the tick opens one': [await begin(create, {}, TICK), ON], 'one without it': [await begin(create, {}, KEY), OFF], 'a terminal of such a key': [await begin(create, { mode: 'terminal' }, TICK), KEPT], 'a person': [await begin(create, {}, PAGE), OFF],
+    'a person restarts it': [await again(create, PAGE), ON], 'a message wakes it': [await again(create, WAKE), ON], 'its account is moved': [await move(create), ON],
+    'another key brings it back': [await begin(create, back(), KEY, O(A1)), ON], 'a person starts it anew': [await begin(create, back(), PAGE, O(A1)), KEPT], '…and a key after that': [await begin(create, back(), KEY, O('kept')), ON], 'a fork of it': [await fork(create), OFF],
+    '…whose own run a person restarts': [await again(create, PAGE, { opened: PAGE }), OFF], 'one that no such key opened': [await begin(create, back(), KEY, { named: '', is: null }), OFF],
+  });
+  const wrong = (all) => Object.entries(all).filter(([, [is, want]]) => !same(is, want)).map(([n, [is]]) => [n, is]);
+  const all = await roads(REAL);
+  ok(wrong(all).length === 0, `${Object.keys(all).length} roads: what the start asks about by itself, what the record says, what the page hears: ${Object.keys(all).join(' · ')}`, wrong(all));
+  ok(looked.length > 5 && same(looked[0], ['claude', null, null, []]), 'the files are asked about for the folder, the mode and how the chat is opened', looked[0]);
+  const reds = async (from, to, tag) => { const F = M.load(WC, anchored(HERE, from, to, tag), tag), r = await roads(F); return wrong(r).map(([n]) => n); };
+  const r1 = await reds("!!(data.restartOf ? was && was !== 'kept' : startedByKey === true && ((ws && ws._asksEach) || was))", '!!(startedByKey === true && ws && ws._asksEach)', 'the-key-alone'), r2 = await reds('askTools: data._asks ? data._asks.tools : [],', 'askTools: [],', 'not-handed-on'), r3 = await reds('((ws && ws._asksEach) || was))', '(ws && ws._asksEach))', 'its-own-key');
+  ok(same(r1, ['a person restarts it', 'a message wakes it', 'its account is moved', 'another key brings it back', '…and a key after that']) && same(r2, ['a key with the tick opens one', 'a person restarts it', 'a message wakes it', 'its account is moved', 'another key brings it back', '…and a key after that']) && same(r3, ['another key brings it back', '…and a key after that']), 'RED: only the tick of whoever starts it counts; what it asks about is not handed on; another key\'s start loses it for good', { r1, r2, r3 });
+  // beside a folder whose files are left out: its rules that ask go along, and the look hears of them
+  looked.length = 0; await start({}, TICK, { create: REAL, as: { ...OUT, ask: ['Bash(vibespace-msg:*)'] } }); ok(same(looked, [['claude', null, 'without', ['Bash(vibespace-msg:*)']]]), 'where the folder\'s files are left out, its own rules that ask are told to that look', looked);
+  // CODEX: the person is named by every start of a key's or a team's, and by its restart, whatever the mode
+  const asked = async (create, frame, ws) => { const r = await start({ backend: 'codex', ...frame }, ws, { create }); return r.sp ? r.sp.env.CODEX_WEBUI_REVIEWER : (r.no || {}).code || 'nothing started'; }, woken = async (create, ws) => { const id = CID(); before = null; const one = await start({ backend: 'codex', resume: true, resumeId: id }, PAGE, { create }), [run, session] = [...one.active.entries()][0] || []; if (!session) return 'nothing started'; OPS.noteRun(one.active, run, session); one.active.delete(run); const r = await start({ backend: 'codex', resume: true, resumeId: id, restartOf: { run, states: [] } }, ws, { create, active: one.active }); return r.sp ? r.sp.env.CODEX_WEBUI_REVIEWER : (r.no || {}).code || 'nothing started'; }, codex = async (create) => [await asked(create, {}, KEY), await asked(create, { permissionMode: 'yolo' }, KEY), await asked(create, { permissionMode: 'read-only', tools: { approval: 'on-request' } }, { ...KEY, _ofTeam: true }), await asked(create, {}, TICK), await asked(create, {}, PAGE), await woken(create, { ...KEY, _lineHere: true }), await woken(create, WAKE)];
+  const cx = await codex(REAL), cxr = await codex(M.load(WC, anchored(HERE, 'byKey: startedByKey === true || !!(ws && ws._byKey === true && ws._lineHere === true),', 'byKey: startedByKey === true,', 'the run before says who'), 'the-run-before')), cx0 = await codex(M.load(WC, anchored(HERE, 'byKey: startedByKey === true || !!(ws && ws._byKey === true && ws._lineHere === true),', '', 'nobody says who'), 'nobody-says-who'));
+  ok(same(cx, ['user', 'user', 'user', 'user', '', 'user', '']) && same(cxr, ['user', 'user', 'user', 'user', '', '', '']) && same(cx0, Array(7).fill('')), 'Codex asks the person in a chat of a key or a team, in every mode, and in a team\'s member that is woken after a person ran it; a person\'s own chat goes by the person\'s own settings. RED (the run before says whose it is; nobody says it): whoever its own file names', { cx, cxr, cx0 });
+  // …FROM THE CALL TO THE START, for a resume by the line: the tick is read as it goes, not as it was laid in
+  const ticks = []; let now = false; const act2 = new Map(), H2 = W.creator(act2, REAL), id = CID(), road = IR.create({ activeSessions: act2, discover: async () => { now = true; return { cwd: CWD, name: 'Its work' }; }, keptOf: async () => null, log() { }, getOpenConversation: () => async (spec, _by, o) => { ticks.push([o.ws._asksEach === true, o.ws._mayFolder === true]); return H2.handle(o.ws, spec, o.attachedSessions); } });
+  before = null; verdict = PLAIN; await quiet(() => LINE.startThrough(road)({ target: `claude:${id}`, payload: { cwd: CWD, actBy: 'automation:ak1', judged: { permission: 'default' }, byKey: true, leave: () => ({ mayFolder: now, asksEach: now }) } }));
+  ok(same(ticks, [[true, true]]) && same(got({ active: act2 })[1], A1), 'a resume that rested asks its key again as it goes, and its chat begins so', { ticks, opened: [...act2.values()].map((s) => s._openedMode) }); delete globalThis.__openedBefore;
 }
 report();

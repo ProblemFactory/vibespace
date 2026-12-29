@@ -255,7 +255,8 @@ function coveredByAgentToolRules(command) {
  *  finds words for a card and passes over what it cannot tell; this door refuses there. Outside of quotes: letters, numbers and the few signs that no shell gives a meaning to, so no line end, backslash, comment, redirection, pattern or
  *  variable. In double quotes: nothing that a shell reads there, but such a sign behind a backslash. In single ones: all but their end. So the quotes open and close where every shell says they do, and what stands in them is a word */
 const OWN_PLAIN = /[\p{L}\p{N}_@%+=:,.~/-]/u, OWN_MAX = 32 * 1024;
-function oneOwnCall(command) {
+/** `asked(line)`: does a rule of somebody's ask about this very line? Then it is theirs to be asked, and no */
+function oneOwnCall(command, asked = () => false) {
   const s = typeof command === 'string' ? command : '', words = []; if (!s || s.length > OWN_MAX) return false;
   let w = null;
   for (let i = 0; i < s.length; i++) {
@@ -275,6 +276,7 @@ function oneOwnCall(command) {
   if (w !== null) words.push(w);
   if (!tableRow(words[0]) || !s.startsWith(words[0])) return false;
   const line = words.join(' '), some = (rules, x) => rules.some((r) => ruleMatchesCommand(r, x));   // (as it is written, and as the shell hands it on: a verb may stand in quotes)
+  if (asked(s) || asked(line)) return false;
   return !some(claudeAskRules(), s) && !some(claudeAskRules(), line) && some(claudeAllowRules(), s) && some(claudeAllowRules(), line);
 }
 

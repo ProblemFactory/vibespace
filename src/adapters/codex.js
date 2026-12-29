@@ -2840,8 +2840,9 @@ class CodexAdapter extends BackendAdapter {
           // key entirely and ~/.codex/config.toml decides. An out-of-enum
           // value never reaches the app-server.
           CODEX_WEBUI_PERSONALITY: capsOf('codex').responseStyle.values.includes(options.outputStyle || '') ? options.outputStyle : '', // codex's enum is CLOSED — an unknown value is dropped, never forwarded
-          // A KEY'S START IN A MODE THAT ASKS NAMES THE PERSON AS THE ONE WHO IS ASKED (row B-36ef, 主开发 r18826): the config.toml may hand that to a program of the vendor's. A person's own chat goes by the person's own settings
-          CODEX_WEBUI_REVIEWER: options.byKey === true && (capsOf('codex').asks.modes || []).includes(resolvedPermission.permissionMode) ? 'user' : '',
+          // A START BY A KEY OR A TEAM NAMES THE PERSON AS THE ONE WHO IS ASKED (row B-36ef, 主开发 r18826), WHATEVER ITS MODE (r19337): a member that asks first starts as `read-only` with its approval picked beside it, and a wide mode may be
+          // tightened while the chat runs, which says nothing of who answers. Where nothing is asked it changes nothing. Else the config.toml may hand that to a program of the vendor's. A person's own chat goes by the person's own settings
+          CODEX_WEBUI_REVIEWER: options.byKey === true ? 'user' : '',
           CODEX_WEBUI_FOLDER: options.folderTrust ? JSON.stringify(options.folderTrust) : '',   // the word about what the folder brings (src/server/folder-door.js); always set, for a hub that was started from a chat's shell has that chat's
           ...(options.asItRuns ? { CODEX_WEBUI_AS_IT_RUNS: '1', ...Object.fromEntries(['MODEL', 'EFFORT', 'PERSONALITY', 'PERMISSION_MODE', 'REQUESTED_PERMISSION_MODE', 'PERMISSION_FALLBACK', 'APPROVAL_POLICY', 'SANDBOX', 'TOOLS_PICK', 'REVIEWER'].map((k) => [`CODEX_WEBUI_${k}`, ''])) } : {}),   // B-a69b: back into a run that stands there: nothing of ours is put on it, nor told as its own, an instance's default neither
         },

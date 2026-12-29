@@ -202,6 +202,8 @@ function countEarlierRecords(file, end, { readSlice = null, skip = null, alive =
   return p;
 }
 const SUBAGENT_LAST_READ_MS = 3000;   // after a helper's end is told: the watch stays this long (a transcript written a moment later), then one more read
+/** row B-36ef U3: in a chat whose key asks at each step, what the files let through in the mode it is in now is said once: behind a press, and behind a plan or a card that a person said yes to */
+const sayModeMoved = (id, mode) => { try { void require('../asks-said.js').installed()?.modeMoved(id, mode); } catch { } };
 const bypassAutoAllow = require('../../server/bypass-auto-allow'); // (spelled from src/ like every require here) lane bypass-no-prompts: under bypassPermissions a can_use_tool is answered at the door
 const { ClaudeCodeAdapter } = require('../../adapters/claude-code.js');
 const { isTurnState, turnStateEffect, activityCode, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest, sendEndsAtLocalReply, stopsAtLocalReply, noteRecordKind } = require('../../turn-state.js');
@@ -1273,7 +1275,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             try { if (msg.permissionMode === 'plan') OPS.planBegan(session); else if (inPlan || yes) OPS.planEnds(session, msg.permissionMode, { t: yes, card: !inPlan || !session._planAllowed }); } catch { }   // (a yes to a plan that the agent went into by itself, and that this hub never took for the run's mode, is a word about this run, as a card is. The next message's init may come before the CLI's answer to the person's switch, below)
             if (card) session._modeAccepted = null;
             if (msg.permissionMode === 'plan') session._planAllowed = false;   // in «plan» again: an older allow is not of this one
-            session._permissionMode = msg.permissionMode;
+            const left = session._permissionMode; session._permissionMode = msg.permissionMode; if (left) sayModeMoved(id, msg.permissionMode);
             // round 3 (smaller 3): DURABLE — re-derived only while the CLI runs; a kill in the window resumed the conversation
             // in the OLD mode (a person who had left plan mode found it again)
             const kept = session.sockName ? writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: msg.permissionMode, beforePlan: session._beforePlan || undefined, modeSaid: session._modeSaid || undefined }, { durable: true }) : true;
@@ -1305,6 +1307,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               if (!(session._modeAccepted?.at >= pend.ts)) session._modeAccepted = null;
               try { require('../conversation-ops.js').modePressed(session, pend); } catch { }   // 主开发 r15027: a mode a person set, confirmed by the CLI, is the conversation's (src/stated-picks.js)
               session._permissionMode = pend.mode; saysPlan(session, false);   // a person's act: the agent's own word is over
+              sayModeMoved(id, pend.mode);
               if (session.sockName) persisted = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: pend.mode, beforePlan: session._beforePlan || undefined, modeSaid: session._modeSaid || undefined }, { durable: true }));   // round 2 (law B): the ack after the disk
             }
             if (!ok) global.__vsEvent?.('perm-mode-refused', pend.mode);

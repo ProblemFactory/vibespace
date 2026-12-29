@@ -204,7 +204,7 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
   /**
    * WHO ANSWERS IN THE PERSON'S PLACE where this agent starts → { agent, how, folder, allows, may, narrow, unread, idle } (src/unasked.js), never throws. `how`: 'read' · 'unread', some of it was not · 'skips' | 'own', the program's own way of asking
    * (`asks` of its capability row) · 'elsewhere', another machine · 'nowhere', the folder is not known · 'unknown', a program whose files nobody reads here. `folder` null: every folder, so the home's files and an administrator's alone; '': nobody knows which. `mode`: the one it starts in
-   * `own`: { dir, show }, the home of the account that pays, whose files are named by `show`, or null: nobody knows which account it is (`noHome` of the answer) · undefined: the hub's own login · `heads` false: the home's skills were told already · `brought`: how the chat was
+   * `own`: { dir, show }, the home of the account that pays, whose files are named by `show`, or null: nobody knows which account it is (`noHome` of the answer) · undefined: the hub's own login · `heads` false: the home's skills were told already, null: no skill, command or helper is read at all (a start waits for the look: src/server/asks-said.js rulesFor) · `brought`: how the chat was
    * opened (src/server/folder-door.js): 'without' what the folder brings, so nothing of it counts, or 'with' it, which is its trust · `reviewed`: the start names the person as the one Codex asks (a key's: src/adapters/codex.js) · `each`: it asks at each step, also where a file allows it (src/server/asks-said.js rulesFor)
    */
   async function answersOf(agent, folder = null, { mode = null, elsewhere = false, own, heads = true, brought = null, reviewed = false, each = false } = {}) {
@@ -223,7 +223,7 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
         for (const k of ['allows', 'may', 'narrow', 'unread']) got[k] = got[k].map(as); if (own === null) got.noHome = true;
       }
       else {
-        const left = brought === 'without', layers = (await RULES.readClaudeLayers({ cwd: real || '', home: home(), configDir: configDir(), files })).filter((l) => !left || !['projectSettings', 'localSettings'].includes(l.layer)), found = await headsFor(left ? null : real, files, await files.real(home()).catch(() => home()), heads ? configDir() || path.join(home(), '.claude') : null);
+        const left = brought === 'without', layers = (await RULES.readClaudeLayers({ cwd: real || '', home: home(), configDir: configDir(), files })).filter((l) => !left || !['projectSettings', 'localSettings'].includes(l.layer)), found = heads === null ? [] : await headsFor(left ? null : real, files, await files.real(home()).catch(() => home()), heads ? configDir() || path.join(home(), '.claude') : null);
         got = UN.claudeAnswers({ layers, heads: found.map((f) => (f.error ? f : f.kind === 'plugin' ? { file: f.file, plugin: true, ...(f.person ? {} : { trust: true }) } : { file: f.file, entries: TL.headEntries(f.text) })) }, { mode, version: cliVersion(), each });
       }
       return said(got.unread.length || got.noHome ? 'unread' : 'read', { folder: real, ...got });

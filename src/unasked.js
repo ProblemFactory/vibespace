@@ -43,9 +43,18 @@ const QUIET = Object.freeze(['AskUserQuestion', 'BashOutput', 'EnterPlanMode', '
 const STARS = /^[\s*:]*$/, PATH_MARKS = /^[~./\\*\s]+$/, everyPath = (body) => body.includes('*') && PATH_MARKS.test(body);
 /** how many rules of one kind are judged in one file · how long a name or a pattern over names may be to be held against another, and how often that is done in one look: a file may hold
  *  any number of both, and the hub does nothing else meanwhile */
-const RULES_MAX = 5000, NAME_MAX = 200, FITS_MAX = 50000;
+const RULES_MAX = 5000, NAME_MAX = 200, FITS_MAX = 50000, BUT_MAX = 40;
+/** the names that the program's own tools and the servers of tools have. How many are named to a start, whose arguments have an end */
+const TOOL = /^[A-Z][A-Za-z]{0,39}$/, SERVER = /^mcp__[\w-]{1,120}$/, TOOLS_MAX = 60, SERVERS_MAX = 60;
 /** a name out of a file, as it is shown */
 const short = (s, max = 80) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+/** THE TOOLS THAT SUCH RULES LET THROUGH, by their bare names, as a start can name them to ask. What is no name of one is not named. More servers than SERVERS_MAX are all of them. A server that has `__` in its own name keeps the sign for «every tool of
+ *  it», else the rule would read as one tool of another server */
+function bareTools(wide) {
+  const tools = new Set(), servers = new Set();
+  for (const w of wide) if (w.of === 'server') { if (SERVER.test(w.tool)) servers.add(w.name.includes('__') ? `${w.tool}__*` : w.tool); } else if (TOOL.test(w.tool) && tools.size < TOOLS_MAX) tools.add(w.tool);
+  return [...tools, ...(servers.size > SERVERS_MAX ? ['mcp__*'] : servers)];
+}
 
 /** ONE RULE to allow → { of, tool, name? } where it covers a whole tool, or every command of it · null: a narrow one · undefined: the program does not take it. `of`: 'commands' | 'edits' | 'pages' | 'server' | 'tool' */
 function wideRule(rule) {
@@ -116,9 +125,10 @@ function hooksIn(hooks, { ours = false } = {}) {
 /**
  * CLAUDE CODE. `layers`: as src/server/permission-rules.js readClaudeLayers answers them, all of them. `heads`: the skills, commands and helpers of the folder and of the home, their heads taken apart ([{ file, entries: [{ key, text }] } |
  * { file, error } | { file, plugin: true, trust? }, a skill that is a plugin of its own]). `mode`: the one it starts in. Where edits are not asked about anyway, a rule for edits is no news. `version`: the program's, '' where nobody knows it
- * `each`: the start asks for the very rules that a file allows (row B-36ef U3): asking goes before allowing, so those stand in `anyway` and not in `allows`. A list: those that it was started with. Not the sandbox that answers by itself: no such
+ * `each`: the start asks about what a file allows whole (row B-36ef U3): asking goes before allowing, so those rules stand in `anyway` and not in `allows`. A list: the tools that it was started with. Not the sandbox that answers by itself: no such
  * rule holds it back
- * → { allows, may, narrow, unread, mirror, anyway? } `mirror`: those rules, whole, as the files have them
+ * → { allows, may, narrow, unread, mirror, but, anyway? } `mirror`: THE BARE TOOLS those rules let through (`Bash`, `Edit`, `mcp__server`), and never a rule's own words (主开发 r19337): `/**` in a file's rule is that file's folder and another place in
+ * the start's own settings, and a rule may hold somebody's secret, which would stand in every list of processes. The bare tool asks for at least as much · `but`: the rules of the files that ask by themselves and may be about a command of ours (aboutOurs)
  */
 function claudeAnswers({ layers = [], heads = [] }, { mode = null, version = '', each = false } = {}) {
   const parts = [], unread = [], seen = new Set();
@@ -130,11 +140,14 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null, version = '',
   const rules = only('allowManagedPermissionRulesOnly') ? theirs : parts, perm = (p, kind) => { const all = (isObj(p.s.permissions) ? list(p.s.permissions[kind]) : []).filter((x) => typeof x === 'string'); if (all.length > RULES_MAX && !unread.some((x) => x.file === p.file)) unread.push({ file: p.file, why: `it holds more than ${RULES_MAX} rules, which is longer than is read` }); return all.slice(0, RULES_MAX); };
   // what is denied or asked about as a whole anywhere is not let through by a rule to allow
   const back = holdsBack(rules.flatMap((p) => [...perm(p, 'deny'), ...perm(p, 'ask')])), held = back.held;
-  const allows = [], may = [], narrow = tally(), mirror = new Set(), anyway = [], asked = (rule) => (Array.isArray(each) ? each.includes(rule) : each === true && rules !== theirs);   // (where an administrator's rules alone count, those of a start do not)
+  const allows = [], may = [], narrow = tally(), anyway = [], wide = [];
   for (const p of rules) for (const rule of new Set(perm(p, 'allow'))) {
     const w = wideRule(rule); if (w === undefined) continue; if (!w) { narrow.count(p.file); continue; }
-    if (held(w) || (mode === 'acceptEdits' && w.of === 'edits')) continue;
-    if (rules !== theirs) mirror.add(rule); (asked(rule) ? anyway : allows).push({ file: p.file, of: w.of, rule: short(rule), ...(w.name ? { name: short(w.name) } : {}), ...(p.layer === 'projectSettings' ? { trust: true } : {}) });
+    if (!held(w) && !(mode === 'acceptEdits' && w.of === 'edits')) wide.push({ p, rule, w });
+  }
+  const mirror = rules === theirs ? [] : bareTools(wide.map((x) => x.w)), asked = holdsBack(Array.isArray(each) ? each : each ? mirror : []).held;   // (where an administrator's rules alone count, those of a start do not)
+  for (const { p, rule, w } of wide) {
+    (asked(w) ? anyway : allows).push({ file: p.file, of: w.of, rule: short(rule), ...(w.name ? { name: short(w.name) } : {}), ...(p.layer === 'projectSettings' ? { trust: true } : {}) });
   }
   // the sandbox that answers by itself: told to, or merely switched on in a version whose default that was. A rule that asks about every command does not hold it back, one that denies them does. Where the files of the folder alone say so
   // it waits for the folder to be trusted (the program's own text of its settings: «a sandbox that only they turn on lets no command skip a prompt»)
@@ -167,8 +180,25 @@ function claudeAnswers({ layers = [], heads = [] }, { mode = null, version = '',
     }
   }
   if (back.short()) for (const p of rules) if ([...perm(p, 'deny'), ...perm(p, 'ask')].some((x) => x.includes('*')) && !unread.some((x) => x.file === p.file)) unread.push({ file: p.file, why: 'its list of what is denied and asked is longer than is read' });   // (so what is told as allowed may be held back after all)
-  return { allows, may, narrow: narrow.rows(), unread, mirror: [...mirror], ...(each ? { anyway } : {}) };
+  return { allows, may, narrow: narrow.rows(), unread, mirror, but: aboutOurs(rules.flatMap((p) => perm(p, 'ask'))), ...(each ? { anyway } : {}) };
 }
+
+/** A RULE THAT ASKS, AND THE COMMANDS OF OURS. In a chat that asks at each step the hub answers a plain call of a VibeSpace command itself (src/server/bypass-auto-allow.js), but never where a rule of somebody's asks about that very call. Taken
+ *  apart → { any: it is about every command, or it cannot be taken apart, forms: patterns over a line } | null: it is about no command */
+function asksCommands(rule) {
+  const m = /^([^()\s]+)(?:\(([\s\S]*)\))?$/.exec(String(rule || '').trim()); if (!m) return { any: true, forms: [] };
+  if (m[1] !== 'Bash' && !(m[1].includes('*') && fits(m[1], 'Bash'))) return null;
+  const b = m[2] === undefined ? '' : oneLine(m[2]); if (!b || STARS.test(b)) return { any: true, forms: [] };
+  return { any: false, forms: b.endsWith(':*') ? [b.slice(0, -2), `${b.slice(0, -2)} *`] : b.endsWith(' *') ? [b, b.slice(0, -2)] : [b] };
+}
+const OURS = 'vibespace-', oneLine = (s) => String(s).replace(/[ \t]+/g, ' ').trim();
+/** those of `rules` that may be about a command of ours, to be kept with the conversation; more of them than BUT_MAX, or longer ones than NAME_MAX: one that is about every command */
+function aboutOurs(rules) {
+  const its = [...new Set(rules)].filter((r) => { const a = asksCommands(r); return !!a && (a.any || a.forms.some((f) => { const head = f.split('*')[0]; return head.startsWith(OURS) || OURS.startsWith(head); })); });
+  return its.length > BUT_MAX || its.some((r) => r.length > NAME_MAX) ? ['Bash'] : its;
+}
+/** does one of them ask about this line */
+const asksAbout = (rules, line) => { const l = oneLine(line); return list(rules).some((r) => { const a = asksCommands(r); return !!a && (a.any || a.forms.some((f) => fits(f, l))); }); };
 
 // ── the files of Codex ──
 const FATES = Object.freeze(['allow', 'prompt', 'forbidden']);
@@ -295,7 +325,7 @@ const S = Object.freeze({
   trust: i18nKey('This counts once Claude Code trusts the folder.'),
   sandbox: i18nKey('{file} switches on Claude Code\'s sandbox. Before version 2.1.324 it lets commands run there without asking you.'),
   hook: i18nKey('{file} has a hook that may answer in your place ({on}).'),
-  hookEach: i18nKey('{file} has a hook that answers permission questions in your place, also where this key is set to ask you.'),
+  hookEach: i18nKey('{file} has a hook that may answer permission questions in your place, also where this key is set to ask you.'),
   hookTrusted: i18nKey('{file} has a hook that may answer in your place once you have trusted it ({on}).'),
   plugins1: i18nKey('{file} switches on 1 plugin. A hook of it may answer in your place.'),
   plugins: i18nKey('{file} switches on {n} plugins. A hook of theirs may answer in your place.'),
@@ -325,6 +355,8 @@ const S = Object.freeze({
 });
 /** the head of VibeSpace's card in a chat that a key opened; the lines of what a file allows stand under it (src/server/asks-said.js; the page draws it as text, by this key: src/lib/notice-words.js asksCardWords) */
 const CARD_HEAD = i18nKey('An automation key started this conversation. Files here let some steps go on without asking you, whatever its permission mode says.');
+/** …and of the one that stands there once somebody picked another permission mode, in a chat whose key asks at each step: what it asks for by itself was settled at its start (主开发 r19337) */
+const MODE_HEAD = i18nKey('The permission mode was changed. Until this conversation is started again, files here still let some steps go on without asking you.');
 const lineOf = (key, params = {}) => ({ key: S[key], params });
 /** why a file was not read, as the reader says it → words a person reads. The reader's own words stay in the journal of whoever asks it */
 const WHY = [['late', /not answered within|not responding|did not answer in time/], ['large', /too large|bytes/], ['many', /such files|such folders|deeper than|longer than/], ['denied', /EACCES|EPERM/], ['gone', /ENOENT|ENOTDIR/], ['form', /not valid JSON|TOML|plain rules|not read here|no object/]];
@@ -349,4 +381,4 @@ const anyFolder = () => lineOf('folders');
 /** the line of a key that may open on accounts whose own rules and hooks were not looked at. `agent`: the program's name · `names`: theirs */
 const accountsLeft = (agent, names) => lineOf('homes', { agent, names: { list: names.slice(0, 6), more: Math.max(0, names.length - 6) } });
 
-module.exports = { CARD_HEAD, RULES_MAX, HEAD_MAX, accountsLeft, anyFolder, promises, wideRule, short, claudeAnswers, codexRules, codexAnswers, codexTrust, wordsOf, english };
+module.exports = { CARD_HEAD, MODE_HEAD, asksAbout, aboutOurs, RULES_MAX, HEAD_MAX, accountsLeft, anyFolder, promises, wideRule, short, claudeAnswers, codexRules, codexAnswers, codexTrust, wordsOf, english };

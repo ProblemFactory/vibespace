@@ -61,7 +61,7 @@ export function noticeWords(msg, t, { when = null, dur = null } = {}) {
 /** WHAT THE FILES ALLOW, IN A CHAT THAT AN AUTOMATION KEY OPENED (row B-36ef, src/server/asks-said.js inChat): → { title, lines } in this page's words · null: another card. Its lines hold paths, rules and names of servers out of files that
  *  anybody may have written: the page draws them as TEXT, one under the other and never folded, so that no star is taken for a mark and no name for a link */
 export function asksCardWords(i18n, t) {
-  if (!i18n || i18n.key !== UN.CARD_HEAD) return null;
+  if (!i18n || ![UN.CARD_HEAD, UN.MODE_HEAD].includes(i18n.key)) return null;
   return { title: t(i18n.key), lines: [].concat(i18n.then || []).map((l) => noticeWords({ i18n: l }, t)) };
 }
 

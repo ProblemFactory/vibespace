@@ -40,7 +40,7 @@ const line = (cls, text, title) => { const n = el('div', cls, text); if (title) 
 export function asksOnRow(key) {
   return box(key, 'vw-ak-asks', (rows) => {
     if (rows.failed) return [];   // (its page says so)
-    const all = [...new Set(rows.flatMap((r) => r.allows).map(words))], rest = all.length - ROW_LINES;
+    const all = [...new Set(rows.flatMap((r) => [...r.allows, ...(r.inTerminals ? r.anyway : [])]).map(words))], rest = all.length - ROW_LINES;
     return [...all.slice(0, ROW_LINES).map((x) => line('vw-ak-asks-allows', x)), ...(rest > 0 ? [line('vw-ak-asks-more', t('{n} more under Edit…', { n: rest }), all.slice(ROW_LINES).join('\n'))] : [])];
   });
 }
@@ -48,11 +48,11 @@ export function asksOnRow(key) {
 export function asksOnPage(key) {
   return box(key, 'vw-ak-asks vw-ak-asks-page', (rows) => {
     if (rows.failed) return [line('vw-ak-asks-not', t('What the files in its folders allow could not be read.'))];
-    const of = (f) => [...new Set(rows.flatMap((r) => r[f] || []).map(words))], allows = of('allows'), anyway = of('anyway'), may = of('may'), idle = of('idle'), answers = rows.some((r) => r.may.some((l) => l.params && l.params.on === 'PermissionRequest')), not = of('not'), narrow = rows.reduce((n, r) => n + r.narrow, 0), left = Math.max(0, ...rows.map((r) => r.left));
+    const of = (f) => [...new Set(rows.flatMap((r) => r[f] || []).map(words))], allows = of('allows'), anyway = of('anyway'), both = rows.some((r) => r.inTerminals), may = of('may'), idle = of('idle'), answers = rows.some((r) => r.may.some((l) => l.params && l.params.on === 'PermissionRequest')), not = of('not'), narrow = rows.reduce((n, r) => n + r.narrow, 0), left = Math.max(0, ...rows.map((r) => r.left));
     if (!allows.length && !anyway.length && !may.length && !idle.length && !not.length && !narrow && !left) return rows.length ? [line('vw-ak-hint', t('No file in the folders saved for this key lets a conversation go on without asking you. A folder inside them may bring files of its own.'))] : [];
     return [
       el('div', 'vw-ak-asks-head', t('What the files in the folders saved for this key change about that')),
-      ...allows.map((x) => line('vw-ak-asks-allows', x)), ...(anyway.length ? [line('vw-ak-asks-not', t('In its chats you are asked all the same about what these files allow:')), ...anyway.map((x) => line('vw-ak-asks-not', x))] : []), ...may.map((x) => line('vw-ak-asks-may', x)), ...idle.map((x) => line('vw-ak-asks-not', x)), ...not.map((x) => line('vw-ak-asks-not', x)),
+      ...allows.map((x) => line('vw-ak-asks-allows', x)), ...(anyway.length ? [line('vw-ak-asks-not', both ? t('In its chats you are asked all the same about what these files allow, in its terminals you are not:') : t('In its chats you are asked all the same about what these files allow:')), ...anyway.map((x) => line(both ? 'vw-ak-asks-allows' : 'vw-ak-asks-not', x))] : []), ...may.map((x) => line('vw-ak-asks-may', x)), ...idle.map((x) => line('vw-ak-asks-not', x)), ...not.map((x) => line('vw-ak-asks-not', x)),
       ...(left ? [line('vw-ak-asks-not', left === 1 ? t('Not looked at: 1 more of its folders.') : t('Not looked at: {n} more of its folders.', { n: left }))] : []),
       ...(narrow ? [line('vw-ak-hint', narrow === 1 ? t('1 rule there allows a single command or tool.') : t('{n} rules there allow a single command or tool each.', { n: narrow }))] : []),
       line('vw-ak-hint', t('A folder inside them may bring files of its own: each start says what it found.')),
