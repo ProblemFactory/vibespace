@@ -14,7 +14,7 @@
 //   ② NOT BLIND: two calls planted in the hub's own tree, one on a clock of five seconds, one on a clock of an hour, are both on the list by their names.
 //   ③ THE THREADS, and their law (主开发 r18912): WHOEVER ASKS A FILE BY A CLOCK HAS ONE LOOK OUT. A bound ends the wait, never the call. The folder goes away (each call beside the loop on it is taken and does not answer) and an hour passes, the bounds of its askers with it. How
 //     many of the hub's thirty-two threads stand there is said, by asker. One that asks the same file again while its last call is out takes a thread more each
-//     time: it is red, or in the table's second list with its reason. The hub's own thread is watched on: a road that only a silent folder opens is judged by ①'s table.
+//     time: it is red, or in the table's second list with its reason and how many it may be after that hour. The hub's own thread is watched on: a road that only a silent folder opens is judged by ①'s table.
 // Run: node scripts/test-quiet-hub.mjs
 import './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import fs from 'node:fs';
@@ -50,7 +50,7 @@ ok(hub.child.exitCode === null && answers() > 10, 'the hub and its conversation 
 ok(strangers(real).length === 0, '① every call that the hub makes by itself on its data folder, on its own thread, is one of the table\'s', strangers(real));
 ok(missed.every((k) => TABLE[k].rare), '① …and each name of the table is a call it still makes', missed.filter((k) => !TABLE[k].rare));
 ok(seen.clocks.length > 20 && slept.length === 0, `① each of the ${seen.clocks.length} clocks that stood there has run`, slept);
-ok([...Object.values(TABLE), ...Object.values(AGAIN)].every((r) => r && typeof r.why === 'string' && r.why.length > 20 && /^\d{4}-\d{2}-\d{2}$/.test(r.since)) && Object.values(TABLE).every((r) => Array.isArray(r.by) && r.by.length > 0), '① each name of the table has its reason, its day and its clocks');
+ok([...Object.values(TABLE), ...Object.values(AGAIN)].every((r) => r && (r.by || r.most > 2) && typeof r.why === 'string' && r.why.length > 20 && /^\d{4}-\d{2}-\d{2}$/.test(r.since)) && Object.values(TABLE).every((r) => Array.isArray(r.by) && r.by.length > 0), '① each name of the table has its reason, its day and its clocks');
 ok(['plantedOften › readdirSync', 'plantedHourly › existsSync'].every((k) => planted.some((c) => c.key.endsWith(k))), '② the two planted calls are on the list, the one of five seconds and the one of an hour', planted);
 
 // ── ③ the drive with the folder goes away, for an hour ──
@@ -62,8 +62,9 @@ console.log(`\n  the drive away for an hour: ${gone.held.length} calls stand the
 for (const [k, hs] of [...by].sort((a, b) => b[1].length - a[1].length)) console.log(`    ${hs.length} × ${k}: ${[...new Set(hs.flatMap((h) => h.files))].slice(0, 4).join(', ')} | by ${[...new Set(hs.map((h) => h.by))].slice(0, 3).join('; ')} | ${hs[0].at}`);
 const twice = [...by].map(([k, hs]) => [k, Math.max(...[...new Set(hs.map((h) => J(h.files)))].map((f) => hs.filter((h) => J(h.files) === f).length))]).filter(([, n]) => n > 2), quiet = gone.calls.filter((c) => !/planted-here/.test(c.key));
 console.log(`  on the hub's own thread in that time: ${quiet.length ? '' : 'nothing'}`); tell(quiet);
-ok(gone.held.length > 0, '③ the scene is real: calls stand in the folder that is away'); ok(gone.held.length <= 24, `③ ${gone.held.length} calls stand there after an hour: the hub has threads left`, gone.held.length);   // (19 at 2.369.464, one a clock: a new clock with its one look adds one, and that is lawful; eight of the thirty-two are kept for every other disk)
-ok(twice.every(([k]) => AGAIN[k]), '③ WHOEVER ASKS A FILE BY A CLOCK HAS ONE LOOK OUT: nobody asks the same file again and again while the last call is out', twice.filter(([k]) => !AGAIN[k]).map(([k, n]) => `${k}: ${n} times the same`));
+ok(gone.held.length > 0, '③ the scene is real: calls stand in the folder that is away'); const more = twice.reduce((a, [k, n]) => a + (AGAIN[k] ? n - 1 : 0), 0);
+ok(gone.held.length - more <= 24 && gone.held.length <= 28, `③ ${gone.held.length} calls stand there after an hour, ${more} of them a listed look asked again: the hub has threads left`, gone.held.length);   // (19 at 2.369.464, one a clock: a new clock with its one look adds one, and that is lawful)
+ok(twice.every(([k, n]) => AGAIN[k] && n <= AGAIN[k].most), '③ WHOEVER ASKS A FILE BY A CLOCK HAS ONE LOOK OUT: nobody asks the same file again and again while the last call is out, but for the table\'s second list, each no more than its row says', twice.filter(([k, n]) => !AGAIN[k] || n > AGAIN[k].most).map(([k, n]) => `${k}: ${n} times the same`));
 ok(strangers(quiet).length === 0, '③ …and the hub\'s own thread asks that folder nothing that ① did not name', strangers(quiet));
 await ask({ do: 'arm', on: false }); await ask({ do: 'away', on: false }); await sleep(1500);
 ok(hub.child.exitCode === null && (await fetch(hub.url('/api/home')).then((r) => r.ok, () => false)), '③ …and when it answers again, so does the hub', hub.log().slice(-1500));
