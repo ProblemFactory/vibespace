@@ -12,7 +12,7 @@
  *     (`{type:'browser-grant', profileId, label}` — built by the agent route from the keeper's own list, never from the
  *     agent's words); the tray draws «Let this conversation use <label>», whose press names the window that asked
  *     (PATCH /api/browser/profiles/:id {asked}: the keeper's `letAsker` puts that conversation, or its place in its team,
- *     on «Who can use it», and refuses by name what would give it nothing) and THEN answers the agent (the reply road,
+ *     on «Who can use it», and refuses by name one that the profile's paired computer leaves out) and THEN answers the agent (the reply road,
  *     `grantReplyText`) with the door it now has (`vibespace-browser use <id>`);
  *   · a family whose grant has another typed road is refused BY NAME with that road (nothing filed): a channel
  *     conversation (`vibespace-channels request`, whose card's Approve grants it), a machine (the owner's «Who can use

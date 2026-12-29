@@ -4054,7 +4054,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
       ensureLoaded();
       const p = profile(id);
       if (!p) throw namedError('not-found', `no profile ${id}`);
-      if (isEph(p) || p.legacy) throw namedError('not_editable', `"${p.label}" has no "Who can use it"`);
+      if (isEph(p)) throw namedError('not_editable', `"${p.label}" has no "Who can use it"`);   // (the shared profile of before has no list either: every conversation may use it, so whoever asks has it already)
       if (B.whoMayUse(p).mode === 'unknown') throw namedError('store_unread', `who can use "${p.label}" cannot be read right now: nothing was changed`);
       if (isRemoteKey(browserKey)) throw namedError('no_browser_key', `${browserKey} runs on another machine, and the Agent browser runs on this machine only: nothing was changed`);
       const ck = conversationOfKey(browserKey);
