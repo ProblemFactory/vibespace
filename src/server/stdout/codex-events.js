@@ -278,6 +278,8 @@ function create({ engine, deliverRef, permissionRulesRef }) {
                 // saved HERE, one write a compaction, by a patch (the record is not read on the loop): the wrapper's file is a ring, and the rest of a long turn, or a goal's turns, push this record out of it before the next prompt saves anything
                 if (session.sockName && typeof patchSessionMeta === 'function') Promise.resolve(patchSessionMeta(session.sockName, { seenMarks: SEEN.marksOf(session) }, { owner: id })).catch(() => { });
               }
+              // with the first letters of a text the line over the box is the text's, with those of its thinking the thinking's (主开发 r19223; row B-f955): a whole item says the same behind them
+              if (session._isStreaming && evType === 'agent_message_delta') newLabel = 'responding'; else if (session._isStreaming && evType === 'agent_reasoning_delta') newLabel = 'thinking...';
               if (evType === 'queue_changed') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueItems?.(qc, payload.items, { fresh: payload.fresh === true, read: payload.read === true, keeps: true, session }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
               // B-0ec4: the wrapper's own answer to a queue edit — a frame its sender takes back is taken, or had already started, by THIS word
               else if (evType === 'queue_op_result') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueOp?.(qc, payload); } catch (e) { console.warn(`[deliver] ${id}: queue answer note failed: ${(e && (e.code || e.name)) || 'an error'}`); } }

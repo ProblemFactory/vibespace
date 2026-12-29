@@ -334,6 +334,12 @@ function withKeyRows(rows, models) {
   const seedOf = (id) => { const k = rows.find((r) => r.id === id); return k && k.seed ? { seed: k.seed } : {}; };
   return [...withAlso(stand, models), ...models.filter((m) => !ids.has(m.id)).map((m) => ({ ...m, ...seedOf(m.id) }))];
 }
+/** A MODEL's NAME OUT OF ITS ID, for one that no list here states: two numbers side by side are a version (主开发 r19223), as the page's own faces have it (src/lib/strip-faces.js modelTokenFace; test-strip-table ⑥ holds the two equal):
+ *  claude-opus-5-6 → «Opus 5.6» */
+const bareId = (id) => String(id).replace(/^claude-/, '').replace(/-\d{8}$/, ''), inWords = (s) => s.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const nameOfId = (id) => inWords(bareId(id).replace(/(?<!\d-)\b(\d{1,2})-(\d{1,2})\b(?!-\d)/g, '$1.$2'));
+/** …and of one in the list of served models: what an earlier hub made of the id, a blank for every hyphen, is said anew; any other name stands as it was written */
+const servedName = (id, label) => (!label ? id : label === inWords(bareId(id)) ? nameOfId(id) : label);
 /** the rows with the models this hub SERVED (src/usage-routes.js ingestPassiveModels, every pass of its clock): one no row has stands after the rest;
  *  one that has a row here which another machine is not offered is remembered on it, like a listing's (nothing new: the very list that stood) */
 function withServed(rows, served) {
@@ -458,5 +464,5 @@ const { LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, identityIn, createVersionLine
 module.exports = {
   READER_VERSION, ANCHOR, LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, LITERAL_MAX, RATE_MAX, KNOWN_CATALOG_IDS, START_TRIES, PARSE_BUDGET,
   NAMED_MIN, NAMED_MAX, ID_NEEDLE, ID_LOOK, idAt, numberOf, newerIds, ANSWERED_MAX, LEFT_MAX, ANSWER_READER, answeredModels, answeredRows,
-  parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, withKeyRows, withServed, behindOf, rejoined, asListed, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
+  parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, withKeyRows, nameOfId, servedName, withServed, behindOf, rejoined, asListed, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
 };

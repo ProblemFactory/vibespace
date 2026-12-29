@@ -15,6 +15,7 @@
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 import { checker } from './lib/check.mjs';   // THE ONE assertion helper (B-1747): the condition FIRST, a boolean; a swap throws
 const { ok, report } = checker();
@@ -133,6 +134,11 @@ console.log('⑥ the faces');
     ['⚠ claude-fable-5-1 · refusal (cyber)', '⚠ Fable 5.1 · refusal (cyber)'], ['claude-sonnet-5-5 → claude-opus-5-5', 'Sonnet 5.5 → Opus 5.5']];
   const badM = MODEL.filter(([v, want]) => F.modelFace(v) !== want).map(([v, want]) => `${v} → ${F.modelFace(v)} (want ${want})`);
   ok(badM.length === 0, `the model's face: ${MODEL.length} labels, a known token worded, every other spelling kept as it is`, badM);
+  // …and the hub's own name for a model that no list states (src/claude-model-catalog.js nameOfId) reads as this page has it
+  const { nameOfId } = createRequire(import.meta.url)('../src/claude-model-catalog.js'), IDS = ['fable', 'opus', 'sonnet', 'haiku'].flatMap((f) => [`claude-${f}-5`, `claude-${f}-5-6`, `claude-${f}-10-12`]);
+  const NAMES = [['claude-nova-1-2', 'Nova 1.2'], ['claude-haiku-4-5-20251001', 'Haiku 4.5'], ['claude-opus-4-20250514', 'Opus 4'], ['claude-3-5-sonnet-20241022', '3.5 Sonnet'], ['claude-served-2', 'Served 2'], ['claude-nova-1-2-3', 'Nova 1 2 3']];   // three numbers are no version anybody knows
+  const badN = [...IDS.map((id) => [id, F.modelTokenFace(id)]), ...NAMES].filter(([id, want]) => nameOfId(id) !== want).map(([id, want]) => `${id} → ${nameOfId(id)} (want ${want})`);
+  ok(badN.length === 0, `a model's name made of its id: ${IDS.length} ids as this page words them, ${NAMES.length} of other shapes; two numbers side by side are a version`, badN);
   const EFF = [['high', 'effort::High'], ['xhigh', 'effort::Extra high'], ['ultracode', 'effort::Ultra'], ['minimal', 'effort::Minimal'], ['none', 'effort::None'], ['turbo', 'turbo'], ['', '']];
   const badE = EFF.filter(([v, want]) => F.effortFace(v, tc) !== want).map(([v, want]) => `${v} → ${F.effortFace(v, tc)} (want ${want})`);
   ok(badE.length === 0, `the thinking level's face: ${EFF.length} values (an unknown level is its raw word)`, badE);

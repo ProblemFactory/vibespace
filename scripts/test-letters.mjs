@@ -12,6 +12,7 @@
 //   ⑧ ANY ORDER: 200 answers with pages that come, stall and hold at any moment: at each moment a page has the beginning of the text, before the end the whole of it, and no letter is ever taken away
 //   ⑨ A LIST THAT IS DRAWN ANEW on the hub is another list: what is due of the one before goes out first. RED: it does not
 //   ⑪ A HELPER's VIEW: its cards beside the conversation's own, never in its ring
+//   ⑫ THE LINE OVER THE BOX says «responding» with the first letters of a Codex answer, once, and «thinking...» with those of its thinking (主开发 r19223). RED: with the finished text alone
 //   ⑩ THE HUB STARTS AGAIN IN THE MIDDLE OF AN ANSWER (what was written by then is read back, and the program writes on): the letters go on in their card, and so does its end. RED each: a second card, with the whole text again (Codex), or with the rest of it (ACP)
 // Run: node scripts/test-letters.mjs (needs `npm run build` once: the page's build stamp)
 import { anchored } from './scratch.mjs';
@@ -242,5 +243,23 @@ console.log('⑪ A HELPER\'S VIEW');
 }
 
 Date.now = realNow; globalThis.setTimeout = later;
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 13, label: 'B-f955 ' })) ok(r.pass, r.name, r.detail);
+
+console.log('⑫ THE LINE OVER THE BOX');
+{
+  const READER = 'src/server/stdout/codex-events.js', none = () => { }, engine = new Proxy({}, { get: () => none });
+  /** the REAL reader of a Codex chat over these records → the line behind each, and how often a page was told */
+  const strip = (records, mod = require('../' + READER)) => {
+    let hear = null; const told = [], at = [], s = { mode: 'chat', backend: 'codex', clients: new Map(), buffer: '', cwd: '/w' }, log = console.log;
+    mod.create({ engine, deliverRef: null, permissionRulesRef: null }).attach(s, 's1', { onData: (cb) => { hear = cb; }, onExit: none, write: none }, { feedLive: none, broadcastToSession: (_s, _id, m) => { if (m.type === 'streaming-label') told.push(m.label); }, broadcastActiveSessions: none, readSessionMeta: () => ({}), writeSessionMeta: none, updateSessionTodos: none });
+    console.log = none; try { for (const r of records) { hear(J(r) + '\n'); at.push(s._streamingLabel); } } finally { console.log = log; }
+    return { told, at };
+  };
+  const event = (type, more = {}) => ({ timestamp: '2026-12-29T08:00:00.000Z', type: 'event_msg', payload: { type, ...more } }), item = (payload) => ({ timestamp: '2026-12-29T08:00:00.000Z', type: 'response_item', payload });
+  const text = (id) => [...PIECES.slice(0, 5).map((delta) => event('agent_message_delta', { item_id: id, delta })), item({ type: 'message', role: 'assistant', id, content: [{ type: 'output_text', text: PIECES.slice(0, 5).join('') }] })], thinks = (id) => PIECES.slice(0, 3).map((delta) => event('agent_reasoning_delta', { item_id: id, delta }));
+  const lines = [event('task_started', { turn_id: 't1' }), ...text('m1'), item({ type: 'function_call', name: 'shell', call_id: 'c1', arguments: '{}' }), ...thinks('r1'), ...text('m2'), event('task_complete', { turn_id: 't1' }), event('agent_message_delta', { item_id: 'm3', delta: 'late' })];
+  const now = strip(lines), red = strip(lines, M.load(READER, anchored(read(READER), "if (session._isStreaming && evType === 'agent_message_delta') newLabel = 'responding'; else ", '', 'the line RED'), 'told-with-the-item')), WORDS = ['thinking...', 'responding', 'running shell', 'thinking...', 'responding', ''];
+  ok(J(now.told) === J(WORDS) && now.at[1] === 'responding' && now.at.at(-1) === '', 'the first letters of an answer say «responding», the first of its thinking «thinking...», each once; letters behind the end of a turn say nothing', now);
+  ok(J(red.told) === J(WORDS) && red.at[1] === 'thinking...' && red.at[5] === 'thinking...', 'RED (told with the finished text alone): the line says «thinking...» while the answer is written', red);
+}
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 14, label: 'B-f955 ' })) ok(r.pass, r.name, r.detail);
 report();

@@ -364,7 +364,7 @@ const _modelsSeenRam = new Set();
 const _modelsPending = new Set();
 let _modelsHold = null;
 const modelsFile = () => path.join(USAGE_CACHE_DIR, '__models__.json');
-const modelsLabel = (id) => id.replace(/^claude-/, '').replace(/-(\d{8})$/, '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const modelsLabel = (id) => CMC.nameOfId(id);
 // (r5060 (b)) WHOLE OR NOT AT ALL, OFF THE LOOP: the list is THE STORE WRITER's (src/store-writer.js — its temp, write and rename on
 // its own thread, the bytes made at the write from the newest list; a failed write said by the writer and written again; one owed at
 // a stop written by the hub's exit). A reader (the statusline hook) never meets a half-written list it could take as torn, and the

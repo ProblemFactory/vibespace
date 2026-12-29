@@ -594,7 +594,7 @@ function ingestPassiveModels(fn) {
   let list = [];
   try { list = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, fn), { via: usageFolder.via }); } catch { return; }
   if (!Array.isArray(list) || !list.length) return;
-  const served = list.filter((m) => m && typeof m.id === 'string').map((m) => ({ id: m.id, label: m.label || m.id }));
+  const served = list.filter((m) => m && typeof m.id === 'string').map((m) => ({ id: m.id, label: claudeCatalog.servedName(m.id, m.label) }));
   if (served.length) AVAILABLE_MODELS.claude = claudeCatalog.withServed(AVAILABLE_MODELS.claude || [], served);
 }
 seedFromCopy(_rateLimitCache);   // r3016: the copy read at the module's start, judged against the folder's own state

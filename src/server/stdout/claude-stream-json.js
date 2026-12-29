@@ -805,6 +805,21 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
     // ahead (bounded in src/record-lateness.js, never a timer).
     session._peekStamp = () => nextStampIn(lineBuf);
     const kept = CL.createCut();   // row B-f955: the ring never holds a line of letters: whoever reads it finds the whole records alone
+    /** the line over the input box, told where it is another one (null: nothing to say of it) */
+    const sayLabel = (newLabel) => {
+      if (newLabel === null || session._streamingLabel === newLabel) return;
+      session._streamingLabel = newLabel;
+      broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null, says: activityCode(newLabel) });
+    };
+    /** …with the first letters of a text it is the text's (主开发 r19223), no longer the thinking's in front of it; where a text ended and the program keeps no record of it, the turn goes on. Every record behind them says its own word below */
+    let writes = false;   // a text is being written: its letters came, its record did not
+    const sayWrites = (line) => {
+      writes = !!line.text;
+      if (!session._isStreaming || session._streamingKind === 'compacting') return;
+      let newLabel = null;
+      if (line.text) newLabel = 'responding'; else if (line.end && session._streamingLabel === 'responding') newLabel = 'thinking...';
+      sayLabel(newLabel);
+    };
 
     ptyProcess.onData((output) => {
       // B-5a4d (lane bl-keys-misc): past 750 000 chars of text that is not owed the ring keeps its last 500 000 at a line, and
@@ -826,7 +841,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         try {
           const msg = JSON.parse(line);
           parsed = true; parsedMsg = msg;
-          if (msg.type === CL.LINE) { feedLive(session, msg); continue; }   // B-f955: no record: nobody below counts one
+          if (msg.type === CL.LINE) { feedLive(session, msg); sayWrites(msg); continue; }   // B-f955: no record: nobody below counts one
           // EVERY record shows its stamp to the stream clock FIRST (lane-hot-
           // switch): the live-fact consumers below ask the engine whether a
           // record is a backlog's before they act on it.
@@ -1664,10 +1679,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               if (stopsAtLocalReply(session)) { try { noteTurnStopped?.(session); } catch { } }
               session._lastSendLocal = false;
             }
-            if (newLabel !== null && session._streamingLabel !== newLabel) {
-              session._streamingLabel = newLabel;
-              broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null, says: activityCode(newLabel) });
-            }
+            // what comes in the MIDDLE of a text (a message that was handed over, a tool's result) leaves the text its word: the next letters would take it back at once
+            if (!(writes && msg.type === 'user' && newLabel === 'thinking...' && session._streamingLabel === 'responding')) sayLabel(newLabel);
+            if (msg.type === 'assistant' && !msg.parent_tool_use_id) writes = false;
           }
 
           // Track goal state from CLI /goal command (goal_status attachment).

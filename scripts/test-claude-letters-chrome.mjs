@@ -3,10 +3,11 @@
 // of test-letters-chrome); `claude` is a stand-in that says its lines in the order that was measured on 2.1.358, behind the REAL chat wrapper, through the REAL create path. No real claude, no vendor. What a page SHOWS is read fifty
 // times a second, from the drawn card.
 //   ① the setting as it comes (on): the program is started with the switch; two pages, a desk in English and a phone in Chinese, show each text as it is written, a beginning of it at every look, never shorter than before; a tool between
-//      two texts; one card each
+//      two texts; one card each. The line over the box says «responding» from the first letters of each text, once, and names the tool between them (主开发 r19223)
 //   ② a table, a block of code and a link in pieces are drawn as such · while a text is open the list stands at its end on a page that is in front · a Stop in the middle: the half text stands · an attempt that is cut: its letters go, and the text that is made anew stands alone · a text that Claude leaves out of its record: it stays, and says so
 //   ③ the hub starts again in the middle of a text: both pages have it from its beginning before it ends, in one card
 //   ④ the setting switched off in Settings by a person's press: the next chat is started without the switch, and its text comes whole
+//   ⑤ the button of the model says «Opus 5.6» before the hub's list has that model, and once it has it by the turns that ran here
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`). How letters go to pages of any program, slow ones and older ones: test-letters, test-letters-chrome.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -106,8 +107,11 @@ const tab = async (lang, width, height, { mobile = false } = {}) => {
     open: async (sid) => { await ev(`(window.__sid = ${J(sid)}, app.attachSession(${J(sid)}, 'Harbour log', ${J(WORK)}, { mode: 'chat', backend: 'claude' }), true)`); if (!(await until(() => ev(`!!${VIEW} && !!${BOX}`), 20000))) return false; return !!(await until(async () => { await ev(`(app.wm.revealWindow([...app.sessions].find(([, v]) => v.sessionId === window.__sid)[0]), true)`); if (mobile) await sleep(700); return ev(`${BOX}.getClientRects().length > 0`); }, 10000)); },
     /** the drawn text cards behind the person's last message are looked at fifty times a second from now on: what each showed, by its place, and where it was no beginning of its text or shorter than before */
     watch: () => ev(`(() => { const T = ${J({ Day: bare(TEXTS.Day.join('')), Night: bare(TEXTS.Night.join('')) })}, s = window.__s = { cards: {}, bad: [], back: 0, most: 0 }, old = new Set(${VIEW}._messages.map((m) => m.id)); clearInterval(window.__look);
+      const line = ${VIEW}._chatInput._streamStatus, look = () => { const t = line.classList.contains('hidden') ? '' : line.querySelector('.chat-stream-label')?.textContent || ''; if (s.line.at(-1) !== t) s.line.push(t); }; s.line = []; window.__line?.disconnect(); window.__line = new MutationObserver(look); window.__line.observe(line, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
       window.__look = setInterval(() => { const v = ${VIEW}; if (!v) return; const shown = v._messages.filter((m) => !old.has(m.id) && m.role === 'assistant' && m.content?.[0]?.type === 'text').map((m) => [m.id, v._elements.get(m.id)]).filter(([, el]) => el && el.getClientRects().length); s.most = Math.max(s.most, shown.length);
         for (const [id, el] of shown) { const t = el.querySelector('.chat-text').textContent.replace(/\\s+/g, ''), c = s.cards[id] ||= { lens: [] }, w = t.startsWith('Night') ? 'Night' : 'Day'; if (c.lens.at(-1) === t.length) continue; if (!T[w].startsWith(t) && !w.startsWith(t)) s.bad.push(t.slice(-30)); if (t.length < (c.lens.at(-1) || 0)) s.back++; c.lens.push(t.length); } }, 20); return true; })()`),
+    /** each word that stood on the line over the box since then, in their order; the empty one: no line */
+    line: () => ev('window.__s.line.filter((t, i) => t || i)'), model: () => ev(`${VIEW}._statusBar.element.querySelector('.chat-status-model-label')?.textContent || ''`),
     seen: () => ev(`(({ cards, bad, back, most }) => ({ bad, back, most, cards: Object.values(cards).map((c) => ({ steps: c.lens.length, first: c.lens[0], last: c.lens.at(-1) })) }))(window.__s)`),
     /** what stands on the page behind the person's last message: each card of text that is seen, its words without spaces, and the line under it */
     stands: () => ev(`(() => { const v = ${VIEW}, m = v._messages; let i = m.length - 1; while (i >= 0 && !(m[i].role === 'user' && /TEXT|HOLD|GROW|CUT|MARK|LOSE/.test(m[i].content?.[0]?.text || ''))) i--; return m.slice(i + 1).filter((x) => x.role === 'assistant' && x.content?.[0]?.type === 'text').map((x) => v._elements.get(x.id)).filter((el) => el && el.getClientRects().length).map((el) => ({ text: el.querySelector('.chat-text').textContent.replace(/\\s+/g, ''), under: el.querySelector('.chat-cut-off')?.textContent || '', hover: el.querySelector('.chat-cut-off')?.title || '' })); })()`),
@@ -134,7 +138,8 @@ try {
   await send('TEXT Read me the harbour log'); await wrote('Day', 160); await sleep(300); await all((p) => p.shot('it-writes')); const midway = await all((p) => p.seen()); fs.writeFileSync(GO, ''); await over(); const s1 = await stand([upTo('Day', 300), upTo('Night', 60)]), d1 = await all((p) => p.seen());
   ok(midway.every((s) => s.cards.length === 1 && s.cards[0].last > bare(upTo('Day', 80)).length && s.cards[0].last < bare(upTo('Day', 300)).length), 'in the middle of a text both pages show what is written of it', midway);
   ok(s1.same && d1.every((s) => grew(s, 2) && s.most === 2 && s.cards[1].steps > 2), 'a text, a tool, a text: each grows in the one card it has, a beginning of its text at every look, never shorter than before, and stands whole at the end', { s1, d1 });
-  await idle(); await all((p) => p.shot('it-has-ended'));
+  await idle(); await until(async () => (await all((p) => p.line())).every((l) => l.at(-1) === ''), 10000); const lines = await all((p) => p.line()), LINES = [['thinking...', 'responding', 'running Bash', 'thinking...', 'responding', ''], ['正在思考', '正在回复', '正在运行 Bash', '正在思考', '正在回复', '']];
+  ok(J(lines) === J(LINES), 'the line over the box: «responding» with the first letters of each text, once; the tool\'s own word between them, in each page\'s language', lines); const unlisted = await desk.model(); await all((p) => p.shot('it-has-ended'));
 
   console.log('② a Stop, a cut, a text that is left out');
   await phone.front(); await phone.follows(false); await send('GROW A long one'); await wrote('Day', 100); await sleep(300); const left = await phone.gap(); await phone.follows(true); fs.writeFileSync(GO, ''); await wrote('Day', 200);
@@ -165,6 +170,12 @@ try {
   const s7 = await stand([upTo('Day', 300), upTo('Night', 60)], 15000, [phone]), d7 = await phone.seen();
   ok(off && argvs().length === n0 + 1 && flags(argvs().at(-1)) === 0 && s7.same && d7.cards.every((c) => c.first === c.last), 'the next chat is started without the switch, and each text comes whole', { off, argv: argvs().at(-1), s7, d7 });
   fs.rmSync(SAID, { force: true }); await phone.ev(`(app.ws.send({ type: 'chat-input', sessionId: window.__sid, text: 'MARK As a list', msgId: 'm-${++seq}' }), true)`); await over(); const m2 = await markup(phone); ok(!!m2 && J(m2) === J(m1[1]), 'the same text said whole is drawn the very same', { whole: m2, pieces: m1[1] });
+
+  console.log('⑤ the name of the model');
+  const row = await until(async () => { const list = await (await fetch(`http://127.0.0.1:${PORT}/api/available-models`)).json(); return (list.claude || []).find((m) => m.id === 'claude-opus-5-6'); }, 60000, 500);
+  await desk.ev(`(localStorage.setItem('vibespace.lang', 'en'), window.__before = true, location.reload(), true)`); await until(() => desk.ev(`!window.__before && !!(window.app && app.ws && app.ws.connected && app.sidebar) && !document.getElementById('loading-screen')`), 40000, 250);
+  const back = await desk.open(sid), after = back && await until(async () => { const m = await desk.model(); return m === 'Opus 5.6' ? m : null; }, 10000);
+  ok(unlisted === 'Opus 5.6' && row?.label === 'Opus 5.6' && after === 'Opus 5.6', 'the button says «Opus 5.6» before the hub\'s list has the model and once it has it', { unlisted, row, back, after: after || (back && await desk.model()) }); await desk.shot('its-name');
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);
