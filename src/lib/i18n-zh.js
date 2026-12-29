@@ -5153,6 +5153,7 @@ export default {
   "This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.": "这个终端运行的不是它自己的会话，所以现在没有给它任何权限。终端里写明了可以怎么做。",
   "With Claude Code {v}, VibeSpace cannot confirm that a conversation begun by a clear belongs to its terminal. Groups, messages and VibeSpace's tools are off in such a terminal until it is restarted.": "使用 Claude Code {v} 时，VibeSpace 无法确认清空后开始的会话属于它所在的终端。在这样的终端里，重启之前不能使用任务组、消息和 VibeSpace 的工具。",
   "These terminals run another conversation than the one they were opened for: {names}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.": "这些终端运行的不是打开它们时的那个会话：{names}。那里不能使用任务组、消息和 VibeSpace 的工具。在每个终端里，“终止并打开”会为那个会话打开自己的窗口，“重启”会开始一个新会话。",
+  "These terminals are back in a conversation that ran there before the last new one: {names}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.": "这些终端回到了上一个新会话之前在那里运行过的会话：{names}。那里不能使用任务组、消息和 VibeSpace 的工具。在每个终端里，“终止并打开”会为那个会话打开自己的窗口，“重启”会开始一个新会话。",
   "Started here. Checking that this conversation began in this window.": "在这里打开。正在确认这个对话是不是在这个窗口里开始的。",
   "Checking that this conversation began in this window.": "正在确认这个对话是不是在这个窗口里开始的。",
   "Add to {group}": "加入“{group}”",

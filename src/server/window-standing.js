@@ -160,7 +160,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   /** A CODEX TERMINAL OF THIS COMPUTER (row B-9a0f, step two) answers in the same words (src/server/codex-here.js once), by this computer's own clock, so nothing is laid over its times. Each answer is a look of its own, begun as it was asked. An id tells its making, so whether that one was begun here at
    *  its command or brought back is said (`made`), and one that nobody has spoken in, and that has no file, is an answer as well: it is the window's at the command (主开发 r18828) */
   function hereOf(k, a) {
-    k.readAt = a.readAt; if (a.state !== 'own') return { why: a.cannot || a.state === 'none' ? 'no-program' : 'no-answer', ...(a.cannot ? { cannot: true } : {}) };
+    k.readAt = a.readAt; if (a.state !== 'own') return { why: a.cannot || a.state === 'none' ? 'no-program' : 'no-answer', ...(a.cannot ? { cannot: true } : {}), ...(a.beside ? { beside: true } : {}) };
     const at = a.firstAt || 0, head = at || a.parent || a.answered ? { parent: a.parent, at, answered: a.answered } : null;
     return { says: { id: a.cid, at: a.since, first: false, cwd: '', version: '' }, at: a.readAt, read: a.readAt, head, born: a.bornAt, gone: !head, bare: false, made: a.made, spoke: a.spoke, aside: a.aside };
   }
@@ -409,7 +409,11 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   const givesNow = (s, n, x, o = null) => { const stood = stoodNow(s, x, o); n.gives = x; if (stood) n.stood = stood; else delete n.stood; };
   /** THE VAULT WAS UNLOCKED: what waited for it is written now, in the act of the unlock, whichever window runs that conversation or none, and whichever its window went on with; and a window that was nobody for it alone is its next conversation's at once */
   const payAll = () => { owedYet(); for (const [id, s] of [...activeSessions]) if (s && s._outOwed) paying(id, s, 'at the unlock'); };
-  const paying = (id, s, when) => (W.nobodyOf(s) ? askNow(id, s) : Promise.resolve()).then(() => { if (stands(id, s)) payOut(id, s); }).catch((e) => log.warn(`[standing] ${id}: what it owes was not paid ${when} (${(e && e.code) || 'an error'})`));
+  // (`seen`: where that one look had no answer it is the first of a chain: a terminal whose program rings no bell, for its hooks are not trusted, would wait for the next unlock)
+  const paying = (id, s, when) => {
+    const seen = {}; return (W.nobodyOf(s) ? askNow(id, s, { seen }) : Promise.resolve()).then(() => { if (stands(id, s)) payOut(id, s); }).catch((e) => log.warn(`[standing] ${id}: what it owes was not paid ${when} (${(e && e.code) || 'an error'})`))
+      .then(() => { if ('look' in seen && (!seen.look || seen.look.why === 'no-answer') && stands(id, s) && W.nobodyOf(s)) ring(id, s); });
+  };
   /** A WRITE OF THE GRANTS LANDED (B-574d, 主开发 r17625): a window that is nobody because what its next conversation is left out of was not on disk yet is asked again, by itself (the store has asked itself first) */
   const grantsLanded = () => { for (const [id, s] of [...activeSessions]) if (s && (s._outOwed || []).some((o) => o.why === 'list')) paying(id, s, 'at the landing'); };
   /** BEFORE A START OF `x` IS JUDGED (startHeld): what is owed to it and can be written now is written, and is on disk, within a look's bound → a promise; null: nothing is owed */
@@ -632,7 +636,11 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   async function lookNow(id, s, last, turn) {
     const k = of(s), ends = () => (!stands(id, s) || !W.nobodyOf(s) ? { is: 'over' } : k.turn !== turn ? { is: 'wait', why: 'no-answer' } : null); let no = ends(); if (no) return no;
     const far = told(s) ? await farLook(id, s, { fresh: k.i > 2 }) : null; if ((no = ends())) return no;
-    if (far && !far.says) return { is: 'wait', why: far.why };
+    if (far && !far.says) {
+      // EMPTIED A MOMENT AGO, and that program writes on in one that it had before: the lock that was believed may be a helper's (codex-here `beside`). Nothing was let go yet, so the window is the one before's again at once, and is looked at on
+      const is = W.nobodyOf(s); if (far.beside && !is.left && is.was && !is.heard && mine(id)(is.was)) { back(id, s); return { is: 'back' }; }
+      return { is: 'wait', why: far.why };
+    }
     const wit = far ? null : await witnessOf(id, s); if ((no = ends())) return no;
     if (!far && !wit) return { is: 'wait', why: 'no-program' };
     const lock = wit && await lockOf(wit.pid), st = wit && await statOf(wit.pid); if ((no = ends())) return no;
@@ -781,14 +789,14 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   const scopeOf = (id) => { const s = activeSessions.get(id); return s ? W.windowScope(s, id) : id; };
   /** one look for a road that ends or starts a program by the id this window holds (`hears`: a lock that names it counts as its own word, for the judging of a later one · `patient`: nobody stands before it, so a paired machine has a whole look's time to answer, and what it says may be a
    *  second or two old: the pool's own restart, which goes on no unread answer, would never go on a slow one) → 'own' · 'nobody' · 'none': its program keeps no lock, and nothing here can tell · 'unread': no answer now */
-  async function askNow(id, s, { hears = true, patient = false } = {}) {
+  async function askNow(id, s, { hears = true, patient = false, seen = null } = {}) {
     if (goesYet(id, s)) {   // (behind a late line the step is a second away: it is waited for, not taken here)
       const c = chatOf(s); let own = null; await within(c.timer ? new Promise((r) => { c.waits.push(r); own = r; }) : Promise.resolve(keptReady()).then(() => chatBack(id, s)).catch(() => { }), W.CALL_MS); c.waits = c.waits.filter((r) => r !== own);
       if (goesYet(id, s)) return 'unread';
     }
     if (W.saysFor(s) && stands(id, s)) return !W.nobodyOf(s) || takeNamed(id, s) ? 'own' : 'nobody';
     if (!W.standsFor(s) || !stands(id, s)) return 'own';
-    if (W.nobodyOf(s)) { const r = await within(look(id, s), W.CALL_MS); return W.nobodyOf(s) ? (r ? 'nobody' : 'unread') : 'own'; }
+    if (W.nobodyOf(s)) { const r = await within(look(id, s), W.CALL_MS); if (seen) seen.look = r; return W.nobodyOf(s) ? (r ? 'nobody' : 'unread') : 'own'; }
     const held = W.heldIdOf(s); if (!held || LC().liveForkPending(s)) return 'own';
     const far = told(s) ? await within(farLook(id, s, { fresh: true }), patient ? LOOK_MS : W.CALL_MS) || { why: 'no-answer' } : null; if (far && !far.says && (far.away || far.cannot) && W.heldIdOf(s) === held) return 'own';   // (a machine that is away, or cannot tell, refuses nothing that it did not refuse before)
     const says = far ? far.says || (far.why === 'no-program' ? 'none' : null) : await within((async () => { const w = await witnessOf(id, s); return w === null ? 'none' : w ? W.lockSays(await lockOf(w.pid), w) : null; })(), W.CALL_MS);
@@ -802,10 +810,15 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   function tellLeft(all, key = 'windows-went-on') {
     const left = all.filter(([id, s]) => stands(id, s) && W.nobodyOf(s));
     const told = left.filter(([, s]) => !(s._outOwed || []).some((o) => o.id === W.nobodyOf(s).named));   // (one that opens nowhere yet has no such press: its own bar says why)
-    if (told.length) {
-      const names = told.map(([, , name]) => name || 'Session').slice(0, 8).join(', '), more = told.length > 8 ? ` +${told.length - 8}` : '';
-      notice(key, `These terminals run another conversation than the one they were opened for: ${names}${more}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.`,
-        { i18n: { key: 'These terminals run another conversation than the one they were opened for: {names}. Groups, messages and VibeSpace\'s tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.', params: { names: `${names}${more}` } }, journal: `${told.length} terminals: ${told.map(([id]) => id).join(', ')}` });
+    const isBack = ([, s]) => (s._letGoThreads || []).includes((W.nobodyOf(s) || {}).named), came = told.filter(isBack), other = told.filter((r) => !isBack(r)), namesOf = (rows) => rows.map(([, , name]) => name || 'Session').slice(0, 8).join(', ') + (rows.length > 8 ? ` +${rows.length - 8}` : '');
+    if (came.length) {   // (…the very one it was opened for, it may be: `ran` of standingShown)
+      notice(`${key}-back`, `These terminals are back in a conversation that ran there before the last new one: ${namesOf(came)}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.`,
+        { i18n: { key: 'These terminals are back in a conversation that ran there before the last new one: {names}. Groups, messages and VibeSpace\'s tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.', params: { names: namesOf(came) } }, journal: `${came.length} terminals are back in one before: ${came.map(([id]) => id).join(', ')}` });
+    }
+    if (other.length) {
+      const names = namesOf(other);
+      notice(key, `These terminals run another conversation than the one they were opened for: ${names}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.`,
+        { i18n: { key: 'These terminals run another conversation than the one they were opened for: {names}. Groups, messages and VibeSpace\'s tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.', params: { names } }, journal: `${other.length} terminals: ${other.map(([id]) => id).join(', ')}` });
     }
     return left;
   }

@@ -5153,6 +5153,7 @@ export default {
   "This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.": "このターミナルは自分の会話ではない会話を実行しているため、いまは何も許可されていません。続け方はターミナルに表示されています。",
   "With Claude Code {v}, VibeSpace cannot confirm that a conversation begun by a clear belongs to its terminal. Groups, messages and VibeSpace's tools are off in such a terminal until it is restarted.": "Claude Code {v} では、クリア後に始まった会話がそのターミナルのものかどうかを VibeSpace は確認できません。そのようなターミナルでは、再起動するまでタスクグループ、メッセージ、VibeSpace のツールを使えません。",
   "These terminals run another conversation than the one they were opened for: {names}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.": "次のターミナルは、開いたときとは別の会話を実行しています：{names}。そこではタスクグループ、メッセージ、VibeSpace のツールを使えません。それぞれのターミナルで、「終了して開く」はその会話を専用のウィンドウで開き、「再起動」は新しい会話を始めます。",
+  "These terminals are back in a conversation that ran there before the last new one: {names}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.": "次のターミナルは、最後の新しい会話の前にそこで動いていた会話に戻っています：{names}。そこではタスクグループ、メッセージ、VibeSpace のツールを使えません。それぞれのターミナルで、「終了して開く」はその会話を専用のウィンドウで開き、「再起動」は新しい会話を始めます。",
   "Started here. Checking that this conversation began in this window.": "ここで開きました。この会話がこのウィンドウで始まったか確認しています。",
   "Checking that this conversation began in this window.": "この会話がこのウィンドウで始まったか確認しています。",
   "Add to {group}": "「{group}」に追加",

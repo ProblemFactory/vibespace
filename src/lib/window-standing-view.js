@@ -211,6 +211,8 @@ export function installWindowStanding(App) {
       const say = (words, more) => { if (!quiet) showToast(words, { type: 'warn', ...more }); return null; };
       if ((r.is === 'unread' || (r.is === 'gone' && !chat)) && quiet) return null;
       if (r.unspoken) {   // row B-9a0f: a Codex terminal that has just begun another conversation, and nobody has spoken in that one: there is nothing to bring back. A Restart begins a new one; another press has nothing to act on yet
+        // (…only by a look of now, as `_restartUnspoken`: as the hub held it a moment ago, a first message may be on its way there)
+        if (r.is === 'unread' && !exact) return say(t('“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.', { name: row.webuiName || row.name || t('Session') }));
         if (!exact && !quiet) this.restartAnew(row.webuiId); else say(t('This terminal has just begun a new conversation, and nobody has written in it yet. Write something in it first, then try again.')); return null;
       }
       if (chat && r.is === 'unread') return say(t('“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.', { name: row.webuiName || row.name || 'Session' }));
