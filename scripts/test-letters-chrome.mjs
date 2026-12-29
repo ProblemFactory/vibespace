@@ -147,11 +147,12 @@ try {
   const runs2 = await turn('HOLD-2 And once more'); await all(three, (p) => p.watch()); const a2 = begin(); await wrote(a2, 100);
   await phone.ev('(window.__asked = 0, window.__drop = 1, true)'); await until(() => phone.ev('window.__drop === 0'), 10000, 20); const lostAt = said().n; await wrote(a2, lostAt + 200); const healed = await phone.seen(), asks = await phone.ev('window.__asked');
   ok(asks >= 1 && asks <= 3 && healed.last > bare(upTo(lostAt + 50)).length && !healed.bad.length && !healed.back, 'one frame of letters never reaches a page: it asks the hub, and goes on while the answer is still written', { asks, lostAt, healed });
-  const late = await tab('en', 1100, 720), M = said().n, lateOpen = !!late.up && await late.open(sid); await late.watch(true); const cutAt = said().n; await desk.ev('(app.ws.ws.close(), true)');
+  // what the late page must begin with: all that the hub had when it asked — another page showed it by then (what the program has written is ahead of the hub by its pace)
+  const late = await tab('en', 1100, 720), M = (await desk.seen()).last, lateOpen = !!late.up && await late.open(sid); await late.watch(true); const cutAt = said().n; await desk.ev('(app.ws.ws.close(), true)');
   const cut = !!(await until(() => desk.ev('!app.ws.connected'), 5000, 10)), linked = !!(await until(() => desk.ev('app.ws.connected'), 15000, 20)), from2 = said().n; await wrote(a2, from2 + 200); const mid2 = await all([desk, late], (p) => p.seen()), T2 = await finish(a2, 200);
   const four = [...three, late], whole2 = await all(four, (p) => p.has(T2, 20000)), s2 = await all(four, (p) => p.seen());
   ok(quiet1 && runs2 && lateOpen && cut && linked && mid2.every((s) => s.last > bare(upTo(from2)).length && s.last < bare(upTo(T2)).length) && whole2.every(Boolean) && s2.every((s) => !s.bad.length), 'both have the whole of it so far and go on while it is still written, to its end', { M, cutAt, cut, linked, from2, mid2, whole2, s2 });
-  ok(s2[3].first >= bare(upTo(M)).length && s2[3].steps > 3 && s2.every((s) => s.back === 0), 'the one that came late begins with what was written by then, not with the next letters; and on none of the four a letter was ever taken away', { first: s2[3].first, by: bare(upTo(M)).length, steps: s2.map((s) => s.steps), back: s2.map((s) => s.back) });
+  ok(M >= bare(upTo(100)).length && s2[3].first >= M && s2[3].steps > 3 && s2.every((s) => s.back === 0), 'the one that came late begins with what was written by then, not with the next letters; and on none of the four a letter was ever taken away', { first: s2[3].first, by: M, steps: s2.map((s) => s.steps), back: s2.map((s) => s.back) });
   await late.shot('came-late'); const quiet2 = await over();
 
   console.log('③ a Stop in the middle of an answer');
