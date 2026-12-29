@@ -14662,6 +14662,7 @@ export default {
   "Task Group folders on {host}": "{host} 上的任务组文件夹",
   "Task Group folders": "任务组文件夹",
   "Mounts": "挂载",
+  "Outside the home folder": "主目录之外",
   "…and {n} more files": "…还有 {n} 个文件",
   "git repository": "git 仓库",
   "Name of the new folder": "新文件夹的名字",

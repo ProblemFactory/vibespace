@@ -41,7 +41,7 @@ import { loadHomeFolders, paintFolderChips } from './folder-chips.js';
 // B-08d5 (the coordinator's ruling 2026-11-19 22:19Z): the field's ask-and-answer logic is a PURE MODEL — this file turns what happens into
 // its events and performs its effects; no verdict is decided here
 import { init as pfInit, step as pfStep, view as pfView, keyOf, textOf as keyText, homeReader, askedOf, lateOf, replyKind, UNSETTLED, tickKey, tickHolds, valueFor, valueAtAfter, gateInit, gateStep } from '../path-field-model.js';
-import { rankCandidates, groupOn, mergeListing, missingVerdict, isExcludedPath, toTilde, fromTilde, parentOf, baseName, HOST_ROW, nameChips, textCandidates, isPathText } from '../path-candidates.js';
+import { rankCandidates, groupOn, mergeListing, missingVerdict, isExcludedPath, toTilde, fromTilde, parentOf, baseName, under as liesUnder, joinPath, HOST_ROW, nameChips, textCandidates, isPathText } from '../path-candidates.js';
 
 const DEBOUNCE_MS = 110;
 const RECENT_TTL_MS = 30e3;
@@ -893,7 +893,7 @@ export function pathField(input, opts = {}) {
   const memKey = () => `vs-path-field-node:${fid}:${hk()}`;
   async function listNode(p) {
     const h = hk(); const W = world(h);
-    const qs = `?path=${encodeURIComponent(p === '~' ? '~/' : p + '/')}&bases=${encodeURIComponent('[]')}&kind=file`;
+    const qs = `?path=${encodeURIComponent(p === '/' ? p : p + '/')}&bases=${encodeURIComponent('[]')}&kind=file`;
     const d = await gatedFetch((h ? `/api/hosts/${encodeURIComponent(h)}/dir-complete` : '/api/dir-complete') + qs, { signal: st.treeCtl ? st.treeCtl.signal : undefined }, { field: `${pickKey}:tree:${h || ''}:${p}`, by: 'person' });   // its listings end with the picker (a closed picker's queued ones never jump the field's next ask)   // ONE id a folder of the tree: two folders' listings never supersede each other
     if (d && d.listing) { mergeInto(W, d.listing); W.L.machine = h || null; if (d.self) W.self = d.self; }
   }
@@ -912,8 +912,10 @@ export function pathField(input, opts = {}) {
     else if (x.search) { const b = x.m.rows.find((r) => !r.isNew && !r.file); if (b) { K.q = textNow(); K.sel = b.path; } }
     if (!K.sel) { try { const m = localStorage.getItem(memKey()); if (m) K.sel = m; } catch { } }
     if (!K.sel) K.sel = (inputsNow().bases[0] || { path: '~' }).path;
-    for (let q = K.sel; q && q.includes('/'); q = parentOf(q)) K.open.add(q);
+    for (let q = K.sel; q && q !== '/' && q.includes('/'); q = parentOf(q)) K.open.add(q);   // the root is its own parent: the climb ends below it
     K.open.add(K.sel);
+    // the folder it opens at: the tree has a place for it, and for each one above it, wherever it lies — under home, on a mount, or outside both
+    const at = K.sel;
     let picked = false;   // B-ckpt61: closed WITHOUT a pick, the field's own text is asked again if the picker's asks (they share its sequence) left it no answer
     const shell = createModalShell({ id: 'path-picker', key: pickKey, beside: true, from, title: kind === 'file' ? t('Pick a file or folder') : t('Pick a folder'), dialogClass: 'pf-picker', escapeToClose: true, onClose: () => { st.treeCtl?.abort(); st.treeCtl = null; st.picking = false; st.picker = null; if (!st.destroyed) input.focus(); fire({ type: 'pickerClosed', picked }); }, kind: 'form' });
     if (shell.raised) { st.picking = false; return; }   // (this field's picker opened meanwhile: it is raised, its tree as it was)
@@ -925,11 +927,15 @@ export function pathField(input, opts = {}) {
     const qIn = body.querySelector('.pf-pk-q'); const treeEl = body.querySelector('.pf-pk-tree'); const rightEl = body.querySelector('.pf-pk-right'); const footEl = body.querySelector('.pf-pk-foot');
     qIn.value = K.q;
     const L = () => world(hk()).L;
-    const kidsOf = (p) => (L().dirs[p] && L().dirs[p].kids || []).map((k) => (p === '~' ? '~/' + k : p === '/' ? '/' + k : p + '/' + k));
+    const kidsOf = (p) => (L().dirs[p] && L().dirs[p].kids || []).map((k) => toTilde(L().home, joinPath(p, k)));   // (the home folder, seen in the one above it, is «~» there too: one folder, one name)
+    const stepTo = (f, p) => (f !== p && liesUnder(f, p) ? joinPath(p, f.slice(p === '/' ? 1 : p.length + 1).split('/')[0]) : null);   // the folder in `p` on the way to `f`
+    const away = (k) => (W.self ? isExcludedPath(k, { home: L().home, roots: W.self.roots }) : '');
+    // in a dot-folder that is on show, what lies in it goes by its own name; the instance's checkout and data dir stay out wherever they lie
+    const inDot = (k, p) => away(k) === 'dot' && away(p) === 'dot' && !baseName(k).startsWith('.') && !(W.self.roots || []).map(stripSlash).some((r) => r.length > 1 && liesUnder(fromTilde(L().home, k), r));
     const groupsSeen = () => inputsNow().groups;
     const groupOf = (p) => groupsSeen().find((g) => g.folders.includes(p) || g.context === p) || null;
     const badges = (p) => { const g = groupOf(p); const y = L().dirs[p] || {}; return (g ? `<span class="pf-badge">${g.color ? `<span class="tvg-dot" style="--g-color:${escHtml(g.color)}"></span>` : ''}${escHtml(g.context === p ? t('Shared notes') : g.name)}</span>` : '') + (y.git ? `<span class="pf-badge dim">${UI_ICONS.forkBranch} git</span>` : '') + (y.mount ? `<span class="pf-badge dim">${UI_ICONS.connect} ${escHtml(y.mount)}</span>` : ''); };
-    const label = (p) => (p === '~' ? t('Home') : (L().localized || {})[p] || baseName(p));
+    const label = (p) => (p === '~' ? t('Home') : p === '/' ? p : (L().localized || {})[p] || baseName(p));
     function treeHTML() {
       if (K.q.trim()) {
         const m = rankCandidates(K.q, { ...inputsNow(), name: '' });
@@ -939,8 +945,10 @@ export function pathField(input, opts = {}) {
       }
       const node = (p, depth) => {
         const y = L().dirs[p]; if (!y) return '';
-        const kids = kidsOf(p).filter((k) => L().dirs[k] && (!W.self || !isExcludedPath(k, { home: L().home, roots: W.self.roots }) || groupOf(k)));   // never offered unasked: the checkout, its data dir, dot-folders
-        const links = Object.entries(L().links || {}).filter(([lk]) => parentOf(lk) === p);
+        // the step on the way to the folder it opened at, and to the chosen one: drawn though a long listing was cut before it, or its name begins with a dot — a person put it there
+        const steps = [at, K.sel].map((f) => stepTo(f, p)).filter((k, i, a) => k && L().dirs[k] && a.indexOf(k) === i), all = kidsOf(p);
+        const kids = [...steps.filter((k) => !all.includes(k)), ...all].filter((k) => k !== '~' && L().dirs[k] && (steps.includes(k) || !away(k) || groupOf(k) || inDot(k, p)));   // never offered unasked: the checkout, its data dir, dot-folders
+        const links = Object.entries(L().links || {}).filter(([lk]) => !steps.includes(lk) && parentOf(lk) === p);
         const isOpen = K.open.has(p);
         const canOpen = !y.kids || kids.length || links.length;
         let s = `<div class="pf-tn${K.sel === p ? ' sel' : ''}" data-sel="${escHtml(p)}" style="padding-left:${4 + depth * 14}px"><span class="pf-tw" data-tog="${escHtml(p)}">${canOpen ? (isOpen ? UI_ICONS.chevronDown : UI_ICONS.chevronRight) : ''}</span>${y.mount ? UI_ICONS.connect : FILE_ICONS.folder}<span class="pf-tnm">${escHtml(label(p))}</span>${badges(p)}<span class="pf-tc">${y.fileCount ? escHtml(String(y.fileCount)) : ''}</span></div>`;
@@ -955,14 +963,16 @@ export function pathField(input, opts = {}) {
       if (pins.length) s += `<div class="pf-pk-root">${UI_ICONS.tasks} ${escHtml(h ? t('Task Group folders on {host}', { host: hostName(h) }) : t('Task Group folders'))}</div>` + pins.map(([g, f, c]) => `<div class="pf-tn pin${K.sel === f ? ' sel' : ''}" data-sel="${escHtml(f)}">${g.color ? `<span class="tvg-dot" style="--g-color:${escHtml(g.color)}"></span>` : ''}${FILE_ICONS.folder}<span class="pf-path">${escHtml(f)}</span><span class="pf-badge">${escHtml(c ? t('Shared notes') : g.name)}</span></div>`).join('');
       s += `<div class="pf-pk-root">${FILE_ICONS.folder} ${escHtml(t('Home'))} <i>${escHtml(L().home || '')}</i></div>` + node('~', 0);
       if ((L().mounts || []).length) s += `<div class="pf-pk-root">${UI_ICONS.connect} ${escHtml(t('Mounts'))}</div>` + L().mounts.map((m) => node(m, 0)).join('');
+      const top = at.startsWith('/') && !(L().mounts || []).some((m) => liesUnder(at, m)) ? at.split('/').slice(1).map((_, i, a) => '/' + a.slice(0, i + 1).join('/')).find((q) => L().dirs[q]) : null;   // the topmost of its way that is known
+      if (top) s += `<div class="pf-pk-root">${FILE_ICONS.folder} ${escHtml(t('Outside the home folder'))}</div>` + node(top, 0);
       return s;
     }
     function rightHTML() {
       const p = K.sel; const y = L().dirs[p] || {};
       const g = groupsSeen().find((gg) => gg.folders.some((f) => p === f || p.startsWith(f + '/')));
       const kids = kidsOf(p).filter((k) => L().dirs[k]);
-      const rows = kids.map((k) => `<div class="pf-pv-row d" data-sel="${escHtml(k)}"><span class="pf-nm">${FILE_ICONS.folder}<span>${escHtml(baseName(k))}</span></span><span class="pf-sz">${L().dirs[k].fileCount != null ? escHtml(t('{n} files', { n: L().dirs[k].fileCount })) : ''}</span><span class="pf-md">${escHtml(whenWords(L().dirs[k].mtime))}</span></div>`).join('')
-        + (y.files || []).slice(0, 40).map((f) => { const fp = (p === '~' ? '~/' : p + '/') + f.name; return `<div class="pf-pv-row${kind === 'file' ? ' d' : ''}${K.sel === fp ? ' sel' : ''}"${kind === 'file' ? ` data-file="${escHtml(fp)}"` : ''}><span class="pf-nm">${getFileIcon(f.name)}<span>${escHtml(f.name)}</span></span><span class="pf-sz">${escHtml(sizeWords(f.size))}</span><span class="pf-md">${escHtml(whenWords(f.mtime))}</span></div>`; }).join('');
+      const rows = kids.map((k) => `<div class="pf-pv-row d" data-sel="${escHtml(k)}"><span class="pf-nm">${FILE_ICONS.folder}<span>${escHtml(baseName(k === '~' ? L().home : k))}</span></span><span class="pf-sz">${L().dirs[k].fileCount != null ? escHtml(t('{n} files', { n: L().dirs[k].fileCount })) : ''}</span><span class="pf-md">${escHtml(whenWords(L().dirs[k].mtime))}</span></div>`).join('')
+        + (y.files || []).slice(0, 40).map((f) => { const fp = joinPath(p, f.name); return `<div class="pf-pv-row${kind === 'file' ? ' d' : ''}${K.sel === fp ? ' sel' : ''}"${kind === 'file' ? ` data-file="${escHtml(fp)}"` : ''}><span class="pf-nm">${getFileIcon(f.name)}<span>${escHtml(f.name)}</span></span><span class="pf-sz">${escHtml(sizeWords(f.size))}</span><span class="pf-md">${escHtml(whenWords(f.mtime))}</span></div>`; }).join('');
       const more = y.files && y.fileCount > Math.min(40, y.files.length) ? `<div class="pf-pv-more">${escHtml(t('…and {n} more files', { n: y.fileCount - Math.min(40, y.files.length) }))}</div>` : '';
       return `<div class="pf-pv-head"><span class="pf-pt">${y.mount ? UI_ICONS.connect : FILE_ICONS.folder}${escHtml(label(p))}<span class="pf-sp"></span><button type="button" class="pf-link" data-act="mk">${UI_ICONS.plus} ${escHtml(t('New folder'))}</button></span>
         <span class="pf-pp">${escHtml(fromTilde(L().home, p))}</span>
@@ -1029,7 +1039,7 @@ export function pathField(input, opts = {}) {
       }
       if (!nm || /[\\/]/.test(nm) || nm === '.' || nm === '..') { inp?.focus(); return Promise.resolve({ ok: false }); }
       const dir = L().dirs[K.sel] ? K.sel : parentOf(K.sel);
-      const np = (dir === '~' ? '~/' : dir + '/') + nm;
+      const np = joinPath(dir, nm);
       const at = K.acts;
       const mine = (async () => {
         const r = await fetchJson('/api/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: fromTilde(L().home, np), host: hk() || undefined }) });

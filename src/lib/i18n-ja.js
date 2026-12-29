@@ -14661,6 +14661,7 @@ export default {
   "Task Group folders on {host}": "{host} のタスクグループのフォルダー",
   "Task Group folders": "タスクグループのフォルダー",
   "Mounts": "マウント",
+  "Outside the home folder": "ホームフォルダーの外",
   "…and {n} more files": "…ほか {n} 個のファイル",
   "git repository": "git リポジトリ",
   "Name of the new folder": "新しいフォルダーの名前",

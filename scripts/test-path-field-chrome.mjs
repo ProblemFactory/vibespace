@@ -30,6 +30,9 @@
 //      during a make waits and commits the made folder; another folder chosen meanwhile is committed at once and kept; a failed make
 //      is said (its box, else a toast); a second name is said; a click on the folder already selected is no act (r5728) — each
 //      with its red in a page of its own
+//   ⑪c BROWSE… OPENS WHERE THE BOX STANDS, OUTSIDE THE HOME FOLDER TOO: a folder outside home (in the box, then remembered by the next opening),
+//      the root itself, one on my-mac, one behind a dot-folder, and the one above home: on show and marked in the tree, and the press takes
+//      it (RED: a tree with no place for it marks nothing; the climb that never ended is test-path-field-model ⑦'s, under a bound)
 //   ⑫ IME: a composing Enter (keyCode 229) never picks; the composed word (合同) finds ~/work/contracts by its link alias
 //   ⑬ never offered unasked: ~/ lists no ~/vibespace (the checkout) and no dot-folder; typed, it resolves
 //   ⑭ the phone: the list sits in the flow (not floating)
@@ -273,6 +276,19 @@ const PF_REL0A7F = [
   ['if (!acted && !typingIn()) qIn.focus();', 'qIn.focus();', 'the opening\'s end takes the focus'],
 ].reduce((src, [from, to, what]) => anchored(src, from, to, `test-path-field-chrome B-0a7f the release: ${what}`), PF_SRC);
 await pageOf('rel0a7f', PF_REL0A7F, 'picker-late-draws-at-release');
+// ⑪c: the tree WITHOUT its place for a folder outside home, and without the way's own step (a dot-folder the box holds is then not drawn)
+const PF_NOPLACE = [
+  ['if (top) s += ', 'if (false) s += ', 'no place for a folder outside home'],
+  ['const steps = [at, K.sel].map((f) => stepTo(f, p))', 'const steps = [].map((f) => stepTo(f, p))', 'the steps of the way not drawn'],
+  ['.map((k) => toTilde(L().home, joinPath(p, k)));', '.map((k) => joinPath(p, k));', 'the home folder by another name in the one above it'],
+].reduce((src, [from, to, what]) => anchored(src, from, to, `test-path-field-chrome ⑪c: ${what}`), PF_SRC);
+await pageOf('noplace', PF_NOPLACE, 'picker-tree-without-the-place');
+// …and the tree as it is now but for two: what lies in a dot-folder on show, and the step to the folder chosen since the opening
+const PF_NOSTEP = [
+  [' || inDot(k, p)', '', 'nothing in a dot-folder drawn'],
+  ['const steps = [at, K.sel].map(', 'const steps = [at].map(', 'no step to the chosen folder'],
+].reduce((src, [from, to, what]) => anchored(src, from, to, `test-path-field-chrome ⑪c: ${what}`), PF_SRC);
+await pageOf('nostep', PF_NOSTEP, 'picker-tree-without-the-chosen-step');
 // B-08d5: the field's laws and their RED CONTROLS are the PURE model's (src/path-field-model.js, scripts/test-path-field-model.mjs — its
 // table and its seeded law); this suite's legs prove the field is WIRED to it (the events it sends, the effects it performs)
 
@@ -1323,6 +1339,71 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
       && rj.placed && rj.held && rj.makes === 1 && rj.note === null && rj.onDisk && rj.second === false,
       { rb2, re, rf, rg, rh, rj });
   } finally { await load(false, 't.html'); }
+}
+
+console.log('\n── ⑪c BROWSE… OPENS WHERE THE BOX STANDS, OUTSIDE THE HOME FOLDER TOO ──');
+{
+  const FAR = mk(TMP, 'data/项目/方案', 2), HIDDEN = '~/.内部/草稿', MAC_FAR = mk(TMP, 'mac/Volumes/归档/2026', 1);
+  mk(TMP, 'data/项目/预算', 1); mk(HOME, '.内部/草稿', 1);
+  // the picker as a person sees it: the row marked in the tree (never a pinned one), whether it lies inside the tree's own box, the sections' names
+  const seen = () => ev(`(() => { const tree = document.querySelector('.pf-pk-tree'); if (!tree) return null; const s = tree.querySelector('.pf-tn.sel:not(.pin)'), a = tree.getBoundingClientRect(), b = s && s.getBoundingClientRect(); return { marked: s ? s.dataset.sel : null, name: s ? s.querySelector('.pf-tnm').textContent : null, inView: !!b && b.top >= a.top - 1 && b.bottom <= a.bottom + 1, outside: [...tree.querySelectorAll('.pf-pk-root')].some((x) => x.textContent.trim() === '主目录之外'), foot: document.querySelector('.pf-pk-foot b')?.textContent, files: document.querySelectorAll('.pf-pk-right .pf-pv-row').length, home: tree.querySelectorAll('[data-sel^="~/"]').length }; })()`);
+  const pick = (p) => ev(`(() => { const n = [...document.querySelectorAll('.pf-pk-right [data-sel]')].find((x) => x.dataset.sel === ${JSON.stringify(p)}); if (n) n.click(); return !!n; })()`);   // a folder in the right pane
+  const tn = (p) => ev(`[...document.querySelectorAll('.pf-pk-tree .pf-tn:not(.pin)')].some((x) => x.dataset.sel === ${JSON.stringify(p)})`);
+  const hold = async (text, host = '') => {   // the box holds the folder and the field has found it: Browse… reads what the person sees
+    await ev(`document.getElementById('host').value = ${JSON.stringify(host)}; window.pf.refresh(); window.pf.set(${JSON.stringify(text)}, { commit: false }); true`);
+    return !!(await until(`(() => { const v = window.pf.verdict(); return v.status === 'ok' && v.text === ${JSON.stringify('= ' + text)}; })()`, 8000));
+  };
+  const browse = async () => { await press('.path-field .pf-pick'); return !!(await until(`!!document.querySelector('.dialog.pf-picker .pf-pk-foot b')`, 8000)); };
+  const marks = (p, view = true) => until(async () => { const s = await seen(); return s && s.marked === p && (s.inView || !view) && s.files > 0 ? s : null; }, 8000);   // (`view`: the opening brings the marked row into view; a choice beside the tree moves nothing)
+  const take = async () => { await ev(`document.querySelector('.pf-pk-foot [data-act="go"]').click(); true`); return until(async () => (await log()).find((x) => x.ev === 'commit') || null, 4000); };
+  const cancel = async () => { await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]')?.click(); true`); await reset(); };
+
+  const held1 = await hold(FAR), open1 = await browse(), s1 = await marks(FAR);
+  ok('⑪c Browse… with a folder outside the home folder: the picker opens, that folder is marked in the tree under «主目录之外», in view, with what is in it beside', gateOf(held1) && gateOf(open1) && !!s1 && s1.outside && s1.name === '方案' && s1.foot === FAR, s1 || { held1, open1, seen: await seen() });
+  ok('⑪c …the folder beside it is there to choose too', verdictOf(await until(() => tn(TMP + '/data/项目/预算'), 4000)), null);
+  await shot('11c-outside-home');
+  const c1 = await take();
+  ok('⑪c …and «选这个文件夹» takes it', gateOf(c1) && c1.how === 'picker' && c1.path === FAR && (await cwd()) === FAR, [await cwd(), c1]);
+  await reset();
+  const open2 = await browse(), s2 = await marks(FAR);
+  ok('⑪c the next Browse… over an empty box opens at the folder it remembers, outside home too', gateOf(open2) && !!s2 && s2.outside, s2 || { open2, seen: await seen() });
+  await cancel();
+  const kept3 = await ev(`(() => { const ks = Object.keys(localStorage).filter((k) => k.startsWith('vs-path-field-node:') && localStorage.getItem(k) === ${JSON.stringify(FAR)}); for (const k of ks) localStorage.setItem(k, '/'); return ks.length; })()`);
+  const open3 = await browse(), s3 = await until(async () => { const s = await seen(); return s && s.marked === '/' && s.inView && s.home > 0 ? s : null; }, 8000);
+  ok('⑪c the root itself, the one remembered: marked, in view, named «/»', kept3 === 1 && gateOf(open3) && !!s3 && s3.outside && s3.name === '/', s3 ? { name: s3.name, outside: s3.outside } : { kept3, open3 });
+  await cancel();
+  const held4 = await hold(HIDDEN), open4 = await browse(), s4 = await marks(HIDDEN);
+  ok('⑪c a folder behind a dot-folder, the box holding it: marked in the home folder\'s own tree (still never offered unasked: no other dot-folder)', gateOf(held4) && gateOf(open4) && !!s4 && !s4.outside && !(await tn('~/.config')), s4 || { held4, open4, seen: await seen() });
+  await cancel();
+  const held8 = await hold('~/.内部'), open8 = await browse(), s8 = await marks('~/.内部'), in8 = await tn(HIDDEN), to8 = await pick(HIDDEN), m8 = await marks(HIDDEN, false);
+  ok('⑪c the dot-folder itself, then a folder in it chosen beside the tree: it stands in the tree, and is the one marked', gateOf(held8) && gateOf(open8) && !!s8 && in8 === true && gateOf(to8) && !!m8 && m8.foot === HIDDEN, { held8, open8, s8, in8, to8, m8 });
+  await cancel();
+  const held12 = await hold('~'), open12 = await browse(), s12 = await marks('~'), un12 = await tn('~/.内部'), to12 = await pick('~/.内部'), m12 = await marks('~/.内部', false);
+  ok('⑪c opened at home, a dot-folder chosen beside the tree: not offered before, and marked in the tree once it is the chosen one', gateOf(held12) && gateOf(open12) && !!s12 && un12 === false && gateOf(to12) && !!m12 && m12.foot === '~/.内部', { held12, open12, s12, un12, to12, m12 });
+  await cancel();
+  const held9 = await hold(TMP + '/home'), open9 = await browse(), s9 = await marks(TMP + '/home'), twin9 = await tn(HOME), to9 = await pick('~'), m9 = await marks('~', false);
+  ok('⑪c the folder above the home folder: the home folder in it is the tree\'s own «主目录», chosen and filled, never a second row of another name', gateOf(held9) && gateOf(open9) && !!s9 && twin9 === false && gateOf(to9) && !!m9 && m9.foot === '~', { held9, open9, s9, twin9, to9, m9 });
+  await cancel();
+  const held5 = await hold(MAC_FAR, 'h-mac'), open5 = await browse(), s5 = await marks(MAC_FAR);
+  const c5 = s5 ? await take() : null;
+  ok('⑪c the same on another machine (my-mac): opened, marked, in view, taken', gateOf(held5) && gateOf(open5) && !!s5 && s5.outside && gateOf(c5) && c5.how === 'picker' && c5.path === MAC_FAR, s5 ? [s5, c5] : { held5, open5, seen: await seen() });
+  await reset();
+  // RED CONTROL: the climb ends, but the tree has no place for the folder (it holds home and the mounts alone, dot-folders left out)
+  try {
+    await load(false, 't-noplace.html');
+    const settled = async (p) => (await until(async () => { const s = await seen(); return s && s.foot === p && s.files > 0 && s.home > 0 ? s : null; }, 8000));
+    const h6 = await hold(FAR), o6 = await browse(), r6 = await settled(FAR); await cancel();
+    const h7 = await hold(HIDDEN), o7 = await browse(), r7 = await settled(HIDDEN); await cancel();
+    ok('⑪c RED CONTROL (a tree of the home folder and the mounts alone): the folder is named below as the chosen one and its files are shown, but nothing is marked in the tree — outside home, and behind a dot-folder', gateOf(h6) && gateOf(o6) && gateOf(r6) && r6.marked === null && gateOf(h7) && gateOf(o7) && gateOf(r7) && r7.marked === null, { h6, o6, r6, h7, o7, r7 });
+    const h11 = await hold(TMP + '/home'), o11 = await browse(), r11 = await settled(TMP + '/home'), to11 = await pick(HOME); await sleep(1500); const s11 = await seen(); await cancel();
+    ok('⑪c RED CONTROL: the home folder by another name in the one above it: chosen, and nothing of it is ever shown', gateOf(h11) && gateOf(o11) && gateOf(r11) && gateOf(to11) && s11.foot === HOME && s11.files === 0, { h11, o11, r11, to11, s11 });
+    await load(false, 't-nostep.html');
+    const h10 = await hold('~/.内部'), o10 = await browse(), r10 = await settled('~/.内部'), in10 = await tn(HIDDEN); await cancel();
+    ok('⑪c RED CONTROL: opened at a dot-folder, it is marked, and what lies in it is not drawn', gateOf(h10) && gateOf(o10) && gateOf(r10) && r10.marked === '~/.内部' && in10 === false, { h10, o10, r10, in10 });
+    const h12 = await hold('~'), o12 = await browse(), r12 = await settled('~'), to12r = await pick('~/.内部'), m12r = await settled('~/.内部'); await cancel();
+    ok('⑪c RED CONTROL: without the step to the chosen folder, a dot-folder chosen beside the tree is marked nowhere', gateOf(h12) && gateOf(o12) && gateOf(r12) && r12.marked === '~' && gateOf(to12r) && gateOf(m12r) && m12r.marked === null, { h12, o12, r12, to12r, m12r });
+  } finally { await load(false, 't.html'); }
+  await ev(`(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('vs-path-field-node:')) localStorage.removeItem(k); return true; })()`);
 }
 
 console.log('\n── ⑫ IME ──');

@@ -38,6 +38,8 @@
 //      first, a door's, the late last; superseded / aborted unsent — each with its RED; each ask's CAUSE (a refresh a door's) + REDs;
 //      r1204's facts still coming once a key, quiet, late (its partial reply never unsays) + RED; the page's wiring — a census over every
 //      fetchJson( of the file, a late ask dropped if its text moved, one id a folder of the picker tree — + REDs
+//   ⑦ THE PICKER'S CLIMB ENDS: from the folder it opens at up to home or the root, run from the page's own line under a bound (the root is
+//      its own parent) + RED (the climb without its end: a count past the bound, never a suite that hangs); no other loop climbs by the parent
 // Run: node scripts/test-path-field-model.mjs   (PFM_SEED_ONLY=<seed> replays one seed of the law with its whole sequence)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -664,6 +666,52 @@ console.log('\n── ⑥ the page\'s one gate · each ask\'s cause · the facts
   ok('⑥ RED CONTROL (r1399 1): a removed field whose chips\' probe and picker listings stay queued — the pin goes red', !gw3.removed, gw3);
   const gw4 = gateWiring(anchored(WIRE, "      if (by !== 'late') wrap.dataset.pending = '1';", "      wrap.dataset.pending = '1';", 'r1399 2 the quiet ask\'s mark'));   // stale-pins: kept (the old mark, planted by its RED)
   ok('⑥ RED CONTROL (r1399 2): the quiet ask marking the field pending (a drawn wait on it could hang) — the pin goes red', !gw4.pending, gw4);
+}
+
+/* ═══ ⑦ THE PICKER'S CLIMB ENDS ═══ */
+// Browse… opens the tree on the way to its folder: the page's own line, run as it stands over the real parentOf, its set refusing the 65th
+// step. The root is its own parent, so a climb that waits for a path with no slash in it never ends for a folder outside home
+{
+  const { parentOf, joinPath } = require('../src/path-candidates.js');
+  const BOUND = 64, HEAD = 'for (let q = K.sel; ';
+  const climbOf = (src) => { const i = src.indexOf(HEAD), end = 'K.open.add(q);', j = src.indexOf(end, i); if (i < 0 || j < 0) throw new Error('⑦ the picker\'s climb is not where this leg reads it'); return src.slice(i, j + end.length); };
+  const climb = (src, sel) => {
+    const seen = [];
+    const open = { add: (p) => { if (seen.length >= BOUND) throw new Error('past the bound'); seen.push(p); } };
+    try { new Function('K', 'parentOf', climbOf(src))({ sel, open }, parentOf); } catch (e) { if (e.message !== 'past the bound') throw e; return { past: true, steps: seen.length }; }
+    return seen;
+  };
+  const ROWS7 = [
+    ['/data/projects/plan', ['/data/projects/plan', '/data/projects', '/data'], 'outside home'],
+    ['/data', ['/data'], 'at the top of the disk'],
+    ['/', [], 'the root itself'],
+    ['~/work/payments', ['~/work/payments', '~/work'], 'under home'],
+    ['~', [], 'home'],
+  ];
+  for (const [sel, want, what] of ROWS7) { const got = climb(WIRE, sel); ok(`⑦ Browse… at ${sel} (${what}) climbs ${want.length} step(s) and ends`, JSON.stringify(got) === JSON.stringify(want), got); }
+  const old = anchored(WIRE, "q && q !== '/' && q.includes('/')", "q && q.includes('/')", 'the picker\'s climb without its end');   // stale-pins: kept (the old line, planted by its RED)
+  const red = climb(old, '/data/projects/plan');
+  ok(`⑦ RED CONTROL: the climb without its end, from a folder outside home, is still climbing after ${BOUND} steps — and right under home`, red.past === true && red.steps === BOUND && climb(old, '~/work/payments').length === 2, red);
+  const PCS = fs.readFileSync(path.join(REPO, 'src', 'path-candidates.js'), 'utf8');
+  const loops = (src) => (src.match(/\b(?:for|while)\s*\([^\n]*=\s*parentOf\(/g) || []).length;
+  ok('⑦ no other loop climbs by the parent: one in the page, none in the paths\' own file', loops(WIRE) === 1 && loops(PCS) === 0, [loops(WIRE), loops(PCS)]);
+  // what the picker makes, and what it lists, in a folder: the page's own three expressions, run over home, the root and a folder below it
+  const named = (src) => [['const np = ', ';', { dir: 0, nm: 1 }], ['const fp = ', ';', { p: 0, f: 2 }], ["(L().dirs[p] && L().dirs[p].kids || []).map((k) => ", ');', { p: 0, k: 1, L: 3 }]].map(([head, end, names]) => {
+    const i = src.indexOf(head), j = src.indexOf(end, i + head.length); if (i < 0 || j < 0) throw new Error(`⑦ «${head}» is not where this leg reads it`);
+    const f = new Function(...Object.keys(names), 'joinPath', 'toTilde', `return ${src.slice(i + head.length, j)}`), toTilde = require('../src/path-candidates.js').toTilde;
+    return ['~', '/', '/data'].map((dir) => f(...Object.values(names).map((v) => [dir, 'a b', { name: 'a b' }, () => ({ home: '/home/me' })][v]), joinPath, toTilde));
+  });
+  const NAMED = JSON.stringify(Array(3).fill(['~/a b', '/a b', '/data/a b'])), n7 = named(WIRE);
+  ok('⑦ a folder made in the picker, a file and a folder listed in it: one slash at home, at the root and below it', JSON.stringify(n7) === NAMED, n7);
+  const n7red = named(anchored(WIRE, 'const np = joinPath(dir, nm);', "const np = (dir === '~' ? '~/' : dir + '/') + nm;", 'the picker\'s new folder as it was named'));   // stale-pins: kept (the old line, planted by its RED)
+  ok('⑦ RED CONTROL: as it was named, a folder made in the root has two slashes', n7red[0][1] === '//a b', n7red[0]);
+  // what the tree draws in a dot-folder that is on show: the page's own rule, over a home whose checkout lies in one
+  const inDotOf = (src) => { const PCM = require('../src/path-candidates.js'), stripSlash = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p), line = (head) => { const i = src.indexOf(head), j = src.indexOf('\n', i); if (i < 0) throw new Error(`⑦ «${head}» is not where this leg reads it`); return src.slice(i, j); };
+    return new Function('W', 'L', 'isExcludedPath', 'baseName', 'fromTilde', 'liesUnder', 'stripSlash', `${line('const away = (k) => ')}\n${line('const inDot = (k, p) => ')}\nreturn inDot;`)({ self: { roots: ['/home/me/.local/share/vibespace/', '/home/me/.vs-data'] } }, () => ({ home: '/home/me' }), PCM.isExcludedPath, PCM.baseName, PCM.fromTilde, PCM.under, stripSlash); };
+  const DOTS = [['~/.config/app', '~/.config', true], ['~/.config/.cache', '~/.config', false], ['~/.config', '~', false], ['~/work', '~', false], ['~/.local/share/vibespace', '~/.local/share', false], ['/srv/.trees/one', '/srv/.trees', true]];
+  const dotNow = inDotOf(WIRE), dotRed = inDotOf(anchored(WIRE, " && !(W.self.roots || []).map(stripSlash).some((r) => r.length > 1 && liesUnder(fromTilde(L().home, k), r));", ';', 'the checkout in a dot-folder'));
+  ok('⑦ in a dot-folder that is on show, a folder is drawn by its own name; a dot-folder in it, one at home, and the checkout are not', DOTS.every(([k, p, want]) => dotNow(k, p) === want), DOTS.map(([k, p]) => [k, dotNow(k, p)]));
+  ok('⑦ RED CONTROL: without its last words the rule draws the checkout, which nobody named', dotRed('~/.local/share/vibespace', '~/.local/share') === true && dotRed('~/.config/.cache', '~/.config') === false, dotRed('~/.local/share/vibespace', '~/.local/share'));
 }
 
 console.log(`\n${n - bad}/${n} ok${bad ? ` — ${bad} BAD` : ''}`);
