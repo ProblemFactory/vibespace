@@ -12,7 +12,8 @@
  *   write(sid, r) — kept here at once, written behind. Never throws: what the disk refuses counts as the record and is tried again until it lands
  *   end(sid, mark, r) — a program's end, the same way: its mark, on a line of its own, and ONLY THEN its record: a record that says «ended» beside an output
  *                   that does not would leave whoever reads that output waiting for good
- *   owedMark(sid) → an end mark the disk refused, or did not take within a second: whoever reads that output now is told it by the agent itself
+ *   owedMark(sid) → an end mark the disk refused, or did not take within a second, and that the output does not say: whoever reads that output now is told it by
+ *                   the agent itself
  *   marked(sid)   → the end mark, if the output's last line is one: what tells an ended conversation where no record does; an output that cannot be read throws
  *   drop(sid)     — its files go: nothing more is owed · flush() — the agent leaves: what the disk refused is offered once more, and what was given within the
  *                   last second (an update or a stop right behind a start: its program's number) is written in place. A disk that is late is not waited for
@@ -34,26 +35,36 @@ function sessionRecords({ fs, paths, log = () => { }, later = setTimeout, now = 
   const turn = (fn) => new Promise((res, rej) => { line.push(() => fn().then(res, rej).finally(() => { busy--; next(); })); next(); });
   const why = (e) => String((e && e.code) || 'error').slice(0, 40);
   const recordOf = (sid, rec) => { const file = paths(sid).meta; return { fs, file, tmp: `${file}.tmp`, data: JSON.stringify(rec), log, strict: true }; };   // strict: what the sync refuses is not on the disk
-  /** the mark, on a line of its own: a program that was killed in the middle of a line, or a mark the disk took a piece of, left no line end */
-  const tail = (sid, most) => { const fd = fs.openSync(paths(sid).out, 'r'); try { const n = fs.fstatSync(fd).size, want = Math.min(n, most); return want ? readAt(fs, fd, n - want, want) : null; } finally { fs.closeSync(fd); } };
-  const textOf = (sid, mark) => {
-    let b = null; try { b = tail(sid, 1); } catch (e) { b = null; }   // no output yet, or none that can be read: the mark alone
-    return (b && b[0] !== 10 ? '\n' : '') + JSON.stringify(mark) + '\n';
+  const tail = (sid, most) => { const fd = fs.openSync(paths(sid).out, 'r'); try { const size = fs.fstatSync(fd).size, want = Math.min(size, most); return { size, b: want ? readAt(fs, fd, size - want, want) : null }; } finally { fs.closeSync(fd); } };
+  /** HOW THE MARK GOES INTO THE OUTPUT, read anew every time: where it stands whole at the end, over itself, the same bytes in the same place (`over`); else behind the last byte, on a line of its own (a
+   *  program that was killed in the middle of a line, or a mark the disk took a piece of, left no line end). An output that is there and cannot be read throws */
+  const placeOf = (sid, mark) => {
+    const line = Buffer.from(JSON.stringify(mark) + '\n'); let size = 0, b = null; try { ({ size, b } = tail(sid, line.length + 1)); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+    const at = b ? b.length - line.length : -1, over = at >= 0 && b.subarray(at).equals(line) && (at > 0 ? b[at - 1] === 10 : size === line.length);
+    return over ? { over, flags: 'r+', pos: size - line.length, buf: line } : { over, flags: 'a', pos: null, buf: b && b[b.length - 1] !== 10 ? Buffer.concat([Buffer.from('\n'), line]) : line };
   };
   /** the end mark that the output itself ends with, or null; an output that cannot be read throws */
   const lastMark = (sid) => {
-    let text = ''; try { const b = tail(sid, MARK_MAX); text = (b ? b.toString('utf8') : '').replace(/\n+$/, '').split('\n').pop(); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
+    let text = ''; try { const { b } = tail(sid, MARK_MAX); text = (b ? b.toString('utf8') : '').replace(/\n+$/, '').split('\n').pop(); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
     try { const m = JSON.parse(text); return m && m.type === '_remote_exit' && Number.isInteger(m.code) ? m : null; } catch { return null; }
   };
-  /** the mark at the output's end, and on the disk: one whose bytes lie there from a try whose sync was refused (`lies`) is synced, not said twice */
-  const putMark = async (sid, o) => {
-    const h = await fs.promises.open(paths(sid).out, 'a');
+  /** the mark at the output's end, and on the disk. A REFUSED SYNC IS TOLD ONCE (主开发 r19189): the pages count as clean from then on, a network home drops them, and the next sync says «yes» to bytes that are
+   *  gone. So no try rests on what an earlier one wrote: it looks (placeOf), writes, and only then syncs, and the sync speaks of its own bytes. Said once all the same */
+  const short = () => Object.assign(new Error('a write that took nothing'), { code: 'ESHORT' }), at = (p, off) => (p.over ? p.pos + off : null);
+  const putMark = async (sid, mark) => {
+    const p = placeOf(sid, mark), h = await fs.promises.open(paths(sid).out, p.flags);
     try {
-      const buf = Buffer.from(o.lies ? '' : textOf(sid, o.mark));
-      for (let off = 0; off < buf.length;) { const n = (await h.write(buf, off, buf.length - off)).bytesWritten; if (!(n > 0)) throw Object.assign(new Error('a write that took nothing'), { code: 'ESHORT' }); off += n; }
-      o.lies = true;
+      for (let off = 0; off < p.buf.length;) { const n = (await h.write(p.buf, off, p.buf.length - off, at(p, off))).bytesWritten; if (!(n > 0)) throw short(); off += n; }
       try { await h.sync(); } catch (e) { if (syncRefusal(e) === 'failed') throw e; }
     } finally { await h.close(); }
+  };
+  /** the same in place, for a process that leaves */
+  const putMarkNow = (sid, mark) => {
+    const p = placeOf(sid, mark), fd = fs.openSync(paths(sid).out, p.flags);
+    try {
+      for (let off = 0; off < p.buf.length;) { const n = fs.writeSync(fd, p.buf, off, p.buf.length - off, at(p, off)); if (!(n > 0)) throw short(); off += n; }
+      try { fs.fsyncSync(fd); } catch (e) { if (syncRefusal(e) === 'failed') throw e; }
+    } finally { fs.closeSync(fd); }
   };
   /** one try of what is owed for `sid`, behind the loop: the mark first */
   const go = (sid) => {
@@ -62,7 +73,7 @@ function sessionRecords({ fs, paths, log = () => { }, later = setTimeout, now = 
     o.out = true;
     turn(async () => {
       let e = null;
-      if (o.mark && !o.gone) { try { await putMark(sid, o); o.mark = null; } catch (x) { e = x; } }
+      if (o.mark && !o.gone) { try { await putMark(sid, o.mark); o.mark = null; } catch (x) { e = x; } }
       if (o.rec && !o.mark && !o.gone) { const rec = o.rec; try { await writeDurableBeside(recordOf(sid, rec)); if (o.rec === rec) o.rec = null; } catch (x) { e = x; } }
       return e;
     }).then((e) => {
@@ -74,7 +85,7 @@ function sessionRecords({ fs, paths, log = () => { }, later = setTimeout, now = 
       o.timer = later(() => { o.timer = null; go(sid); }, AGAIN_MS[Math.min(o.tries++, AGAIN_MS.length - 1)]); o.timer?.unref?.();
     });
   };
-  const owe = (sid, what) => { const o = owed.get(sid) || { rec: null, mark: null, tries: 0, timer: null, since: 0, out: false, gone: false, lies: false }; o.since = now(); owed.set(sid, Object.assign(o, what, what.mark ? { lies: false } : {})); go(sid); };
+  const owe = (sid, what) => { const o = owed.get(sid) || { rec: null, mark: null, tries: 0, timer: null, since: 0, out: false, gone: false }; o.since = now(); owed.set(sid, Object.assign(o, what)); go(sid); };
   return {
     read(sid) {
       const o = owed.get(sid); if (o && o.rec) return { state: 'held', rec: o.rec };
@@ -85,11 +96,11 @@ function sessionRecords({ fs, paths, log = () => { }, later = setTimeout, now = 
     must: (sid, rec) => turn(() => writeDurableBeside(recordOf(sid, rec))),
     write: (sid, rec) => owe(sid, { rec }),
     end: (sid, mark, rec) => owe(sid, { mark, rec }),
-    owedMark(sid) { const o = owed.get(sid); return o && o.mark && !o.lies && (o.tries > 0 || now() - o.since > LATE_MS) ? o.mark : null; },
+    owedMark(sid) { const o = owed.get(sid); if (!o || !o.mark || !(o.tries > 0 || now() - o.since > LATE_MS)) return null; try { return placeOf(sid, o.mark).over ? null : o.mark; } catch { return o.mark; } },   // where the output says it at this moment, its reader has it from there
     marked: (sid) => (owed.get(sid) || {}).mark || lastMark(sid),
     drop(sid) { const o = owed.get(sid); if (o) { o.gone = true; if (o.timer) clearTimeout(o.timer); } owed.delete(sid); },
     flush() {   // in place: the process leaves
-      for (const [sid, o] of owed) if (o.out ? now() - o.since <= LATE_MS : o.tries) { try { if (o.mark) { if (!lastMark(sid)) fs.appendFileSync(paths(sid).out, textOf(sid, o.mark)); o.mark = null; } if (o.rec) { writeDurable({ ...recordOf(sid, o.rec), tmp: `${paths(sid).meta}.last.tmp` }); o.rec = null; } } catch { /* it refuses still */ } if (!o.mark && !o.rec) owed.delete(sid); }
+      for (const [sid, o] of owed) if (o.out ? now() - o.since <= LATE_MS : o.tries) { try { if (o.mark) { putMarkNow(sid, o.mark); o.mark = null; } if (o.rec) { writeDurable({ ...recordOf(sid, o.rec), tmp: `${paths(sid).meta}.last.tmp` }); o.rec = null; } } catch { /* it refuses still */ } if (!o.mark && !o.rec) owed.delete(sid); }
       return owed.size;
     },
     get owed() { return owed.size; },

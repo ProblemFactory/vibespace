@@ -1763,14 +1763,14 @@ const pipeSessions = {
     if (r.rec && r.rec.exited !== undefined) return r.rec;   // a start that never happened, told
     if (r.errno) throw new Error(`the record of this conversation's program could not be read just now (${r.code}): nothing was started`);   // …the next try reads it (a full table of handles is no torn record)
     const mark = this._rec.marked(sid);
-    if (mark) { const rec = { ...(r.rec || {}), exited: mark.code, ...(mark.signal ? { exitSignal: mark.signal } : {}), exitedAt: Date.now(), byMark: true }; this._rec.write(sid, rec); return rec; }
+    if (mark) { const rec = { ...(r.rec || {}), exited: mark.code, ...(mark.signal ? { exitSignal: mark.signal } : {}), exitedAt: Date.now(), byMark: true }; this._rec.end(sid, mark, rec); return rec; }   // (over itself, synced, before the record: an earlier agent's sync of it may have been refused)
     throw Object.assign(new Error(`the record of this conversation's program on this machine cannot be read (${r.code || 'its start was never told'}): it may still run, and nothing was started`), { code: 'record-unread' });
   },
   /** its program is gone and nothing told its end: by the mark in its output where the record alone is late, else as a crash (never silently started again: B-0343) */
   _endFound(sid, m) {
     const mark = this._rec.marked(sid), exited = mark ? mark.code : 143;
     const rec = { ...m, exited, ...(mark && mark.signal ? { exitSignal: mark.signal } : {}), ...(mark ? { exitedAt: Date.now(), byMark: true } : { crashed: true }) };
-    if (mark) this._rec.write(sid, rec); else this._rec.end(sid, { type: '_remote_exit', code: 143, crashed: true }, rec);
+    this._rec.end(sid, mark || { type: '_remote_exit', code: 143, crashed: true }, rec);
     this._feeds.get(sid)?.end();   // B-4f35
     return exited;
   },

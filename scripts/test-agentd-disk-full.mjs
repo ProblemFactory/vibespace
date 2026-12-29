@@ -44,14 +44,18 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { end
 const anchored = (src, a, b, what) => { if (src.split(a).length !== 2) throw new Error(`ANCHOR GONE: ${what} — move the RED with the product lines`); return src.replace(a, () => b); };
 
 console.log("§1 the record's writer alone, over a disk that takes nothing");
+// the writer as it stood: a mark that was written once is only synced at the next try
+fs.writeFileSync(path.join(T, 'rests.cjs'), anchored(fs.readFileSync(path.join(REPO, 'src/agentd/session-record.js'), 'utf8'), 'const p = placeOf(sid, mark), h = await fs.promises.open(paths(sid).out, p.flags);', "const was = (putMark.was ||= new WeakSet()), p = was.has(mark) ? { flags: 'a', buf: Buffer.alloc(0) } : placeOf(sid, mark), h = await fs.promises.open(paths(sid).out, p.flags); was.add(mark);", 'a try that looks anew').replace(/require\('\.\/(durable-file|attach-roads)\.js'\)/g, (_, n) => `require(${JSON.stringify(path.join(REPO, 'src/agentd', n + '.js'))})`));
 {
   const { sessionRecords, AGAIN_MS, AT_ONCE } = require(path.join(REPO, 'src/agentd/session-record.js'));
   const dir = path.join(T, 'alone'); fs.mkdirSync(dir); const of = (x) => ({ meta: path.join(dir, `${x}.json`), out: path.join(dir, `${x}.out`) }), said = [], timers = [];
   let full = false, gate = null, opens = 0, markOff = false, quota = false; const no = () => { if (full) throw Object.assign(new Error('no space left'), { code: 'ENOSPC' }); };
-  const hand = (h, f) => ({ write: async (b, ...a) => { const isOut = /\.out$/.test(String(f)); if (isOut && full === 'piece') await h.write(b, 0, 9); if (isOut && markOff) throw Object.assign(new Error('no'), { code: 'EDQUOT' }); no(); return h.write(b, ...a); },
-    sync: async () => { if (gate) await gate; if (quota) throw Object.assign(new Error('over quota'), { code: 'EDQUOT' }); return h.sync(); }, close: () => h.close() });
+  // `quota`: true: each sync refuses · 'once': one does, and says «yes» from then on · 'drops': so, and the bytes it was asked for are gone (a network home). `ops`: what reached an output
+  const ops = [], over = (f, size) => { if (!quota) return; const how = quota; if (how !== true) quota = false; if (/\.out$/.test(String(f))) ops.push('refused'); if (how === 'drops') fs.truncateSync(f, size); throw Object.assign(new Error('over quota'), { code: 'EDQUOT' }); };
+  const hand = (h, f, size) => ({ write: async (b, ...a) => { const isOut = /\.out$/.test(String(f)); if (isOut && full === 'piece') await h.write(b, 0, 9); if (isOut && markOff) throw Object.assign(new Error('no'), { code: 'EDQUOT' }); no(); if (isOut) ops.push('write'); return h.write(b, ...a); },
+    sync: async () => { if (gate) await gate; over(f, size); if (/\.out$/.test(String(f))) ops.push('sync'); return h.sync(); }, close: () => h.close() });
   const disk = Object.create(fs, Object.getOwnPropertyDescriptors({ writeSync: (...a) => { no(); return fs.writeSync(...a); }, appendFileSync: (f, text) => { no(); fs.appendFileSync(f, text); },
-    promises: { ...fs.promises, open: async (f, ...a) => { opens++; return hand(await fs.promises.open(f, ...a), f); } } }));
+    promises: { ...fs.promises, open: async (f, ...a) => { opens++; const h = await fs.promises.open(f, ...a); return hand(h, f, (await h.stat()).size); } }, fsyncSync: (fd) => { over(null, 0); return fs.fsyncSync(fd); } }));
   let clock = 0; const R = sessionRecords({ fs: disk, paths: of, log: (m) => said.push(m), later: (fn, ms) => { timers.push({ fn, ms }); return { unref() { } }; }, now: () => clock });
   const file = (x) => { try { return fs.readFileSync(of(x).meta, 'utf8'); } catch (e) { return e.code; } }, out = (x) => fs.readFileSync(of(x).out, 'utf8'), MARK = { type: '_remote_exit', code: 7 };
   const again = async () => { const n = timers.length; timers.at(-1).fn(); await until(() => timers.length > n || !R.owed); };
@@ -76,6 +80,16 @@ console.log("§1 the record's writer alone, over a disk that takes nothing");
   { const n = timers.length; quota = true; const no2 = await R.must('q', { starting: true }).then(() => null, (e) => e.code), lies = fs.readdirSync(dir).filter((x) => /^q\./.test(x)); fs.writeFileSync(of('w').meta, '{"childPid":4}');
     R.end('w', MARK, { childPid: 4, exited: 7 }); await until(() => timers.length > n); const mean = [R.read('w').state, file('w'), R.marked('w'), R.owedMark('w')]; await again(); await again(); quota = false; await again();
     ok(no2 === 'EDQUOT' && lies.length === 0 && JSON.stringify(mean) === JSON.stringify(['held', '{"childPid":4}', MARK, null]) && file('w') === '{"childPid":4,"exited":7}' && out('w') === `${JSON.stringify(MARK)}\n`, 'a disk that refuses at the SYNC: the start is told «no» and nothing lies there; an end stays kept until the sync takes it; its mark lies in the output, so nobody is told it from memory as well', { no2, lies, mean, then: file('w'), out: out('w') }); }
+  // A REFUSED SYNC IS TOLD ONCE: the next one says «yes», whether the bytes lie there or not. RED: the second try rests on what the first wrote
+  { const REST = require(path.join(T, 'rests.cjs')); const once = async (make, how, sid) => {
+      const tm = []; let R2 = null; ops.length = 0; fs.writeFileSync(of(sid).meta, '{"childPid":4}'); fs.writeFileSync(of(sid).out, 'words\n'); R2 = make({ fs: disk, paths: of, later: (fn) => { tm.push(fn); return { unref() { } }; }, now: () => clock }); quota = how; R2.end(sid, MARK, { exited: 7 }); await until(() => tm.length === 1);
+      const o = { told: R2.owedMark(sid) !== null, first: [file(sid), out(sid) === 'words\n' ? 'gone' : 'lies'] }; tm[0](); await until(() => !R2.owed); return { ...o, rec: file(sid), out: out(sid), ops: ops.join(' ') }; };
+    const M1 = `words\n${JSON.stringify(MARK)}\n`, d1 = await once(sessionRecords, 'drops', 'n1'), d0 = await once(REST.sessionRecords, 'drops', 'n0'), k1 = await once(sessionRecords, 'once', 'n2');
+    ok(JSON.stringify(d1) === JSON.stringify({ told: true, first: ['{"childPid":4}', 'gone'], rec: '{"exited":7}', out: M1, ops: 'write refused write sync' }), 'a sync that refuses once and drops the bytes, then answers well: the end is told from memory meanwhile, the mark is written again, once, and the record only behind it', d1);
+    ok(d0.rec === '{"exited":7}' && d0.out === 'words\n', 'RED (the second try rests on the first): the record says «ended» beside an output that does not', d0);
+    ok(JSON.stringify(k1) === JSON.stringify({ told: false, first: ['{"childPid":4}', 'lies'], rec: '{"exited":7}', out: M1, ops: 'write refused write sync' }), 'one that refuses and leaves the bytes: the second try writes them again in their place before it syncs; the mark lies there once, and its reader has it from there', k1); }
+  { fs.writeFileSync(of('l').meta, '{"childPid":4}'); const n = timers.length; quota = true; R.end('l', MARK, { exited: 7 }); await until(() => timers.length > n); const left = [R.flush(), file('l')]; quota = false; const then = R.flush();
+    ok(JSON.stringify(left) === JSON.stringify([1, '{"childPid":4}']) && then === 0 && file('l') === '{"exited":7}' && out('l') === `${JSON.stringify(MARK)}\n`, 'an agent that leaves: a mark whose sync is refused holds its record back; with room both go, the mark once', { left, then, rec: file('l'), out: out('l') }); }
   { fs.mkdirSync(of('z').meta); fs.mkdirSync(of('z').out); let threw = null; try { R.marked('z'); } catch (e) { threw = e.code; }
     ok(R.read('z').state === 'unread' && R.read('z').errno === true && R.read('c').errno === undefined && threw === 'EISDIR', 'a read that fails is an error of the moment, told apart from a file that says nothing', [R.read('z'), threw]); }
   // a sync that takes its time (its gate in the leg's hand)
@@ -101,7 +115,7 @@ const bundleOf = async (name, agent = null, record = null, door = null) => {
 };
 // the release's writes, planted back: the record in place, a refusal thrown where it stands; no room asked for; a record that cannot be read is none
 let AS_IT_WAS = anchored(recordSrc, '    must: (sid, rec) => turn(() => writeDurableBeside(recordOf(sid, rec))),\n    write: (sid, rec) => owe(sid, { rec }),\n    end: (sid, mark, rec) => owe(sid, { mark, rec }),\n',
-  "    must: async () => { },\n    write: (sid, rec) => { fs.writeFileSync(paths(sid).meta, JSON.stringify(rec)); },\n    end(sid, mark, rec) { try { fs.appendFileSync(paths(sid).out, textOf(sid, mark)); } catch { } fs.writeFileSync(paths(sid).meta, JSON.stringify(rec)); },\n", "the writer's three doors");
+  "    must: async () => { },\n    write: (sid, rec) => { fs.writeFileSync(paths(sid).meta, JSON.stringify(rec)); },\n    end(sid, mark, rec) { try { fs.appendFileSync(paths(sid).out, placeOf(sid, mark).buf); } catch { } fs.writeFileSync(paths(sid).meta, JSON.stringify(rec)); },\n", "the writer's three doors");
 AS_IT_WAS = anchored(AS_IT_WAS, "{ state: 'unread', rec: null, code: text ? 'torn' : 'empty' }", "{ state: 'none', rec: null }", 'a record that says nothing');
 const UPDATE_WAS = anchored(anchored(agentSrc, 'catch (e) { mux.credit(1, buf.length); cut(e); return; }', 'finally { }', "the update's bytes"), "fd = fs.openSync(tmp, 'w', 0o700); } catch (e) { cut(e); }", "fd = fs.openSync(tmp, 'w', 0o700); } finally { }", "the update's file");
 // a disk at the scene's word, by files in <root>: `sync-waits` holds every sync while it lies there (`sync-stands`: one stands there now), `sync-refuses` refuses it, `number-waits` holds that of a
