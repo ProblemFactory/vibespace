@@ -1675,7 +1675,8 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   ok(gateOf(s23r) && s23r.end === 'changed' && s23r.holder && !s23r.heldAfter && s23r.removal === 'ok', '⑫ R3 RED CONTROL (the tip: the kept hold dropped before the lock is read; and no folder door at Remove): the judge reads the profile free while a living browser holds its folder, and Remove passes', s23r);
   // R1 (c) / r11585: THE DELETE… DOOR READS THE FOLDER FIRST — a stopped profile (no hold) whose folder a living process holds: the
   // Forget route with its release answers profile_locked before anything is released or moved; the holder is kept for its own End
-  const KF = keeperCopy('delete-door-no-lock-read', [['    if (!p || !p.dir || p.host) return { ok: true };\n', '    return { ok: true };\n']]);
+  // (asked once more in the step of the rename, `folderHeld`, for the drive takes its time: the copy asks neither)
+  const KF = keeperCopy('delete-door-no-lock-read', [['    if (!p || !p.dir || p.host) return { ok: true };\n', '    return { ok: true };\n'], ['return h && h.alive && (h.dirs || []).some((d) => B.sameDir(d, dir)) ? { pid: h.pid } : null; },', 'return null; },']]);
   const k23 = async (Kmod, tag) => {
     const w = await heldWorld(Kmod, tag, { recordLive: false, lease: true });
     const c = await folderHolder(w.prof);
@@ -1694,7 +1695,7 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   };
   const s24 = await k23(K, 's24'), s24r = KF ? await k23(KF, 's24-red') : null;
   ok(s24.fg.status === 409 && s24.fg.code === 'profile_locked' && s24.fg.endable && s24.leases === 1 && s24.dir && s24.moved.length === 0 && s24.kept && s24.holder && s24.still, '⑫ R1 (c) THE DELETE… DOOR READS THE FOLDER FIRST: a living holder of the folder — refused profile_locked before any lease is released or anything moved; the holder kept for its own End, never signalled', s24);
-  ok(gateOf(s24r) && s24r.holder && (s24r.moved.length > 0 || !s24r.dir) && s24r.leases === 0, '⑫ R1 (c) RED CONTROL (no lock read at the door): the lease is released and the folder moved aside under its living holder', s24r);
+  ok(gateOf(s24r) && s24r.holder && (s24r.moved.length > 0 || !s24r.dir) && s24r.leases === 0, '⑫ R1 (c) RED CONTROL (no lock read at the door, nor in the step of the rename): the lease is released and the folder moved aside under its living holder', s24r);
   // R4: A «RESTARTED» CARD ONLY FOR A RESTART THAT HAPPENED — a hold landing while an agent's restart waits for the pages' answer, or while
   // the person's restart's Stop waits on the CLI's close: the held refusal, nobody told «restarted». RED = the tip (no ask after the waits)
   const KR4 = keeperCopy('held-restart-card-as-at-the-tip', [

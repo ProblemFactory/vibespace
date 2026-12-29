@@ -699,9 +699,11 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   ok(J.kinds.held === 'held' && J.kinds.another === 'another' && J.kinds.unmarked === 'unmarked' && J.kinds.orphan === 'orphan' && J.refused && J.refused.code === 'held_by_process' && !/\bpid\b/.test(J.refused.message) && J.untouched,
     'MUST 5, THE ORPHAN DOOR: Housekeeping kinds each folder by its own facts — held (a live process holds it), another (a lineage token this registry never made), unmarked (no token), orphan (this registry\'s own) — and a held folder\'s Forget is refused by name (no number), the folder untouched', J);
   const btSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-trace.js'), 'utf8');
-  const noHeld = MF.load('src/server/browser-trace.js', anchored(btSrc, "      if (h) throw namedError('held_by_process',", "      if (false) throw namedError('held_by_process',", 'the held refusal'), 'noheld');
+  // asked twice: before anything moves, and once more in the very step of the rename (2.369.465: the drive takes its time, somebody may have opened it). The copy asks neither
+  const noHeld = MF.load('src/server/browser-trace.js', anchored(anchored(btSrc, "      if (h) throw namedError('held_by_process',", "      if (false) throw namedError('held_by_process',", 'the held refusal'),
+    "if (keeper && typeof keeper.folderHeld === 'function' && (keeper.folderHeld(real) || keeper.folderHeld(dir))) throw new Error('a browser that runs uses it by now'); ", '', 'the held question in the step of the rename'), 'noheld');
   const R5 = await judge(noHeld, 'r');
-  ok(!R5.refused && !R5.untouched, 'RED (no held check) — a folder a live process holds is moved aside by the person\'s Forget; the MUST 5 leg is red on it', R5);
+  ok(!R5.refused && !R5.untouched, 'RED (no held check, neither before the move nor in its step) — a folder a live process holds is moved aside by the person\'s Forget; the MUST 5 leg is red on it', R5);
   kO.shutdown(); flush();
 }
 // (b) THE DOUBT NEVER LOSES ITS ONLY DOOR: its For-you item stands while the doubt stands (a dismissal is not an answer); filed by the hub
