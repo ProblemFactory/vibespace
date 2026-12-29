@@ -66,7 +66,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV, endRootedProcesses } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV, endRootedProcesses, relayBroadcastJs } from './scratch.mjs';
 // B-1279 / B-442c (主开发 r12768, slice B1): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
@@ -739,7 +739,7 @@ try {
       const openMore = async () => { for (const t of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p1.cdp('Input.dispatchMouseEvent', { type: t, x: more.x, y: more.y, button: 'left', clickCount: 1 }); await sleep(250); };
       // an app from before the update, on a rung whose picture server cannot be changed under it: its machine says `pictureOnPort`, and the menu
       // says it in one quiet line. The record comes as the hub broadcasts it, with that word added; the next one takes it back
-      const told = (word) => p1.evalJs(`fetch('/api/desktop/apps?records=1').then((r) => r.json()).then((l) => { const apps = (l.apps || []).map((a) => (a.id === '${appId}' ? { ...a, sock: ${!word}, ...(${word} ? { pictureOnPort: true } : {}) } : a)); for (const h of [...app.ws.globalHandlers]) h({ type: 'desktop-apps-updated', apps }); return apps.length; })`);
+      const told = (word) => p1.evalJs(`fetch('/api/desktop/apps?records=1').then((r) => r.json()).then((l) => { const apps = (l.apps || []).map((a) => (a.id === '${appId}' ? { ...a, sock: ${!word}, ...(${word} ? { pictureOnPort: true } : {}) } : a)); ${relayBroadcastJs(`{ type: 'desktop-apps-updated', apps }`, 'app.ws.globalHandlers')} return apps.length; })`);
       const olderLine = () => p1.evalJs(`(() => { const e = [...document.querySelectorAll('.context-menu > .context-menu-caption')].find((x) => /^Opened before VibeSpace was updated\\./.test(x.textContent.trim())); if (!e) return null; const r = e.getBoundingClientRect(), m = e.closest('.context-menu').getBoundingClientRect(); return { text: e.textContent.trim(), whole: e.scrollWidth <= e.clientWidth + 1, inside: m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight, lines: Math.round(r.height / parseFloat(getComputedStyle(e).lineHeight) || 0) }; })()`);
       await told(true); await openMore(); const line1 = await olderLine(); await shot(p1, 'older-picture-line-1400x900.png');
       check('an app from before the update says so in one quiet line of its ⋯ menu, whole and inside the page', gateOf(line1) && line1.text === 'Opened before VibeSpace was updated. Close it and open it again to finish the update for this app.' && line1.whole && line1.inside, line1);
