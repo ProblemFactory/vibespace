@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { mintRoot, startHub, strippedEnv, endRooted } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';
@@ -119,8 +119,10 @@ try {
   ok(ready && known && reach === 200 && all.every((x) => x.wid && x.sid && x.token) && set.every((r) => r.code === 0) && made.code === 0, 'four conversations of a stand-in, six one-time jobs of theirs, and a message group of two', { ready, known, reach, set: set.map((r) => r.out.slice(0, 120)), made: made.out.slice(0, 200) });
   fs.writeFileSync(path.join(stub, `quiet-${W.sid}`), ''); try { ws.close(); } catch { }
   const ended = hub.stop({ graceMs: 0 }), early = Date.now() < Date.parse(AT); await sleep(Math.max(0, Date.parse(AT) + 1500 - Date.now())); frames.length = 0;   // (a crash: nobody closes anything; and the jobs' moments pass)
+  // a process that stood in a disk wait at that stop was not read, so nobody knows whose it is (hub-boot.mjs): looked for once more before the next boot. One of the scene's own is told and ended; somebody else's on this machine says nothing here
+  const unread = ended.left.filter((x) => x.why === 'in an uninterruptible wait'), outlived = [...ended.left.filter((x) => !unread.includes(x)), ...(unread.length ? endRooted(root, { graceMs: 0 }).signalled : [])];
   await boot(); await connect(); const back = await resumed(R.sid), backC = await resumed(C.sid); R.wid = back && back.id; C.wid = backC && backC.id; C.token = (runs().find((x) => x.again && x.sid === C.sid) || {}).token;
-  ok(early && ended.left.length === 0 && !!R.wid && !!C.wid && !!C.token, 'the hub boots again, and what the jobs had to say resumes the conversations they are of', { early, left: ended.left, back: back && back.resumedBy });
+  ok(early && outlived.length === 0 && !!R.wid && !!C.wid && !!C.token, 'the hub boots again, and what the jobs had to say resumes the conversations they are of', { early, outlived, unread, back: back && back.resumedBy });
 
   const desk = await pageOn((await browser()).webSocketDebuggerUrl); await desk.load();
   const other = await desk.cdp('Target.createTarget', { url: 'about:blank', newWindow: true }), phone = await pageOn(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${other.targetId}`, { phone: true }); await phone.load();   // (a window of its own: both pages stand in front)
