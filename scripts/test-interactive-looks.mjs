@@ -2,7 +2,7 @@
 // A WRAPPER HELD IN THE MIDDLE OF A LOOK AT ITS TERMINAL (data/bin/interactive-wrapper.js, `afterLook`; row B-1c52: the third mode, Chat (interactive)). It may
 // lose the processor anywhere, for seconds under load, and what its program prints meanwhile lies there unread: a key pressed on the screen of before must not
 // answer the question that stands there now (first try of a hosted run, 2026-12-28). Copies of the wrapper are held by files, not by a clock. No program of a vendor is started.
-//   ① held behind a look, before it is noted: a key that comes then, the key whose look it was, a plan · ② between two pieces of what was printed; a terminal that was full
+//   ① held behind a look, before it is noted: a key that comes then, the key whose look it was, a plan · ② between two pieces of what was printed; a terminal that was full, in one go or with a pause in it
 //   ③ every look is old before it is over · ④ a hub that reads nothing makes no old screen young · ⑤ keys in a flood wait for no pause · ⑥ the last words of a program
 //   RED beside each: the same scene with one rule taken away
 import './scratch.mjs';
@@ -27,6 +27,8 @@ await inGroups([
   () => world('full', async (a) => { await LATER.full(a); ok(a.r.state === 'stopped' && a.r.step === 2 && a.r.why === 'stands' && a.r.wrote === 1, 'it printed more than a terminal holds: whoever is stopped by that goes on a moment later, its last words may be a small piece of their own, and the plan waits for it', a.r); }, caught('full', ...LONGER)),
   () => world('red-full', async (a) => { await LATER.full(a); ok(a.r.wrote === 2, 'RED: a short silence is the end of it: the plan presses before the question is there', a.r); }, caught('red-full', ...LONGER, ['heap >= FULL ? FULL_MS : QUIET_MS', 'QUIET_MS', 'the same silence behind a flood'])),
   () => world('red-tail', async (a) => { await LATER.full(a); ok(a.r.wrote === 2, 'RED: a small piece that comes a moment later is one of its own: the plan presses before the question is there', a.r); }, caught('red-tail', ...LONGER, ['tail = heap >= FULL && !tail && came - before <= FULL_MS;', 'tail = false;', 'each piece by itself'])),
+  () => world('halves', async (a) => { await LATER.halves(a); ok(a.r.state === 'stopped' && a.r.step === 2 && a.r.why === 'stands' && a.r.wrote === 1, 'the much came with a pause in it: what followed that pause was no end, so the small piece behind all of it is', a.r); }, caught('halves', ...LONGER)),
+  () => world('red-halves', async (a) => { await LATER.halves(a); ok(a.r.wrote === 2, 'RED: whatever comes behind a pause is the end: the real one is taken for a print of its own, and the plan presses before the question is there', a.r); }, caught('red-halves', ...LONGER, [' if (since >= FULL) tail = false;', '', 'every piece behind a pause is an end'])),
   () => world('caught-plan', async (a) => { await LATER.plan(a); ok(a.r.state === 'stopped' && a.r.why === 'stands' && a.r.wrote === 0, 'and in the look of a plan: it looks again, one row differs, nothing is pressed', a.r); }, caught('caught-plan')),
   () => world('red-plan', async (a) => { await LATER.plan(a); ok(a.r.wrote === 1, 'RED: …and the plan presses on it', a.r); }, caught('red-plan', [STALE, 'if (false) {', 'an old look for a plan'])),
   () => world('pieces', async (a) => { await LATER.pieces(a); ok(a.r.state === 'stopped' && a.r.why === 'stands' && a.r.step === 2 && a.r.wrote === 0, 'what it printed meanwhile comes in many pieces: the plan judges nothing before the last one is read', a.r); }, caught('pieces', LITTLE)),

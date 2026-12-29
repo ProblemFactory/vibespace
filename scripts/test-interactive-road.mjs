@@ -7,6 +7,7 @@
 //   ③ another hub, from the record alone: it knows what the one before knew, and hears what came meanwhile
 //   ④ the end; one by an error of its own keeps its last rows, which name the cause · ⑤ who may start one, and what never comes along
 //   ⑥ how often one was sent to the terminal (src/server/interactive-counts.js): a sum by version, act and code in one small file, the last five versions; a file that cannot be read is left alone
+//   ⑦ a row the start asked for (the mode, how often it tries again): that it is gone is said to a hub that says hello once more, and one whose word is lost is said again · RED beside it
 //   RED: a terminal that is not guarded takes the old road's line
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import { createRequire } from 'node:module';
 import { endScratchAtExit, scratchDir } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { hubWorld } from './lib/interactive-hub.mjs';
+import { badDay } from './lib/interactive-strained.mjs';
 const require = createRequire(import.meta.url), ROAD = require('../src/server/interactive-road.js'), START = require('../src/server/interactive-start.js'), { classifyCliDeath } = require('../src/server/agent-tool-generators.js');
 const { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-road'); endScratchAtExit(ROOT);
 const said = [], J = JSON.stringify; { const own = console.warn.bind(console); console.warn = (...a) => { said.push(a.map(String).join(' ')); own(...a); }; }
@@ -72,5 +74,12 @@ const awake = setInterval(() => { }, 500);   // (the clocks of the sums keep no 
   W.there.say(ask(1), end(1, 'program')); W.hour.say(ask(1), end(1, 'time')); W.over.say(ask(1), end(1, 'program'), { type: 'exit', code: 0 }); W.stopped.s._interactive.stopping = true; W.stopped.say(ask(1), end(1, 'program')); W.much.s._interactive.much = new Set([1]); W.much.say(ask(1), end(1, 'program')); W.off.s._interactive.off.set('permission', null); W.off.say(ask(1), ask(2, { agent_id: 'h1' }));
   await new Promise((r) => { setTimeout(r, 1300); }); ok(J(got.sort()) === J(['hour terminal hub', 'much terminal too-much', 'off terminal hub', 'there terminal person']) && J(W.off.answered) === J([1]), 'taken there by a person, by the hub as its hour was over, or because it was too much for a card: each by its name; the end of the program with an ask open is none, a Stop of ours is that press; and only the conversation’s own ask is let go where such asks stand there', [got, W.off.answered]);
   const pages = []; ROAD.wire({ dir: ROOT, toPages: (s, id, f) => pages.push([id, f.first === true]), moved() { }, patch() { }, first: async (s) => IDS.get(s) !== 'third', make: (p) => { told[p.sessionId] = p.told; return { state: () => ({ over: false, who: '', heard: 0 }), joined() { }, feed() { }, hello() { } }; } }); const two = [one('first'), one('second'), one('third')]; await new Promise((r) => { setTimeout(r, 50); }); const last = (id) => pages.filter(([x]) => x === id).at(-1)?.[1], before = ['first', 'second', 'third'].map(last); ROAD.sent(); const behind = ['first', 'second', 'third'].map(last); ok(two.length === 3 && J(before.map(Boolean)) === J([true, true, false]) && !behind.some(Boolean), 'a message went in from one window: the sentence of the first time goes in every other one too', [before, behind]); }
+
+console.log('⑦ a row the start asked for, which stands in no journal');
+{ const { world, LATER, caught, ROWS, ASKED } = badDay('interactive-road-rows', ok); await Promise.all([
+  world('row', async (a) => { await LATER.row(a); ok(a.k === '', 'a row it was asked for is gone as its hub says hello again: that is said, for this hub knows the row of before', a.lines('line')); }, { ...caught('row', ...ROWS), ...ASKED }),
+  world('red-row', async (a) => { await LATER.row(a); ok(a.k === 'line 1', 'RED: no row is nothing new to say: the hub keeps the row that is gone', a.lines('line')); }, { ...caught('red-row', ...ROWS, ['lineSaid.set(name, null);', 'lineSaid.delete(name);', 'nothing was said to it']), ...ASKED }),
+  world('lost', async (a) => { await LATER.lost(a); ok(a.k === 'line 1', 'the word of a row is lost on the way: a second later it is said once more', a.lines('line')); }, { ...caught('lost', ["tell({ type: 'line', n, name, text });", '', 'its word is lost']), ...ASKED }),
+]); }
 clearInterval(awake);
 report();

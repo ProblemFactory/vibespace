@@ -137,7 +137,7 @@ function create({ sessionId, write, journal, told = () => { }, log = () => { }, 
     if (o.type === 'now') { clearTimeout(helloTimer); helloTimer = null; met = true; inOrder(async () => { const is = whoOf(o.facts); if (o.n < last || (who && is && is !== who)) { log(`another wrapper than the one that was heard up to ${Number(last)}`); last = 0; } who = is || who; await catchUp(o.n); now = { n: o.n, facts: o.facts, playing: o.playing, held: (o.held || []).map(({ body, ...more }) => more) }; tell(o); }); return; }
     if (!W.TOLD[o.type].kept && o.type !== 'upto' && o.type !== 'line') { log('a line of the wrapper has a head nobody knows'); return; }
     if (!met) return;                                                  // whose lines these are is not known yet: they stand in the journal, and its answer to «hello» says up to where
-    if (o.type === 'upto') { inOrder(async () => { await catchUp(o.n); if (Number.isInteger(o.rev) && o.rev !== shown && pages.size) astray(); }); return; }
+    if (o.type === 'upto') { inOrder(async () => { await catchUp(o.n); if (same() && Array.isArray(o.lines)) for (const l of o.lines) if (Array.isArray(l) && l.length === 2 && l.every((x) => typeof x === 'string')) tell({ type: 'line', n: o.n, name: l[0], text: l[1] }); if (Number.isInteger(o.rev) && o.rev !== shown && pages.size) astray(); }); return; }
     if (o.type === 'line') { inOrder(async () => { await catchUp(o.n); if (same()) tell(o); }); return; }   // as it stands now, kept nowhere
     inOrder(async () => { if (o.n > last + 1) await catchUp(o.n - 1); one(o, same()); });
   }

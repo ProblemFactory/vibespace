@@ -35,7 +35,7 @@ const LINES = Array.isArray(START.lines) ? START.lines.filter((l) => plain(l) &&
 const MB = 1024 * 1024, HOLD_MAX = 24 * 3600e3, BODY_MAX = 8 * MB, FIELD_MAX = 256 * 1024, LINE_MAX = 8 * MB, RING_LINES = 4000, RING_BYTES = 8 * MB, DRAW_MS = 40, STOOD_ROWS = 40;
 const OLD_MS = 3000;            // a key pressed on a screen that was replaced longer ago than this is not pressed
 const STALE_MS = 250;           // nothing is pressed on a look at the terminal that is older than this: it is looked at again first
-const QUIET_MS = 5, FULL = 4000, FULL_MS = 200;   // a terminal gives some 4 KB at a time, and the next piece a moment later: a look that finds nothing right behind a piece has seen no end. It holds some 12 KB, and who prints more is stopped by it and goes on when its machine has time for it: behind a full piece the silence is longer, and one small piece that comes within it is its end (`tail`), not a print of its own. One and no more: words that come slowly, one behind the other, leave room for a look between them
+const QUIET_MS = 5, FULL = 4000, FULL_MS = 200;   // a terminal gives some 4 KB at a time, and the next piece a moment later: a look that finds nothing right behind a piece has seen no end. It holds some 12 KB, and who prints more is stopped by it and goes on when its machine has time for it: behind a full piece the silence is longer, and one small piece that comes within it is its end (`tail`). Behind a pause it may as well go on, for this one pauses too while it draws: what comes then and is as much as a full piece again is no end, not a print of its own. One and no more: words that come slowly, one behind the other, leave room for a look between them
 const FLOW_MS = 250;            // for so long every look found more to read: it prints without a pause, and no key waits for one
 const READ_MS = 1000, FLOOD_MS = 3000;   // so long are looks that grow old before they are over taken again for a frame · so long over its time does a plan wait for a program that prints without a pause; both in time this one ran (`run`)
 const now = () => performance.now();   // a clock nobody sets, and which stands while the machine sleeps
@@ -60,7 +60,7 @@ function lastRecord() {
 }
 
 // ── the journal: every kept line in the file before it is said ──
-let ring = [], ringBytes = 0, n = 0, gone = 0, out = '', flushing = false, dropped = false, rewriteTimer = null, failed = false, soon = null, later = null, stood = false, taken = false;
+let ring = [], ringBytes = 0, n = 0, gone = 0, out = '', flushing = false, dropped = false, rewriteTimer = null, failed = false, soon = null, later = null, stood = false, taken = false; const lineSaid = new Map();   // …a row the start asked for → what was said of it last (`lookForLines`), null: the hub that is here now has heard nothing of it yet
 /** an append makes no file: a journal that is not there any more was taken away with its conversation */
 const APPEND = { openSync: (f) => fs.openSync(f, fs.constants.O_WRONLY | fs.constants.O_APPEND), writeSync: fs.writeSync };
 const JOURNAL = SJ.create({ file: journalFile, rewrite: rewrite, say: log, fs: APPEND });
@@ -93,8 +93,8 @@ try { process.stdout._handle.setBlocking(false); } catch { }   // Node writes to
 function flush() { flushing = false; const text = out; out = ''; if (!text) return; keep(); if (process.stdout.writableLength > LINE_MAX) { dropped = true; return; } try { process.stdout.write(text); } catch { } }   // (nobody reads any more: what is kept stands in the journal)
 process.stdout.on('drain', () => { if (!dropped) return; dropped = false; tellUpto(); });   // …and up to which number is said when somebody does again
 process.stdout.on('error', () => { });   // dtach drops what it is given while no hub is there
-/** the numbers of the last kept line and of the last screen once more, a moment and a while after them: what was lost on the way is missed even where nothing follows it */
-const tellUpto = () => tell({ type: 'upto', n, ...(listening ? { rev: told.rev } : {}) });
+/** the numbers of the last kept line and of the last screen once more, a moment and a while after them: what was lost on the way is missed even where nothing follows it. And the rows the start asked for as they were said last, for these stand in no journal */
+const tellUpto = () => tell({ type: 'upto', n, ...(listening ? { rev: told.rev } : {}), ...(lineSaid.size ? { lines: [...lineSaid].filter(([, text]) => text !== null) } : {}) });
 function mark() { clearTimeout(soon); soon = setTimeout(tellUpto, 1000); later ||= setTimeout(() => { later = null; tellUpto(); }, 20000); }
 
 // ── the program's terminal and its screen ──
@@ -103,9 +103,9 @@ const term = new Terminal({ cols: W.COLS, rows: W.ROWS, scrollback: 0, allowProp
 term.unicode.register(W.WIDTHS); term.unicode.activeVersion = W.WIDTHS.version;
 let child = null, ended = false, unread = 0, waiting = 0, paused = false, dirty = true, printed = 0, given = 0, cached = null, told = { rev: 0, rows: [], cursor: { x: 0, y: 0 }, paste: false }, drawTimer = null, owed = 0, listening = false, replaced = [], tick = null;
 /** `clear`: the last look found nothing more, and nothing came since: a plan is judged by no other screen · `readTo`: what the program had printed by then is on the screen, by such a look (`afterLook`) · `shownTo`: what was READ by then is on it, more may lie there:
- *  how old a screen is, and no more · `came`, `reads`, `heap`: when its last piece came, how many did, and how many letters came in one go · `vain`: every look since then (`run`) found more to read, null: the last one did not · `changing`: it prints since the
+ *  how old a screen is, and no more · `came`, `reads`, `heap`, `since`: when its last piece came, how many did, how many letters came in one go, and how many of them behind the last pause · `vain`: every look since then (`run`) found more to read, null: the last one did not · `changing`: it prints since the
  *  last screen that was told, which stood whole until `stoodTo` */
-let clear = false, readTo = 0, shownTo = 0, came = 0, reads = 0, heap = 0, tail = false, vain = null, changing = false, stoodTo = 0;
+let clear = false, readTo = 0, shownTo = 0, came = 0, reads = 0, heap = 0, since = 0, tail = false, vain = null, changing = false, stoodTo = 0;
 /** → did the terminal take them. A program reads an Esc and a key right behind it as ONE key: what follows waits its time (`apart`) */
 let apartTo = 0; const apart = () => Math.max(0, Math.ceil(apartTo - now()));
 const press = (bytes) => { if (!child || ended) return false; try { child.write(bytes); given += Buffer.byteLength(bytes); if (APART && bytes.endsWith(APART.after)) apartTo = now() + APART.ms; return true; } catch (e) { log(`a write failed: ${e.code || e.name}`); return false; } };
@@ -128,11 +128,11 @@ function lookForMarks() {
   if (!marks.length || unread) return; const rest = markedAt + 200 - now(); if (rest > 0) { markTimer ||= setTimeout(() => { markTimer = null; lookForMarks(); }, rest); return; }
   markedAt = now(); const { rows } = view(); marks = marks.filter(({ name, begins }) => { if (!rows.some((r) => r.startsWith(begins))) return true; tell({ type: 'mark', name }); return false; });
 }
-/** a row the start asked for, as it stands now: the program's own word that no mark and no call says (how often it tries again). Told where it says something else than before, five times a second at most, and to a new hub once more; it is in no journal */
-let lineAt = -1e9, lineTimer = null; const lineSaid = new Map();
+/** a row the start asked for, as it stands now: the program's own word that no mark and no call says (how often it tries again). Told where it says something else than before, five times a second at most, and to a hub that says hello once more, also that it is gone: one that says it twice knows the row of before; it is in no journal */
+let lineAt = -1e9, lineTimer = null;
 function lookForLines() {
   if (!LINES.length || unread) return; const rest = lineAt + 200 - now(); if (rest > 0) { lineTimer ||= setTimeout(() => { lineTimer = null; lookForLines(); }, rest); return; }
-  lineAt = now(); const { rows } = view(); for (const { name, holds = [], begins = null, last } of LINES) { const head = (r) => begins.find((x) => r.startsWith(x)), row = rows.slice(-last).findLast((r) => holds.every((x) => r.includes(x)) && (!begins || head(r))) || '', text = (row && begins ? head(row) : row).slice(0, 400); if (text !== (lineSaid.get(name) || '')) { lineSaid.set(name, text); tell({ type: 'line', n, name, text }); } }
+  lineAt = now(); const { rows } = view(); for (const { name, holds = [], begins = null, last } of LINES) { const head = (r) => begins.find((x) => r.startsWith(x)), row = rows.slice(-last).findLast((r) => holds.every((x) => r.includes(x)) && (!begins || head(r))) || '', text = (row && begins ? head(row) : row).slice(0, 400); if (text !== (lineSaid.has(name) ? lineSaid.get(name) : '')) { lineSaid.set(name, text); tell({ type: 'line', n, name, text }); mark(); } }
 }
 /** what changed since the last screen that was told. While the hub does not read, one change waits instead of many; while the program prints on, it is
  *  drawn as soon as what it printed is read */
@@ -152,7 +152,7 @@ function noLook() { listening = false; wantsSnapshot = false; owed = 0; replaced
 /** was the screen `rev` the one that stood here a moment ago? No number: nobody asks. A change that is not told yet (the hub does not read) makes the last one told as old as one that was replaced */
 const standsStill = (rev) => rev === undefined || (listening && ((rev === told.rev && (now() - (changing ? stoodTo : clear ? now() : Math.max(readTo, shownTo)) < OLD_MS || (clear && !W.changeOf(told, { rev: told.rev + 1, ...view() })))) || replaced.some((r) => r.rev === rev && now() - r.at < OLD_MS)));
 function onBytes(bytes) {
-  const before = came; came = now(); run(); reads++; if (came - before > 2 * QUIET_MS) { tail = heap >= FULL && !tail && came - before <= FULL_MS; if (!tail) heap = 0; } heap += bytes.length; unread++; clear = false; if (!changing) { changing = true; stoodTo = Math.max(readTo, shownTo); } waiting += bytes.length; for (const x of bytes) if (x !== 13) printed++;
+  const before = came; came = now(); run(); reads++; if (came - before > 2 * QUIET_MS) { tail = heap >= FULL && !tail && came - before <= FULL_MS; if (!tail) heap = 0; since = 0; } heap += bytes.length; since += bytes.length; if (since >= FULL) tail = false; unread++; clear = false; if (!changing) { changing = true; stoodTo = Math.max(readTo, shownTo); } waiting += bytes.length; for (const x of bytes) if (x !== 13) printed++;
   if ((waiting > MB || (owed && now() - owed > READ_MS)) && !paused) { paused = true; child.pause(); }   // a program that prints faster than its screen is drawn waits, as at every terminal
   const read = () => { run(); unread--; waiting -= bytes.length; dirty = true; if (paused && (owed ? !unread : waiting < 65536)) { paused = false; child.resume(); } if (unread) return; shownTo = before; lookForMarks(); lookForLines(); if (listening) { if (owed) draw(); else drawTimer ||= setTimeout(draw, DRAW_MS); } if (wantsSnapshot) { wantsSnapshot = false; snapshot(); } round(); };   // (that all of it is read is no word that nothing more lies there: a terminal gives some 4 KB at a time)
   try { term.write(bytes, read); } catch (e) { log(`the screen did not take ${bytes.length} bytes: ${whereOf(e)}`); read(); }
@@ -232,7 +232,7 @@ const facts = () => ({ version: W.PROTOCOL, caps: W.CAPS, size: { cols: W.COLS, 
 const heldNow = () => { let left = 4 * MB; return [...held].map(([id, c]) => { left -= JSON.stringify(c.body).length; return { id, name: c.name, at: c.at, until: c.until, ...(left > 0 ? { body: c.body } : {}) }; }); };
 const busy = (o) => (playing ? refused(o, 'playing', `the plan ${playing.id} is playing`) : ended ? refused(o, 'ended', 'the program has ended') : false);
 const HANDS = {
-  hello(o) { noLook(); lineSaid.clear(); setImmediate(lookForLines); tell({ type: 'now', id: o.id, n, first: gone + 1, facts: facts(), held: heldNow(), playing: playing ? playing.id : null }); },   // `first` = from this number on nothing is missing
+  hello(o) { noLook(); for (const { name } of LINES) lineSaid.set(name, null); setImmediate(lookForLines); tell({ type: 'now', id: o.id, n, first: gone + 1, facts: facts(), held: heldNow(), playing: playing ? playing.id : null }); },   // `first` = from this number on nothing is missing
   snapshot() { if (unread) { wantsSnapshot = true; owed ||= now(); } else snapshot(); },   // who begins to look is owed a screen as one who looks is: behind a second the program waits until all is read. Owed no more once it is told, or once nobody looks
   away: noLook,
   play(o) { if (busy(o) !== false) return; playing = W.begin(o.id, o.steps, now()); again = 0; tell({ type: 'play', id: o.id, state: 'begun', steps: o.steps.length }); play(); },
