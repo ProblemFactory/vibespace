@@ -15064,6 +15064,8 @@ export default {
   "{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it": "回答またはコマンド {n} 件がエージェントに届きませんでした。続く場合は、会話を終了してから再開してください",
   "A message that held only attachments did not reach the agent": "添付だけのメッセージ 1 件がエージェントに届きませんでした",
   "{n} answer(s) or command(s) did not reach the agent: it had ended": "回答またはコマンド {n} 件がエージェントに届きませんでした：エージェントはすでに終了していました",
+  "The disk of that machine takes no writes, so the agent was not started there. VibeSpace tries again by itself; it starts once the disk does.": "そのマシンのディスクに書き込めないため、エージェントは起動していません。VibeSpace が自動で再試行し、書き込めるようになれば起動します。",
+  "not started · its disk refuses": "未起動 · 相手のディスクに書けません",
   "The disk of that machine is full, so the agent was not started there. VibeSpace tries again by itself; it starts once there is room.": "そのマシンのディスクがいっぱいのため、エージェントは起動していません。VibeSpace が自動で再試行し、空きができれば起動します。",
   "not started · disk full there": "未起動 · 相手のディスクが満杯",
   "The agent there was busy and more was sent to it than its machine keeps waiting. It still runs. What it did not take in comes back into the input box.": "向こうのエージェントは処理中で、送られた量がそのマシンで待たせておける量を超えました。まだ動いています。受け取られなかった内容は入力欄に戻ります。",

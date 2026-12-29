@@ -778,12 +778,10 @@ function leaveNow(code) {
 // first, by code and place, what ended it (before, its log held no word of it). The conversations' programs run on beside it, its terminals end, its unit
 // starts it again. A promise nobody heard is a lost answer, no torn state: said, and the agent goes on. The disk may be the cause: each write in its own try
 const netWords = (e) => {
-  const frames = String((e && e.stack) || '').split('\n').map((l) => (/([^\s()]+:\d+:\d+)\)?\s*$/.exec(l) || [])[1]).filter(Boolean), at = frames.find((f) => !f.startsWith('node:')) || frames[0];
+  const frames = String((e && e.stack) || '').split('\n').filter((l) => /^\s*at /.test(l)).map((l) => (/([^\s()]+:\d+:\d+)\)?\s*$/.exec(l) || [])[1]).filter(Boolean), at = frames.find((f) => !f.startsWith('node:')) || frames[0];
   return `${String((e && (e.code || e.name)) || 'an error').replace(/[^\w-]/g, '').slice(0, 40) || 'an error'}${at ? ` at ${path.basename(at)}` : ''}`;
 };
 const netSay = (line) => { try { log(line); } catch { /* no log */ } try { fs.writeSync(2, line + '\n'); } catch { /* nobody reads it */ } };
-process.on('uncaughtException', (e) => { netSay(`an error nobody caught ends this agent: ${netWords(e)} (its conversations run on, its terminals end)`); try { leaveNow(1); } catch { process.exit(1); } });
-process.on('unhandledRejection', (e) => netSay(`a promise nobody heard, this agent goes on: ${netWords(e)}`));
 // loop-lag canary: if the DAEMON loop ever stalls, sessions are at risk —
 // log it so a regression that puts weight back on the loop is visible.
 let loopLagMax = 0;
@@ -1286,6 +1284,9 @@ HS.consoleStep({
   reExec: () => { if (startSuccessor(reExecArgv(process.argv[1] || __filename), { [HS.HIDDEN_MARK]: '1' })) exitDaemon(0); else log('the hidden successor did not start — this daemon stays (in its console)'); },   // B-147f
   log,
 });
+// the daemon's own net, laid here: a short mode of this file (the ssh bridge, an installer's step) says its error as it did, on its own stderr
+process.on('uncaughtException', (e) => { netSay(`an error nobody caught ends this agent: ${netWords(e)} (its conversations run on, its terminals end)`); try { leaveNow(1); } catch { process.exit(1); } });
+process.on('unhandledRejection', (e) => netSay(`a promise nobody heard, this agent goes on: ${netWords(e)}`));
 if (!acquireSingleton()) {
   process.stderr.write(`vibespace-device: already running (pid ${blockingPid || '?'}, root ${ROOT})` +
     ' — a running daemon adopts a re-pair by itself within ~30s; to force-replace it: kill the pid and the installer/launchd restarts it\n');
@@ -1409,7 +1410,7 @@ let closeAfterStay = false;
 // supervisor's journal carries «it could not stay … exit 75» beside the status
 const handOverLog = (line) => { log(line); try { process.stderr.write(`vibespace-device: ${line}\n`); } catch { } };
 // B-a89e: a disk that took no byte, by the word the hub's row has for it («the machine could not write the update to its disk (is it full?)»)
-const diskSaid = (e) => (['ENOSPC', 'EDQUOT', 'EFBIG', 'EROFS', 'EIO'].includes(e && e.code) ? { code: 'bundle-not-synced' } : {});
+const diskSaid = (e) => (['ENOSPC', 'EDQUOT', 'EFBIG', 'EROFS', 'EIO'].includes(e && e.code) ? { code: 'disk-refused' } : {});
 function beginUpgrade(mux, { version, size, sig = null, localProof = null }, { dialed = false } = {}) {
   // the version names a DIRECTORY under the root: a version-shaped string or nothing (never a path out of it)
   if (typeof version !== 'string' || !SIG.VERSION_RE.test(version)) {
@@ -1423,7 +1424,7 @@ function beginUpgrade(mux, { version, size, sig = null, localProof = null }, { d
   // ended this agent and every link of its machine over the socket, and over the hub's own link nobody was told (ws-min.js swallows what its reader throws)
   const cut = (e) => {
     done = true; const why = `${(e && e.code) || 'error'}: ${String((e && e.message) || e).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200)}`;
-    if (fd !== null) { try { fs.closeSync(fd); } catch { /* its bytes are dropped below */ } }
+    const f = fd; fd = null; if (f !== null) { try { fs.closeSync(f); } catch (x) { log(`upgrade to ${version}: its piece did not close (${(x && x.code) || 'error'})`); } }
     try { fs.unlinkSync(tmp); } catch { /* none was made */ }
     log(`upgrade to ${version} FAILED — ${why} — still running ${VERSION}`);
     try { mux.control({ op: 'upgrade-failed', version, ...diskSaid(e), error: why }); } catch { }
@@ -1443,7 +1444,7 @@ function beginUpgrade(mux, { version, size, sig = null, localProof = null }, { d
         // 30 s, three times, and gave up while this daemon kept running the old version (every Windows machine)
         let tofuIds = null;
         try {
-          fs.closeSync(fd);   // B-93e7 (r4387): its ONE sync is landBundle's, after the verdict (one rule for both roads at one place)
+          fs.closeSync(fd); fd = null;   // B-93e7 (r4387): its ONE sync is landBundle's, after the verdict (one rule for both roads at one place)
           // THE SIGNATURE GATE (design q-042 D2): landBundle judges the bytes ON DISK before anything points at them. A
           // refusal deletes them, says so (the log + `upgrade-failed {code}`) and keeps running this version.
           const verdict = landBundle(tmp, dir, version, { sig, localProof }, { dialed });
@@ -1866,14 +1867,24 @@ const pipeSessions = {
   /** B-a89e: NO PROGRAM WITHOUT A RECORD («starting»; its number and birth are written behind, once it has them). A disk that takes no record takes no output either: no program starts, and the one who asked is told why. The
    *  loop does not stand for that disk (session-record.js), so between the ask and the start somebody may have ended the conversation, or gone */
   async _begin({ sid, cmd, args, cwd, env, P2, st, stands }) {
-    const startedAt = Date.now(), full = (e) => ['ENOSPC', 'EDQUOT', 'EFBIG'].includes(e && e.code);
+    const startedAt = Date.now(), OF_DISK = ['EROFS', 'EIO', 'EACCES', 'ESHORT'], NO_ROOM = ['ENOSPC', 'EDQUOT', 'EFBIG'];
+    const refused = (e) => Object.assign(new Error(`${NO_ROOM.includes(e && e.code) ? 'the disk of this machine is full' : 'this machine\'s disk refused the record of a start'} (${(e && e.code) || 'error'}): nothing was started`), { code: 'no-room' });
     try { await fs.promises.mkdir(SESS_DIR, { recursive: true, mode: 0o700 }); await this._rec.must(sid, { starting: true, startedAt, cmd: [cmd, ...(args || [])] }); }
-    catch (e) { throw Object.assign(new Error(`${full(e) ? 'the disk of this machine is full' : 'this machine\'s disk refused the record of a start'} (${(e && e.code) || 'error'}): nothing was started`), { code: 'no-room' }); }
+    catch (e) { throw refused(e); }
     try {
       if (st.ended) throw new Error('ended before it began: nothing was started');
       if (!stands()) throw new Error('who asked for it is gone: nothing was started');
       return this._start({ sid, cmd, args, cwd, env, P2, startedAt, st });
-    } catch (e) { if (!st.ran) { this._rec.drop(sid); try { await fs.promises.unlink(P2.meta); } catch { /* its next try says that it does not know */ } } throw e; }   // no program came of it: none is recorded
+    } catch (e) {
+      if (st.ran) throw e;
+      this._rec.drop(sid); try { await fs.promises.unlink(P2.meta); } catch { /* its next try says that it does not know */ }   // no program came of it: none is recorded
+      throw [...NO_ROOM, ...OF_DISK].includes(e && e.code) ? refused(e) : e;   // its pipe or its output found no room
+    }
+  },
+  /** the agent leaves: a start that waits still has begun nothing, so its record goes with it (else the next agent says «may still run there» of nothing) */
+  leave() {
+    for (const [sid, st] of this._starting) if (!st.ran) { st.ended = true; for (const f of [this._paths(sid).meta, `${this._paths(sid).meta}.tmp`]) { try { fs.unlinkSync(f); } catch { /* it had not landed */ } } }
+    this._rec.flush();
   },
   /** what comes on a channel before the start it waits for is answered keeps its place: held here (one link window at the most: nothing of it is given back),
    *  handed on once the conversation is open. → { gone(): the channel was closed meanwhile · done(attach) } */
@@ -1892,11 +1903,12 @@ const pipeSessions = {
     // fresh spawn: setsid-detached, stdout→file fd, stdin←O_RDWR fifo
     this._feeds.get(sid)?.end(); this._inputs.drop(sid);   // B-4f35: what still waited was another program's; B-4816: and so was what is counted
     try { fs.unlinkSync(P2.fifo); } catch { }
-    const mk = require('child_process').spawnSync('mkfifo', ['-m', '600', P2.fifo]);
-    if (mk.status !== 0) throw new Error('mkfifo unavailable');
+    const mk = require('child_process').spawnSync('mkfifo', ['-m', '600', P2.fifo], { env: { PATH: process.env.PATH, LC_ALL: 'C' } });   // (its words are read below)
+    if (mk.status !== 0) throw Object.assign(new Error('mkfifo unavailable'), /No space left|quota exceeded/i.test(String(mk.stderr || '')) ? { code: 'ENOSPC' } : {});
     const outFd = fs.openSync(P2.out, 'a');
-    const errFd = fs.openSync(P2.err, 'a');
-    const inFd = fs.openSync(P2.fifo, 'r+');
+    let errFd = null, inFd = null;
+    try { errFd = fs.openSync(P2.err, 'a'); inFd = fs.openSync(P2.fifo, 'r+'); }
+    catch (e) { for (const fd of [outFd, errFd]) { if (fd !== null) { try { fs.closeSync(fd); } catch (x) { log(`pipe-session ${sid}: its output did not close (${(x && x.code) || 'error'})`); } } } throw e; }   // B-a89e: a start is tried on for as long as the disk is full: no handle a try
     // CWD FALLBACK (B-0d70, real owner report — the #1 dial-chat-blank
     // cause): the server ships a cwd defaulted to ITS OWN os.homedir()
     // (/home/<user> on the pod), which does not exist on the device (Mac =
@@ -2129,7 +2141,7 @@ const mergedState = async (sid) => {
   } catch { return 'unknown'; }
 };
 const sweepSettings = () => { machineProbes.sweepMergedSettings(SETTINGS_DIR, { stateOf: mergedState }).catch(() => { }); };
-process.on('exit', () => { try { pipeSessions._rec.flush(); } catch { } });   // B-a89e: what the disk had not taken is offered once more
+process.on('exit', () => { try { pipeSessions.leave(); } catch { } });   // B-a89e: what the disk had not taken is offered once more; a start that waits is no program
 const _pipeSweep = setInterval(() => { try { pipeSessions.sweep(); } catch { } sweepSettings(); }, 3600000);
 if (_pipeSweep.unref) _pipeSweep.unref();
 setTimeout(() => { try { pipeSessions.sweep(); } catch { } sweepSettings(); }, 30000); // boot pass, off the startup hot path

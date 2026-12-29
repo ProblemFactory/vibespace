@@ -26,7 +26,7 @@ const PHONE_MQ = typeof window !== 'undefined' && window.matchMedia ? window.mat
  *  mask-value-shape): the SAME two rows below ONE_ROW_PX, the short forms at SHORT_FORM_PX; nothing behind ⋯ / ﹀. */
 export const SHORT_WINDOW_PX = 300;
 import { modeFromWords } from './notice-words.js'; // PURE (B-b79a): from when on a picked mode holds, under the mode's menu
-const NO_ROOM = /the disk of this machine is full/;   // B-a89e: src/agentd/agentd.js's word for a start that its disk had no room for
+const NO_ROOM = /the disk of this machine is full/, NO_DISK = /disk refused the record of a start/;   // B-a89e: src/agentd/agentd.js's two words for a start that its disk did not take
 const INPUT_SHUT = /no longer takes what is sent to it/, INPUT_LATE = /did not read in time what was sent to it/;   // B-4f35: src/agentd/attach-cli.js's lines for a program that lives and has closed its input, or was given more than its machine holds for it
 import { waitingChip } from '../helper-ask.js'; // PURE (lane S1): the waiting chip names who waits
 import { billingAuthKey, placementNote, fallbackStripOf, fallbackPressToasts, notMadeWords } from './pool-priority-model.js'; // PURE: THE ONE billing re-render key + the placement note (the title chip's twin)
@@ -1278,6 +1278,8 @@ export class ChatStatusBar {
     } else if (this._remoteState && NO_ROOM.test(String(this._remoteState.lastError || ''))) {
       // B-a89e: no dropped connection either, said as the one above is: on the chip itself, whole at a press, first on a phone's line
       chip('remote', 'chat-status-remote chat-status-agent-held chat-status-clickable', t('The disk of that machine is full, so the agent was not started there. VibeSpace tries again by itself; it starts once there is room.'), `<span class="chat-status-words">${escHtml(t('not started · disk full there'))}</span>`);
+    } else if (this._remoteState && NO_DISK.test(String(this._remoteState.lastError || ''))) {
+      chip('remote', 'chat-status-remote chat-status-agent-held chat-status-clickable', t('The disk of that machine takes no writes, so the agent was not started there. VibeSpace tries again by itself; it starts once the disk does.'), `<span class="chat-status-words">${escHtml(t('not started · its disk refuses'))}</span>`);
     } else if (this._remoteState) {
       const n = this._remoteState.attempts || 0;
       // Name the concrete failure (2.228.1): "reconnecting (9)…" alone is

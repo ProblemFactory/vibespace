@@ -15065,6 +15065,8 @@ export default {
   "{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it": "有 {n} 个回答或指令没有送到 agent。如果一直这样，请结束这个对话再恢复它",
   "A message that held only attachments did not reach the agent": "一条只有附件的消息没有送到 agent",
   "{n} answer(s) or command(s) did not reach the agent: it had ended": "有 {n} 个回答或指令没有送到 agent：它已经结束了",
+  "The disk of that machine takes no writes, so the agent was not started there. VibeSpace tries again by itself; it starts once the disk does.": "那台机器的磁盘写不进去，所以 agent 没有在那里启动。VibeSpace 会自己再试；磁盘能写了就会启动。",
+  "not started · its disk refuses": "未启动 · 那台机器磁盘写不进",
   "The disk of that machine is full, so the agent was not started there. VibeSpace tries again by itself; it starts once there is room.": "那台机器的磁盘满了，所以 agent 没有在那里启动。VibeSpace 会自己再试；有了空间就会启动。",
   "not started · disk full there": "未启动 · 那台机器磁盘已满",
   "The agent there was busy and more was sent to it than its machine keeps waiting. It still runs. What it did not take in comes back into the input box.": "那边的 agent 正忙，发给它的内容超出了那台机器能替它留着的量。它还在运行。它没有收下的内容会回到输入框。",

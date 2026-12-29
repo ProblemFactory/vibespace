@@ -80,7 +80,7 @@ const UPGRADE_MARKS_MS = Object.freeze([2 * 60000, 15 * 60000, 60 * 60000, 6 * 3
 // THE SPACED KIND: silence and loss (the device said nothing a try could be judged by). Every other end keeps the release's road:
 // a signature refusal is never pushed again (SIG.REFUSALS, _refused); any other code of the device's, an unsigned local build and an
 // update that answered done but came back at the old version (not-converged) are counted, and the third gives the version up.
-const SPACED_CODES = Object.freeze(['transfer-stalled', 'landing-silent', 'try-ceiling', 'link-lost', 'landing-error']);
+const SPACED_CODES = Object.freeze(['transfer-stalled', 'landing-silent', 'try-ceiling', 'link-lost', 'landing-error', 'disk-refused' /* B-a89e: its disk took no byte of it: there may be room at the next mark */]);
 // device-update unit 3 (主开发 r14890): THE OWNER's PRESS refused, by these closed codes only (DeviceManager.tryUpdateNow; `hub-own` is
 // the machines list's: the hub's own agent updates with the hub, never by a press)
 const UPDATE_PRESS_REFUSALS = Object.freeze(['hub-own', 'not-connected', 'no-bundle', 'at-version', 'in-flight', 'downgrade', 'refused-by-signature', 'unsigned-build', 'not-allowed', 'in-use']);

@@ -118,17 +118,19 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
     return { o, sid, signals, ticks, timeouts, read, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
   };
   const pMeta = { childPid: 4242, startedAt: Date.now() - 60000, cmd: ['stand-in-cli'], startTime: 'p' + REL };
-  const run = (src, relText) => {
+  const landed = async (o) => { for (const t0 = Date.now(); o._rec.owed && Date.now() - t0 < 10000;) await new Promise((r) => setTimeout(r, 5)); };   // the record is written beside the loop (row B-a89e)
+  const run = async (src, relText) => {
     const S = scene(src, relText, pMeta);
     const opened = S.o.open({ sid: S.sid, cmd: 'stand-in-cli', args: [], cwd: '/', env: {} });   // an existing meta: nothing is spawned
     for (const t of S.ticks) t();   // the adopt watcher's poll, once
+    await landed(S.o);
     const after = S.read(), alive = S.o.stat(S.sid).alive, k = S.o.kill(S.sid);
     const r = { opened, exited: after.meta.exited, crashed: !!after.meta.crashed, exitLines: (after.out.match(/_remote_exit/g) || []).length, alive, kill: k, outcome: PIreal.killAnswerOutcome(k), terms: S.signals.filter(([, s]) => s === 'SIGTERM').length };
     S.done();
     return r;
   };
   try {
-    const same = run(AG, REL), other = run(AG, OTHER);
+    const same = await run(AG, REL), other = await run(AG, OTHER);
     check('a meta the release wrote (\'p\', read the release\'s way EQUAL): the open ADOPTS — no exit written, no crash, the poll writes none, the stat says alive — and a Terminate signals it (the judge says same)',
       same.opened && same.opened.existing === true && same.exited === undefined && !same.crashed && same.exitLines === 0 && same.alive === true && same.kill.ok === true && same.terms === 1, JSON.stringify(same));
     check('the same meta whose text read the release\'s way DIFFERS (unknown): adopted, never ended; a Terminate answers «unread» — never «recycled», never told «stopped» — and nothing is signalled',
@@ -139,9 +141,13 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
         '    if (m.startTime) {\n      const cur = pidStartTime(m.childPid);\n      if (cur) return cur === m.startTime;\n    }')   // stale-pins: kept — the U1 tip's line, put back by the control
       .replace("    const v = given !== undefined ? given : this._birthVerdict(m);\n    this._birthRead.set(m, v);\n    return v === 'same' || v === 'zombie';", '    const birth = PI.birthToken(m.childPid);\n    this._birthRead.set(m, birth);\n    return birth === m.startTime;')   // stale-pins: kept
       .replace("b === 'pid-recycled' ? 'recycled' : b === 'gone' ? 'gone' : 'unread'", "b ? 'recycled' : 'unread'");   // stale-pins: kept
-    const rs = run(rel, REL), ro = run(rel, OTHER);
+    const rs = await run(rel, REL), ro = await run(rel, OTHER);
     check('RED CONTROL: the U1 tip\'s equality — the live release-born child is ended as a crash at the open, and a Terminate reads «recycled», told «stopped» with nothing signalled',
       rel !== AG && rs.crashed && rs.exited === 143 && rs.exitLines === 1 && ro.kill.why === 'recycled' && ro.outcome === 'stopped' && ro.terms === 0, JSON.stringify({ rs, ro }));
+    // row B-a89e: a start that was never told («starting», no number): its record is all that keeps a second program away, so the age sweep passes it by; an agent that leaves takes it away where nothing began
+    const told = (src, act, st) => { const S = scene(src, REL, { starting: true, startedAt: 1000 }), f = path.join(path.dirname(S.o._paths(S.sid).meta), `${S.sid}.json`); fs.utimesSync(f, 1, 1); if (st) S.o._starting.set(S.sid, st); S.o[act](); const stays = fs.existsSync(f); S.done(); return stays; };
+    const sweepRed = AG.replace('(!m.childPid && m.exited === undefined) || this._childAlive(m)', 'this._childAlive(m)'), leaveRed = AG.replace('for (const [sid, st] of this._starting) if (!st.ran)', 'for (const [sid, st] of this._starting) if (false)');
+    check('a start that was never told is not swept, however old; an agent that leaves before its program began takes the record along, and leaves the one whose program runs. RED each', told(AG, 'sweep') && !told(sweepRed, 'sweep') && !told(AG, 'leave', { ran: false }) && told(AG, 'leave', { ran: true }) && told(leaveRed, 'leave', { ran: false }) && sweepRed !== AG && leaveRed !== AG, JSON.stringify([told(AG, 'sweep'), told(sweepRed, 'sweep'), told(AG, 'leave', { ran: false }), told(AG, 'leave', { ran: true }), told(leaveRed, 'leave', { ran: false })]));
     // B-0bd4 U1 FOLLOW (主开发 r7364): ONE judge at a Terminate's press, the second step read again at ITS signal; a process GONE
     // between the two looks answers «gone»; a start READ in the earlier form that DIFFERS rides as `differs` beside «unread»
     const killOnly = (src, relText, step, stepText) => {   // r7511: `stepText` — what the start reads at the second step (it may have changed)

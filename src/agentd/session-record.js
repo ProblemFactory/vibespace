@@ -7,7 +7,8 @@
  * nothing first, so the agent that came back knew of no program and started the ended one again.
  *   read(sid)     → { state, rec }: 'held' (the disk has not taken it yet: what is kept here counts) · 'read' · 'none' (no such file)
  *                   · 'unread' (NOT KNOWN, never «none»; `code`: why. `errno`: the read itself failed, an error of the moment; else the file says nothing)
- *   must(sid, r)  → a promise: the record is on the disk, or it REJECTS and nothing is kept: awaited BEFORE a program begins
+ *   must(sid, r)  → a promise: the record is on the disk (its sync too: a network home says «no room» there), or it REJECTS and nothing is kept: awaited
+ *                   BEFORE a program begins
  *   write(sid, r) — kept here at once, written behind. Never throws: what the disk refuses counts as the record and is tried again until it lands
  *   end(sid, mark, r) — a program's end, the same way: its mark, on a line of its own, and ONLY THEN its record: a record that says «ended» beside an output
  *                   that does not would leave whoever reads that output waiting for good
@@ -20,7 +21,7 @@
  * WHAT IT CANNOT DO: what is kept here is this process's memory. An agent that is killed before the disk has taken it leaves a record that says «runs» or
  * «starting», or none that can be read; its next one reads the mark, and where there is none it says that it does not know.
  */
-const { writeDurable, writeDurableBeside } = require('./durable-file.js');
+const { writeDurable, writeDurableBeside, syncRefusal } = require('./durable-file.js');
 const { readAt } = require('./attach-roads.js');   // the agent's one counted reader
 const AGAIN_MS = Object.freeze([1000, 5000, 15000, 30000]);   // the last for as long as it takes
 const AT_ONCE = 2, LATE_MS = 1000;
@@ -32,20 +33,27 @@ function sessionRecords({ fs, paths, log = () => { }, later = setTimeout, now = 
   const next = () => { while (busy < AT_ONCE && line.length) { busy++; line.shift()(); } };
   const turn = (fn) => new Promise((res, rej) => { line.push(() => fn().then(res, rej).finally(() => { busy--; next(); })); next(); });
   const why = (e) => String((e && e.code) || 'error').slice(0, 40);
-  const recordOf = (sid, rec) => { const file = paths(sid).meta; return { fs, file, tmp: `${file}.tmp`, data: JSON.stringify(rec), log }; };
+  const recordOf = (sid, rec) => { const file = paths(sid).meta; return { fs, file, tmp: `${file}.tmp`, data: JSON.stringify(rec), log, strict: true }; };   // strict: what the sync refuses is not on the disk
   /** the mark, on a line of its own: a program that was killed in the middle of a line, or a mark the disk took a piece of, left no line end */
+  const tail = (sid, most) => { const fd = fs.openSync(paths(sid).out, 'r'); try { const n = fs.fstatSync(fd).size, want = Math.min(n, most); return want ? readAt(fs, fd, n - want, want) : null; } finally { fs.closeSync(fd); } };
   const textOf = (sid, mark) => {
-    let cut = false;
-    try { const fd = fs.openSync(paths(sid).out, 'r'); try { const n = fs.fstatSync(fd).size, b = n > 0 ? readAt(fs, fd, n - 1, 1) : null; cut = !!b && b[0] !== 10; } finally { fs.closeSync(fd); } } catch { /* no output yet, or none that can be read: the mark alone */ }
-    return (cut ? '\n' : '') + JSON.stringify(mark) + '\n';
+    let b = null; try { b = tail(sid, 1); } catch (e) { b = null; }   // no output yet, or none that can be read: the mark alone
+    return (b && b[0] !== 10 ? '\n' : '') + JSON.stringify(mark) + '\n';
   };
   /** the end mark that the output itself ends with, or null; an output that cannot be read throws */
   const lastMark = (sid) => {
-    let text = ''; try {
-      const fd = fs.openSync(paths(sid).out, 'r');
-      try { const n = fs.fstatSync(fd).size, want = Math.min(n, MARK_MAX), b = want ? readAt(fs, fd, n - want, want) : null; text = (b ? b.toString('utf8') : '').replace(/\n+$/, '').split('\n').pop(); } finally { fs.closeSync(fd); }
-    } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
+    let text = ''; try { const b = tail(sid, MARK_MAX); text = (b ? b.toString('utf8') : '').replace(/\n+$/, '').split('\n').pop(); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
     try { const m = JSON.parse(text); return m && m.type === '_remote_exit' && Number.isInteger(m.code) ? m : null; } catch { return null; }
+  };
+  /** the mark at the output's end, and on the disk: one whose bytes lie there from a try whose sync was refused (`lies`) is synced, not said twice */
+  const putMark = async (sid, o) => {
+    const h = await fs.promises.open(paths(sid).out, 'a');
+    try {
+      const buf = Buffer.from(o.lies ? '' : textOf(sid, o.mark));
+      for (let off = 0; off < buf.length;) { const n = (await h.write(buf, off, buf.length - off)).bytesWritten; if (!(n > 0)) throw Object.assign(new Error('a write that took nothing'), { code: 'ESHORT' }); off += n; }
+      o.lies = true;
+      try { await h.sync(); } catch (e) { if (syncRefusal(e) === 'failed') throw e; }
+    } finally { await h.close(); }
   };
   /** one try of what is owed for `sid`, behind the loop: the mark first */
   const go = (sid) => {
@@ -54,7 +62,7 @@ function sessionRecords({ fs, paths, log = () => { }, later = setTimeout, now = 
     o.out = true;
     turn(async () => {
       let e = null;
-      if (o.mark && !o.gone) { const mark = o.mark; try { await fs.promises.appendFile(paths(sid).out, textOf(sid, mark)); o.mark = null; } catch (x) { e = x; } }
+      if (o.mark && !o.gone) { try { await putMark(sid, o); o.mark = null; } catch (x) { e = x; } }
       if (o.rec && !o.mark && !o.gone) { const rec = o.rec; try { await writeDurableBeside(recordOf(sid, rec)); if (o.rec === rec) o.rec = null; } catch (x) { e = x; } }
       return e;
     }).then((e) => {
@@ -66,7 +74,7 @@ function sessionRecords({ fs, paths, log = () => { }, later = setTimeout, now = 
       o.timer = later(() => { o.timer = null; go(sid); }, AGAIN_MS[Math.min(o.tries++, AGAIN_MS.length - 1)]); o.timer?.unref?.();
     });
   };
-  const owe = (sid, what) => { const o = owed.get(sid) || { rec: null, mark: null, tries: 0, timer: null, since: 0, out: false, gone: false }; o.since = now(); owed.set(sid, Object.assign(o, what)); go(sid); };
+  const owe = (sid, what) => { const o = owed.get(sid) || { rec: null, mark: null, tries: 0, timer: null, since: 0, out: false, gone: false, lies: false }; o.since = now(); owed.set(sid, Object.assign(o, what, what.mark ? { lies: false } : {})); go(sid); };
   return {
     read(sid) {
       const o = owed.get(sid); if (o && o.rec) return { state: 'held', rec: o.rec };
@@ -77,7 +85,7 @@ function sessionRecords({ fs, paths, log = () => { }, later = setTimeout, now = 
     must: (sid, rec) => turn(() => writeDurableBeside(recordOf(sid, rec))),
     write: (sid, rec) => owe(sid, { rec }),
     end: (sid, mark, rec) => owe(sid, { mark, rec }),
-    owedMark(sid) { const o = owed.get(sid); return o && o.mark && (o.tries > 0 || now() - o.since > LATE_MS) ? o.mark : null; },
+    owedMark(sid) { const o = owed.get(sid); return o && o.mark && !o.lies && (o.tries > 0 || now() - o.since > LATE_MS) ? o.mark : null; },
     marked: (sid) => (owed.get(sid) || {}).mark || lastMark(sid),
     drop(sid) { const o = owed.get(sid); if (o) { o.gone = true; if (o.timer) clearTimeout(o.timer); } owed.delete(sid); },
     flush() {   // in place: the process leaves

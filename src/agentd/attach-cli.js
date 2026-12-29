@@ -264,7 +264,7 @@ if (cfg.pty) {
       if (msg.op === 'proto-mismatch') { log('protocol mismatch'); process.exit(4); }
       // B-a89e: that machine cannot tell whether this conversation's program still runs, and started nothing: neither «ended» nor a link to try again.
       // Said as the keeper says it (its mark, which the wrapper reads: data/bin/chat-wrapper.js endMayRun), so the row says «may still run there» and a person's Resume begins anew
-      if (msg.op === 'session-error' && msg.code === 'record-unread') { log('session error: ' + msg.error); process.stdout.write(JSON.stringify({ type: '_remote_mayrun', pid: null, why: 'unread' }) + '\n', () => process.exit(6)); return; }
+      if (msg.op === 'session-error' && msg.code === 'record-unread') { log('session error: ' + msg.error); process.stdout.write('\n' + JSON.stringify({ type: '_remote_mayrun', pid: null, why: 'unread' }) + '\n', () => process.exit(6)); return; }
       if (msg.op === 'session-error') { log('session error: ' + msg.error); process.exit(6); }
       // B-4f35: that machine could not hand the program what came after byte N. The first line is the wrapper's (it puts those words back:
       // data/bin/chat-wrapper.js INPUT_LOST). A program that is over: its last output is still read here, to its own last line. One that lives: the

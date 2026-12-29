@@ -106,6 +106,7 @@ console.log('— a kill ANSWERS: a record with no birth is refused and said, nev
   const h = await dm.openPipeSession({ sid: 'adopt-d', cmd: 'sh', args: ['-lc', 'exec sleep 300'], cwd: tmp, env: {} });
   const { pid } = await h.ready; born(pid);
   const mf = sessFile('adopt-d', '.json');
+  await until(() => { try { return !!JSON.parse(fs.readFileSync(mf, 'utf8')).childPid; } catch { return false; } }, 10000);   // its number is written behind the answer (row B-a89e)
   const meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
   const birth = meta.startTime;
   delete meta.startTime;   // an older agent's record: no birth
@@ -146,6 +147,7 @@ console.log('— a birthless record (an older agent wrote it) is re-adopted AS I
   const { pid } = await h.ready, was = born(pid);
   // simulate a pre-fix meta: strip startTime (old daemons never wrote it)
   const mf = sessFile('adopt-c', '.json');
+  await until(() => { try { return !!JSON.parse(fs.readFileSync(mf, 'utf8')).childPid; } catch { return false; } }, 10000);   // its number is written behind the answer (row B-a89e)
   const meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
   delete meta.startTime;
   fs.writeFileSync(mf, JSON.stringify(meta));

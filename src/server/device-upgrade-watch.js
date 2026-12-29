@@ -79,6 +79,7 @@ const CAUSE_WORDS = Object.freeze({
   'unsigned-local-build': i18nKey('this VibeSpace\'s own agent build is not the signed release, so it sends none'),
   error: i18nKey('this VibeSpace hit a problem of its own while sending the update'),
   'bundle-not-synced': i18nKey('the machine could not write the update to its disk (is it full?)'),
+  'disk-refused': i18nKey('the machine could not write the update to its disk (is it full?)'),   // B-a89e: the same for a person; tried again at the spaced marks
   'op-not-allowed': i18nKey('the machine\'s own settings do not allow agent updates'),
   malformed: i18nKey('the machine could not read the update it was sent'),
   'version-mismatch': i18nKey('the update\'s version did not match its signature'),
