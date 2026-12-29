@@ -9,6 +9,7 @@
 //   ④ EVERY KIND BOTH WRITE, one record of each: one card. And a field neither copy has today changes nothing
 //   ⑤ a hub that starts, a list read anew: the file and the stream together, through the reader; and over the program's REAL bytes
 //   ⑥ an agent that says one sentence all night: the steps of a find, counted (r17805)
+//   ⑦ the person types while the agent writes: its message goes on in its own card, above that line (主开发 r19400)
 // The way each stood before is a RED copy that leaves out one thing. No CLI, no process, no vendor call.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -289,5 +290,20 @@ console.log('— ⑥ one sentence, all night');
   const NoTurn = store('const placesOf = (turn, pos) => (turn && turn !== pos ? [turn, pos] : [pos]);', "const placesOf = () => [''];", 'no-turn'), OneByOne = store('e.phase, e.turn].join();', 'e.phase, e.turn, e.n].join();', 'one-by-one'), AllOfId = store('(map.get(`${x} ${i}`) || []).slice(-8)', '(map.get(`${x} ${i}`) || [])', 'all-of-an-id');
   const walks = [steps(NoTurn, NIGHTS['a turn each']), steps(OneByOne, NIGHTS['in one turn, a file with no ids']), steps(AllOfId, NIGHTS['thoughts under one heading and one id'])];
   ok(walks.every((x) => x.said === N && x.each > 50), 'RED (kept by the words alone, without the turn; each looked at, not the first of its sort; all that bear one id): it grows with the night', walks);
+}
+
+console.log('— ⑦ the person types while the agent writes');
+{
+  const ROOM = require(path.join(REPO, 'src/private-room.js')), typed = (s, words, id) => item(s, { type: 'message', role: 'user', content: [{ type: 'input_text', text: words }], webui_msg_id: id }), piece = (s, id, delta) => event(s, { type: 'agent_message_delta', item_id: id, delta }), begins = (s, turn = TURN) => event(s, { type: 'task_started', turn_id: turn }), ends = (s, turn = TURN) => event(s, { type: 'task_complete', turn_id: turn });
+  const heard = ({ MM }, recs) => { const mm = new MM('w-typed'); for (const r of recs) mm.processLive(r); return mm.messages.filter((m) => m.noticeKind !== 'unknown-fields'); }, seen = (cards) => cards.map((m) => `${textOf(m)}${m.status === 'streaming' ? ' …' : ''}`).join(' | '), room = (cards) => ROOM.turnsOf(cards).map((t) => `${t.text} ${t.said ? t.said.text : '-'}`).join(' | ');
+  const open = [typed(1, 'the pumps?', 'm-1'), begins(1.1), piece(2, 'msg_a', 'The pumps ru'), typed(3, 'and the crane?', 'm-2'), piece(4, 'msg_a', 'n.')], over = [...open, wrapper(5, 'msg_a', 'The pumps run.'), wrapper(8, 'msg_b', 'It turns.'), ends(9)], half = heard(NOW, open), whole = heard(NOW, over);
+  ok(seen(half) === 'the pumps? | The pumps run. … | and the crane?' && seen(whole) === 'the pumps? | The pumps run. | and the crane? | It turns.' && room(whole) === 'the pumps? The pumps run. | and the crane? It turns.', 'the message goes on in its own card above the line, once, and each line has its own answer', [seen(half), seen(whole), room(whole)]);
+  const Shut = { MM: MUT.load(MANAGER, anchored(read(MANAGER), 'if ((!queueMsgId || webuiMsgId) && !this._turnRunning) this._finalizeStreaming(emit);', 'if (!queueMsgId || webuiMsgId) this._finalizeStreaming(emit);', 'any-line-closes-it'), 'any-line-closes-it').CodexMessageManager }, was = heard(Shut, over);
+  ok(seen(was) === 'the pumps? | The pumps ru | and the crane? | The pumps run. | It turns.' && room(was).startsWith('the pumps? The pumps ru |'), 'RED (any typed line closes it): half a sentence stands there for good, the whole once more below, and the first line has the half for its answer', [seen(was), room(was)]);
+  // the turn ends before that text is told whole: closed by its name, though the person's line stands below it
+  const cut = [...open, event(5, { type: 'turn_aborted', turn_id: TURN, reason: 'interrupted' })], stopped = heard(NOW, cut), Scan = { MM: MUT.load(MANAGER, anchored(read(MANAGER), 'for (const id of [...this.streamingAgentMessages.values(), ...(includeReasoning ? this.streamingReasoningMessages.values() : [])]) {', 'for (const id of []) {', 'by-the-scan-alone'), 'by-the-scan-alone').CodexMessageManager }, left = heard(Scan, cut), at7 = (cards) => (cards.find((m) => textOf(m) === 'The pumps run.') || {}).status;
+  ok(at7(stopped) === 'complete' && at7(left) === 'streaming', 'a turn that is stopped closes it all the same (RED, by the scan up to the last line alone: it is being written for good)', [seen(stopped), seen(left)]);
+  // a line that begins a turn closes what an end that never came had left open
+  const lost = heard(NOW, [typed(1, 'one', 'm-1'), piece(2, 'msg_a', 'half'), typed(3, 'two', 'm-2')]); ok(seen(lost) === 'one | half | two', 'where no turn runs, a typed line closes what stood open, as before', seen(lost));
 }
 report();

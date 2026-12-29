@@ -21427,4 +21427,7 @@ export default {
   "Claude's answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat's next start. Not for chats on a paired computer yet, nor with an earlier Claude Code that cannot do this.": "Claude 的回答一边写一边显示，不再等一整段写完才出现。不额外消耗用量。从对话下次启动起生效。已配对电脑上的对话暂时还不行，不支持它的早期 Claude Code 也不行。",
   "Not kept by {name}": "{name} 没有保留这段文字",
   "{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.": "{name} 没有把这段文字写进自己的对话记录。VibeSpace 下次重新加载这个对话时，它可能就不在了。",
+  // a browser profile that a yes to one conversation would not open to it (rows B-5418, B-1c15)
+  "This conversation is in the Task Group “{group}”, which is on the Except list of “{label}”. A yes to one conversation does not lift that, so nothing was changed. Take the group off that list first: Agent browser panel → {label} → Who can use it.": "这个对话在任务组「{group}」里，而「{label}」的「除了」列表里有这个任务组。只允许一个对话并不能解除它，所以什么都没有改。请先把这个组从那个列表里去掉：Agent 浏览器面板 → {label} → 谁能使用。",
+  "“{label}” goes out by {computer}, and that computer does not lend its network to this conversation, so nothing was changed. Who may use its network is set in the Agent browser panel → {label} → Goes out by….": "「{label}」经 {computer} 上网，而那台电脑不把网络借给这个对话，所以什么都没有改。谁能使用它的网络，在 Agent 浏览器面板 → {label} → 网络出口… 里设置。",
 };

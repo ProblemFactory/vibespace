@@ -692,6 +692,10 @@ class CodexMessageManager extends MessageWindow {
     // conversion O(n²) — called per user message, this was millions of
     // iterations for multi-thousand-message sessions (cf. the Claude manager,
     // which always scanned backwards).
+    // THE OPEN ONES BY NAME FIRST: a line that the person typed into the turn may stand
+    // below them, and the scan stops there.
+    const close = (m) => { m.status = 'complete'; if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: 'complete' } }); };
+    for (const id of [...this.streamingAgentMessages.values(), ...(includeReasoning ? this.streamingReasoningMessages.values() : [])]) { const m = this.messageIndex.get(id); if (m && m.status === 'streaming') close(m); }
     for (let i = this.messages.length - 1; i >= 0; i--) {
       const m = this.messages[i];
       // A peer card is NOT a turn boundary: a queued peer message
@@ -706,8 +710,7 @@ class CodexMessageManager extends MessageWindow {
       if (m.status === 'streaming') {
         // Only finalize reasoning if explicitly asked (e.g. turn end)
         if (!includeReasoning && m.content?.[0]?.type === 'thinking') continue;
-        m.status = 'complete';
-        if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: 'complete' } });
+        close(m);
       }
     }
     this.streamingAgentMessages.clear();
@@ -1509,8 +1512,11 @@ class CodexMessageManager extends MessageWindow {
       // started with nothing open yet), so it must not close the streams the
       // way a typed send does: finalizing here cut the agent's reply in two —
       // measured, and the same 2.368.16 fragmentation the peer branch above
-      // exists to avoid. A typed record keeps finalizing: it can BEGIN a turn.
-      if (!queueMsgId || webuiMsgId) this._finalizeStreaming(emit);
+      // exists to avoid. A typed record keeps finalizing where no turn runs: it
+      // BEGINS one. While one runs it went into it, or waits behind it: what the
+      // agent is writing goes on in its own card, above that line (主开发 r19400: its
+      // first letters stood there as a whole text for good, and the text once more below).
+      if ((!queueMsgId || webuiMsgId) && !this._turnRunning) this._finalizeStreaming(emit);
       const identity = webuiMsgId || queueMsgId;
       if (identity) {
         const existingId = this.userMessageIds.get(String(identity));

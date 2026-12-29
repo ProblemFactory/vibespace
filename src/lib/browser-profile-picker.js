@@ -114,7 +114,7 @@ export function installBrowserProfilePicker(App) {
   App.prototype.pinBrowserProfile = async function (s, profileId) {
     if (!s?.webuiId) return null;
     const r = await fetchJson('/api/browser/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: s.webuiId, profile: profileId || null }) });
-    if (!r || r.error) { showToast(pinRefusalWords(r, String(s.webuiName || s.name || ''), t) || t('server unreachable'), { type: 'error' }); return null; }
+    if (!r || r.error) { showToast(pinRefusalWords(r, String(s.webuiName || s.name || ''), t, ((this._browserProfiles?.profiles || []).find((p) => p.id === profileId) || {}).label || String(profileId || '')) || t('server unreachable'), { type: 'error', ...(r && (r.group || r.computer) ? { duration: 12000 } : {}) }); return null; }
     // owner ruling A: the words say what the user will SEE — never a command line (`appliesFrom` is the agent's sentence)
     // "Who can use it" is a list: a pick of a profile kept to some conversations ADDS this one to them — said, never silent
     showToast(pinSaid(r, r.pin ? r.pin.label : ''), { duration: 7000 });

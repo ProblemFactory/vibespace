@@ -21426,4 +21426,7 @@ export default {
   "Claude's answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat's next start. Not for chats on a paired computer yet, nor with an earlier Claude Code that cannot do this.": "Claude の回答を、段落が書き終わるのを待たずに、書かれるそばから表示します。使用量は増えません。チャットの次の開始から有効です。ペアリングしたコンピューターのチャットと、対応していない以前の Claude Code では、まだ使えません。",
   "Not kept by {name}": "{name} はこの文章を残していません",
   "{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.": "{name} が自分の会話記録にこの文章を書き込みませんでした。VibeSpace が次にこの会話を読み込むと、表示されなくなることがあります。",
+  // a browser profile that a yes to one conversation would not open to it (rows B-5418, B-1c15)
+  "This conversation is in the Task Group “{group}”, which is on the Except list of “{label}”. A yes to one conversation does not lift that, so nothing was changed. Take the group off that list first: Agent browser panel → {label} → Who can use it.": "この会話はタスクグループ「{group}」に属していて、そのグループは「{label}」の「除外」リストにあります。会話を 1 つ許可しても除外は解除されないため、何も変更していません。先にそのリストからグループを外してください：エージェントブラウザのパネル → {label} → 使える会話。",
+  "“{label}” goes out by {computer}, and that computer does not lend its network to this conversation, so nothing was changed. Who may use its network is set in the Agent browser panel → {label} → Goes out by….": "「{label}」は {computer} を出口にしていて、そのコンピューターはこの会話にネットワークを貸していないため、何も変更していません。ネットワークを使える会話は、エージェントブラウザのパネル → {label} → 出口… で決めます。",
 };

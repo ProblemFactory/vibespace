@@ -131,7 +131,7 @@ const STATUS = {
   // "Who can use it" is a LIST (2026-09-27): the whole-list rule + the write's refusals + the resolver's
   place_moved: 409, place_unread: 503,   // row B-5418 (src/team-answer.js)
   // row B-1c15: a profile that goes out by a paired computer, each refusal by its name, as src/routes/browser.js has them
-  exit_not_allowed: 403, exit_unread: 503, exit_and_proxy: 400, exit_unusable: 400, exit_off_machine: 400, exit_cloud_browser: 400, exit_external_browser: 409, exit_by_computer: 409, exit_unpaired: 409, exit_failed: 502, groups_unreadable: 409,
+  exit_not_allowed: 403, exit_unread: 503, exit_and_proxy: 400, exit_unusable: 400, exit_off_machine: 400, exit_cloud_browser: 400, exit_external_browser: 409, exit_by_computer: 409, exit_unpaired: 409, exit_failed: 502, groups_unreadable: 409, excepted: 403,
   'list-changed': 409, base_needed: 409, empty_list: 400, too_many: 400, unknown_task: 400, unknown_conversation: 400, no_browser_key: 409, 'session-gone': 410,
   except_unnamed: 409,   // lane held-except-doors: a Save that leaves a «除了» out without naming it (the ONE writer's refusal)
   // recording (D7)
@@ -139,7 +139,7 @@ const STATUS = {
 };
 function fail(res, e) {
   const code = e?.code || null;
-  res.status(STATUS[code] || 500).json({ error: String(e?.message || e), code, ...(e?.why ? { why: e.why } : {}), ...(typeof e?.host === 'string' && e.host ? { host: e.host, ...(typeof e.hubState === 'string' ? { hubState: e.hubState } : {}) } : {}),
+  res.status(STATUS[code] || 500).json({ error: String(e?.message || e), code, ...(e?.why ? { why: e.why } : {}), ...(e?.group ? { group: e.group } : {}), ...(e?.computer ? { computer: e.computer } : {}), ...(typeof e?.host === 'string' && e.host ? { host: e.host, ...(typeof e.hubState === 'string' ? { hubState: e.hubState } : {}) } : {}),
     // list-changed names the rows that differ (the dialog re-opens on the fresh list and says so)
     ...(Array.isArray(e?.added) ? { added: e.added } : {}), ...(Array.isArray(e?.removed) ? { removed: e.removed } : {}), ...(Array.isArray(e?.gives) ? { gives: e.gives } : {}) });
 }

@@ -42,7 +42,7 @@ import { revealLeftMs, revealHeaders, askRevealPassword, forgetReveal, heldPress
 import { replyBoxView } from '../inbox-reply.js'; // PURE (lane inbox-reply-dead-session): THE reply box both surfaces draw — never disabled
 import { grantReplyText, keptLinkRefused } from '../ask-grant.js'; // PURE (lane controls-that-lie): an ask that names a grant — the answer the agent reads
 import { openTakeover } from './browser-takeover-queue.js'; // lane browser-takeover-queue: a takeover request's item opens its live view
-import { refusalWords as whoRefusalWords } from './browser-who-model.js'; // «Who can use it»'s own refusal words (the dialog's)
+import { refusalWords as whoRefusalWords, notLetInWords } from './browser-who-model.js'; // «Who can use it»'s own refusal words (the dialog's)
 import { wayWords } from './browser-way-words.js';   // row B-1c15: …and those of a paired computer that it goes out by
 import { restartRefusalWords } from './browser-build-model.js'; // B-53df: the browser-restart item's refusal by its code (PURE words)
 import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
@@ -503,7 +503,7 @@ export function inboxModel(app) {
   const placeDone = (rec, answer, extra) => { const w = doneOf(rec, answer, !!(extra && extra.alone)); return w ? t(w.key, w.params) : null; };
   /** …and why nothing was given: the toast, in the page's own words where it knows the code */
   const grantRefused = (r, label) => {
-    const err = (w, duration = 9000) => [w, { type: 'error', duration }], code = (r && r.code) || '', own = placeWhy(r) || whoRefusalWords(code === 'groups_unreadable' ? { code: 'TASK_GROUPS_UNREAD' } : r, t); if (own) return err(own);
+    const err = (w, duration = 9000) => [w, { type: 'error', duration }], code = (r && r.code) || '', own = placeWhy(r) || notLetInWords(r, label, t) || whoRefusalWords(code === 'groups_unreadable' ? { code: 'TASK_GROUPS_UNREAD' } : r, t); if (own) return err(own);
     // 主开发 r7853 (5): a kept linked VibeSpace's row whose link no longer stands — to the dialog, to untick it (never dropped here)
     if (keptLinkRefused(r)) return err(t('{label} still lists a linked VibeSpace that is not linked now — open the Agent browser panel → {label} → Who can use it, untick it, then press again', { label }), 12000);
     return err(t('Could not change who can use it') + ' — ' + (wayWords(code, t) || (code === 'store_unread' ? t('the list could not be read; open the Agent browser panel → {label} → Who can use it', { label }) : (r && r.error) || t('server unreachable'))));

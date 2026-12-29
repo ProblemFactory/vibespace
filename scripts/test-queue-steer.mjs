@@ -3924,13 +3924,14 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
   // (h2) A STEER LANDS MID-STREAM, so its bubble must not close the reply it
   // was steered INTO. Finalizing there cut the agent's message in two — the
   // 2.368.16 fragmentation the peer branch already avoids — and a steer-all
-  // would have done it once per item. A TYPED record still finalizes: it can
-  // begin a turn, where closing the previous streams is exactly right.
+  // would have done it once per item. A TYPED record finalizes where no turn
+  // runs: it begins one. While one runs it went into it, or waits behind it, and
+  // closes nothing either (主开发 r19400; test-codex-said-once ⑦).
   {
-    const midStream = (marker) => {
+    const midStream = (marker, runs = true) => {
       const mm = new CodexMessageManager('mid');
       const at = () => new Date().toISOString();
-      mm.processLive({ timestamp: at(), type: 'event_msg', payload: { type: 'task_started', turn_id: 't1' } });
+      if (runs) mm.processLive({ timestamp: at(), type: 'event_msg', payload: { type: 'task_started', turn_id: 't1' } });
       mm.processLive({ timestamp: at(), type: 'event_msg', payload: { type: 'agent_message_delta', item_id: 'm1', delta: 'first half ' } });
       mm.processLive({ timestamp: at(), type: 'response_item', payload: { type: 'message', role: 'user', ...marker, content: [{ type: 'input_text', text: 'steered mid-stream' }] } });
       mm.processLive({ timestamp: at(), type: 'event_msg', payload: { type: 'agent_message_delta', item_id: 'm1', delta: 'second half' } });
@@ -3938,7 +3939,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
     };
     const inh = midStream({ webui_queue_id: 'inh-1' });
     ok('a steered bubble does NOT fragment the streaming reply it was injected into (2.368.16 class)', inh.length === 1 && (inh[0].content || []).map((c) => c.text).join('') === 'first half second half', JSON.stringify(inh.map((m) => (m.content || []).map((c) => c.text).join(''))));
-    ok('…and the typed path is unchanged: a send that can BEGIN a turn still finalizes the open streams', midStream({ webui_msg_id: 'm-1' }).length === 2);
+    ok('…nor does a line the person typed into the running turn; one that BEGINS a turn still finalizes the open streams', midStream({ webui_msg_id: 'm-1' }).length === 1 && midStream({ webui_msg_id: 'm-1' }, false).length === 2);
   }
 
   // (i) IN A REAL BROWSER: the same messages, rendered by the REAL renderer
@@ -4213,8 +4214,11 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       const ctl5 = loadPatched('src/codex-message-manager.js', [[
         "      if (m.role === 'user' && m.originKind !== 'peer-message' && !m.midTurn) break;",
         "      if (m.role === 'user' && m.originKind !== 'peer-message') break;",
+      ], [
+        '    for (const id of [...this.streamingAgentMessages.values(), ...(includeReasoning ? this.streamingReasoningMessages.values() : [])]) {',
+        '    for (const id of []) {',
       ]]);
-      ok('NEGATIVE CONTROL: without the mid-turn exemption the same records leave the reply streaming forever', statuses(deadTurn(steered), ctl5.CodexMessageManager)[0] === 'assistant:streaming');
+      ok('NEGATIVE CONTROL: without the mid-turn exemption, and the open ones closed by name, the same records leave the reply streaming forever', statuses(deadTurn(steered), ctl5.CodexMessageManager)[0] === 'assistant:streaming');
       // …and the exemption must not resurrect the fragmentation it replaced:
       // a steered bubble still does NOT close the reply it was injected into.
       const midStream = (marker) => {

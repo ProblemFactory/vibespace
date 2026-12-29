@@ -12,7 +12,7 @@
  *     (`{type:'browser-grant', profileId, label}` — built by the agent route from the keeper's own list, never from the
  *     agent's words); the tray draws «Let this conversation use <label>», whose press names the window that asked
  *     (PATCH /api/browser/profiles/:id {asked}: the keeper's `letAsker` puts that conversation, or its place in its team,
- *     on «Who can use it», and refuses by name one that the profile's paired computer leaves out) and THEN answers the agent (the reply road,
+ *     on «Who can use it», and refuses by name whom that would not let in) and THEN answers the agent (the reply road,
  *     `grantReplyText`) with the door it now has (`vibespace-browser use <id>`);
  *   · a family whose grant has another typed road is refused BY NAME with that road (nothing filed): a channel
  *     conversation (`vibespace-channels request`, whose card's Approve grants it), a machine (the owner's «Who can use
@@ -68,8 +68,13 @@ function grantItemFields(profile) {
  *  one the list has. → true: the page sends the person to the dialog to untick it. */
 const keptLinkRefused = (r) => !!r && r.code === 'bad_principal' && /the linked VibeSpace pl-[0-9a-f]{8} is not linked now/.test(String(r.error || ''));
 
-/** …and an ask that is not filed: the profile goes out by a paired computer whose own list leaves this conversation out (row B-1c15). The computer is not named: only whoever may go out by it is told which it is */
-const computerFirst = (ref) => `--grant browser:${ref}: this browser profile goes out by a paired computer of the user's, and that computer does not lend its network to this conversation, so the profile alone would not let you browse with it — ask in words (\`vibespace-ask\` without --grant): the user opens it under «Who can use it?» on that computer first; nothing was filed`;
+/** AN ASK THAT IS NOT FILED, for its yes could give nothing: `no` = what the next command would hear with this conversation on the list (browser-keeper onListRefuses) → why, for the agent, or null: file it. The paired computer
+ *  is not named: only whoever may go out by it is told which it is (row B-1c15) */
+function firstElsewhere(ref, no) {
+  const why = no && no.code === 'exit_not_allowed' ? 'this browser profile goes out by a paired computer of the user\'s, and that computer does not lend its network to this conversation, so the profile alone would not let you browse with it — ask in words (`vibespace-ask` without --grant): the user opens it under «Who can use it?» on that computer first'
+    : no && no.code === 'excepted' && no.group ? `this conversation is in the Task Group "${no.group}", which the user left out of this browser profile, and a yes to one conversation does not lift that — ask in words (\`vibespace-ask\` without --grant): the user takes the group out of the profile's Except list first` : null;
+  return why && `--grant browser:${ref}: ${why}; nothing was filed`;
+}
 
 /** THE ANSWER the agent reads (agent-facing, English — the reply road quotes the item above it): the grant that ran
  *  (or that it was already open), and the door it now has. */
@@ -81,4 +86,4 @@ function grantReplyText({ label, profileId, already = false } = {}) {
     + ` Attach it with \`vibespace-browser use ${id}\`.`;
 }
 
-module.exports = { GRANT_FAMILIES, OTHER_ROADS, parseGrantSpec, browserGrantTarget, grantItemFields, grantReplyText, keptLinkRefused, computerFirst };
+module.exports = { GRANT_FAMILIES, OTHER_ROADS, parseGrantSpec, browserGrantTarget, grantItemFields, grantReplyText, keptLinkRefused, firstElsewhere };

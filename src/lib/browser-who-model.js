@@ -325,10 +325,17 @@ export function notReadyWords(r, name = '', t = (s) => s) {
   return r && r.code === 'no_browser_key' && NOT_READY_WHYS.includes(r.why) ? t('The browser of “{name}” is not ready yet — try again in a moment', { name }) : null;
 }
 /** A refused pick of a profile for conversation `name` (the picker's toast): those words, else what the server said and what to do about it. */
-export function pinRefusalWords(r, name = '', t = (s) => s) {
-  return notReadyWords(r, name, t) || (r && r.error ? [r.error, r.remedy].filter(Boolean).join(' — ') : null);
+export function pinRefusalWords(r, name = '', t = (s) => s, label = '') {
+  return notReadyWords(r, name, t) || notLetInWords(r, label, t) || (r && r.error ? [r.error, r.remedy].filter(Boolean).join(' — ') : null);
 }
 
+/** NOTHING WAS GIVEN, FOR IT WOULD NOT HAVE LET THE CONVERSATION IN (browser-keeper onListRefuses, 主开发 r19400): its Task Group stands under Except, or the paired computer that `label` goes out by leaves it out. By name, and where that is changed · null: another refusal, or none named */
+export function notLetInWords(r, label, t = (s) => s) {
+  const code = r && r.code;
+  if (code === 'excepted' && r.group) return t('This conversation is in the Task Group “{group}”, which is on the Except list of “{label}”. A yes to one conversation does not lift that, so nothing was changed. Take the group off that list first: Agent browser panel → {label} → Who can use it.', { group: String(r.group), label });
+  if (code === 'exit_not_allowed' && r.computer) return t('“{label}” goes out by {computer}, and that computer does not lend its network to this conversation, so nothing was changed. Who may use its network is set in the Agent browser panel → {label} → Goes out by….', { computer: String(r.computer), label });
+  return null;
+}
 /** A refused save, in the device's words by the server's CODE (the server's sentence is the agent's; the user reads
  *  these). `null` = the caller says the generic "Could not change who can use it" + the server's sentence. */
 export function refusalWords(r, t = (s) => s, { max = 64 } = {}) {
