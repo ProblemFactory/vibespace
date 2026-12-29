@@ -204,6 +204,7 @@ const ROWS = [
   // B-574d «webhook» (lane lg-store-writes, 主开发 r14464): src/channels/webhook.js's own synced writer gone — callers.json and pair-pending.json are the store writer's (its thread syncs the temp before the rename); a «self-synced» row, no owed family: OWED_MAX unchanged
   ["src/claude-oat-probe.js", "move", "derived", "the probe's own scratch (a symlink, a variant folder)", "measure > repoint", "measure > runVariant", "measure > runVariant"],
   ["src/copy-end.js", "synced", "self-synced", "row B-1309 step B (主开发 r18244): the new end of a paired machine's copy — made beside it, synced by its own handle, read back, then its name; what fails lands nothing, the old copy stands", "landEnd"],
+  ["src/ctx-sync.js", "move", "move", "主开发 r19209: a file of a Task Group's folder that came from another machine: its temp landed synced by src/fd-close.js renameSyncedAsync the line above, and takes its name only while the place is as it was asked", "landHere"],
   ["src/design-fs.js", "synced", "self-synced", "a design file of the person's (its tweak values): its handle synced before its close and rename, a failed sync a failed write said by name (B-ddf3 unit 3, lane bl-vault, r4361)", "writeUser"],
   ["src/desktop-display.js", "unsynced", "derived", "the X authority file, made at each display start", "writeXauthority"],
   ["src/desktop-serve.js", "unsynced", "derived", "a RemoteApp client's own log rewritten scrubbed at its session's end: a diagnostic, a power cut loses only log lines (B-574d)", "install > scrubRdpLogFile"],

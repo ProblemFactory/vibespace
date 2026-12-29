@@ -490,6 +490,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   const { refusedByName } = require('../device-acts.js');
   const _ctxSyncBusy = new Set(); // `${hostId}:${groupId}` in-flight guard
   const _ctxSkipNoticed = new Set(); // one honest notice per host:group:file per boot
+  const _ctxLeftSaid = new Map(); // `${hostId}:${groupId}` → how many files of which kind the last pass left as they are, as the journal said it
   const notLetIn = require('./shared-folder-notice.js').create({ getUserTodos });   // row B-907c
   const _ctxFailSaid = new Map(); // `${hostId}:${groupId}` → the cause last said (B-3972 unit 3, 主开发 r14608 (5)): a failure's cause said ONCE, again only when it changes; a sync that lands clears it
   // the machine and the group by their ids, the cause by its code and a closed kind (a full disk, a denied folder: src/ctx-sync.js kindOf), never a
@@ -521,12 +522,17 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
           _ctxSkipNoticed.add(k);
           const msg = why === 'count'
             ? `Context folder for "${g.title || g.id}" has more than ${MAX_CTX_FILES} files — the rest won't sync to ${h.name}.`
-            : `Context file ${rel} (${Math.round((size || 0) / 1024 / 1024)}MB) exceeds the ${Math.round(CTX_FILE_CAP / 1024 / 1024)}MB sync cap and won't reach ${h.name}.`;
+            : why !== 'size' ? `Context file ${rel} on ${h.name} exceeds the ${Math.round(CTX_FILE_CAP / 1024 / 1024)}MB sync cap and won't come here.` : `Context file ${rel} (${Math.round((size || 0) / 1024 / 1024)}MB) exceeds the ${Math.round(CTX_FILE_CAP / 1024 / 1024)}MB sync cap and won't reach ${h.name}.`;
           // B-ae8c: the journal names the group and the machine by their ids (the notice below keeps its words for the person)
           console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${why === 'count' ? `more than ${MAX_CTX_FILES} context files — the rest are not synced` : `a context file of ${Math.round((size || 0) / 1024 / 1024)}MB is over the ${Math.round(CTX_FILE_CAP / 1024 / 1024)}MB sync cap — not synced`}`);
           try { serverNotice(`ctx-skip:${k}`, msg, { level: 2 }); } catch { }
         },
       });
+      if (r && Array.isArray(r.left)) {   // 主开发 r19209: what both have, not the same, and neither was laid over the other: the group's row names them
+        const n = {}; for (const x of r.left) n[x.why] = (n[x.why] || 0) + 1; const said = Object.keys(n).sort().map((w) => `${n[w]} ${w}`).join(', ');
+        if ((_ctxLeftSaid.get(key) || '') !== said) { if (said) _ctxLeftSaid.set(key, said); else _ctxLeftSaid.delete(key); console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${said ? `left as they are on both sides: ${said}` : 'no file is left as it is any more'}`); }
+        tasks.noteLeft?.(g.id, h.id, r.left);
+      }
       if (r && r.failed) failSaid(key, h, g, r.failed);   // the machine let the copy in, and files of it did not get through
       else _ctxFailSaid.delete(key);
       notLetIn.over(key);
@@ -574,6 +580,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
         }
       }
       if (whole) notLetIn.round(seen);
+      if (whole) tasks.leftOnly?.(seen);
     } catch { }
   }, 60000);
   // Absolute remote path the injection should show for a group's context folder

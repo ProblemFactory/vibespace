@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
-const { syncGroupCtx, syncGroupCtxOverDevice, FILE_CAP, MAX_FILES } = require('../src/ctx-sync.js');
+const { syncGroupCtx, syncGroupCtxOverDevice, FILE_CAP, MAX_FILES, LEFT } = require('../src/ctx-sync.js');
 
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
@@ -43,6 +43,7 @@ function fakeDevice(store) {
       if (!f) throw new Error('missing');
       return { size: f.data.length, data: f.data.slice(start, start + len), counted: true };   // r7308: as today's client answers (the file's size, the count read)
     },
+    async fsStat(p) { const f = store.get(p.split('/ctx-remote/')[1]); if (!f) throw new Error(`ENOENT: no such file or directory, stat '${p}'`); return { stat: { size: f.data.length, mtimeMs: f.mt * 1000 + 250, isDir: false, link: false } }; },   // (an agent's word is its message alone)
   };
 }
 const mkHosts = (dev) => ({ async deviceBounded() { if (!dev) throw new Error('device offline'); return dev; } });
@@ -83,6 +84,66 @@ await syncGroupCtxOverDevice({ hosts: mkHosts(fakeDevice(store)), hostId: 'h1', 
 ok(!store.has('big.bin'), `an over-cap file (${Math.round(FILE_CAP / 1024 / 1024)}MB+) is not synced`);
 ok(verdictOf(skips.some((s) => s.rel === 'big.bin' && s.why === 'size')), 'THE POINT: the skip is REPORTED, never silent (the old dial cap ate files invisibly)');
 fs.rmSync(big);
+
+// ── THE COPY NEVER LAYS AN OLDER FILE OVER A NEWER ONE (主开发 r19209) ──
+// A folder here and one on a machine (a stand-in: its files, its clock, its list), over the real module; each rule beside a copy without it
+{
+  const CS = fs.readFileSync(new URL('../src/ctx-sync.js', import.meta.url), 'utf8'), M7 = mutantCopies('ctx-never-older', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')), J = JSON.stringify; let nth = 0;
+  /** the module with some lines of it changed; with none: the product as another hub's life has it (what it remembers is its module's) */
+  const life = (what, ...edits) => M7.load('src/ctx-sync.js', edits.reduce((s, [a, b]) => anchored(s, a, b, what), CS) + `\n// ${++nth}\n`, `life-${nth}`, edits.length ? undefined : { same: true });
+  const pair = (Lib = life('as it is'), { ahead = 0, says = true } = {}) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ctx-pair-')), far = new Map(), dev = fakeDevice(far), hides = new Set(), w = { d, far, dev, hides, on: {}, inv: {}, skips: [], ends: () => fs.rmSync(d, { recursive: true, force: true }) }, clock = () => Math.floor(Date.now() / 1000) + ahead, relOf = (p) => p.split('/ctx-remote/')[1];
+    w.here = (rel, text, agoS = 0) => { const p = path.join(d, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); const t = Date.now() / 1000 - agoS; fs.utimesSync(p, t, t); }; w.there = (rel, text, agoS = 0) => { far.set(rel, { data: Buffer.from(text), mt: clock() - agoS }); };
+    w.has = (rel) => { try { return fs.readFileSync(path.join(d, rel), 'utf8').slice(0, 40); } catch { return null; } }; w.farHas = (rel) => (far.has(rel) ? far.get(rel).data.toString().slice(0, 40) : null);
+    dev.runCmd = async () => { const out = (says ? `VS-NOW\t${clock()}\n` : '') + [...far].filter(([rel]) => !hides.has(rel)).map(([rel, f]) => `${f.mt}\t${sha(f.data)}\t./${rel}`).join('\n'); await w.on.listed?.(); return { stdout: out, code: 0, ...w.inv }; };
+    const wr = dev.fsWrite, rd = dev.fsReadRange; dev.fsWrite = async (p, b, o) => { await wr(p, b, o); far.get(relOf(p)).mt = clock(); await w.on.written?.(relOf(p)); }; dev.fsReadRange = async (...a) => { const r = await rd(...a); await w.on.read?.(relOf(a[0])); return r; };
+    w.sync = async (L = Lib) => { w.last = await L.syncGroupCtxOverDevice({ hosts: mkHosts(dev), hostId: 'h7', group: { id: 'g7', title: 'G7', contextDir: d }, remoteDir: rdir, onSkip: (rel, why) => w.skips.push(`${rel} ${why}`) }); return w; };
+    w.left = () => w.last.left.map((x) => `${x.rel} ${x.why}`).sort().join(', '); return w;
+  };
+  /** one scene over the product and over a copy without its rule → [what it gave, what that one gave] */
+  const both = async (scene, what, ...edits) => { const run = async (Lib) => { const w = pair(Lib); try { return await scene(w); } finally { w.ends(); } }; return [await run(life('as it is')), await run(life(what, ...edits))]; };
+
+  // ① WHAT THE LIST HERE LACKS MAY STAND HERE: a folder that cannot be listed, a file that cannot be looked at, one that grew over the bound, a link
+  const FREE = ["      leave(rel, !st ? 'unread-here'", "      if (rel) return true;\n      leave(rel, !st ? 'unread-here'"];
+  const [a, aRed] = await both(async (w) => {
+    const rl = fs.promises.readdir, st = fs.promises.stat, none = () => { throw Object.assign(new Error('the drive gave no answer'), { code: 'EIO' }); }, far = ['sub/note.md', 'one.md', 'grown.bin', 'link.md', 'only-there.md', 'new/there.md'];
+    w.here('sub/note.md', 'mine, newer'); w.here('one.md', 'mine, newer'); w.here('grown.bin', Buffer.alloc(FILE_CAP + 10, 0x62)); const out = path.join(os.tmpdir(), `vs-ctx-outside-${process.pid}.md`); fs.writeFileSync(out, 'elsewhere'); fs.symlinkSync(out, path.join(w.d, 'link.md')); for (const rel of far) w.there(rel, 'theirs, older', 9000);
+    fs.promises.readdir = async (p, ...x) => (String(p) === path.join(w.d, 'sub') ? none() : rl.call(fs.promises, p, ...x)); fs.promises.stat = async (p, ...x) => (String(p) === path.join(w.d, 'one.md') ? none() : st.call(fs.promises, p, ...x));
+    try { await w.sync(); } finally { fs.promises.readdir = rl; fs.promises.stat = st; }
+    const got = far.map((rel) => w.has(rel)?.slice(0, 13)); fs.rmSync(out, { force: true }); return { got, left: w.left() };
+  }, 'nothing here is asked again', FREE);
+  ok(J(a.got) === J(['mine, newer', 'mine, newer', 'bbbbbbbbbbbbb', 'elsewhere', 'theirs, older', 'theirs, older']) && a.left === 'grown.bin big-here, link.md link-here, one.md unread-here, sub/note.md unread-here', '① a folder that cannot be listed, a file that cannot be looked at, one over the bound, a link: each stays as it stands and is handed back by its name; what is really not here arrives ' + J(a));
+  ok(aRed.got.slice(0, 4).every((x) => x === 'theirs, older'), 'RED (a name the list lacks is «not here», the release): all four are written over by an older copy ' + J(aRed));
+  // ② …AND THERE: its list lacks a file it could not read, or ended early
+  const ASK = ["    if (at === undefined || (at && !rm && !at.isDir))", '    if (false)'];
+  const lacks = (inv) => async (w) => { w.here('note.md', 'mine, older', 9000); w.there('note.md', 'theirs, newer'); w.here('new.md', 'only here'); w.hides.add('note.md'); w.inv = inv; await w.sync(); return { note: w.farHas('note.md'), sent: w.farHas('new.md'), left: w.left(), failed: w.last.failed ? `${w.last.failed.code} ${w.last.failed.copyKind}` : '' }; };
+  const [b, bRed] = await both(lacks({}), 'the place there is not asked', ASK), [b2, b2Red] = await both(lacks({ timedOut: true, code: 1 }), 'the place there is not asked', ASK);
+  ok(J(b) === J({ note: 'theirs, newer', sent: 'only here', left: 'note.md unread-there', failed: '' }), '② its list lacks a file that stands there: ours is not laid over it, and it is named; one that is really not there goes ' + J(b)); ok(bRed.note === 'mine, older', 'RED (the release): an older one is laid over a newer one there ' + J(bRed));
+  ok(J(b2) === J({ note: 'theirs, newer', sent: 'only here', left: '', failed: 'ctx_sync_list_cut timed out' }) && b2Red.note === 'mine, older', '…its list ended at its bound: nothing it lacks is written over, the pass says why; RED: a list cut short is taken for whole ' + J([b2, b2Red]));
+  // ③ ONE THAT CHANGES WHILE IT IS ON ITS WAY. The copy's own time is when it was laid: behind the edit that was made meanwhile
+  const STEP = ["const was = base.get(f.r); return was && was === rm.sha ? true : was && was === f.sha ? false : rm.mt <= f.mt + 1;", 'return rm.mt <= f.mt + 1;'];
+  const [c, cRed] = await both(async (w) => { w.here('note.md', 'the first words', 60); w.on.written = () => { delete w.on.written; w.here('note.md', 'the words written meanwhile', 5); }; await w.sync(); await w.sync(); return [w.has('note.md'), w.farHas('note.md')]; }, 'the times alone', STEP);
+  ok(J(c) === J(Array(2).fill('the words written meanwhile')), '③ saved here while its copy went there: the next pass takes the new words there ' + J(c)); ok(J(cRed) === J(Array(2).fill('the first words')), 'RED (the times alone, the release): the older copy comes back over them ' + J(cRed));
+  const [c2, c2Red] = await both(async (w) => { w.there('note.md', 'the first words', 60); w.on.read = () => { delete w.on.read; w.there('note.md', 'the words written meanwhile', 5); }; await w.sync(); await w.sync(); return [w.has('note.md'), w.farHas('note.md')]; }, 'the times alone', STEP);
+  ok(J(c2) === J(Array(2).fill('the words written meanwhile')) && J(c2Red) === J(Array(2).fill('the first words')), '…and saved there while its copy came here; RED: ours, the older, goes over it ' + J([c2, c2Red]));
+  // ④ TWO CLOCKS: that machine's stands ten minutes ahead. A person saves here a minute behind the copy
+  const later = async (w, L) => { w.here('note.md', 'the first words', 60); await w.sync(); w.here('note.md', 'saved a minute later', -60); await w.sync(L); return [w.has('note.md'), w.farHas('note.md')]; }, apart = async (Lib, L) => { const w = pair(Lib, { ahead: 600 }); try { return await later(w, L); } finally { w.ends(); } };
+  const NOW = ['ahead = its > gotAt ? its - gotAt : its < sentAt ? its - sentAt : 0; continue;', 'continue;'], e = [await apart(life('as it is')), await apart(life('as it is'), life('as it is')), await apart(life('the times alone', STEP, NOW)), await apart(life('as it is'), life('its clock is not asked', NOW))];
+  ok(J(e.slice(0, 2)) === J(Array(2).fill(Array(2).fill('saved a minute later'))), '④ that machine\'s clock ten minutes ahead: what is saved here behind the copy goes there, in the same life of the hub and behind a restart of it ' + J(e.slice(0, 2)));
+  ok(J(e.slice(2)) === J(Array(2).fill(Array(2).fill('the first words'))), 'RED (the release; and a restarted hub that does not ask that clock): the older copy, dated ahead, comes back over it ' + J(e.slice(2)));
+  // ⑤ ONE THAT CHANGES BETWEEN THE LISTS AND ITS TURN: neither side's new form is written over
+  const [g, gRed] = await both(async (w) => { w.here('note.md', 'mine, older', 9000); w.there('note.md', 'theirs, newer', 60); w.on.read = () => { delete w.on.read; w.here('note.md', 'saved right now'); }; await w.sync(); return w.has('note.md'); }, 'landed unasked', ["  try { if (!await free()) { await fsp.unlink(tmp); return false; } await fsp.rename(tmp, file);", '  try { await fsp.rename(tmp, file);']);
+  const [h, hRed] = await both(async (w) => { w.here('note.md', 'mine, newer', 60); w.there('note.md', 'theirs, older', 9000); w.on.listed = () => { delete w.on.listed; w.there('note.md', 'saved there right now'); }; await w.sync(); return w.farHas('note.md'); }, 'sent unasked', ['    if (at && rm && at.mt !== rm.raw) continue;', '    if (false) continue;']);
+  ok(g === 'saved right now' && gRed === 'theirs, newer', '⑤ saved here while the other one is read: it stands; RED (nobody looks before the name changes hands) ' + J([g, gRed])); ok(h === 'saved there right now' && hRed === 'mine, newer', '…and saved there behind its list: it stands there; RED (the place is not asked) ' + J([h, hRed]));
+  { const page = fs.readFileSync(new URL('../src/lib/task-detail.js', import.meta.url), 'utf8'), bare = LEFT.filter((k) => !new RegExp(`(?:'${k}'|\\b${k}): \\(\\) => t\\('`).test(page)); ok(LEFT.length === 7 && bare.length === 0, `each reason a file is left for has its words on the group's page ${J(bare)}`); }
+  // ⑥ what cannot be read here is not older, what is over the bound there is said, and a file lands whole: under its own name at once, its mode kept
+  { const w = pair(), rf = fs.promises.readFile; w.here('shut.md', 'mine', 9000); w.there('shut.md', 'theirs, newer'); w.here('big.md', 'mine, small', 9000); w.there('big.md', Buffer.alloc(FILE_CAP + 10, 0x63)); w.there('only-big.md', Buffer.alloc(FILE_CAP + 10, 0x63)); w.here('tool.sh', 'old', 9000); fs.chmodSync(path.join(w.d, 'tool.sh'), 0o750); w.there('tool.sh', 'new');
+    const stray = path.join(w.d, '.vs-save-0123456789ab'), fresh = path.join(w.d, '.vs-save-ba9876543210'); fs.writeFileSync(stray, 'cut'); fs.utimesSync(stray, 1, 1); fs.writeFileSync(fresh, 'on its way'); w.there('.vs-save-aaaaaaaaaaaa', 'cut there');
+    fs.promises.readFile = async (p, ...x) => { if (String(p) === path.join(w.d, 'shut.md')) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return rf.call(fs.promises, p, ...x); }; try { await w.sync(); } finally { fs.promises.readFile = rf; }
+    ok(w.has('shut.md') === 'mine' && w.has('big.md') === 'mine, small' && w.has('only-big.md') === null && w.left() === 'big.md big-there, shut.md unread-here' && J(w.skips) === J(['big.md size-there', 'only-big.md size-far']), '⑥ one that cannot be read here, and one over the bound there: neither is taken for the older; each is named ' + J([w.left(), w.skips]));
+    ok(w.has('tool.sh') === 'new' && (fs.statSync(path.join(w.d, 'tool.sh')).mode & 0o777) === 0o750 && !fs.existsSync(stray) && fs.existsSync(fresh) && w.has('.vs-save-aaaaaaaaaaaa') === null && w.farHas('.vs-save-ba9876543210') === null && fs.readdirSync(w.d).filter((n) => /^\.vs-save-/.test(n)).length === 1, '…a file lands whole and keeps its mode; what a killed hub left is taken away, one on its way is let be, and neither side\'s crosses over');
+    fs.rmSync(path.join(w.d, 'shut.md')); w.far.delete('shut.md'); await w.sync(); ok(w.last.pushed === 0 && w.last.pulled === 0, '…and a second pass moves nothing ' + J(w.last)); w.ends(); }
+}
 
 // ── the old 2MB cap must be GONE: a 3MB file (the audit example) syncs ──
 fs.writeFileSync(path.join(dir, 'audit-3mb.json'), Buffer.alloc(3 * 1024 * 1024, 0x61));
@@ -210,7 +271,7 @@ ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pai
       if (w.judge) { const r = await w.judge(payload); if (r && !r.ok) throw coded(r.code, r.ask); return; }
       if (w.list !== 'lets') throw coded(...ANSWERS[w.list]);
     };
-    const dm = { status: () => ({ info: {} }), runCmd: async (cmd, args, o) => { await act({ op: 'run-cmd', cmd, args, by: o && o.by }); return { stdout: args[1] === 'echo "$HOME"' ? '/home/u\n' : '' }; }, fsMkdir: async (p, o) => act({ op: 'fs-op', action: 'mkdir', path: p, by: o && o.by }), fsWrite: async (p, b, o) => { await act({ op: 'fs-op', action: 'write', path: p, by: o && o.by }); if (w.disk) throw new Error(`${w.disk}, open '${p}'`); } };
+    const dm = { status: () => ({ info: {} }), runCmd: async (cmd, args, o) => { await act({ op: 'run-cmd', cmd, args, by: o && o.by }); return { stdout: args[1] === 'echo "$HOME"' ? '/home/u\n' : '' }; }, fsStat: async (p) => { throw new Error(`ENOENT: no such file or directory, stat '${p}'`); }, fsMkdir: async (p, o) => act({ op: 'fs-op', action: 'mkdir', path: p, by: o && o.by }), fsWrite: async (p, b, o) => { await act({ op: 'fs-op', action: 'write', path: p, by: o && o.by }); if (w.disk) throw new Error(`${w.disk}, open '${p}'`); } };
     const hosts = { _homes: new Map(), get: () => { if (w.held === 'machines') throw coded('hosts-unread'); return h; }, deviceBounded: async () => dm, homeDir(x, o) { return Home.prototype.homeDir.call(this, x, o); } };
     const tasks = { isHeldUnread: () => w.held === 'groups', view: (id) => (id === 'T-0' ? plainGroup : g), notesNow: (id) => ({ dir: tasks.view(id).contextDir }), groupsForSession: () => { const l = w.held ? [] : w.two ? [plainGroup, g] : [g]; if (w.held === 'member') Object.defineProperty(l, 'unread', { value: true, enumerable: false }); return l; } };
     const every = globalThis.setInterval; let tick = null; globalThis.setInterval = (fn) => { tick = fn; return 0; };

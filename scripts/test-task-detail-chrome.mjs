@@ -479,6 +479,17 @@ try {
   const unbound = await until(async () => !(await groupOf(ir.id)).sessions.length, 10000);
   check('移出 unbinds the member', !!unbound);
 
+  // ── 主开发 r19209: WHAT A COPY OF THE GROUP'S FOLDER LEFT ALONE IS NAMED ON ITS ROW (what the hub says of it is test-ctx-sync's; here its words, in the row of 记笔记 alone) ──
+  {
+    const g = (await api('POST', '/api/tasks', { title: '两台机器的笔记', ctx: [{ path: '~/work/legacy/notes', tell: 'names', tags: ['notes'] }, { path: '~/work/ir', tell: 'names' }] })).task, id = JSON.stringify(g.id);
+    await until(() => D.ev(`!!app.sidebar._taskById(${id})`), 10000);
+    const LEFT = [{ host: 'made-up', n: 5, files: [['周报/十二月第四周的计划和还没有定下来的几件事.md', 'big-here'], ['b.md', 'unread-there'], ['c.md', 'link-here'], ['d.md', 'count']].map(([rel, why]) => ({ rel, why })) }];
+    await D.ev(`(app.sidebar._upsertTaskLocal({ id: ${id}, notesLeft: ${JSON.stringify(LEFT)} }), app.openTaskDetail(${id}), true)`);
+    const said = await until(() => D.ev(`(() => { const w = ${W(g.id)}; if (!w) return null; const r = [...w.element.querySelectorAll('.ctx-row:not(.ctx-headrow)')], l = r.map((x) => [...x.querySelectorAll('.ctx-left')].map((y) => y.textContent)), one = r[0] && r[0].querySelector('.ctx-left'); return one ? { l, fits: one.scrollWidth <= one.clientWidth + 1, h: one.getBoundingClientRect().height } : null; })()`), 10000);
+    check('two machines that do not agree: the row of the notes names three files with their reasons, and how many more', !!said && said.l[0].join() === '与 made-up 上的不一致，两边都保持原样：周报/十二月第四周的计划和还没有定下来的几件事.md (这里的超过 16 MB), b.md (那边读不到), c.md (这里是一个链接), 还有 2 个' && said.l[1].length === 0 && said.fits && said.h > 0, said);
+    await shot(D.S, 'desk-left-alone.png'); await D.ev(`(app.wm.closeWindow((${W(g.id)}).id), true)`);
+  }
+
   // ── 主开发 r18368: A ROW THAT MAY NOT BE READ SAYS SO — a folder of mode 000 and a folder in it, beside one that is there, and one that is gone ──
   if (process.getuid && process.getuid() === 0) console.log('  SKIP the rows that may not be read: root ignores a folder\'s mode');
   else {

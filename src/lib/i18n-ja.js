@@ -14783,6 +14783,14 @@ export default {
   "the row above": "上の行", // lane task-group-context
   "the group's first folder": "タスクグループの最初のフォルダー", // lane task-group-context
   "Not found right now": "現在見つかりません", // lane task-group-context
+  "Not the same on {machine}, and left as they are on both sides: {files}": "{machine} と内容が異なり、どちらもそのままにしています：{files}", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "could not be read here": "こちらで読めませんでした", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "could not be read there": "相手側で読めませんでした", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "over 16 MB here": "こちらが 16 MB 超", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "over 16 MB there": "相手側が 16 MB 超", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "a link here": "こちらはリンク", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "a link there": "相手側はリンク", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "more than 1000 files here": "こちらのファイルが 1000 件超", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "Its storage is not answering": "その保存先が応答していません", // lane task-group-context
   "This machine may not read it (permission denied)": "このマシンには読み取る権限がありません", // 主开发 r18368
   "Not read now: its storage did not answer in time — look again in a moment": "今は読めていません：保存先が時間内に応答しませんでした — 少ししてからもう一度ご覧ください", // lane mask-value-shape B-422c

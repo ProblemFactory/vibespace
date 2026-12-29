@@ -194,6 +194,12 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     return pf;
   };
 
+  /** which files of the group's folder are not the same here and on that machine, and why neither was laid over the other (src/ctx-sync.js LEFT) */
+  const leftWords = ({ host, n, files }) => {
+    const WHY = { 'unread-here': () => t('could not be read here'), 'unread-there': () => t('could not be read there'), 'big-here': () => t('over 16 MB here'), 'big-there': () => t('over 16 MB there'), 'link-here': () => t('a link here'), 'link-there': () => t('a link there'), count: () => t('more than 1000 files here') };
+    const names = files.slice(0, 3).map((f) => `${f.rel} (${WHY[f.why] ? WHY[f.why]() : f.why})`); if (n > names.length) names.push(t('and {n} more', { n: n - names.length }));
+    return t('Not the same on {machine}, and left as they are on both sides: {files}', { machine: (sidebar._hostNameOf && sidebar._hostNameOf(host)) || host, files: names.join(', ') });
+  };
   const rowKeyOf = (r) => (r.ref ? '@' + r.ref : r.path);
   /** every row's key in table order — a path written twice is `<path>#1`, … (two rows, two fields) */
   const rowKeysOf = (rows) => { const n = new Map(); return rows.map((r) => { const k = rowKeyOf(r); const c = n.get(k) || 0; n.set(k, c + 1); return c ? `${k}#${c}` : k; }); };
@@ -243,6 +249,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     if (unresolved.has(rowKeyOf(r))) { res.textContent = t('Not applied: {path} was not found — the row keeps {old}', { path: unresolved.get(rowKeyOf(r)), old: r.path }); res.classList.add('ctx-warn'); }
     const plan = document.createElement('div'); plan.className = 'ctx-plan';
     pc.append(res, plan);
+    if (Array.isArray(r.tags) && r.tags.includes('notes')) for (const c of task.notesLeft || []) { const line = document.createElement('div'); line.className = 'ctx-res ctx-warn ctx-left'; line.textContent = leftWords(c); pc.append(line); }   // 主开发 r19209
     if (kind === 'remote' && x && x.host && sidebar._hostsData && !(sidebar._hostNameOf && sidebar._hostNameOf(x.host))) {
       const door = document.createElement('button'); door.type = 'button'; door.className = 'task-detail-link ctx-door'; door.textContent = t('Machines'); door.onclick = openMachines;
       res.append(' ', door);

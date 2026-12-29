@@ -24,9 +24,14 @@
  * Sync semantics (identical on every transport):
  *  - inventory probe = one dm.runCmd (portable: GNU-else-BSD stat,
  *    sha256sum-else-shasum) listing mtime+sha per remote file;
- *  - push where local differs and remote isn't strictly newer;
- *  - pull where remote differs and is strictly newer (traversal-guarded —
- *    the rel path is remote-supplied);
+ *  - which of two that differ goes over the other: the side that has not
+ *    moved since both were the same is the older one; where that is not
+ *    known, the older by its last change (the other clock's error taken off);
+ *  - nothing is laid over a place that was not asked right before it: one
+ *    that gives no answer, is over a bound, is a link, or changed since the
+ *    list was made is LEFT AS IT IS on both sides and handed back by its name
+ *    (`left`), and the group's row says it; the rel path is remote-supplied
+ *    (traversal-guarded);
  *  - equal sha ⇒ skip both directions (fsWrite can't preserve mtimes, so
  *    content equality is what makes echo ping-pong impossible).
  */
@@ -45,6 +50,30 @@ const FILE_CAP = 16 * 1024 * 1024; // per file
 // op would hang) and the file goes as one line, as before
 const LINE_FILE_MAX = 1024 * 1024;
 const MAX_FILES = 1000;            // per group dir
+
+// THE COPY NEVER LAYS AN OLDER FILE OVER A NEWER ONE (主开发 r19209, lane hub-loop-stalls). A name one side's list lacks was «not there»,
+// and the other side's copy was laid over it: a folder that gave no answer, a file over a bound, a link, a list cut short by its bound. And
+// a copy's own time is the moment it was laid, by that side's clock: what a person saved while it was on its way, or within the clocks'
+// difference behind it, read as older than the copy and was taken back at the next pass.
+/** What both sides held when they were last the same (`<machine> <folder> <folder there>` → name → sha256): the side that has not moved since is the
+ *  older one. Of this hub's life; behind a start, as between two that never met, the times decide */
+const inStep = new Map(), IN_STEP_MOST = 200;
+function stepOf(key) { const m = inStep.get(key) || new Map(); inStep.delete(key); if (inStep.size >= IN_STEP_MOST) inStep.delete(inStep.keys().next().value); inStep.set(key, m); return m; }
+const hashOf = (b) => crypto.createHash('sha256').update(b).digest('hex');
+/** the disk's own word that nothing stands there (a paired machine's comes as its message alone) */
+const isGone = (e) => /\bENOENT\b/.test(`${(e && e.code) || ''} ${(e && e.message) || ''}`);
+/** why a file that both sides have, and not the same, is left as it is on both (the page has the words: src/lib/task-detail.js) */
+const LEFT = Object.freeze(['unread-here', 'unread-there', 'big-here', 'big-there', 'link-here', 'link-there', 'count']);
+const STAGED = /(?:^|\/)\.vs-save-[0-9a-f]{12}(?:\.part)?$/;   // a file on its way to its name, here or by a paired machine's agent: no file of the folder
+/** a file of another account, or one with a second name: written in place, as ever (a new one in its place would be this account's alone) */
+async function overIt(file, data, free) { if (!await free()) return false; await fsp.writeFile(file, data); return true; }
+/** `data` at `file`, whole or not at all, and only while `free()` says so, asked right before its name changes hands; its mode is kept */
+async function landHere(file, data, free) {
+  const was = await fsp.lstat(file).catch(() => null), tmp = path.join(path.dirname(file), `.vs-save-${crypto.randomBytes(6).toString('hex')}`);
+  if (was && !(was.nlink === 1 && (typeof process.getuid !== 'function' || was.uid === process.getuid()))) return overIt(file, data, free);
+  await require('./fd-close.js').renameSyncedAsync(`${tmp}.part`, tmp, data, { ...(was ? { mode: was.mode & 0o777 } : {}), where: '[ctx-sync] a file of a group folder', say: (l) => console.warn(l) });
+  try { if (!await free()) { await fsp.unlink(tmp); return false; } await fsp.rename(tmp, file); return true; } catch (e) { await fsp.unlink(tmp).catch(() => { }); throw e; }
+}
 
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
@@ -73,7 +102,7 @@ function kindOf(e, words = '') {
  * @param {string} o.hostId      machine id (falsy would be local = no-op by design; callers gate)
  * @param {object} o.group       Task Group ({id, contextDir})
  * @param {string} o.remoteDir   <remoteHome>/.vibespace/ctx/<groupId>
- * @param {function} [o.onSkip]  (rel, why:'size'|'count', size) — REQUIRED honesty channel
+ * @param {function} [o.onSkip]  (rel, why:'size'|'count'|'size-there'|'size-far', size) — REQUIRED honesty channel (the last two: over the bound on that machine, with one here or none)
  * @param {number} [o.connectMs]
  * @param {function} [o.away]    () → true while the storage of the group's folder HERE is not connected, or nobody may ask it (主开发 r18456): it can go while the machine is being reached, and its bare folder is neither read for
  *                               the one it stands for nor filled with what that machine has
@@ -89,20 +118,24 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
   let dm; try { dm = await hosts.deviceBounded(hostId, connectMs); } catch (e) { throw e && e.code ? e : offline(e); }
   if (!dm) throw offline(null);
   const BY = 'system:ctx-sync', LET = consent ? { consent: true } : {}; // lane device-act-audit: the Task Group context folder's two-way sync
+  const sentAt = Math.floor(Date.now() / 1000);
   const inv = await dm.runCmd('sh', ['-c',
     // 主开发 r6759 (the stat forms): each form asked ON ITS OWN and only digits taken (0 when neither gives them, as before) — on GNU `-f`
     // is the FILE SYSTEM's form: a `-c` that failed put its text in the time's column
     `vsmt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); case $vs_v in ""|*[!0-9]*) vs_v=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9]*) vs_v=0 ;; esac; printf '%s' "$vs_v"; }; ` +
-    `mkdir -p ${shq(remoteDir)}; cd ${shq(remoteDir)} && find . -type f ! -path './.vibespace/*' 2>/dev/null | while IFS= read -r f; do ` +
+    `printf 'VS-NOW\\t%s\\n' "$(date +%s)"; mkdir -p ${shq(remoteDir)}; cd ${shq(remoteDir)} && find . -type f ! -path './.vibespace/*' 2>/dev/null | while IFS= read -r f; do ` +
     `printf '%s\\t%s\\t%s\\n' "$(vsmt "$f")" ` +
     `"$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f" 2>/dev/null) | cut -d' ' -f1)" "$f"; done`], { timeoutMs: 25000, by: BY, ...LET });
-  const remote = new Map(); // rel → {mt, sha}
+  const remote = new Map(), gotAt = Math.ceil(Date.now() / 1000); // rel → {mt: by this computer's clock, raw: by that machine's, sha}
+  let ahead = 0;   // seconds that machine's clock stands before this one's: it told its own at some instant between the asking and the answer, and only what that cannot explain is its error
   for (const line of String(inv?.stdout || '').split('\n')) {
     const parts = line.split('\t');
+    if (parts[0] === 'VS-NOW') { const its = parseInt(parts[1]) || sentAt; ahead = its > gotAt ? its - gotAt : its < sentAt ? its - sentAt : 0; continue; }
     if (parts.length < 3) continue;
-    const rel = parts.slice(2).join('\t').replace(/^\.\//, '');
-    if (rel) remote.set(rel, { mt: parseInt(parts[0]) || 0, sha: parts[1] || '' });
+    const rel = parts.slice(2).join('\t').replace(/^\.\//, ''), raw = parseInt(parts[0]) || 0;
+    if (rel && !STAGED.test(rel)) remote.set(rel, { mt: raw && raw - ahead, raw, sha: parts[1] || '' });
   }
+  const cut = !!inv && (inv.timedOut ? 'timed out' : inv.truncated ? 'too long' : inv.code ? 'not whole' : false);   // a list that ended early: what it lacks may stand there all the same
   // lane hub-fuse-sync-guard: the LOCAL half is async fs — the context folder is often on a storage mount (a 60 s timer
   // and every member prompt run this): a slow mount holds this sync's own await (one per host:group, server.js's
   // in-flight guard), never the main loop
@@ -115,51 +148,75 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       const p = path.join(dir, e.name), r = rel ? rel + '/' + e.name : e.name;
       if (e.isDirectory()) await walk(p, r);
       else if (e.isFile()) {
+        if (STAGED.test(e.name)) { const st = await fsp.stat(p).catch(() => null); if (st && Date.now() - st.mtimeMs > 3600e3) await fsp.unlink(p).catch(() => { }); continue; }   // (what a hub that was killed left of its own)
         if (localFiles.length >= MAX_FILES) { if (!overCount) { overCount = true; onSkip(r, 'count', 0); } continue; }
         try {
           const st = await fsp.stat(p);
           if (st.size > FILE_CAP) { onSkip(r, 'size', st.size); continue; }
-          localFiles.push({ p, r, mt: Math.floor(st.mtimeMs / 1000), size: st.size });
+          localFiles.push({ p, r, mt: Math.floor(st.mtimeMs / 1000), ms: st.mtimeMs, size: st.size });
         } catch { }
       }
     }
   };
   stillHere(away); await walk(local, ''); stillHere(away);   // (a list that was read while it went, or before it came, lacks files that are there)
-  const shaOf = async (p) => { try { return crypto.createHash('sha256').update(await fsp.readFile(p)).digest('hex'); } catch { return null; } };
-  const mkdirs = new Set();
+  const shaOf = async (p) => { try { return hashOf(await fsp.readFile(p)); } catch (e) { return isGone(e) ? null : undefined; } };   // null: gone meanwhile · undefined: it cannot be read
+  const mkdirs = new Set(), toPull = new Set(), left = [], base = stepOf(`${hostId}\0${local}\0${remoteDir}`);
   const localByRel = new Map(localFiles.map((f) => [f.r, f]));
   let pushed = 0, pulled = 0, failed = null;
   // a file that did not get through: the pass goes on with the others, and its end hands on how many and the first one's cause; a file gone meanwhile is none
-  const lost = (code, e) => { if (/\bENOENT\b/.test(`${(e && e.code) || ''} ${(e && e.message) || ''}`)) return; failed = failed || { files: 0, code, copyKind: kindOf(e) }; failed.files++; };
+  const lost = (code, e) => { if (isGone(e)) return; failed = failed || { files: 0, code, copyKind: kindOf(e) }; failed.files++; };
+  /** both sides have it, they are not the same, and neither is laid over the other: said by its name (`why`: LEFT) */
+  const leave = (rel, why) => { left.push({ rel, why }); };
+  /** WHICH OF TWO THAT DIFFER GOES OVER THE OTHER: the one that has not moved since both were the same is the older, whatever two clocks say of it (a copy's own time is when it was laid); where that is not known, or both moved, the time of the last change */
+  const overThere = (f, rm) => { const was = base.get(f.r); return was && was === rm.sha ? true : was && was === f.sha ? false : rm.mt <= f.mt + 1; };
+  /** what stands at that place there, asked right before it is written: {mt, isDir, link} · null: nothing · undefined: no answer */
+  const there = async (rel) => {
+    try { const r = await dm.fsStat(`${remoteDir}/${rel}`); if (r && r.error) throw new Error(r.error); return r && r.stat ? { ...r.stat, mt: Math.floor(r.stat.mtimeMs / 1000) } : undefined; } catch (e) { return isGone(e) ? null : undefined; }
+  };
+  /** …and here: a stat, never through a link · null: nothing · undefined: no answer */
+  const here = (p) => fsp.lstat(p).then((st) => st, (e) => (isGone(e) || (e && e.code === 'ENOTDIR') ? null : undefined));
   for (const f of localFiles) {
     const rm = remote.get(f.r);
     f.sha = await shaOf(f.p);
-    if (!f.sha) continue;
-    if (rm && rm.sha === f.sha) continue;      // identical — nothing to move either way
-    if (rm && rm.mt > f.mt + 1) continue;      // remote strictly newer — the pull pass owns it
+    if (!f.sha) { if (rm && f.sha === undefined) leave(f.r, 'unread-here'); continue; }
+    if (rm && rm.sha === f.sha) { base.set(f.r, f.sha); continue; }      // identical — nothing to move either way
+    if (rm && !(rm.sha && rm.mt)) { leave(f.r, 'unread-there'); continue; }
+    if (rm && !overThere(f, rm)) { toPull.add(f.r); continue; }      // the pull pass owns it
+    // THE PLACE IS ASKED ONCE MORE BEFORE IT IS WRITTEN: what the list lacks may stand there (a folder that let nobody in, a list cut
+    // short), and what it names may have changed since. Only a place that is empty, or stands as it was listed, is written
+    const at = await there(f.r);
+    if (at === undefined || (at && !rm && !at.isDir)) { if (!(at && cut)) leave(f.r, at && at.link ? 'link-there' : 'unread-there'); continue; }
+    if (at && rm && at.mt !== rm.raw) continue;   // (the next pass has its new form)
     const dir = path.posix.dirname(`${remoteDir}/${f.r}`);
     if (dir !== remoteDir && !mkdirs.has(dir)) { try { await dm.fsMkdir(dir, { by: BY, ...LET }); } catch { } mkdirs.add(dir); }
     try {
       const buf = await fsp.readFile(f.p);
+      let streamed = false;
       if (buf.length > LINE_FILE_MAX && typeof dm.fsWriteStream === 'function') {
-        let streamed = false;
         try { await dm.fsWriteStream(`${remoteDir}/${f.r}`, { source: require('stream').Readable.from([buf]), size: buf.length, overwrite: true, by: BY, ...LET }); streamed = true; }
         catch (e) { if (!e || e.code !== 'host_needs_daemon') throw e; }   // no stream on that agent: the one line below; any other refusal skips it, as before
-        if (streamed) { pushed++; continue; }
       }
-      await dm.fsWrite(`${remoteDir}/${f.r}`, buf, { by: BY, ...LET }); pushed++;
+      if (!streamed) await dm.fsWrite(`${remoteDir}/${f.r}`, buf, { by: BY, ...LET });
+      base.set(f.r, hashOf(buf)); pushed++;
     } catch (e) { lost('ctx_sync_push_failed', e); }
   }
   for (const [rel, rm] of remote) {
     const lf = localByRel.get(rel);
-    if (lf && lf.sha && lf.sha === rm.sha) continue;
-    if (lf && lf.mt >= rm.mt - 1) continue;    // local same-age-or-newer — push pass owned it
+    if (lf && !toPull.has(rel)) continue;    // the push pass owned it
     const lp = path.resolve(local, rel);
     if (lp !== local && !lp.startsWith(local + path.sep)) continue; // traversal guard on remote-supplied rel
+    /** may it land here now. A file the list above does not name may stand here all the same, and newer: its folder or it gave no answer, it is over a bound, it is a link; and one it names may have changed since */
+    const free = async () => {
+      const st = await here(lp);
+      if (lf) return !!st && st.mtimeMs === lf.ms && st.size === lf.size;
+      if (st === null || (st && st.isDirectory())) return true;
+      leave(rel, !st ? 'unread-here' : st.isSymbolicLink() ? 'link-here' : st.size > FILE_CAP ? 'big-here' : overCount ? 'count' : 'unread-here'); return false;
+    };
     try {
+      if (!await free()) continue;
       const r = await dm.fsReadRange(`${remoteDir}/${rel}`, 0, FILE_CAP + 1);
       if (!r?.data) continue;
-      if (r.data.length > FILE_CAP) { onSkip(rel, 'size', r.data.length); continue; }
+      if (r.data.length > FILE_CAP) { onSkip(rel, lf ? 'size-there' : 'size-far', r.data.length); if (lf) leave(rel, 'big-there'); continue; }
       // r7308 (the short-read law, lane card-door-in-chat): only a WHOLE read is written here — a short count (the file's size as the
       // device stated it at the read) is «not read», and an older agent's padded bytes stand only when the file did not shrink under the
       // read (r7522: the ONE rule, src/read-stood-whole.js — a file that only grew lands); else nothing is written (the next pass reads it again)
@@ -167,11 +224,13 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(`${remoteDir}/${rel}`)).stat; } catch { s2 = null; } if (!require('./read-stood-whole.js').stoodWhole({ size: r.size }, s2, r.data.length)) continue; }   // r7522 (1): the ONE rule
       if (away()) break;
       await fsp.mkdir(path.dirname(lp), { recursive: true });
-      await fsp.writeFile(lp, r.data);
-      pulled++;
+      if (!await landHere(lp, r.data, free)) continue;
+      base.set(rel, hashOf(r.data)); pulled++;
     } catch (e) { lost('ctx_sync_pull_failed', e); }
   }
-  return { pushed, pulled, via: 'device', ...(failed ? { failed } : {}) };
+  for (const rel of base.keys()) if (!remote.has(rel) && !localByRel.has(rel)) base.delete(rel);
+  if (cut && !failed) failed = { files: 0, code: 'ctx_sync_list_cut', copyKind: cut };
+  return { pushed, pulled, via: 'device', left, ...(failed ? { failed } : {}) };
 }
 
 // ── B-3972 unit 3 (主开发 r14604 / r14613, round 365): THE FOLDER NEVER BECOMES TEXT OF A FAR COMMAND ──
@@ -261,4 +320,4 @@ async function syncGroupCtx({ hosts, host, group, remoteDir, onSkip, away }) {
   }
 }
 
-module.exports = { syncGroupCtx, syncGroupCtxOverDevice, syncGroupCtxOverRsync, FILE_CAP, MAX_FILES, LINE_FILE_MAX, SAFE_PATH, FAR_RSYNC_PROBE };
+module.exports = { syncGroupCtx, syncGroupCtxOverDevice, syncGroupCtxOverRsync, FILE_CAP, MAX_FILES, LEFT, LINE_FILE_MAX, SAFE_PATH, FAR_RSYNC_PROBE };

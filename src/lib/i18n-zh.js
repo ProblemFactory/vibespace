@@ -14784,6 +14784,14 @@ export default {
   "the row above": "上一行", // lane task-group-context
   "the group's first folder": "任务组的第一个文件夹", // lane task-group-context
   "Not found right now": "现在找不到", // lane task-group-context
+  "Not the same on {machine}, and left as they are on both sides: {files}": "与 {machine} 上的不一致，两边都保持原样：{files}", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "could not be read here": "这里读不到", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "could not be read there": "那边读不到", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "over 16 MB here": "这里的超过 16 MB", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "over 16 MB there": "那边的超过 16 MB", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "a link here": "这里是一个链接", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "a link there": "那边是一个链接", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "more than 1000 files here": "这里的文件超过 1000 个", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "Its storage is not answering": "它所在的存储没有响应", // lane task-group-context
   "This machine may not read it (permission denied)": "这台机器不能读它（没有权限）", // 主开发 r18368
   "Not read now: its storage did not answer in time — look again in a moment": "暂未读取：它所在的存储没有及时回应——请稍后再看", // lane mask-value-shape B-422c

@@ -740,7 +740,7 @@ async function mountCell(id, { burst }, ctx) {
   phases[0].to = S.rec.length; phases[0].m1 = S.ms(); phases[0].said = 'mounted';
   const { mm, rec } = pressManager(id, S.port), moment = momentOf(S, phases), P = LIV_P.probeCell(ONEDRIVE_ROW);
   const pool = new SafeFsP({ poolSize: 1, name: `press-${id}` });
-  const dm = { runCmd: async () => ({ stdout: '' }), fsMkdir: async () => { }, fsWrite: async () => { }, fsWriteStream: async () => { }, fsReadRange: async () => null, fsStat: async () => ({ stat: null }) };
+  const dm = { runCmd: async () => ({ stdout: '' }), fsMkdir: async () => { }, fsWrite: async () => { }, fsWriteStream: async () => { }, fsReadRange: async () => null, fsStat: async () => { throw new Error('ENOENT: no such file or directory'); } };
   const hosts = { deviceBounded: async () => dm };
   const CTXD = path.join(mp, 'ctx'), C = `the folder cache ${DIR_CACHE_STANDS} for ${DIR_CACHE_FOR}`;
   const sweep = async () => { const a = await mm._probeMountpoint(mp, P.attrMs, 'attr'); const l = a.health === 'ok' ? await mm._probeMountpoint(mp, P.listMs) : { health: 'skipped' }; return `ls -d ${a.health} (${a.ms} ms) · ls ${l.health}${l.ms !== undefined ? ` (${l.ms} ms)` : ''}`; };

@@ -92,8 +92,8 @@ try {
     fs.writeFileSync(path.join(remoteDir, 'a.md'), 'made up\n'); fs.writeFileSync(path.join(remoteDir, 'b.md'), 'also made up\n');
     const scriptOf = async (modPath) => { let s = null; try { await require(modPath).syncGroupCtxOverDevice({ hosts: { deviceBounded: async () => ({ runCmd: async (sh, args) => { s = args[1]; throw new Error('the scene stops here'); } }) }, hostId: 'h-made-up', group: { contextDir: local }, remoteDir }); } catch { } return s; };
     const live = await scriptOf(path.join(REPO, CS));
-    const n = run(live, NOC), b = run(live, BSD);
-    ok(!!live && lines(n.out).length === 2 && lines(n.out).every((l) => /^0\t[0-9a-f]{64}\t\.\/[ab]\.md$/.test(l)) && lines(b.out).every((l) => /^\d{9,}\t/.test(l)), `a stat without -c: two lines, the time 0; a BSD stat: the times read (${lines(b.out).map((l) => l.split('\t')[0]).join(', ')})`, { n, b });
+    const n = run(live, NOC), b = run(live, BSD), clock = /^VS-NOW\t\d{9,}$/, told = [n, b].every((r) => clock.test(lines(r.out)[0])); for (const r of [n, b]) r.out = lines(r.out).filter((l) => !clock.test(l)).join('\n');   // (its first line: that machine's own clock, 主开发 r19209)
+    ok(told && !!live && lines(n.out).length === 2 && lines(n.out).every((l) => /^0\t[0-9a-f]{64}\t\.\/[ab]\.md$/.test(l)) && lines(b.out).every((l) => /^\d{9,}\t/.test(l)), `a stat without -c: two lines, the time 0; a BSD stat: the times read (${lines(b.out).map((l) => l.split('\t')[0]).join(', ')})`, { n, b });
     if (PREMISE) { const T = anchored(src(CS), /    \/\/ 主开发 r6759 \(the stat forms\)[^\n]*\n[^\n]*\n    `vsmt\(\)\{[^\n]*\n/, '', 'the function'), T2 = anchored(T, '"$(vsmt "$f")"', '"$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null || echo 0)"', 'the column as taken'); const t = run(await scriptOf(MC.write(CS, T2, 'ctx-taken')), NOC); ok(lines(t.out).length > 2, `RED (the column as taken): ${lines(t.out).length} lines for two files — the file system's text in the inventory`, t); }   // stale-pins: kept
   }
   // ⑤ src/dir-slice-script.js (A DEVICE INPUT): a folder's files, their size and time

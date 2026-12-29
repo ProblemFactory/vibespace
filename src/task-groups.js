@@ -259,6 +259,7 @@ const READER_DOWN = new Set(['no-worker', 'no-idle-worker', 'no-reader']);
 // the reader restarting; the reader's own one-try refusal (`path-trying`: the first press on that path has not answered yet) is
 // the storage not answering in time — both the reader's, never a fact about the file
 const readerDownWhy = (f) => (!f || f.ok || f.pending ? null : f.noWorker === true ? 'restarting' : f.timedOut || f.code === 'timeout' || f.code === 'path-trying' ? 'slow' : READER_DOWN.has(f.code) ? 'restarting' : null);
+const LEFT_SHOWN = 8;   // how many of the files that a copy left as they are ride a group's wire (their number does too)
 const notesAt = (rows) => rows.findIndex((r) => !r.ref && r.tags && r.tags.includes('notes'));   // the row TC.notesDir goes by
 const NOT_READ_WORDS = { restarting: 'its reader is restarting', slow: 'its storage did not answer in time' };
 const KEPT_GOOD_MAX = 256;   // the folders whose last good listing is kept for a refused read (TaskGroupManager._keepGood)
@@ -3457,10 +3458,21 @@ class TaskGroupManager {
       ctx: rows.map((r) => ({ ...r, ...(r.tags ? { tags: [...r.tags] } : {}) })),
       ctxRes: res.map((x) => (x.ref ? { ref: true } : { abs: x.abs || null, kind: x.kind, via: x.via || null, ...(x.host ? { host: x.host } : {}), ...(x.kind === 'reading' && NOT_READ_WORDS[this._notReadOf(x.abs)] ? { why: this._notReadOf(x.abs) } : {}) })),   // B-422c: the page words a reader refusal
       folders: TC.discoverFolders(rows, res), contextDir: TC.notesDir(rows, res),
+      notesLeft: [...(this._notesLeft?.get(t.id) || [])].map(([host, files]) => ({ host, n: files.length, files: files.slice(0, LEFT_SHOWN) })),   // [] when none, as `left`
       ...this.visibilityOf(t.id),   // int346: lane grants-unify's outside visibility (rows of the grants store) rides this ONE wire shape
     };
   }
   view(id) { return this._view(this.get(id)); }
+  /** 主开发 r19209: WHICH FILES OF THE GROUP'S FOLDER A COPY TO ANOTHER MACHINE LEFT AS THEY ARE, on both sides, though they are not the same (src/ctx-sync.js `left`:
+   *  [{rel, why}]), of its last pass: the folder's row names them. Of this hub's life, never stored; the next pass says it anew */
+  noteLeft(id, host, files) {
+    const all = (this._notesLeft ||= new Map()), of = all.get(id) || new Map(), now = (files || []).map((x) => ({ rel: String(x.rel), why: String(x.why) })).sort((a, b) => (a.rel < b.rel ? -1 : 1));
+    if (JSON.stringify(of.get(host) || []) === JSON.stringify(now)) return false;
+    if (now.length) of.set(host, now); else of.delete(host); if (of.size) all.set(id, of); else all.delete(id);
+    if (this._has(id)) this._notify(id); return true;
+  }
+  /** …and of the copies that are still made (`<machine id>:<group id>`): what is said of another goes */
+  leftOnly(keys) { for (const [id, of] of [...(this._notesLeft || [])]) for (const host of [...of.keys()]) if (!keys.has(`${host}:${id}`)) this.noteLeft(id, host, []); }
 
   get(id) {
     const t = this._state.tasks[id];
