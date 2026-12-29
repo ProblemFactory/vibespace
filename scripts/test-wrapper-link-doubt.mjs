@@ -102,15 +102,15 @@ const RED_ALONG = red('along', [['const passedBy = (d) => d.said && d.passed ===
 const RED_BACK = red('back', [["if (f.by === 'unread' || f.by === 'exit') for (const it of", 'if (false) for (const it of']]);
 
 // ── the stand-in link: `out` is the program's output (the leg writes it), `in` what the program was given, `eaten` what the link swallowed, `err` what the link says beside its own words. The n-th link: `up.n` it has begun (in it: the names it was
-// given), `eats.n` it swallows, `quiet.n` it does not say its word (its first byte says that it stands: the ssh keeper gives its output first), `drop.n` it ends; `brief.n` it ends right behind its word; `down`: none begins ──
-const LINK = `const fs = require('fs'), d = process.env.LD_DIR, has = (f) => fs.existsSync(d + '/' + f), word = process.env.LD_WORD, at = { out: Number(process.argv[2]), err: 0 }; let took = 0, n = 0, said = false;
+// given), `eats.n` it swallows, `quiet.n` it does not say its word (its first byte says that it stands: the ssh keeper gives its output first), `drop.n` it ends; `brief.n` it ends right behind its word; `slow.n`: that file is there, and empty, till `named.n`; `down`: none begins ──
+const LINK = `const fs = require('fs'), d = process.env.LD_DIR, has = (f) => fs.existsSync(d + '/' + f), word = process.env.LD_WORD, at = { out: Number(process.argv[2]), err: 0 }; let took = 0, n = 0, said = false, late = false;
 const pour = (f, to) => { const b = fs.readFileSync(d + '/' + f); if (b.length > at[f]) { to.write(b.subarray(at[f])); at[f] = b.length; } };
 process.stdin.on('data', (x) => { took += x.length; fs.appendFileSync(d + (has('eats.' + n) ? '/eaten' : '/in'), x); }); process.stdin.on('end', () => process.exit(0));
 const t = setInterval(() => {
   if (!n) { if (has('down')) return; n = 1; while (has('up.' + n)) n++; }
   if (has('drop.' + n)) { clearInterval(t); process.stderr.write(/agentd/.test(word) ? '[agentd-attach] took ' + took + ' bytes of its input\\n' : '', () => process.exit(3)); return; }
   if (!said && word && !has('quiet.' + n)) { said = true; process.stderr.write(word + '\\n'); if (has('brief.' + n)) fs.writeFileSync(d + '/drop.' + n, ''); }
-  pour('out', process.stdout); pour('err', process.stderr); if (!has('up.' + n)) fs.writeFileSync(d + '/up.' + n, String(process.env.VIBESPACE_INPUT_NAMES));
+  pour('out', process.stdout); pour('err', process.stderr); if (late ? has('named.' + n) : !has('up.' + n)) { late = !late && has('slow.' + n); fs.writeFileSync(d + '/up.' + n, late ? '' : String(process.env.VIBESPACE_INPUT_NAMES)); }
 }, 5);`;
 const LINK_FILE = path.join(T, 'link.cjs'); fs.writeFileSync(LINK_FILE, LINK);   // a file, never `-e`: the wrapper lays its own flags behind the command
 const AGENT = '[agentd-attach] attached sid=x pid=1 existing=true offset=0', KEEPER = '[keeper] attached sid=x', MUTE = '', HASTY = ['ServerAliveInterval=0.05'];   // `HASTY`: a link that says nothing is taken for one of an older VibeSpace after 0.3 s, not after 90 (SILENT_MS)
@@ -142,7 +142,8 @@ const scene = async (wrapper, word, run, more = []) => {
     /** the program says these, and the wrapper has read them */
     says: async (...xs) => { const m = 'ld-' + ++marks; fs.appendFileSync(at('out'), xs.concat({ type: 'system', subtype: 'status', ld: m }).map((x) => J(x) + '\n').join('')); return until(() => recs.some((r) => r.ld === m)); },
     writes: (...xs) => fs.appendFileSync(at('out'), xs.map((x) => J(x) + '\n').join('')),
-    drops: async (n) => { S.mark('drop.' + n); return until(() => fs.existsSync(at('up.' + (n + 1)))); }, comes: (what, ms) => until(() => hand().includes(what), ms),
+    /** the n-th link goes, and the next one has begun: the names it was given can be read. (`by`: its file alone is there, the wait of before; a file is there before what is written in it) */
+    drops: async (n, by = 'name') => { const up = 'up.' + (n + 1); S.mark('drop.' + n); return until(() => (by === 'file' ? S.there(up) : text(up) !== '')); }, there: (n) => fs.existsSync(at(n)), comes: (what, ms) => until(() => hand().includes(what), ms),
   };
   f.idle = await until(() => recs.some((r) => r.state === 'idle')); Object.assign(f, await run(S));
   if (w.exitCode === null) f.probe = await S.gives('probe', J({ type: 'control_request', request_id: 'probe', request: { subtype: 'mcp_status' } }));   // whatever it was to give before this one has been given
@@ -212,8 +213,9 @@ const goalFirst = async (S) => { S.mark('eats.1'); S.raw({ type: 'set-goal', goa
 const goalAlone = (come = true) => async (S) => { S.mark('eats.1'); S.raw({ type: 'set-goal', goal: 'reach it' }); const set = await until(() => S.text('eaten').includes('/goal reach it')), again = await S.drops(1), over = await until(() => S.recs.some((r) => r.webui_unsent), come ? LONG : HOLD); return { set, again, ...(come ? { over } : {}) }; };
 const goal = (come = true) => async (S) => { S.mark('eats.1'); const eaten = await S.gives('a1', said('a1'), true); S.raw({ type: 'set-goal', goal: 'reach it' }); const set = await until(() => S.text('eaten').includes('/goal reach it')), again = await S.drops(1), m = await S.comes(MARKED('a1'), come ? LONG : HOLD); return { eaten, set, again, ...(come ? { marked: m } : {}) }; };
 /** …it says in time that it came: before its word, so before anything is given. `rode`: a tool result had come before the drop, and the model has only just spoken */
-const inTime = (rode) => async (S) => {
-  const f = await running(S); f.given = await S.gives('h1', said('h1', steer)); if (rode) f.rode = await S.says(TOOL); const n = Buffer.byteLength(S.text('in')); S.mark('quiet.2'); f.again = await S.drops(1);
+const inTime = (rode, { slow = false, by } = {}) => async (S) => {   // `slow`: the file of the next link is there a while before its names
+  if (slow) { S.mark('slow.2'); if (!by) until(() => S.there('up.2')).then(() => S.mark('named.2')); }
+  const f = await running(S); f.given = await S.gives('h1', said('h1', steer)); if (rode) f.rode = await S.says(TOOL); const n = Buffer.byteLength(S.text('in')); S.mark('quiet.2'); f.again = await S.drops(1, by);
   S.tells(`[agentd-attach] earlier input ${S.text('up.2').split(' ')[1]}: ${n} bytes arrived, ${n} taken`); f.told = await until(() => S.journal().includes(`${n} bytes arrived`)); S.clear('quiet.2'); f.stands = await until(() => S.journal().split(AGENT).length === 3); f.on = await S.says(...(rode ? [SPOKE] : [TOOL, SPOKE])); return f;
 };
 /** its turn has said these words and no running one; a message typed behind it is held; the link drops → did it go (`early`) before that turn's end? */
@@ -265,6 +267,7 @@ const PLAN = Object.entries({
   s16: [CW, KEEPER, stopLost()], r16: [RED_READ, KEEPER, stopLost(false)], r16b: [RED_HELD, KEEPER, stopLost()], s16l: [CW, KEEPER, stopLost(true, LATE)], r16l: [RED_WINDOW, KEEPER, stopLost(false, LATE)], s16r: [CW, KEEPER, stopLost(true, RODE)], r16r: [RED_RODE, KEEPER, stopLost(false, RODE)], s16k: [CW, KEEPER, then(stopLost(), keptAgain)], r16k: [RED_AGAIN, KEEPER, then(stopLost(), keptAgain)],
   s17: [CW, KEEPER, goal()], r17: [RED_OPENER, KEEPER, goal(false)], s17s: [CW, KEEPER, then(goal(), stopThen(LONG))], r17s: [RED_LAST, KEEPER, then(goal(), stopThen(HOLD))], s17f: [CW, KEEPER, then(goalFirst, stopThen(LONG))], r17f: [RED_LAST, KEEPER, then(goalFirst, stopThen(HOLD))], s17g: [CW, KEEPER, goalAlone()], r17g: [RED_LAST, KEEPER, goalAlone(false)],
   s18: [CW, AGENT, lateWord(), HASTY], r18: [RED_ANSWER, AGENT, lateWord(false), HASTY], s19: [CW, AGENT, owedTurn()], r19: [RED_OWED, AGENT, owedTurn(LONG)],
+  s20w: [CW, AGENT, inTime(false, { slow: true })], r20w: [CW, AGENT, inTime(false, { slow: true, by: 'file' })],
   s20: [CW, AGENT, inTime(false)], r20: [RED_COUNTED, AGENT, inTime(false)], s20r: [CW, AGENT, inTime(true)], r20r: [RED_PHASE, AGENT, inTime(true)], s21: [CW, KEEPER, spoke('c1', C1, COMPACTS, HOLD)], r21: [RED_FIRST, KEEPER, spoke('c1', C1, COMPACTS, LONG)], s21a: [CW, KEEPER, spoke('a1', said('a1'), ANSWERS, HOLD)], r21a: [RED_FIRST, KEEPER, spoke('a1', said('a1'), ANSWERS, LONG)], s21c: [CW_WAITS, KEEPER, compactsLate], r21c: [RED_COMPACT, KEEPER, compactsLate],
   s22: [CW, KEEPER, hooked(HOLD)], r22: [RED_HOOK, KEEPER, hooked(LONG)], s22q: [CW, KEEPER, stopNames(HOLD)], r22q: [RED_STILL, KEEPER, stopNames(LONG)], s23: [CW_SLOWER, KEEPER, twice], r23: [RED_DOWN, KEEPER, twice], s24: [CW, AGENT, lateNone, HASTY], r24: [RED_BACK, AGENT, lateNone, HASTY],
   s29: [CW_WAITS, KEEPER, handedIn({ eaten: true, mark: false, ms: 0, line: full('h1', steer) }, then(cleared(), (S) => over(S, 2).then((v) => ({ end: v }))))], r29: [RED_STAYS2, KEEPER, handedIn({ eaten: true, mark: false, ms: 0, line: full('h1', steer) }, then(cleared(), (S) => over(S, 2).then((v) => ({ end: v }))))],
@@ -343,6 +346,7 @@ ok(X.s17g.idle === 1 && X.s17g.hand === '' && X.r17g.idle === 0, '⑰ …a goal 
 ok(is(X.s18, `${MARKED('a1')}, own-turn a1 link`, 'a1') && is(X.r18, MARKED('a1'), 'a1'), '⑱ that machine says late that it came: the mark goes · RED: it stays', [brief(X.s18), brief(X.r18)]);
 ok(is(X.s19, 'handed h1, own-turn h1', 'm0,h1,c1') && X.s19.early === false && X.r19.early === true && X.r19.got === 'm0,h1,c1', '⑲ the turn it was handed into is over meanwhile, and the program names it as waiting: a command waits for its own turn · RED (not owed): it goes first', [X.s19.early, brief(X.s19), X.r19.early, brief(X.r19)]);
 ok(is(X.s20, 'handed h1, landed h1', 'm0,h1') && X.s20.bubble('h1') === 'steered' && is(X.r20, 'handed h1', 'm0,h1'), '⑳ that machine counts in time that it came: no mark, and it reads «Steered» with the next tool result · RED (the count tells nothing of it): «handed over» for good', [brief(X.s20), brief(X.r20)]);
+ok(is(X.s20w, 'handed h1, landed h1', 'm0,h1') && is(X.r20w, 'handed h1', 'm0,h1') && X.r20w.tail.some((l) => l.includes('earlier input undefined')), "⑳ …the scene itself, on a machine that is slow to write: it waits for the next link's names · RED (for their file alone, which is there before them): it asks for «undefined», and the count tells nothing", [brief(X.s20w), brief(X.r20w)]);
 ok(is(X.s20r, 'handed h1, landed h1', 'm0,h1') && is(X.r20r, 'handed h1', 'm0,h1'), "⑳ …at the model's next word, where a tool result had come before the drop · RED (that forgotten with the link): not yet", [brief(X.s20r), brief(X.r20r)]);
 ok(is(X.s21, '', 'c1,b1') && X.s21.early === false && is(X.s21a, '', 'a1,b1') && X.s21a.early === false, '㉑ a command whose compaction runs, and a message whose answer has begun, with no running word of the program: not marked, and what is held waits for the end of that turn', [brief(X.s21), brief(X.s21a)]);
 ok(X.r21.hand.startsWith(MARKED('c1')) && X.r21.early === true && X.r21a.hand.startsWith(MARKED('a1')) && X.r21a.early === true, 'RED ㉑ (its first word not heard): marked, and the held one goes into it, both', [brief(X.r21), brief(X.r21a)]);

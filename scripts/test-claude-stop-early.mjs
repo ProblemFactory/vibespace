@@ -58,7 +58,7 @@ const hookRuns = (r) => r.subtype === 'hook_started', isInit = (r) => r.subtype 
 const as = (rows, uuid, stop = 'person') => rows.map((r) => JSON.parse(J(r).replaceAll('CONVERSATION', init().session_id).replaceAll('MESSAGE', uuid).replaceAll('STOP', stop)));
 const STOP = (id = 'person') => ({ type: 'control_request', request_id: id, request: { subtype: 'interrupt' } }), answers = (S, id) => S.recs.filter((r) => r.type === 'control_response' && r.response.request_id === id).length;
 const box = (r) => (Array.isArray(r) ? r : r.recs).filter((x) => x.type === 'queue_dropped').flatMap((x) => (x.items || []).map((i) => i.msgId + (i.started ? ' begun' : '') + (i.attachments.length ? ' +' + i.attachments.map((a) => a.type).join() : '') + ':' + i.text)).join(' | ');
-const WORDS0 = 'm0 begun:the words of m0', next = async (S) => { S.raw(said('b1')); return S.has('in', 'b1', HOLD * 2); };
+const WORDS0 = 'm0 begun:the words of m0', next = async (S) => { S.raw(said('b1')); return S.has('in', 'b1'); };
 
 /** a message is typed, and stopped while the hook on it runs */
 const inHook = (group = 'inHook', line = said('m0'), uuid = U('m0')) => async (S) => {
@@ -92,7 +92,7 @@ const jumps = (word = true) => async (S) => {
   const [c, d] = [b.slice(0, 2), b.slice(3)]; f.first = await S.says(...as(c, U('m0'))); f.stop = await S.has('in', 'stop'); f.over = await S.says(...as([b[2]], U('m0'), (S.of('in', 'stop')[0] || {}).request_id || 'no stop'), ...as(d, U('m0'))); f.runs = await S.has('in', 'MESSAGE'); return f;
 };
 /** the turn that the jump's message opens is stopped in its hook, by the person */
-const jumpCut = async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = await goes(S), uuid = (S.of('in', 'MESSAGE')[0] || {}).uuid || 'no stamp'; f.hook = await S.says(...as(a, uuid)); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, uuid)); await until(() => S.back().length > 0, HOLD); f.next = await next(S); return f; };
+const jumpCut = async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = await goes(S), uuid = (S.of('in', 'MESSAGE')[0] || {}).uuid || 'no stamp'; f.hook = await S.says(...as(a, uuid)); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, uuid)); await until(() => S.back().length > 0, S.soon(HOLD)); f.next = await next(S); return f; };
 /** …given to a link that dies: nobody can say whether it arrived. It did, and is stopped in its hook */
 const doubted = async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.again = await S.drops(1); f.said = await until(() => S.recs.some((r) => r.state === 'unconfirmed')); f.hook = await S.says(...as(a, U('m0'))); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, U('m0'))); return f; };
 

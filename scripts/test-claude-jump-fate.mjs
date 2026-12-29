@@ -31,33 +31,33 @@ const RED = {
 };
 
 const lostThen = async (S) => { const f = await goes(S, true); S.raw(said('b1')); f.held = await until(() => S.recs.some((r) => r.type === 'queue_changed' && J(r).includes('"b1"'))); return Object.assign(f, await counts(S)); };
-const messageLost = async (S) => { const f = await lostThen(S); await S.has('in', 'MESSAGE', HOLD * 2); if (S.of('in', 'MESSAGE').length) Object.assign(f, await itsTurn(S)); f.next = await S.has('in', 'b1'); return f; };
-const messageUnknown = async (S) => { const f = await goes(S, true); S.raw(said('b1')); f.again = await S.drops(1); await until(() => S.told().includes('unsure'), HOLD * 2); f.next = await S.has('in', 'b1'); return f; };
+const messageLost = async (S) => { const f = await lostThen(S); await S.has('in', 'MESSAGE', S.soon(HOLD * 2)); if (S.of('in', 'MESSAGE').length) Object.assign(f, await itsTurn(S)); f.next = await S.has('in', 'b1'); return f; };
+const messageUnknown = async (S) => { const f = await goes(S, true); S.raw(said('b1')); f.again = await S.drops(1); await until(() => S.told().includes('unsure'), S.soon(HOLD * 2)); f.next = await S.has('in', 'b1'); return f; };
 const toldThen = async (S) => { const f = await goes(S, true); f.own = await S.says(...ITSELF); f.told = await until(() => S.told().includes('unsure')); Object.assign(f, await counts(S)); await S.has('in', 'MESSAGE', HOLD); return f; };
-const ownTurn = async (S) => { const f = await goes(S); f.own = await S.says(...ITSELF); await until(() => S.told().includes('unsure'), HOLD); return f; };
+const ownTurn = async (S) => { const f = await goes(S); f.own = await S.says(...ITSELF); await until(() => S.told().includes('unsure'), S.soon(HOLD)); return f; };
 const begun = async (S) => { const f = await goes(S); f.own = await S.says(state('running'), init(), { type: 'command_lifecycle', command_uuid: uuidOf(S), state: 'started' }, SPOKE, RESULT, state('idle')); f.gone = await gone(S); await sleep(HOLD); return f; };
 const life = (S, word) => ({ type: 'command_lifecycle', command_uuid: uuidOf(S), state: word }), TOOK = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'done' }] } };
 const SECOND = { ...FRAME, text: OTHER, jumpId: 'rec-2' };
 /** its queue has it, and the turn that runs there takes it in without a word (2.1.332 says «queued» of one written into a running turn). Then a second jump */
-const takenIn = async (S) => { const f = await goes(S); f.own = await S.says(state('running'), init(), life(S, 'queued'), TOOK, SPOKE, RESULT, state('idle')); await until(() => S.told().includes('unsure'), HOLD); S.raw(SECOND); await S.has('in', 'other', HOLD * 2); return f; };
+const takenIn = async (S) => { const f = await goes(S); f.own = await S.says(state('running'), init(), life(S, 'queued'), TOOK, SPOKE, RESULT, state('idle')); await until(() => S.told().includes('unsure'), S.soon(HOLD)); S.raw(SECOND); await S.has('in', 'other', S.soon(HOLD * 2)); return f; };
 /** …another turn begins right behind that one, before any word of it: `named`: its own is the one after */
 const behindAnother = (named) => async (S) => {
   const f = await goes(S); f.own = await S.says(state('running'), init(), life(S, 'queued'), SPOKE, RESULT, state('idle'), state('running'), init(), SPOKE); await sleep(HOLD); S.note = { meanwhile: S.told().join(), listed: S.listed() };
-  f.second = await S.says(RESULT, state('idle'), ...(named ? [state('running'), init(uuidOf(S)), SPOKE, RESULT, state('idle')] : [])); await until(() => S.told().includes('unsure'), HOLD); return f;
+  f.second = await S.says(RESULT, state('idle'), ...(named ? [state('running'), init(uuidOf(S)), SPOKE, RESULT, state('idle')] : [])); await until(() => S.told().includes('unsure'), named ? HOLD : S.soon(HOLD)); return f;
 };
 const endsWithin = async (S) => { const f = await goes(S); f.own = await S.says(state('running'), init(), life(S, 'queued'), SPOKE); S.writes({ type: '_remote_exit', code: 0 }); f.told = await until(() => /remote session exited on host/.test(S.journal())); S.mark('drop.1'); f.over = await S.ended(); return f; };
-const letGo = (word) => async (S) => { const f = await goes(S); S.raw(said('b1')); f.held = await until(() => S.recs.some((r) => r.type === 'queue_changed' && J(r).includes('"b1"'))); f.word = await S.says(life(S, 'queued'), life(S, word)); await until(() => S.told().length > 1, HOLD); await S.has('in', 'b1', HOLD * 2); return f; };
+const letGo = (word) => async (S) => { const f = await goes(S); S.raw(said('b1')); f.held = await until(() => S.recs.some((r) => r.type === 'queue_changed' && J(r).includes('"b1"'))); f.word = await S.says(life(S, 'queued'), life(S, word)); await until(() => S.told().length > 1, S.soon(HOLD)); await S.has('in', 'b1', S.soon(HOLD * 2)); return f; };
 const secondOne = async (S) => { const f = await asked(S); S.raw(SECOND); f.waits = await until(() => S.listed() === 2); f.stopped = await S.says(answer(S), STOPPED, state('idle')); f.goes = await S.has('in', 'MESSAGE'); f.own = await S.says(...ITSELF); f.other = await S.has('in', 'other'); return f; };
 /** the goal's clearing has gone before the message, and the link dies for longer than its bound before that is over */
 const goalOwed = async (S) => {
   const f = await running(S); f.goal = await S.says({ type: 'attachment', attachment: { type: 'goal_status', condition: 'ship it', met: false } }); S.raw(FRAME); f.asked = await S.has('in', 'stop'); f.stopped = await S.says(answer(S), STOPPED, state('idle')); f.clears = await S.has('in', 'clear');
-  S.mark('down'); S.mark('drop.1'); f.gone = await until(() => /reconnect #1/.test(S.journal())); await sleep(1800); S.writes(state('running'), init(), RESULT, state('idle')); S.clear('down'); f.again = await until(() => S.text('up.2') !== ''); await S.has('in', 'MESSAGE', HOLD * 2); return f;
+  S.mark('down'); S.mark('drop.1'); f.gone = await until(() => /reconnect #1/.test(S.journal())); await sleep(1800); S.writes(state('running'), init(), RESULT, state('idle')); S.clear('down'); f.again = await until(() => S.text('up.2') !== ''); await S.has('in', 'MESSAGE', S.soon(HOLD * 2)); return f;
 };
 
 const R = await all({
   goalOwed: () => scene(CW, goalOwed, { bound: 1000 }), goal: () => scene(RED.goal, goalOwed, { bound: 1000 }), messageLost: () => scene(CW, messageLost), typed: () => scene(RED.typed, messageLost),
   unknown: () => scene(CW, messageUnknown), silent: () => scene(RED.silent, messageUnknown), toldThen: () => scene(CW, toldThen), twice: () => scene(RED.twice, toldThen),
-  ownTurn: () => scene(CW, ownTurn), guess: () => scene(RED.guess, ownTurn), begun: () => scene(CW, begun), takenIn: () => scene(CW, takenIn),
+  ownTurn: () => scene(CW, ownTurn), heardLate: () => scene(CW, ownTurn, { late: true }), tooEarly: () => scene(CW, ownTurn, { late: true, early: true }), guess: () => scene(RED.guess, ownTurn), begun: () => scene(CW, begun), takenIn: () => scene(CW, takenIn),
   anyWord: () => scene(RED.named, takenIn), another: () => scene(CW, behindAnother(true)), first: () => scene(RED.first, behindAnother(true)), twoOver: () => scene(CW, behindAnother(false)),
   endsWithin: () => scene(CW, endsWithin), within: () => scene(RED.within, endsWithin), cancelled: () => scene(CW, letGo('cancelled')), discarded: () => scene(CW, letGo('discarded')),
   refused: () => scene(CW, letGo('refused')), unread: () => scene(RED.unread, letGo('discarded')), unreadToo: () => scene(RED.unread, letGo('refused')), opener: () => scene(RED.opener, letGo('cancelled')),
@@ -70,6 +70,7 @@ ok(is(R.unknown, 'm0 stop b1', 'runs,unsure', 'maybe'), '② nobody can say whet
 ok(R.silent.told === 'runs' && R.silent.back === '', '② RED (not said): it is nowhere, and nobody hears of it', show(R.silent));
 ok(is(R.toldThen, 'm0 stop', 'runs,unsure', 'maybe') && R.twice.given === 'm0 stop MESSAGE', '③ a count that comes behind that word: it is not given again · RED: it runs after its sender was told', { green: show(R.toldThen), red: show(R.twice) });
 ok(is(R.ownTurn, 'm0 stop MESSAGE', 'runs,unsure', 'maybe') && R.guess.told === 'runs' && R.guess.back === '', '④ a turn of that program\'s own begins and ends and the message is not named: said to be not known · RED (taken for read)', { green: show(R.ownTurn), red: show(R.guess) });
+ok(is(R.heardLate, 'm0 stop MESSAGE', 'runs,unsure', 'maybe') && R.tooEarly.told === 'runs,unsure' && R.tooEarly.listed === 1, '④ …the scene itself, where this reader is slow: the list without the message comes right behind that word, and is read before anything is judged · RED (looked at as soon as the program was given all): the list of before', { green: show(R.heardLate), red: show(R.tooEarly) });
 ok(is(R.begun, 'm0 stop MESSAGE', 'runs', ''), '④ …and where its queue names it as begun, that program has it', show(R.begun));
 ok(is(but(R.takenIn), 'm0 stop MESSAGE other', 'runs,unsure', 'maybe') && R.anyWord.told === 'runs' && R.anyWord.back === '' && R.anyWord.given === 'm0 stop MESSAGE' && R.anyWord.listed === 2, '④ its queue has it, and a turn of that program takes it in without a word: said to be not known, and the next jump goes · RED (any word of its queue names it): neither, for good', { green: show(R.takenIn), red: show(R.anyWord) });
 ok(is(R.another, 'm0 stop MESSAGE', 'runs', '') && R.another.note.meanwhile === 'runs' && R.another.note.listed === 1 && R.first.note.meanwhile === 'runs,unsure', '④ another turn begins at once: the message still waits there, and its own turn behind that one names it · RED (the first end decides): said to be not known while it waits', { green: show(R.another), red: show(R.first) });

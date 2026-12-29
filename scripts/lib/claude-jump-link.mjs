@@ -47,7 +47,7 @@ export const stage = (tag) => {
   const LINK_FILE = path.join(T, 'link.cjs'); fs.writeFileSync(LINK_FILE, LINK);
   let seq = 0;
   /** one conversation over such links → its scene's facts · `given`: what the program was given, by kind, in its order · `told`: the receiver's lines · `back`: what the hub is told of the message · `listed`: how often it stands in the last list */
-  const scene = async (wrapper, run, { word = AGENT, names = true, bound = 60000, here = false, again = false } = {}) => {   // `here`: the program runs on this machine, with no link between · `again`: the message `old` is known not to have been delivered, by its record and by the conversation's own file
+  const scene = async (wrapper, run, { word = AGENT, names = true, bound = 60000, here = false, again = false, late = false, early = false } = {}) => {   // `late`: this reader hears nothing behind the word «unsure» till the wrapper is gone; `early`: it looks before that · `here`: the program runs on this machine, with no link between · `again`: the message `old` is known not to have been delivered, by its record and by the conversation's own file
     const d = path.join(T, 's' + ++seq), f = {}; fs.mkdirSync(d); const at = (n) => path.join(d, n), text = (n) => { try { return fs.readFileSync(at(n), 'utf8'); } catch { return ''; } };
     fs.writeFileSync(at('err'), ''); fs.writeFileSync(at('out'), [state('running'), init(...(names ? [U('z0')] : [])), RESULT, state('idle')].map((x) => J(x) + '\n').join(''));
     if (again) {
@@ -56,25 +56,30 @@ export const stage = (tag) => {
       fs.writeFileSync(at('handed/' + CONV + '.json'), J({ v: 1, conv: CONV, frames: [{ msgId: 'old', cliUuid: U('old'), copy: J({ type: 'user', msgId: 'old', message: { role: 'user', content: [{ type: 'text', text: 'the words of old' }] } }), cli: null, state: 'undelivered', at: Date.parse(day), settledAt: Date.parse(day), via: 'exit' }] }));
     }
     const w = spawn(process.execPath, [wrapper, at('s.buf'), at('s.json'), process.execPath, LINK_FILE, here ? '0' : '__VS_OFFSET__'], { env: { ...CLEAN, ...(here ? {} : { VIBESPACE_REMOTE_SID: 'jt-' + seq }), LD_DIR: d, ...(again ? { CLAUDE_CONFIG_DIR: path.join(d, 'cfg') } : {}), LD_WORD: here ? '' : word, CLAUDE_WEBUI_JUMP_STOP_MS: String(bound) }, stdio: ['pipe', 'pipe', 'pipe'] });
-    kids.add(w); const recs = [], ended = new Promise((r) => w.on('close', r)); let part = '', marks = 0;
-    w.stdout.on('data', (x) => { part += x; for (let i; (i = part.indexOf('\n')) >= 0; part = part.slice(i + 1)) { try { recs.push(JSON.parse(part.slice(0, i))); } catch { } } }); w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
+    kids.add(w); const recs = []; let part = '', marks = 0, kept = null;
+    const hears = (l) => { if (kept) { kept.push(l); return; } try { recs.push(JSON.parse(l)); } catch { return; } if (late && recs.at(-1).jump?.unsure) { kept = []; late = false; } };
+    const ended = new Promise((r) => w.on('close', () => { const rest = kept || []; kept = null; rest.forEach(hears); r(); }));   // (its pipe is read to the end by then)
+    w.stdout.on('data', (x) => { part += x; for (let i; (i = part.indexOf('\n')) >= 0; part = part.slice(i + 1)) hears(part.slice(0, i)); }); w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
     const lines = (file) => text(file).split('\n').slice(0, -1).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
     const kind = (o) => (o.webui_msg_id ? o.webui_msg_id : o.webui_origin === 'jump' ? ({ [WORDS]: 'message', [OTHER]: 'other', '/goal clear': 'clear' }[o.message.content[0].text] || 'MESSAGE') : /^vs-jump-\d/.test(o.request_id) ? 'stop' : o.request_id);   // `MESSAGE`: with the line that says that a turn was stopped for it
     const over = () => w.exitCode !== null || w.signalCode !== null;
     const S = {
+      /** WHAT MUST COME IS WAITED FOR as long as it takes, in the wrapper itself; a copy with a fault, where it never comes, is given a moment. (`itself`: which of the two this scene has) */
+      itself: wrapper === CW, soon: (ms) => (wrapper === CW ? LONG : ms),
       recs, text, journal: () => text('chat-wrapper.log'), tells: (l) => fs.appendFileSync(at('err'), l + '\n'), mark: (n) => fs.writeFileSync(at(n), ''), clear: (n) => fs.unlinkSync(at(n)), ended: () => until(over), signal: (s) => w.kill(s),
       raw: (o) => w.stdin.write((typeof o === 'string' ? o : J(o)) + '\n'), of: (file, k) => lines(file).filter((o) => kind(o) === k), has: (file, k, ms) => until(() => S.of(file, k).length > 0, ms), kinds: (file) => lines(file).map(kind),
       says: async (...xs) => { const m = 'jt-' + ++marks; fs.appendFileSync(at('out'), xs.concat({ type: 'system', subtype: 'status', ld: m }).map((x) => J(x) + '\n').join('')); return until(() => recs.some((r) => r.ld === m)); },
       writes: (...xs) => fs.appendFileSync(at('out'), xs.map((x) => J(x) + '\n').join('')),
-      drops: async (n) => { S.mark('drop.' + n); return until(() => fs.existsSync(at('up.' + (n + 1)))); },
+      drops: async (n) => { S.mark('drop.' + n); return until(() => text('up.' + (n + 1)) !== ''); },   // (its names, not their file, which is there before them: test-wrapper-link-doubt ⑳)
       rows: () => (recs.findLast((r) => r.type === 'queue_changed') || { items: [] }).items.filter((x) => x.kind === 'peer'), listed: () => S.rows().length, caps: () => { try { return JSON.parse(text('s.json')).caps.jumpLevels || null; } catch { return null; } },
       told: () => recs.filter((r) => r.type === 'jump_notice').map((r) => r.jump.lost || (r.jump.unsure ? 'unsure' : 'runs')), back: () => recs.filter((r) => r.type === 'peer_result' && r.ok === false).map((r) => (r.maybe ? 'maybe' : r.mode || 'back') + (r.text === WORDS ? '' : ' (other words)')),
     };
     f.up = await until(() => recs.some((r) => r.state === 'idle')) && (here || await until(() => S.journal().includes('attached sid='))); if (names && !here && word === AGENT) f.served = await until(() => J(S.caps()) === '["now"]');
     Object.assign(f, await run(S));
     if (!over()) { S.raw({ type: 'control_request', request_id: 'probe', request: { subtype: 'mcp_status' } }); f.probe = await S.has('in', 'probe'); }   // whatever it was to give before this one has been given
-    const out = { f, given: S.kinds('in').filter((k) => k !== 'probe').join(' '), told: S.told().join(), back: S.back().join(), listed: S.listed(), box: recs.filter((r) => r.type === 'queue_dropped').flatMap((r) => (r.items || []).map((x) => x.msgId)).join(), recs, note: S.note, tail: S.journal().split('\n').filter((l) => /jump|input |link|exited/.test(l)).slice(-7).map((l) => l.slice(25, 210)) };
-    if (!over()) w.kill('SIGKILL'); await ended; return out;
+    /** WHAT IT SAID, once it is gone: the probe proves what the program was given (a file), and not that its last lines were read here (a pipe): one that is slow to read missed the list that comes behind «unsure» */
+    const look = () => ({ f, given: S.kinds('in').filter((k) => k !== 'probe').join(' '), told: S.told().join(), back: S.back().join(), listed: S.listed(), box: recs.filter((r) => r.type === 'queue_dropped').flatMap((r) => (r.items || []).map((x) => x.msgId)).join(), recs, note: S.note, tail: S.journal().split('\n').filter((l) => /jump|input |link|exited/.test(l)).slice(-7).map((l) => l.slice(25, 210)) }), before = early ? look() : null;
+    if (!over()) w.kill('SIGKILL'); await ended; return before || look();
   };
   return { CW, red, scene };
 };
