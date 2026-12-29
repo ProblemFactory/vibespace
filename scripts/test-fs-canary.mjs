@@ -8,6 +8,7 @@
 //   §3 a SLOW POOL is still seen: the shared libuv pool saturated from the main thread → srv-fs-canary-ms; past the
 //      deadline three times → the wedged event + the health-sweep kick
 //   §4 a probe that gets no answer (the SafeFs backstop) is said and counted, never a strike
+//      and only ONE look stands there, however long it lasts (row B-e5ba); RED: one more at each probe
 //   §5 CONTROL (scripts/mutant-copy.mjs, never src/): the stat timed on the main thread again → §2's blocked loop
 //      reads as a slow mount; the copies census
 //   §6 pins: server.js runs the canary through createFsCanary and no main-thread stat remains; the probe is the pool's
@@ -198,6 +199,24 @@ const M = mutantCopies('fs-canary', REPO);
   for (const row of copiesCensus(M.files, M.dir, REPO)) ok(verdictOf(row.pass), row.name + (row.pass ? '' : ' — ' + row.detail));
 }
 H.c.close();
+
+console.log('§5b one look at a disk that is away, however long it lasts (row B-e5ba)');
+{
+  // the probe's own script, its disk in the leg's hand: three probes run out while the first look is still out; it comes back, and the next probe looks for itself
+  const REL = 'src/server/fs-canary-worker.js', TEXT = fs.readFileSync(path.join(REPO, REL), 'utf8'), real = fs.promises.stat;
+  const play = async (Mod) => {
+    const begun = []; fs.promises.stat = () => new Promise((res) => { begun.push(res); });
+    try {
+      const away = []; for (let i = 0; i < 3; i++) away.push((await Mod.runOp('probe', { path: FILE, deadlineMs: 20 })).result.timedOut);
+      const stood = begun.length; for (const res of begun) res({});
+      const next = Mod.runOp('probe', { path: FILE, deadlineMs: 60e3 }); for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+      const own = begun.length - stood; begun[begun.length - 1]({}); const r = (await next).result; return { away, stood, own, back: r.ok && !r.timedOut };
+    } finally { fs.promises.stat = real; }
+  };
+  const one = await play(require(path.join(REPO, REL))), red = await play(M.load(REL, editAnchor(TEXT, 'if (out) { out.then(look); return; }', '', REL), 'one-more-each-time'));
+  ok(one.away.join() === 'true,true,true' && one.stood === 1 && one.own === 1 && one.back === true, `three probes ran out and each says so, ONE look stood there; it came back, and the next probe looked for itself (${JSON.stringify(one)})`);
+  ok(red.stood === 3, `RED (a look at each probe): ${red.stood} stand there after three, and one more every ten seconds, until the hub has no thread left`);
+}
 
 console.log('§6 pins');
 {

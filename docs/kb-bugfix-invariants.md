@@ -2,7 +2,7 @@
 
 ## INDEX (one line per incident; essays below)
 - (2026-12-28) A LONG FIRST MESSAGE DID NOT REACH A NEW CHAT, and a short one stood there twice (row B-fea9): written before the terminals in front of the program were raw. 不变量 = nothing is written before the reader has said that it reads ⇒ «BEFORE IT READ»
-- (2026-12-28) A DRIVE THAT WENT AWAY TOOK EVERY THREAD OF THE HUB, one quiet conversation at a time (row B-e5ba): a bound ended the wait, not the call, and the clock asked again. 不变量 = who asks a file by a clock has one look out, however long it takes ⇒ kb-file-structure «THE DEAD-BRIDGE WATCH»
+- (2026-12-28) A DRIVE THAT WENT AWAY TOOK EVERY THREAD OF THE HUB (row B-e5ba): a bound ended the wait, not the call, and the clock asked again; the hub's own check did too (12-29). 不变量 = who asks a file by a clock has one look out, however long it takes ⇒ kb-file-structure «THE DEAD-BRIDGE WATCH»
 - (2026-12-28) A RESTART THAT WAITED CUT THE TURN SOMEBODY BEGAN MEANWHILE (主开发 r18879), in every pool. 不变量 = what is kept and asked again keeps the turn it saw, and gives way to one that began since ⇒ «CUT THE TURN SOMEBODY BEGAN»
 - (2026-12-27) AN AGENT BROWSER CLOSED AND OPENED AGAIN AT ONCE STAYED EMPTY FOR GOOD, and Restart was refused as «answering» (row B-a756). 不变量 = nothing reaches a driver on its way out; one that lives with no browser is ended once, by number and start ⇒ «STAYED EMPTY FOR GOOD»
 - (2026-12-28) HINTS BESIDE A CHAT'S BOX THAT NOBODY COULD CLOSE (row B-5e94): five of them stood for good, or came back with a reload. 不变量 = a hint has an end: a ✕ the hub remembers for every page, and it is old by itself once what it speaks of is over ⇒ «THAT NOBODY COULD CLOSE»

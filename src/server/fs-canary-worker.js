@@ -8,6 +8,9 @@
 const fs = require('fs');
 let isMainThread = true;
 try { ({ isMainThread } = require('worker_threads')); } catch { }
+/** the look that has not come back: where the drive that holds the install is away a look stands in one of the hub's 32 file threads until it is back, and one more every ten seconds
+ *  had taken all of them after five minutes (row B-e5ba). So a look begins when the one before it has come back; a probe whose turn does not come in time is a strike all the same */
+let out = null;
 
 function runOp(op, payload) {
   if (op !== 'probe') throw new Error('unknown canary op: ' + op);
@@ -23,7 +26,12 @@ function runOp(op, payload) {
       resolve({ result: { startAt, doneAt, fsMs: doneAt - startAt, timedOut, ok, where } });
     };
     const timer = setTimeout(() => finish(true, false), deadlineMs);
-    fs.promises.stat(p).then(() => finish(false, true), () => finish(false, false));
+    const look = () => {
+      if (done) return;
+      if (out) { out.then(look); return; }
+      const mine = out = fs.promises.stat(p).then(() => true, () => false).then((ok) => { if (out === mine) out = null; finish(false, ok); });
+    };
+    look();
   });
 }
 

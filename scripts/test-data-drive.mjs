@@ -12,6 +12,7 @@
 //     cache, and where it is only slow (the new build comes with the next page). RED: the three copies without those
 //   ④ the static door serves them so (src/server/static-public.js), and asks nothing of the disk on the hub's thread; RED CONTROL: the release's door; and a question under the hub's own roads
 //     (/api, /dav, /proxy) is no file: it comes to its route without a look at the disk
+//   ⑦ what the end of a page's connection asks for is read as the connection begins (src/ws-handler.js). RED: the line outside the connection, where a join of two changes had laid it
 // The clocks are handed in, the disk is in the leg's hand; no leg waits for a real minute.
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { mutantCopies } from './mutant-copy.mjs';
@@ -319,6 +320,16 @@ console.log('⑥ THE DOORS A PAGE ASKS FOR ONCE');
   const forgot = await doors({ app: anchored(anchored(APP, '      if (!this._vncAvailable) this._probeVncAvailability();   // the doors', '      // the doors', 'the desktop is not asked again'), '      try { this._probeDesktopApps?.(); } catch { }\n', '', 'nor the apps') });
   ok(forgot.back === 'desktop hidden, apps not known, no button', 'RED CONTROL: two that are not among what a page asks again: gone until the next load', forgot);
   ok(/if \(noteDataDrive\(msg\)\) this\._askAgain\?\.\(\);/.test(APP), 'the drive\'s return is what asks again');
+}
+
+console.log('⑦ WHAT THE END OF A PAGE\'S CONNECTION ASKS FOR IS READ AT ITS BEGIN');
+{
+  // a page is reloaded while the drive with VibeSpace is away: the old page's connection ends, and a part of the program read for the first time then holds the hub until the drive is back
+  const WH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8'), named = (t) => [...new Set([...t.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]))], AT = "  wss.on('connection', (ws, req) => {\n", END = "    ws.on('close', () => {\n";
+  const late = (t) => { const [a, b, c] = [t.indexOf(AT), t.indexOf("    ws.on('message', async (raw) => {\n"), t.indexOf(END)]; if (!(a > 0 && b > a && c > b)) return ['the begin and the end of a connection were not found']; const known = new Set([...named(t.slice(a, b)), ...named(t.split('\n').filter((l) => /^const /.test(l)).join('\n'))]); return named(t.slice(c, t.indexOf('\n    });\n', c))).filter((m) => !known.has(m)); };
+  const LINE = (/^ {4}try \{ require\('\.\/server\/claude-signin\.js'\);.*\n/m.exec(WH) || [''])[0], before = anchored(anchored(WH, LINE, '', 'the line goes'), AT, LINE + AT, 'read as the hub starts its door');
+  ok(late(WH).length === 0 && named(WH.slice(WH.indexOf(END))).length > 0, 'each part its end asks for was read as it began, or as the hub started', late(WH));
+  ok(J(late(before)) === J(['./server/claude-signin.js', './server/interactive-door.js']), 'RED CONTROL: the same line outside the connection, where it stood after a join of two changes (主开发 r19338): two parts are read at its end', late(before));
 }
 clearInterval(up);
 report();
