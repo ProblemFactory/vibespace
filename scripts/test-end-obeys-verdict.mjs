@@ -594,7 +594,7 @@ console.log('⑤ the words and the census of stopReason readers');
   const BAN = /\b(sleep|asleep|hibernat\w*|suspend\w*|paus\w*)\b|睡眠|休眠|挂起|暂停|スリープ|休止/i;
   ok(![a, p, '{time} 由「{name}」终止。', '{time} 手动终止。', '{time} に「{name}」が終了しました。', '{time} に手動で終了しました。'].some((w) => BAN.test(w)), 'the words never say sleep');
   // the census: every src file that reads a SESSION's stopReason is a row; the model's own stop reason is another meaning
-  const SESSION_READERS = ['src/server/boot-restore.js', 'src/sessions-assemble.js' /* int411 moved the kept-stopped merge out of src/routes/sessions.js (B-891e) */, 'src/lib/stopped-why.js', 'src/lib/session-card.js', 'src/lib/chat-view.js', 'src/server/conversation-facts.js', 'src/lib/layout.js',
+  const SESSION_READERS = ['src/server/boot-restore.js', 'src/sessions-assemble.js' /* int411 moved the kept-stopped merge out of src/routes/sessions.js (B-891e) */, 'src/lib/stopped-why.js', 'src/lib/session-card.js', 'src/lib/sidebar-status.js' /* 主开发 r19525: a card whose reason is another one has the list drawn whole */, 'src/lib/chat-view.js', 'src/server/conversation-facts.js', 'src/lib/layout.js',
     // the manager design's piece 7: how an ENDED conversation ended, read through piece 4's reader (resume-line keptFacts hands it) by the delivery's gate
     'src/server/resume-line.js', 'src/delivery-wake.js', 'src/server/delivery-wake.js',
     // B-882d's wider gap (主开发 r9147 (7)): the teardown reads the kept record's reason to say the list once it LANDED (an end by itself)

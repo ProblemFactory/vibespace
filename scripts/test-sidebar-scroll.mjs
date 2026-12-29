@@ -297,7 +297,7 @@ const WORDS = `(async () => {
   const rows = Array.from({ length: N }, (_, i) => ({ sessionId: 'w-' + i, backendSessionId: 'w-' + i, claudeSessionId: 'w-' + i, backend: 'claude', agentKind: 'primary', status: i < 40 ? 'live' : 'stopped', webuiId: i < 40 ? 'cw-w' + i : null, webuiMode: 'chat', cwd: '/tmp/words-' + (i % 6), name: 'words ' + i, startedAt: now - i * 60e3 }));
   const key = (i) => sb._getSessionStateKey(rows[i]), all = {};
   out.ready = await until(() => sb._statusMark && sb._statusMark.loaded && sb._tasksLoaded);   // the page's own first questions are answered: no late answer lands on the scene
-  sb._merge = () => { sb._allSessions = rows; }; sb._pushUserState = () => {}; sb.app.syncSessionIdentity = () => {};
+  let list = rows; sb._merge = () => { sb._allSessions = list; }; sb._pushUserState = () => {}; sb.app.syncSessionIdentity = () => {};
   sb._tasks = [{ id: 'T-words', title: 'Words', createdAt: 1, sessions: rows.map((r, i) => key(i)), folders: [] }]; sb._fetchTasks = () => {}; sb._fetchStatuses = () => {};
   let draws = 0; const draw = sb._render; sb._render = function (...a) { draws++; return draw.apply(this, a); };
   let past = [{ at: now, state: 'working', reason: 'the first word', setBy: 'agent' }], asked = 0; const f0 = window.fetch; window.fetch = (u, ...a) => (String(u).startsWith('/api/session-status/history') ? (asked++, Promise.resolve(new Response(JSON.stringify({ history: past }), { headers: { 'Content-Type': 'application/json' } }))) : f0(u, ...a));
@@ -320,8 +320,19 @@ const WORDS = `(async () => {
   sb._expandedCardId = 'w-7'; sb._render(); await pics(); await until(() => card(7)?.querySelector('.session-history-list'));
   { const c = card(7), text = () => c.querySelector('.session-detail-steps').textContent, n = asked, first = text(); past = [...past, { at: now + 1, state: 'review', reason: 'the second word', setBy: 'agent' }];
     const r = await watch(() => say({ [key(7)]: rec('review', 'the second word') })); await until(() => /the second word/.test(text())); const then = text(), mark = /the second word/.test(c.textContent.replace(then, ''));
-    past = [{ at: now + 2, state: null, cleared: true, setBy: 'user' }]; const r2 = await watch(() => { say({}, [{ key: key(7), ats: [now] }]); }); await until(() => !/the first word/.test(text())); out.open = { cards: r.cards + r2.cards, draws: r.draws + r2.draws, same: card(7) === c, first: /the first word/.test(first), then: /the second word/.test(then), mark, cleared: !/word/.test(text()), asked: asked - n }; }
+    const same = card(7) === c, steps = () => card(7).querySelector('.session-detail-steps').textContent; let gone = false; past = [{ at: now + 2, state: 'done', reason: 'what is left', setBy: 'user' }];
+    const r2 = await watch(() => { say({}, [{ key: key(7), ats: [now] }]); gone = !/the first word/.test(sb.listEl.textContent); }); await until(() => /what is left/.test(steps())); out.open = { cards: r.cards, draws: r.draws, same, first: /the first word/.test(first), then: /the second word/.test(then), mark, gone, drew: r2.draws, left: steps(), asked: asked - n }; }
   sb._expandedCardId = null; for (const k of Object.keys(all)) delete all[k];
+  // what came along with a word while it was a whole draw (主开发 r19525): a list of the hub came since, and nothing in it asks for a draw: other steps, another account, a newer record. Behind the next word of somebody else the list is as a whole draw makes it
+  const whole = () => [...sb.listEl.querySelectorAll('.session-item-card')].filter((c) => c._sessionId).map((c) => [c._sessionId, c.dataset.urgency || '', c.innerHTML.replace(/ style="[^"]*"/g, '').replace(/>\\s+</g, '><').trim()].join(' ')), pill = () => card(2)?.querySelector('.session-todo-pill')?.textContent.trim() || '';
+  const along = async (tab, view, from, k) => {
+    sb._sessionStatuses = {}; for (const x of Object.keys(all)) delete all[x]; list = rows; Object.assign(rows[2], { todo: { done: 3, total: 5, current: 'write it' } }); Object.assign(rows[8], { todo: { done: 1, total: 2 } }); Object.assign(rows[4], { auth: { source: 'subscription', name: 'Anna' } }); Object.assign(rows[30], { startedAt: now - 30 * 60e3 });
+    await go(tab, view); await until(() => order().length >= from); const d = draws, was = order(), p0 = pill();
+    list = rows.map((r, i) => ({ ...r, ...({ 2: { todo: { done: 4, total: 5, current: 'run the tests' } }, 8: { todo: { done: 2, total: 2 } }, 4: { auth: { source: 'subscription', name: 'Berta' } }, 6: { auth: { source: 'api-key', name: 'Key ' + k } }, 30: { startedAt: now + k } })[i] })); sb._mergeAndRender(); await pics();
+    const came = draws - d, r = await watch(() => say({ [key(3)]: rec('review', 'look at it') })), is = whole(), at = order(), p1 = pill(); sb._render(); await pics(6); await until(() => order().length >= at.length); const want = whole(), odd = is.findIndex((x, i) => x !== want[i]);
+    return { ...r, came, pills: [p0, p1], turned: at.join() !== was.join(), as: is.length === want.length && odd < 0, odd: odd < 0 ? null : [is[odd].slice(0, 1200), want[odd].slice(0, 1200)] };
+  };
+  out.along = [await along('folders', null, 60, 1000), await along('tasks', 'groups', N, 2000)]; list = rows; for (const x of Object.keys(all)) delete all[x];
   // the board of the groups: the count at the group's head, and the card's place among the 190
   sb._sessionStatuses = {}; await go('tasks', 'groups'); await until(() => order().length >= N); { const head = () => sb.listEl.querySelector('.task-board-item .task-attn-badge')?.textContent || '', was = card(9), at = order(), h0 = head(), r = await watch(() => say({ [key(9)]: rec('blocked', 'the key is missing') }), () => ({ ...of(9), same: card(9) === was, head: [h0, head()] })); await watch(() => say({ [key(12)]: rec('blocked', 'this too') })); const is = order(); out.board = { ...r, two: head(), first: is.slice(0, 2), rest: is.slice(2).join() === at.filter((x) => x !== 'w-9' && x !== 'w-12').join(), n: is.length }; }
   // the flat list under a filter: one that comes in draws it, a word that leaves everybody where they are does not
@@ -337,7 +348,9 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   folder: W.ready && W.drawn > 60 && quiet(W.folder) && W.folder.same && /blocked !/.test(W.folder.says) && /the key is missing/.test(W.folder.tip) && W.folder.colour === 'high',
   back: quiet(W.back) && /review/.test(W.back.before.says) && W.back.says === '' && W.back.colour === '',
   three: quiet(W.three) && /three/.test(W.three.five) && /done/.test(W.three.six),
-  open: W.open.cards === 0 && W.open.draws === 0 && W.open.same && W.open.first && W.open.then && W.open.mark && W.open.cleared && W.open.asked === 2,
+  open: W.open.cards === 0 && W.open.draws === 0 && W.open.same && W.open.first && W.open.then && W.open.mark,
+  clear: W.open.gone && W.open.drew >= 1 && /what is left/.test(W.open.left) && !/first word|second word/.test(W.open.left),
+  along: W.along.every((a) => quiet(a) && a.came === 0 && J(a.pills) === J(['3/5', '4/5']) && a.turned && a.as),
   board: W.board.n === 190 && quiet(W.board) && W.board.same && J(W.board.head) === J(['', '⚠ 1']) && W.board.two === '⚠ 2' && J([...W.board.first].sort()) === J(['w-12', 'w-9']) && W.board.rest,
   filter: W.filter.none && W.filter.came && J(W.filter.n) === J([0, 1, 2]) && W.filter.draws[0] >= 1 && W.filter.draws[1] >= 1 && W.filter.draws[2] === 0 && W.filter.cards === 0 && /and why/.test(W.filter.tip),
   blinks: quiet(W.blinks) && W.blinks.same && W.blinks.says !== W.blinks.rested && W.blinks.over === W.blinks.rested && W.blinks.rested !== '',
@@ -349,7 +362,9 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   check(`r19458: a status word of one of 190 is written on its card (${W.drawn} drawn): no card is replaced, ${W.folder.made} elements are new; the chip, its hover and the card's colour say it`, L.folder, J([W.drawn, W.folder]));
   check('r19458: a word that is taken back leaves the card without one', L.back, J(W.back));
   check('r19458: three words at once are one picture', L.three, J(W.three));
-  check('r19458: the card that is open keeps standing; its Mark line and its history follow, and what was cleared is gone', L.open, J(W.open));
+  check('r19458: the card that is open keeps standing; its Mark line and its history follow', L.open, J(W.open));
+  check('r19525: what was cleared from a history is off the page in the same act, and the history is read again', L.clear, J(W.open));
+  check(`r19525: the steps, the account and the time of a record that came since are on the cards behind the next word of anybody, and the list is what a whole draw makes of it, ${W.along.map((a) => a.made).join(' and ')} elements new`, L.along, J(W.along));
   check('r19458: in a group the card goes to the place its word gives it, alone, and the count at the group\'s head follows', L.board, J(W.board));
   check('r19458: under a state filter one that comes in draws the list, also the first one of all; any other word does not', L.filter, J(W.filter));
   check('r19458: a window that blinks for the person is said on its card at once, and taken back, and the list stands', L.blinks, J(W.blinks));

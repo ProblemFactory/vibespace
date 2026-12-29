@@ -721,7 +721,7 @@ export function installSidebarWorkbench(Sidebar) {
         (this.isStarred(b) - this.isStarred(a))
         || String(a.cwd || '').localeCompare(String(b.cwd || ''))
         || (b.startedAt || 0) - (a.startedAt || 0);
-      live.sort(byStarThenProject);
+      live.sort(byStarThenProject); this._ordered?.(this.listEl, live, { sort: (a) => a.sort(byStarThenProject) });   // (no order of the status: the time of their records, at the next word: sidebar-status.js)
       recent.sort((a, b) => (this.isStarred(b) - this.isStarred(a)) || (b.startedAt || 0) - (a.startedAt || 0));
       history.sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
 

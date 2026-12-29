@@ -875,7 +875,7 @@ export function installUserTodos(app) {
   const paintMark = (el) => {
     const m = markOf(el._utRow);
     el.hidden = !m.n;
-    if (!m.n) { if (el.firstChild) el.replaceChildren(); el.dataset.n = '0'; delete el.dataset.id; return; }
+    if (!m.n) { if (el.firstChild) el.replaceChildren(); el.dataset.n = '0'; delete el.dataset.id; el._utLine = ''; el.removeAttribute('title'); el.removeAttribute('aria-label'); return; }
     const head = t('needs you · {n}', { n: m.n });
     const line = firstLine(wordsOf(m.newest)); // TEXT — an agent's words (a cleared item reads the cleared sentence)
     if (el.dataset.n !== String(m.n) || el.dataset.id !== m.newest.id || el._utLine !== line) {
@@ -884,7 +884,8 @@ export function installUserTodos(app) {
       el.dataset.n = String(m.n); el.dataset.id = m.newest.id; el._utLine = line;
     }
     const title = t('Open the {n} open items of this conversation in the For-you window', { n: m.n });
-    if (el.title !== title) { el.title = title; el.setAttribute('aria-label', head + ' · ' + line); }
+    if (el.title !== title) el.title = title;
+    const says = head + ' · ' + line; if (el.getAttribute('aria-label') !== says) el.setAttribute('aria-label', says);   // (the newest question's words: they move, or are cleared, while the count stands; no whole draw of the list makes the mark anew for it, 主开发 r19458)
   };
   app.sessionAsks = {
     /** How many open items this sidebar row's session holds (THE honest count — the column ranks those rows first). */

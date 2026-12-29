@@ -46,7 +46,7 @@ export function paintStateChip(card, s, state) {
   // still raise it. data-urgency drives the card background color.
   const urg = st?.urgency || (dstate ? 'normal' : null);
   if (urg && dstate) card.dataset.urgency = urg; else delete card.dataset.urgency;
-  if (!dstate) stateChip.style.display = 'none';   // (its word was taken back)
+  if (!dstate) { stateChip.style.display = 'none'; stateChip.textContent = ''; delete stateChip.dataset.tip; stateChip.className = 'sess-state-chip'; stateChip.onclick = null; }   // (its word was taken back, and the reason with it)
   if (dstate) {
     const meta = SESSION_STATE_META[dstate] || TERMINAL_STATE_META[dstate] || { label: dstate || tr('status'), color: 'var(--text-dim)' };
     const mark = SESSION_URGENCY_META[st?.urgency]?.mark || '';
@@ -345,6 +345,38 @@ export function rowContext(app, s) {
   const state = app.sidebar, customName = state.getCustomName(s), originalName = sessionDisplayName(s, '');
   return { app, state, settings: app.settings, s, displayName: customName || originalName, customName, originalName, onRename: (x, name) => state.renameSession(x, name), agentOpts: agentOptsOf(s), heldBy: heldAccountOfRow(app, s) };
 }
+/** the mark of what it is billed to → html, '' where it has none */
+function billMark(s) {
+  // Billing identity: EVERY API-billed session gets the amber key —
+  // whether via an env key OR a console global login at spawn — so
+  // sessions that keep burning API money after a subscription
+  // re-login stay visible. Subscription = quiet (no badge).
+  const a = s.auth;
+  if (!a) return '';
+  // A NAMED subscription account shows which one it bills (so you never
+  // burn the wrong plan); the plain CLI global login stays quiet.
+  if (a.source === 'subscription') {
+    if (!a.name) return '';
+    // Compact: crown SVG + just the first character of the name (full
+    // name in the tooltip). No emoji.
+    const CROWN = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12.5h11M3 12.5L2 4.5l3.2 2.6L8 3l2.8 4.1L14 4.5l-1 8z"/></svg>';
+    const first = [...String(a.name)][0] || '';
+    return `<span class="session-card-badge badge-sub" data-tip="${escHtml(tr('Subscription — {name}', { name: a.name }))}">${CROWN}${escHtml(first)}</span>`;
+  }
+  const KEY = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="8" r="3"/><path d="M8 8h6.5M12 8v2.5M14.5 8v2"/></svg>';
+  if (a.source === 'api-key' || a.source === 'api-console' || a.source === 'api-other') {
+    const who = a.source === 'api-console' ? tr('Console login')
+      : a.name ? `${a.name}${badgeTail(a) ? ' (…' + badgeTail(a) + ')' : ''}` : (a.detail || tr('API key'));
+    return `<span class="session-card-badge badge-account" data-tip="${escHtml(tr('API billing (pay per use) — {who}', { who }))}${a.guessed ? escHtml(tr(' · estimated from the login state at spawn')) : ''}">${KEY}</span>`;
+  }
+  if (a.source === 'unknown' && (s.status === 'live' || s.status === 'tmux')) {
+    return `<span class="session-card-badge badge-account badge-account-unknown" data-tip="${tr('Billing identity unknown (started before tracking — could be subscription or API)')}">${KEY}?</span>`;
+  }
+  return '';
+}
+/** its agent's steps, while some are left → html, '' where there is nothing to say */
+const stepsMark = (s) => (s.todo && s.todo.total > 0 && s.todo.done < s.todo.total ? `<span class="session-todo-pill" data-tip="${escHtml(s.todo.current ? tr('Now: {step}', { step: s.todo.current }) : tr('Agent steps'))} ${tr('({done}/{total} done)', { done: s.todo.done, total: s.todo.total })}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5l1.2 1.2L5.5 3.4M2 9.5l1.2 1.2 2.3-2.3M8 4.5h6M8 9.5h6M8 13h4"/></svg>${s.todo.done}/${s.todo.total}</span>` : '');
+
 /** r11177 K1: the account a conversation of an account-bound harness on THIS machine lives under (its row's holder) → id | undefined */
 function heldAccountOfRow(app, s) {
   const be = s.backend || 'claude';
@@ -406,44 +438,18 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     : s.ending === 'not-proven-gone' ? tr('Ended, not proven gone') : '';
   const connLabel = s.status === 'stopped' && s.liveness === 'unknown' ? tr('Stopped (still checking)') // B-f64b: codex's liveness walk has not answered yet
     : { live: tr('LIVE'), tmux: tr('TMUX'), external: tr('External'), stopped: tr('Stopped') }[s.status] || tr('Stopped');
+  let bill = billMark(s), steps = stepsMark(s), startedNow = null, staleNow = null;   // (written again in place: `_factsNow`)
   card.innerHTML = `<div class="session-card-row">
     <div class="session-card-lines">
       <div class="session-card-main">
         <span class="session-card-name">${escHtml(displayName)}</span>
         ${agentRoleShort ? `<span class="session-card-badge badge-agent-role" data-tip="${escHtml(agentRoleLabel)}">${escHtml(agentRoleShort)}</span>` : ''}
-        ${(() => {
-          // Billing identity: EVERY API-billed session gets the amber key —
-          // whether via an env key OR a console global login at spawn — so
-          // sessions that keep burning API money after a subscription
-          // re-login stay visible. Subscription = quiet (no badge).
-          const a = s.auth;
-          if (!a) return '';
-          // A NAMED subscription account shows which one it bills (so you never
-          // burn the wrong plan); the plain CLI global login stays quiet.
-          if (a.source === 'subscription') {
-            if (!a.name) return '';
-            // Compact: crown SVG + just the first character of the name (full
-            // name in the tooltip). No emoji.
-            const CROWN = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12.5h11M3 12.5L2 4.5l3.2 2.6L8 3l2.8 4.1L14 4.5l-1 8z"/></svg>';
-            const first = [...String(a.name)][0] || '';
-            return `<span class="session-card-badge badge-sub" data-tip="${escHtml(tr('Subscription — {name}', { name: a.name }))}">${CROWN}${escHtml(first)}</span>`;
-          }
-          const KEY = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="8" r="3"/><path d="M8 8h6.5M12 8v2.5M14.5 8v2"/></svg>';
-          if (a.source === 'api-key' || a.source === 'api-console' || a.source === 'api-other') {
-            const who = a.source === 'api-console' ? tr('Console login')
-              : a.name ? `${a.name}${badgeTail(a) ? ' (…' + badgeTail(a) + ')' : ''}` : (a.detail || tr('API key'));
-            return `<span class="session-card-badge badge-account" data-tip="${escHtml(tr('API billing (pay per use) — {who}', { who }))}${a.guessed ? escHtml(tr(' · estimated from the login state at spawn')) : ''}">${KEY}</span>`;
-          }
-          if (a.source === 'unknown' && (s.status === 'live' || s.status === 'tmux')) {
-            return `<span class="session-card-badge badge-account badge-account-unknown" data-tip="${tr('Billing identity unknown (started before tracking — could be subscription or API)')}">${KEY}?</span>`;
-          }
-          return '';
-        })()}
+        ${bill}
         ${s.hostName ? `<span class="session-host-badge" data-tip="Remote session on ${escHtml(s.hostName)}">${escHtml(s.hostName)}</span>` : ''}
         ${s.worktree ? `<span class="session-card-badge badge-worktree" data-tip="${escHtml(s.worktreePath
             ? tr('Running in its own git worktree: {path}', { path: s.worktreePath })
             : tr('Running in its own git worktree (the CLI has not reported the path yet)'))}">${UI_ICONS.worktree}</span>` : ''}
-        ${s.todo && s.todo.total > 0 && s.todo.done < s.todo.total ? `<span class="session-todo-pill" data-tip="${escHtml(s.todo.current ? tr('Now: {step}', { step: s.todo.current }) : tr('Agent steps'))} ${tr('({done}/{total} done)', { done: s.todo.done, total: s.todo.total })}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5l1.2 1.2L5.5 3.4M2 9.5l1.2 1.2 2.3-2.3M8 4.5h6M8 9.5h6M8 13h4"/></svg>${s.todo.done}/${s.todo.total}</span>` : ''}
+        ${steps}
         <span class="sess-state-chip" style="display:none"></span>
       </div>
       ${showCwd && cwdText ? `<div class="session-card-sub"><span class="session-card-cwd" data-tip="${escHtml(s.cwd)}">${cwdText}</span></div>` : ''}
@@ -616,8 +622,9 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     const schip = document.createElement('span');
     schip.className = 'sess-state-chip sess-state-derived sess-stale-chip';
     schip.style.setProperty('--chip-color', 'var(--yellow, #e5c07b)');
-    const label = s.staleAt ? tr('last known · {ago}', { ago: agoText(s.staleAt) }) : tr('last known');
-    schip.innerHTML = `<span class="chip-icon">⚠</span><span class="chip-text">${escHtml(label)}</span>`;
+    const label = () => (s.staleAt ? tr('last known · {ago}', { ago: agoText(s.staleAt) }) : tr('last known'));
+    schip.innerHTML = `<span class="chip-icon">⚠</span><span class="chip-text">${escHtml(label())}</span>`;
+    staleNow = () => { schip.lastElementChild.textContent = label(); };
     // B-5278 (r908 (4), r951): the words by the row's reason — a machine that answered is never «unreachable» (stale-words.js)
     schip.dataset.tip = staleTip(s.staleWhy, tr);
     stateChip?.after(schip);
@@ -834,6 +841,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         });
       };
     }
+    if (f.key === 'started') startedNow = () => { const d = new Date(s.startedAt); f.copy = d.toISOString(); val.textContent = when(d, { full: true }); if (val.title) val.title = f.copy; };
     row.append(lbl, val);
     detailPanel.appendChild(row);
   }
@@ -881,7 +889,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     detailPanel.appendChild(histWrap);
     const keys = [state._statusKeyOf(s), s.webuiId ? 'webui:' + s.webuiId : null].filter(Boolean).join(',');   // row B-34bd: never a source's for its fork
     let asked = 0;   // (an answer that a newer question overtook is not drawn)
-    historyNow = (cleared = false) => { const mine = ++asked; if (cleared) histWrap.textContent = ''; fetch(`/api/session-status/history?sessionKey=${encodeURIComponent(keys)}`)
+    historyNow = () => { const mine = ++asked; fetch(`/api/session-status/history?sessionKey=${encodeURIComponent(keys)}`)
       .then(r => r.json()).then(d => {
         const hist = (d?.history || []).slice(-15).reverse();
         if (mine !== asked || !histWrap.isConnected) return;
@@ -908,8 +916,19 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       }).catch(() => {}); };
     historyNow();
   }
-  /** ITS STATUS WORD MOVED (sidebar-status.js): the chip with its hover and the card's colour, the Mark line and, where the card is open, its history. `cleared`: something of that history was cleared, so what stands there goes at once */
-  card._statusNow = (cleared = false) => { paintStateChip(card, s, state); markNow(); historyNow?.(cleared); };
+  /** ITS STATUS WORD MOVED (sidebar-status.js): the chip with its hover and the card's colour, the Mark line and, where the card is open, its history */
+  card._statusNow = () => { paintStateChip(card, s, state); markNow(); historyNow?.(); };
+  /** …and WHAT ITS ROW SAYS WITHOUT ASKING FOR A DRAW (sidebar.js LIVE_SESSION_FACTS, `digest: null`; its row was brought along: sidebar-status.js _rowsNow): what it is billed to, its agent's steps, the time of its record and the age of a list that
+   *  is only the last known → true: a mark of its first line is another one */
+  let started = s.startedAt;
+  card._factsNow = () => {
+    const main = card.querySelector('.session-card-main'), b = billMark(s), p = stepsMark(s), moved = !!main && (b !== bill || p !== steps);
+    if (moved && b !== bill) { main.querySelector('.badge-sub, .badge-account')?.remove(); if (b) main.querySelector('.session-host-badge, .badge-worktree, .session-todo-pill, .sess-state-chip').insertAdjacentHTML('beforebegin', b); bill = b; }
+    if (moved && p !== steps) { main.querySelector('.session-todo-pill')?.remove(); if (p) main.querySelector('.sess-state-chip').insertAdjacentHTML('beforebegin', p); steps = p; }
+    if (s.startedAt !== started) { started = s.startedAt; startedNow?.(); }
+    staleNow?.();
+    return moved;
+  };
 
   const actionsDiv = document.createElement('div'); actionsDiv.className = 'session-detail-actions';
   detailPanel.appendChild(actionsDiv);

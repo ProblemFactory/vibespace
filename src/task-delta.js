@@ -26,6 +26,7 @@
  *                                  REPLAYED frame that still does not follow: fetch, keep nothing — never held twice, no loop)
  *   touches(msg, id)               does this delta concern group `id` (a window of that group repaints only then)
  *   metaChanged(msg)               did anything but the Activity log / Backlog / clocks move (the board, the rosters)
+ *   clears(msg)                    were words of an Activity line cleared, or may they have been (what stands drawn from the group before goes)
  *   statusChange(prev, keys, statuses) / applyStatusDelta(map, msg) — `session-status-updated` as the changed keys only
  */
 
@@ -202,6 +203,13 @@ function metaChanged(msg) {
   return msg.changed.some((c) => !c || !c.patch || Object.keys(c.patch).some((k) => !LOG_KEYS.has(k)));
 }
 
+/** WERE WORDS CLEARED? An Activity line that changed in place, a log that came whole, a clear that reached the archive; and a list that was fetched anew, for nobody says what it left out. Whoever drew from the groups as
+ *  they were holds those words still (applyGroupPatch makes a new object): it draws anew, whatever else moved (主开发 r19525). */
+function clears(msg) {
+  if (!msg || msg.refetch || !Array.isArray(msg.changed)) return true;
+  return msg.changed.some((c) => !!c && !!c.patch && ['progressSet', 'progressAll', 'archiveClearedAt'].some((k) => k in c.patch));
+}
+
 /** `session-status-updated` as the changed keys only: { statuses: { key: record }, removed: [key] } — `keys` the keys a
  *  write touched, `statuses` the store's map after it. */
 function statusChange(keys, statuses) {
@@ -226,4 +234,4 @@ function listVerdict(data) { return data && data.unread ? 'held' : 'load'; }
  *  only a mirror LOADED whole without the group: a held one never closes a window as «deleted elsewhere») */
 function windowVerdict(task, { loaded = false, unread = null } = {}) { return task ? 'show' : unread ? 'held' : !loaded ? 'loading' : 'gone'; }
 
-module.exports = { sentOf, groupChange, applyGroupPatch, applyTasksDelta, mirrorVerdict, fetchVerdict, frameStep, touches, metaChanged, statusChange, applyStatusDelta, listVerdict, windowVerdict };
+module.exports = { sentOf, groupChange, applyGroupPatch, applyTasksDelta, mirrorVerdict, fetchVerdict, frameStep, touches, metaChanged, clears, statusChange, applyStatusDelta, listVerdict, windowVerdict };

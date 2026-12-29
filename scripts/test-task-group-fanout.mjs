@@ -82,6 +82,9 @@ console.log('§1 src/task-delta.js (PURE)');
     'touches: its own group, its removal, a refetch / unordered frame (re-read everything)');
   ok(!TD.metaChanged({ changed: [c1.change], removed: [] }) && gateOf(TD.metaChanged({ changed: [c2.change], removed: [] })) && gateOf(TD.metaChanged({ changed: [], removed: ['x'] })) && verdictOf(TD.metaChanged({ refetch: true })),
     'metaChanged: an Activity line / clocks ⇒ false (the board and the rosters stay); a member, a colour, a removal, a refetch ⇒ true');
+  const line = (o) => ({ id: 'p1', at: 1, note: 'a note', ...o }), G = (progress, more = {}) => ({ id: 'T-c', title: 'c', createdAt: 1, updatedAt: 2, progress, ...more }), step = (a, b) => ({ changed: [TD.groupChange(TD.sentOf(a), b).change], removed: [] });
+  ok(!TD.clears(step(G([line()]), G([line(), line({ id: 'p2' })]))) && !TD.clears({ changed: [c3.change], removed: ['x'] }) && gateOf(TD.clears({ changed: [c2.change], removed: [] })) && gateOf(TD.clears(step(G([line()]), G([line({ note: '', clearedAt: 3 })])))) && gateOf(TD.clears(step(G([line()]), G([line()], { archiveClearedAt: 3 })))) && verdictOf(TD.clears({ refetch: true })),
+    'clears (主开发 r19525): a new Activity line, one that went to the archive, a removal ⇒ false; a line whose words were cleared, a clear that reached the archive, a list fetched anew ⇒ true');
   const st = { 'claude:a': { state: 'working' }, 'claude:b': { state: 'done' } };
   const d = TD.statusChange(['claude:a', 'claude:gone'], st);
   ok(J(d) === J({ statuses: { 'claude:a': { state: 'working' } }, removed: ['claude:gone'] }) && J(TD.applyStatusDelta({ 'claude:gone': {}, 'claude:b': { state: 'done' } }, d)) === J({ 'claude:b': { state: 'done' }, 'claude:a': { state: 'working' } }),

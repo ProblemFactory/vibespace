@@ -8,7 +8,7 @@ import { shownStateOf, filterHas, saysNeeds } from './terminal-says-view.js'; //
 import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf, startAnswer } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
-import { applyTasksDelta, applyStatusDelta, frameStep, fetchVerdict, metaChanged, listVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): a broadcast is a DELTA in the hub's order
+import { applyTasksDelta, applyStatusDelta, frameStep, fetchVerdict, metaChanged, clears, listVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): a broadcast is a DELTA in the hub's order
 import { blocksOf, isMaking, isTeam } from './team-model.js'; // PURE (row B-5418): where a team stands in the list
 import { knowsNo, teamNo } from './team-words.js';
 import { tickBack } from './person-input.js'; // row B-5418: a tick that the hub refused goes back
@@ -120,10 +120,11 @@ export function installSidebarTasks(SidebarClass) {
     this._afterTasksChange(msg);
   };
   /** after the mirror moved: the board repaints only when something it draws moved (an Activity line, a Backlog item, a
-   *  clock leave it as it is); the windows reading the mirror heard the frame itself — a FETCHED list is announced to them
+   *  clock leave it as it is) — and any list, whatever tab, when an Activity line was CLEARED or the list was fetched anew: what stands
+   *  drawn holds the group as it was, the cleared words in it, and since 主开发 r19458 no word of an agent draws it again; the windows reading the mirror heard the frame itself — a FETCHED list is announced to them
    *  as a local `tasks-updated` ({local, refetch}: every window re-reads) */
   proto._afterTasksChange = function(msg) {
-    if (this._activeTab === 'tasks' && metaChanged(msg)) this._render();
+    if (clears(msg) || (this._activeTab === 'tasks' && metaChanged(msg))) this._render();
     this._lastAttnSig = null; // declared attention may have changed
     this.refreshTaskAttention();
     this.app.onTasksUpdated?.(this._tasks);
@@ -149,14 +150,15 @@ export function installSidebarTasks(SidebarClass) {
    *  leaves the records identical, and the expanded card's history (fetched at render) kept the words — the broadcast
    *  names what it cleared (`cleared`, ids only) and that is a change. `delta` = the frame's own keys (the guard reads
    *  only those), null = a whole map (the guard compares each record of both). WHOSE words moved is written where they stand
-   *  (sidebar-status.js _statusWords, 主开发 r19458): the list is not drawn anew for a word. */
+   *  (sidebar-status.js _statusWords, 主开发 r19458): the list is not drawn anew for a word. What was cleared is: whole and at once. */
   proto._takeStatuses = function(next, msg, delta) {
     const prev = this._sessionStatuses || {};
     const cleared = Array.isArray(msg && msg.cleared) ? msg.cleared.map((c) => c && c.key).filter(Boolean) : [];   // a history clear IS a change (verify r5)
     const asked = delta ? [...(delta.removed || []), ...Object.keys(delta.statuses || {})] : [...new Set([...Object.keys(prev), ...Object.keys(next || {})])];
     const moved = asked.filter((k) => JSON.stringify(prev[k]) !== JSON.stringify((next || {})[k]));
     this._sessionStatuses = next;
-    if (moved.length || cleared.length) this._statusWords(moved, cleared);
+    if (cleared.length) { this._render(); this.refreshTaskAttention(); }
+    else if (moved.length) this._statusWords(moved);
   };
 
   // ── Session status (state/urgency chips on cards) ──

@@ -86,7 +86,8 @@ const SESSION_POLL_STALE_AFTER = 3;
  * `current` step string changes several times per TURN, and `auth` is an
  * object the pool re-points; gating on either is exactly the 2.72.0/2.106.1
  * churn. Their surfaces (the TodoWrite pill, the billing badge) therefore
- * still repaint late — the same class as this finding, but a change with its
+ * still repaint late (with the next draw, or in place at the next status word
+ * of anybody: sidebar-status.js _rowsNow) — the same class as this finding, but a change with its
  * own churn measurement to make, not a line to slip in here.
  */
 const LIVE_SESSION_FACTS = Object.freeze({
@@ -1463,7 +1464,8 @@ class Sidebar {
     // output, yanking scroll/expanded-card state out from under the user. The
     // digest now only changes when the visible content does (which sessions,
     // their status/name/identity). Recency re-sorting is picked up on the next
-    // real change instead of churning continuously.
+    // real change, or by the next status word of anybody (sidebar-status.js
+    // _rowsNow), instead of churning continuously.
     // The digest is also ORDER-INSENSITIVE (.sort()): discovery orders by
     // transcript mtime, so with several busy sessions the ARRAY ORDER reshuffles
     // on nearly every poll with zero content change — measured live: 5058
@@ -1540,6 +1542,7 @@ class Sidebar {
 
   _render() {
     this._statusOwed = null; this._attnDrawn = this._attnOn?.();   // the words that wait for the next picture (sidebar-status.js) are in what is drawn now, and so is what the groups' attention stands on
+    this._orders = []; this._flatRows = null; this._rowsDrawn = this._rowsAs = this._allSessions;   // …whose order and whose place on it go by status, and the rows it is drawn from: said anew by each draw, a panel's too (the list that stood there is gone)
     this._saysOn = null;   // row B-1c52: behind a whole draw the terminals that a state filter lets in are judged anew (_saysMoved)
     try { this._renderStoppedQuickTab(); } catch { }   // the pill's N follows every filter as it changes (typing, backend, host) — U1 cure 2
     // The ACTUAL scrolling element moved over time (.sidebar-section
@@ -1691,7 +1694,6 @@ class Sidebar {
     }
 
     this.listEl.innerHTML = '';
-    this._orders = []; this._flatRows = null;   // whose order and whose place on it go by status: said anew as they are drawn (sidebar-status.js)
 
     // Remote tab renders machines + storage — it doesn't depend on the session
     // list AT ALL. Dispatch before the new-session card and the no-sessions
