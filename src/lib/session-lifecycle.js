@@ -1295,6 +1295,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (!quiet) this._closeSidebarOnMobile();   // a QUIET attach (a page following a resume nobody pressed) leaves a phone's open sidebar as it is
     // If we already have a window for this session, show it (a replay / restore — `syncId` or `machine` — only raises it)
     if (this._focusExistingSession(serverId, { replay: !!(syncId || machine), unattended, at: openAt })) return null;
+    // ITS FRAME IS ITS WINDOW (row B-b8f0): a record laid it here and its content is on its way — the person's open brings it to the front
+    if (!(syncId || machine) && this.layoutManager?.revealFrame?.(serverId)) return null;
     // AN OPEN RESOLVES TO THE WINDOW THIS PAGE HAS FIRST (r7 S — the r6 acceptance: with the conversation's window still attaching
     // here — not yet in this.sessions, filled at 'attached' — the open went to another desktop that listed it, nothing was built
     // there and the page said its window did not appear): the window shown (above), then the window still attaching, only then a
@@ -1461,7 +1463,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return winInfo;
   },
 
-  attachTmuxSession(tmuxTarget, name, cwd, { replay = false } = {}) {
+  attachTmuxSession(tmuxTarget, name, cwd, { replay = false, syncId } = {}) {
     const openAt = openStart(this);   // B-c87d (r364): the fact, not the spec replay's flag; r673: the ONE start fact
     this._closeSidebarOnMobile();
     // Check if already viewing this tmux target
@@ -1476,7 +1478,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // openSpec from creation: without it, another client's layout-sync diff
     // sees an unknown window and closes it (tmux views were killed on the
     // first remote broadcast)
-    const winInfo = this.wm.createWindow({ title: `[tmux] ${name}`, type: 'terminal', openSpec: { action: 'attachTmuxSession', tmuxTarget, name, cwd } });
+    const winInfo = this.wm.createWindow({ title: `[tmux] ${name}`, type: 'terminal', syncId, openSpec: { action: 'attachTmuxSession', tmuxTarget, name, cwd } });
     const reqId = `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
     // ws.request: self-cleanup on window close + a reply watchdog (this path
@@ -3116,7 +3118,7 @@ function replayViewSubagent(app, spec, { syncId } = {}) {
 registerWindowType({
   type: 'terminal', label: 'Terminal', persist: false,
   icon: svgIcon16('<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 7l2 2-2 2M8.5 11h3"/>'),
-  action: 'attachTmuxSession', replay: (app, spec) => app.attachTmuxSession(spec.tmuxTarget, spec.name, spec.cwd, { replay: true }),
+  action: 'attachTmuxSession', replay: (app, spec, { syncId } = {}) => app.attachTmuxSession(spec.tmuxTarget, spec.name, spec.cwd, { replay: true, syncId }),
   ...LAYOUT_ROWS.terminal,   // B-cfe6 slice 2: its layout rows (src/lib/window-layout-rows.js)
 });
 registerWindowType({

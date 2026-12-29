@@ -138,9 +138,9 @@ export function isTransientWindowType(type) { return TYPES.get(type)?.persist ==
 
 /** B-cfe6 (window-restore-hook): A KIND's LAYOUT CAPTURE AND RESTORE ARE ROWS of its registration, never a literal type branch in
  *  layout.js. `capture(win)` → the fields a saved window state needs beyond the geometry (e.g. { filePath, fileName }) or null;
- *  `restore(app, ws, place)` → true when it handled the saved state `ws` (it opens the window and hands it to `place(winInfo, ws)`,
- *  now or once an async opener shows it), false when the state is not its own (layout.js then tries the generic openSpec replay).
- *  B-cfe6 slice 2 (r6504): both take a CONTEXT layout.js hands them — `capture(win, ctx)`, `restore(app, ws, place, ctx)` — the
+ *  `restore(app, ws)` → truthy when it handled the saved state `ws` (it opens the window under the row's id: its place goes in as it is
+ *  made — row B-b8f0, layout.js layRow; what it gives is the opener's answer, a promise where that one is slow), false when the state is not its own (layout.js then tries the generic openSpec replay).
+ *  B-cfe6 slice 2 (r6504): both take a CONTEXT layout.js hands them — `capture(win, ctx)`, `restore(app, ws, ctx)` — the
  *  page's facts a conversation kind (chat, terminal) is saved and restored by (its session, the session lists, the placeholder door).
  *  scripts/id-branch-census.mjs's «wintype» family counts the literal compares left in layout.js: they only fall. */
 const _captureWarned = new Set();   // B-cfe6 follow (r6396 (2)): a row that throws is said once a kind, never lost in silence

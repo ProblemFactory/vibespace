@@ -2,10 +2,10 @@
 // A PHONE COMES BACK TO THE WINDOW THE PERSON WAS IN (B-b35b, 主开发 r5909). Found by lane artifacts-by-intent while placing r5865,
 // and placed by this suite's scene at the release (run c3184a441-20261129023405-both).
 //
-// THE LAW. On a phone only the window on show is displayed. After a reload, the phone puts back the window this tab had on show
-// (mobile-nav.js restoreShown) as soon as the restore returns. A window the restore builds LATE never takes the screen from it, and
-// is never noted as the window on show by its own creation. The file viewer is such a window: it is made only after /api/file/info
-// answers. At its creation it asks the phone (mobile-nav.js lateYields), and while a window is on show it is built quiet.
+// THE LAW. On a phone only the window on show is displayed. After a reload, the phone shows the window this tab had on show from the
+// first picture on (layout.js _frontOfLaid, mobile-nav.js restoreShown). A window whose content comes LATE never takes the screen from
+// it, and is never noted as the window on show by its own coming. The file viewer is such a window: its content is made only after
+// /api/file/info answers. Its FRAME stands from the first turn (row B-b8f0, layout.js layRow), and what comes into a frame takes no front.
 // Only a person's own act changes the window on show: a press on another window, or a window the person opens then.
 // A desktop-width page has no phone nav, so nothing changes there.
 //
@@ -14,14 +14,14 @@
 //   ⓪ THE SCENE: the phone shows the conversation. The person opens a picture: the viewer takes the screen, and the phone's own
 //      save writes it into the desktop's record (a real press first makes the save the person's). The person goes back to the
 //      conversation by the title's switcher (real presses through the still door).
-//   ① RED CONTROL: the release's order is planted back on this page. A document-start trap makes the phone's lateYields answer «no»,
-//      and the plant is witnessed. After a reload the late viewer takes the screen and is noted: red at will. The person goes back.
-//   ② THE LAW: after a reload, once the late viewer is built (made after the put-back, witnessed) and once the boot's span is over,
+//   ① RED CONTROL: the release's order is planted back on this page. A document-start trap brings what comes into a frame to the front,
+//      as a maker that knows no frame does, and the plant is witnessed. After a reload the late viewer takes the screen and is noted: red at will. The person goes back.
+//   ② THE LAW: after a reload, once the late viewer has its content (made after the put-back, witnessed: the file's answer is held back till then) and once the boot's span is over,
 //      the conversation is on show and noted, and the viewer is built but not shown. A second reload reads the same.
 //   ③ A picture the PERSON opens after the reload takes the screen and is noted (a person's act changes the window on show).
 //   ④ TWO LATE WINDOWS: both viewers are in the record and both are built after the put-back. Neither is shown; the conversation
 //      stays on show.
-//   ⑤ A DESKTOP-WIDTH page (1440×900) on the same record: no phone nav, and the late viewers take the focus as before (unchanged).
+//   ⑤ A DESKTOP-WIDTH page (1440×900) on the same record: no phone nav; the window that lies highest in the record is in front (the last picture), and stays it.
 //   ⑥ A CONVERSATION THAT NO LONGER EXISTS at the reload (its transcript gone, the hub no longer lists it): the phone shows the
 //      conversation's own row, its stopped tile «Session stopped — click to resume» (layout.js placeholderFor). Never a late viewer.
 import fs from 'node:fs';
@@ -121,10 +121,13 @@ else await (async () => {
   if (!ok(!!first, 'chrome exposed a CDP page target')) return;
   // a second page (the desktop-width one), opened by the first page's socket
   const newPage = async () => { const { targetId } = await PH.send('Target.createTarget', { url: 'about:blank', newWindow: true }); let pt = null; for (let i = 0; i < 40 && !pt; i++) { pt = (await pages()).find((t) => t.id === targetId); if (!pt) await sleep(150); } return pt ? client(pt.webSocketDebuggerUrl, { targetId }) : null; };
-  // every window element the page adds, kept with the moment's facts: was the phone's put-back of its window over (mobile-nav.js
-  // `_shownBooted`)? — the witness that a window was built LATE (after the put-back)
-  const WATCH = `(() => { window.__wins = []; const seen = new WeakSet(); new MutationObserver(() => { for (const e of document.querySelectorAll('.window')) { if (seen.has(e)) continue; seen.add(e); const mn = window.app && window.app._mobileNav; window.__wins.push({ el: e, putBack: !!(mn && mn._shownBooted) }); } }).observe(document, { childList: true, subtree: true }); })();`;
-  const PLANT = `(() => { let a; Object.defineProperty(window, 'app', { configurable: true, get() { return a; }, set(v) { a = v; try { if (v && v._mobileNav && typeof v._mobileNav.lateYields === 'function') { v._mobileNav.lateYields = () => false; window.__plant = true; } } catch { } } }); })();`;
+  // every content that comes into a frame (the page's one maker, asked for the id of a frame that stands), kept with the moment's fact: was
+  // the phone's put-back of its window over (mobile-nav.js `_shownBooted`)? — the witness that it came LATE. The file's answer waits for that
+  // moment, or it might come before it; `__plantOn` (the RED CONTROL): what comes in is brought to the front, as the release's maker did
+  const WATCH = `(() => { window.__fills = []; let a; const over = () => !!a && (a._mobileNav ? !!a._mobileNav._shownBooted : !!a.layoutManager && !a.layoutManager._bootRestoring), get = window.fetch;
+    window.fetch = async (u, ...r) => { if (String((u && u.url) || u).includes('/api/file/info')) for (let i = 0; i < 300 && !over(); i++) await new Promise((d) => setTimeout(d, 50)); return get.call(window, u, ...r); };
+    Object.defineProperty(window, 'app', { configurable: true, get() { return a; }, set(v) { a = v; const wm = v && v.wm, make = wm && wm.createWindow; if (!make) return; wm.createWindow = (o) => { const f = o && o.syncId ? wm.windows.get(o.syncId) : null, frame = !!(f && f._frame), putBack = over(), w = make(o); if (frame && w) { window.__fills.push({ id: w.id, putBack }); if (window.__plantOn) { window.__plant = true; wm.focusWindow(w.id); } } return w; }; } }); })();`;
+  const PLANT = `window.__plantOn = true;`;
   const client = async (wsUrl, { phone = false, targetId = null } = {}) => {
     const sock = new WebSocket(wsUrl, { maxPayload: 64 * 1024 * 1024 }); sockets.add(sock);
     await new Promise((r, e) => { sock.on('open', r); sock.on('error', e); });
@@ -145,8 +148,8 @@ else await (async () => {
     // a REAL press through THE still door (scratch.mjs realClicker): measured, aimed, landed where it was aimed — a pointerdown,
     // which the layout reads as the person's input. A CSS selector, or an expression that starts with «(»
     X.press = realClicker({ evalJs: ev, cdp: send });
-    // the RED CONTROL's plant, on THIS page only: from the next document on, a document-start trap answers the phone's lateYields
-    // «no» (the release's order) — the app's constructor makes the phone nav and the restore starts 1.5 s later; witnessed by __plant
+    // the RED CONTROL's plant, on THIS page only: from the next document on, what comes into a frame is brought to the
+    // front (the release's order) — the trap above stands before the app does and the restore starts 1.5 s later; witnessed by __plant
     let plantId = null;
     X.plant = async (on) => { if (on) { const r = await send('Page.addScriptToEvaluateOnNewDocument', { source: PLANT }); plantId = (r && r.identifier) || null; return !!plantId; } if (plantId) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: plantId }); plantId = null; return true; };
     X.close = async () => { try { if (targetId) await send('Target.closeTarget', { targetId }); } catch { } };
@@ -156,10 +159,10 @@ else await (async () => {
   // THE WINDOW ON SHOW, read: the active window's kind and id, whether it is displayed, the phone's note of its window on show for
   // the desktop (sessionStorage vibespace.phoneShown) and that window's kind, the boot's own marks, and every window's kind
   const SHOWN = `(() => { const wm = app.wm, d = app.desktopManager.activeDesktopId, w = wm.windows.get(wm.activeWindowId); let note = null; try { note = JSON.parse(sessionStorage.getItem('vibespace.phoneShown') || '{}')[d] || null; } catch { } const nw = note ? wm.windows.get(note) : null; return { active: w ? w.type : null, activeId: wm.activeWindowId || null, displayed: !!w && w.element.getClientRects().length > 0, note, noteType: nw ? nw.type : null, putBackOver: !!(app._mobileNav && app._mobileNav._shownBooted), booting: !!app.layoutManager._booting, windows: [...wm.windows.values()].map((x) => x.type + ':' + x.id) }; })()`;
-  // every window this document made, with the fact read at its making (was the phone's put-back over?) and whether it is displayed now
-  const LATE = `(window.__wins || []).map((x) => { const w = [...app.wm.windows.values()].find((v) => v.element === x.el); return { type: w ? w.type : null, id: w ? w.id : null, title: w ? String(w.title || '') : null, putBack: x.putBack, displayed: !!w && w.element.getClientRects().length > 0 }; })`;
+  // every window this document filled, with the fact read at its filling (was the phone's put-back over?) and whether it is displayed now
+  const LATE = `(window.__fills || []).map((x) => { const w = app.wm.windows.get(x.id); return { type: w ? w.type : null, id: x.id, title: w ? String(w.title || '') : null, putBack: x.putBack, displayed: !!w && w.element.getClientRects().length > 0 }; })`;
   const CHAT_ID = `(([...app.wm.windows.values()].find((w) => w.type === 'chat') || {}).id || null)`;
-  const viewerBuilt = (name) => `[...app.wm.windows.values()].some((w) => w.type === 'viewer' && String(w.title || '').includes(${J(name)}))`;
+  const viewerBuilt = (name) => `[...app.wm.windows.values()].some((w) => w.type === 'viewer' && !w._frame && String(w.title || '').includes(${J(name)}))`;
   const viewerOf = (late, name) => late.find((x) => x.type === 'viewer' && String(x.title || '').includes(name)) || null;
   const PICS = ['pier.png', 'dock.png'];
   fs.writeFileSync(path.join(filesDir, 'dock.png'), PNG);
@@ -210,13 +213,13 @@ else await (async () => {
     const planted = await PH.plant(true);
     const c1 = await readAfterReload(PH, ['pier.png']);
     const unplanted = await PH.plant(false);
-    ok(planted && c1.plant && c1.booted && c1.built && c1.allLate && c1.atEnd.active === 'viewer' && c1.atEnd.noteType === 'viewer' && !chatOnShow(c1.atEnd), '① RED CONTROL: with the phone\'s answer to a late window planted back to «no» (the release\'s order; the plant witnessed), the late viewer TAKES the screen after the reload and is NOTED, so the old order is red at will', { plant: c1.plant, allLate: c1.allLate, atBuilt: c1.atBuilt, atEnd: c1.atEnd });
+    ok(planted && c1.plant && c1.booted && c1.built && c1.allLate && c1.atEnd.active === 'viewer' && c1.atEnd.noteType === 'viewer' && !chatOnShow(c1.atEnd), '① RED CONTROL: with what comes into a frame brought to the front (the release\'s order; the plant witnessed), the late viewer TAKES the screen after the reload and is NOTED, so the old order is red at will', { plant: c1.plant, allLate: c1.allLate, atBuilt: c1.atBuilt, atEnd: c1.atEnd });
     const b1 = await backToChat();
     if (!ok(unplanted && b1.back, '① …the plant is removed, and the person goes back to the conversation (the switcher)', b1)) return;
 
     console.log('② THE LAW — a reload comes back to the conversation');
     const r2 = await readAfterReload(PH, ['pier.png']);
-    ok(r2.booted && r2.built && r2.allLate && !r2.plant, '② after the reload the viewer was built LATE, made after the phone had put its own window back (the scene formed; no plant on this page)', { late: r2.late, plant: r2.plant });
+    ok(r2.booted && r2.built && r2.allLate && !r2.plant, '② after the reload the viewer\'s content came LATE, after the phone had put its own window back (the scene formed; no plant on this page)', { late: r2.late, plant: r2.plant });
     ok(chatOnShow(r2.atBuilt) && viewersHidden(r2.late, ['pier.png']), '② once the late viewer is built, the conversation the person was in is on show; the viewer is built but not shown', { atBuilt: r2.atBuilt, late: r2.late });
     ok(r2.over && chatOnShow(r2.atEnd) && r2.atEnd.note === chatId, '② once the boot\'s span is over, the conversation is still on show and still the phone\'s noted window (nothing late was noted by its own creation)', r2.atEnd);
     const r2b = await readAfterReload(PH, ['pier.png']);
@@ -230,15 +233,15 @@ else await (async () => {
 
     console.log('④ TWO LATE WINDOWS');
     const r4 = await readAfterReload(PH, PICS);
-    ok(r4.booted && r4.built && r4.allLate, '④ after the reload BOTH viewers were built late (each made after the phone\'s put-back)', r4.late);
+    ok(r4.booted && r4.built && r4.allLate, '④ after the reload BOTH viewers\' contents came late (each after the phone\'s put-back)', r4.late);
     ok(chatOnShow(r4.atBuilt) && viewersHidden(r4.late, PICS) && r4.over && chatOnShow(r4.atEnd) && r4.atEnd.note === chatId, '④ …the conversation stays on show and noted, and neither late viewer is shown', { atBuilt: r4.atBuilt, atEnd: r4.atEnd, late: r4.lateEnd });
 
-    console.log('⑤ A DESKTOP-WIDTH PAGE — nothing changes');
+    console.log('⑤ A DESKTOP-WIDTH PAGE');
     const DK = await newPage();
     const dBoot = !!DK && await DK.boot();
     const dBuilt = dBoot && await until(async () => { for (const n of PICS) if (!(await DK.ev(viewerBuilt(n)))) return false; return true; }, 20000, 100);
     const dRead = dBoot ? await DK.ev(`({ phoneNav: !!app._mobileNav, mobile: app.isMobile === true, active: (app.wm.windows.get(app.wm.activeWindowId) || {}).type || null })`) : null;
-    ok(dBoot && dBuilt && !!dRead && dRead.phoneNav === false && dRead.mobile === false && dRead.active === 'viewer', '⑤ a desktop-width page (1440×900) on the same record has no phone nav: the late viewers take the focus as they always did (the last one built is the active window), unchanged', dRead);
+    ok(dBoot && dBuilt && !!dRead && dRead.phoneNav === false && dRead.mobile === false && dRead.active === 'viewer', '⑤ a desktop-width page (1440×900) on the same record has no phone nav: the window that lies highest in the record, the last picture, is in front', dRead);
     if (DK) await DK.close();
 
     console.log('⑥ A CONVERSATION THAT NO LONGER EXISTS at the reload');

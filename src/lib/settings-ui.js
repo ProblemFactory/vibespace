@@ -143,7 +143,7 @@ class SettingsUI {
         if (content && nav) this._renderContent(content, nav);
       }
       if (cat) { const content = existing.content.querySelector('.settings-content'), nav = existing.content.querySelector('.settings-nav'); if (content && nav) { this._renderContent(content, nav); this._showCategory(content, nav, cat); } return; }
-      inp?.focus();
+      if (!syncId) inp?.focus();
       return;
     }
     // openSpec (2.106.0, user request): the Settings window participates in
@@ -232,7 +232,7 @@ class SettingsUI {
     this._renderContent(content, nav);
     if (focus) this._focusRow(content, nav, focus);   // lane setting-doors pick 1: a link to one row
     else if (cat) this._showCategory(content, nav, cat);
-    else searchInput.focus();
+    else if (!syncId) searchInput.focus();   // (laid again by a record: it takes no keys)
   }
   /** lane setting-doors pick 1: THE ROW a `vibespace://settings/<key>` link opened on (settings-view settingFocusOf) — its
    *  section in view and its nav node marked (_showCategory), its nav group unfolded for this window (as the scroll-spy does;

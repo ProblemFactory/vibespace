@@ -1062,8 +1062,8 @@ await section('§10 r1793 the phone after a window takes a new id (the REAL reke
       ok(hit === true && miss === false && saved['desk-p'].join() === 'win-row-taken,win-new-2' && saved['desk-w'].join() === 'a,b', '§10 the split\'s saved pair names a re-keyed pane under its new id (phone-split-view rekey — never ended as «closed»); a window it does not hold changes nothing', { hit, miss, saved });
     } finally { if (had) Object.defineProperty(globalThis, 'sessionStorage', had); else delete globalThis.sessionStorage; }
   }
-  const LY = read('src/lib/layout.js'), at = LY.indexOf('      // Remap window ID to saved ID for cross-client sync\n'), blk = at < 0 ? '' : LY.slice(at, LY.indexOf('\n      }\n', at));
-  ok(gateOf(/\n        wm\.followIdChange\?\.\(oldId, winState\.winId\);/.test(blk)) && blk.indexOf('wm.windows.set(winState.winId, winInfo);') < blk.indexOf('wm.followIdChange'), '§10 layout.js\'s restore remap — the other road that changes a window\'s id in place — calls the same rule (followIdChange), AFTER the change', blk.slice(0, 240));
+  const LY = read('src/lib/layout.js'), at = LY.indexOf('\n  _bornElsewise(id, before, frame = null, front = null) {\n'), blk = at < 0 ? '' : LY.slice(at, LY.indexOf('\n  }\n', at));
+  ok(gateOf(/ wm\.followIdChange\?\.\(old, id\);/.test(blk)) && blk.indexOf('wm.windows.set(id, made);') > 0 && blk.indexOf('wm.windows.set(id, made);') < blk.indexOf('wm.followIdChange'), '§10 layout.js\'s _bornElsewise — the other road that changes a window\'s id in place — calls the same rule (followIdChange), AFTER the change', blk.slice(0, 240));
   { // r1958 (1): A SPLIT PANE's ✕ AFTER ITS WINDOW's ID CHANGED — the REAL installPhoneSplit painting [A, B]; A re-keyed; A's ✕ pressed
     const SPLIT_X = '          x.addEventListener(\'click\', (e) => { e.stopPropagation(); close(w.id); });\n';
     const paneX = async (S0) => {
@@ -1961,7 +1961,7 @@ await section('§A4 (主开发 r15104 (b)): A THREAD A TERMINAL LET GO IS NO NAM
   ok(replay(acts.attachSession, [own, term]) === J([[S, NAMES[4], null]]) && replay(acts.attachSession, [own]) === J([[S2, KEPT, A]]) && verdictOf(replay(actsX.attachSession, [own, term]) === J([[S, KEPT, A]])),
     '§A4 THE REPLAY of the saved recipe attaches the terminal and names no thread (once the terminal is gone the old thread\'s own session is attached, as before); RED (the rule cut): the terminal\'s window carries the old thread\'s name and id', { real: replay(acts.attachSession, [own, term]), red: replay(actsX.attachSession, [own, term]) });
   const rowsOf = async (f) => (await import(pathToFileURL(f).href)).LAYOUT_ROWS.terminal, ROWS = 'src/lib/window-layout-rows.js';
-  const back = (kind, lib, list) => { const out = []; kind.restore({ sidebar: { getCustomName: names }, attachSession: (sid, name, cwd, o) => { out.push([sid, name, o.backendSessionId || null]); return { id: 'w' }; } }, bare2, () => {},
+  const back = (kind, lib, list) => { const out = []; kind.restore({ sidebar: { getCustomName: names }, attachSession: (sid, name, cwd, o) => { out.push([sid, name, o.backendSessionId || null]); return { id: 'w' }; } }, bare2,
     { activeSessions: list, allSessions: [], liveSessionOf: lib.liveSessionOf, letItGo: lib.letItGo, hostOf: () => null, savedWindowName: () => null, collectStopped() {}, placeholder() {} }); return J(out); };
   const rowT = await rowsOf(path.join(REPO, ROWS)), rowX = await rowsOf(MUT.write(ROWS, anchored(read(ROWS), 'alive && ctx.letItGo(alive, named) ? null : named;', 'named;', 'row-let-go'), 'row-let-go', { esm: true }));
   ok(back(rowT, DR, [own, term]) === J([[S, 'paired', null]]) && back(rowT, DR, [{ ...term, letGo: undefined }]) === J([[S, KEPT, A]]) && back(rowX, DR, [own, term]) === J([[S, KEPT, A]]),

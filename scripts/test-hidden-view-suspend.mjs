@@ -823,7 +823,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
     /const ATTACH_CAPS = \['op-seq', 'letters', 'history-on-show', 'history-let-go', 'history-at', 'history-floor', 'history-floor-rewind'\];/.test(wsSrc) && hubSrc.includes("const HISTORY_ON_SHOW = 'history-on-show';"));
   const rowsSrc = read('src/lib/window-layout-rows.js');   // B-cfe6 slice 2 (2.369.429): the chat's restore is its row's — the restore hands it the page's facts
   ok('⑦ STAGE B (wiring): the restore asks restoredHidden of the saved entry (its facts\' shownOf) and the chat row\'s alive attach carries it; the first attach says shown:false only then',
-    /shownOf: \(w\) => !restoredHidden\(w, \{ arrangement: arrangementFor\(layers, w\), windows: \(state && state\.windows\) \|\| \[\] \}\)/.test(layoutSrc)
+    /shownOf: \(w\) => !hidden\(w\) && !restoredHidden\(w, \{ arrangement: arrangementFor\(layers, w\), windows: \(state && state\.windows\) \|\| \[\] \}\)/.test(layoutSrc)
     && rowsSrc.includes('backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }')
     && slSrc.includes('slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}), ...itselfWord(asksByItself(winInfo, this)) }'));
   ok('⑦ STAGE B (wiring): a suspended view\'s re-attach says shown:false — and clears the asked mark (the next show asks again)',
@@ -878,8 +878,8 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   ok('⑦ STAGE B, THE RESTORE\'s ORDER: a window the restore held off-screen, answered not_shown BEFORE its chain step, asks nothing then nor after its tab\'s hider stands — and asks once when its tab is brought to the front',
     RH.before === 0 && RH.after === 0 && RH.shown === 1 && RH.lines[0] === 'Loading its saved history…', JSON.stringify(RH));
   ok('⑦ STAGE B, THE RESTORE\'s ORDER: one the chain step leaves on screen asks once, after the step', RS.before === 0 && RS.after === 1, JSON.stringify(RS));
-  ok('⑦ STAGE B (wiring): the restore\'s chain step resolves restoreChainsQueued in its finally; a view born of a hidden restore is marked',
-    layoutSrc.includes("setTimeout(() => { try { this.queueRecordChains(this.app.desktopManager?.activeDesktopId || null, state); } finally { chainsQueued(); } }, 1000);")
+  ok('⑦ STAGE B (wiring): the restore\'s chain step is made in the turn of its windows, and restoreChainsQueued says so; a view born of a hidden restore is marked',
+    /\n    this\.queueRecordChains\(desk, state\);\n    this\._frontOfLaid\(desk\);\n    this\.restoreChainsQueued = Promise\.resolve\(\);/.test(layoutSrc)
     && slSrc.includes('if (shown === false) chatView._restoredHidden = true;'));
   let NCV = null, noWaitErr = null;
   try { ({ ChatView: NCV } = await import(mutantCopies('stage-b-no-wait', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '        const settled = this._restoredHidden ? this.app?.layoutManager?.restoreChainsQueued : null;', '        const settled = null;   // STAGE B RED: no wait for the chain step', 'stage-b-no-wait'), 'stage-b-no-wait', { esm: true }))); } catch (e) { noWaitErr = String(e && e.message || e); }

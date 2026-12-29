@@ -3,25 +3,14 @@
 // src/lib/file-viewer.js: viewer, hex-viewer; src/lib/browser-window.js: browser), so src/lib/layout.js holds no literal type branch
 // for them. PURE (no DOM, no import), so a suite's window world registers the product's own rows.
 //   capture(win) → the fields a saved state needs (a field left undefined is not saved) | null
-//   restore(app, ws, place) → true when it handled the saved state `ws`: it opens the window and hands it to place(winInfo, ws), now or
-//   once an async opener shows it | false when the state is not its own (layout.js then tries the generic openSpec replay)
+//   restore(app, ws) → what the opener gives, truthy when it handled the saved state `ws`: it opens the window UNDER THE ROW's ID, and its
+//   place goes in as it is made (row B-b8f0: layout.js layRow; no kind places its window itself) | false when the state is not its
+//   own (layout.js then tries the generic openSpec replay)
 
-// openFile is async (FileViewer.open): the window is placed once it appears — polled briefly and capped (a file deleted since the
-// save would otherwise poll for ever)
-function fileViewRestore(app, ws, place) {
+// openFile is async (FileViewer.open): a frame stands for it, and it goes into that; its promise says when it is over
+function fileViewRestore(app, ws) {
   if (!ws.filePath) return false;
-  const beforeIds = new Set(app.wm.windows.keys());
-  // B-b35b: the restore's own open — made late, it yields a phone's window on show (file-viewer.js quietNow)
-  app.openFile(ws.filePath, ws.fileName || ws.filePath.split('/').pop(), { hex: ws.type === 'hex-viewer', host: ws.openSpec?.host, restored: true });
-  let checkAttempts = 0;
-  const checkWin = () => {
-    for (const [id, win] of app.wm.windows) {
-      if (!beforeIds.has(id) && (win.type === 'viewer' || win.type === 'hex-viewer')) { place(win, ws); return; }
-    }
-    if (++checkAttempts < 50) setTimeout(checkWin, 100);
-  };
-  setTimeout(checkWin, 100);
-  return true;
+  return app.openFile(ws.filePath, ws.fileName || ws.filePath.split('/').pop(), { hex: ws.type === 'hex-viewer', host: ws.openSpec?.host, syncId: ws.winId }) || true;
 }
 
 // B-cfe6 slice 2 (主开发 r6504): THE TWO CONVERSATION KINDS — a chat and a terminal window are saved and restored BY THEIR SESSION's
@@ -29,7 +18,7 @@ function fileViewRestore(app, ws, place) {
 // is the release's own literal branch of captureState / restoreState, moved whole (src/lib/session-lifecycle.js spreads them):
 //   capture(win, { session, sessions, legacyIdFor }) — the window's own session (app.sessions), the sidebar's list of every session,
 //     the id door (agent-meta legacyIdFor)
-//   restore(app, ws, place, { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder }) —
+//   restore(app, ws, { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder }) —
 //     the page's live and every-session lists, the one resolution (desktop-record liveSessionOf), whether that session let the entry's
 //     thread go and runs another one now (desktop-record letItGo), the entry's host, its saved name,
 //     the stopped windows a restore collects, and the placeholder an entry nothing here can build becomes. It always handles it.
@@ -76,7 +65,7 @@ function conversationCapture(kind) {
   };
 }
 function conversationRestore(kind) {
-  return (app, ws, place, ctx = {}) => {
+  return (app, ws, ctx = {}) => {
     const backend = ws.backend || ws.openSpec?.backend || 'claude';
     const bsid0 = ws.backendSessionId || ws.claudeSessionId || ws.openSpec?.backendSessionId;
     const named = kind === 'chat' ? (bsid0 && bsid0 !== ws.serverSessionId ? bsid0 : null) : bsid0;   // a chat never takes its server id for it
@@ -90,16 +79,11 @@ function conversationRestore(kind) {
       const customName = app.sidebar?.getCustomName(backendSessionId || alive.backendSessionId || alive.claudeSessionId);
       // the attach CARRIES the conversation id: the window's openSpec names it before the attach answers
       const winInfo = app.attachSession(alive.id, customName || alive.name || ctx.savedWindowName(ws) || 'Session', alive.cwd, kind === 'chat'
-        ? { mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }   // STAGE B: the restore's word (layout.js restoreCtx.shownOf)
-        : { backend: alive.backend || backend, mode: alive.mode || 'terminal', machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined });
-      place(winInfo, ws);
-      // a terminal's split-pane editor reopened if it was active (Ctrl+G)
-      if (kind === 'terminal' && ws.editorState && winInfo) {
-        setTimeout(() => {
-          app.wm.focusWindow(winInfo.id);
-          app._openExternalEditor(ws.editorState.filePath, ws.editorState.signalPath);
-        }, 500);
-      }
+        ? { syncId: ws.winId, mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }   // STAGE B: the restore's word (layout.js restoreCtx.shownOf)
+        : { syncId: ws.winId, backend: alive.backend || backend, mode: alive.mode || 'terminal', machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined });
+      // a terminal's split-pane editor reopened if it was active (Ctrl+G) — in ITS window, named by its session, once that one is attached; the window
+      // is not brought to the front for it (row B-b8f0). Not attached yet: the hub says a pending edit again as the attach is answered
+      if (kind === 'terminal' && ws.editorState && winInfo) setTimeout(() => { const s = app.sessions.get(winInfo.id); if (s) app._openExternalEditor(ws.editorState.filePath, ws.editorState.signalPath, s.sessionId); }, 500);
     } else if (backendSessionId) {
       // the session not alive (server / machine restarted) — opened view-only, so a person sees its history and can press Resume
       const cwd = ws.cwd || '';
@@ -107,15 +91,13 @@ function conversationRestore(kind) {
       const stoppedMatch = (ctx.allSessions || []).find((s) => (s.backendSessionId || s.sessionId) === backendSessionId && (s.backend || 'claude') === backend);
       if (stoppedMatch) {
         const rOpts = { backend, backendSessionId, hostId: ctx.hostOf(ws) || undefined };
-        const viewWin = app.viewSession(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name || ctx.savedWindowName(ws) || 'Session', rOpts);
-        if (viewWin) place(viewWin, ws);
+        app.viewSession(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name || ctx.savedWindowName(ws) || 'Session', { ...rOpts, syncId: ws.winId });
         ctx.collectStopped(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name || ctx.savedWindowName(ws) || 'Session', rOpts);
       } else if (ctx.hostOf(ws)) {
         // REMOTE session: /api/sessions is LOCAL discovery only, so a remote session can never stoppedMatch — restored view-only
         // from the openSpec identity (viewSession is host-capable and prefetches the transcript; audit 2.192.0)
         const rOpts = { backend, backendSessionId, hostId: ctx.hostOf(ws) }; // the recipe's host, else the entry's own (a born / carried name — r2)
-        const viewWin = app.viewSession(backendSessionId, cwd, customName || ctx.savedWindowName(ws) || 'Session', rOpts);
-        if (viewWin) place(viewWin, ws);
+        app.viewSession(backendSessionId, cwd, customName || ctx.savedWindowName(ws) || 'Session', { ...rOpts, syncId: ws.winId });
         ctx.collectStopped(backendSessionId, cwd, customName || ctx.savedWindowName(ws) || 'Session', rOpts);
       } else ctx.placeholder(ws); // UNBUILT IS NOT DROPPED (lane layout-stopped-window): no transcript here — a placeholder (a press resumes)
     } else ctx.placeholder(ws); // …nothing names its conversation (a nameless entry): a placeholder with its name
@@ -130,12 +112,12 @@ export const LAYOUT_ROWS = Object.freeze({
   // the folder an explorer shows (+ which host), and the explorer reopened on it
   files: Object.freeze({
     capture: (win) => (win._explorerPath ? { explorerPath: win._explorerPath, explorerHost: win._explorerHost || undefined } : null),
-    restore: (app, ws, place) => { place(app.openFileExplorer(ws.explorerPath, { host: ws.explorerHost }), ws); return true; },
+    restore: (app, ws) => app.openFileExplorer(ws.explorerPath, { host: ws.explorerHost, syncId: ws.winId }) || true,
   }),
   // the file an editor edits, and the editor reopened on it (lane file-preview-mount: a view-door window restores as one)
   editor: Object.freeze({
     capture: (win) => (win._filePath ? { filePath: win._filePath, fileName: win._fileName } : null),
-    restore: (app, ws, place) => { if (!ws.filePath) return false; const w = app.openEditor(ws.filePath, ws.fileName || ws.filePath.split('/').pop(), { host: ws.openSpec?.host, view: ws.openSpec?.action === 'openFile' }); if (w) place(w, ws); return true; },
+    restore: (app, ws) => (ws.filePath ? app.openEditor(ws.filePath, ws.fileName || ws.filePath.split('/').pop(), { host: ws.openSpec?.host, view: ws.openSpec?.action === 'openFile', syncId: ws.winId }) || true : false),
   }),
   // the file a viewer / a hex viewer shows, and the window reopened on it
   viewer: Object.freeze({ capture: (win) => (win._filePath ? { filePath: win._filePath, fileName: win._fileName } : null), restore: fileViewRestore }),
@@ -143,6 +125,6 @@ export const LAYOUT_ROWS = Object.freeze({
   // the page a web view shows, and the web view reopened on it
   browser: Object.freeze({
     capture: (win) => (win._browserUrl ? { browserUrl: win._browserUrl } : null),
-    restore: (app, ws, place) => { if (!ws.browserUrl) return false; place(app.openBrowser(ws.browserUrl, { proxy: ws.openSpec?.proxy }), ws); return true; },
+    restore: (app, ws) => (ws.browserUrl ? app.openBrowser(ws.browserUrl, { proxy: ws.openSpec?.proxy, syncId: ws.winId }) || true : false),
   }),
 });

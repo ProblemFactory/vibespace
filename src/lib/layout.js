@@ -1,20 +1,20 @@
 import { track } from './telemetry-client.js';
 import { bootJson } from './boot-splash.js';
 import { handOff } from './layout-handoff.js'; // B-46fc part 2: a closed socket's queued saves at the leave (PURE + the driver)
-import { cssVarDefault, showToast, showConfirmDialog, storeHeldWords, lastPersonAct } from './utils.js';
+import { cssVarDefault, showToast, showConfirmDialog, storeHeldWords } from './utils.js';
 import { heldBodyOf, noteStoreHeld, onStoreLift, setScratch } from './store-held.js'; // B-225b: the desktops HELD — the scratch surface, the stale base, the lift
 import { t } from './i18n.js';
 import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';
-import { listOpenActions } from './window-types.js';   // B-b7c3 (a): a recipe no kind on this page replays any more is SAID (its own line: the one above is an anchor suites read whole)
+import { listOpenActions, getOpenAction, windowWords } from './window-types.js';   // B-b7c3 (a): a recipe no kind on this page replays any more is SAID (its own line: the one above is an anchor suites read whole)
 import { legacyIdFor } from './agent-meta.js';
 import { wordlessTitleOf } from '../record-clear.js'; // PURE: the title a layout RECORD keeps for a window drawn from a record's words (lane-redact verify r7)
 import { chainSyncKey, ratioDiffers, heldRatio, releaseRatio, withoutMembers, restoreVerdict, displayedPanes } from './chain-layout.js'; // agent browser P7 (§4.6): the sync key carries the layout; the ratio applies in place (unless a local divider drag holds it — v2 verify r1 ①)
 import { writerClass, deferKey, deferKeysOf, releaseNext, noteApplied, recordStamp, behindStamp, noteStamp } from './layout-model.js'; // B-4767: the deferred records — one slot per desktop AND writer class, released in arrival order (PURE)
-import { personDialogOf } from './form-yield.js';
-import { pressedNow, typedWindow, caretBack, lendHeight, ownHeight } from './late-focus.js'; // 主开发 r18941: a window that a person's own press makes is never handed back; r19159: the one a person types in stays in front
-import { conversationOf, hostOf, sessionOf, liveSessionOf } from './desktop-record.js'; // PURE (lane layout-stopped-window): the conversation a session entry names — a placeholder's door
+import { becomesPersons, typedWindow, caretBack, lendHeight, ownHeight } from './late-focus.js'; // 主开发 r18941: a window that a person's own press makes is never handed back; r19159: the one a person types in stays in front
+import { conversationOf, hostOf, sessionOf, liveSessionOf, isSession, doorSessionOf } from './desktop-record.js'; // PURE (lane layout-stopped-window): the conversation a session entry names — a placeholder's door
 import { noteStoppedRows, stoppedWhyFor, stoppedReasonFor, stoppedByPoolFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a kept stopped session says why — the tile, the resume-all offer
 import { resumePaced, unknownRowOf } from './resume-pacer.js'; // lane resume-all-paced (L1): a bulk resume never floods the hub — one create in flight
+import { placeOfRow, placeOfWindow, layIn, sayInFrame, isFrame } from './window-frame.js'; // row B-b8f0: a window is born in its place; a row whose content is on its way stands as a frame
 import { restoredHidden } from './view-visibility.js'; // STAGE B (r7043): a saved window held off-screen at its restore says `shown: false` on its first attach (PURE)
 import { applyForViewport, arrangementFor, letItGo } from './desktop-record.js'; // THE LAYER LAW's read half (design q-039 P0, §6b item 10): every read site of a record takes this page's subsets of it here (PURE)
 
@@ -26,7 +26,6 @@ const membersOf = (c) => ((c && Array.isArray(c.tabs)) ? c.tabs : []).map(String
 const CLOSE_HOLD_MS = 60000;
 // THE UNSAVED ACT's hold (verify r4 ①): a move / drag / resize witness (`_movedAt` / `_boundsAt`) holds against a record only this
 // long after the act (§6b guard 2's expiry: an idle page holds nothing over the server) — the close hold's and the divider's bound
-const ARRIVAL_MS = 120000; // how long a slow opener of another page's window is waited for (_awaitArrival)
 const ACT_HOLD_MS = 60000;
 // THE ACK (verify r5 ⑤): a save CARRIES an act only once the server says it READ it (`layout-sync-ack {desktopId, sentAt}`),
 // never at the send — a socket that looks open but the server never reads (a restart under it, a wifi drop the browser
@@ -535,10 +534,8 @@ class LayoutManager {
               // …in ITS place on this page (lane phone-resume-keeps-layout r3 — a phone's resume re-opens the row and its record names the
               // live session with no box for a desktop: the live window took this desktop's DEFAULT box and the next save wrote it over
               // the row's): the record's box for this page (`a`), else the tile's own
-              const own = !this.app.isMobile && win.gridBounds ? { ...win.gridBounds } : null;
-              this._dropPlaceholder(win); this._createRemoteWindow(rw, { arrangement: a });
-              const nw = this.app.wm.windows.get(String(rw.winId || rw.id)), box = (a && a.gridBounds) || own;
-              if (nw && box && !nw._onStage) { nw.gridBounds = { ...box }; this.app.wm._applyGridBounds(nw); }
+              const at = this._placeAgain(win, a);
+              this._dropPlaceholder(win); this._createRemoteWindow(rw, { arrangement: a, ...at });
               continue;
             }
             win._placeholderOf = { ...win._placeholderOf, ...JSON.parse(JSON.stringify(rw)) };
@@ -548,10 +545,8 @@ class LayoutManager {
             // live one): rebuilt in place from the record — the apply's own close, as the row's re-opening (nothing owed, no evidence)
             // …in ITS place on this page: the record's box for this page (`a`), else — a phone's record carries none for a desktop —
             // the dead view's own (the row's, on this page); an attach builds its window at once: placed now, never first at a default box
-            const own = !this.app.isMobile && win.gridBounds ? { ...win.gridBounds } : null;
-            this.app.desktopManager?.reopenRow?.(win.id); this.app.wm.closeWindow(win.id); this._createRemoteWindow(rw, { arrangement: a });
-            const nw = this.app.wm.windows.get(String(rw.winId || rw.id)), box = (a && a.gridBounds) || own;
-            if (nw && box && !nw._onStage) { nw.gridBounds = { ...box }; this.app.wm._applyGridBounds(nw); }
+            const at = this._placeAgain(win, a);
+            this.app.desktopManager?.reopenRow?.(win.id); this.app.wm.closeWindow(win.id); this._createRemoteWindow(rw, { arrangement: a, ...at });
             continue;
           }
           // THE HELD MOVE (verify r2): this page moved the window AFTER the record arrived (a drop on a preview at
@@ -589,8 +584,7 @@ class LayoutManager {
               || Math.abs(win.gridBounds.height - a.gridBounds.height) > EPS;
             if (changed) {
               win.gridBounds = a.gridBounds;
-              this.app.wm._applyGridBounds(win);
-              setTimeout(() => { if (win.onResize) win.onResize(); this.app.wm._applyGridBounds(win); }, 150);
+              this.app.wm._applyGridBounds(win); // once, with its view told (B-b8f0: a second lay 150 ms behind took back what the person had moved meanwhile)
             }
           }
           // z-index: only apply if remote z is higher (local focus wins)
@@ -633,7 +627,6 @@ class LayoutManager {
         // Close windows that exist locally but not remotely
         // Only close windows belonging to the active desktop (other desktops' windows are hidden)
         const activeDesk = this.app.desktopManager?.activeDesktopId;
-        for (const [id, e] of this._arriving || []) if (e.desk === (activeDesk || null) && !remoteIds.has(id)) this._arriving.delete(id); // its row is gone: nobody waits for that opener any more
         for (const [id] of this.app.wm.windows) {
           if (!remoteIds.has(id)) {
             const win = this.app.wm.windows.get(id);
@@ -901,7 +894,7 @@ class LayoutManager {
   /** THE UNSENT BIRTH (主开发 r18848): since when `win` stands here while the hub has not heard of it: no save it READ carried it (a save that left is none), no record that came from it ever
    *  named it (desktop-manager heard). 0 else, and never for a window nobody here opened (a record's, an agent's: `_byItself`) or one that no record can name yet (no recipe) */
   _birthOf(win) {
-    const t = (win && win._openSpec && win._byItself !== true && win._bornAt) || 0;
+    const t = (win && (win._openSpec || (isFrame(win) && win._placeholderOf?.openSpec)) && win._byItself !== true && win._bornAt) || 0;
     return t > this._carriedAt(win?._desktopId) && !this.app.desktopManager?.heard?.(win.id) ? t : 0;
   }
   /** The recipe of a new conversation's window first stands (session-lifecycle, «created»): it is there since the press, and no record could name it till now. Its birth is dated from here, or the
@@ -1193,7 +1186,9 @@ class LayoutManager {
     // THE PERSON'S FRONT TAB BELONGS TO THE DESKTOP (r6 Q): the member a person put in front meanwhile (showWhenFormed) is the group's
     // tab in front — read off the desktop, never off this entry (a relay of the desktop re-queues its entries without it)
     const fd = entry.desk || dm?.activeDesktopId || null, front = this._fronts?.get(fd);
-    const tc = front && v.chain.tabs.includes(front) ? { ...v.chain, active: v.chain.tabs.indexOf(front) } : v.chain;
+    // …A PHONE KEEPS THE TAB IT SHOWS (§6b guard 10): a window of another device that joins its group comes behind it
+    const own = this.app.isMobile && fd === (dm?.activeDesktopId || null) ? String(wm.activeWindowId ?? '') : '', tab = [front, own].find((x) => x && v.chain.tabs.includes(x));
+    const tc = tab ? { ...v.chain, active: v.chain.tabs.indexOf(tab) } : v.chain;
     // a member still grouped locally (a chain the record does not name) leaves it first — never two chains claiming one window
     for (const id of tc.tabs) { const w = wm.windows.get(id); if (w && w._tabChain) wm._detachFromChain(w._tabChain, id); }
     wm.restoreTabChain(tc.tabs, tc.active, { layout: tc.layout, split: tc.split, order: tc.order });
@@ -1204,7 +1199,6 @@ class LayoutManager {
   /** A window APPEARED (WindowManager.createWindow, a restore's re-key): every pending chain naming it reconciles —
    *  after the opener's own synchronous setup (a microtask, not a timer). */
   onWindowCreated(win) {
-    const came = win && this._arriving?.get(String(win.id)); if (came) { this._arriving.delete(String(win.id)); came.then(win); }   // another page's window whose opener was slow (_createRemoteWindow)
     if (!win || !(this._pendingChains || []).some((e) => e.tc.tabs.includes(win.id))) return;
     queueMicrotask(() => this._settlePendingChains());
   }
@@ -1290,56 +1284,133 @@ class LayoutManager {
     }
   }
 
-  // Create a window from remote layout state using its saved openSpec (`arrangement` = this page's arrangement of the
-  // entry, applyForViewport's subset via arrangementFor; null = none)
-  _createRemoteWindow(rw, { arrangement = null } = {}) {
-    const winId = rw.winId || rw.id;
-    const spec = rw.openSpec || this._liveSpecOf(rw); // lane layout-stopped-window: an entry named by its conversation alone (a resume whose create had not answered on its page) attaches the live session
-    if (!spec) { // no spec = can't recreate — a SESSION entry is shown as a placeholder (lane layout-stopped-window), placed by this page's arrangement of it
-      const ph = rw.type === 'chat' || rw.type === 'terminal' ? this.placeholderFor(rw) : null;
-      if (ph && arrangement) {
-        if (arrangement.gridBounds) { ph.gridBounds = arrangement.gridBounds; this.app.wm._applyGridBounds(ph); }
-        if (arrangement.isSnapped) { ph._isSnapped = true; ph._preSnapBounds = arrangement.preSnapBounds; }
-        if (arrangement.isMaximized) this.app.wm.toggleMaximize(ph.id);
-        if (arrangement.isMinimized) this.app.wm.minimize(ph.id);
-      }
-      return;
-    }
-    // a phone keeps ITS window on show when another client opens one (§6b guard 10): the replay's focus is handed back
-    const wm = this.app.wm; let shown = this.app.isMobile ? wm.windows.get(wm.activeWindowId) || null : null;   // the WINDOW on show, held (its id read when it acts — r2355)
-    const keepShown = () => { if (shown && wm.windows.get(shown.id) === shown && wm.activeWindowId !== shown.id) wm.focusWindow(shown.id); };
-    // …AND ONCE MORE, WHERE THE ARRIVING WINDOW TOOK IT LATER (主开发 r18848): with the group it joins (a turn on), or as its slow opener makes it. What stood in front at THAT moment is what it goes back
-    // to, never what stood there as the record came; and nothing is taken from a person who went to the arriving window, or did anything else, since
-    let came = null, act = lastPersonAct()?.at;   // the arriving WINDOW, held, and the person's last act as it came
-    const itTook = () => { const front = String(wm.activeWindowId); return !!came && (String(came.id) === front || !!came._tabChain?.tabs?.some((m) => String(m) === front)); };
-    const handBack = () => { if (itTook() && came._byItself !== false && lastPersonAct()?.at === act) keepShown(); };
+  // ── A WINDOW IS BORN IN ITS PLACE (row B-b8f0, the owner's wish; window-frame.js) ──
+  /** Where the row being laid now stands: what the maker (window.js createWindow) asks for the id it is given. null = nobody laid one */
+  placeOf(id) { return this._places?.get(String(id)) || null; }
 
-    try {
-      this.app.replayOpenSpec(spec, winId);
-      keepShown();
-      // an async opener (FileViewer.open) has not created the window yet — a chain naming it waits (_queueChain)
-      if (!this.app.wm.windows.has(winId)) {
-        (this._replaying ||= new Set()).add(winId); setTimeout(() => this._replaying?.delete(winId), 10000);
-        if (this.app.isMobile) this._awaitArrival(String(winId), (win) => {
-          // …but where a person's own press makes it (the yes to its opener's question, «Large file, continue?») it is that person's: nothing is handed back
-          const last = lastPersonAct(); if (pressedNow(this.app) || (last && last.at !== act && personDialogOf(last.target))) return;
-          // two of them in one turn: the second one finds the first in front, and what stood there before is what both go back to
-          const st = this._standing ||= { win: wm.windows.get(wm.activeWindowId) || null, n: 0 }; st.n++;
-          came = win; shown = st.win; act = last?.at; setTimeout(() => { handBack(); if (!--st.n && this._standing === st) this._standing = null; }, 0);
-        });
-        else this._awaitArrival(String(winId), () => { const typed = this._typed(); if (typed) setTimeout(() => this._typedStays(typed), 0); });
-      } else if (shown) { came = this.app.wm.windows.get(winId); setTimeout(handBack, 0); }
-      // Apply position after creation (may be async)
-      setTimeout(() => {
-        const winInfo = this.app.wm.windows.get(winId);
-        handBack();
-        if (!winInfo || !arrangement) return; // a live phone record on a desktop: placed by this desktop's own default (guard 10)
-        if (arrangement.gridBounds) { winInfo.gridBounds = arrangement.gridBounds; this.app.wm._applyGridBounds(winInfo); }
-        if (arrangement.isSnapped) { winInfo._isSnapped = true; winInfo._preSnapBounds = arrangement.preSnapBounds; }
-        if (arrangement.isMaximized) this.app.wm.toggleMaximize(winInfo.id);
-        if (arrangement.isMinimized) this.app.wm.minimize(winInfo.id);
-      }, 500);
-    } catch {}
+  /** THE ONE DOOR A ROW OF A RECORD COMES IN BY (the page's start, a desktop's first visit, a refused record's second try, a window that
+   *  another device opened, one made again in place): `open()` runs its opener, and the window it makes is born where `a` (this page's
+   *  arrangement of the row; or a ready `place`) has it — same turn, no clock. An opener that makes nothing in this turn (a file asks
+   *  the hub first; a conversation waits for the two lists: `open` null) leaves a FRAME there, filled when it comes. No frame for a row
+   *  whose window stands elsewhere on this page (a singleton's, a conversation's copy): that one was raised, and the row is settled as before.
+   *  Takes no front. → the window or its frame, or null */
+  layRow(ws, { a = null, place = null, desk = this.app.desktopManager?.activeDesktopId || null, open = null, last = true } = {}) {
+    const wm = this.app.wm, id = String(ws.winId || ws.id), p = { ...(place || placeOfRow(a, desk)), desk }, places = this._places ||= new Map(), before = new Set(wm.windows.keys()), front = wm.activeWindowId;
+    const was = this._gone?.get(id), still = was?.out && was.spec === JSON.stringify(ws.openSpec) ? was.out : null; this._gone?.delete(id);   // its frame was closed and the row is laid again while that opener is still out: it is not run twice, what it makes comes in here
+    const r = still ? { got: null, why: null, out: still } : this._opened(ws, id, open, () => places.set(id, p), () => places.delete(id));
+    let win = wm.windows.get(id) || this._bornElsewise(id, before, null, front);
+    if (win) return layIn(wm, win, p);
+    if (open && !r.out && !r.why && this._standsElsewhere(ws, r.got)) return null;
+    win = this._layFrame(ws, p);
+    if (win && (open || still)) this._waits(ws, win, r, last);
+    return win;
+  }
+  /** …and the content of a frame that waited: `open()` runs with the frame standing, and the maker fills it. One that the person closed meanwhile, or that another door filled (a resume in its row), is left alone */
+  fillRow(ws, open) {
+    const wm = this.app.wm, id = String(ws.winId || ws.id), f = wm.windows.get(id); if (!isFrame(f)) return null;
+    const front = wm.activeWindowId, before = new Set(wm.windows.keys()), r = this._opened(ws, id, open), made = wm.windows.get(id) === f && isFrame(f) ? this._bornElsewise(id, before, f, front) : null; if (made) return made;   // (a frame that was filled has its window)
+    if (wm.windows.get(id) === f && isFrame(f)) this._waits(ws, f, r);
+    return wm.windows.get(id) || null;
+  }
+  /** one opener's run → { got: its answer, out: its promise (it answers later), why: its error's word } */
+  _opened(ws, id, open, set = null, end = null) {
+    let got = null, why = null;
+    try { set?.(); got = open ? open() : null; } catch (e) { why = String((e && e.message) || e || '') || '?'; console.warn(`[layout] the opener of a ${ws.type} window threw:`, e); } finally { end?.(); }
+    return { got, why, out: got && typeof got.then === 'function' ? got : null };
+  }
+  /** a frame whose opener is out, or gave nothing: out ⇒ told when it ends; nothing ⇒ said in it, or it leaves (its row is shown elsewhere here) */
+  _waits(ws, win, { got, why, out }, last = true) {
+    const id = String(win.id), f = win._frame; if (!f) return;
+    const ends = (got2, why2) => { f.out = null; if (this._gone?.get(id) === f) this._gone.delete(id); if (win._frame !== f || this.app.wm.windows.get(win.id) !== win) return; if (!why2 && this._standsElsewhere(ws, got2, !!out)) { const desk = win._desktopId; this._leaveFrame(win); this.app.desktopManager?._noteAttempts?.(desk, [id]); } else if (last || out) sayInFrame(win, 'none', { why: why2 || '' }); };
+    if (!out) return ends(got, why);
+    f.out = out; out.then((v) => ends(v, null), (e) => ends(null, String((e && e.message) || e || '') || '?'));
+  }
+  _layFrame(ws, p) {
+    const app = this.app, id = String(ws.winId || ws.id), places = this._places ||= new Map(), by = app._byRecord; app._byRecord = true;   // nobody opened it (late-focus.js bornByItself)
+    let win = null;
+    const talk = isSession(ws), q = { ...p, laid: null, frame: JSON.parse(JSON.stringify(ws)) };
+    try { places.set(id, q); app._hideWelcome?.(); win = app.wm.createWindow({ title: String(ws.title ?? '') || (talk ? titleNameOf(ws) || t('Session') : windowWords({ type: ws.type })), type: ws.type, syncId: id, ...(talk && app._buildTitleMeta ? { titleMeta: app._buildTitleMeta(ws.openSpec || ws) } : {}) }); }
+    finally { places.delete(id); app._byRecord = by; }
+    if (!win) return null;
+    if (!win._frame) { win._frame = { out: null }; win._placeholderOf = JSON.parse(JSON.stringify(ws)); }   // (a maker that does not ask)
+    layIn(app.wm, win, q);
+    win.onClose = () => { const f = win._frame; if (f?.out) (this._gone ||= new Map()).set(String(win.id), Object.assign(f, { spec: JSON.stringify(win._placeholderOf?.openSpec) })); };   // closed while its opener is out: that one finds nobody who waits (frameGone)
+    sayInFrame(win, 'opens', { session: talk });
+    return win;
+  }
+  /** Is `id` a frame that was closed (by the person, by a record) while its opener is still out? */
+  frameGone(id) { return !!this._gone?.has(String(id)); }
+  /** …the window that opener makes after all goes at once, as nobody's act: no evidence, no held close */
+  closeUnwanted(win) { if (this.app.wm.windows.get(win.id) === win) this._leaveFrame(win); }
+  _leaveFrame(win) { const was = this._applying; this._applying = true; try { this.app.desktopManager?.reopenRow?.(win.id); this.app.wm.closeWindow(win.id); } finally { this._applying = was; } }
+  /** An opener that gave its window an id of its own: the window takes the row's, and the frame's place where one stood; the front it took as it was made goes back to `front`, or to nobody (_frontOfLaid says who has it) */
+  _bornElsewise(id, before, frame = null, front = null) {
+    const wm = this.app.wm, made = [...wm.windows.values()].find((w) => w !== frame && !before.has(w.id) && w.type !== 'form'); if (!made) return null;
+    const p = frame ? placeOfWindow(frame) : null; if (frame) this._leaveFrame(frame);
+    const old = made.id; wm.windows.delete(old); made.id = id; wm.windows.set(id, made); if (wm.activeWindowId === old) wm.activeWindowId = id;
+    const s = this.app.sessions?.get?.(old); if (s) { this.app.sessions.delete(old); this.app.sessions.set(id, s); }
+    this.onWindowCreated(made); wm.followIdChange?.(old, id);   // r1793 / r1958: every open list and the phone's notes follow it (THE one rule: window.js)
+    if (wm.activeWindowId === id && front !== id) { made.element.classList.remove('window-active', 'highlight-subtle', 'highlight-strong'); wm.activeWindowId = null; const was = wm.windows.get(front); if (was && was !== made && !was._hiddenByDesktop) wm.focusWindow(front); }
+    if (p) { if (p.desk) { made._desktopId = p.desk; if (p.desk !== this.app.desktopManager?.activeDesktopId) this.app.desktopManager?._hideWin?.(made); } layIn(wm, made, p); }
+    return made;
+  }
+  /** Did an opener that made nothing find the row's window standing under another id, and raise that one? It says so by that window; a conversation's opener always means it (it makes a window or a tile
+   *  else); one that says nothing (Settings) is known by the same recipe on a window here — an opener of this page that answered in its own turn: a kind that is not here raised nothing, and one that asked first
+   *  (a large file, «no») has nothing to say of a second window of the same file */
+  _standsElsewhere(ws, got, asked = false) {
+    const wm = this.app.wm, same = !asked && getOpenAction(ws.openSpec?.action) ? JSON.stringify(ws.openSpec) : null;
+    if (isSession(ws) || (got && typeof got === 'object' && got.id != null && wm.windows.get(got.id) === got)) return true;
+    return !!same && [...wm.windows.values()].some((w) => w._openSpec && String(w.id) !== String(ws.winId || ws.id) && JSON.stringify(w._openSpec) === same);
+  }
+  /** A PERSON OPENS A CONVERSATION WHOSE FRAME STANDS (session-lifecycle attachSession): the frame is that window. It comes to the front; its content is on its way, and one that could not be had is asked for once more. true = it did */
+  revealFrame(serverId) {
+    const live = this.app.desktopManager?._shownCensus?.().live || [];
+    for (const w of this.app.wm.windows.values()) if (isFrame(w) && isSession(w._placeholderOf) && doorSessionOf(w._placeholderOf, live) === String(serverId)) {
+      const row = w._placeholderOf; if (w._frame.none) { sayInFrame(w, 'opens', { session: true }); this.fillRow(row, () => this.app.replayOpenSpec(row.openSpec || this._liveSpecOf(row), w.id)); }
+      this.app.desktopManager?.keepInFront?.(w.id); this.app.wm.revealWindow(w.id); return true;
+    }
+    return false;
+  }
+  /** A PERSON SAID YES to what the opener of row `id` asked («Large file, continue?», file-viewer.js): the frame is that person's now and comes to the front, its content into it. → false: it was closed while
+   *  the question stood, and the yes opens a window of its own */
+  personWants(id) {
+    const w = this.app.wm.windows.get(String(id)); if (!isFrame(w)) return !this.frameGone(id);
+    becomesPersons(w);
+    if (!w._hiddenByDesktop && !w._hiddenByStage) this.app.wm.focusWindow(w.id);
+    return true;
+  }
+  /** A KIND OF WINDOW CAME TO THIS PAGE (plugin-client.js, a plugin's module behind the visit): the frames of rows that nobody could open till now take their content, a turn behind its registering */
+  kindCame(action) {
+    setTimeout(() => { for (const w of [...this.app.wm.windows.values()]) { const row = isFrame(w) && !w._frame.out ? w._placeholderOf : null; if (row?.openSpec?.action === action) this.fillRow(row, () => this.app.replayOpenSpec(row.openSpec, w.id)); } }, 0);
+  }
+  /** WHICH ONE IS IN FRONT behind a lay, once: a desktop page keeps the one on show, else takes the highest (desktop-manager _refocusShown); a phone shows the one this tab showed there, else the highest */
+  _frontOfLaid(desk) {
+    const wm = this.app.wm, at = wm.windows.get(wm.activeWindowId), seen = (w) => { const win = (w?._tabChain && wm.windows.get(w._tabChain.tabs[0])) || w; return !!win && !win._hiddenByDesktop && !win._hiddenByStage && !win.isMinimized; };   // (a tab is on show as its frame is)
+    if (!this.app.isMobile) this.app.desktopManager?._refocusShown?.();
+    else if (!seen(at)) { const want = wm.windows.get(this.app._mobileNav?.notedShown?.(desk) || ''); if (seen(want)) wm.focusWindow(want.id); else wm._focusMostRecent?.(); }
+    wm.syncHiddenViews?.();   // (what was laid behind another one, or minimized, is told so)
+  }
+
+  /** `win` made again in ITS place on this page (a tile that can be opened now, a dead view whose row names a live session): the record's arrangement for this page (`a`) over the window's own, and the
+   *  front only where it had it (lane phone-resume-keeps-layout r3: a phone's record names no box for a desktop, and the live window took this desktop's default one) */
+  _placeAgain(win, a) {
+    const box = this.app.isMobile ? null : (a && a.gridBounds) || win.gridBounds;
+    const place = { ...placeOfWindow(win), gridBounds: box ? { ...box } : null, ...(a ? { isMinimized: !!(a.isMinimized ?? a.min), ...('isMaximized' in a ? { isMaximized: !!a.isMaximized } : {}) } : {}) };
+    return { place, front: this.app.wm.activeWindowId === win.id };
+  }
+
+  // A window of a remote record that this page has not (`arrangement` = this page's arrangement of the entry, applyForViewport's subset
+  // via arrangementFor; null = none). `place`: made again in the place of one that stood here; `front`: does it take the front (null = as an arriving one does)
+  _createRemoteWindow(rw, { arrangement = null, place = null, front = null } = {}) {
+    const winId = String(rw.winId || rw.id), app = this.app, wm = app.wm;
+    const spec = rw.openSpec || this._liveSpecOf(rw); // lane layout-stopped-window: an entry named by its conversation alone (a resume whose create had not answered on its page) attaches the live session
+    if (!spec && !isSession(rw)) return null; // no spec = can't recreate — a SESSION entry is shown as a placeholder (lane layout-stopped-window), placed by this page's arrangement of it
+    const shown = wm.windows.get(wm.activeWindowId) || null;   // the WINDOW in front, held (its id read when it acts — r2355)
+    const win = this.layRow(rw, { a: arrangement, place, open: () => (spec ? app.replayOpenSpec(spec, winId) : this.placeholderFor(rw)) });
+    // WHAT ARRIVES TAKES THE FRONT ON A WIDE PAGE; a phone keeps ITS window on show (§6b guard 10; 主开发 r18848), whatever an opener raised
+    if (win && !win.isMinimized && (front ?? (!app.isMobile || !shown))) wm.focusWindow(winId);
+    else if (app.isMobile && shown && wm.windows.get(shown.id) === shown && wm.activeWindowId !== shown.id) wm.focusWindow(shown.id);
+    return win;
   }
 
   /** THE WINDOW A PERSON IS TYPING IN STAYS IN FRONT OF WHAT COMES FROM ELSEWHERE (主开发 r19159, r19315, r19332). On a wide page a window that another device opens takes the front, and one that a person raises there is
@@ -1359,9 +1430,6 @@ class LayoutManager {
     caretBack(field);
   }
 
-  /** `then(win)` once the slow opener of the window `id` has made it: until a record drops its row, or for ARRIVAL_MS. A window made under that id later is another act's */
-  _awaitArrival(id, then) { const e = { then, desk: this.app.desktopManager?.activeDesktopId || null }; (this._arriving ||= new Map()).set(id, e); setTimeout(() => { if (this._arriving.get(id) === e) this._arriving.delete(id); }, ARRIVAL_MS); }
-
   /** UNBUILT IS NOT DROPPED (lane layout-stopped-window, the owner 2026-10-30 «我的个人桌面丢了很多窗口»): a SESSION window this
    *  page cannot build — its conversation stopped with no transcript here, or the entry names none — is a PLACEHOLDER tile
    *  under the entry's own id: the window's name and «会话已停止 — 点击恢复» (a press resumes the conversation in its place)
@@ -1370,7 +1438,8 @@ class LayoutManager {
    *  it (a nameless one's asks first); a newer record that can build it replaces it (_applyRemoteState). Returns the window. */
   placeholderFor(entry) {
     const id = String((entry && (entry.winId || entry.id)) || '');
-    if (!id || (entry.type !== 'chat' && entry.type !== 'terminal') || this.app.wm.windows.has(id)) return null;
+    const stands = this.app.wm.windows.get(id);
+    if (!id || (entry.type !== 'chat' && entry.type !== 'terminal') || (stands && !isFrame(stands))) return null;   // (a frame takes the tile in: the maker fills it)
     const win = this.app.wm.createWindow({ title: String(entry.title || '') || titleNameOf(entry) || t('Session'), type: entry.type, syncId: id });
     if (!win) return null;
     win._placeholderOf = JSON.parse(JSON.stringify(entry));
@@ -1489,12 +1558,6 @@ class LayoutManager {
     return { action: 'attachSession', serverId: live.webuiId, backend, backendSessionId: cid, hostId: live.host || null, sessionKey: `${backend}:${cid}`, name: titleNameOf(rw), cwd: rw.cwd || (live.host ? '' : live.cwd || ''), mode: rw.type === 'terminal' ? 'terminal' : 'chat' };
   }
 
-  /** restoreState's door: a session entry it could not build becomes a placeholder, placed by the record. */
-  _placeholderAt(ws, applyPosition) {
-    const ph = this.placeholderFor(ws);
-    if (ph) applyPosition(ph, ws);
-  }
-
   // Capture current workspace state (complete)
   // Only captures windows belonging to the active desktop (if desktops are enabled)
   captureState() {
@@ -1553,7 +1616,7 @@ class LayoutManager {
       // failing quietly. chat/terminal are exempt: they restore by session
       // identity (backendSessionId) and get their openSpec asynchronously
       // after the 'created' reply. stage-placeholder is exempt by design.
-      else if (!isTransientWindowType(win.type)) {
+      else if (!win._placeholderOf && !isTransientWindowType(win.type)) {
         this._noSpecWarned ||= new Set();
         if (!this._noSpecWarned.has(win.type)) {
           this._noSpecWarned.add(win.type);
@@ -1647,6 +1710,34 @@ class LayoutManager {
       this.app.sidebar.toggle(chrome.sidebarOpen);
     }
 
+    // THE PLACES FIRST, THE CONTENTS BEHIND THEM (row B-b8f0). Every row stands in this turn: one whose opener makes its window at once
+    // is made now, in its place; a conversation waits for the two lists below in a FRAME, and so does a file for its look at the disk. The
+    // tab groups form at once, for every member stands. What comes later goes into its frame and moves nothing
+    const wm = this.app.wm, app = this.app, dm = app.desktopManager, desk = dm?.activeDesktopId || null, id = (ws) => String(ws.winId || ws.id || '');
+    const behind = (ws) => {   // its view is told its size once it stands; a terminal is drawn again after its attach (SIGWINCH via size toggle)
+      setTimeout(() => { const w = wm.windows.get(id(ws)); if (w && w.onResize) w.onResize(); }, 200);
+      setTimeout(() => { const term = app.sessions.get(id(ws)); if (term?.forceRedraw) term.forceRedraw(); }, 2000);
+    };
+    const byKind = (ws, ctx) => windowTypeRestore(ws.type)?.(app, ws, ctx) || (ws.openSpec?.action ? app.replayOpenSpec(ws.openSpec, ws.winId || undefined) : null);   // the kind's own restore row (B-cfe6), else its recipe
+    /** a batch of rows laid: what it lays is a record laid again (row B-0577), its opens start at the replay's act (B-c87d r558), one bookkeeping pass for all (window.js _notify) */
+    const batch = (rows, lay) => {
+      const byRecord = app._byRecord; app._byRecord = true; app._replayPressed = pressed; wm._restoring = true; app._replayStart = replayAt && typeof replayAt === 'object' ? replayAt : null;
+      try { for (const ws of rows) lay(ws); }
+      finally { wm._restoring = false; app._replayStart = null; app._replayPressed = false; app._byRecord = byRecord; wm._notify(); wm._scheduleOverlapUpdate?.(); }
+    };
+    const later = [];
+    const rows = state.windows.filter(Boolean).map((ws) => (id(ws) ? ws : { ...ws, winId: 'win-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6) }));   // (a record older than the ids)
+    batch(rows.filter((ws) => !wm.windows.has(id(ws))), (ws) => {   // A WINDOW IS NEVER BUILT TWICE FOR ONE ENTRY (lane layout-stopped-window r2): what stands, stands
+      const a = arrangementFor(layers, ws), waits = isSession(ws) || (ws.openSpec?.action && !getOpenAction(ws.openSpec.action));   // (a plugin's kind may be there once the lists are read)
+      if (!waits && !ws.openSpec?.action && !windowTypeRestore(ws.type)) return; // nothing to build it from (settled by its attempt, as before)
+      const win = this.layRow(ws, { a, desk, last: false, open: waits ? null : () => byKind(ws, {}) });
+      if (isFrame(win) && !win._frame.out) later.push(ws); else behind(ws);
+    });
+    this.queueRecordChains(desk, state);
+    this._frontOfLaid(desk);
+    this.restoreChainsQueued = Promise.resolve();   // STAGE B (r7043): the chain step as a FACT — a view the restore held off-screen judges itself displayed only behind it (chat-view.js); it is behind us now
+    if (!later.length) return;
+
     // Wait for active sessions list from server
     let activeSessions = [];
     let allSessions = [];
@@ -1661,79 +1752,11 @@ class LayoutManager {
       noteStoppedRows(allSessions); // the read-only windows built below say why before the sidebar has its list
     } catch {}
 
-    // Restore windows — use gridBounds if available, otherwise absolute position
-    const applyPosition = (winInfo, winState) => {
-      if (!winInfo) return;
-      // Remap window ID to saved ID for cross-client sync
-      if (winState.winId && winInfo.id !== winState.winId) {
-        const wm = this.app.wm;
-        const oldId = winInfo.id;
-        wm.windows.delete(oldId);
-        const session = this.app.sessions.get(oldId);
-        if (session) { this.app.sessions.delete(oldId); this.app.sessions.set(winState.winId, session); }
-        winInfo.id = winState.winId;
-        wm.windows.set(winState.winId, winInfo);
-        this.onWindowCreated(winInfo); // the record's id appeared: a pending chain naming it reconciles
-        if (wm.activeWindowId === oldId) wm.activeWindowId = winState.winId; // the focus follows the re-key (it named a window that no longer existed — v2 verify r1 ⑦)
-        wm.followIdChange?.(oldId, winState.winId);   // r1793 / r1958: every open list and the phone's notes follow it (THE one rule: window.js)
-      }
-      const a = arrangementFor(layers, winState); // this page's arrangement of the entry (a phone's: the minimize only)
-      if (a && a.gridBounds) {
-        winInfo.gridBounds = a.gridBounds;
-        this.app.wm._applyGridBounds(winInfo);
-      }
-      if (a && a.zIndex) { winInfo.element.style.zIndex = a.zIndex; if (a.zIndex >= this.app.wm.zIndex) this.app.wm.zIndex = a.zIndex + 1; }
-      if (a && a.isSnapped) { winInfo._isSnapped = true; winInfo._preSnapBounds = a.preSnapBounds; }
-      if (a && a.isMinimized) this.app.wm.minimize(winInfo.id);
-      setTimeout(() => { if (winInfo.onResize) winInfo.onResize(); }, 200);
-      // Force terminal redraw after attach completes (triggers SIGWINCH via size toggle)
-      setTimeout(() => {
-        const term = this.app.sessions.get(winInfo.id);
-        if (term?.forceRedraw) term.forceRedraw();
-      }, 2000);
-    };
-
     // B-cfe6 slice 2 (r6504): the page's facts a conversation kind's restore row reads (window-layout-rows.js conversationRestore)
-    const restoreCtx = { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder: (w) => this._placeholderAt(w, applyPosition),
-      shownOf: (w) => !restoredHidden(w, { arrangement: arrangementFor(layers, w), windows: (state && state.windows) || [] }) };   // STAGE B: a window this restore holds off-screen gets no transcript byte until it is shown (the chat row reads it)
-    const byRecord = this.app._byRecord; this.app._byRecord = true;   // row B-0577: what this loop lays, by a kind's own restore row too, is a record laid again
-    this.app._replayPressed = pressed;
-    this.app.wm._restoring = true; this.app._replayStart = replayAt && typeof replayAt === 'object' ? replayAt : null; // batch mode: suppress per-window O(all-windows) bookkeeping (see window.js _notify) · B-c87d r558: this loop's opens start at the replay's act
-    try {
-    for (const ws of state.windows) {
-      // A WINDOW IS NEVER BUILT TWICE FOR ONE ENTRY (lane layout-stopped-window r2): every caller hands entries this page has
-      // not built; one another door built while the reads above were out (an overlapping replay — a refusal's reconcile, a
-      // switch back) stands — a second build would re-key over it in wm.windows and orphan the first one's element
-      if (ws.winId && this.app.wm.windows.has(String(ws.winId))) continue;
-      if (windowTypeRestore(ws.type)?.(this.app, ws, applyPosition, restoreCtx)) {
-        // the kind's own restore row (B-cfe6): a terminal and a chat (slice 2: reattached, viewed or held as a placeholder), an
-        // explorer, an editor, a viewer, a hex viewer, a web view — its registration reopens and places it
-      } else if (ws.openSpec?.action) {
-        // Generic fallback: any window that records an openSpec (settings,
-        // desktop, usage, task detail/log, session props, workflow…) restores
-        // by replaying it. The typed branches above only cover the legacy
-        // window kinds — newer types silently VANISHED on refresh (real
-        // report: "设置/桌面窗口没能持久化").
-        const before = new Set(this.app.wm.windows.keys());
-        try { this.app.replayOpenSpec(ws.openSpec, ws.winId || undefined); } catch {}
-        for (const [id, win] of this.app.wm.windows) {
-          if (!before.has(id)) { applyPosition(win, ws); break; }
-        }
-      }
-    }
-    } finally {
-      this.app.wm._restoring = false; this.app._replayStart = null; this.app._replayPressed = false; this.app._byRecord = byRecord;
-      this.app.wm._notify(); // the ONE bookkeeping pass for the whole batch
-      this.app.wm._scheduleOverlapUpdate?.();
-    }
-
-
-    // Restore tab chains after all windows are created — each one waits for its last member, however late (the one
-    // queue the remote apply and a desktop's first visit use: _queueChain)
-    // STAGE B (r7043): the chain step as a FACT — a view the restore held off-screen (its first attach said shown:false) judges itself
-    // displayed only after it (a tab's hider stands then): a not_shown answer that lands first never asks for a window behind its front tab
-    let chainsQueued = null; this.restoreChainsQueued = new Promise((r) => { chainsQueued = r; });
-    setTimeout(() => { try { this.queueRecordChains(this.app.desktopManager?.activeDesktopId || null, state); } finally { chainsQueued(); } }, 1000);
+    const hidden = (ws) => !!wm.windows.get(id(ws))?._hiddenByDesktop;   // the person went on to another desktop meanwhile
+    const restoreCtx = { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder: (w) => this.placeholderFor(w),
+      shownOf: (w) => !hidden(w) && !restoredHidden(w, { arrangement: arrangementFor(layers, w), windows: (state && state.windows) || [] }) };   // STAGE B: a window this restore holds off-screen gets no transcript byte until it is shown (the chat row reads it)
+    batch(later, (ws) => { if (this.fillRow(ws, () => byKind(ws, restoreCtx))) behind(ws); });
   }
 
   // Auto-save (debounced, triggered on every window change)
@@ -2319,26 +2342,14 @@ class LayoutManager {
             if (anyStopped && !stoppedMatch) stillChecking++;                                         // counted, and said at the preset's end with its door
             if (stoppedMatch) {
               const customName = this.app.sidebar?.getCustomName(backendSessionId);
+              const before = new Set(this.app.wm.windows.values());   // (the windows: one resumed in the place of its tile has the row's id again)
               this.app.resumeSession(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name, {
                 backend, openAt: presetAt,
                 backendSessionId,
                 hostId: hostOf(ws) || undefined, // remote sessions resume ON their host
               });
-              // resumeSession creates window asynchronously; find it after a delay
-              const capturedWs = ws;
-              setTimeout(() => {
-                // Find the new window for this session
-                for (const [winId, win] of this.app.wm.windows) {
-                  if (!matchedWinIds.has(winId) && win.type === 'terminal') {
-                    const term = this.app.sessions.get(winId);
-                    if (term) {
-                      matchedWinIds.add(winId);
-                      applyPosition(win, capturedWs);
-                      break;
-                    }
-                  }
-                }
-              }, 1500);
+              const made = [...this.app.wm.windows.values()].find((w) => !before.has(w) && w.type !== 'form' && !matchedWinIds.has(w.id));   // its window stands as the create is asked: placed in this turn (B-b8f0; a clock looked for it 1.5 s later)
+              if (made) { matchedWinIds.add(made.id); applyPosition(made, ws); }
             }
             // B-b7c3 (b): one this machine lists but not as stopped — it runs outside VibeSpace (r9056 (2)); one it does not list — on
             // another machine (its host named), else one nothing names any more — said at the end
@@ -2404,22 +2415,10 @@ class LayoutManager {
           matchedWinIds.add(existing.winId);
           applyPosition(existing.win, ws);
         } else {
-          const beforeIds = new Set(this.app.wm.windows.keys());
-          const opts = { hex: ws.type === 'hex-viewer', host: ws.openSpec?.host };
-          this.app.openFile(ws.filePath, ws.fileName || ws.filePath.split('/').pop(), opts);
-          const applyPos = ws;
-          let checkAttempts = 0;
-          const checkWin = () => {
-            for (const [id, win] of this.app.wm.windows) {
-              if (!beforeIds.has(id) && (win.type === 'viewer' || win.type === 'hex-viewer')) {
-                matchedWinIds.add(id);
-                applyPosition(win, applyPos);
-                return;
-              }
-            }
-            if (++checkAttempts < 50) setTimeout(checkWin, 100); // cap: file may no longer open
-          };
-          setTimeout(checkWin, 100);
+          // a file asks the hub first: its frame stands where the preset has it, and the file goes into it (B-b8f0; a clock looked for the window before)
+          const id = 'win-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+          const win = this.layRow({ ...ws, winId: id }, { a: arrangementFor(layers, ws), open: () => this.app.openFile(ws.filePath, ws.fileName || ws.filePath.split('/').pop(), { hex: ws.type === 'hex-viewer', host: ws.openSpec?.host, syncId: id }) });
+          if (win) { matchedWinIds.add(win.id); applyPosition(win, ws); }
         }
       } else if (ws.type === 'browser' && ws.browserUrl) {
         const key = `browser:${ws.browserUrl}`;

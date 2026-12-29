@@ -7,6 +7,7 @@ import { cascadeBox } from './window-min-size.js'; // lane desktop-small: a new 
 const NARROW_TITLE_PX = 440;
 import { fixedWindowPlacement } from './desktop-app-placement.js'; // lane app-window-fit-topleft (B-1f0b): where a window whose app fixed its size stands (PURE)
 import { track } from './telemetry-client.js';
+import { layIn, isFrame, fillFrame } from './window-frame.js'; // row B-b8f0: a window is born in its place; a frame that stands takes its content
 import { bornByItself, becomesPersons, shownByPress, heightBack } from './late-focus.js'; // row B-0577: a window nobody opened asks the hub by itself until the person acts in it, or a press shows it
 import { t } from './i18n.js';
 import { saysMark } from './terminal-says-view.js'; // row B-1c52: a terminal's own word in its title bar
@@ -99,11 +100,17 @@ class WindowManager {
   }
 
   createWindow({ title, type, x, y, width, height, syncId, openSpec, titleMeta, intoChain, quiet: asked = false, byItself = asked }) {   // `byItself` (row B-0577): nobody asked for this window — a quiet one, unless a person's one press opens many (Resume all)
-    if (!asked) this._mobileYieldSidebar(); // a QUIET open (below) changes nothing the user is looking at — the sidebar too
+    // A WINDOW IS BORN IN ITS PLACE (row B-b8f0): the record is asked for the id this one is given. A frame that stands under it takes the
+    // content; a place that is said goes in as it is made, and such a window takes no front (layout.js layRow says once which one has it);
+    // one whose frame the person closed while its opener was still asking is not made again
+    const lm = this._app?.layoutManager, stands = syncId ? this.windows.get(syncId) : null, place = syncId ? lm?.placeOf?.(syncId) || null : null;
+    if (isFrame(stands)) return fillFrame(this, stands, { title, type, openSpec, titleMeta });
+    const unwanted = !!syncId && !place && !!lm?.frameGone?.(syncId), still = asked || !!place || unwanted;
+    if (!still) this._mobileYieldSidebar(); // a QUIET open (below) changes nothing the user is looking at — the sidebar too
     const id = syncId || ('win-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6));
     if (type !== 'form') this.windowCounter++; // lane dialog-yield: a FORM (a dialog's small window, this client's own) never moves where the next window opens
     width = width || 700; height = height || 500;
-    if (x === undefined) ({ left: x, top: y, width, height } = this._defaultPlacement(width, height));
+    if (x === undefined) ({ left: x, top: y, width, height } = place?.gridBounds ? { left: 0, top: 0, width, height } : this._defaultPlacement(width, height));   // (a place that is said is laid below: no other window is measured for it)
     // BORN IN A CHAIN (agent browser P7, §4.6): `intoChain: { hostId, split, side, quiet }`
     // — the window is never painted standalone (no visible jump, no
     // created-then-merged autosave churn); it joins the host's chain below.
@@ -111,7 +118,7 @@ class WindowManager {
 
     const el = document.createElement('div');
     el.className = 'window';
-    el.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${height}px;z-index:${this.zIndex++}${born ? ';display:none' : ''}`;
+    el.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${height}px;z-index:${this.zIndex++}${born || unwanted ? ';display:none' : ''}`;
 
     const titleBar = document.createElement('div'); titleBar.className = 'window-titlebar';
     const iconWrap = document.createElement('div'); iconWrap.className = 'window-icon-stack';
@@ -141,6 +148,7 @@ class WindowManager {
       _listenerCtl: new AbortController() };
     bornByItself(this.app, winInfo, byItself);
     this.windows.set(id, winInfo);
+    if (place) { winInfo._front = () => this.activeWindowId === winInfo.id; layIn(this, winInfo, place); }   // `_front`: a window laid by a record takes the keys only in front (late-focus.js)
     this._applyTitleMeta(winInfo);
     this._setupDrag(winInfo); this._setupResize(winInfo); this._setupIconDrag(winInfo);
     this._observeTitleWidth(winInfo); // lane desktop-small P2-6: a narrow title bar sets the ⧉ indicator aside (24 px buttons)
@@ -167,7 +175,9 @@ class WindowManager {
       else this._showOverlapSwitcher(winInfo, e.clientX, e.clientY);
     });
     if (openSpec) winInfo._openSpec = openSpec;
-    track('event', 'window-open:' + type);
+    if (unwanted) { queueMicrotask(() => lm.closeUnwanted(winInfo)); return winInfo; }   // its opener gets a window to work on, nobody sees it, and it goes as that opener's turn ends
+    if (place?.frame) { winInfo._frame = { out: null }; winInfo._placeholderOf = place.frame; }   // …its row: what it is saved as until it is filled
+    else track('event', 'window-open:' + type);
     this._app?.stage?.onWindowCreated(winInfo); // stage aux binding / transient tag
     this._app?.layoutManager?.onWindowCreated?.(winInfo); // a pending tab chain naming it reconciles (lane split-restore-hidden)
     // MULTIVIEW D5 (a)/(b): `quiet` = a TAB that changes nothing on screen (the two shown panes stay; it pulses) —
@@ -186,7 +196,7 @@ class WindowManager {
       else if (born._tabChain) this.addToTabChain(born._tabChain, winInfo, { afterId: born.id }, { show: !asked }); // a TAB born right after its source (on the source's side in a split)
       else this.createTabChain(born, winInfo, { show: !asked });
     }
-    if (asked) { if (this.activeWindowId !== prevActive) { this.activeWindowId = prevActive; this.syncHiddenViews(); } }
+    if (still) { if (this.activeWindowId !== prevActive) { this.activeWindowId = prevActive; this.syncHiddenViews(); } }
     else if (!quiet) this.focusWindow(id);
     this._notify(); this._scheduleOverlapUpdate(); return winInfo;
   }
@@ -1988,7 +1998,8 @@ class WindowManager {
       const z = parseInt(w.element.style.zIndex) || 0;
       if (z > bestZ) { best = wid; bestZ = z; }
     }
-    if (best) this.focusWindow(best);
+    const group = best && this.windows.get(best)._tabChain;
+    if (best) this.focusWindow(group ? group.tabs[group.active] ?? best : best);   // a group comes to the front as the tab on show: named by its frame, its hidden first tab was the active window (a close, a phone's title, a tab's keys went there)
   }
   restore(id) {
     let win = this.windows.get(id); if (!win) return;

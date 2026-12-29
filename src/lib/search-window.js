@@ -198,7 +198,7 @@ export function openSearchWindow(app, opts = {}) {
   try { app.ws.onGlobal(onClear); } catch { }
   winInfo._listenerCtl?.signal.addEventListener('abort', () => { clearTimeout(poll); clearTimeout(timer); clearTimeout(rerun); ac?.abort(); try { app.ws.offGlobal(onClear); } catch { } });
   paintChips(); run();
-  setTimeout(() => box.focus(), 0);
+  if (!opts.syncId) setTimeout(() => box.focus(), 0);   // (laid again by a record: it takes no keys)
   return winInfo;
 }
 

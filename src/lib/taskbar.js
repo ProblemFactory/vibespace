@@ -59,7 +59,8 @@ function goOtherDesk(app, r) {
 export function sessionForWin(app, win) { // exported: the trailing bar's live-view button asks the same row (lane duo-build-1)
   if (!win || (win.type !== 'chat' && win.type !== 'terminal')) return null;
   if (win._endedFork || win._forkHeld) return null;   // 主开发 r13614 L2: a window HELD for the hub's word acts on nothing either · 主开发 r13459 A4 / r13471: an ended fork's window has NO row — its spec names the source (no Resume, Restart or Terminate of it from here)
-  const spec = win._openSpec || {};
+  const row = win._frame ? win._placeholderOf : null;   // a frame (window-frame.js) is its row's conversation already
+  const spec = win._openSpec || row?.openSpec || (row ? { serverId: row.serverSessionId, backendSessionId: row.backendSessionId } : {});
   const all = app.sidebar?._allSessions || [];
   // row B-34bd: the window's own live session FIRST — a fork's row shows its source's id until its first message, so by the id a press in the one's window was a press on the other
   return (spec.serverId && !landedAway(win) && all.find((s) => s.webuiId === spec.serverId))   // 主开发 r13622 P2: never a stale row of a landed fork's old session

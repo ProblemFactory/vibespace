@@ -220,6 +220,7 @@ export const heightBack = (el) => { if (el && el._lent) { el.style.zIndex = ownH
 
 export function mayTakeKeys({ win = null, since = PAGE_START } = {}) {
   try { if (lateFocusVerdict(document.querySelectorAll(DIALOG_ROOTS), document.activeElement, win && win.content) !== 'take') return false; } catch { return false; }
+  if (win?._front && !win._front()) return false;   // row B-b8f0: a window that a record laid (a visit of a desktop, the page's start, another device) and that stands behind another one takes no keys as its content comes
   // a press INTO an embedded page (the browser window, a plugin's panel, a viewer) is never stamped by the page's listeners: the keys
   // stand in that frame — if it lies outside the opening window, the late focus drops (r364)
   const ae = document.activeElement;

@@ -344,7 +344,8 @@ ok(verdictOf([...censusTypes].every((t) => regTypes.includes(t))), `every create
   // the phone list and compact bar, a split toast = windowTitle).
   // mobile-nav: the phone bar is phone-six's painter (2.369.408) — its compact line keeps the whole title as it is (主开发 2026-11-17: closure F13's compact change dropped); windowWords names the regular bar's hover title, windowTitle the phone list
   // B-6cf9: taskbar.js's strip painter writes an open group chooser's row title in place — a LIST row, so windowTitle (title 4 → 5)
-  const SITES = { 'src/lib/taskbar.js': { words: 4, title: 5 }, 'src/lib/mobile-nav.js': { words: 1, title: 1 }, 'src/lib/tab-group.js': { words: 0, title: 2 }, 'src/lib/window.js': { words: 0, title: 2 } };
+  const SITES = { 'src/lib/taskbar.js': { words: 4, title: 5 }, 'src/lib/mobile-nav.js': { words: 1, title: 1 }, 'src/lib/tab-group.js': { words: 0, title: 2 }, 'src/lib/window.js': { words: 0, title: 2 },
+    'src/lib/layout.js': { words: 1, title: 0 } };   // row B-b8f0: a frame laid for a row that carries no title is called by its kind's words
   const sitesNow = {};
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []));
   for (const abs of walk(path.join(repo, 'src'))) {
@@ -355,7 +356,7 @@ ok(verdictOf([...censusTypes].every((t) => regTypes.includes(t))), `every create
     if (words || title) sitesNow[rel] = { words, title };
   }
   const sortK = (o) => JSON.stringify(Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]])));
-  ok(sortK(sitesNow) === sortK(SITES), `the window-name sites, grep-derived: ${Object.entries(sitesNow).map(([f, c]) => `${f.replace('src/lib/', '')} ${c.words}+${c.title}`).join(' · ')} — four title-line readers by windowWords, ten list / toast / phone readers by windowTitle; a new or swapped site is red until classified`, sortK(sitesNow));
+  ok(sortK(sitesNow) === sortK(SITES), `the window-name sites, grep-derived: ${Object.entries(sitesNow).map(([f, c]) => `${f.replace('src/lib/', '')} ${c.words}+${c.title}`).join(' · ')} — five title-line readers by windowWords, ten list / toast / phone readers by windowTitle; a new or swapped site is red until classified`, sortK(sitesNow));
   // FUNCTIONAL (en, no DOM ⇒ t() is the identity): the words, the fallbacks, and the RED control on the old expression
   const wt2 = await import('../src/lib/window-types.js');
   wt2.registerWindowType({ type: 'fake-kind-words', label: 'Machine app' });
@@ -504,7 +505,7 @@ console.log('the layout rows of a window kind (B-cfe6)');
   let threw = ''; try { wt.registerWindowType({ type: 'cfe6-bad', capture: 'nope' }); } catch (e) { threw = String(e.message); }
   ok(verdictOf(/capture.*must be a function/.test(threw)), 'a capture row that is not a function is refused at registration', threw);
   const L = read('src/lib/layout.js');
-  ok(gateOf(/Object\.assign\(winState, windowTypeCapture\(win, \{ session: termSession, sessions: this\.app\.sidebar\?\._allSessions \|\| \[\], legacyIdFor \}\) \|\| \{\}\);/.test(L)) && gateOf(/if \(windowTypeRestore\(ws\.type\)\?\.\(this\.app, ws, applyPosition, restoreCtx\)\) \{/.test(L))
+  ok(gateOf(/Object\.assign\(winState, windowTypeCapture\(win, \{ session: termSession, sessions: this\.app\.sidebar\?\._allSessions \|\| \[\], legacyIdFor \}\) \|\| \{\}\);/.test(L)) && gateOf(/windowTypeRestore\(ws\.type\)\?\.\(app, ws, ctx\) \|\| \(ws\.openSpec\?\.action \? app\.replayOpenSpec\(/.test(L))
     && !/if \(win\.type === 'terminal' && termSession\) \{/.test(L) && !/if \(win\.type === 'chat' && termSession\) \{/.test(L) && !/\(win\.type === 'chat' \|\| win\.type === 'terminal'\) && !winState\.backendSessionId/.test(L)   // stale-pins: kept (absence checks: slice 2's capture branches gone)
     && !/\} else if \(ws\.type === 'chat'\) \{\n\s*const backend = ws\.backend \|\| ws\.openSpec\?\.backend \|\| 'claude';\n\s*const bsid0/.test(L)   // stale-pins: kept (absence checks: slice 2's chat / terminal capture and restore branches gone)
     && !/if \(win\.type === 'browser' && win\._browserUrl\) \{\n\s*winState\.browserUrl/.test(L) && !/\} else if \(ws\.type === 'files'\) \{\n\s*const winInfo = this\.app\.openFileExplorer/.test(L),   // stale-pins: kept (absence checks: the literal branches gone)
@@ -513,21 +514,20 @@ console.log('the layout rows of a window kind (B-cfe6)');
   const missing = [];
   for (const [f, kinds] of Object.entries(rows)) { const t = read(f); for (const k of kinds) { const i = t.indexOf(`type: '${k}', label:`); const j = i < 0 ? -1 : t.indexOf('\n});', i); const blk = i < 0 ? '' : t.slice(i, j); const spread = /^[a-z]+$/.test(k) ? `...LAYOUT_ROWS.${k},` : `...LAYOUT_ROWS['${k}'],`; if (!blk.includes(spread) || !/from '\.\/window-layout-rows\.js'/.test(t)) missing.push(`${f}:${k}`); } }
   ok(!missing.length, 'the seven core kinds (explorer, editor, viewer, hex viewer, web view; slice 2: terminal, chat) each spread their layout row from the one rows module into their own registration', missing.join(', '));
-  // the rows themselves (src/lib/window-layout-rows.js, pure): each reopens on its saved state and places the window; a state not its own is declined
+  // the rows themselves (src/lib/window-layout-rows.js, pure): each reopens on its saved state, under the row's id (its place goes in as it is made: row B-b8f0, test-window-born-in-place); a state not its own is declined
   const { LAYOUT_ROWS } = await import('../src/lib/window-layout-rows.js');
-  const opened = [], put = [], place = (w, ws) => put.push([w && w.id, ws.left]);
-  const app2 = { openFileExplorer: (p, o) => (opened.push(['files', p, o.host]), { id: 'fx' }), openEditor: (p, n, o) => (opened.push(['editor', p, n, !!o.view]), { id: 'ed' }), openBrowser: (u, o) => (opened.push(['browser', u, o.proxy]), { id: 'br' }) };
-  const R2 = [LAYOUT_ROWS.files.restore(app2, { explorerPath: '/a', explorerHost: 'h1', left: 1 }, place), LAYOUT_ROWS.editor.restore(app2, { filePath: '/b/c.md', openSpec: { action: 'openFile' }, left: 2 }, place),
-    LAYOUT_ROWS.browser.restore(app2, { browserUrl: 'https://x.test/', openSpec: { proxy: 'p' }, left: 3 }, place), LAYOUT_ROWS.editor.restore(app2, { left: 4 }, place), LAYOUT_ROWS.browser.restore(app2, { left: 5 }, place), LAYOUT_ROWS.viewer.restore(app2, { left: 6 }, place)];
+  const opened = [];
+  const app2 = { openFileExplorer: (p, o) => (opened.push(['files', p, o.host, o.syncId]), { id: 'fx' }), openEditor: (p, n, o) => (opened.push(['editor', p, n, !!o.view, o.syncId]), { id: 'ed' }), openBrowser: (u, o) => (opened.push(['browser', u, o.proxy, o.syncId]), { id: 'br' }) };
+  const R2 = [LAYOUT_ROWS.files.restore(app2, { explorerPath: '/a', explorerHost: 'h1', winId: 'r1' }), LAYOUT_ROWS.editor.restore(app2, { filePath: '/b/c.md', openSpec: { action: 'openFile' }, winId: 'r2' }),
+    LAYOUT_ROWS.browser.restore(app2, { browserUrl: 'https://x.test/', openSpec: { proxy: 'p' }, winId: 'r3' }), LAYOUT_ROWS.editor.restore(app2, {}), LAYOUT_ROWS.browser.restore(app2, {}), LAYOUT_ROWS.viewer.restore(app2, {})];
   ok(Object.keys(LAYOUT_ROWS).sort().join() === 'browser,chat,editor,files,hex-viewer,terminal,viewer' && gateOf(Object.values(LAYOUT_ROWS).every((r) => typeof r.capture === 'function' && typeof r.restore === 'function'))
-    && JSON.stringify(R2) === '[true,true,true,false,false,false]' && JSON.stringify(opened) === '[["files","/a","h1"],["editor","/b/c.md","c.md",true],["browser","https://x.test/","p"]]' && JSON.stringify(put) === '[["fx",1],["ed",2],["br",3]]',
-    'the rows module holds the seven kinds\' rows: the explorer, the editor (a view-door window as one) and the web view reopen on their saved state and are placed; an editor, a web view or a viewer with no file / page declines (the generic replay tries it)', JSON.stringify({ R2, opened, put }));
-  // B-b35b (2.369.426), carried into the rows: the viewer's and the hex viewer's restore open is the restore's OWN (restored: true), so a
-  // window built late yields a phone's window on show (file-viewer.js quietNow)
+    && JSON.stringify(R2) === '[{"id":"fx"},{"id":"ed"},{"id":"br"},false,false,false]' && JSON.stringify(opened) === '[["files","/a","h1","r1"],["editor","/b/c.md","c.md",true,"r2"],["browser","https://x.test/","p","r3"]]',
+    'the rows module holds the seven kinds\' rows: the explorer, the editor (a view-door window as one) and the web view reopen on their saved state under the row\'s id; an editor, a web view or a viewer with no file / page declines (the generic replay tries it)', JSON.stringify({ R2, opened }));
+  // the viewer's and the hex viewer's open answers late: it names the row, whose frame stands meanwhile (row B-b8f0; B-b35b: so it takes no phone's screen)
   const vOpen = [], vWins = new Map(), vApp = { wm: { windows: vWins }, openFile: (p0, n0, o0) => { vOpen.push([p0, n0, o0]); vWins.set('v' + vOpen.length, { id: 'v' + vOpen.length, type: o0.hex ? 'hex-viewer' : 'viewer' }); } };
-  const v1 = LAYOUT_ROWS.viewer.restore(vApp, { type: 'viewer', filePath: '/d/e.txt', left: 7 }, () => { }), v2 = LAYOUT_ROWS['hex-viewer'].restore(vApp, { type: 'hex-viewer', filePath: '/d/f.bin', fileName: 'f.bin', left: 8 }, () => { });
-  ok(v1 === true && v2 === true && vOpen.length === 2 && vOpen[0][1] === 'e.txt' && vOpen[0][2].restored === true && vOpen[0][2].hex === false && vOpen[1][2].hex === true && vOpen[1][2].restored === true,
-    'the viewer and hex viewer rows reopen through openFile as the restore\'s own open (B-b35b: restored: true — a window built late yields a phone\'s window on show)', JSON.stringify(vOpen.map((x) => [x[0], x[1], x[2]])));
+  const v1 = LAYOUT_ROWS.viewer.restore(vApp, { type: 'viewer', filePath: '/d/e.txt', winId: 'r7' }), v2 = LAYOUT_ROWS['hex-viewer'].restore(vApp, { type: 'hex-viewer', filePath: '/d/f.bin', fileName: 'f.bin', winId: 'r8' });
+  ok(v1 === true && v2 === true && vOpen.length === 2 && vOpen[0][1] === 'e.txt' && vOpen[0][2].syncId === 'r7' && vOpen[0][2].hex === false && vOpen[1][2].hex === true && vOpen[1][2].syncId === 'r8',
+    'the viewer and hex viewer rows reopen through openFile under the row\'s id', JSON.stringify(vOpen.map((x) => [x[0], x[1], x[2]])));
   // r6396 (1): A LEG A KIND — each capture row against the release's own saved shape (the keys, their order, a missing name dropped)
   const RELEASE_SHAPE = [
     ['files', { _explorerPath: '/x/a', _explorerHost: 'h1' }, '{"explorerPath":"/x/a","explorerHost":"h1"}'], ['files', { _explorerPath: '/x/a' }, '{"explorerPath":"/x/a"}'], ['files', {}, 'null'],
@@ -584,16 +584,15 @@ console.log('the layout rows of a window kind (B-cfe6)');
     const live = [{ id: 'srv1', name: 'Live', cwd: '/l', backend: 'claude', backendSessionId: 'b1', mode: 'terminal' }], all = [{ sessionId: 'st2', backendSessionId: 'b2', backend: 'claude', cwd: '/s', name: 'Stopped' }, { sessionId: 'st9', backendSessionId: 'w9', backend: 'claude', cwd: '/w', name: 'W9' }];
     const ctx = { activeSessions: live, allSessions: all, liveSessionOf: (ws, a) => a.find((x) => x.backendSessionId === (ws.backendSessionId || ws.openSpec?.backendSessionId)) || null, letItGo: () => false, hostOf: (ws) => ws.hostId || ws.openSpec?.host || null,
       savedWindowName: (ws) => ws.name || null, collectStopped: (...a) => calls.push(['collect', ...a]), placeholder: (ws) => calls.push(['placeholder', ws.left]) };
-    const place = (w, ws) => calls.push(['place', w && w.id, ws.left]);
     const R0 = rowsOf(kind);
     const got = R0 ? [{ backendSessionId: 'b1', left: 1 }, { backendSessionId: 'b2', left: 2 }, { backendSessionId: 'b3', hostId: 'h9', cwd: '/r', left: 3 }, { backendSessionId: 'b4', left: 4 }, { left: 5 }, { backendSessionId: 'w9', serverSessionId: 'w9', left: 6 }]
-      .map((ws) => R0(app3, { type: kind, ...ws }, place, ctx)) : [];
+      .map((ws) => R0(app3, { type: kind, winId: 'r' + ws.left, ...ws }, ctx)) : [];
     return { got, calls };
   };
-  const want = (kind) => JSON.stringify([['attach', 'srv1', 'Named', '/l', kind === 'chat' ? { mode: 'chat', backend: 'claude', machine: true, backendSessionId: 'b1' } : { backend: 'claude', mode: 'terminal', machine: true, backendSessionId: 'b1' }], ['place', 'a-srv1', 1],
-    ['view', 'st2', '/s', 'Stopped', { backend: 'claude', backendSessionId: 'b2' }], ['place', 'v-st2', 2], ['collect', 'st2', '/s', 'Stopped', { backend: 'claude', backendSessionId: 'b2' }],
-    ['view', 'b3', '/r', 'Session', { backend: 'claude', backendSessionId: 'b3', hostId: 'h9' }], ['place', 'v-b3', 3], ['collect', 'b3', '/r', 'Session', { backend: 'claude', backendSessionId: 'b3', hostId: 'h9' }],
-    ['placeholder', 4], ['placeholder', 5], ...(kind === 'chat' ? [['placeholder', 6]] : [['view', 'st9', '/w', 'W9', { backend: 'claude', backendSessionId: 'w9' }], ['place', 'v-st9', 6], ['collect', 'st9', '/w', 'W9', { backend: 'claude', backendSessionId: 'w9' }]])]);
+  const want = (kind) => JSON.stringify([['attach', 'srv1', 'Named', '/l', kind === 'chat' ? { syncId: 'r1', mode: 'chat', backend: 'claude', machine: true, backendSessionId: 'b1' } : { syncId: 'r1', backend: 'claude', mode: 'terminal', machine: true, backendSessionId: 'b1' }],
+    ['view', 'st2', '/s', 'Stopped', { backend: 'claude', backendSessionId: 'b2', syncId: 'r2' }], ['collect', 'st2', '/s', 'Stopped', { backend: 'claude', backendSessionId: 'b2' }],
+    ['view', 'b3', '/r', 'Session', { backend: 'claude', backendSessionId: 'b3', hostId: 'h9', syncId: 'r3' }], ['collect', 'b3', '/r', 'Session', { backend: 'claude', backendSessionId: 'b3', hostId: 'h9' }],
+    ['placeholder', 4], ['placeholder', 5], ...(kind === 'chat' ? [['placeholder', 6]] : [['view', 'st9', '/w', 'W9', { backend: 'claude', backendSessionId: 'w9', syncId: 'r6' }], ['collect', 'st9', '/w', 'W9', { backend: 'claude', backendSessionId: 'w9' }]])]);
   // r6667 (2): THE RED, a copy of the rows module with ONE road cut (the remote session's view-only restore): its third case becomes a
   // placeholder — the same recorded compare fails, by kind
   const REMOTE = "      } else if (ctx.hostOf(ws)) {\n";
@@ -605,25 +604,25 @@ console.log('the layout rows of a window kind (B-cfe6)');
     const red = CUT_ROWS ? roads((k) => CUT_ROWS[k].restore, kind) : null;
     const redOk = !!red && JSON.stringify(red.calls) !== want(kind) && red.calls.some((c) => c[0] === 'placeholder' && c[1] === 3) && !red.calls.some((c) => c[0] === 'view' && c[1] === 'b3');
     ok(gateOf(r.got.every((x) => x === true)) && r.got.length === 6 && JSON.stringify(r.calls) === want(kind) && verdictOf(redOk),
-      `the ${kind} row restores every road of the release's branch — alive: attached (its mode, its conversation id carried) and placed; stopped here: viewed, placed and collected; remote: viewed by its host; nothing to build: a placeholder (UNBUILT IS NOT DROPPED)${kind === 'chat' ? '; a chat\'s server id never taken for its conversation' : ''} || RED CONTROL, a copy of the rows with the remote road cut: its remote case held as a placeholder, the compare fails`, JSON.stringify({ got: r.got, calls: r.calls, red: red && red.calls }));
+      `the ${kind} row restores every road of the release's branch — alive: attached (its mode, its conversation id carried); stopped here: viewed and collected, both under the row\'s id; remote: viewed by its host; nothing to build: a placeholder (UNBUILT IS NOT DROPPED)${kind === 'chat' ? '; a chat\'s server id never taken for its conversation' : ''} || RED CONTROL, a copy of the rows with the remote road cut: its remote case held as a placeholder, the compare fails`, JSON.stringify({ got: r.got, calls: r.calls, red: red && red.calls }));
   }
   // r6667 (3): A TERMINAL's OWN TWO: its split-pane editor (Ctrl+G) reopened on its window half a second after the attach, and its mode
   // carried from the live session or, with none, 'terminal' — RED: a copy of the rows with the editor's reopen cut opens no editor
   const termRoad = async (rows) => {
-    const ev = [], app4 = { sidebar: { getCustomName: () => null }, attachSession: (...a) => (ev.push(['attach', a[3].mode]), { id: 'a-' + a[0] }), viewSession: () => null, wm: { focusWindow: (id) => ev.push(['focus', id]) }, _openExternalEditor: (f, sp) => ev.push(['editor', f, sp]) };
+    const ev = [], app4 = { sidebar: { getCustomName: () => null }, attachSession: (...a) => (ev.push(['attach', a[3].mode]), { id: 'a-' + a[0] }), viewSession: () => null, sessions: new Map([['a-srvA', { sessionId: 'srvA' }]]), wm: { focusWindow: (id) => ev.push(['focus', id]) }, _openExternalEditor: (f, sp, sid) => ev.push(['editor', f, sp, sid]) };
     const ctx4 = { activeSessions: [{ id: 'srvA', name: 'A', cwd: '/a', backendSessionId: 'kA' }, { id: 'srvB', name: 'B', cwd: '/b', backendSessionId: 'kB', mode: 'raw' }], allSessions: [], liveSessionOf: (ws, a) => a.find((x) => x.backendSessionId === ws.backendSessionId) || null,
       letItGo: () => false, hostOf: () => null, savedWindowName: () => null, collectStopped() { }, placeholder() { } };
-    rows.terminal.restore(app4, { type: 'terminal', backendSessionId: 'kA', editorState: { filePath: '/e.md', signalPath: '/sig' } }, () => { }, ctx4);
-    rows.terminal.restore(app4, { type: 'terminal', backendSessionId: 'kB' }, () => { }, ctx4);
+    rows.terminal.restore(app4, { type: 'terminal', backendSessionId: 'kA', editorState: { filePath: '/e.md', signalPath: '/sig' } }, ctx4);
+    rows.terminal.restore(app4, { type: 'terminal', backendSessionId: 'kB' }, ctx4);
     await new Promise((res) => setTimeout(res, 600));
     return ev;
   };
-  const EDITOR = "          app._openExternalEditor(ws.editorState.filePath, ws.editorState.signalPath);\n";
-  const noEdSrc = RSRC.split(EDITOR).length === 2 ? RSRC.replace(EDITOR, "          /* the plant: the editor's reopen cut */\n") : null;
+  const EDITOR = "if (s) app._openExternalEditor(ws.editorState.filePath, ws.editorState.signalPath, s.sessionId);";
+  const noEdSrc = RSRC.split(EDITOR).length === 2 ? RSRC.replace(EDITOR, "/* the plant: the editor's reopen cut */") : null;
   const NOED_ROWS = noEdSrc ? (await import('data:text/javascript;base64,' + Buffer.from(noEdSrc).toString('base64'))).LAYOUT_ROWS : null;
   const te = await termRoad(LAYOUT_ROWS), teRed = NOED_ROWS ? await termRoad(NOED_ROWS) : null;
-  ok(JSON.stringify(te) === JSON.stringify([['attach', 'terminal'], ['attach', 'raw'], ['focus', 'a-srvA'], ['editor', '/e.md', '/sig']]) && !!teRed && !teRed.some((x) => x[0] === 'editor'),
-    'a terminal\'s restore: its mode carried from the live session (raw) or, with none, \'terminal\'; its split-pane editor reopened on its own window after the attach (focus, then the editor) || RED CONTROL, a copy with the editor\'s reopen cut opens no editor', JSON.stringify({ te, teRed }));
+  ok(JSON.stringify(te) === JSON.stringify([['attach', 'terminal'], ['attach', 'raw'], ['editor', '/e.md', '/sig', 'srvA']]) && !!teRed && !teRed.some((x) => x[0] === 'editor'),
+    'a terminal\'s restore: its mode carried from the live session (raw) or, with none, \'terminal\'; its split-pane editor reopened on its own window after the attach, named by its session, the window not brought to the front || RED CONTROL, a copy with the editor\'s reopen cut opens no editor', JSON.stringify({ te, teRed }));
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);

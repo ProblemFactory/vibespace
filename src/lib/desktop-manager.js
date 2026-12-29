@@ -15,6 +15,7 @@ import { duplicatesOf, refusalKey, namesOf, doorSessionOf } from './desktop-reco
 import { conversationOf, hostOf, hasBox, placeholderBoxes } from './desktop-record.js'; // PURE (lane phone-resume-keeps-layout): a resume re-opens its row; a row with no position is drawn, never nothing
 import { letItGo, sessionOf as terminalOf } from './desktop-record.js'; // PURE (主开发 r15104 (b)): a row whose own terminal let the conversation go is no row of it
 import { withoutMembers, withMembersBack, chainSyncKey } from './chain-layout.js'; // r2 (inc-mw1ogdno-5jny): a copy that leaves takes its place in its tab group with it; r4: a kept one keeps it
+import { applyForViewport, arrangementFor } from './desktop-record.js'; // row B-b8f0: a row is laid where this page's arrangement of it stands (THE LAYER LAW's read half)
 import { deferKeysOf } from './layout-model.js'; // B-4767: a desktop's deferred records wait in one slot per writer class (PURE)
 import { noteStamp } from './layout-model.js'; // lane layout-stale-record-sync: the newest server stamp seen per desktop — each write's `base` (PURE)
 import { paintPreviews, warmthDrawn } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the previews' prompt-cache tiers
@@ -280,15 +281,7 @@ export class DesktopManager {
     if (cached?.windows) {
       const unloaded = cached.windows.filter(ws => !this.app.wm.windows.has(ws.winId || ws.id));
       if (unloaded.length) {
-        // Tag restored windows with active desktop
-        const origCreate = this.app.wm.createWindow;
-        this.app.wm.createWindow = (opts) => {
-          const win = origCreate.call(this.app.wm, opts);
-          win._desktopId = targetId;
-          return win;
-        };
-        this.app.layoutManager.restoreState({ windows: unloaded });
-        this.app.wm.createWindow = origCreate;
+        this.app.layoutManager.restoreState({ windows: unloaded }); // the active desktop's from their birth (layout.js layRow), those whose content comes late too
       }
     }
 
@@ -1006,7 +999,7 @@ export class DesktopManager {
     if (this._activeId !== desk || !wm.windows.has(id)) {
       const b = this._activeId !== desk ? { s: 'coming' } : this._buildState(id, desk);
       if (b.s === 'coming') { setTimeout(() => this._revealWhenBuilt(id, desk, gen), 100); return; }
-      return this._revealFailed(id, b.why || null);
+      return this._revealFailed(id, null);
     }
     this._revealAsk = null;
     this.app.layoutManager?.showWhenFormed?.(id, desk);
@@ -1014,30 +1007,12 @@ export class DesktopManager {
     wm.revealWindow?.(id);
   }
 
-  /** A reveal waiting for window `id` of `desk` (r6 R): 'coming' while its build is alive — its opener still answering (an async
-   *  opener's promise, a restore's reads: _opening) or the page's attempt within its grace — else 'failed' with the opener's error
-   *  word (`why`), or 'failed' with none (no build of it is alive: it gave no sign of life). AN OPENER STILL OUT IS A SIGN OF LIFE
-   *  ONLY WITHIN THE SAME GRACE (r7 — the r6 acceptance's t3: a promise that never settles kept the reveal polling at 10 Hz for ever,
-   *  nothing said, `_revealAsk` set): past BUILD_GRACE_MS from its start it is said once, as a build with no sign of life. */
+  /** A reveal waiting for window `id` of `desk` (r6 R): 'coming' within the grace of the page's attempt at it, else 'failed' (said once). A
+   *  window whose opener is still out STANDS (row B-b8f0: a frame, layout.js layRow): the reveal lands on it at once, and why its content
+   *  did not come is said inside it — so nothing is waited for here but a row that got no window at all */
   _buildState(id, desk) {
-    const o = this._openers?.get(String(id));
-    if (o && o.desk === desk) {
-      if (o.why == null && Date.now() - o.at <= BUILD_GRACE_MS) return { s: 'coming' };
-      this._openers.delete(String(id));
-      return { s: 'failed', why: o.why };
-    }
     const a = this._buildAttempts.get(String(id));
-    if (a && a.desk === desk && Date.now() - a.at <= BUILD_GRACE_MS) return { s: 'coming' };
-    return { s: 'failed' };
-  }
-
-  /** An opener of window `id` of `desk` still answering (a promise: an async opener, the restore's session reads) — a sign of life for
-   *  a reveal waiting on it; a rejection's error word is kept for that reveal to say (_buildState). */
-  _opening(id, desk, p) {
-    const o = this._openers || (this._openers = new Map()), me = { desk, why: null, at: Date.now() };
-    o.set(String(id), me);
-    while (o.size > 64) o.delete(o.keys().next().value);
-    Promise.resolve(p).then(() => { if (o.get(String(id)) === me) o.delete(String(id)); }, (err) => { if (o.get(String(id)) === me) me.why = String((err && err.message) || err || ''); });
+    return { s: a && a.desk === desk && Date.now() - a.at <= BUILD_GRACE_MS ? 'coming' : 'failed' };
   }
 
   /** The reveal of `id` ends without it (r6 R): said ONCE, naming the conversation — the opener's error word, or «its window did not
@@ -1142,7 +1117,7 @@ export class DesktopManager {
   _replayMissing(desktopId, state) {
     let n = 0;
     const now = Date.now();
-    const noSpec = [], building = [], bySession = [];
+    const noSpec = [], building = [], bySession = [], wm = this.app.wm, lm = this.app.layoutManager, layers = applyForViewport(lm?._viewport?.() || 'desktop', state, { source: 'boot' });
     // a webui SESSION already open on this page under ANOTHER window id: attachSession's "already open in a live
     // window" shortcut (_focusExistingSession, keyed on the server session id) focuses that window and builds
     // nothing. The key is the session's `serverId`, never the conversation id (verify r2): a fork's window carries
@@ -1173,41 +1148,28 @@ export class DesktopManager {
       if (ws.openSpec.action === 'attachSession' && ws.openSpec.serverId && liveServerIds.has(ws.openSpec.serverId)) { noSpec.push(winId); continue; }
       const a = this._buildAttempts.get(String(winId));
       if (a && a.desk === desktopId && now - a.at <= BUILD_GRACE_MS) continue; // already being built
-      const opened = this.app.replayOpenSpec(ws.openSpec, winId);
-      if (opened && typeof opened.then === 'function') this._opening(winId, desktopId, opened); // still answering: a sign of life (r6 R)
+      // A WINDOW IS BORN IN ITS PLACE (row B-b8f0): made in this turn where the record has it, or a frame of it is (layout.js layRow) — a clock laid it 500 ms later, every window first at a place of its own
+      wm._restoring = true; // one bookkeeping pass for them all, below (window.js _notify)
+      try { lm.layRow(ws, { a: arrangementFor(layers, ws), desk: desktopId, open: () => this.app.replayOpenSpec(ws.openSpec, winId) }); } finally { wm._restoring = false; }
       this._noteAttempts(desktopId, [winId], { at: now });
       building.push(String(winId));
       n++;
-      // Tag and position after creation
-      setTimeout(() => {
-        const newWin = this.app.wm.windows.get(winId);
-        if (newWin) {
-          newWin._desktopId = desktopId;
-          if (ws.gridBounds) {
-            newWin.gridBounds = ws.gridBounds;
-            this.app.wm._applyGridBounds(newWin);
-          }
-        }
-      }, 500);
     }
     this._noteAttempts(desktopId, noSpec, { at: 0 });
     if (bySession.length) {
       const sids = windowIds(bySession);
       this._noteAttempts(desktopId, sids, { at: now });
       building.push(...sids); n += sids.length;
-      // the restore's session door (layout.js restoreState: alive ⇒ attached, stopped ⇒ read-only, else a placeholder); its
-      // windows are this desktop's whatever is on show when its reads answer
-      const restoring = Promise.resolve(this.app.layoutManager?.restoreState?.({ windows: bySession }));
-      for (const id of sids) this._opening(id, desktopId, restoring); // its reads still out: a sign of life (r6 R)
-      restoring.then(() => {
-        for (const id of sids) { const w = this.app.wm.windows.get(id); if (w && w._desktopId !== desktopId) { w._desktopId = desktopId; if (desktopId !== this._activeId) { this._hideWin(w); this._refocusShown(); } } } // (B-2dbe: it may have been made the active one)
-      }).catch(() => {});
+      // the restore's session door (layout.js restoreState: alive ⇒ attached, stopped ⇒ read-only, else a placeholder): their frames stand in
+      // this turn, this desktop's whatever is on show when its reads answer
+      Promise.resolve(lm.restoreState({ windows: bySession })).catch((e) => console.warn('[desktop] the conversations of a desktop were not restored:', e));
     }
     // the record's tab groups (lane split-restore-hidden, userW inc-muundq37-cjay): a first visit after a reload built
     // every member as a plain window and the next save wrote the split away — each chain waits for its last member.
     // Only a chain naming a window THIS replay builds (int214: this runs on every switch — a chain whose members all stand
     // here is the page's own truth, and re-queuing it re-formed a group the user had just split; test-stage-dragout-ui 6 T1)
     if (building.length) this.app.layoutManager?.queueRecordChains?.(desktopId, state, { naming: building });
+    if (n) { lm._frontOfLaid(desktopId); wm._notify?.(); } // which one is in front: the one on show, else the highest; on a phone the one this tab showed there
     return n;
   }
 
@@ -1279,7 +1241,7 @@ export class DesktopManager {
    *  closed here now. Before, the stale window waited in this client's DOM: the next switch showed it again and
    *  this client's next save wrote it back to every other client. A window the wire never listed for that desktop
    *  (moved or opened here, not yet sent) is this client's own change and stays; a window on show (the stage) is
-   *  never touched. The closes are not this user's (no held close, no save: `_restoring` around them). */
+   *  never touched. A frame and a stopped conversation's tile have no recipe of their own and are their row's: they go as any window. The closes are not this user's (no held close, no save: `_restoring` around them). */
   cacheRemoteState(desktopId, state, { receivedAt = Date.now(), dupsLeft = null } = {}) {
     const base = this._wireIds.get(desktopId);
     const now = new Set(((state && state.windows) || []).map((w) => String(w.winId || w.id)));
@@ -1289,7 +1251,7 @@ export class DesktopManager {
     // …unless another desktop's record lists it now: it MOVED there (a remote move — lane desktop-move verify r1);
     // a window this page moved here AFTER the record arrived, or whose move no save has carried yet, is the user's own
     // act the record cannot know (verify r2; THE UNSAVED ACT, verify r4 ①: layout.js actHeld)
-    const gone = base ? [...this.app.wm.windows.values()].filter((w) => w._desktopId === desktopId && w._hiddenByDesktop && !w._onStage && w._openSpec && !born.has(w) && base.has(String(w.id)) && !now.has(String(w.id)) && !this.app.layoutManager?.actHeld?.(w._movedAt, receivedAt, w)).filter((w) => !this.adoptRemoteMove(w, desktopId)) : [];
+    const gone = base ? [...this.app.wm.windows.values()].filter((w) => w._desktopId === desktopId && w._hiddenByDesktop && !w._onStage && (w._openSpec || w._placeholderOf) && !born.has(w) && base.has(String(w.id)) && !now.has(String(w.id)) && !this.app.layoutManager?.actHeld?.(w._movedAt, receivedAt, w)).filter((w) => !this.adoptRemoteMove(w, desktopId)) : [];
     // WHO IS LOOKING IS A FACT ABOUT THE PAGE (r3 F): a window this page shows (hidden here) that another page's dedup wrote away —
     // the hub's trace names it — stays, and this desktop's next save lists it again
     const kept = gone.filter((w) => this.keepsShown(w, desktopId, dupsLeft));
@@ -1429,11 +1391,9 @@ export class DesktopManager {
       this._renderSwitcher();
       this.app.updateTaskbar();
       this.app._checkWelcome();
-      // Lazy-replayed windows get their gridBounds AFTER this render (async
-      // capture timers) and nothing re-renders the switcher on its own — the
-      // newly active desktop's preview stayed white until the next unrelated
-      // interaction (real report). Two delayed digest-invalidating refreshes
-      // (the second covers slow replays, e.g. chat windows re-attaching).
+      // A visit's windows have their boxes by this render (row B-b8f0: born in their places). Two later looks that forget the drawn picture
+      // (a real report: the new desktop's preview stayed white until the next unrelated act) follow what changes a box by itself after
+      // that: a maximized window's capture, an app that states its own size as its picture comes.
       setTimeout(() => this.refreshSwitcher(), 400);
       setTimeout(() => this.refreshSwitcher(), 1300);
 

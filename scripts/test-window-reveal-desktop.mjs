@@ -166,8 +166,8 @@ console.log('§4 B-2dbe (lane bl-windows) — a replay raises only what is on sh
   const fs0 = fesStage(sliceObj(SLJ, '_focusExistingSession').replace(' && !this.stage?.isActive;', ';'));
   ok(fs0.restored === 0 && fs0.typed === 0, 'CONTROL: the guard without the Stage\'s exemption skips the Stage\'s restore (the leg above goes RED)', fs0);
   // the roads that may hide the active window call the refocus
-  ok(gateOf(/\n      if \(targetState\?\.windows\) \{\n        if \(this\._replayMissing\(desktopId, targetState\)\) hasWindows = true;\n      \}\n\s*this\._refocusShown\(\);/.test(DMJ)) && gateOf(/this\._hideWin\(win\);\n\s*this\._refocusShown\(\);/.test(DMJ)) && gateOf(/this\._hideWin\(w\); this\._refocusShown\(\);/.test(DMJ)) && verdictOf(/dm\._refocusShown\?\.\(\);/.test(fs.readFileSync(path.join(repo, 'src/lib/stage-manager.js'), 'utf8'))),
-    'the refocus is called by every road that may hide the active window: switchTo (step 6), a move to a desktop not on show, the late retag, the Stage leaving');
+  ok(gateOf(/\n      if \(targetState\?\.windows\) \{\n        if \(this\._replayMissing\(desktopId, targetState\)\) hasWindows = true;\n      \}\n\s*this\._refocusShown\(\);/.test(DMJ)) && gateOf(/this\._hideWin\(win\);\n\s*this\._refocusShown\(\);/.test(DMJ)) && verdictOf(/dm\._refocusShown\?\.\(\);/.test(fs.readFileSync(path.join(repo, 'src/lib/stage-manager.js'), 'utf8'))),
+    'the refocus is called by every road that may hide the active window: switchTo (step 6), a move to a desktop not on show, the Stage leaving (a window that comes late goes into its frame, behind the desktop on show: test-window-born-in-place)');
   // CONTROLS — each RED for its own leg
   const preDoor = sliceDoor(WJ).replace(/if \(replay\) \{ if \(!\(win\._hiddenByDesktop && !this\._app\?\.stage\?\.isActive\)\) this\.focusWindow\(id\); return true; \}/, 'if (replay) { this.focusWindow(id); return true; }');
   ok(preDoor !== sliceDoor(WJ), 'CONTROL setup: the replay line is found in revealWindow');

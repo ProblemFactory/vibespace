@@ -21550,4 +21550,5 @@ export default {
   "Size override active ({cols}×{rows})": "このウィンドウのサイズで表示中（{cols}×{rows}）",
   "The terminal has this window’s size; the view of a smaller client is blocked. “Release” goes back to the size that every client can show.": "ターミナルはこのウィンドウのサイズです。より小さいウィンドウの表示は隠れています。「自動に戻す」で、すべてのウィンドウに収まるサイズに戻ります。",
   "Release": "自動に戻す",
+  "What this window showed could not be loaded here.": "このウィンドウの内容をここでは読み込めませんでした。", // row B-b8f0: said inside a window whose content did not come
 };

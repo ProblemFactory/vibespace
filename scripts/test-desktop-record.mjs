@@ -413,6 +413,7 @@ const gateFailed = gateLegs(P);
 // ── §4 THE DOORS on the real classes ─────────────────────────────────────────────────────────────────────────────
 const { DesktopManager: RealDM } = await import('../src/lib/desktop-manager.js');
 const { LayoutManager: RealLM } = await import('../src/lib/layout.js');
+const { isFrame, layIn, fillFrame } = await import('../src/lib/window-frame.js');
 // B-cfe6: the five core kinds' layout rows are their registrations' (app.js, file-viewer.js, browser-window.js); this world loads layout.js
 // without those pages, so it registers the PRODUCT's own rows (src/lib/window-layout-rows.js) on the same registry, as the page does
 { const WT = await import('../src/lib/window-types.js'), { LAYOUT_ROWS } = await import('../src/lib/window-layout-rows.js');
@@ -450,8 +451,8 @@ function world(DM, LM, { records, active = 'desk-fin', failReplay = [], desks = 
       // record's chain rebuilt), its DATA part as the product writes it: the chain object, every member's _tabChain, a guest moved to
       // the host's desktop and given the host's bounds; spied in STANDIN_RESTORED. NOT COVERED (this world has no DOM): the members'
       // content moved under the host, the tab bar, the focus mark and the stage hook. The product's other window-manager calls no leg
-      // of this world reaches (that row's whole run printed no other missing method): createWindow, requestClose, rekeyWindow,
-      // _focusMostRecent, _notify — a leg that reaches one throws, and the output says so
+      // of this world reaches (that row's whole run printed no other missing method): requestClose, rekeyWindow,
+      // _focusMostRecent — a leg that reaches one throws, and the output says so
       restoreTabChain: (tabIds, activeIndex, { layout, split, order } = {}) => {
         if (!tabIds || tabIds.length < 2) return;
         const host = wins.get(tabIds[0]);
@@ -468,6 +469,10 @@ function world(DM, LM, { records, active = 'desk-fin', failReplay = [], desks = 
         }
         STANDIN_RESTORED.push(chain.tabs.join(','));
       },
+      // row B-b8f0: the maker, as window.js answers for a row of a record — a standing frame is filled, a window that a place is said for is born in it
+      createWindow: ({ title, type, syncId, openSpec }) => { const f = wins.get(syncId), place = lm.placeOf?.(syncId); if (isFrame(f)) return fillFrame(app.wm, f, { title, type, openSpec });
+        const w = mkWin(syncId, dm.activeDesktopId, { type, title, content: mkEl(), gridBounds: null, _openSpec: openSpec, _explorerPath: undefined }); if (place) { layIn(app.wm, w, place); if (place.frame) { w._frame = { out: null }; w._placeholderOf = place.frame; } } lm.onWindowCreated?.(w); return w; },
+      setTitle(id, s) { const w = wins.get(id); if (w) w.title = s; }, _notify() {},
       setSplitRatio() {}, applyChainRecord: (chain, rec) => { chain.layout = rec.layout === 'split' ? 'split' : 'tabs'; chain.order = rec.order; return false; },
       setWindowHidden(win, r = {}) { if (win && r && 'desktop' in r) win._hiddenByDesktop = !!r.desktop; if (win && r && 'stage' in r) win._hiddenByStage = !!r.stage; }, // lane stage-blank's ONE hider, as its window.js spells it (the reasons set the flags) — inert on this tree, the merged desktop manager's _hideWin / _showWin route through it
       witnessChain(chain, extra = []) { const t = Date.now(); for (const id of [...((chain && chain.tabs) || []), ...extra]) { const w = wins.get(id); if (w) w._chainAt = t; } } }, // tab-group's ONE stamp (verify r5 ②)
@@ -565,16 +570,19 @@ async function doorLegs(DM, LM, { quiet = false, legs = null } = {}) {
     leg(J(ids(W.dm.recordFor('desk-hr'))) === J(['hr-1', 'hr-2', 'hr-3']) && verdictOf(W.dm.evidence().some((e) => e.id === 'fin-1' && e.why === 'moved')), '§4 a record entry for a window the page has BUILT on another desktop leaves the record it is not in (evidence \'moved\'); the unbuilt ones stay', J(ids(W.dm.recordFor('desk-hr'))));
     leg(!('updatedAt' in W.dm.recordFor('desk-fin')), '§4 the record the page writes never carries the server\'s updatedAt stamp (the server stamps every write)');
   }
-  // f) build attempts: in flight ⇒ kept; past the grace ⇒ dropped with evidence; no openSpec ⇒ at once
+  // f) build attempts: in flight ⇒ kept; past the grace ⇒ dropped with evidence; no openSpec ⇒ at once. Row B-b8f0: a row whose opener makes
+  //    nothing has a FRAME (it is a window: the record keeps it, and it says so inside); a conversation's opener that makes nothing found it elsewhere
   if (want('f')) {
-    const recs = INCIDENT(); recs['desk-hr'].push(R('hr-dead', { openSpec: { action: 'openFile', path: '/gone' } }), R('hr-nospec', { openSpec: undefined }));
-    const W = world(DM, LM, { records: recs, failReplay: ['hr-dead'] });
+    const recs = INCIDENT(); recs['desk-hr'].push(R('hr-dead', { openSpec: { action: 'openFile', path: '/gone' } }), R('hr-nospec', { openSpec: undefined }), R('hr-none', { type: 'chat', openSpec: { action: 'attachSession', serverId: 'sess-none', backendSessionId: 'conv-none' } }));
+    const W = world(DM, LM, { records: recs, failReplay: ['hr-dead', 'hr-none'] });
     await W.dm.switchTo('desk-hr'); W.dm._restoring = false;
     const r1 = ids(W.dm.recordFor('desk-hr'));
-    leg(gateOf(r1.includes('hr-dead')) && !r1.includes('hr-nospec'), '§4 a window still being built stays in the record (the fast-switch protection); one with no openSpec cannot be built and leaves at once', J(r1));
-    W.dm._buildAttempts.get('hr-dead').at -= 21000;
+    leg(gateOf(r1.includes('hr-dead')) && gateOf(r1.includes('hr-none')) && !r1.includes('hr-nospec'), '§4 a window still being built stays in the record (the fast-switch protection); one with no openSpec cannot be built and leaves at once', J(r1));
+    for (const id of ['hr-dead', 'hr-none']) { const a = W.dm._buildAttempts.get(id); if (a) a.at -= 21000; }
     const r2 = ids(W.dm.recordFor('desk-hr'));
-    leg(!r2.includes('hr-dead') && J(W.dm.evidence().filter((e) => e.why === 'unbuilt').map((e) => e.id).sort()) === J(['hr-dead', 'hr-nospec']), '§4 …past the grace it is one the page CANNOT build: it leaves, named to the server (\'unbuilt\')', J({ r2, ev: W.dm.evidence() }));
+    leg(!r2.includes('hr-none') && J(W.dm.evidence().filter((e) => e.why === 'unbuilt').map((e) => e.id).sort()) === J(['hr-none', 'hr-nospec']), '§4 …past the grace it is one the page CANNOT build: it leaves, named to the server (\'unbuilt\')', J({ r2, ev: W.dm.evidence() }));
+    const dead = W.wins.get('hr-dead');
+    leg(gateOf(r2.includes('hr-dead')) && !!dead && isFrame(dead) && dead._desktopId === 'desk-hr' && J(W.dm.recordFor('desk-hr').windows.find((w) => w.winId === 'hr-dead')?.openSpec) === J({ action: 'openFile', path: '/gone' }), '§4 …a file that could not be opened here stands as a frame in its place and stays in the record, its recipe whole: nothing leaves in silence (row B-b8f0)', J({ r2, frame: dead && isFrame(dead) }));
     const W2 = world(DM, LM, { records: INCIDENT(), failReplay: ['hr-1'] });
     leg(J(ids(W2.dm.recordFor('desk-hr'))) === J(['hr-1', 'hr-2', 'hr-3']), '§4 …and a desktop never opened is never judged (no attempt, nothing dropped)');
     // verify r1 (⑥): a record entry for a webui SESSION this page already shows LIVE under another window id cannot be
@@ -1543,9 +1551,9 @@ const ringDoorFailed = await ringDoorLegs(RealDM, RealLM, loadHandler());
 // world's registry): a control that patches them writes a copy of the rows and a copy of layout.js whose dispatch takes those two
 // kinds from the patched rows (both anchored edits) — layout.js's own lines and every other kind stay the product's
 const CFE6_IMPORT = "import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';";
-const CFE6_DISPATCH = "      if (windowTypeRestore(ws.type)?.(this.app, ws, applyPosition, restoreCtx)) {";
+const CFE6_DISPATCH = "    const byKind = (ws, ctx) => windowTypeRestore(ws.type)?.(app, ws, ctx) ||";
 const rowsVia = (layoutSrc, rowsPath) => editAnchor(editAnchor(layoutSrc, CFE6_IMPORT, CFE6_IMPORT + "\nimport { LAYOUT_ROWS as CFE6_ROWS } from " + JSON.stringify(rowsPath) + ";", 'src/lib/layout.js'),
-  CFE6_DISPATCH, "      if ((ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(this.app, ws, applyPosition, restoreCtx)) {", 'src/lib/layout.js');
+  CFE6_DISPATCH, "    const byKind = (ws, ctx) => (ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(app, ws, ctx) ||", 'src/lib/layout.js');
 async function ringRestoreLegs(DM, LM, { quiet = false } = {}) {
   const failed = [];
   const leg = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`leg: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (!quiet) ok(verdictOf(c), n, extra); if (!c) failed.push(n); return !!c; };
@@ -1945,7 +1953,7 @@ console.log('— §7 negative controls (patched copies, scripts/mutant-copy.mjs)
   {
     // the restore's ladder is desktop-record liveSessionOf (r9 — ONE resolution, the copy verdict reads it too): its recipe rung
     // patched out, and restoreState reading that copy
-    const find = "    || (spec.action === 'attachSession' && spec.serverId && find((s) => s.id === spec.serverId))\n", imp = "import { conversationOf, hostOf, sessionOf, liveSessionOf } from './desktop-record.js';";
+    const find = "    || (spec.action === 'attachSession' && spec.serverId && find((s) => s.id === spec.serverId))\n", imp = "import { conversationOf, hostOf, sessionOf, liveSessionOf, isSession, doorSessionOf } from './desktop-record.js';";
     ok(gateOf(PSRC.includes(find)) && verdictOf(LSRC0.includes(imp)), 'control ring-restore-ignores-spec: the patched lines exist in desktop-record.js (liveSessionOf) and layout.js (its import)');
     const rec = M.write('src/lib/desktop-record.js', PSRC.replace(find, ''), 'ring-restore-ignores-spec');
     const LMx = (await import(M.write('src/lib/layout.js', editAnchor(LSRC0, imp, imp.replace("'./desktop-record.js'", JSON.stringify(rec)), "src/lib/layout.js"), 'ring-restore-ignores-spec', { esm: true }))).LayoutManager;
@@ -1954,9 +1962,9 @@ console.log('— §7 negative controls (patched copies, scripts/mutant-copy.mjs)
   }
   {
     // B-cfe6 slice 2: the chat's attach is its row's now (src/lib/window-layout-rows.js conversationRestore)
-    const RSRC0 = read('src/lib/window-layout-rows.js'), find = "        ? { mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }   // STAGE B: the restore's word (layout.js restoreCtx.shownOf)\n";   // STAGE B: + the restore's shown
+    const RSRC0 = read('src/lib/window-layout-rows.js'), find = "        ? { syncId: ws.winId, mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }   // STAGE B: the restore's word (layout.js restoreCtx.shownOf)\n";   // STAGE B: + the restore's shown
     ok(gateOf(RSRC0.includes(find)) && gateOf(LSRC0.includes(CFE6_DISPATCH)) && verdictOf(LSRC0.includes(CFE6_IMPORT)), 'control ring-attach-nameless: the patched line exists in the chat\'s row (window-layout-rows.js), and layout.js\'s dispatch and import');
-    const rowsX = M.write('src/lib/window-layout-rows.js', editAnchor(RSRC0, find, "        ? { mode: 'chat', backend: alive.backend || backend, machine: true, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }\n", 'src/lib/window-layout-rows.js'), 'ring-attach-nameless', { esm: true });
+    const rowsX = M.write('src/lib/window-layout-rows.js', editAnchor(RSRC0, find, "        ? { syncId: ws.winId, mode: 'chat', backend: alive.backend || backend, machine: true, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }\n", 'src/lib/window-layout-rows.js'), 'ring-attach-nameless', { esm: true });
     const LMx = (await import(M.write('src/lib/layout.js', rowsVia(LSRC0, rowsX), 'ring-attach-nameless', { esm: true }))).LayoutManager;
     const f = await ringRestoreLegs(RealDM, LMx, { quiet: true });
     ok(f.length === 1 && verdictOf(f.some((n) => /each attach CARRIES the conversation id/.test(n))), `control ring-attach-nameless (2.369.340's attach): the window's openSpec names no conversation until 'attached' — RED (${f.length})`);

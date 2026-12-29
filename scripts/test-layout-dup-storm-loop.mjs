@@ -35,7 +35,7 @@
 //      process over the same data/), a PHONE page accepts «Resume all» first (V read-only, X and Y never visited), then a DESKTOP
 //      page visits every desktop: every row keeps its id and box on the hub, each window stands where it was, 0 refusals, one
 //      toast «Resumed 4 conversations where they were»; mutant r14-remint (a5dedfed1's resume) RED
-import { REPO, LIB, read, J, tick, made, mkEl, toasts, toastText, S, T, CID, GB, chat, files, DESKS, TRIPLE, SINGLE, DOC, ids, sessionEntries, MODEL, loadHandler, hub, refusals, acks, RealDM, RealLM, world, switchTo, loadLifecycle, pageOn, press, sessionIds } from './layout-dup-world.mjs';
+import { REPO, LIB, read, J, tick, made, mkEl, toasts, toastText, S, T, CID, GB, chat, files, late, DESKS, TRIPLE, SINGLE, DOC, ids, sessionEntries, MODEL, loadHandler, hub, refusals, acks, RealDM, RealLM, world, switchTo, loadLifecycle, pageOn, press, sessionIds } from './layout-dup-world.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { scratchDir } from './scratch.mjs';
 // 主开发 r14404 (3), lane bl-tests-a: A SAVE'S ANSWER IS WAITED ON, NOT A CLOCK. A page is SETTLED when the page itself says so —
@@ -410,7 +410,7 @@ async function r3Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     // so the slow one here is the conversation's OWN window (`slow` = 'win-v-s': its build answers after `slowMs`, or never); H3
     // keeps the slow group member (v-slow) and the window stands at once
     const HG = ['v-h', 'win-v-s', 'v-slow'];
-    const recs = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(files('v-slow', 2), HG)] });
+    const recs = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(late('v-slow', 2), HG)] });
     const page = (slowMs, slow = 'win-v-s') => {
       const H = hub(handler(), DOC(recs()));
       const P = pageOn(H, install, 'desk-x', { DM, LM });
@@ -573,7 +573,7 @@ async function r4Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     }
     // a DOUBLE-CLICK on the sidebar row (p5's): press + open, 200 ms later press + open again; a member of the group opens at 2 s
     const HG = ['v-h', 'win-v-s', 'v-slow'];
-    const recs2 = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(files('v-slow', 2), HG)] });
+    const recs2 = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(late('v-slow', 2), HG)] });
     const P = pageOn(hub(handler(), DOC(recs2())), install, 'desk-x', { DM, LM });
     const orig = P.app.replayOpenSpec;
     P.app.replayOpenSpec = (spec, winId) => { if (winId !== 'v-slow') return orig(spec, winId); setTimeout(() => { const w = P.mkWin('v-slow', 'desk-v', { type: 'viewer', _openSpec: spec }); P.lm.onWindowCreated(w); }, 2000); return null; };
@@ -702,7 +702,7 @@ async function r5Legs({ over = {}, WSH = null, DM = RealDM, LM = RealLM, install
     // qR (its member at 4.5 s here — the acceptance's 8 s reads the same): a member of the group opens late; the conversation's window
     // stands — the open focuses it now, and the group forms around it when the member stands, its tab in front
     const HG = ['v-h', 'win-v-s', 'v-slow'];
-    const recs = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(files('v-slow', 2), HG)] });
+    const recs = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(late('v-slow', 2), HG)] });
     const P = pageOn(hub(handler(), DOC(recs())), install, 'desk-x', { DM, LM });
     const orig = P.app.replayOpenSpec;
     P.app.replayOpenSpec = (spec, winId) => { if (winId !== 'v-slow') return orig(spec, winId); setTimeout(() => { const w = P.mkWin('v-slow', 'desk-v', { type: 'viewer', _openSpec: spec }); P.lm.onWindowCreated(w); }, 4500); return null; };
@@ -800,7 +800,7 @@ async function r6Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false,
   // O6's shape: V = the group [v-h, win-v-s(S), v-slow]; v-slow opens `slowAt` ms after its replay (the slow member); `build(spec)`
   // replaces the replay of win-v-s (R: an opener that fails, or never answers)
   const HG = ['v-h', 'win-v-s', 'v-slow'];
-  const recs = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(files('v-slow', 2), HG)] });
+  const recs = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(late('v-slow', 2), HG)] });
   const page = (H, active, { slowAt = 4500, build = null } = {}) => {
     const P = pageOn(H, install, active, { DM, LM });
     const orig = P.app.replayOpenSpec;
@@ -875,14 +875,14 @@ async function r6Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false,
     leg(!!c && c.tabs[c.active] === 'v-h' && !(P.lm._fronts && P.lm._fronts.size), `§11 r6 Q5: …the mark lasts until the person's own next act elsewhere — a press in another window of V (v-h) before the member stands drops it: the group forms as its record has it (v-h in front) — group ${J(c && { tabs: c.tabs, active: c.active })}`);
   }
   if (want('R2')) {
-    // A on X opens S; the switch to V replays its window and the opener FAILS at +1 s (its error word)
+    // A on X opens S; the switch to V replays its window and the opener FAILS at +1 s (its error word). Its FRAME stands from the visit on (row B-b8f0)
     const H = hub(loadHandler(), DOC(recs()));
-    const P = page(H, 'desk-x', { slowAt: 0, build: () => { const p = new Promise((_, no) => setTimeout(() => no(new Error('the conversation could not be attached')), 1000)); p.catch(() => {}); return p; } });
+    const P = page(H, 'desk-x', { slowAt: 0, build: () => new Promise((_, no) => setTimeout(() => no(new Error('the conversation could not be attached')), 1000)) });
     const t0 = made.length;
-    open(P); await tick(1500);
-    const ask = P.dm._revealAsk, said = toasts(t0).map(toastText);
-    await tick(800);
-    leg(said.length === 1 && gateOf(/Atlas notes/.test(said[0])) && gateOf(/could not be attached/.test(said[0])) && ask === null && toasts(t0).length === 1 && !P.ops.some((o) => o[0] === 'reveal'), `§11 r6 R2: A REVEAL IS NEVER GIVEN UP IN SILENCE — the open's own failure (its opener answers an error at +1 s) reaches the person as that failure, ONCE, naming the conversation, and _revealAsk is clear (a3fb7b40e: nothing said, _revealAsk left set) — toasts ${J(said)}, ask ${J(ask)}`);
+    open(P); await tick(300);
+    const at = P.ops.filter((o) => o[0] === 'reveal').map((o) => o[1]), before = P.wins.get('win-v-s')?.content.textContent; await tick(1200);
+    const ask = P.dm._revealAsk, says = P.wins.get('win-v-s')?.content.textContent || '';
+    leg(J(at) === J(['win-v-s']) && gateOf(/Opening session/.test(before || '')) && gateOf(/could not be attached/.test(says)) && ask === null && toasts(t0).length === 0, `§11 r6 R2: A REVEAL IS NEVER GIVEN UP IN SILENCE — the open lands on the conversation's frame at once, and the open's own failure (its opener answers an error at +1 s) is said inside it; _revealAsk is clear — reveals ${J(at)}, says ${J([before, says])}, ask ${J(ask)}`);
   }
   if (want('R3')) {
     // …and a build with no sign of life (its opener answered nothing and the window never comes): said once when the page's own grace
@@ -916,7 +916,7 @@ async function r7Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false,
   const want = (k) => !legs || legs.includes(k);
   if (!install) return failed;
   const HG = ['v-h', 'win-v-s', 'v-slow'];
-  const recs = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(files('v-slow', 2), HG)] });
+  const recs = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-s', S, 1), HG), member(late('v-slow', 2), HG)] });
   const page = (H, active, { slowAt = 6000, build = null, attachMs = 500 } = {}) => {
     const P = pageOn(H, install, active, { DM, LM, attachMs });
     const orig = P.app.replayOpenSpec;
@@ -1013,23 +1013,20 @@ async function r7Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false,
     leg(P.dm.activeDesktopId === 'desk-x' && P.dm._pendingSwitch == null && P.dm._revealAsk === null && !reveals(P).some((o) => o[1] === 'win-v-s') && toasts(t0).length === 0, `§12 r7 S4: …A COPY IS NEVER A REVEAL TARGET — S's window on X still loading past B-0cc8's 15 s (a slow host): the open never goes to V's copy and says nothing (d5f74914f: taken to V, «…its window did not appear»; past the 15 s the open attaches on X as master does) — active ${P.dm.activeDesktopId}, reveals ${J(reveals(P))}, S windows ${J(sWins(P))}, toasts ${J(toasts(t0).map(toastText))}`);
   }
   if (want('R4')) {
-    // the minor: an opener that NEVER settles (its promise out for ever) — a sign of life only within the page's grace for that build
+    // the minor: an opener that NEVER settles (its promise out for ever): its frame stands (row B-b8f0), the reveal lands on it and nothing polls
     const H = hub(loadHandler(), DOC(recs()));
     const P = page(H, 'desk-x', { slowAt: 0, build: () => new Promise(() => {}) });
     const t0 = made.length;
     open(P); await tick(1500);
-    const before = toasts(t0).length, o = P.dm._openers?.get('win-v-s');
-    if (o) o.at -= 20000; // its start moved back past BUILD_GRACE_MS
-    await tick(400);
-    const said = toasts(t0).map(toastText), ask = P.dm._revealAsk;
+    const ask = P.dm._revealAsk, at = reveals(P).map((o) => o[1]);
     let polls = 0; const own = P.dm._revealWhenBuilt; P.dm._revealWhenBuilt = function (...a) { polls++; return own.apply(this, a); };
     await tick(600);
     P.dm._revealGen = (P.dm._revealGen || 0) + 1; // whatever still polls retires (no timer outlives the leg)
-    leg(before === 0 && !!o && said.length === 1 && gateOf(/Atlas notes/.test(said[0])) && gateOf(/did not appear/.test(said[0])) && ask === null && polls === 0 && toasts(t0).length === 1, `§12 r7 R4: AN OPENER STILL OUT IS A SIGN OF LIFE ONLY WITHIN THE GRACE — an opener whose promise never settles: nothing said while within BUILD_GRACE_MS, then said ONCE «…its window did not appear», _revealAsk clear, the poll stopped (d5f74914f: 'coming' for ever, 10 Hz, silent) — before ${before}, toasts ${J(said)}, ask ${J(ask)}, polls after ${polls}`);
+    leg(J(at) === J(['win-v-s']) && ask === null && polls === 0 && toasts(t0).length === 0 && P.wins.has('win-v-s'), `§12 r7 R4: AN OPENER STILL OUT IS WAITED FOR IN ITS FRAME — an opener whose promise never settles: the frame is revealed at once, _revealAsk clear, no poll, nothing said (d5f74914f: 'coming' for ever, 10 Hz) — reveals ${J(at)}, ask ${J(ask)}, polls after ${polls}`);
   }
   return failed;
 }
-await section('§12 ROUND 7 — only the person\'s act drops the mark (Q′); an open resolves to the window this page has first, never a copy (S); an opener past the grace is said (R)', async () => {
+await section('§12 ROUND 7 — only the person\'s act drops the mark (Q′); an open resolves to the window this page has first, never a copy (S); an opener still out is waited for in its frame (R)', async () => {
   await r7Legs({ install: install0 });
 });
 
@@ -1042,7 +1039,7 @@ async function r8Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false,
   const want = (k) => !legs || legs.includes(k);
   if (!install) return failed;
   const G = ['x-h', 'win-x-s', 'x-slow'];
-  const recG = () => ({ 'desk-x': [member(files('x-h', 0), G), member(chat('win-x-s', S, 1), G), member(files('x-slow', 2), G)], 'desk-y': [files('y-1', 0)], 'desk-v': [files('v-1', 0)] });
+  const recG = () => ({ 'desk-x': [member(files('x-h', 0), G), member(chat('win-x-s', S, 1), G), member(late('x-slow', 2), G)], 'desk-y': [files('y-1', 0)], 'desk-v': [files('v-1', 0)] });
   // a page over its own hub; `never` = windows whose build never comes, `slow` = windows that stand `ms` after their visit asked
   const page = (recs, active, { attachMs = 500, never = [], slow = {} } = {}) => {
     const H = hub(loadHandler(), DOC(recs)), P = pageOn(H, install, active, { DM, LM, attachMs });
@@ -1111,7 +1108,7 @@ async function r8Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false,
     // …with a DEFERRED REVEAL in flight when the visit's restore would run: the person opens T, whose window waits in V's held record
     // (its group [v-h, win-v-t, v-slow]: win-v-t stands 2 s after the visit, v-slow 4 s); V lists S's copy too
     const HG = ['v-h', 'win-v-t', 'v-slow'];
-    const P = page({ 'desk-x': [files('x-1', 0)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-t', T, 1), HG), member(files('v-slow', 2), HG), bare('win-v-s')] }, 'desk-x',
+    const P = page({ 'desk-x': [files('x-1', 0)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), HG), member(chat('win-v-t', T, 1), HG), member(late('v-slow', 2), HG), bare('win-v-s')] }, 'desk-x',
       { attachMs: 10000, slow: { 'win-v-t': { ms: 2000, desk: 'desk-v', o: (spec) => ({ type: 'chat', title: 'Tide log — /srv/u/tide', _openSpec: spec }) }, 'v-slow': { ms: 4000, desk: 'desk-v', o: (spec) => ({ type: 'viewer', _openSpec: spec }) } } }), t0 = made.length;
     const w = watch(P);
     open(P); await tick(1000);
@@ -1331,7 +1328,7 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     const fQ = await r6Legs({ LM: LMq, install: install0, quiet: true, legs: ['Q1', 'Q2', 'Q3', 'Q4'] });
     ok(verdictOf(['Q1', 'Q2', 'Q3', 'Q4'].every((k) => fQ.some((n) => n.startsWith(`§11 r6 ${k}:`)))), `mutant r6-Q-mark-on-the-entry (a3fb7b40e: the person's front tab kept as \`shown\` on the pending entry — a relay of V re-queues the group without it): v-h in front on all four roads — RED (${fQ.length}: ${fQ.map((n) => n.slice(0, 13)).join(' | ')})`);
     const sig = '  _revealWhenBuilt(id, desk, gen) {', cw = "      if (b.s === 'coming') { setTimeout(() => this._revealWhenBuilt(id, desk, gen), 100); return; }";
-    const rr = '      return this._revealFailed(id, b.why || null);', rn = '    if (this._activeId !== desk && !coming) return this._revealFailed(id, null);';
+    const rr = '      return this._revealFailed(id, null);', rn = '    if (this._activeId !== desk && !coming) return this._revealFailed(id, null);';
     ok(gateOf(DSRC6.includes(sig)) && gateOf(DSRC6.includes(cw)) && gateOf(DSRC6.includes(rr)) && verdictOf(DSRC6.includes(rn)), 'mutant r6-R: the patched lines exist in desktop-manager.js');
     // the bound is 5 s of wall clock from the reveal's first call (a3fb7b40e counted 50 × 100 ms tries — under load the timers stretch
     // past the 6.5 s the H2 window takes, and a tries-count mutant reveals it after all: no verdict)
@@ -1340,8 +1337,8 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     const fG6 = await r3Legs({ DM: DMg, install: install0, quiet: true, legs: ['H2'] });
     ok(verdictOf(fG6.some((n) => /r3 H2 \(r6 R\): …A REVEAL IS NEVER GIVEN UP WHILE THE WINDOW IS STILL COMING/.test(n))), `mutant r6-R-gives-up-while-coming (a 5 s bound that even says so): the window standing at 6.5 s is not revealed — RED (${fG6.length})`);
     const DMs = (await import(pathToFileURL(M.write('src/lib/desktop-manager.js', editAnchor(editAnchor(editAnchor(capped, rr, '      return;', "src/lib/desktop-manager.js"), rn, '    if (this._activeId !== desk && !coming) return;', "src/lib/desktop-manager.js"), "      const b = this._activeId !== desk ? { s: 'coming' } : this._buildState(id, desk);", "      const b = { s: 'coming' };", "src/lib/desktop-manager.js"), 'r6-r-silent', { esm: true })).href)).DesktopManager;
-    const fS6 = [...await r3Legs({ DM: DMs, install: install0, quiet: true, legs: ['H2'] }), ...await r6Legs({ DM: DMs, install: install0, quiet: true, legs: ['R2', 'R3'] })];
-    ok(gateOf(fS6.some((n) => /r3 H2 \(r6 R\)/.test(n))) && gateOf(fS6.some((n) => n.startsWith('§11 r6 R2:'))) && verdictOf(fS6.some((n) => n.startsWith('§11 r6 R3:'))), `mutant r6-R-silent-cap (a3fb7b40e's ~5 s cap, nothing said): H2 unrevealed, the open's failure unsaid, the build with no sign of life unsaid, _revealAsk left set — RED (${fS6.length})`);
+    const fS6 = [...await r3Legs({ DM: DMs, install: install0, quiet: true, legs: ['H2'] }), ...await r6Legs({ DM: DMs, install: install0, quiet: true, legs: ['R3'] })];
+    ok(gateOf(fS6.some((n) => /r3 H2 \(r6 R\)/.test(n))) && verdictOf(fS6.some((n) => n.startsWith('§11 r6 R3:'))), `mutant r6-R-silent-cap (a3fb7b40e's ~5 s cap, nothing said): H2 unrevealed, the build with no sign of life unsaid, _revealAsk left set — RED (${fS6.length})`);
   }
   // r7: Q′ the reveal's own switch taken for the person's act (d5f74914f's switchTo: every switch but a deferred reveal's drops the
   // mark); S the open's order (revealHeldSession before the attaching check) and the copies rule; R an opener 'coming' with no grace
@@ -1364,11 +1361,6 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     ok(verdictOf(fC7.some((n) => n.startsWith('§12 r7 S4:'))), `mutant r7-S-copies-ignored (the order kept, copiesOf not consulted): past B-0cc8's 15 s the open goes to V's copy — RED (${fC7.length}: ${fC7.map((n) => n.slice(0, 13)).join(' | ')})`);
     const fH7 = await r7Legs({ install: await loadLifecycle(heldFirst), quiet: true, legs: ['S1', 'S2', 'S4'] });
     ok(fH7.length === 0, `mutant r7-S-held-first ALONE (the copies rule kept) is EQUIVALENT — every entry of a conversation with a window on this page, attaching included, is a copy, so revealHeldSession passes it over and the attaching check answers next; should copiesOf ever stop counting a window still attaching, this turns RED (${fH7.length}: ${fH7.map((n) => n.slice(0, 13)).join(' | ')})`);
-    const og = "      if (o.why == null && Date.now() - o.at <= BUILD_GRACE_MS) return { s: 'coming' };";
-    ok(verdictOf(DSRC7.includes(og)), 'mutant r7-R-opener-no-grace: the patched line exists in desktop-manager.js');
-    const DMr = (await import(pathToFileURL(M.write('src/lib/desktop-manager.js', editAnchor(DSRC7, og, "      if (o.why == null) return { s: 'coming' };", "src/lib/desktop-manager.js"), 'r7-r-no-grace', { esm: true })).href)).DesktopManager;
-    const fR7 = await r7Legs({ DM: DMr, install: install0, quiet: true, legs: ['R4'] });
-    ok(verdictOf(fR7.some((n) => n.startsWith('§12 r7 R4:'))), `mutant r7-R-opener-no-grace (d5f74914f's _buildState: an opener entry with no error is 'coming' whatever its age): the never-settling opener polls for ever, nothing said — RED (${fR7.length})`);
   }
   // r8: the reveal's switch spent at its call, before the queued drain lands (Q7); the open on the desktop on show leaving the queue
   // armed (L4); 8bde36a5c's restore road — the copy restored AND the machine door's act + switch — and the copy restored alone

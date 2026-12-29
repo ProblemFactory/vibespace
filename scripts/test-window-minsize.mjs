@@ -309,7 +309,7 @@ console.log('§4 a zone smaller than the minimum never hangs past the workspace 
   const through = ['_applyGridBounds', '_applySnap', 'snapToHalf', '_snapToGridRange', '_positionToCell'];
   const bad = through.filter((n) => !/this\._placeWindow\(win, /.test(body(n)) || /style\.(width|height|left|top)\s*=/.test(body(n)));
   ok(!bad.length, `WIRING: ${through.join(', ')} place through _placeWindow and write no left/top/width/height of their own${bad.length ? ` — not: ${bad.join(', ')}` : ''}`);
-  ok(gateOf(/this\._placeWindow\(win, box, 4\)/.test(body('toggleMaximize'))) && verdictOf(/if \(x === undefined\) \(\{ left: x, top: y, width, height \} = this\._defaultPlacement\(width, height\)\);/.test(src)), 'WIRING: the restore from maximize places through _placeWindow; createWindow takes the default placement from _defaultPlacement');
+  ok(gateOf(/this\._placeWindow\(win, box, 4\)/.test(body('toggleMaximize'))) && verdictOf(/if \(x === undefined\) \(\{ left: x, top: y, width, height \} = place\?\.gridBounds \? \{ left: 0, top: 0, width, height \} : this\._defaultPlacement\(width, height\)\);/.test(src)), 'WIRING: the restore from maximize places through _placeWindow; createWindow takes the default placement from _defaultPlacement');
 }
 
 console.log('§4b r2 — a box the window manager kept ITSELF, on a workspace that changed meanwhile (inc-muhmqvzf-jodk r2)');

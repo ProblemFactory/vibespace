@@ -4032,8 +4032,7 @@ await section(async () => {
   const RAISE_ONLY = {
     'src/lib/window.js': [9, 2, 'the door\'s own raise (revealWindow: its replay branch + the raise), restore\'s raise, createWindow\'s focus of a NEW window, the POINTER (_focusFromPointer ×2, beginDragFromPointer), startMoveMode, _focusMostRecent (the close / minimize handoff)'],
     'src/lib/tab-group.js': [3, 0, 'a detach and the two close handoffs — machine'],
-    'src/lib/layout.js': [5, 2, 'boot restore / remote apply / preset re-apply — the RECORD decides the tab (§6b) + a phone handing the focus a remote replay took back to ITS window on show (§6b guard 10) + a wide page the same, where a person types (主开发 r19159)'],
-    'src/lib/window-layout-rows.js': [1, 0, 'a restored terminal\'s split-pane editor (Ctrl+G) reopened on its own window — the boot restore\'s, moved from layout.js by B-cfe6 slice 2 (the terminal\'s restore row); machine, nobody names it'],
+    'src/lib/layout.js': [9, 2, 'a lay\'s one front (and back to it where an opener brought its own window forward) / remote apply / preset re-apply — the RECORD decides the tab (§6b) + a phone handing the focus a remote replay took back to ITS window on show (§6b guard 10) + a wide page the same, where a person types (主开发 r19159) + what the person\'s own yes made (row B-b8f0)'],
     'src/lib/phone-split-view.js': [1, 0, 'a split pane\'s ✕ (lane phone-six): the OTHER pane becomes the window on show — the phone\'s own view state (§6b guard 10), the pair this tab kept; nobody names it'],
     'src/lib/mobile-nav.js': [2, 0, 'restoreShown: a reload shows the window this tab showed before it + _showOnDesk: a switch from the Desktops door shows the window this tab showed on that desktop (the phone\'s own view state, §6b guard 10) — nobody names it'],
     'src/lib/stage-manager.js': [3, 0, 'the stage raising its own hero (_stageBypass ×2) + materialize named a guest of the hero\'s own group: its plain raise-only focus (verify r2 of inc-munl8jkl-gaih — shouldIntercept says no, so focusWindow never re-enters materialize)'],
@@ -4052,6 +4051,7 @@ await section(async () => {
     'src/lib/window.js': [3, 'the overlap switcher\'s row + the door\'s own second pass after a desktop switch (inc-muv3qfo7-96tm: resolved / refused)'],
     'src/lib/app.js': [5, 'goToWinId (go-to / Switch window / inbox / live view), flashWindow here + on another desktop, moveSessionWindow, _focusOpenInChain'],
     'src/lib/session-lifecycle.js': [4, '_focusExistingSession (sidebar card, palette, For-you / explorer / chat links, resume-already-open) + the tmux view + _focusPendingAttach (B-0cc8: a second click while the attach is in flight raises its window) + _followResumed\'s give-the-focus-back (the manager design\'s piece 4: the ended row WAS the active window — it gets the focus back as itself, everything else stays quiet)'],
+    'src/lib/layout.js': [1, 'revealFrame (row B-b8f0): a person opens a conversation whose frame a record laid here — the frame is its window (attachSession)'],
     'src/lib/chat-view.js': [2, 'the two sub-agent viewer dedupes'],
     'src/lib/workflow-detail.js': [2, 'the workflow window + its agent-log dedupe'],
     'src/lib/design-window.js': [2, 'the Design window\'s one-per-(host, dir) re-open: a person\'s / replay door raises (a replay passes { replay }); the agent\'s quiet re-open shows its tab without raising ({ raise: false } — lane design-window-placement)'],

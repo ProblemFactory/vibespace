@@ -241,7 +241,7 @@ const READ_SITES = [
   ['loadPreset', 'preset', 1], // a preset the person loads
 ];
 /** Methods whose parameter IS a subset — every call hands it one: [method, param, argument index | property name]. */
-const RECEIVERS = [['_applyToolbarState', 'state', 0], ['_createRemoteWindow', 'arrangement', 'arrangement']];
+const RECEIVERS = [['_applyToolbarState', 'state', 0], ['_createRemoteWindow', 'arrangement', 'arrangement'], ['_placeAgain', 'a', 1]];
 /** A layered read off a record outside the law, named with its why: [unit, read]. */
 const DECLARED = [
   ['scanStoppedInDesktopStates', 'ws.gridBounds'], // the resume offer hands a held record's box to the resume door (desktop-manager places the window on ITS desktop; a phone's capture carries the held box back — belt 1)

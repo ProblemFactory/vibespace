@@ -172,6 +172,9 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   'test-codex-rewind-chrome': 1,
   // …and the fifth of test-desktop-resume-paging above (主开发 r17803): the small pull of a finger over the chat's own text, and since r17962 the pull that
   // comes down to the end and turns round and the one on a text being drawn: one place in the suite puts the finger down for all three (`pullBegins`)
+  // row B-b8f0: no press — a window's title bar taken by the mouse and dragged in twelve steps, begun where the bar stands: no door of scripts/scratch.mjs draws a
+  // drag. Its presses on controls go through realClicker
+  'test-window-born-chrome': 1,
   // 主开发 r11913: A PRESS IS COUNTED WHERE IT STANDS — a local helper module a heavy suite imports is a row under its own name (its
   // path under scripts/), counted once. These two presses ALWAYS STOOD UNSEEN: the ratchet read only the suites' own files (measured
   // at 213e46a56 with the census's own two patterns: gutter-drag.mjs imported by two heavy suites, xpra-window-boot.mjs by seven)

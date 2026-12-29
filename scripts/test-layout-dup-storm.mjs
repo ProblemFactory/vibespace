@@ -36,7 +36,7 @@
 //   sections (SECTIONS below) names each section's half; scripts/test-layout-dup-storm-phone.mjs runs the PHONE half (§PR … §PR6, the
 //   phone-resume rounds, and §6 PR, their mutants), this file alone the rest — each a fast row of its own, measured alone; every run
 //   asserts that the two halves are disjoint and cover the table, and that no leg ran outside a section
-import { REPO, LIB, read, J, tick, made, mkEl, toasts, toastText, S, T, CID, GB, chat, files, DESKS, TRIPLE, SINGLE, DOC, ids, sessionEntries, MODEL, loadHandler, hub, refusals, acks, RealDM, RealLM, world, switchTo, loadLifecycle, loadWs, pageOn, press } from './layout-dup-world.mjs';
+import { REPO, LIB, read, J, tick, made, mkEl, toasts, toastText, S, T, CID, GB, chat, files, late, DESKS, TRIPLE, SINGLE, DOC, ids, sessionEntries, MODEL, loadHandler, hub, refusals, acks, RealDM, RealLM, world, switchTo, loadLifecycle, loadWs, pageOn, press } from './layout-dup-world.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -394,7 +394,7 @@ async function r8Legs({ DM = RealDM, LM = RealLM, install = null, TB = TB0, quie
   const want = (k) => !legs || legs.includes(k);
   if (!install) return failed;
   const G = ['x-h', 'win-x-s', 'x-slow'];
-  const recG = () => ({ 'desk-x': [member(files('x-h', 0), G), member(chat('win-x-s', S, 1), G), member(files('x-slow', 2), G)], 'desk-y': [files('y-1', 0)], 'desk-v': [files('v-1', 0)] });
+  const recG = () => ({ 'desk-x': [member(files('x-h', 0), G), member(chat('win-x-s', S, 1), G), member(late('x-slow', 2), G)], 'desk-y': [files('y-1', 0)], 'desk-v': [files('v-1', 0)] });
   const page = (recs, active, { attachMs = 500, never = [] } = {}) => {
     const P = pageOn(hub(loadHandler(), DOC(recs)), install, active, { DM, LM, attachMs });
     const orig = P.app.replayOpenSpec;
@@ -489,14 +489,14 @@ async function r8Legs({ DM = RealDM, LM = RealLM, install = null, TB = TB0, quie
     leg(sr.length === 1 && sr[0].dataset.winId === 'win-x-s' && !got.includes('desk-v:win-v-s') && P.dm.activeDesktopId === 'desk-x' && n.switches === 1 && J(wr) === J(['desk-x:win-x-s']) && toasts(t0).length === 0, `§R8 R3 (list): A ROW IS A WINDOW THIS PAGE CAN SHOW — S shown on X, a copy of it listed on V, the person on Y: the ⧉ list's «Other desktops» names S ONCE, as X's window, and its press goes to X; the warmth «Every desktop» list names S once too (8bde36a5c: V's copy listed «… · Desk V» — its press switched to V, where a copy is never built, nothing said) — rows ${J(got)}, S rows ${sr.length}, after the press active ${P.dm.activeDesktopId} (${n.switches} switch), warmth rows ${J(wr)}`);
   }
   if (want('R3look')) {
-    const P = page({ 'desk-x': [files('x-1', 0)], 'desk-y': [files('y-1', 0)], 'desk-v': [files('v-1', 0), files('v-gone', 1)] }, 'desk-y', { never: ['v-gone'] }), t0 = made.length;
+    const P = page({ 'desk-x': [files('x-1', 0)], 'desk-y': [files('y-1', 0)], 'desk-v': [files('v-1', 0), late('v-gone', 1)] }, 'desk-y', { never: ['v-gone'] }), t0 = made.length;
     const row = (list(P) || []).find((r) => r.dataset.winId === 'v-gone');
     press('pointerdown'); if (row) row.onclick(); press('pointerup');
     const a = P.dm._buildAttempts.get('v-gone'); if (a) a.at -= 25000; // its build gave no sign of life within the page's grace (BUILD_GRACE_MS)
     await tick(120);
     const said = toasts(t0).map(toastText);
     await tick(150);
-    leg(!!row && P.dm.activeDesktopId === 'desk-v' && said.length === 1 && gateOf(/v-gone\.md/.test(said[0])) && gateOf(/did not appear/.test(said[0])) && toasts(t0).length === 1 && P.dm._revealAsk === null, `§R8 R3 (look): A LOOK THAT GIVES UP SAYS SO — the ⧉ list's row of a window V's record holds and this page has not built; pressed, the visit builds nothing of it: said ONCE «Could not open “v-gone.md”: its window did not appear» (the deferred reveal's words, r6 R), never on a clock of its own (8bde36a5c: look() polled 20 × 250 ms and stopped in silence) — row ${!!row}, active ${P.dm.activeDesktopId}, toasts ${J(said)} then ${toasts(t0).length}`);
+    leg(!!row && P.dm.activeDesktopId === 'desk-v' && said.length === 1 && gateOf(/v-gone/.test(said[0])) && gateOf(/did not appear/.test(said[0])) && toasts(t0).length === 1 && P.dm._revealAsk === null, `§R8 R3 (look): A LOOK THAT GIVES UP SAYS SO — the ⧉ list's row of a conversation V's record holds and this page has not built; pressed, the visit builds nothing of it (since row B-b8f0 only a conversation's opener that makes nothing: a file has its frame, which says so inside): said ONCE «Could not open “v-gone”: its window did not appear» (the deferred reveal's words, r6 R), never on a clock of its own (8bde36a5c: look() polled 20 × 250 ms and stopped in silence) — row ${!!row}, active ${P.dm.activeDesktopId}, toasts ${J(said)} then ${toasts(t0).length}`);
   }
   return failed;
 }
@@ -527,9 +527,9 @@ const windowList = (P, TB = TB0) => {
 // world's registry): a control that patches them writes a copy of the rows and a copy of layout.js whose dispatch takes those two
 // kinds from the patched rows (both anchored edits) — layout.js's own lines and every other kind stay the product's
 const CFE6_IMPORT = "import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';";
-const CFE6_DISPATCH = "      if (windowTypeRestore(ws.type)?.(this.app, ws, applyPosition, restoreCtx)) {";
+const CFE6_DISPATCH = "    const byKind = (ws, ctx) => windowTypeRestore(ws.type)?.(app, ws, ctx) ||";
 const rowsVia = (layoutSrc, rowsPath) => editAnchor(editAnchor(layoutSrc, CFE6_IMPORT, CFE6_IMPORT + "\nimport { LAYOUT_ROWS as CFE6_ROWS } from " + JSON.stringify(rowsPath) + ";", 'src/lib/layout.js'),
-  CFE6_DISPATCH, "      if ((ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(this.app, ws, applyPosition, restoreCtx)) {", 'src/lib/layout.js');
+  CFE6_DISPATCH, "    const byKind = (ws, ctx) => (ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(app, ws, ctx) ||", 'src/lib/layout.js');
 async function r9Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false, legs = null } = {}) {
   const failed = [];
   const leg = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`leg: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (!quiet) ok(verdictOf(c), n, extra); if (!c) failed.push(n); return !!c; };
@@ -2463,9 +2463,9 @@ await section('§6 PR MUTANTS (lane phone-resume-keeps-layout) — each fix remo
   }
   {
     lap('  · mutant pr3-tile-default-box');
-    const a = "              const nw = this.app.wm.windows.get(String(rw.winId || rw.id)), box = (a && a.gridBounds) || own;\n              if (nw && box && !nw._onStage) { nw.gridBounds = { ...box }; this.app.wm._applyGridBounds(nw); }\n              continue;\n";
+    const a = "this._dropPlaceholder(win); this._createRemoteWindow(rw, { arrangement: a, ...at });\n              continue;\n";
     if (ok(verdictOf(LYSRC.includes(a)), 'mutant pr3-tile-default-box: the patched lines exist in layout.js')) {
-      const LMa = (await import(pathToFileURL(M.write('src/lib/layout.js', editAnchor(LYSRC, a, '              continue;\n', "src/lib/layout.js"), 'pr3-tile-default-box', { esm: true })).href)).LayoutManager;
+      const LMa = (await import(pathToFileURL(M.write('src/lib/layout.js', editAnchor(LYSRC, a, 'this._dropPlaceholder(win); this._createRemoteWindow(rw, { arrangement: a });\n              continue;\n', "src/lib/layout.js"), 'pr3-tile-default-box', { esm: true })).href)).LayoutManager;
       const f = await pr3Legs({ LM: LMa, install: installPR, quiet: true, legs: ['ph'] });
       ok(f.length === 1 && verdictOf(f[0].startsWith('§PR3 (ph)')), `mutant pr3-tile-default-box (d159c081b's apply: a tile replaced by a phone's live record placed at the desktop's default): (ph) RED (${f.length})`);
     }

@@ -147,7 +147,7 @@ await quietLegs(WMreal);
   ok(c2.focus.includes(free.id) && c2.sidebar >= 1 && !chat2._tabChain, 'a user\'s free open focuses + yields the phone sidebar as before', J(c2));
 }
 {
-  const WMbad = await loadWM((s) => s.replace("    if (asked) { if (this.activeWindowId !== prevActive) { this.activeWindowId = prevActive; this.syncHiddenViews(); } }\n    else if (!quiet) this.focusWindow(id);", '    if (!quiet) this.focusWindow(id);'));
+  const WMbad = await loadWM((s) => s.replace("    if (still) { if (this.activeWindowId !== prevActive) { this.activeWindowId = prevActive; this.syncHiddenViews(); } }\n    else if (!quiet) this.focusWindow(id);", '    if (!quiet) this.focusWindow(id);'));
   const r = await quietLegs(WMbad, { say: () => { } });
   ok(!r.a && !r.b && !r.d && !r.e, 'CONTROL createWindow that focuses a quiet open ⇒ the (a) (b) (d) (e) legs are RED', J(r));
 }
@@ -214,8 +214,7 @@ function cardRig(body, { phone = false, setting = true, store = new Map() } = {}
   const fc = method(AP, '_focusOpenInChain(fromId, { path: p, host, line, dir = false, quiet = false } = {}) {');
   ok(/if \(quiet\) return true;[^\n]*\n\s*this\.wm\.revealWindow\(id\);/.test(fc), 'a file already in the chat\'s chain: a quiet open moves nothing (no revealWindow)');
   const fv = read('src/lib/file-viewer.js');
-  // B-b35b: the four pass quiet through quietNow(), which carries opts.quiet FIRST (a restore-started open adds a phone's yield)
-  ok((fv.match(/intoChain: opts\.intoChain, quiet: quietNow\(\) \}\)/g) || []).length === 4 && /const quietNow = \(\) => !!opts\.quiet \|\| \(opts\.restored === true && /.test(fv) && /type: 'editor', syncId: opts\.syncId, openSpec, intoChain: opts\.intoChain, quiet: !!opts\.quiet \}\);/.test(AP), 'FileViewer.open\'s four createWindow calls and openEditor pass quiet');
+  ok((fv.match(/intoChain: opts\.intoChain, quiet: !!opts\.quiet \}\)/g) || []).length === 4 && /type: 'editor', syncId: opts\.syncId, openSpec, intoChain: opts\.intoChain, quiet: !!opts\.quiet \}\);/.test(AP), 'FileViewer.open\'s four createWindow calls and openEditor pass quiet');
   ok(/if \(!quiet\) app\.wm\.revealWindow\(w\.id, \{ replay: !!syncId \}\);/.test(DW) && /type: 'doc', syncId, openSpec, intoChain, quiet, width: 900/.test(DW) && /export function openDoc\(app, \{ host = '', path = '', from = '', syncId, intoChain, quiet = false, attended = false \} = \{\}\)/.test(DW), 'openDoc: a quiet open of a doc already open reveals nothing; a new one is created quiet');
 }
 

@@ -26,12 +26,6 @@
    "why": "the restart reads this.winInfo.id after its wait (r2355); the id taken before it only when the view has no window"
   },
   {
-   "key": "desktop-manager.js · setTimeout · winId · ws.winId || ws.id",
-   "count": 1,
-   "verdict": "record",
-   "why": "the RECORD's id — the four roads that change an id in place move a window TO a record's id and never re-key a window that is a row of its desktop's record (_takeKeptRow / takeRowsShown re-key the window NOT listed in the record, desktop-manager.js:598; the stage a stage-owned one, stage-manager.js:644; the remap one the restore just built, layout.js:1630): a wait by a record's id finds it"
-  },
-  {
    "key": "layout.js · after-await · id · win.id",
    "count": 2,
    "verdict": "record",
@@ -40,12 +34,6 @@
   {
    "key": "layout.js · prop:rowHeld · heldIds · (state.windows || []).map((rw) => rw.winId || rw.id).filter(",
    "count": 1,
-   "verdict": "record",
-   "why": "the RECORD's id — the four roads that change an id in place move a window TO a record's id and never re-key a window that is a row of its desktop's record (_takeKeptRow / takeRowsShown re-key the window NOT listed in the record, desktop-manager.js:598; the stage a stage-owned one, stage-manager.js:644; the remap one the restore just built, layout.js:1630): a wait by a record's id finds it"
-  },
-  {
-   "key": "layout.js · setTimeout · winId · rw.winId || rw.id",
-   "count": 2,
    "verdict": "record",
    "why": "the RECORD's id — the four roads that change an id in place move a window TO a record's id and never re-key a window that is a row of its desktop's record (_takeKeptRow / takeRowsShown re-key the window NOT listed in the record, desktop-manager.js:598; the stage a stage-owned one, stage-manager.js:644; the remap one the restore just built, layout.js:1630): a wait by a record's id finds it"
   },
@@ -90,12 +78,6 @@
    "count": 1,
    "verdict": "live",
    "why": "a page-made stage id: a session window adopted at its creation tail (stage-manager.js:644 → :503) becomes its desktop record's window, which the 600 ms tag must NOT take for the stage — the miss is the right outcome"
-  },
-  {
-   "key": "stage-manager.js · setTimeout · winId · ws.winId || ws.id",
-   "count": 1,
-   "verdict": "record",
-   "why": "the RECORD's id — the four roads that change an id in place move a window TO a record's id and never re-key a window that is a row of its desktop's record (_takeKeptRow / takeRowsShown re-key the window NOT listed in the record, desktop-manager.js:598; the stage a stage-owned one, stage-manager.js:644; the remap one the restore just built, layout.js:1630): a wait by a record's id finds it"
   },
   {
    "key": "tab-group.js · addEventListener:click · tabWinId · param of an anonymous function",
@@ -306,6 +288,30 @@
    "count": 1,
    "verdict": "not-a-window-id",
    "why": "the conversations before a clear and how many wait there (row B-5e94), never a window id"
+  },
+  {
+   "key": "desktop-manager.js · prop:open · winId · ws.winId || ws.id",
+   "count": 1,
+   "verdict": "record",
+   "why": "the RECORD's id, handed to the row's opener in the very turn the row is laid (layout.js layRow): the window is made under it, or a frame of it stands"
+  },
+  {
+   "key": "layout.js · cb:_opened · id · String(ws.winId || ws.id)",
+   "count": 1,
+   "verdict": "record",
+   "why": "the RECORD's id: where that row stands is told to the maker for the one turn its opener runs (layRow's `places`), and taken back as it ends"
+  },
+  {
+   "key": "layout.js · local-fn:ends · id · String(win.id)",
+   "count": 1,
+   "verdict": "record",
+   "why": "a frame's id is its ROW's id (layout.js _layFrame), and a frame is re-keyed by nobody: the roads that change an id in place move a window that is no row of its desktop's record. The window itself is held and compared before anything is done to it"
+  },
+  {
+   "key": "layout.js · prop:open · winId · String(rw.winId || rw.id)",
+   "count": 1,
+   "verdict": "record",
+   "why": "the RECORD's id, handed to the row's opener in the very turn the row is laid (layRow), as a visit does"
   }
  ]
 }

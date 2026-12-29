@@ -13,6 +13,7 @@ const heardBy = []; Object.defineProperty(globalThis, 'addEventListener', { conf
 export const acts = (target = null) => { for (const [ev, fn] of heardBy) if (ev === 'pointerdown') fn({ type: ev, isTrusted: true, target }); };
 const { REPO, J, S, CID, DOC, hub, loadHandler, world, files, tick, refusals } = await import('../layout-dup-world.mjs');
 export { REPO, J, S, CID, tick, refusals };
+const { isFrame, fillFrame } = await import(pathToFileURL(path.join(REPO, 'src/lib/window-frame.js')).href); export { isFrame };
 const M = mutantCopies('two-pages', REPO); export const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), D = 'desk-x', E = 'desk-y'; const SRC = read('src/lib/layout.js');
 /** the layout manager with these lines of it as they were */
 export const load = async (tag, ...edits) => (await import(pathToFileURL(M.write('src/lib/layout.js', edits.reduce((s, [from, to]) => anchored(s, from, to, tag), SRC), tag, { esm: true })).href)).LayoutManager;
@@ -22,7 +23,12 @@ export const pair = (LM) => {
   const recs = () => ({ [D]: [files('x-1', 0), files('x-2', 1)], [E]: [files('y-1', 0)] }), H = hub(loadHandler(), DOC(recs())), page = () => world({ records: recs(), active: D, H, ...(LM ? { LM } : {}) });
   const A = page(), B = page();
   for (const P of [A, B]) {
-    P.lm._userDirty = false; P.open = (id, o = {}) => P.mkWin(id, D, { _openSpec: { action: 'openFile', path: `/srv/u/${id}` }, _bornAt: Date.now(), ...o }); P.has = () => [...P.wins.keys()].filter((id) => !/^[xy]-/.test(id)).sort();
+    P.lm._userDirty = false; P.open = (id, o = {}) => P.mkWin(id, D, { _openSpec: { action: 'openFile', path: `/srv/u/${id}` }, _bornAt: Date.now(), ...o }); 
+    // what an opener of this page makes, by the product's rules (row B-b8f0, window.js createWindow): a frame that stands takes it in; where a frame went while its opener was out, nobody sees anything; what a record lays, or a frame takes in, is not brought to the front
+    P.makes = (id) => { const f = P.wins.get(id), openSpec = { action: 'openFile', path: `/srv/u/${id}` }; if (isFrame(f)) return fillFrame(P.app.wm, f, { title: id, type: f.type, openSpec }); if (P.lm.frameGone(id)) return null; const laid = !!P.lm.placeOf(id), w = P.open(id); P.lm.onWindowCreated(w); if (!laid) P.app.wm.focusWindow(id); return w; };
+    /** its openers answer `ms` later (0: at once; null: as `P.answer` is called); → in `P.out`, what is still out */
+    P.opener = (ms) => { P.out = []; P.answer = () => { for (const go of P.out.splice(0)) go(); }; P.app.replayOpenSpec = (spec, id) => { if (ms === 0) return P.makes(id); return new Promise((r) => { const go = () => { P.makes(id); r(); }; if (ms === null) P.out.push(go); else setTimeout(go, ms); }); }; }; P.frames = () => [...P.wins.values()].filter(isFrame).length;
+    P.has = () => [...P.wins.keys()].filter((id) => !/^[xy]-/.test(id)).sort();
     const own = P.handlers.splice(0), way = []; let on = false; P.handlers.push((f) => { if (on) way.push(f); else for (const h of [...own]) h(f); }); P.waits = () => { on = true; }; P.lands = () => { on = false; for (const f of way.splice(0)) for (const h of [...own]) h(f); }; P.way = way;
     P.saveNow = () => { P.lm._userDirty = true; P.lm._lastUserInputAt = Date.now(); P.lm._doAutoSave(); };
   }

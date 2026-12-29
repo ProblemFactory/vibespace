@@ -228,7 +228,7 @@ export function openDesignHome(app, { syncId } = {}) {
   const off = app.ws?.onGlobal?.((m) => { if (m && m.type === 'designs-updated') load(); });
   if (typeof off === 'function') signal.addEventListener('abort', off, { once: true });
   load();
-  if (!phone) setTimeout(() => find.focus(), 0);
+  if (!phone && !syncId) setTimeout(() => find.focus(), 0);   // (laid again by a record: it takes no keys)
   return winInfo;
 }
 

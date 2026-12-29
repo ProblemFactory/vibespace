@@ -107,8 +107,7 @@ const GEOM_PRIMS = ['toggleMaximize', 'minimize', 'restore', 'snapToHalf', 'snap
 const GEOM_SELF = ['snapToHalf', 'snapActiveToCell', 'applyLayout', 'startMoveMode', 'revealWindow', 'loadPreset'];
 const GEOM_MACHINE = [
   ['layout.js', '_applyRemoteState', "the apply of a record — a witness here would hold another client's act for a minute (r3 ①)"],
-  ['layout.js', '_createRemoteWindow', 'the apply creating a window the record lists, at its recorded state'],
-  ['layout.js', 'restoreState', 'the boot / a replay restoring a record'],
+  ['window-frame.js', 'layIn', 'THE ONE PLACE a record\'s row is laid (row B-b8f0: the boot, a visit, a window of another device), as its window is made — nobody\'s act'],
   ['session-lifecycle.js', '_placeCarried', 'a resumed window placed by its record (a replay) — createSession\'s carried place, moved whole (lane phone-resume-keeps-layout r2: an attach of the live session lands where its create would)'],
   ['session-lifecycle.js', '_focusExistingSession', 'a replay found the window minimized (`replay` only; the user path is revealWindow, which stamps)'],
   ['stage-manager.js', '_borrowHero', "the Stage's borrow: a record never applies geometry while staged"],
@@ -356,8 +355,8 @@ console.log("— §9 THE BOOT'S AUTOSAVE GATE: the exit suites' helper (scripts/
   ok(/does not stand closed/.test(early.r.refused) && /does not stand closed/.test(half.r.refused) && half.lm._restoring === true, "§9 a gate open before the app's own timer can have run, or half open, is REFUSED by name", J([early, half]));
   ok(page({ _restoring: false, _booting: false }, 5000).r.opened === true, "§9 a gate the app's own timer opened first (a boot slower than 5 s) is said as that, never as placed");
   // the restore's chain step (`chains`, test-mobile-back-chrome's windows): layout.js's own fact and timer, then the page half
-  const chainFact = (src) => /this\.restoreChainsQueued = new Promise\(\(r\) => \{ chainsQueued = r; \}\);\n\s*setTimeout\(\(\) => \{ try \{ this\.queueRecordChains\(.+\); \} finally \{ chainsQueued\(\); \} \}, 1000\);/.test(src);
-  ok(chainFact(LT) && !chainFact(LT.split('restoreChainsQueued').join('chainsDone')) && !chainFact(LT.replace('finally { chainsQueued(); } }, 1000);', 'finally { } }, 1000);')), "§9 the restore's chain step is layout.js's own fact (restoreChainsQueued, settled by its 1 s timer); RED controls: renamed, never settled");
+  const chainFact = (src) => /\n    this\.queueRecordChains\(desk, state\);\n    this\._frontOfLaid\(desk\);\n    this\.restoreChainsQueued = Promise\.resolve\(\);/.test(src);
+  ok(chainFact(LT) && !chainFact(LT.split('restoreChainsQueued').join('chainsDone')) && !chainFact(LT.replace('    this.queueRecordChains(desk, state);\n    this._frontOfLaid', '    this._frontOfLaid')), "§9 the restore's chain step is layout.js's own fact (restoreChainsQueued, settled in the turn that queues the groups); RED controls: renamed, said before a group is queued");
   const step = async (lm, n, ms = 15) => JSON.parse(J(await vm.runInNewContext(chainStep(ms), { window: { app: { layoutManager: lm, wm: { windows: { size: n } } } }, setTimeout, Promise })));
   const steps = [await step({ _restoring: true, restoreChainsQueued: Promise.resolve() }, 3), await step({ _restoring: true }, 0), await step({ _restoring: false }, 3), await step({ _restoring: true, restoreChainsQueued: new Promise(() => { }) }, 3), await step({ _restoring: true }, 3)];
   ok(J(steps.slice(0, 4)) === J([{ done: true }, { none: true }, { open: true }, { late: true }]) && /3 window\(s\) on show and no restoreChainsQueued/.test(steps[4].refused), '§9 the chain step read in the page: done, no window, the gate open, late, and windows on show without the fact REFUSED by name', J(steps));

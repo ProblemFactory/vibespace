@@ -3,6 +3,7 @@
 ## INDEX (one line per incident; essays below)
 - (2026-12-29) AN ALARM OF 06:09 WAS HEARD AT 08:01 (row B-8c64): others had used the day's turns, and a full limit had no lift. 不变量 = what a limit holds is kept and goes by itself in one turn, quiet conversations first; what cannot wait says so ⇒ kb-file-structure «### src/spend-packets.js»
 - (2026-12-30) A TERMINAL'S NEWEST LINES STOOD ABOVE ITS OLDEST in a window opened while its program wrote: the history was written 0.3 s late, what came meanwhile at once. 不变量 = a history is written first, what is new waits behind it ⇒ «NEWEST LINES ABOVE ITS OLDEST»
+- (2026-12-29) A DESKTOP's WINDOWS STOOD ELSEWHERE FIRST, at every first visit, for some seconds (row B-b8f0, the owner). 不变量 = a window is born in its place: the place goes in with the making, never by a clock; a content on its way has a frame, and moves nothing ⇒ «STOOD ELSEWHERE FIRST»
 - (2026-12-29) A FULL DISK ENDED A PAIRED MACHINE'S WHOLE AGENT as any one conversation ended, and started the ended program again (row B-a89e). 不变量 = a handler's write never throws out of it; a record cut to nothing is «not known», never «none» ⇒ «A DISK THAT TOOK NO BYTE»
 - (2026-12-29) A ROW GREW BETWEEN THE AIM AND THE PRESS, a plugin's switch missed (r19279): a line came with the hub's push. 不变量 = a list drawn again moves nothing under a pointer that is on the move, and replaces no control that is held down ⇒ «GREW BETWEEN THE AIM AND THE PRESS»
 - (2026-12-29) THE VAULT WINDOW WAS EMPTY OVER PLAIN HTTP (row B-fa62): there a page's own GET names no page, so the door that wants a person's page refused it, at 17 reads. 不变量 = a read that is a person's is asked by POST, at «<its path>/read» ⇒ «NAMES NO PAGE»
@@ -12817,6 +12818,12 @@ Each leg is red on the product before this fix. A scene that did not form is a n
 - test-chat-needs-card-chrome (heavy) ⑫z: round 6's scene (the card that borrowed opens and closes its «detail» at the live tail) at chat font 16, UI scale 125 % and 80 %. Its line holds within 2 painted px every frame, and the room stays.
 - test-conversation-needs (heavy) compiles the REAL door into every method it reads out of a source, and puts it on every fake view.
 Red on the product before each fix.
+## A DESKTOP'S WINDOWS STOOD ELSEWHERE FIRST (row B-b8f0, lane bl-storage, the owner's wish, 2026-12-29)
+**Symptom.** The first visit of a desktop, and the page's start: for some seconds no window is where it was left. Files and panels stand at default places and jump, conversations come late, tab groups form last.
+**Cause.** The place was put in behind the making, by clocks: 500 ms behind each opener (desktop-manager `_replayMissing`, layout.js `_createRemoteWindow`, the Stage's twin), behind two reads of the hub (`restoreState`), the groups 1000 ms behind that, and a changed box once more after 150 ms, over what the person had moved meanwhile. `restoreState` and the named layouts looked for a file's window with a loop.
+**Fix.** kb-file-structure «A WINDOW IS BORN IN ITS PLACE»: one door for a row of a record, the maker asks for the place of the id it is given, a content that is on its way has a frame.
+**不变量.** A WINDOW IS BORN IN ITS PLACE. The place of a record's row goes in with the making, never by a clock or behind a read; what comes later goes into a frame that moves for nobody but the person, and it takes no front. A frame whose content cannot be had says so inside itself.
+**Pins.** test-window-born-in-place (fast; a red per law), test-window-born-chrome (heavy; every picture for five seconds, RED = the release's clocks).
 ## A PHONE RELOAD CAME BACK ON A FILE VIEWER, NOT THE CONVERSATION THE PERSON WAS IN (B-b35b, lane artifacts-by-intent, 主开发 r5909, 2026-11-29)
 **Symptom.** Placed at the release 2.369.424 by the scene of test-phone-reload-shown-ui (run c3184a441-20261129023405-both). On a phone, a person in a conversation opened a picture in the file viewer, went back to the conversation, and reloaded the page. The phone came back on the viewer. It also noted the viewer as its window on show, so the next reload came back on the viewer too.
 **Cause.**
@@ -12826,12 +12833,12 @@ Red on the product before each fix.
 - The desktop's record held the viewer because the phone's own save wrote it while the viewer stood open. Any save of the desktop from any device would have done the same.
 **Fix.**
 - The restore marks its own late open: `restored: true` on its viewer branch. `loadPreset`, which is a person's act, is unchanged.
-- `FileViewer.open` asks at EACH creation (`quietNow`). An open the restore started is built quiet while the phone has a window on show. `mobile-nav.js lateYields` decides this: there must be an active window that is neither hidden by a desktop nor minimized. With nothing on show, the late window may take the screen, so the phone never shows nothing.
+- (Since row B-b8f0, 2026-12-29, both are gone: a viewer's FRAME stands from the first turn, and what comes into a frame takes no front.) `FileViewer.open` asked at EACH creation (`quietNow`). An open the restore started was built quiet while the phone had a window on show. `mobile-nav.js lateYields` decided this: there must be an active window that is neither hidden by a desktop nor minimized. With nothing on show, the late window may take the screen, so the phone never shows nothing.
 - A person's open is unchanged. A desktop-width page has no phone nav, so nothing changes there.
 **Invariant.** A PHONE COMES BACK TO THE WINDOW THE PERSON WAS IN. A window the restore builds late never takes the screen from it, and is never noted as the window on show by its own creation. Only a person's own act changes the window on show: a press on another window, or a window the person opens then.
 **Pins.** scripts/test-phone-reload-shown-ui.mjs (heavy, new). Its legs:
 - ⓪ the scene, driven by real presses;
-- ① RED CONTROL: the release's order is planted back on the page (a document-start trap answers lateYields «no», witnessed), and the late viewer takes the screen and is noted;
+- ① RED CONTROL: the release's order is planted back on the page (a document-start trap brings what comes into a frame to the front, witnessed), and the late viewer takes the screen and is noted;
 - ② the law, over two reloads, with the viewer witnessed late (made after the put-back);
 - ③ a picture the person opens after the reload takes the screen;
 - ④ two late windows;

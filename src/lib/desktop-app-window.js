@@ -437,7 +437,8 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
   });
   winInfo._desktopAppId = id;
   // round 3 A2: unseen until the first record answers — a dead record (a layout replay) closes it before it ever paints
-  winInfo.element.classList.add('desktop-app-pending');
+  // …but where a record laid it: such a window stands in the first picture (row B-b8f0), and one whose app is gone closes as its record answers
+  if (!winInfo._laid) winInfo.element.classList.add('desktop-app-pending');
   setTimeout(() => { if (!closed) winInfo.element.classList.remove('desktop-app-pending'); }, 3000); // a GET that never answers must not leave an invisible window
   // The viewer id is a per-SOCKET secret (2026-09-21): re-minted at every
   // (re)connect because the bridge binds it to one socket and refuses a second

@@ -395,36 +395,12 @@ export class StageManager {
     }
     this.app.wm._reflowWindows();
     dm._refocusShown?.(); // the hero handed back to a desktop not on show, or parked by the Stage, is never left the active window (B-2dbe)
-    if (targetState?.windows) {
-      // Sessions already open locally under a DIFFERENT winId must not be
-      // replayed: attachSession's same-session dedup would silently create
-      // nothing and the follow-up autosave would broadcast a state missing
-      // the recorded window — closing it on every other client.
-      const liveSids = new Set([...this.app.wm.windows.values()].map((w) => w._openSpec?.backendSessionId).filter(Boolean));
-      for (const ws of targetState.windows) {
-        const winId = ws.winId || ws.id;
-        // each one an ATTEMPT (userW inc-mun7qjmw-iksh, the switch's rule): one this page cannot build — no
-        // openSpec, or its session already open here under another id — leaves the record at once, with evidence
-        if (!this.app.wm.windows.has(winId) && (!ws.openSpec || (ws.openSpec.backendSessionId && liveSids.has(ws.openSpec.backendSessionId)))) { dm._noteAttempts(target, [winId], { at: 0 }); continue; }
-        if (!this.app.wm.windows.has(winId) && ws.openSpec) {
-          this.app.replayOpenSpec(ws.openSpec, winId);
-          dm._noteAttempts(target, [winId]);
-          setTimeout(() => {
-            const newWin = this.app.wm.windows.get(winId);
-            if (newWin) {
-              newWin._desktopId = target;
-              if (ws.gridBounds) { newWin.gridBounds = ws.gridBounds; this.app.wm._applyGridBounds(newWin); }
-            }
-          }, 500);
-        }
-      }
-    }
+    // …its rows that this page has not built yet too: THE ONE replay of a desktop (desktop-manager _replayMissing: every window born in its
+    // place, row B-b8f0; a copy of a conversation shown here settled at once). A twin of it stood here and laid them 500 ms late
+    if (targetState?.windows) dm._replayMissing(target, targetState);
     dm._renderSwitcher();
     this.app.updateTaskbar();
-    // Mirror switchTo's delayed digest-invalidating refreshes: replayed
-    // windows get _desktopId/gridBounds in the 500ms timeout above — without
-    // these the target desktop's preview misses them until an unrelated
-    // interaction (same class as the switchTo white-preview fix).
+    // Mirror switchTo's delayed digest-invalidating refreshes (its white-preview fix)
     setTimeout(() => dm.refreshSwitcher(), 400);
     setTimeout(() => dm.refreshSwitcher(), 1300);
     setTimeout(() => this.app.layoutManager.scheduleAutoSave(), 300);
@@ -955,6 +931,8 @@ export class StageManager {
    *  to its workspace; session-type windows never bind (they are
    *  materialization candidates — focusWindow swaps them in as hero).
    *  Windows created on an EMPTY stage are transient (user decision ⑤). */
+  /** A frame of ours (a preset's file, loaded on the Stage) has its content now, and with it a recipe: it can be in the workspace's record */
+  onWindowFilled(win) { if (this._active && this._boundAux.has(win.id)) this._scheduleRecord(); }
   onWindowCreated(win) {
     if (!this._active || !this.enabled || !win) return;
     // NOTE: check the TYPE — the hook runs inside createWindow's tail, before

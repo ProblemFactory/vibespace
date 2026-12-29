@@ -3073,7 +3073,7 @@ class App {
       const { from, ...rest } = opts;
       opts = { ...rest, intoChain: this.linkPlacement(from), fromWin: from }; // lane artifacts-model: the editor's save counts on the source chat's deliverable row
     }
-    FileViewer.open(this, filePath, fileName, opts);
+    return FileViewer.open(this, filePath, fileName, opts);   // …its promise: whoever laid a frame for this file hears when the opener is over (layout.js layRow)
   }
 
   openEditor(filePath, fileName, opts = {}) {

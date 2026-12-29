@@ -121,6 +121,7 @@ export class PluginClient {
       action: w.action,
       replay: (app, spec, { syncId } = {}) => this.open(spec.pluginId || w.pluginId, spec.windowId || w.windowId, { syncId }),
     });
+    this.app?.layoutManager?.kindCame?.(w.action);   // a window of it that a record laid before it was here takes its content now
   }
 
   // ── contributed settings ──
@@ -225,6 +226,7 @@ export class PluginClient {
           registerWindowType({ type, label: String(label || wid), icon: icon || PLUGIN_ICON, persist, action, replay: (a, spec, { syncId } = {}) => api.openWindow(wid, { syncId }) });
         }
         (this._moduleWindows ||= new Map()).set(type, { render, label: String(label || wid) });
+        this.app?.layoutManager?.kindCame?.(action);
         return type;
       },
       openWindow: (wid, { syncId } = {}) => {
