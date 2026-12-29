@@ -21268,4 +21268,6 @@ export default {
   "Write to Claude Code…": "Claude Code にメッセージを書く…",
   "Yes, and accept edits for this conversation": "はい（この会話では編集を自動で受け入れる）",
   "Yes, and ask before each change": "はい（変更のたびに確認する）",
+  "Too long by {over}: at most {max} characters here. Nothing was sent; what you wrote stays in its box": "{over} 文字長すぎます。ここは {max} 文字までです。送信していません。書いた内容は欄に残っています",
+  "Longer in the file than a Task Group holds, and cut ({n}): {list}": "ファイル内の {n} か所がタスクグループの上限より長く、切り詰めました: {list}",
 };

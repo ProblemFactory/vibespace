@@ -16,6 +16,7 @@
 // a truncated store is refused, and master's pre-fallback CLI as the CONTROL
 // reported "not stored" for a stored item; `--priority` the older server
 // ignores is SAID, never claimed (add + edit, with a no-check control).
+// (6) nothing of a group's own words is cut without a word, on any road (r19123).
 // Run: node scripts/test-backlog-no-truncation.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import { createRequire } from 'node:module';
@@ -240,8 +241,8 @@ check('the CLI reads r.item FIRST for backlog-add, the older-server fallback mat
 // (5) the REAL CLI against an older server's answer shape
 const { execFile } = await import('node:child_process');
 const http = await import('node:http');
-let reply = null, sent = null;   // B-6edc: the body the CLI sent, read back
-const srv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { try { sent = JSON.parse(b || 'null'); } catch { sent = null; } res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(reply)); }); });
+let reply = null, sent = null, status = 200;   // B-6edc: the body the CLI sent, read back
+const srv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { try { sent = JSON.parse(b || 'null'); } catch { sent = null; } res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(reply)); }); });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const apiUrl = `http://127.0.0.1:${srv.address().port}`;
 const runCli = (file, args) => new Promise((resolve) => execFile(process.execPath, [file, ...args], { env: { ...process.env, VIBESPACE_API: apiUrl, VIBESPACE_SESSION_TOKEN: 'vsst_test' }, timeout: 15000 }, (err, stdout, stderr) => resolve({ code: err ? (err.code ?? 1) : 0, out: String(stdout) + String(stderr) })));
@@ -305,6 +306,82 @@ check('control: the r.item-only CLI reports "not stored" for an item the older s
     /--detail ADDS a paragraph below the old detail/.test(help.out) && /--replace-detail with --detail REPLACES the whole detail/.test(help.out)
       && /--detail "one more line" +# ADDS below the old detail/.test(man) && /a `--detail` that already starts with the whole old detail takes its place \(nothing lost, nothing doubled/.test(man) && /--replace-detail +# REPLACES it — by name/.test(man) && /--detail "" --replace-detail +# clears it — by name/.test(man),
     JSON.stringify({ help: help.out.split('\n').filter((l) => /--detail ADDS|--replace-detail with --detail/.test(l)), manual: man.split('\n').filter((l) => /# (ADDS below the old detail|REPLACES it — by name|clears it — by name)$|takes its place \(nothing lost, nothing doubled/.test(l)) }));
+}
+
+// (6) r19123: NOTHING IS CUT WITHOUT A WORD, on any road into the store. Words past their bound were cut to it and the answer was a plain
+// success (B-31d7 had cured the agents' backlog rows alone). A page and an agent are refused by name, with the bound and the length; what a FILE
+// brings in keeps its bound, and the import says what it cut. The page counts before it sends: scripts/test-typed-stands-chrome.mjs, scene «too long»
+{
+  const { anchored } = await import('./scratch.mjs');
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const TGW = require('../src/server/task-groups-wiring.js'), J = JSON.stringify, M6 = mutantCopies('nothing-cut', REPO), SRC = fs.readFileSync(path.join(REPO, 'src/task-groups.js'), 'utf8');
+  /** the page's own routes over `store` → ask('POST', '/api/tasks/:id/progress', body, id) = { status, body } */
+  const pageOf = (store) => {
+    const rt = {}, on = (verb) => (p, h) => { rt[`${verb} ${p}`] = h; };
+    TGW.mountRoutes({ app: { get: on('GET'), post: on('POST'), patch: on('PATCH'), delete: on('DELETE'), put() {}, use() {} }, tasks: store, taskFanout: { mark: () => ({}) }, activeSessions: new Map(), sameToken: () => false, serverSetting: () => undefined, sessionStatusKey: () => '', spendGuard: null });
+    return (verb, p, body, id = null) => new Promise((done) => {
+      let status = 200; const late = setTimeout(() => done({ status: 0, body: { error: 'no answer in 10 s' } }), 10000);
+      rt[`${verb} ${p}`]({ params: { id }, query: {}, body, headers: {}, ip: '' }, { status(x) { status = x; return this; }, json(o) { clearTimeout(late); done({ status, body: o }); this.end(); }, end() {}, removeHeader() {}, setHeader() {} });
+      landOwed();
+    });
+  };
+  const long = (n) => 'x'.repeat(n - 1) + '。', page = pageOf(tasks), G = tasks.create({ title: 'six', objective: 'as it was' }).id, live = () => tasks.get(G);
+  const refused = (r, field, max, chars) => r.status === 400 && r.body.code === 'too_long' && r.body.field === field && r.body.max === max && r.body.chars === chars && r.body.error.includes(`at most ${max} characters`) && r.body.error.includes(String(chars)) && /Nothing was written/.test(r.body.error);
+  const facts = (r) => J({ status: r.status, code: r.body && r.body.code, field: r.body && r.body.field, max: r.body && r.body.max, chars: r.body && r.body.chars, error: r.body && r.body.error });
+
+  const n0 = live().progress.length, note = await page('POST', '/api/tasks/:id/progress', { note: long(2001) }, G);
+  checkP('r19123: a note of 2001 characters from a page is refused by name, with the bound (2000) and its length; the log is as it was', refused(note, 'note', 2000, 2001) && live().progress.length === n0, facts(note));
+  const noteD = await page('POST', '/api/tasks/:id/progress', { note: 'short', detail: long(6001) }, G), whole = await page('POST', '/api/tasks/:id/progress', { note: ` ${long(2000)} ` }, G);
+  checkP('…its detail of 6001 too; a note of exactly 2000 (and the blanks round it) stands whole', refused(noteD, 'detail', 6000, 6001) && whole.status === 200 && live().progress.length === n0 + 1 && live().progress.at(-1).note === long(2000), J([facts(noteD), whole.status, live().progress.length - n0]));
+  const both = await page('PATCH', '/api/tasks/:id', { title: 'another name', objective: long(20001) }, G), name = await page('PATCH', '/api/tasks/:id', { title: long(121), color: '#123456' }, G);
+  checkP('…a name of 121, standing instructions of 20001: refused, and nothing else of that write is taken either', refused(both, 'objective', 20000, 20001) && refused(name, 'title', 120, 121) && live().title === 'six' && live().objective === 'as it was' && !live().color, J([facts(both), facts(name), live().title]));
+  const made = tasks.list().length, born = await page('POST', '/api/tasks', { title: long(121) }), bornO = await page('POST', '/api/tasks', { title: 'fine', objective: long(20001) });
+  checkP('…a new group with either: refused, no group is made', refused(born, 'title', 120, 121) && refused(bornO, 'objective', 20000, 20001) && tasks.list().length === made, J([facts(born), facts(bornO)]));
+  const add = await page('PATCH', '/api/tasks/:id', { backlogAdd: { text: long(501), addedBy: 'user', addedAt: 1 } }, G), fits = await page('PATCH', '/api/tasks/:id', { backlogAdd: { text: long(500), addedBy: 'user', addedAt: 2 } }, G), row = live().backlog[0] || {};
+  const set = await page('PATCH', '/api/tasks/:id', { backlogRow: { id: row.id, set: { detail: long(6001) } } }, G);
+  checkP('…a Backlog item\'s line of 501, a detail of 6001: refused; 500 stands whole', refused(add, 'backlogItem', 500, 501) && fits.status === 200 && live().backlog.length === 1 && row.text === long(500) && refused(set, 'detail', 6000, 6001) && live().backlog[0].detail === undefined, J([facts(add), fits.status, live().backlog.length, facts(set)]));
+  // a longer row that stands (a store of before the bounds) holds nothing up: only what a write changes is asked
+  tasks._state.tasks[G].backlog.push({ id: 'B-abcd', text: long(700), status: 'open', claimedBy: [] });
+  const other = await page('PATCH', '/api/tasks/:id', { backlogRow: { id: row.id, set: { priority: 'high' } } }, G);
+  checkP('…a longer row that stands already holds no other change up, and stays whole', other.status === 200 && live().backlog[0].priority === 'high' && live().backlog[1].text === long(700), J([facts(other), live().backlog.map((b) => b.text.length)]));
+
+  // AN AGENT's roads: the note (its tool prints the refusal and ends with 1, in every release), and the group admin's
+  const agentPost = (p, body) => { let out, code = 200; const res = { json: (o) => { out = o; }, status: (c2) => { code = c2; return res; } }; routes[`POST ${p}`]({ headers: { authorization: 'Bearer vsst_test' }, query: {}, body }, res); if (out === undefined) landOwed(); return { status: code, body: out || {} }; };
+  const m0 = tasks.get(g.id).progress.length, an = agentPost('/api/agent/task-progress', { note: long(2345) }), ad = agentPost('/api/agent/task-progress', { note: 'short', detail: long(6001) }), okd = agentPost('/api/agent/task-progress', { note: 'short', detail: long(6000) });
+  checkP('…an agent\'s note of 2345 and a detail of 6001: the same refusal, saying what to do (the rest in the detail, or a file); the log is as it was', refused(an, 'note', 2000, 2345) && /put the rest in its detail \(up to 6000 characters\)/.test(an.body.error) && refused(ad, 'detail', 6000, 6001) && /file/.test(ad.body.error) && okd.status === 200 && tasks.get(g.id).progress.length === m0 + 1, J([facts(an), facts(ad), okd.status]));
+  status = 400; reply = { error: an.body.error, ...an.body };
+  const said = await runCli(CLI, ['progress', long(2345)]);
+  checkP('…the real CLI prints it and ends with 1: never «progress recorded»', said.code === 1 && said.out.includes(an.body.error) && !/progress recorded/.test(said.out), J(said));
+  status = 200;
+
+  // WHAT A FILE BRINGS IN keeps its bound, and the answer says what was cut
+  const file = path.join(tmp, 'T-cutbyfile.md'), md = (n) => ['---', 'vibespace_task: T-cutbyfile', `title: ${J('t'.repeat(n ? 130 : 20))}`, '---', '', '## Objective', 'o'.repeat(n ? 20010 : 20), '', '## Backlog', `- [ ] [B-aaaa] ${'b'.repeat(n ? 612 : 20)}`, ...(n ? ['  > ' + 'd'.repeat(4000), '  > ' + 'e'.repeat(4000)] : []), '- [ ] [B-bbbb] a short one', '', '## Activity log', `- 2026-12-01 10:00 ${'n'.repeat(n ? 2100 : 20)}`, ''].join('\n');
+  fs.writeFileSync(file, md(1)); const im = await page('POST', '/api/tasks/import', { path: file }), got = tasks.get('T-cutbyfile');
+  const cutSaid = (im.body.cutByFile || []).map((c6) => `${c6.field}${c6.id ? ' ' + c6.id : ''} ${c6.chars} ${c6.max}`).sort();
+  checkP('…a task file past every bound: each is cut to it as before, and the answer names each with its length and its bound', im.status === 200 && got.title.length === 120 && got.objective.length === 20000 && got.backlog[0].text.length === 500 && got.backlog[0].detail.length === 6000 && got.progress[0].note.length === 2000
+    && J(cutSaid) === J(['backlogItem B-aaaa 612 500', 'detail B-aaaa 8001 6000', 'note 2100 2000', 'objective 20010 20000', 'title 130 120']) && im.body.cutByFileCount === 5, J({ status: im.status, cutSaid, count: im.body.cutByFileCount, error: im.body.error }));
+  fs.writeFileSync(file, md(0)); const im2 = await page('POST', '/api/tasks/import', { path: file });
+  checkP('…a file within its bounds: nothing is said', im2.status === 200 && !('cutByFile' in im2.body), J([im2.status, im2.body.cutByFile || null]));
+  const bundle = { tasks: [{ id: 'T-bundled', title: 'bundled', objective: '', backlog: [{ id: 'B-cccc', text: 'c'.repeat(612) }], progress: [{ id: 'P-0000aa', at: 1764550000000, note: 'a line', detail: 'its detail', session: null }] }] };
+  tasks.importBundle(bundle, { log: () => {} }); const cutB = tasks.cutByFile(), gotB = tasks.get('T-bundled');
+  checkP('…a backup the same; and a line of its Activity log comes back with its detail', J(cutB) === J([{ group: 'bundled', field: 'backlogItem', id: 'B-cccc', chars: 612, max: 500 }]) && gotB.backlog[0].text.length === 500 && gotB.progress[0].detail === 'its detail', J([cutB, gotB.progress]));
+
+  { const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), PR = read('src/routes/persistence.js'), APP = read('src/lib/app.js');
+    check('…a configuration import says it in every answer from there on, a later section\'s refusal too, and the page reads it in both', gateOf(/cutByFile\?\.\(\)/.test(PR)) && gateOf(/res\.json = function \(body\) \{ return json\.call\(this, body && typeof body === 'object' \? \{ \.\.\.body, cutByFile: wordsCut\.slice\(0, 20\), cutByFileCount: wordsCut\.length \} : body\); \};/.test(PR)) && gateOf(/if \(!res\.ok && cutWords\(d\)\) showToast\(cutWords\(d\)/.test(APP)) && verdictOf(/\n\s*cutWords\(d\) \|\| null\]\.filter\(Boolean\)/.test(APP))); }
+
+  // RED COPIES, each its own reason: the old form of the note's road; a list asked whole; a file's cut that nobody says; a backup without the details
+  const storeOf = (from, to, tag) => { const dir = path.join(tmp, tag); fs.mkdirSync(dir, { recursive: true }); return new (M6.load('src/task-groups.js', anchored(SRC, from, to, tag), tag).TaskGroupManager)({ dataDir: dir, onChange: () => {} }); };
+  const s1 = storeOf("    within('note', note); if (typeof detail === 'string') within('detail', detail);", "    note = String(note || '').trim().slice(0, CAPS.note);", 'nc-note'), g1 = s1.create({ title: 'r' }).id, red1 = await pageOf(s1)('POST', '/api/tasks/:id/progress', { note: long(2001) }, g1);
+  checkP('RED (the note cut as before): the same note answers a plain success and 2000 of its 2001 characters stand', red1.status === 200 && s1.get(g1).progress[0].note.length === 2000, J([red1.status, s1.get(g1).progress[0] && s1.get(g1).progress[0].note.length]));
+  const s2 = storeOf("if (it && it.text !== b.text) within('backlogItem', it.text);", "if (it) within('backlogItem', it.text);", 'nc-list'), g2 = s2.create({ title: 'r' }).id;
+  s2._state.tasks[g2].backlog.push({ id: 'B-abcd', text: long(700), status: 'open', claimedBy: [] }, { id: 'B-abce', text: 'short', status: 'open', claimedBy: [] });
+  const red2 = await pageOf(s2)('PATCH', '/api/tasks/:id', { backlogRow: { id: 'B-abce', set: { priority: 'high' } } }, g2);
+  checkP('RED (every row of the list asked): the longer row that stands refuses a change of another one', red2.status === 400 && red2.body.field === 'backlogItem', facts(red2));
+  const s3 = storeOf("    keep.cut.push({ group: agentLine(String(group || ''), 120), field, ...(id ? { id } : {}), chars: o.chars, max });\n", '', 'nc-file'); fs.writeFileSync(file, md(1));
+  const red3 = await pageOf(s3)('POST', '/api/tasks/import', { path: file });
+  checkP('RED (the cut not written down): the file is cut and the answer is a plain success', red3.status === 200 && !('cutByFile' in red3.body) && s3.get('T-cutbyfile').backlog[0].text.length === 500, J([red3.status, red3.body.cutByFile || null]));
+  const s4 = storeOf("...(typeof p?.detail === 'string' && p.detail && !Number(p.clearedAt) ? { detail: keep('detail', p.detail, p.id) } : {}),   //", '   //', 'nc-detail'); s4.importBundle(bundle, { log: () => {} });
+  checkP('RED (a backup as before): the line of the Activity log comes back without its detail', s4.get('T-bundled').progress[0].note === 'a line' && !('detail' in s4.get('T-bundled').progress[0]), J(s4.get('T-bundled').progress));
 }
 srv.close();
 

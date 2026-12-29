@@ -24,6 +24,7 @@ import { ChatView } from './chat-view.js';
 import { createReconnectQueue } from './reconnect-queue.js';
 import { Resizer } from './resizer.js';
 import { createHeldKeeper } from './jobs-held.js';   // B-360d unit 3: the held digest, kept once a page
+import { cutWords } from './too-long.js'; // r19123: what an import cut to its bound
 import { openOatDoor } from './oat-door.js';   // B-8703 (r4586): the identity check's door — PURE
 import { heldWordsOf, optionHome, anchorFixedPopup, drawnAnchorRect, api, configureToasts, registerSettingLinks, createPopover, createModalShell, fetchJson, initStateSync, installLongPressContextMenu, frontTruncate, escHtml, showContextMenu, showToast, showConfirmDialog, showInputDialog, applyUiPrefs, uiScale, setInstanceUrl, markTyped, wasTyped, announceModal } from './utils.js';
 import { lateFocus, asksByItself, itselfWord, byAgent } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
@@ -1304,6 +1305,7 @@ class App {
           // at their use after the sections before them were applied — in the reader's language
           // 主开发 r13320 (3) / (4): applied when the exit began — what was applied, in its section labels; waited past its bound for its turn
           // r13333 (3): a sensitive store in its label (SENS_LABELS), as the credential answer below; (1) a store set aside, its existing sentence
+          if (!res.ok && cutWords(d)) showToast(cutWords(d), { type: 'warn', duration: 12000 });   // r19123: a later section refused; what the Task Groups' words were cut to is said all the same
           const asideWords = (d.setAside || []).length ? t('Set aside first under a dated name, kept whole: {files}.', { files: d.setAside.join(', ') }) : null;
           if (!res.ok && d.code === 'EVSIMPORTSTOPPED' && (d.applied || []).length) { err.textContent = [t('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: (d.applied || []).map((k) => (SEC_LABELS[k] || [SENS_LABELS[k] || k])[0]).join(', ') }), asideWords].filter(Boolean).join(' '); return; }
           if (!res.ok && d.code === 'EVSIMPORTSTOPPED') { err.textContent = [t('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.'), asideWords].filter(Boolean).join(' '); return; }
@@ -1325,7 +1327,8 @@ class App {
             Array.isArray(d.held) && d.held.includes('mounts-with-machines') ? t("Storage that signs in with one of those machines' keys was not imported either — importing the file again brings both.") : null,   // round 533
             Array.isArray(d.held) && d.held.includes('storage_unread') ? t('Your storage was not imported — VibeSpace cannot read its storage list right now. Import it again in a few minutes.') : null,   // B-f276 family unit 1
             Array.isArray(d.held) && d.held.includes('accounts_unread') ? t('Your accounts were not imported — VibeSpace cannot read its accounts list right now. Import them again once it reads; For you says why.') : null,
-            (d.groupsNotImported || []).length ? t('Task Groups not imported ({n}): VibeSpace cannot use their ids: {ids}.', { n: d.groupsNotImportedCount, ids: d.groupsNotImported.join(', ') }) : null].filter(Boolean).join(' ') || null;   // the B-f276 family (bl-windows, r3173): the accounts section held — said, never «Imported»
+            (d.groupsNotImported || []).length ? t('Task Groups not imported ({n}): VibeSpace cannot use their ids: {ids}.', { n: d.groupsNotImportedCount, ids: d.groupsNotImported.join(', ') }) : null,
+            cutWords(d) || null].filter(Boolean).join(' ') || null;   // the B-f276 family (bl-windows, r3173): the accounts section held — said, never «Imported»
           if (heldSaid && !(d.applied || []).length) { err.textContent = heldSaid; return; }
           close();
           showToast([t('Imported: {sections} — reloading…', { sections: d.applied.join(', ') }), heldSaid].filter(Boolean).join(' '), heldSaid ? { type: 'warn', duration: 8000 } : undefined);

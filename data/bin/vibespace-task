@@ -115,7 +115,7 @@ const USAGE = [
   '      put specifics (numbers, paths, caveats other agents may need) in --detail.',
   '  long or quoted text: --text-file <path> or --text - (stdin, a heredoc) instead of "…", --detail-file <path> for --detail;',
   '      the CLI refuses stray words (a text is ONE argument: a word after it ⇒ exit 2, nothing recorded) and answers sent: N characters',
-  '      (a summary keeps 2000 characters, an item\'s line 500, a detail 6000 — the route\'s bounds)',
+  '      (a summary holds at most 2000 characters, an item\'s line 500, a detail 6000: a longer one is refused, nothing recorded, exit 1)',
   '  vibespace-task progress-redact <P-id>          CLEAR an Activity-log entry THIS session wrote: it keeps its time and',
   '      place, its text becomes "[cleared at the user\'s request]" (the id is printed after `progress` and by `show`;',
   '      the time in ms works too). Only your own entries — the user clears anything from the Task Group log window.',

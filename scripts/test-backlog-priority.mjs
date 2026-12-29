@@ -498,7 +498,7 @@ console.log('(7) Backlog tab');
     'setPriority = ONE whole-backlog write through patchItem (no local mutation)': (src) => /patchItem\(it, \(b\) => \(\{ \.\.\.b, priority: p \}\)\);/.test(src) && !/it\.priority\s*=[^=]/.test(src) && /for \(const k of BACKLOG_ROW_FIELDS\) if \(now\[k\] !== ref\[k\]\) set\[k\] = now\[k\] === undefined \? null : now\[k\];/.test(src) && /return tookRow\(await sidebar\._taskUpdate\(taskId, \{ backlogRow: row \}, \{ onRefused: rowGone\(was\) \}\)\);/.test(src),   // B-0248 step 3: the write is ONE ROW now (the fields fn changed, by the row's id)
     "the row's context menu carries a Priority submenu over PRIORITIES": (src) => /line\.addEventListener\('contextmenu'/.test(src) && /\{ label: t\('Priority'\), children: PRIORITIES\.map\(\(p\) => \(\{[^\n]*action: \(\) => setPriority\(it, p\) \}\)\) \}/.test(src),
     'Copy as Markdown exports the view order with the markers': (src) => /md = sortBacklog\(task\.backlog \|\| \[\]\)\n\s*\.filter\(/.test(src) && /\$\{priorityMarker\(it\.priority\) \? priorityMarker\(it\.priority\) \+ ' ' : ''\}\$\{it\.text\}/.test(src),
-    'the ✎ editor has a Priority select and Save writes it': (src) => /prioLbl\.textContent = t\('Priority'\);/.test(src) && /b\.priority = ps\.value;/.test(src) && /form\.append\(ti, prioWrap, ta, btns\);/.test(src),
+    'the ✎ editor has a Priority select and Save writes it': (src) => /prioLbl\.textContent = t\('Priority'\);/.test(src) && /b\.priority = ps\.value;/.test(src) && /form\.append\(ti, tiOver\.el, prioWrap, ta, taOver\.el, btns\);/.test(src),
   };
   for (const [name, fn] of Object.entries(pins)) check(`pin: ${name}`, verdictOf(fn(TL)));
   // NEGATIVE CONTROLS — each pin must fail on a copy with its wiring removed

@@ -12,6 +12,7 @@ import { touches, windowVerdict } from '../task-delta.js'; // PURE (lane task-gr
 import { matchSnippet } from '../record-clear.js'; // PURE: why a Find matched a row whose note does not say it (the dialog's line)
 import { enterSubmits } from './chat-enter-keys.js';
 import { left, blurCommits } from './blur-commit.js';
+import { boundLine } from './too-long.js'; // r19123: words past their bound are not sent, said under their box
 import { personInput, personPut, fillHeld, holdFill, PROSE } from './person-input.js';   // B-b589: the add boxes commit on blur only what a person put there (lane task-group-context: they save when left, after the release)
 import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the board's times = the agents' words (the owner's zone, named)
 
@@ -30,7 +31,7 @@ import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the bo
 
 // A NOTE NOT SENT OUTLIVES ITS BOX (r18884): another tab of the window and ✕ end a viewer, and the note box with it. The person's own words, this page's memory
 const OWED = new Set();   // { task, id, no, words, next } = the notes no box shows; `id` = the mark one was sent with, `no` = its place in the order they were written, `next` = the box that showed it then
-const STANDS = new Set();   // { task, box, back } = the note boxes that stand; `back` = the notes at its head that came back into it, in their order
+const STANDS = new Set();   // { task, box, back, say } = the note boxes that stand; `back` = the notes at its head that came back into it, in their order; `say` = the line under it looks again
 let SENT = 0;
 const PARK = new Set();   // { task, add, hold, next } = what stood in «+ Park an item» as its viewer ended, where no box shows it; `next` = told of an answer that comes later
 const noteMark = () => { const a = new Uint8Array(3); crypto.getRandomValues(a); return `P-${Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('')}`; };   // (the log's own form of an id)
@@ -39,7 +40,7 @@ const joined = (...words) => words.filter(Boolean).join(' '), headOf = (h) => jo
 const layBack = (h, back) => {
   const { box } = h, was = box.value, since = sinceIn(h), at = box === document.activeElement ? [box.selectionStart, box.selectionEnd] : null;
   h.back = back.sort((a, b) => a.no - b.no); const now = joined(headOf(h), since); if (now === was) return;
-  box.value = now; if (at) box.setSelectionRange(...at.map((n) => (n >= was.length - since.length ? n + now.length - was.length : Math.min(n, now.length))));   // the caret stays at the letter it stood by
+  box.value = now; h.say?.(); if (at) box.setSelectionRange(...at.map((n) => (n >= was.length - since.length ? n + now.length - was.length : Math.min(n, now.length))));   // the caret stays at the letter it stood by
 };
 /** an open input method keeps its word: what comes meanwhile is laid as that word ends */
 const whenCalm = (h, fn) => { if (!h.composing) fn(); else if (!h.calm.includes(fn)) h.calm.push(fn); };
@@ -170,6 +171,9 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const hear = () => { const log = new Map(((sidebar._taskById(taskId) || {}).progress || []).map((p) => [p.id, p])), isIn = (o) => { const p = o.id && log.get(o.id); return !!p && (isCleared(p) || p.note === o.words); }; if (here.back.some(isIn)) layBack(here, here.back.filter((o) => !isIn(o))); };
     const here = { task: taskId, box: progAdd, back: [], heard: () => whenCalm(here, hear), composing: false, calm: [] }, waits = [...OWED].filter((o) => o.task === taskId);
     let ended = false, kept = [];   // its viewer is over · what it handed on then
+    // left again as they came back: each goes as the note it was, under its own mark (the hub takes it once); anything else is one note
+    const asBack = () => here.back.length > 0 && here.back.every((o) => o.id) && headOf(here) === progAdd.value.trim();
+    const over = boundLine(progAdd, 'note', () => (asBack() ? here.back.map((o) => o.words) : [progAdd.value])); here.say = over.say; state.noteLine = over.el;
     for (const o of waits) { OWED.delete(o); o.next = here; }
     layBack(here, waits); STANDS.add(here); state.noteHeard = here.heard;
     progAdd.addEventListener('compositionstart', () => { here.composing = true; }); progAdd.addEventListener('compositionend', () => calmDown(here));
@@ -184,9 +188,8 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)
     blurCommits(progAdd, async (how) => {
       const note = progAdd.value.trim();
-      if (!note) return;
-      // left again as they came back: each goes as the note it was, under its own mark (the hub takes it once); anything else is one note
-      const parts = here.back.length && here.back.every((o) => o.id) && headOf(here) === note ? here.back : [{ task: taskId, id: noteMark(), no: ++SENT, words: note }];
+      if (!note || over.stops()) return;
+      const parts = asBack() ? here.back : [{ task: taskId, id: noteMark(), no: ++SENT, words: note }];
       progAdd.value = ''; here.back = [];
       for (const o of kept.splice(0)) { OWED.delete(o); if (o.next) layBack(o.next, o.next.back.filter((b) => b !== o)); }   // sent after all, behind the release of the press that ended its viewer: it stands in no other box
       for (let i = 0; i < parts.length; i++) {
@@ -218,6 +221,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const a = state.blAdd; if (!a) return;
     if (a.text || a.detail) { add.value = a.text; addDetail.value = a.detail; if (a.fill) holdFill(add); if (a.fillD) holdFill(addDetail); }
     if (a.open) addDetail.classList.remove('hidden');
+    state.addSay?.();
     if (o && state.blFocus && ['add', 'addDetail'].includes(state.blFocus.where)) { holdFill(add); state.blLaid = a.text; }   // laid under a caret that stood in the empty box: leaving it sends nothing, Enter or a letter more does
   };
   /** the hub took these words: they leave the boxes of this viewer, or go on to the one after it; what was typed since stays */
@@ -257,8 +261,8 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const scrollEl = root.querySelector('.task-log-body');
     const scrollTop = scrollEl ? scrollEl.scrollTop : 0;
     const noteBox = state.tab === 'activity' ? (state.noteBox || (state.noteBox = makeNoteBox())) : null;
-    for (const c of [...root.children]) if (c !== noteBox) c.remove();   // …and the note box is drawn ROUND, never taken out
-    if (noteBox && noteBox.parentNode !== root) root.appendChild(noteBox);
+    for (const c of [...root.children]) if (!noteBox || (c !== noteBox && c !== state.noteLine)) c.remove();   // …and the note box is drawn ROUND, never taken out
+    if (noteBox && noteBox.parentNode !== root) root.append(noteBox, state.noteLine);
 
     // ── Header: tabs + search + session filter ──
     const head = document.createElement('div');
@@ -762,6 +766,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
         ps.appendChild(o);
       }
       prioWrap.append(prioLbl, ps);
+      const tiOver = boundLine(ti, 'backlogItem'), taOver = boundLine(ta, 'detail');
       const opened = draft && draft.opened ? draft.opened : { text: ti.value, detail: ta.value, priority: ps.value, status: it.status || 'open' };   // read back: the boxes' own form of the row (+ the status it opened on)
       blEdits().set(it.id, { id: it.id, text: it.text, opened, ti: ti.value, ta: ta.value, ps: ps.value });
       const btns = document.createElement('div');
@@ -770,7 +775,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       save.className = 'btn-create'; save.textContent = t('Save');
       save.onclick = async () => {
         const text = ti.value.trim();
-        if (!text) return;
+        if (!text || [tiOver, taOver].map((x) => x.stops()).includes(true)) return;
         const base = { ...it, text: opened.text.trim(), priority: opened.priority };
         if (opened.detail.trim()) base.detail = opened.detail.trim(); else delete base.detail;
         const took = await patchItem(it, (b) => { b.text = text; b.priority = ps.value; if (ta.value.trim()) b.detail = ta.value.trim(); else delete b.detail; return b; }, base);
@@ -780,7 +785,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       cancel.className = 'task-detail-btn'; cancel.textContent = t('Cancel');
       cancel.onclick = () => dropEdit(it.id);
       btns.append(save, cancel);
-      form.append(ti, prioWrap, ta, btns);
+      form.append(ti, tiOver.el, prioWrap, ta, taOver.el, btns);
       replaceEl.replaceWith(form);
       if (!draft) ti.focus();
     };
@@ -920,6 +925,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       // r6191 (a): leaving the box commits the TITLE the person put there; a fill sitting in the detail box stays in it, uncommitted (a
       // press — Enter — commits the detail as it stands, as before)
       const typed = add.value, typedDetail = how === 'blur' && !personPut(addDetail) ? '' : addDetail.value;
+      if ([addOver, ...(typedDetail ? [detOver] : [])].map((x) => x.stops()).includes(true)) return;   // r19123: too long: nothing goes, both boxes keep their words
       const hold = state.blHold; if (!hold.sent || hold.sent.typed !== typed || hold.sent.detail !== typedDetail) hold.sent = { typed, detail: typedDetail, addedAt: Date.now() };
       const mine = hold.sent;
       const item = { text: typed.trim(), status: 'open', addedBy: 'user', addedAt: mine.addedAt };
@@ -941,8 +947,9 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     add.addEventListener('input', () => { const h = state.blHold; if (h.sent && add.value !== h.sent.typed) h.sent = null; });   // written over: the same words again are another item
     add.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== addDetail && e.relatedTarget !== dToggle) left(add, () => commit('blur')); });
     addDetail.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== add && e.relatedTarget !== dToggle) left(addDetail, () => commit('blur')); });
+    const addOver = boundLine(add, 'backlogItem'), detOver = boundLine(addDetail, 'detail'); state.addSay = () => { addOver.say(); detOver.say(); };
     addLine.append(add, dToggle);
-    addWrap.append(addLine, addDetail);
+    addWrap.append(addLine, addOver.el, addDetail, detOver.el);
     body.appendChild(addWrap);
     // B-0248 step 3: what was typed comes back (captureBacklogDraft), or what waits for a box
     fillAdd(add, addDetail);
@@ -958,7 +965,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
         const typedT = String(ed.ti || '').trim(), typedD = String(ed.ta || '');
         const typed = !!ed.opened && (typedT !== ed.opened.text.trim() || typedD.trim() !== ed.opened.detail.trim());
         const into = typed && !add.value.trim() && !addDetail.value.trim();
-        if (into) { add.value = typedT; addDetail.value = typedD; if (typedD.trim()) addDetail.classList.remove('hidden'); state.blAdd = { text: typedT, detail: typedD, open: !!typedD.trim() }; }
+        if (into) { add.value = typedT; addDetail.value = typedD; if (typedD.trim()) addDetail.classList.remove('hidden'); state.blAdd = { text: typedT, detail: typedD, open: !!typedD.trim() }; state.addSay(); }
         const words = typedT + (typedD.trim() ? ' — ' + typedD.trim() : '');
         if (into) showToast(t('"{text}" was removed from this group\'s backlog meanwhile — what you typed is in the add box', { text: clip80(ed.text) }), { type: 'error' });
         else if (typed) wordsNotice(ed, words);

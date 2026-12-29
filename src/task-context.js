@@ -26,6 +26,16 @@ const KEY_FILES = ['CLAUDE.md', 'README.md', 'HANDOFF.md', 'handbook.md', 'TASK.
 const DEFAULT_BUDGET = 10240;      // the table's injection budget (setting tasks.contextBudgetBytes; POC open question 5)
 const MAX_ROWS = 100;
 const LIMITS = { path: 1024, note: 500, keys: 12, key: 120 };
+// THE BOUNDS OF A GROUP's OWN WORDS (r19123), one table for the store, the agents' routes and the page: what a person or an agent writes past one
+// is refused by name (task-groups.js tooLong) and stays with whoever wrote it, never cut in silence; what a FILE brings in is cut to it, and the
+// import says what it cut.
+const BOUNDS = Object.freeze({ title: 120, objective: 20000, note: 2000, detail: 6000, reason: 500, backlogItem: 500 });
+/** `text` past the bound of `field`, counted as the store keeps it (the standing instructions as they were written, the rest without the blanks round
+ *  it) → { field, max, chars, over } · within it → null */
+function overBound(field, text) {
+  const s = String(text == null ? '' : text), chars = (field === 'objective' ? s : s.trim()).length, max = BOUNDS[field];
+  return chars > max ? { field, max, chars, over: chars - max } : null;
+}
 const GROUP_ID_RE = /^T-[\w.-]{1,100}$/;
 const HOST_RE = /^([^:/\s]+)::(\/.*)$/;   // host::/path — a folder on another machine (the old folders[] form)
 
@@ -320,7 +330,7 @@ function applyLegacyPatch(rows, res, { folders, contextDir } = {}) {
 }
 
 module.exports = {
-  TELL, TAGS, SHARES, KEY_FILES, DEFAULT_BUDGET, MAX_ROWS, LIMITS, GROUP_ID_RE,
+  TELL, TAGS, SHARES, KEY_FILES, DEFAULT_BUDGET, MAX_ROWS, LIMITS, BOUNDS, overBound, GROUP_ID_RE,
   sanitizeRow, sanitizeRows, resolveRows, discoverFolders, notesDir, chosenTell, stepDown, planRows, sharedRows, ridesDown, childRows,
   rowsFromLegacy, applyLegacyPatch, isRemote, parentOf, relativeCandidates,
 };

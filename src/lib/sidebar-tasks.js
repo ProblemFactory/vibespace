@@ -2,6 +2,7 @@ import { escHtml, createPopover, showContextMenu, showInputDialog, showConfirmDi
 import { UI_ICONS } from './icons.js';
 import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
+import { overWords, refusedLong, cutWords } from './too-long.js'; // r19123: words past their bound are said, never cut in silence
 import { valueWord } from './value-words.js'; // lane ui-language: the board's state / urgency words live in the ONE door
 import { shownStateOf, filterHas, saysNeeds } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
 import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
@@ -393,6 +394,7 @@ export function installSidebarTasks(SidebarClass) {
     return t.colorSeq != null ? seqTaskColor(t.colorSeq, this.app?.settings?.get('tasks.autoStyleOrder')).pattern : null;
   };
 
+  const titleFits = (v) => overWords('title', v);   // a name past its bound: said under the box, and the question stays open
   proto._taskApi = async function(method, url, body, onRefused = null) {   // lane lg-group-parents (cure 3): + onRefused(answer, status)
     try {
       const res = await fetch(url, {
@@ -417,6 +419,7 @@ export function installSidebarTasks(SidebarClass) {
         if (data && data.code === 'EVSIMPORTSTOPPED' && Array.isArray(data.applied) && data.applied.length) { showToast(tr('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: data.applied.join(', ') }), { type: 'error' }); return null; }   // 主开发 r13320 (3): applied when the exit began
         if (data && data.code === 'EVSIMPORTSTOPPED') { showToast(tr('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.'), { type: 'error' }); return null; }   // B-574d, the import doors (主开发 r13005): an import still waiting its turn when the hub stopped
         if (data && data.code === 'EVSIMPORTBUSY') { showToast(tr('Another import is still being applied — nothing of this one was applied. Import again once that one has finished.'), { type: 'error' }); return null; }   // 主开发 r13320 (4): waited past its bound for its turn
+        if (data && data.code === 'too_long') { showToast(refusedLong(data), { type: 'error' }); return null; }   // r19123: past the hub's own bound
         let said = false;
         if (typeof onRefused === 'function') { try { said = onRefused(data, res.status) === true; } catch { } }   // a refusal that carries the store's state hands it on first
         if (said) return null;   // B-0248 step 3: the caller SAID it in its own words (a backlog row gone: by its text)
@@ -804,7 +807,7 @@ export function installSidebarTasks(SidebarClass) {
     createRow.textContent = tr('+ New task');
     createRow.onclick = async (e) => {
       e.stopPropagation();
-      const name = await showInputDialog({ title: tr('New Task Group'), label: tr('Task Group title'), confirmText: tr('Create') });
+      const name = await showInputDialog({ title: tr('New Task Group'), label: tr('Task Group title'), confirmText: tr('Create'), validate: titleFits });
       if (name && name.trim()) {
         const t = await this._taskCreate({ title: name.trim() });
         if (t) { onToggleFn(t, true, pop); pop.remove(); }
@@ -849,7 +852,7 @@ export function installSidebarTasks(SidebarClass) {
       { label: team ? tr('New member…') : tr('New session in this task…'), action: () => this._openGroupSession(t) },   // B-06de cure: a gone machine refused by name
       ...(team || t.archived || !this._teamsOpen ? [] : [{ label: tr('New team in this Task Group…'), action: () => this._openGroupSession(t, { team: true }) }]),   // row B-5418
       { label: tr('Rename'), action: async () => {
-        const n = await showInputDialog({ title: tr('Rename Task Group'), label: tr('Title'), value: t.title, confirmText: tr('Rename') });
+        const n = await showInputDialog({ title: tr('Rename Task Group'), label: tr('Title'), value: t.title, confirmText: tr('Rename'), validate: titleFits });
         if (n && n.trim() && n.trim() !== t.title) this._taskUpdate(taskId, { title: n.trim() });
       } },
     ];
@@ -1050,7 +1053,7 @@ export function installSidebarTasks(SidebarClass) {
     addCard.className = 'session-item-card new-session-card';
     addCard.innerHTML = `<div class="session-card-name" style="color:var(--accent-hover)">${tr('+ New Task Group')}</div>`;
     addCard.onclick = async () => {
-      const name = await showInputDialog({ title: tr('New Task Group'), label: tr('Task Group title'), confirmText: tr('Create') });
+      const name = await showInputDialog({ title: tr('New Task Group'), label: tr('Task Group title'), confirmText: tr('Create'), validate: titleFits });
       if (name && name.trim()) {
         const t = await this._taskCreate({ title: name.trim() });
         if (t) this.app.openTaskDetail(t.id);
@@ -1069,7 +1072,7 @@ export function installSidebarTasks(SidebarClass) {
       const p = await showInputDialog({ title: tr('Import Task Group'), label: tr('Absolute path to a VibeSpace task .md file'), placeholder: '/path/to/repo/T-xxxxxx.md', confirmText: tr('Import') });
       if (!p || !p.trim()) return;
       const data = await this._taskApi('POST', '/api/tasks/import', { path: p.trim() });
-      if (data?.task) { this._upsertTaskLocal(data.task); showToast(tr('Imported: {title}', { title: data.task.title })); this.app.openTaskDetail(data.task.id); }
+      if (data?.task) { this._upsertTaskLocal(data.task); showToast(tr('Imported: {title}', { title: data.task.title })); if (cutWords(data)) showToast(cutWords(data), { type: 'warn', duration: 12000 }); this.app.openTaskDetail(data.task.id); }
     };
     addRow.append(addCard, importCard);
     // THE STORE HELD UNREAD: the board says the hold where it would say «no groups», and offers no create / import over it
@@ -1123,7 +1126,7 @@ export function installSidebarTasks(SidebarClass) {
       if (nameSpan) {
         nameSpan.addEventListener('dblclick', async (e) => {
           e.stopPropagation();
-          const newName = await showInputDialog({ title: tr('Rename Task Group'), label: tr('Title'), value: task.title, confirmText: tr('Rename') });
+          const newName = await showInputDialog({ title: tr('Rename Task Group'), label: tr('Title'), value: task.title, confirmText: tr('Rename'), validate: titleFits });
           if (newName && newName.trim() && newName.trim() !== task.title) this._taskUpdate(task.id, { title: newName.trim() });
         });
         nameSpan.title = tr('Double-click to rename');

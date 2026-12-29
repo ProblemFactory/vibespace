@@ -30,8 +30,8 @@ vibespace-task --group <id> progress "one-line summary" --detail "specifics othe
 Long or quoted text: `--text-file <path>` or `--text -` (stdin) for the summary / item / `backlog-edit` text,
 `--detail-file <path>` (`-` = stdin) for `--detail`; the CLI refuses stray words. `progress` and `backlog-add` take
 ONE text: a word after it (a quote that closed the shell string early) is REFUSED by name — exit 2, nothing recorded
-(it used to be joined in). A flag the command does not take is REFUSED by name too — exit 2, nothing recorded, the refusal listing the command's own flags (a mistyped flag used to become the summary or the item); a text that begins with `--` goes by `--text-file` / `--text -`. The bounds are the route's: a summary keeps 2000 characters, an item's line 500, a detail
-6000. The answer says `sent: N characters` — the STORED count, so a cut is visible on the confirmation.
+(it used to be joined in). A flag the command does not take is REFUSED by name too — exit 2, nothing recorded, the refusal listing the command's own flags (a mistyped flag used to become the summary or the item); a text that begins with `--` goes by `--text-file` / `--text -`. The bounds are the route's: a summary holds at most 2000 characters, an item's line 500, a detail
+6000. A longer one is REFUSED, by name and with both numbers: exit 1, nothing recorded, nothing cut (put the rest in `--detail`, or in a file whose path the detail names). The answer says `sent: N characters` — the STORED count.
 
 ## Backlog — the parking lot (NON-immediate only)
 

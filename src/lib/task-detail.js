@@ -4,13 +4,14 @@ import { techFoldHtml } from './plain-words.js'; // lane ui-plain-words: the bud
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { mountTaskLog } from './task-log.js'; // the Backlog / 活动记录 tabs ARE the log viewer
 import { touches, metaChanged, windowVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): what a tasks-updated delta moved
-import { blurCommits, afterPointerUp } from './blur-commit.js'; // a box saves when left, after the release
+import { blurCommits, afterPointerUp, left } from './blur-commit.js'; // a box saves when left, after the release
 import { isTeam } from './team-model.js'; // PURE (row B-5418)
 import { isRootRow } from '../task-membership.js'; // PURE: B-06de — a machine's whole disk is never a discover row (one linear test)
 import { overlayLastRuns } from './mounts-live.js'; // B-06de: a fresh machines list keeps the pushed last runs
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { pathField } from './path-field.js'; // lane path-field's component — the Context table's path cells, the export file
-import { personChange, fillHeld, holdFill, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
+import { personChange, personPut, fillHeld, holdFill, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
+import { boundLine, cutWords } from './too-long.js'; // r19123: words past their bound are not sent, said under their box
 import { KEY_FILES, ridesDown } from '../task-context.js'; // PURE: the Context table's default key files (the store's rules); which rows ride to a group below
 import { principalPicker, rosterFromApp } from './principal-picker.js'; // lane grants-unify: the «除了» row of the visibility
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
@@ -39,6 +40,7 @@ const SWATCHES = [
   '#c678dd', '#d33682', '#e56399', '#a0522d', '#8a919e', '#5c6370',
 ];
 const TABS = ['settings', 'backlog', 'activity', 'members'];
+const WORDS_TYPED = new Map();   // Task Group id → the words of its own boxes (its name, its standing instructions) that were not taken: too long, or refused (this page's memory)
 const KEYS_TYPED = new Map();   // Task Group id → its rows' key-file names typed and not taken yet (this page's memory)
 const foldOpen = new Map();   // taskId → the 更多选项 fold was left open (this page's memory)
 const kb = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1).replace(/\.0$/, '')} KB`);
@@ -120,6 +122,28 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   let byRow = new Map();
   const unresolved = new Map(); // row key → the typed text that did not take (it stays in its box, saying 未生效)
   const keyTyped = KEYS_TYPED.get(taskId) || new Map(); KEYS_TYPED.set(taskId, keyTyped); // row key → a key file's name typed and not taken yet (it stands over a repaint and the window's own end, and comes back when the hub refuses it)
+  const wordsTyped = WORDS_TYPED.get(taskId) || new Map(); WORDS_TYPED.set(taskId, wordsTyped); // which box → what was written in it and not taken
+  /** A BOX OF THE GROUP's OWN WORDS (r19123), taken as it is left. What is too long, or refused, stays in it over every draw and the window's own end, and is asked again
+   *  as the box is left again; the line under it says by how much it is too long. `send(words)` → truthy once the hub took them */
+  const wordsBox = (box, key, field, stored, send) => {
+    box.value = wordsTyped.has(key) ? wordsTyped.get(key) : stored;
+    const line = boundLine(box, field); let busy = false, asked = false;   // `asked`: this leaving of the box was a change, which asks by itself
+    const go = async () => {
+      asked = true; wordsTyped.set(key, box.value); if (busy) return;   // (left again before the answer: that goes as the answer has come)
+      busy = true;
+      try {
+        for (let words; (words = wordsTyped.get(key)) !== undefined;) {
+          if (words === stored) { wordsTyped.delete(key); break; }
+          if (line.stops() || !await send(words)) break;
+          stored = words; if (wordsTyped.get(key) === words) wordsTyped.delete(key);
+        }
+      } finally { busy = false; }
+    };
+    box.onchange = personChange(box, go, PROSE);
+    box.addEventListener('focus', () => { asked = false; });
+    box.addEventListener('blur', () => { if (!asked && wordsTyped.has(key) && personPut(box)) left(box, go); });
+    return line.el;
+  };
   const unresolvedFill = new Map(); // B-b589: row key → the text a browser's FILL left in its box (a repaint that refills that text keeps it a fill's: never committed when left)
   let preview = null;         // the last GET /api/tasks/:id/context answer
   let lostNow = [];           // B-06de cure (MUST 2): this paint's conversations on another machine in a hub row's folder, not gathered
@@ -562,7 +586,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       try {
         const res = await fetch('/api/tasks/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) });
         const d = await res.json().catch(() => ({}));
-        if (res.ok) { showToast(t('Imported {id}', { id: d.task?.id || '' })); sayNotOnDisk(d); } else showToast(d.code === 'TASK_GROUPS_UNREAD' ? t("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.") : d.code === 'EVSARCHIVEBUSY' ? t('The Activity log is still being written to its storage — nothing was changed. Try again in a moment.') : d.code === 'EVSARCHIVEFAILING' ? t("The Activity log's archive write keeps failing — nothing was imported. Its entries are kept, and the write is retried.") : d.code === 'EVSIMPORTSTOPPED' ? ((d.applied || []).length ? t('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: d.applied.join(', ') }) : t('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.')) : d.code === 'EVSIMPORTBUSY' ? t('Another import is still being applied — nothing of this one was applied. Import again once that one has finished.') : (d.error || t('Import failed')), { type: 'error' });
+        if (res.ok) { showToast(t('Imported {id}', { id: d.task?.id || '' })); if (cutWords(d)) showToast(cutWords(d), { type: 'warn', duration: 12000 }); sayNotOnDisk(d); } else showToast(d.code === 'TASK_GROUPS_UNREAD' ? t("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.") : d.code === 'EVSARCHIVEBUSY' ? t('The Activity log is still being written to its storage — nothing was changed. Try again in a moment.') : d.code === 'EVSARCHIVEFAILING' ? t("The Activity log's archive write keeps failing — nothing was imported. Its entries are kept, and the write is retried.") : d.code === 'EVSIMPORTSTOPPED' ? ((d.applied || []).length ? t('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: d.applied.join(', ') }) : t('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.')) : d.code === 'EVSIMPORTBUSY' ? t('Another import is still being applied — nothing of this one was applied. Import again once that one has finished.') : (d.error || t('Import failed')), { type: 'error' });
       } catch { showToast(t('Import failed — server unreachable'), { type: 'error' }); }
     };
     repoWrap.append(repoPf.el, exportBtn, importBtn);
@@ -589,10 +613,9 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const nameSec = section(host, t('Name'));
     const title = document.createElement('input');
     title.className = 'task-detail-input task-detail-title';
-    title.value = task.title;
     title.title = t('Task Group title');
-    title.onchange = personChange(title, () => { if (title.value.trim() && title.value.trim() !== task.title) patch({ title: title.value.trim() }); }, PROSE);   // B-b589 (r6188: a name written in words is prose)
-    nameSec.appendChild(title);
+    const titleLine = wordsBox(title, 'title', 'title', task.title, (v) => (v.trim() && v.trim() !== task.title ? patch({ title: v.trim() }) : true));   // B-b589 (r6188: a name written in words is prose)
+    nameSec.append(title, titleLine);
 
     // lane lg-group-parents U5a: 父组 — the groups this one inherits from (the owner's rule ①: several = the union). The store
     // is the judge (a cycle is refused there by name); the list greys what it would refuse, from the view's derived lineage
@@ -643,12 +666,11 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const obj = document.createElement('textarea');
     obj.className = 'task-detail-objective';
     obj.placeholder = t('What this group is for, and the rules every conversation in it follows…');
-    obj.value = task.objective || '';
     // a save that LANDED releases the person's words (the stale page's hold): only when the patch answered with the group, the group
-    // stores exactly what was sent (the server cuts an objective at its cap) and the box still holds it — a failed save (the door
+    // stores exactly what was sent and the box still holds it — a failed save (the door
     // resolves with nothing) never releases them
-    obj.onchange = personChange(obj, () => { const v = obj.value; Promise.resolve(patch({ objective: v, ...(task.kind !== 'task' ? { kind: 'task' } : {}) })).then((d) => { if (d && d.task && d.task.objective === v && obj.value === v) markLanded(obj); }, () => { }); }, PROSE);   // B-b589 (r6188: prose)
-    objSec.appendChild(obj);
+    const objLine = wordsBox(obj, 'objective', 'objective', task.objective || '', (v) => Promise.resolve(patch({ objective: v, ...(task.kind !== 'task' ? { kind: 'task' } : {}) })).then((d) => { if (d && d.task && d.task.objective === v && obj.value === v) markLanded(obj); return d; }, () => null));   // B-b589 (r6188: prose)
+    objSec.append(obj, objLine);
     // lane lg-group-parents U5a: «继承自 X» — each ancestor's standing instructions, read-only here (nearest parent first)
     const inhRules = (Array.isArray(task.ancestors) ? task.ancestors : []).map((id) => groupNow(id)).filter((g) => g && String(g.objective || '').trim());
     if (inhRules.length) {

@@ -399,12 +399,12 @@ console.log('⑩ A SAVE RELEASES ONLY WHEN IT LANDED — every release site read
 {
   const rd = (f) => fs.readFileSync(path.join(REPO, f), 'utf-8');
   const TD = rd('src/lib/task-detail.js');
-  const gated = (src) => /\.then\(\(d\) => \{ if \(d && d\.task && d\.task\.objective === v && obj\.value === v\) markLanded\(obj\); \}/.test(src) && !/\.then\(\(\) => markLanded\(obj/.test(src);
-  ok(gated(TD), 'the Task Group objective is released only when the patch answered with the group, the group stores exactly what was sent (the server cuts at its cap) and the box still holds it');
-  const TD1 = swapped(TD, '.then((d) => { if (d && d.task && d.task.objective === v && obj.value === v) markLanded(obj); }', '.then(() => markLanded(obj)', 'the objective marked unconditionally');
+  const gated = (src) => /\.then\(\(d\) => \{ if \(d && d\.task && d\.task\.objective === v && obj\.value === v\) markLanded\(obj\); return d; \}/.test(src) && !/\.then\(\(\) => markLanded\(obj/.test(src);
+  ok(gated(TD), 'the Task Group objective is released only when the patch answered with the group, the group stores exactly what was sent and the box still holds it');
+  const TD1 = swapped(TD, '.then((d) => { if (d && d.task && d.task.objective === v && obj.value === v) markLanded(obj); return d; }', '.then(() => markLanded(obj)', 'the objective marked unconditionally');
   ok(TD1 !== null && !gated(TD1), 'RED CONTROL — the unconditional mark (a failed save releasing the words) is refused');
   const TD2 = swapped(TD, 'd && d.task && d.task.objective === v && obj.value === v', 'd && d.task && obj.value === v', 'the objective marked without what the group stored');
-  ok(TD2 !== null && !gated(TD2), 'RED CONTROL — the mark that ignores what the group stored (a 20 000-character cut releasing the tail) is refused');
+  ok(TD2 !== null && !gated(TD2), 'RED CONTROL — the mark that ignores what the group stored (another text there, and the words in the box released) is refused');
   const SU = rd('src/lib/settings-ui.js'), MA = rd('src/lib/manage-agents.js');
   const LC = rd('src/lib/learn-card.js');
   const FILES = { 'src/lib/settings-ui.js': SU, 'src/lib/manage-agents.js': MA, 'src/lib/learn-card.js': LC };

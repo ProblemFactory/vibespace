@@ -38,7 +38,7 @@ const { repeatMark } = require('./delivery-wake.js'); // PURE: a line's word tha
 const { searchTouches } = require('./channel-touch.js'); // §26 (B-099e): a search's hits → one touch per conversation (PURE)
 // the backlog's ONE read order (priority, then newest) + its closed priority set
 const { PRIORITIES: BACKLOG_PRIORITIES, sortBacklog, nudgeThreshold, backlogNudge, nudgeText } = require('./backlog-select.js');
-const { BACKLOG_CAPS } = require('./task-groups.js');
+const { BACKLOG_CAPS, tooLongOf } = require('./task-groups.js');
 const cliText = require('./agent-cli-text.js'); // lane cli-one-text-arg (PURE): chars = how many characters a free-text route KEPT, echoed by the CLIs as sent: N characters
 const cliCall = require('./cli-call.js'); // lane cli-call-timeouts: the hub's half of the CLI's named wait (stepAhead: a 103 naming the step a route waits on)
 const { stopNudgeVerdict, turnStartOf } = require('./stop-nudge.js'); // B-a8f0: a turn that bookkept itself stops free (PURE)
@@ -1765,12 +1765,12 @@ app.post('/api/agent/task-progress', function taskProgressRoute(req, res) {
     bookkept(hit[0]);
     // `entry` = the one just written (addProgress is synchronous — the last entry IS it): its P- id
     // is what `vibespace-task progress-redact` names
-    const kept = t.progress[t.progress.length - 1] || null;   // lane cli-one-text-arg: what the store KEPT (a note past 2000 / a detail past 6000 is cut), counted for the echo of the CLI
+    const kept = t.progress[t.progress.length - 1] || null;   // lane cli-one-text-arg: what the store KEPT, counted for the echo of the CLI
     // lane cli-call-timeouts: the answer follows the STORE's hand-off (lane lg-store-writes U5: to the store writer, as an act — on disk within its next writes); the shared folder's TASK.md is mirrored after it, bounded
     // (task-groups _queueMirror) — when that copy is behind (a write slower than its bound, or failed), the answer says so
     const mirror = tasks.mirrorStateOf ? tasks.mirrorStateOf(gid) : null;
     answerOnDisk(res, { success: true, progress: t.progress.slice(-3).map(taskEntryAnswer), entry: taskEntryAnswer(t.progress[t.progress.length - 1] || null), ...(kept ? { chars: cliText.chars(kept.note), ...(kept.detail ? { detailChars: cliText.chars(kept.detail) } : {}) } : {}), ...(mirror && mirror.behind ? { mirror: { behind: true, since: mirror.since, why: mirror.why } } : {}) });   // verify r4 F1: the last three entries are other sessions' too
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) { res.status(400).json({ error: e.message, ...tooLongOf(e) }); }   // (r19123: no note past its bound: refused by name, and every release's CLI prints that and ends with 1)
 });
 // `vibespace-task progress-redact <P-id|at>` ("Clear content…", 2026-09-28): an
 // Activity-log entry THIS session wrote keeps its time and place, its words
@@ -2055,7 +2055,7 @@ app.post('/api/agent/group-admin', (req, res) => {
       return answerOnDisk(res, { success: true, group: brief(tasks.view(unbind.id)) });   // the U4/U5 cure: takes access away — durable before its answer
     }
     return res.status(400).json({ error: 'need create, update, bind, unbind, or list' });
-  } catch (e) { res.status(400).json({ error: e.message, ...(e.code === 'taken_out' || e.teamId ? { code: e.code } : {}) }); }   // row B-34bd: a person took it out — by name; row B-5418: a team's own refusals (they name their team)
+  } catch (e) { res.status(400).json({ error: e.message, ...(e.code === 'taken_out' || e.teamId ? { code: e.code } : {}), ...tooLongOf(e) }); }   // row B-34bd: a person took it out — by name; row B-5418: a team's own refusals (they name their team)
 });
 
 // ── Hook install management (Manage Agents dialog — auto-registers at boot,

@@ -9,6 +9,7 @@
 //   TAKEN, its answer lost: the note stands in the group once, also when it is left again.
 //   (seen in a picture of it) A LINE the page hears behind the hub's answer is one row.
 //   …and the other boxes that save as they are left: a Context row's key file, the Backlog's «+ Park an item».
+//   TOO LONG (r19123): nothing is sent, the line under the box says by how much, and the words stand until they are shortened.
 // Run: node scripts/test-typed-stands-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import { stillPresser } from './scratch.mjs';
 import { typedPage, NO_TYPE, NO_ACTION } from './lib/typed-page.mjs';
@@ -16,13 +17,13 @@ import { typedPage, NO_TYPE, NO_ACTION } from './lib/typed-page.mjs';
 const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, press, type, key, val, inUse, over, sent, noToasts, scene, all, holds, group, line } = await typedPage('typed-stands', { copies: { before: {
   'blur-commit.js': [["left(input, () => commit('blur')); });", "afterPointerUp(() => commit('blur')); });"], ['export function left(input, fn) {\n', 'export function left(input, fn) {\n  if (fn) { afterPointerUp(fn); return; }\n']],   // every «blur» a leaving
   'task-detail.js': [NO_TYPE, ["from './task-log.js';", "from './task-log-before.js';"], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();'],
-    ['if (await writeRows(rows)) return;', 'await writeRows(rows); if (rows) return;'], ["add.value = keyTyped.get(rk) || '';", '']],
-  'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (r && !r.error) continue;', 'if (!r || !r.error) continue;'], ['state.noteEnds?.(); parkEnds(); ', ''], ['return older.list.filter((p) => !has.has(keyOf(p))).concat(live); };', 'return older.list.concat(live); };']],
+    ['if (await writeRows(rows)) return;', 'await writeRows(rows); if (rows) return;'], ["add.value = keyTyped.get(rk) || '';", ''], ['if (line.stops() || !await send(words)) break;', 'if (!await send(words)) break;'], ['box.value = wordsTyped.has(key) ? wordsTyped.get(key) : stored;', 'box.value = stored;']],
+  'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (r && !r.error) continue;', 'if (!r || !r.error) continue;'], ['state.noteEnds?.(); parkEnds(); ', ''], ['if (!note || over.stops()) return;', 'if (!note) return;'], ['if ([addOver, ...(typedDetail ? [detOver] : [])].map((x) => x.stops()).includes(true)) return;', ''], ['if (!text || [tiOver, taOver].map((x) => x.stops()).includes(true)) return;', 'if (!text) return;'], ['return older.list.filter((p) => !has.has(keyOf(p))).concat(live); };', 'return older.list.concat(live); };']],
 }, late: {   // r18889: «is it drawn» asked too late, behind the press that hides its pane
   'blur-commit.js': [['if (inUse(input) || !drawn(input)) return;', 'if (inUse(input)) return;'], ['if (input.isConnected !== false) afterPointerUp(', 'if (input.isConnected !== false && drawn(input)) afterPointerUp(']],
   'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-late.js';"]],
 }, twice: {   // r18915: a note, and an item, know nothing of what the hub took behind a lost answer
-  'task-log.js': [NO_ACTION, ['headOf(here) === note ? here.back :', 'headOf(here) === null ? here.back :'], ['if (here.back.some(isIn)) layBack(', 'if (null) layBack('], ['if (!sent || state.blAdding || !now) return;', 'return;']],
+  'task-log.js': [NO_ACTION, ['headOf(here) === progAdd.value.trim();', 'headOf(here) === null;'], ['if (here.back.some(isIn)) layBack(', 'if (null) layBack('], ['if (!sent || state.blAdding || !now) return;', 'return;']],
 }, under: {   // round 972: the box set anew under the caret and an open input method; an item laid under a caret, and a browser's fill, taken for the person's words
   'task-log.js': [NO_ACTION, ['if (at) box.setSelectionRange(', 'if (null) box.setSelectionRange('], ['if (!h.composing) fn();', 'if (h) fn();'], ["if (o && state.blFocus && ['add', 'addDetail'].includes(state.blFocus.where)) {", 'if (null) {'], ["text: x.fill && x.text !== state.blLaid ? '' : x.text,", 'text: x.text,']],
 } }, probe: `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js'; export { openTaskLog as logLate } from './src/lib/task-log-late.js'; export { openTaskLog as logTwice } from './src/lib/task-log-twice.js'; export { openTaskLog as logUnder } from './src/lib/task-log-under.js';` });
@@ -311,5 +312,41 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     s.first = await back(); await run(`delete __ts.on['PATCH /api/tasks/${id}']`); await press(PARK); await key('Enter', 13); await sleep(900); s.second = await val(PARK); await press(PARK); await key('Enter', 13); await sleep(900); s.empty = await val(PARK); s.parked = ((await rowOf(id)).backlog || []).map((b) => b.text).sort();
   });
   ok(holds(() => J([T2.first, T2.second].sort()) === J(['from the group window', 'from the log window']) && T2.empty === '' && J(T2.parked) === J(['from the group window', 'from the log window'])), 'the Backlog\'s «+ Park an item», half typed in two windows of one group, both closed: one item stands in the box, the other one behind it, and none is lost', T2);
+}
+// ── TOO LONG (r19123) ── the hub cut it to its bound, and nobody was told: the page counts first, sends nothing, and says by how much
+{
+  const LINE = '.task-too-long:not([hidden])', LONG = (n) => 'w'.repeat(n), lines = () => evalJs(`[...document.querySelectorAll('${LINE}')].map((e) => e.textContent.slice(0, 40))`);
+  const shorter = async (n) => { for (let i = 0; i < n; i++) await key('Backspace', 8); await sleep(150); }, atEnd = async (sel) => { await press(sel); await run(`const b = document.querySelector(${J(sel)}); b.setSelectionRange(b.value.length, b.value.length)`); };
+  const [N, O] = await scene('a note that is too long:', async (s, now) => {
+    const id = await group(now ? 'long-now' : 'long-before'); await openGroup(now, id, 'activity'); await until(`!!document.querySelector('${BOX}')`); await sent();
+    await press(BOX); await type(LONG(2003)); s.typed = await lines(); await key('Enter', 13); await sleep(600); s.sent = (await sentWords()).length; s.stands = ((await val(BOX)) || '').length; s.notes = (await notesOf(id)).length;
+    if (now) {
+      await shot('note-too-long'); await press(TAB('members')); await sleep(500); await press(TAB('activity')); await until(`!!document.querySelector('${BOX}')`); await sleep(300); s.again = [(await val(BOX)).length, await lines(), (await sentWords()).length];
+      await atEnd(BOX); await shorter(2); s.nearly = await lines(); await shorter(1); s.fits = await lines(); await key('Enter', 13); for (let i = 0; i < 20 && !(await notesOf(id)).length; i++) await sleep(150); s.taken = (await notesOf(id)).map((x) => x.length); s.empty = await val(BOX);
+    }
+  });
+  ok(holds(() => N.typed.length === 1 && N.typed[0].startsWith('Too long by 3: at most 2000')), 'a note of 2003 characters: the line under its box says «too long by 3» as it is typed', N.typed);
+  ok(holds(() => N.sent === 0 && N.stands === 2003 && N.notes === 0 && O.sent === 1), '…Enter sends nothing, and it stands whole in its box; RED (nothing counted): it is sent', [N, O]);
+  ok(holds(() => J([N.again[0], N.again[1].length, N.again[2]]) === J([2003, 1, 0])), '…over another tab of the window as well, with its line', N.again);
+  ok(holds(() => N.nearly.length === 1 && N.nearly[0].startsWith('Too long by 1:') && N.fits.length === 0 && J(N.taken) === J([2000]) && N.empty === ''), '…shortened to the bound the line goes, and Enter puts the whole of it into the group', N);
+
+  const [G, H] = await scene('a group\'s name and standing instructions that are too long:', async (s, now) => {
+    const id = await group(now ? 'longset-now' : 'longset-before'), NAME = '.task-detail-title', RULES = '.task-detail-objective', from = `(app.sidebar._taskById(${J(id)}) || {})`; await openGroup(now, id, 'settings'); await until(`!!document.querySelector('${RULES}')`); await sent();
+    await over(NAME, LONG(121)); await press(RULES); await sleep(400); await type(LONG(20002)); await press(NAME); await sleep(700); s.sent = (await sent()).filter((x) => x.to.endsWith(id)).map((x) => Object.keys(x.body).sort().join()); s.lines = await lines(); if (now) await shot('settings-too-long');
+    await run(`document.activeElement.blur(); document.querySelector('${NAME}').dataset.old = '1'`); await change(id, { color: '#336699' }); s.drawn = await until(`!!document.querySelector('${NAME}:not([data-old])')`, 5000); await sleep(300); s.stands = [(await val(NAME)).length, (await val(RULES)).length]; s.after = (await lines()).length;
+    if (now) { await atEnd(RULES); await shorter(2); await atEnd(NAME); await shorter(1); await press('.task-detail-footer'); s.taken = await until(`${from}.title === ${J(LONG(120))} && ${from}.objective === ${J(LONG(20000))}`, 6000); await sleep(400); s.gone = (await lines()).length; }
+  });
+  ok(holds(() => G.sent.length === 0 && G.lines.length === 2 && G.lines[0].startsWith('Too long by 1: at most 120') && G.lines[1].startsWith('Too long by 2: at most 20000') && H.sent.length > 0), 'a name of 121 and standing instructions of 20002: neither is sent, each says so under its box; RED: they are sent', [G, H]);
+  ok(holds(() => G.drawn && H.drawn && J(G.stands) === J([121, 20002]) && G.after === 2 && H.stands[0] !== 121), '…both stand over a draw, with their lines; RED: they are gone', [G, H]);
+  ok(holds(() => G.taken === true && G.gone === 0), '…shortened and left, both are the group\'s', G);
+
+  const [P, Q] = await scene('a Backlog item that is too long:', async (s, now) => {
+    const id = await group(now ? 'longitem-now' : 'longitem-before'), items = async () => ((await rowOf(id)).backlog || []).map((b) => [b.text.length, (b.detail || '').length]), EDIT = '.task-log-edit[data-bl-id]'; await change(id, { backlogAdd: { text: 'an item', addedBy: 'user', status: 'open', addedAt: 1 } }); await openLog(now, id, 'backlog'); await until(`!!document.querySelector('.task-log-bl')`); await sent();
+    await press(PARK); await type(LONG(501)); await key('Enter', 13); await sleep(500); s.add = [(await sentWords()).length, (await val(PARK)).length, (await lines()).length]; await run(`const b = document.querySelector('${PARK}'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true }))`);
+    await press('.task-log-bl .task-log-blbtn[title="Edit text and detail"]'); await until(`!!document.querySelector('${EDIT}')`, 3000); await press(`${EDIT} textarea`); await type(LONG(6001)); await sent(); await press(`${EDIT} .btn-create`); await sleep(700); s.edit = [(await sent()).filter((x) => x.to.endsWith(id)).length, ((await val(`${EDIT} textarea`)) || '').length, (await lines()).length];
+    if (now) { await atEnd(`${EDIT} textarea`); await shorter(1); await press(`${EDIT} .btn-create`); for (let i = 0; i < 20 && !(await items())[0][1]; i++) await sleep(150); s.items = await items(); }
+  });
+  ok(holds(() => J(P.add) === J([0, 501, 1]) && Q.add[0] === 1), 'an item of 501 characters: not sent, it stands, and its line says so; RED: it is sent', [P, Q]);
+  ok(holds(() => J(P.edit) === J([0, 6001, 1]) && J(P.items) === J([[7, 6000]]) && Q.edit[0] === 1), 'a detail of 6001 in an open editor: Save sends nothing and it stays open; shortened by one it is saved; RED: it is sent', [P, Q]);
 }
 end();

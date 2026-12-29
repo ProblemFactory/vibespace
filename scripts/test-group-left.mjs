@@ -966,7 +966,7 @@ async function windowHeld() {
   const WIN = cut('  // THE ONE WRITE of ', '  const home = ') + cut('  const setTab = (key) => {', '  winInfo._taskDetailSetTab = setTab;') + cut('  const freshHosts = () => {', '  let previewSeq')
     + cut('  const renderSettings = (to = null) => {', '    // B-292f:') + "    settingsDirty = false; body.innerHTML = ''; body.appendChild({}); S.drawn.push(task.title); };\n"
     + cut('  const renderMembers = () => {', "    body.innerHTML = '';") + "    body.innerHTML = ''; body.appendChild({}); S.drawn.push(task.sessions.length + ' members'); };\n"
-    + cut('  const paintFooter = () => {', '  if (task) { paintTabs();') + cut('    title.onchange = personChange(title, ', '   // B-b589 (r6188') + '\n' + cut('  const rowsOf = ', '  const resOf = ') + cut('  const writeRows = ', '\n') + '\n' + cut('    let addWarn = null;', "    if (unresolved.has('+add'))")
+    + cut('  const paintFooter = () => {', '  if (task) { paintTabs();') + cut('  const wordsBox = ', '  const unresolvedFill') + anchored(cut('    const titleLine = wordsBox(title, ', '   // B-b589 (r6188'), "'title', task.title,", "'title', (task || {}).title,", 'a window that has no group yet') + '\n' + cut('  const rowsOf = ', '  const resOf = ') + cut('  const writeRows = ', '\n') + '\n' + cut('    let addWarn = null;', "    if (unresolved.has('+add'))")
     + cut('  const membersSig = ', '  app.ws.onGlobal(onListMsg);');
   const open = (src, start = {}) => {
     const S = { g: { id: 'g', title: 'One', archived: false, backlog: [], sessions: [] }, held: false, gone: false, members: 1, drawn: [], due: [], sent: [], said: [], ended: 0, ...start };
@@ -975,11 +975,11 @@ async function windowHeld() {
     const w = new Function('S', 'body', 'sidebar', 'windowVerdict', `let task = sidebar._taskById('g'), held = !task, closed = false, viewer = null, hostsAskedAt = 0, settingsDirty = false;
       const app = { wm: { setTitle() { }, closeWindow() { S.drawn.push('closed'); closed = true; const typed = S.typing; S.typing = null; if (typed) { typed(); S.leave({ relatedTarget: null }); } } } }, winInfo = { id: 1 }, taskId = 'g', TABS = ['settings', 'backlog', 'activity', 'members'], state = { tab: 'settings' }, openSpec = {}, t = (s) => s, escHtml = t, showToast = (s) => { S.said.push(s); };
       const root = { addEventListener: (k, f) => { S.leave = f; } }, footer = { appendChild: (b) => { S.archive = b; } }, document = { createElement: () => ({}) }, afterPointerUp = (f) => f(), setTimeout = (f) => { S.due.push(f); return 1; }, destroyFields = () => { }, overlayLastRuns = () => { };
-      const fetchJson = async () => ({ hosts: [{ id: 'm', name: 'paired just now' }] }), mountTaskLog = (a, b, c, o) => { S.drawn.push(o.tab); return { render() { }, destroy() { S.ended++; } }; }, title = { value: 'Two' }, personChange = (el, f) => f, PROSE = 0;
+      const fetchJson = async () => ({ hosts: [{ id: 'm', name: 'paired just now' }] }), mountTaskLog = (a, b, c, o) => { S.drawn.push(o.tab); return { render() { }, destroy() { S.ended++; } }; }, title = { addEventListener() { } }, wordsTyped = new Map(), boundLine = () => ({ el: {}, stops: () => false }), personPut = () => true, left = () => { }, personChange = (el, f) => f, PROSE = 0;
       const rows = [], addKept = false, was = null, addInput = {}, unresolved = new Map(), isRootRow = () => false, TELL_LABEL = { index: () => 'its name' }, makePathField = (el, o) => { S.add = o.onCommit; return { set() { } }; };
       const paintTabs = () => { S.drawn.push(task.backlog.length + ' open'); };
       ${src}
-      return { render, setTab, freshHosts, onListMsg, type: () => { S.typing = title.onchange; settingsDirty = true; }, dirty: () => { settingsDirty = true; } };`)(S, body, sidebar, windowVerdict);
+      return { render, setTab, freshHosts, onListMsg, type: () => { title.value = 'Two'; S.typing = title.onchange; settingsDirty = true; }, dirty: () => { settingsDirty = true; } };`)(S, body, sidebar, windowVerdict);
     return { w, S, body };
   };
   const list = ({ w, S }) => { w.onListMsg({ type: 'active-sessions' }); for (const f of S.due.splice(0)) f(); }, G = '    if (held || closed) return;   // held: drawn at the lift (render); closed: a box left as its window goes draws nothing\n', off = (src, head, tag) => anchored(src, head + G, head, tag), T = '0 open';

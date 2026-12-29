@@ -203,7 +203,31 @@ const KINDS = ['task', 'group'];
 // within its byte budget), never to a WRITE: storage keeps everything, a
 // write is acknowledged only once it is found stored (agent-routes), and
 // scripts/test-backlog-no-truncation.mjs fails any slice on this store.
-const CAPS = { title: 120, objective: 20000, note: 2000, detail: 6000, reason: 500, backlogItem: 500 };
+const CAPS = TC.BOUNDS;
+// r19123: WORDS PAST THEIR BOUND ARE REFUSED WHOLE, BY NAME, on every road into the store (they were cut to it, and the answer was a plain success):
+// `within(field, text)` throws too_long {field, max, chars} before anything moves. Words that were cut are gone; refused, they stay with whoever wrote them
+const TOO_LONG = Object.freeze({
+  title: ["a Task Group's name", 'shorten it'], objective: ["a Task Group's standing instructions", 'shorten them, or put a part of them into a file of its Context table'],
+  note: ['an Activity note', `shorten it and put the rest in its detail (up to ${CAPS.detail} characters)`], detail: ['a detail', 'keep the whole text in a file and name its path in the detail'],
+  reason: ['a reason', 'shorten it'], backlogItem: ["a backlog item's line", `shorten it and put the rest in its detail (up to ${CAPS.detail} characters)`],
+});
+function within(field, text) {
+  const o = TC.overBound(field, text); if (!o) return;
+  throw Object.assign(new Error(`${TOO_LONG[field][0]} holds at most ${o.max} characters, and this has ${o.chars}, ${o.over} too many. Nothing was written: ${TOO_LONG[field][1]}`), { code: 'too_long', field, max: o.max, chars: o.chars });
+}
+/** …as an answer carries it: the page says it in its own words, a program reads the bound */
+const tooLongOf = (e) => (e && e.code === 'too_long' ? { code: e.code, field: e.field, max: e.max, chars: e.chars } : {});
+/** what a FILE brings in keeps its bound: → keep(field, text, of) gives the text as the store takes it, and every one it cut stands in `keep.cut` ({group, field, id?, chars, max}) */
+function fileKeeps(group) {
+  const keep = (field, text, id = null) => {
+    const s = String(text == null ? '' : text), o = TC.overBound(field, s), max = CAPS[field];
+    if (!o) return s.length > max ? s.trim() : s;
+    keep.cut.push({ group: agentLine(String(group || ''), 120), field, ...(id ? { id } : {}), chars: o.chars, max });
+    return (field === 'objective' ? s : s.trim()).slice(0, max);
+  };
+  keep.cut = [];
+  return keep;
+}
 // lane task-group-context: the default byte budget of ONE group's Context table in an injection (setting
 // tasks.contextIndexBytes — the key B-86d3 ② gave the old folder index, kept; 0 = only the inline room) — see _ctxPlan.
 // The table never plans past what the hook carries: INJECT_ROOM = agent-routes' INLINE_CAP, LOG_RESERVE = the activity
@@ -339,7 +363,7 @@ function backlogWithRow(list, { backlogRow, backlogAdd } = {}) {
     if (!backlogAdd || typeof backlogAdd !== 'object' || Array.isArray(backlogAdd)) throw bad('backlogAdd is one row');
     if (typeof backlogAdd.text !== 'string' || !backlogAdd.text.trim()) throw bad('backlogAdd.text is the row\'s line (words)');
     const { id: _id, claimedBy: _claims, ...row } = backlogAdd;   // a new row's id is the store's; nobody's claim rides a page's add
-    const sameAdd = (b) => Number(row.addedAt) > 0 && Number(b.addedAt) === Number(row.addedAt) && String(b.addedBy || '') === String(row.addedBy || '') && String(b.text || '').trim() === row.text.slice(0, CAPS.backlogItem).trim();   // both sides trimmed (r1699 (6): a row stored by another road keeps its spaces)
+    const sameAdd = (b) => Number(row.addedAt) > 0 && Number(b.addedAt) === Number(row.addedAt) && String(b.addedBy || '') === String(row.addedBy || '') && String(b.text || '').trim() === row.text.trim();   // both sides trimmed (r1699 (6): a row stored by another road keeps its spaces)
     if (!next.some(sameAdd)) next.push(row);   // a try whose answer was lost, sent again: taken once
   }
   return next;
@@ -595,9 +619,9 @@ class TaskGroupManager {
         t.backlog = (Array.isArray(t.plan) ? t.plan : [])
           .filter((p) => p && p.text && !p.done)
           .map((p) => ({
-            text: String(p.text).slice(0, CAPS.backlogItem),
+            text: String(p.text),   // (whole, as it stood in the store: a bound is asked where words are written)
             status: 'open',
-            ...(typeof p.detail === 'string' && p.detail ? { detail: String(p.detail).slice(0, CAPS.detail) } : {}),
+            ...(typeof p.detail === 'string' && p.detail ? { detail: String(p.detail) } : {}),
             ...(p.addedBy ? { addedBy: String(p.addedBy).slice(0, 120) } : {}),
             ...(Number(p.addedAt) ? { addedAt: Number(p.addedAt) } : {}),
           }));
@@ -3379,7 +3403,7 @@ class TaskGroupManager {
       const id = this._genId(name);
       this._state.tasks[id] = {
         id,
-        title: String(name).slice(0, CAPS.title),
+        title: String(name),
         // Migrated groups become full tasks (user decision 2026-07-05: 把现有的
         // group folders都升级成tasks) — a title-only task behaves like a group
         kind: 'task',
@@ -3646,8 +3670,9 @@ class TaskGroupManager {
 
   create({ title, kind, archived, objective, sessions, ctx, folders, contextDir, color, pattern, injectContext, browserProfileId, browserCap, parents } = {}, { bearer = false, led = null } = {}) {   // `led`: a team's record, from createTeam alone (a body never brings one)
     this._refuseUnread('a new Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
-    const cleanTitle = String(title || '').trim().slice(0, CAPS.title);
+    const cleanTitle = String(title || '').trim();
     if (!cleanTitle) throw new Error('title required');
+    within('title', cleanTitle); if (typeof objective === 'string') within('objective', objective);   // r19123: never cut in silence
     // lane lg-group-parents (the U2 read, 7): a bearer never NAMES a parent; `parents: null` on a create is «none», what a new group has
     // anyway — the update refuses a bearer's null on purpose (clearing a parent can let a descendant out of an ancestor's «除了»)
     if (parents !== undefined && parents !== null && bearer) throw PARENTS_OWNER_ONLY();
@@ -3660,7 +3685,7 @@ class TaskGroupManager {
       kind: KINDS.includes(kind) ? kind : 'task',
       archived: !!archived, // a Task Group (岗位) has NO status — persistent role; only archived
       attention: null,
-      objective: typeof objective === 'string' ? objective.slice(0, CAPS.objective) : '',
+      objective: typeof objective === 'string' ? objective : '',
       backlog: [],
       progress: [],
       sessions: this._named(sanitizeStrArray(sessions, 2000)),   // row B-34bd: each by the name the hub asks by
@@ -3773,11 +3798,19 @@ class TaskGroupManager {
       if (patch.backlog !== undefined) throw Object.assign(new Error('a backlog write is the whole list or one row (backlogRow / backlogAdd), never both — nothing was written'), { code: 'backlog_row_bad' });
       patch = { ...patch, backlog: backlogWithRow(t.backlog, patch) };
     }
+    // r19123: …and no word past its bound, before any field moves. Of a list only what this write changes is asked: a longer one that stands holds nothing up
+    if (patch.title !== undefined) within('title', patch.title);
+    if (patch.objective !== undefined) within('objective', patch.objective);
+    if (patch.attention) within('reason', patch.attention.reason);
+    if (Array.isArray(patch.backlog)) {
+      const stood = new Map((t.backlog || []).map((b) => [b.id, b]));
+      for (const it of patch.backlog) { const b = (it && stood.get(it.id)) || {}; if (it && it.text !== b.text) within('backlogItem', it.text); if (it && typeof it.detail === 'string' && it.detail !== b.detail) within('detail', it.detail); }
+    }
     // row B-34bd: the members written whole — judged before any field moves: whoever the list takes away was taken out by this write, whoever it adds comes back
     const members = patch.sessions !== undefined ? this._named(sanitizeStrArray(patch.sessions, 2000)) : null, membersLeft = members ? this._leftOfWrite(t, members, bearer ? 'agent' : 'person') : null;
     if (patch.archived !== undefined && !patch.archived && t.archived) this._backAsTeam(t, members || (Array.isArray(t.sessions) ? t.sessions : [])); else if (members && !patch.archived) this._oneTeam(t, members);
     if (patch.title !== undefined) {
-      const clean = String(patch.title || '').trim().slice(0, CAPS.title);
+      const clean = String(patch.title || '').trim();
       if (!clean) throw new Error('title required');
       t.title = clean;
     }
@@ -3786,7 +3819,7 @@ class TaskGroupManager {
       t.kind = patch.kind;
     }
     if (patch.archived !== undefined) t.archived = !!patch.archived;
-    if (patch.objective !== undefined) t.objective = String(patch.objective || '').slice(0, CAPS.objective);
+    if (patch.objective !== undefined) t.objective = String(patch.objective || '');
     const before = members && TR.isTeam(t) ? t.sessions || [] : [], out = before.filter((k) => !members.some((x) => sameConversation(x, k)));   // row B-5418: who leaves the team by this write
     if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }
     // lane task-group-context: the table is written whole (`ctx`); the old fields still edit it, as the rows they mean
@@ -3830,14 +3863,14 @@ class TaskGroupManager {
       const normalized = patch.backlog.map((it) => ({
         // stable identity — survives text edits, referenced by CLI/diff/user
         id: (typeof it?.id === 'string' && BACKLOG_ID_RE.test(it.id) && !taken.has(it.id)) ? (taken.add(it.id), it.id) : mintBacklogId(taken),
-        text: String(it?.text || '').slice(0, CAPS.backlogItem),
+        text: String(it?.text || ''),
         status: BACKLOG_STATUSES.includes(it?.status) ? it.status : 'open',
         // closed set high|normal|low — anything else (absent, typo) is 'normal'
         priority: normalizePriority(it?.priority),
         // sessions that CLAIMED the item (reminder + diff-notification targets)
         claimedBy: sanitizeStrArray(it?.claimedBy, 20),
         // optional full context behind the one-liner (same split as Activity)
-        ...(typeof it?.detail === 'string' && it.detail.trim() ? { detail: it.detail.trim().slice(0, CAPS.detail) } : {}),
+        ...(typeof it?.detail === 'string' && it.detail.trim() ? { detail: it.detail.trim() } : {}),
         // attribution: who parked it / who resolved it ('user' = from the UI)
         ...(it?.addedBy ? { addedBy: String(it.addedBy).slice(0, 120) } : {}),
         ...(Number(it?.addedAt) ? { addedAt: Number(it.addedAt) } : {}),
@@ -3848,7 +3881,7 @@ class TaskGroupManager {
     }
     if (patch.attention !== undefined) {
       t.attention = patch.attention
-        ? { reason: String(patch.attention.reason || '').slice(0, CAPS.reason), since: Number(patch.attention.since) || Date.now() }
+        ? { reason: String(patch.attention.reason || ''), since: Number(patch.attention.since) || Date.now() }
         : null;
     }
     // lane lg-group-parents (the U2 read, MAJOR 2): the lineage moves only after every check above that can throw has passed
@@ -4463,9 +4496,10 @@ class TaskGroupManager {
     this._refuseUnread('an activity-log line'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     const t = this.get(id);
     const dataDir = path.dirname(this._file);   // the belt finds the vault from here
-    const clean = belt.maskForSink(String(note || '').trim(), { dataDir, message: true }).slice(0, CAPS.note);   // agent-output-sinks: mask BEFORE it lands
+    within('note', note); if (typeof detail === 'string') within('detail', detail);   // r19123: the words as they were written; the belt's own marks may make a line longer, and it stands so
+    const clean = belt.maskForSink(String(note || '').trim(), { dataDir, message: true });   // agent-output-sinks: mask BEFORE it lands
     if (!clean) throw new Error('note required');
-    const cleanDetail = typeof detail === 'string' && detail.trim() ? belt.maskForSink(detail.trim(), { dataDir, message: true }).slice(0, CAPS.detail) : null;
+    const cleanDetail = typeof detail === 'string' && detail.trim() ? belt.maskForSink(detail.trim(), { dataDir, message: true }) : null;
     const asked = typeof mark === 'string' && PROGRESS_ID_RE.test(mark) ? mark : null, had = asked && t.progress.find((p) => p && p.id === asked);
     if (had && (had.clearedAt || had.note === clean)) return { ...t };
     const taken = new Set((t.progress || []).map((p) => p && p.id).filter(Boolean));
@@ -5018,13 +5052,13 @@ class TaskGroupManager {
         if (bm) {
           const mark = bm[1].toLowerCase();
           const txt = markersOn ? unescapeItemText(bm[4].trim()) : bm[4].trim();
-          backlog.push({ ...(bm[2] ? { id: bm[2] } : {}), text: txt.slice(0, CAPS.backlogItem), status: mark === 'x' ? 'done' : mark === '-' ? 'dropped' : 'open', priority: bm[3] === '!' ? 'high' : bm[3] === '↓' ? 'low' : 'normal' });
+          backlog.push({ ...(bm[2] ? { id: bm[2] } : {}), text: txt, status: mark === 'x' ? 'done' : mark === '-' ? 'dropped' : 'open', priority: bm[3] === '!' ? 'high' : bm[3] === '↓' ? 'low' : 'normal' });
           continue;
         }
         const dm = line.match(/^\s*>\s?(.*)$/);
         if (dm && backlog.length) {
           const it = backlog[backlog.length - 1];
-          it.detail = ((it.detail ? it.detail + '\n' : '') + dm[1]).slice(0, CAPS.detail);
+          it.detail = (it.detail ? it.detail + '\n' : '') + dm[1];
         }
       }
     }
@@ -5042,18 +5076,20 @@ class TaskGroupManager {
         const sm = note.match(/\s*_\(([^)]+)\)_\s*$/);
         if (sm) { session = sm[1]; note = note.slice(0, sm.index).trim(); }
         const at = Date.parse(gm[1].replace(' ', 'T') + 'Z');
-        parsedProgress.push({ at: Number.isNaN(at) ? Date.now() : at, note: note.slice(0, CAPS.note), session });
+        parsedProgress.push({ at: Number.isNaN(at) ? Date.now() : at, note, session });
       }
     }
     const now = Date.now();
     const existing = this._state.tasks[id];
+    const named = fm.title || existing?.title || id, keep = fileKeeps(named); this._cutByFile = keep.cut;   // r19123: what is longer than its bound is cut to it, and said
+    for (const it of backlog) { it.text = keep('backlogItem', it.text, it.id); if (it.detail) it.detail = keep('detail', it.detail, it.id); }
     this._state.tasks[id] = {
       id,
-      title: String(fm.title || existing?.title || id).slice(0, CAPS.title),
+      title: keep('title', named),
       kind: KINDS.includes(fm.kind) ? fm.kind : (existing?.kind || 'task'),
       archived: existing?.archived ?? (String(fm.archived) === 'true'),
       attention: existing?.attention || null,
-      objective: objective.slice(0, CAPS.objective),
+      objective: keep('objective', objective),
       // file wins when it carries a backlog; else keep the store's (an absent
       // section is indistinguishable from an empty one — prefer not to wipe).
       // Ids round-trip via the [B-xxxx] prefix; items matching an existing id
@@ -5078,7 +5114,7 @@ class TaskGroupManager {
       // the file caps at the last 30); otherwise seed from the file.
       progress: (() => {
         // every entry keeps (or gets) its stable P- id — a file-seeded log is minted here
-        const list = this._keepLive(id, existing?.progress?.length ? existing.progress : parsedProgress);
+        const list = this._keepLive(id, existing?.progress?.length ? existing.progress : parsedProgress.map((p) => ({ ...p, note: keep('note', p.note) })));
         const taken = new Set();
         return list.map((p) => ({ ...p, id: (typeof p.id === 'string' && PROGRESS_ID_RE.test(p.id) && !taken.has(p.id)) ? (taken.add(p.id), p.id) : mintProgressId(taken) }));
       })(),
@@ -5113,7 +5149,7 @@ class TaskGroupManager {
     return { version: 1, tasks: Object.values(this._state.tasks), ...(Object.keys(archive).length ? { archive } : {}) };
   }
   /** an imported group's archive months, MERGED into this instance's (B-0248 step 3 (c): the imports settle every owed append first) (by id, a cleared copy wins, time order), one tmp + rename per month */
-  _importArchive(id, months, read = null) {
+  _importArchive(id, months, read = null, keep = fileKeeps(id)) {
     if (!archivableId(id) || !months || typeof months !== 'object') return;
     const have = read instanceof Map ? read : new Map(); // every month read FIRST (strict): one that could not be read refuses the import before any month is written — importBundle hands the months it read for ALL groups (never read twice)
     if (!(read instanceof Map)) for (const [m, text] of Object.entries(months)) if (/^\d{4}-\d{2}$/.test(m) && typeof text === 'string') have.set(m, this._monthEntries(id, m + '.ndjson', { strict: true }));
@@ -5123,7 +5159,7 @@ class TaskGroupManager {
       for (const ln of text.split('\n')) {
         const p = parseLine(ln);
         if (!p || !PROGRESS_ID_RE.test(p.id) || !Number(p.at) || monthOf(p.at) !== m) continue;
-        const e = { id: p.id, at: Number(p.at), note: String(p.note || '').slice(0, CAPS.note), ...(typeof p.detail === 'string' && p.detail && !p.clearedAt ? { detail: p.detail.slice(0, CAPS.detail) } : {}), session: typeof p.session === 'string' ? p.session.slice(0, 200) : null, ...(Number(p.clearedAt) ? { clearedAt: Number(p.clearedAt), clearedBy: String(p.clearedBy || 'owner').slice(0, 200) } : {}) };
+        const e = { id: p.id, at: Number(p.at), note: keep('note', p.note || '', p.id), ...(typeof p.detail === 'string' && p.detail && !p.clearedAt ? { detail: keep('detail', p.detail, p.id) } : {}), session: typeof p.session === 'string' ? p.session.slice(0, 200) : null, ...(Number(p.clearedAt) ? { clearedAt: Number(p.clearedAt), clearedBy: String(p.clearedBy || 'owner').slice(0, 200) } : {}) };
         if (!byId.has(e.id) || (e.clearedAt && !byId.get(e.id).clearedAt)) byId.set(e.id, e);
       }
       const dir = path.join(this._archiveRoot, id), f = path.join(dir, m + '.ndjson');
@@ -5136,6 +5172,8 @@ class TaskGroupManager {
 
   /** the ids of the last import's groups this store did not take (no id of its form): the import's answer tells the person */
   notImported() { return [...(this._notImported || [])]; }
+  /** what the last import cut to its bound (r19123): [{ group, field, id?, chars, max }] — the answer tells the person */
+  cutByFile() { return [...(this._cutByFile || [])]; }
   importBundle(bundle, { bearer = false, log = (m) => console.log(m) } = {}) {
     this._refuseUnread('an import'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     { const no = this._archiveImportCheck(); if (no) throw no; }   // B-0248 step 3 (c), r2292: what the archive is owed is WRITTEN before a group is replaced (else NEITHER place) — its door awaited that (importArchiveSettled, B-574d); checked here at its use (r13005 (2)), or nothing moves, refused by name
@@ -5144,32 +5182,32 @@ class TaskGroupManager {
     const pre = new Map();
     for (const raw of items) { if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !OUTSIDE_ID.test(raw.id) || !archivableId(raw.id)) continue; const months = bundle.archive && bundle.archive[raw.id]; if (!months || typeof months !== 'object') continue; const have = new Map(); for (const [m, text] of Object.entries(months)) if (/^\d{4}-\d{2}$/.test(m) && typeof text === 'string') have.set(m, this._monthEntries(raw.id, m + '.ndjson', { strict: true })); pre.set(raw.id, have); }
     let n = 0;
-    const notTaken = this._notImported = [];
+    const notTaken = this._notImported = [], cut = this._cutByFile = [];
     const late = new Set();   // lane lg-group-parents: the bundle's groups — their edges are judged after the store's own
     for (const raw of items) {
       if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !OUTSIDE_ID.test(raw.id)) { notTaken.push(agentLine((raw && raw.id) || '—', 80)); continue; }   // row B-96a4: said by name (notImported), never dropped in silence
       const stood = this._has(raw.id) && TR.isTeam(this._state.tasks[raw.id]) ? this._state.tasks[raw.id].led : null;   // row B-5418: a team that stands here is a person's to bring back, never an agent's, and an agent makes none by a bundle
       if (bearer && stood) { log(`[task-groups] import: ${raw.id} is a team that stands here; it stays as it is`); continue; }
-      const now = Date.now();
-      { const rd = pre.get(raw.id); pre.delete(raw.id); this._importArchive(raw.id, bundle.archive && bundle.archive[raw.id], rd); }   // taken ONCE: the same id twice reads again after the first wrote
+      const now = Date.now(), named = raw.title || raw.id, keep = fileKeeps(named); keep.cut = cut;
+      { const rd = pre.get(raw.id); pre.delete(raw.id); this._importArchive(raw.id, bundle.archive && bundle.archive[raw.id], rd, keep); }   // taken ONCE: the same id twice reads again after the first wrote
       this._legacy.delete(raw.id);   // the imported record is whole — no held old fields of a replaced one
       this._state.tasks[raw.id] = {
         id: raw.id,
-        title: String(raw.title || raw.id).slice(0, CAPS.title),
+        title: keep('title', named),
         kind: KINDS.includes(raw.kind) ? raw.kind : 'task',
         archived: !!raw.archived,
         attention: raw.attention && typeof raw.attention === 'object'
-          ? { reason: String(raw.attention.reason || '').slice(0, CAPS.reason), since: Number(raw.attention.since) || now } : null,
-        objective: typeof raw.objective === 'string' ? raw.objective.slice(0, CAPS.objective) : '',
+          ? { reason: keep('reason', raw.attention.reason || ''), since: Number(raw.attention.since) || now } : null,
+        objective: typeof raw.objective === 'string' ? keep('objective', raw.objective) : '',
         backlog: (() => {
           const taken = new Set();
           return Array.isArray(raw.backlog) ? raw.backlog.map((it) => ({
             id: (typeof it?.id === 'string' && BACKLOG_ID_RE.test(it.id) && !taken.has(it.id)) ? (taken.add(it.id), it.id) : mintBacklogId(taken),
-            text: String(it?.text || '').slice(0, CAPS.backlogItem),
+            text: keep('backlogItem', it?.text || '', it?.id),
             status: BACKLOG_STATUSES.includes(it?.status) ? it.status : 'open',
             priority: normalizePriority(it?.priority),
             claimedBy: sanitizeStrArray(it?.claimedBy, 20),
-            ...(typeof it?.detail === 'string' && it.detail ? { detail: it.detail.slice(0, CAPS.detail) } : {}),
+            ...(typeof it?.detail === 'string' && it.detail ? { detail: keep('detail', it.detail, it?.id) } : {}),
             ...(it?.addedBy ? { addedBy: String(it.addedBy).slice(0, 120) } : {}),
             ...(Number(it?.addedAt) ? { addedAt: Number(it.addedAt) } : {}),
             ...(it?.resolvedBy ? { resolvedBy: String(it.resolvedBy).slice(0, 120) } : {}),
@@ -5184,7 +5222,8 @@ class TaskGroupManager {
           const taken = new Set();
           return Array.isArray(raw.progress) ? this._keepLive(raw.id, raw.progress.map((p) => ({
             id: (typeof p?.id === 'string' && PROGRESS_ID_RE.test(p.id) && !taken.has(p.id)) ? (taken.add(p.id), p.id) : mintProgressId(taken),
-            at: Number(p?.at) || now, note: String(p?.note || '').slice(0, CAPS.note), session: typeof p?.session === 'string' ? p.session.slice(0, 200) : null,
+            at: Number(p?.at) || now, note: keep('note', p?.note || '', p?.id), ...(typeof p?.detail === 'string' && p.detail && !Number(p.clearedAt) ? { detail: keep('detail', p.detail, p.id) } : {}),   // (its detail too: a backup brought the lines back without them)
+            session: typeof p?.session === 'string' ? p.session.slice(0, 200) : null,
             ...(Number(p?.clearedAt) ? { clearedAt: Number(p.clearedAt), clearedBy: String(p?.clearedBy || 'owner').slice(0, 200) } : {}),
           }))) : [];
         })(),
@@ -5220,4 +5259,4 @@ class TaskGroupManager {
 }
 
 // B-31d7: the item's line + detail caps, for the route that REFUSES past them before a write (never a silent clip)
-module.exports = { landingAnswerOf, TaskGroupManager, IMPORT_PART, IMPORT_BUSY, PARENT_REFUSALS, RIGHTS_REFUSALS, BACKLOG_REFUSALS, backlogWithRow, oldPageAdd, MEMBER_RESULTS_MAX, DECIDE_BOUND_MS, BACKLOG_PRIORITIES, BACKLOG_CAPS: Object.freeze({ text: CAPS.backlogItem, detail: CAPS.detail }), CHANNELS_SECTION_LINES };
+module.exports = { landingAnswerOf, TaskGroupManager, IMPORT_PART, IMPORT_BUSY, PARENT_REFUSALS, RIGHTS_REFUSALS, BACKLOG_REFUSALS, backlogWithRow, oldPageAdd, tooLongOf, MEMBER_RESULTS_MAX, DECIDE_BOUND_MS, BACKLOG_PRIORITIES, BACKLOG_CAPS: Object.freeze({ text: CAPS.backlogItem, detail: CAPS.detail }), CHANNELS_SECTION_LINES };

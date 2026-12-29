@@ -314,9 +314,10 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   const onDisk = (res, body, notYet = null) => { if (typeof tasks.persisted !== 'function') { res.json(body); return; } tasks.persisted((saved) => { try { require('../store-writer.js').identityAtExit(res); const a = require('../task-groups.js').landingAnswerOf(tasks, saved, body, notYet); if (a.status !== 200) res.status(a.status); res.json(a.body); } catch { } }); };
   // row B-5418: what is refused of a team (src/team-record.js REFUSALS), on every road here: by its code, with the team's id. What only a person does is 403, what stands in the way 409
   const teamRefused = (res, e) => { if (!e || !Object.prototype.hasOwnProperty.call(require('../team-record.js').REFUSALS, String(e.code))) return false; res.status(/_by_person_only$/.test(e.code) ? 403 : 409).json({ error: e.message, code: e.code, ...(e.teamId ? { teamId: e.teamId } : {}), ...(e.members ? { members: e.members } : {}) }); return true; };
+  const { tooLongOf } = require('../task-groups.js');   // r19123: words past their bound are refused by name: the bound and the length ride in the answer
   app.post('/api/tasks', (req, res) => {
     try { onDisk(res, { success: true, task: tasks.create(req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }) }); }
-    catch (e) { if (teamRefused(res, e)) return; res.status(e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(require('../task-groups.js').PARENT_REFUSALS.includes(e.code) ? { code: e.code } : {}) }); }
+    catch (e) { if (teamRefused(res, e)) return; res.status(e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(require('../task-groups.js').PARENT_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...tooLongOf(e) }); }
   });
   app.patch('/api/tasks/:id', (req, res) => {
     // B-0248 step 3 (r1436, the lost claim): a page's backlog change is ONE ROW (backlogRow / backlogAdd, src/task-groups.js backlogWithRow) —
@@ -327,7 +328,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     // and answers 200) tells the person so and keeps what was typed
     const rowWrite = !!(req.body && (req.body.backlogRow !== undefined || req.body.backlogAdd !== undefined));
     try { onDisk(res, { success: true, task: tasks.update(req.params.id, req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }), ...(rowWrite ? { backlogRows: 1 } : {}) }); }
-    catch (e) { if (teamRefused(res, e)) return; res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' ? 409 : e.code === 'taken_out' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || e.code === 'taken_out' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
+    catch (e) { if (teamRefused(res, e)) return; res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' ? 409 : e.code === 'taken_out' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || e.code === 'taken_out' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...tooLongOf(e), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
   });
   // row B-96a4: what a delete would take with it — read at the press of «Delete Task Group», since the codes' list is on no page. Kinds and
   // counts only ({kinds:{browser:2, …}, leftOut:n} + above / childGroups, may-use-model groupRightsCount); a store that cannot be read ⇒
@@ -396,7 +397,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   });
   app.post('/api/tasks/:id/progress', (req, res) => {
     try { if (require('../write-origin.js').pressBearer(req.headers)) tasks.notByAgent(req.params.id); onDisk(res, { success: true, task: tasks.addProgress(req.params.id, req.body || {}) }); }
-    catch (e) { if (teamRefused(res, e)) return; res.status(e.message === 'task not found' ? 404 : 400).json({ error: e.message }); }
+    catch (e) { if (teamRefused(res, e)) return; res.status(e.message === 'task not found' ? 404 : 400).json({ error: e.message, ...tooLongOf(e) }); }
   });
   // OLDER ACTIVITY (2.369.204): one page of a group's Activity log older than ?before=<ms> (≤ ?limit=200) — the live
   // list, then data/task-groups-archive/ — for the Task log window's scroll. The owner (cookie); an agent's token reads
@@ -445,7 +446,8 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
           if (turn.stopped) return undefined;
           let task; try { task = tasks.importFromFile(req.body?.path, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }); } catch (e) { return refuse(e); }
           turn.applied = true; appliedNow = [String((task && task.title) || 'the imported Task Group')];   // its name as a person reads it, never an id
-          const body = { success: true, task };
+          const cut = tasks.cutByFile ? tasks.cutByFile() : [];   // r19123: what the file held past its bound
+          const body = { success: true, task, ...(cut.length ? { cutByFile: cut.slice(0, 20), cutByFileCount: cut.length } : {}) };
           if (typeof tasks.persisted !== 'function') { exitSafe(res); res.json(body); return undefined; }
           tasks.persisted((saved) => {
             if (turn.stopped) return;   // answered at the exit's start (what it applied)

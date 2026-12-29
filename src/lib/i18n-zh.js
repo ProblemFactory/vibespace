@@ -21269,4 +21269,6 @@ export default {
   "Write to Claude Code…": "给 Claude Code 写消息…",
   "Yes, and accept edits for this conversation": "同意，并在这个对话里自动接受修改",
   "Yes, and ask before each change": "同意，每次修改前都先问我",
+  "Too long by {over}: at most {max} characters here. Nothing was sent; what you wrote stays in its box": "长了 {over} 个字：这里最多 {max} 个字。没有发出，你写的内容还在框里",
+  "Longer in the file than a Task Group holds, and cut ({n}): {list}": "文件里有 {n} 处文字超过任务组能保存的长度，已截断：{list}",
 };

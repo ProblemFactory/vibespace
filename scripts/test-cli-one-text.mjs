@@ -540,7 +540,7 @@ console.log('§7 the wiring: routes count, the copy ships, the words are taught'
 {
   const routes = read('src/agent-routes.js'), status = read('src/agent-routes/status.js');
   ok(verdictOf(/nextTurn: msgNames\(r\.later\), \.\.\.\(r\.message && typeof r\.message\.text === 'string' \? \{ chars: cliText\.chars\(r\.message\.text\) \} : \{\}\)/.test(routes)), 'msg send / dispatch answer chars = the STORED message, counted (msgSendAnswer)');
-  ok(verdictOf(/\{ chars: cliText\.chars\(kept\.note\), \.\.\.\(kept\.detail \? \{ detailChars: cliText\.chars\(kept\.detail\) \}/.test(routes)), 'task progress answers the KEPT note\'s count (a note past 2000 is cut — now visible)');
+  ok(verdictOf(/\{ chars: cliText\.chars\(kept\.note\), \.\.\.\(kept\.detail \? \{ detailChars: cliText\.chars\(kept\.detail\) \}/.test(routes)), 'task progress answers the KEPT note\'s count (a note past 2000 is refused: r19123)');
   ok(verdictOf(/\{ chars: cliText\.chars\(acted\.text\)/.test(routes)), 'task backlog add / edit answer the stored item\'s count');
   ok((routes.match(/r\.chars = cliText\.chars\(b\.text\)/g) || []).length === 2 && gateOf(/r\.chars = cliText\.chars\(b\.why\)/.test(routes)) && verdictOf(/\.\.\.r, chars: cliText\.chars\(b\.text\)/.test(routes)), 'channels reply / compose (+ --caller) / request answer chars');
   ok(verdictOf(/chars: cliText\.chars\(item\.text\)/.test(status)), 'ask answers the stored question\'s count (a question past 500 is cut — now visible)');
