@@ -3137,7 +3137,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
    * made 0700 under ~/.agent-browser/ (the CLI's own root, so `agent-browser
    * profiles` lists it too); an adopted directory keeps its path.
    */
-  function createProfile(input = {}, { owner = null, dir = null, legacy = false, createdBy = null, use = null, knownKeys = null, by = 'user', builds = null, engine = null, id: mintedId = null, clonedFrom = null, signinOffSince = null, follows = false, languageTold = false, environment = null, engineFrom = null } = {}) {
+  function createProfile(input = {}, { owner = null, dir = null, legacy = false, createdBy = null, use = null, knownKeys = null, by = 'user', builds = null, engine = null, id: mintedId = null, clonedFrom = null, signinOffSince = null, follows = false, languageTold = false, environment = null, engineFrom = null, engineKey = null } = {}) {
     refuseIfHeld('creating a profile');   // the B-f276 remainder: refused by name while the registry is held (nothing minted, nothing written)
     ensureLoaded();
     const v = B.validateProfileInput(input, { existing: named(), control, mediation: mediationOn() });
@@ -3167,7 +3167,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     if (!dir && d) { try { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); } catch (e) { throw namedError('dir_unwritable', `cannot create the profile directory ${d}: ${e.message}`); } }
     const { ownsDir, ...fields } = v.value;
     const rec = B.newProfileRecord({ id, ...fields, dir: d, owner, legacy, now: now(), createdBy, followsServer: !legacy && (dir == null || follows === true) && leavesHere({ provider: v.value.provider, host: v.value.host }) });   // row B-1c15: (asked with its proxy at each start: one that gets a proxy goes by that). A folder with logins of its own is no new profile: a copy goes on as its source, one that is taken in as the conversation's browser it was (adoptDirectory); one that nobody knows is told nothing
-    if (engineFrom) ownEngineOnto(rec, engineFrom, engineFrom.owner.id);   // row B-e523 (主开发 r18977): the folder of a conversation's own browser goes on with the engine that wrote it
+    if (engineFrom || engineKey) ownEngineOnto(rec, engineFrom, engineKey || engineFrom.owner.id);   // row B-e523 (主开发 r18977): the folder of a conversation's own browser goes on with the engine that wrote it
     if (languageTold === true) rec.languageTold = true; if (environment) rec.environment = environment;   // …a browser that was told a language may go on with it: this machine's own is said then
     rec.agentUsedAt = Number(rec.createdAt) || now();   // 主开发 r15012: a profile CREATED here is stamped by its creation (E's clock never starts unknown for it)
     if (typeof signinOffSince === 'string' && signinOffSince) rec.signinOffSince = signinOffSince;   // r13425 (2): a copy's stamp, in the same write as its record
@@ -3834,7 +3834,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     { const o = folderOwner(dir); if (o === 'another' || o === 'unreadable') return { profile: null, created: false, why: o === 'another' ? `${dir} is a browser profile of another VibeSpace, which uses this computer as a paired machine` : `${dir} says whose browser profile it is, and that could not be read` }; }
     // row B-1c15: a conversation's own browser had this folder (its agent takes in the one it keeps): the record of that browser is no profile, one is made here, and it goes on as that browser did. A folder that no record names is told nothing
     const was = legacy ? null : reg.profiles.find((x) => isEph(x) && here(x));
-    const p = createProfile({ label }, { owner, dir, legacy, createdBy, ...(was ? { ...handedOn(was), engineFrom: was } : {}) });
+    const p = createProfile({ label }, { owner, dir, legacy, createdBy, ...(was ? { ...handedOn(was), engineFrom: was } : { engineKey: legacy ? null : keptKeyOf(dir) }) });
     return { profile: p, created: true };
   }
   // ── lane browser-profile-clone (B-9669, the owner 2026-10-08): NEW PROFILE… COPIED FROM a named profile on the same machine.
@@ -7161,7 +7161,9 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     const text = BB.olderStartText({ label: p.label, name: engineNameFor(p, c), ...o });
     if (!isEph(p)) { if (!switching.has(p.id) && profile(p.id) === p && BB.sameChoice(c, p.browser)) noteBuildMissing(p, c || { kind: 'default' }, { code: 'browser_engine_older', error: text, ...o }, engine); const words = `${text}; choose version ${o.wrote} or newer for it: Change build… on its row in the Agent browser panel`; throw Object.assign(fail ? fail('browser_engine_older', words) : namedError('browser_engine_older', words), { wrote: o.wrote, major: o.major }); }
     // another engine is the way out where it can open that folder, as it is now; else only an emptied one starts
-    const want = defaultEngineNow().value, other = own ? 'default' : want === 'default' ? null : want, there = own ? await chromeFor(p, null, o.wrote) : other ? await engineFor(await installs.api.engineSoon(ENG.choiceOfDefault(other).id), o.wrote) : null, way = there && (own ? there.major : ENG.majorOfVersion(there.measuredVersion || there.version)) >= o.wrote ? other : null;
+    const want = defaultEngineNow().value, other = own ? 'default' : want === 'default' ? null : want, soon = !own && other ? await installs.api.engineSoon(ENG.choiceOfDefault(other).id) : null;
+    if (soon && soon.code === ENG.RESTARTS) throw Object.assign(namedError(ENG.RESTARTS, `${text}; ${soon.error}`), { wrote: o.wrote, major: o.major });   // (主开发 r19169: the engine that may open it starts again just now. Nothing is marked, so its row offers no press that empties the folder; the next command asks that engine again)
+    const there = own ? await chromeFor(p, null, o.wrote) : soon ? await engineFor(soon, o.wrote) : null, way = there && (own ? there.major : ENG.majorOfVersion(there.measuredVersion || there.version)) >= o.wrote ? other : null;
     throw namedError('browser_engine_older', text + ENG.ownRowDoor(`${way ? `Use ${engineNameFor(null, ENG.choiceOfDefault(way))}` : `Start empty on ${engineNameFor(p, c)}`}…`), { wrote: o.wrote, major: o.major, way });
   }
   /** A PROGRAM'S VERSION: a downloaded build says it by its folder's name, any other file by itself. What a file said holds for ten minutes and no longer: behind a launcher (a snap, a script on the PATH or in the person's driver
@@ -7218,6 +7220,8 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     const e = f && f.was && f.was.failed ? f.was.browser : f && f.browser;   // (one that it was moved to and that did not come up has not made this folder)
     if (e) rec.browser = { ...e }; if (e && f.name && f.name.id === e.id) rec.engineName = { ...f.name }; if (f && f.major) rec.lastChromiumMajor = f.major;
   }
+  /** the conversation whose own browser's folder this is, as it is kept: its record can be gone, and what was noted beside the folder is there (主开发 r19169) → its key, or null */
+  function keptKeyOf(dir) { try { const ks = keptStore(), key = path.basename(String(dir)); return ks && ks.has(key) && (path.resolve(String(dir)) === ks.dirOf(key) || F.sameRealDir(ks.dirOf(key), dir) === true) ? key : null; } catch { return null; } }
   /** …and given back to the record that its next command makes → was anything noted? */
   function ownKeptBack(p) { const ks = keptStore(); if (!ks || typeof ks.engineOf !== 'function' || !B.isBrowserKey(p.owner.id)) return false; try { return BB.ownEngineBack(p, ks.engineOf(p.owner.id)); } catch { return false; } }
   /** row B-e523: A START OF A CONVERSATION's OWN BROWSER FROM ITS FIRST LOOK TO ITS END. Meanwhile it runs already, to a press; a failure that is its engine's own is noted against the move it had */

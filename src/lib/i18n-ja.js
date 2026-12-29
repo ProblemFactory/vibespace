@@ -18117,6 +18117,7 @@ export default {
   "That browser engine plugin is not running on this computer — turn it on in the Plugins list, then try again.": "そのブラウザエンジンのプラグインはこのコンピューターで動いていません — プラグイン一覧でオンにしてから、もう一度試してください。",
   "That browser engine plugin is not running on this computer.": "そのブラウザエンジンのプラグインはこのコンピューターで動いていません。",
   "That engine's plugin did not answer — restart the plugin, then try again.": "そのエンジンのプラグインが応答しませんでした — プラグインを再起動してから、もう一度試してください。",
+  "That engine's plugin is starting again just now — try again in a few seconds.": "そのエンジンのプラグインは再起動中です — 数秒後にもう一度試してください。",
   "The LLM plugin stopped: the model refused the request shape (HTTP 400). Change the judging model in the plugin’s settings, or the key on its Integrations card.": "LLM プラグインを停止しました：モデルがこのリクエスト形式を拒否しました（HTTP 400）。プラグインの設定で判定モデルを、または連携カードでキーを変えてください。",
   "The LLM plugin stopped: the provider says the plan does not allow this model (HTTP 402). Change the judging model in the plugin’s settings, or the key on its Integrations card.": "LLM プラグインを停止しました：プロバイダーによると、今のプランではこのモデルを使えません（HTTP 402）。プラグインの設定で判定モデルを、または連携カードでキーを変えてください。",
   "The action trace is off.": "操作記録はオフです。",

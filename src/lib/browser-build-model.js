@@ -458,6 +458,7 @@ export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r
     case 'browser_engine_not_executable': return t(i18nKey("That engine's kernel can't be run."));
     case 'browser_engine_protocol': return t(i18nKey('That engine speaks another version of the engine protocol — update the plugin or VibeSpace.'));
     case 'browser_engine_unanswered': return t(i18nKey("That engine's plugin did not answer — restart the plugin, then try again."));
+    case 'engine_plugin_restarting': return t(i18nKey("That engine's plugin is starting again just now — try again in a few seconds."));   // row B-e523: ENG.RESTARTS, on its own list there (no fault of the engine)
     case 'browser_engine_env': return t(i18nKey('That engine asked to set environment variables VibeSpace does not allow.'));
     // B-9584 U2a: a profile's own environment on an engine
     case 'browser_engine_environment_unread': return t(i18nKey("This browser engine does not say it reads a profile's time zone, language and location — update the browser plugin. The start is refused so the browser never runs in another time zone than the profile says."));

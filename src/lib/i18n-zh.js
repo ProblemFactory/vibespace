@@ -18118,6 +18118,7 @@ export default {
   "That browser engine plugin is not running on this computer — turn it on in the Plugins list, then try again.": "这个浏览器引擎插件没有在本机运行——在插件列表里打开它，再试一次。",
   "That browser engine plugin is not running on this computer.": "这个浏览器引擎插件没有在本机运行。",
   "That engine's plugin did not answer — restart the plugin, then try again.": "这个引擎的插件没有回应——重启插件后再试一次。",
+  "That engine's plugin is starting again just now — try again in a few seconds.": "这个引擎的插件正在重新启动——过几秒再试一次。",
   "The LLM plugin stopped: the model refused the request shape (HTTP 400). Change the judging model in the plugin’s settings, or the key on its Integrations card.": "LLM 插件已停：模型拒绝了这种请求格式（HTTP 400）。请在插件设置里更换判断模型，或在它的集成卡片上更换钥匙。",
   "The LLM plugin stopped: the provider says the plan does not allow this model (HTTP 402). Change the judging model in the plugin’s settings, or the key on its Integrations card.": "LLM 插件已停：提供方说当前套餐不支持这个模型（HTTP 402）。请在插件设置里更换判断模型，或在它的集成卡片上更换钥匙。",
   "The action trace is off.": "操作记录已关闭。",
