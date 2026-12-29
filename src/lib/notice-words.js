@@ -202,6 +202,7 @@ function wrapperFactWords(s, t, tc, backend) {
     case 'agy-refused-a-line': return t('Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.');
     case 'agy-says': return t('Antigravity says: «{words}»', { words: x('words') });
     case 'acp-pick': return pickedWords(backend, s, t, tc);
+    case 'acp-own-word': return t('This is {name} {version}. From {since} on it can keep other programs of its machine out of this conversation: update it there.', { name: x('name'), version: x('version'), since: x('since') });
     case 'acp-effort-kept': return t('Effort unchanged (the agent keeps its current thought level; ACP has no "default" value to reset to).');
     default: return null;
   }

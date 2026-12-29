@@ -20341,6 +20341,7 @@ export default {
   "Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.": "Antigravity がこのセッションを終了しました（終了コード 2）。実行中のセッションでは受け取らないメッセージ（スラッシュコマンドか制御メッセージ）をストリームが拒否しました。会話を再開すると続けられます。",
   "Antigravity says: «{words}»": "Antigravity の表示：«{words}»",
   "Effort unchanged (the agent keeps its current thought level; ACP has no \"default\" value to reset to).": "推論強度は変わっていません（エージェントは今の思考レベルを保ちます。ACP には戻す先の「既定」の値がありません）。",
+  "This is {name} {version}. From {since} on it can keep other programs of its machine out of this conversation: update it there.": "これは {name} {version} です。{since} 以降では、同じマシンのほかのプログラムがこの会話に入れないようにできます。そのマシンで更新してください。",
   "What names another mode in the default extra args is left out ({args}).": "「既定の追加引数」のうち、別のモードを指定する部分は外されます（{args}）。",
   "A message that already waits runs in the mode it was sent in, or a narrower one.": "待機中のメッセージは送信時のモード、またはより狭い権限のモードで実行されます。",
   "A message that already waits runs with the model it was sent with.": "待機中のメッセージは送信時のモデルで実行されます。",

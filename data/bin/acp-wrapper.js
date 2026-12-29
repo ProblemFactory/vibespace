@@ -1159,8 +1159,7 @@ async function startWithoutWord() {
   try { old.stdin.end(); } catch { }
   const slow = [setTimeout(() => { try { old.kill(); } catch { } }, 3000), setTimeout(() => { try { old.kill('SIGKILL'); } catch { } }, 6000)];
   await gone; slow.forEach(clearTimeout);
-  lineBufB = Buffer.alloc(0);
-  startChild();
+  lineBufB = Buffer.alloc(0); startChild();
 }
 
 function startChild() {
@@ -1211,8 +1210,9 @@ async function setupSession() {
   }, 60000);
   let init = await hello();
   if (beforeWord(init?.agentInfo?.version)) {
+    const is = { name: String(init.agentInfo.name || HARNESS).slice(0, 60), version: String(init.agentInfo.version).slice(0, 40), since: process.env.ACP_WEBUI_OWN_WORD_SINCE };
     if (wordGiven) { await startWithoutWord(); init = await hello(); }
-    notice('info', `This is ${init?.agentInfo?.name || cmd} ${init?.agentInfo?.version || ''}. From ${process.env.ACP_WEBUI_OWN_WORD_SINCE} on it can keep other programs of its machine out of this conversation: update it there.`, 'own-word-old');
+    notice('info', `This is ${is.name} ${is.version}. From ${is.since} on it can keep other programs of its machine out of this conversation: update it there.`, 'own-word-old', { says: { code: 'acp-own-word', ...is } });
   }
   meta.acp = {
     agentInfo: init?.agentInfo || null,

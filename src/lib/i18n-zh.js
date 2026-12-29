@@ -20342,6 +20342,7 @@ export default {
   "Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.": "Antigravity 结束了这次会话（退出码 2）：它的数据流拒绝了一条运行中的会话不接收的消息（斜杠命令或控制消息）。恢复这个对话即可继续。",
   "Antigravity says: «{words}»": "Antigravity 说：«{words}»",
   "Effort unchanged (the agent keeps its current thought level; ACP has no \"default\" value to reset to).": "推理强度没有改变（agent 保持现在的思考程度；ACP 没有可以恢复成的“默认”值）。",
+  "This is {name} {version}. From {since} on it can keep other programs of its machine out of this conversation: update it there.": "这是 {name} {version}。从 {since} 起，它可以让同一台机器上的其他程序无法进入这个对话：请在那台机器上更新它。",
   "What names another mode in the default extra args is left out ({args}).": "“默认附加参数”里指定其他模式的部分不会带上（{args}）。",
   "A message that already waits runs in the mode it was sent in, or a narrower one.": "已在等待的消息按发送时的模式运行，或以更窄的模式运行。",
   "A message that already waits runs with the model it was sent with.": "已在等待的消息用发送时的模型运行。",

@@ -58,7 +58,7 @@ const one = async (file, { at = '1.19.6', speaks = true, env = {} } = {}) => {
   for (let i = 0; i < 100 && !(text('w.json').includes('ses_1') || !opened); i++) await new Promise((r) => setTimeout(r, 10));   // its file is written a moment later
   w.kill('SIGKILL'); await gone;
   const wrote = out + fs.readdirSync(d).filter((f) => f !== 'starts' && f !== 'ends').map(text).join('\n');
-  return { opened, stranger, starts: starts.length, ended, long: String(last.word || '').length, is: sha(last.word), kept: starts.some((s) => s.word && wrote.includes(s.word)), mark: last.mark, said: recs().filter((r) => r.noticeKind === 'own-word-old').map((r) => r.text), why: opened ? '' : recs().filter((r) => r.kind === 'notice').map((r) => r.text).join(' · ') };
+  return { opened, stranger, starts: starts.length, ended, long: String(last.word || '').length, is: sha(last.word), kept: starts.some((s) => s.word && wrote.includes(s.word)), mark: last.mark, said: recs().filter((r) => r.noticeKind === 'own-word-old').map((r) => r.text), facts: recs().find((r) => r.noticeKind === 'own-word-old')?.says, why: opened ? '' : recs().filter((r) => r.kind === 'notice').map((r) => r.text).join(' · ') };
 };
 
 ok(show(NAMES.ACP_WEBUI_OWN_WORD.split(' ')) === show(OC.adapterConfig({}).ownWord.names) && NAMES.ACP_WEBUI_OWN_WORD_SINCE === '1.14.34' && !('ACP_WEBUI_OWN_WORD' in told('terminal')), 'a chat of this program is told under which names it reads its word, and from which version on; its terminal opens no server and is told none');
@@ -76,7 +76,7 @@ ok(!a.kept && !b.kept && !old.kept, 'that word is in nothing the wrapper writes:
 ok(two.opened && two.stranger === 401, `the next generation of the program reads it as well (2.7.0): ${two.stranger}`, show(two));
 ok(edge.opened && edge.stranger === 401 && edge.starts === 1 && !edge.said.length, 'the first version that speaks with its own server under a word is given one', show(edge));
 ok(old.opened && old.starts === 2 && old.ended === 1 && old.stranger === 200 && old.said.length === 1 && !oldRed.opened, `the version before it could not open a conversation under a word (RED: ${oldRed.why}): it is started once more as it always was, the first one gone before, and the chat says so once`, show({ old, oldRed }));
-ok(/^This is OpenCode 1\.14\.33\. From 1\.14\.34 on /.test(old.said[0] || ''), `…in these words: ${old.said[0]}`);
+ok(/^This is OpenCode 1\.14\.33\. From 1\.14\.34 on /.test(old.said[0] || '') && show(old.facts) === show({ code: 'acp-own-word', name: 'OpenCode', version: '1.14.33', since: '1.14.34' }), `…in these words, with the facts by which the page says it in the reader's language: ${old.said[0]}`, show(old.facts));
 ok(before.opened && before.starts === 2 && before.said.length === 1, 'versions are compared as numbers: 1.9.99 is older too', show(before));
 ok(unnamed.opened && unnamed.stranger === 401 && zero.opened && zero.stranger === 401 && !unnamed.said.length && !zero.said.length, 'a build that names no version, or 0.0.0, is taken for a new one', show({ unnamed, zero }));
 ok(mine.is === sha('theirs-1') && mineRed.is !== sha('theirs-1'), 'a word that the person set stands; RED (not looked at): another one takes its place', show({ mine, mineRed }));
