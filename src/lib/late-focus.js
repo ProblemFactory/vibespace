@@ -206,6 +206,12 @@ export function typedWindow(wm) {
 /** …and the caret is back in that field, where what the page laid took it away and nothing else has it since */
 export function caretBack(field) { const at = document.activeElement; if (field.isConnected !== false && (!at || at === document.body)) field.focus({ preventScroll: true }); }
 
+/** A HEIGHT THAT IS ONLY LENT (主开发 r19159 / r19284). What comes from elsewhere is put behind the window a person types in, on this page alone. Its own height is what every save says of it, or the last save would be
+ *  the stack of the other page and of the next reload; the person's own act on it (the front, a drag: window.js gives it a new height) ends the loan by itself, and so does a desktop that is left */
+export const ownHeight = (el) => { const z = parseInt(el.style.zIndex) || 0; return el._lent && el._lent.as === z ? el._lent.z : z; };
+export const lendHeight = (el, as) => { el._lent = { z: ownHeight(el), as }; el.style.zIndex = as; };
+export const heightBack = (el) => { if (el && el._lent) { el.style.zIndex = ownHeight(el); el._lent = null; } };
+
 export function mayTakeKeys({ win = null, since = PAGE_START } = {}) {
   try { if (lateFocusVerdict(document.querySelectorAll(DIALOG_ROOTS), document.activeElement, win && win.content) !== 'take') return false; } catch { return false; }
   // a press INTO an embedded page (the browser window, a plugin's panel, a viewer) is never stamped by the page's listeners: the keys

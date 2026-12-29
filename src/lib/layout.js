@@ -11,7 +11,7 @@ import { wordlessTitleOf } from '../record-clear.js'; // PURE: the title a layou
 import { chainSyncKey, ratioDiffers, heldRatio, releaseRatio, withoutMembers, restoreVerdict } from './chain-layout.js'; // agent browser P7 (§4.6): the sync key carries the layout; the ratio applies in place (unless a local divider drag holds it — v2 verify r1 ①)
 import { writerClass, deferKey, deferKeysOf, releaseNext, noteApplied, recordStamp, behindStamp, noteStamp } from './layout-model.js'; // B-4767: the deferred records — one slot per desktop AND writer class, released in arrival order (PURE)
 import { personDialogOf } from './form-yield.js';
-import { pressedNow, typedWindow, caretBack } from './late-focus.js'; // 主开发 r18941: a window that a person's own press makes is never handed back; r19159: the one a person types in stays in front
+import { pressedNow, typedWindow, caretBack, lendHeight, ownHeight } from './late-focus.js'; // 主开发 r18941: a window that a person's own press makes is never handed back; r19159: the one a person types in stays in front
 import { conversationOf, hostOf, sessionOf, liveSessionOf } from './desktop-record.js'; // PURE (lane layout-stopped-window): the conversation a session entry names — a placeholder's door
 import { noteStoppedRows, stoppedWhyFor, stoppedReasonFor, stoppedByPoolFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a kept stopped session says why — the tile, the resume-all offer
 import { resumePaced, unknownRowOf } from './resume-pacer.js'; // lane resume-all-paced (L1): a bulk resume never floods the hub — one create in flight
@@ -1346,15 +1346,16 @@ class LayoutManager {
   /** THE WINDOW A PERSON IS TYPING IN STAYS IN FRONT OF WHAT COMES FROM ELSEWHERE (主开发 r19159). On a wide page a window that another device opens takes the front, and one that a person raises there is raised here:
    *  right where nobody types, but it came to lie over the very box. `_typed`: that window, what stands in front, and what lay above it before (`coming`: the one that is being made now), or null; a phone
    *  shows one window and has its own road (_createRemoteWindow). `_typedStays`, behind the record or the slow opener: what came lies right behind it, and the caret is back where the page took it away (a
-   *  group that formed around that window moves its content). Told to nobody but for the front: two people who type would raise their windows on each other's page for ever */
+   *  group that formed around that window moves its content). TOLD TO NOBODY: a record only raises, and two people who type would raise their windows on each other's page for ever. So the front comes back at
+   *  the height it had (`heights`), and what lies lower here is saved at its own (`lendHeight`): the next save says nothing of either (r19284) */
   _typed(coming = null) {
     const wm = this.app.wm, typed = this.app.isMobile ? null : typedWindow(wm); if (!typed) return null;
-    return { ...typed, front: wm.activeWindowId, above: new Set(this._above(typed.win).filter((w) => w !== coming)) };
+    return { ...typed, front: wm.activeWindowId, above: new Set(this._above(typed.win).filter((w) => w !== coming)), heights: [typed.win, wm.windows.get(wm.activeWindowId)].filter(Boolean).map((w) => [frameOf(w), zOf(w)]) };
   }
-  _typedStays({ win, field, front, above }) {
+  _typedStays({ win, field, front, above, heights }) {
     const wm = this.app.wm; if (wm.windows.get(win.id) !== win || win.isMinimized || win._hiddenByDesktop) return;
-    if (wm.activeWindowId !== front && wm.windows.has(front)) wm.focusWindow(front);
-    for (const w of this._above(win)) if (!above.has(w)) frameOf(w).style.zIndex = zOf(win) - 1;
+    if (wm.activeWindowId !== front && wm.windows.has(front)) { wm.focusWindow(front); for (const [el, z] of heights) if ((parseInt(el.style.zIndex) || 0) > z) el.style.zIndex = z; }
+    for (const w of this._above(win)) if (!above.has(w)) lendHeight(frameOf(w), zOf(win) - 1);
     caretBack(field);
   }
   _above(win) { return [...this.app.wm.windows.values()].filter((w) => frameOf(w) !== frameOf(win) && zOf(w) > zOf(win)); }
@@ -1540,7 +1541,7 @@ class LayoutManager {
         title: wordlessTitleOf(win._openSpec, win.title), type: win.type,
         isMinimized: win.isMinimized, isMaximized: win.isMaximized,
         gridBounds: win.gridBounds,
-        zIndex: parseInt(el.style.zIndex) || 0,
+        zIndex: ownHeight(el),   // one that lies lower here for the person's typing alone is saved at its own height (r19284)
       };
       if (win._isSnapped) { winState.isSnapped = true; winState.preSnapBounds = win._preSnapBounds; }
       // openSpec: serializable recipe to recreate this window on another client

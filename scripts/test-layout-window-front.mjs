@@ -7,14 +7,16 @@
 //   ③ the live view of an agent's browser, opened and shown on a phone nobody touches: the real opener, go-to and reveal. It stays nobody's window, the phone saves nothing, the next record takes it.
 //     RED: a go-to that counts as a press
 //   ④ on a wide page what comes from elsewhere takes the front, as ever, but not over the window a person is typing in (主开发 r19159): one that arrives, at once or by a slow opener, one that somebody
-//     raises on the other page, a group that forms around it; the caret is given back where the page took it away. RED: the release's lines, for each
+//     raises on the other page, a group that forms around it; the caret is given back where the page took it away. RED: the release's lines, for each.
+//     And told to nobody (r19284): this page's next save lays the other one's window behind nothing there, nor behind anything in the record that a reload reads; the person's own act on it is saved as ever;
+//     a desktop that is left gives the height back. RED: the front raised as the page's own door does it, the height as it stands here, a desktop that keeps it
 // The real LayoutManager and DesktopManager over a fake app, the real ws-handler between two pages (scripts/lib/two-pages.mjs). No browser. Run: node scripts/test-layout-window-front.mjs
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { untilFact } from './lib/disk-answers.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { REPO, J, tick, acts, read, D, load, part, pair, saves, applied, quietFor } from './lib/two-pages.mjs';
+import { REPO, J, tick, acts, read, D, E, load, part, pair, saves, applied, quietFor } from './lib/two-pages.mjs';
 const { ok, report } = checker(), lib = (rel) => import(pathToFileURL(path.join(REPO, 'src/lib', rel)).href);
 
 /** `ms`: how long the opener takes here (0: at once); `group`: it stands in one group with x-2, which is the tab in front */
@@ -82,5 +84,21 @@ part('④ THE WINDOW A PERSON IS TYPING IN');
   const raised = await types(null, { raise: true }), raisedWas = await types(release, { raise: true }); ok(J(raised) === on && raisedWas.front === 'x-1' && !raisedWas.under, 'one that somebody raises there is raised no higher here than right behind it. RED: over the box, though the front is said to be the person\'s', { raised, raisedWas });
   const grouped = await types(null, { group: true }), groupedWas = await types(release, { group: true }); ok(grouped.front === 'x-1' && grouped.caret && grouped.focused === 1 && groupedWas.front === 'theirs' && !groupedWas.caret, 'a group that forms around it: its own tab stays in front, and the caret is given back. RED: the other tab, and the letters go nowhere', { grouped, groupedWas });
   const idle = await types(null, { typed: null }), long = await types(null, { typed: 61e3 }), away = await types(null, { elsewhere: true }); ok(over(long) && over(away) && over(idle), 'where nobody types it takes the front as ever: a caret nobody used, one left a minute ago, one whose person went to another window since', { idle, long, away });
+  // …and what the next save says of it. `then`: what the person does before that save
+  const tells = async (LM, then = null) => {
+    const W = pair(LM), { A, B, H } = W, x1 = A.wins.get('x-1'), box = globalThis.document.createElement('textarea'), z = (P, id) => zOf(P.wins.get(id)), told = () => Object.fromEntries(H.disk().desktops[D].autoSave.windows.map((w) => [w.winId, w.zIndex])); x1.content.append(box); box.focus = () => { globalThis.document.activeElement = box; };
+    for (const P of [A, B]) { const wm = P.app.wm; wm.focusWindow = (id) => { wm.activeWindowId = id; P.wins.get(id).element.style.zIndex = wm.zIndex++; }; } const wm = A.app.wm;
+    A.app.replayOpenSpec = (spec, id) => { const w = A.open(id); w.element.style.zIndex = wm.zIndex++; A.lm.onWindowCreated(w); wm.focusWindow(id); };
+    wm.focusWindow('x-1'); let came = applied(B); A.saveNow(); await untilFact(came, 'the first page\'s record'); globalThis.document.activeElement = box; acts(box);
+    B.open('theirs'); B.app.wm.focusWindow('theirs'); came = applied(A); B.saveNow(); await untilFact(came, 'the other page\'s record'); await tick(60); const before = { under: z(A, 'theirs') < z(A, 'x-1'), there: z(B, 'theirs') > z(B, 'x-1') };
+    if (then) await then(A, wm); came = applied(B); saves(A); await untilFact(came, 'this page\'s next save'); const d = told(), r = { ...before, still: z(B, 'theirs') > z(B, 'x-1'), record: d.theirs > d['x-1'], own: d.theirs === z(A, 'theirs'), shown: z(A, 'theirs') > z(A, 'x-1') }; globalThis.document.activeElement = null; return r; };
+  const silent = await tells(), raisedFront = await tells(await load('front-raised', ['for (const [el, z] of heights) if ((parseInt(el.style.zIndex) || 0) > z) el.style.zIndex = z;', ''])), asShown = await tells(await load('height-as-shown', ['zIndex: ownHeight(el),', 'zIndex: parseInt(el.style.zIndex) || 0,']));
+  ok(silent.under && silent.there && silent.still && silent.record && !silent.own, 'this page\'s next save says nothing of it: on the other page the window just opened still lies in front, and in the record that a reload reads', silent);
+  ok(raisedFront.under && raisedFront.there && !raisedFront.still && asShown.still && !asShown.record, 'RED: the front given back with a raise: the box covers that window there; the height saved as it stands here: a reload lays it behind', { raisedFront, asShown });
+  const press = (A, wm) => { acts(A.wins.get('theirs').content); wm.focusWindow('theirs'); }, moved = (A) => { const w = A.wins.get('theirs'); w.gridBounds = { ...w.gridBounds, left: 0.6 }; w._boundsAt = Date.now(); };
+  const fronted = await tells(null, press), dragged = await tells(null, (A, wm) => { press(A, wm); moved(A); }), back = await tells(null, (A, wm) => { press(A, wm); acts(A.wins.get('x-1').content); wm.focusWindow('x-1'); });
+  ok([fronted, dragged].every((r) => r.own && r.shown && r.still && r.record) && back.own && !back.shown && !back.record && !back.still, 'the person\'s own act on it here, brought to the front or dragged: from then on its height is the person\'s, and is saved as it stands; so it is where the person presses the first one again', { fronted, dragged, back });
+  const leaves = async (A) => { await A.dm.switchTo(E); await tick(1150); await A.dm.switchTo(D); await tick(1150); }, turned = await tells(null, leaves), kept = await tells(null, async (A) => { A.dm._hideWin = (w) => A.app.wm.setWindowHidden(w, { desktop: true }); await leaves(A); });
+  ok(turned.under && turned.own && turned.shown && turned.record && turned.still && !kept.shown && !kept.own, 'the desktop left and come back to: it stands at its own height again, as it is saved. RED (the switch as it was): shown behind, said to lie in front', { turned, kept });
 }
 part('the end'); report();
