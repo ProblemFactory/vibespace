@@ -37,9 +37,9 @@ async function call(req, op, params = {}) {
   return ctx.access.publicView(op, await ctx.access.call(host, op, params));
 }
 function fail(res, e) {
-  const status = e?.status === 404 ? 404 : (e?.code === 'unavailable' || e?.code === 'unconfigured' ? 503 : 500);
   const i18n = e?.i18n || otherVersionIn(e?.message);   // (a paired machine's refusal comes as text alone)
-  return res.status(i18n ? 503 : status).json({ error: String(e?.message || e), code: e?.code || null, ...(i18n ? { i18n } : {}) });
+  const status = i18n ? 503 : e?.status === 404 ? 404 : (e?.code === 'unavailable' || e?.code === 'unconfigured' ? 503 : 500);
+  return res.status(status).json({ error: String(e?.message || e), code: e?.code || null, ...(i18n ? { i18n } : {}) });
 }
 function notify(kind, sessionId, extra = {}) {
   try { ctx?.broadcast?.({ type: 'opencode-updated', kind, sessionId: sessionId || null, ...extra }); } catch { }

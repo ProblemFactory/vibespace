@@ -155,7 +155,7 @@ console.log('⑦ the routes');
   const src = read('src/routes/opencode.js'), fail = new Function('otherVersionIn', `${cut(src, 'function fail(res, e) {', '\nfunction notify')}\nreturn fail;`)(REAL.otherVersionIn), res = () => { const r = { status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
   const far = fail(res(), new Error(SAYS)), other = fail(res(), Object.assign(new Error('no such message'), { status: 404 }));
   ok(far.code === 503 && same(far.body, { error: SAYS, code: null, i18n: I18N }) && other.code === 404 && !('i18n' in other.body), 'a refusal that came from another machine as text alone reaches the page with its key; any other is what it was', { far, other });
-  const SR = read('src/routes/sessions.js'), VW = read('src/lib/chat-view.js'); ok(/transcript-error', \.\.\.\(i18n \? \{ i18n \} : \{\}\) \}\);/.test(SR) && VW.includes('if (no && no.i18n && no.i18n.key) throw Object.assign(new Error(t(no.i18n.key, i18nParams(no.i18n)))'), 'an ended conversation that cannot be opened says it in its window, in the place of a number');
+  const SR = read('src/routes/sessions.js'), VW = read('src/lib/chat-view.js'); ok(/if \(i18n\) return res\.status\(502\)\.json\(\{ error: e\.message, code: e\.code \|\| 'transcript-error', i18n \}\);/.test(SR) && VW.includes('if (no && no.i18n && no.i18n.key) throw Object.assign(new Error(t(no.i18n.key, i18nParams(no.i18n)))'), 'an ended conversation that cannot be opened says it in its window, in the place of a number');
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

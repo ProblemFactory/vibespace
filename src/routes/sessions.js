@@ -109,7 +109,8 @@ function setup(ctx) {
       // the store does not know, 502 for an unreachable store.
       // 409: E8 cut (ii) unit 11, an ask that does not say the floor's word and reaches below the list's floor
       const i18n = e?.i18n || require('../opencode-serve.js').otherVersionIn(e?.message);   // the store's own sentence, for the page to say in its language
-      res.status([404, 409].includes(e?.status) ? e.status : 502).json({ error: e?.message || String(e), code: e?.code || 'transcript-error', ...(i18n ? { i18n } : {}) });
+      if (i18n) return res.status(502).json({ error: e.message, code: e.code || 'transcript-error', i18n });
+      res.status([404, 409].includes(e?.status) ? e.status : 502).json({ error: e?.message || String(e), code: e?.code || 'transcript-error' });
     }
   });
 

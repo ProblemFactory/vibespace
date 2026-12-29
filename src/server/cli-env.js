@@ -40,7 +40,8 @@ const HOLD = require('../store-read-hold.js');   // …and its hold: a failed or
 function storeFailureReason(h, st = null) {
   try {
     const s = st || h?.store?.serveState?.();
-    if (!s || !s.parked || s.otherStands) return null;   // (a program of another generation is no broken store: its card and the list say it)
+    if (!s || !s.parked) return null;
+    if (s.otherStands) return null;   // (a program of another generation is no broken store: its card and the list say it)
     const why = h?.store?.unavailableReason ? String(h.store.unavailableReason()) : '';
     return why || s.lastError || null;
   } catch { return null; }

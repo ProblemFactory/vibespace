@@ -421,6 +421,7 @@ const I_RECV = {
   'src/routes/team-agent.js|e.constructor': ['error', 'row B-5418: an act of an agent in its team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
   'src/routes/teams.js|e.constructor': ['error', 'row B-5418: an act of the person on a team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
   'src/server/mounts-plugins-wiring.js|e.constructor': ['error', 'row B-5418: the members of a team that were not put under its lead, in the journal by the error\'s CODE, else its class NAME; never its message'],
+  'src/lib/chat-view.js|no': ['error', '主开发 r19496 (lane lg-providers): a store that refuses to open a conversation, in the window that asked: the key of its sentence, one of the closed list of src/opencode-serve.js, with the version of the program — no word of any message'],
   'src/server/after-turn-read.js|e': ['error', 'r13008 (3): the after-turn read\'s «failed» journal line'],
   'src/server/stream-wall.js|e': ['error', 'r13008 (3): the wall re-check\'s «failed» journal line'],
   'src/server/browser-stream.js|e': ['error', 'r15455: a tap that threw when it was told its relay moved to another driver — the journal line names the error by its CODE, else its class NAME, never its message'],
