@@ -565,7 +565,7 @@ const HOLD = (() => { const rows = rd('src/lib/may-use-rows.js'), at = rows.inde
   const board = (mod, extra = []) => {
     class Side { } mod.installSidebarTasks(Side); const p = Side.prototype, waiting = new Set(), sb = new Side();
     const rows = Array.from({ length: N * 6 }, (_, k) => { const g = Math.floor(k / 6), i = k % 6; return { sessionKey: `claude:s-${g}-${i}`, cwd: i < 3 ? '/srv/elsewhere' : `${HOME}/w/g${g}/k${i}`, status: 'stopped' }; });
-    return Object.assign(sb, { waiting, app: { getWaitingSessionKeys: () => new Set(waiting), settings: { get: () => null } }, _getSessionStateKey: (s) => s.sessionKey, _getLegacySessionId: () => null, _render() { },
+    return Object.assign(sb, { waiting, app: { getWaitingSessionKeys: () => new Set(waiting), settings: { get: () => null } }, _getSessionStateKey: (s) => s.sessionKey, _getLegacySessionId: () => null, _render() { }, _statusWords() { },   // (a status word is written on its card: sidebar-status.js, test-status-word)
       _tasks: Array.from({ length: N }, (_, g) => ({ id: `T-${g}`, title: `Group ${g}`, color: '#123456', createdAt: g + 1, folders: [{ path: `${HOME}/w/g${g}`, recursive: true }], sessions: [0, 1, 2].map((i) => `claude:s-${g}-${i}`) })),
       _allSessions: [...rows, ...extra], _sessionStatuses: { 'claude:s-1-0': { state: 'blocked' } },
       _taskBoardOrder() { tally.asks++; return p._taskBoardOrder.call(this); }, _membersOf(...a) { tally.walks++; return p._membersOf.apply(this, a); } });

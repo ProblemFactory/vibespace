@@ -13,6 +13,7 @@ import { installSidebarWorkbench } from './sidebar-workbench.js';
 import { installSidebarColumn } from './sidebar-column.js'; // lane duo-build-1: the regular class's list column (one stream of rows)
 import { installSidebarTasks, SESSION_STATE_META } from './sidebar-tasks.js';
 import { installSidebarTeam } from './sidebar-team.js'; // row B-5418: a team in the list of Task Groups
+import { installSidebarStatus } from './sidebar-status.js'; // 主开发 r19458: a status word is written on its card, the list is not drawn anew for it
 import { keepRealCwds } from '../task-membership.js'; // PURE (主开发 r18901): a row whose folder's real path is not read yet keeps the one the list before had
 import { openRefreshLive, REFRESH_ICON } from './refresh-live.js'; // lane refresh-live-sessions: the list's ⋯ menu entry 「刷新所有活着的会话」
 import { isStoppedBy, filterWords as stoppedFilterWords, stillWalled } from '../stopped-by.js'; // lane auto-resume-bulk: the «因限额/过载停止 (N)» filter + the menu's count
@@ -1538,6 +1539,7 @@ class Sidebar {
   _viewKey() { return `${this._activeTab}:${this._boardView || ''}:${JSON.stringify(this._mobileDrilldown || null)}`; }
 
   _render() {
+    this._statusOwed = null; this._attnDrawn = this._attnOn?.();   // the words that wait for the next picture (sidebar-status.js) are in what is drawn now, and so is what the groups' attention stands on
     this._saysOn = null;   // row B-1c52: behind a whole draw the terminals that a state filter lets in are judged anew (_saysMoved)
     try { this._renderStoppedQuickTab(); } catch { }   // the pill's N follows every filter as it changes (typing, backend, host) — U1 cure 2
     // The ACTUAL scrolling element moved over time (.sidebar-section
@@ -1689,6 +1691,7 @@ class Sidebar {
     }
 
     this.listEl.innerHTML = '';
+    this._orders = []; this._flatRows = null;   // whose order and whose place on it go by status: said anew as they are drawn (sidebar-status.js)
 
     // Remote tab renders machines + storage — it doesn't depend on the session
     // list AT ALL. Dispatch before the new-session card and the no-sessions
@@ -1799,4 +1802,5 @@ installSidebarWorkbench(Sidebar);
 installSidebarColumn(Sidebar);
 installSidebarTasks(Sidebar);
 installSidebarTeam(Sidebar);
+installSidebarStatus(Sidebar);
 export { Sidebar };

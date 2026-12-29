@@ -408,13 +408,13 @@ const interactFailures = (src) => {
 }
 
 // verify r5 (reproduced in chrome): a status HISTORY entry that is not the current status, cleared, left the statuses map
-// exactly as every client held it — the sidebar's change guard (`sig !== this._statusSig`) dropped the broadcast and the
+// exactly as every client held it — the sidebar's change guard (the records compared) dropped the broadcast and the
 // expanded session card's history (fetched at render) kept the words for good. The store's broadcast names what it cleared
 // (`cleared: [{key, ats}]`, ids only), server.js carries it, and the guard counts it as a change.
 const statusGuardFailures = (tasksSrc, statusSrc, serverSrc) => {
   const bad = [];
   // lane task-group-fanout: the frame is a DELTA (the touched keys) — the guard starts from the clear and adds the moved records
-  if (!/let changed = Array\.isArray\(msg && msg\.cleared\) && msg\.cleared\.length > 0;/.test(tasksSrc)) bad.push('the sidebar\'s change guard drops a broadcast whose statuses did not change, even when it names a clear');
+  if (!/const cleared = Array\.isArray\(msg && msg\.cleared\) \? msg\.cleared\.map\(\(c\) => c && c\.key\)\.filter\(Boolean\) : \[\];/.test(tasksSrc) || !/if \(moved\.length \|\| cleared\.length\) this\._statusWords\(moved, cleared\);/.test(tasksSrc)) bad.push('the sidebar\'s change guard drops a broadcast whose statuses did not change, even when it names a clear');
   if (!/this\._notify\(\[key\], \{ cleared: \[\{ key, ats: out\.cleared\.slice\(\) \}\] \}\)/.test(statusSrc) || !/_notify\(keys = \[\], extra = null\) \{[\s\S]{0,400}?this\._onChange\(d\.statuses, \{ \.\.\.\(extra \|\| \{\}\), sync: /.test(statusSrc)) bad.push('the history clear does not name what it touched');
   if (!/\.\.\.\(extra && Array\.isArray\(extra\.cleared\) \? \{ cleared: extra\.cleared \} : \{\}\)/.test(serverSrc)) bad.push('server.js does not carry `cleared` in session-status-updated');
   return bad;
@@ -423,9 +423,9 @@ const statusGuardFailures = (tasksSrc, statusSrc, serverSrc) => {
   const T_REL = 'src/lib/sidebar-tasks.js', T_SRC = fs.readFileSync(path.join(ROOT, T_REL), 'utf8');
   const ST_SRC = fs.readFileSync(path.join(ROOT, 'src/session-status.js'), 'utf8'), SV_SRC = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   ok(statusGuardFailures(T_SRC, ST_SRC, SV_SRC).length === 0, 'a status history clear reaches the sidebar: the broadcast names it, server.js carries it, the change guard admits it (verify r5)', statusGuardFailures(T_SRC, ST_SRC, SV_SRC));
-  const FIXED = 'let changed = Array.isArray(msg && msg.cleared) && msg.cleared.length > 0;';
+  const FIXED = 'const cleared = Array.isArray(msg && msg.cleared) ? msg.cleared.map((c) => c && c.key).filter(Boolean) : [];';
   ok(T_SRC.split(FIXED).length === 2, 'the guard is present once (the control swaps exactly it)');
-  const PRE = M.write(T_REL, editAnchor(T_SRC, FIXED, 'let changed = false;', "src/lib/sidebar-tasks.js"), 'status-guard-drops-clear');
+  const PRE = M.write(T_REL, editAnchor(T_SRC, FIXED, 'const cleared = [];', "src/lib/sidebar-tasks.js"), 'status-guard-drops-clear');
   const bad = statusGuardFailures(fs.readFileSync(PRE, 'utf8'), ST_SRC, SV_SRC);
   ok(bad.length === 1 && verdictOf(/change guard/.test(bad[0])), 'NEGATIVE CONTROL: the pre-r5 guard (the statuses\' signature alone) fails the check', bad);
 }

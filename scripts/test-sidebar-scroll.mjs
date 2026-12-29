@@ -10,7 +10,8 @@
 // headless chrome (raw CDP), feeding _renderGrouped synthetic folders.
 // + (lane backend-icons) the 后端 filter popover's backend marks seen PAINTED at 1×/2× DPR, every BACKEND_META
 // iconSrc loading as an image — with RED controls (their section below).
-// + (row B-0add) the list's place is written back late only where nobody moved the list since the render — the section at the end.
+// + (row B-0add) the list's place is written back late only where nobody moved the list since the render — its section below.
+// + (主开发 r19458) a status word of one of 190 conversations is written on its card: no card is replaced, and its place, its group's count and its open history follow — the section at the end.
 // Run: node scripts/test-sidebar-scroll.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -286,6 +287,75 @@ for (const [name, from, to, want, file = SB] of [
   buildClientBundle({ repo, root: wt, outFile: 'public/bundle.js' });   // as the product builds it
   const P = await placesOf(), L = legs(P);
   check(`RED COPY (${name}): exactly its own legs fall`, J(L) === J(want), J({ L, P }));
+}
+
+// ── A STATUS WORD OF ONE OF 190 (主开发 r19458, src/lib/sidebar-status.js). Each vibespace-status of each agent drew the whole list anew under the person's hand. The real page over 190 rows, forty of them at work, all of them
+// in one group; the hub's own frame, handed to the page's own ear. `cards`: thrown away; `made`: elements put into the list; `draws`: whole draws. The order, the filter and the frames of one picture without a page: test-status-word
+const WORDS = `(async () => {
+  const sb = window.app.sidebar, out = {}, N = 190, now = Date.now(), pics = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(() => r())); };
+  const until = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 30)); return !!f(); };
+  const rows = Array.from({ length: N }, (_, i) => ({ sessionId: 'w-' + i, backendSessionId: 'w-' + i, claudeSessionId: 'w-' + i, backend: 'claude', agentKind: 'primary', status: i < 40 ? 'live' : 'stopped', webuiId: i < 40 ? 'cw-w' + i : null, webuiMode: 'chat', cwd: '/tmp/words-' + (i % 6), name: 'words ' + i, startedAt: now - i * 60e3 }));
+  const key = (i) => sb._getSessionStateKey(rows[i]), all = {};
+  out.ready = await until(() => sb._statusMark && sb._statusMark.loaded && sb._tasksLoaded);   // the page's own first questions are answered: no late answer lands on the scene
+  sb._merge = () => { sb._allSessions = rows; }; sb._pushUserState = () => {}; sb.app.syncSessionIdentity = () => {};
+  sb._tasks = [{ id: 'T-words', title: 'Words', createdAt: 1, sessions: rows.map((r, i) => key(i)), folders: [] }]; sb._fetchTasks = () => {}; sb._fetchStatuses = () => {};
+  let draws = 0; const draw = sb._render; sb._render = function (...a) { draws++; return draw.apply(this, a); };
+  let past = [{ at: now, state: 'working', reason: 'the first word', setBy: 'agent' }], asked = 0; const f0 = window.fetch; window.fetch = (u, ...a) => (String(u).startsWith('/api/session-status/history') ? (asked++, Promise.resolve(new Response(JSON.stringify({ history: past }), { headers: { 'Content-Type': 'application/json' } }))) : f0(u, ...a));
+  // a frame of the hub: the records that moved, in no order of its own (a whole map, as a page takes it that has none)
+  const say = (o, cleared) => { Object.assign(all, o); for (const k of Object.keys(all)) if (!all[k]) delete all[k]; sb._onStatusDelta({ type: 'session-status-updated', statuses: { ...all }, ...(cleared ? { cleared } : {}) }); };
+  const rec = (state, reason, urgency) => ({ state, reason, ...(urgency ? { urgency } : {}), setBy: 'agent', at: now });
+  const card = (i) => [...sb.listEl.querySelectorAll('.session-item-card')].find((c) => c._sessionId === 'w-' + i), chip = (c) => c && c.querySelector('.session-card-row .sess-state-chip'), order = () => [...sb.listEl.querySelectorAll('.session-item-card')].map((c) => c._sessionId).filter(Boolean);
+  const watch = async (act, more = () => ({})) => {
+    let made = 0, cards = 0; const had = new Set(sb.listEl.querySelectorAll('*')), seen = (l) => { for (const m of l) { for (const e of m.addedNodes) if (e.nodeType === 1) for (const x of [e, ...e.querySelectorAll('*')]) if (!had.has(x)) { had.add(x); made++; } for (const e of m.removedNodes) if (e.nodeType === 1 && !e.isConnected) cards += (e.matches('.session-item-card') ? 1 : 0) + e.querySelectorAll('.session-item-card').length; } };
+    const o = new MutationObserver(seen), d = draws; o.observe(sb.listEl, { childList: true, subtree: true }); act(); await pics(); seen(o.takeRecords()); o.disconnect(); return { made, cards, draws: draws - d, ...more() };
+  };
+  const of = (i) => { const c = card(i), h = chip(c); return c ? { says: h.style.display === 'none' ? '' : h.textContent, tip: h.dataset.tip || '', colour: c.dataset.urgency || '' } : null; };
+  const go = async (tab, view) => { sb._railShow(tab); sb._activeTab = tab; if (view) sb._boardView = view; sb._mergeAndRender(); sb._render(); await pics(6); };
+  // the list of folders: one word, then one of a conversation that has ended, taken back
+  await go('folders'); out.drawn = order().length; { const was = card(3); out.folder = await watch(() => say({ [key(3)]: rec('blocked', 'the key is missing', 'high') }), () => ({ ...of(3), same: card(3) === was })); }
+  { const rested = of(10).says, asks = sb.app.getWaitingSessionKeys, was = card(10); sb.app.getWaitingSessionKeys = () => new Set([key(10)]); const r = await watch(() => sb.refreshTaskAttention(), () => ({ ...of(10), rested, same: card(10) === was })); sb.app.getWaitingSessionKeys = asks; await watch(() => sb.refreshTaskAttention()); out.blinks = { ...r, over: of(10).says }; }
+  await watch(() => say({ [key(41)]: rec('review', 'look at it') })); const before = of(41); out.back = await watch(() => say({ [key(41)]: null }), () => ({ before, ...of(41) }));
+  out.three = await watch(() => { say({ [key(5)]: rec('review', 'one') }); say({ [key(6)]: rec('done', 'two') }); say({ [key(5)]: rec('blocked', 'three') }); }, () => ({ five: of(5).tip, six: of(6).says }));
+  // the card that is open: its Mark line and its history, and what was cleared from that history
+  sb._expandedCardId = 'w-7'; sb._render(); await pics(); await until(() => card(7)?.querySelector('.session-history-list'));
+  { const c = card(7), text = () => c.querySelector('.session-detail-steps').textContent, n = asked, first = text(); past = [...past, { at: now + 1, state: 'review', reason: 'the second word', setBy: 'agent' }];
+    const r = await watch(() => say({ [key(7)]: rec('review', 'the second word') })); await until(() => /the second word/.test(text())); const then = text(), mark = /the second word/.test(c.textContent.replace(then, ''));
+    past = [{ at: now + 2, state: null, cleared: true, setBy: 'user' }]; const r2 = await watch(() => { say({}, [{ key: key(7), ats: [now] }]); }); await until(() => !/the first word/.test(text())); out.open = { cards: r.cards + r2.cards, draws: r.draws + r2.draws, same: card(7) === c, first: /the first word/.test(first), then: /the second word/.test(then), mark, cleared: !/word/.test(text()), asked: asked - n }; }
+  sb._expandedCardId = null; for (const k of Object.keys(all)) delete all[k];
+  // the board of the groups: the count at the group's head, and the card's place among the 190
+  sb._sessionStatuses = {}; await go('tasks', 'groups'); await until(() => order().length >= N); { const head = () => sb.listEl.querySelector('.task-board-item .task-attn-badge')?.textContent || '', was = card(9), at = order(), h0 = head(), r = await watch(() => say({ [key(9)]: rec('blocked', 'the key is missing') }), () => ({ ...of(9), same: card(9) === was, head: [h0, head()] })); await watch(() => say({ [key(12)]: rec('blocked', 'this too') })); const is = order(); out.board = { ...r, two: head(), first: is.slice(0, 2), rest: is.slice(2).join() === at.filter((x) => x !== 'w-9' && x !== 'w-12').join(), n: is.length }; }
+  // the flat list under a filter: one that comes in draws it, a word that leaves everybody where they are does not
+  for (const k of Object.keys(all)) delete all[k]; sb._sessionStatuses = {}; sb._taskViewStatusFilter = ['blocked']; await go('tasks', 'tasks'); { const n0 = order(), none = !!sb.listEl.querySelector('.task-view-empty'), r0 = await watch(() => say({ [key(19)]: rec('blocked', 'the first of them') })), n1 = order(), r = await watch(() => say({ [key(20)]: rec('blocked', 'and this') })), n2 = order(), r2 = await watch(() => say({ [key(20)]: rec('blocked', 'and why') }), () => of(20)); out.filter = { none, n: [n0.length, n1.length, n2.length], came: n1.includes('w-19') && n2.includes('w-20'), draws: [r0.draws, r.draws, r2.draws], cards: r2.cards, tip: r2.tip }; }
+  sb._taskViewStatusFilter = null; window.fetch = f0; return out;
+})()`;
+const wordsOf = async () => {
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await sleep(400);
+  for (let i = 0; i < 100; i++) { if (await evaljs('!!(window.app && window.app.sidebar && window.app.sidebar.listEl && window.app.sidebar._railEl) && !document.getElementById(\'loading-screen\')').catch(() => false)) break; await sleep(200); }
+  await evaljs('window.app.sidebar.toggle(true)'); return evaljs(WORDS);
+};
+const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (W) => ({
+  folder: W.ready && W.drawn > 60 && quiet(W.folder) && W.folder.same && /blocked !/.test(W.folder.says) && /the key is missing/.test(W.folder.tip) && W.folder.colour === 'high',
+  back: quiet(W.back) && /review/.test(W.back.before.says) && W.back.says === '' && W.back.colour === '',
+  three: quiet(W.three) && /three/.test(W.three.five) && /done/.test(W.three.six),
+  open: W.open.cards === 0 && W.open.draws === 0 && W.open.same && W.open.first && W.open.then && W.open.mark && W.open.cleared && W.open.asked === 2,
+  board: W.board.n === 190 && quiet(W.board) && W.board.same && J(W.board.head) === J(['', '⚠ 1']) && W.board.two === '⚠ 2' && J([...W.board.first].sort()) === J(['w-12', 'w-9']) && W.board.rest,
+  filter: W.filter.none && W.filter.came && J(W.filter.n) === J([0, 1, 2]) && W.filter.draws[0] >= 1 && W.filter.draws[1] >= 1 && W.filter.draws[2] === 0 && W.filter.cards === 0 && /and why/.test(W.filter.tip),
+  blinks: quiet(W.blinks) && W.blinks.same && W.blinks.says !== W.blinks.rested && W.blinks.over === W.blinks.rested && W.blinks.rested !== '',
+});
+{
+  for (const f of [SB, TASKS]) fs.writeFileSync(path.join(wt, f), NOW[f]);
+  buildClientBundle({ repo, root: wt, outFile: 'public/bundle.js' });
+  const W = await wordsOf(), L = wordLegs(W);
+  check(`r19458: a status word of one of 190 is written on its card (${W.drawn} drawn): no card is replaced, ${W.folder.made} elements are new; the chip, its hover and the card's colour say it`, L.folder, J([W.drawn, W.folder]));
+  check('r19458: a word that is taken back leaves the card without one', L.back, J(W.back));
+  check('r19458: three words at once are one picture', L.three, J(W.three));
+  check('r19458: the card that is open keeps standing; its Mark line and its history follow, and what was cleared is gone', L.open, J(W.open));
+  check('r19458: in a group the card goes to the place its word gives it, alone, and the count at the group\'s head follows', L.board, J(W.board));
+  check('r19458: under a state filter one that comes in draws the list, also the first one of all; any other word does not', L.filter, J(W.filter));
+  check('r19458: a window that blinks for the person is said on its card at once, and taken back, and the list stands', L.blinks, J(W.blinks));
+  const WORD = 'src/lib/sidebar-status.js', LINE = 'if (owed && !this._patchStatuses(owed)) this._render();', src = fs.readFileSync(path.join(wt, WORD), 'utf8'); if (src.split(LINE).length !== 2) check('RED COPY (r19458): its line stands once', false);
+  fs.writeFileSync(path.join(wt, WORD), src.replace(LINE, 'if (owed) this._render();')); buildClientBundle({ repo, root: wt, outFile: 'public/bundle.js' });
+  const R = await wordsOf(), RL = wordLegs(R); check(`RED COPY (r19458: the whole list for every word, as it was): ${R.folder.cards} cards thrown away for one word`, !RL.folder && !RL.board && !RL.three && R.folder.cards > 60 && R.folder.draws >= 1, J([R.folder, R.board]));
 }
 
 ws.close();

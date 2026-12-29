@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+// test-status-word — A STATUS WORD IS WRITTEN ON ITS CARD, THE LIST IS NOT DRAWN ANEW FOR IT (主开发 r19458, lane hub-loop-stalls; src/lib/sidebar-status.js), judged without a page:
+//   ① the card whose word it is, and no other; no whole draw; measured behind all that is written. RED: the whole draw of every word
+//   ② what comes within one picture of the screen is written once; a whole draw between has the words already. RED: each at once
+//   ③ its place: the one card moves, nobody else is touched; the rows stand as they are drawn (▶ starts them so); a row of the flat list goes with its bars. RED: it stays where it was. RED: the others move round it
+//   ④ under a state filter a row that comes or goes is a whole draw, any other word is none. RED: nobody asks
+//   ⑤ a terminal's own word goes along, a conversation without an id of its own is found by its window, and what was cleared from a history is said to that card alone
+//   ⑥ the ⚠ of the groups: a word that stands on the board draws it no second time; a window that waits does. RED: as it was. On another list the card of a window that blinks is written in place. RED: it waits for a whole draw
+//   ⑦ whoever puts a list in the order that goes by status says so (`_ordered`), or is in the table with its reason
+// The page itself, 190 rows: test-sidebar-scroll. Run: node scripts/test-status-word.mjs
+import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), href = (f) => pathToFileURL(f).href, J = JSON.stringify;
+const { ok, report } = checker(), MK = mutantCopies('status-word', REPO), WORD = 'src/lib/sidebar-status.js', TASKS = 'src/lib/sidebar-tasks.js';
+const without = async (from, to, name) => import(href(MK.write(WORD, anchored(text(WORD), from, to, name), name, { esm: true })));
+const NOW = await import(href(path.join(REPO, WORD)));
+
+// ── a list without a page: elements that know their place, and pictures of the screen that the leg takes ──
+let moves = [], pictures = [];
+globalThis.requestAnimationFrame = (f) => pictures.push(f);
+const picture = () => { for (const f of pictures.splice(0)) f(); };
+class El {
+  constructor(cls = '', name = '') { this.cls = cls.split(' '); this.name = name; this.children = []; this.up = null; this.root = false; }
+  get classList() { return { contains: (c) => this.cls.includes(c) }; }
+  get isConnected() { return this.up ? this.up.isConnected : this.root; }
+  get nextSibling() { const l = this.up.children; return l[l.indexOf(this) + 1] || null; }
+  insertBefore(c, at) { if (c.up) { c.up.children.splice(c.up.children.indexOf(c), 1); moves.push(c.name); } this.children.splice(at ? this.children.indexOf(at) : this.children.length, 0, c); c.up = this; return c; }
+  append(...l) { for (const c of l) this.insertBefore(c, null); return this; }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelectorAll(q) { return this.all().filter((c) => c.cls.includes(q.slice(1))); }
+  querySelector(q) { return this.querySelectorAll(q)[0] || null; }
+}
+/** a sidebar over `rows` ({ key, webuiId?, says? }), each on a card of its own in one box; `n`: how many of them stand by status. A row's rank is its state's */
+const RANK = { blocked: 3, working: 2, done: 0 };
+function side(M, rows, { n = rows.length, flat = false, filter = null, live = rows } = {}) {
+  moves = []; pictures = [];
+  const listEl = new El('', 'list'), box = new El('', 'box'), did = []; listEl.root = true; listEl.append(box);
+  for (const r of rows) { const c = new El('session-item-card', r.key); Object.assign(c, { _row: r, _statusNow: (cleared) => did.push(`${r.key}${cleared ? ' cleared' : ''}${r.says ? ' ' + r.says.is : ''}`), _fitTags: () => did.push('fit') }); box.append(flat ? new El('task-view-row', r.key).append(c) : c); }
+  box.append(new El('', 'the end'));
+  class Side { } M.installSidebarStatus(Side);
+  const s = Object.assign(new Side(), { listEl, _allSessions: live, _sessionStatuses: {}, draws: 0, asked: 0, turned: 0, _statusKeyOf: (r) => (r.key[0] === '~' ? null : r.key), _waitingSet: () => new Set(), _lazyKeyOf: (l) => l[0].key,
+    _taskViewMatch: (r) => filter === s.state(r), state: (r) => (s._sessionStatuses[r.key] || s._sessionStatuses['webui:' + r.webuiId] || {}).state || null, _attnOn: () => ({ rest: '', states: J(s._sessionStatuses) }),
+    _sortSessions: (l) => l.sort((a, b) => (RANK[s.state(b)] ?? 1) - (RANK[s.state(a)] ?? 1)), _render() { s.draws++; s._statusOwed = null; }, refreshTaskAttention() { s.asked++; } });
+  s._ordered(box, rows, { n, then: () => { s.turned++; } });
+  if (filter) s._flatRows = { box, rows, on: new Set(rows.filter((r) => s._taskViewMatch(r))) };
+  return Object.assign(s, { box, did, drawn: () => box.children.map((c) => c.name).join(), word: (key, state, cleared = []) => { s._sessionStatuses = { ...s._sessionStatuses, [key]: { state } }; s._statusWords([key], cleared); } });
+}
+const rowsOf = (...keys) => keys.map((key) => ({ key }));
+
+console.log('① THE CARD WHOSE WORD IT IS');
+{
+  const one = (M) => { const s = side(M, rowsOf('a', 'b', 'c')); s.word('b', 'review'); picture(); return { did: s.did, draws: s.draws, asked: s.asked }; };
+  const now = one(NOW), red = one(await without('if (owed && !this._patchStatuses(owed)) this._render();', 'if (owed) this._render();', 'a-draw-for-every-word'));
+  ok(J(now) === J({ did: ['b', 'fit'], draws: 0, asked: 1 }), 'one word: its card is written and no other, the list is not drawn, and what counts it is asked', now);
+  ok(red.draws === 1 && red.did.length === 0, 'RED (as it was): the whole list is drawn for it', red);
+  const s = side(NOW, rowsOf('a', 'b', 'c')); s.word('a', 'review'); s.word('c', 'review'); picture();
+  ok(J(s.did) === J(['a', 'c', 'fit', 'fit']), 'two cards: both are written before one is measured', s.did);
+  const away = side(NOW, rowsOf('a')); away.word('nobody', 'done'); picture(); ok(away.did.length === 0 && away.draws === 0 && away.asked === 1, 'a word of one that is not on the list writes nothing and draws nothing', { did: away.did, draws: away.draws });
+}
+
+console.log('② ONE PICTURE OF THE SCREEN');
+{
+  const three = (M) => { const s = side(M, rowsOf('a', 'b', 'c')); s.word('a', 'working'); s.word('b', 'review'); s.word('a', 'review'); picture(); return s.did.filter((x) => x !== 'fit').join(); };
+  const now = three(NOW), red = three(await without('if (this._statusFrame) return;\n    if (typeof requestAnimationFrame', "if (this._statusFrame) return;\n    if (typeof requestAnimationFrame === 'function') { this._statusWordsNow(); return; }\n    if (typeof requestAnimationFrame", 'each-at-once'));
+  ok(now === 'a,b', 'three words within one picture: each card is written once', now); ok(red === 'a,b,a', 'RED (each at once): one of them twice', red);
+  const s = side(NOW, rowsOf('a', 'b')); s.word('a', 'review'); s._render(); picture(); ok(s.did.length === 0 && s.draws === 1 && s.asked === 1, 'a whole draw between has the words already: nothing is written again', { did: s.did, draws: s.draws });
+  s.word('b', 'review'); picture(); ok(s.did.join() === 'b,fit', '…and the next word is written as any other', s.did);
+}
+
+console.log('③ ITS PLACE');
+{
+  const up = async (M, o = {}) => { const rows = rowsOf('a', 'b', 'c', 'd'), s = side(M, rows, o); moves = []; s.word('d', 'blocked'); picture(); return { drawn: s.drawn(), moves: moves.join(), rows: rows.map((r) => r.key).join(), turned: s.turned }; };
+  const now = await up(NOW), flat = await up(NOW, { flat: true });
+  ok(J(now) === J({ drawn: 'd,a,b,c,the end', moves: 'd', rows: 'd,a,b,c', turned: 1 }), 'the one that is blocked now goes to the front, alone; whoever starts them by ▶ has the new order', now);
+  ok(flat.drawn === now.drawn && flat.moves === 'd', 'in the flat list its row goes with it, the bars of its groups included', flat);
+  const stays = await up(await without('placeCards(o.box, is, whose); ', '', 'stays-where-it-was')), round = await up(await without('  for (let i = drawn.length - 1; i >= 0; i--) if (moved(drawn[i])) put(i);\n', '', 'the-others-move'));
+  ok(stays.drawn === 'a,b,c,d,the end', 'RED (nobody moves it): the list says «blocked» at its end', stays); ok(round.drawn === now.drawn && round.moves !== 'd', 'RED (no matter whose word it was): the others are taken out and put back round it', round);
+  const tail = await up(NOW, { n: 2 }); ok(tail.drawn === 'a,b,c,d,the end' && tail.turned === 0, 'whoever stands behind those that go by status stays there', tail);
+  const s = side(NOW, rowsOf('a', 'b', 'c')); s.word('c', 'blocked'); s.word('a', 'done'); moves = []; picture(); ok(s.drawn() === 'c,b,a,the end' && moves.length === 2, 'two words, two moves', { drawn: s.drawn(), moves });
+  const gone = side(NOW, rowsOf('a', 'b')); gone.box.up = null; gone.word('b', 'blocked'); picture(); ok(gone.drawn() === 'a,b,the end' && gone.turned === 0, 'a list that is not on the page any more is left alone');
+}
+
+console.log('④ UNDER A STATE FILTER');
+{
+  const at = async (M, state) => { const s = side(M, rowsOf('a', 'b'), { filter: 'blocked' }); s.word('a', state); picture(); return { draws: s.draws, did: s.did.length }; };
+  const comes = await at(NOW, 'blocked'), stays = await at(NOW, 'review'), red = await at(await without('return false; }\n    const cards', '{ } }\n    const cards', 'nobody-asks'), 'blocked');
+  ok(comes.draws === 1 && comes.did === 0, 'a word that lets its row in: the list is drawn, and nothing is written beside it', comes); ok(stays.draws === 0, 'a word that leaves it out as before: no draw', stays); ok(red.draws === 0, 'RED (nobody asks): the row that is blocked now is not on the list of the blocked', red);
+  const T = text(TASKS), says = T.indexOf('this._flatRows = { box: list,'), empty = T.indexOf("empty.className = 'empty-hint task-view-empty';"); ok(says > 0 && empty > says, 'a list on which nobody is says so too, before it is left empty (the page: test-sidebar-scroll)', { says, empty });
+}
+
+console.log('⑤ WHAT GOES ALONG');
+{
+  const says = (M) => { const s = side(M, [{ key: 'a', webuiId: 't1', says: { is: 'working' } }], { live: [{ key: 'a', webuiId: 't1', says: { is: 'idle' } }] }); s.word('a', 'review'); picture(); return s.did[0]; };
+  const now = says(NOW), red = says(await without('if (l && l !== s) s.says = l.says; ', '', 'as-it-was-drawn')); ok(now === 'a idle' && red === 'a working', 'a terminal\'s own word is the one of now. RED: the one of when its card was drawn', { now, red });
+  const s = side(NOW, [{ key: '~new', webuiId: 't2' }, { key: 'b' }]); s._sessionStatuses = { 'webui:t2': { state: 'review' } }; s._statusWords(['webui:t2']); picture(); ok(s.did.join() === '~new,fit', 'a conversation that has no id of its own yet is found by its window', s.did);
+  const c = side(NOW, rowsOf('a', 'b')); c._statusWords(['b'], ['a']); picture(); ok(c.did.join() === 'a cleared,b,fit,fit', 'something of one\'s history was cleared: that card is told so, the other is not', c.did);
+}
+
+console.log('⑥ THE ⚠ OF THE GROUPS');
+{
+  const cut = (from) => { const t = text(TASKS), i = t.indexOf(from); if (i < 0) throw new Error('no ' + from); return t.slice(i, t.indexOf('\n  };\n', i) + 6); };
+  const parts = `${cut('  proto.refreshTaskAttention = function() {')}${cut('  proto._attnOn = function() {')}`;
+  const on = (code, tab = 'tasks', said = []) => {
+    const proto = {}; new Function('proto', code)(proto); let waits = [], draws = 0;
+    const s = Object.assign(Object.create(proto), { app: { getWaitingSessionKeys: () => new Set(waits) }, _sessionStatuses: {}, _sessionDigest: 'one', _activeTab: tab, el: null, anyTaskAttention: () => false, _statusWords(keys) { said.push(keys.join('+')); }, _render() { draws++; this._attnDrawn = this._attnOn(); } });
+    const got = [], step = (f) => { const n = draws; f(); s.refreshTaskAttention(); got.push(draws - n); };
+    s._render(); s.refreshTaskAttention();
+    step(() => { s._sessionStatuses = { a: { state: 'blocked' } }; s._attnDrawn.states = s._attnOn().states; });   // written on the board already
+    step(() => { s._sessionStatuses = { a: { state: 'done' } }; s._statusOwed = {}; });                              // it waits for the next picture
+    step(() => { s._statusOwed = null; s._sessionStatuses = { a: { state: 'review' } }; });                          // nobody wrote it
+    step(() => { waits = ['claude:a']; });                                                                           // a window waits for the person
+    step(() => { s._sessionDigest = 'two'; s._render(); });                                                          // the list was drawn anew a moment ago
+    step(() => { waits = ['claude:b']; });                                                                           // another one waits in its place
+    return tab === 'tasks' ? got.join() : said.join();
+  };
+  const now = on(parts), red = on(anchored(parts, " && !(was && was.rest === on.rest && (was.states === on.states || this._statusOwed))", '', 'always'));
+  ok(now === '0,0,1,1,1,1', 'a word that is written on the board, or waits for the next picture, draws it no second time; one that nobody wrote, a window that waits and a new list do', now);
+  ok(red === '1,1,1,1,2,1', 'RED (as it was): each draws the board, and a new list twice', red);
+  const chips = on(parts, 'folders'), none = on(anchored(parts, 'if (moved.length) this._statusWords(moved);', '', 'waits-for-a-draw'), 'folders');
+  ok(chips === 'claude:a,claude:b+claude:a' && none === '', 'on the list of folders the cards of those whose window began or ceased to blink are written in place. RED: nobody writes them until the list is drawn', { chips, none });
+}
+
+console.log('⑦ WHOEVER GOES BY STATUS SAYS SO');
+{
+  const OWN = { 'src/lib/sidebar-team.js': { 'this._sortSessions(members);': 'the block that draws them says it (_teamBlock)', 'this._sortSessions(own);': 'both boards say it where they draw them' }, 'src/lib/sidebar-column.js': { 'this._sortSessions?.(live);': 'the next lines: the questions first, and then said' } };
+  const open = (files) => files.flatMap(([f, t]) => t.split('\n').filter((l) => /this\._sortSessions(\?\.)?\((?!a\))/.test(l) && !/this\._ordered(\?\.)?\(/.test(l) && !Object.keys(OWN[f] || {}).some((k) => l.includes(k))).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
+  const files = fs.readdirSync(path.join(REPO, 'src/lib')).filter((f) => /^sidebar.*\.js$/.test(f)).map((f) => [`src/lib/${f}`, text(`src/lib/${f}`)]), now = open(files);
+  ok(now.length === 0, 'each list that is put in the order of the status is said to be, so that a word moves its card there', now);
+  ok(Object.entries(OWN).every(([f, o]) => Object.keys(o).every((k) => text(f).includes(k))) && /_ordered\?\.\(kids \|\| el, members/.test(text('src/lib/sidebar-team.js')) && text('src/lib/sidebar-tasks.js').includes('this._ordered(sessionsDiv, rows, { n: own.length, then: inOrder });') && text('src/lib/sidebar-column.js').includes('asksFirst(live); this._ordered(list, live,'), 'and each row of the table stands');
+  ok(open([['src/lib/sidebar-new.js', '    this._sortSessions(items);\n']]).length === 1, 'RED CONTROL: a list that says nothing is named');
+}
+report();

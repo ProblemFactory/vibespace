@@ -64,8 +64,8 @@ export function installSidebarColumn(Sidebar) {
         return card;
       };
       // the conversations with an open question come first (the attention list's rule: what needs the person leads)
-      const asks = new Map(live.map((s) => [s, this.app.sessionAsks?.count?.(s) || 0]));
-      live.sort((a, b) => (asks.get(b) > 0) - (asks.get(a) > 0));
+      const asksFirst = (rows) => { const asks = new Map(rows.map((s) => [s, this.app.sessionAsks?.count?.(s) || 0])); rows.sort((a, b) => (asks.get(b) > 0) - (asks.get(a) > 0)); };
+      asksFirst(live); this._ordered(list, live, { sort: (a) => { this._sortSessions(a); asksFirst(a); } });   // a status word moves its row (sidebar-status.js)
       for (const s of live) list.appendChild(row(s));
       if (!live.length && !stopped.length) {
         const e = document.createElement('div'); e.className = 'wb-empty col-empty'; e.textContent = tr('No sessions');

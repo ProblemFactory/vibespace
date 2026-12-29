@@ -62,6 +62,8 @@ export function installSidebarRender(SidebarClass) {
     }, { root: scrollRoot, rootMargin: '200px 0px' });
   };
 
+  /** the name a folder's height is remembered by, from one draw to the next */
+  proto._lazyKeyOf = (items) => `${items[0]?.sessionId || items[0]?.claudeSessionId || '?'}:${items.length}`;
   proto._observeFolder = function(group, sessionsDiv, items, opts = {}) {
     // Store items + per-card options (e.g. showCwd for the task board) for lazy re-render
     sessionsDiv._lazyItems = items;
@@ -78,7 +80,7 @@ export function installSidebarRender(SidebarClass) {
     // first-ever renders estimate from the card count (exactness only matters
     // for folders ABOVE the restored viewport, which always have a remembered
     // height). Materialization clears minHeight (both observer + jump paths).
-    const key = `${items[0]?.sessionId || items[0]?.claudeSessionId || '?'}:${items.length}`;
+    const key = this._lazyKeyOf(items);
     sessionsDiv._lazyKey = key;
     if (items.length) {
       const prev = this._lazyHeights?.get(key);
@@ -180,7 +182,7 @@ export function installSidebarRender(SidebarClass) {
       });
 
       const sessionsDiv = document.createElement('div'); sessionsDiv.className = 'folder-sessions';
-      this._sortSessions(items);
+      this._sortSessions(items); this._ordered(sessionsDiv, items);
 
       group.append(header, sessionsDiv);
       this.listEl.appendChild(group);

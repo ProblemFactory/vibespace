@@ -57,7 +57,7 @@ export function installSidebarRenderMobile(SidebarClass) {
   };
 
   proto._renderMobileFolderDetail = function(cwd, cwdShort, items, allSessions) {
-    this.listEl.innerHTML = '';
+    this.listEl.innerHTML = ''; this._orders = [];
     const back = document.createElement('div'); back.className = 'mobile-folder-back';
     back.innerHTML = `<span class="mobile-folder-back-arrow">\u2039</span> <span>${tr('All Folders')}</span>`;
     back.onclick = () => { this._mobileDrilldown = null; this.listEl.innerHTML = ''; this._renderMobileFolderList(allSessions); };
@@ -68,7 +68,7 @@ export function installSidebarRenderMobile(SidebarClass) {
     addBtn.onclick = (e) => { e.stopPropagation(); this.app.showNewSessionDialog({ cwd }); };
     titleRow.appendChild(addBtn);
     this.listEl.appendChild(titleRow);
-    this._sortSessions(items);
+    this._sortSessions(items); this._ordered(this.listEl, items);
     for (const s of items) this.listEl.appendChild(this._buildSessionCard(s));
   };
 

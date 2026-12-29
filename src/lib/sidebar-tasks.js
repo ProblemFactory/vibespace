@@ -148,19 +148,15 @@ export function installSidebarTasks(SidebarClass) {
    *  EXCEPT a history clear (lane-redact verify r5, reproduced in chrome): a cleared entry that is not the current status
    *  leaves the records identical, and the expanded card's history (fetched at render) kept the words — the broadcast
    *  names what it cleared (`cleared`, ids only) and that is a change. `delta` = the frame's own keys (the guard reads
-   *  only those), null = a whole map (the guard compares it whole). */
+   *  only those), null = a whole map (the guard compares each record of both). WHOSE words moved is written where they stand
+   *  (sidebar-status.js _statusWords, 主开发 r19458): the list is not drawn anew for a word. */
   proto._takeStatuses = function(next, msg, delta) {
     const prev = this._sessionStatuses || {};
-    let changed = Array.isArray(msg && msg.cleared) && msg.cleared.length > 0;   // a history clear IS a change (verify r5)
-    if (!delta) { const sig = JSON.stringify(next); changed = changed || sig !== this._statusSig; this._statusSig = sig; }
-    else changed = changed || (delta.removed || []).some((k) => k in prev) || Object.entries(delta.statuses || {}).some(([k, v]) => JSON.stringify(prev[k]) !== JSON.stringify(v));
-    if (delta) this._statusSig = null;
+    const cleared = Array.isArray(msg && msg.cleared) ? msg.cleared.map((c) => c && c.key).filter(Boolean) : [];   // a history clear IS a change (verify r5)
+    const asked = delta ? [...(delta.removed || []), ...Object.keys(delta.statuses || {})] : [...new Set([...Object.keys(prev), ...Object.keys(next || {})])];
+    const moved = asked.filter((k) => JSON.stringify(prev[k]) !== JSON.stringify((next || {})[k]));
     this._sessionStatuses = next;
-    if (changed) {
-      this._render();
-      this._lastAttnSig = null; // blocked counts feed task attention
-      this.refreshTaskAttention();
-    }
+    if (moved.length || cleared.length) this._statusWords(moved, cleared);
   };
 
   // ── Session status (state/urgency chips on cards) ──
@@ -182,7 +178,6 @@ export function installSidebarTasks(SidebarClass) {
       if (d.code === 'status_unread') { if (!this._statusHeldSaid) { this._statusHeldSaid = true; showToast(tr('VibeSpace cannot read the conversations’ statuses right now, so none is shown. Nothing is lost: they come back when they read (it tries again every few minutes); status changes wait until then.'), { type: 'error', duration: 9000 }); } } else this._statusHeldSaid = false;
       this._statusGen = (this._statusGen || 0) + 1;
       this._sessionStatuses = d.statuses;
-      this._statusSig = null;
       this._statusMark = { loaded: true, epoch: Number(d.epoch) || 0, seq: Number(d.seq) || 0 };
       this._render();
       this._lastAttnSig = null; // declared attention may have changed while we were away
@@ -767,14 +762,7 @@ export function installSidebarTasks(SidebarClass) {
   // waiting sessions actually changed, since updateTaskbar also fires on
   // focus/layout churn.
   proto.refreshTaskAttention = function() {
-    const waiting = this.app.getWaitingSessionKeys?.() || new Set();
-    // Signature covers everything the badges derive from: waiting windows,
-    // declared statuses, AND the session list (blocked-key resolution + folder
-    // auto-include both depend on it — the initial status fetch races the
-    // first session poll, so a session-list change must re-evaluate).
-    const sig = [...waiting].sort().join(',')
-      + '|' + Object.entries(this._sessionStatuses || {}).map(([k, v]) => k + ':' + v.state).sort().join(',')
-      + '|' + (this._sessionDigest || '');
+    const on = this._attnOn(), sig = on.rest + '|' + on.states;
     if (sig === this._lastAttnSig) return;
     this._lastAttnSig = sig;
     const tab = this.el?.querySelector('.sidebar-tab[data-tab="tasks"]');
@@ -789,7 +777,17 @@ export function installSidebarTasks(SidebarClass) {
       } else if (!has && badge) badge.remove();
     }
     this._railSetBadge?.('tasks', this.anyTaskAttention() ? '\u26a0' : '');
-    if (this._activeTab === 'tasks') this._render();
+    // …and the board, where it was drawn from something else than this (`_attnDrawn`: what the last whole draw stood on, its states brought along by each word written on a card;
+    // words that wait for the next picture of the screen are written there: sidebar-status.js)
+    const was = this._attnDrawn; if (this._activeTab === 'tasks' && !(was && was.rest === on.rest && (was.states === on.states || this._statusOwed))) this._render();
+    // …on any other list the card of a window that began or ceased to blink is written in place, as a status word is (it waited for the next whole draw there)
+    else if (was && this._activeTab !== 'tasks') { const had = new Set(was.waits), has = new Set(on.waits), moved = [...on.waits.filter((k) => !had.has(k)), ...was.waits.filter((k) => !has.has(k))]; was.waits = on.waits; if (moved.length) this._statusWords(moved); }
+  };
+  /** WHAT THE GROUPS' ATTENTION IS DERIVED FROM, beside the groups themselves → { rest: the waiting windows and the session list (blocked-key resolution and folder auto-include both
+   *  depend on it: the initial status fetch races the first session poll, so a session-list change must re-evaluate), states: what each conversation declared, waits: whose windows blink for the person } */
+  proto._attnOn = function() {
+    const waiting = this.app?.getWaitingSessionKeys?.() || new Set();
+    return { waits: [...waiting], rest: [...waiting].sort().join(',') + '|' + (this._sessionDigest || ''), states: Object.entries(this._sessionStatuses || {}).map(([k, v]) => k + ':' + v.state).sort().join(',') };
   };
 
   // ── Popovers / menus (shared by board, session cards, file explorer) ──
@@ -1024,6 +1022,7 @@ export function installSidebarTasks(SidebarClass) {
     list.appendChild(addCard);
     // THE STORE HELD UNREAD (lane bl-windows): every session would read «Untagged» — the hold is said above them
     if (this._tasksUnread) { const hold = document.createElement('div'); hold.className = 'empty-hint task-board-unread'; hold.textContent = tr("Task Groups cannot be read right now — For you says why"); list.appendChild(hold); }
+    if (this._taskViewStatusFilter?.length) this._flatRows = { box: list, rows: sessions, on: new Set(sessions.filter(match)) };   // (said also where nobody is on it: the first one that a word lets in draws it)
     if (!tagged.length && !untagged.length && !untaggedStopped) {
       const empty = document.createElement('div');
       empty.className = 'empty-hint task-view-empty';
@@ -1034,6 +1033,7 @@ export function installSidebarTasks(SidebarClass) {
       this.listEl.appendChild(list);
       return;
     }
+    const order = { sort: (a) => a.sort(this._taskViewSortFn(this._waitingSet())) }; this._ordered(list, tagged, order); this._ordered(list, untagged, order);   // a status word moves its row (sidebar-status.js)
     for (const s of tagged) list.appendChild(this._taskViewRow(s, true));
     if (untagged.length || untaggedStopped) {
       const h = document.createElement('div');
@@ -1091,7 +1091,7 @@ export function installSidebarTasks(SidebarClass) {
     for (const task of blocks) {
       const team = isTeam(task), { teams, members, own, all: taskSessions } = this._blockOf(task, team ? [task] : inside.get(task.id) || [], sessions);
       members.forEach((m, id) => assignedIds.add(id)); for (const f of teams) for (const id of f.names) assignedIds.add(id);
-      const attn = this._attentionOf([...(team ? [] : [task]), ...teams.map((f) => f.team)], sessions);
+      const attnOf = () => this._attentionOf([...(team ? [] : [task]), ...teams.map((f) => f.team)], sessions);
 
       const groupEl = document.createElement('div');
       groupEl.className = 'folder-group task-board-item';
@@ -1111,19 +1111,26 @@ export function installSidebarTasks(SidebarClass) {
       const statusChip = task.archived
         ? `<span class="task-status-chip" style="--chip-color:var(--text-dim)">${tr('archived')}</span>`
         : team ? `<span class="task-status-chip" style="--chip-color:var(--accent)">${tr('Team')}</span>` : '';
-      const attnCount = (attn.waiting || 0) + (attn.blocked || 0);
-      const attnTip = attn.declared ? (attn.declared.reason || tr('needs attention'))
-        : [attn.waiting ? tr('{n} waiting for input', { n: attn.waiting }) : '', attn.blocked ? tr('{n} blocked', { n: attn.blocked }) : ''].filter(Boolean).join(' · ');
-      const attnBadge = (attnCount || attn.declared)
-        ? `<span class="task-attn-badge" title="${escHtml(attnTip)}">⚠${attnCount ? ' ' + attnCount : ''}</span>`
-        : '';
+      const attnBadge = () => {
+        const attn = attnOf(), attnCount = (attn.waiting || 0) + (attn.blocked || 0);
+        const attnTip = attn.declared ? (attn.declared.reason || tr('needs attention'))
+          : [attn.waiting ? tr('{n} waiting for input', { n: attn.waiting }) : '', attn.blocked ? tr('{n} blocked', { n: attn.blocked }) : ''].filter(Boolean).join(' · ');
+        return (attnCount || attn.declared)
+          ? `<span class="task-attn-badge" title="${escHtml(attnTip)}">⚠${attnCount ? ' ' + attnCount : ''}</span>`
+          : '';
+      };
+      let attnHtml = attnBadge();
 
       const header = document.createElement('div');
       header.className = 'folder-header';
       header.innerHTML = `<span class="folder-chevron">▼</span>`
         + `<span class="folder-path" style="direction:ltr">${escHtml(task.title)}<span style="color:var(--text-dim);font-weight:400;font-size:10px">${folderHint}</span></span>`
-        + statusChip + attnBadge
+        + statusChip + attnHtml
         + `<span class="folder-count">${taskSessions.length}</span>`;
+      groupEl._attnNow = () => {   // a member's status word moved: the count at the head alone (sidebar-status.js)
+        const is = attnBadge(); if (is === attnHtml) return; attnHtml = is;
+        header.querySelector('.task-attn-badge')?.remove(); if (is) (header.querySelector('.task-status-chip') || header.querySelector('.folder-path')).insertAdjacentHTML('afterend', is);
+      };
       if (hasLive) {
         const dot = document.createElement('span');
         dot.style.cssText = 'width:6px;height:6px;border-radius:50%;background:var(--green);flex-shrink:0';
@@ -1204,6 +1211,8 @@ export function installSidebarTasks(SidebarClass) {
       const sessionsDiv = document.createElement('div');
       sessionsDiv.className = 'folder-sessions';
       const rows = [...own, ...this._besideTeams(this._startedOlder(task, sessions), teams)];   // row B-16eb: …and who was started here and is not in it, last
+      const inOrder = () => { own.splice(0, own.length, ...rows.slice(0, own.length)); taskSessions.splice(0, taskSessions.length, ...teams.flatMap((f) => f.all), ...own); };   // ▶ starts them as they are drawn
+      this._ordered(sessionsDiv, rows, { n: own.length, then: inOrder });
 
       if (rows.length === 0 && !teams.length) {
         const empty = document.createElement('div'); empty.className = 'empty-hint';
@@ -1212,7 +1221,7 @@ export function installSidebarTasks(SidebarClass) {
       } else if (rows.length) {
         this._observeFolder(groupEl, sessionsDiv, rows, { showCwd: true, group: task.id });
       }
-      if (teams.length) { const box = document.createElement('div'); box.className = 'folder-teams'; for (const f of teams) box.appendChild(this._teamBlock(f, { drop: _setupTaskDrop })); groupEl.appendChild(box); }   // row B-5418
+      if (teams.length) { const box = document.createElement('div'); box.className = 'folder-teams'; for (const f of teams) box.appendChild(this._teamBlock(f, { drop: _setupTaskDrop, then: inOrder })); groupEl.appendChild(box); }   // row B-5418
 
       groupEl.append(sessionsDiv);
       this.listEl.appendChild(groupEl);
@@ -1229,7 +1238,7 @@ export function installSidebarTasks(SidebarClass) {
       header.innerHTML = `<span class="folder-chevron">▼</span><span class="folder-path" style="direction:ltr;font-style:italic">${tr('Untagged')}</span><span class="folder-count">${untagged.length}</span>`;
       header.onclick = () => this._toggleCollapse(groupEl, collapseKey);
       const sessionsDiv = document.createElement('div'); sessionsDiv.className = 'folder-sessions';
-      this._sortSessions(untagged);
+      this._sortSessions(untagged); this._ordered(sessionsDiv, untagged);
       this._observeFolder(groupEl, sessionsDiv, untagged, { showCwd: true });
       groupEl.append(header, sessionsDiv);
       this.listEl.appendChild(groupEl);
@@ -1288,7 +1297,7 @@ export function installSidebarTasks(SidebarClass) {
   };
 
   proto._renderMobileTaskDetail = function(title, taskSessions, allSessions, group = null) {
-    this.listEl.innerHTML = '';
+    this.listEl.innerHTML = ''; this._orders = [];
     this._lastRenderView = this._viewKey();   // a tap draws it outside _render: the next render keeps its place (row B-0add)
     this._appendStaleHint?.(); // a frozen list says so here too (the sweep's -cure r4: the phone's task-group view wiped it)
     const back = document.createElement('div'); back.className = 'mobile-folder-back';
@@ -1300,7 +1309,7 @@ export function installSidebarTasks(SidebarClass) {
     this.listEl.appendChild(titleRow);
     const task = group ? this._taskById(group) : null, teams = this._teamsIn(task).map((g) => this._teamFaces(g, allSessions)); taskSessions = isTeam(task) ? [] : this._besideTeams(taskSessions, teams);   // row B-5418: a team's are drawn as a team, and there alone
     for (const f of teams) this.listEl.appendChild(this._teamBlock(f));
-    this._sortSessions(taskSessions);
+    this._sortSessions(taskSessions); this._ordered(this.listEl, taskSessions);
     const older = task ? this._besideTeams(this._startedOlder(task, allSessions), teams) : [];   // row B-16eb: who was started here and is not in it, last
     for (const s of [...taskSessions, ...older]) this.listEl.appendChild(this._buildSessionCard(s, { showCwd: true, group }));
   };

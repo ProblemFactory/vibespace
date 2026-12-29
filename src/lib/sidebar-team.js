@@ -51,8 +51,8 @@ export function installSidebarTeam(Sidebar) {
     return lineOf(members.map((s) => doesNow({ runs: s.status === 'live' || s.status === 'tmux', turn: turnOf(live.get(liveIdOf(s))), state: this.getSessionStatus(s)?.state, asks: this.app.sessionAsks?.count?.(s) || 0 })));
   };
 
-  /** ITS BLOCK. `drop(el, id, mark)`: the list's own drop target, where it has one */
-  proto._teamBlock = function (faces, { drop = null } = {}) {
+  /** ITS BLOCK. `drop(el, id, mark)`: the list's own drop target, where it has one; `then`: its members stand in another order, a status word of one having moved it (sidebar-status.js) */
+  proto._teamBlock = function (faces, { drop = null, then = null } = {}) {
     const { team, lead, members, hidden = [] } = faces, open = this._teamIsOpen(team.id), el = div('team-block'), card = this._teamLeadCard(team, lead);
     el._teamOf = team.id; el._teamLead = lead ? nameOfRow(lead) : null; el._teamKids = members.map(nameOfRow); card.classList.add('team-lead');
     const lines = card.querySelector('.session-card-lines'), head = div('team-head');
@@ -67,7 +67,8 @@ export function installSidebarTeam(Sidebar) {
     };
     fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tc('team', 'Chart'), () => this.app.openTeam?.(team.id, { tab: 'chart' }))); lines?.appendChild(row); el._teamNow();
     if (lead) this._cardTalks(card, lead, team.id, 'all'); row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this._showTaskContextMenu(e.clientX, e.clientY, team.id); });
-    el.appendChild(card); if (open) el.appendChild(this._teamMembers(faces)); if (drop) drop(el, team.id, card); return el;
+    const kids = open ? this._teamMembers(faces) : null; this._ordered?.(kids || el, members, { then: () => { if (faces.all !== members) faces.all.splice(1, members.length, ...members); then?.(); } });
+    el.appendChild(card); if (kids) el.appendChild(kids); if (drop) drop(el, team.id, card); return el;
   };
   /** what the page knows of the teams' talks (./team-feed.js), or null; whatever is new there is said on the cards at once */
   proto._teamTalks = function () { const feed = this.app.teamTalks; if (!feed) return null; if (this._heardTalks !== feed) { this._heardTalks = feed; feed.on(() => this._teamsNow()); } return feed.now(); };

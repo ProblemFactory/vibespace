@@ -27,7 +27,7 @@ const stopClock = (ms, now) => whenAt(ms, { now });   // the stop mark's time th
 import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manager design's piece 7: the person's grant rows in the Terminate confirm; an ended row's «n notices are waiting»
 
 /** THE SESSION STATUS CHIP of a card (agent-set via vibespace-status / user-set / seen by VibeSpace) — state color + urgency marks; click to adjust
- *  (overrides are relayed to the agent). Drawn with the card, and again in place when a terminal's own word moves (sidebar _saysMoved) → the chip */
+ *  (overrides are relayed to the agent). Drawn with the card, and again in place when a terminal's own word moves (sidebar _saysMoved) or the session's status does (`_statusNow`) → the chip */
 export function paintStateChip(card, s, state) {
   const stateChip = card.querySelector('.session-card-row .sess-state-chip');
   const st = state.getSessionStatus?.(s);
@@ -45,7 +45,8 @@ export function paintStateChip(card, s, state) {
   // card carries an urgency for its background tint (#4/#5); the agent/user can
   // still raise it. data-urgency drives the card background color.
   const urg = st?.urgency || (dstate ? 'normal' : null);
-  if (urg && dstate) card.dataset.urgency = urg;
+  if (urg && dstate) card.dataset.urgency = urg; else delete card.dataset.urgency;
+  if (!dstate) stateChip.style.display = 'none';   // (its word was taken back)
   if (dstate) {
     const meta = SESSION_STATE_META[dstate] || TERMINAL_STATE_META[dstate] || { label: dstate || tr('status'), color: 'var(--text-dim)' };
     const mark = SESSION_URGENCY_META[st?.urgency]?.mark || '';
@@ -355,6 +356,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   card._sessionId = s.sessionId; // Store for highlight lookup
   card._forkName = s.early?.fork ? `webui:${s.webuiId}` : null;   // row B-34bd: what Locate looks for on a waiting fork's card
   card._webuiId = s.webuiId || null; // the live session's id — the sidebar patches the "N waiting" hint in place by it
+  card._row = s; // whose it is: a status word is written on it in place (sidebar-status.js)
   card.draggable = true;
   card.addEventListener('dragstart', (e) => {
     e.dataTransfer.setData('application/x-session-id', s.sessionId);
@@ -837,6 +839,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   }
 
   // Session status row — view/adjust the agent-set (or your) status indicator
+  let markNow = null, historyNow = null;
   {
     const row = document.createElement('div');
     row.className = 'session-detail-row';
@@ -844,11 +847,14 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     const lbl = document.createElement('span'); lbl.className = 'session-detail-label'; lbl.textContent = tc('session-card', 'Mark');
     const val = document.createElement('span'); val.className = 'session-detail-value';
     val.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-    const st = state.getSessionStatus?.(s);
-    val.textContent = st && (st.state || st.urgency)
-      ? `${st.state ? valueWord('session-state', st.state, tr) : ''}${st.urgency ? (st.state ? ' · ' : '') + valueWord('urgency', st.urgency, tr) : ''}${st.reason ? ' — ' + shownText(st, st.reason) : ''} (${st.setBy === 'agent' ? tr('agent') : tr('you')})`
-      : tr('None');
-    if (st?.reason) val.title = shownText(st, st.reason);
+    markNow = () => {
+      const st = state.getSessionStatus?.(s);
+      val.textContent = st && (st.state || st.urgency)
+        ? `${st.state ? valueWord('session-state', st.state, tr) : ''}${st.urgency ? (st.state ? ' · ' : '') + valueWord('urgency', st.urgency, tr) : ''}${st.reason ? ' — ' + shownText(st, st.reason) : ''} (${st.setBy === 'agent' ? tr('agent') : tr('you')})`
+        : tr('None');
+      if (st?.reason) val.title = shownText(st, st.reason); else val.removeAttribute('title');
+    };
+    markNow();
     const btn = document.createElement('button');
     btn.className = 'session-detail-btn';
     btn.textContent = '\u25be';
@@ -874,10 +880,12 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     histWrap.className = 'session-detail-steps';
     detailPanel.appendChild(histWrap);
     const keys = [state._statusKeyOf(s), s.webuiId ? 'webui:' + s.webuiId : null].filter(Boolean).join(',');   // row B-34bd: never a source's for its fork
-    fetch(`/api/session-status/history?sessionKey=${encodeURIComponent(keys)}`)
+    let asked = 0;   // (an answer that a newer question overtook is not drawn)
+    historyNow = (cleared = false) => { const mine = ++asked; if (cleared) histWrap.textContent = ''; fetch(`/api/session-status/history?sessionKey=${encodeURIComponent(keys)}`)
       .then(r => r.json()).then(d => {
         const hist = (d?.history || []).slice(-15).reverse();
-        if (!hist.length || !histWrap.isConnected) return;
+        if (mine !== asked || !histWrap.isConnected) return;
+        if (!hist.length) { histWrap.textContent = ''; return; }
         const row = document.createElement('div'); row.className = 'session-detail-row';
         row.innerHTML = `<span class="session-detail-label">${tr('History')}</span>`;
         const list = document.createElement('div'); list.className = 'session-history-list';
@@ -896,9 +904,12 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           list.appendChild(li);
         }
         row.appendChild(list);
-        histWrap.appendChild(row);
-      }).catch(() => {});
+        histWrap.replaceChildren(row);
+      }).catch(() => {}); };
+    historyNow();
   }
+  /** ITS STATUS WORD MOVED (sidebar-status.js): the chip with its hover and the card's colour, the Mark line and, where the card is open, its history. `cleared`: something of that history was cleared, so what stands there goes at once */
+  card._statusNow = (cleared = false) => { paintStateChip(card, s, state); markNow(); historyNow?.(cleared); };
 
   const actionsDiv = document.createElement('div'); actionsDiv.className = 'session-detail-actions';
   detailPanel.appendChild(actionsDiv);
