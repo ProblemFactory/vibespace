@@ -289,7 +289,7 @@ const FINISHED = new Set(['landed', 'own-turn', 'kept', 'resent', 'dismissed']);
 const IS_FORK = args.slice(0, args.length - typedText.length).includes('--fork-session');   // a requested fork: a new conversation — it takes none of its parent's records
 let convId = IS_FORK ? null : (argSettings(args, '--resume')[0] || null);   // the conversation's id (the CLI's); the CLI's init may move it
 let convSaid = false;                    // has the CLI that runs named its conversation: the first name moves the records, a later one leaves them (leaveRecords)
-let idSaid = null;                       // …and the id its lines bore before it did (its hooks run before its first turn): the hub goes by that one, and so does this wrapper where the program ends there (standsInFile)
+let idSaid = null;                       // …and the id its lines bore before it did (its state word and `command_lifecycle`, which come before its first turn): the hub goes by that one, and so does this wrapper where the program ends there (settleOnExit)
 let HR = new Map();                      // THIS wrapper's records: msgId → { msgId, cliUuid, copy, cli: {pid, start, boot} | null, state, at, settledAt, via }
 const hrSaid = new Set();
 let FG = null; try { FG = require(path.join(__dirname, '..', '..', 'src', 'fixture-guard.js')); } catch { FG = null; }
@@ -706,20 +706,28 @@ async function settleGone(open, via, label) {
   if (lost.length) record('input_handover', { state: 'undelivered', msg_ids: lost, via });
   log(`${label}: ${open.length} frame(s) — ${steered.length} steered, ${own.length} ran as a turn of their own, ${lost.length} not delivered, ${left.length} left as they were${why.length ? ` (${why.join('; ')})` : ''}`);
 }
-/** WHAT NO TURN BEGAN WITH, as its program ends (rows B-fea9 and B-2f5a, ONE RULE: 主开发 r19154): the message that was to open a turn, and one typed beside another agent's whose own was still to come. No first word was said, so nobody read it:
+/** WHAT NO TURN BEGAN WITH, as its program ends (rows B-fea9 and B-2f5a, ONE RULE: 主开发 r19154): the message that was to open a turn, one typed beside another agent's whose own was still to come, and what was handed over behind them (behindOpener). No first word was said, so nobody read it:
  *  its words go back into the box, in front of what waited behind it (openerBack). BUT ONE THAT STANDS IN THE CONVERSATION'S OWN FILE WAS READ: the program writes a message down behind its hooks, a moment before that word, and may end between the
  *  two. It stays in the chat. What that file cannot prove either way goes back. (One that was sent again has a record of its own, judged by settleGone) */
 async function standsInFile() {
-  if (idSaid) noteConvId(idSaid);   // a chat that ends before its first turn has named it
-  const rows = OFFSET_MODE || !convId ? [] : ownTurn.concat(unbegun() ? openers : []).filter((x) => x.line && !x.gone).map((x) => ({ x, o: lineOf(x.line) })).filter(({ o }) => isPersons(o) && !isCommandFrame(o) && o.uuid && !HR.has(o.webui_msg_id));
+  if (OFFSET_MODE || !convId) return;
+  const rows = ownTurn.concat(unbegun() ? openers : []).filter((x) => x.line && !x.gone).map((x) => ({ x, o: lineOf(x.line) })).filter(({ o }) => isPersons(o) && !isCommandFrame(o) && o.uuid && !HR.has(o.webui_msg_id)).map(({ x, o }) => ({ msgId: o.webui_msg_id, cliUuid: o.uuid, read: () => { x.gone = true; } }))
+    .concat(behindIt.map((h) => ({ msgId: h.msgId, cliUuid: uuidOf(h.msgId) || (HR.get(h.msgId) || {}).cliUuid, read: () => { handed.splice(handed.indexOf(h), 1); } })).filter((r) => r.cliUuid));
   if (!rows.length) return;
-  const { where } = await readTailFor(rows.map(({ o }) => ({ msgId: o.webui_msg_id, cliUuid: o.uuid })));
-  for (const { x, o } of rows) if (where.has(o.webui_msg_id)) { x.gone = true; record('input_handover', { state: where.get(o.webui_msg_id) === 'steered' ? 'landed' : 'own-turn', msg_ids: [o.webui_msg_id], via: 'exit' }); }
+  const { where } = await readTailFor(rows);
+  for (const { msgId, read } of rows) if (where.has(msgId)) { read(); record('input_handover', { state: where.get(msgId) === 'steered' ? 'landed' : 'own-turn', msg_ids: [msgId], via: 'exit' }); }
 }
-/** AT THE CLI's EXIT: settle what this wrapper handed to THAT child (pid AND birth). Never holds the exit past the bound. */
-async function settleOnExit() {
+/** …AND WHAT WAS HANDED OVER BEHIND IT (主开发 r19208): a second message typed with plain Enter while the first one's hook runs goes to the program at once. It takes its input in order, so where the opener's turn never began it has read none of those either
+ *  (the opener itself may stand in that file: then they alone go back). `behindIt`: those of the program that has ended */
+let behindIt = [];
+const behindOpener = () => (OFFSET_MODE || !unbegun() ? [] : handed.filter((h) => h.msgId && (HR.get(h.msgId) || { state: 'handed' }).state === 'handed'));
+/** AT THE CLI's EXIT: settle what this wrapper handed to THAT child (pid AND birth). Never holds the exit past the bound. `ended`: by itself, so what was handed over behind a turn that never began is judged with its opener (standsInFile) */
+async function settleOnExit(ended = false) {
+  if (idSaid) noteConvId(idSaid);   // a chat that ends before its first turn has named it
+  if (ended) behindIt = behindOpener();
+  const behind = new Set(behindIt.map((h) => h.msgId));
   const childPid = Number(meta.childPid) || 0, childStart = String(meta.childStart || '');
-  const open = [...HR.values()].filter((r) => (r.state === 'handed' || !knownState(r.state)) && !placeOf(r.msgId).leave && r.cli && childPid > 1 && Number(r.cli.pid) === childPid && String(r.cli.start || '') === childStart);
+  const open = [...HR.values()].filter((r) => (r.state === 'handed' || !knownState(r.state)) && !placeOf(r.msgId).leave && !behind.has(r.msgId) && r.cli && childPid > 1 && Number(r.cli.pid) === childPid && String(r.cli.start || '') === childStart);
   await settleGone(open, 'exit', "handed at the CLI's exit");
 }
 /** AT THE START (unit 2): what a killed wrapper of this conversation left handed — each record judged by ITS OWN CLI, liveness FIRST. */
@@ -1178,6 +1186,8 @@ function neverReached(o, via) {
   settleCopies([mid]);
   return { id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) };
 }
+/** a message's WHOLE text: its record has a long one in it, the history's line only its head and the name of a file, read back here before that file goes with the message (settleCopies) */
+const wordsOf = (id) => lineOf((HR.get(id) || {}).copy || '') || lineOf(keptCopyOf((copies.get(id) || {}).line || '', id).copy);
 /** a turn is to begin with a line of ours, and has not said its first word. Not where one runs already and a line went into it (BEGUN: a goal that is set or cleared meanwhile) */
 const unbegun = () => awaitingStart && !openers.includes(BEGUN) && openers.some((x) => x.line && !x.gone);
 /** the person's own among them, as rows for the box (read once each: a line may hold pictures). Not a command that was typed: it may be what ended the program */
@@ -1185,11 +1195,15 @@ const openerRow = (x) => { if (x.row === undefined) { const o = lineOf(x.line); 
 /** THE PROGRAM ENDED BEFORE ITS TURN'S FIRST WORD (主开发 r18857): the hooks on a prompt run before that word, and the program writes the message down behind them. So nobody read it, and no file has it. A person's words go
  *  into the same record as those that waited behind it, in front of them. One that was sent again has a record of its own, which has told what became of it */
 function openerBack() {
-  if (idSaid) noteConvId(idSaid);   // where that file was not asked within the bound
-  const of = ownTurn.splice(0).concat(unbegun() ? openers.splice(0) : []);
-  if (convId) { unreadBack(of, 'exit'); return; }
+  if (idSaid) noteConvId(idSaid);   // where nothing was asked within the bound
+  const behind = (behindIt.length ? behindIt : behindOpener()).filter((h) => handed.includes(h)), of = ownTurn.splice(0).concat(unbegun() ? openers.splice(0) : []);
+  if (convId) {
+    unreadBack(of, 'exit');   // in the order of typing
+    for (const h of behind) { const o = wordsOf(h.msgId); if (o) { refusedRows.exit.push(neverReached({ ...o, webui_msg_id: h.msgId }, 'exit')); log(`…nor ${h.msgId}, handed over behind it: back into the input box`); } }
+    return;
+  }
   // a program that never named its conversation, in no line of its own (row B-fea9): nobody can resume it, so there is no box. Its card says that it was not delivered
-  const ids = of.filter((x) => x.line && !x.gone).map(openerRow).filter(Boolean).map((r) => r.msgId);
+  const ids = of.filter((x) => x.line && !x.gone).map(openerRow).filter(Boolean).map((r) => r.msgId).concat(behind.map((h) => h.msgId));
   if (ids.length) record('input_handover', { state: 'undelivered', msg_ids: ids, via: 'exit' });
 }
 function unreadBack(list, why) {
@@ -1205,8 +1219,6 @@ function unreadBack(list, why) {
  *  the program holds. Another agent's goes back to the hub (jumpBack), a goal's clearing gives the goal its place again; a line of VibeSpace's own that carries nobody's words ends here */
 function neverChecked(names, lines, entry) {
   const mine = (o) => !names || !o.uuid || names.includes(o.uuid) || (!names.length && isCommandFrame(o)), rows = [], given = new Set(), known = new Set(); let bare = 0;
-  // the WHOLE text first: its record has a long one in it, the history's line only its head and the name of a file, read back here before that file goes with the message (settleCopies)
-  const wordsOf = (id) => lineOf((HR.get(id) || {}).copy || '') || lineOf(keptCopyOf((copies.get(id) || {}).line || '', id).copy);
   const back = (o) => {
     const id = o.webui_msg_id, r = HR.get(id); if (given.has(id)) return; given.add(id);
     if (r && rankOf(r) < RANK.undelivered) r.state = 'handed';   // a record that is open under any mark («Not confirmed» too) ends here (endTakenBack)
@@ -1704,7 +1716,7 @@ function droppedRecordFor(rows, { dropId, turnId } = {}) {
 /** …AND THE FILE SAYS THE PERSON'S WORDS THAT WAIT, whole, as the record this wrapper writes at the program's end (`left`: src/waits-as-typed.js `leftIn`, 主开发 r18857): what is held, and in front of it the message that
  *  opens a turn which has not said its first word, or whose own turn is still to come (ownTurn). (Not that one over a link: the program there lives on, and may read it. Not one sent again: its own record tells of it.) A program on this machine may outlive its wrapper
  *  by the turn it is in, and read it all the same: then the words stand in the box, and in the conversation */
-const leftRows = () => [...refusedRows.held, ...refusedRows.exit, ...refusedRows.unread, ...(OFFSET_MODE ? [] : ownTurn.concat(unbegun() ? openers : []).filter((x) => x.line && !x.gone).map(openerRow).filter((r) => r && !HR.has(r.msgId))),
+const leftRows = () => [...refusedRows.held, ...refusedRows.exit, ...refusedRows.unread, ...(OFFSET_MODE ? [] : ownTurn.concat(unbegun() ? openers : []).filter((x) => x.line && !x.gone).map(openerRow).filter((r) => r && !HR.has(r.msgId))), ...(convId ? [] : behindOpener().map((h) => ({ h, o: wordsOf(h.msgId) })).filter((x) => x.o).map(({ h, o }) => ({ id: '', msgId: h.msgId, ts: h.ts, text: frameText(o), attachments: frameAttachments(o) }))),   // (a new chat's: their record has no name yet that anybody asks for)
   ...promptQueue.filter((q) => !q.origin && !q.jump && !HR.has(q.msgId)).map((q) => ({ id: q.id, msgId: q.msgId, ts: q.ts, text: q.text, attachments: q.attachments }))];
 let leftLast = [];
 const inBatch = () => batchDepth > 0, going = (now) => (inBatch() ? leftLast.filter((x) => !now.some((r) => r.msgId === x.msgId)) : []);   // said by the file, and gone since: the record that carries them is said, and not kept yet
@@ -3279,7 +3291,7 @@ function startChild() {
     const bound = new Promise((r) => { const t = setTimeout(r, DEAD_READ_MS + 500); if (t.unref) t.unref(); });
     const heard = OFFSET_MODE || unbegun() || ownTurn.length ? new Promise((r) => me.once('close', r)) : null;   // B-4f35: which of its input went is among its last words, read after its end; r19154: and so is whether a turn began
     const over = OFFSET_MODE || !heard ? heard : Promise.race([heard, new Promise((r) => { const t = setTimeout(r, LAST_WORDS_MS); if (t.unref) t.unref(); })]);
-    Promise.race([Promise.all([settleOnExit().catch((e) => log(`handed at the CLI's exit: not settled (${e && e.message})`)), over]).then(standsInFile).catch((e) => log(`which messages were read at the CLI's exit: not known by its file (${(e && e.code) || (e && e.message)})`)), bound]).finally(() => finalize(code, sig));
+    Promise.race([Promise.resolve(over).then(() => settleOnExit(true)).catch((e) => log(`handed at the CLI's exit: not settled (${e && e.message})`)).then(standsInFile).catch((e) => log(`which messages were read at the CLI's exit: not known by its file (${(e && e.code) || (e && e.message)})`)), bound]).finally(() => finalize(code, sig));
   });
 
   child.on('error', (err) => {
