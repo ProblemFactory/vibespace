@@ -10,15 +10,17 @@
 import './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { ROOT, PP, BIN, tool, ends } from './lib/push-machine.mjs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 const { ok, report } = checker(), J = JSON.stringify;
 const shells = [['sh'], ['dash'], ['bash'], ['busybox', 'sh'], ['zsh', '--emulate', 'sh']].filter(([c, ...a]) => { const r = spawnSync(c, [...a, '-c', 'echo up'], { encoding: 'utf8' }); return r.status === 0 && r.stdout === 'up\n'; }), bad = [];
-const run = ([c, ...a], script, args, home) => { const r = spawnSync(c, [...a, '-c', script, 'sh', ...args], { encoding: 'utf8', env: { HOME: home, PATH: `${home}/tools:${BIN}:${process.env.PATH}` } }); return { code: r.status, stdout: r.stdout, stderr: r.stderr }; };
-const runs = (...words) => spawn(process.execPath, ['-e', 'setInterval(() => { }, 1000)', '--', ...words], { stdio: 'ignore' }), UP = PP.UP.replace('-ge 10', '-ge 2');   // (a wait that ends in «not»: three looks tell what ten do)
-const live = PP.placeOf(path.join(ROOT, 'live'), 'mm-0123abcd'), young = PP.placeOf(path.join(ROOT, 'young'), 'mm-0123abcd'), progs = [runs('--cache-dir', `${live}/cache`), runs('--cache-dir', `${young}/cache`)];   // the programs of two places that run: one with its cache folder, one that has made none
-shells.forEach((sh, i) => {   // (the words as they were, RED, under the first shell alone: they are no words of this tree)
+// that machine's list of programs is this suite's own word, one line for each and the asking shell's: the real one costs a walk over every program here, some hundred times (test-push-place-point asks the real one)
+const LIST = path.join(ROOT, 'list'), running = (...lines) => fs.writeFileSync(path.join(LIST, 'programs'), lines.map((l) => `its-program ${l}\n`).join('')); tool(LIST, 'ps', `echo 'sh -c a script'; while IFS= read -r x; do printf '%s\\n' "$x"; done < '${LIST}/programs'`);
+const run = ([c, ...a], script, args, home) => { const r = spawnSync(c, [...a, '-c', script, 'sh', ...args], { encoding: 'utf8', env: { HOME: home, PATH: `${home}/tools:${LIST}:${BIN}:${process.env.PATH}` } }); return { code: r.status, stdout: r.stdout, stderr: r.stderr }; };
+const UP = PP.UP.replace('-ge 10', '-ge 2');   // (a wait that ends in «not»: three looks tell what ten do)
+const live = PP.placeOf(path.join(ROOT, 'live'), 'mm-0123abcd'), young = PP.placeOf(path.join(ROOT, 'young'), 'mm-0123abcd'), ran = [live, young].map((p) => `vsdav: /elsewhere --cache-dir ${p}/cache`);   // the programs of two places that run: one with its cache folder, one that has made none
+shells.forEach((sh, i) => { running(...ran);   // (the words as they were, RED, under the first shell alone: they are no words of this tree)
   const red = (f) => i > 0 || f();
   // whose of this program's mounts it is, by its mark in that machine's table and the folders of a place's cache: before a start, behind it, at the taking down; one place's program runs, the other's has ended
   const nh = path.join(ROOT, `names-${i}`), np = path.join(nh, 'vibespace-remote/x'), ended5 = PP.placeOf(nh, 'mm-55555555'), OURS = 'vsdav{abcde}:', ITS = 'vsdav{fffff}:', THEIRS = 'someone@there:/'; for (const d of [np, `${ended5}/cache/vfs/vsdav{abcde}`, `${live}/cache/vfs/vsdav{abcde}`]) fs.mkdirSync(d, { recursive: true });
@@ -33,13 +35,11 @@ shells.forEach((sh, i) => {   // (the words as they were, RED, under the first s
   const names = (src, its) => [at5(PP.TAKEN, null, its, np).stdout.trim(), at5(PP.TAKEN, null, its, two).stdout.trim(), at5(PP.STANDS, src, its, np, live).code, at5(PP.UP, src, its, np, live, 'rw').stdout.trim(), at5(PP.STANDS, null, its, np, live).code !== 0, (at5(PP.DOWN, null, its, np, ended5), left5()), (at5(PP.DOWN, src, its, np, ended5), left5())], good5 = (its) => J(['free', `taken ${its}`, 0, 'mine', true, 'false,true', 'false,true']);
   const OLD = ['l=$(line "$1")', 'l=$(mount 2>/dev/null | grep -F -e " on $1 type " -e " on $1 (" | tail -n 1)'], byBegin = J(names(OURS, ITS)) === good5(ITS) && macs(() => J(names('localhost:/x', 'localhost:/y')) === good5('localhost:/y')) && red(() => at5(PP.TAKEN.replace(...OLD), null, ITS, np).stdout.trim() === `taken ${ITS}` && at5(PP.STANDS.replace(...OLD), OURS, ITS, np, live).code !== 0); both(null, null);
   // where the source tells nothing: a read-only place (no cache folder), a Mac's nfs. A program of the kind over that very point is another's, where this place's own has ended; one over «x (2)» is none
-  const ro5 = PP.placeOf(nh, 'mm-66666666'), over = (at) => runs('vsdav:', at, '--daemon'), y5 = path.join(nh, 'vibespace-remote/y'), z5 = path.join(nh, 'vibespace-remote/z'), progs5 = [over(y5), over(`${z5} (2)`)]; for (const d of [y5, z5, `${ro5}/cache`]) fs.mkdirSync(d, { recursive: true });
+  const ro5 = PP.placeOf(nh, 'mm-66666666'), y5 = path.join(nh, 'vibespace-remote/y'), z5 = path.join(nh, 'vibespace-remote/z'), held5 = [y5, `${z5} (2)`].map((at) => `vsdav: ${at} --daemon`); running(...ran, ...held5); for (const d of [y5, z5, `${ro5}/cache`]) fs.mkdirSync(d, { recursive: true });
   const point = (at, script, src, ...args) => { fs.writeFileSync(path.join(at, '.mounted'), src); const r = run(sh, script, [at, ro5, ...args], nh), up = fs.existsSync(path.join(at, '.mounted')); fs.rmSync(path.join(at, '.mounted'), { force: true }); return script === PP.TAKEN ? r.stdout.trim() : up; }, quiet5 = (src) => [point(y5, PP.DOWN, src), point(y5, PP.TAKEN, src), point(z5, PP.DOWN, src), point(z5, PP.TAKEN, src), point(z5, PP.DOWN, src, 'own'), red(() => !point(y5, PP.DOWN.replace(' && ! held "$1"', ''), src))], want5 = (src) => J([true, `taken ${src}`, false, `left ${src}`, true, true]);
   const noMark = J(quiet5(OURS)) === want5(OURS) && J(quiet5('vsdav:')) === want5('vsdav:') && macs(() => J(quiet5('localhost:/x')) === want5('localhost:/x'));
   const braceless = (() => { const p = PP.placeOf(nh, 'mm-77777777'); fs.mkdirSync(`${p}/cache/vfs/vsdav`, { recursive: true }); return stays(PP.DOWN, 'vsdav:', p, 'own') && !stays(PP.DOWN, 'vsdav:', p); })();   // (an older program writes no mark: its name is no proof)
   const r = { asked5, up5, onMac5, noTable, byName, byBegin, noMark, braceless }; if (!Object.values(r).every(Boolean)) bad.push([sh.join(' '), r, { before5, behind5, mac5, names: names(OURS, ITS), quiet5: quiet5(OURS) }]);
-  for (const x of progs5) x.kill();
 });
-for (const x of progs) x.kill();
 ok(shells.length >= 2 && bad.length === 0, `${shells.map((s) => s[0]).join(', ')}: what stands at a point is this mount's, somebody else's, or left of it, by the table's own line of that very point, by the mark in it and by that machine's programs, before a start, behind it, in the look and at the taking down, on Linux and on a Mac; each with the words as they were beside it (RED)`, bad);
 await ends(); report();
