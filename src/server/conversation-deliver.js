@@ -3589,7 +3589,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!lost) { take(read); lost = left.filter((e) => !e.rested); }
     keepPosts(cid, (inboxPosts.get(cid) || []).filter((e) => !lost.includes(e)));
     for (const e of lost) heldBackStash(cid)(null, { text: queuedWakes.REPEAT_HEAD + e.text, frame: e.text, kind: e.kind, fromName: e.fromName, maybe: true });
-    log(`[deliver] ${cid}: a Stop came before the prompt of a turn was checked: ${lost.length ? `${lost.length} message(s) that went into its inbox wait for the next turn` : 'nothing of this hub\'s waited in its inbox'}`);
+    log(`[deliver] ${cid}: a Stop came before the prompt of a turn was checked: ${lost.length ? `${lost.length} message(s) that went into its inbox wait for the next turn` : `nothing goes back${prompts.length ? ', for it was none that this hub posted' : ''}; ${left.filter((e) => !e.rested).length} of its own may be waiting in that inbox`}`);
     return lost.length;
   }
   /** WHO HOLDS IT: the wrapper process of the conversation's live session (its own sidecar's pid); null = no process;

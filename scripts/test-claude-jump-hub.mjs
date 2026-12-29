@@ -144,7 +144,7 @@ const LSRC = read(LADDER);
 let worlds = 0;
 const B = 'b0b0b0b0-2222-4000-8000-000000000002';
 /** the REAL ladder over one claude session (`mode`), its side file the caps given; `inbox` = its CLI inbox too */
-function ladder({ DELIVER = D0, mode = 'chat', caps = { jumpLevels: ['now', 'kill'] }, inbox = true, host = null, farInbox = false, onPost = null } = {}) {   // `farInbox`: the machine of `host` takes posts for its inbox · `onPost`: what happens while a post is on its way
+function ladder({ DELIVER = D0, mode = 'chat', caps = { jumpLevels: ['now', 'kill'] }, inbox = true, host = null, farInbox = false, onPost = null, log = () => { } } = {}) {   // `farInbox`: the machine of `host` takes posts for its inbox · `onPost`: what happens while a post is on its way
   const dataDir = path.join(ROOT, 'l' + (++worlds));
   fs.mkdirSync(path.join(dataDir, 'session-buffers'), { recursive: true });
   const s = { claudeSessionId: B, name: 'beta', mode, backend: 'claude', cwd: '/tmp', _isStreaming: true, _turnStateSeen: true, _lastPtyDataAt: Date.now() };   // busy: a chat by its record, a terminal by its output
@@ -153,7 +153,7 @@ function ladder({ DELIVER = D0, mode = 'chat', caps = { jumpLevels: ['now', 'kil
   s.pty = { write: (l) => frames.push(JSON.parse(String(l))) };
   if (caps) fs.writeFileSync(path.join(dataDir, 'session-buffers', 'w-beta.json'), JSON.stringify({ pid: process.pid, startedAt: Date.now(), mode, caps }));
   const deliver = DELIVER.create({
-    dataDir, activeSessions: new Map([['w-beta', s]]), serverSetting: () => undefined,
+    dataDir, activeSessions: new Map([['w-beta', s]]), serverSetting: () => undefined, log,
     peerMsg: { findPeer: (cid) => (inbox && cid === B ? { name: cid, socketPath: '/dev/null' } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return (onPost && onPost()) || { ok: true }; } },
     emitPeerCard: (cid, card) => { cards.push(card); },
     authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1' }, hold: { n: 1 } }),
@@ -365,8 +365,8 @@ console.log('I — B-2f5a (f): another agent\'s message, posted into the program
   const after = async (o, words, ...recs) => { const L = await posted(o, ...words); says(L, ...recs); return L; }, back = async (o, words, ...recs) => waits(await after(o, words, ...recs));
   const one = await after({}, ['the one'], NAMED('the one')), w1 = waits(one), lost = await after({ DELIVER: D2 }, ['the one'], NAMED('the one')), w0 = waits(lost);
   ok(one.posts.length === 1 && one.posts[0].text === 'the one' && w1 === 'the one' && lost.posts.length === 1 && w0 === '', 'its words wait for the next turn, marked as what may be a repeat; the digest is of the words as they were posted · RED (what was posted is not kept): they are nowhere', { w1, w0 });
-  const THREE = ['the first', 'the second', 'the third'], mid = await back({}, THREE, NAMED('the second')), midR = await back(GUESS, THREE, NAMED('the second')), other = await back({}, THREE, NAMED('somebody else\'s')), otherR = await back(GUESS, THREE, NAMED('somebody else\'s'));
-  ok(mid === 'the second' && midR === THREE.join(' | ') && other === '' && otherR === THREE.join(' | '), 'of several the one that was cut, by what our own hook said of it; a prompt that this hub did not post gives nothing back · RED each (its name not looked at): all of them', { mid, midR, other, otherR });
+  const THREE = ['the first', 'the second', 'the third'], mid = await back({}, THREE, NAMED('the second')), midR = await back(GUESS, THREE, NAMED('the second')), told = [], other = await back({ log: (l) => told.push(String(l)) }, THREE, NAMED('somebody else\'s')), otherR = await back(GUESS, THREE, NAMED('somebody else\'s'));
+  ok(mid === 'the second' && midR === THREE.join(' | ') && other === '' && told.filter((l) => l.includes('nothing goes back, for it was none that this hub posted; 3 of its own may be waiting')).length === 1 && otherR === THREE.join(' | '), 'of several the one that was cut, by what our own hook said of it; a prompt that this hub did not post gives nothing back, and the journal says how many of its own wait there · RED each (its name not looked at): all of them', { mid, midR, other, told, otherR });
   // two of the same words: each once
   const twins = await posted({}, 'the same', 'the same'); says(twins, NAMED('the same')); const t1 = waits(twins); says(twins, NAMED('the same')); const t2 = waits(twins); says(twins, NAMED('the same')); const t3 = waits(twins);
   ok(t1 === 'the same' && t2 === 'the same' && t3 === '', 'two with the same words: each comes back once, at its own cut', { t1, t2, t3 });

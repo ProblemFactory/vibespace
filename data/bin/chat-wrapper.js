@@ -2993,7 +2993,7 @@ function processLine(line) {
     } else if (msg.type === 'assistant') { spokenBehind(); opening = null; }
     if (msg.type === 'result' && opening && Array.isArray(msg.errors) && PROMPT_CHECK.test(String(msg.errors[0]))) neverChecked(opening.names, opening.lines, opening.entry, opening.prompts, opening.began);   // no hook said it: the result does
     if (over) {
-      if (hookCut && awaitingStart) { hookCut = false; neverChecked(null, openers.map((x) => x.line).filter(Boolean), openEntry, promptsAsked); openEntry = null; openers = []; if (msg.type !== 'result') awaitingStart = false; }   // it ended with no first word: none of these is waited for any longer
+      if (hookCut && awaitingStart && !openers.includes(BEGUN)) { hookCut = false; neverChecked(null, openers.map((x) => x.line).filter(Boolean), openEntry, promptsAsked); openEntry = null; openers = []; if (msg.type !== 'result') awaitingStart = false; }   // it ended with no first word: none of these is waited for any longer. (Not a turn that runs, whose own hook was cut on what it took in, though a goal set in it is waited for: round 1007)
       if (msg.type === 'result' || !awaitingStart) { opening = null; stopOut = hookCut = false; if (earlyStop) earlyOver(); }
       startedThere = [];
       promptsAsked = [];
