@@ -13,6 +13,8 @@
 //   ④ the pass stands in no command line, in no environment, in no word the hub handed that machine, in no log and in no file there but its own closed one
 //   ⑤ a mount point that is somebody else's mount already: it stands behind the refused first mount, and still serves; the same where a mount of this very program stands there, of another
 //     folder. Each twice: asked of the table before the start, and, the table's first answer held back, seen behind a start that the program ended WELL over it (主开发 r19271)
+//     AND A SECOND FOLDER WHOSE NAME THE FIRST ONE'S BEGINS («X», «X (2)»), read-only (r19316): both stand by the hub's own look, over that machine's own table; it keeps no cache folder at all; it is
+//     mounted again; the first one goes on
 //   ⑥ the end: nothing waits, so the place goes with the mount, and nothing of this run stands in the machine's table of mounts
 // THE FENCE (read at its blob before the box row is ordered; the form of test-mount-cache-folder):
 //   · a host program AND a real FUSE mount: a BOX ROW only, on the coordinator's word: never a lane's list, never the kit, never the hosted runner
@@ -75,12 +77,13 @@ if (a[0] === 'version') { console.log('rclone v0.0.0-stand-in'); process.exit(0)
 if (a[0] === 'help') { console.log('      --webdav-bearer-token-command SpaceSepList   Command to run to get a bearer token'); process.exit(0); }
 const daemon = a[0] === 'serve', [, remote, mp] = a, entry = path.join(TABLE, hash(mp)), url = process.env.RCLONE_CONFIG_VSDAV_URL, cmd = process.env.RCLONE_CONFIG_VSDAV_BEARER_TOKEN_COMMAND;
 const ours = remote === 'vsdav:', name = ours ? 'vsdav{' + hash(url + '|' + cmd).slice(0, 5) + '}' : remote, cache = a[a.indexOf('--cache-dir') + 1], data = path.join(cache, 'vfs', name), meta = path.join(cache, 'vfsMeta', name);
-const makes = () => { for (const d of [data, meta]) fs.mkdirSync(d, { recursive: true }); };
+const OFF = a[a.indexOf('--vfs-cache-mode') + 1] === 'off', makes = () => { if (!OFF) for (const d of [data, meta]) fs.mkdirSync(d, { recursive: true }); };
 if (a[0] === 'gives-up') { setTimeout(() => { makes(); fs.appendFileSync(a[a.indexOf('--log-file') + 1] || '/dev/null', 'directory already mounted (stand-in)\\n'); process.exit(0); }, 400); return; }
 if (!daemon) {
   fs.mkdirSync(TABLE, { recursive: true }); if (fs.existsSync(entry)) { spawn(process.execPath, [__filename, 'gives-up', ...a.slice(1)], { detached: true, stdio: 'ignore' }).unref(); process.exit(0); }
   fs.writeFileSync(entry, name + ': on ' + mp + ' type fuse.rclone (rw,nosuid,nodev)\\n'); spawn(process.execPath, [__filename, 'serve', ...a.slice(1)], { detached: true, stdio: 'ignore' }).unref(); process.exit(0);
 }
+if (OFF) { setInterval(() => { if (!fs.existsSync(entry)) process.exit(0); }, 100); return; }   // (read-only: it keeps nothing; what a person reads there is the real one's to show)
 makes(); const word = (f, dirty) => fs.writeFileSync(path.join(meta, f), JSON.stringify({ Dirty: dirty }, null, '\\t')), waits = new Set(fs.readdirSync(meta).filter((f) => /"Dirty": true/.test(fs.readFileSync(path.join(meta, f), 'utf8')))), known = new Map(), seen = (f) => { const s = fs.statSync(path.join(mp, f)); return s.mtimeMs + '.' + s.size; };
 for (const f of fs.readdirSync(mp)) known.set(f, seen(f));
 let out = false; const put = (f) => new Promise((res) => { const body = fs.readFileSync(path.join(data, f)), [c, ...rest] = cmd.split(' '), pass = execFileSync(c, rest).toString().trim();
@@ -195,6 +198,11 @@ const half = async (title, real) => {
     say(`the program, started over a mount of its own kind: ${told(same)}`);
     const d = text('behind the second one\n'), w5 = await saveThere(now5.mountpoint, 'd.txt', d), into = await untilFact(() => (k.here('d.txt') === sha(d) ? 'the first folder' : fs.existsSync(path.join(second, 'd.txt')) ? 'the second folder' : null), 'd.txt', { mostMs: UP_MS, step: () => new Promise((x) => setTimeout(x, 50)) }).catch((e) => e.message);
     ok(refused(same) && J(t1) === J(t0) && w5 === 0 && into === 'the first folder' && k.programs(now5.place).length > 0 && k.mm._state.mounts.length === 1 && k.passes.size === 1, 'the same for another folder over a mount of ours: the one that stood there goes on as it was, what is saved there comes into its folder, and no record of the second is made', { same, before: t0, after: t1, w5, into, mounts: k.mm._state.mounts.length });
+
+    const n2 = path.join(ROOT, `${path.basename(k.dir)} (2)`), e = text('read there, never written\n'); fs.mkdirSync(n2); fs.writeFileSync(path.join(n2, 'e.txt'), e); const ro = await k.push({ folder: n2, mode: 'ro' }).then(() => k.mm._state.mounts.at(-1), (x) => ({ failed: String((x && x.message) || x) }));
+    const both = async () => { await k.sweep(); return k.mm.list().map((x) => x.remoteMounted !== false).join(); }, looks5 = [ro.failed || (await both())]; if (!ro.failed) { const again5 = await k.again(ro.id); looks5.push(again5.refused || (await both())); }
+    const kept5 = !ro.failed && fs.existsSync(path.join(ro.place, 'cache', 'vfs')), read5 = !ro.failed && real ? await readThere(ro.mountpoint, 'e.txt') === sha(e) : !ro.failed, line5 = (await k.table()).map((l) => l.replace(ROOT, '…'));
+    ok(ro.mountpoint === `${now5.mountpoint} (2)` && J(looks5) === J(['true,true', 'true,true']) && !kept5 && read5 && k.programs(now5.place).length > 0, 'a second folder, «X (2)» beside «X», read-only: it is mounted and mounted again, each time both stand by that machine\'s own table; it keeps no cache folder, and what lies here is read there', { looks5, kept5, read5, line5 });
 
     console.log('⑥ THE END');
     const ids = k.mm._state.mounts.map((x) => ({ id: x.id, place: x.place })).reverse(); await untilFact(() => ids.every((x) => k.dirty(x) === 0), 'nothing waiting', { mostMs: 30000 }).catch(() => { }); const ends = []; for (const x of ids) ends.push(await k.end(x.id).then(() => 'ended', (e) => String(e && e.message || e)));

@@ -1,65 +1,25 @@
 #!/usr/bin/env node
-// test-push-place-link — A MOUNT POINT THAT IS SOMEBODY ELSE'S, A LINK THAT IS LOST IN THE MIDDLE, AND WHO ASKS (主开发 r19005, row B-b8a3, lane bl-storage; src/push-place.js,
-// src/machine-mounts.js, src/lib/sidebar-mounts.js).
-//   ① a point that is taken (主开发 r19271: the real program ends WELL over a mount that stands there, and mounts nothing): asked of that machine's table before the start, and refused by name; one
-//     that came in between is seen behind the start; theirs and another one of this hub's own. RED: neither end, as it was: the row is up, and what is saved there goes into the other's folder.
-//     A mount made again over what is left of itself goes on as ever. A first mount that fails touches only its own, on Linux and between a Mac's tries. RED: both calls as they were. Nor do
-//     a mount's own Unmount and its mounting again, where somebody else's mount came to stand there meanwhile, or another mount of this hub (two folders of one name). RED: not told so
-//   ② the link is lost at the taking down, right behind it, at the writing of the pass, at the start and at the end, or its tunnel does not come: what the row says, what lies there, and the next try takes all up;
+// test-push-place-link — A LINK THAT IS LOST IN THE MIDDLE, WHAT THE ROW SAYS, AND WHO ASKS (主开发 r19005, row B-b8a3, lane bl-storage; src/push-place.js,
+// src/machine-mounts.js, src/lib/sidebar-mounts.js). (Whose mount stands at the point: test-push-place-point.)
+//   ① the link is lost at the taking down, right behind it, at the writing of the pass, at the start and at the end, or its tunnel does not come: what the row says, what lies there, and the next try takes all up;
 //     the same for a link that is back before anybody could see that it had gone
-//   ③ «not mounted again» goes from the row once the mount stands; a start that fails with no word is not explained by an older start's
-//   ④ the count of what lies there: made by the hub's own minute, with every place of this hub known to it (two machines may share one home), a record nobody can read beside it;
+//   ② «not mounted again» goes from the row once the mount stands; a start that fails with no word is not explained by an older start's
+//   ③ the count of what lies there: made by the hub's own minute, with every place of this hub known to it (two machines may share one home), a record nobody can read beside it;
 //     the question asks all mounts of a machine together
-//   ⑤ the page asks before each of its four presses; no line, notice or row of the hub holds a pass
+//   ④ the page asks before each of its four presses; no line, notice or row of the hub holds a pass
 // The machine and its stand-in program: scripts/lib/push-machine.mjs. Run: node scripts/test-push-place-link.mjs
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { untilFact } from './lib/disk-answers.mjs';
-import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, ROOT, PP, MW, MachineMounts, tool, quiet, machine, heard, ends } from './lib/push-machine.mjs';
+import { REPO, ROOT, PP, quiet, machine, heard, ends } from './lib/push-machine.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-const { ok, report } = checker(), J = JSON.stringify, MM = fs.readFileSync(path.join(REPO, 'src/machine-mounts.js'), 'utf8'), MC = mutantCopies('push-place-link', REPO), every = [];
+const { ok, report } = checker(), J = JSON.stringify, every = [];
 const alive = setInterval(() => { }, 500), of = (o) => { const k = machine(o); every.push(k); return k; }, own = async (o) => { const k = of(o); await k.push(); k.id = k.rec().id; return k; };
 const old = (f) => fs.utimesSync(f, 1e9, 1e9);
 
 {
-  console.log('① SOMEBODY ELSE\'S MOUNT AT THAT POINT');
-  const THEIRS = 'someone@there:/', LIKE = 'vsdav{11111}:', late = (k, on = true) => { k.says = on ? (a) => (a[1] === PP.TAKEN ? 'free\n' : null) : null; };   // late: it came to stand there right behind the question
-  /** a mount stands where the person asks for one → what became of it, and what the try left there (`fails`: the program ends before it made anything) */
-  const taken = async ({ mac = null, C, whose = THEIRS, after = false, fails = false } = {}) => {
-    const k = of(C ? { C } : {}), mp = path.join(k.home, 'vibespace-remote', 'shared'); fs.mkdirSync(mp, { recursive: true }); fs.writeFileSync(path.join(mp, '.mounted'), whose); if (after) late(k); if (fails) fs.writeFileSync(path.join(k.home, 'fails'), '');
-    if (mac) { tool(path.join(k.home, 'tools'), 'uname', 'echo Darwin'); tool(path.join(k.home, 'tools'), 'mount_webdav', mac); }
-    const said = await k.push().then(() => 'mounted', (e) => String(e.message)), places = path.join(k.home, '.vibespace/push'), up = fs.existsSync(path.join(mp, '.mounted')) && fs.readFileSync(path.join(mp, '.mounted'), 'utf8') === whose; fs.rmSync(path.join(mp, '.mounted'), { force: true });
-    return { said, up, left: fs.existsSync(places) ? fs.readdirSync(places) : [], passes: k.passes.size, rows: k.mm.list().length, starts: k.lines('argv').length }; };
-  const load = (tag, ...edits) => MC.load('src/machine-mounts.js', edits.reduce((s, [from, to]) => anchored(s, from, to, tag), MM), tag).MachineMounts, clean = (r) => r.up && r.left.length === 0 && r.passes === 0 && r.rows === 0;
-  const SOON = load('not-told-is-mine', ["['-c', PP.UP, 'sh', mp,", "['-c', PP.UP.replace('[ \"$2\" != rw ] && [ ! -d \"$1/cache/vfs\" ] && [ $i -gt 0 ]', '[ ! -d \"$1/cache/vfs\" ]'), 'sh', mp,"]);
-  const NEITHER = load('neither-end', ["if (stood) throw MW.refusal(stood[1] === 'left' ? 'push_still_used' : 'push_point_taken', { mountpoint: mp });", ''], ['await rung.run(); await stands(rung.method);', 'await rung.run();']);
-  const first = []; for (const mac of [null, 'exit 0']) for (const whose of [THEIRS, LIKE, '/dev/a-disk']) first.push(await taken({ mac, whose }));
-  ok(first.every((r) => clean(r) && r.starts === 0 && /something else is mounted at \S*\/vibespace-remote\/shared on that machine/.test(r.said)), 'a first mount at a point where something stands, a person\'s own, a disk, or one that reads like ours (another hub\'s): refused by name before any start, on Linux and on a Mac; it still stands, and nothing of the try is left', first);
-  const second = [await taken({ after: true }), await taken({ after: true, whose: LIKE })], macs = [await taken({ after: true, mac: 'exit 1' }), await taken({ after: true, mac: 'exit 0', whose: LIKE }), await taken({ after: true, mac: 'exit 0' })];
-  ok(second.every((r) => clean(r) && r.starts === 1 && /already mounted \(stand-in\)/.test(r.said)), 'one that came to stand there right behind the question: the program ends well and mounts nothing, and that is a failed mount, with the program\'s own words', second);
-  const soon = await taken({ after: true, whose: LIKE, C: SOON }), ro = of(); await ro.push({ mode: 'ro' }); await ro.sweep(); ok(soon.said === 'mounted' && soon.up && ro.up() && ro.rec().mode === 'ro' && !!ro.rec().place && ro.row().remoteMounted !== false && !fs.existsSync(path.join(ro.rec().place, 'cache/vfs')), 'RED (its folder not demanded): in the moment before the program that gives up has made one, the other\'s mount is taken for ours. A read-only mount, which never has one, is mounted all the same', { soon, ro: ro.row() });
-  ok(macs.every((r) => clean(r) && r.starts === 1 && /already mounted \(stand-in\)[^]*mount_webdav/.test(r.said)) && macs.slice(1).every((r) => /what stands at the mount point is not this mount/.test(r.said)), 'the same on a Mac, between its two tries and behind them, also where the second one ends well over it', macs);
-  const was = await taken({ C: NEITHER }); ok(was.said === 'mounted' && was.up && was.rows === 1, 'RED: neither end, as it was: «mounted», a row, and somebody else\'s mount is what stands there', was);
-  const odd = { whose: LIKE, after: true, fails: true }, held = [await taken(odd), await taken({ ...odd, mac: 'exit 1' })], red = await taken({ ...odd, C: load('leaves-all', ["PP.LEAVE, 'sh', there, place, 'own']", "PP.LEAVE, 'sh', there, place]"]) }), redMac = await taken({ ...odd, mac: 'exit 1', C: load('downs-all', ["PP.DOWN, 'sh', mp, place, 'own']", "PP.DOWN, 'sh', mp, place]"]) });
-  ok(held.every((r) => clean(r) && /no such luck/.test(r.said)) && !red.up && !redMac.up, 'a start that fails before it made anything, over one that reads like ours: that one stands. RED: either call without the word «own»: it is gone', { held, red, redMac });
-  /** a second folder of this hub, by the same name, mounted while the first one stands: before the start, and behind it */
-  const beside = async (C) => { const k = await own(C ? { C } : {}), folder = path.join(k.home, 'twin', 'shared'); fs.mkdirSync(folder, { recursive: true }); const said = []; for (const on of [false, true]) { late(k, on); said.push(await k.push({ folder }).then(() => 'mounted', (e) => (MW.known(e.code) ? e.code : String(e.message)))); } late(k, false); await k.sweep(); return { said, up: k.up(), row: k.row().remoteMounted, rows: k.mm.list().length, passes: k.passes.size }; }, one = await beside(), noEnd = await beside(NEITHER);
-  ok(one.said[0] === 'push_point_taken' && /already mounted \(stand-in\)/.test(one.said[1]) && one.up && one.row !== false && one.rows === 1 && one.passes === 1 && noEnd.said.join() === 'mounted,mounted' && noEnd.rows > 1, 'over a mount of this hub\'s own, of another folder: the same at both ends, and the first one stands and goes on. RED: neither end: rows for folders that are mounted nowhere', { one, noEnd });
-  const d = await own(), dBusy = `${d.rec().mountpoint}.busy`; d.saves('a letter'); await d.dies(); await d.sweep(); const dead = d.row().remoteMounted, mark = d.up(); fs.writeFileSync(dBusy, ''); const stuck = await d.again(d.id), starts = d.lines('argv').length; fs.rmSync(dBusy); const back = await d.again(d.id); await d.sweep();
-  ok(dead === false && mark && stuck.refused === 'push_still_used' && starts === 1 && back.id === d.id && back.takenUp === 1 && d.lines('uploaded').join() === 'a letter' && d.up() && d.row().remoteMounted !== false && !d.row().said, 'its program died and its own mount is left in the table: mounted again over that as ever, and what waited is taken up; where the old one cannot be taken down that is said and no start made, never «mounted»', { dead, mark, stuck, starts, back, row: d.row() });
-  const k = await own(), at = path.join(k.rec().mountpoint, '.mounted'), place = k.rec().place; k.restarts(); await k.idle(); fs.writeFileSync(at, THEIRS); await k.sweep(); const row = k.row().remoteMounted, again = await k.again(k.id), saidOn = (k.row().said || {}).code, up1 = fs.existsSync(at), end = await k.end(k.id), up2 = fs.existsSync(at); fs.rmSync(at, { force: true });
-  ok(row === false && again.refused === 'push_point_taken' && saidOn === again.refused && /something else is mounted/.test(again.words) && up1 && end.ok && !end.left && up2 && !fs.existsSync(place), 'our own mount ended there with a restart and a person\'s sshfs stands at the point since: the row says that ours is gone and why it was not mounted again, and neither that nor the Unmount takes it down', { row, again, saidOn, end, up1, up2 });
-  const o = await own({ old: true }), oAt = path.join(o.rec().mountpoint, '.mounted'), bare = !o.rec().place; await o.end(o.id); const down = !fs.existsSync(oAt); await o.push(); o.restarts(); fs.writeFileSync(oAt, 'someone@there:/'); await o.end(o.rec().id); const stays = fs.existsSync(oAt); fs.rmSync(oAt, { force: true }); ok(bare && down && stays, 'the same for a mount made without a place; its own goes as ever', { bare, down, stays });
-  const twins = async (C, old = false) => { const t = await own({ ...(C ? { C } : {}), old }), dir = path.join(t.home, 'twin', 'shared'); fs.mkdirSync(dir, { recursive: true }); t.restarts(); await t.idle(); await t.push({ folder: dir }); const [a, b] = t.mm._state.mounts, same = a.mountpoint === b.mountpoint && J([t.mm._sharesPoint(a), t.mm._sharesPoint(b)]) === '[["own"],[]]', r = old ? {} : await t.again(t.id), still = t.up(b), e = await t.end(t.id); return { same, again: r.refused, still, ended: e.ok, stands: t.up(b), rows: t.mm.list().length }; };
-  const POINT = ["> (rec.mountedAt || 0)) ? ['own'] : []", "> (rec.mountedAt || 0)) ? [] : []"], onePoint = load('one-point', POINT), blind = load('one-kind', POINT, ['PP.LEAVE, \'sh\', String(rec.mountpoint), rec.place,', 'PP.LEAVE.replace(\' && named "$2"\', \'\'), \'sh\', String(rec.mountpoint), rec.place,']);
-  const two = await twins(), twoOld = await twins(null, true), redOld = await twins(onePoint, true), byName = await twins(onePoint), redTwo = await twins(blind);
-  ok(two.same && twoOld.same && [two, twoOld, byName].every((r) => r.still && r.ended && r.stands && r.rows === 1) && two.again === 'push_point_taken' && !redOld.stands && !redTwo.stands, 'another folder of the same name was mounted at that point since: it stands behind both, whether the first one has a place or not. RED: the scripts not told that the point has two rows, for one without a place; the name in the table not read either, for one with it', { two, twoOld, redOld, byName, redTwo });
-  const l = of(), real = path.join(l.home, 'vibespace-remote'), link = path.join(l.home, 'by a link'); fs.mkdirSync(real); fs.symlinkSync(real, link); await l.push({ mountpoint: path.join(link, 'here') }); ok(l.rec().mountpoint === path.join(real, 'here') && l.up(), 'a mount point behind a link is written down as that machine\'s own table will name it', l.rec());
-}
-{
-  console.log('② THE LINK IS LOST');
+  console.log('① THE LINK IS LOST');
   const k = await own(), rec = () => k.rec(), lies = () => fs.readFileSync(path.join(rec().place, 'pass'), 'utf8').trim(), at = async (hits) => { k.breaks = hits; const r = await k.again(k.id); k.online = true; return { said: r.refused, row: (k.row().said || {}).code }; };
   k.saves('a letter'); k.restarts(); const before = J(rec());
   const down = await at((a) => a[1] === PP.DOWN); ok(down.said === 'push_not_known' && down.row === down.said && J(rec()) === before && k.passes.get(rec().tokenId) === lies(), 'at the taking down: not known whether its program ended; the record and its pass as they were', down);
@@ -76,7 +36,7 @@ const old = (f) => fs.utimesSync(f, 1e9, 1e9);
   ok(end.machineSide === 'not-reached' && end.left && !end.left.sure && k.mm.list().length === 0 && k.passes.size === 0 && fs.existsSync(place), 'at the end: said that it was not reached and that nobody knows what stays; the pass opens nothing any more', end);
 }
 {
-  console.log('③ WHAT THE ROW GOES ON SAYING');
+  console.log('② WHAT THE ROW GOES ON SAYING');
   const k = await own(), say = (code) => k.mm._said().set(k.id, { code, params: {} }), code = () => (k.row().said || {}).code; say('push_again_failed'); await k.sweep(); const gone = code(); say('push_unconfirmed'); await k.sweep();
   ok(gone === undefined && code() === 'push_unconfirmed', 'the mount stands: «not mounted again» goes with the next minute, another word stays', gone); k.mm._said().clear();
   k.restarts(); fs.writeFileSync(path.join(k.home, 'fails'), ''); const loud = await k.again(k.id); fs.rmSync(path.join(k.home, 'fails')); fs.writeFileSync(path.join(k.home, 'mute'), ''); const mute = await k.again(k.id); fs.rmSync(path.join(k.home, 'mute'));
@@ -84,7 +44,7 @@ const old = (f) => fs.utimesSync(f, 1e9, 1e9);
   await k.again(k.id); k.mm._leaves = new Map([[k.id, { files: 0, sure: true, runs: 'yes', folder: '/x' }]]); const e = await k.end(k.id); ok(e.ok && !e.left, 'an end that found it in use, and one behind it that did not: nothing is said to stay', e);
 }
 {
-  console.log('④ WHAT LIES THERE');
+  console.log('③ WHAT LIES THERE');
   const k = await own(), older = path.join(k.home, '.cache/rclone/vfsMeta/vsdav{00000}'); fs.mkdirSync(older, { recursive: true }); fs.writeFileSync(path.join(older, 'left.txt'), '{ "Dirty": true }'); old(path.join(older, 'left.txt'));
   await k.sweep(); await untilFact(() => k.row().left, 'the count of the hub\'s own minute'); ok(k.row().left.files === 1 && !k.row().left.places, 'the hub\'s own minute counts what an older mount left, and the row says it', k.row());
   await quiet(() => k.mm.mountPush('h2', { folder: path.join(ROOT, 'second'), mode: 'rw' })); const two = k.mm._state.mounts[1]; old(path.join(k.saves('of the other one'), 'of the other one')); const look = async () => { k.mm._leftOn.clear(); await k.mm._lookLeft('h1'); return k.row().left; };
@@ -96,7 +56,7 @@ const old = (f) => fs.utimesSync(f, 1e9, 1e9);
   ok([stands, other, down].every((x) => x.files === 1 && x.sure) && stands.up && other.up && !down.up, 'the answer says whether the mount that holds files stands (another one that is down and holds none does not count)', { stands, other, down });
 }
 {
-  console.log('⑤ THE PAGE, AND WHAT THE HUB SAYS');
+  console.log('④ THE PAGE, AND WHAT THE HUB SAYS');
   const SB = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8'), cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a); return b < 0 ? '' : s.slice(a, b); };
   /** the four presses, each with its question in front of its request */
   const presses = (s) => ({ remount: /if \(!\(await this\._waitsThere\(m, 'again'\)\)\) \{ re\.disabled = false; return; \}/.test(cut(s, 'if (pushGone && !h.notListed) {', '/remount')), unmount: /if \(m\.dir === 'push' && !\(await this\._waitsThere\(m, 'end'\)\)\) \{ un\.disabled = false; return; \}/.test(cut(s, 'un.onclick = async', "method: 'DELETE'")),

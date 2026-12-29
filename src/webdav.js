@@ -334,7 +334,7 @@ async function landUpload(tmp, target, existed, res, streamFailed = () => null, 
 }
 
 /** 主开发 r19005 (lane bl-storage, row B-b8a3): WHAT WAITED ON A MACHINE COMES IN OVER A FILE THAT WAS CHANGED HERE MEANWHILE. The program there lets its own file win over a changed one
- *  (vfs/vfscache/item.go at v1.76.1, _checkObject: local modifications take precedence) and sends no time with it, so all this hub can ask is whether the one HERE was changed after
+ *  (vfs/vfscache/item.go at v1.76.1, _checkObject: local modifications take precedence), and the time it sends with it is that machine's clock, which is not taken up here: so all this hub can ask is whether the one HERE was changed after
  *  that machine last said that nothing waits there (`over.since`, MachineMounts._comesIn). It was: it stays, beside the one that comes in, under a name that its own program still opens. A hard
  *  link where the drive knows them, so that the name is never without a file; else a rename. The same bytes are not kept twice. → null, or { back } (what undoes it, for a landing that then
  *  fails). A throw is a refused upload: what waited goes on waiting there */

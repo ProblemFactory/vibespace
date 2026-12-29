@@ -50,7 +50,7 @@ const ASK_WAIT_MS = 15000;   // how long a person's press waits for that machine
 const UP_SAVED_MS = 600e3, KEPT_SAID_MS = 7 * 86400e3;   // 主开发 r19005: the time at which nothing waited on a push mount's machine is written down every ten minutes; a row says for a week what was kept here
 const LEFT_EVERY_MS = 900e3, LEFT_AGE_MIN = 10;   // …and how often the hub itself looks for files that older mounts left there, none of the last minutes
 const noWord = (r) => !String((r && r.stdout) || '').trim() && MachineMounts.prototype._notReached(r);   // a run that said nothing and was not reached
-const START_MARK = 'vibespace: a start of this mount', NOT_AGAIN = new Set(['push_again_failed', 'push_again_silent', 'push_again_goes_on', 'push_still_used', 'push_not_known', 'push_port_taken', 'push_point_taken', 'push_address_changed']);
+const START_MARK = 'vibespace: a start of this mount', NOT_AGAIN = new Set(['push_again_failed', 'push_again_silent', 'push_again_goes_on', 'push_still_used', 'push_not_known', 'push_port_taken', 'push_point_taken_again', 'push_address_changed']);
 const PROBE_STUCK_MS = 60000;   // 主开发's small 2: a probe child still alive past this is said once (its folder not judged meanwhile)
 /** B-323e (its reader's M2): a child of THE STARTER whose end this hub may NEVER hear — killed at its bound and asleep in the kernel
  *  (a dead mount), or started by a starter that then stopped answering; a fault ends the starter, never its children — so its pid and
@@ -1007,7 +1007,7 @@ class MachineMounts {
       await this._run(hostId, 'mkdir', ['-p', mp], { by });
       if (!again) { const real = String((await this._run(hostId, 'sh', ['-c', 'cd -P -- "$1" && pwd -P', 'sh', mp], { by })).stdout || '').replace(/\n$/, ''); if (/^\/[^\n]*$/.test(real)) mp = there = real; }   // 主开发 r19005: as that machine's own table of mounts will name it (a link on the way)
       // 主开发 r19271: THE PROGRAM DOES NOT REFUSE A POINT THAT IS TAKEN: it ended well over somebody else's mount, the row said «up», and what a person saved there went into that one's folder. Asked first, of that machine's own table
-      { const stood = /^(taken|left) /m.exec(String((await this._run(hostId, 'sh', ['-c', PP.TAKEN, 'sh', mp, ...(again ? [again.place] : [])], { by })).stdout || '')); if (stood) throw MW.refusal(stood[1] === 'left' ? 'push_still_used' : 'push_point_taken', { mountpoint: mp }); }
+      { const stood = /^(taken|left) /m.exec(String((await this._run(hostId, 'sh', ['-c', PP.TAKEN, 'sh', mp, ...(again ? [again.place] : [])], { by })).stdout || '')); if (stood) throw MW.refusal(stood[1] === 'left' ? 'push_still_used' : again ? 'push_point_taken_again' : 'push_point_taken', { mountpoint: mp }); }
       // 主开发 r18809 B: its place there (src/push-place.js), with the pass in it — null where the program knows no command to read it with: started as before
       const placed = async () => {
         const at = again ? again.place : PP.placeOf(home, id), knows = at && await this._run(hostId, 'sh', ['-c', PP.KNOWS, 'sh', rclone], { by }); if (at) silent(knows);
@@ -2225,8 +2225,9 @@ class MachineMounts {
       let mounted = null;
       if (!win) try {
         // the machine's own table of mounts, and whose mount stands there (主开发 r19005: somebody else's at that point is not this one)
-        const r = await dm.runCmd('sh', ['-c', PP.STANDS, 'sh', String(rec.mountpoint), ...(rec.place ? [rec.place] : [])], { timeoutMs: 8000, by: 'system:machine-mounts' });
-        mounted = r.code === 0 && (!!rec.place || !this._sharesPoint(rec).length);
+        const at = /^rclone-/.test(String(rec.method)) ? rec.place : null;   // …over its place, where the program is ours: a Mac's own mount has none that could be seen (r19316)
+        const r = await dm.runCmd('sh', ['-c', PP.STANDS, 'sh', String(rec.mountpoint), ...(at ? [at] : [])], { timeoutMs: 8000, by: 'system:machine-mounts' });
+        mounted = r.code === 0 && (!!at || !this._sharesPoint(rec).length);
       } catch { mounted = null; }
       if (mounted === null && !win) continue; // probe itself failed — no verdict
       const was = this._pushDown.has(rec.id);

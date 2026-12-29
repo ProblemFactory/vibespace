@@ -679,7 +679,7 @@ try {
       ["    if (this._actRunning(key)) throw MW.refusal('push_running');", ''],   // r12412 (d): the one-act key, a later guard of the same road — the release had neither
       ["      if (this._actKindOf(rkey) === 'remount') throw MW.refusal('push_remount_running');", ''],   // r12770 (e): another re-mount of that folder said by name — the release had neither
       ["      if (this._actRunning(rkey)) throw MW.refusal('push_running');", ''],   // r12696 M-R (1): the re-mount asks the same key before its undo — the release had neither
-      ["if (stood) throw MW.refusal(stood[1] === 'left' ? 'push_still_used' : 'push_point_taken', { mountpoint: mp });", ''],   // r19271: nor that machine's table asked before a start, where the first of the two stands by then
+      ["if (stood) throw MW.refusal(stood[1] === 'left' ? 'push_still_used' : again ? 'push_point_taken_again' : 'push_point_taken', { mountpoint: mp });", ''],   // r19271: nor that machine's table asked before a start, where the first of the two stands by then
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b1754-swallow').MachineMounts;
     const hdr = await held13(MMswallow);
     ok(hd.e === '' && hd.rows === 1 && hd.minted === 2 && hdr.rows === 2 && hdr.minted === 3,
