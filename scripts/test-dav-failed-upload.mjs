@@ -8,7 +8,8 @@
 //     for the DELETE. RED, both: the mark set behind those questions, where an upload begins
 //   ③ nobody who means it is held up: behind an upload that lands the DELETE is done, also one that lands after others failed; with another pass; two minutes after the failure, counted from
 //     its end and not from its start
-//   ④ a hub that was stopped in the middle of the upload knows it by the temp file that it left, and an old one of these holds nobody. RED: without that look
+//   ④ a hub that was stopped in the middle of the upload knows it by the temp file that it left, and an old one of these holds nobody. RED: without that look. Once an upload of the name has landed
+//     that file holds nobody either (主开发 r19169), and the many that land push no failed one out. RED: each line as it was
 // The real /dav over a real connection. Run: node scripts/test-dav-failed-upload.mjs
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
@@ -67,8 +68,13 @@ const cut = async (mod) => { const d = await door(mod); await (await d.part('not
 {
   console.log('④ A HUB THAT WAS STOPPED MEANWHILE');
   const after = async (mod, ageMs) => { const d = await door(mod), left = path.join(d.dir, 'notes.md.vsdav-0a1b2c3d'); fs.writeFileSync(left, 'half'); const at = (clock() - ageMs) / 1000; fs.utimesSync(left, at, at); const del = await d.ask('DELETE', 'notes.md'); return { del: del.status, stands: d.has('notes.md') }; };
-  const fresh = await after(now, 5000), away = await after(now, 180e3), old = await after(now, 660e3), red = await after(MC.load(W, anchored(TEXT, "if (process.uptime() > 5 * 60) return '';", "return '';", 'no look'), 'no-look'), 5000);
+  const fresh = await after(now, 5000), away = await after(now, 180e3), old = await after(now, 660e3), red = await after(MC.load(W, anchored(TEXT, "if (!first()) return '';", "return '';", 'no look'), 'no-look'), 5000);
   ok(fresh.del === 409 && fresh.stands && away.del === 409 && away.stands && old.del === 204 && !old.stands, 'the fresh temp file of the upload that its stop cut off is a mark, also behind three minutes of an update; an old one holds nobody', { fresh, away, old }); ok(red.del === 204 && !red.stands, 'RED (without that look): the file is gone', red);
+  const landed = async (mod) => { const d = await door(mod); fs.writeFileSync(path.join(d.dir, 'notes.md.vsdav-0a1b2c3d'), 'half'); const put = await d.ask('PUT', 'notes.md', 'whole'), other = await d.ask('DELETE', 'notes.md', '', 'two'), del = await d.ask('DELETE', 'notes.md'); return { put: put.status, other: other.status, del: del.status, stands: d.has('notes.md') }; };
+  const l = await landed(now), lr = await landed(MC.load(W, anchored(TEXT, ' && !first() && spoilt.get(key)', ' && spoilt.get(key)', 'the mark of one that landed goes at once'), 'landed-red'));
+  ok(l.put === 204 && l.other === 409 && l.del === 204 && !l.stands, 'the program brought the file again and it landed: a DELETE of it is done, though the old temp file still lies there; one with another pass knows nothing of that and waits', l); ok(lr.put === 204 && lr.del === 409 && lr.stands, 'RED (that mark dropped as it lands): refused for an upload that ended well', lr);
+  const many = async (text, tag) => { const d = await door(MC.load(W, anchored(text, 'spoilt.size > 2000', 'spoilt.size > 3', 'a bound of three'), tag)); await d.ask('PUT', 'one.txt', '1'); await (await d.part('notes.md')).cut(); for (const f of ['two.txt', 'three.txt', 'four.txt', 'five.txt']) await d.ask('PUT', f, 'x'); const del = await d.ask('DELETE', 'notes.md'); return { del: del.status, stands: d.has('notes.md') }; };
+  const m = await many(TEXT, 'three'), mr = await many(anchored(TEXT, 'old ??= k; if (!v.at) { old = k; break; }', 'old = k; break;', 'the oldest goes'), 'three-red'); ok(m.del === 409 && m.stands, 'many uploads that land behind one that failed: its mark stays', m); ok(mr.del === 204 && !mr.stands, 'RED (the oldest goes, whatever it was): the file is gone', mr);
 }
 for (const s of open) { s.closeAllConnections(); s.close(); }
 report();

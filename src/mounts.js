@@ -1918,7 +1918,7 @@ class MountManager {
     // sync point goes first says at its end whether it is connected again: there only a landing that fails writes it
     const wish = () => { if (wasMounted && (this._word?.get(id) || 0) === word0) m.desired = 'mounted'; };
     if (!reseeded) wish();
-    try { this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited'); } catch (e) { wish(); throw e; }   // B-574d S-mounts: awaited — its remount and bounce come after it
+    try { this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited'); } catch (e) { wish(); if (m.desired === 'mounted' && this._authRefused(m)) { this._errors.delete(id); this._notify(); } throw e; }   // B-574d S-mounts: awaited — its remount and bounce come after it. A refusal that its row still says was given to the settings before, and the sweep would never start it over that (主开发 r19169)
     // its follow (r13011 (3)): NO WAIT WHERE NOTHING RECONNECTS — a storage that was not connected is answered saved at once; its removal is
     // handed now (after its record lands, (1)) and the connect's own gate (mount) holds the owed mark
     if (reseeded && !wasMounted) this._cursorWait(id);
@@ -5123,8 +5123,19 @@ class MountManager {
     const hrow = rowFor(this, holder);   // the row stores the token where its record keeps it
     if (!hrow.writeToken) throw new Error('Not an OAuth cloud connection');
     hrow.writeToken(holder, tok, this);
-    this._save({ now: true, why: 'a Drive sign-in' }); await this._landed('a Drive sign-in');   // B-574d S-mounts: awaited — its follow-up and bounce come after it
-    if (!this._state.mounts.some((x) => x.id === holder.id)) throw MW.refusal('storage_removed_meanwhile');   // R2 (r12289 S2): removed (another page) while its landing waited — said by name; no follow-up, nothing bounced
+    const owed = (this._signInOwed ??= new Set()), there = () => this._state.mounts.some((x) => x.id === holder.id);
+    try { this._save({ now: true, why: 'a Drive sign-in' }); await this._landed('a Drive sign-in'); }   // B-574d S-mounts: awaited — its follow-up and bounce come after it
+    catch (e) {   // 主开发 r19169: SAVED IN MEMORY, NOT ON DISK (the drive with the hub's data does not answer): what follows runs as it lands, once. The sweep starts no storage whose row says that its sign-in is over, so it stayed off with a new one until a press
+      if (!owed.has(holder.id) && this._hold.writable('a storage change')) { owed.add(holder.id); this._afterSave(() => { if (owed.delete(holder.id) && there()) this._signedIn(holder, hrow).catch(() => { }); }, 'a Drive sign-in'); }
+      throw e;
+    }
+    owed.delete(holder.id);
+    if (!there()) throw MW.refusal('storage_removed_meanwhile');   // R2 (r12289 S2): removed (another page) while its landing waited — said by name; no follow-up, nothing bounced
+    await this._signedIn(holder, hrow);
+    return holder.id;
+  }
+  /** What follows a new sign-in that is on disk: the row's own follow-up, and each storage that reads it connected anew, where it is wanted by then */
+  async _signedIn(holder, hrow) {
     this._notify();
     if (hrow.afterToken) await hrow.afterToken(holder, this);   // the row's follow-up (OneDrive resolves its drive now)
     if (this._kindOf(holder) === 'credential') { for (const c of this._childrenOf(holder.id)) await this._bounce(c); }
@@ -5133,7 +5144,6 @@ class MountManager {
       // r16266: a folder under a connected storage reads the sign-in that storage keeps; one whose own row waits for it is started by nobody else, one that works is left alone
       for (const c of this._childrenOf(holder.id)) if (this._authRefused(c)) await this._bounce(c);
     }
-    return holder.id;
   }
 
   driveAuthStatus() {

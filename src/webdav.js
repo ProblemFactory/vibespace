@@ -383,15 +383,15 @@ async function sameBytes(a, b) {
  *  that DELETE took away the file that stood here before, and a whole folder where one of that name was made here (its upload is answered 409). Now a name is remembered with its pass while an
  *  upload of it is under way and for two minutes after one failed (`on` how many run, `at` when one failed), and a DELETE of it is refused, not falsely granted: the program does not look at the
  *  answer, and a person who means it is told. Asked for in the turn in which the request came, before anything is waited for: nothing would tell the end of a connection that has ended by then */
-const SPOILT_MS = 2 * 60e3, spoilt = new Map();
+const SPOILT_MS = 2 * 60e3, FIRST_MINUTES = 5, spoilt = new Map(), first = () => process.uptime() < FIRST_MINUTES * 60;
 function uploadOf(key, res) {
-  const u = spoilt.get(key) || { on: 0, at: 0 }; spoilt.delete(key); spoilt.set(key, u); u.on++; if (spoilt.size > 2000) for (const [k, v] of spoilt) { if (!v.on) { spoilt.delete(k); break; } }
-  res.once?.('close', () => { u.on--; u.at = res.writableFinished && res.statusCode < 300 ? 0 : Date.now(); if (!u.on && !u.at && spoilt.get(key) === u) spoilt.delete(key); });   // it closes however the request ends
+  const u = spoilt.get(key) || { on: 0, at: 0 }; spoilt.delete(key); spoilt.set(key, u); u.on++; if (spoilt.size > 2000) { let old = null; for (const [k, v] of spoilt) { if (v.on) continue; old ??= k; if (!v.at) { old = k; break; } } spoilt.delete(old); }   // one that landed goes before one that failed
+  res.once?.('close', () => { u.on--; u.at = res.writableFinished && res.statusCode < 300 ? 0 : Date.now(); if (!u.on && !u.at && !first() && spoilt.get(key) === u) spoilt.delete(key); });   // it closes however the request ends. One that landed in the first minutes is kept, for it is newer than any temp file that the stop left beside the name (主开发 r19169)
 }
 /** …known by the mark; and in the first minutes of this hub, which knows nothing of an upload that its own stop cut off, by the temp file that it left beside the name (one of the last ten minutes:
  *  the hub may have been away for some of them) → '' | 'on' (one is under way) | 'failed' */
 async function isSpoilt(key, target) {
-  const u = spoilt.get(key), dir = path.dirname(target), own = `${path.basename(target)}.vsdav-`; if (u) return u.on > 0 ? 'on' : Date.now() - u.at < SPOILT_MS ? 'failed' : ''; if (process.uptime() > 5 * 60) return '';
+  const u = spoilt.get(key), dir = path.dirname(target), own = `${path.basename(target)}.vsdav-`; if (u) return u.on > 0 ? 'on' : Date.now() - u.at < SPOILT_MS ? 'failed' : ''; if (!first()) return '';
   for (const n of await fsp.readdir(dir).catch(() => [])) if (n.startsWith(own) && Date.now() - (await fsp.stat(path.join(dir, n)).then((s) => s.mtimeMs, () => 0)) < 10 * 60e3) return 'failed';
   return '';
 }
