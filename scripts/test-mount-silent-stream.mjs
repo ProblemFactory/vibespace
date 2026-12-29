@@ -11,9 +11,9 @@
 //   · THE PROGRAM only through VS_STEP0_RCLONE (the environment name the step0 row takes), handed by the coordinator's word from the coordinator's own
 //     path file; a value that names no file is refused by name (red, the suite stops); NOT handed ⇒ a counted SKIP — no lookup, no PATH
 //   · NO MOUNT: `rclone rcd` (its remote control, rc `operations/list`) and `rclone serve http` (a VFS behind a loopback HTTP port, the
-//     refused cells) — nothing is mounted, no FUSE, no mount point — EXCEPT P1 and P2 (主开发 r10263): each ONE mount in step zero's form
+//     refused cells) — nothing is mounted, no FUSE, no mount point — EXCEPT P1, P2 (主开发 r10263) and F1 (r19271): each ONE mount in step zero's form
 //     (the handed program, the hub's own argv for a OneDrive storage, its mount point and cache under this run's scratch root, no control
-//     socket, nothing under the short shared socket folder), lazily unmounted FIRST on every way out; a mount still standing after its
+//     socket but F1's, which lies in that root too; nothing under the short shared socket folder), lazily unmounted FIRST on every way out; a mount still standing after its
 //     cell is said LOUDLY (red, its path: this run's scratch). P0 mounts nothing. The P cells start NO hub: the product's own calls run as
 //     functions in this process over a manager built on the cell's own scratch folder; the owner's mount point is never named
 //   · NO VENDOR: every remote this run names points at its stand-in on the loopback (127.0.0.1), in a config file of the run's own under
@@ -80,6 +80,10 @@
 //      burst 20): a connect, the idle sweeps, the compressed hour, the fall-due; P2 as P1 with the burst at 4. Their block below says
 //      the stand-in, the hub's calls, the mount and THE CLOCKS (the folder cache at 60 s standing for the hour; A2's ten minutes moved by
 //      its own map); their table names the compression on every line, and what only the OneDrive backend asks as READ FROM THE SOURCE
+//   F1 LISTINGS OF A DAY, AND THE HUB'S WORD TO FORGET (主开发 r19271): a mount with its control socket, so that the OneDrive row keeps its listings a day
+//      (without one it is an hour, as in P1 and P2: src/mount-argv.js); a second look asks the stand-in nothing; the hub's own function (src/mounts.js _forgets)
+//      has the program forget all, then one folder at the top alone; the next look asks again. Every time in it is real; that a listing would be kept for the
+//      whole day is the program's own figure (`vfs/stats`), never waited for
 // The program's timeout flags are the hub's own (src/mount-argv.js rcloneMountArgs, the cached mount's argv), read here, never typed;
 // its Go version is its own (`rclone version`), printed.
 // THE RESULT: two tables — the listing cells (the listing's end; every try of the folder: its connection, its time, what the stand-in
@@ -88,13 +92,13 @@
 // the row hands in VS_SILENT_STREAM_TABLE (not handed ⇒ red by name): a row cut by its bound keeps what it measured (r10114 (i)). Measures are said,
 // not judged; a premise that does not form is NOT FORMED (red).
 // THE CELLS TO RUN (主开发 r10065): the row hands their list in VS_SILENT_STREAM_CELLS (ids, comma or space between), judged BEFORE
-// anything starts — an unknown id refused by name, nothing started; not handed ⇒ all thirty, in the order above. HANDED, THEY RUN IN
+// anything starts — an unknown id refused by name, nothing started; not handed ⇒ all thirty-one, in the order above. HANDED, THEY RUN IN
 // THE HANDED ORDER (r10114), each once. The first row ran seven (C0 D1 D2 D3 L1 R1 R2); the second D4 D5 D3 D2 R1 R2 (D2 again as the
 // row's control); the third D6 D7 D3 D8 D9 D2 (r10132: D3 the control of the held-back close, D2 the row's); the fourth's cells
 // K1 M1 C1 C2 C3 (r10137), ordered after the third is read. The W and S cells answered a wait the coordinator withdrew; they run only on a later word.
 // WORST TIME by its own arithmetic: the sum of the handed cells' deadlines — a listing cell 300 s cap + 20 s readiness + 30 s warm
 // listing (+ 10 s watch for a deaf cell) + 15 s; a cost cell 2 × 300 s (its two phases) + 20 + 30 + 15; R1 300 + 120 + 5 + 15; R2
-// 300 + 20 + 5 + 15; R3 as R1 — the third row's six ≈ 38 min, the fourth's five ≈ 46 min, all twenty-six ≈ 176 min; the P cells' own figures 90 s, 900 s and 900 s (P0, P1, P2: ≈ 32 min with their slack); set-up aside. The run prints its own figure for the cells it was handed.
+// 300 + 20 + 5 + 15; R3 as R1 — the third row's six ≈ 38 min, the fourth's five ≈ 46 min, all twenty-six ≈ 176 min; the P cells' own figures 90 s, 900 s and 900 s (P0, P1, P2: ≈ 32 min with their slack); F1's 700 s; set-up aside. The run prints its own figure for the cells it was handed.
 // Run: node scripts/test-mount-silent-stream.mjs   (the box row the coordinator orders; the lane that wrote it ran none)
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -133,13 +137,13 @@ process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 
 // THE CELLS TO RUN, judged first (主开发 r10065): before the program is looked at, before any directory, certificate or listen
-const CELL_IDS = Object.freeze(['C0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'K1', 'M1', 'L1', 'W1', 'W2', 'W3', 'S1', 'S2', 'S3', 'S4', 'S5', 'C1', 'C2', 'C3', 'R1', 'R2', 'R3', 'P0', 'P1', 'P2']);
+const CELL_IDS = Object.freeze(['C0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'K1', 'M1', 'L1', 'W1', 'W2', 'W3', 'S1', 'S2', 'S3', 'S4', 'S5', 'C1', 'C2', 'C3', 'R1', 'R2', 'R3', 'P0', 'P1', 'P2', 'F1']);
 const GRACED = new Set(['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'K1', 'M1']);
 const COSTED = new Set(['C1', 'C2', 'C3']);
 // 主开发 r10263 (the P cells): P0's three fresh processes each bounded by the product (15 s, 20 s, 20 s) and the stand-in's start; a
 // mount cell by its phases' own bounds (readiness 20 s, a sweep's two probes 26 s, the checks 55 s twice, two walks and two sync passes
-// 120 s each, the wait for the compressed hour 75 s, five idle sweeps) — said as one figure each
-const PRESS_WORST_S = { P0: 90, P1: 900, P2: 900 };
+// 120 s each, the wait for the compressed hour 75 s, five idle sweeps); F1 by its readiness, its five walks of 120 s and the bounded asks between them — said as one figure each
+const PRESS_WORST_S = { P0: 90, P1: 900, P2: 900, F1: 700 };
 // one cell's worst, by its own arithmetic: its cap, its readiness, its warm listing, its grace watch (a served cell: its cap, its readiness,
 // the 5 s its log is given); its DEADLINE is that plus SLACK_S, and it ends the cell whatever stands
 const worstS = (id) => (PRESS_WORST_S[id] ? PRESS_WORST_S[id] : id === 'R1' || id === 'R3' ? CAP_S + R1_READY_MS / 1000 + 5 : id === 'R2' ? CAP_S + READY_MS / 1000 + 5 : COSTED.has(id) ? 2 * CAP_S + READY_MS / 1000 + WARM_MS / 1000 : CAP_S + READY_MS / 1000 + WARM_MS / 1000 + (GRACED.has(id) ? GRACE_S : 0));
@@ -389,6 +393,7 @@ const PRESS = new Map([
   ['P0', ['THE FRESH CHECKS, no mount: the hub\'s three fresh processes (an lsf of the root; an lsf of its files; one byte of the first) against the stand-in', {}]],
   ['P1', ['A MOUNT in step zero\'s form, the hub\'s own argv for a OneDrive storage (its rate 2 a second, its burst 20): a connect, the idle sweeps, the compressed hour, the fall-due', { burst: 20 }]],
   ['P2', ['as P1 with the cap\'s burst at 4 (the same rate): the fall-due side by side with P1\'s', { burst: 4 }]],
+  ['F1', ['A MOUNT WITH ITS CONTROL SOCKET, the hub\'s own argv for a OneDrive storage: listings of a day, a second look, the hub\'s own word to forget, the next look', { forgets: true }]],
 ]);
 // the suite's own cells are the list it judged the handed ids against
 ok(JSON.stringify([...LISTING.keys(), ...COST.keys(), ...REFUSED.keys(), ...PRESS.keys()]) === JSON.stringify(CELL_IDS), `the cells defined are the ${CELL_IDS.length} the handed list is judged against (${CELL_IDS.join(' ')})`);
@@ -577,9 +582,9 @@ const CTX_P = require(path.join(REPO, 'src/ctx-sync.js'));
 const { SafeFs: SafeFsP } = require(path.join(REPO, 'src/safe-fs.js'));
 const CS_P = require(path.join(REPO, 'src/server/child-starter.js'));
 const MM_P = require(path.join(REPO, 'src/mounts.js')).MountManager;
-const FAN = [3, 2, 2, 1], DIR_CACHE_STANDS = '60s', DIR_CACHE_FOR = '24h', STANDS_MS = 60000, TEN_MIN_MS = 10 * 60000, IDLE_EVERY_MS = 10000;
+const FAN = [3, 2, 2, 1], DIR_CACHE_STANDS = '60s', DIR_CACHE_FOR = '1h', STANDS_MS = 60000, TEN_MIN_MS = 10 * 60000, IDLE_EVERY_MS = 10000;
 const PRESS_CLOCKS = [
-  `THE CLOCKS: on P1 and P2 the folder cache is ${DIR_CACHE_STANDS} STANDING FOR THE ROW's ${DIR_CACHE_FOR} (1440× compressed: a «+60 s» there is the row's «+24 h»); A2's ten minutes are moved by its own map, never waited; every other time on every line is real.`,
+  `THE CLOCKS: on P1 and P2 the folder cache is ${DIR_CACHE_STANDS} STANDING FOR THE ROW's ${DIR_CACHE_FOR} (60× compressed: a «+60 s» there is the row's «+1 h»); A2's ten minutes are moved by its own map, never waited; every other time on every line is real.`,
   'THE STAND-IN speaks WebDAV (plain HTTP/1.1, the loopback): a «listing» is a PROPFIND of a folder (Depth 1), a «stat» one of an item alone (Depth 0), a «read» a GET or HEAD; it takes no write.',
 ];
 const pressRows = [], pressNotes = [];
@@ -775,6 +780,46 @@ async function mountCell(id, { burst }, ctx) {
   }
   return out;
 }
+// F1 — LISTINGS OF A DAY, AND THE HUB'S OWN WORD TO FORGET (主开发 r19271): the socket lies in this run's scratch root, never where the hub's own mounts have theirs
+async function forgetCell(id, ctx) {
+  const T = pressTree(), S = ctx.S = await treeStandIn(T);
+  pressStarter();
+  const mp = path.join(ROOT, `mp-${id}`), cache = path.join(ROOT, `cache-${id}`), sock = path.join(ROOT, 'f1.sock'), log = ctx.log = path.join(LOGS, `${id}.log`);
+  for (const d of [mp, cache]) fs.mkdirSync(d, { recursive: true });
+  if (!fs.existsSync(CONF)) fs.writeFileSync(CONF, '', { mode: 0o600 });
+  // ONE cell changed and said: the change poll off (WebDAV has none to poll); the listings' time is the row's own
+  const argv = MA.rcloneMountArgs({ row: ONEDRIVE_ROW, remote: 'tree:', mountpoint: mp, cacheDir: cache, hasFlag: hasFlagP, rcSocket: sock });
+  const cell = (f) => { const i = argv.indexOf(f); return i > 0 ? argv[i + 1] : null; }, p0 = argv.indexOf('--poll-interval'), swaps = [p0 > 0 ? `--poll-interval ${argv[p0 + 1]} → 0` : '--poll-interval NOT in the argv']; if (p0 > 0) argv[p0 + 1] = '0';
+  const env = { ...ENV, RCLONE_CONFIG_TREE_TYPE: 'webdav', RCLONE_CONFIG_TREE_URL: `http://127.0.0.1:${S.port}/`, RCLONE_CONFIG_TREE_VENDOR: 'other' };
+  mountsOwned.add(mp);
+  const h = await program([...argv, '--config', CONF, '--log-file', log], async () => mountedAt(mp), ctx, READY_MS, env), end0 = h.end;
+  h.end = async () => { unmountQuiet(mp); await end0(); };   // the mount FIRST, then its program by its handle
+  const phases = [], out = { id, S, h, phases, argv, swaps, mp, ttl: cell('--dir-cache-time'), addr: cell('--rc-addr') === `unix://${sock}`, asks: {} };
+  if (!h.ready) { out.notMounted = h.why(); await h.end(); await S.close(); return out; }
+  const { mm, rec } = pressManager(id, S.port), moment = momentOf(S, phases), pool = new SafeFsP({ poolSize: 1, name: `forget-${id}` }), CTXD = path.join(mp, 'ctx'), C = `real; the listings kept ${out.ttl} by the row`, warned = [], warn0 = console.warn;
+  rec.customPath = mp; rec.driveId = 'd1'; mm._rcSocketPick = () => ({ path: sock, dir: ROOT, via: 'this run\'s scratch root' });
+  const asked = (key) => { const p = phases.at(-1), st = statOf(S, p); out.asks[key] = { all: st.n, lists: st.lists }; }, look = (key, label) => moment(label, 'the SafeFs op contextFiles', C, async () => { const r = await pool.call('contextFiles', { path: CTXD, cap: 401 }, { timeoutMs: 120000 }); out[`${key}Files`] = Array.isArray(r) ? r.length : -1; return `${out[`${key}Files`]} file(s) named`; }).then(() => asked(key));
+  const top = (key, label) => moment(label, 'src/mounts.js _probeMountpoint', C, async () => { const r = await mm._probeMountpoint(mp, LIV_P.probeCell(ONEDRIVE_ROW).listMs); return `ls ${r.health}`; }).then(() => asked(key));
+  const forget = (key, label, listing) => moment(label, 'src/mounts.js _forgets', C, async () => { console.warn = (...a) => { warned.push(a.map(String).join(' ')); }; try { await mm._forgets(rec, listing, false); } finally { console.warn = warn0; } return warned.length ? warned.join(' / ') : 'its program did it'; }).then(() => asked(key));
+  try {
+    const st = await mm._rcAsk(rec, 'vfs/stats'); try { out.kept = JSON.parse(st.out).opt.DirCacheTime; } catch { out.kept = `no figure (${st.error || 'its answer could not be read'})`; }
+    out.isMounted = mm.isMounted(rec);
+    await top('root1', 'THE FIRST LOOK at the root'); await look('walk1', `THE FIRST LOOK: a walk of a told folder (${TREE_FOLDERS} folders, four levels)`);
+    await look('walk2', 'A SECOND LOOK: the same walk');
+    rec.stale = true; await forget('whole', 'THE HUB\'S WORD: every listing (its place among the vendor\'s changes is not trusted)', null); delete rec.stale;
+    await look('walk3', 'THE NEXT LOOK: the same walk behind that word'); await look('walk4', '…and once more'); await top('root2', '…and the root');
+    await forget('one', 'THE HUB\'S WORD: one folder at the top, which lies on another drive, and all below it', 'd1#1;a.txt\nd1#2;b.txt\nd2#3;ctx/\n');
+    await top('root3', 'THE NEXT LOOK at the root: the program marks the folder above a forgotten one old as well'); await look('walk5', 'THE NEXT LOOK at that folder: the same walk');
+  } finally {
+    console.warn = warn0; try { pool.close(); } catch { }
+    out.warned = warned; S.cellEndAt = S.at();
+    await h.end();
+    await sleep(500);
+    out.standing = mountedAt(mp);
+    await S.close();
+  }
+  return out;
+}
 async function pressRun(id) {
   const [what, o] = PRESS.get(id);
   console.log(`${id} ${what} — the cell's deadline ${worstS(id) + SLACK_S} s`);
@@ -788,11 +833,11 @@ async function pressRun(id) {
     }
   }
   const before = ownMounts();
-  const c = await inDeadline(id, (ctx) => (isMount ? mountCell(id, o, ctx) : checksCell(id, ctx)));
+  const c = await inDeadline(id, (ctx) => (o.forgets ? forgetCell(id, ctx) : isMount ? mountCell(id, o, ctx) : checksCell(id, ctx)));
   const S = c.S || null, phases = c.phases || [];
   for (const ph of phases) { const st = S ? statOf(S, ph) : { n: 0, lists: 0, stats: 0, gets: 0, other: 0, busiest: 0, span: '—', times: '—' }; pressRows.push({ id, label: `${ph.label} → ${ph.said}`, call: ph.call, clock: ph.clock, ...st }); }
   if (isMount) {
-    pressNotes.push(`- ${id}: the hub's argv for a OneDrive storage, by the product's builder, three cells changed and said: ${(c.swaps || []).join(' · ') || '(not built)'}${c.notMounted ? ` — NOT MOUNTED: ${c.notMounted}` : ''}`);
+    pressNotes.push(`- ${id}: the hub's argv for a OneDrive storage, by the product's builder, ${o.forgets ? 'one cell' : 'three cells'} changed and said: ${(c.swaps || []).join(' · ') || '(not built)'}${c.notMounted ? ` — NOT MOUNTED: ${c.notMounted}` : ''}`);
     if (c.argv) pressNotes.push(`- ${id}: its whole argv (the mount point and cache this run's own): ${c.argv.slice(3).join(' ')}`);
   }
   // a cell cut by its deadline never reached its own unmount: the suite tries once more, then A MOUNT STILL STANDING is said loudly
@@ -810,6 +855,15 @@ async function pressRun(id) {
     const a = phases[0] && S ? statOf(S, phases[0]) : null, r = phases[1] && S ? statOf(S, phases[1]) : null;
     const formed = c.acc === 'ok' && c.rd === 'ok' && !!a && a.n >= 1 && !!r && r.n >= 2;
     ok(formed, `P0: its premise formed — the access check said «${c.acc}» (${a ? a.n : 0} request(s)), the read check «${c.rd}» (${r ? r.n : 0} request(s)): the hub's own checks reached the stand-in and were answered${formed ? '' : ' — NOT FORMED'}`);
+    return;
+  }
+  if (o.forgets) {
+    const a = c.asks || {}, all = [c.walk1Files, c.walk2Files, c.walk3Files, c.walk4Files, c.walk5Files], fresh = (k) => !!a[k] && a[k].lists >= TREE_FOLDERS, quiet = (k) => !!a[k] && a[k].all === 0;
+    ok(!c.notMounted && c.addr === true && c.isMounted === true && (c.swaps || []).every((x) => !/NOT in the argv/.test(x)) && all.every((n) => n === TREE_FOLDERS) && fresh('walk1'), `F1: its premise formed — mounted with its control socket in this run's scratch root, each walk named ${all.join(', ')} of ${TREE_FOLDERS} notes, the first with ${a.walk1 ? a.walk1.lists : '?'} listing(s)`);
+    ok(c.ttl === '24h' && c.kept === 24 * 3600e9, `F1: with that socket the hub asks for listings of a day (--dir-cache-time ${c.ttl}), and that is what the program says it keeps them for (${c.kept} ns)`);
+    ok(quiet('walk2'), `F1: a second look asks the vendor NOTHING (${a.walk2 ? a.walk2.all : '?'} request(s))`);
+    ok(quiet('whole') && fresh('walk3') && quiet('walk4') && quiet('root2') && (c.warned || []).length === 0, `F1: the hub's own word to forget asks the vendor nothing itself (${a.whole ? a.whole.all : '?'}); the next look asks again (${a.walk3 ? a.walk3.lists : '?'} listing(s)), and the one behind it nothing (${a.walk4 ? a.walk4.all : '?'}, at the root ${a.root2 ? a.root2.all : '?'})`);
+    ok(quiet('one') && !!a.root3 && a.root3.lists === 1 && a.root3.all === 1 && fresh('walk5') && (c.warned || []).length === 0, `F1: told to forget one folder at the top, the program asks once for the folder above it (the root: ${a.root3 ? a.root3.all : '?'} request(s)) and again for that folder and all below it (${a.walk5 ? a.walk5.lists : '?'} listing(s))`);
     return;
   }
   const w1 = lists('CONNECT: the Context'), wi = lists('INSIDE THE FOLDER CACHE'), wd = lists('THE FALL-DUE: the Context');
