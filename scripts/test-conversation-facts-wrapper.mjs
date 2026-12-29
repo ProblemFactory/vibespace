@@ -170,12 +170,12 @@ async function boot(label, { wrapper = WRAPPER, clock = 0, program = STAND_IN } 
   const b = await burst(h);
   ok(!!b.ok && b.records >= 2000 && b.writes >= 1 && b.writes <= 4, `a turn of 2000 records costs ${b.writes} sidecar write(s) — the turn's own (≤ 4), never one per record`, b);
   await h.stop();
-  // RED CONTROL: a copy whose step writes per record
+  // RED CONTROL: a copy whose step writes per record — it forgets what it wrote last, for persistMeta writes nothing where nothing in it changed (row B-f955)
   const MUT = mutantCopies('conversation-facts-wrapper', REPO);
   const src = fs.readFileSync(WRAPPER, 'utf8');
   const NEEDLE = '  if (changed) { scheduleMeta(); return; }';
   ok(src.split(NEEDLE).length === 2, 'the wrapper\'s write rule is in it once (the mutation anchor)');
-  const red = MUT.write('data/bin/chat-wrapper.js', src.replace(NEEDLE, '  persistMeta(); return;'), 'write-per-record');
+  const red = MUT.write('data/bin/chat-wrapper.js', src.replace(NEEDLE, "  metaText = ''; persistMeta(); return;"), 'write-per-record');
   const hr = await boot('burst-red', { wrapper: red });
   const br = await burst(hr);
   ok(!!br.ok && br.writes >= 1000, `CONTROL a wrapper that writes per record: ${br.writes} writes over the same burst — the leg above would be red`, br);
