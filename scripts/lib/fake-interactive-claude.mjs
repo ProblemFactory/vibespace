@@ -797,7 +797,8 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
   function send(how) {
     const text = S.box.text; if (!text.trim()) { if (how === 'now' && S.queue.length) cutTurn('queue'); return; }
     if (how === 'enter' && text.endsWith('\\')) { setBox(text.slice(0, -1) + '\n', text.length); return; }   // recorded: Enter behind that sign is a new line; the two chords send it
-    if (/^\/\S*$/.test(text.trim()) && !S.turn) { command(text.trim()); return; }
+    const bare = text.trim(), place = /^\/[^\s/]+\/\S*$/.test(bare); if (place) assumed('a path alone goes as a message');   // (with words behind it that is recorded)
+    if (/^\/\S*$/.test(bare) && !place && !S.turn) { command(bare); return; }
     if (/^[/!]/.test(text) && !/^\/\S*\//.test(text)) { unmeasured(`a text that begins with ${text[0]}`); return; }
     const parts = S.pasted || [], sent = parts.reduce((x, p) => x.replace(p, () => marked(p)), text); S.pasted = [];
     S.box = { text: '', pos: 0 }; boxEmptied();
