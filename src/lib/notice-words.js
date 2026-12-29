@@ -189,6 +189,8 @@ function wrapperFactWords(s, t, tc, backend) {
     case 'acp-ask-not-shown': return t('The agent asked something that this chat cannot show ({what}). The question was declined, and the agent goes on.', { what: x('what') });   // (three of a form an agent asks by: `resolveForm`, `askForm`)
     case 'acp-ask-wrong': return t('Not sent: the answer to «{what}» does not fit what was asked. Answer it again.', { what: x('what') });
     case 'acp-ask-empty': return t('Not sent: nothing was answered. Pick or type an answer, or press Cancel.');
+    case 'own-lines-full': return t('This conversation has grown past what VibeSpace keeps of one run (64 MB). What was said up to here is kept; what comes after stands in this window alone.');
+    case 'own-lines-part': return t('The disk took nothing for a while: some of what was said here is not kept.');
     case 'agy-exited': return t('Antigravity exited ({exit})', { exit: x('exit') });   // these four: why a turn ended (rowWords)
     case 'agy-not-signed-in': return t('Antigravity is not signed in');
     case 'agy-not-running': return t('Antigravity is not running');

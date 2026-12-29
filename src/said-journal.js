@@ -291,4 +291,80 @@ function createPieces({ write, ms = PIECE_MS, alone = false, clock = Date.now } 
   };
 }
 
-module.exports = { create, createPieces, PIECE_MS, PIECES_MOST, REWRITE_AFTER, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, ANSWER_ASK, answerIn, fenceLine, fenceAsk, fenceGap, sinceConnect, splitGoodbye, unmetSaid, dropSaid, dropTornHead, exitGap, endMarkIn };
+// EVERY LINE HAS A NUMBER, AND WHAT THE RING LETS GO STANDS IN A FILE (row B-333c; 主开发 r19475, r19478 ⇒ kb-file-structure «A LINE HAS A NUMBER»).
+// An ACP agent's words and an Antigravity's stand in no file that VibeSpace reads but the wrapper's own: its ring, written to its file, 800 000
+// characters of it. What fell out of the ring while no hub listened, or before the hub had it on its own disk, was nowhere, and nobody could say
+// so: whether something is missing was told by comparing bytes.
+// THE FORMAT, AND IT NEVER CHANGES: a wrapper keeps its code for as long as its conversation runs, weeks, beside older hubs and newer ones.
+//   · each record this wrapper says carries, as its last field, `"n":"<run>.<N>"`: the run is drawn once for the process, N counts its records from
+//     1 in the order they are said. The fence and the acknowledgements are no records and have none. It is the same line in the ring, the file, the
+//     stream and the hub's kept head, so whoever holds a line knows which one it is, and a hole or a line that came twice needs no compare.
+//     THE NAME `n` AT THE TOP OF A RECORD IS TAKEN, for every kind there will ever be: `put` lays it behind whatever stands there. The run stands in the side file too.
+//   · the lines that leave the ring go to `<its file, .over for .buf>` first, in their order: that file, an older one `.over.1`, and the ring's are the
+//     whole run. 0600; past OVER_ROTATE it is moved to `.over.1`, once. WHAT IS KEPT IS NEVER LET GO (主开发 r19514): when the second is full too, 64 MiB of one run, nothing
+//     more is kept than what stands before the line that says so in the chat (`gone('full')`, once; `ends()` behind it); so it is where a disk took nothing until lines had to go (`gone('refused')`). In these files the numbers MAY GO BACK, and half a line may stand: a portion whose
+//     write broke off is written again from its first line. Its last copy is the whole one; a reader passes over what it has and what does not parse.
+// THE RING is cut from RING_MOST down to RING_KEEPS, so that a cut is one write for a hundred thousand characters, and no reader finds less than the
+// 800 000 it counts on (src/server/journal-head.js WRAPPER_FILE). Where that write is refused (a full disk) the ring keeps the lines and tries again a
+// portion later; past RING_HELD they go all the same, and the numbers say how many. Behind a write that broke off the next one begins on a new line.
+// Claude's and Codex's wrappers have none of this: their lines are the programs' own, named by them, and kept in the programs' own files.
+const RING_KEEPS = 800000, RING_MOST = 900000, RING_HELD = 4 * 1024 * 1024, OVER_ROTATE = 32 * 1024 * 1024;
+const RUN_SIGNS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+const newRun = () => [...require('crypto').randomBytes(8)].map((b) => RUN_SIGNS[b % RUN_SIGNS.length]).join('');
+const NUMBERED = /,"n":"([a-z0-9]{8})\.([1-9]\d{0,14})"\}$/;
+/** the number of a line as it is written → { run, n } | null (an older wrapper's, the hub's own, no record) */
+function numberIn(line) { const m = NUMBERED.exec(line); return m ? { run: m[1], n: Number(m[2]) } : null; }
+/** …and of a parsed record */
+function numberOf(rec) { const m = rec && typeof rec.n === 'string' ? /^([a-z0-9]{8})\.([1-9]\d{0,14})$/.exec(rec.n) : null; return m ? { run: m[1], n: Number(m[2]) } : null; }
+const overOf = (file) => `${String(file).replace(/\.buf$/, '')}.over`;
+function createNumbers({ file, say = () => { }, fs = FS, run = newRun(), keeps = RING_KEEPS, most = RING_MOST, held = RING_HELD, rotate = OVER_ROTATE, gone = () => { } } = {}) {
+  const over = file ? overOf(file) : null, where = 'the lines that left the ring';
+  let n = 0, size = 0, torn = false, refused = false, moved = false, full = false, until = 0, from = most;   // from: how long the ring is when it is cut next · moved: the older file stands · until: the last line that is kept of a run that is full
+  const told = new Set(), goes = (why) => { if (told.has(why)) return; told.add(why); try { gone(why); } catch { /* as a sink */ } };
+  const tell = (line) => { try { say(line); } catch { /* a sink that throws says nothing more */ } };
+  if (over) for (const f of [over, `${over}.1`]) { try { fs.unlinkSync(f); } catch { /* none there: a file under this name is an earlier life's, and none of this run */ } }
+  /** the number of the first line among these that has one (a fence has none) */
+  const firstOf = (text) => { for (let at = 0; at < text.length;) { const e = text.indexOf('\n', at), end = e < 0 ? text.length : e, m = numberIn(text.slice(at, end)); if (m) return m.n; at = end + 1; } return Infinity; };
+  /** these whole lines, on the disk → false: refused */
+  const keep = (text) => {
+    if (!over) return false;
+    if (full && firstOf(text) > until) return true;   // nothing more is kept of this run: they go, and that was said
+    let fd = null;
+    try {
+      const b = Buffer.from((torn ? '\n' : '') + text, 'utf8');
+      if (!full && size > 0 && size + b.length > rotate) {
+        if (moved || size + b.length > 2 * rotate) { full = true; until = n; tell(`${where}: ${Math.round((2 * rotate) / 1048576)} MiB of this run are kept, and no more`); goes('full'); }   // (what the ring holds now goes the same way as it leaves, and then nothing: one ring's length past the bound)
+        else try { fs.renameSync(over, `${over}.1`); size = 0; moved = true; } catch (e) { if (e && e.code === 'ENOENT') size = 0; }   // taken away: a new one begins. Refused: on behind what stands there, and the next portion asks again
+      }
+      fd = fs.openSync(over, 'a', 0o600);
+      for (let off = 0; off < b.length;) { torn = true; const got = fs.writeSync(fd, b, off, b.length - off); if (!(got > 0)) throw Object.assign(new Error('nothing was written'), { code: 'EIO' }); off += got; size += got; }
+      let bad = false; const h = fd; fd = null; closeWritten(h, where, (l) => { bad = true; tell(l); });   // (a network folder says at the close that a write did not land)
+      torn = bad; if (!bad) refused = false;
+      return !bad;
+    } catch (e) {
+      if (!refused) { refused = true; tell(`${where} could not be written (${(e && e.code) || 'an error'}): the ring keeps them, and it is tried again`); }
+      return false;
+    } finally { closeWritten(fd, where, say); }
+  };
+  return {
+    run,
+    /** the chat has been told that nothing more is kept: up to that line everything is */
+    ends() { if (full) until = n; },
+    /** a record as JSON.stringify wrote it → the line that is said */
+    put(json) { return `${json.slice(0, -1)},"n":"${run}.${++n}"}`; },
+    /** the ring, behind the line that joined it last → the ring */
+    cut(ring) {
+      if (ring.length <= from) return ring;
+      const i = ring.indexOf('\n', ring.length - keeps);
+      if (!(i > 0)) return ring;
+      if (!keep(ring.slice(0, i + 1))) {
+        if (ring.length < held) { from = ring.length + (most - keeps); return ring; }
+        tell(`${where} are lost: ${ring.length} characters were held for a file that takes none`); goes('refused');
+      }
+      from = most;
+      return ring.slice(i + 1);
+    },
+  };
+}
+
+module.exports = { create, createPieces, PIECE_MS, PIECES_MOST, REWRITE_AFTER, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, ANSWER_ASK, answerIn, fenceLine, fenceAsk, fenceGap, sinceConnect, splitGoodbye, unmetSaid, dropSaid, dropTornHead, exitGap, endMarkIn, createNumbers, numberIn, numberOf, overOf, RING_KEEPS, RING_MOST, RING_HELD, OVER_ROTATE };

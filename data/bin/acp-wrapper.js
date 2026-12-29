@@ -203,6 +203,8 @@ let metaTimer = null;
 // the timer alone, and adverts no fence.
 let SJ = null; try { SJ = require(path.join(__dirname, '..', '..', 'src', 'said-journal.js')); } catch { SJ = null; }
 const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => { if (writeTimer) { clearTimeout(writeTimer); } persistBuffer(); }, say: log }) : null;
+const NUMBERS = SJ && SJ.createNumbers ? SJ.createNumbers({ file: bufferFile, say: log, gone: (why) => setImmediate(() => { notice('info', why === 'full' ? 'This conversation has grown past what VibeSpace keeps of one run (64 MB). What was said up to here is kept; what comes after stands in this window alone.' : 'The disk took nothing for a while: some of what was said here is not kept.', 'own-lines', { says: { code: why === 'full' ? 'own-lines-full' : 'own-lines-part' } }); if (why === 'full') NUMBERS.ends(); }) }) : null;   // row B-333c: every record is numbered (its field `n`, a name no kind of record may use), and what the ring lets go stands in a file beside it
+if (NUMBERS) meta.run = NUMBERS.run;
 if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this wrapper's fence (session-stdout's gate); a wrapper without the word is never asked — it would answer an unknown verb with an error on the person's page
 // THE FENCE (the hub's half is src/server/session-stdout.js setupSessionPty `fence`): the answer to a restoring hub's `webui_fence` is in
 // the file AT ITS PLACE before it is said; it rides the ring for FENCE_KEEP_MS, then leaves it (the reader takes `acp` records alone).
@@ -263,14 +265,12 @@ const PIECES = SJ && SJ.createPieces ? SJ.createPieces({ write: putRecord, alone
 /** a line of its own: what is held of a text goes first, so the order stays the agent's */
 function writeRecord(rec) { if (PIECES) PIECES.now(); putRecord(rec); }
 function putRecord(rec) {
-  const line = JSON.stringify(rec);
+  const line = NUMBERS ? NUMBERS.put(JSON.stringify(rec)) : JSON.stringify(rec);
   buffer += `${line}\n`;
   if (JOURNAL) { JOURNAL.add(`${line}\n`); JOURNAL.flush(); }   // B-54e3: in the file (the said journal's append) before it is said
   if (rec.kind === 'prompt_end') JOURNAL?.rest?.(() => meta.streaming);   // the file is let go between turns (row B-f955)
-  if (buffer.length > MAX_BUFFER) {
-    const idx = buffer.indexOf('\n', buffer.length - MAX_BUFFER);
-    if (idx > 0) buffer = buffer.slice(idx + 1);
-  }
+  if (NUMBERS) buffer = NUMBERS.cut(buffer);
+  else if (buffer.length > MAX_BUFFER) { const idx = buffer.indexOf('\n', buffer.length - MAX_BUFFER); if (idx > 0) buffer = buffer.slice(idx + 1); }
   try { process.stdout.write(`${line}\n`); } catch {}
   schedulePersist();
 }

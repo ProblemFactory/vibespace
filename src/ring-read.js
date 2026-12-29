@@ -84,6 +84,43 @@ function atFind(stream, w, { max = MAX_CANDIDATES } = {}) {
 /** → AT alone (atFind's) */
 const atOf = (stream, w, opts) => atFind(stream, w, opts).at;
 
+/** WHICH LINE OF ITS WRAPPER's RUN A RECORD IS (row B-333c; the form, for good: src/said-journal.js createNumbers) → { run, n } | null: an older wrapper's, the hub's own, no record. PURE */
+const NUMBER = /^([a-z0-9]{8})\.([1-9]\d{0,14})$/;
+const numberOf = (rec) => { const m = rec && typeof rec.n === 'string' ? NUMBER.exec(rec.n) : null; return m ? { run: m[1], n: Number(m[2]) } : null; };
+/** A RUN's LINES, EACH ONCE AND NONE MISSING. A read joins the hub's kept head and its ring; a hub that was killed had lines in memory alone, one that attached again without a fence never heard some, and a head whose end was not
+ *  found in the ring holds a stretch the ring has too. The numbers say all three: a line that came already goes, and what is missing is asked for (`more(gaps)` → a Map '<run>.<n>' → its record: the wrapper's own files, src/server/journal-head.js).
+ *  WHERE IT IS LAID: right behind the line that has the number before it. What stands between that one and the next numbered line is the hub's own (a message as it was sent, an answer to a question), and a gap is seen, as a rule, at the
+ *  agent's own record of the NEXT message: laid in front of that record, the end of the last answer stood under the new message. Only what is older by its time than the first line laid stays above it.
+ *  `whole` false: the read began inside the run (its bound), and nothing before its first line is missing. `clock`: the read's own slices → { records, lost } (`lost`: how many did not come) */
+const timeOf = (r) => { const t = r && r.ts; return typeof t === 'number' ? t : Date.parse(t); };
+async function inOrder(list, { more = null, whole = true, clock = null } = {}) {
+  let out = null, behind = 0, lost = 0; const lastOf = new Map(), gaps = [], turnDue = async () => { if (clock && clock.due()) await clock.turn(); };   // lastOf: run → its highest number met · behind: the place behind the last numbered line
+  for (let i = 0; i < list.length; i++) {
+    const it = numberOf(list[i]);
+    if (it) {
+      const last = lastOf.has(it.run) ? lastOf.get(it.run) : !lastOf.size && !whole ? it.n - 1 : 0, at = out ? out.length : i;
+      if (it.n <= last) { if (!out) out = list.slice(0, i); await turnDue(); continue; }
+      if (it.n > last + 1) gaps.push({ run: it.run, from: last + 1, to: it.n - 1, behind, at });
+      lastOf.set(it.run, it.n); behind = at + 1;
+    }
+    if (out) out.push(list[i]);
+    await turnDue();
+  }
+  const has = out || list;
+  if (!gaps.length) return { records: has, lost };
+  const found = more ? await more(gaps) : new Map(), full = [];
+  let from = 0;
+  for (const g of gaps) {
+    for (; from < g.behind; from++) { full.push(has[from]); await turnDue(); }
+    let n = g.from; while (n <= g.to && !found.has(`${g.run}.${n}`)) { n++; lost++; await turnDue(); }
+    const began = n <= g.to ? timeOf(found.get(`${g.run}.${n}`)) : NaN;
+    for (; from < g.at && timeOf(has[from]) < began; from++) full.push(has[from]);
+    for (; n <= g.to; n++) { const r = found.get(`${g.run}.${n}`); if (r) full.push(r); else lost++; await turnDue(); }
+  }
+  for (; from < has.length; from++) { full.push(has[from]); await turnDue(); }
+  return { records: full, lost };
+}
+
 const TAIL_ROUNDS = 8;   // joins (or whole re-reads) at most; a stream that writes faster than a join yields is read again at the next ask
 /** ONE ring-only read, its tail joined: `ringOf()` → the ring text now; `read(text)` → (a promise of) the records of those whole lines,
  *  parsed (and merged) in slices; `join(out, text)` → out with a tail's whole lines added, in slices. Asked in the line by the caller. */
@@ -101,4 +138,4 @@ async function readWithTail(ringOf, read, join, { rounds = TAIL_ROUNDS } = {}) {
   return out;
 }
 
-module.exports = { inLine, turn, tailSince, wholeLines, lineOf, readWithTail, atOf, atFind, MAX_CANDIDATES, TAIL_ROUNDS };   // the restart seam (主开发 r14919): atOf replaced the kept head's suffix seam (seamOverlap) — one fact a life, never a guess at each trim; atFind bounded as tailSince (round 395 M2)
+module.exports = { numberOf, inOrder, inLine, turn, tailSince, wholeLines, lineOf, readWithTail, atOf, atFind, MAX_CANDIDATES, TAIL_ROUNDS };   // the restart seam (主开发 r14919): atOf replaced the kept head's suffix seam (seamOverlap) — one fact a life, never a guess at each trim; atFind bounded as tailSince (round 395 M2)

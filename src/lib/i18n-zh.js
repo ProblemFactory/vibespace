@@ -20513,6 +20513,8 @@ export default {
   "Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.": "已停止 —— Antigravity 的数据流里没有“取消”，所以它的进程在同一个对话上重新启动了；这一轮已经做的保留。",   // a notice of a wrapper, sent as a code (notice-words.js agentWords)
   "Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and the steered message runs now on the same conversation.": "已插入 —— Antigravity 在一轮中途不接收新消息，所以正在运行的那一轮停了（已经做的保留），插入的消息现在在同一个对话里运行。",
   "{word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream. Use the model / effort / mode menus here, or run {word} in an Antigravity terminal session.": "{word} 没有发出：Antigravity 自己处理它的斜杠命令，如果从数据流里收到一条，就会结束这个对话。请用这里的模型 / 推理强度 / 模式菜单，或在 Antigravity 终端会话里运行 {word}。",
+  "This conversation has grown past what VibeSpace keeps of one run (64 MB). What was said up to here is kept; what comes after stands in this window alone.": "这个对话已经超过 VibeSpace 为一次运行保存的上限（64 MB）。到这里为止的内容会保存下来；之后的内容只在这个窗口里。",
+  "The disk took nothing for a while: some of what was said here is not kept.": "磁盘有一段时间无法写入：这里说过的内容有一部分没有保存。",
   "Resumed in this conversation's own mode: {mode} (no mode was asked for this start).": "已按这个对话自己的模式恢复：{mode}（这次启动没有指定模式）。",
   "Allowed {rule} for this Google account (its own Antigravity settings) — Antigravity restarts on this conversation and retries {tool}.": "已为这个 Google 账号允许 {rule}（写在它自己的 Antigravity 设置里）—— Antigravity 会在这个对话上重启，并重试 {tool}。",
   "Allowed once — Antigravity restarts on this conversation with every tool approved for one turn and retries {tool}.": "已允许一次 —— Antigravity 会在这个对话上重启，在一轮里批准所有工具，并重试 {tool}。",

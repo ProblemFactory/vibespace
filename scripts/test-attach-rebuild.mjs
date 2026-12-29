@@ -2217,7 +2217,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const p = r.rawAsync(); r.raw(); await p;
             return { one: JSON.stringify(r.raw()).includes('record 1') };
           };
-          const ACPfirst = require(mcA('b54e3-s5', REPO).write('src/acp-message-manager.js', anchA(acSrc2, '      return (this._all = all);\n    } catch (e) {', '      return (this._all = this._all || all);   // B-54e3 RED: the first answer kept\n    } catch (e) {', 'b54e3-s5'), 'b54e3-s5'));
+          const ACPfirst = require(mcA('b54e3-s5', REPO).write('src/acp-message-manager.js', anchA(acSrc2, '      return (this._all = run.records);\n    } catch (e) {', '      return (this._all = this._all || run.records);   // B-54e3 RED: the first answer kept\n    } catch (e) {', 'b54e3-s5'), 'b54e3-s5'));
           const S5 = await syncFirst(ACPM, 's5'), S5R = await syncFirst(ACPfirst, 's5-red');
           ok(S5.one && !S5R.one, `B-54e3 ROUND 354 S5: a synchronous raw() before the whole read resolves — the whole answer wins (${JSON.stringify(S5)}); RED (the first answer kept): the head is lost (${JSON.stringify(S5R)})`, JSON.stringify({ S5, S5R }));
 

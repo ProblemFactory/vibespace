@@ -50,6 +50,7 @@ const fs = require('fs');
 const path = require('path');
 const { StringDecoder } = require('string_decoder');
 const RING = require('../ring-read.js');
+const { numberIn, overOf } = require('../said-journal.js');   // PURE words: which line of its wrapper's run a line is, and where the wrapper keeps what its ring let go (row B-333c)
 const { readExact, readExactSync } = require('../read-exact.js');   // THE counted reader (test-positional-read-census)
 
 const HEAD_ROTATE = 32 * 1024 * 1024;   // the live file's bound: past it the writer's thread moves it to .head.1 (one rotated copy kept)
@@ -562,6 +563,73 @@ function readerWords(store, session, sid, { buffersDir = null, ringOnly = false 
   return { wholeRead: () => wholeText(session, sid, { buffersDir }) };
 }
 
+/** THE LINES A WHOLE READ DOES NOT HAVE, BY THEIR NUMBERS (row B-333c; src/ring-read.js inOrder: `gaps` = [{ run, from, to }]), out of the wrapper's own files: its ring's, then what the ring let go. In that order, for a line leaves the one for
+ *  the other, and read the other way round it could be in neither; no further than the last one asked for, and each file from the page that holds the first of them. The newest READ_MAX of them at most. A file that is not there holds none;
+ *  ONE THAT CANNOT BE READ COSTS ITS OWN LINES AND NO OTHERS (a cold reader, 2026-12-29: a gap of one line took a history with it whose head and ring were read well). `why`, handed in, is told what kept a line away: `past` (it stands
+ *  there, past what one read takes), `code` → a Map '<run>.<n>' → its record */
+async function missing(session, sid, gaps, { buffersDir, wanted = () => true, why = {} } = {}) {
+  const out = new Map(), dir = buffersDir || DEFAULT_DIR;
+  if (!dir || !gaps.length) return out;
+  const one = gaps.every((g) => g.run === gaps[0].run) ? { run: gaps[0].run, n: Math.min(...gaps.map((g) => g.from)) } : null, owed = gaps.reduce((k, g) => k + g.to - g.from + 1, 0), past = new Set();
+  const { buf } = await require('./wrapper-files.js').resolveWrapperFilesAsync(dir, sid, session && session.socketPath), over = overOf(buf);
+  const asked = ({ run, n }) => gaps.some((g) => g.run === run && n >= g.from && n <= g.to);
+  let left = READ_MAX;
+  for (const file of [buf, over, `${over}.1`]) {
+    if (out.size + past.size >= owed || !wanted()) break;
+    const lines = [];
+    try { await eachLine(file, sid, (line) => { const it = numberIn(line); if (it && asked(it)) lines.push([`${it.run}.${it.n}`, line]); }, { from: one, wanted }); } catch (e) { why.code = e.code; }
+    let parsed = 0;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const [name, line] = lines[i];
+      if (out.has(name)) continue;
+      if (left <= 0) { past.add(name); continue; }
+      left -= line.length; parsed += line.length;
+      try { out.set(name, JSON.parse(line)); } catch { /* a part of a line: it stands whole behind it, or is lost */ }
+      if (parsed > PAGE) { parsed = 0; await RING.turn(); }
+    }
+  }
+  why.past = past.size;
+  return out;
+}
+/** WHERE IN A FILE OF NUMBERED LINES TO BEGIN, for those from `from` = { run, n } on: a page back from its end at a time, until the first line that ends there has a lower number (or is an older run's). In these files a stretch may stand twice, its last copy whole
+ *  (src/said-journal.js createNumbers): what is behind that line has every one asked for. A line longer than the look says nothing, and the next page back is asked */
+const LOOK = 64 * 1024;
+async function beginOf(fh, size, from) {
+  const buf = Buffer.alloc(Math.min(LOOK, size));
+  for (let at = size - PAGE; at > 0; at -= PAGE) {
+    const got = await readExact(fh, buf, 0, buf.length, at), nl = buf.subarray(0, got).indexOf(10), it = nl > 0 ? numberIn(buf.toString('utf8', 0, nl)) : null;
+    if (it && (it.run !== from.run || it.n < from.n)) return at + nl + 1;
+  }
+  return 0;
+}
+/** the lines of a file, a page of it a turn (`from`: those of one run from a number on; whole lines before them may come too); no such file: none */
+async function eachLine(file, sid, on, { from = null, wanted = () => true } = {}) {
+  let fh = null;
+  try {
+    fh = await fs.promises.open(file, 'r');
+    const { size } = await fh.stat(), buf = Buffer.alloc(Math.min(PAGE, Math.max(1, size))), dec = new StringDecoder('utf8');
+    let carry = '';
+    for (let at = from ? await beginOf(fh, size, from) : 0; at < size && wanted();) {
+      const got = await readExact(fh, buf, 0, Math.min(buf.length, size - at), at);
+      if (!got) break;
+      at += got;
+      const parts = (carry + dec.write(buf.subarray(0, got))).split('\n');
+      carry = parts.pop();
+      for (const line of parts) if (line) on(line);
+      await RING.turn();
+    }
+    if (carry) on(carry);
+  } catch (e) { if (!(e && e.code === 'ENOENT')) throw Object.assign(new Error('the lines an agent said could not be read'), { code: (e && e.code) || 'EHEADREAD' }); } finally { const h = fh; fh = null; await closeOnce(h, sid); }
+}
+const saidLost = new WeakSet();
+/** …and those that did not come: the journal is told once, by the session's id, and why */
+function lostSaid(session, sid, n, log = WARN, why = {}) {
+  if (!session || saidLost.has(session)) return;
+  saidLost.add(session);
+  const past = why.past || 0, gone = n - past, said = [gone > 0 && `${gone} line(s) its agent said ${why.code ? `could not be read (${why.code})` : 'are in none of its files'}`, past > 0 && `${past} older one(s) stand in its files, past what one opening reads`].filter(Boolean);
+  try { log(`[journal-head] ${sid}: ${said.join('; ')}: that part of its history is missing`); } catch { }
+}
+
 /** THE WHOLE TEXT a whole reader parses (round 354 M1, M4, M5): the head's pages, the cuts held in memory after a failed keep, then the
  *  ring. The cut count is taken FIRST (round 371), then the head's chain and the writer's landing awaited (a landing that answers false fails
  *  the read: EHEADNOTLANDED), then the head's pages read — all of it BEFORE THE ONE RING LINE (src/ring-read.js inLine: one read at a time for
@@ -610,11 +678,12 @@ async function wholeText(session, sid, { buffersDir } = {}) {
       judgeAt(session, sid, pages, log);
       let at = (session && session._headAt) || 0; const past = [];
       for (const t of held) { if (at >= t.length) at -= t.length; else { past.push(t.slice(at)); at = 0; } }
-      return { parts: pages.concat(past), ring: snapshot.slice(rawPlaceOf(snapshot, at)), snapshot };
+      const why = {};
+      return { parts: pages.concat(past), ring: snapshot.slice(rawPlaceOf(snapshot, at)), snapshot, whole: !(session && session._headPassed), more: (gaps, wanted) => missing(session, sid, gaps, { buffersDir, wanted, why }), lost: (n) => lostSaid(session, sid, n, log, why) };
     });
     if (got) return got;
   }
   throw Object.assign(new Error(`the kept head moved under each of ${RING.TAIL_ROUNDS} reads`), { code: 'EHEADMOVED' });
 }
 
-module.exports = { RING_BOUND, headFileOf, recordLinesOf, rawPlaceOf, isRecordLine, keepsHead, ringReadable, onlyHere, keepCut, keepOf, forgetFile, endLife, headEnd, headEndSync, readHead, wholeText, readerWords, noteLife, noteHole, handAtStop, setIdentity, HEAD_ROTATE, READ_MAX, W_MAX, END_MAX, STOP_HAND_BUDGET_MS, QUEUE_MAX, WRAPPER_FILE, HOLES_MAX };
+module.exports = { missing, RING_BOUND, headFileOf, recordLinesOf, rawPlaceOf, isRecordLine, keepsHead, ringReadable, onlyHere, keepCut, keepOf, forgetFile, endLife, headEnd, headEndSync, readHead, wholeText, readerWords, noteLife, noteHole, handAtStop, setIdentity, HEAD_ROTATE, READ_MAX, W_MAX, END_MAX, STOP_HAND_BUDGET_MS, QUEUE_MAX, WRAPPER_FILE, HOLES_MAX };

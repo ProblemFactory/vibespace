@@ -74,8 +74,8 @@ console.log('— §5 wiring: the line, the event and the tomb are built from exi
   // restore (the fence's words, its PURE gap); admitted on fd-close's terms: node builtins (fs) and the close module only, no network,
   // an EAGER require at the wrapper's start (a tree without it keeps the timer alone)
   const SJ_REQ = "require(path.join(__dirname, '..', '..', 'src', 'said-journal.js'))";
-  const sjOnly = (t) => { const u = t.replace(/^\s*(\/\/|\*).*$/gm, ''); return !/require\((?!['"]fs['"]|['"]\.\/fd-close\.js['"])[^)]*\)/.test(u) && !/\b(net|http|https|dgram|tls)\b['"]\)|\bfetch\(|\bimport\b/.test(u); };
-  ok(sjOnly(read('src/said-journal.js')) && !sjOnly("const x = require('./other.js');\n") && !sjOnly("const n = require('net');\n"), 'the wrappers\' said journal (src/said-journal.js) requires node builtins (fs) and the close module only, and reaches no network — CONTROL: a relative or a net require is red');
+  const sjOnly = (t) => { const u = t.replace(/^\s*(\/\/|\*).*$/gm, ''); return !/require\((?!['"]fs['"]|['"]crypto['"]|['"]\.\/fd-close\.js['"])[^)]*\)/.test(u) && !/\b(net|http|https|dgram|tls)\b['"]\)|\bfetch\(|\bimport\b/.test(u); };
+  ok(sjOnly(read('src/said-journal.js')) && !sjOnly("const x = require('./other.js');\n") && !sjOnly("const n = require('net');\n"), 'the wrappers\' said journal (src/said-journal.js) requires node builtins (fs, and crypto for the name of a run) and the close module only, and reaches no network — CONTROL: a relative or a net require is red');
   // row B-f955 (主开发 r18936, lane card-door-in-chat): the letters of a text that is being written are read off the program's stream by the ONE file the hub reads their line by. Admitted on the same terms: PURE (no require /
   // import), required ONCE at the chat wrapper's start (top level), GUARDED: a copy with no src/ beside it says none, and the whole records come as ever
   const CL_REQ = "require(path.join(__dirname, '..', '..', 'src', 'claude-letters.js'))";

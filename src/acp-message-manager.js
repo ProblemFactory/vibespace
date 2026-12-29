@@ -258,7 +258,7 @@ const saysOfPick = (p) => (p && PICKED.has(p.what) ? { code: 'agy-pick', what: p
 const SAID = {
   'agy-stopped': {}, 'agy-steered': {}, 'agy-slash': { word: 40 }, 'agy-own-mode': { mode: 80 }, 'agy-rule': { rule: 300, tool: 120, later: true }, 'agy-once': { tool: 120, later: true },
   'agy-signed-out': { of: 20 }, 'agy-ended': { exit: 20 }, 'agy-refused-a-line': {}, 'agy-says': { words: 640 }, 'acp-pick': { what: 20, value: 120 }, 'acp-effort-kept': {}, 'acp-own-word': { name: 60, version: 40, since: 20 },
-  'acp-no-pictures': {}, 'acp-no-load': { id: 120 }, 'acp-ask-not-shown': { what: 120 }, 'acp-ask-wrong': { what: 200 }, 'acp-ask-empty': {},
+  'acp-no-pictures': {}, 'acp-no-load': { id: 120 }, 'acp-ask-not-shown': { what: 120 }, 'acp-ask-wrong': { what: 200 }, 'acp-ask-empty': {}, 'own-lines-full': {}, 'own-lines-part': {},   // (the last two: what of a run is kept, src/said-journal.js createNumbers)
   'agy-exited': { exit: 20 }, 'agy-not-signed-in': {}, 'agy-not-running': {}, 'acp-exited': { exit: 20 },   // why a turn ended (`error.says` of its `prompt_end`)
 };
 function saysOfFacts(x) {
@@ -327,7 +327,7 @@ class AcpMessageManager extends MessageWindow {
   // Content-derived ids (R0): rebuild reproduces the same ids for the same
   // records — a hash of the record minus its timestamp.
   static recordKey(record) {
-    const { ts, ...stable } = record || {};
+    const { ts, n, ...stable } = record || {};   // `n`: which line of its wrapper's run it is (row B-333c); a message read back by another run keeps its id
     if (stable.kind === 'user') delete stable.replay;   // where a message was read back from says nothing of what it is: its id stays the one it had
     let str;
     try { str = JSON.stringify(stable); } catch { str = String(record?.kind || ''); }
@@ -1312,6 +1312,8 @@ class AcpSessionMessages {
       const got = await wholeRead(), all = [], clock = sliceClock();
       await clock.turn(); if (!wanted()) return this._drop();
       for (const text of [...got.parts, got.ring]) if (!(await parseInto(all, text, clock, wanted))) return this._drop();
+      const run = await RING.inOrder(all, { more: got.more && ((gaps) => got.more(gaps, wanted)), whole: got.whole !== false, clock });   // row B-333c: each numbered line once, and what is missing out of the wrapper's own files
+      if (run.lost && got.lost) got.lost(run.lost);
       await clock.turn(); if (!wanted()) return this._drop();
       this._wants = null;
       this._snapRing = got.snapshot;
@@ -1321,7 +1323,7 @@ class AcpSessionMessages {
       const mark = this._foldMark = { live: true, late: false };
       this._foldTimer = setTimeout(foldGiveBack, FOLD_GIVE_BACK_MS, s, mark);
       if (this._foldTimer && this._foldTimer.unref) this._foldTimer.unref();
-      return (this._all = all);
+      return (this._all = run.records);
     } catch (e) {
       this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = (e && e.code) || 'EHEAD';   // the page's line: «not loaded yet, or not all of it … fills in by itself» (EHEADMOVED, EHEADNOTLANDED, an unreadable head)
       this._snapRing = null; foldDone(s); this._wants = null;

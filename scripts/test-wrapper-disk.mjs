@@ -45,7 +45,7 @@ try {
   console.log('② THE FIGURES (bytes and synced writes a second)');
   {
     const REST = 500, WORK = 7, WRITE = 160;
-    const RING = Object.fromEntries(KINDS.map((k) => [k, Number(/const MAX_BUFFER = (\d+);/.exec(SRC[k])[1])])), most = (k) => RING[k] + SJ.REWRITE_AFTER;
+    const RING = Object.fromEntries(KINDS.map((k) => [k, SRC[k].includes('NUMBERS.cut(') ? SJ.RING_MOST : Number(/const MAX_BUFFER = (\d+);/.exec(SRC[k])[1])])), most = (k) => RING[k] + SJ.REWRITE_AFTER;   // (a ring whose lines have numbers is cut a hundred thousand characters at a time)
     /** `parts`: what this one chat does: at rest and at work here, an answer written in the part twin (Claude's in pieces is a chat of its own: its wrapper's timer is two seconds, and each part waits for it) */
     const one = async (kind, root, much = false, parts = ANSWERS ? ['full', 'write'] : ['rest', 'work']) => {
       const c = await start(kind, root), rows = {}, over = async (name, run) => { await sleep(60); const a = c.count(), t0 = Date.now(); await run(); await sleep(60); const b = c.count(), s = (Date.now() - t0) / 1000; rows[name] = { whole: Math.round((b.whole - a.whole) / s), behind: Math.round((b.behind - a.behind) / s), side: Math.round((b.side - a.side) / s), syncs: Math.round(10 * (b.syncs - a.syncs) / s) / 10 }; };

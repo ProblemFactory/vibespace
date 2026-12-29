@@ -49,6 +49,7 @@ export const STORES = [
   ['src/server/groups-engine.js', 'begunIn', 'window', 'the team it was opened in before it had a conversation of its own; gone once that conversation has its room there, or the window is of that team no more (row B-5418)'],
   ['src/server/harness-setup.js', 'seenOver over', 'window', 'an install\'s terminal whose command is over: seen so once it stays so, and the shell is asked about it once'],
   ['src/server/helper-asks.js', 'syncAtRead perSession forgotten ends waited restored onTheWay', 'chat', "a chat's helpers' questions"],
+  ['src/server/journal-head.js', 'saidLost', 'window', 'the lines of its agent that did not come: told in the journal once a window'],
   ['src/server/history-trim.js', 'slowAt faults looked', 'chat', "a chat's long list, by the look that asks what could go: when a step of its was slow, when its file did not give an older page, the cards looked for in this hour's round"],
   ['src/server/hooks-late.js', 'told', 'window', 'a program that started before the hooks were there is told once', 'by hand'],
   ['src/server/input-road.js', 'owed presses ackers busy switched typedOf starting unsaid unread names', 'chat', "a chat's lines on their way to its wrapper"],

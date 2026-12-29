@@ -554,8 +554,8 @@ console.log('— ⑤ the laws of the kept head, for this store');
   const Lb = lifeOf(CONV3, idB, bad, { buffer: ringOf(journal5) }), gb = await hearing(() => readWhole(Lb)), Rb = reach(gb.got.mm, LAST); HD.endLife(Lb.s);
   ok(gb.got.sm.notLoaded === 'transcript_reader_restarting' && whole(Rb, 0, LAST), 'a head that cannot be read is «not loaded» by the reader\'s word, and the turns stand all the same', { notLoaded: gb.got.sm.notLoaded, why: gb.got.sm.notLoadedWhy, Rb });
   // the wrapper's file bound the hole's count relies on
-  const bound = Number((/^const MAX_BUFFER = (\d+);/m.exec(src('data/bin/agy-wrapper.js')) || [])[1]);
-  ok(bound === HD.WRAPPER_FILE && bound === WRAPPER_RING, `Antigravity's wrapper keeps as many characters in its file as the head's rule counts (${bound})`, { bound, rule: HD.WRAPPER_FILE });
+  const bound = require(path.join(REPO, 'src/said-journal.js')).RING_KEEPS;
+  ok(bound === HD.WRAPPER_FILE && bound === WRAPPER_RING, `Antigravity's wrapper keeps at least as many characters in its file as the head's rule counts (${bound})`, { bound, rule: HD.WRAPPER_FILE });
 }
 
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed)`);
