@@ -1935,6 +1935,7 @@ console.log('㉑ 主开发 r5164 (2) / r5176 (4): THE AGENT\'S RECEIPT OF THE PE
     const after = mark();
     if (road === 'lift') { onDisk = true; for (const fn of lifts) fn(); }   // the lift's own write landed: the stash's word, at its lift
     else if (road === 'drained') { for (const fn of evs) fn('drained', 'cid-rcpt-' + mode + road, [{ ref: rq.requestId }]); }   // a turn took it
+    else if (road === 'put-away') { for (const fn of evs) fn('evicted', 'cid-rcpt-' + mode + road, [{ ref: rq.requestId }], { by: 'person' }); }   // row B-5e94: a person took it off the list of what waits
     await tick(); await tick();
     return { reached, after, cleared: mark() };
   };
@@ -1945,6 +1946,7 @@ console.log('㉑ 主开发 r5164 (2) / r5176 (4): THE AGENT\'S RECEIPT OF THE PE
     ok(h.after === 'not-on-disk' && h.cleared === null, '㉑ the receipt QUEUED IN MEMORY ONLY (the list held): the person\'s resolved record says «not on disk yet» — and stops saying it at the stash\'s LIFT (its own word: on disk)', h);
     ok(hd.after === 'not-on-disk' && hd.cleared === null, '㉑ …or once a turn TOOK it (drained): the agent has it', hd);
     ok(q.after === 'not-queued' && q.cleared === 'not-queued', '㉑ …a receipt that could NOT be queued: the record says the agent was not told (no landing takes that back)', q);
+    const pa = await run(DOOR0, 'held', 'put-away'); ok(pa.after === 'not-on-disk' && pa.cleared === 'put-away', '㉑ …one that a person put away unread (row B-5e94): the record says that, and not that it could not be queued', pa);
     ok(st.after === null, '㉑ …a receipt on disk: the record says nothing more (the release\'s record)', st);
   }
   const DOORx = mutant('src/server/vault-paste-door.js', " owedReceipts.set(q.requestId, { conv: q.conv, at: q.at, todoId: q.todoId, who: q.who }); watchReceipts(); markReceipt(q.todoId, q.who, q.requestId, 'not-on-disk'); }", ' }');

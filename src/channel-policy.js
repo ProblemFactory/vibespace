@@ -1626,6 +1626,7 @@ function receiptFateOf(p) {
   // the cap dropped it before any message picked it up (recorded when it happened, so it wins over a later guess)
   // round wozyl97qk (g): the list of messages waiting for the agent was DAMAGED while this receipt waited in it (its bytes kept aside) — its end, said
   if (q.receiptEvictedAt && q.receiptEvictedHow === 'torn') return { kind: 'torn', who, at: Number(q.receiptEvictedAt) || null, woke: false };
+  if (q.receiptEvictedAt && q.receiptEvictedHow === 'put-away') return { kind: 'put-away', who, at: Number(q.receiptEvictedAt) || null, woke: false };   // row B-5e94: a person took it off the list, for nobody can tell whose it was
   if (q.receiptEvictedAt) return { kind: 'evicted', who, at: Number(q.receiptEvictedAt) || null, woke: false, held: Number(q.receiptEvictedHeld) || null };
   // `reconciled` (verify): its stash entry was found gone at a boot — handed
   // by an earlier message, at a time nobody recorded (no `at`)
@@ -1673,6 +1674,7 @@ function fateLine(f, { t = defaultT, stamp = (ms) => new Date(Number(ms)).toISOS
       return f.wakeRefused ? t('Waiting for {agent}\'s next message — waking it was refused: {why}', { agent, why: refusalText(f.wakeRefused) || f.why || f.wakeRefused }) : t('Waiting for {agent}\'s next message', { agent });
     case 'gone': return t('{agent} is gone — receipt kept', { agent });
     case 'evicted': return t('Not delivered — {agent}\'s queue was full; the receipt is kept here', { agent });
+    case 'put-away': return t('Not delivered — VibeSpace could not tell whether it was still for {agent}, and it was put away; the receipt is kept here', { agent });
     case 'torn': return t('Not delivered — the list of messages waiting for {agent} was damaged; the receipt is kept here', { agent });
     case 'lost': return t('Not delivered — it was not on disk when VibeSpace stopped (the list of messages waiting could not be read), so {agent} did not get it; the receipt is kept here — tell {agent} in its chat', { agent });   // r3988 (C)
     case 'kept': return f.why === 'unread' ? t('Kept here for now — which conversation {agent} is now is not known yet; it goes out once VibeSpace has read its Task Group list', { agent }) : t('Kept here — {agent}\'s conversation may go by another id now, and nothing shows which; tell {agent} in its chat', { agent });   // row B-8e40

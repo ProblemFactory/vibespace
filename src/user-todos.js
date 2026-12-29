@@ -349,7 +349,7 @@ function normalizeOpen(x, plugin) {
 const { ACTION_IDENTITY } = require('./foryou-actions.js');
 const { ROW_OF } = require('./foryou-actions.js'); // the registry's declared rows: the load's ask rung reads which file files an action (lane artifacts-by-intent r7)
 const { isDecisionRow, endsOf, OUTCOME_ENDS, RUN_CMD_BODY_MAX, RUN_CMD_MAX } = require('./foryou-actions.js');   // lane wake-approve-card r2: THE registry's decision rows (r3: each row's own ends; r8: a producer's outcome-in-the-fact settle, the run card's ONE bound)
-const { isPointer, isHidden, isParkedAsk, HIDDEN_BY, producerRefusal, savingRefusal } = require('./foryou-actions.js');   // lane wake-approve-card r3: THE registry's pointers
+const { RECEIPT_MARKS, isPointer, isHidden, isParkedAsk, HIDDEN_BY, producerRefusal, savingRefusal } = require('./foryou-actions.js');   // lane wake-approve-card r3: THE registry's pointers
 /** A DECISION ROW HAS TWO VERBS (lane wake-approve-card, acceptance round 2 — the registry's DECISION_ROWS: a `decide:
  *  'person'` row that draws its own verbs — the wake request; r3: the vault's run ask and paste request, the hub-act ask). Its item leaves 'open' only by
  *  its decision (`allowed` / `denied` / `always` / `stored`, the person door's engine) or its own end (`expired`, a held ask's
@@ -1474,13 +1474,13 @@ class UserTodoManager {
   }
   /** 主开发 r5164 (2) / r5176 (4): THE AGENT'S RECEIPT OF A PERSON'S ANSWER — a producer that settled an item for a person (the vault's paste
    *  answer, an app proposal's decision) and then handed the agent its receipt marks the RESOLVED record: `'not-on-disk'` (queued in memory
-   *  only: a restart before it is written loses it), `'not-queued'` (the receipt could not be queued: the agent was not told), or `null` once
+   *  only: a restart before it is written loses it), `'not-queued'` (the receipt could not be queued: the agent was not told), `'put-away'` (a person took it off the list of what waits, unread), or `null` once
    *  it landed or a turn took it — the record stops saying it. The decision itself is never touched. ONE save + ONE broadcast; → whether it
    *  wrote. */
   noteReceipt(id, word) {
     this._refuseUnread('recording a receipt');
     const it = this.get(id);
-    if (!it || it.status === 'open' || (word !== null && word !== 'not-on-disk' && word !== 'not-queued')) return false;
+    if (!it || it.status === 'open' || (word !== null && !RECEIPT_MARKS.includes(word))) return false;
     const f = it.resolvedFact && typeof it.resolvedFact === 'object' ? it.resolvedFact : {};
     if ((f.receipt || null) === word) return false;
     const next = { ...f }; if (word) next.receipt = word; else delete next.receipt;

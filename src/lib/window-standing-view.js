@@ -11,6 +11,7 @@ import { fetchJson, showConfirmDialog, showToast, stripCwdHostLabel } from './ut
 import { IN_TERMINAL, MAY_BE_IN_TERMINAL, leftOutRefusal } from '../window-standing.js';
 import { i18nParams } from './stopped-why.js';
 import { pressInternalLink } from './internal-link-door.js';   // the press that opens the conversation before, as the line «Cleared» of a chat does (row B-8656)
+import { closeX, putAway } from './put-away.js';
 import { capsOf } from '../backend-caps.js';   // which programs can go on with another conversation inside a terminal: their caps row, never an id
 
 /** how long a press waits for the hub's word that the program ended */
@@ -108,7 +109,7 @@ function barEl(words, labels, onPress) {
   return bar;
 }
 
-function waitsEl(line, onPress) {
+function waitsEl(line, onPress, onAway) {
   const bar = document.createElement('div'), text = document.createElement('span');
   bar.className = 'term-standing-bar term-waits-line'; text.className = 'term-standing-words'; text.textContent = line.text; bar.appendChild(text);
   for (const w of line.go) {
@@ -117,6 +118,7 @@ function waitsEl(line, onPress) {
     bar.appendChild(b);
   }
   if (line.more) { const more = document.createElement('span'); more.className = 'term-waits-more'; more.textContent = line.more; bar.appendChild(more); }
+  bar.appendChild(closeX(onAway, { cls: 'term-waits-x' }));   // row B-5e94
   return bar;
 }
 
@@ -162,17 +164,22 @@ export function installWindowStanding(App) {
       const nameOf = (id) => this._knownOf(id, s.webuiId).name, line = waits && waitsLine(waits, { chat: isChat(s), nameOf }), sig = line ? JSON.stringify(line) : '';
       if (sig === (term._waitsSig || '')) return;
       term._waitsSig = sig; term._waitsEl?.remove(); term._waitsEl = null;
-      if (line) box.insertBefore(term._waitsEl = waitsEl(line, (id, at) => this._openBefore(s.webuiId, id, at)), foot || (term._standingEl ? term._standingEl.nextSibling : box.firstChild));
+      if (line) box.insertBefore(term._waitsEl = waitsEl(line, (id, at) => this._openBefore(s.webuiId, id, at), () => this._waitsAway(s, term, waits)), foot || (term._standingEl ? term._standingEl.nextSibling : box.firstChild));
     },
-    /** what waits there and was not seen on this page: once that conversation stands open in a window of its own, its own bar says what waits for it, so this line is gone, closed again too, until more comes → the rows of `waitsBefore` it says, or null.
-     *  What was seen is kept with the window (`term`), and goes with it */
+    /** what waits there and was not seen yet: once that conversation stands open in a window of its own, its own bar says what waits for it, so this line is gone, closed again too, until more comes → the rows of `waitsBefore` it says, or null.
+     *  THE HUB REMEMBERS WHAT WAS SEEN (row B-5e94, src/server/hints-seen.js: it leaves such a row out of `waitsBefore`, on every page and after a reload); here is only what this page has told it and does not find in its list yet */
     _waitsUnseen(s, term) {
-      const seen = term._waitsSeen ||= new Map(), open = new Set(), on = s.backend || 'claude', waits = Array.isArray(s.waitsBefore) ? s.waitsBefore : [];
-      for (const id of [...seen.keys()]) if (!waits.some((w) => w.id === id)) seen.delete(id);   // (nothing waits there any more: what comes from here on is new)
+      const told = term._waitsTold ||= new Map(), open = new Set(), on = s.backend || 'claude', waits = Array.isArray(s.waitsBefore) ? s.waitsBefore : [];
+      for (const id of [...told.keys()]) if (!waits.some((w) => w.id === id)) told.delete(id);   // (the hub has it, or nothing waits there any more: what comes from here on is new)
       if (!waits.length) return null;
       for (const [winId, w] of this.wm?.windows || []) { const spec = w && w._openSpec; if (spec && (spec.backend || 'claude') === on && this.sessions?.get(winId)?.sessionId !== s.webuiId) open.add(spec.backendSessionId); }
-      const list = waits.filter((w) => { const had = seen.get(w.id) || 0; if (open.has(w.id) || w.n < had) seen.set(w.id, w.n); return w.n > (seen.get(w.id) || 0); });
+      const news = waits.filter((w) => w.n > (told.get(w.id) || 0)), list = news.filter((w) => !open.has(w.id)); if (list.length < news.length) this._waitsAway(s, term, news.filter((w) => open.has(w.id)), { pressed: false });
       return list.length ? list : null;
+    },
+    /** put away: this many wait there and were seen. By its ✕ (the hub refused: it is drawn again, and said), or because that conversation was opened (then this page keeps it, whatever the hub says) */
+    _waitsAway(s, term, waits, { pressed = true } = {}) {
+      const told = term._waitsTold ||= new Map(), seen = waits.map((w) => ({ id: w.id, n: w.n })); for (const w of seen) told.set(w.id, w.n);
+      putAway(s.webuiId, { what: 'before', seen }, pressed ? { back: () => { for (const w of seen) if (told.get(w.id) === w.n) told.delete(w.id); this.paintStandings(); } } : { quiet: true }); if (pressed) this.paintStandings();
     },
     /** a press on its name: that conversation, to be read, as from the line «Cleared» of a chat */
     _openBefore(webuiId, id, at) {

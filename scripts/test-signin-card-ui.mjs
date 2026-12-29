@@ -33,6 +33,8 @@
 //   ⑭ the chat: the CLI's LIVE «Not logged in» (`signin-wall`) → the card (one per conversation);
 //      «Send my message again» on a live wall STOPS the CLI first (kill → exited → resume); «/login»
 //      typed → the card (Codex / remote: the CLI's own answer); the server consumer names the record
+//   ⑮ the ✕ (row B-5e94): the card of a typed «/login» can be left, a sign-in under way ends with it; at a
+//      wall, where it stands in the box's place, there is none, and the card of the tour never has one
 import './scratch.mjs';
 import { createRequire } from 'module';
 import fs from 'fs';
@@ -386,6 +388,23 @@ await leg('⑭', async () => {
   ok(gateOf(/if \(msg\.type === 'assistant'\) \{ const wall = liveWallOf\(msg\); if \(wall\) \{ try \{ broadcastToSession\(session, id, \{ type: 'signin-wall', sessionId: id, reason: wall\.reason, detail: wall\.detail \}\)/.test(SJ)) && verdictOf(/require\('\.\.\/\.\.\/signin-model\.js'\)/.test(SJ)), '⑭ the claude stream consumer names the live record through the PURE row and tells the chat (signin-wall)');
   const DEATH = fs.readFileSync(path.join(ROOT, 'src/server/agent-tool-generators.js'), 'utf8');
   ok(verdictOf(/if \(\(d = line\(\/\(\?:Not logged in\|Please run \\\/login\|OAuth token revoked\)\[\^\\n\]\*\/\)\)\) return \{ reason: 'not_logged_in', detail: d \};/.test(DEATH)), '⑭ classifyCliDeath is untouched (it still names a real death)');
+});
+
+// ⑮ row B-5e94: the ✕ of a card that stands beside the box
+await leg('⑮', async () => {
+  const run = () => fetchStub2((url, opts) => (url === '/api/accounts/subscription' ? { id: 'acc-x' } : url === '/api/accounts/acc-x/signin' && opts.method === 'POST' ? { signin: SIGNIN('url', { url: URL, rev: 1 }) } : { ok: true })), X = '[data-act="leave"]', named = (h) => (h.innerHTML.match(/data-act="leave" title="([^"]*)"/) || [])[1] || null;
+  const body = methodBody('_leaveSignInCard') || '', leave = body && new Function('return function () {' + body + '}')();
+  ok(!!leave, '⑮ (setup) the chat has a way to leave the card');
+  const calls = run(), host = new Host(); host.remove = () => { host.gone = true; }; const view = { _readOnly: false, _signinLive: true, _waitingText: 'hello', _signInHost: host, _chatInput: { focus() { view.keys = true; } } };
+  const card = view._signInCard = new SignInCard({ ws: makeWs2(), onLeave: () => leave.call(view), canLeave: () => !view._readOnly }); card.mount(host);
+  const idle = named(host); host.querySelector('[data-act="begin"]').click(); await flush3(); const live = named(host); host.querySelector(X).click(); await flush();
+  ok(idle === 'Close' && live === 'Close: the sign-in that is under way ends', '⑮ it says what it does: with a sign-in under way, that this one ends', { idle, live });
+  fetchStub2((url, opts) => (url === '/api/accounts/subscription' ? { id: 'acc-x', joined: true } : url === '/api/accounts/acc-x/signin' && opts.method === 'POST' ? { success: true, joined: true, signin: SIGNIN('url', { url: URL, rev: 1 }) } : { ok: true })); const jh = new Host(), jc = new SignInCard({ ws: makeWs2(), onLeave: () => { }, canLeave: () => true }); jc.mount(jh); jh.querySelector('[data-act="begin"]').click(); await flush3(); ok(/href="https:/.test(jh.innerHTML) && named(jh) === 'Close', '⑮ …and with one that another page began, that nothing ends: «Close»', { joined: named(jh) }); jc.destroy(); run();
+  ok(host.gone === true && view._signInCard === null && view._signInHost === null && view._signinLive === false && view.keys === true && deletes(calls).length === 1, '⑮ pressed: the card is gone, its sign-in ended at once, and the keys are in the box', { gone: host.gone, deletes: deletes(calls).length });
+  run(); view._readOnly = true; const wall = new Host(), at = new SignInCard({ ws: makeWs2(), onLeave: () => { }, canLeave: () => !view._readOnly }); at.mount(wall); const none = named(wall); view._readOnly = false; at.redraw(); const beside = named(wall); view._readOnly = true; at.redraw();
+  ok(none === null && beside === 'Close' && named(wall) === null, '⑮ at a wall the card is the way on, and has none; it is drawn anew when that changes (the program ends while the card stands)', { none, beside });
+  const tour = new Host(); new SignInCard({ ws: makeWs2() }).mount(tour); ok(named(tour) === null, '⑮ a card that nobody gave a way to leave (the tour, Manage agents) has none');
+  ok(gateOf(CV.includes('onLeave: () => this._leaveSignInCard(), canLeave: () => !this._readOnly,')) && verdictOf(CV.includes('this._setReadOnly(); this._signInCard.redraw?.();')), '⑮ (by the text) the chat wires both, and draws the card anew where its program ended under it');
 });
 
 try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }

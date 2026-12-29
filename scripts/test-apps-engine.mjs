@@ -864,6 +864,7 @@ console.log('§15 主开发 r5164 (2) / r5176 (4): the agent\'s receipt of the p
     let restart = null;
     if (restartOnDisk !== null) { onDisk = restartOnDisk; held = restartHeld; const mk2 = mk(); await tick(); await tick(); restart = card(); if (restartHeld) { held = false; for (const fn of lifts) fn(); await tick(); await tick(); restart = { atStart: restart, afterLift: card() }; } if (relabeled) relabeled = { label: relabeled, readBack: (mk2 && mk2.get(p.id) || {}).label || null }; }   // a NEW process over the same store
     else if (road === 'lift') { onDisk = true; for (const fn of lifts) fn(); await tick(); await tick(); }
+    else if (road === 'put-away') { for (const fn of evs) fn('evicted', S1.claudeSessionId, [told[told.length - 1]], { by: 'person' }); await tick(); await tick(); }   // row B-5e94: a person took it off the list of what waits
     else if (road === 'drained' || road === 'drained-older') { const took = road === 'drained' ? told[told.length - 1] : { ref: p.id, text: OLDER }; for (const fn of evs) fn('drained', S1.claudeSessionId, [took]); await tick(); await tick(); }
     return { reached, reads, evs: evs.length, after, cleared: card(), restart, storedAt, storedAfter: storedOf(), told: told.length ? told[told.length - 1].text : null, relabeled };
   };
@@ -874,6 +875,7 @@ console.log('§15 主开发 r5164 (2) / r5176 (4): the agent\'s receipt of the p
     ok(h.after === 'not-on-disk' && h.cleared === null, '§15 a decision whose receipt is QUEUED IN MEMORY ONLY: the card says «not on disk yet» — and stops at the stash\'s LIFT (its own word: on disk)', h);
     ok(hd.after === 'not-on-disk' && hd.cleared === null, '§15 …or once a turn TOOK it (drained)', hd);
     ok(q.after === 'not-queued', '§15 …a receipt that could NOT be queued: the card says the agent was not told', q);
+    const pa = await scene(E, 'held', 'rcpt-put-away', { road: 'put-away' }); ok(pa.after === 'not-on-disk' && pa.cleared === 'put-away', '§15 …one that a person put away unread (row B-5e94): the card says that, and not that it could not be queued', pa);
     ok(rl.restart === 'not-queued' && ro.restart === null, '§15 …a mark read at a START: the stash\'s own word decides — not on disk ⇒ lost, «not told»; on disk (it landed, its clear not saved) ⇒ the mark goes', { rl, ro });
     ok(gateOf(rh.restart) && rh.restart.atStart === 'not-on-disk' && rh.restart.afterLift === 'not-queued', '§15 …the list HELD at that start: the mark waits for the lift — a lift that does not find the receipt says it was lost', rh);
   }

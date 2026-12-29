@@ -111,9 +111,15 @@ const PREVIEW_CHARS = 140;
 /** A digest of the previews alone (the strip's list patches only when a preview changes; `summaryDigest` keeps
  *  its shape for the card hint, which prints no preview). */
 function previewDigest(s) {
-  if (!s || !s.count || !Array.isArray(s.previews)) return '';
-  return s.previews.map((p) => `${p.kind}:${p.label || ''}:${p.at}:${p.head}`).join('\u0001') + '|' + (Number(s.previewsHeld) || 0);
+  const all = previewsOf(s); if (!all.length) return '';
+  return all.map((p) => `${p.kind}:${p.label || ''}:${p.at}:${p.head}`).join('\u0001') + '|' + heldOf(s);
 }
+/** the rows Details lists: what waits, oldest first, and then what nobody can place (row B-5e94) */
+const previewsOf = (s) => [...(s && s.count && Array.isArray(s.previews) ? s.previews : []), ...(s && s.placeless && Array.isArray(s.placeless.previews) ? s.placeless.previews : [])];
+/** …and how many are behind these, not listed */
+const heldOf = (s) => (Number(s && s.previewsHeld) || 0) + (Number(s && s.placeless && s.placeless.held) || 0);
+/** …of which a person has just put `n` away */
+function putAwayWords(n, t) { return n === 1 ? t('1 notice was put away. No agent has read it.') : t('{n} notices were put away. No agent has read them.', { n }); }
 
 /** One preview row's words: the kind (as its singular part) and the head, "a job result · Build done" — a peer's row
  *  names the peer, a job's row the job. */
@@ -185,6 +191,11 @@ function stashSummaryWords(summary, t, { billed = true, inFlight = false, held =
   const tornLine = summary && summary.stashTorn && summary.stashTorn.copy ? t('The list of messages waiting for agents was damaged, so what it held cannot be read; the damaged bytes are kept as {copy} in the data folder. Send again anything that should still reach them.', { copy: summary.stashTorn.copy }) : null;
   const stashLine = unreadLine || tornLine;
   if (summary && !summary.count && !k && stashLine) return { head: stashLine, parts: [], line: stashLine, button: t('Hand over now'), cost: null, held: null, noButton: unreadLine ? t('they are handed over once it reads') : null, title: stashLine };
+  // row B-5e94: …of them those NOBODY CAN PLACE wait for no read: they are kept for good and handed to no agent, so the strip says that, shows whose words they are, and a person may put them away
+  const pl = Math.min(k, Number(summary && summary.placeless && summary.placeless.n) || 0), ju = k - pl;
+  const placelessWords = pl ? (pl === 1 ? t('1 notice is kept here: VibeSpace cannot tell which conversation it was for, so no agent gets it') : t('{n} notices are kept here: VibeSpace cannot tell which conversation they were for, so no agent gets them', { n: pl })) : null;
+  const judgeWords = ju ? (ju === 1 ? t('1 more waits whose reach cannot be judged now') : t('{n} more wait whose reach cannot be judged now', { n: ju })) : null;
+  if (summary && !summary.count && pl) return { head: placelessWords, parts: [], line: placelessWords, button: t('Hand over now'), cost: null, held: [judgeWords, tornLine].filter(Boolean).join(' · ') || null, noButton: null, title: t('The conversation it came for went on under another id, and what VibeSpace keeps of its earlier ids does not show on which side of that change this belongs. Details shows whose words they are.') };
   if (summary && !summary.count && k) return { head: k === 1 ? t('1 notice waits whose reach cannot be judged now') : t('{n} notices wait whose reach cannot be judged now', { n: k }), parts: [], line: k === 1 ? t('1 notice waits whose reach cannot be judged now') : t('{n} notices wait whose reach cannot be judged now', { n: k }), button: t('Hand over now'), cost: null, held: t('whether they still reach this agent cannot be judged yet — they are handed over once it can be'), noButton: t('they wait until VibeSpace can judge them'), title: t('VibeSpace cannot tell now whether these still reach this agent — nothing is handed over until it can') };
   // r10175 (3): THE DROPS AT THE CAP — the count until the person opens the strip; alone, they are the strip (no press: nothing to hand over)
   const dr = Number(summary && summary.dropped) || 0, cap = Number(summary && summary.droppedCap) || 0;
@@ -204,7 +215,7 @@ function stashSummaryWords(summary, t, { billed = true, inFlight = false, held =
   const parts = summary.items.map((i) => partWords(i, t));
   const h = Number(held) > 0 ? Number(held) : 0;
   const heldWords = h ? (h === 1 ? t('1 more is held for the next hand-over') : t('{n} more are held for the next hand-over', { n: h })) : null;
-  const keptWords = k ? (k === 1 ? t('1 more waits whose reach cannot be judged now') : t('{n} more wait whose reach cannot be judged now', { n: k })) : null;   // B-f276 1b: beside others, the kept ones are named
+  const keptWords = [judgeWords, placelessWords].filter(Boolean).join(' · ') || null;   // B-f276 1b: beside others, the kept ones are named
   // GROUP MESSAGES RIDE THE NEXT MESSAGE (lane group-report-card): a hand-over carries the stash, never the groups
   // engine's reports — so they are counted apart. All of what waits is group messages ⇒ no button (the server says
   // `reachable: false`), the sentence where it would be; some ⇒ the button stays and the count they are is said.
@@ -407,4 +418,4 @@ function handoverFacts(body) {
  *  hand-over sentence and its id). */
 function handoverCardText(n, text, { why = null } = {}) { return `${Number(n) || 0} waiting notice(s) handed over${why ? ` — ${why}` : ''}\n\n${String(text || '').trim()}`; }
 
-module.exports = { KIND_ORDER, REACTION_DIGEST_FROM, kindOf, summarize, summaryDigest, previewDigest, previewWords, previewHead, PREVIEW_MAX, PREVIEW_CHARS, partWords, stashSummaryWords, handedOverWords, groupHandOverWords, groupHandedWords, handoverFacts, handoverCardText, HANDOVER_HEAD_RE, HELD_WHY, heldWhyOf, heldKeyOf, whenWords, clockAt, handOverRefusalWords };
+module.exports = { KIND_ORDER, REACTION_DIGEST_FROM, kindOf, summarize, summaryDigest, previewDigest, previewsOf, heldOf, putAwayWords, previewWords, previewHead, PREVIEW_MAX, PREVIEW_CHARS, partWords, stashSummaryWords, handedOverWords, groupHandOverWords, groupHandedWords, handoverFacts, handoverCardText, HANDOVER_HEAD_RE, HELD_WHY, heldWhyOf, heldKeyOf, whenWords, clockAt, handOverRefusalWords };

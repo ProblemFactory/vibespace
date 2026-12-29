@@ -71,6 +71,9 @@ async function evictionLeg(ladderMod, name) {
   ok(ev.bc >= 2, `the card learns it live (${ev.bc} broadcasts naming the proposal: stashed, evicted)`);
   const EVICT = "    if (evicted.length) emitStash('evicted', cid, evicted, { held: q.length });";
   ok(dsrc.split(EVICT).length === 2, 'the ladder\'s evicted emission is present once (the control removes exactly it)');
+  // row B-5e94: the same end by a person's press («Put away» on the strip of what waits), told by the ladder's own word of who did it
+  const pressed = await evictionLeg(MV2.load('src/server/conversation-deliver.js', editAnchor(dsrc, EVICT, EVICT.replace('held: q.length }', "by: 'person' }"), "src/server/conversation-deliver.js"), 'ladder-person-evict'), 'evict-person');
+  ok(pressed.gone && pressed.live.kind === 'put-away' && /could not tell whether it was still for Worker, and it was put away/.test(pressed.live.text) && pressed.boot.text === pressed.live.text, `put away by a person: the card says that ("${pressed.live.text}"), and no more that a queue was full; so does the boot reconcile`, JSON.stringify(pressed));
   const silent = MV2.load('src/server/conversation-deliver.js', editAnchor(dsrc, EVICT, '', "src/server/conversation-deliver.js"), 'ladder-silent-evict');
   const ec = await evictionLeg(silent, 'evict-ctl');
   ok(ec.gone && ec.live.kind === 'waiting' && ec.boot.kind === 'handed', `CONTROL: a ladder whose cap drops entries silently leaves the card saying "${ec.live.text}" and the boot reconcile guessing "${ec.boot.text}" — the leg would go red`);

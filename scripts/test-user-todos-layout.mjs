@@ -3197,17 +3197,18 @@ console.log('㊵ 主开发 r5164 (2) / r5176 (4): the agent\'s receipt of a pers
   keys.length = 0;
   const d = R.resolvedByText('denied', t, { ...base, resolvedFact: { receipt: 'not-on-disk' } });
   const q = R.resolvedByText('denied', t, { ...base, resolvedFact: { receipt: 'not-queued' } });
-  ok(!!plain && gateOf(d.startsWith(plain + ' · ')) && gateOf(/receipt of your answer is not on disk yet/.test(d)) && gateOf(q.startsWith(plain + ' · ')) && gateOf(/the agent was not told/.test(q)) && !/msg-stash|\.json|EIO/.test(d + q),
-    '㊵ the resolved row: its own words, then «the agent\'s receipt … is not on disk yet» (not-on-disk) or «the agent was not told» (not-queued); unmarked, the release\'s words alone', { plain, d, q });
+  const pa = R.resolvedByText('denied', t, { ...base, resolvedFact: { receipt: 'put-away' } });
+  ok(!!plain && gateOf(d.startsWith(plain + ' · ')) && gateOf(/receipt of your answer is not on disk yet/.test(d)) && gateOf(q.startsWith(plain + ' · ')) && gateOf(/the agent was not told/.test(q)) && gateOf(/was put away before it was read$/.test(pa)) && !/msg-stash|\.json|EIO/.test(d + q + pa),
+    '㊵ the resolved row: its own words, then «the agent\'s receipt … is not on disk yet» (not-on-disk) or «the agent was not told» (not-queued; put-away: a person took it off the list, row B-5e94); unmarked, the release\'s words alone', { plain, d, q, pa });
   const AC = req(path.join(ROOT, 'src/app-card.js'));
   const view = AC.cardView({ id: 'ap-00000a', state: 'done', host: 'local', request: { kind: 'apt', packages: ['hello'] }, app: { name: 'Hello' }, by: { name: 'Agent' }, result: { rows: [] } });
   const html = (rc) => R.appCardHtml({ id: 'ut-ap1', status: 'done', action: { type: 'app-install', id: 'ap-00000a' }, card: rc ? { ...view, receipt: rc } : view }, t, { resolved: true });
-  const h0 = html(null), h1 = html('not-on-disk'), h2 = html('not-queued');
-  ok(!/ut-app-receipt/.test(h0) && gateOf(/ut-app-receipt[^>]*>[^<]*not on disk yet/.test(h1)) && verdictOfGuard(/ut-app-receipt[^>]*>[^<]*the agent was not told/.test(h2)), '㊵ …the app card (the decision\'s record): a receipt line only when the card carries the mark', { h1: h1.slice(0, 300) });
+  const h0 = html(null), h1 = html('not-on-disk'), h2 = html('not-queued'), h3 = html('put-away');
+  ok(!/ut-app-receipt/.test(h0) && gateOf(/ut-app-receipt[^>]*>[^<]*not on disk yet/.test(h1)) && gateOf(/ut-app-receipt[^>]*>[^<]*put away before it was read/.test(h3)) && verdictOfGuard(/ut-app-receipt[^>]*>[^<]*the agent was not told/.test(h2)), '㊵ …the app card (the decision\'s record): a receipt line only when the card carries the mark', { h1: h1.slice(0, 300) });
   const zh = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-ja.js'), 'utf8');
   const lit = (k) => JSON.stringify(k).replace(/\\u([0-9a-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
-  const two = ['the agent\'s receipt of your answer is not on disk yet — if VibeSpace restarts before it is written, the agent will not hear it', 'the agent was not told — its receipt of your answer could not be queued'];
-  ok(gateOf(two.every((k) => keys.includes(k))) && verdictOfGuard(two.every((k) => zh.includes(lit(k) + ':') && ja.includes(lit(k) + ':'))), '㊵ …both sentences have a zh and a ja row', two.filter((k) => !zh.includes(lit(k) + ':') || !ja.includes(lit(k) + ':')));
+  const two = ['the agent\'s receipt of your answer is not on disk yet — if VibeSpace restarts before it is written, the agent will not hear it', 'the agent was not told — its receipt of your answer could not be queued', 'the agent was not told — its receipt of your answer was put away before it was read'];
+  ok(gateOf(two.every((k) => keys.includes(k))) && verdictOfGuard(two.every((k) => zh.includes(lit(k) + ':') && ja.includes(lit(k) + ':'))), '㊵ …the three sentences have a zh and a ja row', two.filter((k) => !zh.includes(lit(k) + ':') || !ja.includes(lit(k) + ':')));
   const CN = fs.readFileSync(path.join(ROOT, 'src/lib/chat-needs-card.js'), 'utf8');
   ok(gateOf(CN.includes('const rw = recordTail(e.item, t);')) && gateOf(CN.includes('\\u0000${words}\\u0000${rw}`')) && verdictOfGuard(CN.includes('${escHtml(verb + (rw ? ` · ${rw}` : \'\'))}')), '㊵ …the chat card\'s resolved line says the same words, and the mark redraws it (its key carries them)');
 }

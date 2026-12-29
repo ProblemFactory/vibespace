@@ -714,11 +714,11 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   }
   /** The stash EVICTED a held-back frame's words (its cap) — or the conversation was archived / deleted: the entry leaves
    *  (said), so it never fills the hub's bound or reloads at every boot. The unit: returned only if KNOWN not run. */
-  function noteStashEvicted(cid, refs) {
+  function noteStashEvicted(cid, refs, why = 'its cap') {
     for (const r of refs || []) {
       if (typeof r !== 'string' || !r.startsWith(REF)) continue;
       const e = entries.find((x) => x.cid === cid && x.state === 'restashed' && x.id === r.slice(REF.length));
-      if (e) { log(`[queued] ${cid}: the stash dropped the words of ${e.id} (its cap) — the entry leaves`); if (takeAsked(e)) tellTake(e, { no: 'not-known' }); remove(e); persist(); emit('dropped', e, { why: 'evicted' }); }
+      if (e) { log(`[queued] ${cid}: the stash dropped the words of ${e.id} (${why}) — the entry leaves`); if (takeAsked(e)) tellTake(e, { no: 'not-known' }); remove(e); persist(); emit('dropped', e, { why: 'evicted' }); }
     }
   }
   /** "CLEAR CONTENT…" (B-6b6b): the words of a frame that waits, or that was given up on, stand in this file as well (clearFrame, above) → how many */

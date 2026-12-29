@@ -31,6 +31,7 @@ export class El {
   get previousElementSibling() { const l = this.parentNode ? this.parentNode.children : []; return l[l.indexOf(this) - 1] || null; }
   out() { const up = this.parentNode; if (!up) return; up.children.splice(up.children.indexOf(this), 1); this.parentNode = null; this.moved++; if (up instanceof List) up.st = up.scrollTop; }   // a list that grows short gives way, as the browser's does
   remove() { this.out(); }
+  setAttribute(k, v) { this[k] = String(v); }
   contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
   get lastElementChild() { return this.children.at(-1) || null; }
   get firstChild() { return this.children[0] || null; }

@@ -409,11 +409,12 @@ function claudeSideEffects(session, sid, msg) {
     // feed leaves creates to the parse (the seen-gate does not cover them, so
     // nothing is lost; the parse path still sees every record).
     if (msg.type === 'assistant' && Array.isArray(msg.message?.content)) {
+      const how = msg.parent_tool_use_id || msg.isSidechain ? { helper: true } : undefined;
       for (const b of msg.message.content) {
         if (b?.type !== 'tool_use') continue;
         try {
-          if (b.name === 'TodoWrite' && Array.isArray(b.input?.todos)) updateSessionTodos(session, b.input.todos);
-          else if (b.name === 'TaskUpdate' && b.input?.taskId) applyTaskToolUpdate(session, b.input);
+          if (b.name === 'TodoWrite' && Array.isArray(b.input?.todos)) updateSessionTodos(session, b.input.todos, how);
+          else if (b.name === 'TaskUpdate' && b.input?.taskId) applyTaskToolUpdate(session, b.input, how);
         } catch { }
       }
     }

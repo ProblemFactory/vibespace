@@ -134,7 +134,7 @@ const GROUP_LATE_MS = 60 * 1000;
  *  does not export (it is on create()'s result), so every press in production was refused «not wired». An unwired door refuses,
  *  and says so once (scripts/test-spend-paths §2c: every injected guard is passed at every construction site). */
 
-function create({ activeSessions, buffersDir = null, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, beforeOf = (s) => require('./cleared-line.js').beforeOf(s) /* row B-8656 */, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, writer = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS, claimLandMs = CLAIM_LAND_MS } = {}) {
+function create({ activeSessions, buffersDir = null, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, beforeOf = (s) => require('./cleared-line.js').beforeOf(s) /* row B-8656 */, seenBefore = (s, id, n) => { const h = require('./hints-seen.js').current(); return h ? h.saysBefore(s, id, n) : n > 0; } /* row B-5e94 */, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, writer = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS, claimLandMs = CLAIM_LAND_MS } = {}) {
   const cidOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   const jobsReady = () => { try { const jm = getJobs(); return jm && typeof jm.peekNotifs === 'function' ? jm : null; } catch { return null; } };
   let seq = 0;
@@ -245,7 +245,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   function waitsBefore(s) {
     const out = [], before = beforeOf(s); let live = null; if (!before.length || !countsAll()) return null;
     for (const { id, name } of before) {
-      const n = countOf(id); if (!n || (live ||= runningCids()).has(id)) continue;
+      const n = countOf(id), news = seenBefore(s, id, n); if (!n || !news || (live ||= runningCids()).has(id)) continue;   // (row B-5e94: not what a person has put away already, on any page)
       out.push({ id, n, ...(name ? { name } : {}) });
     }
     return out.length ? out : null;
@@ -270,7 +270,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // B-f276 1b: entries KEPT (their reach cannot be judged now — a channels file, or a group's folder, not read) are counted, never hidden: beside
       // others the strip names them; alone they are the strip (no press — nothing can be handed over until they can be judged)
       const kept = d && typeof d.stashKeptCount === 'function' ? d.stashKeptCount(cid) : 0;
-      if (!sum && kept > 0) return { count: 0, kept, items: [], billed: false, inFlight: false, held: 0, reachable: false };
+      // row B-5e94: …of them those nobody can place, told apart: they wait for no read, so the person sees whose words they are (never of one whose words are not judged yet) and may put them away: those that Details shows, up to the newest of them (`upTo`), and `held` more are said
+      const lost = kept && typeof d.placeless === 'function' ? d.placeless(cid) : null, its = lost && S.summarize({ msg: lost.entries }), away = its ? { placeless: { n: lost.n, upTo: its.previews.at(-1).at, previews: its.previews, held: its.previewsHeld } } : {};
+      if (!sum && kept > 0) return { count: 0, kept, ...away, items: [], billed: false, inFlight: false, held: 0, reachable: false };
       // r3003 (a): the stash HELD (its file could not be read) is said ON THE STRIP — never «nothing waiting»: its entries wait unread;
       // a torn lift names where the damaged bytes are kept (their base name) — never «restore that copy»
       const unread = d && typeof d.stashUnreadWords === 'function' ? d.stashUnreadWords() : null;
@@ -279,7 +281,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (!sum && (unread || torn)) return { count: 0, items: [], billed: false, inFlight: false, held: 0, reachable: false, ...stashFacts };
       if (!sum && drop.dropped) return { count: 0, items: [], ...drop, billed: false, inFlight: false, held: 0, reachable: false };   // r10175 (3): a drop alone is the strip
       if (sum && unread) return { ...sum, ...stashFacts, billed: billedFor(s), inFlight: !!inflight.has(cid), held: leavesOf(both), reachable: false };   // nothing is handed over while held
-      return sum ? { ...sum, ...stashFacts, ...(kept > 0 ? { kept } : {}), ...(s.host ? { groupHandover: false } : {}), billed: billedFor(s), inFlight: inflight.has(cid), held: leavesOf(both), ...(typedOnlyFor(s) ? { typedOnly: true } : {}), ...drop, reachable: reachableFor(s) && (both.msg.length + both.jobs.length + both.retry.length) > 0, ...(d && typeof d.handoverArmed === 'function' && d.handoverArmed(cid) ? { armed: true } : {}) } : null;
+      return sum ? { ...sum, ...stashFacts, ...(kept > 0 ? { kept, ...away } : {}), ...(s.host ? { groupHandover: false } : {}), billed: billedFor(s), inFlight: inflight.has(cid), held: leavesOf(both), ...(typedOnlyFor(s) ? { typedOnly: true } : {}), ...drop, reachable: reachableFor(s) && (both.msg.length + both.jobs.length + both.retry.length) > 0, ...(d && typeof d.handoverArmed === 'function' && d.handoverArmed(cid) ? { armed: true } : {}) } : null;
     } catch (e) { log.warn?.(`[stash] summary failed: ${(e && e.message) || e}`); return null; }
   }
 

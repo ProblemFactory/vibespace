@@ -216,7 +216,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     try { if (typeof deliver.onStashLift === 'function') deliver.onStashLift(onDiskNow); } catch { /* no lift word */ }
     try { if (typeof deliver.onStashLanded === 'function') deliver.onStashLanded(onDiskNow); } catch { /* no landing word */ }
     try { if (typeof whenNames === 'function') whenNames(onDiskNow); } catch { /* no word of the names */ }   // row B-0b2c: at every start the marks are read before what the conversations are called now is known
-    try { if (typeof deliver.onStash === 'function') deliver.onStash((ev, cid, entries) => { for (const e of entries || []) { const ref = e && e.ref ? String(e.ref) : ''; if (!owedReceipts.has(ref)) continue; if (ev === 'drained') due(ref, null); else if (ev === 'evicted') due(ref, 'not-queued'); } }); } catch { /* no events */ }
+    try { if (typeof deliver.onStash === 'function') deliver.onStash((ev, cid, entries, extra) => { for (const e of entries || []) { const ref = e && e.ref ? String(e.ref) : ''; if (!owedReceipts.has(ref)) continue; if (ev === 'drained') due(ref, null); else if (ev === 'evicted') due(ref, extra && extra.by === 'person' ? 'put-away' : 'not-queued'); } }); } catch { /* no events */ }
   };
   /** r5176 (4): the receipt marks of the last run, read ONCE a start — a tick after the door is made (the stash may be made after it)
    *  and again at the index, whichever finds For you readable first. */

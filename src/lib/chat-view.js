@@ -1446,6 +1446,7 @@ class ChatView {
     this._chatInput.popupContainer = container;
     // the `stash` fact read before the composer existed (the sidebar's last copy, at construction)
     if (this._stashFact) this._chatInput.setStash(this._stashFact.stash, { turn: this._stashFact.turn });
+    if (this._todosOffFact) this._chatInput.setTodosOff(true);   // row B-5e94: put away already, on another page or before a reload
     if (this._resumedFact) this._chatInput.setResumedBy(this._resumedFact);   // piece 7 rule 3: what resumed it, read before the composer existed
 
     // THE CHORD'S KEYBINDING. Per view (its `when` scopes it to this window,
@@ -1702,7 +1703,7 @@ class ChatView {
         this._endPutBack(msg.putBack && typeof msg.putBack === 'object' ? msg.putBack : null, true);   // B-b79a: they waited with a wrapper that was ended from outside (its own word is the queue-putback op)
         if (msg.reason === 'not_logged_in' && this._signInCard && this._signInHost?.isConnected) {
           // the live wall already shows the card (lane signin-card-real-screen) — the same wall, said once
-          this._setReadOnly();
+          this._setReadOnly(); this._signInCard.redraw?.();   // (one opened by a typed /login had a ✕: now it is the way on)
         } else if (msg.reason === 'not_logged_in' && this._signinWall() === 'card') {
           // lane door-signin-card: the chat's «Not logged in» message IS the humane sign-in
           // card now — no "/login" dead end. On sign-in it offers «Send my message again»,
@@ -7493,7 +7494,7 @@ class ChatView {
       this._statusBar.updateUsage(op.data);
     } else if (op.subtype === 'todos') {
       if (this._chatInput) {
-        this._chatInput.updateTodos(op.data);
+        this._chatInput.updateTodos(op.data, { news: true });
       } else {
         // readOnly mode: update local todos + display
         this._todos = op.data;
@@ -7990,6 +7991,8 @@ class ChatView {
     this._chatInput?.setStash?.(this._stashFact.stash, { turn: this._stashFact.turn });
     this._resumedFact = row.resumedBy || null;   // piece 7 rule 3: a delivery resumed it — the line says what and when
     this._chatInput?.setResumedBy?.(this._resumedFact);
+    this._todosOffFact = row.todoOff === true;   // row B-5e94: the open step of the agent's list is not to be drawn
+    if (this._chatInput) this._chatInput.setTodosOff?.(this._todosOffFact); else this._updateTodoDisplay();
     this._statusBar?.setPoolFallback?.(row.poolFallback || null);   // (B-d578 r3918) the conversation's own fallback fact: its strip's words and its one press
     const fact = row.browserFact || null;
     if (!fact) { if (this._browserFacts) { this._browserFacts = null; this._statusBar?.setBrowserProfile?.(null); } return; }
@@ -8949,7 +8952,7 @@ class ChatView {
   // readOnly-only _updateTodoDisplay (for readOnly mode which doesn't have ChatInput)
   _updateTodoDisplay() {
     if (!this._todoDisplay) return;
-    if (!this._todos?.length) { this._todoDisplay.classList.add('hidden'); return; }
+    if (!this._todos?.length || this._todosOffFact) { this._todoDisplay.classList.add('hidden'); return; }
     const inProgress = this._todos.find(t => t.status === 'in_progress');
     const completed = this._todos.filter(t => t.status === 'completed').length;
     const total = this._todos.length;
@@ -10327,6 +10330,8 @@ class ChatView {
       hasWaiting: () => !!this._waitingText,
       onResend: () => this._resendWaiting(),
       onAdvanced: () => this._openLoginTerminal(),
+      // row B-5e94: a card that a typed /login opened stands beside the box, and can be left; at a wall it stands in the box's place and is the way on
+      onLeave: () => this._leaveSignInCard(), canLeave: () => !this._readOnly,
       // a LIVE wall's CLI runs on the login it started with: once signed in with nothing waiting, the conversation
       // restarts on the new one (stop → resume, no message — no turn billed) so the next message is answered
       onConnected: () => { if (this._signinLive && !this._waitingText && !this._waitingOwed) this._resendWaiting(); },   // (owed: once they are back at the end it is known, and asked again)
@@ -10335,6 +10340,12 @@ class ChatView {
     if (this._statusBar?.element && this._statusBar.element.parentNode === container) container.insertBefore(host, this._statusBar.element);
     else container.appendChild(host);
     this._signInHost = host;
+  }
+
+  /** the ✕ of that card: a sign-in that is under way ends with it (SignInCard.destroy), and the person goes on in the box */
+  _leaveSignInCard() {
+    try { this._signInCard?.destroy(); } catch { } this._signInCard = null; this._signInHost?.remove(); this._signInHost = null;
+    this._signinLive = false; this._waitingText = ''; this._waitingOwed = false; this._chatInput?.focus?.();
   }
 
   // the message the person was waiting on when the login wall hit (re-sent in

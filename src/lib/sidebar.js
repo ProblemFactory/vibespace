@@ -115,6 +115,7 @@ const LIVE_SESSION_FACTS = Object.freeze({
   wentOn: { digest: (v) => (v ? [v.was, ...(v.hand || [])].join('|') : '') },
   accountId: { digest: null }, accountName: { digest: null }, accountTail: { digest: null },
   auth: { digest: null },                             // object (source/name/poolTarget)
+  todoOff: { digest: null },                          // row B-5e94: that step was put away beside the chat's box, or is of a turn before (chat-input.js)
   todo: { digest: null },                             // object, changes per TodoWrite
   // THE CONVERSATION'S POOL PIN (2026-09-28): {memberId, name, at} | null — CARRIED-ONLY: the billing
   // submenu (✓ + "pinned") and Session Properties read the merged row when they open; the chip's

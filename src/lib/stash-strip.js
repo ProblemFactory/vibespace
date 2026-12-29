@@ -20,7 +20,8 @@ import { t, deviceLocale } from './i18n.js';
 import { maskedNoteOf } from './foryou-links.js'; // lane mask-value-shape: a link a belt masked inside says so (THE note, one rule with For you)
 import { UI_ICONS } from './icons.js';
 import { spendRowOf } from '../spend-authorizer.js'; // lane setting-doors pick 1: the row a spend refusal names
-import { stashSummaryWords, summaryDigest, previewDigest, previewWords, handedOverWords, handOverRefusalWords, groupHandOverWords, groupHandedWords } from '../stash-summary.js';
+import { closeX, putAway } from './put-away.js';
+import { stashSummaryWords, summaryDigest, previewDigest, previewsOf, heldOf, putAwayWords, previewWords, handedOverWords, handOverRefusalWords, groupHandOverWords, groupHandedWords } from '../stash-summary.js';
 
 const span = (cls, text) => { const s = document.createElement('span'); s.className = cls; if (text != null) s.textContent = text; return s; };
 const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
@@ -41,7 +42,7 @@ function showRefusal(r) {
   showToast(w.text, { type: r && r.code === 'nothing_waiting' ? 'info' : 'error', ...(action ? { action, duration: 12000 } : {}) });
 }
 
-export function createStashStrip({ sessionId }) {
+export function createStashStrip({ sessionId, keys = null }) {
   const el = document.createElement('div');
   el.className = 'chat-stash-strip';
   el.hidden = true;
@@ -59,7 +60,7 @@ export function createStashStrip({ sessionId }) {
   go.append(goLabel, cost);
   const heldEl = span('chat-stash-held', '');   // what one hand-over would leave (named; folds on the phone — the toast names it after)
   el.append(ic, text, go, heldEl);
-  const st = { key: '', summary: null, busy: false };
+  const st = { key: '', summary: null, busy: false, args: [null, {}] };
   go.addEventListener('click', async (ev) => {
     ev.stopPropagation();
     if (st.busy || !st.summary) return;
@@ -103,7 +104,18 @@ export function createStashStrip({ sessionId }) {
   const list = document.createElement('div');
   list.className = 'chat-stash-list';
   list.hidden = true;
-  el.append(more, list);
+  // row B-5e94: WHAT A PERSON PUTS AWAY. The notices nobody can place, by a button that says so (they leave the list for good, and it is said); the damaged list's line, by its ✕ (it is one list: the line goes from every
+  // conversation, on every page). `away`: what this page has just sent, not drawn again till the hub's next word of it
+  const away = document.createElement('button'), awaySt = { busy: false, torn: '' };
+  away.type = 'button'; away.className = 'chat-stash-go chat-stash-away'; away.title = t('Take it off this list for good. No agent reads it then.'); away.hidden = true;
+  away.addEventListener('click', async (ev) => {
+    ev.stopPropagation(); const its = st.summary && st.summary.placeless; if (awaySt.busy || !its) return;
+    awaySt.busy = true; away.disabled = true; const r = await putAway(sessionId, { what: 'placeless', upTo: its.upTo, n: its.previews.length }); awaySt.busy = false; away.disabled = false;
+    if (r) showToast(putAwayWords(Number(r.n) || 0, t), { duration: 4000 });
+  });
+  const x = closeX(() => { const torn = st.summary && st.summary.stashTorn; if (!torn) return; const was = [...st.args]; awaySt.torn = torn.copy; set(...was); putAway(sessionId, { what: 'damaged' }, { back: () => { awaySt.torn = ''; set(...st.args); } }); }, { cls: 'chat-stash-x', keys });
+  x.hidden = true;
+  el.append(more, away, x, list);
   const det = { open: false, key: '' };
   const drawMore = () => { setText(more, det.open ? t('Hide details') : t('Details')); more.setAttribute('aria-expanded', det.open ? 'true' : 'false'); list.hidden = !det.open; };
   // r10175 (3): opening Details is the person seeing the strip — the count of the drops at the cap leaves (the server's own word after);
@@ -128,10 +140,10 @@ export function createStashStrip({ sessionId }) {
     det.key = key;
     // rows are PATCHED in place (the strip's rule: a fact change writes text, it does not rebuild nodes under the
     // pointer): existing rows take the new words, extra rows are made only when the list grows, surplus rows leave
-    const h = Number(summary && summary.previewsHeld) || 0;
+    const h = heldOf(summary);
     // lane mask-value-shape r2 (m7): a head holding a link a belt masked inside gets THE note as a row of its own (a wrapping row — the
     // head row is nowrap and cut the note to 0–17 of its characters)
-    const words = ((summary && summary.previews) || []).flatMap((p) => { const w = previewWords(p, t), n = maskedNoteOf(w, t); return n ? [{ cls: 'chat-stash-row', text: w }, { cls: 'chat-stash-row masked-link-note', text: n }] : [{ cls: 'chat-stash-row', text: w }]; });
+    const words = previewsOf(summary).flatMap((p) => { const w = previewWords(p, t), n = maskedNoteOf(w, t); return n ? [{ cls: 'chat-stash-row', text: w }, { cls: 'chat-stash-row masked-link-note', text: n }] : [{ cls: 'chat-stash-row', text: w }]; });
     if (h) words.push({ cls: 'chat-stash-row chat-stash-row-more', text: h === 1 ? t('1 more is waiting, not previewed') : t('{n} more are waiting, not previewed', { n: h }) });
     const rows = [...list.children];
     words.forEach((w, i) => {
@@ -147,6 +159,8 @@ export function createStashStrip({ sessionId }) {
    *  (an older server) falls back to the turn. verify r2: `inFlight` (another client's click is on its way — the
    *  button waits), `held` (what one hand-over would leave — named), `reachable` (no button for a stash-only lane). */
   function set(summary, { turn = null, steers = false } = {}) {
+    st.args = [summary, { turn, steers }];
+    if (summary && summary.stashTorn && summary.stashTorn.copy === awaySt.torn) { const { stashTorn, ...rest } = summary; summary = rest; }   // row B-5e94: just put away here
     const billed = summary && typeof summary.billed === 'boolean' ? summary.billed : turn !== 'running';
     const inFlight = !!(summary && summary.inFlight);
     const held = Number(summary && summary.held) || 0;
@@ -161,7 +175,7 @@ export function createStashStrip({ sessionId }) {
     const groupPress = midTurn && steers === true && rides > 0 && !(summary && summary.groupHandover === false);   // a remote conversation: no press (its wrapper's door is not read on this machine)
     const stashMark = summary && summary.stashUnread ? 'unread' : summary && summary.stashTorn ? 'torn:' + summary.stashTorn.copy : '';   // r3003 (a): the stash's file held / torn — the strip says it
     const dropped = Number(summary && summary.dropped) || 0;   // r10175 (3): the drops at the cap — a strip of their own until opened
-    const key = summary && (summary.count || kept || stashMark || dropped) ? summaryDigest(summary) + '|' + stashMark + '|' + kept + '|' + dropped + '|' + billed + '|' + inFlight + '|' + held + '|' + reachable + '|' + armed + '|' + midTurn + '|' + groupPress + '|' + rides + '|' + previewDigest(summary) : '';
+    const key = summary && (summary.count || kept || stashMark || dropped) ? summaryDigest(summary) + '|' + stashMark + '|' + kept + '|' + ((summary.placeless && summary.placeless.n) || 0) + '|' + dropped + '|' + billed + '|' + inFlight + '|' + held + '|' + reachable + '|' + armed + '|' + midTurn + '|' + groupPress + '|' + rides + '|' + previewDigest(summary) : '';
     if (key === st.key) return;
     st.key = key;
     st.summary = key ? summary : null;
@@ -177,6 +191,8 @@ export function createStashStrip({ sessionId }) {
     if (go.title !== w.title) go.title = w.title;
     go.disabled = st.busy || inFlight || !reachable;
     go.hidden = !reachable;
+    away.hidden = !summary.placeless; x.hidden = !summary.stashTorn;
+    if (summary.placeless) setText(away, summary.count || summary.placeless.held ? t('Put away {n} unplaced', { n: summary.placeless.previews.length }) : t('Put away'));   // (beside others it says which, and how many where Details does not show them all)
     setText(noBtn, w.noButton || '');
     noBtn.hidden = reachable || groupPress;   // B-02a3: the group press stands where the sentence would
     const gw = groupHandOverWords(rides, t);
@@ -187,6 +203,7 @@ export function createStashStrip({ sessionId }) {
     if (!gst.busy) groupGo.disabled = false;
     if (noBtn.title !== w.title) noBtn.title = w.title;
     if (el.title !== w.line) el.title = w.line;
+    const cls = 'chat-stash-strip' + (summary.count ? '' : ' chat-stash-wraps'); if (el.className !== cls) el.className = cls;   // a sentence of its own is read whole, on a phone too
     el.hidden = false;
     // r10701: A DROP's COUNT IS NEVER CLEARED UNSEEN — with Details open it is marked seen only here, in front of a person; on any other page
     // (a background tab, another device's) Details closes, so «open Details to mark it seen» is true and the person's own press marks it
@@ -205,12 +222,13 @@ export function stashHintChip(summary) {
   patchHint(c, summary);
   return c;
 }
+const hintKey = (s) => `${summaryDigest(s)}|${Number(s.kept) || 0}|${(s.placeless && s.placeless.n) || 0}`;
 function patchHint(chip, summary) {
   const kept = Number(summary.kept) || 0;
   const w = stashSummaryWords(summary, t, { billed: true, kept });
   setText(chip.querySelector('.chip-text'), t('{n} waiting', { n: (summary.count || 0) + kept }));
   chip.dataset.tip = w.line;
-  chip.dataset.stashKey = summaryDigest(summary) + '|' + kept;
+  chip.dataset.stashKey = hintKey(summary);
 }
 /** Every rendered card of a live session: add / patch / remove its hint from the broadcast's rows (by webui id). */
 export function patchStashHints(listEl, sessions) {
@@ -222,7 +240,7 @@ export function patchStashHints(listEl, sessions) {
     const sum = by.has(wid) ? by.get(wid) : null;
     let chip = card.querySelector('.sess-stash-chip');
     if (!sum || (!sum.count && !sum.kept)) { if (chip) chip.remove(); continue; }
-    if (chip) { if (chip.dataset.stashKey !== summaryDigest(sum) + '|' + (Number(sum.kept) || 0)) patchHint(chip, sum); continue; }
+    if (chip) { if (chip.dataset.stashKey !== hintKey(sum)) patchHint(chip, sum); continue; }
     chip = stashHintChip(sum);
     const anchor = card.querySelector('.sess-state-chip');
     if (anchor) anchor.after(chip);

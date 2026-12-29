@@ -27,6 +27,8 @@ export const STORES = [
   ['src/server/card-lines.js', 'inFlight endedMeanwhile owedLoads oldNames', 'chat', "a chat's cards, the look for their lines, a turn's end and a load that came while it ran, and the names they had"],
   ['src/server/channel-touches.js', 'timers pendingBc', 'begun-again', 'the one write and the one broadcast on their way', 'by hand'],
   ['src/server/compaction-watch.js', 'waiters', 'chat', 'who waits for a pressed compaction to end'],
+  ['src/server/hints-seen.js', 'wrote', 'window', "when its agent wrote its list last in this run, how many steps and how many of them done: counts, for ten seconds against a press that crosses a write; every list that a page shows later was written later"],
+  ['src/server/hints-seen.js', 'asked', 'window', "what was put away beside the chat's box in the run before is asked of its record once a window"],
   ['src/server/conversation-ops.js', 'LEFT_FOLLOWED BEGUN_ASKS', 'begun-again', "whose start began it, and whose marks were carried on: both compare the conversation's name"],
   ['src/server/conversation-ops.js', 'COPY_KNOWN', 'begun-again', "was what a copy had under its window's name carried on to its own conversation: asked of the first one alone, and of no window that went on since"],
   ['src/server/conversation-ops.js', 'unkept', 'window', 'the «landed» its record is owed for the picks of its start, themselves the window\'s (`_picks`)', 'by hand'],

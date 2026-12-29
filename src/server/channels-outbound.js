@@ -1738,12 +1738,13 @@ function create(engineCtx) {
         // r4023 (D)(ii): A DOOR's OWN RECORD TAKES A LOST MARK AWAY — an entry that left by a door (drained, evicted) or came back (stashed) was never lost
         if (ev === 'drained') { q.receiptDrainedAt = t; q.receiptDrainedHow = 'drained'; q.receiptEvictedAt = null; q.receiptEvictedHeld = null; q.receiptEvictedHow = null; q.receiptLostAt = null; q.receiptLostHow = null; changed.push(id); }
         else if (ev === 'stashed' && (q.receiptDrainedAt || q.receiptEvictedAt || q.receiptLostAt)) { q.receiptDrainedAt = null; q.receiptDrainedHow = null; q.receiptEvictedAt = null; q.receiptEvictedHeld = null; q.receiptEvictedHow = null; q.receiptLostAt = null; q.receiptLostHow = null; changed.push(id); }
-        else if (ev === 'evicted') { q.receiptEvictedAt = t; q.receiptEvictedHeld = Number(extra && extra.held) || null; q.receiptEvictedHow = null; q.receiptDrainedAt = null; q.receiptDrainedHow = null; q.receiptLostAt = null; q.receiptLostHow = null; changed.push(id); }
+        else if (ev === 'evicted') { q.receiptEvictedAt = t; q.receiptEvictedHeld = Number(extra && extra.held) || null; q.receiptEvictedHow = extra && extra.by === 'person' ? 'put-away' : null; q.receiptDrainedAt = null; q.receiptDrainedHow = null; q.receiptLostAt = null; q.receiptLostHow = null; changed.push(id); }
       }
     });
     if (changed.length) notifyOutbox(changed);
     if (ev === 'drained') for (const id of changed) await retractReceiptWakeItem(id);   // lane paced-wake-retry (P4)
-    if (ev === 'evicted' && changed.length) log.warn(`[channels] receipt(s) for ${changed.join(', ').slice(0, 300)} fell off ${cid}'s stash cap UNREAD (${Number(extra && extra.held) || '?'} held) — the card says so; the receipt stays on the proposal`);
+    if (ev === 'evicted' && changed.length && extra && extra.by === 'person') log.log?.(`[channels] receipt(s) for ${changed.join(', ').slice(0, 300)} put away by a person, read by no agent: the card says so`);
+    else if (ev === 'evicted' && changed.length) log.warn(`[channels] receipt(s) for ${changed.join(', ').slice(0, 300)} fell off ${cid}'s stash cap UNREAD (${Number(extra && extra.held) || '?'} held) — the card says so; the receipt stays on the proposal`);
   }
   /**
    * A STASHED RECEIPT WHOSE ENTRY IS GONE WAS HANDED (2026-09-27 verify, the

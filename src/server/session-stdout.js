@@ -98,7 +98,8 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
 // full-list snapshots like TodoWrite). The created task's id only arrives in
 // the paired TOOL RESULT text ("Task #N created…"), so creates are stashed by
 // tool_use_id until the result lands. Replayed into a list for the same pill.
-function applyTaskToolUpdate(session, input) {
+/** `how` = { helper, replay }: whose list it is, and whether it is only played back (./hints-seen.js touched) */
+function applyTaskToolUpdate(session, input, how) {
   const list = (session._taskList ||= new Map());
   const key = String(input.taskId);
   if (input.status === 'deleted') list.delete(key);
@@ -109,21 +110,22 @@ function applyTaskToolUpdate(session, input) {
     if (input.status) cur.status = input.status;
     list.set(key, cur);
   }
-  emitTaskListTodos(session);
+  emitTaskListTodos(session, how);
 }
-function emitTaskListTodos(session) {
+function emitTaskListTodos(session, how) {
   if (!session._taskList?.size) return;
   const todos = [...session._taskList.entries()]
     .sort((a, b) => Number(a[0]) - Number(b[0]))
     .map(([, v]) => v);
-  updateSessionTodos(session, todos);
+  updateSessionTodos(session, todos, how);
 }
 let _todoBroadcastTimer = null;
-function updateSessionTodos(session, todos) {
+function updateSessionTodos(session, todos, how) {
   try {
     if (!Array.isArray(todos) || !todos.length) return;
     const done = todos.filter((t) => t?.status === 'completed').length;
     const cur = todos.find((t) => t?.status === 'in_progress');
+    try { require('./hints-seen.js').current()?.touched(session, todos, how); } catch { }   // row B-5e94: written anew, the step beside its box is news
     session._todos = { done, total: todos.length, current: cur ? String(cur.content || cur.activeForm || cur.step || '').slice(0, 140) : null };
     if (!_todoBroadcastTimer) { // coalesce: TodoWrite can fire several times per turn
       _todoBroadcastTimer = setTimeout(() => { _todoBroadcastTimer = null; broadcastActiveSessions(); }, 500);
@@ -1069,7 +1071,7 @@ patchSessionMeta.waits = (sockName) => {
 };
 // the fields a patch may carry WITHOUT the identity work a meta write does (the usage attribution, the browser binding): a
 // flag the person or the engine sets — it changes neither the conversation, the account nor the browser the record names
-const META_FLAG_KEYS = new Set(['autoResume', 'stoppedBy', 'waitedBack', 'interactive']);   // (interactive: what is known of a conversation of the third mode, written by its road alone, interactive-road.js)
+const META_FLAG_KEYS = new Set(['autoResume', 'stoppedBy', 'waitedBack', 'interactive', 'hintsSeen']);   // (interactive: what is known of a conversation of the third mode, written by its road alone, interactive-road.js)
 function patchMetaOnce(sockName, fp, patch, tries, owner, tok = null) {
   if (tok && tok.dead) return Promise.resolve(false);   // its link timed out: a late answer never writes behind a later patch
   const flagOnly = Object.keys(patch || {}).every((k) => META_FLAG_KEYS.has(k));
@@ -1726,6 +1728,6 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,
     reattachLocalPty, ptyQuietSince, writeSessionInput, takeUngiven, giveBack,
-    attachConnected: (p) => connectedPtys.has(p) }; // r6587 (3): the attach's own CONNECTED fact, read (a suite waits on it, never a span); the ONE healer + the ONE liveness reader (ws-handler's input detector shares both) + the ONE typed-input write (B-c20d)
+    inRing: stdoutHelpers.inRing, attachConnected: (p) => connectedPtys.has(p) }; // r6587 (3): the attach's own CONNECTED fact, read (a suite waits on it, never a span); the ONE healer + the ONE liveness reader (ws-handler's input detector shares both) + the ONE typed-input write (B-c20d)
 }
 module.exports = { create };

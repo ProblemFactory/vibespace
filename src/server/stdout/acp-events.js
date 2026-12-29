@@ -273,7 +273,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             else if (u.sessionUpdate === 'agent_thought_chunk') newLabel = 'thinking...';
             else if (u.sessionUpdate === 'tool_call') newLabel = `running ${String(u.title || u.kind || 'tool').slice(0, 60)}`;
             else if (u.sessionUpdate === 'plan' && Array.isArray(u.entries)) {
-              updateSessionTodos(session, u.entries.map((e) => ({ content: String(e?.content || ''), status: e?.status === 'in_progress' ? 'in_progress' : (e?.status === 'completed' ? 'completed' : 'pending') })));
+              updateSessionTodos(session, u.entries.map((e) => ({ content: String(e?.content || ''), status: e?.status === 'in_progress' ? 'in_progress' : (e?.status === 'completed' ? 'completed' : 'pending') })), msg.replay === true ? { replay: true } : undefined);
             }
           } else if (msg.kind === 'subagent') {
             // a FINISHED subagent card (lane agy-subagent-cards): the files its sub wrote join this conversation's Artifacts

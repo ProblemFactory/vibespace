@@ -23,6 +23,7 @@ import { keyboardOwned, keyboardYielded, onKeyboardChange } from './keyboard-own
 import { EnterGuard, imeOwnsKey, IME_HINT_MS, sendKeyName } from './chat-enter-keys.js'; // lane chat-enter-ime: an Enter meant for the input method never sends
 import { createVoiceInput } from './voice-input.js'; // Dropline voice input (q-029 P0): the microphone beside attach
 import { createStashStrip } from './stash-strip.js'; // 2026-09-27: what waits for this agent's next turn + Hand over now
+import { closeX, putAway } from './put-away.js'; // row B-5e94: the ✕ of the open step
 import { landDraft, landDraftPrepend, PUTBACK_SEP } from '../queue-putback.js'; // PURE (lane stop-refills-composer): a Stop put-back lands as a prefix over the live box; lane draft-focus-guard: landDraft = THE verdict for every draft another client saved
 import { createAgentCards } from './agent-card.js'; // lane agent-window-no-pop: the card an agent's window leaves where nothing opened
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
@@ -613,7 +614,7 @@ export class ChatInput {
     // this agent's NEXT turn (channel receipts, job results, messages, the browser handback — both stashes), with
     // "Hand over now". Above the queue strip: those were sent by YOU; these wait FOR the agent. Keyed, patched in
     // place from the session's `stash` fact (ChatView _onActiveSessions → setStash); hidden when nothing waits.
-    this._stashStrip = createStashStrip({ sessionId });
+    this._stashStrip = createStashStrip({ sessionId, keys: () => this.focus() });
     // the manager design's piece 7, RULE 3 — EVERY WAKE BY A DELIVERY IS SEEN: a conversation a delivery resumed says what
     // resumed it and when (the session's `resumedBy` fact) — one line, no For-you item, until somebody has seen it (row B-ae0a)
     this._resumedLine = createResumedLine({ sessionId, keys: () => this.focus() });
@@ -1285,10 +1286,14 @@ export class ChatInput {
   /** The label currently on the stream-status line (null = not streaming). */
   get typingLabel() { return this._isStreaming ? this._typingLabel : null; }
 
-  updateTodos(todos) {
-    this._todos = todos;
+  /** `news`: the agent has just written it (never a list that is read again) */
+  updateTodos(todos, { news = false } = {}) {
+    this._todos = todos; if (news) this._todosGone = false;
     this._updateTodoDisplay();
   }
+  /** row B-5e94: the live row's `todoOff` — a person has put this step away, on whichever device, or it is of a turn before (src/server/hints-seen.js) */
+  setTodosOff(off) { if (off) this._todosGone = false; if (!!off === !!this._todosOff) return; this._todosOff = !!off; this._updateTodoDisplay(); }
+  _putTodosAway() { const shown = { done: this._todos.filter((x) => x.status === 'completed').length, total: this._todos.length }; this._todosGone = true; this._updateTodoDisplay(); putAway(this._sessionId, { what: 'step', shown }, { back: () => { this._todosGone = false; this._updateTodoDisplay(); } }); }
 
   /** REPLACE the completion list (never append): the harness pushes the WHOLE
    *  list every time it changes (claude `commands_changed`, ACP
@@ -2801,14 +2806,16 @@ export class ChatInput {
 
   _updateTodoDisplay() {
     if (!this._todoDisplay) return;
-    if (!this._todos?.length) { this._todoDisplay.classList.add('hidden'); return; }
+    const hide = () => { this._todoDisplay.classList.add('hidden'); (this._todoContainer || this._element?.parentElement)?.querySelector?.('.chat-todo-popup')?.remove(); };
+    if (!this._todos?.length || this._todosOff || this._todosGone) { hide(); return; }
     const inProgress = this._todos.find(t => t.status === 'in_progress');
     const completed = this._todos.filter(t => t.status === 'completed').length;
     const total = this._todos.length;
-    if (!inProgress && completed === total) { this._todoDisplay.classList.add('hidden'); return; }
+    if (!inProgress && completed === total) { hide(); return; }
     const label = inProgress ? inProgress.activeForm || inProgress.content : t('{completed}/{total} done', { completed, total });
     const icon = inProgress ? UI_ICONS.hourglass : UI_ICONS.check;
     this._todoDisplay.innerHTML = `<span class="chat-todo-current">${icon} ${escHtml(label)} <span class="chat-status-dim">(${completed}/${total})</span></span>`;
+    this._todoDisplay.append(closeX(() => this._putTodosAway(), { cls: 'chat-todo-x', keys: () => this.focus() }));
     this._todoDisplay.classList.remove('hidden');
     this._todoDisplay.onclick = (e) => {
       e.stopPropagation();

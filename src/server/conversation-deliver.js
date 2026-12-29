@@ -165,6 +165,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the hold that stands now (the list's) — null when it reads */
   const heldHold = () => (stashHold.held() ? stashHold : null);
   const isHeld = () => !!heldHold();
+  let tornAway = false;   // row B-5e94: a person put the torn line away, on every page (it is one list for all the conversations)
   const tornActed = new Set();   // round wozyl97qk (d): the conversations whose next turn or hand-over came after a torn lift — their strip no longer says it
   let stash = {};
   const stashHold = HOLD.create({ file: stashFile, valid: STASH_SHAPE, code: 'msg_stash_unread', aside: (mark) => stashFile + '.corrupt-' + mark,
@@ -837,6 +838,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return 0;
   }
   function stashCount(cid) { return (stash[cid] || []).length; }
+  /** row B-5e94: WHAT NOBODY CAN PLACE among them (follows.notShown: it is kept for good, handed to no agent), but for one whose words are not judged yet. A person sees whose words they are and may put them away → { n, entries: the oldest first } or null */
+  function placeless(cid) { gateQueue(cid); const its = (stash[cid] || []).filter((e) => isKept(cid, e) && !e.ho && !e.judgeOwed && follows.notShown(e)).sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0)); return its.length ? { n: its.length, entries: its } : null; }
+  /** …put away by a person's press, up to the newest that the page showed and no more than `most` of them, the oldest first: they leave the list for good, and whoever sent one hears that nobody read it (`by: 'person'`) → how many */
+  function putAway(cid, { upTo, most = Infinity } = {}) {
+    const its = placeless(cid), go = new Set(its ? its.entries.filter((e) => (Number(e.ts) || 0) <= Number(upTo)).slice(0, most) : []); if (!go.size) return 0;
+    const left = stash[cid].filter((e) => !go.has(e)); if (left.length) stash[cid] = left; else delete stash[cid];
+    log(`[deliver] ${cid}: ${go.size} notice${go.size === 1 ? '' : 's'} that nobody could place ${go.size === 1 ? 'was' : 'were'} put away by a person, read by no agent`);
+    handStash(); stashChanged(cid); emitStash('evicted', cid, [...go], { by: 'person' });
+    return go.size;
+  }
   /** B-f276 1a: how many of a conversation's entries the last gate pass KEPT (the wake's claim: every entry kept ⇒ it waits, never ends).
    *  `lifts`: only those a read can still free (row B-8893): what nobody can place is kept for good, and a wake that waited for it would be asked for ever */
   function stashKeptCount(cid, { lifts = false } = {}) { gateQueue(cid); return (stash[cid] || []).filter((e) => isKept(cid, e) && !(lifts && follows.notShown(e))).length; }
@@ -3573,11 +3584,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (back.length) log(`[deliver] ${cid}: ${back.length} queued frame(s) handed back by the hub — the process that held them is gone or replaced; they ride the next turn, but for a jump that may have run: its sender is told`);
   }
   // a held-back frame's words were HANDED by the stash (its drain names the ref) ⇒ that record is read now
-  onStash((ev, cid, entries) => {
+  onStash((ev, cid, entries, extra) => {
     try {
       const by = new Map(); for (const e of entries || []) if (e) { const id = e.filedFor || cid; by.set(id, [...(by.get(id) || []), e.ref]); }   // row B-8893: that record keeps the id the frame was handed back under
       if (ev === 'drained') for (const [id, refs] of by) queued.noteStashDrained(id, refs);
-      else if (ev === 'evicted') for (const [id, refs] of by) queued.noteStashEvicted(id, refs);   // round 3: an evicted hand-back leaves (said)
+      else if (ev === 'evicted') for (const [id, refs] of by) queued.noteStashEvicted(id, refs, extra && extra.by === 'person' ? 'put away by a person' : 'its cap');   // round 3: an evicted hand-back leaves (said)
     } catch (e) { log('[deliver] queued stash note failed:', e.message); }
   });
   const turnStartListeners = new Set();
@@ -4183,7 +4194,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     stashEntries, stashHas, stashKeptCount, rejudgeKept, heldWhyOf, claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush: flushAtStop,
     // r3003 (a): the stash's hold — its facts (null: read), the person's words, a torn lift's copy and its instant, one read again
     stashHeld: () => { const h = heldHold(); return h ? h.held() : null; }, stashUnreadWords: () => { const h = heldHold(); return h ? h.words() : null; }, stashTorn: () => stashHold.torn(), stashTornAt: () => tornAt, stashReadAgain, stashRefusal: (what) => (heldHold() || stashHold).refusal(what),
-    stashTornActed: (cid) => tornActed.has(cid),
+    stashTornActed: (cid) => tornAway || tornActed.has(cid), tornSeen: () => { tornAway = true; }, placeless, putAway,   // row B-5e94
     onStashLift: (fn) => { if (typeof fn !== 'function') return () => { }; liftListeners.add(fn); return () => liftListeners.delete(fn); },
     // r3988 (A): the stash's own word that an entry is IN THE FILE (the last write that landed held it), and who hears a write land after none did
     stashOnDisk, whenStashLanded, whenStashOnDisk, whenRetryOnDisk, clearLanding, onStashLanded: (fn) => { if (typeof fn !== 'function') return () => { }; landListeners.add(fn); return () => landListeners.delete(fn); }, capUnclaimed, redactStash, registerRedactor, registerStashJudge,   // stashEntries: the SAME objects; claimStash / claimedCount: the hand-over's claim (a full drain leaves a claimed entry in place; the `ho` stamp is on disk); restoreStash / restoreFrame: a frame that came back is its original entries
@@ -4191,7 +4202,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records
     // fresh: the wrapper's own dated listing (round 4) — the only queue listing that can prove a frame did not run
-    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
+    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); if (tornAt != null && !tornActed.has(cid)) { tornActed.add(cid); stashChanged(cid); } /* (d), row B-5e94: this conversation's next turn, also where nothing waits for it and so nothing is drained */ clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
     keepsLifts: (fn) => { liftKeeper = fn; }, waitsForLift: (sid) => { try { return !!(sid && liftKeeper && liftKeeper(sid)); } catch { return false; } },   // round 893: does this entry of the stash still wait for one? (its keeper's memory: nothing behind a restart)
     onLiftOwed: (fn) => { liftOwedListeners.add(fn); return () => liftOwedListeners.delete(fn); },   // B-54e3 c3a: a stored entry whose delivery was refused only for now → (cid, { why, places, sid })
     onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),

@@ -694,7 +694,7 @@ export function appCardHtml(i, t, { lang = 'en', resolved = false, buttons = tru
     html += `<div class="ut-exit-answer ut-app-answer"><button type="button" class="ut-act ut-action-app ut-app-install" data-answer="install">${escHtml(w.go)}</button><button type="button" class="ut-act ut-action-app ut-app-reject" data-answer="reject">${escHtml(w.later)}</button></div>`;
   }
   // 主开发 r5176 (4): the agent's receipt of the person's decision not on disk yet / not queued — on the card, the person's own record
-  if (v.receipt === 'not-on-disk' || v.receipt === 'not-queued') html += line('ut-app-receipt', receiptWords(v.receipt, t));
+  if (receiptWords(v.receipt, t)) html += line('ut-app-receipt', receiptWords(v.receipt, t));
   if (w.details.length) html += `<details class="ut-detail-exp ut-app-details"><summary>${escHtml(t('Details'))}</summary><div class="ut-app-detail">${w.details.map((d) => `<div class="ut-app-dline${d.mono ? ' ut-app-mono' : ''}">${escHtml(d.text)}</div>`).join('')}</div></details>`;
   return `<div class="ut-app-card" data-state="${escHtml(String(v.state || ''))}">${html}</div>`;
 }

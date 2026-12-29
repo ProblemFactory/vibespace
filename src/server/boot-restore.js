@@ -163,6 +163,7 @@ function keptMetaOfSession(s, id) {
     openedMode: s._openedMode || null,   // …beside what it was opened with (r16227 (4): src/resume-line.js openedAs)
     createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}),   // THE NAME LADDER: the record says whether its name was GIVEN
     ...(s._spawnModel === undefined ? {} : { spawnModel: s._spawnModel || null, pickedModel: s._pickedModel || null }), ...(s._modelLeft ? { modelLeft: s._modelLeft } : {}), ...(require('../provider-ids.js').isThirdPartyAccount(s._heldPoolMember) ? { heldPoolMember: s._heldPoolMember } : {}),   // rows B-a2bc, B-206b: what model it was on, by the names its live record has them, the one its start left behind, and the provider a pool's run was held on
+    ...(s._hintsSeen ? { hintsSeen: s._hintsSeen } : {}),   // row B-5e94: what its person has put away beside its box: the next run of it asks (./hints-seen.js carry)
     ...require('../resume-continuity.js').keptRunFacts(s),   // 主开发 r16359: what a restart of this very run reads, where this hub is gone by then
     ...forkFactsOf(s) };
 }
@@ -464,6 +465,7 @@ function sessionFromMeta(meta, transportFacts) {
     // lane auto-resume-bulk: WHY it stopped (a usage wall / an overloaded model) survives a restart — the card keeps its
     // mark until the session runs again — and so does a per-session auto-resume choice (the bulk «turn it on for every
     // session» was undone by every deploy before: the flag lived only in memory and in the client's resume config)
+    _hintsSeen: meta.hintsSeen && typeof meta.hintsSeen === 'object' ? meta.hintsSeen : null, // row B-5e94: the hints beside its box that a person has put away (every reader looks at it anew: src/server/hints-seen.js)
     _stoppedBy: meta.stoppedBy && typeof meta.stoppedBy === 'object' ? meta.stoppedBy : null, // every reader re-validates it (src/stopped-by.js normalizeStoppedBy); this function is also evaluated stand-alone by suites, so it names nothing outside it
     _beforePlan: meta.permissionMode === 'plan' && meta.beforePlan && typeof meta.beforePlan === 'object' ? meta.beforePlan : null, // row B-4e07: what it was in before the plan it is in
     ...(typeof meta.autoResume === 'boolean' ? { _autoResume: meta.autoResume } : {}),

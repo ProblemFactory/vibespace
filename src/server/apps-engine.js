@@ -39,6 +39,7 @@ const R = require('../app-recipes.js');
 const { toAgentText } = require('../peer-text.js');
 const K = require('../app-kinds/index.js'); // PURE — an app kind is its own file + one index line (lanes dc-apps-rows, dc-app-kinds)
 const SYS = require('../app-system.js'); // PURE — the app system's own request rows (SYS_KINDS)
+const { RECEIPT_MARKS } = require('../foryou-actions.js');
 const AC = require('../app-card.js'); // PURE: THE one card of an install (design 009 §4) — its view and the digest of what it showed
 const AW = require('../app-witness.js'); // PURE: THE install-place words (lane apps-launcher-witness) — the door's result card says them too
 const HC = require('../hidden-chars.js'); // THE one set: an agent's why on the approval card carries no hidden / reordering character (verify-r1 F8) // THE belt on text toward an agent: a package's .desktop Name / the machine's error words ride the outcome
@@ -312,7 +313,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
   };
   // 主开发 r5176 (4): the agent's receipt of the person's decision, when it is not on disk yet / could not be queued, rides the card (the
   // person's own record of the proposal) — beside the pure view, never inside it (src/app-card.js is shared with the machines' side)
-  const cardViewOf = (p) => { const v = AC.cardView(cardInput(p)); return p.receipt === 'not-on-disk' || p.receipt === 'not-queued' ? { ...v, receipt: p.receipt } : v; };
+  const cardViewOf = (p) => { const v = AC.cardView(cardInput(p)); return RECEIPT_MARKS.includes(p.receipt) ? { ...v, receipt: p.receipt } : v; };
   /** r5176 (4): a «not on disk yet» mark read at a start (or at the store's lift): the stash's OWN word decides, a tick later (the stash
    *  may be made after this engine): on disk (it landed; its clear was not saved) ⇒ the mark goes; the list HELD ⇒ its lift decides;
    *  else it did not land before the stop — lost: the card says the agent was not told. */
@@ -573,7 +574,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     try { if (typeof deliver.onStashLift === 'function') deliver.onStashLift(onDiskNow); } catch { /* no lift word */ }
     try { if (typeof deliver.onStashLanded === 'function') deliver.onStashLanded(onDiskNow); } catch { /* no landing word */ }
     try { whenNames(onDiskNow); } catch { /* no word of the names */ }   // row B-0b2c: at every start the marks are read before what the conversations are called now is known
-    try { if (typeof deliver.onStash === 'function') deliver.onStash((ev, cid, entries) => { for (const e of entries || []) { const ref = e && e.ref ? String(e.ref) : '', o = owedReceipts.get(ref); if (!o || (o.text !== undefined && String(e.text || '') !== o.text)) continue; if (ev === 'drained') due(ref, null); else if (ev === 'evicted') due(ref, 'not-queued'); } }); } catch { /* no events */ }
+    try { if (typeof deliver.onStash === 'function') deliver.onStash((ev, cid, entries, extra) => { for (const e of entries || []) { const ref = e && e.ref ? String(e.ref) : '', o = owedReceipts.get(ref); if (!o || (o.text !== undefined && String(e.text || '') !== o.text)) continue; if (ev === 'drained') due(ref, null); else if (ev === 'evicted') due(ref, extra && extra.by === 'person' ? 'put-away' : 'not-queued'); } }); } catch { /* no events */ }
   };
   /** `person`: the state move is a PERSON's decision (their Not now, or the run their Install approved) — only then does the card say
    *  the agent's receipt of «your answer» (an expiry, the agent's own withdraw, a restart's interruption: the release's log line) */

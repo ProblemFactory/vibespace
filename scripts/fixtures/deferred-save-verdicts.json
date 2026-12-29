@@ -1600,6 +1600,11 @@
   "why": "a kill re-shows the count"
  },
  {
+  "key": "msg-stash · src/server/conversation-deliver.js · create > putAway · handStash()",
+  "verdict": "none",
+  "why": "a kill shows the notices again"
+ },
+ {
   "key": "msg-stash · src/server/conversation-deliver.js · create > moved · handStash()",
   "verdict": "none",
   "why": "a start moves it again"

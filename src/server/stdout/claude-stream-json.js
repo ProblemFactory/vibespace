@@ -1319,12 +1319,13 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           if (sendsSubRequest(msg) && !recordIsLate?.(session, msg)) noteSubRequestSent(session, Date.now());
           // TodoWrite / TaskCreate / TaskUpdate → the session's live TODO
           // summary (board pill). TaskCreate's id arrives in the RESULT.
+          const how = msg.parent_tool_use_id || msg.isSidechain ? { helper: true } : undefined;   // row B-5e94: a helper's list is no news of this chat's
           if (msg.type === 'assistant' && Array.isArray(msg.message?.content)) {
             for (const b of msg.message.content) {
               if (b?.type !== 'tool_use') continue;
-              if (b.name === 'TodoWrite' && Array.isArray(b.input?.todos)) updateSessionTodos(session, b.input.todos);
+              if (b.name === 'TodoWrite' && Array.isArray(b.input?.todos)) updateSessionTodos(session, b.input.todos, how);
               else if (b.name === 'TaskCreate') (session._pendingTaskCreates ||= new Map()).set(b.id, b.input || {});
-              else if (b.name === 'TaskUpdate' && b.input?.taskId) applyTaskToolUpdate(session, b.input);
+              else if (b.name === 'TaskUpdate' && b.input?.taskId) applyTaskToolUpdate(session, b.input, how);
             }
           }
 
@@ -1355,7 +1356,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               const m = /Task #(\d+) created/.exec(txt);
               if (m) {
                 (session._taskList ||= new Map()).set(m[1], { content: inp.subject || '', activeForm: inp.activeForm, status: 'pending' });
-                emitTaskListTodos(session);
+                emitTaskListTodos(session, how);
               }
             }
           }

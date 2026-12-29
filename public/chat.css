@@ -250,7 +250,7 @@
 }
 .chat-todo-display.hidden { display: none; }
 .chat-todo-display:hover { color: var(--text-secondary); }
-.chat-todo-current { display: flex; align-items: center; gap: 4px; }
+.chat-todo-current { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .chat-todo-popup {
   background: var(--bg-panel, var(--bg-dialog)); border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0,0,0,0.35); z-index: 200; padding: 8px 0; max-height: 300px; overflow-y: auto;
@@ -1097,8 +1097,16 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
 .chat-stash-nobutton { flex-shrink: 0; color: var(--text-dim); white-space: nowrap; } /* verify r2: a harness with no live inbox — the sentence stands where the button would */
 .chat-stash-go[hidden], .chat-stash-nobutton[hidden], .chat-stash-held[hidden] { display: none; }
 /* the details toggle + list (2026-09-28): the list wraps under the strip's row, one line per waiting entry */
+/* the ✕ of a hint beside a chat's box (src/lib/put-away.js, row B-5e94): a finger's width on a phone, and no higher than the row's own button there */
+.hint-x { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: auto; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); cursor: pointer; }
+.hint-x[hidden] { display: none; }
+.hint-x:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.hint-x svg { width: 12px; height: 12px; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .hint-x { width: 40px; height: 32px; } .signin-card-x { height: 40px; } }
+.chat-signin-host .signin-card-head { flex: 1 1 100%; }   /* the card's head is as wide as the card, so its ✕ stands at the end of it */
 .chat-stash-more { flex-shrink: 0; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); font: inherit; font-size: inherit; cursor: pointer; }
 .chat-stash-more:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.chat-stash-wraps .chat-stash-text { white-space: normal; overflow-wrap: anywhere; }   /* nothing waits and the strip says one thing (the damaged list, what nobody can place): the whole sentence */
 .chat-stash-list { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 4px 0 2px 20px; } /* lane mask-value-shape r2 (m7): min-width 0 — the nowrap head rows sized the list past the strip (clipped, never ellipsized at 360 px) and a masked-link note row could not wrap */
 .chat-stash-list[hidden] { display: none; }
 .chat-stash-row { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1106,7 +1114,7 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
 .chat-stash-held { flex-shrink: 0; color: var(--text-dim); white-space: nowrap; } /* what one hand-over would leave — beside the button, never inside it */
 .chat-stash-parts { unicode-bidi: isolate; } /* a peer's name is its own — isolated so an RTL override in it never re-orders the head or the button */
 /* the phone folds the parts and the held count — NEVER the money word on the button (verify r4: a press that bills says so where it is pressed) */
-@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .chat-stash-parts, .chat-stash-held { display: none; } .chat-stash-go { min-height: 32px; } }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .chat-stash-parts, .chat-stash-held { display: none; } .chat-stash-go { min-height: 32px; } .chat-stash-wraps .chat-stash-text { flex-basis: calc(100% - 24px); } }
 /* THE AGENT'S CARDS (lane agent-window-no-pop, src/lib/agent-card.js): an agent's Design for a chat the person is not looking at
    opened NO window — its card waits above the composer, the title + Open (the person's door) + ✕ */
 .chat-agent-cards { width: 100%; display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }

@@ -875,11 +875,13 @@ function heldDropTail(item, t = fmt) {
   return ' · ' + (d.why === 'not-covered' ? t('the rule no longer covers {k} of {m} conversations — {d} held messages dropped', p) : t('{k} of {m} conversations no longer wake {agent} — {d} held messages dropped', p));
 }
 /** 主开发 r5164 (2) / r5176 (4): THE AGENT'S RECEIPT OF A PERSON'S ANSWER, when it is not on disk yet (`not-on-disk`) or could not be queued
- *  (`not-queued`) — a resolved record's `resolvedFact.receipt` (src/user-todos.js noteReceipt) or an app card's `receipt`. '' for none.
+ *  (`not-queued`), or was taken off the list of what waits by a person (`put-away`, row B-5e94) — a resolved record's `resolvedFact.receipt` (src/user-todos.js noteReceipt) or an app card's `receipt`. '' for none.
  *  The chat card's resolved line (src/lib/chat-needs-card.js), the tray row and the app card say these same words; no path, no value. */
+const RECEIPT_MARKS = Object.freeze(['not-on-disk', 'not-queued', 'put-away']);
 function receiptWords(word, t = fmt) {
   if (word === 'not-on-disk') return t('the agent\'s receipt of your answer is not on disk yet — if VibeSpace restarts before it is written, the agent will not hear it');
   if (word === 'not-queued') return t('the agent was not told — its receipt of your answer could not be queued');
+  if (word === 'put-away') return t('the agent was not told — its receipt of your answer was put away before it was read');
   return '';
 }
 /** B-574d (主开发 r17816): what a record says behind its own words: a standing half of the press that did not reach the disk (`resolvedFact.notKept`: the run went at the press, so the card ended as allowed this time), and the agent's receipt */
@@ -1691,7 +1693,7 @@ function headWordOf(name, t) { return typeof name === 'string' && Object.prototy
 
 module.exports = {
   AGENT_UPDATE_PRESS_WORDS,   // device-update unit 3: «Try once more» refused, its sentence by code
-  receiptWords,   // r5176 (4)
+  RECEIPT_MARKS, receiptWords,   // r5176 (4)
   recordTail, savingWords, isSaving, savingRefusal,   // B-574d
   arrivalWords,
   PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, onScreen, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY

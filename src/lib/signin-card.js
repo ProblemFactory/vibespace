@@ -40,12 +40,13 @@ import { enterSubmits } from './chat-enter-keys.js'; // lane door-signin-card: t
 export class SignInCard {
   // rawFirst (lane signin-card-real-screen): the tour's «Advanced → terminal» road — the SAME run (joined, never a
   // second helper) shown as its raw screen from the start, kept there until the person toggles
-  constructor({ ws, hasWaiting = () => false, onResend = null, onConnected = () => { }, onAdvanced = null, rawFirst = false } = {}) {
+  constructor({ ws, hasWaiting = () => false, onResend = null, onConnected = () => { }, onAdvanced = null, onLeave = null, canLeave = () => true, rawFirst = false } = {}) {
     this.ws = ws;
     this.hasWaiting = hasWaiting;
     this.onResend = onResend;
     this.onConnected = onConnected;
     this.onAdvanced = onAdvanced;
+    this.onLeave = onLeave; this.canLeave = canLeave;   // row B-5e94: whoever put the card up says whether a person may leave it (a ✕ in its head)
     this._el = null; this._off = null;
     this._accountId = null; this._signin = null; this._busy = false;
     this._finalizing = false; this._finalized = null; this._finalizeTries = 0;
@@ -222,10 +223,14 @@ export class SignInCard {
         (this.onAdvanced ? `<button class="signin-link-btn" data-act="advanced">${escHtml(t('Use a terminal instead'))}</button>` : '') + `</div>` +
         (this._signin && this._signin.id ? `<div class="signin-advanced"><button class="signin-link-btn" data-act="raw">${escHtml(raw ? t('Show the simple view') : t('Show the raw screen'))}</button></div>` : '');
     }
-    el.innerHTML = `<div class="signin-card-head">${icon}<span class="signin-card-title">${escHtml(title)}</span></div><div class="signin-card-body">${bodyHtml}</div>`;
+    const leave = this.onLeave && this.canLeave() ? (live && !this._joined ? t('Close: the sign-in that is under way ends') : t('Close')) : '';   // (one that another page began goes on there: _cancelLive)
+    el.innerHTML = `<div class="signin-card-head">${icon}<span class="signin-card-title">${escHtml(title)}</span>${leave ? `<button type="button" class="hint-x signin-card-x" data-act="leave" title="${escHtml(leave)}" aria-label="${escHtml(leave)}">${UI_ICONS.close}</button>` : ''}</div><div class="signin-card-body">${bodyHtml}</div>`;
     this._placeRaw(raw);
     this._wire();
   }
+
+  /** drawn anew: what its owner says of it has changed (canLeave) */
+  redraw() { if (!this._destroyed) this._render(); }
 
   // raw shown = the person's toggle, else the reader's cue (stalled / unknown)
   _showRaw(v) { return this._rawOverride != null ? this._rawOverride : !!(v && v.rawHint); }
@@ -250,6 +255,7 @@ export class SignInCard {
   _wire() {
     const el = this._el; if (!el) return;
     const on = (sel, ev, fn) => { const n = el.querySelector(sel); if (n) n.addEventListener(ev, fn); };
+    on('[data-act="leave"]', 'click', () => this.onLeave());
     on('[data-act="begin"]', 'click', () => this._begin());
     on('[data-act="copy"]', 'click', () => { const v = this._state(); if (v.url) { copyText(v.url); showToast(t('Copied'), { type: 'success' }); } });
     on('[data-act="advanced"]', 'click', () => { try { this.onAdvanced?.(); } catch { } });
