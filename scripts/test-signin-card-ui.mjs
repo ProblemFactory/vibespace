@@ -35,7 +35,10 @@
 //      typed → the card (Codex / remote: the CLI's own answer); the server consumer names the record
 //   ⑮ the ✕ (row B-5e94): the card of a typed «/login» can be left, a sign-in under way ends with it; at a
 //      wall, where it stands in the box's place, there is none, and the card of the tour never has one
-import './scratch.mjs';
+//   ⑯ a pasted code (主开发 r19169) stands while the card is drawn anew, the keys and the caret with it; not in the box of
+//      another sign-in; a refused one is marked whole; a sign-in the hub knows no more leaves a way on. Its REDS: copies of
+//      the card, each with one of these lines taken out
+import { anchored } from './scratch.mjs';
 import { createRequire } from 'module';
 import fs from 'fs';
 import os from 'os';
@@ -53,25 +56,29 @@ const stubs = {
   'utils.js': `export const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     export const fetchJson = (...a) => globalThis.__fetchJson(...a);
     export const showToast = (...a) => { (globalThis.__toasts ||= []).push(a); };
-    export const copyText = (s) => { globalThis.__copied = s; };`,
+    export const copyText = (s) => { globalThis.__copied = s; };
+    export const lastPersonAct = () => globalThis.__act || null, pageClock = () => performance.now();`,
   'i18n.js': `export const t = (s, p) => { let x = String(s); if (p) x = x.replace(/\\{(\\w+)\\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m)); return x; };`,
   'icons.js': `export const UI_ICONS = new Proxy({}, { get: () => '' });`,
   'raw-screen.js': `export class RawScreen { constructor(o) { this.o = o; this.started = 0; this.stopped = 0; (globalThis.__raws ||= []).push(this); } mount(el) { this.el = el; return this; } start() { this.started++; } stop() { this.stopped++; } destroy() { this.destroyed = true; } }`,
 };
-const out = await esbuild.build({
+/** the card, bundled; `edits` = a copy of it: [file of src/lib, what stands there, what stands there instead, the red's name] */
+const cardOf = async (...edits) => { const out = await esbuild.build({
   entryPoints: [path.join(ROOT, 'src/lib/signin-card.js')], bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
   plugins: [{ name: 'stubs', setup(b) {
-    b.onResolve({ filter: /^\.\/(utils|i18n|icons|raw-screen)\.js$/ }, (a) => (a.importer.endsWith('signin-card.js') ? { path: path.basename(a.path), namespace: 'stub' } : null));
+    b.onResolve({ filter: /^\.\/(utils|i18n|icons|raw-screen)\.js$/ }, (a) => (/\/(signin-card|late-focus)\.js$/.test(a.importer) ? { path: path.basename(a.path), namespace: 'stub' } : null));
     b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stubs[a.path], loader: 'js', resolveDir: ROOT }));
+    for (const [file, was, to, red] of edits) b.onLoad({ filter: new RegExp(`/src/lib/${file.replace('.', '\\.')}$`) }, (a) => ({ contents: anchored(fs.readFileSync(a.path, 'utf8'), was, to, red), loader: 'js' }));
   } }],
-});
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-card-ui-signin-'));   // r1213: never the sign-in card's own scratch shape (vs-signin-…, which a hub's start sweep judges — src/temp-sweepers.js)
-const bundle = path.join(tmp, 'signin-card.cjs');
-fs.writeFileSync(bundle, out.outputFiles[0].text);
-const { SignInCard } = require(bundle);
+}); const at = path.join(tmp, `signin-card${edits.length ? `-${++copies}` : ''}.cjs`); fs.writeFileSync(at, out.outputFiles[0].text); return require(at).SignInCard; };
+let copies = 0; const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-card-ui-signin-'));   // r1213: never the sign-in card's own scratch shape (vs-signin-…, which a hub's start sweep judges — src/temp-sweepers.js)
+const SignInCard = await cardOf();
 
 class Node {
-  constructor() { this.listeners = {}; this.value = ''; }
+  constructor() { this.listeners = {}; this.value = ''; this.selectionStart = this.selectionEnd = 0; }
+  focus() { document.activeElement = this; }
+  setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
+  select() { this.setSelectionRange(0, this.value.length); }
   addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); }
   fire(t, ev = {}) { for (const fn of this.listeners[t] || []) fn({ currentTarget: this, preventDefault() { }, ...ev }); }
   click() { if (!this.disabled) this.fire('click'); } // a real DOM never clicks a disabled button
@@ -79,6 +86,7 @@ class Node {
 class Host {
   constructor() { this._html = ''; this._nodes = {}; this.classList = { add() { }, remove() { }, contains: () => false }; }
   set innerHTML(v) {
+    if (this.contains(document.activeElement)) document.activeElement = document.body;   // what had the keys is gone
     this._html = v; this._nodes = {};
     for (const m of v.matchAll(/<[^>]*data-act="([^"]+)"[^>]*>/g)) { const n = new Node(); n.disabled = /\sdisabled[\s>]/.test(m[0]); n.text = (v.slice(v.indexOf(m[0]) + m[0].length).match(/^([^<]*)/) || [])[1]; this._nodes['[data-act="' + m[1] + '"]'] = n; }
     if (/signin-code-input/.test(v)) { const n = new Node(); n.disabled = /signin-code-input[^>]*\sdisabled[\s>]/.test(v); this._nodes['.signin-code-input'] = n; }
@@ -86,11 +94,13 @@ class Host {
   }
   get innerHTML() { return this._html; }
   querySelector(sel) { return this._nodes[sel] || null; }
+  contains(n) { return Object.values(this._nodes).includes(n); }
+  closest() { return null; }
 }
 function makeWs() { let cb = null; return { onGlobal: (fn) => { cb = fn; return () => { cb = null; }; }, push: (signin) => cb && cb({ type: 'claude-signin', signin }) }; }
 function fetchStub(routes) { const calls = []; globalThis.__fetchJson = async (url, opts = {}) => { calls.push({ url, method: opts.method, body: opts.body ? JSON.parse(opts.body) : null }); return routes(url); }; return calls; }
 const SIGNIN = (phase, extra = {}) => ({ accountId: 'acc-x', id: 'si-1', phase, rev: extra.rev || 1, url: extra.url || null, error: extra.error || null, email: extra.email || null, startedAt: 1, rawHint: extra.rawHint || null });
-globalThis.document = globalThis.document || { createElement: () => ({ appendChild() { }, remove() { } }) }; // the raw screen's host element
+globalThis.document = globalThis.document || { createElement: () => ({ appendChild() { }, remove() { } }), querySelectorAll: () => [], body: {} }; document.activeElement = document.body; // the raw screen's host element, and who has the keys
 const URL = 'https://claude.ai/oauth/authorize?code=true&state=zz';
 
 // ①②③④ the happy path with a waiting message
@@ -414,6 +424,41 @@ await leg('⑮', async () => {
   ok(none === null && beside === 'Close' && named(wall) === null, '⑮ at a wall the card is the way on, and has none; it is drawn anew when that changes (the program ends while the card stands)', { none, beside });
   const tour = new Host(); new SignInCard({ ws: makeWs2() }).mount(tour); ok(named(tour) === null, '⑮ a card that nobody gave a way to leave (the tour, Manage agents) has none');
   ok(gateOf(CV.includes('onLeave: () => this._leaveSignInCard(), canLeave: () => !this._readOnly,')) && verdictOf(CV.includes('this._setReadOnly(); this._signInCard.redraw?.();')), '⑮ (by the text) the chat wires both, and draws the card anew where its program ended under it');
+});
+
+// ⑯ 主开发 r19169: the code a person has pasted stands while the card is drawn anew
+await leg('⑯', async () => {
+  const GONE = { error: 'no sign-in is running', code: 'unknown_signin', signin: null }, AT = 'signin-card.js', J = (x) => JSON.stringify(x);
+  /** a card with its link shown, a code pasted into its box and the caret behind the fourth letter; `says` = what the hub answers to a look, to a code, and the account when it is asked whether it is signed in */
+  const pasted = async (Card, says = {}) => {
+    const calls = fetchStub2((url, o) => (url === '/api/accounts/acc-x/signin/code' ? says.code : url === '/api/accounts/acc-x/signin' && (o.method || 'GET') === 'GET' ? says.look : /\/finalize$/.test(url) && says.account ? says.account : happy(url, o)));
+    const p = { calls, ws: makeWs2(), host: new Host(), leaves: true }; p.card = new Card({ ws: p.ws, onLeave: () => { }, canLeave: () => p.leaves }); p.card.mount(p.host); await p.card._begin(); await flush3();
+    p.box = () => p.host.querySelector('.signin-code-input'); const first = p.box(); first.value = 'made#up'; first.focus(); first.setSelectionRange(4, 4);
+    /** what the person has there now: the words, whether the keys are in it, the caret, whether it is the box it was */
+    p.hands = () => { const b = p.box(); return b ? `${b.value} ${document.activeElement === b ? `keys ${b.selectionStart}-${b.selectionEnd}` : 'no keys'} ${b === first ? 'same' : 'new'}` : null; };
+    p.back = async () => { p.ws.reconnect(); await flush3(); }; p.hears = async (...a) => { p.ws.push(SIGNIN(...a)); await flush3(); }; p.asked = () => calls.filter((c) => /\/finalize$/.test(c.url)).length; return p;
+  };
+  const LOOK = { look: { signin: SIGNIN('url', { url: URL, rev: 1 }) } };
+  const nothingNew = async (Card) => { const p = await pasted(Card, LOOK), o = []; await p.back(); o.push(p.hands()); await p.hears('waiting-code', { url: URL, rev: 2 }); o.push(p.hands()); return o; };
+  const g1 = await nothingNew(SignInCard), r1 = await nothingNew(await cardOf([AT, 'if (same && this._drawn.html === html) {', 'if (false) {', 'drawn at each word']));
+  ok(J(g1) === J(['made#up keys 4-4 same', 'made#up keys 4-4 same']), '⑯ a phone comes back from the sign-in tab, the code is pasted, and then the page hears where the sign-in stands: nothing new, so that very box stands', g1);
+  ok(gateOf(r1[0]) && !/same/.test(r1.join()), '⑯ RED (drawn at each word): it is another box each time, and a phone\'s keyboard goes', r1);
+  const another = async (Card) => { const p = await pasted(Card), o = []; await p.hears('waiting-code', { url: URL, rev: 2, rawHint: 'unknown' }); o.push(p.hands()); await p.hears('waiting-code', { url: URL, rev: 3 }); o.push(p.hands()); p.leaves = false; p.card.redraw(); o.push(p.hands()); return o; };
+  const g2 = await another(SignInCard), r2 = await another(await cardOf([AT, 'el.innerHTML = html; }, same);', 'el.innerHTML = html; }, false);', 'drawn empty'])), r3 = await another(await cardOf(['person-input.js', 'if (keys) { box.focus({ preventScroll: true }); box.setSelectionRange(...at); }', '', 'the words alone']));
+  ok(J(g2) === J(Array(3).fill('made#up keys 4-4 new')), '⑯ the raw screen comes, goes again, the ✕ goes: another picture each time, and the code, the keys and the caret are in it', g2);
+  ok(r2[0] === ' no keys new' && r3[0] === 'made#up no keys new', '⑯ RED (drawn empty: the code is gone · the words alone: Enter goes nowhere)', { r2, r3 });
+  const next = async (Card) => { const p = await pasted(Card); p.ws.push({ ...SIGNIN('waiting-code', { url: URL + '2', rev: 1 }), id: 'si-2', startedAt: 2 }); await flush3(); return p.hands(); };
+  const g4 = await next(SignInCard), r4 = await next(await cardOf([AT, 'same = !!this._drawn && this._drawn.run === run;', 'same = !!this._drawn;', 'whose code it is']));
+  ok(g4 === ' no keys new' && gateOf(r4) && r4.startsWith('made#up'), '⑯ another sign-in began: its box is empty, for a code belongs to its own link (RED: the old code stands under the new link)', { g4, r4 });
+  const refused = async (elsewhere) => { const p = await pasted(SignInCard, { code: { error: 'that does not look like a sign-in code', code: 'bad_code', signin: null } }), b = p.host.querySelector('[data-act="code"]'); b.focus(); b.click(); if (elsewhere) document.activeElement = elsewhere; await flush3(); return p.hands(); };
+  const g5 = [await refused(null), await refused(Object.assign(new Node(), { tagName: 'TEXTAREA' }))]; ok(J(g5) === J(['made#up keys 0-7 new', 'made#up no keys new']), '⑯ a code that is refused stands there marked whole, so the next paste takes its place; somebody who writes elsewhere meanwhile keeps the keys', g5);
+  const ends = (p) => (p.box() ? 'a box' : /Connected/.test(p.host.innerHTML) ? 'connected' : p.host.querySelector('[data-act="begin"]') ? 'try again' : 'waits'), lost = async (Card, says, how) => { const p = await pasted(Card, says); await how(p); await flush3(); return `${ends(p)} ${p.asked()}`; };
+  const looks = (p) => p.back(), sends = async (p) => { p.host.querySelector('[data-act="code"]').click(); await flush3(); }, given = async (p) => { await p.hears('connecting', { url: URL, rev: 2 }); await p.back(); };
+  const g6 = [await lost(SignInCard, { look: { signin: null } }, looks), await lost(SignInCard, { code: GONE }, sends), await lost(SignInCard, { look: null }, looks)], r6 = await lost(await cardOf([AT, 'else if (r.signin === null && ', 'else if (false && ', 'nobody told']), { look: { signin: null } }, looks);
+  ok(J(g6) === J(['try again 0', 'try again 0', 'a box 0']) && r6 === 'a box 0', '⑯ the hub started anew and knows no such sign-in, by a look or by the code: «Try again» in the place of a dead link; no answer at all says nothing (RED: the dead link and its box stand on)', { g6, r6 });
+  const IN = { look: { signin: null }, account: { loggedIn: true, email: 'me@co.example' } }, g7 = [await lost(SignInCard, IN, given), await lost(SignInCard, { look: { signin: null }, account: { loggedIn: false } }, given)], r7 = await lost(await cardOf([AT, "if (this._signin.phase !== 'connecting') return this._fail(null);", 'return this._fail(null);', 'the account is not asked']), IN, given);
+  ok(J(g7) === J(['connected 1', 'try again 1']) && r7 === 'try again 0', '⑯ …where a code was given by then the account is asked once, whether it landed (RED: one that landed is said to have failed)', { g7, r7 });
+  ok(fs.readFileSync(path.join(ROOT, 'src/lib/manage-agents.js'), 'utf8').split("redrawn(box, '#oat-code', () => { box.innerHTML = h + rawToggle; }, ran === mint?.id);").length === 2, '⑯ (by the text) the token\'s dialog hands its code box on by the same piece');
 });
 
 try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }

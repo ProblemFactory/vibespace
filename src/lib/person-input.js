@@ -101,6 +101,13 @@ export function follow(box, value) { const v = String(value ?? ''); if (box.valu
 export const given = (box) => GIVEN.get(box) ?? '';
 /** What the hub took from the box, or what stood in it at a press: these words are as given ones now. */
 export function settle(box, words = box.value) { GIVEN.set(box, String(words ?? '')); }
+/** `draw` writes the inside of `root` anew: the one box `sel` in it hands on what a person has there, its words, the keys and the caret. `same` false: it asks for something else now, and is empty. → the box that stands now */
+export function redrawn(root, sel, draw, same = true) {
+  const was = same ? root.querySelector(sel) : null, keys = !!was && document.activeElement === was, at = keys ? [was.selectionStart, was.selectionEnd] : null;
+  draw(); const box = root.querySelector(sel); if (!was || !box || box === was) return box;
+  box.value = was.value; if (keys) { box.focus({ preventScroll: true }); box.setSelectionRange(...at); }
+  return box;
+}
 /** Lay `want` in `list`, in this order: what is not in it goes, and a row that keeps its place is never taken out and in again (its box would lose the caret). */
 export function layRows(list, want) {
   for (const n of [...list.childNodes]) if (!want.includes(n)) n.remove();

@@ -28,6 +28,9 @@ import { t } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { signinCardView, signinShowVerdict, SIGNIN_DONE } from '../signin-model.js';
 import { enterSubmits } from './chat-enter-keys.js'; // lane door-signin-card: the IME-safe Enter guard (test-enter-census §2)
+import { redrawn } from './person-input.js';
+import { lateFocus, startNow } from './late-focus.js';   // B-c87d: a focus after an answer goes through THE door
+import { DIALOG_ROOTS } from './form-yield.js';
 
 // THE REAL SCREEN (lane signin-card-real-screen, 2.369.345): on every fleet pod the card sat at «starting» with no
 // link — the reader knew only the setup-token screen. Now: a LIVE run never offers a pressable «Sign in» (each press
@@ -49,10 +52,11 @@ export class SignInCard {
     this.onLeave = onLeave; this.canLeave = canLeave;   // row B-5e94: whoever put the card up says whether a person may leave it (a ✕ in its head)
     this._el = null; this._off = null;
     this._accountId = null; this._signin = null; this._busy = false;
-    this._finalizing = false; this._finalized = null; this._finalizeTries = 0;
+    this._finalizing = false; this._finalized = null; this._finalizeTries = 0; this._unsure = false;   // unsure: whether that sign-in landed nobody has said
     this._codeErr = null; this._resent = false; this._destroyed = false;
     this._raw = null; this._rawHost = null; this._rawOverride = rawFirst ? true : null; this._lastHint = null;
     this._rawSticky = !!rawFirst; this._joined = false; this._autoStart = !!rawFirst;
+    this._drawn = null;   // { run, html }: what stands in the card, and of which sign-in
     this._onState = (connected) => { if (connected) this._rehold(); };
     this._onPageHide = () => this._cancelLive();
   }
@@ -90,14 +94,16 @@ export class SignInCard {
   async _rehold() {
     if (!this._live() || this._destroyed) return;
     this._hold();
-    const r = await fetchJson(`/api/accounts/${this._accountId}/signin`);
-    if (r && r.signin && !this._destroyed) this._apply(r.signin);
+    const r = await fetchJson(`/api/accounts/${this._accountId}/signin`), run = this._signin && this._signin.id;
+    if (this._destroyed || !r || r.error) return;
+    if (r.signin) this._apply(r.signin);
+    else if (r.signin === null && this._live() && this._signin.id === run) this._lost();
   }
 
   // ── the flow ──
   async _begin() {
     if (this._busy || this._live()) return; // a live run is never started twice (the button is disabled; a stray press is a no-op)
-    this._busy = true; this._codeErr = null; this._signin = null; this._finalized = null; if (!this._rawSticky) this._rawOverride = null; this._render();
+    this._busy = true; this._codeErr = null; this._signin = null; this._finalized = null; this._unsure = false; if (!this._rawSticky) this._rawOverride = null; this._render();
     // «Try again» reuses this card's own account (it never logged in) — a failed attempt adds no row; a run already
     // live on it (another card, the tour's terminal road) is JOINED (`joined`), never a second helper
     let r = this._accountId ? await fetchJson(`/api/accounts/${this._accountId}/signin`, { method: 'POST' }) : null;
@@ -117,12 +123,22 @@ export class SignInCard {
 
   async _sendCode(code) {
     if (!this._accountId || this._busy) return;
-    this._busy = true; this._codeErr = null; this._render();
+    const since = startNow(); this._busy = true; this._codeErr = null; this._render();
     const r = await fetchJson(`/api/accounts/${this._accountId}/signin/code`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
     this._busy = false;
     if (r && r.error && r.signin && SIGNIN_DONE.includes(r.signin.phase)) { this._apply(r.signin); return; } // the run ended meanwhile: show that (its Try again)
-    if (!r || r.error) { this._codeErr = (r && r.error) || t('That code was not accepted.'); this._render(); return; }
+    if (r && r.code === 'unknown_signin') return this._lost();
+    if (!r || r.error) { this._codeErr = (r && r.error) || t('That code was not accepted.'); this._render(); this._markCode(since); return; }
     if (r.signin) this._apply(r.signin);
+  }
+
+  /** the hub knows of no such sign-in any more (it started anew, or its ten minutes are long over): that link takes no code now, so the way on is another try. Where a code was given it may have landed: the account says it */
+  _lost() { if (this._signin.phase !== 'connecting') return this._fail(null); this._unsure = true; this._finalize(); }
+
+  /** a code that was not taken stands there, marked whole: what is pasted next takes its place. Not where the person has gone on elsewhere meanwhile */
+  _markCode(since) {
+    const box = this._el && this._el.querySelector('.signin-code-input'); if (!box) return;
+    lateFocus({ focus: () => { box.focus({ preventScroll: true }); box.select(); } }, { win: { content: this._el.closest(DIALOG_ROOTS) || this._el }, since });
   }
 
   _apply(signin) {
@@ -147,9 +163,9 @@ export class SignInCard {
         return;
       }
       // the credential may lag the "connected" line by a beat — retry a few times
-      if (this._finalizeTries++ < 4) { setTimeout(() => this._finalize(), 700); return; }
+      if (!this._unsure && this._finalizeTries++ < 4) { setTimeout(() => this._finalize(), 700); return; }
       this._finalizing = false;
-      this._fail((fin && fin.error) || t('Signed in, but VibeSpace could not read the credential. Try again.'));
+      this._fail(this._unsure ? null : (fin && fin.error) || t('Signed in, but VibeSpace could not read the credential. Try again.'));
     }).catch(() => {
       if (this._finalizeTries++ < 4) { setTimeout(() => this._finalize(), 700); return; }
       this._finalizing = false; this._fail(t('Signed in, but VibeSpace could not finish. Try again.'));
@@ -224,7 +240,12 @@ export class SignInCard {
         (this._signin && this._signin.id ? `<div class="signin-advanced"><button class="signin-link-btn" data-act="raw">${escHtml(raw ? t('Show the simple view') : t('Show the raw screen'))}</button></div>` : '');
     }
     const leave = this.onLeave && this.canLeave() ? (live && !this._joined ? t('Close: the sign-in that is under way ends') : t('Close')) : '';   // (one that another page began goes on there: _cancelLive)
-    el.innerHTML = `<div class="signin-card-head">${icon}<span class="signin-card-title">${escHtml(title)}</span>${leave ? `<button type="button" class="hint-x signin-card-x" data-act="leave" title="${escHtml(leave)}" aria-label="${escHtml(leave)}">${UI_ICONS.close}</button>` : ''}</div><div class="signin-card-body">${bodyHtml}</div>`;
+    const html = `<div class="signin-card-head">${icon}<span class="signin-card-title">${escHtml(title)}</span>${leave ? `<button type="button" class="hint-x signin-card-x" data-act="leave" title="${escHtml(leave)}" aria-label="${escHtml(leave)}">${UI_ICONS.close}</button>` : ''}</div><div class="signin-card-body">${bodyHtml}</div>`;
+    // WHAT A PERSON HAS IN THEIR HANDS THERE STANDS (主开发 r19169): each word of the hub draws the card, also one that says nothing new (a phone's page that comes back from the sign-in tab hears where it stands a moment
+    // after the code was pasted). The same picture of the same sign-in is left alone; another one takes the code with it, for as long as it is that sign-in's: a code belongs to its own link
+    const run = (this._signin && this._signin.id) || null, same = !!this._drawn && this._drawn.run === run;
+    if (same && this._drawn.html === html) { if (!this._raw) this._placeRaw(raw); return; }   // (the raw screen that could not be loaded is asked for again)
+    this._drawn = { run, html }; redrawn(el, '.signin-code-input', () => { el.innerHTML = html; }, same);
     this._placeRaw(raw);
     this._wire();
   }

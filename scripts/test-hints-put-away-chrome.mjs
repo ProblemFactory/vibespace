@@ -2,7 +2,8 @@
 // test-hints-put-away-chrome — THE HINTS BESIDE A CHAT'S BOX, PUT AWAY BY REAL PRESSES (row B-5e94, 主开发 r18767): a throwaway hub in a git worktree, a stand-in for `claude` behind the REAL chat-wrapper, stores with
 // what waits laid in before the start, and TWO pages of the hub: a desk at 1280 px and a phone at 390 px in Chinese.
 //   ① the open step of the agent's list: its ✕ on the phone takes it from the desk, and it stays away after a reload; what the agent writes next shows again; a turn that does not touch it makes it go by itself
-//   ② the sign-in card of a typed /login: its ✕ leaves it, and the keys are in the box
+//   ② the sign-in card of a typed /login: its ✕ leaves it, and the keys are in the box; a code pasted into it stands while the hub's words draw it anew, and what is typed next goes in at the caret (主开发 r19169; the hub's words
+//      are made up here, no sign-in is begun)
 //   ③ the damaged list: its ✕ in one conversation takes the line from every one, on both pages (after the hub alone starts anew, over a damaged file; the open step stays away over that start)
 //   ④ a notice nobody can place: whose words it is, and «Put away»: gone from both pages and from the file
 //   ⑤ what waits from before a clear: its ✕, a reload; and once that conversation was opened, a reload
@@ -141,7 +142,13 @@ try {
   await desk.types(L, 'and the weather?'); await turned(L, 3); const o1 = await desk.gone(L, STEP), o2 = await phone.gone(L, STEP); await phone.load(); await phone.opens(L); const o3 = await phone.knows(L); ok(o1 && o2 && o3 && await phone.says(L, STEP) === '', 'the next turn does not touch it: it goes by itself on both pages, and does not come back with a reload', { o1, o2, o3 });
 
   console.log('② the sign-in card of a typed /login');
-  const CARD = '.chat-signin-host'; await desk.opens(S); await desk.types(S, '/login'); const c1 = await desk.sees(S, CARD), c2 = await desk.presses(S, CARD); await desk.shot('login-1280'); const left = await desk.press(desk.sel(S, CARD + X), { scroll: 'nearest' }), c3 = await desk.gone(S, CARD);
+  const CARD = '.chat-signin-host'; await desk.opens(S); await desk.types(S, '/login'); const c1 = await desk.sees(S, CARD), c2 = await desk.presses(S, CARD); await desk.shot('login-1280');
+  const CODE = desk.sel(S, CARD + ' .signin-code-input'), card = (js) => desk.evalJs(`(() => { const c = [...app.sessions.values()].find((v) => v && v.sessionId === ${J(S.wid)})._signInCard; ${js}; return true; })()`), hears = (more) => card(`c._apply(${J({ accountId: 'made-up', id: 'run-1', phase: 'url', rev: 1, startedAt: 1, url: 'https://claude.ai/made-up', ...more })})`);
+  const hands = () => desk.evalJs(`(() => { const b = document.querySelector(${J(CODE)}); return b && { value: b.value, keys: document.activeElement === b, at: b.selectionStart, same: b === window.__box }; })()`), is = (h, value, at, same) => !!h && h.value === value && h.keys && h.at === at && h.same === same;
+  await card("c._accountId = 'made-up'"); await hears({}); const into = await desk.press(CODE, { scroll: 'nearest' }); await desk.cdp('Input.insertText', { text: 'made#up' }); await desk.evalJs(`(window.__box = document.querySelector(${J(CODE)})).setSelectionRange(4, 4)`);
+  await hears({ phase: 'waiting-code', rev: 2 }); const h1 = await hands(); await hears({ phase: 'waiting-code', rev: 3, rawHint: 'unknown' }); const h2 = await hands(); await desk.cdp('Input.insertText', { text: '-X' }); const h3 = await hands(); await card('c._signin = null; c._accountId = null; c.redraw()');
+  ok(into === true && is(h1, 'made#up', 4, true) && is(h2, 'made#up', 4, false) && is(h3, 'made-X#up', 6, false), 'a code pasted into the card stands: the same box where the hub says nothing new, and in another picture the code, the keys and the caret, so what is typed next goes in there', { into, h1, h2, h3 });
+  const left = await desk.press(desk.sel(S, CARD + X), { scroll: 'nearest' }), c3 = await desk.gone(S, CARD);
   ok(c1 && c2.includes('Close') && left === true && c3 && await inBox(desk, S), 'the card opens beside the box; its ✕ leaves it, and the keys are in the box', { c1, c2, left, c3 });
   await desk.types(S, 'never mind'); ok(!!await turned(S, 1), 'and the conversation goes on as before', turnsOf(S.sid));
   await phone.opens(S); await phone.types(S, '/login'); await phone.sees(S, CARD); const b2 = await finger(S, CARD + X); await phone.shot('login-390-zh'); const left2 = await phone.press(phone.sel(S, CARD + X), { scroll: 'nearest' }); ok(fits(b2) && left2 === true && await phone.gone(S, CARD), 'on the phone as well, by a finger', b2);

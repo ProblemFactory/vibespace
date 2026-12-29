@@ -69,6 +69,7 @@ import { enterSubmits } from './chat-enter-keys.js';
 import { revealAccountKey } from './vault-reveal.js'; // lane vault-contents-window r2: Show key… through THIS page's reveal window (验证是你 first)
 import { hubRegistrationRow, draftLine } from './cli-registration-words.js'; // lane cli-2-1-308-records: the hub's claude is a build with no record table ⇒ the line + 「生成记录草稿」
 import { mintShowVerdict } from '../oat-mint-model.js'; // PURE (lane heavy3-flake-races): a late answer never repaints over a newer push
+import { redrawn } from './person-input.js';
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (the same one the chat and the tour show)
 import { rowActionsFold } from './row-fold-model.js'; // PURE (lane phone-roster-fold): which of a phone row's buttons stand inline, which fold into its «…»
 import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
@@ -1756,7 +1757,7 @@ export function installManageAgents(App, ctx = {}) {
     const render = (m) => {
       if (gone) return;
       if (m && mintShowVerdict(mint, m) !== 'show') return; // an older run's echo, or this run's late answer under a newer push
-      mint = m || null;
+      const ran = mint?.id; mint = m || null;
       const ph = mint?.phase || 'idle';
       box.dataset.phase = ph;
       let h = '';
@@ -1813,8 +1814,7 @@ export function installManageAgents(App, ctx = {}) {
           : escHtml(mint.error || t('The sign-in did not finish.'));
         h = `<div class="usage-warn oat-failed">${said}</div>` + startBtn(t('Retry'));
       }
-      const keep = body.querySelector('#oat-code')?.value || '';
-      box.innerHTML = h + rawToggle;
+      const code = redrawn(box, '#oat-code', () => { box.innerHTML = h + rawToggle; }, ran === mint?.id);   // (what was pasted there stands, the keys and the caret with it)
       const slot = box.querySelector('.oat-raw-host');
       if (slot) {
         if (!rawHostEl) rawHostEl = document.createElement('div');
@@ -1828,7 +1828,6 @@ export function installManageAgents(App, ctx = {}) {
       } else rawScr?.stop();
       const rawBtn = box.querySelector('#oat-raw');
       if (rawBtn) rawBtn.onclick = () => { rawOverride = !raw; render(mint); };
-      const code = box.querySelector('#oat-code'); if (code && keep) code.value = keep;
       const run = box.querySelector('#oat-run');
       if (run) run.onclick = async () => {
         run.disabled = true;
