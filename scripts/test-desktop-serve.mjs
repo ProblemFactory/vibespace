@@ -157,7 +157,7 @@ const MUT = mutantCopies('dserve', REPO);
 const quiet = { log() { }, warn() { }, error() { } };
 /** A machine keeper on a FAKE display: every fact answers, nothing is spawned (the facts carry no picture server,
  *  so a launch is refused by name before anything starts). */
-const fakeDisplay = { ...D, hostFacts: async () => ({ hostId: 'local', bins: {}, xpra: null }), binOnPath: () => null, pictureFile: (o) => D.pictureFile({ ...o, env: { TMPDIR: root } }) /* its own folder for a picture's file, never the shared /tmp */ };
+const fakeDisplay = { ...D, hostFacts: async () => ({ hostId: 'local', bins: {}, xpra: null }), binOnPath: () => null, pictureFile: (o) => D.pictureFile({ ...o, tmpBase: root }) /* its own folder for a picture's file, never the shared /tmp */ };
 let seq = 0;
 const machine = (extra = {}) => DS.install({ dataDir: path.join(root, `m${++seq}`), env: () => ({ PATH: '/usr/bin:/bin', HOME: root }), display: fakeDisplay, log: quiet, ...extra });
 

@@ -199,7 +199,7 @@ else {
       v.kill('SIGTERM'); await sleep(400);
       ok(!D.pidAlive(v.pid), 'x11vnc dies on SIGTERM');
       // the same server on a socket FILE — how an app's picture listens (RECIPES); the display stands, so this is also the keeper's move
-      const pf = await D.pictureFile({ id: 'da-x11vnc-leg', env: { TMPDIR: dir } });
+      const pf = await D.pictureFile({ id: 'da-x11vnc-leg', tmpBase: dir });
       ok(pf.ok === true && pf.via === 'tmpdir', 'a file for the picture, in the folder this run names', pf);
       const beside = await D.PICTURE_BESIDE['x-then-server']({ bins: { x11vnc: facts.bins.x11vnc }, sock: pf.path, authFile: auth, x11Env: (d) => D.x11Env(base, { display: d, authFile: auth }) }, a.display);
       const f = beside.child; kids.push(f);
@@ -211,7 +211,7 @@ else {
       ok(lf.tcp.length === 0 && lf.unix.includes(pf.path), `its processes listen on NO port, IPv4 or IPv6 (${JSON.stringify(lf)})`, lf);
       f.kill('SIGTERM'); await sleep(400);
       // CONTROL: `-localhost` beside a file — x11vnc then refuses the caller of its own file (why the switch goes with a port only)
-      const lpf = await D.pictureFile({ id: 'da-x11vnc-control', env: { TMPDIR: dir } });
+      const lpf = await D.pictureFile({ id: 'da-x11vnc-control', tmpBase: dir });
       const lc = await D.spawnDetached(facts.bins.x11vnc, ['-display', a.display, '-auth', auth, '-localhost', '-rfbport', '0', '-unixsock', lpf.path, '-forever', '-shared', '-nopw', '-quiet'], { env: D.withoutWayland(D.x11Env(base, { display: a.display, authFile: auth })), name: 'x11vnc' }).spawned;
       kids.push(lc);
       const lw = await D.waitForListen('rfb', lpf.path, { child: lc, deadlineMs: 4000 });
@@ -302,24 +302,30 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
   // (c2) the same question of a socket FILE (/proc/net/unix)
   const ufile = path.join(dir, 'own.sock');
   const usrv = net.createServer((c) => c.end('RFB 003.008\n')); await new Promise((r) => usrv.listen(ufile, r));
-  ok(gateOf(Number.isInteger(D.fileListenerInode(ufile))) && D.listenerHeldBy(ufile, [process.pid]) === process.pid && D.listenerHeldBy(ufile, [1, 999999]) === null, 'listenerHeldBy finds OUR pid holding the socket that listens at a file; a candidate set without it ⇒ null');
-  ok(D.fileListenerInode(ufile.slice(0, -1)) === null && D.fileListenerInode(`${ufile}x`) === null && D.fileListenerInode(path.basename(ufile)) === null, 'only the whole path is that file: a shorter one, a longer one and its last part alone ⇒ null');
+  ok(gateOf(D.fileListenerInodes(ufile).length === 1) && D.listenerHeldBy(ufile, [process.pid]) === process.pid && D.listenerHeldBy(ufile, [1, 999999]) === null, 'listenerHeldBy finds OUR pid holding the socket that listens at a file; a candidate set without it ⇒ null');
+  ok(verdictOf([ufile.slice(0, -1), `${ufile}x`, path.basename(ufile)].every((f) => D.fileListenerInodes(f).length === 0)), 'only the whole path is that file: a shorter one, a longer one and its last part alone ⇒ null');
   const caller = net.connect(ufile); await new Promise((r) => caller.once('data', r));
   ok(D.listenerHeldBy(ufile, [process.pid]) === process.pid, 'a caller\'s own end carries the same path in the table and is not taken for the listener');
   caller.destroy(); await new Promise((r) => usrv.close(r));
-  ok(D.fileListenerInode(ufile) === null && (await D.rfbBanner(ufile, 300)) === null, 'nobody listens any more ⇒ null, and the banner read answers null (no hang)');
+  ok(D.fileListenerInodes(ufile).length === 0 && (await D.rfbBanner(ufile, 300)) === null, 'nobody listens any more ⇒ null, and the banner read answers null (no hang)');
+  // two listeners of one path: a server whose file was taken away listens on, and another took the name — each is found, whatever the table's order
+  const two = path.join(dir, 'two.sock'), twoJs = path.join(dir, 'two.cjs'); fs.writeFileSync(twoJs, "require('net').createServer(() => { }).listen(process.argv[2], () => console.log('up')); setInterval(() => { }, 1000);\n");
+  const first = spawn(process.execPath, [twoJs, two], { stdio: ['ignore', 'pipe', 'ignore'] }); await new Promise((r) => { first.stdout.once('data', r); first.once('exit', r); });
+  fs.unlinkSync(two); const later = net.createServer(() => { }); await new Promise((r) => later.listen(two, r));
+  ok(D.fileListenerInodes(two).length === 2 && D.listenerHeldBy(two, [process.pid]) === process.pid && D.listenerHeldBy(two, [first.pid]) === first.pid && D.listenerHeldBy(two, [1]) === null, 'two listeners of one path (the first one\'s file was taken away): each is found by its own process', { rows: D.fileListenerInodes(two).length });
+  endChild(first); await new Promise((r) => later.close(r));
   // (c3) WHERE THE FILE IS PUT: made, verified, proven by a socket of our own; the next folder where one does not hold; by name where none does
   const base1 = path.join(dir, 'pf1'), base2 = path.join(dir, 'pf2'); fs.mkdirSync(base1); fs.mkdirSync(base2);
   const uid = process.getuid();
-  const p1 = await D.pictureFile({ id: 'da-one', env: { TMPDIR: base1 }, tmpBase: base2 });
+  const p1 = await D.pictureFile({ id: 'da-one', env: { TMPDIR: base2 }, tmpBase: base1 });
   ok(p1.ok === true && p1.path === path.join(base1, `vs-pic-${uid}`, 'da-one.sock') && (fs.statSync(path.dirname(p1.path)).mode & 0o777) === 0o700 && !fs.existsSync(p1.path), 'the first folder, made 0700; the proving socket went away with its file', p1);
   fs.mkdirSync(path.join(dir, 'planted')); const base3 = path.join(dir, 'pf3'); fs.mkdirSync(base3); fs.symlinkSync(path.join(dir, 'planted'), path.join(base3, `vs-pic-${uid}`));
-  const p2 = await D.pictureFile({ id: 'da-two', env: { TMPDIR: base3 }, tmpBase: base2 });
-  ok(p2.ok === true && p2.via === 'tmp' && p2.path.startsWith(`${base2}/`) && fs.readdirSync(path.join(dir, 'planted')).length === 0, 'a folder that is a planted link is passed over for the next one, and nothing was written through it', p2);
+  const p2 = await D.pictureFile({ id: 'da-two', env: { TMPDIR: base2 }, tmpBase: base3 });
+  ok(p2.ok === true && p2.via === 'tmpdir' && p2.path.startsWith(`${base2}/`) && fs.readdirSync(path.join(dir, 'planted')).length === 0, 'a folder that is a planted link is passed over for the next one, and nothing was written through it', p2);
   const p3 = await D.pictureFile({ id: 'da-three', env: { TMPDIR: base3 }, tmpBase: base3 });
   ok(p3.ok === false && verdictOf(/^no folder for the app's picture could be used — .*SYMLINK.* — put one of them right, then open the app again$/.test(p3.why)), 'no folder that holds ⇒ refused by name: which one, why, and what to do', p3);
   const left = path.join(base1, `vs-pic-${uid}`, 'da-four.sock'); await new Promise((r) => { const s = net.createServer(); s.listen(left, () => { const alias = `${left}.keep`; fs.linkSync(left, alias); s.close(() => { fs.renameSync(alias, left); r(); }); }); });
-  const p4 = await D.pictureFile({ id: 'da-four', env: { TMPDIR: base1 }, tmpBase: base2 });
+  const p4 = await D.pictureFile({ id: 'da-four', env: { TMPDIR: base2 }, tmpBase: base1 });
   ok(p4.ok === true && p4.path === left && !fs.existsSync(left), 'the file an earlier life of the same app left behind is taken away, and the name serves again', p4);
   // (d) the session census + marker + sample
   const marker = 'VIBESPACE_DESKTOP_APP=da-display-suite';
@@ -452,7 +458,7 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
     const parts = []; let xpraG = null;   // xpra leads a group and a session of its own: ended by the record made when the recipe hands it over
     const homeAuth = path.join(process.env.HOME || '', '.Xauthority');
     const homeAuthBefore = fs.existsSync(homeAuth) ? fs.statSync(homeAuth).mtimeMs : null;
-    const ctx = { bins, dir: adir, authFile, cookie: D.newCookie(), geometry: '1280x800', base, logFd, dpi: 144, freePort: () => { throw new Error('a port was asked for'); }, sock: (await D.pictureFile({ id: 'da-xpra-leg', env: { TMPDIR: dir } })).path, x11Env: (disp) => D.x11Env(base, { display: disp, authFile }), writeAuth: () => {}, onPart: (part, child, facts) => { if (part === 'x') xpraG = holdGroup(child); parts.push({ part, pid: child.pid, facts }); }, singleton: async () => null };
+    const ctx = { bins, dir: adir, authFile, cookie: D.newCookie(), geometry: '1280x800', base, logFd, dpi: 144, freePort: () => { throw new Error('a port was asked for'); }, sock: (await D.pictureFile({ id: 'da-xpra-leg', tmpBase: dir })).path, x11Env: (disp) => D.x11Env(base, { display: disp, authFile }), writeAuth: () => {}, onPart: (part, child, facts) => { if (part === 'x') xpraG = holdGroup(child); parts.push({ part, pid: child.pid, facts }); }, singleton: async () => null };
     let refused = null;
     try { await D.RECIPES['xpra-seamless']({ ...ctx, bins: { xpra: bins.xpra, xauth: null } }); } catch (e) { refused = e; }
     ok(gateOf(refused) && refused.code === 'exec-not-found' && verdictOf(/xauth/.test(refused.message)), 'without xauth the recipe refuses BY NAME before anything spawns');
@@ -557,7 +563,7 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
         const sdir = path.join(dir, `xpra-life-${tag}`); fs.mkdirSync(sdir, { recursive: true });
         const sAuth = path.join(sdir, 'Xauthority'); const sLog = fs.openSync(path.join(sdir, 'app.log'), 'a');
         const sparts = [];
-        const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), sock: (await D.pictureFile({ id: `da-life-${tag}`, env: { TMPDIR: dir } })).path, x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
+        const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), sock: (await D.pictureFile({ id: `da-life-${tag}`, tmpBase: dir })).path, x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
         let pid = null, u = null, xid = null;
         try {
           u = await mod.RECIPES['xpra-seamless'](sctx);
@@ -611,7 +617,7 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
       const standing = async (mod, tag) => {
         const sdir = path.join(dir, `xpra-size-${tag}`); fs.mkdirSync(sdir, { recursive: true });
         const sAuth = path.join(sdir, 'Xauthority'), sLog = fs.openSync(path.join(sdir, 'app.log'), 'a'), sparts = [];
-        const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), dpi: 96, sock: (await D.pictureFile({ id: `da-size-${tag}`, env: { TMPDIR: dir } })).path, x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
+        const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), dpi: 96, sock: (await D.pictureFile({ id: `da-size-${tag}`, tmpBase: dir })).path, x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
         let u = null, xid = null;
         try {
           u = await mod.RECIPES['xpra-seamless'](sctx);
@@ -817,7 +823,7 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
     const dims = async (env) => { const r = await run(facts.bins.xdpyinfo, [], env); const m = /dimensions:\s+(\d+)x(\d+)/.exec(r.stdout); return m ? `${m[1]}x${m[2]}` : 'n/a'; };
     for (const control of [false, true]) {
       const cookie = D.newCookie(); const auth = path.join(dir, `Xauthority-vnc-${control ? 'ctl' : 'real'}`); D.writeXauthority(auth, [{ display: '0', cookieHex: cookie }]);
-      const { path: sock } = await D.pictureFile({ id: `da-xvnc-${control ? 'ctl' : 'real'}`, env: { TMPDIR: dir } });
+      const { path: sock } = await D.pictureFile({ id: `da-xvnc-${control ? 'ctl' : 'real'}`, tmpBase: dir });
       const args = D.X_SERVER_ARGS.Xvnc({ authFile: auth, geometry: '1280x800', depth: 24, sock }).concat(control ? ['-AcceptSetDesktopSize=0'] : []);
       const env0 = D.x11Env(base, { display: ':0', authFile: auth });
       const { child, spawned } = D.spawnDetached(facts.bins.Xvnc, args, { env: env0, extraStdio: 'pipe', name: 'Xvnc' });

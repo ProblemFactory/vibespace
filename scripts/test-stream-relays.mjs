@@ -34,7 +34,7 @@ const { WebSocket } = require('ws');
 const fakeFile = path.join(scratch, 'stream-relay-fake.js');
 fs.writeFileSync(fakeFile, `'use strict';
 const calls = [];
-function bridgeOf(ctx) { return (a) => { calls.push({ id: a.id, port: a.port, viewerId: a.viewerId, netem: a.netem, shared: Object.keys(ctx).sort() }); ctx.stats.opened++; a.ws.send('fake-hello'); }; }
+function bridgeOf(ctx) { return (a) => { calls.push({ id: a.id, at: a.at, viewerId: a.viewerId, netem: a.netem, shared: Object.keys(ctx).sort() }); ctx.stats.opened++; a.ws.send('fake-hello'); }; }
 module.exports = { STREAM_KIND: 'fake', serverName: 'fake server', maxMessageBytes: 1024, netem: false, bridgeOf, calls };
 `);
 const REG = path.join(repo, 'src/server/stream-relays.js');
@@ -69,7 +69,7 @@ async function drive(dsMod, kind) {
 const FAKE = require(fakeFile);
 const r1 = await drive(DS, 'fake');
 const c = FAKE.calls[0] || {};
-ok(r1.out.msg === 'fake-hello' && c.id === 'fk1' && c.port === 5999 && c.viewerId === 'v1', `PROOF: a live upgrade for the fake kind lands in ITS relay through the real bridge (${JSON.stringify(r1.out)}, ${c.id}/${c.port}/${c.viewerId})`);
+ok(r1.out.msg === 'fake-hello' && c.id === 'fk1' && c.at === 5999 && c.viewerId === 'v1', `PROOF: a live upgrade for the fake kind lands in ITS relay through the real bridge (${JSON.stringify(r1.out)}, ${c.id}/${c.at}/${c.viewerId})`);
 ok(gateOf(['takeSeat', 'seatState', 'stats', 'closeOversize', 'lastClose', 'KA', 'onInput'].every((k) => (c.shared || []).includes(k))) && r1.stats.opened === 1, 'the relay is handed the ONE bridge\'s shared state (seats, stats, the named closes, the keepalive) — it owns none of its own');
 ok(c.netem === null, 'a relay that declares no netem gets none (the dev-only knob is a declared cell)');
 const r2 = await drive(DS, 'nope');

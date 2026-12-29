@@ -106,8 +106,8 @@ function recordKey(o) {
 
 class VncManager {
   /** `display` / `port` / `xvncBin` default to the env / PATH (server.js passes none; the suites pass stand-ins). */
-  constructor({ dataDir, stopOnShutdown = false, display = VNC_DISPLAY, port = VNC_PORT, xvncBin = null, storeWriter = null, xFilesRoot = XL.X_ROOT, env = process.env }) {
-    this._dataDir = dataDir; this._env = env;   // the folders its file may lie in are named by the environment (sock-path.js pictureRungs)
+  constructor({ dataDir, stopOnShutdown = false, display = VNC_DISPLAY, port = VNC_PORT, xvncBin = null, storeWriter = null, xFilesRoot = XL.X_ROOT, tmpBase = undefined }) {
+    this._dataDir = dataDir; this._tmpBase = tmpBase;   // in place of /tmp, for the file it listens at (sock-path.js pictureRungs; a suite's)
     this._fileId = `desktop-${PA.rootHash(`${path.resolve(dataDir)}:${port}`)}`;   // one Desktop a data folder and configured port (the record's own key): this hub's next life finds the file by its name, another hub's never
     this._xFilesRoot = xFilesRoot;   // r7311 (lane bl-windows): where the X server's socket + lock live (X's own folder; a suite's scratch folder)
     this.afterStop = null;           // r7311: the judgement of the stopped Xvnc's own files (a promise; a suite awaits it)
@@ -140,7 +140,7 @@ class VncManager {
   /** Where it answers NOW: this hub's own file — the recorded one, then its name in each folder it may lie in (a record that never landed,
    *  or one an older release wrote over) —, else the port; null = nowhere. A folder without the file answers at once. */
   async _look() {
-    const files = [this._sock, ...PA.pictureRungs({ id: this._fileId, tmpdir: this._env.TMPDIR, xdgRuntimeDir: this._env.XDG_RUNTIME_DIR, dataDir: this._dataDir, uid: typeof process.getuid === 'function' ? process.getuid() : null, platform: process.platform }).rungs.map((r) => r.path)];
+    const files = [this._sock, ...PA.pictureRungs({ id: this._fileId, tmpBase: this._tmpBase, tmpdir: process.env.TMPDIR, xdgRuntimeDir: process.env.XDG_RUNTIME_DIR, dataDir: this._dataDir, uid: typeof process.getuid === 'function' ? process.getuid() : null, platform: process.platform }).rungs.map((r) => r.path)];
     for (const f of new Set(files.filter(Boolean))) if (await portListening(f)) { this._sock = f; return (this._at = f); }
     return (this._at = (await portListening(this.port)) ? this.port : null);
   }
@@ -181,7 +181,7 @@ class VncManager {
     const found = await this._findXvnc({ fresh: true });
     if (!found.path) throw new Error(found.known ? 'no VNC server installed (Xtigervnc/Xvnc not on PATH)' : 'could not check whether a VNC server is installed — the lookup got no answer in time; try again');
     const xvnc = found.path;
-    const pf = await require('./desktop-display.js').pictureFile({ id: this._fileId, env: this._env, dataDir: this._dataDir });
+    const pf = await require('./desktop-display.js').pictureFile({ id: this._fileId, dataDir: this._dataDir, tmpBase: this._tmpBase });
     if (!pf.ok) throw new Error(pf.why);
     this._sock = pf.path;
     // the flags' reasons (-localhost, SecurityTypes None, -UseBlacklist 0) live on _spawnX

@@ -126,7 +126,7 @@ async function leg(label, dm, { hubBefore }) {
   neuter = hubBefore; neutered = 0;
   const hostId = 'dev-' + label;
   const hosts = { get: (h) => (h === hostId ? { id: h } : null), isLocal: () => false, deviceBounded: async (h) => { if (h !== hostId) throw new Error('unknown'); return dm; } };
-  const acc = ACC.create({ hosts, install: false, log: quiet, env: () => ({ TMPDIR: work }) });
+  const acc = ACC.create({ hosts, install: false, log: quiet, tmpBase: work });
   const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: vncPort, hostId }), forwardPicture: (h, p) => acc.forwardPicture(h, p), log: quiet });
   const srv = http.createServer((q, r) => { r.writeHead(404); r.end(); });
   srv.on('upgrade', (req, sock, head) => { const id = S.upgradeId(new URL(req.url, 'http://x').pathname); if (!id) { sock.destroy(); return; } bridge.handleUpgrade(req, sock, head, id); });

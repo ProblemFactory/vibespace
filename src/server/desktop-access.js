@@ -109,7 +109,7 @@ const INSTALL_LOG_NAME = `~/.vibespace/${SLOT.INSTALL_FILES.log}`; // how a mess
  * @param hosts   HostManager (deviceBounded / get / isLocal) or null (local only)
  * @param local   () => THIS machine's desktop-serve handle (the hub keeper's `machine`)
  */
-function create({ hosts = null, local = null, env = () => process.env, log = console, install = true, connectMs = 8000, installMs = 15 * 60 * 1000, holdMs = 60 * 60 * 1000, pollMs = 15000, vncPort = D.VNC_NATIVE.port, probeMs = 3000, audit = null, installedStore = null, helloListMs = 3000, rdpSetup = null, integrations = null, dataDir = null, broadcast = null, writer = null, readMarks = null, marksPace = null, marksBoundMs = null } = {}) {
+function create({ hosts = null, local = null, env = () => process.env, tmpBase = undefined /* the hub's ends of the pictures' roads: in place of /tmp (sock-path.js pictureRungs; a suite's) */, log = console, install = true, connectMs = 8000, installMs = 15 * 60 * 1000, holdMs = 60 * 60 * 1000, pollMs = 15000, vncPort = D.VNC_NATIVE.port, probeMs = 3000, audit = null, installedStore = null, helloListMs = 3000, rdpSetup = null, integrations = null, dataDir = null, broadcast = null, writer = null, readMarks = null, marksPace = null, marksBoundMs = null } = {}) {
   const forwards = new Map(); // `${hostId}:${remotePort}` (a port at this end) or `${hostId}/<app or port>` (a file) → { server, sockets, localPort, at, hostId, remotePort, app, refs }
   const opening = new Map();  // key → the in-flight listen (a concurrent second caller joins it)
   const installs = new Map(); // machine key → { since, running } — THIS hub's follower; the machine's own slot is its pidfile (installState)
@@ -213,7 +213,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
         sock.on('end', () => { try { h.close(); } catch { /* gone */ } try { sock.destroy(); } catch { /* gone */ } });
       });
       // the file's name is this hub's own (its data folder) and that place's: the hub's next life finds a file it left, another hub never
-      const pf = file ? await D.pictureFile({ id: `far-${crypto.createHash('sha1').update(`${dataDir || ''}\n${key}`).digest('hex').slice(0, 16)}`, env: env(), dataDir: dataDir || '' }) : null;
+      const pf = file ? await D.pictureFile({ id: `far-${crypto.createHash('sha1').update(`${dataDir || ''}\n${key}`).digest('hex').slice(0, 16)}`, env: env(), dataDir: dataDir || '', tmpBase }) : null;
       if (pf && !pf.ok) throw named('no_picture_file', pf.why);
       await new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -221,7 +221,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
       });
       const localPort = pf ? null : server.address().port, at = pf ? pf.path : localPort;
       forwards.set(key, { server, sockets, localPort, at, hostId, remotePort, app, refs: 1 });
-      log.log?.(`[desktop] picture forward: ${PA.wordsOf(at)} → ${hostId}:${app === null ? remotePort : app}`);
+      log.log?.(`[desktop] picture forward: ${PA.addressOf(at)} → ${hostId}:${app === null ? remotePort : app}`);
       return { localPort, at, close: () => closeForward(key) };
     })();
     opening.set(key, p.catch(() => { }));

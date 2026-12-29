@@ -191,11 +191,13 @@ function bridgeOf(ctx) {
     let gate = null, signInAsked = false;
     const openTcp = () => {
       if (sock || cutDone || ws.readyState !== 1) return;
+      // a picture may have moved onto its file while this viewer was blocked (src/desktop-serve.js movePicture): this computer's is asked again
+      { const t = resolveTargetSafe(id); if (t && (!t.hostId || t.hostId === 'local') && (t.sock || t.port)) at = t.sock || t.port; }
       let creds = null;
       if (signIn && !signInAsked) { signInAsked = true; try { creds = signIn.take(); } catch (e) { log.warn?.(`[desktop-stream] ${id}: the remembered sign-in could not be read — ${(e && e.code) || 'error'}`); } }
       const mine = sock = net.connect(PA.netOf(at));
       sock.setNoDelay(true); // a key's release no longer waits ~40 ms behind its press for the delayed ACK (Nagle)
-      log.log?.(`[desktop-stream] ${id}: bridge opened → ${PA.wordsOf(at)}${viewerId ? ` (viewer ${viewerId})` : ''}`);
+      log.log?.(`[desktop-stream] ${id}: bridge opened → ${PA.addressOf(at)}${viewerId ? ` (viewer ${viewerId})` : ''}`);
       if (creds) {
         const kind = creds.auth;
         gate = RS.signInGate(creds, {

@@ -42,7 +42,7 @@ const kids = [];
 const sleeper = () => { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); kids.push(c); return c; };
 const DISPLAY = {
   ...D, xFilesRoot: SCR,
-  pictureFile: (o) => D.pictureFile({ ...o, env: { TMPDIR: SCR } }),   // its own folder for a picture's file, never the shared /tmp
+  pictureFile: (o) => D.pictureFile({ ...o, tmpBase: SCR }),   // its own folder for a picture's file, never the shared /tmp
   hostFacts: async () => ({ hostId: null, bins: { fakex: '/bin/true' }, xpra: null, browsers: {}, office: { exec: null, path: null, program: null, confinement: null, modules: null }, at: Date.now() }),
   RECIPES: Object.freeze({ 'fake-x': async (ctx) => { const c = await D.spawnDetached('sleep', ['600'], { env: ctx.base, logFd: ctx.logFd, name: 'fake-x' }).spawned; kids.push(c); ctx.onPart('x', c, { display: SCREEN, port: 1, alsoServer: true }); return { display: SCREEN, port: 1, shared: false, wm: false }; } }),
   waitForListen: async () => ({ ok: true }), listenerHeldBy: () => true, enumerateWindows: async () => ({ ok: true, why: null, windows: [] }),

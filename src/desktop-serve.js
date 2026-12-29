@@ -502,7 +502,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const b = rec.backend ? M.backendById(rec.backend, backends) : null;
     // `stream` / `wired` / `fitMode` / `caps` (the capability cells — the client reads these, never a rung id) are the rung's TABLE facts laid over the record in the VIEW (the stored record keeps facts only)
     const fp = M.fitPolicyOf(rec, backends);
-    return { ...rec, ...(rec.sock ? { sock: true } : rec.port && M.capsOf(rec, backends).ownsDisplay ? { pictureOnPort: true } : {}) /* `sock`: THAT there is a file, never which; `pictureOnPort`: opened again, it would have one */, pids: { ...rec.pids }, starts: { ...rec.starts }, stream: b ? b.stream : null, wired: b ? b.wired !== false : null, fitMode: fp ? fp.mode : null, fitBy: fp ? fp.by : null, caps: M.capsOf(rec, backends), fb: rec.fb ? { ...rec.fb } : null, fit: rec.fit ? { ...rec.fit } : null };
+    return { ...rec, ...(rec.sock ? { sock: true } : rec.port && !rec.pictureStays && M.capsOf(rec, backends).ownsDisplay ? { pictureOnPort: true } : {}) /* `sock`: THAT there is a file, never which; `pictureOnPort`: opened again, it would have one (`pictureStays`: it would not, this start's try said) */, pids: { ...rec.pids }, starts: { ...rec.starts }, stream: b ? b.stream : null, wired: b ? b.wired !== false : null, fitMode: fp ? fp.mode : null, fitBy: fp ? fp.by : null, caps: M.capsOf(rec, backends), fb: rec.fb ? { ...rec.fb } : null, fit: rec.fit ? { ...rec.fit } : null };
   }
   const view = (rec) => (typeof H.view === 'function' ? H.view(rec) : machineView(rec));
   function commit(act = false) { save(act); try { H.onCommit?.(); } catch (e) { log.warn?.(`[desktop] commit hook failed: ${e.message}`); } }
@@ -1342,7 +1342,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         const pf = await display.pictureFile({ id, env: base, dataDir });
         if (gone()) return;
         if (!pf.ok) { await failed(pf.why); return; }
-        sock = pf.path;
+        sock = rec.sock = pf.path;   // on the record before anything starts: a server that dies before it is recorded leaves no file behind
+        commit();
       }
       const ctx = {
         bins: f.bins, dir, authFile, cookie, geometry: bornGeometry(rec), base, logFd, dpi: rec.dpi || 96, sock,
@@ -1466,7 +1467,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         // session (an Xvnc shim's real listener is its child).
         const serverPid = rec.pids.server || rec.pids.x;
         const holder = display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }));
-        if (!holder) { await failed(`${PA.wordsOf(at)} answered ${rec.probe === 'http' ? 'HTTP' : 'an RFB banner'} but the socket is not held by the picture server (pid ${serverPid}) — ${up.sock ? 'its file' : 'the port'} was taken by another process; nothing was recorded as ready`); return; }
+        if (!holder) { await failed(`${PA.addressOf(at)} answered ${rec.probe === 'http' ? 'HTTP' : 'an RFB banner'} but the socket is not held by the picture server (pid ${serverPid}) — ${up.sock ? 'its file' : 'the port'} was taken by another process; nothing was recorded as ready`); return; }
       }
       if (gone()) return;
       // THE ADOPTABLE RECORD LANDS BEFORE «READY» (主开发 2026-11-20 04:59Z, list line 117's must — test-desktop-app-keeper §3 kills the
@@ -1481,7 +1482,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (!(await landedForReady(id))) return;
       rec.state = M.transition(rec.state, 'server-listening') || rec.state;
       rec.readyAt = now();
-      log.log?.(`[desktop] ${id} ready on ${rec.display} via ${rec.backend}/${rec.via} (${rec.recipe}) at ${PA.wordsOf(at)}${rec.fallbackWhy ? ` (${rec.fallbackWhy})` : ''}`);
+      log.log?.(`[desktop] ${id} ready on ${rec.display} via ${rec.backend}/${rec.via} (${rec.recipe}) at ${PA.addressOf(at)}${rec.fallbackWhy ? ` (${rec.fallbackWhy})` : ''}`);
       commit();
       if (!M.isDisplayForBrowser(rec)) armFirstFit(id); // P8-2 x4: the app's window may map seconds after ready (GTK ~1-2 s) — fitted the moment it exists
     } catch (e) {
@@ -2130,13 +2131,14 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   /** A picture that listens on a port, moved onto its file UNDER the running app — only where the picture server is a program beside
    *  the display (display.PICTURE_BESIDE). The new one first: started, answering, proven ours, recorded, the record ON DISK; then the
    *  old one is ended. So the app has a picture at every instant, and a hub that dies in between adopts the one its record names (a
-   *  second server it never recorded carries the app's marker and goes with it). What fails leaves the old one, said. → moved? */
+   *  second server it never recorded carries the app's marker and goes with it). The old one stands on the record (`former`) until it
+   *  is gone. What fails leaves the old one, said, and the view no longer says that opening the app again would help. → moved? */
   async function movePicture(rec, f) {
     const id = rec.id, old = { pid: rec.pids.server, start: rec.starts.server, at: rec.port };
     const lost = () => rec.state !== 'ready' || stopping.has(id);
     const pf = await display.pictureFile({ id, env: env(), dataDir });
     if (lost()) return false;
-    if (!pf.ok) { log.warn?.(`[desktop] ${id}: its picture stays on ${PA.wordsOf(old.at)}: ${pf.why}`); return false; }
+    if (!pf.ok) return pictureStays(rec, pf.why);
     const dir = path.join(logRoot, id), authFile = path.join(dir, 'Xauthority'), base = { ...env(), [SESSION_ENV]: id };
     const logTo = await fs.promises.open(path.join(dir, 'app.log'), 'a');
     let child;
@@ -2147,18 +2149,37 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (lost() || !ours) {
       await signalVerified(rec, 'a second picture server', [child.pid], child.pid);
       try { await fs.promises.unlink(pf.path); } catch { /* it never listened, or took its file along */ }
-      if (!lost()) log.warn?.(`[desktop] ${id}: its picture stays on ${PA.wordsOf(old.at)}: ${w.why || 'the file is not held by the server started for it'}`);
-      return false;
+      return lost() ? false : pictureStays(rec, w.why || 'the file is not held by the server started for it');
     }
     children.set(id, { x: null, wm: null, app: null, ...(children.get(id) || {}), server: child });
     rec.pids.server = child.pid; rec.starts.server = display.procStart(child.pid);
     rec.sock = pf.path; rec.port = null;
+    if (old.pid) rec.former = { pid: old.pid, start: old.start };
     child.once('exit', (code, signal) => onPartExit(id, 'server', code, signal));
     commit();
-    if (!(await landedForReady(id))) return true;   // it ended meanwhile: its teardown has every part, the old server by the marker it carries
-    if (old.pid && display.sameProcess(old.pid, old.start)) await signalVerified(rec, 'its former picture server', [old.pid, ...display.sessionMembers(old.pid, { fresh: true }).filter((p) => p !== old.pid)], old.pid);
-    log.log?.(`[desktop] ${id}: its picture moved from ${PA.wordsOf(old.at)} to ${PA.wordsOf(rec.sock)}, the app went on`);
+    await endFormer(rec);
+    log.log?.(`[desktop] ${id}: its picture moved from ${PA.addressOf(old.at)} to ${PA.addressOf(rec.sock)}, the app went on`);
     return true;
+  }
+  /** Its picture stays where it is, and why: said in the journal, and `pictureStays` on the record — opened again, the app would meet the
+   *  same fault, so nobody is told to close it (each start tries anew). */
+  function pictureStays(rec, why) {
+    rec.pictureStays = true; commit();
+    log.warn?.(`[desktop] ${rec.id}: its picture stays on ${PA.addressOf(rec.sock || rec.port)}: ${why}`);
+    return false;
+  }
+  /** The server a move replaced is ended once the record ON DISK names the new one. A Stop that the app refused, or a hub that ended in
+   *  between, leaves it standing with the app: the tick asks again until it is gone. */
+  const formerEnds = new Set();
+  async function endFormer(rec) {
+    const o = rec.former;
+    if (!o || formerEnds.has(rec.id)) return;
+    formerEnds.add(rec.id);
+    try {
+      if (!(await landedForReady(rec.id)) || rec.former !== o) return;   // a Stop has it: the teardown ends every part, the old server by the marker it carries
+      if (display.sameProcess(o.pid, o.start) && !(await signalVerified(rec, 'its former picture server', [o.pid, ...display.sessionMembers(o.pid, { fresh: true }).filter((p) => p !== o.pid)], o.pid))) return;
+      delete rec.former; commit();
+    } finally { formerEnds.delete(rec.id); }
   }
   async function adoptAll() {
     // THE ADOPTION JUDGES ONLY WHAT THE PREVIOUS LIFE LEFT (主开发 2026-11-20 04:33Z): its list is taken HERE, before its first await —
@@ -2186,15 +2207,17 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       let portOk = at ? await display.portAnswers(rec.probe || 'rfb', at, 1500) : false;
       if (portOk && own && alive.server) {
         const serverPid = rec.pids.server || rec.pids.x;
-        if (!display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }))) { portOk = false; rec.lastError = rec.lastError || `${PA.wordsOf(at)} answers but is not held by the recorded picture server (pid ${serverPid})`; }
+        if (!display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }))) { portOk = false; rec.lastError = rec.lastError || `${PA.addressOf(at)} answers but is not held by the recorded picture server (pid ${serverPid})`; }
       }
       const verdict = M.adoptVerdict(rec, alive, portOk);
       if (!verdict) continue;
       if (verdict.state === 'ready') {
         rec.state = 'ready'; rec.adoptedAt = now();
-        log.log?.(`[desktop] adopted ${rec.id} on ${rec.display} at ${PA.wordsOf(at)} (pid ${rec.pids.app})`);
-        if (own && !rec.sock && !rec.picturePort && typeof display.PICTURE_BESIDE?.[rec.recipe] === 'function') {
-          const p = movePicture(rec, f).catch((e) => log.warn?.(`[desktop] ${rec.id}: its picture could not be moved to its file, it stays where it is (${(e && e.message) || e})`));
+        log.log?.(`[desktop] adopted ${rec.id} on ${rec.display} at ${PA.addressOf(at)} (pid ${rec.pids.app})`);
+        if (own && !rec.sock && typeof display.pictureFile === 'function') {
+          delete rec.pictureStays;
+          const moves = !rec.picturePort && typeof display.PICTURE_BESIDE?.[rec.recipe] === 'function';
+          const p = (moves ? movePicture(rec, f) : display.pictureFile({ id: rec.id, env: env(), dataDir }).then((pf) => pf.ok || pictureStays(rec, pf.why))).catch((e) => pictureStays(rec, `the try failed (${(e && e.code) || (e && e.name) || 'error'})`));
           inflight.set(rec.id, p);   // a Stop waits for it, as for a bring-up
           p.finally(() => { if (inflight.get(rec.id) === p) inflight.delete(rec.id); }).catch(() => { });
         }
@@ -2258,6 +2281,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         // x5 LOW-2: while a BLOCKED pane exists on the xpra rung, the record keeps the app's own title fresh (rate-limited)
         H.readyTick?.(rec, t);
         drainNotes(rec); // lane app-display-notify-sink: the watch's fallback
+        if (rec.former && !inflight.has(rec.id)) endFormer(rec).catch((e) => log.warn?.(`[desktop] ${rec.id}: its former picture server could not be ended (${(e && e.code) || (e && e.name) || 'error'})`));
       }
       if (due.includes(rec.id)) {
         // rule 5: the whole session set, never one pid — rule 10: plus what left it

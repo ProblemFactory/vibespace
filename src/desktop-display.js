@@ -496,7 +496,7 @@ async function waitForRfb(at, { deadlineMs = 10000, child = null, now = Date.now
     if (b && /^RFB /.test(b)) return { ok: true, banner: b.trim(), why: null };
     await new Promise((r) => setTimeout(r, stepMs));
   }
-  return { ok: false, banner: null, why: `picture server did not answer on ${PA.wordsOf(at)} within ${deadlineMs} ms${PA.isFileAt(at) ? FILE_ADVICE : ''}` };
+  return { ok: false, banner: null, why: `picture server did not answer on ${PA.addressOf(at)} within ${deadlineMs} ms${PA.isFileAt(at) ? FILE_ADVICE : ''}` };
 }
 
 /** ONE HTTP GET against a picture's address — resolves the status code, or
@@ -525,7 +525,7 @@ async function waitForHttp(at, { deadlineMs = 10000, child = null, now = Date.no
     if (st) return { ok: true, banner: `HTTP ${st}`, why: null };
     await new Promise((r) => setTimeout(r, stepMs));
   }
-  return { ok: false, banner: null, why: `picture server did not answer HTTP on ${PA.wordsOf(at)} within ${deadlineMs} ms${PA.isFileAt(at) ? FILE_ADVICE : ''}` };
+  return { ok: false, banner: null, why: `picture server did not answer HTTP on ${PA.addressOf(at)} within ${deadlineMs} ms${PA.isFileAt(at) ? FILE_ADVICE : ''}` };
 }
 /** The LISTEN probe of a rung's own kind: 'rfb' = the banner read, 'http' =
  *  xpra's GET /. A recipe says which (`probe`), the keeper never spells it. */
@@ -577,28 +577,30 @@ function pidHoldsInode(pid, inode, { procRoot = '/proc' } = {}) {
   }
   return false;
 }
-/** The inode of the socket that LISTENS at a file's path, from /proc/net/unix
+/** The inodes of the sockets that LISTEN at a file's path, from /proc/net/unix
  *  (its flags word 00010000 = it listens; the path is the kernel's, as bound).
- *  Two rows of one path (a server that took a dead one's name): the last. */
-function fileListenerInode(file, { procRoot = '/proc' } = {}) {
+ *  More than one: a server whose file was taken away listens on, out of reach,
+ *  beside the one that has the name now — the table's order says nothing about
+ *  which, so the question is whether OUR server holds any of them. */
+function fileListenerInodes(file, { procRoot = '/proc' } = {}) {
   let text = '';
-  try { text = fs.readFileSync(`${procRoot}/net/unix`, 'utf8'); } catch { return null; }
-  let last = null;
+  try { text = fs.readFileSync(`${procRoot}/net/unix`, 'utf8'); } catch { return []; }
+  const all = [];
   for (const line of text.split('\n')) {
     if (!line.endsWith(file)) continue;
     const f = line.trim().split(/\s+/);
-    if (f.length === 8 && f[3] === '00010000' && f[7] === file && Number.isInteger(Number(f[6]))) last = Number(f[6]);
+    if (f.length === 8 && f[3] === '00010000' && f[7] === file && Number.isInteger(Number(f[6]))) all.push(Number(f[6]));
   }
-  return last;
+  return all;
 }
 /** Which of `pids` holds the LISTEN socket of a picture's address — that pid, or
  *  null when none of them does (nobody listens, or a STRANGER does). The
  *  caller hands it the picture server's whole SESSION (an Xvnc shim's real
  *  x11vnc is its child), never the box's process table. */
 function listenerHeldBy(at, pids, opts = {}) {
-  const inode = PA.isFileAt(at) ? fileListenerInode(at, opts) : listenerInode(at, opts);
-  if (inode == null) return null;
-  for (const pid of pids || []) if (pidHoldsInode(pid, inode, opts)) return pid;
+  const inodes = PA.isFileAt(at) ? fileListenerInodes(at, opts) : [listenerInode(at, opts)].filter((i) => i != null);
+  if (!inodes.length) return null;
+  for (const pid of pids || []) if (inodes.some((inode) => pidHoldsInode(pid, inode, opts))) return pid;
   return null;
 }
 
@@ -1744,7 +1746,7 @@ module.exports = {
   assertLocal, binOnPath, landMounts, resetBinMemo, forgetBin, assertExecutable, PROBE_BINS, probeBinsOf, BROWSER_BINS, browserConfinement, profileLockFact /* lane app-launch-singleton */, hostFacts, officeFacts, x11Env, NO_WAYLAND_DISPLAY, withoutWayland,
   newCookie, writeXauthority, xauthEntry, freePort, pictureFile, rfbBanner, waitForRfb, httpProbe, waitForHttp, waitForListen, portAnswers, LISTEN_PROBES,
   useStarter,   // B-91aa: the hub hands its starter (src/server/desktop-app-keeper.js)
-  listenerInode, fileListenerInode, pidHoldsInode, listenerHeldBy,
+  listenerInode, fileListenerInodes, pidHoldsInode, listenerHeldBy,
   spawnDetached, X_SERVER_ARGS, startXServer, startX11vnc, startWindowManager, startApp, applyXResources, waitForXftDpi, RECIPES, PICTURE_BESIDE, rdpBuildFacts, rdpTrustRun,
   XPRA_ARGS, XPRA_GEOMETRY_MAX, XPRA_BIND_REFUSALS, startXpra, xpraWwwDir, seamlessWindows, appWindowRow,
   numberStands, pidAlive, procStart, sameProcess, procSample,

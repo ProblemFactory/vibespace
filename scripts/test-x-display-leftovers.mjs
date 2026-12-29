@@ -298,7 +298,7 @@ try {
     const APP = path.join(bin, 'stand-in-app'); fs.writeFileSync(APP, '#!/bin/sh\nexec sleep 600\n', { mode: 0o755 });
     const display = {
       ...D, xFilesRoot: R,
-      pictureFile: (o) => D.pictureFile({ ...o, env: { TMPDIR: root } }),   // its own folder for a picture's file, never the shared /tmp
+      pictureFile: (o) => D.pictureFile({ ...o, tmpBase: root }),   // its own folder for a picture's file, never the shared /tmp
       hostFacts: async () => ({ hostId: null, bins: { fakex: '/bin/true' }, xpra: null, browsers: {}, office: { exec: null, path: null, program: null, confinement: null, modules: null }, at: Date.now() }),
       RECIPES: Object.freeze({
         'fake-x': async (ctx) => {
@@ -371,7 +371,7 @@ try {
       // the Desktop's server binary: a wrapper that hands the stand-in its root and mode as its first words (vnc.js spawns it with a service env)
       const BINW = path.join(root, `desktop-server-${tag}`);
       fs.writeFileSync(BINW, `#!/bin/sh\nexec '${process.execPath}' '${STAND_IN}' --root '${R}' --mode keep "$@"\n`, { mode: 0o755 });
-      const v = new VncManager({ dataDir, display: ':41', port, xvncBin: BINW, stopOnShutdown: true, xFilesRoot: R, storeWriter: { dirty: () => {} }, env: { TMPDIR: root } });
+      const v = new VncManager({ dataDir, display: ':41', port, xvncBin: BINW, stopOnShutdown: true, xFilesRoot: R, storeWriter: { dirty: () => {} }, tmpBase: root });
       v._startSession = async () => null;   // no desktop session program: the leg is the X server's end alone
       let started = null; try { started = await v.ensureRunning(); } catch (e) { started = { error: e.message }; }
       const premise = exists(sockOf(41)) && exists(lockOf(41)), file = { at: v.at(), stood: exists(String(v.at())) };

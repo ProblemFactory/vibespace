@@ -260,7 +260,7 @@ if (!facts.bins.Xvfb || !facts.bins.x11vnc) { skip(`Xvfb (${!!facts.bins.Xvfb}) 
 if (!APP) { skip('none of xmessage/xterm/xlogo on PATH — no X application to launch'); console.log(`\nALL PASS (0, ${skipped} skipped)`); process.exit(0); }
 const [appName, appBin] = APP;
 const appArgs = appName === 'xmessage' ? ['-geometry', '400x200+10+10', 'vibespace desktop-app keeper'] : appName === 'xterm' ? ['-geometry', '80x24', '-T', 'vs-keeper'] : [];
-const baseEnv = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: root /* its pictures' files, never the shared /tmp */, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || 'wayland-0', XDG_SESSION_TYPE: 'wayland' });
+const baseEnv = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || 'wayland-0', XDG_SESSION_TYPE: 'wayland' });
 /** a keeper of `Kmod` (the real module, or a mutant() copy of it) with this suite's own defaults; mk = the real one */
 const mkOf = (Kmod, name, extra = {}) => {
   const dataDir = path.join(root, name); fs.mkdirSync(dataDir, { recursive: true });

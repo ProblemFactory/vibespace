@@ -104,10 +104,11 @@ await leg('⑨', async () => {
   // 主开发's read wf_3c7fc92a-819: a Stop pressed WHILE the record lands — the launch never starts the parts of an ended record
   const ENDED_A = "    if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening an app');\n    if (!M.isLiveState(rec.state) || stopping.has(id)) return view(rec);";
   ok(DSRC.split(ENDED_A).length === 2, 'control setup: the launch tests its record\'s state after the wait (found once)');
-  // B-34bc: bringUp's first await (the window's start environment) asks the same question before anything starts — the copy
-  // cuts BOTH, so this control still says what the launch's own check stops
+  // B-34bc: bringUp's first await (the window's start environment) asks the same question before anything starts, and so does its
+  // second (the picture's file) — the copy cuts them ALL, so this control still says what the launch's own check stops
+  const PIC_A = '        const pf = await display.pictureFile({ id, env: base, dataDir });\n        if (gone()) return;\n';
   const START_A = '      const start = await (display.appStartEnv || displayFacts.appStartEnv)(base, { bins: f.bins });\n      if (gone()) return;\n';
-  const MS = mutantCopies('alo-ended', repo).load('src/desktop-serve.js', anchored(anchored(DSRC, ENDED_A, "    if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening an app');\n    /* MUTANT: the state is not tested after the wait */", 'alo-no-ended-check'), START_A, '      const start = await (display.appStartEnv || displayFacts.appStartEnv)(base, { bins: f.bins });\n      /* MUTANT: nor after the start environment */\n', 'alo-no-ended-check'), 'alo-no-ended-check');
+  const MS = mutantCopies('alo-ended', repo).load('src/desktop-serve.js', anchored(anchored(anchored(DSRC, ENDED_A, "    if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening an app');\n    /* MUTANT: the state is not tested after the wait */", 'alo-no-ended-check'), START_A, '      const start = await (display.appStartEnv || displayFacts.appStartEnv)(base, { bins: f.bins });\n      /* MUTANT: nor after the start environment */\n', 'alo-no-ended-check'), PIC_A, PIC_A.replace('        if (gone()) return;\n', ''), 'alo-no-ended-check'), 'alo-no-ended-check');
   // each keeper its own record file, writer and count: side by side, so what must start nothing is watched for once (row B-7e49)
   const [r, x, sw, swx] = await Promise.all([run(DS, 'land-refused'), run(MX, 'land-cut'), run(DS, 'stop-during-wait', { stopDuringWait: true }), run(MS, 'stop-during-wait-red', { stopDuringWait: true })]);
   ok(r.err === 'desktop_apps_not_on_disk' && r.spawned === 0 && r.records === 0 && verdictOf(r.named.includes('desktop-apps.write')), '⑨ a launch whose record the writer has NOT landed is refused BY NAME — nothing spawned, the record removed (it went to the store writer, never written at the call)', r);

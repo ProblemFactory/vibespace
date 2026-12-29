@@ -539,7 +539,7 @@ function bridgeOf(ctx) {
     const openUpstream = (why) => {
       if (upstream || cutDone || ws.readyState !== 1) return;
       upstream = new WebSocketClient(PA.wsUrlOf(at), ['binary'], { perMessageDeflate: false, maxPayload: 64 * 1024 * 1024 });
-      log.log?.(`[desktop-stream] ${id}: bridge opened → ${PA.wordsOf(at)} (xpra)${viewerId ? ` (viewer ${viewerId})` : ''}${netem ? ` [netem rtt ${netem.rttMs} ms, ${netem.kbps || '∞'} kbps]` : ''}${why ? ` — ${why}` : ''}`);
+      log.log?.(`[desktop-stream] ${id}: bridge opened → ${PA.addressOf(at)} (xpra)${viewerId ? ` (viewer ${viewerId})` : ''}${netem ? ` [netem rtt ${netem.rttMs} ms, ${netem.kbps || '∞'} kbps]` : ''}${why ? ` — ${why}` : ''}`);
       upstream.on('message', (d, isBinary) => {
         const buf = isBinary ? d : Buffer.from(String(d));
         down += buf.length;

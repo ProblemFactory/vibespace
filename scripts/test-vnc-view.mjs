@@ -527,7 +527,7 @@ process.on('SIGTERM', () => { try { fs.unlinkSync(lock(n)); } catch {} process.e
   const net = req('net');
   // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   const started = [];
-  const mk = (M, port, display = ':7') => { const v = new M.VncManager({ dataDir, display, port, xvncBin: fake, env: { TMPDIR: xdir } }); v._startSession = () => null; return v; };
+  const mk = (M, port, display = ':7') => { const v = new M.VncManager({ dataDir, display, port, xvncBin: fake, tmpBase: xdir }); v._startSession = () => null; return v; };
   const locks = () => fs.readdirSync(xdir).filter((f) => /^\.X\d+-lock$/.test(f)).sort();
   try {
     // positive control: the preferred display free ⇒ it is the one taken (the historic name is kept when it can be)
@@ -726,7 +726,7 @@ console.log('\nspawn-env-census: the Desktop\'s Xvnc and its session never see t
   const runOnce = async (M, tag) => {
     fs.rmSync(saw, { force: true });
     const dataDir = scratch('vncenv-data-' + tag); fs.mkdirSync(dataDir, { recursive: true });
-    const v = new M.VncManager({ dataDir, display: ':57', port: await freePort(), xvncBin: path.join(xdir, 'fake-xserver'), stopOnShutdown: true, env: { TMPDIR: xdir } });
+    const v = new M.VncManager({ dataDir, display: ':57', port: await freePort(), xvncBin: path.join(xdir, 'fake-xserver'), stopOnShutdown: true, tmpBase: xdir });
     try { await v.ensureRunning(); } catch (e) { return { err: e.message }; }
     for (let i = 0; i < 100 && sawAll().length < 2; i++) await sleep(30);
     const all = sawAll();

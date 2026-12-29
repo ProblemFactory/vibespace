@@ -49,7 +49,7 @@ const fakeDisplay = {
       return { display: FAKE_DISPLAY, port: 1, shared: false, wm: false };
     },
   }),
-  pictureFile: (o) => D.pictureFile({ ...o, env: { TMPDIR: root } }),   // its own folder for a picture's file, never the shared /tmp
+  pictureFile: (o) => D.pictureFile({ ...o, tmpBase: root }),   // its own folder for a picture's file, never the shared /tmp
   waitForListen: async () => ({ ok: true }),
   listenerHeldBy: () => true,
   enumerateWindows: async () => ({ ok: true, why: null, windows: [] }),

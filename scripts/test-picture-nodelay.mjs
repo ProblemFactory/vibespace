@@ -47,7 +47,7 @@ async function run(A) {
   const handle = () => { const h = { onData: null, onClose: null, write: (b) => setImmediate(() => h.onData && h.onData(b)), close: () => { } }; return h; };
   const dm = { desktopServe: async () => ({}), tcpForward: async () => handle() }; // desktopServe: the forward asks for a desktop-capable handle
   const hosts = { get: (h) => (h === 'dev-x' ? { id: h } : null), isLocal: () => false, deviceBounded: async () => dm };
-  const acc = A.create({ hosts, install: false, log: quiet, env: () => ({ TMPDIR: ROOT }) });
+  const acc = A.create({ hosts, install: false, log: quiet, tmpBase: ROOT });
   const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: 5900, hostId: 'dev-x' }), forwardPicture: (h, p) => acc.forwardPicture(h, p), log: quiet });
   const srv = http.createServer((q, r) => { r.writeHead(404); r.end(); });
   srv.on('upgrade', (req, sock, head) => bridge.handleUpgrade(req, sock, head, S.upgradeId(new URL(req.url, 'http://x').pathname)));

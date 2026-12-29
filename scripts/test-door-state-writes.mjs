@@ -189,7 +189,7 @@ try {
     const spawnRoad = async (M) => {
       const port = await deadPort();   // a dead port — the display's program DIED, nothing listens (主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life))
       const srv = net.createServer(), d = dirOf('vnc-spawn'), rec = recorder({ owed: true }); fs.mkdirSync(d + '-tmp', { recursive: true });   // the picture's file: beside the data folder, never under it
-      const m = new M.VncManager({ dataDir: d, port, display: ':98', storeWriter: rec, env: { TMPDIR: d + '-tmp' } });
+      const m = new M.VncManager({ dataDir: d, port, display: ':98', storeWriter: rec, tmpBase: d + '-tmp' });
       m._findXvnc = async () => ({ path: '/made-up/Xvnc', known: true });
       m._spawnX = async () => { await new Promise((r) => { srv.once('error', () => r()); srv.listen(m._sock, r); }); return { child: { pid: process.pid }, display: ':98' }; };   // its X server answers (this process stands for it)
       m._startSession = async () => ({ noReply: NO_REPLY });
