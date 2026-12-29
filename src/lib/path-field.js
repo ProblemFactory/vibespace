@@ -945,9 +945,10 @@ export function pathField(input, opts = {}) {
       }
       const node = (p, depth) => {
         const y = L().dirs[p]; if (!y) return '';
-        // the step on the way to the folder it opened at, and to the chosen one: drawn though a long listing was cut before it, or its name begins with a dot — a person put it there
+        // the step on the way to the folder it opened at, and to the chosen one: drawn though its name begins with a dot, or a long listing was cut before it, or it is a link — a person put it there. A folder
+        // that a whole listing of `p` does not name is not drawn: it is gone
         const steps = [at, K.sel].map((f) => stepTo(f, p)).filter((k, i, a) => k && L().dirs[k] && a.indexOf(k) === i), all = kidsOf(p);
-        const kids = [...steps.filter((k) => !all.includes(k)), ...all].filter((k) => k !== '~' && L().dirs[k] && (steps.includes(k) || !away(k) || groupOf(k) || inDot(k, p)));   // never offered unasked: the checkout, its data dir, dot-folders
+        const kids = [...steps.filter((k) => !all.includes(k) && (!y.kids || y.more || (L().links || {})[k])), ...all].filter((k) => k !== '~' && L().dirs[k] && (steps.includes(k) || !away(k) || groupOf(k) || inDot(k, p)));   // never offered unasked: the checkout, its data dir, dot-folders
         const links = Object.entries(L().links || {}).filter(([lk]) => !steps.includes(lk) && parentOf(lk) === p);
         const isOpen = K.open.has(p);
         const canOpen = !y.kids || kids.length || links.length;

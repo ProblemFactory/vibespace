@@ -1356,7 +1356,9 @@ console.log('\n── ⑪c BROWSE… OPENS WHERE THE BOX STANDS, OUTSIDE THE HOM
   const browse = async () => { await press('.path-field .pf-pick'); return !!(await until(`!!document.querySelector('.dialog.pf-picker .pf-pk-foot b')`, 8000)); };
   const marks = (p, view = true) => until(async () => { const s = await seen(); return s && s.marked === p && (s.inView || !view) && s.files > 0 ? s : null; }, 8000);   // (`view`: the opening brings the marked row into view; a choice beside the tree moves nothing)
   const take = async () => { await ev(`document.querySelector('.pf-pk-foot [data-act="go"]').click(); true`); return until(async () => (await log()).find((x) => x.ev === 'commit') || null, 4000); };
-  const cancel = async () => { await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]')?.click(); true`); await reset(); };
+  // (a box left commits what it holds 150 ms later: the next scene's text would be taken by that, before its own press)
+  const clean = async () => { await reset(); await sleep(250); await ev('window.__log.length = 0; true'); };
+  const cancel = async () => { await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]')?.click(); true`); await clean(); };
 
   const held1 = await hold(FAR), open1 = await browse(), s1 = await marks(FAR);
   ok('⑪c Browse… with a folder outside the home folder: the picker opens, that folder is marked in the tree under «主目录之外», in view, with what is in it beside', gateOf(held1) && gateOf(open1) && !!s1 && s1.outside && s1.name === '方案' && s1.foot === FAR, s1 || { held1, open1, seen: await seen() });
@@ -1364,7 +1366,7 @@ console.log('\n── ⑪c BROWSE… OPENS WHERE THE BOX STANDS, OUTSIDE THE HOM
   await shot('11c-outside-home');
   const c1 = await take();
   ok('⑪c …and «选这个文件夹» takes it', gateOf(c1) && c1.how === 'picker' && c1.path === FAR && (await cwd()) === FAR, [await cwd(), c1]);
-  await reset();
+  await clean();
   const open2 = await browse(), s2 = await marks(FAR);
   ok('⑪c the next Browse… over an empty box opens at the folder it remembers, outside home too', gateOf(open2) && !!s2 && s2.outside, s2 || { open2, seen: await seen() });
   await cancel();
@@ -1374,7 +1376,7 @@ console.log('\n── ⑪c BROWSE… OPENS WHERE THE BOX STANDS, OUTSIDE THE HOM
   await cancel();
   const held13 = await hold('/'); await ev(`document.getElementById('cwd').focus(); true`); await key('Enter'); const c13 = await until(async () => (await log()).find((x) => x.ev === 'commit') || null, 4000);
   ok('⑪c the stroke alone in the box, and Enter: the root is taken (it was home; its red: test-path-field-model ⑧)', gateOf(held13) && gateOf(c13) && c13.how === 'enter' && c13.path === '/', { held13, c13 });
-  await reset();
+  await clean();
   const held4 = await hold(HIDDEN), open4 = await browse(), s4 = await marks(HIDDEN);
   ok('⑪c a folder behind a dot-folder, the box holding it: marked in the home folder\'s own tree (still never offered unasked: no other dot-folder)', gateOf(held4) && gateOf(open4) && !!s4 && !s4.outside && !(await tn('~/.config')), s4 || { held4, open4, seen: await seen() });
   await cancel();
@@ -1390,7 +1392,7 @@ console.log('\n── ⑪c BROWSE… OPENS WHERE THE BOX STANDS, OUTSIDE THE HOM
   const held5 = await hold(MAC_FAR, 'h-mac'), open5 = await browse(), s5 = await marks(MAC_FAR);
   const c5 = s5 ? await take() : null;
   ok('⑪c the same on another machine (my-mac): opened, marked, in view, taken', gateOf(held5) && gateOf(open5) && !!s5 && s5.outside && gateOf(c5) && c5.how === 'picker' && c5.path === MAC_FAR, s5 ? [s5, c5] : { held5, open5, seen: await seen() });
-  await reset();
+  await clean();
   // RED CONTROL: the climb ends, but the tree has no place for the folder (it holds home and the mounts alone, dot-folders left out)
   try {
     await load(false, 't-noplace.html');
