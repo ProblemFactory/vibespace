@@ -90,10 +90,10 @@ export async function restartWithThem(view, brings = null, begins = () => { }, a
   const { initialMessage: _said, leads, leadsFrom: _from, ...start } = asked, team = leads ? app.sidebar?._taskById?.(leads) : null, itLeads = !!leads && (!team || !team.led || [`webui:${webuiId}`, `${asked.backend || 'claude'}:${id}`].includes(team.led.lead));
   const win = view.winInfo && view.winInfo.id, before = unsent(view); app.killSession(webuiId);
   await new Promise((r) => { setTimeout(r, AGAIN_MS); });   // (its program ends)
-  if (!view._ownsWindow()) return; const now = unsent(view), words = now.includes(before) ? now : before, re = app._reopenWin(win), at2 = re?.id || win;   // (read once more: what the hub gave back meanwhile stands there too)
-  const back = () => { if (!words) return; const next = app.sessions.get(at2); if (next?._chatInput) { next._chatInput._wordsBack?.(words); return; } app.wm.windows.get(at2)?.content?.appendChild(el('div', 'empty-hint folder-not-opened', [t('Your message was not sent:'), words].join('\n'))); };   // (refused: its window has no box, and says them)
+  if (!view._ownsWindow()) return; const now = unsent(view), words = now.includes(before) ? now : before, re = app._reopenWin(win);   // (read once more: what the hub gave back meanwhile stands there too)
+  const back = (w) => { if (!words || !w) return; const next = app.sessions.get(w.id); if (next?._chatInput) { next._chatInput._wordsBack?.(words); return; } w.content?.appendChild(el('div', 'empty-hint folder-not-opened', [t('Your message was not sent:'), words].join('\n'))); };   // (refused: its window has no box, and says them)
   app.createSession({ ...start, ...(itLeads ? { leads, leadsFrom: `webui:${webuiId}`, leadsAgain: true } : {}), folderAnswer: 'with', openAt: at, winBounds: re?.place, syncId: re?.id, personsRow: re?.persons,
-    onCreateResult: (ok, msg) => { setTimeout(back, 0); if (ok && itLeads && team) app._nsLedSaid?.(leads, team.title, msg); } });
+    onCreateEnd: (how, msg, w) => { setTimeout(back, 0, w); if (how === 'created' && itLeads && team) app._nsLedSaid?.(leads, team.title, msg); } });
 }
 const AGAIN_MS = 900, OPEN_YET = ['queued', 'handed', 'unconfirmed'];
 /** WHAT BECAME OF WHAT WAS SAID IN A CHAT → 'said': its program's own file has it, and another run can go on there · 'waits': it is on its way, or nobody knows whether it came · 'none'. The conversation's id is no word of that: the hub reads one off
