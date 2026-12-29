@@ -7826,7 +7826,7 @@ export default {
   "Your message did not reach the agent: the input line was corrupted in transit ({bytes} bytes, unparseable) — please send it again.": "你的消息没有送达 agent：它在传送途中损坏了（{bytes} 字节，无法读取），请再发一次。",
   "Your message did not reach {agent}: its frame file could not be delivered ({why}) — please send it again.": "你的消息没有送达 {agent}：存放它的文件没有读到（{why}），请再发一次。",
   "Your message did not reach the agent: its frame file could not be delivered ({why}) — please send it again.": "你的消息没有送达 agent：存放它的文件没有读到（{why}），请再发一次。",
-  "This agent does not accept images in prompts (promptCapabilities.image is off) — the attached image was dropped; the text was sent.": "这个 agent 不接收图片：附带的图片没有送出，文字已经发送。",
+  "This agent takes no images: the attached image was not sent, the text was.": "这个 agent 不接收图片：附带的图片没有送出，文字已经发送。",
   "This agent cannot load session {id} (no loadSession/resume capability) — a NEW session was started; the old conversation is not in this window.": "这个 agent 不能重新打开对话 {id}：已经开始了一个新对话，原来的对话不在这个窗口里。",
   "{n} attachment(s)": "{n} 个附件",
   "shown in part": "只显示了开头",

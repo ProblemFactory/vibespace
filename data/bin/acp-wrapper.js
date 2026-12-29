@@ -817,7 +817,7 @@ function promptBlocksFor({ text, images }) {
   const imageOk = !!meta.acp.capabilities?.promptCapabilities?.image;
   for (const im of images) {
     if (imageOk) blocks.push({ type: 'image', mimeType: im.mediaType, data: im.data });
-    else notice('error', 'This agent does not accept images in prompts (promptCapabilities.image is off) — the attached image was dropped; the text was sent.', 'unsupported', { says: { code: 'acp-no-pictures' } });
+    else notice('error', 'This agent takes no images: the attached image was not sent, the text was.', 'unsupported', { says: { code: 'acp-no-pictures' } });
   }
   if (text) blocks.push({ type: 'text', text });
   return blocks;

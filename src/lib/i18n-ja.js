@@ -7825,7 +7825,7 @@ export default {
   "Your message did not reach the agent: the input line was corrupted in transit ({bytes} bytes, unparseable) — please send it again.": "メッセージはエージェントに届きませんでした：送る途中で壊れました（{bytes} バイト、読み取れません）。もう一度送信してください。",
   "Your message did not reach {agent}: its frame file could not be delivered ({why}) — please send it again.": "メッセージは {agent} に届きませんでした：メッセージを入れたファイルを読めませんでした（{why}）。もう一度送信してください。",
   "Your message did not reach the agent: its frame file could not be delivered ({why}) — please send it again.": "メッセージはエージェントに届きませんでした：メッセージを入れたファイルを読めませんでした（{why}）。もう一度送信してください。",
-  "This agent does not accept images in prompts (promptCapabilities.image is off) — the attached image was dropped; the text was sent.": "このエージェントは画像を受け取りません：添付した画像は送られず、テキストは送信されました。",
+  "This agent takes no images: the attached image was not sent, the text was.": "このエージェントは画像を受け取りません：添付した画像は送られず、テキストは送信されました。",
   "This agent cannot load session {id} (no loadSession/resume capability) — a NEW session was started; the old conversation is not in this window.": "このエージェントは会話 {id} を開き直せません：新しい会話を開始しました。元の会話はこのウィンドウにはありません。",
   "{n} attachment(s)": "添付 {n} 件",
   "shown in part": "先頭だけを表示",

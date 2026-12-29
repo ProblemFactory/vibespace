@@ -174,6 +174,6 @@ ok(LOSSES.every((r) => r.plain), 'RED (a wrapper that runs since before this, an
 
 console.log('⑨ an agent that takes no picture, or opens no conversation again');
 const two2 = [['a picture', { code: 'acp-no-pictures' }], ['a conversation', { code: 'acp-no-load', id: 'ses_7' }]].map(([what, facts]) => { const c = card('opencode', { ...(lostAcp.notes?.[0] || {}), noticeKind: 'unsupported', webui_torn: undefined, text: 'its English', says: facts }).says; return { what, said: T.map((t) => (c ? wrapperWords(c, t) : null)) }; });
-ok(two2.every((r) => r.said.every(Boolean) && new Set(r.said).size === 3 && r.said.slice(1).every((x) => !x.replace(/ses_7|\bagent\b/g, '').match(/!!|[a-z]{2,}/i))) && srcs[1][1].includes("was dropped; the text was sent.', 'unsupported', { says: { code: 'acp-no-pictures' } }") && srcs[1][1].includes(two2[0].said[0]), `in the language of the page: ${two2.map((r) => r.said[1]).join(' · ')}`, show(two2));
+ok(two2.every((r) => r.said.every(Boolean) && new Set(r.said).size === 3 && r.said.slice(1).every((x) => !x.replace(/ses_7|\bagent\b/g, '').match(/!!|[a-z]{2,}/i))) && srcs[1][1].includes("was not sent, the text was.', 'unsupported', { says: { code: 'acp-no-pictures' } }") && srcs[1][1].includes(two2[0].said[0]), `in the language of the page: ${two2.map((r) => r.said[1]).join(' · ')}`, show(two2));
 
 report();
