@@ -498,7 +498,7 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
   ok(bare1 === null && bare2 === null, 'a folder that was emptied by hand has nothing to lose, at this start and at the next', { bare1: bare1 && bare1.message, bare2: bare2 && bare2.message });
   // no build is installed: the Chrome on the PATH says its version itself, and is asked again before a second refusal
   const ASKED = path.join(ROOT, 'asked'); fs.writeFileSync(PATHED, `#!/bin/sh\necho x >> '${ASKED}'\necho "Google Chrome 152.0.1.2"\n`, { mode: 0o755 }); fs.renameSync(BUILDS, AWAY);
-  const wp = world('older-path'), p = await saved(wp, { kind: 'default' }, '154.0.8012.20'), pe = await p.go(), pe2 = await p.go(); fs.renameSync(AWAY, BUILDS); fs.rmSync(PATHED); const times = fs.existsSync(ASKED) ? fs.readFileSync(ASKED, 'utf8').trim().split('\n').length : 0;
+  const wp = world('older-path'), p = await saved(wp, { kind: 'default' }, '154.0.8012.20'), pe = await p.go(), pe2 = (wp.ahead += 1e3, await p.go()); fs.renameSync(AWAY, BUILDS); fs.rmSync(PATHED); const times = fs.existsSync(ASKED) ? fs.readFileSync(ASKED, 'utf8').trim().split('\n').length : 0;
   ok(pe && pe.code === 'browser_engine_older' && pe.message.includes('Chromium 152') && pe2 && times === 2, 'no build is installed: the Chrome that would be started is asked for its version, and no word that was kept refuses the next start', { said: pe && pe.message, times });
   // kept as a saved profile: the engine goes along with the folder
   const keep = async (x) => { x.fleet = onEngine; const k = await conversation(x, 'Plan the trip'), v = x.k.adoptScratch({ label: 'Trips', scratchDir: k.dir, createdBy: k.key }); await v.landing; const rec = x.k.profile(v.id), e = await thrown(() => x.k.start(v.id, { why: 'test' })); return { browser: rec.browser || null, major: rec.lastChromiumMajor, e: e && e.code }; };
@@ -568,16 +568,17 @@ console.log('⑩ AN OLDER BROWSER IS NEVER LET AT A FOLDER THAT A NEWER ONE WROT
 
   // ── BEHIND A LAUNCHER (a snap, a script): its file stays, the browser behind it changes ──
   const BEHIND = path.join(ROOT, 'behind'), becomes = (v) => fs.writeFileSync(BEHIND, v);
+  // (between two asks a second goes by: a word that was said in the very millisecond of the next ask is a fresh one, and stands)
   const launcher = async (x) => {
     fs.writeFileSync(PATHED, `#!/bin/sh\necho "Google Chrome $(cat '${BEHIND}')"\n`, { mode: 0o755 }); fs.renameSync(BUILDS, AWAY); becomes('152.0.1.2');
     try {
       const s = await saved(x, AUTO, '152.0.1.2', 'A launcher'), go = async () => { const e = await s.go(); if (!e) await endIt(x, s); return e && e.code; }, out = [await go()];
       becomes('154.0.8012.20'); stamp(s.rec.dir, '154.0.8012.20'); out.push(await go());          // it brought itself up to date, and wrote there
       becomes('152.0.1.2'); x.ahead += 11 * 60e3; out.push(await go());                            // it went back, some minutes ago
-      becomes(''); out.push(await go()); x.ahead += 11 * 60e3; out.push(await go());               // it says nothing: its last word holds for ten minutes
+      becomes(''); x.ahead += 1e3; out.push(await go()); x.ahead += 11 * 60e3; out.push(await go());               // it says nothing: its last word holds for ten minutes
       becomes('152.0.1.2'); x.ahead += 60e3; out.push(await go()); becomes('154.0.8012.20'); x.ahead -= 3600e3; out.push(await go());   // the clock is set back an hour behind a word: that word is none
       const c = await conversation(x, 'Read the news'); becomes('152.0.1.2'); x.ahead += 11 * 60e3; table.off = true;   // (its word of before is over: a browser that went back is seen ten minutes later at the latest)
-      const v1 = await ask(x, c); becomes('154.0.8012.20'); const v2 = await ask(x, c); table.off = false; await setImmediate();
+      const v1 = await ask(x, c); becomes('154.0.8012.20'); x.ahead += 1e3; const v2 = await ask(x, c); table.off = false; await setImmediate();
       return { out, press: [v1.is, v1.major, v2.is === 'older', v2.major] };
     } finally { table.off = false; fs.renameSync(AWAY, BUILDS); fs.rmSync(PATHED); }
   };
