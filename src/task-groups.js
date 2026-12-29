@@ -209,6 +209,7 @@ const CAPS = TC.BOUNDS;
 const TOO_LONG = Object.freeze({
   title: ["a Task Group's name", 'shorten it'], objective: ["a Task Group's standing instructions", 'shorten them, or put a part of them into a file of its Context table'],
   note: ['an Activity note', `shorten it and put the rest in its detail (up to ${CAPS.detail} characters)`], detail: ['a detail', 'keep the whole text in a file and name its path in the detail'],
+  rowNote: ["a Context row's note", 'shorten it'], rowPath: ["a Context row's path", 'shorten it'], keyName: ["a key file's name", 'shorten it'],
   reason: ['a reason', 'shorten it'], backlogItem: ["a backlog item's line", `shorten it and put the rest in its detail (up to ${CAPS.detail} characters)`],
 });
 function within(field, text) {
@@ -226,6 +227,17 @@ function fileKeeps(group) {
     return (field === 'objective' ? s : s.trim()).slice(0, max);
   };
   keep.cut = [];
+  /** …the rows of a Context table: each one's words, and how many rows and key files there are */
+  keep.rows = (rows) => {
+    const most = (field, n, max, id = null) => { if (n > max) keep.cut.push({ group: agentLine(String(group || ''), 120), field, ...(id ? { id } : {}), chars: n, max }); };
+    const out = rows.map((r) => {
+      if (!r || typeof r !== 'object') return r;
+      const id = agentLine(String(r.path || r.ref || ''), 80), kept = { ...r }; if (typeof r.note === 'string') kept.note = keep('rowNote', r.note, id); if (typeof r.path === 'string') kept.path = keep('rowPath', r.path, id);
+      if (Array.isArray(r.keys)) { kept.keys = r.keys.map((k) => keep('keyName', k, id)); most('keys', r.keys.length, TC.LIMITS.keys, id); }
+      return kept;
+    });
+    most('rows', rows.length, TC.MAX_ROWS); return out;
+  };
   return keep;
 }
 // lane task-group-context: the default byte budget of ONE group's Context table in an injection (setting
@@ -3798,6 +3810,11 @@ class TaskGroupManager {
       if (patch.backlog !== undefined) throw Object.assign(new Error('a backlog write is the whole list or one row (backlogRow / backlogAdd), never both — nothing was written'), { code: 'backlog_row_bad' });
       patch = { ...patch, backlog: backlogWithRow(t.backlog, patch) };
     }
+    // r19123: ONE ROW of the Context table (ctxRow / ctxAdd) is laid on the LIVE one (src/task-context.js withRowAct), before any field moves
+    if (patch.ctxRow !== undefined || patch.ctxAdd !== undefined) {
+      if (patch.ctx !== undefined || patch.folders !== undefined || patch.contextDir !== undefined) throw Object.assign(new Error('a write of the Context table is one row (ctxRow / ctxAdd) or the whole table, never both; nothing was written'), { code: 'ctx_row_bad' });
+      patch = { ...patch, ctx: TC.withRowAct(this._ctxRows(t), patch, { selfId: t.id, within }) };
+    }
     // r19123: …and no word past its bound, before any field moves. Of a list only what this write changes is asked: a longer one that stands holds nothing up
     if (patch.title !== undefined) within('title', patch.title);
     if (patch.objective !== undefined) within('objective', patch.objective);
@@ -5229,7 +5246,7 @@ class TaskGroupManager {
         })(),
         ...this._importMembers(raw, this._state.tasks[raw.id], bearer),   // row B-34bd: sessions[], and who was taken out
         // lane task-group-context: a bundle carries the table; an older instance's carries the old fields — their rows
-        ctx: Array.isArray(raw.ctx) ? TC.sanitizeRows(raw.ctx, { selfId: raw.id })
+        ctx: Array.isArray(raw.ctx) ? TC.sanitizeRows(keep.rows(raw.ctx), { selfId: raw.id })
           : TC.rowsFromLegacy({ folders: this._sanitizeFolders(raw.folders), contextDir: (typeof raw.contextDir === 'string' && path.isAbsolute(raw.contextDir)) ? raw.contextDir : null }).rows,
         color: (typeof raw.color === 'string' && !/[{};]/.test(raw.color)) ? raw.color.slice(0, 40) : null,
         // lane lg-group-parents: healed below, once every group is in (the cap AFTER the filter — the U2 read, 4); a BEARER's import

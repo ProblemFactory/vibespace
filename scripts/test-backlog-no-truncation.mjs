@@ -366,6 +366,10 @@ check('control: the r.item-only CLI reports "not stored" for an item the older s
   tasks.importBundle(bundle, { log: () => {} }); const cutB = tasks.cutByFile(), gotB = tasks.get('T-bundled');
   checkP('…a backup the same; and a line of its Activity log comes back with its detail', J(cutB) === J([{ group: 'bundled', field: 'backlogItem', id: 'B-cccc', chars: 612, max: 500 }]) && gotB.backlog[0].text.length === 500 && gotB.progress[0].detail === 'its detail', J([cutB, gotB.progress]));
 
+  const wide = { tasks: [{ id: 'T-table', title: 'table', ctx: [{ path: '/a', note: 'n'.repeat(612), keys: ['k'.repeat(130), ...Array.from({ length: 13 }, (_, i) => `k${i}`)] }, ...Array.from({ length: 101 }, (_, i) => ({ path: `/r${i}`, note: '' }))] }] };
+  tasks.importBundle(wide, { log: () => {} }); const cutT = tasks.cutByFile().map((x) => `${x.field}${x.id ? ' ' + x.id : ''} ${x.chars} ${x.max}`), gotT = tasks.get('T-table').ctx;
+  checkP('…the rows of its Context table as well: a note, a key file\'s name, the key files past twelve and the rows past a hundred', J(cutT) === J(['rowNote /a 612 500', 'keyName /a 130 120', 'keys /a 14 12', 'rows 102 100']) && gotT.length === 100 && gotT[0].note.length === 500 && gotT[0].keys.length === 12, J([cutT, gotT.length]));
+
   { const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), PR = read('src/routes/persistence.js'), APP = read('src/lib/app.js');
     check('…a configuration import says it in every answer from there on, a later section\'s refusal too, and the page reads it in both', gateOf(/cutByFile\?\.\(\)/.test(PR)) && gateOf(/res\.json = function \(body\) \{ return json\.call\(this, body && typeof body === 'object' \? \{ \.\.\.body, cutByFile: wordsCut\.slice\(0, 20\), cutByFileCount: wordsCut\.length \} : body\); \};/.test(PR)) && gateOf(/if \(!res\.ok && cutWords\(d\)\) showToast\(cutWords\(d\)/.test(APP)) && verdictOf(/\n\s*cutWords\(d\) \|\| null\]\.filter\(Boolean\)/.test(APP))); }
 

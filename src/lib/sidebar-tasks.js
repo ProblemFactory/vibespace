@@ -543,8 +543,21 @@ export function installSidebarTasks(SidebarClass) {
     }
     return this.app.showNewSessionDialog({ ...first, ...extra, taskId: task.id });
   };
-  const ctxCopy = (t) => (t.ctx || []).map((r) => (r.ref ? { ...r } : { ...r, tags: [...(r.tags || [])] }));
-  const ctxRowOf = (t, rows, folderPath) => rows.findIndex((r, i) => !r.ref && (r.path === folderPath || ((t.ctxRes || [])[i] || {}).abs === folderPath));
+  /** AN ACT ON A GROUP's CONTEXT TABLE CHANGES ITS OWN ROW ALONE (r19123): `act` = { ctxRow } or { ctxAdd } (src/task-context.js withRowAct), the row named by what it is, on
+   *  the hub's own table; never this page's copy of the whole one. → the hub's answer · null: refused, and said. `onGone()` = the caller's own words for a row that is gone */
+  proto._ctxAct = async function(id, act, onGone = null) {
+    const path = (act.ctxRow || act.ctxAdd).path || (this._taskById((act.ctxRow || act.ctxAdd).ref) || {}).title || '';
+    const d = await this._taskUpdate(id, act, { onRefused: (a) => {
+      const words = a.code === 'ctx_row_gone' ? tr('The row {path} is gone: nothing was changed', { path })
+        : a.code === 'ctx_row_there' ? tr('The table has a row for {path} already: nothing was changed', { path: (act.ctxRow && act.ctxRow.set && act.ctxRow.set.path) || path })
+          : a.code === 'ctx_full' ? tr('A Context table holds at most {max} rows: nothing was added', { max: a.max }) : a.code === 'ctx_keys_full' ? tr('A row names at most {max} key files: nothing was added', { max: a.max }) : '';
+      if (words && !(a.code === 'ctx_row_gone' && onGone && onGone())) showToast(words, { type: 'error' });
+      return !!words;
+    } });
+    if (d && !d.ctxRows) { showToast(tr('This page is newer than VibeSpace — reload it once VibeSpace has restarted (nothing changed)'), { type: 'error' }); return null; }   // (an older hub knows no act, and answers yes)
+    return d;
+  };
+  const ctxRowOf = (t, folderPath) => (t.ctx || []).find((r, i) => !r.ref && (r.path === folderPath || ((t.ctxRes || [])[i] || {}).abs === folderPath));
   proto._taskAddFolder = function(id, folderPath) {
     const t = this._taskById(id);
     if (!t || !folderPath) return;
@@ -552,22 +565,16 @@ export function installSidebarTasks(SidebarClass) {
     // nothing (a whole disk gathering every conversation on it would put all of them under the group's grants): never written,
     // said where the person pressed (the three doors meet here: Files «Add to task», a drag, the sidebar link)
     if (isRootRow(folderPath)) { showToast(tr('A whole machine cannot be a Task Group folder — add a folder inside it.'), { type: 'warn' }); return; }
-    const rows = ctxCopy(t);
-    const i = ctxRowOf(t, rows, folderPath);
-    if (i >= 0) { if (rows[i].tags.includes('discover')) return; rows[i].tags.push('discover'); }
-    else rows.push({ path: folderPath, note: '', tell: null, tags: ['discover'], share: null });
-    return this._taskUpdate(id, { ctx: rows });
+    const row = ctxRowOf(t, folderPath);
+    if (row && (row.tags || []).includes('discover')) return;
+    return this._ctxAct(id, row ? { ctxRow: { path: row.path, tags: { add: ['discover'] } } } : { ctxAdd: { path: folderPath, note: '', tell: null, tags: ['discover'], share: null } });
   };
   proto._taskRemoveFolder = function(id, folderPath) {
     const t = this._taskById(id);
     if (!t) return;
-    const rows = ctxCopy(t);
-    const i = ctxRowOf(t, rows, folderPath);
-    if (i < 0) return;
-    rows[i].tags = rows[i].tags.filter((x) => x !== 'discover');
-    // a row that was there only to auto-join (no other verb, no note) goes with it
-    if (!rows[i].tags.length && !rows[i].note) rows.splice(i, 1);
-    return this._taskUpdate(id, { ctx: rows });
+    const row = ctxRowOf(t, folderPath);
+    if (!row) return;
+    return this._ctxAct(id, { ctxRow: { path: row.path, tags: { drop: ['discover'] }, prune: true } });   // a row that was there only to auto-join (no other verb, no note) goes with it
   };
 
   // ── Resolvers ──

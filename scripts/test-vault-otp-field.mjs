@@ -244,7 +244,7 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
     ['src/lib/task-log.js', "personInput(add, PROSE); personInput(addDetail, PROSE);", 'prose ×2: the Backlog add box and its detail'],
     ['src/lib/task-log.js', "personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)\n    blurCommits(progAdd,", 'prose: the Activity note'],
     ['src/lib/task-detail.js', "      blurCommits(add, async () => {", 'whole: a Context row\'s key-file name'],
-    ['src/lib/task-detail.js', "note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); }, PROSE);", 'prose ×2: the Context notes'],
+    ['src/lib/task-detail.js', "const noteBox = (note, r) => (note.dataset.noteOf = rowKeyOf(r)) && wordsBox(note, 'note:' + rowKeyOf(r),", 'prose ×2: the Context notes'],
     ['src/lib/task-detail.js', "box.onchange = personChange(box, go, PROSE);", 'prose ×2: the group\'s Name and its Description (wordsBox)'],
     ['src/lib/path-field.js', "  personInput(input);   // B-b589", 'whole: every path field (the Context rows, «Add a path», the explorer bar)'],
     ['src/lib/design-home.js', "personInput(input, PROSE);", 'prose: the design rename'],
@@ -258,13 +258,13 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
     ['src/lib/terminal.js', "sizeInput.onchange = personChange(sizeInput, () => {", 'whole: the terminal\'s font size'],
     ['src/lib/doc-window-ui.js', "personInput(ta, PROSE);", 'prose: a doc block\'s raw source'],
   ];
-  const COUNTS = { 'src/lib/task-log.js': 3, 'src/lib/task-detail.js': 3, 'src/lib/design-home.js': 1, 'src/lib/settings-ui.js': 1, 'src/lib/doc-window-ui.js': 1, 'src/lib/path-field.js': 0, 'src/lib/mounts-dialog.js': 0, 'src/lib/sidebar-mounts.js': 0, 'src/lib/session-card.js': 0, 'src/lib/terminal.js': 0, 'src/lib/blur-commit.js': 0 };
+  const COUNTS = { 'src/lib/task-log.js': 3, 'src/lib/task-detail.js': 1, 'src/lib/design-home.js': 1, 'src/lib/settings-ui.js': 1, 'src/lib/doc-window-ui.js': 1, 'src/lib/path-field.js': 0, 'src/lib/mounts-dialog.js': 0, 'src/lib/sidebar-mounts.js': 0, 'src/lib/session-card.js': 0, 'src/lib/terminal.js': 0, 'src/lib/blur-commit.js': 0 };
   const listPins = (texts) => {
     const bad = SITES.filter(([f, w]) => !texts[f].includes(w)).map(([f, , what]) => `${f}: ${what}`);
     for (const [f, n] of Object.entries(COUNTS)) { const got = (texts[f].match(/\bPROSE\)/g) || []).length; if (got !== n) bad.push(`${f}: ${got} prose sites, the table says ${n}`); }
     if ((texts['src/lib/sidebar-mounts.js'].match(/inp\.onchange = personChange\(inp, async \(\) => \{/g) || []).length !== 2) bad.push('src/lib/sidebar-mounts.js: two paste-back boxes');
     if ((texts['src/lib/task-detail.js'].match(/wordsBox\((?:title, 'title'|obj, 'objective'),/g) || []).length !== 2) bad.push('src/lib/task-detail.js: the Name and the Description');
-    if ((texts['src/lib/task-detail.js'].match(/note\.onchange = personChange\(note, [^\n]*, PROSE\);/g) || []).length !== 2) bad.push('src/lib/task-detail.js: two prose notes');
+    if ((texts['src/lib/task-detail.js'].match(/const noteLine = noteBox\(note, r\);/g) || []).length !== 2) bad.push('src/lib/task-detail.js: two prose notes');
     return bad;
   };
   const TEXTS = Object.fromEntries(Object.keys(COUNTS).map((f) => [f, read(f)]));

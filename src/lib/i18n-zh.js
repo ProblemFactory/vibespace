@@ -21271,4 +21271,10 @@ export default {
   "Yes, and ask before each change": "同意，每次修改前都先问我",
   "Too long by {over}: at most {max} characters here. Nothing was sent; what you wrote stays in its box": "长了 {over} 个字：这里最多 {max} 个字。没有发出，你写的内容还在框里",
   "Longer in the file than a Task Group holds, and cut ({n}): {list}": "文件里有 {n} 处文字超过任务组能保存的长度，已截断：{list}",
+  "The row {path} is gone: nothing was changed": "{path} 这一行已经不在了，没有做任何改动",
+  "The table has a row for {path} already: nothing was changed": "表里已经有 {path} 这一行，没有做任何改动",
+  "A Context table holds at most {max} rows: nothing was added": "上下文表最多 {max} 行，没有添加",
+  "A row names at most {max} key files: nothing was added": "一行最多写 {max} 个关键文件，没有添加",
+  "Written for the row {path}, which is gone:": "{path} 这一行已经不在了，这是为它写的：",
+  "Let go of these words": "不再保留这些文字",
 };

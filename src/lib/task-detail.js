@@ -12,7 +12,7 @@ import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agen
 import { pathField } from './path-field.js'; // lane path-field's component — the Context table's path cells, the export file
 import { personChange, personPut, fillHeld, holdFill, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { boundLine, cutWords } from './too-long.js'; // r19123: words past their bound are not sent, said under their box
-import { KEY_FILES, ridesDown } from '../task-context.js'; // PURE: the Context table's default key files (the store's rules); which rows ride to a group below
+import { KEY_FILES, ridesDown, sanitizeRow } from '../task-context.js'; // PURE: the Context table's default key files (the store's rules); which rows ride to a group below
 import { principalPicker, rosterFromApp } from './principal-picker.js'; // lane grants-unify: the «除了» row of the visibility
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, pickToRow, exceptSaved } from './principal-picker-model.js';
@@ -144,6 +144,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     box.addEventListener('blur', () => { if (!asked && wordsTyped.has(key) && personPut(box)) left(box, go); });
     return line.el;
   };
+  const noteBox = (note, r) => (note.dataset.noteOf = rowKeyOf(r)) && wordsBox(note, 'note:' + rowKeyOf(r), 'rowNote', r.note || '', (v) => rowAct(r, { set: { note: v.trim() } }, v));   // B-b589: a fill never commits (r6188: a note is prose)
   const unresolvedFill = new Map(); // B-b589: row key → the text a browser's FILL left in its box (a repaint that refills that text keeps it a fill's: never committed when left)
   let preview = null;         // the last GET /api/tasks/:id/context answer
   let lostNow = [];           // B-06de cure (MUST 2): this paint's conversations on another machine in a hub row's folder, not gathered
@@ -174,11 +175,47 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     parent.appendChild(s);
     return s;
   };
-  const rowsOf = () => (task.ctx || []).map((r) => (r.ref ? { ...r } : { ...r, tags: [...(r.tags || [])], ...(r.keys ? { keys: [...r.keys] } : {}) }));
   const resOf = (i) => (task.ctxRes || [])[i] || null;
   const kindOf = (i) => { const x = resOf(i); return x ? x.kind : 'missing'; };
   const effTell = (r, kind) => { const lvl = r.tell || (kind === 'file' ? 'contents' : 'index'); return kind === 'file' && lvl === 'index' ? 'contents' : lvl; };
-  const writeRows = (rows) => patch({ ctx: rows });
+  /** AN ACT ON THE TABLE CHANGES ITS OWN ROW ALONE (r19123, sidebar-tasks _ctxAct). One behind the other: the next one waits for the answer of the one before (10 s at most).
+   *  `r` = the row as it was drawn, by its name now (`renamed`: the path this window gave it since); `typed` = the person's words in the act. → the hub's answer · null: refused,
+   *  and said · false: the row is gone, and what was typed for it stands under the table */
+  let acting = Promise.resolve(); const renamed = new Map(), ctxNow = () => (sidebar._taskById(taskId) || task).ctx || [];   // `renamed`: a path as it was drawn → as it is
+  const actOn = (send) => { const before = acting, mine = (async () => { await Promise.race([before, new Promise((z) => setTimeout(z, 10000))]); return held ? patch({}) : send(); })(); acting = mine.catch(() => { }); return mine; };
+  const rowAct = (r, act, typed = '') => actOn(async () => {
+    const words = String(typed).trim(), path = r.ref || ctxNow().some((o) => o.path === r.path) ? r.path : renamed.get(r.path) || r.path; let gone = false;
+    const to = act.set && act.set.path !== undefined ? (sanitizeRow({ path: act.set.path }) || {}).path : null; if (to) renamed.set(path, to);   // as the hub will spell it, and known before the answer: a draw by the hub's own word can come first
+    const d = await sidebar._ctxAct(taskId, { ctxRow: { ...(r.ref ? { ref: r.ref } : { path }), ...act } }, () => { gone = !!words; if (gone) leftOver(r, words); return gone; });
+    if (to && !d) renamed.delete(path); else if (to) for (const [k, v] of renamed) if (v === path) renamed.set(k, to);
+    return gone ? false : d;
+  });
+  const standsUnder = (row, words) => {   // `row` = its key
+    const id = row[0] === '@' ? row.slice(1) : null, name = id ? (sidebar._taskById(id) || {}).title || id : row; let k = `left:${name}`; while (wordsTyped.has(k)) k += ' ';
+    wordsTyped.set(k, words); showToast(t('The row {path} is gone — {picked} was not written', { path: name, picked: words }), { type: 'error' });
+  };
+  const leftOver = (r, words) => {
+    const note = 'note:' + rowKeyOf(r); if (String(wordsTyped.get(note) ?? '').trim() === words) wordsTyped.delete(note);   // (these very words; what else waits for that row follows at the draw)
+    standsUnder(rowKeyOf(r), words); if (state.tab === 'settings') renderSettings();
+  };
+  /** what waits for a row that the table does not have any more goes to the row's new name, where this window gave it one, else under the table */
+  const strays = () => {
+    const rows = new Set((task.ctx || []).map(rowKeyOf));
+    for (const [m, of] of [[wordsTyped, 'note:'], [keyTyped, '']]) for (const [k, words] of [...m]) {
+      const row = k.slice(of.length), to = renamed.get(row); if (!k.startsWith(of) || rows.has(row)) continue;
+      m.delete(k); if (rows.has(to)) m.set(of + to, words); else if (words.trim()) standsUnder(row, words);
+    }
+  };
+  const paintLeft = (host) => {
+    for (const [k, words] of wordsTyped) {
+      if (!k.startsWith('left:')) continue;
+      const line = document.createElement('div'); line.className = 'ctx-left';
+      const says = document.createElement('span'); says.className = 'ctx-res ctx-warn'; says.textContent = t('Written for the row {path}, which is gone:', { path: k.slice(5).trim() });
+      const box = document.createElement('input'); box.className = 'task-detail-input'; box.readOnly = true; box.value = words;
+      const letGo = document.createElement('button'); letGo.className = 'task-detail-x'; letGo.textContent = '×'; letGo.title = t('Let go of these words'); letGo.onclick = () => { wordsTyped.delete(k); line.remove(); };
+      line.append(says, box, letGo); host.appendChild(line);
+    }
+  };
   const TELL_LABEL = { note: () => t('Note only'), names: () => t('File names'), index: () => t('Names + key files'), contents: () => t('Contents') };
   const VIA = { prev: () => t('resolved against the row above'), first: () => t("resolved against the group's first folder (the row above's folder does not have it)"), homerel: () => t('resolved against home'), home: () => '', abs: () => '' };
 
@@ -298,7 +335,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
         // a hub row NOT FOUND here (written from that machine's Files before the rule) is RE-POINTED in place — its note, tell, tags
         // and place kept (the group's first folder stays first); else the one add door (_taskAddFolder: an existing row of that
         // spelling gets its «Discover sessions» back, never a duplicate)
-        if (repoint && !(sidebar._hubSessionsIn && sidebar._hubSessionsIn(o.path))) { const rows = rowsOf(), j = rowKeysOf(rows).indexOf(rk); if (j >= 0 && !rows.some((q) => !q.ref && q.path === p)) { rows[j] = { ...rows[j], path: p, tags: (rows[j].tags || []).filter((g) => g !== 'notes') }; writeRows(rows); return; } }   // a remote row holds no notes folder
+        if (repoint && !(sidebar._hubSessionsIn && sidebar._hubSessionsIn(o.path))) { if (!ctxNow().some((q) => !q.ref && q.path === p)) { rowAct(r, { set: { path: p }, tags: { drop: ['notes'] } }); return; } }   // a remote row holds no notes folder
         sidebar._taskAddFolder(task.id, p);
       };
       line.append(words, ' ', add);
@@ -312,18 +349,12 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       onEmpty: () => { if (res.classList.contains('ctx-warn')) { res.classList.remove('ctx-warn'); res.textContent = resWords.join(' · '); } },
       onCommit: (info) => {
         const text = String(info.text || '').trim() || info.path;
-        // the row AS IT IS NOW (a repaint may have moved it): found by its key — gone ⇒ said, never a silent drop (r5)
-        const rows = rowsOf();
-        const j = rowKeysOf(rows).indexOf(rk);
-        if (j < 0) { showToast(t('The row {path} is gone — {picked} was not written', { path: r.path, picked: text }), { type: 'error' }); return; }
-        if (text === rows[j].path) return;
-        unresolved.delete(rowKeyOf(rows[j]));
-        rows[j] = { ...rows[j], path: text };
-        // the verbs follow the kind (POC v2.1): a file never auto-joins nor holds the notes
-        if (info.isFile) rows[j].tags = (rows[j].tags || []).filter((g) => g !== 'discover' && g !== 'notes');
-        else if (isRootRow(text)) rows[j].tags = (rows[j].tags || []).filter((g) => g !== 'discover');   // B-06de: a whole machine never auto-joins (the row says so)
-        if (/^[^:/\s]+::\//.test(text)) rows[j].tags = (rows[j].tags || []).filter((g) => g !== 'notes');   // B-06de: ONE rule — another machine's row holds no notes folder (notesDir reads the hub's rows)
-        writeRows(rows);
+        if (text === r.path) return;
+        unresolved.delete(rowKeyOf(r));
+        // the verbs follow the kind (POC v2.1): a file never auto-joins nor holds the notes; B-06de: a whole machine never auto-joins (the row says so), and ONE rule — another machine's
+        // row holds no notes folder (notesDir reads the hub's rows)
+        const off = [...(info.isFile || isRootRow(text) ? ['discover'] : []), ...(info.isFile || /^[^:/\s]+::\//.test(text) ? ['notes'] : [])];
+        rowAct(r, { set: { path: text }, ...(off.length ? { tags: { drop: off } } : {}) }, text);   // the row AS IT IS NOW, by its name: gone ⇒ said, never a silent drop (r5)
       },
     });
     pc.insertBefore(pf.el, res);
@@ -332,9 +363,8 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const note = document.createElement('input');
     note.className = 'task-detail-input ctx-note-input';
     note.placeholder = t('What this path is for (one line)');
-    note.value = r.note || '';
-    note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); }, PROSE);   // B-b589: a fill never commits (r6188: a note is prose)
-    nc.appendChild(note);
+    const noteLine = noteBox(note, r);
+    nc.append(note, noteLine);
     row.appendChild(nc);
     // ③ 告诉 agent — four levels (a file has no separate key-file level)
     const tc_ = document.createElement('div'); tc_.className = 'ctx-cell ctx-tell';
@@ -346,7 +376,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       b.dataset.tell = lvl;
       b.textContent = TELL_LABEL[lvl]();
       b.setAttribute('aria-pressed', eff === lvl ? 'true' : 'false');
-      b.onclick = () => { if (eff === lvl && r.tell) return; const rows = rowsOf(); rows[i] = { ...rows[i], tell: lvl }; writeRows(rows); };
+      b.onclick = () => { if (eff === lvl && r.tell) return; rowAct(r, { set: { tell: lvl } }); };
       seg.appendChild(b);
     }
     tc_.appendChild(seg);
@@ -359,7 +389,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
         const chip = document.createElement('span'); chip.className = 'ctx-key';
         chip.textContent = k;
         const x_ = document.createElement('button'); x_.className = 'ctx-key-x'; x_.textContent = '×'; x_.title = t('Remove {name} from the key files', { name: k });
-        x_.onclick = () => { const rows = rowsOf(); rows[i] = { ...rows[i], keys: keys.filter((v) => v !== k) }; writeRows(rows); };
+        x_.onclick = () => rowAct(r, { keys: { drop: k } });
         chip.appendChild(x_);
         kc.appendChild(chip);
       }
@@ -371,11 +401,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
         if (v.includes('/')) { showToast(t('A key file is named without its folder: {name} was not added', { name: v }), { type: 'error' }); return; }   // it stands in its box
         add.value = ''; keyTyped.delete(rk);
         if (!v) return;
-        // the row AS IT IS NOW, by its key (a draw held back while this box was in use; a file taken off its list meanwhile stays off)
-        const rows = rowsOf(), j = rowKeysOf(rows).indexOf(rk);
-        if (j < 0) { showToast(t('The row {path} is gone — {picked} was not written', { path: r.path, picked: v }), { type: 'error' }); return; }
-        rows[j] = { ...rows[j], keys: [...(rows[j].keys || KEY_FILES).filter((k) => k !== v), v] };
-        if (await writeRows(rows)) return;
+        const d = await rowAct(r, { keys: { add: v } }, v); if (d || d === false) return;   // (a file taken off its list meanwhile stays off)
         // refused, or nobody answered (the write said why): it comes back, before what was typed since, in the box that stands there now, this window's or the next one's of that group
         keyTyped.set(rk, [v, keyTyped.get(rk)].filter(Boolean).join(' '));
         for (const box of document.querySelectorAll(`.ctx-key-add[data-group="${CSS.escape(taskId)}"][data-keys-of="${CSS.escape(rk)}"]`)) box.value = keyTyped.get(rk);
@@ -401,16 +427,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     };
     const isFile = kind === 'file';
     const toggle = (key) => {
-      const rows = rowsOf();
-      const cur = new Set(rows[i].tags || []);
-      if (cur.has(key)) cur.delete(key);
-      else {
-        cur.add(key);
-        if (key === 'notes') { cur.delete('readonly'); rows.forEach((o, j) => { if (j !== i && !o.ref) o.tags = (o.tags || []).filter((g) => g !== 'notes'); }); }   // ONE notes row
-        if (key === 'readonly') { cur.delete('notes'); if (rows[i].share === 'rw') rows[i].share = 'ro'; }
-      }
-      rows[i] = { ...rows[i], tags: [...cur] };
-      writeRows(rows);
+      rowAct(r, { tags: { [tags.includes(key) ? 'drop' : 'add']: [key] } });   // (one row holds the notes, and a row that agents may not change is not it: the hub's rule)
     };
     chip('discover', t('Discover sessions'), tags.includes('discover'), { disabled: isFile || (isRootRow(x && x.abs) && !tags.includes('discover')), title: t('Conversations started in this folder (or below it) join this group') }).onclick = () => toggle('discover');
     chip('notes', t('Agents keep notes here'), tags.includes('notes'), { disabled: isFile || (kind === 'remote' && !tags.includes('notes')), title: t("This group's shared memory: agents write their notes here (one row); its .vibespace/TASK.md mirrors the group") }).onclick = () => toggle('notes');
@@ -418,9 +435,9 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // lane lg-group-parents U5a: 含子组 — the row rides READ-ONLY to every child group (a child of a child too); drawn BEFORE the share
     // chip so the share's Read-only / Read-write switch stays beside its own chip (the U5a read, 7)
     const kids = chip('children', t('Child groups see it'), r.children === true, { title: r.children === true ? t('Every child Task Group (and theirs) is told this row, read-only') : (sidebar._tasks || []).some((g) => isTeam(g) && !g.archived && (g.parents || []).includes(task.id)) ? t('A team in this group is told every row. Press to tell every other child Task Group this one too, read-only') : t('Every child Task Group (and theirs) is told this row, read-only') });
-    kids.onclick = () => { const rows = rowsOf(); rows[i] = { ...rows[i], children: r.children !== true }; writeRows(rows); };
+    kids.onclick = () => rowAct(r, { set: { children: r.children !== true } });
     const share = chip('share', t('Other groups may reference it'), !!r.share, { title: t('Another Task Group can take this row into its own Context table') });
-    share.onclick = () => { const rows = rowsOf(); rows[i] = { ...rows[i], share: r.share ? null : 'ro' }; writeRows(rows); };
+    share.onclick = () => rowAct(r, { set: { share: r.share ? null : 'ro' } });
     if (r.share) {
       const sw = document.createElement('span'); sw.className = 'ctx-seg ctx-share';
       for (const [v, label] of [['ro', t('Read-only')], ['rw', t('Read-write')]]) {
@@ -429,7 +446,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
         b.dataset.share = v;
         b.textContent = label;
         b.disabled = v === 'rw' && tags.includes('readonly');
-        b.onclick = () => { if (r.share === v) return; const rows = rowsOf(); rows[i] = { ...rows[i], share: v }; writeRows(rows); };
+        b.onclick = () => { if (r.share !== v) rowAct(r, { set: { share: v } }); };
         sw.appendChild(b);
       }
       gc.appendChild(sw);
@@ -438,7 +455,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // ⑤ ×
     const del = document.createElement('button');
     del.className = 'task-detail-x ctx-del'; del.textContent = '×'; del.title = t('Remove this row');
-    del.onclick = () => { const rows = rowsOf(); rows.splice(i, 1); writeRows(rows); };
+    del.onclick = () => rowAct(r, { remove: true });
     row.appendChild(del);
     table.appendChild(row);
   };
@@ -462,9 +479,8 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const note = document.createElement('input');
     note.className = 'task-detail-input ctx-note-input';
     note.placeholder = t('What this group brings (one line)');
-    note.value = r.note || '';
-    note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); }, PROSE);   // B-b589: a fill never commits (r6188: a note is prose)
-    nc.appendChild(note);
+    const noteLine = noteBox(note, r);
+    nc.append(note, noteLine);
     row.appendChild(nc);
     const tcell = document.createElement('div'); tcell.className = 'ctx-cell ctx-tell';
     tcell.innerHTML = `<span class="task-detail-hint">${escHtml(t('As that group set them'))}</span>`;
@@ -474,7 +490,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     row.appendChild(gc);
     const del = document.createElement('button');
     del.className = 'task-detail-x ctx-del'; del.textContent = '×'; del.title = t('Stop referencing this group');
-    del.onclick = () => { const rows = rowsOf(); rows.splice(i, 1); writeRows(rows); };
+    del.onclick = () => rowAct(r, { remove: true });
     row.appendChild(del);
     table.appendChild(row);
   };
@@ -601,7 +617,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const typing = body.contains(_ae) && /^(INPUT|TEXTAREA)$/.test(_ae.tagName) && _ae.value;
     if (typing) { settingsDirty = true; fetchPreview(); return; }   // never clobber a box being typed in — repainted when it is left
     settingsDirty = false;
-    const refocus = body.contains(_ae) && /^(INPUT|TEXTAREA)$/.test(_ae.tagName) ? (_ae.dataset.rowKey ? `[data-row-key="${CSS.escape(_ae.dataset.rowKey)}"]` : _ae.dataset.keysOf ? `[data-keys-of="${CSS.escape(_ae.dataset.keysOf)}"]` : _ae.placeholder ? `[placeholder="${CSS.escape(_ae.placeholder)}"]` : null) : null;
+    const refocus = body.contains(_ae) && /^(INPUT|TEXTAREA)$/.test(_ae.tagName) ? (_ae.dataset.rowKey ? `[data-row-key="${CSS.escape(_ae.dataset.rowKey)}"]` : _ae.dataset.keysOf ? `[data-keys-of="${CSS.escape(_ae.dataset.keysOf)}"]` : _ae.dataset.noteOf ? `[data-note-of="${CSS.escape(_ae.dataset.noteOf)}"]` : _ae.placeholder ? `[placeholder="${CSS.escape(_ae.placeholder)}"]` : null) : null;
     const scrollTop = body.scrollTop;
     const was = byRow; byRow = new Map(); fields = [];   // r5: each row's field is carried over by its key; the rest are destroyed below
     body.innerHTML = '';
@@ -688,7 +704,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     headRow.className = 'ctx-row ctx-headrow';
     headRow.innerHTML = [t('Path'), t('Note (for people and the agent)'), t('Tell the agent'), t('Tags'), ''].map((l) => `<div class="ctx-cell">${escHtml(l)}</div>`).join('');
     table.appendChild(headRow);
-    const rows = task.ctx || [];
+    const rows = task.ctx || []; strays();
     const keys = rowKeysOf(rows);
     lostNow = sidebar._lostByMachine ? sidebar._lostByMachine(task, sidebar._allSessions || []) : [];
     if (lostNow.length || (task.notesLeft || []).length || (task.ctxRes || []).some((x) => x && x.kind === 'remote')) freshHosts();
@@ -698,7 +714,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       empty.textContent = t('No rows yet — add the folders and files this group works in. A new conversation is told each one at the depth you choose.');
       table.appendChild(empty);
     }
-    ctxSec.appendChild(table);
+    ctxSec.appendChild(table); paintLeft(ctxSec);
     // ＋ 添加路径… — r7: carried over while the person is IN it (path-field's `inUse()`: focused, its list open, typed, or picking —
     // f2c3b9c2 rebuilt an EMPTY box with its list open, the list closing under the person); one they left empty is drawn fresh.
     // It is RESET only after a successful add (onCommit below: 0ae9fbcb kept the ADDED path's «= ~/x ✓» under an empty box)
@@ -719,10 +735,9 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       onCommit: (info) => {
         const text = String(info.text || '').trim() || info.path;
         unresolved.delete('+add');
-        const next = rowsOf();
-        next.push({ path: text, note: '', tell: null, tags: info.isFile || isRootRow(text) ? [] : ['discover'], share: null });
+        const row = { path: text, note: '', tell: null, tags: info.isFile || isRootRow(text) ? [] : ['discover'], share: null };
         addPf.set('', { commit: true });   // r6: the add row is RESET — its box empty, its line the empty-box hint (never the added path's facts)
-        writeRows(next).then((d) => { if (d) showToast(t('Added row {n}: {path} · told 「{level}」{tags} (change it on the row)', { n: next.length, path: text, level: TELL_LABEL[info.isFile ? 'contents' : 'index'](), tags: info.isFile || isRootRow(text) ? '' : ' · ' + t('Discover sessions') })); });   // said once it was taken: a refused one has its own words
+        actOn(() => sidebar._ctxAct(taskId, { ctxAdd: row })).then((d) => { if (!d) { if (addInput.isConnected && !addInput.value) addPf.set(text, { commit: false }); } else showToast(t('Added row {n}: {path} · told 「{level}」{tags} (change it on the row)', { n: ((d.task || {}).ctx || []).length, path: text, level: TELL_LABEL[info.isFile ? 'contents' : 'index'](), tags: info.isFile || isRootRow(text) ? '' : ' · ' + t('Discover sessions') })); });   // said once it was taken: a refused one has its own words
       },
     });
     if (unresolved.has('+add')) { addWarn = document.createElement('div'); addWarn.className = 'ctx-res ctx-warn'; addWarn.textContent = t('Not applied: {path} was not found', { path: unresolved.get('+add') }); addWrap.appendChild(addWarn); }
@@ -735,7 +750,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     refBtn.onclick = (e) => {
       const taken = new Set(rows.filter((r) => r.ref).map((r) => r.ref));
       const others = (sidebar._tasks || []).filter((g) => g.id !== task.id && !taken.has(g.id));
-      const items = others.length ? others.map((g) => ({ label: `${g.title} — ${t('{n} shared rows', { n: (g.ctx || []).filter((o) => !o.ref && o.share).length })}`, action: () => { const next = rowsOf(); next.push({ ref: g.id, note: '' }); writeRows(next); } }))
+      const items = others.length ? others.map((g) => ({ label: `${g.title} — ${t('{n} shared rows', { n: (g.ctx || []).filter((o) => !o.ref && o.share).length })}`, action: () => actOn(() => sidebar._ctxAct(taskId, { ctxAdd: { ref: g.id, note: '' } })) }))
         : [{ caption: t('No other Task Group to reference yet') }];
       const rect = refBtn.getBoundingClientRect();
       showContextMenu(e.clientX || rect.left, e.clientY || rect.bottom, items);

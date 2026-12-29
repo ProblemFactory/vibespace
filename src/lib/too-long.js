@@ -25,6 +25,7 @@ export function boundLine(box, field, texts = () => [box.value]) {
 }
 
 const PLACE = { title: () => t('Name'), objective: () => t('Description / standing instructions'), note: () => tc('tab', 'Activity log'), backlogItem: () => t('Backlog'), detail: () => t('Details'), reason: () => t('Reason') };
+for (const f of ['rowNote', 'rowPath', 'keyName', 'keys', 'rows']) PLACE[f] = () => t('Context table');
 /** what an import cut (the answer's cutByFile / cutByFileCount) in words · '' for nothing */
 export function cutWords(d) {
   const cut = Array.isArray(d && d.cutByFile) ? d.cutByFile : []; if (!cut.length) return '';

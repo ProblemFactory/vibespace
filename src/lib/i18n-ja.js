@@ -21270,4 +21270,10 @@ export default {
   "Yes, and ask before each change": "はい（変更のたびに確認する）",
   "Too long by {over}: at most {max} characters here. Nothing was sent; what you wrote stays in its box": "{over} 文字長すぎます。ここは {max} 文字までです。送信していません。書いた内容は欄に残っています",
   "Longer in the file than a Task Group holds, and cut ({n}): {list}": "ファイル内の {n} か所がタスクグループの上限より長く、切り詰めました: {list}",
+  "The row {path} is gone: nothing was changed": "{path} の行はもうありません。何も変更していません",
+  "The table has a row for {path} already: nothing was changed": "{path} の行はすでに表にあります。何も変更していません",
+  "A Context table holds at most {max} rows: nothing was added": "Context 表は {max} 行までです。何も追加していません",
+  "A row names at most {max} key files: nothing was added": "1 行に書ける主要ファイルは {max} 個までです。何も追加していません",
+  "Written for the row {path}, which is gone:": "もうない行 {path} に書いた内容:",
+  "Let go of these words": "この文字を残さない",
 };

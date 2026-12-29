@@ -3,7 +3,7 @@
 // A Task Group's `ctx` rows replace folders[] + contextDir: the PURE rules (src/task-context.js), the store's derivations
 // (the 自动发现会话 rows = the old folders[], the 记笔记 row = the old contextDir), the FOUR levels of 告诉 agent, the
 // budget's step-down and its words, 引用 ro / rw, the 10 KiB law (tools / rules first, then the table, within the room),
-// the diff path over rows, the one migration over owner-shaped fixtures (+ a RED control), the window's preview read.
+// an act that changes its own row alone (r19123), the diff path over rows, the one migration over owner-shaped fixtures (+ a RED control), the window's preview read.
 // Run: node scripts/test-task-groups-context.mjs   (int346: renamed — lane open-task-binds's test-task-groups.mjs is the membership suite)
 import { createRequire } from 'node:module';
 import { fileURLToPath as fileURLToPathU5 } from 'node:url';
@@ -164,6 +164,60 @@ let IRG;
   ok('the old door still refuses a relative contextDir (its contract)', verdictOf(/absolute/.test(threw)), threw);
   threw = ''; try { m.update(g2.id, { ctx: 'nope' }); } catch (e) { threw = e.message; }
   ok('ctx must be an array of rows', verdictOf(/array/.test(threw)), threw);
+}
+
+console.log('— r19123: an act changes its own row alone, on the live table —');
+{
+  const TGW = require('../src/server/task-groups-wiring.js'), J = JSON.stringify, land = () => require('../src/store-writer.js').storeWriter().flushSync();
+  /** the page's own route over a store of its own: rows `a` (the notes), `b`, `c` and a reference → { patch(body) → { status, body }, rows(), row(path), agentAdds(folder) } */
+  const world = (Manager = TaskGroupManager, wiring = TGW) => {
+    const { m } = fresh({ Manager }), other = m.create({ title: 'the other one' }).id, id = m.create({ title: 'acts', ctx: [{ path: IR, note: 'the desk', tags: ['notes', 'discover'] }, { path: BIG, note: 'big', tags: [], tell: 'index' }, { path: MEMO, note: '', tags: ['discover'] }, { ref: other, note: 'theirs' }] }).id, rt = {}, on = (verb) => (p, h) => { rt[`${verb} ${p}`] = h; };
+    wiring.mountRoutes({ app: { get: on('GET'), post: on('POST'), patch: on('PATCH'), delete: on('DELETE'), put() { }, use() { } }, tasks: m, taskFanout: { mark: () => ({}) }, activeSessions: new Map(), sameToken: () => false, serverSetting: () => undefined, sessionStatusKey: () => '', spendGuard: null });
+    const patch = (body) => { let out = null, status = 200; rt['PATCH /api/tasks/:id']({ params: { id }, body, headers: {} }, { status(x) { status = x; return this; }, json(o) { out = o; } }); if (!out) land(); return { status, body: out || {} }; };
+    const rows = () => m.get(id).ctx;
+    return { m, id, other, patch, rows, row: (p) => rows().find((r) => r.path === p) || null, agentAdds: (folder) => m.update(id, { folders: [...rows().filter((r) => !r.ref && r.tags.includes('discover')).map((r) => r.path), folder] }), copy: () => JSON.parse(J(rows())) };
+  };
+  const short = (rows) => rows.map((r) => (r.ref ? `@ ${r.note}` : `${path.basename(r.path)}:${r.note}:${r.tags.join('+')}:${r.tell || ''}:${r.share || ''}${r.children ? ':kids' : ''}${r.keys ? ':' + r.keys.join('+') : ''}`));
+
+  { // two acts of one page from one copy, and an agent's row in between
+    const w = world(), keys = [w.patch({ ctxRow: { path: BIG, keys: { add: 'NOTES.md' } } })]; w.agentAdds(OTHER);
+    keys.push(w.patch({ ctxRow: { path: BIG, keys: { drop: 'README.md' } } }), w.patch({ ctxRow: { path: MEMO, set: { note: 'memos' } } }), w.patch({ ctxRow: { ref: w.other, set: { note: 'still theirs' } } }));
+    ok('a key file\'s name, then the cross of another one, an agent\'s row between them, then two notes: all of it stands, and each answer says it was taken as one row (ctxRows)', keys.every((r) => r.status === 200 && r.body.ctxRows === 1)
+      && J(short(w.rows())) === J(['ir:the desk:notes+discover::', 'big:big::index::CLAUDE.md+HANDOFF.md+handbook.md+TASK.md+NOTES.md', 'memo:memos:discover::', '@ still theirs', 'contracts::discover:names:']), { answers: keys.map((r) => [r.status, r.body.error]), rows: short(w.rows()) });
+    // the release's page, and any page of before: the whole table, from its own copy. It works as it did, and undoes what it did not know of
+    const o = world(), was = o.copy(); o.patch({ ctx: was.map((r) => (r.path === BIG ? { ...r, keys: [...TC.KEY_FILES, 'NOTES.md'] } : r)) }); o.agentAdds(OTHER); const last = o.patch({ ctx: was.map((r) => (r.path === BIG ? { ...r, keys: TC.KEY_FILES.filter((k) => k !== 'README.md') } : r)) });
+    ok('RED, and a page of before: the whole table is taken as it was, and the second act writes the first one and the agent\'s row out', last.status === 200 && !('ctxRows' in last.body) && !o.row(OTHER) && !o.row(BIG).keys.includes('NOTES.md') && o.rows().length === 4, short(o.rows()));
+  }
+  { // every act there is, and what rides on it
+    const w = world(), act = (a) => w.patch({ ctxRow: a }).status, done = [act({ path: BIG, set: { tell: 'names', share: 'rw', children: true } }), act({ path: BIG, tags: { add: ['notes'] } })];
+    ok('level, share, «child groups see it»; and the notes go to the row that was named last, the one before keeps the rest', J(done) === '[200,200]' && J(short(w.rows()).slice(0, 2)) === J(['ir:the desk:discover::', 'big:big:notes:names:rw:kids']), short(w.rows()));
+    done.length = 0; done.push(act({ path: BIG, tags: { add: ['readonly'] } }), act({ path: BIG, set: { path: OTHER, children: false }, tags: { drop: ['readonly'] } }));
+    ok('«agents may not change it» takes the notes and read-write off its row; a new path keeps the row\'s place, its note and its level', J(done) === '[200,200]' && J(short(w.rows()).slice(0, 2)) === J(['ir:the desk:discover::', 'contracts:big::names:ro']), short(w.rows()));
+    done.length = 0; done.push(act({ path: OTHER, remove: true }), act({ path: MEMO, tags: { drop: ['discover'] }, prune: true }), act({ path: IR, tags: { drop: ['discover'] }, prune: true }), w.patch({ ctxAdd: { path: `${BIG}/`, note: 'again', tags: ['notes', 'discover'] } }).status);
+    ok('a row is taken away; one goes with its last verb, one that has a note stays; one is added at the end', J(done) === '[200,200,200,200]' && J(short(w.rows())) === J(['ir:the desk:::', '@ theirs', 'big:again:notes+discover::']), short(w.rows()));
+  }
+  { // what is refused, by name, and nothing of the request is written
+    const w = world(), before = J(w.copy()), long = (k) => 'x'.repeat(k), of = (a) => ({ ctxRow: { path: BIG, ...a } });
+    const NO = [
+      ['a row that is gone', { ctxRow: { path: OTHER, set: { note: 'typed' } } }, 409, 'ctx_row_gone'], ['a group that is gone', { ctxRow: { ref: 'T-nobody', remove: true } }, 409, 'ctx_row_gone'],
+      ['a path that another row has', of({ set: { path: MEMO } }), 409, 'ctx_row_there'], ['a row added twice', { ctxAdd: { path: `${MEMO}/` } }, 409, 'ctx_row_there'], ['a group added twice', { ctxAdd: { ref: w.other } }, 409, 'ctx_row_there'],
+      ['a row by its place', { ctxRow: { i: 1, remove: true } }, 400, 'ctx_row_bad'], ['a row by two names', { ctxRow: { path: BIG, ref: w.other, remove: true } }, 400, 'ctx_row_bad'], ['an unknown field', of({ set: { colour: 'red' } }), 400, 'ctx_row_bad'], ['a note that is no text', of({ set: { note: 7 } }), 400, 'ctx_row_bad'], ['no path', of({ set: { path: '  ' } }), 400, 'ctx_row_bad'],
+      ['an unknown verb', of({ tags: { add: ['everything'] } }), 400, 'ctx_row_bad'], ['a verb for a group\'s row', { ctxRow: { ref: w.other, tags: { add: ['notes'] } } }, 400, 'ctx_row_bad'], ['a key file with its folder', of({ keys: { add: 'sub/A.md' } }), 400, 'ctx_row_bad'], ['an empty row', { ctxAdd: { note: 'nowhere' } }, 400, 'ctx_row_bad'], ['the group itself', { ctxAdd: { ref: w.id } }, 400, 'ctx_row_bad'],
+      ['a row beside the whole table', { ...of({ remove: true }), ctx: [] }, 400, 'ctx_row_bad'], ['a note of 501', of({ set: { note: long(501) } }), 400, 'too_long'], ['a path of 1025', { ctxAdd: { path: '/' + long(1024) } }, 400, 'too_long'], ['a key file\'s name of 121', of({ keys: { add: long(121) } }), 400, 'too_long'],
+    ].map(([name, body, status, code]) => { const r = w.patch({ title: 'half written', ...body }); return { name, good: r.status === status && r.body.code === code && /[Nn]othing was written/.test(r.body.error || '') && J(w.copy()) === before && w.m.get(w.id).title === 'acts', got: [r.status, r.body.code, r.body.error] }; });
+    ok(`${NO.length} acts that can not be done are refused by name, and nothing of the request is written: ${NO.map((x) => x.name).join(', ')}`, NO.length === 19 && NO.every((x) => x.good), NO.filter((x) => !x.good));
+    for (let i = 0; i < 8; i++) w.patch(of({ keys: { add: `k${i}` } })); const keys = w.row(BIG).keys.length, more = w.patch(of({ keys: { add: 'one-more' } })), same = w.patch(of({ keys: { add: 'k0' } }));
+    for (let i = w.rows().length; i < TC.MAX_ROWS; i++) w.patch({ ctxAdd: { path: `/r${i}` } }); const full = w.patch({ ctxAdd: { path: '/past' } });
+    ok('…a thirteenth key file and row 101, which the whole table drops without a word, each with the number that is the most', keys === 12 && more.status === 400 && more.body.code === 'ctx_keys_full' && more.body.max === 12 && same.status === 200 && w.rows().length === 100 && full.body.code === 'ctx_full' && full.body.max === 100 && !w.row('/past'), { keys, more: more.body, full: full.body, rows: w.rows().length });
+  }
+  { // RED copies of the pure rule: another row's path taken without a look; the notes left where they are
+    const MA = mutantCopies('tgc-acts', path.resolve(path.dirname(fileURLToPathU5(import.meta.url)), '..')), src = fs.readFileSync(fileURLToPathU5(new URL('../src/task-context.js', import.meta.url)), 'utf8');
+    const load = (from, to, tag) => MA.load('src/task-context.js', anchored(src, from, to, tag), tag), rowsNow = () => world().copy(), kept = (T, act) => short(T.sanitizeRows(T.withRowAct(rowsNow(), act)));
+    const twice = kept(load("if (there(p, row)) throw no('ctx_row_there', 'the Context table has a row for that path already'); ", '', 'acts-no-look'), { ctxRow: { path: MEMO, set: { path: BIG, note: 'typed' } } });
+    ok('RED (another row\'s path taken without a look): the row that was given it is gone, with what was typed in it', twice.length === 3 && !J(twice).includes('typed'), twice);
+    const left = kept(load("if (add.includes('notes')) notesTo(row);", '', 'acts-notes-stay'), { ctxRow: { path: MEMO, tags: { add: ['notes'] } } });
+    ok('RED (the notes left where they are): the press does nothing, for the first row that holds them keeps them', left[0].includes('notes') && !left[2].includes('notes'), left);
+  }
 }
 
 console.log('— the four levels, told —');

@@ -9,15 +9,16 @@
 //   TAKEN, its answer lost: the note stands in the group once, also when it is left again.
 //   (seen in a picture of it) A LINE the page hears behind the hub's answer is one row.
 //   …and the other boxes that save as they are left: a Context row's key file, the Backlog's «+ Park an item».
+//   AN ACT ON THE CONTEXT TABLE changes its own row alone (r19123); what was typed for a row that is gone stands under the table.
 //   TOO LONG (r19123): nothing is sent, the line under the box says by how much, and the words stand until they are shortened.
 // Run: node scripts/test-typed-stands-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import { stillPresser } from './scratch.mjs';
 import { typedPage, NO_TYPE, NO_ACTION } from './lib/typed-page.mjs';
 
-const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, press, type, key, val, inUse, over, sent, noToasts, scene, all, holds, group, line } = await typedPage('typed-stands', { copies: { before: {
+const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, press, type, key, val, text, inUse, over, sent, noToasts, scene, all, holds, group, line } = await typedPage('typed-stands', { copies: { before: {
   'blur-commit.js': [["left(input, () => commit('blur')); });", "afterPointerUp(() => commit('blur')); });"], ['export function left(input, fn) {\n', 'export function left(input, fn) {\n  if (fn) { afterPointerUp(fn); return; }\n']],   // every «blur» a leaving
   'task-detail.js': [NO_TYPE, ["from './task-log.js';", "from './task-log-before.js';"], ["from './blur-commit.js';", "from './blur-commit-before.js';"], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();'],
-    ['if (await writeRows(rows)) return;', 'await writeRows(rows); if (rows) return;'], ["add.value = keyTyped.get(rk) || '';", ''], ['if (line.stops() || !await send(words)) break;', 'if (!await send(words)) break;'], ['box.value = wordsTyped.has(key) ? wordsTyped.get(key) : stored;', 'box.value = stored;']],
+    ['if (d || d === false) return;', 'if (d || !d) return;'], ['x_.onclick = () => rowAct(r, { keys: { drop: k } });', 'x_.onclick = () => patch({ ctx: (task.ctx || []).map((o) => (o === r ? { ...o, keys: keys.filter((v) => v !== k) } : o)) });'], ['if (gone) leftOver(r, words); return gone;', 'return gone;'], ['(note.dataset.noteOf = rowKeyOf(r)) && wordsBox(', 'wordsBox('], ['wordsTyped.set(key, box.value); if (busy) return;', 'if (busy) return; wordsTyped.set(key, box.value);'], ['stored = words; if (', 'if ('], ['(sanitizeRow({ path: act.set.path }) || {}).path', 'act.set.path'], ['task.ctx || []; strays();', 'task.ctx || [];'], ["add.value = keyTyped.get(rk) || '';", ''], ['if (line.stops() || !await send(words)) break;', 'if (!await send(words)) break;'], ['box.value = wordsTyped.has(key) ? wordsTyped.get(key) : stored;', 'box.value = stored;']],
   'task-log.js': [NO_ACTION, ["from './blur-commit.js';", "from './blur-commit-before.js';"], ['(state.noteBox || (state.noteBox = makeNoteBox()))', 'makeNoteBox()'], ['if (r && !r.error) continue;', 'if (!r || !r.error) continue;'], ['state.noteEnds?.(); parkEnds(); ', ''], ['if (!note || over.stops()) return;', 'if (!note) return;'], ['if ([addOver, ...(typedDetail ? [detOver] : [])].map((x) => x.stops()).includes(true)) return;', ''], ['if (!text || [tiOver, taOver].map((x) => x.stops()).includes(true)) return;', 'if (!text) return;'], ['return older.list.filter((p) => !has.has(keyOf(p))).concat(live); };', 'return older.list.concat(live); };']],
 }, late: {   // r18889: «is it drawn» asked too late, behind the press that hides its pane
   'blur-commit.js': [['if (inUse(input) || !drawn(input)) return;', 'if (inUse(input)) return;'], ['if (input.isConnected !== false) afterPointerUp(', 'if (input.isConnected !== false && drawn(input)) afterPointerUp(']],
@@ -29,7 +30,7 @@ const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, pres
 } }, probe: `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js'; export { openTaskLog as logLate } from './src/lib/task-log-late.js'; export { openTaskLog as logTwice } from './src/lib/task-log-twice.js'; export { openTaskLog as logUnder } from './src/lib/task-log-under.js';` });
 const toasts = () => evalJs(`[...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent).join(' | ')`);
 /** what a box's words were sent as since the last look: a note, a Backlog row, a row's key files */
-const sentWords = async () => (await sent()).map((x) => x.body?.note || x.body?.backlogAdd?.text || (x.body?.ctx && x.body.ctx.flatMap((c) => c.keys || []).join())).filter(Boolean);
+const sentWords = async () => (await sent()).map((x) => x.body?.note || x.body?.backlogAdd?.text || x.body?.ctxRow?.keys?.add || (x.body?.ctx && x.body.ctx.flatMap((c) => c.keys || []).join())).filter(Boolean);
 /** a finger on `sel`: the release comes before the press the browser makes of it, and with that press the box is left → what the page heard */
 const finger = stillPresser({ evalJs, cdp }), tap = async (sel) => { await run(`window.__finger = null; document.addEventListener('pointerdown', (e) => { window.__finger = e.pointerType; }, { once: true, capture: true })`); const hit = await finger(sel, { touch: true }); await sleep(400); return hit && evalJs('window.__finger'); };
 /** another tab of the browser in front of the page, and back. Counted in the page: the «blur» its box heard while it was still the one in use */
@@ -348,5 +349,55 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
   });
   ok(holds(() => J(P.add) === J([0, 501, 1]) && Q.add[0] === 1), 'an item of 501 characters: not sent, it stands, and its line says so; RED: it is sent', [P, Q]);
   ok(holds(() => J(P.edit) === J([0, 6001, 1]) && J(P.items) === J([[7, 6000]]) && Q.edit[0] === 1), 'a detail of 6001 in an open editor: Save sends nothing and it stays open; shortened by one it is saved; RED: it is sent', [P, Q]);
+}
+
+// ── AN ACT CHANGES ITS OWN ROW ALONE (r19123) ── the page wrote its copy of the whole Context table: the later of two acts undid the earlier one
+{
+  const KEY = '.ctx-key-add', NAME = 'MINE.md', NOTE = '.ctx-note-input', LEFT = '.ctx-left input', table = async (id) => (await rowOf(id)).ctx, ready = async (id, now, sel) => { await openGroup(now, id, 'settings'); await until(`!!document.querySelector(${J(sel)})`); await run(`document.querySelector(${J(sel)}).scrollIntoView({ block: 'center' })`); await sleep(300); };
+  const [N, O] = await scene('a key file\'s name, then the cross of another one:', async (s, now) => {
+    const id = await group(now ? 'acts-now' : 'acts-before'); await change(id, { ctxRow: { path: (await table(id))[0].path, set: { tell: 'index' } } }); await sleep(400); await ready(id, now, KEY); const keys = async () => (await table(id))[0].keys || [];
+    await run(`__ts.slow['PATCH /api/tasks/${id}'] = 700; [...document.querySelectorAll('.ctx-key-x')].find((x) => x.title.includes('README.md')).id = 'ts-readme'`); await press(KEY); await type(NAME); await press('#ts-readme'); await sleep(2600); s.keys = await keys();
+  });
+  ok(holds(() => N.keys.includes(NAME) && !N.keys.includes('README.md') && N.keys.length === 5), 'a key file\'s name typed, then the cross of another one: the name is in, the other one is out', N.keys);
+  ok(holds(() => O.keys.includes(NAME) === O.keys.includes('README.md')), '…RED (the cross writes the whole table): one of the two is undone', O.keys);
+
+  const [G, H] = await scene('a row that went while its note was typed:', async (s, now) => {
+    const id = await group(now ? 'gone-now' : 'gone-before'), first = (await table(id))[0].path; await change(id, { ctxAdd: { path: '/nowhere/the-row', note: '' } }); await sleep(400); await openGroup(now, id, 'settings'); await until(`document.querySelectorAll('${NOTE}').length === 2`, 8000);
+    await run(`const b = document.querySelectorAll('${NOTE}')[1]; b.id = 'ts-note'; b.scrollIntoView({ block: 'center' })`); await sleep(300); await press('#ts-note'); await type('what it is for'); await change(id, { ctxRow: { path: '/nowhere/the-row', remove: true } }); await until(`(app.sidebar._taskById(${J(id)}).ctx || []).length === 1`, 5000); await sleep(300); s.typing = await val('#ts-note');
+    await press('.ctx-headrow'); await sleep(900); s.said = await toasts(); s.left = await val(LEFT); s.words = await text('.ctx-left .ctx-res'); s.table = (await table(id)).map((r) => [r.path === first, r.note]);
+    if (now) { await shot('row-gone'); await press('.window:has(.task-detail-tabs) .win-close'); await sleep(400); await ready(id, now, NOTE); s.again = await val(LEFT); await press('.ctx-left .task-detail-x'); s.let = await val(LEFT); }
+  });
+  ok(holds(() => all([G, H], (s) => s.typing === 'what it is for' && J(s.table) === J([[true, '']]))), 'a row that went while its note was typed: premise, both: the box stood while it was typed in, and leaving it wrote nothing into another row', [G, H]);
+  ok(holds(() => G.said.includes('The row /nowhere/the-row is gone — what it is for was not written') && G.left === 'what it is for' && G.words.includes('/nowhere/the-row')), '…it is said, and the words stand under the table, by the row\'s name; RED: they are nowhere', [G, H]);
+  ok(holds(() => H.left === null && G.again === 'what it is for' && G.let === null), '…over the window\'s own end as well, until they are let go', G);
+  // the draw behind the first note gives the caret back by the box's hint, which is the same in every row: the words went into the first row's note
+  const [C, D] = await scene('two notes one behind the other:', async (s, now) => {
+    const id = await group(now ? 'notes-now' : 'notes-before'); await change(id, { ctxAdd: { path: '/nowhere/the-second', note: '' } }); await sleep(400); await openGroup(now, id, 'settings'); await until(`document.querySelectorAll('${NOTE}').length === 2`, 8000);
+    await run(`const [a, b] = document.querySelectorAll('${NOTE}'); a.id = 'ts-a'; b.id = 'ts-b'; b.scrollIntoView({ block: 'center' })`); await sleep(300); await press('#ts-a'); await type('for the first'); await press('#ts-b'); s.drawn = await until(`!document.getElementById('ts-b')`, 5000); await sleep(400); s.at = await evalJs(`[...document.querySelectorAll('${NOTE}')].indexOf(document.activeElement)`);
+    await type('for the second'); await press('.ctx-headrow'); await sleep(900); s.notes = (await table(id)).map((r) => r.note);
+  });
+  ok(holds(() => C.drawn && D.drawn && C.at === 1 && J(C.notes) === J(['for the first', 'for the second'])), 'two notes one behind the other: the draw behind the first one leaves the caret in the second row\'s box, and each row has its own words', C);
+  ok(holds(() => D.at === 0 && !D.notes.includes('for the second')), '…RED (the caret given back by the hint of the box): it stands in the first row\'s, and the second row\'s words go there', D);
+
+  const [B1, B2] = await scene('a name changed again before the hub has answered:', async (s, now) => {
+    const id = await group(now ? 'twice-now' : 'twice-before'), NAME = '.task-detail-title', at = `PATCH /api/tasks/${id}`, called = (words, ms = 4000) => until(`(app.sidebar._taskById(${J(id)}) || {}).title === ${J(words)}`, ms), hub = async () => (await rowOf(id)).title; await openGroup(now, id, 'settings'); await until(`!!document.querySelector('${NAME}')`);
+    await run(`__ts.hold = ${J(at)}`); await over(NAME, 'Beta'); await key('Enter', 13); s.held = await until('__ts.held.length === 1', 4000); await type(' and more'); await press('.task-detail-footer'); await sleep(300); await run('__ts.go()'); await called('Beta and more'); await sleep(500); s.twice = await hub();
+    await change(id, { title: 'as it stands' }); await called('as it stands'); await sleep(400); await over(NAME, 'Gamma'); await key('Enter', 13); s.gamma = await called('Gamma'); await over(NAME, 'as it stands'); await key('Enter', 13); await called('as it stands', 2500); s.back = await hub();
+  });
+  ok(holds(() => B1.held && B2.held && B1.twice === 'Beta and more' && B2.twice === 'Beta'), 'a name typed on and left before the hub has answered the first one goes behind that answer; RED: it is gone without a word', [B1, B2]);
+  ok(holds(() => B1.gamma && B1.back === 'as it stands' && B2.gamma && B2.back === 'Gamma'), '…changed, and changed back in the same box: both are written; RED: the way back is taken for no change', [B1, B2]);
+
+  const [R1, R2] = await scene('a row given another path, then a press on it:', async (s, now) => {
+    const id = await group(now ? 'path-now' : 'path-before'), one = (await table(await group(now ? 'path-one-now' : 'path-one-before')))[0].path, two = (await table(await group(now ? 'path-two-now' : 'path-two-before')))[0].path, ROW = '.ctx-row[data-row="1"]'; await change(id, { ctxAdd: { path: one, note: '' } }); await sleep(400); await openGroup(now, id, 'settings'); await until(`!!document.querySelector(${J(`${ROW} .ctx-path-input`)})`, 8000); await run(`document.querySelector(${J(ROW)}).scrollIntoView({ block: 'center' })`); await sleep(300);
+    await over(`${ROW} .ctx-path-input`, `${two}/`); s.found = await until(`document.querySelector(${J(`${ROW} .path-field`)}).dataset.state === 'ok'`, 8000); await key('Enter', 13); await until(`(app.sidebar._taskById(${J(id)}).ctx[1] || {}).path === ${J(two)}`, 5000); await press(`${ROW} .ctx-tag[data-tag="readonly"]`); await sleep(900); s.said = await toasts(); s.row = (await table(id)).slice(1).map((r) => [r.path === two, r.tags]);
+  });
+  ok(holds(() => R1.found && R2.found && J(R1.row) === J([[true, ['readonly']]]) && !R1.said.includes('is gone')), 'a row given a path with a slash at its end, which the hub keeps without: the next press finds the row', R1);
+  ok(holds(() => J(R2.row) === J([[true, []]]) && R2.said.includes('is gone')), '…RED (the path as it was typed): the row is said to be gone, and the press does nothing', R2);
+
+  const [W1, W2] = await scene('a note that is too long waits, and its row goes:', async (s, now) => {
+    const id = await group(now ? 'stray-now' : 'stray-before'); await change(id, { ctxAdd: { path: '/nowhere/the-row', note: '' } }); await sleep(400); await openGroup(now, id, 'settings'); await until(`document.querySelectorAll('${NOTE}').length === 2`, 8000); await run(`const b = document.querySelectorAll('${NOTE}')[1]; b.id = 'ts-long'; b.scrollIntoView({ block: 'center' })`); await sleep(300);
+    await press('#ts-long'); await type('w'.repeat(503)); await press('.ctx-headrow'); await sleep(500); s.waits = (await table(id))[1].note; await change(id, { ctxRow: { path: '/nowhere/the-row', remove: true } }); await until(`document.querySelectorAll('${NOTE}').length === 1`, 5000); await sleep(300); s.left = ((await val(LEFT)) || '').length; s.said = (await toasts()).includes('The row /nowhere/the-row is gone');
+  });
+  ok(holds(() => W1.waits === '' && W1.left === 503 && W1.said && W2.left === 0), 'a note of 503 characters waits in its box, and another device takes its row away: it stands under the table, and that is said; RED: it is nowhere', [W1, W2]);
 }
 end();

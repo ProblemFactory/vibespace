@@ -29,7 +29,7 @@ const LIMITS = { path: 1024, note: 500, keys: 12, key: 120 };
 // THE BOUNDS OF A GROUP's OWN WORDS (r19123), one table for the store, the agents' routes and the page: what a person or an agent writes past one
 // is refused by name (task-groups.js tooLong) and stays with whoever wrote it, never cut in silence; what a FILE brings in is cut to it, and the
 // import says what it cut.
-const BOUNDS = Object.freeze({ title: 120, objective: 20000, note: 2000, detail: 6000, reason: 500, backlogItem: 500 });
+const BOUNDS = Object.freeze({ title: 120, objective: 20000, note: 2000, detail: 6000, reason: 500, backlogItem: 500, rowNote: LIMITS.note, rowPath: LIMITS.path, keyName: LIMITS.key });
 /** `text` past the bound of `field`, counted as the store keeps it (the standing instructions as they were written, the rest without the blanks round
  *  it) → { field, max, chars, over } · within it → null */
 function overBound(field, text) {
@@ -88,6 +88,59 @@ function sanitizeRows(rows, { selfId = null } = {}) {
     if (r.tags && r.tags.includes('notes')) { if (notes) r.tags = r.tags.filter((t) => t !== 'notes'); notes = true; }
     out.push(r);
     if (out.length >= MAX_ROWS) break;
+  }
+  return out;
+}
+
+// AN ACT CHANGES ITS OWN ROW ALONE (r19123). A page wrote the whole table as it had it last: two acts close to each other undid each other, and a row an agent or
+// another device had added in between was written out, without a word. An act names its row by what it is, its path or its group, never by its place, and is laid on the
+// LIVE table: `ctxRow: { path | ref, set?: { path, note, tell, share, children }, tags?: { add, drop }, keys?: { add, drop }, remove?, prune? }` · `ctxAdd: row`.
+// Refused by name, nothing written: ctx_row_gone (no row of that name any more) · ctx_row_there (another row has that path) · ctx_full, ctx_keys_full (`max`) ·
+// ctx_row_bad · and `within`'s too_long. `prune`: the row goes with its last verb. A page of before still writes the whole table (`ctx`)
+const ROW_REFUSALS = Object.freeze(['ctx_row_gone', 'ctx_row_there', 'ctx_full', 'ctx_keys_full', 'ctx_row_bad']);
+const ROW_SET = Object.freeze({ path: 'string', note: 'string', tell: 'string', share: 'string', children: 'boolean' });
+function withRowAct(rows, { ctxRow, ctxAdd } = {}, { selfId = null, within = () => {} } = {}) {
+  const no = (code, why, more = {}) => Object.assign(new Error(`${why}; nothing was written`), { code, ...more }), bad = (why) => no('ctx_row_bad', why);
+  const out = (rows || []).map((r) => (r.ref ? { ...r } : { ...r, tags: [...(r.tags || [])], ...(r.keys ? { keys: [...r.keys] } : {}) }));
+  const nameOf = (r) => (r.ref ? '@' + r.ref : r.path), there = (name, but = null) => out.some((r) => r !== but && nameOf(r) === name);
+  const pathOf = (v) => { within('rowPath', v); const p = trimSlash(oneLine(v, LIMITS.path)); if (!p) throw bad('a row needs its path'); return p; };
+  const keyOf = (v) => { within('keyName', v); const k = oneLine(v, LIMITS.key); if (!k || k.includes('/') || k === '.' || k === '..') throw bad('a key file is a name without its folder'); return k; };
+  const notesTo = (row) => { for (const r of out) if (r !== row && !r.ref) r.tags = r.tags.filter((g) => g !== 'notes'); };   // ONE row holds the notes: the one that was named last
+  if (ctxRow !== undefined) {
+    const a = ctxRow, isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    if (!isObj(a) || (typeof a.path === 'string') === (typeof a.ref === 'string')) throw bad('ctxRow names its row by its path or by its group');
+    const row = out.find((r) => nameOf(r) === (typeof a.ref === 'string' ? '@' + a.ref : a.path));
+    if (!row) throw no('ctx_row_gone', 'that row is no longer in the Context table (it was taken away, or it has another path by now)');
+    if (a.remove === true) out.splice(out.indexOf(row), 1);
+    else {
+      const set = a.set === undefined ? {} : a.set, tags = a.tags === undefined ? {} : a.tags, keys = a.keys === undefined ? {} : a.keys;
+      if (![set, tags, keys].every(isObj) || (row.ref && (a.tags !== undefined || a.keys !== undefined))) throw bad('ctxRow takes set, tags and keys, and a row that names a group its note alone');
+      for (const [k, v] of Object.entries(set)) {
+        if (!Object.prototype.hasOwnProperty.call(ROW_SET, k) || (row.ref && k !== 'note') || !(typeof v === ROW_SET[k] || (v === null && (k === 'tell' || k === 'share')))) throw bad(`ctxRow.set takes ${row.ref ? 'note' : Object.keys(ROW_SET).join(', ')}, each of its kind`);
+        if (k === 'note') within('rowNote', v);
+        if (k === 'path') { const p = pathOf(v); if (there(p, row)) throw no('ctx_row_there', 'the Context table has a row for that path already'); row.path = p; } else row[k] = v;
+      }
+      const verbs = (v) => { const l = v === undefined ? [] : v; if (!Array.isArray(l) || !l.every((g) => TAGS.includes(g))) throw bad(`ctxRow.tags adds and drops ${TAGS.join(', ')}`); return l; };
+      const add = verbs(tags.add), drop = verbs(tags.drop);
+      if (add.length || drop.length) {
+        const off = [...drop, ...(add.includes('notes') ? ['readonly'] : add.includes('readonly') ? ['notes'] : [])];   // they exclude each other: the one that was pressed stays
+        row.tags = [...new Set([...row.tags.filter((g) => !off.includes(g)), ...add])]; if (add.includes('notes')) notesTo(row);
+      }
+      if (keys.add !== undefined || keys.drop !== undefined) {
+        const name = keys.add === undefined ? null : keyOf(keys.add), list = (row.keys || KEY_FILES).filter((k) => k !== keys.drop && k !== name);
+        if (name) { if (list.length >= LIMITS.keys) throw no('ctx_keys_full', `a row names at most ${LIMITS.keys} key files`, { max: LIMITS.keys }); list.push(name); }
+        row.keys = list;
+      }
+      if (a.prune === true && !row.ref && !row.tags.length && !row.note && !row.share && row.children !== true) out.splice(out.indexOf(row), 1);
+    }
+  }
+  if (ctxAdd !== undefined) {
+    if (!ctxAdd || typeof ctxAdd !== 'object' || Array.isArray(ctxAdd)) throw bad('ctxAdd is one row');
+    within('rowNote', ctxAdd.note); if (typeof ctxAdd.path === 'string') pathOf(ctxAdd.path); for (const k of Array.isArray(ctxAdd.keys) ? ctxAdd.keys : []) keyOf(k);
+    const row = sanitizeRow(ctxAdd, { selfId }); if (!row) throw bad('ctxAdd is a row with a path, or with another group');
+    if (there(nameOf(row))) throw no('ctx_row_there', 'the Context table has a row for that already');
+    if (out.length >= MAX_ROWS) throw no('ctx_full', `a Context table holds at most ${MAX_ROWS} rows`, { max: MAX_ROWS });
+    out.push(row); if (row.tags && row.tags.includes('notes')) notesTo(row);
   }
   return out;
 }
@@ -331,6 +384,6 @@ function applyLegacyPatch(rows, res, { folders, contextDir } = {}) {
 
 module.exports = {
   TELL, TAGS, SHARES, KEY_FILES, DEFAULT_BUDGET, MAX_ROWS, LIMITS, BOUNDS, overBound, GROUP_ID_RE,
-  sanitizeRow, sanitizeRows, resolveRows, discoverFolders, notesDir, chosenTell, stepDown, planRows, sharedRows, ridesDown, childRows,
+  sanitizeRow, sanitizeRows, withRowAct, ROW_REFUSALS, resolveRows, discoverFolders, notesDir, chosenTell, stepDown, planRows, sharedRows, ridesDown, childRows,
   rowsFromLegacy, applyLegacyPatch, isRemote, parentOf, relativeCandidates,
 };
