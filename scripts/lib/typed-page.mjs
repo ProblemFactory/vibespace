@@ -70,9 +70,9 @@ export async function typedPage(name, { copies, probe, synced = false }) {
   /** what went to a road that names `part`, once something has (the page's own posts, a draft or a mark of use, are none of a scene's) */
   const sends = async (part, ms = 4000) => { await until(`__ts.sent.some((x) => x.to.includes(${J(part)}))`, ms); return (await sent()).filter((x) => x.to.includes(part)); };
 
-  // ── what the page asks is counted, and a route a scene names is answered here (`on`; a number under `status` is the answer's), held until it is let go, or not at all (`gone`), or the hub does what is asked and its answer is lost (`lost`; `after` = what comes before the page knows that); every other ask goes to the hub ──
+  // ── what the page asks is counted, and a route a scene names is answered here (`on`; a number under `status` is the answer's), held until it is let go, or not at all (`gone`), or so many ms late (`slow`), or the hub does what is asked and its answer is lost (`lost`; `after` = what comes before the page knows that); every other ask goes to the hub ──
   const WORLD = `(() => {
-    const ts = window.__ts = { on: {}, gone: null, lost: null, after: null, hold: null, held: [], sent: [], asked: {}, real: window.fetch.bind(window) };
+    const ts = window.__ts = { on: {}, slow: {}, gone: null, lost: null, after: null, hold: null, held: [], sent: [], asked: {}, real: window.fetch.bind(window) };
     ts.say = (m) => ${relayBroadcastJs('m', 'app.ws.globalHandlers')};
     ts.ears = []; ts.deaf = () => { ts.ears.push(...app.ws.globalHandlers.splice(0)); }; ts.hears = () => { app.ws.globalHandlers.unshift(...ts.ears.splice(0)); };   // (no word of the hub's reaches the page between the two)
     ts.go = () => { ts.hold = null; for (const f of ts.held.splice(0)) f(); };
@@ -85,7 +85,8 @@ export async function typedPage(name, { copies, probe, synced = false }) {
       if (ts.lost === at) return ts.real(u, o).then(async () => { if (ts.after) await ts.after(); throw new TypeError('the scene: the answer is lost'); });
       const words = a === undefined ? null : JSON.stringify(a);
       const answer = () => (words === null ? ts.real(u, o) : Promise.resolve(new Response(words, { status: Number.isInteger(a && a.status) ? a.status : 200, headers: { 'Content-Type': 'application/json' } })));
-      return ts.hold === at ? new Promise((res) => ts.held.push(() => res(answer()))) : answer();
+      if (ts.hold === at) return new Promise((res) => ts.held.push(() => res(answer())));
+      return ts.slow[at] ? new Promise((res) => setTimeout(() => res(answer()), ts.slow[at])) : answer();
     };
     return true; })()`;
   await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -102,7 +103,7 @@ export async function typedPage(name, { copies, probe, synced = false }) {
     const s = seen[name] = {};
     for (const form of [old, 'now']) {
       missed = []; const one = s[form] = {};
-      try { await run('__ts.hears(); Object.assign(__ts, { on: {}, gone: null, lost: null, after: null, hold: null, held: [], sent: [], asked: {} })'); await noToasts(); await fn(one, form === 'now'); } catch (e) { one.threw = String(e && e.message).slice(0, 300); }
+      try { await run('clearInterval(__ts.beat); __ts.hears(); Object.assign(__ts, { on: {}, slow: {}, gone: null, lost: null, after: null, hold: null, held: [], sent: [], asked: {} })'); await noToasts(); await fn(one, form === 'now'); } catch (e) { one.threw = String(e && e.message).slice(0, 300); }
       one.missed = missed;
       await run(`__ts.go(); for (const w of [...app.wm.windows.values()]) { w.onCloseRequest = null; app.wm.closeWindow(w.id); } for (let i = 0; i < 6 && document.querySelector('.dialog-overlay:not(.hidden) .dialog-close'); i++) { (document.querySelector('.dialog-unsaved-discard') || document.querySelector('.dialog-overlay:not(.hidden) .dialog-close')).click(); await new Promise((r) => setTimeout(r, 120)); }`);
       console.log(`  ${name} ${form}: ${J(one)}`);

@@ -1,4 +1,4 @@
-import { personChange, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
+import { personChange, personInput, personPut, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { SETTINGS_SCHEMA, SETTINGS_CATEGORIES, pluginSectionFor, harnessSectionFor, harnessFileRel, harnessCategory, channelVendorName, orderedCategories, settingsGroupOf, settingsGroups, clampToSchema, pluginCategoryOf } from './settings-schema.js';
 import { settingsViewModel, hiddenAdvancedText, whenClauses, clauseKind, SHOW_ADVANCED_KEY, bindNumberField, inForceOf, saveMarkWords, settingFocusOf, footWords, resetRefusedWords } from './settings-view.js';
 import { budgetLimits } from '../spend-authorizer.js';   // lane owner-press-attended: a Spending row says the number the server USES (the guard's own PURE reader) // PURE: what is drawn — tiers, `when`, search, modified (B-df40 part 2)
@@ -282,7 +282,7 @@ class SettingsUI {
     const ctl = document.createElement('div'); ctl.className = 'settings-row-control';
     const b = document.createElement('button'); b.className = 'settings-link-btn';
     if (l.to.kind === 'plugin-secret') {
-      const inp = document.createElement('input'); inp.type = 'password'; inp.className = 'settings-input-text'; inp.autocomplete = 'off'; inp.placeholder = '••••••••';
+      const inp = document.createElement('input'); inp.type = 'password'; inp.className = 'settings-input-text'; inp.autocomplete = 'off'; inp.placeholder = '••••••••'; personInput(inp);
       b.textContent = t('Save');
       b.onclick = async () => {
         const sent = inp.value, r = await fetchJson(`/api/plugins/${encodeURIComponent(l.to.id)}/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [l.to.key]: sent }) });
@@ -304,7 +304,7 @@ class SettingsUI {
     this._drawFoot();   // B-225b: the foot follows the hold at every draw
     this._dropReloadSubs();   // verifier #1: the rows drawn last time leave with their listeners
     // a hidden value somebody is typing outlives the draw in its own row: its section is drawn whatever the search leaves out, and under a hold the row stands alone (row B-b4ff)
-    const typed = new Map([...content.querySelectorAll('.settings-link-row[data-secret-of]')].filter((x) => x.querySelector('input').value).map((x) => [x.dataset.secretOf, x]));
+    const typed = new Map([...content.querySelectorAll('.settings-link-row[data-secret-of]')].filter((x) => { const i = x.querySelector('input'); return i.value && personPut(i); }).map((x) => [x.dataset.secretOf, x]));   // (what a browser filled in is nobody's typing)
     const at = document.activeElement, inTyped = [...typed.values()].some((x) => x.contains(at)), caret = inTyped && at.matches('input') ? [at.selectionStart, at.selectionEnd] : null;
     const backToTyped = () => { if (inTyped) { at.focus({ preventScroll: true }); if (caret) at.setSelectionRange(...caret); } };
     content.innerHTML = '';

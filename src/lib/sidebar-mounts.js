@@ -1854,7 +1854,7 @@ export function installSidebarMounts(Sidebar) {
       const frpOk = await pluginProvides('relay');
       if (!(await ready)) return null;   // r4: queued behind another machine's open Ports (its ask) — drawn when it opens; null: the person kept that one
       let read = null;   // the ports as this window read them last
-      let drawing = 0;   // the newest draw alone goes on
+      let drawing = 0, laid = 0, listed = 0;   // the draws counted; the newest whose parts are laid, and whose ports are listed
       const intro = document.createElement('p'); intro.className = 'empty-hint'; intro.style.margin = '0 0 8px';
       intro.textContent = tr('A service listening on this machine’s 127.0.0.1 becomes reachable here (opened through the app’s proxy). Runs over the device link — no public exposure.');
       const listWrap = document.createElement('div');
@@ -1893,13 +1893,14 @@ export function installSidebarMounts(Sidebar) {
           if (!live()) { this._portsDialogRefresh = null; return; }   // r4: THE liveness predicate (never the body's isConnected)
           if (hid === h.id) render({ byItself: true }).catch(() => {});
         };
-        const mine = ++drawing, stale = () => mine !== drawing || !live(), parts = [intro];
+        const mine = ++drawing, old = (newest) => !live() || mine < newest, parts = [intro];   // a newer one is drawn already
         const hint = (text) => { const p = document.createElement('p'); p.className = 'empty-hint'; p.style.margin = '0 0 8px'; p.textContent = text; parts.push(p); };
         if (mine === 1) layRows(body, [intro, manual, listWrap]);
         // active forwards for this machine
         let active = [], fwHeld = null, fwTorn = null;   // r3228: the list held (unread, never «none») or torn — said here as on the Ports panel
         try { const fr = (await api('/api/port-forwards')) || {}; active = (fr.forwards || []).filter((f) => f.hostId === h.id); fwHeld = fr.held || null; fwTorn = fr.torn || null; } catch {}
-        if (stale()) return;
+        if (old(laid)) return;
+        laid = mine;
         if (fwHeld) hint(tr('VibeSpace could not read its list of port forwards; it reads it again every few minutes. Nothing is lost: new forwards wait until it reads. Addresses published before stay published at the relay; to take them all down now, stop the relay plugin.'));
         else if (fwTorn) hint(tr('The list of port forwards was damaged; its damaged bytes are kept beside it as {name}. Addresses published before stay published at the relay and keep their names: a forward added again for the same port takes its old address back; one on another port that chooses one of those names is refused by the relay until you stop the relay plugin (which takes them all down) or choose another name. Add the forwards again, or mend the file by hand and restart VibeSpace.', { name: fwTorn }));
         if (active.length) {
@@ -1954,7 +1955,8 @@ export function installSidebarMounts(Sidebar) {
         layRows(body, [...parts, manual, listWrap]);
         try {
           const got = await api(`/api/hosts/${h.id}/ports`, { byItself }).catch((e) => { if (byItself && read && refusedByName(e)) return read; throw e; });   // that machine's «no» to a look of the page's own takes nothing away
-          if (stale()) return;
+          if (old(listed)) return;
+          listed = mine;
           const ports = (read = got).ports || [];
           const forwarded = new Set(active.map((f) => f.remotePort));
           listWrap.innerHTML = `<div class="usage-section-title">${escHtml(tr('Detected listening ports'))}</div>`;
@@ -1994,7 +1996,7 @@ export function installSidebarMounts(Sidebar) {
             listWrap.append(ex);
           }
         } catch (e) {
-          if (stale()) return;
+          if (old(listed)) return;
           listWrap.innerHTML = `<div class="usage-section-title">${escHtml(tr('Detected listening ports'))}</div><div class="empty-hint" style="color:var(--red,#e55)">${escHtml(e.message)}</div>`;
         }
       };

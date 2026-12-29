@@ -117,7 +117,7 @@ export function openFrontendsDialog() {
   const ss = getStateSync();
   const kept = new Map();   // row id → the last answer a press got here (r8901 (1): a redraw never erases it)
   const made = new Map();   // row id → its row, made once
-  let live = true, asked = 0;
+  let live = true, asked = 0, drawn = 0;   // the asks counted; the newest answer drawn
   const onAny = () => { refresh(); };
   // one subject: the person's one list of paired frontends — whichever door opens it, it is the same list
   const shell = createModalShell({ id: 'frontends-dialog', opener: 'person', title: t('Paired frontends'), dialogClass: 'bwho-dialog frontends-dialog', kind: 'form',
@@ -130,7 +130,8 @@ export function openFrontendsDialog() {
   shell.body.append(intro, list, addBtn, wordHost);
   async function refresh() {
     const mine = ++asked, r = await fetchJson('/api/frontends');
-    if (!live || mine !== asked) return;   // a newer read draws
+    if (!live || mine < drawn) return;   // a newer answer is drawn already
+    drawn = mine;
     const why = r && (r.unread || r.error);   // the store held, or the read itself failed: said as NOT READ, never as an empty list
     if (why || !r || !Array.isArray(r.frontends)) { layRows(list, [el('div', 'bwho-refusal frontends-unread', t('The paired frontends could not be read: {why}', { why: why || t('VibeSpace did not answer') }))]); addBtn.hidden = true; return; }
     addBtn.hidden = !!(r && r.on === false);   // off: its sentence below, never a control that cannot act

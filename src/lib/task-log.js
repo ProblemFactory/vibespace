@@ -36,7 +36,14 @@ const PARK = new Set();   // { task, add, hold, next } = what stood in «+ Park 
 const noteMark = () => { const a = new Uint8Array(3); crypto.getRandomValues(a); return `P-${Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('')}`; };   // (the log's own form of an id)
 const joined = (...words) => words.filter(Boolean).join(' '), headOf = (h) => joined(...h.back.map((o) => o.words)), sinceIn = (h) => h.box.value.slice(headOf(h).length).replace(/^ /, '');
 /** the notes that came back stand at their box's head, in the order they were written, and what was typed since behind them */
-const layBack = (h, back) => { const since = sinceIn(h); h.back = back.sort((a, b) => a.no - b.no); h.box.value = joined(headOf(h), since); };
+const layBack = (h, back) => {
+  const { box } = h, was = box.value, since = sinceIn(h), at = box === document.activeElement ? [box.selectionStart, box.selectionEnd] : null;
+  h.back = back.sort((a, b) => a.no - b.no); const now = joined(headOf(h), since); if (now === was) return;
+  box.value = now; if (at) box.setSelectionRange(...at.map((n) => (n >= was.length - since.length ? n + now.length - was.length : Math.min(n, now.length))));   // the caret stays at the letter it stood by
+};
+/** an open input method keeps its word: what comes meanwhile is laid as that word ends */
+const whenCalm = (h, fn) => { if (!h.composing) fn(); else if (!h.calm.includes(fn)) h.calm.push(fn); };
+const calmDown = (h) => { h.composing = false; for (const fn of h.calm.splice(0)) fn(); };
 
 export function openTaskLog(app, taskId, { tab, syncId } = {}) {
   const sidebar = app.sidebar;
@@ -160,16 +167,17 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     progAdd.className = 'task-detail-input task-log-add task-log-progadd';
     progAdd.placeholder = t('+ Add activity note (Enter)');
     // (the hub took it though its answer was lost: the log has it by its mark)
-    const heard = () => { const log = new Map(((sidebar._taskById(taskId) || {}).progress || []).map((p) => [p.id, p])), isIn = (o) => { const p = o.id && log.get(o.id); return !!p && (isCleared(p) || p.note === o.words); }; if (here.back.some(isIn)) layBack(here, here.back.filter((o) => !isIn(o))); };
-    const here = { task: taskId, box: progAdd, back: [], heard }, waits = [...OWED].filter((o) => o.task === taskId);
+    const hear = () => { const log = new Map(((sidebar._taskById(taskId) || {}).progress || []).map((p) => [p.id, p])), isIn = (o) => { const p = o.id && log.get(o.id); return !!p && (isCleared(p) || p.note === o.words); }; if (here.back.some(isIn)) layBack(here, here.back.filter((o) => !isIn(o))); };
+    const here = { task: taskId, box: progAdd, back: [], heard: () => whenCalm(here, hear), composing: false, calm: [] }, waits = [...OWED].filter((o) => o.task === taskId);
     let ended = false, kept = [];   // its viewer is over · what it handed on then
     for (const o of waits) { OWED.delete(o); o.next = here; }
-    layBack(here, waits); STANDS.add(here); state.noteHeard = heard;
+    layBack(here, waits); STANDS.add(here); state.noteHeard = here.heard;
+    progAdd.addEventListener('compositionstart', () => { here.composing = true; }); progAdd.addEventListener('compositionend', () => calmDown(here));
     // written over: the person's own words now, laid between by nothing
     progAdd.addEventListener('beforeinput', () => { if (progAdd.selectionStart < headOf(here).length) here.back = []; });
     progAdd.addEventListener('input', () => { const h = headOf(here); if (h && progAdd.value !== h && !progAdd.value.startsWith(`${h} `)) here.back = []; });
     state.noteEnds = () => {
-      ended = true; STANDS.delete(here); if (!progAdd.value.trim() || !personPut(progAdd)) return;
+      calmDown(here); ended = true; STANDS.delete(here); if (!progAdd.value.trim() || !personPut(progAdd)) return;
       const since = sinceIn(here); kept = [...here.back, ...(since ? [{ task: taskId, no: ++SENT, words: since }] : [])];
       for (const o of kept) { o.next = null; OWED.add(o); }
     };
@@ -186,8 +194,8 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
         if (r && !r.error) continue;
         // refused, or nobody answered (_taskApi said why): it comes back before what was typed since; its viewer over by now, into the box that stands, else into the next one
         const to = ended ? [...STANDS].filter((x) => x.task === taskId).pop() : here;
-        for (const o of parts.slice(i)) { o.next = null; if (!to) OWED.add(o); }
-        if (to) { layBack(to, [...to.back, ...parts.slice(i)]); to.heard(); }
+        const rest = parts.slice(i); for (const o of rest) { o.next = null; if (!to) OWED.add(o); }
+        if (to) whenCalm(to, () => { layBack(to, [...to.back, ...rest]); to.heard(); });
         return;
       }
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
@@ -199,17 +207,18 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
   // older one first, the other as the box is empty again. `state.blHold.sent` = the item sent last { typed, detail, addedAt }: sent again as it stands it is the same item
   state.blHold = { sent: null };
   const parkEnds = () => {
-    captureBacklogDraft(); state.over = true; const a = state.blAdd;
+    captureBacklogDraft(); state.over = true; const x = state.blAdd;
+    const a = x && { ...x, text: x.fill && x.text !== state.blLaid ? '' : x.text, detail: x.fillD ? '' : x.detail, fill: false, fillD: false };   // what a browser filled in goes with its box, as the note and the key file have it
     if (a && (a.text || a.detail)) PARK.add(state.parked = { task: taskId, add: a, hold: state.blHold, next: null });
   };
-  /** the add boxes take what this viewer holds, or what waits for one (→ true) */
+  /** the add boxes take what this viewer holds, or what waits for one */
   const fillAdd = (add, addDetail) => {
     const o = state.blAdd && (state.blAdd.text || state.blAdd.detail) ? null : [...PARK].find((x) => x.task === taskId);
     if (o) { PARK.delete(o); o.next = parkTook; state.blAdd = o.add; state.blHold = o.hold; }
-    const a = state.blAdd; if (!a) return false;
+    const a = state.blAdd; if (!a) return;
     if (a.text || a.detail) { add.value = a.text; addDetail.value = a.detail; if (a.fill) holdFill(add); if (a.fillD) holdFill(addDetail); }
     if (a.open) addDetail.classList.remove('hidden');
-    return !!o;
+    if (o && state.blFocus && ['add', 'addDetail'].includes(state.blFocus.where)) { holdFill(add); state.blLaid = a.text; }   // laid under a caret that stood in the empty box: leaving it sends nothing, Enter or a letter more does
   };
   /** the hub took these words: they leave the boxes of this viewer, or go on to the one after it; what was typed since stays */
   const parkTook = (text, detail) => {
@@ -220,7 +229,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const cur = root.querySelector('.task-log-addwrap .task-log-add'), curD = root.querySelector('.task-log-addwrap .task-log-edit-detail');   // the CURRENT boxes
     if (cur && cur.value === text) cur.value = '';
     if (curD && curD.value === detail) curD.value = '';
-    if (cur && curD && fillAdd(cur, curD) && [cur, curD].includes(document.activeElement)) holdFill(cur);   // laid under a caret that stood in the empty box: leaving it sends nothing, Enter or a letter more does
+    if (cur && curD) fillAdd(cur, curD);
   };
   /** what the hub took though its answer was lost, seen in the log or the list by its own mark: out of the boxes, as behind a yes */
   const heardAll = () => {

@@ -181,12 +181,12 @@ export function showCallersDialog(app, slug, { adapterId = 'webhook', title = ''
   list.dataset.whCallers = slug;
   m.body.appendChild(list);
   const rows = new Map();
-  let callers = [], asked = 0;
+  let callers = [], asked = 0, drawn = 0;   // the asks counted; the newest answer drawn
   async function load() {
     const mine = ++asked, r = await fetchJson(BASE);
-    if (mine !== asked) return;   // a newer read draws
+    if (mine < drawn) return;   // a newer answer is drawn already (one only asked for draws nothing yet: calls that come faster than the answers would keep a dialog just opened empty)
     // r3145: a held list is said IN PLACE (the list's own place), once — never «No caller yet»
-    const hw = V.heldWords(r);
+    const hw = V.heldWords(r); if (hw || (r && r.ok)) drawn = mine;
     list.querySelector('.chan-wh-held')?.remove();
     if (hw) { const n = whNote(hw, true); n.classList.add('chan-wh-held'); list.prepend(n); return; }
     if (!r || !r.ok) { showToast(t('Could not read the callers: {why}', { why: why(r) }), { type: 'error' }); return; }

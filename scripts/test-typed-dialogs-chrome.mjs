@@ -9,6 +9,7 @@
 //   ⑤ A Task Group's export path (the hub's own files): typed, Tab, a line of the group meanwhile, Export ⇒ the file that was TYPED is written.
 //   ⑥ A new channel account: another app picked while a running sign-in is looked up: the pick stands; nobody picked ⇒ the sign-in is shown.
 //   ⑦ A plugin's hidden value in Settings: over the late list of accounts, a search that leaves its section out, the advanced switch; in its box and nowhere else.
+//   ⑧ The three that drop an older answer (①, ③, ④), opened while asks come faster than the answers: the list is there all the same.
 // Run: node scripts/test-typed-dialogs-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,19 +17,24 @@ import './scratch.mjs';
 import { typedPage, NO_TYPE } from './lib/typed-page.mjs';
 
 const { ok, end, J, sleep, GROUPS, evalJs, until, run, shot, press, type, key, val, text, inUse, over, sent, sends, scene, all, holds, group, line, missed } = await typedPage('typed-dialogs', { synced: true, copies: { before: {
-  'frontends-dialog.js': [['if (old && old.state === f.state) old.draw(f); else made.set(', 'made.set('], ['if (!live || mine !== asked) return;', 'if (!live) return;']],
+  'frontends-dialog.js': [['if (old && old.state === f.state) old.draw(f); else made.set(', 'made.set('], ['if (!live || mine < drawn) return;', 'if (!live) return;']],
   'browser-exit-dialog.js': [['follow(ipInput, read.publicIp); follow(countryInput, read.country); follow(zoneInput, read.timezone);', "ipInput.value = read.publicIp || ''; countryInput.value = read.country || ''; zoneInput.value = read.timezone || '';"]],
-  'channel-webhook.js': [['if (row && row.revoked === v.revoked) row.draw(v); else rows.set(', 'rows.set('], ['if (mine !== asked) return;', '']],
-  'sidebar-mounts.js': [['stale = () => mine !== drawing || !live()', 'stale = () => !live()'], ['        layRows(body, [...parts, manual, listWrap]);\n        try {', "        inp.value = ''; body.replaceChildren(...parts, manual, listWrap);\n        try {"]],
+  'channel-webhook.js': [['if (row && row.revoked === v.revoked) row.draw(v); else rows.set(', 'rows.set('], ['if (mine < drawn) return;', '']],
+  'sidebar-mounts.js': [['old = (newest) => !live() || mine < newest', 'old = () => !live()'], ['        layRows(body, [...parts, manual, listWrap]);\n        try {', "        inp.value = ''; body.replaceChildren(...parts, manual, listWrap);\n        try {"]],
   'task-detail.js': [NO_TYPE, ['if (!exportRow || (exportRow.suggested !== suggested && exportRow.input.value === exportRow.suggested)) {', '{'], ['    else exportRow.pf.refresh();', '    '], ["':scope > .empty-hint:only-child'", "'.empty-hint:only-child'"], ['if (viewer) viewer.render(); else sayHeld();', 'sayHeld();']],
   'channel-account-dialogs.js': [["if (key !== now && (now !== drawn || held('cid') || held('csec'))) return null;", '']],
   'settings-ui.js': [NO_TYPE, ['if (typed.has(own)) return typed.get(own);', ''], ["if (inp.value === sent) inp.value = '';", "inp.value = '';"]],
+}, newest: {   // round 972: an answer drawn only while no newer one is asked for
+  'frontends-dialog.js': [['if (!live || mine < drawn) return;', 'if (!live || mine !== asked) return;']],
+  'channel-webhook.js': [['if (mine < drawn) return;', 'if (mine !== asked) return;']],
+  'sidebar-mounts.js': [['old = (newest) => !live() || mine < newest', 'old = () => !live() || mine !== drawing']],
 } }, probe: `export { initStateSync } from './src/lib/utils.js';
 export { openExitDialog as exitNow } from './src/lib/browser-exit-dialog.js'; export { openExitDialog as exitBefore } from './src/lib/browser-exit-dialog-before.js';
 export { showCallersDialog as callersNow } from './src/lib/channel-webhook.js'; export { showCallersDialog as callersBefore } from './src/lib/channel-webhook-before.js';
 export { openFrontendsDialog as frontendsBefore } from './src/lib/frontends-dialog-before.js'; export { installSidebarMounts as mountsBefore } from './src/lib/sidebar-mounts-before.js';
 export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js';
-export { showConnectAccountDialog as connectBefore } from './src/lib/channel-account-dialogs-before.js'; export { SettingsUI as SettingsBefore } from './src/lib/settings-ui-before.js';` });
+export { showConnectAccountDialog as connectBefore } from './src/lib/channel-account-dialogs-before.js'; export { SettingsUI as SettingsBefore } from './src/lib/settings-ui-before.js';
+export { showCallersDialog as callersNewest } from './src/lib/channel-webhook-newest.js'; export { openFrontendsDialog as frontendsNewest } from './src/lib/frontends-dialog-newest.js'; export { installSidebarMounts as mountsNewest } from './src/lib/sidebar-mounts-newest.js';` });
 
 // ── ① Paired frontends ──
 {
@@ -184,11 +190,28 @@ export { showConnectAccountDialog as connectBefore } from './src/lib/channel-acc
     if (now) { await run(`const b = document.querySelector(${J(ROW + 'button')}); b.dataset.save = '1'; const id = document.querySelector(${J(ROW)}).dataset.secretOf.split('/')[0]; __ts.on['POST /api/plugins/' + id + '/config'] = { ok: true }`); await sent(); await press('[data-save]'); s.sent = Object.values((await sends('/config'))[0]?.body || {})[0] === WORD; await sleep(200); s.after = await val(BOX); }
     // typed on while a Save is on its way
     await run(`const b = document.querySelector(${J(ROW + 'button')}); b.dataset.save = '1'; const at = 'POST /api/plugins/' + (document.querySelector(${J(ROW)}).dataset.secretOf || 'frp/token').split('/')[0] + '/config'; __ts.on[at] = { ok: true }; __ts.hold = at`); await over(BOX, 'first'); await press('[data-save]'); s.way = await until('__ts.held.length > 0', 4000); await press(BOX); await key('End', 35); await type('-more'); await run('__ts.go()'); await sleep(300); s.on = await val(BOX);
+    // what a browser filled in is nobody's typing: a search that leaves the section out leaves it out
+    if (now) { await run(`const b = document.querySelector(${J(BOX)}); b.value = 'a saved word'; b.dispatchEvent(new Event('input', { bubbles: true }))`); await press('.settings-search'); await type('zzz-nothing'); await sleep(300); s.filled = await evalJs(`!!document.querySelector(${J(BOX)})`); }
   });
   ok(holds(() => all([N, O], (s) => s.open && s.drawn)), '⑦ premise, both: the list of accounts answered while a hidden value was half typed, and the rows were drawn anew', [N, O]);
   ok(holds(() => N.inUse && N.whole && N.search && N.back && N.advanced && N.once === 1), '⑦ a plugin\'s hidden value half typed stands over the late answer, still in use, over a search that leaves its section out and over the advanced switch', N);
   ok(holds(() => N.elsewhere === false && N.sent === true && N.after === ''), '⑦ …it is in its box and nowhere else in the page, Save sends it, and the box is empty behind it', N);
   ok(holds(() => N.way && O.way && N.on === 'first-more' && O.on === ''), '⑦ typed on while Save is on its way: it stands; RED: «Saved» empties the box', [N.on, O.on]);
+  ok(holds(() => N.filled === false), '⑦ …one that a browser filled in does not stand under a search that leaves its section out', N.filled);
   ok(holds(() => !O.inUse && !O.whole), '⑦ RED: the rows drawn anew lose it', O);
+}
+// ── ⑧ Asks that come faster than their answers ──
+{
+  // a word every 120 ms, each asking anew, each answer 900 ms late: is the list there before the words end?
+  const steady = async (s, at, open, say, there) => { await run(`__ts.slow = { ${J(at)}: 900 }; __ts.beat = setInterval(() => { ${say}; }, 120); ${open}`); s.there = await until(there, 4000); s.asked = await evalJs(`(clearInterval(__ts.beat), __ts.asked[${J(at)}] || 0)`); };
+  const walks = {
+    'a webhook\'s callers': (now) => ['GET /api/channels/webhook/paths', `__ts.on['GET /api/channels/webhook/paths'] = { ok: true, paths: [{ hookUrl: '/hook/deploys', callers: [{ id: 'c1', name: 'CI', auth: 'hmac', registeredAt: Date.now() - 9e6, lastCallAt: Date.now(), delivery: { mode: 'none' } }] }] }; __typedProbe.${now ? 'callersNow' : 'callersNewest'}(app, 'deploys', { title: 'Deploys' })`, `__ts.say({ type: 'channels-updated' })`, `!!document.querySelector('[data-wh-caller="c1"]')`],
+    'paired frontends': (now) => ['GET /api/frontends', `__ts.fe = { id: 'fe-1', name: 'Phone', origin: '', keyWords: 'amber river', state: 'pinned', pinnedAt: Date.now() - 86400000, lastSeen: Date.now() - 120000, limitPerMinute: 60 }; __ts.v = (__ts.v || 0) + 1000; __ts.on['GET /api/frontends'] = () => ({ frontends: [__ts.fe], pairing: [] }); ${now ? 'app._openFrontends()' : '__typedProbe.frontendsNewest()'}`, `__ts.fe = { ...__ts.fe, lastSeen: __ts.fe.lastSeen + 1000 }; __ts.say({ type: 'state-snapshot', store: 'frontends', version: ++__ts.v, data: { 'fe-1': { ...__ts.fe } } })`, `!!document.querySelector('.frontend-row[data-id="fe-1"]')`],
+    'ports': (now) => ['GET /api/hosts/h1/ports', `__ts.on['GET /api/port-forwards'] = { forwards: [] }; __ts.on['GET /api/hosts/h1/ports'] = { ports: [{ port: 3000, proc: 'node' }] }; let on = app.sidebar; ${now ? '' : '{ const C = { prototype: Object.create(app.sidebar) }; __typedProbe.mountsNewest(C); on = C.prototype; }'} __ts.sidebar = on; on._showPortsDialog({ id: 'h1', name: 'Lab' })`, `__ts.sidebar && __ts.sidebar._portsDialogRefresh && __ts.sidebar._portsDialogRefresh('h1')`, `!!document.querySelector('#ports-dialog') && document.querySelector('#ports-dialog').textContent.includes(':3000')`],
+  };
+  for (const [what, walk] of Object.entries(walks)) {
+    const [N, O] = await scene(`⑧ ${what}`, async (s, now) => { await run('__ts.sidebar = null'); await steady(s, ...walk(now)); }, 'newest');
+    ok(holds(() => N.asked > 3 && O.asked > 3 && N.there === true && O.there === false), `⑧ ${what}, just opened while asks come faster than the answers: the list is there; RED, drawn only while no newer one is asked for: it stays empty`, [N, O]);
+  }
 }
 end();

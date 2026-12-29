@@ -328,7 +328,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       }
       const add = document.createElement('input');
       add.className = 'ctx-key-add';
-      add.placeholder = t('+ file name'); add.dataset.keysOf = rk; add.value = keyTyped.get(rk) || '';
+      add.placeholder = t('+ file name'); add.dataset.keysOf = rk; add.dataset.group = taskId; add.value = keyTyped.get(rk) || '';
       blurCommits(add, async () => {
         const v = add.value.trim();
         if (v.includes('/')) { showToast(t('A key file is named without its folder: {name} was not added', { name: v }), { type: 'error' }); return; }   // it stands in its box
@@ -339,9 +339,9 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
         if (j < 0) { showToast(t('The row {path} is gone — {picked} was not written', { path: r.path, picked: v }), { type: 'error' }); return; }
         rows[j] = { ...rows[j], keys: [...(rows[j].keys || KEY_FILES).filter((k) => k !== v), v] };
         if (await writeRows(rows)) return;
-        // refused, or nobody answered (the write said why): it comes back, before what was typed since, in the box that stands there now
+        // refused, or nobody answered (the write said why): it comes back, before what was typed since, in the box that stands there now, this window's or the next one's of that group
         keyTyped.set(rk, [v, keyTyped.get(rk)].filter(Boolean).join(' '));
-        const box = body.querySelector(`.ctx-key-add[data-keys-of="${CSS.escape(rk)}"]`); if (box) box.value = keyTyped.get(rk);
+        for (const box of document.querySelectorAll(`.ctx-key-add[data-group="${CSS.escape(taskId)}"][data-keys-of="${CSS.escape(rk)}"]`)) box.value = keyTyped.get(rk);
       });
       add.addEventListener('input', () => { if (add.value && !fillHeld(add)) keyTyped.set(rk, add.value); else keyTyped.delete(rk); });
       kc.appendChild(add);
