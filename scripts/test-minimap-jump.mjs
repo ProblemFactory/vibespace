@@ -124,7 +124,9 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
 // B-1279 slice 3 (主开发 r11149, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1400,1000',
+// A MOUSE, as a desk has one (test-feedback-ui's): a headless Chrome on a machine with none answers «hover: none», and the strip then takes no pointer, as on a touch screen
+const REAL_MOUSE = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4';
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, REAL_MOUSE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1400,1000',
   '--disable-background-timer-throttling', `--user-data-dir=${scratch('mmjump-chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch {}
@@ -323,8 +325,6 @@ function holdKit() {
 // ── 3d. THE STRIP ITSELF, AS A HAND MEETS IT (主开发 r19473): the label and the lit mark under the pointer, the window's own place, a drag by time, a touch screen, a theme that changes. Trusted input, and the colour is read off a picture:
 // what stands in the page's tree says nothing of what is painted
 {
-  // (a machine with no mouse says «hover: none», and the strip then takes no pointer, as on a touch screen: which of the two this page has is said here)
-  const hand = (touch) => cdp('Emulation.setEmulatedMedia', { features: touch ? [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] : [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] }); await hand(false);
   const mouse = (type, x, y, more = {}) => cdp('Input.dispatchMouseEvent', { type, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, button: type === 'mouseMoved' ? 'none' : 'left', ...more });
   const STRIP = `const mm = window.__view._chatMinimap, strip = mm._minimap, box = strip.getBoundingClientRect(), own = mm._turnMap.filter((t) => t.role === 'user');`;
   const at = (k) => evaljs(`(() => { ${STRIP} const t = own[${k}]; return { n: own.length, x: box.right - 3, y: box.top + (t.startIdx / mm._total) * box.height + 1, top: box.top, bottom: box.bottom, height: box.height }; })()`);
@@ -366,11 +366,11 @@ function holdKit() {
   check('3d: CONTROL (the rows are right and no path is set): the picture has no mark, and these legs would say so', more(unpainted, 0) < 10 && more(unpainted, 0, 'newest') < 10, JSON.stringify(unpainted));
 
   // a touch screen: the strip is seen, takes no finger, and its button stands there
-  await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await hand(true); await sleep(300);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await sleep(300);
   const touch = await evaljs(`(() => { ${STRIP} const c = getComputedStyle(strip), b = getComputedStyle(mm._tocBtn), e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return { none: matchMedia('(hover: none)').matches, seen: c.display !== 'none' && c.visibility === 'visible' && box.width > 4, takes: c.pointerEvents, under: !!e && strip.contains(e), button: b.display !== 'none' && Number(b.opacity) >= 0.5 }; })()`);
-  await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.clearDeviceMetricsOverride'); await hand(false); await sleep(300); const back = await evaljs(`(() => { ${STRIP} const e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return !!e && strip.contains(e); })()`);
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.clearDeviceMetricsOverride'); await sleep(300); const back = await evaljs(`(() => { ${STRIP} const e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return !!e && strip.contains(e); })()`);
   check('3d: on a touch screen the strip is seen, takes no finger, and the outline\'s button stands there; with a mouse it takes the pointer', touch.none && touch.seen && touch.takes === 'none' && !touch.under && touch.button && back === true, JSON.stringify({ touch, back }));
-  await evaljs(`(() => { const mm = window.__view._chatMinimap; mm._jumpToTime = window.__kept.jump; mm.forgetExtent(); mm.render(window.__kept.map); return 1; })()`); await cdp('Emulation.setEmulatedMedia', { features: [] });
+  await evaljs(`(() => { const mm = window.__view._chatMinimap; mm._jumpToTime = window.__kept.jump; mm.forgetExtent(); mm.render(window.__kept.map); return 1; })()`);
 }
 
 // ── 3b. THE PERSON'S ROWS: the outline lists what the person said; the rest waits behind ONE chip ──

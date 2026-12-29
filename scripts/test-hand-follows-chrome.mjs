@@ -48,7 +48,9 @@ const build = () => buildClientBundle({ repo: REPO, root: wt, outFile: path.join
 const STRIP = path.join(wt, 'src/lib/chat-minimap.js'), anElementATurn = () => { fs.writeFileSync(STRIP, anchored(fs.readFileSync(STRIP, 'utf8'), '    this._light(this._litTurn);\n  }\n', "    this._light(this._litTurn);\n    this._minimap.querySelectorAll('.planted').forEach((e) => e.remove());\n    for (const p of at) if (p !== null) { const e = document.createElement('div'); e.className = 'planted'; e.style.cssText = `position:absolute;width:100%;height:2px;background:var(--accent);opacity:.4;top:${p * 100}%`; this._minimap.appendChild(e); }\n  }\n", 'an element for each turn')); build(); };
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...await vncEnv(), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
-const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${path.join(root, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: TMP }), HOME: path.join(root, 'chrome-home') } });
+// A MOUSE, as a desk has one (test-feedback-ui's): a headless Chrome on a machine with none answers «hover: none», and the strip then takes no pointer
+const REAL_MOUSE = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4';
+const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, REAL_MOUSE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${path.join(root, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: TMP }), HOME: path.join(root, 'chrome-home') } });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } try { fs.rmSync(CWD, { recursive: true, force: true }); } catch { } });
 
 const open = async (url) => { const ws = new WebSocket(url, { maxPayload: 1 << 29 }); await new Promise((r, j) => { ws.on('open', r); ws.on('error', j); }); let seq = 0; const pend = new Map(), on = {}; ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && on[m.method]) on[m.method](m.params); });
@@ -91,7 +93,7 @@ const STYLED_MAX = 100, TIMES_MAX = 2, judged = (s) => ({ elements: s.elements =
 const picture = async (name, clip) => { const r = await P.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64')); console.log(`  picture ${name}`); };
 try {
   await hub.ready(); const target = await waitPageTarget(CDP, { polls: 60, everyMs: 250, child: chrome }); P = await open(target.webSocketDebuggerUrl); B = await open((await (await fetch(`http://127.0.0.1:${CDP}/json/version`)).json()).webSocketDebuggerUrl);
-  await P.send('Runtime.enable'); await P.send('Page.enable'); await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] });   // (a machine with no mouse says «hover: none», and the strip takes no pointer there)
+  await P.send('Runtime.enable'); await P.send('Page.enable');
   const now = await scene(), is = judged(now); console.log('  measured ' + J(now));
   console.log('① the strip');
   ok(now.known >= TURNS && now.fewKnown >= 60, `the long conversation's strip knows all of its ${now.known} turns, the ordinary one's its ${now.fewKnown}`, now);
