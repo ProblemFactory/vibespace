@@ -209,7 +209,7 @@ try {
         STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json');
         let fired = false; setTimeout(() => { fired = true; }, 0);
         const bound = W.flushDeadline() - W.flushDeadline(0), t0 = W._now();
-        const p = w.m.unmount('mm-made1', { now: true });   // a pull not live: nothing awaited before its save — the call runs to it in this turn
+        const p = w.m.unmount('mm-made1', { now: true, leaving: true });   // a pull not live, ended with its machine: nothing awaited before its save — the call runs to it in this turn (a person's own press first waits for a «mount again» of it that may still run)
         const heldMs = W._now() - t0, firedAtReturn = fired;
         for (let i = 0; i < 1600 && !STAND.applied('machine-mounts.json').includes('hold'); i++) await tick(5);   // the scene FORMED before it is released (pattern trap 2)
         STAND.unhold('machine-mounts.json'); await p.catch(() => { }); await W.durable(w.file, { timeoutMs: 15000 });

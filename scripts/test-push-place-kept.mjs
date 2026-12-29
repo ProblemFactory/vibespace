@@ -23,7 +23,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url), MC = mutantCopies('push-place-kept', REPO), text = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const { ok, report } = checker(), J = JSON.stringify, KEPT = / \(kept here \d{4}-\d\d-\d\d \d\d\.\d\d( \d+)?\)/;
-MachineMounts.KEPT_TOLD_MS = 40;
+// one notice for the files that come in together: its clock is in the leg's hand (on a loaded machine the forty milliseconds it had here went by between two of them)
+MachineMounts.KEPT_TOLD_MS = 40001; const clock = globalThis.setTimeout, tells = []; globalThis.setTimeout = Object.assign((fn, ms, ...a) => (ms === 40001 ? (tells.push(fn), { unref() { } }) : clock(fn, ms, ...a)), clock);
 const alive = setInterval(() => { }, 500);
 
 /** a machine with one mount of a folder of its own here, seen up by the hub's minute. `here`/`read`: a file here, changed now and read; `names`; `comes`: that file comes in from there */
@@ -43,8 +44,8 @@ const own = async (name, o = {}) => {
   ok(stale.status === 401 && k.passes.size === 1, 'at the mount\'s own door the old pass is refused and the fresh one served', stale);
   const again = [await k.comes('notes.md', 'saved on the road'), await k.comes('notes.md', 'and once more')]; ok(again.join() === '204,204' && k.kept().length === 1 && k.read('notes.md') === 'and once more', 'the same file sent once more, and a later one from there: not kept a second time', k.names());
   k.here('notes.md', 'and a word from here'); await k.comes('notes.md', 'and from there'); ok(k.kept().length === 2 && k.kept().some((n) => k.read(n) === 'and a word from here'), 'changed here again before all is up: kept too, by another name', k.names());
-  const told = () => k.casts.filter((c) => c.type === 'server-notice'); await untilFact(() => told().length, 'the notice'); const row = k.row();
-  ok(row.kept === 2 && told().length === 1 && told()[0].level === 1 && told()[0].i18n.key === MW.WORDS.push_kept_here && told()[0].text.includes(k.dir) && told()[0].text.includes('2'), 'the row says how many and in which folder, and one notice, in the plain colour', { row, told: told() });
+  const told = () => k.casts.filter((c) => c.type === 'server-notice'); const early = told().length; for (const f of tells.splice(0)) f(); const row = k.row();
+  ok(row.kept === 2 && early === 0 && told().length === 1 && told()[0].level === 1 && told()[0].i18n.key === MW.WORDS.push_kept_here && told()[0].text.includes(k.dir) && told()[0].text.includes('2'), 'the row says how many and in which folder, and one notice for both, in the plain colour', { row, early, told: told() });
 }
 {
   console.log('② WHERE NOTHING WAS LOST');
