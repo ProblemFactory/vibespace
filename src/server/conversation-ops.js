@@ -599,14 +599,22 @@ function opsOver(getDeps) {
    *  which (`savedPicks.own`: the number of its last such save that is on its way, '' = none). Once that one has been judged the list holds all that this page knows of, and it is the word for the effort and the account; one that was refused is in no list, and nothing starts on it. A stricter mode goes over a wider one
    *  as ever (`heard`), and a wider one that the page does not show is not taken; one that this page had on its way, and that is not in the list, gives way to the list's only where it is the wider (`waited`, restartNote). Not come within SAVES_WAIT_MS, a list that is held, a page from before this: the word of the sender, as before.
    *  The new run knew what was saved until that wait was over: its note says so (`at`), or its own pick would read as one made since it began */
+  /** …SO DOES A RESUME (r19427): the effort and the account are what is saved, where the press named none (`savedPicks.named`; `keepAccount`: one pressed for the conversation, on the Resume bar or in the billing list, stands also where the page shows it as saved). The mode is resumeNote's. An account that somebody has taken off elsewhere stays the page's word:
+   *  whose account a run goes on then is the page's own look (src/lib/stopped-why.js resumeAccountOf). `bound`: that conversation lives in one account's own store, and no saved one decides there */
   const SAVES_WAIT_MS = 3000;
-  async function savesHeard(data) {
-    const { own } = data.savedPicks || {}, a = data._savedAsked, d = D(), named = (data.restartOf || {}).states, states = Array.isArray(named) ? named : []; if (typeof own !== 'string' || !a || a.hub || a.wall || typeof d.savesJudged !== 'function') return;
+  async function savesHeard(data, { bound = false } = {}) {
+    const { own } = data.savedPicks || {}, a = data._savedAsked, d = D(), goes = data.restartOf ? 'restart' : 'resume', named = data.restartOf ? data.restartOf.states : (data.savedPicks || {}).named, states = Array.isArray(named) ? named : []; if (typeof own !== 'string' || !a || a.hub || a.wall || typeof d.savesJudged !== 'function') return;
     const came = own ? await d.savesJudged(own, SAVES_WAIT_MS) : true, t = own ? d.savedClock() : a.t;
-    if (!came) console.log(`[session] ${String(data.resumeId).slice(0, 8)}: the restart goes by what its page says is saved: ${came === null ? 'it names its own save by no number' : `that page's own save has not come in ${SAVES_WAIT_MS / 1000} s`}`);
+    if (!came) console.log(`[session] ${String(data.resumeId).slice(0, 8)}: the ${goes} goes by what its page says is saved: ${came === null ? 'it names its own save by no number' : `that page's own save has not come in ${SAVES_WAIT_MS / 1000} s`}`);
     if (!came || t === null) return;   // (null: the list is held by now)
     for (const k of ['effort', 'account']) if (!states.includes(k)) a.at[k] = t;
-    a.waited = !!own;
+    a.waited = !!own; if (data.restartOf) return;   // (its own rule lays them: restartNote)
+    const s = savedNoteOf(data.backend || 'claude', String(data.resumeId)), said = savedPicksOf(data.savedPicks); if (!s || !said) return;
+    for (const k of ['effort', 'account']) {
+      if (said[k] === s.is[k]) continue; if (states.includes(k) || (k === 'account' && (bound || data.keepAccount || !s.is.account))) { delete a.at[k]; continue; }   // (the note says no time of a word that is not the list's)
+      data[FIELD[k]] = s.is[k] || undefined; said[k] = s.is[k]; a.at[k] = s.now;
+    }
+    data.savedPicks = { ...data.savedPicks, ...said };
   }
   const FIELD = { permission: 'permissionMode', effort: 'effort', account: 'accountId' };
   /** THE RUN A RESTART NAMES, with its note as it stands at this moment, and what the restart names of the list as that reads NOW (src/ws-create.js): a wait later, or where the pages had not heard of it yet. What the press itself states stays.

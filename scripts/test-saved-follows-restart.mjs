@@ -3,7 +3,7 @@
 // What was saved with a conversation goes on with it under its new id (scripts/test-saved-follows.mjs), also at the next start of a hub that ended meanwhile, or as a held list lifts. No run may take that for a pick made
 // since it began: the older, wider mode went over the narrower one a person had put it in. And no pick a person did make may be lost. THE LAW: a wider mode never stands where a person chose a narrower one.
 // ① the run's note and the restart: what came, what was said before, what was picked since, by a page, in the chat, in a hold (a plan that is allowed, and a window whose program went on after a /clear: scripts/test-saved-follows-orders.mjs)
-// ② (row B-d14f) a restart pressed on a page whose list is an older one, and one whose own save is still on its way: it goes by the hub's list, once what that page has just saved has been judged
+// ② (row B-d14f) a restart pressed on a page whose list is an older one, and one whose own save is still on its way: it goes by the hub's list, once what that page has just saved has been judged · ③ so does a Resume, for the effort and the account that its press did not name
 // THE RIG: scripts/changed-ids-world.mjs, everything in this process, nothing spawned. A RED CONTROL stands beside each rule, by a changed copy of the line it lives on.
 // Run: node scripts/test-saved-follows-restart.mjs
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
@@ -228,6 +228,23 @@ ok(same(p5, [`${PICK.effort} none plan`, `${PICK.effort} none default`]), 'the m
 const far = async (o = {}) => { const n = await life(onB({ permission: 'plan' }), o), ask = (id, ms = 20) => n.R.savesJudged(id, ms), waits = ask('pagethis:2', 300); await byPage(n, 'pagethis:1', SAVE('effort', NEW)); const early = await Promise.race([waits, tick(20).then(() => 'waits')]); await byPage(n, 'pagethis:2', { key: 'no-such-key', item: 'x', value: 1 }); return [early, await waits, await ask('pagethis:1'), await ask('pagethis:3'), await ask('pageother:1'), await ask('no number')].map(String).join(); };
 const fa = await far(), far1 = await far({ from: storeBy('if (last) noteJudged(last.page, last.counter);', '', 'nobody notes how far they are', 'not-noted') });
 ok(fa === 'waits,true,true,false,false,null' && far1.startsWith('waits,false,false'), 'a start is told when the save it waits for has been judged, taken or refused, which has not come, and which is no number (RED, nobody notes it: each start waits for nothing)', { fa, far1 });
+
+say('— ③ …AND A RESUME (主开发 r19427): the effort and the account are what is saved, where the press named none');
+// a conversation on B whose run is over, resumed by a page, as above
+const resumed = async ({ heard = {}, own, before = null, mid = null, press = {} }, o = {}) => { const n = await life(onB({ permission: 'plan' }), o); if (before) await before(n); n.words = { heard: !own, own };
+  const real = n.H.create, went = []; n.H.create = (frame) => { const p = real.call(n.H, frame); if (mid) went.push(tick(20).then(() => mid(n))); return p; }; let g; try { g = await pageAsks(n, null, B, { ...OLD, ...heard }, press); } finally { n.H.create = real; } await Promise.all(went); return g.none || `${g.effort} ${g.account || 'none'} ${g.permission}`; };
+const LAID = "const s = savedNoteOf(data.backend || 'claude', String(data.resumeId)), said = savedPicksOf(data.savedPicks); if (!s || !said) return;", UNLAID = () => asks(LAID, 'return;', 'a Resume goes by the word of its page');
+const re1 = await resumed({ own: '', before: others2 }), re1r = await resumed({ own: '', before: others2 }, UNLAID()), re1o = await resumed({ before: others2 });
+ok(re1 === `${NEW} sub-a1 plan` && re1r.startsWith(PICK.effort + ' ') && !re1r.includes('sub-a1') && re1o === re1r, 'another page has saved another effort and another account: a Resume runs on what is saved (RED, the word of its page: on the values of before) · a page from before this: as it did', { re1, re1r, re1o });
+const re2 = await resumed({ heard: { account: 'sub-a1' }, own: 'pagethis:1', mid: pays }), re2r = await resumed({ heard: { effort: NEW }, own: 'pagethis:1', mid: own1(NEW) }, NOWAIT()), re2b = await resumed({ heard: { effort: NEW }, own: 'pagethis:1', mid: own1(NEW) }), re3 = await resumed({ heard: SHOWS, own: 'pagethis:1', mid: no });
+ok(re2 === `${PICK.effort} sub-a1 plan` && re2b.startsWith(NEW + ' ') && re2r.startsWith(PICK.effort + ' ') && REFUSED() && re3.startsWith(PICK.effort + ' ') && re3.endsWith(` ${WIDE}`), 'its own save comes behind the start: waited for (RED, nobody waits: on the effort of before); an effort that is refused is run by nobody; the mode, TODAY: as that page names it, also where its save was refused', { re2, re2b, re2r, re3 });
+const asBar = { accountId: 'sub-b2', onCreateResult: Object.assign(() => { }, { keepAccount: () => ({ age: 0 }) }) }, SHOWN = { account: 'sub-b2' };
+const re4 = await resumed({ own: '', before: others2, press: { effort: 'max', accountId: 'sub-b2' } }), re4r = await resumed({ own: '', before: others2, press: { effort: 'max', accountId: 'sub-b2' } }, asks("if (states.includes(k) || (k === 'account'", "if ((k === 'account'", 'what the press names is not asked'));
+const re5 = await resumed({ heard: SHOWN, own: '', before: others2, press: asBar }), re5r = await resumed({ heard: SHOWN, own: '', before: others2, press: asBar }, asks('(bound || data.keepAccount || !s.is.account)', '(bound || !s.is.account)', 'an account pressed for the conversation is not asked')), re6 = await resumed({ heard: SHOWN, own: '', before: others2, press: { accountId: 'sub-b2' } });
+ok(re4 === 'max sub-b2 plan' && re4r === `${NEW} sub-a1 plan`, 'an effort and an account that the press itself names stand (RED, not asked)', { re4, re4r });
+ok(re5 === `${NEW} sub-b2 plan` && re5r === `${NEW} sub-a1 plan` && re6 === re5r, 'an account that is pressed for the conversation, on the Resume bar, stands though that page shows the same one as saved (RED, not asked); the saved one that a card\'s button hands on is no press', { re5, re5r, re6 });
+const re7 = await resumed({ heard: { account: 'sub-a1' }, own: '', before: (n) => byPage(n, 'pageother:1', SAVE('effort', NEW)) });
+ok(re7 === `${NEW} sub-a1 plan`, 'TODAY: an account that somebody has taken off elsewhere stays the word of a page that still shows it; whose account a run goes on then is that page\'s own look', re7);
 
 CF.onIdChange(null);
 report();
