@@ -14,6 +14,9 @@ const PAGE = 'page', PAGES = Object.freeze(['WARNING: Claude Code running in Byp
  *  message goes at once (no word «idle» then), and before a command that runs on in the background (its word goes on saying «working») */
 const TURN = 133, turnOf = (text) => ({ A: 'begins', D: 'ends' }[String(text || '').split(';')[0]] || '');
 /** the row it writes while a request is tried again, with its count: «401 … · retrying in 40s · attempt 7/10». No word, no mark and no call says it */
+/** THE MODE IT IS IN, by the row it keeps above its box: how that row begins → the name of the mode, as our replies spell it. Any other row says nothing */
+const MODES = Object.freeze({ 'manual mode on': 'default', 'plan mode on': 'plan', 'auto mode on': 'auto', 'accept edits on': 'acceptEdits', 'bypass permissions on': 'bypassPermissions', "don't ask on": 'dontAsk' });
+const MODE = Object.freeze({ name: 'mode', begins: Object.freeze(Object.keys(MODES)), last: 4 }), modeOf = (row) => MODES[String(row || '')] || null;
 const AGAIN = Object.freeze({ name: 'again', holds: Object.freeze([' · retrying in ', ' · attempt ']), last: 12 });
 const WORD = 7501, STATES = ['idle', 'working', 'blocked', 'done', 'error', 'clear'], WORDS_MAX = 2000;
 const textOf = (b64) => { try { return Buffer.from(String(b64), 'base64').toString('utf8').slice(0, WORDS_MAX); } catch { return ''; } };
@@ -36,7 +39,7 @@ const CALLS = Object.freeze({
   SessionEnd: { keep: ['reason', 'session_id'], s: 5 },   // it waits with its end until we have answered
 });
 const VOCABULARY = Object.freeze({
-  FORM, PAGE, WORD, readWord, FIRST: 'SessionStart', ANEW: ['startup', 'resume', 'clear', 'fork'], ASKS: 'PermissionRequest', TOOL: 'tool_name', INPUT: 'tool_input', AGENT: 'agent_id', AGENT_KIND: 'agent_type', OFFERS: 'permission_suggestions', TURN, turnOf, AGAIN, HELPER_ENDS: 'SubagentStop',
+  FORM, PAGE, WORD, readWord, FIRST: 'SessionStart', ANEW: ['startup', 'resume', 'clear', 'fork'], ASKS: 'PermissionRequest', TOOL: 'tool_name', INPUT: 'tool_input', AGENT: 'agent_id', AGENT_KIND: 'agent_type', OFFERS: 'permission_suggestions', TURN, turnOf, AGAIN, MODE, modeOf, HELPER_ENDS: 'SubagentStop',
   LISTED: (words) => /^[A-Z][A-Za-z]+ hook failed: HTTP hook blocked: .*\ballowedHttpHookUrls\b/.test(words.split(' · ')[0]),   // its own sentence where a list of the person's stops a call of ours by http: it stands before what it asks about, and a command that names the setting begins otherwise («approve Bash: …»)
 });
 
@@ -58,7 +61,7 @@ const LEFT_OUT = Object.freeze(['CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_DISABLE_A
  *  were one, 80 ms two) */
 const wrapperStart = () => ({
   calls: Object.fromEntries(Object.entries(CALLS).map(([name, { keep, hold = 0 }]) => [name, { hold, keep }])),
-  words: [WORD, TURN], lines: [{ ...AGAIN, holds: [...AGAIN.holds] }], answers: [{ osc: WORD, ask: '?', say: '?' }], marks: [FORM, ...PAGES].map((m) => ({ ...m })), apart: { after: '\x1b', ms: 100 },
+  words: [WORD, TURN], lines: [{ ...AGAIN, holds: [...AGAIN.holds] }, { ...MODE, begins: [...MODE.begins] }], answers: [{ osc: WORD, ask: '?', say: '?' }], marks: [FORM, ...PAGES].map((m) => ({ ...m })), apart: { after: '\x1b', ms: 100 },
 });
 /** the line of a start, as the terminal's was built → the same in this form. `spec.args` holds one `--settings` with a JSON object, or none: where a file of
  *  the person's governs, our calls would not stand, and there is no start (`file`) */

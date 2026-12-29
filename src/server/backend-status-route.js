@@ -32,6 +32,8 @@ function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = n
   const noSandbox = (id) => { try { const ad = adapters ? adapters.get(id) : null; return !!(ad && typeof ad.sandboxMissing === 'function' && ad.sandboxMissing()); } catch { return false; } };
   app.get('/api/backend-status', async (req, res) => {
     if (String(req.query?.only || '') === 'noSandbox') return res.json(Object.fromEntries(require('../harnesses').list().filter((h) => noSandbox(h.id)).map((h) => [h.id, { noSandbox: true }])));
+    // row B-1c52: `?only=interactive` = { <harness>: { interactive: true } } where a conversation can start in Chat (interactive) here: its row in New Session stands for nobody else
+    if (String(req.query?.only || '') === 'interactive') return res.json(Object.fromEntries(require('../harnesses').list().filter((h) => require('./interactive-start.js').offered(h.id)).map((h) => [h.id, { interactive: true }])));
     const force = String(req.query?.recheck || '') === '1';
     const live = {};
     if (cliCmds && typeof cliCmds.check === 'function') {

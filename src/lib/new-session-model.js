@@ -25,7 +25,7 @@
 //       the payload (the v2 form's payload, meaning unchanged — scripts/test-new-session-form.mjs compares them)
 //   groupFolder / folderOnOpen / folderOnGroups / folderOnEdit / folderOnCommit / folderOnLeave / folderShows — where the
 //       folder came from (FOLDER_ORIGINS): a folder a Task Group gave FOLLOWS the groups until the person edits it
-export const FOLD_ROWS = Object.freeze(['host', 'account', 'args', 'tui', 'worktree']);   // tui = 「用 harness 自己的终端界面跑」 (the owner's ① — Agent mode only)
+export const FOLD_ROWS = Object.freeze(['host', 'account', 'args', 'tui', 'third', 'worktree']);   // tui = 「用 harness 自己的终端界面跑」 (the owner's ① — Agent mode only) · third = Chat (interactive), an experiment (row B-1c52): only where the hub says that it can start one
 export const RECENT_MS = 30 * 86400000;
 
 /** Which folded rows unfold by themselves. `sessions` = the sidebar's rows ({host, mode, startedAt}), `hosts` = the paired
@@ -65,6 +65,7 @@ export function footerChips(v = {}, folded = []) {
     if (v.tools) push('tools', v.tools);
   }
   if (v.tui && !v.shell) push('tui', 'Harness terminal UI', { word: true });   // the harness's own TUI in a terminal (the fold's tick)
+  if (v.third && !v.shell) push('third', 'Chat (interactive)', { word: true });
   if (v.hostRow) push('host', v.hostName || 'This machine', { word: !v.hostName });
   if (v.accountRow) push('account', v.account || 'Default account', { word: !v.account });
   if (v.argsRow && v.args) push('args', v.args);
@@ -340,7 +341,8 @@ export function createPlan(v = {}) {
     payload: {
       backend: v.backend || 'claude',
       hostId,
-      mode: v.tui ? 'terminal' : 'chat',
+      mode: v.tui || v.third ? 'terminal' : 'chat',
+      ...(v.third ? { form: 'interactive' } : {}),   // row B-1c52: a terminal's own form
       cwd,
       name: String(v.name || '').trim() || nameHint(cwd) || '',
       model: v.model === '__custom__' ? (String(v.modelCustom || '').trim() || '') : (v.model || ''),

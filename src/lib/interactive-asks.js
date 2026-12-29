@@ -31,8 +31,8 @@ export function requestText(tool, input) {
 
 /** one card. It is built once for its ask, and a second time where it could show a part only: nothing else in it changes under a finger */
 class Ask {
-  constructor(ask, { hand, show, over }) {
-    Object.assign(this, { hand, show, over, out: false, gone: false, fields: [] });
+  constructor(ask, { hand, show, over, grew = () => { } }) {
+    Object.assign(this, { hand, show, over, grew, out: false, gone: false, much: false, fields: [], picks: [] });
     this.element = el('section', 'ixa-card'); this.element.dataset.ask = String(ask.id); this.element.tabIndex = -1; this.says = el('div', 'ixa-says'); this.says.setAttribute('role', 'status');
     this._draw(ask); if (ask.cut) this._whole();
   }
@@ -48,12 +48,12 @@ class Ask {
   /** the whole of it, from the hub: then the card is drawn once more, and a press that was under way is none for that one */
   async _whole() {
     this.again.hidden = true; const r = await this.hand.act('whole', { call: this.ask.id }); if (this.gone || this.out) return;
-    if (r.ok) { this.says.textContent = ''; this._draw({ ...this.ask, input: r.input || {}, offers: r.offers || undefined, cut: false }, r.odd); return; }
-    this.part.textContent = r.code === 'too-much' ? whyNot(r) : `${t('Only a part of it is shown here.')} ${t('VibeSpace could not read the whole question.')}`; this.again.hidden = r.code === 'too-much';
+    if (r.ok) { this.says.textContent = ''; this._draw({ ...this.ask, input: r.input || {}, offers: r.offers || undefined, cut: false }, r.odd); this.grew(); return; }
+    this.much = r.code === 'too-much'; this.part.textContent = this.much ? whyNot(r) : `${t('Only a part of it is shown here.')} ${t('VibeSpace could not read the whole question.')}`; this.again.hidden = this.much; this.grew();
   }
   /** a button that says yes */
   _yes(cls, text, press) { const b = this._button(cls, text, press); this.yeses.add(b); return b; }
-  _button(cls, text, press) { const b = el('button', `chat-perm-btn ${cls}`, { type: 'button', textContent: text }); b.addEventListener('click', () => { if (this.out || !pressVerdict({ since: this.since, now: performance.now() }).ok) return; if (this.ask.cut && this.yeses.has(b)) this.says.textContent = t('You see only a part of it. A yes goes out once all of it stands here.'); else press(b); }); this.buttons.push(b); return b; }   // (a card that came under a finger is not answered by it)
+  _button(cls, text, press) { const b = el('button', `chat-perm-btn ${cls}`, { type: 'button', textContent: text }); b.addEventListener('click', () => { if (this.out || !pressVerdict({ since: this.since, now: performance.now() }).ok) return; if (this.ask.cut && this.yeses.has(b)) this.says.textContent = this.much ? whyNot({ code: 'too-much' }) : t('You see only a part of it. A yes goes out once all of it stands here.'); else press(b); }); this.buttons.push(b); return b; }   // (a card that came under a finger is not answered by it)
 
   permission(ask, odd) {
     const phrases = requestPhrases(ask.tool, ask.input), offers = offersOf(ask.offers);
@@ -71,7 +71,7 @@ class Ask {
     this.below.push(el('div', 'ixa-wider', {}, el('span', 'ixa-note', { textContent: t('A wider mode: from then on files are changed without asking.') }), this._yes('', t('Yes, and accept edits for this conversation'), () => this.answer({ say: 'yes', mode: 'acceptEdits' }))));
   }
   question(ask) {
-    const qs = Array.isArray(ask.input.questions) ? ask.input.questions : [], picked = qs.map(() => new Set()), own = [];
+    const qs = Array.isArray(ask.input.questions) ? ask.input.questions : [], picked = this.picks = qs.map((_, i) => this.picks[i] || new Set()), own = [];   // (what was chosen while a part of it stood here stays chosen: the whole holds the same choices in the same order)
     this.element.append(el('div', 'chat-permission-label', { textContent: t('Claude asks') }));
     for (const [i, q] of qs.entries()) {
       const options = el('div', 'chat-ask-options'), all = []; options.setAttribute('role', 'group'); options.setAttribute('aria-label', words(q.question));
@@ -103,15 +103,21 @@ class Ask {
   letGo() { return this._do('let-go', {}); }
 }
 
+/** WHAT CLAUDE GOT WAS NOT WHAT WAS PRESSED (src/interactive-told.js): said here for as long as it holds, for such asks stand on the program's own screen from then on. Without words: a hub that started since knows only that */
+const offWords = ({ kind, why, words: got }) => {
+  const then = kind === 'question' ? t('From now on this conversation asks its questions in the terminal.') : t('From now on this conversation asks for permission in the terminal.'), shown = words(got || '');
+  return why === 'question' ? `${t('Claude was told something else than what you answered: “{words}”.', { words: shown })} ${then}` : why ? `${t('You said no, and what Claude got was no refusal: “{words}”.', { words: shown })} ${then}` : `${t('What was pressed here once arrived as something else.')} ${then}`;
+};
 /** all of them, the oldest first */
 export class InteractiveAsks {
-  constructor({ hand, show, words = () => { }, says = () => { } }) { Object.assign(this, { hand, show, cards: new Map(), over: (text, r) => { if (text) words(text); if (r) says(r); } }); this.element = el('div', 'ixa'); this.element.hidden = true; }
+  constructor({ hand, show, words = () => { }, says = () => { } }) { Object.assign(this, { hand, show, cards: new Map(), over: (text, r) => { if (text) words(text); if (r) says(r); } }); this.element = el('div', 'ixa'); this.element.hidden = true; this.off = el('div', 'ixa-off'); this.off.setAttribute('role', 'status'); this.off.hidden = true; this.element.append(this.off); }
   told(facts) {
     const asks = facts && facts.stage === 'runs' ? (facts.open || []).filter((a) => a.held) : [], ids = new Set(asks.map((a) => a.id));
     let moved = false; for (const [id, c] of this.cards) if (!ids.has(id)) { moved = true; const had = c.element.contains(document.activeElement); c.end(); this.cards.delete(id); if (had) this.left?.(); }
-    for (const a of asks) if (!this.cards.has(a.id)) { moved = true; const c = new Ask(a, { hand: this.hand, show: this.show, over: this.over }); this.cards.set(a.id, c); this.element.append(c.element); }
+    for (const a of asks) if (!this.cards.has(a.id)) { moved = true; const c = new Ask(a, { hand: this.hand, show: this.show, over: this.over, grew: () => this.slid() }); this.cards.set(a.id, c); this.element.append(c.element); }
+    const off = facts && facts.stage === 'runs' ? (facts.off || []).map(offWords).join('\n') : ''; if (this.off.textContent !== off) { this.off.textContent = off; this.off.hidden = !off; moved = true; }
     if (moved) this.slid();   // one came or went
-    this.element.hidden = !this.cards.size;
+    this.element.hidden = !this.cards.size && !off;
   }
   /** they stand elsewhere now (one of them came or went; what stands below them grew): a press that was meant for something else is none for them */
   slid() { for (const c of this.cards.values()) c.since = performance.now(); }

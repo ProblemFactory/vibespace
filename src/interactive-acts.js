@@ -17,7 +17,7 @@
 //     Never two: at rest a second Esc opens the list of old messages.
 const { HIDDEN_RE } = require('./hidden-chars.js');
 
-const HEAD = '$\u00a0 ', PIECE = 40, GAP_MS = 6, LETTERS_MAX = 16000, WRITES_MAX = 1900, COMMAND_MAX = 2000;
+const HEAD = '$\u00a0 ', PIECE = 40, GAP_MS = 6, LETTERS_MAX = 16000, WRITES_MAX = 1900, COMMAND_MAX = 2000, LOOKS_MAX = 8;
 const SEND = '\x18\r', SEND_AT_REST = '\x18\x13', ENTER = '\r', UP = '\x1b[A', STOP = '\x1b', BACK = '\x7f';
 const paste = (s) => `\x1b[200~${s}\x1b[201~`, signs = (s) => Array.from(s);
 /** the box is empty and has the cursor */
@@ -52,11 +52,12 @@ function message(written, { rest = false, as = '' } = {}) {
   if (kind.kind === 'command' && as !== 'text') return kind.more && as !== 'command' ? { refuse: 'which' } : command(bare, { rest });
   const text = /^[!/]/.test(bare) && (bare[0] === '!' || kind.kind === 'command') ? ` ${bare}` : bare;   // a blank in front: «!ls» would run on this machine, and «/api is down» would go nowhere
   if (text.length > LETTERS_MAX) return { refuse: 'too-long' };
-  const lines = text.split('\n'), first = pieceOf(signs(lines[0])), write = [];
+  const lines = text.split('\n'), first = pieceOf(signs(lines[0])), write = [], steps = [{ stands: [...EMPTY], write: [paste(first)], then: [stands(first)], ms: 3000 }];
   for (const [i, line] of lines.entries()) { let left = signs(line); if (i) write.push('\n'); else left = left.slice(signs(first).length); while (left.length) { const p = pieceOf(left); write.push(p); left = left.slice(signs(p).length); } }
   if (write.length > WRITES_MAX) return { refuse: 'too-long' };
-  const steps = [{ stands: [...EMPTY], write: [paste(first)], then: [stands(first)], ms: 3000 }];
-  if (write.length) steps.push({ stands: [stands(first)], write, gap: GAP_MS, then: [stands(text)], ms: 5000 });
+  let there = first, more = [];   // what stands in the box so far · the pieces of the next step
+  const step = () => { if (more.length) { const so = there + more.join(''); steps.push({ stands: [stands(there)], write: more, gap: GAP_MS, then: [stands(so)], ms: 5000 }); there = so; more = []; } };
+  for (const p of write) { if (steps.length < LOOKS_MAX && PICTURE.test(more.join('').slice(-PIECE) + p)) step(); more.push(p); } step();   // what would end a picture's path waits until the rest of it stands there: a busy program reads two pieces as one
   const byChord = text.endsWith('\\') && rest;
   steps.push({ stands: [stands(text)], write: [byChord ? SEND_AT_REST : SEND], then: [...EMPTY], ms: 3000 });
   return { steps, sends: steps.length, text, ...(out ? { out } : {}) };

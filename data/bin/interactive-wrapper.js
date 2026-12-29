@@ -31,7 +31,7 @@ delete process.env.VIBESPACE_INTERACTIVE_START;
 const CALLS = plain(START.calls) ? START.calls : {}, WORDS = Array.isArray(START.words) ? START.words.filter(Number.isInteger) : [], ANSWERS = Array.isArray(START.answers) ? START.answers.filter((a) => plain(a) && Number.isInteger(a.osc)) : [];
 const APART = plain(START.apart) && typeof START.apart.after === 'string' && START.apart.after ? { after: START.apart.after, ms: Math.min(1000, Number(START.apart.ms) || 0) } : null;
 let marks = Array.isArray(START.marks) ? START.marks.filter((m) => plain(m) && typeof m.name === 'string' && typeof m.begins === 'string' && m.begins).slice(0, 8) : [];
-const LINES = Array.isArray(START.lines) ? START.lines.filter((l) => plain(l) && typeof l.name === 'string' && Array.isArray(l.holds) && l.holds.length > 0 && l.holds.every((x) => typeof x === 'string' && x) && Number.isInteger(l.last)).slice(0, 4) : [];
+const LINES = Array.isArray(START.lines) ? START.lines.filter((l) => plain(l) && typeof l.name === 'string' && [l.holds, l.begins].some((x) => Array.isArray(x)) && [l.holds, l.begins].every((x) => x === undefined || (Array.isArray(x) && x.length > 0 && x.every((y) => typeof y === 'string' && y))) && Number.isInteger(l.last)).slice(0, 4) : [];   // `holds` = all of these stand in it · `begins` = it begins with one of these, and that one is what is told
 const MB = 1024 * 1024, HOLD_MAX = 24 * 3600e3, BODY_MAX = 8 * MB, FIELD_MAX = 256 * 1024, LINE_MAX = 8 * MB, RING_LINES = 4000, RING_BYTES = 8 * MB, DRAW_MS = 40, STOOD_ROWS = 40;
 const OLD_MS = 3000;            // a key pressed on a screen that was replaced longer ago than this is not pressed
 const STALE_MS = 250;           // nothing is pressed on a look at the terminal that is older than this: it is looked at again first
@@ -132,7 +132,7 @@ function lookForMarks() {
 let lineAt = -1e9, lineTimer = null; const lineSaid = new Map();
 function lookForLines() {
   if (!LINES.length || unread) return; const rest = lineAt + 200 - now(); if (rest > 0) { lineTimer ||= setTimeout(() => { lineTimer = null; lookForLines(); }, rest); return; }
-  lineAt = now(); const { rows } = view(); for (const { name, holds, last } of LINES) { const text = (rows.slice(-last).findLast((r) => holds.every((x) => r.includes(x))) || '').slice(0, 400); if (text !== (lineSaid.get(name) || '')) { lineSaid.set(name, text); tell({ type: 'line', n, name, text }); } }
+  lineAt = now(); const { rows } = view(); for (const { name, holds = [], begins = null, last } of LINES) { const head = (r) => begins.find((x) => r.startsWith(x)), row = rows.slice(-last).findLast((r) => holds.every((x) => r.includes(x)) && (!begins || head(r))) || '', text = (row && begins ? head(row) : row).slice(0, 400); if (text !== (lineSaid.get(name) || '')) { lineSaid.set(name, text); tell({ type: 'line', n, name, text }); } }
 }
 /** what changed since the last screen that was told. While the hub does not read, one change waits instead of many; while the program prints on, it is
  *  drawn as soon as what it printed is read */

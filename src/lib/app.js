@@ -1845,7 +1845,7 @@ class App {
       // empty name is the folder's own.
       const val = (id) => document.getElementById(id)?.value;
       const plan = createPlan({
-        noAgent: terminalOnly(backend), backend, hostId, cwd, tui: !!document.getElementById('input-tui')?.checked && !this._nsLeading?.(),
+        noAgent: terminalOnly(backend), backend, hostId, cwd, tui: !!document.getElementById('input-tui')?.checked && !this._nsLeading?.(), third: !!document.getElementById('input-third')?.checked,
         name: val('input-session-name'), model: val('input-model'), modelCustom: val('input-model-custom'),
         permission: val('input-permission'), effort: val('input-effort'), extraArgs: val('input-extra-args'),
         taskIds: this._nsTaskIds?.() || [], tools: this._nsToolPick?.() || undefined, accountId: val('input-account'),
@@ -2605,7 +2605,7 @@ class App {
     document.getElementById('input-mode').value = this.settings.get('session.defaultMode') ?? 'chat';
     // lane new-session-layout-v3-build: the mode is the fold's tick «Run in the harness's own terminal UI» now (the header's
     // Terminal is a login shell) — the person's default (Settings) ticks it, and a ticked row stands out of the fold
-    { const tui = document.getElementById('input-tui'); if (tui) tui.checked = document.getElementById('input-mode').value === 'terminal'; }
+    { const tui = document.getElementById('input-tui'); if (tui) tui.checked = document.getElementById('input-mode').value === 'terminal'; const third = document.getElementById('input-third'); if (third) third.checked = false; }
     // lane door-day-one-landing: the folder is the caller's (a folder's «+», a Task Group) or EMPTY — never the one the last
     // dialog held (it belonged to another area: testers retyped it 5/5 and 3/3 times); the chips offer the rest.
     // lane new-session-group-folder-link: opened from a group, its folder is DERIVED (it follows the groups until the person

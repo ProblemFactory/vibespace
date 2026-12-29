@@ -37,7 +37,7 @@ const GAP_BYTES = 4 * 1024 * 1024;     // more than this at once is read by the 
 const FAR_MS = 5000, FAR_QUIET_MS = 15000, FAR_MOST_MS = 5 * 60 * 1000;   // (the last: how seldom a machine is searched for a file that is not there yet)
 const YES_MS = 1000;                   // a look of the hub's own that is out so long: does it wait for a person's yes?
 const SLOW_MS = 15000;                 // a disk that gives no answer so long is said
-const LEFT_MOST = 4 * 1024 * 1024;     // …what still waited as a program ended is looked for in so much of its file's end
+const LEFT_PIECE = 4 * 1024 * 1024, LEFT_FAR = 64 * 1024 * 1024, LAST_MOST = 1024 * 1024;     // …what still waited as a program ended is looked for from its file's end to where its run began, so much at a time, and so far at the most
 const APART = 2;                       // so many drawings in a row whose first look found another file
 const FIND_MS = 2000, FIND_MOST_MS = 15000;             // a file that is not there yet
 const AGAIN_MS = Object.freeze([1000, 5000, 15000]);    // a read that failed is tried again so often, then it is said
@@ -80,7 +80,7 @@ const markOf = (f) => `${MARK}${f._normEpoch}`;   // (one of its own for each dr
 
 /** THE NEWEST PART OF ONE FILE (`file`; null: the conversation has none), drawn as a View History window's is (src/ws-handler.js attach, `viewOnly`), in a list that is told more rows later → null: nobody waits for
  *  it any more; else { mm, at: { ino, offset } | null = where its rows end in that file, empty, stamp, facts = what the frame says beside the cards } */
-async function openList({ id, conv, cwd, host, file, held = false, since = 0 }, { createSessionMessages, wanted }) {
+async function openList({ id, conv, cwd, host, file, held = false, since = 0, form = null }, { createSessionMessages, wanted }) {
   const N = require('../normalizers.js'), TS = require('../transcript-service.js');
   if (file && !host) require('../session-store.js').notePlace(conv, file);   // (its older lines are looked for there too)
   const sm = createSessionMessages({ backend: 'claude', backendSessionId: conv, claudeSessionId: conv, agentKind: 'primary', cwd, host: host || '', buffer: '' });
@@ -93,7 +93,7 @@ async function openList({ id, conv, cwd, host, file, held = false, since = 0 }, 
   mm.followFile();
   await TS.gatedRead({ host: host || null, conv }, () => N.convertWithCards(mm, rows, N.browserCardsFor({ conversationId: conv }), { artifacts: N.artifactDeriveOpts({ backend: 'claude', cwd }) }));
   const end = sm.notLoaded ? null : sm.listEnd(), stamp = sm._residentStart || null;
-  return { mm, waiting: WAITS.of(rows, since), at: end && stamp ? { ino: Number(stamp.ino), offset: end.at } : null, empty: !rows.length, stamp,
+  return { mm, waiting: form === 'interactive' ? WAITS.of(rows, since) : [], at: end && stamp ? { ino: Number(stamp.ino), offset: end.at } : null, empty: !rows.length, stamp,
     facts: { chatStatus: sm.chatStatus(), ...(sm.notFound || !rows.length ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null, ...(require('../copy-stands.js').lineIn(rows) ? { copyStands: true } : {}) } };
 }
 const lookOwn = require('./browser-env-line.js').looks();   // the looks at a conversation's own folder: one out a file, four late at the most (主开发 r18912)
@@ -124,13 +124,33 @@ async function findFile({ conv, cwd }, { wide = false, slowMs = SLOW_MS, find = 
 const changedAt = (fp) => (fp ? fs.promises.stat(fp).then((s) => s.mtimeMs, () => 0) : Promise.resolve(0));
 const hungAt = (fp) => { try { return require('../adapters/codex.js').fileStorageHung(fp); } catch { return false; } };
 
-/** WHAT STILL WAITED IN A PROGRAM THAT IS OVER (row B-1c52: the third mode, Chat (interactive)), by the last LEFT_MOST bytes of its conversation's own file: its end took it along. Off the loop; one that stands under another name than its folder's (a linked folder, a worktree) is looked for wide; a file that is not there has none; a disk that gives no answer, one that refuses, one that gives less than was asked is an error by its code, which whoever asked says: nobody knows then whether something waited
+/** the file of a conversation of this computer, open: `act(h, size)` → its answer, or null where there is none. A disk that gives no answer, one that refuses, one that gives less than was asked (in `act`) is an error by its code: nobody knows then */
+async function inFile(s, conv, find, act) {
+  const file = conv ? await find({ conv, cwd: s.cwd || '' }, { wide: true }) : null; if (file === undefined || (file && hungAt(file))) throw Object.assign(new Error('no answer'), { code: 'ETIMEDOUT' }); if (!file) return null;
+  const h = await fs.promises.open(file, 'r').catch((e) => { if (e && e.code === 'ENOENT') return null; throw e; }); if (!h) return null; try { return await act(h, (await h.stat()).size); } finally { await h.close(); }
+}
+/** …ITS LAST ROWS that hold one of these words, parsed (row B-1c52: what Claude was told, src/interactive-told.js). Of the last `most` bytes, a torn first row left out → a list, empty where there is no file yet */
+async function lastRows(s, words, { conv = convOf(s).conv || null, find = findFile, most = LAST_MOST } = {}) {
+  const text = await inFile(s, conv, find, async (h, size) => { const n = Math.min(size, most), b = Buffer.alloc(n); await readWhole(h, b, 0, n, size - n); return b.toString('utf8', size > n ? b.indexOf(10) + 1 : 0); }); if (!text) return [];
+  const rows = []; for (const l of text.split('\n')) if (words.some((w) => l.includes(w))) { try { rows.push(JSON.parse(l)); } catch { } } return rows;
+}
+/** the rows of a piece of such a file that tell of the list, from `at` on · when the first row of it that says so was written (Infinity: none of the first twenty does) */
+function queueRows(b, at) { const rows = [], KIND = '"queue-operation"'; for (let k = b.indexOf(KIND, at), end = 0; k >= 0; k = b.indexOf(KIND, end)) { end = b.indexOf(10, k); if (end < 0) end = b.length; try { rows.push(JSON.parse(b.toString('utf8', b.lastIndexOf(10, k) + 1, end))); } catch { } } return rows; }
+function writtenAt(b, at) { for (let i = 0, from = at; i < 20 && from < b.length; i++) { let end = b.indexOf(10, from); if (end < 0) end = b.length; try { const t = Date.parse(JSON.parse(b.toString('utf8', from, end)).timestamp); if (t) return t; } catch { } from = end + 1; } return Infinity; }
+/** WHAT STILL WAITED IN A PROGRAM THAT IS OVER (row B-1c52: the third mode, Chat (interactive)), by its conversation's own file, read back from its end to where this run began (a row that takes one off the list names none: it is the oldest, however far before it was written): its end took it along. Off the loop; one that stands under another name than its folder's (a linked folder, a worktree) is looked for wide; a file that is not there has none; a disk that gives no answer, one that refuses, one that gives less than was asked is an error by its code, which whoever asked says: nobody knows then whether something waited
  *  → { conv, left: the record src/server/queue-putback.js atEnd gives back, or null: nothing waited } */
-async function leftWaiting(s, id, { conv = convOf(s).conv || null, find = findFile, ms = 3 * SLOW_MS } = {}) {
+async function leftWaiting(s, id, { conv = convOf(s).conv || null, find = findFile, ms = 3 * SLOW_MS, piece = LEFT_PIECE, far = LEFT_FAR } = {}) {
   const none = { conv, left: null }, read = async () => {
-    const file = conv ? await find({ conv, cwd: s.cwd || '' }, { wide: true }) : null; if (file === undefined || (file && hungAt(file))) throw Object.assign(new Error('no answer'), { code: 'ETIMEDOUT' }); if (!file) return none; const h = await fs.promises.open(file, 'r').catch((e) => { if (e && e.code === 'ENOENT') return null; throw e; }); if (!h) return none; let b; try { const { size } = await h.stat(), n = Math.min(size, LEFT_MOST); b = Buffer.alloc(n); await readWhole(h, b, 0, n, size - n); } finally { await h.close(); }
-    const rows = []; for (let at = b.indexOf('"queue-operation"'), end = 0; at >= 0; at = b.indexOf('"queue-operation"', end)) { end = b.indexOf(10, at); if (end < 0) end = b.length; try { rows.push(JSON.parse(b.toString('utf8', b.lastIndexOf(10, at) + 1, end))); } catch { } }
-    const texts = WAITS.shown(WAITS.of(rows, Number(s.createdAt) || 0)); return texts.length ? { conv, left: { type: 'queue_dropped', ...droppedRecordFor(texts.map((text) => ({ text })), { dropId: `${id}-waited` }), by: 'exit' } } : none;
+    const since = Number(s.createdAt) || 0; let rows = [], half = Buffer.alloc(0);   // `half`: the row a piece begins in the middle of; the piece before it has its head
+    await inFile(s, conv, find, async (h, size) => {
+      let end = size, begun = false; while (end > 0 && !begun && size - end < far) {
+        const n = Math.min(end, piece), b = Buffer.alloc(n); await readWhole(h, b, 0, n, end - n); end -= n;
+        const all = Buffer.concat([b, half]), first = end > 0 ? all.indexOf(10) + 1 : 0; if (end > 0 && !first) { half = all; continue; } half = all.subarray(0, first);
+        rows = [...queueRows(all, first), ...rows]; begun = since > 0 && writtenAt(all, first) < since;
+      }
+      if (end > 0 && !begun && rows.length) throw Object.assign(new Error('its run began farther back'), { code: 'EFBIG' });   // a row that takes one off the list may mean one from before these: then nobody can say which wait
+    });
+    const texts = WAITS.shown(WAITS.of(rows, since)); return texts.length ? { conv, left: { type: 'queue_dropped', ...droppedRecordFor(texts.map((text) => ({ text })), { dropId: `${id}-waited` }), by: 'exit' } } : none;
   };
   let t = null; try { return await Promise.race([read(), new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('no answer'), { code: 'ETIMEDOUT' })), ms); })]); } finally { clearTimeout(t); }
 }
@@ -187,7 +207,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
     f.reading = true; long(f);
     const found = f.host ? copy.file : await find(f, { wide: true }).catch(() => undefined), file = found || null;   // THE ONE FILE: read, and followed
     if (!wanted()) { f.reading = false; noTimer(f, 'long'); return false; }   // (its terminal went on with another conversation meanwhile, or nobody looks: no word of it is owed)
-    try { got = await open({ id: f.id, conv: f.conv, cwd: f.cwd, host: f.host, file, held: !!(copy && copy.held), since: f.since }, { createSessionMessages, wanted }); } catch (e) { log.warn(`[terminal-cards] ${f.id}: its history could not be drawn (${(e && (e.code || e.name)) || 'an error'})`); }
+    try { got = await open({ id: f.id, conv: f.conv, cwd: f.cwd, host: f.host, file, held: !!(copy && copy.held), since: f.since, form: f.form }, { createSessionMessages, wanted }); } catch (e) { log.warn(`[terminal-cards] ${f.id}: its history could not be drawn (${(e && (e.code || e.name)) || 'an error'})`); }
     f.reading = false; noTimer(f, 'long'); if (!wanted()) return false;
     const asOf = copy && !answered(f, copy) ? await copiedAt(file).catch(() => 0) : 0; if (!wanted()) return false;   // (cards of a copy that could not be brought up to date are from when it was)
     f.drawnAt = now(); if (got) f.saidAt = f.asOf = asOf || f.drawnAt; f._normEpoch = drawings = Math.max(now(), drawings + 1); f._opRing = null;
@@ -288,7 +308,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
         while (i < rows.length && (i === 0 || now() < till)) {
           let raw = null; try { raw = JSON.parse(rows[i++]); } catch { }
           if (!raw || typeof raw !== 'object' || raw.isSidechain || raw.parent_tool_use_id) continue;
-          if (WAITS.take(f.waiting, raw, f.since)) f.waitsNew = true;
+          if (f.form === 'interactive' && WAITS.take(f.waiting, raw, f.since)) f.waitsNew = true;   // (a list of nobody else's is kept: only that form's box shows it)
           const why = f.mm.followRow(raw);
           if (why) { anew(f, why); return; }
         }
@@ -494,4 +514,4 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
 /** ONE a hub: made where the sockets are served (src/ws-handler.js); its readers ask by these */
 let installed = null;
 const install = (one) => { installed = one; return one; };
-module.exports = { create, install, openList, findFile, leftWaiting, convOf, blindTo, hasCards, MARK, KEEP_MS, ANEW_MS, GAP_BYTES, FAR_MS, FAR_QUIET_MS, FAR_MOST_MS, SLOW_MS, recheck: () => { if (installed) installed.recheck(); }, listUnder: (id, mark) => (installed ? installed.listUnder(id, mark) : null), counts: () => (installed ? installed.counts() : null) };
+module.exports = { create, install, openList, findFile, leftWaiting, lastRows, convOf, blindTo, hasCards, MARK, KEEP_MS, ANEW_MS, GAP_BYTES, FAR_MS, FAR_QUIET_MS, FAR_MOST_MS, SLOW_MS, recheck: () => { if (installed) installed.recheck(); }, listUnder: (id, mark) => (installed ? installed.listUnder(id, mark) : null), counts: () => (installed ? installed.counts() : null) };

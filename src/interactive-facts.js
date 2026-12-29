@@ -13,8 +13,8 @@ const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
  *  `first`, `http` = the call that proves nothing, one that does · `listed` = the program named the person's own list of addresses as what stops our calls ·
  *  `turnAt` = since when it works or waits without a call that went by http · `stood` = the ask whose dialog stands on its screen ·
  *  `turn` = is a turn open, by the marks round it (null: none came yet) · `held` = the asks that wait for our reply · `endOf` = the last call that ended, and by whom · `helperAt` = since when one of a helper waits, which stands on no screen ·
- *  `sentAt` = the reply to the one that stood went out then, and the word has not left it yet · `again` = its own row while it tries a request once more */
-const fresh = (now) => ({ since: now, formAt: null, said: null, saidAt: null, words: '', kind: '', ranAt: null, pageAt: null, first: false, http: false, listed: false, turnAt: null, waitAt: null, open: [], stood: null, turn: null, ends: 0, held: [], endOf: null, helperAt: null, sentAt: null, again: '', ended: false });
+ *  `sentAt` = the reply to the one that stood went out then, and the word has not left it yet · `again` = its own row while it tries a request once more · `mode` = the mode its own row names now, null: no such row stands (over a dialog there is none) */
+const fresh = (now) => ({ since: now, formAt: null, said: null, saidAt: null, words: '', kind: '', ranAt: null, pageAt: null, first: false, http: false, listed: false, turnAt: null, waitAt: null, open: [], stood: null, turn: null, ends: 0, held: [], endOf: null, helperAt: null, sentAt: null, again: '', mode: null, ended: false });
 const runs = (f, now) => { if (f.ranAt === null) f.ranAt = now; };
 const drop = (f, which) => { f.open = f.open.filter((o) => !which(o)); };
 /** the input of an ask as a card shows it: no text longer than TEXT_MAX letters, all of them ASK_MAX, lists and fields up to PARTS_MAX. It goes to every page and into the session's record; the whole
@@ -31,11 +31,11 @@ const helpers = (f, now) => { if (!f.open.some(unseen)) f.helperAt = null; else 
 
 /** one word the program says of itself. One with an id speaks of a helper or a command in the background, never of the conversation */
 function word(f, w, V, now) {
-  if (!w || w.id) return; const before = f.said;
+  if (!w || w.id) return; const before = f.said, next = f.stood !== null && f.sentAt !== null && now - f.sentAt >= SENT_MS && !f.open.some((o) => o.id === f.stood) ? f.open.find((o) => !unseen(o)) : null, stood = next ? next.id : f.stood;   // `next`: ours was answered a while ago, and another ask for the very same took its place without a word: that one is what stands
   if (V.LISTED(w.words)) { f.listed = true; f.http = false; }   // (it takes up a change of its settings while it runs)
   if (w.state !== 'blocked' || w.words !== f.words) f.sentAt = null;   // the reply was taken
-  if (w.state === 'clear') { if (before === 'blocked') drop(f, (o) => o.id === f.stood); f.stood = null; f.said = null; f.saidAt = now; f.words = f.kind = ''; f.waitAt = null; return; }
-  if (before === 'blocked' && (w.state !== 'blocked' || w.words !== f.words)) { drop(f, (o) => o.id === f.stood); f.stood = null; }   // what stood is answered
+  if (w.state === 'clear') { if (before === 'blocked') drop(f, (o) => o.id === stood); f.stood = null; f.said = null; f.saidAt = now; f.words = f.kind = ''; f.waitAt = null; return; }
+  if (before === 'blocked' && (w.state !== 'blocked' || w.words !== f.words)) { drop(f, (o) => o.id === stood); f.stood = null; }   // what stood is answered
   if (w.state !== before || w.words !== f.words) f.saidAt = now;
   const other = w.words !== f.words; f.said = w.state; f.words = w.words; f.kind = w.kind;
   if (w.state === 'blocked') { if (f.stood === null) stands(f); if (f.waitAt === null || other) f.waitAt = now; } else { f.waitAt = null; if (w.state) runs(f, now); }
@@ -55,8 +55,8 @@ function call(f, o, V, now) {
 }
 /** a held call ended. Let go, or its time was over: the program asks on its own screen, and the ask is open. Answered by us: the ask is answered, and what it says next tells whether the program took that. Ended by the program: it was answered there */
 function callEnd(f, o, now) {
-  f.endOf = { id: o.id, by: o.by }; f.held = f.held.filter((id) => id !== o.id); if (o.by === 'let-go' || o.by === 'time') { const x = f.open.find((y) => y.id === o.id); if (x) { delete x.held; if (f.said === 'blocked' && f.stood === null) stands(f); } return; }
-  if (o.by === 'answer' && o.id === f.stood && f.said === 'blocked') f.sentAt = now;
+  f.endOf = { id: o.id, by: o.by, at: now }; f.held = f.held.filter((id) => id !== o.id); if (o.by === 'let-go' || o.by === 'time') { const x = f.open.find((y) => y.id === o.id); if (x) { delete x.held; if (f.said === 'blocked' && f.stood === null) stands(f); } return; }
+  if (o.by === 'answer' && f.said === 'blocked' && (o.id === f.stood || (!f.open.some((x) => x.id === f.stood) && f.open.some((x) => x.id === o.id && !x.agentId)))) f.sentAt = now;   // (the one that stood is answered already: this is the next one, which asks for the very same)
   drop(f, (x) => x.id === o.id);
 }
 /** THE HELD CALLS NOBODY WAITS FOR ANY MORE: answered with Yes in the terminal the program goes on and leaves our call open. Whoever has the wrapper lets them go */
@@ -68,11 +68,12 @@ function tell(f, o, V, now) {
   else if (o.type === 'mark' && o.name === V.PAGE) { if (f.ranAt === null && f.pageAt === null) f.pageAt = now; }   // (later it is a row of the conversation)
   else if (o.type === 'word' && o.osc === V.WORD) word(f, V.readWord(o.text), V, now);
   else if (o.type === 'word' && o.osc === V.TURN) { const t = V.turnOf(o.text); if (t) f.turn = t === 'begins'; if (t === 'ends') f.ends++; if (t) f.again = ''; }
+  else if (o.type === 'line' && o.name === V.MODE.name) f.mode = V.modeOf(o.text);
   else if (o.type === 'line' && o.name === V.AGAIN.name) f.again = String(o.text || '').slice(0, 400);
   else if (o.type === 'call' || (o.type === 'call-lost' && o.name)) call(f, o, V, now);   // one that could not be taken reached us all the same
   else if (o.type === 'call-end') callEnd(f, o, now);
   else if (o.type === 'now' && Array.isArray(o.held)) { f.held = o.held.map((h) => h.id); for (const x of f.open) if (x.held && !f.held.includes(x.id)) delete x.held; }   // (what a hub that starts again finds held)
-  else if (o.type === 'exit') { f.ended = true; f.open = []; f.held = []; f.waitAt = null; f.turn = null; f.again = ''; }
+  else if (o.type === 'exit') { f.ended = true; f.open = []; f.held = []; f.waitAt = null; f.turn = null; f.again = ''; f.mode = null; }
   helpers(f, now); return f;
 }
 
@@ -80,11 +81,12 @@ function tell(f, o, V, now) {
  *  `why` = 'addresses' (the person's list does not name ours) | 'off' (none comes at all) | 'not-known' ·
  *  `turn` = is one open | null: not known · `sent` = our reply is on its way: for that long nothing waits. Where the word does not leave the ask behind it, the program wants its own dialog answered (`own`) */
 function view(f, now) {
+  const card = f.open.some((o) => o.held === true && !o.agentId);   // …another ask is held: a card stands for it. Where it asks for the very same as the one before, the program's word says nothing new, and nobody can tell whether it took our reply
   const over = (since, ms) => since !== null && now - since >= ms;
   const stage = f.ended ? 'ended' : f.ranAt !== null ? 'runs' : f.said === 'blocked' || f.pageAt !== null || over(f.formAt, PAGE_MS) ? 'page' : 'starting';
   const form = f.formAt !== null ? 'on' : stage === 'runs' && over(f.ranAt, FORM_MS) ? 'missing' : null;
   const none = stage !== 'runs' || f.http ? null : f.listed ? 'addresses' : !f.first && over(f.ranAt, CALLS_MS) ? 'off' : f.first && (over(f.waitAt, CALLS_MS) || over(f.turnAt, TURN_MS)) ? 'not-known' : null;
-  return { stage, form, calls: f.http ? 'alive' : none ? 'none' : f.first ? 'first' : null, ...(none ? { why: none } : {}), says: f.ended ? null : f.said, turn: f.ended ? null : f.turn, ends: f.ends, again: f.ended ? '' : f.again, sent: f.sentAt !== null && !over(f.sentAt, SENT_MS), waits: f.ended ? null : f.waitAt !== null ? (f.sentAt !== null && !over(f.sentAt, SENT_MS) ? null : { kind: f.kind, words: f.words, since: f.waitAt, ...(f.sentAt !== null ? { own: true } : {}) }) : f.helperAt !== null ? { kind: 'helper', words: '', since: f.helperAt } : stage === 'page' && f.pageAt !== null ? { kind: 'page', words: '', since: f.pageAt } : null, open: f.open };
+  return { stage, form, calls: f.http ? 'alive' : none ? 'none' : f.first ? 'first' : null, ...(none ? { why: none } : {}), says: f.ended ? null : f.said, turn: f.ended ? null : f.turn, ends: f.ends, again: f.ended ? '' : f.again, mode: f.mode, sent: f.sentAt !== null && !over(f.sentAt, SENT_MS), waits: f.ended ? null : f.waitAt !== null ? (f.sentAt !== null && !card && !over(f.sentAt, SENT_MS) ? null : { kind: f.kind, words: f.words, since: f.waitAt, ...(f.sentAt !== null && !card ? { own: true } : {}) }) : f.helperAt !== null ? { kind: 'helper', words: '', since: f.helperAt } : stage === 'page' && f.pageAt !== null ? { kind: 'page', words: '', since: f.pageAt } : null, open: f.open };
 }
 /** in how many ms the same facts may say something else, where nothing comes; null = never */
 function due(f, now) {

@@ -1424,6 +1424,7 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .ixa-why { flex: 1 1 240px; min-width: 0; }
 .ixa-why, .ixb-text { font: inherit; color: var(--text); background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 9px; resize: none; }
 .ixa-says:empty { display: none; }
+.ixa-off { padding: 10px 12px; border-left: 3px solid var(--yellow); color: var(--text); font-size: calc(13px * var(--ui-font-scale, 1)); line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 .ixb { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); background: var(--bg-titlebar); font-size: calc(13px * var(--ui-font-scale, 1)); line-height: 1.4; }
 .ixb-row { display: flex; align-items: flex-end; gap: 6px; }
 .ixb-text { max-height: 220px; overflow-y: auto; }
@@ -1434,7 +1435,9 @@ html[data-vc="compact"] .ixb-face { display: flex; width: 44px; height: 44px; ma
 .ixb-send, .ixb-stop { font: inherit; flex: 0 0 auto; padding: 7px 14px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg); cursor: pointer; }
 .ixb-stop { background: transparent; border-color: var(--red); color: var(--red); }
 .ixb-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--text-secondary); }
+.ixb-mode { padding-left: 8px; border-left: 3px solid var(--yellow); color: var(--text-secondary); overflow-wrap: anywhere; }
 .ixb-said { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.ixb-note:has(> .ixb-words:not([hidden])) .ixb-said { flex-basis: 100%; }   /* the two that choose stand beside each other, below the question */
 .ixb-waits { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); }
 .ixb-waits-head { flex: 1 1 220px; min-width: 0; }
 .ixb-waits-list { order: 3; flex: 1 1 100%; margin: 0; padding: 0; list-style: none; max-height: 96px; overflow-y: auto; color: var(--text); }
@@ -2186,6 +2189,7 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
   column-gap: 8px; row-gap: 2px; font-size: 12px; color: var(--text); cursor: pointer;
 }
 .dialog-check-row input[type="checkbox"] { margin: 0; width: auto; justify-self: start; }
+.ns-third-tag { margin-left: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 11px; }
 .dialog-check-hint { grid-column: 2; font-size: 11px; color: var(--text-dim); line-height: 1.4; }
 /* …and the HIDE rule must out-rank BOTH of them. `.dialog label.hidden`
    (0,2,1) above is what actually hides every other dialog row, and the grid

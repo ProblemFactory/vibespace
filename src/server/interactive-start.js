@@ -14,6 +14,8 @@ const WORDS = Object.freeze({
   file: i18nKey('The extra arguments name a settings file, and it would take the place of the settings that Chat (interactive) starts with. Nothing was started. Take that file out of the arguments, or start this conversation as a terminal.'),
 });
 const switchedOn = () => process.env.VIBESPACE_CHAT_INTERACTIVE === '1';
+/** may a new conversation with this harness start in this form on the hub's own machine, as far as the hub itself knows: what the New Session form asks before it draws the row */
+const offered = (backend, platform = process.platform) => switchedOn() && capsOf(backend).interactiveForm === true && platform === 'linux';
 const asked = (data) => !!data && data.form === ROAD.FORM;
 /** → null, or the word that says why not. `on` = the switch, `person` = a page a person opened (ws._personPage) */
 function refusal(data, { on, person, backend, platform = process.platform }) {
@@ -32,4 +34,4 @@ function shape(spec, { node }) {
 function lastEnv(env, spec) { for (const k of C.LEFT_OUT) delete env[k]; env.VIBESPACE_INTERACTIVE_START = JSON.stringify(spec.interactive); }
 const errorOf = (why, reqId) => ({ type: 'error', code: `interactive-${why}`, reqId, message: WORDS[why], i18n: { key: WORDS[why] } });
 
-module.exports = { switchedOn, WORDS, asked, refusal, goesOnAsTerminal, shape, lastEnv, errorOf };
+module.exports = { switchedOn, offered, WORDS, asked, refusal, goesOnAsTerminal, shape, lastEnv, errorOf };

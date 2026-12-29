@@ -335,7 +335,7 @@ const SESSION_FIELDS = {
   _worktreePath:       { owner: 'stdout', persisted: 'meta',    note: 'the worktree directory the CLI ITSELF announced in its init frame `cwd` (typed record, never inferred: the CLI chdir\'s into <repo>/.claude/worktrees/<name> and reports it). null until the first init frame; Session Properties shows it'  },
 
   // the third mode (row B-1c52, Chat (interactive))
-  _interactive:        { owner: 'stdout', persisted: null,      note: 'what is known of an interactive conversation without reading its screen (src/server/interactive-road.js: the facts of src/interactive-facts.js, their timer, what was last said to the pages, the list and the record; what became of a person\'s last 32 acts, by their keys, and the words of the acts that are not over yet, which stand in the record meanwhile: src/server/interactive-hand.js); its hub half is `session.interactive`' },
+  _interactive:        { owner: 'stdout', persisted: null,      note: 'what is known of an interactive conversation without reading its screen (src/server/interactive-road.js: the facts of src/interactive-facts.js, their timer, what was last said to the pages, the list and the record; which asks stand on its own screen alone by now and why, a mode that was named and did not come, which Claude Code it runs; what became of a person\'s last 32 acts, by their keys, and the words of the acts that are not over yet, which stand in the record meanwhile: src/server/interactive-hand.js); its hub half is `session.interactive`' },
   _interactiveKept:    { owner: 'boot',   persisted: 'meta interactive', note: 'the same as the hub before kept it, until its terminal is joined again (interactive-road `own` takes it)' },
 
   // remote / transport

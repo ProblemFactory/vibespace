@@ -56,8 +56,8 @@ import { isTeam, oneTeam } from './team-model.js'; // PURE (row B-5418): a conve
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 
 const FOLD_KEY = 'vs.newSession.moreOpen';   // a per-device UI pref: '1' = the fold is open
-const FOLD_IDS = { host: 'row-host', account: 'row-account', args: 'row-extra-args', worktree: 'row-worktree', tui: 'row-tui' };
-const FOLD_NAMES = { host: 'Machine', account: 'Account', args: 'Additional Arguments', worktree: 'git worktree', tui: 'Terminal UI' };
+const FOLD_IDS = { host: 'row-host', account: 'row-account', args: 'row-extra-args', worktree: 'row-worktree', tui: 'row-tui', third: 'row-third' };
+const FOLD_NAMES = { host: 'Machine', account: 'Account', args: 'Additional Arguments', worktree: 'git worktree', tui: 'Terminal UI', third: 'Chat (interactive)' };
 const $ = (id) => document.getElementById(id);
 const ic = (k) => UI_ICONS[k] || '';
 /** A Task Group's own name (the store always holds a title; the id is its last word) — never a channel conversation. */
@@ -117,7 +117,7 @@ export function installNewSessionForm(App) {
       sel.value = e.target.value;
       sel.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    $('input-tui')?.addEventListener('change', () => this._nsRender());   // → #input-mode (the backing value Create reads)
+    for (const [id, other] of [['input-tui', 'input-third'], ['input-third', 'input-tui']]) $(id)?.addEventListener('change', (e) => { const o = $(other); if (e.target.checked && o) o.checked = false; this._nsRender(); });   // → #input-mode (the backing value Create reads); one of the two, or a chat
     $('row-task-groups')?.addEventListener('click', (e) => this._nsGroupsClick(e));
     try { window.matchMedia?.(VC_PHONE_MEDIA).addEventListener('change', () => { if (!$('dialog-new-session')?.classList.contains('hidden')) this._nsRender(); }); } catch { /* an old engine: the next open draws for the width */ }
     $('ns-be-seg')?.addEventListener('click', (e) => {
@@ -338,7 +338,8 @@ export function installNewSessionForm(App) {
     }
     // THE ONE MODE DOOR: Agent (a harness) | Terminal (a login shell); the harness's own terminal UI is the fold's tick
     const mode = $('input-mode');
-    if (mode) mode.value = shell || ($('input-tui')?.checked && !this._nsLeading?.()) ? 'terminal' : 'chat';   // (row B-5418: who leads a team is a chat)
+    this._nsPaintThird();
+    if (mode) mode.value = shell || ($('input-tui')?.checked && !this._nsLeading?.()) || $('input-third')?.checked ? 'terminal' : 'chat';   // (row B-5418: who leads a team is a chat)
     for (const b of document.querySelectorAll('#ns-kind-seg button')) {
       const on = (b.dataset.kind === 'terminal') === shell;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
@@ -357,6 +358,12 @@ export function installNewSessionForm(App) {
     this._nsPaintFoot();
   };
 
+  /** CHAT (INTERACTIVE), AN EXPERIMENT (row B-1c52): its row stands where the hub said that it can start one here (asked once an open form; its switch is the hub's, and an older hub says nothing), and on the hub's own machine alone. Not offered: no tick */
+  App.prototype._nsPaintThird = function () {
+    const row = $('row-third'), box = $('input-third'), ns = this._ns; if (!row || !box || !ns) return;
+    if (!ns.third) { const third = ns.third = { here: {} }; fetchJson('/api/backend-status?only=interactive').then((r) => { if (r && !r.error) third.here = r; if (this._ns && this._ns.third === third && Object.values(third.here).some((x) => x && x.interactive)) this._nsRender(); }); }
+    const on = (ns.third.here[$('input-backend')?.value || 'claude'] || {}).interactive === true && !$('input-host')?.value; row.classList.toggle('hidden', !on); if (!on) box.checked = false;
+  };
   /** UNDER THE PERMISSION MODE (row B-73e4): what this machine makes of it where Codex's own sandbox does not work. The hub's check is read when such a harness is
    *  drawn, and again at each change of the mode (or chat / terminal) until it said no: a form opened in a hub's first seconds hears it too. Until it is read, and wherever it
    *  cannot be, nothing is said. A person's pick is never changed by it */
@@ -452,6 +459,7 @@ export function installNewSessionForm(App) {
     const team = !shell && !!this._nsLeading?.(), present = team ? [] : ['host'];   // (row B-5418: a team works on this machine, and a chat leads it)
     const acct = $('row-account'); if (acct && acct.style.display !== 'none') present.push('account');
     if (!shell) present.push('args', ...(team ? [] : ['tui']));   // the harness's own terminal UI: Agent mode only (a login shell IS a terminal)
+    if (!shell && !$('row-third')?.classList.contains('hidden')) present.push('third');
     if (!shell && worktreeCapsFor(be).supported) present.push('worktree');
     return present;
   };
@@ -462,6 +470,7 @@ export function installNewSessionForm(App) {
     if ($('input-host')?.value && !why.host) why.host = $('input-host').selectedOptions[0]?.textContent || $('input-host').value;   // opened ON a machine
     if ($('input-worktree')?.checked) why.worktree = why.worktree || true;
     if ($('input-tui')?.checked) why.tui = why.tui || 'ticked';   // a ticked row never hides its value
+    if ($('input-third')?.checked) why.third = 'ticked';
     return why;
   };
   App.prototype._nsPlaceFold = function () {
@@ -571,7 +580,7 @@ export function installNewSessionForm(App) {
     const row = toolAllowlistFor(be);
     const chips = footerChips({
       backend: be, backendLabel: sel?.selectedOptions[0]?.textContent || be, shell, model, effortRow: !$('row-effort')?.classList.contains('hidden'), effort: $('input-effort')?.value || '',
-      permission: $('input-permission')?.value || '', tools: shell ? '' : toolChipText(row, this._nsToolPick()), tui: !shell && !this._nsLeading?.() && !!$('input-tui')?.checked,
+      permission: $('input-permission')?.value || '', tools: shell ? '' : toolChipText(row, this._nsToolPick()), tui: !shell && !this._nsLeading?.() && !!$('input-tui')?.checked, third: !shell && !!$('input-third')?.checked,
       hostRow: !this._nsLeading?.(), hostName: hostSel && hostSel.value ? (hostSel.selectedOptions[0]?.textContent || '').replace(/\s*\(.*$/, '') : '',
       accountRow: !!acctRow && acctRow.style.display !== 'none', account: acctOpt?.disabled && acctWhy.length ? [acctName.slice(0, 32), ...acctWhy].join(' — ') : (acctOpt?.textContent || '').slice(0, 32),
       argsRow: !shell, args: $('input-extra-args')?.value.trim() || '', worktreeRow: !shell && worktreeCapsFor(be).supported, worktree: !!$('input-worktree')?.checked,

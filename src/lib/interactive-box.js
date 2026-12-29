@@ -16,6 +16,7 @@ import { UI_ICONS } from './icons.js';
 import { kindOf, HEAD, ownPage } from '../interactive-acts.js';
 import { landDraft, standsAt } from '../queue-putback.js';
 import { hidden, WHY as KEYS_WHY } from './interactive-screen.js';
+import { permissionModeWords } from './permission-mode-labels.js';
 import { EnterGuard, imeOwnsKey } from './chat-enter-keys.js';
 import { getStateSync, saveDraft, loadDraft } from './utils.js';
 import { afterPointerUp } from './blur-commit.js';   // a press that is under way ends first: nothing moves under it
@@ -42,6 +43,15 @@ export const WHY = {
   gone: () => t('This was answered already.'), 'not-held': () => t('Claude Code waits for this on its own screen now.'), 'not-answered': () => t('Pick an answer first'), 'not-whole': () => t('VibeSpace could not read the whole question.'), 'no-such-answer': () => t('Claude Code does not offer this answer.'),
 };
 const TERMINAL = new Set(['box-taken', 'line-taken', 'helper-there', 'too-much', 'left-there', 'on-its-line', 'left-behind', 'not-looked', 'not-pressed', 'prints', 'not-known', 'page', 'starting', 'no-form', 'did-not-stop', 'not-held', 'not-whole', 'no-such-answer', 'no-answer']);   // …where the terminal has more to say
+/** THE DIAGNOSTICS' ROWS OF THIS MODE (src/server/interactive-counts.js): how many presses had to be done in the terminal, by the version of Claude Code, the newest first, and under it which ones; counts only. '' where nobody uses it. An ask that somebody took there of their own accord is counted beside them. PURE but for the language */
+export function countsSection(table, esc) {
+  const rows = (table && Array.isArray(table.versions) ? table.versions : []).map(({ version, acts }) => {
+    const all = Object.entries(acts || {}).flatMap(([act, codes]) => Object.entries(codes || {}).map(([code, n]) => ({ act, code, n: Number(n) || 0 }))), sum = (l) => l.reduce((x, r) => x + r.n, 0), own = all.filter((r) => r.act === 'let-go' || (r.act === 'terminal' && r.code === 'person')), pressed = all.filter((r) => !own.includes(r));
+    return { version, own: sum(own), of: sum(pressed), there: pressed.filter((r) => r.act === 'terminal' || r.code === 'page' || r.code === 'left' || TERMINAL.has(r.code)).sort((a, b) => b.n - a.n), sum };
+  }).filter((r) => r.of + r.own > 0).reverse(); if (!rows.length) return '';
+  const row = (words, n) => `<tr><td>${esc(words)}</td><td class="n">${esc(String(n))}</td></tr>`;
+  return `<h2>${esc(t('Chat (interactive)'))}</h2><table>${rows.map((r) => row(`${r.version ? `Claude Code ${r.version}` : t('Version not known')}: ${t('{n} of {m} presses had to be done in the terminal', { n: r.sum(r.there), m: r.of })}`, r.sum(r.there)) + r.there.map((x) => row(`${x.act} · ${x.code}`, x.n)).join('') + (r.own ? row(t('Questions that were taken there by hand'), r.own) : '')).join('')}</table>`;
+}
 export const whyNot = (r) => { const own = WHY[r && r.code] || KEYS_WHY[r && r.code]; return own ? `${r.prints ? `${t('Claude Code prints without a pause.')} ` : ''}${own(r)}` : t('It was not done.'); };
 
 const ANSWER_MS = 90 * 1000;   // the longest text has gone in long before
@@ -58,6 +68,10 @@ export class InteractiveHand {
   dispose() { this.ws.offStateChange(this._link); for (const o of this.out.values()) clearTimeout(o.timer); this.out.clear(); }
 }
 
+/** A MODE THAT DOES THINGS WITHOUT ASKING stands beside the box for as long as the program's own row names it; it is never told by what was pressed. PURE but for the language */
+const UNASKED = new Set(['acceptEdits', 'auto', 'bypassPermissions']);
+export const modeWords = ({ mode, meant } = {}) => { const its = mode ? permissionModeWords('claude', mode, t) || mode : ''; return !mode ? '' : meant && meant !== mode ? t('Claude Code goes on in another mode than the one you chose: {mode}.', { mode: its }) : UNASKED.has(mode) ? its : ''; };
+
 const el = (tag, cls, more = {}) => Object.assign(document.createElement(tag), { className: cls }, more);
 const button = (cls, text, press) => { const b = el('button', cls, { type: 'button', textContent: text }); b.addEventListener('click', press); return b; };
 export class InteractiveBox {
@@ -67,11 +81,11 @@ export class InteractiveBox {
     this.element = el('div', 'ixb'); this._group = el('div', 'ixb-waits'); this._group.setAttribute('role', 'group'); this._group.hidden = true;
     this._head = el('span', 'ixb-waits-head'); this._list = el('ul', 'ixb-waits-list'); this._back = button('term-standing-btn secondary', t('Take back'), () => this.takeBack()); this._back.title = t('All of them come back into this box, and Claude does not read them.');
     this._group.append(this._head, this._list, this._back);
-    this._note = el('div', 'ixb-note'); this._said = el('span', 'ixb-said'); this._said.setAttribute('role', 'status'); this._go = button('term-standing-btn secondary', tc('interactive', 'Go to the terminal'), () => this.show()); this._words = button('term-standing-btn secondary', t('Send it as words'), () => this.send({ as: 'text' })); this._command = button('term-standing-btn secondary', t('Send it as a command'), () => this.send({ as: 'command' })); this._note.append(this._said, this._words, this._command, this._go);
+    this._note = el('div', 'ixb-note'); this._said = el('span', 'ixb-said'); this._said.setAttribute('role', 'status'); this._go = button('term-standing-btn secondary', tc('interactive', 'Go to the terminal'), () => this.show()); this._words = button('term-standing-btn secondary ixb-words', t('Send it as words'), () => this.send({ as: 'text' })); this._command = button('term-standing-btn secondary', t('Send it as a command'), () => this.send({ as: 'command' })); this._note.append(this._said, this._words, this._command, this._go);
     const box = this.box = el('textarea', 'ixb-text', { rows: 1, placeholder: t('Write to Claude Code…') }); box.setAttribute('aria-label', t('Write to Claude Code…')); box.value = this._taken = loadDraft('chat', sessionId) || '';
     this._stop = button('ixb-stop', t('Stop'), () => this.stop()); this._send = button('ixb-send', t('Send'), () => this.send());
     const there = el('button', 'ixb-face', { type: 'button', innerHTML: UI_ICONS.terminal }); there.title = t('Show the terminal'); there.setAttribute('aria-label', there.title); there.addEventListener('click', () => this.show());   // a phone's window has no title bar with the two faces, and its top bar no room for one door more
-    const row = el('div', 'ixb-row'); row.append(there, voiceField(box, attachDictation(box)), this._stop, this._send); this.element.append(this._group, this._note, row);
+    const row = el('div', 'ixb-row'); row.append(there, voiceField(box, attachDictation(box)), this._stop, this._send); this._mode = el('div', 'ixb-mode', { hidden: true }); this._mode.setAttribute('role', 'status'); this.element.append(this._group, this._note, this._mode, row);
     box.addEventListener('compositionstart', () => this._guard.compositionstart()); box.addEventListener('compositionend', () => this._guard.compositionend());
     box.addEventListener('keydown', (e) => this._key(e)); box.addEventListener('input', () => { this._sayNot(); this._kept(); this._paint(); });
     box.addEventListener('blur', () => { if (this._held !== null) afterPointerUp(() => { if (this._held !== null && !this.over) this._land(this._held, null, true); }); });
@@ -107,8 +121,11 @@ export class InteractiveBox {
     if (r.page) { this._say(t('Claude Code shows a page of its own.'), 'page'); this.show(); }
   }
   async stop() {
-    if (this.stopping) return; this.stopping = true; this._sayNot(); this._paint(); const r = await this.hand.act('stop', { ends: this.ends }); this.stopping = false; this.put(r.text); if (this.over) return;
-    if (!r.ok) this._say(whyNot(r), r.code); else if (r.left) { const code = r.left === 'unseen' ? 'not-looked' : 'left-behind'; this._say(WHY[code](), code); } this._paint();
+    if (this.stopping) return; this.stopping = true; this._sayNot(); this._paint(); const r = await this.hand.act('stop', { ends: this.ends }); this.stopping = false; this.stopped(r);
+  }
+  /** what became of a Stop: its answer, or behind «It has not stopped yet» a word of its own once the turn is over after all */
+  stopped(r) {
+    this.put(r.text); if (this.over) return; if (r.ok === false) this._say(whyNot(r), r.code); else if (r.left) { const code = r.left === 'unseen' ? 'not-looked' : 'left-behind'; this._say(WHY[code](), code); } this._paint();
   }
   async takeBack() {
     if (this.taking || !this.waits.length) return; const since = startNow(); this.taking = true; this._sayNot(); this._paint(); const r = await this.hand.act('take-back', { texts: [...this.waits] }); this.taking = false; this.put(r.text); if (this.over) return;
@@ -118,8 +135,8 @@ export class InteractiveBox {
   add(text) { const v = this.box.value; this.box.value = v && !/\s$/.test(v) ? `${v} ${text}` : v + text; this._keep(); this._paint(); this.focus(); }
 
   // ── what the hub says ──
-  /** `busy` = a turn is open · `ends` = how many were over by then: a Stop says which one it saw run */
-  told(busy, ends) { this.busy = busy; this.ends = ends; this._paint(); }
+  /** `busy` = a turn is open · `ends` = how many were over by then: a Stop says which one it saw run · `facts` = the rest of what is known: the mode it is in */
+  told(busy, ends, facts = null) { this.busy = busy; this.ends = ends; const mode = facts && facts.stage === 'runs' ? modeWords(facts) : ''; if (this._mode.textContent !== mode) { this._mode.textContent = mode; this._mode.hidden = !mode; } this._paint(); }
   /** the messages that wait in the program, by its own file */
   waiting(list) { this.waits = list.filter((x) => typeof x === 'string' && x); this._paint(); }
   /** …the conversation is over. What stood here goes on with it into its next run, and so does what waited in the program: the hub lays that in front (src/server/terminal-cards.js leftWaiting). `goesOn` false: it ended before it had a record of its own, so there is no next run. Its words stay here,
@@ -149,7 +166,7 @@ export class InteractiveBox {
   }
   /** …what stands here behind such an end */
   _ended() {
-    const words = this.box.value.trim(); this.element.hidden = !words; this._group.hidden = this._go.hidden = this._words.hidden = this._command.hidden = this._stop.hidden = this._send.hidden = true; this._note.hidden = !words;
+    const words = this.box.value.trim(); this.element.hidden = !words; this._group.hidden = this._go.hidden = this._words.hidden = this._command.hidden = this._stop.hidden = this._send.hidden = this._mode.hidden = true; this._note.hidden = !words;
     this._said.textContent = t('This conversation ended before it began, so nobody can go on with these words. Copy them from here.'); this._size();
   }
   dispose() { if (this._timer) this._keep(); this._off(); this.over = true; this.element.remove(); }

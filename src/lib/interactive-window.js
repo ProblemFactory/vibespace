@@ -68,7 +68,7 @@ export class InteractiveWindow {
   }
 
   _hear(m) {
-    if (m.type === 'interactive-left') this._left(m.putBack && typeof m.putBack === 'object' ? m.putBack : {}); else if (m.type === 'interactive-facts') this._told(m); else if (m.type === 'interactive-act-result') this.hand.hear(m);
+    if (m.type === 'interactive-left') this._left(m.putBack && typeof m.putBack === 'object' ? m.putBack : {}); else if (m.type === 'interactive-facts') this._told(m); else if (m.type === 'interactive-stopped') this.box?.stopped(m); else if (m.type === 'interactive-act-result') this.hand.hear(m);
     else if (m.type === 'exited') this._over([m.reason === 'process_gone' ? t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.') : '', m.ended && typeof m.ended === 'object' ? byItselfSentence(m.ended) : heldOverText(m.over)].filter(Boolean).join(' '));
     else if (this.winInfo.exited) return;
     else if (m.type === 'attached') this._notRead(null);
@@ -91,7 +91,7 @@ export class InteractiveWindow {
     if (!this._slides) { this._slides = new ResizeObserver(() => this.asks.slid()); this._slides.observe(this.box.element); this._slides.observe(this.cards?.line || this.line); }   // the box grows with its words, the line with what it says: the cards above them move
     return { asks: this.asks.element, box: this.box.element };
   }
-  _under() { this.asks?.told(this.facts); this.box?.told(runs(this.facts), this.facts?.ends); }
+  _under() { this.asks?.told(this.facts); this.box?.told(runs(this.facts), this.facts?.ends, this.facts); }
   /** a file dropped on the window goes in by its path: as a terminal takes it on the screen, as it is into the box */
   drop(e) { const at = droppedPath(e, this.winInfo); if (!at) return; if (this.cards?.face === 'cards' && this.box) this.box.add(at.replace(/\\(.)/g, '$1')); else this.screen.paste(at); }
   /** the person came for something that waits here, and nothing is known of it yet */
