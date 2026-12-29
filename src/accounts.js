@@ -258,7 +258,7 @@ class AccountManager {
     // worker thread with its deadline (one, unref'd: it never holds a process open), built at the first read. ONE road either way.
     const door = safeFs != null ? (typeof safeFs === 'function' ? safeFs : () => safeFs)
       : () => this._ownDoor || (this._ownDoor = new (require('./safe-fs.js').SafeFs)({ poolSize: 1, name: 'accounts-door' }));
-    this._display = DISPLAY.create({ safeFs: door, onLanded: () => { this._landedN = (this._landedN || 0) + 1; this._notifyRowsSoon(); } });
+    this._display = DISPLAY.create({ safeFs: door, onLanded: (folder) => { this._landedN = (this._landedN || 0) + 1; this._firstSeen(folder); this._notifyRowsSoon(); } });
     this._door = door;   // slice 1b: the storage fact reads through the same door
     // B-54e3 c3a: a look on what the hub knows asks this store of the pools' links and of the sign-in folders (_linkAnswer, _signinAnswer)
     const links = path.join(dataDir, 'pool-links'), signins = listHarnesses().map((h) => h.creds && h.creds.subsDirName).filter(Boolean).map((d) => path.join(dataDir, d));
@@ -859,6 +859,7 @@ class AccountManager {
             row.oatCli = { cli: caps.cli, measured: !!caps.ok };
           }
           const refusedAt = this._signInRefusedAt ? this._signInRefusedAt(a.id) : null; if (refusedAt) row.signInRefused = { at: refusedAt };   // row B-8764
+          if (a.neverSignedIn === true && row.loggedIn === false) row.neverSignedIn = true;   // row B-6631: its menu goes on with its first sign-in
           const pe = probeEligibility(row, { quotaProbe: capsOf(backend).quotaProbe });
           if (pe) row.probeEligibility = pe;
           const pr = probeRecordOf(a.probe);
@@ -917,6 +918,11 @@ class AccountManager {
   _displayForget(a) { try { this._display.drop(this._acctDir(this._acctBackend(a), a.id)); } catch { } }
   /** every display read in flight landed (the suites' ONE seam; a clean shutdown) */
   displaySettled() { return this._display.settled(); }
+  /** row B-6631: a look found a sign-in in the folder of an account whose record says that nobody ever signed in on it (another hand did, not the press): it is somebody's from here on */
+  _firstSeen(folder) {
+    const a = (this._state.accounts || []).find((x) => x.neverSignedIn === true && this._acctDir(this._acctBackend(x), x.id) === folder); if (!a) return;
+    const d = this._display.get(folder); if (d && d.auth && d.auth.loggedIn === true) { delete a.neverSignedIn; this._save(); }
+  }
   /** how many times a folder's kept facts LANDED changed (read or found unreadable) in this run — a memo built over the kept facts
    *  (the pool engine's identity groups, 主开发 r3680) is dropped when it moves */
   landedEpoch() { return this._landedN || 0; }
@@ -1539,7 +1545,7 @@ class AccountManager {
     const id = 'cxs-' + crypto.randomBytes(6).toString('hex');
     fs.mkdirSync(this.codexSubDir(id), { recursive: true, mode: 0o700 });
     this._seedCodexDir(this.codexSubDir(id));
-    const a = { id, name: String(name || '').trim().slice(0, 60) || 'ChatGPT', type: 'subscription', backend: 'codex', source: 'login', createdAt: Date.now() };
+    const a = { id, name: String(name || '').trim().slice(0, 60) || 'ChatGPT', type: 'subscription', backend: 'codex', source: 'login', createdAt: Date.now(), neverSignedIn: true };   // row B-6631: until its first sign-in is there; nobody's name stands on it before, so whoever finishes it is right (src/server/signin-again.js)
     // 主开发 r3977 (3): A NEW MEMBER's ROW is on disk before its folder can receive a login (the login's split road moves a real login
     // into it right after); a landing that fails leaves no row, and its empty folder goes, said by name
     try { yield { why: 'the new account', change: (list) => { list.accounts.push({ ...a }); } }; }
@@ -1626,10 +1632,10 @@ class AccountManager {
     const a = this.get(id);
     if (!a || this._acctBackend(a) !== 'codex') throw new Error('not a codex account');
     const info = this.readCodexSubAuth(id);
-    if (info.loggedIn && (!a.name || a.name === 'ChatGPT')) {
-      a.name = (info.email || (info.plan ? 'ChatGPT ' + info.plan : 'ChatGPT')).slice(0, 60);
-      this._save();
-    }
+    const first = info.loggedIn && a.neverSignedIn === true, unnamed = info.loggedIn && (!a.name || a.name === 'ChatGPT');
+    if (unnamed) a.name = (info.email || (info.plan ? 'ChatGPT ' + info.plan : 'ChatGPT')).slice(0, 60);
+    if (first) delete a.neverSignedIn;   // somebody's now: only a sign-in that names the same one may take its place
+    if (first || unnamed) this._save();
     this._displaySeed(this.get(id));   // B-360d: the person's own sign-in — the row right at once
     this._notify();
     return { id, ...info, name: a.name };
@@ -3430,10 +3436,12 @@ class AccountManager {
 
   /** Row B-8764 (主开发 r18776): A SIGN-IN MADE ANEW BESIDE ACCOUNT `id` TAKES THE OLD ONE's PLACE — one rename, inside its folder; the old file stands until then. Whose it is was judged
    *  by its one caller (src/server/signin-again.js). A pool's folder is a link to this one, so it reads the new one in the same moment */
-  landSignIn(id, from) {
+  landSignIn(id, from, { first = false } = {}) {
     const a = this.get(id); if (!a || this._acctType(a) !== 'subscription') throw Object.assign(new Error('no such account'), { code: 'gone' });
-    const be = this._acctBackend(a); fs.renameSync(from, path.join(this._acctDir(be, id), this._credsOf(be).authFile));
-    this._displaySeed(a); this._notify();   // the row right at once, as after a person's first sign-in
+    const be = this._acctBackend(a), to = path.join(this._acctDir(be, id), this._credsOf(be).authFile);
+    if (first && fs.existsSync(to)) throw Object.assign(new Error('a sign-in lies there already'), { code: 'EEXIST' });   // row B-6631: a first one takes nobody's place, also not of one that came by another terminal in the meantime
+    fs.renameSync(from, to); if (a.neverSignedIn === true) return this.finalizeCodexSubscription(id);   // …its name, its mark, the row; → its answer: this was the account's first
+    this._displaySeed(a); this._notify(); return null;   // the row right at once, as after a person's first sign-in
   }
 
   // The real account a pool currently resolves to, read from the symlink

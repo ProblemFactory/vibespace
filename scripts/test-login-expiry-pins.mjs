@@ -95,7 +95,9 @@ console.log('— §5 wiring');
   ck('every login FINALIZE route sweeps, gated on the login having actually succeeded', (() => {
     const calls = (aur.match(/sweepLoginExpiry\('[^']+'\)/g) || []).concat(aur.match(/sweepOnLoginTransition\([^)]*'[^']+'\)/g) || []);
     // B-87fd identity unit 3: the held sign-in's ANSWER is a login route too (a fifth sweep), gated on its account having signed in
-    return calls.length === 5
+    // row B-6631: an account's FIRST sign-in lands by itself, with no page open (the road of every later one): a sixth sweep, gated on what finalize said behind the landing
+    return calls.length === 6
+      && /signedIn: \(id, first\) => \{ if \(!first \|\| !first\.loggedIn\) \{ engine\.noteSignedIn\?\.\(id\); return; \} sweepLoginExpiry\('codex first sign-in'\);/.test(aur)
       && /const r = yield\* accounts\.answeringRelogin\(req\.params\.id, req\.body && req\.body\.answer\);\n\s*if \(r\?\.account\?\.loggedIn\) \{\n\s*sweepOnLoginTransition\(req\.params\.id, r, 're-login'\);/.test(aur)
       // ROUND 2: gate on reloginResolve's REAL answer. `r.loggedIn` (round 1)
       // is a property that method returns on NONE of its four outcomes.

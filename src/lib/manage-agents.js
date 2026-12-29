@@ -1578,45 +1578,29 @@ export function installManageAgents(App, ctx = {}) {
         body: JSON.stringify({ name: (name || '').trim() }),
       });
     } catch { showToast(t('Could not start — server unreachable'), { type: 'error' }); return; }
-    if (!created?.loginCmd) { showToast(created?.error || t('Could not start'), { type: 'error' }); return; }
-    // Login writes THIS account's auth.json into its own CODEX_HOME; sessions
-    // stay shared (symlinked). Your other logins are untouched.
-    this.openSignInTerminal(undefined, { initialCommand: created.loginCmd });
-    showToast(t('A terminal opened — sign in with the ChatGPT account you want to add. Your other logins are untouched; VibeSpace captures it automatically.'), { duration: 6000 });
-    let tries = 0;
-    const iv = setInterval(async () => {
-      if (++tries > 100) { // one final finalize attempt, then SAY we stopped
-        clearInterval(iv);
-        const last = await fetchJson(`/api/accounts/codex-subscription/${encodeURIComponent(created.id)}/finalize`, { method: 'POST' });
-        if (last?.loggedIn) { showToast(t('✓ Added {name}', { name: last.name || t('account') })); return; }
-        showToast(t('Stopped watching for the login after 5 min. If you completed it, press Re-check in Manage agents to finish capturing it.'), { type: 'error', duration: 10000 });
-        return;
-      }
-      try {
-        const r = await fetchJson(`/api/accounts/codex-subscription/${encodeURIComponent(created.id)}/finalize`, { method: 'POST' });
-        if (r?.loggedIn) { clearInterval(iv); showToast(t('✓ Added {name}', { name: r.name || t('account') })); }
-      } catch { /* keep polling */ }
-    }, 3000);
+    if (!created?.id) { showToast(created?.error || t('Could not start'), { type: 'error' }); return; }
+    // its sign-in goes by the road of every later one (row B-6631): into a fresh folder, and it lands with no page open; closed half way, the row's menu goes on with it
+    await this._signInCodexAgain(created.id, { name: (name || '').trim() || 'ChatGPT', neverSignedIn: true }, { begun: created.loginCmd ? created : null });
   },
 
   // "Sign in again" on a ChatGPT account that stands (row B-8764, src/server/signin-again.js): the vendor's own sign-in in a terminal, into a fresh folder; the hub
   // compares, puts it in place and says what came of it (a notice, so it is heard on whichever page is open then).
-  async _signInCodexAgain(id, a, { over = null } = {}) {
-    const name = a?.name || '';
+  async _signInCodexAgain(id, a, { over = null, begun = null } = {}) {
+    const name = a?.name || '', first = !!a?.neverSignedIn, title = first ? t('Finish the sign-in') : t('Sign in again');   // row B-6631: nobody was ever signed in on it
     if (!over && a?.loggedIn && !a.signInRefused && !(await showConfirmDialog({ title: t('Sign in again'), message: t('The sign-in of “{name}” works, as far as VibeSpace knows. Sign in again anyway?', { name }), confirmText: t('Sign in again') }))) return;
-    const r = await fetchJson(`/api/accounts/${encodeURIComponent(id)}/signin-again`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(over ? { over } : {}) });
+    const r = begun || await fetchJson(`/api/accounts/${encodeURIComponent(id)}/signin-again`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(over ? { over } : {}) });
     if (r?.code === 'signin_done') return;   // it was finished meanwhile: that is said by itself
     if (r?.code === 'signin_open' || r?.code === 'signin_left') {
       const message = r.code === 'signin_left' ? t('VibeSpace cannot look into the folder of “{name}” just now ({code}); a sign-in begun earlier may lie there. Try again in a moment, or start over here: an earlier one then counts for nothing.', { name, code: r.why || '?' })
         : t('A sign-in for “{name}” is open in a terminal already. Finish it there, or start over here: the other one then counts for nothing.', { name });
-      if (await showConfirmDialog({ title: t('Sign in again'), message, confirmText: t('Start over') })) await this._signInCodexAgain(id, a, { over: r.attempt || null });
+      if (await showConfirmDialog({ title, message, confirmText: t('Start over') })) await this._signInCodexAgain(id, a, { over: r.attempt || null });
       return;
     }
     if (r?.code === 'signin_unread') { showToast(t('VibeSpace could not read the sign-in of “{name}” just now ({code}). Try again in a moment.', { name, code: r.why || '?' }), { type: 'error' }); return; }
     if (r?.code === 'signin_unmatched') { showToast(t('VibeSpace cannot tell whose account “{name}” is, so a new sign-in could not be matched to it. Add it anew with “+ Add ChatGPT account…”.', { name }), { type: 'error', duration: 10000 }); return; }
     if (!r?.loginCmd) { showToast(r?.error || t('Could not start — server unreachable'), { type: 'error' }); return; }
     this.openSignInTerminal(undefined, { initialCommand: r.loginCmd });
-    showToast(t('A terminal opened — sign in there with the ChatGPT account of “{name}”. The old sign-in stands until the new one is done; VibeSpace notices it by itself.', { name }), { duration: 8000 });
+    showToast(first ? t('A terminal opened — sign in with the ChatGPT account you want to add. Your other logins are untouched; VibeSpace captures it automatically.') : t('A terminal opened — sign in there with the ChatGPT account of “{name}”. The old sign-in stands until the new one is done; VibeSpace notices it by itself.', { name }), { duration: 8000 });
     this._watchSignInAgain(id, r.attempt);
   },
 
@@ -3037,7 +3021,7 @@ export function installManageAgents(App, ctx = {}) {
       };
       const doTest = (model = '') => { // model: a 模型… row's id (the dialog's 「测试」); the menu's Test passes none
         const openAt = this._openStartNow?.();   // B-c87d r871: the probe terminal's start is this press
-        if (!a?.loggedIn && !signinUnread(a)) { showToast(t('This account isn’t signed in yet — use “Add ChatGPT account…” to finish the login first.'), { type: 'error' }); return; }
+        if (!a?.loggedIn && !signinUnread(a)) { showToast(a?.neverSignedIn ? t('This account is not signed in yet. Finish its sign-in first, in its “…” menu.') : t('This account is signed out. Add it anew with “+ Add ChatGPT account…”, then remove this one.'), { type: 'error' }); return; }
         if (keyRow.dataset.blocked) {
           showToast(t('“{name}” runs on this machine only. For {host}, use “Log in on host…” on the CLI-login row, or turn on “Ship subscription logins to remote hosts”.', { name: a?.name, host: escHtml(hostLabel) }) + ' ' + t('Already logged in as this account ON {host}? Then pick “CLI login @ {host}” when switching the session’s billing — that uses the host’s own login.', { host: escHtml(hostLabel) }), { type: 'error', duration: 8000, action: settingsDoor(this, 'accounts.shipSubscriptionToRemote', { label: t('Turn on…') }) || undefined });
           return;
@@ -3082,6 +3066,7 @@ export function installManageAgents(App, ctx = {}) {
         // the Anthropic roster uses (2.369.18)
         if (a?.pooled && !selectedHost) items.splice(0, 1, ...this._poolMenuItems(id, a, refresh));
         if (!a?.pooled && !selectedHost && (a?.loggedIn || a?.signInRefused || signinUnread(a))) items.splice(1, 0, { label: t('Sign in again'), action: doSignIn });   // row B-8764: not on one that was never signed in, whose new sign-in could be matched to nobody
+        else if (!a?.pooled && !selectedHost && a?.neverSignedIn) items.splice(0, 0, { label: t('Finish the sign-in…'), action: doSignIn });   // row B-6631: …and that one goes on with its first
         if (!a?.pooled && a?.loggedIn && (!a.email || a.emailDeclared)) items.push({ label: a.email ? t('edit email') : t('set email…'), action: doEmail });
         items.push({ label: t('Models…'), title: t('The model provider of this account and the models it may use'), action: () => openAccountModelsDialog({ accountId: id, name: a?.name || '', onTest: (model) => doTest(model) }) });
         if (!selectedHost) items.push(...this._excludeFromPoolItems(a, codexAccts, refresh)); // one click off a pool (B-ad05)

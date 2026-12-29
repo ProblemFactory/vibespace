@@ -1287,14 +1287,12 @@ app.post('/api/accounts/console-login/:id/capture', (req, res) => asAct(res, fun
 // threads land in the shared sessions dir (unified discovery). `codex login`
 // prints an OAuth URL to a hosted callback (headless-friendly). ──
 app.post('/api/accounts/codex-subscription', (req, res) => asAct(res, function* () {
-    const { id, dir } = yield* accounts.creatingCodex(req.body || {});
-    // --device-auth: prints a URL + one-time code (no localhost:1455 callback
-    // server), so it works when the browser is on a DIFFERENT machine than this
-    // server (team/remote deploys) — same headless philosophy as claude's
-    // paste-code login. CODEX_HOME points at the isolated per-account dir.
-    const loginCmd = `CODEX_HOME=${JSON.stringify(dir)} codex login --device-auth`;
-    res.json({ success: true, id, dir, loginCmd });
+    // the record and its folder, and then its sign-in as every later one is made (POST …/:id/signin-again, row B-6631): into a fresh folder. Before row B-6631 this answered a line
+    // that wrote straight into the account's own, and a code used late in that terminal laid itself over whatever had landed there meanwhile
+    const { id } = yield* accounts.creatingCodex(req.body || {});
+    signInAgain.begin(id).catch(() => ({})).then((r) => res.json({ success: true, id, ...(r.ok ? { attempt: r.attempt, loginCmd: r.loginCmd } : {}) }));   // (none: the page asks by that press, and hears why)
 }));
+// (a page of an older build, open since before an update, still asks this one about the terminal it opened)
 app.post('/api/accounts/codex-subscription/:id/finalize', (req, res) => {
   try {
     const fin = accounts.finalizeCodexSubscription(req.params.id);
@@ -1309,10 +1307,11 @@ app.post('/api/accounts/codex-subscription/:id/finalize', (req, res) => {
 });
 
 // ── SIGN IN AGAIN ON AN ACCOUNT THAT STANDS (row B-8764, 主开发 r18776; src/server/signin-again.js): a Codex account's row and its ⋯ menu. The answer is the line the page runs in a terminal;
-// what comes of it that page asks for itself, and every other page hears it by a notice. Behind a landing the refusal that stood against the old one is lifted and nothing else: no reading is asked, nobody is continued
+// what comes of it that page asks for itself, and every other page hears it by a notice. Behind a landing the refusal that stood against the old one is lifted and nothing else: no reading is asked, nobody is continued.
+// An account's FIRST sign-in is what «Add» always was, and does what the finalize above does behind one: the expiry watch, and where the account is in a pool already, its wake
 const inWords = (tpl, params) => tpl.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? String(params[k]) : m));
 const signInAgain = require('./signin-again.js').create({
-  accounts, harnessOf: (b) => require('../harnesses').get(b), signedIn: (id) => { engine.noteSignedIn?.(id); },
+  accounts, harnessOf: (b) => require('../harnesses').get(b), signedIn: (id, first) => { if (!first || !first.loggedIn) { engine.noteSignedIn?.(id); return; } sweepLoginExpiry('codex first sign-in'); wakeOnLoginSuccess(id, first, 'codex first sign-in'); },
   programOf: (b) => { const c = cliCmds || getCliCmds(); return c && typeof c.current === 'function' ? c.current(b) : null; },   // the program its conversations run
   pages: openPages, notice: (key, tpl, params, { level, journal }) => serverNotice(key, inWords(tpl, params), { level, i18n: { key: tpl, params }, journal, keep: false }),
 });

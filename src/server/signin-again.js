@@ -18,6 +18,9 @@
  *   HOW IT ENDED IS HEARD: by the page that pressed, which asks for it (`outcome`: on a phone its socket sleeps while the person signs in elsewhere), and by every other page through a notice,
  *     which waits until a page is open.
  *   ONE AT A TIME for an account: a second press is told so; «start over» names the one it ends.
+ *   A FIRST SIGN-IN (row B-6631) goes by the same road, from «Add» on and as often as it takes: its record says that nobody ever signed in on it (`neverSignedIn`), so whoever finishes it is right.
+ *     In a fresh folder as well, one at a time: no terminal writes into the account's own. It lands only where no sign-in lies by then, and with the landing, or with any sight of a sign-in there
+ *     (a press, a look, a start of the hub, the accounts list's own reading), the mark is gone, with no page needed. One that somebody was signed in on, and is signed out, has none: it is matched, or refused.
  *   WHILE THE ACCOUNTS ARE HELD (their file could not be read: none is known) nothing is judged, moved or taken away: an account that cannot be looked up is not one that was removed.
  *
  * Its own reads and writes are off the loop. Two small steps of others are not: the fresh folder's links (the descriptor's seedDir) and the landing itself (a rename, the row's facts read anew).
@@ -37,6 +40,10 @@ const WORDS = Object.freeze({
   workspace: i18nKey('You signed in to {who} in another workspace than “{name}”, so nothing was changed. To add that one, use “+ Add ChatGPT account…” in Manage Agents.'),
   unmatched: i18nKey('This sign-in could not be matched to “{name}”, so nothing was changed. To add it, use “+ Add ChatGPT account…” in Manage Agents.'),
   unfinished: i18nKey('The sign-in on “{name}” was not finished. The old one stands as it was.'),
+  first: i18nKey('✓ “{name}” is signed in.'),
+  notFinished: i18nKey('The sign-in on “{name}” was not finished.'),
+  nobody: i18nKey('The sign-in on “{name}” ended without a sign-in that can be read, so nothing was kept. Begin it again in the “…” menu of the account.'),
+  notPlaced: i18nKey('The sign-in on “{name}” could not be put in place ({code}). Begin it again in the “…” menu of the account.'),
   unplaced: i18nKey('The new sign-in on “{name}” could not be put in place ({code}). The old one stands; sign in again.'),
 });
 const noticeKey = (attempt) => `signin-again-${attempt}`;
@@ -51,7 +58,7 @@ const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const codeOf = (e) => (e && e.code) || 'failed';
 
 /** `programOf(harness)`: the program the hub's own conversations run (or null: the one the terminal's shell finds) · `notice(key, words, params, { level, journal })` → how many pages it reached ·
- *  `pages()`: how many are open */
+ *  `pages()`: how many are open · `signedIn(id, first)`: one has landed; `first` = finalize's answer where it is the account's first, else null */
 function create({ accounts, harnessOf, programOf = () => null, signedIn = () => { }, notice = () => 0, pages = () => 1, log = console, now = Date.now, lookMs = LOOK_MS, mostMs = MOST_MS, readMs = READ_MS }) {
   const standing = new Map();    // account id → { attempt, dir, at, left?: a stop of the hub left it, stuck?: { what, at, look } }
   const ended = new Map();       // account id → how its last one ended: { attempt, what, params, at, told }
@@ -65,16 +72,19 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
   const gone = (id, dir) => fsp.rm(dir, { recursive: true, force: true }).catch((e) => log.warn(`[signin-again] ${id}: its fresh folder could not be taken away (${(e && e.code) || 'failed'})`));
   /** → { text } (null: it is not there) | { unread: why } */
   const textOf = async (file) => { try { return { text: await fsp.readFile(file, 'utf-8') }; } catch (e) { return codeOf(e) === 'ENOENT' ? { text: null } : { unread: codeOf(e) }; } };
-  /** who the sign-in in `dir` says it is, by the harness's own reader over one read → { who: its identity record, or null where no file is } | { unread: why }: it could not be read, or it is
-   *  half written (a program that renews it writes in place). That says nothing about whose it is */
+  /** who the sign-in in `dir` says it is, by the harness's own reader over one read → { who: its identity record, or null where no file is (`none`) } | { unread: why }: it could not be read, or it is
+   *  half written (a program that renews it writes in place). That says nothing about whose it is. `signed`: it holds a sign-in, whether or not it names anybody */
   const whoIn = async (a, c, dir) => {
     const file = path.join(dir, c.authFile), { text, unread } = await textOf(file);
-    if (unread) return { unread }; if (text === null) return { who: null };
+    if (unread) return { unread }; if (text === null) return { who: null, none: true };
     try { JSON.parse(text); } catch { return { unread: 'half-written' }; }
     const rd = { readText: (f) => { if (path.resolve(f) !== path.resolve(file)) throw Object.assign(new Error('not read'), { code: 'ENOENT' }); return text; } };
     let auth = null; try { auth = c.folderIdentityOf(dir, rd); } catch { auth = null; }
-    return { who: IDENT.identityRecordOf({ harness: a.backend || 'claude', auth }) };
+    let signed = false; try { signed = c.parseAuthFile(file, rd).loggedIn === true; } catch { signed = false; }
+    return { who: IDENT.identityRecordOf({ harness: a.backend || 'claude', auth }), signed };
   };
+  /** the hub sees a sign-in in the folder of an account that still says «nobody ever signed in»: it is somebody's from here on */
+  const claim = (id, a, at) => { if (a.neverSignedIn !== true || !at.signed) return null; try { return accounts.finalizeCodexSubscription(id); } catch (e) { log.warn(`[signin-again] ${id}: its first sign-in could not be noted (${(e && e.code) || 'failed'})`); return null; } };
   /** the fresh folders that lie in an account's → { dirs } | { unread: why } */
   const leftIn = async (id, a) => { let names; try { names = await fsp.readdir(folderOf(id, a)); } catch (e) { if (codeOf(e) !== 'ENOENT') return { unread: codeOf(e) }; names = []; } return { dirs: names.filter((n) => n.startsWith(PREFIX)).map((n) => path.join(folderOf(id, a), n)) }; };
   const untold = () => [...ended.values()].some((e) => !e.told);
@@ -100,16 +110,18 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
       let old = await whoIn(a, c, folderOf(id, a));
       for (let i = 0; i < 3 && old.unread; i++) { await pause(100); old = await whoIn(a, c, folderOf(id, a)); }
       if (old.unread && old.unread !== 'half-written') return { status: 409, code: 'signin_unread', why: old.unread };   // that is no word about whose it is; one that stays torn names nobody
-      if (old.unread || judge(old.who, old.who) !== 'same') return { status: 409, code: 'signin_unmatched' };   // it would not even match itself: no address, or no workspace beside it
-      const last = ended.get(id); if (over && last && (last.attempt === over || over === UNREAD) && last.what === 'same') return { status: 409, code: 'signin_done' };   // the one it would end was finished, and has landed, were it in this very press
+      claim(id, a, old);
+      const first = old.none === true && a.neverSignedIn === true;
+      if (!first && (old.unread || judge(old.who, old.who) !== 'same')) return { status: 409, code: 'signin_unmatched' };   // it would not even match itself: no address, or no workspace beside it
+      const last = ended.get(id); if (over && last && (last.attempt === over || over === UNREAD) && (last.what === 'same' || last.what === 'first')) return { status: 409, code: 'signin_done' };   // the one it would end was finished, and has landed, were it in this very press
       standing.delete(id); ended.delete(id); blind.delete(id);
       for (const dir of (await leftIn(id, a)).dirs || []) await gone(id, dir);   // the one that is started over, or one that no hub remembers
       const attempt = crypto.randomBytes(6).toString('hex'), dir = path.join(folderOf(id, a), PREFIX + attempt), at = now();
       await fsp.mkdir(dir, { mode: 0o700 });
       c.seedDir(dir);
-      await fsp.writeFile(path.join(dir, BEGUN), JSON.stringify({ attempt, at }), { mode: 0o600 });
+      await fsp.writeFile(path.join(dir, BEGUN), JSON.stringify({ attempt, at, ...(first ? { first } : {}) }), { mode: 0o600 });
       if (!accounts.get(id)) { if (!held()) await gone(id, dir); return { status: 404, code: 'signin_no_door' }; }   // removed while this was made
-      standing.set(id, { attempt, dir, at }); arm();
+      standing.set(id, { attempt, dir, at, first }); arm();
       let prog = null; try { prog = programOf(a.backend || 'claude'); } catch { prog = null; }
       return { ok: true, attempt, loginCmd: c.signInAgain.command(dir, prog || undefined) };
     } finally { beginning.delete(id); }
@@ -118,13 +130,14 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
   /** AN END: said by name, and the fresh folder goes. `st` is still the one that stands (a press that started over took it out) */
   async function finish(id, st, what, params = {}) {
     if (standing.get(id) !== st) return;
+    if (st.first) what = { same: 'first', unfinished: 'notFinished', unplaced: 'notPlaced' }[what] || what;   // no old one stands behind it
     standing.delete(id);
     const a = accounts.get(id);
     log.log(`[signin-again] ${id}: ${what}`);
     if (a) { ended.set(id, { attempt: st.attempt, what, params: { name: a.name || id, ...params }, at: now(), told: false }); tell(); }
     await gone(id, st.dir);
   }
-  const levelOf = (what) => (what === 'same' || what === 'unfinished' ? 1 : 2);
+  const levelOf = (what) => (['same', 'unfinished', 'first', 'notFinished'].includes(what) ? 1 : 2);
   /** to the pages that are open; where none is, it waits for one (a day at most) */
   function tell() {
     for (const [id, e] of ended) {
@@ -148,19 +161,22 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
     const fresh = path.join(st.dir, c.authFile), before = await whoIn(a, c, folderOf(id, a)), after = await whoIn(a, c, st.dir);
     const mark = after.unread || after.who ? {} : await textOf(path.join(st.dir, LANDING)), unread = after.unread || before.unread || mark.unread;
     /** it could not be done at this look: the next one tries again, and only where the SAME trouble has stood at every look for that long is it an end. `what`: 'half-written', 'unread', 'step' (the last one before the rename) */
-    const notYet = (what, why) => { const s = st.stuck; if (!s || s.what !== what || s.look < looks - 1) st.stuck = { what, at: now() }; st.stuck.look = looks; return now() - st.stuck.at <= (st.left && what !== 'half-written' ? mostMs : readMs) ? undefined : finish(id, st, what === 'half-written' ? 'unmatched' : 'unplaced', { code: why }); };
+    const notYet = (what, why) => { const s = st.stuck; if (!s || s.what !== what || s.look < looks - 1) st.stuck = { what, at: now() }; st.stuck.look = looks; return now() - st.stuck.at <= (st.left && what !== 'half-written' ? mostMs : readMs) ? undefined : finish(id, st, what !== 'half-written' ? 'unplaced' : st.first && after.unread ? 'nobody' : 'unmatched', { code: why }); };
     if (unread) return notYet(unread === 'half-written' ? unread : 'unread', unread);
-    if (!after.who && typeof mark.text === 'string') { try { signedIn(id); } catch { } return finish(id, st, 'same'); }   // a stop of the hub fell between the rename and this folder's end
-    const v = judge(before.who, after.who);
+    let first = claim(id, a, before);
+    if (!after.who && typeof mark.text === 'string') { try { signedIn(id, first); } catch { } return finish(id, st, 'same'); }   // a stop of the hub fell between the rename and this folder's end
+    const alone = !!st.first && before.none === true && a.neverSignedIn === true;   // …still: the mark is asked at the landing too
+    if (alone && !after.signed) return finish(id, st, 'nobody');
+    const v = alone ? 'same' : judge(before.who, after.who);
     if (v === 'another' && after.who.address) return finish(id, st, after.who.address === before.who.address ? 'workspace' : 'another', { who: after.who.address });
     if (v !== 'same') return finish(id, st, 'unmatched');
     try {
       const h = await fsp.open(fresh, 'r+'); try { await h.chmod(0o600); await h.sync(); } finally { await h.close(); }
       await fsp.writeFile(path.join(st.dir, LANDING), '', { mode: 0o600 });
       if (standing.get(id) !== st || held() || !accounts.get(id)) return undefined;   // started over while this was read (its folder went with it), or the account was removed: the next look says so
-      accounts.landSignIn(id, fresh);
+      first = accounts.landSignIn(id, fresh, { first: alone }) || first;
     } catch (e) { return notYet('step', codeOf(e)); }
-    try { signedIn(id); } catch { }
+    try { signedIn(id, first); } catch { }
     return finish(id, st, 'same');
   }
   async function lookOnce() {
@@ -185,7 +201,7 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
       if (held()) { if (!blind.has(id)) blind.set(id, { why: 'held', since: now(), next: 0 }); continue; }
       const rec = accounts.get(id); if (!credsOf(rec) || standing.has(id)) { blind.delete(id); continue; }
       const found = [], left = await leftIn(id, rec); let why = left.unread || null;
-      for (const dir of left.dirs || []) { const b = await textOf(path.join(dir, BEGUN)); if (b.unread) { why = b.unread; break; } let at = 0; try { at = Number(JSON.parse(b.text).at) || 0; } catch { at = 0; } found.push({ dir, attempt: path.basename(dir).slice(PREFIX.length), at: Math.min(at, now()) }); }
+      for (const dir of left.dirs || []) { const b = await textOf(path.join(dir, BEGUN)); if (b.unread) { why = b.unread; break; } let at = 0, first = false; try { const o = JSON.parse(b.text); at = Number(o.at) || 0; first = o.first === true; } catch { at = 0; } found.push({ dir, attempt: path.basename(dir).slice(PREFIX.length), at: Math.min(at, now()), first }); }
       if (why) { const b = blind.get(id) || { since: now() }; if (!b.said) log.warn(`[signin-again] ${id}: what a stop of the hub left there could not be read (${why}); it is asked again`); blind.set(id, { why, since: b.since, said: true, next: now() - b.since > BLIND_MS ? now() + SLOW_MS : 0 }); continue; }
       blind.delete(id); found.sort((x, y) => y.at - x.at);
       const go = found[0] && found[0].at > 0 ? found.shift() : null;
@@ -193,7 +209,11 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
       if (go) standing.set(id, { ...go, left: true });
     }
   }
-  async function takeUp() { await takeIn((accounts.list().accounts || []).map((a) => a.id)); await look(); }
+  async function takeUp() {
+    const ids = (accounts.list().accounts || []).map((a) => a.id); await takeIn(ids);
+    for (const id of ids) { const a = accounts.get(id), c = credsOf(a); if (c && a.neverSignedIn === true && !held()) claim(id, a, await whoIn(a, c, folderOf(id, a))); }
+    await look();
+  }
   function resume() {
     if (taken) return taken;
     if (held()) { if (!waits) { waits = setTimeout(() => { waits = null; resume().catch(() => { }); }, lookMs); if (waits.unref) waits.unref(); } return Promise.resolve(); }

@@ -4,7 +4,7 @@
 //   ① the refresh asks for what stands on the page: this computer's Claude accounts, or the machines' · ② on another machine's card no button adds an account on this computer ·
 //   ③ a pool of ChatGPT accounts that was just made is drawn · ④ removing the integration asks first here too · ⑤ each «Accounts & pool…» of the first start opens · ⑥ a third party's
 //   key is called by its name in Session Properties · ⑦ «Re-check» at the foot asks this computer's shell · ⑧ no sentence names a tab that is drawn nowhere
-//   Each with the release's line, or a planted one, beside it as its RED. Run: node scripts/test-agents-page-words.mjs
+//   ③b ③c a ChatGPT account's first sign-in: gone on with, and opened as every later one. Each but ③b ③c with the release's line, or a planted one, beside it as its RED. Run: node scripts/test-agents-page-words.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +52,22 @@ console.log('② ③ the buttons that add an account');
   ok(cHere.redraws === true && !/this\._refreshAgents\b/.test(MA), '③ behind a new pool of ChatGPT accounts the list is drawn anew', cHere);
   ok(head(anchored(MA, "this._createPoolDialog('codex', refresh);", "this._createPoolDialog('codex', () => this._refreshAgents?.());", 'a name that is nowhere'), '').redraws === false, 'RED (the release): it calls a function that exists nowhere, and the new pool is not seen');
 }
+
+console.log('③b a ChatGPT account whose first sign-in was never finished');
+{
+  const offers = (a) => { const items = [{ label: 'check' }]; run({}, { a, items, selectedHost: '', signinUnread: (x) => !!x.unread, t, doSignIn: null }, cut(MA, "        if (!a?.pooled && !selectedHost && (a?.loggedIn || a?.signInRefused || signinUnread(a))) items.splice(", '        if (!a?.pooled && a?.loggedIn && (!a.email')); return items.map((x) => x.label).join(); };
+  const got = [{ neverSignedIn: true }, { loggedIn: true }, { signInRefused: true }, { unread: true }, {}, { pooled: true }].map(offers);
+  ok(J(got) === J(['Finish the sign-in…,check', 'check,Sign in again', 'check,Sign in again', 'check,Sign in again', 'check', 'check']), 'its menu goes on with it; one that is signed in, refused, or not read yet is signed in again; one that somebody signed out of, and a pool, have neither', got);
+}
+
+{ // «+ Add ChatGPT account…»: the record first, then the road of every later sign-in; no line that writes into the account's own folder
+  const adds = async (text, { answers = {} } = {}) => { const did = [], page = { openSignInTerminal: (_h, o) => did.push(`terminal: ${o.initialCommand}`), _watchSignInAgain: (id, n) => did.push(`watches ${id} ${n}`) };
+    const names = { t, showInputDialog: async () => ' Work ', showConfirmDialog: async (o) => { did.push(`asks: ${o.title}`); return false; }, showToast: (m) => did.push(`says: ${m.slice(0, 40)}`), fetchJson: async (u, o) => { did.push(`${u} ${o.body}`); return u in answers ? answers[u] : u.endsWith('/signin-again') ? { success: true, attempt: 'n1', loginCmd: 'the line' } : { success: true, id: 'c1', attempt: 'n0', loginCmd: 'the first line' }; } };
+    Object.assign(page, run(page, names, `return ({ ${cut(text, '  async _addCodexSubscription() {', '\n  },')}\n  },\n${cut(text, '  async _signInCodexAgain(', '\n  },')}\n  } });`)); await page._addCodexSubscription(); return did; };
+  const MADE = '/api/accounts/codex-subscription', bare = { [MADE]: { success: true, id: 'c1' } }, got = await adds(MA), later = await adds(MA, { answers: bare }), open = await adds(MA, { answers: { ...bare, '/api/accounts/c1/signin-again': { code: 'signin_open', attempt: 'n0' } } }), none = await adds(MA, { answers: { [MADE]: { error: 'held' } } }), SAYS = `says: ${'A terminal opened — sign in with the ChatGPT account'.slice(0, 40)}`;
+  ok(J(got) === J([`${MADE} {"name":"Work"}`, 'terminal: the first line', SAYS, 'watches c1 n0']) && J(later) === J([`${MADE} {"name":"Work"}`, '/api/accounts/c1/signin-again {}', 'terminal: the line', SAYS, 'watches c1 n1']), '③c a new one is made, and its first sign-in opens as every later one does; where the hub could not begin it, that same press is made here', { got, later });
+  ok(open.includes('asks: Finish the sign-in') && !open.some((x) => x.startsWith('terminal')) && J(none) === J(['/api/accounts/codex-subscription {"name":"Work"}', 'says: held']), '③c what stands in the way is said in the words of a first one; one that could not be made opens nothing', { open, none });
+  const ROUTES = stripComments(read('src/server/account-usage-routes.js')), route = cut(ROUTES, "app.post('/api/accounts/codex-subscription', ", "app.post('/api/accounts/codex-subscription/:id/finalize'"); ok(!/CODEX_HOME|\bdir\b/.test(route) && /signInAgain\.begin\(id\)/.test(route), '③c the hub hands out no line that writes into an account\'s own folder', route); }
 
 console.log('④ removing the integration');
 {

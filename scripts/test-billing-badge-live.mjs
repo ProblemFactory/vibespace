@@ -144,7 +144,7 @@ const PRE = M.write('src/accounts.js', preSrc, 'pre-fix');
 // present, the calls in the file number exactly the named ones (a FIFTH, unnamed caller is red here), and the method's header stays as
 // it was (hosted run 45584145109, 主开发 r4209). Each caller reaches the page through the member the control cuts (the head above).
 const ROWS_CALLERS = [
-  ['the kept sign-in facts\' landing (B-360d): onLanded → its landing counter + the rows road', /onLanded: \(\) => \{ this\._landedN = \(this\._landedN \|\| 0\) \+ 1; this\._notifyRowsSoon\(\); \}/],
+  ['the kept sign-in facts\' landing (B-360d): onLanded → its landing counter + the rows road', /onLanded: \(folder\) => \{ this\._landedN = \(this\._landedN \|\| 0\) \+ 1; this\._firstSeen\(folder\); this\._notifyRowsSoon\(\); \}/],
   ['the home-storage reading\'s landing, only when its word changed (B-4373 slice 1b, 764408a09)', /if \(storageVerdictOf\(named, machine\) !== before\) this\._notifyRowsSoon\(\);/],
   ['a pool\'s default link landing, only when what a list shows of it changed (B-54e3 U1c)', /if \(now\.id === before\.id && now\.own === before\.own\) return;\n    if \(words\) words\.links = true; else this\._notifyLinks\(\);\n    if \(sessKey == null\) \{[^\n]*this\._notifyRowsSoon\(\); \}/],
   ['a refused sign-in\'s mark that came or went, at most once in ten minutes for one sign-in (row B-8764; its bound stands in the pool engine)', /\n  noteSignInRefusals\(\) \{ this\._notifyRowsSoon\(\); \}\n/],
