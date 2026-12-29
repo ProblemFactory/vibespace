@@ -137,7 +137,7 @@ async function boot(wrapperPath, label, { toolMs = 1500, env = {}, inproc = fals
   atExit.push(() => { try { w.kill('SIGKILL'); } catch { } }); // a signal mid-run ends it too (its stand-in exits on stdin's end)
   const recs = []; let lb = '';
   w.stdout.setEncoding('utf8');
-  w.stdout.on('data', (d) => { lb += d; let i; while ((i = lb.indexOf('\n')) >= 0) { const l = lb.slice(0, i); lb = lb.slice(i + 1); try { const r = JSON.parse(l); r.__at = Date.now(); recs.push(r); } catch { } } });
+  w.stdout.on('data', (d) => { lb += d; let i; while ((i = lb.indexOf('\n')) >= 0) { const l = lb.slice(0, i); lb = lb.slice(i + 1); try { const r = JSON.parse(l); r.__at = Date.now(); recs.push(r); h.heard?.(r, l); } catch { } } });
   const lines = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } }) : []);
   const h = {
     dir, recs,
@@ -591,6 +591,19 @@ async function legSameTick(wp, label) {
   await h.kill();
   return out;
 }
+/** ㉑ (B-5a4d; 主开发 r19183) WHAT A TURN BEGINS AND ENDS WITH IS IN THE FILE WHEN IT IS SAID: at each such line, as it is heard here, where the hub hears it, the file is
+ *  read: is the very line in it? No clock: a slow machine says the line later, and it is in the file as it says it. (§B's legs ⑧d and ⑧e restart a real hub there.) */
+async function legWritten(wp, label) {
+  const h = await boot(wp, label, { toolMs: 300 }), heard = [];
+  h.heard = (r, l) => {
+    const word = r.type === 'result' ? 'result' : r.type !== 'system' ? null : r.subtype === 'init' ? 'init' : r.subtype === 'session_state_changed' ? r.state : null;
+    if (word) heard.push([word, fs.readFileSync(path.join(h.dir, 's.buf'), 'utf8').includes(l)]);
+  };
+  h.say('TOOL-A run the slow command', 'm-a');
+  await until(() => heard.some(([w]) => w === 'result') && heard[heard.length - 1][0] === 'idle', 8000);
+  await h.kill();
+  return { heard };
+}
 /** ⑧ the hello: the .354 three at boot, the steer pair from the CLI's first state word on (r2). */
 async function legAdvert(wp) {
   const h = await boot(wp, 'advert');
@@ -628,6 +641,8 @@ const r5CountBound = LANE_SRC.includes('  const b = promptHookBound(hooksStarted
 const r6NoRemote = LANE_SRC.includes('  if (process.env.VIBESPACE_REMOTE_SID) return') ? wrapperCopy('r6-no-remote', noHold(LANE_SRC).replace('  if (process.env.VIBESPACE_REMOTE_SID) return', '  if (false) return')) : null;
 const r6KeptOnly = LANE_SRC.includes('settleCopies(kept); settleCopies(rode);') ? wrapperCopy('r6-kept-only', LANE_SRC.replace('settleCopies(kept); settleCopies(rode);', 'settleCopies(kept);')) : null;
 const rawSecondStop = LANE_SRC.includes(" && holdSecondStop(line)) continue;") ? wrapperCopy('raw-second-stop', LANE_SRC.replace(" && holdSecondStop(line)) continue;", " && false) continue;")) : null;
+// ㉑'s RED copy: the lines of a turn's start and end left to the timer (2 s), as before B-5a4d, and no journal of what is said
+const timerOnly = wrapperCopy('timer-only', anchored(anchored(LANE_SRC, 'const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => persistNow(), say: log }) : null;', 'const JOURNAL = null;', '㉑ RED: no journal'), "msg.subtype === 'compact_boundary')))) durable();", "msg.subtype === 'compact_boundary')))) schedulePersist();", '㉑ RED: the timer alone'));
 const leg = (p) => p.catch((e) => ({ threw: String(e && e.message || e) }));
 const [race, hookStop, hookStopNoEmit, hookStopCtl, hookOwed, hookOwedCtl, editCopy, riding, ridingCtl, remoteHook, remoteHookCtl] = await Promise.all([
   leg(legRace(LANE_WRAPPER, 'race')),
@@ -650,7 +665,7 @@ const [wedged, lone, loneCtl, wedgedCtl, secondStop, secondStopCtl] = await Prom
   leg(legSecondStop(LANE_WRAPPER, 'second-stop')),
   rawSecondStop ? leg(legSecondStop(rawSecondStop, 'second-stop-ctl')) : null,
 ]);
-const [noState, late0, lateAfter, split, ride, ownStop, ownStopRed, origin, bound, sameTick, sameTickCtl] = await Promise.all([
+const [noState, late0, lateAfter, split, ride, ownStop, ownStopRed, origin, bound, sameTick, sameTickCtl, written, writtenCtl] = await Promise.all([
   leg(legNoState(LANE_WRAPPER)),
   leg(legLateC(LANE_WRAPPER, 'late0', { delay: 0 })),
   leg(legLateC(LANE_WRAPPER, 'late-after', { delay: 400 })),
@@ -662,6 +677,8 @@ const [noState, late0, lateAfter, split, ride, ownStop, ownStopRed, origin, boun
   leg(legBound(LANE_WRAPPER)),
   leg(legSameTick(LANE_WRAPPER, 'sametick')),
   leg(legSameTick(lateMutant, 'sametick-ctl')),
+  leg(legWritten(LANE_WRAPPER, 'written')),
+  leg(legWritten(timerOnly, 'written-ctl')),
 ]);
 const [enter, enterBase, steer1, steer1Base, steerAll, cmd, own, stop, stopCtl, stopHeld, advert] = await Promise.all([
   leg(legEnter(LANE_WRAPPER, 'enter')),
@@ -737,6 +754,8 @@ ok(S(secondStop.kept) === S(['B handed mid tool']) && !secondStop.dropped?.lengt
 if (secondStopCtl) ok(S(secondStopCtl.dropped) === S(['B handed mid tool']) && S(secondStopCtl.drops?.map((d) => [d.keptIds, d.items])) === S([[['m-b'], []], [[], ['m-b']]]), '⑳ CONTROL: written raw (6334e9a8) it cancels the hook and the CLI DROPS B, which the first record had said was kept. Since row B-2f5a the wrapper hears that: a second record gives B back into the box', secondStopCtl);
 ok(sameTick.inproc?.length === 1 && sameTick.inproc[0].sameTick === true && !sameTick.answered, '⑭ the follow-up interrupt is written IN THE SAME TICK as the init line\'s parse (the in-process CLI saw it before init() returned)', sameTick);
 ok(sameTickCtl.inproc?.length === 1 && sameTickCtl.inproc[0].sameTick === false, '⑭ CONTROL: a copy that writes it 25 ms late (a timer between) is caught — the pin can say no', sameTickCtl);
+ok(['running', 'init', 'result', 'idle'].every((w) => written.heard?.some((x) => x[0] === w)) && verdictOf(written.heard.every((x) => x[1])), '㉑ a turn\'s start (its state word, its init) and its end (its result, its idle) are in the wrapper\'s file as each is said: a hub that restarts the moment it hears one reads it', written);
+ok(['running', 'init'].every((w) => writtenCtl.heard?.some((x) => x[0] === w)) && writtenCtl.heard.filter((x) => x[0] === 'running' || x[0] === 'init').every((x) => !x[1]), '㉑ RED (left to the timer of 2 s): the start is said and is not in the file', writtenCtl);
 
 try { fs.rmSync(scratchRoot, { recursive: true, force: true }); } catch { }
 
@@ -1753,7 +1772,7 @@ else {
     await focus('v1'); await cdp('Input.insertText', { text: 'PHONE-H held, then the hub restarts at +50 ms' });
     const heldH = await realClick('[data-steer-leg="v1"] .chat-hold-btn');
     const saidH = await until(async () => (await ev(STRIP('v1'))).visible, 6000, 10);   // the hold SAID: the wrapper's queue record reached the page
-    await sleep(50);
+    await sleep(50);   // (the hold's word was heard before this, and it is in the file before it is said: nothing here waits for the 50 ms)
     const fileH = wrapperFile('PHONE-H held, then the hub restarts'), atStopH = { copy: fileH.some((x) => x.type === 'user' && x.webui_copy && S(x.message).includes('PHONE-H held')), queueRecord: fileH.some((x) => x.type === 'queue_changed' && S(x.items || []).includes('PHONE-H held')) };
     await stopServer();
     await cdp('Emulation.clearDeviceMetricsOverride');
@@ -1777,11 +1796,15 @@ else {
     await until(async () => (await bubbles('v1', 'PHONE-H')).some((b) => b.chip === null), 8000, 100);
     const hAfter = await bubbles('v1', 'PHONE-H'), idleH = !(await streaming('v1'));
     ok(S(hAfter.map((b) => b.chip)) === S([null]) && gateOf(delivered().some((d) => d.how === 'turn' && isH(d))) && verdictOf(idleH), '§B ⑧c …and when the turn ended it ran: ONE bubble, no chip, and the page IDLE (never left «streaming»)', { hAfter, idleH, ...evH() });
-    // ⑧d (the coordinator's law 08:14Z — A TURN THAT ENDED): a hub restarted 50 ms after a turn's END was said comes back IDLE: the
+    // ⑧d (the coordinator's law 08:14Z — A TURN THAT ENDED): a hub restarted as a turn's END is said comes back IDLE: the
     // turn has its end and nothing is drawn twice (the wrapper's file held the result before it was said)
-    const madeRestart = async (tag, atInstant = () => null) => {
-      await sleep(50);
-      const atStop = atInstant();   // the wrapper's file as it stands the moment the hub is stopped
+    // THE INSTANT (主开发 r19183): as this turn's words are in the file, which a slow machine's CLI says later than 50 ms behind what the leg saw (its prompt taken, the page
+    // idle at the result): asked every 10 ms for one second at most, half of the timer that wrote them before B-5a4d, and how long it took is said. That each is in the file AS IT IS SAID: §0 ㉑, with no clock
+    const WORDS_MS = 1000;
+    const madeRestart = async (tag, atInstant) => {
+      const t0 = Date.now(); let seen = {}; await until(() => { seen = atInstant(); return Object.values(seen).every(Boolean); }, WORDS_MS, 10);
+      const atStop = { ...seen, afterMs: Date.now() - t0 };   // the wrapper's file as it stands the moment the hub is stopped
+      console.log(`  (made restart «${tag}»: ${S(atStop)})`);
       await stopServer();
       startServer();
       const back = await serverBack();
@@ -1805,22 +1828,22 @@ else {
     ok(!!rI.atStop && gateOf(rI.atStop.reply) && gateOf(rI.atStop.endAfter) && verdictOf(rI.atStop.idleAfter), '§B ⑧d THE CURE\'S FACT at the made instant: the wrapper\'s file already holds the turn\'s answer, its result and its «idle» after it (the base\'s timer had not written them)', rI.atStop);
     // the prompt was sent at IDLE: the wrapper records it nowhere (the hub's record is in its memory, the stand-in writes no
     // transcript — a real CLI's transcript holds it), so after the restart it is drawn at most once: never twice
-    ok(gateOf(endedI) && gateOf(rI.back) && gateOf(rI.ok) && gateOf(idleI) && iBubbles.length <= 1 && iReplies === 1, '§B ⑧d A TURN THAT ENDED: a hub restarted 50 ms after its end was said comes back IDLE — the turn has its end, its answer ONCE, nothing drawn twice (B-5a4d: the page stayed «still working»)', { endedI, rI, idleI, iBubbles, iReplies });
-    // ⑧e (the coordinator's question — A TURN'S START in the same window): a hub restarted 50 ms after a turn's START was said (the
+    ok(gateOf(endedI) && gateOf(rI.back) && gateOf(rI.ok) && gateOf(idleI) && iBubbles.length <= 1 && iReplies === 1, '§B ⑧d A TURN THAT ENDED: a hub restarted as its end was said comes back IDLE — the turn has its end, its answer ONCE, nothing drawn twice (B-5a4d: the page stayed «still working»)', { endedI, rI, idleI, iBubbles, iReplies });
+    // ⑧e (the coordinator's question — A TURN'S START in the same window): a hub restarted as a turn's START was said (the
     // page showed it running) comes back showing it RUNNING while the CLI works — a text-free tool wait sends nothing that says it
     // runs until its end, so the file must hold the start — then idle once it ends
     fs.rmSync(release8, { force: true });
+    const turnWords = () => wrapperFile('PHONE-H held, then the hub restarts').filter((x) => x.type === 'system' && (x.subtype === 'init' || x.subtype === 'session_state_changed')).map((x) => x.state || 'init'), before = turnWords().length;   // (the turns before this one are over, and all of theirs is in the file)
     await focus('v1'); await cdp('Input.insertText', { text: 'TOOL-4 LONGER- a turn the hub restarts at its start' });
     await realClick('[data-steer-leg="v1"] .chat-send-btn');
     // the turn's start SAID: the stand-in CLI took it as a turn (the page's Stop button is drawn optimistically at send)
     const startedJ = await until(() => delivered().some((d) => d.how === 'turn' && /a turn the hub restarts at its start/.test(d.text)), 10000, 10);
-    const rJ = await madeRestart('turn-start', () => { const f = wrapperFile('PHONE-H held, then the hub restarts'); const st = f.filter((x) => x.type === 'system' && x.subtype === 'session_state_changed');
-      return { lastState: st.length ? st[st.length - 1].state : null, init: f.some((x) => x.type === 'system' && x.subtype === 'init') }; });
+    const rJ = await madeRestart('turn-start', () => { const mine = turnWords().slice(before); return { running: mine.filter((w) => w !== 'init').pop() === 'running', init: mine.includes('init') }; });
     const runningJ = await until(() => streaming('v1'), 5000, 100);
     fs.writeFileSync(release8, 'released after the start restart\n');
     const endJ = await waitTurnEnd('v1', 40000);
-    ok(!!rJ.atStop && rJ.atStop.lastState === 'running' && verdictOf(rJ.atStop.init), '§B ⑧e THE CURE\'S FACT at the made instant: the wrapper\'s file already holds the turn\'s init and its last state word is «running»', rJ.atStop);
-    ok(gateOf(startedJ) && gateOf(rJ.back) && gateOf(rJ.ok) && gateOf(runningJ) && verdictOf(endJ), '§B ⑧e A TURN\'S START: a hub restarted 50 ms after it was said comes back showing the turn RUNNING while the CLI works (its tool still held), and idle once it ends', { startedJ, rJ, runningJ, endJ });
+    ok(gateOf(rJ.atStop.running) && verdictOf(rJ.atStop.init), '§B ⑧e THE CURE\'S FACT at the made instant: the wrapper\'s file already holds THIS turn\'s init, and its last state word is «running»', rJ.atStop);
+    ok(gateOf(startedJ) && gateOf(rJ.back) && gateOf(rJ.ok) && gateOf(runningJ) && verdictOf(endJ), '§B ⑧e A TURN\'S START: a hub restarted as it was said comes back showing the turn RUNNING while the CLI works (its tool still held), and idle once it ends', { startedJ, rJ, runningJ, endJ });
     // ⑨ (r5) THE IDLE CHORD ON THE PRODUCT'S COMPOSER — at idle, where Enter is a newline (the expanded editor; chat.enterSends
     // off), Alt+Enter TYPES one at the caret, nothing is sent. Chrome inserts nothing for the chord itself: 6334e9a8 left it to
     // the textarea's default, and the key was dead (the reviewers' bare textarea, here on the real composer)
