@@ -28,11 +28,13 @@ const REL = 'src/lib/terminal-cards.js', SRC = read(REL), M = mutantCopies('term
 
 // ── the page: elements that hold each other, and the focus as a browser keeps it (nothing inert, hidden or gone has it) ──
 const inside = (el, test) => { for (let x = el; x; x = x.up) if (test(x)) return true; return false; };
-const settleFocus = () => { const a = document.activeElement; if (a !== document.body && (!inside(a, (x) => x === document.body) || inside(a, (x) => x.inert || x.hidden))) document.activeElement = document.body; };
+/** no key goes there: it is inert or hidden, or the cards of a pane whose style hides them (public/style.css, .term-cards-none) */
+const keyless = (el) => inside(el, (x) => x.inert || x.hidden) || (inside(el, (x) => x.matches('.chat-view')) && inside(el, (x) => x.matches('.term-cards-none')));
+const settleFocus = () => { const a = document.activeElement; if (a !== document.body && (!inside(a, (x) => x === document.body) || keyless(a))) document.activeElement = document.body; };
 class El {
   constructor(tag) {
     const on = new Set(); this.tag = tag; this.up = null; this.children = []; this.dataset = {}; this.style = {}; this.said = {}; this.textContent = ''; this.innerHTML = ''; this._on = on; this._inert = this._hidden = false;
-    this.classList = { add: (c) => on.add(c), remove: (c) => on.delete(c), contains: (c) => on.has(c), toggle: (c, v = !on.has(c)) => (v ? on.add(c) : on.delete(c)) };
+    this.classList = { add: (c) => on.add(c), remove: (c) => on.delete(c), contains: (c) => on.has(c), toggle: (c, v = !on.has(c)) => { if (v) on.add(c); else on.delete(c); if (document.body) settleFocus(); } };
   }
   get className() { return [...this._on].join(' '); } set className(v) { this._on.clear(); for (const c of String(v).split(' ')) if (c) this._on.add(c); }
   get inert() { return this._inert; } set inert(v) { this._inert = v; settleFocus(); }
@@ -50,7 +52,7 @@ class El {
   /** what a press of a key or a file over it does here: true = the browser is kept from it */
   hears(type, more = {}) { let kept = false; const e = { ...more, preventDefault() { kept = true; } }; for (const [t, f] of this.ears || []) if (t === type) f(e); return kept; }
   setAttribute(k, v) { this.said[k] = v; } getAttribute(k) { return this.said[k] ?? null; }
-  focus() { if (this.isConnected && !inside(this, (x) => x.inert || x.hidden)) document.activeElement = this; }
+  focus() { if (this.isConnected && !keyless(this)) document.activeElement = this; }
   press() { this.onclick({ stopPropagation() { } }); }
 }
 const ears = new Map(), kept = new Map();
@@ -67,7 +69,7 @@ const views = [];
 class View {
   constructor(winInfo, ws, sid, app, { readOnly, cards }) {
     Object.assign(this, { sessionId: sid, ws, readOnly, cards, hid: new Set(), did: [], p: page(), over: false, _total: 0, _container: new El('div'), _messageList: new El('div'), _seqPoisoned: false });
-    this._container.append(this._messageList); cards.pane.append(this._container); Object.assign(this.p, { sid, conv: sid.replace(/^cards-t\d+-/, '') }); views.push(this);
+    this._container.className = 'chat-view'; this._container.append(this._messageList); cards.pane.append(this._container); Object.assign(this.p, { sid, conv: sid.replace(/^cards-t\d+-/, '') }); views.push(this);
     this.h = (m) => { if (m.type === 'msg' && m.sessionId === sid) { this.p.ws.send(J(m)); this.top = m.seq; this._total = this.p.cards.length; } }; ws.onGlobal(this.h); this._search = { open: () => { this.searched = true; } };
   }
   _fill(list, seq, epoch) { Object.assign(this.p, { cards: list.map((x) => ({ ...x })), seq, epoch }); this.top = seq; this._total = list.length; }
@@ -233,6 +235,18 @@ const wordFirst = async (T) => {
   const wf = await wordFirst(REAL), wfRed = await wordFirst(await red('whose word it is', 'if (m.conv && this.of && m.conv !== this.of.conv) {', 'if (false) {'));
   ok(J(wf) === J([[true, 'This terminal is changing its conversation…', ''], [false, 'VibeSpace could not read this conversation.', ''], [null, 'These cards follow the conversation. You write in the terminal.']]), 'a /clear, and the new conversation cannot be read: the old cards go with that word, and the new ones come once they can', wf);
   ok(wfRed[1][0] === true && wfRed[1][1].startsWith('VibeSpace cannot read this conversation any more.'), 'RED (whose word it is, unasked): the cards of the old conversation, as those that cannot be read any more', wfRed[1]);
+}
+// A PRESS IN A TERMINAL'S FIRST SECONDS (主开发 r19093): the hub does not know yet which conversation runs there, and says so; the cards that come behind that word have the keys
+const tooSoon = async (T) => {
+  kept.clear(); const w = world(), C = conv(), s = w.term('t1', { conv: null }), v = windowOf(T, w), r = {}, on = () => (document.activeElement === v.c.pane ? 'pane' : v.view && document.activeElement === v.view._messageList ? 'cards' : 'nobody'); begun(w, C);
+  v.face('cards'); await settle(w); r.early = [v.c.pane.dataset.now, v.c.pane.matches('.term-cards-none'), on()];
+  s.claudeSessionId = s.backendSessionId = C; w.one.recheck(); await settle(w); r.known = [v.c.pane.dataset.now, v.c.pane.matches('.term-cards-none'), on()];
+  s.claudeSessionId = s.backendSessionId = null; w.one.recheck(); await settle(w); r.gone = [v.c.pane.dataset.now, on()]; s.claudeSessionId = s.backendSessionId = C; w.one.recheck(); await settle(w); r.back = on(); v.close(); return r;
+};
+{
+  const r = await tooSoon(REAL), drawn = await tooSoon(await made('given as they are drawn, still hidden', ["    this._keys();\n", ''], ["    this.app._mobileNav?.updateTitle?.();\n  }\n  _letGo()", "    this._keys(); this.app._mobileNav?.updateTitle?.();\n  }\n  _letGo()"])), left = await tooSoon(await red('the hidden ones keep them', "if (bare && this.view?._container.contains(document.activeElement)) this.pane.focus({ preventScroll: true });", ''));
+  ok(J(r) === J({ early: ['none', true, 'pane'], known: ['live', false, 'cards'], gone: ['none', 'pane'], back: 'cards' }), 'a press before the hub knows the conversation: the pane has the keys, and the cards have them as soon as they are shown; hidden again they give them back', r);
+  ok(drawn.known[2] === 'pane', 'RED (given as they are drawn, one word before they are shown): the pane keeps them, and no key moves the cards', drawn); ok(left.gone[1] === 'nobody', 'RED (hidden cards keep the keys): nobody has them', left);
 }
 const clears = async (T) => {
   kept.clear();

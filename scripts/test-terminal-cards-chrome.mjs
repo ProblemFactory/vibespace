@@ -125,6 +125,9 @@ try {
   ok(pressed === true && drawn && /Where does the harbour keep its lights/.test(one.text) && one.line === 'These cards follow the conversation. You write in the terminal.' && one.note === '' && one.focus, 'a press: the messages, the answers and the tool card, with the line that says where to write', { pressed, drawn, one });
   ok(!!one.pane && one.pane.l === one.content.l && one.pane.r === one.content.r && one.pane.b === one.content.b && one.pane.t === one.content.t, 'the cards fill the window\'s room', { pane: one.pane, content: one.content });
   await shot('cards-1280');
+  // hidden cards take no key in a real browser (主开发 r19093: a press before the hub knew the conversation drew them hidden, gave them the keys then, and nobody had them there)
+  const hid = await evalJs(`(() => { const c = ${C}, s = c.state, l = c.view._messageList, on = () => (document.activeElement === l ? 'cards' : document.activeElement === c.pane ? 'pane' : 'nobody'), r = [on()]; c._now({ ...s, now: 'none', why: 'not-yet' }); r.push(on()); l.focus(); r.push(on()); c._now(s); r.push(on()); return r.join(); })()`);
+  ok(hid === 'cards,pane,pane,cards', 'the conversation is not known for a moment: its cards are hidden and take no key, the pane keeps the keys for them, and shown again they have them', hid);
 
   console.log('② a result lands on its card');
   const many = []; for (let i = 1; i <= 24; i++) many.push(t.user(`Question ${i}.`), t.say(`Answer ${i}: the lamp at pier ${i} is lit.\n\nIt was checked twice.`));

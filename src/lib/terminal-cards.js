@@ -152,7 +152,9 @@ export class TerminalCards {
   _cover() { for (const x of this.winInfo.content.children) if (x !== this.pane && !x.inert && !x.matches('.term-standing-bar, .window-fill-panel')) { x.inert = true; this._inert.add(x); } }
   _uncover() { for (const x of this._inert) x.inert = false; this._inert.clear(); }
   /** the pane has the keys: they move the cards (and Ctrl+F searches in them) */
-  focus() { if (this.pane && !this.pane.contains(document.activeElement)) (this.view?._messageList || this.pane).focus({ preventScroll: true }); }
+  focus() { if (!this.pane || this.pane.contains(document.activeElement)) return; this.pane.focus({ preventScroll: true }); this._keys(); }
+  /** …and the cards have them from the pane once they are drawn AND shown: what is hidden takes no key (the cards of a conversation that is not known to run here yet are, in a terminal's first seconds) */
+  _keys() { if (this.pane && document.activeElement === this.pane) this.view?._messageList.focus({ preventScroll: true }); }
   setHidden(reason, on) { if (on) this.hidden.add(reason); else this.hidden.delete(reason); this.view?.setHidden(reason, on); this._sync(); }
   setFontSize(px) { this.view?._applyFontSize?.(px); }
 
@@ -222,7 +224,6 @@ export class TerminalCards {
     if (this.face !== 'cards') v.setHidden('face', true);
     v._noteResidentMark(m);
     if (list.length) v.loadHistory(list, m.totalCount, false, { chatStatus: m.chatStatus, opSeq: m.opSeq, normEpoch: m.normEpoch }); else { v._normEpoch = m.normEpoch; v._applyLiveMeta({ opSeq: m.opSeq, normEpoch: m.normEpoch }); }
-    if (document.activeElement === this.pane) v._messageList.focus({ preventScroll: true });
     this.app._mobileNav?.updateTitle?.();
   }
   _letGo() {
@@ -239,7 +240,9 @@ export class TerminalCards {
     const said = this.state, s = this.term._unread && (!said || said.now === 'live') ? { ...said, now: 'changing', why: 'starting' } : said;   // (the hub has begun anew and has not read this terminal, and its word on the cards is not here yet: nothing says to write in it)
     const host = s?.host ? this.app._hostLabel?.(s.host) || s.host : '', bare = s?.now === 'none' && s.why !== 'gone', cards = !!this.view?._total;
     const at = s?.at || this.trueAt, w = faceWords(s, { host, time: at ? whenOn(this.app, at, { now: Date.now() }) : '', cards, off: this.ws.connected !== true, editor: !!this.winInfo._editorState, ...this.term.fact?.() });
+    if (bare && this.view?._container.contains(document.activeElement)) this.pane.focus({ preventScroll: true });   // (the cards are hidden now)
     this.pane.dataset.now = s?.why === 'unread' ? 'unread' : s?.now || 'asking'; this.pane.classList.toggle('term-cards-none', bare);   // none of a conversation that is not known to run here
+    this._keys();
     if (this.words.textContent !== w.line) this.words.textContent = w.line;
     this.againBtn.hidden = !w.again; if (this.asking) this.againBtn.disabled = true; else this.againBtn.disabled = false;   // (a look that is out)
     const old = bare && s.why === 'agent-older' ? s.host || '' : null;   // that machine's old agent: the way to its update
