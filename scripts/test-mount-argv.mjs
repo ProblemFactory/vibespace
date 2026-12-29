@@ -85,8 +85,8 @@ try {
     { id: 'odc', name: 'odc', parentId: 'od', remotePath: 'Docs' }, { id: 'odro', name: 'odro', type: 'onedrive', mode: 'ro' },   // B-edbe: a OneDrive CHILD, a read-only OneDrive
   ]);
   const od = argvOf(mgr, 'od');
-  const moved = FIXTURE.slice(); moved.splice(moved.indexOf('--dir-cache-time'), 2, '--dir-cache-time', '1h', '--poll-interval', '1m', '--tpslimit', '2', '--tpslimit-burst', '4', '--disable-http2');
-  ok(JSON.stringify(od) === JSON.stringify(moved), '① onedrive: every production token identical, only --dir-cache-time 30s → 1h (B-edbe; 5m before), + --poll-interval 1m, + the cap --tpslimit 2 --tpslimit-burst 4 (B-edbe; its burst 4 since r10315), + --disable-http2 (r10195: HTTP/1.1 by default)', JSON.stringify(od));
+  const moved = FIXTURE.slice(); moved.splice(moved.indexOf('--dir-cache-time'), 2, '--dir-cache-time', '24h', '--poll-interval', '1m', '--tpslimit', '2', '--tpslimit-burst', '4', '--disable-http2');
+  ok(JSON.stringify(od) === JSON.stringify(moved), '① onedrive: every production token identical, only --dir-cache-time 30s → 24h (r19000; 1h since B-edbe, 5m before), + --poll-interval 1m, + the cap --tpslimit 2 --tpslimit-burst 4 (B-edbe; its burst 4 since r10315), + --disable-http2 (r10195: HTTP/1.1 by default)', JSON.stringify(od));
   ok(cell(argvOf(mgr, 'od', { rcSocket: null }), '--log-level') === 'NOTICE' && !od.includes('--log-file'), '① --log-level stays NOTICE (the owner\'s log volume), no --log-file (stdio append)');
   mgr._getSetting = (k) => (k === 'mounts.vfsCacheMaxSizeGB' ? 25 : undefined);
   ok(cell(argvOf(mgr, 'od'), '--vfs-cache-max-size') === '25G', '① the cache budget setting still reaches the argv');
@@ -105,9 +105,9 @@ try {
     return bad;
   });
   ok(census(PROV.rows).length === 0, `② every rclone row declares dirCache, poll < ttl, poll only on a ChangeNotify row (${PROV.rows.length} rows)`, census(PROV.rows).join('; '));
-  ok(JSON.stringify(PROV.byId.onedrive.dirCache) === '{"ttl":"1h","poll":"1m"}' && JSON.stringify(PROV.byId.drive.dirCache) === '{"ttl":"5m","poll":"1m"}', '② onedrive = {1h, 1m} (B-edbe, the owner\'s word); drive = {5m, 1m} (rclone\'s own defaults for a polling backend — unchanged)');
+  ok(JSON.stringify(PROV.byId.onedrive.dirCache) === '{"ttl":"24h","poll":"1m","stale":"24h"}' && JSON.stringify(PROV.byId.drive.dirCache) === '{"ttl":"5m","poll":"1m"}', '② onedrive = {24h, 1m, not trusted behind 24h of silence} (r19000; test-mount-day-listings); drive = {5m, 1m} (rclone\'s own defaults for a polling backend — unchanged)');
   ok(verdictOfGuard(PROV.rows.filter((r) => r.rclone !== false && !['onedrive', 'drive'].includes(r.id)).every((r) => JSON.stringify(r.dirCache) === '{"ttl":"30s"}')), '② every other rclone row = {ttl: 30s}, no poll');
-  for (const [id, ttl, poll] of [['od', '1h', '1m'], ['gd', '5m', '1m'], ['s3p', '30s', null], ['rlo', '30s', null], ['ro', '30s', null]]) {
+  for (const [id, ttl, poll] of [['od', '24h', '1m'], ['gd', '5m', '1m'], ['s3p', '30s', null], ['rlo', '30s', null], ['ro', '30s', null]]) {
     const a = argvOf(mgr, id);
     ok(cell(a, '--dir-cache-time') === ttl && cell(a, '--poll-interval') === poll, `② ${id}: --dir-cache-time ${ttl}${poll ? ' --poll-interval ' + poll : ', no --poll-interval'}`, JSON.stringify(a));
   }
@@ -119,15 +119,15 @@ try {
     let a = []; try { a = AA.rcloneMountArgs({ row: r, remote: 'VS:', mountpoint: '/m', cacheDir: '/c' }); } catch (e) { a = ['THREW', String(e && e.message)]; }
     return [r.id, [cell(a, '--dir-cache-time'), cell(a, '--poll-interval'), cell(a, '--tpslimit'), cell(a, '--tpslimit-burst')]];
   }));
-  const WANT = Object.fromEntries(PROV.rows.filter((r) => r.rclone !== false).map((r) => [r.id, r.id === 'onedrive' ? ['1h', '1m', '2', '4'] : r.id === 'drive' ? ['5m', '1m', null, null] : ['30s', null, null, null]]));
+  const WANT = Object.fromEntries(PROV.rows.filter((r) => r.rclone !== false).map((r) => [r.id, r.id === 'onedrive' ? ['24h', '1m', '2', '4'] : r.id === 'drive' ? ['5m', '1m', null, null] : ['30s', null, null, null]]));
   const T = tableOf(A, PROV.rows);
-  ok(JSON.stringify(T) === JSON.stringify(WANT) && Object.keys(WANT).length >= 6, `②b THE TABLE (${Object.keys(WANT).length} rclone rows): onedrive 1h · 1m · 2 · 4; drive 5m · 1m, no cap; every other row 30s, no poll, no cap — no other row moved`, JSON.stringify(T));
+  ok(JSON.stringify(T) === JSON.stringify(WANT) && Object.keys(WANT).length >= 6, `②b THE TABLE (${Object.keys(WANT).length} rclone rows): onedrive 24h · 1m · 2 · 4; drive 5m · 1m, no cap; every other row 30s, no poll, no cap — no other row moved`, JSON.stringify(T));
   ok(JSON.stringify(PROV.byId.onedrive.rate) === '{"tps":2,"burst":4}' && verdictOfGuard(PROV.rows.filter((r) => r.id !== 'onedrive').every((r) => r.rate === undefined)), '②b ONE place: the onedrive row\'s `rate: {tps: 2, burst: 4}`; no other row declares one');
   // every road of a OneDrive mount carries both cells: the hub's MountManager._mountArgv → rcloneMountArgs (its cached-mount branch)
   // for the storage itself, a CHILD (the manager hands it its PARENT's row) and a read-only one
   const rateCells = (a) => [cell(a, '--tpslimit'), cell(a, '--tpslimit-burst'), cell(a, '--dir-cache-time'), cell(a, '--poll-interval')].join(' ');
   const roads = { od: argvOf(mgr, 'od'), odc: argvOf(mgr, 'odc'), odro: argvOf(mgr, 'odro') };
-  ok(gateOf(Object.values(roads).every((a) => rateCells(a) === '2 4 1h 1m')) && gateOf(roads.odro.includes('--read-only')) && !roads.od.includes('--read-only'),
+  ok(gateOf(Object.values(roads).every((a) => rateCells(a) === '2 4 24h 1m')) && gateOf(roads.odro.includes('--read-only')) && !roads.od.includes('--read-only'),
     '②b every road of a OneDrive mount carries the cap and the cache — the storage, its CHILD (parentId, no type: its parent\'s row) and a READ-ONLY one, each through MountManager._mountArgv → rcloneMountArgs', JSON.stringify(Object.fromEntries(Object.entries(roads).map(([k, a]) => [k, rateCells(a)]))));
   ok(verdictOfGuard(['gd', 'gdc', 's3p', 'rlo', 'ro'].every((id) => !argvOf(mgr, id).includes('--tpslimit'))), '②b no cap on Google Drive, its child, s3, a raw rclone record or webdav');
   ok(A.rateOf({}) === null && A.rateOf({ rate: { tps: 0, burst: 20 } }).ok === false && A.rateOf({ rate: { tps: 2, burst: 1.5 } }).ok === false && A.rateArgs({ rate: { tps: -1, burst: 20 } }).length === 0 && A.rateArgs({ rate: { tps: 0.5, burst: 1 } }).join(' ') === '--tpslimit 0.5 --tpslimit-burst 1',
@@ -236,7 +236,7 @@ try {
   console.log('⑧ patched-copy controls');
   const MC = mutantCopies('mount-argv', REPO);
   const odSrc = fs.readFileSync(path.join(REPO, 'src/mount-providers/onedrive.js'), 'utf8');
-  const POLL = "dirCache: { ttl: '1h', poll: '1m' }";
+  const POLL = "dirCache: { ttl: '24h', poll: '1m', stale: '24h' }";
   ok(odSrc.split(POLL).length === 2, '⑧ control anchor: the onedrive dirCache cell exists once');
   const odMut = require(MC.write('src/mount-providers/onedrive.js', editAnchor(odSrc, POLL, "dirCache: { ttl: '1m', poll: '1m' }", "src/mount-providers/onedrive.js"), 'poll'));
   ok(census([odMut]).length === 1, '⑧ NEGATIVE CONTROL: a cache no longer than its poll (1m under a 1 m poll) ⇒ the census is red (the file\'s rule: poll < ttl)', census([odMut]).join());

@@ -272,6 +272,7 @@ console.log('the wedge\'s evidence (r7243; r10014 (A): strike one keeps its stac
   // (ev8) EVERY CALLER OF THE CONTROL SOCKET, pinned (r7251 (1)): the stats only at strike two before the teardown (and the release's stale
   // daemon, right before its kill); no sweep, timer or status asks; no other src file speaks to rclone's rc. 主开发 r9278 «paced»: options/get
   // (the daemon's own rate — by the documentation, asked once a daemon) at a sweep the table's paced rule holds
+  // 主开发 r19047: vfs/forget and vfs/queue, at a good word of the vendor's (_forgets: a storage whose listings are kept a day)
   const census = (src) => {
     const count = (re) => (src.match(re) || []).length;
     const stale = /rcQueue = \(await this\._rcStats\(m\)\)\.queue[^\n]*\n[^\n]*\n\s*await this\._killMountDaemon\(mp\);/.test(src);
@@ -280,7 +281,7 @@ console.log('the wedge\'s evidence (r7243; r10014 (A): strike one keeps its stac
   };
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.m?js$/.test(e.name) ? [path.join(d, e.name)] : []));
   const others = walk(path.join(REPO, 'src')).filter((f) => !f.endsWith(path.join('src', 'mounts.js')) && /\['rc', '--unix-socket'|rcloneBin\(\), \['rc'/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(REPO, f));
-  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 3, stacks: 3, levelBack: 1, witness: 1, rule: 1, rate: 1, pacedWitness: 1, pacedRule: 1, stale: true, before: true };
+  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 5, stacks: 3, levelBack: 1, witness: 1, rule: 1, rate: 1, pacedWitness: 1, pacedRule: 1, stale: true, before: true };
   const planted = census(anchored(EVSRC, "  _evidenceFile(id) {", "  _rowStatus(m) { return this._rcStats(m); }\n  _evidenceFile(id) {", 'a status that asks the stats'));
   ok(JSON.stringify(C) === JSON.stringify(want) && others.length === 0 && planted.rcStats === 2,
     `(ev8) the callers of the control socket: ${JSON.stringify(C)}; no other src file asks rclone's rc (${others.join(', ') || 'none'}); RED (a status that asks the stats, planted): rcStats ${planted.rcStats}`);

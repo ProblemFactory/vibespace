@@ -9,7 +9,9 @@
 // defaults are 5m / 1m. We ran OneDrive at 30s under the default 1m poll, so every root listing older than 30 s
 // was a Microsoft Graph round trip (109 entries, 1.4–2.1 s) and the 60 s health sweep's `ls` was cold by
 // construction. A row declares `dirCache: {ttl, poll?}`: a polling backend {ttl: '5m', poll: '1m'}; a backend
-// with no ChangeNotify only {ttl} (no poll flag: a change shows when the ttl ends).
+// with no ChangeNotify only {ttl} (no poll flag: a change shows when the ttl ends). A listing kept longer than an hour rests on
+// the poll alone, so its row also says after how long a silence of its vendor the poll is not trusted any more (`stale`, 主开发 r19000 / r19047:
+// the hub's own rule, src/mounts.js, no flag).
 'use strict';
 
 /** rclone backends whose ChangeNotify is implemented in the pinned v1.76.1 AND that a row names (onedrive, drive);
@@ -53,14 +55,18 @@ function durationMs(s) {
   return ms;
 }
 
-/** A row's directory-cache cell, judged: `{ttl, poll|null, ok, why}`. ok = rclone's poll < ttl law holds. */
+/** A row's directory-cache cell, judged: `{ttl, poll|null, stale|null, ok, why}`. ok = rclone's poll < ttl law holds, and a polling row that
+ *  keeps its listings longer than an hour names `stale`, no longer than they are kept. */
 function dirCacheOf(row) {
   const dc = (row && row.dirCache) || DIR_CACHE_DEFAULT;
-  const ttl = String(dc.ttl), poll = dc.poll == null ? null : String(dc.poll);
-  if (!(durationMs(ttl) > 0)) return { ttl, poll, ok: false, why: `ttl ${ttl} is not an rclone duration` };
-  if (poll !== null && !(durationMs(poll) > 0 && durationMs(poll) < durationMs(ttl))) return { ttl, poll, ok: false, why: `poll ${poll} is not smaller than ttl ${ttl} (rclone: poll-interval < dir-cache-time)` };
-  return { ttl, poll, ok: true, why: '' };
+  const ttl = String(dc.ttl), poll = dc.poll == null ? null : String(dc.poll), stale = dc.stale == null ? null : String(dc.stale);
+  if (!(durationMs(ttl) > 0)) return { ttl, poll, stale, ok: false, why: `ttl ${ttl} is not an rclone duration` };
+  if (poll !== null && !(durationMs(poll) > 0 && durationMs(poll) < durationMs(ttl))) return { ttl, poll, stale, ok: false, why: `poll ${poll} is not smaller than ttl ${ttl} (rclone: poll-interval < dir-cache-time)` };
+  if (poll !== null && durationMs(ttl) > 3600e3 && !(durationMs(stale) > 0 && durationMs(stale) <= durationMs(ttl))) return { ttl, poll, stale, ok: false, why: `listings kept ${ttl} rest on the poll: the row names no \`stale\` within it` };
+  return { ttl, poll, stale, ok: true, why: '' };
 }
+/** …the row as one record needs it: a row may say for a record that its backend does not poll there (`dirCacheFor`) */
+const cacheRow = (row, m) => { const own = row && row.dirCacheFor && m ? row.dirCacheFor(m) : null; return own ? { ...row, dirCache: own } : row; };
 
 /** The argv cells of the directory cache — the ONE place `--dir-cache-time` / `--poll-interval` are written. */
 function dirCacheArgs(row) {
@@ -145,7 +151,7 @@ const SIGN_BARE = 's3-sign-accept-encoding';
 
 /**
  * THE argv. `row` = the EFFECTIVE provider row (a child record mounts its parent's backend — the caller resolves
- * it; this never sees a record). `s3` = the record's backend is rclone's s3 (the caller asks the row's s3Backend); `bare` = s3SignArgs'.
+ * it; `record` is handed on to the row's own `dirCacheFor` alone). `s3` = the record's backend is rclone's s3 (the caller asks the row's s3Backend); `bare` = s3SignArgs'.
  * `hasFlag(name)` = the installed rclone knows `--name` (an unknown flag makes rclone refuse to start).
  * A `row.pull` row is the device pull mount (read-only webdav, minimal cache — device-mount.js); a `row.host` row is
  * the ssh-host push mount (SSH_HOST_WEBDAV_ROW: `logFile` = the machine-side log a `daemon` row needs, `hostOs` +
@@ -154,7 +160,9 @@ const SIGN_BARE = 's3-sign-accept-encoding';
  * server when rclone has it.
  */
 function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 10, s3 = false, bare = false, readOnly = false,
-  hasFlag = () => false, rcSocket = null, dataDir = '', via = 'fuse', logFile = null, hostOs = '', folderName = '', http1 = true }) {
+  hasFlag = () => false, rcSocket = null, dataDir = '', via = 'fuse', logFile = null, hostOs = '', folderName = '', http1 = true, record = null }) {
+  const socket = !!rcSocket && hasFlag('rc-addr') && !(dataDir && isUnder(rcSocket, dataDir));
+  row = cacheRow(row, record); if (!socket && dirCacheOf(row).stale) row = { ...row, dirCache: { ttl: '1h', poll: row.dirCache.poll } };   // 主开发 r19047: a program that nobody can tell to forget keeps its listings an hour, never a day
   const subs = (row && row.subs) || MOUNT_SUBS, sub = Object.prototype.hasOwnProperty.call(subs, via) ? subs[via] : null;
   if (!sub) throw new Error(`rclone mount: the ${(row && row.id) || 'hub'} row has no ${JSON.stringify(via)} rung`);
   const args = [sub, remote, mountpoint];
@@ -191,7 +199,7 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
     args.push(...s3SignArgs({ s3, hasFlag, bare }));
     if (readOnly) args.push('--read-only');
   }
-  if (rcSocket && hasFlag('rc-addr') && !(dataDir && isUnder(rcSocket, dataDir))) args.push('--rc', '--rc-addr', `unix://${rcSocket}`, '--rc-no-auth');
+  if (socket) args.push('--rc', '--rc-addr', `unix://${rcSocket}`, '--rc-no-auth');
   return args;
 }
 
@@ -207,4 +215,4 @@ function cutMountSecret(text, { word = '', value = '' } = {}) {
 }
 
 module.exports = { httpArgs, httpFormOf, httpLineOf, CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
-  durationMs, dirCacheOf, dirCacheArgs, isUnder, rateOf, rateArgs, rcSocketPath, s3SignArgs, SIGN_BARE, shellWords, rcloneMountArgs, cutMountSecret };
+  durationMs, dirCacheOf, cacheRow, dirCacheArgs, isUnder, rateOf, rateArgs, rcSocketPath, s3SignArgs, SIGN_BARE, shellWords, rcloneMountArgs, cutMountSecret };

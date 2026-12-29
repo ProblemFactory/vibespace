@@ -235,7 +235,7 @@ const rowOf = (m) => PROVIDERS.rowOf(m && m.type);                 // lane clust
 const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);
 const clusterPresets = require('./server/cluster-presets.js');              // the presets DIRECTORY's reader (the file rung, live)
 const { readExact } = require('./read-exact.js');   // the hub's one counted reader
-const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf, s3SignArgs, SIGN_BARE, isUnder } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
+const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf, s3SignArgs, SIGN_BARE, dirCacheOf, cacheRow, durationMs, isUnder } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
 /** r15278: does the program sign in to GOOGLE for this record — its row's backend, or a raw record's — and did Google refuse the CLIENT? Kept by the
  *  storage's id (`_clientNo`: which sentence a refusal gets, `_accessErrorMsg`), said once in the journal; another answer forgets it. A module
  *  function: suites call the checks on a bare `this` */
@@ -252,6 +252,28 @@ const clientRefused = (x, m, said) => {
  *  there (`logMark`), and one that a copied record names for another data folder is not this hub's by its log. Module functions: suites read a log on a bare `this` */
 const logMark = (x) => (x._logMark ??= 'logs-' + crypto.createHash('sha256').update(path.resolve(x.dataDir)).digest('hex').slice(0, 12));
 const logHome = (x, m) => (m && m.logAt && path.basename(m.logAt) === logMark(x) ? m.logAt : x._logDir);
+/** 主开发 r19000 / r19047: LISTINGS KEPT A DAY REST ON THE PROGRAM'S OWN QUESTION FOR CHANGES, once a minute, and there are two of which that question never tells (a row that names
+ *  `dirCache.stale`: OneDrive). (1) Its place in the vendor's list of changes may be one that the vendor has forgotten: it is refused at every question then, for as long as the program runs, and
+ *  says so nowhere. Such a place grows old only while nobody can ask, and then the hub's half-hour check has no answer either: a silence before a good word that is longer than the row's
+ *  bound ⇒ the listings are not trusted (`stale` in the record) until the program's next start, which asks for a new place. `heardAt`, the last good word, is kept in the record too, for the
+ *  program outlives the hub (written at most every ten minutes). (2) A folder that somebody shared lies on another drive (farFolders). What is done about both: _forgets.
+ *  `start`: a program of this hub's was started, or came up (one whose start was never answered is known by that alone). A module function: suites call the checks on a bare `this` */
+const HEARD_STEP_MS = 10 * 60e3, staleMs = (x, m) => durationMs(dirCacheOf(cacheRow(rowFor(x, m), m.parentId ? x._connOf?.(m) : m)).stale) || 0;
+const heard = (x, m, { start = false, listing = null, deep = false } = {}) => {
+  const bound = staleMs(x, m); if (!bound) return;
+  const now = x._nowMs ? x._nowMs() : Date.now(), silent = now - (Number(m.heardAt) || now), was = !!m.stale;
+  if (start) { delete m.stale; x._forgetNext?.delete(m.id); }
+  else if (silent > bound && !was) { m.stale = true; console.warn(`[mounts] mount ${m.id}: nobody here had a good word from its vendor for ${Math.round(silent / 3600e3)} h — what its program keeps of its folders is dropped once an hour, until its next connect`); }
+  if (start || !m.heardAt || !!m.stale !== was || silent >= HEARD_STEP_MS || silent < 0) { m.heardAt = now; x._save?.(); }
+  if (!start) x._forgets?.(m, listing, deep).catch(() => { });
+};
+/** Which entries of a listing (`lsf --format ip`: the number, «;», the path) lie on another drive than the storage's own → { all, dirs }; `all` of an empty one too. A number begins with its drive's, and an entry that stands for
+ *  a folder of somebody else's has that one's (the pin's backend/onedrive/api/types.go, GetID); one drive's is written with other letters, or a nought in front, here and there */
+const farFolders = (listing, own) => {
+  const drive = (s) => String(s || '').toLowerCase().replace(/^0+/, ''), mine = drive(own), rows = mine ? String(listing || '').split('\n').filter((l) => l.includes(';')) : [];
+  const far = rows.map((l) => [l.slice(0, l.indexOf(';')), l.slice(l.indexOf(';') + 1)]).filter(([n]) => n.includes('#') && drive(n.slice(0, n.indexOf('#'))) !== mine);
+  return { all: !!mine && listing !== null && (far.length ? far.length === rows.length : !String(listing).trim()), dirs: far.filter(([, p]) => p.endsWith('/')).map(([, p]) => p.slice(0, -1)) };
+};
 /** r16266: does this storage's ROW offer Re-authorize — the page's own test (src/mount-error-words.js offersReauth) on what the row carries (a child's: its parent's) */
 const offersReauth = (x, m) => MW.offersReauth(rowFor(x, m).client?.driveReauth, m.parentId ? x._connOf(m) : m);
 /** B-b8a3's follow (主开发 r15060): HOW AN S3 STORAGE's REQUESTS ARE SIGNED — THE ONE PLACE every road that runs the program on such a
@@ -2265,6 +2287,7 @@ class MountManager {
     this._lostStart?.delete(mp);
     this._seedDaemonId(mp, st.pid, st.starttime);   // B-e783: known from its first moment — judged by its stat line, killed without a walk (its start time read by its starter at its spawn)
     this._errors.delete(id);
+    heard(this, m, { start: true });   // 主开发 r19047: a new program asks for a new place among the vendor's changes, though this hub may not see it come up
     this._save();
     return this._watchStart(m, mp, st.pid, opts);
   }
@@ -2404,6 +2427,7 @@ class MountManager {
 
   async _startSettled(m, mp, r, opts = {}, tailRead = null) {   // tailRead: the start's last lines, where the watch has them already
     if (r === 'mounted') {
+      heard(this, m, { start: true });   // …up now, also where its start was never answered
       if (m.cacheNote && m.cacheNote.next) { m.cacheNote.next.up = true; this._save(); }   // r15248 B (2): this start IS the last one now, whatever its first check says
       const ok = await this._afterMounted(m, mp);
       if (ok && m.cacheOld) this._dropCacheDir(m, m.cacheOld); // the moved-from dir goes only once the new daemon MOUNTED
@@ -2612,22 +2636,25 @@ class MountManager {
   /** Uncached BACKEND access probe (fresh rclone process re-auths, bypassing
    *  the fuse/dir cache that makes a mountpoint `ls` lie about a revoked
    *  token). Returns 'ok' | 'denied' | 'hung'. */
-  async _probeBackendAccess(m, timeoutMs = 15000) {
+  async _probeBackendAccess(m, timeoutMs = 15000, plain = false) {
     if (!(await dataAnswers(this))) return 'unanswered';   // its sign-in is opened with the key that lies there
     let env, remote;
     try { ({ env, remote } = this._rcloneFor(m)); } catch { return Promise.resolve('ok'); }
+    // 主开发 r19047: a row whose listings are kept a day reads with it which entries lie on another drive (farFolders); at the top of a drive its folders are enough
+    const deep = !remote.endsWith(':'), numbers = !plain && staleMs(this, m) ? ['--format', 'ip', ...(deep ? [] : ['--dirs-only'])] : [];
     // B-323e: started by THE STARTER with the child's WHOLE env as rcloneEnv built it — never a fork of the hub from its sweep;
     // an s3 backend's flag check reads the help text the starter fetched (`_rcloneFlagsReady`), never two synchronous forks
-    return signReady(this, m).then(() => this._rcloneProbeRun(['lsf', remote, '--max-depth', '1', '--retries', '1', '--low-level-retries', '1', ...signingOf(this, m, env)], env, timeoutMs)).then((r) => {
+    return signReady(this, m).then(() => this._rcloneProbeRun(['lsf', remote, '--max-depth', '1', ...numbers, '--retries', '1', '--low-level-retries', '1', ...signingOf(this, m, env)], env, timeoutMs)).then((r) => {
       // NO ANSWER (a dead or slow starter): 'unanswered' — no proof either way; every caller reads it as 'unknown', and the
       // access error's re-probe leaves the banner as it is (no banner flips on it). A program that never started: 'unknown'
       // (the old road read a start error so: execFile's own callback answered before the 'error' listener)
       if (!r || r.unknown) return 'unanswered';
       if (!r.started) return 'unknown';
+      if (r.overflow && numbers.length) return this._probeBackendAccess(m, timeoutMs, true);   // 主开发 r19047: with the numbers it is too long: asked as ever
       if (r.overflow) return 'unknown';   // the output passed the bound: the child was ended (as execFile did) — no proof either way
       if (r.timedOut) return 'hung';
-      if (String(r.stdout || '').length >= PROBE_OUT_MAX) return 'unknown';   // past the old road's 1 MB bound: the release's verdict — execFile ENDED the child with ERR_CHILD_PROCESS_STDIO_MAXBUFFER, which carries no `killed` flag (measured: killed undefined), so it read 'unknown' too, never 'hung' (unless its stderr named a timeout or an auth word: now 'unknown' there too)
-      if (r.code === 0) { this._clientNo?.delete(m.id); return dataAnswers(this).then((there) => { if (there) this._adoptProbed(m, env); return 'ok'; }); }   // B-e40d: an answer on a spent token proves the client ITS env carried
+      if (String(r.stdout || '').length >= PROBE_OUT_MAX) return numbers.length ? this._probeBackendAccess(m, timeoutMs, true) : 'unknown';   // past the old road's 1 MB bound: the release's verdict — execFile ENDED the child with ERR_CHILD_PROCESS_STDIO_MAXBUFFER, which carries no `killed` flag (measured: killed undefined), so it read 'unknown' too, never 'hung' (unless its stderr named a timeout or an auth word: now 'unknown' there too)
+      if (r.code === 0) { this._clientNo?.delete(m.id); return dataAnswers(this).then((there) => { if (there) { this._adoptProbed(m, env); heard(this, m, { listing: numbers.length ? String(r.stdout || '') : null, deep }); } return 'ok'; }); }   // B-e40d: an answer on a spent token proves the client ITS env carried
       const s = String(r.stderr || '');
       if (/ETIMEDOUT/.test(s)) return 'hung';
       const said = providerWords(s, [remote], [remote.slice(remote.indexOf(':') + 1)]);   // r10551 M2: the provider's words only — the storage's own path cut (r10601 (2): where a log line names it too)
@@ -3573,7 +3600,7 @@ class MountManager {
     if (st && (st.afterSweep != null ? !((this._sweepN || 0) > st.afterSweep) : Date.now() < st.nextAt)) return;
     if (this._remountHeld(m, mp)) return;   // 主开发 r9714 (8): never over a daemon not yet gone
     this._noteReconnectBackoff(m.id);
-    const n = this._reconnects.get(m.id).attempts;
+    const n = this._reconnects.get(m.id).attempts, word = this._word?.get(m.id) || 0;
     this._errors.set(m.id, this._sayW(m.id, 'reconnecting', { n }));
     this._notify();
     // A crashed daemon leaves a dead fuse endpoint ("Transport endpoint is
@@ -3585,6 +3612,7 @@ class MountManager {
       await S.run('fusermount3', ['-uz', mp], { timeoutMs: 10000, envAdd }).catch(() => null);
       await S.run('fusermount', ['-uz', mp], { timeoutMs: 10000, envAdd }).catch(() => null);
     }
+    if ((this._word?.get(m.id) || 0) !== word || m.desired !== 'mounted') { this._errors.delete(m.id); this._notify(); return; }   // a Disconnect while the two above ran has the last word
     const ok = await this.mount(m.id, { via: 'auto' }).catch(() => false);   // B-edbe: an automatic road — never resets a ladder
     // r10669: «held» is no success on an AUTOMATIC road — a kill that lands between this road's own hold check and its connect (the
     // clearing pair's window) answers 'held'; the count of tries is cleared only on a connect
@@ -3663,7 +3691,7 @@ class MountManager {
     const conn = this._connOf(m), row = rowFor(this, m);
     return rcloneMountArgs({ row, remote, mountpoint: mp, cacheDir, s3: !!row.s3Backend?.(conn), bare, readOnly: m.mode === 'ro',
       cacheGB: this._getSetting('mounts.vfsCacheMaxSizeGB'), hasFlag: (f) => this._rcloneHasFlag(f), rcSocket, dataDir: this.dataDir,
-      http1: this._getSetting('mounts.onedriveHttp1') !== false });   // r10195: read at a daemon's START only (never a teardown for it)
+      http1: this._getSetting('mounts.onedriveHttp1') !== false, record: conn });   // r10195: read at a daemon's START only (never a teardown for it)
   }
 
   /** Where this mount's rc socket lives (src/mount-argv.js rcSocketPath: a LOCAL per-user dir, never the data dir,
@@ -3712,6 +3740,32 @@ class MountManager {
   // asks once, right before that daemon is killed. test-mount-park-tries pins every caller of the socket.
   static EVIDENCE = Object.freeze({ keep: 3, rootKeep: 2, answerBytes: 32 * 1024, stacksBytes: 128 * 1024, askMs: 3000, statsPerDaemon: 1, capBytes: 1536 * 1024 });
   _evidenceFile(id) { return path.join(this._logDir, `${id}.evidence`); }
+  /** 主开发 r19047: WHAT THE PROGRAM KEEPS OF THE FOLDERS AND NO CHANGE WOULD CORRECT IS DROPPED, by its own word over its control socket (`vfs/forget`; read in the pin's vfs/rc.go and vfs/dir.go):
+   *  the next look at a folder asks the vendor. Nothing is taken down, no upload is touched, nobody at work there is in the way. Asked at a good word of the vendor (`heard`), one at a time:
+   *   · every listing, where they are not trusted (`stale`), until the program's next start, or where the storage itself lies on another drive (`deep`: each entry has another one's number, or there
+   *     is none): once an hour, the time they were kept before
+   *   · a folder at the top that lies on another drive, and all below it: at each good word of the half-hour check. A round that is asked more often (a root that lists slowly) says nothing more often
+   *  A FOLDER IN WHICH, OR BELOW WHICH, A FILE IS BEING WRITTEN OR UPLOADED KEEPS ITS LISTING, and the answer does not say so: for the folders above each that waits (`vfs/queue`) the same word with
+   *  the name of a file marks that folder old and leaves the file alone; and while something waited the next half hour says all of it again */
+  async _forgets(m, listing, deep) {
+    const id = m.id, on = (this._forgetting ??= new Set()), next = (this._forgetNext ??= new Map()), now = this._nowMs(), again = next.get(id) || {}; if (on.has(id) || !this.isMounted(m) || !this._rcSocketPick(m).path) return; on.add(id);
+    try {
+      const { all, dirs } = farFolders(listing, (m.parentId ? this._connOf(m) : m).driveId), all1 = (deep && all) || dirs.length > 200, whole = (!!m.stale || all1) && now >= (again.whole || 0), kind = whole ? 'whole' : 'dirs';
+      if (!whole && (all1 || !dirs.length || now < (again.dirs || 0))) return;
+      const until = (ms) => next.set(id, { ...again, [kind]: now + ms });
+      // the names in portions: one argument of a program has a bound
+      const forget = async (key, list) => {
+        let r = null; for (let i = 0; i < list.length && (!r || r.ok);) { const what = {}; for (let n = 0, size = 0; i < list.length && size < 30000; n++, i++) { what[`${key}${n || ''}`] = list[i]; size += Buffer.byteLength(list[i]) * 2 + 16; } r = await this._rcAsk(m, 'vfs/forget', ['--json', JSON.stringify(what)]); }
+        return r; };
+      const said = whole ? await this._rcAsk(m, 'vfs/forget') : await forget('dir', dirs), no = (this._forgetNo ??= new Set());
+      if (!said.ok) { until(MountManager.FORGET_MS / 2); if (!no.has(id)) { no.add(id); console.warn(`[mounts] mount ${id}: its program could not be asked to drop its listings (${said.error}) — asked again in half an hour`); } return; }
+      no.delete(id); let waits = null; try { waits = JSON.parse((await this._rcAsk(m, 'vfs/queue')).out).queue.map((f) => String(f.name)); } catch { }
+      const above = new Set(waits ? [] : ['']); for (const f of waits || []) for (let p = f; p;) { p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''; above.add(p); }
+      const old = [...above].filter((p) => whole || dirs.some((d) => p === d || p.startsWith(`${d}/`))).slice(0, 2000), marked = old.length ? await forget('file', old.map((p) => `${p && `${p}/`}-`)) : { ok: true };
+      until(whole && waits && !waits.length && marked.ok ? MountManager.FORGET_MS : MountManager.FORGET_MS / 2);
+    } finally { on.delete(id); }
+  }
+  static FORGET_MS = 55 * 60e3;   // (every second check of the half hour's)
   /** 主开发 r10014 (A), the update's ONE ask: a daemon an older release left at DEBUG (its mark read back from the record) is asked back to
    *  the hub's level (src/mount-argv.js LOG_LEVEL) — rc options/set through its own socket, a child bounded at askMs, said in the journal;
    *  never asked again whatever the reply. → its promise (true on the daemon's answer) */
@@ -4178,7 +4232,7 @@ class MountManager {
   _cacheDue(m) {
     const note = m.cacheNote, k = this._cacheLooks?.get(m.id);
     if (!note || note.to || this._connecting?.has(m.id) || this._starting?.has(m.id)) return;
-    if (note.next && !note.next.up && this.isMounted(m)) note.next.up = true;
+    if (note.next && !note.next.up && this.isMounted(m)) { note.next.up = true; heard(this, m, { start: true }); }   // …or with nobody watching: a hub before this one ended meanwhile
     if (!note.left && !(note.next && note.next.up)) return;
     if (!k || (!k.run && this._nowMs() >= k.nextAt)) void this._lookCache(m);
   }

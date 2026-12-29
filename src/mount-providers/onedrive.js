@@ -9,8 +9,10 @@ module.exports = {
   id: 'onedrive',
   // B-edbe (the owner's word «同意，两项都加», 主开发 r7281 / r7284 — a scan by one agent drew the provider's throttle within minutes,
   // then minutes of very slow listings): the STARTING values, in this ONE place (the coordinator's measured run after the release
-  // may move them here). Listings kept an HOUR: OneDrive polls (ChangeNotify), so a change made elsewhere still shows within the
-  // poll's minute and a folder read again within the hour costs no call (poll < ttl). The cap: rclone --tpslimit / --tpslimit-burst
+  // may move them here). Listings kept a DAY (主开发 r19000; an hour before): OneDrive polls (ChangeNotify), so a change made elsewhere still shows within the
+  // poll's minute and a folder read again within the day costs no call (poll < ttl). `stale`: the program asks for changes from a place it was given at its
+  // start and moves on with each answer; a place that OneDrive has forgotten is refused at every question from then on and never told to anybody, so behind a silence
+  // longer than this the hub has the program drop its listings each hour (src/mounts.js `heard`, `_forgets`). The cap: rclone --tpslimit / --tpslimit-burst
   // (src/mount-argv.js rateArgs) counts EVERY HTTP transaction of this mount's process — listings, each read chunk, each upload
   // chunk, the poll's own calls; four saved up while idle keep an ordinary folder open instant (one or two calls); a bulk copy of many
   // SMALL files runs at about one file a second (a large file is not slowed). THE BURST 4 (主开发 r10315, the owner's word of
@@ -18,7 +20,9 @@ module.exports = {
   // of 20 could meet a provider that answers a burst with a refusal, and its Retry-After then holds every call of the mount (rclone's
   // pacer); reading many folders or files at once after idle starts a few seconds slower. Read at a daemon's START: a mount connected
   // before keeps its burst until its next connect, nothing is torn down for it
-  dirCache: { ttl: '1h', poll: '1m' },
+  dirCache: { ttl: '24h', poll: '1m', stale: '24h' },
+  // the China region gives no list of changes: the program switches its question off there (backend/onedrive/onedrive.go at v1.76.1), so nothing would shorten a day. Kept the hour it had
+  dirCacheFor: (m) => (m.region === 'cn' ? { ttl: '1h' } : null),
   rate: { tps: 2, burst: 4 },
   // 主开发 r10191 / r10195 (the owner's word, 2026-12-08: «change it»): this row's mount program talks HTTP/1.1 — src/mount-argv.js
   // httpArgs, the ONE place rclone's --disable-http2 is written; the person's setting mounts.onedriveHttp1 turns it back. Why: rclone's

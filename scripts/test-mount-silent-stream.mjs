@@ -577,9 +577,9 @@ const CTX_P = require(path.join(REPO, 'src/ctx-sync.js'));
 const { SafeFs: SafeFsP } = require(path.join(REPO, 'src/safe-fs.js'));
 const CS_P = require(path.join(REPO, 'src/server/child-starter.js'));
 const MM_P = require(path.join(REPO, 'src/mounts.js')).MountManager;
-const FAN = [3, 2, 2, 1], DIR_CACHE_STANDS = '60s', DIR_CACHE_FOR = '1h', STANDS_MS = 60000, TEN_MIN_MS = 10 * 60000, IDLE_EVERY_MS = 10000;
+const FAN = [3, 2, 2, 1], DIR_CACHE_STANDS = '60s', DIR_CACHE_FOR = '24h', STANDS_MS = 60000, TEN_MIN_MS = 10 * 60000, IDLE_EVERY_MS = 10000;
 const PRESS_CLOCKS = [
-  `THE CLOCKS: on P1 and P2 the folder cache is ${DIR_CACHE_STANDS} STANDING FOR THE ROW's ${DIR_CACHE_FOR} (60× compressed: a «+60 s» there is the row's «+1 h»); A2's ten minutes are moved by its own map, never waited; every other time on every line is real.`,
+  `THE CLOCKS: on P1 and P2 the folder cache is ${DIR_CACHE_STANDS} STANDING FOR THE ROW's ${DIR_CACHE_FOR} (1440× compressed: a «+60 s» there is the row's «+24 h»); A2's ten minutes are moved by its own map, never waited; every other time on every line is real.`,
   'THE STAND-IN speaks WebDAV (plain HTTP/1.1, the loopback): a «listing» is a PROPFIND of a folder (Depth 1), a «stat» one of an item alone (Depth 0), a «read» a GET or HEAD; it takes no write.',
 ];
 const pressRows = [], pressNotes = [];
