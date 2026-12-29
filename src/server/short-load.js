@@ -99,6 +99,17 @@ function may(session, mm) {
 /** is that load owed? */
 const owed = (session) => whole.has(session);
 
+/** A WINDOW THAT ONLY READS (View History; 主开发 r19478) OPENS FROM THE NEWEST PART TOO: asked of its attach's frame, before its read. Nothing runs in it and nothing is taken back there, so its list may begin inside a turn, or in a stretch
+ *  that its file holds twice, as that of every file past the tail bound always could; its older pages go by their lines. NOT ONE OF ANOTHER MACHINE's CONVERSATION, nor one that names no window: their pages count in the list this hub makes of the
+ *  whole tail (src/transcript-service.js listFor) */
+const viewWants = ({ host, sessionId }) => !host && !!sessionId && TRIM.opensNewest();
+/** …AND ASKED ONCE IT IS DRAWN. `list` = its own list (src/view-list.js), by which its pages are counted: where it has none they count in the whole tail's. `above()` = how many cards of it stand above those the window begins with: with none,
+ *  the newest screen may go on above this part. And a message of which that part cannot say whether the transcript has it is drawn by the whole load alone (`unsaid`, as above) → its word | null */
+function viewWhy(stamp, { list, above }) {
+  if (!stamp || stamp.short !== true || !(stamp.byte > 0)) return null;
+  return !list ? 'no-list' : stamp.unsaid ? 'lost' : above() > 0 ? null : 'few';
+}
+
 /** the lists whose rows are on their way, or came: a list → that, by its word ('way', 'home', or why not), and the ask itself */
 const asked = new WeakMap();
 /** …of which none come: the walk of so long a file was given up, another file stands there by now, or the reader took none of so many asks. And those of which none came yet, for the reader was away: a list → { n, go } = how often a press asked for them, and how it does */
@@ -217,4 +228,4 @@ const rowless = (session) => { const mm = session && session._normalizer, way = 
 /** …AND NONE COME FOR THE CHAT WAS CLEARED WHILE THEY WERE ON THEIR WAY (row B-8656): what stands up there is of the conversation before, and no «try again» helps a press on it (主开发 r18625) */
 const cleared = (session) => { const mm = session && session._normalizer, way = mm ? asked.get(mm) : null; return !!way && way.word === 'left' && mm.recordsFromStart === true; };
 
-module.exports = { wants, above, may, owed, rowsFrom, bringRows, walkFor, due, onWay, hoped, awaited, rowless, cleared, WAIT_MS };
+module.exports = { wants, above, may, owed, viewWants, viewWhy, rowsFrom, bringRows, walkFor, due, onWay, hoped, awaited, rowless, cleared, WAIT_MS };

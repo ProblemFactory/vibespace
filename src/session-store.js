@@ -2310,12 +2310,14 @@ class SessionMessages {
   async readOwn(list) {
     const id = getHistorySessionId(this._session), cwd = this._session.cwd, from = list.start.byte, { n, end } = list;   // as they are when the file is asked: a later window of the list may take it on in any wait below
     this._letFactsGo(); this._all = null; this._handed = null; this._display = null; this._ownList = list;
-    try { await warmSessionJsonlAsync(id, cwd, { steps: 'behind' }); } catch { }   // the entry as the file stands (no page of cards waits for a long look for the steps); refused: what it held, or the whole part read below
+    try { await warmSessionJsonlAsync(id, cwd, { ...(list.start.short === true ? { short: true } : {}), steps: 'behind' }); } catch { }   // the entry as the file stands (a list that began at the newest part's: that part will do; and no page of cards waits for a long look for the steps); refused: what it held, or the whole part read below
     let entry = null, stored = null;
     try {
       const at = await viewHeadOf(id, cwd, from, list.head.len, end);
       if (!VL.stillThere(list, at, end) || at.size - from > VL.PART_MAX) return false;
-      const same = (x) => String(x.ino) === String(at.ino) && String(x.dev) === String(at.dev), e = wholeOf(id), tail = e && e.incr && same(e) && Number.isFinite(e.spanStart) ? e : null;
+      const same = (x) => String(x.ino) === String(at.ino) && String(x.dev) === String(at.dev), held = () => { const e = wholeOf(id); return e && e.incr && same(e) && Number.isFinite(e.spanStart) ? e : null; };
+      let tail = held();
+      if (tail && tail.short && tail.spanStart > from) { await warmSessionJsonlAsync(id, cwd, null).catch(() => { }); tail = held(); }   // the newest part of a file that grew since begins behind the list: the whole tail once, which is kept, and not what lies between at every ask
       stored = tail;
       if (tail && tail.spanStart <= from) {
         let lo = 0, hi = tail.starts.length;   // the first record at or past the list's byte (a line that is no record of the list may start there)

@@ -195,7 +195,7 @@ console.log('— ④ THE WIRING');
   // construction): the service with one of the two awaits taken out is caught
   const AWAIT_FIRST = /if \(typeof sm\.rawAsync === 'function'\) await sm\.rawAsync\(\{ bulk: bulkOf\(r\)(?:, statusOnly: true, steps: !r\.stepsLater)? \}\);/g;
   const awaitsIn = (t) => (t.match(AWAIT_FIRST) || []).length, tsvOneAwait = tsv.replace(AWAIT_FIRST, (m, at) => (at === tsv.search(AWAIT_FIRST) ? '/* the await taken out */' : m));
-  ok(awaitsIn(tsv) === 2 && awaitsIn(tsvOneAwait) === 1 && ws.includes("await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN });") && /readyState === WS_OPEN \}\);[^\n]*\n\s*if \(ws\.readyState !== WS_OPEN\) break;/.test(ws),
+  ok(awaitsIn(tsv) === 2 && awaitsIn(tsvOneAwait) === 1 && ws.includes("await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN, short });") && /readyState === WS_OPEN, short \}\);[^\n]*\n\s*if \(ws\.readyState !== WS_OPEN\) break;/.test(ws),
     'the read-only view (ws-handler — the restore opens every stopped conversation as one) and the transcript service\'s view and status await rawAsync first (the status with its statusOnly word); RED: one await taken out is caught');
   ok(typeof st.prepare !== 'function', 'a codex reader has NO prepare(): to the search index that marks a «serve-backed» reader it skips — codex conversations stay searchable (the gate\'s test-global-search red)');
   ok(desc.store.lastTurnModel(ID) instanceof Promise && desc.store.lastTurnEffort(ID) instanceof Promise, 'the continuity hooks are async (ws-create awaits them)');
