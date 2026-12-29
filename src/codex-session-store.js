@@ -469,7 +469,7 @@ function assembleCodexThreads({ metas, mergedThreadIds }, { activeSessions, open
     const threadId = session.backendSessionId || session.claudeSessionId;
     if (!threadId) continue;
     activeByThreadId.set(threadId, { id, session });
-    for (const forkId of session.forkedFrom || []) merged.add(forkId);
+    for (const forkId of session.forkedFrom || []) if (forkId !== session._forkSourceId) merged.add(forkId);   // (the one it is a branch of stands for itself, as in session-store handedIdsOf)
   }
   for (const meta of metas) {
     if (merged.has(meta.threadId)) continue;

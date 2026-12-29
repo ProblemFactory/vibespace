@@ -418,8 +418,8 @@ function opsOver(getDeps) {
     return task;
   }
 
-  /** row B-8656: a terminal of a paired machine was called for by another conversation than the one it shows, and its machine has not said yet which one its program runs: nothing is handed INTO it before that (src/server/window-standing.js inDoubt; the list is told once it is known) */
-  const inDoubt = (s) => !!s.host && require('./window-standing.js').current().inDoubt(s);
+  /** row B-8656: a terminal was called for by another conversation than the one it shows, and it is not known yet which one its program runs (a paired machine's agent is asked; of a Codex terminal here its locks are: row B-9a0f): nothing is handed INTO it before that (src/server/window-standing.js inDoubt; the list is told once it is known) */
+  const inDoubt = (s) => require('./window-standing.js').current().inDoubt(s);
   /** THE STATED PICKS LAND (主开发 r15027 / r15029 / r15159, lane lg-providers; the rule is PURE src/stated-picks.js): every live conversation
    *  that owes the picks it was opened with has them saved the moment it has its OWN id (a fork waits past its source's) and is known to have begun by that start (row B-4480: PICKS.paysOf over the
    *  one word the Task Groups go by; an older conversation takes none of them, where it is not known now they wait and it is asked) — once, into empty
@@ -1980,7 +1980,7 @@ const teamTold = (s, id) => (shared.teamActs ? shared.teamActs.told(s, id) : nul
  *  its first, proven begun there and not taken yet (`_outOwed`: what a person left the one before out of waits to be written for it) */
 const heldAs = (s) => {
   const n = s._nobody, first = n && n.first && (s._outOwed || []).some((o) => o.id === n.named && o.kind !== require('../window-standing.js').UNPROVEN) ? n.named : null;
-  return first ? { ...s, claudeSessionId: first, backendSessionId: first, _begunId: first, _begunNot: null, _nobody: null } : n && !n.left && n.was ? { ...s, claudeSessionId: n.was, backendSessionId: n.was, _nobody: null } : s;
+  const { idFields } = require('../claude-lock-capture.js'); return first ? { ...s, ...idFields(s, first), _begunId: first, _begunNot: null, _nobody: null } : n && !n.left && n.was ? { ...s, ...idFields(s, n.was), _nobody: null } : s;
 };
 /** …and what it owed, alone: asked at each end above, and of a run found dead at the hub's start. `sure` = only where the whole of it is known to be for the conversation it showed: anything else stays with its record,
  *  whose window may still come back. `stands` = where a record of that run stands after this end, which a later start of the hub reads again ({sockName} | {orphan}, src/server/boot-restore.js `keepPicks`): it says that

@@ -112,11 +112,12 @@ async function main() {
     const w = await marksWorld();
     const ug = w.mk();
     const pr = placeRefusal(w.MARKS);
-    let held = null;
-    try { held = ug.publicFor(w.e2); } finally { pr.lift(); }
+    let held = null, shut = [];
+    try { held = ug.publicFor(w.e2); shut.push(ug.shutNow()); } finally { pr.lift(); }
     // the law's ladder reads again in 30 s; the suite asks that one read again now (the hold's own door, as its timer would)
     const lifted = await ug._marksHold.again();
-    const back = ug.publicFor(w.e2);
+    const back = ug.publicFor(w.e2); shut.push(ug.shutNow());
+    ok(JSON.stringify(shut) === JSON.stringify(['vault_use_marks_unread', null]), '(a) …and whoever asks beforehand whether a write would go through (a Restart that ends a terminal first, row B-9a0f) is told of the hold too, by its code', { shut });
     ok(!!held && held.unverifiedWhy === 'marks_unread' && lifted === true && !!back && !back.unverified && w.verified(ug, w.e2) === 1 && w.stale.length === 0, '(a) …and in the SAME life, the read again off the loop lifts the hold: the generations are back, the members verify, nothing was said forged', { held: held && held.unverifiedWhy, lifted, verified: w.verified(ug, w.e2), stale: w.stale.length });
   }
   // TORN BYTES and NO SIDECAR: the remover law (r3019) — a write built on the verified view must remove ZERO members

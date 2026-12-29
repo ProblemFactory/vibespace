@@ -18,7 +18,7 @@
 const T = require('../start-ticks.js');
 const { begunWord, addressableId } = require('../claude-lock-capture.js');
 const { startedBy } = require('../grant-model.js');
-const inDoubt = (s) => !!s.host && require('./window-standing.js').current().inDoubt(s);   // row B-8656: a paired machine is being asked which conversation this terminal runs: nothing is given to it before the answer
+const inDoubt = (s) => require('./window-standing.js').current().inDoubt(s);   // row B-8656: which conversation this terminal runs is being asked (of a paired machine, or of its locks: row B-9a0f): nothing is given to it before the answer
 const errWord = (e) => (e && e.code) || 'an error';
 const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_unread)$/;   // a list that is held unread: neither a no nor a failed write
 

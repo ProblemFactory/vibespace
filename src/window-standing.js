@@ -121,6 +121,7 @@ function startAsRunning(s) {
  *  ticked for each conversation of this window (row B-604a). A name given by hand since goes before the one its start stated.
  *  OF A WINDOW THAT NEVER HAD A CONVERSATION (row B-9a0f, 主开发 r19021) the groups are not the note's: somebody may have taken it out of one since, under its own name, which no next window hears of. They are those its start still owes
  *  (`_birthBind`), and those it was put into since, which the Task Groups know by that name (`byName`: src/server/conversation-ops.js startAsOf); so it is wherever a start still owes.
+ *  WHATEVER ITS PROGRAM IS (since row B-9a0f; before that a Claude's came after the empty one): pressed just as the window took a conversation that nobody has spoken in, a Restart's new one comes after the last that somebody did.
  *  ONE THAT HAS A CONVERSATION BY NOW, WHILE THE PAGE THAT WAS PRESSED DID NOT KNOW IT (r19078): that is the one the next comes after, for what was taken from it since is kept under its id; not where it was there before this window (`_begunNot`): no group of the start took that one */
 function startAsNow(s) {
   const as = s && (s._startAs || (standsFor(s) ? startAsRunning(s) : null)); if (!as) return null;
@@ -352,11 +353,11 @@ function lookSays(n, says, { mine = () => true } = {}) {
 }
 
 /** WHAT A PAGE IS TOLD of a window that is nobody, or null → { is: 'asking' | 'other' | 'unknown', named, why, since, was, fresh, late, out } (`other`: its program runs a conversation this window is not; `out`: that one is not
- *  written yet where the one before it is left out, and why (OUT_WHY): no press opens it elsewhere; `unproven`: nor is it the window's once that is written; not while a look waits for that write, a moment: `quiet`) */
+ *  written yet where the one before it is left out, and why (OUT_WHY): no press opens it elsewhere; `unproven`: nor is it the window's once that is written; not while a look waits for that write, a moment: `quiet` · `ran`: it ran in this very window, which let it go for the next one, and was brought back) */
 function standingShown(s, now = Date.now()) {
   const n = nobodyOf(s); if (!n) return null;
   const out = (s._outOwed || []).find((o) => o.id === n.named && !o.quiet) || null;
-  return { ...(out ? { out: out.why, ...(out.full ? { full: out.full } : {}), ...(out.kind === UNPROVEN ? { unproven: true } : {}) } : {}), is: !n.why ? 'asking' : n.named && n.left ? 'other' : 'unknown', named: n.named, why: n.why, since: n.since, was: n.left ? null : n.was, ...(n.fresh ? { fresh: true } : {}), late: now - n.since >= SAID_MS };
+  return { ...(out ? { out: out.why, ...(out.full ? { full: out.full } : {}), ...(out.kind === UNPROVEN ? { unproven: true } : {}) } : {}), is: !n.why ? 'asking' : n.named && n.left ? 'other' : 'unknown', named: n.named, why: n.why, since: n.since, was: n.left ? null : n.was, ...(n.fresh ? { fresh: true } : {}), ...(n.left && (s._letGoThreads || []).includes(n.named) ? { ran: true } : {}), late: now - n.since >= SAID_MS };
 }
 /** …and of one that has let a conversation go, or null → { was, hand }: the last one, and the Task Groups somebody put that one in by hand (`listing` = the groups whose list names a conversation): what the window's
  *  start gave is owed to the next one too, those are not */

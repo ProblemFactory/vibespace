@@ -692,7 +692,7 @@ function codexLaterFile(a, b) {
  *  predicate's own argv read and the held rollout's head: no process's environment.
  *  Row B-9a0f, a program that keeps a lock for each conversation it has open: `lockAt`, that lock file's time on disk (made anew each time
  *  the program takes it: at a beginning, and at each bringing back), and one row more for a lock whose conversation has no file yet:
- *  { silent: true, path: null, kind: null }, `young` in its first moments (a helper's file comes some 60 ms behind its lock). `from`: the conversation that its own head says it was forked from. The locks of
+ *  { silent: true, path: null, kind: null }, `young` in its first moments (a helper's file comes some 60 ms behind its lock, on a computer at rest). Beside such a one the others of that program say when they were last written (`wroteAt`). `from`: the conversation that its own head says it was forked from. The locks of
  *  a home whose conversation files lie elsewhere than this walk looks count for nothing: «no file» would only mean that it is not seen. */
 const HOLDER_HEAD_BYTES = 262144;   // adapters/codex THREAD_META_HEAD_BYTES: the session_meta line carries the instructions
 // F5 (主开发 r11503): A HEAD IS READ ONCE FOR THE LIFE OF ITS HOLDER — a rollout's own head never changes; its kind is kept by its path
@@ -761,9 +761,10 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
         chain.push({ pid: p, start: st.start }); under = st.start; p = st.ppid;
       }
       const who = { pid: Number(pid), start: me.start, boot, chain }, lockOf = (id) => { const l = taken.get(String(id || '').toLowerCase()); return l ? { lockAt: l.at, lockDir: l.dir } : {}; };
-      for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, ...who, ...kindOf(fp, threadId, me.start), ...lockOf(threadId) }); }
-      const spoken = new Set(paths.map((fp) => String(codexThreadIdOf(fp) || '').toLowerCase()));
-      for (const [id, l] of taken) if (!spoken.has(id)) out.push({ path: null, threadId: id, ...who, kind: null, ...lockOf(id), silent: true, ...(Math.abs(Date.now() - l.at) < YOUNG_LOCK_MS ? { young: true } : {}) });
+      const spoken = new Set(paths.map((fp) => String(codexThreadIdOf(fp) || '').toLowerCase())), silent = [...taken].filter(([id]) => !spoken.has(id));
+      const written = (fp) => { if (!silent.length) return {}; try { return { wroteAt: fs.statSync(fp).mtimeMs }; } catch { return {}; } };
+      for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, ...who, ...kindOf(fp, threadId, me.start), ...lockOf(threadId), ...written(fp) }); }
+      for (const [id, l] of silent) out.push({ path: null, threadId: id, ...who, kind: null, ...lockOf(id), silent: true, ...(Math.abs(Date.now() - l.at) < YOUNG_LOCK_MS ? { young: true } : {}) });
     },
   });
   if (listed === false || unknown) return null;   // S3 F1: the process list not read, or one of our own processes' open files not read — NOT KNOWN
@@ -830,9 +831,12 @@ const madeAt = (id) => (V7_ID_RE.test(String(id || '')) ? parseInt(String(id).re
 const BEGUN_MS = 2000;
 /** PURE — THE SAME IN THE WORDS OF THE LAW OF A WINDOW THAT WENT ON (row B-9a0f, step two): what the terminal's own program has in front now, and how that came to stand there, as src/server/window-standing.js farOf hears it from a paired machine for Claude.
  *  The id tells its making; beside the time of its lock that tells one begun there at that moment (some ms apart; BEGUN_MS) from an older one that a person brought back. `at`: when the walk began, by this computer's clock
- *  → { state: 'own', cid, readAt, since, made, firstAt, bornAt, parent, answered, spoke, dir } · { state, readAt }: 'none' (no program, or it holds nothing) · 'unread' (not known now: the next look) · 'no-front' (what it holds never says which one is in front: a version without locks, two
+ *  → { state: 'own', cid, readAt, since, made, firstAt, bornAt, parent, answered, spoke, dir, beside, aside } · { state, readAt }: 'none' (no program, or it holds nothing) · 'unread' (not known now: the next look) · 'no-front' (what it holds never says which one is in front: a version without locks, two
  *  programs side by side, two taken in one moment). `since`: its lock was taken · `made`: 'now' | 'before' | null (an id of another form tells nothing) · `parent`: the one it was forked from · `answered`: it has a file, so somebody has spoken in it; one without a file is an answer too: the
- *  window takes it at the command (主开发 r18828) and waits for its first word · `spoke`: all that the same program has open and that have a file, no helper's among them · `dir`: the folder of its locks, which tells of the next change */
+ *  window takes it at the command (主开发 r18828) and waits for its first word · `spoke`: all that the same program has open and that have a file, no helper's among them · `dir`: the folder of its locks, which tells of the next change
+ *  `beside`: IT HAS NO FILE, AND ONE THAT THAT PROGRAM HAD OPEN BEFORE IT WAS WRITTEN SINCE ITS LOCK WAS TAKEN, so it may be a helper's whose file is late: a person begins no conversation while a turn runs (Codex has /new, /clear and /fork off till it is over: tui slash_command.rs, 0.177.3), and an agent begins a helper only
+ *  in one, whose file has the answer to that very call some ms behind the lock · `aside`: those that a helper or a review runs in, by their own heads, AND WHOSE LOCK IS NEWER than that of the one in front: none of them was ever a conversation of the window, and the program never
+ *  left the one in front for them. (One that a person brings back has a newer lock than whatever ran in between) */
 function frontAnswer(wrapper, holders, { at = Date.now() } = {}) {
   const say = (state) => ({ state, readAt: at });
   if (!Array.isArray(holders)) return say('unread');
@@ -840,7 +844,9 @@ function frontAnswer(wrapper, holders, { at = Date.now() } = {}) {
   if (v.unread) return say('unread');
   if (!r) return say(v.ambiguous || v.threadId ? 'no-front' : 'none');   // (by its open file alone: nothing says when it was taken up)
   const born = madeAt(r.threadId), made = born === null ? null : Math.abs(r.lockAt - born) <= BEGUN_MS ? 'now' : 'before';
-  return { ...say('own'), cid: r.threadId, since: r.lockAt, made, firstAt: made === 'now' ? r.lockAt : born, bornAt: born, parent: r.from || null, answered: r.silent !== true, spoke: v.held.filter((id) => holders.some((h) => h && h.threadId === id && h.path && h.kind === 'primary' && h.pid === r.pid && h.start === r.start)), dir: r.lockDir || null };
+  const its = holders.filter((h) => h && h.pid === r.pid && h.start === r.start);
+  return { ...say('own'), cid: r.threadId, since: r.lockAt, made, firstAt: made === 'now' ? r.lockAt : born, bornAt: born, parent: r.from || null, answered: r.silent !== true, spoke: v.held.filter((id) => its.some((h) => h.threadId === id && h.path && h.kind === 'primary')), dir: r.lockDir || null,
+    beside: r.silent === true && its.some((h) => h.wroteAt > r.lockAt && !(h.lockAt > r.lockAt)), aside: [...new Set(its.filter((h) => (h.kind === 'subagent' || h.kind === 'review') && h.lockAt > r.lockAt).map((h) => h.threadId))] };
 }
 /** B-7e2d (主开发 r14696): THE DEVICE's ANSWER for a terminal conversation it opened — `birth` is the root as the device recorded it at
  *  that open (never a request's), the holders walk is THIS machine's, the judge is ownThreadOf above. Runs in the device's walk child,

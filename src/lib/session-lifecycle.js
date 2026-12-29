@@ -1090,8 +1090,12 @@ export function installSessionLifecycle(App, ctx = {}) {
   async _restartUnspoken(live) {
     const at = this._openStartNow(), r = await this.askStanding(live.webuiId, { anew: true });
     if (r.is === 'nobody') { this._restartId(live, '', { exact: true }); return; }
-    if (r.is !== 'own' || r.unspoken) { this.restartAnew(live.webuiId, { asked: r }); return; }
-    if (r.id) this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: r.id, asked: true, at }); else showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' });   // (somebody has just spoken there, and its id is not known yet)
+    if (r.unspoken && r.is !== 'unread') { this.restartAnew(live.webuiId, { asked: r }); return; }   // (known by a look of now: as the hub held it a moment ago, a first message may be on its way there)
+    if (r.id && !r.unspoken) { this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: r.id, asked: true, at }); return; }   // (somebody has spoken there: also where the look had no answer in time, the hub knows that one)
+    // nobody knows whether something was said there: nothing ends for it
+    if (r.is === 'unread') showToast(t('“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.', { name: live.webuiName || live.name || 'Session' }), { type: 'warn' });
+    else if (r.is === 'gone') showToast(t('VibeSpace does not find this terminal any more, so nothing was started. For a new conversation, press New Session.'), { type: 'warn', duration: 12000 });
+    else showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' });
   },
 
   // RESPAWN AFTER AN UNEXPECTED EXIT (B-f698): the server judged a dead conversation's exit unexpected
