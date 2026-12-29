@@ -22,7 +22,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratchDir, endDaemonsAndWait } from './scratch.mjs';
+import { scratchDir, endDaemonsAndWait, anchored } from './scratch.mjs';
 import { idOf, endIds } from './lib/ends-by-identity.mjs';
 
 const require = createRequire(import.meta.url);
@@ -40,8 +40,6 @@ const kids = [], started = [];
 const endAll = () => { for (const c of kids) if (c.exitCode === null && c.signalCode === null) { try { c.kill('SIGKILL'); } catch { } } try { endIds(started, 'SIGKILL'); } catch { } try { endDaemonsAndWait(T); } catch { } };
 process.on('exit', endAll);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { endAll(); process.exit(128 + os.constants.signals[sig]); });
-
-const anchored = (src, a, b, what) => { if (src.split(a).length !== 2) throw new Error(`ANCHOR GONE: ${what} — move the RED with the product lines`); return src.replace(a, () => b); };
 
 console.log("§1 the record's writer alone, over a disk that takes nothing");
 // the writer as it stood: a mark that was written once is only synced at the next try
