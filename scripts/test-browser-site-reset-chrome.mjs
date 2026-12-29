@@ -30,6 +30,7 @@ import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons
 // preference launches the hidden-window rung once H5's switch is on (OFF in 2.369.200 and 2.369.202 — red on that rung at the 2.369.202 integration; a headed Chrome); this suite's subject is the dialog / loop watch on the
 // rung it was measured on, so it pins headless — the hidden-window rung's own legs are test-browser-display-chrome's (and
 // the watch on it is HELD: see the 2.369.200 engineering log, integration)
+import { handedBrowser, handOn, whoAnswered } from './lib/browser-handed.mjs';   // 主开发 r19255: a browser named from outside, and which one answered
 const HEADLESS_SETTING = (k) => (k === 'browser.noDisplayMode' ? 'headless' : undefined);
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -38,6 +39,7 @@ const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/brow
 const D = require('../src/server/browser-dialogs.js');
 const ST = require('../src/browser-stuck.js');
 
+const HANDED = handedBrowser(), WHO = whoAnswered(HANDED);   // null, and to the letter as before, where none is named
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 1200) : '')); } return !!c; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -111,7 +113,7 @@ async function world(tag, { Dmod = D, ephemeral = true, second = false, noIdlePa
   const W = path.join(ROOT, tag);
   const KH = path.join(W, 'h'), KXD = path.join(W, 'x');
   for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-  driverHome(KH);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
+  handOn(driverHome(KH), HANDED);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
   const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
   const KEY = { eph: 'bk-00005ea1', ctl: 'bk-00005ec1', shared: 'bk-00005ed1', nidl: 'bk-00005e1d' }[tag] || 'bk-00005ef1';
   const live = new Set([KEY]);
@@ -168,6 +170,7 @@ async function world(tag, { Dmod = D, ephemeral = true, second = false, noIdlePa
   // before its close, the record read again — kk.shutdown() alone ends timers only (the browsers survive it)
   const close = async () => {
     try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    WHO.look(held);
     try { const L = world.kk.list(); const ids = new Set([...(L.profiles || []).map((p) => p && p.id), ...(L.leases || []).map((l) => l && l.profileId)].filter(Boolean)); for (const id of ids) await boundedStop(world.kk.stop(id), `the keeper's stop of ${id}`); } catch (e) { console.error(`  the keeper's stop: ${e && e.message}`); }
     try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch { /* read once more */ }
     world.dialogs.shutdown(); world.kk.shutdown(); await new Promise((r) => srv.close(() => r()));
@@ -493,6 +496,7 @@ try {
       await c.close();
     }
   }
+  WHO.say(ok);
   // THE END's OWN VERDICT (B-1279): what the run held, ended by identity — standing after its end: 0, judged
   const E = theEnd(holdWorlds);
   console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);

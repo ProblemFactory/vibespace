@@ -1134,6 +1134,18 @@ console.log(JSON.stringify({ rehomed: !!S.REHOMED, home: os.homedir(), real, bui
     'A SCRIPT THAT IS NOT A SUITE (no test-* / dbg-* name, outside scripts/) with a throwaway home and BOTH names set gets nothing: no door, the PATH as handed, the home untouched — never the tier runner', { j: ns.j, err: ns.err.slice(-300) });
   ok(snapTree(BR_DIR) === SNAP_BR,
     'THE NAMED FOLDER IS ONLY READ (r4974 (2)): after every scene above — placed, quiet, raced, shared, refused, linked — its whole tree is as it was: no file written, renamed, linked or changed in it', { before: SNAP_BR.slice(0, 300), after: snapTree(BR_DIR).slice(0, 300) });
+  // A BROWSER NAMED FROM OUTSIDE, HANDED ON TO A HOME OF THE SUITE'S OWN (主开发 r19255, scripts/lib/browser-handed.mjs), and which one answered. The
+  // placement is the first scene's above; what a run holds and what its processes run are made up here
+  const BN = await import('./lib/browser-handed.mjs'), HK = path.join(DIR, 'handed-on'), HN = path.join(DIR, 'not-handed'); for (const d of [HK, HN]) fs.mkdirSync(d);
+  const took = BN.handedBrowser({ placed: { at: AT_LEFT }, home: BH.left }), byName = BN.handedBrowser({ placed: { at: null, same: true }, home: BH.left }), notNamed = BN.handedBrowser({ placed: null });
+  let noneOfIt = null; try { BN.handedBrowser({ placed: { at: null, why: 'a word of the door' }, home: BH.none }); } catch (e) { noneOfIt = e.message; }
+  BN.handOn(HK, took); BN.handOn(HN, notNamed); const picks = SM.driverCachedChrome(path.join(HK, '.agent-browser', 'browsers'));
+  ok(took.build === 'chrome-151.0.7922.34' && took.runs === realOf(BR) && JSON.stringify(byName) === JSON.stringify(took) && !!picks && realOf(picks) === realOf(took.program) && notNamed === null && fs.readdirSync(HN).length === 0 && /VS_AGENT_BROWSER_BROWSERS names a browser, and this run has none of it \(a word of the door\)/.test(noneOfIt || ''),
+    'a browser named from outside, handed on to another home: the driver finds the named build there; none named: no file is made; named and not there: refused by name', { took, picks, notNamed, noneOfIt });
+  const held = (...files) => ({ standing: () => files.map((f, i) => ({ pid: i + 2, starttime: String(i), f })) }), legs = (given, h) => { const out = [], who = BN.whoAnswered(given, { exeOf: (pid) => h.standing()[pid - 2].f }); who.look(h); who.say((c, words, more) => out.push([c, words, more])); return out; };
+  const kernel = legs(took, held('/opt/agent-browser', took.runs, took.runs, '/opt/chrome_crashpad_handler')), other = legs(took, held(took.runs, '/opt/google/chrome/chrome')), nobody = legs(took, held('/opt/agent-browser')), quiet = legs(null, { standing: () => { throw new Error('asked'); } });
+  ok(kernel.length === 1 && kernel[0][0] === true && kernel[0][1].includes('chrome-151.0.7922.34') && kernel[0][2].seen === 2 && quiet.length === 0, 'the one leg: every browser process the run held ran the named build; none named: no leg, and nothing is asked', { kernel, quiet });
+  ok(other.length === 1 && other[0][0] === false && other[0][2].others.join() === '/opt/google/chrome/chrome' && nobody.length === 1 && nobody[0][0] === false, 'RED (the Chrome of the PATH answered for one of them; no browser was held at all)', { other, nobody });
   // DOOR (a) (r4974 (1)): scratch.mjs driverHome writes a home's driver line — the quiet set through driverArgs (DRIVER_NAMES among it)
   // beside the keys handed — and refuses a home under no temp root by name, nothing written there
   const DHH = path.join(DIR, 'dh-home'); SM.driverHome(DHH, { config: { headed: false }, args: ['--no-sandbox'] });

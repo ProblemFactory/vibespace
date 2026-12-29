@@ -34,6 +34,7 @@ import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process
 import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, SESSION_NAMES, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { agentdBundle } from './agentd-bundle.mjs';
 import { checker } from './lib/check.mjs';
+import { handedBrowser, handOn, whoAnswered } from './lib/browser-handed.mjs';   // 主开发 r19255: a browser named from outside, and which one answered
 const require = createRequire(import.meta.url);
 const Ff = require('../src/browser-facts.js');
 const MED = require('../src/server/cdp-mediator.js');
@@ -42,6 +43,7 @@ const BA = require('../src/server/browser-access.js');
 const { WebSocket } = require('ws');
 
 const { ok, report } = checker();
+const HANDED = handedBrowser(), WHO = whoAnswered(HANDED);   // null, and to the letter as before, where none is named
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CAP_MS = 6 * 60000, TRIALS = 4, BIND_MS = 35000, SLOW_MS = 5000, FAULT_MS = 20000, ANSWER_BOUND_MS = 15000;
 const T0 = Date.now(), left = () => CAP_MS - (Date.now() - T0);
@@ -81,7 +83,7 @@ const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m);
 const ROAD = nameRoad(held, "each conversation's detach and the keeper's stop of the shared profile; each world's own driver close");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const WORLDS = [];
 let holdChrome = () => { }, holdWorlds = () => { }, holdKeeper = () => { };
-const holdNow = () => { for (const f of [holdChrome, holdWorlds, holdKeeper]) { try { f(); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } } };
+const holdNow = () => { for (const f of [holdChrome, holdWorlds, holdKeeper]) { try { f(); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } } WHO.look(held); };
 let current = null;   // the DeviceManager the stand-in registry answers (null = the machine is offline)
 let chromeProc = null;   // the suite's ONE Chrome, ended by its held handle (the root's sweep below is the net)
 let endDone = null;
@@ -102,7 +104,7 @@ const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_EN
 let ver = null;
 try { const h0 = path.join(ROOT, 'v'); fs.mkdirSync(h0, { mode: 0o700 }); ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: { ...BASE_ENV, HOME: h0, TMPDIR: h0 } }).trim() : null; } catch { ver = null; }
 if (!ver) skipWhole(`${DRIVER.skip} no real agent-browser resolves on PATH past the shim (the tree's real-driver fence, src/browser-facts.js binaryResolver — the driver's door: ${DRIVER.env}; PATH=${BASE_ENV.PATH || ''})`);
-const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+const CHROME = HANDED ? HANDED.program : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) skipWhole('no Chrome on this machine');
 console.log(`agent-browser: ${REAL_AB} (${ver}) · Chrome ${CHROME} · root ${ROOT} · sessions under ${NS} · ≤ ${TRIALS} trials, capped at ${CAP_MS / 60000} min`);
 
@@ -130,7 +132,7 @@ const { DeviceManager } = require('../src/agentd/client.js');
 // root (its ~/.agent-browser) — handed to its daemon at the FIRST dial only, then this process's own PATH / HOME are put back (a later
 // leg never inherits them; a re-dial joins the running daemon, it spawns none)
 const DEVICE_HOME = path.join(ROOT, 'device-home'); fs.mkdirSync(DEVICE_HOME, { recursive: true, mode: 0o700 });
-driverHome(DEVICE_HOME);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch (the device's browser-serve starts the driver here)
+handOn(driverHome(DEVICE_HOME), HANDED);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch (the device's browser-serve starts the driver here)
 // B-1279 (主开发 r8537 F4 / F5): at its birth the device agent (src/agentd/client.js daemonEnv(process.env)) is handed none of the
 // session's seven names (its bus, displays, temp folder) and a runtime folder of the run's own, in the short socket root: its driver's
 // sockets lie under the run's roots, where the driver's own answer about them is taken — and they stay within the driver's 103 bytes
@@ -275,7 +277,7 @@ ok(left1.code !== 0 && left1.code !== 'timeout' && left1.ms <= ANSWER_BOUND_MS +
 const K = require('../src/server/browser-keeper.js');
 const LIMITS = require('../src/keeper-limits.js');
 const KHOME = path.join(ROOT, 'khome'); fs.mkdirSync(KHOME, { recursive: true, mode: 0o700 });
-driverHome(KHOME);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
+handOn(driverHome(KHOME), HANDED);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
 const k = K.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(ROOT, 'kdata'), homeDir: KHOME, env: () => ({ PATH: `${path.dirname(REAL_AB)}:${BASE_ENV.PATH || ''}`, HOME: KHOME }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { },
   getTelemetry: () => null, liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log: { log() { }, warn() { }, error() { } }, tickMs: 3600e3, install: false, access, hostKnown: (h) => access.hostKnown(h), mediator: med });
 const KA = 'bk-0000a7a1', KB = 'bk-0000b7b1';
@@ -322,6 +324,7 @@ for (const w of WORLDS) { const r = await drive(w, ['close'], 20000); if (r.code
 try { srv.close(); } catch { /* */ }
 try { med.shutdown(); } catch { /* */ }
 try { access.shutdown && access.shutdown(); } catch { /* */ }
+WHO.say(ok);
 endDone = endAll();
 console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (its Chrome, the worlds' and the keeper's road's daemons with their trees; ${endDone.ended.hard.length} by the hard signal); the device agent's daemon ended on its own root — ${endDone.v.line}`);
 const vj = verdictJudged(endDone.v, { ranDriver: !!REAL_AB && !!ver });   // B-1279 (主开发 r8537): nothing named while the real driver ran is red

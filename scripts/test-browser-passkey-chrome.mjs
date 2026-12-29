@@ -38,6 +38,7 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)/(4)): the one scrub; the run's own table
+import { handedBrowser, handOn, whoAnswered } from './lib/browser-handed.mjs';   // 主开发 r19255: a browser named from outside, and which one answered
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -46,6 +47,7 @@ const D = require('../src/server/browser-dialogs.js');
 const PK = require('../src/browser-passkey.js');
 const AB_ROW = require('../src/browser-verbs.js').AGENT_BROWSER_CLI, { driverAtLeast: abAtLeast } = require('../src/browser-attach.js');   // the tree's ONE driver version row, never a version typed here (r2876)
 
+const HANDED = handedBrowser(), WHO = whoAnswered(HANDED);   // null, and to the letter as before, where none is named
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 900) : '')); } return !!c; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -107,7 +109,7 @@ const REARM_FORGE = `(() => { window.__pkSeen = []; window.__pkCalled = {}; wind
 async function storeLegs() {
   const PSx = require('../src/browser-passkey-store.js');
   const WSI = require('ws').WebSocket;
-  const CHROME = '/opt/google/chrome/chrome';
+  const CHROME = HANDED ? HANDED.program : '/opt/google/chrome/chrome';
   if (!fs.existsSync(CHROME) || !fs.existsSync('/usr/bin/Xvfb')) return skip('passkey store legs: no Google Chrome / Xvfb');
   const S = path.join(ROOT, 'pkstore'); for (const d of ['home', 'prof', 'mut/src/server']) fs.mkdirSync(path.join(S, d), { recursive: true });
   const disp = ':' + (47400 + (process.pid % 500));
@@ -122,6 +124,7 @@ window.signin=(cond)=>navigator.credentials.get({publicKey:{challenge:ch(),rpId:
   await new Promise((r) => pg.listen(0, '127.0.0.1', r)); const PAGE = `http://localhost:${pg.address().port}/`;
   const ch = launchChrome(CHROME, [...CHROME_QUIET, `--user-data-dir=${path.join(S, 'prof')}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-gpu', 'about:blank'], { env: { ...BASE_ENV, DISPLAY: disp, HOME: path.join(S, 'home') }, stdio: 'ignore', detached: true }); kids.push(ch); await waitPortFile(path.join(S, 'prof'), { child: ch, polls: 60 });
   holdKid(ch, 'the store legs\' own Chrome');   // B-1279 (主开发 r8939 (7)): by its handle
+  WHO.look(held);
   const portFile = path.join(S, 'prof', 'DevToolsActivePort');
   const pf = await until(() => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').split('\n').length >= 2 && fs.readFileSync(portFile, 'utf8'), 15000);
   const end = () => { for (const k of kids) endChild(k, 'SIGKILL', { group: true }); try { pg.close(); } catch { } }; // its own spawns, by the handle
@@ -659,6 +662,7 @@ async function world(tag, { Dmod = D } = {}) {
   const KH = path.join(W, 'h'), KXD = path.join(W, 'x');
   for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   fs.writeFileSync(path.join(KH, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs() }), { mode: 0o600 });   // B-8695: the driver's own Chrome resolves no name off the box (scratch.mjs DRIVER_NAMES; the product carries a person's config `args`)
+  handOn(KH, HANDED);
   const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
   const KEY = tag === 'ctl' ? 'bk-0000c7a1' : 'bk-0000d7a1';
   const live = new Set([KEY]);
@@ -707,6 +711,7 @@ async function world(tag, { Dmod = D } = {}) {
   // its close, the record read again — kk.shutdown() alone ends timers only (the browsers survive it)
   const close = async () => {
     try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    WHO.look(held);
     try { for (const p of kk.list().profiles) await boundedStop(kk.stop(p.id), `the keeper's stop of ${p.id}`); } catch (e) { console.error(`  the keeper's stop: ${e && e.message}`); }
     try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch { /* read once more */ }
     dialogs.shutdown(); kk.shutdown(); await new Promise((r) => srv.close(() => r()));
@@ -1437,5 +1442,6 @@ try {
     say('B-23e3 THE RACE RED «the release: dropped at the bound» — RETIRED BY NAME (主开发 r10976): rows 2917 and 2918 are the release\'s own reading of that road on a real Chrome; its law is judged over the stand-in world (test-browser-passkey-first-doc)');
   }
 } catch (e) { ok(false, 'the suite threw', String(e && e.stack)); }
+WHO.say(ok);
 sayEnd(theEnd(holdWorlds));
 done();
