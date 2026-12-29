@@ -304,7 +304,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   }
   function back(id, s) {
     const n = W.nobodyOf(s), k = of(s), was = n.was; untell(id, s);
-    const ids = W.idFields(s, was); Object.assign(s, ids); s._nobody = null;
+    const ids = LC().idFields(s, was); Object.assign(s, ids); s._nobody = null;
     require('./sent-record.js').adoptFor(s);   // (told that the id was let go, it is told that it is back)
     const patch = { ...ids, nobody: null };
     if (n.left) {

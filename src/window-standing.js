@@ -51,8 +51,7 @@ const WHY = Object.freeze(['held', 'older', 'branch', 'no-answer', 'no-file', 'n
 const i18nKey = (k) => k;
 
 const heldIdOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;
-/** THE TWO FIELDS OF A WINDOW'S CONVERSATION, and its record's: a Claude's id stands in both, another program's in the general one alone */
-const idFields = (s, cid) => ({ claudeSessionId: (s.backend || 'claude') === 'claude' ? cid : null, backendSessionId: cid });
+
 /** WHICH CONVERSATION A CHAT ENDS IN THAT IS NOBODY for the moment (`why`: left-out, longer than some ms where the vault is locked): the one its own clear's line named, which its program ran last and which can be opened again like any other. So what waited there, and
  *  the box of this run, are that one's. null: a terminal, for what a hook named is no proof, and a window that holds one */
 const endsIn = (s) => (saysFor(s) && !heldIdOf(s) && (nobodyOf(s) || {}).named) || null;
@@ -361,4 +360,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { idFields, sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, anewRefusal, typedBack, listsBack, madeByCodex, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, byRecord, byLocks, holdsOpen, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, heldInWindow, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, anewRefusal, typedBack, listsBack, madeByCodex, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, byRecord, byLocks, holdsOpen, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, heldInWindow, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };

@@ -52,6 +52,8 @@ const { wentOnIn } = require('./window-conversation.js');   // row B-8c35: hande
 const { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid } = require('./claude-lock-rule.js');
 
 const claudeRun = (session) => !!session && (session.backend || 'claude') === 'claude';
+/** THE TWO FIELDS OF A WINDOW'S CONVERSATION, and its record's, as `cid` stands in them: a Claude's id in both, another program's in the general one alone */
+const idFields = (session, cid) => ({ claudeSessionId: claudeRun(session) ? cid : null, backendSessionId: cid });
 /** a Claude conversation on this computer: the one whose lock and transcript this machine reads */
 const localClaude = (session) => claudeRun(session) && !session.host;
 /** …and its terminal on another machine, which nobody asks: whose conversation it shows is never told here (its id carries no time, its transcript lies there), so nothing its start picked is saved with one (conversation-ops settlePicks). While a paired machine's agent is asked it is not so (row B-8656:
@@ -393,7 +395,7 @@ async function lookAtLocks(sessions, { sessionsDir, sidecarOf, readPpid, procSta
 }
 
 module.exports = {
-  neverTold, claudeRun, lookAtLocks, wentOnIn,
+  neverTold, claudeRun, idFields, lookAtLocks, wentOnIn,
   lockCaptureWanted, claimedLockIds, pickClaudeLock, wrapperDepthOf, readClaudeLocks, wrapperPidOf,
   lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, startGroupsCounted, startBeganThen, transcriptBegan, forkWaitingOn, waitingForkOf, memberNameOf, ownsItsId,
   forkSourceOf, restoredForkSource,

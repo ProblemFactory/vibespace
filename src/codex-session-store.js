@@ -182,7 +182,7 @@ const BELLS = new WeakMap();   // session → ring(word)
 /** something rang for that window (`word`: somebody speaks there, so its file is on its way) → a promise, kept once it has its conversation or three looks were made, or null: nobody waits for its first id */
 function ringCodex(session, word = true, at = null) { const ring = session && BELLS.get(session); return ring ? ring(word, at) : null; }   // (`at`: the moment of a change that rings for several windows. One walk begun since then answers them all)
 /** is there nothing to bring back in it: its program is there and nobody has spoken yet, neither in its first conversation (which has no id here before that) nor in the one it went on to (`_nextWaits`: that one has its id at the command, and Codex writes its file at the first message)? */
-const restsCodex = (session) => !!session && (session._codexRests === true ? !session.backendSessionId && !session.claudeSessionId : session._nextWaits === true && session.backend === 'codex' && session.mode === 'terminal' && !session.host);
+const restsCodex = (session) => !!session && (session._codexRests === true ? !session.backendSessionId && !session.claudeSessionId : session._nextWaits === true && require('./window-reach.js').byLocks(session));
 /** …from its first id on another bell stands for it (src/server/codex-here.js, on this hub's own computer) */
 const bellOf = (session, ring) => { BELLS.set(session, ring); };
 /** the window is closed: it waits for nothing any more, and no folder is watched for it. `mine`: the wait for its first id is over; where the other bell stands by then, that one goes on, and so does its watch */
