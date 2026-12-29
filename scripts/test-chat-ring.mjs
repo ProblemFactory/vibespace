@@ -122,6 +122,14 @@ const OLDBOUND = require(M.write('src/chat-ring.js', anchored(CR_SRC, "const OWE
   ok(drawOf(app).bubble, 'an appender\'s trim (the person\'s next send past the bound) carries the held message too');
 }
 
+{ // row B-e4c4: a message handed over goes along at a clear, and nobody has said yet what became of it: the word that names it settles nothing
+  const ring = lines(20000) + copy(M2) + '\n' + handover(M2, 'handed') + '\n' + handover(M2, 'along') + '\n', red = require(M.write('src/chat-ring.js', anchored(CR_SRC, "  if (r.type === 'input_handover' && r.state === 'along') return null;", '', 'along-settles'), 'along-settles'));
+  const kept = drawOf(streamThrough(ring, 900000, trimOne(CR)).ring, M2), lost = drawOf(streamThrough(ring, 900000, trimOne(red)).ring, M2);
+  ok(kept.bubble && kept.words && !lost.bubble, 'a message that went along at a clear is owed still: carried over a trim · RED (that word taken for its last one): gone', { kept, lost });
+  const gone = [copy(M2), handover(M2, 'handed')].map((l) => JSON.parse(l)), since = [JSON.parse(handover(M2, 'along'))];   // …and the list drawn from the clear on (src/window-conversation.js sinceCleared): it takes over what is owed, by the same rule
+  ok(CR.owedIn(gone, since).join() === '0,1' && red.owedIn(gone, since).join() === '', '…and a list that is drawn from that clear on has its card · RED: no card, and the agent has the message', [CR.owedIn(gone, since), red.owedIn(gone, since)]);
+}
+
 say('② THE NEXT TRIM IS FAR — 2 MB of stream with a 260 000-char record held: the trims counted');
 WD.section('②');
 const FORGETS = require(M.write('src/chat-ring.js', anchored(CR_SRC, "  if (s.length <= max + Math.max(0, owedChars)) return", "  if (s.length <= max) return", 'forgets'), 'forgets'));   // MUTANT: the trigger forgets what it carried

@@ -19,7 +19,8 @@
  *    bytes of any more (it is no longer kept) stays behind — the answer counts those and the page says so.
  *  - A PICTURE THAT COULD NOT BE READ AS THE CARD WAS DRAWN (row B-3a40, 主开发 r18376) is looked at once more before anything is sent; can it not be
  *    read then either, nothing is sent and the answer says so (`picture-unread`): never without it, as if it were gone. An attach looks again too.
- *  - NEITHER ACT ON A CARD ABOVE THE LINE OF A CLEAR (`before-clear`): it is the conversation's before, whose own record has it; this wrapper has none.
+ *  - NEITHER ACT ON A CARD ABOVE THE LINE OF A CLEAR (`before-clear`): it is the conversation's before, whose own record has it; this wrapper has none. But for one that went along
+ *    at that clear (row B-e4c4): the wrapper says which, and has its record.
  */
 const HANDED = require('../handed-records.js');
 const PENDING = new WeakMap();   // conversation → Map(old msgId → the act count when the press went out)

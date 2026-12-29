@@ -114,6 +114,10 @@ ok(pr.join() === 'resend,dismiss', 'RED: a copy of the rule that says yes to any
 const lt = draw(Real, LIVE, msgOf('undelivered', LATE)), ab = draw(Real, LIVE, { ...msgOf('undelivered'), beforeClear: true });
 ok(lt.acts.join() === 'resend,dismiss' && lt.title === T.live && /The picture could not be read just now/.test(lt.text) && !/Picture no longer kept/.test(lt.text) && /Picture no longer kept/.test(p.text), 'a picture that could not be read just now: the card says so and Send again is offered; one that is no longer kept says that', { lt, p });
 ok(ab.acts.length === 0, 'a card above the line of a clear is the conversation\'s before: neither act', ab);
+{ // row B-e4c4: …but for one that went along with the program at that clear: its record is with the conversation that runs now
+  const above = { beforeClear: true, wentAlong: true }, un = draw(Real, LIVE, { ...msgOf('unconfirmed'), ...above }), no = draw(Real, LIVE, { ...msgOf('undelivered'), ...above }), st = draw(Real, STOPPED, { ...msgOf('unconfirmed'), ...above });
+  ok(un.acts.join() === 'dismiss' && no.acts.join() === 'resend,dismiss' && st.acts.length === 0 && st.title === draw(Real, STOPPED, msgOf('unconfirmed')).title, 'one that went along at the clear is offered what any card is, and says the same words in a stopped view', { un, no, st });
+}
 console.log('② LIVE, an agent started before the update');
 const o = draw(Real, OLD, msgOf('undelivered'));
 ok(o.acts.length === 0 && o.title === T.old && o.enabled, `no act; the words of before («${o.title}»); the chip still shows its words on a press`, o);

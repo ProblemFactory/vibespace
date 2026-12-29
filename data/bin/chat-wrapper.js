@@ -476,6 +476,7 @@ function noteConvId(id, { cleared = false } = {}) {
  *  there. What a file did not take is tried again at every later write and at this wrapper's end. */
 const passedBy = (d) => d.said && d.passed === true;   // a marked one that a later message has overtaken never came, as that program's order tells: it is no more on its way, and stays with the conversation it was sent in, whose window offers «Dismiss»
 const onTheirWay = () => new Set([...startingCopies.map((msgId) => ({ msgId })), ...handed, ...promptQueue, writingJump, jumpAwait, jumpAct && jumpAct.entry, jumpRestart && jumpRestart.entry].filter(Boolean).map((x) => x.msgId).concat([...doubts.values()].filter((d) => !passedBy(d)).map((d) => d.id)));
+let alongOwed = null;   // B-e4c4: who went along at a clear, by name. It is said right behind the line that says the clear (processLine)
 function leaveRecords(next) {
   const left = recordsName(), from = picturesDirOf(left), to = picturesDirOf(next), going = onTheirWay(), along = [];
   handedDue = false;   // what a Stop still owed the one that is left goes with this write of its file
@@ -495,6 +496,7 @@ function leaveRecords(next) {
   }
   writeRecords(told);
   for (const d of [...doubts.values()]) if (passedBy(d)) { doubts.delete(d.id); settleCopies([d.id]); }   // its record has all of it; a copy left open would be laid at the buffer's end again, in the next conversation
+  alongOwed = [...going].filter((id) => id && homeOf(id) === recordsName() && !FINISHED.has((HR.get(id) || {}).state));   // (not one that stands with the conversation before: this one has no record to end)
 }
 const cliNow = () => (!OFFSET_MODE && meta.childPid ? { pid: Number(meta.childPid), start: String(meta.childStart || ''), boot: String(meta.childBoot || '') } : null);
 /** The copy as the record keeps it: its kept long text RESOLVED inline (it goes with this wrapper's folder at the exit), each picture by the name of
@@ -3091,6 +3093,7 @@ function processLine(line) {
   if (JOURNAL) JOURNAL.add(line + '\n');   // B-cd4b: EVERY line the CLI says is in the file before it is said (a permission ask among them)
   if (msg && (msg.type === 'result' || (msg.type === 'system' && (msg.subtype === 'init' || msg.subtype === 'session_state_changed' || msg.subtype === 'compact_boundary')))) durable();
   say(line);
+  if (alongOwed) { const ids = alongOwed; alongOwed = null; if (ids.length) record('input_handover', { state: 'along', msg_ids: ids }); }
   // …and only THEN the next held frame: the turn end is on the wire before the queue that follows it (not while the CLI
   // still owes a turn for frames handed to the one that just ended — drainPromptQueue waits for that turn)
   if (turnEnded) drainPromptQueue();

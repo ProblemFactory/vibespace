@@ -43,7 +43,7 @@ export function installChatCleared(ChatView) {
      *  what it knew of the other one's file goes, by the road of a window whose list is another one: its whole answer, laid where the reader stands */
     _clearedHere(msg) {
       const p = msg.content[0].params || {};
-      for (const m of this._messages) { if (m.id === msg.id) break; m.beforeClear = true; m.srcLine = null; }
+      for (const m of this._messages) { if (m.id === msg.id) break; m.beforeClear = true; m.wentAlong = false; m.srcLine = null; }
       this._clearedIs(p.id, p.of);
       this._clearedAway([msg]);
       if (this._readOnly) return;

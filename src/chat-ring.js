@@ -68,6 +68,7 @@ const itemsOf = (r) => (Array.isArray(r.items) ? r.items : []);
 function wordsOf(r) {
   if (!r) return null;
   if (r.type === 'queue_changed') return { queue: idsOf(itemsOf(r).map((it) => it && it.msgId)) };
+  if (r.type === 'input_handover' && r.state === 'along') return null;   // (B-e4c4: it went along at a clear; what becomes of it is still to be said)
   if (r.type === 'input_handover') return { ids: idsOf(r.msg_ids), state: r.state === 'handed' ? 'handed' : 'settled' };
   if (r.type === 'queue_dropped') return { ids: [...idsOf(r.keptIds), ...idsOf(r.landedIds), ...idsOf(itemsOf(r).map((it) => it && it.msgId))], state: 'settled' };
   return null;

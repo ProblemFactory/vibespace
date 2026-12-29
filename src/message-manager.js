@@ -1571,6 +1571,7 @@ class MessageManager extends MessageWindow {
   _leaveBehind(line) {
     for (const m of line ? this.messages.slice(0, this.messages.indexOf(line)) : this.messages.filter((x) => !this._afloat.includes(x))) { m.beforeClear = true; if (Number.isFinite(m.srcLine)) m.srcLine = null; }
     if (this._leftRows) this._leftRows.leaveBehind();   // …and each card that left the list, or stood above its begin
+    for (const m of this.messages) if (m.wentAlong) m.wentAlong = false;   // …at an earlier clear: who goes along at this one is said anew (_wentAlong)
     this.recordsFromStart = true; this.olderDues = null; this.artifactSlab = null;
     this._fedUuids = null; this._tipUuid = null; this._tipTurnUuid = null; this._goalState = null; this._harnessTasks = null; this._pendingTaskCreates = null;
     this._cost = costBegins(this._cost); this._costSeek = null;
@@ -2550,6 +2551,7 @@ class MessageManager extends MessageWindow {
    *  window `_processQueueDropped`); a 'kept' state here is still read (a record of an earlier build). No bubble ⇒ nothing to mark:
    *  the frame reached the agent, which is never a silence worth a card. */
   _processInputHandover(raw, emit) {
+    if (raw.state === 'along') { this._wentAlong(raw.msg_ids, emit); return; }
     // B-fcd6 (r5807's third law): a frame a Stop KEPT, read with a later request the model answered (`via: 'after-stop'`) — «read»,
     // where «kept» drew it; never sent again (nothing re-sends it: it is in the CLI's conversation)
     const state = raw.state === 'landed' && raw.via === 'after-stop' ? 'read' : { handed: 'handed', landed: 'steered', 'own-turn': null, kept: 'kept', undelivered: 'undelivered', unconfirmed: 'unconfirmed', resent: 'resent', dismissed: 'dismissed' }[raw.state];
@@ -2565,6 +2567,17 @@ class MessageManager extends MessageWindow {
       if (c && !c.ran && state !== 'resent' && state !== 'dismissed') c.ran = ++this._handOrder;   // unit 3: the person's two acts write nothing to the CLI
       this._stampQueueChip(msgId, state, emit, raw.via === 'link' ? 'link' : null);
       if (raw.via === 'successor' || raw.via === 'exit') this._webuiCopies.delete(String(msgId));   // B-5a4d's root: a settle at the CLI's exit (or a next wrapper's) is the frame's last word
+    }
+  }
+
+  /** …AND WHICH OF THEM WENT ALONG AT A CLEAR (row B-e4c4; the wrapper's leaveRecords says it right behind the clear's own line): their cards stand above that line, and their records with the conversation that runs now. So «Send again» and «Dismiss» work
+   *  there, and are offered (`wentAlong`: src/lib/undelivered-acts.js, undeliveredOf). In all else such a card is the conversation's before, as each above the line (`beforeClear`): no rewind, no fork, no search of the new one begins at it */
+  _wentAlong(ids, emit) {
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const msg = this.messageIndex.get(this.userMessageIds.get(String(id)));
+      if (!msg || msg.beforeClear !== true) continue;
+      msg.wentAlong = true;
+      if (emit) this._emit({ op: 'edit', id: msg.id, fields: { queueState: msg.queueState || null, wentAlong: true } });
     }
   }
 
@@ -2692,14 +2705,14 @@ class MessageManager extends MessageWindow {
 
   /** unit 3: the door's ONE read of a bubble (src/server/undelivered-door.js) — its chip state and its words → null | { state, words,
    *  pictures } (words: its text blocks joined; pictures: how many other blocks it carries; the bytes of those its card still has: picturesOf;
-   *  before: it stands above the line of a clear, so it is another conversation's, row B-3a40). */
+   *  before: it stands above the line of a clear, so it is another conversation's, row B-3a40, unless it went along, row B-e4c4). */
   undeliveredOf(msgId) {
     const id = this.userMessageIds.get(String(msgId || ''));
     const msg = id ? this.messageIndex.get(id) : null;
     if (!msg || msg.role !== 'user') return null;
     const blocks = Array.isArray(msg.content) ? msg.content : [{ type: 'text', text: String(msg.content || '') }];
     const words = blocks.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n\n');
-    return { state: msg.queueState || null, words, pictures: blocks.filter((b) => b && b.type !== 'text').length, before: msg.beforeClear === true, acts: this._acts ? this._acts.get(String(msgId)) || 0 : 0 };
+    return { state: msg.queueState || null, words, pictures: blocks.filter((b) => b && b.type !== 'text').length, before: msg.beforeClear === true && msg.wentAlong !== true, acts: this._acts ? this._acts.get(String(msgId)) || 0 : 0 };
   }
   /** row B-3a40: the cards with a picture that could not be read as they were drawn, by the id of their send. None above the line of a clear: its record is the conversation's before, and this one's silence says nothing of it */
   latePictures() { return [...this._latePics].filter((k) => this.messageIndex.get(this.userMessageIds.get(k))?.beforeClear !== true); }

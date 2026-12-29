@@ -8,7 +8,8 @@
  *     message has something that can go: words, or a picture its card still has (a picture alone that is no longer kept: Dismiss alone —
  *     never a button the hub must refuse; one that could not be READ just now, `late`, can go: the press reads it again); Dismiss on both states
  *   · a live view whose agent has not said yet what it serves (`starting`: it began a moment ago) → { starting: true }: no act, and words that name no road; its word comes by itself (row B-4f35)
- *   · a card above the line of a chat that was cleared (`beforeClear`, row B-3a40) → null: it is the conversation's before, whose own window offers them
+ *   · a card above the line of a chat that was cleared (`beforeClear`, row B-3a40) → null: it is the conversation's before, whose own window offers them. One that went along with the program at that clear
+ *     (`wentAlong`, row B-e4c4: the wrapper names it) has its record with the conversation that runs now: as any other card
  *   · anything else (an agent started before the update, a disconnected view, another state) → null: no act, the words of before */
 function canGo(msg) {
   const c = msg && msg.content;
@@ -17,7 +18,7 @@ function canGo(msg) {
 }
 export function undeliveredActsFor(msg, { readOnly = false, live = false, advertised = false, act = null, noDoor = false, starting = false } = {}) {
   const st = msg && msg.queueState;
-  if ((st !== 'undelivered' && st !== 'unconfirmed') || !msg.webuiMsgId || msg.beforeClear === true) return null;
+  if ((st !== 'undelivered' && st !== 'unconfirmed') || !msg.webuiMsgId || (msg.beforeClear === true && msg.wentAlong !== true)) return null;
   if (readOnly) return noDoor ? { stopped: true, noDoor: true } : { stopped: true };
   if (live && starting) return { starting: true };
   if (!live || !advertised || typeof act !== 'function') return null;

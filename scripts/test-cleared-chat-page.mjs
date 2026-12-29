@@ -104,6 +104,7 @@ console.log('— ③ the line comes live');
   ok(marks(w) === 'xxxxxxxxxx..' && w.v._messages.slice(0, 10).every((m) => m.srcLine === null), 'what stands above it is marked as the conversation\'s before, and names no place in this one\'s file; the line and what follows are not', { marks: marks(w) });
   ok(w.spec.backendSessionId === NOW && w.spec.sessionKey === `claude:${NOW}` && J(w.seenBy.bar) === '["begins anew"]', 'the window is the new conversation\'s, and its bar begins anew: no goal, no context and no cost of the one before', { spec: w.spec, bar: w.seenBy.bar });
   ok(w.seenBy.anew === 1 && w.v._seqPoisoned === true && w.v._listOther === true, 'it is drawn anew once, by the road of a window whose list is another one', { anew: w.seenBy.anew });
+  { const was = windowed(View); was.v._messages[2].wentAlong = true; await was.comes(lineOf()); ok(was.v._messages[2].wentAlong === false && was.v._messages[2].beforeClear === true, 'one that went along at an earlier clear is not taken for one that goes along at this one (the hub says who does)', was.v._messages[2]); }
   const again = await w.comes(lineOf()); ok(again.seenBy.anew === 1 && again.seenBy.bar.length === 1, 'the same line sent once more does nothing', { anew: again.seenBy.anew, bar: again.seenBy.bar });
   // the page was away (asleep, no connection) as the line came: it is handed the list of now, whole
   const away = async (Of) => {
