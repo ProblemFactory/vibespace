@@ -198,6 +198,12 @@ const opencodeServe = opencodeServeModule.install({
   command: () => ACP_COMMANDS.opencode || null,
   versionOf: (cmd) => require('./program-version.js').lineOf('opencode', cmd, { PATH: cliCmds.spawnPath('opencode') || '' }),
   env: () => require('../ws-handler').agentEnv(),
+  // OPENCODE 2's OWN READER (主开发 r19496): one bounded process of ours a question, begun by the starter, in the empty folder of the service
+  two: require('../opencode-two.js').readerBy(async ([what, ...args]) => {
+    const T = require('../opencode-two.js'), { childStarter, execFileVia } = require('./child-starter.js'), { dir } = await opencodeServeModule.ensureServeCwd(path.join(rootDir, 'data'));
+    const r = await execFileVia(childStarter())(process.execPath, [path.join(__dirname, 'opencode-two-child.js'), ACP_COMMANDS.opencode || '', what, ...args], { timeout: { list: T.LIST_MS, read: T.READ_MS, fork: T.FORK_MS }[what] + 5000, maxBuffer: T.READ_MAX * 2, envAdd: { PATH: cliCmds.spawnPath('opencode') || process.env.PATH || '' }, cwd: dir });
+    if (r.err) throw r.err; return r.stdout;
+  }),
   log: console,
   stopOnExit: true,
   autostart: opencodeServeAutostart,
@@ -250,6 +256,7 @@ const opencodeServe = opencodeServeModule.install({
   // the runaway/park state is a USER-VISIBLE fact, not just telemetry: push it
   // the moment it changes so open clients show it without a reload
   onState: (st) => {
+    if (st.otherStands && st.autostart && !capsOf('opencode').fork) { setVerifiedCap('opencode', 'fork', true); try { broadcast?.({ type: 'harness-caps-updated', backend: 'opencode', caps: { fork: true } }); } catch { } }   // OpenCode 2 forks by its own protocol (主开发 r19496): nothing of a service is probed for it
     const reason = storeFailureReason(harnessOf('opencode'), st);
     // the READINESS transition matters too (the first-use prompt waits for
     // "starting → running"), so the dedupe key carries it — a bare reason

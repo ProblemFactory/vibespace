@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// OPENCODE 2 AND THE BACKGROUND SERVICE (主开发 r19496): `opencode serve` of version 2 is another program, so it is asked its version and never started as the service: no crash, no «starting…», no park. One sentence says so, in the page's language, at the card,
-// at the list, and at every act that needs the service.
-//   ① the number and the sentence, PURE  ② the REAL locator over a stand-in program  ③ the facts behind it: the list, an opening, a fork, a roll-back, the rules  ④ the plugin and its row  ⑤ the card, the offer and the list of the page  ⑥ the helper over ssh  ⑦ the routes
+// OPENCODE 2 AND THE BACKGROUND SERVICE (主开发 r19496): `opencode serve` of version 2 is another program, so it is asked its version and never started as the service: no crash, no «starting…», no park. Where nobody
+// reads its conversations by its own commands (src/opencode-two.js; test-opencode-two), one sentence says so at every act that needs the service: a machine over ssh, an older device agent.
+//   ① the number and the sentence, PURE  ② the REAL locator over a stand-in program  ③ the facts behind it: the list, an opening, a fork, a roll-back, the rules  ④ the plugin's status  ⑤ the sentence in the page's languages  ⑥ the helper over ssh  ⑦ the routes
 // A stand-in program of this suite's own; no real `opencode`, no network but the loopback. A red copy a rule.
 // Run: node scripts/test-opencode-other-version.mjs
 import { anchored, freePort, scratch } from './scratch.mjs';
@@ -33,10 +33,10 @@ setInterval(() => { if (!fs.existsSync(D)) process.exit(0); }, 100);
 `, { mode: 0o755 }); };
 const execImpl = (cmd, args, o, cb) => { try { fs.mkdirSync(path.join(o.cwd, '.git'), { recursive: true }); fs.writeFileSync(path.join(o.cwd, '.git', 'HEAD'), 'ref: refs/heads/main\n'); cb(null, '', ''); } catch (e) { cb(e); } };
 let nth = 0;
-const world = (line, { mod = REAL, on = true } = {}) => {
+const world = (line, { mod = REAL, on = true, two = null } = {}) => {
   const d = path.join(ROOT, `w${++nth}`), file = path.join(d, 'opencode'), text = (f) => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } }; fs.mkdirSync(path.join(d, 'data'), { recursive: true }); put(file, line);
   const env = { PATH: process.env.PATH, HOME: d, OC_DIR: d }, w = { d, on, env, file, logs: [], said: [], starts: () => text('starts').split('\n').filter(Boolean), asked: () => text('asked').length }, log = (l) => w.logs.push(String(l));
-  w.loc = mod.createServeLocator({ dataDir: path.join(d, 'data'), command: file, env: () => env, autostart: () => w.on, versionOf: (cmd) => mod.versionLineThere(cmd, env), execImpl, guardSampleMs: 0, openLookMs: 60, backoffBaseMs: 10, maxCrashes: 2, bootTimeoutMs: 6000, killWaitMs: 3000, onState: (s) => w.said.push(s), log: { log, warn: log, error: log } });
+  w.loc = mod.createServeLocator({ dataDir: path.join(d, 'data'), command: file, env: () => env, autostart: () => w.on, versionOf: (cmd) => mod.versionLineThere(cmd, env), execImpl, guardSampleMs: 0, openLookMs: 60, backoffBaseMs: 10, maxCrashes: 2, bootTimeoutMs: 6000, killWaitMs: 3000, onState: (s) => w.said.push(s), two, log: { log, warn: log, error: log } });
   w.facts = mod.createFacts(w.loc, { log: { log, warn: log, error: log } }); return w;
 };
 
@@ -67,6 +67,8 @@ const older = async (w, dir = 'data', mine = {}) => {
   const run = async (mod) => { const w = world('1.19.6', { mod }), port = await older(w); await w.loc.ensure(); await sleep(400); const s = w.loc.state(), first = w.said.findIndex((x) => x.ready); return { w, port, s, gone: w.gone, left: w.said.slice(first).some((x) => !x.ready) }; };
   const [a, r, f] = await Promise.all([run(REAL), run(redOf('ended', '!== true || await lookVersion()) return null;', '!== true) return null;')), run(redOf('flaps', 'if (!replaceable() || await lookVersion() || await inUse(c))', 'if (!replaceable() || await inUse(c))'))]);
   ok(!a.gone && !a.left && a.s.ready && a.s.port === a.port && a.s.openBefore && !a.s.openAgain && a.s.otherVersion === '2.7.0' && a.w.logs.some((l) => /and stays: the program is version 2\.7\.0 by now/.test(l)) && r.gone === 'SIGTERM' && !r.s.ready && f.left, 'a service of version 1 from before the word is not ended for one that could not be started: it still answers for every ended conversation. RED (the version not asked before): ended, and nothing in its place; RED (not asked at the later look): dropped and met again at each look', { a: { gone: a.gone, left: a.left, s: a.s }, r: { gone: r.gone, ready: r.s.ready }, f: { left: f.left } });
+  const by = await (async () => { const w = world('1.19.6', { two: { list: async () => [], read: async () => null, fork: async () => null } }); await older(w); await w.loc.ensure(); await until(() => w.gone); return { gone: w.gone, s: w.loc.state() }; })();
+  ok(by.gone === 'SIGTERM' && by.s.otherStands && !by.s.ready, '…but where the program itself is asked for them it is ended: nobody on this machine reads them through it any more', by);
   put(a.w.file, '1.19.6'); const next = await until(() => { const s = a.w.loc.state(); return s.ready && s.port !== a.port ? s : null; }); ok(!!next && a.w.gone === 'SIGTERM', '…and once version 1 is put there again it is replaced as before', { next, gone: a.w.gone });
   for (const x of [a, f, r]) { x.w.loc.stop({ killRecorded: true }); if (!x.w.gone) x.w.oldEnds(); }
 }
@@ -104,38 +106,12 @@ console.log('③ the acts that need it');
   ok(same(said({ historyRefused: { message: 'OpenCode serve is unreachable' } }), ['OpenCode serve is unreachable']) && same(said({}), [NONE]) && read('src/lib/session-lifecycle.js').includes('chatView._sayEmpty(msg);') && VW.includes('else if (!msg.historyNotLoaded) this._sayEmpty(msg);'), '…any other refusal as it came, one that is empty as ever; both doors of the page go through it');
 }
 
-console.log('④ the plugin');
+console.log('④ the plugin, ⑤ the page');
 {
-  const P = require('../src/plugins/opencode-serve.js'), w = world('opencode v2.7.0'), rec = { enabled: true, desiredUp: true }; let told = 0;
-  const v = P.create({ opts: { opencodeServe: { facts: () => w.facts, serveEnvOverride: () => null } }, peek: () => rec, rec: () => rec, save() { }, notify() { told++; } });
-  const fresh = [v.status().otherVersion, (await v.statusAsync()).otherVersion]; await w.loc.ensure(); const on = v.status(); rec.enabled = rec.desiredUp = w.on = false; const off = await v.statusAsync();
-  ok(same(fresh, [null, '2.7.0']) && on.starting === false && on.otherVersion === '2.7.0' && on.reason === SAYS && !on.parked && off.otherVersion === '2.7.0' && w.starts().length === 0, 'its status names the version and says neither «starting» nor «parked»; asked anew by a person it looks first, and starts nothing', { fresh, on, off: off.otherVersion });
-  const as = (s) => P.create({ opts: { opencodeServe: { facts: () => ({ locator: { state: () => s }, state: () => s, reasonUnavailable: () => 'why' }), serveEnvOverride: () => null } }, peek: () => rec, rec: () => rec, save() { }, notify() { } }).status(), runs = as({ installed: true, autostart: true, ready: true, open: true, openBefore: true, otherVersion: '2.7.0', otherStands: false });
-  ok(runs.running && runs.otherVersion === null && runs.openStays === '2.7.0' && as({ installed: true, ready: true, open: true, openBefore: true, otherVersion: null }).openStays === null, 'an older service that runs on is said as running, and that it stays', runs);
-  const PM = require('../src/plugins.js'), row = Object.values(PM).find((x) => typeof x === 'function' && x.prototype && typeof x.prototype._serviceRow === 'function').prototype._serviceRow.call({ _hold: { held: () => false } }, { id: 'opencode-serve', label: 'L', description: 'D' }, {}, on);
-  ok(row.otherVersion === '2.7.0' && row.starting === false && row.enabled === true, 'the short row that every page is handed has it too', row);
-}
-
-console.log('⑤ the page');
-const UI = read('src/lib/plugins-ui.js'), SB = read('src/lib/sidebar.js'), t = (k, p = {}) => k.replace(/\{(\w+)\}/g, (m, x) => (x in p ? String(p[x]) : m)), el = (tag) => { const kids = []; return { tag, kids, append: (...a) => kids.push(...a), appendChild: (a) => kids.push(a), setAttribute() { }, style: {}, dataset: {} }; }, doc = { createElement: el };
-{
-  const words = cut(UI, 'export const otherVersionWords = ', '\nfunction serveRecordWords').replace('export ', ''), body = cut(UI, "          chip = !p.installed ? t('the opencode CLI is not installed')", '\n        } else {\n          // relay (frp)');
-  const card = (p) => new Function('t', 'p', 'running', 'document', 'serveRecordWords', 'act', 'api', 'UI_ICONS', `${words}\nlet chip, tone, chipTitle, fact, swDisabled, onSwitch;\n${body}\nreturn { chip, tone, title: chipTitle, fact: fact && fact.textContent, held: swDisabled };`)(t, p, !!p.running, doc, () => '', () => { }, () => { }, {});
-  const base = { installed: true, enabled: true, envForced: null }, on = card({ ...base, otherVersion: '2.7.0' }), off = card({ ...base, enabled: false, otherVersion: '2.7.0' }), one = card({ ...base, starting: true }), run = card({ ...base, running: true, port: 5 });
-  ok(on.chip === 'no support for OpenCode 2.7.0 yet' && on.tone === 'warn' && on.fact === SAYS && on.title === SAYS && !on.held && off.held === true && off.fact === SAYS, 'the card names the version, with the sentence below it; a switch that is on can be turned off, and nobody can turn it on for nothing', { on, off });
-  const old = { ...base, running: true, port: 5, open: true, openBefore: true, openAgain: true };
-  ok(card({ ...old, openStays: '2.7.0' }).fact === 'This service was started by an older VibeSpace, without a password of its own. It stays as it is: OpenCode 2.7.0 is installed now, and VibeSpace cannot start its service yet.' && card(old).fact.endsWith('It is started again with one as soon as nobody uses it.'), 'an older service that stays is not said to be started again soon');
-  ok(one.chip === 'starting…' && !one.fact && !one.held && run.chip === 'running on 127.0.0.1:5' && run.tone === 'ok', 'with version 1 the card is what it was', { one, run });
-  const offerOf = async (st, o) => { const toasts = [], asked = []; const self = { _harnessServiceState: async () => st, _harnessServiceDialog: async () => { asked.push(1); return false; }, enableHarnessService: async () => true }; const f = new Function('t', 'BACKEND_META', 'showToast', 'pluginsHeldWords', 'pluginsDoor', 'fetchJson', `${words}\nreturn { ${cut(UI, 'async _offerHarnessService(backend, {', '\n  /** Enable + start the service')} }`)(t, { opencode: { label: 'OpenCode', servicePlugin: 'opencode-serve' } }, (x) => toasts.push(x), () => '', () => null, async () => ({}));
-    const r = await f._offerHarnessService.call(self, 'opencode', o); return [r, toasts, asked.length]; };
-  const two = { installed: true, enabled: false, prompted: false, envForced: null, otherVersion: '2.7.0' }, { otherVersion: _v, ...oneOf } = two; void _v;
-  ok(same(await offerOf(two, {}), [false, [], 0]) && same(await offerOf(two, { needsService: true }), [false, [], 0]) && same(await offerOf({ ...two, enabled: true }, { needsService: true }), [false, [], 0]) && (await offerOf(oneOf, {}))[2] === 1, 'the service is not offered to somebody who has version 2, and an act that needs it says the sentence itself, once; with version 1 it is offered as ever');
-  const press = async (st) => { const toasts = [], posts = [], f = new Function('t', 'BACKEND_META', 'showToast', 'pluginsDoor', 'heldWordsOf', 'fetchJson', 'SERVICE_START_WAIT_MS', `${words}\nreturn { ${cut(UI, 'async enableHarnessService(backend, {', '\n  /** The ONE first-use dialog')} }`)(t, { opencode: { label: 'OpenCode', servicePlugin: 'opencode-serve' } }, (x) => toasts.push(x), () => null, () => '', async (u) => { posts.push(u); return {}; }, 0);
-    return [await f.enableHarnessService.call({ _harnessServiceState: async () => st }, 'opencode'), toasts[0], posts.length]; };
-  ok(same(await press(two), [false, SAYS, 0]) && (await press(oneOf))[2] === 2, 'the list\'s own «Enable…», pressed before anybody asked the program, turns nothing on and says why');
-  const rows = (svc) => { const listEl = el('div'); new Function('BACKEND_META', 'tr', 'document', `return { ${cut(SB, '_renderServiceHintRows(sessions) {', '\n  /** What the list shows, as one word')} }`)({ opencode: { id: 'opencode', label: 'OpenCode', servicePlugin: 'x', service: svc } }, t, doc)._renderServiceHintRows.call({ listEl, app: {} }, [{ backend: 'opencode' }]); return listEl.kids.map((k) => k.textContent || k.kids.map((x) => x.textContent).join('|')); };
-  const s0 = { installed: true, prompted: true, envForced: null };
-  ok(same(rows({ ...s0, enabled: true, otherVersion: '2.7.0' }), ['Stopped OpenCode conversations are not listed: VibeSpace cannot read them from version 2.7.0 yet.']) && same(rows({ ...s0, enabled: false, otherVersion: '2.7.0' }), []) && rows({ ...s0, enabled: false }).length === 1 && same(rows({ ...s0, enabled: true }), []), 'the list says why it is short to somebody who has turned the service on, and tells nobody to turn it on for version 2');
+  const P = require('../src/plugins/opencode-serve.js'), w = world('opencode v2.7.0'), rec = { enabled: true, desiredUp: true };
+  const v = P.create({ opts: { opencodeServe: { facts: () => w.facts, serveEnvOverride: () => null } }, peek: () => rec, rec: () => rec, save() { }, notify() { } });
+  const fresh = [v.status().ownReader, (await v.statusAsync()).ownReader]; await w.loc.ensure(); const on = v.status();
+  ok(same(fresh, [null, '2.7.0']) && on.starting === false && !on.running && on.reason === SAYS && !on.parked && w.starts().length === 0, 'its status says neither «starting» nor «parked», but why; asked anew by a person it looks at the program first, and starts nothing', { fresh, on });
   const dict = async (l) => (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default, [ZH, JA] = [await dict('zh'), await dict('ja')]; ok(!!ZH[KEY] && !!JA[KEY] && ZH[KEY].includes('{version}') && JA[KEY].includes('{version}'), 'the sentence stands in the two other languages');
 }
 

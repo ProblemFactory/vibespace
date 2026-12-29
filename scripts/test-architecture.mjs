@@ -679,6 +679,7 @@ const SHARED = new Set(['src/agentd/durable-file.js' /* B-93e7: THE device's one
   // that sees another opencode process). Node builtins only; the daemon
   // bundles it with opencode-serve.
   'src/opencode-events.js',
+  'src/opencode-two.js', // 主开发 r19496: OpenCode 2's conversations by its own two commands (acp, session export), and the export as a chat's records; the device agent asks here, the hub in a child of its own
   // THE channel store (docs/design-communication-panel.zh.md §5): fs+path only.
   // It knows how bytes are laid out under data/channels/ and nothing about
   // adapters, ACLs, policy or money — and it deliberately exposes no

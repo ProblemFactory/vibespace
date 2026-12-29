@@ -161,8 +161,6 @@ function makeSwitch(on, { disabled = false, label, onChange }) {
 /** one list row: icon dot · name + description [+ a readout line] · chip · switch · [install] · ⚙ — `fact` is a READOUT
  *  (a drawn element, not a control: the LLM plugin's money today, lane decision-spend-readout), under the description */
 /** r3334 (lane bl-chat-b): the OpenCode serve's RECORD withheld — the card's own sentence by its park (the hub's reason is English) */
-/** A program of another generation (主开发 r19496): the one sentence of src/opencode-serve.js, which the hub hands on at each road, here for the card, the offer and the switch */
-export const otherVersionWords = (p) => (p && p.otherVersion ? t('This is OpenCode {version}. VibeSpace cannot list, open or fork its stopped conversations yet. New chats and terminals work.', { version: p.otherVersion }) : '');
 function serveRecordWords(p) {
   if (!p) return '';
   if (p.parkedKind === 'held') return t('VibeSpace cannot read the record of its OpenCode background service right now, so nothing was started or stopped — a serve from before may still be running. It reads the record again by itself; press again in a few minutes, or read it again from For you.');
@@ -337,7 +335,7 @@ export function installPluginsUI(App) {
           onSwitch = (on) => act(() => api('enabled', { body: JSON.stringify({ enabled: on }) }));
         } else if (isServe) {
           chip = !p.installed ? t('the opencode CLI is not installed')
-            : p.otherVersion ? t('no support for OpenCode {version} yet', { version: p.otherVersion })
+            : p.reads ? t('asks OpenCode {version} itself', { version: p.reads })
             : p.parkedKind === 'held' ? t('its record could not be read — nothing was started')   // r3334: the serve's record withheld — its own words
             : p.parkedKind === 'torn' ? t('its record was damaged — a serve from before may still be running')
             : p.parkedKind === 'torn-start' ? t('the new serve did not start — the one from before may still be running')
@@ -345,9 +343,9 @@ export function installPluginsUI(App) {
               : p.parkedKind === 'blocked' ? t('blocked by a serve we could not identify')
                 : p.parked ? t('parked after repeated crashes')
                   : running ? t('running on 127.0.0.1:{port}', { port: p.port || '?' }) : p.starting ? t('starting…') : t('turned off');
-          tone = running ? 'ok' : p.otherVersion ? 'warn' : p.parked ? 'err' : p.starting ? 'warn' : '';
+          tone = running ? 'ok' : p.parked ? 'err' : p.starting ? 'warn' : '';
           chipTitle = p.envForced === true ? t('Forced ON by the environment (VIBESPACE_OPENCODE_SERVE=1) — the switch below is ignored on this instance.')
-            : p.envForced === false ? t('Forced OFF by the environment (VIBESPACE_OPENCODE_SERVE=0) — the switch below is ignored on this instance.') : (otherVersionWords(p) || serveRecordWords(p) || p.reason || '');
+            : p.envForced === false ? t('Forced OFF by the environment (VIBESPACE_OPENCODE_SERVE=0) — the switch below is ignored on this instance.') : (serveRecordWords(p) || p.reason || '');
           // r3334: a serve from before a damaged record may still run — ONE line on the card until the person dismisses it (no new store)
           if (p.recordNotice) {
             fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact plugin-row-notice' });
@@ -357,9 +355,9 @@ export function installPluginsUI(App) {
             x.onclick = () => act(() => api('config', { body: JSON.stringify({ dismiss: 'record-notice' }) }));
             fact.append(words, x);
           }
-          else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openStays ? t('This service was started by an older VibeSpace, without a password of its own. It stays as it is: OpenCode {version} is installed now, and VibeSpace cannot start its service yet.', { version: p.openStays }) : p.openBefore ? (p.openAgain ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This service was started by an older VibeSpace, without a password of its own. VibeSpace does not start it again by itself. Stop it, or turn the switch off and on.')) : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
-          else if (p.otherVersion) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: otherVersionWords(p) });
-          swDisabled = (p.envForced !== null && p.envForced !== undefined) || !p.installed || (!!p.otherVersion && !p.enabled);   // nothing to turn on there; what is on can be turned off
+          else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openBefore ? (p.openAgain ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This service was started by an older VibeSpace, without a password of its own. VibeSpace does not start it again by itself. Stop it, or turn the switch off and on.')) : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
+          else if (p.reads) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: t('VibeSpace asks OpenCode {version} itself for its stopped conversations. Nothing runs in the background.', { version: p.reads }) });
+          swDisabled = (p.envForced !== null && p.envForced !== undefined) || !p.installed;
           // ONE switch: the server keeps enabled and desiredUp together (on = start now AND on every boot)
           onSwitch = (on) => act(() => api('enabled', { body: JSON.stringify({ enabled: on }) }));
         } else {
@@ -831,7 +829,6 @@ export function installPluginsUI(App) {
     // Nothing to offer: the harness CLI itself is missing, or ops forced the
     // service off with VIBESPACE_OPENCODE_SERVE=0 — both are honest dead ends,
     // and a failed user action must still hear WHY (no silent failure).
-    if (st.otherVersion) return false;   // …nor is one offered that could not run: the act that needs it is refused by the hub in that sentence, where the person looks (the history's window, the fork), and it is said once
     if (!st.installed || st.envForced === false || st.enabled || st.prompted) {
       if (needsService && !st.enabled) showToast(st.reason || t('The background service for {name} is off.', { name: meta.label || backend }), { type: 'error', action: pluginsDoor(this, { label: t('Turn on…') }) || undefined });
       return !!st.enabled;
@@ -854,7 +851,6 @@ export function installPluginsUI(App) {
   async enableHarnessService(backend, { retry = null } = {}) {
     const meta = BACKEND_META[backend];
     if (!meta?.servicePlugin) return false;
-    { const st = await this._harnessServiceState(backend); if (st?.otherVersion) { showToast(otherVersionWords(st), { type: 'error' }); return false; } }   // the list's own «Enable…» stands there before anybody asked the program: nothing is turned on for nothing
     const post = (tail, body) => fetchJson(`/api/plugins/${encodeURIComponent(meta.servicePlugin)}/${tail}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
       .then((x) => { if (!x) throw new Error(t('Server unreachable — nothing was changed')); if (x.error) throw new Error(heldWordsOf(x) || x.error); return x; });
     try {
@@ -870,10 +866,10 @@ export function installPluginsUI(App) {
       if (st?.running || (st && !st.starting && st.reason)) break;
     }
     try { this.sidebar?._render?.(); } catch {}
-    if (st?.running) { showToast(t('{name} background service is running', { name: meta.label || backend })); retry?.(); return true; }
+    if (st?.running) { showToast(st.reads ? t('Stopped {name} conversations are listed now', { name: meta.label || backend }) : t('{name} background service is running', { name: meta.label || backend })); retry?.(); return true; }
     // Not a spinner forever: say what the state actually is and leave the
     // panel as the place to look.
-    showToast(otherVersionWords(st) || st?.reason || t('The {name} background service has not answered yet.', { name: meta.label || backend }), { type: 'warn', action: pluginsDoor(this, { label: t('Plugins…') }) || undefined });
+    showToast(st?.reason || t('The {name} background service has not answered yet.', { name: meta.label || backend }), { type: 'warn', action: pluginsDoor(this, { label: t('Plugins…') }) || undefined });
     return false;
   },
 
@@ -884,15 +880,16 @@ export function installPluginsUI(App) {
       let decided = false;
       const { body, close } = createModalShell({ // decision: a consent — install the harness service or not; nothing to fill
         id: 'harness-service-dialog', minWidth: '460px', escapeToClose: true,
-        title: t('Turn on the {name} background service?', { name: meta.label || meta.id }),
+        title: st?.ownReader ? t('List and open stopped {name} conversations?', { name: meta.label || meta.id }) : t('Turn on the {name} background service?', { name: meta.label || meta.id }),
         onClose: () => { if (!decided) resolve(false); }, kind: 'decision',
       });
       body.innerHTML = `
         <div class="dialog-intro">${escHtml(t('{name} keeps its conversations in its own database rather than in files, so VibeSpace cannot read a STOPPED conversation without asking {name} itself.', { name: meta.label || meta.id }))}</div>
         <ul class="plugin-caps-list">
           <li class="plugin-cap">${escHtml(t('Lists, opens, resumes and forks (branches) stopped {name} conversations in the sidebar', { name: meta.label || meta.id }))}</li>
-          <li class="plugin-cap">${escHtml(t('Runs a service only this computer can reach, with the {name} you installed — nothing is downloaded and nothing is opened to the network', { name: meta.label || meta.id }))}</li>
-          <li class="plugin-cap">${escHtml(t('Stops as soon as you disable it in ⚙ → Plugins, and VibeSpace stops it by itself if it starts burning CPU or memory'))}</li>
+          ${st?.ownReader ? `<li class="plugin-cap">${escHtml(t('Asks the {name} you installed for them, a short start of it each time. Nothing runs in the background, and you can turn it off in ⚙ → Plugins', { name: meta.label || meta.id }))}</li>`
+          : `<li class="plugin-cap">${escHtml(t('Runs a service only this computer can reach, with the {name} you installed — nothing is downloaded and nothing is opened to the network', { name: meta.label || meta.id }))}</li>
+          <li class="plugin-cap">${escHtml(t('Stops as soon as you disable it in ⚙ → Plugins, and VibeSpace stops it by itself if it starts burning CPU or memory'))}</li>`}
         </ul>
         <div class="plugin-cfg-hint">${escHtml(t('Running sessions do not need it. You will only be asked once — ⚙ → Plugins can turn it on later.'))}</div>
         <div class="dialog-actions plugin-consent-actions"></div>`;

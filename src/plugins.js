@@ -311,7 +311,6 @@ class PluginManager {
       installed: !!st.installed, running: !!st.running, starting: !!st.starting,
       parked: !!st.parked, envForced: st.envForced === undefined ? null : st.envForced,
       reason: st.reason || st.lastError || st.error || null,
-      ...(st.otherVersion ? { otherVersion: st.otherVersion } : {}),
       ...(this._hold.held() ? { unread: true } : {}),   // B-f276 family unit 1: plugins.json held — never «not asked yet», never «off» by a record
     };
   }

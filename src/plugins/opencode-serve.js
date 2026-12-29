@@ -107,7 +107,7 @@ module.exports = {
         const st = ocServeState();
         const envForced = serve.serveEnvOverride();
         const enabled = envForced === true ? true : envForced === false ? false : !!rec.enabled;
-        const running = !!st.ready;
+        const reads = st.reads || null, running = !!st.ready || !!reads;   // (nothing runs then, but the conversations are had, which is what whoever asks wants to know)
         return {
           installed: !!st.installed,
           configured: !!st.installed,
@@ -117,7 +117,8 @@ module.exports = {
           envForced,                       // true = forced on, false = forced off, null = the plugin decides
           running,
           starting: !running && !st.parked && !!st.installed && !!st.autostart && !st.otherStands,
-          otherVersion: (st.otherStands && st.otherVersion) || null,   // the program is of a generation whose service this one is not (主开发 r19496): nothing is started, and the card says so
+          reads,                           // the version of an OpenCode that is asked for its conversations by its own commands (主开发 r19496): no service, nothing in the background
+          ownReader: (st.otherStands && st.otherVersion) || null,   // …and of one that would be, once this is on: the words of the offer
           parked: !!st.parked,
           parkedKind: st.parkedKind || null,
           port: st.port || null,
@@ -127,7 +128,7 @@ module.exports = {
           cpuPct: st.cpuPct == null ? null : Math.round(st.cpuPct),
           rssMb: st.rssBytes ? Math.round(st.rssBytes / 1048576) : null,
           lastError: st.lastError || null,
-          open: !!st.open, openBefore: !!st.openBefore, openAgain: !!st.openAgain, openStays: (st.openBefore && st.otherVersion) || null,   // it answers without the word it was given (this OpenCode does not keep to it), or it is of a release before it had one, and is started anew by itself or not; it stays while the program is of this version
+          open: !!st.open, openBefore: !!st.openBefore, openAgain: !!st.openAgain,   // it answers without the word it was given (this OpenCode does not keep to it), or it is of a release before it had one, and is started anew by itself or not
           recordNotice: st.recordNotice || null,   // r3334: a serve from before a damaged record may still run — the card's line until dismissed
           reason: running ? null : (() => { try { return ocFacts()?.reasonUnavailable?.() || null; } catch { return null; } })(),
         };

@@ -1513,10 +1513,6 @@ class Sidebar {
   _renderServiceHintRows(sessions) {
     for (const meta of Object.values(BACKEND_META)) {
       const svc = meta.servicePlugin ? meta.service : null;
-      if (svc && svc.otherVersion && !svc.unread) {   // a program whose conversations this service cannot read (主开发 r19496): said to somebody who has turned it on, and nobody is told to
-        if (svc.enabled) this.listEl.appendChild(Object.assign(document.createElement('div'), { className: 'empty-hint sidebar-service-hint', textContent: tr('Stopped {name} conversations are not listed: VibeSpace cannot read them from version {version} yet.', { name: meta.label || meta.id, version: svc.otherVersion }) }));
-        continue;
-      }
       if (!svc || svc.unread || !svc.installed || svc.enabled || svc.running) continue;   // B-f276 family unit 1: a held plugins.json is no «off»
       const met = svc.prompted || (sessions || []).some((x) => (x.backend || 'claude') === meta.id);
       if (!met) continue;                      // never nag someone who has not used this harness here
