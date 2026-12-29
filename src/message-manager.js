@@ -425,6 +425,9 @@ const META_NOTE_RE = /^\s*(?:\[Image source: |Base directory for this skill: |Ca
 //   peer       {po, said}: a peer delivery's name + PATH (peerOriginOf) and the words it carried (applyPeerOrigin)
 const SP = require('./sent-provenance.js'); // B-9a2e + B-3d90 item 2 (PURE): what VibeSpace itself sent — no match is today's answer
 const { jumpHeadOff } = require('./jump-kill.js'); // B-60a0 U3 (PURE here): a jump frame's words past the agent's line
+/** PICTURES THE PROGRAM PUT INTO THE CONVERSATION BY ITSELF (the pages of a PDF its agent read): a user record of pictures alone that it marks as its own and nobody typed. Asked by the
+ *  list (one compact card, no turn) and by the whole file's map (no message of the person's: src/adapters/codex.js _claudeUserTurn) */
+const pageImagesOf = (raw, blocks) => !raw.promptSource && !raw._fromWebui && !!(raw.isSynthetic || raw.isMeta) && Array.isArray(blocks) && blocks.length > 0 && blocks.every((b) => b && b.type === 'image');
 function userRecordOf(raw) {
   const content = raw.message?.content;
   const blocks = Array.isArray(content) ? content : [{ type: 'text', text: String(content ?? '') }];
@@ -2965,9 +2968,7 @@ class MessageManager extends MessageWindow {
       // bubble. Coalesce consecutive page events into ONE imageAttachment
       // message (no turnIndex bump — not a conversation turn) so both paths
       // converge on a single compact card.
-      const isPageImages = !raw.promptSource && !raw._fromWebui && (raw.isSynthetic || raw.isMeta)
-        && normalizedContent.every(b => b.type === 'image');
-      if (isPageImages) {
+      if (pageImagesOf(raw, normalizedContent)) {
         const last = this._lastPlaced(); // lane midturn-order: never an afloat message
         if (last && last.imageAttachment && !(this._listFacts && this._listFacts.shut === last) && !(this._follow && this._follow.shut === last)) {
           this._noteFold?.(last);   // E4: the page that draws the card takes this record's pictures too; the page below draws none for them (主开发 r16782)
@@ -3840,4 +3841,4 @@ const KNOWN_IGNORED_SYSTEM_SUBTYPES = new Set([
   'task_list_statuses',     // {statuses: [{id, status: pending | in_progress | completed}]}: the task list's statuses — card-less: no consumer yet (the chat draws the task tools' calls as calls)
 ]);
 
-module.exports = { notReadBlock, earlierNotHereBlock, copyStandsBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, queuedRecordOf, PEER_RECORDED, RECORD_KEY, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };
+module.exports = { notReadBlock, earlierNotHereBlock, copyStandsBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, pageImagesOf, queuedRecordOf, PEER_RECORDED, RECORD_KEY, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };

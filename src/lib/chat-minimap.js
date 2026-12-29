@@ -29,7 +29,7 @@ const turnWords = (turn) => turnText(turn) || (kindOf(turn) === 'own' ? t('(pict
 const unknownRunsOf = (ext) => {
   const lines = Array.isArray(ext?.unjudged?.lines) ? [...new Set(ext.unjudged.lines.filter(Number.isFinite))].sort((a, b) => a - b) : [];
   if (!lines.length) return [];
-  const judged = (Array.isArray(ext.fullTurns) ? ext.fullTurns : []).filter((x) => x && Number.isFinite(x.line) && !x.mid).sort((a, b) => a.line - b.line);   // the fold's turns, in line order: a line typed into a running turn says when it was sent, not when what stands around it was written (a live turn carries no line until it learns its own: learnLine — it stands at the list's end by then)
+  const judged = (Array.isArray(ext.fullTurns) ? ext.fullTurns : []).filter((x) => x && Number.isFinite(x.line) && !x.mid).sort((a, b) => a.line - b.line);   // the fold's turns, in line order: not a line typed into a running turn (fileTurns) (a live turn carries no line until it learns its own: learnLine — it stands at the list's end by then)
   const runs = [];
   let k = 0;
   for (const line of lines) {
@@ -346,7 +346,7 @@ export class ChatMinimap {
   }
 
   /** the file's turns, each with its line, in the file's order (chat-needs-card _anchorLine); none: this map is not the whole file's. What was typed into a turn that
-   *  ran (`mid`) is no turn: its record carries the time it was sent and stands where the program read it, maybe hours below */
+   *  ran (`mid`) begins none, and whether its record bears the time it was typed or the time it was read is not known here: no card is placed by it */
   fileTurns() { return (this._fullExtent?.fullTurns || []).filter((row) => Number.isInteger(row.line) && !row.mid).sort((a, b) => a.line - b.line); }
 
   /** Sync minimap position/height to match message list within the container */
@@ -437,9 +437,11 @@ export class ChatMinimap {
         const kind = kindOf(turn), who = kind === 'own' ? t('You') : kind ? otherWord(turn.other, t) : '';
         said.push(['time', when(new Date(turn.ts)) + (who ? ' · ' + who : '')]);   // the ONE formatter: today drops the date (lane ui-language)
         if (preview) said.push(['preview', preview]);
-        const mark = kind === 'own' || kind === 'compact' ? rowOf(this._rows, kind, this.stripState().turns.indexOf(turn)) : null;   // one mark may stand for several
-        if (mark && mark.n > 1 && nearMark(e, mark)) said.push(['note', kind === 'own' ? t('{n} more of yours here', { n: mark.n - 1 }) : t('{n} compactions here', { n: mark.n })]);
+        const mark = kind === 'own' ? rowOf(this._rows, kind, this.stripState().turns.indexOf(turn)) : null;   // one mark may stand for several
+        if (mark && mark.n > 1 && nearMark(e, mark)) said.push(['note', t('{n} more of yours here', { n: mark.n - 1 })]);
       }
+      const pressed = this._rows.find((r) => r.kind === 'compact' && nearMark(e, r, 1));   // the red mark under the pointer, whichever turn is meant there
+      if (pressed && pressed.n > 1) said.push(['note', t('{n} compactions here', { n: pressed.n })]);
       if (unread) said.push(['note', t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n: unread.n })]);
       this._label.classList.toggle('hidden', !said.length);
       if (!said.length) return;
@@ -631,6 +633,7 @@ export class ChatMinimap {
   dispose() {
     if (this._ro) this._ro.disconnect();
     if (this._frame) cancelAnimationFrame(this._frame);
+    this._tocPop?.remove();   // its rows press into this view
     if (this._minimap) this._minimap.remove();
     if (this._label) this._label.remove();
     if (this._tocBtn) this._tocBtn.remove();

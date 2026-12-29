@@ -54,13 +54,13 @@ const open = async (url) => { const ws = new WebSocket(url, { maxPayload: 1 << 2
   return { on, send: (method, params = {}) => new Promise((res) => { const id = ++seq; pend.set(id, res); ws.send(J({ id, method, params })); }) }; };
 let P, B; const ev = async (e) => { const r = await P.send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(J(r.result.exceptionDetails).slice(0, 500)); return r.result?.result?.value; };
 const until = async (e, ms = 60000) => { const t = Date.now(); for (;;) { const v = await ev(e).catch(() => null); if (v || Date.now() - t > ms) return v; await sleep(200); } };
-/** what the page's main thread did for `act`, n times → { work: of one, all the parts of a frame together; styled: elements whose style was reckoned } */
+/** what the page's main thread did for `act`, n times → { work: of one, all the parts of a frame together, the thread's own time (not what a busy machine made it wait); styled: elements whose style was reckoned } */
 const PARTS = ['EventDispatch', 'LayoutView::HitTest', 'UpdateLayoutTree', 'Layout', 'PrePaint', 'Paint', 'Layerize', 'Commit'];
 const traced = async (act, n = 1) => {
   const got = []; let done; const end = new Promise((r) => { done = r; }); B.on['Tracing.dataCollected'] = (p) => { got.push(...p.value); }; B.on['Tracing.tracingComplete'] = () => done();
   await B.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' });
   for (let i = 0; i < n; i++) { await act(i); await ev('__painted()'); } await B.send('Tracing.end'); await end; const mine = got.filter((e) => e.ph === 'X' && PARTS.includes(e.name));
-  return { work: mine.reduce((s, e) => s + (e.dur || 0), 0) / 1000 / n, styled: mine.filter((e) => e.name === 'UpdateLayoutTree').reduce((s, e) => s + ((e.args && e.args.elementCount) || 0), 0), seen: mine.length };
+  return { work: mine.reduce((s, e) => s + (e.tdur ?? e.dur ?? 0), 0) / 1000 / n, styled: mine.filter((e) => e.name === 'UpdateLayoutTree').reduce((s, e) => s + ((e.args && e.args.elementCount) || 0), 0), seen: mine.length };
 };
 const mid = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)], round = (x) => Math.round(x * 100) / 100, mouse = (x, y) => P.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
 const view = (sid) => `[...app.sessions.values()].find((v) => v && v._messageList && v._getSessionIds && (v._getSessionIds().backendSessionId === ${J(sid)} || v._getSessionIds().sessionId === ${J(sid)}))`, middle = (sid) => ev(`(() => { const r = ${view(sid)}._messageList.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -82,7 +82,7 @@ const scene = async () => {
   for (let r = 0; r < 5; r++) for (const [k, sid] of r % 2 ? [['other', OTHER], ['long', LONG]] : [['long', LONG], ['other', OTHER]]) {
     await show(sid);
     for (const [w, [p, dy]] of Object.entries(ACTS)) { await mouse(p.x, p.y); await ev('__painted()'); const under = await ev(`(() => { const e = document.elementFromPoint(${p.x}, ${p.y}), v = ${view(w === 'hover' ? HAND : sid)}; return !!e && ${w === 'strip' ? 'v._chatMinimap._minimap' : 'v._messageList'}.contains(e); })()`); if (!under) throw new Error(`NOT FORMED: the pointer is not over its ${w} (${k})`); got[w][k].push((await traced(wander(p, dy), 30)).work); }
-    await mouse(690, 5); await ev(`document.getElementById('__box').focus(), 1`); got.key[k].push((await traced(key, 25)).work); await ev(`document.getElementById('__box').value = '', 1`);
+    await mouse(690, 5); await ev(`document.getElementById('__box').focus(), 1`); got.key[k].push((await traced(key, 25)).work); const typed = await ev(`(() => { const b = document.getElementById('__box'), n = b.value.length; b.value = ''; return n; })()`); if (typed !== 25) throw new Error(`NOT FORMED: ${typed} of 25 keys reached the box`);
   }
   return { known, elements, fewKnown, few, styled, times: Object.fromEntries(Object.entries(got).map(([w, g]) => [w, round(mid(g.long) / mid(g.other))])), ms: Object.fromEntries(Object.entries(got).map(([w, g]) => [w, [round(mid(g.long)), round(mid(g.other))]])) };
 };
@@ -106,6 +106,9 @@ try {
   const shown = await ev(`(() => { const m = ${s}, of = (k) => m._rows.filter((r) => r.kind === k), v = ${view(PRESSED)}; return { whole: !!m._fullExtent, compact: v._container.classList.contains('chat-compact'), marks: of('compact').length, stands: of('compact').reduce((n, r) => n + r.n, 0), own: of('own').length, height: m._height, rest: getComputedStyle(m._paths.compact).fillOpacity }; })()`);
   ok(shown.whole && shown.compact && shown.stands === COMPACTIONS && shown.marks <= shown.height / 6 + 1 && shown.own > 20, `drawn by the whole file's map, in the compact layout: ${shown.marks} red marks for ${shown.stands} compactions, the person's messages beside them`, shown);
   const box = await ev(`(() => { const r = ${view(PRESSED)}.winInfo.element.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`), bar = await ev(`(() => { const r = ${s}._minimap.getBoundingClientRect(); return { x: r.right - 3, y: r.top + r.height * 0.8 }; })()`);
+  // THE DRAWING TAKES NO POINTER: under a red mark the card's own text is pressed, not the strip
+  const under = await ev(`(() => { const m = ${s}, b = m._minimap.getBoundingClientRect(), r = m._rows.filter((x) => x.kind === 'compact').at(-1), e = document.elementFromPoint(b.left - 6, b.top + (r.y + 1.5) * b.height / m._height); return { list: !!e && ${view(PRESSED)}._messageList.contains(e), strip: !!e && m._minimap.contains(e), reach: m._paths.compact.getBoundingClientRect().left < b.left - 6 }; })()`);
+  ok(under.list && !under.strip && under.reach, 'a press on the text under a red mark is the text\'s: the drawing takes no pointer', under);
   await mouse(900, 900); await sleep(400); if (SHOTS) await picture('strip-compactions-at-rest.png', box); await mouse(bar.x, bar.y); await sleep(500); if (SHOTS) await picture('strip-compactions-hover.png', box);
   const hovered = await ev(`getComputedStyle(${s}._paths.compact).fillOpacity`); ok(Number(shown.rest) <= 0.33 && Number(hovered) >= 0.8, 'the red marks, which lie over the ends of the text there, are pale at rest and full under the pointer', { rest: shown.rest, hovered });
 

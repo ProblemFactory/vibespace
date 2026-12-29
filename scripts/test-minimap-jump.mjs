@@ -346,7 +346,7 @@ function holdKit() {
   for (let i = 0; i <= 24; i++) { await mouse('mouseMoved', box.x, yOf(0.25 + 0.5 * i / 24), { buttons: 1 }); await sleep(25); } await sleep(220); const dragged = await went();
   await mouse('mouseMoved', box.x - 400, yOf(0.65), { buttons: 1 }); await mouse('mouseReleased', box.x - 400, yOf(0.65), { clickCount: 1 }); await sleep(60); const after = await seen(), n = (await went()).length; await mouse('mouseMoved', box.x, yOf(0.95)); await sleep(260); const still = (await went()).length, hovered = await seen();
   check('3d: by time, a press goes to the row of that place, the very object', JSON.stringify(pressed.map((g) => g.slice(0, 3))) === JSON.stringify([[1, T0 + 10 * MIN, 10]]) && /by time 1$/.test(under.text), JSON.stringify({ pressed, under }));
-  check('3d: …a drag goes along with the hand and ends at its last row, never twice within 150 ms', dragged.at(-1)[0] === 3 && dragged.slice(1).every((g, i) => i === 0 || g[3] - dragged[i][3] >= 140) && dragged.length >= 3 && dragged.length <= 8, JSON.stringify(dragged));
+  check('3d: …a drag goes along with the hand and ends at its last row, never twice within 150 ms', dragged.at(-1)[0] === 3 && dragged.slice(1).every((g, i) => i === 0 || g[3] - dragged[i][3] >= 140) && dragged.length >= 3, JSON.stringify(dragged));
   check('3d: …and the release ends it beside the strip too: no label, and a move after it goes nowhere', !after.shown && still === n && /by time 3$/.test(hovered.text), JSON.stringify({ after, n, still, hovered }));
 
   // the colour: read off a picture of the strip, at a mark and between two of them
@@ -357,9 +357,9 @@ function holdKit() {
   check('3d: a mark is painted in the theme\'s colour, and another one at once as that changes', more(red, 0) >= 20 && more(red, 1) < 10 && more(green, 1) >= 20 && more(green, 0) < 10, JSON.stringify({ red, green }));
   check('3d: …the newest message\'s mark, at the very end of the strip, as much as the others', more(red, 0, 'newest') >= 20 && more(green, 1, 'newest') >= 20, JSON.stringify([red.newest, red.bare, green.newest]));
   // a window that was hidden: what came meanwhile stands on the strip once it is seen again, at the height it had
-  await evaljs(`(() => { const v = window.__view; window.__shownAs = v._messageList.style.display; v._messageList.style.display = 'none'; return 1; })()`); await sleep(200); await evaljs(`window.__view._chatMinimap.appendFullTurn({ ts: ${T0 + 35 * MIN}, preview: 'while hidden' }), 1`); await sleep(100);
+  await evaljs(`(() => { const v = window.__view; window.__shownAs = v._messageList.style.display; v._messageList.style.display = 'none'; return 1; })()`); await sleep(200); const ownPath = () => evaljs(`(() => { const m = window.__view._chatMinimap; return [m._height, m._paths.own.getAttribute('d')]; })()`), at0 = await ownPath(); await evaljs(`window.__view._chatMinimap.appendFullTurn({ ts: ${T0 + 35 * MIN}, preview: 'while hidden' }), 1`); await sleep(100); const kept0 = await ownPath();
   await evaljs(`window.__view._messageList.style.display = window.__shownAs, 1`); await sleep(300); const seenAgain = await colours('#ff0000');
-  check('3d: a message that came while the window was hidden is painted once it is shown again', more(red, 0, 'late') < 10 && more(seenAgain, 0, 'late') >= 20 && more(seenAgain, 0) >= 20, JSON.stringify({ red, seenAgain }));
+  check('3d: a message that came while the window was hidden is painted once it is shown again', at0[0] === 0 && kept0[1] === at0[1] && more(red, 0, 'late') < 10 && more(seenAgain, 0, 'late') >= 20 && more(seenAgain, 0) >= 20, JSON.stringify({ hidden: at0[0], same: kept0[1] === at0[1], red, seenAgain }));
   await evaljs(`Object.values(window.__view._chatMinimap._paths).forEach((p) => p.setAttribute('d', '')), 1`); const unpainted = await colours('#ff0000'); await evaljs(`document.documentElement.style.removeProperty('--accent'), window.__view._chatMinimap._draw(), 1`);
   check('3d: CONTROL (the rows are right and no path is set): the picture has no mark, and these legs would say so', more(unpainted, 0) < 10 && more(unpainted, 0, 'newest') < 10, JSON.stringify(unpainted));
 

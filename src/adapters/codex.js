@@ -17,7 +17,7 @@ const { isMainThread } = require('worker_threads');   // B-a60e: the finder walk
 // (the tiny module the daemon bundle and every discovery collector share)
 const { deriveCodexSessionName, classifyCodexThread, deriveCodexAgentName, isZstPath, readHeadText, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('../discovery-facts');
 const { turnPreviewOf, personRow } = require('../assistant-note.js'); // PURE (B-40f8): THE preview of a user turn — the huge-session minimap too
-const { userRecordOf, queuedRecordOf, applyPeerOrigin } = require('../message-manager.js'); // lane minimap-person-rows r2 (LAW A′): THE message a claude user record makes — the scan never keeps a ladder of its own
+const { userRecordOf, pageImagesOf, queuedRecordOf, applyPeerOrigin } = require('../message-manager.js'); // lane minimap-person-rows r2 (LAW A′): THE message a claude user record makes — the scan never keeps a ladder of its own
 const { userItemOf } = require('../codex-message-manager.js'); // …and THE message a codex user item makes
 const { capsOf, toolAllowlistArgs } = require('../backend-caps');   // responseStyle enum — the ONE list, never a second copy here; the 「可用工具」 pick's PURE rule
 const { codexModeOf, codexPermissionOf, codexNetworkOf, codexPolicyOf, codexHandedOver } = require('../codex-permission-table.js');   // PURE: what each permission mode is — the chat wrapper and the page read the same
@@ -2321,6 +2321,7 @@ function _claudeUserTurn(rec, line) {
   if (!_claudeUserCand(rec)) return null;
   const u = userRecordOf(rec); // THE normalizer's stamps (lane minimap-person-rows r2) — provenance before words, never a text test of the scan's own
   if (u.companion || u.nudge) return null; // an isMeta companion line / the safety stop's nudge: the normalizer gives neither a turn of its own
+  if (pageImagesOf(rec, rec.message.content)) return null; // …nor the pages of a PDF its agent read (r19473)
   const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0;
   const msg = { role: 'user', ts, content: [{ type: 'text', text: u.text }], ...u.stamps, ...(u.synthetic ? { synthetic: true } : {}) };
   if (u.peer) applyPeerOrigin(msg, u.peer.po, u.peer.said); // a peer delivery's name + PATH (a notice or another session) — and a group report's card
