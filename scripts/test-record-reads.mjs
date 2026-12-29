@@ -54,6 +54,7 @@ const CLAUDE = [
   { name: 'its turn is over', before: midTurn, line: (c) => C.state(c, 'idle') },
   { name: 'the typed question comes back', before: (c) => [C.init(c), C.state(c, 'running')], line: (c) => C.echo(c) },
   { name: 'an answer of the model', before: midTurn, line: (c) => C.answer(c) },
+  { name: 'the first letters of a text', before: (c) => [C.init(c), C.state(c, 'running'), C.echo(c)], line: () => ({ type: '_letters', id: 'msg_made_up_l', at: 0, from: 0, text: 'a made-up ' }) },   // row B-f955: the wrapper's line, no record of the program
   { name: 'the same answer again', before: (c) => { c.again = C.answer(c); return [...midTurn(c), c.again]; }, line: (c) => c.again },
   { name: 'an answer after a model was chosen, the first', before: (c) => [...midTurn(c), (x) => { x.s._modelLocked = true; }], line: (c) => C.answer(c) },
   { name: 'the program says the chosen model\'s full name', before: (c) => [...atRest(c), (x) => { x.s._modelLocked = true; x.s._lockedModel = 'opus'; }], line: (c) => C.echo(c, '<local-command-stdout>Set model to opus (claude-opus-4-8)</local-command-stdout>') },
@@ -138,6 +139,8 @@ const CODEX = [
   { name: 'its turn begins', before: () => [], line: () => X.ev('task_started', { turn_id: 't1' }) },
   { name: 'the vendor states the limits', before: xTurn, line: () => X.limits(45) },
   { name: 'an answer of the model', before: xTurn, line: () => X.item('message', { role: 'assistant', content: [{ type: 'output_text', text: 'a made-up answer' }] }) },
+  { name: 'the first letters of an answer', before: xTurn, line: () => X.ev('agent_message_delta', { item_id: 'm1', delta: 'a made-up ' }) },
+  { name: 'the first letters of a thought', before: (c) => [...xTurn(c), X.ev('agent_message_delta', { item_id: 'm1', delta: 'a made-up ' })], line: () => X.ev('agent_reasoning_delta', { item_id: 'r1', delta: 'a made-up ' }) },
   { name: 'a tool is used', before: xTurn, line: () => X.item('function_call', { name: 'shell', call_id: 'c1', arguments: '{"command":["true"]}' }) },
   { name: 'a patch is applied', before: xTurn, line: () => X.item('custom_tool_call', { name: 'apply_patch', call_id: 'c2', input: '*** Begin Patch\n*** Add File: a.md\n+a\n*** End Patch' }) },
   { name: 'a thought of the model', before: xTurn, line: () => X.item('reasoning', { summary: [] }) },
