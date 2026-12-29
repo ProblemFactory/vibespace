@@ -196,6 +196,8 @@ const REKEY_HOLDERS = [
   row('mm', 'belowStart', 'cannot', BOOL),
   row('mm', '_follow', 'cannot', 'the list of a file followed as it grows (its open answer, the card itself): it is no live conversation\'s, and nothing is typed into it'),
   row('mm', 'derivedArtifacts', 'cannot', 'a rebuild\'s artifact rows (tool ops)'),
+  row('mm', 'helperFilesOwed', 'cannot', BOOL),   // row B-512b: a rebuild whose helpers' files are learnt behind it
+  row('mm', 'cardsLate', 'cannot', 'one word: how a helper\'s card that is still being read comes to this list (row B-512b)'),
   row('mm', 'artifactSlab', 'cannot', 'a rebuild\'s slab bounds (lines)'),
   row('mm', 'olderDues', 'cannot', 'the stores\' cards the older pages lay, by their own ids (a group\'s, a notice\'s, a deliverable\'s…), and the cards nothing gives back, as they are: of the typed messages only one that never ran, which no record will ever name'),
   row('mm', '_goalState', 'cannot', 'the goal\'s condition'),

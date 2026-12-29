@@ -6603,9 +6603,9 @@ class ChatView {
   _onCreateMessage(msg, place = null) {
     this._cameBack(msg, place);   // from before the floor, back at the end
     if (this._renderedMsgIds.has(msg.id)) { this._mapLiveTurn?.(msg); return; }
-    if (msg.cardReading === 'ask') { this._cardsAsked?.delete(msg.toolCallId); this._askCards?.(); }   // (laid anew, a page read again: what was answered before was the row that went)
     if (place && place.late) { this._onLateCard(msg, place); return; }   // a card of the past: at its own place, never a new message
     if (this._readOnly) this._queueEnded?.(msg);   // B-f3d9 U2b (r10243 (1)): a stopped session's rebuild — a bubble still «Queued» was never delivered
+    if (msg.cardReading === 'ask') { this._cardsAsked?.delete(msg.toolCallId); this._askCards?.(); }   // row B-512b (laid anew, a page read again: what was answered before was the row that went)
     // (the model chip reads no record it draws — not a `/model` echo, not an init: its facts are the SERVER's, the attach status and
     //  the `model-facts` broadcast — lane fable-52-cli-321 r4)
     if (!this._loadingHistory && msg.backendMeta?.reviewThreadId && msg.backendMeta?.delivery === 'detached') {
