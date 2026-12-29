@@ -260,16 +260,16 @@ jobs:
   # must not cancel the others (the tier reports ALL the damage). `heavy`
   # below is the ONE status that reads green/red for the whole tier.
   heavy-shards:
-    name: heavy ${{ matrix.shard }}/8${{ matrix.node != 22 && format(' node {0}', matrix.node) || '' }}
+    name: heavy ${{ matrix.shard }}/9${{ matrix.node != 22 && format(' node {0}', matrix.node) || '' }}
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
         # THE HEAVY TIER ON PRODUCTION'S MAJOR BEFORE EVERY PUSH (r117, the coordinator's ruling r140, 2026-11-20): Node 24 as well ONLY
         # on a branch named ci/cut… (a release's mirror) or ci/proof… (the block's proof run) — ≈ +263 runner-minutes such a run; every
-        # other branch (the daily prep runs, master) keeps the eight Node 22 shards. The Node 22 jobs keep their names (heavy i/8), the
-        # others say their major (heavy i/8 node 24); the mirror verdict reads the axis from this line and the run's branch
+        # other branch (the daily prep runs, master) keeps the nine Node 22 shards. The Node 22 jobs keep their names (heavy i/9), the
+        # others say their major (heavy i/9 node 24); the mirror verdict reads the axis from this line and the run's branch
         # (scripts/ci.mjs workflowHeavyNodesAt, judgeMirrorRun).
         node: ${{ fromJSON((startsWith(github.ref_name, 'ci/cut') || startsWith(github.ref_name, 'ci/proof')) && '[22, 24]' || '[22]') }}
     # 60 (2026-11-17, the UI train's seam, the coordinator's word). Green shards on 2.369.407's release mirror took 2006 to
@@ -277,6 +277,8 @@ jobs:
     # prep mirror heavy 3/7 was cancelled by this limit at 45 min 16 s, its suite step at 43 min 53 s with two red tries of
     # 111 s inside it, and a cancelled shard hides every suite it had not yet run. 60 holds the slowest green shard (40 min)
     # plus a retried red of about 8 min plus setup. The structural cure (an eighth shard, or a trimmed tier) is a parked row.
+    # NINE since 2.369.465 (lane bl-ci, 主开发 r19072): by THE SHARD LAW below the eight needed 57.2 of the 60 by the times of 2.369.464; a place among nine is
+    # not the place among eight: a suite is found by its name, never by its job's number.
     # THE SHARD LAW (r9742, 2026-12-07): every shard's need (setup + its suites over the lanes + its serial group + its longest once
     # more) fits inside this bound; test-ci-gate-hosts STATES the 60 in its own text, so a moved bound is a moved census line, never a
     # silent one. The suite step reads this bound and the job's start (the first step) and ends itself 3 min before it (OUT OF TIME, red).
@@ -408,10 +410,10 @@ jobs:
           echo "the runner image: ${i}"
           echo "::notice title=ci-browser::${b//%/%25}"
           echo "::notice title=ci-runner-image::${i//%/%25}"
-      - run: node scripts/ci-step-bound.mjs --job heavy-shards -- node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/8
+      - run: node scripts/ci-step-bound.mjs --job heavy-shards -- node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/9
         env:
           # THE CI SIGN-IN TO ONE MAJOR'S JOBS IN EACH TIER (the coordinator's law, r144): the Node 22 shards alone (no heavy suite reads
-          # it today — test-chat-e2e, the fast tier's, is its one reader); a run hands it to 10 jobs: fast 2, heavy 8 (test-ci-gate §2r).
+          # it today — test-chat-e2e, the fast tier's, is its one reader); a run hands it to 13 jobs: fast 4, heavy 9 (test-ci-gate §2r).
           VIBESPACE_CI_OAT: ${{ matrix.node == 22 && secrets.VIBESPACE_CI_OAT || '' }}
           # /tmp, never ${{ runner.temp }} (/home/runner/work/_temp): a suite handed the account home runs re-homed
           # (B-ba47) and drops every value naming a path under it — this one too

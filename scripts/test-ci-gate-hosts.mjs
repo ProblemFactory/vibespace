@@ -233,8 +233,8 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
   // RED (r9742's leg): TONIGHT's PLAN — the packing as it ran (LPT by the file's sums, seven shards), under the times as refreshed
   const tonight = judged(C.shardPlan(hosted, 7, { sourceOf: srcOf, fixtures: fxOf, timings: tm || {} })), tonightBad = C.shardLawFindings(tonight, BOUND * 60000).bad;
   ok(tonightBad.length >= 1, `RED: tonight's plan (LPT by the file's sums, 7 shards) under the refreshed times breaks the law — ${tonightBad.length} shard(s) over ${BOUND} min, the worst ${minOf(needMax(tonight))} min`);
-  const eight = C.heavyShardPlan(hosted, 8, { sourceOf: srcOf, fixtures: fxOf, timings: tm || {} });
-  ok(!C.shardLawFindings(eight, BOUND * 60000).bad.length, `GREEN: eight shards packed by need hold it — the worst ${minOf(needMax(eight))} min`);
+  const nine = C.heavyShardPlan(hosted, 9, { sourceOf: srcOf, fixtures: fxOf, timings: tm || {} });
+  ok(!C.shardLawFindings(nine, BOUND * 60000).bad.length, `GREEN: nine shards packed by need hold it — the worst ${minOf(needMax(nine))} min`);
   const fnv = judged(C.shardPlan(hosted, N, { sourceOf: srcOf, fixtures: fxOf }));
   ok(needMax(fnv) > needMax(lp), `CONTROL: the name-hash split of the same set needs more (the worst ${minOf(needMax(fnv))} min vs ${minOf(needMax(lp))})`);
   const sp = (p) => p.shards.map((x) => x.map((y) => y.name).sort().join()).join('|');
@@ -294,8 +294,8 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
   const together = [...lp.shards.flat().map((s) => s.name), ...names(plan.self)];
   ok(together.length === heavy.length && new Set(together).size === heavy.length, `the ${N} hosted shards + the desktop batch run ${together.length} = the ${heavy.length} heavy suites, each exactly once`);
   const wf = readR('.github/workflows/ci.yml');
-  const hostedRun = /node scripts\/ci\.mjs --heavy --dirty-ok --host=hosted --shard \$\{\{ matrix\.shard \}\}\/8/;
-  ok(hostedRun.test(wf) && /shard:\s*\[1, 2, 3, 4, 5, 6, 7, 8\]/.test(wf) && /branches: \[master, 'ci\/\*\*'\]/.test(wf), 'ci.yml runs the HOSTED half as 8 shards — THE SHARD LAW\'s eight (r9742) — and a ci/** push gets the same mirror');
+  const hostedRun = /node scripts\/ci\.mjs --heavy --dirty-ok --host=hosted --shard \$\{\{ matrix\.shard \}\}\/9/;
+  ok(hostedRun.test(wf) && /shard:\s*\[1, 2, 3, 4, 5, 6, 7, 8, 9\]/.test(wf) && /branches: \[master, 'ci\/\*\*'\]/.test(wf), 'ci.yml runs the HOSTED half as 9 shards — THE SHARD LAW (r9742), its ninth since r19072 — and a ci/** push gets the same mirror');
   ok(!hostedRun.test(wf.replace('--host=hosted ', '')), 'CONTROL: a workflow without --host=hosted fails that census (it would rerun the self-hosted suites as skips)');
   // the hub's LOAD RULE: 4 lanes, forced or not; only a second machine's run goes past it
   ok(C.HUB_MAX_LANES === 4 && C.laneCount({ cpus: 32, env: { VIBESPACE_CI_LANES: '8' } }) === 4 && C.laneCount({ cpus: 128, env: {} }) === 4
