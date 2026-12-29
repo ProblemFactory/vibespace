@@ -335,7 +335,7 @@ export function installPluginsUI(App) {
           onSwitch = (on) => act(() => api('enabled', { body: JSON.stringify({ enabled: on }) }));
         } else if (isServe) {
           chip = !p.installed ? t('the opencode CLI is not installed')
-            : p.reads ? t('asks OpenCode {version} itself', { version: p.reads })
+            : p.reads && p.reason ? t('OpenCode {version} did not answer', { version: p.reads }) : p.reads && running ? t('asks OpenCode {version} itself', { version: p.reads })
             : p.parkedKind === 'held' ? t('its record could not be read — nothing was started')   // r3334: the serve's record withheld — its own words
             : p.parkedKind === 'torn' ? t('its record was damaged — a serve from before may still be running')
             : p.parkedKind === 'torn-start' ? t('the new serve did not start — the one from before may still be running')
@@ -343,7 +343,7 @@ export function installPluginsUI(App) {
               : p.parkedKind === 'blocked' ? t('blocked by a serve we could not identify')
                 : p.parked ? t('parked after repeated crashes')
                   : running ? t('running on 127.0.0.1:{port}', { port: p.port || '?' }) : p.starting ? t('starting…') : t('turned off');
-          tone = running ? 'ok' : p.parked ? 'err' : p.starting ? 'warn' : '';
+          tone = running ? 'ok' : p.parked || (p.reads && p.reason) ? 'err' : p.starting ? 'warn' : '';
           chipTitle = p.envForced === true ? t('Forced ON by the environment (VIBESPACE_OPENCODE_SERVE=1) — the switch below is ignored on this instance.')
             : p.envForced === false ? t('Forced OFF by the environment (VIBESPACE_OPENCODE_SERVE=0) — the switch below is ignored on this instance.') : (serveRecordWords(p) || p.reason || '');
           // r3334: a serve from before a damaged record may still run — ONE line on the card until the person dismisses it (no new store)
@@ -356,7 +356,7 @@ export function installPluginsUI(App) {
             fact.append(words, x);
           }
           else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openBefore ? (p.openAgain ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This service was started by an older VibeSpace, without a password of its own. VibeSpace does not start it again by itself. Stop it, or turn the switch off and on.')) : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
-          else if (p.reads) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: t('VibeSpace asks OpenCode {version} itself for its stopped conversations. Nothing runs in the background.', { version: p.reads }) });
+          else if (p.reads) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.reason || t('VibeSpace asks OpenCode {version} itself for its stopped conversations. Nothing runs in the background.', { version: p.reads }) });
           swDisabled = (p.envForced !== null && p.envForced !== undefined) || !p.installed;
           // ONE switch: the server keeps enabled and desiredUp together (on = start now AND on every boot)
           onSwitch = (on) => act(() => api('enabled', { body: JSON.stringify({ enabled: on }) }));

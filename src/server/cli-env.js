@@ -198,12 +198,14 @@ const opencodeServe = opencodeServeModule.install({
   command: () => ACP_COMMANDS.opencode || null,
   versionOf: (cmd) => require('./program-version.js').lineOf('opencode', cmd, { PATH: cliCmds.spawnPath('opencode') || '' }),
   env: () => require('../ws-handler').agentEnv(),
-  // OPENCODE 2's OWN READER (主开发 r19496): one bounded process of ours a question, begun by the starter, in the empty folder of the service
-  two: require('../opencode-two.js').readerBy(async ([what, ...args]) => {
-    const T = require('../opencode-two.js'), { childStarter, execFileVia } = require('./child-starter.js'), { dir } = await opencodeServeModule.ensureServeCwd(path.join(rootDir, 'data'));
-    const r = await execFileVia(childStarter())(process.execPath, [path.join(__dirname, 'opencode-two-child.js'), ACP_COMMANDS.opencode || '', what, ...args], { timeout: { list: T.LIST_MS, read: T.READ_MS, fork: T.FORK_MS }[what] + 5000, maxBuffer: T.READ_MAX * 2, envAdd: { PATH: cliCmds.spawnPath('opencode') || process.env.PATH || '' }, cwd: dir });
+  // OPENCODE 2's OWN READER (主开发 r19496): one bounded process of ours a question, begun by the starter, in the empty folder of the service (made once a run). It is told where that program keeps its things, as a chat is: the starter's own
+  // environment names no folder but the home, and an instance whose data stands elsewhere would be shown another store
+  two: ((folder) => require('../opencode-two.js').readerBy(async ([what, ...args]) => {
+    const T = require('../opencode-two.js'), { childStarter, execFileVia } = require('./child-starter.js'), dir = await (folder || (folder = opencodeServeModule.ensureServeCwd(path.join(rootDir, 'data')).then((r) => r.dir, (e) => { folder = null; throw e; })));
+    const own = Object.fromEntries(Object.entries(require('../ws-handler').agentEnv()).filter(([k]) => /^(?:XDG|OPENCODE)_/.test(k)));
+    const r = await execFileVia(childStarter())(process.execPath, [path.join(__dirname, 'opencode-two-child.js'), ACP_COMMANDS.opencode || '', what, ...args], { timeout: { list: T.LIST_MS, read: T.READ_MS, fork: T.FORK_MS }[what] + 5000, maxBuffer: T.READ_MAX * 2, envAdd: { ...own, PATH: cliCmds.spawnPath('opencode') || process.env.PATH || '' }, cwd: dir });
     if (r.err) throw r.err; return r.stdout;
-  }),
+  }))(null),
   log: console,
   stopOnExit: true,
   autostart: opencodeServeAutostart,

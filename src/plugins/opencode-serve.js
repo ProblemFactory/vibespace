@@ -15,7 +15,7 @@ module.exports = {
   id: 'opencode-serve',
   label: 'OpenCode background service',
   noSettings: 'it binds a free port on 127.0.0.1 and runs your own opencode CLI — only on / off', // no settings table (src/plugin-settings.js)
-  description: 'Lists, opens, resumes and forks STOPPED OpenCode conversations. OpenCode keeps its sessions in its own database rather than in files, so VibeSpace runs `opencode serve` on 127.0.0.1 to read them. Off by default; it stops when you disable it.',
+  description: 'Lists, opens, resumes and forks STOPPED OpenCode conversations. OpenCode keeps its sessions in its own database rather than in files, so VibeSpace asks OpenCode for them: version 1 through `opencode serve` on 127.0.0.1, version 2 by its own commands. Off by default; it stops when you disable it.',
   provides: ['serve'],
   create(h) {
     const serve = h.opts.opencodeServe || require('../opencode-serve');
@@ -100,14 +100,14 @@ module.exports = {
       },
 
       /** …asked anew by a person who opens the panel or uses the harness: which generation of the program stands there (one stat while its file is the same one) */
-      async statusAsync() { await ocLocator()?.lookVersion?.(); return verbs.status(); },
+      async statusAsync() { await ocLocator()?.lookVersion?.(); const st = ocServeState(); if (st.reads && !st.listed) await ocFacts()?.discover?.({}); return verbs.status(); },
 
       status() {
         const rec = h.peek();
         const st = ocServeState();
         const envForced = serve.serveEnvOverride();
         const enabled = envForced === true ? true : envForced === false ? false : !!rec.enabled;
-        const reads = st.reads || null, running = !!st.ready || !!reads;   // (nothing runs then, but the conversations are had, which is what whoever asks wants to know)
+        const reads = st.reads || null, had = !!reads && !!st.listed && !st.listError, running = !!st.ready || had;   // (nothing runs then, but the conversations are had, which is what whoever asks wants to know)
         return {
           installed: !!st.installed,
           configured: !!st.installed,
@@ -116,7 +116,7 @@ module.exports = {
           prompted: !!rec.promptedAt,
           envForced,                       // true = forced on, false = forced off, null = the plugin decides
           running,
-          starting: !running && !st.parked && !!st.installed && !!st.autostart && !st.otherStands,
+          starting: !running && !st.parked && !!st.installed && !!st.autostart && (reads ? !st.listError : !st.otherStands),
           reads,                           // the version of an OpenCode that is asked for its conversations by its own commands (主开发 r19496): no service, nothing in the background
           ownReader: (st.otherStands && st.otherVersion) || null,   // …and of one that would be, once this is on: the words of the offer
           parked: !!st.parked,
@@ -130,7 +130,7 @@ module.exports = {
           lastError: st.lastError || null,
           open: !!st.open, openBefore: !!st.openBefore, openAgain: !!st.openAgain,   // it answers without the word it was given (this OpenCode does not keep to it), or it is of a release before it had one, and is started anew by itself or not
           recordNotice: st.recordNotice || null,   // r3334: a serve from before a damaged record may still run — the card's line until dismissed
-          reason: running ? null : (() => { try { return ocFacts()?.reasonUnavailable?.() || null; } catch { return null; } })(),
+          reason: running ? null : reads ? st.listError || null : (() => { try { return ocFacts()?.reasonUnavailable?.() || null; } catch { return null; } })(),
         };
       },
     };

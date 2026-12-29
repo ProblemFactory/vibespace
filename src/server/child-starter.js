@@ -90,7 +90,7 @@ async function openStartLog({ log, mark = '', rotateAt = 0 } = {}, boundMs = NO_
 }
 
 function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = GUARD_MS, rearmMs = REARM_MS } = {}) {
-  let proc = null, seq = 0, restarted = false, direct = false, directAt = 0, directSince = 0, said = false, buf = '';
+  let proc = null, seq = 0, restarted = false, direct = false, directAt = 0, directSince = 0, said = false, parts = [];   // parts: what has come of a line that is not over yet, joined ONCE, at its end: a long answer (a conversation) comes in hundreds of pieces, and was copied and searched whole at each
   const mono = () => performance.now();   // the re-arm's clock never steps with the wall clock (its read: a clock stepped back kept the old road an hour longer)
   const pending = new Map();      // id → { resolve, settled, onTimeout, onLateExit, timer, started, pid }
   const stats = { starts: 0, requests: 0, unknown: 0, faults: 0, direct: 0, rearmed: 0, refused: 0, directJobs: 0 };   // directJobs: a vault job's start, by design on the hub's own road (B-91aa's remainder, r4591)
@@ -113,11 +113,11 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
     p.on('error', () => { if (p === proc) fault('the starter could not be started'); });
     if (!p.stdout || !p.stdin) throw new Error('the starter has no pipes: its start failed at once');
     p.stdout.setEncoding('utf8');
-    p.stdout.on('data', (d) => { if (p !== proc) return; buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line) onLine(line); } });
+    p.stdout.on('data', (d) => { if (p !== proc) return; let from = 0; for (let i; p === proc && (i = d.indexOf('\n', from)) >= 0; from = i + 1) { parts.push(d.slice(from, i)); const line = parts.join(''); parts = []; if (line) onLine(line); } if (p === proc && from < d.length) parts.push(d.slice(from)); });
     p.stdin.on('error', () => { });
     p.on('exit', () => { if (p === proc) fault('the starter ended'); });
     p.unref(); p.stdout.unref?.(); p.stdin.unref?.();
-    proc = p; buf = '';
+    proc = p; parts = [];
     return p;
   }
   function refs() { let live = false; for (const q of pending.values()) if (!q.settled) { live = true; break; } try { if (live) { proc?.stdout.ref?.(); proc?.stdin.ref?.(); } else { proc?.stdout.unref?.(); proc?.stdin.unref?.(); } } catch { } }

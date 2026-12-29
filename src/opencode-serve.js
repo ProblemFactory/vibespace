@@ -1730,6 +1730,8 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
     questions: new Map(),       // que_id → {id, sessionID, questions, tool, at}
     lastUpdated: new Map(),     // opencode session id → the last `time.updated` we saw in a list
     activeElsewhere: new Map(), // opencode session id → ts of the last observed CHANGE we did not make
+    heldAt: new Map(),          // opencode session id → when a chat of ours held it last (version 2's older list: noteListing)
+    listing: null, listingAt: 0, listingBefore: 0,   // …the list that was looked at last, when, and when the one before it
     ownWrites: new Map(),       // opencode session id → { at, updated } of a mutation WE made (see noteOwnWrite)
     ptys: new Set(),            // serve pty ids THIS process opened — the reaper's "ours", independent of session registration
     acts: 0,                    // a fork, a roll-back, its undoing or an answer IN FLIGHT: the service is not replaced under it (主开发 r19483)
@@ -1853,13 +1855,16 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
    *  neither kind of own write ever masquerades as "external". */
   function noteListing(list, ownIds) {
     const t = now();
+    // a list of version 2 is up to half a minute old: what one of OUR chats wrote behind it, before it ended, is met by the next one. Held by us since the list before: ours
+    if (list !== live.listing) { live.listingBefore = live.listingAt; live.listingAt = t; live.listing = list; }
+    if (two) { for (const id of ownIds || []) live.heldAt.set(id, t); for (const [id, at] of live.heldAt) if (at < live.listingBefore) live.heldAt.delete(id); }
     for (const s of Array.isArray(list) ? list : []) {
       const u = s?.time?.updated || s?.time?.created || 0;
       const prev = live.lastUpdated.get(s.id);
       live.lastUpdated.set(s.id, u);
       const ours = ownWriteVerdict(s.id, u, t);
       if (prev === undefined) continue;                 // first sighting proves nothing
-      if (u > prev && !ours && !(ownIds && ownIds.has(s.id))) live.activeElsewhere.set(s.id, t);
+      if (u > prev && !ours && !(ownIds && ownIds.has(s.id)) && !(twoNow() && live.heldAt.has(s.id))) live.activeElsewhere.set(s.id, t);
     }
     if (live.lastUpdated.size > 4000) live.lastUpdated.clear();
     // a write on a conversation that then vanished from the store would never
@@ -1999,15 +2004,17 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
    *  does not already use. */
   async function sessionModel(id, { budgetMs = DEFAULT_TIMEOUT_MS } = {}) {
     if (!id) return '';
+    // …version 2's list names no model, the conversation does: read whole for it, so for so long as an opening may take and no longer. What fails is thrown: whoever resumes writes down why the model is not the conversation's
+    if (two && !(await locator.client({ budgetMs })) && twoNow()) return (await withTimeout(readTwo(id), READ_TIMEOUT_MS, 'the model of the conversation')).session.model || '';
     const s = (await listNow(budgetMs)).find((x) => x && x.id === id);
-    if (twoNow()) { try { return (await readTwo(id)).session.model || ''; } catch { return ''; } }   // (its list names no model; the conversation does)
     return s ? (modelLabel(s.model?.providerID, s.model?.id) || '') : '';
   }
+  const reading = new Map();   // conversation → its export on its way: two who ask for one conversation start one program
   const keep = (id, entry) => { convo.set(id, entry); if (convo.size > 64) convo.delete(convo.keys().next().value); return entry; };
   async function readTwo(id) {
     const hit = convo.get(id); if (hit && now() - hit.at < listCacheMs) return hit;
-    let r; try { r = await two.read(id); } catch (e) { throw new OpencodeServeError(`OpenCode conversation ${id} could not be read: ${e.message}`, { code: e.code, cause: e }); }
-    return keep(id, { at: now(), session: { ...rowOfTwo(r.session), model: r.session.model || '' }, messages: [], records: r.records });
+    if (!reading.has(id)) reading.set(id, two.read(id).then((r) => keep(id, { at: now(), session: { ...rowOfTwo(r.session), model: r.session.model || '' }, messages: [], records: r.records }), (e) => { throw new OpencodeServeError(`OpenCode conversation ${id} could not be read: ${e.message}`, { code: e.code, cause: e }); }).finally(() => reading.delete(id)));
+    return reading.get(id);
   }
   /** The whole conversation for the serve-backed reader (user action: LOUD). */
   async function readConversation(id, { timeoutMs = READ_TIMEOUT_MS } = {}) {
@@ -2382,7 +2389,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
   function stateOf() {
     const laneSt = live.lane?.state?.() || null;
     return { ...locator.state(), cachedSessions: cache.list ? cache.list.length : null, cacheAgeMs: cache.at ? now() - cache.at : null, negativeUntil: cache.negativeUntil, lastError: cache.lastError || locator.state().lastError, namesKnown: names.size, skippedWorktrees: cache.skippedWorktrees || [],
-      reads: twoNow(), liveLane: laneSt, liveLaneHealthy: laneHealthy(), pendingQuestions: questionsWarm() ? live.questions.size : 0, busySessions: live.statuses.size, dirty: !!cache.dirty };
+      reads: twoNow(), listed: !!cache.list, listError: twoNow() ? cache.lastError : null, liveLane: laneSt, liveLaneHealthy: laneHealthy(), pendingQuestions: questionsWarm() ? live.questions.size : 0, busySessions: live.statuses.size, dirty: !!cache.dirty };
   }
   const act = (f) => async (...a) => { live.acts++; try { return await f(...a); } finally { live.acts--; } };
   return { discover, sessionModel, readConversation, readConfig, forkSession: act(forkSession), invalidate, state: stateOf, reasonUnavailable, locator, _names: names,

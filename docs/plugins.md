@@ -19,8 +19,10 @@ enable / start / stop / status shape, stored in `data/plugins.json`.
 ### OpenCode background service
 
 There is nothing to install (it runs *your* `opencode` CLI — VibeSpace never
-downloads one) and nothing to configure (it binds a free loopback port). The
-switch is deliberate:
+downloads one) and nothing to configure (it binds a free loopback port). With
+OpenCode 2 there is no such service: the same switch has VibeSpace ask the
+program itself for its conversations, a short start of it each time, and
+nothing runs in the background. The switch is deliberate:
 
 - The **first** time you use OpenCode here — creating an OpenCode session, or
   opening/forking an OpenCode conversation — VibeSpace shows one dialog:

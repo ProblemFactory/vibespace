@@ -128,6 +128,8 @@ export const STORES = [
   ['src/account-material.js', 'READ_SUMS', 'other', "a reading of a login file"],
   ['src/channels/lark.js', 'PEOPLE', 'other', "a person's id in a messenger"],
   ['src/opencode-serve.js', 'convo', 'other', "a conversation's own id"],
+  ['src/opencode-serve.js', 'reading', 'other', "a conversation's own id"],
+  ['src/opencode-serve.js', 'heldAt', 'other', "a conversation's own id"],
   ['src/server/browser-picture-take.js', 'frameSessions', 'other', "a page's own frames"],
   ['src/server/dial-pairing.js', 'streamBoot', 'other', "a machine's link"],
   ['src/server/stream-relay-xpra.js', 'book', 'other', "an application's window on a display"],

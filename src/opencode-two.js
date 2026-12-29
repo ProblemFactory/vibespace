@@ -15,10 +15,12 @@ const { spawn } = require('child_process');
 
 const LIST_MS = 20000, READ_MS = 30000, FORK_MS = 30000;
 const READ_MAX = 48 << 20;          // one conversation's export; a longer one is refused by name
+const SHOWN_MAX = 16 << 20;         // …and its records, the newest first: what is left out is said at the head of the chat
 const PAGES_MAX = 200, LINE_MAX = 32 << 20;
 const CHILD_KEY = 'opencode/child-session';   // what marks a helper's conversation in the list
 const PICTURE = /^data:(image\/[\w.+-]+);base64,(.+)$/s;
 
+const { boundRead } = require('./opencode-remote.js');   // (PURE: the one bound of a conversation's records)
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), list_ = (v) => (Array.isArray(v) ? v : []), str = (v) => (typeof v === 'string' ? v : '');
 const isoOf = (ms) => new Date(Number.isFinite(ms) && ms > 0 ? ms : Date.now()).toISOString();
 const modelOf = (m) => (m && m.providerID && m.id ? `${m.providerID}/${m.id}` : '');
@@ -81,10 +83,10 @@ function exportToAcpRecords(data) {
   const { acpKindOfTool } = require('./opencode-serve.js');   // (the one table of its tools' kinds, asked at the call: that module loads this one)
   const ALIAS = { subagent: 'task', patch: 'apply_patch' };
   const info = obj(obj(data).info), messages = list_(obj(data).messages), sessionId = str(info.id), out = [], push = (r) => out.push({ type: 'acp', replay: true, ...r });
-  let model = modelOf(info.model), mode = str(info.agent), open = null;   // open: the last answer of a turn whose end nobody has said yet
+  let model = modelOf(info.model), mode = str(info.agent), open = null, asked = '';   // open: the last answer of a turn whose end nobody has said yet; asked: a message that has no answer yet
   const update = (at, u) => push({ ts: isoOf(at), kind: 'update', sessionId, update: u });
   const config = (at, m, a) => { if ((!m || m === model) && (!a || a === mode)) return; model = m || model; mode = a || mode; push({ ts: isoOf(at), kind: 'config', model, mode, source: 'serve' }); };
-  const close = (at, reason, error = null) => { if (!open) return; push({ ts: isoOf(at), kind: 'prompt_end', promptId: open.id, stopReason: reason, error: reason === 'error' ? { message: error || 'the turn failed' } : null }); open = null; };
+  const close = (at, reason, error = '') => { push({ ts: isoOf(at), kind: 'prompt_end', promptId: open ? open.id : asked, stopReason: reason, error: reason === 'error' ? { message: error || (open && open.error) || 'the turn failed' } : null }); open = null; asked = ''; };
   const closeAsItStands = () => { if (open && (open.error || open.completed)) close(open.completed || open.at, open.error ? 'error' : 'end_turn', open.error); };   // (a turn with no word of its end: as its last answer says)
   const back = str(obj(info.revert).messageID); let backSaid = false;
   push({ ts: isoOf(obj(info.time).created), kind: 'session', sessionId, cwd: str(obj(info.location).directory), how: 'serve', model, mode, agentInfo: { name: 'opencode', version: null } });
@@ -93,7 +95,7 @@ function exportToAcpRecords(data) {
     const at = obj(m.time).created, id = str(m.id);
     if (back && !backSaid && id === back) { backSaid = true; push({ ts: isoOf(at), kind: 'notice', level: 'warn', noticeKind: 'revert', text: 'Rolled back to here: everything below is set aside, and the next message makes that final.' }); }
     if (m.type === 'user') {
-      closeAsItStands(); open = null;
+      closeAsItStands(); open = null; asked = id;
       const text = [str(m.text), ...list_(m.files).map((f) => `[file: ${str(f && f.name) || str(obj(f && f.source).uri) || str(f && f.mime) || 'attachment'}]`)].filter(Boolean).join('\n').trim();
       if (text) push({ ts: isoOf(at), kind: 'user', msgId: id, content: [{ type: 'text', text }], peer: null });
     } else if (m.type === 'assistant') {
@@ -105,7 +107,7 @@ function exportToAcpRecords(data) {
       }
       if (m.retry) push({ ts: isoOf(at), kind: 'notice', level: 'info', noticeKind: 'retry', text: `Retry #${m.retry.attempt ?? '?'}: ${str(obj(m.retry.error).message) || 'provider error'}` });
       open = { id, at, completed: obj(m.time).completed || null, error: m.error ? str(m.error.message) || str(m.error.type) || 'the turn failed' : null };
-    } else if (m.type === 'idle') close(at, m.outcome === 'interrupted' ? 'cancelled' : m.outcome === 'failed' ? 'error' : 'end_turn', str(obj(m.error).message));
+    } else if (m.type === 'idle') { if (open || asked) close(at, m.outcome === 'interrupted' ? 'cancelled' : m.outcome === 'failed' ? 'error' : 'end_turn', str(obj(m.error).message)); }   // (also a turn that failed before a word of an answer)
     else if (m.type === 'compaction') { if (m.status === 'completed') push({ ts: isoOf(at), kind: 'notice', level: 'info', noticeKind: 'compaction', text: `Context compacted${m.reason === 'auto' ? ' (automatic)' : ''}` }); }
     else if (m.type === 'model-switched') config(at, modelOf(m.model), '');
     else if (m.type === 'agent-switched') config(at, '', str(m.agent));
@@ -136,18 +138,20 @@ function exportToAcpRecords(data) {
 
 /** the three questions, each asked of one child of this process */
 function reader({ command, env, cwd = null, spawnImpl = spawn, bounds = {} }) {
-  const now = (v) => (typeof v === 'function' ? v() : v), at = (ms) => ({ command: now(command), env: now(env), cwd: now(cwd), spawnImpl, ms });
+  const now = (v) => (typeof v === 'function' ? v() : v), at = async (ms) => ({ command: now(command), env: now(env), cwd: await now(cwd), spawnImpl, ms });
   return {
-    list: () => talk(at(bounds.list || LIST_MS), walk),
+    list: async () => talk(await at(bounds.list || LIST_MS), walk),
     /** → { session: {id, title, directory, model, updated, created, parentID}, records } */
     async read(id) {
-      const text = await printed({ ...at(bounds.read || READ_MS), max: bounds.max || READ_MAX }, ['session', 'export', String(id), '--standalone']); let d; try { d = JSON.parse(text); } catch { d = null; }
+      const text = await printed({ ...await at(bounds.read || READ_MS), max: bounds.max || READ_MAX }, ['session', 'export', String(id), '--standalone']); let d; try { d = JSON.parse(text); } catch { d = null; }
       if (!d || !d.info || !Array.isArray(d.messages)) throw new OpencodeTwoError('opencode exported something that is no conversation', { code: 'shape' });
-      const i = d.info, time = obj(i.time); return { session: { id: str(i.id), title: str(i.title), directory: str(obj(i.location).directory), model: modelOf(i.model), created: time.created || null, updated: time.updated || null, parentID: str(i.parentID) || null }, records: exportToAcpRecords(d) };
+      const i = d.info, time = obj(i.time), all = exportToAcpRecords(d), b = boundRead(null, all, bounds.shown || SHOWN_MAX);
+      if (b.truncated) b.records.splice(1, 0, { ts: b.records[0].ts, type: 'acp', replay: true, kind: 'notice', level: 'warn', noticeKind: 'older-left', text: `This conversation is too long to be shown whole here: its older part is left out (${b.total - b.kept} of ${b.total} steps).` });
+      return { session: { id: str(i.id), title: str(i.title), directory: str(obj(i.location).directory), model: modelOf(i.model), created: time.created || null, updated: time.updated || null, parentID: str(i.parentID) || null }, records: b.records };
     },
     /** → { id }: the copy, which stands beside the first one; the folder has to be the conversation's own */
     async fork(id, folder) {
-      const r = await talk(at(bounds.fork || FORK_MS), (ask) => ask('session/fork', { sessionId: String(id), cwd: String(folder || ''), mcpServers: [] }));
+      const r = await talk(await at(bounds.fork || FORK_MS), (ask) => ask('session/fork', { sessionId: String(id), cwd: String(folder || ''), mcpServers: [] })).catch((e) => { throw e.code === 'LocationNotFoundError' ? new OpencodeTwoError(`the folder of this conversation is not there any more: ${folder}`, { code: e.code }) : e; });
       if (!str(r.sessionId)) throw new OpencodeTwoError('the fork named no conversation', { code: 'shape' });
       return { id: r.sessionId };
     },
