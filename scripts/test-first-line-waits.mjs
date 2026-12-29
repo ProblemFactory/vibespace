@@ -98,9 +98,9 @@ console.log('④ its connection');
 const healed = async (K) => {
   const v = born(K); v.type('one'); opens(v); v.E.reattachLocalPty(v.id, v.s, 'a heal'); const c = v.s.pty; await sleep(HEAL_MS); const before = v.lines(); word(c); await sleep(HEAL_MS); v.done(); return { before, words: v.words, codes: v.codes() };
 };
-const he = await healed(REAL), rhe = await healed(copyOf('the-client-is-taken-for-the-reader', { [ROAD]: [['  if (s) { if (up) s.up = pty; return; }', '  if (s) { if (up) { s.up = pty; reads(session); } return; }']] }));
-ok(he.before === '' && is(he.words, ['one']) && he.codes === 'start-waits', 'replaced while the wrapper starts: the message waits on, and goes once, at the word that comes through the new one', he);
-ok(rhe.before !== '', 'RED (the first byte of the holder\'s client is taken for the word): it is written before the wrapper reads', rhe);
+const hl = await healed(REAL), rhl = await healed(copyOf('the-client-is-taken-for-the-reader', { [ROAD]: [['  if (s) { if (up) s.up = pty; return; }', '  if (s) { if (up) { s.up = pty; reads(session); } return; }']] }));
+ok(hl.before === '' && is(hl.words, ['one']) && hl.codes === 'start-waits', 'replaced while the wrapper starts: the message waits on, and goes once, at the word that comes through the new one', hl);
+ok(rhl.before !== '', 'RED (the first byte of the holder\'s client is taken for the word): it is written before the wrapper reads', rhl);
 const never = async () => { const v = born(REAL, { up: false }); v.type('one'); opens(v); await until(() => v.words.length > 0, BOUND * 3); await sleep(HEAL_MS * 2); v.done(); return { words: v.words }; };
 const ne = await never(); ok(is(ne.words, ['one']), 'one that never connected: behind the bound the hub opens another as ever, and the message goes through that, once', ne);
 
@@ -119,9 +119,9 @@ const en = await ends(); ok(is(en.told, ['ended']) && en.at === '' && en.codes =
 const shut = async () => { const v = born(REAL), t = door(v, 'one'); await sleep(5); require(path.join(REPO, ROAD)).heldEnds(v.s); const got = await t; v.done(); return { ok: got.ok, code: got.code, lines: v.lines(), drawn: bubble(v) }; };
 const sh = await shut(); ok(sh.ok === false && sh.code === 'no_session' && sh.lines === '' && sh.drawn === null, 'a message in front of its door is refused by name: its page gives the words back, and no bubble says that it went', sh);
 const held = async (K) => { const v = born(K); v.type('one', { origin: 'doc-comment' }); K.IR.heldEnds(v.s); const r = { box: v.box(), drawn: bubble(v), by: v.ops.filter((o) => o.subtype === 'queue-putback').map((o) => o.by).join() }; v.done(); return r; };
-const he1 = await held(REAL), rhe1 = await held(copyOf('gone-with-the-end', { [TYPED]: [["if (held && !gone) unheard(sessionId, session, this, 'exit');", '']] }));
-ok(he1.box.includes('one') && he1.drawn === 'removed,exit' && he1.by === 'exit', 'a person\'s words that the hub held go back into the box, and their bubble says that they were not delivered', he1);
-ok(!rhe1.box.includes('one'), 'RED (nobody gives them back): they are gone with the conversation', rhe1);
+const hd = await held(REAL), rhd = await held(copyOf('gone-with-the-end', { [TYPED]: [["if (held && !gone) unheard(sessionId, session, this, 'exit');", '']] }));
+ok(hd.box.includes('one') && hd.drawn === 'removed,exit' && hd.by === 'exit', 'a person\'s words that the hub held go back into the box, and their bubble says that they were not delivered', hd);
+ok(!rhd.box.includes('one'), 'RED (nobody gives them back): they are gone with the conversation', rhd);
 const died = async (K, acks) => { const v = born(K); word(v.b); v.prog.acks = null; v.type('one', { msgId: 'a' }); if (acks) v.b.say({ type: '_stdin_ack', msg_id: 'a' }); K.IR.heldEnds(v.s); const r = { sent: v.lines(), box: v.box(), drawn: bubble(v) }; v.done(); return r; };
 const d1 = await died(REAL, false), d2 = await died(REAL, true), rd = await died(copyOf('never-read', { [ROAD]: [["if (e.named) tell(() => e.typed.torn('exit'));", "if (false) tell(() => e.typed.torn('exit'));"]] }), false);
 ok(d1.sent === 'user' && d1.box.includes('one') && d1.drawn === 'removed,exit', 'written, and its wrapper was gone before it read the line: the words come back, the bubble says so', d1);
