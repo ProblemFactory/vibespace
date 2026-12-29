@@ -1251,7 +1251,7 @@ function neverChecked(names, lines, entry, prompts = [], began = startedThere) {
   }
   const others = (names || []).filter((x) => !known.has(x)).length - bare;   // (a line of ours with no stamp may be named by one the program gave it)
   const beside = began.filter((u) => !known.has(u) && !(names || []).includes(u) && !lines.some((l) => l.includes(u))).length;   // …of which the program said «started», and no line of ours is it
-  if (others > 0 || !known.size) record('prompt_cut', { n: Math.max(1, others, beside), ...(prompts.length ? { prompts } : { read: promptsRead }) });   // it came by the program's own inbox: the hub, which posted it, gives it back (src/server/conversation-deliver.js notePromptCut)
+  if (others > 0 || !known.size) record('prompt_cut', { n: Math.max(1, others, beside), ...(prompts.length ? { prompts } : {}), read: promptsRead });   // it came by the program's own inbox: the hub, which posted it, gives it back (src/server/conversation-deliver.js notePromptCut)
   if (!rows.length) return;
   record('queue_dropped', droppedRecordFor(rows, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }));
   log(`stopped before its prompt was checked: ${rows.map((r) => r.msgId).join(', ')} never read, back in the input box`);

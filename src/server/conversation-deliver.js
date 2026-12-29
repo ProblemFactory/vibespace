@@ -3568,8 +3568,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     stashFor(cid, { source: 'agent', kind: notice ? 'notification' : 'peer', fromName: w.fromName || null, text: again ? w.frame : w.text, ref: w.ref, ...(again || held ? { held: again || w.held } : {}) }); };   // B-0a33 (2): `held` = taken back for a lowered cap
   /** WHAT WENT INTO A PROGRAM'S OWN INBOX (row B-2f5a; 主开发 r18778 (f), r19275, r19360). Taken there it is «read» for its sender. But a prompt that opens a turn, and that a Stop reaches in the hook on it, is read by nobody and is in
    *  no record. Its wrapper says so (`prompt_cut`), and WHOSE it was is said as well, not read from an order of things: `prompts`, a digest of its words, as our own hook named it. The hub posted them, so the hub has the words;
-   *  they wait for the next turn as what may be a repeat. A digest that is of none of these was somebody else's: nothing goes back.
-   *  Where NOBODY NAMED IT (hooks switched off, a hook or a wrapper from before this, a Stop that came before the hook had read its input) nobody can say which: all that may be waiting goes back, but what the model has spoken behind (`read`).
+   *  they wait for the next turn as what may be a repeat. Two and more that waited for a running turn to end are ONE prompt (主开发 r19399, recorded): its digest is of their words put together, one line end between them, in the order they came (queued-wakes runOf). Each comes back by itself.
+   *  Where NOBODY NAMED IT (hooks switched off, a hook or a wrapper from before this, a Stop that came before the hook had read its input), or what was named is none of these, nobody can say which: all that may be waiting goes back, but what the model has spoken behind (`read`): twice, never nowhere.
    *    noted BEFORE the post is written (its prompt may come before the post has answered), taken out again where it fails
    *    `rested`: the program has said since that it rests, its inbox empty: read. One that met that word on the way was not, so it is kept until the program rests once more, for a cut that names it
    *  For a chat alone: nobody hears a terminal's turns. The list goes with the program. At most INBOX_KEPT a conversation */
@@ -3582,14 +3582,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return () => keepPosts(cid, (inboxPosts.get(cid) || []).filter((x) => x !== e));
   }
   function inboxRests(cid) { const l = (inboxPosts.get(cid) || []).filter((e) => !e.rested); for (const e of l) e.rested = true; keepPosts(cid, l); }
-  function notePromptCut(cid, { prompts = [], read = [] } = {}) {
-    const left = (inboxPosts.get(cid) || []).slice();
-    const take = (digests) => digests.map((d) => { const e = left.find((x) => !x.rested && x.digest === d) || left.find((x) => x.digest === d); if (e) left.splice(left.indexOf(e), 1); return e; }).filter(Boolean);   // of two with the same words the older one
-    let lost = prompts.length ? take(prompts) : null;
-    if (!lost) { take(read); lost = left.filter((e) => !e.rested); }
-    keepPosts(cid, (inboxPosts.get(cid) || []).filter((e) => !lost.includes(e)));
+  function notePromptCut(cid, { n = 1, prompts = [], read = [] } = {}) {
+    const all = inboxPosts.get(cid) || [], left = all.slice(), out = (es) => { for (const e of es) left.splice(left.indexOf(e), 1); return es; };
+    const take = (d) => { const e = left.find((x) => !x.rested && x.digest === d) || left.find((x) => x.digest === d), run = e ? null : queuedWakes.runOf(left.map((x) => x.text), d); return out(e ? [e] : run ? left.slice(...run) : []); };   // of two with the same words the older one
+    const named = prompts.map(take), sure = named.length > 0 && named.every((es) => es.length);
+    if (!sure) read.forEach(take);
+    const lost = named.flat().concat(sure ? [] : left.filter((e) => !e.rested)).sort((x, y) => all.indexOf(x) - all.indexOf(y));
+    keepPosts(cid, all.filter((e) => !lost.includes(e)));
     for (const e of lost) heldBackStash(cid)(null, { text: queuedWakes.REPEAT_HEAD + e.text, frame: e.text, kind: e.kind, fromName: e.fromName, maybe: true });
-    log(`[deliver] ${cid}: a Stop came before the prompt of a turn was checked: ${lost.length ? `${lost.length} message(s) that went into its inbox wait for the next turn` : `nothing goes back${prompts.length ? ', for it was none that this hub posted' : ''}; ${left.filter((e) => !e.rested).length} of its own may be waiting in that inbox`}`);
+    log(`[deliver] ${cid}: a Stop came before the prompt of a turn was checked (${n} message(s) by the program's word): ${!lost.length ? "nothing of this hub's waited in its inbox" : `${lost.length} that went into its inbox wait for the next turn${sure ? '' : `: all that may have waited there, for ${prompts.length ? 'what was named is none of them' : 'nobody named it'}`}`}`);
     return lost.length;
   }
   /** WHO HOLDS IT: the wrapper process of the conversation's live session (its own sidecar's pid); null = no process;

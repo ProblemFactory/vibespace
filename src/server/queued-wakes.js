@@ -82,6 +82,8 @@ const UNREAD_RECHECK_MS = 60 * 1000;   // B-e3fe: an unreadable msg-queued.json 
 const PULL_WHY_LEDGER = 'held — the record of turns nobody typed cannot be read, so none may run; it rides the conversation\'s next turn';   // the readers' round: the RIGHT reason
 
 const digestOf = (text) => crypto.createHash('sha256').update(String(text || '')).digest('hex').slice(0, 24);
+/** WHICH NEIGHBOURS OF `texts`, two and more, PUT TOGETHER WITH ONE LINE END BETWEEN THEM, HAVE THAT DIGEST → [from, to), or null (row B-2f5a, 主开发 r19399): so Claude Code makes one prompt of the messages that waited in its inbox for a turn to end */
+const runOf = (texts, digest) => { for (let i = 0; i < texts.length - 1; i++) { const h = crypto.createHash('sha256').update(texts[i]); for (let j = i + 1; j < texts.length; j++) if (h.update('\n' + texts[j]).copy().digest('hex').slice(0, 24) === digest) return [i, j + 1]; } return null; };
 const idsOf = (items) => (Array.isArray(items) ? items.map((it) => (it && typeof it === 'object' ? it.id : it)).filter((x) => typeof x === 'string' && x) : []);
 const live = (e) => e.state === 'pending' || e.state === 'queued';
 /** "CLEAR CONTENT…" (B-6b6b) on what is kept of a frame: `cleared(frame)` → { text, fromName, over } | null. The digest of its words stays, and so does that of the sender's name (`wasFrom`): its wrapper lists it and hands
@@ -792,4 +794,4 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   };
 }
 
-module.exports = { create, digestOf, FILE, STORE_NAME, STATES, MAX_ENTRIES, PER_CONVERSATION_MAX, REF, REPEAT_HEAD, RESTASHED_MAX_AGE_MS, LIVE_MAX_AGE_MS, TAKE_WAIT_MS, PULL_RETRY_MS, PULL_WHY, UNREAD_RECHECK_MS, PULL_WHY_LEDGER };
+module.exports = { create, digestOf, runOf, FILE, STORE_NAME, STATES, MAX_ENTRIES, PER_CONVERSATION_MAX, REF, REPEAT_HEAD, RESTASHED_MAX_AGE_MS, LIVE_MAX_AGE_MS, TAKE_WAIT_MS, PULL_RETRY_MS, PULL_WHY, UNREAD_RECHECK_MS, PULL_WHY_LEDGER };
