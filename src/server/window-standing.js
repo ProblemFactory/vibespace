@@ -306,7 +306,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   }
   function back(id, s) {
     const n = W.nobodyOf(s), k = of(s), was = n.was; untell(id, s);
-    const ids = LC().idFields(s, was); Object.assign(s, ids); s._nobody = null;
+    const ids = LC().idFields(s, was); s.claudeSessionId = ids.claudeSessionId; s.backendSessionId = ids.backendSessionId; s._nobody = null;
     require('./sent-record.js').adoptFor(s);   // (told that the id was let go, it is told that it is back)
     const patch = { ...ids, nobody: null };
     if (n.left) {
@@ -590,7 +590,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
       { i18n: { key: 'With Claude Code {v}, VibeSpace cannot confirm that a conversation begun by a clear belongs to its terminal. Groups, messages and VibeSpace\'s tools are off in such a terminal until it is restarted.', params: { v } }, journal: `an unproven clear, version ${v}` });
   }
   /** a chain's end, whichever: its timer goes, whoever waits for it hears, and the pages are told */
-  function finish(id, s) { const k = of(s); drop(k.timer); drop(k.late); k.timer = null; k.late = null; k.i = W.LOOKS_MS.length; if (s._outOwed && stands(id, s)) payOut(id, s); for (const f of k.ends.splice(0)) f(); if (stands(id, s)) { if (W.saysFor(s)) asksGo(id, s); broadcast(); } }
+  function finish(id, s) { const k = of(s); drop(k.timer); drop(k.late); k.timer = null; k.late = null; k.i = W.LOOKS_MS.length; if (s._outOwed && stands(id, s)) payOut(id, s); for (const f of k.ends.splice(0)) f(); if (stands(id, s)) { if (W.byLocks(s)) LOCKS.rests(s); if (W.saysFor(s)) asksGo(id, s); broadcast(); } }
 
   // ── a look, and the chain ──
   /** `last`: the chain's sixth. The lock may still name the one before when a call names another (a resume, a branch, the way back: some 20 ms), so while a call's word stands (`heard`) and the lock does not

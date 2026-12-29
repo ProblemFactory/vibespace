@@ -7,6 +7,7 @@
  *                         asked: a computer without process files, a wrapper that noted no birth, a version without locks. Such a window keeps the conversation it shows, as before this row
  *   follow(id, s, hear)   from the window's first id on: three bells, each only asks, and `hear(answer)` says whether that told enough. The folder of the locks changed (a conversation was begun or brought back there, or a helper of one: at most one look in GAP_MS) · its program tells
  *                         its terminal that it works, where nobody is known to have spoken there yet, or the folder is not watched (src/server/terminal-says.js) · its own start. The hook's call is the fourth, and has a road of its own (window-standing judgedThere)
+ *   rests(s)              the window took a conversation in which nobody has spoken yet (from there on the exception below holds for it)
  *   leave(s)              the window is closed
  *
  * AT REST NOTHING IS ASKED: a look follows a bell, and the looks behind one that told nothing end with STEPS_MS. ONE EXCEPTION, as for a terminal's first conversation (codex-session-store armCodexWitness): a program that has told its terminal no word at all, in a conversation where nobody is known to have
@@ -44,9 +45,10 @@ function create({ sidecar, holdersSince = CS.holdersWalkSince, readable = CS.wit
         if (told) f.word = false;
         if (f.due || again) { const due = f.due || {}; f.i = 0; f.word = f.word || due.word === true; after(due.word ? 0 : again ? STEPS_MS[0] : GAP_MS); return; }
         if (!told && f.i < STEPS_MS.length) { after(STEPS_MS[f.i++]); return; }
-        f.word = false; if (waitsWord(s) && !tells(s)) after(SLOW_MS);
+        f.word = false; f.rests();
       });
     };
+    f.rests = () => { if (!f.over && !f.air && !f.timer && waitsWord(s) && !tells(s)) after(SLOW_MS); };
     const after = (ms) => { drop(f.timer); f.timer = timer(() => { f.timer = null; if (!f.over) look(); }, ms); };
     /** a bell → true: that window is followed. `word`: its program said that it works, so somebody speaks there */
     const ring = (word = true, at = null) => {
@@ -58,6 +60,8 @@ function create({ sidecar, holdersSince = CS.holdersWalkSince, readable = CS.wit
     CS.bellOf(s, ring); look();
   }
   function leave(s) { const f = s && FOLLOWED.get(s); if (!f) return; f.over = true; drop(f.timer); f.timer = null; FOLLOWED.delete(s); CS.leaveCodex(s, f.ring); }
-  return { once, follow, leave, follows: (s) => FOLLOWED.has(s), moment: steady };
+  /** …said by whoever makes it so (src/server/window-standing.js finish): the look that heard of that conversation ended before the window was its own, so it asked too early whether one waits */
+  const rests = (s) => { const f = FOLLOWED.get(s); if (f) f.rests(); };
+  return { once, follow, leave, rests, follows: (s) => FOLLOWED.has(s), moment: steady };
 }
 module.exports = { create, STEPS_MS, GAP_MS, SLOW_MS };

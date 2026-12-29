@@ -205,7 +205,7 @@ say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra 
   const second = (src) => {
     const from = src.indexOf('          const adoptCodexThread = (threadId, matched) => {'), body = src.slice(from, src.indexOf('\n          };\n', from) + 14), writes = [];
     const s = { backend: 'codex', mode: 'terminal', createdAt: 1, name: 'one', _startedByKey: true, _savedAtStart: { id: 't-1', permission: '', effort: '', account: '' } };
-    new Function('session', 'id', 'sockName', 'sessionMode', 'activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'require', 'console', `${body}\nreturn adoptCodexThread;`)(s, 'w-1', 'cw-1', 'terminal', new Map([['w-1', s]]), (n, rec) => writes.push(rec), () => ({}), () => { }, () => ({ adoptFor() { }, current: () => ({ firstId() { } }) }), { log() { } })('t-1', null);
+    new Function('session', 'id', 'sockName', 'sessionMode', 'activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'require', 'console', `${body}\nreturn adoptCodexThread;`)(s, 'w-1', 'cw-1', 'terminal', new Map([['w-1', s]]), (n, rec) => writes.push(rec), () => ({}), () => { }, () => ({ adoptFor() { }, current: () => ({ firstId() { }, follows() { } }) }), { log() { } })('t-1', null);
     return writes.length === 1 ? { key: writes[0].startedByKey, saved: writes[0].savedAtStart } : { writes: writes.length };
   };
   const ROWS = "                startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined,\n                savedAtStart: session._savedAtStart || null, beforePlan: session._beforePlan || undefined,\n";
