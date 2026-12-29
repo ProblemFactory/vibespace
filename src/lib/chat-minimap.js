@@ -48,6 +48,7 @@ const unknownRunsOf = (ext) => {
 // background-task wake, a compaction summary …) and is folded behind ONE chip at the top of the list, listed only while
 // the chip is on. Per device, default folded. The strip counts every turn in a row that tells whose it is, and the drag label names every one (B-40f8, r19473).
 const SHOW_OTHER_KEY = 'vibespace.minimap.showOther';
+const TOC_PAGE = 300;   // rows of the outline drawn at once
 const readShowOther = () => { try { return localStorage.getItem(SHOW_OTHER_KEY) === '1'; } catch { return false; } };
 const writeShowOther = (on) => { try { localStorage.setItem(SHOW_OTHER_KEY, on ? '1' : '0'); } catch {} };
 
@@ -545,8 +546,41 @@ export class ChatMinimap {
     const list = document.createElement('div');
     list.className = 'chat-minimap-toc-list';
     pop.appendChild(list);
+    // THE LIST DRAWS WHAT IS SEEN (r19473): the newest rows, and a page more as the reader comes near its top. The filter and the counts ask all of them
+    let rows = [], drawn = 0;   // the rows the filter leaves, oldest first ({ turn } | { run }); how many of them stand in the list, from its end
+    const turnAt = new WeakMap();   // a row of the list → its turn
+    const rowEl = (cls, when_, words) => {
+      const row = document.createElement('div');
+      row.className = 'chat-minimap-toc-row' + cls;
+      const time = document.createElement('span');
+      time.className = 'chat-minimap-toc-time';
+      time.textContent = when_;
+      const text = document.createElement('span');
+      text.className = 'chat-minimap-toc-text';
+      text.textContent = words;
+      row.append(time, text);
+      return row;
+    };
+    const drawRow = ({ turn, run }) => {
+      if (run) {   // E5 commit 3: a run's row, its words short — the label's sentence in full in its title
+        const row = rowEl(' unknown', '', t('Not known: {n} line(s) could not be read here', { n: run.n }));
+        row.title = t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n: run.n });
+        return row;
+      }
+      const row = rowEl((turn.isCompact ? ' compact' : '') + (turn.other ? ' other' : ''), turn.ts ? when(new Date(turn.ts)) : '', turnWords(turn) || t('(empty)'));
+      turnAt.set(row, turn);
+      return row;
+    };
+    const drawOlder = () => {
+      const to = rows.length - drawn, from = Math.max(0, to - TOC_PAGE);
+      if (from === to) return;
+      const below = list.scrollHeight - list.scrollTop;
+      list.prepend(...rows.slice(from, to).map(drawRow));
+      drawn = rows.length - from;
+      list.scrollTop = list.scrollHeight - below;   // the row under the reader's eye stays there
+    };
+    const toEnd = () => { list.scrollTop = list.scrollHeight; };   // recent messages are what users usually remember
     const renderRows = (f) => {
-      list.innerHTML = '';
       const q = (f || '').toLowerCase();
       const listed = showOther ? turns : turns.filter((tt) => !tt.other);
       filter.placeholder = t('Filter {n} messages…', { n: listed.length }); // counts what is listed
@@ -555,61 +589,43 @@ export class ChatMinimap {
       chip.setAttribute('aria-pressed', String(showOther));
       chip.classList.toggle('on', showOther);
       const pending = runAt.slice();
-      const unknownRow = ({ n }) => {   // E5 commit 3: a run's row, its words short — the mark's title in full
-        const row = document.createElement('div');
-        row.className = 'chat-minimap-toc-row unknown';
-        row.title = t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n });
-        const time = document.createElement('span');
-        time.className = 'chat-minimap-toc-time';
-        const text = document.createElement('span');
-        text.className = 'chat-minimap-toc-text';
-        text.textContent = t('Not known: {n} line(s) could not be read here', { n });
-        row.append(time, text);
-        list.appendChild(row);
-      };
+      rows = []; drawn = 0;
       for (const turn of listed) {
-        while (pending.length && pending[0].pos <= idxOf.get(turn)) unknownRow(pending.shift().r);
-        const preview = turnWords(turn);
-        if (q && !preview.toLowerCase().includes(q)) continue;
-        const row = document.createElement('div');
-        row.className = 'chat-minimap-toc-row' + (turn.isCompact ? ' compact' : '') + (turn.other ? ' other' : '');
-        const d = new Date(turn.ts);
-        const time = document.createElement('span');
-        time.className = 'chat-minimap-toc-time';
-        time.textContent = turn.ts ? when(d) : '';
-        const text = document.createElement('span');
-        text.className = 'chat-minimap-toc-text';
-        text.textContent = preview || t('(empty)');
-        row.append(time, text);
-        row.onclick = () => {
-          pop.remove();
-          if (this._fullExtent) { if (this._jumpToTime) this._jumpToTime(turn.ts, turn.line, turn); }
-          else this._jumpToIndex(turn.startIdx, turn);
-        };
-        list.appendChild(row);
+        while (pending.length && pending[0].pos <= idxOf.get(turn)) rows.push({ run: pending.shift().r });
+        if (!q || turnWords(turn).toLowerCase().includes(q)) rows.push({ turn });
       }
-      while (pending.length) unknownRow(pending.shift().r);
-      if (!list.children.length) {
+      while (pending.length) rows.push({ run: pending.shift().r });
+      list.innerHTML = '';
+      drawOlder();
+      if (!rows.length) {
         const empty = document.createElement('div');
         empty.className = 'chat-minimap-toc-row';
         empty.style.opacity = '0.5';
         empty.textContent = !q && !showOther && folded ? t('Nothing you typed here — the button above lists the rest') : t('No matches'); // a conversation of deliveries only (a worker) opens on this, never on «No matches»
         list.appendChild(empty);
       }
+      toEnd();
     };
     renderRows('');
-    filter.addEventListener('input', () => renderRows(filter.value));
+    list.addEventListener('scroll', () => { if (list.scrollTop < list.clientHeight) drawOlder(); }, { passive: true });
+    list.addEventListener('click', (e) => {
+      const turn = turnAt.get(e.target.closest('.chat-minimap-toc-row'));
+      if (!turn) return;
+      pop.remove();
+      if (this._fullExtent) { if (this._jumpToTime) this._jumpToTime(turn.ts, turn.line, turn); }
+      else this._jumpToIndex(turn.startIdx, turn);
+    });
+    let typed = null;   // one drawing a frame, however fast the keys come
+    filter.addEventListener('input', () => { typed ??= requestAnimationFrame(() => { typed = null; renderRows(filter.value); }); });
     chip.addEventListener('click', (e) => {
       e.stopPropagation();
       showOther = !showOther;
       writeShowOther(showOther);
       renderRows(filter.value);
-      list.scrollTop = list.scrollHeight;
       filter.focus();
     });
     filter.addEventListener('keydown', (e) => { if (e.key === 'Escape') { pop.remove(); } e.stopPropagation(); });
-    // Start at the bottom — recent messages are what users usually remember
-    requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; filter.focus(); });
+    requestAnimationFrame(() => { toEnd(); filter.focus(); });
   }
 
   dispose() {

@@ -918,6 +918,7 @@ SECT.push(['⑮', Date.now()]);
       toggle: (c, on) => { const v = on === undefined ? !e.cls.includes(c) : !!on; e.cls = e.cls.filter((x) => x !== c); if (v) e.cls.push(c); return v; } }; }
     appendChild(c) { c.remove(); c.parentElement = this; this.children.push(c); return c; }
     append(...cs) { for (const c of cs) this.appendChild(c); }
+    prepend(...cs) { const had = [...this.children]; for (const c of [...cs, ...had]) this.appendChild(c); }
     remove() { const p = this.parentElement; if (p) p.children.splice(p.children.indexOf(this), 1); this.parentElement = null; }
     get innerHTML() { return ''; }
     set innerHTML(v) { for (const c of [...this.children]) c.remove(); this.own = ''; }

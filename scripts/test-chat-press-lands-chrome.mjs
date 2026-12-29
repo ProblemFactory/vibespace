@@ -179,6 +179,7 @@ const kitOf = (S0) => `window.__plSeq = 0; window.__pl = {
   ready() { const v = this.view(); return !!v && v._gapMinimapActive === true && !!(v._chatInput && v._chatInput._textarea) && v._messageList.querySelectorAll('.chat-msg').length > 0; },
   listed() { return this.view()._chatMinimap._fullExtent.fullTurns.filter((x) => !x.other); },
   rows() { return [...document.querySelectorAll('.chat-minimap-toc .chat-minimap-toc-row:not(.unknown)')]; },
+  rowAt(i) { const got = this.rows(), k = i - (this.listed().length - got.length); if (k >= 0) return got[k] || null; const l = document.querySelector('.chat-minimap-toc-list'); if (l) l.scrollTop = 0; return null; },   // the list draws its newest rows; older ones as its top is reached
   rowOf(w) { return this.rows().find((r) => r.textContent.includes(w)) || null; },
   liveRow(w) { const r = this.listed().find((x) => String(x.preview || '').includes(w)); return r ? { id: r.id ? String(r.id).split(':').slice(1).join(':') : null, line: Number.isInteger(r.line) ? r.line : null, place: Number.isInteger(r.startIdx) ? r.startIdx : null } : null; },
   on(el) { const a = el.getBoundingClientRect(), b = this.view()._messageList.getBoundingClientRect(); return a.height > 0 && a.bottom > b.top + 1 && a.top < b.bottom - 1; },
@@ -300,7 +301,7 @@ try {
   };
   /** an ordinary press: the row of a turn far up (a tenth of the list) — its line's own card comes on the screen */
   const early = () => evalJs('(() => { const L = window.__pl.listed(), i = Math.floor(L.length / 10); return { i, line: L[i].line, n: L.length }; })()');
-  const goFar = async () => { const e = await early(); const pressed = await pressRow(`window.__pl.rows()[${e.i}]`); const landed = await waitFor(`window.__pl.view()._teleported && window.__pl.lineShown(${e.line})`, LAND_MS); await still(); return { ...e, ok: pressed && landed, miss }; };
+  const goFar = async () => { const e = await early(); const pressed = await pressRow(`window.__pl.rowAt(${e.i})`); const landed = await waitFor(`window.__pl.view()._teleported && window.__pl.lineShown(${e.line})`, LAND_MS); await still(); return { ...e, ok: pressed && landed, miss }; };
 
   // ── (b) A PRESS ON A TURN MADE WHILE THE PAGE WAS OPEN ──
   // `over` = its turn has ended, its row has learned its line; else the turn waits for an Allow, given at the scene's end.
@@ -334,7 +335,7 @@ try {
   const sceneFail = async (how, { red = false } = {}) => {
     const tail = await toTail(), quiet = await waitFor("window.__pl.row() === ''", ROW_MS), before = await still(), e = await early();   // the line of the scene before has left: what is read below is this scene's
     rule = { ...FAIL[how] };
-    const pressed = how === 'empty' ? (await evalJs('Promise.resolve(window.__pl.view().jumpToIndex(40)).then(() => true, () => true)')) : await pressRow(`window.__pl.rows()[${e.i}]`);
+    const pressed = how === 'empty' ? (await evalJs('Promise.resolve(window.__pl.view().jumpToIndex(40)).then(() => true, () => true)')) : await pressRow(`window.__pl.rowAt(${e.i})`);
     for (const t0 = Date.now(); !rule.used && Date.now() - t0 < LAND_MS;) await sleep(50);
     const spoke = await waitFor('/^Couldn/.test(window.__pl.row())', red ? RED_MS : LAND_MS);
     const said = await evalJs('window.__pl.row()'), after = await still(), used = !!rule.used; rule = null;
