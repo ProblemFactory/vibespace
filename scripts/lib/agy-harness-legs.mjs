@@ -24,7 +24,7 @@ export const LEGS = Object.freeze([
   { id: '⑥b', file: 'heavy', marks: 7 },
   { id: '⑦', file: 'heavy', marks: 13 },
   { id: '⑦b', file: 'heavy', marks: 2 },
-  { id: '⑦c', file: 'heavy', marks: 25 },
+  { id: '⑦c', file: 'heavy', marks: 26 },
   { id: '⑧', file: 'heavy', marks: 4 },
   { id: '⑨', file: 'fast', marks: 19 },   // + the verdict on another machine, «Ship subscription logins» on or off, + its red; the row's `hereOnly`
   { id: '⑩', file: 'fast', marks: 10 },

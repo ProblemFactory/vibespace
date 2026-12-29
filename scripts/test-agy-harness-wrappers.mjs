@@ -259,18 +259,21 @@ const bba6Lane = (async () => {
       return { epipe: /agy stdin: EPIPE/.test(wlog(w)), exited: w.exited };
     } finally { await w.stop(); }
   };
-  const typedInWait = async (wrapper = WRAPPER) => {
+  // the wrapper's own word that the wait has begun, whichever pipes it still reads (主开发 r19070): agy's stdout may end behind its exit too, and then the line says «its last stdout and
+  // stderr words» (hosted, once: 8 s for the other form). `both`: that order made, the grandchild holding stdout as well
+  const WAIT_BEGINS = /agy exited \(1\) — its last (stdout and )?stderr words are read first/;
+  const typedInWait = async (wrapper = WRAPPER, both = false) => {
     const release = gateFile('release');
-    const w = startWrapper({ wrapper, env: { AGY_STUB_NOEOL_ORDER: 'held', AGY_STUB_HOLDER_RELEASE: release, AGY_WEBUI_ERR_TAIL_MS: '8000' } });
+    const w = startWrapper({ wrapper, env: { AGY_STUB_NOEOL_ORDER: both ? 'held-both' : 'held', AGY_STUB_HOLDER_RELEASE: release, AGY_WEBUI_ERR_TAIL_MS: '8000' } });
     try {
       await w.until(() => w.find('session'), 8000, 'session');
       w.send({ type: 'chat-input', text: 'this will noeol', msgId: `tw${++seq}` });
-      await w.until(() => /agy exited \(1\) — its last stderr words are read first/.test(wlog(w)), 8000, 'the exit wait begins');
+      const began = await w.until(() => WAIT_BEGINS.exec(wlog(w)), 8000, 'the exit wait begins');
       w.send({ type: 'chat-input', text: 'typed while it ends', msgId: 'tw-late' });
       await w.until(() => w.find('queued_input', (r) => r.msg_id === 'tw-late'), 8000, 'the late line queued');
       fs.writeFileSync(release, '');
       await w.until(() => w.exited, 8000, 'the wrapper ends').catch(() => null);
-      return { dropped: w.find('queue_dropped'), spawned: (wlog(w).match(/spawned [^\n]*--input-format/g) || []).length, exited: w.exited };
+      return { dropped: w.find('queue_dropped'), spawned: (wlog(w).match(/spawned [^\n]*--input-format/g) || []).length, exited: w.exited, began: began[0] };
     } finally { fs.writeFileSync(release, ''); await w.stop(); }
   };
   const lateServed = async (wrapper = WRAPPER, stall = 0) => {   // `stall`: the RESTARTED stand-in held asleep before its init (ckpt61 hosted red: a node start on a loaded runner)
@@ -291,10 +294,10 @@ const bba6Lane = (async () => {
       return { served: n ? (n.servedModel || null) : undefined, text: n && n.text };
     } finally { fs.writeFileSync(resultGate, ''); fs.writeFileSync(release, ''); await w.stop(); }
   };
-  const [df, cDf, tw, cTw, ls, cLs, lsSlow, cLsSlow] = await Promise.all([deaf(), deaf(NO_EPIPE), typedInWait(), typedInWait(NO_RUN_GUARD), lateServed(), lateServed(SERVED_LATE), lateServed(WRAPPER, 2000), lateServed(NO_INIT_META, 2000).then((r) => ({ red: false, r }), (e) => ({ red: true, error: String((e && e.message) || e) }))]);
+  const [df, cDf, tw, twBoth, cTw, ls, cLs, lsSlow, cLsSlow] = await Promise.all([deaf(), deaf(NO_EPIPE), typedInWait(), typedInWait(WRAPPER, true), typedInWait(NO_RUN_GUARD), lateServed(), lateServed(SERVED_LATE), lateServed(WRAPPER, 2000), lateServed(NO_INIT_META, 2000).then((r) => ({ red: false, r }), (e) => ({ red: true, error: String((e && e.message) || e) }))]);
   const [sw, st, quiet, cNoLate, cNoGuard, cNoQuiet] = await Promise.all([lateErr({}), lateErr({ stop: true }), lateErr({ short: 'interrupted' }), lateErr({ wrapper: NO_LATE }), lateErr({ wrapper: NO_TURN_GUARD, stop: true }), lateErr({ wrapper: NO_QUIET, short: 'interrupted' })]);
   const cOnce = await lateErr({ wrapper: NO_ONCE });
-  return { ef, held, signin, skipped, cNoEnd, cNoWait, cNoBound, sw, st, quiet, cNoLate, cNoGuard, cNoQuiet, cr, crRule, cLate, df, cDf, tw, cTw, ls, cLs, lsSlow, cLsSlow, cOnce };
+  return { ef, held, signin, skipped, cNoEnd, cNoWait, cNoBound, sw, st, quiet, cNoLate, cNoGuard, cNoQuiet, cr, crRule, cLate, df, cDf, tw, twBoth, cTw, ls, cLs, lsSlow, cLsSlow, cOnce };
 })();
 bba6Lane.catch(() => { });   // a throw (an anchor gone) is raised where ⑦c awaits it, by name
 
@@ -1212,7 +1215,7 @@ console.log('— ⑦b B-518e: the AGY_ERROR line after the result (two pipes in 
 // Every control is a mutant built through anchored(): it fails by name when its line moves.
 console.log('— ⑦c B-bba6: the last stderr words, and the late error of a replaced process');
 {
-  const { ef, held, signin, skipped, cNoEnd, cNoWait, cNoBound, sw, st, quiet, cNoLate, cNoGuard, cNoQuiet, cr, crRule, cLate, df, cDf, tw, cTw, ls, cLs, lsSlow, cLsSlow, cOnce } = await bba6Lane;
+  const { ef, held, signin, skipped, cNoEnd, cNoWait, cNoBound, sw, st, quiet, cNoLate, cNoGuard, cNoQuiet, cr, crRule, cLate, df, cDf, tw, twBoth, cTw, ls, cLs, lsSlow, cLsSlow, cOnce } = await bba6Lane;
   const before = (r) => r.notices.indexOf('agy-error') >= 0 && r.notices.indexOf('agy-error') < r.notices.indexOf('agent-exited');
   ok('⑦c the last stderr line with NO newline is said — the wrapper read the pipe\'s END while agy still ran (the exit held behind it): «Antigravity: quota exhausted, said last» before the exit\'s own notice, the turn ends error, the wrapper exits 1',
     gateOf(ef.endLogged) && !!ef.last && gateOf(before(ef)) && ef.end?.stopReason === 'error' && ef.exited?.code === 1, ef);
@@ -1228,8 +1231,11 @@ console.log('— ⑦c B-bba6: the last stderr words, and the late error of a rep
   ok('⑦c RED CONTROL (no ending mark at the process\'s own exit — its one assignment removed): the rule\'s restart waiting at the crash spawns a SECOND agy just before the exit', cLate.spawned === 2, cLate);
   ok('⑦c a write to a process that CLOSED its stdin (EPIPE) is a journal line, never a crash — the wrapper lives on', gateOf(df.epipe) && !df.exited, df);
   ok('⑦c RED CONTROL (no stdin error listener): that write kills the wrapper', !!cDf.exited && !cDf.epipe, cDf);
+  const typedKept = (r) => r.spawned === 1 && !!r.dropped && r.dropped.by === 'exit' && gateOf(Array.isArray(r.dropped.items)) && r.dropped.items.length === 1 && r.dropped.items[0].text === 'typed while it ends';
   ok('⑦c a person\'s line typed INSIDE the exit wait starts no agy (one spawn) and comes back into the box — one `queue_dropped` by «exit» carrying its words (the notice says that it was kept, and stands in the box at the resume)',
-    tw.spawned === 1 && !!tw.dropped && tw.dropped.by === 'exit' && gateOf(Array.isArray(tw.dropped.items)) && tw.dropped.items.length === 1 && tw.dropped.items[0].text === 'typed while it ends', tw);
+    typedKept(tw), tw);
+  ok('⑦c …and in the order that agy\'s stdout ends behind its exit too (made here): the wrapper names both pipes, and the line comes back all the same. RED, waited for by «its last stderr words» alone: that line never comes, 8 s and a red (r19070)',
+    typedKept(twBoth) && verdictOf(/its last stdout and stderr words/.test(twBoth.began)) && !/its last stderr words/.test(twBoth.began), twBoth);
   ok('⑦c RED CONTROL (the runPrompt guard dropped): that line starts a SECOND agy during the exit wait', cTw.spawned === 2, cTw);
   ok('⑦c a late line read after the NEXT process started is filed under the model of the process that WROTE it (claude-sonnet-4-6), not the new one', ls.served === 'claude-sonnet-4-6' && verdictOf(/model unavailable/.test(ls.text || '')), ls);
   ok('⑦c RED CONTROL (the served model read when the notice is said): it is filed under the NEW process\'s model', cLs.served === 'gemini-3.8-flash-medium', cLs);

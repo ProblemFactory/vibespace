@@ -61,7 +61,8 @@
 //                                   line) written LAST with NO newline, then exit 1 — the pipe's end and the exit in the
 //                                   order $AGY_STUB_NOEOL_ORDER places (B-bba6): `end-first` closes stderr and exits only once
 //                                   the file $AGY_STUB_EXIT_GATE exists; `held` leaves a grandchild holding stderr until the
-//                                   file $AGY_STUB_HOLDER_RELEASE exists, so the exit comes first (its pid in the stub log)
+//                                   file $AGY_STUB_HOLDER_RELEASE exists, so the exit comes first (its pid in the stub log);
+//                                   `held-both` leaves it holding stdout too: neither pipe has ended as the exit comes
 //       text naming `deaf`        → this process CLOSES its stdin (fd 0) and answers the turn: the wrapper's next write meets a pipe
 //                                   with no reader (EPIPE) — B-bba6's cure (the stdin error listener)
 //                                   (`faillate` with $AGY_STUB_LATE_RELEASE: the AGY_ERROR line is written by a grandchild that holds
@@ -326,8 +327,9 @@ async function turn(text) {
   if (/\bcrash\b/.test(text)) { await gateWait(process.env.AGY_STUB_RESULT_GATE || ''); process.exit(1); }
   if (/\bnoeol\b/.test(text)) {
     const last = /\bsignin\b/.test(text) ? 'You are not logged into Antigravity' : /\bskipped\b/.test(text) ? 'Tool run_command(rm -rf build) requires approval and was skipped.' : 'AGY_ERROR: {"short_error":"quota exhausted, said last","status":"RESOURCE_EXHAUSTED","code":429}';
-    if ((process.env.AGY_STUB_NOEOL_ORDER || 'end-first') === 'held') {
-      const g = require('child_process').spawn(process.execPath, ['-e', "const f = process.argv[1]; setInterval(() => { if (!f || require('fs').existsSync(f)) process.exit(0); }, 20); setTimeout(() => process.exit(0), 15000);", process.env.AGY_STUB_HOLDER_RELEASE || ''], { stdio: ['ignore', 'ignore', 'inherit'] });
+    const order = process.env.AGY_STUB_NOEOL_ORDER || 'end-first';
+    if (order === 'held' || order === 'held-both') {
+      const g = require('child_process').spawn(process.execPath, ['-e', "const f = process.argv[1]; setInterval(() => { if (!f || require('fs').existsSync(f)) process.exit(0); }, 20); setTimeout(() => process.exit(0), 15000);", process.env.AGY_STUB_HOLDER_RELEASE || ''], { stdio: ['ignore', order === 'held-both' ? 'inherit' : 'ignore', 'inherit'] });
       logLine({ holder: g.pid });
       process.stderr.write(last); process.exit(1);
     }
