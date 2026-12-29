@@ -172,7 +172,9 @@ try {
       safe.push({ what, ok: e === null && fs.existsSync(path.join(dir, 'notes.md')), e: e && e.message });
     }
     const told = rootSafe ? await CS.syncGroupCtxOverRsync({ hosts, host, group: groupWith('notes.md'), remoteDir: path.join(m.home, 'told', '.vibespace', 'ctx', 'grp-told') }) : null;
-    ok(!!told && JSON.stringify(told) === '{"via":"rsync","left":[],"beside":[]}', 'this road names no file as left alone or kept beside, so what the device link\'s last pass said goes from the group\'s row', told);
+    ok(!!told && JSON.stringify(told) === '{"via":"rsync","left":[]}', 'this road names no file as left alone, so what the device link\'s last pass said goes from the group\'s row; of the versions kept beside a file it says nothing', told);
+    const runsOf = h.hub().split('\n').filter((l) => l.includes('"--update"')).slice(-2), KEPT = require('../src/kept-beside.js').PATTERN;
+    ok(!rootSafe || (runsOf.length === 2 && runsOf.every((l) => l.includes(JSON.stringify(['--exclude', '.vibespace', '--exclude', KEPT]).slice(1, -1)))), 'both runs leave the versions kept beside a file alone: one that a person deletes does not come back by this road', runsOf);
     const g1 = groupWith('notes.md'), d1 = path.join(m.home, 'pull', '.vibespace', 'ctx', g1.id);
     const e1 = rootSafe ? await tryRun(CS, hosts, host, g1, d1) : new Error('not formed');
     if (e1 === null) fs.writeFileSync(path.join(d1, 'far-made.md'), 'written on that machine\n');
@@ -290,7 +292,7 @@ try {
     };
     const kinds = await kindsOf(CS), want = FAILS.map(([k]) => `ctx_sync_push_failed (${k})`);
     ok(rootSafe && kinds.join() === want.join(), 'each failure of a transfer: one code and a closed kind, a full disk told from a denied folder, a denied sign-in from both, though the folder\'s own name holds another\'s words', { kinds });
-    const numbers = "/\\((28|122|30|13|1)\\)[ \\t\\r]*$/m.exec(t)", BLIND = require(MC.write(CS_REL, anchored(anchored(CS_SRC, numbers, 'null', 'no number read'), '/No space left on device|quota exceeded/i.test(t)', '/No space left/i.test(t)', 'the words read loosely'), 'number-blind'));
+    const numbers = "/\\((28|122|30|13|1)\\)[ \\t\\r]*$/m.exec(t)", BLIND = require(MC.write(CS_REL, anchored(anchored(CS_SRC, numbers, 'null', 'no number read'), '/No space left on device|quota exceeded|has no room for the new bytes/i.test(t)', '/No space left/i.test(t)', 'the words read loosely'), 'number-blind'));
     const blind = await kindsOf(BLIND);
     ok(rootSafe && blind[2] === 'ctx_sync_push_failed (disk full)', 'RED (the copy that reads no number of rsync\'s, only words): a denied folder whose own name says «No space left» reads as a full disk', { blind });
   }

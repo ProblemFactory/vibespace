@@ -3467,8 +3467,10 @@ class TaskGroupManager {
   /** 主开发 r19209: WHICH FILES OF THE GROUP'S FOLDER A COPY TO ANOTHER MACHINE LEFT AS THEY ARE, on both sides (src/ctx-sync.js `left`: [{rel, why, differs}]), of its last pass: the
    *  folder's row names them, those that are not the same (`differ`) apart from those that nobody could compare (`unread`); `cut`: that machine's list of its files ended early. Of this
    *  hub's life, never stored; the next pass says it anew */
-  noteLeft(id, host, files, cut = false) {
-    const all = (this._notesLeft ||= new Map()), of = all.get(id) || new Map(), list = (files || []).map((x) => ({ rel: String(x.rel), why: String(x.why), d: !!x.differs })).sort((a, b) => (a.rel < b.rel ? -1 : 1));
+  noteLeft(id, host, files, cut = false, missed = []) {
+    const all = (this._notesLeft ||= new Map()), of = all.get(id) || new Map(), list = (files || []).map((x) => ({ rel: String(x.rel), why: String(x.why), d: !!x.differs })), old = of.get(host);
+    if (old && missed.length) { const now = new Set(list.map((x) => x.rel)), un = new Set(missed); for (const [k, d] of [['differ', true], ['unread', false]]) for (const x of old[k]) if (un.has(x.rel) && !now.has(x.rel)) list.push({ ...x, d }); }   // (`missed`: files this pass did not get to, a link that dropped half way: what was said of them stands)
+    list.sort((a, b) => (a.rel < b.rel ? -1 : 1));
     const pick = (d) => list.filter((x) => x.d === d).map(({ rel, why }) => ({ rel, why })), now = list.length || cut ? { differ: pick(true), unread: pick(false), cut: !!cut } : null;
     if (JSON.stringify(of.get(host) || null) === JSON.stringify(now)) return false;
     if (now) of.set(host, now); else of.delete(host); if (of.size) all.set(id, of); else all.delete(id);
@@ -3479,8 +3481,8 @@ class TaskGroupManager {
     const all = (this._notesKept ||= new Map()), now = [...new Set((files || []).map(String))].sort(); if (JSON.stringify(all.get(id) || []) === JSON.stringify(now)) return false;
     if (now.length) all.set(id, now); else all.delete(id); if (this._has(id)) this._notify(id); return true;
   }
-  /** …and of the copies that are still made (`<machine id>:<group id>`): what is said of another goes, and what lies beside a file of a folder that nobody copies any more, for nobody looks whether it still does */
-  leftOnly(keys) { for (const id of [...(this._notesKept || new Map()).keys()]) if (![...keys].some((k) => k.endsWith(`:${id}`))) this.noteKept(id, []); for (const [id, of] of [...(this._notesLeft || [])]) for (const host of [...of.keys()]) if (!keys.has(`${host}:${id}`)) this.noteLeft(id, host, []); }
+  /** …and of the copies that are still made (`<machine id>:<group id>`): what is said of another goes. The versions kept beside a file stay said until a copy finds them gone */
+  leftOnly(keys) { for (const [id, of] of [...(this._notesLeft || [])]) for (const host of [...of.keys()]) if (!keys.has(`${host}:${id}`)) this.noteLeft(id, host, []); }
 
   get(id) {
     const t = this._state.tasks[id];

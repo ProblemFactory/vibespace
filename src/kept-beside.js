@@ -42,4 +42,7 @@ async function beside(p, put, { from = null } = {}) {
   throw Object.assign(new Error('no free name beside it'), { code: 'EEXIST' });
 }
 
-module.exports = { beside, isKept, machineWord };
+/** the same form as rsync's own pattern, for a road that leaves these names alone (src/ctx-sync.js) */
+const N = '[0-9]', PATTERN = `* (kept * ${N}${N}${N}${N}-${N}${N}-${N}${N} ${N}${N}.${N}${N}*)*`;
+
+module.exports = { beside, isKept, machineWord, PATTERN };

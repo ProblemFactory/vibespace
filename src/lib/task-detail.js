@@ -197,13 +197,13 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   /** which files of the group's folder stand here and on that machine and neither was laid over the other, and why (src/ctx-sync.js LEFT): those that are not the same, those that
    *  nobody could compare, and that its list of them ended early (task-groups.js noteLeft) */
   const leftWords = ({ host, what, n, files }) => {
-    const WHY = { 'unread-here': () => t('could not be read here'), 'unread-there': () => t('could not be read there'), 'big-here': () => t('over 16 MB here'), 'big-there': () => t('over 16 MB there'), 'link-here': () => t('a link here'), 'link-there': () => t('a link there'), 'folder-here': () => t('a folder here'), 'folder-there': () => t('a folder there'), count: () => t('more than 1000 files here'), 'kept-most': () => t('5 earlier versions of it are kept already') };
+    const WHY = { 'unread-here': () => t('could not be read here'), 'unread-there': () => t('could not be read there'), 'big-here': () => t('over 16 MB here'), 'big-there': () => t('over 16 MB there'), 'link-here': () => t('a link here'), 'link-there': () => t('a link there'), 'folder-here': () => t('a folder here'), 'folder-there': () => t('a folder there'), 'shut-here': () => t('may not be written here'), 'shut-there': () => t('may not be written there'), count: () => t('more than 1000 files here'), 'kept-most': () => t('5 earlier versions of it are kept already') };
     const machine = (sidebar._hostNameOf && sidebar._hostNameOf(host)) || host; if (what === 'cut') return t('{machine} gave only a part of its list of files: whatever is beyond it was left as it is', { machine });
     const names = files.slice(0, 3).map((f) => `${f.rel} (${WHY[f.why] ? WHY[f.why]() : f.why})`); if (n > names.length) names.push(t('and {n} more', { n: n - names.length }));
     return what === 'unread' ? t('Not compared with {machine}, and left as they are on both sides: {files}', { machine, files: names.join(', ') }) : t('Not the same on {machine}, and left as they are on both sides: {files}', { machine, files: names.join(', ') });
   };
   /** the earlier versions that lie beside their files (src/kept-beside.js): said once, whichever machines it was */
-  const keptWords = ({ n, files }) => t('Changed on two machines at once, so the earlier version is kept beside the file: {files}. You can delete it once you have what you want from it.', { files: [...files.slice(0, 3), ...(n > 3 ? [t('and {n} more', { n: n - 3 })] : [])].join(', ') });
+  const keptWords = ({ n, files }) => t('May have been changed on two machines at once, so the earlier version is kept beside the file: {files}. You can delete it once you have what you want from it.', { files: [...files.slice(0, 3), ...(n > 3 ? [t('and {n} more', { n: n - 3 })] : [])].join(', ') });
   const rowKeyOf = (r) => (r.ref ? '@' + r.ref : r.path);
   /** every row's key in table order — a path written twice is `<path>#1`, … (two rows, two fields) */
   const rowKeysOf = (rows) => { const n = new Map(); return rows.map((r) => { const k = rowKeyOf(r); const c = n.get(k) || 0; n.set(k, c + 1); return c ? `${k}#${c}` : k; }); };

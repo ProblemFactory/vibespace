@@ -14791,12 +14791,14 @@ export default {
   "a link here": "こちらはリンク", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "a link there": "相手側はリンク", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "a folder here": "こちらはフォルダー", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
+  "may not be written here": "こちらでは書き込めません", // lane hub-loop-stalls, 主开发 r19231: the shared folder of a Task Group
+  "may not be written there": "相手側では書き込めません", // lane hub-loop-stalls, 主开发 r19231: the shared folder of a Task Group
   "a folder there": "相手側はフォルダー", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "Not compared with {machine}, and left as they are on both sides: {files}": "{machine} の内容とは比べられず、どちらもそのままにしています：{files}", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "{machine} gave only a part of its list of files: whatever is beyond it was left as it is": "{machine} から届いたファイルの一覧は一部だけです。一覧にないファイルはそのままにしています", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "more than 1000 files here": "こちらのファイルが 1000 件超", // lane hub-loop-stalls, 主开发 r19209: the shared folder of a Task Group
   "5 earlier versions of it are kept already": "以前の版がすでに 5 件残っています", // lane hub-loop-stalls, 主开发 r19231
-  "Changed on two machines at once, so the earlier version is kept beside the file: {files}. You can delete it once you have what you want from it.": "2 台のマシンで同時に変更されたため、以前の版をファイルの隣に残しました：{files}。不要になったら削除してください。", // lane hub-loop-stalls, 主开发 r19231
+  "May have been changed on two machines at once, so the earlier version is kept beside the file: {files}. You can delete it once you have what you want from it.": "2 台のマシンで同時に変更された可能性があるため、以前の版をファイルの隣に残しました：{files}。不要になったら削除してください。", // lane hub-loop-stalls, 主开发 r19231
   "Its storage is not answering": "その保存先が応答していません", // lane task-group-context
   "This machine may not read it (permission denied)": "このマシンには読み取る権限がありません", // 主开发 r18368
   "Not read now: its storage did not answer in time — look again in a moment": "今は読めていません：保存先が時間内に応答しませんでした — 少ししてからもう一度ご覧ください", // lane mask-value-shape B-422c

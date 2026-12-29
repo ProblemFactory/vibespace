@@ -530,11 +530,12 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
       });
       if (r && Array.isArray(r.left)) {   // 主开发 r19209: what both have, and neither was laid over the other: the group's row names them (the rsync pair names none, and what the link's last pass said goes)
         const n = {}; for (const x of r.left) n[x.why] = (n[x.why] || 0) + 1; const said = Object.keys(n).sort().map((w) => `${n[w]} ${w}`).join(', ');
-        if ((_ctxLeftSaid.get(key) || '') !== said) { if (said) _ctxLeftSaid.set(key, said); else _ctxLeftSaid.delete(key); if (said || r.via === 'device') console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${said ? `left as they are on both sides: ${said}` : 'no file is left as it is any more'}`); }
-        tasks.noteLeft?.(g.id, h.id, r.left, !!r.cut);
+        if ((_ctxLeftSaid.get(key) || '') !== said && (said || !r.missed?.length)) {   // (a link that dropped before it got to any: nothing is known to be over)
+          if (said) _ctxLeftSaid.set(key, said); else _ctxLeftSaid.delete(key); if (said || r.via === 'device') console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${said ? `left as they are on both sides: ${said}` : 'no file is left as it is any more'}`); }
+        tasks.noteLeft?.(g.id, h.id, r.left, !!r.cut, r.missed);
       }
       if (r && Array.isArray(r.beside)) tasks.noteKept?.(g.id, r.beside);   // 主开发 r19231: the earlier versions that lie beside their files
-      if (r && r.kept) console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${r.kept} file${r.kept === 1 ? '' : 's'} changed on both sides: the later one stands, the earlier one is kept beside it`);
+      if (r && r.kept) console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${r.kept} file${r.kept === 1 ? '' : 's'} may have been changed on both sides: the later one stands, the earlier one is kept beside it`);
       if (r && r.failed) failSaid(key, h, g, r.failed);   // the machine let the copy in, and files of it did not get through
       else _ctxFailSaid.delete(key);
       notLetIn.over(key);
