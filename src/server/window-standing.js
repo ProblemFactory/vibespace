@@ -420,8 +420,8 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   /** WOULD A RESTART OF THIS WINDOW, which ends its program first, BE REFUSED BEHIND THAT END (nameLeftOut, above; round 1 of step two)? Asked by the page before it ends anything, and nothing is written → null, or why, in a person's words. (A Claude's new window is nobody till that is written, and begins all the same) */
   function anewHeld(id, s) {
     if (!W.byLocks(s) || !stands(id, s)) return null;
-    const name = byItsName(id), ran = [...new Set([...(s._letGoThreads || []).slice(-1), ...((W.startAsNow(s) || {}).ran || []), name])], r = ops.marksUnread && ops.marksUnread() ? 'grants_unread' : leaves(ran) ? could(ran, name) : true;
-    return r === true ? null : W.anewHeldWords(W.OUT_WHY[r] || 'list');
+    const name = byItsName(id), ran = [...new Set([...(s._letGoThreads || []).slice(-1), ...((W.startAsNow(s) || {}).ran || []), name])], r = leaves(ran) ? could(ran, name) : true;
+    return ops.marksUnread && ops.marksUnread() ? W.anewHeldWords('unread') : r === true ? null : W.anewHeldWords(W.OUT_WHY[r] || 'list');
   }
   /** …AND THE FIRST ID SUCH A TERMINAL HAS IS LEFT OUT WHERE ITS WINDOW'S NAME WAS (主开发 r19078), before that id is set: the next window of that conversation has another name, and nobody knew any more what a person had left it out of. Exceptions alone, never a grant: an older conversation may have
    *  been brought back in it. On each list in the place of the window's name, for one open window that stands there twice is one that no dialog can save. What cannot be written now waits in the store's own note under the id: the window is left out by its name till then, and a start of that
