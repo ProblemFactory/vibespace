@@ -555,6 +555,7 @@ function idRecapture() {
   const adoptRestoredThread = (id, s, threadId, m) => {
     const holder = threadId ? [...activeSessions].find(([oid, os]) => oid !== id && !!os && (os.backendSessionId === threadId || os.claudeSessionId === threadId)) : null;
     if (holder) { console.log(`[restore] ${id}: codex thread ${threadId} is already conversation ${holder[0]}'s — not adopted`); return false; }
+    require('./window-standing.js').current().firstId(id, s, threadId);   // row B-9a0f (r19078): as at the create's own adoption
     s.backendSessionId = threadId || null;
     s.claudeSessionId = null;
     require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
@@ -643,6 +644,7 @@ function letGoThread(id, s, program) {
   const not = begunNotOf(s); s._letGoOlder = !!not && not.is === 'older'; s._begunNot = null; s._openedThere = null;   // row B-16eb: a thread that was there before this window was taken by no group of its start: none is asked whether it still takes the next
   s.backendSessionId = null; s.claudeSessionId = null; delete s._codexCaptureEnded; s._codexWitness = 'waiting';
   require('./sent-record.js').letGo(s);
+  require('./window-standing.js').current().nameAgain(id, threadId);   // row B-9a0f (r19078): what a person left that thread out of holds for the window by its name again, till the next one
   s._letGoThreads = letGoThreadsOf([...(s._letGoThreads || []), threadId]); s._letGoAt = Date.now();
   require('./conversation-ops.js').ticksLeft(id, s, threadId);   // row B-604a: what was ticked for that thread and is not given yet is offered to it; the next is owed what the window's start ticked, anew
   s._birthBind = birthBindOwed(s);   // its start's groups took the thread that ended: they are owed the next one

@@ -497,7 +497,7 @@ console.log('— ⑪ AS THE HUB WIRES IT, over its own stores');
       return await quietly(async () => { let r = null; const p = asked(async () => (await act()).out, G).then((x) => { r = x; }); for (let i = 0; i < 400 && !r; i++) { await clk.pass(50); await new Promise((n) => setTimeout(n, 2)); } await p; return [r.status, r.body.is || r.body.decision || r.body.ok, r.body.code || null, !!c.grants.leftOutWaits(X)]; });
     } finally { S.failOn('grants.json', false); writer.stop(); }
   };
-  const NOTED = cutOf('src/server/grants-store.js', 'r = ACTS.run(null, () => leaveOutNow(names, to, by, local, byWindow));', 'r = leaveOutNow(names, to, by, local, byWindow);', 'an-act-of-whoever-asks'), said = {}, red = {};
+  const NOTED = cutOf('src/server/grants-store.js', 'r = ACTS.run(null, () => leaveOutNow(names, to, by, local, byWindow, place, whole));', 'r = leaveOutNow(names, to, by, local, byWindow, place, whole);', 'an-act-of-whoever-asks'), said = {}, red = {};
   for (const r of ['page', 'unlock', 'hook']) { said[r] = await roads(`road-${r}`, r); red[r] = await roads(`road-${r}-red`, r, NOTED); }
   ok(same(said, { page: [200, 'nobody', null, true], unlock: [200, true, null, true], hook: [200, 'pass', null, true] }) && ['page', 'unlock', 'hook'].every((r) => red[r][0] === 503 && red[r][2] === 'not_written'), 'the disk refuses it, and it is owed: the page hears what the terminal runs, the unlock that the vault is open, the hook its own word (RED on each of the three: «not saved»)', { said, red });
 }

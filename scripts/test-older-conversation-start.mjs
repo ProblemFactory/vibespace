@@ -320,16 +320,16 @@ async function overARestart(tag, shows, back) {
 const bootSrc = text('src/server/boot-restore.js'), piece = (from, to) => { const i = bootSrc.indexOf(from), j = i < 0 ? -1 : bootSrc.indexOf(to, i); if (j < 0) throw new Error('boot-restore has no ' + from); return bootSrc.slice(i, j + to.length); };
 const letGoIn = (w, owed) => new Function('activeSessions', 'birthBindOwed', 'begunNotOf', 'spawnOf', 'patchSessionMeta', 'recaptureIds', 'require', 'console',
   `${piece('const LET_GO_KEPT', ';')}\n${piece('const letGoPatchOf = ', '});')}\n${piece('function letGoThreadsOf(', '\n}\n')}\n${piece('function letGoThread(id, s, program) {', '\n}\n')}\nreturn letGoThread;`)(
-  w.active, owed, LOCK.begunNotOf, () => ({ threadBaseline: () => null }), (sock, patch) => { w.records.set(sock, { ...w.records.get(sock), ...JSON.parse(JSON.stringify(patch)) }); return Promise.resolve(true); }, () => { }, () => ({ letGo() { }, ticksLeft() { }, ticksKept: () => null }), { log() { } });
+  w.active, owed, LOCK.begunNotOf, () => ({ threadBaseline: () => null }), (sock, patch) => { w.records.set(sock, { ...w.records.get(sock), ...JSON.parse(JSON.stringify(patch)) }); return Promise.resolve(true); }, () => { }, () => ({ letGo() { }, ticksLeft() { }, ticksKept: () => null, current: () => ({ nameAgain: (wid, thread) => (w.namedAgain ||= []).push([wid, thread]) }) }), { log() { } });
 async function nextThread(tag, { owed = PURE.birthBindOwed, back, takenOut = false } = {}) {
   const w = world(tag), id = 'w-t', old = begunBefore(); w.open(id, { shows: old }); w.ops.settleBirthGroups(); await w.onDisk(); const o = { older: inOf(w, id) };
   if (takenOut) { await w.post('unbind', id); for (const m of w.tg._state.tasks[w.gid].left) m.at -= 50; }
   letGoIn(w, owed)(id, w.active.get(id), { cmd: 'a-stand-in', args: ['new'] }); w.ops.settleBirthGroups(); o.between = inOf(w, id); const s = w.again(id, { back }); w.ops.settleBirthGroups();
-  s.backendSessionId = begunHere(); w.ops.settleBirthGroups(); o.next = [w.listed(id), inOf(w, id)]; o.before = markOf(w, 'codex:' + old); return o;
+  s.backendSessionId = begunHere(); w.ops.settleBirthGroups(); o.next = [w.listed(id), inOf(w, id)]; o.before = markOf(w, 'codex:' + old); o.again = (w.namedAgain || []).map(([wid, t]) => [wid, t === old]); return o;
 }
 {
   const now = await nextThread('next-thread'), out = await nextThread('next-thread-out', { takenOut: true });
-  ok(same(now, { older: false, between: true, next: [true, true], before: 'update' }), '⑤ the terminal then opens a new program, and VibeSpace starts anew: the thread it begins there is added, the older one before it stays out', now);
+  ok(same(now, { older: false, between: true, next: [true, true], before: 'update', again: [['w-t', true]] }), '⑤ the terminal then opens a new program, and VibeSpace starts anew: the thread it begins there is added, the older one before it stays out; what that one was left out of is asked for the window\'s name again', now);
   ok(out.between === false && same(out.next, [false, false]), '⑤ …where a person took that terminal out, what it runs next stays out too', out);
   const R2 = require(CUT.write('src/task-membership.js', anchored(text('src/task-membership.js'), 'Array.isArray(s._letGoThreads) && !s._letGoOlder ?', 'Array.isArray(s._letGoThreads) ?', 'follows the older one'), 'follows-the-older')), red = await nextThread('next-thread-red', { owed: R2.birthBindOwed, back: R2.startBack });
   ok(same(red.next, [false, false]), '⑤ RED (the next thread is judged by the older one before it): the group never took that one, so what the terminal begins is left out', red);

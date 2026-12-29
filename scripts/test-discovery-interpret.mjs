@@ -490,6 +490,7 @@ if (fs.existsSync('/proc/self')) {
     //    own process, the record written and the roster told. RED: the release's five tries (the witness taken out) — never adopted
     const brSrc = fs.readFileSync(REPO + '/src/server/boot-restore.js', 'utf8');
     const recapSrc = brSrc.slice(brSrc.indexOf("  // B-7e2d (主开发 r11503): ONE adoption body for the restore's two roads"), brSrc.indexOf('\n  return recaptureIds;\n}\nconst recaptureIds = idRecapture();\n'));
+    const STANDS = { current: () => ({ firstId() { } }) };   // (what a terminal was left out of goes over to its first id: test-codex-front ⑧; asked before the id is set: F4, below)
     const liftRestore = (src, deps) => new Function('activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'pickCodexThreadCandidate', 'path', 'BUFFERS_DIR', 'require', 'setTimeout', 'patchSessionMeta', src + '\nreturn { recaptureIds, adoptRestoredThread };')(
       deps.act, deps.write, () => ({}), deps.bcast, deps.pick, path, home7, deps.req, deps.setTimeout || setTimeout, null);   // the train's form: patchSessionMeta (r10208) — none here, so the one-read write the restore keeps for a caller with no patch
     write(9);   // the rollout exists on disk; its CLI holds it only after the restart's first prompt (go)
@@ -500,7 +501,7 @@ if (fs.existsSync('/proc/self')) {
       const sR = { backend: 'codex', mode: 'terminal', sockName: 'sR', socketPath: null, cwd: FOLDER, createdAt: 1, name: 'R' };
       const act = new Map([['R', sR]]);
       const CSshim = { ...CS, armCodexWitness: (o) => CS.armCodexWitness({ ...o, holdersAsync: async () => holdersCache || (holdersCache = walk()), schedule: c.schedule, now: c.now, log: (l) => logs.push(l) }) };
-      const req = (id) => (id === '../codex-session-store' ? CSshim : id === './wrapper-files.js' ? WF : id === './sent-record.js' ? { adoptFor() { } } : id === '../watch-door.js' ? require(REPO + '/src/watch-door.js') : require(id));
+      const req = (id) => (id === '../codex-session-store' ? CSshim : id === './wrapper-files.js' ? WF : id === './sent-record.js' ? { adoptFor() { } } : id === './window-standing.js' ? STANDS : id === '../watch-door.js' ? require(REPO + '/src/watch-door.js') : require(id));
       const R = liftRestore(src, { act, write: (sock, rec) => writes.push([sock, rec.backendSessionId]), bcast: () => { bc++; }, pick: () => { picks.push(1); return null; }, req, setTimeout: (fn) => { fn(); return 0; } });
       R.recaptureIds(5, 'R');
       for (let i = 0; i < 40 && !sR._ownWrapper && !picks.length; i++) { await c.runUntil(c.t + 2000); await sleep7(25); }   // its birth read once, off the loop (the real reader)
@@ -523,20 +524,21 @@ if (fs.existsSync('/proc/self')) {
     //    holds, said by ids; the restore's body refuses it too; the picker skips a thread another waiting conversation's own process holds
     const wcSrc = fs.readFileSync(REPO + '/src/ws-create.js', 'utf8');
     const adoptSrc = wcSrc.slice(wcSrc.indexOf('          const adoptCodexThread = (threadId, matched) => {'), wcSrc.indexOf('\n          };\n', wcSrc.indexOf('          const adoptCodexThread = (threadId, matched) => {')) + '\n          };\n'.length);
-    const adoptScene = (act, sess, sid) => { const out = { writes: [], bcast: 0, filed: 0, lines: [] };
+    const adoptScene = (act, sess, sid) => { const out = { writes: [], bcast: 0, filed: 0, first: [], lines: [] };
       const fn = new Function('session', 'id', 'sockName', 'sessionMode', 'activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'require', 'console', adoptSrc + '\nreturn adoptCodexThread;')(
         sess, sid, 'sock-' + sid, 'terminal', act, (s, rec, o) => out.writes.push([s, rec.backendSessionId, rec.webuiSessionId, rec.mode, !!(o && o.whole)]), () => ({}), () => { out.bcast++; },
-        (m) => (m === './server/sent-record.js' ? { adoptFor() { out.filed++; } } : require(m)), { log: (l) => out.lines.push(l) });
+        (m) => (m === './server/sent-record.js' ? { adoptFor() { out.filed++; } } : m === './server/window-standing.js' ? { current: () => ({ firstId: (w, x, t) => out.first.push([w, t, x.backendSessionId || null]) }) } : require(m)), { log: (l) => out.lines.push(l) });
       return { fn, out }; };
     const s1 = { backend: 'codex', mode: 'terminal', _codexPicking: true, createdAt: 1, name: 'one' }, sOther = { backend: 'codex', mode: 'terminal', backendSessionId: 'T-HELD' };
     const act4 = new Map([['w1', s1], ['w2', sOther]]);
     const A1 = adoptScene(act4, s1, 'w1'), ok1 = A1.fn('T-NEW', { name: 'its first prompt', cwd: FOLDER });
     const s3 = { backend: 'codex', mode: 'terminal' }; act4.set('w3', s3);
     const A3 = adoptScene(act4, s3, 'w3'), ok3 = A3.fn('T-HELD', null);
-    const restoreRefuse = liftRestore(recapSrc, { act: act4, write: () => { }, bcast: () => { }, pick: () => null, req: (id) => (id === './sent-record.js' ? { adoptFor() { } } : require(id)) }).adoptRestoredThread('w3', s3, 'T-HELD', null);
-    ok(ok1 === true && s1.backendSessionId === 'T-NEW' && s1.name === 'its first prompt' && !('_codexPicking' in s1) && JSON.stringify(A1.out.writes) === JSON.stringify([['sock-w1', 'T-NEW', 'w1', 'terminal', true]]) && A1.out.bcast === 1 && A1.out.filed === 1
+    const restoreRefuse = liftRestore(recapSrc, { act: act4, write: () => { }, bcast: () => { }, pick: () => null, req: (id) => (id === './sent-record.js' ? { adoptFor() { } } : id === './window-standing.js' ? STANDS : require(id)) }).adoptRestoredThread('w3', s3, 'T-HELD', null);
+    const s9 = { backend: 'codex', mode: 'terminal' }, first9 = [], ok9 = liftRestore(recapSrc, { act: new Map([['w9', s9]]), write: () => { }, bcast: () => { }, pick: () => null, req: (id) => (id === './sent-record.js' ? { adoptFor() { } } : id === './window-standing.js' ? { current: () => ({ firstId: (w, x, t) => first9.push([w, t, x.backendSessionId || null]) }) } : require(id)) }).adoptRestoredThread('w9', s9, 'T-9', null);
+    ok(ok1 === true && s1.backendSessionId === 'T-NEW' && s1.name === 'its first prompt' && !('_codexPicking' in s1) && JSON.stringify(A1.out.writes) === JSON.stringify([['sock-w1', 'T-NEW', 'w1', 'terminal', true]]) && A1.out.bcast === 1 && A1.out.filed === 1 && JSON.stringify([A1.out.first, A3.out.first]) === JSON.stringify([[['w1', 'T-NEW', null]], []]) && ok9 === true && s9.backendSessionId === 'T-9' && JSON.stringify(first9) === JSON.stringify([['w9', 'T-9', null]])
        && ok3 === false && !s3.backendSessionId && A3.out.writes.length === 0 && A3.out.bcast === 0 && A3.out.lines.length === 1 && A3.out.lines[0].includes('T-HELD') && A3.out.lines[0].includes('w2') && restoreRefuse === false,
-      `B-7e2d F4 + the adoption body: adopted — the record written whole (its id, its window, its mode), the early sends filed, the picker's mark cleared, the roster told once; a thread ANOTHER live conversation holds is refused by both bodies, one journal line by ids, nothing written (${JSON.stringify({ A1: A1.out, A3: A3.out })})`);
+      `B-7e2d F4 + the adoption body: adopted — the record written whole (its id, its window, its mode), the early sends filed, the picker's mark cleared, the roster told once, and what its terminal was left out of asked for BEFORE it answers to that id, by either body; a thread ANOTHER live conversation holds is refused by both bodies, one journal line by ids, nothing written (${JSON.stringify({ A1: A1.out, A3: A3.out })})`);
     const pickF4 = (owned) => new Function('listCodexThreads', 'spawnOf', 'require', pickSrc + '\nreturn pickCodexThreadCandidate;')(() => [{ backendSessionId: 'T-OWNED', sessionId: 'T-OWNED', cwd: FOLDER, startedAt: 1001 }, { backendSessionId: 'T-FREE', sessionId: 'T-FREE', cwd: FOLDER, startedAt: 5000 }],
       () => ({ threadBaseline() { } }), (m) => (m === './codex-session-store' ? { ownedThreadIds: () => new Set(owned) } : require(m)))({ activeSessions: new Map(), webuiSessionId: 'wY', cwd: FOLDER, createdAt: 1, baselineThreadIds: null, pathLib: path });
     ok((pickF4(['T-OWNED']) || {}).backendSessionId === 'T-FREE' && (pickF4([]) || {}).backendSessionId === 'T-OWNED',
@@ -589,7 +591,7 @@ if (fs.existsSync('/proc/self')) {
     const noBirthScene = async (src) => { const c = clockOf(), q = [], picks = [], paths = [];
       const sN = { backend: 'codex', mode: 'terminal', sockName: 'sN', socketPath: path.join(home7, 'no-such.sock'), cwd: FOLDER, createdAt: 1, name: 'N' }, act = new Map([['N', sN]]);
       const CSshim = { ...CS, armCodexWitness: (o) => CS.armCodexWitness({ ...o, holdersAsync: async () => [], schedule: c.schedule, now: c.now, log: () => { } }) };
-      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? { readSidecarFacts: (b, i, sp) => { paths.push(sp); return WF.readSidecarFacts(b, i, sp); } } : m === './sent-record.js' ? { adoptFor() { } } : m === '../watch-door.js' ? require(REPO + '/src/watch-door.js') : require(m));
+      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? { readSidecarFacts: (b, i, sp) => { paths.push(sp); return WF.readSidecarFacts(b, i, sp); } } : m === './sent-record.js' ? { adoptFor() { } } : m === './window-standing.js' ? STANDS : m === '../watch-door.js' ? require(REPO + '/src/watch-door.js') : require(m));
       const R = liftRestore(src, { act, write: () => { }, bcast: () => { }, pick: () => { picks.push(CS.codexIdWhy(sN)); return null; }, req, setTimeout: (fn) => { q.push(fn); return 0; } });
       R.recaptureIds(5, 'N');
       for (let i = 0; i < 40 && !picks.length && !sN._ownWrapper; i++) { await c.runUntil(c.t + 2000); await sleep7(25); }
@@ -604,7 +606,7 @@ if (fs.existsSync('/proc/self')) {
     // S2 + S4: THE RESTORE's MARK OF A CONVERSATION ON ANOTHER MACHINE, driven — a restored one is marked at once and told «cannot match»;
     //    one whose create's picker still tries is left to it, «not matched yet» while it tries. RED (S4's skip taken out): the trying one is marked ended
     const hostScene = (src) => { const hR = { backend: 'codex', mode: 'terminal', host: 'h1', cwd: FOLDER, createdAt: 1 }, hC = { backend: 'codex', mode: 'terminal', host: 'h1', cwd: FOLDER, createdAt: 2, _codexPicking: true };
-      const R = liftRestore(src, { act: new Map([['hR', hR], ['hC', hC]]), write: () => { }, bcast: () => { }, pick: () => null, req: (m) => (m === './sent-record.js' ? { adoptFor() { } } : require(m)), setTimeout: () => 0 });
+      const R = liftRestore(src, { act: new Map([['hR', hR], ['hC', hC]]), write: () => { }, bcast: () => { }, pick: () => null, req: (m) => (m === './sent-record.js' ? { adoptFor() { } } : m === './window-standing.js' ? STANDS : require(m)), setTimeout: () => 0 });
       R.recaptureIds(5); return { restored: CS.codexIdWhy(hR), creating: CS.codexIdWhy(hC), creatingEnded: !!hC._codexCaptureEnded }; };
     const HS = hostScene(recapSrc), HSred = hostScene(recapSrc.replace("        if ((s._codexPicking && !restorePicks.has(id)) || s._codexWitness === 'waiting') continue;", ''));
     ok(HS.restored === CS.CID_ELSEWHERE && HS.creating === CS.CID_NOT_MATCHED && !HS.creatingEnded, `B-7e2d S2 + S4: at the restore a conversation on another machine is marked at once and told it cannot be matched here; one whose create's picker still tries is never swept — «not matched yet» while it tries (${JSON.stringify(HS)})`);
@@ -646,7 +648,7 @@ if (fs.existsSync('/proc/self')) {
       const sC = { backend: 'codex', mode: 'chat', sockName: 'sC', cwd: FOLDER, createdAt: 1, name: 'C' }, sQ = { backend: 'codex', mode: 'terminal', sockName: 'sQ', socketPath: null, cwd: FOLDER, createdAt: 1, name: 'Q' };
       const act = new Map([['C', sC], ['Q', sQ]]);
       const CSshim = { ...CS, armCodexWitness: (o) => CS.armCodexWitness({ ...o, holdersAsync: async () => walk(), schedule: c.schedule, now: c.now, log: () => { } }), pickStands: (a, e, t2) => CS.pickStands(a, e, t2, Date.now(), async () => walk()) };
-      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? WF : m === './sent-record.js' ? { adoptFor() { } } : m === '../watch-door.js' ? require(REPO + '/src/watch-door.js') : require(m));
+      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? WF : m === './sent-record.js' ? { adoptFor() { } } : m === './window-standing.js' ? STANDS : m === '../watch-door.js' ? require(REPO + '/src/watch-door.js') : require(m));
       const R = liftRestore(src, { act, write: () => { }, bcast: () => { }, pick: () => ({ backendSessionId: tid(21), sessionId: tid(21), startedAt: Date.now(), cwd: FOLDER, name: 'Q' }), req, setTimeout: (fn, ms) => { c.schedule(fn, ms); return 0; } });
       R.recaptureIds(5);
       for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));

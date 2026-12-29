@@ -2051,10 +2051,12 @@ function startAsOf(activeSessions, id) {
   const groups = [...new Set([...(as.taskIds || []).filter((g) => !out(g)), ...put])]; return { ...as, taskId: groups[0], taskIds: groups.length ? groups : undefined };
 }
 
-/** …AND WHAT IT WAS TAKEN OUT OF, THE ONE BEGUN IN ITS PLACE IS OUT OF TOO: a group finds its members by their folder as well, and the mark that says «not this one» stands under the window's name → null, or 'unread': the Task Groups cannot be read now, so nobody can say it */
-function outAlong(of, id) {
+/** can nobody say now what a terminal was taken out of, for the Task Groups are not read → 'unread' | null (asked before anything of such a Restart is written) */
+const marksUnread = () => { const t = shared.tasks; if (!t || typeof t.leftFollows !== 'function') return null; try { return t.unreadState?.() ? 'unread' : null; } catch { return 'unread'; } };
+/** …AND WHAT IT WAS TAKEN OUT OF, THE ONE BEGUN IN ITS PLACE IS OUT OF TOO: a group finds its members by their folder as well, and the mark that says «not this one» stands under the window's name, or under the conversations it had by then (`ran`) → null, or 'unread': the Task Groups cannot be read now, so nobody can say it */
+function outAlong(of, id, ran = []) {
   const t = shared.tasks; if (!t || typeof t.leftFollows !== 'function') return null;
-  try { if (t.unreadState?.()) return 'unread'; t.leftFollows(byItsName(of), byItsName(id), Date.now()); return null; } catch (e) { const cause = errWord(e); console.warn(`[tasks] ${id}: which groups the terminal before it was taken out of could not be asked (${cause})`); return 'unread'; }
+  try { if (marksUnread()) return 'unread'; for (const from of new Set([byItsName(of), ...ran])) t.leftFollows(from, byItsName(id), Date.now()); return null; } catch (e) { const cause = errWord(e); console.warn(`[tasks] ${id}: which groups the terminal before it was taken out of could not be asked (${cause})`); return 'unread'; }
 }
 /** …and such a window has ended and another begun in its place: its name stands in no group's list any more, for no conversation will come of it */
 const nameEnds = (id) => { try { shared.tasks?.dropEarly?.(byItsName(id)); } catch (e) { const cause = errWord(e); console.warn(`[tasks] ${id}: the name of a terminal that ended stays in its groups' lists (${cause})`); } };

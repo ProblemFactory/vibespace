@@ -90,6 +90,7 @@ export const STORES = [
   ['src/server/terminal-says.js', 'KEPT known', 'window', "the window's own program: its last word, the wait that stands and the conversation it was told of (another one in the window ends that by itself), the timer of the next look; and which windows this hub has seen"],
   ['src/server/window-standing.js', 'KEPT', 'window', 'the window itself: its program, when it was last heard, its chain of looks, and the start call told on two facts: kept across a going-on, for it is what judges one'],
   ['src/server/window-standing.js', 'OVER', 'window', 'what an ended window had let go, by its own id, for a minute', 'by hand'],
+  ['src/server/window-standing.js', 'placed', 'window', 'who stands in the place of its name on the lists of who is left out: the one that a Restart began there, or its own conversation', 'by hand'],
   ['src/ws-handler.js', 'endedConvs', 'window', 'an ended session, by its own id'],
   ['src/ws-handler.js', 'attachedSessions', 'window', 'what one page shows'],
   ['server.js', 'activeSessions', 'window', 'the list of the live sessions itself'],

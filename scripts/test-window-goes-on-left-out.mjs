@@ -405,7 +405,7 @@ console.log('— WHAT A PERSON LEFT ONE OUT OF GOES ALONG, A GRANT DOES NOT');
   const sp = await slow('disk-spoken', 'branch', LONG, { births: true, during: spokenTo }), spRed = await slow('disk-spoken-red', 'branch', LONG, { births: true, during: spokenTo, HUBS: cutOf(STANDING, " marked(id, s, one.id, 'spoken', spoken);", '', 'spoken-is-not-noted') }), spGives = await slow('disk-gives-red', 'branch', LONG, { births: true, during: branches, HUBS: cutOf(STANDING, ' if (takes) gaveTo(id, s, one.id, takes); marked(', ' marked(', 'whose-is-not-noted') });
   ok(sp[3][0] && sp[3][0][3] === true && spRed[3][0] && spRed[3][0][3] === false && same(spGives[3][0], [[true, 'branch', false, false]]), 'that note says by then whose settings it takes, and that its program has answered in it (RED twice, each not noted before the wait)', { sp, red: spRed, gives: spGives });
   }
-  const plain = await goes('vault-red', 'clear', { vault: true, G: cutOf('src/server/grants-store.js', "      if (m.marked) marked.push({ door: r.door, resource: r.resource, except: m.row.except });\n      else changes.push(", '      changes.push(', 'over-the-marks') });
+  const plain = await goes('vault-red', 'clear', { vault: true, G: cutOf('src/server/grants-store.js', "      if (m.marked) marked.push({ door: r.door, resource: r.resource, except: m.row.except, removeExcept: m.instead ? [`conversation:${instead}`] : [] });\n      else changes.push(", '      changes.push(', 'over-the-marks') });
   ok(plain.own && plain.b.has(other)[3] !== 'in', 'RED (written past the vault): its marks no longer hold, and the entry is nobody\'s any more', plain.b.has(other));
 }
 SW.install(null);

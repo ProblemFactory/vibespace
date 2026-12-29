@@ -337,7 +337,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const O = require('./server/conversation-ops.js'), of = String(data.startsOver), as = O.startAsOf(activeSessions, of) || WINDOWS.START_NOT_KNOWN, byKey = typeof as.byKey === 'boolean' ? as.byKey : O.keyOpened(of, ''), unknown = as.run === 'not-known';
             Object.assign(data, WINDOWS.startOver(as, { page: { ...data }, strictest: SP.strictestPermission || '', byPerson: byKey === false }));
             if (data.form && !third && !takesForm(data.form)) break;
-            over = { left: as.argsLeft === true || unknown, byKey, after: as.after || null, ticksHere: as.ticksHere || null, ran: [...(Array.isArray(data.ranBefore) ? data.ranBefore.slice(0, 4).map(String) : []), ...(as.ran || []), `webui:${of}`], unknown, of };   // (`ranBefore`: what the page saw there, for a hub that was started again since. A name too many leaves it out of more, never of less)
+            over = { left: as.argsLeft === true || unknown, byKey, after: as.after || null, ticksHere: as.ticksHere || null, ran: [...(Array.isArray(data.ranBefore) ? data.ranBefore.slice(0, 4).map(String) : []), ...(as.ran || []), `webui:${of}`], unknown, of, seen: as !== WINDOWS.START_NOT_KNOWN };   // (`ranBefore`: what the page saw there, for a hub that was started again since. A name too many leaves it out of more, never of less)
             console.log(`[create] a restart of ${of.slice(0, 60)} begins a new conversation ${unknown ? 'in the strictest mode (how that window was started is not known)' : `with what that window ${as.run ? 'is known to have run with' : 'was started with'}`}`);
           }
           // row B-eccc: A RESUME FLAG TYPED INTO THE EXTRA ARGUMENTS (New Session's row, or the default ones in the settings) BRINGS A CONVERSATION BACK AS A RESUME DOES, and nothing that keeps one program to a conversation was asked: two could write it. Where it names one by its whole
@@ -996,8 +996,12 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // …arguments that bring a conversation back: not one that a person's narrower word is owed to (row B-0848; a Resume was asked by its id above)
           { const out = !data.fork && !data.resumeId && capsOf(backend).terminalGoesOn === true && adapter?.bringsBack?.(extraArgs) ? await STANDING.current().typedHeld(extraArgs, cwd, data.hostId || null) : null; if (out) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...out })); break; } }
           // row B-9a0f (主开发 r19021): A RESTART OF A TERMINAL NOBODY HAD SPOKEN IN, OF A PROGRAM WHOSE GOING-ON IS NOT FOLLOWED: what a person left that terminal out of, by its window's name, this one is left out of too, on the disk before it starts, and it is out of the Task Groups that one was taken out of; where that cannot be written it does not start.
+          // The marks of the groups come last, behind the exceptions: a start that is refused leaves nothing of a window that never was. Pressed on a row that is out of date, the terminal had a conversation by then: what that one was taken out and left out of goes along too (`ran`; r19078).
           // (Of the others the window is nobody till its first conversation is left out: STANDING.begins, below)
-          if (over && !(data.mode !== 'chat' && capsOf(backend).terminalGoesOn === true)) { const unread = require('./server/conversation-ops.js').outAlong(over.of, id), out = unread ? WINDOWS.anewRefusal(unread) : await STANDING.current().nameLeftOut(id, over.ran); if (out) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...out })); break; } over.rested = true; }
+          if (over && !(data.mode !== 'chat' && capsOf(backend).terminalGoesOn === true)) {
+            const O = require('./server/conversation-ops.js'), unread = O.marksUnread(), out = unread ? WINDOWS.anewRefusal(unread) : await STANDING.current().nameLeftOut(id, over.ran, over.of, over.seen), late = out ? null : O.outAlong(over.of, id, over.ran.filter((x) => !/^webui:/.test(x)).map((x) => `${backend}:${x}`));
+            if (out || late) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(out || WINDOWS.anewRefusal(late)) })); break; } over.rested = true;
+          }
           // S9 (B-03f2): a harness whose STORE forks server-side (opencode:
           // POST /session/:id/fork on the serve API) mints the NEW conversation
           // id BEFORE the spawn — the session then resumes THAT id (the wrapper's
@@ -2866,6 +2870,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               const holder = threadId ? [...activeSessions].find(([oid, os]) => oid !== id && !!os && (os.backendSessionId === threadId || os.claudeSessionId === threadId)) : null;
               if (holder) { console.log(`[session] ${id}: codex thread ${threadId} is already conversation ${holder[0]}'s — not adopted`); return false; }
               const m = matched || {};
+              require('./server/window-standing.js').current().firstId(id, session, threadId);   // row B-9a0f (r19078): what this terminal was left out of by its window's name, its conversation is left out of too, before it answers to that id anywhere
               session._captureReservedThreadId = threadId || null;
               session.backendSessionId = threadId || session.backendSessionId;
               session.claudeSessionId = null;
