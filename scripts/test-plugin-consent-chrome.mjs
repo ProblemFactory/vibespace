@@ -14,6 +14,9 @@
 //     than the body's gap); the explanation sits one body gap above the list it introduces
 //   ⑥ the browser-engine bullet's zh sentence names the program VibeSpace starts as a profile's browser
 //   ⑦ Cancel closes it and the switch is off again
+//   ⑫ r19279 (②'s first-try red in 2.369.465's hosted run): the row grows by the line of a look that failed between the aim at its switch and the
+//     press. The hub's push comes on purpose while the pointer is on the switch: the row stays, the press opens the dialog, the line is drawn once
+//     the pointer rests. CONTROL: the page not told of the pointer, the same push, and the line stands where the hand is. And Space held on it
 //   ⑧ the read-only variant (the chip's «查看能力…») — ③ ④ ⑤ again
 //   ⑨ lane plugin-update-button (the owner, 2026-11-02: no Update on the row — it lived only in the chip's menu) + B-db5d (the
 //     owner, 2026-11-18: «更新 卸载应该收进...里»): the planted plugin carries a GIT install record (ref main, the owner's shape)
@@ -61,7 +64,7 @@ const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 let pass = 0, fail = 0;
-const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : ''}`); } };
+const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e != null ? ' — ' + (typeof e === 'string' ? e : (e.why ? e.why + ' ' : '') + JSON.stringify(e)).slice(0, 900) : ''}`); } };   // on the ✗ line itself, a press's own words first: of a red that a second try answers the gate keeps those lines and the last forty (r19279)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
 
@@ -231,6 +234,52 @@ await step('⑦', async () => {
   const gone = await waitFor(`!document.getElementById('plugin-consent-dialog')`, 8000);
   const off = await evalJs(`(() => { const c = document.querySelector('${row} .plugin-sw input'); return !!c && !c.checked; })()`);
   check('⑦ Cancel closes it and the switch is off again', gateOf(cancel) && gateOf(gone) && verdictOf(off), { cancel, gone, off });
+});
+await step('⑫', async () => {
+  const SW = `document.querySelector('${row} .plugin-sw')`, LINE = `!!document.querySelector('${row} .plugin-news-line')`, DLG = `!!document.querySelector('#plugin-consent-dialog .plugin-caps-list')`;
+  // the hub's answer as this leg needs it (the row with the line of a look that failed, or with none); what tells the page is the hub's own push
+  await evalJs(`(() => { const own = window.fetch, A = window.__pcAim = { line: false, pushed: 0, gap: 0, last: 0, sw: null, undo: () => { window.fetch = own; } };
+    window.fetch = async (u, o) => { const r = await own(u, o); if (u !== '/api/plugins/manifests') return r; const j = await r.json(); for (const p of j.plugins || []) if (p.id === ${J(PID)}) p.news = A.line ? { state: 'failed', code: 'plugin_git_timeout', at: Date.now(), why: '' } : null; return new window.Response(JSON.stringify(j), { status: r.status, headers: { 'Content-Type': 'application/json' } }); };
+    window.app.ws.onGlobal((m) => { if (m && m.type === 'plugins-manifests-updated') A.pushed++; });
+    for (const type of ['pointermove', 'pointerdown']) document.addEventListener(type, () => { const now = performance.now(); if (A.last) A.gap = Math.max(A.gap, now - A.last); A.last = now; }, true);
+    return true; })()`);
+  const point = (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }), away = () => point(900, 20);
+  const push = async (line) => { const n = await evalJs(`(() => { const n = __pcAim.pushed; __pcAim.line = ${line}; fetch('/api/plugins/manifests/reload', { method: 'POST' }); return n; })()`); return `__pcAim.pushed > ${n}`; };   // → «it has come»
+  const where = () => evalJs(`(() => { const q = ${SW}.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; })()`);
+  const shut = async () => { await evalJs(`(() => { const b = document.querySelector('#plugin-consent-dialog .plugin-consent-actions .mounts-btn:not(.plugin-consent-accept)'); if (b) b.click(); return true; })()`); return waitFor(`!document.getElementById('plugin-consent-dialog')`, 8000); };
+  /** the row without the line, in the middle of the list, no pointer over it, nothing on its way */
+  const ready = async () => { await away(); await waitFor(await push(false), 10000); const bare = await waitFor(`!!${SW} && !(${LINE})`, 10000); await sleep(400); await evalJs(`(() => { ${SW}.scrollIntoView({ block: 'center' }); __pcAim.sw = ${SW}; __pcAim.gap = __pcAim.last = 0; return true; })()`); return bare; };
+  /** a real press, and between its aim and the press a push that makes the row grow; `told` = the page hears of the pointer. The door asks at the press what stands under the
+   *  pointer: `under` = what it found there instead of the switch (it aims again then) | null */
+  let took = 0;   // ms from the push to the line, as the CONTROL saw it: the leg behind it waits three times as long, and 600 ms at least
+  const aimed = async (told) => {
+    const bare = await ready(); let line = null, slid = null, here = false;
+    const pressed = await realClick(`${row} .plugin-sw`, { beforePress: async (a) => {
+      const was = await where(); await point(a.x - 40, a.y); await point(a.x, a.y); const came = await push(true); let t0 = Date.now();
+      if (!told) { for (let k = 0; k < 100 && !(await evalJs(LINE)); k++) { await evalJs(`document.querySelector('.rail-panel-plugins').onpointerleave?.(); true`); await sleep(100); } took = Date.now() - t0; }
+      else for (let j = 0; j < 600 && !(here && Date.now() - t0 > Math.max(600, 3 * took)); j++) {   // (a hand is never quite still)
+        await point(a.x + (j % 2), a.y); if (!here && await evalJs(came)) { here = true; t0 = Date.now(); } await sleep(50);
+      }
+      line = await evalJs(LINE); slid = Math.round((await where()).y - was.y);
+    } });
+    const under = realClick.reaimed ? String(realClick.reaimed.under) : null;
+    return { why: realClick.lastMiss && realClick.lastMiss.why, pressed, bare, came: here, line, slid, under, up: await waitFor(DLG, 15000), gap: Math.round(await evalJs('__pcAim.gap')) };
+  };
+  try {
+    const c = await aimed(false); await shut();
+    check(`⑫ CONTROL: a push that makes the row grow while the hand is on its switch, the page not told of the pointer — the switch slides by ${c.slid} px, and where the hand stands is ${c.under}`, gateOf(c.bare) && gateOf(c.line) && c.slid > 0 && !!c.under && verdictOf(/plugin-news-line/.test(c.under)), c);
+    let r = await aimed(true);
+    for (let i = 0; i < 2 && r.gap >= 900; i++) { console.log(`  (⑫ this machine let ${r.gap} ms go by between two moves: to the page a hand at rest — once more)`); await shut(); r = await aimed(true); }
+    check(`⑫ the same push, and the page hears of the pointer: the row stands (${r.slid} px), the press lands on the switch it was aimed at and opens the consent dialog`, gateOf(r.bare) && gateOf(r.came) && r.line === false && r.slid === 0 && r.under === null && gateOf(r.pressed) && verdictOf(r.up), r);
+    const gone = await shut(), short = await ready(), q = await where(); await point(q.x, q.y); await waitFor(await push(true), 10000);
+    check('⑫ …and under a pointer that comes to rest on the list the line is drawn a moment later', gateOf(gone) && gateOf(short) && verdictOf(await waitFor(LINE, 10000)), { gone, short });
+    // a press that is down by a key: Space held on the switch while the push comes, let go after it
+    const space = (type, more = {}) => cdp('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32, ...more });
+    const bare = await ready(); await evalJs(`${SW}.querySelector('input').focus({ preventScroll: true }); true`); await space('keyDown', { text: ' ', unmodifiedText: ' ' });
+    await waitFor(await push(true), 10000); await sleep(600);
+    const stood = await evalJs(`__pcAim.sw === ${SW}`); await space('keyUp'); const upK = await waitFor(DLG, 15000);
+    check('⑫ Space held down on the switch while the push comes: the row stands until it is let go, and the dialog opens', gateOf(bare) && gateOf(stood) && verdictOf(upK), { bare, stood, upK });
+  } finally { try { await shut(); await away(); await evalJs('__pcAim.undo(); true'); await waitFor(await push(false), 10000); await sleep(400); } catch { } }   // (what threw in the leg is the news)
 });
 await step('⑧', async () => {
   await realClick(`${row} .plugin-chip`);

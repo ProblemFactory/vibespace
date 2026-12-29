@@ -241,12 +241,19 @@ export function installPluginsUI(App) {
     });
     /** draw the rows again, where the person stands: never under an open «⋯» (its presses and its focus belong to the rows that are drawn now: once it is
      *  shut), and with the keyboard's focus back on the same control of the same plugin */
-    const inHand = () => !!(document.querySelector('.context-menu') || body.querySelector('button:active, label:active'));   // an open menu, a press that is on its way
+    const inHand = () => !!(document.querySelector('.context-menu') || body.querySelector('button:active, label:active, input:active, a:active'));   // an open menu, a press that is on its way (Space, held down on a switch, is on the input itself)
+    // A HAND OVER THE LIST MAY BE ABOUT TO PRESS (r19279): a row that grew by a line between the aim and the press moved its switch away, and the press fell beside it. So
+    // the rows are drawn again when the pointer has left the list or rested a moment. A press on the list ends its own aim: what it did shows at once, unless the hand has moved on
+    // (the few pixels that a hand drifts as it lets go are no move). Where no rows stand yet, nothing can slide away
+    const REST = 1000, DRIFT = 8; let movedAt = -Infinity, up = null;   // up: where the last press was let go
+    body.onpointermove = (e) => { if (up && Math.hypot(e.clientX - up.clientX, e.clientY - up.clientY) < DRIFT) return; up = null; movedAt = performance.now(); };
+    body.onpointerleave = () => { up = null; movedAt = -Infinity; }; body.onpointerup = (e) => { up = e; movedAt = -Infinity; };
+    const held = () => inHand() || (!!drawn && performance.now() - movedAt < REST);
     const follow = () => {
       clearTimeout(redraw);
       redraw = setTimeout(async () => {
         if (!body.isConnected) return;
-        if (inHand()) { follow(); return; }
+        if (held()) { follow(); return; }
         const a = document.activeElement, row = a && body.contains(a) ? a.closest('.plugin-row') : null, at = row ? { id: row.dataset.plugin, cls: a.className } : null;
         await render({ pushed: true });
         if (!at || (document.activeElement && document.activeElement !== document.body)) return;
@@ -268,6 +275,7 @@ export function installPluginsUI(App) {
       const [r, m] = await Promise.all([fetchJson('/api/plugins'), fetchJson('/api/plugins/manifests')]);
       const teach = (r?.plugins || []).some((p) => p.configured && provides(p, 'dictation')) ? await fetchJson('/api/voice/teach') : null, waiting = Array.isArray(teach?.proposals) ? teach.proposals.length : 0;
       if (mine !== turn || (pushed && drawn && !owed && !(r?.plugins && m?.plugins))) return;   // (a push whose question got no answer: what stands is left)
+      if ((pushed || drawn) && held()) { follow(); return; }   // pressed, aimed at or opened while the hub answered (the first drawing replaces nothing)
       if (!r?.plugins) {
         drawn = null; owed = false;
         // dead end otherwise: the panel stays on this line until the user
@@ -280,7 +288,6 @@ export function installPluginsUI(App) {
         return;
       }
       const { look = null, ...rest } = m || {}, facts = JSON.stringify([r, rest, waiting, [...(this.pluginClient?.errors || [])]], (k, v) => (k === 'news' && v && !v.code ? { ...v, at: 0 } : v));   // (when a row was looked at is said only where the look failed)
-      if (pushed && inHand()) { follow(); return; }   // pressed or opened while the hub answered
       if (pushed && drawn && !owed && drawn.facts === facts) { if (drawn.head && drawn.look !== JSON.stringify(look)) { drawn.look = JSON.stringify(look); drawn.head.replaceChildren(...newsHead(look).children); } return; }
       const parts = []; updates.clear();
       // B-f276 family unit 1: plugins.json HELD (it could not be read) — every row below reads as off because its record is unread

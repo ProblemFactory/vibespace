@@ -2,6 +2,7 @@
 
 ## INDEX (one line per incident; essays below)
 - (2026-12-29) A FULL DISK ENDED A PAIRED MACHINE'S WHOLE AGENT as any one conversation ended, and started the ended program again (row B-a89e). 不变量 = a handler's write never throws out of it; a record cut to nothing is «not known», never «none» ⇒ «A DISK THAT TOOK NO BYTE»
+- (2026-12-29) A ROW GREW BETWEEN THE AIM AND THE PRESS, a plugin's switch missed (r19279): a line came with the hub's push. 不变量 = a list drawn again moves nothing under a pointer that is on the move, and replaces no control that is held down ⇒ «GREW BETWEEN THE AIM AND THE PRESS»
 - (2026-12-28) A LONG FIRST MESSAGE DID NOT REACH A NEW CHAT, and a short one stood there twice (row B-fea9): written before the terminals in front of the program were raw. 不变量 = nothing is written before the reader has said that it reads ⇒ «BEFORE IT READ»
 - (2026-12-28) A CODEX ACCOUNT COULD NOT BE SIGNED IN AGAIN, only removed and added anew (row B-8764). 不变量 = a new sign-in is made beside the old one, judged by the one identity law, put in place by one rename, and leaves nothing behind at any end ⇒ «SIGN IN AGAIN»
 - (2026-12-29) AN OLDER COPY FROM ANOTHER MACHINE WAS LAID OVER A NEWER FILE of a Task Group's folder (主开发 r19209). 不变量 = a list's lack is not «not there»; a copy's time is no word of its age; a cut write is nobody's words; the place is asked first ⇒ kb-file-structure «THE OLDER OF TWO»
@@ -15448,6 +15449,23 @@ GATE: scripts/test-seen-marks-late.mjs §6e (every kind of row by the one call a
 **What it does not do.** An install over a plugin that stands (Install plugin…, the cluster's pin) still stops the old program after the folders have moved, as before.
 
 GATE: scripts/test-plugin-update.mjs (the real loader and installer, real programs; a red copy for each rule).
+
+## A ROW GREW BETWEEN THE AIM AND THE PRESS (r19279, lane bl-accounts, 2026-12-29)
+**Met:** 2.369.465's hosted run, test-plugin-consent-chrome ② at its first try: a real press on a plugin's switch opened no dialog. The press's own words: it fell on
+`div.plugin-news-line.is-warn`. The first look for new versions had failed on that machine and ended between the measure and the press; the row grew by the line that says so, and the
+switch stood lower. A person meets the same: the window opens, a moment later a line comes into one row, and all below it slides, the switch of the next plugin perhaps to where the
+hand is.
+**Why the guard of B-44c1 did not see it:** `inHand()` (src/lib/plugins-ui.js) keeps a pushed drawing away from a press that is DOWN. Nothing can come between its question and the
+replacement (no await stands there). But a hand that aims has pressed nothing yet.
+**Law:** rows that stand are drawn again only when the pointer has left the list or has rested a second, and when no press is down (`held()`, asked when the hub has answered, also where
+the answer is «could not load»; for a push before the hub is asked, too). That holds for a pushed drawing and for a press's own: the answer of one switch replaced the rows under the
+press on the next, and brought the hub's new lines along. A press on the list ends its own aim (`onpointerup`; the few pixels of drift as a hand lets go are no move), so what it did shows at
+once, unless the hand has moved on. Space held down on a switch is a press that is down too (`input:active`: no label is active then), and so is a link.
+**Bound:** a second of rest is a guess about a hand. Whoever presses later than that just as the list is drawn, or twice on one spot, whoever brings a switch under a still pointer with the wheel, and a finger,
+which gives no sign before it presses, may still miss. A pointer that never rests on the list puts the drawing off for as long.
+**Tests:** test-plugins-grammar ⑪ (the pointer when the push comes, and while the hub answers; it leaves, it rests; a press's own drawing; a red copy for each); test-plugin-consent-chrome
+⑫ (the order made on purpose in a real browser; its control with the page not told of the pointer: the line stands where the hand is; the second of rest; Space). A red of that suite carries
+its detail on the ✗ line, the press's own words first: the gate of a red that a second try answers keeps those lines and the last forty.
 
 ## HINTS BESIDE A CHAT'S BOX THAT NOBODY COULD CLOSE (row B-5e94, 主开发 r18767, lane bl-jobs, 2026-12-28; found by reading, lane bl-storage)
 
