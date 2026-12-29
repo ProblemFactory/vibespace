@@ -868,7 +868,7 @@ class AcpMessageManager extends MessageWindow {
 
   _processNotice(rec, emit) {
     const text = String(rec.text || '');
-    if (!text) return;
+    if (!text || this._tornTold(rec)) return;
     const isErr = rec.level === 'error';
     const wallRoom = wallRoomOf(rec);
     const sandbox = sandboxOfNotice(rec);   // lane lg-providers (r6384): the sandbox card's structure, worded by the page in its own language

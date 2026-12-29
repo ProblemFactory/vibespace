@@ -108,6 +108,11 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
       if (d.by === 'exit') { noteBack(session, d.items); session._waitedBack = leftMark(d); return true; }   // its file goes on saying them (`left`), and it may live on for a while (a jump whose restart failed): the caller keeps the mark
     } catch (e) { log(`[queue-putback] ${id}: put-back failed (dropId ${d.dropId}): ${e && e.message ? e.message : e}`); }
   }
+  /** A MESSAGE THAT WAITED WENT (row B-fea9): the page that sent it had pinned its words as the draft, against a hub that ends. That page takes them off itself; one that was reloaded meanwhile knows nothing of the send, and the
+   *  words stood in the box beside their own bubble. Taken off here too, where they still are exactly those words */
+  function wentOff(id, words) {
+    try { const store = draftsOf(), key = 'chat:' + id; if (words && store && !(typeof store.held === 'function' && store.held()) && store.get(key) === words) store.set(key, ''); } catch (e) { log(`[queue-putback] ${id}: the words of a message that went stay in its box: ${(e && (e.code || e.name)) || 'error'}`); }
+  }
   /** the box where the words of the run `id` stand now: its own, or that of the run its conversation went on with (goesOn), as far as that one has ended as well */
   function boxNow(store, id) {
     let to = 'chat:' + id;
@@ -192,7 +197,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
     };
     try { store.whenRead(begin); } catch (e) { log(`[draft] ${id}: the box of the ended run ${from} did not go on: ${(e && (e.code || e.name)) || 'error'}`); }
   }
-  return { onLiveRecord, goesOn, atEnd, back, keptBack };
+  return { onLiveRecord, goesOn, atEnd, back, keptBack, wentOff };
 }
 
 module.exports = { create, leftOnFile, endedBelt, SEEN_MAX };

@@ -9,7 +9,7 @@ import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
-import { REPO, giveConsoleBack, bridge, require, journal, sleep, until, HEAL_MS, SS, ROAD, TYPED, PRESS, REAL, PICK, CHATS, copyOf, inTurn, hears, opens, settled } from './lib/bridge-world.mjs';
+import { REPO, N, giveConsoleBack, bridge, require, journal, sleep, until, HEAL_MS, SS, ROAD, TYPED, PRESS, REAL, PICK, CHATS, copyOf, inTurn, hears, opens, settled } from './lib/bridge-world.mjs';
 
 const { ok, report } = checker();
 const is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -94,6 +94,22 @@ ok(rid.lines === 'interrupt', 'RED (it waits like any press): the program reads 
 const atDoor = async () => { const v = born(REAL), t = door(v, 'one'); await sleep(5); const n = v.typed.stopAsked(v.id), got = await t; await sleep(SAYS + 40); const codes = v.codes(); word(v.b); await sleep(HEAL_MS); v.done(); return { n, code: got.code, lines: v.lines(), codes }; };
 const ad = await atDoor(); ok(ad.n === 1 && ad.code === 'stopped_first' && ad.lines === '' && ad.codes === '', 'one that waits in front of its door is refused by name, for its page to give the words back; and nothing is said to wait', ad);
 
+/** a goal, a review: `picks` says of each whether it goes */
+const goes = (p) => Promise.race([p, sleep(HEAL_MS).then(() => 'waits')]);
+const turns = async (K) => {
+  const v = born(K), t = door(v, 'one'); await sleep(5); const goal = v.typed.behind(v.id, { turn: true }), model = v.typed.behind(v.id); v.typed.stopAsked(v.id); const got = await t, r = { code: got.code, goal: await goes(goal), model: await goes(model) };
+  const t2 = door(v, 'two'); await sleep(5); word(v.b); await goes(t2); v.done(); return { ...r, words: v.words };
+};
+const tn = await turns(REAL), rtn = await turns(copyOf('a-goal-goes-behind-the-stop', { [TYPED]: [['const out = line.q.filter((T) => T !== line.at && !T.turn), turns = line.q.filter((T) => T !== line.at && T.turn);', 'const out = line.q.filter((T) => T !== line.at), turns = [];']] }));
+ok(is(tn, { code: 'stopped_first', goal: false, model: true, words: ['two'] }), 'a goal that waits behind that message is dropped with it: it would open a turn behind the Stop; a model picked there goes, and what is typed after the Stop goes at the word', tn);
+ok(rtn.goal === true, 'RED (it is taken for a pick like any other): it opens a turn behind the Stop', rtn);
+const goalAlone = async (K, stop) => { const v = born(K), p = v.typed.behind(v.id, { turn: true }), before = p ? await goes(p) : 'at once'; if (stop) v.typed.stopAsked(v.id); else word(v.b); const at = p ? await goes(p) : null; if (stop) word(v.b); await sleep(5); const t = door(v, 'one'); await goes(t || 0); await sleep(20); v.done(); return { before, at, words: v.words }; };
+const ga = [await goalAlone(REAL, false), await goalAlone(REAL, true)], rga = await goalAlone(copyOf('an-empty-line-stands', { [TYPED]: [['    if (!line.q.length) LINES.delete(session);   // (a goal stood there alone)\n', '']] }), true);
+ok(is(ga, [{ before: 'waits', at: true, words: ['one'] }, { before: 'waits', at: false, words: ['one'] }]), 'a goal set alone into a chat that still starts: it goes at the word; a Stop before that drops it, and the next message goes as ever', ga);
+ok(is(rga.words, []), 'RED (the empty line stays): the next message stands behind nothing, for ever', rga);
+const later = async () => { const v = born(REAL); word(v.b); const p = v.typed.behind(v.id, { turn: true }); v.done(); return p; };
+ok((await later()) === null, '…and once the program reads, with nothing in the line, it goes at once', null);
+
 console.log('④ its connection');
 const healed = async (K) => {
   const v = born(K); v.type('one'); opens(v); v.E.reattachLocalPty(v.id, v.s, 'a heal'); const c = v.s.pty; await sleep(HEAL_MS); const before = v.lines(); word(c); await sleep(HEAL_MS); v.done(); return { before, words: v.words, codes: v.codes() };
@@ -158,6 +174,45 @@ ok(t4.box && t4.drawn[1] === 'removed,torn' && t4.runs === false, '…and where 
 ok(is(t2.drawn, [',', 'removed,torn', ',']), 'of two long ones it is the older: a wrapper answers its lines in their order', t2);
 ok(is(t3.drawn, [',', ',', '']) && !t3.box, 'a piece that is longer than any of them is somebody else\'s line: nothing is marked', t3);
 ok(is(rt.drawn, [',', ',', '']) && !rt.box, 'RED (the wrapper\'s word goes unheard): the bubble stands there as if it had gone', rt);
+
+const given = async (K, { read = false } = {}) => {   // a group hand-over's frame has no name, and goes into the same line of answers
+  const v = born(K); word(v.b); v.prog.acks = null; v.writeSide({ pid: -1, streaming: true, caps: { receipts: true, inputQueue: true, queueVerbs: ['remove', 'steer'] } }); v.type('short', { msgId: 'a' }); v.b.say({ type: '_stdin_ack', msg_id: 'a' }); v.s._turnLive = true;
+  const h = v.type(LONG + 'g', { origin: 'group-handover', msgId: 'h' }); v.type(LONG, { msgId: 'b' }); if (read) v.b.say({ type: '_stdin_ack' }); nack(v.b); await sleep(20); const r = { h: h.ok, drawn: markOf(v, LONG), box: v.box().trim() === LONG }; v.done(); return r;
+};
+const g8 = [await given(REAL), await given(REAL, { read: true })], rg8 = [await given(copyOf('not-of-the-line', { [TYPED]: [['torn: handing ? () => { } : function', 'torn: handing ? null : function']] })), await given(copyOf('its-answer-says-nothing', { [ROAD]: [['nameless ? !e.named : String(', 'nameless ? false : String(']] }), { read: true })];
+ok(is(g8, [{ h: true, drawn: ',', box: false }, { h: true, drawn: 'removed,torn', box: true }]), 'group messages handed over in front of a long message: torn, they are not laid on that message; read, the torn one is that message', g8);
+ok(rg8[0].drawn === 'removed,torn', 'RED (the hand-over is not kept in the line): a message that ran says that it was not delivered', rg8[0]);
+ok(rg8[1].drawn === ',', 'RED (its nameless answer is passed over): the message that was torn stands there as if it had gone', rg8[1]);
+
+const OLD = { claude: { type: 'system', subtype: 'informational', level: 'warning', content: 'the wrapper says it itself' }, codex: { type: 'event_msg', payload: { type: 'task_failed', error: 'the wrapper says it itself' } } }, NOTICE = { type: 'acp', kind: 'notice', level: 'error', text: 'the wrapper says it itself', noticeKind: 'lost-input' };
+const lines = (backend, { back = true, mark = true, twice = false } = {}) => {
+  const mm = N.createMessageManager(backend, 'x'), A = REAL.adapterRegistry.get(backend), rec = structuredClone(OLD[backend] || NOTICE); if (mark) (rec.payload || rec).webui_torn = true;
+  if (back) mm.processLive(A.droppedRecord({ dropId: 'hub-1-1', by: 'torn', turnId: null, omitted: 0, items: [{ id: '', msgId: 'm', ts: 1, text: 'w', cut: false, attachments: [] }] }));
+  mm.processLive(rec); if (twice) mm.processLive(rec); return mm.messages.filter((m) => JSON.stringify(m.content).includes('says it itself')).length;
+};
+const once = Object.fromEntries(CHATS.map((b) => [b, [lines(b), lines(b, { back: false }), lines(b, { mark: false }), lines(b, { twice: true })].join()]));
+ok(Object.values(once).every((x) => x === '0,1,1,1'), 'one sentence, not two: the wrapper\'s own line is not drawn behind a message that was given back; it is where none was, from an older wrapper, and for a second torn line (each program)', once);
+
+console.log('⑨ what waits is told to every page');
+const told9 = (v) => v.frames.filter((f) => f.type === 'waiting-sends'), lists = (v) => told9(v).map((f) => f.sends.map((r) => r.text).join('+') || '-').join(' ');
+const PIC = JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }, { type: 'text', text: 'with a picture' }] } });
+const told = async (K) => {
+  const v = born(K), a = door(v, 'one'), b = door(v, PIC); await sleep(5); const waits = v.typed.waitingOf(v.s), before = lists(v), goes = []; v.s._normalizer.onOp((op) => { if (op.op === 'create' && op.message.role === 'user') goes.push(told9(v).length); });
+  word(v.b); await Promise.all([a, b]); await sleep(20); const r = { before, all: lists(v), left: v.typed.waitingOf(v.s).length, second: waits[1] && [waits[1].text, waits[1].attachments, !!waits[1].msgId, waits[1].at > 0], goes }; v.done(); return r;
+};
+const wt = await told(REAL), rwt = await told(copyOf('nobody-is-told-of-it', { [TYPED]: [['    line.q.push(T);\n    tellWaiting(sessionId, session, line);', '    line.q.push(T);']] }));
+ok(wt.before === 'one one+with a picture' && wt.all === 'one one+with a picture with a picture -' && wt.left === 0 && is(wt.second, ['with a picture', 1, true, true]), 'the whole list at each change, in the order they were typed: the words, the pictures as their number; empty once they went', wt);
+ok(is(wt.goes, [2, 3]), '…and each bubble is drawn BEFORE its row leaves the list: a page is never without it', wt);
+ok(rwt.before === '', 'RED (nobody is told as it begins): the words stand nowhere', rwt);
+const outs = async (how) => { const v = born(REAL), t = door(v, 'one'); await sleep(5); how(v); await t; await sleep(20); const r = lists(v); v.done(); return r; };
+const o9 = [await outs((v) => v.typed.stopAsked(v.id)), await outs((v) => require(path.join(REPO, ROAD)).heldEnds(v.s))];
+ok(is(o9, ['one -', 'one -']), 'a Stop, or an end before the word: it leaves the list, for its page gives the words back', o9);
+const box9 = async (K, typed) => { const v = born(K), t = door(v, 'one'); v.box(typed); await sleep(5); const waits = v.box(); word(v.b); await t; await sleep(20); const r = [waits, v.box()]; v.done(); return r; };
+const bx = [await box9(REAL, 'one'), await box9(REAL, 'one more')], rbx = await box9(copyOf('its-words-stay', { [TYPED]: [['if (T) unpin(sessionId, rowOf(T).words);', '']] }), 'one');
+ok(is(bx, [['one', ''], ['one more', 'one more']]), 'the page that sent it keeps its words in the store of the boxes while they wait; as they go they leave it, on every page; what was typed since stays', bx);
+ok(rbx[1] === 'one', 'RED (they stay there): a page that was reloaded meanwhile shows them in its box beside their own bubble', rbx);
+const long = async () => { const v = born(REAL), t = door(v, BIG); await sleep(5); const [row] = v.typed.waitingOf(v.s); word(v.b); await t; v.done(); return [row.text.length, row.cut === true]; };
+const lg = await long(); ok(is(lg, [20000, true]), 'of a very long one the first 20,000 characters are told, and that it goes on', lg);
 
 giveConsoleBack();
 report();

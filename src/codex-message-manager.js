@@ -2526,7 +2526,7 @@ class CodexMessageManager extends MessageWindow {
         // — no new attempt between them (a turn start, a compaction start, the person's own message: r13556), the same model named — is
         // not drawn again. Every other failure is drawn as before (not measured)
         const again = !!refusal && !!this._refusedTurn && this._refusedTurn.model === refusal.model;
-        if (!again) {
+        if (!again && !this._tornTold(event)) {
           const msg = this._create({
             role: 'system',
             status: 'error',

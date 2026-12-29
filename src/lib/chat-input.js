@@ -305,7 +305,7 @@ export class ChatInput {
       if (v.save) saveDraft('chat', this._sessionId, v.value);
       return v;
     };
-    this._judgeHeldDraft = () => { if (this._heldDraft !== null && !this._pendingEdit && !this._editingQueueId) this._landDraft(this._heldDraft, null, true); };
+    this._judgeHeldDraft = () => { if (this._heldDraft !== null && !this._pendingEdit && !this._editingQueueId) { this._landDraft(this._heldDraft, null, true); this.waitingHere?.(); } };
     this._textarea.addEventListener('blur', () => { if (this._heldDraft !== null) afterPress(() => this._judgeHeldDraft()); });
     this._draftSyncHandler = (value, key, op) => {
       // …and the same wall in the other direction: another client's draft must
@@ -314,7 +314,7 @@ export class ChatInput {
       // restore when the edit finishes instead of on the live textarea.
       if (this._pendingEdit) { this._pendingEdit.draftBefore = value || ''; return; }
       if (this._editingQueueId) { this._editDraftBefore = value || ''; return; }
-      this._landDraft(value || '', op);
+      this._landDraft(value || '', op); this.waitingHere?.();
     };
     const sync = getStateSync();
     if (sync) sync.on('drafts', 'chat:' + this._sessionId, this._draftSyncHandler);
@@ -1455,6 +1455,20 @@ export class ChatInput {
     if (this._sentAwaiting && msgId) this._sentAwaiting.delete(msgId);
     if (msgId && this._pendingSend && this._pendingSend.msgId === msgId) this.confirmDelivery();
     this._wordWaitEnds('taken', msgId);   // r11634: a landed send's wait ends, nothing back
+  }
+  /** THE WORDS OF A MESSAGE THAT STANDS IN THE CHAT, WAITING, DO NOT STAND IN A BOX AS WELL (row B-fea9). The page that sent it pins them as the draft, against a hub that ends in between; every other page of the
+   *  conversation, a reload of that one too, drew that draft, and one Enter sent them twice. Here they are only not SHOWN: the stored draft stays until the message goes (the hub takes it off as well: src/server/queue-putback.js
+   *  wentOff), and shows again where the message comes back. `rows`: the hub's list; none given: the last one (a draft came behind it). `went`: the one that is drawn now: its words do not show again */
+  waitingHere(rows = this._waitRows || [], { went = null } = {}) {
+    const box = this._textarea, same = (r, v) => typeof v === 'string' && v !== '' && (r.cut ? v.startsWith(r.text) : v === r.text), stored = () => loadDraft('chat', this._sessionId);
+    const drawn = went == null ? null : rows.find((r) => String(r.msgId) === String(went)), stand = this._waitRows = rows.filter((r) => r !== drawn), waits = (v) => stand.some((r) => same(r, v));
+    const show = (v) => { box.value = v; this._draftTaken = v; this._autoSize?.(); };
+    if (!box || this._editingQueueId || this._pendingEdit) return;
+    if (waits(box.value) && stored() === box.value && this._draftTaken === box.value) { this._standsInChat = box.value; show(''); return; }   // (taken from the store: the same words typed here once more are a person's)
+    const v = this._standsInChat;
+    if (!v || waits(v)) return;
+    this._standsInChat = null;
+    if (!(drawn && same(drawn, v)) && !box.value && stored() === v) show(v);
   }
   /** The words of a send this box still keeps, '' = none */
   sentWords(msgId) { const p = msgId && this._sentAwaiting ? this._sentAwaiting.get(msgId) : null; return p && !p.action && typeof p.text === 'string' ? p.text : ''; }

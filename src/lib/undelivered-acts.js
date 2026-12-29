@@ -4,6 +4,7 @@
  *  scripts/test-undelivered-chip.mjs asks it the same way.
  *   · a STOPPED view → { stopped: true } (no act; the chip's words teach the road: resume, then …) — and `noDoor: true` beside it where
  *     the view's harness serves no undelivered door (B-f3d9 U2b: its row's one fact, read by the view): «resume, then send it again»
+ *   · a STOPPED view of a conversation that its program never named (`nameless`: it ended before its first word) → { starting: true }: there is nothing to resume, so its words name no road
  *   · a live view whose running agent advertised the acts → { resend, dismiss }: Send again only on «Not delivered» AND only where the
  *     message has something that can go: words, or a picture its card still has (a picture alone that is no longer kept: Dismiss alone —
  *     never a button the hub must refuse; one that could not be READ just now, `late`, can go: the press reads it again); Dismiss on both states
@@ -16,9 +17,10 @@ function canGo(msg) {
   const blocks = Array.isArray(c) ? c : [{ type: 'text', text: String(c == null ? '' : c) }];
   return blocks.some((b) => !!b && (b.type === 'text' ? typeof b.text === 'string' && b.text.trim() !== '' : b.type === 'image' && (b.late === true || (!b.gone && !!b.data))));
 }
-export function undeliveredActsFor(msg, { readOnly = false, live = false, advertised = false, act = null, noDoor = false, starting = false } = {}) {
+export function undeliveredActsFor(msg, { readOnly = false, live = false, advertised = false, act = null, noDoor = false, starting = false, nameless = false } = {}) {
   const st = msg && msg.queueState;
   if ((st !== 'undelivered' && st !== 'unconfirmed') || !msg.webuiMsgId || (msg.beforeClear === true && msg.wentAlong !== true)) return null;
+  if (readOnly && nameless) return { starting: true };
   if (readOnly) return noDoor ? { stopped: true, noDoor: true } : { stopped: true };
   if (live && starting) return { starting: true };
   if (!live || !advertised || typeof act !== 'function') return null;

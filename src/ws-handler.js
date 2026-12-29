@@ -1721,7 +1721,9 @@ function registerWsHandler(wss, ctx) {
         // row B-b79a: …and what the person PICKS behind it does too: in front of it, a message would run in what was picked after it was typed. A narrower mode waits for nothing
         const nth = data?.type === 'set-permission-mode' ? require('./server/input-road.js').nthAct() : undefined;   // …its place among the person's acts, once and here: a card answered while it waits is the later one
         // (…a goal and a review as well, row B-fea9: they open a turn of their own, and the message typed before them comes first)
-        const pick = data && (PICKS.has(data.type) || (data.type === 'set-goal' && data.action !== 'status') || data.type === 'review-start') && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth, person: ws._personPage === true } : {}) : null;
+        const turn = !!data && (data.type === 'review-start' || (data.type === 'set-goal' && (data.action === 'resume' || (!data.action && !!data.goal))));
+        const pick = data && (PICKS.has(data.type) || (data.type === 'set-goal' && data.action !== 'status') || turn) && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth, person: ws._personPage === true } : { turn }) : null;
+        if (pick && turn) pick.then((its) => { if (!its) saysStopped(data); });
         if (pick && (!(await pick) || refusedUnread(data) || refusedMoving(data) || refusedOver(data))) return;   // a narrower mode went ahead of it, a card switched the mode after it, or the conversation takes nothing any more
         try { await handleMessage(data, nth); }
         finally { if (held) sendHeldEnds(held, ws, data.sessionId, data.msgId, data.answered); }   // …and what became of it, wherever its page stands now — a send that threw waits no more either
@@ -1751,6 +1753,11 @@ function registerWsHandler(wss, ctx) {
       if (!s || !s._moveHold || !MOVE_HELD.has(data.type)) return false;
       try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-moving', scope: 'action', sessionId: id, msgId: data.msgId ?? null, reqId: data.reqId ?? null, id: typeof data.id === 'string' ? data.id : null, of: String(data.type).slice(0, 40), error: MOVING_WORDS, message: MOVING_WORDS })); } catch { }
       return true;
+    }
+    /** a goal or a review that a Stop found waiting: it would have opened a turn behind that Stop */
+    function saysStopped(data) {
+      const words = data.type === 'review-start' ? 'Stop came first: no review was started.' : 'Stop came first: no goal was set.';
+      try { ws.send(JSON.stringify({ type: 'error', code: 'turn-stopped', scope: 'action', sessionId: data.sessionId, reqId: data.reqId ?? null, of: data.type, error: words, message: words })); } catch { }
     }
     // row B-b79a: …and one that waited behind a long message until its conversation was gone, or is being ended: said by name to the page that picked it
     function refusedOver(data) {
@@ -2928,6 +2935,7 @@ function registerWsHandler(wss, ctx) {
                 rewindOff: require('./server/rewind-requests.js').rewindOffOf(session) || null,   // B-437e unit 3: why this one conversation cannot be rewound (null: it can, or it is not known yet)
                 ...require('./server/folder-door.js').toPage(data.sessionId, session._openedMode),   // row B-d4c0: it runs without what its folder brings (src/server/folder-door.js), and its page says so, behind a restart of the hub too
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
+                waitingSends: sendUserInput?.waitingOf?.(session) || [], startsNow: require('./server/input-road.js').isStarting(session),   // 主开发 r19146: what a person sent and no program has yet
                 ...takenAnswerOf(session, data.awaiting),   // 主开发 r11504: the page's doubtful sends, answered — which of them this hub took, and how far back it knows
                 ...(session._historyFloor ? { historyFloor: session._historyFloor } : {}),   // E8 cut (ii) unit 11: where the hub's list begins, on the slab and on the replay alike; absent while none was set
                 shownWord: true,   // C2: this hub reads the page's `view-shown` frames (an older hub never says so: the page sends none)

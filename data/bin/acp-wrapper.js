@@ -850,7 +850,7 @@ function rejectStdinLine(line) {
   const nack = { type: '_stdin_nack', timestamp: Date.now(), reason: 'torn', bytes: line.length };   // the sender's receipt (lane human-cli r3): its own road, never the replay buffer
   writeReceipt(nack);
   try { process.stdout.write(JSON.stringify(nack) + '\n'); } catch {}
-  notice('error', `Your message did not reach the agent: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`, 'lost-input');
+  notice('error', `Your message did not reach the agent: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`, 'lost-input', { webui_torn: true });
 }
 
 function resolvePermission(msg) {

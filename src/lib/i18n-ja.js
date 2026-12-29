@@ -7816,10 +7816,16 @@ export default {
   "The permission mode you picked does not hold: a switch to another mode was accepted on a card after it.": "選んだ権限モードは有効になりませんでした：その後、カードで別のモードへの切り替えが承認されました。",
   "The new model has not reached the agent yet: it goes with the next connection.": "新しいモデルはまだエージェントに届いていません：次に接続したときに送られます。", // 主开发 r15374 (9): a pick that waits (src/server/press-road.js WISHES)
   "The new effort level has not reached the agent yet: it goes with the next connection.": "新しい推論強度はまだエージェントに届いていません：次に接続したときに送られます。",
-  "The agent is still starting. What you sent waits here and goes to it as soon as it is ready.": "エージェントはまだ起動中です。送った内容はここで待ち、準備ができしだい渡されます。",
+  "Stop came first: no goal was set.": "Stop が先に届いたため、ゴールは設定されませんでした。",
+  "Stop came first: no review was started.": "Stop が先に届いたため、レビューは開始されませんでした。",
+  "{n} attachment(s)": "添付 {n} 件",
+  "shown in part": "先頭だけを表示",
+  "Waiting for the agent to start": "エージェントの起動待ち",
+  "Waiting to go": "送信待ち",
+  "The agent is still starting. What was sent waits here and goes to it as soon as it is ready.": "エージェントはまだ起動中です。送った内容はここで待ち、準備ができしだい渡されます。",
   "A message did not reach the agent whole. Its words are back in the input box: send them again.": "メッセージが 1 件、エージェントに完全な形で届きませんでした。内容は入力欄に戻しました。もう一度送ってください。",
   "It did not reach the agent whole, so it did not run. Its words are back in the input box": "エージェントに完全な形で届かなかったため、実行されていません。内容は入力欄に戻しました",
-  "The agent has not said that it is ready yet. What you sent has been passed on to it now. If no answer comes, send it again.": "エージェントはまだ準備完了を知らせていません。送った内容はいま渡しました。返事がなければ、もう一度送ってください。",
+  "The agent has not said that it is ready yet. What was sent has been passed on to it now. If no answer comes, send it again.": "エージェントはまだ準備完了を知らせていません。送った内容はいま渡しました。返事がなければ、もう一度送ってください。",
   "The new model is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.": "新しいモデルは保存され、ここにも表示されていますが、実行中のエージェントにはまだ伝わっていません。この会話が接続されたら、もう一度選んでください。", // 主开发 r15421: no connection will come before the hub's next start
   "The new effort level is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.": "新しい推論強度は保存され、ここにも表示されていますが、実行中のエージェントにはまだ伝わっていません。この会話が接続されたら、もう一度選んでください。",
   "Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)": "終了——理由不明（CLI が書いた結果を VibeSpace が認識できません）",

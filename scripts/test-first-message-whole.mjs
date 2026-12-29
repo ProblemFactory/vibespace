@@ -82,12 +82,12 @@ const SIZED = (n, bytes) => { const end = ' and the last word'; let s = `the wor
 let n = 0;
 const answersTo = (msgId) => frames.filter((f) => f.msgId === msgId).map((f) => [f.type, f.code || (f.waits === undefined ? null : f.waits)].join(' '));
 /** one chat, and a first message sent `after` ms behind `created` → what its program heard and what stands in the chat. `ask`: more of the create's frame; `then(id)`: what is sent right behind the message */
-async function first(bytes, { wrapper = 0, holder = 0, after = 0, ask = {}, then = null, waits = 9000, keeps = false, picture = null } = {}) {
+async function first(bytes, { wrapper = 0, holder = 0, after = 0, ask = {}, before = null, then = null, waits = 9000, keeps = false, picture = null } = {}) {
   const words = SIZED(++n, bytes), text = picture ? J({ type: 'user', message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }, { type: 'text', text: words }] } }) : words, cwd = ask.cwd || path.join(WORK, `c${n}`), msgId = `${Date.now()}-m${n}`; fs.mkdirSync(cwd, { recursive: true });
   fs.writeFileSync(HOLD_WRAPPER, wrapper ? String(wrapper) : ''); fs.writeFileSync(HOLD_HOLDER, holder ? String(holder / 1000) : '');
   const had = heard(cwd).length, got = new Promise((r) => { onCreated = r; });
   ws.send(J({ type: 'create', reqId: 'r' + n, backend: 'claude', mode: 'chat', cwd, sessionName: 'c' + n, cols: 120, rows: 30, ...ask }));
-  const m = await Promise.race([got.then(async (x) => { if (after) await sleep(after); ws.send(J({ type: 'chat-input', sessionId: x.sessionId, text, msgId })); then?.(x.sessionId); return x; }), sleep(60000).then(() => null)]);
+  const m = await Promise.race([got.then(async (x) => { if (after) await sleep(after); before?.(x.sessionId); ws.send(J({ type: 'chat-input', sessionId: x.sessionId, text, msgId })); then?.(x.sessionId); return x; }), sleep(60000).then(() => null)]);
   if (!m) return { created: null, last: frames.slice(-3) };
   await until(() => heard(cwd).length > had || answersTo(msgId).some((a) => a.startsWith('error')) || notes(m.sessionId) > 0, waits); await sleep(1200);
   if (!keeps) ws.send(J({ type: 'kill', sessionId: m.sessionId }));
@@ -122,10 +122,19 @@ console.log('every other start that carries a message');
   const g = await first(20000, { wrapper: 1000, then: (id) => ws.send(J({ type: 'set-goal', sessionId: id, goal: 'all of it is done' })) }); console.log(`    a goal set right behind it: ${J(g)}`);
   check('a goal set right behind the message: the program hears the message first, whole, and the goal behind it', g.heard.length === 2 && g.heard[0] === '20000' && g.heard[1].endsWith('(another text)') && g.once === true, g);
 }
+{
+  const g = await first(20000, { wrapper: 5000, waits: 9000, then: (id) => { ws.send(J({ type: 'set-goal', sessionId: id, goal: 'all of it is done' })); setTimeout(() => ws.send(J({ type: 'interrupt', sessionId: id })), 1500); } }), of = frames.filter((f) => f.sessionId === g.id && f.code === 'turn-stopped').map((f) => f.of); console.log(`    a goal behind it, then a Stop: ${J(g)} ${J(of)}`);
+  check('a message, a goal behind it, then a Stop, all before the wrapper reads: the program hears neither, and the page is told of each', g.heard.length === 0 && g.stands.length === 0 && g.told.some((a) => a.startsWith('error')) && J(of) === J(['set-goal']), { g, of });
+}
 console.log('a picture');
 for (const [name, bytes] of [['of 150,000 characters', 150000], ['of three million', 3000000]]) {
   const picture = crypto.randomBytes(bytes * 3 / 4).toString('base64'), r = await first(0, { picture, wrapper: 1000 }); console.log(`    ${name}: ${J(r)}`);
   check(`a picture ${name} with the first message: the program has it byte for byte, once, with its words, and it stands in the chat once`, r.whole === true && r.picture === sha(picture) && r.once === true, r);
+}
+console.log('a wrapper that reads behind the bound');
+{   // a terminal that still keeps lines cuts a long one that stands alone (test-first-message-chrome ④: torn, marked, given back). Behind a whole line it stops taking, and gives the rest once it is read
+  const r = await first(6000, { wrapper: 24000, waits: 40000, before: (id) => ws.send(J({ type: 'set-effort', sessionId: id, effort: 'high' })) }); console.log(`    a line in front of it: ${J(r)}`);
+  check('six thousand bytes behind another line, passed on at the bound: heard whole, once, it stands in the chat once and wears no mark', r.whole === true && r.once === true && r.marks === '' && r.notes === 0 && frames.some((f) => f.code === 'start-unsaid' && f.sessionId === r.id), r);
 }
 console.log('a start that does not become one');
 {

@@ -1858,6 +1858,7 @@ class MessageManager extends MessageWindow {
       return;
     }
     if (raw.subtype === 'informational' && typeof raw.content === 'string' && raw.content.trim()) {
+      if (this._tornTold(raw)) return;
       const text = raw.content.slice(0, 4000);
       const stop = safetyStopOf(text);
       if (stop && stop.kind === 'notice') { this._safetyStopCard({ notice: text, model: stop.model, noticeRow: stop.row.id }, emit); return; }

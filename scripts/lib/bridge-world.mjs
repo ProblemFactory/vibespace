@@ -112,7 +112,7 @@ export function world(K = REAL, { mode = 'default', backend = 'claude', road = t
   K.HA.install({ activeSessions: act, log: { log() { }, warn() { } }, broadcast: tell, road: road ? theRoad : null });
   K.PR.install(road ? { road: theRoad, broadcast: tell, buffersDir: BUFFERS_DIR, heldBack: (i) => typed.heldBack(i) } : null);
   let begun = 0;
-  const typed = K.UI.createUserInputSender({ noteTurnSending: () => { begun++; }, landBoundMs: 600000, activeSessions: act, adapterRegistry: K.adapterRegistry, BUFFERS_DIR, broadcastToSession: tell, feedLive: draws ? N.feedLive : () => { }, autoResume: null, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince, writeSessionInput: E.writeSessionInput, takeUngiven: E.takeUngiven, giveBack: E.giveBack, log() { }, framesDir: path.join(ROOT, 'frames') });
+  const typed = K.UI.createUserInputSender({ noteTurnSending: () => { begun++; }, landBoundMs: 600000, activeSessions: act, adapterRegistry: K.adapterRegistry, BUFFERS_DIR, broadcastToSession: tell, feedLive: draws ? N.feedLive : () => { }, autoResume: null, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince, writeSessionInput: E.writeSessionInput, takeUngiven: E.takeUngiven, giveBack: E.giveBack, unpin: E.unpin, log() { }, framesDir: path.join(ROOT, 'frames') });
   const w = { K, E, id, s, act, frames, ops, prog, sock, writeSide,
     on: (b, o = {}) => { E.setupSessionPty(s, id, b, o); return b; },
     press: (rid, approved = true, more = {}) => K.HA.answerFrame({ type: 'permission-response', sessionId: id, requestId: rid, approved, ...more }, { activeSessions: act, adapterRegistry: K.adapterRegistry, feedLive: N.feedLive }),

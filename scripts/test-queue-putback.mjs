@@ -73,6 +73,8 @@ const HANDLER = d0 > 0 && d1 > d0 ? ci.slice(d0, d1 + 7) : '';
 // the input listener's autosave callback, cut verbatim (the timer nulls itself, saves, judges a held draft again)
 const TIMER = (ci.match(/this\._draftTimer = setTimeout\((\(\) => \{[^\n]*?\}), 300\);/) || [])[1] || '';
 const LAND_RE = /    this\._landDraft = \(value, op, held = false\) => \{\n[\s\S]*?\n    \};\n/;
+// what a box does not show, for it stands in the chat and waits (row B-fea9)
+const w0 = ci.indexOf('  waitingHere(rows = '), w1 = ci.indexOf('\n  }\n', w0), WAITS = w0 > 0 && w1 > w0 ? ci.slice(w0, w1 + 4) : '';
 // the pre-fix pair (CONTROL): a client whose arrival rule has no delta row, a store whose state-set has no belt, a
 // composer that overwrites the box with the op's value (no landing)
 const PRE_FIX_ARRIVAL = (input) => arrivalVerdict({ ...input, remote: input && input.remote ? { ...input.remote, prepended: undefined } : input && input.remote });
@@ -196,7 +198,7 @@ function makeClock() {
 }
 const SID = 'e2e00000-0000-4000-8000-00000000c0de';
 const KEY = 'chat:' + SID;
-function world({ cls = CLASS, cases = CASES, handlerSrc = HANDLER, timerSrc = TIMER, land = landDraft, belt = beltValue, arrival = arrivalVerdict, filePath = null, storeUp = true, Door = DOOR } = {}) {
+function world({ cls = CLASS, cases = CASES, handlerSrc = HANDLER, waitsSrc = WAITS, timerSrc = TIMER, land = landDraft, belt = beltValue, arrival = arrivalVerdict, filePath = null, storeUp = true, Door = DOOR } = {}) {
   const clock = makeClock();
   const wss = { clients: new Set() };
   // the store writer's contract AT THE CALL (lane lg-recovery, r3321: the store's flush is the writer's now): ② reads drafts.json after the flush
@@ -230,6 +232,7 @@ function world({ cls = CLASS, cases = CASES, handlerSrc = HANDLER, timerSrc = TI
     const loadDraft = (type, id) => sync.get('drafts', type + ':' + id) || '';
     // afterPress: no pointer in this world — the judge runs one event later (the product: one task later)
     new Function('landDraft', 'landDraftPrepend', 'saveDraft', 'loadDraft', 'document', 'clearTimeout', 'afterPress', `return function install() {\n${handlerSrc}\n};`)(land, landDraftPrepend, saveDraft, loadDraft, doc, (h) => { timers.delete(h); }, (fn) => clock.at(clock.now, fn)).call(composer);
+    if (waitsSrc) composer.waitingHere = new Function('loadDraft', `return { ${waitsSrc} }.waitingHere;`)(loadDraft);
     const autosave = new Function('saveDraft', `return ${timerSrc};`).call(composer, saveDraft);
     const C = {
       name, events, sync, ta, composer, timers,
@@ -1011,6 +1014,23 @@ async function verifierRun(opts = {}) {
   ok(S(frameTypes(r.A, r.B)) === S(['sent:state-set', 'state-ack', 'state-sync']), '⑧ …no new frame: holding, re-judging and superseding use the store\'s own set / sync / ack', frameTypes(r.A, r.B));
   const base = await verifierRun({ handlerSrc: BASE_354_HANDLER, timerSrc: BASE_354_TIMER });
   ok(base.B.ta.value === 'hel' && gateOf(base.B.sentValues().includes('hel')) && base.srv === 'hel' && !base.A.ta.value.includes('x') && !base.B.ta.value.includes('x'), `⑧ RED CONTROL (the 2.369.354 composer): B's focused box became «${base.B.ta.value}», its own pending autosave then SAVED «hel» — «x» lost on both sides (server «${base.srv}»)`, { A: base.A.ta.value, B: base.B.ta.value, Bsent: base.B.sentValues(), srv: base.srv });
+}
+// row B-fea9: the page that sent a message keeps its words in the store while it waits; every page of the conversation, a reload too, has its bubble by then
+const WAITROW = [{ msgId: 'm1', text: 'one' }], LONGROW = [{ msgId: 'm1', text: 'o'.repeat(20000), cut: true }];
+async function waitsRun(how, { value = 'one', ...opts } = {}) {
+  const w = world(opts), B = w.client('B'), says = [], note = () => says.push(B.ta.value); await B.init(); const ci = B.composer, sets = (v) => { w.store.set(KEY, v); w.clock.run(); };
+  how({ w, B, ci, sets, note, at: (rows, o) => ci.waitingHere?.(rows, o), value }); w.clock.run(); note(); return { says: says.join('|'), store: w.store.get(KEY) || '', sent: B.sentValues().length };
+}
+{
+  const goes = ({ ci, sets, note, at }) => { sets('one'); at(WAITROW); note(); at(undefined, { went: 'm1' }); note(); sets(''); at([]); };
+  const a = await waitsRun(goes), late = await waitsRun(({ sets, note, at }) => { at(WAITROW); sets('one'); note(); at([]); }), red = await waitsRun(goes, { waitsSrc: '' });
+  ok(S(a) === S({ says: '||', store: '', sent: 0 }), '⑨ a reload inside the wait: the words that stand in the chat do not stand in the box, not while they wait and not once they went; the box writes nothing for that', a);
+  ok(S(late) === S({ says: '|one', store: 'one', sent: 0 }), '⑨ …nor where the store tells them later than the list; and a message that came back to nobody shows in the box again', late);
+  ok(red.says === 'one|one|', 'RED CONTROL (the box shows what the store holds): the words stand twice, one Enter from a second send', red);
+  const focus = await waitsRun(({ w, B, sets, note, at }) => { B.focus(); at(WAITROW); sets('one'); note(); B.blur(); w.clock.run(); }), long = await waitsRun(({ sets, note, at }) => { sets('o'.repeat(20001)); at(LONGROW); note(); });
+  ok(focus.says === '|' && long.says === '|', '⑨ …nor when a box that held the draft lets go of it, nor for a message whose row has only its beginning', { focus, long: long.says.length });
+  const typed = await waitsRun(({ w, B, note, at }) => { B.focus(); B.type('one').fire(); w.clock.run(); at(WAITROW); note(); }), other = await waitsRun(({ sets, note, at }) => { sets('one more'); at(WAITROW); note(); });
+  ok(typed.says === 'one|one' && other.says === 'one more|one more', '⑨ the same words typed here once more stay, and so does a draft that only begins like it', { typed, other });
 }
 async function interleave(gap, opts = {}) {
   const w = world(opts);

@@ -3485,7 +3485,7 @@ function nackTorn(line) {
   const nack = { type: '_stdin_nack', timestamp: Date.now(), reason: 'torn', bytes: line.length };
   writeReceipt(nack);                                                        // the sender's receipt — never a replayed record
   say(JSON.stringify(nack));       // the pipe is alive (the server's detector)
-  record('system', { subtype: 'informational', level: 'warning', content: `A message did not reach Claude: its line arrived corrupted (${line.length} bytes, unparseable — two senders at once, or a dropped byte). Please send it again.` });
+  record('system', { subtype: 'informational', level: 'warning', webui_torn: true, content: `A message did not reach Claude: its line arrived corrupted (${line.length} bytes, unparseable — two senders at once, or a dropped byte). Please send it again.` });
 }
 let stdinLineBuf = '';
 try {

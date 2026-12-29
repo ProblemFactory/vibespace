@@ -65,7 +65,7 @@ const path = require('path');
 const { wrapperCaps } = require('./wrapper-files.js');
 const { capsOf, sendDoors, doorCapsOf } = require('../backend-caps.js');
 const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText, activityCode } = require('../turn-state.js'); // PURE: a request's send instant — the prompt cache's in-flight fact (lane cache-warmth-tiles r4)
-const { watchStdin, nthAct, whenReads, leaves, handWaits } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
+const { watchStdin, nthAct, whenReads, leaves, isStarting, handWaits } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
 const { dropStop, narrows, undone, notReached, BY_A_CARD } = require('./press-road.js');
 const { droppedRecordFor } = require('../queue-putback.js');
 /** WHO TYPES THROUGH THIS DOOR, and what each does with a line that a Stop took back before any connection had it (row B-b4bf, `heldBack` below; pinned: scripts/test-stop-held-askers.mjs). `box`: a person's words, they go back into the
@@ -96,7 +96,7 @@ function wordsOfFrame(text) { try { const j = JSON.parse(text); if (j && j.type 
 /** B-574d «big message»: under this many characters a text's frame is under 64 KiB in every harness's form, however it is escaped (a
  *  character becomes 6 at the most, plus the marks) — such a send is never weighed; the wait for a frame's file is bounded by the second */
 const SURELY_SMALL = 8 * 1024, LAND_BOUND_MS = 10 * 1000;
-function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => { s.pty.write(line + '\n'); }, takeUngiven = () => [], giveBack = feedLive, log = console.log, noteTurnSending = null, linkOut = null, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames'), landBoundMs = LAND_BOUND_MS }) {
+function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => { s.pty.write(line + '\n'); }, takeUngiven = () => [], giveBack = feedLive, unpin = () => { }, log = console.log, noteTurnSending = null, linkOut = null, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames'), landBoundMs = LAND_BOUND_MS }) {
   // B-9a2e: the hub's record of what VibeSpace sent, installed once beside the conversations' metadata (data/) — a suite's scratch buffers dir installs none
   if (!SENT.isInstalled() && BUFFERS_DIR && require('path').basename(String(BUFFERS_DIR)) === 'session-buffers') SENT.install({ dataDir: require('path').dirname(String(BUFFERS_DIR)), log: (...a) => log(...a) });
   /** THE CONVERSATION'S OWN ENTER DOOR (lane reply-door-follows-enter — the owner, 2026-11-13: a For-you reply sat «queued»
@@ -147,7 +147,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (!session || typeof text !== 'string') return null;
     let line = LINES.get(session);
     const made = weigh(sessionId, session, text, { msgId, steer, door });
-    const T = { msgId, text, made, file: null, failed: null, stopped: false, over: false, sent: false, ready: !made, moves: false, go: null, settle: null };
+    const T = { msgId, text, at: Date.now(), made, file: null, failed: null, stopped: false, over: false, sent: false, ready: !made, moves: false, go: null, settle: null };
     let out = null; try { out = linkOut ? linkOut(session) : null; } catch { out = null; }
     const opens = whenReads(session, T);
     if (opens) out = Promise.all([opens, out]).then(([up]) => {
@@ -162,14 +162,15 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     const due = new Promise((res) => { T.go = res; });
     if (!line) LINES.set(session, line = { q: [], at: null });
     line.q.push(T);
+    tellWaiting(sessionId, session, line);
     if (made) store(sessionId, session, line, T);
-    if (out) { const over = () => { T.moves = false; callNext(session, line); }; out.then(over, over); }
+    if (out) { const over = () => { T.moves = false; callNext(sessionId, session, line); }; out.then(over, over); }
     return due;   // one that waits for nothing of its own stands behind another: that one's end calls it
   }
   async function store(sessionId, session, line, T) {
     const file = path.join(framesDir, `${sessionId}-${Date.now()}-${++frameSeq}.json`);
     const bound = setTimeout(() => T.settle('no answer in time'), landBoundMs);
-    T.settle = (failed) => { if (T.ready) return; clearTimeout(bound); T.ready = true; T.failed = failed; T.file = failed ? null : file; callNext(session, line); };
+    T.settle = (failed) => { if (T.ready) return; clearTimeout(bound); T.ready = true; T.failed = failed; T.file = failed ? null : file; callNext(sessionId, session, line); };
     try {
       await fs.promises.mkdir(framesDir, { recursive: true });
       await fs.promises.writeFile(file, T.made.stdinPayload);
@@ -178,7 +179,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (T.file !== file) dropFrame(file);   // failed, late, or stopped before it stood
   }
   /** The head of the line, once its file stands (or will not): its door is called, and the next one only after that door's step ended. */
-  function callNext(session, line) {
+  function callNext(sessionId, session, line) {
     const T = line.q[0];
     if (line.at || !T || !T.ready || T.moves) return;
     line.at = T;
@@ -186,8 +187,24 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     setImmediate(() => {
       line.q.shift(); line.at = null;
       if (T.file && !T.sent) dropFrame(T.file);   // refused, or its conversation is gone: nobody will read it
-      if (line.q.length) callNext(session, line); else LINES.delete(session);
+      if (!T.pick) tellWaiting(sessionId, session, line);   // (behind its bubble, or its refusal)
+      if (line.q.length) callNext(sessionId, session, line); else LINES.delete(session);
     });
+  }
+  /** WHAT OF A PERSON'S STANDS IN THE LINE, FOR EVERY PAGE OF THE CONVERSATION (主开发 r19146): the box is empty by then, and nothing said where the words are. The whole list at each change (`waiting-sends`), and in the
+   *  answer to an attach (`waitingSends`), so a reload and a second device have it. It is no part of the conversation yet: in no ring, in no transcript. The words up to WAITS_CHARS, the pictures as their number */
+  const WAITS_CHARS = 20000;
+  function rowOf(T) {
+    if (T.row) return T.row;
+    const { text, attachments } = givenBack({ text: T.text, msgId: T.msgId, at: T.at }), words = String(text || '');
+    return (T.row = { words, msgId: T.msgId, at: T.at, text: words.slice(0, WAITS_CHARS), ...(words.length > WAITS_CHARS ? { cut: true } : {}), ...(attachments.length ? { attachments: attachments.length } : {}) });
+  }
+  function waitingOf(session) { const line = session && LINES.get(session); return line ? line.q.filter((T) => !T.pick && T !== line.at && !T.stopped && !T.over && T.msgId != null).map((T) => { const { words, ...row } = rowOf(T); return row; }) : []; }
+  function tellWaiting(sessionId, session, line) {
+    const sends = waitingOf(session), starting = isStarting(session), told = JSON.stringify([starting, ...sends.map((r) => r.msgId)]);
+    if (line.told === told) return;   // (a Stop took it out already)
+    line.told = told;
+    broadcastToSession(session, sessionId, { type: 'waiting-sends', sessionId, sends, starting });
   }
   /** The landing this send belongs to, while its door's step runs — null for a send that had none. */
   const landedOf = (session, msgId, text) => { const line = LINES.get(session), T = line && line.at; return T && !T.sent && T.msgId === msgId && T.text === text ? T : null; };
@@ -195,19 +212,30 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
   function stopAsked(sessionId) {
     const session = activeSessions.get(sessionId), line = session && LINES.get(session);
     if (!line) return 0;
-    const out = line.q.filter((T) => T !== line.at);   // (what was picked behind them goes all the same, `behind`: it is not the turn's)
+    const out = line.q.filter((T) => T !== line.at && !T.turn), turns = line.q.filter((T) => T !== line.at && T.turn);   // (what was picked behind them goes all the same, `behind`: it is not the turn's)
+    if (turns.length) { line.q = line.q.filter((T) => !turns.includes(T)); for (const T of turns) { leaves(session, T); T.go(false); } }   // …but a goal and a review would each open one, behind the Stop
     for (const T of out) T.stopped = true;
     for (const T of out) { leaves(session, T); T.moves = false; if (!T.ready) T.settle('stopped'); }
-    callNext(session, line);   // …told now: the link's landing is waited for no more
+    if (out.some((T) => !T.pick)) tellWaiting(sessionId, session, line);
+    if (!line.q.length) LINES.delete(session);   // (a goal stood there alone)
+    callNext(sessionId, session, line);   // …told now: the link's landing is waited for no more
     return out.length;
   }
   /** WHAT IS PICKED BEHIND SUCH A MESSAGE — a mode, a model, an effort, a style (row B-b79a) — goes to the program behind it: in front of it, that message would run in what was picked after it was typed.
    *    null      — nothing stands in the line: the pick goes now, as it always did.
    *    a promise — wait for it: true, its turn has come, in that very step; false, it is not sent: a narrower mode picked after it went ahead of it (that pick is the one the pages show), or a switch was accepted on a card after it (then every window is told).
    *  A MODE KNOWN TO BE NARROWER than what stands, and than each that waits here, waits for nothing (src/server/press-road.js narrows), and the modes that still wait are not sent after it: the last one picked is the one that holds.
+   *  A GOAL AND A REVIEW (`turn`; row B-fea9) open a turn of their own: a Stop drops them (false), and into a program that does not read yet they wait here even where no message stands before them, or a Stop would not find them.
    *  `nth` = the pick's place among the person's acts, taken as it came in (src/ws-handler.js): the same one goes with it to the program (`pressMode`). `person`: one picked it by hand. */
-  function behind(sessionId, { mode = null, by, nth = nthAct(), person = false } = {}) {
-    const session = activeSessions.get(sessionId), line = session && LINES.get(session);
+  function behind(sessionId, { mode = null, by, nth = nthAct(), turn = false, person = false } = {}) {
+    const session = activeSessions.get(sessionId); let line = session && LINES.get(session);
+    if (turn && session && (line || isStarting(session))) {
+      const P = { pick: true, turn, ready: true, moves: false, go: null }, its = new Promise((res) => { P.go = (yes = true) => res(yes); }), opens = whenReads(session, P);
+      if (!line) LINES.set(session, line = { q: [], at: null });
+      line.q.push(P); const at = line;
+      if (opens) { P.moves = true; opens.then(() => { P.moves = false; callNext(sessionId, session, at); }); }
+      return its;
+    }
     if (!line) return null;
     const wait = line.q.filter((T) => T.mode && T !== line.at);
     if (mode && narrows(session, mode, wait.map((T) => T.mode))) {
@@ -391,13 +419,14 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     }
     const wasInFlight = requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }); // read BEFORE the flag write
     let held = false; let begins = null, gone = false;   // `told` (an asker with something of its own to do): `went` once a bridge was given the line that waits, `back` if a Stop took it back before that, `ended` if the conversation was over before that
-    try { held = writeSessionInput(session, payloadLine, { kind: origin, msgId, text, at: Date.now(), ran: wasInFlight || session._turnState === 'requires_action', opened: Number(session._turnOpenedAt) || 0, file: (T && T.file) || null, told, torn: handing ? null : function (by) { if (by === 'exit') idleWithout(session, [this]); unheard(sessionId, session, this, by); }, went: () => { gone = true; told?.went?.(); begins?.(); begins = null; }, ended() { if (held && !gone) idleWithout(session, [this]); if (held && !gone) unheard(sessionId, session, this, 'exit'); told?.ended?.(); } }) === true; }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
+    try { held = writeSessionInput(session, payloadLine, { kind: origin, msgId, text, at: Date.now(), ran: wasInFlight || session._turnState === 'requires_action', opened: Number(session._turnOpenedAt) || 0, file: (T && T.file) || null, told, torn: handing ? () => { } : function (by) { if (by === 'exit') idleWithout(session, [this]); unheard(sessionId, session, this, by); }, went: () => { gone = true; told?.went?.(); begins?.(); begins = null; }, ended() { if (held && !gone) idleWithout(session, [this]); if (held && !gone) unheard(sessionId, session, this, 'exit'); told?.ended?.(); } }) === true; }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
     catch (e) {
       log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
       return { ok: false, code: 'send_failed', error: 'writing to the session failed: ' + e.message };   // 主开发 r11325 G3: true through every door (a press too)
     }
     if (T) T.sent = true;   // its file is the wrapper's now (it unlinks it after its read)
     if (givenMsgId) require('./session-broadcast.js').noteTaken(session, String(givenMsgId));   // 主开发 r11504 + r11607 T1: THE TAKE, KEPT WHERE THE WRITE SUCCEEDED — before any later step can throw; a resume judges a lost send on it, never on the ring's silence
+    if (T) unpin(sessionId, rowOf(T).words);   // …and no box holds its words any more
     // 主开发 r11325 G1: A SEND THAT DID NOT GO LEAVES NOTHING BEHIND THAT SAYS IT WENT — the conversation set running, the request
     // stamped sent (the cache tile), the loop breaker cleared for a person's prompt, a compaction's «Compacting context…» told to
     // EVERY window and a Stop's SIGINT fallback cancelled happen only once the line WENT (here). Before, all were done ahead of the
@@ -461,8 +490,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (c && c.frameFile) { s._wrapperFrameFile = true; return true; }
     return !(c && c.reason === 'no-sidecar');
   }
-  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked; send.behind = behind; send.heldBack = heldBack;
-  return { send, framesReady, landing, stopAsked, behind, heldBack };
+  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked; send.behind = behind; send.heldBack = heldBack; send.waitingOf = waitingOf;
+  return { send, framesReady, landing, stopAsked, behind, heldBack, waitingOf };
 }
 
 module.exports = { createUserInputSender, ASKERS };

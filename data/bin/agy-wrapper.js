@@ -195,7 +195,7 @@ function rejectStdinLine(line) {
   const nack = { type: '_stdin_nack', timestamp: Date.now(), reason: 'torn', bytes: line.length };   // the sender's receipt (lane human-cli r4): its own road, never the replay buffer
   writeReceipt(nack);
   try { process.stdout.write(JSON.stringify(nack) + '\n'); } catch { }
-  notice('error', `Your message did not reach Antigravity: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`, 'lost-input');
+  notice('error', `Your message did not reach Antigravity: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`, 'lost-input', { webui_torn: true });
 }
 function scheduleMeta() { if (!metaTimer) metaTimer = setTimeout(persistMeta, 200); }
 /** 主开发 r11875: the side file written AT ONCE (its own atomic write) — only where a turn opens and where a line is queued (a move's reading reads them) */

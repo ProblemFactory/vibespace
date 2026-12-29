@@ -7817,10 +7817,16 @@ export default {
   "The permission mode you picked does not hold: a switch to another mode was accepted on a card after it.": "你选的权限模式没有生效：在那之后，有人在卡片上同意了切换到另一个模式。",
   "The new model has not reached the agent yet: it goes with the next connection.": "新模型还没有送达 agent：下次连上时会送过去。", // 主开发 r15374 (9): a pick that waits (src/server/press-road.js WISHES)
   "The new effort level has not reached the agent yet: it goes with the next connection.": "新的推理强度还没有送达 agent：下次连上时会送过去。",
-  "The agent is still starting. What you sent waits here and goes to it as soon as it is ready.": "agent 还在启动。你发的内容在这里等着，它一就绪就送过去。",
+  "Stop came first: no goal was set.": "Stop 先到：目标没有设置。",
+  "Stop came first: no review was started.": "Stop 先到：审查没有开始。",
+  "{n} attachment(s)": "{n} 个附件",
+  "shown in part": "只显示了开头",
+  "Waiting for the agent to start": "等待 agent 启动",
+  "Waiting to go": "等待送出",
+  "The agent is still starting. What was sent waits here and goes to it as soon as it is ready.": "agent 还在启动。已发送的内容在这里等着，它一就绪就送过去。",
   "A message did not reach the agent whole. Its words are back in the input box: send them again.": "有一条消息没有完整送达 agent。内容已放回输入框，请再发一次。",
   "It did not reach the agent whole, so it did not run. Its words are back in the input box": "这条消息没有完整送达 agent，所以没有运行。内容已放回输入框",
-  "The agent has not said that it is ready yet. What you sent has been passed on to it now. If no answer comes, send it again.": "agent 还没有报告自己已就绪。你发的内容现在已经交给它；如果没有回复，请再发一次。",
+  "The agent has not said that it is ready yet. What was sent has been passed on to it now. If no answer comes, send it again.": "agent 还没有报告自己已就绪。已发送的内容现在已经交给它；如果没有回复，请再发一次。",
   "The new model is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.": "新模型已保存，这里也已显示，但正在运行的 agent 还不知道。这个对话重新连上后，请再选一次。", // 主开发 r15421: no connection will come before the hub's next start
   "The new effort level is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.": "新的推理强度已保存，这里也已显示，但正在运行的 agent 还不知道。这个对话重新连上后，请再选一次。",
   "Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)": "已结束——原因未知（CLI 写下的结果 VibeSpace 无法识别）",

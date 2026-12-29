@@ -1411,6 +1411,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           } else {
             chatView._applyLiveMeta?.(msg); // zero messages still has live state
           }
+          chatView._noteWaits?.(msg);   // 主开发 r19146: what a person sent and no program has yet (a chat that still starts has no message at all)
           if (msg.historyNotLoaded) chatView._sayHistoryNotLoaded?.(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: the first attach of a history that waits on the reader
           else if (msg.viewOnly) chatView._noteCopyStands?.(msg);   // B-1309 step A: drawn from a copy that stands still
           else chatView._copyStands = msg.copyStands;   // …a live one's word too: this frame is the opener's, the view's own handler never hears it

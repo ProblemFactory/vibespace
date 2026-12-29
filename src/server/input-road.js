@@ -424,10 +424,11 @@ function written(session, line, typed) {
 }
 function answered(session, msg) {
   const l = unread.get(session);
-  if (!l || !l.length) return;
-  const torn = msg.type === '_stdin_nack', i = l.findIndex((e) => (torn ? e.chars > (Number(msg.bytes) || 0) : msg.msg_id != null && String(e.typed.msgId) === String(msg.msg_id)));
+  if (!l || !l.length || msg.reads === true) return;
+  const torn = msg.type === '_stdin_nack', nameless = !torn && msg.msg_id == null;   // (a group hand-over's frame has no name, and its answer none either: the oldest such one is read, and says nothing of the rest)
+  const i = l.findIndex((e) => (torn ? e.chars > (Number(msg.bytes) || 0) : nameless ? !e.named : String(e.typed.msgId) === String(msg.msg_id)));
   if (i < 0) return;
-  unread.set(session, l.slice(i + 1));
+  unread.set(session, nameless ? l.filter((e, k) => k !== i) : l.slice(i + 1));
   if (torn) tell(() => l[i].typed.torn('torn'));
 }
 /** …and the conversation ended: those that its wrapper would have named and never did were not read. (Each wrapper names a line before it does anything with it. A word said while no connection stood reached nobody:

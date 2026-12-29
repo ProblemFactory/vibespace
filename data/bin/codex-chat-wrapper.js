@@ -78,7 +78,7 @@ function rejectStdinLine(line) {
   writeReceipt(nack);
   try { process.stdout.write(JSON.stringify(nack) + '\n'); } catch {}
   record('event_msg', {
-    type: 'task_failed',
+    type: 'task_failed', webui_torn: true,
     error: `Your message did not reach codex: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`,
   });
 }

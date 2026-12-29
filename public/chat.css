@@ -1274,6 +1274,21 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
   background: none; color: var(--text-dim); font-family: inherit; cursor: default;
 }
 .chat-queue-chip svg { width: 10px; height: 10px; }
+/* 主开发 r19146: WHAT WAITS IN FRONT OF THE AGENT (src/lib/chat-waits.js), beside the list and never in it. While something waits the list hugs its cards, so the waiting bubble stands where the message will; what is left of
+   the height is this box's. The margin undoes the list's own bottom padding down to its gap (its three gap rules, below) */
+.chat-waits { flex: 1 0 auto; padding: 0 20px 16px; margin-top: -4px; }
+.chat-waits.hidden { display: none; }
+.chat-waits-in { display: flex; flex-direction: column; gap: 12px; max-height: 240px; overflow-y: auto; }
+.chat-view.chat-short .chat-waits-in { max-height: 96px; }
+.chat-view:has(> .chat-waits:not(.hidden)) > .chat-message-list { flex: 0 1 auto; }
+.chat-message-list:empty + .chat-waits { margin-top: -16px; }
+.chat-compact .chat-waits { padding: 0 12px 8px; margin-top: -6px; }
+.chat-compact .chat-waits-in { gap: 2px; }
+.chat-compact .chat-message-list:empty + .chat-waits { margin-top: -8px; }
+[data-role-indicator="border"] .chat-waits { margin-top: -16px; }
+.chat-compact[data-role-indicator="border"] .chat-waits { margin-top: -8px; }
+[data-role-indicator="border"] .chat-waits-in { gap: 0; }
+.chat-msg-waits > :not(.chat-queue-chip) { opacity: 0.55; }
 /* lane midturn-order r2: the chip never squeezes the person's words — when the bubble and the chip do not fit one line (a
    phone's 360 px, a long message) the chip goes UNDER the bubble, and its own words wrap */
 .chat-msg-user:has(> .chat-queue-chip) { flex-wrap: wrap; }

@@ -133,6 +133,8 @@ ok(o.acts.length === 0 && o.title === T.old && o.enabled, `no act; the words of 
 console.log('③ A STOPPED view');
 const s = draw(Real, STOPPED, msgOf('undelivered'));
 ok(s.acts.length === 0 && s.title === T.stopped && s.enabled, `no act; the chip TEACHES the road («${s.title}») and shows it on a press (a phone)`, s);
+const nl = draw(Real, { ...STOPPED, nameless: true }, msgOf('undelivered'));
+ok(nl.acts.length === 0 && nl.title === T.starting && nl.enabled && draw(Real, { ...LIVE, nameless: true }, msgOf('undelivered')).title === T.live, 'a conversation that its program never named: nothing can be resumed, and the words name no road', nl);
 const r = draw(Red, LIVE, msgOf('undelivered')), rs = draw(Red, STOPPED, msgOf('undelivered'));
 ok(r.acts.length === 0 && r.title === T.old && rs.title === T.old, 'RED: a renderer whose constructor drops the field draws no act and the old words — in a live view and a stopped one alike', { r, rs });
 

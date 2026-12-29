@@ -26,8 +26,8 @@ const SJ = require('../said-journal.js'); // B-cd4b: the fence's words and its g
 const INTERACTIVE = require('./interactive-road.js');   // row B-1c52: a conversation of the third mode, whose terminal carries its wrapper's lines
 const inputRoad = require('./input-road.js'); // B-54e3: the answers no bridge has taken yet — told when one connects, when the ladder stops, when the process ends
 const START_SAYS = Object.freeze({   // row B-fea9 (the page has them in its language: src/lib/chat-view.js)
-  waits: 'The agent is still starting. What you sent waits here and goes to it as soon as it is ready.',
-  unsaid: 'The agent has not said that it is ready yet. What you sent has been passed on to it now. If no answer comes, send it again.',
+  waits: 'The agent is still starting. What was sent waits here and goes to it as soon as it is ready.',
+  unsaid: 'The agent has not said that it is ready yet. What was sent has been passed on to it now. If no answer comes, send it again.',
 });
 const FENCE_WAIT_MS = 3000, FENCE_HELD_MAX = 4 * 1024 * 1024;   // B-cd4b: the fence's bounds (a wrapper answers within its next stdin read)
 const FENCE_WAIT_TURNS = 12;   // B-54e3: that wait in turns of this loop (setupSessionPty waitTurn): the hub's own hold is never taken for a wrapper's silence
@@ -1762,7 +1762,7 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
   return { setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,
-    reattachLocalPty, ptyQuietSince, writeSessionInput, takeUngiven, giveBack,
+    reattachLocalPty, ptyQuietSince, writeSessionInput, takeUngiven, giveBack, unpin: (id, words) => putback.wentOff(id, words),
     inRing: stdoutHelpers.inRing, attachConnected: (p) => connectedPtys.has(p) }; // r6587 (3): the attach's own CONNECTED fact, read (a suite waits on it, never a span); the ONE healer + the ONE liveness reader (ws-handler's input detector shares both) + the ONE typed-input write (B-c20d)
 }
 module.exports = { create };
