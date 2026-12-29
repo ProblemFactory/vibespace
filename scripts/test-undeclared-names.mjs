@@ -33,7 +33,7 @@
 // lost without a word (a new field that took an existing counter's name lost the counter). The same walk reads every object literal
 // of every product file — page code too — for its plain keys (a getter and its setter, a spread, a computed key and __proto__ apart);
 // its own LEDGER (scripts/fixtures/duplicate-keys-debt.json: file → key → count, each row «said») only falls, founded on the seven
-// the train's tip held; a RED CONTROL plants a real file's first key again. BESIDE IT (r19318) a class that holds a
+// the train's tip held and empty since r19318; a RED CONTROL plants a real file's first key again. BESIDE IT (r19318) a class that holds a
 // member twice and a body that declares two functions of one name, the same loss: the rule of the three is scripts/lib/named-twice.mjs,
 // which the check before a tip (scripts/tip-check.mjs, part N) asks of every script a range changed, the suites among them.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)

@@ -1060,7 +1060,6 @@ class MountManager {
       name: m.name, type: m.type || 's3', origin: m.origin, mode: m.mode,
       kind: m.kind || undefined,
       parentName: m.parentId ? (this._state.mounts.find(x => x.id === m.parentId)?.name || undefined) : undefined,
-      sshPath: m.sshPath,
       customPath: m.customPath, expiresAt: m.expiresAt,
       // s3
       endpoint: m.endpoint, bucket: m.bucket, prefix: m.prefix,
