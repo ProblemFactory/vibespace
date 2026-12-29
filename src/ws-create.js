@@ -2224,8 +2224,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const ta = adapter && typeof adapter.chatTransportArgs === 'function' ? adapter.chatTransportArgs() : [];
             for (const fl of ta) { if (!rargs.includes(fl[0])) rargs.push(...fl); }
             rargs.push(...typedText);
-            const own = data.keeperSid || data.heldSid ? '' : ownWordThere(sessionSpec.env, rcmdR);   // the word of the server that program opens for itself, made on that machine; a run that stands there has its own
-            const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs, spawnBrowserPre: spawnBrowserPre + own }));
+            if (!data.keeperSid && !data.heldSid) spawnBrowserPre += ownWordThere(sessionSpec.env, rcmdR);   // the word of the server that program opens for itself, made on that machine; a run that stands there has its own
+            const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs }));
             if (!sp) return; // the ladder answered the socket
             // B-a69b: back in a run that stood there on its own (`_wentInto`: by the way back, by a resume that named no account and met it, or by one that named the very account it is on; `keeperSid` alone: its card named it, and nobody looked) — nobody read what THAT
             // one runs with, so no account, billing road, token or permission of this create, nor that it left the instance's mode arguments out (row B-4492; on the way back its effort too) is told as its own: the badge says «unknown», and a restart of it takes what is saved

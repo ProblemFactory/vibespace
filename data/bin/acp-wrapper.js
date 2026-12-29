@@ -1141,11 +1141,11 @@ for (const [sig, n] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) process.
 // ownWordThere). A program older than the version its descriptor names cannot speak with its own server under a word: it says its version in its first answer, and is started once more as it always was
 const OWN_WORD = String(process.env.ACP_WEBUI_OWN_WORD || '').split(' ').filter((n) => /^[A-Z][A-Z0-9_]*$/.test(n));
 let wordGiven = false, withoutWord = false;
-function childEnv() {
+function ownWord() {
   const [name] = OWN_WORD, mark = process.env.VIBESPACE_HANDED;
   wordGiven = !!name && !withoutWord && !process.env[name] && !process.env.VIBESPACE_REMOTE_SID;
-  if (!wordGiven) return process.env;
-  return { ...process.env, [name]: OWN_WORD.map((n) => process.env[n]).find(Boolean) || require('crypto').randomBytes(32).toString('base64url'), ...(mark === undefined ? {} : { VIBESPACE_HANDED: [mark, name].filter(Boolean).join(',') }) };
+  if (!wordGiven) return {};
+  return { [name]: OWN_WORD.map((n) => process.env[n]).find(Boolean) || require('crypto').randomBytes(32).toString('base64url'), ...(mark === undefined ? {} : { VIBESPACE_HANDED: [mark, name].filter(Boolean).join(',') }) };
 }
 /** older than the first version that knows the word; a version that names none (a build of one's own: 0.0.0, a word) is taken for a new one */
 function beforeWord(version) {
@@ -1165,7 +1165,7 @@ async function startWithoutWord() {
 
 function startChild() {
   try {
-    child = spawn(cmd, args, { cwd: baseCwd, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    child = spawn(cmd, args, { cwd: baseCwd, env: { ...process.env, ...ownWord() }, stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (err) { log(`failed to spawn ${cmd}: ${err.message}`); notice('error', `Could not start the agent (${cmd}): ${err.message}`, 'spawn-failed'); finalizeExit(1); return; }
   const me = child;
   child.stdin.on('error', () => { });   // 主开发 r8121: the agent's input has its error listener from the spawn (its write's callback says it)

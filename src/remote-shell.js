@@ -142,7 +142,7 @@ function buildRemoteExec({ cwd, shq, pre = '', browser = '', resolve = '', token
 
 /** THE WORD OF THE SERVER A PROGRAM OPENS FOR ITSELF, for a chat that runs on another machine: made THERE, by its shell, new at each start and in that shell's environment alone; never carried from here, in no argument and
  *  no line that anybody keeps. `env` = the start's names, where the program's descriptor says which variable it reads (`ownWord`, src/harnesses/acp.js; the wrapper has the same rule for this machine: data/bin/acp-wrapper.js
- *  childEnv), `cmd` = the program as the start spells it. The person's own word there, by any of its names, stands. A program older than `since` gets none, for it could not speak with its own server; one that does not say its
+ *  ownWord), `cmd` = the program as the start spells it. The person's own word there, by any of its names, stands. A program older than `since` gets none, for it could not speak with its own server; one that does not say its
  *  version is taken for a new one. It rides in the `browser` slot of buildRemoteExec, behind the `cd` and the PATH, so its name is in the mark. '' where there is nothing to make */
 function ownWordThere(env, cmd) {
   const names = String((env && env.ACP_WEBUI_OWN_WORD) || '').split(' ').filter((n) => /^[A-Z][A-Z0-9_]*$/.test(n)), v = /^(\d+)\.(\d+)\.(\d+)$/.exec(String((env && env.ACP_WEBUI_OWN_WORD_SINCE) || '0.0.0'));

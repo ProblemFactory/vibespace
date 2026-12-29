@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// THE WORD OF THE SERVER AN AGENT OPENS FOR ITSELF (data/bin/acp-wrapper.js childEnv; src/remote-shell.js ownWordThere; `ownWord` in src/harnesses/opencode.js): a chat's program that serves its own conversation answers
+// THE WORD OF THE SERVER AN AGENT OPENS FOR ITSELF (data/bin/acp-wrapper.js ownWord; src/remote-shell.js ownWordThere; `ownWord` in src/harnesses/opencode.js): a chat's program that serves its own conversation answers
 // that conversation alone. The REAL wrapper over a stand-in agent with a server of its own, whose client sends the word from one version on: each scene is judged by what somebody else on this machine is answered, and by
 // whether the conversation opened. The half for another machine is run by a real `sh` over a stand-in program.
 // No real agent, no network but the loopback. A red copy for each rule.
@@ -54,15 +54,16 @@ const one = async (file, { at = '1.19.6', speaks = true, env = {} } = {}) => {
   const settled = () => recs().some((r) => r.kind === 'session' || (r.kind === 'notice' && r.noticeKind === 'boot-failed'));
   for (let i = 0; i < 2000 && !settled(); i++) await new Promise((r) => setTimeout(r, 10));
   const starts = text('starts').split('\n').filter(Boolean).map((l) => JSON.parse(l)), last = starts.at(-1) || {}, opened = recs().some((r) => r.kind === 'session'), stranger = opened ? await asked(last.port) : null;
+  const ended = text('ends').split('\n').filter(Boolean).length;   // before this suite ends the rest
   for (let i = 0; i < 100 && !(text('w.json').includes('ses_1') || !opened); i++) await new Promise((r) => setTimeout(r, 10));   // its file is written a moment later
   w.kill('SIGKILL'); await gone;
   const wrote = out + fs.readdirSync(d).filter((f) => f !== 'starts' && f !== 'ends').map(text).join('\n');
-  return { opened, stranger, starts: starts.length, ended: text('ends').split('\n').filter(Boolean).length, long: String(last.word || '').length, is: sha(last.word), kept: starts.some((s) => s.word && wrote.includes(s.word)), mark: last.mark, said: recs().filter((r) => r.noticeKind === 'own-word-old').map((r) => r.text), why: opened ? '' : recs().filter((r) => r.kind === 'notice').map((r) => r.text).join(' · ') };
+  return { opened, stranger, starts: starts.length, ended, long: String(last.word || '').length, is: sha(last.word), kept: starts.some((s) => s.word && wrote.includes(s.word)), mark: last.mark, said: recs().filter((r) => r.noticeKind === 'own-word-old').map((r) => r.text), why: opened ? '' : recs().filter((r) => r.kind === 'notice').map((r) => r.text).join(' · ') };
 };
 
 ok(show(NAMES.ACP_WEBUI_OWN_WORD.split(' ')) === show(OC.adapterConfig({}).ownWord.names) && NAMES.ACP_WEBUI_OWN_WORD_SINCE === '1.14.34' && !('ACP_WEBUI_OWN_WORD' in told('terminal')), 'a chat of this program is told under which names it reads its word, and from which version on; its terminal opens no server and is told none');
 
-const FIND = ['OWN_WORD.map((n) => process.env[n]).find(Boolean) || ', ''], NONE = redOf('no-word', ['env: childEnv(), stdio', 'env: process.env, stdio']), OLD_TOO = redOf('old-ones-too', ['    if (wordGiven) { await startWithoutWord(); init = await hello(); }\n', '']);
+const FIND = ['OWN_WORD.map((n) => process.env[n]).find(Boolean) || ', ''], NONE = redOf('no-word', ['env: { ...process.env, ...ownWord() }, stdio', 'env: { ...process.env }, stdio']), OLD_TOO = redOf('old-ones-too', ['    if (wordGiven) { await startWithoutWord(); init = await hello(); }\n', '']);
 const ANY = redOf('its-own-lost', ['!process.env[name] && ', ''], FIND), ANY2 = redOf('its-second-lost', FIND), THERE = redOf('carried', [' && !process.env.VIBESPACE_REMOTE_SID', '']);
 const own = { OPENCODE_SERVER_PASSWORD: 'theirs-1' }, second = { OPENCODE_PASSWORD: 'theirs-2' }, there = { VIBESPACE_REMOTE_SID: 'x' };
 const [a, b, aRed, two, old, oldRed, edge, before, unnamed, zero, mine, mineRed, mine2, mine2Red, mine2Old, far, farRed, marked] = await Promise.all([
@@ -97,6 +98,8 @@ ok(rBare.word === '' && rBare.mark === 'A,VIBESPACE_SESSION_CWD' && r1.mark === 
 ok(rOld.word === '' && rOld.argv === 'acp' && rOldRed.word !== '', 'a program there that is too old for it gets none; RED (its version not looked at): it gets one', show({ rOld, rOldRed: rOldRed.word.length }));
 ok(rNew2.word.length === 64 && rNone.word.length === 64 && rZero.word.length === 64, 'a newer one, one that names no version and a build of one\'s own are given it', show([rNew2.word.length, rNone.word.length, rZero.word.length]));
 ok(rOwn.word === 'theirs-1' && !rOwn.asked && rSecond.word === 'theirs-2' && rSecondOld.word === '', "the person's own word there stands, by either name, and then nobody asks that program anything", show({ rOwn, rSecond, rSecondOld }));
+{ const wc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), at = wc.indexOf('if (!data.keeperSid && !data.heldSid) spawnBrowserPre += ownWordThere(sessionSpec.env, rcmdR);'), chat = wc.indexOf('await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs })');
+  ok(at > 0 && chat > at && chat - at < 400, "a chat's start on another machine carries that piece, right before its ladder; the way back into a run that stands there does not", show({ at, chat })); }
 ok(!/!/.test(RS.ownWordThere(NAMES, 'opencode')) && !lineOf().includes(r1.word), 'the line holds no value, and no character that another shell reads in quotes');
 
 fs.rmSync(dir, { recursive: true, force: true });
