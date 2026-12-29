@@ -49,10 +49,10 @@ const TOOL = /^[A-Z][A-Za-z]{0,39}$/, SERVER = /^mcp__[\w-]{1,120}$/, TOOLS_MAX 
 /** a name out of a file, as it is shown */
 const short = (s, max = 80) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 /** THE TOOLS THAT SUCH RULES LET THROUGH, by their bare names, as a start can name them to ask. What is no name of one is not named. More servers than SERVERS_MAX are all of them. A server that has `__` in its own name keeps the sign for «every tool of
- *  it», else the rule would read as one tool of another server */
+ *  it», else the rule would read as one tool of another server. A rule of `Edit` over the files is all of EDITS, a bare name is one tool */
 function bareTools(wide) {
   const tools = new Set(), servers = new Set();
-  for (const w of wide) if (w.of === 'server') { if (SERVER.test(w.tool)) servers.add(w.name.includes('__') ? `${w.tool}__*` : w.tool); } else if (TOOL.test(w.tool) && tools.size < TOOLS_MAX) tools.add(w.tool);
+  for (const w of wide) if (w.of === 'server') { if (SERVER.test(w.tool)) servers.add(w.name.includes('__') ? `${w.tool}__*` : w.tool); } else if (TOOL.test(w.tool) && tools.size < TOOLS_MAX) for (const t of w.paths ? EDITS : [w.tool]) tools.add(t);
   return [...tools, ...(servers.size > SERVERS_MAX ? ['mcp__*'] : servers)];
 }
 
@@ -67,8 +67,8 @@ function wideRule(rule) {
   if (tool.includes('*')) return undefined;
   if (QUIET.includes(tool)) return null;
   if (COMMANDS.includes(tool)) return whole || runsAll(body) ? { of: 'commands', tool } : null;
-  if (tool === 'Edit') return whole || everyPath(body) ? { of: 'edits', tool } : null;
-  if (EDITS.includes(tool)) return whole ? { of: 'edits', tool } : undefined;   // («Claude Code checks file permissions against Edit(path)»: with a path of its own the rule matches nothing)
+  if (tool === 'Edit' && body) return whole || everyPath(body) ? { of: 'edits', tool, paths: true, ...(body !== '*' && everyPath(body) ? { sure: true } : {}) } : null;   // (`paths`: over the files, whichever tool changes them: EDITS. `sure`: that is how the program takes it too; `Edit(*)` may be the bare name to it)
+  if (EDITS.includes(tool)) return whole ? { of: 'edits', tool, name: tool } : undefined;   // («Claude Code checks file permissions against Edit(path)»: with a path of its own the rule matches nothing)
   if (tool === 'WebFetch') return whole || /^domain:\s*\*$/.test(body) ? { of: 'pages', tool } : null;
   return whole ? { of: 'tool', tool, name: tool } : null;
 }
@@ -80,12 +80,13 @@ function fits(pattern, text) {
   return text.length - at >= parts[parts.length - 1].length && text.endsWith(parts[parts.length - 1]);
 }
 /** the rules that deny or ask → { held(w): do they hold back what a rule to allow lets through, short(): they were not held against all of it }. As a whole alone: a narrow one takes a part out and the rest goes on. A pattern over tool names is
- *  taken here («"*"», «mcp__*»), and Edit covers every tool that edits */
+ *  taken here («"*"», «mcp__*»). A BARE NAME IS ONE TOOL, AND A RULE OF Edit OVER THE FILES IS ALL OF THEM (measured by 主开发 2026-12-29 on 2.1.358, offline, eight starts): beside a file that allows `Edit(//**)`, or `Write`, a bare `Edit` to ask lets Write go
+ *  on unasked; the four names to ask have it asked about; a bare `Edit` that a file allows lets no Write through. So what such a rule lets through is held back only where each of the four is */
 function holdsBack(rules) {
   const wide = [], names = new Set(); let left = FITS_MAX, long = false;
   for (const r of rules) { const w = wideRule(r); if (w) wide.push(w); else { const m = /^([^()\s]+)(?:\(([\s\S]*)\))?$/.exec(r.trim()); if (m && m[1].includes('*') && (m[2] === undefined || STARS.test(m[2]))) { if (m[1].length > NAME_MAX) long = true; else names.add(m[1].replace(/\*{2,}/g, '*')); } } }
-  const tools = new Set(wide.map((w) => w.tool)), globs = [...names];
-  return { held: (w) => tools.has(w.tool) || (w.of === 'edits' && tools.has('Edit')) || (w.tool.length <= NAME_MAX && globs.some((g) => left-- > 0 && fits(g, w.of === 'server' ? `${w.tool}__\u0000` : w.tool))), short: () => long || left < 0 };
+  const tools = new Set(wide.map((w) => w.tool)), files = wide.some((w) => w.sure), globs = [...names];
+  return { held: (w) => (w.of === 'edits' && files) || (w.paths ? EDITS : [w.tool]).every((t) => tools.has(t) || (t.length <= NAME_MAX && globs.some((g) => left-- > 0 && fits(g, w.of === 'server' ? `${t}__\u0000` : t)))), short: () => long || left < 0 };
 }
 /** do these words run whatever stands behind them? A word of RUNS_ALL, what may stand between, and then nothing; behind sudo, env and eval also another such word (`sudo bash`; behind a shell stands the name of a file) */
 function runsWhatFollows(words) {
@@ -356,7 +357,7 @@ const S = Object.freeze({
 /** the head of VibeSpace's card in a chat that a key opened; the lines of what a file allows stand under it (src/server/asks-said.js; the page draws it as text, by this key: src/lib/notice-words.js asksCardWords) */
 const CARD_HEAD = i18nKey('An automation key started this conversation. Files here let some steps go on without asking you, whatever its permission mode says.');
 /** …and of the one that stands there once somebody picked another permission mode, in a chat whose key asks at each step: what it asks for by itself was settled at its start (主开发 r19337) */
-const MODE_HEAD = i18nKey('The permission mode was changed. Until this conversation is started again, files here still let some steps go on without asking you.');
+const MODE_HEAD = i18nKey('The permission mode was changed. Files here still let some steps go on without asking you, whatever mode you picked.');
 const lineOf = (key, params = {}) => ({ key: S[key], params });
 /** why a file was not read, as the reader says it → words a person reads. The reader's own words stay in the journal of whoever asks it */
 const WHY = [['late', /not answered within|not responding|did not answer in time/], ['large', /too large|bytes/], ['many', /such files|such folders|deeper than|longer than/], ['denied', /EACCES|EPERM/], ['gone', /ENOENT|ENOTDIR/], ['form', /not valid JSON|TOML|plain rules|not read here|no object/]];
@@ -364,7 +365,7 @@ const whyLine = (why) => { const w = String(why || ''), hit = WHY.find(([, re]) 
 /** AN ANSWER IN WORDS → { allows, anyway, may, idle, not, own }, each [{ key, params, then? }]; `own`: what the program says of its asking itself. The page says each in the reader's language (src/lib/notice-words.js noticeWords), the answer to an agent in English (`english`). `label`: the program's name. `named`: the start names a permission mode · `terminal`: it is no chat */
 function wordsOf(a, { label = (x) => x, named = false, terminal = false } = {}) {
   const agent = label(a.agent);
-  const allowed = (l) => list(l).map((x) => ({ ...lineOf(x.of, { file: x.file, rule: x.rule, name: x.name, names: { list: list(x.names), more: Math.max(0, (x.n || 0) - list(x.names).length) } }), ...(x.trust ? { then: lineOf('trust') } : {}) })), allows = allowed(a.allows);
+  const allowed = (l) => list(l).map((x) => ({ ...lineOf(x.of === 'edits' && x.name ? 'tool' : x.of, { file: x.file, rule: x.rule, name: x.name, names: { list: list(x.names), more: Math.max(0, (x.n || 0) - list(x.names).length) } }), ...(x.trust ? { then: lineOf('trust') } : {}) })), allows = allowed(a.allows);
   const may = list(a.may).map((x) => (x.by === 'hook' ? (a.anyway && x.on === 'PermissionRequest' ? lineOf('hookEach', { file: x.file }) : lineOf(x.trust ? 'hookTrusted' : 'hook', { file: x.file, on: x.on })) : x.by === 'plugins' ? lineOf(x.n === 1 ? 'plugins1' : 'plugins', { file: x.file, n: x.n }) : { ...lineOf(x.by, { file: x.file, on: x.on }), ...(x.trust ? { then: lineOf('trust') } : {}) }));
   return { allows, anyway: allowed(a.anyway), may, idle: list(a.idle).map((file) => lineOf('idle', { file, agent })), not: [...(['elsewhere', 'unknown', 'nowhere', 'failed'].includes(a.how) ? [lineOf(a.how, { agent })] : a.how === 'skips' ? [lineOf('ofItsOwn', { agent })] : []), ...(a.noHome ? [lineOf('home', { agent })] : []), ...list(a.unread).map((u) => lineOf('unread', { file: u.file, why: whyLine(u.why) }))], own: a.how === 'skips' ? [...(named ? [] : [lineOf('setting', { agent })]), ...(terminal ? [] : [lineOf('skips', { agent })])] : a.how === 'own' ? [lineOf('own', { agent })] : [] };
 }
