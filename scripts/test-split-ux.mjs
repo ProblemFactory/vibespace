@@ -1038,8 +1038,8 @@ else await (async () => {
     const inChainQ = () => Q.ev(`const v = [...wm.windows.values()].filter((w) => w.type === 'viewer'); return { n: v.length, inChain: v.filter((w) => !!w._tabChain).length, free: v.filter((w) => !w._tabChain && getComputedStyle(w.element).display !== 'none').length };`);
     const race = await until(async () => { const r = await inChainQ(); return r.n >= 1 && r.inChain === r.n; }, 15000, 200);
     ok(verdictOf(race), 'L6 client 2: the CSV viewer (created by an ASYNC openFile replay) is IN the chain, not a free window (the pending chain waited for it)', S(await inChainQ()));
-    // CONTROL: the pre-fix reconcile (group whatever is there, at once) on client 2 ⇒ a newly opened async viewer stays FREE there
-    await Q.ev(`const lm = app.layoutManager; lm.__rc = lm._reconcileChain; lm._reconcileChain = function ({ tc }) { const present = tc.tabs.filter((id) => wm.windows.has(id)); if (present.length >= 2) { for (const id of present) { const w = wm.windows.get(id); if (w && w._tabChain) wm._detachFromChain(w._tabChain, id); } wm.restoreTabChain(present, tc.active, { layout: tc.layout, split: tc.split, order: tc.order }); } return true; }; return true;`);
+    // CONTROL: on client 2 the pre-fix reconcile (group whatever is there, at once), and no frame for a file that is on its way (row B-b8f0: with one the group is whole at once) ⇒ a newly opened async viewer stays FREE there
+    await Q.ev(`const lm = app.layoutManager; lm.__lf = lm._layFrame; lm._layFrame = () => null; lm.__rc = lm._reconcileChain; lm._reconcileChain = function ({ tc }) { const present = tc.tabs.filter((id) => wm.windows.has(id)); if (present.length >= 2) { for (const id of present) { const w = wm.windows.get(id); if (w && w._tabChain) wm._detachFromChain(w._tabChain, id); } wm.restoreTabChain(present, tc.active, { layout: tc.layout, split: tc.split, order: tc.order }); } return true; }; return true;`);
     fs.writeFileSync(path.join(ROOT, 'more.csv'), 'c,d\n3,4\n');
     // client 1 just reloaded: past its own restore gate, and a real input so its next save is a user-caused one
     await until(() => ev('return app.layoutManager._restoring === false;'), 15000, 100);
@@ -1048,8 +1048,8 @@ else await (async () => {
     await openFrom(P1, sidA, path.join(ROOT, 'more.csv'));
     await sleep(3000);
     const ctl6 = await Q.ev(`const v = [...wm.windows.values()].find((w) => w.type === 'viewer' && (w._filePath || '').endsWith('more.csv')); return v ? { inChain: !!v._tabChain, disp: getComputedStyle(v.element).display } : null;`);
-    await Q.ev(`const lm = app.layoutManager; lm._reconcileChain = lm.__rc; delete lm.__rc; return true;`);
-    ok(gateOf(ctl6) && !ctl6.inChain, 'L6 CONTROL: with client 2\'s reconcile reverted to "group whatever is there now" the async viewer lands as a FREE window — the race is real and the pending chain is what closes it', S(ctl6));
+    await Q.ev(`const lm = app.layoutManager; lm._layFrame = lm.__lf; delete lm.__lf; lm._reconcileChain = lm.__rc; delete lm.__rc; return true;`);
+    ok(gateOf(ctl6) && !ctl6.inChain, 'L6 CONTROL: with no frame on client 2 and its reconcile reverted to "group whatever is there now" the async viewer lands as a FREE window — the race is real, and the frame and the pending chain are what closes it', S(ctl6));
     Q.close(); await P1.send('Target.closeTarget', { targetId: p2.targetId });
     await P1.send('Page.bringToFront');
 

@@ -7255,9 +7255,11 @@ button.session-placeholder .session-placeholder-say { color: var(--accent); }
 .session-placeholder-why { font-size: 12px; max-width: 36em; }
 .session-placeholder-doors { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 2px; }
 .agent-btn.session-placeholder-door { min-height: 44px; padding: 6px 10px; font-size: 13px; }
+.agent-btn.window-frame-again { align-self: center; padding: 6px 12px; } /* row B-b8f0: the press of a frame whose content could not be had */
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) {
   .session-placeholder-name { font-size: 18px; }
   .session-placeholder-host, .session-placeholder-where, .session-placeholder-say, .session-placeholder-why, .agent-btn.session-placeholder-door { font-size: 16px; }
+  .agent-btn.window-frame-again { min-height: 44px; font-size: 16px; }
 }
 .lh-restore { flex-shrink: 0; }
 

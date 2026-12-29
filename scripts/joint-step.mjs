@@ -119,11 +119,11 @@ export async function bootSettled({ evalJs, sleep, ceiling, where, log = console
 // the session list asked again (3550, then every 5 s, during a road as ever), the hub's own model-list and channel words. NO layout save
 // left the page, the gate waited or placed; one that did would be a socket frame (layout-sync), or at the leave a POST of it — never a
 // Document request (what the Fetch domain holds and counts), a main-frame load, a visit of the other site or an incident.
-// A BOOT THAT RESTORES WINDOWS (test-mobile-back-chrome; `chains`): one more act of the restore lands inside the 5 s — the CHAIN STEP, 1 s
-// after the windows stand (layout.js restoreState: a timer re-forms the record's tab groups, then settles its own fact
-// `restoreChainsQueued`). An autosave before it could write the windows without their groups, so the helper waits that promise, inside
+// A BOOT THAT RESTORES WINDOWS (test-mobile-back-chrome; `chains`): one more act of the restore is a fact of its own — the CHAIN STEP
+// (layout.js restoreState re-forms the record's tab groups, then settles `restoreChainsQueued`: in the turn the windows are laid since row
+// B-b8f0, a second behind it before). An autosave before it could write the windows without their groups, so the helper waits that promise, inside
 // the same old time, and reads the boot's fact again after it. Windows on show and no promise there = refused by name (law 2). The same
-// probe over that suite's 47 boots (dbg-mobile-back-boots, run c81d24e56-20261222024459-box): the step at 615 to 667 ms after the fact;
+// probe, before row B-b8f0, over that suite's 47 boots (dbg-mobile-back-boots, run c81d24e56-20261222024459-box): the step at 615 to 667 ms after the fact;
 // then only what is not waited — a redraw asked of each restored window's TERMINAL at 2 s (these are file windows, they have none), the
 // session poll with its redraw of the phone's bar (1.8 to 3.2 s, then every 5 s, in a road as ever), parked telemetry (2.1 s). The
 // windows, the sidebar and the focus read the same before and after the old wait in all 47.
@@ -151,7 +151,7 @@ export async function bootPlaced({ evalJs, sleep, where, ceiling = GATE_MS + 900
   let ok = await fact();
   if (ok && chains) {
     const c = await evalJs(chainStep(left()));
-    if (!c || c.refused || c.late) throw new Error(`THE RESTORE'S CHAIN STEP WAS NOT READ (${where}): ${!c ? 'no answer from the page' : c.late ? `not inside the ${ceiling} ms the old wait took` : c.refused} (src/lib/layout.js restoreState, its 1 s timer)`);
+    if (!c || c.refused || c.late) throw new Error(`THE RESTORE'S CHAIN STEP WAS NOT READ (${where}): ${!c ? 'no answer from the page' : c.late ? `not inside the ${ceiling} ms the old wait took` : c.refused} (src/lib/layout.js restoreState)`);
     if (c.done) ok = await fact();
   }
   if (!ok) throw new Error(`THE BOOT'S FACT WAS NOT REACHED (${where}): not inside the ${ceiling} ms the old wait took — the facts it read last stand in the line above`);

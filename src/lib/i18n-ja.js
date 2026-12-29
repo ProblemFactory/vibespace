@@ -21551,4 +21551,5 @@ export default {
   "The terminal has this window’s size; the view of a smaller client is blocked. “Release” goes back to the size that every client can show.": "ターミナルはこのウィンドウのサイズです。より小さいウィンドウの表示は隠れています。「自動に戻す」で、すべてのウィンドウに収まるサイズに戻ります。",
   "Release": "自動に戻す",
   "What this window showed could not be loaded here.": "このウィンドウの内容をここでは読み込めませんでした。", // row B-b8f0: said inside a window whose content did not come
+  "This file was not opened.": "このファイルは開かれていません。", // row B-b8f0: …of a large file the person said no to
 };

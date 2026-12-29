@@ -201,7 +201,7 @@ const pressRoads = ({ cv, sl, lj, ut, ap, ma, sf, ai, rp }) => {
   const body = (src, head) => { const a = src.indexOf(head); if (a < 0) return ''; const b = src.indexOf('\n  }', a + head.length); return b < 0 ? '' : src.slice(a, b); };
   const arrow = (src, head) => { const a = src.indexOf(head); if (a < 0) return ''; const b = src.indexOf('\n  };', a); return b < 0 ? '' : src.slice(a, b); };
   const beforeAwait = (b, decl) => { const d = b.indexOf(decl), w = b.indexOf('await '); return d > 0 && (w < 0 || d < w); };
-  const rac = body(cv, '  _resumeAndClose({'), rs = body(sl, '  resumeSession(sessionId, cwd, sessionName, {'), rst = body(lj, '  async restoreState(state) {'), lp = body(lj, '  async loadPreset(name) {');
+  const rac = body(cv, '  _resumeAndClose({'), rs = body(sl, '  resumeSession(sessionId, cwd, sessionName, {'), rst = body(lj, '  async restoreState(state, { front = true } = {}) {'), lp = body(lj, '  async loadPreset(name) {');
   const rcip = body(sl, '  restartConversationInPlace(sessLike = {}) {'), rwp = body(cv, '  _restartWithPermission(mode) {'), rsw = body(cv, '  _resendWaiting(');
   const pr = arrow(ut, '  const postReply = async ('), orp = arrow(ut, '  const openReopened = (');
   return [

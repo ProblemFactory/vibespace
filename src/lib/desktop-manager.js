@@ -1162,7 +1162,7 @@ export class DesktopManager {
       building.push(...sids); n += sids.length;
       // the restore's session door (layout.js restoreState: alive ⇒ attached, stopped ⇒ read-only, else a placeholder): their frames stand in
       // this turn, this desktop's whatever is on show when its reads answer
-      Promise.resolve(lm.restoreState({ windows: bySession })).catch((e) => console.warn('[desktop] the conversations of a desktop were not restored:', e));
+      Promise.resolve(lm.restoreState({ windows: bySession }, { front: false })).catch((e) => console.warn('[desktop] the conversations of a desktop were not restored:', e));
     }
     // the record's tab groups (lane split-restore-hidden, userW inc-muundq37-cjay): a first visit after a reload built
     // every member as a plain window and the next save wrote the split away — each chain waits for its last member.

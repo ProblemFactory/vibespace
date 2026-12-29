@@ -21552,4 +21552,5 @@ export default {
   "The terminal has this window’s size; the view of a smaller client is blocked. “Release” goes back to the size that every client can show.": "终端按这个窗口的大小显示，更小的窗口被挡住。“恢复自动”回到每个窗口都放得下的大小。",
   "Release": "恢复自动",
   "What this window showed could not be loaded here.": "这个窗口的内容在这里加载不出来。", // row B-b8f0: said inside a window whose content did not come
+  "This file was not opened.": "这个文件没有打开。", // row B-b8f0: …of a large file the person said no to
 };

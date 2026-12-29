@@ -80,7 +80,7 @@ class FileViewer {
     // Large file warning (only for text files opened in editor)
     if (!hasDedicatedViewer(ext) && fileInfo.size > 1024 * 1024) {
       const ok = await showConfirmDialog({ title: t('Large File'), message: t('This file is {size}. Opening may slow down the UI. Continue?', { size: formatSize(fileInfo.size) }), confirmText: t('Open') });
-      if (!ok) return;
+      if (!ok) return false;   // …a no of the person's: a frame that a record laid for it says so (layout.js _waits)
       if (opts.syncId && app.layoutManager?.personWants?.(opts.syncId) === false) opts = { ...opts, syncId: undefined };   // the yes is a person's: the frame a record laid for it comes to the front, or, closed meanwhile, a window of its own opens
     }
 

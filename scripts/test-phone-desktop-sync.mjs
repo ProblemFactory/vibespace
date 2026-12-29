@@ -697,14 +697,8 @@ else await (async () => {
     // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): this page reading, an unrelated second `const env`, is named pageEnv (the census reads every declaration of a name)
     const pageEnv = await P.ev(`({ mobile: app.isMobile, touch: app.isTouch, nav: !!app._mobileNav })`);
     ok(gateOf(pageEnv.mobile) && gateOf(pageEnv.touch) && gateOf(pageEnv.nav) && !(await D.ev('app.isMobile')), 'P is a phone (app.isMobile AND app.isTouch, MobileNav), D is not', J(pageEnv));
-    // a boot restores no maximize (restoreState never did) — D's person maximizes delta by a REAL title-bar double-click,
-    // D's save carries it to P (which takes none of a desk's arrangement but the minimize — the layer law): the fixture's
-    // maximized window is a real one on D and in the record P holds
-    const dtb = await D.ev(`(() => { app.wm.focusWindow('win-pd-delta'); const r = app.wm.windows.get('win-pd-delta').element.querySelector('.window-titlebar').getBoundingClientRect(); return { x: r.left + 120, y: r.top + r.height / 2 }; })()`);
-    await D.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dtb.x, y: dtb.y, buttons: 0 });
-    for (const n of [1, 2]) { await D.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: dtb.x, y: dtb.y, button: 'left', buttons: 1, clickCount: n }); await D.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dtb.x, y: dtb.y, button: 'left', buttons: 0, clickCount: n }); await sleep(60); }
-    await until(() => S.disk().windows?.find((w) => w.winId === 'win-pd-delta')?.isMaximized === true, 5000);
-    await until(() => P.got.some((m) => m.type === 'layout-sync' && (m.state?.windows || []).some((w) => w.winId === 'win-pd-delta' && w.isMaximized === true)), 5000);
+    // THE PAGE'S START RESTORES THE MAXIMIZE (row B-b8f0: a window is born in its place; before, no start did, and a person's double-click
+    // stood here): the record's maximized window is one on D, and P takes none of a desk's arrangement but the minimize (the layer law)
     await sleep(1500);
     const d0 = await D.ev(ARR);
     ok(Object.keys(d0).length === 5 && gateOf(d0['win-pd-delta']?.max) && verdictOf(d0['win-pd-echo']?.min), 'D shows the 5 windows: 3 freeform + 1 maximized + 1 minimized', J(d0));

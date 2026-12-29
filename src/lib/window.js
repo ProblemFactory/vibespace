@@ -1999,7 +1999,9 @@ class WindowManager {
       if (z > bestZ) { best = wid; bestZ = z; }
     }
     const group = best && this.windows.get(best)._tabChain;
-    if (best) this.focusWindow(group ? group.tabs[group.active] ?? best : best);   // a group comes to the front as the tab on show: named by its frame, its hidden first tab was the active window (a close, a phone's title, a tab's keys went there)
+    if (!best) return;
+    const tab = group ? group.tabs[group.active] ?? best : best;   // a group comes to the front as the tab on show: named by its frame, its hidden first tab was the active window (a close, a phone's title, a tab's keys went there)
+    this.focusWindow(tab !== best && this._app?.stage?.shouldIntercept?.(this.windows.get(tab)) ? best : tab);   // …but on the Stage by its frame, where that tab is a conversation: a close brings none there as its hero
   }
   restore(id) {
     let win = this.windows.get(id); if (!win) return;

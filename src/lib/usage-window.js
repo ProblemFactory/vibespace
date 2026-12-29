@@ -855,6 +855,7 @@ function renderTrend(d, state) {
   const canvas = document.createElement('canvas'); canvas.className = 'usage-canvas';
   sec.appendChild(canvas);
   requestAnimationFrame(() => drawBars(canvas, series, metricKey));
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (canvas.clientWidth && canvas.clientWidth !== canvas._drawnAt) drawBars(canvas, series, metricKey); }).observe(canvas);   // drawn behind another tab it had no width (row B-b8f0): drawn again at the one it gets
   // the bars are the PRICED part: a range with a provider's unpriced model says what they leave out (B-d578 P1-b)
   const cw = metricKey === 'cost' ? costOfRow(d.totals || {}) : null;
   if (cw && cw.note) { const n = document.createElement('div'); n.className = 'usage-note usage-unpriced-note'; n.textContent = cw.note; sec.appendChild(n); }
@@ -862,7 +863,7 @@ function renderTrend(d, state) {
 }
 function drawBars(canvas, series, metricKey) {
   const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth || 780, h = 160;
+  const w = canvas.clientWidth || 780, h = 160; canvas._drawnAt = canvas.clientWidth;
   canvas.width = w * dpr; canvas.height = h * dpr;
   const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, w, h);

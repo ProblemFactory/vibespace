@@ -14,7 +14,7 @@
 //      its record is not flattened by the first client's autosave
 //   e  CONTROL: a patched copy of desktop-manager.js without the `queueRecordChains` call in
 //      `_replayMissing` (scripts/mutant-copy.mjs, bundled in its place) ⇒ leg a RED by the same assert
-//   f  a slow guest (its window lands 3 s after the visit) still joins its chain — no deadline
+//   f  a slow guest (its content lands 3 s after the visit) stands beside its host from the first turn, as a frame (row B-b8f0), and its content goes into that window
 // RED on fe0cddcf (2.369.212): a / b / c / d / f. SKIPs with evidence without chrome / dtach. Free ports,
 // scratch dirs only.
 import fs from 'node:fs';
@@ -228,7 +228,7 @@ else await (async () => {
       // 3. →B: the pair side by side
       const t0 = Date.now();
       ok(verdictOf(await X.visit('desk-b')), `${leg}: reload, →B`);
-      if (slowMs) { await sleep(1500); const v = await view(X, gid); R.late = v.host && !v.guest; }
+      if (slowMs) { await sleep(1500); R.framed = await X.ev(`!!app.wm.windows.get(${J(gid)})?._frame`); R.early = await view(X, gid); const g = `app.wm.windows.get(${J(gid)})`; await X.ev(`(window.__guest = ${g}, true)`); R.filled = await until(() => X.ev(`(() => { const g = ${g}; return !!g && g === window.__guest && !g._frame && !!g._openSpec; })()`), slowMs + 5000); R.late = await view(X, gid); }
       R.sbs = await until(async () => sideBySide(await view(X, gid)), 10000 + slowMs);
       R.ms = Date.now() - t0; R.v = await view(X, gid);
       // 4. nine seconds later: the record as the autosave left it, then as this client writes it now
@@ -268,12 +268,12 @@ else await (async () => {
       ok(gateOf(sideBySide(R.qAgain)) && verdictOf(R.recQ.split), 'd: client 2\'s record is not flattened by client 1\'s autosave (its own capture still writes the split)', J(R.qAgain) + '\n    record: ' + R.recQ.flat);
     }
   }
-  console.log('— f · a slow guest (its window lands 3 s after the visit) still joins its chain');
+  console.log('— f · a slow guest (its content lands 3 s after the visit) stands beside its host from the start');
   {
     const R = await ownerSteps('f', 'files', { slowMs: 3000 });
-    if (R.v) ok(verdictOf(R.late), 'f: the guest was not built 1.5 s into the visit (the slow opener held it)');
+    if (R.v) ok(verdictOf(R.framed) && gateOf(sideBySide(R.early)), 'f: 1.5 s into the visit the guest is a frame (its opener has made nothing yet), side by side with its host at the record\'s ratio', J(R.early));
     judge('f', 'slow guest', R);
-    if (R.v) ok(R.ms >= 3000, `f: the pair joined only once the late guest landed (${R.ms} ms ≥ 3000) — no deadline gave up first`);
+    if (R.v) ok(verdictOf(R.filled) && J(R.late) === J(R.early), 'f: its content came into that same window, and nothing of the pair moved', J({ early: R.early, late: R.late }));
   }
   console.log('— e · CONTROL: _replayMissing without its queueRecordChains call');
   {

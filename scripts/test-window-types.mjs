@@ -492,20 +492,20 @@ console.log('the harness mark in every pick list (lane phone-take-photo)');
 // ── B-cfe6 (window-restore-hook): a kind's layout CAPTURE and RESTORE are rows of its registration ─────────────────────────
 console.log('the layout rows of a window kind (B-cfe6)');
 {
-  const placed = [];
+  const stood = [];
   wt.registerWindowType({ type: 'cfe6-stand-in', label: 'Stand-in', icon: '',
     capture: (win) => (win._thing ? { thing: win._thing } : null),
-    restore: (app, ws, place) => { if (!ws.thing) return false; place(app.open(ws.thing), ws); return true; } });
+    restore: (app, ws) => (ws.thing ? app.open(ws.thing, { syncId: ws.winId }) || true : false) });
   const cap = wt.windowTypeCapture({ type: 'cfe6-stand-in', _thing: 'x1' }), none = wt.windowTypeCapture({ type: 'cfe6-stand-in' });
   const unknown = wt.windowTypeCapture({ type: 'no-such-kind', _thing: 'x' }), noRow = wt.windowTypeRestore('no-such-kind');
-  const app = { open: (thing) => ({ id: 'w-' + thing }) }, R = wt.windowTypeRestore('cfe6-stand-in');
-  const handled = R(app, { type: 'cfe6-stand-in', thing: 'x1', left: 0.1 }, (w, ws) => placed.push([w.id, ws.left])), declined = R(app, { type: 'cfe6-stand-in' }, () => placed.push('no'));
-  ok(JSON.stringify(cap) === '{"thing":"x1"}' && none === null && unknown === null && noRow === null && handled === true && declined === false && JSON.stringify(placed) === '[["w-x1",0.1]]',
-    'a stand-in kind\'s capture row saves its own fields, its restore row reopens and places it, and a state that is not its own is declined (the generic replay tries it)', JSON.stringify({ cap, none, unknown, handled, declined, placed }));
+  const app = { open: (thing, { syncId }) => { stood.push([thing, syncId]); } }, R = wt.windowTypeRestore('cfe6-stand-in');
+  const handled = R(app, { type: 'cfe6-stand-in', winId: 'w-7', thing: 'x1' }, {}), declined = R(app, { type: 'cfe6-stand-in', winId: 'w-8' }, {});
+  ok(JSON.stringify(cap) === '{"thing":"x1"}' && none === null && unknown === null && noRow === null && handled === true && declined === false && JSON.stringify(stood) === '[["x1","w-7"]]',
+    'a stand-in kind\'s capture row saves its own fields, its restore row reopens it under the row\'s id (its place goes in with the making: layout.js layRow), and a state that is not its own is declined (the generic replay tries it)', JSON.stringify({ cap, none, unknown, handled, declined, stood }));
   let threw = ''; try { wt.registerWindowType({ type: 'cfe6-bad', capture: 'nope' }); } catch (e) { threw = String(e.message); }
   ok(verdictOf(/capture.*must be a function/.test(threw)), 'a capture row that is not a function is refused at registration', threw);
   const L = read('src/lib/layout.js');
-  ok(gateOf(/Object\.assign\(winState, windowTypeCapture\(win, \{ session: termSession, sessions: this\.app\.sidebar\?\._allSessions \|\| \[\], legacyIdFor \}\) \|\| \{\}\);/.test(L)) && gateOf(/windowTypeRestore\(ws\.type\)\?\.\(app, ws, ctx\) \|\| \(ws\.openSpec\?\.action \? app\.replayOpenSpec\(/.test(L))
+  ok(gateOf(/Object\.assign\(winState, windowTypeCapture\(win, \{ session: termSession, sessions: this\.app\.sidebar\?\._allSessions \|\| \[\], legacyIdFor \}\) \|\| \{\}\);/.test(L)) && gateOf(/windowTypeRestore\(ws\.type\)\?\.\(this\.app, ws, ctx\) \|\| \(ws\.openSpec\?\.action \? this\.app\.replayOpenSpec\(/.test(L))
     && !/if \(win\.type === 'terminal' && termSession\) \{/.test(L) && !/if \(win\.type === 'chat' && termSession\) \{/.test(L) && !/\(win\.type === 'chat' \|\| win\.type === 'terminal'\) && !winState\.backendSessionId/.test(L)   // stale-pins: kept (absence checks: slice 2's capture branches gone)
     && !/\} else if \(ws\.type === 'chat'\) \{\n\s*const backend = ws\.backend \|\| ws\.openSpec\?\.backend \|\| 'claude';\n\s*const bsid0/.test(L)   // stale-pins: kept (absence checks: slice 2's chat / terminal capture and restore branches gone)
     && !/if \(win\.type === 'browser' && win\._browserUrl\) \{\n\s*winState\.browserUrl/.test(L) && !/\} else if \(ws\.type === 'files'\) \{\n\s*const winInfo = this\.app\.openFileExplorer/.test(L),   // stale-pins: kept (absence checks: the literal branches gone)

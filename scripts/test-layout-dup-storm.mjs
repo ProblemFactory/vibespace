@@ -527,9 +527,9 @@ const windowList = (P, TB = TB0) => {
 // world's registry): a control that patches them writes a copy of the rows and a copy of layout.js whose dispatch takes those two
 // kinds from the patched rows (both anchored edits) — layout.js's own lines and every other kind stay the product's
 const CFE6_IMPORT = "import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';";
-const CFE6_DISPATCH = "    const byKind = (ws, ctx) => windowTypeRestore(ws.type)?.(app, ws, ctx) ||";
+const CFE6_DISPATCH = "  _byKind(ws, ctx = {}) { return windowTypeRestore(ws.type)?.(this.app, ws, ctx) ||";
 const rowsVia = (layoutSrc, rowsPath) => editAnchor(editAnchor(layoutSrc, CFE6_IMPORT, CFE6_IMPORT + "\nimport { LAYOUT_ROWS as CFE6_ROWS } from " + JSON.stringify(rowsPath) + ";", 'src/lib/layout.js'),
-  CFE6_DISPATCH, "    const byKind = (ws, ctx) => (ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(app, ws, ctx) ||", 'src/lib/layout.js');
+  CFE6_DISPATCH, "  _byKind(ws, ctx = {}) { return (ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(this.app, ws, ctx) ||", 'src/lib/layout.js');
 async function r9Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false, legs = null } = {}) {
   const failed = [];
   const leg = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`leg: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (!quiet) ok(verdictOf(c), n, extra); if (!c) failed.push(n); return !!c; };

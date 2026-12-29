@@ -571,10 +571,10 @@ async function doorLegs(DM, LM, { quiet = false, legs = null } = {}) {
     leg(!('updatedAt' in W.dm.recordFor('desk-fin')), '§4 the record the page writes never carries the server\'s updatedAt stamp (the server stamps every write)');
   }
   // f) build attempts: in flight ⇒ kept; past the grace ⇒ dropped with evidence; no openSpec ⇒ at once. Row B-b8f0: a row whose opener makes
-  //    nothing has a FRAME (it is a window: the record keeps it, and it says so inside); a conversation's opener that makes nothing found it elsewhere
+  //    nothing has a FRAME (it is a window: the record keeps it, and it says so inside); one whose opener raised a window that stands elsewhere here has none
   if (want('f')) {
-    const recs = INCIDENT(); recs['desk-hr'].push(R('hr-dead', { openSpec: { action: 'openFile', path: '/gone' } }), R('hr-nospec', { openSpec: undefined }), R('hr-none', { type: 'chat', openSpec: { action: 'attachSession', serverId: 'sess-none', backendSessionId: 'conv-none' } }));
-    const W = world(DM, LM, { records: recs, failReplay: ['hr-dead', 'hr-none'] });
+    const recs = INCIDENT(); recs['desk-hr'].push(R('hr-dead', { openSpec: { action: 'openFile', path: '/gone' } }), R('hr-nospec', { openSpec: undefined }), R('hr-none', { type: 'settings', openSpec: { action: 'openSettings' } }));
+    const W = world(DM, LM, { records: recs, failReplay: ['hr-dead', 'hr-none'] }), replay = W.app.replayOpenSpec; W.app.replayOpenSpec = (spec, id) => (id === 'hr-none' ? W.wins.get('fin-1') : replay(spec, id));   // there is one of its kind, and it stands on the other desktop
     await W.dm.switchTo('desk-hr'); W.dm._restoring = false;
     const r1 = ids(W.dm.recordFor('desk-hr'));
     leg(gateOf(r1.includes('hr-dead')) && gateOf(r1.includes('hr-none')) && !r1.includes('hr-nospec'), '§4 a window still being built stays in the record (the fast-switch protection); one with no openSpec cannot be built and leaves at once', J(r1));
@@ -1551,9 +1551,9 @@ const ringDoorFailed = await ringDoorLegs(RealDM, RealLM, loadHandler());
 // world's registry): a control that patches them writes a copy of the rows and a copy of layout.js whose dispatch takes those two
 // kinds from the patched rows (both anchored edits) — layout.js's own lines and every other kind stay the product's
 const CFE6_IMPORT = "import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';";
-const CFE6_DISPATCH = "    const byKind = (ws, ctx) => windowTypeRestore(ws.type)?.(app, ws, ctx) ||";
+const CFE6_DISPATCH = "  _byKind(ws, ctx = {}) { return windowTypeRestore(ws.type)?.(this.app, ws, ctx) ||";
 const rowsVia = (layoutSrc, rowsPath) => editAnchor(editAnchor(layoutSrc, CFE6_IMPORT, CFE6_IMPORT + "\nimport { LAYOUT_ROWS as CFE6_ROWS } from " + JSON.stringify(rowsPath) + ";", 'src/lib/layout.js'),
-  CFE6_DISPATCH, "    const byKind = (ws, ctx) => (ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(app, ws, ctx) ||", 'src/lib/layout.js');
+  CFE6_DISPATCH, "  _byKind(ws, ctx = {}) { return (ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(this.app, ws, ctx) ||", 'src/lib/layout.js');
 async function ringRestoreLegs(DM, LM, { quiet = false } = {}) {
   const failed = [];
   const leg = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`leg: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (!quiet) ok(verdictOf(c), n, extra); if (!c) failed.push(n); return !!c; };

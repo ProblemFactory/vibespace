@@ -1295,7 +1295,7 @@ class LayoutManager {
    *  whose window stands elsewhere on this page (a singleton's, a conversation's copy): that one was raised, and the row is settled as before.
    *  Takes no front. → the window or its frame, or null */
   layRow(ws, { a = null, place = null, desk = this.app.desktopManager?.activeDesktopId || null, open = null, last = true } = {}) {
-    const wm = this.app.wm, id = String(ws.winId || ws.id), p = { ...(place || placeOfRow(a, desk)), desk }, places = this._places ||= new Map(), before = new Set(wm.windows.keys()), front = wm.activeWindowId;
+    const wm = this.app.wm, id = String(ws.winId || ws.id), p = { ...(place || placeOfRow(a, desk)), desk, rowBox: ws.gridBounds || null }, places = this._places ||= new Map(), before = new Set(wm.windows.keys()), front = wm.activeWindowId;
     const was = this._gone?.get(id), still = was?.out && was.spec === JSON.stringify(ws.openSpec) ? was.out : null; this._gone?.delete(id);   // its frame was closed and the row is laid again while that opener is still out: it is not run twice, what it makes comes in here
     const r = still ? { got: null, why: null, out: still } : this._opened(ws, id, open, () => places.set(id, p), () => places.delete(id));
     let win = wm.windows.get(id) || this._bornElsewise(id, before, null, front);
@@ -1321,7 +1321,7 @@ class LayoutManager {
   /** a frame whose opener is out, or gave nothing: out ⇒ told when it ends; nothing ⇒ said in it, or it leaves (its row is shown elsewhere here) */
   _waits(ws, win, { got, why, out }, last = true) {
     const id = String(win.id), f = win._frame; if (!f) return;
-    const ends = (got2, why2) => { f.out = null; if (this._gone?.get(id) === f) this._gone.delete(id); if (win._frame !== f || this.app.wm.windows.get(win.id) !== win) return; if (!why2 && this._standsElsewhere(ws, got2, !!out)) { const desk = win._desktopId; this._leaveFrame(win); this.app.desktopManager?._noteAttempts?.(desk, [id]); } else if (last || out) sayInFrame(win, 'none', { why: why2 || '' }); };
+    const ends = (got2, why2) => { f.out = null; if (this._gone?.get(id) === f) this._gone.delete(id); if (win._frame !== f || this.app.wm.windows.get(win.id) !== win) return; if (!why2 && this._standsElsewhere(ws, got2, !!out)) { const desk = win._desktopId; this._leaveFrame(win); this.app.desktopManager?._noteAttempts?.(desk, [id]); } else if (last || out) sayInFrame(win, 'none', { why: why2 || '', no: !!out && got2 === false, again: () => this.askAgain(win) }); };
     if (!out) return ends(got, why);
     f.out = out; out.then((v) => ends(v, null), (e) => ends(null, String((e && e.message) || e || '') || '?'));
   }
@@ -1334,6 +1334,7 @@ class LayoutManager {
     if (!win) return null;
     if (!win._frame) { win._frame = { out: null }; win._placeholderOf = JSON.parse(JSON.stringify(ws)); }   // (a maker that does not ask)
     layIn(app.wm, win, q);
+    if (talk) this._closeQuestions(win);
     win.onClose = () => { const f = win._frame; if (f?.out) (this._gone ||= new Map()).set(String(win.id), Object.assign(f, { spec: JSON.stringify(win._placeholderOf?.openSpec) })); };   // closed while its opener is out: that one finds nobody who waits (frameGone)
     sayInFrame(win, 'opens', { session: talk });
     return win;
@@ -1362,11 +1363,27 @@ class LayoutManager {
     if (isSession(ws) || (got && typeof got === 'object' && got.id != null && wm.windows.get(got.id) === got)) return true;
     return !!same && [...wm.windows.values()].some((w) => w._openSpec && String(w.id) !== String(ws.winId || ws.id) && JSON.stringify(w._openSpec) === same);
   }
-  /** A PERSON OPENS A CONVERSATION WHOSE FRAME STANDS (session-lifecycle attachSession): the frame is that window. It comes to the front; its content is on its way, and one that could not be had is asked for once more. true = it did */
+  /** THE FRAME OF A ROW THAT COULD NOT BE HAD IS ASKED FOR ONCE MORE, by a person: its own press, and an open of its conversation (revealFrame). The row's opener runs again, into the frame */
+  askAgain(win) {
+    if (!isFrame(win) || win._frame.out) return;
+    const row = win._placeholderOf, talk = isSession(row), dm = this.app.desktopManager;
+    becomesPersons(win); sayInFrame(win, 'opens', { session: talk });
+    // a conversation by the page's start's own door: attached, read-only or its tile, off the lists the page has now (the stopped ones of this machine: another one's is named by its row)
+    const facts = talk ? this._talkFacts(dm?._shownCensus?.().live || [], (this.app.sidebar?._allSessions || []).filter((s) => s && !s.host)) : {};
+    this.fillRow(row, () => this._byKind(row, facts));
+  }
+  /** what a conversation kind's restore row reads (window-layout-rows.js conversationRestore, B-cfe6 slice 2): the page's facts over two lists of sessions */
+  _talkFacts(activeSessions, allSessions, { collectStopped = () => { }, shownOf = null } = {}) {
+    return { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder: (w) => this.placeholderFor(w), ...(shownOf ? { shownOf } : {}) };
+  }
+  /** what a row that is no conversation is opened by: the kind's own restore row (B-cfe6), else its recipe */
+  _byKind(ws, ctx = {}) { return windowTypeRestore(ws.type)?.(this.app, ws, ctx) || (ws.openSpec?.action ? this.app.replayOpenSpec(ws.openSpec, ws.winId || undefined) : null); }
+  /** A PERSON OPENS A CONVERSATION WHOSE FRAME STANDS (session-lifecycle attachSession): the frame is that window. It comes to the front, and its content is asked for now: the hub's list names it already, whatever the page's
+   *  start still waits for; one that could not be had is asked for once more. true = it did */
   revealFrame(serverId) {
     const live = this.app.desktopManager?._shownCensus?.().live || [];
     for (const w of this.app.wm.windows.values()) if (isFrame(w) && isSession(w._placeholderOf) && doorSessionOf(w._placeholderOf, live) === String(serverId)) {
-      const row = w._placeholderOf; if (w._frame.none) { sayInFrame(w, 'opens', { session: true }); this.fillRow(row, () => this.app.replayOpenSpec(row.openSpec || this._liveSpecOf(row), w.id)); }
+      this.askAgain(w);
       this.app.desktopManager?.keepInFront?.(w.id); this.app.wm.revealWindow(w.id); return true;
     }
     return false;
@@ -1448,6 +1465,12 @@ class LayoutManager {
     return win;
   }
 
+  /** what the close of a conversation's row that stands here without its view asks: its tile, and its frame in the seconds before (row B-b8f0) */
+  _closeQuestions(win) {
+    win.onCloseRequest = (o) => this._closeAsks(win, o); // the ✕ of one that names no conversation asks first (r3)
+    // a GROUP's one question names what its close deletes for good (r4: tab-group.js requestCloseGroup) — then it is not asked again
+    win.closeForGood = () => (conversationOf(win._placeholderOf) ? null : (titleNameOf(win._placeholderOf) || t('Session')));
+  }
   _paintPlaceholder(win) {
     const entry = win._placeholderOf || {};
     const cid = conversationOf(entry);
@@ -1472,9 +1495,7 @@ class LayoutManager {
     const stopWhy = cid ? stoppedWhyFor(entry.backend || entry.openSpec?.backend, cid, this.app.sidebar?._allSessions) : ''; // a kept stopped session's reason
     if (stopWhy) tile.append(line('session-placeholder-why', stopWhy));
     tile.append(line('session-placeholder-say', cid ? t('Session stopped — click to resume') : t('Session unavailable')));
-    win.onCloseRequest = (o) => this._closeAsks(win, o); // the ✕ of a tile that names no conversation asks first (r3)
-    // a GROUP's one question names what its close deletes for good (r4: tab-group.js requestCloseGroup) — then it is not asked again
-    win.closeForGood = () => (conversationOf(win._placeholderOf) ? null : (titleNameOf(win._placeholderOf) || t('Session')));
+    this._closeQuestions(win);
     if (cid) { tile.onclick = () => this._resumePlaceholder(win); box.appendChild(tile); return; }
     // NO PRESS, THEREFORE DOORS (r3 — these are the windows the owner lost): why, in one line, and the three ways forward
     const why = placeholderWhy(entry, this.app.sidebar?._hostsData?.hosts || null);
@@ -1666,7 +1687,8 @@ class LayoutManager {
   }
 
   // Restore workspace from state (used for autosave restore on startup)
-  async restoreState(state) {
+  /** `front` false: the caller lays more rows of this desktop behind it, and says who is in front once every group stands (desktop-manager.js _replayMissing) */
+  async restoreState(state, { front = true } = {}) {
     const replayAt = this.app._openStartNow?.();   // B-c87d r558: the open's start is the act that asked for this replay (a desktop switch), read before the reads below
     const pressed = this.app._carryPress?.().pressed === true;   // row B-0577: …and so is whether a person's press asked for it: the windows it lays are then theirs
     if (!state || !state.windows) return;
@@ -1718,7 +1740,6 @@ class LayoutManager {
       setTimeout(() => { const w = wm.windows.get(id(ws)); if (w && w.onResize) w.onResize(); }, 200);
       setTimeout(() => { const term = app.sessions.get(id(ws)); if (term?.forceRedraw) term.forceRedraw(); }, 2000);
     };
-    const byKind = (ws, ctx) => windowTypeRestore(ws.type)?.(app, ws, ctx) || (ws.openSpec?.action ? app.replayOpenSpec(ws.openSpec, ws.winId || undefined) : null);   // the kind's own restore row (B-cfe6), else its recipe
     /** a batch of rows laid: what it lays is a record laid again (row B-0577), its opens start at the replay's act (B-c87d r558), one bookkeeping pass for all (window.js _notify) */
     const batch = (rows, lay) => {
       const byRecord = app._byRecord; app._byRecord = true; app._replayPressed = pressed; wm._restoring = true; app._replayStart = replayAt && typeof replayAt === 'object' ? replayAt : null;
@@ -1730,11 +1751,11 @@ class LayoutManager {
     batch(rows.filter((ws) => !wm.windows.has(id(ws))), (ws) => {   // A WINDOW IS NEVER BUILT TWICE FOR ONE ENTRY (lane layout-stopped-window r2): what stands, stands
       const a = arrangementFor(layers, ws), waits = isSession(ws) || (ws.openSpec?.action && !getOpenAction(ws.openSpec.action));   // (a plugin's kind may be there once the lists are read)
       if (!waits && !ws.openSpec?.action && !windowTypeRestore(ws.type)) return; // nothing to build it from (settled by its attempt, as before)
-      const win = this.layRow(ws, { a, desk, last: false, open: waits ? null : () => byKind(ws, {}) });
+      const win = this.layRow(ws, { a, desk, last: false, open: waits ? null : () => this._byKind(ws) });
       if (isFrame(win) && !win._frame.out) later.push(ws); else behind(ws);
     });
     this.queueRecordChains(desk, state);
-    this._frontOfLaid(desk);
+    if (front) this._frontOfLaid(desk);
     this.restoreChainsQueued = Promise.resolve();   // STAGE B (r7043): the chain step as a FACT — a view the restore held off-screen judges itself displayed only behind it (chat-view.js); it is behind us now
     if (!later.length) return;
 
@@ -1754,9 +1775,11 @@ class LayoutManager {
 
     // B-cfe6 slice 2 (r6504): the page's facts a conversation kind's restore row reads (window-layout-rows.js conversationRestore)
     const hidden = (ws) => !!wm.windows.get(id(ws))?._hiddenByDesktop;   // the person went on to another desktop meanwhile
-    const restoreCtx = { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder: (w) => this.placeholderFor(w),
-      shownOf: (w) => !hidden(w) && !restoredHidden(w, { arrangement: arrangementFor(layers, w), windows: (state && state.windows) || [] }) };   // STAGE B: a window this restore holds off-screen gets no transcript byte until it is shown (the chat row reads it)
-    batch(later, (ws) => { if (this.fillRow(ws, () => byKind(ws, restoreCtx))) behind(ws); });
+    const restoreCtx = this._talkFacts(activeSessions, allSessions, { collectStopped,
+      shownOf: (w) => !hidden(w) && !restoredHidden(w, { arrangement: arrangementFor(layers, w), windows: (state && state.windows) || [] }) });   // STAGE B: a window this restore holds off-screen gets no transcript byte until it is shown (the chat row reads it)
+    batch(later, (ws) => { if (this.fillRow(ws, () => this._byKind(ws, restoreCtx))) behind(ws); });
+    // Session Properties looks its conversation up in the page's own list, which may come behind these reads: asked for once more with the next one
+    if (later.some((ws) => ws.openSpec?.action === 'openSessionProps' && isFrame(wm.windows.get(id(ws))))) { const end = app.sidebar?.hearList?.(() => { end?.(); this.kindCame('openSessionProps'); }); }
   }
 
   // Auto-save (debounced, triggered on every window change)
@@ -2213,7 +2236,7 @@ class LayoutManager {
     const applyPosition = (winInfo, winState) => {
       if (!winInfo) return;
       const a = arrangementFor(layers, winState);
-      if (a && a.gridBounds) {
+      if (a && a.gridBounds && !(a.isMaximized && winInfo.isMaximized)) {   // (one that stands maximized as the preset has it keeps the whole workspace: no box is drawn over it)
         winInfo.gridBounds = a.gridBounds;
         this.app.wm._applyGridBounds(winInfo);
       }

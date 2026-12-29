@@ -114,14 +114,15 @@ export class PluginClient {
   }
 
   _register(w) {
-    if (this._registered.has(w.type)) return;
-    this._registered.add(w.type);
-    registerWindowType({
-      type: w.type, label: w.title, icon: PLUGIN_ICON, persist: true,
-      action: w.action,
-      replay: (app, spec, { syncId } = {}) => this.open(spec.pluginId || w.pluginId, spec.windowId || w.windowId, { syncId }),
-    });
-    this.app?.layoutManager?.kindCame?.(w.action);   // a window of it that a record laid before it was here takes its content now
+    if (!this._registered.has(w.type)) {
+      this._registered.add(w.type);
+      registerWindowType({
+        type: w.type, label: w.title, icon: PLUGIN_ICON, persist: true,
+        action: w.action,
+        replay: (app, spec, { syncId } = {}) => this.open(spec.pluginId || w.pluginId, spec.windowId || w.windowId, { syncId }),
+      });
+    }
+    this.app?.layoutManager?.kindCame?.(w.action);   // a window of it that a record laid before it was here, or while it was off, takes its content now
   }
 
   // ── contributed settings ──

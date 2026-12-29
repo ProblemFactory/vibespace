@@ -8,11 +8,12 @@
 //     disk) stands at once as a real window — its id, title, icon and place, its tab group — with nothing in it but a word. The maker
 //     asked for that id later FILLS it (fillFrame): the same window, no box, no height, no focus touched, so whatever the person did to
 //     it meanwhile stands. Its row is its capture (`_placeholderOf`, as a stopped conversation's tile): the record loses nothing.
-// Imports only words, icons and the chips' door; the window manager is handed in. Suites: scripts/test-window-born-in-place.mjs (this
+// Imports only words, icons and the lent height (late-focus.js); the window manager is handed in. Suites: scripts/test-window-born-in-place.mjs (this
 // module and the doors over a page of its own) and scripts/test-window-born-chrome.mjs (twenty windows of all kinds, every picture).
 import { t } from './i18n.js';
 import { track } from './telemetry-client.js';
 import { windowTypeIcon } from './window-types.js';
+import { ownHeight, lendHeight } from './late-focus.js';
 
 /** is `win` a frame that nothing has filled yet? */
 export const isFrame = (win) => !!(win && win._frame);
@@ -29,10 +30,11 @@ export function placeOfRow(a, desk = null) {
   if (a.isMinimized ?? a.min) p.isMinimized = true;
   return p;
 }
-/** …and where `win` stands on this page now: for a window made anew in the place of another (its box, its height, its state) */
+/** …and where `win` stands on this page now: for a window made anew in the place of another (its box, its height, its state). A height it was only lent (late-focus.js: it lies lower here for the person's typing alone) goes along as a loan, never as its own */
 export function placeOfWindow(win) {
   if (!win) return null;
-  return placeOfRow({ gridBounds: win.gridBounds, zIndex: parseInt(win.element?.style?.zIndex) || 0, isSnapped: !!win._isSnapped, preSnapBounds: win._preSnapBounds, isMaximized: !!win.isMaximized, isMinimized: !!win.isMinimized }, win._desktopId || null);
+  const drawn = parseInt(win.element?.style?.zIndex) || 0, own = win.element?.style ? ownHeight(win.element) : 0;
+  return { ...placeOfRow({ gridBounds: win.gridBounds, zIndex: own, isSnapped: !!win._isSnapped, preSnapBounds: win._preSnapBounds, isMaximized: !!win.isMaximized, isMinimized: !!win.isMinimized }, win._desktopId || null), ...(own !== drawn ? { lent: drawn } : {}) };
 }
 
 const boxOf = (el) => ['left', 'top', 'width', 'height'].map((k) => el.style[k]);
@@ -46,10 +48,11 @@ export function layIn(wm, win, place) {
     if (place.box && !win.fixedSize && place.box.some((v, i) => el.style[['left', 'top', 'width', 'height'][i]] !== v)) ['left', 'top', 'width', 'height'].forEach((k, i) => { el.style[k] = place.box[i]; });
     return win;
   }
-  place.laid = win; win._laid = true;
+  place.laid = win;
   if (place.desk && !win._desktopId) win._desktopId = place.desk;
   if (place.gridBounds) { win.gridBounds = { ...place.gridBounds }; wm._applyGridBounds(win); }
-  if (place.zIndex) { el.style.zIndex = place.zIndex; if (place.zIndex >= wm.zIndex) wm.zIndex = place.zIndex + 1; }
+  else if (place.rowBox && !win.gridBounds) win.gridBounds = { ...place.rowBox };   // a phone draws no box, and the window keeps its row's: on a page that grows wide it stands there, and no save takes the phone's screen for it
+  if (place.zIndex) { el.style.zIndex = place.zIndex; if (place.zIndex >= wm.zIndex) wm.zIndex = place.zIndex + 1; if (place.lent != null) lendHeight(el, place.lent); }
   if (place.isSnapped) { win._isSnapped = true; win._preSnapBounds = place.preSnapBounds; }
   if (place.isMaximized && !win.isMaximized) wm.toggleMaximize(win.id);
   if (place.isMinimized && !win.isMinimized) wm.minimize(win.id);
@@ -57,8 +60,8 @@ export function layIn(wm, win, place) {
   return win;
 }
 
-/** what stands in a frame: `kind` 'opens' (its content is on its way) | 'none' (it cannot be had here; `why`: the opener's own word) */
-export function sayInFrame(win, kind, { session = false, why = '' } = {}) {
+/** what stands in a frame: `kind` 'opens' (its content is on its way) | 'none' (it cannot be had here; `why`: the opener's own word; `no`: the person said no to it) with a press that asks for it once more (`again`) */
+export function sayInFrame(win, kind, { session = false, why = '', no = false, again = null } = {}) {
   const box = win && win.content;
   if (!box) return;
   if (win._frame) win._frame.none = kind === 'none';
@@ -66,16 +69,32 @@ export function sayInFrame(win, kind, { session = false, why = '' } = {}) {
   line.className = 'empty-hint window-frame-says';
   if (line.dataset) line.dataset.frame = kind;
   line.textContent = kind === 'opens' ? (session ? t('Opening session…') : t('Loading…'))
-    : t('What this window showed could not be loaded here.') + (why ? ' ' + why : '');
+    : no ? t('This file was not opened.') : t('What this window showed could not be loaded here.') + (why ? ' ' + why : '');
   box.textContent = '';
   box.appendChild(line);
+  if (kind !== 'none' || !again) return;
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'agent-btn window-frame-again'; btn.textContent = no ? t('Open') : t('Try again');
+  btn.onclick = () => again();
+  box.appendChild(btn);
+}
+
+/** `fn` WITH THE CONTENT OF A WINDOW THAT STANDS BEHIND ANOTHER TAB LAID OUT, as large as the pane on show in its frame, for that run alone: no picture is drawn between. What measures itself as it is made (a
+ *  terminal: its cells, its columns, what its program is told) measures the size it will have when its tab is pressed; hidden it has none, its history was written into 80 columns and its program heard no size.
+ *  A window that is laid out, or whose frame is not either, runs as it is */
+export function asOnShow(win, fn) {
+  const c = win?.content, pane = c?.classList?.contains('tab-hidden') ? [...(c.parentElement?.children || [])].find((x) => x !== c && x.classList.contains('window-content') && x.offsetWidth > 0 && x.offsetHeight > 0) : null;
+  if (!pane) return fn();
+  const was = c.style.cssText, box = { display: 'flex', position: 'absolute', visibility: 'hidden', left: '0', top: '0', 'box-sizing': 'border-box', width: pane.offsetWidth + 'px', height: pane.offsetHeight + 'px' };
+  for (const [k, v] of Object.entries(box)) c.style.setProperty(k, v, 'important');
+  try { return fn(); } finally { c.style.cssText = was; }
 }
 
 /** A STANDING FRAME TAKES ITS CONTENT: window.js createWindow, asked for the id of a frame. What the opener says of the window (its kind,
  *  title, recipe, chips) goes in; its box, height, desktop, state and group are the person's and the record's, and it takes no front.
  *  `byItself` is not asked again: whose window it is was settled at its birth, or by the person who acted in it since */
 export function fillFrame(wm, win, { title, type, openSpec, titleMeta } = {}) {
-  win._frame = null; win._placeholderOf = null; win.onClose = null;
+  win._frame = null; win._placeholderOf = null; win.onClose = null; win.onCloseRequest = null; win.closeForGood = null;   // (its row's questions are not its content's)
   win.content.textContent = '';
   if (type) win.type = type;
   if (windowTypeIcon(win.type) !== win._typeIcon) { win._typeIcon = windowTypeIcon(win.type); if (win.iconSpan) win.iconSpan.innerHTML = windowTypeIcon(win.type); }   // (another kind, or a plugin's that came behind its frame)

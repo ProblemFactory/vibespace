@@ -8,6 +8,7 @@ import { THEMES } from './themes.js';
 import { attachPopoverClose, showToast, uiScale, COUNTER_ZOOM, copyText } from './utils.js';
 import { openTerminalLink, TERMINAL_LINK_HANDLER } from './terminal-links.js'; // lane signin-card-real-screen: ONE opener for both link roads (plain text + OSC-8)
 import { UI_ICONS } from './icons.js';
+import { asOnShow } from './window-frame.js'; // row B-b8f0: a terminal behind another tab has the size of the pane on show from its first line on
 import { t } from './i18n.js';
 import { byItselfSentence, heldOverText } from './stopped-why.js'; // B-882d's wider gap: HOW a process that ended by itself ended — the row's own sentence
 import { themeWord } from './value-words.js'; // a theme's name in the reader's words (lane ui-language)
@@ -142,7 +143,7 @@ class TerminalSession {
     const unicode11 = new Unicode11Addon();
     this.terminal.loadAddon(unicode11);
     this.terminal.unicode.activeVersion = '11';
-    this.terminal.open(container);
+    asOnShow(winInfo, () => this.terminal.open(container));   // (it measures its cells and its scroll bar once, as it is opened)
     // WebGL renderer: device-pixel-aligned cells. The default DOM renderer lays
     // rows out with browser-rounded letter spacing while fit() computes cols from
     // the UNROUNDED cell width — the accumulated fraction clipped the rightmost
@@ -860,7 +861,7 @@ class TerminalSession {
 
   fit() {
     if (this._fitTimer) clearTimeout(this._fitTimer);
-    this._fitTimer = setTimeout(() => {
+    this._fitTimer = setTimeout(() => asOnShow(this.winInfo, () => {
       try {
         // Skip fit when container is hidden (e.g. minimized window) — fitting a 0-sized
         // container resizes the terminal to minimum (2×1) and corrupts _effectiveSize
@@ -894,7 +895,7 @@ class TerminalSession {
         }
         requestAnimationFrame(() => this._updateCapIndicator());
       } catch {}
-    }, 100);
+    }), 100);
   }
 
   // Multi-client size UI, its words through t(). Three states:
@@ -910,7 +911,7 @@ class TerminalSession {
     const removeCap = () => { if (this._capEls) { for (const el of this._capEls) el.remove(); this._capEls = null; } };
     const removeBlock = () => { if (this._blockEl) { this._blockEl.remove(); this._blockEl = null; } };
     let d = null;
-    try { d = this.fitAddon.proposeDimensions(); } catch {}
+    try { d = asOnShow(this.winInfo, () => this.fitAddon.proposeDimensions()); } catch {}
     const eff = this._effectiveSize;
     if (!eff || !d) { removeCap(); removeBlock(); return; }
     const override = !!this._effOverride;
