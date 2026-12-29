@@ -592,9 +592,12 @@ async function legSameTick(wp, label) {
   return out;
 }
 /** ㉑ (B-5a4d; 主开发 r19183) WHAT A TURN BEGINS AND ENDS WITH IS IN THE FILE WHEN IT IS SAID: at each such line, as it is heard here, where the hub hears it, the file is
- *  read: is the very line in it? No clock: a slow machine says the line later, and it is in the file as it says it. (§B's legs ⑧d and ⑧e restart a real hub there.) */
+ *  read: is the very line in it? No clock: a slow machine says the line later, and it is in the file as it says it. (§B's legs ⑧d and ⑧e restart a real hub there.) Judged on the SECOND turn: at the
+ *  CLI's first state word the wrapper proves its hand-over door and records the queue anew, and that record writes the file by itself, the word with it (box row 4557: the red copy had it) */
 async function legWritten(wp, label) {
-  const h = await boot(wp, label, { toolMs: 300 }), heard = [];
+  const h = await boot(wp, label, { toolMs: 300 }), heard = [], idles = () => h.recs.filter((r) => r.type === 'system' && r.subtype === 'session_state_changed' && r.state === 'idle').length;
+  h.say('TOOL-A the first turn', 'm-0');
+  await until(() => h.results() >= 1 && idles() >= 1, 8000);
   h.heard = (r, l) => {
     const word = r.type === 'result' ? 'result' : r.type !== 'system' ? null : r.subtype === 'init' ? 'init' : r.subtype === 'session_state_changed' ? r.state : null;
     if (word) heard.push([word, fs.readFileSync(path.join(h.dir, 's.buf'), 'utf8').includes(l)]);
@@ -754,8 +757,8 @@ ok(S(secondStop.kept) === S(['B handed mid tool']) && !secondStop.dropped?.lengt
 if (secondStopCtl) ok(S(secondStopCtl.dropped) === S(['B handed mid tool']) && S(secondStopCtl.drops?.map((d) => [d.keptIds, d.items])) === S([[['m-b'], []], [[], ['m-b']]]), '⑳ CONTROL: written raw (6334e9a8) it cancels the hook and the CLI DROPS B, which the first record had said was kept. Since row B-2f5a the wrapper hears that: a second record gives B back into the box', secondStopCtl);
 ok(sameTick.inproc?.length === 1 && sameTick.inproc[0].sameTick === true && !sameTick.answered, '⑭ the follow-up interrupt is written IN THE SAME TICK as the init line\'s parse (the in-process CLI saw it before init() returned)', sameTick);
 ok(sameTickCtl.inproc?.length === 1 && sameTickCtl.inproc[0].sameTick === false, '⑭ CONTROL: a copy that writes it 25 ms late (a timer between) is caught — the pin can say no', sameTickCtl);
-ok(['running', 'init', 'result', 'idle'].every((w) => written.heard?.some((x) => x[0] === w)) && verdictOf(written.heard.every((x) => x[1])), '㉑ a turn\'s start (its state word, its init) and its end (its result, its idle) are in the wrapper\'s file as each is said: a hub that restarts the moment it hears one reads it', written);
-ok(['running', 'init'].every((w) => writtenCtl.heard?.some((x) => x[0] === w)) && writtenCtl.heard.filter((x) => x[0] === 'running' || x[0] === 'init').every((x) => !x[1]), '㉑ RED (left to the timer of 2 s): the start is said and is not in the file', writtenCtl);
+ok(['running', 'init', 'result', 'idle'].every((w) => written.heard?.some((x) => x[0] === w)) && verdictOf(written.heard.every((x) => x[1])), '㉑ a turn\'s start (its state word, its init) and its end (its result, its idle) are in the wrapper\'s file as each is said, in a conversation\'s second turn too, where nothing else writes it: a hub that restarts the moment it hears one reads it', written);
+ok(['running', 'init'].every((w) => writtenCtl.heard?.some((x) => x[0] === w)) && writtenCtl.heard.some((x) => (x[0] === 'running' || x[0] === 'init') && !x[1]), '㉑ RED (left to the timer of 2 s): the turn\'s start is said and is not in the file, not whole (the timer may ring between its two words)', writtenCtl);
 
 try { fs.rmSync(scratchRoot, { recursive: true, force: true }); } catch { }
 
