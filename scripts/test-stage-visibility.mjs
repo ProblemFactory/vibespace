@@ -146,7 +146,7 @@ async function sceneLegs({ StageMgr, DeskMgr = DesktopManager, WinMgr = WindowMa
   const marks = (w) => ({ vis: w.element.style.visibility || '', pe: w.element.style.pointerEvents || '', cv: w.element.style.contentVisibility || '', aria: w.element.getAttribute('aria-hidden'), desk: !!w._hiddenByDesktop, stage: !!w._hiddenByStage, suspended: sessions.get(w.id) ? sessions.get(w.id)._suspended : null, reasons: sessions.get(w.id) ? [...(sessions.get(w.id)._hiddenReasons || [])] : null });
   const drawn = (w) => { const m = marks(w); return m.vis === '' && m.pe === '' && m.cv === '' && m.aria === null && !m.desk && !m.stage && (m.suspended === null || m.suspended === false); };
   const hidden = (w) => { const m = marks(w); return m.vis === 'hidden' && m.pe === 'none' && m.aria === 'true' && (w.type !== 'chat' || m.cv === 'hidden') && (m.suspended === null || m.suspended === true); };
-  const switchTo = async (id) => { await dm.switchTo(id); dm._restoring = false; };
+  const switchTo = async (id) => { await dm.switchTo(id); dm._restoring = dm._switching = false; };   // (its own turn over, and the second in which nothing is saved)
   leg(gateOf(drawn(fin1)) && gateOf(hidden(maj)) && gateOf(hidden(scra1)) && verdictOf(hidden(ph)), '§2 boot: Fin drawn; the Scra windows hidden by the desktop (content-visibility, aria-hidden, suspended); the placeholder parked', J({ fin1: marks(fin1), maj: marks(maj) }));
 
   // C0 — the control: a plain desktop switch draws everything (the forensics' control, and its way out)

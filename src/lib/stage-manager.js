@@ -285,7 +285,7 @@ export class StageManager {
   async enter() {
     if (this._active || !this.enabled) return;
     const dm = this.app.desktopManager;
-    if (!dm || dm._restoring) return;
+    if (!dm || dm._switching) return;   // (a switch's own turn; the second in which nothing is saved is no reason to swallow a press)
     this._active = true;
     try {
       // Capture + hide the current desktop (same primitives as dm.switchTo).
@@ -350,8 +350,7 @@ export class StageManager {
       dm._renderSwitcher();
       this.app.updateTaskbar();
     } finally {
-      // parity with switchTo's guard release
-      setTimeout(() => { dm._restoring = false; }, 0);
+      dm._holdSaves?.();   // as behind a switch: no desktop is saved for a second, and an earlier switch's second is not cut short
     }
   }
 

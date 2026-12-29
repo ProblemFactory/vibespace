@@ -81,7 +81,7 @@ Recovery uses greedy filesystem checking as fallback, but the forward encoding i
 ### 6. Layout Persistence
 - Auto-save: 500ms debounce after window changes, saves to `data/layouts.json`
 - Restore: always uses autoSave on page load
-- `_restoring` flag blocks auto-save for 1s during restore (prevents empty state overwriting)
+- `_restoring` flag blocks auto-save for 1s during restore (prevents empty state overwriting); a desktop switch has a flag of its own (`_switching`, its turn alone) and counts that second anew (`_holdSaves`)
 - Captures `claudeSessionId` per terminal for cross-restart matching
 - Grid state (`{rows, cols}`) persisted and restored — `setGrid()` triggers `_notify()` to save
 - Custom grid presets stored in `layouts.json` → `customGrids` array, loaded on startup

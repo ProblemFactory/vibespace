@@ -104,7 +104,8 @@ export class DesktopManager {
     this._activeId = null;
     this._savedStates = new Map(); // desktopId → capturedState (cached layout for non-active desktops)
     this._wireIds = new Map();     // desktopId → Set of window ids its LAST record on the wire listed (sent, applied or loaded) — the base a newer remote record is diffed against (inc-mukeyzpt-lpou)
-    this._restoring = false;
+    this._restoring = false;       // NO SAVE YET (_holdSaves): up through a switch and a second behind it. Only a save asks it
+    this._switching = false;       // a switch RUNS: its own turn alone. Only this one holds back another switch
     // userW inc-mun7qjmw-iksh: the desktops this page CHANGED but does not show (a move's target and source) — the
     // next autosave sends their HELD record (never a list derived from the page); the build attempts (winId → {desk,
     // at}); the evidence ledger (winId → {why, at}) every layout-sync carries for the server's shrink belt
@@ -257,7 +258,7 @@ export class DesktopManager {
       const targetDeskId = this._desktops[idx > 0 ? idx - 1 : 1].id;
       // Wait out an in-flight switch — switchTo's re-entry guard would
       // silently bail and leave _activeId pointing at the deleted desktop.
-      for (let i = 0; i < 12 && this._restoring; i++) await new Promise(r => setTimeout(r, 150));
+      for (let i = 0; i < 12 && this._switching; i++) await new Promise(r => setTimeout(r, 150));
       await this.switchTo(targetDeskId);
       if (this._activeId !== targetDeskId) {
         // Switch still bailed — minimal fallback (DOM-only show), never leave
@@ -982,7 +983,7 @@ export class DesktopManager {
    *  gone: the group still forming there formed with the record's tab in front, the conversation just opened a hidden tab, focus
    *  moved, nothing said). A switch is the reveal's own when it is the one a deferred reveal asked for (`_revealAsk`, r4 L) or one
    *  made while a reveal performed now is still the generation (`_revealing`: keepInFront, then the caller's revealWindow; the
-   *  deferred reveal's revealWindow) — queued behind the 1 s gate or not. It is part of the act that set the mark: no new
+   *  deferred reveal's revealWindow) — queued behind a switch that runs or not. It is part of the act that set the mark: no new
    *  generation, the mark kept. Only the person's own act leaves that generation — a press (a switch the person makes starts with
    *  one), which drops the mark unless it is inside the marked window; their own switch then drops it as before.
    *  THE REVEAL'S SWITCH IS ONE SWITCH, TO ONE DESKTOP, ONCE (r8 — the r7 acceptance's «qdrain» / «late-nopress»: `_revealing` held
@@ -1005,10 +1006,10 @@ export class DesktopManager {
    *  once, `_revealAsk` clear. */
   _revealWhenBuilt(id, desk, gen) {
     if ((this._revealGen || 0) !== gen) return; // the person moved on: the reveal retires
-    // A REVEAL WAITS FOR THE SWITCH IT ASKED FOR (r4 L — the r3 acceptance: an open while another switch still held its 1 s gate
+    // A REVEAL WAITS FOR THE SWITCH IT ASKED FOR (r4 L — the r3 acceptance: an open while another switch still held it back
     // queued its own switch, and the reveal retired at once because its desktop was not on show yet): that switch is still to
-    // land (queued, or in flight) ⇒ it waits for it; its desktop not on show and no switch to it coming ⇒ the open failed (said)
-    const coming = this._pendingSwitch === desk || (this._restoring && this._activeId !== desk);
+    // land (queued behind one that runs) ⇒ it waits for it; its desktop not on show and no switch to it coming ⇒ the open failed (said)
+    const coming = this._pendingSwitch === desk || (this._switching && this._activeId !== desk);
     if (this._activeId !== desk && !coming) return this._revealFailed(id, null);
     const wm = this.app.wm;
     if (this._activeId !== desk || !wm.windows.has(id)) {
@@ -1050,7 +1051,7 @@ export class DesktopManager {
     this._noteAct();
     const desk = w._desktopId || this._activeId;
     this.app.layoutManager?.showWhenFormed?.(String(id), desk);
-    // THE LATEST ACT WINS (r8 — the r7 acceptance: the person pressed another desktop's tile inside the 1 s gate, then opened a
+    // THE LATEST ACT WINS (r8 — the r7 acceptance: the person pressed another desktop's tile while a switch still held it back, then opened a
     // conversation whose window stands on the desktop on show; the open made no switch, the queued one stayed armed and its drain
     // took the person away from what they had just opened): an open that lands on the desktop on show consumes a switch queued
     // before it, as switchTo(active) does; a press made after the open queues its own and wins (r7 u2)
@@ -1345,13 +1346,16 @@ export class DesktopManager {
     // a switch to that same desktop (r4 L: the queued switch's drain moved the generation and the person's open revealed nothing) —
     // and a switch a reveal performs now never drops the front mark it set (r7 Q′: _revealsSwitch)
     if (!this._revealsSwitch(desktopId)) this._noteAct();
-    // Rapid switching: a switch requested mid-flight is QUEUED (latest wins),
+    // Rapid switching: a switch asked for while another one runs is QUEUED (latest wins),
     // not dropped — dropping left the user's actual position out of sync with
     // _activeId, so a later capture/save could persist the WRONG desktop's
     // window set over another's (real report: windows vanish on fast switches).
-    if (this._restoring) { this._pendingSwitch = desktopId; this._pendingPress = this.app._carryPress?.(); return; }   // row B-0577: whoever pressed it, its drain runs in that press
+    // A RUNNING ONE IS A TURN LONG (lane bl-storage, «the page follows the hand»): every window of it stands as it ends, a frame where its content
+    // is on its way (row B-b8f0), so the next press starts its switch at once. It waited for the end of the saves' second, up to a second
+    if (this._switching) { this._pendingSwitch = desktopId; this._pendingPress = this.app._carryPress?.(); return; }   // row B-0577: whoever pressed it, its drain runs in that press
     this._revealing = null; // a switch lands: a reveal's own switch is spent — once (r8); queued, it stays the reveal's until its drain lands
-    this._restoring = true;
+    this._switching = true;
+    this._holdSaves();
 
     try {
       // 1. Capture current desktop state and cache it. MERGE-PRESERVE: a window
@@ -1419,15 +1423,25 @@ export class DesktopManager {
       setTimeout(() => this.app.layoutManager.scheduleAutoSave(), 300);
 
     } finally {
+      this._holdSaves();   // …the second counts from the end of its work
+      // a turn behind it: a press that came while it ran is heard first and is queued (latest wins); then that one's switch
       setTimeout(() => {
-        this._restoring = false;
-        // drain a queued switch (latest wins) so rapid clicks all land
+        this._switching = false;
         if (this._pendingSwitch != null && this._pendingSwitch !== this._activeId) {
           const next = this._pendingSwitch, press = this._pendingPress || ((run) => run()); this._pendingSwitch = this._pendingPress = null;
           press(() => this.switchTo(next));
         } else { this._pendingSwitch = null; }
-      }, 1000);
+      }, 0);
     }
+  }
+
+  /** NO SAVE IN THE MIDDLE OF A SWITCH, NOR FOR A SECOND BEHIND IT (`_restoring`, read by layout.js scheduleAutoSave / _doAutoSave / _flushOnLeave: a
+   *  person's act is deferred past it, never dropped). Each switch counts its own second anew: the end of an earlier one's never ends it for a
+   *  later one, so through a chain of quick switches no save goes out at all. */
+  _holdSaves() {
+    clearTimeout(this._holdT);
+    this._restoring = true;
+    this._holdT = setTimeout(() => { this._holdT = null; this._restoring = false; }, 1000);
   }
 
   /** Move a window to another desktop → `{ok:true}` | `{ok:true, moved:false}` (nothing to move) | a Stage refusal

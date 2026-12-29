@@ -531,8 +531,8 @@ async function doorLegs(DM, LM, { quiet = false, legs = null } = {}) {
   // b) the visited-first control: HR opened once before the drop (the page built it)
   if (want('b')) {
     const W = world(DM, LM, { records: INCIDENT() });
-    await W.dm.switchTo('desk-hr'); W.dm._restoring = false;
-    await W.dm.switchTo('desk-fin'); W.dm._restoring = false;
+    await W.dm.switchTo('desk-hr'); W.dm._restoring = W.dm._switching = false;
+    await W.dm.switchTo('desk-fin'); W.dm._restoring = W.dm._switching = false;
     W.dm.moveWindowToDesktop('fin-1', 'desk-hr');
     leg(J(ids(W.dm._savedStates.get('desk-hr')).sort()) === J(['fin-1', 'hr-1', 'hr-2', 'hr-3']) && W.rects('desk-hr') === 4, '§4 CONTROL visited first: the same 4 (and 2.369.198 got this one right — the page had built HR)', J(ids(W.dm._savedStates.get('desk-hr'))));
   }
@@ -575,7 +575,7 @@ async function doorLegs(DM, LM, { quiet = false, legs = null } = {}) {
   if (want('f')) {
     const recs = INCIDENT(); recs['desk-hr'].push(R('hr-dead', { openSpec: { action: 'openFile', path: '/gone' } }), R('hr-nospec', { openSpec: undefined }), R('hr-none', { type: 'settings', openSpec: { action: 'openSettings' } }));
     const W = world(DM, LM, { records: recs, failReplay: ['hr-dead', 'hr-none'] }), replay = W.app.replayOpenSpec; W.app.replayOpenSpec = (spec, id) => (id === 'hr-none' ? W.wins.get('fin-1') : replay(spec, id));   // there is one of its kind, and it stands on the other desktop
-    await W.dm.switchTo('desk-hr'); W.dm._restoring = false;
+    await W.dm.switchTo('desk-hr'); W.dm._restoring = W.dm._switching = false;
     const r1 = ids(W.dm.recordFor('desk-hr'));
     leg(gateOf(r1.includes('hr-dead')) && gateOf(r1.includes('hr-none')) && !r1.includes('hr-nospec'), '§4 a window still being built stays in the record (the fast-switch protection); one with no openSpec cannot be built and leaves at once', J(r1));
     for (const id of ['hr-dead', 'hr-none']) { const a = W.dm._buildAttempts.get(id); if (a) a.at -= 21000; }
@@ -597,7 +597,7 @@ async function doorLegs(DM, LM, { quiet = false, legs = null } = {}) {
     W3.mkWin('fin-live', 'desk-fin', { type: 'chat', _openSpec: { action: 'attachSession', serverId: 'sess-live', backendSessionId: 'conv-live' } });
     W3.mkWin('fin-fork', 'desk-fin', { type: 'chat', _openSpec: { action: 'attachSession', serverId: 'sess-fork', backendSessionId: 'conv-parent' } }); // a fork of the parent: its own session, the parent's conversation id
     const replayed = []; const rs = W3.app.replayOpenSpec; W3.app.replayOpenSpec = (spec, id) => { replayed.push(id); return rs(spec, id); };
-    await W3.dm.switchTo('desk-hr'); W3.dm._restoring = false;
+    await W3.dm.switchTo('desk-hr'); W3.dm._restoring = W3.dm._switching = false;
     const r3 = ids(W3.dm.recordFor('desk-hr'));
     leg(!replayed.includes('hr-dup') && !r3.includes('hr-dup') && gateOf(W3.dm.evidence().some((e) => e.id === 'hr-dup' && e.why === 'dup' && e.by === 'fin-live')) && verdictOf(r3.includes('hr-1')), '§4 a record entry for a session already open here under another window id is never replayed and leaves at once (evidence {why:\'dup\', by: the window that shows it} — userW inc-mw1ogdno-5jny; the lane\'s ①: a 20 s build attempt the server held against every other client)', J({ replayed, r3, ev: W3.dm.evidence() }));
     leg(gateOf(replayed.includes('hr-parent')) && gateOf(r3.includes('hr-parent')) && !W3.dm.evidence().some((e) => e.id === 'hr-parent'), '§4 …but the PARENT of a fork open here is another session and IS replayed and kept — the conversation id its fork borrows never settles it (verify r2: keyed on the conversation id, the parent\'s never-opened window left its desktop\'s record for good)', J({ replayed, r3, ev: W3.dm.evidence() }));
@@ -644,7 +644,7 @@ async function doorLegs(DM, LM, { quiet = false, legs = null } = {}) {
   // j) verify r1 D4 — a REMOTE MOVE is applied as a move, never as a close (no gate, no race: the common case)
   if (want('j')) {
     const W = world(DM, LM, { records: INCIDENT() });
-    await W.dm.switchTo('desk-hr'); W.dm._restoring = false; await W.dm.switchTo('desk-fin'); W.dm._restoring = false; // both desktops built
+    await W.dm.switchTo('desk-hr'); W.dm._restoring = W.dm._switching = false; await W.dm.switchTo('desk-fin'); W.dm._restoring = W.dm._switching = false; // both desktops built
     for (const h of W.handlers) h({ type: 'layout-sync', seq: 1, desktopId: 'desk-hr', state: { windows: [...INCIDENT()['desk-hr'], R('fin-1', { gridBounds: GB(0.3, 0.3) })] } });
     for (const h of W.handlers) h({ type: 'layout-sync', seq: 2, desktopId: 'desk-fin', state: { windows: [] } });
     const w = W.wins.get('fin-1');
@@ -1507,12 +1507,12 @@ async function ringDoorLegs(DM, LM, WSH, { quiet = false, legs = null } = {}) {
     const H = hub(WSH, seedOf(WORK().map(nameless), 1000, 'phone'), { alive: ALIVE });
     const { W, sock } = page(H, WORK().map(nameless), { built: false });
     W.dm._noteAttempts('desk-work', ids(WORK()), { at: Date.now() - 30000 }); // the boot's attempts, past the 20 s grace
-    dirty(W); await W.dm.switchTo('desk-res'); W.dm._restoring = false; await tick(60);
+    dirty(W); await W.dm.switchTo('desk-res'); W.dm._restoring = W.dm._switching = false; await tick(60);
     const r = sock.frames.find((f) => f.type === 'layout-sync-refused' && f.desktopId === 'desk-work');
     // UNBUILT IS NOT DROPPED at the PAGE too since lane layout-stopped-window (2.369.365): a session window it could not build stays
     // in its record — no 'unbuilt' drop is sent at all (the belt above still refuses one from an older bundle: §10b / §10d)
     leg(work(H).windows.length === 5 && !W.dm.evidence().some((e) => e.why === 'unbuilt') && (!r || r.reason === 'shrink-without-close'), '§10e THE RING 00:17:31: the woken DESKTOP (built none of 工作\'s nameless five) switches to 研究 — its 工作 write keeps all five (no \'unbuilt\' drop since lane layout-stopped-window); the server keeps 5 (2.369.340: 5 → 0)', J({ refused: r && r.reason, n: work(H).windows.length, ev: W.dm.evidence() }));
-    await W.dm.switchTo('desk-work'); W.dm._restoring = false; await tick(700);
+    await W.dm.switchTo('desk-work'); W.dm._restoring = W.dm._switching = false; await tick(700);
     const onWork = [...W.wins.values()].filter((w) => w._desktopId === 'desk-work').map((w) => w.id).sort();
     leg(J(onWork) === J(ids(WORK())), '§10e …and switched back, the page BUILDS the five (the refusal forgot their failed attempts; the record kept them)', J(onWork));
     dirty(W); W.lm._lastSentJson = null; await W.lm._doAutoSave(); await tick(60);

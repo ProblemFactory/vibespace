@@ -23,7 +23,7 @@
 //      member is still opening never moves it: a theme change, a box move, the deferred reveal, a double-click; an act elsewhere drops
 //      it); R — a reveal is never given up in silence (the open's error said once, a build with no sign of life said once, the ask clear)
 //   §12 ROUND 7: Q′ — only the person's act drops the mark (the switch a reveal performs — keepInFront's revealWindow, also held
-//      behind the 1 s gate — keeps it); S — an open resolves to the window this page has first (shown, then still attaching — `sessions`
+//      behind a switch that runs — keeps it); S — an open resolves to the window this page has first (shown, then still attaching — `sessions`
 //      counts only ATTACHED windows now), never to a copy on another desktop; an opener still out past the grace is said once
 //   §13 ROUND 8: the latest act wins after the gate (L4: an open on the desktop on show consumes the switch queued before it; its
 //      control — a press after the open still drains); «bysession» on the real timing (BS: a copy is never restored, a restore never
@@ -905,7 +905,7 @@ await section('§11 ROUND 6 — the person\'s front tab belongs to the desktop (
 });
 
 /** ROUND 7 (the r6 acceptance of d5f74914f): Q′ — only the PERSON's act drops the front mark: the switch a reveal performs (keepInFront,
- *  then the caller's revealWindow — at once or held behind the 1 s gate) is the act that SET it (d5f74914f: switchTo took it for the
+ *  then the caller's revealWindow — at once or held behind a switch that runs) is the act that SET it (d5f74914f: switchTo took it for the
  *  person's act, dropFront(null) — the group forming on V came together with v-h in front, S hidden, nothing said); S — an open
  *  resolves to the window this page has first (the one shown, then the one still attaching), only then to a held window elsewhere, and
  *  never to a copy (d5f74914f: with S's window still attaching here the open went to another desktop's copy, where nothing is built,
@@ -949,18 +949,18 @@ async function r7Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false,
     leg(front(P) === IN_FRONT && gateOf(mid) && P.dm.activeDesktopId === 'desk-v' && toasts(t0).length === 0, `§12 r7 Q6: ONLY THE PERSON'S ACT DROPS THE MARK — the person on X opens S, whose window stands on V where its group still waits for a member: the page switches to V for the reveal, and THAT switch keeps the mark — the group forms with S's tab in front and focused, nothing said (d5f74914f: the reveal's own switch dropped every mark — v-h in front, S a hidden tab) — after the switch: active ${P.dm.activeDesktopId}, marked+waiting ${mid}; at the end ${front(P)}`);
   }
   if (want('Q7')) {
-    // …and when that switch is HELD behind the 1 s gate (r4 L: the person's own switch to X 0.3 s before still holds it) — queued, then
+    // …and when that switch is HELD behind another one that still runs (r4 L: the person's own switch to X, in that very turn) — queued, then
     // drained: still the reveal's own (the generation of the open)
     const H = hub(loadHandler(), DOC(recs())), P = page(H, 'desk-x');
     await P.dm.switchTo('desk-v'); await tick(1200);
-    personSwitch(P, 'desk-x'); await tick(300);
+    await personSwitch(P, 'desk-x');
     const t0 = made.length;
     open(P);
     const queued = P.dm._pendingSwitch === 'desk-v' && P.dm.activeDesktopId === 'desk-x' && marked(P);
     await tick(1000);
     const mid = P.dm.activeDesktopId === 'desk-v' && marked(P) && waiting(P);
     await tick(4800);
-    leg(front(P) === IN_FRONT && gateOf(queued) && gateOf(mid) && toasts(t0).length === 0, `§12 r7 Q7: …the reveal's switch held behind the 1 s gate (queued, drained 0.7 s later) is the reveal's own too — the mark is kept through both, the group forms with S's tab in front and focused (d5f74914f: dropped at the queued call) — queued+marked ${queued}, after the drain marked+waiting ${mid}; at the end ${front(P)}`);
+    leg(front(P) === IN_FRONT && gateOf(queued) && gateOf(mid) && toasts(t0).length === 0, `§12 r7 Q7: …the reveal's switch held behind the one that runs (queued, drained behind it) is the reveal's own too — the mark is kept through both, the group forms with S's tab in front and focused (d5f74914f: dropped at the queued call) — queued+marked ${queued}, after the drain marked+waiting ${mid}; at the end ${front(P)}`);
   }
   // S: X lists S (its window built by the reload — layout.js restoreState's machine attach — STILL ATTACHING: answered at +3 s), V a copy
   const recsS = () => ({ 'desk-x': [files('x-1', 0), chat('win-x-s', S, 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [files('v-1', 0), chat('win-v-s', S, 1)] });
@@ -1058,30 +1058,30 @@ async function r8Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false,
   const fronts = (P) => J([...(P.lm._fronts || new Map())]), MARK = J([['desk-x', 'win-x-s']]);
   const sWins = (P) => [...P.wins.values()].filter((w) => w._openSpec && w._openSpec.serverId === S).map((w) => w.id + '@' + w._desktopId + (w._attached ? '' : '(attaching)'));
   if (want('L4')) {
-    // the person switches to X (S's window built there by the visit, in a group still forming), presses Y's tile 0.3 s later (queued
-    // behind the 1 s gate), opens S 0.3 s after that — S's window stands on X, the desktop on show
+    // the person switches to X (S's window built there by the visit, in a group still forming), presses Y's tile while that switch still
+    // runs (queued behind it), opens S in the same moment — S's window stands on X, the desktop on show
     const P = page(recG(), 'desk-y', { never: ['x-slow'] }), t0 = made.length;
-    await personSwitch(P, 'desk-x'); await tick(300);
-    personSwitch(P, 'desk-y'); await tick(300);
+    await personSwitch(P, 'desk-x');
+    personSwitch(P, 'desk-y');
     const queued = P.dm._pendingSwitch === 'desk-y';
     open(P);
-    await tick(800); // the gate has ended: its drain found nothing
+    await tick(800); // the switch has long ended: its drain found nothing
     const at = P.dm.activeDesktopId, pend = P.dm._pendingSwitch, f = fronts(P), foc = P.app.wm.activeWindowId;
     await tick(5);
-    leg(gateOf(queued) && at === 'desk-x' && pend == null && f === MARK && foc === 'win-x-s' && toasts(t0).length === 0, `§13 r8 L4: THE LATEST ACT WINS, after the gate — the person presses Y inside the gate (queued), then opens S, whose window stands on X, on show: when the gate ends the person is still on X with S marked in front and focused, nothing said (8bde36a5c: the drain moved the person to Y, away from what they had just opened) — queued ${queued}, after the gate active ${at}, pending ${pend}, fronts ${f}, focus ${foc}`);
+    leg(gateOf(queued) && at === 'desk-x' && pend == null && f === MARK && foc === 'win-x-s' && toasts(t0).length === 0, `§13 r8 L4: THE LATEST ACT WINS, behind the drain — the person presses Y while the switch to X runs (queued), then opens S, whose window stands on X, on show: when that switch has ended the person is still on X with S marked in front and focused, nothing said (8bde36a5c: the drain moved the person to Y, away from what they had just opened) — queued ${queued}, behind the drain active ${at}, pending ${pend}, fronts ${f}, focus ${foc}`);
   }
   if (want('L4c')) {
-    // control — the brief's R1 (a), in Road 4's order: the open FIRST, then the person presses Y inside the gate (that press is the later act)
+    // control — the brief's R1 (a), in Road 4's order: the open FIRST, then the person presses Y 0.3 s behind it (that press is the later act, and starts at once)
     const P = page(recG(), 'desk-y', { never: ['x-slow'] }), t0 = made.length;
     await personSwitch(P, 'desk-x'); await tick(300);
     open(P); await tick(300);
     const marked = fronts(P) === MARK;
     personSwitch(P, 'desk-y');
-    const queued = P.dm._pendingSwitch === 'desk-y';
+    const atOnce = P.dm._pendingSwitch == null && P.dm.activeDesktopId === 'desk-y';
     await tick(800);
     const at = P.dm.activeDesktopId, f = fronts(P);
     await tick(5);
-    leg(gateOf(marked) && gateOf(queued) && at === 'desk-y' && f === '[]' && toasts(t0).length === 0, `§13 r8 L4 control (R1 a): …a press made AFTER the open is the later act — queued behind the gate, drained to Y, the mark dropped by that press (r7 u2 «latest wins»; 8bde36a5c the same) — marked ${marked}, queued ${queued}, after the drain active ${at}, fronts ${f}`);
+    leg(gateOf(marked) && gateOf(atOnce) && at === 'desk-y' && f === '[]' && toasts(t0).length === 0, `§13 r8 L4 control (R1 a): …a press made AFTER the open is the later act — it lands on Y at once (no second of its own holds it back), the mark dropped by that press (r7 u2 «latest wins»; 8bde36a5c the same) — marked ${marked}, at once ${atOnce}, after that active ${at}, fronts ${f}`);
   }
   // «bysession» (the r7 acceptance): V lists S with NO openSpec — built by its identity (lane layout-stopped-window's row)
   const bare = (id) => ({ winId: id, title: 'Atlas notes — /srv/u/atlas', type: 'chat', isMinimized: false, isMaximized: false, gridBounds: GB(1), zIndex: 101, serverSessionId: S, backend: 'claude', backendSessionId: CID, cwd: '/srv/u/atlas' });
@@ -1292,7 +1292,7 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     const DMo = await dm5('    if (!census.shows.size) return out;', '    return out;', 'r5-o-attempt'); // copiesOf answers nothing (r9: its one census)
     const fO = await r5Legs({ DM: DMo, install: install0, quiet: true, legs: ['O1', 'O3a', 'O5'] });
     ok(gateOf(fO.some((n) => /r5 O1: A COPY THIS PAGE CANNOT BUILD IS A GHOST/.test(n))) && gateOf(fO.some((n) => /r5 O3 \(merge at 0 ms\)/.test(n))) && verdictOf(fO.some((n) => /r5 O5: AN OPEN OF A WINDOW THAT STANDS/.test(n))), `mutant r5-O-build-attempt-until-save (4ad07d751's ghostsOf: only _kept / _carried): A's group taken apart by B's re-send (q1), the merge refused (q3), v-t's group still pending at the open (qR2) — RED (${fO.length}: ${fO.map((n) => n.slice(0, 22)).join(' | ')})`);
-    const kif = "  keepInFront(id) {\n    const w = this.app.wm.windows.get(String(id));\n    if (!w || w._onStage) return;\n    this._noteAct();\n    const desk = w._desktopId || this._activeId;\n    this.app.layoutManager?.showWhenFormed?.(String(id), desk);\n    // THE LATEST ACT WINS (r8 — the r7 acceptance: the person pressed another desktop's tile inside the 1 s gate, then opened a\n    // conversation whose window stands on the desktop on show; the open made no switch, the queued one stayed armed and its drain\n    // took the person away from what they had just opened): an open that lands on the desktop on show consumes a switch queued\n    // before it, as switchTo(active) does; a press made after the open queues its own and wins (r7 u2)\n    if (desk === this._activeId) this._pendingSwitch = null;\n    this._revealing = { gen: this._revealGen || 0, desk }; // the caller's revealWindow switches to THIS desktop next: the reveal's own switch (r7 Q′, r8)\n  }";
+    const kif = "  keepInFront(id) {\n    const w = this.app.wm.windows.get(String(id));\n    if (!w || w._onStage) return;\n    this._noteAct();\n    const desk = w._desktopId || this._activeId;\n    this.app.layoutManager?.showWhenFormed?.(String(id), desk);\n    // THE LATEST ACT WINS (r8 — the r7 acceptance: the person pressed another desktop's tile while a switch still held it back, then opened a\n    // conversation whose window stands on the desktop on show; the open made no switch, the queued one stayed armed and its drain\n    // took the person away from what they had just opened): an open that lands on the desktop on show consumes a switch queued\n    // before it, as switchTo(active) does; a press made after the open queues its own and wins (r7 u2)\n    if (desk === this._activeId) this._pendingSwitch = null;\n    this._revealing = { gen: this._revealGen || 0, desk }; // the caller's revealWindow switches to THIS desktop next: the reveal's own switch (r7 Q′, r8)\n  }";
     const r4k = "  keepInFront(id) {\n    const w = this.app.wm.windows.get(String(id));\n    if (!w || w._onStage || !this.app.layoutManager?.pendingChainOf?.(String(id))) return false;\n    const desk = w._desktopId || this._activeId;\n    if (desk !== this._activeId) return false;\n    this._noteAct();\n    const gen = this._revealGen || 0;\n    this._revealAsk = { id: String(id), desk, gen };\n    this._revealWhenBuilt(String(id), desk, gen);\n    return true;\n  }";
     const wl = '    if (this._activeId !== desk || !wm.windows.has(id)) {', wb = "      const b = this._activeId !== desk ? { s: 'coming' } : this._buildState(id, desk);";
     ok(gateOf(DSRC5.includes(kif)) && gateOf(DSRC5.includes(wl)) && verdictOf(DSRC5.includes(wb)), 'mutant r5-O-reveal-waits-for-group: the patched lines exist in desktop-manager.js');
@@ -1368,8 +1368,8 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     const DSRC8 = read('src/lib/desktop-manager.js'), LSRC8 = read('src/lib/session-lifecycle.js');
     const dm8 = async (find, repl, tag) => { ok(verdictOf(DSRC8.includes(find)), `mutant ${tag}: the patched line exists in desktop-manager.js`); return (await import(pathToFileURL(M.write('src/lib/desktop-manager.js', editAnchor(DSRC8, find, repl, "src/lib/desktop-manager.js"), tag, { esm: true })).href)).DesktopManager; };
     const heads = (f) => f.map((n) => n.slice(0, 16)).join(' | ');
-    const land = "    if (this._restoring) { this._pendingSwitch = desktopId; this._pendingPress = this.app._carryPress?.(); return; }   // row B-0577: whoever pressed it, its drain runs in that press\n    this._revealing = null; // a switch lands: a reveal's own switch is spent — once (r8); queued, it stays the reveal's until its drain lands\n";
-    const DMe = await dm8(land, "    this._revealing = null;\n    if (this._restoring) { this._pendingSwitch = desktopId; this._pendingPress = this.app._carryPress?.(); return; }   // row B-0577: whoever pressed it, its drain runs in that press\n", 'r8-r1-clear-early');
+    const land = "    if (this._switching) { this._pendingSwitch = desktopId; this._pendingPress = this.app._carryPress?.(); return; }   // row B-0577: whoever pressed it, its drain runs in that press\n    this._revealing = null; // a switch lands: a reveal's own switch is spent — once (r8); queued, it stays the reveal's until its drain lands\n";
+    const DMe = await dm8(land, "    this._revealing = null;\n    if (this._switching) { this._pendingSwitch = desktopId; this._pendingPress = this.app._carryPress?.(); return; }   // row B-0577: whoever pressed it, its drain runs in that press\n", 'r8-r1-clear-early');
     const fE = await r7Legs({ DM: DMe, install: install0, quiet: true, legs: ['Q6', 'Q7'] });
     ok(gateOf(fE.some((n) => n.startsWith('§12 r7 Q7:'))) && !fE.some((n) => n.startsWith('§12 r7 Q6:')), `mutant r8-R1-clear-early (the reveal's switch spent at its call, queued or not): the drain behind the gate is taken for an act — Q7 RED, Q6 (at once) green (${fE.length}: ${heads(fE)})`);
     const DMa = await dm8('    if (desk === this._activeId) this._pendingSwitch = null;\n', '', 'r8-r4-armed');
