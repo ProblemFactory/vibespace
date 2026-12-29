@@ -39,7 +39,7 @@ function create({ ask = (id, p, o) => require('./cli-update.js').versionLineOf(i
   async function terminalWords({ id, cmd, from, args, own = {}, PATH = '', cwd = '' }) {
     const line = from ? await Promise.resolve().then(() => ask(id, cmd, { PATH: pathOf(cmd, PATH), cwd, numbered: true })).catch(() => null) : null;
     if (!from || olderThan(line, from.since) === true) return { args, pairs: [] };
-    const pairs = []; for (const { name, value, over } of from.env) { const v = own[name] ? over(own[name]) : value; if (v) pairs.push(`${name}=${v}`); else warn(`[program-version] ${id}: ${name} of this VibeSpace's own environment cannot be read, and stands: what was picked is not handed to the program by it`); }
+    const pairs = []; for (const { name: key, value, over } of from.env) { const v = own[key] ? over(own[key]) : value; if (v) pairs.push(`${key}=${v}`); else warn(`[program-version] ${id}: ${key} of this VibeSpace's own environment cannot be read, and stands: what was picked is not handed to the program by it`); }
     return { args: [...from.args, ...args.slice(from.head.length)], pairs };
   }
   return { lineOf, terminalWords };
