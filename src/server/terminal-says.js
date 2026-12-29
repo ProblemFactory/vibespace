@@ -21,6 +21,9 @@
  * stands, and since when: so a hub that starts anew finds the same wait. A wrapper from before that keeps nothing: then what this hub heard since its attach counts, of a terminal of this computer alone (elsewhere the link
  * may be cut, and such a wrapper does not say so), and nothing is known until the next word.
  *
+ * THE THIRD MODE, Chat (interactive) (src/interactive-ask-item.js): its program keeps the same record, and calls VibeSpace with what it asks. So each call is a wait of its own, with an item that names the question
+ * (`judgeCalls`), looked at again at once as something else is asked (`asks`); what stands without a call is a plain terminal's wait. None of its waits is judged before its wrapper has told this hub what it said meanwhile, however long that takes.
+ *
  * NOT READ IS NO END. Half a file, a record that is gone while its program lives, one that another process wrote under its number, a storage that does not answer (READ_MS, `ask`): not known, asked again, and what stood stands.
  *
  * THE ITEM follows a chat's (src/server/main-asks.js): after WAIT_MS, one for a wait, taken back the moment the wait is over; one that the person hid stays hidden. The record is read once more before it is filed.
@@ -36,6 +39,7 @@ const path = require('path');
 const T = require('../terminal-says.js');
 const W = require('../window-standing.js');
 const P = require('../terminal-word.js');
+const A = require('../interactive-ask-item.js');
 const { capsOf } = require('../backend-caps.js');
 const { listedFor } = require('./session-meta-verdict.js');   // (node builtins only)
 const { MAIN_ASK_INBOX_MS } = require('../main-ask.js');   // one clock for whoever waits for the person
@@ -68,6 +72,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   const tells = (s) => (s && s.mode === 'terminal' && !s.isTmuxView && !s._metaUnread && capsOf(s.backend).terminalWord) || null;   // …and one whose own program tells its terminal, wherever it runs → the name that program says
   const ours = (s) => here(s) || there(s) || !!tells(s);
   const stands = (id, s) => activeSessions.get(id) === s;
+  const ROAD = () => require('./interactive-road.js'), third = (s) => !!s && s.form === 'interactive', CALL = (id) => `${T.KEY}${id}:c`;   // (`CALL`: how the items of its calls begin; a plain wait's go on with a number)
   const strangers = new Map();   // number → until when nobody asks whose it is
   const known = new Set();       // the windows this hub has seen live
   const names = new Set();       // the records that changed and were not taken yet
@@ -93,7 +98,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   /** For you cannot be read now: once it can, each terminal is judged as at a start (an end meanwhile left its item standing, and a wait was not told) */
   const held = (ut) => {
     if (!ut || typeof ut.isHeldUnread !== 'function' || !ut.isHeldUnread()) return false;
-    if (!lifts && typeof ut.whenRead === 'function') { lifts = true; ut.whenRead(() => { lifts = false; if (stopped) return; for (const [id, s] of activeSessions) if (ours(s)) { const k = of(s); k.met = false; if (k.wait) k.wait.next = 0; again(id, s); } note(); }, 'the terminals that wait for the person'); }
+    if (!lifts && typeof ut.whenRead === 'function') { lifts = true; ut.whenRead(() => { lifts = false; if (stopped) return; for (const [id, s] of activeSessions) if (ours(s)) { const k = of(s); k.met = false; if (k.wait) k.wait.next = 0; for (const w of k.calls ? k.calls.values() : []) w.next = 0; again(id, s); } note(); }, 'the terminals that wait for the person'); }
     return true;
   };
   const itemsOf = (prefix) => { const ut = getUserTodos(); return ut && !held(ut) && typeof ut.itemsWithKeyPrefix === 'function' ? ut.itemsWithKeyPrefix(prefix) : []; };
@@ -105,17 +110,19 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     const ut = getUserTodos(), key = sessionKeyOf ? sessionKeyOf(s, id) : null; if (!ut || !key || held(ut)) return false;
     const had = itemsOf(T.itemKeyOf(id, wait)).find((it) => it.itemKey === T.itemKeyOf(id, wait));
     if (had && had.status === 'open' && had.action && had.action.cid && had.action.cid !== wait.cid) { takeBack([had], 'wait-over'); return true; }   // (told of the conversation before, by a hub before this one)
-    if (had && (had.status === 'open' || had.resolvedBy !== 'ended')) return true;   // («ended» is this file's own word for a window it had not found: that one is back)
+    if (had && (had.status === 'open' || !(had.resolvedBy === 'ended' || (wait.ask && had.resolvedBy === 'wait-over')))) return true;   // («ended» is this file's own word for a window it had not found: that one is back. A call that is asked again is the same one, and it is told)
     try {
-      ut.add(key, { ...T.itemFor(id, wait, { name: s.name, cid: wait.cid }), origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: s.name || null });
+      ut.add(key, { ...(wait.ask ? A : T).itemFor(id, wait, { name: s.name, cid: wait.cid }), origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: s.name || null });
       log.log(`[says] ${id}: its terminal has waited for the person since ${new Date(wait.from).toISOString()} (${wait.kind}): one item in For you`); return true;
     } catch (e) { if (!wait.said) log.warn(`[says] ${id}: the item was not filed (${(e && e.code) || 'an error'}); it is tried again while the terminal waits`); wait.said = true; return false; }
   }
+  /** when a key was typed into it last (before this computer's clock was set back: nothing tells when) */
+  const typedOf = (s, t) => { const key = Number(s._userInputAt) || 0; return key > t ? 0 : key; };
   /** what stands now, and what follows from it. `fresh`: its record was read just now; an item is filed on nothing older */
   function judge(id, s, { fresh = false, why = 'wait-over' } = {}) {
-    const k = of(s), t = now(), key = Number(s._userInputAt) || 0, typed = key > t ? 0 : key; let wait = T.waitOf(k.wait, k.says, t, typed);   // (a key typed before this computer's clock was set back: nothing tells when)
+    const k = of(s), t = now(), typed = typedOf(s, t); let wait = T.waitOf(k.wait, k.calls && [...k.calls.values()].some((c) => c.stands) ? null : k.says, t, typed);
     if (fresh) {   // what stands open for this window and is not this wait's goes: the wait before it, one that ended while no hub ran, one that a person opened again after its end
-      const open = itemsOf(`${T.KEY}${id}:`).filter((it) => it.status === 'open'); let mine = wait && !wait.over ? open.find((it) => it.itemKey === T.itemKeyOf(id, wait)) : null;
+      const open = itemsOf(`${T.KEY}${id}:`).filter((it) => it.status === 'open' && !String(it.itemKey).startsWith(CALL(id))); let mine = wait && !wait.over ? open.find((it) => it.itemKey === T.itemKeyOf(id, wait)) : null;
       if (wait && !mine && !k.met) { mine = open.find((it) => T.toldAs(wait, id, it) && (!it.action.cid || it.action.cid === W.heldIdOf(s))); if (mine) wait = T.toldAs(wait, id, mine); }   // (the first reading of this hub: one that lasts is told already)
       k.met = true; k.readAt = t; takeBack(open.filter((it) => it !== mine), why);
     }
@@ -131,13 +138,24 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (due <= t && fresh) { wait.told = file(id, s, wait); if (!wait.told) wait.next = t + waitMs; look(t + waitMs); return; }
     look(due);
   }
+  /** …of the third mode: its calls, each with its own minute and its own item. `fresh` as above · `why`: its program is no more */
+  function judgeCalls(id, s, { fresh = false, why = null } = {}) {
+    const k = of(s), t = now(), typed = typedOf(s, t); k.calls = why ? new Map() : A.callsOf(k.calls || new Map(), ROAD().askedOf(s), k.says, t);
+    const keys = new Set([...k.calls.values()].map((w) => T.itemKeyOf(id, w))); takeBack(itemsOf(CALL(id)).filter((it) => !keys.has(it.itemKey)), why || 'wait-over'); drop(k.look); k.look = null; if (!k.calls.size) return;
+    const names = W.standsAt(s) !== 'checking'; let next = t + waitMs;   // (which conversation its program runs is asked just now: nothing is filed)
+    for (const w of k.calls.values()) {
+      if (w.next > next) w.next = 0; if (fresh && !w.told && names && Math.max(T.dueAt(w, typed, waitMs), w.next || 0) <= t) { w.cid = W.heldIdOf(s); w.told = file(id, s, w); if (!w.told) w.next = t + waitMs; }
+      if (!w.told && names) next = Math.min(next, Math.max(T.dueAt(w, typed, waitMs), w.next || 0)); if (w.loose !== null) next = Math.min(next, w.loose + A.LET_MS);
+    }
+    k.look = timer(() => again(id, s), Math.max(0, next - t));
+  }
 
   // ── the reading: one record, off the loop ──
   async function read(id, s) {
     if (!stands(id, s) || !here(s)) return;
     const k = of(s), prog = await ask(id, () => standing().programNow(id, s)), rec = prog ? await ask(id, () => standing().recordOf(prog.pid)) : null; if (!stands(id, s) || stopped) return;
-    k.says = T.saysOf(rec, prog);
-    if (prog === undefined || (prog && (!rec || rec.unreadable || T.anothers(rec, prog)))) {   // not known now, and no end of a wait either: it is asked again
+    k.says = T.saysOf(rec, prog); const known = !third(s) || ROAD().caughtUp(s); if (known && third(s)) judgeCalls(id, s, { fresh: true, why: prog === null ? 'ended' : null });   // (what a call says stands without the record. THE BOUND: a program that lives and whose lock carries no stamp of its start is «none» here as well, so nobody hears of its calls)
+    if (!known || prog === undefined || (prog && (!rec || rec.unreadable || T.anothers(rec, prog)))) {   // not known now, and no end of a wait either: it is asked again
       askAgain(id, s, k); k.torn++; return;
     }
     k.torn = 0; judge(id, s, { fresh: true, why: prog ? 'wait-over' : 'ended' });
@@ -248,6 +266,8 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (owed && (pushed || m.tries <= THERE_AGAIN_MS.length || all.some(([, s]) => of(s).wait))) askThere(host, THERE_AGAIN_MS[Math.min(m.tries, THERE_AGAIN_MS.length) - 1]);   // (behind a change there is one more look at least: its agent looks for an unknown program by its own pauses. A wait that stands is asked about until it is known again)
     if (silent) askThere(host, SLOW_MS);   // (its record stands, or will, in a folder that nobody watches there)
   }
+  /** …of the third mode: its person is asked something else than before, or nothing any more */
+  function asks(id, s) { const k = of(s); if (!stopped && stands(id, s) && here(s) && !k.asks) k.asks = timer(() => { k.asks = null; again(id, s); }, SETTLE_MS); }
   const moved = (host) => { if (!host || !allOf(host).length) return; askThere(host, THERE_MS); const m = machines.get(host); if (m) m.pushed = true; };
 
   // ── the live list ──
@@ -266,13 +286,14 @@ function create({ activeSessions, standing = () => require('./window-standing.js
       if (!there(s)) continue; known.add(id); const k = of(s), hello = helloOf(s.host);
       if (hello && k.asked !== hello) { k.asked = hello; const m = machines.get(s.host); if (m) m.tries = 0; askThere(s.host, THERE_MS); } else if (k.wait && !k.torn) judge(id, s);   // (new, or its machine is back over another link)
     }
-    for (const [id, s] of activeSessions) { if (!here(s)) continue; known.add(id); const k = of(s); if (!k.seen) { k.seen = true; fresh.push([id, s]); } else if (k.wait && !k.torn) judge(id, s); }
+    for (const [id, s] of activeSessions) { if (!here(s)) continue; known.add(id); const k = of(s); if (!k.seen) { k.seen = true; fresh.push([id, s]); continue; } if (k.calls && k.calls.size) judgeCalls(id, s); if (k.wait && !k.torn) judge(id, s); }
     for (const [id, s] of activeSessions) { if (!tells(s)) continue; known.add(id); const k = of(s); if (!k.seen) { k.seen = true; again(id, s); } else if (k.wait && !k.torn) judge(id, s); }
     if (fresh.length) { strangers.clear(); arm(); inTurn(() => lookAll(fresh)); }
     for (const it of itemsOf(T.KEY)) {   // whose window is gone; or whose window waits no more (a person opened it again after its end)
       const sid = it.action && it.action.sessionId, s = activeSessions.get(sid), k = s && KEPT.get(s); if (it.status !== 'open' || !sid) continue;
       if (!s && listedFor(activeSessions, sid)) continue;   // (a start of the hub has not read it yet: it runs, under its socket's name. The one that is read then finds its item, or ends it)
-      if (!activeSessions.has(sid) ? known.has(sid) || !young : k && k.met && !k.torn && !k.wait) takeBack([it], s ? 'wait-over' : 'ended');
+      const call = !!s && String(it.itemKey).startsWith(CALL(sid)), over = call ? k && k.calls && ![...k.calls.values()].some((w) => T.itemKeyOf(sid, w) === it.itemKey) : k && k.met && !k.torn && !k.wait;
+      if (!activeSessions.has(sid) ? known.has(sid) || !young : over) takeBack([it], s ? 'wait-over' : 'ended');
     }
     for (const id of known) if (!activeSessions.has(id)) known.delete(id);
   }
@@ -284,13 +305,13 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   const saysOf = (s) => { const k = s && KEPT.get(s), h = helperOf(s); return h || (k && k.says && (here(s) || tells(s) || (there(s) && k.link === helloOf(s.host))) ? { is: k.says.is, kind: k.says.kind } : before(s)); };
   /** …of the third mode: one of its helpers asks for a permission. Its program says and writes nothing of it while VibeSpace holds that call: the window's card is the only place where it stands */
   const helperOf = (s) => { const v = s && s.form === 'interactive' ? require('./interactive-road.js').rowOf(s) : null; return v && v.waits && v.waits.kind === 'helper' ? { is: 'waiting', kind: 'permission' } : null; };
-  /** …of the third mode, where there is no record: a page of its program's own stands before its start (which folder it may trust), or it waits by its own word to its terminal. The list says so; an item is made of a record's word alone */
+  /** …of the third mode, where there is no record: a page of its program's own stands before its start (which folder it may trust), or it waits by its own word to its terminal. The list says so, and no item is made of it: that takes a record's word, or a call (judgeCalls) */
   const before = (s) => { const v = s && s.form === 'interactive' ? require('./interactive-road.js').rowOf(s) : null; return v && v.waits ? { is: 'waiting', kind: v.waits.kind === 'permission' ? 'permission' : 'input' } : null; };
   function digest() { let out = ''; for (const [id, s] of activeSessions) { const v = saysOf(s); if (v) out += `${id}:${v.is}:${v.kind || ''},`; } return out; }
-  function stop() { stopped = true; for (const t of [taking, noting, slow, rearm, second && second.timer, late, ...[...machines.values()].map((m) => m.timer)]) drop(t); try { door?.close(); } catch { } for (const s of activeSessions.values()) { const k = KEPT.get(s); if (k) for (const t of [k.timer, k.hears, k.late]) drop(t); } }
-  return { saysOf, hasTold, digest, note, moved, heard, ear, stop, settled: () => chain };
+  function stop() { stopped = true; for (const t of [taking, noting, slow, rearm, second && second.timer, late, ...[...machines.values()].map((m) => m.timer)]) drop(t); try { door?.close(); } catch { } for (const s of activeSessions.values()) { const k = KEPT.get(s); if (k) for (const t of [k.timer, k.hears, k.late, k.asks, k.look]) drop(t); } }
+  return { saysOf, hasTold, digest, note, moved, asks, heard, ear, stop, settled: () => chain };
 }
 
 let one = null;
 const install = (deps) => (one = create(deps));
-module.exports = { create, install, saysOf: (s) => (one ? one.saysOf(s) : null), hasTold: (s) => !!(one && one.hasTold(s)), digest: () => (one ? one.digest() : ''), note: () => { if (one) one.note(); }, moved: (host) => { if (one) one.moved(host); }, ear: (id, s) => (one ? one.ear(id, s) : null), OP, THERE_MS, THERE_EVERY_MS, THERE_AGAIN_MS, WAIT_MS, SETTLE_MS, NOTE_MS, TORN_MS, READ_MS, HEARD_MS, ATTACH_MS, STRANGER_MS, YOUNG_MS, LATER_MS, SLOW_MS, EVERY, START_MS };
+module.exports = { create, install, saysOf: (s) => (one ? one.saysOf(s) : null), hasTold: (s) => !!(one && one.hasTold(s)), digest: () => (one ? one.digest() : ''), note: () => { if (one) one.note(); }, moved: (host) => { if (one) one.moved(host); }, asks: (id, s) => { if (one) one.asks(id, s); }, ear: (id, s) => (one ? one.ear(id, s) : null), OP, THERE_MS, THERE_EVERY_MS, THERE_AGAIN_MS, WAIT_MS, SETTLE_MS, NOTE_MS, TORN_MS, READ_MS, HEARD_MS, ATTACH_MS, STRANGER_MS, YOUNG_MS, LATER_MS, SLOW_MS, EVERY, START_MS };

@@ -185,7 +185,7 @@ eq(CN.filedLine({ origin: 'jobs', jobId: 'j-1', sessionKey: 'jobs', text: 'Appro
   // EVERY registry row's line names its real surface: a chat row = the card here (a group row with no `about`: the tray only), a
   // card: 'inbox-window' row = the For-you window, a chat: false row = the card that answers it (its `on`, required) — and
   // only a row the chat card draws may say «on the card in this conversation»
-  const placed = (r) => typeof r.on === 'string' && (r.onScreen ? /^the screen of this terminal$/ : / in this conversation$/).test(r.on);   // (row B-1c52: a row told by a terminal's own screen is answered there; that terminal has no chat view)
+  const placed = (r) => typeof r.on === 'string' && (r.onScreen ? /^the (?:screen of this terminal|window of this conversation)$/ : / in this conversation$/).test(r.on);   // (row B-1c52: a row told by a terminal's own screen is answered there; that terminal has no chat view)
   const want = (r) => (!r.chat ? 'owner' : r.card === 'inbox-window' ? 'window' : r.scope === 'group' ? 'tray' : 'card');
   const bad = [];
   const surfaceOf = typeof CN.surfaceOf === 'function' ? CN.surfaceOf : () => ({ at: '(no surfaceOf — the line is not read off the row)' });

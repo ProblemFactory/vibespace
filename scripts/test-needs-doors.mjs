@@ -1406,6 +1406,8 @@ if (CL) {
       'reader #10: the tray and the phone sheet draw the parked ask\'s door — the row\'s trailing door (its press is the jump to the conversation) says «Open the conversation and answer»; another row\'s says «Chat»', { parked: attr(hp, 'ut-go', 'data-label'), other: attr(ho, 'ut-go', 'data-label') });
     const hw = html({ ...it, id: 't1', text: 'A terminal waits', action: { type: 'terminal-waits', sessionId: 's1' } });
     ok(attr(hw, 'ut-go', 'data-label') === 'Open the terminal' && attr(hw, 'ut-go', 'aria-label') === 'Open the terminal' && /<button[^>]*data-answer="open"[^>]*>Open the terminal<\/button>/.test(hw), 'row B-1c52: one door, one name: a terminal that waits says «Open the terminal» on its folded row\'s door as on the button of the opened one', { folded: attr(hw, 'ut-go', 'data-label') });
+    const hi = html({ ...it, id: 'i1', text: 'It is waiting to run: ls /etc/hosts', action: { type: 'interactive-ask', sessionId: 's1', call: 7 } });
+    ok(attr(hi, 'ut-go', 'data-label') === 'Open the conversation and answer' && /<button[^>]*data-answer="open"[^>]*>Open the conversation and answer<\/button>/.test(hi) && !/<a\b|data-path/.test(hi), '…and a conversation of the third mode «Open the conversation and answer»; no path in the agent\'s words is made pressable', { folded: attr(hi, 'ut-go', 'data-label') });
     const CSS = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
     ok(/\.ut-go\.ut-go-answer::after \{ white-space: normal;/.test(CSS) && /:has\(> \.ut-go-answer\) > :is\(\.ut-text, \.ut-meta\) \{ margin-right: 104px; \}/.test(CSS), 'reader #10: the longer door wraps inside itself on the phone (never cut), and the row\'s words keep clear of it');
   }

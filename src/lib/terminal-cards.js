@@ -262,18 +262,18 @@ export class TerminalCards {
 
 /** THE FACES OF A TERMINAL WHOSE PROGRAM KEEPS ITS CONVERSATION IN A FILE (src/lib/session-lifecycle.js _wireTerminalWindow): given once it is the window's session */
 export function giveFaces(term, app, backend) {
-  const until = sentTo.get(term.sessionId) || 0; sentTo.delete(term.sessionId);
+  const { until = 0, call } = sentTo.get(term.sessionId) || {}; sentTo.delete(term.sessionId);
   if (capsOf(backend).terminalRecord !== true) return;
-  term.cards = new TerminalCards(term, app); if (keptFace(term.sessionId, term.cards.own) === 'cards' && (!(until > Date.now()) || term.sentToAsk)) term.cards.show('cards'); if (until > Date.now()) term.sentToAsk?.();
+  term.cards = new TerminalCards(term, app); if (keptFace(term.sessionId, term.cards.own) === 'cards' && (!(until > Date.now()) || term.sentToAsk)) term.cards.show('cards'); if (until > Date.now()) term.sentToAsk?.(call);
   app._mobileNav?.updateTitle?.();
 }
 
-const SENT_MS = 60 * 1000, sentTo = new Map();   // a terminal whose window is not here yet → until when it comes as Terminal
+const SENT_MS = 60 * 1000, sentTo = new Map();   // a terminal whose window is not here yet → { until: when it comes as Terminal, call: the ask it was opened for }
 /** THE PERSON IS SENT TO WHAT STANDS ON THE TERMINAL'S OWN SCREEN (a For-you item that is answered there: src/lib/user-todos-actions.js jump, by app.landOnTerminal). Its window shows the terminal: now, or as it comes, where it is
- *  opened by that press or stands on a desktop this page has not laid out yet. It is no choice of a face: what this browser keeps for that terminal stays, and stands again the next time its window is opened */
-export function landOnTerminal(app, id) {
-  let here = false; for (const term of app.sessions.values()) if (term && term.sessionId === id) { here = true; if (term.interactive) term.showAsk(); else term.cards?.show('terminal'); }
-  if (here) sentTo.delete(id); else sentTo.set(id, Date.now() + SENT_MS);
+ *  opened by that press or stands on a desktop this page has not laid out yet. `call` = the number of the ask, null: what stands there has none. It is no choice of a face: what this browser keeps for that terminal stays, and stands again the next time its window is opened */
+export function landOnTerminal(app, id, call = null) {
+  let here = false; for (const term of app.sessions.values()) if (term && term.sessionId === id) { here = true; if (term.interactive) term.sentToAsk(call); else term.cards?.show('terminal'); }
+  if (here) sentTo.delete(id); else sentTo.set(id, { until: Date.now() + SENT_MS, call });
 }
 
 /** the two faces of the window a menu is of (of a group's own menu: the tab on show), or null */

@@ -35,7 +35,7 @@ export function factWords(f, { cards = false } = {}) {
   const words = f.waits && f.waits.words ? hidden(f.waits.words) : '';
   if (cards && f.stage === 'page' && !f.waits) return t('The program has not started yet. It may be asking something: look in the terminal.');
   if (cards && f.stage === 'page') return words ? t('The program asks something before it starts. Answer it in the terminal: “{words}”', { words }) : t('The program asks something before it starts. Answer it in the terminal.');
-  const card = !!f.waits && (f.waits.kind === 'helper' || (f.open || []).some((a) => a.held && !a.agentId)); if (!cards && f.waits && f.waits.kind === 'helper') return t('A subagent asks for your permission. This screen does not show that: the cards do.');
+  const card = !!f.waits && (f.waits.kind === 'helper' || (f.open || []).some((a) => a.held && !a.agentId)); if (!cards && f.waits && f.waits.kind === 'helper') return t('A helper asks for your permission. This screen does not show that: the cards do.');
   if (cards && f.waits && f.waits.own) return words ? t('Claude Code wants this answered on its own screen: “{words}”', { words }) : t('Claude Code wants this answered on its own screen.');
   if (cards && f.waits && !card) return words ? t('It waits for you in the terminal: “{words}”', { words }) : t('It waits for you in the terminal.');
   if (f.calls !== 'none') return !cards || f.waits ? '' : f.again ? hidden(f.again) : f.sent ? '' : runs(f) ? t('Claude is working…') : '';
@@ -78,7 +78,7 @@ export class InteractiveWindow {
   _told(m) {
     const call = callsPerson(this.facts, m), how = this.app.settings?.get('terminal.waitingBlinkBehavior') ?? 'onlyUnfocused'; this.facts = m;
     if (call === false) this._setWaiting(false); else if (call && (how === 'always' || (how === 'onlyUnfocused' && !this.winInfo.element.classList.contains('window-active')))) this._setWaiting(true);
-    this._say(); if (this._sent) { this._sent = false; this.showAsk(); }
+    this._say(); if (this._sent) { const { id } = this._sent; this._sent = null; this.showAsk(id); if (this._came?.over) this._came = null; }   // (its window came with that press and had its keys already)
   }
   /** …on either face: the Cards have the same line in their pane */
   _say() { this._under(); const words = factWords(this.facts); if (this.line.textContent !== words) this.line.textContent = words; this.cards?._paint(); }
@@ -94,8 +94,8 @@ export class InteractiveWindow {
   _under() { this.asks?.told(this.facts); this.box?.told(runs(this.facts), this.facts?.ends, this.facts); }
   /** a file dropped on the window goes in by its path: as a terminal takes it on the screen, as it is into the box */
   drop(e) { const at = droppedPath(e, this.winInfo); if (!at) return; if (this.cards?.face === 'cards' && this.box) this.box.add(at.replace(/\\(.)/g, '$1')); else this.screen.paste(at); }
-  /** the person came for something that waits here, and nothing is known of it yet */
-  sentToAsk() { if (this.facts) this.showAsk(); else this._sent = true; }
+  /** the person came for something that waits here, and nothing is known of it yet. `id` = the number of the ask, null: it has none */
+  sentToAsk(id = null) { if (this.facts) this.showAsk(id); else this._sent = { id }; }
   /** what waited in the program as it ended, told behind the end: the words a chat's end has for it (chat-view.js _sayEndPutBack). `unread` = its file did not answer: said where this window showed that something waited */
   _left(d) {
     if (d.lost && (!d.unread || this._waited)) { showToast(t('The conversation ended, and its queued messages could not be kept for the next time. They stand in this window: copy from it what you still want to send.'), { duration: 9000 }); return; }
@@ -109,8 +109,14 @@ export class InteractiveWindow {
   /** the screen is asked for while it can be seen */
   look() { this.screen.show(!this.hides.size && document.visibilityState !== 'hidden' && this.cards?.face !== 'cards'); }
   setHidden(reason, on) { if (on) this.hides.add(reason); else this.hides.delete(reason); this.cards?.setHidden(reason, on); this.look(); }
-  focus() { if (!keyboardOwned()) (this.cards?.face !== 'cards' ? this.screen : this.app.isTouch || this.winInfo.exited || !this.box ? this.cards : this.box).focus(); this._setWaiting(false, { seen: true }); }
-  showAsk(id) { if (!this.asks && this.cards && (this.facts?.open || []).some((a) => a.held && (id === undefined || a.id === id))) this.cards.show('cards'); if (this.asks?.has(id)) { this.cards?.show('cards'); this.asks.go(id); } else this.cards?.show('terminal'); }
+  /** (somebody who was just sent to an ask finds the keys at its card, not in the box beside it: a jump shows the card and then its window. Where that ask is over by then, what else stands on the program's screen gets none of them) */
+  focus() { const to = this._came, cards = this.cards?.face === 'cards'; this._came = null; if (!keyboardOwned() && !(to && (to.over ? !cards && needs(this.facts) : cards && this.asks?.go(to.id)))) (this.cards?.face !== 'cards' ? this.screen : this.app.isTouch || this.winInfo.exited || !this.box ? this.cards : this.box).focus(); this._setWaiting(false, { seen: true }); }
+  /** to the ask of that number: to its card where one is held, else to the program's own screen (also where our answer to it was not taken), and to that screen for what has no number, whatever card is held beside it.
+   *  AN ASK THAT IS OVER by now turns nothing: what stands there in its place is another one */
+  showAsk(id = null) {
+    const ask = (this.facts?.open || []).find((a) => a.id === id); if (id !== null && !ask && !this.facts?.waits?.own) { this._came = { over: true }; return; }
+    if (!this.asks && this.cards && ask?.held) this.cards.show('cards'); const card = !!ask && !!this.asks?.has(id); this.cards?.show(card ? 'cards' : 'terminal'); this._came = card && this.asks.go(id) ? { id } : null;
+  }
   fit() { /* its size is the program's own, whatever this window's is */ }
   _applyFontSize(px) { this.screen.element.style.setProperty('--ixs-size', `${px}px`); this.cards?.setFontSize(px); }
   setFontFamily(family) { this.screen.element.style.setProperty('--ixs-font', family); }

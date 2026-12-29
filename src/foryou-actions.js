@@ -47,7 +47,7 @@
  *   plainWords (B-1bdf, r7117) true ⇒ the item's words are drawn as PLAIN TEXT on every surface (the tray, the chat card, its band,
  *             the resolved rows, the For-you window) — no path or link in them is ever made pressable (a sign-in notice names a key
  *             file: no press may open it, a slip while a screen is shared is the mistake it guards)
- *   onScreen  true ⇒ what it tells of stands on a terminal's own screen (row B-1c52): no record of its conversation filed it, so a press opens the terminal and lands
+ *   onScreen  true ⇒ what it tells of stands on a terminal's own screen, or in the window of the third mode (row B-1c52): no record of its conversation filed it, so a press opens the terminal and lands
  *             at no record; it is VibeSpace's own reminder, none of the questions that conversation's agent asked; and one that was hidden does not come back (onScreen)
  *   stamp     the decided stamp's words (STAMPS): 'approve' «approved by you · 09:41» (the default) · 'allow' «allowed by you» /
  *             «always allowed by you» (a held ask's Allow once / Always) · 'store' «stored · 09:41» (a paste request) ·
@@ -324,6 +324,11 @@ const ROWS = Object.freeze([
   { type: 'terminal-waits', identity: 'sessionId', producer: 'src/server/terminal-says.js', builtIn: 'src/terminal-says.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'the terminal itself, where the program asks (src/lib/terminal.js): no chat draws it', on: 'the screen of this terminal', kind: 'check', scope: 'conversation', closer: 'hide', onScreen: true,
     buttons: Object.freeze([Object.freeze({ answer: 'open', label: i18nKey('Open the terminal'), title: i18nKey('Open the terminal and answer there'), door: 'jump' })]),
     endWords: Object.freeze({ 'wait-over': i18nKey('it went on'), ended: i18nKey('its program ended') }) },   // (a word of its own: «went-on» is what is said of a window that goes on with another conversation)
+  // …and A CONVERSATION OF THE THIRD MODE, Chat (interactive), whose program calls VibeSpace with what it asks: the item names the question, as a chat's does, in the agent's own words (plain text), and its door leads to that
+  // very ask: its card, where VibeSpace can hand the answer on, else the program's own screen (src/lib/interactive-window.js showAsk)
+  { type: 'interactive-ask', identity: 'sessionId', producer: 'src/server/terminal-says.js', builtIn: 'src/interactive-ask-item.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'the conversation\'s own window (src/lib/interactive-window.js): no chat draws it', on: 'the window of this conversation', kind: 'check', scope: 'conversation', closer: 'hide', onScreen: true, plainWords: true,
+    buttons: Object.freeze([Object.freeze({ answer: 'open', label: i18nKey('Open the conversation and answer'), title: i18nKey('Open the conversation at this question'), door: 'jump' })]),
+    endWords: Object.freeze({ 'wait-over': i18nKey('it went on'), ended: i18nKey('its program ended') }) },
   // ── an app on the desktop ──
   { type: 'desktop-app-notify', identity: null, producer: 'src/server/desktop-app-keeper.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'group' },
   // B-47aa U1: an agent asked the person to type into a shared app window from the vault — its door opens that window's live
@@ -337,7 +342,7 @@ const CARDS = Object.freeze(['row', 'inbox-window', 'none']);
 /** lane ui-needs-a-button (主开发 Q4): a PARKED ASK — the conversation waits on its own card (main-ask / helper-ask). It is a pointer
  *  (`closer: 'hide'`): its door opens the conversation, and its one closer says what stays true («Stop reminding (the conversation
  *  stays paused)» — never «Mark done», which decided nothing and left the conversation paused). */
-const PARKED_ASK_TYPES = Object.freeze(['main-ask', 'helper-ask', 'terminal-waits']);
+const PARKED_ASK_TYPES = Object.freeze(['main-ask', 'helper-ask', 'terminal-waits', 'interactive-ask']);
 const isParkedAsk = (item) => !!(item && item.action && PARKED_ASK_TYPES.includes(item.action.type));
 const CLOSERS = Object.freeze(['hide', 'producer']);   // a row's `closer` (absent = the generic ✓ / ✕ / ↺)
 const ROW_OF = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.type, r])));

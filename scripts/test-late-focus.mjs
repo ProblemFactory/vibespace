@@ -17,6 +17,7 @@
 //      onGlobal, or inside a function CALLED from such a place or registered by name — followed within its file) is through the door,
 //      or NAMED: file by file with its count, and in the window, chat and terminal code by its words with how many times; a new one, a
 //      changed count or a row no call carries is red BY NAME; the door's sites stand by their words; RED CONTROLS plant each kind
+//   …and at the end of §3 A GO-TO WHOSE WINDOW STANDS ON ANOTHER DESKTOP (app.js goToWinId): the keys come as the switch lands
 // The heavy twin: scripts/test-late-focus-chrome.mjs (a real page: a window opened, another clicked while it opens, typed).
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -364,6 +365,19 @@ ok(LF.lateFocus(null, { win: WC, since: 0 }) === false, 'no view: nothing focuse
   ok(JSON.stringify(Object.values(rows)) === JSON.stringify([true, false, false, false, false, true]), 'a form\'s own part after an answer: taken while the person is in the form; kept from it by another open dialog, and by the person\'s act elsewhere since the press', rows);
   ok(KY.lateFocusVerdict([root], null, root) === 'take' && KY.lateFocusVerdict([root], null) === 'keep' && KY.lateFocusVerdict([sure], null, root) === 'keep', 'RED (the asking form not told apart): the form the person works in is in its own way, and its sentence never has the keys');
 }
+// 主开发 r19232 (4) — A GO-TO WHOSE WINDOW STANDS ON ANOTHER DESKTOP: a window that is not shown takes no keys, so they come as the switch lands, by the door
+{
+  const APP = read('src/lib/app.js'), from = APP.indexOf('\n  goToWinId(winId, {'), METHOD = from < 0 ? 'goToWinId() { }' : APP.slice(from + 1, APP.indexOf('\n  }\n', from) + 4);
+  const LANDS = "then(() => { doFlash(); const session = this.sessions.get(win.id); if (session && press) lateFocus(session, { win, since: at }); });\n      return;";
+  const goes = async (text, { desk = 'd1', elsewhere = false, how = undefined } = {}) => {
+    const did = [], win = { id: 'wC', content: contC, _desktopId: 'd2', element: { classList: { add() { }, remove() { } } } }; let land = () => { };
+    const app = { sessions: new Map([['wC', { focus: () => did.push('keys') }]]), wm: { windows: new Map([['wC', win]]), revealWindow: () => did.push('shown') }, desktopManager: { activeDesktopId: desk, switchTo: () => new Promise((r) => { land = r; }) } };
+    new Function('lateFocus', 'startNow', 'setTimeout', `return { ${text} }`)(LF.lateFocus, LF.startNow, () => 0).goToWinId.call(app, 'wC', how); did.push('|');
+    await tick(); if (elsewhere) pressAt(inA); await tick(); land(); await tick(); return did.join(' ');
+  };
+  const g = [await goes(METHOD, { desk: 'd2' }), await goes(METHOD), await goes(METHOD, { elsewhere: true }), await goes(METHOD, { how: { press: false } })], old = METHOD.split(LANDS), red = old.length === 2 ? await goes(old.join('then(doFlash);')) : 'ITS ANCHOR IS GONE';
+  ok(from > 0 && JSON.stringify(g) === JSON.stringify(['shown keys |', '| shown keys', '| shown', '| shown']) && red === 'keys | shown', 'a go-to on this desktop has the keys at once; one to another desktop as the switch lands, but not from a person who has gone on elsewhere, nor where nobody pressed (RED: they were given to a window that is still hidden, and to nobody)', { g, red });
+}
 
 console.log('§4 THE CENSUS: every focus after an await, a timer or a reply in the page\'s code — by file, by words, by count');
 const LATE_CB = new Set(['then', 'finally', 'catch', 'setTimeout', 'requestAnimationFrame', 'queueMicrotask', 'request', 'onGlobal']);
@@ -566,6 +580,7 @@ const SITES = [   // [file, the words, how many, the kind]
   ['src/lib/desktop-app-window.js', '(!first || mayTakeKeys({ win: winInfo, since: openAt }))', 1, 'the app\'s picture on its FIRST connect'],
   ['src/lib/desktop-app-window.js', 'lateFocus(handle, { win: winInfo, since: satAt })', 1, 'a satellite window bound late'],
   ['src/lib/app.js', 'if (session && since !== undefined) lateFocus(session, { win, since });', 1, 'a go-to that lands after an await'],
+  ['src/lib/app.js', 'lateFocus(session, { win, since: at })', 1, 'a go-to whose window stood on another desktop, as the switch lands'],
   ['src/lib/internal-link-ui.js', 'app.goToWinId(w, { since: at })', 1, 'the link door\'s other-desktop go-to'],
   ['src/lib/channel-thread-pane.js', '{ win: { content: pane }, since: openAt }', 1, 'the thread pane\'s composer after its render'],
   ['src/lib/save-over.js', "lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since });", 1, 'the sentence of a form after its Save was refused (rows B-acf4, B-708a)'],

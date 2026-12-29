@@ -13,7 +13,7 @@ const FORM = 'interactive', KIND = 'told', SAID_MS = 60000, AGAIN = 500, ENDS_MS
 const journalOf = (dir, id) => path.join(dir, `${id}.${KIND}`);
 const REAL = new WeakMap();   // a terminal → its own write
 let deps = null;
-/** `dir` = where the wrappers keep their files · `toPages(session, id, frame)` · `patch(session, id, fields)` = into its record, off the loop · `moved()` = the list says something else · `left(session, id)` = the conversation is over: what waited in its program goes back into its box · `words(session, id)` = this hub is not the one that had a person's words in its hands: src/server/interactive-hand.js takeOver · `count(session, act, code)` = a sum of what is pressed · `make` = another maker of the half (a suite) */
+/** `dir` = where the wrappers keep their files · `toPages(session, id, frame)` · `patch(session, id, fields)` = into its record, off the loop · `moved()` = the list says something else · `asks(session, id)` = its person is asked something else than before, or nothing (two asks of one tool are one row of the list) · `left(session, id)` = the conversation is over: what waited in its program goes back into its box · `words(session, id)` = this hub is not the one that had a person's words in its hands: src/server/interactive-hand.js takeOver · `count(session, act, code)` = a sum of what is pressed · `make` = another maker of the half (a suite) */
 function wire(d) { deps = d; }
 /** one more act, or an ask that went to the program's own screen (`deps.count`: src/server/interactive-counts.js) */
 const count = (session, act, code) => { deps?.count?.(session, act, code); };
@@ -33,6 +33,9 @@ function guard(session, id, pty) {
 /** what is known of it, for whoever asks: the facts now, or nothing where it is no such conversation */
 const factsOf = (session) => (session && session._interactive ? F.view(session._interactive.facts, performance.now()) : null);
 const openCalls = (session) => (session && session._interactive ? session._interactive.facts.open : []);
+/** what its person is asked now (src/interactive-facts.js asksNow), beside it the numbers of all calls that are open, and whether it stands at something by its own word · has all been told that its wrapper said before this hub came: until then none of that is known */
+const askedOf = (session) => { const f = session && session._interactive && session._interactive.facts; return f ? { asks: F.asksNow(f), open: f.open.map((o) => o.id), blocked: !f.ended && f.said === 'blocked' } : { asks: [], open: [], blocked: false }; };
+const caughtUp = (session) => { const s = session && session.interactive ? session.interactive.state() : null; return !!s && (!!s.now || s.over); };
 /** the few words of it a list's row carries: never what stands on its screen, never an input. To a credential (an agent's, a job's) that it waits and for which kind: the words name what a person is asked */
 function rowOf(session, { page = true } = {}) { const v = factsOf(session); return v ? { stage: v.stage, waits: v.waits ? { kind: v.waits.kind, ...(page ? { words: v.waits.words } : {}) } : null, calls: v.calls, ...(v.why ? { why: v.why } : {}) } : null; }
 /** which asks of it stand on its own screen alone from now on, and why (src/interactive-told.js): 'question', or 'permission', a plan's too */
@@ -53,7 +56,7 @@ function greet(session, id, send) { const v = factsOf(session); if (v) send(fram
 /** the conversation's own part: its half and its facts, made once and kept over every terminal to its wrapper */
 function own(session, id) {
   if (session._interactive) return session._interactive;
-  const kept = session._interactiveKept || {}, I = session._interactive = { id, facts: F.back(kept.facts, performance.now()), timer: null, said: '', listed: '', kept: '', freed: new Set(), there: 0, off: new Map((Array.isArray(kept.off) ? kept.off : []).filter((x) => x === 'question' || x === 'permission').map((x) => [x, null])), meant: null, waits: new Set(), at: Number(kept.heard) || 0, soon: false, words: (Array.isArray(kept.words) ? kept.words : []).filter((w) => w && Array.isArray(w.texts) && w.texts.every((t) => typeof t === 'string')), wordsKept: '' };
+  const kept = session._interactiveKept || {}, I = session._interactive = { id, facts: F.back(kept.facts, performance.now()), timer: null, said: '', listed: '', asked: '', kept: '', freed: new Set(), there: 0, off: new Map((Array.isArray(kept.off) ? kept.off : []).filter((x) => x === 'question' || x === 'permission').map((x) => [x, null])), meant: null, waits: new Set(), at: Number(kept.heard) || 0, soon: false, words: (Array.isArray(kept.words) ? kept.words : []).filter((w) => w && Array.isArray(w.texts) && w.texts.every((t) => typeof t === 'string')), wordsKept: '' };
   delete session._interactiveKept; I.over = () => { if (!I.facts.ended) F.tell(I.facts, { type: 'exit' }, C, performance.now()); for (const w of [...I.waits]) w(); moved(); };
   /** a held call ended, and nobody pressed anything here: answered on the program's own screen, or its hour was over. A Stop of ours ends it too, and is counted as one */
   const wentThere = (who, call) => { I.there++; count(session, 'terminal', who === 'person' && I.much?.has(call) ? 'too-much' : who); };   // (one that is too much for a card is nobody's choice)
@@ -63,6 +66,7 @@ function own(session, id) {
     clearTimeout(I.timer); I.timer = null; if (I.meant && I.meant.is && I.facts.mode && I.facts.mode !== I.meant.is) I.meant = null; const now = performance.now(), v = F.view(I.facts, now), frame = frameOf(id, v, now, I), said = JSON.stringify({ ...frame, waits: frame.waits && { ...frame.waits, ms: 0 } }), listed = JSON.stringify(rowOf(session));
     if (said !== I.said) { I.said = said; deps.toPages(session, id, frame); }
     if (listed !== I.listed) { I.listed = listed; deps.moved(); }
+    const asked = `${caughtUp(session)}:${F.asksNow(I.facts).map((a) => a.id)}`; if (asked !== I.asked) { I.asked = asked; deps.asks?.(session, id); }
     const s = session.interactive.state(), k = { who: s.who, heard: s.heard, facts: F.keep(I.facts), ...(I.off.size ? { off: [...I.off.keys()] } : {}) }, once = JSON.stringify([k.who, k.off, I.there, ...['form', 'first', 'http', 'listed'].map((x) => k.facts[x])]);
     const words = I.words.map(({ act, texts, key, plan }) => ({ act, texts, key, plan })), way = words.map((w) => w.plan).join();
     if (((once !== I.kept || s.heard - I.at >= AGAIN) && !s.over) || way !== I.wordsKept) { I.kept = once; I.at = s.heard; I.wordsKept = way; deps.patch(session, id, { interactive: words.length ? { ...k, words } : k }); }   // what happens once in a run, and now and then up to where was heard: all the rest a new hub hears again from the journal, from that number on
@@ -93,4 +97,4 @@ const parted = (session) => { if (session.interactive) session.interactive.parte
 /** the conversation is over: what its wrapper said last is told, then it is over for every page. → when that is done */
 function ended(session) { const I = session._interactive; if (!I || !session.interactive) return Promise.resolve(); if (!I.left) { I.left = true; deps.left?.(session, I.id); } return session.interactive.gone().then(I.over, () => { }); }
 
-module.exports = { FORM, KIND, offOf, count, tell, wire, guard, attach, parted, ended, journalOf, factsOf, openCalls, rowOf, greet, until, onWay, arrived, lastOf, isInteractive };
+module.exports = { FORM, KIND, offOf, count, tell, wire, guard, attach, parted, ended, journalOf, factsOf, openCalls, askedOf, caughtUp, rowOf, greet, until, onWay, arrived, lastOf, isInteractive };

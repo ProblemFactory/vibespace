@@ -279,11 +279,19 @@ const ROWS = [
   // row B-1c52: a Claude terminal that has stood at a permission or a question for a minute — ONE item per wait, its only door opens that terminal's window
   { id: 'terminal-waits', surface: 'a terminal that waits for the person — "<name> is waiting for you: its terminal asks for a permission / needs an answer" (Open the terminal in For you; one item per wait, gone when the terminal goes on)',
     doors: [['A', 'src/terminal-says.js', /^terminal-waits$/]],
-    a: [pin('src/server/terminal-says.js', /ut\.add\(key, \{ \.\.\.T\.itemFor\(id, wait, \{ name: s\.name, cid: wait\.cid \}\),/, 'the item\'s words are the two facts the hub holds: the conversation\'s name and the KIND of the wait, by a closed table; what is asked is not known here and is not said')],
+    a: [pin('src/server/terminal-says.js', /ut\.add\(key, \{ \.\.\.\(wait\.ask \? A : T\)\.itemFor\(id, wait, \{ name: s\.name, cid: wait\.cid \}\),/, 'the item\'s words are the two facts the hub holds: the conversation\'s name and the KIND of the wait, by a closed table: what a plain terminal asks is not known here and is not said. A conversation that calls with what it asks (`wait.ask`) is the row interactive-ask below')],
     b: [decl('its only door opens the window: no click executes anything, so nothing is re-checked at execution — the program itself asks there, and takes the person\'s key. The item is resolved by its producer the moment the wait is over')],
     c: [pin('src/foryou-actions.js', /\{ type: 'terminal-waits', identity: 'sessionId', producer: 'src\/server\/terminal-says\.js',/, 'THE registry row: one producer, one identity (the window), one door (a jump)')],
     d: [decl('no agent wrote words here to be read and approved: the item names a conversation and a kind of wait')],
     gate: [['scripts/test-terminal-waits.mjs', 'and the window its press opens']] },
+  // …and a conversation of the third mode, Chat (interactive): the item names what its program asks, by the program's own call
+  { id: 'interactive-ask', surface: 'a conversation of the third mode that waits for the person — "<name> is waiting for your permission to run: <line>" (Open the conversation and answer in For you; one item per wait, gone when it is answered)',
+    doors: [['A', 'src/interactive-ask-item.js', /^interactive-ask$/]],
+    a: [pin('src/interactive-ask-item.js', /H\.inboxItemFor\(\{ toolName: ask\.tool, input \}/, 'the words of the ask are a chat\'s own (src/main-ask.js, src/helper-ask.js): the whole request, or a line that says that a part of it is left out')],
+    b: [decl('its only door opens the window at that ask: no click executes anything here. The answer is pressed on that window\'s card, or typed into the program\'s own screen. The item is resolved by its producer the moment the ask is over')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'interactive-ask', identity: 'sessionId', producer: 'src\/server\/terminal-says\.js',/, 'THE registry row: one producer, one identity (the window), one door (a jump)')],
+    d: [pin('src/main-ask.js', /H\.revealHidden/, 'the agent\'s words are shown whole and plain, a sign that nobody sees by its number')],
+    gate: [['scripts/test-terminal-waits.mjs', 'THE THIRD MODE']] },
   // lane bl-mail (B-8edd): a sign-in that landed while nobody pressed Connect — ONE item per sign-in, its one door opens Connect an account ON that sign-in
   { id: 'channel-connect', surface: 'a landed sign-in nobody connected — "<kind>: signed in as <address> — finish connecting" over when the sign-in runs out (Finish connecting in For you; one item per sign-in, a newer landing of the kind replaces it)',
     doors: [['A', 'src/server/channels-auth.js', /^channel-connect$/]],

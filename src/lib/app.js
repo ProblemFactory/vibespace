@@ -27,7 +27,7 @@ import { createHeldKeeper } from './jobs-held.js';   // B-360d unit 3: the held 
 import { cutWords } from './too-long.js'; // r19123: what an import cut to its bound
 import { openOatDoor } from './oat-door.js';   // B-8703 (r4586): the identity check's door — PURE
 import { heldWordsOf, optionHome, anchorFixedPopup, drawnAnchorRect, api, configureToasts, registerSettingLinks, createPopover, createModalShell, fetchJson, initStateSync, installLongPressContextMenu, frontTruncate, escHtml, showContextMenu, showToast, showConfirmDialog, showInputDialog, applyUiPrefs, uiScale, setInstanceUrl, markTyped, wasTyped, announceModal } from './utils.js';
-import { lateFocus, asksByItself, itselfWord, byAgent } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
+import { lateFocus, startNow, asksByItself, itselfWord, byAgent } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
 import { askTails, withTails, olderList, credentialDoorWords } from './account-tails.js'; // B-ba7d: the accounts list carries no key tail — the person's read lays it on
 import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
@@ -3173,7 +3173,9 @@ class App {
       // while the preview stayed on the stage).
       doFlash();
     } else if (dm && targetWin._desktopId && targetWin._desktopId !== dm.activeDesktopId) {
-      dm.switchTo(targetWin._desktopId).then(doFlash);
+      const at = since ?? startNow();   // a window that is not shown yet takes no keys: it gets them as the switch lands, where the person has not gone on elsewhere, and where somebody pressed at all
+      dm.switchTo(targetWin._desktopId).then(() => { doFlash(); const session = this.sessions.get(win.id); if (session && press) lateFocus(session, { win, since: at }); });
+      return;
     } else {
       doFlash();
     }

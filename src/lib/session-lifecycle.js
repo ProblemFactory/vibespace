@@ -906,7 +906,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
 
   /** a For-you item that is answered on the terminal's own screen: its window shows that, whichever of its two faces stood (row B-1c52) */
-  landOnTerminal(serverId) { landOnTerminal(this, serverId); },
+  landOnTerminal(serverId, call) { landOnTerminal(this, serverId, call); },
 
   _wireTerminalWindow(winInfo, term, sessionId, { killOnClose = true, ephemeral = false, backend = 'claude' } = {}) {
     winInfo._ephemeral = ephemeral;
