@@ -670,7 +670,7 @@ class App {
 
     listenVaultDoor(this); // B-6f65: the vault's door is heard from here on — before /api/home, whatever app.ready waits for
     fetch('/api/home').then(r => {
-      if (r.status === 401) { location.href = '/login'; throw new Error('unauthorized'); }
+      if (r.status === 401 && r.headers.get('X-VibeSpace-Refused') !== 'stranger_name') { location.href = '/login'; throw new Error('unauthorized'); }   // (that one is about the name this page was opened by, no sign-in: src/lib/ws.js asks and says it)
       return r.json();
     }).then(d => {
       document.getElementById('input-cwd').placeholder = d.home;

@@ -2697,6 +2697,7 @@ class StateSync {
   /** r11162 J2: every read of a store (the first start, a step's re-ask, a caller's) is cut here and taken as FAILED — a request
    *  that never settles must never stop the steps nor leave a start «in flight» for the page's life */
   static START_READ_BOUND_MS = 20000;
+  static CARRIED = 'vibespace.typed-while-down';   // sessionStorage: carryTyped
   constructor(wsManager) {
     this.ws = wsManager;
     this.stores = {};    // name → { version, data, listeners, pending, acked, held }
@@ -2716,7 +2717,7 @@ class StateSync {
       // as a restore that meets a new hold does
       if (!connected) { for (const [name, s] of Object.entries(this.stores)) { s.pending.clear(); if (s.restoring) for (const [k, v] of s.restoring) { s.data[k] = v; this._notify(s, k, v); } s.restoring = null; for (const key of [...s.held.keys()]) this._release(name, key); } return; }
       const versions = {}, unread = [];
-      for (const [name, s] of Object.entries(this.stores)) { versions[name] = s.version; if (s.unread) unread.push(name); }
+      for (const [name, s] of Object.entries(this.stores)) { versions[name] = s.version; s.was = null; if (s.unread) unread.push(name); }
       // r3654 3: a store this page holds as UNREAD is named — a hub that reads it again answers with the full snapshot
       if (Object.keys(versions).length) this.ws.send({ type: 'state-resync', versions, ...(unread.length ? { unread } : {}) });
     };
@@ -2736,6 +2737,7 @@ class StateSync {
     // waiting for that ack (the arrival rule's three facts)
     // saw: this page holds the store's data (false while a page that opened during a hold has never read it — r3654 2)
     const s = this.stores[storeName] = { version: 0, data: {}, listeners: new Map(), loaded: null, pending: new Map(), acked: new Map(), held: new Map(), saw: false };
+    if (storeName === 'drafts') this._takeCarried(s);
     s.reload = async () => {   // the store's ONE read — the first start, and a failed start asked again (r11052)
       const again = !!s.again; s.again = false;
       s.reading = true;   // r11162 J2: until this read answers, a set is kept as while unread (never sent over a stored value the page never saw)
@@ -2765,6 +2767,25 @@ class StateSync {
     return s.loaded;
   }
 
+  /** WHAT WAS TYPED WHILE THE CONNECTION WAS DOWN GOES WITH THIS TAB (row B-e978): a page that is left before its socket came back (src/lib/ws.js loads itself anew when the hub refuses its name, or goes to the
+   *  sign-in) holds texts that nobody else has. They wait in the tab's own storage, for a day at most, and the next page of this tab takes them as typed before its first read: joined to what the hub holds, nothing
+   *  of either lost (_joinUnseen), and sent once. A page whose socket is open has sent its texts, and carries none */
+  onLeaving(fn) { (this._leaving || (this._leaving = new Set())).add(fn); return () => this._leaving.delete(fn); }
+  carryTyped() {
+    try { sessionStorage.removeItem(StateSync.CARRIED); } catch { }   // what an earlier leave put there (this page came back to life after it) is this page's own, and older
+    if (this.ws.connected) return;
+    for (const f of this._leaving || []) { try { f(); } catch { } }   // a save that a box still owes is made now
+    const s = this.stores.drafts, typed = {}; if (!s) return;
+    for (const key of new Set([...s.pending.keys(), ...(s.typedWhileUnread ? s.typedWhileUnread.keys() : [])])) typed[key] = s.data[key] === undefined || s.data[key] === '' ? null : s.data[key];
+    try { if (Object.keys(typed).length) sessionStorage.setItem(StateSync.CARRIED, JSON.stringify({ at: Date.now(), typed, was: Object.fromEntries(s.was || []) })); } catch { }
+  }
+  _takeCarried(s) {
+    let c = null; try { c = JSON.parse(sessionStorage.getItem(StateSync.CARRIED) || 'null'); sessionStorage.removeItem(StateSync.CARRIED); } catch { }
+    if (!c || !c.typed || typeof c.typed !== 'object' || !(Math.abs(Date.now() - c.at) < 86400000)) return;
+    s.typedWhileUnread = new Map(Object.entries(c.typed)); s.seenWhileUnread = new Map(Object.entries(c.was || {}));   // (where the hub still holds what that page last had from it, its text is an edit of that one: _applySnapshot `shown`)
+    for (const [key, v] of s.typedWhileUnread) if (v !== null) s.data[key] = v;
+  }
+
   get(storeName, key) { return this.stores[storeName]?.data[key]; }
   getAll(storeName) { return this.stores[storeName]?.data || {}; }
 
@@ -2782,6 +2803,7 @@ class StateSync {
       else this._sayNotKept(storeName, !!(opts && opts.own));   // r11162 J5 / r11221 K4: said at a person's act, by who called
       return;
     }
+    if (this._isText(storeName) && !this.ws.connected && !(s.was && s.was.has(key))) (s.was || (s.was = new Map())).set(key, s.data[key] ?? null);   // carryTyped: what stood there when the connection went
     s.pending.set(key, (s.pending.get(key) || 0) + 1);
     if (s.restoring) s.restoring.delete(key);   // r4106: what the person types now supersedes a restore still in flight
     if (value == null || value === '') {
@@ -3219,6 +3241,7 @@ export function getStateSync() { return _stateSync; }
 
 export async function initStateSync(wsManager) {
   _stateSync = new StateSync(wsManager);
+  window.addEventListener('pagehide', () => _stateSync.carryTyped());
   // lane lg-recovery (r3262 / r3271): a store lifted from TORN bytes says so ONCE, where its damaged bytes are kept and what the
   // person can do — never «restore that copy» (they are the damaged bytes)
   // r3654 4: a change to a structured unit while its store is unread acts for this page only and is NOT kept — said once, by name

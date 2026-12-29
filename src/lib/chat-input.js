@@ -338,6 +338,7 @@ export class ChatInput {
       if (kept !== !!this._putbackKept) { this._putbackKept = kept; if (this._putbackLine) this._putbackLine.classList.toggle('hidden', !kept); }   // r11558 T5: ONE node, shown or hidden — never rebuilt
     };
     this._offUnread = sync && sync.onUnread ? sync.onUnread((store) => { if (store === 'drafts') sayUnread(); }) : null;
+    this._offLeaving = sync && sync.onLeaving ? sync.onLeaving(() => { if (!this._draftTimer) return; clearTimeout(this._draftTimer); this._draftTimer = null; saveDraft('chat', this._sessionId, this._textarea.value); }) : null;   // row B-e978: the page goes while the connection is down (utils.js carryTyped)
     sayUnread();
 
     // Slash command dropdown
@@ -1928,6 +1929,7 @@ export class ChatInput {
       const sync = getStateSync();
       if (sync) sync.off('drafts', 'chat:' + this._sessionId, this._draftSyncHandler);
       if (this._offUnread) { this._offUnread(); this._offUnread = null; }
+      if (this._offLeaving) { this._offLeaving(); this._offLeaving = null; }
     }
   }
 

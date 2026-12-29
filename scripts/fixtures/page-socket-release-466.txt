@@ -1,0 +1,48 @@
+// src/lib/ws.js of 2.369.466, one method word for word: how a page of that release opens its socket, and what it asks when one closes
+  connect() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    this.ws = new WebSocket(`${proto}//${location.host}/ws`);
+    this.ws.onopen = () => {
+      this._noteReopen();   // 主开发 r11400 (a): BEFORE the state notify and the flush — the sends this socket held reach the hub NOW
+      this._connected = true;
+      // Reconnect after an outage → record how long the client was cut off
+      if (this._outageStart) { metric('ws-outage-ms', Date.now() - this._outageStart); this._outageStart = null; }
+      this._notifyState(true);
+      for (const m of this.pending) { this.ws.send(m); this._noteSent(m); } this.pending = [];
+    };
+    this.ws.onmessage = (e) => {
+      let d; try { d = JSON.parse(e.data); } catch { return; }
+      this._unheard = [];   // row B-e351 (r10190 (a)): the hub read what this page sent before it
+      this.rxCount = (this.rxCount || 0) + 1;   // B-8165: the frames this page has handled — a wake asks whether any arrived it had missed
+      // tiny attribution ring for the long-task telemetry (what was being
+      // processed when the main thread stalled) — cheap, 16 entries
+      try { const r = (window.__vsWsRing = window.__vsWsRing || []); r.push(d.type + (d.op ? ':' + d.op : '')); if (r.length > 16) r.shift(); } catch { }
+      // the ATTACH SLAB's cost on the wire (perf lane A: the slab is a text
+      // window, not tail(50)) — frame length + record count, 32 entries; read by
+      // test-chat-paging's first-paint legs and the incident capture
+      // (+ chunk D: whether it carried a slab at all, and how many ops a held resume replayed)
+      if ((d.type === 'attached' || (d.type === 'error' && !isScopedRefusal(d))) && d.sessionId) this._attachInFlight.delete(d.sessionId);   // 主开发 r11186 F4 / r11325 G2: a refusal of one action answers no attach — the opening's own test
+      if (d.type === 'attached') { try { const r = (window.__vsAttachFrames = window.__vsAttachFrames || []); r.push({ sid: d.sessionId, len: e.data.length, n: Array.isArray(d.messages) ? d.messages.length : 0, slab: Array.isArray(d.messages), held: d.slab === 'held', replay: Array.isArray(d.replay) ? d.replay.length : 0, total: d.totalCount || 0, t: Date.now() }); if (r.length > 32) r.shift(); } catch { } }
+      this.heard(d);
+    };
+    this.ws.onclose = (ev) => {
+      this._refusedAt(ev && ev.code);   // row B-e351 (r10190 (a)): a frame the hub closed this socket for is never sent again, and said once
+      // Only notify on a real transition: while the server is down, each failed
+      // 2s retry fires onclose again — without this guard every retry appended
+      // another "Disconnected from server" marker to every chat window.
+      const wasConnected = this._connected;
+      this._connected = false;
+      this._attachInFlight.clear();
+      if (wasConnected) { this._outageStart = Date.now(); this._notifyState(false); }
+      // Auth token revoked/expired? The WS upgrade gets rejected before open —
+      // probe once per close and bounce to the login page instead of retrying
+      // forever against a 401.
+      fetch('/api/home').then(r => { if (r.status === 401) location.href = '/login'; }).catch(() => {});
+      // 2 s + 0–1 s JITTER (2.369.119, the peer-system lesson): every open tab
+      // reconnecting on the same fixed timer hits the server in lockstep after
+      // an outage — 19 windows re-attaching in the same second was the
+      // inc-mtndq0vb storm. Jitter decorrelates the clients; nothing else changes.
+      setTimeout(() => this.connect(), 2000 + Math.floor(Math.random() * 1000));
+    };
+    this.ws.onerror = () => {};
+  }

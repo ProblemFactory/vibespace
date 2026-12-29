@@ -112,7 +112,9 @@ const PD = require(path.join(REPO, 'src/path-dot-segment.js'));
 // row B-e978: the other one — no sign-in, no door's, and a name a website could use
 const noDoor = (r) => ['page', 'login'].includes(D.doorClassOf({ method: r.method, path: r.path, headers: { host: OWN, ...r.headers }, encrypted: r.encrypted }, { enabled: true }).kind);
 const strangers = (r, master) => !r.on && master.next && noDoor(r) && /site\.example|elsewhere\.example/.test(`${r.headers['x-forwarded-host'] || ''} ${r.headers.origin || ''}`);   // the corpus holds these two and names of .test
-const expectOf = (r, master) => (PD.dotSegment(r.path) ? { next: false, status: 400, location: null, body: PD.refusal().body } : strangers(r, master) ? { next: false, status: 403, location: null, body: 'stranger_name' } : master);
+// (…told in the word that the page of an older VibeSpace knows: 401 for its one read of /api/home, and /login leads to the front page)
+const toldSo = (r) => (r.method === 'GET' && r.path === '/login' ? { next: false, status: 302, location: '/', body: null } : { next: false, status: r.method === 'GET' && r.path === '/api/home' ? 401 : 403, location: null, body: 'stranger_name' });
+const expectOf = (r, master) => (PD.dotSegment(r.path) ? { next: false, status: 400, location: null, body: PD.refusal().body } : strangers(r, master) ? toldSo(r) : master);
 const quietly = (f) => { const w = console.warn; console.warn = () => { }; try { return f(); } finally { console.warn = w; } };
 const said = (o) => (o.next ? 'next' : o.status + (o.location ? ' → ' + o.location : ''));
 const tagOf = (r) => `${r.method} ${r.path} ${JSON.stringify(r.headers)}${r.encrypted ? ' tls' : ''} · sign-in ${r.on ? 'on' : 'off'} · ${r.cookie}`;
@@ -130,7 +132,7 @@ function judge(AuthClass, name) {
     const a = quietly(() => through(g.then, r, cookie)), b = quietly(() => through(g.now, r, cookie));
     h.update(tagOf(r) + ' = ' + said(b) + '\n');
     const tally = byBase.get(r.base) || {}; tally[said(b)] = (tally[said(b)] || 0) + 1; byBase.set(r.base, tally);
-    const want = expectOf(r, a); if (want.body === 'stranger_name') strange++; else if (want !== a) dotted++;
+    const want = expectOf(r, a); if (want !== a && strangers(r, a) && !PD.dotSegment(r.path)) strange++; else if (want !== a) dotted++;
     if (JSON.stringify(want) !== JSON.stringify(b)) diff.push({ r, master: want, now: b });
   }
   return { n: CORPUS.length, diff, byBase, digest: h.digest('hex').slice(0, 16), dotted, strange };

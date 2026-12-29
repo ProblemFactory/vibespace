@@ -99,7 +99,7 @@ class Auth {
     this._attempts = new Map(); // ip -> { fails, lockUntil }
     this.sockets = loginSockets.create();   // B-2c22 U1 (L1): the raw upgrade sockets of the page roads, by login digest — every revoke below ends its own
     this._clerk = clerk; // optional ClerkAuth (src/clerk-auth.js)
-    this.ownNames = null; this.port = null; this.nameProven = null;   // row B-e978 (server.js hands both): () => { set, never }, the addresses this VibeSpace was told it has and the ones made at the relay · the port it listens on
+    this.ownNames = null; this.port = null; this.nameProven = null;   // row B-e978 (server.js hands both): () => { set, never, proven }, the addresses this VibeSpace was told it has, the ones made at the relay and the name that proved itself · the port it listens on
     this.published = null; this.onSignInMoved = null;   // 主开发 r19339 (server.js hands both): () => has this VibeSpace a public address (true · 'owed': its removal is not confirmed · false · null: nobody can say) · heard when the sign-in goes on or off here
     // B-9d93 U2 (主开发 r11746): the sign-in table cuts the single-sign-on provider's own cookie names from what the hub forwards for a
     // page WHILE this hub signs in through it — its live state, asked at each cut (a person may turn it on or off while the hub runs).
@@ -787,13 +787,13 @@ class Auth {
   _names() { let o = null; try { o = this.ownNames && this.ownNames(); } catch { } return { machine: os.hostname(), port: this.port, ...(o || {}) }; }
   /** a page opened over https proves the name it was opened by (src/own-names.js provenBy): kept (src/server/instance-url.js nameProven), so it passes from this request on. Asked at the app's own page
    *  alone, spelled as a browser spells it: a proxy in front may leave a webhook's path open to everybody, and reads `//hook/x` or `/%68ook/x` as that path, which here is none. While a sign-in is on only a signed-in
-   *  opening is asked: anybody may knock there by any name. → true: it passes now · false: another name stands (one at a time) · undefined: nothing was proven */
+   *  opening is asked: anybody may knock there by any name. → true: it passes now · false: another name stands (one at a time) · undefined: nothing was proven, or it is not taken now */
   _noteProven(req, signedIn = false) {
     if (typeof this.nameProven !== 'function' || req.method !== 'GET' || req.headers['sec-fetch-mode'] !== 'navigate') return undefined;
     if (req.path !== '/' && req.path !== '/index.html') return undefined;
     try {
-      const n = provenBy({ method: req.method, headers: req.headers }, this._names());
-      return n ? !!this.nameProven(n, { signedIn }) : undefined;
+      const n = provenBy({ method: req.method, headers: req.headers }, this._names()), took = n ? this.nameProven(n, { signedIn }) : null;
+      return took == null ? undefined : !!took;
     } catch { return undefined; }
   }
   /** a request under a stranger's name, said at most five times a minute: never the name itself, which is a stranger's text or a person's own address */
@@ -807,8 +807,8 @@ class Auth {
   /** while nobody signs in here: null, or the name this request came by that may be a website's own ({ from, name }) — said in the journal, and refused by whoever asks */
   strangerName(req) { if (this.enabled) return null; const s = strangerIn(req && req.headers, this._names()); if (s) this._logStranger(req, s); return s; }
 
-  /** such a request answered: the page or the words that say why (src/stranger-page.js) */
-  _answerStranger(req, res, s) { const a = strangerAnswer({ method: req.method, headers: req.headers, stranger: s, port: this.port, secure: !!(req.socket && req.socket.encrypted) }); res.writeHead(a.status, a.headers); res.end(a.body); }
+  /** such a request answered: the page or the words that say why (src/stranger-page.js); the sign-in page, which there is none of now, leads to the front page: that one proves the name, or says why */
+  _answerStranger(req, res, s, path = null) { if (req.method === 'GET' && path === '/login') return res.redirect('/'); const a = strangerAnswer({ method: req.method, headers: req.headers, stranger: s, port: this.port, path, secure: !!(req.socket && req.socket.encrypted) }); res.writeHead(a.status, a.headers); res.end(a.body); }
   /** a private page's own door that requestAuthed refused (src/server/path-mounts.js): true = it was for the name, and it is answered so; false: its own words */
   refuseStranger(req, res) { const s = this.enabled ? null : strangerIn(req && req.headers, this._names()); if (s) this._answerStranger(req, res, s); return !!s; }
 
@@ -843,7 +843,7 @@ class Auth {
       // instance, the login flow — or a page, which the owner's cookie decides below
       const d = doorClassOf({ method: req.method, path: req.path, headers: req.headers, encrypted: !!(req.socket && req.socket.encrypted) }, { enabled: this.enabled, names: this.enabled ? null : this._names() });
       if (d.kind === 'refused') { this._logCrossSite(req, d.verdict); return res.status(403).json({ error: 'cross-site', origin: d.verdict.origin, own: d.verdict.own }); }
-      if (d.kind === 'stranger') { this._logStranger(req, d.stranger); return this._answerStranger(req, res, other ? { ...d.stranger, other } : d.stranger); }
+      if (d.kind === 'stranger') { this._logStranger(req, d.stranger); return this._answerStranger(req, res, other ? { ...d.stranger, other } : d.stranger, req.path); }
       if (PASSES.has(d.kind)) return next();   // a door, the open instance, the login flow
       if (d.kind !== 'page') { console.warn(`[auth] refused a request of a door class nobody named («${String(d.kind).slice(0, 40)}») — the gate fails closed`); return res.status(500).json({ error: 'unclassed', kind: String(d.kind).slice(0, 40) }); }
       { const tok = Auth.cookieToken(req); if (this.checkToken(tok)) { this._noteProven(req, true); this._slideCookie(req, res, tok); return next(); } }

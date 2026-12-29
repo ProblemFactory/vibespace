@@ -60,7 +60,7 @@ class WsManager {
     this.ws.onopen = () => {
       this._noteReopen();   // 主开发 r11400 (a): BEFORE the state notify and the flush — the sends this socket held reach the hub NOW
       this._connected = true;
-      this._everOpened = true; if (this._nameShown) { location.reload(); return; }   // row B-e978: the name passes now, and the hub's words stand where the app was
+      this._everOpened = true; if (this._nameShown) { this._connected = false; location.reload(); return; }   // row B-e978: the name passes now, and the hub's words stand where the app was (not connected for the page: its texts go with the tab, carryTyped)
       // Reconnect after an outage → record how long the client was cut off
       if (this._outageStart) { metric('ws-outage-ms', Date.now() - this._outageStart); this._outageStart = null; }
       this._notifyState(true);
@@ -93,8 +93,8 @@ class WsManager {
       // Auth token revoked/expired? The WS upgrade gets rejected before open —
       // probe once per close and bounce to the login page instead of retrying
       // forever against a 401.
-      // (403, or a socket that never opened: it may be the name this page was opened by, row B-e978)
-      fetch('/api/home').then(r => { if (r.status === 401) location.href = '/login'; else if (r.status === 403 || !this._everOpened) this._askName(r.status === 403); }).catch(() => {});
+      // (the hub's mark, or a socket that never opened: it may be the name this page was opened by, row B-e978. The mark is read before the status: the hub says 401 there too, for a page older than the mark)
+      fetch('/api/home').then(r => { const named = r.headers?.get('X-VibeSpace-Refused') === 'stranger_name'; if (r.status === 401 && !named) location.href = '/login'; else if (named || !this._everOpened) this._askName(named); }).catch(() => {});
       // 2 s + 0–1 s JITTER (2.369.119, the peer-system lesson): every open tab
       // reconnecting on the same fixed timer hits the server in lockstep after
       // an outage — 19 windows re-attaching in the same second was the
@@ -104,7 +104,7 @@ class WsManager {
     this.ws.onerror = () => {};
   }
   get connected() { return this._connected; }
-  /** row B-e978: the page was served and no socket of it ever opened, or the hub refuses its reads now (it was opened before the hub asked for the name, or the sign-in went). Where a proxy in front hides the name this page was opened by, only a press and a socket carry it (their Origin), and with no sign-in on the hub
+  /** row B-e978: the page was served and no socket of it ever opened, or the hub refuses its reads now (the name lapsed, or the sign-in went; a page of an older VibeSpace goes by /login instead: src/stranger-page.js). Where a proxy in front hides the name this page was opened by, only a press and a socket carry it (their Origin), and with no sign-in on the hub
    *  refuses it there. So it is asked once in a way that carries it too; the hub's own page says why and the ways on, and takes this one's place */
   async _askName(refused = false) {
     if (this._nameShown || (this._nameAsked && !refused)) return;
@@ -113,7 +113,7 @@ class WsManager {
       const r = await fetch('/api/home', { method: 'OPTIONS', headers: { Accept: 'text/html' } });
       if (r.status !== 403 || r.headers.get('X-VibeSpace-Refused') !== 'stranger_name') { this._nameAsked = r.ok; return; }   // the hub's own page alone (src/stranger-page.js MARK), never one of a proxy in front
       const said = new DOMParser().parseFromString(await r.text(), 'text/html');
-      if (refused) { if (this.holdsWork && this.holdsWork()) { this._nameAsked = false; return; } location.reload(); return; }   // (words that nobody saved are not thrown away: asked again with the next try) its reads are refused too, so the page itself is: loaded anew it is the hub's own, or, over https, proves its name (src/own-names.js provenBy) and goes on
+      if (refused) { if (this.holdsWork && this.holdsWork()) { this._nameAsked = false; return; } location.reload(); return; }   // (words that nobody saved are not thrown away: asked again with the next try; what stands in a message box goes with this tab: utils.js carryTyped) its reads are refused too, so the page itself is: loaded anew it is the hub's own, or, over https, proves its name (src/own-names.js provenBy) and goes on
       this._nameShown = true; document.body.replaceChildren(...said.body.childNodes); document.body.style.cssText = said.body.style.cssText + ';background:var(--bg-root);color:var(--text-primary);height:auto;overflow:auto';
     } catch { this._nameAsked = false; }   // no answer: asked again with the next try
   }

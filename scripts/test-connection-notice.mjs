@@ -221,7 +221,7 @@ console.log('⑨ the reconnect road is untouched');
 {
   const ws = read('src/lib/ws.js');
   ok('2 s + jitter retry', verdictOf(/setTimeout\(\(\) => this\.connect\(\), 2000 \+ Math\.floor\(Math\.random\(\) \* 1000\)\);/.test(ws)));
-  ok('the 401 bounce', verdictOf(/fetch\('\/api\/home'\)\.then\(r => \{ if \(r\.status === 401\) location\.href = '\/login'; else if \(r\.status === 403 \|\| !this\._everOpened\) this\._askName\(r\.status === 403\); \}\)/.test(ws)));
+  ok('the 401 bounce', verdictOf(/fetch\('\/api\/home'\)\.then\(r => \{ const named = r\.headers\?\.get\('X-VibeSpace-Refused'\) === 'stranger_name'; if \(r\.status === 401 && !named\) location\.href = '\/login'; else if \(named \|\| !this\._everOpened\) this\._askName\(named\); \}\)/.test(ws)));
   ok('one state call per real transition', verdictOf(/if \(wasConnected\) \{ this\._outageStart = Date\.now\(\); this\._notifyState\(false\); \}/.test(ws)));
   ok('_reconnectAttach on every reconnect, the queue for a suspended view', gateOf(/this\._connNotice\.up\(\);\s*\n\s*this\._reconnectAttach\(\);/.test(cvSrc)) && verdictOf(/if \(q && this\._suspended && !this\._readOnly && !this\._disposed\) \{/.test(cvSrc)));
   ok('the lagged re-attach by seq', gateOf(/if \(this\._readOnly \|\| this\._disconnected \|\| this\._disposed\) return;\s*\n\s*this\._reattach\(false\);/.test(cvSrc)) && verdictOf(/attachFrame\.sinceSeq = this\._lastSeq;/.test(cvSrc)));
