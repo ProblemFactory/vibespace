@@ -16,7 +16,6 @@ import { conversationOf, hostOf, hasBox, placeholderBoxes } from './desktop-reco
 import { letItGo, sessionOf as terminalOf } from './desktop-record.js'; // PURE (主开发 r15104 (b)): a row whose own terminal let the conversation go is no row of it
 import { withoutMembers, withMembersBack, chainSyncKey } from './chain-layout.js'; // r2 (inc-mw1ogdno-5jny): a copy that leaves takes its place in its tab group with it; r4: a kept one keeps it
 import { deferKeysOf } from './layout-model.js'; // B-4767: a desktop's deferred records wait in one slot per writer class (PURE)
-import { heightBack } from './late-focus.js'; // 主开发 r19284: a height lent while a person typed here ends with the desktop's turn
 import { noteStamp } from './layout-model.js'; // lane layout-stale-record-sync: the newest server stamp seen per desktop — each write's `base` (PURE)
 import { paintPreviews, warmthDrawn } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the previews' prompt-cache tiers
 
@@ -1391,7 +1390,6 @@ export class DesktopManager {
       // 2. Hide all windows for current desktop
       for (const [, win] of this.app.wm.windows) {
         if (win._desktopId === this._activeId && !win._hiddenByDesktop) {
-          heightBack(win.element);
           this._hideWin(win);
         }
       }

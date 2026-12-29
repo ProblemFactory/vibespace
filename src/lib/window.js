@@ -7,7 +7,7 @@ import { cascadeBox } from './window-min-size.js'; // lane desktop-small: a new 
 const NARROW_TITLE_PX = 440;
 import { fixedWindowPlacement } from './desktop-app-placement.js'; // lane app-window-fit-topleft (B-1f0b): where a window whose app fixed its size stands (PURE)
 import { track } from './telemetry-client.js';
-import { bornByItself, becomesPersons, shownByPress } from './late-focus.js'; // row B-0577: a window nobody opened asks the hub by itself until the person acts in it, or a press shows it
+import { bornByItself, becomesPersons, shownByPress, heightBack } from './late-focus.js'; // row B-0577: a window nobody opened asks the hub by itself until the person acts in it, or a press shows it
 import { t } from './i18n.js';
 import { saysMark } from './terminal-says-view.js'; // row B-1c52: a terminal's own word in its title bar
 import { showWindowContextMenu, sessionForWin, closeKeepsWord, sayClosedKeepsRunning } from './taskbar.js';
@@ -1718,6 +1718,7 @@ class WindowManager {
     if (!win) return;
     if (reasons && Object.prototype.hasOwnProperty.call(reasons, 'desktop')) win._hiddenByDesktop = !!reasons.desktop;
     if (reasons && Object.prototype.hasOwnProperty.call(reasons, 'stage')) win._hiddenByStage = !!reasons.stage;
+    if (win._hiddenByDesktop || win._hiddenByStage) heightBack(win.element);   // 主开发 r19315: a height that was lent while the person typed ends here
     this.syncFrameHiders(win);
   }
 

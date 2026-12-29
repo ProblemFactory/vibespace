@@ -195,19 +195,20 @@ const seenNow = (el) => {
 };
 
 /** THE WINDOW A PERSON IS TYPING IN (主开发 r19159): the caret stands in a field of it that is on show, and what the person did last on this page, a minute ago at most, was done in it → { win, field }, or null.
- *  An embedded page keeps its keys to itself, and nothing the person does in it is stamped here: there the caret alone tells */
+ *  An embedded page keeps its keys to itself, and nothing the person does in it is stamped here: there the caret tells, while this browser window has the keys at all */
 const TYPING_MS = 60e3;
 export function typedWindow(wm) {
   const field = document.activeElement, on = !!field && fieldHoldsKeys({ typing: isTypingField(field), connected: field.isConnected !== false, drawn: typeof field.getClientRects === 'function' ? field.getClientRects().length > 0 : true, visible: seenNow(field) });
   const win = on ? [...wm.windows.values()].find((w) => insideWindow(w, field)) : null; if (!win) return null;
-  const a = lastPersonAct(), here = String(field.tagName).toUpperCase() === 'IFRAME' || (!!a && pageClock() - a.at <= TYPING_MS && actInside(win, a));
+  const a = lastPersonAct(), here = String(field.tagName).toUpperCase() === 'IFRAME' ? typeof document.hasFocus !== 'function' || document.hasFocus() : (!!a && pageClock() - a.at <= TYPING_MS && actInside(win, a));
   return here ? { win, field } : null;
 }
 /** …and the caret is back in that field, where what the page laid took it away and nothing else has it since */
 export function caretBack(field) { const at = document.activeElement; if (field.isConnected !== false && (!at || at === document.body)) field.focus({ preventScroll: true }); }
 
 /** A HEIGHT THAT IS ONLY LENT (主开发 r19159 / r19284). What comes from elsewhere is put behind the window a person types in, on this page alone. Its own height is what every save says of it, or the last save would be
- *  the stack of the other page and of the next reload; the person's own act on it (the front, a drag: window.js gives it a new height) ends the loan by itself, and so does a desktop that is left */
+ *  the stack of the other page and of the next reload; the person's own act on it (the front, a drag: window.js gives it a new height) ends the loan by itself; a window that is hidden (its desktop left, the Stage, moved
+ *  to another desktop: window.js setWindowHidden) stands at its own again when it is shown */
 export const ownHeight = (el) => { const z = parseInt(el.style.zIndex) || 0; return el._lent && el._lent.as === z ? el._lent.z : z; };
 export const lendHeight = (el, as) => { el._lent = { z: ownHeight(el), as }; el.style.zIndex = as; };
 export const heightBack = (el) => { if (el && el._lent) { el.style.zIndex = ownHeight(el); el._lent = null; } };

@@ -8,7 +8,7 @@ import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './w
 import { listOpenActions } from './window-types.js';   // B-b7c3 (a): a recipe no kind on this page replays any more is SAID (its own line: the one above is an anchor suites read whole)
 import { legacyIdFor } from './agent-meta.js';
 import { wordlessTitleOf } from '../record-clear.js'; // PURE: the title a layout RECORD keeps for a window drawn from a record's words (lane-redact verify r7)
-import { chainSyncKey, ratioDiffers, heldRatio, releaseRatio, withoutMembers, restoreVerdict } from './chain-layout.js'; // agent browser P7 (§4.6): the sync key carries the layout; the ratio applies in place (unless a local divider drag holds it — v2 verify r1 ①)
+import { chainSyncKey, ratioDiffers, heldRatio, releaseRatio, withoutMembers, restoreVerdict, displayedPanes } from './chain-layout.js'; // agent browser P7 (§4.6): the sync key carries the layout; the ratio applies in place (unless a local divider drag holds it — v2 verify r1 ①)
 import { writerClass, deferKey, deferKeysOf, releaseNext, noteApplied, recordStamp, behindStamp, noteStamp } from './layout-model.js'; // B-4767: the deferred records — one slot per desktop AND writer class, released in arrival order (PURE)
 import { personDialogOf } from './form-yield.js';
 import { pressedNow, typedWindow, caretBack, lendHeight, ownHeight } from './late-focus.js'; // 主开发 r18941: a window that a person's own press makes is never handed back; r19159: the one a person types in stays in front
@@ -27,8 +27,6 @@ const CLOSE_HOLD_MS = 60000;
 // THE UNSAVED ACT's hold (verify r4 ①): a move / drag / resize witness (`_movedAt` / `_boundsAt`) holds against a record only this
 // long after the act (§6b guard 2's expiry: an idle page holds nothing over the server) — the close hold's and the divider's bound
 const ARRIVAL_MS = 120000; // how long a slow opener of another page's window is waited for (_awaitArrival)
-/** the frame a window stands in (a tab group's is its first member's), and how high that lies */
-const frameOf = (w) => w.content?.closest?.('.window') || w.element, zOf = (w) => { const el = frameOf(w); return parseInt(el?.style?.zIndex) || 0; };
 const ACT_HOLD_MS = 60000;
 // THE ACK (verify r5 ⑤): a save CARRIES an act only once the server says it READ it (`layout-sync-ack {desktopId, sentAt}`),
 // never at the send — a socket that looks open but the server never reads (a restart under it, a wifi drop the browser
@@ -476,8 +474,9 @@ class LayoutManager {
     // has AGREED with yet — the record's chains and that window's entry are older than the act (_heldChainIds)
     const heldChain = new Set(this._heldChainIds(state));
     const chainHeld = (tabs) => Array.isArray(tabs) && tabs.some((id) => heldChain.has(String(id)));
-    const typed = this._typed();   // …read before anything of the record is laid
+    let typed = null;
     try {
+      typed = this._typed();   // …read before anything of the record is laid
       // Grid (a desktop's arrangement)
       const grid = layers.arrangement && layers.arrangement.grid;
       if (grid) {
@@ -782,7 +781,7 @@ class LayoutManager {
       // leaves clients silently diverged — surface it for debugging
       console.error('[layout-sync] _applyRemoteState failed:', err);
     }
-    if (typed) this._typedStays(typed);
+    try { if (typed) this._typedStays(typed); } catch (err) { console.error('[layout-sync] _typedStays failed:', err); }   // (whatever is thrown there, the apply is over)
     // Everything we just changed came from the remote — nothing local is worth
     // re-broadcasting until the user actually touches something. This is the
     // anti-echo gate: delayed capture/notify timers spawned by the apply fire
@@ -1328,7 +1327,7 @@ class LayoutManager {
           const st = this._standing ||= { win: wm.windows.get(wm.activeWindowId) || null, n: 0 }; st.n++;
           came = win; shown = st.win; act = last?.at; setTimeout(() => { handBack(); if (!--st.n && this._standing === st) this._standing = null; }, 0);
         });
-        else this._awaitArrival(String(winId), (win) => { const typed = this._typed(win); if (typed) setTimeout(() => this._typedStays(typed), 0); });
+        else this._awaitArrival(String(winId), () => { const typed = this._typed(); if (typed) setTimeout(() => this._typedStays(typed), 0); });
       } else if (shown) { came = this.app.wm.windows.get(winId); setTimeout(handBack, 0); }
       // Apply position after creation (may be async)
       setTimeout(() => {
@@ -1343,22 +1342,24 @@ class LayoutManager {
     } catch {}
   }
 
-  /** THE WINDOW A PERSON IS TYPING IN STAYS IN FRONT OF WHAT COMES FROM ELSEWHERE (主开发 r19159). On a wide page a window that another device opens takes the front, and one that a person raises there is raised here:
-   *  right where nobody types, but it came to lie over the very box. `_typed`: that window, what stands in front, and what lay above it before (`coming`: the one that is being made now), or null; a phone
-   *  shows one window and has its own road (_createRemoteWindow). `_typedStays`, behind the record or the slow opener: what came lies right behind it, and the caret is back where the page took it away (a
-   *  group that formed around that window moves its content). TOLD TO NOBODY: a record only raises, and two people who type would raise their windows on each other's page for ever. So the front comes back at
-   *  the height it had (`heights`), and what lies lower here is saved at its own (`lendHeight`): the next save says nothing of either (r19284) */
-  _typed(coming = null) {
-    const wm = this.app.wm, typed = this.app.isMobile ? null : typedWindow(wm); if (!typed) return null;
-    return { ...typed, front: wm.activeWindowId, above: new Set(this._above(typed.win).filter((w) => w !== coming)), heights: [typed.win, wm.windows.get(wm.activeWindowId)].filter(Boolean).map((w) => [frameOf(w), zOf(w)]) };
+  /** THE WINDOW A PERSON IS TYPING IN STAYS IN FRONT OF WHAT COMES FROM ELSEWHERE (主开发 r19159, r19315). On a wide page a window that another device opens takes the front, and one that a person raises there is raised here:
+   *  right where nobody types, but it came to lie over the very box. `_typed`, read before: that window, its field, and which window was the active one; nothing else is remembered, for whatever stood before is
+   *  not true any more behind a record. A phone shows one window and has its own road (_createRemoteWindow). `_typedStays`, behind the record or the slow opener, reads what stands THEN: where another window is the
+   *  active one now, the one typed in takes the front, in its tab group too (a host whose pane went out of show is only raised by focusWindow, so its tab is chosen here); its frame gets the height back that the
+   *  record left it; and every other frame on show that stands as high or higher is lent the height right below it. Whoever wants another window over the box presses that one, and the loan ends.
+   *  TOLD TO NOBODY: a record only raises, and two people who type would raise their windows on each other's page for ever. So the front costs no height, and what lies lower here is saved at its own (`lendHeight`) */
+  _typed() {
+    const wm = this.app.wm, typed = this.app.isMobile ? null : typedWindow(wm); return typed && { ...typed, active: wm.windows.get(wm.activeWindowId) || null };
   }
-  _typedStays({ win, field, front, above, heights }) {
-    const wm = this.app.wm; if (wm.windows.get(win.id) !== win || win.isMinimized || win._hiddenByDesktop) return;
-    if (wm.activeWindowId !== front && wm.windows.has(front)) { wm.focusWindow(front); for (const [el, z] of heights) if ((parseInt(el.style.zIndex) || 0) > z) el.style.zIndex = z; }
-    for (const w of this._above(win)) if (!above.has(w)) lendHeight(frameOf(w), zOf(win) - 1);
+  _typedStays({ win, field, active }) {
+    const wm = this.app.wm, hostOf = (w) => (w._tabChain && wm.windows.get(w._tabChain.tabs[0])) || w, onShow = (w) => !w.isMinimized && !w._hiddenByDesktop && !w._hiddenByStage, zOf = (w) => parseInt(w.element.style.zIndex) || 0;
+    const frame = hostOf(win), z = zOf(frame), chain = win._tabChain; if (wm.windows.get(win.id) !== win || !onShow(frame)) return;
+    if ((wm.windows.get(wm.activeWindowId) || null) !== active) wm.focusWindow(win.id);
+    if (chain && !displayedPanes(chain).includes(win.id)) wm.switchTab(chain, chain.tabs.indexOf(win.id), { follow: false });
+    if (zOf(frame) > z) frame.element.style.zIndex = z;
+    for (const w of wm.windows.values()) if (hostOf(w) === w && w !== frame && onShow(w) && zOf(w) >= z) lendHeight(w.element, z - 1);
     caretBack(field);
   }
-  _above(win) { return [...this.app.wm.windows.values()].filter((w) => frameOf(w) !== frameOf(win) && zOf(w) > zOf(win)); }
 
   /** `then(win)` once the slow opener of the window `id` has made it: until a record drops its row, or for ARRIVAL_MS. A window made under that id later is another act's */
   _awaitArrival(id, then) { const e = { then, desk: this.app.desktopManager?.activeDesktopId || null }; (this._arriving ||= new Map()).set(id, e); setTimeout(() => { if (this._arriving.get(id) === e) this._arriving.delete(id); }, ARRIVAL_MS); }
