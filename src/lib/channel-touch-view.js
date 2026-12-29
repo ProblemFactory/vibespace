@@ -70,8 +70,8 @@ const REFETCH_MS = 250;
 const FONT = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing'], widths = new Map(), WIDTHS_MOST = 4000;
 let faces = 0;
 try { document.fonts.addEventListener('loadingdone', () => { faces++; widths.clear(); }); } catch { /* no page, or one that does not say */ }
-/** a name's font, with the zoom of its box where the browser says that (a chip that is folded away has none of its own): read off the styles, nothing is laid out for it */
-const fontOf = (name, box) => { const s = getComputedStyle(name); return [...FONT.map((p) => s[p]), box.currentCSSZoom ?? '', faces].join('|'); };
+/** a name's font, with the zoom of its box where the browser says that (a chip that is folded away has none of its own) and the browser's own (it may round each letter to the pixels of the screen): read off the styles, nothing is laid out for it */
+const fontOf = (name, box) => { const s = getComputedStyle(name); return [...FONT.map((p) => s[p]), box.currentCSSZoom ?? '', globalThis.devicePixelRatio ?? '', faces].join('|'); };
 const clock = (at) => { const d = new Date(Number(at) || 0); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 /** The ONE way a touched conversation is opened (the card row, the chip's menu). The verdict is PURE
@@ -387,8 +387,14 @@ export function createChannelTouchView(view) {
   const isStrip = (box) => { const card = box.closest('.chat-msg'); return !!card && card.classList.contains('chat-channel-compact') && box.dataset.expanded !== '1'; };
   /** WHAT A FIT FOLLOWS FROM, the line's width apart (the observer tells that): the names as they are cut, what each chip is, their font and zoom, the words of the fold. Nothing is laid out for it */
   const fitKey = (chips, cuts, rows) => JSON.stringify([chips.map((c) => [c.className, cuts.get(c)]), t('+{n} more', { n: rows.length - 1 })]);
-  /** the strips of a view that nobody sees, fitted as it is shown, before its first picture (ChatView._askOwedChips) */
-  const owed = new Set(), payFits = () => { const due = [...owed]; owed.clear(); for (const b of due) if (b.isConnected) fitStrip(b); };
+  /** the room in the line that a box stands in, its padding apart; 0: not laid out */
+  const roomOf = (line) => { if (!line) return 0; const s = getComputedStyle(line); return Math.max(0, line.clientWidth - (parseFloat(s.paddingLeft) || 0) - (parseFloat(s.paddingRight) || 0)); };
+  /** the strips of a view that nobody sees, fitted as it is shown, before its first picture (ChatView._askOwedChips). A window may be shown in the very act that makes it narrower, and the observer tells a width behind that
+   *  picture: so the widths are looked at here, all of them before the first strip is written (the page is laid out once for it), and a fit of another width is forgotten */
+  const owed = new Set(), payFits = () => {
+    const due = [...owed].filter((b) => b.isConnected), of = (b) => { const f = b._fit, w = f ? b.clientWidth : 0; return !!w && (Math.abs(f.w - w) > 1 || Math.abs(f.line - roomOf(b.parentElement)) > 1); }, other = due.filter(of);
+    owed.clear(); for (const b of other) b._fit = null; for (const b of due) fitStrip(b);
+  };
   /**
    * A STRIP NEVER SQUEEZES A CHIP UNREADABLE (lane touch-chip-cause — the owner's screenshot: «+14 more» pressed, ten
    * chips squeezed to «Lar…» / «Gm…» on one line). While the card is COMPACT (a closed run's one line) and the box is
@@ -434,9 +440,7 @@ export function createChannelTouchView(view) {
     const tight0 = chips.length ? minOf(chips[0], 'tight') : 0;
     const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
     const moreW = more ? Math.ceil(more.getBoundingClientRect().width / z) : 0;
-    const line = box.parentElement;
-    const ls = line ? getComputedStyle(line) : null;
-    const lineW = line ? Math.max(0, line.clientWidth - (parseFloat(ls.paddingLeft) || 0) - (parseFloat(ls.paddingRight) || 0)) : 0;
+    const lineW = roomOf(box.parentElement);
     const tail = rows.length > 1 ? gap + moreW : 0;
     // ── written: each chip's room
     away();
@@ -477,7 +481,7 @@ export function createChannelTouchView(view) {
     const line = box.parentElement; if (!ro || watched.get(box) === line) return;
     letBox(box); watched.set(box, line); ro.observe(box); if (line) { boxIn.set(line, box); ro.observe(line); }
   }
-  function letBox(box) { const line = watched.get(box); if (!watched.delete(box)) return; ro.unobserve(box); if (line) { boxIn.delete(line); ro.unobserve(line); } }
+  function letBox(box) { const line = watched.get(box); if (!watched.delete(box)) return; ro.unobserve(box); if (line && boxIn.get(line) === box) { boxIn.delete(line); ro.unobserve(line); } }
   function sweepBoxes() { if (ro) for (const b of [...watched.keys()]) if (!b.isConnected) { letBox(b); fitDue.delete(b); owed.delete(b); } }
   function turnAt() { return Math.max(st.turnAtServer, st.turnAtLocal); }
   function updateChip() {

@@ -1469,6 +1469,11 @@ for (const pct of [100, 125]) {
     out.settled = await during(async () => { await pics(); });
     cv.setHidden('desktop', true); const door = cv._chipRead; cv._chipRead = undefined; out.redAway = await during(() => { tv.onTouch({ sessionId: cv.sessionId, touches: [one(2, 'Another room')] }); }); cv._chipRead = door; delete cv._chipRead; cv.setHidden('desktop', false);   // RED CONTROL: a hidden view that owes nothing
     const win = [...window.app.wm.windows.values()].find((x) => x.element && x.element.contains(T.list)); if (win.isMaximized) window.app.wm.toggleMaximize(win.id); await wait(500); out.narrow = { ...(await during(async () => { win.element.style.width = '430px'; })), ...shape() };   // the width is news
+    // …shown in the very act that makes its window narrower: the observer speaks behind that picture. «blind», the RED CONTROL: nobody looks at the widths as it is shown
+    const late = async (blind) => { win.element.style.width = '900px'; await wait(500); const wide = shape(); cv.setHidden('desktop', true); await during(messages);   // (its chips are the same: what it was fitted by says so too, all but the width)
+      const old = Object.getOwnPropertyDescriptor(P, 'clientWidth'), was = new Map([box(), box().parentElement].map((e) => [e, e.clientWidth])); win.element.style.width = '430px'; if (blind) Object.defineProperty(P, 'clientWidth', { configurable: true, get() { return was.get(this) ?? old.get.call(this); } });
+      cv.setHidden('desktop', false); if (blind) Object.defineProperty(P, 'clientWidth', old); const got = { wide: wide && wide.n, ...shape() }; await wait(400); await pics(); return { ...got, settled: shape() }; };
+    out.late = await late(); out.blind = await late(true);
     out.dragged = await T.drag(win, 420, 260);
     P.getBoundingClientRect = rect; P.getClientRects = rects; Object.defineProperty(P, 'clientWidth', w); return out;
   })()`);
@@ -1477,6 +1482,8 @@ for (const pct of [100, 125]) {
   check(`r19458${at}: a chat that nobody sees measures nothing when a new conversation is touched, and owes the fit (RED CONTROL, a view that owes nothing: ${F?.redAway?.all} reads)`, F?.away?.all === 0 && gateOf(F.owes) && F.redAway.all > 0, JSON.stringify({ away: F?.away, owes: F?.owes, red: F?.redAway }));
   check(`r19458${at}: …it is fitted as it is shown, before its first picture: every chip readable, inside, the new one counted; and then it stands`, gateOf(F?.shown?.fitted) && F.shown.reads > 0 && F.shown.total === 18 && F.shown.readable === F.shown.n && gateOf(F.shown.inside) && F.settled.all === 0, JSON.stringify({ shown: F?.shown, settled: F?.settled }));
   check(`r19458${at}: a narrower window is news: the strip is fitted to it`, F?.narrow?.all > 0 && F.narrow.readable === F.narrow.n && gateOf(F.narrow.inside) && F.narrow.n <= F.before.n, JSON.stringify({ before: F?.before, narrow: F?.narrow }));
+  check(`r19525${at}: a chat that is shown in the act that makes its window narrower stands fitted in its first picture (${F?.late?.wide} chips before, ${F?.late?.n} now)`, F?.late?.wide > F?.late?.n && gateOf(F.late.inside) && F.late.readable === F.late.n && F.late.settled.n === F.late.n, JSON.stringify(F?.late));
+  check(`r19525${at} RED CONTROL: with nobody looking at the widths then, its first picture has the ${F?.blind?.n} chips of the wide window, and the next one is right`, F?.blind?.n > F?.blind?.settled?.n && !F.blind.inside && gateOf(F.blind.settled.inside), JSON.stringify(F?.blind));
   check(`r19458${at}: …and dragged on until one chip hardly has room, the fold's control is whole (the box is ${F?.dragged?.boxW} px)`, F?.dragged?.n === 1 && gateOf(F.dragged.inside) && gateOf(F.dragged.moreWhole) && F.dragged.over <= 1, JSON.stringify(F?.dragged));
 }
 await evaljs(`localStorage.removeItem('vibespace.uiScale'); true`);
