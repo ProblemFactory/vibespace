@@ -130,7 +130,7 @@ const mkBridge = (D) => D.create({ auth: { requestAuthed: () => true }, log: qui
 let bridge = mkBridge(DS);
 // ⑧'s copy: the relay with the remembered sign-in never handed over
 const relaySrc = fs.readFileSync(path.join(REPO, 'src/server/stream-relay-rfb.js'), 'utf8');
-const HAND = '  return (a) => bridgeRfb(a.ws, a.id, a.port, a.viewerId, a.req, a.signIn || null);\n';
+const HAND = '  return (a) => bridgeRfb(a.ws, a.id, a.at, a.viewerId, a.req, a.signIn || null);\n';
 const blindRelay = MUT.write('src/server/stream-relay-rfb.js', editAnchor(relaySrc, HAND, HAND.replace('a.signIn || null', 'null'), "src/server/stream-relay-rfb.js"), 'blind');
 const blindRegs = MUT.write('src/server/stream-relays.js', fs.readFileSync(path.join(REPO, 'src/server/stream-relays.js'), 'utf8').replace("require('./stream-relay-rfb.js')", `require(${JSON.stringify(blindRelay)})`), 'blind');
 const DSblind = MUT.load('src/server/desktop-stream.js', fs.readFileSync(path.join(REPO, 'src/server/desktop-stream.js'), 'utf8').replace("require('./stream-relays.js')", `require(${JSON.stringify(blindRegs)})`), 'blind');

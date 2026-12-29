@@ -82,7 +82,7 @@ console.log('§3 the daemon wiring (three-touch rule) and the SHARED tier');
 console.log('§8 the relays connect live (source pins)');
 {
   const src = read('src/server/stream-relay-rfb.js') + read('src/server/stream-relay-xpra.js'); // F-B4: the upstream connects live in the relays
-  ok((src.match(/net\.connect\(port, '127\.0\.0\.1'\)/g) || []).length === 1 && (src.match(/new WebSocketClient\(`ws:\/\/127\.0\.0\.1:\$\{port\}\/`/g) || []).length === 1, 'the two upstream connects are unchanged — they take the endpoint\'s port (the protocol is end to end: seats, backpressure, pings, closes untouched)');
+  ok((src.match(/net\.connect\(PA\.netOf\(at\)\)/g) || []).length === 1 && (src.match(/new WebSocketClient\(PA\.wsUrlOf\(at\), /g) || []).length === 1 && !/127\.0\.0\.1:\$\{/.test(src), 'the two upstream connects take the endpoint\'s address, a file or a port, in the one spelling of src/sock-path.js (the protocol is end to end: seats, backpressure, pings, closes untouched)');
 }
 
 console.log('§bdisp the hub keeper hands launchDisplay out (source pin)');

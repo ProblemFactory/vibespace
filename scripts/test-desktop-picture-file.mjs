@@ -86,6 +86,8 @@ const install = (mod, dataDir, backends, extra = {}) => mod.install({ dataDir, e
 const world = (backends, extra, mod = DS) => { const dataDir = path.join(root, `w${++worlds}`); return Object.assign(install(mod, dataDir, backends, extra), { dataDir }); };
 const settled = (ds, id) => until(() => { const r = ds.get(id); return r && r.state !== 'launching' ? r : null; });
 const recOf = (ds, id) => ds._store().apps[id];
+/** this life of the hub is over: what its keeper still holds of a scene's children must not act on their ends any more */
+const dies = (ds) => { const apps = ds._store().apps; for (const id of Object.keys(apps)) delete apps[id]; };
 const pidsOf = (rec) => D.sessionCensus(Object.values(rec.pids).filter(Boolean), { fresh: true });
 const folder = path.join(root, `vs-pic-${process.getuid()}`);
 
@@ -138,6 +140,7 @@ try {
   ok(asked.ports === n1, 'in none of the three was a port looked for');
 
   console.log('④ the next life of the hub');
+  dies(b);
   const b2 = install(DS, b.dataDir, IS); await b2.adoptAll();
   const af = b2.get(bf.id), live = recOf(b2, next.id);
   ok(af.state === 'ready' && !!af.adoptedAt && recOf(b2, bf.id).sock === bf.sock && live.state === 'ready' && live.port > 0 && !!live.adoptedAt, 'the one at a file and the one on a port are both adopted, each where it listens', { file: af.state, err: af.lastError, port: live.state, perr: live.lastError });
@@ -152,6 +155,7 @@ try {
     const r = await op(w, {}); how = {};
     const file = path.join(w.dataDir, DS.STORE_FILE), disk = JSON.parse(fs.readFileSync(file, 'utf8')); delete disk.apps[r.id].picturePort; fs.writeFileSync(file, JSON.stringify(disk));
     const was = { app: r.pids.app, x: r.pids.x, server: r.pids.server, port: r.port };
+    dies(w);
     if (before) before();
     const n = install(mod, w.dataDir, backends, move ? { movePictures: true } : {}); await n.adoptAll();
     return { n, id: r.id, was, seen, rec: () => recOf(n, r.id) };
@@ -159,10 +163,10 @@ try {
   const m1 = await older(), r1 = m1.rec();
   await until(() => r1.sock && !D.pidAlive(m1.was.server));
   ok(r1.state === 'ready' && r1.sock === path.join(folder, `${m1.id}.sock`) && r1.port === null && r1.pids.server !== m1.was.server && D.listenerHeldBy(r1.sock, [r1.pids.server]) === r1.pids.server, 'moved: the record names the file and the new server, which holds it', { sock: r1.sock, port: r1.port, pids: r1.pids, was: m1.was });
-  ok(D.pidAlive(m1.was.app) && D.pidAlive(m1.was.x) && r1.pids.app === m1.was.app && r1.pids.x === m1.was.x && !D.pidAlive(m1.was.server) && listensOf(pidsOf(r1)).tcp.length === 0, 'the app and its display went on, the old server is gone, and no port is left');
+  ok(D.pidAlive(m1.was.app) && D.pidAlive(m1.was.x) && r1.pids.app === m1.was.app && r1.pids.x === m1.was.x && !D.pidAlive(m1.was.server) && listensOf(pidsOf(r1)).tcp.length === 0, 'the app and its display went on, the old server is gone, and no port is left', { app: D.pidAlive(m1.was.app), x: D.pidAlive(m1.was.x), old: D.pidAlive(m1.was.server), pids: r1.pids, was: m1.was, listens: listensOf(pidsOf(r1)) });
   const atEnd = fs.existsSync(m1.seen) ? JSON.parse(fs.readFileSync(m1.seen, 'utf8')).apps[m1.id] : null;
   ok(!!atEnd && atEnd.sock === r1.sock && atEnd.port === null && atEnd.pids.server === r1.pids.server, 'as the old server was asked to end, the record ON DISK named the new one already: a hub that dies in between loses no picture', atEnd && { sock: atEnd.sock, port: atEnd.port });
-  process.kill(r1.pids.server, 'SIGKILL');
+  endKnown(idOf(r1.pids.server), 'the moved server', 'SIGKILL');
   ok((await until(() => r1.state !== 'ready')) === true && verdictOf(/^picture server exited/.test(r1.lastError || '')), 'the moved server is watched like any other: its end is the app\'s failure, by name', { state: r1.state, err: r1.lastError });
   const m2 = await older({ before: () => { how = { at: 'nowhere' }; } }), r2 = m2.rec();
   await until(() => said.some((l) => l.includes(`${m2.id}: its picture stays on 127.0.0.1:${m2.was.port}`))); how = {};
@@ -173,7 +177,7 @@ try {
   for (const w of [m3, m4]) await w.n.stop(w.id, { why: 'user' });
   const m5 = await older(); const stopped = m5.n.stop(m5.id, { why: 'user' }); await stopped;   // pressed while the move is on its way
   ok(m5.rec().state === 'exited' && (await until(() => !born.some((x) => x && D.sameProcess(x.pid, x.starttime) && D.environHas(x.pid, `${DS.SESSION_ENV}=${m5.id}`)))) === true, 'a Stop in the middle of a move: no server of either kind is left');
-  const early = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), "    const w = await display.waitForListen(rec.probe || 'rfb', pf.path,", "    process.kill(old.pid, 'SIGTERM');\n    const w = await display.waitForListen(rec.probe || 'rfb', pf.path,", 'src/desktop-serve.js'), 'early');
+  const early = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), "    const w = await display.waitForListen(rec.probe || 'rfb', pf.path,", "    await signalVerified(rec, 'the old one first', [old.pid], null);\n    const w = await display.waitForListen(rec.probe || 'rfb', pf.path,", 'src/desktop-serve.js'), 'early');
   const m6 = await older({ mod: early }); await until(() => m6.rec().sock);
   const tooSoon = fs.existsSync(m6.seen) ? JSON.parse(fs.readFileSync(m6.seen, 'utf8')).apps[m6.id] : null;
   ok(!!tooSoon && !tooSoon.sock && tooSoon.port === m6.was.port, 'CONTROL: with the old server ended first, the record on disk still names the port nobody holds any more', tooSoon && { sock: tooSoon.sock, port: tooSoon.port });
