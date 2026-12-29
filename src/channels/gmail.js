@@ -78,7 +78,7 @@
  * the census reads code.
  */
 const { makeRecord, makeConversation, draftStateOf, MAX_TEXT, MAX_ATTACHMENTS } = require('../channel-record.js');
-const { ChannelError, notConnectedError, vaultLockedWhy, retryAfterSeconds, sentSecrets, withoutSent } = require('./index.js');
+const { ChannelError, notConnectedError, vaultLockedWhy, holdsNone, retryAfterSeconds, sentSecrets, withoutSent } = require('./index.js');
 const { budgetOf, paceOf } = require('../channel-settings.js');   // B-df40 part 3: the budget + pace rows are DECLARED there (the schema row, the engine bound and this caps all read it)
 const MANIFEST = require('./gmail/manifest.js');   // lane dc-channels-manifest: this vendor's declarations (PURE) — its settings table, integration row, option rows
 const { namelessSentence, looksLikeEmail } = require('../channel-identity.js');   // verify r6: a consent must name its account; r7: an address by the ONE rule
@@ -1299,7 +1299,7 @@ function create(record = {}, deps = {}) {
   function readToken() {
     if (!tokens) return { token: null, why: 'no token store was handed to this adapter' };
     const t = tokens.read();
-    if (!t || !t.token) { unsaved = null; return { token: null, why: (t && t.why) || 'never-authenticated' }; }
+    if (!t || !t.token) { if (holdsNone(t && t.why)) unsaved = null; return { token: null, why: (t && t.why) || 'never-authenticated' }; }
     // verify r5: a refreshed token the store could not persist stands in for the one it superseded (the vendor's
     // answer is the truth, the store a cache that lagged) — until the store holds anything else (cleared, re-authorized)
     if (unsaved) { if (String(t.token.refresh_token || '') === unsaved.supersedes) return { token: unsaved.token, why: null }; unsaved = null; }
@@ -1397,7 +1397,7 @@ function create(record = {}, deps = {}) {
         // never held, the vendor was asked on every pass, the account read «connected»): the stamp is written from the token
         // WITHOUT a former refusal's client fields — they come back only when THIS refusal is client-caused
         const plainOf = (t) => { const { refusedCause: _cause, refusedClient: _client, ...rest } = t; return rest; };
-        if (cur && String(cur.refresh_token || '') === String(token.refresh_token || '')) await tokens.write({ ...plainOf(cur), invalidGrantAt: now(), ...(e.detail && e.detail.cause === 'client-changed' ? { refusedCause: 'client-changed', refusedClient: String(use.clientId || (use.minted && use.minted.id) || '') } : {}) }, { expiresAt: null, scopes: cur.scopes || [], user: cur.email || null, supersedes: String(cur.refresh_token || '') });
+        if (cur && String(cur.refresh_token || '') === String(token.refresh_token || '')) try { await tokens.write({ ...plainOf(cur), invalidGrantAt: now(), ...(e.detail && e.detail.cause === 'client-changed' ? { refusedCause: 'client-changed', refusedClient: String(use.clientId || (use.minted && use.minted.id) || '') } : {}) }, { expiresAt: null, scopes: cur.scopes || [], user: cur.email || null, supersedes: String(cur.refresh_token || '') }); } catch { }   // the refusal is said whatever becomes of its mark (its key file does not say: the mark is made at the next one)
       }
       throw e;
     }
@@ -1418,7 +1418,8 @@ function create(record = {}, deps = {}) {
     // late write — measured before: 25 of 50 trials reverted a re-authorize to the old refresh token, a disconnected
     // account reconnected itself, a client-switch rebind ended with the OLD client's token on the record (⇒ the next
     // refresh `invalid_grant`, the owner's fresh consent undone). Superseded ⇒ the caller re-reads the store.
-    const cur = readToken().token;
+    const { token: cur, why: curWhy } = readToken();
+    if (!cur && !holdsNone(curWhy)) { unsaved = { token: next, supersedes: String(token.refresh_token || '') }; throw notConnectedError('Gmail', curWhy); }   // round 973: it does not open now (a locked vault, a key file that is gone): held, and written at the first read that opens it
     if (!cur) throw new ChannelError('auth-expired', 'Gmail was disconnected while its token was refreshed — the refreshed token was discarded, the request was not sent', { retryable: false, detail: { tokenDropped: true } });
     if (String(cur.refresh_token || '') !== String(token.refresh_token || '')) return null;
     const w = await persistToken(next, String(token.refresh_token || ''));   // verify r6: the door's compare-and-swap — superseded at apply time ⇒ nothing written, the caller re-reads

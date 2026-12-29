@@ -898,8 +898,9 @@ console.log('⑫ verify r5: refresh races + the identity door');
     const r2 = await e.reauthorize('gmail', { credentialKey: 'cluster:channels' }); await land(r2.flow, 'c-intruder');
     const rec2 = row(e);
     ok(rec2.credentialKey === 'cluster:org1' && rec2.auth.tokenEnc === tok0 && verdictOf(/this sign-in is intruder@example\.com/.test(rec2.lastAuthError || '')), `a rebind as another user keeps the client (${rec2.credentialKey}) and the token, refused by name`);
+    rec2.unsavedItem = { id: 'made-up', text: 'made up', unsealed: true };   // a renewed sign-in is owed: its key file did not say (round 973)
     const r3 = await e.reauthorize('gmail', { credentialKey: 'cluster:channels' }); await land(r3.flow, 'c-same');
-    const rec3 = row(e);
+    const rec3 = row(e); ok(!rec3.unsavedItem, 'the word that a renewed sign-in is not saved yet goes with the sign-in it renewed');
     ok(rec3.credentialKey === 'cluster:channels' && rec3.auth.tokenEnc !== tok0 && rec3.lastAuthError === null && e.adapterView(rec3).auth.state === 'connected', 'the same person under the other client: client + token replaced, connected');
     await e.disconnect('gmail');
     const r4 = await e.reauthorize('gmail', {}); await land(r4.flow, 'c-intruder');
@@ -1158,7 +1159,7 @@ console.log('⑫ verify r5: refresh races + the identity door');
     ok(gap !== gsrc && gateOf(gap.includes('globalThis.__casGap()')) && verdictOf(gap.includes('globalThis.__casGapAfter(w)')), 'CONTROL fixture: a gmail copy with a MADE gap (held by the leg) between the refresh\'s re-read and its persist, and a mark when the persist returned');
     const gmailGap = MUTA.load('src/channels/gmail.js', gap, 'await-gap');
     const esrc = engineSource(REPO);
-    const noCas = esrc.replace("            if (supersedes !== undefined) {\n              const cur = read().token; const curRt = cur ? String(cur.refresh_token || '') : '';\n              if (!cur || curRt !== supersedes) { verdict = { written: false, superseded: true, held: cur ? curRt : null }; return; }\n            }\n", '');
+    const noCas = esrc.replace("            if (supersedes !== undefined) {\n              const { token: cur, why } = read(); const curRt = cur ? String(cur.refresh_token || '') : '';\n              if (!cur && !holdsNone(why)) { verdict = { written: false, unopened: true }; return; }   // it does not open now: that is no word that it was replaced\n              if (!cur || curRt !== supersedes) { verdict = { written: false, superseded: true, held: cur ? curRt : null }; return; }\n            }\n", '');
     ok(noCas !== esrc, 'CONTROL fixture: the door\'s compare-and-swap removed from an engine copy');
     const ENG3 = ownHook(require(MUTA.write(ENGINE_PATH, noCas, 'no-cas')));
     const run = async (engineModule, tag) => {
@@ -2005,7 +2006,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const us = await unsavedScene(ENG, 'r17882-unsaved'), usr = await unsavedScene(THROWS, 'r17882-unsaved-red');
   ok(us.first.ok === true && us.again.code === 'no-flow' && us.accounts === 1 && us.said === 1 && us.keyed && us.gone === true, 'r17882: the account stands and its write alone failed: connected, one For you item says that it is not saved and leaves once it is, and its sign-in is spent', us);
   ok(usr.first.code === 'EIO' && usr.again.ok === true && usr.accounts === 2, 'RED r17882 (the write\'s refusal handed on, in a copy): an error over an account that is there, and the next press makes a second one of the same mailbox', usr);
-  const STAYS = patchedEngine([[' if (!unsealed) store.adapters.whenLanded(() => landedUnsaved(rec));', '']]), UNREAD = patchedEngine([['    for (const rec of adapterRecords().adapters) if (rec) retractUnsaved(rec);', '    ']]);
+  const STAYS = patchedEngine([[' if (!unsealed) store.adapters.whenLanded(() => landedUnsaved(rec));', '']]), UNREAD = patchedEngine([["    for (const rec of adapterRecords().adapters) if (rec) retractUnsaved(rec, rec.unsavedItem && rec.unsavedItem.unsealed ? 'VibeSpace stopped before that' : null);", '    ']]);
   const st = await unsavedScene(STAYS, 'r17882-stays-red'), dy = await unsavedScene(ENG, 'r17882-dies', { dies: true }), dyr = await unsavedScene(UNREAD, 'r17882-dies-red', { dies: true });
   ok(st.said === 1 && st.gone === false, 'RED r17882 (an item that waits for a pass of the account, in a copy): the account is saved, its vendor is away, and the item still says that it is not', st);
   ok(dy.gone === false && !!dy.next && dy.next.there && dy.next.gone, 'r17882: the hub ends as the account lands: the next start reads it from the disk and ends the item', dy);

@@ -1336,7 +1336,7 @@ function create(engineCtx) {
     try {
     dropLive(rec.id, 'removed');
     paceCarry.delete(rec.id);   // R5: nothing left to charge
-    retractUnsaved(rec);   // R5 verify r6: the unsaved-sign-in item goes with the record (the disk holds no record to lag behind)
+    retractUnsaved(rec, 'the account was removed');   // R5 verify r6: the unsaved-sign-in item goes with the record (the disk holds no record to lag behind)
     // every wake window of the account: its conversations', and (R4, lane R2
     // verify A9b) its account / rule scope digests — a surviving scope timer
     // would fire into a grain that is gone

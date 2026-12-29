@@ -58,7 +58,7 @@ const crypto = require('crypto');
 const diagnostics = require('diagnostics_channel');   // lane lark-refresh-stall r2: did the refresh's first byte leave (undici's sendHeaders)
 const { AsyncLocalStorage } = require('async_hooks');
 const { makeRecord, makeConversation, peerName, validateFacts } = require('../channel-record.js');   // peerName: THE name door (the .197 integration — the D3 app names pass it, lark-search-poll ④g)
-const { ChannelError, walkLost, notConnectedError, vaultLockedWhy, retryAfterSeconds, sentSecrets, withoutSent, bodyChunks } = require('./index.js');
+const { ChannelError, walkLost, notConnectedError, vaultLockedWhy, holdsNone, retryAfterSeconds, sentSecrets, withoutSent, bodyChunks } = require('./index.js');
 const Holds = require('./vendor-hold.js');   // lane lark-send-hold: the ACCOUNT's send hold (the one shape Slack's per-method hold uses)
 const { namelessSentence } = require('../channel-identity.js');   // verify r6: a consent must name its account
 const { createLarkLive, NAMES_WAIT_MS, UNAVAILABLE_WORDS, UNAVAILABLE_CAUSES, PUSH_SETUP } = require('./live/lark.js');
@@ -1414,8 +1414,8 @@ function create(record = {}, deps = {}) {
   function readToken() {
     if (!tokens) return { token: null, why: 'no token store was handed to this adapter' };
     const t = tokens.read();
-    // r3: a LOCKED vault reads no token but drops nothing — a rotated token (r4: a lost answer's fact) held unsaved waits for the unlock
-    if (!t || !t.token) { if (!vaultLockedWhy(t && t.why)) { unsaved = null; lostUnsaved = null; } return { token: null, why: (t && t.why) || 'never-authenticated' }; }
+    // r3: a LOCKED vault reads no token but drops nothing — a rotated token (r4: a lost answer's fact) held unsaved waits for the unlock; round 973: a key file that is gone the same, for its return
+    if (!t || !t.token) { if (holdsNone(t && t.why)) { unsaved = null; lostUnsaved = null; } return { token: null, why: (t && t.why) || 'never-authenticated' }; }
     // verify r5: a refreshed token the store could not persist stands in for the one it superseded (the vendor
     // ROTATED it — the old one is retired) until the store holds anything else (cleared, re-authorized)
     if (unsaved) { if (String(t.token.refresh_token || '') === unsaved.supersedes) return { token: unsaved.token, why: null }; unsaved = null; }
@@ -1499,9 +1499,9 @@ function create(record = {}, deps = {}) {
     // r4 (acceptance r3: a loss while the vault LOCKED was not recorded — after the unlock the retry's 20064 was worded
     // `revoked-elsewhere`, the incident's own wrong words): the fact is held in memory for the token this refresh tried and
     // written at the first read after the unlock (like a rotated token held unsaved); a restart while locked loses it
-    if (!cur && vaultLockedWhy(curWhy)) { lostUnsaved = { rt: String(token.refresh_token || ''), fact: { refreshLostAt: Number(token.refreshLostAt) || now(), refreshLostHeldMs: heldMs, ...(why ? { refreshLostHeldWhy: why } : {}) } }; return; }
+    if (!cur && !holdsNone(curWhy)) { lostUnsaved = { rt: String(token.refresh_token || ''), fact: { refreshLostAt: Number(token.refreshLostAt) || now(), refreshLostHeldMs: heldMs, ...(why ? { refreshLostHeldWhy: why } : {}) } }; return; }
     if (!cur || String(cur.refresh_token || '') !== String(token.refresh_token || '')) return;
-    try { await tokens.write({ ...cur, refreshLostAt: Number(cur.refreshLostAt) || now(), refreshLostHeldMs: heldMs, ...(why ? { refreshLostHeldWhy: why } : {}) }, { expiresAt: cur.refreshExpiresAt || null, scopes: cur.scopes || [], supersedes: String(cur.refresh_token || '') }); } catch { /* the fact stays in this error's words; the next refresh decides */ }
+    try { await tokens.write({ ...cur, refreshLostAt: Number(cur.refreshLostAt) || now(), refreshLostHeldMs: heldMs, ...(why ? { refreshLostHeldWhy: why } : {}) }, { expiresAt: cur.refreshExpiresAt || null, scopes: cur.scopes || [], supersedes: String(cur.refresh_token || '') }); } catch { lostUnsaved = { rt: String(token.refresh_token || ''), fact: { refreshLostAt: Number(token.refreshLostAt) || now(), refreshLostHeldMs: heldMs, ...(why ? { refreshLostHeldWhy: why } : {}) } }; /* not written (its key file, a full disk): held, as under a locked vault; the next refresh decides on it */ }
   }
   /** r4: a lost answer's fact held while the vault was locked meets the token read after the unlock — written ONLY while the
    *  store still holds the token that refresh tried (a re-authorize meanwhile drops it); the token the refresh then decides
@@ -1549,7 +1549,7 @@ function create(record = {}, deps = {}) {
         // verify r5: a refusal for a token the store has since REPLACED (a re-authorize, a sibling entry's rotation
         // that landed first — the straggler of a rotation) is superseded, not a fact about the account
         if (cur && !cur.invalidGrantAt && String(cur.refresh_token || '') !== String(token.refresh_token || '')) return null;
-        if (cur && String(cur.refresh_token || '') === String(token.refresh_token || '')) await tokens.write({ ...cur, invalidGrantAt: now(), invalidGrantCause: (e.detail && e.detail.cause) || 'refresh-refused', ...(e.detail && e.detail.cause === 'refresh-lost' ? { invalidGrantHeldMs: Number(e.detail.heldMs) || 0, ...(e.detail.heldWhy ? { invalidGrantHeldWhy: e.detail.heldWhy } : {}) } : {}) }, { expiresAt: cur.refreshExpiresAt || null, scopes: cur.scopes || [], supersedes: String(cur.refresh_token || '') });
+        if (cur && String(cur.refresh_token || '') === String(token.refresh_token || '')) try { await tokens.write({ ...cur, invalidGrantAt: now(), invalidGrantCause: (e.detail && e.detail.cause) || 'refresh-refused', ...(e.detail && e.detail.cause === 'refresh-lost' ? { invalidGrantHeldMs: Number(e.detail.heldMs) || 0, ...(e.detail.heldWhy ? { invalidGrantHeldWhy: e.detail.heldWhy } : {}) } : {}) }, { expiresAt: cur.refreshExpiresAt || null, scopes: cur.scopes || [], supersedes: String(cur.refresh_token || '') }); } catch { }   // the refusal is said whatever becomes of its mark (its key file does not say: the mark is made at the next one)
       }
       // lane lark-refresh-stall R3: the refresh ran early, so the bearer usually still lives — a failure that did not kill the
       // sign-in (a lost answer, a 5xx, a rate refusal, an unknown refusal; never a dead grant, a drop or a pace abort) serves
@@ -1579,8 +1579,8 @@ function create(record = {}, deps = {}) {
     // write (25 of 50 trials reverted a re-authorize to the old family's rotated token). Superseded ⇒ re-read.
     const { token: cur, why: curWhy } = readToken();
     // r3: a vault locked while the POST was in flight — the vendor ROTATED the token, the store cannot take it now: it is held
-    // in memory (as an unsaved write) and written at the first read after the unlock; the request hears `vault-locked`
-    if (!cur && vaultLockedWhy(curWhy)) { unsaved = { token: next, supersedes: String(token.refresh_token || '') }; throw notConnectedError('Lark', curWhy); }
+    // in memory (as an unsaved write) and written at the first read after the unlock; the request hears `vault-locked` (round 973: a sign-in that does not open for its key file, the same)
+    if (!cur && !holdsNone(curWhy)) { unsaved = { token: next, supersedes: String(token.refresh_token || '') }; throw notConnectedError('Lark', curWhy); }
     if (!cur) throw new ChannelError('auth-expired', 'Lark was disconnected while its token was refreshed — the refreshed token was discarded, the request was not sent', { retryable: false, detail: { tokenDropped: true } });
     if (String(cur.refresh_token || '') !== String(token.refresh_token || '')) return null;
     const w = await persistToken(next, String(token.refresh_token || ''));   // verify r6: the door's compare-and-swap — superseded at apply time ⇒ nothing written, the caller re-reads

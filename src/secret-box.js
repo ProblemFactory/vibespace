@@ -215,6 +215,8 @@ function secretBox(keyFile, { hasCiphertext = NO_STORE } = {}) {
       ? `the vault is locked — ${path.basename(keyFile)} opens after the owner unlocks it with the second password`
       : kind === 'key-missing'
       ? `the secret key file ${keyFile} is missing while this store holds encrypted values — restore it from a backup (no new key was made: it could never decrypt them)`
+      : errno === 'another_key'
+      ? `the secret key file ${keyFile} holds another key than the one this store is opened with — restore the right one from a backup`
       : kind === 'key-malformed'
         ? `the secret key file ${keyFile} is not a 64-hex-character key — a truncated or emptied key file is NOT a fresh key; restore it from a backup or delete it deliberately to start over`
         : `cannot read the secret key file ${keyFile}: ${errno} — refusing to mint a new key over one that may exist`;
@@ -255,11 +257,17 @@ function secretBox(keyFile, { hasCiphertext = NO_STORE } = {}) {
     try { fs.statSync(keyFile); return true; } catch { return false; }
   };
 
+  /** What the key file says of itself at this moment (the vault's `fact`) → null (it is there, and no other than the one in use), undefined (not known now), false (the vault has the key), else the refusal */
+  const keyFact = async (o = {}) => { const code = await factOf(keyFile, o); return code ? refused(code) : code; };
+
   /** Is this store's vault locked? Its state alone, no file read: for a caller by the clock (`refusal` looks at the key file) */
   const locked = () => { const v = vaultOf(keyFile); return v ? v.state() === 'locked' : sealedHere(keyFile); };
 
-  return { enc, encBeside, dec, readKey, hasKey, refusal, locked, keyFile };
+  return { enc, encBeside, dec, readKey, hasKey, refusal, keyFact, locked, keyFile };
 }
+
+/** …of a key file by its path, as the law's code: for a store with no box of its own */
+const factOf = async (keyFile, o = {}) => { const v = vaultOf(keyFile); return v && typeof v.fact === 'function' ? v.fact(path.basename(keyFile), { ...o, keyFile }) : undefined; };
 
 /** AN OPENING (lane bl-storage, the coordinator's r18809 follow): `open(how)` opens under the key that may be remembered. One that fails so (another key file was put there
  *  under this process) is tried once more under the file's own (`how.fresh`: read now). */
@@ -290,4 +298,4 @@ function decWith(key, blob) {
   }
 }
 
-module.exports = { secretBox, SecretBoxError, KEY_HEX_RE, BOX_CIPHERTEXT_RE, holdsCiphertext, lawfulKey, mintKeyFile, describeJsonError, encWith, decWith, reopened, registerVault, vaultHeld, vaultForDir, sealedDir };
+module.exports = { secretBox, SecretBoxError, KEY_HEX_RE, BOX_CIPHERTEXT_RE, holdsCiphertext, lawfulKey, mintKeyFile, describeJsonError, encWith, decWith, reopened, factOf, registerVault, vaultHeld, vaultForDir, sealedDir };

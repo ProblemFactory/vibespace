@@ -41,17 +41,17 @@ function fail(res, e) {
   return res.status(e && e.status ? e.status : 500).json({ error: String((e && e.message) || e), code: (e && e.code) || null, detail: (e && e.detail) || null });
 }
 
-router.get('/api/integrations', (req, res) => {
+router.get('/api/integrations', async (req, res) => {
   try {
-    const out = store().list();
+    await store().askKey?.(); const out = store().list();
     // the company presets' source + freshness (value-free; null without a reader)
     let presets = null; try { presets = ctx.getPresets ? ctx.getPresets() : null; } catch (e) { console.warn('[integrations] presets summary failed:', e && e.message); }
     res.json({ ...out, presets });
   } catch (e) { fail(res, e); }
 });
 
-router.get('/api/integrations/:id', (req, res) => {
-  try { res.json({ integration: store().publicView(req.params.id) }); } catch (e) { fail(res, e); }
+router.get('/api/integrations/:id', async (req, res) => {
+  try { await store().askKey?.(); res.json({ integration: store().publicView(req.params.id) }); } catch (e) { fail(res, e); }
 });
 
 /** ONE verb, three payload shapes, each routed to ITS function (§14.3's two

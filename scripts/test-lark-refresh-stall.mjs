@@ -479,7 +479,7 @@ console.log('\n③ R2: a lost answer is an UNKNOWN outcome — recorded, tried o
 // ── ③b r3: a vault LOCKED while the refresh is in flight is named as locked — never «disconnected» (acceptance r2) ──
 console.log('\n③b r3: a vault locked mid-refresh is `vault-locked` by name; a token the vendor rotated under the lock is kept for the unlock');
 {
-  const lockStore = (t) => { const st = { token: t, locked: false }; return { st, read: () => (st.locked ? { token: null, why: 'vault-locked' } : { token: st.token, why: st.token ? null : 'never-authenticated' }),
+  const lockStore = (t, why = 'vault-locked') => { const st = { token: t, locked: false }; return { st, read: () => (st.locked ? { token: null, why } : { token: st.token, why: st.token ? null : 'never-authenticated' }),
     write: async (x, meta = {}) => { if (st.locked) throw new Error('the vault is locked'); if (meta.supersedes !== undefined && String((st.token && st.token.refresh_token) || '') !== String(meta.supersedes || '')) return { superseded: true }; st.token = x; return { written: true }; }, clear: async () => { st.token = null; } }; };
   const held = () => ({ access_token: 'u-held', expiresAt: Date.now() + 10 * 60e3, refresh_token: 'ur-1', refreshExpiresAt: Date.now() + 86400e3, scopes: ['im:message'], openId: 'ou_v' });
   const mkV = (tokens, answer, pace = async () => {}) => { const reg = CH.createChannelRegistry(); reg.register(lark.adapter); const posts = [];
@@ -497,6 +497,17 @@ console.log('\n③b r3: a vault locked mid-refresh is `vault-locked` by name; a 
   const rS2 = await tryB(vS.a);
   ok(rS.code === 'vault-locked' && rS2.bearer === 'u-rot' && vS.posts.length === 1 && gateOf(tS.st.token) && tS.st.token.refresh_token === 'ur-rot' && !tS.st.token.invalidGrantAt,
     `the vendor ROTATED the token as the lock landed: vault-locked now, the rotated token written at the first read after the unlock — ONE POST, no 20064 (${JSON.stringify(rS)} → ${JSON.stringify(rS2)}, POSTs ${vS.posts.length}, store ${tS.st.token && tS.st.token.refresh_token}; 9221575b discarded it and the spent token met 20064)`);
+  // round 973: the same where the sign-in does not open for its KEY FILE (it is gone, for a time): the answer the vendor rotated, and one that is owed already, wait for the file's return
+  { const GONE = 'token-undecryptable: the secret key file is missing', tK = lockStore(held(), GONE), used = new Set();
+    const vK = mkV(tK, (rt) => { if (used.has(rt)) return jsonRes(R20064, 400); used.add(rt); tK.st.locked = true; return jsonRes({ code: 0, access_token: 'u-rot', refresh_token: 'ur-rot', expires_in: 7200, refresh_token_expires_in: 604800 }); });
+    const k1 = await tryB(vK.a), k2 = await tryB(vK.a); tK.st.locked = false; const k3 = await tryB(vK.a);
+    ok(k1.code === 'auth-expired' && !(k1.detail && k1.detail.tokenDropped) && k2.code === 'auth-expired' && k3.bearer === 'u-rot' && vK.posts.length === 1 && gateOf(tK.st.token) && tK.st.token.refresh_token === 'ur-rot',
+      `its key file is gone as the vendor rotates it: held over every read that does not open, and written at the first that does — ONE POST (${JSON.stringify([k1, k2, k3])}, POSTs ${vK.posts.length}, store ${tK.st.token && tK.st.token.refresh_token})`); }
+  // …a lost answer whose fact the store does not take (its key file does not say) is held too, and so is the vendor's refusal said, whatever becomes of its mark
+  { let t = Date.now(), deaf = true; const tN = lockStore({ ...held(), expiresAt: t + 10 * 60e3 }), write = tN.write, used = new Set(), posts = [], reg = CH.createChannelRegistry(); reg.register(lark.adapter); tN.write = async (x, meta) => { if (deaf) throw new Error('its key file does not say'); return write(x, meta); };
+    const a = reg.create('lark', { id: 'ln' }, { now: () => t, tokens: tN, resolveIntegration: () => CRED, log: quiet, pace: async () => { }, meter: () => { }, fetch: async (url, init) => { const body = init && init.body ? JSON.parse(init.body) : null; if (!body || body.grant_type !== 'refresh_token') return jsonRes({ code: 404 }, 404); posts.push(1); if (used.has(body.refresh_token)) return jsonRes(R20064, 400); used.add(body.refresh_token); throw new Error('other side closed'); } });
+    await tryB(a); deaf = false; t += 61e3; const n1 = await tryB(a); ok(n1.code === 'auth-expired' && gateOf(n1.detail) && n1.detail.cause === 'refresh-lost' && posts.length === 2, `a lost answer whose fact could not be written is not forgotten: the next refusal is \`refresh-lost\` (${JSON.stringify(n1)}, POSTs ${posts.length})`);
+    const tR = lockStore({ ...held(), expiresAt: Date.now() - 1 }); tR.write = async () => { throw new Error('its key file does not say'); }; const r1 = await tryB(mkV(tR, () => jsonRes(R20064, 400)).a); ok(r1.code === 'auth-expired' && gateOf(r1.detail) && r1.detail.cause === 'revoked-elsewhere', `a refused grant is said as one though its mark could not be written (${JSON.stringify(r1)})`); }
   const tP = lockStore(held());
   const vP = mkV(tP, () => jsonRes({ code: 404 }, 404), async () => { tP.st.locked = true; });
   const rP = await tryB(vP.a);

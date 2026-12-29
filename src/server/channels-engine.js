@@ -256,7 +256,7 @@ const REAL_ADAPTERS = Object.freeze(VendorList.MANIFESTS.map(adapterOf));
 const NAME_FIELD_KEY = Object.keys(ChannelSettings.CHANNEL_SETTINGS).map((k) => ChannelSettings.declaredKey(k, 'nameField')).find(Boolean) || null;
 // lane dc-channels-consent: every adapter DECLARES how its consent comes back (`consent` row, src/channels/index.js
 // validateConsent) — a bad row refuses to load here, by name, never at the first sign-in
-const { validateConsent } = require('../channels/index.js');
+const { validateConsent, holdsNone } = require('../channels/index.js');
 for (const m of REAL_ADAPTERS) validateConsent(m.kind, m.consent);
 /** The at-rest key for the adapters' OWN tokens (design §13: a second store
  *  from the integrations layer's — a user's consent, not an admin's
@@ -826,6 +826,7 @@ function create(deps = {}) {
   /** lane vault-e2e-password-fix-r2: the vault holds this store's key and is LOCKED — every account's sign-in (and every
    *  app credential the integrations store seals) is closed until a person unlocks: a STATE of its own, never "expired" */
   const vaultLocked = () => { try { return box.locked(); } catch { return false; } };   // its state alone: asked by the clocks, and no file is read for it
+  let keyNo = null;   // the refusal that the key file gave at the last look at it (askKey), or null: a word on the accounts' rows, never a reason to stop
   /** lane vault-locked-refusal-notice: a sign-in the LOCKED vault keeps closed is noted by the account's label (the vault's
    *  ONE helper — the owner's For-you item names it; the store road noted «VibeSpace — the channels store» beside it) */
   const noteLocked = (rec) => { try { const v = vaultForDir(dataDir); if (v && typeof v.blocked === 'function') v.blocked(VB.actorOf(rec && rec.label), VB.wait('channel-signin'));   /* B-627b: a kind of wait */ } catch { } };
@@ -1017,11 +1018,12 @@ function create(deps = {}) {
         // one and used to be undone by this write landing after it; a CAS write never lands on a CLEARED store.
         const offered = identityOf(token);
         const consent = meta.consent || null;
+        const sealedNow = () => (rec.auth || {}).tokenEnc || null, was = sealedNow(), held = consent ? null : read().token;   // what the record holds as this write is asked for: below, the key file is waited for
         // a person's own sign-in is sealed at once; what a clock renews (and what a vendor's refusal is stamped with) asks the key file beside the loop, for a time (主开发
         // r18989). Where the file does not say, the adapter goes on with it in memory and writes it again at its next request: owed, and said once by name
         let enc = null;
         if (consent) enc = box.enc(JSON.stringify(token));
-        else try { enc = await box.encBeside(JSON.stringify(token)); } catch (e) { if (!(e && e.reason === VAULT_LOCKED_CODE)) speakUnsaved(rec, e, { unsealed: true }); throw e; }
+        else try { enc = await box.encBeside(JSON.stringify(token)); } catch (e) { if (!(e && e.reason === VAULT_LOCKED_CODE) && sealedNow() === was && adapterRecords().adapters.includes(rec) && renews(token, held)) speakUnsaved(rec, e, { unsealed: true }); throw e; }
         const supersedes = meta.supersedes === undefined ? undefined : String(meta.supersedes || '');
         let verdict = { written: true };
         try {
@@ -1037,9 +1039,13 @@ function create(deps = {}) {
             const mm = identityMismatch(held, offered);
             if (mm) { verdict = { written: false, mismatch: mm }; return; }
             if (supersedes !== undefined) {
-              const cur = read().token; const curRt = cur ? String(cur.refresh_token || '') : '';
+              const { token: cur, why } = read(); const curRt = cur ? String(cur.refresh_token || '') : '';
+              if (!cur && !holdsNone(why)) { verdict = { written: false, unopened: true }; return; }   // it does not open now: that is no word that it was replaced
               if (!cur || curRt !== supersedes) { verdict = { written: false, superseded: true, held: cur ? curRt : null }; return; }
             }
+            // …and a write that names neither (Slack's stamp of a refusal: its sign-in has no refresh token to compare): a sign-in, a renewal or a sign-out that came while the key file
+            // was waited for is the later word (round 973; with no wait between the two the queue's order said so)
+            if (!consent && supersedes === undefined && sealedNow() !== was) { verdict = { written: false, superseded: true, held: null }; return; }
             const nextScopes = Array.isArray(meta.scopes) ? meta.scopes.slice() : [];
             const scopesChanged = scopeKey(rec.auth && rec.auth.scopes) !== scopeKey(nextScopes);
             rec.auth = { ...(rec.auth || {}), tokenEnc: enc, expiresAt: meta.expiresAt == null ? null : Number(meta.expiresAt), scopes: nextScopes, user: meta.user || token.name || token.email || token.openId || (rec.auth && rec.auth.user) || null, updatedAt: now() };
@@ -1065,15 +1071,19 @@ function create(deps = {}) {
         if (verdict.mismatch) throw new ChannelError('forbidden', mismatchSentence(rec.label || rec.id, verdict.mismatch), { retryable: false, detail: { identityMismatch: verdict.mismatch } });
         if (verdict.nameless) throw new ChannelError('forbidden', namelessSentence(rec.label || rec.id, 'the sign-in named no account'), { retryable: false, detail: { nameless: true } });
         if (verdict.cancelled) throw new ChannelError('auth-expired', cancelledSentence(rec.label || rec.id, verdict.cancelled, verdict.held), { retryable: false, detail: { cancelled: verdict.cancelled } });
-        if (verdict.written) retractUnsaved(rec);
+        if (verdict.unopened) throw new Error('the sign-in that is stored does not open now, so what it was renewed to is not written over it');
+        if (verdict.written) retractUnsaved(rec, consent && rec.unsavedItem && rec.unsavedItem.unsealed ? 'signed in anew' : null);
         if (verdict.learned) log.log(`[channels] ${rec.id}: the sign-in names the organisation ${verdict.learned} the account's identity did not — the same account; its identity learned it`);
         return verdict;
       },
       async clear() {
         await store.adapters.update(() => { rec.auth = { tokenEnc: null, expiresAt: null, scopes: [], user: null, updatedAt: now(), scopesAt: now() }; });
+        retractUnsaved(rec, 'signed out');
       },
     };
   }
+  /** is this token another sign-in than the one held (a renewal), and not the same one with a vendor's refusal or a lost answer noted on it? */
+  const renews = (token, held) => !held || ['refresh_token', 'access_token'].some((k) => String(token[k] || '') !== String(held[k] || ''));
   /** Per-record scratch an adapter may keep (a mailbox cursor); plain JSON,
    *  never a secret — the token store above is for those. */
   function stateFor(rec) {
@@ -1214,7 +1224,14 @@ function create(deps = {}) {
    *  of every pass and again whenever an integration changes (§14.3: a
    *  withdrawn application credential must answer `needs-credentials`, not
    *  `connected`, and it must do so on the Adapters row). */
+  /** WHAT THE CHANNELS' KEY FILE SAYS OF ITSELF (round 973), asked beside the loop as each pass looks at its sign-in, and waited for by nobody: a sign-in opens under the remembered key, and
+   *  an account that never renews would never meet a file that is gone. Said on each account's row while its channel goes on (adapterView): no failed pass, no dead sign-in. */
+  async function askKey() {
+    const no = await box.keyFact(); if (no === undefined || stopped) return;
+    const was = keyNo && keyNo.reason; keyNo = no || null; if ((keyNo && keyNo.reason) !== was) notify([]);
+  }
   async function refreshAuth(e) {
+    if (e.record && e.record.auth && e.record.auth.tokenEnc) askKey().catch(() => { });
     try { e.authState = await e.adapter.auth.state(); }
     catch (err) { e.authState = { state: 'unknown', why: `auth.state threw: ${(err && err.message) || err}` }; }
     // lane vault-e2e-password-fix-r2: a sign-in (or an app credential) the LOCKED vault keeps closed is the row's state BY
@@ -5838,7 +5855,8 @@ function create(deps = {}) {
       // says nothing until renewals have actually stopped
       auth: { ...auth, self: !!(decl && decl.consent === null), user: decl && decl.consent === null ? null : ((st && st.user) || (rec.auth && rec.auth.user) || null), scopes: (rec.auth && rec.auth.scopes) || [], credentialSource: (st && st.credentialSource) || null, credentialKey: (st && st.credentialKey) || rec.credentialKey || null, tokenHeld: !!(rec.auth && rec.auth.tokenEnc), renews: !!(st && st.renews), renewWindowMs: (st && Number(st.renewWindowMs)) || null,
         // lane channel-row-notices (ADDENDUM 2): a paged consent's numbers — the permissions left in all and the NEXT page's size
-        morePending: morePendingOf(rec.auth && rec.auth.morePending), nextPageCount: morePendingOf(rec.auth && rec.auth.nextPageCount) || null },
+        morePending: morePendingOf(rec.auth && rec.auth.morePending), nextPageCount: morePendingOf(rec.auth && rec.auth.nextPageCount) || null,
+        ...(keyNo && rec.auth && rec.auth.tokenEnc ? { keyFile: { code: keyNo.reason, file: KEY_FILE } } : {}) },   // the key file is gone while the sign-in still opens (askKey): the page's line says it
       lastPass: rec.lastPass || null, consecutiveFailures: rec.consecutiveFailures || 0,
       // 2026-09-26 (lane R2 verify): "last sync" is the last GOOD pass — a
       // failed one stamps `lastPass` too, and the card used to print it as a
@@ -6967,6 +6985,7 @@ function create(deps = {}) {
     if (!e) return;
     disarmPush(e, why);
     live.delete(id);
+    if (e.record && e.record.unsavedItem && e.record.unsavedItem.unsealed) retractUnsaved(e.record, why);   // a renewed sign-in that is owed lives in this adapter alone, and goes with it
     // lane discovery-cursor-persist: every lifecycle verb (a client switch, re-connect, options, disable) re-lists the
     // account from its first page, as before the cursor was kept — the record's walk state goes with the entry
     if (e.record) e.record.discovery = null;
@@ -12560,7 +12579,8 @@ function create(deps = {}) {
    *  account, retracted by the next write that LANDS, whoever asked for it (the writer's own next try; a token write; a passing pass —
    *  channel-store-off-loop cure r1: a pass's paced update waits for `store.adapters.landed()`, never its own resolve). Its mark
    *  `rec.unsavedItem` {id, text} is set in memory alone, so it is on the disk only with what the item says is not: a start that reads
-   *  the mark ends the item (the hub stopped as the write landed). */
+   *  the mark ends the item (the hub stopped as the write landed). A mark `unsealed` says nothing of the kind, for any landing of that file carries it: a start ends its item too,
+   *  since the renewed sign-in went with the hub that held it and the account's own row says what is so now, but it does not say «saved». */
   /** `fresh`: the account itself was made a moment ago, and the disk has nothing of it. `unsealed`: the key file did not say in time (or at all), so nothing was written: this item
    *  ends with the renewed sign-in's own write, not with whatever lands of the accounts' file */
   function speakUnsaved(rec, err, { fresh = false, unsealed = false } = {}) {
@@ -12575,7 +12595,7 @@ function create(deps = {}) {
     const label = rec.label || rec.id;
     const text = unsealed ? `Channel ${label}: its refreshed sign-in is not saved yet, because its key file could not be read` : fresh ? `Channel ${label}: the account you connected could not be saved to disk (${why})` : `Channel ${label}: its refreshed sign-in could not be saved to disk (${why})`;
     const FRESH = i18nKey('VibeSpace uses it, and keeps trying to save it. If it is still not saved when VibeSpace stops, the account is gone: connect it again then. This item goes away by itself once it is saved.');
-    const UNSEALED = i18nKey('VibeSpace uses the refreshed sign-in and tries to save it again at the next request. If VibeSpace stops before that, this channel may have to be signed in again. This item goes away by itself once it is saved.');
+    const UNSEALED = i18nKey('VibeSpace uses the refreshed sign-in and tries to save it again the next time it reads this channel. If VibeSpace stops before that, this channel may have to be signed in again. This item goes away by itself once it is saved.');
     try {
       const item = userTodos.add(INBOX_KEY, {
         origin: 'channels', // B-328d
@@ -12589,14 +12609,15 @@ function create(deps = {}) {
   }
   /** the accounts' file landed: that ends the item, but for one whose sign-in was never sealed */
   const landedUnsaved = (rec) => { if (rec.unsavedItem && !rec.unsavedItem.unsealed) retractUnsaved(rec); };
-  function retractUnsaved(rec) {
+  /** `lost`: why it ends though the sign-in was not saved (else it was) */
+  function retractUnsaved(rec, lost = null) {
     const it0 = rec.unsavedItem;
     if (!it0) return;
     delete rec.unsavedItem;
     if (!userTodos || typeof userTodos.get !== 'function') return;
     try {
       const it = userTodos.get(it0.id);
-      if (it && it.status === 'open' && it.sessionKey === INBOX_KEY && it.text === it0.text) { userTodos.setStatus(it0.id, 'done', RESOLVED_BY); log.log(`[channels] ${rec.id}: the sign-in reached the disk — retracted the inbox item`); }
+      if (it && it.status === 'open' && it.sessionKey === INBOX_KEY && it.text === it0.text) { userTodos.setStatus(it0.id, lost ? 'dismissed' : 'done', RESOLVED_BY); log.log(`[channels] ${rec.id}: ${lost ? `the refreshed sign-in was not saved, and is not waited for any more (${lost})` : 'the sign-in reached the disk'} — retracted the inbox item`); }
     } catch (e) { log.warn(`[channels] ${rec.id}: could not retract the unsaved-sign-in item: ${(e && e.message) || e}`); }
   }
   async function speakFailure(rec, code, err, n = FAILURES_BEFORE_LOUD) {
@@ -14920,7 +14941,7 @@ function create(deps = {}) {
     starts++;   // B-f276 A3 (r566 #5): the start that ran (the leg: a held small family lifts ⇒ the engine starts, once)
     timer = setInterval(tick, 5000);
     if (timer.unref) timer.unref();
-    for (const rec of adapterRecords().adapters) if (rec) retractUnsaved(rec);   // read from the disk with its mark: it is saved
+    for (const rec of adapterRecords().adapters) if (rec) retractUnsaved(rec, rec.unsavedItem && rec.unsavedItem.unsealed ? 'VibeSpace stopped before that' : null);   // read from the disk with its mark: it is saved, or it went with the hub that held it
     // B-5ab4 unit 2 (r7197 MUST 2): OWED MEANS RUN — at the hub's start every account's owed keep pass (a pass cut by the restart, the
     // queue's shadow the restart lost, a retry owed) is started, behind live work; nothing here waits
     for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const k0 = AA.keepRead(rec.autoKeep), p0 = k0 && k0.pass ? HP.placeRead(k0.pass.place) : null; const ks = keepEvent(rec, { t: 'start', place: p0 ? HP.restartPlace(p0) : null }); if (ks && ks.pass) { if (ks.pass.place) keepLive.set(rec.id, ks.pass.place); autoKeepKick(); } }   // r7779: THE RESTART RULE — a running pass's ceiling to MAIN's place

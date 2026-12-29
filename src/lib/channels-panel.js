@@ -44,6 +44,7 @@
 // pinned legacy row list.
 import { fetchJson, showContextMenu, showToast, createModalShell, showConfirmDialog, escHtml, createPopover, stateLanded, heldWordsOf } from './utils.js';
 import { t, deviceLocale } from './i18n.js';
+import { keyFileWords } from './key-file-words.js';   // round 973: the accounts' key file is gone while their sign-ins still open
 import { stampAt as when, clockOf, dateOf } from './page-time.js';
 import { pushClaimOptions } from './value-words.js'; // lane ui-language: the push declaration's options, one list
 import { needDoorButton, integrationDoor } from './need-line.js'; // lane ui-needs-a-button pick 5: the push steps' door
@@ -473,6 +474,7 @@ function accountLines(app, a, kinds, { open = true } = {}) {   // `open`: the se
     // B-5ab4 part B unit 2 (lane bl-vault): the fetch BY ITSELF, said only while it is held (paused: the disk; waiting: the vendor)
     const autoWords = chanCaps.autoFetchText(a.auto, { t, vendor: a.vendor ? t(a.vendor) : (a.label || a.kind) });
     if (autoWords) { const n = noteLine('chan-sec-note', autoWords); n.dataset.chanAuto = a.id; out.push(n); }
+    if (auth.keyFile) { const n = noteLine('chan-sec-note', keyFileWords(auth.keyFile.code, auth.keyFile.file), { warn: true }); n.dataset.chanKeyFile = a.id; out.push(n); }
     const keptWords = chanCaps.autoKeptText(a.auto, { t });   // the account's kept attachments (unit 1's tally, read off the loop)
     if (keptWords) { const n = noteLine('chan-sec-note', keptWords); n.dataset.chanKept = a.id; out.push(n); }
     const unreadWords = chanCaps.autoUnreadText(a.auto, { t });   // the form's follow (主开发 r8539 (1)): conversations the keep pass passed by
@@ -1130,6 +1132,7 @@ function adapterNotes(app, a) {
       const rw = chanCaps.reauthWhyText('expiring', Number(auth.expiresAt) - Date.now() <= 0 ? 'overdue' : auth.renews ? 'renewals-stopped' : 'expires', { eta }, { t });   // lane channel-row-notices
       line(`${who} · ${rw.text}`, { warn: rw.warn });
     }
+    if (auth.keyFile) line(keyFileWords(auth.keyFile.code, auth.keyFile.file), { warn: true });
   } else if (auth.state === 'vault-locked') {
     line(t('The vault is locked — unlock it first (Unlock… at the top of the page; For you names what is waiting on it)'), { warn: true, verbs: [btn(t('Unlock'), () => window.dispatchEvent(new CustomEvent('vs-vault-door')))] });   // r2: the door
   } else if (auth.state === 'expired') {

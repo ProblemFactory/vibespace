@@ -13,6 +13,7 @@ export function keyFileWords(code, file) {
   if (m[1] === 'key-missing') return t('Key file {file} is missing — restore it from a backup', { file: f });
   if (m[1] === 'key-malformed') return t('Key file {file} is damaged — restore it from a backup; nothing was replaced', { file: f });
   if (m[2] === 'vault_locked') return t('The vault is locked — unlock it first (Unlock… at the top of the page; For you names what is waiting on it)'); // THE VAULT LAW (lane vault-e2e-password): the taskbar's lock chip is the door
+  if (m[2] === 'another_key') return t('Key file {file} holds another key than the one in use — restore the right one from a backup', { file: f });
   return t('Key file {file} could not be read ({code}) — no new key was made', { file: f, code: m[2] || '?' });
 }
 

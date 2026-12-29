@@ -226,7 +226,7 @@ function create(deps = {}) {
     const f = row.fields.find((x) => x.key === key);
     if (stored == null || stored === '') return '';
     if (!f || !f.secret) return String(stored);
-    try { keyError = null; return box.dec(stored); }
+    const how = {}; try { const v = box.dec(stored, how); if (!how.kept) keyError = null; return v; }   // opened under the remembered key: that says nothing of the file, so a refusal's word stays
     catch (e) {
       if (e instanceof SecretBoxError && (e.code === 'key-unreadable' || e.code === 'key-malformed' || e.code === 'key-missing')) keyError = e;
       return undefined;
@@ -944,6 +944,9 @@ function create(deps = {}) {
     vaultRows, vaultReveal, // lane vault-contents-window: the Vault window's masked rows + its one-value reveal
     test, registerTest, testWaitsMoved, hasTestRunner: (id) => runners.has(id),
     onChange, presetsChanged, vaultChanged, presetItems, fleetRelayUrl, file, keyFile: box.keyFile,
+    /** a person's look at the list or a row: the key file is asked beside the loop first, for a time only (round 973: what is stored opens under the remembered key, and a file that is
+     *  gone would not be said). A store that holds nothing sealed has no word of a key file */
+    askKey: async () => { if (!holdsCiphertext({ values: [load()] })) { keyError = null; return; } const no = await box.keyFact(); if (no || no === null) keyError = no; },
     keyLocked: () => box.locked(), // lane desktop-vnc-remember: is the vault locked — its state alone, no file read; never throws
     IntegrationError, TEST_TIMEOUT_MS,
   };

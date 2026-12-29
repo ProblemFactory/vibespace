@@ -78,7 +78,7 @@ const { identityRowState } = require('./oat-identity-model.js'); // PURE: what t
 const { probeEligibility, probeRecordOf } = require('./auto-cli-model.js'); // PURE: may the quota panel probe PROVE this row; its last failed probe, bounded (lane auto-cli-oat-unprobeable)
 const cliCaps = require('./cli-caps.js'); // PURE: oatInFile(version, fixture) — a measured CLI version gates the materialized token
 const { ckptSwitchOf, resumeOf, RESUME_VERDICTS } = require('./ckpt-switch.js'); // PURE (row B-437e U1): the checkpoint switch's measured answer for ONE build
-const { lawfulKey, reopened } = require('./secret-box.js'); // THE KEY-FILE LAW (src/key-file.js, lane key-file-law-stores): mint only when ABSENT with no ciphertext (tmp + link(2)); else a named refusal
+const { lawfulKey, reopened, factOf } = require('./secret-box.js'); // THE KEY-FILE LAW (src/key-file.js, lane key-file-law-stores): mint only when ABSENT with no ciphertext (tmp + link(2)); else a named refusal
 // why a row's long-lived token is NOT in its folder — the row's door names each (pool-oat-materialize + verify r1)
 const OAT_FILE_REFUSALS = Object.freeze(['cli-unmeasured', 'no-scopes', 'write-failed', 'read-failed', 'dir-symlink', 'oat-unreadable', 'key-missing', 'key-unreadable']);
 // THE KEY-FILE LAW's two refusals (lane oat-census-closure, pool-oat verify r2 O1): `key-missing` (absent while the store
@@ -753,6 +753,7 @@ class AccountManager {
   _key(how = null) { // routed through THE ONE helper (lane key-file-law-stores): src/key-file.js via secret-box lawfulKey (tmp + link(2) mint) · `how`: an opening's (src/secret-box.js reopened)
     const r = lawfulKey(this._keyFile, { hasCiphertext: () => this._holdsCiphertext(), ...(how && !how.fresh ? { open: true } : {}) });
     if (how) how.kept = r.kept === true;
+    if (r.ok && !r.kept) this._keyGone = null;   // the file was read, and it is there: what the sweep's look said of it is over
     if (!r.ok) throw keyRefusal(r.code === 'key-malformed' ? 'key-unreadable:malformed' : r.code, this._keyFile);
     return r.key;
   }
@@ -864,6 +865,7 @@ class AccountManager {
           if (pr) row.probe = pr;
           return row;
         }
+        if (this._keyGone && a.keyEnc) base.keyFile = { code: this._keyGone.code.replace('unreadable:malformed', 'malformed'), file: path.basename(this._keyFile) };
         return base;   // NO key tail (B-ba7d, the owner's decision 2026-11-18): this list and its push reach every client and every agent-readable mirror — the person's read is keyTails() (POST /api/accounts/tails)
     });
   }
@@ -2825,8 +2827,9 @@ class AccountManager {
       a.oatShape = fileShape; a.oatShapeSource = 'login'; a.oatShapeAt = now;
       this._save();
     }
-    let keyNo = null; // THE KEY FILE as why the token does not read (O1) — the failing call's own refusal
-    const token = a.oatEnc ? (() => { try { return this._dec(a.oatEnc); } catch (e) { if (isKeyRefusal(e)) keyNo = e; return null; } })() : null;
+    if (!quiet && this._keyGone) await this._lookAtKey();   // somebody's own act: the file may be back since the sweep's look
+    let keyNo = this._keyGone || null; // THE KEY FILE as why the token does not read (O1) — the failing call's own refusal, or the last look at the file (round 973: an opening may go on under the remembered key)
+    const token = a.oatEnc && !keyNo ? (() => { try { return this._dec(a.oatEnc); } catch (e) { if (isKeyRefusal(e)) keyNo = e; return null; } })() : null;
     const shape = storedShapeOf(a.oatShape) || fileShape;
     const body = token && shape ? oatFileBody(token, { expiresAt: (Number(a.oatMintedAt) || 0) + this.OAT_TTL_MS, shape, mintedAt: a.oatMintedAt, account: id }) : null;
     const current = ours && !!body && oatFileCurrent(seen.file, body);
@@ -2869,11 +2872,18 @@ class AccountManager {
     if (out.doorMoved && !quiet) this._notify();
     return out;
   }
+  /** WHAT THE ACCOUNTS' KEY FILE SAYS OF ITSELF (round 973; src/secret-box.js factOf), beside the loop: what is stored opens under the remembered key, and a file that is gone would be met
+   *  at the next start alone. Said on the rows whose secret it opens (the token's door; `keyFile` on an API key's). → did the word change? */
+  async _lookAtKey() {
+    const no = this._state.accounts.some((a) => a && (a.keyEnc || a.oatEnc)) ? await factOf(this._keyFile) : false; if (no === undefined) return false;
+    const was = this._keyGone && this._keyGone.code; this._keyGone = no ? keyRefusal(no === 'key-malformed' ? 'key-unreadable:malformed' : no, this._keyFile) : null;
+    return (this._keyGone && this._keyGone.code) !== was;
+  }
   /** Every oat row through the queue, ONE row per loop turn (F13); one roster broadcast when a file moved. */
   syncOatFiles({ now = Date.now() } = {}) {
     const run = (async () => {
       const out = {};
-      let moved = false;
+      let moved = await this._lookAtKey();
       const ids = this._state.accounts.filter((a) => this._acctType(a) === 'subscription' && a.oatEnc).map((a) => a.id);
       for (const id of ids) {
         let r = null;

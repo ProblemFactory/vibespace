@@ -58,6 +58,9 @@ const CHANNEL_ERROR_CODES = Object.freeze([
 /** A stored secret the vault keeps closed: the token store's `why` (src/server/channels-engine.js tokensFor → 'vault-locked')
  *  or a credential store's sentence. */
 const vaultLockedWhy = (why) => why === 'vault-locked' || /the vault is locked/.test(String(why || ''));
+/** An account that holds no sign-in (never signed in, signed out), by a token store's `why`: only then is what an adapter still owes of a renewed one over. A sign-in that is there and
+ *  does not open now (a locked vault, a key file that is gone) may open again: the owed one waits for it */
+const holdsNone = (why) => !why || why === 'never-authenticated';
 /** THE "not connected" refusal of an adapter's token read (lane vault-e2e-password-fix-r2): a LOCKED vault is its own code
  *  (`vault-locked` — retryable, the card says 「保险库已锁定——先解锁」), never `auth-expired` ("the login expired"). */
 function notConnectedError(vendor, why) {
@@ -1441,7 +1444,7 @@ function bodyChunks(r, what) {
 }
 
 module.exports = {
-  createChannelRegistry, ChannelError, walkLost, bodyChunks, notConnectedError, vaultLockedWhy, validateCaps, validateMethods, validateApi, readPatternFlaw, API_ROW_KEYS,
+  createChannelRegistry, ChannelError, walkLost, bodyChunks, notConnectedError, vaultLockedWhy, holdsNone, validateCaps, validateMethods, validateApi, readPatternFlaw, API_ROW_KEYS,
   CHANNEL_ERROR_CODES, RETENTION_MODES, AUDIENCE_KINDS, RECEIVE_MODES, SCAN_SOURCES, HISTORY_MODES, SEND_IDENTITIES, IDENTITY_MARKING, TOS_RISK, METHOD_GATES, OLDER_HISTORY, WALK_KINDS, BUDGET_UNITS, PACE_COSTS, RENDER_MODES, GLYPHS, TITLE_FORMS, FEED_METHODS, BY_ID_KINDS,
   SEARCH_METHODS, SEARCH_HIT_FIELDS, searchRowOf,
   peerName,

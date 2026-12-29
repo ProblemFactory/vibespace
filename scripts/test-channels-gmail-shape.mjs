@@ -969,7 +969,7 @@ function gateCensus(src, { gateRe, ungatedIds }) {
   {
     const r = await raceReauth(reg);
     ok(gateOf(r.arrived) && gateOf(r.rs.every((x) => x === 'ok')) && r.held === '1//reauth' && r.bearers.join() === 'Bearer ya29.REAUTH' && r.writes === 1, `(d) a re-authorize landing during the refresh: the held token is the re-authorize's (${r.held}), the late refresh wrote nothing (${r.writes} write = the consent's), its 5 callers carried the new bearer (${r.bearers.join()})`, JSON.stringify(r));
-    const r4 = editAnchor(srcMain, "    const cur = readToken().token;\n    if (!cur) throw new ChannelError('auth-expired', 'Gmail was disconnected while its token was refreshed — the refreshed token was discarded, the request was not sent', { retryable: false, detail: { tokenDropped: true } });\n    if (String(cur.refresh_token || '') !== String(token.refresh_token || '')) return null;\n    const w = await persistToken(next, String(token.refresh_token || ''));   // verify r6: the door's compare-and-swap — superseded at apply time ⇒ nothing written, the caller re-reads\n    if (w && w.superseded) return null;", '    await persistToken(next);', "src/channels/gmail.js");
+    const r4 = editAnchor(srcMain, "    const { token: cur, why: curWhy } = readToken();\n    if (!cur && !holdsNone(curWhy)) { unsaved = { token: next, supersedes: String(token.refresh_token || '') }; throw notConnectedError('Gmail', curWhy); }   // round 973: it does not open now (a locked vault, a key file that is gone): held, and written at the first read that opens it\n    if (!cur) throw new ChannelError('auth-expired', 'Gmail was disconnected while its token was refreshed — the refreshed token was discarded, the request was not sent', { retryable: false, detail: { tokenDropped: true } });\n    if (String(cur.refresh_token || '') !== String(token.refresh_token || '')) return null;\n    const w = await persistToken(next, String(token.refresh_token || ''));   // verify r6: the door's compare-and-swap — superseded at apply time ⇒ nothing written, the caller re-reads\n    if (w && w.superseded) return null;", '    await persistToken(next);', "src/channels/gmail.js");
     ok(r4 !== srcMain, 'CONTROL fixture: the write-only-while-current guard was removed from a copy');
     const modR4 = M.load('src/channels/gmail.js', r4, 'r4-write'); const rg4 = CH.createChannelRegistry(); rg4.register(modR4.adapter);
     const c = await raceReauth(rg4);
@@ -1068,6 +1068,13 @@ function gateCensus(src, { gateRe, ungatedIds }) {
     const held = tok.st.token && tok.st.token.refresh_token;
     ok(!!fHeld && (act === 'disconnect' ? held == null : held === '1//reauth'), `(i) the unsaved flush landing after a ${act}: superseded at apply time, the store keeps the ${act === 'disconnect' ? 'cleared state' : 're-authorize\'s token'} (held ${held}; the queued caller ${r2})`);
   }
+  // round 973: the sign-in does not open for a time (its key file is gone): a renewed one that is owed, and one whose answer comes just then, wait for the file's return
+  { const h = rotatingG(mkVendor()), tok = tokC(expired()), opens = tok.read, away = () => { tok.read = () => ({ token: null, why: 'token-undecryptable: the secret key file is missing' }); }, back = () => { tok.read = opens; };
+    const a = reg.create('gmail', { id: 'gmail', options: {} }, { now, fetch: h.fetchFn, tokens: tok, resolveIntegration: (id) => integrations.resolveIntegration(id), log: quiet }), ask = () => a.listConversations({ limit: 1 }).then(() => 'ok', (e) => e), clk0 = clock;
+    tok.mode = 'fail'; await ask(); away(); const during = await ask(); back(); const after = await ask(), first = tok.st.token.refresh_token;
+    clock += 3600e3 + 130e3; let go; h.hold = new Promise((r) => { go = r; }); const p = ask(); const at = await waitUntil(() => h.hold === null, 5000, 'the refresh at its held POST'); away(); go(); const late = await p; back(); const then = await ask(), second = tok.st.token.refresh_token; clock = clk0;
+    ok(during.code === 'auth-expired' && after === 'ok' && first === '1//rot-1' && !h.retired.has(second), `an owed renewal outlives a time in which the sign-in does not open (${during.code}, then ${after}, the store holds ${first})`);
+    ok(!!at && late.code === 'auth-expired' && !(late.detail && late.detail.tokenDropped) && then === 'ok' && second === '1//rot-2', `…and so does one whose answer comes in that time: never \u00abdisconnected\u00bb (${late.code}, then ${then}, the store holds ${second})`); }
   // (j) A CONSENT MUST NAME ITS ACCOUNT: the profile read fails ⇒ the consent is refused by name, nothing written (a nameless token bound nothing — the record then took anyone's next consent)
   {
     const v = mkVendor(); const f0 = v.fetchFn; const fetchFn = async (url, init) => (/\/profile$/.test(new URL(String(url)).pathname) ? jsonRes({ error: { code: 500, message: 'Backend Error' } }, 500) : f0(url, init));
@@ -2391,7 +2398,8 @@ console.log('\n㉖ B-166e: an account refreshes with the client it signed in wit
   const OL = require(path.join(REPO, 'src/oauth-loopback.js'));
   const saved = presetsHolder.list;
   // the box refuses a value it did not seal (as the account's secret-box does: the batch-14 cure's «could not be opened» road)
-  const SEAL = { seal: (v) => 'sealed:' + Buffer.from(String(v)).toString('base64'), open: (v) => { if (!String(v).startsWith('sealed:')) throw new Error('the box cannot open this'); return Buffer.from(String(v).slice(7), 'base64').toString(); } };
+  const SEAL = { seal: (v) => 'sealed:' + Buffer.from(String(v)).toString('base64'), open: (v) => { if (!String(v).startsWith('sealed:')) throw new Error('the box cannot open this'); return Buffer.from(String(v).slice(7), 'base64').toString(); }, asked: 0, late: false,
+    sealBeside: async (v) => { SEAL.asked++; if (SEAL.late) throw new Error('its key file does not say'); return SEAL.seal(v); } };   // …by the clock: beside the loop (主开发 r18989)
   async function account(mod, { legacy = false, seal = true } = {}) {
     presetsHolder.list = [OLD];
     const g = google();
@@ -2512,6 +2520,10 @@ console.log('\n㉖ B-166e: an account refreshes with the client it signed in wit
     presetsHolder.list = [{ ...OLD, clientSecret: ROT }];
     const rr = await R1.refresh();
     ok(!rr.e && SEAL.open(R1.tok.st.token.client.secretEnc) === ROT, 'the same client with a ROTATED secret: the sealed copy follows it (a later swap sends the live secret, never the stale one)', J({ e: rr.e && rr.e.message }));
+    ok(SEAL.asked > 0, 'a renewal seals the client\'s secret beside the loop, never on it', String(SEAL.asked));
+    // …and where that key file does not say: the client is named without its secret, and sealed at the next one
+    presetsHolder.list = [OLD]; const W1 = await account(gmail, { legacy: true }); SEAL.late = true; const w1 = await W1.refresh(), named = { ...(W1.tok.st.token.client || {}) }; SEAL.late = false; const w2 = await W1.refresh();
+    ok(!w1.e && named.id === OLD.clientId && !named.secretEnc && !w2.e && SEAL.open(W1.tok.st.token.client.secretEnc) === OLD.clientSecret, 'its key file does not say: the renewal goes on, the client is named without its secret, and the next renewal seals it', J({ e: w1.e && w1.e.message, named }));
     // CONTROLS of the cure
     const GS2 = fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf-8');
     const MS2 = mutantCopies('chan-gmail-cure', REPO);
