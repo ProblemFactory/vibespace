@@ -71,11 +71,11 @@ const until = async (pred, ms = 8000) => { const end = Date.now() + ms; while (D
 /** a PLACED hold: nothing passes it until the leg opens it */
 const held = () => { let open = null; const p = new Promise((r) => { open = r; }); return { p, open }; };
 
-// the stand-in typer (xdotool): its argument list and its stdin, each run's own file; `hold` keeps it running
+// the stand-in typer (xdotool): its argument list and its stdin, each run's own file; `hold` keeps it running, `kept` a release (keyup)
 const XD = path.join(DIR, 'xdo');
 fs.mkdirSync(XD, { recursive: true });
 const SCRIPT = path.join(DIR, 'xdotool');
-fs.writeFileSync(SCRIPT, `#!/bin/sh\nprintf '%s\\n' "$@" > "${XD}/argv.$$"\ncase " $* " in *" keyup "*) exit 0;; esac\ncase " $* " in *" --file - "*) cat > "${XD}/stdin.$$";; esac\n[ -f "${XD}/hold" ] && exec sleep 30\nexit 0\n`, { mode: 0o755 });
+fs.writeFileSync(SCRIPT, `#!/bin/sh\nprintf '%s\\n' "$@" > "${XD}/argv.$$"\ncase " $* " in *" keyup "*) while [ -f "${XD}/kept" ]; do sleep 0.02; done; exit 0;; esac\ncase " $* " in *" --file - "*) cat > "${XD}/stdin.$$";; esac\n[ -f "${XD}/hold" ] && exec sleep 30\nexit 0\n`, { mode: 0o755 });
 const read = (kind) => fs.readdirSync(XD).filter((f) => f.startsWith(kind + '.')).map((f) => fs.readFileSync(path.join(XD, f), 'utf8'));
 const clear = () => { for (const f of fs.readdirSync(XD)) fs.rmSync(path.join(XD, f), { force: true }); };
 const xenv = { PATH: process.env.PATH || '/usr/bin:/bin' };
@@ -147,11 +147,13 @@ console.log('② THE STDIN ROAD — the value on xdotool\'s stdin, never its arg
   ok(ups2.length >= 1 && ups2.some((u) => valueKeys.some((v) => u.includes(v))), 'RED CONTROL: without argvModsOnly the release\'s argv fallback names the value\'s own keys', ups2.map((x) => x.split('\n').length));
   clear();
   // ONE RELEASE A KILLED TYPING: without python the pass falls to xdotool, and once — the program that cannot be started says «error» and «close», and each asked for a pass of its own; the second was
-  // waited for by nobody, so it let go of Shift in whatever was typed next. (The second one comes at once or never: 300 ms are given to it here, and as long as it takes in the copy)
+  // waited for by nobody, so it let go of Shift in whatever was typed next. The first release is KEPT until the second has come: where it had ended before the child's «close» was heard, no second was asked for, and the copy
+  // was green at a load of 57 (48bfba867, 2026-12-29). The second one comes at once or never: 300 ms are given to it here, and as long as it takes in the copy
   const releases = async (WTX, ms) => {
-    clear(); fs.writeFileSync(path.join(XD, 'hold'), ''); const keyups = () => read('argv').filter((x) => /^keyup$/m.test(x)).length;
-    await WTX.injectTypeStdin({ bins: { xdotool: SCRIPT }, xenv, text: SECRET, timeout: 150, python: path.join(DIR, 'no-such-python') });
-    fs.rmSync(path.join(XD, 'hold'), { force: true }); await until(() => keyups() >= 2, ms); return keyups();
+    clear(); for (const f of ['hold', 'kept']) fs.writeFileSync(path.join(XD, f), ''); const keyups = () => read('argv').filter((x) => /^keyup$/m.test(x)).length; let answered = false;
+    const typing = WTX.injectTypeStdin({ bins: { xdotool: SCRIPT }, xenv, text: SECRET, timeout: 150, python: path.join(DIR, 'no-such-python') }).then(() => { answered = true; });
+    await until(() => keyups() >= 1); const early = answered; await until(() => keyups() >= 2, ms);
+    for (const f of ['hold', 'kept']) fs.rmSync(path.join(XD, f), { force: true }); await typing; return early ? 'answered before its release was over' : keyups();
   };
   const once = await releases(WT, 300), twice = await releases(MUT.load('src/window-targets.js', anchored(SRC('src/window-targets.js'), 'const fall = (why) => { if (fell) return; fell = true;', 'const fall = (why) => { fell = true;', 'test-window-fill ② a release at each word of the child'), 'release-twice'), 8000);
   ok(once === 1 && twice === 2, 'a killed typing on a machine without python lets go of its modifiers ONCE, and that is over before the answer; RED (one at each word of the child that could not be started): twice', { once, twice });

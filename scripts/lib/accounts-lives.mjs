@@ -36,6 +36,9 @@ export function livesOf(tag) {
     const d = path.join(ROOT, 'life-' + (++n)), S = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(d, 'stand'));
     const W = SW.create({ log: quiet, workerPath: S.path, durableMs: 8000, ...o }), data = path.join(d, 'data'); fs.mkdirSync(data, { recursive: true });
     lives.push(W);
+    // a short `durableMs` is for a storage that refuses or holds. A healthy one has its eight seconds: at a load of 65 to 83 the 300 ms were not enough to set a scene up (three runs of 2026-12-28 and 29)
+    const asked = W.durable; let hard = false; W.durable = (f, q = {}) => asked(f, { timeoutMs: hard && o.durableMs ? o.durableMs : 8000, ...q });
+    for (const [k, on] of [['failOn', (f, v) => !!v], ['holdUntil', () => true], ['hold', () => true], ['unhold', () => false]]) { const was = S[k]; S[k] = (...a) => { hard = on(...a); return was(...a); }; }
     const am = hush(() => new AM({ dataDir: data, storeWriter: W }));
     const file = () => { try { return fs.readFileSync(path.join(data, F0), 'utf8'); } catch { return ''; } };
     return { d, S, W, am, file, row: (id) => { try { return JSON.parse(file()).accounts.find((a) => a.id === id) || null; } catch { return null; } }, mem: () => JSON.stringify(am._state) };

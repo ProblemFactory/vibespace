@@ -115,16 +115,16 @@ const homeWith = (tag) => { const home = path.join(tmp, 'home-' + tag + (++copie
 const tline = (tag, k) => JSON.stringify({ type: 'assistant', uuid: tag + k, parentUuid: null, sessionId: '33333333-4444-4555-8666-7777777777e' + k, timestamp: new Date(NOW - 60e3 + k * 1000).toISOString(), requestId: 'req_' + tag + k, cwd: '/w/' + tag, message: { id: 'msg_' + tag + k, model: 'claude-opus-5-5', role: 'assistant', type: 'message', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 5, output_tokens: 6, cache_creation_input_tokens: 0, cache_read_input_tokens: 7 } } });
 async function hung(UH) {
   const d = copyOf(), { home, tr } = homeWith('hg'); fs.writeFileSync(tr, tline('hg', 0) + '\n');
-  const u = Object.assign(new UH({ dataDir: d, homeDir: home, firstLoadInWorker: true }), { rebuildWorkerFile: stub('Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20000); // a worker that neither answers nor dies'), bootReaderWaitMs: 400 });
+  const u = Object.assign(new UH({ dataDir: d, homeDir: home, firstLoadInWorker: true }), { rebuildWorkerFile: stub('Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20000); // a worker that neither answers nor dies'), bootReaderWaitMs: 1000 });
   const inLedger = (rid) => shards(d).some((f) => fs.readFileSync(path.join(ledgerDir(d), f), 'utf8').includes(`"rid":"${rid}"`));
   const route = routeOf(u), ka = setInterval(() => { }, 50), o = {};
   try {
     await quiet(async () => {
       u.scan(); await u.scanSettled(); u.warmStepped(); rowsOf(u); // the boot's order: the try starts — and hangs
-      await sleep(300); // the try has run 300 ms of its 400 ms budget when the request comes
+      await sleep(800); // the try has run 800 ms of its 1000 ms budget when the request comes
       fs.appendFileSync(tr, tline('hg', 1) + '\n'); u._lastScanAt = Date.now() - 16000; // a new local turn; the throttle passed
       const t0 = Date.now();
-      o.r = await Promise.race([route({}), sleep(600).then(() => 'pending')]); o.ms = Date.now() - t0; // ONE budget: the scan's wait and the reader's end at the try's deadline (≈ 100 ms left) — in series (2 × 400 ms) it is still pending at 0.6 s
+      o.r = await Promise.race([route({}), sleep(1700).then(() => 'pending')]); o.ms = Date.now() - t0; // ONE budget: the scan's wait and the reader's end at the try's deadline (≈ 200 ms left) — in series (2 × 1000 ms) it is still pending at 1.7 s (a second and a half for a loaded machine: 0.5 s was too little at a load of 75, 83fb50aa2)
       o.scanning = !!u._scanning; o.turn = inLedger('req_hg1'); o.tryOn = !!(u._boot && u._boot.job);
     });
   } finally { clearInterval(ka); }
@@ -132,7 +132,7 @@ async function hung(UH) {
 }
 {
   const h = await hung(UsageHistory), b = h.r && h.r.body;
-  ok(h.r !== 'pending' && h.r.status === 503 && b.code === 'LOADING' && b.running === true && gateOf(Number.isFinite(b.nextTryAt)) && gateOf(/the usage ledger is still loading — its first load in the fold worker has run \d+ s and goes on; ask again at \d\d:\d\d:\d\dZ/.test(b.error)) && gateOf(h.tryOn) && gateOf(h.turn) && !h.scanning, `⑧ a try that HANGS: the real route answers LOADING at the TRY'S deadline while the try goes on — the scan's wait and the reader's share ONE budget (${h.ms} ms with 100 of 400 ms left; «${b && b.error}»); the scan not held — the new local turn in the ledger, no scan pending`);
+  ok(h.r !== 'pending' && h.r.status === 503 && b.code === 'LOADING' && b.running === true && gateOf(Number.isFinite(b.nextTryAt)) && gateOf(/the usage ledger is still loading — its first load in the fold worker has run \d+ s and goes on; ask again at \d\d:\d\d:\d\dZ/.test(b.error)) && gateOf(h.tryOn) && gateOf(h.turn) && !h.scanning, `⑧ a try that HANGS: the real route answers LOADING at the TRY'S deadline while the try goes on — the scan's wait and the reader's share ONE budget (${h.ms} ms with 200 of 1000 ms left; «${b && b.error}»); the scan not held — the new local turn in the ledger, no scan pending`);
   const unb = uhSrc.replace("  _withinTry(p, onLate, b = null) {\n", "  _withinTry(p, onLate, b = null) { return p;\n");
   const H = unb !== uhSrc ? await hung(M.load(UH_REL, unb, 'hang-unbounded').UsageHistory) : null;
   ok(!!H && H.r === 'pending', `control (a reader waits for the hung try itself — bounded by the fold deadline only): the route ${H && (H.r === 'pending' ? 'pending' : H.r.status)} past 0.6 s ⇒ RED`);
