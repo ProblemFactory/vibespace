@@ -133,10 +133,10 @@ function usagePushWalked(st, stdout, send, commit, { maxLines, maxText, now = Da
   const seq = ++st.seq;
   st.pendingCursors.set(seq, manifest.__cursors__);
   if (more) { st.moreSeq = seq; st.moreAt = now(); }   // the rest is walked after THIS batch's ack
-  const chunks = lines.length ? pushChunksOf(lines, maxLines, maxText) : [[]];   // only dropped ones: their count still goes
+  const chunks = lines.length ? pushChunksOf(lines, maxLines, maxText) : [[]];   // only dropped ones: their count still goes. `ts` (B-4276): this machine's own time beside its rows, which it dated
   for (let c = 0; c < chunks.length; c++) {
     const isLast = c === chunks.length - 1;
-    let sent = true; try { sent = send({ op: 'usage-events', batch: chunks[c], ...(isLast ? { seq, ...(oversize ? { oversize } : {}), ...(notRead ? { notRead } : {}) } : {}) }) !== false; } catch { sent = false; }
+    let sent = true; try { sent = send({ op: 'usage-events', batch: chunks[c], ts: now(), ...(isLast ? { seq, ...(oversize ? { oversize } : {}), ...(notRead ? { notRead } : {}) } : {}) }) !== false; } catch { sent = false; }
     if (!sent) { st.pendingCursors.delete(seq); if (st.moreSeq === seq) { delete st.moreSeq; delete st.moreAt; } return { seq, refusedAt: c, chunks: chunks.length, more }; }
   }
   return { seq, sent: true, chunks: chunks.length, more };

@@ -255,7 +255,7 @@ if (process.argv.includes('--usage-scan-child')) {
     if (argN('--line-bound-for-test')) require('./../usage-walker.js')._setWalkLineBoundForTest(argN('--line-bound-for-test'));   // r9291 (5): a suite's small bound (the hub never hands it)
     const r = runUsageWalk(opts);
     process.stdout.on('error', () => process.exit(1));
-    const lines = r.events.concat(JSON.stringify({ __cursors__: r.cursors, __cursorFile__: r.cursorFile, ...(fromHub ? { __cursorsFrom__: 'hub' } : {}), ...(r.more ? { __more__: true } : {}), ...(r.oversize ? { __oversize__: r.oversize } : {}), ...(r.notRead ? { __notRead__: r.notRead } : {}), ...(says ? { __unread__: require('./answer-caps.js').unreadNorm(r.unread || (r.more ? null : false)) } : {}) }));   // row B-54e3: its records past the line bound
+    const lines = r.events.concat(JSON.stringify({ __cursors__: r.cursors, __cursorFile__: r.cursorFile, __clock__: Date.now(), ...(fromHub ? { __cursorsFrom__: 'hub' } : {}), ...(r.more ? { __more__: true } : {}), ...(r.oversize ? { __oversize__: r.oversize } : {}), ...(r.notRead ? { __notRead__: r.notRead } : {}), ...(says ? { __unread__: require('./answer-caps.js').unreadNorm(r.unread || (r.more ? null : false)) } : {}) }));   // row B-54e3: its records past the line bound
     process.stdout.write(lines.join('\n') + '\n', () => process.exit(0));
   } catch (e) { console.error(e.message); process.exit(1); }
   return;
@@ -3068,7 +3068,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
             st.runWalk(); // initial drain so the subscriber starts complete
           }
           Object.assign(this._usageEvWatch, { saysUnread: msg.saysUnread === true, unreadTold: null });   // …a hub that asks again (a restart, a link anew) is told at the next walk, whole or not
-          mux.control({ op: 'usage-events-watching', id: msg.id });
+          mux.control({ op: 'usage-events-watching', id: msg.id, ts: Date.now() });   // `ts` (B-4276): this machine's time, asked for
         } catch (e) { mux.control({ op: 'usage-events-watching', id: msg.id, error: e.message }); }
         return;
       }

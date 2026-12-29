@@ -362,6 +362,16 @@ function bucketInstant(b, { scopedAt = null, fileAt = null } = {}) {
  *  machine slept) is not behind, and moved forward an old figure would pass for a new one */
 const CLOCK_SLACK_MS = 2000;
 function clockLead(ts, now) { const by = (posNum(ts) || 0) - now; return by > CLOCK_SLACK_MS ? by : 0; }
+/** …BOTH WAYS, for rows that a machine dates as they are written (B-4276: the spending rows of its conversations). One word of its time: `ts`, here at `came`, asked for at `asked`
+ *  (null: it came by itself) → {lead: how far its clock is off this one's, ms: ahead over 0, behind below 0; 0 = within the slack, or not said, behind: what is proven of a clock
+ *  behind, kept from word to word (`behind` = until now)}. Never more than is proven. A word is no older than its asking: a time before that is a clock behind. One that came by itself may
+ *  have been long on its way (a hub that slept, a link that stood), so it proves no clock behind. But a word that shows the clock less behind than was proven shows that it was set
+ *  since: what was proven is worth nothing any more */
+function clockOff(ts, { asked = null, came, behind = 0 }) {
+  const t = posNum(ts); if (!t) return { lead: 0, behind };
+  const kept = t - came > behind + CLOCK_SLACK_MS ? 0 : behind, by = Math.min(0, Math.max(asked ? Math.min(kept, t - asked) : kept, t - came));
+  return { lead: clockLead(t, came) || (by < -CLOCK_SLACK_MS ? by : 0), behind: by };
+}
 /** `reclocked` = a copy with every time in it, at any depth, moved by `by`, and one still later than `over` put at `to`. A time = a number of ms
  *  over 1e12, whatever its name; a reset, which may lie ahead, is known by its name */
 function reclocked(o, { by = 0, over = Infinity, to = over } = {}) {
@@ -2153,7 +2163,7 @@ module.exports = {
   // windows
   windowState, windowRemaining, minutesOf,
   // the display verdict + the proving spawn's question (lane reset-unproven)
-  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, clockLead, reclocked, onThisClock, isUndated, undatedLanes, keepWindowMarks, withoutLanes, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
+  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, clockLead, clockOff, reclocked, onThisClock, isUndated, undatedLanes, keepWindowMarks, withoutLanes, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
   // accessors
   limitsOf, windowsOf, windowOfKind, planLimit, limitFor, applicableLimits, limitNamesModel,
   remaining, deadline, bucketReport, countingWindows, isBudgetKind, bucketCounts,

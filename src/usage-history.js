@@ -1180,8 +1180,12 @@ class UsageHistory {
    *  committed beside the ledger AFTER the appends and the holds (the hub's durable ingest IS the commit) when the batch is
    *  ACKED (r5: the push road's verdict, the same function). Write order: hold → ledger → cursor — crash-safe (a crash
    *  between two re-sends rows that cost zero bytes). B-574d: THE APPENDS ARE OFF THE LOOP — an answer that waits for rows to
-   *  land is a PROMISE (rejected where the synchronous append threw), and the ack and the cursor follow rows written AND synced. */
-  ingestRemoteEvents(hostId, hostName, text, { cursors = null, since = null } = {}) {
+   *  land is a PROMISE (rejected where the synchronous append threw), and the ack and the cursor follow rows written AND synced.
+   *  ANOTHER MACHINE'S CLOCK (row B-4276, 主开发 r19388): `lead` = how far that machine's clock is off this one's, ms (ahead over 0, behind below 0; 0: within the slack, or not
+   *  said). Who paid is asked of records the hub wrote by ITS clock, and once for good: the row is moved by it first. THE MACHINE'S OWN TIME STAYS THE ROW's IDENTITY: it stands beside
+   *  the hub's as `mts`, and it alone chooses the month's file, whose index of ids says «this one is here already». The lead is never the same twice; chosen by the moved time a row
+   *  that comes again near a month's end would go to another file, and stand twice. Such a row carries `mts` whatever the lead was: `ts` is then the hub's time. */
+  ingestRemoteEvents(hostId, hostName, text, { cursors = null, since = null, lead = 0 } = {}) {
     // r3060 Q1: a paired machine's rows are not baked while the accounts list is unread: DEFERRED, so unacked (ackOf) — the device
     // walks them again and they land once the list reads
     if (this._accountsListHeld()) return { added: 0, appended: 0, duplicates: 0, deferred: true, held: true };
@@ -1191,7 +1195,7 @@ class UsageHistory {
       if (!line.trim()) continue;
       let e; try { e = JSON.parse(line); } catch { continue; }
       if (!e || !e.rid || !e.ts) continue;
-      const ts = Number(e.ts) || Date.now();
+      const own = Number(e.ts) || Date.now() + lead, ts = own - lead;
       // ── PER-ACCOUNT attribution for remote events (2.294.0, R4 deliverable;
       // the owner's live complaint: a remote message's billing row could only
       // say "<host>'s machine login"). VibeSpace ALREADY knows which account
@@ -1215,7 +1219,7 @@ class UsageHistory {
         // matched neither of _liveDelta's id sets, so that request counted
         // TWICE in the live odometer forever (the ring has no age-out).
         mid: e.mid || (/^msg_/.test(String(e.rid || '')) ? e.rid : undefined),
-        ts,
+        ts, mts: lead ? own : undefined,
         sid: e.sid || null,
         be: e.be === 'codex' ? 'codex' : 'claude', // v2 walkers emit codex rollout events too
         model: e.model || null,
@@ -1238,7 +1242,7 @@ class UsageHistory {
         i: e.i || 0, cw5: e.cw5 || 0, cw1: e.cw1 || 0, cr: e.cr || 0, o: e.o || 0,
         tier: e.tier || null,
       };
-      const shard = this._shardFor(ev.ts);
+      const shard = this._shardFor(own);
       (shardBuffers[shard] = shardBuffers[shard] || []).push({ rid: ev.rid, ts: ev.ts, line: JSON.stringify(ev) });
       added++;
     }

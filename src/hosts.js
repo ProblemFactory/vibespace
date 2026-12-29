@@ -64,6 +64,7 @@ const helloOf = (dm) => { try { return typeof dm.helloInfo === 'function' ? dm.h
 const windowsHomeOf = (hello) => (hello && hello.platform === 'win32' && typeof hello.home === 'string' && /^[A-Za-z]:[\\/]/.test(hello.home) ? hello.home.replace(/\\/g, '/') : null);
 const { parseReceiptLines, decodePlan } = require('./harness-config'); // CFG| receipt lines from the shipped helper (design-harness-settings §6); the plan codec (r3064)
 const AC = require('./agentd/answer-caps.js'); // B-5278: a usage walk's dropped events said once; the device walk's harvest bound
+const { clockOff } = require('./quota-model.js');   // PURE: how far a machine's clock is off (B-4276)
 const { usageBearerOk, usageBearerRefusal } = require('./login-expiry.js'); // PURE: THE USAGE BEARER LAW (B-5e0d — the host rungs follow the local ladder's rule)
 const { execFile } = require('child_process');
 /** B-2ca0: the port words and the destination of a record — module functions (sshArgs / sshCmd are also called with a stand-in
@@ -203,6 +204,9 @@ const PASSIVE_PEEK_SH = 'cd "$HOME/.vibespace/usage-cache" 2>/dev/null || exit 0
 function passiveLeftOfPeek(raw) { const s = String(raw || ''), i = s.lastIndexOf('\n' + PASSIVE_PEEK_LEFT + ' '); return i < 0 ? 0 : Math.max(0, parseInt(s.slice(i + PASSIVE_PEEK_LEFT.length + 2), 10) || 0); }
 /** B-8119: that machine's own time (ms) as its shell had read the files, behind the count; 0 = not said */
 function clockOfPeek(raw) { const s = String(raw || ''), i = s.lastIndexOf('\n' + PASSIVE_PEEK_LEFT + ' '), n = i < 0 ? 0 : Number(s.slice(i + PASSIVE_PEEK_LEFT.length + 2).trim().split(' ')[1]); return n > 0 ? n * 1000 : 0; }
+/** B-4276: …and the time that machine's shell says before the scanner's rows → [ms (0 = not said), the scanner's own text] */
+const SCAN_CLOCK = '__clock__';
+function clockOfScan(raw) { const s = String(raw || ''), m = new RegExp(`^${SCAN_CLOCK} (\\d*)\\n`, 'm').exec(s.slice(0, 4096)); return m ? [Number(m[1]) * 1000, s.slice(0, m.index) + s.slice(m.index + m[0].length)] : [0, s]; }
 function passiveOfPeek(raw) {
   const out = {};
   const s0 = String(raw || ''), li = s0.lastIndexOf('\n' + PASSIVE_PEEK_LEFT + ' '), body = li < 0 ? s0 : s0.slice(0, li);
@@ -2657,13 +2661,13 @@ class HostManager {
     // gated; old daemons just keep the pull path.
     try {
       let held = false, landing = []; // a chunk of this push (≤ 500 events each; the LAST carries the seq) was not made durable; r8: the chunks still landing
-      dm.watchUsageEvents?.((m) => {
+      dm.watchUsageEvents?.((m, lead = 0) => {   // lead: how far that machine's clock is off this one's (B-4276: it dates its rows)
         try {
           if (m && m.unread !== undefined) { try { this._usageLeft(id, AC.unreadNorm(m.unread)); } catch { } if (m.seq == null && !(m.batch || []).length) return; }   // B-41bc unit 3: a line of its own, no row and no ack — and no fault of it holds the rows that follow
           const text = (m.batch || []).join('\n');
           // B-5278 (r557 (6)): the batch's left-out count is said at its ACK — once; a batch left unacked is sent again, unsaid till then
           const said = () => { if (m.seq != null && Number(m.oversize) > 0) console.warn(AC.droppedSaid((dm._machineName && dm._machineName()) || id, Math.floor(Number(m.oversize)), 'usage push')); if (m.seq != null && AC.notReadNorm(m.notRead)) console.warn(AC.notReadSaid((dm._machineName && dm._machineName()) || id, AC.notReadNorm(m.notRead), 'usage push')); };   // row B-54e3: an older agent sends none — nothing said
-          let r = this.onUsageEvents?.(id, text);
+          let r = this.onUsageEvents?.(id, text, lead);
           // lane ledger-dedup-law r8: a held month's rows land on the hold's async road — the seq is acked once EVERY chunk of
           // its push has (the daemon walks again from its committed cursor: an ack is never ahead of what landed)
           if (r && typeof r.then === 'function') { landing.push(r); r = true; }
@@ -4709,7 +4713,7 @@ class HostManager {
   usageLeftOf(id) { return (this._usageLeftOf && this._usageLeftOf.get(id)) || null; }
   async harvestUsage(id, { force = false, scannerPath, minIntervalMs, ledger = null, by = 'system:usage-harvest' } = {}) {   // by: whose Usage window waits for it (row B-1bcc)
     const h = this.get(id);
-    const ingest = (text, { cursors = null, since = null, oversize = 0, notRead = null } = {}) => {
+    const ingest = (text, { cursors = null, since = null, oversize = 0, notRead = null, lead = 0 } = {}) => {   // lead: how far that machine's clock is off this one's (B-4276)
       // B-5278: a walk's dropped usage events (an id over its bound) are said once, whichever road walked — money not counted —
       // and (r557 (6)) only when that walk's rows were made durable (an unacked walk is walked again, unsaid till then)
       const dropped = oversize || AC.oversizeOf(text);
@@ -4718,7 +4722,7 @@ class HostManager {
       if (!ledger) return said(text);
       // B-5278: a walk with no events still hands its cursors over (one stopped on its bound with none, one whose records were
       // all dropped) — the hub's copy moves, never re-read from the same place at every harvest
-      const r = (text || cursors) ? ledger.ingestRemoteEvents(id, (h && h.name) || id, text || '', { cursors, since }) : { added: 0, appended: 0, duplicates: 0 };
+      const r = (text || cursors) ? ledger.ingestRemoteEvents(id, (h && h.name) || id, text || '', { cursors, since, lead }) : { added: 0, appended: 0, duplicates: 0 };
       const out = (x) => (since ? { ...x, since } : x);
       return r && typeof r.then === 'function' ? r.then(out).then(said) : said(out(r)); // lane ledger-dedup-law r8: a held month's rows land on the hold's async road — awaited
     };
@@ -4767,7 +4771,7 @@ class HostManager {
             if (!this._sinceSaid) this._sinceSaid = new Set();
             if (!this._sinceSaid.has(id)) { this._sinceSaid.add(id); console.warn(`[usage] ${id}: since-unsupported — its device agent cannot walk from the hub's cursor (an older daemon): each harvest re-reads the window since the device's own cursor and the ledger keeps none of it twice (0 bytes), until the device agent is updated`); }
           }
-          got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0, notRead: r.notRead || null };
+          got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0, notRead: r.notRead || null, lead: r.lead || 0 };
           if (r.unread !== undefined || !r.more) this._usageLeft(id, r.unread === undefined ? null : r.unread);   // a walk stopped on its bound with nothing refused says nothing yet: what is kept stands
         }
         if (!got) { // an older daemon (no usage-scan op) / the op failed: ship the scanner (it keeps its own cursor on the device)
@@ -4802,14 +4806,16 @@ class HostManager {
     try { await require('./server/hub-act-ask.js').askFirst(this, id, { op: 'run-cmd', cmd: 'vibespace-usage-scan', by }); } catch (e) { this._usageNotLet(id); this._harvestFailed(id); throw e; }
     if (own) this._usageHarvestHeld.delete(id);
     this._usageLeft(id, null);   // …nor does it here
+    const asked = Date.now(); let came = 0;
     return new Promise((resolve, reject) => {
       const child = execFile('ssh', [...this.sshArgs(h, { multiplex: true }), '--',
-        'umask 077; mkdir -p "$HOME/.vibespace/bin"; cat > "$HOME/.vibespace/bin/vibespace-usage-scan"; ' + REMOTE_PRELUDE + `VIBESPACE_USAGE_SCAN_MAX_BYTES=${B.maxBytes} VIBESPACE_USAGE_SCAN_MAX_MS=${B.maxMs} node "$HOME/.vibespace/bin/vibespace-usage-scan"`],
+        'umask 077; mkdir -p "$HOME/.vibespace/bin"; cat > "$HOME/.vibespace/bin/vibespace-usage-scan"; ' + REMOTE_PRELUDE + `echo "${SCAN_CLOCK} $(date +%s)"; VIBESPACE_USAGE_SCAN_MAX_BYTES=${B.maxBytes} VIBESPACE_USAGE_SCAN_MAX_MS=${B.maxMs} node "$HOME/.vibespace/bin/vibespace-usage-scan"`],
         { env: this.sshEnv(), timeout: L.timeoutMs, maxBuffer: L.maxBuffer }, (err, stdout, stderr) => {
           if (err) { this._harvestFailed(id); return reject(sshRefusal(h, err, stderr, fed) || new Error((stderr || err.message || '').toString().slice(0, 200))); }
           this._harvestLanded(id);
-          try { resolve(ingest(stdout.toString())); } catch (e) { reject(e); }
+          try { const [ts, text] = clockOfScan(stdout); resolve(ingest(text, { lead: clockOff(ts, { asked, came: came || Date.now() }).lead })); } catch (e) { reject(e); }   // no agent there: its shell says the time, in the same breath as the rows
         });
+      child.stdout?.on('data', (d) => { if (!came && d.includes(SCAN_CLOCK)) came = Date.now(); });   // the time is here before the walk begins
       const fed = feedStdin(child, script);
     });
   }

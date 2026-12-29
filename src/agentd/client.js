@@ -17,6 +17,7 @@ const { spawn } = require('child_process');
 const { Mux, PROTO_VERSION, INITIAL_WINDOW } = require('./mux.js');
 const { tunnelEnd } = require('./tunnel-end.js');
 const { daemonEnv, serviceEnv, SSH_ENV_KEEP } = require('../agent-env.js');
+const { clockOff } = require('../quota-model.js');   // PURE: how far a machine's clock is off (B-4276)
 const DA = require('../device-acts.js'); // lane device-act-audit: the op layers + `by` + THE audit line (PURE)
 const AC = require('./answer-caps.js'); // lane lg-remote-hardening (B-7f0b D8): the line's bound and each op's answer cap, one PURE table
 const FC = require('../fd-close.js');   // B-574d (lane nl-paired): the synced replace — the local upgrade proof's bytes on disk before its name
@@ -939,7 +940,7 @@ class DeviceManager {
                 if (m.op === 'tcp-close' && sessions.get(m.chan)?.onFarClose) { sessions.get(m.chan).onFarClose(); return; }   // row B-54e3: a forward takes what its far side still holds for it first (tcpForward)
                 if (m.op === 'tcp-close') { const h = sessions.get(m.chan); sessions.delete(m.chan); try { mux.forget(m.chan); } catch { } h?.onClose?.(); return; }   // cs M1: the channel's send state goes with it
                 if (m.op === 'discovery-dirty') { this._onDiscoveryDirty?.(); return; }
-                if (m.op === 'usage-events') { this._onUsageEvents?.(m); return; }
+                if (m.op === 'usage-events') { this._onUsageEvents?.(m, this._clockLead(m.ts)); return; }
                 if (m.op === 'session-events') { this._onSessionEvents?.(m); return; } // step-2 dark stream (unsolicited push branch — the three-touch rule)
                 if (m.op === 'window-rect') { this._windowWatches?.get(m.wid)?.push(m.result); return; } // lane machine-app-crop: a followed window's change (unsolicited push branch)
                 if (m.op === 'pool-orders-executed') { this._onPoolOrdersExecuted?.(m.events || [], m.reportAck || null); return; }   // (r1225) no agent sends it today; if one does, its ack names its own report
@@ -990,7 +991,7 @@ class DeviceManager {
               // triggered usage harvest) — the daemon-side watch survives, but
               // a RESTARTED daemon starts unwatched; idempotent either way
               if (this._onDiscoveryDirty) this._request({ op: 'discovery-watch' }).catch(() => { });
-              if (this._onUsageEvents) this._request({ op: 'usage-events-watch', saysUnread: true }).catch(() => { });
+              if (this._onUsageEvents) this._askUsageEvents().catch(() => { });
               if (this._onSessionEvents) this._request({ op: 'session-events-watch' }).catch(() => { }); // session-brain step 2 re-arm
               for (const w of this._windowWatches?.values() || []) w.rearm(); // lane machine-app-crop: a followed window is followed again (and re-pinned)
               for (const sid of [...(this._streamWatches?.keys() || [])]) this._rearmStream(sid); // lane stream-p1a-transport: a stream outlives a link blip (its media never rode it) — this link owns its pushes again
@@ -1840,6 +1841,16 @@ class DeviceManager {
     return { timezone: said(r.timezone), language: said(r.language) };
   }
 
+  /** the push asked for (saysUnread, B-41bc unit 3: a chunk with `unread` and no seq says what a walk left unread; false: nothing) */
+  async _askUsageEvents(more = {}) {
+    const asked = Date.now(), r = await this._request({ op: 'usage-events-watch', saysUnread: true, ...more });
+    this._clockLead(r && r.ts, asked);
+    return r;
+  }
+  /** a word of that machine's time (B-4276: it dates the rows that it sends), asked for at `asked`, or come by itself → how far its clock is off this one's, ms (src/quota-model.js
+   *  clockOff; an older agent says none: 0). What is proven of a clock behind is kept for the next word */
+  _clockLead(ts, asked = null) { const c = clockOff(ts, { asked, came: Date.now(), behind: this._clockBehind || 0 }); this._clockBehind = c.behind; return c.lead; }
+
   /** Subscribe the usage-events PUSH stream (R4 finale). onBatch({batch, seq})
    *  fires per chunk; when a chunk carries `seq`, call ackUsageEvents(seq)
    *  AFTER durable ingest — that commits the device-side cursor (two-phase;
@@ -1848,7 +1859,7 @@ class DeviceManager {
     this._onUsageEvents = onBatch;
     const conn = await this.connect();
     if (!conn.info?.capabilities?.includes?.('usage-events')) throw new Error('daemon lacks usage-events (capabilities gate)');
-    const r = await this._request({ op: 'usage-events-watch', saysUnread: true, timeoutMs: 20000 });   // saysUnread (B-41bc unit 3): a chunk with `unread` and no seq says what a walk left unread (false: nothing)
+    const r = await this._askUsageEvents({ timeoutMs: 20000 });
     if (r?.error) throw new Error(r.error); // an error-ack resolves — never swallow it
     return true;
   }
@@ -2591,21 +2602,21 @@ class DeviceManager {
     const useHub = !!(hubCursor && typeof hubCursor === 'object' && canHub);
     // B-5278: the harvest's bound for the walk (L1; an older agent ignores it), and the map without the sid it re-derives (L2)
     const lim = bound && Number(bound.maxBytes) > 0 ? { maxBytes: Math.floor(Number(bound.maxBytes)), ...(Number(bound.maxMs) > 0 ? { maxMs: Math.floor(Number(bound.maxMs)) } : {}) } : {};
-    const r = await this._streamOp({ op: 'usage-scan', cursorFile, saysUnread: true, ...lim, ...(useHub ? { hubCursor: true, stdin64: Buffer.from(JSON.stringify(AC.cursorsWithoutSid(hubCursor))).toString('base64') } : {}) }, { onData: (buf) => chunks.push(buf) });
+    const asked = Date.now(), r = await this._streamOp({ op: 'usage-scan', cursorFile, saysUnread: true, ...lim, ...(useHub ? { hubCursor: true, stdin64: Buffer.from(JSON.stringify(AC.cursorsWithoutSid(hubCursor))).toString('base64') } : {}) }, { onData: (buf) => chunks.push(buf) });
     if (r.error) throw new Error(r.error);
     if (r.truncated) throw new Error('usage-scan stream truncated');
     if (r.code !== 0) throw new Error('usage-scan exit ' + r.code);
     const lines = Buffer.concat(chunks).toString('utf-8').split('\n').filter((l) => l.trim());
-    let cursors = null, cf = null, from = null, more = false, oversize = 0, notRead = null, unread = null;
+    let cursors = null, cf = null, from = null, more = false, oversize = 0, notRead = null, unread = null, lead = 0;
     if (lines.length) {
       try {
         const last = JSON.parse(lines[lines.length - 1]);
-        if (last && last.__cursors__) { cursors = last.__cursors__; cf = last.__cursorFile__ || null; from = last.__cursorsFrom__ || null; more = last.__more__ === true; oversize = Number(last.__oversize__) > 0 ? Math.floor(Number(last.__oversize__)) : 0; notRead = AC.notReadNorm(last.__notRead__); unread = AC.unreadNorm(last.__unread__); lines.pop(); }
+        if (last && last.__cursors__) { cursors = last.__cursors__; cf = last.__cursorFile__ || null; from = last.__cursorsFrom__ || null; more = last.__more__ === true; oversize = Number(last.__oversize__) > 0 ? Math.floor(Number(last.__oversize__)) : 0; notRead = AC.notReadNorm(last.__notRead__); unread = AC.unreadNorm(last.__unread__); lead = this._clockLead(last.__clock__, asked); lines.pop(); }
       } catch { }
     }
     if (!cursors) throw new Error('usage-scan output missing cursor manifest');
     if (useHub && from !== 'hub') throw new Error('usage-scan: the daemon did not walk from the hub cursor it was handed');
-    return { ndjson: lines.length ? lines.join('\n') + '\n' : '', cursors, cursorFile: cf, since: useHub ? 'hub' : hubCursor ? 'unsupported' : 'device', more, oversize, ...(notRead ? { notRead } : {}), ...(unread === null ? {} : { unread }) };   // unread (B-41bc unit 3): false, it read everything; absent, an agent that does not say
+    return { ndjson: lines.length ? lines.join('\n') + '\n' : '', cursors, cursorFile: cf, since: useHub ? 'hub' : hubCursor ? 'unsupported' : 'device', more, oversize, lead, ...(notRead ? { notRead } : {}), ...(unread === null ? {} : { unread }) };   // unread (B-41bc unit 3): false, it read everything; absent, an agent that does not say
   }
 
   /** loopback TCP forward on the device: returns {write, close, onData, onClose}. A server that speaks first (an RFB

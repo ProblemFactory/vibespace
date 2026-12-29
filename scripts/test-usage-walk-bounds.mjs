@@ -267,7 +267,7 @@ console.log('④ L3 one event\'s strings: an over-long id dropped AND counted, n
   ok(asked && asked.maxBytes === 64 * 1024 * 1024 && asked.maxMs === 60000 && down && !('sid' in down['/p/a.jsonl']) && down['/p/a.jsonl'].offset === 5 && JSON.stringify(down['/c/r.jsonl']) === JSON.stringify(hub['/c/r.jsonl']) && hub['/p/a.jsonl'].sid === 's-1' && u.more === true && u.oversize === 2,
     'the hub hands the walk its harvest\'s bound and the map WITHOUT sid (the hub\'s own copy untouched), and reads __more__ / __oversize__ back', { asked: asked && { maxBytes: asked.maxBytes, maxMs: asked.maxMs }, down, more: u.more, oversize: u.oversize });
   const HS = read('src/hosts.js');
-  ok(HS.includes('r = await dm.usageScan({ hubCursor: hub ? hub.cursors : null, bound: usageScanBound(this.usageHarvestLimits || USAGE_HARVEST_LIMITS) });') && HS.includes("got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0, notRead: r.notRead || null };")
+  ok(HS.includes('r = await dm.usageScan({ hubCursor: hub ? hub.cursors : null, bound: usageScanBound(this.usageHarvestLimits || USAGE_HARVEST_LIMITS) });') && HS.includes("got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0, notRead: r.notRead || null, lead: r.lead || 0 };")
     && HS.includes("const dropped = oversize || AC.oversizeOf(text);") && HS.includes("const said = (x) => { if (dropped && !(x && x.ack === false)) console.warn(AC.droppedSaid(id, dropped, 'usage walk')); if (passed && !(x && x.ack === false)) console.warn(AC.notReadSaid(id, passed, 'usage walk')); return x; };")   // B-ae8c (r12020 (E)): the journal names the machine by its id
     && HS.includes("return r && typeof r.then === 'function' ? r.then(out).then(said) : said(out(r));") && HS.includes("if (r !== false) { dm.ackUsageEvents(m.seq); said(); }") && HS.includes("{ dm.ackUsageEvents(seq); said(); }"),
     'the hub says the count once on each road, and only at its ACK (r557 (6)): the device walk (its manifest), the ssh scanner and the shipped-script fallback (their last line, through the one ingest, once it is durable), the push (its last chunk, at the batch\'s ack — a batch left unacked and sent again is unsaid till then)');
@@ -283,7 +283,7 @@ console.log('④ L3 one event\'s strings: an over-long id dropped AND counted, n
   const curs = { '/p/a.jsonl': { offset: 77, lastRid: 'r9' } };
   const ing = await led.ingestRemoteEvents('host-e', 'box-e', '', { cursors: curs, since: 'hub' });
   const kept = led.hostCursorOf('host-e');
-  ok(kept && JSON.stringify(kept.cursors) === JSON.stringify(curs) && read('src/hosts.js').includes("const r = (text || cursors) ? ledger.ingestRemoteEvents(id, (h && h.name) || id, text || '', { cursors, since })"),
+  ok(kept && JSON.stringify(kept.cursors) === JSON.stringify(curs) && read('src/hosts.js').includes("const r = (text || cursors) ? ledger.ingestRemoteEvents(id, (h && h.name) || id, text || '', { cursors, since, lead })"),
     'an event-less walk (stopped on its bound with none, or every record dropped) moves the hub\'s kept cursor — the ingest runs for its cursors alone, never the same place re-read at every harvest', { kept: kept && kept.cursors, ing });
   // (r557 (3)) the hub's kept cursor is written only when it MOVED: an acked harvest that found nothing rewrites no file
   await led.whenHostCursorWritten('host-e');   // B-0248 unit 4: the cursor file is the store writer's — on disk once its write lands
@@ -540,6 +540,7 @@ console.log('⑧ B-54e3: a usage record past the line bound is passed over, neve
   }
   // 主开发 r9291 (5): THE AGENT's usage-scan CHILD under a small bound prints __notRead__ in its manifest (its walk the walker's)
   const chN = child(h, ['--line-bound-for-test', String(BOUND)]), chOff = child(h, []);
+  ok([chN, chOff].every((c) => c.manifest.__clock__ > 1.7e12 && c.manifest.__clock__ <= Date.now()), 'B-4276: the walk child says this machine\'s own time beside its rows, for a harvest that asked for them');
   ok(chN.code === 0 && JSON.stringify(chN.manifest.__notRead__) === JSON.stringify(r.notRead) && !('__notRead__' in chOff.manifest),
     `⑧ the agent's walk child under a ${BOUND / 1024} KiB bound names __notRead__ (${JSON.stringify(chN.manifest && chN.manifest.__notRead__)}), the walker's own; at the real bound these records are read and it names none`);
   // 主开发 r9291 (2): THE LOOP GIVEN BACK INSIDE A PASSED-OVER LINE — the in-process walk (onBudget hooked) over a 17 MiB record past the bound
@@ -654,7 +655,7 @@ if (process.env.VS_REFUSE_FOR_TEST) place(...JSON.parse(process.env.VS_REFUSE_FO
   ok(pu.said === 'unread EIO 0 false + rows 2 | - | - | unread none 0 false | - | unread none 0 false | - | unread EIO 0 false' && pu.commits === 7, '⑨ the push tells what a walk left once, «none» once it reads all, both again to a hub that asks anew, and again after a line that did not take it; its cursor waits for no ack of it', pu);
   ok(pr.said.startsWith('unread EIO 0 false + rows 2 | unread EIO 0 false | '), 'RED (told at each walk): the same line at every walk', pr.said); ok(po.said === 'rows 2 | - | - | - | - | - | - | -', '⑨ an older hub (it did not ask) is told nothing', po.said);
   const AG9 = read('src/agentd/agentd.js'), CL9 = read('src/agentd/client.js');
-  ok(AG9.includes("if (msg.saysUnread === true) args.push('--says-unread');") && AG9.includes("Object.assign(this._usageEvWatch, { saysUnread: msg.saysUnread === true, unreadTold: null });") && AG9.includes("rs.child.on('close', () => { if (this._usageEvWatch) this._usageEvWatch.unreadTold = null; });") && CL9.split("op: 'usage-events-watch', saysUnread: true").length === 3 && CL9.includes("{ op: 'usage-scan', cursorFile, saysUnread: true, "), '⑨ this hub asks for it at both watches and at the harvest\'s walk; the agent asks its walk child so, and forgets what it told at every new watch and after a harvest\'s walk');
+  ok(AG9.includes("if (msg.saysUnread === true) args.push('--says-unread');") && AG9.includes("Object.assign(this._usageEvWatch, { saysUnread: msg.saysUnread === true, unreadTold: null });") && AG9.includes("rs.child.on('close', () => { if (this._usageEvWatch) this._usageEvWatch.unreadTold = null; });") && CL9.split("op: 'usage-events-watch', saysUnread: true").length === 2 && CL9.split('this._askUsageEvents(').length === 3 && CL9.includes("{ op: 'usage-scan', cursorFile, saysUnread: true, "), '⑨ this hub asks for it at both watches and at the harvest\'s walk; the agent asks its walk child so, and forgets what it told at every new watch and after a harvest\'s walk');
 
   // (d) another machine's words: a code's characters alone, a bounded place, a count that is one
   const long = '/srv/' + 'p'.repeat(5000), nu = (x) => J(AC.unreadNorm(x));

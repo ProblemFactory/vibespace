@@ -63,7 +63,7 @@ const conn = await dm.connect();
 check('hello-ack advertises usage-events', verdictOf(conn.info.capabilities.includes('usage-events')));
 
 try {
-  const got = [], left = []; // parsed events · what the machine says it left unread (B-41bc unit 3)
+  const got = [], left = [], heard = [], lead = dm._clockLead.bind(dm); dm._clockLead = (ts, asked) => { heard.push({ ts, asked: asked || 0, came: Date.now() }); return lead(ts, asked); }; // parsed events · what the machine says it left unread (B-41bc unit 3)
   let acking = true;
   await dm.watchUsageEvents((m) => {
     for (const line of m.batch || []) { try { got.push(JSON.parse(line)); } catch { } }
@@ -73,6 +73,8 @@ try {
   // initial drain
   for (let i = 0; i < 40 && got.length < 2; i++) await sleep(250);
   check(`initial drain pushes the existing events (${got.length})`, got.length === 2 && gateOf(got.some((e) => e.rid === 'r1')) && verdictOf(got.some((e) => e.rid === 'r2')));
+  // B-4276: its rows are dated by its own clock, so the agent says its time beside them, and in its answer to the one that asks for them
+  const words = heard.filter((h) => h.ts); check('the agent says its own time when it is asked for its rows, and with them', words.length >= 2 && words[0].asked > 0 && words.every((h) => h.asked <= h.ts && h.ts <= h.came) && words.slice(1).some((h) => !h.asked), JSON.stringify(heard));
   const cursorFile = path.join(ROOT, 'state', 'usage-push-cursor.json');
   for (let i = 0; i < 20 && !fs.existsSync(cursorFile); i++) await sleep(250);
   check('ack committed the device-side cursor file', verdictOf(fs.existsSync(cursorFile)));
@@ -143,11 +145,11 @@ try {
   const v0 = uh._shapeVerdict(octShard);
   // server.js's own handler (its source, the ONE line the push road reads), over this ledger
   const src = fs.readFileSync(path.join(repo, 'server.js'), 'utf8');
-  const m = /hosts\.onUsageEvents = (\(hostId, text\) => \{[\s\S]*?\n\});/.exec(src);
+  const m = /hosts\.onUsageEvents = (\(hostId, text, lead = 0\) => \{[\s\S]*?\n\});/.exec(src);
   const handler = m ? new Function('hosts', 'usageHistory', 'usageIdentityGroups', 'usageEstimator', 'kickPoolEval', 'usageAckOf', 'return ' + m[1])(
     { get: () => ({ name: 'M' }) }, uh, () => [], { invalidate() { } }, () => { }, ackOf) : null;
   const pushes = [], acks = [];
-  const hostsLike = { invalidateDiscovery() { }, onDeviceDirty() { }, onSessionEvents() { }, onUsageEvents: (id, text) => { pushes.push(String(text).split('\n').filter(Boolean).length); const q = console.warn, l = console.log; console.warn = () => { }; console.log = () => { }; try { return handler(id, text); } finally { console.warn = q; console.log = l; } } };
+  const hostsLike = { invalidateDiscovery() { }, onDeviceDirty() { }, onSessionEvents() { }, onUsageEvents: (id, text, lead) => { pushes.push(String(text).split('\n').filter(Boolean).length); const q = console.warn, l = console.log; console.warn = () => { }; console.log = () => { }; try { return handler(id, text, lead); } finally { console.warn = q; console.log = l; } } };
   const dataDir2 = path.join(tmp2, 'data'); fs.mkdirSync(dataDir2, { recursive: true });
   const dm2 = new DeviceManager({ dataDir: dataDir2, bundlePath: bundle, version, log: () => { } });
   try {
