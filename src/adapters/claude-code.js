@@ -437,7 +437,8 @@ class ClaudeCodeAdapter extends BackendAdapter {
     // userPromptSubmitStartAndEndEnabled = !0`, 2.1.312) — the one word before a turn's init that says a turn is starting.
     // data/bin/chat-wrapper.js reads them (no backstop counts while a prompt hook runs: the Stop window and an owed turn
     // wait for the init the hook precedes) and keeps them out of the chat. Pure observability, chat only, like the state events above.
-    if (mode === 'chat') env.CLAUDE_CODE_EMIT_USER_PROMPT_SUBMIT_HOOK_EVENTS = '1';
+    // …and our own hook says there, by a digest, which prompt it was asked about (row B-2f5a: data/bin/vibespace-hook.mjs named; the wrapper hears it). A word of our own: the program keeps the other one to itself (measured, 2.1.358)
+    if (mode === 'chat') { env.CLAUDE_CODE_EMIT_USER_PROMPT_SUBMIT_HOOK_EVENTS = '1'; env.VIBESPACE_PROMPT_DIGEST = '1'; }
     // THE ENTRY LABEL (主开发 r4483, the owner's word; the row claude.entryLabel, OFF by default): a CHAT start reports the name the
     // person chose on its requests — the CLI keeps a CLAUDE_CODE_ENTRYPOINT already set. Off, an empty typed field or a name the
     // vendor's rule refuses (src/claude-entry-label.js) pass NOTHING: the CLI's own label stands. A TERMINAL start never carries

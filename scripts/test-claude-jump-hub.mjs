@@ -18,6 +18,7 @@
 //       its stop, the pool's switch is considered, and no continue is armed; the next walled turn with no jump arms as the release
 //   W   the page's words BY CODE equal the wrapper's English (the notice, its Claude branches, the lost line)
 //   G   r13973 J10: a group hand-over's record now draws as ONE peer card with the group's attribution after a rebuild
+//   I   B-2f5a (主开发 r19275, r19360): another agent's plain message, cut by a Stop in the hook on its prompt, waits for the next turn: the one our own hook named; where nobody named it, all that may be waiting
 //   E   r13973 J5: the replaced handle's error listener is guarded first
 import fs from 'node:fs';
 import path from 'node:path';
@@ -355,39 +356,36 @@ const CS = require(path.join(REPO, 'src/cost-segments.js'));
 // ── I: what went into the program's own inbox ──
 console.log('I — B-2f5a (f): another agent\'s message, posted into the program\'s own inbox, whose turn a Stop reached in the hook on its prompt: read by nobody, so it waits for the next turn');
 {
-  const QH = require(path.join(REPO, 'src/server/queued-wakes.js')).REPEAT_HEAD, says = (L, ...recs) => { for (const rec of recs) NJ({ claudeSessionId: B }, 'w', rec, L.deliver, { refreshPids: () => { } }); }, CUT = { type: 'prompt_cut', n: 1 }, ENDS = { type: 'result', subtype: 'success' };
-  const BEGINS = { type: 'system', subtype: 'init' }, PERSON = { ...BEGINS, user_message_uuids: ['a-stamp'] }, RESTS = { type: 'system', subtype: 'session_state_changed', state: 'idle' }, TURN = [BEGINS, ENDS, RESTS];
+  const { REPEAT_HEAD: QH, digestOf } = require(path.join(REPO, 'src/server/queued-wakes.js')), says = (L, ...recs) => { for (const rec of recs) NJ({ claudeSessionId: B }, 'w', rec, L.deliver, { refreshPids: () => { } }); };
+  const RESTS = { type: 'system', subtype: 'session_state_changed', state: 'idle' }, TURN = [{ type: 'system', subtype: 'init' }, { type: 'result', subtype: 'success' }];
+  const NAMED = (...words) => ({ type: 'prompt_cut', n: 1, prompts: words.map(digestOf) }), UNNAMED = (...read) => ({ type: 'prompt_cut', n: 1, read: read.map(digestOf) }), OLDER = { type: 'prompt_cut', n: 1 };   // OLDER: a wrapper from before our own hook named a prompt
   const post = async (L, ...words) => { for (const w of words) await L.deliver.deliverToConversation(B, w, { kind: 'peer', fromName: FROM }); return L; }, posted = (o, ...words) => { const L = ladder(o); L.s._isStreaming = false; return post(L, ...words); };
   const waits = (L) => L.deliver.drainStash(B).map((e) => (e.text.startsWith(QH) ? '' : 'unmarked ') + e.text.replace(QH, '')).join(' | '), copy = (tag, from, to) => M.load(LADDER, editAnchor(LSRC, from, to, LADDER), tag);
-  const NOTE = "          notPosted = noteInboxPost(cid, { text, kind, fromName: opts.fromName || null });\n", D2 = copy('post-not-kept', NOTE, '');
-  const cutAt = async (o, words) => { const L = await posted(o, ...words); says(L, CUT, ...TURN); return L; };
-  const one = await cutAt({}, ['the one']), lost = await cutAt({ DELIVER: D2 }, ['the one']), two = await posted({}, 'the first', 'the second'); says(two, ...TURN); const read = waits(two); await post(two, 'the third'); says(two, CUT, ...TURN);
-  const w1 = waits(one), w0 = waits(lost), w2 = waits(two);
-  ok(one.posts.length === 1 && w1 === 'the one' && read === '' && w2 === 'the third' && lost.posts.length === 1 && w0 === '', 'its words wait for the next turn, marked as what may be a repeat; what was read is not given again · RED (what was posted is not kept): they are nowhere', { w1, read, w2, w0 });
-  // one goes into a turn that runs, which reads it; the program rests; a second one is cut
-  const midTurn = async (o) => { const L = await posted(o); says(L, PERSON); await post(L, 'read in that turn'); says(L, ENDS, RESTS); await post(L, 'the one that was cut'); says(L, CUT, ...TURN); return waits(L); };
-  const RESTED = "(word === 'rests' && e.behind)", OPEN = 'open: inTurn.has(cid)';
-  const mid = await midTurn({}), midR = await midTurn({ DELIVER: M.load(LADDER, editAnchor(editAnchor(LSRC, RESTED, 'false', LADDER), OPEN, 'open: false', LADDER), 'kept-for-ever') });
-  // …the program does not rest between the two (a background agent works on): the one posted at rest goes first
-  const busyOn = async (o) => { const L = await posted(o); says(L, PERSON); await post(L, 'read in that turn'); says(L, ENDS); await post(L, 'the one that was cut'); says(L, CUT, ...TURN); return waits(L); }, bg = await busyOn({}), bgR = await busyOn({ DELIVER: copy('all-alike', OPEN, 'open: false') });
-  // …a turn that a person's message opens is not the inbox's
-  const others = async (o) => { const L = await posted(o, 'the one that was cut'); says(L, PERSON, ENDS, CUT, ...TURN); return waits(L); }, person = await others({}), personR = await others({ DELIVER: copy('any-turn', "if (word === 'begins' && !named && !cut)", "if (word === 'begins' && !cut)") });
-  ok(mid === 'the one that was cut' && midR === 'read in that turn' && bg === 'the one that was cut' && bgR === 'read in that turn' && person === 'the one that was cut' && personR === '', 'of several the one that was cut: not one that a running turn took in, whether the program rests behind it or works on, and a turn that a person opened is nobody\'s of these · RED each: the wrong one, or none', { mid, midR, bg, bgR, person, personR });
-  // …two that waited for that turn to end are one prompt
-  const both = async (o, n) => { const L = await posted(o); says(L, PERSON); await post(L, 'read in that turn', 'the first of the two', 'the second'); says(L, ENDS, { type: 'prompt_cut', n }, ...TURN); return waits(L); }, pair = await both({}, 2), pair1 = await both({}, 1), pairR = await both({ DELIVER: copy('last-first', 'lost.sort((a, b) => posted.indexOf(a) - posted.indexOf(b))', 'lost') }, 2);
-  ok(pair === 'the first of the two | the second' && pair1 === 'the second' && pairR === 'the second | the first of the two', 'two that waited for a turn to end, cut as one prompt: both come back, each by itself, in the order they were posted · RED (as they were found): the last one first', { pair, pair1, pairR });
-  // a program that tells of no hook: its result alone says that the prompt was not checked, and the turn had begun by then
-  const late = async (o) => { const L = await posted(o, 'the one that was cut', 'waits behind it'); says(L, BEGINS, CUT, ENDS); return waits(L); }, told = await late({}), toldR = await late({ DELIVER: copy('begun-is-read', '(inTurn.has(cid) && l.find((x) => x.begun)) || nextPost(l)', 'nextPost(l)') });
-  ok(told === 'the one that was cut' && toldR === 'waits behind it', 'said behind the first word: the one whose turn had begun · RED: the one behind it, which nobody has touched yet', { told, toldR });
-  // the first word of its turn comes before the post has answered
-  const quick = async (o) => { let L = null; L = ladder({ ...o, onPost: () => { if (L.posts.length === 1) says(L, BEGINS, ENDS); } }); L.s._isStreaming = false; await post(L, 'read at once', 'the one that was cut'); says(L, CUT, ...TURN); return waits(L); };
+  const NOTE = "          notPosted = noteInboxPost(cid, { text, kind, fromName: opts.fromName || null });\n", D2 = copy('post-not-kept', NOTE, ''), GUESS = { DELIVER: copy('not-named', 'let lost = prompts.length ? take(prompts) : null;', 'let lost = null;') };
+  const after = async (o, words, ...recs) => { const L = await posted(o, ...words); says(L, ...recs); return L; }, back = async (o, words, ...recs) => waits(await after(o, words, ...recs));
+  const one = await after({}, ['the one'], NAMED('the one')), w1 = waits(one), lost = await after({ DELIVER: D2 }, ['the one'], NAMED('the one')), w0 = waits(lost);
+  ok(one.posts.length === 1 && one.posts[0].text === 'the one' && w1 === 'the one' && lost.posts.length === 1 && w0 === '', 'its words wait for the next turn, marked as what may be a repeat; the digest is of the words as they were posted · RED (what was posted is not kept): they are nowhere', { w1, w0 });
+  const THREE = ['the first', 'the second', 'the third'], mid = await back({}, THREE, NAMED('the second')), midR = await back(GUESS, THREE, NAMED('the second')), other = await back({}, THREE, NAMED('somebody else\'s')), otherR = await back(GUESS, THREE, NAMED('somebody else\'s'));
+  ok(mid === 'the second' && midR === THREE.join(' | ') && other === '' && otherR === THREE.join(' | '), 'of several the one that was cut, by what our own hook said of it; a prompt that this hub did not post gives nothing back · RED each (its name not looked at): all of them', { mid, midR, other, otherR });
+  // two of the same words: each once
+  const twins = await posted({}, 'the same', 'the same'); says(twins, NAMED('the same')); const t1 = waits(twins); says(twins, NAMED('the same')); const t2 = waits(twins); says(twins, NAMED('the same')); const t3 = waits(twins);
+  ok(t1 === 'the same' && t2 === 'the same' && t3 === '', 'two with the same words: each comes back once, at its own cut', { t1, t2, t3 });
+  // nobody named it: all that may be waiting, but what the model has spoken behind
+  const READ = '    if (!lost) { take(read); lost', un = await back({}, THREE, UNNAMED('the first')), unR = await back({ DELIVER: copy('read-not-heard', READ, '    if (!lost) { lost') }, THREE, UNNAMED('the first')), old = await back({}, THREE, ...TURN, OLDER);
+  ok(un === 'the second | the third' && unR === THREE.join(' | ') && old === THREE.join(' | '), 'a cut that nobody named: nobody can say which, so all that may be waiting goes back, but what the model has spoken behind · RED (not heard): that one too · a wrapper from before this says neither: all', { un, unR, old });
+  // the program rests, its inbox empty
+  const RESTED = "const l = (inboxPosts.get(cid) || []).filter((e) => !e.rested); for (const e of l) e.rested = true;", D4 = { DELIVER: copy('rests-not-heard', RESTED, 'const l = inboxPosts.get(cid) || [];') }, D5 = { DELIVER: copy('gone-at-once', RESTED, 'const l = [];') };
+  const quiet = await back({}, ['read long ago'], RESTS, UNNAMED()), quietR = await back(D4, ['read long ago'], RESTS, UNNAMED()), met = await back({}, ['met on its way'], RESTS, NAMED('met on its way')), metR = await back(D5, ['met on its way'], RESTS, NAMED('met on its way')), twice = await back({}, ['read long ago'], RESTS, RESTS, NAMED('read long ago'));
+  ok(quiet === '' && quietR === 'read long ago' && met === 'met on its way' && metR === '' && twice === '', 'the program says that it rests: what it had was read, and is not given back for a cut that nobody named · RED (not heard): it is · one that met that word on the way was not: named, it comes back · RED (let go at once): nowhere · it rests once more: let go', { quiet, quietR, met, metR, twice });
+  // its prompt is cut before the post has answered
+  const quick = async (o) => { let L = null; L = ladder({ ...o, onPost: () => { says(L, NAMED('cut at once')); } }); L.s._isStreaming = false; await post(L, 'cut at once'); return waits(L); };
   const D3 = M.load(LADDER, editAnchor(editAnchor(LSRC, NOTE, '', LADDER), '          if (r.ok) { spent(); cardOk(); return { ok: true, lane: \'message\'', "          if (r.ok) { noteInboxPost(cid, { text, kind, fromName: opts.fromName || null }); spent(); cardOk(); return { ok: true, lane: 'message'", LADDER), 'noted-late');
-  const q = await quick({}), qR = await quick({ DELIVER: D3 }), failed = await cutAt({ onPost: () => ({ ok: false, reason: 'no answer' }) }, ['the one']), wF = waits(failed);
-  ok(q === 'the one that was cut' && qR === 'read at once' && wF === '', 'the first word of its turn comes before the post has answered: it is noted before it goes · RED (noted behind the answer): the one that was read is given again · a post that failed is noted no more: its sender\'s own road has it', { q, qR, wF });
+  const q = await quick({}), qR = await quick({ DELIVER: D3 }), wF = await back({ onPost: () => ({ ok: false, reason: 'no answer' }) }, ['the one'], NAMED('the one'));
+  ok(q === 'cut at once' && qR === '' && wF === '', 'its prompt is cut before the post has answered: it is noted before it goes · RED (noted behind the answer): nowhere · a post that failed is noted no more: its sender\'s own road has it', { q, qR, wF });
   // a chat whose program runs on another machine; a terminal; a program that has gone
-  const there = (o = {}) => cutAt({ inbox: false, farInbox: true, host: 'h-1', ...o }, ['over there']), far = await there(), farR = await there({ DELIVER: copy('far-not-kept', "          notPosted = noteInboxPost(cid, { text, kind, fromName: opts.fromName || null });   // its wrapper is here", '          // its wrapper is here') });
-  const term = await cutAt({ mode: 'terminal' }, ['the one']), gone = await posted({}, 'the one'); says(gone, { type: 'jump_restart' }, CUT, ...TURN); const wT = far.farPosts.length, w5 = waits(far), w6 = waits(farR), w7 = waits(term), w8 = waits(gone);
-  ok(wT === 1 && w5 === 'over there' && farR.farPosts.length === 1 && w6 === '' && w7 === '' && w8 === '', 'a chat whose program runs on another machine is given it back as well · RED (that road notes nothing): nowhere · nothing is noted for a terminal, whose turns nobody hears, and what a program had goes with it', { wT, w5, w6, w7, w8 });
+  const there = (o = {}) => after({ inbox: false, farInbox: true, host: 'h-1', ...o }, ['over there'], NAMED('over there')), far = await there(), farR = await there({ DELIVER: copy('far-not-kept', "          notPosted = noteInboxPost(cid, { text, kind, fromName: opts.fromName || null });   // its wrapper is here", '          // its wrapper is here') });
+  const wT = far.farPosts.length, w5 = waits(far), w6 = waits(farR), w7 = await back({ mode: 'terminal' }, ['the one'], NAMED('the one')), w8 = await back({}, ['the one'], { type: 'jump_restart' }, NAMED('the one')), w9 = await back({ DELIVER: copy('stays', 'noteProgramAnew: (cid) => { inboxPosts.delete(cid); }', 'noteProgramAnew: () => { }') }, ['the one'], { type: 'jump_restart' }, UNNAMED());
+  ok(wT === 1 && w5 === 'over there' && farR.farPosts.length === 1 && w6 === '' && w7 === '' && w8 === '' && w9 === 'the one', 'a chat whose program runs on another machine is given it back as well · RED (that road notes nothing): nowhere · nothing is noted for a terminal, whose turns nobody hears · what a program had goes with it · RED (kept): given back for the next one\'s cut', { wT, w5, w6, w7, w8, w9 });
 }
 
 // ── N: the pool ENGINE reads the reader's mark ──

@@ -10,6 +10,10 @@
 // what the hook printed before exit 0; an answer later than the 3 s fetch abort, or a Stop that SIGTERMs this hook, prints
 // nothing and confirms nothing — the hub composes it again next turn). When it prints nothing it says WHY on stderr: the
 // CLI keeps a hook's stderr out of the model's context (measured) and hands it to the chat wrapper's log.
+// WHICH PROMPT IT IS ASKED ABOUT (row B-2f5a; 主开发 r19275, r19360). The program hands this hook the words exactly as it was given them: typed, or posted into its inbox by the hub, at rest or in the middle of a turn. Nothing else
+// it says names a message that came by its inbox. So the first thing this hook does with its input is one line on stderr with a digest of the words, never the words. The program hands that on to the chat wrapper in the hook's own
+// answer, also of a hook that a Stop has ended meanwhile (data/bin/chat-wrapper.js neverChecked says it to the hub). In a chat alone (VIBESPACE_PROMPT_DIGEST,
+// set by src/adapters/claude-code.js): a terminal has nobody who listens to it. Measured on claude 2.1.358: the line stands in that answer alone, in no request to the model and in no file of the program's.
 let buf = '';
 let ran = false;
 // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): THE SIGN-IN NOTICE (PreToolUse, the hub's own machine) — a tool call that NAMES
@@ -723,6 +727,7 @@ async function run(input) {
     // A HELPER ASKS FOR NOTHING (row B-5d2f): Codex runs this hook for the prompt of a helper too, with this session's token and the conversation's own id, and agent_id beside them (0.177.3). What the hub
     // answers waits for the conversation the person has: handed to a helper it was confirmed as carried, and gone. (Claude names a subagent, and a teammate that runs inside the same program, by the same field)
     if (input.agent_id) return process.exit(0);
+    if (event === 'UserPromptSubmit' && typeof input.prompt === 'string') await named(input.prompt);   // before anything that takes time: a Stop may be on its way
     let path;
     if (event === 'SessionStart') {
       // Which Task Group(s) this session belongs to is resolved SERVER-SIDE from
@@ -803,6 +808,8 @@ async function whose(input) {
   } catch { }
   return out;
 }
+/** …the digest is that of src/server/queued-wakes.js digestOf */
+async function named(prompt) { if (process.env.VIBESPACE_PROMPT_DIGEST) try { console.error('vibespace-hook: prompt ' + (await import('node:crypto')).createHash('sha256').update(prompt).digest('hex').slice(0, 24)); } catch { } }
 /** why this turn has no hub context — stderr only (never the model's context), one line */
 function say(why) { try { console.error('vibespace-hook: no hub context this turn — ' + String(why).slice(0, 200)); } catch { } }
 /** the answer is written to the CLI: hand its delivery id back. The request is WRITTEN (flushed to the socket)

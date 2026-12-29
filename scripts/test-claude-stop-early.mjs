@@ -21,11 +21,17 @@
 //    a second message typed behind it, and another agent's to both, then the end or a Stop: each person's message in the box once, in their order, the agent's told of once · the same behind a clear, by the file of the conversation that began · RED: by that of the one before · the second one typed with plain Enter, so handed over: back in its place between the two, in a chat that runs on, a new one and behind a clear, also where the first was read · RED: it says «Handed to the turn» for good · a
 //    long one comes back whole, at the end and at a Stop · RED (the bound of before): cut, and one of them nowhere
 //  ⑪ a turn that no line of ours opened (another agent's message, by the program's own inbox): the hub is told, once, and nothing goes into the box · RED: no word · two of them that waited for a turn to end are one prompt (recorded): the hub is told of two · RED: of one, and the other is nowhere
+//  ⑮ (主开发 r19275, r19360) WHOSE prompt it was: our own hook, the real file run as the program runs it, says a digest of the words before it does anything else, so also one that a Stop ends while the hub is slow · RED (said behind the hub's answer): nothing; in a
+//    chat alone · the wrapper names it to the hub, also where our hook had ended and another one was cut · RED (any words with such a line in them): a made-up one too · a cut that nobody named says what the model has spoken behind since the program last rested · RED: nothing
+//    · what a RUNNING turn takes in, and the Stop reaches the hook on that: not lost, it has a turn of its own at once (recorded), so nothing is told and nothing goes into the box · RED (the cut hook remembered past the turn's end): told, and in the box as well
+//    · two that it took in and never answered, and the own turn of the first is cut: that one alone is named · RED: the other as well, and it runs behind
 // A scene waits for what happened, never for a time; what must not come is given a moment (HOLD). One that does not form is one red line by that name.
 // Run: node scripts/test-claude-stop-early.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { anchored, scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -57,6 +63,8 @@ const RED = {
   head: red('head', ["=> lineOf((HR.get(id) || {}).copy || '') || lineOf(keptCopyOf((copies.get(id) || {}).line || '', id).copy);", "=> lineOf((copies.get(id) || {}).line || '');"]), unrecorded: red('unrecorded', ["=> lineOf((HR.get(id) || {}).copy || '') ||", '=> ']),
   runs: red('runs', ['awaitingStart && !openers.includes(BEGUN) && openers.some(', 'awaitingStart && openers.some(']), short: red('short', SHORT), anew: red('anew', SHORT, ['  if (prior) return true;   // …within', '  if (false) return true;   // …within'], ['bound: prior ? prior.bound : null', 'bound: (prior && clearTimeout(prior.bound), null)']),
   mute: red('mute', ['  meta.stopWaits = true; scheduleMeta();', '  ']), stays: red('stays', [' if (earlyStop) earlyOver(); }', ' }']), idle: red('idle', ['    writingJump = openEntry = entry;', '    writingJump = entry;']), nameless: red('nameless', ['const names = initNames(msg, initNamesSeen), waited = ', 'const names = null, waited = ']),
+  outlives: red('outlives', ["{ opening = null; stopOut = hookCut = false; if (earlyStop) earlyOver(); }", '{ opening = null; if (earlyStop) earlyOver(); }']), loose: red('loose', ['/^vibespace-hook: prompt ([0-9a-f]{24})$/m', '/vibespace-hook: prompt ([0-9a-f]{24})/']),
+  unspoken: red('unspoken', ['{ spokenBehind(); opening = null; }', '{ opening = null; }']), carriesOver: red('carries-over', ['      promptsAsked = [];\n      if (msg.type !==', '      if (msg.type !==']),
   oneOfTwo: red('one-of-two', ['Math.max(1, others, beside)', 'Math.max(1, others)']), untold: red('untold', ['  if (others > 0 || !known.size) record(', '  if (false) record(']), early: red('early', ['if (!holdEarlyStop(line)) stopGoes(line);', 'stopGoes(line);']), into: red('into', ['  if (unbegun()) { placeJump(entry, true);', '  if (false) { placeJump(entry, true);']), lost: red('lost', ['o = r && wordsOf(r.msgId); if (o) {', 'o = null; if (o) {']),
 };
 
@@ -107,6 +115,42 @@ const doubted = async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = {};
 
 /** the program begins a turn for what came by its own inbox, and that one is stopped in its hook */
 const inbox = async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = {}; f.hook = await S.says(...as(a, 'e2e00000-0000-4000-8000-00000000a9e7')); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, 'e2e00000-0000-4000-8000-00000000a9e7')); f.next = await next(S); return f; };
+// ── ⑮ whose prompt it was ──
+const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..'), HOOK_FILE = 'data/bin/vibespace-hook.mjs', { digestOf } = load0('../src/server/queued-wakes.js'), POSTED = { a: 'a message of worker one\n\nwith two lines, 中文 and 🙂 ', b: 'and one more' };
+const chatEnv = (mode) => new (load0('../src/adapters/claude-code.js').ClaudeCodeAdapter)({ claudeCmd: 'claude', chatWrapper: '/w/chat', ptyWrapper: '/w/pty', buffersDir: scratchDir('stop-early-env') }).buildSessionArgs({ cwd: '/tmp', mode }).env.VIBESPACE_PROMPT_DIGEST;
+/** our own hook, asked about `prompt` as the program asks it, by a hub that keeps it waiting; as its question arrives it is ended, as at a Stop → what it wrote */
+const hookSays = async (file, prompt, { mode = 'chat', ...more } = {}) => {
+  const word = chatEnv(mode), out = { err: '', out: '', asked: 0 }; let kid = null; const hub = http.createServer(() => { out.asked++; kid.kill('SIGTERM'); }); await new Promise((r) => hub.listen(0, '127.0.0.1', r));
+  kid = spawn(process.execPath, [file], { env: { PATH: process.env.PATH, HOME: scratchDir('stop-early-home'), VIBESPACE_API: `http://127.0.0.1:${hub.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_made_up', ...(word ? { VIBESPACE_PROMPT_DIGEST: word } : {}) }, stdio: ['pipe', 'pipe', 'pipe'] });
+  kid.stderr.on('data', (x) => { out.err += x; }); kid.stdout.on('data', (x) => { out.out += x; }); kid.stdin.end(J({ hook_event_name: 'UserPromptSubmit', session_id: init().session_id, prompt, ...more }));
+  out.by = await new Promise((r) => kid.on('close', (code, signal) => r(signal || code))); hub.closeAllConnections(); hub.close(); return out;
+};
+const FIRST = "    if (event === 'UserPromptSubmit' && typeof input.prompt === 'string') await named(input.prompt);   // before anything that takes time: a Stop may be on its way\n", ANSWERED = "    clearTimeout(timer);\n    if (!res.ok) say(", HOOK_SRC = fs.readFileSync(path.join(REPO, HOOK_FILE), 'utf8');
+const LATE_HOOK = mutantCopies('stop-early-hook', REPO).write(HOOK_FILE, anchored(anchored(HOOK_SRC, FIRST, '', 'not said first'), ANSWERED, FIRST + ANSWERED, 'said behind the answer'), 'late');
+const ours = path.join(REPO, HOOK_FILE), [says1, says2, sayLate, sayTerm, sayHelper] = await Promise.all([hookSays(ours, POSTED.a), hookSays(ours, POSTED.b), hookSays(LATE_HOOK, POSTED.a), hookSays(ours, POSTED.a, { mode: 'terminal' }), hookSays(ours, POSTED.a, { agent_id: 'a-helper' })]);
+const DA = digestOf(POSTED.a), DB = digestOf(POSTED.b), ended = (r) => r.by === 'SIGTERM' && r.asked === 1 && r.out === '';
+ok(says1.err === `vibespace-hook: prompt ${DA}\n` && says2.err === `vibespace-hook: prompt ${DB}\n` && DA !== DB && [says1, says2, sayLate, sayTerm].every(ended) && sayLate.err === '', '⑮ our own hook says which prompt it was asked about, by the digest that the hub has of it, before it asks the hub: a Stop that ends it meanwhile takes nothing of it · RED (said behind the hub\'s answer): nothing', { says1, says2, sayLate });
+ok(sayTerm.err === '' && sayHelper.err === '' && sayHelper.asked === 0, '⑮ …in a chat alone, by the word that a chat\'s start hands on: a terminal has nobody who listens; and nothing of a helper\'s prompt', { sayTerm, sayHelper });
+const STRANGER = 'e2e00000-0000-4000-8000-00000000a9e7', CHECKED = { ...STOPPED, errors: ['prompt_check: the turn was stopped before its prompt was checked'] };
+const begun = (id) => ({ type: 'system', subtype: 'hook_started', hook_id: id, hook_name: 'UserPromptSubmit', hook_event: 'UserPromptSubmit' }), over1 = (id, stderr = '', outcome = 'success') => ({ ...begun(id), subtype: 'hook_response', output: stderr, stdout: '', stderr, exit_code: outcome === 'success' ? 0 : 1, outcome });
+/** as `inbox`: `line`: what the hook that is cut had written · `other`: hooks beside it that have ended by then, by what they wrote */
+const named = (line, ...other) => async (S) => { const [a, b] = cutAt('inHook', hookRuns), f = {}; f.hook = await S.says(...as(a, STRANGER), ...other.flatMap((x, i) => [begun('h' + i), over1('h' + i, x)])); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b, STRANGER).map((r) => (r.subtype === 'hook_response' ? { ...r, output: line, stderr: line } : r))); f.next = await next(S); return f; };
+/** …a hook that had read nothing yet when the Stop came; the model has spoken behind two others since the program last rested, or (`rests`) before that */
+const unnamed = (rests) => async (S) => {
+  const f = {}; f.first = await S.says(state('running'), begun('h1'), over1('h1', says1.err), init(), SPOKE, begun('h2'), over1('h2', says2.err), SPOKE, RESULT, ...(rests ? [state('idle'), state('running')] : []), begun('h3')); S.raw(STOP()); f.stop = await S.has('in', 'person');
+  f.over = await S.says(over1('h3', '', 'cancelled'), init(), CHECKED, state('idle')); f.next = await next(S); return f;
+};
+/** a turn runs, and takes in what came by the program's own inbox, or (`typed`) a second message of the person; the Stop reaches the hook on that */
+const midTurn = (group, typed = false) => async (S) => {
+  const rows = as(REC[group], U('m0')).map((r) => JSON.parse(J(r).replaceAll('TAKEN', typed ? U('h1') : STRANGER))), tool = rows.findIndex((r) => r.type === 'assistant') + 1, hook = rows.findIndex((r, i) => i > tool && hookRuns(r)) + 1, f = {};
+  S.raw(said('m0')); f.goes = await S.has('in', 'm0'); f.runs = await S.says(...rows.slice(0, tool)); if (typed) { S.raw(said('h1', steer)); f.handed = await S.has('in', 'h1'); }
+  f.hook = await S.says(...rows.slice(tool, hook)); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...rows.slice(hook)); f.next = await next(S); return f;
+};
+/** …two of them, and that turn ends by itself before the model has spoken behind them; the first one's own turn is stopped in its hook. (A Stop within the window of another one waits for the next first word: holdSecondStop) */
+const twoTaken = async (S) => {
+  const f = await running(S); f.own = await S.says(begun('h1'), over1('h1', says1.err), begun('h2'), over1('h2', says2.err), { ...RESULT, subtype: 'error_max_turns', is_error: true }, begun('h3')); S.raw(STOP()); f.stop = await S.has('in', 'person');
+  f.over = await S.says(over1('h3', says1.err, 'cancelled'), init(), CHECKED, state('idle')); f.next = await next(S); return f;
+};
 /** …two of them waited for a turn to end, and are one prompt: the recorded lines up to the hook, and there the Stop. What the turn before had taken in at a step of its own counts for nothing */
 const pair = async (S) => { const at = REC.twoPosts.findIndex(hookRuns) + 1, b = cutAt('inHook', hookRuns)[1], f = await running(S), two = as(REC.twoPosts.slice(0, at), '').map((r) => JSON.parse(J(r).replaceAll('POST1', U('p1')).replaceAll('POST2', U('p2'))));
   f.hook = await S.says({ type: 'command_lifecycle', command_uuid: U('p0'), state: 'started' }, SPOKE, RESULT, ...two); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.over = await S.says(...as(b.map(({ user_message_uuids, user_message_uuid, ...r }) => r).filter((r) => r.type !== 'command_lifecycle'), '')); f.next = await next(S); return f; };
@@ -246,6 +290,9 @@ const R = await all({
   besides: () => scene(CW, besides(), here), besidesR: () => scene(RED.forgets, besides(), here), takenIn: () => scene(CW, besides(true), here), filed: () => scene(RED.slowFile, besides(true, 'late'), here), filedR: () => scene(RED.slowFile, besides(true, 'early'), here), takenInR: () => scene(RED.deafJoin, besides(true), here),
   dies: () => scene(CW, endsAt(hookRuns), here), diesAtOnce: () => scene(CW, endsAt((r) => r.state === 'running'), here), diesR: () => scene(RED.ended, endsAt(hookRuns), here), diesLater: () => scene(CW, endsAt(isInit, { group: 'atFirstWord' }), here), unfiled: () => scene(RED.unfiled, endsAt(hookRuns), here), livesOn: () => scene(CW, endsAt(hookRuns, { ends: false })),
   diesOfIt: () => scene(CW, endsAt(hookRuns, { first: J({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '/compact' }] }, webui_msg_id: 'm0' }) }), here),
+  named: () => scene(CW, named(says1.err), here), quick: () => scene(CW, named('', says1.err, `seen vibespace-hook: prompt ${'f'.repeat(24)}\n`), here), quickR: () => scene(RED.loose, named('', says1.err, `seen vibespace-hook: prompt ${'f'.repeat(24)}\n`), here),
+  unnamed: () => scene(CW, unnamed(false), here), unnamedR: () => scene(RED.unspoken, unnamed(false), here), rested: () => scene(CW, unnamed(true), here), midPost: () => scene(CW, midTurn('midTurnPost'), here), midPostR: () => scene(RED.outlives, midTurn('midTurnPost'), here),
+  midTyped: () => scene(CW, midTurn('midTurnTyped', true), here), midTypedR: () => scene(RED.outlives, midTurn('midTurnTyped', true), here), twoTaken: () => scene(CW, twoTaken, here), twoTakenR: () => scene(RED.carriesOver, twoTaken, here),
   pair: () => scene(CW, pair, here), pairR: () => scene(RED.oneOfTwo, pair, here), jumpCut: () => scene(CW, jumpCut, here), jumpCutLink: () => scene(CW, jumpCut), jumpCutR: () => scene(RED.deaf, jumpCut), doubted: () => scene(CW, doubted), lost: () => scene(RED.lost, doubted), copied: () => scene(RED.copied, doubted), strange: () => scene(CW, inbox, here), strangeR: () => scene(RED.untold, inbox, here),
 });
 for (const k of ['into']) { const { runs, stop, over, first, ...rest } = R[k].f; R[k].f = rest; }   // (its stop goes into the hook: what follows is another story)
@@ -315,6 +362,11 @@ ok(R.breath.note.file[0] === 'm0' && R.breathR.note.file[0] === '' && [R.breath,
 ok(box(R.diesPicture).startsWith('m0 +image:the words of m0') && R.hungUp.note.after === 'm0,b1' && R.killed.note.after === 'm0,b1' && R.killedR.note.after === '' && [R.hungUp, R.killed].every((r) => atEnd(r) === ''), '⑬ its picture is named at such an end too; and the wrapper itself ended from outside, by a hang-up or a kill, writes no record: its file has both · RED (written when there is time): nothing', { picture: box(R.diesPicture), after: [R.hungUp, R.killed, R.killedR].map((r) => r.note.after) });
 const filed = [R.dies, R.diesLater, R.diesOfIt, R.livesOn, R.unfiled].map((r) => r.note);
 ok(R.dies.note.atList === 'm0,b1' && R.dies.note.after === 'm0,b1' && R.dies.note.oneId && R.diesLater.note.atList === 'b1' && R.diesOfIt.note.atList === 'b1' && R.livesOn.note.atList === 'b1' && R.unfiled.note.atList === '', '⑬ …and the wrapper\'s file says so at any moment, before the list that names them is heard, for the hub to read where the wrapper itself is ended: both, under the id of the record at the end · not one whose turn has begun, nor a typed command, nor one that a program on another machine may still read · RED (written when there is time): not in it', filed);
+const whose = (r) => J(r.recs.filter((x) => x.type === 'prompt_cut').map(({ prompts, read }) => ({ prompts, read }))), is1 = (...prompts) => J([{ prompts }]), read1 = (...read) => J([{ read }]);
+ok(whose(R.named) === is1(DA) && whose(R.quick) === is1(DA) && whose(R.quickR) === is1(DA, 'f'.repeat(24)), '⑮ the hub is told whose prompt it was: also where our hook had ended before the Stop and another one was cut · RED (any line with such words in it): one that another hook made up as well', [R.named, R.quick, R.quickR].map(whose));
+ok(whose(R.unnamed) === read1(DA, DB) && whose(R.unnamedR) === read1() && whose(R.rested) === read1(), '⑮ …a hook that had read nothing yet: nobody can say whose it was, and the hub is told what the model has spoken behind since the program last rested, in a turn\'s opening and in its middle · RED: nothing of it', [R.unnamed, R.unnamedR, R.rested].map(whose));
+ok([R.midPost, R.midTyped].every((r) => whose(r) === '[]' && box(r) === '') && whose(R.midPostR) !== '[]' && box(R.midTypedR) === 'h1 begun:the words of h1', '⑮ what a running turn takes in, and the Stop reaches the hook on that: it has a turn of its own at once, so nothing is told and nothing goes into the box · RED (the cut hook remembered past the turn\'s end): told as lost, and in the box as well', { green: [R.midPost, R.midTyped].map(facts), red: [R.midPostR, R.midTypedR].map(facts) });
+ok(whose(R.twoTaken) === is1(DA) && whose(R.twoTakenR) === is1(DA, DB, DA), '⑮ …two of them, and the own turn of the first is cut: that one alone is named · RED (what the turn before was asked about kept): the other as well, whose own turn is still to come', [R.twoTaken, R.twoTakenR].map(whose));
 ok(cuts(R.pair) === '2' && box(R.pair) === '' && cuts(R.pairR) === '1', '⑪ …two that waited for a turn to end are one prompt, and the Stop cuts both: the hub is told of two · RED (one prompt, so one message): of one, and the other is nowhere', { green: facts(R.pair), red: facts(R.pairR) });
 // ── the page: the put-back's record comes before the word that names the message, live and as it is built anew ──
 {
@@ -326,7 +378,7 @@ ok(cuts(R.pair) === '2' && box(R.pair) === '' && cuts(R.pairR) === '1', '⑪ …
 }
 // ── the hub's second step: the adapter's own postInterrupt, its clock run by hand ──
 {
-  const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..'), CC = 'src/adapters/claude-code.js', load = createRequire(import.meta.url), T = scratchDir('stop-early-hub'), FROM = "        const left = meta.stopWaits === true ? 2000 : 2000 - (Date.now() - (Number(meta.stopWentAt) || 0));\n";
+  const CC = 'src/adapters/claude-code.js', load = createRequire(import.meta.url), T = scratchDir('stop-early-hub'), FROM = "        const left = meta.stopWaits === true ? 2000 : 2000 - (Date.now() - (Number(meta.stopWentAt) || 0));\n";
   const looks = (file) => {
     const { ClaudeCodeAdapter } = load(file), ad = Object.create(ClaudeCodeAdapter.prototype), said = [], due = [], real = globalThis.setTimeout, warn = console.warn, out = []; ad.config = { buffersDir: T };
     const says = (meta) => fs.writeFileSync(path.join(T, 'sid-w.json'), J({ streaming: true, ...meta })), look = () => { due.shift()[0](); out.push(said.length + ':' + (due.length ? (due[0][1] > 1900 ? 'two seconds' : due[0][1] > 1000 ? 'the rest' : 'soon') : 'over')); };

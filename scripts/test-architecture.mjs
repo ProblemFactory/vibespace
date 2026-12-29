@@ -9380,6 +9380,7 @@ await section(async () => {
     'src/server/boot-restore.js': 'the boot’s re-adopt (the sixth site the row did not count)', 'src/hosts.js': 'the remote hook-register run (its CLI config)',
     'src/server/otel-ingest.js': 'the telemetry pair (envFor: the hub’s receiver address + the credential it minted; the create merges it into every local claude conversation)',
     'src/claude-oat-probe.js': 'the oat probe’s own CLI (a probe child, never a conversation): its telemetry to this hub’s receiver',
+    'src/adapters/claude-code.js': 'Claude’s adapter: a chat start alone (VIBESPACE_PROMPT_DIGEST)',
     'src/server/cli-config-runner.js': 'the hook-register run for THIS machine (B-ddf3: the shipped helper through the starter, the plan in VIBESPACE_CLI_CONFIG)',
     'src/desktop-serve.js': 'a desktop app’s env (r2505: the road joined here — it finishes the app’s env and writes its handed mark: ROADS112 / SITE_ROAD112 below)',
   });
@@ -9470,6 +9471,7 @@ await section(async () => {
     'src/ws-create.js': ['src/spawn/line.js', /sessionSpawnLine\(\{[^}]*\n[^}]*\n\s*handedFrom: agentEnv\(\)/],
     'src/spawn/local.js': ['src/spawn/line.js', null],            // its account names join the create's line
     'src/server/otel-ingest.js': ['src/spawn/line.js', null],     // the pair the create merges
+    'src/adapters/claude-code.js': ['src/spawn/line.js', null],   // …and what its spec carries
     'src/spawn/ssh.js': ['src/remote-shell.js', /buildRemoteExec\(/],
     'src/spawn/dial.js': ['src/remote-shell.js', /buildRemoteExec\(/],
     'src/remote-shell.js': ['src/remote-shell.js', null],
