@@ -284,13 +284,13 @@ try {
   check('…each audited with its code (three refused opens), NOTHING spawned (no new CLI), nothing charged to the key',
     lAudit.length === 3 && gateOf(lAudit.every((l) => !l.ok && l.code === 'cwd_outside_roots')) && stubs().length === spawnsBefore && !(Array.isArray(lSpend) && lSpend.length), { lAudit, spawns: [spawnsBefore, stubs().length], lSpend });
   // q-049 M2 (lane automation-open-permission-resolve): the key lists only `default` = the CLI's own setting — the folder's own
-  // project settings say bypassPermissions ⇒ the open is refused naming that layer and file; the file gone ⇒ it opens
+  // project settings say plan ⇒ the open is refused naming that layer and file; the file gone ⇒ it opens
   fs.mkdirSync(path.join(LANE, '.claude'), { recursive: true });
-  fs.writeFileSync(path.join(LANE, '.claude/settings.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }));
-  const bypassed = await cli(['conversations', 'open', '--key', 'one-root', '--cwd', LANE, '--name', 'bypass by project'], C.token);
+  fs.writeFileSync(path.join(LANE, '.claude/settings.json'), JSON.stringify({ permissions: { defaultMode: 'plan' } }));   // (a mode that a project's file may give; `bypassPermissions` there counts for nothing: test-automation-keys)
+  const planned = await cli(['conversations', 'open', '--key', 'one-root', '--cwd', LANE, '--name', 'plan by project'], C.token);
   const REAL_LANE = fs.realpathSync(LANE);
-  check("open INSIDE it while the folder's project settings say bypassPermissions ⇒ exit 1 permission_not_allowed naming «the CLI's own setting (project, <that file>) is bypassPermissions; this key allows default» — nothing spawned",
-    bypassed.code === 1 && gateOf(/\(permission_not_allowed\)/.test(bypassed.err)) && gateOf(bypassed.err.includes(`the CLI's own setting (project, ${REAL_LANE}/.claude/settings.json) is bypassPermissions; this key allows default`)) && stubs().length === spawnsBefore, [bypassed.code, bypassed.err.slice(0, 400), stubs().length - spawnsBefore]);
+  check("open INSIDE it while the folder's project settings say plan ⇒ exit 1 permission_not_allowed naming «the CLI's own setting (project, <that file>) is plan; this key allows default» — nothing spawned",
+    planned.code === 1 && gateOf(/\(permission_not_allowed\)/.test(planned.err)) && gateOf(planned.err.includes(`the CLI's own setting (project, ${REAL_LANE}/.claude/settings.json) is plan; this key allows default`)) && stubs().length === spawnsBefore, [planned.code, planned.err.slice(0, 400), stubs().length - spawnsBefore]);
   const pAudit = await auditNow((l) => l.key === LKEY && l.verb === 'conversations.open' && l.code === 'permission_not_allowed');
   check('…audited permission_not_allowed with the asked folder', pAudit.length === 1 && pAudit[0].args.cwd === LANE, pAudit);
   fs.rmSync(path.join(LANE, '.claude'), { recursive: true, force: true });
