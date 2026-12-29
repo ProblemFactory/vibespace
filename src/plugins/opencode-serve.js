@@ -99,6 +99,9 @@ module.exports = {
         return { stopped: true };
       },
 
+      /** …asked anew by a person who opens the panel or uses the harness: which generation of the program stands there (one stat while its file is the same one) */
+      async statusAsync() { await ocLocator()?.lookVersion?.(); return verbs.status(); },
+
       status() {
         const rec = h.peek();
         const st = ocServeState();
@@ -113,7 +116,8 @@ module.exports = {
           prompted: !!rec.promptedAt,
           envForced,                       // true = forced on, false = forced off, null = the plugin decides
           running,
-          starting: !running && !st.parked && !!st.installed && !!st.autostart,
+          starting: !running && !st.parked && !!st.installed && !!st.autostart && !st.otherVersion,
+          otherVersion: (!running && st.otherVersion) || null,   // the program is of a generation whose service this one is not (主开发 r19496): nothing is started, and the card says so
           parked: !!st.parked,
           parkedKind: st.parkedKind || null,
           port: st.port || null,

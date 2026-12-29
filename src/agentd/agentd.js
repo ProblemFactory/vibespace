@@ -3326,6 +3326,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               ocFacts = oc.install({
                 dataDir: path.join(process.env.HOME || require('os').homedir(), '.vibespace'),
                 command: () => process.env.OPENCODE_CMD || 'opencode',
+                versionOf: (cmd) => oc.versionLineThere(cmd, process.env),
                 env: () => process.env,
                 log: { warn: (m) => log(String(m)), error: (m) => log(String(m)) },
                 stopOnExit: true,

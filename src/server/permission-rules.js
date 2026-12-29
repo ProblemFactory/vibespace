@@ -196,7 +196,7 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
       // holds, and reasonUnavailable() already says which one (2.369.50 r2).
       let why = e.message;
       try { if (e.code === 'unavailable' || e.code === 'unconfigured') why = store.unavailableReason?.() || why; } catch { }
-      return PR.unavailable('opencode', e.code === 'unavailable' || e.code === 'unconfigured' ? 'store-unavailable' : 'read-failed', why, { cwd: cwd || null, host, scope });
+      return { ...PR.unavailable('opencode', e.code === 'unavailable' || e.code === 'unconfigured' ? 'store-unavailable' : 'read-failed', why, { cwd: cwd || null, host, scope }), ...(e.i18n ? { i18n: e.i18n } : {}) };   // `i18n`: its detail in the page's language
     }
   }
 

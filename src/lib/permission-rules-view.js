@@ -1,5 +1,6 @@
 import { escHtml, copyText, fetchJson, showToast, createModalShell } from './utils.js';
 import { t } from './i18n.js';
+import { i18nParams } from './stopped-why.js';
 import { UI_ICONS } from './icons.js';
 import { permissionRulesCaps, getBackendMeta } from './agent-meta.js';
 import { renderRuleTree, ruleTreeSummary } from '../permission-rules.js'; // PURE, shared with the server (CJS pulled into the bundle, like search-card.js)
@@ -55,6 +56,7 @@ export async function fetchPermissionRules({ backend, scope = 'session', session
   if (!r || r.error) {
     return { backend: backend || 'claude', scope, cwd: cwd || null, host: host || null, ok: false, reason: 'read-failed', detail: r?.error || t('the server did not answer'), layers: [], truncated: false };
   }
+  if (r.i18n && r.i18n.key) r.detail = t(r.i18n.key, i18nParams(r.i18n));
   return r;
 }
 

@@ -120,6 +120,17 @@ const crypto = require('crypto');
 const { nameFromText } = require('./discovery-facts');
 const { AcpSessionMessages } = require('./acp-message-manager');
 
+/** THE OTHER GENERATION (主开发 r19496, lane lg-providers). From version 2 on `opencode serve` is another program: other roads, other shapes, other flags. This module speaks version 1's, so a program of version 2 is asked
+ *  its version and never started as the service. → its number, where its own line says one from 2 on, else null (an older one, or none that says it: tried as ever) */
+const otherVersion = (line) => { const m = /(\d+)\.\d+\.\d+/.exec(String(line == null ? '' : line)); return m && Number(m[1]) >= 2 ? m[0] : null; };
+/** …and THE ONE SENTENCE about it, a key of the page's dictionary: at the card, and wherever a list, an opening, a fork, a roll-back or a look at the rules cannot be had */
+const OTHER_VERSION_WORDS = 'This is OpenCode {version}. VibeSpace cannot list, open or fork its stopped conversations yet. New chats and terminals work.';
+const otherVersionSays = (version) => ({ text: OTHER_VERSION_WORDS.replace('{version}', version), i18n: { key: OTHER_VERSION_WORDS, params: { version: String(version) } } });
+/** …read off a text again: a paired machine hands its refusal on as text alone → { key, params } | null */
+const otherVersionIn = (text) => { const [a, b] = OTHER_VERSION_WORDS.split('{version}'), t = String(text || ''), i = t.indexOf(a), j = i < 0 ? -1 : t.indexOf(b, i + a.length), v = j < 0 ? '' : t.slice(i + a.length, j); return /^[\w.-]{1,40}$/.test(v) ? otherVersionSays(v).i18n : null; };
+/** what the program at `cmd` says of itself, asked by whoever has no look of its own (the device agent): bounded, off the loop → its line | null */
+const versionLineThere = (cmd, env) => new Promise((done) => { try { execFile(cmd, ['--version'], { env, timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true }, (e, out) => done(e ? null : String(out || '').trim().split('\n')[0] || null)); } catch { done(null); } });
+
 const DEFAULT_TIMEOUT_MS = 1500;   // the poll budget: a hung serve costs at most this per discovery
 const READ_TIMEOUT_MS = 8000;      // user actions (open a stopped conversation, fork): LOUD when exceeded
 /** Opening a pty BOOTS the OpenCode instance for that directory (measured:
@@ -189,8 +200,9 @@ const TORN_KEEP_BYTES = 1024 * 1024;
 const CLK_TCK = 100;                               // Linux USER_HZ (getconf CLK_TCK) — /proc stat ticks → seconds
 
 class OpencodeServeError extends Error {
-  constructor(message, { status = 0, code = null, cause = null } = {}) {
+  constructor(message, { status = 0, code = null, cause = null, i18n = null } = {}) {
     super(message);
+    if (i18n) this.i18n = i18n;   // the page's own words for it
     this.name = 'OpencodeServeError';
     this.status = status;
     this.code = code;
@@ -871,11 +883,12 @@ function createServeLocator({
   // r3675 (round wf_2d351a7c-4b1's must): a locator with NO person's Start on its machine (the device agent installs this module with
   // its autostart on, and no op starts the serve on a person's behalf): its words name only what works there (no Start, no For you)
   personStart = true,
+  versionOf = null,   // (cmd) → what that program says of itself, or null: not known (the hub's one look: src/server/program-version.js); none handed: nothing is asked, and it is tried as ever
   inUse: usedElse = null, openLookMs = OPEN_LOOK_MS,   // `inUse()` → true while a terminal of this service is being opened (createFacts knows it): a service of an older release is not replaced under it
 } = {}) {
   if (!dataDir) throw new Error('createServeLocator: dataDir is required (the record lives at data/opencode-serve.json)');
   const recordPath = path.join(dataDir, 'opencode-serve.json');
-  const state = { client: null, port: null, pid: null, start: null, startedAt: null, source: null, child: null, crashes: 0, parked: false, parkedKind: null, runawayUntil: 0, retryAfter: 0, lastError: null, stopping: false, stopEpoch: 0, backoffUntil: 0, caps: null, version: null, capsProbed: false, cwd: cwd || null, cwdIsolated: null, cpuPct: null, memBytes: null, memMetric: null, rssBytes: null, sampledAt: null, skippedWorktrees: [] };
+  const state = { client: null, port: null, pid: null, start: null, startedAt: null, source: null, child: null, crashes: 0, parked: false, parkedKind: null, runawayUntil: 0, retryAfter: 0, lastError: null, stopping: false, stopEpoch: 0, backoffUntil: 0, caps: null, version: null, otherVersion: null, capsProbed: false, cwd: cwd || null, cwdIsolated: null, cpuPct: null, memBytes: null, memMetric: null, rssBytes: null, sampledAt: null, skippedWorktrees: [] };
   const guard = { prev: null, hotSince: 0, timer: null, memOffSaid: false };
   const guardL = { ...LIMITS, ...(guardLimits || {}), GUARD_CPU_PCT: guardCpuPct, GUARD_CPU_SUSTAIN_MS: guardCpuSustainMs };
   let ensuring = null;
@@ -929,6 +942,12 @@ function createServeLocator({
     if (openTimer.unref) openTimer.unref();
   }
   const notify = () => { try { onState?.(snapshot()); } catch { } };
+  /** WHICH GENERATION STANDS THERE NOW → the number of one this module cannot serve, else null. Asked before each start, and by whoever would offer the service. Kept as a fact of the state, never as a park: another program at that path is met by the next look */
+  async function lookVersion() {
+    const cmd = commandOf(), line = cmd && typeof versionOf === 'function' ? await Promise.resolve().then(() => versionOf(cmd)).catch(() => null) : null, v = otherVersion(line);
+    if (v !== state.otherVersion) { state.otherVersion = v; if (v) { state.lastError = null; log?.log?.(`[opencode-serve] the program is OpenCode ${v}: its background service is another one, and is not started`); } notify(); }
+    return v;
+  }
   // r3334 (主开发; lane bl-chat-b — the store family's law r3019 / r3104 / r3122 / r3168, the GO r3341): THE RECORD UNDER THE STORE-READ
   // LAW (src/store-read-hold.js). The release read ANY failure of data/opencode-serve.json as «no record»: the ladder started a SECOND
   // serve and wrote its record over the file, and a serve still running from the earlier life became an orphan nobody adopts or stops
@@ -1494,6 +1513,7 @@ function createServeLocator({
     // 2) start one — only when the CLI is installed and autostart is allowed
     if (!cmd) { state.lastError = 'opencode CLI is not installed'; return null; }
     if (!autostartOn()) { state.lastError = serveEnvOverride() === false ? 'the OpenCode background service is forced OFF by VIBESPACE_OPENCODE_SERVE=0 on this instance' : 'the OpenCode background service is off — enable the "OpenCode background service" plugin (⚙ → Plugins) to start it'; return null; }
+    const other = await lookVersion(); if (other || cancelled(epoch)) return null;   // no start, so no crash and no wait
     const port = await freePort();
     if (cancelled(epoch)) return null;   // never START a third-party daemon for a service that was turned off mid-ladder
     if (recordHeld()) { parkOnRecord(); return null; }   // r3334: a read that failed meanwhile (a clear's, a stop's): no serve over the record
@@ -1671,7 +1691,7 @@ function createServeLocator({
     notify();
   }
   function snapshot() {
-    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, open: !!state.client && state.open === true, openBefore: !!state.client && state.open === true && !!state.before, openAgain: !!state.client && !!state.again, recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
+    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, otherVersion: state.otherVersion, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, open: !!state.client && state.open === true, openBefore: !!state.client && state.open === true && !!state.before, openAgain: !!state.client && !!state.again, recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
   }
   if (stopOnExit) process.once('exit', () => { try { stop(); } catch { } });
   /** r3334: a person's Start / Disable while the record is HELD (a read that failed) → the refusal BY NAME (503 serve_record_unread),
@@ -1681,7 +1701,7 @@ function createServeLocator({
   const stopRefusal = () => (recHold.held() && !state.client && !state.child ? recHold.refusal('turning the OpenCode background service off') : null);
   /** r3334: the person dismissed the card's line about a serve from before the damaged record (the torn state itself stays as it is) */
   function dismissRecordNotice() { if (torn && torn.notice) { torn.notice = false; notify(); } return { dismissed: true }; }
-  return { client, ensure, start, stop, invalidate, state: snapshot, madeWord: () => !!(state.client && state.made), command: commandOf, recordPath, startRefusal, stopRefusal, dismissRecordNotice, dispose: () => recHold.stop(), _sampleGuard: sampleGuard };
+  return { client, ensure, start, stop, invalidate, lookVersion, state: snapshot, madeWord: () => !!(state.client && state.made), command: commandOf, recordPath, startRefusal, stopRefusal, dismissRecordNotice, dispose: () => recHold.stop(), _sampleGuard: sampleGuard };
 }
 
 // ── the store facts ──
@@ -1731,9 +1751,12 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
     if (live.questionsFor !== k) { live.questions.clear(); live.questionsFor = k; }
   }
 
+  /** the refusal of an act that needs the service: the reason, and the page's words where it has them */
+  function unavailable() { const why = reasonUnavailable(); return new OpencodeServeError(why, { code: 'unavailable', i18n: otherVersionIn(why) }); }
   function reasonUnavailable() {
     const st = locator.state();
     if (!st.installed) return 'OpenCode is not installed on this machine (no `opencode` on PATH — install it or set OPENCODE_CMD)';
+    if (st.otherVersion) return otherVersionSays(st.otherVersion).text;   // …before all the rest: neither the switch nor another try would help
     // the runaway must SPEAK: the owner's instance burned for two hours with
     // nothing in the product saying so (2.369.42)
     if (st.parked && st.parkedKind === 'runaway') return `OpenCode serve was stopped by VibeSpace as a RUNAWAY — ${st.lastError || 'resource guard'}. It will not restart for up to an hour; disable the "OpenCode background service" plugin (⚙ → Plugins) if it keeps happening.`;
@@ -1905,7 +1928,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
   }
   async function refreshList(budgetMs) {
     const client = await locator.client({ budgetMs });
-    if (!client) throw new OpencodeServeError(reasonUnavailable(), { code: 'unavailable' });
+    if (!client) throw unavailable();
     const list = await withTimeout(client.listAllSessions({ timeoutMs: budgetMs }), budgetMs, 'session listing');
     cache.list = list; cache.at = now(); cache.lastError = null; cache.dirty = false;
     cache.skippedWorktrees = client.skippedWorktrees || [];
@@ -1971,7 +1994,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
     const hit = convo.get(id);
     if (hit && now() - hit.at < listCacheMs) return hit;
     const client = await locator.client({ budgetMs: timeoutMs });
-    if (!client) throw new OpencodeServeError(reasonUnavailable(), { code: 'unavailable' });
+    if (!client) throw unavailable();
     let session, messages;
     try {
       [session, messages] = await Promise.all([client.getSession(id, { timeoutMs }), client.listMessages(id, { timeoutMs })]);
@@ -2007,7 +2030,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
   /** POST /session/:id/fork → the NEW session (user action: LOUD; refused when the serve has no fork endpoint). */
   async function forkSession(id, { cwd = null, messageID = null, timeoutMs = READ_TIMEOUT_MS } = {}) {
     const client = await locator.client({ budgetMs: timeoutMs });
-    if (!client) throw new OpencodeServeError(reasonUnavailable(), { code: 'unavailable' });
+    if (!client) throw unavailable();
     const st = locator.state();
     if (!st.caps?.fork) throw new OpencodeServeError(`this OpenCode serve (${st.version || 'unknown version'}) has no session fork endpoint (POST ${FORK_PATH}) — upgrade opencode`, { code: 'unsupported' });
     const forked = await client.fork(id, { directory: cwd || null, messageID, timeoutMs });
@@ -2036,7 +2059,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
     const hit = cfgCache.get(key);
     if (hit && now() - hit.at < listCacheMs) return hit.config;
     const client = await locator.client({ budgetMs: timeoutMs });
-    if (!client) throw new OpencodeServeError(reasonUnavailable(), { code: 'unavailable' });
+    if (!client) throw unavailable();
     let config;
     try { config = await client.config({ directory, timeoutMs }); }
     catch (e) {
@@ -2053,7 +2076,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
   //    cause; a silent no-op here is the "no silent failures" law broken) --
   async function userClient(timeoutMs) {
     const client = await locator.client({ budgetMs: timeoutMs });
-    if (!client) throw new OpencodeServeError(reasonUnavailable(), { code: 'unavailable' });
+    if (!client) throw unavailable();
     return client;
   }
   /** Roll a conversation back to a message (piece (a)). The v1 route ONLY --
@@ -2506,7 +2529,7 @@ function uninstall() { const f = installed; installed = null; try { f?.stopLive?
 module.exports = {
   OpencodeServeClient, OpencodeServeError, createServeLocator, createFacts, OpencodeServeSessionMessages,
   messagesToAcpRecords, acpKindOfTool, acpStatusOfState, sessionTitle, install, facts, uninstall,
-  OWN_WORD, bootstrappableWorktree, unsafeWorktreeReason, ensureServeCwd, serveCwdPath, readProcUsage,
+  OWN_WORD, otherVersion, OTHER_VERSION_WORDS, otherVersionIn, versionLineThere, bootstrappableWorktree, unsafeWorktreeReason, ensureServeCwd, serveCwdPath, readProcUsage,
   classifyRecordedPid, readProcCmdline, readProcUid, readPsIdentity, RECORD_CONFIRM_TIMEOUT_MS, RECORD_KILL_WAIT_MS, RECORD_KILL_POLL_MS, BLOCKED_RETRY_MS,
   normalizeAskQuestions, askAnswerMap, askAnswersToPositional, revertNoticeText, EXTERNAL_WINDOW_MS, OWN_WRITE_WINDOW_MS,
   serveEnvOverride, decideAutostart, SERVICE_PLUGIN_ID: 'opencode-serve',

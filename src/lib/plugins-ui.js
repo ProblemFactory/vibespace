@@ -161,6 +161,8 @@ function makeSwitch(on, { disabled = false, label, onChange }) {
 /** one list row: icon dot · name + description [+ a readout line] · chip · switch · [install] · ⚙ — `fact` is a READOUT
  *  (a drawn element, not a control: the LLM plugin's money today, lane decision-spend-readout), under the description */
 /** r3334 (lane bl-chat-b): the OpenCode serve's RECORD withheld — the card's own sentence by its park (the hub's reason is English) */
+/** A program of another generation (主开发 r19496): the one sentence of src/opencode-serve.js, which the hub hands on at each road, here for the card, the offer and the switch */
+export const otherVersionWords = (p) => (p && p.otherVersion ? t('This is OpenCode {version}. VibeSpace cannot list, open or fork its stopped conversations yet. New chats and terminals work.', { version: p.otherVersion }) : '');
 function serveRecordWords(p) {
   if (!p) return '';
   if (p.parkedKind === 'held') return t('VibeSpace cannot read the record of its OpenCode background service right now, so nothing was started or stopped — a serve from before may still be running. It reads the record again by itself; press again in a few minutes, or read it again from For you.');
@@ -335,6 +337,7 @@ export function installPluginsUI(App) {
           onSwitch = (on) => act(() => api('enabled', { body: JSON.stringify({ enabled: on }) }));
         } else if (isServe) {
           chip = !p.installed ? t('the opencode CLI is not installed')
+            : p.otherVersion ? t('no support for OpenCode {version} yet', { version: p.otherVersion })
             : p.parkedKind === 'held' ? t('its record could not be read — nothing was started')   // r3334: the serve's record withheld — its own words
             : p.parkedKind === 'torn' ? t('its record was damaged — a serve from before may still be running')
             : p.parkedKind === 'torn-start' ? t('the new serve did not start — the one from before may still be running')
@@ -342,9 +345,9 @@ export function installPluginsUI(App) {
               : p.parkedKind === 'blocked' ? t('blocked by a serve we could not identify')
                 : p.parked ? t('parked after repeated crashes')
                   : running ? t('running on 127.0.0.1:{port}', { port: p.port || '?' }) : p.starting ? t('starting…') : t('turned off');
-          tone = running ? 'ok' : p.parked ? 'err' : p.starting ? 'warn' : '';
+          tone = running ? 'ok' : p.otherVersion ? 'warn' : p.parked ? 'err' : p.starting ? 'warn' : '';
           chipTitle = p.envForced === true ? t('Forced ON by the environment (VIBESPACE_OPENCODE_SERVE=1) — the switch below is ignored on this instance.')
-            : p.envForced === false ? t('Forced OFF by the environment (VIBESPACE_OPENCODE_SERVE=0) — the switch below is ignored on this instance.') : (serveRecordWords(p) || p.reason || '');
+            : p.envForced === false ? t('Forced OFF by the environment (VIBESPACE_OPENCODE_SERVE=0) — the switch below is ignored on this instance.') : (otherVersionWords(p) || serveRecordWords(p) || p.reason || '');
           // r3334: a serve from before a damaged record may still run — ONE line on the card until the person dismisses it (no new store)
           if (p.recordNotice) {
             fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact plugin-row-notice' });
@@ -355,7 +358,8 @@ export function installPluginsUI(App) {
             fact.append(words, x);
           }
           else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openBefore ? (p.openAgain ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This service was started by an older VibeSpace, without a password of its own. VibeSpace does not start it again by itself. Stop it, or turn the switch off and on.')) : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
-          swDisabled = (p.envForced !== null && p.envForced !== undefined) || !p.installed;
+          else if (p.otherVersion) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: otherVersionWords(p) });
+          swDisabled = (p.envForced !== null && p.envForced !== undefined) || !p.installed || (!!p.otherVersion && !p.enabled);   // nothing to turn on there; what is on can be turned off
           // ONE switch: the server keeps enabled and desiredUp together (on = start now AND on every boot)
           onSwitch = (on) => act(() => api('enabled', { body: JSON.stringify({ enabled: on }) }));
         } else {
@@ -827,7 +831,8 @@ export function installPluginsUI(App) {
     // Nothing to offer: the harness CLI itself is missing, or ops forced the
     // service off with VIBESPACE_OPENCODE_SERVE=0 — both are honest dead ends,
     // and a failed user action must still hear WHY (no silent failure).
-    if (!st.installed || st.envForced === false || st.enabled || st.prompted) {
+    if (!st.installed || st.envForced === false || st.enabled || st.prompted || st.otherVersion) {
+      if (needsService && st.otherVersion) { showToast(otherVersionWords(st), { type: 'error' }); return false; }
       if (needsService && !st.enabled) showToast(st.reason || t('The background service for {name} is off.', { name: meta.label || backend }), { type: 'error', action: pluginsDoor(this, { label: t('Turn on…') }) || undefined });
       return !!st.enabled;
     }
@@ -867,7 +872,7 @@ export function installPluginsUI(App) {
     if (st?.running) { showToast(t('{name} background service is running', { name: meta.label || backend })); retry?.(); return true; }
     // Not a spinner forever: say what the state actually is and leave the
     // panel as the place to look.
-    showToast(st?.reason || t('The {name} background service has not answered yet.', { name: meta.label || backend }), { type: 'warn', action: pluginsDoor(this, { label: t('Plugins…') }) || undefined });
+    showToast(otherVersionWords(st) || st?.reason || t('The {name} background service has not answered yet.', { name: meta.label || backend }), { type: 'warn', action: pluginsDoor(this, { label: t('Plugins…') }) || undefined });
     return false;
   },
 

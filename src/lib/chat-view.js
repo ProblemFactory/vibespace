@@ -77,7 +77,7 @@ import { byHandOf } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode 
 import { stallVerdict, waitingOnUser } from '../turn-state.js'; // PURE (lane parked-ask-stall): the delivery-stall verdict + "is the turn waiting on the user"
 import { hasPendingHelperAsk, askState, isWaiting, answerRefusalWords, isCallError } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
 import { endedWaitLine } from './wake-grant-rows.js'; // the manager design's piece 7: an ended window's «n notices are waiting»
-import { stoppedWhyFor, stoppedWhyText, exitedLineOf, readOnlyNote, stoppedReasonFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
+import { stoppedWhyFor, stoppedWhyText, exitedLineOf, readOnlyNote, stoppedReasonFor, i18nParams } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
 import { fineScrollEntry, pushFine, FINE_SCROLL_MS } from './scroll-forensics.js'; // lane run-open-jump (B-a7a9): the FINE scroll trace after a run toggle / the ↓ (PURE)
 import { NeedsCards, hiddenRecord } from './chat-needs-card.js'; // lane chat-needs-you-card: this conversation's own For-you items as cards in its chat + the «waiting for you · N» chip
 import { endLineWords } from './left-behind-line.js'; // B-69a7: a press's outcome said in place (the line never grows)
@@ -3428,7 +3428,7 @@ class ChatView {
     };
     const post = async (url, body, okMsg) => {
       const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, host: ids.host || null }) });
-      if (r?.error) { showToast(r.error, { type: 'error' }); return false; }
+      if (r?.error) { showToast(r.i18n && r.i18n.key ? t(r.i18n.key, i18nParams(r.i18n)) : r.error, { type: 'error' }); return false; }
       showToast(okMsg);
       // the broadcast echo re-renders the sidebar and adds the in-line line
       // for EVERY client including this one — never chain UI on the echo
@@ -3874,6 +3874,8 @@ class ChatView {
     // the scroll paths can surface a retry row (静默失败零容忍).
     if (res.status === 409 && (await res.json().catch(() => null))?.code === HISTORY_FLOOR) throw floorRefusal(null);   // the hub's list begins later than this ask, and the ask did not say that it reads about that
     if (res.status === 503 && (await res.json().catch(() => null))?.code === 'storage_drive_away') throw Object.assign(new Error(driveAwayWords()), { code: 'storage_drive_away', away: true });   // row B-e5ba: the drive's word, in the page's language
+    const no = res.ok ? null : await res.json().catch(() => null);   // a store that says why it cannot open this conversation (OpenCode 2): its sentence, and no second try
+    if (no && no.i18n && no.i18n.key) throw Object.assign(new Error(t(no.i18n.key, i18nParams(no.i18n))), { code: no.code || null });
     if (!res.ok) throw Object.assign(new Error(t('Server error {code}', { code: res.status })), { away: res.status > 501 });   // `away`: no hub was there to answer (src/lib/chat-picture.js asks once more)
     const data = await res.json();
     // row B-422c: a history the transcript reader refused (its kept copy, or nothing) is a FAILED fetch — the view that stands is never

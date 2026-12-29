@@ -1027,7 +1027,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             let forked;
             try { forked = await harnessOf(backend).store.forkSession(data.resumeId, { cwd }); }
             catch (e) {
-              ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'fork-failed', message: `Fork failed: ${e.message}` }));
+              ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'fork-failed', message: `Fork failed: ${e.message}`, ...(e.i18n ? { i18n: e.i18n } : {}) }));
               break;
             }
             console.log(`[session] ${backend} fork minted ${forked.id} from ${data.resumeId}`);
@@ -2373,7 +2373,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // file: a bare `reqId` here is a free identifier whose
               // ReferenceError only fires when a user actually clicks the row
               // (test-server-globals is the net; test-opencode-s9 pins the shape)
-              ws.send(JSON.stringify({ type: 'error', code: 'opencode-pty-failed', reqId: data.reqId, message: `Could not open an OpenCode terminal: ${e.message}` }));
+              ws.send(JSON.stringify({ type: 'error', code: 'opencode-pty-failed', reqId: data.reqId, message: `Could not open an OpenCode terminal: ${e.message}`, ...(e.i18n ? { i18n: e.i18n } : {}) }));
               return;
             }
           }

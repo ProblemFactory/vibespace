@@ -40,7 +40,7 @@ const HOLD = require('../store-read-hold.js');   // …and its hold: a failed or
 function storeFailureReason(h, st = null) {
   try {
     const s = st || h?.store?.serveState?.();
-    if (!s || !s.parked) return null;
+    if (!s || !s.parked || s.otherVersion) return null;   // (a program of another generation is no broken store: its card and the list say it)
     const why = h?.store?.unavailableReason ? String(h.store.unavailableReason()) : '';
     return why || s.lastError || null;
   } catch { return null; }
@@ -195,6 +195,7 @@ const OPENCODE_CHANGE_COALESCE_MS = 2000;
 const opencodeServe = opencodeServeModule.install({
   dataDir: path.join(rootDir, 'data'),
   command: () => ACP_COMMANDS.opencode || null,
+  versionOf: (cmd) => require('./program-version.js').lineOf('opencode', cmd, { PATH: cliCmds.spawnPath('opencode') || '' }),
   env: () => require('../ws-handler').agentEnv(),
   log: console,
   stopOnExit: true,
@@ -252,7 +253,7 @@ const opencodeServe = opencodeServeModule.install({
     // the READINESS transition matters too (the first-use prompt waits for
     // "starting → running"), so the dedupe key carries it — a bare reason
     // compare would swallow every state change that has no error text
-    const key = `${reason || ''}|${st.ready ? 1 : 0}|${st.parkedKind || ''}|${st.open ? 1 : 0}${st.openAgain ? 1 : 0}`;   // (…and whether it answers without its word, learnt after the first word that it is up)
+    const key = `${reason || ''}|${st.ready ? 1 : 0}|${st.parkedKind || ''}|${st.otherVersion || ''}|${st.open ? 1 : 0}${st.openAgain ? 1 : 0}`;   // (…and whether it answers without its word, learnt after the first word that it is up)
     if (key === _opencodeStoreReason) return;
     _opencodeStoreReason = key;
     let service = null;
