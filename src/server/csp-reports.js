@@ -253,6 +253,8 @@ function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodo
   function handler(req, res) {
     stats.received++;
     const refuse = (status, error, counter = 'refused') => { stats[counter]++; req.resume(); res.status(status).set('Connection', 'close').json({ error }); };
+    const asked = req.app && req.app.locals && req.app.locals.strangerName;   // row B-e978: this door has no word of its own, and a website's name pointed here is this origin for the browser: with no sign-in on it asks the name
+    if (typeof asked === 'function' && asked(req)) return refuse(403, 'asked by a name a website could use');
     if (!C.isReportType(req.headers['content-type'])) return refuse(415, 'not a report');
     const declared = Number(req.headers['content-length']);
     if (declared > bodyMax) return refuse(413, 'report too large');

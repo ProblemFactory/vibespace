@@ -82,7 +82,7 @@ async function instance(make, Auth = AUTH.Auth, { clerk = null } = {}) {
   return { auth, dataDir, journal, port: srv.address().port, close: () => new Promise((r) => srv.close(r)) };
 }
 const hit = (I, p, { method = 'GET', headers = {}, body = null } = {}) => new Promise((resolve) => {
-  const h = { host: `hub.example:${I.port}`, ...headers }; if (body !== null) { h['content-type'] = 'application/json'; h['content-length'] = Buffer.byteLength(body); }
+  const h = { host: `hub.test:${I.port}`, ...headers }; if (body !== null) { h['content-type'] = 'application/json'; h['content-length'] = Buffer.byteLength(body); }
   const q = http.request({ host: '127.0.0.1', port: I.port, path: p, method, headers: h }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { } resolve({ status: res.statusCode, json: j, text: b, headers: res.headers }); }); });
   q.on('error', () => resolve({ status: 0 })); q.end(body === null ? undefined : body);
 });
@@ -130,7 +130,7 @@ for (const [name, make] of SHAPES) {
   const before = stateOf(I.dataDir);
   const api = await hit(I, '/api/sessions', { headers: { accept: 'application/json' } });
   const page = await hit(I, '/', { headers: { accept: 'text/html' } });
-  const login = await hit(I, '/api/login', { method: 'POST', body: JSON.stringify({ password: 'anything' }), headers: { origin: `http://hub.example:${I.port}` } });
+  const login = await hit(I, '/api/login', { method: 'POST', body: JSON.stringify({ password: 'anything' }), headers: { origin: `http://hub.test:${I.port}` } });
   const door = await hit(I, '/hook/abc', { method: 'POST', body: '{}' });
   const dav = await hit(I, '/dav/x');
   const sp = await signInPage(I);
@@ -143,7 +143,7 @@ for (const [name, make] of SHAPES) {
     `${name}: every API, page and door refused 503 by name — the API says why and the way out, a page says it`, { api: api.json, page: page.text.slice(0, 200) });
   ok(/^ {2}Password auth: HELD — the sign-in file cannot be read/.test(I.auth.bootLine() || '') && I.auth.bootLine().includes('every page and API is refused'), `${name}: the boot's sign-in line says HELD by name, never «ENABLED» (r1195 4): «${I.auth.bootLine()}»`);   // stale-pins: kept (B-dc3f (1): the boot line is built from the hold's cause — the shipped cause reads exactly so)
   ok(sp.alive, `${name}: THE SIGN-IN PAGE ANSWERS AS A PAGE — 200 with the held words to a health check (any accept), a browser (ja when asked) and HEAD`, { probe: [sp.probe.status, sp.probe.text.slice(0, 160)], ja: sp.ja.status, head: sp.head.status });
-  ok(I.auth.enabled === true && I.auth.passwordEnabled === true && I.auth.shut === true && I.auth.checkToken('a'.repeat(48)) === false && I.auth.requestAuthed({ method: 'GET', headers: { host: 'hub.example' }, socket: {} }) === false && I.auth.verifyPassword('anything') === false && I.auth.exportPasswordRecord() === null,
+  ok(I.auth.enabled === true && I.auth.passwordEnabled === true && I.auth.shut === true && I.auth.checkToken('a'.repeat(48)) === false && I.auth.requestAuthed({ method: 'GET', headers: { host: 'hub.test' }, socket: {} }) === false && I.auth.verifyPassword('anything') === false && I.auth.exportPasswordRecord() === null,
     `${name}: the held state reaches every reader from ONE place — sign-in reads «on», no login is valid, requestAuthed (every upgrade that asks) is false`);
   ok(journal.length === 1 && journal[0].includes('if it looks whole, restart VibeSpace first'), `${name}: the journal says it once, at the start, leading the way out with «restart first» (${journal.length})`, I.journal);
   ok(before === after && roads.set === 'signin-held' && roads.remove === 'signin-held' && roads.import === 'signin-held' && roads.token === 'signin-held' && roads.revoked === 0, `${name}: NOTHING written — the env password, a generated one, set / remove / import / a token and a vault lock's revoke each refused or a no-op; the path and its folder as they were`, { before, after, roads });
@@ -181,7 +181,7 @@ console.log('— ③ THE HOLD CLOSES WHAT THE FILE GUARDS: held with single sign
 async function ssoHeld(Auth = AUTH.Auth) {
   const I = await instance(SHAPES[0][1], Auth, { clerk: clerkStandIn() });
   const before = stateOf(I.dataDir);
-  const own = { origin: `http://hub.example:${I.port}` };
+  const own = { origin: `http://hub.test:${I.port}` };
   const page = await hit(I, '/login', { headers: { accept: 'text/html' } });
   const sso = await hit(I, '/api/clerk-login', { method: 'POST', body: JSON.stringify({ token: 'sso-session' }), headers: own });
   const cookie = String((sso.headers && sso.headers['set-cookie'] || [])[0] || '').split(';')[0];
@@ -224,7 +224,7 @@ async function ssoHeld(Auth = AUTH.Auth) {
   const keeps = (F.match(/\nconst KEEPS_ON = (\{[^\n]*\});\n/) || [])[1];   // 主开发 r19339: why the password may not go, by the hub's code
   const refusalText = helper && keeps ? new Function('t', `const KEEPS_ON = ${keeps}; return ${helper};`)((x) => x) : null;
   const heldBody = { error: 'signin-held', why: LW.LOGIN_WORDS['signin-held-sso'].ja, fix: LW.LOGIN_WORDS['signin-held-sso-fix'].ja };
-  ok(refusalText && refusalText(heldBody) === `${heldBody.why} ${heldBody.fix}` && refusalText({ error: 'Current password is wrong' }) === 'Current password is wrong' && refusalText({}) === 'Failed' && ['signin-published', 'signin-published-owed', 'signin-published-unknown', 'signin-required'].every((c) => / password stays/.test(refusalText({ error: c, why: 'x' }))) && F.split('refusalText(d)').length === 4 && !F.includes("d.error || t('Failed')"), 'the settings\' password dialog shows the held words (in the asked language), never the bare code; its other refusals as before; all three of its set-password refusals go through it');   // stale-pins: kept — an absence check: the tip's dialog line is gone
+  ok(refusalText && refusalText(heldBody) === `${heldBody.why} ${heldBody.fix}` && refusalText({ error: 'Current password is wrong' }) === 'Current password is wrong' && refusalText({}) === 'Failed' && ['signin-published', 'signin-published-owed', 'signin-published-unknown', 'signin-required', 'signin-name'].every((c) => / password stays/.test(refusalText({ error: c, why: 'x' }))) && F.split('refusalText(d)').length === 4 && !F.includes("d.error || t('Failed')"), 'the settings\' password dialog shows the held words (in the asked language), never the bare code; its other refusals as before; all three of its set-password refusals go through it');   // stale-pins: kept — an absence check: the tip's dialog line is gone
   ok(((d) => d.error || 'Failed')(heldBody) === 'signin-held', 'RED CONTROL — the tip\'s dialog line (`d.error || t(\'Failed\')`): a person reads «signin-held»');
 }
 

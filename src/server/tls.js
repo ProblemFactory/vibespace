@@ -319,7 +319,7 @@ function create({ app, httpServer, dataDir, port, serverSetting = () => undefine
       const names = String(x.subjectAltName || '').split(',').map((s) => s.trim().replace(/^(DNS|IP Address):/, '')).filter(Boolean);
       const host = env.VIBESPACE_TLS_CERT ? names[0] || 'localhost' : state.domain;
       const url = `https://${host}:${port}`;
-      plan = { mode: env.VIBESPACE_TLS_CERT ? 'files' : 'tailscale', serving: true, domain: host, url, notAfter, why: 'boot', words: TP.WORDS.secure.replace('{url}', url), i18n: { key: TP.WORDS.secure, params: { url } }, notice: false };
+      plan = { mode: env.VIBESPACE_TLS_CERT ? 'files' : 'tailscale', serving: true, domain: host, names: env.VIBESPACE_TLS_CERT ? names : [], url, notAfter, why: 'boot', words: TP.WORDS.secure.replace('{url}', url), i18n: { key: TP.WORDS.secure, params: { url } }, notice: false };
       useCertificate(pem);
     } catch { /* the first pass says why */ }
   }
@@ -329,6 +329,8 @@ function create({ app, httpServer, dataDir, port, serverSetting = () => undefine
   function stop() { started = false; if (timer) timers.clearTimeout(timer); timer = null; }
   /** The live https address (null while none is served). */
   const url = () => (serving() ? plan.url : null);
+  /** every name of the certificate files the person gave (src/own-names.js), none while they are not served */
+  const names = () => (serving() ? plan.names || [] : []);
   /** The boot line's tail: " and https://<domain>:<port>" while a certificate is live. */
   const bootSuffix = () => (url() ? ` and ${url()}` : '');
   function status() {
@@ -348,7 +350,7 @@ function create({ app, httpServer, dataDir, port, serverSetting = () => undefine
       res.json(status());
     });
   }
-  return { front, attachToServers, listen: (...a) => front.listen(...a), address: () => front.address(), start, stop, pass, url, bootSuffix, status, registerRoutes, turn, holding: () => !!held,
+  return { front, attachToServers, listen: (...a) => front.listen(...a), address: () => front.address(), start, stop, pass, url, names, bootSuffix, status, registerRoutes, turn, holding: () => !!held,
     _https: () => httpsServer, _state: () => ({ ...state }), stateHeld: () => stateHold.held(), stopHold: () => stateHold.stop(), _cadence: () => ({ started, liveOnce, misses, nextMs }), INBOX_KEY };
 }
 

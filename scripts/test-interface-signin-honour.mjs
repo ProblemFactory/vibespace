@@ -91,18 +91,18 @@ async function fakeInterface(link, { holdAck = false, holdChallenge = false, ack
   }).listen(link);
   await new Promise((r) => srv.once('listening', r));
   /** ONE head on its own channel with `fact` on its stamp → the hub's status (an upgrade when `upgrade`) */
-  const head = async (cookie, fact, { upgrade = false, origin = 'http://hub.example', at = '/api/x' } = {}) => {
+  const head = async (cookie, fact, { upgrade = false, origin = 'http://hub.test', at = '/api/x' } = {}) => {
     const c = ++chan;
     side.control({ op: 'open', chan: c, to: 'hub', trace: 't', stamp: { secure: false, addr: '127.0.0.1', port: 1, signin: fact } });
     const lines = upgrade
-      ? `GET /ws HTTP/1.1\r\nHost: hub.example\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${crypto.randomBytes(16).toString('base64')}\r\nOrigin: ${origin}\r\n`
-      : `GET ${at} HTTP/1.1\r\nHost: hub.example\r\nAccept: application/json\r\n`;
+      ? `GET /ws HTTP/1.1\r\nHost: hub.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${crypto.randomBytes(16).toString('base64')}\r\nOrigin: ${origin}\r\n`
+      : `GET ${at} HTTP/1.1\r\nHost: hub.test\r\nAccept: application/json\r\n`;
     side.data(c, Buffer.from(`${lines}${cookie ? `Cookie: vs_token=${cookie}\r\n` : ''}${upgrade ? '' : 'Connection: close\r\n'}\r\n`, 'latin1'));
     await until(() => /HTTP\/1\.1 \d{3}/.test(got.get(c) || ''), 3000);
     return Number((/HTTP\/1\.1 (\d{3})/.exec(got.get(c) || '') || [])[1] || 0);
   };
   /** the open line now, its head's bytes later — the gap law 1 is about (the stamp travels ahead of the head) */
-  const openNow = (cookie, fact) => { const c = ++chan; side.control({ op: 'open', chan: c, to: 'hub', trace: 't', stamp: { secure: false, addr: '127.0.0.1', port: 1, signin: fact } }); return async () => { side.data(c, Buffer.from(`GET /api/x HTTP/1.1\r\nHost: hub.example\r\nAccept: application/json\r\nCookie: vs_token=${cookie}\r\nConnection: close\r\n\r\n`, 'latin1')); await until(() => /HTTP\/1\.1 \d{3}/.test(got.get(c) || ''), 3000); return Number((/HTTP\/1\.1 (\d{3})/.exec(got.get(c) || '') || [])[1] || 0); }; };
+  const openNow = (cookie, fact) => { const c = ++chan; side.control({ op: 'open', chan: c, to: 'hub', trace: 't', stamp: { secure: false, addr: '127.0.0.1', port: 1, signin: fact } }); return async () => { side.data(c, Buffer.from(`GET /api/x HTTP/1.1\r\nHost: hub.test\r\nAccept: application/json\r\nCookie: vs_token=${cookie}\r\nConnection: close\r\n\r\n`, 'latin1')); await until(() => /HTTP\/1\.1 \d{3}/.test(got.get(c) || ''), 3000); return Number((/HTTP\/1\.1 (\d{3})/.exec(got.get(c) || '') || [])[1] || 0); }; };
   const rawAck = (m) => side.control({ op: 'signin-revoke-all-ack', ...m });   // an answer the leg makes up (to no order, say)
   return { head, openNow, orders, heard, rawAck, ackAll: () => { while (held.length) held.shift().ack(); }, ack: (id) => { const i = held.findIndex((h) => h.id === id); if (i >= 0) held.splice(i, 1)[0].ack(); }, greet: () => { greetAsked = true; if (greetLater) { const g = greetLater; greetLater = null; g(); } }, linked: () => !!side, close: () => { try { side && side.destroy(); } catch { } srv.close(); } };
 }

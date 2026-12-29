@@ -187,7 +187,7 @@ function main({ pipe = null, env = process.env, exit = (c) => process.exit(c), l
     if (folder) { const e = new Error(folder); e.badStart = true; throw e; }
     const judged = await judgeSignin(line.signin);       // the sign-in table is named, never guessed (piece B3b-1)
     if (judged.why) { const e = new Error(judged.why); e.badStart = true; throw e; }
-    const t = signinTable.create({ file: line.signin.file, clerk: line.signin.clerk || null, log, witness: await witnessFor(line.signin, judged.places) });
+    const t = signinTable.create({ file: line.signin.file, clerk: line.signin.clerk || null, log, ownNames: () => ({ machine: os.hostname(), set: [process.env.VIBESPACE_PUBLIC_URL] }), port: listenAt(process.env).port, witness: await witnessFor(line.signin, judged.places) });
     await t.load();
     const { generated } = await t.ensure({ password: typeof line.signin.password === 'string' ? line.signin.password : '', generate: line.signin.generate === true });
     line.signin = { file: line.signin.file };   // the boot's password is not kept past its resolution

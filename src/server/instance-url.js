@@ -57,7 +57,7 @@ function writeJsonAtomic(file, obj) {
   require('../fd-close.js').renameSynced(file + '.tmp', file, JSON.stringify(obj, null, 2), { where: 'instance-url.json', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; console.warn(`[instance-url] ${w}`); } } });
 }
 
-function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, authEnabled = () => true, signInUnread = () => false, portAtRelay = () => false, portNames = () => [], todos = () => null, broadcast = () => { }, log = () => { }, owedPaceMs = OWED_PACE_MS, owedWaitMs = OWED_WAIT_MS }) {
+function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, httpsNames = () => [], authEnabled = () => true, signInUnread = () => false, portAtRelay = () => false, portNames = () => [], portUrls = () => [], todos = () => null, broadcast = () => { }, log = () => { }, owedPaceMs = OWED_PACE_MS, owedWaitMs = OWED_WAIT_MS }) {
   const file = path.join(dataDir, 'instance-url.json');
   let state = { desired: false, auto: false, sub: null, url: null, proto: null, at: null, error: null };
   // r3009 (B-f276 family, lane bl-machines-a): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure as «not
@@ -113,6 +113,8 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
   /** no sign-in is on, and that is known: a start may still be asking for it (`signInUnread`), and the hub is closed until then */
   const noSignInOn = () => !signInUnread() && !authEnabled();
   const open = () => !!state.url && noSignInOn();
+  /** the addresses this VibeSpace was told it has, and the ones made at the relay, which nobody gets in by without a sign-in (src/own-names.js; asked by src/auth.js while none is on) */
+  const ownNames = () => { let p = []; try { p = portUrls() || []; } catch { } let own = []; try { own = [httpsUrl(), ...(httpsNames() || [])]; } catch { } return { set: [settingUrl(), envUrl(), ...own].filter(Boolean), never: [state.url, ...p].filter(Boolean) }; };
   /** asked by the relay client's own start (src/plugins/frp.js `leaveOut`): it serves every file of its folder again, so a machine that was started anew brought the address up with no publish at all. While no
    *  sign-in is on, or not known yet: what it leaves out, this VibeSpace's port and the names that stand for it; else null. `waits`, kept in the file: the address comes back with the sign-in (restore) */
   function leaveOut() {
@@ -319,7 +321,7 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
     });
   }
 
-  return { url, effective, operatorUrl, standing, leaveOut, signInMoved, noteOpen, status, publish, ensurePublished, unpublish, restore, stop, registerRoutes, onChange, PROXY_NAME, _hold: hold };
+  return { url, effective, operatorUrl, standing, leaveOut, ownNames, signInMoved, noteOpen, status, publish, ensurePublished, unpublish, restore, stop, registerRoutes, onChange, PROXY_NAME, _hold: hold };
 }
 
 module.exports = { create, PROXY_NAME };

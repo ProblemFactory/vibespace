@@ -34,6 +34,7 @@ const ROWS = [
   ['server.js', 2, 1, 0, OWN, 'the metrics door; the refusal of a socket: a 401, written whole'],
   ['src/agentd/ws-min.js', 0, 0, 1, OWN, 'a handshake of the agent\'s own dial: its names are written here, its values are the pairing\'s'],
   ['src/app-serve.js', 0, 0, 2, OWN, 'an app\'s files fetched from the address of its catalogue: two lines, written here'],
+  ['src/auth.js', 1, 0, 0, OWN, 'the answer to a name that a website could use (src/stranger-page.js): a status and lines written there; the name it was asked by stands in the page, escaped, and in no line of the head'],
   ['src/claude-oat-probe.js', 15, 3, 0, OWN, 'the loopback mock a new Claude Code is checked against: a process of its own, every answer written here'],
   ['src/cli-call.js', 1, 0, 1, OWN, 'the agent\'s tools calling the hub, a process each; the early hint\'s step is written inside a try'],
   ['src/desktop-display.js', 0, 0, 1, OWN, 'a look at the hub\'s own display server: one line'],

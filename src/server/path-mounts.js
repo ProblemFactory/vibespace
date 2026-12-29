@@ -119,7 +119,7 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     if (heldW) return res.status(503).json(requestAuthed(req) ? { error: heldW, code: 'ports_unread' } : { error: 'unavailable' });   // r3174: a caller not signed in reads a plain 503
     const t = resolve(p.name);
     if (!t) return res.status(404).json({ error: `no service mounted at /svc/${p.name} — mount one from the Ports panel` });
-    if (!t.rec?.pathPublic && !requestAuthed(req)) return res.status(401).json({ error: 'this service requires a VibeSpace login (the mount is not public)' });
+    if (!t.rec?.pathPublic && !requestAuthed(req)) return req.app?.locals?.refuseStranger?.(req, res) ? undefined : res.status(401).json({ error: 'this service requires a VibeSpace login (the mount is not public)' });   // row B-e978: with no sign-in on it was the name, and the answer says so
     if (!t.rec?.pathPublic && require('../write-origin.js').svcArrivalRefused(req, res, require('../landing-lang.js').landingLang)) return;   // B-9d93 (主开发 r11764 F3): a private mount, arrived at from elsewhere as a page
     if (!t.localPort) return res.status(502).json({ error: `/svc/${p.name} is mounted but its forward is not active (machine offline?)` });
     if (req.socket.destroyed) return;   // the caller left before anything was asked of the service: nobody would hear it leave again

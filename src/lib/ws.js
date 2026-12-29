@@ -60,6 +60,7 @@ class WsManager {
     this.ws.onopen = () => {
       this._noteReopen();   // 主开发 r11400 (a): BEFORE the state notify and the flush — the sends this socket held reach the hub NOW
       this._connected = true;
+      this._everOpened = true; if (this._nameShown) { location.reload(); return; }   // row B-e978: the name passes now, and the hub's words stand where the app was
       // Reconnect after an outage → record how long the client was cut off
       if (this._outageStart) { metric('ws-outage-ms', Date.now() - this._outageStart); this._outageStart = null; }
       this._notifyState(true);
@@ -92,7 +93,8 @@ class WsManager {
       // Auth token revoked/expired? The WS upgrade gets rejected before open —
       // probe once per close and bounce to the login page instead of retrying
       // forever against a 401.
-      fetch('/api/home').then(r => { if (r.status === 401) location.href = '/login'; }).catch(() => {});
+      // (403, or a socket that never opened: it may be the name this page was opened by, row B-e978)
+      fetch('/api/home').then(r => { if (r.status === 401) location.href = '/login'; else if (r.status === 403 || !this._everOpened) this._askName(r.status === 403); }).catch(() => {});
       // 2 s + 0–1 s JITTER (2.369.119, the peer-system lesson): every open tab
       // reconnecting on the same fixed timer hits the server in lockstep after
       // an outage — 19 windows re-attaching in the same second was the
@@ -102,6 +104,18 @@ class WsManager {
     this.ws.onerror = () => {};
   }
   get connected() { return this._connected; }
+  /** row B-e978: the page was served and no socket of it ever opened, or the hub refuses its reads now (it was opened before the hub asked for the name, or the sign-in went). Where a proxy in front hides the name this page was opened by, only a press and a socket carry it (their Origin), and with no sign-in on the hub
+   *  refuses it there. So it is asked once in a way that carries it too; the hub's own page says why and the ways on, and takes this one's place */
+  async _askName(refused = false) {
+    if (this._nameShown || (this._nameAsked && !refused)) return;
+    this._nameAsked = true;
+    try {
+      const r = await fetch('/api/home', { method: 'OPTIONS', headers: { Accept: 'text/html' } });
+      if (r.status !== 403 || r.headers.get('X-VibeSpace-Refused') !== 'stranger_name') { this._nameAsked = r.ok; return; }   // the hub's own page alone (src/stranger-page.js MARK), never one of a proxy in front
+      const said = new DOMParser().parseFromString(await r.text(), 'text/html');
+      this._nameShown = true; document.body.replaceChildren(...said.body.childNodes); document.body.style.cssText = said.body.style.cssText + ';background:var(--bg-root);color:var(--text-primary);height:auto;overflow:auto';
+    } catch { this._nameAsked = false; }   // no answer: asked again with the next try
+  }
   /** row B-e351 (主开发 r10190 (a), r10237 (2)): the LENGTHS of the frames this page sent since it last heard the hub — never their text */
   /** 主开发 r11400 (a): THE SENDS THIS SOCKET HELD while it was closed (pending) go out at the reopen, over the NEW connection — the
    *  hub answers them there (a landing or a refusal), so a resume never judges them by silence. Kept until the next reopen */

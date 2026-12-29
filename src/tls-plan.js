@@ -62,7 +62,7 @@ function tlsPlan({ setting = 'auto', env = {}, tailscale = {}, files = {}, now =
     const words = [fill(W[key], params), ...fold.map((f) => f.key)].join(' ');
     const serving = !!more.serving;
     const line = serving ? `https on :${port} — ${more.url} (${mode} certificate${more.notAfter ? ', until ' + new Date(more.notAfter).toISOString().slice(0, 10) : ''})` : `https ${mode === 'off' ? 'off' : 'pending'} — ${why}: ${words}`;
-    return { mode, setting: set, serving, domain: more.domain || null, url: more.url || null, certPath: more.certPath || null, keyPath: more.keyPath || null,
+    return { mode, setting: set, serving, domain: more.domain || null, names: more.names || [], url: more.url || null, certPath: more.certPath || null, keyPath: more.keyPath || null,
       renew: !!more.renew, notAfter: more.notAfter || null, why, words, i18n: { key: W[key], params, ...(fold.length ? { fold } : {}) }, line, notice: NOTICE_WHYS.includes(why) };
   };
   if (set === 'off') return say('off', 'disabled', 'disabled');
@@ -71,7 +71,7 @@ function tlsPlan({ setting = 'auto', env = {}, tailscale = {}, files = {}, now =
     if (!envCert || !envKey || !files.envReadable) return say('off', 'files-missing', 'filesMissing');
     const host = (Array.isArray(files.envNames) && files.envNames[0]) || 'localhost';
     const url = `https://${host}:${port}`;
-    return say('files', 'files', 'secure', { url }, { serving: true, url, domain: host, certPath: envCert, keyPath: envKey, notAfter: files.envNotAfter || null });
+    return say('files', 'files', 'secure', { url }, { serving: true, url, domain: host, names: Array.isArray(files.envNames) ? files.envNames : [], certPath: envCert, keyPath: envKey, notAfter: files.envNotAfter || null });
   }
   if (tailscale.unreadable) return say('off', 'status-unreadable', 'statusUnreadable');
   const err = String(tailscale.error || '');

@@ -37,6 +37,8 @@ const { landingLang } = require('./landing-lang.js'); // the browser's asked lan
 const appCsp = require('./app-csp.js'); // PURE: the sign-in page's report-only policy (lane app-page-csp)
 const { crossSiteVerdict, ownOriginOf } = require('./write-origin.js');
 const loginSockets = require('./login-sockets.js');   // B-2c22 U1 (主开发 r9862 L1): every page road's live socket, kept by the login it rode in on
+const os = require('os');
+const { strangerIn } = require('./own-names.js'), { strangerAnswer } = require('./stranger-page.js');   // row B-e978: the names a VibeSpace without a sign-in answers to
 const { doorClassOf } = require('./door.js');   // THE DOOR CLASS: one pure function, the middleware judges every request through it
 /** B-ae8c (主开发 r11999): a sign-in line said ONCE a key (`said`: the Auth's own set of the keys said) — a function of the file, never
  *  a method, so the journal-names census reads every line handed to it */
@@ -97,6 +99,7 @@ class Auth {
     this._attempts = new Map(); // ip -> { fails, lockUntil }
     this.sockets = loginSockets.create();   // B-2c22 U1 (L1): the raw upgrade sockets of the page roads, by login digest — every revoke below ends its own
     this._clerk = clerk; // optional ClerkAuth (src/clerk-auth.js)
+    this.ownNames = null; this.port = null;   // row B-e978 (server.js hands both): () => { set, never }, the addresses this VibeSpace was told it has and the ones made at the relay · the port it listens on
     this.published = null; this.onSignInMoved = null;   // 主开发 r19339 (server.js hands both): () => has this VibeSpace a public address (true · 'owed': its removal is not confirmed · false · null: nobody can say) · heard when the sign-in goes on or off here
     // B-9d93 U2 (主开发 r11746): the sign-in table cuts the single-sign-on provider's own cookie names from what the hub forwards for a
     // page WHILE this hub signs in through it — its live state, asked at each cut (a person may turn it on or off while the hub runs).
@@ -469,11 +472,14 @@ class Auth {
 
   /** MAY THE PASSWORD GO → null, or why not { code, why }: the declaration's cell; and, where it is the only sign-in, never while this VibeSpace has a public address (主开发 r19339): whoever knows it would get in.
    *  The person unmaps it first: nothing is taken down behind a person's back, for a paired machine may dial in by it */
-  _turnOffNo() {
+  _turnOffNo(req = null) {
     const off = this._declared().turnOff; if (off) return off;
-    if (this._clerk?.enabled || typeof this.published !== 'function') return null;
+    if (this._clerk?.enabled) return null;
+    // row B-e978: without a sign-in the name this very press came by would be a stranger's, and the person shut out by it, from the door that sets a password too
+    const byName = () => (req && strangerIn(req.headers, this._names()) ? { code: 'signin-name', why: 'this VibeSpace was opened by a name that it answers to only while a sign-in is on: remove the password at localhost, or first write this address in Settings (agentd.publicUrl)' } : null);
+    if (typeof this.published !== 'function') return byName();
     let up = null; try { up = this.published(); } catch { }
-    return up === false ? null : up === 'owed' ? { code: 'signin-published-owed', why: 'the relay has not confirmed yet that this VibeSpace\'s public address is down (Ports says why): its password stays until it does' } : up ? { code: 'signin-published', why: 'this VibeSpace has a public address: unmap it first (Ports), then remove the password' } : { code: 'signin-published-unknown', why: 'it cannot be told whether this VibeSpace has a public address (Ports says why): try again in a few minutes; if it stays so, restart VibeSpace, or publish it once and unmap it again' };
+    return up === false ? byName() : up === 'owed' ? { code: 'signin-published-owed', why: 'the relay has not confirmed yet that this VibeSpace\'s public address is down (Ports says why): its password stays until it does' } : up ? { code: 'signin-published', why: 'this VibeSpace has a public address: unmap it first (Ports), then remove the password' } : { code: 'signin-published-unknown', why: 'it cannot be told whether this VibeSpace has a public address (Ports says why): try again in a few minutes; if it stays so, restart VibeSpace, or publish it once and unmap it again' };
   }
   _signInMoved() { try { if (this.onSignInMoved) this.onSignInMoved(); } catch { } }
 
@@ -777,6 +783,24 @@ class Auth {
     return t ? this.sockets.keep(socket, tokenDigest(t)) : false;
   }
 
+  /** the names this VibeSpace has while nobody signs in to it (src/own-names.js) */
+  _names() { let o = null; try { o = this.ownNames && this.ownNames(); } catch { } return { machine: os.hostname(), port: this.port, ...(o || {}) }; }
+  /** a request under a stranger's name, said at most five times a minute: never the name itself, which is a stranger's text or a person's own address */
+  _logStranger(req, s) {
+    const now = Date.now(), w = this._snLog || (this._snLog = { at: 0, n: 0 });
+    if (now - w.at > 60e3) { w.at = now; w.n = 0; }
+    if (++w.n > 5) return;
+    console.warn(`[auth] refused a ${req.headers && req.headers.upgrade ? 'WebSocket' : String(req.method)}: it asked for this VibeSpace by a name a website could use (${s.from}), and no sign-in is on. Turn a sign-in on, or set VIBESPACE_PUBLIC_URL to the address you open it by`);
+  }
+
+  /** while nobody signs in here: null, or the name this request came by that may be a website's own ({ from, name }) — said in the journal, and refused by whoever asks */
+  strangerName(req) { if (this.enabled) return null; const s = strangerIn(req && req.headers, this._names()); if (s) this._logStranger(req, s); return s; }
+
+  /** such a request answered: the page or the words that say why (src/stranger-page.js) */
+  _answerStranger(req, res, s) { const a = strangerAnswer({ method: req.method, headers: req.headers, stranger: s, port: this.port, secure: !!(req.socket && req.socket.encrypted) }); res.writeHead(a.status, a.headers); res.end(a.body); }
+  /** a private page's own door that requestAuthed refused (src/server/path-mounts.js): true = it was for the name, and it is answered so; false: its own words */
+  refuseStranger(req, res) { const s = this.enabled ? null : strangerIn(req && req.headers, this._names()); if (s) this._answerStranger(req, res, s); return !!s; }
+
   /** true when this request carries a valid token (or auth is disabled) — and, a write or a WebSocket handshake, came
    *  from this instance's own page: every caller (the upgrade dispatcher's /ws and /proxy/, the desktop and browser
    *  streams, private /svc mounts, private /p pages) inherits the same-origin rule */
@@ -784,7 +808,7 @@ class Auth {
     if (this.shut) return false;   // held, nothing else guarding: every upgrade and private page that asks is refused
     const v = this.originVerdict(req);
     if (!v.ok) { this._logCrossSite(req, v); return false; }
-    if (!this.enabled) return true;
+    if (!this.enabled) return !this.strangerName(req);   // every socket, /proxy/ and private page of an instance nobody signs in to
     return this.checkToken(Auth.cookieToken(req));
   }
 
@@ -805,8 +829,9 @@ class Auth {
       if (PD.dotSegment(req.originalUrl || req.url)) { const r = PD.refusal(); return res.status(r.status).json(r.body); }
       // THE DOOR CLASS (src/door.js — the lines that stood here, lifted verbatim): a door, a cross-site refusal, the open
       // instance, the login flow — or a page, which the owner's cookie decides below
-      const d = doorClassOf({ method: req.method, path: req.path, headers: req.headers, encrypted: !!(req.socket && req.socket.encrypted) }, { enabled: this.enabled });
+      const d = doorClassOf({ method: req.method, path: req.path, headers: req.headers, encrypted: !!(req.socket && req.socket.encrypted) }, { enabled: this.enabled, names: this.enabled ? null : this._names() });
       if (d.kind === 'refused') { this._logCrossSite(req, d.verdict); return res.status(403).json({ error: 'cross-site', origin: d.verdict.origin, own: d.verdict.own }); }
+      if (d.kind === 'stranger') { this._logStranger(req, d.stranger); return this._answerStranger(req, res, d.stranger); }
       if (PASSES.has(d.kind)) return next();   // a door, the open instance, the login flow
       if (d.kind !== 'page') { console.warn(`[auth] refused a request of a door class nobody named («${String(d.kind).slice(0, 40)}») — the gate fails closed`); return res.status(500).json({ error: 'unclassed', kind: String(d.kind).slice(0, 40) }); }
       { const tok = Auth.cookieToken(req); if (this.checkToken(tok)) { this._slideCookie(req, res, tok); return next(); } }
@@ -913,7 +938,7 @@ class Auth {
       }
       if (remove) {
         if (!this.passwordEnabled) return res.json({ success: true, enabled: this.enabled });
-        const off = this._turnOffNo(); if (off) return res.status(409).json({ error: off.code, why: off.why });   // B-dc3f (1): the declaration's cell; r19339: a public address
+        const off = this._turnOffNo(req); if (off) return res.status(409).json({ error: off.code, why: off.why });   // B-dc3f (1): the declaration's cell; r19339: a public address
         this.removePassword();
         res.setHeader('Set-Cookie', CLEAR_COOKIE);
         return res.json({ success: true, enabled: this.enabled }); // Clerk may keep auth on

@@ -5,7 +5,8 @@
 //                                   never the cookie, so never the same-origin rule
 //   { kind: 'refused', verdict }    a write or a WebSocket handshake from another site (the same-origin rule,
 //                                   src/write-origin.js — `verdict` is its answer: why, the origin, our own)
-//   { kind: 'open' }                an instance nobody signs in to (sign-in off): every same-origin request passes
+//   { kind: 'open' }                an instance nobody signs in to (sign-in off): every same-origin request passes, by a name that no website can use
+//   { kind: 'stranger', stranger }  the same instance, asked by a name that may be a website's own (src/own-names.js: { from, name })
 //   { kind: 'login' }               the sign-in flow (and the favicon)
 //   { kind: 'page' }                everything else: the owner's cookie decides (the sign-in holder's check, not this function's)
 // LIFTED UNCHANGED out of src/auth.js middleware(), its door lines VERBATIM (suites pin them by text; inside this function
@@ -15,12 +16,14 @@
 // src/write-origin.js, which holds an AsyncLocalStorage, so the tier is SHARED, not PURE (test-door-class ① holds the function's purity).
 // Named doorClassOf, not doorOf: src/server/oauth-doors.js has a doorOf(kind) of its own.
 const { crossSiteVerdict, ownOriginOf } = require('./write-origin.js');
+const { strangerIn } = require('./own-names.js');
 
 const DOOR = Object.freeze({ kind: 'door' }), OPEN = Object.freeze({ kind: 'open' }), LOGIN = Object.freeze({ kind: 'login' }), PAGE = Object.freeze({ kind: 'page' });
 
 /** → the class of ONE request. `r` = { method, path (the URL's path, no query), headers, encrypted (its connection is TLS) };
- *  `enabled` = an owner signs in to this instance (Auth's own `enabled`) */
-function doorClassOf(r, { enabled = true } = {}) {
+ *  `enabled` = an owner signs in to this instance (Auth's own `enabled`); `names` = while none does, the names it has ({ machine, set,
+ *  never }: src/own-names.js; none handed: only what no website can use passes) */
+function doorClassOf(r, { enabled = true, names = null } = {}) {
   const req = { method: String((r && r.method) || 'GET'), headers: (r && r.headers) || {} }, p = String((r && r.path) || '/');
   const next = () => DOOR;   // the lines below are the middleware's, verbatim: there «next()» let the request through its door
   // ── THE DOORS: callers that are not the owner's browser, each judged by its OWN credential — never the cookie,
@@ -119,6 +122,8 @@ function doorClassOf(r, { enabled = true } = {}) {
   // ── THE SAME-ORIGIN RULE — then the open instance, the login flow, and the cookie's pages ──
   const v = crossSiteVerdict({ method: req.method, headers: req.headers }, ownOriginOf(req.headers, { encrypted: !!(r && r.encrypted) }));
   if (!v.ok) return { kind: 'refused', verdict: v };
+  const stranger = enabled ? null : strangerIn(req.headers, names || {});
+  if (stranger) return { kind: 'stranger', stranger };
   if (!enabled) return OPEN;
   // the login flow (logout revokes only the token it presents)
   if (p === '/login' || p === '/api/login' || p === '/api/clerk-login' || p === '/api/logout' || p === '/favicon.ico') return LOGIN;

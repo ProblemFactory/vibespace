@@ -822,6 +822,8 @@ class PortForwardManager {
   _hubOpen(rec) { return this._isHub(rec) && !this._authEnabled(); }
   /** is VibeSpace's own port at a public address by a row here: true (a publish still out counts) · 'owed', only a removal the relay has not confirmed · false · null, the list is held or was damaged, and nobody can say */
   publishesHub() { const own = this._state.forwards.filter((r) => (r.publicUrl || r.unpublishOwed) && this._isHub(r)); return this._hubOut || own.some((r) => !r.unpublishOwed) ? true : own.length ? 'owed' : this._hold.held() || this._tornCopy ? null : false; }
+  /** their public addresses (src/own-names.js) */
+  hubUrls() { return this._state.forwards.filter((r) => r.publicUrl && this._isHub(r)).map((r) => r.publicUrl); }
   /** the relay file names of those rows (src/server/instance-url.js leaveOut) */
   hubNames() { return this._state.forwards.filter((r) => this._isHub(r)).map((r) => relayFileName(r.publicName || r.id)); }
   _noSignIn() { return Object.assign(new Error('this port is VibeSpace itself, and no sign-in is on: its public address would let anyone in — turn on a password or SSO first'), { code: 'publish_no_sign_in', status: 409 }); }

@@ -54,6 +54,7 @@ Open **http://localhost:3456** in your browser. On startup, a loading screen is 
 |----------|---------|-------------|
 | `PORT` | `3456` | Server port |
 | `HOST` | `0.0.0.0` | Bind address (`127.0.0.1` for local-only) |
+| `VIBESPACE_PUBLIC_URL` | – | The address you open VibeSpace by, where it is a name of your own (needed when no password is set) |
 | `CLAUDE_CMD` | `claude` | Path to Claude CLI binary |
 | `CODEX_CMD` | `codex` | Path to Codex CLI binary |
 

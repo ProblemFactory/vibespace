@@ -627,6 +627,7 @@ const I_RECV = {
   // 主开发 r2068 (the block's hosted run): four receivers other lanes' lines added, each read at its sink — none carries a record's words
   'src/lib/task-detail.js|vd': ['path', 'B-5736 (block line 155): the path field\'s own verdict (src/lib/path-field.js pathField().verdict().text — «… is not a folder», built from the path the person typed into the export box); never a record\'s words'],
   'src/lib/desktop-app-launcher.js|vd': ['path', 'B-5736 (block line 155): the working-folder field\'s own verdict (src/lib/path-field.js pathField().verdict().text — built from the folder the person typed); never a record\'s words'],
+  'src/auth.js|s': ['door', 'row B-e978 (lane bl-fleet): which header of a refused request held a stranger\'s name, one of four fixed words (src/own-names.js namesOf); the name itself is never in the journal'],
   'src/lib/sidebar-mounts.js|m': ['mount', 'B-323e (block line 291): a mount row\'s own name (or id) in the Disconnect refusal\'s Error — the mount\'s label, never a record\'s words'],
   'src/channel-store.js|fam': ['file', 'a channel store FAMILY — its own file\'s name under data/ (index.json, groups.json, poll-stamps.json …), the store\'s constant, in the journal, in the store-appeared Error (B-360d, block line 267) and in its hold\'s Error (B-f276, lane bl-windows); never a record\'s words. ONE row for both: a key written twice keeps its last row alone'],
   // B-0248 step 3 (lane lg-vault-env, r2212): the backlog by row names a row by its own text when a press meets it gone or changed
@@ -972,6 +973,7 @@ const I_RECV = {
   // ── 主开发 r2953 (box row 456 at the candidate c51494dbc): the thirteen sites the census met, as ten receivers, each followed to where its value is made ──
   'src/interface/index.js|e': ['error', 'the Error the sign-in table threw on one head (failed(e)): its code / class name in the journal — never a record\'s words'],
   'src/interface/signin.js|e': ['error', 'the Error the sign-in road\'s handle() rejected with: its code / class name in the journal'],
+  'src/interface/signin.js|s': ['door', 'row B-e978 (lane bl-fleet): as src/auth.js, which header held a stranger\'s name, one of four fixed words; never the name'],
   'src/opencode-provider-config.js|p': ['provider', 'a third-party provider record of Manage agents (configOf): its label is the owner\'s own name for a provider configuration, a setting — none of the kinds a clear reaches'],
   'src/accounts.js|p': ['provider', 'r4124 (lane bl-scratch): a third-party provider record (Accounts.providerRecordOf, the pool\'s fallback list) — its label is the owner\'s own name for a provider configuration (a setting, as opencode-provider-config.js|p), in the refusal Error «… does not serve Claude Code» answered to the owner\'s own press — none of the kinds a clear reaches'],
   'src/server/account-usage-routes.js|x': ['account', 'an account\'s decision row (decisionList) in a fold that could not be judged: its sign-in facts\' reason code and the account\'s own name'],

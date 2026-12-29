@@ -152,7 +152,7 @@ ok(AT.routes >= 0 && AT.gate >= 0 && ORDER[0] === 'gate', `server.js mounts the 
   let tell = null, times = 0; const pdir = path.join(DIR, 'piped-told'); fs.mkdirSync(pdir, { recursive: true }); const { PipedAuth } = require(path.join(REPO, 'src/server/piped-auth.js')), piped = new PipedAuth(pdir, { clerk: null, log: { log() { }, warn() { }, error() { } }, subscribe: (fn) => { tell = fn; }, revoke: () => { }, revokePending: () => false, revokeFloor: () => 0 }); piped.onSignInMoved = () => times++;
   const untold = piped.signInUnread; tell({ op: 'signin-state', sso: false, enabled: false, password: false });
   ok(untold === true && piped.signInUnread === false && piped.enabled === false && times === 1 && (tell({ op: 'signin-state', sso: false, enabled: true, password: true, held: 'unread' }), piped.signInUnread) === true, 'the separated form: not known until the interface has said it, nor while it holds its table unread, and the hub hears each word', [untold, piped.signInUnread, piped.enabled, times]);
-  const red = await off('password', () => true, MUT.load(AUTH, anchored(readRepo(AUTH), "if (this._clerk?.enabled || typeof this.published !== 'function') return null;", 'return null;', 'nobody asks for a public address'), 'removed-while-published'));
+  const red = await off('password', () => true, MUT.load(AUTH, anchored(readRepo(AUTH), "if (typeof this.published !== 'function') return byName();", 'return null;', 'nobody asks for a public address'), 'removed-while-published'));
   ok(red.status === 200 && red.kept === false, 'RED (nobody asks, as it was): the password goes, and the public address stays open to whoever knows it', red);
 }
 {
@@ -333,10 +333,13 @@ for (const mode of ['password', 'clerk', 'open']) {
   const same = await hit(I, '/api/x', { headers: { ...C, ...SAME(I) } });
   const oldOurs = await hit(I, '/api/x', { headers: { ...C, origin: I.own } });
   const cli = await hit(I, '/api/x', { headers: { ...C } });
-  const read = await hit(I, '/api/x', { method: 'GET', headers: { ...C, ...XS } });
+  const read = await hit(I, '/api/x', { method: 'GET', headers: { ...C, 'sec-fetch-site': 'cross-site' } });   // as a link or a picture asks: no Origin
+  const named = await hit(I, '/api/x', { method: 'GET', headers: { ...C, ...XS } });
   ok(verdictOf([same, oldOurs, cli, read].every((r) => r.status === 200 && r.json && r.json.reached)),
     `${mode}: our page, an old browser on our page, a CLI with no browser headers, and a cross-site READ ⇒ through`, [same.status, oldOurs.status, cli.status, read.status]);
-  const bearer = await hit(I, '/api/x', { headers: { ...C, ...XS, authorization: 'Bearer vsst_' + 'e'.repeat(32) } });
+  ok(mode === 'open' ? named.status === 403 && named.json.code === 'stranger_name' : named.status === 200 && named.json.reached,
+    mode === 'open' ? 'open: a READ that names a website as its Origin ⇒ 403 by its name (row B-e978: nobody signs in here, so each name a request carries is one no website can use; its answer could not be read there before either)' : `${mode}: a READ that names another site as its Origin ⇒ through (the answer cannot be read there)`, named.status);
+  const bearer = await hit(I, '/api/x', { headers: { ...C, ...XS, ...(mode === 'open' ? { origin: 'http://localhost:9' } : {}), authorization: 'Bearer vsst_' + 'e'.repeat(32) } });
   ok(bearer.status === 200 && gateOf(bearer.json) && verdictOf(bearer.json.reached), `${mode}: a Bearer token is not the cookie's authority ⇒ the origin rule does not judge it (the route judges the token)`, bearer.status);
   // the doors: their own credential, never this rule (their refusals are their own)
   const doors = [];
@@ -427,10 +430,12 @@ for (const mode of ['password', 'open']) {
   const src = readRepo(AUTH);
   const cut = src.split('\n').filter((l) => /if \(!v\.ok\) \{ this\._logCrossSite\(req, v\); return false; \}/.test(l));
   const M = MUT.load(AUTH, src.split('\n').filter((l) => !cut.includes(l)).join('\n'), 'no-ws-verdict');
-  const I = await wsInstance('open', M);
-  const xs = await shake(I, { 'sec-fetch-site': 'cross-site' }, 'https://evil.example');
-  ok(cut.length === 1 && xs === 'open', 'CONTROL — requestAuthed without the verdict ⇒ another site\'s handshake to a local instance OPENS (a drive-by page would drive its terminals; ⑤ red)', { cut: cut.length, xs });
-  await I.close();
+  // the page of another program of this machine: its Origin is a local name, so the question of the name (row B-e978) lets it by, and the verdict alone stops it. A website's page is stopped by its name even without the verdict
+  const I = await wsInstance('open', M), R = await wsInstance('open'), NEXT = 'http://localhost:9';
+  const xs = await shake(I, { 'sec-fetch-site': 'cross-site' }, NEXT), web = await shake(I, { 'sec-fetch-site': 'cross-site' }, 'https://evil.example'), kept = await shake(R, { 'sec-fetch-site': 'cross-site' }, NEXT);
+  ok(kept === '401', 'open: the page of another program of this machine is refused its handshake, though its name is a local one', kept);
+  ok(cut.length === 1 && xs === 'open' && web === '401', 'CONTROL — requestAuthed without the verdict ⇒ another program\'s page opens a socket to a local instance (it would drive its terminals; ⑤ red); a website\'s is still stopped by its name', { cut: cut.length, xs, web });
+  await I.close(); await R.close();
 }
 {
   // every upgrade door asks auth.requestAuthed; nobody else reads the cookie

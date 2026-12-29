@@ -32,6 +32,7 @@ const { loginHtml } = require('../login-page.js');
 const appCsp = require('../app-csp.js');
 const { landingLang } = require('../landing-lang.js');
 const { doorClassOf } = require('../door.js');
+const { strangerAnswer } = require('../stranger-page.js');
 const { crossSiteVerdict, ownOriginOf } = require('../write-origin.js');
 const { replaceShreddingAsync } = require('../secret-file.js');
 const { ClerkAuth } = require('../clerk-auth.js');
@@ -49,8 +50,9 @@ const heldError = (held) => Object.assign(new Error(`the sign-in file is held ($
 /** → the table: { load(), ensure(opts), road(req, res, facts) → answered?, head(req, facts, { upgrade }) → { fact, lines },
  *  upgradeRefused(req), refuseUpgrade(socket), revokeAll(why) → n, stateLine(), onChange(fn), flushed(), stats() }
  *  `file` absolute (main.js judged it); `clerk` = { publishableKey, allowedEmails } or null (no environment is read);
+ *  `ownNames` = () => the names this VibeSpace has while nobody signs in to it (src/own-names.js; main.js hands the machine's and the environment's), `port` its own;
  *  `clerkAuth` a suite's stand-in; `now` the clock; `hashOf` the hash (a suite's slow one holds hashes in flight) */
-function create({ file, clerk = null, clerkAuth = null, log = console, now = () => Date.now(), hashOf = T.hash, witness = null } = {}) {
+function create({ file, clerk = null, clerkAuth = null, log = console, now = () => Date.now(), hashOf = T.hash, witness = null, ownNames = () => ({}), port = null } = {}) {
   const ck = clerkAuth || (clerk ? new ClerkAuth({ publishableKey: String(clerk.publishableKey || ''), allowedEmails: Array.isArray(clerk.allowedEmails) ? clerk.allowedEmails.join(',') : String(clerk.allowedEmails || ''), keepLastGood: true }) : null);
   let state = null, held = null, scrypts = 0;
   let epoch = 0;   // the follow (law 1): the highest vault-lock order applied — every live login's stamp carries it
@@ -295,6 +297,8 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
     if (++xs.n > 5) { xs.muted++; return; }
     try { log.warn?.(`[interface] refused a cross-site ${String(req.method)} ${pathOf(req.url).split('/').slice(0, 4).join('/') || '/'} — ${v.why}, origin ${JSON.stringify(String(v.origin || '-').slice(0, 120))} (own ${v.own || '-'})`); } catch { }
   }
+  const sn = { at: 0, n: 0 };   // a stranger's name (row B-e978): five lines a minute at most, never the name itself, as src/auth.js _logStranger
+  function logStranger(req, s) { const t = now(); if (t - sn.at > 60e3) { sn.at = t; sn.n = 0; } if (++sn.n > 5) return; try { log.warn?.(`[interface] refused a ${String(req.method)}: it asked for this VibeSpace by a name a website could use (${s.from}), and no sign-in is on. Turn a sign-in on, or set VIBESPACE_PUBLIC_URL to the address you open it by`); } catch { } }
   function answer(res, status, body, headers, cookies) {
     if (res.headersSent || res.destroyed || res.writableEnded) return;
     const h = { ...headers, 'Content-Length': String(Buffer.byteLength(body)) }; if (cookies && cookies.length) h['Set-Cookie'] = cookies.slice();
@@ -412,7 +416,8 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
     }
     const methods = ROAD[key];
     if (!methods || !methods.includes(req.method)) return false;
-    const d = doorClassOf({ method: req.method, path: p, headers: req.headers, encrypted: !!facts.secure }, { enabled: enabled() });
+    const d = doorClassOf({ method: req.method, path: p, headers: req.headers, encrypted: !!facts.secure }, { enabled: enabled(), names: enabled() ? null : { port, ...ownNames() } });
+    if (d.kind === 'stranger') { req.resume(); logStranger(req, d.stranger); const a = strangerAnswer({ method: req.method, headers: req.headers, stranger: d.stranger, port, secure: !!facts.secure }); answer(res, a.status, a.body, a.headers); return true; }
     if (d.kind === 'refused') { req.resume(); logCrossSite(req, d.verdict); json(res, 403, { error: 'cross-site', origin: d.verdict.origin, own: d.verdict.own }); return true; }
     let cookies = null;
     if (d.kind === 'page') {   // the plain form's gate: a live login, or the login form / 401

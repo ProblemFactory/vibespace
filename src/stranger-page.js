@@ -1,0 +1,60 @@
+'use strict';
+// WHAT A REQUEST UNDER A STRANGER'S NAME IS ANSWERED (row B-e978, lane bl-fleet; src/own-names.js says which name is one). PURE: the request's facts in, a status, headers and a body out; the hub's gate
+// (src/auth.js) and the separated form's sign-in road (src/interface/signin.js) both send it. A document gets a page in the browser's language, everything else the same said as JSON.
+// THE NAME ON THE PAGE IS A STRANGER'S TEXT: shown escaped and cut, never as a link, and there is NO PRESS that lets it in: a website's own name would stand there with a button. Both ways on are acts at the
+// computer VibeSpace runs on, or behind an address that passes already.
+const { landingLang } = require('./landing-lang.js');
+
+const NAME_MAX = 120, MARK = 'X-VibeSpace-Refused';
+const WORDS = Object.freeze({
+  en: { title: 'VibeSpace does not open under this name',
+    says: 'You came by the name {name}. No sign-in is on in this VibeSpace, so it opens only by addresses that no website can use: this machine’s own addresses, localhost, and names that exist only inside your network. A website could point its own name at this machine, and read everything here.',
+    ways: 'Two ways to go on:',
+    signin: 'Turn the sign-in on. On the computer that runs VibeSpace, open {local} and choose ⚙ → System → “Set password…”, or start VibeSpace with {both}. Every name works then.',
+    set: 'Or, if this name is yours, tell VibeSpace so: start it with {setting}, or write that address in Settings, under “This instance’s public address”. VibeSpace then also gives it to your machines and puts it into links it shares.',
+    proxy: 'First: a proxy in front of VibeSpace does not pass this name on. Let it pass the Host header as it came (nginx: {header}); without that, many browsers show the page and never connect.',
+    relay: 'This is the public address made at the relay. It opens only while a sign-in is on.' },
+  zh: { title: 'VibeSpace 不会在这个名字下打开',
+    says: '你是通过名字 {name} 来到这里的。本 VibeSpace 没有开启登录，所以只能通过网站用不了的地址打开：本机自己的地址、localhost，以及只在你的网络内部存在的名字。网站可以把它自己的名字指向这台机器，然后读到这里的一切。',
+    ways: '有两种办法继续：',
+    signin: '开启登录。在运行 VibeSpace 的电脑上打开 {local}，选择 ⚙ → 系统 → “设置密码…”；或者启动 VibeSpace 时带上 {both}。之后任何名字都能用。',
+    set: '或者，如果这个名字是你自己的，就告诉 VibeSpace：启动时带上 {setting}，或在设置的“本实例的公网地址”里写上这个地址。之后 VibeSpace 也会把它给你的机器，并用在它分享的链接里。',
+    proxy: '首先：VibeSpace 前面的代理没有把这个名字传过来。请让它原样传递 Host 头（nginx：{header}）；否则很多浏览器能显示页面，却一直连不上。',
+    relay: '这是在中继上建立的公开地址，只有开启登录时才能打开。' },
+  ja: { title: 'VibeSpace はこの名前では開きません',
+    says: '{name} という名前でここに来ました。この VibeSpace ではサインインが有効になっていないため、ウェブサイトが使えないアドレスでだけ開きます。このマシン自身のアドレス、localhost、そして自分のネットワークの中だけで使われる名前です。ウェブサイトは自分の名前をこのマシンに向けて、ここにあるすべてを読むことができてしまいます。',
+    ways: '続けるには 2 つの方法があります。',
+    signin: 'サインインを有効にします。VibeSpace が動いているコンピューターで {local} を開き、⚙ → システム →「パスワードを設定…」を選ぶか、{both} を付けて VibeSpace を起動してください。その後はどの名前でも使えます。',
+    set: 'または、この名前が自分のものであれば、VibeSpace に伝えてください。{setting} を付けて起動するか、設定の「このインスタンスの公開アドレス」にそのアドレスを書いてください。その後 VibeSpace は、このアドレスをマシンに渡し、共有するリンクにも使います。',
+    proxy: 'まず、VibeSpace の前にあるプロキシが、この名前を渡していません。Host ヘッダーをそのまま渡すようにしてください（nginx: {header}）。そうしないと、多くのブラウザーではページが表示されても接続できません。',
+    relay: 'これはリレーで作られた公開アドレスです。サインインが有効な間だけ開きます。' },
+});
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+function page({ lang, name, local, setting, relay, hidden }) {
+  const w = WORDS[lang] || WORDS.en, parts = { name, local, setting, header: 'proxy_set_header Host $http_host;', both: ['VIBESPACE_SIGNIN=required', 'VIBESPACE_PASSWORD' + '=…'].join(' ') };   // both: a password taken off in the app is not turned on again by the second alone (docs/deployment.md)
+  const fill = (t) => esc(t).replace(/\{(name|local|setting|both|header)\}/g, (m, k) => `<code>${esc(parts[k])}</code>`);
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${esc(w.title)}</title></head>`
+    + '<body style="font:15px/1.6 system-ui,sans-serif;max-width:640px;margin:10vh auto;padding:0 20px;overflow-wrap:anywhere">'
+    + `<h1 style="font-size:20px">${esc(w.title)}</h1><p>${fill(w.says)}</p>${hidden ? `<p>${fill(w.proxy)}</p>` : ''}${relay || !setting ? `${relay ? `<p>${esc(w.relay)}</p>` : ''}<p>${fill(w.signin)}</p>` : `<p>${esc(w.ways)}</p><ol><li>${fill(w.signin)}</li><li style="margin-top:8px">${fill(w.set)}</li></ol>`}</body></html>`;
+}
+
+/** → { status, headers, body } for a request that named this VibeSpace by `stranger` = src/own-names.js strangerIn's answer. `port`: the hub's own; `secure`: the connection is TLS. A document gets the page; so does
+ *  an OPTIONS that asks for one (src/lib/ws.js, where a proxy hides the name from every plain read). Each carries MARK: a page in front, a proxy's own refusal, has none, and src/lib/ws.js shows only ours */
+function strangerAnswer({ method = 'GET', headers = {}, stranger = null, port = null, secure = false } = {}) {
+  const h = headers || {}, name = String((stranger && stranger.name) || '').slice(0, NAME_MAX), at = String((stranger && stranger.at) || name).slice(0, NAME_MAX), relay = !!(stranger && stranger.relay);
+  const hidden = !!stranger && stranger.from === 'origin';   // its Host is a local one, and only the page's Origin holds the name: a proxy wrote the Host
+  const base = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', [MARK]: 'stranger_name' };
+  if (!((method === 'GET' || method === 'OPTIONS') && String(h.accept || '').includes('text/html'))) {
+    const body = JSON.stringify({ error: 'VibeSpace has no sign-in on, so it answers only to addresses that no website can use. ' + (relay ? 'This one was made at the relay: turn a sign-in on.' : 'Turn a sign-in on, or set VIBESPACE_PUBLIC_URL to the address you open it by.'), code: 'stranger_name' });
+    return { status: 403, headers: { ...base, 'Content-Type': 'application/json; charset=utf-8' }, body };
+  }
+  const proto = (hidden ? /^https:/i.test(String(h.origin || '')) : secure || String(h['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https') ? 'https' : 'http';
+  // the port on the page: the one the person used is the likelier (a container maps its own), but where a proxy stands in front that one is the proxy's
+  const fronted = hidden || ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded'].some((k) => h[k] != null), used = fronted ? null : (/:(\d{1,5})$/.exec(String(h.host || '')) || [])[1];
+  const body = page({ lang: landingLang(h['accept-language']), name: name || '?', relay, hidden, local: `http://localhost:${used || port || 3456}`, setting: name ? `VIBESPACE_PUBLIC_URL=${proto}://${at}` : '' });
+  return { status: 403, headers: { ...base, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP }, body };
+}
+
+module.exports = { strangerAnswer, WORDS, CSP, NAME_MAX, MARK };

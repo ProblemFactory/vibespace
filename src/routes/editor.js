@@ -18,14 +18,15 @@ function registerEditorRoutes(app, { activeSessions, wss, WS_OPEN, readSessionMe
 // password auth silently broke Ctrl+G: the script's POST got 401 and claude
 // sat on "Save and close editor to continue…" forever.
 app.post('/api/editor/open', (req, res) => {
-  if (app.locals.authEnabled) {
-    const token = agentTokenOf(req, { body: false });
-    let ok = false;
-    if (token && token.startsWith('vsst_')) {
-      for (const [, s] of activeSessions) { if (sameToken(token, s.agentToken)) { ok = true; break; } }
-    }
-    if (!ok) return res.status(401).json({ error: 'unauthorized (session token required)' });
+  const token = agentTokenOf(req, { body: false });
+  let ok = false;
+  if (token && token.startsWith('vsst_')) {
+    for (const [, s] of activeSessions) { if (sameToken(token, s.agentToken)) { ok = true; break; } }
   }
+  if (!ok && app.locals.authEnabled) return res.status(401).json({ error: 'unauthorized (session token required)' });
+  // row B-e978: with no sign-in the word was never asked, and this path is a door, before the gate's question of the name: a website's page could open an editor here on a file of its choice, and the
+  // signal file it named was written when the person closed it. Without the word the name decides (src/own-names.js)
+  if (!ok && app.locals.strangerName && app.locals.strangerName(req)) return res.status(403).json({ error: 'this VibeSpace has no sign-in on, and it was asked by a name a website could use', code: 'stranger_name' });
   const { file, signal, sessionId } = req.body;
   // Remote Ctrl+G (B-2de8): the POST came from the fake `code` helper running
   // ON THE HOST (over the reverse tunnel) — the tmpfile + signal file live
