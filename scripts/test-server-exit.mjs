@@ -234,8 +234,9 @@ if (here('④b')) {
     // 主开发 r18896: a person removed it and the drive has not answered yet (its landing held): neither its start nor a Resume opens the folder, and nobody is sent to a profile that is going
     const W = require('../src/store-writer.js').storeWriter(), real = W.afterLanding; W.afterLanding = () => new Promise(() => { });
     // somebody else's folder on its way: this start asks nothing of it on the disk (its name is another one)
-    const others = path.join(ROOT, `data-${tag}`, 'browser-profiles', 'bk-0000ffff'), rp = fs.realpathSync; let looks = 0; fs.mkdirSync(others, { recursive: true });
-    try { kt.setsAside(others, () => { }); fs.realpathSync = Object.assign((x, ...a) => { if (String(x) === others) looks++; return rp(x, ...a); }, rp); try { await go(); } finally { fs.realpathSync = rp; } out.looks = looks;
+    const others = path.join(ROOT, `data-${tag}`, 'browser-profiles', 'bk-0000ffff'), rn = fs.realpathSync.native; let looks = 0;   // (the very call by which src/browser-facts.js knows a folder)
+    fs.mkdirSync(others, { recursive: true });
+    try { kt.setsAside(others, () => { }); fs.realpathSync.native = (x, ...a) => { if (String(x) === others) looks++; return rn(x, ...a); }; try { await go(); } finally { fs.realpathSync.native = rn; } out.looks = looks;
       kt.setsAside(own, () => { }); out.leaving = (await go()).code || 'started'; try { await kt.resumeFor({ browserKey: key, sessionId: 's-w' }); out.resume = 'resumed'; } catch (e) { out.resume = e.code; } } finally { W.afterLanding = real; } return out;
   };
   const wh = await whose('whose'), whRed = await whose('whose-red', MUT.load('src/server/browser-keeper.js', anchored(KSRC, "const by = folderTakenBy(bk); if (by) throw namedError('resume_adopted',", "const by = null; if (by) throw namedError('resume_adopted',", '④ RED whose folder'), 'k-whose'));
