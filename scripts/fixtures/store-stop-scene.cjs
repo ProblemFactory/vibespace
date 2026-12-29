@@ -61,8 +61,7 @@ for (const s of d.steps) { const never = new Set(s.never || []); wait(() => miss
 /** one stop. `hang` = the files held; `slow`, `lifts`, `fail`, `waits`, `die` = the stand-in's others; `speed` = the writer's clock against the wall;
  *  `late` = the files whose write is meant to outlast the writer's second though nothing holds it (it waits for another's), and from which one on; `starts` = ms every thread of
  *  the writer sleeps before it hears anything: a machine that starts threads late;
- *  `dawdles` = the exit is slow to look on once a write that nothing holds is answered: { ms }, or { behind, until }: behind that file's answer, until that
- *  other's stands too;
+ *  `dawdles` = ms the exit is late to look on once a write that nothing holds is answered;
  *  `stands` = { at, files, gone, never }: that clock stands `at` ms behind the stop's begin until these files are on disk and those gone (`never`: in a red
  *  they do not come: a moment of the wall in which nothing healthy is out); `signal` = the
  *  signal came so many ms (of that clock) before the exit began; `between` = a file whose write in flight ends before the last pass begins (what
@@ -70,7 +69,7 @@ for (const s of d.steps) { const never = new Set(s.never || []); wait(() => miss
  *  `settled` = the changes on disk before anything hangs; `before` = the
  *  changes made while the hub serves (in flight when it stops); `owed` = those the stop finds; `again` = how often a landing changes its file
  *  once more; `removal` = a file whose removal is out when the stop begins; `steps` for the helper */
-const stop = async (dir, SWx, { hang = [], slow = {}, lifts = {}, waits = {}, die = [], late = {}, starts = 0, dawdles = null, speed = 10, stands = null, signal = 0, between = null, fail = {}, settled = [], before = [], owed, steps, graceMs = 90000, removal = null, again = 0 }) => {
+const stop = async (dir, SWx, { hang = [], slow = {}, lifts = {}, waits = {}, die = [], late = {}, starts = 0, dawdles = 0, speed = 10, stands = null, signal = 0, between = null, fail = {}, settled = [], before = [], owed, steps, graceMs = 90000, removal = null, again = 0 }) => {
   const at = (n) => path.join(dir, n), said = [], STAND = at('stand.cjs'); fs.writeFileSync(STAND, STAND_TEXT);
   for (const [word, of] of Object.entries({ 'slow-': slow, 'lifts-': lifts, 'fail-': fail })) for (const n of Object.keys(of)) fs.writeFileSync(at(word + n), String(of[n]));
   for (const n of Object.keys(waits)) fs.writeFileSync(at('waits-' + n), J(waits[n])); for (const n of die) fs.writeFileSync(at('die-' + n), '1');
@@ -88,13 +87,8 @@ const stop = async (dir, SWx, { hang = [], slow = {}, lifts = {}, waits = {}, di
   Atomics.wait = (ia, ...a) => { if ([...out].some((t) => t.cells.buffer === ia.buffer && t.jobs.slice(Atomics.load(t.cells, 1)).some(held)) && flying().every(held)) Atomics.store(stood, 0, 1); return realWait(ia, ...a); };
   // the clock: the wall's, times `speed`, while nothing healthy is out (`stands` as said above)
   let began = null, v = 0, last = performance.now(), wasOut = false, over = !stands, idle = 0, since = null;
-  const dawdle = () => {
-    const Z = new Int32Array(new SharedArrayBuffer(4)), t0 = Date.now(); if (dawdles.ms) realWait(Z, 0, 0, dawdles.ms);
-    if (dawdles.until && given.has(dawdles.behind)) while (flying().includes(dawdles.until) && Date.now() - t0 < PATIENCE) realWait(Z, 0, 0, 5);
-    last = performance.now();
-  };
   const clock = () => {
-    if (dawdles && fresh && flying().every(held)) { fresh = false; dawdle(); }
+    if (dawdles && fresh && flying().every(held)) { fresh = false; realWait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, dawdles); last = performance.now(); }
     const t = performance.now(); let healthy = flying().some((n) => !held(n)); since = healthy ? since ?? t : null; if (healthy && t - since > PATIENCE) healthy = false;   // (a thread that never answers is the scene's end, not its hang)
     let d = healthy || wasOut ? 0 : (t - last) * speed;
     if (!over && began !== null && v + d > began + stands.at) {

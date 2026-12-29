@@ -135,16 +135,15 @@ try {
          { files: { 'list.json': 'l'.repeat(50) }, lift: ['h1.json'] }] };
     const gIs = stop(M.write('src/store-writer.js', few, 'one-aside'), 'three', scene);
     const ONE_AFTER = M.write('src/store-writer.js', anchored(few, 'while (!cells.some(jobEnded)) {', 'while (!jobEnded(cells[0])) {', 'one-after-other'), 'one-after-other'), rIs = stop(ONE_AFTER, 'three-red', never(scene, [], ['list.json']));
-    // the two orders, each on purpose: an exit that is late to look finds both hanging still, for the step waits until it stands before them; where the second had ended by then, there is nothing to stand behind, and the copy cannot be told
-    const early = { ...scene, steps: [{ ...scene.steps[0], stood: false }, scene.steps[1]], dawdles: { behind: 'log.txt', until: 'h2.json' } };
-    const rlIs = stop(ONE_AFTER, 'three-red-late', { ...never(scene, [], ['list.json']), dawdles: { ms: 200 } }), reIs = stop(ONE_AFTER, 'three-red-early', early);
+    // an exit that is late to look, on purpose: it finds both hanging still, for the step lets the second go only once the exit stands before them. (Let go sooner it may have ended when the exit looks: then there is nothing to stand behind)
+    const rlIs = stop(ONE_AFTER, 'three-red-late', { ...never(scene, [], ['list.json']), dawdles: 200 });
     const other = { ...scene, steps: [{ files: { 'told.json': 't', 'log.txt': 'x\n' }, stood: true, lift: ['h1.json'] }, { files: { 'list.json': 'l'.repeat(50) }, lift: ['h2.json'] }] };
     const g2Is = stop(M.write('src/store-writer.js', few, 'one-aside'), 'three-b', other);
     const r2Is = stop(M.write('src/store-writer.js', anchored(few, 'else if (!l.inflight.unlink || behind(l)) free(l); }', 'else if (!stuck.has(l)) free(l); }', 'stuck-for-good'), 'stuck-for-good'), 'three-b-red', never(other, [], ['list.json']));
-    const [g, r, g2, r2, rl, re] = await Promise.all([gIs, rIs, g2Is, r2Is, rlIs, reIs]);
+    const [g, r, g2, r2, rl] = await Promise.all([gIs, rIs, g2Is, r2Is, rlIs]);
     tell(J(g.missing) === '[[],[]]' && g.left.length === 0 && g.files['h1.json'] === '1', '③ with one lane stuck the other lanes\' files were written; the second hung write ended first, and the lane went on while the first still hung', g);
     tell(J(r.missing) === J([[], ['list.json']]), '③ RED (one after the other): the lane stood behind the first though the second had ended', r);
-    tell(J(rl.missing) === J([[], ['list.json']]) && J(re.missing) === '[[],[]]', '③ …the same RED where the exit comes to its wait late, for the second is let go only once the exit stands before both; let go before that, there is nothing to stand behind and the copy goes free', { rl, re });
+    tell(J(rl.missing) === J([[], ['list.json']]), '③ …the same RED where the exit comes to its wait late', rl);
     tell(J(g2.missing) === '[[],[]]' && g2.left.length === 0 && g2.files['h2.json'] === '22', '③ the one set aside ended first: its place is free, the lane\'s own hung write goes there and the lane goes on', g2);
     tell(J(r2.missing) === J([[], ['list.json']]), '③ RED (a lane once stuck stays so): it stood though a place had come free', r2);
   });
