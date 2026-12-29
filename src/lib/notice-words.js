@@ -186,6 +186,9 @@ function wrapperFactWords(s, t, tc, backend) {
     case 'frame-lost': return s.to ? t('Your message did not reach {agent}: its frame file could not be delivered ({why}) — please send it again.', { agent: x('to'), why: x('why') }) : t('Your message did not reach the agent: its frame file could not be delivered ({why}) — please send it again.', { why: x('why') });
     case 'acp-no-pictures': return t('This agent takes no images: the attached image was not sent, the text was.');
     case 'acp-no-load': return t('This agent cannot load session {id} (no loadSession/resume capability) — a NEW session was started; the old conversation is not in this window.', { id: x('id') });
+    case 'acp-ask-not-shown': return t('The agent asked something that this chat cannot show ({what}). It was told that nobody answered, and goes on.', { what: x('what') });   // (three of a form an agent asks by: `resolveForm`, `askForm`)
+    case 'acp-ask-wrong': return t('Not sent: the answer to «{what}» does not fit what was asked. Answer it again.', { what: x('what') });
+    case 'acp-ask-empty': return t('Not sent: nothing was answered. Pick or type an answer, or press Cancel.');
     case 'agy-exited': return t('Antigravity exited ({exit})', { exit: x('exit') });   // these four: why a turn ended (rowWords)
     case 'agy-not-signed-in': return t('Antigravity is not signed in');
     case 'agy-not-running': return t('Antigravity is not running');

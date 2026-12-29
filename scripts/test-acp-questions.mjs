@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+// WHAT AN AGENT ASKS BY A FORM IS A QUESTION CARD OF ITS CHAT (主开发 r19496; the Agent Client Protocol's `elicitation/create`): an agent asks only a client that says it can draw a form, and else goes on as if nobody would answer.
+//   ① the rule, PURE: the fields as questions, the answers as content (src/acp-form.js)  ② the REAL wrapper over a stand-in agent that asks: what the agent is answered  ③ the REAL list of messages: one card, answered once  ④ the card of the page
+// The choice a person did not make is never sent as made; what the card cannot draw is declined, and said. No real agent, no network. A red copy a rule.
+// Run: node scripts/test-acp-questions.mjs
+import { anchored, scratch } from './scratch.mjs';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const { ok, report } = checker();
+const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), M = mutantCopies('acp-questions', REPO);
+const J = JSON.stringify, same = (a, b) => J(a) === J(b), F = require('../src/acp-form.js');
+const pick = (...names) => names.map((n) => ({ const: n, title: n, description: `the ${n} one` })), OF = (properties, required = [], message = 'Questions') => ({ mode: 'form', sessionId: 'ses', message, requestedSchema: { type: 'object', properties, required } });
+// as OpenCode 2.7.0 asks (measured): each question a choice, beside it a text of one's own; nothing is required
+const COLOUR = { q0: { type: 'string', title: 'Colour', description: 'Which one?', oneOf: pick('Blue', 'Red') }, q0_custom: { type: 'string' } };
+const TWO = { ...COLOUR, q1: { type: 'array', title: 'Extras', description: 'What else?', items: { anyOf: pick('a, b', 'a', 'c') } }, q1_custom: { type: 'string' } };
+const PLAIN = { name: { type: 'string', title: 'Name' }, port: { type: 'integer', title: 'Port', minimum: 1, maximum: 65535 }, sure: { type: 'boolean', title: 'Sure?' }, size: { type: 'string', enum: ['s', 'm'] } };
+
+console.log('① the rule');
+{
+  const c = F.formOf(OF(COLOUR)), q = c.questions[0]; ok(c.questions.length === 1 && q.question === 'Which one?' && q.header === 'Colour' && same(q.options, [{ label: 'Blue', description: 'the Blue one' }, { label: 'Red', description: 'the Red one' }]) && !q.choicesOnly && q.optional === true && !q.multiSelect, 'a choice with a text of one\'s own beside it is ONE question, with its choices and their words', c.questions);
+  ok(same(F.contentOf(c, { 'Which one?': 'Blue' }).content, { q0: 'Blue' }) && same(F.contentOf(c, { 'Which one?': 'green, with dots' }).content, { q0_custom: 'green, with dots' }), 'the choice goes to its field, an answer of one\'s own to the text beside it');
+  const t = F.formOf(OF(TWO)); ok(same(F.contentOf(t, { 'What else?': 'a, b, c' }).content, { q1: ['a, b', 'c'] }) && same(F.contentOf(t, { 'What else?': 'a' }).content, { q1: ['a'] }) && same(F.contentOf(t, { 'What else?': 'something else' }).content, { q1_custom: 'something else' }), 'several choices are told apart again, one with a comma in its name too; what is left open is not in the content');
+  const p = F.formOf(OF(PLAIN, ['name'])), [name, port, sure, size] = p.questions; ok(!name.optional && port.optional && sure.yesNo && size.choicesOnly && sure.choicesOnly && !name.choicesOnly && !name.options.length, 'a text, a number, a yes or no and a bare choice; what must be answered is known, and where no answer of one\'s own can be typed', p.questions);
+  const full = F.contentOf(p, { Name: ' x ', Port: '80', 'Sure?': 'No', size: 'm' }), odd = F.contentOf(p, { Name: 'x', Port: 'eighty', size: 'xl' }), out = F.contentOf(p, { Port: '70000' }), half = F.contentOf(p, { Port: '1.5' });
+  ok(same(full.content, { name: 'x', port: 80, sure: false, size: 'm' }) && !full.wrong.length && same(odd.wrong, ['Port', 'size']) && same(out.wrong, ['Port']) && same(half.wrong, ['Port']), 'each goes in its own kind, a No as a no; a word for a number, a number outside its bounds and a choice that is none are told, never sent', { full, odd: odd.wrong });
+  const none = F.contentOf(F.formOf(OF({ mode: { type: 'string', enum: ['x', 'y'], default: 'x' } })), {}); ok(same(none, { content: {}, said: {}, wrong: [] }), 'a field\'s default is not sent as somebody\'s choice', none);
+  const cannot = [OF({ a: { type: 'object', properties: {} } }), OF({ a: { type: 'array', items: { type: 'string' } } }), OF({ a: { type: 'string', oneOf: [{ const: { deep: 1 } }] } }), OF({ ok: { type: 'string' }, b: {} }), OF({}), { mode: 'form' }, OF(Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`f${i}`, { type: 'string' }])))].map((x) => F.formOf(x).no);
+  ok(cannot.every((x) => typeof x === 'string' && x) && cannot[3] === 'the field «b»', 'a form with one part that the card cannot draw is not drawn at all, and the part is named', cannot);
+  const twice = F.formOf(OF({ a: { type: 'string', title: 'Name' }, b: { type: 'string', title: 'Name' } })); ok(same(twice.questions.map((x) => x.question), ['Name', 'Name (2)']) && same(F.contentOf(twice, { Name: '1', 'Name (2)': '2' }).content, { a: '1', b: '2' }), 'two fields of one name are two questions', twice.questions.map((x) => x.question));
+}
+
+console.log('② the wrapper');
+const REL = 'data/bin/acp-wrapper.js', SRC = read(REL), redOf = (tag, ...edits) => M.write(REL, edits.reduce((s, [from, to]) => anchored(s, from, to, tag), SRC), tag), ROOT = scratch('acp-questions'); fs.mkdirSync(ROOT, { recursive: true });
+// the agent: at a prompt it asks each form of `forms` (a JSON list) where the client said it can draw one, notes what it is answered, and ends its turn; PICKY: it refuses a client that says so; its request ids begin at 0
+const AGENT = path.join(ROOT, 'agent.cjs'); fs.writeFileSync(AGENT, `const fs = require('fs'), D = process.argv[2], E = process.env; let b = '', next = 0, can = false, turn = null; const note = (f, o) => fs.appendFileSync(D + '/' + f, JSON.stringify(o) + '\\n'), put = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\\n'), forms = JSON.parse(E.FORMS || '[]');
+const ask = () => { if (!can || !forms.length) { note('went', can); const t = turn; turn = null; if (t !== null) put({ id: t, result: { stopReason: 'end_turn' } }); return; } put({ id: next++, method: 'elicitation/create', params: forms.shift() }); };
+process.stdin.on('end', () => process.exit(0)); process.stdin.setEncoding('utf8'); process.stdin.on('data', (x) => { b += x; let i; while ((i = b.indexOf('\\n')) >= 0) { const m = JSON.parse(b.slice(0, i)); b = b.slice(i + 1);
+  if (m.method === 'initialize') { const e = m.params.clientCapabilities.elicitation; note('greeted', e || null); if (E.PICKY && e) put({ id: m.id, error: { code: -32602, message: 'unknown word' } }); else { can = !!(e && e.form); put({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {}, agentInfo: { name: 'stand-in', version: '2.7.0' } } }); } }
+  else if (m.method === 'session/new') put({ id: m.id, result: { sessionId: 'ses' } }); else if (m.method === 'session/prompt') { turn = m.id; if (E.CALL) put({ method: 'session/update', params: { sessionId: 'ses', update: { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'question', kind: 'other', status: 'pending' } } }); ask(); }
+  else if (m.method === 'session/cancel') { note('stopped', 1); } else if (!m.method && 'id' in m) { note('answers', { id: m.id, ...(m.error ? { error: m.error.code } : m.result) }); ask(); }
+} });`);
+const { AcpAdapter } = require('../src/adapters/acp.js'), A = new AcpAdapter({ harnessId: 'opencode' }), press = (o) => JSON.parse(A.formatPermissionResponse(o));
+let nth = 0;
+const scene = async (forms, play, { file = path.join(REPO, REL), env = {} } = {}) => {
+  const d = path.join(ROOT, `s${++nth}`), text = (f) => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } }, notes = (f) => text(f).split('\n').filter(Boolean).map((l) => JSON.parse(l)); fs.mkdirSync(d);
+  const w = spawn(process.execPath, [file, path.join(d, 'w.buf'), path.join(d, 'w.json'), process.execPath, AGENT, d], { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, ACP_WEBUI_CWD: d, ACP_WEBUI_BACKEND: 'opencode', ACP_WEBUI_MODE: '', ACP_WEBUI_MODEL: '', ACP_WEBUI_RESUME_ID: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', FORMS: J(forms), ...env } });
+  let out = ''; w.stdout.on('data', (x) => { out += x; }); w.stdin.on('error', () => { }); const gone = new Promise((r) => w.on('close', r)), recs = () => out.slice(0, out.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } });
+  const s = { recs, of: (k) => recs().filter((r) => r.type === 'acp' && r.kind === k), say: (o) => w.stdin.write(J(o) + '\n'), notes, until: async (is, what) => { for (let i = 0; i < 1500; i++) { if (is()) return; await new Promise((r) => setTimeout(r, 10)); } throw new Error(`${what} never came: ${J(recs().slice(-4)).slice(0, 700)}`); } };
+  s.asked = async (n) => { await s.until(() => s.of('permission_request').length >= n, `question ${n}`); return s.of('permission_request')[n - 1]; }; s.told = async (n) => { await s.until(() => notes('answers').length >= n, `answer ${n}`); return notes('answers')[n - 1]; };
+  try { await s.until(() => s.of('session').length > 0, 'the conversation'); s.say({ type: 'chat-input', msgId: 'm1', text: 'go' }); return await play(s); } catch (e) { return { threw: e.message }; } finally { w.kill('SIGKILL'); await gone; }
+};
+const MUTE = redOf('mute', ["greet({ elicitation: { form: {} } })", 'greet({})']), DEFAULTS = redOf('empty-goes', ['if (r.wrong.length || !Object.keys(r.content).length) {', 'if (false) {']);
+const allow = (q, answers) => press({ requestId: q.requestId, approved: true, toolInput: { answers } });
+const [blue, mute, two, again, sent, declined, stopped, odd, picky, web] = await Promise.all([
+  scene([OF(COLOUR)], async (s) => { const q = await s.asked(1); s.say(allow(q, { 'Which one?': 'Blue' })); const got = await s.told(1); await s.until(() => s.of('prompt_end').length > 0, 'the end'); return { greeted: s.notes('greeted'), q, got, end: s.of('permission_resolved')[0] }; }),
+  scene([OF(COLOUR)], async (s) => { await s.until(() => s.notes('went').length > 0, 'its going on'); return { asked: s.of('permission_request').length, greeted: s.notes('greeted') }; }, { file: MUTE }),
+  scene([OF(TWO)], async (s) => { const q = await s.asked(1); s.say(allow(q, { 'What else?': 'c' })); return s.told(1); }),
+  scene([OF(PLAIN, ['name'])], async (s) => { const q = await s.asked(1); s.say(allow(q, { Name: 'x', Port: 'eighty' })); const r = await s.asked(2), n = s.of('notice').at(-1), early = s.notes('answers').length; s.say(allow(q, { Name: 'late' })); s.say(allow(r, { Name: 'x', Port: '80' })); const got = await s.told(1); return { ids: [q.requestId, r.requestId], one: q.askId === r.askId, n, early, got }; }),
+  scene([OF(PLAIN, ['name'])], async (s) => { const q = await s.asked(1); s.say(allow(q, { Port: 'eighty' })); return s.told(1); }, { file: DEFAULTS }),
+  scene([OF(COLOUR), OF(COLOUR)], async (s) => { const q = await s.asked(1); s.say(press({ requestId: q.requestId, approved: false })); const a = await s.told(1), r = await s.asked(2); s.say(press({ requestId: r.requestId, approved: true, toolInput: { answers: {} } })); const x = await s.asked(3); s.say(press({ requestId: x.requestId, approved: false })); return { a, b: await s.told(2), empty: s.of('notice').at(-1).says }; }),
+  scene([OF(COLOUR)], async (s) => { await s.asked(1); s.say({ type: 'interrupt' }); return { got: await s.told(1), end: s.of('permission_resolved')[0], left: s.recs().length > 0 }; }),
+  scene([OF({ deep: { type: 'object', title: 'A tree', properties: {} } })], async (s) => { const got = await s.told(1); await s.until(() => s.of('notice').length > 0, 'the word'); return { got, asked: s.of('permission_request').length, n: s.of('notice')[0] }; }),
+  scene([OF(COLOUR)], async (s) => { await s.until(() => s.notes('went').length > 0, 'its going on'); return { greeted: s.notes('greeted'), session: s.of('session').length }; }, { env: { PICKY: '1' } }),
+  scene([{ mode: 'url', url: 'https://example.invalid/', elicitationId: 'e1', message: 'Sign in' }], async (s) => ({ got: await s.told(1), asked: s.of('permission_request').length })),
+]);
+ok(same(blue.greeted, [{ form: {} }]) && blue.q.requestId === '0' && blue.q.questions.length === 1 && same(blue.got, { id: 0, action: 'accept', content: { q0: 'Blue' } }) && blue.end.outcome === 'answered' && same(blue.end.answers, { 'Which one?': 'Blue' }) && mute.asked === 0 && same(mute.greeted, [null]), 'the agent is told that the chat can ask, its question is asked, and it gets the answer, also under the number 0 (RED, the word not said: it asks nobody and goes on)', { blue, mute });
+ok(same(two, { id: 0, action: 'accept', content: { q1: ['c'] } }), 'of two questions the one that was answered goes; the other is not in it', two);
+ok(again.early === 0 && same(again.n.says, { code: 'acp-ask-wrong', what: 'Port' }) && same(again.ids, ['0', '0.2']) && again.one && same(again.got, { id: 0, action: 'accept', content: { name: 'x', port: 80 } }) && sent.action === 'accept', 'an answer that does not fit is not sent: the question stands again under an id of its own, a late press on the first one does nothing, and the second answer goes (RED, not looked at: the agent is told «accepted» with nothing in it)', { again, sent });
+ok(same(declined.a, { id: 0, action: 'decline' }) && same(declined.b, { id: 1, action: 'decline' }) && same(declined.empty, { code: 'acp-ask-empty' }), 'Cancel is a no; a press with no answer at all is sent to nobody', declined);
+ok(same(stopped.got, { id: 0, action: 'cancel' }) && stopped.end.outcome === 'cancelled', 'a Stop takes the question back: nobody answered', stopped);
+ok(same(odd.got, { id: 0, action: 'decline' }) && odd.asked === 0 && same(odd.n.says, { code: 'acp-ask-not-shown', what: 'the field «A tree»' }), 'a form that the card cannot draw is declined at once, and the chat says so', odd);
+ok(same(picky.greeted, [{ form: {} }, null]) && picky.session === 1, 'an agent that refuses the word itself is greeted without it, and its conversation opens', picky);
+ok(web.asked === 0 && web.got.error === -32601, 'a question by a web page was never offered, and is refused as before', web);
+
+console.log('③ the list of messages');
+{
+  const { AcpMessageManager } = require('../src/acp-message-manager.js'), T0 = Date.parse('2026-12-29T00:00:00Z'); let n = 0; const rec = (kind, o) => ({ ts: new Date(T0 + 1000 * ++n).toISOString(), type: 'acp', kind, ...o }), form = F.formOf(OF(COLOUR));
+  const asks = (o = {}) => rec('permission_request', { requestId: '0', askId: 'ask-1-0', toolCall: null, message: 'Questions', questions: form.questions, options: [], ...o }), ends = (id, o) => rec('permission_resolved', { requestId: id, optionId: null, optionKind: null, ...o });
+  const live = (list) => { const m = new AcpMessageManager('q'), ops = []; m.onOp((o) => ops.push(o)); for (const r of list) m.processLive(r); return { m, ops, cards: m.messages.filter((x) => x.permission) }; };
+  const q = asks(), a = live([q]); ok(a.cards.length === 1 && a.cards[0].permission.kind === 'user_input' && a.cards[0].permission.requestId === '0' && !a.cards[0].permission.resolved && same(a.cards[0].permission.questions, form.questions) && a.cards[0].toolName === 'AskUserQuestion', 'the question is one card that waits for an answer', a.cards);
+  const done = ends('0', { outcome: 'answered', answers: { 'Which one?': 'Blue' } }), b = live([q, done]); ok(b.cards[0].permission.resolved === 'allowed' && same(b.cards[0].permission.selectedAnswers, { 'Which one?': 'Blue' }) && b.cards[0].status === 'complete', 'answered, it says what was answered, and its card is over', b.cards[0]);
+  const twice = live([q, done, q]); ok(twice.cards.length === 1 && twice.cards[0].permission.resolved === 'allowed', 'read a second time after a restart, an answered question stays answered', twice.cards.map((c) => c.permission.resolved));
+  const re = asks({ requestId: '0.2' }), c = live([q, re]), d = live([q, re, ends('0.2', { outcome: 'answered', answers: { 'Which one?': 'Red' } })]); ok(c.cards.length === 1 && c.cards[0].permission.requestId === '0.2' && !c.cards[0].permission.resolved && d.cards[0].permission.resolved === 'allowed', 'asked once more it is the same card, open again', c.cards.map((x) => x.permission.requestId));
+  const no = live([q, ends('0', { outcome: 'declined' })]), next = live([q, done, asks({ askId: 'ask-2-0' })]); ok(no.cards[0].permission.resolved === 'denied' && next.cards.length === 2 && !next.cards[1].permission.resolved, 'a Cancel is told as one; a later question with the same number, of a program that began anew, is another card', { no: no.cards[0].permission.resolved, next: next.cards.length });
+  const call = rec('update', { sessionId: 'ses', update: { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'question', kind: 'other', status: 'pending' } }), on = live([call, asks({ toolCall: { toolCallId: 'call_1' } })]); ok(on.m.messages.filter((x) => x.role === 'tool').length === 1 && on.cards.length === 1 && !on.cards[0].permission.ownCard, 'a question that names the call it belongs to stands on that call\'s card', on.m.messages.length);
+}
+
+console.log('④ the card');
+{
+  const CR = read('src/lib/chat-renderers.js'), from = "    } else if (msg.permission.kind === 'user_input' && !msg.permission.resolved) {\n", a = CR.indexOf(from) + from.length, body = CR.slice(a, CR.indexOf("    } else if (msg.permission.kind === 'user_input' && msg.permission.resolved) {", a));
+  class El { constructor(tag) { this.tag = tag; this.kids = []; this.style = {}; this.dataset = {}; this.className = ''; this.own = ''; const el = this; this.classList = { has: (c) => el.className.split(' ').includes(c), add: (c) => { if (!this.classList.has(c)) el.className += ` ${c}`; }, remove: (c) => { el.className = el.className.split(' ').filter((x) => x !== c).join(' '); }, toggle: (c) => { if (this.classList.has(c)) this.classList.remove(c); else this.classList.add(c); } }; }
+    set textContent(v) { this.own = String(v); this.kids = []; } get textContent() { return this.own + this.kids.map((k) => k.textContent).join(''); } set innerHTML(v) { this.kids = []; this.own = ''; const m = /<strong>([^<]*)<\/strong>/.exec(v); if (m) { const s = new El('strong'); s.textContent = m[1]; this.kids.push(s); } }
+    append(...k) { this.kids.push(...k); } appendChild(k) { this.kids.push(k); return k; } all() { return this.kids.flatMap((k) => [k, ...k.all()]); } querySelectorAll(q) { const cs = q.split('.').filter(Boolean); return this.all().filter((k) => cs.every((c) => k.classList.has(c))); } querySelector(q) { return q[0] === '.' ? this.querySelectorAll(q)[0] || null : this.all().find((k) => k.tag === q) || null; } }
+  const t = (k, p = {}) => k.replace(/\{(\w+)\}/g, (m, x) => (x in p ? String(p[x]) : m)), draw = (questions) => { const sent = [], section = new El('div'), msg = { permission: { requestId: '0', questions, input: {} } }; let says = null;
+    new Function('msg', 'section', 'document', 't', 'escHtml', 'pressSays', 'el', 'opts', body).call({ ws: { send: (m) => sent.push(m) }, sessionId: 's1', renderPermissionOverlay() { }, _onPermissionResolve() { } }, msg, section, { createElement: (x) => new El(x) }, t, (x) => String(x), (_b, f) => { says = f; return { refresh() { } }; }, new El('div'), {});
+    const pages = section.querySelectorAll('.chat-ask-page'); return { pages, options: (i) => pages[i].querySelectorAll('.chat-ask-option'), text: (i) => pages[i].querySelector('.chat-ask-custom'), submit: () => { const no = says(); if (!no) section.querySelector('.chat-ask-submit').onclick(); return no; }, answers: () => sent.at(-1)?.toolInput?.answers }; };
+  const form = F.formOf(OF({ ...TWO, ...PLAIN }, ['name'])), g = draw(form.questions), before = g.submit(); const N = form.questions.findIndex((x) => x.question === 'Name'); g.text(N).value = 'x'; g.text(N).oninput(); const after = g.submit();
+  ok(before === '1 question(s) still unanswered' && after === null && same(g.answers(), { Name: 'x' }), 'the card asks for what must be answered and lets the rest stay open', { before, after, answers: g.answers() });
+  const S = form.questions.findIndex((x) => x.question === 'size'), Y = form.questions.findIndex((x) => x.yesNo); ok(g.text(S) === null && g.text(Y) === null && g.text(0) !== null && g.options(Y).length === 2 && g.options(N).length === 0 && g.text(N).placeholder === 'Type your answer' && g.text(0).placeholder === 'Or type a custom answer...', 'where the form takes one of its choices alone, no text can be typed; a bare text is asked as one', { yes: g.options(Y).length });
+  const one = draw(F.formOf(OF(COLOUR)).questions), empty = one.submit(); one.options(0)[1].onclick(); const went = one.submit(); ok(empty === 'Pick an answer first' && went === null && same(one.answers(), { 'Which one?': 'Red' }), 'a card with no answer at all is not sent, though none is a must', { empty, answers: one.answers() });
+  const claude = [{ question: 'A?', header: 'h', options: [{ label: 'x' }, { label: 'y' }] }, { question: 'B?', options: [{ label: 'z' }] }], k = draw(claude), left = k.submit(); k.options(0)[0].onclick(); const still = k.submit(); k.options(1)[0].onclick(); ok(left === '2 question(s) still unanswered' && still === '1 question(s) still unanswered' && k.submit() === null && same(k.answers(), { 'A?': 'x', 'B?': 'z' }) && k.text(0) !== null, 'a question of Claude or Codex is asked as ever: each wants its answer', { left, still });
+}
+
+fs.rmSync(ROOT, { recursive: true, force: true });
+report();

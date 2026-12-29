@@ -2938,7 +2938,7 @@ class ChatRenderers {
           for (const option of q.options) {
             const btn = document.createElement('button');
             btn.className = 'chat-ask-option';
-            btn.innerHTML = `<strong>${escHtml(option.label)}</strong>${option.description ? `<span class="chat-ask-desc">${escHtml(option.description)}</span>` : ''}`;
+            btn.innerHTML = `<strong>${escHtml(q.yesNo ? (option.label === 'Yes' ? t('Yes') : t('No')) : option.label)}</strong>${option.description ? `<span class="chat-ask-desc">${escHtml(option.description)}</span>` : ''}`;
             btn.onclick = () => {
               if (q.multiSelect) {
                 btn.classList.toggle('selected');
@@ -2963,7 +2963,7 @@ class ChatRenderers {
 
         const customInput = document.createElement('input');
         customInput.className = 'filter-input chat-ask-custom';
-        customInput.placeholder = t('Or type a custom answer...');
+        customInput.placeholder = q.options && q.options.length ? t('Or type a custom answer...') : t('Type your answer');
         customInput.oninput = () => {
           const val = customInput.value.trim();
           if (val) {
@@ -2975,7 +2975,8 @@ class ChatRenderers {
           updateSubmitState();
         };
         page._customInput = customInput;
-        page.appendChild(customInput);
+        if (!q.choicesOnly) page.appendChild(customInput);   // (a form whose field takes one of its choices alone: an answer of one's own would be none)
+        if (q.optional && questions.length > 1) qHeader.appendChild(Object.assign(document.createElement('span'), { className: 'chat-status-dim', textContent: ` (${t('optional')})` }));
         pages.push(page);
       }
 
@@ -3038,7 +3039,8 @@ class ChatRenderers {
       prompt.appendChild(nav);
       // lane ui-controls-and-bugs (the walk's chat-cards-9: «提交» greyed until an answer was picked): Submit stays live; pressed
       // before every question has its answer, it sends nothing and says what is missing above the buttons
-      const submitSays = pressSays(submitBtn, () => { const left = questions.length - selections.size; return left <= 0 ? null : questions.length === 1 ? t('Pick an answer first') : t('{n} question(s) still unanswered', { n: left }); });
+      // (a form of an agent's says which of its questions may stay open; one with no answer at all is no answer)
+      const submitSays = pressSays(submitBtn, () => { const left = questions.filter((q) => !q.optional && !selections.has(q.question)).length; return left > 0 && questions.length > 1 ? t('{n} question(s) still unanswered', { n: left }) : left > 0 || (questions.length && !selections.size) ? t('Pick an answer first') : null; });
 
       const showPage = () => {
         pages.forEach((p, i) => p.style.display = i === currentPage ? '' : 'none');

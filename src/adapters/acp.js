@@ -92,6 +92,7 @@ class AcpAdapter extends BackendAdapter {
       optionId: data.optionId || null,
       alwaysAllow: Array.isArray(data.permissionUpdates) && data.permissionUpdates.length > 0,
       abort: !!data.abort,
+      ...(data.approved && data.toolInput && data.toolInput.answers && typeof data.toolInput.answers === 'object' ? { answers: data.toolInput.answers } : {}),   // a question's, by the text of each
     });
   }
   formatSetPermissionMode(mode) { return JSON.stringify({ type: 'set-mode', mode }); }

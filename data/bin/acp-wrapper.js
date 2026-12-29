@@ -31,7 +31,8 @@
 //   prompt_end          {promptId, stopReason, error:{message}|null}             — reply/error (streaming off)
 //   update              {sessionId, update:<raw ACP SessionUpdate>, replay?:true} — every session/update verbatim
 //   permission_request  {requestId, toolCall, options:[{optionId,name,kind}]}
-//   permission_resolved {requestId, outcome:'selected'|'cancelled', optionId, optionKind}
+//                        …or a QUESTION (`elicitation/create`, a form): {requestId, askId, message, questions, toolCall:{toolCallId}|null, options:[]}
+//   permission_resolved {requestId, outcome:'selected'|'cancelled', optionId, optionKind}, of a question 'answered' (+ answers) | 'declined' | 'cancelled'
 //   client_request      {requestId, method, replied:'unsupported'}               — fs/*, terminal/*, unknown
 //   notification        {method, params}                                         — non-update notifications
 //   notice              {level:'info'|'error', text, noticeKind}                 — loud wrapper-side outcomes
@@ -74,6 +75,8 @@ let FC = null; try { FC = require(path.join(__dirname, '..', '..', 'src', 'fd-cl
 // WHAT WAITS RUNS AS IT WAS TYPED: the rule and this program's row, one for every wrapper whose messages wait (row B-b79a). The modes are the agent's own names, with no order in the protocol: a name without a
 // place in ACP_WEBUI_MODE_ORDER counts as WIDER, and nothing is known of it by the two ends either (a person's own config may make one that does more than the last, or less than the first)
 const WT = require(path.join(__dirname, '..', '..', 'src', 'waits-as-typed.js'));
+// THE FORM AN AGENT ASKS BY (主开发 r19496): its fields as the questions of the chat's card, the answers as its content again (PURE)
+const FORM = require(path.join(__dirname, '..', '..', 'src', 'acp-form.js'));
 const WAITS = WT.ruleOf(WT.WAITS.acp, WT.byName(process.env.ACP_WEBUI_MODE_ORDER || ''));
 // ITS OWN BIRTH AND ITS CHILD'S, beside each pid (row B-b2d3's births follow, lane nl-starts, 主开发 r5032 / r5367 — chat-wrapper's form,
 // B-03af / B-5ee1): proc-identity's startToken (the kernel's start ticks) + the boot id, in the write that already carries the pid — no new
@@ -281,7 +284,7 @@ function notice(level, text, noticeKind = null, extra = null) {
 let child = null;
 let nextId = 1;
 const pendingRequests = new Map();      // id → {resolve, reject, method}
-const pendingPermissions = new Map();   // requestId(string) → {id, params}
+const pendingPermissions = new Map();   // requestId(string) → {id, params}; a question's: {id, form, ask: the record that drew its card}
 let shuttingDown = false;
 let lineBufB = Buffer.alloc(0);
 
@@ -867,6 +870,7 @@ function resolvePermission(msg) {
   const key = String(msg.requestId);
   const p = pendingPermissions.get(key);
   if (!p) { notice('error', `permission-response for an unknown/expired request (${msg.requestId}) — ignored.`, 'stale'); return; }
+  if (p.form) { resolveForm(msg, key, p); return; }
   const options = asArray(p.params?.options);
   let outcome, opt = null;
   if (msg.abort) outcome = { outcome: 'cancelled' };
@@ -893,8 +897,36 @@ function resolvePermission(msg) {
   delete meta.pendingRequests[key];
   scheduleMeta();
 }
+/** A QUESTION'S ANSWER (主开发 r19496): what the person answered, as the form's content; what was left open is not in it. An answer that is none for its field sends nothing: the card is asked again and says which. Their Cancel
+ *  is a «decline» (somebody said no), a Stop a «cancel» (nobody answered) */
+function resolveForm(msg, key, p) {
+  const done = (answer, outcome, answers = null) => { reply(p.id, answer); record('permission_resolved', { requestId: key, outcome, optionId: null, optionKind: null, ...(answers ? { answers } : {}) }); pendingPermissions.delete(key); delete meta.pendingRequests[key]; scheduleMeta(); };
+  if (!msg.approved) { done({ action: msg.abort ? 'cancel' : 'decline' }, msg.abort ? 'cancelled' : 'declined'); return; }
+  const r = FORM.contentOf(p.form, msg.answers);
+  if (r.wrong.length || !Object.keys(r.content).length) {
+    const what = (r.wrong[0] || '').slice(0, 200);
+    notice('error', what ? `Not sent: the answer to «${what}» does not fit what was asked. Answer it again.` : 'Not sent: nothing was answered. Pick or type an answer, or press Cancel.', 'ask-again', { says: { code: what ? 'acp-ask-wrong' : 'acp-ask-empty', ...(what ? { what } : {}) } });
+    // …under an id of its own: the hub takes a second answer to one id for a late press
+    const nth = (p.nth || 1) + 1, again = `${p.id}.${nth}`; pendingPermissions.delete(key); pendingPermissions.set(again, { ...p, nth }); meta.pendingRequests[again] = meta.pendingRequests[key]; delete meta.pendingRequests[key];
+    record('permission_request', { ...p.ask, requestId: again }); scheduleMeta(); return;
+  }
+  done({ action: 'accept', content: r.content }, 'answered', r.said);
+}
+/** …and the question itself: `elicitation/create`, a form. One that the card cannot draw whole is declined at once, and the chat says so: the agent goes on, and nobody waits for an answer that nobody was asked for */
+function askForm(id, params) {
+  const key = String(id), form = FORM.formOf(params), call = typeof params.toolCallId === 'string' && params.toolCallId ? params.toolCallId : null;
+  if (form.no) {
+    reply(id, { action: 'decline' });
+    const what = String(form.no).slice(0, 120); notice('error', `The agent asked something that this chat cannot show (${what}). It was told that nobody answered, and goes on.`, 'ask-not-shown', { says: { code: 'acp-ask-not-shown', what } }); return;
+  }
+  const ask = { requestId: key, sessionId: params.sessionId || meta.sessionId, toolCall: call ? { toolCallId: call } : null, askId: `ask-${Date.now().toString(36)}-${key}`, message: form.message, questions: form.questions, options: [] };
+  pendingPermissions.set(key, { id, form, ask }); meta.pendingRequests[key] = { id, method: 'elicitation/create', toolCallId: call, options: [] };
+  record('permission_request', ask); scheduleMeta();
+  if (activePrompt?.cancelled) cancelPendingPermissions('cancelled');
+}
 function cancelPendingPermissions(reason) {
   for (const [key, p] of pendingPermissions) {
+    if (p.form) { reply(p.id, { action: 'cancel' }); record('permission_resolved', { requestId: key, outcome: 'cancelled', optionId: null, optionKind: null, reason }); delete meta.pendingRequests[key]; continue; }
     reply(p.id, { outcome: { outcome: 'cancelled' } });
     record('permission_resolved', { requestId: p.id, outcome: 'cancelled', optionId: null, optionKind: null, reason });
     delete meta.pendingRequests[key];
@@ -1095,7 +1127,8 @@ function handleAgentRequest(id, method, params) {
     if (activePrompt?.cancelled) { cancelPendingPermissions('cancelled'); } // late request after cancel — spec: answer cancelled
     return;
   }
-  // fs/*, terminal/*, elicitation/*, anything else: we advertised none of it —
+  if (method === 'elicitation/create' && params?.mode === 'form') { askForm(id, params); return; }
+  // fs/*, terminal/*, an elicitation by a web page, anything else: we advertised none of it —
   // answer with a JSON-RPC error so the agent's call FAILS CLEANLY instead of
   // hanging (never crash on an unexpected request).
   record('client_request', { requestId: id, method, replied: 'unsupported', params: clip(params, 600) });
@@ -1203,11 +1236,13 @@ function startChild() {
 let markReadyDone = false;
 
 async function setupSession() {
-  const hello = () => request('initialize', {
+  const greet = (more) => request('initialize', {
     protocolVersion: PROTOCOL_VERSION,
-    clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+    clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, ...more },
     clientInfo: CLIENT_INFO,
   }, 60000);
+  // it may ask by a form (主开发 r19496): the chat draws it as a question card. An agent that refuses the word itself is greeted without it, as before
+  const hello = () => greet({ elicitation: { form: {} } }).catch((e) => { if (!e || !e.answered) throw e; log(`initialize with the word for forms was refused (${e.code || 'no code'}): greeted without it`); return greet({}); });
   let init = await hello();
   if (beforeWord(init?.agentInfo?.version)) {
     const is = { name: String(init.agentInfo.name || HARNESS).slice(0, 60), version: String(init.agentInfo.version).slice(0, 40), since: process.env.ACP_WEBUI_OWN_WORD_SINCE };
