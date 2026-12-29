@@ -1572,6 +1572,10 @@ ok(gateOf(hs) && hs.browserKey === HL && gateOf(hs.open) && hs.recorded === true
       // proxy exit through its own forwarder, and keeping an exit writes it on the profile — the PERSON's presses (EXIT_IS_USERS)
       ['POST', '/api/browser/profiles/:id/exit-check', `/api/browser/profiles/${liveP.id}/exit-check`, {}],
       ['POST', '/api/browser/profiles/:id/egress', `/api/browser/profiles/${liveP.id}/egress`, { publicIp: '203.0.113.9', country: 'JP', timezone: 'Asia/Tokyo' }],
+      // row B-1c15 (lane lg-providers, 主开发 r18555 / r18683): the paired computers whose network a profile may go out by, and whom one of them would leave out, are the
+      // PERSON's to look at (EXIT_VIA_IS_USERS); derived since that unit, walked from 2.369.466's candidate. The body is one the route takes: its guard alone stands before the answer
+      ['GET', '/api/browser/exit-computers', '/api/browser/exit-computers'],
+      ['POST', '/api/browser/exit-computers/left-out', '/api/browser/exit-computers/left-out', { host: 'h-0000abcd', profileId: liveP.id }],
       // B-9584 U3 (lane cli-update-needs-nothing): a profile's time zone, language and place are the PERSON's setting — «Environment…»
       // saves through the keeper's one door (ENV_IS_USERS); derived since U3, walked from its follow (this heavy suite was red without it)
       ['POST', '/api/browser/profiles/:id/environment', `/api/browser/profiles/${liveP.id}/environment`, { environment: { timezone: { mode: 'value', value: 'Asia/Tokyo' } } }],
