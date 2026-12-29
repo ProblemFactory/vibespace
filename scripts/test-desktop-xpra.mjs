@@ -14,7 +14,7 @@
 //      kind (the kernel's tables, read by what each process holds); xpra
 //      listens at ONE file, 0600 in a 0700 folder, held by its own pid, and a
 //      raw caller at the file is answered — the relay's own upstream; the
-//      product's own port (0.0.0.0) is the control;
+//      product's own port is the control;
 //   §3 relay auth on the real server: no cookie ⇒ 401, cookie + a foreign id
 //      ⇒ 404, cookie + the id ⇒ 101 and a REAL hello handshake through the
 //      relay (rencodeplus from the INSTALLED html5 client's rencode.js, loaded
@@ -105,9 +105,9 @@ const PASSWORD = 'hunter2'; // a fake, like every suite's
 const RUNTIME = path.join(home, 'run'); fs.mkdirSync(RUNTIME, { recursive: true }); fs.chmodSync(RUNTIME, 0o700); // a private runtime dir for the apps (test-architecture §76)
 // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
 // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
-// names dropped; a Chrome's HOME under the run's folder; its HOST stays every interface (below)
+// names dropped; a Chrome's HOME under the run's folder
 const RUN_TMP = path.join(home, 'tmp'); fs.mkdirSync(RUN_TMP, { recursive: true, mode: 0o700 });
-const srvEnv = { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home], tmp: RUN_TMP, xdg: RUNTIME }), ...VNC_ENV, PORT: String(PORT), HOME: home, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD , HOST: '0.0.0.0' };   // B-5139 (主开发 r8533 (e)): this suite reaches its hub from far (its controls judge the product port bound to every address): it names every interface
+const srvEnv = { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home], tmp: RUN_TMP, xdg: RUNTIME }), ...VNC_ENV, PORT: String(PORT), HOME: home, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD , HOST: '127.0.0.1' };
 let srv = null;
 const srvLog = [];
 const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'] }); srv.stdout.on('data', (d) => srvLog.push(String(d))); srv.stderr.on('data', (d) => srvLog.push(String(d))); return srv; };
@@ -251,7 +251,7 @@ try {
   const file = (recordedApps().find((a) => a.id === A.id) || {}).sock;
   console.log(`  the ${sessionPids.length} processes of ${A.label} listen on ${JSON.stringify(heldBy)}; the server :${PORT} on ${JSON.stringify(srows)}`);
   check(`none of the session's ${sessionPids.length} processes listens on a port, IPv4 or IPv6`, sessionPids.length >= 3 && heldBy.tcp.length === 0, heldBy);
-  check('CONTROL: the same reading finds the product\'s own port among the hub\'s sockets', listensOf([srv.pid]).tcp.length >= 1 && srows.length >= 1 && verdictOf(srows.some((r) => /^0{8}$|^0{32}$/.test(r.addr))), srows);
+  check('CONTROL: the same reading finds the product\'s own port among the hub\'s sockets', listensOf([srv.pid]).tcp.length >= 1 && verdictOf(srows.length >= 1), srows);
   check('xpra listens at ONE file of the app\'s own name, and holds it itself', gateOf(!!file) && verdictOf(PA.isPictureFile(file, A.id)) && heldBy.unix.includes(file) && D.listenerHeldBy(file, sessionPids) === A.pids.x, { file, unix: heldBy.unix });
   check('the file is 0600 and its folder 0700: this user alone', gateOf(!!file) && (fs.statSync(file).mode & 0o777) === 0o600 && (fs.statSync(path.dirname(file)).mode & 0o777) === 0o700);
   check('the view names no path (the browser has no use for it)', A.sock === true && A.port === null && !JSON.stringify(A).includes(String(file)), { sock: A.sock, port: A.port });

@@ -3618,7 +3618,6 @@ await section(async () => {
     const IFACE_ROWS = Object.freeze({
       'test-desktop-v2-latency-chrome.mjs': 'reaches no hub by them: its OWN stand-in server listens on the LAN address (the insecure-origin leg)',
       'test-desktop-webrtc.mjs': "reaches no hub by them: a self-probe of the machine's own addresses",
-      'test-desktop-xpra.mjs': "names its own host (HOST '0.0.0.0'): its controls judge the product port bound to every address and reach it from far",
       'test-https-hub-chrome.mjs': "names its own host (HOST '0.0.0.0'): it reaches its throwaway hub on the box's own non-loopback address",
       'test-hub-boot-port-gap.mjs': 'reaches no hub by them: ④ proves a hub booted through the door REFUSES them',
       'test-mac-ard-signin-chrome.mjs': 'reaches no hub by them: its OWN stand-in server listens on the LAN address and the loopback',
