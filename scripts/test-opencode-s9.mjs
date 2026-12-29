@@ -1335,7 +1335,7 @@ async function r8Run(mod, { disable = true, enable = true } = {}) {
   const isAlive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
   for (let i = 0; i < 40 && !isAlive(RECORDED_PID); i++) await sleep(25);
   // B-0bd4 U1: the record carries that process's BIRTH, as a real spawn tick writes it — a record with none is never signalled
-  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: mock.port, pid: RECORDED_PID, start: PIs9.startToken(RECORDED_PID), bootId: PIs9.bootToken(), startedAt: Date.now(), cwd: dir }));
+  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: mock.port, pid: RECORDED_PID, start: PIs9.startToken(RECORDED_PID), bootId: PIs9.bootToken(), startedAt: Date.now(), asks: 'person' /* of this release: one of a release before is replaced while nobody uses it (test-opencode-serve-word) */, cwd: dir }));
   const facts = mod.install({
     dataDir: dir, command: '/usr/bin/opencode', log: { warn() { }, error() { }, log() { } }, guardSampleMs: 0,
     autostart: () => wantUp, readProc: () => ({ cpuTicks: 0, rssBytes: 1024 }),
@@ -1800,7 +1800,7 @@ async function r10Run(mod, { socket = 'hung', recorded = 'ours', autostart = tru
     for (let i = 0; i < 40 && !alivePid(recPid); i++) await sleep(25);   // the record may only claim a process that is really there
   }
   // B-0bd4 U1: a real stand-in's record carries its BIRTH (a spawn tick's own); the 'dead' pid has none — nothing runs there
-  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: recPort, pid: recPid, ...(recorded !== 'dead' ? { start: PIs9.startToken(recPid), bootId: PIs9.bootToken() } : {}), startedAt: Date.now(), command: '/usr/bin/opencode', cwd: dir }));
+  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: recPort, pid: recPid, ...(recorded !== 'dead' ? { start: PIs9.startToken(recPid), bootId: PIs9.bootToken() } : {}), startedAt: Date.now(), asks: 'person', command: '/usr/bin/opencode', cwd: dir }));
   const facts = mod.install({
     dataDir: dir, command: '/usr/bin/opencode', guardSampleMs: 0,
     log: { warn: (m) => warns.push(String(m)), error: (m) => warns.push(String(m)), log() { } },
@@ -2563,7 +2563,9 @@ console.log('\n— IN A REAL BROWSER (the surfaces a user actually touches) —'
       for (let i = 0; i < 80 && !(st && st.ready && st.port); i++) { await sleep(500); st = await fetch(`http://127.0.0.1:${PORT}/api/opencode/state`).then((r) => r.json()).catch(() => null); }
       ok('the worktree server started its OWN OpenCode serve and reports it', !!(st && st.ready && st.port), st);
       const base = `http://127.0.0.1:${st?.port}`;
-      const post = async (route, body) => (await fetch(base + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+      // …which answers whoever carries its word alone: the hub's, out of the file beside its record
+      const word = (() => { try { return JSON.parse(fs.readFileSync(path.join(wt, 'data', 'opencode-serve.word'), 'utf8')).word || ''; } catch { return ''; } })(), mine = word ? { authorization: 'Basic ' + Buffer.from(`opencode:${word}`).toString('base64') } : {};
+      const post = async (route, body) => (await fetch(base + route, { method: 'POST', headers: { 'content-type': 'application/json', ...mine }, body: JSON.stringify(body) })).json();
       const sess = await post('/session', { title: 'browser leg' });
       const msg = await post(`/session/${sess.id}/message`, { noReply: true, parts: [{ type: 'text', text: 'roll me back' }] });
       let listed = null;
@@ -2691,7 +2693,7 @@ console.log('\n— IN A REAL BROWSER (the surfaces a user actually touches) —'
         ok('…confirming performs a REAL roll-back and reports it (no error toast, and no misleading "Copied")', gateOf(Array.isArray(confirmed?.toasts)) && gateOf(confirmed.toasts.some((x) => /Rolled back/i.test(x))) && !confirmed.toasts.some((x) => /^Copied/.test(x)) && (confirmed.errs || []).length === 0, confirmed);
 
         let server = null;
-        for (let i = 0; i < 20; i++) { server = await fetch(`${base}/session/${sess.id}`).then((r) => r.json()).catch(() => null); if (server?.revert) break; await sleep(500); }
+        for (let i = 0; i < 20; i++) { server = await fetch(`${base}/session/${sess.id}`, { headers: mine }).then((r) => r.json()).catch(() => null); if (server?.revert) break; await sleep(500); }
         ok('…and the SERVE really staged it (the round trip, not just the toast)', server?.revert?.messageID === msg.info.id, server?.revert);
 
         const after = await ev(`(async () => {
@@ -2748,7 +2750,7 @@ console.log('\n— IN A REAL BROWSER (the surfaces a user actually touches) —'
         // OUR bridge failing (a real defect); NO pty at all means the create
         // never completed on the serve — booting an OpenCode instance needs
         // inotify watches this shared box is frequently out of.
-        const ptys = await fetch(`${base}/pty`).then((r) => r.json()).catch(() => null);
+        const ptys = await fetch(`${base}/pty`, { headers: mine }).then((r) => r.json()).catch(() => null);
         const servePty = Array.isArray(ptys) && ptys.some((x) => x.status === 'running');
         if (!termOk && !servePty) {
           const why = envExhausted(srvTail) ? (srvTail.match(/EMFILE[^\n]*/) || [''])[0].slice(0, 140) : 'the serve never created the pty (instance boot did not finish in 60s)';

@@ -18869,6 +18869,7 @@ export default {
   "The new serve ended before it answered. The serve from before the damaged record may still be running: stop it by hand, then turn the switch on again.": "新的 serve 在应答之前就结束了。损坏记录之前的 serve 可能仍在运行：请先手动停止它，再打开开关。",
   "A serve from before the damaged record may still be running — VibeSpace could not stop it. Its damaged bytes are kept beside the record as {copy}. Stop the serve by hand if it runs.": "损坏记录之前的 serve 可能仍在运行——VibeSpace 无法停止它。损坏的字节另存在记录旁边，名为 {copy}。如果那个 serve 在运行，请手动停止。",
   "A serve from before the damaged record may still be running — VibeSpace could not stop it. Stop the serve by hand if it runs.": "损坏记录之前的 serve 可能仍在运行——VibeSpace 无法停止它。如果那个 serve 在运行，请手动停止。",
+  "This service was started by an older VibeSpace, without a password of its own. VibeSpace does not start it again by itself. Stop it, or turn the switch off and on.": "这个服务是由旧版 VibeSpace 启动的，没有自己的密码。VibeSpace 不会自动重新启动它。请停止它，或者把开关关掉再打开。",
   "This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.": "这个服务是由旧版 VibeSpace 启动的，没有自己的密码。等到没有人在用它时，会带着密码重新启动。",
   "This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.": "这个 OpenCode 不检查 VibeSpace 给它的服务设置的密码。请更新 OpenCode。",
   "the record of the OpenCode background service": "OpenCode 后台服务的记录",   // lane bl-chat-b r3334 unit 1: the held list's plain name

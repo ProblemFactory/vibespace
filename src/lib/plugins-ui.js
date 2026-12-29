@@ -239,7 +239,7 @@ export function installPluginsUI(App) {
     offWs = this.ws?.onGlobal?.((msg) => {
       if (!body.isConnected) { offWs?.(); offGoing?.(); return; }
       // row B-44c1: a look for new versions ended (or began), here or on another page: the installed plugins' rows follow
-      if (msg && (msg.type === 'plugins-updated' || msg.type === 'plugins-manifests-updated')) follow();
+      if (msg && (msg.type === 'plugins-updated' || msg.type === 'plugins-manifests-updated' || msg.type === 'harness-store-updated')) follow();   // (…a harness's service that came up, was ended, or answers without its word)
     });
     /** draw the rows again, where the person stands: never under an open «⋯» (its presses and its focus belong to the rows that are drawn now: once it is
      *  shut), and with the keyboard's focus back on the same control of the same plugin */
@@ -353,7 +353,7 @@ export function installPluginsUI(App) {
             x.onclick = () => act(() => api('config', { body: JSON.stringify({ dismiss: 'record-notice' }) }));
             fact.append(words, x);
           }
-          else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openBefore ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
+          else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openBefore ? (p.openAgain ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This service was started by an older VibeSpace, without a password of its own. VibeSpace does not start it again by itself. Stop it, or turn the switch off and on.')) : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
           swDisabled = (p.envForced !== null && p.envForced !== undefined) || !p.installed;
           // ONE switch: the server keeps enabled and desiredUp together (on = start now AND on every boot)
           onSwitch = (on) => act(() => api('enabled', { body: JSON.stringify({ enabled: on }) }));

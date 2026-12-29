@@ -33,6 +33,7 @@ http.createServer((q, r) => { let b = ''; q.on('data', (x) => { b += x; }); q.on
   if (p === '/session/status') return say(has('turn') ? { ses_1: { type: 'busy' } } : {});
   if (p === '/pty' && q.method === 'POST') { fs.appendFileSync(D + '/shells', b + '\\n'); return say({ id: 'pty_1' }); }
   if (p === '/pty') return say(has('shell') ? [{ id: 'pty_1', status: 'running' }] : []);
+  if (p === '/session/ses_1/revert') { fs.writeFileSync(D + '/reverting', ''); return void setTimeout(() => say({ id: 'ses_1', revert: { messageID: 'm1' } }), 400); }
   say({}, 404); }); }).listen(port, '127.0.0.1', () => fs.appendFileSync(D + '/starts', JSON.stringify({ port, pid: process.pid, word: E.OPENCODE_SERVER_PASSWORD || '' }) + '\\n'));
 setInterval(() => { if (!fs.existsSync(D)) process.exit(0); }, 100);
 `, { mode: 0o755 });
@@ -46,17 +47,17 @@ const world = (env = {}) => {
   const w = { d, data, env: { PATH: process.env.PATH, HOME: d, OC_DIR: d, ...env }, logs: [], starts: () => text('starts').split('\n').filter(Boolean).map((l) => JSON.parse(l)), shells: () => text('shells').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
     record: () => { try { return JSON.parse(text('data/opencode-serve.json')); } catch { return null; } }, word: () => { try { return JSON.parse(text('data/opencode-serve.word')); } catch { return null; } }, mark: (f, on = true) => { if (on) fs.writeFileSync(path.join(d, f), ''); else fs.rmSync(path.join(d, f), { force: true }); },
     /** `leaves()`: that run of VibeSpace is over: it starts nothing any more */
-    run: (mod = REAL) => { let here = true; const loc = mod.createServeLocator({ autostart: () => here, dataDir: data, command: OC, env: () => w.env, execImpl, guardSampleMs: 0, backoffBaseMs: 20, maxCrashes: 2, bootTimeoutMs: 8000, killWaitMs: 4000, openLookMs: 60,
-      log: { log: (l) => w.logs.push(String(l)), warn: (l) => w.logs.push(String(l)), error: (l) => w.logs.push(String(l)) } }); loc.leaves = () => { here = false; }; return loc; },
+    run: (mod = REAL, more = {}) => { let here = true; const loc = mod.createServeLocator({ autostart: () => here, dataDir: data, command: OC, env: () => w.env, execImpl, guardSampleMs: 0, backoffBaseMs: 20, maxCrashes: 2, bootTimeoutMs: 8000, killWaitMs: 4000, openLookMs: 60,
+      log: { log: (l) => w.logs.push(String(l)), warn: (l) => w.logs.push(String(l)), error: (l) => w.logs.push(String(l)) }, ...more }); loc.leaves = () => { here = false; }; return loc; },
     /** …a service as the release before started it: no word, and a record that says nothing of one */
-    before: async ({ birth = true } = {}) => {
+    before: async ({ birth = true, another = false } = {}) => {
       const port = await freePort(), c = spawn(process.execPath, [OC, 'serve', '--port', String(port), '--hostname', '127.0.0.1'], { env: w.env, stdio: 'ignore' }); c.once('exit', (_c, sig) => { w.gone = sig || 'by itself'; }); w.oldEnds = () => c.kill('SIGTERM');
       await until(() => w.starts().length > 0); const p = c.pid;
-      fs.writeFileSync(path.join(data, 'opencode-serve.json'), show({ port, pid: p, ...(birth ? { start: PI.startToken(p), bootId: PI.bootToken() || null } : {}), startedAt: Date.now(), command: OC, cwd: path.join(data, 'opencode-serve', 'cwd') })); w.old = { port, pid: p }; return w.old;
+      fs.writeFileSync(path.join(data, 'opencode-serve.json'), show({ port, pid: p, ...(birth ? { start: another ? `${PI.startToken(p)}1` : PI.startToken(p), bootId: PI.bootToken() || null } : {}), startedAt: Date.now(), command: OC, cwd: path.join(data, 'opencode-serve', 'cwd') })); w.old = { port, pid: p }; return w.old;
     } };
   return w;
 };
-const seen = async (loc) => { const s = loc.state(); return { ready: s.ready, source: s.source, open: s.open, openBefore: s.openBefore, port: s.port, stranger: s.port ? await stranger(s.port) : null }; };
+const seen = async (loc) => { const s = loc.state(); return { ready: s.ready, source: s.source, open: s.open, openBefore: s.openBefore, openAgain: s.openAgain, port: s.port, stranger: s.port ? await stranger(s.port) : null }; };
 
 console.log('① a start, and ② the next run of VibeSpace');
 const first = async (mod) => { const w = world(), A = w.run(mod); await A.ensure(); const a = await seen(A), rec = w.record(), kept = w.word(), st = kept ? fs.statSync(path.join(w.data, 'opencode-serve.word')).mode & 0o777 : null, given = w.starts()[0]?.word || '';
@@ -83,9 +84,17 @@ const older = async (o, mod = REAL) => { const w = world(); if (o.busy) w.mark(o
   const out = { a, kept, after, old: old.port, gone: !!w.gone, signalled: w.gone === 'SIGTERM' }; A.stop({ killRecorded: true }); if (!w.gone) w.oldEnds(); return out; };
 const [idle, turn, shell, born, turnRed] = await Promise.all([older({}), older({ busy: 'turn' }), older({ busy: 'shell' }), older({ birth: false }), older({ busy: 'turn' }, redOf('ended-in-use', ["some((s) => s && s.type && s.type !== 'idle') ||", 'some(() => false) ||']))]);
 ok(idle.a.ready && idle.a.source === 'spawned' && idle.a.stranger === 401 && idle.gone && idle.signalled, 'one that nobody uses is ended, by its number and its start, and one with a word begins', show(idle));
-ok(turn.a.port === turn.old && turn.a.openBefore && turn.kept && turn.after?.still && turn.after.stranger === 401 && turn.after.port !== turn.old && turnRed.a.port !== turnRed.old, 'one in which a turn runs is gone on with, and the card says so; it is looked at again, and replaced once the turn is over. RED (the turn not looked at): cut', show({ turn, turnRed }));
+ok(turn.a.port === turn.old && turn.a.openBefore && turn.a.openAgain && turn.kept && turn.after?.still && turn.after.stranger === 401 && turn.after.port !== turn.old && turnRed.a.port !== turnRed.old, 'one in which a turn runs is gone on with, and the card says so; it is looked at again, and replaced once the turn is over. RED (the turn not looked at): cut', show({ turn, turnRed }));
 ok(shell.a.port === shell.old && shell.kept && shell.after?.still && shell.after.stranger === 401, '…and one in which a terminal stands', show(shell));
-ok(born.a.port === born.old && born.a.openBefore && !born.gone && !born.signalled, 'one whose record names no start is never signalled: it stays, and the card says so', show(born));
+ok(born.a.port === born.old && born.a.openBefore && !born.a.openAgain && !born.gone && !born.signalled, 'one whose record names no start is never signalled: it stays, and the card says so', show(born));
+// 主开发 r19483: …nor is one looked at for ever that could not be replaced: a record that names another process; and while the switch is off nothing is started anew
+const looks = async (o, mod = REAL, more = {}) => { const w = world(), said = [], old = await w.before(o), A = w.run(mod, { onState: (s) => said.push(s.ready), ...more }); await A.ensure(); await sleep(400); const s = await seen(A), out = { s, old: old.port, gone: !!w.gone, dropped: said.slice(said.indexOf(true)).includes(false), lines: w.logs.filter((l) => /answers without a word/.test(l)).length, says: w.logs.some((l) => /nothing starts it anew by itself/.test(l)) }; A.stop(); w.oldEnds(); return out; };
+const [wrong, wrongRed, offs] = await Promise.all([looks({ another: true }), looks({ another: true }, redOf('for-ever', ['state.again = replaceable(); if (!state.again) return;', 'state.again = !!state.client && state.open === true && !!state.before && !!state.start; if (!state.again) return;'], ['if (!replaceable() || await inUse(c))', 'if (await inUse(c))'])), looks({}, REAL, { autostart: () => false })]);
+ok(wrong.s.port === wrong.old && !wrong.gone && !wrong.dropped && wrong.lines === 1 && wrong.says && !wrong.s.openAgain && wrongRed.dropped && wrongRed.lines > 1, 'one whose record names another process is taken once and stays: it is not dropped and taken again at each look. RED (the look asks nothing first): for ever', show({ wrong, wrongRed }));
+ok(offs.s.ready && offs.s.openBefore && !offs.s.openAgain && offs.says && !offs.gone, 'while the switch is off, one that runs is used and not said to be started anew', show(offs));
+const midway = async (mod = REAL) => { const w = world(); w.mark('turn'); await w.before(); let F = null; const A = w.run(mod, { inUse: () => !!F?.opening() }); F = mod.createFacts(A, { log: { warn() { }, log() { }, error() { } } }); await A.ensure(); const back = F.revertTo('ses_1', { messageID: 'm1' }).then((r) => r.revert.messageID, (e) => `lost: ${e.message}`); await until(() => fs.existsSync(path.join(w.d, 'reverting'))); w.mark('turn', false); const got = await back; const after = await until(() => { const s = A.state(); return s.ready && s.port !== w.old.port; }); A.stop({ killRecorded: true }); if (!w.gone) w.oldEnds(); return { got, after: !!after }; };
+const [mid, midRed] = await Promise.all([midway(), midway(redOf('cut-midway', [' || live.acts > 0', '']))]);
+ok(mid.got === 'm1' && mid.after && /^lost/.test(midRed.got), 'a roll-back on its way is not cut by the change to the new service, which comes after it. RED: lost', show({ mid, midRed }));
 
 console.log('⑤ a program that does not ask, ⑥ the file');
 const deaf = await (async () => { const w = world({ DEAF: '1' }), A = w.run(); await A.ensure(); await sleep(300); const out = { a: await seen(A), starts: w.starts().length, said: w.logs.filter((l) => /answers without a word/.test(l)).length }; A.stop(); return out; })();
@@ -95,6 +104,13 @@ const file = async (how) => { const w = world(), A = w.run(); await A.ensure(); 
 const [lost, unread] = await Promise.all([file('lost'), file('unread')]);
 ok(unread.parked === 'blocked' && unread.there === 401 && !unread.ready && /could not be read \(EISDIR\): it is left running/.test(unread.why), 'a word that cannot be read just now ends nobody: the service is left running, and read again later', show(unread));
 ok(lost.ready && lost.source === 'spawned' && lost.port !== lost.was && lost.there === 'ECONNREFUSED', 'one whose word is gone answers nobody any more: it is ended, and another begins', show(lost));
+
+// 主开发 r19483: what the person is told of one that answers everybody
+const text = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), between = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found: ' + a.slice(0, 50)); return s.slice(i, j); };
+const line = new Function('p', 'running', 't', 'document', `let fact = null; if (0) { } ${between(text('src/lib/plugins-ui.js'), 'else if (running && p.open) fact = ', '\n')}\nreturn fact && fact.textContent;`), says = (p) => line({ open: true, ...p }, true, (k) => k, { createElement: () => ({}) });
+ok(/It is started again with one as soon as nobody uses it\.$/.test(says({ openBefore: true, openAgain: true })) && /VibeSpace does not start it again by itself\. Stop it, or turn the switch off and on\.$/.test(says({ openBefore: true, openAgain: false })) && /Update OpenCode\.$/.test(says({})), 'the card says whether it is started anew by itself, or what the person can do');
+const key = new Function('reason', 'st', between(text('src/server/cli-env.js'), 'const key = `${reason', ';   //') + '; return key;'), up = { ready: true, parkedKind: null };
+ok(key('', { ...up, open: false }) !== key('', { ...up, open: true }) && key('', { ...up, open: true }) !== key('', { ...up, open: true, openAgain: true }) && key('', up) === key('', { ...up }) && /msg\.type === 'harness-store-updated'\)\) follow\(\);/.test(text('src/lib/plugins-ui.js')), 'a page that is open hears of it when it is learnt, behind the word that the service is up');
 
 console.log('⑦ a terminal in the service');
 const terminal = async (env, mod = REAL) => { const w = world(env), A = w.run(mod), facts = mod.createFacts(A, { log: { warn() { }, log() { }, error() { } } }); await A.ensure(); await facts.openPty({ cwd: w.d }); const sent = w.shells()[0]?.env || {}; A.stop(); return sent; };

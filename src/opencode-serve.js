@@ -14,8 +14,8 @@
  *
  * THREE PIECES:
  *   OpencodeServeClient  — a tiny fetch client (base URL, 1.5s default
- *                          timeout, Basic auth only when OPENCODE_SERVER_PASSWORD
- *                          is set in the spawn env; no vendor secret ever).
+ *                          timeout, Basic auth by the word of that service, ours
+ *                          or a person's (OWN_WORD); no vendor secret ever).
  *   createServeLocator   — finds ONE serve instance per VibeSpace: reuse the
  *                          one recorded in data/opencode-serve.json {port,pid,
  *                          startedAt,command,cwd} when it still answers
@@ -912,14 +912,16 @@ function createServeLocator({
     if (rec.asks || !commandOf() || !autostartOn() || PI.tokenVerdict(rec.pid, rec.start, rec.bootId) !== 'same' || (await answersAnyone(rec.port)) !== true) return null;
     return (await inUse(probe)) ? null : 'it is of a release before the service had a word of its own, and nobody uses it';
   }
+  /** WILL THE ONE WE TALK TO BE REPLACED: of a release before, the very process that its record names, and we may start one. Else nothing starts it anew, and there is nothing to look for (主开发 r19483) */
+  const replaceable = () => !!state.client && state.open === true && !!state.before && !!commandOf() && autostartOn() && PI.tokenVerdict(state.pid, state.start, state.bootId) === 'same';
   let openTimer = null;
   function lookAgain() {
     clearTimeout(openTimer); openTimer = null;
-    if (!state.client || state.open !== true || !state.before || !state.start) return;
+    state.again = replaceable(); if (!state.again) return;
     openTimer = setTimeout(async () => {
       const c = state.client; openTimer = null;
-      if (!c || state.stopping || !autostartOn()) return;
-      if (await inUse(c)) { if (state.client === c) lookAgain(); return; }
+      if (!c || state.stopping) return;
+      if (!replaceable() || await inUse(c)) { if (state.client === c) { lookAgain(); if (!state.again) notify(); } return; }
       if (state.client !== c || state.stopping || state.child) return;
       state.client = null; state.port = null; state.pid = null; state.source = null;   // …and the ladder, which reads the record, decides anew
       notify(); ensure().catch(() => { });
@@ -1116,7 +1118,7 @@ function createServeLocator({
   async function adopt(port, pid, source, epoch, birth = null, { auth, before = false, made = false } = {}) {
     if (cancelled(epoch)) return null;
     const mine = state.client = mkClient(port, auth);
-    state.open = null; state.before = before; state.made = made;   // `made`: the word it asks for is ours, no person's
+    state.open = null; state.again = false; state.before = before; state.made = made;   // `made`: the word it asks for is ours, no person's
     if (birth) { state.start = birth.start || null; state.bootId = birth.bootId || null; }
     state.port = port; state.pid = pid; state.source = source; state.startedAt = Date.now(); state.lastError = null;
     state.cpuNice = source === 'spawned' ? (state.startFact || null) : null;   // B-460d's remainder: a serve ADOPTED from another life claims nothing
@@ -1124,9 +1126,8 @@ function createServeLocator({
     notify();
     const [open] = await Promise.all([answersAnyone(port), probeCaps(state.client)]);
     if (state.client === mine && open !== null) {
-      state.open = open;
-      if (open) log?.warn?.(`[opencode-serve] pid ${pid || '?'} on 127.0.0.1:${port} answers without a word: ${before ? 'it is of a release before, and is started anew once nobody uses it' : 'this OpenCode does not keep to the one it was given, update it'}`);
-      lookAgain();
+      state.open = open; lookAgain();
+      if (open) log?.warn?.(`[opencode-serve] pid ${pid || '?'} on 127.0.0.1:${port} answers without a word: ${state.again ? 'it is of a release before, and is started anew once nobody uses it' : before ? 'it is of a release before, and nothing starts it anew by itself: end it, or turn the service off and on' : 'this OpenCode does not keep to the one it was given, update it'}`);
     }
     notify();
     return state.client;
@@ -1670,7 +1671,7 @@ function createServeLocator({
     notify();
   }
   function snapshot() {
-    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, open: !!state.client && state.open === true, openBefore: !!state.client && state.open === true && !!state.before, recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
+    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, open: !!state.client && state.open === true, openBefore: !!state.client && state.open === true && !!state.before, openAgain: !!state.client && !!state.again, recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
   }
   if (stopOnExit) process.once('exit', () => { try { stop(); } catch { } });
   /** r3334: a person's Start / Disable while the record is HELD (a read that failed) → the refusal BY NAME (503 serve_record_unread),
@@ -1702,6 +1703,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
     activeElsewhere: new Map(), // opencode session id → ts of the last observed CHANGE we did not make
     ownWrites: new Map(),       // opencode session id → { at, updated } of a mutation WE made (see noteOwnWrite)
     ptys: new Set(),            // serve pty ids THIS process opened — the reaper's "ours", independent of session registration
+    acts: 0,                    // a fork, a roll-back, its undoing or an answer IN FLIGHT: the service is not replaced under it (主开发 r19483)
     ptyOpening: 0,              // opens IN FLIGHT (the serve may already hold a pty whose id we do not know yet)
     ptyOpenSeq: 0,              // monotonic count of opens STARTED — the reaper compares it across its listing
     reapedFor: null,            // `${pid}:${port}:${startedAt}` of the serve we already swept (reapPtys runs once per serve process)
@@ -2335,8 +2337,9 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
     return { ...locator.state(), cachedSessions: cache.list ? cache.list.length : null, cacheAgeMs: cache.at ? now() - cache.at : null, negativeUntil: cache.negativeUntil, lastError: cache.lastError || locator.state().lastError, namesKnown: names.size, skippedWorktrees: cache.skippedWorktrees || [],
       liveLane: laneSt, liveLaneHealthy: laneHealthy(), pendingQuestions: questionsWarm() ? live.questions.size : 0, busySessions: live.statuses.size, dirty: !!cache.dirty };
   }
-  return { discover, sessionModel, readConversation, readConfig, forkSession, invalidate, state: stateOf, reasonUnavailable, locator, _names: names,
-    revertTo, unrevert, pendingQuestions, answerQuestion, rejectQuestion, openPty, closePty, resizePty, reapPtys, opening: () => live.ptyOpening > 0, todos, statusMap,
+  const act = (f) => async (...a) => { live.acts++; try { return await f(...a); } finally { live.acts--; } };
+  return { discover, sessionModel, readConversation, readConfig, forkSession: act(forkSession), invalidate, state: stateOf, reasonUnavailable, locator, _names: names,
+    revertTo: act(revertTo), unrevert: act(unrevert), pendingQuestions, answerQuestion: act(answerQuestion), rejectQuestion: act(rejectQuestion), openPty, closePty, resizePty, reapPtys, opening: () => live.ptyOpening > 0 || live.acts > 0, todos, statusMap,
     armLive, stopLive, _live: live };
 }
 

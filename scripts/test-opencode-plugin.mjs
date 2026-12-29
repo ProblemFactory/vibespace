@@ -255,7 +255,7 @@ console.log('— ③b the ops kill switch is authoritative over ADOPTION, not ju
     for (let i = 0; i < 60; i++) { try { const r = await fetch(`http://127.0.0.1:${port}/global/health`); if (r.ok) break; } catch { } await sleep(200); }
     // the record a hub writes at the spawn tick carries the serve's BIRTH (start + bootId, every record since 2.369.242): the keeper ends
     // only a serve it can prove is its own — a birthless record is parked by name, never signalled (test-opencode-s9's round 9 pins that)
-    fs.writeFileSync(recPath, JSON.stringify({ port, pid: child.pid, start: PIp.startToken(child.pid), bootId: PIp.bootToken(), startedAt: Date.now(), command: STUB, cwd: null }));
+    fs.writeFileSync(recPath, JSON.stringify({ port, pid: child.pid, start: PIp.startToken(child.pid), bootId: PIp.bootToken(), startedAt: Date.now(), asks: 'person' /* of this release: one of a release before is replaced while nobody uses it (test-opencode-serve-word) */, command: STUB, cwd: null }));
     return { port, pid: child.pid };
   };
   const orphan = await startOrphan();
