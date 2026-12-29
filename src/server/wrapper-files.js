@@ -62,7 +62,7 @@ async function resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir = '
   return expected;
 }
 const SIDECAR_FACTS_MS = 5000;   // r6050: the attach's streaming backstop — past this, «unreadable sidecar heals nothing», as before
-const lookSide = require('./browser-env-line.js').looks();   // the looks at the side files (readSidecarFacts)
+const lookSide = require('./browser-env-line.js').looks({ out: 4 });   // the looks at the side files (readSidecarFacts): four at a time, for a reload attaches every conversation at once and each waits in line inside its own bound
 /** r6050: THE STREAMING BACKSTOP's FACTS for an attach (ws-handler's reconcileAttachStreaming): the sidecar's `streaming` and its mtime,
  *  read OFF the loop and bounded → {streaming, mtimeMs, pid, pidStart, pidBoot} | null (the wrapper's own birth as it recorded it: B-7e2d's
  *  witness of a terminal codex conversation's own process reads it here, never a read of its own) (unread, unparsable, or not within boundMs: the backstop then heals

@@ -787,13 +787,17 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     // row is answered (`attached: true`) instead of a second launch its singleton would swallow; a document always opens
     const ifRunning = body && body.ifRunning !== undefined ? body.ifRunning : null;
     if (ifRunning !== null && ifRunning !== 'attach') throw namedError('bad-request', 'ifRunning must be "attach"');
-    if (ifRunning === 'attach' && v.launch.source === 'registry' && !v.launch.file) {
-      const lv = M.launchVerdict({ row, apps: liveRecords().map(view), host: 'local' });
-      if (lv.act === 'attach') {
-        log.log?.(`[desktop] launch of ${row.id} attached to ${lv.target.id} (running on ${lv.target.display || 'its display'}) — no second instance started`);
-        return { ...lv.target, attached: true };
+    const asked = row, attachTo = () => {
+      if (ifRunning === 'attach' && v.launch.source === 'registry' && !v.launch.file) {
+        const lv = M.launchVerdict({ row: asked, apps: liveRecords().map(view), host: 'local' });
+        if (lv.act === 'attach') {
+          log.log?.(`[desktop] launch of ${asked.id} attached to ${lv.target.id} (running on ${lv.target.display || 'its display'}) — no second instance started`);
+          return { ...lv.target, attached: true };
+        }
       }
-    }
+      return null;
+    };
+    const running = attachTo(); if (running) return running;
     if (row.browserBy === 'exec') { const fam = M.browserFamilyOf(row.exec); if (fam) row = { ...row, browser: fam }; else { row = { ...row }; delete row.browser; delete row.browserBy; } } // a variant runs its own executable
     // §7.9: a DOCUMENT opens in its own module's row — THE open-with verdict again, here, with THIS machine's catalog
     // (the route ran the machine rule before asking; a request never skips a check by arriving another way)
@@ -807,8 +811,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (!st.isFile()) throw namedError('file-missing', `${ov.file} is not a regular file on this machine`);
       doc = { file: ov.file, label: ov.label, mtime: st.mtimeMs };
     }
-    const cap = M.capVerdict(liveRecords().filter((r) => r.id !== opts.replacing), limits);
-    if (cap) throw namedError(cap.code, cap.error);
+    const roomLeft = () => { const cap = M.capVerdict(liveRecords().filter((r) => r.id !== opts.replacing), limits); if (cap) throw namedError(cap.code, cap.error); };
+    roomLeft();
     if (row.needsWayland) throw namedError('needs-wayland', `${row.label} needs a Wayland compositor and cannot run on a private X display`);
     if (row.browser && !row.path) throw namedError('browser-absent', row.reason || `${row.label} is not installed`); // the catalog's own verdict (browserRowFor), never a guessed binary
     if (row.office && !row.available) { const e = namedError(row.reasonCode || 'app-absent', row.reason || `${row.label} is not installed`); if (row.remedy) e.remedy = row.remedy; throw e; } // §7.9: the catalog's own verdict (officeRowFor) — the binary AND the module
@@ -824,6 +828,9 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const cwdAsked = row.cwd ? path.resolve(String(row.cwd)) : null;
     if (cwdAsked && opts && typeof opts.cwdGate === 'function') { const no = await opts.cwdGate(cwdAsked, row.id); if (no) throw storageBlocked(no); }   // r8170 (10): its storage rides to the page
     const cwd = await resolveCwd(row.cwd);
+    // Two pages press the same app at the same moment: both waited here for the disk. Judged again with no wait before the record is written, so the second is led to the first one's (row B-e5ba)
+    const meanwhile = attachTo(); if (meanwhile) return meanwhile;
+    roomLeft();
     if (row.registered || row.flatpak) log.log?.(`[apps] launch ${row.id}${row.variant ? ` (variant ${row.variant})` : ''}: ${AWD.commandLine({ exec: execPath, args: row.args, env: row.env })}`); // F4b: every launch of a home app journalled with its exact argv. B-ae8c (r12028): never its working folder (a folder a person chose; the record holds it)
     const id = opts.id || newId(); // a relaunch mints the successor's id first (the old record names it before it stops)
     // B-bfe6: a browser row gets its OWN profile dir (the app session's), its argv from the PURE model (profile flags,

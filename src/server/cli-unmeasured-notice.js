@@ -35,6 +35,8 @@
  *   · an OPEN item is PATCHED IN PLACE with the current count and names (the store's reshaping door: one save, one
  *     broadcast, the id kept — the live-card rule), never a new filing; one the AGENT resolved (nobody left out) is
  *     re-opened, the same id, when somebody is left out again on the same version.
+ *   · A MEMBER THAT IS NOT KNOWN (a sign-in folder that does not answer, or not read yet since a start) IS NOT ONE THAT IS NO LONGER LEFT OUT: while one is, the
+ *     item is neither closed nor made smaller, and the next tick asks again; the members that are known file it as ever (row B-e5ba).
  *   · the roster (every pool's members' credential files) is read at most once per RECHECK_MS per version, whatever it
  *     found the last time (9d53db09 re-read it every 60 s while nobody was held out); a measured CLI reads nothing.
  */
@@ -223,6 +225,7 @@ function create({ accounts = () => null, todos: getTodos = () => null, file = nu
     try { n = acc.cliUnmeasuredNotice(); } catch { n = null; }
     if (n && cliVersionOf(n.cli) !== v) n = null;
     let item = itemOf(todos, ledger, v);
+    if (n && n.unread) { readFor = null; const was = memory.versions[v], had = item && item.status === 'open' && was ? Number(was.count) || 0 : 0; if (!n.members.length || n.members.length < had) return null; }   // not known: no word that somebody is no longer left out
     if (!n || !Array.isArray(n.members) || !n.members.length) { for (const x of [item, ...(ledger.get(v) || [])]) if (x && x.status === 'open') resolveAgent(todos, x, t); return null; } // nobody left out for it
     const rec = memory.versions[v] || null;
     if (rec && ownerWord(rec.resolvedBy)) return null; // the owner's word is FINAL for this version (learned this tick)

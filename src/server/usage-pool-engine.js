@@ -8191,7 +8191,8 @@ function noteModelRequest(session, rec, now = Date.now()) {
   if (recordIsLate(session, rec)) return;
   session._lastRequestAt = now;
   noteTurnAsk(session, rec.message.model); // LAW 2 (P2): which model this turn asked of which account
-  session._lastRequestMember = servedMemberOf(session, { known: true }); // WHERE the cache now lives — the member that served it (round 4; the one answer, B-87fd (3) r9206)
+  const servedBy = servedMemberOf(session, { known: true });
+  if (servedBy || !linkNotKnown(session)) session._lastRequestMember = servedBy; // WHERE the cache now lives — the member that served it (round 4; the one answer, B-87fd (3) r9206); a link that is not known just now (row B-e5ba) takes the member before from nobody
   if (rec.parent_tool_use_id || rec.isSidechain) return; // a sub-agent's prefix is not the conversation's cache
   session._cacheFact = recordCacheFact(u, session._cacheFact); // what this response SAYS about the cache (amendment 1)
   session._compactedAt = null; // the new context's first request: the compaction's reset is over
@@ -8251,6 +8252,8 @@ const linkLost = (told, poolId) => linkUnsaid(told) || (told.why === 'absent' &&
  *  alone: a held Codex process or a provider bills a member the link does not name. null where the record cannot say: no stamp, never
  *  «lost» — the warm hold then ends one cache TTL after the last request, and the next request stamps again. THE LINK's READING BELOW IS
  *  FOR A TEST WORLD ONLY (an engine made without the hub's wire); the hub's wiring (server.js) is pinned, red without it */
+/** is the pool's link of this conversation one the hub does not know just now (accounts.linkWithin: null)? A pool's conversation alone; no file is asked */
+const linkNotKnown = (s) => { try { return !!(s && s._accountId) && typeof accounts.linkWithin === 'function' && accounts.linkWithin(s._accountId, s._webuiId || null) === null; } catch { return false; } };
 let _servedWireSaid = false;   // 主开发 r9244 (5): a wire that throws is said ONCE — seen at run time, not only by its pin
 function servedMemberOf(session, { shown = false, known = false } = {}) {   // `known` (row B-e5ba): asked at every answer, of memory alone
   if (shown && typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session, { shown: true }) || null; } catch { /* asked again and said below */ } }   // B-54e3 U1c: a list's ask, the link from memory

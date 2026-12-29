@@ -48,6 +48,7 @@ const folders = new Map();   // a kept folder → { what, answer }
 let open = null;   // the look that runs: { memo: Map «kind\0path» → the keeper's answer, scopes: [{ mostMs, ages, missing }] }; a decision: { memo, scopes: [], acts, again, mostMs }
 /** the disk's own words of refusal: an answer, however often it is asked. A read that was given up (a deadline) or never made is none of them */
 const DISK_SAYS = new Set(['EACCES', 'EPERM', 'EIO', 'ELOOP', 'ENOTDIR', 'EISDIR', 'EINVAL', 'ENAMETOOLONG']);
+const diskSays = (code) => DISK_SAYS.has(code);
 const byDisk = new Map();   // what → how many questions of a decision went to the disk, since the process began
 
 /** `answer` keeps what lies under `dir`; the last to say so counts. → a hand that ends it */
@@ -142,4 +143,4 @@ function decided(facts, act, { mostMs = MOST_MS } = {}) {
 /** how many questions of a decision went to the disk since the process began, by kind (a suite's, and the journal's) */
 const decidedAsks = () => Object.fromEntries(byDisk);
 
-module.exports = { known, decided, decidedAsks, keeps, running, acting, ask, miss, MOST_MS };
+module.exports = { known, decided, decidedAsks, keeps, running, acting, ask, miss, diskSays, MOST_MS };

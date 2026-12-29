@@ -99,11 +99,11 @@ async function step(folder, work, { ms = STEP_MS, first = false } = {}) {
 /** one shelf of looks, its count its own (`looks` is handed out too: WHOEVER ASKS A FILE BY A CLOCK HAS ONE LOOK OUT, 主开发 r18912, for a bound ends the wait and never the call:
  *  wrapper-files.js, terminal-cards.js, cli-model-catalog.js) → `look(file, read, { ms })`: what `read(file)` answers, or its error, or ETIMEDOUT (`pastBound`) `ms` after the
  *  look began (at once, where a read of that file is late already; `notAsked` where it was never begun). `rest`: how long a `stillOut` read counts as late */
-function looks() {
+function looks({ out = LOOKS_OUT } = {}) {
   const LOOKS = new Map();   // file → { file, go, ms, rest, answer, no }: asked, out, or late
   const lookLine = []; let looksOut = 0, looksLate = 0;
   function nextLook() {
-    while (lookLine.length && (looksLate >= LOOKS_LATE || (looksOut < LOOKS_OUT && looksOut + looksLate < LOOKS_LATE))) {
+    while (lookLine.length && (looksLate >= LOOKS_LATE || (looksOut < out && looksOut + looksLate < LOOKS_LATE))) {
       const l = lookLine.shift();
       if (looksLate >= LOOKS_LATE) { LOOKS.delete(l.file); l.no(Object.assign(pastBound(), { notAsked: true })); continue; }
       looksOut++;

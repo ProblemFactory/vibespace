@@ -89,8 +89,8 @@ async function world({ AMC = AccountManager, E = ENG, clocks = null, beats = tru
 let lines = 0;
 /** ONE ANSWER OF THE MODEL, as the hub's reader of its lines hands it on: who was asked, who holds the cache, whom its cost is noted on, and every call on a disk that stood on the loop.
  *  `out`: when its request went out (now: behind every write that was made) */
-function answer(w, s, { out = Date.now() } = {}) {
-  Object.assign(s, { _lastRequestOutAt: out, _turnAsks: {}, _lastRequestMember: null });
+function answer(w, s, { out = Date.now(), before = null } = {}) {   // `before`: the member of its last request, as an earlier answer left it
+  Object.assign(s, { _lastRequestOutAt: out, _turnAsks: {}, _lastRequestMember: before });
   const rec = { type: 'assistant', uuid: `bbbbbbbb-0000-4000-8000-${String(++lines).padStart(12, '0')}`, timestamp: new Date().toISOString(), parent_tool_use_id: null, message: { model: 'claude-fable-5', usage: { input_tokens: 12, output_tokens: 240 } } };
   let cost = null; const end = onTheLoop(w.root); let disk;
   try { quietly(() => { w.eng.noteModelRequest(s, rec); cost = w.eng.liveCostKeyFor(s); }); } finally { disk = end(); }
@@ -197,6 +197,13 @@ console.log('⑧ THE RECORD HAS NO ROW OF THE POOL');
   fs.writeFileSync(landedFile(st.file), ''); st._st.q.changed(); st._cache = null;   // behind the beat, which writes the row that is missing
   const rows = st.all().length, r = answer(w, f), own = w.am.linkWithin(w.P, 's-f');
   ok(rows === 0 && r.who === 'A' && !r.disk.some((c) => /pool-links|subs/.test(c)) && own.id === w.id.A, 'the default\'s member, from memory', { rows, r });
+  // …and past the two minutes its link is not known either: who holds the prompt's cache stays the member that was known last, for «not known» is no word that it went
+  const past = async (E) => {
+    const clocks = handClocks(), x = await world({ E, clocks }), s = x.talk('s-f'), rec = x.am.slotTransitions; await x.beat(); await rec.whenWritten(); fs.writeFileSync(landedFile(rec.file), ''); rec._st.q.changed(); rec._cache = null;
+    answer(x, s); const known = x.name(s._lastRequestMember); clocks.go(120e3 + 1); answer(x, s, { before: s._lastRequestMember }); return `${known}, ${x.name(s._lastRequestMember)}`;
+  };
+  const keeps = await past(ENG), drops = await past(MU.load(ENGF, anchored(read(ENGF), 'if (servedBy || !linkNotKnown(session)) session._lastRequestMember = servedBy;', 'session._lastRequestMember = servedBy;', 'drops-the-cache'), 'drops-the-cache'));
+  ok(keeps === 'A, A' && drops === 'A, nobody', 'who holds the prompt\'s cache stays the member known last while its link is not known (RED: a copy that writes «not known» over it)', { keeps, drops });
 }
 
 console.log('⑨ A STORE WHOSE LINKS NO BEAT READS');

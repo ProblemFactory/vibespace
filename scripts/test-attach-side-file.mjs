@@ -149,11 +149,16 @@ console.log('— ④ (c) the streaming backstop\'s sidecar facts, off the loop')
     const fsp = { ...fs.promises, access: (p) => { calls++; return away ? new Promise((res) => { out.push(res); }) : fs.promises.access(p); } }, ask = (x, boundMs) => Mod.readSidecarFacts(BUF, x, SOCK, { boundMs, procDir: proc, fsp });
     const said = await Promise.all(ids.map((x) => ask(x, 20))), one = calls; for (let k = 0; k < 3; k++) said.push(...await Promise.all(ids.map((x) => ask(x, 20))));
     let quick = null; const long = ask(ids[0], 600000).then((x) => { quick = x === null; }); await Promise.race([long, sleep(300)]);
-    const held = calls, soon = quick; away = false; out.forEach((go) => go()); await sleep(50);
-    const now = await Promise.all(ids.map((x) => ask(x, 5000)));
+    const held = calls, soon = quick; away = false; out.forEach((go) => go());
+    const now = await Promise.all(ids.map(async (x) => { for (const till = Date.now() + 10000; ;) { const v = await ask(x, 5000); if (v || Date.now() > till) return v; await sleep(5); } }));   // a look that is still late answers null at once: asked until it is home
     return { none: said.every((x) => x === null), one, held, soon, now: now.filter((x) => x && x.streaming === true).length };
   };
-  const al = await asks(WF), alRed = await asks(mutantCopies('attach-side-one-look', REPO).load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), "const lookSide = require('./browser-env-line.js').looks();", 'const lookSide = (file, look) => look();', 'one look'), 'one-look'));
+  // …and its folder is only slow: four conversations are looked at beside one another, so a reload that attaches many at once has them inside each one's bound
+  const beside = async (Mod) => { const out = [], ids = [1, 2, 3, 4, 5, 6].map((i) => `w-slow-${i}`); ids.forEach((x) => putSide(x)); const fsp = { ...fs.promises, access: (p) => new Promise((res) => { out.push(() => res(fs.promises.access(p))); }) };
+    const all = Promise.all(ids.map((x) => Mod.readSidecarFacts(BUF, x, SOCK, { boundMs: 60000, procDir: proc, fsp }))); await sleep(5); const at = out.length; let done = false; all.then(() => { done = true; }); while (!done) { out.splice(0).forEach((go) => go()); await sleep(1); } return `${at} at once, ${(await all).filter((x) => x && x.streaming === true).length} read`; };
+  const four = await beside(mutantCopies('attach-side-four', REPO).load('src/server/wrapper-files.js', read('src/server/wrapper-files.js'), 'four', { same: true })), two = await beside(mutantCopies('attach-side-two', REPO).load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), '.looks({ out: 4 });', '.looks();', 'two places'), 'two'));
+  ok(four === '4 at once, 6 read' && two === '2 at once, 6 read', 'a slow folder, six conversations asked at one moment: four looks out beside one another, and all six are read (RED: the shelf\'s two places of its own)', { four, two });
+  const al = await asks(WF), alRed = await asks(mutantCopies('attach-side-one-look', REPO).load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), "const lookSide = require('./browser-env-line.js').looks({ out: 4 });", 'const lookSide = (file, look) => look();', 'one look'), 'one-look'));
   ok(al.none && al.held === 4 && al.soon === true && al.now === 6, `a data folder that gives no answer, six conversations asked by a clock: ${al.held} calls stand there however often it asks, a late one is answered at once, and once the folder answers all six are read`, al);
   ok(alRed.held === 25 && alRed.soon === null, `RED (the bound ends the wait alone): ${alRed.held} calls stand there after five rounds, one more at each ask`, alRed);
   const WS = read('src/ws-handler.js'), a = WS.indexOf('sidecarFacts = await require(\'./server/wrapper-files.js\').readSidecarFacts(BUFFERS_DIR, data.sessionId'), b = WS.indexOf('const left = activeSessions.get(data.sessionId) !== s0');

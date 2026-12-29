@@ -56,7 +56,7 @@ for (const name of SYNC) {
 const countSync = (fn) => { const n0 = syncAsks.n; const t = process.hrtime.bigint(); const out = fn(); return { asks: syncAsks.n - n0, ms: Number(process.hrtime.bigint() - t) / 1e6, out }; };
 
 // ── the FILE DOOR's stand-in: SafeFs's contract, each ask held STALL_MS (a placed stall); `dead` = every ask ends at its deadline ──
-const door = { asks: 0, byOp: new Map(), dead: false, holdMs: STALL_MS, deadUnder: new Set(), slowUnder: new Map(), instant: false, inFlight: 0, maxInFlight: 0, textBy: new Map(), watch: null, watchIn: 0, watchMax: 0 };
+const door = { says: null, asks: 0, byOp: new Map(), dead: false, holdMs: STALL_MS, deadUnder: new Set(), slowUnder: new Map(), instant: false, inFlight: 0, maxInFlight: 0, textBy: new Map(), watch: null, watchIn: 0, watchMax: 0 };
 const under2 = (p, set) => [...set].some((d) => p === d || p.startsWith(d + path.sep));
 // `instant`: the answer is taken AT THE CALL (a worker that runs before the caller's next synchronous write), then held
 const snapOf = (op, p) => { try { if (op === 'stat') { const st = ORIG.statSync(p); return { ok: true, v: { isFile: st.isFile(), isDirectory: st.isDirectory(), size: st.size, mtimeMs: st.mtimeMs } }; } if (op === 'readText') { const content = ORIG.readFileSync(p, 'utf-8'); return { ok: true, v: { content, size: Buffer.byteLength(content) } }; } if (op === 'realpath') return { ok: true, v: { path: ORIG.realpathSync(p) } }; } catch (e) { return { ok: false, e }; } return null; };
@@ -70,6 +70,7 @@ door.call = async (op, payload = {}, opts = {}) => {
   try {
     const slow = [...door.slowUnder].find(([d]) => p === d || p.startsWith(d + path.sep));
     await sleep(door.holdMs + (slow ? slow[1] : 0));
+    const word = door.says && door.says(p); if (word) throw word;   // a refusal a leg puts into its mouth
     if (door.dead || under2(p, door.deadUnder)) throw Object.assign(new Error(`safe-fs: ${op} timed out after ${opts.timeoutMs || 0} ms`), { safeFsTimeout: true, code: 'ETIMEDOUT' });
     if (snap) { if (!snap.ok) throw snap.e; return snap.v; }
     if (op === 'stat') { const st = await fs.promises.stat(p); return { isFile: st.isFile(), isDirectory: st.isDirectory(), size: st.size, mtimeMs: st.mtimeMs }; }
@@ -475,25 +476,37 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
   const CB = amL.createCodexSubscription({ name: 'Cx B' }).id; cxSign(CB, 'cb@example.test');
   for (const id of [LA, LB, CA, CB]) amL.displayRefresh(id);
   await amL.displaySettled();
-  let mClaude = emailOf(81), mCodex = 'ca@example.test';
-  amL.machineLogin = amL.subscriptionStatus = () => ({ loggedIn: true, email: mClaude });
-  amL.codexGlobalStatus = () => ({ loggedIn: true, email: mCodex });
+  // row B-e5ba: the machine's own sign-ins are its files in the home, read by the product's own road, so what a leg signs in there is what the next ask must name
+  const mine = [path.join(HOME, '.claude', '.credentials.json'), path.join(HOME, '.claude.json'), path.join(HOME, '.codex', 'auth.json')], signedInAs = (claude, codex) => { for (const f of mine) fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(mine[0], JSON.stringify({ claudeAiOauth: { accessToken: ACCESS } })); fs.writeFileSync(mine[1], JSON.stringify({ oauthAccount: { emailAddress: claude } }));
+    fs.writeFileSync(mine[2], JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: ACCESS, id_token: `${b64u({ alg: 'none' })}.${b64u({ email: codex })}.sig` } })); };
+  signedInAs(emailOf(81), 'ca@example.test');
   const uroutes = {};
   const cacheL = path.join(LD, 'data', 'usage-cache'); fs.mkdirSync(cacheL, { recursive: true });
-  await quiet(async () => setupUsage({ app: { get: (p, h) => { uroutes['GET ' + p] = h; }, post: (p, h) => { uroutes['POST ' + p] = h; }, put() { }, delete() { }, use() { }, locals: {} }, accounts: amL, hosts: null, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), USAGE_CACHE_FILE: path.join(LD, 'data', 'usage-cache.json'), USAGE_CACHE_DIR: cacheL, CODEX_SESSIONS_DIR: path.join(LD, 'codex-sessions'), META_DIR: path.join(LD, 'data', 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(LD, 'data', 'session-buffers'), probeUsageForAccountKey: async () => false, onMemberReadingFresh: () => ({}), CLAUDE_CMD: '/nonexistent/claude' }));
-  const usageNow = () => quiet(() => new Promise((resolve) => uroutes['GET /api/usage']({ headers: {}, query: {} }, { json: resolve, status() { return this; } })));
+  const usageOver = (setup, routes) => quiet(async () => setup({ app: { get: (p, h) => { routes['GET ' + p] = h; }, post: (p, h) => { routes['POST ' + p] = h; }, put() { }, delete() { }, use() { }, locals: {} }, accounts: amL, hosts: null, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), USAGE_CACHE_FILE: path.join(LD, 'data', 'usage-cache.json'), USAGE_CACHE_DIR: cacheL, CODEX_SESSIONS_DIR: path.join(LD, 'codex-sessions'), META_DIR: path.join(LD, 'data', 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(LD, 'data', 'session-buffers'), probeUsageForAccountKey: async () => false, onMemberReadingFresh: () => ({}), CLAUDE_CMD: '/nonexistent/claude' }));
+  await usageOver(setupUsage, uroutes);
+  const usageNow = (routes = uroutes) => quiet(() => new Promise((resolve) => routes['GET /api/usage']({ headers: {}, query: {} }, { json: resolve, status() { return this; } })));
   await amL.signinFactsSettled();
   let u = await usageNow();
   ck('(c) decided: the machine logins link the named rows (claude A, codex A)', u.globalLogin.accountId === LA && u.codexGlobalLogin.accountId === CA, JSON.stringify({ c: u.globalLogin.accountId, x: u.codexGlobalLogin.accountId }));
+  // row B-e5ba: another account signs in there between two asks. RED: a copy whose ask does not read the home first
+  const links = (x) => `${amL.get(x.globalLogin.accountId)?.name || 'nobody'}, ${amL.get(x.codexGlobalLogin.accountId)?.name || 'nobody'}`, RT = 'src/usage-routes.js', blind = {};
+  await usageOver(mutantCopies('acctusage', REPO).load(RT, anchored(fs.readFileSync(path.join(REPO, RT), 'utf8'), "  await machineLoginSeen();   // before the folder's reply: its landing runs the ingestion\n", '', 'asks-no-home'), 'asks-no-home').setupUsage, blind);
+  await usageNow(blind); await amL.machineLoginNow(); await amL.codexLoginNow(); signedInAs(emailOf(82), 'cb@example.test');   // (behind every look that was still out)
+  const unasked = links(await usageNow(blind)), asksBefore = syncAsks.n; syncAsks.also = HOME; const next = links(await usageNow()), onThread = syncAsks.n - asksBefore; syncAsks.also = null;
+  ck('(c) another account signs in to the machine\'s own programs between two asks for the usage: the next one names it, both harnesses', next === 'Link B, Cx B', next);
+  ck('(c) …and no file of the home was asked on the thread for it', onThread === 0, String(onThread));
+  ck('(c) RED (a copy whose ask does not read the home first): it still names the one before', unasked === 'Link A, Cx A', unasked);
+  signedInAs(emailOf(81), 'ca@example.test'); await usageNow();
   door.deadUnder.add(amL.subDir(LB)); door.deadUnder.add(amL.codexSubDir(CB));
   await amL.signinFactsSettled([LB, CB], { withinMs: 0 });
-  mClaude = 'someone-new@example.test'; mCodex = 'cx-new@example.test';
+  signedInAs('someone-new@example.test', 'cx-new@example.test');
   u = await usageNow();
   ck('(c) a machine login signed in as ANOTHER identity while a row cannot be read: undecided — the old link is NOT kept (both harnesses)', u.globalLogin.accountId === null && u.codexGlobalLogin.accountId === null, JSON.stringify({ c: u.globalLogin, x: u.codexGlobalLogin }));
-  mClaude = emailOf(81); mCodex = 'ca@example.test';
+  signedInAs(emailOf(81), 'ca@example.test');
   u = await usageNow();
   ck('(c) the same address again (a row still unreadable): the match among the rows read decides — A again', u.globalLogin.accountId === LA && u.codexGlobalLogin.accountId === CA, JSON.stringify({ c: u.globalLogin.accountId, x: u.codexGlobalLogin.accountId }));
-  door.deadUnder.clear();
+  door.deadUnder.clear(); for (const f of mine) fs.rmSync(f, { force: true });
   // (c) …AN UNDECIDED PASS MERGES NOTHING, by behaviour (主开发 r1574 (3)): a KEPT link (its address the machine login's present one)
   // on a pass that cannot decide writes NO other account's cache file on either harness; the same files on a DECIDED pass are
   // merged (the leg's control — the merge is there to be seen)
@@ -680,6 +693,18 @@ console.log('\n⑩ GET /api/accounts — the rows, the machine\'s own sign-in an
   await am.displaySettled(); const still = await asked(am, { mostMs: 5000 }); ck('…and so it does once the read has ended without an answer', still.n === 0 && still.out.subscription.email === emailOf(301), JSON.stringify(still.out.subscription));
   const none = await asked(fresh.am, { mostMs: 20 }); ck('…one that never answered: nobody is signed in, as for a file that cannot be read, and the thread asks nothing', none.n === 0 && none.out.subscription.loggedIn === false && none.out.cliKey.present === false, JSON.stringify(none.out.subscription));
   await am.displaySettled(); await fresh.am.displaySettled(); door.deadUnder.delete(HOME); door.holdMs = hold;
+  // THE FILE DOOR'S OWN WORDS (src/safe-fs.js): it says «not in time» once a path; asked again the path is refused by name, at once; a read that waited behind another's hung call ends with a word that has no code.
+  // None of them is a word about a sign-in: what was known last stands, in the answer and for the pass that links it, and no file is asked on the thread. The disk's own refusal is one
+  const SF = require(path.join(REPO, 'src/safe-fs.js')), inHome = (p) => p === HOME || p.startsWith(HOME + path.sep), coded = (code) => Object.assign(new Error('the disk said it'), { code });
+  const WORDS = [['not in time', () => Object.assign(new Error('safe-fs: stat timed out'), { safeFsTimeout: true, code: 'ETIMEDOUT' })], ['not asked again for now', () => SF.pathHungRefusal(login, 30000)], ['still being tried', () => SF.pathTryingRefusal(login)],
+    ['no worker', () => SF.noWorkerRefusal('files')], ['every worker busy', () => SF.noIdleRefusal('files')], ['its worker was ended', () => new Error('storage worker restarted')], ['the drive is known to be away', () => coded('storage-blocked')]];
+  const words = async (o) => { const out = {}; for (const [k, make] of WORDS) { door.says = (p) => (inHome(p) ? make() : null); const x = await asked(o.am); await o.am.codexLoginNow(); const l = await wide(() => [o.am.machineLogin(), o.am.codexGlobalStatus()]); out[k] = `${x.out.subscription.email} ${l.out[0].email} ${x.n + l.n}`; } door.says = null; return out; };
+  await asked(am); await am.codexLoginNow(); const kept = await words(w), LAST = `${emailOf(301)} ${emailOf(301)} 0`;
+  ck(`a home that does not answer, in each of the ${WORDS.length} words the file door has for it: what was known last, and no file on the thread`, WORDS.every(([k]) => kept[k] === LAST), JSON.stringify(kept));
+  await words(fresh); const silent = await wide(() => [fresh.am.machineLogin(), fresh.am.codexGlobalStatus()]);
+  ck('…one that was asked and never once answered: nobody is signed in, and the thread does not ask it instead', silent.n === 0 && silent.out.every((x) => x.loggedIn === false), JSON.stringify(silent));
+  door.says = (p) => (inHome(p) ? coded('EACCES') : null); const shut = await asked(am), shutIn = await wide(() => am.machineLogin()); door.says = null;
+  ck('…and the disk\'s own refusal is an answer: nobody, as for a read on the thread', shut.out.subscription.loggedIn === false && shutIn.out.loggedIn === false && shut.n + shutIn.n === 0, JSON.stringify([shut.out.subscription, shutIn]));
   const again = await asked(am); fs.rmSync(login); const gone = await asked(am); ck('it answers again, and a sign-in that is gone is gone', again.out.subscription.loggedIn === true && gone.out.subscription.loggedIn === false && gone.out.subscription.email === null, JSON.stringify([again.out.subscription, gone.out.subscription]));
   const start = new AccountManager({ dataDir: w.D, safeFs: door }), cold = accountsAnswer({ accounts: start, machine: { subscription: {}, cliKey: {} } });
   ck('at a start a folder not read yet has no verdict, never «signed in nowhere»', ids.every((id) => !(id in cold.verdicts)) && cold.accounts.length === 4, JSON.stringify(cold.verdicts));
@@ -690,7 +715,17 @@ console.log('\n⑩ GET /api/accounts — the rows, the machine\'s own sign-in an
   ck('…and one that takes «not known» for an answer', r2.ids.some((id) => cold2.verdicts[id] && cold2.verdicts[id].usable === false), JSON.stringify(cold2.verdicts));
   homeOf(302); const r3 = await red("{ after: this._display.clock(), keep: () => null, urgent: true });\n    await Promise.race(", "{ after: 0, keep: () => null, urgent: true });\n    if (!this._machineLogin) await Promise.race(", 'answers-from-before'); await asked(r3.am); homeOf(303); const x3 = await asked(r3.am);
   ck('…and one that answers with what it knew before the ask', x3.out.subscription.email === emailOf(302), JSON.stringify(x3.out.subscription));
-  for (const o of [w, fresh, r1, r2, r3]) { await o.am.displaySettled(); o.am.close(); } start.close();
+  homeOf(304); const r4 = await red("return said || (PICTURE.diskSays(d.reason) ? null : had || null);", "return said || (d.reason === 'timeout' ? had || null : null);", 'forgets-at-any-word'); await asked(r4.am); const x4 = await words(r4);
+  ck('…and one that keeps it at «not in time» alone, as it was', x4['not in time'].startsWith(emailOf(304)) && x4['not asked again for now'].startsWith('null') && x4['its worker was ended'].startsWith('null'), JSON.stringify(x4));
+  // THE MINUTE'S NOTICE, EACH MEMBER BY ITSELF: one whose folder does not answer takes nobody else off it, and is itself as it was said before
+  const held = async (AM) => { const m = await world(AM), on = (id) => { m.am._unplaceableWhy = (be, mid) => { m.am._readAuthFor('claude', mid); return mid === id || id === 'all' ? { code: 'cli-unmeasured' } : null; }; }, names = () => { const told = {}, r = m.am.cliUnmeasuredMembers({ shown: true, told }); return `${r.map((x) => x.name).join('+') || 'nobody'}, ${told.unread || 0} not known`; };
+    const out = []; on('all'); const f = m.am.subDir(m.ids[1]); door.says = (p) => (p.startsWith(f + path.sep) || p === f ? SF.pathHungRefusal(f, 30000) : null);
+    m.am.displayRefresh(m.ids[1]); await m.am.displaySettled(); out.push(names()); door.says = null; m.am.displayRefresh(m.ids[1]); await m.am.displaySettled(); out.push(names());
+    door.says = (p) => (p.startsWith(f + path.sep) || p === f ? SF.pathHungRefusal(f, 30000) : null); m.am.displayRefresh(m.ids[1]); await m.am.displaySettled(); out.push(names()); door.says = null; m.am.displayRefresh(m.ids[1]); await m.am.displaySettled(); on('none'); out.push(names()); return { out, m }; };
+  const h1 = await held(AccountManager), h2 = await held(MP.load(F, anchored(S, "return this._unmeasuredShown = [...(look.value || []).filter((m) => !unread.has(m.id)), ...(this._unmeasuredShown || []).filter((m) => unread.has(m.id))];", "if (!unread.size) this._unmeasuredShown = look.value; return this._unmeasuredShown || [];", 'one-empties-all'), 'one-empties-all').AccountManager);
+  ck('a member whose folder does not answer: the other one is named at once, itself where it was named before, and it is counted as not known', JSON.stringify(h1.out) === JSON.stringify(['Page 0, 1 not known', 'Page 0+Page 1, 0 not known', 'Page 0+Page 1, 1 not known', 'nobody, 0 not known']), JSON.stringify(h1.out));
+  ck('RED (a copy where one that is not known keeps the whole answer before): nobody is named', h2.out[0] === 'nobody, 1 not known', JSON.stringify(h2.out));
+  for (const o of [w, fresh, r1, r2, r3, r4, h1.m, h2.m]) { await o.am.displaySettled(); o.am.close(); } start.close();
 }
 
 // ── ⑥ the census ─────────────────────────────────────────────────────────────────────────────────────────────────────

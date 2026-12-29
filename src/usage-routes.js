@@ -611,9 +611,9 @@ usageFolder.onReply(() => ingestPassiveUsage());   // ONE CLOCK (B-360d U3): eve
 // runs the ingestion: the ONE 30-s clock of the usage folder (src/usage-cache-folder.js)
 // r1976 (c): while the folder is HELD (its read failed or has not replied) no reply comes — the pass runs the ingestion over the KEPT
 // reply itself, so its memory-only work goes on (removed accounts dropped, the machine login's link decided again on confirmed facts)
-/** row B-e5ba: the machine's own sign-in, two files of the person's home, read beside the loop before a pass that links it to a named account (they were read on the thread, every 30 s and at
- *  every GET /api/usage); bounded: a home that does not answer leaves what was known last */
-const machineLoginSeen = () => (typeof accounts.machineLoginNow === 'function' ? accounts.machineLoginNow().catch(() => null) : Promise.resolve(null));
+/** row B-e5ba: the machine's own sign-ins, Claude's two files and Codex's one, in the person's home, read beside the loop before a pass that links them to a named account (they were read on the
+ *  thread, every 30 s and at every GET /api/usage); bounded: a home that does not answer leaves what was known last */
+const machineLoginSeen = () => Promise.all(['machineLoginNow', 'codexLoginNow'].map((k) => (typeof accounts[k] === 'function' ? accounts[k]().catch(() => null) : null)));
 const ingestConfirmed = () => Promise.all([accounts.signinFactsSettled().catch(() => null), machineLoginSeen()]).then(() => { try { usageFolder.tick(); if (usageFolder.state().held) ingestPassiveUsage(); } catch { } });
 ingestConfirmed();
 setInterval(ingestConfirmed, 30000); // the folder read off the loop — no network

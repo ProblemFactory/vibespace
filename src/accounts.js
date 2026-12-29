@@ -1599,7 +1599,17 @@ class AccountManager {
   readCodexSubAuth(id) { return this._credsOf('codex').parseAuth(this.codexSubDir(id)); }
   // The machine's OWN codex login (~/.codex/auth.json) — the codex counterpart
   // of subscriptionStatus(); identity feeds the codex global↔named-account link.
-  codexGlobalStatus() { return this._parseCodexAuthFile(path.join(this._codexSharedHome(), 'auth.json')); }
+  // Asked by the pass that links it, every 30 s and at every GET /api/usage: read beside the loop before it (codexLoginNow), as machineLogin's is (row B-e5ba); nobody asked yet: on the thread, once, at a start
+  codexGlobalStatus() {
+    if (this._codexLogin === undefined) this._codexLogin = this._parseCodexAuthFile(this._codexHomeFile());
+    return { ...(this._codexLogin || { loggedIn: false }) };
+  }
+  _codexHomeFile() { return path.join(this._codexSharedHome(), 'auth.json'); }
+  async codexLoginNow({ mostMs = 1000 } = {}) {
+    const file = this._codexHomeFile(), d = await this._homeSeen([file], (rd) => this._credsOf('codex').parseAuthFile(file, rd), mostMs);
+    this._codexLogin = this._homeKnown(d, d.state === 'read' ? d.auth : null, this._codexLogin);
+    return this.codexGlobalStatus();
+  }
 
   finalizeCodexSubscription(id) {
     const a = this.get(id);
@@ -3278,9 +3288,13 @@ class AccountManager {
   }
   /** The members some pool LISTS that the hub's CLI keeps out because it was never measured with their token file
    *  (R1's For-you item, oat-file-sync) → [{id, name}], each once. `shown` (row B-e5ba): for the notice, asked every minute with nobody at a page: over what the hub keeps
-   *  of the sign-ins, however old, and where one of them is not known the answer before stands. Who DECIDES by it (the check of a new build) asks the files */
-  cliUnmeasuredMembers({ shown = false } = {}) {
-    if (shown) { const look = PICTURE.known(() => this.cliUnmeasuredMembers(), { mostMs: Infinity }); if (!look.missing.length) this._unmeasuredShown = look.value; return this._unmeasuredShown || []; }
+   *  of the sign-ins, however old, each member by itself: of one that is not known the answer before stands, and `told.unread` counts them. Who DECIDES by it (the check of a new build) asks the files */
+  cliUnmeasuredMembers({ shown = false, told = null } = {}) {
+    if (shown) {
+      const look = PICTURE.known(() => this.cliUnmeasuredMembers(), { mostMs: Infinity }), unread = new Set(look.missing.filter((m) => !PICTURE.diskSays(m.code)).map((m) => m.key));   // (a folder the disk refuses by its own word is an answer)
+      if (told) told.unread = unread.size;
+      return this._unmeasuredShown = [...(look.value || []).filter((m) => !unread.has(m.id)), ...(this._unmeasuredShown || []).filter((m) => unread.has(m.id))];
+    }
     const out = new Map();
     for (const p of this._state.accounts) {
       if (this._acctType(p) !== 'pooled') continue;
@@ -3290,7 +3304,7 @@ class AccountManager {
   }
   /** R1's For-you item for the hub's CLI right now (oat-file-sync files it — that module requires nothing, so the words
    *  come from here): null when the CLI is measured / unknown or no pool member is out for it; else {cli, members, prefix,
-   *  item} (PURE src/cli-caps.js cliUnmeasuredItem / cliUnmeasuredPrefix). */
+   *  item} (PURE src/cli-caps.js cliUnmeasuredItem / cliUnmeasuredPrefix); `unread`: how many more are not known just now. */
   cliUnmeasuredNotice() {
     const c = this.oatFileCaps();
     if (!c.known || c.ok || !c.cli || c.cli === 'unparsed') return null;
@@ -3298,9 +3312,9 @@ class AccountManager {
     // item only once it runs late, fails, cannot run or was stopped (each with what differed and the «check again» press)
     const lf = localFacetOf(c).local;
     if (lf && lf.state === 'checking' && !lf.late) return null;
-    const members = this.cliUnmeasuredMembers({ shown: true });
-    if (!members.length) return null;
-    return { cli: c.cli, members, prefix: cliCaps.cliUnmeasuredPrefix(c.cli), state: lf ? lf.state + (lf.late ? ':late' : '') : 'none', item: cliCaps.cliUnmeasuredItem({ cli: c.cli, names: members.map((m) => m.name), local: lf }) };
+    const told = {}, members = this.cliUnmeasuredMembers({ shown: true, told });
+    if (!members.length) return told.unread ? { cli: c.cli, members, unread: told.unread } : null;
+    return { cli: c.cli, members, unread: told.unread, prefix: cliCaps.cliUnmeasuredPrefix(c.cli), state: lf ? lf.state + (lf.late ? ':late' : '') : 'none', item: cliCaps.cliUnmeasuredItem({ cli: c.cli, names: members.map((m) => m.name), local: lf }) };
   }
   /** WHY a NEW placement may not land on member `id` — null exactly when _placeable says true (test-account-pool pins the
    *  two as one answer over every shape); else { code, cli?, file?, reason? }:
@@ -4746,16 +4760,25 @@ class AccountManager {
    *  whether somebody is signed in, who, and the key's tail. A home that does not answer holds an answer `mostMs` at the most, which then says what was known last (never
    *  read yet: signed out, as for a file that cannot be read) */
   async machineLoginNow({ mostMs = 1000 } = {}) {
-    const files = homeFiles(), at = path.dirname(files[0]); let t = null;
-    const read = this._display.refresh(at, files, (rd) => ({ signIn: signInOf((p) => rd.json(p)), cliKey: keyOf((p) => rd.json(p)) }), { after: this._display.clock(), keep: () => null, urgent: true });
-    await Promise.race([read.catch(() => { }), new Promise((r) => { t = setTimeout(r, mostMs); })]); clearTimeout(t);
-    const d = this._display.get(at), had = this._machineLogin || null;
-    if (d.state === 'read' && d.auth && d.auth.signIn) this._machineLogin = { signIn: d.auth.signIn, cliKey: d.auth.cliKey || (had && had.cliKey) };   // (a torn file is no sight of a key)
-    else if (d.state === 'unreadable' && d.reason !== 'timeout') this._machineLogin = null;   // the disk's own word: as the read on the thread answers it
+    const d = await this._homeSeen(homeFiles(), (rd) => ({ signIn: signInOf((p) => rd.json(p)), cliKey: keyOf((p) => rd.json(p)) }), mostMs), had = this._machineLogin;
+    this._machineLogin = this._homeKnown(d, d.state === 'read' && d.auth && d.auth.signIn ? { signIn: d.auth.signIn, cliKey: d.auth.cliKey || (had && had.cliKey) } : null, had);   // (a torn file is no sight of a key)
     return { subscription: this.machineLogin({ orNobody: true }), cliKey: this._cliKeyShown(this._machineLogin && this._machineLogin.cliKey) };
   }
-  /** …the sign-in as that last said it, in one step; nobody asked yet: read on the thread, as at a start */
-  machineLogin({ orNobody = false } = {}) { return this._machineLogin ? { ...this._machineLogin.signIn } : orNobody ? { loggedIn: false, email: null, org: null } : this.subscriptionStatus(); }
+  /** …the sign-in as that last said it, in one step; nobody asked yet: read on the thread, once, at a start, and kept: a first look beside the loop that is late takes nothing from it */
+  machineLogin({ orNobody = false } = {}) {
+    if (this._machineLogin === undefined && !orNobody) this._machineLogin = { signIn: this.subscriptionStatus() };
+    return this._machineLogin ? { ...this._machineLogin.signIn } : { loggedIn: false, email: null, org: null };
+  }
+  /** …one look at files of the person's home, all in one folder's keeping, `mostMs` at the most → what its keeper then knows of them */
+  async _homeSeen(files, parse, mostMs) {
+    const at = path.dirname(files[0]); let t = null;
+    const read = this._display.refresh(at, files, parse, { after: this._display.clock(), keep: () => null, urgent: true });
+    await Promise.race([read.catch(() => { }), new Promise((r) => { t = setTimeout(r, mostMs); })]); clearTimeout(t);
+    return this._display.get(at);
+  }
+  /** …and what is known after it: what the files said; null (nobody) where the disk refused by its own word, as a read on the thread answers it, or where nothing was ever known; else what was
+   *  known last. A home that did not answer in time, a path the file door does not ask again for now, a door without a worker: none of them is a word about a sign-in */
+  _homeKnown(d, said, had) { return said || (PICTURE.diskSays(d.reason) ? null : had || null); }
 
   /** WHICH ACCOUNTS CAN START HERE, as the list says it beside its rows (row B-e5ba): the same verdict a start asks for, over what the hub keeps of the links and the sign-in
    *  folders, however old, for the row beside it says its age. What is not known has no verdict. No file is asked: each ask read every account's sign-in on the thread */

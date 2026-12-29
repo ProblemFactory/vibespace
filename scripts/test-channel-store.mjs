@@ -1455,8 +1455,8 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
   const QUIET = ['      if (prev !== undefined && prev === f) continue;', '      void 0;'];   // B-360d unit 1: the journal's compare — the first wall a quiet pass meets
   const CLOSE = ['    flush({ stop: true });\n    stampsFlush();\n', '    flush({ stop: true });\n'];   // row B-f37d A1 (主开发 r6728): the stop's index write is flush({stop:true}) now (the journal first; no whole serialization)
   // channel-store-off-loop (.407 cure): THE ORDER LAW kept, its carrier changed — a healed stamp reaches the disk in the
-  // JOURNAL (one synchronous append on the main thread, at the heal), before the index that no longer holds it is handed
-  // to the writer's thread (was: the side file written first, inline). The control cuts that append.
+  // JOURNAL. Since row B-e5ba both are the store writer's, and the product hands the journal's line over first; that it is ON THE DISK before the
+  // index is what `stamps.written()` waits for, here. A kill between the two may lose the healed stamps: they read as «never polled». The control cuts that line.
   const OWED = ['    if (took.length) noteLines(took);', '    if (took.length && false) noteLines(took);'];
   const LOADHEAL = ['if (healRow(k, conv[k])) healCount++; ', ''];   // r12339: the load's heal is healKeys' body (the open's, and the stepped read's landing's)
   const PRUNE = ['    if (!hasOwn(conv, k)) { stampMap.delete(k); return null; }\n', ''];   // B-360d: ONE helper for the sliced and the whole road
@@ -1560,8 +1560,8 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
   const kr = await killRun(cutFile('qk-noreplay', REPLAY), 'c-noreplay');
   ok(kr.exact === 0, `⑭ CONTROL: the journal written but not replayed at the start — ${kr.exact} of 40 read back — red`, JSON.stringify(kr));
 
-  // a legacy row (an index written before this lane) is read, said, and healed — its stamps reach the disk BEFORE the index
-  // that drops them: the JOURNAL holds every one (one append at the load), then the index is written without them
+  // a legacy row (an index written before this lane) is read, said, and healed: its stamps are in the JOURNAL (one line-up at the load, waited for
+  // by `stamps.written()`), and the index is written without them
   const legacyRun = async (M, tag, { kill = false } = {}) => {
     const dir = path.join(ROOT, `ql-${tag}`); fs.mkdirSync(dir, { recursive: true });
     const legacy = { v: 1, updatedAt: T, conversations: {} };
@@ -1583,7 +1583,7 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
     return r;
   };
   const lh = await legacyRun(S, 'head', { kill: true });
-  ok(lh.read === T - 7000 && gateOf(lh.said) && gateOf(lh.stripped) && gateOf(lh.journalFirst) && lh.after === T - 7000 && lh.walk === T - 299000 - 5, '⑭ a legacy row is read (through stamps.lane()), said once, and healed: its first index write carries no stamp and the journal holds all 300 healed stamps BEFORE it — a process killed right after that write keeps every stamp', JSON.stringify(lh));
+  ok(lh.read === T - 7000 && gateOf(lh.said) && gateOf(lh.stripped) && gateOf(lh.journalFirst) && lh.after === T - 7000 && lh.walk === T - 299000 - 5, '⑭ a legacy row is read (through stamps.lane()), said once, and healed: its first index write carries no stamp, and the journal, once it has said that it is written, holds all 300 healed stamps', JSON.stringify(lh));
   const lc = await legacyRun(cut('ql-noowed', OWED), 'c-noowed', { kill: true });
   ok(gateOf(lc.stripped) && !lc.after, `⑭ CONTROL: the heal not journaled — the index written without the stamps, killed right after it, the legacy stamps are gone (lastPollAt ${lc.after}) — red`);
   const lc2 = await legacyRun(cut('ql-noheal', HEAL, LOADHEAL), 'c-noheal');

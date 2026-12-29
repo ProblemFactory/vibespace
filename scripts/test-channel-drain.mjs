@@ -1131,8 +1131,8 @@ console.log('②b THE PACE (rule 18): the owner\'s 873-conversation first ingest
 // The stamps live in a side file — the COMPACTION of their journal (B-360d: written when the journal passes its bound and at
 // close) — and every set is appended to that journal (poll-stamps.log, replayed at the start); a set whose journal line could
 // not be written asks the compaction at once (src/channel-store.js STAMPS_FAIL_BEHIND_MS: the writer's longest paced gap). A row is due at
-// `lastPollAt + cadence`, so a restart re-polls exactly what was lost: nothing after a clean stop or a kill -9 (the
-// journal), the rows whose due time fell inside the lost interval when the journal could not be written (said), every
+// `lastPollAt + cadence`, so a restart re-polls exactly what was lost: nothing after a clean stop, or a kill -9 behind the journal's landing (row
+// B-e5ba: the store writer's; a line still on its way to it is lost with the process), the rows whose due time fell inside the lost interval when the journal could not be written (said), every
 // row when the file is gone — and that last one is the first ingest's shape, paced (rule 18) and inside the minute (rule 9).
 console.log('②c design 011 lane 2: a restart re-polls only what the side file lost — paced, inside the budget');
 {

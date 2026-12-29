@@ -14,6 +14,8 @@
 //      has no quickExit and no notice, and its window closes ('exited').
 //   ② the card's press (`ifRunning: 'attach'`) on a running app answers the RUNNING record (`attached: true`): no second
 //      record, no second process; a document launch / an unknown ifRunning are not attached / refused by name.
+//   ②b two pages press the same app at the same moment: both wait for the disk, one record, one program, the second led to the
+//      first one's; two different apps under the ceiling's last place: one is refused by its name. RED: judged once, in a copy.
 //   ③ who started it: `launchedBy` rides the record (an agent session's name; the person).
 //   ④ DEFECT #0: an INSTALLED browser (an app row whose exec is google-chrome-stable, category browser) is served with
 //      browser 'chromium' (browserBy 'exec') + runsTwice, and its launch argv carries --user-data-dir=<the session's own
@@ -367,6 +369,23 @@ await leg('⑨', async () => {
   ok(gateOf(roadPinned(DSRC, 'launchRemoteApp', 'opening a RemoteApp')) && verdictOf(roadPinned(DSRC, 'launchDisplay', "starting a browser\\'s display")), '⑨ the RemoteApp and the browser display roads each land their record — committed as a person\'s act, urgent (主开发 r5776) —, and test its state, BEFORE their bring-up (pinned)');
   const RA_A = "    if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening a RemoteApp');\n", BD_A = "    if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'starting a browser\\'s display');\n";
   ok(!roadPinned(anchored(DSRC, RA_A, '', 'alo-ra-cut'), 'launchRemoteApp', 'opening a RemoteApp') && !roadPinned(anchored(DSRC, BD_A, '', 'alo-bd-cut'), 'launchDisplay', "starting a browser\\'s display"), 'CONTROL (each road\'s line cut, in a copy of the text): its pin goes red');
+});
+await leg('②b', async () => {
+  console.log('②b row B-e5ba — TWO PAGES PRESS THE SAME APP AT THE SAME MOMENT: both wait for the disk before anything is written, and one program is started');
+  const SRC = fs.readFileSync(path.join(repo, 'src/desktop-serve.js'), 'utf8'), AGAIN = '    const meanwhile = attachTo(); if (meanwhile) return meanwhile;\n    roomLeft();\n', quiet = { catalogRows: () => [], refreshCatalog: async () => {}, witnessRows: () => [] };
+  const W = { dirty() { }, durable: async () => true, flushSync: () => ({ written: [], left: [] }), pending: () => false };
+  const both = async (mod, tag, one, two, more = {}) => {
+    const { mine, display } = counted(), ds = mod.install({ dataDir: path.join(root, `ds-${tag}`), env, display, backends: BACKENDS, registryRows: [ROWS[0], ROWS[1]], log, now, tickMs: 3600e3, apps: quiet, writer: W, ...more });
+    const r = await Promise.all([one, two].map((appId) => ds.launch({ appId, ifRunning: 'attach' }, {}).then((v) => ({ id: v.id, attached: v.attached === true }), (e) => ({ refused: e.code })))), records = Object.keys(ds._store().apps).length;
+    await until(() => mine.length >= records, 5000); const started = mine.length;
+    for (const id of Object.keys(ds._store().apps)) { try { await ds.stop(id, { why: 'user', force: true }); } catch { /* the finally ends the kids */ } } ds.shutdown();
+    return { r, records, started };
+  };
+  const RED = mutantCopies('alo-both', repo).load('src/desktop-serve.js', anchored(SRC, AGAIN, '', 'alo-judged-once'), 'alo-judged-once'), CAP = { ...require(path.join(repo, 'src/keeper-limits')), CONCURRENT_CAP: 1 };
+  const [a, x, c, cx] = await Promise.all([both(DS, 'both', 'single', 'single'), both(RED, 'both-red', 'single', 'single'), both(DS, 'both-cap', 'single', 'gate', { limits: CAP }), both(RED, 'both-cap-red', 'single', 'gate', { limits: CAP })]);
+  ok(a.records === 1 && a.started === 1 && a.r.filter((o) => o.attached).length === 1 && a.r[0].id === a.r[1].id, 'one record, one program, and the second page is led to the first one\'s', a);
+  ok(x.records === 2, 'RED CONTROL (judged once, before the wait, in a copy): two records of the same app', x);
+  ok(c.records === 1 && c.r.filter((o) => o.refused === 'cap').length === 1 && cx.records === 2, 'two different apps pressed so where one more may run: one starts, the other is refused by the ceiling\'s own name (RED: the copy starts both)', { c, cx });
 });
 await leg('⑩', async () => {
   console.log('⑩ lane lg-store-writes (主开发 2026-11-20 04:33Z) — the adoption judges only what the PREVIOUS life left: a launch made after a lift is never a leftover');

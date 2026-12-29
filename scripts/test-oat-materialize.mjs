@@ -737,7 +737,7 @@ console.log('§6c R1 acceptance r2 — the item\'s lifecycle: an unreadable vers
     const w = { todos, reads: 0, cli: '2.1.312', ok: false, names: ['acct-7', 'acct-8', 'acct-9', 'acct-10', 'acct-11', 'acct-12'], logs: [], memFile };
     const acc = {
       oatFileCaps: () => ({ known: true, ok: w.ok, cli: w.cli }),
-      cliUnmeasuredNotice: () => { w.reads++; return !w.ok && w.names.length ? { cli: w.cli, members: w.names.map((n, i) => ({ id: 'm' + i, name: n })), prefix: CC.cliUnmeasuredPrefix(w.cli), item: CC.cliUnmeasuredItem({ cli: w.cli, names: w.names }) } : null; },
+      cliUnmeasuredNotice: () => { w.reads++; if (!w.ok && !w.names.length && w.unread) return { cli: w.cli, members: [], unread: w.unread }; return !w.ok && w.names.length ? { cli: w.cli, unread: w.unread || 0, members: w.names.map((n, i) => ({ id: 'm' + i, name: n })), prefix: CC.cliUnmeasuredPrefix(w.cli), item: CC.cliUnmeasuredItem({ cli: w.cli, names: w.names }) } : null; },
     };
     w.mk = (Mod = M, f = file ? memFile : null) => Mod.create({ accounts: () => acc, todos: () => todos, file: f, log: (l) => w.logs.push(String(l)), now: () => clock });
     w.wait = (ms) => { clock += ms; };
@@ -790,6 +790,16 @@ console.log('§6c R1 acceptance r2 — the item\'s lifecycle: an unreadable vers
     ok(closed.status === 'done' && closed.resolvedBy === 'agent' && back.status === 'open' && gateOf(back.text.startsWith('Claude Code updated to 2.1.312; 2 accounts')) && w.mine().length === 1, 'r2 (3): nobody left out ⇒ resolved by the agent; two held out again on 2.1.312 ⇒ the SAME item re-opens, patched to «2 accounts» (the agent closed it, the owner never did)', { closed: closed.status + '/' + closed.resolvedBy, back: back.status, text: back.text });
     const r0 = w.reads; w.ok = true; w.wait(60e3); n1.tick(); w.wait(16 * 60e3); n1.tick();
     ok(w.todos.get(id).status === 'done' && w.todos.get(id).resolvedBy === 'agent' && w.reads === r0, 'r2 (3): the version MEASURED ⇒ the item resolves itself, and a measured CLI reads no roster at all', { status: w.todos.get(id).status, reads: w.reads - r0 });
+  }
+  { // (3b) row B-e5ba: A MEMBER THAT IS NOT KNOWN (its sign-in folder does not answer, or was not read yet since a start) is not one that is no longer left out
+    const leg = (M) => {
+      const w = world(M), n = w.mk(M), id = n.tick(), names = w.names, said = () => { const x = w.todos.get(id); return `${x.status} ${(/; (\d+) account/.exec(x.text) || [])[1]}`; }, out = [], go = (known, unread, ms) => { w.names = names.slice(0, known); w.unread = unread; w.wait(ms); n.tick(); out.push(said()); };
+      go(0, 6, 16 * 60e3); go(2, 4, 60e3); go(3, 0, 60e3); go(0, 0, 16 * 60e3);
+      const f = world(M); f.names = names.slice(0, 1); f.unread = 5; const first = f.mk(M).tick(); return { out, first: !!first && f.todos.get(first).text.includes('1 account') };
+    };
+    const r = leg(NOTICE), M = compileWith('src/server/cli-unmeasured-notice.js', 'if (n && n.unread) {', 'if (false) {'), x = M ? leg(M) : null;
+    ok(r.out.join(' · ') === 'open 6 · open 6 · open 3 · done 3' && r.first, '(3b) while one of them is not known the item is neither closed nor made smaller, and the next tick asks again; what is known then is what it says; the known ones file it as ever', r);
+    ok(!!x && x.out[0] === 'done 6', 'RED CONTROL (3b): a copy that takes «not known» for «nobody» closes it', x);
   }
   // ── acceptance r3: the owner's word is never lost (r2i12/attack.cjs legs U4 / a / d / e / c + skeptic-notice-reopen.cjs A / B)
   const NF = NOTICE.FACT;

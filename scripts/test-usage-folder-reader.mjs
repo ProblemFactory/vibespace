@@ -80,7 +80,7 @@ async function routesOf(routesMod, w) {
   const routes = {};
   const app = { get: (p, h) => { routes['GET ' + p] = h; }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
   // the REAL AccountManager (its decision rows and its sign-in facts' settle, as the routes ask them), the machine's own logins stubbed
-  const over = { codexGlobalStatus: () => ({ loggedIn: false, email: null }), subscriptionStatus: () => ({ loggedIn: false, email: null }), machineLogin: () => ({ loggedIn: false, email: null }), machineLoginNow: async () => null, subCredsPath: () => path.join(w.root, 'none', '.credentials.json'), usageToken: () => null };
+  const over = { codexGlobalStatus: () => ({ loggedIn: false, email: null }), subscriptionStatus: () => ({ loggedIn: false, email: null }), machineLogin: () => ({ loggedIn: false, email: null }), machineLoginNow: async () => null, codexLoginNow: async () => null, subCredsPath: () => path.join(w.root, 'none', '.credentials.json'), usageToken: () => null };
   const accounts = new Proxy(w.am, { get: (t, k) => (k in over ? over[k] : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) });
   const timers = [];
   const realSI = globalThis.setInterval; globalThis.setInterval = (fn, t) => { timers.push({ fn, t }); return { unref() { }, ref() { } }; };   // no timer runs here: each pass is asked by the leg

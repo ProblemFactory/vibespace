@@ -139,7 +139,7 @@ ok(gateOf(Object.entries(VPIN).every(([t, want]) => P.straceVersionOf(t).ok === 
   await o0.tick(); const d0 = o0.decide(fakeAcc.oatFileCaps()); await sleep(5);
   ok(d0.state === 'none' && forks0.length === 0 && !logs0.some((l) => /checking it|cannot-run|strace/.test(l)), 'CONDITION 1: a hub with long-lived tokens but NO member held for this build never starts the check — no refusal, no journal word, no item, no card line (most pods hold none)', { d0, forks: forks0.length, logs0 });
   o0.stop();
-  ok(verdictOf(/const members = this\.cliUnmeasuredMembers\(\{ shown: true \}\);\n\s*if \(!members\.length\) return null;/.test(read('src/accounts.js'))), 'CONDITION 1: …and the For-you item exists only beside a held member (the store\'s one rule)'); }
+  ok(verdictOf(/members = this\.cliUnmeasuredMembers\(\{ shown: true, told \}\);\n\s*if \(!members\.length\) return told\.unread \? \{ cli: c\.cli, members, unread: told\.unread \} : null;/.test(read('src/accounts.js'))), 'CONDITION 1: …and the For-you item exists only beside a held member (the store\'s one rule)'); }
 ok(verdictOf(/^no-setpriv: /.test(pf({ setpriv: path.join(tmp, 'no-such-setpriv') }))), 'LAW C (r3): no setpriv (util-linux) ⇒ refused `no-setpriv` — nothing would end the tracer when the check\'s process goes');
 const sp = (pid, ...ls) => ls.map((l) => `${pid} 12:00:00.000001 ${l}`).join('\n') + '\n';
 const deny1 = { deny: ['/home/u', '/srv/vs/data'], allow: ['/srv/vs/data/cli-self-measure/run-1/m'] };

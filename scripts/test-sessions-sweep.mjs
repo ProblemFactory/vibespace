@@ -192,12 +192,18 @@ const getOf = (mod) => { const layer = mod.router.stack.find((l) => l.route && l
   Promise.resolve(layer.route.stack[0].handle({ query: {} }, res)).catch(reject);
 }); };
 fs.mkdirSync(routeCtx().BUFFERS_DIR, { recursive: true });
+const listOf = (a) => JSON.parse(a.bytes.toString()).sessions, unreadOf = (l) => l.filter((r) => r.realCwdUnread).length;
+/** a route's answer once it knows every folder's real path: two lists of one route are compared from there on (a list made while they still come in differs from the next by what landed) */
+const knownOf = async (get, ms = 8000) => { let a = await get(); for (const till = Date.now() + ms; a.code === 200 && unreadOf(listOf(a)) && Date.now() < till;) { await new Promise((r) => setTimeout(r, 50)); a = await get(); } return a; };
+// …MADE ANEW ONCE THEY ARE, not when the list in hand is 4.5 s old: here it would stand for ten minutes. RED: a copy that is told and makes nothing of it
+{
+  const MA = mutantCopies('sessions-sweep-anew', REPO), SRCA = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), anew = async (Mod, ms) => { Mod._sweepTestSeam({ cacheTtlMs: 600000 }); Mod.setup(routeCtx()); const get = getOf(Mod); await get(); const l = listOf(await knownOf(get, ms)); try { Mod.closeSweepPool(); } catch { } return `${unreadOf(l)} of ${l.length}`; };
+  const heard = await anew(MA.load('src/routes/sessions.js', SRCA, 'hears', { same: true }), 8000), deaf = await anew(MA.load('src/routes/sessions.js', editAnchor(SRCA, 'onKnown: () => { _sessionsCacheAt = 0; },', 'onKnown: () => { },', 'src/routes/sessions.js'), 'deaf'), 700);
+  ok(heard === `0 of ${N}` && deaf === `${N} of ${N}`, `the folders' real paths are home: the list in hand is old at once, whatever its age (here it would stand for ten minutes): ${heard} rows still say «not read yet»; RED (a copy that is told and does nothing): ${deaf}`, { heard, deaf });
+}
 R.setup(routeCtx());
 const getNow = getOf(R);
 // 主开发 r18901: a hub's first list knows no folder's real path; they are read beside the loop, and the list is made anew once they are home
-const listOf = (a) => JSON.parse(a.bytes.toString()).sessions, unreadOf = (l) => l.filter((r) => r.realCwdUnread).length;
-/** a route's answer once it knows every folder's real path: two lists of one route are compared from there on (a list made while they still come in differs from the next by what landed) */
-const knownOf = async (get) => { let a = await get(); for (const till = Date.now() + 8000; a.code === 200 && unreadOf(listOf(a)) && Date.now() < till;) { await new Promise((r) => setTimeout(r, 50)); a = await get(); } return a; };
 const first = listOf(await getNow()), known = listOf(await knownOf(getNow));
 ok(unreadOf(first) === first.length && unreadOf(known) === 0 && known.find((r) => r.sessionId === sids[7]).realCwd === REAL && known.filter((r) => r.realCwd).length === 1, `the route's first list says of each row that its folder's real path is not read yet (${unreadOf(first)} of ${first.length}); a later one has the link's, and nothing of the others`, { first: unreadOf(first), known: unreadOf(known) });
 const realParse = JSON.parse; let bigParses = 0;
@@ -579,6 +585,10 @@ console.log('⑫ the chain\'s -cure (主开发 12:08Z): no walk on the loop afte
   const now1c = await noWorkerRoad(routeSrc, 'no-worker'), was1c = await noWorkerRoad(routeSrc.replace(SFREQ, () => `const { SafeFs } = require(${JSON.stringify(sfNever)});`), 'no-worker-never');
   ok(now1c.code === 200 && now1c.rows > 0 && !now1c.ran && was1c.code === 500 && was1c.rows === 0,
     `(1c) a worker that cannot be created: no worker of the pool ever took a call ⇒ the first sweep runs on this thread once (${now1c.code}, ${now1c.rows} rows built here); RED (a wait that never says «no worker»): ${was1c.code}, no list at all`, { now1c, was1c });
+  // 主开发 r18901: …and that list is not kept: it was built on this thread, which asks no network drive, so the next ask wants the worker's (this pool has none: a sweep that runs or has failed)
+  const nextAsk = async (src, tag) => { const Mod = M12.load('src/routes/sessions.js', src, tag); Mod._sweepTestSeam({ workerFile: 'not-a-worker-path.js', timeoutMs: 150, firstQueueMs: 60, pollWaitMs: 30, cacheTtlMs: 600000 }); Mod.setup(routeCtx()); const g = getQ(Mod), one = await g(), two = await g(); const out = `${one.code} ${two.code} ${Mod.sweepFails().running || Mod.sweepFails().fails > 0 ? 'asked again' : 'the same list'}`; try { Mod.closeSweepPool(); } catch { } return out; };
+  const again1c = await nextAsk(routeSrc + '\n// (1c) a copy of its own\n', 'no-worker-next'), kept1c = await nextAsk(editAnchor(routeSrc, '    if (out.onLoop) _sessionsCacheAt = 0;', '    void 0;', 'src/routes/sessions.js'), 'no-worker-kept');
+  ok(again1c === '200 200 asked again' && kept1c === '200 200 the same list', `(1c) a list built on this thread is asked for anew at the next poll (${again1c}); RED (a copy that keeps it): ${kept1c}`, { again1c, kept1c });
   // (2) a list that stopped refreshing is SAID IN SECONDS: a sweep still running past the bound says it while it runs; a sweep that
   // ran past its deadline is said at once (not at the second failure). ONE copy for every scene below (the RED copy: neither rule)
   const SAID = 'const said = _sweepFails >= SWEEP_STALE_SAY_AFTER || (_sweepFails >= 1 && _sweepFailDeadline) || late;';

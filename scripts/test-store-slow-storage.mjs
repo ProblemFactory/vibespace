@@ -903,7 +903,7 @@ if (!OTHER && leg('o')) {
   if (!h.readyAt || !h.hub) { ok(false, '(o) the hub became ready', fs.readFileSync(h.logf, 'utf8').slice(-800)); await stopHub(h, 'SIGKILL', 2000); }
   else {
     // the fake accounts' passes run on their own schedule: wait for the writer's OWN word that adapters.json was written
-    const MOVED = /channels\/(adapters|groups|outbox|aliases|poll-stamps)\.json|channels\/[^/]+\/people\.json/;
+    const MOVED = /channels\/(adapters|groups|outbox|aliases|poll-stamps)\.json|channels\/poll-stamps\.log|channels\/[^/]+\/people\.json/;   // the stamps' journal too: the store writer's since row B-e5ba
     const adWrites = (sl) => ((sl && sl.writer) || []).filter((r) => /channels\/adapters\.json$/.test(r.file)).reduce((n, r) => n + r.writes, 0);
     let sl = null; const t0 = Date.now();
     while (Date.now() - t0 < 180000) { sl = slowOf(h); if (adWrites(sl) >= 2) break; await sleep(1000); }
@@ -912,7 +912,7 @@ if (!OTHER && leg('o')) {
     const holds = ((sl && sl.calls) || []).filter((c) => MOVED.test(c.file || '') && c.ms >= 250).map((c) => `${c.site} ${c.fn} ${Math.round(c.ms)} ms`);
     const journal = ((sl && sl.sites) || []).filter((r) => Object.keys(r.files || {}).some((f) => /channels\/poll-stamps\.log$/.test(f))).reduce((n, r) => n + r.n, 0);
     table.runs.fake500 = { adaptersWrites: adWrites(sl), onMain, holds, journalCalls: journal }; save();
-    info(`(o) the writer wrote adapters.json ${adWrites(sl)} time(s); on the main thread: ${onMain.length ? onMain.join(' · ') : 'none of the moved doors\' files'}; the journal (the named exception) ${journal} call(s)`);
+    info(`(o) the writer wrote adapters.json ${adWrites(sl)} time(s); on the main thread: ${onMain.length ? onMain.join(' · ') : 'none of the moved doors\' files'}; the stamps' journal ${journal} call(s)`);
     ok(adWrites(sl) >= 1 && !onMain.length && !holds.length, `(o) at 500 ms per call the fake adapter's passes wrote adapters.json through the writer (${adWrites(sl)}×) and NO moved door's file was written, made or opened for write on the main thread (no hold ≥ 250 ms at them)`, { onMain, holds });
     await stopHub(h, 'SIGTERM', 60000);
   }
