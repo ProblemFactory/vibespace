@@ -21407,7 +21407,7 @@ export default {
   "Not taken: {path}. Press Enter in the box to try again": "没有生效：{path}。在框里按回车可以再试一次",
   "The row {path} is open to more groups by now than when you typed: its new path was not taken. Look at its tags, then press Enter again": "{path} 这一行现在对更多任务组开放，和你输入时不同，所以新路径没有生效。请看一下它的标签，再按一次回车",
   "Show Claude's replies letter by letter": "逐字显示 Claude 的回复",
-  "Claude's answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat's next start. Chats on a paired computer, and those with an earlier Claude Code that cannot do this, still show a paragraph at a time.": "Claude 的回答一边写一边显示，不再等一整段写完才出现。不额外消耗用量。从对话下次启动起生效。已配对电脑上的对话，以及还不支持它的早期 Claude Code 的对话，仍是一段一段地显示。",
+  "Claude's answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat's next start. Not for chats on a paired computer yet, nor with an earlier Claude Code that cannot do this.": "Claude 的回答一边写一边显示，不再等一整段写完才出现。不额外消耗用量。从对话下次启动起生效。已配对电脑上的对话暂时还不行，不支持它的早期 Claude Code 也不行。",
   "Not kept by {name}": "{name} 没有保留这段文字",
   "{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.": "{name} 没有把这段文字写进自己的对话记录。VibeSpace 下次重新加载这个对话时，它可能就不在了。",
 };
