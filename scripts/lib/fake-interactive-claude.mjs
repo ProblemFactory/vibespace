@@ -915,7 +915,7 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
     S.header.push(`Claude Code v${BUILD}`, `${older(BUILD, '2.1.335') ? MODEL : modelName} · API Usage Billing`, CWD, ...(older(BUILD, '2.1.335') ? wrapRows(`warning: Model "${MODEL}" isn't recognized · update Claude Code`, COLS) : []));
     const from = flag('resume'), branch = !!from && argv.includes('--fork-session'); if (from) { openAgain(from); if (branch) S.branchOf = from; else sid = from; }
     write('\x1b]0;Claude Code\x07'); note('idle'); paint(); if (S.words) say7501('idle:app=claude-code'); statusLine();
-    later(F.effortGoes || 10000, () => { S.effort = false; paint(); }, { counted: false });
+    later(F.effortGoes || 10000, () => { S.effort = false; if (!below) paint(); }, { counted: false });   // (over letters that are read out below the box it goes with the next change: what the program does then nobody has recorded, and this clock runs beside the keys)
     hook('SessionStart', { source: branch ? 'fork' : from ? 'resume' : 'startup' }, { shown: false });
   }
   let leaving = false;
