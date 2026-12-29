@@ -160,7 +160,7 @@ const eng = VE.create({ dataDir, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleT
 const su = await eng.setup(VAULT_PW);
 const frames = [], audits = [];
 const store = IS.create({ dataDir, env: {}, broadcast: (m) => frames.push(JSON.stringify(m)), log: spyLog });
-const access = A.create({ hosts, install: false, integrations: store, audit: (line) => { audits.push(JSON.stringify(line)); return line; }, log: spyLog, probeMs: 3000 });
+const access = A.create({ hosts, install: false, tmpBase: root, integrations: store, audit: (line) => { audits.push(JSON.stringify(line)); return line; }, log: spyLog, probeMs: 3000 });
 const mkBridge = (relayLog) => DS.create({ auth: { requestAuthed: () => true }, log: relayLog, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 let bridge = mkBridge(spyLog);
 R.setup({ access, stream: bridge, vnc: { status: async () => ({ available: true, running: false }) } });
@@ -585,7 +585,7 @@ await section('§5f THE STATE THE PAGE WORDS — said, never a refusal, never a 
   // one, over the same store): the past-bound Mac's state promises auto and offers the tick, and EVERY window tries the form again
   const ACC_SRC = fs.readFileSync(path.join(repo, 'src/server/desktop-access.js'), 'utf8');
   const AR = MUT.load('src/server/desktop-access.js', editAnchor(ACC_SRC, "      if (v.code === 'unusable' && taken != null) {", '      if (false) {', 'src/server/desktop-access.js'), 'release-said');
-  const accessR = AR.create({ hosts: { ...hosts, onRemoved: () => () => { } }, install: false, integrations: store, log: quiet, probeMs: 3000 });
+  const accessR = AR.create({ hosts: { ...hosts, onRemoved: () => () => { } }, install: false, tmpBase: root, integrations: store, log: quiet, probeMs: 3000 });
   const bridgeR = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => accessR.machineDesktopTarget(id), forwardPicture: (h, p) => accessR.forwardPicture(h, p) });
   await accessR.openMachineDesktop(MACX);
   const realB = bridge; bridge = bridgeR;
@@ -603,7 +603,7 @@ await section('§5g «REFUSED» OUTLIVES A START OF THE HUB — the marks file (
   const SW = require(path.join(repo, 'src/store-writer.js'));
   const W = SW.create({ log: quiet });
   const mR = MACHINES[WINR].m;
-  const layerOf = (dir, AA = A, o = {}) => AA.create({ hosts: { ...hosts, onRemoved: () => () => { } }, install: false, integrations: store, log: o.log || quiet, probeMs: 3000, dataDir: dir, writer: W, ...o });
+  const layerOf = (dir, AA = A, o = {}) => AA.create({ hosts: { ...hosts, onRemoved: () => () => { } }, install: false, tmpBase: root, integrations: store, log: o.log || quiet, probeMs: 3000, dataDir: dir, writer: W, ...o });
   const viaLayer = async (L, fn) => { const realB = bridge; bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => L.machineDesktopTarget(id), forwardPicture: (h, p) => L.forwardPicture(h, p) }); try { return await fn(); } finally { bridge = realB; } };
   const MF = 'desktop-signin-marks.json';
   // ACROSS A START: the row sealed FIRST (before both layers start), then a layer refused, stopped; the next one reads the file
@@ -951,7 +951,7 @@ await section('CONTROLS — the census can see', async () => {
   const lLogs = [];
   const dir2 = path.join(root, 'data-c1'); fs.mkdirSync(dir2, { recursive: true });
   const store2 = IS.create({ dataDir: dir2, env: {}, broadcast: () => { }, log: quiet });
-  const acc2 = leakAcc.create({ hosts: { ...hosts, onRemoved: undefined }, install: false, integrations: store2, log: { log: (...a) => lLogs.push(a.join(' ')), warn: () => { } }, probeMs: 3000 });
+  const acc2 = leakAcc.create({ hosts: { ...hosts, onRemoved: undefined }, install: false, tmpBase: root, integrations: store2, log: { log: (...a) => lLogs.push(a.join(' ')), warn: () => { } }, probeMs: 3000 });
   await acc2.openMachineDesktop(HOST);
   mWin.st.password = PW;
   acc2.rememberSignin(HOST, { password: PW });
@@ -965,7 +965,7 @@ await section('CONTROLS — the census can see', async () => {
   const plainStore = MUT.load('src/server/integration-store.js', editAnchor(isSrc, "require('../integration-registry.js')", `require(${JSON.stringify(regCopy)})`, "src/server/integration-store.js"), 'plain');
   const dir3 = path.join(root, 'data-c2'); fs.mkdirSync(dir3, { recursive: true });
   const store3 = plainStore.create({ dataDir: dir3, env: {}, broadcast: () => { }, log: quiet });
-  const acc3 = A.create({ hosts: { ...hosts, onRemoved: undefined }, install: false, integrations: store3, log: quiet, probeMs: 3000 });
+  const acc3 = A.create({ hosts: { ...hosts, onRemoved: undefined }, install: false, tmpBase: root, integrations: store3, log: quiet, probeMs: 3000 });
   await acc3.openMachineDesktop(HOST);
   acc3.rememberSignin(HOST, { password: PW });
   const sealCensus = (dir) => { const t = fs.readFileSync(path.join(dir, 'integrations.json'), 'utf8'); const v = (JSON.parse(t).integrations[`desktop-signin/${HOST}`] || {}).values || {}; return t.includes(PW) || !BOX_CIPHERTEXT_RE.test(String(v.password || '')) ? 'RED' : 'GREEN'; };

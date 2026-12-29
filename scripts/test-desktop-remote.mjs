@@ -171,7 +171,7 @@ if (!bundleText) { console.log(`\n${fail} FAILED (${pass} passed)`); process.exi
 
 const dm = deviceOn(home);
 const conn = await dm.connect();
-const acc = ACC.create({ hosts: hostsFor({ 'dev-a': dm, 'ssh-only': {} }), install: false, log: { log() { }, warn() { } } });
+const acc = ACC.create({ hosts: hostsFor({ 'dev-a': dm, 'ssh-only': {} }), install: false, tmpBase: work, log: { log() { }, warn() { } } });
 
 console.log('§1 the capability and the device\'s own facts');
 ok(verdictOf(conn.info?.capabilities?.includes?.('desktop-serve')), 'the daemon\'s hello-ack names desktop-serve (the client asks only such a daemon)');
@@ -252,7 +252,7 @@ else {
     dm.stop();
     const dm2 = deviceOn(home);
     await dm2.connect();
-    const acc2 = ACC.create({ hosts: hostsFor({ 'dev-a': dm2 }), install: false, log: { log() { }, warn() { } } });
+    const acc2 = ACC.create({ hosts: hostsFor({ 'dev-a': dm2 }), install: false, tmpBase: work, log: { log() { }, warn() { } } });
     const adopted = await until(async () => { const s = (await acc2.call('dev-a', 'status', { id: app.id })).app; return s && s.adoptedAt ? s : null; }, 15000, 250);
     ok(gateOf(adopted) && adopted.state === 'ready' && adopted.adoptedAt > 0, 'a NEW daemon on the same HOME adopted the live record at boot (pid + starttime re-proved — the device-held record outlived its daemon)', adopted && { state: adopted.state, adoptedAt: adopted.adoptedAt, lastError: adopted.lastError });
 
@@ -288,7 +288,7 @@ console.log('§6 the capability gate');
   const dmOld = deviceOn(home2, oldBundle);
   const connOld = await dmOld.connect();
   ok(!connOld.info?.capabilities?.includes?.('desktop-serve'), 'the old daemon\'s hello-ack lacks desktop-serve');
-  const accOld = ACC.create({ hosts: hostsFor({ 'dev-old': dmOld, 'ssh-only': {} }), install: false, log: { log() { }, warn() { } } });
+  const accOld = ACC.create({ hosts: hostsFor({ 'dev-old': dmOld, 'ssh-only': {} }), install: false, tmpBase: work, log: { log() { }, warn() { } } });
   const t1 = Date.now();
   const e1 = await accOld.call('dev-old', 'facts', {}).then(() => null, (e) => e);
   const ms1 = Date.now() - t1;
@@ -331,7 +331,7 @@ if (canRunAll()) {
   await dm3.connect();
   let devUp = true;
   const hosts3 = { get: (h) => (h === 'dev-a' ? { id: h } : null), isLocal: () => false, deviceBounded: async (h) => { if (h !== 'dev-a') throw new Error('unknown'); if (!devUp) throw new Error('device link not responding within 8s'); return dm3; } };
-  const acc3 = ACC.create({ hosts: hosts3, install: false, log: { log() { }, warn() { } } });
+  const acc3 = ACC.create({ hosts: hosts3, install: false, tmpBase: work, log: { log() { }, warn() { } } });
   const bc = [];
   const settings3 = { 'desktop.backendPrefs': '', 'desktop.appScale': '1', 'desktop.idleTimeoutMin': 0 };
   const hub = K.create({ dataDir: path.join(hubDir, 'data'), env: () => ({ PATH: process.env.PATH, HOME: realHome }), broadcast: (m) => bc.push(m), serverSetting: (k) => settings3[k], display: D, log: { log() { }, warn() { } }, access: () => acc3, hostLabel: (h) => (h === 'dev-a' ? 'Test device' : h), remoteHosts: () => ['dev-a'] });
@@ -411,7 +411,7 @@ if (canRunAll()) {
   const olderBundle = path.join(copyDir, 'vibespace-agentd.js'); fs.mkdirSync(copyDir, { recursive: true }); fs.writeFileSync(olderBundle, bundleText.slice(0, at) + '"picture-file-not-yet"' + bundleText.slice(at + NAME.length));
   killDaemon(home2);
   const dmA = deviceOn(home2, olderBundle); dmA.installLocal(); const cA = await dmA.connect();
-  const accA = ACC.create({ hosts: hostsFor({ 'dev-older': dmA }), install: false, log: { log() { }, warn() { } } });
+  const accA = ACC.create({ hosts: hostsFor({ 'dev-older': dmA }), install: false, tmpBase: work, log: { log() { }, warn() { } } });
   const oa0 = (await accA.call('dev-older', 'launch', { settings: settings3, body: plain })).app; ids.add(oa0.id);
   const oa = await readyOn(dmA, oa0.id), oaf = oa.port ? await accA.forwardPicture('dev-older', { port: oa.port }) : null;
   ok(!cA.info.capabilities.includes('picture-file') && oa.state === 'ready' && oa.port > 0 && !oa.sock && gateOf(!!oaf) && PA.isFileAt(oaf.at) && await D.portAnswers('http', oaf.at, 4000) === true, 'an older agent is not asked for a file: its app has a port there, and this hub\'s own end is a socket file all the same', { state: oa.state, err: oa.lastError, port: oa.port });
@@ -466,7 +466,7 @@ console.log('§8 the link dies MID-OP, and a long run past its deadline (C2 veri
   };
   const dm4 = deviceOn(home3);
   await dm4.connect();
-  const acc4 = ACC.create({ hosts: hostsFor({ 'dev-m': dm4 }), install: false, log: { log() { }, warn() { } } });
+  const acc4 = ACC.create({ hosts: hostsFor({ 'dev-m': dm4 }), install: false, tmpBase: work, log: { log() { }, warn() { } } });
   const warm = await acc4.call('dev-m', 'facts', {}).then((r) => r.ok, () => false);
   ok(verdictOf(warm), 'a healthy desktop-serve op answers first (the leg starts from a working link)');
   const r1 = await midOp(dm4, () => acc4.call('dev-m', 'windows', { id: 'da-nope' }));
@@ -490,7 +490,7 @@ console.log('§8 the link dies MID-OP, and a long run past its deadline (C2 veri
   const belt = await dm5.runStream('sh', ['-c', 'exec sleep 3'], { by: 'system:test', timeoutMs: 700 });
   const beltMs = Date.now() - tb;
   ok(gateOf(belt) && belt.timedOut === true && belt.code == null && beltMs < 2000, `run-stream honours the caller's timeoutMs over the real daemon (settled timedOut after ${beltMs} ms for 700 ms — the 120 s constant is only the default)`, belt);
-  const acc5 = ACC.create({ hosts: hostsFor({ 'dev-m': dm5 }), install: false, log: { log() { }, warn() { } }, installMs: 1000, holdMs: 15000 });
+  const acc5 = ACC.create({ hosts: hostsFor({ 'dev-m': dm5 }), install: false, tmpBase: work, log: { log() { }, warn() { } }, installMs: 1000, holdMs: 15000 });
   const pidf = path.join(work, 'install-child.pid');
   const got = [];
   const t5 = Date.now();
@@ -526,7 +526,7 @@ console.log('§8 the link dies MID-OP, and a long run past its deadline (C2 veri
   const launchLine5 = '    const launch = SLOT.installLauncherArgv(argv, { stateDir, mode });\n'; // lane dc-apps-rows: the slot's own module
   ok(accSrc5.split(launchLine5).length === 2, 'CONTROL setup: the launcher wrap is spelled once');
   const AccPre5 = MUT.load('src/server/desktop-access.js', editAnchor(accSrc5, launchLine5, '    const launch = argv;\n', "src/server/desktop-access.js"), 'nolauncher5');
-  const accPre5 = AccPre5.create({ hosts: hostsFor({ 'dev-m': dm5 }), install: false, log: { log() { }, warn() { } }, installMs: 10000, holdMs: 15000 });
+  const accPre5 = AccPre5.create({ hosts: hostsFor({ 'dev-m': dm5 }), install: false, tmpBase: work, log: { log() { }, warn() { } }, installMs: 10000, holdMs: 15000 });
   const d6pre = await daemonDies(accPre5, 'pre');
   ok(!d6pre.landed, 'CONTROL: the pre-fix rung (the install a child on the daemon\'s pipe) dies with the daemon — SIGPIPE at its next line, the marker never lands', d6pre);
   await dm5.connect();
@@ -629,7 +629,7 @@ console.log('§D014 the whole desktop over a real agent: the probe through its t
   const macPort = fakeMac.address().port;
   const logs = [];
   const quiet = { log: (m) => logs.push(String(m)), warn: (m) => logs.push(String(m)) };
-  const mk = (map, opts = {}) => ACC.create({ hosts: { ...hostsFor(map), list: () => Object.keys(map).map((id) => ({ id, name: id, transport: 'dial', online: true })), linkState: () => 'online', connectedDevice: (h) => map[h] || null }, install: false, log: quiet, vncPort: macPort, probeMs: 3000, ...opts });
+  const mk = (map, opts = {}) => ACC.create({ hosts: { ...hostsFor(map), list: () => Object.keys(map).map((id) => ({ id, name: id, transport: 'dial', online: true })), linkState: () => 'online', connectedDevice: (h) => map[h] || null }, install: false, tmpBase: work, log: quiet, vncPort: macPort, probeMs: 3000, ...opts });
   const accR = mk({ 'mac-r': as('darwin'), 'win-r': as('win32'), 'lin-r': real });
   const rows = await accR.machines();
   const macRow = rows.find((r) => r.hostId === 'mac-r'), linRow = rows.find((r) => r.hostId === 'lin-r');

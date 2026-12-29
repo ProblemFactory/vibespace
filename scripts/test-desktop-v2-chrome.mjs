@@ -182,7 +182,7 @@ const extra = { on: false }; // ⑯ (lane desktop-picker-instant): WIN-DESK2 —
 const isMine = (id) => id === 'win-a' || (extra.on && id === 'win-b');
 const hosts = { list: () => [{ id: 'win-a', name: 'WIN-DESK1', transport: 'dial' }, ...(extra.on ? [{ id: 'win-b', name: 'WIN-DESK2', transport: 'dial' }] : [])], linkState: () => 'online', connectedDevice: (id) => (isMine(id) ? dm : null), get: (id) => (isMine(id) ? { id, name: id === 'win-a' ? 'WIN-DESK1' : 'WIN-DESK2' } : null), isLocal: (id) => id === 'local', deviceBounded: async (id) => (isMine(id) ? dm : null) };
 const bcast = { to: null, got: [] }; // ⑯: the hub's broadcasts, handed to the page while `to` is set
-const access = ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, broadcast: (m) => { bcast.got.push(m); if (bcast.to) bcast.to(m); } });
+const access = ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000, broadcast: (m) => { bcast.got.push(m); if (bcast.to) bcast.to(m); } });
 await access.machines(); // the hub has probed WIN-DESK1 before (lane desktop-picker-instant: the rows answer from the last probe; ⑯ has one it never probed)
 const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
 const bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
@@ -525,7 +525,7 @@ console.log('⑯ the rows at once: a late probe patches its row, the focus stays
   const rowOf = (h) => `(() => { const b = document.querySelector('${ROW(h)}'); return b ? { state: b.querySelector('.desktop-picker-state').textContent, disabled: b.disabled, title: b.title } : null; })()`;
   vnc.st.greetMs = 1500; extra.on = true;
   // RED CONTROL: the pre-fix route (it awaited machines() — every machine's probe) over the same machines
-  const ctl = ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000 });
+  const ctl = ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000 });
   R.setup({ access: { ...ctl, machinesNow: undefined }, stream: bridge, vnc: VNCS });
   const tCtl = await p.ev(firstRows);
   await p.key('Escape', 'Escape', 27);

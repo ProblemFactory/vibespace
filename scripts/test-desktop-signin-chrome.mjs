@@ -124,7 +124,7 @@ const VAULT_PW = 'vault-' + crypto.randomBytes(6).toString('hex');
 const eng = VE.create({ dataDir, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false });
 const su = await eng.setup(VAULT_PW);
 const store = require(path.join(REPO, 'src/server/integration-store.js')).create({ dataDir, env: {}, broadcast: () => { }, log: quiet });
-const access = require(path.join(REPO, 'src/server/desktop-access.js')).create({ hosts, install: false, integrations: store, log: quiet, probeMs: 3000 });
+const access = require(path.join(REPO, 'src/server/desktop-access.js')).create({ hosts, install: false, tmpBase: root, integrations: store, log: quiet, probeMs: 3000 });
 const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
 const mkBridge = (D) => D.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 let bridge = mkBridge(DS);
@@ -444,7 +444,7 @@ console.log('⑬ B-e16b\'s follow: the marks file NOT READ — a remembered sign
   fs.writeFileSync(path.join(heldDir, 'desktop-signin-marks.json'), '{"v":1,"marks":{"win-a":{"row":');
   mWin.st.password = PW;
   store.setMachineValues('desktop-signin', HOST, { auth: 'vnc', username: '', password: PW });   // sealed BEFORE that layer's start: the right password
-  const accessH = require(path.join(REPO, 'src/server/desktop-access.js')).create({ hosts, install: false, integrations: store, log: quiet, probeMs: 3000, dataDir: heldDir });
+  const accessH = require(path.join(REPO, 'src/server/desktop-access.js')).create({ hosts, install: false, tmpBase: root, integrations: store, log: quiet, probeMs: 3000, dataDir: heldDir });
   await accessH.marksRead();
   await accessH.openMachineDesktop(HOST);   // its probe first (a connection of its own): the window's count below is the window's alone
   const bridgeH = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => accessH.machineDesktopTarget(id), forwardPicture: (h, p) => accessH.forwardPicture(h, p) });

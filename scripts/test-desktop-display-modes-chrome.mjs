@@ -154,7 +154,7 @@ const rec = { log: (m) => { hubLines.push(String(m)); }, warn: (m) => { hubLines
 const ACC = require(path.join(REPO, 'src/server/desktop-access.js'));
 const DW = require(path.join(REPO, 'src/server/desktop-webrtc.js'));
 const hosts = { list: () => [{ id: 'win-a', name: 'WIN-DESK1', transport: 'dial' }], linkState: () => 'online', connectedDevice: (id) => (id === 'win-a' ? dm : null), get: (id) => (id === 'win-a' ? { id, name: 'WIN-DESK1' } : null), isLocal: (id) => id === 'local', deviceBounded: async (id) => (id === 'win-a' ? dm : null) };
-const access = ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) });
+const access = ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) });
 const hub = DW.create({ access, log: rec });
 const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
 const bridge = DS.create({ auth: { requestAuthed: () => true }, log: rec, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });

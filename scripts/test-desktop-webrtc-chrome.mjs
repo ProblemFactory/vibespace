@@ -251,7 +251,7 @@ const quiet = { log() { }, warn() { } };
 const ACC = require(path.join(REPO, 'src/server/desktop-access.js'));
 const DW = require(path.join(REPO, 'src/server/desktop-webrtc.js'));
 const hosts = { list: () => [{ id: 'win-a', name: 'WIN-DESK1', transport: 'dial' }], linkState: () => 'online', connectedDevice: (id) => (id === 'win-a' ? dm : null), get: (id) => (id === 'win-a' ? { id, name: 'WIN-DESK1' } : null), isLocal: (id) => id === 'local', deviceBounded: async (id) => (id === 'win-a' ? dm : null) };
-const access = ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({ VIBESPACE_STREAM_FAKE_SOURCE: FIXTURE }) });
+const access = ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({ VIBESPACE_STREAM_FAKE_SOURCE: FIXTURE }) });
 const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
 const bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 const express = require(path.join(REPO, 'node_modules/express'));
@@ -590,7 +590,7 @@ console.log('⑦ relay-only ⑧ no source');
   await pl.shot('relay-link.png', WIN);
   await pl.close();
   linkOnly.shutdown();
-  const noSource = DW.create({ access: ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet });
+  const noSource = DW.create({ access: ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet });
   R.setup({ ...BASE, webrtc: noSource });
   const q = await page(1280, 800, DESK);
   const before = vnc.seen.sessions;
@@ -899,7 +899,7 @@ console.log('⑩ the machine\'s own screen: the HDR road, NVENC on the strip —
   const RAW = path.join(root, 'cal.f16'), DIE = path.join(root, 'die-capture');
   fs.writeFileSync(RAW, cal.buf);
   writeFakeFfmpeg(path.join(home, '.local/bin'), { log: path.join(root, 'ffmpeg.log'), fixture: FIXTURE, raw: RAW, dieCapture: DIE, version: '7.1', encoders: ['h264_nvenc', 'libx264'] });
-  const screenHub = DW.create({ access: ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet });
+  const screenHub = DW.create({ access: ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet });
   R.setup({ ...BASE, webrtc: screenHub });
   const p = await page(1280, 800, DESK);
   await p.ev(`window.__open(${JSON.stringify(M)})`);
@@ -935,7 +935,7 @@ console.log('⑯ 「HDR 直通」 (lane stream-hdr-passthrough): the switch only
   const AV1_10 = path.join(REPO, 'scripts/fixtures/stream/fake-desk-av1-10.ivf'), AV1_8 = path.join(REPO, 'scripts/fixtures/stream/fake-desk-av1-8.ivf');
   const FF = writeFakeFfmpeg(path.join(home, '.local/bin'), { log: path.join(root, 'ffmpeg16.log'), fixture: FIXTURE, raw: RAW, version: '7.1', encoders: ['h264_nvenc', 'av1_nvenc', 'libx264'], av1: AV1_10 });
   await dm.streamFacts({ force: true });
-  const hub16 = DW.create({ access: ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet });
+  const hub16 = DW.create({ access: ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet });
   const stops = [], seen = []; const realStop = hub16.stop; hub16.stop = (k, why) => { stops.push(why); return realStop(k, why); };
   const watch = setInterval(() => { for (const f of hub16.facts('win-a')) if (f.source && !seen.some((x) => x.key === f.key)) seen.push({ key: f.key, mode: f.source.mode, hdr: f.source.hdr || null }); }, 100);
   R.setup({ ...BASE, webrtc: hub16 });
@@ -1018,7 +1018,7 @@ console.log('⑪ ONE WINDOW as the stream: the stats row, 「还原它」 only w
   const untilN = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await sleep(100); } return !!f(); };
   const helperPid = () => (fs.existsSync(WPID) ? Number(fs.readFileSync(WPID, 'utf8')) : 0);
   const agentLog = () => { const f = path.join(rootOf(home), 'state', 'agentd.log'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
-  const winHub = DW.create({ access: ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet });
+  const winHub = DW.create({ access: ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet });
   R.setup({ ...BASE, webrtc: winHub });
   const MIN = { ev: 'window', min: true, frame: [-32000, -32000, -31840, -31972], display: '\\\\.\\DISPLAY1', dpi: 96, covered: false };
   const BACK = { ev: 'window', min: false, frame: WROW.frame, display: '\\\\.\\DISPLAY1', dpi: 96, covered: false };
@@ -1112,7 +1112,7 @@ console.log('⑪ ONE WINDOW as the stream: the stats row, 「还原它」 only w
   };
   const v1 = await vanish(winHub);
   ok(gateOf(v1.ok1) && gateOf(v1.gone) && v1.ms <= 5500 && verdictOf(/window source ended: viewer_gone/.test(agentLog())), `⑪ the viewer vanishes (its tab closed, no stop asked) ⇒ the hub stops it (viewer_gone) and the machine's helper exits — ${v1.ms} ms`, v1);
-  const deaf = DW.create({ access: ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet, goneMs: 600000 });
+  const deaf = DW.create({ access: ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({}) }), log: quiet, goneMs: 600000 });
   const v2 = await vanish(deaf);
   ok(gateOf(v2.ok1) && !v2.gone && deaf.facts('win-a').length === 1 && verdictOf(alive(v2.pid)), '⑪ RED CONTROL: a hub that never acts on the closed poll (goneMs 10 min) still streams 6 s after the tab is gone — the idle sweep would wait 30 s', { v2, sessions: deaf.facts('win-a').length });
   deaf.shutdown();
@@ -1143,7 +1143,7 @@ console.log('⑬ THE ESTIMATE: the agent reads its own transport-cc — werift 0
   // samples in a row SENT at most 0.75 × FLOOR end its run (the floor is judged on the sent rate, which a sender at that rate cannot
   // leave: the hosted and machine-1 runs read 1201–1274 kbps for 60 s); a sample nearer the floor waits the whole bound, as before
   const estimateRun = async (kbps, { below = 0 } = {}) => {
-    const hub = DW.create({ access: ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({ VIBESPACE_STREAM_FAKE_SOURCE: padded(kbps) }) }), log: quiet });
+    const hub = DW.create({ access: ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({ VIBESPACE_STREAM_FAKE_SOURCE: padded(kbps) }) }), log: quiet });
     R.setup({ ...BASE, webrtc: hub });
     const pg = await page(1280, 800, DESK);
     await pg.ev(`window.__open(${JSON.stringify(M)})`);

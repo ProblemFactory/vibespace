@@ -15,6 +15,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { scratchDir } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wait that runs out SAYS so
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -24,7 +25,7 @@ const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // (scripts/mutant-copy.mjs, `require` re-bound to the real path); the tree
 // census at the end measures that while it exists (it used to be
 // src/server/vs-dak-mut-<pid>-kacap.js).
-const MUTK = mutantCopies('dka', repo);
+const MUTK = mutantCopies('dka', repo), OWN = scratchDir('dka-own');   // OWN: where the access layers below put their socket files, never the shared /tmp
 
 const WebSocket = require(path.join(repo, 'node_modules/ws'));
 const DS = { ...require(path.join(repo, 'src/server/desktop-stream.js')), ...require(path.join(repo, 'src/server/stream-relay-rfb.js')), ...require(path.join(repo, 'src/server/stream-relay-xpra.js')) } /* F-B4: the relays' classifiers live in their own modules */;
@@ -348,8 +349,8 @@ console.log('\n§D014 a machine\'s whole desktop: fake VNC-auth and ARD-auth ser
   const accLogs = [];
   const aLog = { log: (m) => accLogs.push(String(m)), warn: (m) => accLogs.push(String(m)) };
   // ONE port for the fake 5900 per layer: the Windows box answers VNC auth, the Mac ARD (two layers, two fake ports)
-  const accW = ACC.create({ hosts: hosts({ 'win-a': win, 'lin-a': lin }), install: false, log: aLog, vncPort: vncSrv.port, probeMs: 1500 });
-  const accM = ACC.create({ hosts: hosts({ 'mac-a': mac }), install: false, log: aLog, vncPort: ardSrv.port, probeMs: 1500 });
+  const accW = ACC.create({ hosts: hosts({ 'win-a': win, 'lin-a': lin }), install: false, tmpBase: OWN, log: aLog, vncPort: vncSrv.port, probeMs: 1500 });
+  const accM = ACC.create({ hosts: hosts({ 'mac-a': mac }), install: false, tmpBase: OWN, log: aLog, vncPort: ardSrv.port, probeMs: 1500 });
   const accOf = (id) => (A.machineDesktopHost(id) === 'mac-a' ? accM : accW);
   const bLogs = [];
   const bLog = { log: (m) => bLogs.push(String(m)), warn: (m) => bLogs.push(String(m)) };

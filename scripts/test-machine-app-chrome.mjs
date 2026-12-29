@@ -183,7 +183,7 @@ const quiet = { log() { }, warn() { } };
 const ACC = require(path.join(REPO, 'src/server/desktop-access.js'));
 const LABELS = { 'win-a': 'WIN-DESK1', 'win-old': 'OLD-PC' };
 const hosts = { get: (id) => (dms[id] ? { id, name: LABELS[id] } : null), isLocal: (id) => id === 'local', deviceBounded: async (id) => dms[id] };
-const access = ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000 });
+const access = ACC.create({ hosts, install: false, tmpBase: root, log: quiet, vncPort: vnc.port, probeMs: 3000 });
 const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
 const bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 const express = require(path.join(REPO, 'node_modules/express'));

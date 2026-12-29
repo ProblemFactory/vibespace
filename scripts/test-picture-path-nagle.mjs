@@ -10,7 +10,8 @@
 // FramebufferUpdate comes when the screen changes), so the press's ACK has no reply to ride and waits for the
 // peer's delayed-ACK timer (noDelay on the stand-in's own socket, as x11vnc / Xvnc / xpra set it):
 //   BEFORE      the hub's own setNoDelay calls dropped (a call made from src/ is a no-op here; the ws library keeps
-//               its own, as it always had) + a bundle COPY with the tcp-connect setNoDelay removed
+//               its own, as it always had) + a bundle COPY with the tcp-connect setNoDelay removed, over the hub's end as it was then:
+//               a loopback port (forwardPort, RemoteApp's road today). A socket file has no Nagle, so over it nothing would wait
 //   AFTER       today's tree
 //   OLD DAEMON  today's hub + that pre-change bundle: a daemon that predates the change still answers (no capability
 //               moved), and the hub side alone already helps — printed
@@ -127,7 +128,7 @@ async function leg(label, dm, { hubBefore }) {
   const hostId = 'dev-' + label;
   const hosts = { get: (h) => (h === hostId ? { id: h } : null), isLocal: () => false, deviceBounded: async (h) => { if (h !== hostId) throw new Error('unknown'); return dm; } };
   const acc = ACC.create({ hosts, install: false, log: quiet, tmpBase: work });
-  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: vncPort, hostId }), forwardPicture: (h, p) => acc.forwardPicture(h, p), log: quiet });
+  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: vncPort, hostId }), forwardPicture: hubBefore ? async (h, w) => { const f = await acc.forwardPort(h, w.port); return { at: f.localPort, close: f.close }; } : (h, w) => acc.forwardPicture(h, w), log: quiet });
   const srv = http.createServer((q, r) => { r.writeHead(404); r.end(); });
   srv.on('upgrade', (req, sock, head) => { const id = S.upgradeId(new URL(req.url, 'http://x').pathname); if (!id) { sock.destroy(); return; } bridge.handleUpgrade(req, sock, head, id); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
