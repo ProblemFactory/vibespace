@@ -592,7 +592,7 @@ console.log('§4 THE CENSUS — every role === \'user\' site in src/lib/ reads t
     "src/lib/chat-run-summary.js|if (m.role === 'user') return userNoteOf(m);": (s) => /import \{ NOTE_MARKER, noteKindOfText, userNoteOf \} from '\.\.\/assistant-note\.js';/.test(s),
     "src/lib/chat-view.js|if (msg.role === 'user' && !msg.imageAttachment) {": (s) => /role: 'user', \.\.\.turnPreviewOf\(msg\) \};/.test(s),
     "src/lib/chat-view.js|if (m.role === 'user' && !m.imageAttachment && !this._chatMinimap.holdsTurn?.(m.ts)) this._chatMinimap.addTurn(": (s) => /\.\.\.turnPreviewOf\(m\) \}, this\._total\)/.test(s),
-    "src/lib/search-window.js|const hitWho = (h) => (h.role === 'user'": (s) => /h\.other \? otherWord\(h\.other\)/.test(s) && /const v = AN\.personRow\(m\); return v\.person \? null : v\.why;/.test(read('src/search-index-worker.js')) && /who: whoWrote\(m\)/.test(read('src/server/search-index.js')),
+    "src/lib/search-window.js|const hitWho = (h) => (h.role === 'user'": (s) => /h\.other \? otherWord\(h\.other, t\)/.test(s) && /const v = AN\.personRow\(m\); return v\.person \? null : v\.why;/.test(read('src/search-index-worker.js')) && /who: whoWrote\(m\)/.test(read('src/server/search-index.js')),
     "src/lib/chat-view.js|if (this._gapMinimapActive && next + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn(": (s) => /appendFullTurn\(\{ turnIndex: m\.turnIndex, ts: m\.ts, role: 'user', \.\.\.turnPreviewOf\(m\) \}, \{ once: true \}\);/.test(s) };
   const ROLE_RE = /\brole\s*[!=]==?\s*['"]user['"]/;
   const libDir = path.join(REPO, 'src/lib');

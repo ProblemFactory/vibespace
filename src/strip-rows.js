@@ -20,6 +20,7 @@ const LEVELS = 4;           // steps of the ground
 const GROUND_FROM = 3;      // a line with this many turns is a full one where no line holds more
 const COMPACT = Object.freeze({ h: 3, apart: 6 });   // px: compactions nearer than this to the first of their mark are one mark with it
 const UNKNOWN_H = 4;
+const REACH = 5;            // px: a hand this near to a message of the person's means it
 /** the paths of the drawing, in the order they are painted */
 const STRIP_PATHS = Object.freeze(['ground1', 'ground2', 'ground3', 'ground4', 'unknown', 'compact', 'own']);
 
@@ -93,4 +94,27 @@ function stripPaths(rows) {
 /** the row of `kind` that turn (or run) `i` stands in, or null */
 const rowOf = (rows, kind, i) => rows.find((r) => r.kind === kind && r.of && r.of.includes(i)) || null;
 
-module.exports = { LINE, LEVELS, STRIP_PATHS, VIEW_X, kindOf, placeOf, stripRows, stripPaths, rowOf };
+/** the turns in the order they stand on the strip, places in `turns`: { all, own }. A file's order is not that of its times (a stretch written again) */
+function stripOrder(turns, at) {
+  const all = [];
+  let sorted = true;
+  for (let i = 0; i < turns.length; i++) if (at[i] !== null) { if (all.length && at[all[all.length - 1]] > at[i]) sorted = false; all.push(i); }
+  if (!sorted) all.sort((a, b) => at[a] - at[b] || a - b);
+  return { all, own: all.filter((i) => kindOf(turns[i]) === 'own') };
+}
+
+/** WHICH TURN A HAND AT `y` px MEANS on the whole file's map → its place in `turns`, or −1. The person's nearest message within REACH, by its exact
+ *  place; none there: the last turn at or before the hand (the first one, above them all). The strip's end and below it: the last turn, whoever's.
+ *  A strip drawn by the list never asks this: there a press goes to the card under the hand, or the middle of a long answer could not be reached */
+function stripPick({ order, at, y, height }) {
+  const { all, own } = order;
+  if (!all.length) return -1;
+  if (y >= height) return all[all.length - 1];
+  /** how many of `list` stand at or before the hand */
+  const upTo = (list) => { let lo = 0, hi = list.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (at[list[mid]] * height <= y) lo = mid + 1; else hi = mid; } return lo; };
+  const k = upTo(own), above = k ? y - at[own[k - 1]] * height : Infinity, below = k < own.length ? at[own[k]] * height - y : Infinity;
+  if (Math.min(above, below) <= REACH) return above <= below ? own[k - 1] : own[k];
+  return all[Math.max(0, upTo(all) - 1)];
+}
+
+module.exports = { LINE, REACH, LEVELS, STRIP_PATHS, VIEW_X, kindOf, placeOf, stripRows, stripPaths, rowOf, stripOrder, stripPick };

@@ -1745,7 +1745,7 @@ console.log('§11 who wrote a hit (B-19bd): a user row the person never typed ca
     ok(blind === 'person', `CONTROL (the backfill without the conversation's rows): the continue reads as the person's — the leg goes RED (${blind})`);
   }
   const SWT = read('src/lib/search-window.js');
-  ok(/const hitWho = \(h\) => \(h\.role === 'user' \? \(h\.other \? otherWord\(h\.other\) : t\('You'\)\) : t\('Agent'\)\);/.test(SWT) && SWT.includes('${fmtTime(h.ts)} · ${hitWho(h)}'), 'the search window labels a hit by it: You only for the person\'s own words');
+  ok(/const hitWho = \(h\) => \(h\.role === 'user' \? \(h\.other \? otherWord\(h\.other, t\) : t\('You'\)\) : t\('Agent'\)\);/.test(SWT) && SWT.includes('${fmtTime(h.ts)} · ${hitWho(h)}'), 'the search window labels a hit by it: You only for the person\'s own words');
 }
 }
 await ix.close({ final: true });

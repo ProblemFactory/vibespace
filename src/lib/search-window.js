@@ -13,12 +13,12 @@ import { num, stampAt as when } from './page-time.js';
 import { registerWindowType } from './window-types.js';
 import { registerCommand, registerKeybinding, registerMenuItem } from './contributions.js';
 import { enterSubmits } from './chat-enter-keys.js';
+import { otherWord } from './chat-run-summary.js';
 import { CLEARED_TEXT } from '../record-clear.js'; // PURE: the sentence a cleared group message's row holds (B-b291)
 import { clearedText } from './record-clear-ui.js';
 // B-19bd: a user-role hit the person never typed says whose words they are — the index keeps the person-row verdict
 // (src/assistant-note.js personRow, the minimap list's and the chat renderer's ONE answer) as the hit's `other`
-const otherWord = (why) => (why === 'peer' ? t('Another conversation') : why === 'notice' || why === 'note' || why === 'auto-resume' ? t('VibeSpace') : t('System'));
-const hitWho = (h) => (h.role === 'user' ? (h.other ? otherWord(h.other) : t('You')) : t('Agent'));
+const hitWho = (h) => (h.role === 'user' ? (h.other ? otherWord(h.other, t) : t('You')) : t('Agent'));
 
 const SCOPES = [['all', 'All'], ['chats', 'Conversations'], ['artifacts', 'Files']];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };

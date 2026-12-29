@@ -159,6 +159,8 @@ export const NOTE_SENTENCES = Object.freeze({
   note: 'VibeSpace passed a note to the assistant',
 });
 export function noteSentence(what) { return NOTE_SENTENCES[what] || NOTE_SENTENCES.note; }
+/** who wrote a turn that the person did not (its `other`: src/assistant-note.js personRow's word), in the reader's words: the search window's hits, the strip's label */
+export const otherWord = (why, t) => (why === 'peer' ? t('Another conversation') : why === 'notice' || why === 'note' || why === 'auto-resume' ? t('VibeSpace') : t('System'));
 /**
  * Is this normalized message a VibeSpace note to the assistant? →
  * `{ what, text }` (what ∈ NOTE_SENTENCES keys, text = the raw payload for the

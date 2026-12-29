@@ -9,8 +9,8 @@ import { createPopover, toLayoutPx, zoomOf } from './utils.js';   // THE ZOOM UN
 import { startPointerDrag } from './drag-feed.js'; // THE feed for every drag door (lane-drag-release verify r2 census)
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time a person reads
-import { noteSentence } from './chat-run-summary.js';
-import { STRIP_PATHS, VIEW_X, kindOf, placeOf, stripRows, stripPaths, rowOf } from '../strip-rows.js'; // PURE: the turns as rows of the strip, the rows as paths
+import { noteSentence, otherWord } from './chat-run-summary.js';
+import { REACH, STRIP_PATHS, VIEW_X, kindOf, placeOf, stripRows, stripPaths, rowOf, stripOrder, stripPick } from '../strip-rows.js'; // PURE: the turns as rows of the strip, the rows as paths
 import { movedIndex } from '../queue-chips.js'; // PURE (lane midturn-order r2 F3): where an index lands when one card moved
 
 // What a turn's drag label and outline row say (B-40f8): a VibeSpace note to the
@@ -110,6 +110,8 @@ export class ChatMinimap {
     this._height = 0;       // the strip's height in layout px, as last read (syncBounds)
     this._owed = false;     // a draw that was asked and not made
     this._rows = [];        // what is drawn (strip-rows.js)
+    this._at = [];          // each turn's place in it
+    this._order = null;     // the turns by their places: made when a pointer first asks after a draw
     this._runs = [];        // the whole file's lines nobody could read, their places found once, when the map came
     this._scrubbing = false;
 
@@ -168,7 +170,8 @@ export class ChatMinimap {
     if (!this._paths || this._minimap.classList.contains('hidden')) return;
     this._owed = !(this._height > 0);
     if (this._owed) return;
-    this._rows = stripRows({ ...this.stripState(), height: this._height }).rows;
+    const state = this.stripState(), { rows, at } = stripRows({ ...state, height: this._height });
+    this._rows = rows; this._at = at; this._order = null;
     const d = stripPaths(this._rows);
     this._picture.setAttribute('viewBox', `${VIEW_X.from} 0 ${VIEW_X.width} ${this._height}`);
     for (const k of STRIP_PATHS) if (this._paths[k].getAttribute('d') !== d[k]) this._paths[k].setAttribute('d', d[k]);
@@ -411,22 +414,17 @@ export class ChatMinimap {
       return best;
     };
 
-    // Full-extent (time) mode: map a Y fraction to the nearest full-file turn
-    const tsAtFrac = (f) => this._fullExtent ? this._fullExtent.firstTs + f * Math.max(1, this._fullExtent.lastTs - this._fullExtent.firstTs) : 0;
+    // Full-extent (time) mode: THE ONE PICK of the label, the lit mark, the press and the drag (r19473): the person's own message near the pointer, else
+    // the turn at or before it (PURE stripPick)
     const getFullTurnAtY = (e) => {
-      const ext = this._fullExtent; if (!ext?.fullTurns.length) return null;
-      const targetTs = tsAtFrac(getFracAtY(e));
-      let best = ext.fullTurns[0];
-      for (const t of ext.fullTurns) { if (t.ts <= targetTs) best = t; else break; }
-      return best;
+      const turns = this._fullExtent?.fullTurns || [], height = this._height;
+      this._order ??= stripOrder(turns.slice(0, this._at.length), this._at);
+      return turns[stripPick({ order: this._order, at: this._at, y: getFracAtY(e) * height, height })] || null;
     };
 
+    const nearMark = (e, row, px = REACH) => { const y = getFracAtY(e) * this._height; return y >= row.y - px && y <= row.y + row.h + px; };
     // the row of lines nobody could read under the pointer, or null (E5 commit 3: its sentence is said beside the turn that a press there goes to)
-    const unknownAtY = (e) => {
-      if (!this._fullExtent || !this._runs.length) return null;
-      const y = getFracAtY(e) * this._height;
-      return this._rows.find((r) => r.kind === 'unknown' && y >= r.y - 1 && y <= r.y + r.h + 1) || null;
-    };
+    const unknownAtY = (e) => (this._fullExtent && this._runs.length ? this._rows.find((r) => r.kind === 'unknown' && nearMark(e, r, 1)) : null) || null;
 
     const updateLabel = (e, turn) => {
       if (!this._label) return;
@@ -435,10 +433,11 @@ export class ChatMinimap {
       if (turn) {
         // Two-line card: dim time on top, message preview below (textContent — previews are raw user text)
         const preview = turnWords(turn);
-        said.push(['time', when(new Date(turn.ts))]);   // the ONE formatter: today drops the date (lane ui-language)
+        const kind = kindOf(turn), who = kind === 'own' ? t('You') : kind ? otherWord(turn.other, t) : '';
+        said.push(['time', when(new Date(turn.ts)) + (who ? ' · ' + who : '')]);   // the ONE formatter: today drops the date (lane ui-language)
         if (preview) said.push(['preview', preview]);
-        const mark = turn.isCompact ? rowOf(this._rows, 'compact', this.stripState().turns.indexOf(turn)) : null;
-        if (mark && mark.n > 1) said.push(['note', t('{n} compactions here', { n: mark.n })]);
+        const mark = kind === 'own' || kind === 'compact' ? rowOf(this._rows, kind, this.stripState().turns.indexOf(turn)) : null;   // one mark may stand for several
+        if (mark && mark.n > 1 && nearMark(e, mark)) said.push(['note', kind === 'own' ? t('{n} more of yours here', { n: mark.n - 1 }) : t('{n} compactions here', { n: mark.n })]);
       }
       if (unread) said.push(['note', t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n: unread.n })]);
       this._label.classList.toggle('hidden', !said.length);

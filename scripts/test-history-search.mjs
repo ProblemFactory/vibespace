@@ -900,7 +900,7 @@ SECT.push(['⑮', Date.now()]);
     './utils.js': "export const toLayoutPx = (el, x) => x; export const zoomOf = () => 1; export const createPopover = (anchor, cls) => { const p = document.createElement('div'); p.className = cls; document.body.appendChild(p); return p; };",
     './drag-feed.js': 'export const startPointerDrag = () => { };',
     './page-time.js': "export const stampAt = (d) => 'at ' + d.getTime();",
-    './chat-run-summary.js': 'export const noteSentence = (n) => String(n);',
+    './chat-run-summary.js': 'export const noteSentence = (n) => String(n); export const otherWord = (why) => String(why);',
     '../queue-chips.js': 'export const movedIndex = (i) => i;',
   };
   const mapPlugin = { name: 'e5-map-stub', setup(b) { b.onResolve({ filter: /^(?:\.\/(?:i18n|utils|drag-feed|page-time|chat-run-summary)|\.\.\/queue-chips)\.js$/ }, (a) => ({ path: a.path, namespace: 'e5-map-stub' })); b.onLoad({ filter: /.*/, namespace: 'e5-map-stub' }, (a) => ({ contents: MAP_STUBS[a.path], loader: 'js' })); } };

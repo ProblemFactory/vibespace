@@ -4,6 +4,7 @@
 // it, the cost of a page) is read in a real Chrome by test-minimap-jump §3d and by test-hand-follows-chrome.
 //   §1 the rows: every user turn counted once, whatever its number; the drawing bounded by the strip's height; whose a mark is
 //   §2 the paths: no seam, no number that is none, the compactions beside the band
+//   §2b the hand: on the whole file's map it finds the person's nearest message
 //   §3 the class: the same elements at twenty turns and at thousands; one draw a frame; a draw at no height stays owed; the lit mark and the label
 //   §4 what the person typed while the agent worked: the same marks live, by index and by the whole file's map
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
@@ -78,6 +79,19 @@ await leg('§2', async () => {
   ok(boxes(d.compact).length > 0 && boxes(d.compact).every((b) => b.x === S.VIEW_X.from && b.x + b.w <= 0) && [d.own, d.ground1, d.ground4].every((p) => boxes(p).every((b) => b.x === 0 && b.w === 1)) && boxes(d.unknown).length === 3 && boxes(d.unknown).every((b) => b.x >= 0 && b.x + b.w <= 1 && b.w < 0.4), 'a compaction stands beside the band and never over it; lines not read are dashes across it', { compact: d.compact.slice(0, 80), unknown: d.unknown });
 });
 
+console.log('\n§2b the hand on the whole file\'s map');
+await leg('§2b', async () => {
+  const many = talk(26000, 26, 3), H = 800, handOf = (M, turns) => { const st = byTime(turns, H), { rows, at } = M.stripRows(st), order = M.stripOrder(turns, at); return { rows, at, order, pick: (y) => M.stripPick({ order, at, y, height: H }) }; };
+  const h = handOf(S, many), own = many.map((t, i) => (S.kindOf(t) === 'own' ? i : -1)).filter((i) => i >= 0), reach = (hand) => { const picked = new Set(Array.from({ length: H }, (_, y) => hand.pick(y))), said = new Set(of(hand.rows, 'own').filter((r) => r.of.some((i) => picked.has(i))).flatMap((r) => r.of)); return [own.filter((i) => picked.has(i)).length, own.filter((i) => !picked.has(i) && said.has(i)).length, own.filter((i) => !picked.has(i) && !said.has(i)).length]; };
+  const got = reach(h); ok(got[2] === 0 && got[0] > 100, `each of them is the one a hand means at some px of the strip (${got[0]}), or is counted beside the one that is (${got[1]})`, got);
+  const today = red('  if (Math.min(above, below) <= REACH) return above <= below ? own[k - 1] : own[k];\n', '', 'the person\'s nearest'), lost = reach(handOf(today, many)); ok(lost[2] > lost[0], `RED (the last turn at or before the hand, whoever's): ${lost[2]} of them are met nowhere`, lost);
+  // against the plain reading of the rule, at every px, over times in and out of order
+  const plain = (turns, at, y) => { const near = (i) => Math.abs(at[i] * H - y), mine = turns.map((_, i) => i).filter((i) => S.kindOf(turns[i]) === 'own' && near(i) <= 5).sort((a, b) => near(a) - near(b)); if (mine.length) return near(mine[0]); const before = turns.map((_, i) => i).filter((i) => at[i] * H <= y); return before.length ? Math.max(...before.map((i) => at[i])) : Math.min(...at); };
+  const few = talk(300, 9, 5), mixed = [...few.slice(150), ...few.slice(0, 150)], wrong = [few, mixed].map((turns) => { const x = handOf(S, turns); return Array.from({ length: H }, (_, y) => { const i = x.pick(y), d = Math.abs(x.at[i] * H - y), want = plain(turns, x.at, y); return S.kindOf(turns[i]) === 'own' && d <= 5 ? Math.abs(d - want) < 1e-9 : x.at[i] === want; }).filter((v) => !v).length; });
+  ok(wrong.join() === '0,0', 'at every px: the person\'s nearest within five px, else the last turn before the hand, whatever order the file has them in', wrong);
+  const newest = [...few, { ts: few.at(-1).ts + 6e4, other: 'notice' }], e = handOf(S, newest); ok(e.pick(H) === newest.length - 1 && e.pick(H + 40) === newest.length - 1 && S.stripPick({ order: S.stripOrder([], []), at: [], y: 3, height: H }) === -1, 'the strip\'s end and below it: the newest turn, whoever wrote it; an empty map: none');
+});
+
 // ── the small page of §3: an element's children, classes, attributes, what listens on it, and how often each was made or written ──
 const made = { n: 0, writes: 0 };
 class Bit {
@@ -99,14 +113,14 @@ const stripOf = (Of, height = 800) => {
   const box = new Bit('div'), list = new Bit('div'), high = (h) => { for (const el of [box, list]) el.rect = { top: 0, left: 0, right: 900, bottom: h, width: 900, height: h }; }, went = [];
   high(height); const mm = new Of(box, list, (i, turn) => went.push(['place', i, turn]), (ts, line, turn) => went.push(['time', ts, turn]));
   const strip = mm._minimap; Object.defineProperty(strip, 'rect', { get: () => ({ top: 0, left: 890, right: 898, bottom: list.rect.height, width: 8, height: list.rect.height }) });
-  return { mm, strip, went, size: (h) => { high(h); mm.syncBounds(); }, move: (y) => strip.fire('mousemove', { clientX: 894, clientY: y }), leave: () => strip.fire('mouseleave'), d: (k) => mm._paths[k].getAttribute('d') || '', label: () => (mm._label.classList.contains('hidden') ? null : mm._label.children.map((c) => c.text)), lit: () => (mm._lit.classList.contains('hidden') ? null : [mm._lit.dataset.kind, Number.parseFloat(mm._lit.style.top)]) };
+  return { mm, strip, went, size: (h) => { high(h); mm.syncBounds(); }, end: () => globalThis.document.ends.splice(0).forEach((fn) => fn({ type: 'pointerup' })), move: (y) => strip.fire('mousemove', { clientX: 894, clientY: y }), leave: () => strip.fire('mouseleave'), d: (k) => mm._paths[k].getAttribute('d') || '', label: () => (mm._label.classList.contains('hidden') ? null : mm._label.children.map((c) => c.text)), lit: () => (mm._lit.classList.contains('hidden') ? null : [mm._lit.dataset.kind, Number.parseFloat(mm._lit.style.top)]) };
 };
 const frame = () => { const due = frames.splice(0); due.forEach((fn) => fn()); return due.length; };
 const marksIn = (d) => (d.match(/M/g) || []).length, carded = (n, own = 4) => Array.from({ length: n }, (_, i) => ({ role: 'user', startIdx: i * 10, ts: T0 + i * 1000, preview: `turn ${i}`, ...(i % own ? { other: 'notice' } : {}) }));
 
 console.log('\n§3 the class');
 await leg('§3', async () => {
-  page({ document: { createElement: (tag) => new Bit(tag), createElementNS: (ns, tag) => new Bit(tag), addEventListener() { }, removeEventListener() { }, body: new Bit('body') }, ResizeObserver: class { observe() { } disconnect() { } }, requestAnimationFrame: (fn) => frames.push(fn), cancelAnimationFrame() { }, getComputedStyle: () => ({ zoom: '1' }) });
+  page({ document: { createElement: (tag) => new Bit(tag), createElementNS: (ns, tag) => new Bit(tag), ends: [], addEventListener(type, fn) { if (type === 'pointerup') this.ends.push(fn); }, removeEventListener() { }, body: new Bit('body') }, ResizeObserver: class { observe() { } disconnect() { } }, requestAnimationFrame: (fn) => frames.push(fn), cancelAnimationFrame() { }, getComputedStyle: () => ({ zoom: '1' }) });
   try {
     const { ChatMinimap } = await import(pathToFileURL(path.join(REPO, MAP_JS)).href), src = read(MAP_JS);
     const without = async (tag, edits) => { let s = src; for (const [a, b] of edits) s = anchored(s, a, b, tag); return (await import(pathToFileURL(MU.write(MAP_JS, s, tag, { esm: true })).href)).ChatMinimap; };
@@ -128,11 +142,14 @@ await leg('§3', async () => {
 
     // the hand: the label says the message, the mark is that message's, and stays with it
     const h = stripOf(ChatMinimap); h.mm.setViewport(0, 50, 1000); h.mm.render(carded(100)); h.move(401); const seen = [h.label(), h.lit()];
-    ok(/^turn 50$/.test(seen[0][1]) && seen[0].length === 2 && J(seen[1]) === J(['other', 399]), 'the turn under the pointer: its time and its words, its mark lit in the colour of another\'s message', seen);
+    ok(/ · VibeSpace$/.test(seen[0][0]) && seen[0][1] === 'turn 50' && seen[0].length === 2 && J(seen[1]) === J(['other', 399]), 'the turn under the pointer: its time, who wrote it and its words, its mark lit in the colour of another\'s message', seen);
     h.mm.setViewport(0, 50, 1250); frame(); const moved = h.lit(); h.leave(); ok(moved[1] === 319 && h.lit() === null && h.label() === null, 'the lit mark goes along when the list grows, and goes with the pointer', { moved });
     h.move(401); h.mm.render(carded(60).map((x) => ({ ...x }))); ok(h.lit() === null && h.label() === null, 'a list made anew under a resting pointer: the mark and the words of the old one are let go', [h.lit(), h.label()]);
     const old = await without('lit-stays', [['    if (!this._litTurn || turns.includes(this._litTurn)) return;\n', '    return;\n']]), oh = stripOf(old); oh.mm.setViewport(0, 50, 1000); oh.mm.render(carded(100)); oh.move(401); oh.mm.render(carded(60)); ok(oh.lit() !== null, 'RED (not let go): it lights a place of the old list');
 
+    // BY INDEX A PRESS LANDS ON THE CARD UNDER THE HAND, never drawn to a message: the strip is the only bar an ordinary chat has
+    const cards = 3000, mine = Array.from({ length: 100 }, (_, i) => ({ role: 'user', startIdx: i * 30, ts: T0 + i * 1e5, preview: `ask ${i}` })), c = stripOf(ChatMinimap); c.mm.setViewport(0, 50, cards); c.mm.render(mine);
+    for (let y = 0; y < 800; y++) { c.strip.fire('pointerdown', { clientX: 894, clientY: y }); c.end(); } const off = c.went.filter(([, i], y) => i !== Math.floor((y / 800) * cards)).length; ok(c.went.length === 800 && off === 0, 'in a chat drawn by its list a press at every px goes to the card of that px', { off });
     // by time: the press takes the row itself; compactions close together say how many; what nobody could read says so beside the turn a press goes to
     const turns = [{ ts: T0, line: 1, preview: 'the first' }, { ts: T0 + 500e3, line: 20, preview: 'Context compacted', isCompact: true, other: 'compact' }, { ts: T0 + 501e3, line: 25, preview: 'Context compacted', isCompact: true, other: 'compact' }, { ts: T0 + 800e3, line: 40, preview: '', picture: true }, { ts: T0 + 1000e3, line: 60, preview: 'the last', other: 'peer' }], w = stripOf(ChatMinimap);
     w.mm.renderFullExtent({ fullTurns: turns, firstTs: T0, lastTs: T0 + 1000e3, unjudged: { code: 'line-unjudged', lines: [8, 9, 10] } });
@@ -140,7 +157,8 @@ await leg('§3', async () => {
     ok(pressed[0].length === 3 && pressed[0][2] === '2 compactions here' && pressed[1] === 'compact', 'two compactions a few px apart are one mark, and the label has their number', pressed);
     ok(pic[1] === '(picture)' && marksIn(w.d('own')) === 2, 'a picture without a word is the person\'s mark, and is named', pic);
     ok(unread.length === 3 && unread[1] === 'the first' && /^3 line\(s\) could not be read here/.test(unread[2]) && litThere[0] === 'own' && clear.length === 2, 'over lines nobody could read: that sentence, beside the message a press there goes to', { unread, clear });
-    w.strip.fire('pointerdown', { clientX: 894, clientY: 642 }); ok(w.went.length === 1 && w.went[0][0] === 'time' && w.went[0][2] === turns[3], 'a press hands on the live row itself, never a copy', w.went.map((x) => x[1]));
+    w.move(637); const near = [w.label(), w.lit()]; w.strip.fire('pointerdown', { clientX: 894, clientY: 637 }); ok(w.went.length === 1 && w.went[0][0] === 'time' && w.went[0][2] === turns[3] && / · You$/.test(near[0][0]) && near[0][1] === '(picture)' && J(near[1]) === J(['own', 639]), 'three px above the person\'s message the label names it, its mark is lit, and a press hands on that live row itself, never a copy', { near, went: w.went.map((x) => x[1]) }); w.end();
+    const two = stripOf(ChatMinimap); two.mm.renderFullExtent({ fullTurns: [0, 1, 2, 500, 1000].map((s) => ({ ts: T0 + s * 1000, line: s, preview: `at ${s}` })), firstTs: T0, lastTs: T0 + 1000e3 }); two.move(1); const crowded = two.label(); two.move(300); const far = two.label(); ok(crowded.length === 3 && crowded[2] === '2 more of yours here' && far.length === 2 && far[1] === 'at 2', 'several of the person\'s messages in one line: the label says how many more, beside the mark and not far below it', { crowded, far });
     const b = stripOf(ChatMinimap); b.mm.renderFullExtent({ fullTurns: [], firstTs: 0, lastTs: 0, unjudged: { code: 'line-unjudged', lines: [3, 4] } }); b.move(2); const only = b.label(); b.move(300); ok(only.length === 1 && /^2 line\(s\)/.test(only[0]) && b.label() === null && b.lit() === null, 'a map with no judged turn: the sentence alone over its mark, and nothing elsewhere', only);
     // a live turn lengthens the axis: the marks move up, the lines not read stay where the load found them, in time
     const live = stripOf(ChatMinimap), at0 = () => S.stripRows({ ...live.mm.stripState(), height: 800 }); live.mm.renderFullExtent({ fullTurns: turns.slice(0, 3).map((x) => ({ ...x })), firstTs: T0, lastTs: T0 + 501e3, unjudged: { code: 'line-unjudged', lines: [30] } }); live.mm.appendFullTurn({ ts: T0 + 1002e3, role: 'user', preview: 'now', startIdx: 9 }); frame(); live.mm.knowTurn({ id: 'c-9', ts: T0 + 1002e3 }, 9); live.mm.learnLine('c-9', 90); live.mm._owe(); frame();
