@@ -4785,7 +4785,7 @@ class HostManager {
           const { code, error } = await dm.runStream(HostManager.scannerNodeOf(dm), [scanPath], { onData: (b) => chunks.push(b), by });
           if (error) throw new Error(error);
           if (code !== 0) throw new Error('scanner exit ' + code);
-          got = { text: Buffer.concat(chunks).toString('utf-8') };
+          got = { text: Buffer.concat(chunks).toString('utf-8'), lead: dm.provenLead?.() || 0 };
         }
       } catch (e2) {
         // DIAL has no ssh fallback (sshArgs throws 'is a dial-out device'),

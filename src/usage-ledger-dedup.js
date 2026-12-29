@@ -15,7 +15,7 @@
  *     the loop — the boot law). It writes `<file>.dedup-tmp` and renames it in; a stale tmp (a restart mid-way) is
  *     discarded at the start, so the run resumes from the beginning of the shard it was on. Rows without a rid are kept.
  *     The rid map is bounded (MAX_IDS): past it the pass starts over as two passes over the halves of the shard's ts range
- *     (a re-emitted row keeps its ts, so every copy of a rid lies in the same half), halving again as needed. Appends that
+ *     (a re-emitted row keeps its own time, `mts` where the ledger moved it, else `ts`: every copy of a rid lies in the same half), halving again as needed. Appends that
  *     land during the pass are caught up, and the last catch-up + the rename are ONE synchronous step taken in the shard's
  *     lane (`turn`, ShardLanes below: every append of a serving hub goes through it, off the loop since B-574d), so no
  *     append is in flight there and none can land between the last read and the rename. Without `turn` nobody else appends.
@@ -60,18 +60,18 @@ function ridAt(buf, a, b) {
   if (buf.subarray(a, b).indexOf('"rid"') < 0) return null;
   try { const r = JSON.parse(buf.toString('utf8', a, b)); return r && typeof r.rid === 'string' && r.rid ? r.rid : null; } catch { return null; }
 }
-const TS_KEY = Buffer.from('"ts":');
-/** The ts of one ledger line, NaN when unreadable: the `"ts":<number>` key near the row's head (both writers put it
+const TS_KEY = Buffer.from('"ts":'), OWN_KEY = Buffer.from('"mts":');
+/** The row's own time of one ledger line (row B-4276: `mts`, a paired machine's, where the ledger moved the row; else `ts`), NaN when unreadable: the `"ts":<number>` key near the row's head (both writers put it
  *  among the first keys), else the row parsed. */
 function tsAt(buf, a, b) {
   while (a < b && buf[a] === 0) a++;
-  const head = buf.subarray(a, Math.min(b, a + 512)), k = head.indexOf(TS_KEY);
+  const head = buf.subarray(a, Math.min(b, a + 512)), m = head.indexOf(OWN_KEY), k = m >= 0 ? m : head.indexOf(TS_KEY);
   if (k >= 0) {
-    let n = 0, i = k + TS_KEY.length, digits = 0;
+    let n = 0, i = k + (m >= 0 ? OWN_KEY : TS_KEY).length, digits = 0;
     for (; i < head.length && head[i] >= 48 && head[i] <= 57; i++, digits++) n = n * 10 + (head[i] - 48);
     if (digits && (i >= head.length || head[i] === 44 || head[i] === 125)) return n; // an integer ms value, then , or }
   }
-  try { const r = JSON.parse(buf.toString('utf8', a, b)); return Number(r && r.ts); } catch { return NaN; }
+  try { const r = JSON.parse(buf.toString('utf8', a, b)); return Number(r && (r.mts ?? r.ts)); } catch { return NaN; }
 }
 /** FNV-1a of a line's bytes — a removed copy is compared with the kept row by length + this. */
 function lineHash(buf, a, b) {
@@ -335,7 +335,7 @@ function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = n
         } finally { fs.closeSync(fd); }
       }
       if (split) {
-        // past MAX_IDS distinct rids: start over as passes over halves of the ts range (a rid's copies share its ts)
+        // past MAX_IDS distinct rids: start over as passes over halves of the ts range (a rid's copies share its own time)
         w.close(); if (arch) arch.close();
         for (const f of [tmp, archTmp]) if (f) { try { fs.unlinkSync(f); } catch { } }
         const before = ranges ? ranges.length : 1;

@@ -1184,7 +1184,8 @@ class UsageHistory {
    *  ANOTHER MACHINE'S CLOCK (row B-4276, 主开发 r19388): `lead` = how far that machine's clock is off this one's, ms (ahead over 0, behind below 0; 0: within the slack, or not
    *  said). Who paid is asked of records the hub wrote by ITS clock, and once for good: the row is moved by it first. THE MACHINE'S OWN TIME STAYS THE ROW's IDENTITY: it stands beside
    *  the hub's as `mts`, and it alone chooses the month's file, whose index of ids says «this one is here already». The lead is never the same twice; chosen by the moved time a row
-   *  that comes again near a month's end would go to another file, and stand twice. Such a row carries `mts` whatever the lead was: `ts` is then the hub's time. */
+   *  that comes again near a month's end would go to another file, and stand twice. Such a row carries `mts` whatever the lead was: `ts` is then the hub's time.
+   *  A ROW FROM MORE THAN A DAY BEFORE THAT MACHINE'S OWN NOW IS LEFT AS IT IS: what its clock is off by now proves nothing of it (a machine that slept is paired: months of right rows come). */
   ingestRemoteEvents(hostId, hostName, text, { cursors = null, since = null, lead = 0 } = {}) {
     // r3060 Q1: a paired machine's rows are not baked while the accounts list is unread: DEFERRED, so unacked (ackOf) — the device
     // walks them again and they land once the list reads
@@ -1195,7 +1196,7 @@ class UsageHistory {
       if (!line.trim()) continue;
       let e; try { e = JSON.parse(line); } catch { continue; }
       if (!e || !e.rid || !e.ts) continue;
-      const own = Number(e.ts) || Date.now() + lead, ts = own - lead;
+      const own = Number(e.ts) || Date.now() + lead, by = own < Date.now() + lead - 86400e3 ? 0 : lead, ts = own - by;
       // ── PER-ACCOUNT attribution for remote events (2.294.0, R4 deliverable;
       // the owner's live complaint: a remote message's billing row could only
       // say "<host>'s machine login"). VibeSpace ALREADY knows which account
@@ -1219,7 +1220,7 @@ class UsageHistory {
         // matched neither of _liveDelta's id sets, so that request counted
         // TWICE in the live odometer forever (the ring has no age-out).
         mid: e.mid || (/^msg_/.test(String(e.rid || '')) ? e.rid : undefined),
-        ts, mts: lead ? own : undefined,
+        ts, mts: by ? own : undefined,
         sid: e.sid || null,
         be: e.be === 'codex' ? 'codex' : 'claude', // v2 walkers emit codex rollout events too
         model: e.model || null,

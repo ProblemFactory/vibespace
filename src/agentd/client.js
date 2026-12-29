@@ -1850,6 +1850,8 @@ class DeviceManager {
   /** a word of that machine's time (B-4276: it dates the rows that it sends), asked for at `asked`, or come by itself → how far its clock is off this one's, ms (src/quota-model.js
    *  clockOff; an older agent says none: 0). What is proven of a clock behind is kept for the next word */
   _clockLead(ts, asked = null) { const c = clockOff(ts, { asked, came: Date.now(), behind: this._clockBehind || 0 }); this._clockBehind = c.behind; return c.lead; }
+  /** …and what is proven of it by now, where no word of it comes beside the rows (the scanner laid over this link) */
+  provenLead() { return this._clockLead(Date.now() + (this._clockBehind || 0)); }
 
   /** Subscribe the usage-events PUSH stream (R4 finale). onBatch({batch, seq})
    *  fires per chunk; when a chunk carries `seq`, call ackUsageEvents(seq)
