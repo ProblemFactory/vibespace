@@ -197,15 +197,16 @@ await section('§6 THE BUTTON AND THE OPEN PAGES', async () => {
   ok(J(press({ ...card, compacted: true })) === '[["compacted-away","cannot"]]', 'a press from a menu that was open says that the agent has the message no longer', press({ ...card, compacted: true }));
   const patch = ChatRenderers.prototype.patchRewindBtn, wears = (el) => el.children.some((c) => c.classList.contains('chat-rewind-btn')), theirs = (p) => p.list.children.filter((el) => el._rawMsg?.role === 'user' && Number.isInteger(el._rawMsg.srcLine));
   /** a window over a list cut at line 100, three pages of the file's part above it drawn, a button on every message of the person's; one page more is on its way as the compaction comes, which carried the lines from 150 on over */
-  const scene = async (Of) => {
+  const GONE = { tell: (w) => w.mm().processLive(stream(boundary(when(300), names(recs, 150, 200)))), stays: (line) => line >= 150, says: (m) => m.compacted === true };
+  const scene = async (Of, { tell, stays, says } = GONE) => {
     const w = await world(100), p = await opened(Of, w, { map: null }); p.v._renderers.patchRewindBtn = (el, m) => patch.call({ backend: 'claude', sessionId: w.sid, addRewindBtn() { } }, el, m);
     for (let i = 0; i < 6 && !(theirs(p).some((el) => el._rawMsg.srcLine < 60)); i++) await up(p);
     const had = theirs(p); for (const el of had) el.appendChild(new El('button', 0, 'chat-rewind-btn'));
     let go, there; const wait = new Promise((r) => { go = r; }), read = new Promise((r) => { there = r; }), cards = p.list.children.length; hub.after = () => { there(); return wait; }; const way = up(p); await read;   // the hub has read that page, and its answer is not here
-    w.mm().processLive(stream(boundary(when(300), names(recs, 150, 200)))); const now = had.map((el) => [el._rawMsg.srcLine, wears(el)]), stood = p.list.children.length;
+    tell(w); const now = had.map((el) => [el._rawMsg.srcLine, wears(el)]), stood = p.list.children.length;
     go(); hub.after = null; await way; await idle(); await new Promise((r) => setTimeout(r, 5));
     const came = theirs(p).filter((el) => !had.includes(el)); LIVE.delete(w.sid);
-    return { drawn: [had.length > 15, had.some((el) => el.classList.contains('chat-gap-msg')), had.some((el) => !el.classList.contains('chat-gap-msg'))], wrong: now.filter(([line, on]) => on !== line >= 150), same: stood === cards, came: [came.length > 0, came.every((el) => el._rawMsg.compacted === true)] };
+    return { drawn: [had.length > 15, had.some((el) => el.classList.contains('chat-gap-msg')), had.some((el) => !el.classList.contains('chat-gap-msg'))], wrong: now.filter(([line, on]) => on !== stays(line)), same: stood === cards, came: [came.length > 0, came.every((el) => says(el._rawMsg))] };
   };
   // the card of the compaction, opened
   const words = (over = {}) => { const r = Object.assign(Object.create(ChatRenderers.prototype), { backend: 'claude', sessionId: 's', _onRewind() { }, _canRewind: () => true, ...over }); return [r._rewindEndsHere(), r._renderNotificationMsg('the summary <b>', { label: 'Context compacted', note: r._rewindEndsHere() ? 'why <i>' : '', detail: 'the summary <b>' }).innerHTML]; };
@@ -216,6 +217,10 @@ await section('§6 THE BUTTON AND THE OPEN PAGES', async () => {
   const DEAF = await viewWithout('deaf-to-it', [["    if (op.subtype === 'compacted-away') { this._applyCompacted(op.data); return; }\n", '']]), LATE = await viewWithout('not-the-page-on-its-way', [['    for (const met of this._gapOut || []) for (const id of ids) met(id, { compacted: true });\n', '']]);
   const deaf = await scene(DEAF), late = await scene(LATE);
   ok(deaf.wrong.length > 10 && late.came[1] === false, 'RED (the page passes the word over; or tells no page on its way): buttons the press refuses', { deaf: deaf.wrong.length, late: late.came });
+  // …and the same word of messages whose rows did not come (`far`: src/server/short-load.js tellGone; 主开发 r19331): they stand above the list, and the agent may well have them
+  const FAR = { tell: (w) => w.mm()._emit({ op: 'meta', subtype: 'compacted-away', data: { ids: [], far: recs.slice(0, 100).filter((r) => r.type === 'user').map((r) => `${w.sid}:u:${r.uuid}`) } }), stays: (line) => line >= 100, says: (m) => m.inRows === false && !m.compacted };
+  const told = await scene(Page, FAR), unheard = await scene(await viewWithout('far-not-heard', [[' : far.has(el.dataset.gapId) ? { inRows: false } : null;', ' : null;']]), FAR), unsaid = await scene(await viewWithout('far-not-said', [['    for (const met of this._gapOut || []) for (const id of far) met(id, { inRows: false });\n', '']]), FAR);
+  ok(J(told) === J({ drawn: [true, true, true], wrong: [], same: true, came: [true, true] }) && unheard.wrong.length > 5 && unsaid.came[1] === false, 'messages the hub has no row of after all: their button goes the same way, and nothing says that they were compacted; RED, each alone: it stays on the pages that are drawn; on the one on its way', { told, unheard: unheard.wrong.length, unsaid: unsaid.came });
 });
 
 report();

@@ -39,7 +39,7 @@ export const home = async (w, opts = {}) => { const mm = w.session._normalizer; 
 export const inPass = (recs, from, W = WALK) => {
   const rows = new W.WalkRows({ prefix: 'w', byte: bytesTo(recs, from) }), twice = laterOf(recs); let at = 0;
   const pass = HP.createPass({ backend: 'claude', prefix: 'w', threadId: 'c', rows }).feed(recs.map((r, line) => { const s = J(r), start = at; at += Buffer.byteLength(s) + 1; return { line, start, rec: JSON.parse(s) }; }));   // …and not finished: the reader's own is not either, for the file may grow
-  rows.close(pass, (line) => twice.has(line));
+  rows.close(pass, (line) => (twice.has(line) ? false : null));
   return rows.table;
 };
 

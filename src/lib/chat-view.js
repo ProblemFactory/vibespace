@@ -2953,7 +2953,7 @@ class ChatView {
         if (!came()) { free(); showToast(t('You went on with something else, so you are not asked about the rewind any more. Nothing was taken back.')); return true; }
         if (!m.ok) {
           free();
-          if (due && m.noRows === true) { this._noRows(); showToast(t('This message is too far back in the conversation to be rewound to.'), { type: 'error' }); } else this._sayRewindRefusal(m.reason, m.cls);
+          if (due && m.reason === 'target-not-found') { this._noRows(m.noRows === true ? null : msg.id); showToast(t('This message is too far back in the conversation to be rewound to.'), { type: 'error' }); } else this._sayRewindRefusal(m.reason, m.cls);
           return true;
         }
         if (!files) { this._confirmRewind(msg, plan, m); return true; }   // still one in flight while the confirm is open (one dialog)
@@ -2985,10 +2985,10 @@ class ChatView {
     };
   }
 
-  /** THE ROWS THESE BUTTONS WAITED FOR DO NOT COME (the hub's word, src/server/short-load.js rowless): «Rewind to here» goes from each message that was drawn on their account */
-  _noRows() {
+  /** THE ROWS THESE BUTTONS WAITED FOR DO NOT COME (the hub's word, src/server/short-load.js rowless): «Rewind to here» goes from each message that was drawn on their account; `only` = from this one: the others may have theirs */
+  _noRows(only = null) {
     for (const el of this._messageList?.querySelectorAll?.('.chat-gap-msg') || []) {
-      const rec = this._recordOf(el); if (rec?.inRows !== true || Number.isInteger(rec.rowAt)) continue;
+      const rec = this._recordOf(el); if (rec?.inRows !== true || Number.isInteger(rec.rowAt) || (only !== null && rec.id !== only)) continue;
       for (const m of [el._rawMsg, el._gapRecord]) if (m) m.inRows = false;
       el.querySelector(':scope > .chat-rewind-btn')?.remove();
     }
@@ -7651,14 +7651,16 @@ class ChatView {
   }
 
   /** A COMPACTION CAME (row B-16b9): the agent has these messages no longer, so «Rewind to here» goes from each, wherever this page has it drawn: in the window, by its file line, or on a page that is still on
-   *  its way. Nothing else of a card changes, and none that stands is drawn again. A page that was past the op ring as it was said is built anew (`missedCut`) */
+   *  its way. Nothing else of a card changes, and none that stands is drawn again. A page that was past the op ring as it was said is built anew (`missedCut`).
+   *  `far`: messages the hub has no row of after all (src/server/short-load.js tellGone): the button that stood on their account goes too */
   _applyCompacted(data) {
-    const ids = new Set(Array.isArray(data?.ids) ? data.ids : []);
+    const ids = new Set(Array.isArray(data?.ids) ? data.ids : []), far = new Set(Array.isArray(data?.far) ? data.far : []);
     for (const met of this._gapOut || []) for (const id of ids) met(id, { compacted: true });
+    for (const met of this._gapOut || []) for (const id of far) met(id, { inRows: false });
     for (const m of this._messages) if (m && ids.has(m.id)) { m.compacted = true; this._renderers.patchRewindBtn(this._elements.get(m.id), m); }
     for (const el of this._messageList?.querySelectorAll?.('.chat-gap-msg') || []) {   // drawn by a file line: in none of the window's arrays
-      if (!ids.has(el.dataset.gapId)) continue;
-      for (const m of [el._rawMsg, el._gapRecord]) if (m) m.compacted = true;   // a later redraw starts from it
+      const word = ids.has(el.dataset.gapId) ? { compacted: true } : far.has(el.dataset.gapId) ? { inRows: false } : null; if (!word) continue;
+      for (const m of [el._rawMsg, el._gapRecord]) if (m) Object.assign(m, word);   // a later redraw starts from it
       el.querySelector(':scope > .chat-rewind-btn')?.remove();
     }
   }

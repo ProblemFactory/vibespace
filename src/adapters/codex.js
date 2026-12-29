@@ -1159,7 +1159,7 @@ const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bo
 // leaves (src/history-weight.js recordWeight), two bytes a character, plus CARD_BYTES for its frame — never a flat figure a card
 const cardsBytes = (cards) => { let n = 0; for (const m of cards || []) n += CARD_BYTES + 2 * HW_WEIGHT(m); return n; };
 const HW_WEIGHT = (m) => require('../history-weight.js').recordWeight(m);
-const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0) + (typeof e.pass.foldBytes === 'function' ? e.pass.foldBytes() : 0) + (e.pass.rows ? e.pass.rows.bytes() : 0);   // stage 2a: the marks by ord, about 48 bytes an entry; r9612: the fold lines too
+const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0) + (typeof e.pass.foldBytes === 'function' ? e.pass.foldBytes() : 0) + (e.pass.rows ? e.pass.rows.bytes() : 0) + (e.pass.mm._fedUuids ? 100 * e.pass.mm._fedUuids.size : 0);   // stage 2a: the marks by ord, about 48 bytes an entry; r9612: the fold lines too
 const cpBytes = (e) => e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0);
 // an older page is drawn from the nearest checkpoint above it, in one go of the lane's one worker: with the last one alone left, from the file's beginning. So while a walk of the lane writes the rows of what stands above a list (below), none is
 // thinned farther than to eight checkpoints (主开发 r18625), or, a shorter file, to four times their first spacing (32 MiB: what a load reads of a file); behind that the rows go. While none writes them, all are thinned as ever
@@ -1171,26 +1171,28 @@ const rowsGo = (e, alone) => { const need = e.pass.rows.bytes(); e.pass.rows = n
 const roomAgain = (e) => { let all = e.noRows.need; for (const x of PASSES.values()) all += passBytes(x); return e.noRows.told === true && all <= passBudget; };
 const most = (of, at) => { let big = null; for (const e of PASSES.values()) if (at(e) && (!big || of(e) > of(big))) big = e; return big; };
 function passTrim(keep, personAsk = false) {
-  // what a walk writes BESIDE itself goes before the walk does, and before another file's (round 917): the rows of what stands above a list, and the deliverables with them. Who asks for those hears «over-budget», or `crowded`; the older
-  // pages keep their walk. Only where the second step below could not make the room: a long file's checkpoints weigh most, and thinned they leave the rows their place
+  // what a walk writes BESIDE itself goes before the walk does, and before another file's (round 917): the rows of what stands above a list, and the deliverables with them. Who asks for those hears «over-budget», or `crowded`, and asks for the
+  // newest part's alone (`q.near`); the older pages keep their walk. Only where the second step below could not make the room: a long file's checkpoints weigh most, and thinned they leave the rows their place
   if (keep && keep.pass.rows && thinned(keep) > passBudget) rowsGo(keep, true);
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
     if (all <= passBudget) break;
-    if (e === keep || (!e.atEnd && Date.now() - e.at < PASS_HELD_MS)) continue;   // a pass short of its file's end, asked in its minute, stays
+    if (e === keep || ((!e.atEnd || e.near) && Date.now() - e.at < PASS_HELD_MS)) continue;   // a pass short of its file's end, asked in its minute, stays; so does the small walk of a newest part till its last portion, with which it goes
     if (!personAsk && e.person && Date.now() - e.person < PASS_HELD_MS) continue;   // r9990 MUST B: judged by the ASK that trims — any ask but a person's (a range) never pushes out a pass a person asked in its last minute; an older mark is no mark (the bound holds)
+    if (keep && keep.near === k) { while (all > passBudget && thins(e)) all -= e.pass.thin(); if (all <= passBudget) break; }   // the walk of the newest part alone stands beside its file's own, which draws the older pages: that one is thinned first, no farther than above
     all -= passBytes(e); PASSES.delete(k);
   }
   // THE SECOND STEP (the ten lines §6: «past it the oldest checkpoints go first»; the probe: one pass of 1 GiB counted 106.8 MiB, 82.3 of
   // them checkpoints): still past the budget, the pass with the most checkpoint bytes is thinned — every other checkpoint goes and its
   // spacing doubles — until the counted bytes fit or no pass has two left. A range's warm-up grows with the spacing, never its answer.
-  // While one of them writes such rows, none is thinned farther than `thins` says: the rows that weigh most go first
+  // While one of them writes such rows, none is thinned farther than `thins` says: the rows that weigh most go first. NEVER THOSE OF A NEWEST PART for another walk's sake: they are what is asked for where the others found no room, and all
+  // that small walk is for. The hub asks for one such walk at a time (src/transcript-service.js inNearLine), so the bound is passed by one of them at most, for the second it takes
   while (all > passBudget) {
-    const rows = most((e) => e.pass.rows.bytes(), (e) => e.pass.rows), big = most(cpBytes, (e) => (rows ? thins(e) : e.pass.checkpoints.length >= 2));
+    const rows = most((e) => e.pass.rows.bytes(), (e) => e.pass.rows && !e.near), writes = rows || most(() => 1, (e) => e.pass.rows), big = most(cpBytes, (e) => (writes ? thins(e) : e.pass.checkpoints.length >= 2));
     if (big) all -= big.pass.thin(); else if (rows) all -= rowsGo(rows, false); else break;
   }
   // the asked pass ALONE past the budget, nothing left to thin: stopped (r8943 (A)) — the caller answers «over-budget»
-  if (keep && passBytes(keep) > passBudget && keep.pass.checkpoints.length < 2) { for (const [k, e] of PASSES) if (e === keep) { PASSES.delete(k); noteOver(k, e); } keep.over = true; }
+  if (keep && passBytes(keep) > passBudget && keep.pass.checkpoints.length < 2) { for (const [k, e] of PASSES) if (e === keep) { PASSES.delete(k); if (!e.near) noteOver(k, e); } keep.over = true; }   // (the walk of the newest part is as long as the file grew since that list was read, and the next list's is short again: nothing is remembered of it)
 }
 /** the file's first n bytes; a head not read whole is shorter than the pass's own, so the file is judged another one (the pass starts again) */
 function headOf(fd, n) { const b = Buffer.alloc(n); const got = readExactSync(fd, b, 0, n, 0); return b.subarray(0, got); }
@@ -1204,6 +1206,9 @@ function writtenInto(fd, e, st) {
 }
 /** the convert op (in the lane's worker). q.kind: 'pass' (advance to the file's end), 'range' {a, b} (advance to b, then its cards),
  *  'rows' {from} (advance to the file's end, then a portion of the rows of what stands above the list), 'status'. `page` {bytes, ms}: the page this ask may spend (FOLDS.paged runs it; «more» ends it).
+ *  `q.near` (of 'rows'): THE ROWS OF THE NEWEST PART ALONE, by a walk of their own, for a file whose rows, or whose walk, found no room (主开发 r19331): it begins at the line a whole load would have begun at when that list was loaded, keeps no
+ *  checkpoints, and goes with its last portion, or a refusal. Whatever such a load would hold in its list has a row then, at every size.
+ *  `q.load` (of 'rows') = how long the file was THEN: it grows, and what stood in reach stays in reach. Without it: how long it is now.
  *  `q.rows` (of 'pass' and 'rows') = the byte that list begins at; `q.cwd` = the conversation's folder. The last portion brings the deliverables too (`made`). A walk that writes no such rows, or handed them over already, is begun again: a row is written where its card leaves the walk */
 function transcriptConvert(fp, backend, q = {}, page = null) {
   const HP = require(HISTORY_PASS);
@@ -1212,7 +1217,8 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   const kind = q && q.kind, st = fs.statSync(fp);
   const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
   const begins = Number.isInteger(q && q.rows) && q.rows > 0 ? q.rows : null;
-  const key = `${fp}\n${prefix}\n${threadId || ''}`;   // (r9089 (2)) ONE WALK a file, prefix and thread: a live window and a history view of one file never restart each other's, and a send never starts a walk again
+  const near = kind === 'rows' && q.near === true && begins !== null;
+  const own = `${fp}\n${prefix}\n${threadId || ''}`, key = near ? `${own}\nnear` : own;   // (r9089 (2)) ONE WALK a file, prefix and thread: a live window and a history view of one file never restart each other's, and a send never starts a walk again
   const over = OVER.get(key);
   if (over) { if (over.dev === st.dev && over.ino === st.ino) return { overBudget: true }; if (kind !== 'status') OVER.delete(key); }   // the same file: at once, nothing walked; a replaced one walks again
   let e = PASSES.get(key);
@@ -1224,7 +1230,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     if (e && kind !== 'status' && begins !== null && (e.noRows ? roomAgain(e) : !(e.pass.rows && e.pass.rows.byte === begins))) { PASSES.delete(key); e = null; }
     if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
     if (!e && kind === 'status') return { held: false, at: 0, byte: 0 };   // 主开发 r9835 MUST TWO: a status creates nothing
-    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), ...(begins !== null ? { rows: new (require(WALK_ROWS).WalkRows)({ prefix, byte: begins, made: new (require(WALK_MADE).WalkMade)({ backend: backend || 'claude', cwd: (q && q.cwd) || '' }) }) } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, mtimeMs: st.mtimeMs, pos: 0, byte: 0, at: Date.now() }; e.every = e.pass.every; PASSES.set(key, e); }
+    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(near ? { every: Infinity } : passEvery ? { every: passEvery } : {}), ...(begins !== null ? { rows: new (require(WALK_ROWS).WalkRows)({ prefix, byte: begins, made: new (require(WALK_MADE).WalkMade)({ backend: backend || 'claude', cwd: (q && q.cwd) || '' }) }) } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, mtimeMs: st.mtimeMs, pos: 0, byte: 0, at: Date.now() }; e.every = e.pass.every; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
   if (kind !== 'status') e.at = Date.now();   // a status is no use of the pass (r9835)
   if (kind !== 'status') e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
@@ -1242,6 +1248,12 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   try { whole = ent.size > 0 && (() => { const b1 = Buffer.alloc(1); return readExactSync(fd, b1, 0, 1, ent.size - 1) === 1 && b1[0] !== 0x0a; })() ? ent.totalLines - 1 : ent.totalLines; }
   catch (err) { fs.closeSync(fd); throw err; }
   const target = whole;   // a range: the pass walks the file's whole lines to their end first (the records after b, a far result's line)
+  const lineFrom = (byte) => { let lo = 0, hi = ent.totalLines; while (lo < hi) { const m = (lo + hi) >>> 1; if (ent.offsets[m] < byte) lo = m + 1; else hi = m; } return lo; };   // the first line that begins at that byte or behind it
+  if (near && !e.near) {
+    const at = lineFrom(jsonlTailLower(Number.isFinite(q.load) ? q.load : ent.size) + 1);
+    e.near = own; e.from = e.pos = at; e.byte = at < ent.totalLines ? ent.offsets[at] : ent.size;
+    if (at > 0) e.pass.mm.recordsFromStart = false;   // what it begins with is not the file's first record: a rewind to a message above it takes back all it has seen, as in a list that begins there
+  }
   const lineAt = (k) => {
     if (k < 0 || k >= whole) return null;
     const a = ent.offsets[k], b = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size;
@@ -1263,7 +1275,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     e.atEnd = e.pos >= whole;
     passTrim(e, personAsk);
     if (e.over) return { overBudget: true };
-    const lineFrom = (byte) => { let lo = 0, hi = ent.totalLines; while (lo < hi) { const m = (lo + hi) >>> 1; if (ent.offsets[m] < byte) lo = m + 1; else hi = m; } return lo; };   // the first line that begins at that byte or behind it
+    if (near && e.noRows) PASSES.delete(key);   // it is of no other use
     if (kind === 'range') {
       let a = Math.max(0, Math.min(whole, Number(q.a) || 0)), b = Math.max(a, Math.min(whole, Number(q.b) || 0));
       // THE PAGE's BYTE BOUND (the ten lines §7): a range carries at most q.maxBytes of records (one line at least) — an upward read keeps
@@ -1280,10 +1292,13 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     if (kind === 'rows') {
       if (e.noRows) { if (e.noRows === true) return { overBudget: true }; e.noRows.told = true; return { crowded: true }; }   // …of the rows alone
       const R = e.pass.rows, from = Math.max(0, Math.trunc(Number(q.from)) || 0);
-      if (!R.table) { const twice = _folds.repeats(fp).runs, { firstOf } = require('../read-once.js'); R.close(e.pass, (k) => firstOf(twice, k) !== k); }   // (the second places may take pages of their own)
+      if (!R.table) {   // (the second places may take pages of their own)
+        const twice = _folds.repeats(fp).runs, { firstOf, placesFor } = require('../read-once.js'), its = near ? placesFor(twice, { begin: e.from }) : null;
+        R.close(e.pass, (k) => { const f = firstOf(twice, k); return f === k ? null : its && f < e.from && its.own(k) ? f : false; });
+      }
       const part = R.table.part(from, ROWS_PART), last = from + part.n >= part.of;
-      if (last) e.pass.rows = null;   // handed over: they are the hub's
-      const lower = jsonlTailLower(e.size);   // a whole load would read what begins behind that byte
+      if (last) { e.pass.rows = null; if (near) PASSES.delete(key); }   // handed over: they are the hub's
+      const lower = jsonlTailLower(Number.isFinite(q.load) ? q.load : e.size);   // a whole load would read what begins behind that byte
       return { ...part, dev: e.dev, ino: e.ino, ...(last ? { tail: lineFrom(lower + 1), ...(R.made ? { made: R.made.hand(Math.max(0, lower)) } : {}) } : {}) };
     }
     return { at: e.pos, lines: whole, done: e.pos >= whole && whole === ent.totalLines, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e) };

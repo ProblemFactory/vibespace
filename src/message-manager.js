@@ -1572,6 +1572,8 @@ class MessageManager extends MessageWindow {
    *  leftovers (cards drawn between the two records) join the cut it has — no second notice, as cutOf's own twin */
   _farTwin(list, take, emit, held = null) {
     const left = held ? take.ids : applyRewound(list, take.ids, 'rollback');
+    if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(list, left);   // (the walk of the newest part alone comes here: src/adapters/codex.js `near`)
+    if (this._ledger) this._ledger.commit(list);
     if (emit && (left.length || take.row >= 0)) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, ...(held ? { above: held.above(take) } : {}), kind: 'rollback', ts: this._currentTs }));
     return { taken: 0, already: true };
   }

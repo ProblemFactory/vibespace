@@ -689,7 +689,7 @@ function asHeld(mm, cards, { from = null, ring = null } = {}) {
   }
   const page = mm._leftRows ? ofRows(mm, out) : out;
   const SHORT = require('./short-load.js');
-  return SHORT.onWay(mm) ? page.map((c) => (rowDue(c, from) ? SHORT.due(mm, c) : c)) : page;
+  return SHORT.hoped(mm) ? page.map((c) => (rowDue(c, from) ? SHORT.due(mm, c) : c)) : page;
 }
 /** a person's message above the list, by its record; one that wears its line in its name has none of its own (placeOf) */
 const rowDue = (c, from) => !!c && !c.inList && !c.inRows && c.role === 'user' && anchorable(c.uuid) && c.srcLine < from && !/@L\d+/.test(c.id);

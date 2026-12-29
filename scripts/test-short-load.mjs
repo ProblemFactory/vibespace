@@ -7,6 +7,7 @@
 //   §4 THE ATTACH: one read, the very cards the whole load ends with, the older ones by their lines; the status it says is the whole load's
 //   §5 WHAT STANDS ABOVE THE LIST THAT HAS TO BE IN IT: the turn that goes on, a hundred cards, a question, work that runs → the conversation is loaded whole, and nothing that is handed over once was spent
 //   §6 THE SWITCH OFF: not one byte read otherwise
+//   §7 AS FAR BACK AS WITH THE SWITCH OFF («Rewind to here»; 主开发 r19331): at each border, talk alone and tool calls, where the rows of all that stands above the list find no room in the walk's memory
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { J, mod, CWD, CX, SS, N, HAT, LIVE, pool, MUT, read, changed, chat, typed, agent, said, call, result, when, uid, stampOf, MIN, file, sessionOf, bytesTo, upward, sigs } from './lib/floor-hub.mjs';
 import { BUF, until, hubOf } from './lib/attach-hub.mjs';
+import { HistoryRows, WALK, plain } from './lib/rows-above.mjs';
 
 const require = createRequire(import.meta.url);
 const { ok, report } = checker(), SHORT = 'src/server/short-load.js', STORE = 'src/session-store.js', CODEX = 'src/adapters/codex.js', SOCKET = 'src/ws-handler.js';
@@ -27,8 +29,9 @@ const LOW = { cx: MUT.pathFor('low-codex'), worker: MUT.pathFor('low-worker') };
 MUT.write('src/transcript-worker.js', changed('src/transcript-worker.js', [["function _codex() { return require('./adapters/codex'); }", `function _codex() { return require(${J(LOW.cx)}); }`]], 'its worker'), 'low', { esm: false, name: 'low-worker' });
 MUT.write(CODEX, changed(CODEX, [...BOUNDS, ["workerPath: path.join(__dirname, '..', 'transcript-worker.js'), name: 'transcript',", `workerPath: ${J(LOW.worker)}, name: 'transcript-low',`]], 'its numbers'), 'low', { esm: false, name: 'low-codex' });
 const TAILS = require(LOW.cx), low = TAILS.transcriptPool(), realCall = pool.call.bind(pool), seen = [];
-const world = { on: true, hold: null, walk: false };   // the switch · what a read waits for: (the ask) → a promise, or nothing · the walk is the small bounds' worker's too
+const world = { on: true, hold: null, walk: false, walks: null };   // the switch · what a read waits for: (the ask) → a promise, or nothing · the walk is the small bounds' worker's too · …or this one's
 pool.call = async (op, payload, opts) => {
+  if (op === 'convert' && world.walks) return world.walks(payload, opts);
   if (op === 'convert' && world.walk) return low.call(op, payload, opts);
   if (op !== 'boundedParsedPage' && op !== 'jsonlTail') return realCall(op, payload, opts);
   if (op === 'jsonlTail' || (payload.entry && !payload.token)) { seen.push(payload); if (world.hold) await world.hold(payload); }
@@ -314,6 +317,121 @@ await section('§6 THE SWITCH OFF', async () => {
   ok(off.loaded && off.reads === 'whole' && off.from === 0 && !off.short && !keys.includes('short'), 'one read, of today\'s tail, and no word of another in what the worker is asked', { reads: off.reads, keys });
   const FREE = RAN('switch-unread', [['|| whole.has(session) || !TRIM.mayCut()', '|| whole.has(session)']]), red = await opened(recs, { on: false, attach: FREE });
   ok(red.reads === 'short' && red.short, 'RED (the switch not asked): the newest part alone', { reads: red.reads });
+});
+
+await section('§7 AS FAR BACK AS WITH THE SWITCH OFF', async () => {
+  const RQ = mod('src/server/rewind-requests.js'), TS = mod('src/transcript-service.js'), SERVICE = 'src/transcript-service.js', LOG = 'a line of the log\n'.repeat(40);
+  const SHAPES = {
+    'talk alone': (i) => (i % 2 ? spent(said(when(i), `msg_t${i}`, `answer ${i}`)) : typed(when(i), `question ${i}`)),
+    'tool calls': (i) => [() => typed(when(i), `question ${i}`), () => spent(call(when(i), `msg_t${i}`, `toolu_t${i}`)), () => ({ ...result(when(i), `toolu_t${i - 1}`), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_t${i - 1}`, content: LOG }] } }), () => spent(said(when(i), `msg_t${i}`, `answer ${i}`))][i % 4](),
+  };
+  const typedOne = (r) => r.type === 'user' && typeof r.message.content === 'string';
+  /** a conversation of this shape and exactly so many bytes: whole turns, its last answer the longer for the rest */
+  const sized = (make, size) => { const recs = []; let at = 0, end = 0; for (let i = 0; ; i++) { const r = make(i); if (typedOne(r)) { if (at > size - 4 * KB) break; end = at; } recs.push(r); at += Buffer.byteLength(J(r)) + 1; } recs.at(-1).message.content[0].text += 'x'.repeat(size - at); return recs; };
+  const people = (w) => w.recs.flatMap((r, line) => (typedOne(r) ? [line] : [])), idOf = (w, line) => `${w.sid}:u:${w.recs[line].uuid}`;
+  /** the first message a person can go back to, and whether each of twenty behind it is one too */
+  const reach = (w) => {
+    const all = people(w); w.session.pty = { write() { } };
+    const may = (line) => RQ.requestRewind({ session: w.session, msgId: idOf(w, line), lastSeenUuid: w.recs[all.at(-1)].uuid, by: { kind: 'human' }, dryRun: true }).ok === true, at = all.findIndex(may), rest = all.slice(at);
+    return { from: at < 0 ? Infinity : all[at], each: at >= 0 && rest.filter((_, i) => i % Math.ceil(rest.length / 20) === 0).every(may) };
+  };
+  /** the window's answer is out: the walk goes behind it, and the rows come → their word. `no` = what the walk of the whole file says to who asks for all of them (null: it has them); `M` = a copy of the reader, in this process */
+  const brought = async (w, no, S = LOAD, M = null) => {
+    const mm = w.session._normalizer; world.walks = (payload, opts) => (no && payload.q.kind === 'rows' && payload.q.near !== true ? Promise.resolve(no) : M ? Promise.resolve().then(() => M.transcriptConvert(payload.fp, payload.backend, payload.q)) : low.call('convert', payload, opts));
+    try { await S.walkFor(w.session, { prefix: w.sid, conv: w.conv }, (rows) => TS.attachWalk({ conv: w.conv, cwd: CWD, prefix: w.sid, seen: true, stamp: w.session._residentStart, fp: w.fp, rows })); return await S.onWay(mm); } finally { world.walks = null; }
+  };
+  const ALONE = [["return short && (word === 'over-budget' || word === 'crowded') ? inNearLine(() => portions({ near: true })) : word;", 'return word;']], GIVEN_UP = RED(SHORT, 'all-or-none', [["require('../transcript-service.js').rowsAbove", `require(${J(MUT.write(SERVICE, changed(SERVICE, ALONE, 'all-or-none'), 'all-or-none', { esm: false }))}).rowsAbove`]]);
+  const NO = [{ overBudget: true }, { crowded: true }], WHOLE = TAIL + 2 * KB, got = [], keep = {};
+  for (const [name, make] of Object.entries(SHAPES)) for (const [i, size] of [OVER + 1, WHOLE, WHOLE + 1, 2 * TAIL].entries()) {
+    const recs = sized(make, size), was = reach((await opened(recs, { on: false })).w), x = await opened(recs), before = reach(x.w), word = await brought(x.w, NO[i % 2]), now = reach(x.w);
+    got.push({ name, size: x.w.st.size - size, short: x.short, word, was: was.from, before: before.from, now: now.from, ok: x.w.st.size === size && x.short && word === 'home' && was.each && now.each && before.from > was.from && now.from <= was.from });
+    if (i === 3) keep[name] = { recs, was, w: x.w };
+  }
+  ok(got.length === 8 && got.every((x) => x.ok) && got.filter((x) => x.was === 0).length === 4, 'a file just past the short load\'s bound, one that a whole load reads whole, one of a byte more, one twice as long; the rows of all that stands above the list find no room: whatever can be gone back to with the switch off can be with it', got);
+  const { recs, was, w } = keep['talk alone'], lost = [];
+  for (const no of NO) { const x = await opened(recs), word = await brought(x.w, no, GIVEN_UP); lost.push([word, reach(x.w).from > was.from]); }
+  ok(J(lost) === '[["over-budget",true],["crowded",true]]', 'RED (all of them or none, as it was): nothing above the list can be gone back to', lost);
+  // they are the last of the rows that all of them are, word for word; and all of them, where they find room
+  const all = await opened(recs), told = []; all.w.session._normalizer.onOp((op) => told.push(op)); const word = await brought(all.w, null), rowsOf = (x) => plain(x.session._normalizer._leftRows), every = rowsOf(all.w), newest = rowsOf(w);
+  ok(word === 'home' && reach(all.w).from === 0 && newest.length > 200 && newest.length < every.length && J(newest) === J(every.slice(-newest.length)) && !told.some((op) => op.op === 'meta'), 'they are the last of all the rows, word for word; where all find room all come, and nobody is told anything', { all: every.length, newest: newest.length, first: newest[0] && newest[0].line });
+  // a page that was drawn meanwhile: the button of a message that has no row now goes
+  const drawn = async (S) => { const x = await opened(recs), ops = [], mm = x.w.session._normalizer; mm.onOp((op) => ops.push(op)); const lines = people(x.w).filter((l) => l < x.from); for (const l of lines) S.due(mm, { id: idOf(x.w, l), uuid: x.w.recs[l].uuid }); await brought(x.w, NO[0], S); const from = reach(x.w).from, far = ops.filter((o) => o.op === 'meta' && o.subtype === 'compacted-away').flatMap((o) => [o.data.ids.length, ...(o.data.far || [])]); return { n: far.length, right: J(far) === J([0, ...lines.filter((l) => l < from).map((l) => idOf(x.w, l))]) }; };
+  const says = await drawn(LOAD), mute = await drawn(RED(SHORT, 'not-told', [['if (i === undefined) far.push(id); else if (i < rows.base', 'if (i !== undefined && i < rows.base']]));
+  ok(says.right && says.n > 100 && mute.n === 0, 'the pages are told by name which of the messages drawn meanwhile stand farther up than that, and none other; RED (not told): buttons the press refuses', { says, mute });
+
+  // THE FILE GREW between the load and the walk (a window restored behind another one, looked at hours later): what stood in reach then does so now
+  const grew = async (S, more) => { const x = await opened(recs); fs.appendFileSync(x.w.fp, sized((i) => SHAPES['talk alone'](5000 + i), more).map((r) => `${J(r)}\n`).join('')); const word4 = await brought(x.w, NO[0], S), now = reach(x.w); return [word4, now.from <= was.from && now.each]; };
+  const TODAYS = RED(SHORT, 'by-the-size-of-today', [[' to: (SEAM.loadOf(session._residentStart) || {}).to,', '']]), later4 = [await grew(LOAD, 60 * KB), await grew(LOAD, 150 * KB)], shrunk = [await grew(TODAYS, 60 * KB), await grew(TODAYS, 150 * KB)];
+  ok(J(later4) === '[["home",true],["home",true]]' && J(shrunk) === '[["home",false],["home",false]]', 'the file grows between the load and the walk, by a part of what a whole load reads, or by more: the same can be gone back to; RED (by the size it has now): a part of it, or nothing', { later4, shrunk });
+  // EVERY ANSWER IS THE ONE THE WHOLE LOAD's LIST GIVES, its numbers too, where the newest part begins (1) between the two places of a stretch that a compaction wrote again, (2) between a message and the rewind to it, (3) that rewind the last thing done, (4) told twice, by the message kept alone
+  const at = (i) => SHAPES['talk alone'](i), run = (from, to) => Array.from({ length: to - from }, (_, k) => at(from + k)), upTo = (n) => { const out = []; for (let i = 0; bytesTo(out, out.length) < n; i += 20) out.push(...run(i, i + 20)); return out; };
+  const border = (t, ids) => ({ parentUuid: null, isSidechain: false, userType: 'external', cwd: CWD, sessionId: 'f2000000-0000-4000-9000-00000000c0de', version: '2.1.354', type: 'system', subtype: 'compact_boundary', uuid: uid(), ...stampOf(t), content: 'Conversation compacted', isMeta: false, level: 'info', compactMetadata: { trigger: 'auto', preTokens: 1000, preservedMessages: { anchorUuid: 'the-summary', uuids: ids, allUuids: ids } } });
+  const head = upTo(60 * KB), n0 = head.length, mid = run(n0, n0 + 60), S0 = head.slice(-12), sum = { ...typed(when(n0 + 60) + 2000, 'This session is being continued from a previous conversation that ran out of context.'), isCompactSummary: true, isVisibleInTranscriptOnly: true };
+  const row = { type: 'last-prompt', lastPrompt: 'x', explicit: true, sessionId: 's', rewound: true, cutUuid: head.at(-6).uuid, leafUuid: head.at(-7).uuid }, half0 = bytesTo(mid, 30);
+  const { cutUuid, ...kept4 } = row, less4 = (tag, from, to = '    ') => () => RED(CODEX, tag, [...BOUNDS, [from, to]]), MM4 = Object.getPrototypeOf(N.createMessageManager('claude', 'its-class')), twin4 = MM4._farTwin, answers = {};
+  const WALK4 = () => MUT.write('src/walk-rows.js', changed('src/walk-rows.js', [['if (struck && !struck.placed && anchor &&', 'if (false &&']], 'the-last-one-waits'), 'the-last-one-waits', { esm: false });
+  const behind0 = {
+    'a stretch written again': { more: [border(when(n0 + 60) + 1000, S0.map((r) => r.uuid)), sum, ...S0], red: less4('second-places-passed-over', ' its && f < e.from && its.own(k) ? f : false;', ' false;') },
+    'a rewind to a message above it': { more: [row], red: less4('from-the-first-record', '    if (at > 0) e.pass.mm.recordsFromStart = false;') },
+    'that rewind, the last thing done': { last: [row], red: () => less4('waits-for-the-next', "const WALK_ROWS = path.join(__dirname, '..', 'walk-rows.js');", `const WALK_ROWS = ${J(WALK4())};`)() },
+    'told twice, by the message kept': { more: [kept4], again: [kept4], red: () => TAILS, during: (on) => { MM4._farTwin = on ? function (...a) { const l = this._ledger; this._ledger = null; try { return twin4.apply(this, a); } finally { this._ledger = l; } } : twin4; } },
+  };
+  for (const [name, { more = [], again = [], last = [], red, during = () => { } }] of Object.entries(behind0)) {
+    const rest = sized((i) => at(n0 + 100 + i), TAIL - 1 - (sizeOf(mid) - half0) - sizeOf([...more, ...again, ...last])), all4 = [...head, ...mid, ...more, ...rest.slice(0, 200), ...again, ...rest.slice(200), ...last], asks4 = [...new Set([...S0, ...mid.slice(32), ...rest.slice(0, 60)].filter(typedOne).map((r) => r.uuid))], last4 = rest.filter(typedOne).at(-1).uuid;
+    const says4 = (w4) => { w4.session.pty = { write() { } }; const mm = w4.session._normalizer, rows = mm._leftRows; return asks4.map((uuid) => { const card = mm.messages.find((m) => m.uuid === uuid), i = card || !rows ? -1 : rows.findUuid(uuid); const { newest, newestLeft, above, ...r } = RQ.requestRewind({ session: w4.session, msgId: card ? card.id : i >= 0 ? rows.idOf(i) : 'none', lastSeenUuid: last4, by: { kind: 'human' }, dryRun: true }); return J(r); }); };
+    // the whole load's list leaves the message it begins with, and the answer to it, to the older pages (src/history-seam.js leadCut), and these have their rows: two cards and a turn more go with one that was said before them
+    const first4 = new Set(S0.map((r) => r.uuid)), and4 = (s, i) => { const r = JSON.parse(s); return r.ok && first4.has(asks4[i]) ? J({ ...r, taken: r.taken + 2, turns: r.turns + 1 }) : s; };
+    const whole4 = says4((await opened(all4, { on: false })).w).map(and4), by4 = async (M) => { const x = await opened(all4), word4 = await brought(x.w, NO[0], LOAD, M), got4 = says4(x.w); return [x.short, word4, got4.filter((s, i) => s !== whole4[i]).length, ...got4.flatMap((s, i) => (s === whole4[i] ? [] : [[i, whole4[i], s]])).slice(0, 1)]; };
+    const wrong4 = async () => { const M = red(); during(true); try { return await by4(M); } finally { during(false); } }; answers[name] = { kinds: [...new Set(whole4.map((s) => J([JSON.parse(s).ok, JSON.parse(s).reason])))].length, of: whole4.length, good: await by4(null), red: await wrong4(), first: whole4[0] };
+  }
+  ok(Object.keys(answers).length === 4 && Object.values(answers).every((x) => x.kinds > 1 && x.of === 50 && J(x.good) === '[true,"home",0]' && x.red[1] === 'home' && x.red[2] > 0), 'each message of that part, and those above it that stand in it once more: the whole load\'s own answer, yes with its numbers or no with its word; RED, each alone (such a second place passed over as any other; the walk taken for one from the first record; that last cut left as it waits; the second word\'s marks kept from the rows): other answers', answers);
+
+  // …and where nothing of that part stands above the list, for it was loaded as ever: no walk more, and every such message is told of
+  const loadedWhole = async (S) => { const x = await opened(recs, { caps: [] }), ops = [], mm = x.w.session._normalizer, asks = []; mm.onOp((op) => ops.push(op)); const lines = people(x.w).filter((l) => l < x.from); for (const l of lines) S.due(mm, { id: idOf(x.w, l), uuid: x.w.recs[l].uuid }); world.walks = async (payload, opts) => { const r = payload.q.kind === 'rows' && !payload.q.near ? NO[0] : await low.call('convert', payload, opts); if (payload.q.kind === 'rows') asks.push(J(r)); return r; };
+    let word3; try { await S.walkFor(x.w.session, { prefix: x.w.sid, conv: x.w.conv }, (rows) => TS.attachWalk({ conv: x.w.conv, cwd: CWD, prefix: x.w.sid, seen: true, stamp: x.w.session._residentStart, fp: x.w.fp, rows })); word3 = await S.onWay(mm); } finally { world.walks = null; } return [x.short, lines.length > 50, word3, asks, J(ops.filter((o) => o.op === 'meta').flatMap((o) => o.data.far || [])) === J(lines.map((l) => idOf(x.w, l)))]; };
+  const ever = await loadedWhole(LOAD), left3 = await loadedWhole(RED(SHORT, 'none-told', [[" if (way.word === 'over-budget') tellGone(mm, table());", '']]));
+  ok(J(ever) === J([false, true, 'over-budget', ['{"overBudget":true}'], true]) && left3[4] === false, 'a list that was loaded as ever has nothing of that part above it: that is the answer, and the pages are told that none come; RED (not told): the buttons stand until one is pressed', { ever, left3 });
+
+  // THE WALK's HALF, in this process: a portion is a hundred rows, a checkpoint stands each four thousand bytes, and a row weighs what makes all of them too many
+  const PARTS = ['const ROWS_PART = 10000;', 'const ROWS_PART = 100;'], M0 = RED(CODEX, 'in-parts', [...BOUNDS, PARTS]), THROWN = RED(CODEX, 'its-own-goes', [...BOUNDS, PARTS, ['if (keep && keep.near === k) { while (all > passBudget && thins(e)) all -= e.pass.thin(); if (all <= passBudget) break; }', '']]), KEPT = RED(CODEX, 'a-refused-one-stays', [...BOUNDS, PARTS, ['    if (near && e.noRows) PASSES.delete(key);', '    ']]), STAYS = RED(CODEX, 'the-walk-stays', [...BOUNDS, PARTS, [' if (near) PASSES.delete(key);', '']]);
+  const begin = bytesTo(recs, all.from), weigh = WALK.WalkRows.prototype.bytes, half = (M) => {
+    const ask = (kind, more = {}) => M.transcriptConvert(w.fp, 'claude', { prefix: w.sid, threadId: w.conv, cwd: CWD, kind, ...more }), P = M._passesForTest(null, 4096); P.clear(); M._overForTest().clear();
+    try {
+      ask('pass'); const e = [...P.values()][0], cps = e.pass.checkpoints.map((c) => c.blob.length), sum = (c) => c.reduce((n, x) => n + x, 0), full = ask('status').bytes; let c = cps; for (let gap = 1; c.length >= 16 || (c.length >= 2 && gap < 4); gap *= 2) c = c.filter((_, i) => i % 2 === 0);
+      const each = Math.ceil(1.3 * (sum(cps) - sum(c)) / every.length); WALK.WalkRows.prototype.bytes = function () { return each * (this.table || this.left).written; };
+      P.clear(); M._passesForTest(full, 4096); ask('pass', { rows: begin }); const none = ask('rows', { rows: begin, from: 0 }), had = ask('status').checkpoints, n = M._walksForTest(), t = new HistoryRows({ lead: `${w.sid}:` }), held = []; let asks = 0, last = null;
+      for (let from = 0; asks < 50; asks++) { last = ask('rows', { rows: begin, near: true, from }); if (!(last.n > 0)) break; t.add(last); from += last.n; held.push([P.size, Math.max(...[...P.values()].filter((x) => x.near).map((x) => x.pass.checkpoints.length))]); if (from >= last.of) { asks++; break; } }
+      const own = ask('status'), walks = M._walksForTest() - n, size3 = P.size; WALK.WalkRows.prototype.bytes = () => 2 * full; const refused = [J(ask('rows', { rows: begin, near: true, from: 0 })), P.size];
+      return { none: J(none), same: J(plain(t)) === J(newest), asks: asks === Math.ceil(newest.length / 100), walks, made: !!last.made && last.tail === newest[0].line, one: held.slice(0, -1).every(([k, x]) => k === 2 && x === 1), after: size3, refused, own: [own.held, own.checkpoints >= 8, own.checkpoints < had], bound: own.bytes <= full };
+    } finally { WALK.WalkRows.prototype.bytes = weigh; M._passesForTest(null, 0).clear(); M._overForTest().clear(); }
+  };
+  const good = half(M0), thrown = half(THROWN), stays = half(STAYS), kept = half(KEPT);
+  ok(J(good) === J({ none: '{"overBudget":true}', same: true, asks: true, walks: 1, made: true, one: true, after: 1, refused: ['{"overBudget":true}', 1], own: [true, true, true], bound: true }), 'all of them are too many for the walk\'s memory: one more walk brings those of the newest part, a portion at a time, and keeps one checkpoint and nothing behind the last portion; the file\'s own walk, which draws the older pages, is thinned and stays', good);
+  ok(J(thrown.own) === '[false,false,false]' && stays.after === 2 && kept.refused[1] === 2, 'RED, each alone: the older pages\' walk is thrown out for it; that small walk stays when nobody needs it, once its rows are handed over, or once it was refused', { thrown: thrown.own, stays: stays.after, kept: kept.refused });
+  // that walk is thrown out between two portions, and the file has grown: the next one begins where it did, so the portions are of one table
+  const torn = (load) => { const f = file(recs), P = M0._passesForTest(null, 0), t = new HistoryRows({ lead: `${f.sid}:` }); P.clear(); M0._overForTest().clear(); try { for (let from = 0, i = 0; i < 50; i++) { const p = M0.transcriptConvert(f.fp, 'claude', { prefix: f.sid, threadId: f.conv, cwd: CWD, kind: 'rows', rows: begin, near: true, ...load, from }); if (!(p.n > 0)) break; t.add(p); from += p.n; if (from >= p.of) break; P.clear(); fs.appendFileSync(f.fp, `${J(at(6000 + i))}\n`.repeat(8)); } return J(plain(t)) === J(newest); } finally { P.clear(); M0._overForTest().clear(); } };
+  const whole5 = torn({ load: sizeOf(recs) }), torn5 = torn({});
+  ok(whole5 === true && torn5 === false, 'the walk is begun again between two portions, and the file grew: the portions are one table\'s; RED (each by the size of its moment): rows between them are lost', { whole5, torn5 });
+  // BESIDE ANOTHER CONVERSATION's WALK that is not at its end, which nobody throws out: the small one's rows go for nobody's sake, and it stays till its last portion. The bound has room for either of the two and not for both
+  const beside5 = (M) => {
+    const f = file(recs), g = file(recs), P = M._passesForTest(null, 0), ask = (x, q, page = null) => M.transcriptConvert(x.fp, 'claude', { prefix: x.sid, threadId: x.conv, cwd: CWD, ...q }, page), near5 = (from) => ask(f, { kind: 'rows', rows: begin, near: true, load: sizeOf(recs), from }), some5 = () => { try { ask(g, { kind: 'pass' }, { bytes: 1, ms: 1e9 }); return 'whole'; } catch (e) { return e.code === 'fold_more' ? 'a part' : String(e); } }, held = () => M.convertCounted().bytes;
+    P.clear(); M._overForTest().clear();
+    try { near5(0); const n = held(); P.clear(); while (!P.size) some5(); const a = held(); M._passesForTest(Math.max(a, n) + Math.floor(Math.min(a, n) / 2), 0); const r = near5(0), stands = [...P.values()].some((e) => e.near); some5(); return [r.n > 0, r.crowded === true, stands, [...P.values()].filter((e) => e.near).length, P.size]; } finally { M._passesForTest(null, 0).clear(); M._overForTest().clear(); }
+  };
+  const calm = beside5(M0), dropped = beside5(RED(CODEX, 'rows-for-anybody', [...BOUNDS, PARTS, [', (e) => e.pass.rows && !e.near), writes', ', (e) => e.pass.rows), writes']])), pushed5 = beside5(RED(CODEX, 'at-its-end-it-goes', [...BOUNDS, PARTS, ['((!e.atEnd || e.near) && Date.now()', '(!e.atEnd && Date.now()']]));
+  ok(J(calm) === '[true,false,true,1,2]' && dropped[1] === true && pushed5[3] === 0, 'another walk under way beside it, and no room for both: its rows come, and it stands till its last portion; RED, each alone (its rows go like any others; it is thrown out between two portions)', { calm, dropped, pushed5 });
+  // …and one at a time, however many conversations ask
+  const part = (n, of, first = 0) => ({ n, of, first, cols: {}, text: new Uint8Array(0), side: [] });
+  const many5 = async (S5) => { const order = []; world.walks = async ({ q }) => { if (q.near !== true) return NO[0]; order.push(q.threadId); await new Promise((r) => setImmediate(r)); return part(1, 3); }; try { const words5 = await Promise.all(['a', 'b', 'c'].map((c) => S5.rowsAbove(w.fp, 'claude', { prefix: `p-${c}`, threadId: c, byte: begin, to: 3 * TAIL, short: true }, () => { }))); return [words5.every((x) => x === null), order.join('')]; } finally { world.walks = null; } };
+  const line5 = await many5(TS), heap5 = await many5(RED(SERVICE, 'all-at-once', [['const run = _nearLine.then(go);', 'const run = go();']]));
+  ok(J(line5) === '[true,"aaabbbccc"]' && heap5[0] === true && heap5[1] !== line5[1], 'three conversations opened at once: one small walk after the other; RED (all at once): each beside the others', { line5, heap5 });
+  // what the hub makes of each answer; and a portion of all of them came before they found no room any more
+  const talks = async (short, ...answers) => { const asked = [], heard = []; world.walks = async ({ q }) => { asked.push([q.from, q.near === true, q.load / KB]); return answers.shift(); }; try { return [await TS.rowsAbove(w.fp, 'claude', { prefix: `p-${uid()}`, threadId: w.conv, byte: begin, to: 3 * TAIL, short }, (p, from) => { heard.push([p.n, from]); }), asked, heard]; } finally { world.walks = null; } };
+  const words = [await talks(false, NO[0]), await talks(false, NO[1]), await talks(true, NO[0], NO[1]), await talks(true, part(2, 5), NO[1], part(2, 3), part(1, 3))];
+  ok(J(words) === J([['over-budget', [[0, false, 600]], []], ['crowded', [[0, false, 600]], []], ['crowded', [[0, false, 600], [0, true, 600]], []], [null, [[0, false, 600], [2, false, 600], [0, true, 600], [2, true, 600]], [[2, 0], [2, 0], [1, 2]]]]), 'nothing of that part stands above the list, or it finds no room either: why not is said, and none come; where it does it is asked for from the first portion on, each time by the size the file had when the list was read', words);
+  const halfway = async (S) => { const x = await opened(recs), mm = x.w.session._normalizer; let n = 0; world.walks = async (payload, opts) => { if (payload.q.kind === 'rows' && payload.q.near !== true && n++) return NO[1]; const r = await low.call('convert', payload, opts); return payload.q.kind === 'rows' && payload.q.near !== true ? { ...r, of: r.n + 1 } : r; }; try { await S.walkFor(x.w.session, { prefix: x.w.sid, conv: x.w.conv }, (rows) => TS.attachWalk({ conv: x.w.conv, cwd: CWD, prefix: x.w.sid, seen: true, stamp: x.w.session._residentStart, fp: x.w.fp, rows })); await S.onWay(mm); } finally { world.walks = null; } return mm._leftRows.n; };
+  const once = await halfway(LOAD), doubled = await halfway(RED(SHORT, 'both-tables', [['    if (at === 0 && rows.n) rows = table();', '   ']]));
+  ok(once === newest.length && doubled === newest.length + every.length, 'some of all of them had come: the newest part\'s stand alone; RED (laid behind them): a message has two rows', { once, doubled, newest: newest.length, all: every.length });
 });
 
 report();

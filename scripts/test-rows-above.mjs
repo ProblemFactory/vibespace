@@ -43,10 +43,10 @@ await section('§1 THE WALK\'s ROWS', async () => {
   const RED = (tag, ...edits) => (recs, from) => inPass(recs, from, MUT.load(ROWS, changed(ROWS, edits, tag), tag)), [S, sFrom] = Object.values(headed(FILES['a stretch copied whole']));
   const judge = async (make, recs, from) => { const a = await wholeRows(recs, from), d = against(a.rows, make(recs, from)); return d.bad.length; }, cases = [
     ['its own records alone', RED('goes-on', ['card.__ord < this.to && stage', 'stage'], ['m.__ord < this.to', 'true']), RECS, FROM],
-    ['the order the cards were made in', RED('as-they-left', ['.sort((a, b) => ord(a) - ord(b))', '.reverse()']), RECS, FROM],
+    ['the order the cards were made in', RED('as-they-left', ['order.sort((a, b) => (above(a) === above(b) ? ord(a) - ord(b) : above(a) - above(b)));', 'order.reverse();']), RECS, FROM],
     ['the later record\'s mark', RED('no-marks', ['x < n ? ledger.markAt(of[x]) : null', 'null']), ...scenes['long behind it']],
-    ['the last record\'s cut', RED('no-last', ["if (mm._pendingRowCut) table.over([]).cut(mm._pendingRowCut, { strike: 'rollback' });", '']), ...scenes['the file\'s last record']],
-    ['the second place', RED('both-places', ['line !== null && later(line)', 'false']), S, sFrom],
+    ['the last record\'s cut', RED('no-last', ['const last = mm._pendingRowCut,', 'const last = null,']), ...scenes['the file\'s last record']],
+    ['the second place', RED('both-places', ['if (f === false) continue;', '']), S, sFrom],
     ['the cards it still holds', RED('those-that-left', ['mm.messages.filter((m) => m.__ord < this.to)', '[]']), ...Object.values(headed(FILES['three places'], 0))],
   ], said1 = [];
   for (const [name, make, recs, from] of cases) said1.push([name, await judge(inPass, recs, from), await judge(make, recs, from)]);
@@ -60,6 +60,8 @@ await section('§2 THEY CROSS IN PORTIONS', async () => {
   const over = (most, make = (l) => new HistoryRows({ lead: l })) => { const t = make(lead); let asks = 0; t.stage(first); t.commit(); for (let from = 0; from < rows.n; asks++) { const p = structuredClone(rows.part(from, most)); if (p.of !== rows.n || !p.n) break; t.add(p); from += p.n; } return { t, asks }; };
   const own = (t) => J(plain(t).slice(1)), all = J(plain(rows)), got = [1, 7, 50, 1e6].map((most) => { const { t, asks } = over(most); return [asks === Math.ceil(rows.n / most), own(t) === all, t.struck === rows.struck, plain(rows).every((r) => t.findId(`${lead}${r.id}`) >= 0)]; });
   ok(rows.n > 60 && rows.side.size > 0 && rows.struck > 0 && J(got) === J(got.map(() => [true, true, true, true])), 'behind a row that stands there: one at a time, seven, fifty, all at once: the same rows, words, marks and names', { n: rows.n, side: rows.side.size, got });
+  const wanted = [...plain(rows).map((r) => r.uuid).filter(Boolean), uid(), 'no uuid of any row'], places = rows.placesOf(wanted), one = new Map(wanted.map((u) => [u, rows.findUuid(u)]).filter(([, i]) => i >= 0));
+  ok(one.size > 30 && one.has('no uuid of the program') && J([...places].sort()) === J([...one].sort()), 'the places of many records are found by one look, each the one that is found alone; a record that has no row is not among them', { n: places.size, of: one.size });
   const RED = (tag, from, to) => { const T = MUT.load(TABLE, changed(TABLE, [[from, to]], tag), tag); return over(7, (l) => new T.HistoryRows({ lead: l })).t; };
   const reds = [RED('names-where-they-stood', 'this.idAt[i] += off;', 'this.idAt[i] += 0;'), RED('side-where-it-stood', 'this.side.set(at + off, words);', 'this.side.set(at, words);')].map((t) => { try { return own(t) === all; } catch { return false; } });
   ok(J(reds) === '[false,false]', 'RED: the names\' places, or those of the few words beside them, not moved with them', reds);
@@ -69,7 +71,7 @@ await section('§2 THEY CROSS IN PORTIONS', async () => {
   const goesOn = (W = WALK) => {
     const R = new W.WalkRows({ prefix: 'w', byte: bytesTo(RECS, 190) }), pass = HP.createPass({ backend: 'claude', prefix: 'w', threadId: 'c', rows: R }); let line = 0, at = 0;
     const feed = (n) => pass.feed(RECS.slice(line, line + n).map((r) => { const s = J(r), start = at; at += Buffer.byteLength(s) + 1; return { line: line++, start, rec: JSON.parse(s) }; }));
-    feed(200); const above = pass.mm.messages.filter((m) => m.__ord < R.to).length; R.close(pass, () => false); const n = R.table.n, was = J(plain(R.table));
+    feed(200); const above = pass.mm.messages.filter((m) => m.__ord < R.to).length; R.close(pass, () => null); const n = R.table.n, was = J(plain(R.table));
     try { while (line < RECS.length) feed(64); } catch (e) { return [above, n, String((e && e.name) || e)]; }
     return [above, n, J(plain(R.table)) === was && !pass.mm.messages.some((m) => m.__ord < R.to)];
   };

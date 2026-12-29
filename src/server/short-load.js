@@ -12,11 +12,13 @@
  *
  * THE ROWS OF WHAT STANDS ABOVE IT (`bringRows`). A card that a cut lets go leaves a row, by which a rewind goes back to it and beyond it; of the cards above a list's begin the hub never had any. The walk that goes behind the
  * answer to a window a person sees writes them (src/walk-rows.js), and here they are put in front of the table of what left the list since: no position a page was told moves (src/history-rows.js `base`). Wherever a list begins
- * inside its file, while the switch is on: behind a whole load of a file longer than its bound too, whose older messages had no row either.
+ * inside its file, while the switch is on: behind a whole load of a file longer than its bound too, whose older messages had no row either. OF A FILE TOO LONG FOR ALL OF THEM those of its newest part come, as far up as a whole load would read (主开发 r19331):
+ * what a person could go back to with the switch off, they can with it, at every size.
  * AND THE SEARCH INDEX, which is handed the cards of a list alone, is asked by these names whether it has the words of those that a whole load would have had in its list (`askIndex`).
  * AND THE DELIVERABLES that only the records above the list know (the last portion brings them, src/walk-made.js) join those the conversation has: src/server/artifact-registry.js learnAbove.
  */
 const FLOOR = require('./history-floor.js');
+const SEAM = require('../history-seam.js');
 const TRIM = require('./history-trim.js');
 const { helperWaits, movedToBackground } = require('../conversation-facts.js');
 const { HistoryRows } = require('../history-rows.js');
@@ -114,16 +116,18 @@ async function bringRows(session, byte, ask) {
   const mm = session._normalizer, stamp = session._residentStart, way = { word: 'way', done: null };
   const here = () => session._normalizer === mm && session._historyLoaded === true && mm.recordsFromStart === false;   // …and not once the chat was cleared (row B-8656): that list goes on with a conversation that begins in it, and what the walk brings is the one's before
   let made = null, tail = 0;   // `tail` = the line a whole load of the file would begin at
-  const rows = new HistoryRows({ lead: `${mm.sessionId}:` }), had = new Set(), names = new Set();
+  const table = () => new HistoryRows({ lead: `${mm.sessionId}:` }), had = new Set(), names = new Set();
+  let rows = table();
   /** the names the list has. A whole list of long texts has tens of thousands: they are looked at behind the turn that answered the window, so many a turn */
   const look = async () => {
     let k = 0; await nextTurn();
     for (const id of mm.messageIndex.keys()) { had.add(id); names.add(rows.hash(id)); if (++k % NAMES_PART === 0) await nextTurn(); }
   };
-  const on = (part) => {
+  const on = (part, at) => {
     if (!here() || String(part.ino) !== String(stamp.ino) || String(part.dev) !== String(stamp.dev)) return false;   // another list by now, or another file
     if (part.made) made = part.made;
     if (Number.isInteger(part.tail)) tail = part.tail;
+    if (at === 0 && rows.n) rows = table();   // the newest part's alone, for the others found no room any more
     const from = rows.n; rows.add(part);
     const left = mm._leftRows, own = new Map(), twice = new Set();
     for (let i = from; left && i < rows.n; i++) own.set(rows.idHash[i], i);
@@ -144,7 +148,7 @@ async function bringRows(session, byte, ask) {
     try { await look(); way.word = (here() && await ask(byte, on)) || (here() ? 'home' : 'left'); if (way.word === 'home') lay(); } catch (e) { way.word = String((e && (e.readerCause || e.code || e.name)) || 'error'); }
     if (way.word !== 'home' && here()) {   // …and the next attach asks again
       const n = (failed.get(mm) || { n: 0 }).n; asked.delete(mm);
-      if (way.word === 'over-budget' || way.word === 'left' || n >= PRESSES) { failed.delete(mm); never.add(mm); } else failed.set(mm, { n, go: again(session, byte, ask) });
+      if (way.word === 'over-budget' || way.word === 'left' || n >= PRESSES) { failed.delete(mm); never.add(mm); if (way.word === 'over-budget') tellGone(mm, table()); } else failed.set(mm, { n, go: again(session, byte, ask) });
     }
     return way.word;
   })();
@@ -168,11 +172,12 @@ async function askIndex(rows, tail, goes, ask) {
 /** THE WALK BEHIND A WINDOW's ANSWER, and behind it these rows: `walk({ byte, cwd })` begins or joins it, told of the list that wants them (null: none does) → what it answers (src/transcript-service.js attachWalk, firstTurnWalk) */
 async function walkFor(session, { prefix, conv }, walk) {
   const byte = rowsFrom(session), cwd = session && session.cwd ? String(session.cwd) : '', w = await walk(byte === null ? null : { byte, cwd });
-  if (byte !== null && w && w.fp && rowsFrom(session) === byte) bringRows(session, byte, (from, on) => require('../transcript-service.js').rowsAbove(w.fp, session.backend || 'claude', { prefix, threadId: conv, byte: from, cwd }, on));
+  if (byte !== null && w && w.fp && rowsFrom(session) === byte) bringRows(session, byte, (from, on) => require('../transcript-service.js').rowsAbove(w.fp, session.backend || 'claude', { prefix, threadId: conv, byte: from, cwd, to: (SEAM.loadOf(session._residentStart) || {}).to, short: session._residentStart.short === true }, on));
   return w;
 }
 /** AN OLDER PAGE's CARD WHOSE ROW IS ON ITS WAY says that the hub will know it, and its button stands (src/server/card-lines.js asHeld), but where the list knows already that a compaction left it behind (row B-16b9). Where the walk alone
- *  finds that out, the pages that were handed such a card (`told`: a list → a card's record and its name) are told by it once the rows are laid, by whichever ask they come: one that failed leaves them their word */
+ *  finds that out, the pages that were handed such a card (`told`: a list → a card's record and its name) are told by it once the rows are laid, by whichever ask they come: one that failed leaves them their word. So are they of a card
+ *  that has no row now (`far`: it stands farther up than those of the newest part, or none come at all), and its button goes: no door offers what the press refuses (主开发 r16782) */
 const told = new WeakMap();
 function due(mm, card) {
   if (mm._border && mm._border.carried && !mm._border.carried.has(card.uuid)) return { ...card, inRows: true, compacted: true };
@@ -181,12 +186,14 @@ function due(mm, card) {
   return { ...card, inRows: true };
 }
 function tellGone(mm, rows) {
-  const ids = [], all = rows.over([]), cards = told.get(mm) || []; told.delete(mm);
-  for (const [uuid, id] of cards) { const i = rows.findUuid(uuid); if (i >= 0 && i < rows.base && all.at(i).compacted) ids.push(id); }
-  if (ids.length) mm._emit({ op: 'meta', subtype: 'compacted-away', data: { ids } });
+  const ids = [], far = [], all = rows.over([]), cards = told.get(mm) || new Map(), at = rows.placesOf(cards.keys()); told.delete(mm);
+  for (const [uuid, id] of cards) { const i = at.get(uuid); if (i === undefined) far.push(id); else if (i < rows.base && all.at(i).compacted) ids.push(id); }
+  if (ids.length || far.length) mm._emit({ op: 'meta', subtype: 'compacted-away', data: { ids, ...(far.length ? { far } : {}) } });
 }
 /** are the rows of this list on their way? → the ask, or null */
 const onWay = (mm) => { const way = mm ? asked.get(mm) : null; return way && way.word === 'way' ? way.done : null; };
+/** …or did they fail to come, and a press asks for them again (`onceMore`)? Then an older page drawn now offers it as one drawn on the way does */
+const hoped = (mm) => !!onWay(mm) || (!!mm && failed.has(mm) && !asked.has(mm) && TRIM.mayCut());
 const onceMore = (session, mm) => { const f = failed.get(mm); if (!f || rowsFrom(session) === null) return null; f.n++; return f.go(); };
 const WAIT_MS = 12000;   // a page asks again after fifteen seconds
 /** A PRESS ON A MESSAGE THAT STANDS ABOVE THE LIST, WHILE ITS ROW IS ON ITS WAY, waits for it (the page says so meanwhile: src/lib/chat-view.js _rewindFromMessage) → null: there is nothing to wait for; else a promise, true = it is known now
@@ -206,4 +213,4 @@ const rowless = (session) => { const mm = session && session._normalizer, way = 
 /** …AND NONE COME FOR THE CHAT WAS CLEARED WHILE THEY WERE ON THEIR WAY (row B-8656): what stands up there is of the conversation before, and no «try again» helps a press on it (主开发 r18625) */
 const cleared = (session) => { const mm = session && session._normalizer, way = mm ? asked.get(mm) : null; return !!way && way.word === 'left' && mm.recordsFromStart === true; };
 
-module.exports = { wants, above, may, owed, rowsFrom, bringRows, walkFor, due, onWay, awaited, rowless, cleared, WAIT_MS };
+module.exports = { wants, above, may, owed, rowsFrom, bringRows, walkFor, due, onWay, hoped, awaited, rowless, cleared, WAIT_MS };

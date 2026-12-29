@@ -29,18 +29,24 @@ class WalkRows {
   }
   /** a card leaves the walk's window, and is row `i` of its ledger. Behind the close (the file grew before the hub had taken all of the table) it has its row there */
   leaves(card, i) { if (this.left && card.__ord < this.to && stage(this.left, card)) this.of.push(i); }
-  /** THE TABLE, once the walk stands at the file's end: these rows and those of the cards it still holds whole (a later record may reach them), in the order the cards were made. `later(line)` = that line is the second
-   *  place of a record the file holds twice: such a card is drawn at the first one alone. A rewind whose own record is the file's last one is not made yet in the walk, for the next record may take it back; the list, which was
+  /** THE TABLE, once the walk stands at the file's end: these rows and those of the cards it still holds whole (a later record may reach them), in the order the cards were made. `again(line)` asks of a record the file holds twice:
+   *  null = that line is its first place · false = a later one: such a card is drawn at the first one alone · a line = a later one, and the first stands above what this walk has read (src/adapters/codex.js `near`): the row is that card's all the same,
+   *  by the first line, and stands before all the others, for it was said before them. A rewind whose own record is the file's last one is not made yet in the walk, for the next record may take it back; the list, which was
    *  drawn to its end, has it, so it is made here too */
-  close({ ledger, mm }, later) {
+  close({ ledger, mm }, again) {
     const { left, of } = this, n = left.written, kept = mm.messages.filter((m) => m.__ord < this.to), table = new HistoryRows({ lead: left.lead });
-    const ord = (x) => (x < n ? ledger.ord[of[x]] : kept[x - n].__ord), order = Array.from({ length: n + kept.length }, (_, x) => x).sort((a, b) => ord(a) - ord(b));
+    const ord = (x) => (x < n ? ledger.ord[of[x]] : kept[x - n].__ord), order = Array.from({ length: n + kept.length }, (_, x) => x), first = new Map();
+    for (const x of order) { const line = x < n ? left.recordLine(x) : fileLine(kept[x - n]), f = line === null ? null : again(line); if (f !== null) first.set(x, f); }
+    const above = (x) => (Number.isInteger(first.get(x)) ? first.get(x) : Infinity);
+    order.sort((a, b) => (above(a) === above(b) ? ord(a) - ord(b) : above(a) - above(b)));
     for (const x of order) {
+      const f = first.get(x); if (f === false) continue;
       if (x < n) table.take(left, x); else if (!stage(table, kept[x - n])) continue;
-      const line = table.recordLine(table.commit() - 1), mark = x < n ? ledger.markAt(of[x]) : null;
-      if (line !== null && later(line)) table.sift(table.n - 1, () => false); else if (mark) table.strike(table.n - 1, mark);
+      const i = table.commit() - 1, mark = x < n ? ledger.markAt(of[x]) : null;
+      if (f !== undefined) table.standsAt(i, f); if (mark) table.strike(i, mark);
     }
-    if (mm._pendingRowCut) table.over([]).cut(mm._pendingRowCut, { strike: 'rollback' });
+    const last = mm._pendingRowCut, struck = last ? table.over([]).cut(last, { strike: 'rollback' }) : null, anchor = last ? last.targetUuid || last.leafUuid : null;
+    if (struck && !struck.placed && anchor && mm.recordsFromStart === false && !mm._fedUuids.has(anchor)) table.over([]).cut({ leafUuid: null, untilId: last.untilId }, { strike: 'rollback' });   // its message stands above all that this walk has read: all of it is taken back (src/message-manager.js _processRewindCut)
     // WHOM THE LAST COMPACTION LEFT BEHIND, wherever it stands, above the list's begin or in it: each of these rows that it did not carry over and that is not written again behind it (src/message-manager.js compactAway, the same over the list)
     const held = this.border ? carriedOver(this.border.of, () => Array.from({ length: table.n }, (_, i) => ({ uuid: table.uuidOf(i) }))) : null;
     if (held) { for (const id of this.border.since) held.add(id); table.compactAway(held); }

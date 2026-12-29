@@ -219,7 +219,7 @@ const CARRIED = [
   { name: '_initMsgId', ids: (mm) => [mm._initMsgId], word: 'window', why: 'the init card is the session\'s first frame (a stream record); its command list edits that card, never a second one' },
   { name: '_lastHookCard', ids: (mm) => [mm._lastHookCard && mm._lastHookCard.msgId], word: 'fold', why: 'a hook\'s second record within five seconds (the same hook again, or its payload twice) folds into the card before it: the page that draws the card takes that record (pass.folds), so the longer output stands once' },
   { name: '_openSafetyStop', ids: (mm) => [mm._openSafetyStop && mm._openSafetyStop.id], word: 'fold', why: 'a safety stop is ONE card for its notice and its nudge: the page that draws the card takes the other half (pass.folds)' },
-  { name: '_farCuts', ids: () => [], word: 'window', why: 'a far cut struck in a view not proven whole joins its twin record inside that view (record 3326, on the train); the pass, proven whole, strikes none' },
+  { name: '_farCuts', ids: () => [], word: 'window', why: 'a far cut struck in a view not proven whole joins its twin record inside that view (record 3326, on the train); a pass from the first line, proven whole, strikes none, and the walk of the newest part alone (src/adapters/codex.js `near`) is never restored' },
   { name: '_rewindAsked', ids: (mm) => [mm._rewindAsked && mm._rewindAsked.lastId], word: 'window', why: 'a rewind request is the hub\'s own live record, never in a transcript conversion' },
   { name: '_afloat', ids: (mm) => (mm._afloat || []).map((m) => m && m.id), word: 'window', why: 'an afloat message lands in the same stretch of records; a resident beginning below it holds none' },
 ];
@@ -238,7 +238,7 @@ const NOT_A_MERGE = [
   { name: '_cliPlaced', why: 'the hub\'s own send ids its CLI record placed: read only for the hub\'s live copies, which a transcript never holds' },
   { name: '_cliHas', why: 'the hub\'s own send ids that the CLI\'s record claimed: read only for a «not confirmed» word of the live stream or of a wrapper\'s buffer, which a transcript never holds' },
   { name: '_writesLostSeen', why: 'the hub\'s replay of a lost-writes notice against its live twin: one record seen twice at a rebuild, never a fold across records' },
-  { name: '_fedUuids', why: 'the records a view not proven whole was fed while it converts (record 3326, on the train): read by a cut\'s anchor test, cleared at the conversion\'s end — never a fold' },
+  { name: '_fedUuids', why: 'the records a view not proven whole was fed while it converts (record 3326, on the train): read by a cut\'s anchor test, cleared at the conversion\'s end — never a fold (a pass from the first line keeps none; the walk of the newest part alone keeps them while it stands)' },
   { name: '_harnessTasks', why: 'the harness task list (TaskCreate / TaskUpdate rows): a side record the live stream emits as the todos meta, and only when it emits — a conversion draws no card from it' },
   { name: '_pendingTaskCreates', why: 'a TaskCreate call\'s subject until its result names the task\'s id: it feeds the harness task list above, never a card' },
   { name: '_addedKinds', why: 'the status bar\'s quiet chip of record kinds added: a count, never a card; of an unknown record it says whether its card is the first of its kind, which alone keeps the record\'s text (no page draws it)' },

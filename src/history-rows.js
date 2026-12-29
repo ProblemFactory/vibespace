@@ -210,6 +210,8 @@ class HistoryRows {
     }
     this.n = this.written = k;
   }
+  /** the row at `i` is of a card that an older page draws at this line, farther up than the walk that wrote it began (src/walk-rows.js close) */
+  standsAt(i, line) { if (this.lines[i] >= 0) this.lines[i] = line; else this.side.set(this.idAt[i], { ...this.side.get(this.idAt[i]), record: line }); }
   /** the owed card at `i` is owed no longer: its row is written anew from the card as it is now (its id may have been renamed, its record's
    *  id come late). `line` = what the caller knows now; null: the card's own, else the row's. Never while staged rows wait */
   settle(i, card, line = null) {
@@ -251,6 +253,16 @@ class HistoryRows {
       if (!standing || !(own ? own.rewound : marks[i])) return i;
     }
     return -1;
+  }
+  /** the first row of each of these records, by ONE look through the table, however many are asked for → record → its place; one that has no row is not among them */
+  placesOf(uuids) {
+    const want = new Map(), at = new Map();
+    for (const uuid of uuids) {
+      if (!packUuid(uuid)) { const i = this.findUuid(uuid); if (i >= 0) at.set(uuid, i); continue; }
+      const same = want.get(word[3]), one = [uuid, word[0], word[1], word[2]]; if (same) same.push(one); else want.set(word[3], [one]);
+    }
+    for (let i = 0; i < this.n && want.size; i++) for (const [uuid, a, b, c] of want.get(this.u3[i]) || []) if (!at.has(uuid) && this.u0[i] === a && this.u1[i] === b && this.u2[i] === c && (this.flags[i] & (UUID | ODD)) === UUID) at.set(uuid, i);
+    return at;
   }
   /** `from` = the first row looked at (`base`: of the cards the list held) */
   findId(id, { card = null, from = 0 } = {}) {

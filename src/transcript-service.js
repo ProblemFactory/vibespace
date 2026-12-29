@@ -445,17 +445,26 @@ function walkPass(fp, backend, { prefix, threadId, why, rows = null }) {   // `r
   return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, ...(rows ? { rows: rows.byte, cwd: rows.cwd } : {}), ...(why === 'page' ? { person: true } : {}), ...walkInputs(threadId) }, unattended(w)), { attended: false, deadline: Date.now() });
 }
 /** THE ROWS OF WHAT STANDS ABOVE A LIST THAT BEGINS AT `byte` (主开发 r18345; src/walk-rows.js): the walk's, once it stands at the file's end, a portion at a time, each behind whoever drives that walk (law b). `on(part)`: false = no more of them.
+ *  WHERE THEY FIND NO ROOM, all of them, in so long a file or beside other walks, THOSE OF THE NEWEST PART ALONE are asked for, from the first portion on (`near`: src/adapters/codex.js transcriptConvert; 主开发 r19331): what a whole load would hold in its list
+ *  has its row at every size, and also where many conversations are opened at once: ONE SUCH WALK AT A TIME in the lane (`inNearLine`), whose rows go for no other walk's sake (passTrim). `to` = the end of what that list was read from (SEAM.loadOf): the size a whole load would have gone by. Of a list that was `short` alone: above one that was loaded as ever nothing of that part stands. `on(part, from)`:
+ *  from 0 on a table begins.
  *  → null: all of them were handed over; else why not: 'over-budget' (the walk of so long a file is given up, or its rows), 'crowded' (there was no room for them beside other walks: a later ask may bring them), 'left' (`on` said so), 'no-answer' */
-async function rowsAbove(fp, backend, { prefix, threadId, byte, cwd = '' }, on) {
-  const key = walkKey(fp, prefix, threadId);
-  for (let from = 0; ;) {
-    const part = await (await walkTurn(key, 'rows', (w) => convertAsk(key, fp, backend, { kind: 'rows', rows: byte, cwd, from, prefix, threadId, ...walkInputs(threadId) }, unattended(w)))).done;
-    if (!part || part.overBudget || part.crowded) return !part ? 'no-answer' : part.crowded ? 'crowded' : 'over-budget';
-    if (on(part) === false) return 'left';
-    from += part.n;
-    if (from >= part.of) return null;
-  }
+async function rowsAbove(fp, backend, { prefix, threadId, byte, cwd = '', to = null, short = false }, on) {
+  const key = walkKey(fp, prefix, threadId), load = Number.isFinite(to) ? { load: to } : {};
+  const portions = async (near) => {
+    for (let from = 0; ;) {
+      const part = await (await walkTurn(key, 'rows', (w) => convertAsk(key, fp, backend, { kind: 'rows', rows: byte, cwd, from, ...load, ...near, prefix, threadId, ...walkInputs(threadId) }, unattended(w)))).done;
+      if (!part || part.overBudget || part.crowded) return !part ? 'no-answer' : part.crowded ? 'crowded' : 'over-budget';
+      if (on(part, from) === false) return 'left';
+      from += part.n;
+      if (from >= part.of) return null;
+    }
+  };
+  const word = await portions({});
+  return short && (word === 'over-budget' || word === 'crowded') ? inNearLine(() => portions({ near: true })) : word;
 }
+let _nearLine = Promise.resolve();
+const inNearLine = (go) => { const run = _nearLine.then(go); _nearLine = run.then(() => { }, () => { }); return run; };
 /** a promise raced against a bound → its value, or undefined when the bound came first */
 /** THE SLAB's RESULTS (主开发 r10436 / r10571, lane lg-rewind): the tool calls a slab's own records leave open — a tool_use whose
  *  tool_result is in none of them (a helper's sidechain records are no slab's) */
