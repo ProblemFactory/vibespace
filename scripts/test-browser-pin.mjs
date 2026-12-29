@@ -826,7 +826,7 @@ await section('⑤ U5b', async () => {
     return { moved: !!(mv && mv.ok && mv.moved), atReturn, going, landed, at, after };
   };
   const mvOk = await moveLeg(K, 'moved');
-  ok(JSON.stringify(mvOk) === JSON.stringify({ moved: true, atReturn: false, going: 'true folder no answer', landed: true, at: { neu: true, old: false }, after: 0 }), 'U5b «written before the move», behaviourally: the move is handed to the writer and returns at once; the step behind it runs with the lineage ON DISK under the new key, the folder on its way until then', mvOk);
+  ok(JSON.stringify(mvOk) === JSON.stringify({ moved: true, atReturn: false, going: '', landed: true, at: { neu: true, old: false }, after: 0 }), 'U5b «written before the move», behaviourally: the move is handed to the writer and returns at once; the step behind it runs with the lineage ON DISK under the new key; a landing in time is in no list on its way', mvOk);
   const aMv = 'if (!save()) { reg.dirHosts = before;';
   const NoWaitK = mutantCopies('browser-pin-u5b-mv', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')).load('src/server/browser-keeper.js', anchored(kSrc, aMv, 'if (false) { reg.dirHosts = before;', 'the move hands its change over'), 'move-not-handed');
   const mvRed = await moveLeg(NoWaitK, 'red');

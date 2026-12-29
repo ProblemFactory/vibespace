@@ -334,7 +334,7 @@ function resumeTabsOf(entry) {
  * entry (the store's `get`), `child` = the view names a helper's browser (D6: never kept), `sessionLive` = a live session
  * carries the key (a stopped conversation is resumed by resuming the conversation), `running` = its browser runs or is
  * starting (the view just reconnects — `already`), `adoptedLabel` = its directory became a named profile (attach that).
- * → `{ok:true, already, tabs, currentIndex}` | `{ok:false, code, error}` (codes: RESUME_REFUSALS).
+ * → `{ok:true, already, tabs, currentIndex}` | `{ok:false, code, error}` (codes: RESUME_REFUSALS; the keeper refuses before it, `folder_leaving`, where the folder is on its way aside).
  */
 function resumeVerdict({ entry = null, child = false, sessionLive = true, running = false, adoptedLabel = null } = {}) {
   if (child) return { ok: false, code: 'child_not_kept', error: 'a helper\'s browser is not kept — only the conversation\'s own browser can be resumed' };

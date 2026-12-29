@@ -138,6 +138,8 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   // its thread writes the temp, SYNCS it and renames it (the file's own unsynced temp + rename are gone)
   const SWr = () => storeWriter || require('../store-writer.js').storeWriter();
   /** a press's wait for its ledger row: the writer's own sync bound (as mounts' _bound) — past it the press is answered, the row owed */
+  /** what waits behind a press's first landing goes by what is left of the press's bound (主开发 r19063); past it: false, the row owed and said by its code */
+  const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(() => r(false), Math.max(0, ms)); })]).finally(() => clearTimeout(t)); };
   const ledgerBound = () => { const w = SWr(); return typeof w.flushDeadline === 'function' ? Math.max(0, w.flushDeadline() - w.flushDeadline(0)) : undefined; };
   // B-50e7 (r3747, the census of readers): while the SETTINGS are held the held view carries no browser.* row — the trace's two reads
   // took their defaults as the person's: ON for a person who turned it off (a record they refused), and the default size bound for the
@@ -1464,14 +1466,19 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const why = m ? (m.removed ? `deleted by the user (its folder ${m.dir} on ${m.host} deleted there)` : m.left ? `deleted by the user — ${m.left}` : `deleted by the user (its folder on ${m.host} was already gone)`)
       : exists ? 'forgotten by the user (directory moved aside, never deleted by itself)' : 'forgotten by the user (its directory was already gone)';
     // row B-10dd: the folder goes aside IN THE STEP of the record's landing (`aside`; a hub that stops lands it in its last write): nothing comes between the two
-    let row = null, left = null, rowLanding = null, went = false, late = false;   // `late`: the reply went out before the drive answered
+    let row = null, left = null, rowLanding = null, went = false, late = false, lost = false;   // `late`: the reply went out before the drive answered · `lost`: the folder was no longer there
+    const pressed = tick();
     const moveAside = () => {
       if (went) return; went = true;
       if (exists) {
-        try { if (late && typeof keeper.folderHeld === 'function' && keeper.folderHeld(p.dir)) throw new Error('a browser that runs uses it by now'); fs.renameSync(p.dir, dest); to = dest; }
-        catch (e) { putBack(); left = `its folder could not be moved aside (${(e && e.message) || e}) — it stays at ${p.dir}; Housekeeping lists it`; if (late) staysAfterAll('Deleted {label}, but its folder could not be set aside — it stays at {path}', p.label, p.dir, id); }
+        try { if (typeof keeper.folderHeld === 'function' && keeper.folderHeld(p.dir)) throw new Error('a browser that runs uses it by now'); fs.renameSync(p.dir, dest); to = dest; }
+        catch (e) {
+          putBack(); lost = !!e && e.code === 'ENOENT';   // gone: it stays nowhere
+          if (!lost) left = `its folder could not be moved aside (${(e && e.message) || e}) — it stays at ${p.dir}; Housekeeping lists it`;
+          if (late) staysAfterAll(lost ? FOLDER_GONE : 'Deleted {label}, but its folder could not be set aside — it stays at {path}', p.label, p.dir, id);
+        }
       }
-      ({ row, landing: rowLanding } = fileForgotten({ profileId: id, label: p.label, dir: p.dir, to, bytes, why: left ? `forgotten by the user — ${left}` : why }));
+      ({ row, landing: rowLanding } = fileForgotten({ profileId: id, label: p.label, dir: p.dir, to, bytes, why: lost ? 'forgotten by the user (its directory was gone by the time it was to be moved)' : left ? `forgotten by the user — ${left}` : why }));
       log.log?.(`[browser-trace] profile ${id} forgotten: ${p.dir} → ${to || '(no directory)'} (ledger ${row.id})`);
       bc({ type: 'browser-housekeeping-updated', forgotten: row });
     };
@@ -1483,7 +1490,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (!L || L.landed) moveAside();   // (a paired machine's, and a stand-in keeper's, here and in the line below: a folder of this machine has gone aside in the keeper's own landing, by `aside`)
     else if (typeof keeper.whenLanded === 'function') keeper.whenLanded({ timeoutMs: null }).then((L2) => { if (L2 && L2.landed) { try { moveAside(); } catch (e) { log.warn?.(`[browser-trace] profile ${id}: its folder was not moved aside at the record's landing (${(e && e.message) || e})`); } } });
     // B-574d «browser-trace»: the move ran now ⇒ its row's landing is awaited (bounded) — not landed ⇒ said by its code, never «done» alone
-    const rowLanded = rowLanding ? await rowLanding : true;
+    const rowLanded = rowLanding ? await (r0 ? rowLanding : within(rowLanding, replyMs - (tick() - pressed))) : true;
     return { ok: true, removed: r.removed, from: p.dir, to, ledger: row, ...(left ? { left } : {}), ...(m ? { machine: m } : {}), ...(L && !L.landed ? { notOnDisk: true, code: r0 ? 'finishes-on-landing' : 'removal-not-on-disk' } : rowLanded ? {} : SET_ASIDE_NOT_ON_DISK) };   // never «done» said for a removal still queued (the move's hunt, C)
   }
   /** B-574d «browser-trace» follow (主开发 r14083 (2)): A SET-ASIDE FOLDER NO ROW NAMES IS LISTED AGAIN. A crash between a Forget's move
@@ -1508,8 +1515,9 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (n) bc({ type: 'browser-housekeeping-updated' });
     return n;
   }
-  /** 主开发 r18896: the press was answered long ago («it finishes by itself») and the folder stays after all: said to the person by the hub's
+  /** 主开发 r18896: the press was answered long ago («it finishes by itself») and the folder stays after all, or was gone by then: said to the person by the hub's
    *  own notice, whichever window is open by then (`key` = its sentence, worded by each page) */
+  const FOLDER_GONE = '{label}: its folder was no longer there, so nothing was set aside';
   function staysAfterAll(key, label, dir, id) {
     try { serverNotice?.(`browser-folder-stays:${id}:${now()}`, key.replace('{label}', () => String(label)).replace('{path}', () => dir), { level: 'warn', keep: false, i18n: { key, params: { label: String(label), path: dir } } }); } catch { /* the journal has it */ }
   }
@@ -1532,10 +1540,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const to = T.forgottenDirName(dir, now());
     const lineageKey = keeper && typeof keeper.lineageKeyOf === 'function' ? keeper.lineageKeyOf(dir) : ''; // verify r8 (T2 ②): asked while it exists
     const mv = moveLineageFirst(lineageKey, to, `orphan ${dir}`); // verify r9 (T1 ④): under the new name BEFORE the rename (the orphan path never committed at all)
-    let late = false;   // the reply went out before the drive answered: what became of it is told by the broadcast
+    let late = false; const pressed = tick();   // `late`: the reply went out before the drive answered; what became of it is told by the broadcast
     const goAside = () => {
-      try { if (late && typeof keeper.folderHeld === 'function' && (keeper.folderHeld(real) || keeper.folderHeld(dir))) throw new Error('a browser that runs uses it by now'); fs.renameSync(dir, to); }   // asked again: the drive took its time, and somebody may have opened it
-      catch (e) { if (mv.moved) { try { keeper.moveDirLineage(mv.key, dir); } catch { /* said by the keeper */ } } if (late) { bc({ type: 'browser-housekeeping-updated' }); staysAfterAll('{label} could not be set aside. It stays at {path}', path.basename(dir), dir, 'leftover'); } throw namedError('forget_failed', `could not move ${dir} aside (${e.message}) — nothing was removed`); }
+      try { if (keeper && typeof keeper.folderHeld === 'function' && (keeper.folderHeld(real) || keeper.folderHeld(dir))) throw new Error('a browser that runs uses it by now'); fs.renameSync(dir, to); }   // asked again in this very step: the drive took its time, however short, and somebody may have opened it
+      catch (e) { if (mv.moved) { try { keeper.moveDirLineage(mv.key, dir); } catch { /* said by the keeper */ } } if (late) { bc({ type: 'browser-housekeeping-updated' }); staysAfterAll(e.code === 'ENOENT' ? FOLDER_GONE : '{label} could not be set aside. It stays at {path}', path.basename(dir), dir, 'leftover'); } throw namedError('forget_failed', `could not move ${dir} aside (${e.message}) — nothing was removed`); }
       const f = fileForgotten({ profileId: null, label: path.basename(dir), dir, to, bytes: sizeCache.get(dir) ? sizeCache.get(dir).bytes : null, why: 'orphan forgotten by the user (directory moved aside, never deleted by itself)' });
       log.log?.(`[browser-trace] orphan ${dir} forgotten → ${to} (ledger ${f.row.id})`);
       bc({ type: 'browser-housekeeping-updated', forgotten: f.row });
@@ -1546,7 +1554,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (L.error) throw L.error;
     if (!L.landed) { late = true; bc({ type: 'browser-housekeeping-updated' }); return { ok: true, from: dir, to: null, ledger: null, notOnDisk: true, code: 'removal-not-on-disk' }; }
     const { row, landing } = L.value;
-    const landed = await landing;
+    const landed = await within(landing, replyMs - (tick() - pressed));
     return { ok: true, from: dir, to, ledger: row, ...(landed ? {} : SET_ASIDE_NOT_ON_DISK) };
   }
   /** The ONE permanent deletion — a human's explicit click on a forgotten row. */

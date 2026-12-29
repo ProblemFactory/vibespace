@@ -1678,7 +1678,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     if (!r || r.error) { st.error = (r && r.error) || t('server unreachable'); render(); return; }
     const ended = goingEnded(st.view && st.view.going, r);
     st.error = null; st.view = r; render();
-    for (const e of ended) showToast(t('Deleted {label} — kept aside until you delete it permanently', { label: String(e.label) }), { duration: 9000 });   // the drive answered (one that stayed after all: the hub's notice)
+    for (const e of ended) showToast(e.kind === 'folder' ? t('Set aside: {from} → {to}', { from: String(e.from), to: String(e.to) }) : t('Deleted {label} — kept aside until you delete it permanently', { label: String(e.label) }), { duration: 9000 });   // the drive answered (one that stayed after all: the hub's notice)
   }
   /** r14992 (the owner: «after pressing Stop the row still shows running»): THE PRESS's OWN ANSWER IS ITS ROW's AT ONCE — a stop
    *  the keeper answered as done (its record, never `failed`) leaves the row not live; a conversation's lease still standing makes it

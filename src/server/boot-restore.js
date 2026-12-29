@@ -1076,7 +1076,6 @@ const orphanSays = (note, facts) => { orphanTurn = orphanTurn.then(async () => {
  *  says `status: 'stopped'`, `stopReason`, and is READ BACK (keptStopped → stoppedSessions → /api/sessions: the sidebar's
  *  stopped row, the window's history, the resume-all offer — with the name, cwd and account it kept). */
 function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = undefined, inHandMeta = undefined) {   // inHandMeta: r10118, the boot's record in hand (the re-probe reads its own)   // runKept: the socket's own kept copy, read OFF the loop by the same probe (runKeptOf)   // facts: the dead run's own wrapper facts, read OFF the loop by the probe that judged it dead (deadFactsOf)
-  console.log(`  ✗ Dead socket: ${sockFile} — cleaning up`);
   // B-574d (主开发 r5005): THE DEAD SOCKET LEAVES WITH ITS RECORD. On the kept-copy road it goes only once the stopped copy LANDED,
   // in the same step as the live meta: a hub killed before that landing leaves the dead socket, and the next start retires it
   // again (the boot walks sockets — a meta with no socket and no copy would be retired by nothing). Every other road: at once
@@ -1098,6 +1097,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
       socketRides = true; if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); console.log(`    ↳ ${sockFile}: the data drive does not answer — its record is kept as it is, asked again until it does`); }
       return 'waits';
     }
+    console.log(`  ✗ Dead socket: ${sockFile} — cleaning up`);   // said where it begins: a run that waits, or whose record cannot be read, is not cleaned
     require('./browser-goes-on.js').current().followed(dm);   // row B-8656: whose browser is whose by now, by the steps its record names (a hub that ended between that write and the bindings')
     // B-b79a: what waited with its wrapper goes into its box, on each of the roads below (a paired machine's too: its wrapper ran here); the next run of its conversation takes that box over (B-cf46)
     const f = facts !== undefined ? facts : (deadFactsNow && deadFactsNow.has(sockFile) ? deadFactsNow.get(sockFile) : (widOf(dm) ? { unread: 'not read by the probe' } : { missing: true }));
@@ -2047,7 +2047,7 @@ async function retireDuplicate(sockFile, socketPath, id, claudeSessionId, run = 
 const REPROBE_MS = [10000, 30000, 60000, 120000, 120000];
 const pendingProbes = new Map(); // sockFile → { id, session, socketPath, q: Set('alive' | 'dedup') }
 const pendingGroups = new Map(); // dedup key → every member sockFile of an undecided duplicate set
-let reprobeTries = 0, reprobeTimer = null, reprobing = null;
+let reprobeTries = 0, reprobeTimer = null, reprobing = null, overSaid = false;
 const say = (line) => { console.log(`[boot-restore] ${line}`); try { note(line); } catch { } };
 // 主开发 r13238 (3), lane lg-providers: A SESSION THE RESTORE LETS GO (unadopt; the late register's listing) leaves the live map with
 // no «exited» — a Codex load still standing on it ends HERE too: the fact cleared, the page told (a word that is not «loading» takes its
@@ -2087,6 +2087,7 @@ async function reprobePass(onlyKeys = null) {
   let factsCut = false;   // r7934 (1): once a dead run's read was cut in THIS pass, no new read starts in it (the others stay waiting — a hung data/ is the whole folder's)
   for (const [sockFile, p] of [...pendingProbes]) { // 1. is the socket alive — four at a time, like the boot's probes
     if (activeSessions.get(p.id) !== p.session) { pendingProbes.delete(sockFile); continue; } // ended or replaced meanwhile (a Terminate): nothing left to settle
+    p.held = false;   // this ask says anew whether the data drive holds it: a probe with no answer is no word of the drive
     if (p.q.has('alive')) asks.push(async () => {
       const v = await ownedP(p.socketPath, true, () => { }, own, starterP, { missingFirst: true });   // r10987: a first rung not there lets the second rung answer
       if (v === true) p.q.delete('alive');
@@ -2131,8 +2132,9 @@ async function reprobePass(onlyKeys = null) {
   for (const [sockFile, p] of [...pendingProbes]) { if (p.q.size) tally.open.push(sockFile); else { pendingProbes.delete(sockFile); tally.alive.push(sockFile); } }
   say(`re-probe ${reprobeTries}/${REPROBE_MS.length}: ${tally.alive.length} alive, ${tally.dead.length} dead (retired), ${tally.duplicate.length} duplicate (retired), ${tally.open.length} still unanswered`);
   sayDead(` (re-probe ${reprobeTries})`); // the same road as the boot's: what its dead ones became
-  const over = reprobeTries === REPROBE_MS.length ? tally.open.filter((s) => !(pendingProbes.get(s) || {}).held) : [];   // (one that waits for the data drive is asked on)
-  if (over.length) say(`re-probe gave up after ${reprobeTries} tries: ${over.map((s) => (pendingProbes.get(s) && pendingProbes.get(s).cut ? `${s} (found ended — its run's own file did not answer)` : s)).join(', ')} kept alive — a non-answer is never a kill`);
+  // the ladder's end, said once: at its last try, or later, when the data drive no longer holds what it was going on for
+  const goesOn = [...pendingProbes.values()].some((p) => p.held); if (goesOn) overSaid = false;
+  if (tally.open.length && reprobeTries >= REPROBE_MS.length && !goesOn && !overSaid) { overSaid = true; say(`re-probe gave up after ${reprobeTries} tries: ${tally.open.map((s) => (pendingProbes.get(s) && pendingProbes.get(s).cut ? `${s} (found ended — its run's own file did not answer)` : s)).join(', ')} kept alive — a non-answer is never a kill`); }
   return tally;
 }
 

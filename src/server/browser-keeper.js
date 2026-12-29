@@ -1279,11 +1279,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // when the write is due (a burst of changes is one write), as an ACT (rank 0 + durable(): the writer's next writes). A
     // step that must follow it RIDES its landing (rideLanding: a removal's, a folder set aside).
     try {
-      const W = writerOf();
+      const W = writerOf(); if (!W.pending(storeKey)) refusedAs = null;   // nothing was owed: the last no is over, whether its text was written or found on the disk
       // must 1's class (主开发 2026-11-19 22:38Z): the bytes are made AT the write — a write queued before the hold came back (a
       // read again whose load threw) refuses while held (EHELD), never the EMPTY registry over the held file
       W.dirty(storeKey, { name: 'browser-profiles.write', rank: 0, mode: FILE_MODE, makeDir: true, produce: () => { if (heldReg) throw Object.assign(new Error(`${STORE_FILE} is held (its read failed) — nothing is written over it until it reads`), { code: 'EHELD' }); return JSON.stringify(diskObj(), null, 2); }, keyOf: () => regKey(diskObj()),   // r5919: equal to the disk (its host stamp aside) ⇒ nothing to write
-        onWritten: (ok, e) => { if (ok) refusedAs = null; /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) { const was = refusedAs; refusedAs = String((e && (e.code || e.name)) || 'an error').slice(0, 40); if (refusedAs !== was && goingAside.size) { try { broadcast?.({ type: 'browser-housekeeping-updated' }); } catch { /* a panel's next read has it */ } } log.warn?.(`[browser] could not write ${STORE_FILE}: ${(e && (e.code || e.name)) || 'an error'} — kept in memory, the store writer retries`); } } });
+        onWritten: (ok, e) => { if (ok) refusedAs = null; /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) { const was = refusedAs; refusedAs = String((e && (e.code || e.name)) || 'an error').slice(0, 40); if (refusedAs !== was && goingAsideRows().length) { try { broadcast?.({ type: 'browser-housekeeping-updated' }); } catch { /* a panel's next read has it */ } } log.warn?.(`[browser] could not write ${STORE_FILE}: ${(e && (e.code || e.name)) || 'an error'} — kept in memory, the store writer retries`); } } });
       W.durable(storeKey).catch(() => { });
       dirty = false; return true;
     } catch (e) { log.warn?.(`[browser] could not write ${STORE_FILE}: ${e.message}`); return false; } // verify r9 (④): a caller that must know (a Forget's move) asks
@@ -3767,7 +3767,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   function folderOwner(dir) { const o = require('../browser-serve.js').ownerOf(String(dir)); return o.state !== 'named' ? o.state : hub.id && o.hub === hub.id ? 'mine' : 'another'; }
   /** THE FOLDER OF A REMOVED PROFILE, ON ITS WAY ASIDE (row B-10dd, 主开发 r18701): its record has left memory, and the folder is moved in the step in which that is on the disk (`aside`). No row names it
    *  until then, and it is nobody's leftover all the same: not listed in Housekeeping, not set aside a second time, not adopted under a new record that would lose it at the landing */
-  const goingAside = new Map();   // folder → { kind, label, since }: the person's row while the drive has not answered (goingAsideRows)
+  const goingAside = new Map();   // folder → { kind, label, since, late }: taken from the press on; a person's row (goingAsideRows) from the moment the press was answered before the drive was (`late`)
+  const answeredLate = (dir, r) => { const g = goingAside.get(dir); if (g && r && !r.landed) g.late = true; return r; };   // 主开发 r19063: an ordinary removal is in no list on its way
   /** the folders of the named profiles on this computer, and those on their way aside: whoever asks «is this folder a profile's» (a conversation's own browser that would start on it, the kept store's sweep and Forget) is told of both */
   const foldersTaken = () => [...named().filter((x) => x.dir && !x.host), ...[...goingAside].map(([dir, g]) => ({ dir, label: g.label }))];
   const goesAside = (dir) => [...goingAside.keys()].some((d) => d === String(dir) || F.sameRealDir(d, dir) === true);
@@ -3935,7 +3936,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (isEph(p)) log.log?.(`[browser] ephemeral browser record ${id} removed with its conversation ${p.owner.id}${p.dir ? ' (its scratch directory ' + p.dir + ' is browser-env\'s sweep to reclaim)' : ''}`);
     else log.log?.(`[browser] profile ${id} removed from the registry (its directory ${p.dir} is kept — deletion is a human act)`);
     let ran = null; if (aside && p.dir && lineageMoved) goingAside.set(p.dir, { kind: 'profile', label: p.label, since: now() });   // (lineageMoved: its caller found the folder there; one that is gone already is on no way)
-    const landing = sweep ? Promise.resolve({ landed: true, value: (ran = step()) }) : rideLanding(() => (ran = step()), { what: `profile ${id}'s removal`, timeoutMs: replyMs });
+    const landing = sweep ? Promise.resolve({ landed: true, value: (ran = step()) }) : rideLanding(() => (ran = step()), { what: `profile ${id}'s removal`, timeoutMs: replyMs }).then((r) => answeredLate(p.dir, r));
     // the answer: `passkeys` once the step ran here (a store with nothing owed runs it at once); `landing` (not a field of the
     // answer — a caller awaits it) resolves {landed, value: {passkeys, onMachine}} at the landing or at `replyMs`
     const out = { removed: id, dir: p.dir, ...(ran ? { passkeys: ran.passkeys } : {}) };
@@ -5094,12 +5095,12 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
    *  not adopted, not started) and the panel says so (goingAsideRows). → {landed, value, error}; `replyMs` bounds the reply alone */
   function setsAside(dir, step, { label = null, replyMs = 2000 } = {}) {
     goingAside.set(dir, { kind: 'folder', label: label || path.basename(String(dir)), since: now() });
-    return rideLanding(() => { goingAside.delete(dir); return step(); }, { what: 'a folder set aside', timeoutMs: replyMs });
+    return rideLanding(() => { goingAside.delete(dir); return step(); }, { what: 'a folder set aside', timeoutMs: replyMs }).then((r) => answeredLate(dir, r));
   }
-  /** what is on its way aside and the drive has not answered for: `{dir, kind: 'profile' | 'folder', label, since, why, code?}` — `why` as the writer says it:
+  /** what is on its way aside, the press answered, the drive not yet: `{dir, kind: 'profile' | 'folder', label, since, why, code?}` — `why` as the writer says it:
    *  «refused» (the drive's own no came back, with its code: tried again by itself) or «no answer» */
   function goingAsideRows() {
-    return [...goingAside].map(([dir, r]) => ({ dir, ...r, why: refusedAs ? 'refused' : 'no answer', ...(refusedAs ? { code: refusedAs } : {}) }));
+    return [...goingAside].filter(([, g]) => g.late).map(([dir, { kind, label, since }]) => ({ dir, kind, label, since, why: refusedAs ? 'refused' : 'no answer', ...(refusedAs ? { code: refusedAs } : {}) }));
   }
   /** The takeover: the stale previous-host lock's Singleton symlinks removed (browser-facts, symlinks only), said in the
    *  journal, the profile stamped `renamedFrom` (the panel shows it for a day). */
@@ -7313,7 +7314,9 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   /** 主开发 r18896: a person removed the profile (or set the folder aside) that this conversation's own browser would open, and the drive has not
    *  answered yet: no other browser starts on it, and nobody is sent to a profile that is gone */
   function refuseLeaving(bk) {
-    if (goingAside.size && goesAside(keptDirFor(bk))) throw namedError('folder_leaving', 'the folder of this conversation\'s own browser is being removed: it is set aside by itself as soon as the data drive answers — try again then');
+    if (!goingAside.size) return;
+    const d = keptDirFor(bk);   // by the folder's own name first, as folderTakenBy below: nobody else's folder is asked of a drive that does not answer
+    if ([...goingAside.keys()].some((x) => path.basename(x) === path.basename(d) && (B.sameDir(x, d) || F.sameRealDir(x, d) === true))) throw namedError('folder_leaving', 'the folder of this conversation\'s own browser is being removed: it is set aside by itself as soon as the data drive answers — try again then');
   }
   /** lane browser-resume B: the named profile a conversation's kept directory BECAME (an adopt in place, `new --adopt`) — its
    *  label, else null. A Resume of it is refused `resume_adopted` (attach the profile instead). */

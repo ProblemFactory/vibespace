@@ -365,13 +365,13 @@ export function goingWords(g, { t = (s) => s, clock = String } = {}) {
   return { line: g && g.why === 'refused' ? t('Being removed since {time}. The data drive refused the change ({code}); it is tried again by itself.', p) : t('Being removed since {time}. The data drive has not answered yet; it finishes by itself.', p),
     title: t('Until then its folder stays where it is.') };
 }
-/** …and those of a panel's rows that went aside since: `{label, to}`, by the list of what lies aside. One that stayed after all is said by the
+/** …and those of a panel's rows that went aside since: `{kind, label, from, to}`, by the list of what lies aside. One that stayed after all is said by the
  *  hub's own notice (browser-trace.js staysAfterAll), whichever window is open. `before` = the rows shown, `view` = the answer read now */
 export function goingEnded(before, view) {
   const still = new Set((view && Array.isArray(view.going) ? view.going : []).map((g) => g && g.dir)), aside = view && Array.isArray(view.forgotten) ? view.forgotten : [];
   return (Array.isArray(before) ? before : []).filter((g) => g && !still.has(g.dir)).map((g) => {
     const row = aside.find((f) => f && f.dir && f.from === g.dir && Number(f.at) >= Number(g.since));
-    return row ? { label: g.label, to: row.dir } : null;
+    return row ? { kind: g.kind, label: g.label, from: g.dir, to: row.dir } : null;
   }).filter(Boolean);
 }
 export function orphanOrder(list) {
