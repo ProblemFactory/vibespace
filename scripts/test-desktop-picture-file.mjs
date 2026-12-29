@@ -7,7 +7,8 @@
 //     a Stop takes the file along, and only a file of the app's own name in that folder
 //   ② an app opened over the op: a hub that says it reaches files gets one; one that says nothing gets a port, its relaunch too
 //   ③ no folder, a server that never listens, a file held by another process, a server that breaks: failed by name, and never a port instead
-//   ④ the next life of the hub adopts a file and a port side by side
+//   ④ the next life of the hub adopts a file and a port side by side; a port an older hub asked for and a server that IS the display stay as
+//     they are, and nobody is told to open an app again where that would not help; an old server that a move left standing is ended
 //   ⑤ the bridge dials the file, both kinds; a viewer that waited while the picture moved is led to where it is now
 //   ⑥ the shared Desktop (src/vnc.js): the one this hub starts listens at a file and is found there again by its next life, with its own
 //     display, whatever a record says; a folder others may enter is asked nothing; a server that somebody else runs on the configured port
@@ -23,7 +24,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { idOf } from './lib/ends-by-identity.mjs';
 import { listensOf } from './lib/listens-of.mjs';
-import { REPO, D, DS, M, ok, sleep, until, root, src, editAnchor, born, keep, FAKE, asked, scene, serve, display, IS, BESIDE, log, install, world, settled, recOf, dies, pidsOf, folder, planted, op, over } from './lib/picture-file-world.mjs';
+import { REPO, D, DS, M, ok, sleep, until, root, src, editAnchor, SERVER, born, keep, FAKE, asked, scene, serve, display, IS, BESIDE, log, install, world, settled, recOf, dies, pidsOf, folder, planted, op, older, over } from './lib/picture-file-world.mjs';
 const require = createRequire(import.meta.url);
 const PA = require('../src/sock-path.js');
 const WebSocket = require('ws');
@@ -91,6 +92,25 @@ try {
   ok(af.state === 'ready' && !!af.adoptedAt && recOf(b2, bf.id).sock === bf.sock && live.state === 'ready' && live.port > 0 && !!live.adoptedAt, 'the one at a file and the one on a port are both adopted, each where it listens', { file: af.state, err: af.lastError, port: live.state, perr: live.lastError });
   for (const id of [bf.id, live.id]) await b2.stop(id, { why: 'user' });
   ok(!fs.existsSync(bf.sock), 'a Stop in this life takes the file along too');
+
+  const m8 = await older({ backends: IS, before: () => { scene.how = { noFolder: planted }; } }); await until(() => m8.rec().pictureStays); scene.how = {};
+  ok(m8.rec().state === 'ready' && m8.n.get(m8.id).pictureOnPort === undefined, 'a server that IS the display, where no folder holds: the app runs on, and nobody is told to open it again', { state: m8.rec().state });
+  await m8.n.stop(m8.id, { why: 'user' });
+  const m3 = await older({ asked: true }), m4 = await older({ backends: IS }); await sleep(300);
+  ok(m3.rec().port === m3.was.port && !m3.rec().sock && D.pidAlive(m3.was.server) && m4.rec().port === m4.was.port && !m4.rec().sock && D.pidAlive(m4.was.server), 'a port an older hub asked for stays its port (that hub can dial nothing else), and a server that IS the display stays as it is');
+  ok(m3.n.get(m3.id).pictureOnPort === true && m4.n.get(m4.id).pictureOnPort === true, 'the view of both says that opened again they would have a file');
+  for (const w of [m3, m4]) await w.n.stop(w.id, { why: 'user' });
+  // an old server that a hub left standing (it ended between the record's landing and the server's end; or a Stop that the app refused)
+  const leftOver = async (mod) => {
+    const m = await older({ mod }); await until(() => m.rec().sock && !m.rec().former);
+    const old = keep(await D.spawnDetached(process.execPath, [SERVER, String(await D.freePort())], { env: { PATH: '/usr/bin:/bin' }, name: 'former' }).spawned);
+    m.rec().former = { pid: old.pid, start: D.procStart(old.pid) }; await m.n.tick();
+    const bound = mod === DS ? 5000 : 500, r = { gone: !!(await until(() => !D.pidAlive(old.pid), bound)), named: !(await until(() => !m.rec().former, bound)), sock: D.listenerHeldBy(m.rec().sock, [m.rec().pids.server]) !== null };
+    await m.n.stop(m.id, { why: 'user' }); return r;
+  };
+  const f1 = await leftOver(DS); ok(f1.gone && !f1.named && f1.sock, 'a former server that still stands is ended at the next look, and the record forgets it', f1);
+  const forgets = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), 'if (rec.former && !inflight.has(rec.id)) endFormer(rec)', 'if (false) endFormer(rec)', 'src/desktop-serve.js'), 'forgets');
+  const f2 = await leftOver(forgets); ok(!f2.gone && f2.named, 'CONTROL: without that look it listens on for as long as the app runs', f2);
 
   console.log('⑤ the bridge');
   const S = require('../src/server/desktop-stream.js');

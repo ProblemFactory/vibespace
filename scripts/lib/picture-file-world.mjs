@@ -81,6 +81,18 @@ const pidsOf = (rec) => D.sessionCensus(Object.values(rec.pids).filter(Boolean),
 const folder = path.join(root, `vs-pic-${process.getuid()}`);
 /** one app opened over the op, as a hub asks for it (`picture: 'file'`, or an older hub's nothing) → its stored record */
 const op = async (ds, params) => { const r = await DS.runDesktopServeOp(ds, 'launch', { body: { appId: 'app' }, ...params }); return recOf(ds, (await settled(ds, r.app.id)).id); };
+/** one app as an older release left it (a port, no word about it), then the next life of the hub */
+const older = async ({ backends = BESIDE, mod = DS, asked: byHub = false, before = null, next = {} } = {}) => {
+  const w = world(backends, {}, mod), seen = `${w.dataDir}-seen.json`;
+  scene.how = { more: [path.join(w.dataDir, DS.STORE_FILE), seen] };
+  const r = await op(w, {}); scene.how = {};
+  const file = path.join(w.dataDir, DS.STORE_FILE), disk = JSON.parse(fs.readFileSync(file, 'utf8')); if (!byHub) delete disk.apps[r.id].picturePort; fs.writeFileSync(file, JSON.stringify(disk));
+  const was = { app: r.pids.app, x: r.pids.x, server: r.pids.server, port: r.port };
+  dies(w);
+  if (before) before();
+  const n = install(mod, w.dataDir, backends, next); await n.adoptAll();
+  return { n, id: r.id, was, seen, rec: () => recOf(n, r.id) };
+};
 /** a folder in which no picture's folder can be made: a file has its name */
 const planted = path.join(root, 'planted'); fs.mkdirSync(planted); fs.writeFileSync(path.join(planted, `vs-pic-${process.getuid()}`), 'a file where the folder should be');
 /** the end of a suite: every process of its scenes by its identity, its folder, the count */
@@ -92,4 +104,4 @@ function over() {
   process.exit(fail ? 1 : 0);
 }
 
-export { REPO, D, DS, M, ok, sleep, until, root, src, editAnchor, SERVER, born, keep, FAKE, asked, scene, serve, display, IS, BESIDE, log, said, install, world, settled, recOf, dies, pidsOf, folder, planted, op, endKnown, over };
+export { REPO, D, DS, M, ok, sleep, until, root, src, editAnchor, SERVER, born, keep, FAKE, asked, scene, serve, display, IS, BESIDE, log, said, install, world, settled, recOf, dies, pidsOf, folder, planted, op, older, endKnown, over };
