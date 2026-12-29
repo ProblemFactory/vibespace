@@ -3931,7 +3931,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
     const midStream = (marker, runs = true) => {
       const mm = new CodexMessageManager('mid');
       const at = () => new Date().toISOString();
-      if (runs) mm.processLive({ timestamp: at(), type: 'event_msg', payload: { type: 'task_started', turn_id: 't1' } });
+      if (runs) { mm.processLive({ timestamp: at(), type: 'turn_context', payload: { turn_id: 't1', model: 'm' } }); mm.processLive({ timestamp: at(), type: 'event_msg', payload: { type: 'task_started', turn_id: 't1' } }); }   // (in the order the wrapper writes them)
       mm.processLive({ timestamp: at(), type: 'event_msg', payload: { type: 'agent_message_delta', item_id: 'm1', delta: 'first half ' } });
       mm.processLive({ timestamp: at(), type: 'response_item', payload: { type: 'message', role: 'user', ...marker, content: [{ type: 'input_text', text: 'steered mid-stream' }] } });
       mm.processLive({ timestamp: at(), type: 'event_msg', payload: { type: 'agent_message_delta', item_id: 'm1', delta: 'second half' } });

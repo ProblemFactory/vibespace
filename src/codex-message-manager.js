@@ -2480,13 +2480,14 @@ class CodexMessageManager extends MessageWindow {
       this._cmdOpen.clear();   // r14303: a new turn's commands are its own
       this._refusedTurn = null;   // r13471 B3 / r13556: a new turn is a new attempt — its refusal is its own card
       if (event.turn_id || event.turnId) {
-        const turnId = event.turn_id || event.turnId;
+        // (the wrapper says a turn's settings, `turn_context`, in front of its begin, so its id is the one of now already: the turn's own row says whether this is its first begin)
+        const turnId = event.turn_id || event.turnId, first = this._turnRow(turnId).n === undefined;
         if (turnId !== this._currentTurnId) {
           this._currentTurnId = turnId;
           this._turnModel = null;
           this.turnIndex++;
-          this._turnBegins();
         }
+        if (first) { this._finalizeStreaming(emit, { includeReasoning: true }); this._turnBegins(); }   // what stands open is of a turn whose end never came
         this._turnBegun(turnId, emit);
       }
       if (event.model_context_window) this._status.contextWindow = event.model_context_window;
@@ -2526,9 +2527,11 @@ class CodexMessageManager extends MessageWindow {
       return;
     }
     if (type === 'task_complete' || type === 'turn_aborted' || type === 'task_failed') {
-      this._turnRunning = false; // lane touch-chip-cause r3: the turn ended (codex's own fact)
+      // (a failure that names no turn is a report in the middle of one, a line that could not be queued, a word of the server's: what the agent writes goes on, and the turn's own end comes)
+      const over = type !== 'task_failed' || !!event.turn_id || !this._turnRunning;
+      if (over) this._turnRunning = false; // lane touch-chip-cause r3: the turn ended (codex's own fact)
       this._turnNamed(this._itemTurn = String(event.turn_id || '')); if (type === 'task_failed') this._compacting.length = 0;   // B-437e unit 3a: the line of its end is its own
-      this._finalizeStreaming(emit, { includeReasoning: true });
+      if (over) this._finalizeStreaming(emit, { includeReasoning: true });
       if (type === 'task_failed') {
         const refusal = refusalBy(this._refusalOf, event);
         // 主开发 r13471 B3 (narrow): ONE REFUSAL, ONE CARD. The wrapper forwards the app-server's error notification AND the failed turn's
