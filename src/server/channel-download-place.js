@@ -114,7 +114,7 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
     const unseen = [...(!folder || rFolder ? [] : ['this conversation\'s own folder']), ...(rHome ? [] : ['the home folder']), ...(!dataDir || rData ? [] : ['VibeSpace\'s own data folder'])];   // what the place could not be held against
     const found = (p) => !!(p.real && (!p.asFile || p.beside)), known = (p) => found(p) && !!rHome && (!dataDir || !!rData);
     const holds = (p) => [home, rHome, dataDir, rData].some((d) => d && under(d, p.real));
-    const ways = all.flatMap((p) => [p.lexical, p.real, p.beside]).filter(Boolean), checkouts = await asked(BV.trueCheckouts(ways), st), sessionCheckout = rFolder && BV.checkoutOf(from) ? await asked(BV.checkoutBeside(rFolder, from), st) : null;
+    const ways = all.flatMap((p) => [p.lexical, p.real, p.beside]).filter(Boolean), checkouts = await asked(BV.trueCheckouts(ways, [rFolder, folder]), st), sessionCheckout = rFolder && !BV.checkoutOf(rFolder) && BV.checkoutOf(from) ? await asked(BV.checkoutBeside(rFolder, from), st) : null;
     if (st.blind) unseen.push('whether a folder under .claude/worktrees is a git checkout');
     const ruled = (candidates, allow, seen = checkouts) => BV.writePathVerdict(candidates, { allow, homes: [home, rHome].filter(Boolean), dataDir: [dataDir, rData].filter(Boolean), sessionRoot: rFolder, sessionSpelled: folder, sessionCheckout, checkouts: seen });
     const reads = (p, allow, seen) => known(p) && !holds(p) && !ruled([{ file: p.asked, paths: [p.lexical, p.real] }, ...(p.beside && p.beside !== p.real ? [{ file: p.asked, paths: [p.beside] }] : [])], allow, seen);
@@ -133,7 +133,7 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
     const where = (p) => (p.beside && p.beside !== p.real ? `${p.real} or ${p.beside}` : p.real || 'a place that could not be told when it was asked');
     // the place is told, but not what it was to be held against, and nothing seen so far settles it: that is not «it lies elsewhere»
     const open = (p) => found(p) && !holds(p) && unseen.length > 0 && (!known(p) || reads(p, [p.lexical, p.real, p.beside].filter(Boolean), st.blind ? ways.flatMap(BV.checkoutsOn) : checkouts));
-    const called = (p) => { const d = st.blind ? null : BV.checkoutsOn(p.real).find((x) => !checkouts.includes(x) && !under(rFolder || '/', x)); return d ? ` (${shown(d)} is no linked checkout by git's own files, so it counts as a settings folder)` : ''; };
+    const called = (p) => { const d = st.blind ? null : BV.checkoutsOn(p.real).find((x) => !checkouts.includes(x) && !under(rFolder || '/', x)); return d ? ` (${shown(d)} is no linked checkout that git keeps at that very place, so it counts as a settings folder)` : ''; };
     const waits = (p) => (found(p) ? open(p) && st.busy : p.busy);
     const said = (p) => {
       const word = places || p === first ? `«${shown(p.asked)}»` : `the --backup-dir «${shown(p.asked)}» (the files it replaces go there)`, is = places ? 'is' : 'would land';

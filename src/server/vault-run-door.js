@@ -2838,16 +2838,17 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   const physOps = { lstat: (x) => fs.lstatSync(x), readlink: (x) => fs.readlinkSync(x) }, readText = (x) => fs.readFileSync(x, 'utf8');
   const spell = (d) => { let x = null; try { x = fs.realpathSync(d); } catch { x = null; } return x && x !== d ? [d, x] : [d]; };
   /** `p` (absolute, physical) inside the conversation's project folder / the temp folder / ~/Downloads, outside what the
-   *  browser CLI's write rule refuses (.ssh, .git, VibeSpace's data, a home's dot-entries) — → the physical path | null. */
-  function fenced(p, sessionCwd, checkout = null) {
+   *  browser CLI's write rule refuses (.ssh, .git, VibeSpace's data, a home's dot-entries) — → the physical path | null. `checkout`: the one its program works in, by the hub's record; a terminal's program tells of
+   *  none, so there the folder it stands in (`stands`: the run's) says which, and opens a true checkout of the folder's own repository only (checkoutBeside) */
+  function fenced(p, sessionCwd, checkout = null, stands = p) {
     if (typeof p !== 'string' || p[0] !== '/' || DOOR.blocked(p)) return null;
     const b = BV();
     const r = b.physicalPath(p, { base: '/', home, ...physOps });
     if (!r.ok) return null;
     const root = typeof sessionCwd === 'string' && sessionCwd[0] === '/' ? b.physicalPath(sessionCwd, { base: '/', home, ...physOps }) : null;
-    const paths = path.resolve(p) === r.path ? [r.path] : [path.resolve(p), r.path], checkouts = b.askNow(b.trueCheckouts(paths), { ...physOps, readText });   // row B-e134: a checkout that git keeps is a folder of the project
+    const paths = path.resolve(p) === r.path ? [r.path] : [path.resolve(p), r.path], ask = (q) => b.askNow(q, { ...physOps, readText }), checkouts = ask(b.trueCheckouts(paths));   // row B-e134: a checkout that git keeps is a folder of the project
     const v = b.writePathVerdict([{ file: p, paths }], {
-      allow: [tmpDir, path.join(home, 'Downloads')].flatMap(spell), homes: spell(home), dataDir: spell(dataDir), sessionRoot: root && root.ok ? root.path : null, sessionCheckout: checkout, checkouts, tempDir: spell(tmpDir).pop() });
+      allow: [tmpDir, path.join(home, 'Downloads')].flatMap(spell), homes: spell(home), dataDir: spell(dataDir), sessionRoot: root && root.ok ? root.path : null, sessionCheckout: checkout || (root && root.ok ? ask(b.checkoutBeside(root.path, stands)) : null), checkouts, tempDir: spell(tmpDir).pop() });
     return v ? null : r.path;
   }
   /** argv[0] → its real path: a name with a slash from the cwd, a bare name on the base env's PATH (absolute entries only). */
@@ -2868,7 +2869,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const p = String(v).slice(1);
       if (!p || Object.prototype.hasOwnProperty.call(out, p)) continue;
       if (DOOR.blocked(path.resolve(cwd, p))) return named('storage_blocked', { template: p, words: storageWords(path.resolve(cwd, p)) });
-      const abs = fenced(path.resolve(cwd, p), sessionCwd, checkout);
+      const abs = fenced(path.resolve(cwd, p), sessionCwd, checkout, cwd);
       if (!abs) return named('template_refused', { template: p });
       try { out[p] = readBounded(abs, VR.TEMPLATE_MAX).toString('utf8'); }   // one fd: never through a link swapped in, never a FIFO's wait
       catch (e) { return named(e && e.code === 'EFBIG' ? 'template_too_long' : e && (e.code === 'ENOTREG' || e.code === 'ELOOP' || e.code === 'ENOENT') ? 'template_refused' : 'template_unread', { template: p }); }

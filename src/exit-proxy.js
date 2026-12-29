@@ -1121,6 +1121,8 @@ class ExitProxyManager {
     let target = null, dirId = null;
     const dirIdOf = (d) => { try { const s = fs.statSync(d); return s.isDirectory() ? { dev: s.dev, ino: s.ino } : null; } catch { return null; } };
     if (verb === 'pull') {
+      const away = DOOR.blocked(path.resolve(String(local).replace(/^~(?=\/|$)/, () => os.homedir())));   // a storage known not to answer is asked nothing, not even where the way leads (`_localTarget` looks at each part of it)
+      if (away) throw fail('transfer_failed', { error: DOOR.refusal(away).message });
       const tg = this._localTarget(session, local);
       if (!tg.ok) throw fail('local_path_refused', { error: tg.error });
       target = tg.path; local = tg.path;

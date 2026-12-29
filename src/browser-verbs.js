@@ -715,9 +715,9 @@ function* repositoryAt(real) {
   if (yield ['folder', `${real}/.git`]) return yield ['real', `${real}/.git`, '/'];
   const kept = yield* keptAt(real); return kept ? repositoryOf(kept) : yield* gitFolderOf(real);
 }
-/** which names on the way of these paths are true checkouts → each in the spelling it was asked in, and its physical path */
-function* trueCheckouts(paths) {
-  const out = new Set(), asked = new Set((Array.isArray(paths) ? paths : []).flatMap(checkoutsOn));
+/** which names on the way of these paths are true checkouts → each in the spelling it was asked in, and its physical path. `own`: the conversation's own folder, whose way is open to it already (r17035): it is not asked about */
+function* trueCheckouts(paths, own = []) {
+  const out = new Set(), known = new Set(own.flatMap(checkoutsOn)), asked = new Set((Array.isArray(paths) ? paths : []).flatMap(checkoutsOn).filter((d) => !known.has(d)));
   for (const dir of asked) { const real = yield ['real', dir, '/']; if (real && checkoutOf(real) === real && (yield* keptAt(real))) { out.add(dir); out.add(real); } }
   return [...out];
 }
@@ -780,10 +780,10 @@ function writePathVerdict(candidates, { allow = [], homes = [], dataDir = null, 
   // THE WORDS NEVER OFFER WHAT THIS RULE REFUSES (r19355): each place is asked of it before it is named. A conversation's own folder may lie in a store, a temp folder or ~/Downloads (`downloads`: its real path) under a dot-entry
   const open = (dir) => !storeHit(normDir(`${dir}/a`)), or = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}` : list[0] || '');
   const shutRoot = root && !open(root) ? `; ${job ? 'its' : 'this conversation\'s'} own folder (${clip(root, 200)}) lies under ${storeHit(`${root}/a`)} itself, so nothing is saved there` : '';
-  const others = [...(beside ? [`this conversation's checkout (${clip(beside, 200)})`] : []), ...(TMP[0] !== '/' || open(TMP) ? [TMP] : []), ...(typeof downloads !== 'string' || open(downloads) ? ['~/Downloads'] : [])];
+  const others = [...(beside && open(beside) ? [`this conversation's checkout (${clip(beside, 200)})`] : []), ...(TMP[0] !== '/' || open(TMP) ? [TMP] : []), ...(typeof downloads !== 'string' || open(downloads) ? ['~/Downloads'] : [])];
   const saveUnder = (first) => { const list = [...(first && root && !shutRoot ? [first] : []), ...others]; return list.length ? `save under ${or(list)}` : 'tell the user: no folder is open to this command here'; };
-  // …and a name that is no checkout is said to be none: «the project» is offered beside it, and it looks like a folder of the project
-  const onlyCalled = (p) => { const d = Array.isArray(checkouts) ? checkoutsOn(p).find((x) => !seen.has(x) && !ownAs.some((o) => o.checkout && under(o.checkout, x))) : null; return d ? ` (${clip(d, 200)} is no linked checkout by git's own files, so it counts as a part of .claude)` : ''; };
+  // …and a name that is no checkout is said to be none («at that very place»: the way to one may be a link that leads out of .claude): «the project» is offered beside it, and it looks like a folder of the project
+  const onlyCalled = (p) => { const d = Array.isArray(checkouts) ? checkoutsOn(p).find((x) => !seen.has(x) && !ownAs.some((o) => o.checkout && under(o.checkout, x))) : null; return d ? ` (${clip(d, 200)} is no linked checkout that git keeps at that very place, so it counts as a part of .claude)` : ''; };
   for (const c of Array.isArray(candidates) ? candidates : []) {
     const paths = (c.paths || []).map(normDir).filter(Boolean);
     // the physical spelling (the last) first — the refusal names where the write would really land
