@@ -8,7 +8,7 @@
 //   · WHAT SOMEBODY TYPED INTO A CARD IS NOT LOST WITH IT: where the ask is over before its words went out, they stand in the box below (`words`); and what
 //     became of an answer whose card is gone is said there (`says`).
 //   · Words of an agent are text, never markup; a sign nobody sees is shown by its number, and yes takes a second press then.
-import { t } from './i18n.js';
+import { t, tc } from './i18n.js';
 import { askKind, offersOf } from '../interactive-acts.js';
 import { hiddenCharsOf } from '../hidden-chars.js';
 import { requestPhrases } from '../command-words.js';
@@ -29,33 +29,46 @@ export function requestText(tool, input) {
   return Object.keys(i).length ? JSON.stringify(i, null, 2) : tool;
 }
 
-/** one card. It is built once for its ask: nothing in it changes under a finger */
+/** one card. It is built once for its ask, and a second time where it could show a part only: nothing else in it changes under a finger */
 class Ask {
   constructor(ask, { hand, show, over }) {
-    Object.assign(this, { ask, hand, show, over, since: performance.now(), out: false, gone: false, buttons: [], below: [], fields: [] }); const kind = askKind(ask.tool);
-    this.element = el('section', 'ixa-card'); this.element.dataset.ask = String(ask.id); this.element.tabIndex = -1;
-    this.says = el('div', 'ixa-says'); this.says.setAttribute('role', 'status'); this.actions = el('div', 'chat-permission-actions');
-    if (ask.agentId) this.element.append(el('div', 'ixa-helper', { textContent: ask.agent ? t('A subagent asks ({name}). The terminal does not show this.', { name: words(ask.agent) }) : t('A subagent asks. The terminal does not show this.') }));
-    this[kind](ask); if (ask.cut) this.element.append(el('div', 'ixa-note', { textContent: t('Only a part of it is shown here.') }));
-    const there = ask.agentId ? this._button('secondary', t('Ask me in the terminal instead'), () => this.letGo()) : this._button('secondary', t('Go to the terminal'), () => this.show()); if (ask.agentId) there.title = t('If Claude Code cannot ask there, it counts as No.');
-    this.actions.append(there); this.element.append(this.actions, ...this.below, this.says);
+    Object.assign(this, { hand, show, over, out: false, gone: false, fields: [] });
+    this.element = el('section', 'ixa-card'); this.element.dataset.ask = String(ask.id); this.element.tabIndex = -1; this.says = el('div', 'ixa-says'); this.says.setAttribute('role', 'status');
+    this._draw(ask); if (ask.cut) this._whole();
   }
-  _button(cls, text, press) { const b = el('button', `chat-perm-btn ${cls}`, { type: 'button', textContent: text }); b.addEventListener('click', () => { if (!this.out && pressVerdict({ since: this.since, now: performance.now() }).ok) press(b); }); this.buttons.push(b); return b; }   // (a card that came under a finger is not answered by it)
+  /** what it shows, and its buttons. WHO SAYS YES HAS SEEN ALL OF IT: while only a part stands here no yes goes out, and a press on one says why. `odd` = the signs nobody sees in the whole call, by the hub; else they are looked for in what stands here */
+  _draw(ask, odd = null) {
+    const typed = this.fields.map((f) => f.value), at = this.fields.indexOf(document.activeElement), had = this.element.contains(document.activeElement); Object.assign(this, { ask, since: performance.now(), buttons: [], yeses: new Set(), below: [], fields: [] });
+    this.actions = el('div', 'chat-permission-actions'); this.element.replaceChildren(); if (ask.agentId) this.element.append(el('div', 'ixa-helper', { textContent: ask.agent ? t('A subagent asks ({name}). The terminal does not show this.', { name: words(ask.agent) }) : t('A subagent asks. The terminal does not show this.') }));
+    this[askKind(ask.tool)](ask, odd || hiddenCharsOf(ask.input)); for (const [i, f] of this.fields.entries()) if (typed[i]) { f.value = typed[i]; if (f.row) f.row.hidden = false; }
+    if (ask.cut) { this.part = el('span', '', { textContent: t('Only a part of it is shown here.') }); this.again = el('button', 'term-standing-btn secondary', { type: 'button', textContent: t('Look again') }); this.again.hidden = true; this.again.addEventListener('click', () => this._whole()); this.element.append(el('div', 'ixa-note', {}, this.part, this.again)); }
+    const there = ask.agentId ? this._button('secondary', t('Ask me in the terminal instead'), () => this.letGo()) : this._button('secondary', tc('interactive', 'Go to the terminal'), () => this.show()); if (ask.agentId) there.title = t('If Claude Code cannot ask there, it counts as No.');
+    this.actions.append(there); this.element.append(this.actions, ...this.below, this.says); if (had) (this.fields[at] || this.element).focus({ preventScroll: true });
+  }
+  /** the whole of it, from the hub: then the card is drawn once more, and a press that was under way is none for that one */
+  async _whole() {
+    this.again.hidden = true; const r = await this.hand.act('whole', { call: this.ask.id }); if (this.gone || this.out) return;
+    if (r.ok) { this.says.textContent = ''; this._draw({ ...this.ask, input: r.input || {}, offers: r.offers || undefined, cut: false }, r.odd); return; }
+    this.part.textContent = r.code === 'too-much' ? whyNot(r) : `${t('Only a part of it is shown here.')} ${t('VibeSpace could not read the whole question.')}`; this.again.hidden = r.code === 'too-much';
+  }
+  /** a button that says yes */
+  _yes(cls, text, press) { const b = this._button(cls, text, press); this.yeses.add(b); return b; }
+  _button(cls, text, press) { const b = el('button', `chat-perm-btn ${cls}`, { type: 'button', textContent: text }); b.addEventListener('click', () => { if (this.out || !pressVerdict({ since: this.since, now: performance.now() }).ok) return; if (this.ask.cut && this.yeses.has(b)) this.says.textContent = t('You see only a part of it. A yes goes out once all of it stands here.'); else press(b); }); this.buttons.push(b); return b; }   // (a card that came under a finger is not answered by it)
 
-  permission(ask) {
-    const phrases = requestPhrases(ask.tool, ask.input), odd = hiddenCharsOf(ask.input), offers = offersOf(ask.offers);
+  permission(ask, odd) {
+    const phrases = requestPhrases(ask.tool, ask.input), offers = offersOf(ask.offers);
     this.element.append(el('div', 'chat-permission-label', { textContent: t('Permission: {tool}', { tool: words(ask.tool) }) })); if (phrases.length) this.element.append(el('div', 'chat-permission-summary', { textContent: words(phrases.map((p) => t(p.key, p.params)).join(' · ')) }));
     if (typeof ask.input.description === 'string' && ask.input.description) this.element.append(el('div', 'ixa-note', { textContent: words(ask.input.description) }));
     this.element.append(requestPre(requestText(ask.tool, ask.input), 'chat-permission-cmd ixa-request')); if (odd.length) this.element.append(el('div', 'chat-permission-hidden', { textContent: t('This request holds {n} hidden character(s) that can make text read differently from what runs: {codes}. Each is shown as ⟦U+…⟧. Allow needs a second press.', { n: odd.length, codes: odd.join(', ') }) }));
     let armed = 0; const yes = (say) => (b) => { if (odd.length) { const v = secondPressVerdict(armed, Date.now()); if (v === 'arm') { armed = Date.now(); b.textContent = t('Press again to allow'); b.classList.add('armed'); return; } if (v === 'early') return; } this.answer({ say }); };
-    this.actions.append(this._button('chat-perm-allow', t('Allow'), yes('yes')), this._button('chat-perm-deny', t('No'), () => this.answer({ say: 'no' }))); this._why(t('No, and say why…'));
-    if (offers.folder) { const b = this._button('', t('Allow, and this folder for this conversation'), yes('folder')); b.title = `${words(offers.folder.directories.join('\n'))}\n${t('Claude Code still asks before each command.')}`; this.actions.append(b); }
-    if (offers.edits) this.below.push(el('div', 'ixa-wider', {}, el('span', 'ixa-note', { textContent: t('A wider mode: from then on files are changed without asking.') }), this._button('', t('Allow, and accept edits for this conversation'), yes('edits'))));
+    this.actions.append(this._yes('chat-perm-allow', t('Allow'), yes('yes')), this._button('chat-perm-deny', t('No'), () => this.answer({ say: 'no' }))); this._why(t('No, and say why…'));
+    if (offers.folder) { const b = this._yes('', t('Allow, and this folder for this conversation'), yes('folder')); b.title = `${words(offers.folder.directories.join('\n'))}\n${t('Claude Code still asks before each command.')}`; this.actions.append(b); }
+    if (offers.edits) this.below.push(el('div', 'ixa-wider', {}, el('span', 'ixa-note', { textContent: t('A wider mode: from then on files are changed without asking.') }), this._yes('', t('Allow, and accept edits for this conversation'), yes('edits'))));
   }
   plan(ask) {
     this.element.append(el('div', 'chat-permission-label', { textContent: t('Claude has a plan') }), el('div', 'ixa-plan', { textContent: words(ask.input.plan || '') || t('The plan stands in the terminal.') }));
-    this.actions.append(this._button('chat-perm-allow', t('Yes, and ask before each change'), () => this.answer({ say: 'yes', mode: 'default' })), this._button('chat-perm-deny', t('No, keep planning'), () => this.answer({ say: 'no' }))); this._why(t('No, and say why…'));
-    this.below.push(el('div', 'ixa-wider', {}, el('span', 'ixa-note', { textContent: t('A wider mode: from then on files are changed without asking.') }), this._button('', t('Yes, and accept edits for this conversation'), () => this.answer({ say: 'yes', mode: 'acceptEdits' }))));
+    this.actions.append(this._yes('chat-perm-allow', t('Yes, and ask before each change'), () => this.answer({ say: 'yes', mode: 'default' })), this._button('chat-perm-deny', t('No, keep planning'), () => this.answer({ say: 'no' }))); this._why(t('No, and say why…'));
+    this.below.push(el('div', 'ixa-wider', {}, el('span', 'ixa-note', { textContent: t('A wider mode: from then on files are changed without asking.') }), this._yes('', t('Yes, and accept edits for this conversation'), () => this.answer({ say: 'yes', mode: 'acceptEdits' }))));
   }
   question(ask) {
     const qs = Array.isArray(ask.input.questions) ? ask.input.questions : [], picked = qs.map(() => new Set()), own = [];
@@ -70,17 +83,17 @@ class Ask {
       }
       options.append(...all); mark(); this.element.append(el('div', 'chat-ask-header', {}, q.header ? el('span', 'chat-ask-chip', { textContent: words(q.header) }) : null, el('span', '', { textContent: words(q.question) })), options, input);
     }
-    this.actions.append(this._button('chat-ask-submit', t('Send the answer'), () => this.answer({ say: 'yes', answers: qs.map((_, i) => ({ picks: [...picked[i]], own: own[i].value })) })), this._button('chat-perm-deny', t('No answer'), () => this.answer({ say: 'no' })));
+    this.actions.append(this._yes('chat-ask-submit', t('Send the answer'), () => this.answer({ say: 'yes', answers: qs.map((_, i) => ({ picks: [...picked[i]], own: own[i].value })) })), this._button('chat-perm-deny', t('No answer'), () => this.answer({ say: 'no' })));
   }
   /** «no» with words: they go to Claude as they stand */
   _why(label) {
     const text = el('textarea', 'ixa-why', { rows: 2, placeholder: t('What should Claude do instead?') }), go = this._button('chat-perm-deny', t('Send no with these words'), () => { if (text.value.trim()) this.answer({ say: 'no', words: text.value }); else text.focus(); }), box = el('div', 'ixa-why-row', { hidden: true }, voiceField(text, attachDictation(text)), go); text.setAttribute('aria-label', t('What should Claude do instead?'));
-    this.fields.push(text); this.actions.append(this._button('', label, () => { box.hidden = !box.hidden; if (!box.hidden) text.focus(); })); this.below.push(box);
+    text.row = box; this.fields.push(text); this.actions.append(this._button('', label, () => { box.hidden = !box.hidden; if (!box.hidden) text.focus(); })); this.below.push(box);
   }
   async _do(what, more) {
     this.out = true; for (const b of this.buttons) b.disabled = true; this.says.textContent = t('Sending your answer…');
     const r = await this.hand.act(what, { call: this.ask.id, ...more }), { words, answers } = more.press || {}; if (r.ok) { if (words === undefined && !answers) this.over(this.typed()); return; }   // (it goes when the program has moved on; what was typed and did not go with it stands below)
-    if (this.gone) { this.over(this.typed(), r); return; } this.says.textContent = whyNot(r); if (r.code === 'gone' || r.code === 'not-held') return; this.out = false; for (const b of this.buttons) b.disabled = false;
+    if (this.gone) { this.over(this.typed(), r); return; } this.says.textContent = whyNot(r); if (r.code === 'gone' || r.code === 'not-held') return; this.out = false; for (const b of this.buttons) b.disabled = false; if (this.ask.cut) this._whole();
   }
   /** what stands in its fields */
   typed() { return this.fields.map((f) => f.value.trim()).filter(Boolean).join('\n\n'); }

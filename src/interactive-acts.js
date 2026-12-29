@@ -10,6 +10,8 @@
 //     Enter behind a backslash makes a new line.
 //   · A MESSAGE GOES IN LETTER BY LETTER: its first forty signs as a small paste, which answers no list of numbers, the rest in pieces of forty: so it
 //     carries no mark of a pasted text. The whole must stand in the box before the key.
+//   · A PICTURE'S PATH IN A PASTE BECOMES THE PICTURE (recorded of a path alone; with words in front nobody has looked). So no piece holds a whole one, wherever in it it stands: it
+//     ends one sign before the ending is whole, and the rest goes in as letters. The model reads the path.
 //   · NOTHING IS ERASED WITH CTRL+C: in a turn it is a Stop, and at rest a second one ends the program. ⌫, one a sign, and the box must be empty after it.
 //   · A STOP IS ONE KEY (Esc) AND NO PLAN: a plan presses nothing while the program prints without a pause, and just then somebody wants it to stop.
 //     Never two: at rest a second Esc opens the list of old messages.
@@ -33,22 +35,25 @@ function lettersOf(written) {
 }
 const COMMAND = /^\/([A-Za-z][\w:.-]*)(?=\s|$)/;   // «/home/x is empty» is none: the program tells a path from a command
 const ENDS = new Set(['exit', 'quit', ':q', ':q!', ':wq', ':wq!']), OWN_DOOR = { exit: 'ends', quit: 'ends', logout: 'sign-in', login: 'sign-in' };
-/** what the program would take it for → { kind: 'text' } | { kind: 'command', name } | { kind: 'refused', code } */
+/** what the program would take it for → { kind: 'text' } | { kind: 'command', name, more } | { kind: 'refused', code }. `more` = words stand behind the name: a command with something to do, or «/tmp is full», which a program that knows no such command would throw away */
 function kindOf(written) {
   const { text } = lettersOf(written), m = COMMAND.exec(text); if (!text) return { kind: 'refused', code: 'nothing' };
   if (ENDS.has(text.toLowerCase())) return { kind: 'refused', code: 'ends' };   // the one word alone ends the program
-  if (!m) return { kind: 'text' }; const own = OWN_DOOR[m[1].toLowerCase()]; return own ? { kind: 'refused', code: own } : { kind: 'command', name: m[1] };
+  if (!m) return { kind: 'text' }; const own = OWN_DOOR[m[1].toLowerCase()]; return own ? { kind: 'refused', code: own } : { kind: 'command', name: m[1], more: text.length > m[0].length };
 }
 
 // ── plans ──
-/** A MESSAGE → { steps, text: what stands in the box } | { refuse: code }. `rest` = no turn is open, as far as known · `as` = 'text': what looks like a command goes as words */
+const PICTURE = /\.(?:png|jpe?g|gif|webp|bmp|tif|heic|heif|avif|svg)/i;
+/** the next piece of these signs: PIECE of them at the most, and no whole picture's path */
+function pieceOf(left) { const most = left.slice(0, PIECE).join(''), m = PICTURE.exec(most); return m ? most.slice(0, m.index + m[0].length - 1) : most; }
+/** A MESSAGE → { steps, text: what stands in the box } | { refuse: code }. `rest` = no turn is open, as far as known · `as` = 'text': what looks like a command goes as words · 'command': it is one, with the words behind it. Not said, such a text goes nowhere (`which`): only who wrote it knows */
 function message(written, { rest = false, as = '' } = {}) {
   const kind = kindOf(written), { text: bare, out } = lettersOf(written); if (kind.kind === 'refused') return { refuse: kind.code };
-  if (kind.kind === 'command' && as !== 'text') return command(bare, { rest });
+  if (kind.kind === 'command' && as !== 'text') return kind.more && as !== 'command' ? { refuse: 'which' } : command(bare, { rest });
   const text = /^[!/]/.test(bare) && (bare[0] === '!' || kind.kind === 'command') ? ` ${bare}` : bare;   // a blank in front: «!ls» would run on this machine, and «/api is down» would go nowhere
   if (text.length > LETTERS_MAX) return { refuse: 'too-long' };
-  const lines = text.split('\n'), first = signs(lines[0]).slice(0, PIECE).join(''), write = [];
-  for (const [i, line] of lines.entries()) { const left = i ? signs(line) : signs(line).slice(PIECE); if (i) write.push('\n'); for (let k = 0; k < left.length; k += PIECE) write.push(left.slice(k, k + PIECE).join('')); }
+  const lines = text.split('\n'), first = pieceOf(signs(lines[0])), write = [];
+  for (const [i, line] of lines.entries()) { let left = signs(line); if (i) write.push('\n'); else left = left.slice(signs(first).length); while (left.length) { const p = pieceOf(left); write.push(p); left = left.slice(signs(p).length); } }
   if (write.length > WRITES_MAX) return { refuse: 'too-long' };
   const steps = [{ stands: [...EMPTY], write: [paste(first)], then: [stands(first)], ms: 3000 }];
   if (write.length) steps.push({ stands: [stands(first)], write, gap: GAP_MS, then: [stands(text)], ms: 5000 });
@@ -72,7 +77,7 @@ function erased(words) {
 }
 /** THE MESSAGES THAT WAIT COME BACK, all of them: the arrow up puts them into the box, a line each, and they are erased there. What they said stands with whoever asked, and nowhere else */
 function takeBack(texts) {
-  const words = texts.join('\n'); if (!texts.length || !words.trim()) return { refuse: 'nothing-waits' }; if (words.length > LETTERS_MAX) return { refuse: 'too-long' };
+  const words = texts.join('\n'); if (!texts.length || !words.trim()) return { refuse: 'nothing-waits' }; if (words.length > LETTERS_MAX) return { refuse: 'too-long-back' };
   return { steps: [{ stands: [...EMPTY, WAITING], write: [UP], then: [stands(words)], ms: 3000 }, erased(words)], text: words };
 }
 /** WHICH OF THEM STAND ON ITS LINE NOW, where others came up than were asked for: the running turn takes the oldest first, and one may have come behind them (`since`). `rows` = the last rows of the screen as the wrapper sent them along. A row's end is no letter, so only
@@ -82,6 +87,10 @@ function standing(texts, rows, since = '') {
   for (const all of since && !texts.includes(since) ? [texts, [...texts, since]] : [texts]) for (let k = 0; k < all.length; k++) if (bare(all.slice(k).join('')) === there) return all.slice(k);
   return null;
 }
+/** WHICH ONE OF THEM STANDS THERE ALONE, behind a Stop: the program gives back the message of the turn that had said nothing yet, whichever it was → that text · '' = no words stand on its line · null = others do */
+function oneOf(texts, rows) { if (rows.at(-1) === '$' || !rows.some((r) => r.startsWith(HEAD))) return ''; return texts.find((t) => (standing([t], rows) || []).length === 1) ?? null; }
+/** a look at its line, and no key */
+const LOOK = Object.freeze([{ stands: [], write: [], then: [...EMPTY], ms: 300 }]);
 /** …and a message the program gives back by itself, at a Stop before its first word: it stands in the box already */
 const givenBack = (words) => (words && words.length <= LETTERS_MAX ? { steps: [erased(words)], text: words } : { refuse: 'nothing-waits' });
 
@@ -123,4 +132,4 @@ function answer(ask, given) {
   const its = say === 'folder' || say === 'edits' ? offersOf(ask.offers)[say] : null; return its ? { reply: { allow: true, updates: [its] } } : { refuse: 'no-such-answer' };
 }
 
-module.exports = { HEAD, STOP, EMPTY, LETTERS_MAX, lettersOf, kindOf, message, takeBack, standing, givenBack, askKind, offersOf, PLAN_MODES, answer };
+module.exports = { HEAD, STOP, EMPTY, LETTERS_MAX, lettersOf, kindOf, message, takeBack, standing, oneOf, LOOK, givenBack, askKind, offersOf, PLAN_MODES, answer };

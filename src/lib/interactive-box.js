@@ -8,8 +8,10 @@
 //     words that went in stand in no box any more.
 //   · THE CARDS ARE THE BUBBLES: a message is drawn by its row in the conversation's file, one that waits by its row there too. This box draws neither.
 //   · NOTHING IS SENT BY ITSELF, and nothing a second time: where nobody knows what became of a message, that is said.
-//   · WHAT THE PROGRAM WOULD TAKE AS ITS OWN (a command, a word that ends it) is said while it is typed, before anybody presses.
-import { t } from './i18n.js';
+//   · WHAT THE PROGRAM WOULD TAKE AS ITS OWN (a command, a word that ends it) is said while it is typed, before anybody presses. A name with words behind it («/tmp is full») is sent once somebody has said which
+//     of the two it is: a program that knows no such command throws the words away.
+//   · WHERE NOBODY CAN GO ON WITH A CONVERSATION (it ended before it was one) its box stays, to be read and copied.
+import { t, tc } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { kindOf, HEAD } from '../interactive-acts.js';
 import { landDraft, standsAt } from '../queue-putback.js';
@@ -34,10 +36,11 @@ export const WHY = {
   'not-known': () => t('Nobody can say whether this arrived. Look at the conversation before you send it again.'), asks: () => t('Claude Code waits for an answer first.'), page: () => t('Claude Code asks something before it starts. Answer that first.'), starting: () => t('Claude Code has not started yet. Try again in a moment.'),
   'no-form': () => t('This Claude Code did not start in the form that VibeSpace can type into. Write in the terminal.'), 'command-in-turn': () => t('A command goes in when no turn is running.'), 'command-lines': () => t('A command stands on one line.'),
   'too-long': () => t('This is too long for Claude Code’s line. Put it into a file and name the file.'), ends: () => t('This would end Claude Code, so it was not typed.'), 'sign-in': () => t('Signing in and out goes by Manage Agents, so it was not typed.'), nothing: () => '',
-  busy: () => t('Something else is going in right now. Try again in a moment.'), 'nothing-waits': () => t('Nothing waits any more.'), 'line-taken': () => t('Something else stands where Claude Code takes words, so these wait on. Finish that in the terminal first.'), 'at-rest': () => t('Nothing is running.'), stopping: () => '', 'did-not-stop': () => t('It has not stopped yet.'),
+  busy: () => t('Something else is going in right now. Try again in a moment.'), 'nothing-waits': () => t('Nothing waits any more.'), 'helper-there': () => t('A subagent’s question stands in the terminal. Answer it there first, then stop.'), 'too-long-back': () => t('Together these are too long to come back. They wait on.'), 'too-much': () => t('This is too long for a card. Read it and answer it in the terminal.'), which: () => t('Is this a command of Claude Code, or are these your words? Nothing is sent until you say which.'),
+  'line-taken': () => t('Something else stands where Claude Code takes words, so these wait on. Finish that in the terminal first.'), 'at-rest': () => t('Nothing is running.'), stopping: () => '', 'did-not-stop': () => t('It has not stopped yet.'),
   gone: () => t('This was answered already.'), 'not-held': () => t('Claude Code waits for this on its own screen now.'), 'not-answered': () => t('Pick an answer first'), 'not-whole': () => t('VibeSpace could not read the whole question.'), 'no-such-answer': () => t('Claude Code does not offer this answer.'),
 };
-const TERMINAL = new Set(['box-taken', 'line-taken', 'left-there', 'on-its-line', 'not-pressed', 'prints', 'not-known', 'page', 'starting', 'no-form', 'did-not-stop', 'not-held', 'not-whole', 'no-such-answer', 'no-answer']);   // …where the terminal has more to say
+const TERMINAL = new Set(['box-taken', 'line-taken', 'helper-there', 'too-much', 'left-there', 'on-its-line', 'not-pressed', 'prints', 'not-known', 'page', 'starting', 'no-form', 'did-not-stop', 'not-held', 'not-whole', 'no-such-answer', 'no-answer']);   // …where the terminal has more to say
 export const whyNot = (r) => { const own = WHY[r && r.code] || KEYS_WHY[r && r.code]; return own ? `${r.prints ? `${t('Claude Code prints without a pause.')} ` : ''}${own(r)}` : t('It was not done.'); };
 
 const ANSWER_MS = 90 * 1000;   // the longest text has gone in long before
@@ -63,7 +66,7 @@ export class InteractiveBox {
     this.element = el('div', 'ixb'); this._group = el('div', 'ixb-waits'); this._group.setAttribute('role', 'group'); this._group.hidden = true;
     this._head = el('span', 'ixb-waits-head'); this._list = el('ul', 'ixb-waits-list'); this._back = button('term-standing-btn secondary', t('Take back'), () => this.takeBack()); this._back.title = t('All of them come back into this box, and Claude does not read them.');
     this._group.append(this._head, this._list, this._back);
-    this._note = el('div', 'ixb-note'); this._said = el('span', 'ixb-said'); this._said.setAttribute('role', 'status'); this._go = button('term-standing-btn secondary', t('Go to the terminal'), () => this.show()); this._words = button('term-standing-btn secondary', t('Send it as words'), () => this.send({ as: 'text' })); this._note.append(this._said, this._words, this._go);
+    this._note = el('div', 'ixb-note'); this._said = el('span', 'ixb-said'); this._said.setAttribute('role', 'status'); this._go = button('term-standing-btn secondary', tc('interactive', 'Go to the terminal'), () => this.show()); this._words = button('term-standing-btn secondary', t('Send it as words'), () => this.send({ as: 'text' })); this._command = button('term-standing-btn secondary', t('Send it as a command'), () => this.send({ as: 'command' })); this._note.append(this._said, this._words, this._command, this._go);
     const box = this.box = el('textarea', 'ixb-text', { rows: 1, placeholder: t('Write to Claude Code…') }); box.setAttribute('aria-label', t('Write to Claude Code…')); box.value = this._taken = loadDraft('chat', sessionId) || '';
     this._stop = button('ixb-stop', t('Stop'), () => this.stop()); this._send = button('ixb-send', t('Send'), () => this.send());
     const there = el('button', 'ixb-face', { type: 'button', innerHTML: UI_ICONS.terminal }); there.title = t('Show the terminal'); there.setAttribute('aria-label', there.title); there.addEventListener('click', () => this.show());   // a phone's window has no title bar with the two faces, and its top bar no room for one door more
@@ -96,10 +99,10 @@ export class InteractiveBox {
 
   // ── acts ──
   async send({ as = '' } = {}) {
-    const text = this.box.value; if (!text.trim() || this.going) return; const keys = document.activeElement === this.box;
+    const text = this.box.value; if (!text.trim() || this.going || this.over || this.last) return; if (!as && kindOf(text).more) { this._say(WHY.which()); return; } const keys = document.activeElement === this.box;
     this.going = text; this.box.value = ''; this._sayNot(); const said = this.hand.act('say', { text, ...(as ? { as } : {}) }); this._keep(); this._paint(); if (keys) this.box.focus({ preventScroll: true });   // (first to the hub, then out of the draft: a page that closes in between has them twice, never not at all)
     const r = await said; this.going = ''; if (!r.ok && !r.back) this.put(text); if (this.over) return; if (!r.ok) { this._say(whyNot(r), r.code); return; }
-    this._paint(); if (r.out) this._say(t('{n} signs that nobody sees were left out.', { n: r.out }));
+    this._paint(); if (r.out) this._say(t('{n} invisible characters were left out.', { n: r.out }));
     if (r.page) { this._say(t('Claude Code shows a page of its own.'), 'page'); this.show(); }
   }
   async stop() {
@@ -118,8 +121,12 @@ export class InteractiveBox {
   told(busy, ends) { this.busy = busy; this.ends = ends; this._paint(); }
   /** the messages that wait in the program, by its own file */
   waiting(list) { this.waits = list.filter((x) => typeof x === 'string' && x); this._paint(); }
-  /** …the conversation is over. What stood here goes on with it into its next run, and so does what waited in the program: the hub lays that in front (src/server/terminal-cards.js leftWaiting) */
-  ended() { if (this.over) return; if (this._timer) this._keep(); this._off(); this.over = true; this.element.hidden = true; }
+  /** …the conversation is over. What stood here goes on with it into its next run, and so does what waited in the program: the hub lays that in front (src/server/terminal-cards.js leftWaiting). `goesOn` false: it ended before it had a record of its own, so there is no next run. Its words stay here,
+   *  to be copied, and one that comes back from the hub now stands here too → do any */
+  ended(goesOn = true) {
+    if (this.over || this.last) return !!this.last; if (this._timer) this._keep(); if (goesOn) { this._off(); this.over = true; this.element.hidden = true; return false; }
+    this.last = true; this.box.readOnly = true; this._paint(); return !!(this.going || this.box.value.trim());
+  }
   _off() { this._sync?.off('drafts', `chat:${this.sid}`, this._draft); this._sync = null; }
 
   focus() { if (!keyboardOwned()) this.box.focus({ preventScroll: true }); }
@@ -128,13 +135,21 @@ export class InteractiveBox {
   _say(text, code = '') { this._told = text; this._more = TERMINAL.has(code); this._paint(); }
   _sayNot() { this._told = ''; this._more = false; }
   _paint() {
-    const { busy } = this, kind = kindOf(this.box.value), waits = busy ? this.waits : [];   // (nothing waits while no turn is open)
+    if (this.last) { this._ended(); return; } const { busy } = this, kind = kindOf(this.box.value), waits = busy ? this.waits : [];   // (nothing waits while no turn is open)
     const says = this._told || (this.going ? t('Sending…') : kind.kind === 'command' ? t('Claude Code takes this as its command {name}.', { name: `/${kind.name}` }) : kind.code && kind.code !== 'nothing' ? WHY[kind.code]() : /^\s*!/.test(this.box.value) ? t('This goes as words: nothing is run by it.') : '');
-    if (this._said.textContent !== says) this._said.textContent = says; this._words.hidden = !!this._told || !!this.going || kind.kind !== 'command'; this._go.hidden = !this._more; this._note.hidden = !says;
+    if (this._said.textContent !== says) this._said.textContent = says; this._words.hidden = !!this.going || kind.kind !== 'command' || (!!this._told && !kind.more); this._command.hidden = this._words.hidden || !kind.more; this._go.hidden = !this._more; this._note.hidden = !says;
     this._stop.hidden = !busy; this._stop.textContent = this.stopping ? t('Stopping…') : t('Stop'); this._stop.title = waits.length ? t('Stops this turn. What waits goes next.') : '';
     this._group.hidden = !waits.length;
     if (waits.length) { this._head.textContent = t('{n} waiting: Claude reads them with its next step, or when this turn is over.', { n: waits.length }); this._list.replaceChildren(...waits.map((x) => el('li', 'ixb-wait', { textContent: short(x, 200), title: hidden(x.slice(0, 2000)) }))); }
+    this._size();
+  }
+  _size() {
     this.box.style.height = 'auto'; const h = this.box.scrollHeight + (this.box.offsetHeight - this.box.clientHeight || 0); if (h) this.box.style.height = `${Math.min(h, 220)}px`;   // (its borders too: without them one line has a bar to scroll by)
+  }
+  /** …what stands here behind such an end */
+  _ended() {
+    const words = this.box.value.trim(); this.element.hidden = !words; this._group.hidden = this._go.hidden = this._words.hidden = this._command.hidden = this._stop.hidden = this._send.hidden = true; this._note.hidden = !words;
+    this._said.textContent = t('This conversation ended before it began, so nobody can go on with these words. Copy them from here.'); this._size();
   }
   dispose() { if (this._timer) this._keep(); this._off(); this.over = true; this.element.remove(); }
 }

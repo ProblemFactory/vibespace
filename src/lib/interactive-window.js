@@ -17,6 +17,7 @@ import { InteractiveBox, InteractiveHand } from './interactive-box.js';
 import { InteractiveAsks } from './interactive-asks.js';
 import { byItselfSentence, heldOverText } from './stopped-why.js';
 import { isConversationGone } from './ws.js';
+import { showToast } from './utils.js';
 import { asksByItself, itselfWord, lateFocus } from './late-focus.js';
 import { keyboardOwned } from './keyboard-owner.js';
 
@@ -67,7 +68,7 @@ export class InteractiveWindow {
   }
 
   _hear(m) {
-    if (m.type === 'interactive-facts') this._told(m); else if (m.type === 'interactive-act-result') this.hand.hear(m);
+    if (m.type === 'interactive-left') this._left(m.putBack && typeof m.putBack === 'object' ? m.putBack : {}); else if (m.type === 'interactive-facts') this._told(m); else if (m.type === 'interactive-act-result') this.hand.hear(m);
     else if (m.type === 'exited') this._over([m.reason === 'process_gone' ? t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.') : '', m.ended && typeof m.ended === 'object' ? byItselfSentence(m.ended) : heldOverText(m.over)].filter(Boolean).join(' '));
     else if (this.winInfo.exited) return;
     else if (m.type === 'attached') this._notRead(null);
@@ -95,7 +96,15 @@ export class InteractiveWindow {
   drop(e) { const at = droppedPath(e, this.winInfo); if (!at) return; if (this.cards?.face === 'cards' && this.box) this.box.add(at.replace(/\\(.)/g, '$1')); else this.screen.paste(at); }
   /** the person came for something that waits here, and nothing is known of it yet */
   sentToAsk() { if (this.facts) this.showAsk(); else this._sent = true; }
-  _over(words) { this._exitedWords = words; this.winInfo.exited = true; this.facts = null; this.screen.over(); this.box?.ended(); this.winInfo._notifyChanged?.(); this._say(); this._showExitedOverlay(); }
+  /** what waited in the program as it ended, told behind the end: the words a chat's end has for it (chat-view.js _sayEndPutBack). `unread` = its file did not answer: said where this window showed that something waited */
+  _left(d) {
+    if (d.lost && (!d.unread || this._waited)) { showToast(t('The conversation ended, and its queued messages could not be kept for the next time. They stand in this window: copy from it what you still want to send.'), { duration: 9000 }); return; }
+    const said = d.n > 0 ? [t('The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it', { n: d.n })] : []; if (d.cut > 0) said.push(t('{m} message(s) came back shortened', { m: d.cut })); if (d.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: d.omitted })); if (said.length) showToast(said.join(' · '), { duration: 6000 });
+  }
+  /** can somebody go on with it: it has a conversation of its own by now, by its id (as its Resume asks: session-lifecycle.js; the list brings it a moment later) or by a turn it had */
+  _goesOn() { const s = this.winInfo._openSpec || {}; return (!!s.backendSessionId && s.backendSessionId !== s.serverId) || typeof this.facts?.turn === 'boolean'; }
+  _over(words) {
+    this._waited = !!this.box?.waits.length; const stay = !!this.box?.ended(this._goesOn()); this._exitedWords = stay ? [words || t('Session ended — the process exited.'), t('What you wrote stands in the box under the cards: copy it from there.')].join(' ') : words; this.winInfo.exited = true; this.facts = null; this.screen.over(); this.winInfo._notifyChanged?.(); this._say(); this._showExitedOverlay(); }
 
   /** the screen is asked for while it can be seen */
   look() { this.screen.show(!this.hides.size && document.visibilityState !== 'hidden' && this.cards?.face !== 'cards'); }

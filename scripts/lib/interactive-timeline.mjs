@@ -125,6 +125,17 @@ export function differences(recorded, played, { order = true, files = true, skip
   return out;
 }
 
+/** WHAT THE PRODUCT KNOWS FROM THE PROGRAM'S OWN WORD AND FROM NOWHERE ELSE, by name (src/interactive-claude.js TURN: a turn is over by this mark, no call of ours is asked for it). Whoever plays the scenes on a new version of Claude Code is told of it by
+ *  name, also where every screen differs. → of each such word the recording has: { name, had, has }, how often it stands there and how often it came */
+const LEANS = [['133 D', 'the mark at a turn\'s end (OSC 133 D)']];
+export const leansOn = (recorded, played) => { const often = (t, word) => [...t.screens, t.after].flatMap((s) => s.words).filter((w) => w === word || w.startsWith(`${word};`)).length; return LEANS.map(([word, name]) => ({ name, had: often(recorded, word), has: often(played, word) })).filter((x) => x.had > 0); };
+/** …over all scenes that were played, `seen` = [{ scene, name, had, has }] → { missing, lines }: said in any case, that nobody has to look for it among the differences */
+export function leansSaid(seen) {
+  const lines = [], less = seen.filter((x) => x.has < x.had);
+  for (const name of new Set(seen.map((x) => x.name))) { const all = seen.filter((x) => x.name === name), bad = less.filter((x) => x.name === name); lines.push(bad.length ? `MISSING ${name}: ${bad.map((x) => `${x.scene} ${x.has} of ${x.had}`).join(', ')}. Without it VibeSpace does not know that a turn is over` : `THERE ${name}, in ${all.length} of ${all.length} scenes that have it`); }
+  return { missing: less.length > 0, lines };
+}
+
 /** every kind of escape sequence a print holds, its numbers left out: «CSI # K», «OSC 7501» */
 export function sequencesOf(text) {
   const kinds = new Set();

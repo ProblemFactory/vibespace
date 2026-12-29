@@ -1753,9 +1753,10 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
 }
 
 // On startup, reconnect to existing dtach sockets
+  const saysLeft = (session, id, putBack) => broadcastToSession(session, id, { type: 'interactive-left', sessionId: id, putBack });
   INTERACTIVE.wire({ dir: BUFFERS_DIR, toPages: broadcastToSession, moved: () => broadcastActiveSessions(), patch: (session, id, fields) => { if (session.sockName) patchSessionMeta(session.sockName, fields, { owner: id }); },
     words: (session, id) => require('./interactive-hand.js').takeOver(session, (texts) => putback.back(session, id, texts, { once: true })),
-    left: (session, id) => { void require('./terminal-cards.js').leftWaiting(session, id).then(({ left, conv }) => { if (left) { putback.atEnd(session, id, left, conv); keepMark(session, id); } }).catch((e) => console.warn(`[interactive] ${id}: what waited in its program was not given back: ${(e && (e.code || e.name)) || 'error'}`)); } });   // row B-1c52
+    left: (session, id) => { void require('./terminal-cards.js').leftWaiting(session, id).then(({ left, conv }) => { if (left) { const facts = putback.atEnd(session, id, left, conv); keepMark(session, id); if (facts) saysLeft(session, id, facts); } }).catch((e) => { console.warn(`[interactive] ${id}: what waited in its program was not given back: ${(e && (e.code || e.name)) || 'error'}`); saysLeft(session, id, { lost: true, unread: true }); }); } });   // row B-1c52: told behind `exited`, for its file is read after the end. `unread`: nobody knows whether something waited; a page that showed some says so
   return { setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,

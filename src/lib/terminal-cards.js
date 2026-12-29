@@ -10,7 +10,7 @@
 //     nobody opened (`held`) is looked at once the person acts in it.
 //   · ANOTHER CONVERSATION (/clear, a branch, /resume inside) comes as another list under another id: another ChatView. While the hub asks which one runs, the old cards are dimmed.
 //   · THE KEYS: on the Cards face everything beneath the pane is `inert`: no key, no paste and no press reaches the terminal, and none of it is read out. Back on Terminal it has the keys again.
-import { t } from './i18n.js';
+import { t, tc } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { ATTACH_CAPS } from './ws.js';
 import { ChatView } from './chat-view.js';
@@ -136,7 +136,7 @@ export class TerminalCards {
     this.note = el('div', 'term-cards-note'); this.body.append(this.note);
     this.line = el('div', 'term-cards-line'); this.words = el('span', 'term-cards-words'); this.words.setAttribute('role', 'status');
     this.againBtn = el('button', 'term-standing-btn secondary', { type: 'button', textContent: t('Look again') }); this.againBtn.onclick = () => { this.ask({ again: true }); };
-    this.goBtn = el('button', 'term-standing-btn', { type: 'button', textContent: t('Go to the terminal') }); this.goBtn.onclick = () => this.show('terminal', { press: true });
+    this.goBtn = el('button', 'term-standing-btn', { type: 'button', textContent: this.term.foot ? tc('interactive', 'Go to the terminal') : t('Go to the terminal') }); this.goBtn.onclick = () => this.show('terminal', { press: true });
     this.line.append(this.words, this.againBtn, this.goBtn);
     const foot = this.term.foot?.(); if (foot) pane.append(this.body, foot.asks, this.line, foot.box); else pane.append(this.body, this.line);
     // Ctrl+F searches in the cards wherever in the pane the keys are; a file dropped on it goes nowhere, or by its path into the box under the cards (left to the browser it would open in the page's place)

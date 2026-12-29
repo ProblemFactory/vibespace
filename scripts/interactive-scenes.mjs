@@ -12,14 +12,14 @@
 // this machine outside the made-up world is one), or the first start of a program that could take one (ssh, git, curl …), ends the program.
 // Not traced: which FILES it reads and writes (it is told a made-up home, nobody watches whether it keeps to it), and a send on a socket
 // that was connected to port 0 (a ping made without the program of that name). So it is started on purpose, by a person who may, and never
-// by a suite. Ends with 0: every scene as recorded; 1: something differs, or there is no recording; 2: refused; 3: a step outside.
+// by a suite. WHAT THE PRODUCT LEANS ON (the mark at a turn's end) is said by its name in the last line, there or MISSING, whatever else differs. Ends with 0: every scene as recorded; 1: something differs, or there is no recording; 2: refused; 3: a step outside.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratchDir, endScratchAtExit } from './scratch.mjs';
 import { openBench } from './lib/interactive-bench.mjs';
-import { cleaner, differences, readTimeline } from './lib/interactive-timeline.mjs';
+import { cleaner, differences, leansOn, leansSaid, readTimeline } from './lib/interactive-timeline.mjs';
 const require = createRequire(import.meta.url);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), SCENES = path.join(HERE, 'interactive-scenes');
@@ -145,18 +145,19 @@ async function main() {
   const o = readArgs(process.argv.slice(2)); if (o.refuse) { console.error(`interactive-scenes: ${o.refuse}`); return 2; }
   if (!o.names.length) { for (const f of fs.readdirSync(SCENES).sort()) console.log(`${path.basename(f, '.mjs').padEnd(10)} ${fs.readFileSync(path.join(SCENES, f), 'utf8').split('\n')[0].replace(/^\/\/ /, '')}`); return 0; }
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));   // the way out that takes the made-up world with it
-  let code = 0;
+  let code = 0; const leans = [];
   for (const name of o.names) {
     const root = scratchDir(`scene-${name}`); endScratchAtExit(root); const T0 = Date.now();
     const say = (kind, x) => { if (!o.quiet) console.log(`${String(Date.now() - T0).padStart(6)} ${kind.padEnd(6)} ${typeof x === 'string' ? x : JSON.stringify(x)}`.slice(0, 420)); };
     const p = await playScene(name, { ...o, root, say });
     if (o.write && !p.outside && !p.faults.length) { fs.mkdirSync(o.write, { recursive: true }); fs.writeFileSync(path.join(o.write, `${name}.txt`), p.text); fs.writeFileSync(path.join(o.write, `${name}.pty`), cleaner(path.join(root, 'world')).bytes(p.bytes)); } else if (o.write) console.log(`  not written: ${name} did not play to its end`);
-    for (const l of [...p.faults, ...p.differs]) console.log(`  ✗ ${l}`);
+    for (const l of [...p.faults, ...p.differs]) console.log(`  ✗ ${l}`); if (p.recorded && !p.outside) leans.push(...leansOn(p.recorded, p.played).map((x) => ({ scene: name, ...x })));
     if (!o.program) for (const [l, reason] of Object.entries(RECORDED[name].excused || {})) console.log(`  · not played: ${l}: ${reason}`);
     for (const l of p.assumed) console.log(`  ? played without a recording: ${l}`);
     console.log(`${p.outside ? 'ENDED ' : p.faults.length || p.differs.length ? 'DIFFERS' : 'AS RECORDED'} ${name} · ${p.played.screens.length} screens${p.outside ? ` · ${p.outside}` : ''}`);
     code = p.outside ? 3 : Math.max(code, p.faults.length || p.differs.length ? 1 : 0); if (p.outside) break;
   }
+  const { missing, lines } = leansSaid(leans); for (const l of lines) console.log(l); if (missing) code = Math.max(code, 1);
   return code;
 }
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main().then((c) => process.exit(c), (e) => { console.error(e); process.exit(1); });
