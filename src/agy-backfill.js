@@ -18,12 +18,17 @@
 // are kept per account and row (the row's key names its conversation) for EVERY reader of that conversation — a live session,
 // View History's reader, the history page's — and asked CARD_CHUNK rows a call, so each answer lands when it is read; a row
 // being read is joined, never asked twice. The warm (the descriptor's store.warmTranscript, awaited before a rebuild and before
-// a history read) asks for every unlinked spawn — the kept transcript's and the ring's — and waits at most CARDS_WAIT_MS: the
-// history (withCards) draws the KEPT cards, and a card that lands later is routed to the live conversation (acp-events' late
-// road) when it does. The turn end (afterTurn) routes its records when the worker answers. A spawn the store answered «not
-// found» for is asked again when the parent's subagents listing moved (each file's name, mtime and size), when the kept
-// transcript learned the row's sub id, or after NOT_FOUND_MS (a sub's own messages are in no listing); a read that FAILED is
-// never kept as «not found», and an empty answer never drops a card already read.
+// a history read) asks for every unlinked spawn — the kept transcript's and the ring's, the newest first. The turn end (afterTurn)
+// routes its records when the worker answers. A spawn the store answered «not found» for is asked again when the parent's subagents
+// listing moved (each file's name, mtime and size), when the kept transcript learned the row's sub id, or after NOT_FOUND_MS (a
+// sub's own messages are in no listing); a read that FAILED is never kept as «not found», and an empty answer never drops a card
+// already read.
+// NOBODY WAITS FOR A CARD BEFORE THE HISTORY (row B-512b, 主开发 r19448; a chat answered its page after 32 ms and sent its history after 8066,
+// the hub's loop free): the cards are no part of the conversation's own record, so its history goes out with those that are kept, and a
+// start whose card is still being read SAYS SO in its row (withCards: a `subagent_reading` record behind it, never journaled). The list that
+// was drawn is then given each card in that very row, as it comes (`lateCards`, asked by whoever drew it: src/normalizers.js helperCardsLate):
+// nothing is added at the end, nothing moves. An answer that comes once and has no list of its own (the search of a stopped conversation)
+// is the one that waits (CARDS_ONCE_WAIT_MS).
 // node builtins + the PURE agy-store + the SHARED gate and ACP reader (a descriptor reads it — never ORCH).
 const fs = require('fs');
 const os = require('os');
@@ -45,9 +50,8 @@ const cardsPool = () => {
     serial: { busy: { message: 'the subagent cards are still being read', code: 'agy_cards_busy' } } }));   // B-3b03: no pool runs an op inline — its belt is gone
 };
 const CARD_CHUNK = 8;          // rows a call: each answer lands when it is read (a long queue's partial progress is kept)
-const CARDS_WAIT_MS = 10000;   // a LIVE conversation's warm waits this long for its cards (the release held the WHOLE hub 8 to 11 s there); the rest land late
-const CARDS_VIEW_WAIT_MS = 60000; // a reader with no live road (View History, the history page) waits this long — its one draw is all it gets
-const CARDS_RETRY_MS = 30000;  // a live conversation whose call failed is asked ONCE more this much later (an idle one has no turn end)
+const CARDS_ONCE_WAIT_MS = 60000; // an answer that comes once (a search) waits this long for them; a history never does
+const CARDS_RETRY_MS = 30000;  // a drawn list whose call failed is asked for ONCE more this much later (an idle conversation has no turn end)
 const NOT_FOUND_MS = 60000;    // a «not found» stands at most this long, whatever its signal says
 const CARD_CACHE_MAX = 256;    // rows kept for every reader (a live session also holds its own: the bound drops only what none reads)
 
@@ -134,8 +138,8 @@ async function refreshAsync(session, spawns, { dataDir = null, now = Date.now(),
     else if (!(was && (was.final || now - was.readAt < REREAD_MS))) want.push(sp);
   }
   const home = want.length ? homeOf(session, { dataDir: dataDir || memo.dataDir, stat: false }) : null;
-  if (home) for (let i = 0; i < want.length; i += CARD_CHUNK) {
-    const chunk = want.slice(i, i + CARD_CHUNK), keys = chunk.map((sp) => cardKey(session, sp.toolCallId));
+  if (home) for (let end = want.length; end > 0; end -= CARD_CHUNK) {   // the newest first: they stand on the last screen
+    const chunk = want.slice(Math.max(0, end - CARD_CHUNK), end), keys = chunk.map((sp) => cardKey(session, sp.toolCallId));
     const p = askCards(session, chunk, { home, now, log, pool }).then((ok) => { if (!ok && stats) stats.failed = (stats.failed || 0) + 1; return ok; });
     for (const k of keys) cardsInflight.set(k, p);
     const done = () => { for (const k of keys) if (cardsInflight.get(k) === p) cardsInflight.delete(k); };
@@ -200,38 +204,69 @@ function keptSpawns(e, conv) {
   }
   return s.list;
 }
-/** THE WARM (B-299b A1): the cards of every unlinked spawn of the conversation, read off the loop. A LIVE conversation (its late
- *  road: session._acpLate, set by acp-events) waits at most `liveWaitMs` (CARDS_WAIT_MS) — a card that lands later is routed
- *  there when it does, for a row ≥ LIVE_AFTER_MS old (the turn end's rule: never two writers of one card), and a call that
- *  failed is asked ONCE more CARDS_RETRY_MS later; a reader with no live road (View History, the history page) waits up to
- *  `viewWaitMs` (CARDS_VIEW_WAIT_MS — its one draw is all it gets; the wait holds no loop). A live conversation whose history is
- *  drawn already is the turn end's (afterTurn). `waitMs` overrides both. An ATTACH with no late road (the descriptor hands it the
- *  live bound for `viewWaitMs`) draws a card that lands later at its next rebuild (a resume, View History) — never in the open
- *  window. `spawns`: a whole read's own starts, in place of the ring's (E8 unit 8a). Never throws. */
-async function warmCards(session, { spawns: asked = null, waitMs = null, liveWaitMs = CARDS_WAIT_MS, viewWaitMs = CARDS_VIEW_WAIT_MS, retryMs = CARDS_RETRY_MS, ...opts } = {}) {
+/** THE ASK (B-299b A1; row B-512b): the cards of every unlinked spawn of the conversation are asked for, off the loop. → a promise that they
+ *  are read (never rejects): NO ROAD THAT SENDS A HISTORY WAITS FOR IT — what is not kept by then is drawn as «being read» (withCards) and
+ *  comes to that very row when it is (lateCards). `waitMs`: an answer that comes once waits, that long at most. A live conversation whose
+ *  history is drawn already is the turn end's (afterTurn). `spawns`: a whole read's own starts, in place of the ring's (E8 unit 8a). */
+async function warmCards(session, { spawns: asked = null, waitMs = null, ...opts } = {}) {
   try {
     if (!session || session._historyLoaded) return;
     const spawns = asked || spawnsOf(session);
     if (!spawns.length) return;
-    const live = () => (typeof session._acpLate === 'function' ? session._acpLate : null);
-    const routeLate = () => {
-      const route = live(), now = Date.now();
-      if (!route) return;
-      const recs = lateOf(session, spawns.filter((sp) => { const t = Date.parse(sp.ts || ''); return !Number.isFinite(t) || now - t >= LIVE_AFTER_MS; }));
-      if (recs.length) route(recs);
-    };
-    const stats = { failed: 0 }, p = refreshAsync(session, spawns, { ...opts, stats });
-    const bound = waitMs != null ? waitMs : live() ? liveWaitMs : viewWaitMs;
+    const read = refreshAsync(session, spawns, opts);
+    if (waitMs == null) { await read; return; }
     let timer = null;
-    const late = await Promise.race([p.then(() => false), new Promise((r) => { timer = setTimeout(() => r(true), bound); })]);
-    clearTimeout(timer); // the bound is REF'D (an act awaits it): an unref'd timer as the only handle ends a process mid-await (exit 13)
-    if (late) p.then(routeLate).catch(() => { });
-    p.then(() => {
-      if (!stats.failed || !live()) return;
-      const t = setTimeout(() => { refreshAsync(session, spawns, opts).then(routeLate).catch(() => { }); }, retryMs);
+    await Promise.race([read, new Promise((r) => { timer = setTimeout(r, waitMs); })]);
+    clearTimeout(timer); // the bound is REF'D (an answer awaits it): an unref'd timer as the only handle ends a process mid-await (exit 13)
+  } catch { }
+}
+/** Was the store read by this process itself (a bundle with no such worker)? Then it is read already, and its few turns are waited for */
+const readInPlace = () => !!(_pool && _pool.inPlace);
+
+const isLive = (session) => typeof session._acpLate === 'function';
+/** a live row younger than LIVE_AFTER_MS is its wrapper's own to card (never two writers of one card), or the turn end's */
+const youngRow = (session, sp, now) => { const t = Date.parse(sp.ts || ''); return isLive(session) && Number.isFinite(t) && now - t < LIVE_AFTER_MS; };
+/** What a drawn list is told of one start: its card (`past`: of a helper that ran before the list was drawn, so what it wrote is no birth now:
+ *  acp-events routeLate), and — where a live conversation's late road takes them — the steps not fed yet */
+function lateRecords(session, e) {
+  const seen = seenOf(session), was = seen.get(e.toolCallId), fed = Math.max((was && was.fed) || 0, 0);
+  seen.set(e.toolCallId, { sig: sigOf(e), fed: Math.max(fed, e.subs.length) });
+  const card = { ...e.card, past: true };
+  if (isLive(session)) return [card, ...e.subs.slice(fed)];
+  seedSubs(session, e);
+  return [card];
+}
+/** THE CARDS BEHIND THE HISTORY (row B-512b; the descriptor's store.lateCards). `awaited()` = the starts a drawn list still waits for
+ *  (AcpMessageManager cardsAwaited), null when nobody shows that list any more; `route(records)` = its late road. Each is told as the call that
+ *  reads it answers: the card, or that there is none («not found»: the mark goes). A call that FAILED is made ONCE more, CARDS_RETRY_MS later,
+ *  and the row says «being read» until then; after that the mark goes too. What came by another road meanwhile (the wrapper's own card, a turn's
+ *  end) is awaited no more, so it is never drawn a second time. → is anything awaited? Never throws. */
+function lateCards(session, { awaited, route, retryMs = CARDS_RETRY_MS, ...opts } = {}) {
+  const first = (session && awaited()) || [];
+  if (!first.length) return false;
+  const tell = (starts, last) => {
+    const open = new Set((awaited() || []).map((sp) => sp.toolCallId)), recs = [], again = [];
+    for (const sp of starts) {
+      if (!open.has(sp.toolCallId)) continue;
+      const e = cardOf(session, sp.toolCallId);
+      if (e && e.card) recs.push(...lateRecords(session, e));
+      else if (last || (e && e.neg)) recs.push({ type: 'acp', kind: 'subagent_reading', toolCallId: sp.toolCallId, reading: false });
+      else again.push(sp);
+    }
+    if (recs.length) route(recs);
+    return again;
+  };
+  const byCall = new Map();
+  for (const sp of first) { const p = cardsInflight.get(cardKey(session, sp.toolCallId)) || null; if (byCall.has(p)) byCall.get(p).push(sp); else byCall.set(p, [sp]); }
+  for (const [call, starts] of byCall) {
+    Promise.resolve(call).then(() => {
+      const again = tell(starts, false);
+      if (!again.length) return;
+      const t = setTimeout(() => { if ((awaited() || []).length) refreshAsync(session, again, opts).then(() => tell(again, true)).catch(() => { }); }, retryMs);
       if (t.unref) t.unref();
     }).catch(() => { });
-  } catch { }
+  }
+  return true;
 }
 
 /** The sub's steps as its virtual session's buffer (what acp-subagents feed / seed keep), unless a longer one is there. */
@@ -263,21 +298,23 @@ function startsOf(session, records) {
   return { spawns, byLine };
 }
 /** E8 unit 8a: the warm before a whole read looks at the RING and the steps before it; a start whose row or line stands in the kept HEAD is seen
- *  here, over the joined records — asked now, within a live conversation's bound. One the warm asked (kept, or still being read) is not waited
- *  for a second time. */
-async function warmUnseen(session, records) {
+ *  here, over the joined records, and asked now; nobody waits for the answer (row B-512b), its card comes as the others do. One the warm asked
+ *  (kept, or still being read) is not asked for a second time. */
+function askUnseen(session, records) {
   const { spawns, byLine } = startsOf(session, records);
   const unseen = [...spawns, ...byLine.anchors.values()].filter((sp) => !cardOf(session, sp.toolCallId) && !cardsInflight.has(cardKey(session, sp.toolCallId)));
-  if (unseen.length) await warmCards(session, { spawns: unseen, viewWaitMs: CARDS_WAIT_MS });
+  if (unseen.length) warmCards(session, { spawns: unseen });
 }
 
-/** THE HISTORY: the journal's records with each card-less invoke_subagent row's KEPT card placed right after it. */
+/** THE HISTORY: the journal's records with each card-less invoke_subagent row's KEPT card placed right after it, and behind the row of a start
+ *  whose card is still being read (or, of a working helper, read again) the word that it is: `start` = what a later ask of it needs. */
 function withCards(session, records) {
   const { spawns, byLine } = startsOf(session, records);
   if (!spawns.length && !byLine.anchors.size && !byLine.folded.size) return records;
-  const got = new Map(refresh(session, [...spawns, ...byLine.anchors.values()]).map((e) => [e.toolCallId, e]));
-  if (!got.size && !byLine.folded.size) return records;
-  const out = [], seen = seenOf(session);
+  const starts = new Map([...spawns, ...byLine.anchors.values()].map((sp) => [sp.toolCallId, sp]));
+  const got = new Map(refresh(session, [...starts.values()]).map((e) => [e.toolCallId, e]));
+  const out = [], seen = seenOf(session), now = Date.now();
+  const reading = (id, ts) => { const sp = starts.get(id); if (sp && cardsInflight.has(cardKey(session, id)) && !youngRow(session, sp, now)) out.push({ ts, type: 'acp', kind: 'subagent_reading', toolCallId: id, reading: true, start: sp }); };
   for (let i = 0; i < records.length; i++) {
     const r = records[i];
     if (byLine.folded.has(i)) continue;   // a start's second line: never drawn
@@ -286,17 +323,26 @@ function withCards(session, records) {
     if (en) {
       out.push({ ...en.card, ts: r.ts || en.card.ts }); seedSubs(session, en); got.delete(byNotice.toolCallId);
       const was = seen.get(en.toolCallId); seen.set(en.toolCallId, { sig: sigOf(en), fed: Math.max((was && was.fed) || 0, en.subs.length) });
+      reading(byNotice.toolCallId, r.ts);
       continue;
     }
+    // …a start that only its line names, and no card of it (yet): the row that a wrapper of today writes for it. It stands there whether the card is
+    // still read or was not found, so the places below it are the same at every reading, and the card that comes has its row
+    if (byNotice) { out.push(rowOfStart(byNotice, r.ts)); reading(byNotice.toolCallId, r.ts); continue; }
     const u = r && r.kind === 'update' && r.update;
-    const e = u && u.sessionUpdate === 'tool_call' && got.get(u.toolCallId);
+    if (!u || u.sessionUpdate !== 'tool_call' || !starts.has(u.toolCallId)) continue;
+    const e = got.get(u.toolCallId);
     if (e) {
       out.push({ ...e.card, ts: r.ts || e.card.ts }); seedSubs(session, e); got.delete(u.toolCallId);
       const was = seen.get(e.toolCallId); seen.set(e.toolCallId, { sig: sigOf(e), fed: Math.max((was && was.fed) || 0, e.subs.length) });
     }
+    reading(u.toolCallId, r.ts);
   }
   return out;
 }
+/** …that row, as today's wrapper journals a start */
+const rowOfStart = (sp, ts) => ({ ts, type: 'acp', kind: 'update', sessionId: sp.parentId, update: { sessionUpdate: 'tool_call', toolCallId: sp.toolCallId, title: 'invoke_subagent', kind: 'other', status: 'completed',
+  rawInput: { ...(sp.role ? { Role: sp.role } : {}), ...(sp.typeName ? { TypeName: sp.typeName } : {}), ...(sp.prompt ? { Prompt: sp.prompt } : {}) } } });
 
 /** THE TURN END of a conversation an old wrapper still serves: the records to route as if journaled — a card that
  *  changed + the sub's steps not yet fed (`sub` records). Only rows ≥ 60 s old with no card of their own. → a PROMISE
@@ -673,7 +719,7 @@ class AgySessionMessages extends AcpSessionMessages {
     await yieldTurn(); try { this._all = fillHoles(this._session, this._all); } catch { /* the head and the ring */ }
     await yieldTurn(); try { this._all = landDropped(this._session, this._all); } catch { /* the same */ }
     await yieldTurn(); try { this._all = withHistory(this._session, this._all, this.notLoaded ? { say: null } : {}); } catch { /* the same */ }
-    await yieldTurn(); try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }
+    await yieldTurn(); try { askUnseen(this._session, this._all); } catch { /* the cards kept so far */ }
     await yieldTurn(); try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
     this._helpersOwed = !this.notLoaded;
     return this._all;
@@ -703,6 +749,6 @@ async function stopReached({ id, accountId = null, since = 0 } = {}, { dataDir =
   return at == null ? null : at >= Math.floor(Number(since) / 1000) * 1000;
 }
 
-module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
-  CARD_CHUNK, CARDS_WAIT_MS, CARDS_VIEW_WAIT_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
+module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, lateCards, readInPlace, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
+  CARD_CHUNK, CARDS_ONCE_WAIT_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
   warmHistory, historyOf, withHistory, fillHoles, landDropped, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsPool: cardsPool };

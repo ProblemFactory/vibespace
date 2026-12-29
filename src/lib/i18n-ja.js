@@ -14183,6 +14183,7 @@ export default {
   "It stopped before it answered": "回答前に停止しました",
   "Last progress": "最後の進捗",
   "Files it wrote": "書いたファイル",
+  "The card of this subagent is still being read": "このサブエージェントのカードはまだ読み込み中です",
   "This harness shows no subagent details": "このハーネスはサブエージェントの詳細を表示しません",
   "Context used last turn: {used} tokens. The model's context window is unknown (it is not in this harness's window table), so no percentage is shown.": "前のターンで使ったコンテキスト: {used} トークン。このモデルのコンテキストウィンドウは不明です（このハーネスのウィンドウ表にありません）。そのため割合は表示しません。",
   "window unknown": "ウィンドウ不明",

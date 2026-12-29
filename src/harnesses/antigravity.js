@@ -363,8 +363,18 @@ module.exports = {
     // the pre-read hook (S3): the conversation's transcript read ONCE, async, kept bounded — the reader splices the steps
     // before the ring from it (never a synchronous read on the attach path); opts.session names the account's root. B-299b
     // A1: + the cards of its subs that already ran, read off the loop — for a reader with no live session (View History,
-    // the history page of a stopped conversation) under the machine's login, as the reader it builds is
-    warmTranscript: async (id, cwd, opts) => { const o = opts || {}; const ok = await AGY_BACKFILL.warmHistory(id, { session: o.session || null, remote: !!o.remote }); if (!o.remote) await AGY_BACKFILL.warmCards(o.session || { backend: 'antigravity', backendSessionId: id, buffer: '' }, o.attach ? { viewWaitMs: AGY_BACKFILL.CARDS_WAIT_MS } : {}); return ok; }, // an attach with no late road (no acp-events pipeline) waits the LIVE bound before its first answer, never the history page's 60 s
+    // the history page of a stopped conversation) under the machine's login, as the reader it builds is. THE CARDS ARE ASKED FOR AND NOT
+    // WAITED FOR (row B-512b): the history goes out, and each card comes to its row when it is read (`lateCards`)
+    warmTranscript: async (id, cwd, opts) => {
+      const o = opts || {}, ok = await AGY_BACKFILL.warmHistory(id, { session: o.session || null, remote: !!o.remote });
+      const cards = o.remote ? null : AGY_BACKFILL.warmCards(o.session || { backend: 'antigravity', backendSessionId: id, buffer: '' });
+      if (AGY_BACKFILL.readInPlace()) await cards;   // (a machine's agent ships no worker: they are read already)
+      return ok;
+    },
+    // what a drawn list still waits for, given to its rows as it is read (src/normalizers.js helperCardsLate), and the one answer that waits for
+    // the cards because it comes once: the search of a stopped conversation (src/transcript-service.js searchIndexed)
+    lateCards: (session, how) => AGY_BACKFILL.lateCards(session, how),
+    cardsForOnce: async (id, { session = null } = {}) => { await AGY_BACKFILL.warmHistory(id, { session }); await AGY_BACKFILL.warmCards(session || { backend: 'antigravity', backendSessionId: id, buffer: '' }, { waitMs: AGY_BACKFILL.CARDS_ONCE_WAIT_MS }); },
     // the turn end of a conversation an OLD wrapper still serves (dtach kept its code across the update): the cards of
     // its card-less invoke_subagent rows, read from the store — records acp-events routes as if journaled
     afterTurn: (session) => AGY_BACKFILL.afterTurn(session),

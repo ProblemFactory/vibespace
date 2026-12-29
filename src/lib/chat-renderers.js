@@ -2173,6 +2173,7 @@ class ChatRenderers {
 
     // lane agy-subagent-cards: a harness whose subagents show nothing beyond the row SAYS so on it (caps.subagents 'none')
     if (!(msg.taskInfo && msg.taskInfo.subId) && subagentView(this.backend) === 'none' && isSubagentToolRow(block, msg)) html += `<div class="chat-sub-none">${escHtml(t('This harness shows no subagent details'))}</div>`;
+    if (msg.cardReading && !(msg.taskInfo && msg.taskInfo.subId)) html += `<div class="chat-sub-none chat-sub-reading">${escHtml(t('The card of this subagent is still being read'))}</div>`;   // row B-512b: the history never waits for it; the card takes this row when it is read
     const skipped = !!msg.permission?.skipped;   // (a tool that never ran: no tick, and what became of it stays on its card)
     const toolLabel = msg.toolStatus === 'error' ? (callEnd(block, msg.permission)?.icon || '\u2717') : skipped && msg.status !== 'pending' ? '\u2717' : msg.status === 'pending' ? UI_ICONS.hourglass : '\u2713';
     this.wrapMsg(el, 'tool', toolLabel, html);

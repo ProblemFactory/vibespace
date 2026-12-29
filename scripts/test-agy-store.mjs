@@ -334,7 +334,7 @@ console.log('— ⑪ A SUB THAT ALREADY RAN (the cards\' addendum): the hub draw
 // conversation with a sub that already ran make ZERO sync fs calls into the store on the main thread (path- AND fd-named; the
 // «agy-cards» worker reads it); the cards and steps are the release's, on EVERY road a reader is built on (the descriptor's
 // warm with a live session; View History's / the history page's fresh reader with none). Rows are asked CARD_CHUNK a call and
-// once (a second reader joins); a warm past its bound draws what landed, the rest reach the live conversation WHEN they land.
+// once (a second reader joins). NOBODY WAITS FOR THEM BEFORE A HISTORY (row B-512b): test-agy-cards-behind.
 // A «not found» is asked again when the parent's subagents LISTING moved, when the kept transcript learned the row's sub id, or
 // after NOT_FOUND_MS — never kept for a failed read; an empty answer never drops a card. RED: the store read on the main
 // thread (the release's road), the A1 descriptor (no warm without a session).
@@ -353,6 +353,7 @@ console.log('— ⑪b B-299b A1: the cards off the hub\'s loop');
   const cardsIn = (x) => new BF.AgySessionMessages(x, 'p', { buffersDir: BUFS }).raw().filter((r) => r.kind === 'subagent' && r.toolCallId === KEY);
   const fresh = () => { BF._cardCache.clear(); BF._cardsInflight.clear(); };
   const tick = () => new Promise((r) => setImmediate(r));
+  const cardsHome = async () => { for (let k = 0; k < 2000 && BF._cardsInflight.size; k++) await new Promise((r) => setTimeout(r, 5)); };
   // the counter: a sync fs call naming a path under the store, or an fd one of those opened (readSync / fstatSync / readFileSync(fd) / closeSync)
   const SYNC = ['openSync', 'readSync', 'readFileSync', 'readdirSync', 'realpathSync', 'lstatSync', 'statSync', 'fstatSync', 'closeSync', 'existsSync', 'accessSync'];
   const counting = async (fn) => {
@@ -384,7 +385,7 @@ console.log('— ⑪b B-299b A1: the cards off the hub\'s loop');
   // object with no session (ws-handler's View History, transcript-service's history page of a stopped conversation)
   fresh();
   const s5 = withData(sess());
-  await H8.store.warmTranscript(P, '', { session: s5 });
+  await H8.store.warmTranscript(P, '', { session: s5 }); await cardsHome();   // row B-512b: the descriptor asks and does not wait (test-agy-cards-behind); here what is read is judged
   const viaDesc = cardsIn(s5);
   const hv = path.join(ROOT, 'h11v'), storeV = mkStore(hv);
   fs.mkdirSync(path.join(storeV, 'brain', P, SG, 'logs'), { recursive: true });
@@ -397,12 +398,12 @@ console.log('— ⑪b B-299b A1: the cards off the hub\'s loop');
     { step_index: 10, source: 'SYSTEM', type: 'GENERIC', status: 'DONE', created_at: '2026-10-21T14:33:02Z', content: `Created the following subagent:\n{\n  "conversationId": "${S2}"\n}\n` },
   ].map((x) => JSON.stringify(x)).join('\n') + '\n');
   const synthetic = () => ({ backend: 'antigravity', backendSessionId: P, claudeSessionId: P, agentKind: 'primary', cwd: '', buffer: '' }); // what ws-handler / transcript-service build per request
-  const dsrc = fs.readFileSync(path.join(REPO, 'src/harnesses/antigravity.js'), 'utf8'), DW = "if (!o.remote) await AGY_BACKFILL.warmCards(o.session || { backend: 'antigravity', backendSessionId: id, buffer: '' }, o.attach ? { viewWaitMs: AGY_BACKFILL.CARDS_WAIT_MS } : {});";
+  const dsrc = fs.readFileSync(path.join(REPO, 'src/harnesses/antigravity.js'), 'utf8'), DW = "const cards = o.remote ? null : AGY_BACKFILL.warmCards(o.session || { backend: 'antigravity', backendSessionId: id, buffer: '' });";
   const preH = process.env.HOME; process.env.HOME = hv;
   let viaView = [], viewRed = [], scanSame = false, scanN = -1;
   try {
     fresh(); BF._historyCache.delete(P);
-    await H8.store.warmTranscript(P, '', { remote: false });
+    await H8.store.warmTranscript(P, '', { remote: false }); await cardsHome();
     viaView = cardsIn(synthetic());
     // the warm's spawn scan builds no records: the SAME rows the history's records name (the kept steps alone, and with the ring)
     const ids = (xs) => xs.map((x) => `${x.toolCallId}@${x.ts}`).join();
@@ -410,8 +411,8 @@ console.log('— ⑪b B-299b A1: the cards off the hub\'s loop');
     scanN = BF.spawnsOf(synthetic()).length;
     scanSame = ids(BF.spawnsOf(synthetic())) === ids(AS.unlinkedSpawns(BF.withHistory(synthetic(), []))) && ids(BF.spawnsOf(ring)) === ids(AS.unlinkedSpawns(BF.withHistory(ring, parseAcpBufferRecords(JOURNAL))));
     fresh();
-    const D1 = mutantCopies('agy-desc-a1', REPO).load('src/harnesses/antigravity.js', anchored(dsrc, DW, 'if (o.session && !o.remote) await AGY_BACKFILL.warmCards(o.session);', 'a1'), 'a1');
-    await D1.store.warmTranscript(P, '', { remote: false });
+    const D1 = mutantCopies('agy-desc-a1', REPO).load('src/harnesses/antigravity.js', anchored(dsrc, DW, 'const cards = o.session && !o.remote ? AGY_BACKFILL.warmCards(o.session) : null;', 'a1'), 'a1');
+    await D1.store.warmTranscript(P, '', { remote: false }); await cardsHome();
     viewRed = cardsIn(synthetic());
   } finally { process.env.HOME = preH; BF._historyCache.delete(P); }
   ok(dsrc.split(DW).length === 2 && viaDesc.length === 1 && viaDesc[0].status === 'completed' && viaView.length === 1 && viaView[0].status === 'completed' && viaView[0].home === hv && viewRed.length === 0,
@@ -420,21 +421,6 @@ console.log('— ⑪b B-299b A1: the cards off the hub\'s loop');
   const wsSrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8'), tsSrc = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
   ok(wsSrc.includes('await warm(session.claudeSessionId || session.backendSessionId, session.cwd, { remote: !!session.host, session, attach: true, bulk: bulkRead, short: SHORT.wants(session) })') && tsSrc.includes('{ remote: !!r.host, ...(live ? { session: live } : {}) }'),
     'the callers hand the warm the session it reads the cards for: ws-handler\'s attach its live session, transcript-service\'s history read the live one when there is one');
-  // the cure (the chain's read, small): an ATTACH of a conversation with no late road (no acp-events pipeline — a restored one)
-  // waits the LIVE bound for its cards before its first answer, never the history page's; RED: cadb07780's descriptor (no attach)
-  {
-    const boundOf = async (D, o) => {
-      const realWC = BF.warmCards; let got = null;
-      BF.warmCards = async (s, opts) => { got = { late: typeof s._acpLate === 'function', ...(opts || {}) }; };
-      try { await D.store.warmTranscript(P, '', o); } finally { BF.warmCards = realWC; }
-      return !got ? null : got.waitMs != null ? got.waitMs : got.late ? (got.liveWaitMs != null ? got.liveWaitMs : BF.CARDS_WAIT_MS) : (got.viewWaitMs != null ? got.viewWaitMs : BF.CARDS_VIEW_WAIT_MS);
-    };
-    const DA = mutantCopies('agy-desc-no-attach', REPO).load('src/harnesses/antigravity.js', anchored(dsrc, DW, () => "if (!o.remote) await AGY_BACKFILL.warmCards(o.session || { backend: 'antigravity', backendSessionId: id, buffer: '' });", 'no-attach'), 'no-attach');   // stale-pins: kept (cadb07780's descriptor line, planted back as the RED control)
-    fresh();
-    const atAttach = await boundOf(H8, { session: withData(sess()), attach: true }), atView = await boundOf(H8, { session: withData(sess()) }), atRed = await boundOf(DA, { session: withData(sess()), attach: true });
-    ok(atAttach === BF.CARDS_WAIT_MS && BF.CARDS_WAIT_MS < BF.CARDS_VIEW_WAIT_MS && atView === BF.CARDS_VIEW_WAIT_MS && atRed === BF.CARDS_VIEW_WAIT_MS,
-      `an attach with no late road waits the live bound for its cards (${atAttach / 1000} s), a history page its one draw (${atView / 1000} s); RED (cadb07780's descriptor): the attach waits ${atRed / 1000} s before its first answer`);
-  }
   // 3. THE QUEUE (M3): CARD_CHUNK rows a call, a row being read JOINED, the first answer kept while the rest wait; the bound + the late road
   const fake = (asks, o = {}) => asks.map((a) => ({ toolCallId: a.toolCallId, snap: { subId: S, card: { toolCallId: a.toolCallId, subId: S, status: 'completed', role: 'r' }, subs: [{ subId: S, toolCallId: a.toolCallId, rec: { type: 'x' } }], final: true, ...o }, sig: 'L#', clean: true }));
   const many = Array.from({ length: 20 }, (_, i) => ({ toolCallId: `${P}:${100 + i}`, parentId: P, step: 100 + i, ts: null }));
@@ -451,38 +437,12 @@ console.log('— ⑪b B-299b A1: the cards off the hub\'s loop');
   ok(asked === '8+8+4' && calls.length === 3 && part === 8 && ra.length === 20 && rb.length === 20,
     `20 rows = ${asked} (CARD_CHUNK ${BF.CARD_CHUNK} a call); a second reader asking the same rows at once JOINS them (${calls.length} calls, not 6); the first answer is kept while the rest wait (${part} of 20 drawn)`);
   fresh();
-  let release = null; const routed = [];
-  const slow = () => ({ call: (op, x) => new Promise((res) => { release = () => res(AC.snapshotsOf(x)); }) }); // the worker's own answer, when the leg says
-  const sl = withData(sess()); sl._acpLate = (recs) => routed.push(...recs);
-  await BF.warmCards(sl, { waitMs: 20, pool: slow });
-  const before = cardsIn(sl).length;
-  release(); for (let k = 0; k < 200 && !routed.length; k++) await new Promise((r) => setTimeout(r, 5));
-  const after = cardsIn(sl).length, again = await BF.afterTurn(sl, { now: t0 + 61000, pool: slow });
-  ok(before === 0 && routed.length === 14 && routed[0].kind === 'subagent' && routed[0].status === 'completed' && routed.slice(1).every((r) => r.kind === 'sub') && after === 1 && again.length === 0,
-    `a warm whose worker answers past its bound (20 ms): the attach draws without it; the card + its 13 steps reach the live conversation's late road WHEN it answers (${routed.length} records); the next reader draws it; the turn end sends nothing twice`, { before, routed: routed.length, after, again: again.length });
   const pool1 = BF._cardsPool();
   ok(pool1.poolSize === 1 && !!pool1._serial && BF.CARDS_QUEUE_MS > BF.CARDS_RUN_MS && BF.CARDS_RUN_MS >= 30000,
     `the worker is ONE and serial: a call waits for its turn in main on its own clock (${BF.CARDS_QUEUE_MS / 1000} s) and runs on another (${BF.CARDS_RUN_MS / 1000} s) — a queue after a restart times nothing out; a wedged read fails only itself`);
-  // 3b. r3 (the second read's musts): a reader with no live road waits for its one draw; a live one's failed call is asked once
-  // more; the device agent's bundle (no worker script) reads its own store in place, as the release did there
+  // 3b. r3 (the second read's musts): the device agent's bundle (no worker script) reads its own store in place, as the release did there
   {
     const at = (ms, v) => () => ({ call: (op, x) => new Promise((res) => setTimeout(() => res(typeof v === 'function' ? v(x) : v), ms)) });
-    fresh();
-    const syn = withData(sess({ buffer: JOURNAL })); delete syn._acpLate;            // View History's reader: no late road
-    await BF.warmCards(syn, { liveWaitMs: 20, viewWaitMs: 5000, pool: at(120, (x) => AC.snapshotsOf(x)) });
-    const viewDrawn = cardsIn(syn).length;
-    fresh();
-    const lv = withData(sess()); const lr = []; lv._acpLate = (recs) => lr.push(...recs);
-    await BF.warmCards(lv, { liveWaitMs: 20, viewWaitMs: 5000, pool: at(120, (x) => AC.snapshotsOf(x)) });
-    const liveDrawn = cardsIn(lv).length;
-    for (let k = 0; k < 200 && !lr.length; k++) await new Promise((r) => setTimeout(r, 5));
-    ok(viewDrawn === 1 && liveDrawn === 0 && lr.length === 14, `a worker slower than the live bound: View History's reader WAITS and draws the card (${viewDrawn}); a live conversation draws without it (${liveDrawn}) and gets it on its late road (${lr.length} records)`);
-    fresh();
-    let tries = 0; const rr = []; const rv = withData(sess()); rv._acpLate = (recs) => rr.push(...recs);
-    const flakyPool = () => ({ call: async (op, x) => { tries++; if (tries === 1) throw Object.assign(new Error('worker gone'), { code: 'EX' }); return AC.snapshotsOf(x); } });
-    await BF.warmCards(rv, { liveWaitMs: 1000, retryMs: 30, pool: flakyPool, log: () => { } });
-    for (let k = 0; k < 200 && !rr.length; k++) await new Promise((r) => setTimeout(r, 5));
-    ok(tries === 2 && rr.length === 14, `a live conversation whose call failed (an idle one has no turn end): asked ONCE more, its card routed then (${tries} calls, ${rr.length} records)`);
     fresh();
     const bsrc = fs.readFileSync(path.join(REPO, 'src/agy-backfill.js'), 'utf8'), WK = "if (!fs.existsSync(path.join(__dirname, 'agy-cards-worker.js'))) return";
     const Dev = mutantCopies('agy-cards-device', REPO).load('src/agy-backfill.js', anchored(bsrc, WK, "if (!fs.existsSync(path.join(__dirname, 'agy-cards-worker-not-shipped.js'))) return", 'device'), 'device');

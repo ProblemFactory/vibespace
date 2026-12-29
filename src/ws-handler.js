@@ -9,7 +9,7 @@ const { refusedByName } = require('./device-acts.js');   // row B-0577: a machin
 const SHORT = require('./server/short-load.js');   // 主开发 r18345: a long conversation is loaded from its newest part alone, where that part may be its list (history.trimWindow, off)
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies of paired machines' files that stand still
 const LC = require('./server/loop-counts.js');   // loop-day-report M5: the hour's counts — bound ONCE (a bump on a hot path is an add)
-const { createMessageManager, feedLive, feedPeerCard, rebuildHistory, seedHelperView, convertWithCards, browserCardsFor, browserCardsOwed, browserCardsLate, artifactDeriveOpts } = require('./normalizers');
+const { createMessageManager, feedLive, feedPeerCard, rebuildHistory, seedHelperView, convertWithCards, browserCardsFor, browserCardsOwed, browserCardsLate, helperCardsLate, artifactDeriveOpts } = require('./normalizers');
 const { chipAsksOf } = require('./helper-ask.js'); // PURE (lane S1): the pending asks, per harness — the ONE function the chip and the wait watch read
 const { createWsHeartbeat, measurePageLife } = require('./server/ws-heartbeat');
 const { readOffLoop, ATTACH_ACK_MS } = require('./attach-read'); // lane resume-all-paced L3: every attach reads a codex history off the loop, acked while it waits
@@ -354,15 +354,21 @@ const _viewWaiters = createViewWaiters();
  *  history go at once (主开发 r15360): what waits for the disk holds the place, `own`, never the history itself. */
 function dropLateCards(ws, sid) { const o = ws._lateCards && ws._lateCards.get(sid); if (o) { o.mm = null; ws._lateCards.delete(sid); } }
 /** `placed`, `mark` (E8 unit 11): who is told where they stand, and the list of the window (src/view-list.js). Two windows of a page may share the id: the cards of the newer ask reach both, so
- *  the older one's list, another one, is let go, and that window draws itself anew at its next ask */
-function lateCardsTo(ws, sid, mm, conversationId, owed, placed = null, mark = null) {
+ *  the older one's list, another one, is let go, and that window draws itself anew at its next ask.
+ *  `viewed` (row B-512b): the conversation as its reader was made for it — THE HELPERS' CARDS THAT ARE STILL BEING READ come to the rows that say so by the same ops, and
+ *  the window's place here goes with the last of them */
+function lateCardsTo(ws, sid, mm, conversationId, owed, placed = null, mark = null, viewed = null) {
   const late = ws._lateCards || (ws._lateCards = new Map()), own = { mm, placed, mark }, was = late.get(sid);
   dropLateCards(ws, sid);
   if (was && was.placed && was.mark !== mark) was.placed(null);
-  if (!owed) return;
+  const reads = () => !!viewed && !!own.mm && (own.mm.cardsAwaited?.() || []).length > 0;
+  if (!owed && !reads()) return;
   late.set(sid, own);
+  let browser = !!owed;
+  const over = () => { if (!browser && !reads() && late.get(sid) === own) late.delete(sid); };
   mm.onOp((op) => ws.send(JSON.stringify({ type: 'msg', sessionId: sid, ...op })));
-  browserCardsLate(() => { const to = ws.readyState === 1 ? own.mm : null; if (late.get(sid) === own) late.delete(sid); return to; }, { conversationId }, owed, placed);
+  if (owed) browserCardsLate(() => { const to = ws.readyState === 1 ? own.mm : null; browser = false; over(); return to; }, { conversationId }, owed, placed);
+  if (reads()) helperCardsLate(viewed, () => (ws.readyState === 1 ? own.mm : null), over);
 }
 /** …and who is told where they stand: the list the window's mark names. Made HERE, so what waits for the disk holds three values, never the answer that drew the window (its reader, its history) */
 const intoList = (conv, mark, n) => (cards) => require('./transcript-service').lateInList(conv, mark, cards, n);
@@ -2672,7 +2678,7 @@ function registerWsHandler(wss, ctx) {
                 }, ATTACH_ACK_MS);
                 const asShort = SHORT.wants(session);   // this read may bring the newest part alone
                 try {
-                  try { const warm = harnessOf(session.backend || 'claude').store?.warmTranscript; if (warm) await warm(session.claudeSessionId || session.backendSessionId, session.cwd, { remote: !!session.host, session, attach: true, bulk: bulkRead, short: SHORT.wants(session) }); } catch {} // lane agy-harness-fixes: + the session (agy reads its account's transcript); attach: an ATTACH waits the live bound for agy's cards, never the history page's (the agy chain's cure)
+                  try { const warm = harnessOf(session.backend || 'claude').store?.warmTranscript; if (warm) await warm(session.claudeSessionId || session.backendSessionId, session.cwd, { remote: !!session.host, session, attach: true, bulk: bulkRead, short: SHORT.wants(session) }); } catch {} // lane agy-harness-fixes: + the session (agy reads its account's transcript); agy's cards are asked for there and nobody waits for them (row B-512b)
                   // lane resume-all-paced (L2): a store that can read its records OFF the loop does so first (codex: the parse in the
                   // transcript worker, the merge in slices — measured 380–880 ms of one sync hold per 120 MB rollout); raw() then reads it.
                   // L3: its turn in the hub's line — a person's window first, the first attach of a bulk resume's conversation after them
@@ -3087,6 +3093,7 @@ function registerWsHandler(wss, ctx) {
             if (look.held) require('./transcript-service').markNotLooked(sm);   // row B-0577: nor a history nobody looked at drawn as the whole of it
             const mm = createMessageManager(data.backend || 'claude', data.sessionId || 'view', { threadId: backendSessionId }); // the rendered conversation's id (codex ledger key)
             if (sm.fromStart === false) mm.recordsFromStart = false;   // as rebuildHistory says it for a live window: what a rewind took back may lie above these records
+            mm.cardsLate = true;   // …and a helper's card that is still being read comes to this window later (lateCardsTo, below)
             const viewStamp = sm._residentStart || null;
             { const home = require('./normalizers').browserCardsReady(); if (home) { await home; if (ws.readyState !== WS_OPEN) break; } }   // 主开发 r15273 (4): the browser record's first read — its cards are placed by time, so the view waits for them (bounded)
             const cardsOwed = browserCardsOwed();
@@ -3106,7 +3113,7 @@ function registerWsHandler(wss, ctx) {
               messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark || copyMark ? { residentMark: viewMark || copyMark } : {}), ...(STANDS.lineIn(sm.raw()) ? { copyStands: true } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
             if (ws.readyState === WS_OPEN && !sm.notLoaded) for (const [, s] of activeSessions) if (addressableId(s) === backendSessionId && (s.host || null) === (data.host || null)) BULK.replied(s);   // B-cd4b r1093, THE DOOR: View History replied the history of the live conversation it names (its own address: a pending fork carrying the id is not it)
             if (ws.readyState === WS_OPEN && !sm.notLoaded) require('./transcript-service').attachWalk({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen, stamp: viewStamp }).catch(() => { });   // its older part is read behind the answer, as a live attach's
-            lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed, viewMark ? intoList(backendSessionId, viewMark, drawn.out.n) : null, viewMark);   // …in the list its mark names too
+            lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed, viewMark ? intoList(backendSessionId, viewMark, drawn.out.n) : null, viewMark, sm._session || null);   // …in the list its mark names too
           } else {
             // Include sessionId so the requesting ChatView can correlate the
             // failure (otherwise it waits forever on a blank window)

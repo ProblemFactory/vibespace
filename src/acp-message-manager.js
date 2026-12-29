@@ -319,6 +319,8 @@ class AcpMessageManager extends MessageWindow {
     this._turnSubStarts = new Set();      // U2b: the toolCallIds of the invoke_subagent starts the stream showed in THIS turn
     this._stepErrorRun = null;            // B-f3d9 U3 (主开发 r10543 line 2 (a)): the error-step line still open to the next error step {id, promptId, n, turn} — `_processStepError`
     this._stepErrorsSeen = new Set();     // U3: `${sessionId}:${step}` of every error step drawn — one line per step
+    this.cardsLate = false;               // row B-512b: said by whoever draws this list and has a road by which a helper's card can come to it later (a live conversation, a View History window)
+    this._cardsAwaited = new Map();       // …the starts whose cards it waits for: toolCallId → what a later ask needs
     this._turnNo = 0;                     // U3's follow (主开发 r10779 R4): moved at every prompt_start, prompt_end and dead turn's end — an error-step line is joined only inside the turn it was opened in
   }
 
@@ -461,6 +463,7 @@ class AcpMessageManager extends MessageWindow {
       case 'step_error': return this._processStepError(record, emit);   // B-f3d9 U3 (主开发 r10543 line 2): W2's error step — one small dim line in its turn
       case 'message_end': return this._processMessageEnd(record, emit);   // B-f3d9 W3 (r9903): ONE reply bubble's end — that bubble alone completes
       case 'subagent': return this._processSubagent(record, emit);
+      case 'subagent_reading': return this._processReading(record, emit);   // row B-512b: the hub's own word behind a start's row, never journaled
       // `sub` = a SUBAGENT's own step (lane agy-subagent-cards): never the parent's card — its virtual session
       // sub-<subId> draws it (src/server/acp-subagents.js reads the same journal), so it falls to the default below
       case 'usage': return this._processUsage(record, emit);
@@ -969,15 +972,32 @@ class AcpMessageManager extends MessageWindow {
     const fields = { status: running ? 'pending' : bad ? 'error' : 'complete', toolName: 'Agent', toolStatus: running ? null : bad ? 'error' : 'ok', content: [block], taskInfo };
     const msgId = this.toolCards.get(toolCallId);
     const msg = msgId ? this.messageIndex.get(msgId) : null;
+    const awaited = this._cardsAwaited.delete(toolCallId);
+    if (!msg && awaited) return;   // its row left the list meanwhile (src/server/history-floor.js): never a card at the list's end; the next reading of that part draws it
     if (!msg) {
       const m = this._create({ role: 'tool', ...fields, toolCallId, collapseKind: null, backendMeta: { acpKind: 'other', title: 'invoke_subagent', acpStatus: running ? 'in_progress' : 'completed' } });
       this.toolCards.set(toolCallId, m.id);
       if (emit) this._emit({ op: 'create', message: m });
       return;
     }
+    if (awaited && msg.taskInfo && msg.taskInfo.subId === subId && JSON.stringify([msg.status, msg.content, msg.taskInfo]) === JSON.stringify([fields.status, fields.content, taskInfo])) return;   // read again, and it says what is drawn
+    if (awaited) Object.assign(fields, { cardReading: false, toolCallId });   // (the call's own id: a page of a stopped conversation has names of its own for its cards)
     Object.assign(msg, fields, { collapseKind: null });
     if (emit) this._emit({ op: 'edit', id: msg.id, fields: { ...fields, collapseKind: null } });
   }
+  /** A HELPER'S CARD THAT IS STILL BEING READ (row B-512b, 主开发 r19448: the history never waits for one): its start's row says so, and the card
+   *  that comes takes that very row (`_processSubagent`). `reading: false` = there is none, or it could not be read: the row stands as it is.
+   *  Only in a list that has a road by which the card can come (`cardsLate`): elsewhere nobody would take the word back. A row that has its
+   *  card already (a helper that works, read again) says nothing, and waits all the same. */
+  _processReading(rec, emit) {
+    const toolCallId = String(rec.toolCallId || ''), msg = this.messageIndex.get(this.toolCards.get(toolCallId));
+    if (rec.reading === false) { if (!this._cardsAwaited.delete(toolCallId) || !msg || !msg.cardReading) return; }
+    else { if (!msg || !this.cardsLate || !rec.start) return; this._cardsAwaited.set(toolCallId, rec.start); if (msg.taskInfo && msg.taskInfo.subId) return; }
+    msg.cardReading = rec.reading !== false;
+    if (emit) this._emit({ op: 'edit', id: msg.id, fields: { cardReading: msg.cardReading, toolCallId } });
+  }
+  /** the starts whose cards this list still waits for */
+  cardsAwaited() { return [...this._cardsAwaited.values()]; }
 
   // ── session/update variants ──
   _processUpdate(u, emit, replay) {

@@ -128,10 +128,15 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     // `sub` step to its virtual session, a card (a finished one's files into the Artifacts) then the normalizer; never into
     // the session buffer / the journal
     const routeLate = (recs) => {
-      for (const msg of Array.isArray(recs) ? recs : []) {
+      const list = Array.isArray(recs) ? recs : [], ended = (m) => m.kind === 'subagent' && !!m.status && m.status !== 'running';
+      // row B-512b: a helper that ran BEFORE this list was drawn, its card read behind it (`past`): what it wrote joins the conversation's rows as what stands above
+      // a list does (the rebuild's own fold and merge), never as a birth now: no card at the chat's end, nothing that opens by itself, no file counted twice
+      const past = list.filter((m) => m && m.past === true && ended(m)), drawn = session._normalizer;
+      if (past.length) { try { require('../artifact-registry.js').learnAbove(session, { rows: {}, asks: past }, () => session._normalizer === drawn).catch((e) => console.warn('[acp] what an earlier helper wrote was not learned:', (e && e.code) || 'an error')); } catch (e) { console.warn('[acp] what an earlier helper wrote was not learned:', (e && e.code) || 'an error'); } }
+      for (const msg of list) {
         try {
           if (msg.kind === 'sub') { require('../acp-subagents.js').feed(session, id, msg, broadcastToSession); continue; }
-          if (msg.kind === 'subagent' && msg.status && msg.status !== 'running') { try { require('../artifact-registry.js').observe(session, msg); } catch (e) { console.warn('[acp] subagent artifacts failed:', e.message); } }
+          if (ended(msg) && msg.past !== true) { try { require('../artifact-registry.js').observe(session, msg); } catch (e) { console.warn('[acp] subagent artifacts failed:', e.message); } }
           feedLive(session, msg);
         } catch (e) { console.error(`[acp] late record handling failed (${msg && msg.kind}): ${e.message}`); }
       }
@@ -141,7 +146,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     const compactionSaid = (() => { try { return require('../../harnesses').get(session.backend || '').compactionSaid; } catch { return null; } })();   // row B-c19d: how its program says that a compaction ended, or null
     session._ringHeadKept = keepHead;   // 主开发 r15075: the chat ring's trim (src/chat-ring.js trimRing — a send, a permission answer) only appends to this ring; its one bound is the trim below, which hands its cut to the head
     if (keepHead) HEAD.noteLife(session, id);   // the restart seam (主开发 r14919): this hub life's identity read starts at the first attach (off the loop)
-    session._acpLate = routeLate; // B-299b A1 r2: the warm's cards that land after the attach drew its history (agy-backfill warmCards)
+    session._acpLate = routeLate; // B-299b A1 r2: the cards that land after the attach drew its history (agy-backfill lateCards, asked by normalizers helperCardsLate)
     ptyProcess.onData((output) => {
       if (!inRing(session)) session.buffer += output;
       // the ring keeps the last 800 000 bytes FROM A WHOLE LINE (lane agy-harness-fixes): a cut mid-line left a corrupt

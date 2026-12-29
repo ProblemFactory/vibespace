@@ -72,7 +72,7 @@ const turnsText = (conv, from, to) => { let t = ''; for (let k = from; k < to; k
 const ringOf = (text) => (text.length > WRAPPER_RING ? text.slice(text.indexOf('\n', text.length - WRAPPER_RING) + 1) : text);
 const sessionOf = (conv, buffer = '') => ({ backend: 'antigravity', backendSessionId: conv, mode: 'chat', host: 'local', _accountId: null, buffer });
 const wordsOf = (m) => (m.content || []).map((b) => b.text || '').join('');
-const draw = (raw) => { const mm = new AcpMessageManager('hub-1'); mm.convertHistory(raw); return mm; };
+const draw = (raw, { cardsLate = false } = {}) => { const mm = new AcpMessageManager('hub-1'); mm.cardsLate = cardsLate; mm.convertHistory(raw); return mm; };
 /** what of a conversation is drawn: its first and last turn, how many between them nowhere, whether each stands once and in order, each answer once */
 const reach = (mm, last) => {
   const q = mm.messages.filter((m) => m.role === 'user').map((m) => Number((/^question (\d+)$/.exec(wordsOf(m)) || [])[1])).filter(Number.isFinite);
@@ -192,10 +192,16 @@ const lifeOf = (conv, sid, dir, { buffer = '', writer = syncWriter(), log = () =
 const readerOf = ({ s, sid, dir }, { B = BF, store = H.store, ringOnly = false } = {}) => new B.AgySessionMessages(s, sid, { buffersDir: dir, ringOnly, ...HD.readerWords(store, s, sid, { buffersDir: dir, ringOnly }) });   // as the hub's wiring builds it
 /** a SHOWN attach's read: the warm, the whole reader off the loop, then the rebuild's turn */
 const readWhole = async (life, { B = BF, store = H.store } = {}) => {
-  await B.warmHistory(life.s.backendSessionId, { session: life.s }); await B.warmCards(life.s, { viewWaitMs: 10000 });
+  await B.warmHistory(life.s.backendSessionId, { session: life.s }); await B.warmCards(life.s);
   const sm = readerOf(life, { B, store });
   if (typeof sm.rawAsync === 'function') await sm.rawAsync();
-  return { sm, mm: draw(sm.raw()) };
+  return { sm, mm: await cardsBehind(life.s, draw(sm.raw(), { cardsLate: true }), B) };
+};
+/** …and the helpers' cards that this read asked for itself: it does not wait for them (row B-512b), they come to the drawn list */
+const cardsBehind = async (s, mm, B) => {
+  B.lateCards(s, { awaited: () => mm.cardsAwaited(), route: (recs) => { for (const r of recs) mm.processLive(r); } });
+  for (let k = 0; k < 2000 && mm.cardsAwaited().length; k++) await new Promise((r) => setTimeout(r, 5));
+  return mm;
 };
 const stop = () => HD.handAtStop({ log() { }, budgetMs: 60000 });
 const headOf = (dir, sid) => { try { return fs.readFileSync(path.join(dir, `${sid}.head`), 'utf8'); } catch { return ''; } };
@@ -282,7 +288,7 @@ const helperSteps = (s) => ((s.subagentBuffers && s.subagentBuffers.get(SUB)) ||
     const L = lifeOf(P, id, d, { buffer: textOf([says(P, 90, 'much later')]) }), g = await readWhole(L, { B }); HD.endLife(L.s);
     return { cards: g.mm.messages.filter((m) => m.taskInfo && m.taskInfo.subId).map((m) => m.taskInfo.status).join(), later: g.mm.messages.some((m) => wordsOf(m).includes('much later')), lines: g.mm.messages.filter((m) => wordsOf(m).includes('started 1 subagent')).length };
   };
-  const seen = await starts('starts'), blind = await starts('starts-red', bfCopy('try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }', '', 'blind'));
+  const seen = await starts('starts'), blind = await starts('starts-red', bfCopy('try { askUnseen(this._session, this._all); } catch { /* the cards kept so far */ }', '', 'blind'));
   ok(seen.cards === 'completed' && seen.later && blind.cards === '' && blind.later, `a helper's start whose row stands in the head, with no card of its own, is asked of the store at the whole read (${seen.cards}); RED (the ring's warm alone): no card`, { seen, blind });
   // …and by an older wrapper's LINE alone (it wrote no row for such a start): said twice in the head, drawn once, the card right after it
   const older = fs.readFileSync(path.join(FIX, 'journal-before-cards.jsonl'), 'utf8').split('\n').filter((l) => !l.includes('"toolCallId"')).flatMap((l) => (l.includes('"noticeKind":"subagents"') ? [l, l] : [l])).join('\n');
@@ -328,7 +334,7 @@ console.log('— ④ a crash: the head and the next ring do not meet');
   // THE LOOP (主开发 r15469 (e)): each pass over the joined records in a turn of its own, and of a hole its own steps alone are drawn
   const turnsOf = async (tag, B = BF) => {
     const d = dirOf(tag), id = `sess-${tag}`; fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d, `${id}.head`));
-    const L = lifeOf(CONV3, id, d, { buffer: ring }); await B.warmHistory(CONV3, { session: L.s }); await B.warmCards(L.s, { viewWaitMs: 10000 });
+    const L = lifeOf(CONV3, id, d, { buffer: ring }); await B.warmHistory(CONV3, { session: L.s }); await B.warmCards(L.s);
     const real = { conversationRecords: AS.conversationRecords, historySplice: AS.historySplice, unlinkedSpawns: AS.unlinkedSpawns }, met = []; let turn = 0, on = true, handed = 0;
     const tick = () => { turn++; if (on) setImmediate(tick); }; setImmediate(tick);
     for (const k of Object.keys(real)) AS[k] = (...a) => { if (k === 'conversationRecords') handed += a[0].length; met.push(turn); return real[k](...a); };

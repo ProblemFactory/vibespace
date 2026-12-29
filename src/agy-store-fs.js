@@ -134,10 +134,23 @@ function storeReader(home, { log = () => { }, onError = () => { } } = {}) {
 // worker (the device agent's bundle: its own loop, as the release read it there). Each answer carries its SIGNAL — the parent's
 // subagents listing + the sub id the ask named — and `clean` (no read failed); an ask naming the signal its «not found» was
 // answered on is answered «not found» without reading the store.
+// WHAT THE ASKS SHARE IS READ ONCE A BATCH (row B-512b, 主开发 r19448): the parent's messages, its folder of helpers and its own
+// transcript were read again for EACH helper, so the time went up by both numbers at once. A read that failed counts against every
+// ask that uses it.
 /** [{parentId, toolCallId, step, subId, notFoundOn}] → [{toolCallId, snap | null, sig, clean | skipped}] */
 function snapshotsOf({ home, asks = [], now = Date.now() } = {}) {
   let failed = 0;
-  const read = storeReader(home, { onError: () => { failed++; } });
+  const store = storeReader(home, { onError: () => { failed++; } }), kept = new Map();
+  const once = (what, rel, make) => {
+    const of = kept.get(what) || kept.set(what, new Map()).get(what), was = of.get(rel);
+    if (was) { failed += was.failed; return was.got; }
+    const before = failed, got = make();
+    of.set(rel, { got, failed: failed - before });
+    return got;
+  };
+  const shared = new Set(asks.flatMap((a) => { const pp = AS.storePaths(a.parentId); return pp ? [pp.transcript] : []; }));   // (a helper's own transcript is one ask's alone: it is not held for the others)
+  const read = { ...store, rows: (rel, of) => once(of, rel, () => store.rows(rel, of)), listing: (rel) => once('listing', rel, () => store.listing(rel)),
+    allLines: (rel, max) => (shared.has(rel) && max === undefined ? once('lines', rel, () => store.allLines(rel)) : store.allLines(rel, max)) };
   return asks.map((a) => {
     failed = 0;
     try {

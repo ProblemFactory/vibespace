@@ -3839,7 +3839,7 @@ class ChatView {
     try {
       const page = await this._fetchMessagePage(offset, limit, { byItself, quietRefusal });
       if (rest) await new Promise((r) => setTimeout(r, rest));
-      for (const [id, fields, to] of said) { const m = page.messages.find((x) => x.id === id); if (!m) continue; if (to) m.id = to; else if (!fields.movedOn && !fields.farResult) Object.assign(m, fields); }   // (those two are of a card the list has not)
+      for (const [id, fields, to] of said) { const m = page.messages.find((x) => x.id === id) || (fields && fields.cardReading === false ? page.messages.find((x) => x.toolCallId === fields.toolCallId) : null); if (!m) continue; if (to) m.id = to; else if (!fields.movedOn && !fields.farResult) Object.assign(m, fields); }   // (those two are of a card the list has not)
       // row B-f955: letters that came for a card of this stretch while it was on its way were dropped (it stood in no list here), and the hub takes them for given: asked for once, behind the drawing
       if (!this._readOnly && page.messages.some((m) => m.status === 'streaming')) setTimeout(() => this._askLetters(), 0);
       return page;
@@ -7038,7 +7038,8 @@ class ChatView {
   _onEditMessage(id, fields) {
     for (const met of this._gapOut || []) met(id, fields);   // 主开发 r16007: EVERY edit is told to a page on its way, also where the card stands in this window: a jump's page brings its own copy of it (chat-view-seek.js _editsMeanwhile)
     // Update stored message
-    const msgIdx = this._messages.findIndex(m => m.id === id);
+    let msgIdx = this._messages.findIndex(m => m.id === id);
+    if (msgIdx < 0 && fields.cardReading === false && (msgIdx = this._messages.findIndex((m) => m.role === 'tool' && m.toolCallId === fields.toolCallId)) >= 0) id = this._messages[msgIdx].id;   // row B-512b: an older page of a stopped conversation names its cards by itself: a helper's card finds its start's row there by the call
     if (msgIdx < 0) { this._editGapCard?.(id, fields); return; }   // 主开发 r10571 (d): a card drawn on an OLDER page (src/lib/chat-view-seek.js)
     const msg = this._messages[msgIdx];
     // the settle chip's deadline on THIS browser's clock (lane claude-steer-inject r6, the hub-clock law): the hub says `until`
@@ -7082,6 +7083,16 @@ class ChatView {
     if ('exitCard' in fields && !fields.status) {
       const el = this._elements.get(id);
       if (el && msg.role === 'tool') { const newEl = this._renderers.renderToolMsg(msg); if (newEl) this._swapMessageEl(el, newEl, id); }
+      return;
+    }
+
+    // row B-512b: the row of a start whose helper's card was still being read: here is the card, or the word that there is none. The rows of the last
+    // screen may all change within seconds of an opening, so the reader who went up is held in place. (A helper that still works has no end for a
+    // status: the redraw below never looks at one)
+    if ('cardReading' in fields) {
+      const el = this._elements.get(id), newEl = el && msg.role === 'tool' ? this._renderers.renderToolMsg(msg) : null, put = () => this._swapMessageEl(el, newEl, id);
+      if (newEl && this._pinned) { put(); this._scrollToBottom(); } else if (newEl) this._withViewportAnchor(put);
+      if (fields.taskInfo) this._statusBar.updateTask(fields.taskInfo, msg.toolCallId, msg.content);
       return;
     }
 

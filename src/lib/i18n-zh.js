@@ -14184,6 +14184,7 @@ export default {
   "It stopped before it answered": "它在答复前停止了",
   "Last progress": "最后进展",
   "Files it wrote": "它写的文件",
+  "The card of this subagent is still being read": "这个子 agent 的卡片还在读取",
   "This harness shows no subagent details": "这个 harness 不显示子 agent 的细节",
   "Context used last turn: {used} tokens. The model's context window is unknown (it is not in this harness's window table), so no percentage is shown.": "上一轮使用的上下文：{used} tokens。这个模型的上下文窗口未知（不在该 harness的窗口表里），所以不显示百分比。",
   "window unknown": "窗口未知",

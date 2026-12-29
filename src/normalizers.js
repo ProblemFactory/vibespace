@@ -353,6 +353,20 @@ function browserCardsLate(who, q, owed, placed = null) {
     placed(floatCount(mm) ? null : said);
   }).catch((e) => console.warn('[normalizer] late browser session cards not placed:', (e && e.code) || 'an error'));
 }
+/** THE HELPERS' CARDS THAT ARE STILL BEING READ (row B-512b, 主开发 r19448): a history is drawn and sent without waiting for them, each start's
+ *  row says «being read» (the normalizer's `cardsLate`, said before the records are converted), and here the harness's store is asked to
+ *  give each card to that row as it comes (its descriptor's `lateCards`; a store without one draws no such row). `who()` = the list, null
+ *  when nobody shows it any more: asked, never handed over, as the browser's cards are. A live conversation takes them by its own late
+ *  road where it has one (`_acpLate`: a helper's steps and the files it wrote with them); one with none, and a View History window, by
+ *  this list's own ops; `told` = after each time some were given. → is anything awaited? */
+function helperCardsLate(session, who, told = null) {
+  try {
+    const give = harnessReg.harnessOf(session.backend || 'claude').store?.lateCards;
+    if (typeof give !== 'function' || !who()) return false;
+    const route = typeof session._acpLate === 'function' ? session._acpLate : (recs) => { for (const r of recs) if (session._normalizer) feedLive(session, r); else who()?.processLive(r); if (told) told(); };
+    return give(session, { awaited: () => who()?.cardsAwaited?.() || null, route }) === true;
+  } catch (e) { console.warn('[normalizer] the helpers\' cards still being read were not asked for:', (e && e.code) || 'an error'); return false; }
+}
 // lane browser-propose step 3: the conversation's PROPOSAL cards (the keeper's claim records carrying a proposal, as
 // SW.proposalCardBlock blocks) — the SAME seam: a rebuild and a view-only history place them by time with the session cards
 let proposalCardSource = null;
@@ -1010,6 +1024,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   const carriedCost = typeof session._normalizer?.costState === 'function' ? session._normalizer.costState() : null;
   const mm = createMessageManager(session.backend || 'claude', sessionId, { threadId: session.backendSessionId || session.claudeSessionId || null }); // the rendered conversation's id = the codex ledger-key DEFAULT (file-tagged records key by their own file; wrapper_meta re-points it; null before a fresh thread is adopted)
   mm.recordsFromStart = fromStart === true; // B-437e files tier (r1247): the caller's word that `records` reach the transcript's start
+  mm.cardsLate = true;   // row B-512b: a helper's card that is still being read comes to this list later (helperCardsLate, below)
   session._residentStart = require('./session-store').residentStartOf(records);   // E1 (主开发 r7081 (1), ONE line): the load's stamp, re-taken at every rebuild
   { const read = !notLoaded && !session.host && mm.constructor.CARD_UUID === true && session._residentStart ? require('./session-store').recordStartsOf(records) : null; if (read) mm._load = { at: read.at, byte: null, cards: new Map(), end: read.end }; }   // 主开发 r18268: where each card's record begins, while it is converted
   session._historyFloor = null;   // …and a floor ends where its list does (src/server/history-floor.js)
@@ -1079,6 +1094,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       if (typeof mm.sealPendingAsks === 'function') { try { mm.sealPendingAsks(); } catch { } }
       if (session._normalizer === mm) { seedHelperViews(session); notifyAsks(session); }
       browserCardsLate(() => (session._normalizer === mm ? mm : null), { session }, cardsOwed);
+      { const drawn = session._normEpoch; helperCardsLate(session, () => (session._normEpoch === drawn ? session._normalizer : null)); }
     } finally {
       if (mm._load) mm._load.at = null;   // converted: the table of the records goes, the cards' stays till their lines are known (src/server/card-lines.js loadLines)
       // Even a FAILED rebuild must not lose the records held meanwhile
@@ -1096,7 +1112,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
 }
 
 module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, redrawAsk, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
-  setBrowserCardSource, browserCardsReady, browserCardsOwed, browserCardsLate, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard,
+  setBrowserCardSource, browserCardsReady, browserCardsOwed, browserCardsLate, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard, helperCardsLate,
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource, setClearedSource,
   drawDues, keptAside, placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
   setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };

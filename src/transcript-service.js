@@ -1116,6 +1116,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (on) return on.moved ? { matches: [], total: 0, refused: 'resident-moved' } : { matches: on.mm.search(q), total: on.mm.total };
     const r = norm(ref), viaDev = await tryDevice(r, 'searchIndexed', { q });
     if (viaDev) return viaDev;
+    // row B-512b: this answer comes once, so it is the one that waits for what is read beside a history (a helper's card and its answer), bounded; a loaded live conversation's list has them, or is given them
+    if (!r.host && !loadedNow(r)) { try { await harnessOf(r.backend || 'claude').store?.cardsForOnce?.(r.sessionId, { session: liveSession(r) || null }); } catch { } }
     const v = await listFor(ref, r, { rs, sid }), { mm } = v;
     if (v.moved) return { matches: [], total: 0, refused: 'resident-moved' };
     return { matches: await (readHere(v) ? mm.searchSliced(q) : mm.search(q)), total: mm.total, ...floorSaid(r, v), ...saidOf(v) };
