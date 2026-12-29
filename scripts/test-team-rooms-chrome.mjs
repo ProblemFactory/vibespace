@@ -53,7 +53,7 @@ execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 const STUB = path.join(stubDir, 'claude'), STARTS = path.join(stubDir, 'starts.log'); fs.writeFileSync(STARTS, ''); fs.writeFileSync(STUB, teamStandIn({ dir: stubDir, sid: fixtureSid('0').slice(0, -12) }), { mode: 0o755 });
 const starts = () => fs.readFileSync(STARTS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
-const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VIBESPACE_TEAMS_OPEN: '1' } });   // (teams are not open yet: src/team-record.js)
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,960', `--user-data-dir=${profile}`, 'about:blank'], { env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome }, polls: 40, everyMs: 250 });
 let cleaned = false; const cleanup = () => { if (cleaned) return; cleaned = true; try { chrome.kill('SIGKILL'); } catch { } }; process.on('exit', cleanup);   // (the hub and everything it started end with hub-boot's own end)
 const pend = new Map(), pageErrors = [];
