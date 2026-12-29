@@ -30,6 +30,7 @@ class OpencodeTwoError extends Error { constructor(message, { code = 'opencode' 
 function talk({ command, env, cwd = null, spawnImpl = spawn, ms }, play) {
   return new Promise((done, fail) => {
     let c; try { c = spawnImpl(command, ['acp'], { env, cwd: cwd || undefined, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); } catch (e) { fail(new OpencodeTwoError(`opencode acp did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })); return; }
+    if (c.stdin) c.stdin.on('error', () => { });   // (it may be gone before we have written)
     const waits = new Map(); let next = 1, buf = '', over = false, last = null;
     const end = (f, v) => { if (over) return; over = true; clearTimeout(t); for (const w of waits.values()) w.no(new OpencodeTwoError('opencode acp ended', { code: 'ended' })); waits.clear(); try { c.stdin.end(); } catch { } last = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 2000); if (last.unref) last.unref(); f(v); };
     const t = setTimeout(() => end(fail, new OpencodeTwoError(`opencode did not answer within ${Math.round(ms / 1000)} s`, { code: 'timeout' })), ms);
@@ -37,7 +38,6 @@ function talk({ command, env, cwd = null, spawnImpl = spawn, ms }, play) {
     const ask = (method, params) => new Promise((yes, no) => { const id = next++; waits.set(id, { yes, no, method }); put({ id, method, params }); });
     c.on('error', (e) => end(fail, new OpencodeTwoError(`opencode acp did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })));
     c.on('close', (code) => { clearTimeout(last); end(fail, new OpencodeTwoError(`opencode acp ended before it had answered (${code == null ? 'a signal' : `code ${code}`})`, { code: 'ended' })); });
-    c.stdin.on('error', () => { });
     c.stdout.setEncoding('utf8');
     c.stdout.on('data', (x) => {
       buf += x; if (buf.length > LINE_MAX) { end(fail, new OpencodeTwoError('an answer of opencode is too long', { code: 'too-long' })); return; }
@@ -111,8 +111,8 @@ function exportToAcpRecords(data) {
     else if (m.type === 'compaction') { if (m.status === 'completed') push({ ts: isoOf(at), kind: 'notice', level: 'info', noticeKind: 'compaction', text: `Context compacted${m.reason === 'auto' ? ' (automatic)' : ''}` }); }
     else if (m.type === 'model-switched') config(at, modelOf(m.model), '');
     else if (m.type === 'agent-switched') config(at, '', str(m.agent));
-    else if (m.type === 'shell') {
-      const over = m.status !== 'running', bad = over && (m.status !== 'exited' || (Number.isFinite(m.exit) && m.exit !== 0)), said = str(obj(m.output).output);
+    else if (str(m.shellID)) {   // a command that the person ran there
+      const { exit: rc } = m, over = m.status !== 'running', bad = over && (m.status !== 'exited' || (Number.isFinite(rc) && rc !== 0)), said = str(obj(m.output).output);
       update(at, { sessionUpdate: 'tool_call', toolCallId: id, title: str(m.command), kind: 'execute', status: 'in_progress', rawInput: { tool: 'bash', command: str(m.command) } });
       if (over) update(obj(m.time).completed || at, { sessionUpdate: 'tool_call_update', toolCallId: id, status: bad ? 'failed' : 'completed', content: said ? [{ type: 'content', content: { type: 'text', text: said } }] : [] });
     }

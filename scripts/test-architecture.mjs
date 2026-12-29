@@ -9022,7 +9022,7 @@ await section(async () => {
   // lines, by scripts/test-agentd-stdin-held.mjs §3's rule), held by the device's holder (STDIN.hold, src/agentd/stdin-held.js: one hold a
   // site) or by a listener of its own; a file with no row, a count above its row, a hold or a listener gone, or a row the bundle no longer
   // carries is red. REDS (planted, in memory): one more write in src/desktop-mic.js; a new input with a write
-  const STDIN107 = { 'src/agentd/agentd.js': [3, 'hold'], 'src/agentd/stream-mac.js': [2, 'own'], 'src/agentd/stream-screen.js': [1, 'own'], 'src/agentd/stream-window-source.js': [2, 'own'], 'src/codex-thread-read.js': [2, 'own'], 'src/desktop-display.js': [3, 'own'], 'src/desktop-mic.js': [4, 'own'], 'src/desktop-sound.js': [2, 'own'], 'src/input-inject.js': [1, 'own'], 'src/machine-probes.js': [2, 'own'] };
+  const STDIN107 = { 'src/agentd/agentd.js': [3, 'hold'], 'src/agentd/stream-mac.js': [2, 'own'], 'src/agentd/stream-screen.js': [1, 'own'], 'src/agentd/stream-window-source.js': [2, 'own'], 'src/codex-thread-read.js': [2, 'own'], 'src/opencode-two.js': [2, 'own'], 'src/desktop-display.js': [3, 'own'], 'src/desktop-mic.js': [4, 'own'], 'src/desktop-sound.js': [2, 'own'], 'src/input-inject.js': [1, 'own'], 'src/machine-probes.js': [2, 'own'] };
   const stdinCensus107 = (texts) => {
     const out = [];
     for (const [f, t] of texts) {

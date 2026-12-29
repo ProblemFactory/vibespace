@@ -36,7 +36,6 @@ export const hubFile = (f) => !/^(src\/agentd\/|data\/bin\/|src\/lib\/)/.test(f)
 const LINK = 'only while a machine\'s device link is down — KEPT: an ssh road on the shared master, not moved (主开发 r1351 (b))';
 /** [file, cmd (the first argument as the scan writes it), kind, count, what fires it] — the hub's ASYNC direct starts */
 export const ROWS = Object.freeze([
-  ['src/opencode-two.js', 'command', 'not-hub', 2, 'OpenCode 2 asked for its conversations (主开发 r19496): in the hub\'s own child, which its starter begins (src/server/opencode-two-child.js), or in the device agent'],
   ['src/opencode-serve.js', 'cmd', 'not-hub', 1, 'versionLineThere (主开发 r19496): the program asked its version before the background service starts — the device agent\'s road; the hub hands its own look, through its starter (src/server/cli-env.js versionOf, src/server/program-version.js)'],
   ['src/machine-probes.js', 'bin', 'not-hub', 1, 'the command-sandbox check (lane lg-providers, 主开发 r5751: nestedProcFact\'s two bounded unshare steps) — the device agent\'s road; the hub hands its starter at its load (server.js useStarter), so the hub\'s own check rides it and never starts from here'],
   ['src/agy-discover.js', 'bin', 'not-hub', 1, 'runIndexChild, the device agent\'s road — the hub hands its starter at its load (src/routes/sessions.js, B-323e\'s remainder, lane bl-chat-b): the sessions list\'s agy poll never starts from the hub'],

@@ -539,7 +539,6 @@ export const COPIES = Object.freeze([
   ['src/desktop-display.js', 'const e = { ...(env || process.env) };', 'default', 1, "x11Env's base: server.js hands agentEnv(), agentd daemonEnv"],
   ['src/desktop-display.js', "spawnDetached(binPath || 'xpra'", 'default', 1, 'xpra: its callers hand x11Env(agentEnv) — process.env only when none'],
   ['src/mounts.js', 'return { ...process.env, MC_HOST_vsshare:', 'probe', 1, PROBE + ' (mc one-shots)'],
-  ['src/opencode-two.js', 'command', 'upstream', 2, 'OpenCode 2 asked for its conversations (主开发 r19496): `opencode acp` and `opencode session export`, each bounded and ended by its handle; the env its owner hands it: on the hub that of the starter\'s child (src/server/opencode-two-child.js), on a paired machine the agent\'s'],
   ['src/opencode-serve.js', 'env = () => ({ ...process.env })', 'default', 1, 'the module default; server.js hands agentEnv() (src/server/cli-env.js)'],
   ['src/server/plugin-loader.js', 'agentEnv = () => ({ ...process.env })', 'default', 1, 'the module default; server.js hands agentEnv()'],
   ['src/server/vault-run-door.js', 'agentEnv = () => ({ ...process.env })', 'default', 1, 'the module default (lane vault-run-door); src/server/mounts-plugins-wiring.js hands agentEnv() — the run child gets a sanitized env, never the hub\'s; this is the test / fallback shape'],
