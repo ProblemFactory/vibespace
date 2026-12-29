@@ -964,7 +964,8 @@ function create(deps = {}) {
   // lane channel-row-notices: WHICH permissions are left (names, bounded) — the row names their feature families
   const pendingScopesOf = (xs) => [...new Set((Array.isArray(xs) ? xs : []).filter((x) => typeof x === 'string' && x && x.length <= 200))].slice(0, 1000);
   const refusedScopesOf = (xs) => [...new Set((Array.isArray(xs) ? xs : []).filter((x) => typeof x === 'string' && x && x.length <= 200))].slice(0, OPTIONAL_SCOPES_MAX);
-  function tokensFor(rec) {
+  /** `by`: the live entry whose adapter holds this door (`ensureLive`); none for a person's own act */
+  function tokensFor(rec, by = null) {
     const read = () => {
       const a = rec.auth || {};
       if (!a.tokenEnc) return { token: null, why: 'never-authenticated' };
@@ -1019,11 +1020,12 @@ function create(deps = {}) {
         const offered = identityOf(token);
         const consent = meta.consent || null;
         const sealedNow = () => (rec.auth || {}).tokenEnc || null, was = sealedNow(), held = consent ? null : read().token;   // what the record holds as this write is asked for: below, the key file is waited for
+        const lives = () => !by || live.get(rec.id) === by();   // what is owed lives in the adapter that asked: switched off, removed or made anew meanwhile, it is owed by nobody, and no word is made that nobody would end
         // a person's own sign-in is sealed at once; what a clock renews (and what a vendor's refusal is stamped with) asks the key file beside the loop, for a time (主开发
         // r18989). Where the file does not say, the adapter goes on with it in memory and writes it again at its next request: owed, and said once by name
         let enc = null;
         if (consent) enc = box.enc(JSON.stringify(token));
-        else try { enc = await box.encBeside(JSON.stringify(token)); } catch (e) { if (!(e && e.reason === VAULT_LOCKED_CODE) && sealedNow() === was && adapterRecords().adapters.includes(rec) && renews(token, held)) speakUnsaved(rec, e, { unsealed: true }); throw e; }
+        else try { enc = await box.encBeside(JSON.stringify(token)); } catch (e) { if (!(e && e.reason === VAULT_LOCKED_CODE) && sealedNow() === was && adapterRecords().adapters.includes(rec) && lives() && renews(token, held)) speakUnsaved(rec, e, { unsealed: true }); throw e; }
         const supersedes = meta.supersedes === undefined ? undefined : String(meta.supersedes || '');
         let verdict = { written: true };
         try {
@@ -1072,7 +1074,8 @@ function create(deps = {}) {
         if (verdict.nameless) throw new ChannelError('forbidden', namelessSentence(rec.label || rec.id, 'the sign-in named no account'), { retryable: false, detail: { nameless: true } });
         if (verdict.cancelled) throw new ChannelError('auth-expired', cancelledSentence(rec.label || rec.id, verdict.cancelled, verdict.held), { retryable: false, detail: { cancelled: verdict.cancelled } });
         if (verdict.unopened) throw new Error('the sign-in that is stored does not open now, so what it was renewed to is not written over it');
-        if (verdict.written) retractUnsaved(rec, consent && rec.unsavedItem && rec.unsavedItem.unsealed ? 'signed in anew' : null);
+        const owed = !!rec.unsavedItem && !!rec.unsavedItem.unsealed;
+        if (verdict.written && (consent || !owed || renews(token, held))) retractUnsaved(rec, consent && owed ? 'signed in anew' : null);   // (a refusal noted on the sign-in that is held is no renewal: it saves nothing that is owed)
         if (verdict.learned) log.log(`[channels] ${rec.id}: the sign-in names the organisation ${verdict.learned} the account's identity did not — the same account; its identity learned it`);
         return verdict;
       },
@@ -1154,7 +1157,7 @@ function create(deps = {}) {
       // `pace` (lane R5): the adapter AWAITS it before every request it sends
       // (drain rule 18's bucket, the SAME one the pass's `wait` reads) and
       // then meters it — the per-second shape is enforced call by call.
-      const adapterDeps = { fetch: fetchFn, log, tokens: tokensFor(rec), state: stateFor(rec), people: { read: () => store.peopleRead(rec.id), write: (m) => peopleWriteOf(rec, m, () => e), held: () => !!(store.peopleHeld && store.peopleHeld(rec.id)), onLift: (fn) => { const off = store.onPeopleLift ? store.onPeopleLift(rec.id, (m) => (peopleJudged(rec) ? undefined : fn(m))) : () => { }; const l = liftOffs.get(rec.id) || []; l.push(off); liftOffs.set(rec.id, l); return off; } }, oauth: flows, consent: consentDepsOf(rec.kind), onAuthDone: (adapterId, r) => onAuthDone(adapterId, r), deliver, liveSessions, credentialKey: rec.credentialKey || null, meter: (units) => { const x = live.get(rec.id) || paceCarry.get(rec.id); if (x) charge(x, units); }, pace: (units) => paceWait(rec.id, units, rec), named: (convId) => { const en = store.index.entry(rec.id, String(convId), { create: false }); if (en) return en.named === true; const cd = coldOf(); return !!(cd && cd.namedCold(rec, String(convId))); },   /* B-f37d C3 (a): a hot row answers by its own mark; only a key with none asks the archive */ held: (convId) => !!store.index.entry(rec.id, String(convId), { create: false }),   /* B-2f6c: the row exists (a lost cursor reads it once) */
+      const adapterDeps = { fetch: fetchFn, log, tokens: tokensFor(rec, () => e), state: stateFor(rec), people: { read: () => store.peopleRead(rec.id), write: (m) => peopleWriteOf(rec, m, () => e), held: () => !!(store.peopleHeld && store.peopleHeld(rec.id)), onLift: (fn) => { const off = store.onPeopleLift ? store.onPeopleLift(rec.id, (m) => (peopleJudged(rec) ? undefined : fn(m))) : () => { }; const l = liftOffs.get(rec.id) || []; l.push(off); liftOffs.set(rec.id, l); return off; } }, oauth: flows, consent: consentDepsOf(rec.kind), onAuthDone: (adapterId, r) => onAuthDone(adapterId, r), deliver, liveSessions, credentialKey: rec.credentialKey || null, meter: (units) => { const x = live.get(rec.id) || paceCarry.get(rec.id); if (x) charge(x, units); }, pace: (units) => paceWait(rec.id, units, rec), named: (convId) => { const en = store.index.entry(rec.id, String(convId), { create: false }); if (en) return en.named === true; const cd = coldOf(); return !!(cd && cd.namedCold(rec, String(convId))); },   /* B-f37d C3 (a): a hot row answers by its own mark; only a key with none asks the archive */ held: (convId) => !!store.index.entry(rec.id, String(convId), { create: false }),   /* B-2f6c: the row exists (a lost cursor reads it once) */
         // lane webhook-l1-server: the account's OWN data directory (data/channels/<id>/), the channels secret-box, a stored
         // record by its vendor id, an instance setting — handed to every adapter, read by the ones that need them
         ownDir: path.join(dataDir, 'channels', String(rec.id)), secrets: { seal: (v) => box.enc(v), sealBeside: (v) => box.encBeside(v), open: (v) => box.dec(v) }, findRecord: async (convId, vendorId) => { const r = await savedMessage(rec.id, String(convId), vendorId); if (r.unread) throw Object.assign(new Error(`the saved messages could not be read just now (${r.unread})`), { code: 'saved-messages-unread' }); return r.record; }, setting: (key) => { try { return serverSetting(key); } catch { return undefined; } },
@@ -6981,11 +6984,11 @@ function create(deps = {}) {
     if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); censusBuilding.delete(id); censusRestarts.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
     if (why === 'removed') { firstKept.heads.delete(id); rowKept.by.delete(id); }   // 主开发 r7461 (lane bl-ci's r7458 table, rows 4 and 5): the first screen's kept heads and the per-account sums of a removed account go too — read over live accounts only, never kept
     if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);   // 2.369.429 (主开发 r7449 (B)): a removed account's kept sets go with its other per-account maps (since B-f37d A3 its removal touches the index by key, never the whole map)
-    const e = live.get(id);
+    const e = live.get(id), owes = (e && e.record) || adapterRecords().adapters.find((x) => x && x.id === id);
+    if (owes && owes.unsavedItem && owes.unsavedItem.unsealed) retractUnsaved(owes, why);   // a renewed sign-in that is owed lives in this adapter alone, and goes with it
     if (!e) return;
     disarmPush(e, why);
     live.delete(id);
-    if (e.record && e.record.unsavedItem && e.record.unsavedItem.unsealed) retractUnsaved(e.record, why);   // a renewed sign-in that is owed lives in this adapter alone, and goes with it
     // lane discovery-cursor-persist: every lifecycle verb (a client switch, re-connect, options, disable) re-lists the
     // account from its first page, as before the cursor was kept — the record's walk state goes with the entry
     if (e.record) e.record.discovery = null;
@@ -12595,7 +12598,7 @@ function create(deps = {}) {
     const label = rec.label || rec.id;
     const text = unsealed ? `Channel ${label}: its refreshed sign-in is not saved yet, because its key file could not be read` : fresh ? `Channel ${label}: the account you connected could not be saved to disk (${why})` : `Channel ${label}: its refreshed sign-in could not be saved to disk (${why})`;
     const FRESH = i18nKey('VibeSpace uses it, and keeps trying to save it. If it is still not saved when VibeSpace stops, the account is gone: connect it again then. This item goes away by itself once it is saved.');
-    const UNSEALED = i18nKey('VibeSpace uses the refreshed sign-in and tries to save it again the next time it reads this channel. If VibeSpace stops before that, this channel may have to be signed in again. This item goes away by itself once it is saved.');
+    const UNSEALED = i18nKey('VibeSpace uses the refreshed sign-in and tries to save it again the next time it reads this channel. If VibeSpace stops or this channel is disabled before that, it may have to be signed in again. This item goes away by itself once it is saved.');
     try {
       const item = userTodos.add(INBOX_KEY, {
         origin: 'channels', // B-328d

@@ -1299,7 +1299,8 @@ function create(record = {}, deps = {}) {
   function readToken() {
     if (!tokens) return { token: null, why: 'no token store was handed to this adapter' };
     const t = tokens.read();
-    if (!t || !t.token) { if (holdsNone(t && t.why)) unsaved = null; return { token: null, why: (t && t.why) || 'never-authenticated' }; }
+    if (!t || !t.token) { if (holdsNone(t && t.why) || vaultLockedWhy(t && t.why)) unsaved = null;   // (a locked vault too: no plain sign-in stays past the lock, and the one that is stored refreshes again)
+      return { token: null, why: (t && t.why) || 'never-authenticated' }; }
     // verify r5: a refreshed token the store could not persist stands in for the one it superseded (the vendor's
     // answer is the truth, the store a cache that lagged) — until the store holds anything else (cleared, re-authorized)
     if (unsaved) { if (String(t.token.refresh_token || '') === unsaved.supersedes) return { token: unsaved.token, why: null }; unsaved = null; }
@@ -1419,7 +1420,7 @@ function create(record = {}, deps = {}) {
     // account reconnected itself, a client-switch rebind ended with the OLD client's token on the record (⇒ the next
     // refresh `invalid_grant`, the owner's fresh consent undone). Superseded ⇒ the caller re-reads the store.
     const { token: cur, why: curWhy } = readToken();
-    if (!cur && !holdsNone(curWhy)) { unsaved = { token: next, supersedes: String(token.refresh_token || '') }; throw notConnectedError('Gmail', curWhy); }   // round 973: it does not open now (a locked vault, a key file that is gone): held, and written at the first read that opens it
+    if (!cur && !holdsNone(curWhy)) { if (!vaultLockedWhy(curWhy)) unsaved = { token: next, supersedes: String(token.refresh_token || '') }; throw notConnectedError('Gmail', curWhy); }   // round 973: it does not open now (a key file that is gone): held, and written at the first read that opens it; under a lock it is let go
     if (!cur) throw new ChannelError('auth-expired', 'Gmail was disconnected while its token was refreshed — the refreshed token was discarded, the request was not sent', { retryable: false, detail: { tokenDropped: true } });
     if (String(cur.refresh_token || '') !== String(token.refresh_token || '')) return null;
     const w = await persistToken(next, String(token.refresh_token || ''));   // verify r6: the door's compare-and-swap — superseded at apply time ⇒ nothing written, the caller re-reads

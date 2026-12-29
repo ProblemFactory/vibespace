@@ -6470,7 +6470,7 @@ export default {
   "Fetching tries again by itself; this item goes away when a pass lands.": "取得は自動で再試行されます。パスが成功するとこの項目は消えます。",
   "Channel {label}: its refreshed sign-in could not be saved to disk ({error})": "チャンネル {label}: 更新されたサインインをディスクに保存できませんでした（{error}）",
   "Channel {label}: its refreshed sign-in is not saved yet, because its key file could not be read": "チャンネル {label}: 鍵ファイルを読み取れないため、更新後のサインインはまだ保存されていません",
-  "VibeSpace uses the refreshed sign-in and tries to save it again the next time it reads this channel. If VibeSpace stops before that, this channel may have to be signed in again. This item goes away by itself once it is saved.": "VibeSpace は更新後のサインインを使用していて、次にこのチャンネルを読むときにもう一度保存を試みます。それより前に VibeSpace が停止すると、このチャンネルに再度サインインが必要になることがあります。保存されると、この項目は自動的に消えます。",
+  "VibeSpace uses the refreshed sign-in and tries to save it again the next time it reads this channel. If VibeSpace stops or this channel is disabled before that, it may have to be signed in again. This item goes away by itself once it is saved.": "VibeSpace は更新後のサインインを使用していて、次にこのチャンネルを読むときにもう一度保存を試みます。それより前に VibeSpace が停止するか、このチャンネルを無効にすると、再度サインインが必要になることがあります。保存されると、この項目は自動的に消えます。",
   "Channel {label}: the account you connected could not be saved to disk ({error})": "チャンネル {label}: 接続したアカウントをディスクに保存できませんでした（{error}）",
   "VibeSpace uses it, and keeps trying to save it. If it is still not saved when VibeSpace stops, the account is gone: connect it again then. This item goes away by itself once it is saved.": "VibeSpace はこのアカウントを使用中で、保存を試み続けます。VibeSpace が停止するまでに保存できなければアカウントは失われます。その場合はもう一度接続してください。保存されるとこの項目は自動的に消えます。",
   "Outbox: a send to {title} has an UNKNOWN outcome": "送信箱: {title} への送信の結果が不明です",

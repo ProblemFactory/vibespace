@@ -198,7 +198,7 @@ class AccountManager {
     this.dataDir = dataDir;
     this._storeWriter = storeWriter;   // B-574d unit 1: the store writer accounts.json is written through (a suite hands its own; else the hub's one)
     this._file = path.join(dataDir, 'accounts.json');
-    this._keyFile = path.join(dataDir, '.accounts-key');
+    this._keyFile = path.join(dataDir, '.accounts-key'); this._keyGone = null;   // what the last look said of that file (_lookAtKey)
     this._platform = platform;
     // Per-SUBSCRIPTION credential dirs. A subscription account is a real dir
     // holding ONLY that account's .credentials.json; the CLI reads it via
@@ -771,13 +771,12 @@ class AccountManager {
     return iv.toString('hex') + ':' + c.getAuthTag().toString('hex') + ':' + enc.toString('hex');
   }
 
-  _dec(blob) {
+  _dec(blob) { return reopened({}, (how) => this._decUnder(blob, how)); }
+  _decUnder(blob, how) {
     const [iv, tag, data] = String(blob).split(':').map((s) => Buffer.from(s, 'hex'));
-    return reopened({}, (how) => {
-      const d = crypto.createDecipheriv('aes-256-gcm', this._key(how), iv);
-      d.setAuthTag(tag);
-      return Buffer.concat([d.update(data), d.final()]).toString('utf-8');
-    });
+    const d = crypto.createDecipheriv('aes-256-gcm', this._key(how), iv);
+    d.setAuthTag(tag);
+    return Buffer.concat([d.update(data), d.final()]).toString('utf-8');
   }
 
   // Sanitized — NEVER includes key material. Subscription accounts add a
@@ -2875,7 +2874,11 @@ class AccountManager {
   /** WHAT THE ACCOUNTS' KEY FILE SAYS OF ITSELF (round 973; src/secret-box.js factOf), beside the loop: what is stored opens under the remembered key, and a file that is gone would be met
    *  at the next start alone. Said on the rows whose secret it opens (the token's door; `keyFile` on an API key's). → did the word change? */
   async _lookAtKey() {
-    const no = this._state.accounts.some((a) => a && (a.keyEnc || a.oatEnc)) ? await factOf(this._keyFile) : false; if (no === undefined) return false;
+    const sealed = this._state.accounts.flatMap((a) => (a ? [a.oatEnc, a.keyEnc] : [])).filter(Boolean), ask = () => (sealed.length ? factOf(this._keyFile) : false), opens = (blob) => { try { this._decUnder(blob, {}); return true; } catch { return false; } };
+    let no = await ask();
+    // another key than the remembered one: which of the two is the wrong one, what is stored says. Where the remembered one opens none of it (this hub began over a file of another's, and the right one is back) the file is read anew
+    if (no === 'key-unreadable:another_key' && !sealed.some(opens)) { try { this._dec(sealed[0]); } catch { } no = await ask(); }
+    if (no === undefined) return false;
     const was = this._keyGone && this._keyGone.code; this._keyGone = no ? keyRefusal(no === 'key-malformed' ? 'key-unreadable:malformed' : no, this._keyFile) : null;
     return (this._keyGone && this._keyGone.code) !== was;
   }

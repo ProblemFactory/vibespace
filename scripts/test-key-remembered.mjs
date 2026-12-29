@@ -11,9 +11,10 @@
 //     many ask, but none that began long before the question; the vault set up meanwhile, an error, a file that is gone. Gone, cut, or another key while one is remembered: refused,
 //     and the memory stays as it is
 //   ⑤ a channel's renewed sign-in, through the real engine: not saved while the file does not say, told once, and saved with the next request that finds it. What a person did
-//     meanwhile (a sign-out, another sign-in) stands over a write that waited; the item goes with the sign-in it speaks of, and says «saved» of none that was not
+//     meanwhile (a sign-out, another sign-in) stands over a write that waited; the item goes with the sign-in it speaks of, and says «saved» of none that was not. What is owed lives in
+//     the adapter that asked: the account disabled, or leaving, has no item that nobody would end
 //   ⑥ a key file that is gone, or is another, is said by every store, though what is stored opens on: the accounts, the integrations, a channel that never renews (on its row: no pass
-//     fails), the storages. The question behind it: one file at a time, for a time only
+//     fails), the storages. The question behind it: one file at a time, for a time only. A hub that began over another's key file takes the right one as it is put back
 //   RED, each a copy: a sealing under the remembered key; a memory that outlives each of the three ends; a renewal sealed on the thread; an old read joined; a write that does not
 //     ask what came meanwhile; a refusal's word that an opening from memory takes away
 // Every read of a key file goes through this suite's hand. Run: node scripts/test-key-remembered.mjs
@@ -116,7 +117,7 @@ const hub = ({ box = null, engine = null, look = 5000, join, fault = null } = {}
   ok(/bad-ciphertext/.test(JSON.parse(sRed)[2][1]), 'RED (sealed under whatever key lies there): the other key is taken in, and what is stored opens no more', sRed);
   const red = hub({ box: ["r = v && typeof v.look === 'function' ? await v.look(path.basename(keyFile), { keyFile }) : null;", 'r = null;'] }), n2 = drive.reads; await red.box.encBeside('g'); ok(drive.reads === n2 + 1, 'RED (the release\'s way): the file is read on the thread');
 }
-const F = require(path.join(REPO, 'src/channels/fake.js')).fakePoll, made = F.create, lines = []; let doors = null; F.create = (rec, deps) => { doors = deps.tokens; return made(rec, deps); };   // (the engine's own door for that account's sign-in, as its adapter holds it)
+const F = require(path.join(REPO, 'src/channels/fake.js')).fakePoll, made = F.create, lines = []; const doors = new WeakMap(); F.create = (rec, deps) => { doors.set(rec, deps.tokens); return made(rec, deps); };   // (the engine's own door for that account's sign-in, as its newest adapter holds it)
 const quiet = { log: (l) => { lines.push(String(l)); }, warn() { }, error() { } }, turn = path.join(ROOT, 'turn'); process.env.VIBESPACE_CHANNELS_FAKE_ROTATE = turn;   // (the stand-in vendor renews the sign-in that file names: src/channels/fake.js)
 const CE_REAL = require(path.join(REPO, CE)); let worlds = 0;
 /** a hub with one account of the stand-in vendor. `look`: how long its vault waits for the key file */
@@ -124,10 +125,10 @@ const channels = async ({ look = 5000, engine = CE_REAL } = {}) => {
   const dir = path.join(ROOT, `channels-${++worlds}`), key = path.join(dir, '.channels-key'), todos = []; fs.mkdirSync(dir);
   const vault = require(path.join(REPO, 'src/server/vault-engine.js')).create({ dataDir: dir, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, lookMs: look });
   const userTodos = { add(k, it) { const id = `t${todos.length}`; todos.push({ ...it, id, sessionKey: k, status: 'open' }); return { id }; }, get: (id) => todos.find((x) => x.id === id) || null, setStatus(id, status) { const x = todos.find((y) => y.id === id); if (x) x.status = status; return x || null; } };
-  const w = { dir, key, todos, box: SB0.secretBox(key), mine: () => todos.filter((x) => /its refreshed sign-in is not saved yet/.test(x.text)), renew: (name) => { if (name) fs.writeFileSync(turn, name); else fs.rmSync(turn, { force: true }); } };
+  const w = { dir, key, todos, get door() { return doors.get(w.rec()); }, box: SB0.secretBox(key), mine: () => todos.filter((x) => /its refreshed sign-in is not saved yet/.test(x.text)), renew: (name) => { if (name) fs.writeFileSync(turn, name); else fs.rmSync(turn, { force: true }); } };
   w.start = () => { w.eng = engine.create({ dataDir: dir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => { }, log: quiet, userTodos }); return w.eng; }; w.start();
   w.rec = () => w.eng.store.adapters.live().adapters.find((x) => x.id === 'fake-poll'); w.held = () => { const a = w.rec().auth || {}; return a.tokenEnc ? JSON.parse(w.box.dec(a.tokenEnc)).refresh_token : null; }; w.pass = () => w.eng.pass('fake-poll', { force: true }); w.off = () => { w.eng.stop(); vault.stop?.(); };
-  w.renew(null); await w.pass(); w.door = doors; w.renew('first'); await w.pass(); w.renew(null); return w;
+  w.renew(null); await w.pass(); w.renew('first'); await w.pass(); w.renew(null); return w;
 };
 const awake = setInterval(() => { }, 500);   // (while a read stands, nothing else holds this process)
 {
@@ -145,6 +146,22 @@ const awake = setInterval(() => { }, 500);   // (while a read stands, nothing el
   // owed as the hub stops
   w.renew('sixth'); await w.pass(); w.renew(null); const shut4 = shut(); await later(w.door.write({ access_token: 'x', refresh_token: 'seventh' }, {})); shut4(); await calm(); await w.eng.store.adapters.update(() => { w.rec().note = 'another write'; }); await w.eng.store.adapters.landed(); w.eng.stop(); lines.length = 0; w.start().start(); await untilFact(() => w.mine().at(-1).status !== 'open', 'the start\'s look at the item').catch(() => { }); const at = w.mine().at(-1).status; w.off();
   ok(w.mine().length === 3 && at === 'dismissed' && !lines.some((l) => /reached the disk/.test(l)) && lines.some((l) => /was not saved/.test(l)), 'the hub stops while one is owed: the next start ends the item, and does not say that it was saved', { at, lines: lines.filter((l) => /sign-in/.test(l)) });
+}
+{
+  /** what is owed lives in the adapter that asked (round 982): the account disabled while one is owed, while the file is waited for, and removed; and a refusal that lands beside it */
+  const owes = async (engine) => {
+    const w = await channels({ engine }), r = {}, last = () => { const x = w.mine().at(-1); return x ? x.status : null; }, put = (name) => later(w.door.write({ access_token: name, refresh_token: name }, {}));
+    { await calm(); const cur = w.door.read().token; drive.error = 'EIO'; await put('owed'); drive.error = null; lines.length = 0; await w.door.write({ ...cur, revokedAt: 1 }, {}); await w.eng.store.adapters.landed(); r.beside = [last(), lines.some((l) => /reached the disk/.test(l))]; }
+    { lines.length = 0; await w.eng.setEnabled('fake-poll', false); r.off = [last(), lines.some((l) => /was not saved/.test(l)), lines.some((l) => /reached the disk/.test(l))]; await w.eng.setEnabled('fake-poll', true); await w.pass(); }
+    { await calm(); const n = w.mine().length, open = shut(), p = put('late'); await untilFact(() => drive.out === 1, 'the look'); await w.eng.setEnabled('fake-poll', false); drive.error = 'EIO'; open(); r.said = await p; drive.error = null; await calm(); r.while = w.mine().length - n; await w.eng.setEnabled('fake-poll', true); await w.pass(); }
+    { const n = w.mine().length, A = w.eng.store.adapters, real = A.update, rec = w.rec(); let go, at; const gate = new Promise((x) => { go = x; }), there = new Promise((x) => { at = x; }); await calm(); const open = shut(), p = put('gone'); await untilFact(() => drive.out === 1, 'the look');
+      A.update = async (...a) => { at(); await gate; return real.apply(A, a); }; const leaves = w.eng.remove(rec.id); await there; drive.error = 'EIO'; open(); await p; drive.error = null; await calm(); r.removal = [!!w.rec(), w.mine().length - n]; A.update = real; go(); await leaves; r.left = [!!w.rec(), w.mine().filter((x) => x.status === 'open').length]; }
+    w.off(); return r; };
+  const now = await owes(), red = await owes(MC.load(CE, anchored(anchored(read(CE), ' && lives() && renews(token, held))', ' && renews(token, held))', 'whoever asked'), 'if (verdict.written && (consent || !owed || renews(token, held)))', 'if (verdict.written)', 'any landing'), 'whoever-asked'));
+  ok(now.beside.join() === 'open,false', 'a vendor\'s refusal, noted on the sign-in that is held, lands beside one that is owed: the item stays, and nothing says «saved»', now);
+  ok(now.off.join() === 'dismissed,true,false', 'the account is disabled while one is owed: its item goes, and the log says that it was not saved', now);
+  ok(/EIO/.test(now.said) && now.while === 0 && now.removal.join() === 'true,0' && now.left.join() === 'false,0', 'disabled, or its removal under way, while the file is waited for: no item is made that nobody would end', now);
+  ok(red.beside.join() === 'done,true' && red.while === 1 && red.removal[1] === 1, 'RED (whoever asked, and any landing): «saved» of what was not, and an item for an account that is off, and for one that is leaving', red);
 }
 {
   /** a write that waits for the key file (a vendor's refusal noted on the sign-in it was given, as Slack's) and what a person does meanwhile */
@@ -172,10 +189,20 @@ const awake = setInterval(() => { }, 500);   // (while a read stands, nothing el
   const api = A.add({ name: 'made up too', key: ['sk', '-ant-api03-'].join('') + 'MADEUP_' + 'q7R2'.repeat(12) }).id, apiRow = () => { const k = A.rowOf(api).keyFile; return k ? k.code : null; }; A.getOat(id);
   const a0 = [row(), apiRow()], backA = aside(A._keyFile); await A.syncOatFiles(); const a1 = [row(), apiRow()], opens = said(() => A.getOat(id)); backA(); await A.syncOatFile(id); const a2 = [row(), apiRow()];
   ok(!a0.includes('key-missing') && a1.join() === 'key-missing,key-missing' && opens === OAT && a2.join() === a0.join(), 'the accounts: the quarter-hour\'s round says it on the rows, an API key\'s too; what is stored opens on; the file is back: the next act on the account sees it', { a0, a1, a2 });
+  // another hub's key file lay there as this hub began, and the right one is put back; and the other way round, another one put there under the running hub
+  const began = async (Mod) => { require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync(); const right = fs.readFileSync(A._keyFile, 'utf8'); h.memory.delete('.accounts-key'); fs.writeFileSync(A._keyFile, crypto.randomBytes(32).toString('hex')); const B = new Mod({ dataDir: h.dir }), born = B._keyGone; B.noteCliVersion('2.1.296'); const of = () => { const o = B.list().accounts.find((a) => a.id === id).oatFile; return [o ? o.reason || o.state : null, B.rowOf(api).keyFile ? B.rowOf(api).keyFile.code : null].join(); };
+    await B.syncOatFiles(); const foreign = of(); fs.writeFileSync(A._keyFile, right); await B.syncOatFiles(); await B.syncOatFiles(); return { foreign, back: of(), born }; };
+  const b1 = await began(AccountManager), kept0 = h.memory.get('.accounts-key').toString('hex'); fs.writeFileSync(A._keyFile, crypto.randomBytes(32).toString('hex')); await A.syncOatFiles(); const b2 = [row(), apiRow()], on2 = said(() => A.getOat(id)), same2 = h.memory.get('.accounts-key').toString('hex') === kept0; fs.writeFileSync(A._keyFile, kept0); await A.syncOatFiles(); const b3 = [row(), apiRow()];
+  const bRed = await began(MC.load('src/accounts.js', anchored(read('src/accounts.js'), "if (no === 'key-unreadable:another_key' && !sealed.some(opens))", 'if (false)', 'the file\'s word alone'), 'the-files-word-alone').AccountManager);
+  ok(b1.back === a0.join() && b1.foreign !== b1.back && b1.born === null, 'a hub that began over another hub\'s key file: the right one is put back, and the next round opens what is stored and says nothing of it', { b1, a0 });
+  ok(b2.join() === 'key-unreadable,key-unreadable:another_key' && on2 === OAT && same2 && b3.join() === a0.join(), 'another key put there under a hub that holds the right one: said on the rows; what is stored opens on, and the right one stays remembered', { b2, on2, same2, b3 }); ok(/another_key/.test(bRed.back), 'RED (the file\'s word alone): the right file is told as another key, for good', bRed);
   const KEPT = 'if (!how.kept) keyError = null; return v;', store = (mod, dir) => mod.create({ dataDir: dir, log: quiet, env: {} }), word = (s) => { const e = s.list().storeError; return e ? e.reason || e.code : null; }, ID = 'cloud:browserbase', put = (s) => said(() => { s.setIntegration(ID, { apiKey: 'fake-key-0123456789' }); return 'kept'; });
   const refusedSave = (mod) => { const s = store(mod, hub().dir); put(s); s.publicView(ID); drive.away = true; const no = put(s), after = word(s); drive.away = false; return { no: no !== 'kept', after }; };
   const s = store(require(path.join(REPO, IS)), h.dir), i0 = [put(s), word(s)], backI = aside(h.file); await s.askKey(); const i1 = word(s); backI(); await s.askKey(); const i2 = word(s), lock = readsOf(() => s.keyLocked());
   ok(i0.join() === 'kept,' && i1 === 'key-missing' && i2 === null && lock.v === false && lock.reads === 0, 'the Integrations window: said at a person\'s look, gone when the file is back; «is it locked» reads no file', { i0, i1, i2, lock });
+  { const RT = require(path.join(REPO, 'src/routes/integrations.js')), app = require(path.join(REPO, 'node_modules/express'))(), web = require('node:http').createServer(app); RT.setup({ getStore: () => s }); app.use(RT.router); await new Promise((r) => web.listen(0, '127.0.0.1', r));
+    const ask = async (p) => (await fetch(`http://127.0.0.1:${web.address().port}/api/integrations${p}`)).json(), list = async () => { const e = (await ask('')).storeError; return e ? e.reason || e.code : null; }, backR = aside(h.file), gone = await list(); backR(); await ask(`/${encodeURIComponent(ID)}`); const card = word(s), there = await list(); web.closeAllConnections?.(); await new Promise((r) => web.close(r));
+    ok(gone === 'key-missing' && card === null && there === null, 'as the window asks it: its list and its card each look at the key file first', { gone, card, there }); }
   const r = refusedSave(require(path.join(REPO, IS))), rRed = refusedSave(MC.load(IS, anchored(read(IS), KEPT, 'keyError = null; return v;', 'any opening'), 'any-opening')); ok(r.no && r.after === 'key-unreadable:EIO', 'a refused save\'s word stays, whatever opens under the remembered key', r); ok(rRed.no && rRed.after === null, 'RED (any opening takes it away)', rRed);
   const none = store(require(path.join(REPO, IS)), hub().dir); drive.away = true; put(none); drive.away = false; const n0 = word(none); await none.askKey(); const n1 = word(none); ok(n0 === 'key-unreadable:EIO' && n1 === null, 'a store that holds nothing sealed has no word of a key file at the next look', { n0, n1 });
   const w = await channels(), view = () => { const v = w.eng.adapterView(w.rec()); return [v.auth.state, v.auth.keyFile ? v.auth.keyFile.code : null, v.lastPass && v.lastPass.ok, v.consecutiveFailures].join(); }, told = (code) => untilFact(() => view().split(',')[1] === code, 'the row\'s word').catch(() => { });
