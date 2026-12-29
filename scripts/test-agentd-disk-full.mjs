@@ -286,10 +286,11 @@ const wrapperOver = async (name, says) => {
     : `printf x >> "$WD/tries"; if [ ! -f "$WD/room" ]; then echo "${words}" >&2; exit 6; fi; echo '[agentd-attach] attached sid=x pid=1 existing=false offset=0' >&2; cat >> "$WD/in"`;
   const env = { ...process.env, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_REMOTE_SID: 'full-1', WD: d }; for (const k of Object.keys(env)) if (/^ACP_WEBUI_|^CLAUDE_CODE_/.test(k)) delete env[k];
   const w = spawn(process.execPath, [path.join(REPO, 'data/bin/chat-wrapper.js'), path.join(d, 's.buf'), path.join(d, 's.json'), 'sh', '-c', CHILD], { env, stdio: ['pipe', 'pipe', 'ignore'] }); kids.push(w);
-  let said = ''; w.stdout.on('data', (b) => { said += b; }); w.stdin.on('error', () => { }); const of = (f) => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } };
+  let said = '', over = false; w.stdout.on('data', (b) => { said += b; }); w.once('close', () => { over = true; }); w.stdin.on('error', () => { }); const of = (f) => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } };
   w.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'typed at once' }] }, webui_msg_id: 'm-1' }) + '\n');
-  if (says === 'mark') { await until(() => w.exitCode !== null, 10000); return { ended: w.exitCode !== null, tries: of('tries').length, state: /"state":"may-run"/.test(said) }; }
-  await until(() => of('tries').length >= 2, 10000); const o = { word: /"_remote_state"[^\n]*the disk of this machine is full/.test(said), early: of('in') };
+  // (what it said is read from a pipe: waited for by the words, or by the pipe's end. A file's word, or its exit, may be here first; and it may hear the end of its child before the child's last line, which it says with the next try then)
+  if (says === 'mark') { await until(() => over, 10000); return { ended: w.exitCode !== null, tries: of('tries').length, state: /"state":"may-run"/.test(said) }; }
+  const word = () => /"_remote_state"[^\n]*the disk of this machine is full/.test(said); await until(() => of('tries').length >= 2 && word(), 10000); const o = { word: word(), tries: of('tries').length, early: of('in') };
   fs.writeFileSync(path.join(d, 'room'), '1'); await until(() => /typed at once/.test(of('in')), 15000); o.came = of('in').split('typed at once').length - 1; o.lives = w.exitCode === null; w.kill('SIGKILL'); return o;
 };
 const roadIs = Promise.all([wrapperOver('wrapper-room', 'room'), wrapperOver('wrapper-mark', 'mark')]).catch((e) => [{ threw: String(e && e.stack).slice(0, 300) }, {}]);
@@ -333,7 +334,7 @@ console.log('§3 on its way to the person');
   ok(b0 > 0 && on({ message: 'x', code: 'record-unread' }) === 'record-unread' && on({ message: 'x', code: 'no-room' }) === 'no-room' && on({ message: 'x', code: 'EPIPE' }) === null, 'the hub\'s bridge says those two words on to the attach', bl);
   ok(a > 0 && J(mark) === J({ type: '_remote_mayrun', pid: null, why: 'unread' }) && got[1] === 6 && say({ op: 'session-error', code: 'no-room', error: 'x' }).length === 0, '«not known» reaches the chat as the mark it knows («may still run there»: Resume begins anew by a press); a disk that is full is tried again', got);
   const [room, mk] = await roadIs;
-  ok(room.word === true && room.early === '' && room.came === 1 && room.lives === true, 'a start with no room is tried on by the chat itself: its state says the disk\'s word, and once there is room it goes on with nobody pressing, the message typed meanwhile given once', room);
+  ok(room.word === true && room.tries >= 2 && room.early === '' && room.came === 1 && room.lives === true, 'a start with no room is tried on by the chat itself: its state says the disk\'s word, and once there is room it goes on with nobody pressing, the message typed meanwhile given once', room);
   ok(mk.ended === true && mk.tries === 1 && mk.state === true, '…and «not known» is not tried again: the chat ends in the state «may still run there»', mk);
   for (const f of ['data/bin/chat-wrapper.js', 'data/bin/codex-chat-wrapper.js']) ok(/msg\.type === '_remote_mayrun'/.test(fs.readFileSync(path.join(REPO, f), 'utf8')), `${path.basename(f)} reads that mark`);
   const bar = fs.readFileSync(path.join(REPO, 'src/lib/chat-status-bar.js'), 'utf8'), re = /const NO_ROOM = \/([^/]+)\/, NO_DISK = \/([^/]+)\/;/.exec(bar), says = (code) => new Function('NO_ROOM', 'e', `return (${/const refused = \(e\) => (Object\.assign\(new Error\(.*\), \{ code: 'no-room' \}\));/.exec(agentSrc)[1]}).message`)(['ENOSPC', 'EDQUOT', 'EFBIG'], { code });
