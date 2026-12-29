@@ -6,13 +6,14 @@
 // REDS: one guard taken out of a copy by a string-exact edit, judged on what its own leg reads.
 import { scratch } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { comes, goesAt, hub, machine, opensAt, saysOn } from './lib/exit-world.mjs';
 import { J, NAMES, ONE, REPO, TWO, code, free, keepersOf, listed, same, who } from './lib/exit-keeper-world.mjs';
 
-const require = createRequire(import.meta.url), { ok, report } = checker(), { K, keeper, fake, AB, cutOf, later, ends: worldEnds } = await keepersOf('exit-keeper');
+const require = createRequire(import.meta.url), express = require('express'), { ok, report } = checker(), { K, keeper, fake, AB, cut, cutOf, later, ends: worldEnds } = await keepersOf('exit-keeper');
 
 console.log('— ① a start, and a stop');
 {
@@ -84,6 +85,16 @@ console.log('— ③c whom a computer leaves out, said as it is chosen');
     return async (b) => { const o = { s: 200, b: null, status(s) { o.s = s; return o; }, json(x) { o.b = x; return o; } }; await door({ body: b }, o); return [o.s, o.b]; }; };
   const ask = mk(false), good = await ask({ host: 'mac', use: { mode: 'only', who: [{ kind: 'session', session: 'w-2' }] } }), plain = await ask({ host: 'mac', profileId: 'bp-0000000a' }), bad = [(await ask({}))[0], (await ask({ host: 'mac', profileId: '../x' }))[0], (await ask({ host: 'mac', use: { mode: 'odd' } }))[0], (await mk(true)({ host: 'mac' }))[0]];
   ok(same(good, [200, { ok: true, n: 1, names: ['Two'] }]) && plain[0] === 200 && got.length === 2 && same(got[0].use.who || got[0].use, [{ kind: 'session', key: 'cid:of-w-2' }]) && same(got[0].conversations.map((c) => c.name), ['One', 'Two']) && got[1].profileId === 'bp-0000000a' && got[1].use === null && same(bad, [400, 400, 400, 403]), 'the route hands over the agents\' conversations of this server by the names a person reads, and a list with its picked ones by their own ids; an agent\'s token is refused', { good, plain, bad, got });
+  // …AND THROUGH THE ROUTER ITSELF, its own guards and no stand-in for one (主开发 r19481): this route's `host` is the computer that is chosen, and the guard that refuses another machine's profile reads a field of that very name: nobody was ever answered
+  const RT = 'src/routes/browser.js', FIRST = "router.post('/api/browser/exit-computers/left-out', async (req, res) => {\n", h4 = hub([machine('mac', 'MacBook', list(['c-1']))]), k4 = keeper(h4), p4 = k4.createProfile({ label: 'Plain' }, { owner: { kind: 'instance', id: null } }), run = (name, id, key) => ({ name, backend: 'claude', claudeSessionId: id, agentToken: name, _browserKey: key }), runs = new Map([['w-1', run('One', 'c-1', ONE)], ['w-2', run('Two', 'c-2', TWO)]]);
+  const through = async (routes) => {
+    routes.setup({ keeper: k4, activeSessions: runs }); const app = express(); app.use(express.json()); app.use(routes.router); const s = http.createServer(app); await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    const says = async (b, token = '') => { const r = await fetch(`http://127.0.0.1:${s.address().port}/api/browser/exit-computers/left-out`, { method: 'POST', headers: { 'Content-Type': 'application/json', Connection: 'close', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: J(b) }), j = await r.json(); return [r.status, j.code || j.names]; };
+    try { return [await says({ host: 'mac', profileId: p4.id }), await says({ host: 'mac' }), ...(await Promise.all(['vsst_', 'jbt_', 'vsak_'].map((t) => says({ host: 'mac', profileId: p4.id }, t + 'w'.repeat(24)))))]; } finally { await new Promise((r) => s.close(r)); }
+  };
+  const now = await through(require(path.join(REPO, RT))), asked = await through(cut(RT, [[FIRST, `${FIRST}  if (refuseHost(req, res)) return;\n`]], 'the-host-refused')); await k4.over(); await h4.ends();
+  ok(same(now.slice(0, 2), [[200, ['Two']], [200, ['Two']]]) && now.slice(2).every((x) => same(x, [403, 'agent_forbidden'])), 'a person who chooses a computer is told by the route whom it leaves out, for a profile that is there and for a new one; every bearer of an agent is refused', now);
+  ok(same(asked.slice(0, 2), [[400, 'unsupported-host'], [400, 'unsupported-host']]), 'RED (the guard of another machine\'s profile asked here): the person is refused, whichever computer is chosen', asked);
 }
 
 console.log('— ④ this server starts again, over a browser that runs');
