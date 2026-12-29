@@ -1062,12 +1062,14 @@ class ExitProxyManager {
   /** Where a pull may land on THIS machine: the conversation's project directory, the OS temp directory or ~/Downloads,
    *  judged PHYSICALLY (a symlink is followed before any `..` after it) — the browser CLI's write rule (src/browser-verbs.js
    *  `physicalPath` + `writePathVerdict`: never ~/.ssh / ~/.claude / .git / VibeSpace's data / a dot-entry of a home).
-   *  → `{ok: true, path}` (the physical path: the one written) | `{ok: false, code: 'local_path_refused', error}`. */
+   *  → `{ok: true, path}` (the physical path: the one written) | `{ok: false, code: 'local_path_refused', error}` | `{ok: false, away, error}`: it lies on a storage that does not answer. */
   _localTarget(session, local) {
     const BV = require('./browser-verbs.js');
     const ops = { lstat: (x) => fs.lstatSync(x), readlink: (x) => fs.readlinkSync(x) }, readText = (x) => fs.readFileSync(x, 'utf8');
     const home = os.homedir();
     const words = (t) => String(t || '').replace(/a browser command/g, 'a pull').replace(/nothing ran/g, 'nothing was copied');
+    const away = DOOR.blocked(path.resolve(String(local).replace(/^~(?=\/|$)/, () => home)));   // a storage known not to answer is asked nothing, not even where the way leads: below, each part of it is looked at
+    if (away) return { ok: false, away, error: DOOR.refusal(away).message };
     const r = BV.physicalPath(local, { base: '/', home, ...ops });
     if (!r.ok) return { ok: false, code: 'local_path_refused', error: `\`${String(local).slice(0, 120)}\` could not be resolved here (${r.error}); nothing was copied` };
     const spell = (d) => { let x = null; try { x = fs.realpathSync(d); } catch { x = null; } return x && x !== d ? [d, x] : [d]; };
@@ -1121,9 +1123,8 @@ class ExitProxyManager {
     let target = null, dirId = null;
     const dirIdOf = (d) => { try { const s = fs.statSync(d); return s.isDirectory() ? { dev: s.dev, ino: s.ino } : null; } catch { return null; } };
     if (verb === 'pull') {
-      const away = DOOR.blocked(path.resolve(String(local).replace(/^~(?=\/|$)/, () => os.homedir())));   // a storage known not to answer is asked nothing, not even where the way leads (`_localTarget` looks at each part of it)
-      if (away) throw fail('transfer_failed', { error: DOOR.refusal(away).message });
       const tg = this._localTarget(session, local);
+      if (tg.away) throw fail('transfer_failed', { error: tg.error });
       if (!tg.ok) throw fail('local_path_refused', { error: tg.error });
       target = tg.path; local = tg.path;
       // fix r1: ONE pull per local target at a time — a second one never touches the first one's part or file
