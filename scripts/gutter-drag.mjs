@@ -1,6 +1,23 @@
 // THE SCROLLBAR'S DOOR (r1175, lane bl-chat-b) — beside scripts/scratch.mjs's realClicker / stillPresser, in a file of its own so that
 // only the suites pressing a scrollbar read it (scratch.mjs is read by nearly every heavy suite). No import: the suite hands its
 // own evalJs / cdp.
+/** the one mouse of both doors: pressed, moved while held, let go */
+const handOf = (cdp) => ({
+  async down(x, y) { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }); },
+  move: (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 }),
+  up: (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }),
+});
+/** A DRAG ALONG AN ELEMENT, HELD BY THE SUITE (主开发 r19473, the strip beside a chat): `down(expr, x, y)` proves that the point is the element's own
+ *  (elementFromPoint there is it, or stands in it), presses, and proves where the press landed → { ok, why? }: a point that is not its own is never
+ *  pressed. `move` and `up` then go wherever the suite likes: a drag may end anywhere */
+export function elementDragger({ evalJs, cdp }) {
+  const hand = handOf(cdp);
+  return { move: hand.move, up: hand.up, async down(expr, x, y) {
+    const hit = await evalJs(`(() => { const e = ${expr}, at = e && document.elementFromPoint(${Number(x)}, ${Number(y)}); window.__vsDragSeen = null; if (!at || !(at === e || e.contains(at))) return at ? at.tagName.toLowerCase() : 'nothing'; const own = (ev) => { window.__vsDragSeen = { mine: ev.target === e || e.contains(ev.target) }; window.removeEventListener('pointerdown', own, true); }; window.addEventListener('pointerdown', own, true); return true; })()`);
+    if (hit !== true) return { ok: false, why: `the point is not the element's own (${hit} there): not pressed` };
+    await hand.down(x, y); const seen = await evalJs('window.__vsDragSeen || null'); return seen && seen.mine ? { ok: true } : { ok: false, why: 'the press did not land on the element' };
+  } };
+}
 /** A SCROLLBAR DRAG AS ONE ACT (r1175, lane bl-chat-b — the chat's jump hold, drawn): a scroller's own scrollbar has no element of
  *  its own, so realClicker / stillPresser cannot aim at it. This door measures the scroller's vertical GUTTER (the strip of its border
  *  box the content box does not reach: offsetWidth − clientWidth − its borders, on the right in LTR, in viewport px — body zoom
@@ -26,11 +43,10 @@ export function gutterDragger({ evalJs, cdp, sleep = (ms) => new Promise((r) => 
     if (!m || !m.found) return { ok: false, why: 'no such scroller on the page' };
     if (m.why) return { ok: false, ...m };
     if (!m.hits) return { ok: false, ...m, why: `its gutter point is not the scroller's own (${m.under} there) — not pressed` };
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: m.x, y: m.y });
-    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: m.x, y: m.y, button: 'left', buttons: 1, clickCount: 1 });
+    const hand = handOf(cdp); await hand.down(m.x, m.y);
     const held = whileHeld ? await whileHeld() : null;
-    for (let i = 1; i <= steps; i++) { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: m.x, y: m.y + (dy * i) / steps, button: 'left', buttons: 1 }); await sleep(stepMs); }
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: m.x, y: m.y + dy, button: 'left', buttons: 0, clickCount: 1 });
+    for (let i = 1; i <= steps; i++) { await hand.move(m.x, m.y + (dy * i) / steps); await sleep(stepMs); }
+    await hand.up(m.x, m.y + dy);
     const seen = await evalJs('window.__vsGutterSeen || null');
     if (!seen || !seen.mine) return { ok: false, ...m, dy, held, why: 'the press did not land on the scroller (no pointerdown of its own)' };
     return { ok: true, ...m, dy, held };

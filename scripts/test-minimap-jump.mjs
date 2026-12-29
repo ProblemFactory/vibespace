@@ -23,7 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
-import { gutterDragger } from './gutter-drag.mjs';
+import { elementDragger, gutterDragger } from './gutter-drag.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -344,12 +344,12 @@ function holdKit() {
   const T0 = Date.UTC(2026, 0, 5, 9), MIN = 60e3, WHENS = [0, 10, 20, 60, 100];
   await evaljs(`(() => { const v = window.__view, mm = v._chatMinimap; window.__kept = { jump: mm._jumpToTime, map: mm._turnMap }; window.__went = []; window.__rows = ${JSON.stringify(WHENS)}.map((m, i) => ({ ts: ${T0} + m * ${MIN}, line: 10 * i, preview: 'by time ' + i })); mm._jumpToTime = (ts, line, turn) => window.__went.push([window.__rows.indexOf(turn), ts, line, Math.round(performance.now())]); mm.renderFullExtent({ fullTurns: window.__rows, firstTs: window.__rows[0].ts, lastTs: window.__rows[4].ts }); return 1; })()`);
   const box = await at(0), yOf = (part) => box.top + part * box.height, went = () => evaljs('window.__went');
-  await mouse('mouseMoved', box.x, yOf(0.15)); await mouse('mousePressed', box.x, yOf(0.15), { buttons: 1, clickCount: 1 }); await sleep(60); const pressed = await went(), under = await seen();
-  for (let i = 0; i <= 24; i++) { await mouse('mouseMoved', box.x, yOf(0.25 + 0.5 * i / 24), { buttons: 1 }); await sleep(25); } await sleep(220); const dragged = await went();
-  await mouse('mouseMoved', box.x - 400, yOf(0.65), { buttons: 1 }); await mouse('mouseReleased', box.x - 400, yOf(0.65), { clickCount: 1 }); await sleep(60); const after = await seen(), n = (await went()).length; await mouse('mouseMoved', box.x, yOf(0.95)); await sleep(260); const still = (await went()).length, hovered = await seen();
-  check('3d: by time, a press goes to the row of that place, the very object', JSON.stringify(pressed.map((g) => g.slice(0, 3))) === JSON.stringify([[1, T0 + 10 * MIN, 10]]) && /by time 1$/.test(under.text), JSON.stringify({ pressed, under }));
+  const drag = elementDragger({ evalJs: evaljs, cdp }), down = await drag.down('window.__view._chatMinimap._minimap', box.x, yOf(0.15)); await sleep(60); const pressed = await went(), under = await seen();
+  for (let i = 0; i <= 24; i++) { await drag.move(box.x, yOf(0.25 + 0.5 * i / 24)); await sleep(25); } await sleep(220); const dragged = await went();
+  await drag.move(box.x - 400, yOf(0.12)); await drag.up(box.x - 400, yOf(0.12)); await sleep(20); const after = await seen(), gone1 = await went(), n = gone1.length; await sleep(220); await mouse('mouseMoved', box.x, yOf(0.95)); await sleep(260); const still = (await went()).length, hovered = await seen();
+  check('3d: by time, a press goes to the row of that place, the very object', down.ok && JSON.stringify(pressed.map((g) => g.slice(0, 3))) === JSON.stringify([[1, T0 + 10 * MIN, 10]]) && /by time 1$/.test(under.text), JSON.stringify({ down, pressed, under }));
   check('3d: …a drag goes along with the hand and ends at its last row, never twice within 150 ms', dragged.at(-1)?.[0] === 3 && dragged.slice(1).every((g, i) => i === 0 || g[3] - dragged[i][3] >= 140) && dragged.length >= 3, JSON.stringify(dragged));
-  check('3d: …and the release ends it beside the strip too: no label, and a move after it goes nowhere', !after.shown && still === n && /by time 3$/.test(hovered.text), JSON.stringify({ after, n, still, hovered }));
+  check('3d: …the release ends it beside the strip too: the last place under the hand is gone to at once, no label stands, and nothing comes after it', !after.shown && gone1.at(-1)[0] === 1 && n === dragged.length + 1 && still === n && /by time 3$/.test(hovered.text), JSON.stringify({ after, gone1, still, hovered }));
 
   // the colour: read off a picture of the strip, at a mark and between two of them
   const shot = async (clip) => { const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 1 } }), b = Buffer.from(r.result.data, 'base64'), z = require('node:zlib'); let i = 8, w = 0, h = 0, bpp = 4; const d = []; while (i < b.length) { const n = b.readUInt32BE(i), k = b.toString('latin1', i + 4, i + 8); if (k === 'IHDR') { w = b.readUInt32BE(i + 8); h = b.readUInt32BE(i + 12); bpp = b[i + 17] === 2 ? 3 : 4; } if (k === 'IDAT') d.push(b.subarray(i + 8, i + 8 + n)); i += 12 + n; }

@@ -425,7 +425,7 @@ export class ChatMinimap {
 
     const nearMark = (e, row, px = REACH) => { const y = getFracAtY(e) * this._height; return y >= row.y - px && y <= row.y + row.h + px; };
     // the row of lines nobody could read under the pointer, or null (E5 commit 3: its sentence is said beside the turn that a press there goes to)
-    const unknownAtY = (e) => (this._fullExtent && this._runs.length ? this._rows.find((r) => r.kind === 'unknown' && nearMark(e, r, 1)) : null) || null;
+    const unknownAtY = (e) => (this._fullExtent && this._rows ? this._rows.find((r) => r.kind === 'unknown' && nearMark(e, r, 1)) : null) || null;
 
     const updateLabel = (e, turn) => {
       if (!this._label) return;
@@ -440,26 +440,22 @@ export class ChatMinimap {
         const mark = kind === 'own' ? rowOf(this._rows, kind, this.stripState().turns.indexOf(turn)) : null;   // one mark may stand for several
         if (mark && mark.n > 1 && nearMark(e, mark)) said.push(['note', t('{n} more of yours here', { n: mark.n - 1 })]);
       }
-      const pressed = this._rows.find((r) => r.kind === 'compact' && nearMark(e, r, 1));   // the red mark under the pointer, whichever turn is meant there
+      const pressed = this._rows?.find((r) => r.kind === 'compact' && nearMark(e, r, 1));   // the red mark under the pointer, whichever turn is meant there
       if (pressed && pressed.n > 1) said.push(['note', t('{n} compactions here', { n: pressed.n })]);
       if (unread) said.push(['note', t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n: unread.n })]);
-      this._label.classList.toggle('hidden', !said.length);
-      if (!said.length) return;
+      if (!said.length) { this._label.classList.add('hidden'); return; }
+      this._label.classList.remove('hidden');
       this._label.replaceChildren(...said.map(([what, words]) => { const el = document.createElement('div'); el.className = 'chat-minimap-label-' + what; el.textContent = words; return el; }));
       const containerRect = this._container.getBoundingClientRect();
       this._label.style.top = toLayoutPx(this._label, e.clientY - containerRect.top) + 'px'; // viewport→layout px, through the door (r5808)
     };
 
-    const scheduleJump = (idx) => {
-      pendingJumpIdx = idx;
-      if (!jumpTimer) {
-        jumpTimer = setTimeout(() => {
-          jumpTimer = null;
-          if (pendingJumpIdx != null) this._jumpToIndex(pendingJumpIdx, getTurnAtIdx(pendingJumpIdx));
-          pendingJumpIdx = null;
-        }, 100);
-      }
+    const jumpNow = () => {
+      clearTimeout(jumpTimer); jumpTimer = null;
+      if (pendingJumpIdx != null) this._jumpToIndex(pendingJumpIdx, getTurnAtIdx(pendingJumpIdx));
+      pendingJumpIdx = null;
     };
+    const scheduleJump = (idx) => { pendingJumpIdx = idx; jumpTimer ||= setTimeout(jumpNow, 100); };
 
     const onMove = (e) => {
       if (this._fullExtent) {
@@ -475,16 +471,12 @@ export class ChatMinimap {
 
     // Debounced jump in time mode (drag): seek to the turn's file line
     let fullJumpTimer = null, pendingTurn = null;
-    const scheduleFullJump = (turn) => {
-      pendingTurn = turn;
-      if (!fullJumpTimer) {
-        fullJumpTimer = setTimeout(() => {
-          fullJumpTimer = null;
-          if (pendingTurn && this._jumpToTime) this._jumpToTime(pendingTurn.ts, pendingTurn.line, pendingTurn);
-          pendingTurn = null;
-        }, 150);
-      }
+    const fullJumpNow = () => {
+      clearTimeout(fullJumpTimer); fullJumpTimer = null;
+      if (pendingTurn && this._jumpToTime) this._jumpToTime(pendingTurn.ts, pendingTurn.line, pendingTurn);
+      pendingTurn = null;
     };
+    const scheduleFullJump = (turn) => { pendingTurn = turn; fullJumpTimer ||= setTimeout(fullJumpNow, 150); };
 
     // THE DOOR (verify r2 census): a pointer press captured on the minimap; the one feed ends the scrub on every end kind (a
     // release over another window's iframe used to never arrive — the next move kept jumping the chat)
@@ -500,12 +492,14 @@ export class ChatMinimap {
         this._jumpToIndex(idx, getTurnAtIdx(idx));
         updateLabel(e, getTurnAtIdx(idx));
       }
-      startPointerDrag(this._minimap, e, { onMove, onEnd: () => {
+      startPointerDrag(this._minimap, e, { onMove, onEnd: (ev, why) => {
         dragging = this._scrubbing = false;
         this._light(null);
         this._label.classList.add('hidden');
-        if (jumpTimer) { clearTimeout(jumpTimer); jumpTimer = null; }
-        if (fullJumpTimer) { clearTimeout(fullJumpTimer); fullJumpTimer = null; }
+        // THE HAND LETS GO (主开发 r19511): the jump that still waited is made at once, to what the label named last, and none comes later. Not where
+        // the chat's window went away under the hand
+        if (why === 'owner-gone') { clearTimeout(jumpTimer); clearTimeout(fullJumpTimer); jumpTimer = fullJumpTimer = pendingJumpIdx = pendingTurn = null; }
+        jumpNow(); fullJumpNow();
       } });
     });
     this._minimap.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); }); // the compat press: no selection

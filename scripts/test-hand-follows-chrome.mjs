@@ -16,13 +16,14 @@ import { checker } from './lib/check.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // THE ONE SCRUB of a browser's start
-import { execSync } from 'node:child_process';
+import { buildClientBundle } from './client-bundle.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url), WebSocket = require('ws'), REPO = path.resolve(new URL('..', import.meta.url).pathname), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const { ok, report } = checker();
+const { ok, report } = checker(), { fixtureLitter } = require('../src/fixture-guard.js'), REAL = path.join(os.homedir(), '.claude', 'projects'), names = () => { try { return fs.readdirSync(REAL); } catch { return []; } }, realBefore = new Set(names());
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p)); if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-hand-follows-chrome') : null;
 const [PORT, CDP] = await freePorts(2), root = mintRoot('hand-follows'), wt = path.join(root, 't'), home = path.join(root, 'home'), CWD = scratch('hand-follows-cwd'), PROJ = path.join(home, '.claude', 'projects', CWD.replace(/[/._]/g, '-')), TMP = scratchDir('hand-follows-tmp'); fs.chmodSync(TMP, 0o700);
@@ -41,9 +42,9 @@ const COMPACTIONS = (() => { // twelve busy days, in each of them notices nobody
   fs.writeFileSync(path.join(PROJ, PRESSED + '.jsonl'), lines.join('\n') + '\n'); return pressed; })();
 
 // ── the tree: a plain copy of this checkout; its bundle is built here, once as it is and once with an element for each turn ──
-for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) fs.cpSync(path.join(REPO, f), path.join(wt, f), { recursive: true }); fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules'));
+for (const f of ['src', 'public', 'data/bin', 'package.json', 'server.js']) fs.cpSync(path.join(REPO, f), path.join(wt, f), { recursive: true }); fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules'));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(REPO, 'package.json')).version)};\n`);
-const build = () => execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css --log-level=error', { cwd: wt, stdio: 'ignore' }); build();
+const build = () => buildClientBundle({ repo: REPO, root: wt, outFile: path.join(wt, 'public/bundle.js') }); build();
 const STRIP = path.join(wt, 'src/lib/chat-minimap.js'), anElementATurn = () => { fs.writeFileSync(STRIP, anchored(fs.readFileSync(STRIP, 'utf8'), '    this._light(this._litTurn);\n  }\n', "    this._light(this._litTurn);\n    this._minimap.querySelectorAll('.planted').forEach((e) => e.remove());\n    for (const p of at) if (p !== null) { const e = document.createElement('div'); e.className = 'planted'; e.style.cssText = `position:absolute;width:100%;height:2px;background:var(--accent);opacity:.4;top:${p * 100}%`; this._minimap.appendChild(e); }\n  }\n", 'an element for each turn')); build(); };
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...await vncEnv(), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
@@ -64,7 +65,7 @@ const traced = async (act, n = 1) => {
 };
 const mid = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)], round = (x) => Math.round(x * 100) / 100, mouse = (x, y) => P.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
 const view = (sid) => `[...app.sessions.values()].find((v) => v && v._messageList && v._getSessionIds && (v._getSessionIds().backendSessionId === ${J(sid)} || v._getSessionIds().sessionId === ${J(sid)}))`, middle = (sid) => ev(`(() => { const r = ${view(sid)}._messageList.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-const fresh = async () => { await P.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); if (!await until('!!(window.app && window.app.ready && window.app.wm)')) throw new Error('NOT FORMED: the page never stood');
+let first = true; const fresh = async () => { if (first) await P.send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); first = false; await P.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); if (!await until('!!(window.app && window.app.ready && window.app.wm)')) throw new Error('NOT FORMED: the page never stood');
   await ev(`window.__painted = () => new Promise((r) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(1); c.port2.postMessage(0); })), 1`); await sleep(800); };
 const stands = async (sid, x) => { await ev(`app.viewSession(${J(sid)}, ${J(CWD)}, ${J('chat ' + sid.slice(-4))}), 1`); if (!await until(`(() => { const v = ${view(sid)}; return !!v && v._messageList.querySelectorAll('.chat-msg').length > 5 && v._chatMinimap && !v._chatMinimap._minimap.classList.contains('hidden'); })()`, 120000)) throw new Error('NOT FORMED: a chat, or its strip, never stood: ' + sid);
   await ev(`(() => { const s = ${view(sid)}.winInfo.element.style; Object.assign(s, { left: '${x}px', top: '20px', width: '660px', height: '760px' }); })(), 1`); };
@@ -90,7 +91,7 @@ const STYLED_MAX = 100, TIMES_MAX = 2, judged = (s) => ({ elements: s.elements =
 const picture = async (name, clip) => { const r = await P.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64')); console.log(`  picture ${name}`); };
 try {
   await hub.ready(); const target = await waitPageTarget(CDP, { polls: 60, everyMs: 250, child: chrome }); P = await open(target.webSocketDebuggerUrl); B = await open((await (await fetch(`http://127.0.0.1:${CDP}/json/version`)).json()).webSocketDebuggerUrl);
-  await P.send('Runtime.enable'); await P.send('Page.enable'); await P.send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] });   // (a machine with no mouse says «hover: none», and the strip takes no pointer there)
+  await P.send('Runtime.enable'); await P.send('Page.enable'); await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] });   // (a machine with no mouse says «hover: none», and the strip takes no pointer there)
   const now = await scene(), is = judged(now); console.log('  measured ' + J(now));
   console.log('① the strip');
   ok(now.known >= TURNS && now.fewKnown >= 60, `the long conversation's strip knows all of its ${now.known} turns, the ordinary one's its ${now.fewKnown}`, now);
@@ -116,4 +117,6 @@ try {
   anElementATurn(); const old = await scene(), was = judged(old); console.log('  measured ' + J(old));
   ok(!was.elements && !was.styled && !was.key && !was.over, `the same page with an element for each turn: ${old.elements} elements, ${old.styled} styled for one message more, a key ${old.times.key} times, a move over the chat ${old.times.over} times the work`, old.ms);
 } catch (e) { ok(false, 'the suite ran to its end', e && e.stack); }
+// THE REAL HOME IS UNTOUCHED: the hub ran under its own
+const added = names().filter((d) => !realBefore.has(d)).map((name) => ({ name, mtimeMs: Date.now() })), litter = fixtureLitter(added); ok(litter.offenders.length === 0, `the real ~/.claude/projects gained no fixture entry (${added.length} new from others)`, litter.offenders.slice(0, 3));
 report();
