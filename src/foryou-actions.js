@@ -374,6 +374,9 @@ const AGENT_UPDATE_PRESS_WORDS = Object.freeze({
 // list is not kept by hand: test-needs-doors ⑩ reads every producer's stored words in this tree and in the last release (git) — a
 // release-stored sentence keeps its rows or is named here.
 const STORED_WORDS_LEGACY = Object.freeze({
+  // rows B-a2bc / B-206b: a start that left out the model of an account the conversation had run on. 2.369.460 says it of a moved conversation too, in other words;
+  // the detail of the items a hub up to 2.369.459 filed stays drawable (B-50cc: until then it stood as a constant of src/stated-picks.js)
+  'acct-gone-model': Object.freeze({ left: '2.369.459', filedBy: 'src/ws-create.js', key: '{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.' }),
   // B-574d (主开发 r16356): a wake that may have gone out took one sentence for both ways to it, a server that stopped and a post nobody answered;
   // the three of before, stored on the items a hub up to 2.369.456 filed, stay drawable
   'wake-may-group': Object.freeze({ left: '2.369.456', filedBy: 'src/server/groups-engine.js', key: '{member} may have been woken in {group}: the server stopped while the wake was on its way' }),

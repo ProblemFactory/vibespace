@@ -18,10 +18,10 @@ import { require, REPO, pass, fail, SKIPS, ok, TABLES, sources, words, execFileS
 // `this.userTodos` are followed to the store; a receiver it cannot place is UNPLACED, red by name). The item's i18n is followed
 // through bindings and reassignments, calls and returns (a model's function, a required module's export, a method by its name),
 // a helper's parameters (its callers in the file, a property method's callers by name, an exported factory's callers in the files
-// that require it, a class constructor's `new`, an iterator's element), `this.k` (what the class sets it to), until a key is a
+// that require it, a class constructor's `new`, an iterator's element, a PROVIDED DOOR's `callOp`: B-50cc), `this.k` (what the class sets it to), until a key is a
 // literal. A line whose key it cannot read is OPEN (red); a fact a producer hands in as a param is not a word of the item. Files: a
 // Map path → source (this tree, or the release's from git; src/ outside src/lib, and server.js — where the hub builds the store).
-function storedWordsReader({ files, acorn, shared = { recs: new Map(), idx: new Map(), scopes: new WeakMap(), binds: new WeakMap(), rets: new WeakMap() } }) {
+function storedWordsReader({ files, acorn, doors = true, shared = { recs: new Map(), idx: new Map(), scopes: new WeakMap(), binds: new WeakMap(), rets: new WeakMap() } }) {
   const FILES = files;
   const kids = (n) => { const out = []; for (const k in n) { if (k === 'parent' || k === 'file') continue; const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') out.push(x); } else if (v && typeof v.type === 'string') out.push(v); } return out; };
   const P = new Map(); let parsed = 0;
@@ -116,9 +116,22 @@ function storedWordsReader({ files, acorn, shared = { recs: new Map(), idx: new 
     if (p && p.type === 'VariableDeclarator' && p.id.type === 'Identifier') { const b = bindingOf(p.id); return (parse(fn.file).byCallee.get(p.id.name) || []).filter((c) => c.callee.type === 'Identifier' && bindingOf(c.callee) === b); }
     if (fn.type === 'FunctionDeclaration' && fn.id) return (parse(fn.file).byCallee.get(fn.id.name) || []).filter((c) => c.callee.type === 'Identifier');
     if (p && p.type === 'MethodDefinition' && p.kind === 'constructor') return newsOf(p.parent.parent);   // closure 4: constructor options
-    if (p && (p.type === 'Property' || p.type === 'MethodDefinition')) { const nm = nameOf(p.key); return nm && !GENERIC.has(nm) ? callsNamed(nm) : []; }
+    if (p && (p.type === 'Property' || p.type === 'MethodDefinition')) { const nm = nameOf(p.key); return [...(nm && !GENERIC.has(nm) ? callsNamed(nm) : []), ...doorCalls(fn, nm)]; }
     return [];
   };
+  // A PROVIDED DOOR (B-50cc): `O.provide({ forYou: (key, item) => … })` hands a function to the module O under a name, and `callOp('forYou', key, item)` of that very
+  // module, wherever it is required, is its call: the arguments stand one place further on. Without it what such a call files was read by nobody
+  const DC = new Map(), opOf = (c) => values(calleeOf(c)).filter(isFn).map((f) => f.file);
+  function doorCalls(fn, nm) {
+    const o = fn.parent.parent, c = o && o.type === 'ObjectExpression' ? o.parent : null;
+    if (!doors || !nm || !c || c.type !== 'CallExpression' || c.arguments[0] !== o || nameAt(calleeOf(c)) !== 'provide') return [];
+    if (!DC.has(fn)) {
+      DC.set(fn, []); const at = opOf(c), out = [];
+      for (const [f, s] of FILES) { if (!s.includes('callOp')) continue; const R = parse(f); for (const k of (R && R.byCallee.get('callOp')) || []) { const a = k.arguments[0]; if (a && a.type === 'Literal' && a.value === nm && opOf(k).some((x) => at.includes(x))) out.push({ arguments: k.arguments.slice(1) }); } }
+      DC.set(fn, out);
+    }
+    return DC.get(fn);
+  }
   // an EXPORTED function (module.exports = { create }): its callers in the files that require its module (M.create(…) /
   // require('./x').create(…)) — a factory's context object is read where the factory is called
   const RQ = new Map();
@@ -540,6 +553,20 @@ console.log('⑩ THE VERIFIER\'S LIST FOR PICKS 3–6 (stored words — the cens
     && SW2.notStore.length === 1 && SW2.notStore[0].f === 'src/server/zz-box.js' && ['todos', 'forYou'].every((n) => SW2.handles.some((h) => h.name === n)),
     'CONTROL (closure 4): the census follows a handle spelled otherwise to the store (`t = T()` over a `todos` getter; a plugin\'s `h.opts.forYou()` by the handle name the wiring sets), names an unplaced receiver by its file and line, and a class\'s own add is not the store',
     { words: w2, how: SW2.cands.map((c) => `${c.f}:${c.line} ${c.place.kind} ${c.place.how}`.slice(0, 140)), handles: SW2.handles.map((h) => h.name) });
+  // A PROVIDED DOOR (B-50cc): what src/ws-create.js files by callOp('forYou', …) through the function that src/server/mounts-plugins-wiring.js provides
+  const STATED = require(path.join(REPO, 'src/stated-picks.js')), RCY = require(path.join(REPO, 'src/resume-continuity.js')), DOOR_KEYS = [RCY.RAN_GONE_ON, RCY.RAN_GONE, STATED.LEFT_HERE, STATED.LEFT_GONE, STATED.LEFT_BY_FORK, STATED.LEFT_UNKNOWN];
+  const doorOf = (S) => { const l = S.filings.filter((x) => x.f === 'src/server/mounts-plugins-wiring.js'); return DOOR_KEYS.filter((k) => !l.some((x) => x.words.has(k))).map((k) => k.slice(0, 60)); };
+  ok(DOOR_KEYS.every((k) => typeof k === 'string' && k.length > 20) && doorOf(SWN).length === 0, 'stored words (B-50cc): the six sentences of an account that was removed, filed by callOp(\'forYou\', …) through a door another module provides, are read where that door files them', doorOf(SWN));
+  const PLANT3 = new Map([
+    PLANT_STORE,
+    ['server.js', "'use strict';\nconst { UserTodoManager } = require('./src/user-todos.js');\nconst userTodos = new UserTodoManager();\nrequire('./src/server/zz-ops.js').provide({ forYou: (key, item) => userTodos.add(key, { ...item, origin: 'server' }) });\nrequire('./src/server/zz-ops.js').provide({ rename: (key, item) => [key, item] });\n"],
+    ['src/server/zz-ops.js', "'use strict';\nlet shared = {};\nfunction provide(part) { shared = { ...shared, ...part }; }\nfunction callOp(op, ...args) { return shared[op](...args); }\nmodule.exports = { provide, callOp };\n"],
+    ['src/server/zz-other.js', "'use strict';\nfunction callOp(op, ...args) { return [op, args]; }\nmodule.exports = { callOp };\n"],
+    ['src/server/zz-caller.js', "'use strict';\nconst GONE = 'Planted sentence behind a door.';\nfunction say(id) { require('./zz-ops.js').callOp('forYou', id, { text: 'x', i18n: { text: { key: GONE } } }); require('./zz-ops.js').callOp('rename', id, { i18n: { text: { key: 'Never stored: another door.' } } }); require('./zz-other.js').callOp('forYou', id, { i18n: { text: { key: 'Never stored: another module.' } } }); }\nmodule.exports = { say };\n"],
+  ]);
+  const SW3 = storedWordsReader({ files: PLANT3, acorn: acornS }), SW3R = storedWordsReader({ files: PLANT3, acorn: acornS, doors: false });
+  ok(JSON.stringify([...SW3.words.keys()]) === JSON.stringify(['Planted sentence behind a door.']) && SW3.filings.length === 1 && SW3.filings[0].f === 'server.js' && !SW3.filings[0].open.length && SW3R.words.size === 0,
+    'CONTROL (B-50cc): a planted sentence behind such a door is read, one of another door or of another module\'s callOp is not; the reader without that road (RED) finds none, and a sentence reworded there would be red nowhere', { read: [...SW3.words.keys()], without: [...SW3R.words.keys()] });
   const plantWords = [...SWP.words.keys()].sort();
   ok(JSON.stringify(plantWords) === JSON.stringify(['Planted detail line.', 'Planted stored sentence {n}.', 'Planted words param.']) && SWP.filings.length === 1 && !SWP.filings[0].open.length,
     'CONTROL: the census follows a planted producer into its model — the text\'s key, a WORDS param, a detail line built by a helper handed to .map by name — and never counts the model\'s live route answer', plantWords);
