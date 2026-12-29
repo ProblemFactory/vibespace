@@ -239,7 +239,8 @@ export function installPluginsUI(App) {
     offWs = this.ws?.onGlobal?.((msg) => {
       if (!body.isConnected) { offWs?.(); offGoing?.(); return; }
       // row B-44c1: a look for new versions ended (or began), here or on another page: the installed plugins' rows follow
-      if (msg && (msg.type === 'plugins-updated' || msg.type === 'plugins-manifests-updated' || msg.type === 'harness-store-updated')) follow();   // (…a harness's service that came up, was ended, or answers without its word)
+      if (msg && (msg.type === 'plugins-updated' || msg.type === 'plugins-manifests-updated')) follow();
+      if (msg && msg.type === 'harness-store-updated') follow();   // …a harness's service that came up, was ended, or answers without its word
     });
     /** draw the rows again, where the person stands: never under an open «⋯» (its presses and its focus belong to the rows that are drawn now: once it is
      *  shut), and with the keyboard's focus back on the same control of the same plugin */
