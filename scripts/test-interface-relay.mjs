@@ -47,7 +47,7 @@ import http from 'node:http';
 import https from 'node:https';
 import tls from 'node:tls';
 import path from 'node:path';
-import { Duplex } from 'node:stream';
+import { Duplex, getDefaultHighWaterMark } from 'node:stream';
 import { execFileSync } from 'node:child_process';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -294,13 +294,16 @@ async function optionsSeen(I, n = 4) {
 
 lap('④ ');
 console.log('— ④ UNDER CREDIT, BOTH WAYS');
+const LINE = getDefaultHighWaterMark(false);   // a socket's queue at its line: past it a write asks the writer to wait
 const BIG = 64 * 1024 * 1024;   // far larger than any kernel's loopback buffers: what is held here cannot be the kernel's doing
 async function stalledThenResumed(I, { resumeMs = 15000 } = {}) {
   const B = await boot(I); far.mode = 'raw';
   const s = await upgraded(B.port); s.pause();   // the page stops reading
   s.write(`BIG ${BIG}\n`);
+  // stalled = something waits here, a full line of the page's socket at least, and it is the same ten looks long: ten looks at nothing (an answer that has not begun, on a crowded machine) let the page read before
+  // the channel was ever put to sleep, and the copy that never wakes it was green (row B-802b)
   let last = -1, steady = 0, maxHeld = 0;
-  for (let i = 0; i < 300 && steady < 10; i++) { await sleep(10); const h = B.iface.stats().held; maxHeld = Math.max(maxHeld, h); steady = h === last ? steady + 1 : 0; last = h; }
+  for (let i = 0; i < 3000 && steady < 10; i++) { await sleep(10); const h = B.iface.stats().held; maxHeld = Math.max(maxHeld, h); steady = h >= LINE && h === last ? steady + 1 : 0; last = h; }
   const held = B.iface.stats().held;
   let got = 0; s.on('data', (b) => { got += b.length; }); const t0 = performance.now(); s.resume();   // the page reads again
   await until(() => got >= BIG, resumeMs); const resumeTook = performance.now() - t0;
@@ -325,7 +328,7 @@ async function uploadToDeafOwner(I) {
   const pump = () => { while (sent < 16 * 1024 * 1024) { sent += chunk.length; if (!s.write(chunk)) { s.once('drain', pump); return; } } };
   pump();
   let last = -1, steady = 0;
-  for (let i = 0; i < 300 && steady < 10; i++) { await sleep(10); const t = B.iface.stats().toLink; steady = t === last ? steady + 1 : 0; last = t; }
+  for (let i = 0; i < 3000 && steady < 10; i++) { await sleep(10); const t = B.iface.stats().toLink; steady = t >= INITIAL_WINDOW && t === last ? steady + 1 : 0; last = t; }
   const st = B.iface.stats();
   s.destroy(); await B.close();
   return { toLink: st.toLink, paused: st.paused };

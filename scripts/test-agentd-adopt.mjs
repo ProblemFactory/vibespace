@@ -138,7 +138,7 @@ console.log('— adopted-child watcher writes the exit sentinel (no wait() possi
     try { return fs.readFileSync(sessFile('adopt-b', '.out'), 'utf8').includes('_remote_exit'); } catch { return false; }
   }, 12000, 500);
   check('watcher wrote the exit sentinel for the dead adopted child', gateOf(sent.ok) && verdictOf(ok), `the kill: ${JSON.stringify(sent)}`);
-  const meta = JSON.parse(fs.readFileSync(sessFile('adopt-b', '.json'), 'utf8'));
+  let meta = {}; await until(() => { try { meta = JSON.parse(fs.readFileSync(sessFile('adopt-b', '.json'), 'utf8')); } catch { return false; } return meta.exited !== undefined; }, 12000, 50);   // the end mark goes first, the record lands behind it (row B-802b)
   check('meta finalized (exited set, adopted-flagged)', meta.exited !== undefined && meta.adopted === true, JSON.stringify(meta));
 }
 

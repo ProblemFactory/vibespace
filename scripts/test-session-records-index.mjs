@@ -158,13 +158,13 @@ console.log('② kept equal by the door\'s own writes');
     const h = hubOf({ ...mods, left: PLAIN }), old = ['a', 'b', 'c'].map((w) => gate(h.file(w), true)), rec = (w) => ({ webuiSessionId: 'sess-' + h.socks[w].slice(3), name: 'made-up', ...Object.fromEntries(PLAIN)[w] });
     const fill = h.index().whole(); await until(() => old.every((x) => x.held));
     h.door.writeSessionMeta(h.socks.a, { ...rec('a'), accountId: 'acct-b' }); h.land();
-    const goes = h.door.deleteSessionMeta(h.socks.b);   // its file's removal, off the loop (主开发 r15711)
+    await h.door.deleteSessionMeta(h.socks.b); fs.writeFileSync(h.file('b'), '{}');   // its file's removal goes off the loop (主开发 r15711) and may still be on its way when the folder is listed: here it always is (13 of 320 by itself, on one core)
     h.door.writeSessionMeta(h.socks.c, { ...rec('c'), orphanedAt: 1 }, { sync: true }); fs.renameSync(h.file('c'), h.file('c') + '.orphan');
     h.door.writeSessionMeta(`cw-8${nth}-${T0}`, { webuiSessionId: 'sess-born', claudeSessionId: C(4) });
     old.forEach((x) => x.release()); await fill; await until(() => !h.rowOf(C(3)), times);
     const out = { rewritten: (h.rowOf(C(1)) || {}).accountId, deleted: h.rowOf(C(2)) === null, retired: h.rowOf(C(3)) === null, born: !!h.rowOf(C(4)), rows: h.index().read().rows.length };
-    // a name let into «on the disk» by the list read before its delete: a record written under it later would wait its turn, not be there at once
-    await goes; h.door._metaTombstones.delete(h.socks.b); h.door.writeSessionMeta(h.socks.b, { webuiSessionId: 'sess-b2', claudeSessionId: C(7) }); out.there = fs.existsSync(h.file('b')); h.land();
+    // a name let into «on the disk» by the list read before its delete, or by the first record's own list while its file goes: a record written under it later would wait its turn, not be there at once
+    fs.rmSync(h.file('b')); h.door._metaTombstones.delete(h.socks.b); h.door.writeSessionMeta(h.socks.b, { webuiSessionId: 'sess-b2', claudeSessionId: C(7) }); out.there = fs.existsSync(h.file('b')); h.land();
     return out;
   };
   const LATE = "    if ((metaSeq.get(fp) || 0) === seq && !pendingMeta.has(fp)) return { m: metaVerdict(sockName, fp, read), seq };", ANY = '    return { m: metaVerdict(sockName, fp, read), seq };';
@@ -176,6 +176,8 @@ console.log('② kept equal by the door\'s own writes');
   const m2 = await amid({ SS: M.load(DOOR, anchored(anchored(text(DOOR), LATE, ANY, 'late'), TOMB, NOTOMB, 'tomb'), 'late-read-of-a-deleted') }, 30);
   ok(!m2.deleted, 'RED (…and a deleted conversation\'s mark not asked): it is told again', m2);
   const m3 = await amid({ SS: red(DOOR, "for (const n of names) if (!_metaTombstones.has(n.slice(0, -5))) knownMeta", 'for (const n of names) knownMeta', 'listed-deleted') });
+  const m4 = await amid({ SS: red(DOOR, "if (f.endsWith('.json') && !_metaTombstones.has(f.slice(0, -5))) knownMeta", "if (f.endsWith('.json')) knownMeta", 'own-list-deleted') });
+  ok(whole(m4) && !m4.there, 'RED (the door\'s own list, with one whose file is still on its way out): the same', m4);
   ok(whole(m3) && !m3.there, 'RED (the list\'s names taken with a deleted one): a record written under it later is not on the disk when its write returns', m3);
 }
 

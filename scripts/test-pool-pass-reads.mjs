@@ -1117,7 +1117,7 @@ const owedMeanwhile = async (mods) => {
     await kicked(E, { kick: false }); fresh(E);
     h = holdReadings(w);
     quiet(() => E.kickPoolEval());
-    for (let i = 0; i < 400 && !h.out; i++) await new Promise((res) => setTimeout(res, 5));
+    for (let i = 0; i < 4000 && !h.out; i++) await new Promise((res) => setTimeout(res, 5));   // until the round reads: two seconds were too few for a crowded machine (row B-802b)
     const reads = h.out;
     Map.prototype.set.call(E._poolEvalAt, w.P, Date.now());   // the kicks' gate shuts meanwhile: a kick would be held now, an owed ask is not
     const n = evaluations(w), g0 = E._poolGateHeld.get(w.P) || 0;

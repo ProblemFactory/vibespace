@@ -492,6 +492,9 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
 {
   const EN = read('src/server/usage-pool-engine.js'), MC = mutantCopies('usage-reads-off-r5806', REPO);
   const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+  /** THE END OF WHAT A STEP BEGAN (row B-802b): the scene's clock goes on by minutes, the machine's by milliseconds; a gate or a rung that is still out when the next step is made sees its hours pass in the middle of its
+   *  read (4 to 41 reads for 2, on one core). The marks are the product's own: a conversation's gate, a ladder's read. Counted in turns, for the clock of these scenes stands */
+  const over = async (w, s, began = () => true) => { for (let i = 0; i < 4000; i++) { const L = w.eng._ladderOf ? w.eng._ladderOf(w.M) : null; if (began() && !s._arFiring && !(L && L.reading)) return; await settle(5); } };
   // a read that answers nothing new: the account stays spent with NO reset stated (the scene the hole needs) — its asks are the reads started
   const deadProbe = Object.assign(async () => false, { refusal: () => null });
   // L1 — A DUE ARM REFUSED WITH NO RESET KNOWN, AN HOUR OF TICKS (a fake clock, 4-min steps; the ladder's rung run when its instant comes)
@@ -506,8 +509,8 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
         for (let i = 0; i < steps; i++) {
           t += stepMs;
           const L = w.eng._ladderOf ? w.eng._ladderOf(w.M) : null;
-          if (L && L.timer && L.nextAt <= t) { clearTimeout(L.timer); L.timer = null; await w.eng._ladderRung(w.M); await settle(wait); }
-          w.ar().tick(t); await settle(wait);
+          if (L && L.timer && L.nextAt <= t) { clearTimeout(L.timer); L.timer = null; await w.eng._ladderRung(w.M); await settle(wait); await over(w, s); }
+          w.ar().tick(t); await settle(wait); await over(w, s);
         }
         await settle(100);   // the last gate's read, if one is out, is counted
       } finally { q.done(); }
@@ -541,12 +544,12 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
       const q = quiet();
       try {
         const s = w.mkSession('s-a', { _autoResume: true, _stoppedBy: { kind: 'quota', at: t - 60e3, memberId: w.M, bucket: 'fiveHour' } });
-        w.eng._scheduleWallProbe(s, w.P, null, 0); await settle(60);   // the entry check (onWalledTurn :3900): rung 0
+        w.eng._scheduleWallProbe(s, w.P, null, 0); await settle(60); await over(w, s, () => w.asks.length >= 1);   // the entry check (onWalledTurn :3900): rung 0
         for (let i = 0; i < 96; i++) {
           t += 15 * 60e3;
           const L = w.eng._ladderOf ? w.eng._ladderOf(w.M) : null;
-          if (L && L.timer && L.nextAt <= t) { clearTimeout(L.timer); L.timer = null; await w.eng._ladderRung(w.M); await settle(10); }
-          w.ar().tick(t); await settle(10);
+          if (L && L.timer && L.nextAt <= t) { clearTimeout(L.timer); L.timer = null; await w.eng._ladderRung(w.M); await settle(10); await over(w, s); }
+          w.ar().tick(t); await settle(10); await over(w, s);
         }
         await settle(100);
       } finally { q.done(); }

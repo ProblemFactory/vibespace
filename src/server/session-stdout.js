@@ -851,7 +851,7 @@ const listedMetaDirs = new Set();  // round 3 (law 3): A FILE'S FIRST VERSION IS
                                    // socket being born) is written here, synchronously
 function knownOnDisk(dir, fp) {
   if (knownMeta.has(fp)) return true;
-  if (!listedMetaDirs.has(dir)) { listedMetaDirs.add(dir); try { for (const f of fs.readdirSync(dir)) if (f.endsWith('.json')) knownMeta.add(path.join(dir, f)); } catch { } }
+  if (!listedMetaDirs.has(dir)) { listedMetaDirs.add(dir); try { for (const f of fs.readdirSync(dir)) if (f.endsWith('.json') && !_metaTombstones.has(f.slice(0, -5))) knownMeta.add(path.join(dir, f)); } catch { } }   // (a deleted one whose file is still on its way out stands for nothing)
   return knownMeta.has(fp);
 }
 /** THE RECORD KEPT IN MEMORY (B-54e3, the hub that stood still with its disk; 主开发 r15710): a record the disk is KNOWN to have is kept here

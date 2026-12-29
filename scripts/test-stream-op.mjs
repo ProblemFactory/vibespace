@@ -964,7 +964,7 @@ console.log('§10 THE UDP LEG: the daemon\'s own datagrams to the hub relay — 
   };
   const controlOnly = (b) => b.length <= SM.LEG.headBytes + SM.LEG.macBytes, dataDead = (b) => b[4] !== SM.LEG.DATA;
   /** One relayed session whose leg rides the middlebox; → the first picture's ms after the answer, the hub's lines, its record. */
-  async function legRun(pass, opts = {}, { waitMs = 15000, holdMs = 0 } = {}) {
+  async function legRun(pass, opts = {}, { waitMs = 15000, holdMs = 0, till = null } = {}) {
     const mbA = dgram.createSocket('udp4'), mbB = dgram.createSocket('udp4');
     await Promise.all([new Promise((r) => mbA.bind(0, '127.0.0.1', r)), new Promise((r) => mbB.bind(0, '127.0.0.1', r))]);
     let target = 0, daemonAt = null, maxData = 0; const lines = [];
@@ -996,12 +996,13 @@ console.log('§10 THE UDP LEG: the daemon\'s own datagrams to the hub relay — 
       await sleep(250); } })();
     await until(() => marks.length >= 10, waitMs);
     polling = false; await asks;
+    if (till) await until(async () => till((await wr.poll(s.key, 0, -1, 0)).relay), 40000);   // …until the hub has said its word: nine seconds were short of it on a crowded machine (row B-802b)
     if (holdMs) await sleep(Math.max(0, holdMs - (Date.now() - tAns)));
     const relay = (await wr.poll(s.key, 0, -1, 0)).relay;
     await wr.stop(s.key); wr.shutdown(); b.pc.close(); mbA.close(); mbB.close();
     return { firstMs: marks.length ? marks[0] - tAns : null, n: marks.length, marks: marks.map((at) => at - tAns), relay, restarts, states, maxData, lines: lines.map(([at, m]) => `${at - tAns} ms ${m}`) };
   }
-  const R2 = await legRun(controlOnly, {}, { holdMs: 9000 });
+  const R2 = await legRun(controlOnly, {}, { holdMs: 9000, till: (r) => !!(r && r.leg && r.leg.verdict && r.leg.verdict.code === 'probe_lost') });
   ok(R2.firstMs !== null && R2.firstMs < 3000 && !R2.lines.some((l) => /udp leg/.test(l) && /relay via/.test(l)) && R2.relay.via === 'link' && R2.relay.leg.verdict.code === 'probe_lost' && R2.relay.leg.echoes === 0 && R2.lines.filter((l) => new RegExp(`udp leg dead \\(probe_lost ${SM.legProbeBytes()} B\\)`).test(l)).length === 1,
     `only the control datagrams cross: never taken — the first picture ${R2.firstMs} ms after the answer, over the device link; ONE line names it (probe_lost)`, { firstMs: R2.firstMs, lines: R2.lines, verdict: R2.relay.leg && R2.relay.leg.verdict });
   const R1 = await legRun(dataDead, {}, { holdMs: 10000 });
