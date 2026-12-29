@@ -219,7 +219,9 @@ function step(s0, ev = {}) {
       break;
     case 'set':
       s.personal = ev.by === 'person';   // B-f3a1: a person's pick (a chip, a row, the picker, Tab) is the person's; set() from outside is a door's
-      s.answer = null; s.err = null; s.errRun = null;
+      // a pick of the very text the box holds, found there already: it is committed on the answer in hand, and the page takes the folder from that answer. Let go of here, the pick wrote nothing. Any other text is asked for anew
+      if (!(ev.commit && ev.env && ev.env.rank && ev.env.rank.resolved && s.answer && s.answer.key === s.key)) s.answer = null;
+      s.err = null; s.errRun = null;
       disarm(s, fx, 'soon');
       if (ev.commit) commitFlow(s, fx, ev); else ask(s, fx, now);
       fx.push({ do: 'paint' });

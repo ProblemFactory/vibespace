@@ -74,6 +74,7 @@ const drive = (G, start, evs) => {
 };
 const does = (fx, what) => fx.filter((e) => e.do === what);
 const viewOf = (s, eo = {}) => P.view(s, envOf(eo.cur !== undefined ? eo.cur : s.key, eo));
+const PICKED = [[{ type: 'set' }], [{ type: 'reply', key: A, kind: 'listing', verdict: { kind: 'exists', path: '~/a' } }, { rank: 'resolved' }], [{ type: 'set', commit: true, how: 'picker', by: 'person', door: 3 }, { rank: 'resolved' }]];
 const ROWS = [
   { row: 'V8 built over a saved text (A1): nothing asked, QUIET (status pending — a form refuses)', start: A, evs: [], check: ({ s }) => viewOf(s).kind === 'quiet' && viewOf(s).status === 'pending' && !s.everAsked },
   { row: 'set from outside: asked at once, the pending words from the first paint (V7)', start: A, evs: [[{ type: 'set' }]], check: ({ s, fx }) => does(fx, 'ask').length === 1 && does(fx, 'ask')[0].key === A && viewOf(s).kind === 'pending' },
@@ -112,11 +113,18 @@ const ROWS = [
   { row: 'destroyed: every timer disarmed, the ask aborted; after it no effect at all', start: A, evs: [[{ type: 'typed' }], [{ type: 'destroyed' }]], check: ({ s, fx }) => does(fx, 'disarm')[0]?.which === 'all' && does(fx, 'abort').length === 1 && ['typed', 'set', 'commit', 'refresh', 'opened', 'fired', 'reply'].every((type) => P.step(s, { type, which: 'soon', key: A, kind: 'listing', cur: A, env: envOf(A) }).effects.length === 0) },
   { row: 'the create at use failed: «未生效：» with its words (V1)', start: A, evs: [[{ type: 'ensureFailed', words: 'EACCES' }]], check: ({ s }) => viewOf(s).status === 'unresolved' && s.err.why === 'ensure' && s.err.words === 'EACCES' },
   { row: 'commit on a text that is no path (a search): asked, then refused «not a path»', start: X, evs: [[{ type: 'commit' }, { rank: 'search' }], [{ type: 'reply', key: X, kind: 'listing' }, { rank: 'search' }]], check: ({ s }) => s.err?.why === 'notpath' && !s.owed },
+  { row: 'a pick of the very folder the box holds, found there already: committed once, and the answer it rests on stays in hand (the page takes the folder from it)', start: A, evs: PICKED, check: ({ s, fx }) => does(fx, 'commit').length === 1 && does(fx, 'commit')[0].as === 'ok' && does(fx, 'commit')[0].doors.join() === '3' && does(fx, 'ask').length === 0 && s.answer?.verdict?.kind === 'exists' },
+  { row: 'a pick of the text the box holds, answered «absent» before (its folder was made since): asked anew, never refused by the old answer', start: A, evs: [[{ type: 'set' }], [{ type: 'reply', key: A, kind: 'listing', verdict: { kind: 'absent' } }], [{ type: 'set', commit: true, how: 'picker', by: 'person', door: 3 }]], check: ({ s, fx }) => does(fx, 'ask').length === 1 && does(fx, 'settle').length === 0 && s.owed?.key === A && !s.answer && !s.err },
   { row: 'commit on an empty box: committed as empty, nothing asked', start: E, evs: [[{ type: 'commit' }, { rank: 'empty' }]], check: ({ fx }) => does(fx, 'commit')[0]?.as === 'empty' && does(fx, 'ask').length === 0 },
   { row: 'a commit\'s pending words, the box rewritten since: not shown (the old run\'s)', start: A, evs: [[{ type: 'commit' }], [{ type: 'reply', key: A, kind: 'partial' }]], check: ({ s }) => !viewOf(s, { cur: B }).err && viewOf(s).err?.kind === 'pending' },
 ];
 console.log('── ① THE TABLE (each row a direct leg) ──');
 for (const r of ROWS) { let got; try { got = drive(P, r.start, r.evs); } catch (e) { got = { error: String(e && e.stack || e).slice(0, 300) }; } let pass = false; try { pass = !got.error && !!r.check(got); } catch (e) { got.thrown = String(e).slice(0, 200); } ok(`① ${r.row}`, pass, got.error || got.thrown || { state: got.s, effects: got.fx }); }
+
+{
+  const old = drive(load(anchored(SRC, 'if (!(ev.commit && ev.env && ev.env.rank && ev.env.rank.resolved && s.answer && s.answer.key === s.key)) s.answer = null;', 's.answer = null;', 'a pick lets go of the answer it rests on')), A, PICKED);
+  ok('① RED CONTROL: a pick that lets go of the answer first still says «committed», with nothing in hand to take the folder from: the page wrote nothing', does(old.fx, 'commit')[0]?.as === 'ok' && old.s.answer === null, old);
+}
 
 /* B-d833, the fourth shape (the model's part): a skipped reply (a dead entrance's mark) is no answer — not counted in the run, its line
    says when it is asked again, and ONE ask is armed for that time; L6 READ AT THE PRESS — an OWED press is served only by a LITERAL
