@@ -9,6 +9,7 @@
 //   ④ Claude's: A LINE CHANGED IN ITS PLACE (a held message that is edited) has the whole file written before the edit is said. RED: the append alone
 //   ⑤ CODEX'S FILE READ ANEW IS ORDERED BY TIME: a held piece has the time of its last letters, no later than the whole answer that sends it. RED: the time at which it goes out, and the end of the answer is a second card
 //   ⑥ BETWEEN TURNS THE FILE IS LET GO, and one that was taken away under a wrapper that goes on is there again at its next line, whole. RED: it holds on to the file that is gone
+// ③ ⑤ and ⑥ run in the FAST part twin scripts/test-wrapper-ends-order.mjs (this file, WRAPPER_ENDS_PART=order; 主开发 r19419, lane bl-ci). Guarded in place, no line moved.
 // Run: node scripts/test-wrapper-ends.mjs
 import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
@@ -17,12 +18,13 @@ import { wrapperWorld, REPO, sleep } from './lib/wrapper-world.mjs';
 import { checker } from './lib/check.mjs';
 
 const { ok, report } = checker({ whole: true }), J = JSON.stringify, W = wrapperWorld('wrapper-ends'), { SJ_SRC, SRC, WR, KINDS, WRITERS, PIECES, upTo, text, until, tree, start, texts, drawn, lettersOf } = W;
+const ORDER = process.env.WRAPPER_ENDS_PART === 'order', mine = (n) => (ORDER ? '③⑤⑥' : '①②④').includes(n);
 // the pieces are held until something else sends them (a hold of a minute): what is missing then is a piece that nobody sent
 const HOLD = anchored(SJ_SRC, 'const PIECE_MS = 100;', 'const PIECE_MS = 60000;', 'a long hold');
 
 try {
+  if (mine('①')) {
   console.log('① THE PROGRAM, THE TURN AND THE WRAPPER BY A SIGNAL');
-  {
     const long = tree({ 'src/said-journal.js': HOLD }), cut = (k, from, to) => anchored(SRC[k], from, to, 'the signal');
     const reds = { cx: tree({ 'src/said-journal.js': HOLD, [WR.cx]: cut('cx', 'if (recorded && PIECES) PIECES.now();', '') }), acp: tree({ 'src/said-journal.js': HOLD, [WR.acp]: cut('acp', 'if (PIECES && fs.existsSync(bufferFile)) PIECES.now();', '') }) };
     const N = 60, life = async (kind, root, how) => {
@@ -45,8 +47,8 @@ try {
     ok(said === upTo(10) && lost === upTo(1), 'a conversation that Codex refuses: what it says while it is being ended is in the file; RED (not sent): its first piece alone', { said, lost });
   }
 
+  if (mine('②')) {
   console.log('② A HUB THAT READS IT WHILE IT IS WRITTEN, AND A SIGKILL');
-  {
     let seed = 20261228; const lot = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % n; };   // (a number of its own, so a fault comes back the same)
     const mid = async (kind, root) => {
       const c = await start(kind, root), at = 20 + lot(80), rows = [], look = (when) => { const said = drawn(kind, c.out()), has = drawn(kind, text(c.buf)); rows.push({ when, said: said.length, has: has.length, fine: has.startsWith(said) && PIECES.join('').startsWith(has) }); }; await c.turn(); c.ask({ write: 150, open: true }); await until(() => c.said().n >= at, `${kind}: ${at} pieces`); await until(() => drawn(kind, c.out()).length > 20, `${kind}: more than its first piece`);
@@ -58,8 +60,8 @@ try {
     ok(rows.every((x) => x.fine && x.said > 20) && m.every((x) => x.rows.at(-1).has > 40), 'what any page was told is in the file at that moment, and it is a beginning of the answer', m);
   }
 
+  if (mine('③')) {
   console.log('③ THE ORDER');
-  {
     const W2 = { cx: ['function writeRecord(record) { if (PIECES) PIECES.now(); putRecord(record); }', 'function writeRecord(record) { putRecord(record); }'], acp: ['function writeRecord(rec) { if (PIECES) PIECES.now(); putRecord(rec); }', 'function writeRecord(rec) { putRecord(rec); }'], agy: ['function writeRecord(rec) { if (PIECES) PIECES.now(); putRecord(rec); }', 'function writeRecord(rec) { putRecord(rec); }'] };
     const life = async (kind, root) => { const c = await start(kind, root); await c.turn(); c.ask({ write: 30, open: true, tool: true }); await c.did('write'); await until(() => text(c.buf).includes('kkkk'), `${kind}: the tool`); const L = text(c.buf).split('\n'), pieces = lettersOf(kind, L.join('\n')), last = L.lastIndexOf(pieces.at(-1)), tool = L.findIndex((l) => l.includes('kkkk')); await c.end(); return { pieces: pieces.length, behind: tool > last, all: drawn(kind, L.join('\n')) === upTo(30) }; };
     const good = await Promise.all(WRITERS.map((k) => life(k, tree({ 'src/said-journal.js': HOLD })))), red = await Promise.all(WRITERS.map((k) => life(k, tree({ 'src/said-journal.js': HOLD, [WR[k]]: anchored(SRC[k], ...W2[k], 'the line first') }))));
@@ -71,8 +73,8 @@ try {
     ok(fences.every((x, i) => x.before === !(i % 2)), 'a hub\'s fence asked for while pieces are held: they stand in front of it; RED (the fence first): they do not', fences);
   }
 
+  if (mine('④')) {
   console.log('④ A LINE CHANGED IN ITS PLACE');
-  {
     const life = async (root) => {
       const c = await start('cc', root), say = (id, t) => c.send({ type: 'user', message: { role: 'user', content: t }, webui_msg_id: id, uuid: `00000000-0000-4000-8000-0000000000${id.slice(1)}` }); await c.turn(); say('m21', 'paint the door green');
       await until(() => text(c.buf).includes('paint the door green'), 'the held message'); const id = await until(() => { for (const l of c.out().split('\n').reverse()) { try { const r = JSON.parse(l); if (r.type === 'queue_changed' && r.items && r.items.length) return r.items.at(-1).id; } catch { } } return null; }, 'its row');
@@ -84,8 +86,8 @@ try {
     ok(r.green && !r.blue, 'RED (the append alone): the list is said and the file has the old words', r);
   }
 
+  if (mine('⑤')) {
   console.log('⑤ CODEX\'S FILE READ ANEW IS ORDERED BY TIME');
-  {
     // the wrapper's clock goes on at each look, so two lines never have one time by luck; the whole answer is what sends the held piece
     const life = async (root, two) => { const c = await start('cx', root, { STAND_CLOCK: '1' }); await c.turn(); c.ask({ write: 30, two }); await c.heard(30); await until(() => (text(c.buf).match(/"output_text"/g) || []).length === (two ? 2 : 1), 'the whole answers'); const f = text(c.buf); await c.end(); return { held: lettersOf('cx', f).length, cards: texts('cx', f) }; };
     const now = tree({ 'src/said-journal.js': HOLD }), late = tree({ 'src/said-journal.js': HOLD, [WR.cx]: anchored(SRC.cx, 'timestamp: came,', 'timestamp: now(),', 'the time at which it goes out') }), [one, both, r1, r2] = await Promise.all([life(now), life(now, true), life(late), life(late, true)]), second = upTo(30).replaceAll('w', 'v');
@@ -94,8 +96,8 @@ try {
     ok(r1.cards.length === 2 && r2.cards.length > 2, 'RED (the time at which it goes out): the end of the answer is a card of its own behind it', { r1, r2 });
   }
 
+  if (mine('⑥')) {
   console.log('⑥ BETWEEN TURNS THE FILE IS LET GO');
-  {
     const over = (kind, c) => until(() => { const f = text(c.buf); return kind === 'cx' ? f.includes('"task_complete"') : kind === 'cc' ? f.includes('"type":"result"') : f.includes('"prompt_end"'); }, `${kind}: the turn's end`);
     const life = async (kind, root) => {
       const c = await start(kind, root); await c.turn(); if (kind === 'agy') { c.send({ type: 'interrupt' }); } else if (kind === 'cc') { c.ask({ work: 5 }); } else { c.ask({ write: 5 }); await c.did('write'); c.ask({ end: true }); } await over(kind, c); if (kind === 'cc') { await c.did('work'); c.ask({ helper: true }); await until(() => text(c.buf).includes('of a helper'), 'cc: a helper\'s line'); }
@@ -107,5 +109,6 @@ try {
     ok(g.every((x) => x.again && x.whole && !x.held), 'a file that is taken away behind a turn\'s end: at the next line it is there again, with everything the wrapper holds; until then nobody holds it open, also where a helper of Claude\'s works on', g);
     ok(r.every((x) => x.again === false && x.held !== 0), 'RED (it holds on to the file; a line of Claude\'s helper behind the turn is taken for a turn): the next line goes into the one that is gone', r);
   }
+  if (!ORDER) console.log('— ③ ⑤ ⑥ run in the fast part twin test-wrapper-ends-order');
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 report();

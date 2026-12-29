@@ -16,6 +16,7 @@
 //   ⑤ a command, one that opens a page of the program's own, one that would end it · ⑥ who may, and a conversation that is over · another hub answers;
 //     it finds the words that were on their way as the one before went down, and what became of them, and nothing stands twice or nowhere
 //   RED: the other sending key cuts a turn off; without the ⌫ the words stand twice
+// ⑦ and RED run in the FAST part twin scripts/test-interactive-hand-left.mjs (this file, INTERACTIVE_HAND_PART=left; 主开发 r19419, lane bl-ci); the main run stops before them, said in place. No line is moved.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -52,7 +53,7 @@ async function world(name, drive, how = {}) {
   ok(a.faults.length === 0, `${name}: nothing went wrong beside it`, a.faults); return a;
 }
 /** each conversation beside the others: one alone takes some seconds */
-const T0 = Date.now(), plays = [], play = (name, ...x) => { plays.push(world(name, ...x).then(() => `${name} ${Date.now() - T0}`)); };
+const LEFT = process.env.INTERACTIVE_HAND_PART === 'left', T0 = Date.now(), plays = [], play = LEFT ? () => { } : (name, ...x) => { plays.push(world(name, ...x).then(() => `${name} ${Date.now() - T0}`)); };
 const LONG = `first line of it\n  a second, (b) "c" <d>\n\n${'x'.repeat(260)} 一二三 end`;
 
 // ① ② a message, and its way back
@@ -156,7 +157,9 @@ play('over', async (a, H) => {
   a.t.raw(`\n${J({ type: 'keys', id: 'late1', bytes: 'x', now: true, until: Date.now() - 1 })}\n`); await a.until(() => a.t.told.some((o) => o.type === 'refused' && o.id === 'late1'), 'its answer'); ok(a.t.told.find((o) => o.id === 'late1').code === 'too-late' && a.box() === '', 'a key that came out of a standstill when nobody waits for it any more is not pressed', a.t.told.find((o) => o.id === 'late1'));
 });
 
-console.log('① to ⑥, beside each other'); console.log(`(their ends, ms: ${(await Promise.all(plays)).join(' · ')})`);
+if (!LEFT) { console.log('① to ⑥, beside each other'); console.log(`(their ends, ms: ${(await Promise.all(plays)).join(' · ')})`); }
+if (!LEFT) console.log('— ⑦ and RED run in the fast part twin test-interactive-hand-left');
+else {
 console.log('⑦ what waited when a program ended, and what a plan that stopped says');
 { const file = path.join(ROOT, 'conv.jsonl'), at = (s, operation, content) => J({ type: 'queue-operation', operation, timestamp: new Date(s * 1000).toISOString(), ...(content ? { content } : {}) }), T = require('../src/server/terminal-cards.js'), P = require('../src/queue-putback.js');
   fs.writeFileSync(file, [at(10, 'enqueue', 'of the run before'), J({ type: 'user', message: { content: 'says "queue-operation" itself' } }), at(30, 'enqueue', 'one'), at(31, 'enqueue', 'two\nlines'), at(32, 'enqueue', 'three'), at(33, 'dequeue'), ''].join('\n'));
@@ -209,4 +212,5 @@ console.log('RED');
     world('red-kept', async (a, H) => { await a.say('go slow'); await a.until(() => a.f().turn === true && a.asked().length === 1, 'it speaks'); await a.say('waiting one'); await a.rest(); await a.act('take-back', { texts: ['waiting one'] }); await a.rest(); const next = await a.say('the next'); ok(J(H.laid[0]) === J(['waiting one']) && a.box() === 'waiting one' && next.code === 'box-taken', 'RED: taken back without the ⌫: the words stand with the person and in the program’s box too, and no message goes in any more', [H.laid, a.box(), next.code]); a.release('slow'); }, { hand: kept }),
     world('red-shot', async (a) => { fs.writeFileSync(path.join(a.PROJ, 'shot.png'), 'made'); const r = await a.say('/proc/self/cwd/shot.png'); await a.rest(); ok(!r.ok && a.asked().length === 0 && /Image #1/.test(a.box()), 'RED: a picture’s path as one paste becomes the picture: nothing is sent, and the box is jammed', [r.code, a.box()]); }, { hand: pasted })];
   await world('red', async (a) => { await a.say('go slow'); await a.until(() => a.f().turn === true && a.asked().length === 1, 'it speaks'); await a.rest(); const ends = a.f().ends; await a.say('into the turn'); await a.until(() => a.f().ends > ends, 'cut off'); ok(a.f().ends > ends, 'RED: the other sending key cuts the turn off'); await a.rested(); }, { hand: now }); await Promise.all(reds); }
+}
 report();

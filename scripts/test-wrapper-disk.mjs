@@ -4,6 +4,7 @@
 // second are one line, and the side file is written where it changed. The four REAL wrappers over a stand-in program each (scripts/lib/wrapper-world.mjs); no agent program, no hub, nothing of anybody's.
 //   ① THE RULE, pure: when the whole file is due, when the file is let go and what an append does that finds another one or none, how pieces are joined and which time they have
 //   ② A FILE THAT IS POURED FULL stays within its ring and 256 KB. RED: never written whole. THE FIGURES: bytes and synced writes a second of each wrapper, at rest, at work and while it writes an answer, before (the same wrappers with the rule taken out) and now
+// While an answer is written, before and now, is measured in the FAST part twin scripts/test-wrapper-disk-answers.mjs (this file, WRAPPER_DISK_PART=answers; 主开发 r19419, lane bl-ci): a chat of its own there, poured full as here
 // Who ends in the middle of an answer, and what the file has then: test-wrapper-ends. Run: node scripts/test-wrapper-disk.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,13 +14,14 @@ import { checker } from './lib/check.mjs';
 
 const { ok, report } = checker({ whole: true }), J = JSON.stringify, W = wrapperWorld('wrapper-disk'), { HOME, SJ, SJ_SRC, SRC, WR, BACKEND, KINDS, WRITERS, upTo, text, tree, start, drawn, lettersOf } = W;
 
+const ANSWERS = process.env.WRAPPER_DISK_PART === 'answers';
 // ── as it was: the whole file at each timer, each piece a line, the side file at each ask. The journal of then knows none of the three words, so these are also the wrappers beside an older one, in the middle of an update ──
 const WAS_SJ = anchored(anchored(anchored(SJ_SRC, 'stands() { return armed', 'stoodOnce() { return armed', 'the timer at each line'), 'rest(turnRuns) {', 'restOnce(turnRuns) {', 'never let go'), 'module.exports = { create, createPieces,', 'module.exports = { create,', 'each piece a line');
 const was = { 'src/said-journal.js': WAS_SJ, [WR.cc]: anchored(anchored(SRC.cc, 'if (text === metaText) return null;', '', 'the side file at each ask'), 'if (must && (!stood || ringEdited))', 'if (must)', 'the whole file for a turn\'s end'), [WR.cx]: anchored(anchored(SRC.cx, 'if (text === metaText) return;', '', 'the side file at each ask'), 'if (!meta.streaming) { meta.streaming = true; scheduleMeta(); }', 'meta.streaming = true; scheduleMeta();', 'at each piece'), [WR.acp]: anchored(SRC.acp, 'if (text === metaText) return;', '', 'the side file at each ask'), [WR.agy]: anchored(SRC.agy, 'if (text === metaText) return;', '', 'the side file at each ask') };
 
 try {
+  if (!ANSWERS) {
   console.log('① THE RULE');
-  {
     const f = path.join(HOME, 'rule.buf'); let ring = '', full = 0; const fake = { openSync: fs.openSync, writeSync: (...a) => { if (fake.fails) throw Object.assign(new Error('full'), { code: 'ENOSPC' }); return fs.writeSync(...a); } }, j = SJ.create({ file: f, fs: fake, rewrite: () => { fs.writeFileSync(f, ring); full++; j.rewritten(); } }), put = (t) => { ring += t; j.add(t); return j.flush(); };
     const first = j.stands(); put('a\n'); const one = j.stands(); put('b'.repeat(SJ.REWRITE_AFTER) + '\n'); const much = j.stands(); fs.writeFileSync(f, ring); j.rewritten(); const again = j.stands(); fake.fails = true; const failed = put('c\n'), behindIt = j.stands(); j.close();
     ok(first === false && one && !much && again && failed === false && !behindIt && full === 1, 'no whole file is due while what was said stands behind the last one; it is before the first, once 256 KB stand behind it, and where an append failed', { first, one, much, again, failed, behindIt, full });
@@ -44,11 +46,11 @@ try {
   {
     const REST = 500, WORK = 7, WRITE = 160;
     const RING = Object.fromEntries(KINDS.map((k) => [k, Number(/const MAX_BUFFER = (\d+);/.exec(SRC[k])[1])]));
-    /** `parts`: what this one chat does (Claude's answer in pieces is a chat of its own beside the other: its wrapper's timer is two seconds, and each part waits for it) */
-    const one = async (kind, root, much = false, parts = kind === 'cc' ? ['rest', 'work'] : ['rest', 'work', 'write']) => {
+    /** `parts`: what this one chat does: at rest and at work here, an answer written in the part twin (Claude's in pieces is a chat of its own: its wrapper's timer is two seconds, and each part waits for it) */
+    const one = async (kind, root, much = false, parts = ANSWERS ? ['full', 'write'] : ['rest', 'work']) => {
       const c = await start(kind, root), rows = {}, over = async (name, run) => { await sleep(60); const a = c.count(), t0 = Date.now(); await run(); await sleep(60); const b = c.count(), s = (Date.now() - t0) / 1000; rows[name] = { whole: Math.round((b.whole - a.whole) / s), behind: Math.round((b.behind - a.behind) / s), side: Math.round((b.side - a.side) / s), syncs: Math.round(10 * (b.syncs - a.syncs) / s) / 10 }; };
       const calm = async () => { for (let was = '', at = Date.now(); ;) { const N = c.count(), sum = J([N.whole, N.behind, N.side]); if (sum !== was) { was = sum; at = Date.now(); } else if (Date.now() - at >= (kind === 'cc' ? 2200 : 1200)) return; await sleep(50); } };   // (nothing is on its way to the disk any more: its timer is two seconds there, one here)
-      const full = much || parts.includes('work'); if (full) { c.ask({ fill: 300 }); await c.did('fill'); await calm(); } const size = text(c.buf).length; if (much) { await c.end(); return size; }   // a ring that is full, as after some hours, and 256 KB more
+      const full = much || parts.includes('work') || parts.includes('full'); if (full) { c.ask({ fill: 300 }); await c.did('fill'); await calm(); } const size = text(c.buf).length; if (much) { await c.end(); return size; }   // a ring that is full, as after some hours, and 256 KB more
       for (let i = 0; full && i < 9 && text(c.buf).length > RING[kind]; i++) { c.ask({ fill: 9 }); await c.did('fill'); await calm(); }   // (a machine that took more than the timer's second for it may have a good part of those behind the whole file: its next one is not to fall into the figures)
       if (parts.includes('rest')) await over('rest', () => sleep(REST)); await c.turn(); await calm();
       if (parts.includes('work')) await over('work', async () => { c.ask({ work: WORK }); await c.did('work'); });
@@ -56,15 +58,19 @@ try {
       let has = null; if (parts.includes('write')) for (const by = Date.now() + 5000; ; await sleep(50)) { has = drawn(kind, text(c.buf)); if (has === upTo(WRITE) || Date.now() > by) break; }   // (a disk that is slow to sync holds the wrapper of before)
       const lines = lettersOf(kind, text(c.buf)).length; await c.end(); return { ...rows, has, lines, size };
     };
-    const old = tree(was), never = tree({ 'src/said-journal.js': anchored(SJ_SRC, 'const REWRITE_AFTER = 256 * 1024;', 'const REWRITE_AFTER = 1e9;', 'never whole again') }), writing = Promise.all([one('cc', REPO, false, ['write']), one('cc', tree({ [WR.cc]: anchored(SRC.cc, "if (msg.type === 'stream_event') { LETTERS?.event(msg); return; }", "if (msg.type === 'stream_event') LETTERS?.event(msg);", 'the pieces go on') }), false, ['write'])]), poured = Promise.all(KINDS.map((k) => one(k, never, true))), all = await Promise.all(KINDS.flatMap((k) => [one(k, old), one(k, REPO)])), T = Object.fromEntries(KINDS.map((k, i) => [k, { before: all[2 * i], now: all[2 * i + 1] }])), kb = (n) => (n / 1024).toFixed(1);
-    for (const k of KINDS) for (const s of ['rest', 'work', 'write']) if (T[k].now[s]) { const f = (r) => `whole ${kb(r.whole)} + behind it ${kb(r.behind)} + side file ${kb(r.side)} KB/s, ${r.syncs} synced/s`; console.log(`  ${BACKEND[k].padEnd(11)} ${s.padEnd(5)} before: ${f(T[k].before[s])} · now: ${f(T[k].now[s])}`); }
+    const HERE = ANSWERS ? WRITERS : KINDS, old = tree(was), never = tree({ 'src/said-journal.js': anchored(SJ_SRC, 'const REWRITE_AFTER = 256 * 1024;', 'const REWRITE_AFTER = 1e9;', 'never whole again') }), writing = ANSWERS && Promise.all([one('cc', REPO, false, ['write']), one('cc', tree({ [WR.cc]: anchored(SRC.cc, "if (msg.type === 'stream_event') { LETTERS?.event(msg); return; }", "if (msg.type === 'stream_event') LETTERS?.event(msg);", 'the pieces go on') }), false, ['write'])]), poured = !ANSWERS && Promise.all(KINDS.map((k) => one(k, never, true))), all = await Promise.all(HERE.flatMap((k) => [one(k, old), one(k, REPO)])), T = Object.fromEntries(HERE.map((k, i) => [k, { before: all[2 * i], now: all[2 * i + 1] }])), kb = (n) => (n / 1024).toFixed(1);
+    for (const k of HERE) for (const s of ['rest', 'work', 'write']) if (T[k].now[s]) { const f = (r) => `whole ${kb(r.whole)} + behind it ${kb(r.behind)} + side file ${kb(r.side)} KB/s, ${r.syncs} synced/s`; console.log(`  ${BACKEND[k].padEnd(11)} ${s.padEnd(5)} before: ${f(T[k].before[s])} · now: ${f(T[k].now[s])}`); }
     const sum = (r) => r.whole + r.behind + r.side, most = (k) => RING[k] + SJ.REWRITE_AFTER, grew = await poured;
+    if (!ANSWERS) {
     ok(KINDS.every((k, i) => T[k].now.size <= most(k) && T[k].now.size > RING[k] / 2 && grew[i] > most(k)), 'more than a megabyte poured into each: its file holds the ring and 256 KB at most; RED (never written whole again): it holds all of it', KINDS.map((k, i) => [k, T[k].now.size, most(k), grew[i]]));
     ok(KINDS.every((k) => sum(T[k].now.rest) === 0 && T[k].now.rest.syncs === 0), 'a chat at rest writes nothing', KINDS.map((k) => [k, T[k].now.rest]));
     ok(KINDS.every((k) => T[k].now.work.whole === 0 && T[k].before.work.whole > 100 * 1024 && T[k].now.work.behind > 1000), 'one that works writes its lines and no whole file; before, more than 100 KB a second', KINDS.map((k) => [k, T[k].before.work.whole, T[k].now.work]));
+    console.log('— an answer that is written is measured in the fast part twin test-wrapper-disk-answers');
+    } else {
     ok(WRITERS.every((k) => T[k].now.write.whole === 0 && T[k].before.write.whole > 100 * 1024 && T[k].now.write.behind * 2 < T[k].before.write.behind && T[k].now.lines < 40 && T[k].now.has === upTo(WRITE) && T[k].before.has === upTo(WRITE)), 'one that writes an answer the same; its hundred pieces a second are some ten lines, and the answer drawn from the file is whole, before and now', WRITERS.map((k) => [k, T[k].before.write, T[k].now.write, T[k].now.lines, T[k].now.has.length]));
     const [quiet, loud] = await writing; ok(quiet.write.whole === 0 && quiet.write.behind < 4096 && quiet.has === upTo(WRITE) && loud.write.behind > 4 * quiet.write.behind, 'Claude, whose pieces are kept nowhere: the one record of the answer goes behind the file, and no whole write. RED (the pieces go on): each of them stands there', { now: quiet.write, pieces: loud.write });
     ok(T.cx.before.write.syncs > 0.4 && T.cx.now.write.syncs === 0, 'and Codex\'s side file, which was synced again and again meanwhile (up to five times a second, as fast as the disk lets it), is not touched', [T.cx.before.write, T.cx.now.write]);
+    }
   }
 
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
