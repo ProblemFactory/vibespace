@@ -393,6 +393,10 @@ module.exports = {
     forgetUnanswered: store.forgetHostUnanswered,  // r8097 (3): a removed machine's notes go with it (src/hosts.js remove)
     warmTaskState: store.warmSessionJsonlAsync,    // B-299b A2: before EVERY taskState answer (the attach's payload) — the task-tool scan rides this warm; `standing: true` (a loaded conversation): its kept facts, never its tail again (B-54e3 unit 7)
     letTailGo: store.letTailGo,                    // B-54e3 unit 7 (主开发 r15241): a window drew the conversation — its parsed tail goes, the facts a status asks stay
+    // row B-a417: ITS PROGRAM TAKES ROWS OUT OF ITS OWN FILE (an answer that broke off, a message taken back in place). `names`: how the names of its records' cards begin, the program's own ids (src/message-manager.js recordKey);
+    // `beginsAt`: the byte at which a reader's list begins in the file, or null where it is not known; `everyLine`: the file's records from that byte on, a helper's lines too, which no list holds. Asked by the search over every
+    // conversation (src/search-index-worker.js dropGone)
+    rowsOfRecords: { names: ['m:', 'u:'], beginsAt: (records) => { const at = store.residentStartOf(records); return at && Number.isFinite(at.byte) ? at.byte : null; }, everyLine: store.everyLineOf },
     messageRuns: true,                             // its file holds ONE message as several records (src/history-seam.js): where a loaded part begins is the run rule's answer (主开发 r16099)
     ringKeepsQueue: true,                          // B-54e3 (主开发 r14394 M2): its output ring carries the last OWED queue record through every trim (src/chat-ring.js) — a rebuild from it redraws the queue's rows, so C3 needs no «queued» hold for it
     ringReader: true,                              // STAGE B (r7043): its reader with { ringOnly: true } reads NO transcript — the output ring alone answers a window not on screen (status, asks, the queue, the live tasks)

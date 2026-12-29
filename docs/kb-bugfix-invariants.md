@@ -7,6 +7,7 @@
 - (2026-12-28) AN ANSWER THAT WAS BEING WRITTEN WHILE THE HUB STARTED AGAIN STOOD TWICE (row B-f955): Codex; an ACP answer was cut in two. 不变量 = a rebuild closes an open card and does not forget it: who writes it may be writing still ⇒ «THE REBUILD FORGOT THE CARD»
 - (2026-12-29) A VIBESPACE WITHOUT A SIGN-IN COULD STAND AT A PUBLIC ADDRESS (主开发 r19339): pairing by the relay never asked, and a password taken away left the address up. 不变量 = no sign-in, no public address, asked where the roads meet ⇒ «PUBLISHED, AND NO SIGN-IN»
 - (2026-12-29) A CONVERSATION COULD NOT SAVE INTO ITS OWN CHECKOUT, and the refusal offered that very folder (row B-e134). 不变量 = a place is asked of the rule before it is offered; a folder is what git's own files say, not what its name says ⇒ «COULD NOT SAVE INTO ITS OWN CHECKOUT»
+- (2026-12-29) WORDS TAKEN OUT OF A CONVERSATION'S FILE WERE FOUND FOR GOOD by the search, and the hit led nowhere (row B-a417): the index only ever added. 不变量 = an index of a file that can lose rows asks what is gone; the file says it, not what is shown of it ⇒ «WERE FOUND FOR GOOD»
 - (2026-12-28) A LONG FIRST MESSAGE DID NOT REACH A NEW CHAT, and a short one stood there twice (row B-fea9): written before the terminals in front of the program were raw. 不变量 = nothing is written before the reader has said that it reads ⇒ «BEFORE IT READ»
 - (2026-12-28) A CODEX ACCOUNT COULD NOT BE SIGNED IN AGAIN, only removed and added anew (row B-8764). 不变量 = a new sign-in is made beside the old one, judged by the one identity law, put in place by one rename, and leaves nothing behind at any end ⇒ «SIGN IN AGAIN»
 - (2026-12-29) AN OLDER COPY FROM ANOTHER MACHINE WAS LAID OVER A NEWER FILE of a Task Group's folder (主开发 r19209). 不变量 = a list's lack is not «not there»; a copy's time is no word of its age; a cut write is nobody's words; the place is asked first ⇒ kb-file-structure «THE OLDER OF TWO»
@@ -15633,3 +15634,15 @@ GATE: scripts/test-instance-url.mjs 4b (each road with its red) and its pairing 
 **Bounds.** Named in the essay: kb-file-structure «A GIT CHECKOUT UNDER .claude/worktrees IS A FOLDER OF THE PROJECT».
 
 GATE: scripts/test-own-checkout.mjs (fast; every road, a red copy of each rule), scripts/test-browser-verbs.mjs «B-e134» (heavy: git itself makes the checkout, the real program is asked).
+
+## WORDS TAKEN OUT OF A CONVERSATION'S FILE WERE FOUND FOR GOOD (row B-a417, 主开发 r19396 / r19401, lane bl-storage, 2026-12-29; found by reading, lane card-door-in-chat)
+
+**What a person met.** Something said by mistake, taken back in place; or an answer that broke off and was asked again. Claude's program cuts such rows out of its file, and the conversation shows them no more. «Search everything» still found the words, for good, and the hit led nowhere.
+
+**Why.** The index reads a changed file again and adds the rows it does not have. Nothing ever asked which of its rows the file has lost.
+
+**What holds now.** Behind such a read, a row whose name is an id of the program's own goes, if no record of that id stands in the part that was read. The file's records say it, never the list of cards: a rewound part, a line that draws no card, a helper's own line stand in the file and are found. What the read cannot speak of stays: words behind the file's last write, the part of a long file above the end that is read, a running conversation. A file that only grows pays one count.
+
+**Bounds.** Named in the essay: kb-file-structure «WHAT IS GONE FROM THE FILE IS FOUND NO MORE».
+
+GATE: scripts/test-search-gone.mjs (the real index worker, a red copy of each rule).

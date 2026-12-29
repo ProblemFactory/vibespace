@@ -1892,6 +1892,8 @@ const ONCE = require('./read-once.js');      // PURE: which of a record's places
 const _residentStarts = new WeakMap();
 /** The stamp of the records a rebuild was handed (src/normalizers.js rebuildHistory carries it to the session), else null. */
 function residentStartOf(records) { return (records && typeof records === 'object' && _residentStarts.get(records)) || null; }
+/** EVERY RECORD of a transcript from the byte `from` on (a line's start), a helper's own lines too, which a list leaves out (row B-a417): read at once, by a thread of the reader's own alone (src/search-index-worker.js) */
+const everyLineOf = (file, from = 0) => C().readJsonlPart(file, { from }).entry.messages;
 /** …and WHERE EACH OF THEM BEGINS in the file they were read from (主开发 r18268: a load says its cards' lines): { at(record) → its byte, null of one the output ring alone had · end: what stood where the reading ended
  *  (listEndOf) }, or null. The entry's own two lists, side by side; the table of them is made at the first question and goes with what this answers */
 const _recordEntries = new WeakMap();
@@ -2969,7 +2971,7 @@ function dedupWebuiSockets(entries) {
   return { winners, retire };
 }
 
-module.exports = { knownPathOf, placesOf, handedIdsOf, notePlace: knowFp, residentStartOf, recordStartsOf, sameEnd, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
+module.exports = { everyLineOf, knownPathOf, placesOf, handedIdsOf, notePlace: knowFp, residentStartOf, recordStartsOf, sameEnd, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
   letTailGo, setFactsStanding, setFactsFloor, trimFacts, factsStats, _tailFacts: { of: (id) => (_facts.get(String(id)) || {}).entry || null, FACTS_MAX_BYTES },   // B-54e3 unit 7
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,

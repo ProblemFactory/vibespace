@@ -166,6 +166,8 @@ function open() {
     hasMsg: db.prepare('SELECT 1 FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // row B-07ae: the table's own key answers it, no words read
     oneMsg: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // E7 step four unit A (S1): a row by its card's record key
     setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
+    countNamed: db.prepare('SELECT COUNT(*) AS n FROM msg WHERE sid = ? AND host = ? AND mid >= ? AND mid < ?'),   // row B-a417: the table's own key alone answers it
+    namedBetween: db.prepare('SELECT id, mid FROM msg WHERE sid = ? AND host = ? AND mid >= ? AND mid < ? AND ts >= ? AND ts <= ?'),   // …no words read
     delMsg: db.prepare('DELETE FROM msg WHERE id = ?'),
     named: db.prepare('SELECT id, mid, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid >= ? AND mid < ?'),   // the rows of a range of names (主开发 r16354): the table's own key finds them, whatever a conversation holds
     sentRecords: db.prepare("SELECT id, ts, who, body, took FROM msg WHERE sid = ? AND host = ? AND mid >= 'u:' AND mid < 'u;' AND who IS NOT NULL"),   // …and of those, the records of what another wrote (r16533)
@@ -324,14 +326,15 @@ function nameBare(book, mid, ts, sum) {
   for (const r of own) { dropRow(r.id); book.named.delete(r.mid); }
   if (own.length) book.at.set(ts, same.filter((r) => !own.includes(r)));
 }
-/** Rows (normalized cards) → inserted rows; a mid already indexed is skipped (UNIQUE). */
-function insertMessages(sid, host, backend, msgs) {
+/** Rows (normalized cards) → inserted rows; a mid already indexed is skipped (UNIQUE). `named`: takes the name of every card that has words */
+function insertMessages(sid, host, backend, msgs, named = null) {
   let n = 0, book = null;
   for (const m of msgs) {
     const mid = coreMid(m.mid || m.id);
     const grp = groupOfCard(m);
     const body = judgeRow(mid, M.textOf(m), grp);
     if (!body || !mid) continue;
+    if (named) named.add(mid);
     if (partial) insertedWhilePartial++;
     const bare = M.bareMid(mid), ts = Number(m.ts) || 0, sum = bare ? sumOf(body) : '';
     if (bare) nameBare(book || (book = bareBook(sid, host || '')), mid, ts, sum);
@@ -482,6 +485,33 @@ function dropTakenBack(sid, host, msgs, keep, spans) {
   for (const s of spans) for (const r of S.msgsBetween.all(String(sid), host || '', s.after, s.before)) if (!has.has(M.heldName(r.mid, r.ts))) { S.delMsgFts.run(r.id, M.segment(r.body)); S.delMsg.run(r.id); n++; }
   return n;
 }
+/** ROW B-a417 (主开发 r19396): WHAT IS GONE FROM A CONVERSATION'S FILE IS FOUND NO MORE. A program may take rows out of its own file (the harness's store says so: `rowsOfRecords`), and the index only ever added: a person who had
+ *  removed something found it again, and the hit led nowhere. A row goes if its name is an id that the program itself gave a record, and no record of that id stands in the part of the file that was read.
+ *   · THE FILE'S RECORDS SAY IT, NEVER THE LIST OF CARDS (主开发 r19401): what is written there and shown nowhere is found as ever. The records at hand are asked first (`held`); before a row goes, every line of that part is
+ *     read once more (`everyLine`), for a list leaves a helper's lines out. A file that cannot be read then takes nothing.
+ *   · A FILE THAT ONLY GROWS costs one count over the table's own key and not one byte: as many rows of such names as the read has cards with words (`named`) says that none is gone, and no record is asked for its id.
+ *   · WHAT WAS TOLD LIVE AND NEVER WRITTEN IS NOT GONE: a row told after the file's last write (`mtime`) stays till the file is written again. A paired machine's copy comes later than its file, so there the last card is the bound.
+ *   · A FILE READ FOR THE FIRST TIME (no `was`) speaks from its first card on: another file of the conversation may hold what stood before.
+ *   · OF A LONG FILE THE END ALONE IS READ (`from`: the byte it begins at), and a row above it is not gone. Moments do not say what stands above: a program may write old rows once more, further down. So only what was written since
+ *     the last read (`was`: the file's size and time then) is judged, for that was written behind that read's end, and only where that end lies in this read, with room for what was taken out before it (ROOM). A program
+ *     cuts its last rows (src/copy-end.js), so nothing older is owed.
+ *  A conversation that runs is not judged: its file may not hold yet what its page shows. The caller holds the transaction → how many went */
+const ROOM = 1024 * 1024;
+function dropGone(sid, host, names, msgs, named, { from, was, mtime, held, everyLine }) {
+  const owned = (mid) => names.some((n) => mid.startsWith(n));   // an id of the program's own
+  let first = Infinity, last = 0;
+  for (const m of msgs) { const ts = Number(m.ts) || 0; if (ts && owned(coreMid(m.mid || m.id))) { if (ts < first) first = ts; if (ts > last) last = ts; } }
+  if (!host) last = mtime;
+  const ranges = names.map((n) => [String(sid), host || '', n, n.slice(0, -1) + ';']);   // «;» is the character behind «:»
+  if (from > 0) { if (!was || !(was.size - from >= ROOM)) return 0; first = was.mtime; }
+  else if (ranges.reduce((n, r) => n + S.countNamed.get(...r).n, 0) === [...named].filter(owned).length) return 0;
+  else if (was) first = 0;
+  const missing = []; if (first <= last) for (const r of ranges) for (const x of S.namedBetween.iterate(...r, first, last)) if (!named.has(x.mid)) missing.push(x);
+  let gone = missing;
+  try { for (const ids of [held, everyLine]) if (gone.length) { const of = ids(); gone = gone.filter((x) => !of.has(x.mid) && !of.has(x.mid.replace(/\.\d+$/, ''))); } } catch { return 0; }   // a record's second card wears its id and a number (src/message-window.js _nextId)
+  for (const x of gone) dropRow(x.id);
+  return gone.length;
+}
 /** Clear a conversation's rows (its transcript is gone; a rebuild of one). */
 function clearConversation({ sid, host = '' } = {}) {
   return tx(() => {
@@ -531,15 +561,16 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   S.putCursor.run(file, sid, host, st.size, mtime, cur ? cur.lines : 0, 'trying'); // committed (autocommit): a death on this file is remembered
   if (typeof reader.prepare === 'function') { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'serve-backed'); return { skipped: 'serve-backed', file }; }
   const mm = require('./normalizers').createMessageManager(backend, 'ix', { threadId: sid });
-  await SP.withRows(Array.isArray(sent) ? sent : [], () => mm.convertHistoryAsync(reader.raw() || []));   // B-9a2e: VibeSpace's own record of this conversation, handed as data
+  const records = reader.raw() || [], ids = store.rowsOfRecords || null, from = ids ? ids.beginsAt(records) : null, keysOf = (list) => new Set(list.map((r) => mm.constructor.recordKey(r)));
+  await SP.withRows(Array.isArray(sent) ? sent : [], () => mm.convertHistoryAsync(records));   // B-9a2e: VibeSpace's own record of this conversation, handed as data
   const msgs = mm.messages || [];
-  let healed = 0;
+  let healed = 0, gone = 0;
   const whole = !reader.notLoaded;   // r15844: a file of it that did not come (its copy tidied away between the unpacking and this read, its storage refusing): what was read is searched, and it is read again at the next walk (size -1: no file has it) — «done» is said of a whole read alone
   // THE STATE IT IS LEFT IN (主开发 r16162): «done» says that nothing of it is owed. A taken-back turn's time that was not read for a cause that
   // passes: read again at the next walk, as a file that did not come. A file of it this Node cannot unpack: 'part', left alone here
   const part = back.missed === 'node' || (reader.refusedParts || []).some((p) => p.readerCause === 'cannot-unpack'), read = whole && back.missed !== 'passes';
-  const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped).healed; S.putCursor.run(file, sid, host, read ? st.size : -1, mtime, msgs.length, read ? (part ? 'part' : 'done') : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
-  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(read ? (part ? { part } : {}) : { notRead: reader.notLoadedWhy || reader.notLoaded || 'the times of the taken-back turns' }), ...(healed ? { healed } : {}) };
+  const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const named = read && from !== null && !keepTyped ? new Set() : null, n = insertMessages(sid, host, backend, msgs, named); if (named) gone = dropGone(sid, host, ids.names, msgs, named, { from, was: cur, mtime, held: () => keysOf(records), everyLine: () => keysOf(ids.everyLine(file, from)) }); healed = healTyped(sid, host, keepTyped).healed; S.putCursor.run(file, sid, host, read ? st.size : -1, mtime, msgs.length, read ? (part ? 'part' : 'done') : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
+  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(read ? (part ? { part } : {}) : { notRead: reader.notLoadedWhy || reader.notLoaded || 'the times of the taken-back turns' }), ...(healed ? { healed } : {}), ...(gone ? { gone } : {}) };
 }
 
 function removeArtifactRow(host, p) {
