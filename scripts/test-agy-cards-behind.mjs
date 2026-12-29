@@ -247,7 +247,7 @@ console.log('— ⑥ the search of a stopped conversation');
   const look = async (X) => { process.env.HOME = HOME_VIEW; fresh(); let out = null; const p = svcOf(X).searchIndexed({ backend: 'antigravity', sessionId: P, cwd: '' }, '88/100').then((r) => { out = r.matches.length; }); await until(() => asks.length === 1); await sleep(80); const silent = out; answerAll(); await p; return [silent, out]; };
   const now = await look(T); ok(now[0] === null && now[1] === 1, 'it answers once, so it waits for the cards, and finds what a helper answered', now);
   const X = M.load('src/transcript-service.js', anchored(src('src/transcript-service.js'), 'store?.cardsForOnce?.(', 'store?.nobody?.(', 'search'), 'search'); process.env.HOME = HOME_VIEW; fresh();
-  const red = await svcOf(X).searchIndexed({ backend: 'antigravity', sessionId: P, cwd: '' }, '88/100'); const silent = asks.length; answerAll();
+  const red = await svcOf(X).searchIndexed({ backend: 'antigravity', sessionId: P, cwd: '' }, '88/100'); const silent = asks.length; answerAll(); await until(() => !BF._cardsInflight.size);   // (what it answers is kept before the next scene begins anew)
   ok(red.matches.length === 0 && silent === 1, 'RED (it does not wait): the helper\'s answer is not found, the store still silent, and nothing says why', { matches: red.matches.length, silent });
   process.env.HOME = HOME_VIEW; fresh();
   const page = await Promise.race([svcOf(T).page({ backend: 'antigravity', sessionId: P, cwd: '' }, { offset: 0, limit: 50 }), sleep(8000).then(() => null)]);
@@ -335,7 +335,7 @@ console.log('— ⑨ the files of helpers that ended before');
     CX.readJsonlBoundedParsedPagedAsync = (...a) => new Promise((res) => held.push(() => res(real(...a))));
     try {
       let out = 'waiting'; const opened = open(s).then(() => { out = 'out'; }); await until(() => held.length === 1 || out === 'out'); await sleep(60);
-      const first = out, row = !!rowIn(s._normalizer).taskInfo; await opened; for (const go of held.splice(0)) go(); const had = () => Object.values(s._artifacts || {}).filter((r) => /report\.md$/.test(r.path || '')); await until(() => { for (const go of held.splice(0)) go(); return had().length === 1; }, behind ? 8000 : 600);
+      const first = out; await opened; const row = !!(rowIn(s._normalizer) || {}).taskInfo; for (const go of held.splice(0)) go(); const had = () => Object.values(s._artifacts || {}).filter((r) => /report\.md$/.test(r.path || '')); await until(() => { for (const go of held.splice(0)) go(); return had().length === 1; }, behind ? 8000 : 600);
       return { first, row, files: had().map((r) => r.writes).join(), ops: ops.map((o) => o.op).join() };
     } finally { CX.readJsonlBoundedParsedPagedAsync = real; REG._setHelperPrefetchMsForTest(2000); H.helperFilesBehind = true; }
   };
