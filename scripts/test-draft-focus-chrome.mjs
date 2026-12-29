@@ -15,7 +15,8 @@
 //   ⑤ B-1d87 (the hosted print of run 44903979657, made deterministic): A makes a conversation, B's person opens it BEFORE A's record
 //      reaches B (B's gate holds the record); B types, an IME composition in progress, and keeps typing THROUGH the record's apply ⇒
 //      B's window STANDS (the same element) and takes A's id: one window of it on B, every character in the box, focus and caret
-//      kept. RED CONTROL: B's page with the release's apply (nothing taken) ⇒ its window of the conversation is closed
+//      kept. RED CONTROL: B's page with the release's apply (nothing taken, and a window the hub has not heard of not held: 主开发 r18848)
+//      ⇒ its window of the conversation is closed
 // RED CONTROLS: ①/④ the 2.369.354 landing (the box OVERWRITTEN — its own autosave then saves what landed) patched into the
 // live composers of a second conversation; ③ a judge AT the blur (no press wait) added to a third one.
 // Run: node scripts/test-draft-focus-chrome.mjs   (SKIPs without chrome)
@@ -336,7 +337,7 @@ try {
     // B's GATE (the print: B's apply waited 2.8 s): A's record and B's own save wait under it — the release's apply patched in for the control.
     // HELD BY THE LEG ALONE (r1534, box row 98: a plain `_restoring = true` was opened by the apply-before's 1 s cooldown timer — A's first
     // record then BUILT B's window before B opened the conversation, the control's premise never formed): the timer's write is kept, never read
-    await B.evalJs(`(() => { const lm = app.layoutManager; let v = true; window.__df1d87Gate = true; Object.defineProperty(lm, '_restoring', { configurable: true, enumerable: true, get: () => window.__df1d87Gate === true || v, set: (x) => { v = x; } }); ${release ? 'app.desktopManager.takeRowsShown = () => ({ rekeyed: [], stands: [] });' : ''} return true; })()`);
+    await B.evalJs(`(() => { const lm = app.layoutManager; let v = true; window.__df1d87Gate = true; Object.defineProperty(lm, '_restoring', { configurable: true, enumerable: true, get: () => window.__df1d87Gate === true || v, set: (x) => { v = x; } }); ${release ? 'app.desktopManager.takeRowsShown = () => ({ rekeyed: [], stands: [] }); lm._unsentBirth = () => 0;' : ''} return true; })()`);   // (that hold keeps B's window too, for a minute, under its own id: with it in, the control showed nothing of the taking)
     const before = [...new Set([...(await sessionIdsOn(A)), ...not])];
     await A.evalJs(`app.createSession({ cwd: ${JSON.stringify(CWD)}, name: ${JSON.stringify(name)}, mode: 'chat', backend: 'antigravity' }); true`);
     const s = await newSessionAfter(before);
@@ -367,7 +368,7 @@ try {
     const b1 = await winsOf(B, s);
     const out = { s, a1, carried, premise, applied, preApply, midApply, before: b0, after: b1 };
     if (b1.n) Object.assign(out, await B.evalJs(`(() => { const ci = ${CI(s)}, ta = ci && ci._textarea; return { value: ta ? ta.value : null, focused: !!ta && document.activeElement === ta && document.hasFocus(), caret: ta ? ta.selectionStart : null }; })()`));
-    await B.evalJs('(() => { delete app.desktopManager.takeRowsShown; window.__df1d87Gate = false; const lm = app.layoutManager; delete lm._restoring; lm._restoring = false; return true; })()');
+    await B.evalJs('(() => { delete app.desktopManager.takeRowsShown; window.__df1d87Gate = false; const lm = app.layoutManager; delete lm._unsentBirth; delete lm._restoring; lm._restoring = false; return true; })()');
     return out;
   }
   const r5 = await legStands('draft-focus-stands', [sid]);
@@ -389,7 +390,7 @@ try {
   const c3 = await legPress(sid3, 'draft-focus-blur', { judgeAtBlur: true });
   check(`RED CONTROL ③: judged AT the blur (the press ON Send: ${c3.press.down}; released on ${c3.press.up}; Send took the click: ${c3.press.clicked}), the held «hello world» lands during the press («${c3.duringPress}») and the click sends «${c3.read}» — not what A typed`, c3.press.down === 'SEND' && c3.before.held === 'hello world' && c3.read === 'hello world', c3);
   const c5 = await legStands('draft-focus-stands-base', [sid, sid2, sid3, r5.s], { release: true });
-  check(`RED CONTROL ⑤ (B-1d87): B's page with the release's apply (nothing taken) — its premise formed (B's own window ${c5.before.id}, not A's ${c5.a1}: ${c5.premise}), and the record CLOSED B's window of the conversation and nothing opened it (${c5.after.n} window of it on B)`, gateOf(c5.premise) && gateOf(c5.carried) && c5.applied === true && c5.after.n === 0, c5);
+  check(`RED CONTROL ⑤ (B-1d87): B's page with the release's apply (nothing taken, its own new window not held) — its premise formed (B's own window ${c5.before.id}, not A's ${c5.a1}: ${c5.premise}), and the record CLOSED B's window of the conversation and nothing opened it (${c5.after.n} window of it on B)`, gateOf(c5.premise) && gateOf(c5.carried) && c5.applied === true && c5.after.n === 0, c5);
   check('no page error', pageErrors.length === 0, pageErrors.slice(0, 3));
 } catch (e) {
   failed++; console.error('✗ threw: ' + (e && e.stack || e));
