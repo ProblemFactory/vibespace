@@ -17,6 +17,8 @@
 //      B's window STANDS (the same element) and takes A's id: one window of it on B, every character in the box, focus and caret
 //      kept. RED CONTROL: B's page with the release's apply (nothing taken, and a window the hub has not heard of not held: 主开发 r18848)
 //      ⇒ its window of the conversation is closed
+//   ⑥ 主开发 r19159: A types in the chat while B's person opens Files there and maximizes it, and then raises it once more ⇒ it stands on A's page, behind the chat: every letter in A's box, the caret there,
+//      nothing over the box; a minute's silence is not waited for here (test-layout-window-front ④). RED CONTROL: A's page with nobody typing in its eyes ⇒ Files lies over the box
 // RED CONTROLS: ①/④ the 2.369.354 landing (the box OVERWRITTEN — its own autosave then saves what landed) patched into the
 // live composers of a second conversation; ③ a judge AT the blur (no press wait) added to a third one.
 // Run: node scripts/test-draft-focus-chrome.mjs   (SKIPs without chrome)
@@ -376,6 +378,26 @@ try {
     gateOf(r5.premise) && gateOf(r5.carried) && r5.before.id !== r5.a1 && r5.after.n === 1 && r5.after.id === r5.a1 && r5.after.mark === '1', r5);
   check(`…nothing was lost under B's hands: the composition «退» was in the box when the record applied (${JSON.stringify(r5.preApply)} → ${JSON.stringify(r5.midApply)}); the box holds «${r5.value}» (every character, the composition committed), focused, the caret at its end`,
     r5.applied === true && r5.preApply === 'ab退' && r5.midApply === 'ab退' && r5.value === 'ab退款cd' && r5.focused === true && r5.caret === 'ab退款cd'.length, r5);
+
+  console.log('⑥ A types in the chat while a window is opened and maximized on B: it stands behind the chat');
+  /** real keys on A, thirty of them in some three seconds; B's person opens Files a second behind the first, maximizes it, and presses it once more */
+  async function legCovers(sid, name, { nobody = false } = {}) {
+    const empty = () => A.evalJs(`(() => { const ta = ${CI(sid)}._textarea; ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await ensureChat(sid, name); await empty(); await A.evalJs(`(() => { const v = ${V(sid)}, wm = app.wm; wm.focusWindow([...wm.windows.values()].find((w) => app.sessions.get(w.id) === v).id); ${nobody ? 'app.layoutManager._typed = () => null; ' : ''}return true; })()`); await focusBox(A, sid);
+    const text = 'abcdefghijklmnopqrstuvwxyzabcd', n0 = await A.evalJs('app.wm.windows.size');
+    const typing = (async () => { for (const ch of text) { for (const type of ['keyDown', 'keyUp']) await A.cdp('Input.dispatchKeyEvent', { type, key: ch, code: 'Key' + ch.toUpperCase(), ...(type === 'keyDown' ? { text: ch } : {}) }); await sleep(100); } })();
+    const told = 'const lm = app.layoutManager; lm._userDirty = true; lm._lastUserInputAt = Date.now(); lm.scheduleAutoSave();';
+    await sleep(800); const theirs = await B.evalJs(`(() => { const had = new Set(app.wm.windows.keys()); app.openFileExplorer(); const id = [...app.wm.windows.keys()].find((x) => !had.has(x)); app.wm.toggleMaximize(id); ${told} return id; })()`);
+    const came = await A.waitFor(`app.wm.windows.size > ${n0}`, 8000); await B.evalJs(`(() => { app.wm.windows.get(${JSON.stringify(theirs)}).element.style.zIndex = app.wm.zIndex = 4000; app.wm.focusWindow(${JSON.stringify(theirs)}); ${told} return true; })()`); await typing;
+    const wide = await A.waitFor(`(() => { const w = app.wm.windows.get(${JSON.stringify(theirs)}); return !!w && w.isMaximized; })()`, 5000); await B.waitFor('!app.layoutManager._userDirty', 5000); await sleep(1200);
+    const out = await A.evalJs(`(() => { const ta = ${CI(sid)}._textarea, own = ta.closest('.window'), r = ta.getBoundingClientRect(); let over = 0; for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) { const e = document.elementFromPoint(r.left + r.width * (i + 0.5) / 9, r.top + r.height * (j + 0.5) / 3); if (!e || e.closest('.window') !== own) over++; }
+      return { box: ta.value, caret: document.activeElement === ta, over, mine: own.classList.contains('window-active'), stands: app.wm.windows.has(${JSON.stringify(theirs)}) }; })()`);
+    for (const P of [B, A]) await P.evalJs(`(() => { if (app.wm.windows.has(${JSON.stringify(theirs)})) app.wm.closeWindow(${JSON.stringify(theirs)}); ${nobody ? 'delete app.layoutManager._typed; ' : ''}${told} return true; })()`); await sleep(1500); await empty();
+    return { ...out, whole: out.box === text, came, wide };
+  }
+  const c6 = await legCovers(r5.s, 'draft-focus-stands'), c6r = await legCovers(r5.s, 'draft-focus-stands', { nobody: true });
+  check(`B's window came to A while A typed, maximized, and was raised there once more: it stands behind A's chat — ${c6.over} of 27 points of the box covered, every letter in it, the caret there`, gateOf(c6.came) && gateOf(c6.wide) && gateOf(c6.stands) && c6.over === 0 && c6.whole && c6.caret && c6.mine, c6);
+  check(`RED CONTROL ⑥: a page that asks nobody whether a person types — ${c6r.over} of 27 points of the box lie under that window (its letters: ${c6r.whole ? 'all in the box' : `«${c6r.box}»`})`, gateOf(c6r.came) && gateOf(c6r.stands) && c6r.over > 20, c6r);
 
   console.log('RED CONTROLS — the 2.369.354 landing (the box overwritten) in a second conversation; a judge at the blur in a third');
   const sid2 = await openChat('draft-focus-base', [sid]);

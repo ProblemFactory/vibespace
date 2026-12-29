@@ -194,6 +194,18 @@ const seenNow = (el) => {
   return true;
 };
 
+/** THE WINDOW A PERSON IS TYPING IN (主开发 r19159): the caret stands in a field of it that is on show, and what the person did last on this page, a minute ago at most, was done in it → { win, field }, or null.
+ *  An embedded page keeps its keys to itself, and nothing the person does in it is stamped here: there the caret alone tells */
+const TYPING_MS = 60e3;
+export function typedWindow(wm) {
+  const field = document.activeElement, on = !!field && fieldHoldsKeys({ typing: isTypingField(field), connected: field.isConnected !== false, drawn: typeof field.getClientRects === 'function' ? field.getClientRects().length > 0 : true, visible: seenNow(field) });
+  const win = on ? [...wm.windows.values()].find((w) => insideWindow(w, field)) : null; if (!win) return null;
+  const a = lastPersonAct(), here = String(field.tagName).toUpperCase() === 'IFRAME' || (!!a && pageClock() - a.at <= TYPING_MS && actInside(win, a));
+  return here ? { win, field } : null;
+}
+/** …and the caret is back in that field, where what the page laid took it away and nothing else has it since */
+export function caretBack(field) { const at = document.activeElement; if (field.isConnected !== false && (!at || at === document.body)) field.focus({ preventScroll: true }); }
+
 export function mayTakeKeys({ win = null, since = PAGE_START } = {}) {
   try { if (lateFocusVerdict(document.querySelectorAll(DIALOG_ROOTS), document.activeElement, win && win.content) !== 'take') return false; } catch { return false; }
   // a press INTO an embedded page (the browser window, a plugin's panel, a viewer) is never stamped by the page's listeners: the keys

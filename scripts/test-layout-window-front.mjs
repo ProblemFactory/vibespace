@@ -6,6 +6,8 @@
 //   ② where a person's own press makes the window (the yes to its opener's question, «Large file, continue?») nothing is handed back. RED: the press read as the last act before it
 //   ③ the live view of an agent's browser, opened and shown on a phone nobody touches: the real opener, go-to and reveal. It stays nobody's window, the phone saves nothing, the next record takes it.
 //     RED: a go-to that counts as a press
+//   ④ on a wide page what comes from elsewhere takes the front, as ever, but not over the window a person is typing in (主开发 r19159): one that arrives, at once or by a slow opener, one that somebody
+//     raises on the other page, a group that forms around it; the caret is given back where the page took it away. RED: the release's lines, for each
 // The real LayoutManager and DesktopManager over a fake app, the real ws-handler between two pages (scripts/lib/two-pages.mjs). No browser. Run: node scripts/test-layout-window-front.mjs
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
@@ -59,5 +61,26 @@ part('③ AN AGENT\'S LIVE VIEW ON A PHONE NOBODY TOUCHES');
   ok(now.opened === 'win-blive-s1,win-blive-s1' && now.views === 1 && now.front === 'win-blive-s1', 'the scene: the real opener shows the view on the phone, and brings the one that stands there forward', now);
   ok(now.born === true && now.still === true && now.here.length === 0 && now.told === 0, 'it stays nobody\'s window behind both go-tos: the phone sends nothing, and the desk\'s next record takes it', now);
   ok(red.born === false && red.told > 0, 'RED: a go-to that counts as a press makes it the person\'s, and the idle phone sends it to the desk', red);
+}
+part('④ THE WINDOW A PERSON IS TYPING IN');
+{
+  const zOf = (w) => Number(w.element.style.zIndex), clock = performance.now.bind(performance);
+  /** x-1 stands in front on this page with the caret in a box of it; `typed`: how long ago the person's last key fell there (null: none). The other page then opens a window (`ms`: a slow opener here), raises
+   *  one (`raise`), or makes one group of x-1 and a new window (`group`) */
+  const types = async (LM, { typed = 0, ms = 0, raise = false, group = false, elsewhere = false } = {}) => {
+    const W = pair(LM), { A, B } = W, wm = A.app.wm, x1 = A.wins.get('x-1'), box = globalThis.document.createElement('textarea'), focused = []; x1.content.append(box); wm.focusWindow = (id) => { wm.activeWindowId = id; A.wins.get(id).element.style.zIndex = wm.zIndex++; }; wm.focusWindow('x-1');
+    box.focus = () => { focused.push(1); globalThis.document.activeElement = box; }; globalThis.document.activeElement = box; if (typed !== null) acts(elsewhere ? A.wins.get('x-2').content : box); if (typed) performance.now = () => clock() + typed;
+    const make = (id) => { const w = A.open(id); w.element.style.zIndex = wm.zIndex++; A.lm.onWindowCreated(w); wm.focusWindow(id); return w; }; A.app.replayOpenSpec = (spec, id) => { if (ms) setTimeout(() => make(id), ms); else make(id); };
+    const chain = wm.restoreTabChain; wm.restoreTabChain = (tabs, active, o) => { chain(tabs, active, o); wm.activeWindowId = tabs[active]; globalThis.document.activeElement = globalThis.document.body; };
+    if (raise) B.wins.get('x-2').element.style.zIndex = 500; else B.open('theirs'); if (group) B.app.wm.restoreTabChain(['x-1', 'theirs'], 1);
+    const came = applied(A); B.saveNow(); await untilFact(came, 'the other page\'s record'); await tick(ms + 60); performance.now = clock;
+    const other = A.wins.get(raise ? 'x-2' : 'theirs'), r = { front: wm.activeWindowId, under: zOf(other) < zOf(x1), caret: globalThis.document.activeElement === box, focused: focused.length }; globalThis.document.activeElement = null; return r; };
+  const LATE = 'if (typed) setTimeout(() => this._typedStays(typed), 0); });', release = await load('nobody-typed', ['    if (typed) this._typedStays(typed);\n', ''], [LATE, '});']);
+  const on = J({ front: 'x-1', under: true, caret: true, focused: 0 }), over = (r, id = 'theirs') => r.front === id && !r.under;   // (one after the other: the caret and the last act are one for this whole process)
+  const now = await types(), slow = await types(null, { ms: 120 }), was = await types(release), slowWas = await types(release, { ms: 120 });
+  ok(J(now) === on && J(slow) === on, 'a window that another page opens stands behind the one the person types in, made at once or by a slow opener', { now, slow }); ok(over(was) && over(slowWas), 'RED (the release\'s lines): in front of it, both', { was, slowWas });
+  const raised = await types(null, { raise: true }), raisedWas = await types(release, { raise: true }); ok(J(raised) === on && raisedWas.front === 'x-1' && !raisedWas.under, 'one that somebody raises there is raised no higher here than right behind it. RED: over the box, though the front is said to be the person\'s', { raised, raisedWas });
+  const grouped = await types(null, { group: true }), groupedWas = await types(release, { group: true }); ok(grouped.front === 'x-1' && grouped.caret && grouped.focused === 1 && groupedWas.front === 'theirs' && !groupedWas.caret, 'a group that forms around it: its own tab stays in front, and the caret is given back. RED: the other tab, and the letters go nowhere', { grouped, groupedWas });
+  const idle = await types(null, { typed: null }), long = await types(null, { typed: 61e3 }), away = await types(null, { elsewhere: true }); ok(over(long) && over(away) && over(idle), 'where nobody types it takes the front as ever: a caret nobody used, one left a minute ago, one whose person went to another window since', { idle, long, away });
 }
 part('the end'); report();
