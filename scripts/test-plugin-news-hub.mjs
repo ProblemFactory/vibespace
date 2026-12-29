@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // test-plugin-news-hub — row B-44c1 (lane bl-accounts, 主开发 r18703 / r18766): A PLUGIN'S NEW VERSION AND THE REST OF THE HUB. A vault that is locked, a record that
 // cannot be saved, a plugin that the cluster names, a folder's number and its content, the list that opens, a stop in the middle of an update; the journal, the wiring.
+// A version that cannot be used here: test-plugin-news-below.
 // (Section H of test-plugin-news until 2026-12-28, r18825; the stage is shared.)
 // FAST, in process. Run: node scripts/test-plugin-news-hub.mjs
 import './scratch.mjs';
@@ -12,14 +13,11 @@ import { stage } from './fixtures/plugin-news-stage.mjs';
 
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b);
-const HOUR = 3600e3, MIN = 60e3;
-const { root, git, pack, vsp, gh, create, madeOf, copyOf, work, push, asked, world, until, KIT, NOTES, close } = stage('plugin-news-hub');
+const HOUR = 3600e3;
+const { root, git, pack, vsp, gh, create, madeOf, copyOf, work, push, asked, world, until, KIT, NOTES, app, ask, lost, close } = stage('plugin-news-hub');
 push('11.9.0');
 
-const lost = (L, o) => L.update('acme.kit', o).then((r) => ({ version: r.plugin.version, unsaved: !!r.unsaved }), (e) => ({ code: (e.payload || {}).code, kept: (e.payload || {}).kept }));
 // A LOCKED VAULT IS SAID AS THAT, through the real route and the real Update
-const routes = {}, app = { locals: {}, get() { }, all() { }, delete() { }, post(p, ...h) { routes[p] = h[h.length - 1]; } }, PAGE = { host: 'hub.example.test', origin: 'http://hub.example.test', 'sec-fetch-site': 'same-origin' };
-const ask = async (what, body = {}, id = 'acme.kit') => { const out = { status: 200 }, res = { status(s) { out.status = s; return res; }, json(b) { out.body = b; return res; } }; await routes[`/api/plugins/${what}`]({ headers: PAGE, body, params: { id }, socket: {} }, res); return out; };
 const WHAT = 'manifests/:id/whats-new', UP = 'manifests/:id/update', cred = { ...KIT, credential: 'plugin-git' }, vault = { locked: false };
 const shut = async (make) => { vault.locked = false; const x = await world(make, { install: [cred], vault, app }); vault.locked = true; asked(); const a = await ask(WHAT), b = await ask(UP, { expect: 'x' }); return { x, codes: [a.body.code, b.body.code, b.body.kept], git: asked() }; };
 const v = await shut(create);
@@ -45,7 +43,7 @@ fs.rmSync(path.join(work, 'client.js'));
 // A FOLDER GOES BY ITS NUMBER, on its row; its other content is said in the dialog
 const folder = pack(path.join(root, 'folder-h'), 'acme.folder', '1.0.0'), calls = [], pool = { call: async (op, a) => { calls.push([op, path.basename(a.path), a.maxSize]); return { content: fs.readFileSync(a.path, 'utf8') }; } };
 const twoRules = async (make) => { pack(folder, 'acme.folder', '1.0.0'); const x = await world(make, { install: [{ source: 'path', value: folder }] }); pack(folder, 'acme.folder', '1.0.0', { description: 'other words' }); const d = await x.L.news.open('acme.folder'), says = x.row('acme.folder').state; await x.look(); return [d.state, says, x.row('acme.folder').state]; };
-const p1 = await twoRules(create), p2 = await twoRules(copyOf('two-rules', ["inst.source === 'path' ? N.folderNews(have, pkg) : found", 'found']));
+const p1 = await twoRules(create), p2 = await twoRules(copyOf('two-rules', ['(many(inst) || folder)', 'many(inst)']));
 ok(same(p1, ['same', null, null]) && same(p2, ['same', 'same', null]), 'other content of a folder under the same number: the dialog says it, the row does not (RED CONTROL: for an hour it does, then no more)', { p1, p2 });
 const pf = await world(create, { install: [{ source: 'path', value: folder }], app: { ...app, locals: { safeFs: pool } } }); pack(folder, 'acme.folder', '1.1.0'); await pf.look();
 ok(same(calls, [['readText', 'vibespace-plugin.json', 1024 * 1024]]) && pf.row('acme.folder').state === 'new' && pf.row('acme.folder').version === '1.1.0', 'a folder\'s manifest is read by the hub\'s file pool, bounded (the folder may lie on a mount that does not answer)', { calls, row: pf.row('acme.folder') });

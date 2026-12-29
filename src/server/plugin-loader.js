@@ -138,7 +138,7 @@ function classifyExit(tail, code, signal) {
 }
 
 function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...process.env }), agentAuth = () => null, log = console, hostVersion = null, binDir = null, autoStart = true, instanceUrl = null, telemetry = null,
-  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined, lookForUpdates = () => true, newsItems = null, kernelOf = async () => null, newsClock = {}, packageBounds = {} } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
+  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined, lookForUpdates = () => true, newsItems = null, kernelOf = async () => null, kernelBar = async () => null, newsClock = {}, packageBounds = {} } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
   const pluginsDir = path.join(rootDir, 'data', 'plugins');
   const stateDir = path.join(rootDir, 'data', 'plugins-state');
   const registryFile = path.join(rootDir, 'data', 'plugin-registry.json');
@@ -206,10 +206,14 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   const isTrusted = (rec) => { if (hold.held()) return false; const t = registry.trust[rec.id]; return !!(t && t.trusted && rec.manifest && t.capabilitiesHash === hashOf(rec) && (t.by !== 'fleet' || fleetTrustHolds(rec.id, t))); };
 
   // row B-44c1: which of them have a new version. Asked by itself once a day, by a page that opens the list, by a press; said on the row (`news`)
-  const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), items: newsItems, hostTooOld: (v) => !!hostVersion && compareVersions(hostVersion, v) < 0, hostVersion, more: (id, pkg) => newsMore(id, pkg), log, ...newsClock,
+  const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), items: newsItems, hostTooOld: (v) => !!hostVersion && compareVersions(hostVersion, v) < 0, hostVersion, more: (id, pkg) => newsMore(id, pkg), kernelBar: (id, doc) => barOf(id, doc), log, ...newsClock,
     ids: () => [...plugins.keys()], installed: (id) => { const r = plugins.get(id), inst = registry.installs[id] || null; if (!r || (!r.manifest && !inst)) return null;
       return { inst, version: r.manifest ? r.manifest.version : '0.0.0', broken: !r.manifest, name: (r.manifest && r.manifest.label) || id, cluster: byCluster(id) }; } });   // (one whose manifest does not read is looked for too: its next version may be the cure)
 
+  /** can this computer have the kernel that a package names? (B-5e72: one that names none for it is passed over) → {code, why} | null: yes, no kernel, or not known */
+  async function barOf(id, doc) {
+    try { return doc ? await kernelBar(id, doc) : null; } catch (e) { log.warn?.(`[plugins] ${id}: whether this computer can have its new kernel could not be told (${(e && e.code) || 'error'})`); return null; }
+  }
   /** what the Update dialog says of a package beside the installed one: `rights` it asks for that the installed one did not (the consent dialog's words, by the
    *  one function), `asks` = all of them, `consent` = the press is an agreement (an enabled plugin whose agreed surface changes), `asked` = turning it on would ask for one, the kernel it brings, whether
    *  the plugin's program runs now (it is ended for the move) */
@@ -578,7 +582,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
       stopChild(rec); await childEnded(child);
     };
     let r;
-    try { r = await installer.install({ source: inst.source, value: inst.value, expectId: id, ref: inst.ref || null, credential: inst.credential || null, newest: true, onReady }); }
+    try { const at = (await news.target(id)) || inst; r = await installer.install({ source: inst.source, value: at.value, expectId: id, ref: at.ref || null, credential: inst.credential || null, onReady }); }   // (the version that its row and the dialog name, B-5e72)
     catch (e) {
       const now = plugins.get(id); if (now && now.enabled && !now.child && (stopped || (now.state !== 'parked' && !now._restartTimer))) { startChild(now); notify(); }   // (…or switched on while its folder was held: that start waited for this)
       const m = manifestOf(id), kept = !installer.moving(id) && registry.installs[id] === inst && !!m && !!rec.manifest && m.version === rec.manifest.version;   // read, never assumed: the one before stands, and nobody is moving it

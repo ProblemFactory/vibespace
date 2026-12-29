@@ -134,7 +134,7 @@ console.log('B. a plugin from a release finds the next release');
     return { name: `kit-${version}.vsp`, size: fs.statSync(out).size, browser_download_url: `https://assets.example.test/kit-${version}.vsp` };
   };
   const rel = (tag, version, more = {}) => ({ tag_name: tag, draft: false, prerelease: false, assets: [vsp(version)], ...more });
-  const one = rel('v0.1.0', '0.1.0'), two = rel('v0.2.0', '0.2.0'), SAME = copyOf('the-same-tag', { inst: [['newest && tag ? N.newerRelease(await askGithub(value, LISTED), tag) : null', 'null']] });
+  const one = rel('v0.1.0', '0.1.0'), two = rel('v0.2.0', '0.2.0'), SAME = copyOf('the-same-tag', { load: ['(await news.target(id)) || inst', 'inst'] });
   const go = async (create) => {
     gh.gone = false; gh.list = [one]; const w = await world(create, { source: 'github-release', value: 'acme/kit' }), first = w.record().value;
     const none = await w.press(); await w.up(); gh.list = [two, one]; const next = await w.press(); await w.up(); const has = await w.has(), record = w.record().value, trusted = w.L.list()[0].enabled;
@@ -160,8 +160,8 @@ console.log('B. a plugin from a release finds the next release');
     ok(x.stands === '0.2.0', `RED CONTROL (${name}; whoever fetched last wins): the update goes over it`, x);
   }
 
-  const { newerRelease } = require(path.join(REPO, 'src/plugin-news.js')), A = [{ name: 'x.vsp' }], R = (tag_name, more = {}) => ({ tag_name, assets: A, ...more });
-  const pick = (list, have) => newerRelease(list, have)?.tag_name || null;
+  const { newerReleases } = require(path.join(REPO, 'src/plugin-news.js')), A = [{ name: 'x.vsp' }], R = (tag_name, more = {}) => ({ tag_name, assets: A, ...more });
+  const pick = (list, have) => newerReleases(list, have)[0]?.tag_name || null;
   const T = [
     ['the highest version, wherever it stands in the list', [R('v1.2.9'), R('v1.10.0'), R('v1.3.0'), R('v1.2.0')], 'v1.2.0', 'v1.10.0'],
     ['a later release of an older line is not newer', [R('v1.1.9'), R('v1.2.0')], 'v1.2.0', null],
@@ -172,6 +172,7 @@ console.log('B. a plugin from a release finds the next release');
     ['a version of two numbers', [R('v1.3'), R('v1.2')], 'v1.2', 'v1.3'],
     ['tags that name no version: the newest one after ours', [R('spring'), R('winter'), R('autumn')], 'winter', 'spring'],
     ['…and none before ours', [R('winter'), R('autumn')], 'winter', null],
+    ['ours is not in the list and names no version: the newest one', [R('spring'), R('winter')], 'autumn', 'spring'],
     ['ours is not in the list any more', [R('v1.3.0'), R('v1.1.0')], 'v1.2.0', 'v1.3.0'],
     ['no list', null, 'v1.2.0', null],
   ];

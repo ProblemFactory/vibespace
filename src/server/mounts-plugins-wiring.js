@@ -1391,6 +1391,7 @@ const pluginLoader = require('./plugin-loader.js').create({
   integrations: () => integrations, fleetEngine: fleetEngineFact, fleetStatus: () => (engineDistribution ? engineDistribution.fleetView() : null),
   lookForUpdates: () => !(typeof persistenceRouter.settingsHeld === 'function' && persistenceRouter.settingsHeld()) && serverSetting('plugins.lookForUpdates') !== false,   // row B-44c1: settings nobody can read start no look
   kernelOf: (id, doc) => (engineDistribution ? engineDistribution.kernelOf(id, doc) : null),   // row B-44c1: the kernel a new version brings
+  kernelBar: (id, doc) => (engineDistribution ? engineDistribution.kernelBar(id, doc) : null),   // B-5e72: …and whether this computer can have it
   newsItems: require('./plugin-for-you.js').create({ getUserTodos: () => userTodos, count: () => pluginLoader.count(), log: (l) => console.warn(l) }),
   broadcast: (m) => { bcastAll(m); if (m && m.type === 'plugins-manifests-updated') { try { browserKeeper?.noteEngines(); } catch { /* the keeper is not there yet */ } } },   // row B-e523: an engine's plugin turned on or off is told on every conversation's row
   telemetry: (ev) => { try { getTelemetry?.()?.record(ev); } catch { } },

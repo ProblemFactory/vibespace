@@ -15457,7 +15457,7 @@ GATE: scripts/test-seen-marks-late.mjs §6e (every kind of row by the one call a
 - A source that is gone, a package that is refused, a trash that cannot be written: the installed package stands, and the program goes on, or is started again if it had been stopped.
 - A new package that cannot take the place after the old folder went to the trash: the old folder is put back. Where that fails too, the journal says where it lies. The hub's own stop between the two moves is put right by the next start: the trash copy still holds its `moving` mark.
 - Another act meanwhile wins. The fetch may take a minute; a person who installs the plugin from elsewhere, or removes it, in that time has decided later. Before, the update went over the first and brought the second back.
-- From a release: the list of the repository's releases is asked for once, and `newerRelease` (pure) picks the highest version above the installed one under the same name; a draft, a release without a package, and a pre-release for who runs none are passed over. A tag without a version: the newest one after it. None: the recorded one is asked again, and the answer is «nothing new», as before.
+- From a release: the list of the repository's releases is asked for once, and `newerReleases` (pure) names the versions above the installed one under the same name, the highest first; a draft, a release without a package, and a pre-release for who runs none are passed over. A tag without a version: the newest one after it. None: the recorded one is asked again, and the answer is «nothing new», as before.
 
 **What it does not do.** An install over a plugin that stands (Install plugin…, the cluster's pin) still stops the old program after the folders have moved, as before.
 

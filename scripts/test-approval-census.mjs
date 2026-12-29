@@ -413,7 +413,7 @@ const ROWS = [
   { id: 'plugin-news', surface: 'a plugin has a new version — its For-you item carries two presses: «See what changed…» opens the Update dialog (nothing is installed by it), «Skip this version»',
     doors: [['A', 'src/server/plugin-for-you.js', /^plugin-news$/]],
     a: [pin('src/lib/plugin-news-ui.js', /body: JSON\.stringify\(\{ key: String\(action\.key \|\| ''\) \}\)/, 'a skip names the version its item showed')],
-    b: [pin('src/server/plugin-news.js', /!\(e\.found && e\.found\.key === key\)\)\) return 'gone';/, 'something else found since ⇒ nothing is skipped, said by name')],
+    b: [pin('src/server/plugin-news.js', /!\(f && f\.key === key\)\)\) return 'gone';/, 'something else found since ⇒ nothing is skipped, said by name')],
     c: [pin('src/server/plugin-loader.js', /const personOnly = \(req, res\) => \{ const why = ownerPageWhy\(req\);/, 'the owner\'s page alone: any bearer, another site refused'), pin('src/foryou-actions.js', /\{ type: 'plugin-news', identity: 'pluginId',/, 'one item a plugin')],
     d: [pin('src/server/plugin-for-you.js', /const params = \{ name: String\(name \|\| id\)\.slice\(0, 60\), version: String\(version\) \}/, 'the item names the plugin and two version numbers; no word of its notes stands in it')],
     gate: [['scripts/test-plugin-news.mjs', 'E a new version is said once'], ['scripts/test-plugin-news.mjs', 'D a page that still shows the older version skips nothing']] },

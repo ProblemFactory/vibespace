@@ -6,7 +6,7 @@
 import { createModalShell, fetchJson, showToast, escHtml, heldWordsOf } from './utils.js';
 import { t, resolveLang } from './i18n.js';
 import { changelogEntryEl } from './changelog-entry.js';
-import { whyWords } from './plugin-news-ui.js';
+import { whyWords, overWords } from './plugin-news-ui.js';
 
 const JSON_HDR = { 'Content-Type': 'application/json' };
 const sizeWords = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1048576))} MB`);
@@ -25,17 +25,17 @@ export const onUpdateGoing = (fn) => { listeners.add(fn); return () => listeners
 const setGoing = (id, on) => { if (on) going.add(id); else going.delete(id); for (const fn of [...listeners]) fn(id); };
 
 /** PURE of the page: the hub's facts → what the dialog says.
- *  → {head, tag, source, notes: {title, entries, more}, before: [{tone, title, caps?, text, warn?}], go: {label, consent} | null, skip: key | null} */
+ *  → {head, tag, over: a higher version that cannot be used here, source, notes: {title, entries, more}, before: [{tone, title, caps?, text, warn?}], go: {label, consent} | null, skip: key | null} */
 export function updateWords(f) {
   const v = { version: f.version, have: f.have || '?', needs: f.needs || '' };
   const fresh = !f.unchanged && f.state !== 'none', up = f.state === 'new';   // (`none`: another commit of the same files is nothing new)
   const head = !fresh ? v.have : f.state === 'same' ? t('New content, still {version}', v) : `${v.have} → ${v.version}`;
-  const tag = !fresh ? t('Latest version') : up ? t('Update available') : f.state === 'lower' ? t('A lower version') : '';
+  const tag = !fresh ? t('Latest version') : f.tooOld || f.bar ? '' : up ? t('Update available') : f.state === 'lower' ? t('A lower version') : '';
   const n = f.notes || { kind: 'none', entries: [], more: 0 }, before = [];
   const title = !fresh ? t('You already have what its source holds.')
     : n.kind === 'none' || !n.entries.length ? t('This plugin gives no notes about what changed.')
       : n.kind === 'commits' ? (n.since ? t('This plugin gives no notes. The titles of the changes since yours:') : t('This plugin gives no notes. The titles of its newest changes:')) : t('What its author wrote about it');
-  if (fresh && !f.tooOld) {
+  if (fresh && !f.tooOld && !f.bar) {
     const caps = f.rights.length ? f.rights : f.consent ? f.asks : [];
     if (caps.length) before.push({ tone: 'warn', caps, warn: capsRisky(caps) ? riskWords() : '',
       title: !f.rights.length ? t('What it may do has changed. It asks for:') : f.rights.length === 1 ? t('It asks for one more right') : t('It asks for {n} more rights', { n: f.rights.length }),
@@ -50,10 +50,10 @@ export function updateWords(f) {
     }
     if (f.runs) before.push({ tone: '', title: t('The plugin stops for a few seconds'), text: t('Only when the new version is ready. If it cannot be fetched, nothing is touched.') });
   }
-  const go = !fresh || f.tooOld ? null : { consent: !!f.consent, label: f.state === 'same' ? (f.consent ? t('Agree and update') : t('Update'))
+  const go = !fresh || f.tooOld || f.bar ? null : { consent: !!f.consent, label: f.state === 'same' ? (f.consent ? t('Agree and update') : t('Update'))
     : up ? (f.consent ? t('Agree and update to {version}', v) : t('Update to {version}', v)) : (f.consent ? t('Agree and install {version}', v) : t('Install {version}', v)) };
   return { head, tag, source: f.source ? t('Source: {source}', { source: f.source }) : '', notes: { title, entries: fresh ? n.entries.map((e) => ({ ...e, lang: n.lang || '' })) : [], more: fresh && n.more ? (n.kind === 'commits' ? t('and {n} more', { n: n.more }) : t('The notes are longer than what is shown here.')) : '' },
-    before, tooOld: f.tooOld ? t('Version {version} needs VibeSpace {needs} or later', v) : '', go, skip: up && !f.tooOld && !f.skipped ? f.key : null };
+    before, tooOld: f.bar ? overWords({ version: f.version, ...f.bar }) : f.tooOld ? t('Version {version} needs VibeSpace {needs} or later', v) : '', over: f.over ? overWords(f.over) : '', go, skip: up && !f.tooOld && !f.bar && !f.skipped ? f.key : null };
 }
 
 /** «Update…» of a plugin, from its row or its For-you item. Resolves when the dialog has been drawn once */
@@ -73,8 +73,8 @@ export async function openPluginUpdateDialog(app, id) {
     const f = await post('whats-new', { lang: resolveLang() });
     if (!body.isConnected) return;   // closed while it was read
     if (!f || f.error) {
-      const said = el('div', 'plugin-cfg-warn', f ? t('Could not read what changed: {why}', { why: why(f) }) : SILENT); said.setAttribute('role', 'alert');
-      const over = !!f && ['plugin_gone', 'no_update_here', 'updated_by_cluster'].includes(f.code);   // asked again it says the same
+      const said = el('div', 'plugin-cfg-warn', !f ? SILENT : f.over ? overWords(f.over) : t('Could not read what changed: {why}', { why: why(f) })); said.setAttribute('role', 'alert');
+      const over = !!f && ((!!f.over && !f.again) || ['plugin_gone', 'no_update_here', 'updated_by_cluster'].includes(f.code));   // asked again it says the same
       body.replaceChildren(said, actions(button('mounts-btn', t('Close'), () => close()), ...(over ? [] : [button('mounts-btn mounts-btn-primary', t('Try again'), () => load())])));
       return;
     }
@@ -85,6 +85,7 @@ export async function openPluginUpdateDialog(app, id) {
     if (moved) { const m = el('div', 'plugin-cfg-warn plugin-update-moved', t('Its source has changed since you looked. Nothing was installed; this is what it holds now.')); m.setAttribute('role', 'alert'); parts.push(m); }
     const head = el('div', 'ucl-head', w.head); if (w.tag) head.append(el('span', w.go ? 'gs-ver-new ucl-newtag' : 'ucl-newtag ucl-latesttag', w.tag));
     parts.push(head);
+    if (w.over) parts.push(el('div', 'ucl-sub plugin-update-over', w.over));
     if (w.source) parts.push(el('div', 'ucl-sub plugin-update-source', w.source));
     parts.push(el('div', 'ucl-sub', w.notes.title));
     if (w.notes.entries.length) { const l = el('div', 'ucl-list'); for (const e of w.notes.entries) l.append(changelogEntryEl(e)); if (w.notes.more) l.append(el('div', 'ucl-sub', w.notes.more)); parts.push(l); }

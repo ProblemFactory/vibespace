@@ -7,7 +7,7 @@
 //   E. «For you»: a version is said once, and goes when it is over; the two presses; who may ask
 //   G. a source that holds something it should not: a package that lacks a file, another plugin, odd names, sizes; and a press in the middle of a look
 //   F. what changed, and the press: the notes cut to their bounds, the rights that are new, exactly the package that was shown, its one consent
-// What a look may cost: test-plugin-news-cost. The locked vault, the cluster, a stop in the middle of an update: test-plugin-news-hub. The stage of all three:
+// What a look may cost: test-plugin-news-cost. The locked vault, the cluster, a stop in the middle of an update: test-plugin-news-hub. A version that cannot be used here: test-plugin-news-below. The stage of all four:
 // scripts/fixtures/plugin-news-stage.mjs
 // FAST, in process: the real loader and installer over a scratch root; git is the machine's own over a repository of this suite, GitHub a table in this
 // process (src/safe-fetch.js, the one door the installer asks it through); the look's clock, its timers and its dice are the suite's.
@@ -31,15 +31,17 @@ console.log('A. what counts as new');
   const sha = (c) => c.repeat(40), refs = (o) => N.parseRefs(Object.entries(o).map(([r, s]) => `${s}\t${r}`).join('\n'));
   const table = (what, T, run) => { const bad = T.map(([n, ...x]) => ({ n, got: run(...x.slice(0, -1)), want: x[x.length - 1] })).filter((r) => !same(r.got, r.want)); ok(bad.length === 0, `A ${what}: ${T.length} cases`, bad); };
   table('git, what stands at the source now', [
-    ['a branch that has moved', { ref: 'main', sha: sha('a') }, { 'refs/heads/main': sha('b') }, { to: { ref: 'main', sha: sha('b') } }],
+    ['a branch that has moved', { ref: 'main', sha: sha('a') }, { 'refs/heads/main': sha('b') }, { to: { ref: 'main', sha: sha('b') }, below: [] }],
     ['a branch that has not', { ref: 'main', sha: sha('a') }, { 'refs/heads/main': sha('a') }, { none: true }],
-    ['the repository\'s own HEAD', { ref: null, sha: sha('a') }, { HEAD: sha('b') }, { to: { ref: null, sha: sha('b') } }],
+    ['the repository\'s own HEAD', { ref: null, sha: sha('a') }, { HEAD: sha('b') }, { to: { ref: null, sha: sha('b') }, below: [] }],
     ['the branch is gone', { ref: 'main', sha: sha('a') }, {}, { gone: true }],
-    ['a version tag: the highest one above it', { ref: 'v1.2.0', sha: sha('a') }, { 'refs/tags/v1.2.0': sha('a'), 'refs/tags/v1.10.0': sha('c'), 'refs/tags/v1.3.0': sha('b') }, { to: { ref: 'v1.10.0', sha: sha('c') } }],
+    ['a version tag: those above it, the highest first', { ref: 'v1.2.0', sha: sha('a') }, { 'refs/tags/v1.2.0': sha('a'), 'refs/tags/v1.1.0': sha('d'), 'refs/tags/v1.3.0': sha('b'), 'refs/tags/v1.10.0': sha('c') }, { to: { ref: 'v1.10.0', sha: sha('c') }, below: [{ ref: 'v1.3.0', sha: sha('b') }] }],
+    ['…down to one that names the installed commit', { ref: 'v1.2.0', sha: sha('a') }, { 'refs/tags/v1.2.0': sha('a'), 'refs/tags/v1.3.0': sha('b'), 'refs/tags/v1.4.0': sha('a'), 'refs/tags/v1.5.0': sha('c') }, { to: { ref: 'v1.5.0', sha: sha('c') }, below: [] }],
+    ['…and the installed tag itself last, where it was set anew', { ref: 'v1.2.0', sha: sha('a') }, { 'refs/tags/v1.2.0': sha('d'), 'refs/tags/v1.3.0': sha('b') }, { to: { ref: 'v1.3.0', sha: sha('b') }, below: [{ ref: 'v1.2.0', sha: sha('d') }] }],
     ['…never a pre-release, for who runs none', { ref: 'v1.2.0', sha: sha('a') }, { 'refs/tags/v1.2.0': sha('a'), 'refs/tags/v1.3.0-rc.1': sha('b') }, { none: true }],
     ['…nor another thing\'s version', { ref: 'kit-v1.2.0', sha: sha('a') }, { 'refs/tags/kit-v1.2.0': sha('a'), 'refs/tags/theme-v3.0.0': sha('b') }, { none: true }],
     ['a tag with words of its own names its commit', { ref: 'v1.2.0', sha: sha('a') }, { 'refs/tags/v1.2.0': sha('f'), 'refs/tags/v1.2.0^{}': sha('a') }, { none: true }],
-    ['a tag that names no version, set anew', { ref: 'stable', sha: sha('a') }, { 'refs/tags/stable': sha('b') }, { to: { ref: 'stable', sha: sha('b') } }],
+    ['a tag that names no version, set anew', { ref: 'stable', sha: sha('a') }, { 'refs/tags/stable': sha('b') }, { to: { ref: 'stable', sha: sha('b') }, below: [] }],
     ['a tag and a branch of one name: the tag', { ref: 'next', sha: sha('a') }, { 'refs/tags/next': sha('a'), 'refs/heads/next': sha('b') }, { none: true }],
   ], (have, r) => N.refNews(have, refs(r)));
   table('what can be asked at all', [
@@ -254,7 +256,7 @@ console.log('G. a source that holds something it should not, and a press in the 
   // PURE: names that could not be written down again, and names of any length
   const tags = (l) => N.refNews({ ref: 'v0.2.0', sha: 'a'.repeat(40) }, new Map([['refs/tags/v0.2.0', 'a'.repeat(40)], ...l.map((t) => [`refs/tags/${t}`, 'b'.repeat(40)])])), rel = (tag) => ({ tag_name: tag, assets: [{ name: 'k.vsp' }] });
   const t0 = process.cpuUsage().user, long = N.tagVersion('1'.repeat(65000)), ms = Math.round((process.cpuUsage().user - t0) / 1000);
-  ok(tags(['v0.3.0+b1', 'v0.2.5']).to.ref === 'v0.2.5' && tags(['v0.3.0+b1']).none === true && N.newerRelease([rel('kit@0.3.0'), rel('kit@0.2.0')], 'kit@0.2.0').tag_name === 'kit@0.3.0' && N.newerRelease([rel('kit@0.3.0 é'), rel('kit@0.2.0')], 'kit@0.2.0') === null && long === null && ms < 100, 'G a tag that git could not be asked for again is passed over for the next one; «kit@0.2.0» names a release; a name of 65 000 digits costs nothing', { ms });
+  ok(tags(['v0.3.0+b1', 'v0.2.5']).to.ref === 'v0.2.5' && tags(['v0.3.0+b1']).none === true && N.newerReleases([rel('kit@0.3.0'), rel('kit@0.2.0')], 'kit@0.2.0')[0].tag_name === 'kit@0.3.0' && N.newerReleases([rel('kit@0.3.0 é'), rel('kit@0.2.0')], 'kit@0.2.0').length === 0 && long === null && ms < 100, 'G a tag that git could not be asked for again is passed over for the next one; «kit@0.2.0» names a release; a name of 65 000 digits costs nothing', { ms });
 
   for (const n of ['CHANGELOG.md', 'CHANGELOG.zh.md', 'client.js', 'server.js']) fs.rmSync(path.join(work, n), { force: true });
   push('7.0.0', { label: 'Kit' }); gh.list = [vsp('acme.notes', '7.0.0')]; const u = { items: new Map(), said: 0 }, folder = pack(path.join(root, 'folder-g'), 'acme.folder', '7.0.0', { capabilities: { server: { fs: { read: ['/srv/a', '/srv/b'] } } } });

@@ -34,7 +34,7 @@ ok(before === '11.0.5' && cut.code === 'plugin_too_large' && /larger than 1 MB/.
 ok(a2 === 'ls-remote' && again.code === 'plugin_too_large' && again.why === cut.why, 'the next look fetches nothing: that commit was refused already, and the row still says why', { a2, again });
 fs.writeFileSync(DOOR, 'fatal: unable to access\n'); await f.look(); fs.rmSync(DOOR); asked(); await f.look(); const after = asked();
 f.L.shutdown(); const newer = await world(create, { dir: f.dir, hostVersion: '2.369.999', more: small }); await newer.look(); const other = asked(); fs.rmSync(FLOOD); push('11.2.0'); await newer.look();
-ok(after === 'ls-remote' && other === 'ls-remote fetch' && newer.row('acme.kit').state === 'new' && newer.row('acme.kit').version === '11.2.0' && !('refused' in newer.stored().by['acme.kit']), '…nor after a look that found no host; another VibeSpace judges it anew, and the next commit is told as ever', { after, other, row: newer.row('acme.kit') });
+ok(after === 'ls-remote' && other === 'ls-remote fetch' && newer.row('acme.kit').state === 'new' && newer.row('acme.kit').version === '11.2.0' && !('passed' in newer.stored().by['acme.kit']), '…nor after a look that found no host; another VibeSpace judges it anew, and the next commit is told as ever', { after, other, row: newer.row('acme.kit') });
 const UNBOUND = madeOf('without-a-bound', { inst: [['if (n > most) { over = true; end.abort(); } else timer', 'timer'], ['if (over || (await bytesIn(dir, most)) > most) throw unfit(413,', 'if (over) throw unfit(413,']] });
 push('11.3.0'); const u0 = await world(create, { install: [KIT] }); u0.L.shutdown(); const u = await world(UNBOUND, { dir: u0.dir, more: { ...small, gitTimeoutMs: 900 } }); push('11.4.0'); fs.writeFileSync(FLOOD, 'fetch'); await u.look(); asked(); await u.look(); const u2 = asked();
 ok(u.row('acme.kit').code === 'plugin_git_timeout' && u2 === 'ls-remote fetch', 'RED CONTROL (no bound in bytes, as it was): it writes until its time is over, and again at the next look', { row: u.row('acme.kit'), u2 });
@@ -44,7 +44,7 @@ ok(bare_.version === '11.4.0' && bare_.notes.kind === 'none' && left(t) === 0, '
 // …THE CHECKOUT too: a small pack may hold files that are far larger
 push('11.5.0'); const c0 = await world(create, { install: [KIT], more: small }); push('11.6.0'); fs.writeFileSync(FLOOD, 'checkout'); await c0.look(); const c5 = c0.row('acme.kit'), cLeft = left(c0);
 const NO_CHECK = madeOf('checkout-without-a-bound', { inst: [['await within(dest, { most: bytes * 2.2 + files * 4096, cap: bytes, everyMs }, (signal) => gitRun(gitBin, [\'-C\', dest, \'checkout\', \'--quiet\', \'--detach\', \'FETCH_HEAD\'], { signal }));', "await gitRun(gitBin, ['-C', dest, 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], { timeout: 900 });"]] });
-const c6 = await world(NO_CHECK, { dir: c0.dir, more: small, hostVersion: '2.369.998' }); await c6.look(); const c7 = c6.row('acme.kit'); fs.rmSync(FLOOD);
+push('11.6.5'); const c6 = await world(NO_CHECK, { dir: c0.dir, more: small, hostVersion: '2.369.998' }); await c6.look(); const c7 = c6.row('acme.kit'); fs.rmSync(FLOOD);
 ok(c5.code === 'plugin_too_large' && cLeft === 0 && c7.code === 'plugin_git_timeout', 'the checkout is held to its bound as the fetch is (RED CONTROL, that half without it: it writes until its time is over)', { c5, cLeft, c7 });
 // A GOOD PACKAGE ON A DISK THAT SAYS MORE THAN IT HOLDS (XFS, of a file that is still written: up to three times its size)
 const fsp = require('node:fs/promises'), lstat0 = fsp.lstat, noise = path.join(work, 'noise.bin');
@@ -64,7 +64,7 @@ const tools = path.join(root, 'tools'), PATH0 = process.env.PATH; fs.mkdirSync(t
 process.env.PATH = `${tools}:${PATH0}`; await q.look(); const full = says(); await q.look(); const full2 = says(); process.env.PATH = PATH0;
 fs.writeFileSync(file_('11.1.0'), '<html>a proxy asks for a sign-in</html>'); await q.look(); const page = says(); await q.look(); const page2 = says();
 assetOf().size = fs.statSync(file_('11.1.0')).size; await q.look(); const torn = says(); await q.look(); const torn2 = says(); fs.writeFileSync(file_('11.1.0'), good); Object.assign(assetOf(), { size: good.length, updated_at: '2026-12-28T00:00:00Z' }); await q.look(); const mended = says();
-ok(same([full, full2, page, page2], Array(4).fill(['failed', 1])), 'a full disk and a page in the place of the file are no refusal of the package: it is fetched again at each look', { full, full2, page, page2 });
+ok(same([full, full2, page, page2], [['failed', 1], ['failed', 1], ['plugin_file_missed', 1], ['plugin_file_missed', 1]]), 'a full disk and a page in the place of the file are no refusal of the package: it is fetched again at each look', { full, full2, page, page2 });
 ok(same([torn, torn2, mended], [['plugin_tree_rejected', 1], ['plugin_tree_rejected', 0], ['11.1.0', 1]]), 'a file that is no archive is fetched once; another one under the same tag is read, and told', { torn, torn2, mended });
 
 close();

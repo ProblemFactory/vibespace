@@ -4,9 +4,10 @@
  *   lookOf      — what a plugin's source can be asked: 'git' | 'release' | 'path', or why nothing is asked ({none}): an uploaded file, a folder
  *                 placed by hand, a full commit the person chose, a plugin the cluster pins.
  *   refPatterns / parseRefs / refNews — git: the question of ONE `ls-remote`, its answer, and what stands at the source now. A branch (or the
- *                 repository's own HEAD): another commit. A tag that names a version: the highest one above it under the same name. Any other
- *                 tag, or that same tag set anew: it names another commit.
- *   newerRelease — a GitHub repository's releases: the one an Update takes.
+ *                 repository's own HEAD): another commit. A tag that names a version: those above it under the same name, the highest first
+ *                 (`to`, then `below`: one that cannot be used here hides no good one under it, B-5e72). Any other tag, or that same tag set
+ *                 anew: it names another commit.
+ *   newerReleases — a GitHub repository's releases: those above the installed one, the highest first.
  *   standing    — the package found beside the installed one, by their manifests' versions: 'new' | 'same' (other content under the same
  *                 number) | 'lower' | 'none'.
  *   silenced    — «skip this version»: it, and everything not above it, is not told again; other content under the same number is.
@@ -39,23 +40,22 @@ function tagVersion(tag) {
   return m ? { name: m[1], version: m[2] + (m[3] || '.0') + m[4] } : null;
 }
 const isPre = (version) => /^[^+]*-/.test(String(version || ''));
-/** the highest version above `mine` among `tags` (of the same name; a pre-release only where `pre`) → the tag | null */
-function highestAbove(mine, tags, pre) {
-  let best = null;
-  for (const tag of tags) { const v = tagVersion(tag); if (v && v.name === mine.name && (pre || !isPre(v.version)) && releaseOrder(v.version, best ? best.v : mine.version) > 0) best = { tag, v: v.version }; }
-  return best ? best.tag : null;
+/** the versions above `mine` among `tags` (of the same name; a pre-release only where `pre`) → the tags, the highest first */
+function tagsAbove(mine, tags, pre) {
+  const l = [];
+  for (const tag of tags) { const v = tagVersion(tag); if (v && v.name === mine.name && (pre || !isPre(v.version)) && releaseOrder(v.version, mine.version) > 0) l.push({ tag, v: v.version }); }
+  return l.sort((a, b) => releaseOrder(b.v, a.v) || 0).map((x) => x.tag);
 }
-/** THE RELEASE AN UPDATE TAKES. `list` = the repository's releases, the newest first; `have` = the tag the installed package came from. Only one
- *  a plugin can be installed from (no draft; a pre-release only for who runs one). Where `have` names a version: the highest one above it under
- *  the same name (a repository may release more than one thing). Where it names none: the newest one released after it.
- *  → the release | null: nothing newer, what is installed stays */
-function newerRelease(list, have) {
+/** THE RELEASES AN UPDATE MAY TAKE. `list` = the repository's releases, the newest first; `have` = the tag the installed package came from. Only those
+ *  a plugin can be installed from (no draft; a pre-release only for who runs one). Where `have` names a version: those above it under
+ *  the same name (a repository may release more than one thing), the highest first. Where it names none: those released after it, the newest first (the
+ *  newest alone where the list does not hold ours: nothing says which of the others came after it).
+ *  → [release]; none: nothing newer, what is installed stays */
+function newerReleases(list, have) {
   const l = Array.isArray(list) ? list : [], at = l.findIndex((r) => r && r.tag_name === have), mine = tagVersion(have);
   const pre = at >= 0 ? !!l[at].prerelease : !!mine && isPre(mine.version);
   const usable = l.filter((r, i) => r && !r.draft && RELEASE_OK.test(r.tag_name || '') && r.tag_name !== have && (pre || !r.prerelease) && releaseAsset(r) && (mine || at < 0 || i < at));
-  if (!mine) return usable[0] || null;
-  const tag = highestAbove(mine, usable.map((r) => r.tag_name), true);   // (which of them are pre-releases, the list has said)
-  return tag ? usable.find((r) => r.tag_name === tag) : null;
+  return mine ? tagsAbove(mine, usable.map((r) => r.tag_name), true).map((tag) => usable.find((r) => r.tag_name === tag)) : at < 0 ? usable.slice(0, 1) : usable;   // (which of them are pre-releases, the list has said)
 }
 
 /** What the source of an install record can be asked → {ask: 'git' | 'release' | 'path'} | {none: 'hand' | 'file' | 'commit' | 'cluster'} */
@@ -81,16 +81,18 @@ function parseRefs(text) {
   }
   return refs;
 }
-/** What stands at the source now, beside what was installed ({ref, sha}) → {to: {ref, sha}} | {none: true} | {gone: true}: no such ref any more.
- *  A name that is a tag and a branch is the tag, as git's own fetch reads it */
+/** What stands at the source now, beside what was installed ({ref, sha}) → {to: {ref, sha}, below: [{ref, sha}]} | {none: true} | {gone: true}: no such ref
+ *  any more. `below` = the versions between, the highest first, down to one that names the installed commit; the installed tag itself last, where it was
+ *  set anew. A name that is a tag and a branch is the tag, as git's own fetch reads it */
 function refNews({ ref = null, sha = null } = {}, refs) {
-  const is = (r, at) => (at === sha ? { none: true } : { to: { ref: r, sha: at } });
+  const is = (r, at) => (at === sha ? { none: true } : { to: { ref: r, sha: at }, below: [] });
   if (!ref) return refs.has('HEAD') ? is(null, refs.get('HEAD')) : { gone: true };
   const tag = refs.get(`refs/tags/${ref}`), mine = tagVersion(ref);
   if (!tag && refs.has(`refs/heads/${ref}`)) return is(ref, refs.get(`refs/heads/${ref}`));
-  const above = mine ? highestAbove(mine, [...refs.keys()].filter((r) => r.startsWith('refs/tags/')).map((r) => r.slice(10)).filter((r) => REF_OK.test(r)), isPre(mine.version)) : null;
-  if (above) return is(above, refs.get(`refs/tags/${above}`));
-  return tag ? is(ref, tag) : { gone: true };
+  const tags = mine ? tagsAbove(mine, [...refs.keys()].filter((r) => r.startsWith('refs/tags/')).map((r) => r.slice(10)).filter((r) => REF_OK.test(r)), isPre(mine.version)) : [];
+  if (!tags.length && !tag) return { gone: true };
+  const all = [...tags, ...(tag ? [ref] : [])].map((r) => ({ ref: r, sha: refs.get(`refs/tags/${r}`) })), mineAt = all.findIndex((x) => x.sha === sha), [to, ...below] = mineAt < 0 ? all : all.slice(0, mineAt);
+  return to ? { to, below } : { none: true };
 }
 
 /** The found package beside the installed one ({version, id}: `id` = what tells its content) → 'new' | 'same' | 'lower' | 'none' */
@@ -169,4 +171,4 @@ function titleNotes(titles, total = titles.length) {
   return { entries: shown.length ? [{ version: '', head: '', body: shown.map((s) => `- ${s.replace(/^[-*]\s+/, '')}`).join('\n') }] : [], more: Math.max(0, total - shown.length) };
 }
 
-module.exports = { REF_OK, NOTES_ENTRIES, NOTES_BYTES, plainText, cutNotes, releaseNotes, titleNotes, SHA, releaseAsset, releaseKey, tagVersion, newerRelease, lookOf, refPatterns, parseRefs, refNews, standing, folderNews, silenced, nextLook, lookDue, openDue };
+module.exports = { REF_OK, NOTES_ENTRIES, NOTES_BYTES, plainText, cutNotes, releaseNotes, titleNotes, SHA, releaseAsset, releaseKey, tagVersion, newerReleases, lookOf, refPatterns, parseRefs, refNews, standing, folderNews, silenced, nextLook, lookDue, openDue };

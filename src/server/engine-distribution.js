@@ -1022,6 +1022,14 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
     const { free } = await freeOf(plan.root);
     return { same: false, version: m.version, bytes: m.bytes, free: Number.isFinite(free) ? free : null, enough: !Number.isFinite(free) || !m.bytes || free >= m.bytes * BB.DISK_FACTOR, first: !have, inUse: !!have && await inUse(sid, plan) };
   }
+  /** …and can this computer have that kernel at all (B-5e72)? → {code, why}: it is named for other computers, or in a form this VibeSpace does not know | null: it can, it
+   *  names none, or this plugin runs the program its owner names */
+  async function kernelBar(id, doc) {
+    await ready;
+    const sid = String(id || ''); if (!doc || userSourced(sid)) return null;
+    const m = EK.kernelManifestVerdict(doc, { tag: planOf(sid).tag, fleet: fleetKernelFor(sid), id: sid, label: labelOf(sid) });
+    return !m.ok && (m.code === 'build_platform_unsupported' || m.code === 'browser_engine_protocol') ? { code: m.code, why: m.error } : null;
+  }
   /** The kernel in its place is not the one planned NOW (the fleet named a new kernel, the plugin's kernel.json moved) ⇒
    *  `{due: true, current, sha256, version, bytes}` (the sha256s: the kernel in its place, the one planned); none installed, the planned one already waiting (`staged`), a plan that cannot
    *  be read, an owner's program ⇒ due false (the first use / the refusal roads say those). Round 2: a package not trusted now ⇒
@@ -1515,7 +1523,7 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
   };
 
   return { installKernel, plannedKernel, measure, kernelFact, bootFleet, bootRestore, fleetView, ready, recordFile, _record: () => record, _save: () => save(),   // _save: a suite's write of the record (B-574d browser-stores)
-    syncFleet, fleetChanged, follow, landNext, kernelOf, kernelDue, holdPlace, fleetSettled, beforeStart, bootLine, // lane fleet-plugin-catalog (r2: holdPlace — a start's hold on the place; r3: beforeStart — a start's ONE ask)
+    syncFleet, fleetChanged, follow, landNext, kernelOf, kernelBar, kernelDue, holdPlace, fleetSettled, beforeStart, bootLine, // lane fleet-plugin-catalog (r2: holdPlace — a start's hold on the place; r3: beforeStart — a start's ONE ask)
     _inUse: (id) => inUse(String(id || ''), planOf(String(id || ''))) }; // a suite's read of the in-use check (round 2, N4)
 }
 

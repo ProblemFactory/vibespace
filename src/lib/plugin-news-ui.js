@@ -23,20 +23,28 @@ export function whyWords(code, stored = false, again = false) {
     case 'no_update_here': return t('there is no source to update it from');
     case 'another_plugin': return t('its source holds another plugin now');
     case 'plugin_moved_on': return t('its source has changed since you looked');
+    case 'plugin_file_missed': return t('its file could not be downloaded');
+    case 'build_platform_unsupported': return t('the engine offers no kernel for this computer');
+    case 'browser_engine_protocol': return t('its browser kernel is described in a form this VibeSpace does not know');
     default: return '';
   }
 }
+/** A HIGHER VERSION THAT CANNOT BE USED HERE (B-5e72: `over` of the hub's answer, {version, needs | code, why}): which one, and why not */
+export const overWords = (o) => (o.needs ? t('Version {version} needs VibeSpace {needs} or later', { version: o.version, needs: o.needs })
+  : t('Version {version} cannot be used here: {why}', { version: o.version, why: whyWords(o.code) || t('its package is no valid plugin') }));
 /** …of a look that failed; one without a word: the general one, the hub's own sentence on hover */
 const failWords = (p, look) => whyWords(p.news.code, !!(p.install && p.install.credential), !!(look && look.on)) || t('its source gave no usable answer');
 /** the line under a plugin's name (`look` = the list's own: does it look by itself?) → {text, tone: 'new' | 'warn' | '', title} | null (nothing to say) */
 export function newsLine(p, look = null) {
   const n = p && p.news; if (!n) return null;
   const at = n.version ? { version: n.version, have: p.version || '?', needs: n.needs || '' } : null;
-  if (n.state === 'new') return { text: t('New version {version}, you have {have}', at), tone: 'new', title: '' };
-  if (n.state === 'same') return { text: t('New content, still {version}', at), tone: 'new', title: '' };
+  const over = n.over ? overWords(n.over) : '', title = (n.over && n.over.why) || '', and = (text) => (over ? `${text} · ${over}` : text);
+  if (n.state === 'new') return { text: and(t('New version {version}, you have {have}', at)), tone: 'new', title };
+  if (n.state === 'same') return { text: and(t('New content, still {version}', at)), tone: 'new', title };
+  if (over && !n.state && n.code === n.over.code) return { text: over, tone: 'warn', title };   // (it was read, and nothing under it is above the installed one)
   if (n.code) return { text: t('Could not look for a new version: {why} ({when})', { why: failWords(p, look), when: stampAt(n.at, { words: true }) }), tone: 'warn', title: n.why || '' };
   if (n.state === 'needs') return { text: t('Version {version} needs VibeSpace {needs} or later', at), tone: '', title: '' };
-  if (n.state === 'skipped') return { text: t('{version} is skipped; you will hear of a higher one', at), tone: '', title: '' };
+  if (n.state === 'skipped') return { text: and(t('{version} is skipped; you will hear of a higher one', at)), tone: '', title };
   if (n.state === 'cluster') return { text: t('Updated by the cluster, not offered here'), tone: '', title: '' };
   return null;
 }

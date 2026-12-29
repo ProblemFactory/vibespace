@@ -68,6 +68,7 @@ const TITLES_BYTES = 16 * 1024 * 1024;        // …and what that history may we
 const MEASURE_MS = 1000;                      // a git child's folder is measured this often while it writes
 const SAID_MAX = 8 * 1024 * 1024;             // what a program may say
 const MAX_VERSION_LENGTH = 100;
+const isEngine = (m) => !!(m && m.contributes && m.contributes.browserEngine), kernelSays = (text) => { if (!text) return null; try { return JSON.parse(text); } catch { return {}; } };
 const GH_SPEC_RE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?:@([A-Za-z0-9._\/+@-]{1,200}))?$/;   // (a tag may be «kit@0.2.0» or «v1.0.0+b1»: the record of an install names it)
 /** lane engine-distribution: a git ref — a tag, a branch or a full sha (no leading `-`, no `..`, no `@{`); the ONE grammar, src/plugin-news.js */
 const GIT_REF_RE = N.REF_OK;
@@ -424,23 +425,22 @@ async function askGithub(value, what) {
     return await r.json();
   } catch (e) { throw httpErr(400, `github-release: ${e.message}`); }
 }
-/** `newest` (row B-44c1, an Update): the install record names the release it took (`owner/repo@tag`), and that tag asked again answered with the
- *  same package for good — so an Update asks for the LIST and takes the newer release, or, when there is none, that same one again */
-async function stageFromGithubRelease(value, stage, { newest = false } = {}) {
+/** the release its value names (`owner/repo@tag`), else the latest one. Which newer release an Update takes: src/server/plugin-news.js `target` */
+async function stageFromGithubRelease(value, stage) {
   const { owner, repo, tag } = ghSpecOf(value);
-  const rel = (newest && tag ? N.newerRelease(await askGithub(value, LISTED), tag) : null) || await askGithub(value, tag ? '/tags/' + encodeURIComponent(tag) : '/latest');
+  const rel = await askGithub(value, tag ? '/tags/' + encodeURIComponent(tag) : '/latest');
   const assets = Array.isArray(rel.assets) ? rel.assets : [], asset = N.releaseAsset(rel);
   if (!asset) throw httpErr(400, `github-release: release ${rel.tag_name || ''} has no *.vsp asset (assets: ${assets.map((a) => a.name).join(', ') || 'none'})`);
   if (Number(asset.size) > MAX_ZIP_BYTES) throw unfit(413, `github-release: asset ${asset.name} is larger than ${Math.round(MAX_ZIP_BYTES / 1048576)} MB`);
-  const zipPath = path.join(stage, 'asset.vsp');
+  const zipPath = path.join(stage, 'asset.vsp'); let answered = false;
   try {
-    const r = await fetchWithTimeout(asset.browser_download_url, { headers: { 'user-agent': GH_HEADERS['user-agent'] } }, 120000);
+    const r = await fetchWithTimeout(asset.browser_download_url, { headers: { 'user-agent': GH_HEADERS['user-agent'] } }, 120000); answered = true;
     if (!r.ok) throw new Error(`download answered ${r.status}`);
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_ZIP_BYTES) throw new Error('asset exceeds the size cap');
     if (Number.isFinite(asset.size) && buf.length !== asset.size) throw new Error(`the download of ${asset.name} is not the file that was released (${buf.length} bytes, GitHub names ${asset.size})`);   // (a proxy's own page in its place: no fault of the package)
-    await fsp.writeFile(zipPath, buf);
-  } catch (e) { throw httpErr(400, `github-release: ${e.message}`); }
+    answered = false; await fsp.writeFile(zipPath, buf);
+  } catch (e) { throw answered ? Object.assign(codedErr(400, 'plugin_file_missed', `github-release: ${e.message}`), { passing: true }) : httpErr(400, `github-release: ${e.message}`); }   // `passing` (B-5e72): the host is there, this one file is not: a look goes on to the next version
   const dir = await stageFromZip(zipPath, stage);
   return { dir, resolvedValue: `${owner}/${repo}@${rel.tag_name || tag || 'latest'}` };
 }
@@ -561,24 +561,24 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
   }
 
   /** one source staged → {root: the folder that holds the manifest, value, ref, sha} */
-  async function stageOf({ source, value, file = null, ref = null, credential = null, newest = false }, stage) {
+  async function stageOf({ source, value, file = null, ref = null, credential = null }, stage) {
     let pkgDir, out = { value, ref: null, sha: null };
     if (source === 'path') pkgDir = await stageFromPath(value, stage);
     else if (source === 'git') {
       const spec = gitSpecOf(value, ref), cred = credentialFor(spec, credential);
-      // an Update of a plugin at a tag that names a version: the highest version tag above it, as its row says
-      const above = newest && spec.ref && N.tagVersion(spec.ref) ? N.refNews({ ref: spec.ref }, N.parseRefs((await lsRemote(value, { patterns: N.refPatterns(spec.ref), cred, gitBin, scratch: stagingDir })).text)).to : null;
-      const g = await stageFromGit(spec.url, stage, { ref: above ? above.ref : spec.ref, cred, gitBin, timeout: gitTimeoutMs, ...bounds });
+      const g = await stageFromGit(spec.url, stage, { ref: spec.ref, cred, gitBin, timeout: gitTimeoutMs, ...bounds });
       pkgDir = g.dir; out = { value: g.url, ref: g.ref, sha: g.sha };
     } else if (source === 'zip') {
       if (!file) throw httpErr(400, 'zip: upload the .vsp file as the multipart field "file"');
       pkgDir = await stageFromZip(file, stage);
       out.value = path.basename(String(value || file));
-    } else { const r = await stageFromGithubRelease(value, stage, { newest }); pkgDir = r.dir; out.value = r.resolvedValue; }
+    } else { const r = await stageFromGithubRelease(value, stage); pkgDir = r.dir; out.value = r.resolvedValue; }
     try { return { ...out, root: await findPackageRoot(pkgDir) }; } catch (e) { throw rejected(e); }
   }
+  /** what a manifest that is not valid here says of itself → {id, version, needs} | null: where it names a newer VibeSpace, that one may know what it holds */
+  const selfOf = (raw) => { const { id, version, engines } = raw || {}, v = validateManifest({ id, version, engines }); return v.ok && version.length <= MAX_VERSION_LENGTH ? factsOf(v) : null; };
   /** a package's manifest, judged (`host` null: a package that wants a newer VibeSpace is judged too, and says what it needs) → the verdict | throws */
-  const judge = (raw, host) => { const v = validateManifest(raw, { hostVersion: host, homeDir: os.homedir(), forbiddenRoots }); if (!v.ok) throw unfit(400, `invalid manifest: ${v.errors.join('; ')}`); if (v.manifest.version.length > MAX_VERSION_LENGTH) throw unfit(400, `invalid manifest: its version is longer than ${MAX_VERSION_LENGTH} characters`); return v; };
+  const judge = (raw, host) => { const v = validateManifest(raw, { hostVersion: host, homeDir: os.homedir(), forbiddenRoots }); if (!v.ok) throw Object.assign(unfit(400, `invalid manifest: ${v.errors.join('; ')}`), { of: selfOf(raw) }); if (v.manifest.version.length > MAX_VERSION_LENGTH) throw unfit(400, `invalid manifest: its version is longer than ${MAX_VERSION_LENGTH} characters`); return v; };
   async function judged(root, host) {
     let raw;
     try {
@@ -598,12 +598,12 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
    * `contentHash` fingerprints the staged package so the loader can tell a
    * byte-identical reinstall from a DIFFERENT package claiming the same id.
    * lane engine-distribution: a git source takes `ref` (a tag, a branch or a full sha) and `credential` (credentialFor).
-   * Row B-44c1: `newest` = a release source takes the newer release (an Update); `onReady` runs under the hold, when the new package lies
+   * Row B-44c1: `onReady` runs under the hold, when the new package lies
    * staged and judged and before anything of the installed one is moved — what must end first ends there, and a throw leaves all as it was.
    * A new package that cannot take the place: the one that stood there is put back.
    * @returns {{ id, version, dir, replaced: boolean, previous: string|null, source, value, contentHash, warnings, ref, sha }}
    */
-  async function install({ source, value, file = null, expectId = null, ref = null, credential = null, newest = false, onReady = null } = {}) {
+  async function install({ source, value, file = null, expectId = null, ref = null, credential = null, onReady = null } = {}) {
     // The uploaded temp file is cleaned in EVERY exit path — the source
     // whitelist used to throw ABOVE the try/finally, so a bad `source` left the
     // multipart upload sitting in os.tmpdir() forever (2.369.43). Off the loop (B-574d), so an install that LANDS takes it away under its hold.
@@ -617,7 +617,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
       let resolvedValue = value, gitRef = null, gitSha = null, staged = true;
       const dropStage = async () => { staged = false; try { await fsp.rm(stage, { recursive: true, force: true }); } catch { } };   // the long removals: off the loop
       try {
-        const s = await stageOf({ source, value, file, ref, credential, newest }, stage);
+        const s = await stageOf({ source, value, file, ref, credential }, stage);
         const { root } = s; resolvedValue = s.value; gitRef = s.ref; gitSha = s.sha;
         const v = await judged(root, hostVersion);
         const id = v.manifest.id;
@@ -655,18 +655,19 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     /** the refs a repository names, for these patterns: `ls-remote`'s own text. Nothing is fetched */
     refs: async (inst, patterns) => { const spec = gitSpecOf(inst.value); return (await lsRemote(inst.value, { patterns, cred: credentialFor(spec, inst.credential || null), gitBin, scratch: stagingDir })).text; },
     releases: (value) => askGithub(value, LISTED),
-    /** a folder's manifest, read by the hub's file pool (a person's folder may be a mount that does not answer), else by one of its own → {version, needs} */
+    /** a folder's manifest, and a browser engine's kernel.json, read by the hub's file pool (a person's folder may be a mount that does not answer), else by one of its own → {id, version, needs, kernel} */
     manifestAt: async (value) => {
-      const file = path.join(path.resolve(expandTilde(String(value || '').trim())), MANIFEST), hub = filePool(), pool = hub || new SafeFs({ name: 'plugin-look', poolSize: 1 });
-      let text; try { text = (await pool.call('readText', { path: file, maxSize: MAX_MANIFEST_BYTES })).content; } finally { if (!hub) pool.close(); }
-      let raw; try { raw = JSON.parse(text); } catch (e) { throw unfit(400, `${MANIFEST}: ${e.message}`); }
-      return factsOf(judge(raw, null));
+      const dir = path.resolve(expandTilde(String(value || '').trim())), hub = filePool(), pool = hub || new SafeFs({ name: 'plugin-look', poolSize: 1 }), textOf = async (name, maxSize) => (await pool.call('readText', { path: path.join(dir, name), maxSize })).content;
+      try {
+        const text = await textOf(MANIFEST, MAX_MANIFEST_BYTES); let raw; try { raw = JSON.parse(text); } catch (e) { throw unfit(400, `${MANIFEST}: ${e.message}`); }
+        const v = judge(raw, null); return { ...factsOf(v), kernel: isEngine(v.manifest) ? kernelSays(await textOf(EK.KERNEL_FILE, NOTES_READ).catch(() => '')) : null };
+      } finally { if (!hub) pool.close(); }
     },
-    /** ONE package read, as an install reads it, and thrown away → {id, version, needs, contentHash, sha, ref} */
+    /** ONE package read, as an install reads it, and thrown away → {id, version, needs, contentHash, sha, ref, kernel: its kernel.json | null} */
     read: async (inst) => {
       await fsp.mkdir(stagingDir, { recursive: true });
       const stage = await fsp.mkdtemp(path.join(stagingDir, 'look-'));
-      try { const s = await stageOf(inst, stage), v = await judged(s.root, null); return { ...factsOf(v), contentHash: await printOf(s.root), sha: s.sha, ref: s.ref }; }
+      try { const s = await stageOf(inst, stage), v = await judged(s.root, null); return { ...factsOf(v), contentHash: await printOf(s.root), sha: s.sha, ref: s.ref, kernel: await kernelIn(s.root, v.manifest) }; }
       finally { await fsp.rm(stage, { recursive: true, force: true }).catch(() => { }); }
     },
   };
@@ -678,20 +679,21 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     try { fh = await fsp.open(path.join(root, name), 'r'); const b = Buffer.alloc(NOTES_READ); return b.subarray(0, await readExact(fh, b, 0, NOTES_READ, 0)).toString('utf8'); }
     catch (e) { if (e.code !== 'ENOENT' && e.code !== 'EISDIR') throw e; return ''; } finally { await fh?.close(); }
   };
-  /** THE PACKAGE AN UPDATE WOULD TAKE NOW, read for the dialog and thrown away (row B-44c1): its manifest judged, its fingerprint, its kernel.json, and what
-   *  changed since `from` (the installed one: {version, ref, sha}) in `lang` where it has that file: its CHANGELOG, else the releases' texts, else the commits' titles */
+  /** the kernel.json of a browser engine → what it says | {}: it does not read | null: it has none, or the package is no browser engine (another plugin's file of that name is its own) */
+  const kernelIn = async (root, m) => (isEngine(m) ? kernelSays(await headOf(root, EK.KERNEL_FILE)) : null);
+  /** ONE PACKAGE READ FOR THE DIALOG and thrown away (row B-44c1; which one: src/server/plugin-news.js): its manifest judged, its fingerprint, its kernel.json, and what
+   *  changed since `from` (the installed one: {version, ref, sha, value}) in `lang` where it has that file: its CHANGELOG, else the releases' texts, else the commits' titles */
   asks.open = async (inst, { from, lang = 'en' }) => {
     await fsp.mkdir(stagingDir, { recursive: true });
     const stage = await fsp.mkdtemp(path.join(stagingDir, 'look-'));
     try {
-      const s = await stageOf({ ...inst, newest: true }, stage), v = await judged(s.root, null), to = v.manifest.version, had = tagOf(inst.value), tag = tagOf(s.value);
+      const s = await stageOf(inst, stage), v = await judged(s.root, null), to = v.manifest.version, had = tagOf(from.value), tag = tagOf(s.value);
       const own = lang === 'en' ? '' : await headOf(s.root, `CHANGELOG.${lang}.md`), files = [own, await headOf(s.root, 'CHANGELOG.md')];
       let notes = { kind: 'none', entries: [], more: 0 };
       for (const [i, text] of files.entries()) { const n = N.cutNotes(text, { from: from.version, to }); if (n.entries.length) { notes = { kind: 'changelog', lang: i ? 'en' : lang, ...n }; break; } }
       if (!notes.entries.length && inst.source === 'github-release' && had && tag && tag !== had) { const n = N.releaseNotes(await askGithub(inst.value, LISTED), had, tag); if (n.entries.length) notes = { kind: 'release', ...n }; }
       if (!notes.entries.length && inst.source === 'git' && from.sha && s.sha && s.sha !== from.sha) { const n = await titlesOf(inst, s, from.sha, stage); if (n.entries.length) notes = { kind: 'commits', ...n }; }
-      let kernel = null; try { kernel = JSON.parse(await headOf(s.root, EK.KERNEL_FILE)); } catch { kernel = null; }
-      return { ...factsOf(v), manifest: v.manifest, contentHash: await printOf(s.root), sha: s.sha, ref: s.ref, tag: inst.source === 'github-release' ? tag : null, notes, kernel };
+      return { ...factsOf(v), manifest: v.manifest, contentHash: await printOf(s.root), sha: s.sha, ref: s.ref, tag: inst.source === 'github-release' ? tag : null, notes, kernel: await kernelIn(s.root, v.manifest) };
     } finally { await fsp.rm(stage, { recursive: true, force: true }).catch(() => { }); }
   };
   /** the titles of the commits between two of them: a short history without its files. A host that does not give it, or a past that is further back: no titles, or the newest of them */
