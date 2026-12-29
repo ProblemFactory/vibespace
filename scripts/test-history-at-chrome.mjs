@@ -207,11 +207,14 @@ const axesCensus = (axes, code) => {
   return red;
 };
 const TRED = ['JUP:NONE', 'JUP:ADOPT', 'UP:REDRAW', 'UP:JUMP2', 'MAP:REDRAW', 'MAP:JUMP2', 'SEARCH:JUMP2', 'PRESS:REDRAW', 'MAP:ORDER:L1', 'SEARCH:ORDER:L1'];
+// 主开发 r19278 (the release's hosted run): THE JUMP BACK LANDS BEHIND THE HELD PAGE. A redraw of a jumped view puts the reader's place back by a jump of its own, and that draws the held page's messages
+// from a page of its own. Where it lands behind the hand-over the cell read them as the held page's (told by their names). `late`: that order made on purpose; W: the judge that lets the stale page write
+const TLATE = [{ d: 'JUP', l: 'REDRAW', red: false, late: true }, { d: 'JUP', l: 'REDRAW', red: true, rk: 'W', late: true }];
 const TCELLS = [...TDOORS.flatMap((d) => TLANDS.map((l) => ({ d, l, red: false }))), ...TREPLY.map(([d, l]) => ({ d, l, red: false })), ...TORDER.map((d) => ({ d, l: 'ORDER', red: false })),
-  ...TRED.map((x) => ({ d: x.split(':')[0], l: x.split(':')[1], red: true, rk: x.split(':')[2] || 'R665' }))];
+  ...TRED.map((x) => ({ d: x.split(':')[0], l: x.split(':')[1], red: true, rk: x.split(':')[2] || 'R665' })), ...TLATE];
 TCELLS.forEach((c, i) => {
   c.key = `t${i}`; c.sid = fixtureSid('e7a1' + i.toString(16).padStart(2, '0'));
-  SIDS[c.key] = c.sid; TITLES[c.key] = `Table${c.red ? ' red' : ''} ${c.d} x ${c.l}`; HEX[c.key] = 'b';
+  SIDS[c.key] = c.sid; TITLES[c.key] = `Table${c.red ? ' red' : ''} ${c.d} x ${c.l}${c.late ? ' late' : ''}`; HEX[c.key] = 'b';
   RECS[c.key] = many(c.sid, c.key, 700, 1);
   if (c.l === 'ADOPT') {
     c.newSid = fixtureSid('e7a2' + i.toString(16).padStart(2, '0')); HEX['x' + c.key] = '9';
@@ -773,7 +776,7 @@ try {
   // place (src/lib/chat-floor.js _forgetOlder): the plant keeps it where it was)
   const TODAY_JUDGE = 'const fo = v._forgetOlder; v._forgetOlder = function (from) { const s = this._seekSentinel, e = s && s._gapEpoch, r = fo.call(this, from); if (s) s._gapEpoch = e; return r; }; const ask0 = v._askRecord.bind(v); v._askRecord = (door, file) => { const r = ask0(door, file), s = v._seekSentinel, at = s && s._gapCursor; if (door === \'up\' && s) r.markBack = () => { s._gapCursor = at; }; return r; }; v._askStill = (rec) => { if (rec && rec.markBack) rec.markBack(); return true; }; v._atJudge = (rec, data) => ((data && data.refused === \'file-moved\') ? \'moved\' : (rec && rec.door === \'up\' && data && data.file && v._atHeldFile(v._seekSentinel) && data.file !== v._atHeldFile(v._seekSentinel)) ? \'moved\' : \'read\');';
   const STILL_02832 = 'v._askStill = (rec, { jumps = true } = {}) => { if (v._disposed) return false; if (!rec) return true; return rec.redraws === (v._gapRedraws || 0) && rec.forgets === (v._gapForgets || 0) && (!jumps || rec.jumps === (v._gapJumps || 0)); };';
-  const PLANT = { R665: TODAY_JUDGE, L1: STILL_02832 };
+  const PLANT = { R665: TODAY_JUDGE, L1: STILL_02832, W: `${TODAY_JUDGE} v._atJudge = () => 'read';` };
   const STALE_CELL = (c) => TLANDS.includes(c.l) && (c.l === 'REDRAW' || (c.l === 'JUMP2' && c.d !== 'PRESS'));   // a map probe's facts are the file's: a jump leaves it current
   // each cell's law, in one phrase (printed in its row)
   const OUTCOME = (c) => (c.l === 'ORDER' ? 'the newer jump lands, the older writes nothing'
@@ -800,7 +803,7 @@ try {
       DEAF.view !== CODE.view && redD.length === TDOORS.length && LAST.seek.includes(STALE) && redL.length === 1 && /^the named LATER x RM: its line does not stand before /.test(redL[0]), { redD: redD.slice(0, 2), redL });
   }
   const tableCell = async (c) => {
-    const out = { cell: `${c.d} x ${c.l}`, red: c.red, rk: c.rk || null, outcome: OUTCOME(c), formed: false, why: null, bad: [] };
+    const out = { cell: `${c.d} x ${c.l}${c.late ? ', the jump back behind it' : ''}`, late: !!c.late, red: c.red, rk: c.rk || null, outcome: OUTCOME(c), formed: false, why: null, bad: [] };
     try {
       await closeOpened();   // the cell before it (judged inside its own call) and the search scene before the table
       const X = await open(c.key);
@@ -814,6 +817,7 @@ try {
           if (T.hold && !T.hold.caught && T.hold.re.test(u) && (T.matches++) >= (T.hold.skip || 0)) { T.hold.caught = true; T.hold.url = u; return p.then((r) => {
             if (T.hold.start && r && r.data && r.data.gap) r = { ...r, data: { ...r.data, gap: { ...r.data.gap, tailStartLine: T.hold.start } } };
             T.heldIds = ((r && r.data && r.data.messages) || []).map((m) => { if (m) m[T.ofHeld] = true; return m && m.id; }).filter(Boolean); return new Promise((res) => { T.hold.go = () => res(r); }); }); }
+          if (T.back && T.back.re.test(u)) return p.then((r) => new Promise((res) => { if (T.back) T.back.go.push(() => res(r)); else res(r); }));
           return p; };
         const s0 = v._showHistoryStatus.bind(v); v._showHistoryStatus = (text, o) => { const T = window.__t; T.said.push(((o && o.kind) || 'info') + ': ' + text); T.rows.push({ kind: (o && o.kind) || 'info', text: String(text), retry: !!(o && o.retry), label: (o && o.retryLabel) || null, final: !!(o && o.final), after: T.released }); return s0(text, o); };
         const g0 = v._renderGapMsg.bind(v); v._renderGapMsg = (m) => { if (window.__t.released && m && m.id) { window.__t.drawnAfter.push(m.id); if (m[window.__t.ofHeld]) window.__t.drawnOfHeld++; } return g0(m); };
@@ -867,6 +871,7 @@ try {
         if (!ad) { out.why = 'the adoption did not land'; return out; }
       } else if (c.l === 'REDRAW') {
         const r0 = await P.ev(`${V}._gapRedraws || 0`);
+        if (c.late) await P.ev('(window.__t.back = { re: /[?&]startLine=\\d+&count=600/, go: [] }, true)');   // the redraw's own jump back: its answer is held till the held page was handed over
         await P.ev(`(() => { const v = ${V}; v._drawnEpoch = 1; v._seqPoisoned = true; v._reattach(); return true; })()`);
         const rd = await until(() => P.ev(`(${V}._gapRedraws || 0) > ${r0} ? true : null`), 20000, 100);
         if (!rd) { out.why = 'the redraw did not land'; return out; }
@@ -884,6 +889,11 @@ try {
       await P.ev('(window.__t.released = true, window.__t.relAt = Date.now(), window.__t.hold.go(), true)');
       const idle = `(() => { const v = ${V}; const s = v._seekSentinel; return !(s && s._gapLoading) && !v._gapMinimapLoading && !v._gapDownLoading; })()`;
       await until(() => P.ev(`(() => ((${JSON.stringify(c.d)} === 'PRESS' || window.__t.doorDone) && ${idle}) ? true : null)()`), 20000, 100);
+      if (c.late) {   // the held page has been judged: now the jump back lands
+        if (!(await until(() => P.ev('window.__t.back.go.length ? true : null'), 10000, 50))) { out.why = 'the redraw asked for no place of its own'; return out; }
+        await P.ev('(() => { const g = window.__t.back.go; window.__t.back = null; for (const f of g) f(); return true; })()');
+        if (!(await until(() => P.ev('window.__t.drawnAfter.some((id) => window.__t.heldIds.includes(id)) ? true : null'), 10000, 50))) { out.why = 'the jump back drew none of the held page\'s messages'; return out; }
+      }
       await sleep(400);
       await until(() => P.ev(`${idle} ? true : null`), 10000, 100);
       const st = await P.ev(`(() => { /* stale-pins: kept — read in the page: the row's own field, which the view sets */ const v = ${V}; const T = window.__t; const el = v._historyStatus; const row = el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; const s = v._seekSentinel; const txt = v._messageList.textContent;
@@ -897,7 +907,7 @@ try {
       if (st.stopped && !errorRow) out.bad.push('(ii) a stopped road, nothing said');
       if (st.said.some((x) => /saved history moved/.test(x) && /^error: Couldn't load more/.test(x)) && st.refusals === 0) out.bad.push('(iii) a page the hub served refused as moved');
       if (TLANDS.includes(c.l)) {
-        const wrote = c.d === 'PRESS' ? st.mapsAfter > 0 : c.d === 'INFO' ? st.asksAfter.some((u) => u.includes(`endLine=${HELD_START}&`) && /[?&]file=[^&]/.test(u)) : c.d === 'MAP' && c.l === 'REDRAW' ? st.drawnOfHeld > 0 : st.drawnHeld > 0;   // (that press is made once more and draws the same messages from a page of its own: the held one's are told by a mark they carry)
+        const wrote = c.d === 'PRESS' ? st.mapsAfter > 0 : c.d === 'INFO' ? st.asksAfter.some((u) => u.includes(`endLine=${HELD_START}&`) && /[?&]file=[^&]/.test(u)) : (c.d === 'MAP' || c.d === 'JUP') && c.l === 'REDRAW' ? st.drawnOfHeld > 0 : st.drawnHeld > 0;   // (that press is made once more, and a jumped view's place is put back by a jump: both draw the same messages from a page of their own; the held one's are told by a mark they carry)
         if (STALE_CELL(c) && wrote) out.bad.push('(iv) a reply whose window is gone wrote');
         if (!STALE_CELL(c) && !wrote) out.bad.push('(v) a lawful reply drawn nowhere');
         if (c.d === 'MAP' && c.l === 'REDRAW' && !(st.tele && st.drawnAfter > 0 && st.asksAfter.filter((u) => /[?&]startLine=/.test(u)).length === 1)) out.bad.push('(viii) the press that a redraw crossed is not made once more, or lands nowhere');
@@ -923,6 +933,9 @@ try {
   // 主开发 r10339 (4): THE TABLE IS GREEN ONLY WHEN EVERY CELL FORMED (a cell that truly cannot form is on the named list, read above)
   check(`THE TABLE (主开发 r10016 (b), r10339 (3) (4)): ${formedG.length} of ${green.length} cells formed (green only when every cell formed; ${NAMED.length} more on the named list, each with its why read in the code), every formed cell keeps (i)–(vii): ${formedG.filter((x) => x.bad.length).length} red`,
     formedG.length === green.length && formedG.every((x) => x.bad.length === 0), green.filter((x) => !x.formed || x.bad.length).map(tRow));
+  const lateIs = green.find((x) => x.late) || {}, lateRed = redT.find((x) => x.late) || {}, heldOf = (x) => (x.st ? { byName: x.st.drawnHeld, byMark: x.st.drawnOfHeld } : { why: x.why });
+  check(`THE TABLE — JUP x REDRAW, the jump back landing behind the held page (主开发 r19278, made on purpose): the page of its own draws ${heldOf(lateIs).byName} of the held one's messages and the held page ${heldOf(lateIs).byMark}; told by their names, as it was, that is «a reply whose window is gone wrote»; RED (the stale page let write): by the mark too, ${heldOf(lateRed).byMark}`,
+    !!lateIs.formed && lateIs.st.drawnHeld > 0 && lateIs.st.drawnOfHeld === 0 && !!lateRed.formed && lateRed.st.drawnOfHeld > 0, { now: heldOf(lateIs), red: heldOf(lateRed) });
   const redFormed = redT.filter((x) => x.formed), redBroke = redFormed.filter((x) => x.bad.length);
   const lawBy = (cell, re) => { const x = redFormed.find((y) => y.cell === cell); return !!x && x.bad.some((b) => re.test(b)); };
   const reads = [['JUP x NONE', /^\(iii\)/, 'MUST A (R665)'], ['MAP x ORDER', /^\(vi\)/, 'law (1) (L1)'], ['SEARCH x ORDER', /^\(vi\)/, 'law (1) (L1)']];
