@@ -711,13 +711,14 @@ console.log('T. r6130 restated (主开发 r11652): ONE TICK SPENDS AT MOST ONE B
   // 主开发 r13959 (lane bl-tests-a): THE ORDER, NOT A WINDOW (r13735's law). After the tick each landing's answer is waited on as the fact it
   // is, under the suite's own long bound (landsFrom): on the 600-grace writer's 200 ms a loaded runner's disk moved the pool's fire (the
   // port claim's whole tier 3, 1a9c22694-20261219064829-both, box zone); the tick's own scene (its placed cut) is untouched
-  // `early`: the writer's timer rings that many ms before its bound by this clock (the two count apart, row B-10dd)
+  // `early`: the writer's timer rings that many ms before its bound by this clock (the two count apart, row B-10dd). What this clock says as it rings is in the leg's hand (W.rang, read by the red copy
+  // that tells the cut by a clock): asked of the real one, a loaded machine heard the ring those few ms later, and the copy was green (主开发 r19241, 0e81ebeae-20261229073909-both, load 54)
   let stands = 0;
   // Its six scenes run side by side, none shortened, each on a stand-in of its own
   const pressRun = async (Mod, { heldMs = 0, byFact = true, early = 0 } = {}) => {
     const stand = STAND.make(path.join(ROOT, `stand-tb-${++stands}`));
     const d = dirOf(Mod === AR ? 'tb' : 'tbx'), W = mkW({ graceMs: 600, durableMs: 60000, workerPath: stand.path }), F = fileOf(d);
-    if (early) { const du = W.durable; W.durable = (f, o = {}) => du(f, o.timeoutMs < 60000 ? { ...o, timeoutMs: o.timeoutMs - early } : o); }
+    if (early) { const du = W.durable; W.durable = (f, o = {}) => (o.timeoutMs < 60000 ? du(f, { ...o, timeoutMs: W.rang = o.timeoutMs - early }) : du(f, o)); }
     let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
     const sent = [], taken = [], stamps = [];
     const stopped = (name) => ({ backend: 'claude', mode: 'chat', pty: {}, name, _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } });
@@ -746,7 +747,9 @@ console.log('T. r6130 restated (主开发 r11652): ONE TICK SPENDS AT MOST ONE B
     stand.unhold('auto-resume.json');
     await waitFor(() => !W.stats().some((x) => x.file === F && (x.inflight || x.dirty)), 10000, 'the cut write to settle');
     if (byFact) landsFrom(W);
-    if (heldMs) { stand.clearApplied('auto-resume.json'); stand.hold('auto-resume.json', heldMs); }   // the red at will: the disk's answer held past the scene's 200 ms
+    // the red at will: the disk's answer held past the scene's 200 ms. Where that bound is what answers (`byFact` false), it is held until every refusal is in, never for a time: the thread's 300 ms and the loop's 200
+    // are two clocks, and a loop that stood still between them heard the disk first (r19241)
+    if (heldMs) { stand.clearApplied('auto-resume.json'); if (byFact) stand.hold('auto-resume.json', heldMs); else stand.holdUntil('auto-resume.json'); }
     try {
       const fired = hush(() => ar.fireNow('p1', 'a pool move'));
       await ar.whenSettled();
@@ -761,17 +764,17 @@ console.log('T. r6130 restated (主开发 r11652): ONE TICK SPENDS AT MOST ONE B
   };
   plantWindow();
   const TBSRC = anchored(ARSRC, "      else if (tick && budget < tick.bound && !stopping && atBound) { lastRefusal = 'tick-bound';", "      else if (tick && budget < tick.bound && !stopping && atBound) {" + MARK('TB') + " landingRefused = true; refusedWhy = 'not-durable'; lastRefusal = 'tick-bound';", 'the tick refusal as a shared flag');
-  const byClock = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "if (w) return w.why === 'queued'; } catch { }", MARK('TBE') + " } catch { }", 'the cut by the clock'), 'cut-by-the-clock'), sharedFlag = MUT.load('src/server/auto-resume.js', TBSRC, 'shared-flag');
+  const byClock = MUT.load('src/server/auto-resume.js', anchored(anchored(ARSRC, "if (w) return w.why === 'queued'; } catch { }", MARK('TBE') + " } catch { }", 'the cut by the clock'), 'return Date.now() - t0 + 1 >= budget;', 'return W.rang + 1 >= budget;', 'this clock, in the leg\'s hand'), 'cut-by-the-clock'), sharedFlag = MUT.load('src/server/auto-resume.js', TBSRC, 'shared-flag');
   const [tb, tbe, tbex, tbWas, tbHeld, tbx] = await Promise.all([pressRun(AR), pressRun(AR, { early: 5 }), pressRun(byClock, { early: 5 }), pressRun(AR, { heldMs: 300, byFact: false }), pressRun(AR, { heldMs: 300 }), pressRun(sharedFlag)]);
   ok(tb.stamps[0] === 'tick-bound' && tb.laneAtCut.inflight === true && tb.laneAtCut.marked === false && tb.waitedOnTheLoop === 0, 'TB the cut: the stamp is given only the 40 ms its tick has left and is answered by the tick\'s own word, its write still on its way — no wait on the loop, and no mark on the writer\'s lane', tb);
   ok(tb.afterTick.length === 0 && tb.fired === true && tb.pDelivered && tb.bulkSent.length === 2 && tb.failed.length === 0, 'TB r6226 M2 (restated): right after a tick whose stamp its own bound cut, a pool\'s fire is delivered and a bulk resume delivers every row on its own bound — the tick\'s cut refuses no landing that is not the tick\'s', tb);
   ok(tb.stamps.join() === 'tick-bound,landed' && tb.nextTick === 1, 'TB the next tick asks the cut stamp again (it left no floor behind): it lands, and that conversation is continued once', tb);
   ok(tbe.stamps[0] === 'tick-bound' && tbe.pDelivered && tbe.bulkSent.length === 2, 'TB a bound that rings 5 ms early by the clock is the tick\'s own cut all the same: the writer\'s word says it, and what comes right after is delivered', tbe);
   redIf(plantRead('TBE') > 0, `the copy's line read ${plantRead('TBE')} time(s)`, tbex.stamps[0] === 'not-on-disk' && !tbex.pDelivered, 'RED CONTROL (the cut told by this clock, as it was): the same early bound reads as a disk that stands, and the pool\'s fire right after it is refused', tbex);
-  // 主开发 r13959: THE RED AT WILL — the disk's answer held 300 ms on the stand-in's thread, past the scene's 200 ms (a loaded runner's disk):
+  // 主开发 r13959: THE RED AT WILL — the disk's answer held on the stand-in's thread, past the scene's 200 ms (a loaded runner's disk; until every refusal is in as it was, 300 ms as it is):
   // the scene as it was (each landing after the tick on the 600-grace writer's bound) loses the pool's fire and skips the bulk — tier 3's
   // red; the scene as it is (each landing's answer waited on as a fact) delivers both under the same hold
-  ok(tbWas.held > 0 && !(tbWas.pDelivered && tbWas.bulkSent.length === 2), `RED FORMED AT WILL (主开发 r13959, the port claim's whole tier 3, box zone): the disk's answer held 300 ms past the scene's 200 ms — as it was, the pool's fire ${tbWas.pDelivered ? 'delivered' : 'NOT delivered'}, the bulk sent ${tbWas.bulkSent.length} of 2`, tbWas);
+  ok(tbWas.held > 0 && !(tbWas.pDelivered && tbWas.bulkSent.length === 2), `RED FORMED AT WILL (主开发 r13959, the port claim's whole tier 3, box zone): the disk's answer held past the scene's 200 ms, until every refusal is in — as it was, the pool's fire ${tbWas.pDelivered ? 'delivered' : 'NOT delivered'}, the bulk sent ${tbWas.bulkSent.length} of 2`, tbWas);
   ok(tbHeld.held > 0 && tbHeld.stamps[0] === 'tick-bound' && tbHeld.afterTick.length === 0 && tbHeld.fired === true && tbHeld.pDelivered && tbHeld.bulkSent.length === 2 && tbHeld.failed.length === 0, 'TB UNDER THE SAME HOLD (each landing\'s answer waited on as a fact): right after the tick\'s cut, the pool\'s fire is delivered and the bulk resume delivers every row', tbHeld);
   redIf(plantRead('TB') > 0, `the copy's line read ${plantRead('TB')} time(s)`, !(tbx.fired === true && tbx.pDelivered && tbx.bulkSent.length === 2), 'RED CONTROL (the tick\'s cut sets the shared flag, as the tip\'s did): the pool\'s fire or the bulk resume is refused after it', tbx);
 }
